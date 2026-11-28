@@ -15,10 +15,11 @@ import {
 } from '../../orbital/elements';
 import { eclipticToPlane } from '../../orbital/frames';
 import { getBody, type BodyId } from '../../sim/body';
+import { budgetAt, planBudget } from '../../sim/maneuver';
 import { shipStateAt, shipStats, type ShipId, type ShipStats } from '../../sim/ship';
 import { assertNever, type SegmentEnd } from '../../sim/trajectory';
 import { formatSpeed } from '../format';
-import type { World } from '../../sim/world';
+import { shipPointAt, type World } from '../../sim/world';
 
 export interface ShipDetails {
   name: string;
@@ -42,6 +43,12 @@ export interface ShipDetails {
     distance: number;
     speed: number;
   };
+  /**
+   * At a preview time (S7-9 in planning/sprint-7.md): the ship impacts before then, or its
+   * trajectory doesn't reach then. Either way there is no orbit.
+   */
+  impactedBy?: { t: number; bodyName: string };
+  notPredicted?: boolean;
   /** Upcoming events from the trajectory, excluding the horizon. */
   events: { kind: SegmentEnd; targetName?: string; t: number; dv?: number }[];
 }
@@ -56,15 +63,22 @@ function capacities(moduleIds: { moduleId: string; count: number }[]) {
   return out;
 }
 
+/**
+ * The ship's details at t: now, or a preview time (S7-9), when the orbit and SOI come from the
+ * trajectory, and the propellant, mass and Δv are those left after the nodes executed by then.
+ */
 export function shipDetails(world: World, id: ShipId, t: number): ShipDetails {
   const ship = world.ships[id];
   if (!ship) throw new Error(`Unknown ship: ${id}`);
   const { system } = world;
+  const traj = world.derived.trajectories[id];
+  const future = t > world.clock.t && ship.status === 'coasting' && traj !== undefined;
+  const tanks = future ? budgetAt(ship, planBudget(ship, traj), t).propellant : ship.propellant;
   const caps = capacities(ship.modules);
   const propellant = (Object.keys(caps) as ResourceId[]).map((r) => ({
     resource: r,
     name: resources[r].name,
-    mass: ship.propellant[r] ?? 0,
+    mass: tanks[r] ?? 0,
     capacity: caps[r] ?? 0,
   }));
 
@@ -72,7 +86,7 @@ export function shipDetails(world: World, id: ShipId, t: number): ShipDetails {
     name: ship.name,
     designName: registry.design(ship.designId)?.name ?? ship.designId,
     status: ship.status,
-    stats: shipStats(ship),
+    stats: shipStats(future ? { ...ship, propellant: tanks } : ship),
     propellant,
     events: [],
   };
@@ -84,8 +98,24 @@ export function shipDetails(world: World, id: ShipId, t: number): ShipDetails {
   }
   if (ship.status !== 'coasting') return d;
 
-  const parent = getBody(system, ship.orbit.parentId);
-  const s: StateVector = shipStateAt(system, ship, t);
+  let parentId = ship.orbit.parentId;
+  let s: StateVector;
+  if (future) {
+    const point = shipPointAt(world, id, t);
+    const last = traj.segments.at(-1);
+    if (!point) {
+      if (last?.endEvent === 'impact' && t > last.tEnd) {
+        d.impactedBy = {
+          t: last.tEnd,
+          bodyName: getBody(system, last.endTargetId ?? last.parentId).name,
+        };
+      } else d.notPredicted = true;
+      return d;
+    }
+    parentId = point.parentId;
+    s = point.state;
+  } else s = shipStateAt(system, ship, t);
+  const parent = getBody(system, parentId);
   const pole = parent.rotation?.pole;
   const el = elementsFromState(
     parent.mu,

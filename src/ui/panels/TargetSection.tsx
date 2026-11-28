@@ -4,6 +4,7 @@ import { useWorld } from '../../store/useWorld';
 import { targetChoice } from '../targeting';
 import styles from './BodyInspector.module.css';
 import { targetDetails } from './targetDetails';
+import { SectionHeading } from './PreviewChip';
 
 /**
  * The ship inspector's Target section (S7-6 in planning/sprint-7.md): the target's name (click
@@ -13,10 +14,15 @@ import { targetDetails } from './targetDetails';
 export function TargetSection({
   shipId,
   t,
+  now,
+  previewing,
   editable,
 }: {
   shipId: string;
+  /** The inspector's time: the preview time while previewing (S7-9). */
   t: number;
+  now: number;
+  previewing: boolean;
   editable: boolean;
 }) {
   const world = useWorld((s) => s.world);
@@ -26,7 +32,7 @@ export function TargetSection({
   const { select, focusOn } = useView.getState();
   return (
     <>
-      <h4 className={styles['section']}>Target</h4>
+      <SectionHeading title="Target" previewT={previewing && ref ? t : null} now={now} />
       {!ref || !d ? (
         <p className={styles['empty']}>
           No target
@@ -35,7 +41,10 @@ export function TargetSection({
           )}
         </p>
       ) : (
-        <dl className={styles['list']} aria-label="Target">
+        <dl
+          className={`${styles['list']}${previewing ? ` ${styles['previewed']}` : ''}`}
+          aria-label="Target"
+        >
           <dt>Target</dt>
           <dd>
             <button

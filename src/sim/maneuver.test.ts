@@ -4,7 +4,14 @@ import type { Module, ShipDesign } from '../content/types';
 import { G0 } from '../math/units';
 import { cross, dot, norm, vec3 } from '../math/vec3';
 import { elementsFromState } from '../orbital/elements';
-import { applyNode, burnPropellant, dvMagnitude, planBudget, type ManeuverNode } from './maneuver';
+import {
+  applyNode,
+  budgetAt,
+  burnPropellant,
+  dvMagnitude,
+  planBudget,
+  type ManeuverNode,
+} from './maneuver';
 import { createShip, shipStats, type OrbitState } from './ship';
 import { MU_PLANET, syntheticSystem } from './testSystem';
 import { computeTrajectory } from './trajectory';
@@ -162,6 +169,22 @@ describe('planBudget', () => {
     // Burn duration (m0 − m1)/ṁ, with ṁ = F/(Isp·g0).
     const dm = na!.massBefore - nb!.massBefore;
     expect(rel(na!.burnDuration, dm / (60_000 / (300 * G0 * 1000)))).toBeLessThan(1e-12);
+  });
+
+  it('budgetAt gives the mass and Δv after the nodes passed (S7-9)', () => {
+    const ship = createShip('s', 1, 'S', design, orbit, reg);
+    const dv = shipStats(ship, reg).dv;
+    ship.plan = [node('a', 600, 0.2 * dv), node('b', 3000, 0.3 * dv)];
+    const segments = computeTrajectory(sys, orbit, { plan: ship.plan, dvAvailable: dv });
+    const b = planBudget(ship, { segments, version: 1, key: '' }, reg);
+    const before = budgetAt(ship, b, 100, reg);
+    expect(before.nodesPassed).toBe(0);
+    expect(before.mass).toBe(shipStats(ship, reg).wetMass);
+    const mid = budgetAt(ship, b, 1000, reg);
+    expect(mid.nodesPassed).toBe(1);
+    expect(rel(mid.mass, b.nodes[1]!.massBefore)).toBeLessThan(1e-12);
+    expect(rel(mid.dv, 0.8 * dv)).toBeLessThan(1e-9);
+    expect(rel(budgetAt(ship, b, 5000, reg).dv, b.dvLeft)).toBeLessThan(1e-9);
   });
 
   it('gives disabled and unreached nodes no Δv', () => {

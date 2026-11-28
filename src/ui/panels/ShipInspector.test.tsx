@@ -95,3 +95,21 @@ describe('ShipInspector: the full inspector (S6-9)', () => {
     );
   });
 });
+
+describe('ShipInspector in preview (S7-9, S7-10)', () => {
+  it('marks the time-dependent sections, not the static ones', () => {
+    act(() => {
+      useView.getState().activate('ship-1');
+      useWorld.getState().setTarget('ship-1', { kind: 'body', id: 'moon' });
+      useView.getState().startPreview(useWorld.getState().world.clock.t + 3 * 86_400, true);
+    });
+    render(<ShipInspector id="ship-1" />);
+    const chipped = [...document.querySelectorAll('h4')]
+      .filter((h) => h.querySelector('[aria-label="Previewed"]'))
+      .map((h) => h.firstChild?.textContent);
+    expect(chipped).toEqual(['Target', 'Mass and propellant', 'Orbit', 'Upcoming events']);
+    expect(screen.getAllByLabelText('Previewed')[0]!.textContent).toBe('PREVIEW · T+3 d 0 h');
+    act(() => useView.getState().endPreview());
+    expect(screen.queryAllByLabelText('Previewed')).toHaveLength(0);
+  });
+});

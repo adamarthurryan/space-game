@@ -194,3 +194,38 @@ export function burnPropellant(
   }
   return used;
 }
+
+export interface BudgetAt {
+  /** kg per resource left after the nodes passed. */
+  propellant: Partial<Record<ResourceId, number>>;
+  /** kg */
+  mass: number;
+  /** km/s: the ship's Δv after those nodes. */
+  dv: number;
+  /** The plan's nodes executed by then. */
+  nodesPassed: number;
+}
+
+/**
+ * The ship's propellant, mass and Δv after the enabled nodes the trajectory reaches with t ≤ tAt
+ * (S7-9 in planning/sprint-7.md), from the plan budget's spend, for the inspector in preview.
+ */
+export function budgetAt(
+  ship: Ship,
+  budget: PlanBudget,
+  tAt: number,
+  reg: Registry = contentRegistry,
+): BudgetAt {
+  const propellant = { ...ship.propellant };
+  let nodesPassed = 0;
+  ship.plan.forEach((node, i) => {
+    const b = budget.nodes[i];
+    if (!b || node.t > tAt || !(b.dvApplied > 0)) return;
+    nodesPassed++;
+    for (const [r, kg] of Object.entries(b.propellantUsed) as [ResourceId, number][]) {
+      propellant[r] = Math.max(0, (propellant[r] ?? 0) - kg);
+    }
+  });
+  const stats = shipStats({ ...ship, propellant }, reg);
+  return { propellant, mass: stats.wetMass, dv: stats.dv, nodesPassed };
+}
