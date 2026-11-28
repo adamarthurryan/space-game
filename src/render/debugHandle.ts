@@ -6,7 +6,11 @@
 
 import { meanOrbitNormal } from '../orbital/propagate';
 import { bodyWorldState } from '../sim/body';
+import { alarmSchedule } from '../sim/alarms';
+import { fleetShips, groupOrder } from '../sim/fleet';
+import { shipStatus } from '../sim/shipStatus';
 import { shipPointAt } from '../sim/world';
+import { shownShips } from '../store/shown';
 import { useView } from '../store/useView';
 import { useWorld } from '../store/useWorld';
 import { controllerPose, type CameraController } from './camera/controller';
@@ -304,6 +308,65 @@ function createProbes() {
     /** Sim time, s. */
     simTime() {
       return useWorld.getState().world.clock.t;
+    },
+    /** Each fleet, then Unassigned, with its ship IDs (S6-29). */
+    fleets() {
+      const w = useWorld.getState().world;
+      return groupOrder(w).map((id) => ({
+        id,
+        name: id === null ? 'Unassigned' : (w.fleets[id]?.name ?? id),
+        ships: fleetShips(w, id),
+      }));
+    },
+    /** A ship's status flags (S6-3). */
+    shipStatus(id: string) {
+      const s = shipStatus(useWorld.getState().world, id);
+      return { ...s, next: s.next ? { kind: s.next.kind, t: s.next.t } : null };
+    },
+    /** Every alarm (S6-12). */
+    alarms() {
+      return Object.values(useWorld.getState().world.alarms).sort((a, b) => a.seq - b.seq);
+    },
+    /** The queued alarm events: alarm, ship, fire time, occurrence (S6-14). */
+    alarmSchedule() {
+      return alarmSchedule(useWorld.getState().world);
+    },
+    /** Fired alarms, newest last (S6-17). */
+    notifications() {
+      return useWorld.getState().world.notifications;
+    },
+    /** The ships Show ▾ resolves to (S6-25). */
+    show() {
+      const v = useView.getState();
+      return shownShips(useWorld.getState().world, v.show, v.selected, v.activeShipId);
+    },
+    /** The Filters panel's state (S6-26, S6-28). */
+    filters() {
+      return useView.getState().filters;
+    },
+    /** The bodies and ships drawn this frame, after the Filters panel (S6-28). */
+    visible() {
+      const f = frame();
+      return {
+        bodies: f.order.filter((_, i) => !f.bodyHidden[i]),
+        ships: [...f.ships.ids],
+      };
+    },
+    /** The bodies with an SOI ring this frame (S6-27). */
+    soiRings() {
+      return sources.soi?.drawn ?? [];
+    },
+    /** The open context menu: its target and item labels, or null (S6-19). */
+    contextMenu() {
+      const el = document.querySelector('[role="menu"][aria-label="Context menu"]');
+      const menu = useView.getState().contextMenu;
+      if (!el || !menu) return null;
+      return {
+        target: menu.target,
+        items: Array.from(el.querySelectorAll(':scope > li > [role="menuitem"]')).map(
+          (b) => b.textContent,
+        ),
+      };
     },
     view: useView,
     world: useWorld,

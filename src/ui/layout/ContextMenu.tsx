@@ -89,13 +89,21 @@ function MenuPanel({ menu }: { menu: ContextMenuState }) {
     };
   }, [menu, closeContextMenu]);
 
+  // Kept inside the window, and again whenever its size changes (a submenu opening).
   useLayoutEffect(() => {
-    if (!ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    setPos({
-      x: Math.max(0, Math.min(menu.x, window.innerWidth - r.width - 4)),
-      y: Math.max(0, Math.min(menu.y, window.innerHeight - r.height - 4)),
-    });
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const r = el.getBoundingClientRect();
+      const x = Math.max(0, Math.min(menu.x, window.innerWidth - r.width - 4));
+      const y = Math.max(0, Math.min(menu.y, window.innerHeight - r.height - 4));
+      setPos((p) => (p && p.x === x && p.y === y ? p : { x, y }));
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [menu]);
 
   const items = contextItems(menu.target, {
