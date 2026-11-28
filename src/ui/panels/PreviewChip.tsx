@@ -1,4 +1,3 @@
-import { useView } from '../../store/useView';
 import { formatCountdown } from '../format';
 import styles from './BodyInspector.module.css';
 
