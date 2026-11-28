@@ -424,6 +424,25 @@ export function warpToNextEvent(
   return { ok: true, value: e };
 }
 
+/**
+ * Warps to one upcoming event (the context menus' Warp to, S6-19): 60 s before a node, or just
+ * after any other event.
+ */
+export function warpToEvent(world: World, e: UpcomingEvent): ActionResult {
+  if (!e.enabled) return fail('The node is disabled');
+  const stop = warpStopTime(e);
+  if (stop < world.clock.t + MIN_WARP_TO) {
+    return fail(e.kind === 'node' ? 'The node is less than a minute away' : 'The event has passed');
+  }
+  startWarpTo(world.clock, {
+    t: stop,
+    kind: e.kind === 'node' ? 'node' : 'event',
+    shipId: e.shipId,
+    label: eventLabel(world.system, e),
+  });
+  return ok();
+}
+
 /** Ends a warp-to; the clock keeps running at its warp step. */
 export function cancelWarpTo(world: World): ActionResult {
   if (!world.clock.warpTo) return fail('No warp-to in progress');

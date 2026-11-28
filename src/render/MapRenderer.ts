@@ -101,7 +101,7 @@ export class MapRenderer {
     this.view = this.readView(world);
 
     // Pointer input first: it claims gizmo and node drags before the camera sees them.
-    this.detach.push(attachPointerInput(canvas, frame, this.gizmo));
+    this.detach.push(attachPointerInput(canvas, frame, this.gizmo, () => this.markers.placed));
     this.detach.push(attachCameraInput(canvas, this.cameraStage.controller));
     this.detach.push(
       useWorld.subscribe((s, prev) => {

@@ -11,6 +11,10 @@ import {
 } from '../format';
 import styles from './BodyInspector.module.css';
 import { ModulesSection } from './ModulesSection';
+import { alarmSchedule } from '../../sim/alarms';
+import { upcomingEvents } from '../../sim/upcoming';
+import { AlarmsSection } from '../alarms/AlarmsSection';
+import { openContextMenuAt } from '../layout/contextItems';
 import { PlanSection } from './PlanSection';
 import { eventLabel, shipDetails } from './shipDetails';
 
@@ -47,6 +51,12 @@ export function ShipInspector({ id }: { id: string }) {
   const d = shipDetails(world, id, t);
   const active = resolveActiveShip(world, activeShipId) === id;
   const fleets = Object.values(world.fleets).sort((a, b) => a.seq - b.seq);
+  const upcoming = upcomingEvents(world, id).events;
+  const alarmedAt = new Set(
+    alarmSchedule(world)
+      .filter((x) => x.shipId === id)
+      .map((x) => x.occurrence),
+  );
   const s = d.stats;
 
   const mass: [string, string][] = [
@@ -136,6 +146,7 @@ export function ShipInspector({ id }: { id: string }) {
         ))}
       </select>
       {!d.destroyed && <PlanSection shipId={id} readOnly={!active} />}
+      <AlarmsSection scope={{ kind: 'ship', shipId: id }} />
       <ModulesSection ship={ship} stats={s} />
       <h4 className={styles['section']}>Mass and propellant</h4>
       <Rows rows={mass} />
@@ -154,11 +165,26 @@ export function ShipInspector({ id }: { id: string }) {
             <p className={styles['empty']}>None within the horizon</p>
           ) : (
             <ul className={styles['events']} aria-label="Upcoming events">
-              {d.events.map((e) => (
-                <li key={`${e.kind}-${e.t}`}>
-                  {eventLabel(e)} in {formatCountdown(e.t - t)}
-                </li>
-              ))}
+              {d.events.map((e) => {
+                const ev = upcoming.find((u) => u.t === e.t);
+                const alarmed = alarmedAt.has(e.t);
+                return (
+                  <li
+                    key={`${e.kind}-${e.t}`}
+                    onContextMenu={
+                      ev ? (m) => openContextMenuAt(m, { kind: 'event', event: ev }) : undefined
+                    }
+                  >
+                    {eventLabel(e)} in {formatCountdown(e.t - t)}
+                    {alarmed && (
+                      <span role="img" aria-label="Alarm set" title="An alarm fires for this">
+                        {' '}
+                        ⏰
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </>

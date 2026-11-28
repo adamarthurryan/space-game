@@ -41,6 +41,8 @@ export interface PlacedMarker {
   shipId: string;
   kind: MarkerKind;
   nodeId?: string;
+  /** The event's time, for trajectory markers (S6-19). */
+  t?: number;
   text: string;
   x: number;
   y: number;
@@ -123,6 +125,7 @@ interface Item {
   kind: MarkerKind;
   shipId: string;
   nodeId?: string;
+  t?: number;
   pos?: { x: number; y: number; z: number };
   /** The ghost: its screen point, and its point relative to the frame body for occlusion. */
   screen?: { x: number; y: number; pos: { x: number; y: number; z: number } };
@@ -293,6 +296,7 @@ export function placeTrajectoryMarkers(
       textShown,
       dimmed,
     };
+    if (m.t !== undefined) placed.t = m.t;
     if (m.nodeId !== undefined) {
       placed.nodeId = m.nodeId;
       frame.nodes.push({ shipId: m.shipId, nodeId: m.nodeId, x, y, occluded: dimmed });

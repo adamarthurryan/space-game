@@ -1,5 +1,6 @@
 import type { DragEvent } from 'react';
 import { useView } from '../../store/useView';
+import { openContextMenuAt } from '../layout/contextItems';
 import styles from './FleetsTab.module.css';
 import type { ShipRowData } from './shipRows';
 
@@ -39,6 +40,7 @@ export function ShipRow({
       className={`${styles['row']} ${row.destroyed ? styles['destroyed'] : ''}`}
       onClick={() => select({ kind: 'ship', id: row.id })}
       onDoubleClick={() => focusOn({ kind: 'ship', id: row.id })}
+      onContextMenu={(e) => openContextMenuAt(e, { kind: 'ship', id: row.id })}
     >
       <span className={styles['swatch']} style={{ color: row.color }} aria-hidden="true">
         ▲

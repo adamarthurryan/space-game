@@ -62,6 +62,7 @@ describe('ShipInspector: the full inspector (S6-9)', () => {
     expect(sections).toEqual([
       'Fleet',
       'Plan',
+      'Alarms',
       'Modules',
       'Mass and propellant',
       'Engines',

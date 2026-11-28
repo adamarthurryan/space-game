@@ -6,6 +6,7 @@ import { useSimTime, useWorld } from '../../store/useWorld';
 import { eventTooltip } from './eventText';
 import { dtOf, stripScale, stripTicks, xOf, type StripScale } from './scale';
 import { stripGlyphs } from './stripLayout';
+import { openContextMenuAt } from '../layout/contextItems';
 import styles from './TimelineStrip.module.css';
 
 /** Used when the strip can't be measured (jsdom). */
@@ -140,6 +141,7 @@ export function TimelineStrip() {
             onPointerEnter={() => setHover({ key: g.key, event: g.event, x: g.x })}
             onPointerLeave={() => setHover((h) => (h?.key === g.key ? null : h))}
             onClick={() => useView.getState().startPreview(g.event.t, true)}
+            onContextMenu={(e) => openContextMenuAt(e, { kind: 'event', event: g.event })}
           >
             {g.glyph}
           </button>

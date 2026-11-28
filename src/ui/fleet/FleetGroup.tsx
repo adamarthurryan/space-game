@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 
 import type { FleetId } from '../../sim/fleet';
 import { sameRef, useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
+import { openContextMenuAt } from '../layout/contextItems';
 import styles from './FleetsTab.module.css';
 import { SHIP_DRAG_TYPE, ShipRow } from './ShipRow';
 import type { FleetGroupData } from './shipRows';
@@ -120,6 +121,7 @@ export function FleetGroup({
         data-fleet-header={key}
         onClick={() => fleetRef && select(fleetRef)}
         onDoubleClick={() => group.id && setRenaming(group.id)}
+        onContextMenu={(e) => fleetRef && openContextMenuAt(e, fleetRef)}
         onDragOver={onDragOver}
         onDragEnter={onDragOver}
         onDragLeave={() => setOver(false)}

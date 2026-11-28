@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { fleetShips, type FleetId } from '../../sim/fleet';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
+import { AlarmsSection } from '../alarms/AlarmsSection';
 import { RenameField } from '../fleet/FleetGroup';
 import { deleteFleetText } from '../fleet/shipRows';
 import styles from './BodyInspector.module.css';
@@ -15,8 +16,10 @@ export function FleetInspector({ id }: { id: FleetId }) {
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
   const { select, focusOn, setShow } = useView.getState();
+  const [localConfirming, setConfirming] = useState(false);
+  const fleetEdit = useView((s) => s.fleetEdit);
+  const confirming = localConfirming || (fleetEdit?.mode === 'delete' && fleetEdit.id === id);
   const [renaming, setRenaming] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const fleet = world.fleets[id];
   if (!fleet) return <p className={styles['empty']}>Nothing selected</p>;
   const ships = fleetShips(world, id);
@@ -25,7 +28,10 @@ export function FleetInspector({ id }: { id: FleetId }) {
   ).length;
 
   const doDelete = () => {
-    if (useWorld.getState().deleteFleet(id).ok) select(null);
+    if (useWorld.getState().deleteFleet(id).ok) {
+      select(null);
+      useView.getState().setFleetEdit(null);
+    }
   };
   const askDelete = () => {
     if (ships.length === 0 && alarms === 0) doDelete();
@@ -71,6 +77,7 @@ export function FleetInspector({ id }: { id: FleetId }) {
           ))}
         </ul>
       )}
+      <AlarmsSection scope={{ kind: 'fleet', fleetId: id }} />
       <h4 className={styles['section']}>Delete</h4>
       {confirming ? (
         <div role="alertdialog" aria-label={`Delete ${fleet.name}?`}>
@@ -80,7 +87,14 @@ export function FleetInspector({ id }: { id: FleetId }) {
           <button type="button" className={styles['action']} onClick={doDelete}>
             Delete
           </button>{' '}
-          <button type="button" className={styles['action']} onClick={() => setConfirming(false)}>
+          <button
+            type="button"
+            className={styles['action']}
+            onClick={() => {
+              setConfirming(false);
+              useView.getState().setFleetEdit(null);
+            }}
+          >
             Cancel
           </button>
         </div>

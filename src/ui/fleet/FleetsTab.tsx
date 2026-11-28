@@ -31,7 +31,13 @@ export function FleetsTab() {
   const filter = useView((s) => s.fleetsFilter);
   const collapsed = useView((s) => s.collapsedFleets);
   const { select, focusOn, setSpawnFormOpen, setFleetsFilter } = useView.getState();
-  const [renaming, setRenaming] = useState<FleetId | null>(null);
+  const [localRenaming, setLocalRenaming] = useState<FleetId | null>(null);
+  const fleetEdit = useView((s) => s.fleetEdit);
+  const renaming = fleetEdit?.mode === 'rename' ? fleetEdit.id : localRenaming;
+  const setRenaming = (id: FleetId | null) => {
+    setLocalRenaming(id);
+    if (fleetEdit?.mode === 'rename') useView.getState().setFleetEdit(null);
+  };
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

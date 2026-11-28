@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import type { BodyId } from '../sim/body';
+import type { AlarmId, AlarmScope, AlarmTrigger } from '../sim/alarms';
 import type { FleetId } from '../sim/fleet';
+import type { UpcomingEvent } from '../sim/upcoming';
 import type { NodeId } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
 import { shipBodyAt } from '../sim/world';
@@ -21,6 +23,32 @@ export const mapSelection = (ref: SelectionRef | null): MapObjectRef | null =>
 /** Whose events the timeline strip shows (S6-25). */
 export type ShowRef =
   { kind: 'active' } | { kind: 'selection' } | { kind: 'fleet'; id: FleetId } | { kind: 'all' };
+
+/** What a context menu is for (S6-19): a map object, a fleet, or an upcoming event. */
+export type ContextTarget = SelectionRef | { kind: 'event'; event: UpcomingEvent };
+
+export interface ContextMenuState {
+  /** Viewport px. */
+  x: number;
+  y: number;
+  target: ContextTarget;
+}
+
+/** The alarm form (S6-21): a new alarm for a scope (with a starting trigger), or an edit. */
+export interface AlarmFormState {
+  x: number;
+  y: number;
+  scope: AlarmScope;
+  trigger?: AlarmTrigger;
+  leadTime?: number;
+  editId?: AlarmId;
+}
+
+/** A fleet being renamed in its header, or asked about before deleting (S6-19). */
+export interface FleetEdit {
+  id: FleetId;
+  mode: 'rename' | 'delete';
+}
 
 /** The Fleets tab's status filter (S6-4). */
 export type FleetsFilter = 'all' | 'idle' | 'trouble';
@@ -107,6 +135,11 @@ interface ViewState {
   collapsedFleets: Record<string, boolean>;
   /** The Fleets tab's status filter (S6-4). */
   fleetsFilter: FleetsFilter;
+  /** The open context menu (S6-19). */
+  contextMenu: ContextMenuState | null;
+  /** The open alarm form (S6-21). */
+  alarmForm: AlarmFormState | null;
+  fleetEdit: FleetEdit | null;
   toggleLeftPanel(): void;
   toggleRightPanel(): void;
   setLeftTab(tab: LeftTab): void;
@@ -118,6 +151,11 @@ interface ViewState {
   setShow(show: ShowRef): void;
   toggleFleetCollapsed(id: FleetId | 'unassigned'): void;
   setFleetsFilter(f: FleetsFilter): void;
+  openContextMenu(x: number, y: number, target: ContextTarget): void;
+  closeContextMenu(): void;
+  openAlarmForm(f: AlarmFormState): void;
+  closeAlarmForm(): void;
+  setFleetEdit(e: FleetEdit | null): void;
   setHovered(ref: MapObjectRef | null): void;
   /** Focuses and selects, and sets the frame (decision 183); a node focuses its ship. */
   focusOn(ref: MapObjectRef): void;
@@ -182,6 +220,14 @@ export const useView = create<ViewState>()((set) => ({
   show: { kind: 'active' },
   collapsedFleets: {},
   fleetsFilter: 'all',
+  contextMenu: null,
+  alarmForm: null,
+  fleetEdit: null,
+  openContextMenu: (x, y, target) => set({ contextMenu: { x, y, target } }),
+  closeContextMenu: () => set((s) => (s.contextMenu ? { contextMenu: null } : s)),
+  openAlarmForm: (alarmForm) => set({ alarmForm, contextMenu: null }),
+  closeAlarmForm: () => set((s) => (s.alarmForm ? { alarmForm: null } : s)),
+  setFleetEdit: (fleetEdit) => set({ fleetEdit }),
   toggleLeftPanel: () => set((s) => ({ leftPanelOpen: !s.leftPanelOpen })),
   toggleRightPanel: () => set((s) => ({ rightPanelOpen: !s.rightPanelOpen })),
   setLeftTab: (tab) => set({ leftTab: tab }),
