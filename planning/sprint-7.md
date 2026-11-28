@@ -2,7 +2,7 @@
 
 This expands [sprint 7](milestone-1-sprints.md#sprint-7--targets-and-the-basic-planning-tools) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../docs/architecture.md#units-precision-and-rendering-scale). It builds on the pointer model of [sprint 5b](sprint-5b.md#41-the-pointer-model) (the target is a separate pointer, S5b-9 / decision 161), on preview scrubbing from [sprint 5](sprint-5.md), and on the context menus and the full ship inspector of [sprint 6](sprint-6.md).
 
-**Status:** planned.
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 224–263.
 
 **Goal:** the Plan ▾ menu, with tools that produce ordinary nodes. By the end of the sprint the active ship can **target** a body or another ship, from a context menu, the inspector or the T key; the inspector shows the target's distance and relative velocity, and the map marks the target. While the timeline is **previewing**, the inspector shows the selection at the preview time (orbit, SOI, Δv and mass after the nodes passed, target distance and relative velocity), marked as previewed. A new layer, `src/planning/`, holds pure tools: **Change Pe**, **Change Ap**, **Circularise** (at Pe / Ap / after a time), **Change inclination**, **Change LAN**, **Match planes with target** (at AN / DN), and **Hohmann to target** (phase angle, next window, ejection from a parking orbit, optional capture). The **Plan ▾** menu in the active ship's inspector opens a tool's panel: parameters → a live **draft** drawn on the map → **Apply**, which adds ordinary, editable nodes through `game/actions.ts`. The tools are never suggested.
 
@@ -68,7 +68,7 @@ The user's answers, asked before the plan was written:
 | S7-23 | The draft on the map   | `TrajectoryLayer` draws the draft path **from the first draft node on**, in the active ship's colour lightened towards white, **dashed** with a shorter dash than the planned path (decision 124's screen-space dash), at full alpha; the active ship's own planned path stays as it is underneath. The draft nodes are hollow ◇ glyphs, **not pickable** and with no gizmo. The draft path gets its **Pe/Ap and SOI markers** and **encounter ghosts** (S5b-13) like any path, styled as draft. During a preview it is drawn from the preview time like the rest (decision 151). The timeline strip shows the draft nodes as hollow ◆ in the ship's colour, not interactive. |
 | S7-24 | Debug handle           | `window.__spaceGame` gains `target(shipId?)` (the active ship's by default), `targetRelative(shipId?, t?)`, `toolDraft()` (params, result, draft node times and Δv, or null), `runTool(params)` (on the active ship, without applying), and `inspectorTime()` (the time the inspector shows). |
 
-These are copied into [decisions.md](../docs/decisions.md) as decisions 224 onward, with the implementation choices made during the sprint.
+These are copied into [decisions.md](../docs/decisions.md) as decisions 224–247, with the implementation choices made during the sprint as 248–263.
 
 ## Files to create and change
 
@@ -502,4 +502,21 @@ None blocking. Two to watch during the build, to be raised if they bite:
 
 ## Implementation notes
 
-To be filled in during the sprint.
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) as decisions 248–263; S7-1 to S7-24 are decisions 224–247.
+
+1. **The reticle is DOM, not three.js.** S7-7 put it in `MarkerLayer`; it is a `<div>` of four corner ticks in the label overlay instead, sized and placed each frame by the labels stage (`render/targetReticle.ts`), which made it a pure, tested placement. The target's label doesn't get the "◎ " prefix: merged labels (decision 168) rewrite the label text, and the reticle already marks the target.
+2. **Distances in the Target section** use `formatDistance`, which switches to AU at 10⁷ km (S2-18), not at 0.1 AU, so every distance in the inspector reads the same way.
+3. **The body inspector in preview** shows its orbit at the preview time with the chip; it doesn't repeat the active ship's target rows, which the ship inspector shows.
+4. **`planning/context.ts`** holds what every tool needs at its burn (`shipStart`, `contextAt`, `burnContext`: the pre-burn state, parent, radius and pole), the draft node IDs (`draft-<i>`) and `pathWith`, the ship's trajectory through its plan and extra planned nodes, computed with the cache's inputs but never stored. `orbitAngles` (inclination and LAN in the inspector's frame) is in `basic.ts`.
+5. **An apsis at the burn's own radius** (raising Pe to the Ap's radius at the Ap, the second burn of LEO → GEO) is a tangent root that a bracket search misses: `alongVelocityFor` solves it directly as the circular speed, when the velocity is horizontal.
+6. **A target plane is projected.** A body's mean orbit plane precesses (rates), so its normal at the burn differs slightly from the one the crossing was found with; `rotateInto` projects it onto the normals reachable at the burn (those perpendicular to r̂), refusing only beyond 10⁻³.
+7. **Hohmann to a body aims at its centre**, so a coplanar transfer to the Moon hits it: the capture node is then not added, and the panel says "The transfer hits Moon: capture not added. Adjust the departure for a periapsis above the surface." The open question stays: aiming off-centre for a chosen periapsis would be a later refinement.
+8. **The real 2031 Mars window.** On the real system the window is found on 13 January 2031, with Mars' plane 1.85° off and an ejection of 3.41 km/s, but v∞ is 2.32 km/s, not the circular 2.95: Earth is near perihelion and Mars near perihelion at arrival, so the transfer between the real radii is cheaper. `game/hohmann.mars.test.ts` checks the window to two months, v∞ in 2.2–3.1 km/s, the burn in 3.3–3.7 km/s and the plane in 1.8–1.9°. It is in `game/`, because `planning/` tests may not import `gen/`.
+9. **The ejection refinement** moves the burn about 38 m/s from the analytic ejection Δv on the circular test system (the finite SOI and the planet's motion during the escape), and the coplanar case then meets the outer planet and captures there.
+10. **`targetKnown`** refuses only a target that no longer exists; the orbit-uncertainty check of decision 33 arrives with the knowledge layer.
+11. **Who refreshes the draft.** The renderer calls `refreshDraft` every frame in the ships stage, and a subscription to `useView.toolDraft` computes a new or changed draft at once; the store tests call `refreshDraft` directly.
+12. **Draft markers** go through the trajectory marker overlay (Pe/Ap, SOI and hollow ◇ nodes, `kind: 'draft-node'`), flagged `draft` so `pickTrajectoryMarker` skips them; its encounter ghosts through `segmentGhosts`, shared with `encounterGhosts`.
+13. **Esc** closes an open tool before it ends a preview or clears the selection.
+14. **System tab rows** got the body context menu (S6-19 listed map bodies only), so a target can be set from the tree.
+15. **Parsing:** `parseDistance` (`400`, `400 km`, `250000 m`, `1.5 AU`) and `parseAngle` (`28.5`, `28.5°`, `28.5 deg`) for the tool fields.
+16. **Change inclination away from a node** is offered only on an orbit in the reference plane; elsewhere it is refused ("Use the next AN or DN: away from a node, a plane change also turns the LAN"), and the When select shows why.

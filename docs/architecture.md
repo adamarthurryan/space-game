@@ -48,22 +48,23 @@ src/
   math/       vec3.ts, units.ts, roots.ts, rng.ts, pqueue.ts
   orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
               approach.ts, integrate.ts, lagrange.ts
-  sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts,
+  sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
               trajectory.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, alarms.ts,
               environment/ (radiation.ts, solar.ts), world.ts
-  planning/   basic.ts, plane.ts, transfer.ts, rendezvous.ts, lowThrust.ts
+  planning/   types.ts, path.ts, context.ts, burn.ts, basic.ts, plane.ts, hohmann.ts, transfer.ts,
+              tools.ts, rendezvous.ts, lowThrust.ts
   knowledge/  detection.ts, orbitDetermination.ts, assay.ts, display.ts
   economy/    stockpile.ts, facility.ts, rates.ts, construction.ts, crew.ts, routes.ts
   game/       actions.ts, progression.ts, scenario.ts, rules.ts
   gen/        realSystem.ts, fictionalSystem.ts, composition.ts, scenario.ts
   content/    types.ts, registry.ts, resources.ts, designs.ts, recipes.ts, structures.ts,
               modules/ (one file per module type)
-  store/      useWorld.ts, useView.ts, mapFilters.ts, shown.ts, jobs.ts, jobWorker.ts
+  store/      useWorld.ts, useView.ts, mapFilters.ts, shown.ts, toolDraft.ts, jobs.ts, jobWorker.ts
   render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
               precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts,
               trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
-              soiRings.ts, ringObject.ts, viewFilters.ts,
-              layers/ (bodies, orbits, SOI spheres, trajectories, markers, minor bodies), input/ (camera,
+              soiRings.ts, ringObject.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
+              layers/ (bodies, orbits, SOI spheres, trajectories, the tool draft, markers, minor bodies), input/ (camera,
               pointer), overlays/ (labels, declutter, trajectory markers), camera/ (controller,
               framing, camera stage)
   ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, economy/,
@@ -191,7 +192,7 @@ export const engines = [
 - **One renderer, one loop.** `render/MapRenderer.ts` owns the `WebGLRenderer`, the scene, the camera, a `ResizeObserver`, the map input listeners (`render/input/`) and the `requestAnimationFrame` loop; it is the only place in `render/` that reads the wall clock. `render/Scene.tsx` is the only React component apart from the DOM overlays: it creates the renderer in an effect, disposes it on unmount, and renders the label and trajectory-marker overlays (decision 91).
 - **Frame stages** run in the order of `STAGES` (`render/stages.ts`) and share a per-scene `MapFrame` of plain arrays (`render/mapFrame.ts`), allocated once per body system: the clock, body world positions, ship world positions, the camera (which sets the origin, and may follow a ship), the projection of every body and ship to the screen, the scene layers, then the labels and trajectory markers (decisions 84, 92). The clock stage runs `advanceWorld`, which handles sim events, before all render updates. The ship arrays are reallocated only when the set of drawn ships changes.
 - **The map is drawn at the view time** (decisions 144–146, 151): `frame.t` is the preview time during a preview, and the clock's `t` otherwise (`frame.now` is always the clock's). Bodies, orbit lines, ships, trajectories, node glyphs, the camera, framing and plane snapping all use `frame.t`. Ships are placed from their **trajectory** at that time (`shipPointAt`), not from `ship.orbit`, so a previewed ship is past its nodes and SOI changes, around the right parent; a ship whose trajectory doesn't reach it isn't drawn. Trajectories are drawn from `frame.t` on, and during a preview the route flown since now is drawn faded. Map editing is off in a preview.
-- **Layers** are classes (`render/layers/`: bodies, orbits, SOI spheres, trajectories, encounter ghosts, markers, drawn in that order) with `update(frame, view)`, an optional `sync(world)` called when the store version changes, and `dispose()`. One layer per kind of object (all bodies, all orbits, all trajectories), iterating the world, rather than one object per entity. A layer rebuilds its three.js objects only when the set of entities changes, never per frame.
+- **Layers** are classes (`render/layers/`: bodies, orbits, SOI spheres, trajectories, the open tool's draft path, encounter ghosts, markers, drawn in that order) with `update(frame, view)`, an optional `sync(world)` called when the store version changes, and `dispose()`. One layer per kind of object (all bodies, all orbits, all trajectories), iterating the world, rather than one object per entity. A layer rebuilds its three.js objects only when the set of entities changes, never per frame.
 - **Filters** (decisions 209–211): the renderer computes `visibleSet` (`store/mapFilters.ts`) when the world, the filters, the focus, the selection or the active ship change, into `frame.bodyHidden` and `frame.shipHidden`. A hidden body gets no disc, sphere or marker in the projection, so nothing draws, labels, picks or is occluded by it; a hidden ship isn't in the drawn set. The layer toggles reach the layers in the `ViewSnapshot` (`layers`, and the Trajectories filter resolved to `trajectoryShips`).
 - **Logic stays out of three.js:** projection, picking, decluttering, fades, framing and the camera controller are pure TypeScript modules, tested headlessly; the layers and the renderer only apply their results to three.js objects.
 - **Picking is screen-space** (`render/picking.ts`): from the projection stage, the nearest node glyph within reach, then the nearest ship marker within reach that isn't behind a nearer disc, then the nearest disc under the cursor, then a label, then the nearest body marker within a pixel radius (decisions 82, 110, 126). Where nothing is picked, the active ship's projected path gives the ghost node (`render/pathPicking.ts`). Map input uses DOM listeners on the canvas. The node gizmo's handles are real meshes, hit with a `Raycaster` from the same listeners, which claim gizmo and node drags (`stopImmediatePropagation`) before the camera input sees them (decision 127).
@@ -220,6 +221,7 @@ export const engines = [
   - mass and volume used vs. backbone limits, thrust and Isp per engine, Δv;
   - power and heat balance;
   - shielding factor.
+- **Targets** (`sim/target.ts`; decisions 224–231): `Ship.target: { kind: 'body' | 'ship'; id } | null` is sim state, saved with the world, set only for the active ship from the UI. `targetRelative(world, shipId, t)` gives distance, relative velocity and range rate in the frame of the common ancestor of the two parents, never from heliocentric magnitudes; a ship target is placed from its trajectory, so the values hold in a preview. A ship's destruction clears every target naming it.
 - **Stacks:** docked objects form a stack that propagates as one body with summed mass. Towing is just a stack flown by a tug's engines. Stations are stacks with no engines, held on rails.
 
 ## Trajectories
@@ -314,7 +316,15 @@ A node with `execution: 'finite'` is converted to a thrust segment of the same �
 
 ## Planning tools
 
-Each tool in `planning/` is a pure function `(world, shipId, params) → (ManeuverNode | ThrustArc)[]`. The outputs are ordinary plan items. Tools don't check game rules such as target knowledge: `game/actions.ts` does that before calling them. Supporting math lives in `orbital/`: a Lambert solver (Izzo's algorithm), Hohmann and phase-angle calculations, and Edelbaum estimates.
+Each tool in `planning/` is a pure function `(world, shipId, params) → ToolResult` (decisions 234–241): `{ ok: true; nodes: PlannedNode[]; info }` or `{ ok: false; error }`. A `PlannedNode` is `{ t, dv, label }`, an ordinary node without an ID, which `game/actions.ts` assigns when it adds it (the world's sequence isn't the tool's to advance); `info` holds readouts and warnings. All tools go through one exhaustive `runTool(world, shipId, params)` (`planning/tools.ts`), switching on `params.tool`.
+
+- **Where a tool starts:** on the path after the plan, from the last enabled, reached node (or now), as "Add node ▾" does, so tools chain (`planning/path.ts`). A burn time is resolved on that path, so a burn after an SOI change is computed around the new parent.
+- **Burns** are computed as Δv vectors in the pre-burn state's parent frame and converted to the node's local orbital frame with the same basis execution uses, so the executed burn is the computed one (`planning/burn.ts`). Inclination, LAN, AN and DN are against the parent's equator (the ecliptic for the Sun).
+- **The tools so far:** Change Pe and Change Ap (a burn along the velocity, solved with Brent), Circularise, Change inclination and Change LAN (`basic.ts`), Match planes with target (`plane.ts`), and Hohmann to target (`hohmann.ts` for the math, `transfer.ts` for the tool): a window search on the target's phase at arrival, for a target orbiting the ship's parent, or by ejection from a parking orbit to a target orbiting the parent's parent, refined on the patched-conic path, with an optional capture node.
+- **Rules:** tools don't check game rules such as target knowledge. `game/actions.ts` does, in `previewTool` (the result plus the rule checks, without changing the world) and `applyTool` (reruns the tool against the current world and adds its nodes, all or none).
+- **Drafts:** while a tool's panel is open, its parameters are view state (`useView.toolDraft`); `store/toolDraft.ts` computes the draft's nodes and the ship's trajectory through them, never writing to the world, and the map draws it. It is recomputed when the parameters or the trajectory change, and at most four times a second while only the clock moves.
+
+Supporting math lives in `orbital/` and `planning/`: Hohmann and phase-angle calculations now, a Lambert solver (Izzo's algorithm) and Edelbaum estimates later.
 
 ## Environment
 

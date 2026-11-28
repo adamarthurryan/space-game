@@ -57,6 +57,8 @@ The tools are MechJeb-style helpers. **The game never suggests them**: they run 
 | Rendezvous | Match velocity at closest approach · Fine-tune closest approach · Intercept target                         |
 | Low-thrust | Spiral out / in · Raise or lower orbit · Edelbaum estimate (an estimate only, not an optimised trajectory) |
 
+Hohmann to target transfers to a target orbiting the same body as the ship, or ejects from a near-circular parking orbit to a target orbiting the parent's parent (low Earth orbit → Mars), at the next window, with an optional capture burn. It doesn't match planes; Match planes with target does, and the porkchop planner handles inclined and eccentric cases.
+
 **Transfer planning requires known orbits.** A body can only be targeted once its orbit is known well enough (see [Survey and discovery](#survey-and-discovery)).
 
 ## Rendezvous, docking and towing

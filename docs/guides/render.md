@@ -221,3 +221,5 @@ In dev builds, `window.__spaceGame` exposes read-only probes: `camera()`, `body(
 - The `--color-map-bg` comment in `ui/theme.css` says to keep it in step with `render/Scene.tsx`, but the colour now lives in `MapRenderer.ts` (`BACKGROUND`).
 - `render/input/pointerInput.ts` defines its own `sameRef`, which duplicates the one exported from `store/useView.ts`.
 - `architecture.md`'s source layout lists a minor-body layer in `render/layers/`. It is planned, not missing.
+
+- **Sprint 7 additions.** The target reticle is a DOM element in the label overlay, placed by the labels stage (`targetReticle.ts`). The open tool's draft path is `layers/DraftLayer.ts` (between the trajectories and the encounter ghosts), reading `ViewSnapshot.draft`, which `MapRenderer.readView` fills from `store/toolDraft.ts`; the renderer calls `refreshDraft` every frame. The draft's markers and hollow ◇ nodes go through the trajectory marker overlay with a `draft` flag, which `pickTrajectoryMarker` skips.

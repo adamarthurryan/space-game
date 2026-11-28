@@ -28,7 +28,8 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
 | `clock.ts` | `Clock`: warp steps, pausing, Pause on, warp-to easing |
 | `world.ts` | `World`, `createWorld`, `addShip`, `advanceWorld` (the frame's sim step), `shipPointAt`, `shipBodyAt` |
 | `upcoming.ts` | A ship's upcoming events from its trajectory, and warp-to stop times |
-| `testSystem.ts` | A synthetic star, planet and moon for tests (`sim/` tests may not import `gen/`) |
+| `target.ts` | `TargetRef`, `setTarget`, `clearTargetsOf`, `targetPoint`, `targetRelative` (in the pair's common frame), `targetPhase` (sprint 7) |
+| `testSystem.ts` | A synthetic star, planet and moon for tests (`sim/` tests may not import `gen/`); `circularSystem` adds an outer planet on circular coplanar orbits for the planning tests |
 
 ### How time moves
 

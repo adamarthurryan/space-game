@@ -11,6 +11,7 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `math/` | [math.md](math.md) | Float64 vectors, units, calendar and sim time, root finding, seeded RNG, priority queue |
 | `orbital/` | [orbital.md](orbital.md) | Pure orbital mechanics: elements, Kepler, propagation, frames, SOI, passages |
 | `sim/` | [sim.md](sim.md) | The world: body tree, ships, maneuver nodes, patched-conic trajectories, clock, events |
+| `planning/` | [planning.md](planning.md) | The maneuver planning tools: pure functions from the world to nodes |
 | `gen/` | [gen.md](gen.md) | The real solar system from JPL data, the sandbox scenario, spawn presets |
 | `game/` | [game.md](game.md) | Player actions and their rules |
 | `store/` | [store.md](store.md) | The zustand stores: the world and its version, and view state |
@@ -18,7 +19,7 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `ui/` | [ui.md](ui.md) | The React panels: shell, sidebar, inspectors, toolbar, timeline |
 | `content/` | [content.md](content.md) | Game data as typed TypeScript, importable from any layer |
 
-`planning/`, `knowledge/` and `economy/` are in the lint's layer list but have no code yet.
+`knowledge/` and `economy/` are in the lint's layer list but have no code yet.
 
 ## Rules that hold across layers
 
