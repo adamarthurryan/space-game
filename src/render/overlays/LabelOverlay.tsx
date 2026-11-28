@@ -4,7 +4,7 @@ import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { shipColor } from '../shipStyle';
 import styles from './LabelOverlay.module.css';
-import { attachLabelContainer, type LabelRegistry } from './labelLayout';
+import { attachLabelContainer, attachReticle, type LabelRegistry } from './labelLayout';
 
 /**
  * The DOM label layer over the canvas (S2-15, S3-20): one span per body and per drawn ship, with
@@ -64,9 +64,7 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
         className={styles['reticle']}
         data-testid="target-reticle"
         style={{ color: reticleColor }}
-        ref={(el) => {
-          registry.reticle = el;
-        }}
+        ref={(el) => attachReticle(registry, el)}
       >
         <i />
         <i />
