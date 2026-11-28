@@ -62,6 +62,8 @@ import {
   passageOnPath,
   planStart,
 } from '../planning/path';
+import { NEEDS_TARGET, runTool } from '../planning/tools';
+import type { PlannedNode, ToolParams, ToolResult } from '../planning/types';
 import { setTarget as simSetTarget, targetRefusal, type TargetRef } from '../sim/target';
 
 export type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: string };
@@ -590,4 +592,65 @@ export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): 
   if (error) return fail(error);
   simSetTarget(world, shipId, ref);
   return ok();
+}
+
+// ---- Planning tools (S7-11, S7-20 in planning/sprint-7.md) ---------------------------------
+
+/**
+ * Whether a target is known well enough to plan a transfer to (decision 33). Every orbit is
+ * known in the milestone 1 sandbox; milestone 2's knowledge layer fills this in.
+ */
+function targetKnown(world: World, ship: Ship): string | null {
+  return ship.target && world.ships[ship.id] ? null : null;
+}
+
+/** The rule checks applyTool makes, on a tool's nodes, without changing the world (S7-20). */
+function toolRules(world: World, ship: Ship, nodes: readonly PlannedNode[]): string | null {
+  if (ship.plan.length + nodes.length > MAX_NODES) {
+    return `A plan may have at most ${MAX_NODES} nodes`;
+  }
+  const end = pathEnd(world, ship.id);
+  for (const n of nodes) {
+    const error = checkTime(world, ship, n.t) ?? checkDv(n.dv);
+    if (error) return error;
+    if (n === nodes[0] && (end.impact ? n.t >= end.t : n.t > end.t)) {
+      return end.impact ? 'The ship impacts before then' : 'That is past the end of the trajectory';
+    }
+  }
+  return null;
+}
+
+/** The tool's result, with the rule checks of applyTool, without changing the world (S7-20). */
+export function previewTool(world: World, shipId: ShipId, params: ToolParams): ToolResult {
+  const ship = plannable(world, shipId);
+  if (isFail(ship)) return ship;
+  const known = NEEDS_TARGET[params.tool] ? targetKnown(world, ship) : null;
+  if (known) return fail(known);
+  const r = runTool(world, shipId, params);
+  if (!r.ok) return r;
+  const error = toolRules(world, ship, r.nodes);
+  return error ? fail(error) : r;
+}
+
+/**
+ * Reruns the tool against the current world and adds its nodes, all or none (S7-20). Returns the
+ * new node IDs, in time order.
+ */
+export function applyTool(
+  world: World,
+  shipId: ShipId,
+  params: ToolParams,
+): ActionResult<NodeId[]> {
+  const r = previewTool(world, shipId, params);
+  if (!r.ok) return r;
+  const added: NodeId[] = [];
+  for (const n of r.nodes) {
+    const a = addNode(world, shipId, { t: n.t, dv: n.dv });
+    if (!a.ok) {
+      for (const id of added) deleteNode(world, shipId, id);
+      return a;
+    }
+    added.push(a.value);
+  }
+  return { ok: true, value: added };
 }

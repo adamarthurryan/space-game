@@ -89,13 +89,18 @@ export function circularise(world: World, shipId: ShipId, p: { when: When }): To
   return single(world, c, sub(scale(dir, vc), c.pre.v));
 }
 
-/** The velocity rotated about r̂ so the plane's normal becomes hNew (S7-17, S7-18). */
+/**
+ * The velocity rotated about r̂ so the plane's normal becomes hNew (S7-17, S7-18). Only normals
+ * perpendicular to r̂ can be reached; a target plane that moved slightly since the crossing was
+ * found (a body's plane precesses) is projected onto them.
+ */
 function rotateInto(c: BurnContext, hNew: Vec3): Vec3 | { error: string } {
   const rHat = unit(c.pre.r);
-  // ĥ rotates about r̂ with v: the angle from ĥ to hNew about r̂.
   const off = dot(hNew, rHat);
-  if (Math.abs(off) > 1e-6) return { error: 'The burn is not on the line where the planes meet' };
-  const angle = Math.atan2(dot(cross(c.hHat, hNew), rHat), dot(c.hHat, hNew));
+  if (Math.abs(off) > 1e-3) return { error: 'The burn is not on the line where the planes meet' };
+  const h = unit(sub(hNew, scale(rHat, off)));
+  // ĥ rotates about r̂ with v: the angle from ĥ to h about r̂.
+  const angle = Math.atan2(dot(cross(c.hHat, h), rHat), dot(c.hHat, h));
   return sub(rotateAbout(c.pre.v, rHat, angle), c.pre.v);
 }
 
