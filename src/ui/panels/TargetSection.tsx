@@ -58,12 +58,11 @@ export function TargetSection({
             {editable && (
               <button
                 type="button"
-                className={styles['link']}
+                className={`${styles['link']} ${styles['clear']}`}
                 aria-label="Clear target"
                 title="Clear target (T on the target)"
                 onClick={() => useWorld.getState().setTarget(shipId, null)}
               >
-                {' '}
                 ✕
               </button>
             )}

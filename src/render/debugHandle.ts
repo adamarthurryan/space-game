@@ -11,7 +11,11 @@ import { fleetShips, groupOrder } from '../sim/fleet';
 import { shipStatus } from '../sim/shipStatus';
 import { shipPointAt } from '../sim/world';
 import { shownShips } from '../store/shown';
-import { useView } from '../store/useView';
+import { resolveActiveShip, useView } from '../store/useView';
+import { useToolDraft } from '../store/toolDraft';
+import { targetRelative } from '../sim/target';
+import { previewTool } from '../game/actions';
+import type { ToolParams } from '../planning/types';
 import { useWorld } from '../store/useWorld';
 import { controllerPose, type CameraController } from './camera/controller';
 import type { DraftLayer } from './layers/DraftLayer';
@@ -370,6 +374,56 @@ function createProbes() {
           (b) => b.textContent,
         ),
       };
+    },
+    /** A ship's target (the active ship's by default), or null (S7-24). */
+    target(shipId?: string) {
+      const w = useWorld.getState().world;
+      const id = shipId ?? resolveActiveShip(w, useView.getState().activeShipId);
+      return id ? (w.ships[id]?.target ?? null) : null;
+    },
+    /** The target relative to the ship at t (now by default), or null (S7-5, S7-24). */
+    targetRelative(shipId?: string, t?: number) {
+      const w = useWorld.getState().world;
+      const id = shipId ?? resolveActiveShip(w, useView.getState().activeShipId);
+      return id ? targetRelative(w, id, t ?? w.clock.t) : null;
+    },
+    /** The open tool's draft: params, result, node times and Δv, or null (S7-19, S7-24). */
+    toolDraft() {
+      const p = useToolDraft.getState().preview;
+      if (!p) return null;
+      return {
+        shipId: p.shipId,
+        params: p.params,
+        ok: p.result.ok,
+        error: p.result.ok ? null : p.result.error,
+        nodes: p.result.ok
+          ? p.result.nodes.map((n) => ({
+              t: n.t,
+              label: n.label,
+              dv: Math.hypot(n.dv.prograde, n.dv.normal, n.dv.radial),
+            }))
+          : [],
+        segments: (p.trajectory?.segments ?? []).map((x) => ({
+          parentId: x.parentId,
+          endEvent: x.endEvent,
+          endTargetId: x.endTargetId ?? null,
+          tEnd: x.tEnd,
+        })),
+        readouts: p.result.ok ? p.result.info.readouts : [],
+        warnings: p.result.ok ? p.result.info.warnings : [],
+        drawnVertices: sources.draft?.vertices ?? 0,
+      };
+    },
+    /** Runs a tool on the active ship without applying it (S7-24). */
+    runTool(params: ToolParams) {
+      const w = useWorld.getState().world;
+      const id = resolveActiveShip(w, useView.getState().activeShipId);
+      return id ? previewTool(w, id, params) : null;
+    },
+    /** The time the inspector shows: the preview time while previewing, else now (S7-9). */
+    inspectorTime() {
+      const p = useView.getState().preview;
+      return p?.t ?? useWorld.getState().world.clock.t;
     },
     view: useView,
     world: useWorld,

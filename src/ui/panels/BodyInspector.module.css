@@ -127,3 +127,7 @@
 .previewed dd {
   color: var(--color-preview);
 }
+
+.clear {
+  margin-left: 8px;
+}
