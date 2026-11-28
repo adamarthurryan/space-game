@@ -78,6 +78,12 @@ export function alongVelocityFor(
   };
   const current = at(v0);
   if (Math.abs(current) <= 1e-9 * r) return 0;
+  // An apsis at the burn's own radius: only a circular orbit through the point has one, which
+  // needs the velocity to be horizontal already. It is a tangent root, so it is solved directly.
+  if (Math.abs(r - rNow) <= 1e-9 * rNow) {
+    const radial = Math.abs(dot(vHat, pre.r)) / rNow;
+    return radial < 1e-6 ? Math.sqrt(mu / rNow) - v0 : null;
+  }
   // Search outwards from the current speed, in the direction that moves the apsis towards r.
   const raise = current < 0;
   const hi = apsis === 'apoapsis' ? vEsc * (1 - 1e-12) : 3 * vEsc;
