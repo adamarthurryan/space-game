@@ -17,7 +17,8 @@ import { AlarmsSection } from '../alarms/AlarmsSection';
 import { openContextMenuAt } from '../layout/contextItems';
 import { PlanSection } from './PlanSection';
 import { TargetButton, TargetSection } from './TargetSection';
-import { SectionHeading, useInspectorTime } from './PreviewChip';
+import { SectionHeading } from './PreviewChip';
+import { useInspectorTime } from './useInspectorTime';
 import { eventLabel, shipDetails } from './shipDetails';
 
 function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boolean }) {

@@ -12,7 +12,8 @@ import {
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
 import { TargetButton } from './TargetSection';
-import { SectionHeading, useInspectorTime } from './PreviewChip';
+import { SectionHeading } from './PreviewChip';
+import { useInspectorTime } from './useInspectorTime';
 
 const CLASS_NAME: Record<BodyClass, string> = {
   star: 'Star',
