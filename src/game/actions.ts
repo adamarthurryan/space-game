@@ -64,7 +64,12 @@ import {
 } from '../planning/path';
 import { NEEDS_TARGET, runTool } from '../planning/tools';
 import type { PlannedNode, ToolParams, ToolResult } from '../planning/types';
-import { setTarget as simSetTarget, targetRefusal, type TargetRef } from '../sim/target';
+import {
+  setTarget as simSetTarget,
+  targetName,
+  targetRefusal,
+  type TargetRef,
+} from '../sim/target';
 
 export type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -597,11 +602,14 @@ export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): 
 // ---- Planning tools (S7-11, S7-20 in planning/sprint-7.md) ---------------------------------
 
 /**
- * Whether a target is known well enough to plan a transfer to (decision 33). Every orbit is
- * known in the milestone 1 sandbox; milestone 2's knowledge layer fills this in.
+ * Why the ship's target can't be planned for, or null (decision 33). In the milestone 1 sandbox
+ * every orbit is known, so only a target that no longer exists is refused; milestone 2's
+ * knowledge layer adds the orbit-uncertainty check here.
  */
 function targetKnown(world: World, ship: Ship): string | null {
-  return ship.target && world.ships[ship.id] ? null : null;
+  return ship.target && targetName(world, ship.target) === null
+    ? 'The target no longer exists'
+    : null;
 }
 
 /** The rule checks applyTool makes, on a tool's nodes, without changing the world (S7-20). */
