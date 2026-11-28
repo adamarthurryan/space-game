@@ -7,10 +7,12 @@
 import { cross, norm, type Vec3 } from '../math/vec3';
 import type { StateVector } from '../orbital/elements';
 import type { Body, BodyId } from '../sim/body';
-import type { ShipId } from '../sim/ship';
+import type { ManeuverNode } from '../sim/maneuver';
+import { shipStats, type ShipId } from '../sim/ship';
+import { computeTrajectory, type Segment } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { burnTime, nodePole, planStart, stateOnPath, type PlanStart } from './path';
-import type { When } from './types';
+import type { PlannedNode, When } from './types';
 import { unit } from './burn';
 
 export interface BurnContext {
@@ -78,3 +80,25 @@ export function burnContext(
 
 export const isError = <T extends object>(x: T | { error: string }): x is { error: string } =>
   'error' in x;
+
+/** Draft node IDs: the tools' nodes before `game/actions.ts` gives them real ones (S7-19). */
+export const draftNodeId = (i: number): string => `draft-${i}`;
+
+/**
+ * The ship's trajectory through its plan and extra planned nodes (S7-16, S7-19), as the cache
+ * computes it, without touching the world.
+ */
+export function pathWith(world: World, shipId: ShipId, extra: readonly PlannedNode[]): Segment[] {
+  const ship = world.ships[shipId]!;
+  const plan: ManeuverNode[] = [
+    ...ship.plan,
+    ...extra.map((n, i) => ({
+      id: draftNodeId(i),
+      t: n.t,
+      dv: { ...n.dv },
+      enabled: true,
+      execution: 'impulsive' as const,
+    })),
+  ].sort((a, b) => a.t - b.t);
+  return computeTrajectory(world.system, ship.orbit, { plan, dvAvailable: shipStats(ship).dv });
+}
