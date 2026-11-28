@@ -13,6 +13,7 @@ import type { Vec3 } from '../math/vec3';
 import type { StateVector } from '../orbital/elements';
 import { propagateInto } from '../orbital/propagate';
 import { getBody, type BodyId, type BodySystem } from './body';
+import type { TargetRef } from './target';
 import type { FleetId } from './fleet';
 import type { ManeuverNode } from './maneuver';
 
@@ -49,6 +50,8 @@ export interface Ship {
   plan: ManeuverNode[];
   /** The ship's fleet, or null for Unassigned (S6-1 in planning/sprint-6.md). */
   fleetId: FleetId | null;
+  /** The ship's target, or null (S7-1 in planning/sprint-7.md). */
+  target: TargetRef | null;
 }
 
 const cloneOrbit = (o: OrbitState): OrbitState => ({
@@ -87,6 +90,7 @@ export function createShip(
     orbit: cloneOrbit(orbit),
     plan: [],
     fleetId: null,
+    target: null,
   };
 }
 

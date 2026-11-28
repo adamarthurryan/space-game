@@ -12,6 +12,7 @@ import { deleteNodeAlarms, deleteShipAlarms, scheduleShipAlarms, type AlarmId } 
 import type { PausableEvent } from './clock';
 import { burnPropellant, type NodeId } from './maneuver';
 import { shipStats, type ShipId } from './ship';
+import { clearTargetsOf } from './target';
 import {
   assertNever,
   computeTrajectory,
@@ -209,6 +210,7 @@ export function registerShipHandlers(reg: EventRegistry): void {
     c.ship.destroyedAt = { t: c.seg.tEnd, bodyId: c.seg.endTargetId ?? c.seg.parentId };
     c.ship.plan = [];
     deleteShipAlarms(world, e.shipId);
+    clearTargetsOf(world, e.shipId);
     refreshShipDerived(world, e.shipId);
     return pauseFor(world, 'impact');
   });

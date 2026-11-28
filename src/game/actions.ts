@@ -55,6 +55,7 @@ import {
   type UpcomingEvent,
 } from '../sim/upcoming';
 import { addShip, refreshShip, type World } from '../sim/world';
+import { setTarget as simSetTarget, targetRefusal, type TargetRef } from '../sim/target';
 
 export type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -609,5 +610,20 @@ export function dismissNotification(world: World, id: string): ActionResult {
 
 export function dismissAllNotifications(world: World): ActionResult {
   for (const n of world.notifications) n.dismissed = true;
+  return ok();
+}
+
+// ---- Targets (S7-1 to S7-4 in planning/sprint-7.md) ----------------------------------------
+
+/** Sets the ship's target, or clears it with null (S7-3: the UI passes the active ship). */
+export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): ActionResult {
+  if (ref === null) {
+    if (!world.ships[shipId]) return fail(`Unknown ship: ${shipId}`);
+    simSetTarget(world, shipId, null);
+    return ok();
+  }
+  const error = targetRefusal(world, shipId, ref);
+  if (error) return fail(error);
+  simSetTarget(world, shipId, ref);
   return ok();
 }
