@@ -18,11 +18,10 @@ import {
   warpDown as clockWarpDown,
   warpUp as clockWarpUp,
 } from '../sim/clock';
-import { elementsFromState } from '../orbital/elements';
 import type { LocalDv } from '../orbital/frames';
-import { hasApsides, nearestPassage, timeToPassage, type PassageKind } from '../orbital/passages';
+import { nearestPassage, timeToPassage, type PassageKind } from '../orbital/passages';
 import { PAUSABLE_EVENTS, type PausableEvent } from '../sim/clock';
-import { fallbackPole, MAX_NODES, MIN_NODE_LEAD, type NodeId } from '../sim/maneuver';
+import { MAX_NODES, MIN_NODE_LEAD, type NodeId } from '../sim/maneuver';
 import {
   assignShip as simAssignShip,
   checkFleetName,
@@ -55,6 +54,14 @@ import {
   type UpcomingEvent,
 } from '../sim/upcoming';
 import { addShip, refreshShip, type World } from '../sim/world';
+import {
+  CIRCULAR_ORBIT,
+  circularSegment,
+  nodePole,
+  PASSAGE_NAMES,
+  passageOnPath,
+  planStart,
+} from '../planning/path';
 import { setTarget as simSetTarget, targetRefusal, type TargetRef } from '../sim/target';
 
 export type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: string };
@@ -200,54 +207,11 @@ export function addNode(
   return { ok: true, value: id };
 }
 
-const PASSAGE_NAMES: Record<PassageKind, string> = {
-  periapsis: 'periapsis',
-  apoapsis: 'apoapsis',
-  'ascending-node': 'ascending node',
-  'descending-node': 'descending node',
-};
-
-/** The pole AN/DN are measured against: the parent's equator, or the ecliptic (S4-16). */
-const nodePole = (world: World, parentId: string) => fallbackPole(world.system, parentId);
-
-/**
- * The first passage of `kind` on `segments` after tFrom (later than tFrom by at least
- * MIN_NODE_LEAD), or null.
- */
-function passageOnPath(
-  world: World,
-  segments: readonly Segment[],
-  kind: PassageKind,
-  tFrom: number,
-): number | null {
-  for (const seg of segments) {
-    if (seg.tEnd <= tFrom) continue;
-    const t0 = Math.max(tFrom, seg.tStart);
-    const s = segmentStateAt(world.system, seg, t0);
-    const mu = world.system.bodies[seg.parentId]!.mu;
-    const minDt = t0 === tFrom ? MIN_NODE_LEAD : 0;
-    const dt = timeToPassage(mu, s, kind, nodePole(world, seg.parentId), minDt);
-    if (dt !== null && t0 + dt <= seg.tEnd) return t0 + dt;
-  }
-  return null;
-}
-
 /** The refusal for an apsis on a circular orbit (S5b-20). */
-export const CIRCULAR_ORBIT = 'Circular orbit';
+export { CIRCULAR_ORBIT };
 
-/** Whether a segment's conic is circular for its apsides (S5b-20). */
-function circular(world: World, seg: Segment): boolean {
-  const mu = world.system.bodies[seg.parentId]!.mu;
-  return !hasApsides(elementsFromState(mu, { r: seg.r0, v: seg.v0 }).e, 'periapsis');
-}
-
-/** Where "Add node ▾" searches from: after the last enabled node reached, or after now. */
-function addNodeFrom(world: World, ship: Ship, segments: readonly Segment[]): number {
-  const reached = new Set(segments.map((s) => s.endNodeId));
-  let tFrom = world.clock.t;
-  for (const n of ship.plan) if (n.enabled && reached.has(n.id)) tFrom = Math.max(tFrom, n.t);
-  return tFrom;
-}
+const circular = circularSegment;
+const addNodeFrom = (world: World, ship: Ship) => planStart(world, ship.id).tFrom;
 
 /**
  * Why "At next Pe" or "At next Ap" can't be used on the ship's path, or null: the path is
@@ -261,7 +225,7 @@ export function addApsisRefusal(
   const ship = world.ships[shipId];
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
   if (!ship) return null;
-  const tFrom = addNodeFrom(world, ship, segments);
+  const tFrom = addNodeFrom(world, ship);
   const seg = segments.find((s) => s.tEnd > tFrom);
   return seg && circular(world, seg) && passageOnPath(world, segments, kind, tFrom) === null
     ? CIRCULAR_ORBIT
@@ -281,7 +245,7 @@ export function addNodeAt(
   const ship = plannable(world, shipId);
   if (isFail(ship)) return ship;
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
-  const tFrom = addNodeFrom(world, ship, segments);
+  const tFrom = addNodeFrom(world, ship);
   const t = passageOnPath(world, segments, at, tFrom);
   if (t === null) {
     if (at === 'periapsis' || at === 'apoapsis') {
