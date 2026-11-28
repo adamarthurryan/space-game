@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { shipColor } from '../../render/shipStyle';
+import { alarmSchedule } from '../../sim/alarms';
 import { upcomingEvents, type UpcomingEvent } from '../../sim/upcoming';
-import { resolveActiveShip, useView } from '../../store/useView';
+import { shownShips } from '../../store/shown';
+import { useView } from '../../store/useView';
+import { alarmSummary } from '../alarms/alarmText';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { eventTooltip } from './eventText';
 import { dtOf, stripScale, stripTicks, xOf, type StripScale } from './scale';
 import { stripGlyphs } from './stripLayout';
+import { openContextMenuAt } from '../layout/contextItems';
 import styles from './TimelineStrip.module.css';
 
 /** Used when the strip can't be measured (jsdom). */
 const FALLBACK_WIDTH = 600;
+/** A press that moves less than this is a click: a sticky preview there (S6-30). */
+const CLICK_PX = 4;
 /** A press this close to a sticky preview's playhead drags it, keeping it sticky (S5-9). */
 const PLAYHEAD_GRAB_PX = 8;
 
@@ -29,11 +35,13 @@ function useWidth(el: HTMLElement | null): number {
 }
 
 /**
- * The timeline strip (decisions S5-6 to S5-9 in planning/sprint-5.md): the active ship's upcoming
- * events on a logarithmic axis from now, with hover details. Pressing on the strip previews the
- * time under the pointer until release; clicking an event keeps the preview there until Esc or
- * Now. The axis spans a fixed 10 years, so its ticks never move, and the time past the active
- * ship's prediction is shaded (S5b-23, S5b-24 in planning/sprint-5b.md).
+ * The timeline strip (decisions S5-6 to S5-9 in planning/sprint-5.md): the shown ships' upcoming
+ * events (Show ▾, S6-25 in planning/sprint-6.md) on a logarithmic axis from now, in their
+ * colours, with hover details, and ⏰ at each alarm's fire time. Dragging on the strip previews
+ * the time under the pointer until release; a click, on an event or anywhere else (S6-30),
+ * keeps the preview there until Esc or Now. The axis spans a fixed 10 years, so its ticks never
+ * move, and the time past the latest shown prediction is shaded (S5b-23, S5b-24 in
+ * planning/sprint-5b.md).
  */
 export function TimelineStrip() {
   useWorld((s) => s.version);
@@ -42,13 +50,32 @@ export function TimelineStrip() {
   const activeShipId = useView((s) => s.activeShipId);
   const selected = useView((s) => s.selected);
   const preview = useView((s) => s.preview);
+  const show = useView((s) => s.show);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const width = useWidth(el);
   const [hover, setHover] = useState<{ key: string; event: UpcomingEvent; x: number } | null>(null);
-  const drag = useRef<{ pointerId: number; sticky: boolean } | null>(null);
+  const drag = useRef<{
+    pointerId: number;
+    sticky: boolean;
+    x: number;
+    t: number;
+    moved: boolean;
+  } | null>(null);
 
-  const shipId = resolveActiveShip(world, activeShipId);
-  const upcoming = shipId ? upcomingEvents(world, shipId) : { events: [], horizon: null };
+  const ships = shownShips(world, show, selected, activeShipId);
+  const shown = new Set(ships);
+  const upcoming = ships.reduce<{ events: UpcomingEvent[]; horizon: number | null }>(
+    (acc, id) => {
+      const u = upcomingEvents(world, id);
+      acc.events.push(...u.events);
+      if (u.horizon !== null) acc.horizon = Math.max(acc.horizon ?? -Infinity, u.horizon);
+      return acc;
+    },
+    { events: [], horizon: null },
+  );
+  const alarmMarks = alarmSchedule(world).filter(
+    (a) => (a.shipId === null || shown.has(a.shipId)) && a.fireT >= now,
+  );
   const scale: StripScale = stripScale(width);
   const selectedNodeId = selected?.kind === 'node' ? selected.id : null;
   const colorOf = (id: string) => shipColor(world.ships[id]?.seq ?? 0);
@@ -71,21 +98,27 @@ export function TimelineStrip() {
     const p = view.preview;
     const clockT = useWorld.getState().world.clock.t;
     const grab = p?.sticky && Math.abs(xOf(scale, p.t - clockT) - x) <= PLAYHEAD_GRAB_PX;
-    drag.current = { pointerId: e.pointerId, sticky: !!grab };
+    const t = timeAt(e);
+    drag.current = { pointerId: e.pointerId, sticky: !!grab, x: e.clientX, t, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    if (grab) view.movePreview(timeAt(e));
-    else view.startPreview(timeAt(e), false);
+    if (grab) view.movePreview(t);
+    else view.startPreview(t, false);
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointerId !== e.pointerId) return;
+    const d = drag.current;
+    if (d?.pointerId !== e.pointerId) return;
+    if (!d.moved && Math.abs(e.clientX - d.x) < CLICK_PX) return;
+    d.moved = true;
     useView.getState().movePreview(timeAt(e));
   };
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (d?.pointerId !== e.pointerId) return;
     drag.current = null;
-    // A transient preview ends on release (S5-9, S5-13).
-    if (!d.sticky) useView.getState().endPreview();
+    if (d.sticky) return;
+    // A click keeps the preview where it was pressed (S6-30); a drag's ends on release (S5-9).
+    if (!d.moved && e.type === 'pointerup') useView.getState().startPreview(d.t, true);
+    else useView.getState().endPreview();
   };
 
   return (
@@ -121,6 +154,27 @@ export function TimelineStrip() {
           />
         </>
       )}
+      {alarmMarks
+        .filter((m) => m.fireT - now <= scale.span)
+        .map((m) => {
+          const alarm = world.alarms[m.alarmId];
+          const who = m.shipId ? `${world.ships[m.shipId]?.name ?? m.shipId}: ` : '';
+          const title = `⏰ ${who}${alarm ? alarmSummary(world, alarm) : m.alarmId}`;
+          return (
+            <span
+              key={`${m.alarmId}:${m.shipId ?? ''}`}
+              className={styles['alarm']}
+              style={{ left: xOf(scale, m.fireT - now) }}
+              data-alarm-marker={m.alarmId}
+              data-t={m.fireT}
+              title={title}
+              aria-label={title}
+              role="img"
+            >
+              ⏰
+            </span>
+          );
+        })}
       {glyphs.map((g) => {
         const label = eventTooltip(world.system, g.event, now);
         return (
@@ -140,6 +194,7 @@ export function TimelineStrip() {
             onPointerEnter={() => setHover({ key: g.key, event: g.event, x: g.x })}
             onPointerLeave={() => setHover((h) => (h?.key === g.key ? null : h))}
             onClick={() => useView.getState().startPreview(g.event.t, true)}
+            onContextMenu={(e) => openContextMenuAt(e, { kind: 'event', event: g.event })}
           >
             {g.glyph}
           </button>

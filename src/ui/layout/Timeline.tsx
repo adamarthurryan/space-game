@@ -2,6 +2,7 @@ import { calendarFromJd, jdFromSimTime } from '../../math/time';
 import { WARP_STEPS, warpStep } from '../../sim/clock';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { formatDate, formatWarp } from '../format';
+import { ShowMenu } from '../timeline/ShowMenu';
 import { TimelineStrip } from '../timeline/TimelineStrip';
 import { WarpToButtons } from '../timeline/WarpToButtons';
 import { PauseOnMenu } from './PauseOnMenu';
@@ -58,6 +59,7 @@ export function Timeline() {
       </output>
       <PauseOnMenu />
       <WarpToButtons />
+      <ShowMenu />
       <TimelineStrip />
       <output className={styles['readout']} aria-label="Date">
         {date}

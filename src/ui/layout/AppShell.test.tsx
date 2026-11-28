@@ -90,12 +90,13 @@ describe('AppShell', () => {
     expect(within(panel).queryByText('No bodies yet.')).toBeNull();
   });
 
-  it('shows no placeholders for missing features (S5b-22)', () => {
+  it('shows no placeholders for missing features (S5b-22); ⏰ and ⚠ are back (S6-22, S6-24)', () => {
     render(<AppShell />);
     expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
-    expect(screen.queryByText(/⚠|⏰/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Alarms: 1 enabled' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ships in trouble: 0' })).toBeTruthy();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['System', 'Fleets']);
-    expect(screen.queryByText('Filters')).toBeNull();
+    expect(screen.getByText('Filters')).toBeTruthy();
   });
 
   it('moves between tabs with the arrow keys', async () => {

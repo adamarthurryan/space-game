@@ -1,8 +1,10 @@
-# Guide to the `ui/` and `render/` layers
+# Guide to the `ui/` and `render/` layers (moved)
 
-This guide describes the presentation layers as they stand at the end of milestone 1, sprint 4: the React panels in `src/ui/`, the three.js map in `src/render/`, and the two stores in `src/store/` that join them to the simulation. It is a map of the code for someone about to change it. The rules behind it are in [architecture.md](architecture.md) (see "Units, precision and rendering scale" and "State management and persistence"). The UI design is in [interface.md](interface.md), and the reasons for each choice are in [decisions.md](decisions.md) and in the sprint plans, which the code cites as `S<sprint>-<n>` (for example, S3-2 is decision 2 of `planning/sprint-3.md`).
+This guide has been split into one guide per layer:
 
-## 1. The big picture
+- [store.md](store.md): the `useWorld` and `useView` stores;
+- [render.md](render.md): the three.js map;
+- [ui.md](ui.md): the React panels.
 
 ```
  main.tsx ─▶ ui/layout/AppShell ─┬─ TopBar
@@ -58,8 +60,9 @@ The stores are the only link between the panels, the map and the sim.
   useWorld((s) => s.version); // re-render when the world changes
   ```
 
-- **Action wrappers**: `togglePause`, `warpUp`, `spawnShip`, `addNode`, `addNodeAt`, `editNode`, `deleteNode`, `snapNode`, `setPauseOn`, `warpToNode`, and others. Each is `act(w => actions.X(w, …))`: it calls the matching function in `game/actions.ts`, and bumps `version` if the result is `ok`. Every player action goes this way. Neither layer mutates the world itself.
-- **`events`**: the sim event registry, which the clock stage passes to `advanceWorld`.
+- **Action wrappers**: `togglePause`, `warpUp`, `spawnShip`, `addNode`, `addNodeAt`, `editNode`, `deleteNode`, `snapNode`, `setPauseOn`, `warpToNode`, `warpToEvent`, the fleet actions (`createFleet`, `renameFleet`, `deleteFleet`, `assignShip`), the alarm actions (`addAlarm`, `editAlarm`, `deleteAlarm`, `setAlarmForEvent`) and the notification ones (`dismissNotification`, `dismissAllNotifications`). Each is `act(w => actions.X(w, …))`: it calls the matching function in `game/actions.ts`, and bumps `version` if the result is `ok`. Every player action goes this way. Neither layer mutates the world itself.
+- **`events`**: the sim event registry, which the clock stage passes to `advanceWorld`: the ship handlers and the alarm handler (`registerAlarmHandlers`).
+- Fleets, alarms and notifications are world state (`world.fleets`, `world.alarms`, `world.notifications`), so they change only through actions and are read like ships.
 - **`useSimTime(hz = 10)`**: polls `world.clock.t` and re-renders the caller at most `hz` times a second. Use it for any readout that follows time: dates, countdowns, the current orbit.
 
 Actions return an `ActionResult` (`{ ok: true, value }` or `{ ok: false, error }`). The UI shows `error` where it makes sense; see `NodeEditor`'s `err()` helper.
@@ -68,7 +71,7 @@ Actions return an `ActionResult` (`{ ok: true, value }` or `{ ok: false, error }
 
 This store holds view state that is not saved:
 
-- `selected` and `hovered` are `MapObjectRef`s: `{kind:'body'|'ship', id}` or `{kind:'node', shipId, id}`. The selection drives the inspector and the highlights.
+- `hovered` is a `MapObjectRef`: `{kind:'body'|'ship', id}` or `{kind:'node', shipId, id}`. `selected` is a `SelectionRef`: a `MapObjectRef` or `{kind:'fleet', id}` (sprint 6). A fleet isn't on the map, so code that needs a map object uses `mapSelection(selected)` (null for a fleet); `MapRenderer` passes that to the layers. The selection drives the inspector and the highlights.
 - **Four pointers, one job each** (sprint 5b):
   - `selected` drives the inspector and the list highlights;
   - `focus` is a `FocusRef` (a body or a ship) and drives only the camera's centre. `focusOn(ref)` focuses and selects in one call. A node focuses its ship (`focusRefOf`);
@@ -78,7 +81,8 @@ This store holds view state that is not saved:
 - **Requests as counters.** `focusSeq` and `snapRequest.seq` exist so that a repeated request (refocusing the same body, snapping again) still triggers. `CameraStage` subscribes and reacts when a seq changes. The camera's animated state is *not* in the store. It lives in the camera controller.
 - Panel state: `leftPanelOpen`, `rightPanelOpen`, `leftTab`, `expanded` (the System tree), `spawnFormOpen`.
 - `preview` is `{ t, sticky } | null` (sprint 5): the map is drawn at `preview.t` instead of now. `startPreview`, `movePreview` (keeps `sticky`) and `endPreview` change it. It is view state only: nothing below `store/` ever sees it. `render/previewTime.ts` has `viewTime(clockT, preview)`, the time the map is drawn at.
-- Helpers: `sameRef(a, b)` and `focusRefOf(ref)`.
+- Sprint 6: `show` (whose events the strip shows: `{kind:'active'|'selection'|'all'}` or `{kind:'fleet', id}`; `store/shown.ts` resolves it to ship IDs), `filters` (the Filters panel; `store/mapFilters.ts` has the types, defaults and `visibleSet`, the one visibility rule for the map and the lists), `contextMenu` (`{x, y, target}`), `alarmForm`, `fleetEdit` (a fleet being renamed or confirmed for deletion from a menu), `collapsedFleets` and `fleetsFilter`. Selecting a fleet also sets `show` to it.
+- Helpers: `sameRef(a, b)`, `focusRefOf(ref)`, `shipOf(ref)` and `mapSelection(ref)`.
 
 ## 3. The render layer (`src/render/`)
 
@@ -228,40 +232,42 @@ Labels and trajectory markers are DOM, not WebGL, for crisp text and easy stylin
 
 ### 3.10 Debug handle (`debugHandle.ts`)
 
-In dev builds, `window.__spaceGame` exposes read-only probes: `camera()`, `body(id)`, `labels()`, `ship(id)` and `ships()`, `trajectory(id)` and `trajectoryVertices(id)`, `plan(id)`, `nodeScreen(nodeId)`, `ghost()`, `activePath()`, `gizmo()`, `trajectoryMarkers()`, `simTime()`, from sprint 5 `timeline()`, `preview()`, `clock()`, `shipWorld(id)`, `shipPredicted(id, t)`, `bodyWorld(id)` and `elapsedVertices(id)`, from sprint 5b `frame()`, `flash()`, `fly()` and `encounterGhosts()`, and the two stores (`view`, `world`). `MapRenderer` registers its sources with `registerDebug(key, value)`. In production, `import.meta.env.DEV` is false and the probes are removed as dead code. The smoke tests in `test/smoke/*.mjs` drive the app through this handle. When you add something visible, add a probe for it and a smoke check.
+In dev builds, `window.__spaceGame` exposes read-only probes: `camera()`, `body(id)`, `labels()`, `ship(id)` and `ships()`, `trajectory(id)` and `trajectoryVertices(id)`, `plan(id)`, `nodeScreen(nodeId)`, `ghost()`, `activePath()`, `gizmo()`, `trajectoryMarkers()`, `simTime()`, from sprint 5 `timeline()`, `preview()`, `clock()`, `shipWorld(id)`, `shipPredicted(id, t)`, `bodyWorld(id)` and `elapsedVertices(id)`, from sprint 5b `frame()`, `flash()`, `fly()` and `encounterGhosts()`, from sprint 6 `fleets()`, `shipStatus(id)`, `alarms()`, `alarmSchedule()`, `notifications()`, `show()`, `filters()`, `visible()`, `soiRings()` and `contextMenu()`, and the two stores (`view`, `world`). `MapRenderer` registers its sources with `registerDebug(key, value)`. In production, `import.meta.env.DEV` is false and the probes are removed as dead code. The smoke tests in `test/smoke/*.mjs` drive the app through this handle. When you add something visible, add a probe for it and a smoke check.
 
 ## 4. The UI layer (`src/ui/`)
 
 ### 4.1 Layout (`ui/layout/`)
 
 - **`AppShell`** is a CSS grid: `TopBar`, `LeftSidebar`, `MapView`, `Inspector` and `Timeline`. A closed side panel is not rendered at all, and the `data-left` and `data-right` attributes shrink its column to 0.
-- **`LeftSidebar`** has ARIA tabs (System, Fleets), with arrow-key navigation. Stations, Routes and Filters are hidden until built.
-- **`MapView`** mounts `<Scene>` with the formatters, the `MapToolbar` (Ecliptic, Orbit plane and Focus buttons, then `FrameMenu`, "Frame: Earth ▾", and `FlyButton`, "Fly Kestrel (A)" or "★ Kestrel"; their pure parts are `ui/map/frameOptions.ts` and `flyState.ts`), the `PreviewBadge` (the amber border and the "PREVIEW" badge with a Now button, shown during a preview) and `useMapKeys()`. Esc ends a preview before it clears the selection.
-- **`Inspector`** switches on `selected.kind`: `ShipInspector` for a ship or a node (the node's ship), or `BodyInspector`, which also shows "Nothing selected".
+- **`LeftSidebar`** has ARIA tabs (System, Fleets), with arrow-key navigation, and the `FiltersPanel` (`ui/filters/`) at the bottom: layer toggles, category toggles and the search box. Its content is rendered only while open. `useVisible()` gives the lists the same visible set the map uses (null when nothing is filtered). Stations and Routes are hidden until built.
+- **`MapView`** mounts `<Scene>` with the formatters, the `MapToolbar` (Ecliptic, Orbit plane and Focus buttons, then `FrameMenu`, "Frame: Earth ▾", and `FlyButton`, "Fly Kestrel (A)" or "★ Kestrel"; their pure parts are `ui/map/frameOptions.ts` and `flyState.ts`), the `PreviewBadge` (the amber border and the "PREVIEW" badge with a Now button, shown during a preview), `Notifications` (fired alarms, at the top right) and `useMapKeys()`. Esc ends a preview before it clears the selection.
+- **`Inspector`** switches on `selected.kind`: `ShipInspector` for a ship or a node (the node's ship), `FleetInspector` for a fleet, or `BodyInspector`, which also shows "Nothing selected".
+- **Context menus** (sprint 6): `AppShell` renders one `ContextMenu`, driven by `useView.contextMenu`. A component opens it with `openContextMenuAt(event, target)` (`ui/layout/contextItems.ts`) from its `onContextMenu`; the map's pointer input opens it for the object under the pointer or an SOI or impact marker (`pickTrajectoryMarker`). What each target offers is the pure `contextItems(target, deps)`; an item returns an error string to keep the menu open. `AppShell` also renders the `AlarmForm` (`ui/alarms/`), driven by `useView.alarmForm`.
 - **`Popover`** is the shared menu button: `<Popover label="Add node ▾">{(close) => …}</Popover>`. It closes on a press outside, on Esc (consumed in the window's capture phase, so the map keys don't see it), and when the content calls `close`; it opens on the side with room. Pause on ▾, Add node ▾ and Frame ▾ use it.
 - **`Timeline`** has play and pause, warp down and up, the warp readout, `PauseOnMenu`, the warp-to buttons, the event strip and the date. The sprint 5 pieces are in `ui/timeline/`:
   - `WarpToButtons`: ⏭ (warp to next event) and ◆⏭ (warp to node), and the ⏩ readout while a warp-to runs. A refused action's error becomes the button's title.
-  - `TimelineStrip`: the active ship's upcoming events (`sim/upcoming.ts`) as glyphs on a fixed 10-year logarithmic axis from now (`scale.ts`, knee 10 min, so the ticks never move), shaded past the prediction, stacked by `stripLayout.ts`, with hover tooltips (`eventText.ts`). Pressing on the strip starts a transient preview that ends on release. Clicking a glyph starts a sticky preview at that event.
-- **`TopBar`** has the title and the panel toggles.
+  - `TimelineStrip`: the shown ships' upcoming events (`sim/upcoming.ts`; `ShowMenu` picks whose, `store/shown.ts` resolves it) as glyphs on a fixed 10-year logarithmic axis from now (`scale.ts`, knee 10 min, so the ticks never move), shaded past the latest prediction, stacked by `stripLayout.ts`, with hover tooltips (`eventText.ts`), and ⏰ at each scheduled alarm's fire time. Dragging on the strip previews until release; a click (a glyph, or anywhere without dragging) starts a sticky preview. Right-click a glyph for its menu.
+- **`TopBar`** has the title, the alarm list (⏰ n, `ui/alarms/AlarmList.tsx`), the count of ships in trouble (⚠ n, which opens the Fleets tab filtered) and the panel toggles.
 
 ### 4.2 Panels (`ui/panels/`)
 
 | Component | What it shows | Derived-data module |
 |---|---|---|
 | `SystemTree` | An ARIA tree of bodies. Click selects; double-click or Enter focuses; arrow keys navigate | — |
-| `FleetList` | Ships in spawn order with design, SOI and Δv; destroyed ships greyed out; "Spawn ship…" | `shipDetails.ts` |
+| `FleetsTab` (`ui/fleet/`) | "Spawn ship…", "+ New fleet", the status filter, then a `FleetGroup` per fleet and Unassigned with its `ShipRow`s: SOI, next-event countdown, Δv and status icons; rows drag onto headers; headers select the fleet, rename by double-click | `shipRows.ts`, `cycle.ts` (the cycling keys' order) |
+| `FleetInspector` | Name (renamed in place), ships, Alarms, Show on timeline, Delete fleet… | — |
 | `SpawnShipForm` | Design, parent and orbital elements, with presets | — (calls `spawnShip`) |
 | `BodyInspector` | Physical data, orbit and SOI at 10 Hz | `bodyDetails.ts` |
-| `ShipInspector` | Mass, propellant, engines, orbit and upcoming events; contains `PlanSection`, read-only unless the ship is active | `shipDetails.ts` |
+| `ShipInspector` | Fly and Focus, the Fleet select, `PlanSection` (read-only unless the ship is active), `AlarmsSection`, `ModulesSection` (modules, mass and volume bars), mass and propellant, engines, orbit and upcoming events (⏰ where an alarm fires, right-click for the event menu) | `shipDetails.ts`, `ui/alarms/alarmText.ts` |
 | `PlanSection` | The node list, Δv totals, and "Add node ▾" (at Pe or Ap, disabled with "Circular orbit" by `addApsisRefusal`, or after a delay). The selected node's row expands into `NodeEditor` | `planDetails.ts` |
 | `NodeEditor` | Inside the expanded row: a node's time (absolute and relative), its Δv components, feedback (over budget, long burn, not reached, resulting orbit), and enable, snap (disabled by `snapRefusal`) and delete; every control disabled when `readOnly` | `planDetails.ts` |
 
 ### 4.3 Shared helpers
 
-- **`format.ts`**: `formatDate`, `formatWarp`, `formatDistance`, `formatSpeed`, `formatDv` (every plan figure: `3131.0 m/s`; no format groups digits, so a shown value parses back), `formatDuration`, `formatAngle`, `formatScientific`, `formatMass` and `formatCountdown`. All UI text with units goes through these, and `render/` receives some of them as props.
+- **`format.ts`**: `formatDate` and `formatCountdown` (both now in `math/time.ts`, re-exported here, so the sim can build notification texts), `formatWarp`, `formatDistance`, `formatSpeed`, `formatDv` (every plan figure: `3131.0 m/s`; no format groups digits, so a shown value parses back), `formatDuration`, `formatAngle`, `formatScientific`, `formatMass` and `formatCountdown`. All UI text with units goes through these, and `render/` receives some of them as props.
 - **`parse.ts`**: `parseSpeed`, `parseDuration` and `parseDate`, the inverses for typed input. They return `null` when the text can't be read.
 - **`fields/QuantityField.tsx`**: the editable value with units, its label above a full-width input. It shows `format(value)`. Typing and then Enter or blur calls `parse`, then `onCommit`, which returns an error string or `null`. Escape reverts. The mouse wheel over a focused field nudges by a step (`nudge.ts`: Shift for fine, Alt for coarse); that listener is attached by hand because it must be non-passive. Errors appear under the field and the old value is kept.
-- **`useMapKeys.ts`**: the global shortcuts. Space pauses and plays, `,` and `.` change the warp, F focuses, A flies the selected ship, E and P snap, Escape ends a preview or clears the selection (an open popover takes it first), and Delete removes the active ship's selected node. Keys are ignored in text fields, Space is left to buttons, tabs and tree rows, and nothing fires when Ctrl, Alt or Meta is held.
+- **`useMapKeys.ts`**: the global shortcuts. Space pauses and plays, `,` and `.` change the warp, F focuses, A flies the selected ship, E and P snap, Escape ends a preview or clears the selection (an open popover takes it first), and Delete removes the active ship's selected node, and `]` `[` `}` `{` `I` cycle the active ship (activating, selecting and focusing it). Keys are ignored in text fields, Space is left to buttons, tabs and tree rows, and nothing fires when Ctrl, Alt or Meta is held.
 - **`theme.css`**: CSS custom properties for colour, layout sizes and type. Components use CSS modules (`*.module.css`) and look up classes as `styles['name']`.
 
 ## 5. Common patterns
@@ -326,4 +332,5 @@ Always go through the store's action wrappers: `useWorld.getState().editNode(...
 - The `--color-map-bg` comment in `ui/theme.css` says to keep it in step with `render/Scene.tsx`, but the colour now lives in `MapRenderer.ts` (`BACKGROUND`).
 - `render/input/pointerInput.ts` defines its own `sameRef`, which duplicates the one exported from `store/useView.ts`.
 - The A key and the Fly button check that the ship is coasting in two places (`useMapKeys.ts` and `flyState.ts`) as well as in `activate`.
-- `architecture.md`'s source layout lists folders that don't exist yet: `ui/fleet/`, `ui/planner/` and others, a minor-body layer in `render/layers/`, and `store/jobs.ts`. They are planned, not missing.
+- `architecture.md`'s source layout lists folders that don't exist yet: `ui/planner/` and others, a minor-body layer in `render/layers/`, and `store/jobs.ts`. They are planned, not missing.
+- Strip glyphs closer than their own width but more than the stacking threshold apart overlap: a Moon SOI exit can cover the entry just before it, so a click lands on the exit (`test/smoke/fleets.mjs` sends its right-clicks to the element for this reason).

@@ -7,6 +7,7 @@ import { formatCountdown, formatDv } from '../format';
 import { Popover } from '../layout/Popover';
 import { parseDuration } from '../parse';
 import { NodeEditor } from './NodeEditor';
+import { openContextMenuAt } from '../layout/contextItems';
 import styles from './Plan.module.css';
 import { planDetails } from './planDetails';
 
@@ -83,6 +84,9 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
                 <button
                   type="button"
                   className={styles['nodeRow']}
+                  onContextMenu={(e) =>
+                    openContextMenuAt(e, { kind: 'node', shipId, id: n.nodeId })
+                  }
                   aria-current={expanded ? 'true' : undefined}
                   aria-expanded={expanded}
                   onClick={() =>

@@ -8,7 +8,10 @@
 
 import { ACESFilmicToneMapping, Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { World } from '../sim/world';
-import { FLASH_MS, resolveActiveShip, useView } from '../store/useView';
+import type { ShipId } from '../sim/ship';
+import { filtersActive, visibleSet } from '../store/mapFilters';
+import { shownShips } from '../store/shown';
+import { FLASH_MS, mapSelection, resolveActiveShip, useView } from '../store/useView';
 import { useWorld } from '../store/useWorld';
 import { CameraStage } from './camera/CameraStage';
 import { FOV_DEG } from './camera/framing';
@@ -20,6 +23,7 @@ import { EncounterGhostLayer } from './layers/EncounterGhostLayer';
 import { MarkerLayer } from './layers/MarkerLayer';
 import { NodeGizmo } from './NodeGizmo';
 import { OrbitLayer } from './layers/OrbitLayer';
+import { SoiLayer } from './layers/SoiLayer';
 import { TrajectoryLayer } from './layers/TrajectoryLayer';
 import { resolveFrameBody, type MapFrame } from './mapFrame';
 import { previewCaughtUp, viewTime } from './previewTime';
@@ -87,11 +91,13 @@ export class MapRenderer {
 
     this.cameraStage = new CameraStage(this.camera, frame);
     const trajectories = new TrajectoryLayer(this.scene);
+    const soi = new SoiLayer(this.scene, world.system);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
     this.layers = [
       new BodyLayer(this.scene, frame, world.system),
       new OrbitLayer(this.scene, frame, world.system),
+      soi,
       trajectories,
       new EncounterGhostLayer(this.scene),
       new MarkerLayer(this.scene, frame, world.system),
@@ -101,7 +107,7 @@ export class MapRenderer {
     this.view = this.readView(world);
 
     // Pointer input first: it claims gizmo and node drags before the camera sees them.
-    this.detach.push(attachPointerInput(canvas, frame, this.gizmo));
+    this.detach.push(attachPointerInput(canvas, frame, this.gizmo, () => this.markers.placed));
     this.detach.push(attachCameraInput(canvas, this.cameraStage.controller));
     this.detach.push(
       useWorld.subscribe((s, prev) => {
@@ -121,6 +127,7 @@ export class MapRenderer {
     registerDebug('frame', frame);
     registerDebug('controller', this.cameraStage.controller);
     registerDebug('trajectories', trajectories);
+    registerDebug('soi', soi);
     registerDebug('markers', markers);
     registerDebug('gizmo', () => this.gizmo.debug(frame));
   }
@@ -162,17 +169,66 @@ export class MapRenderer {
 
   /** The view for this frame, at the time the map is drawn at (S5-10). */
   private readView(world: World): ViewSnapshot {
-    const { focus, frame, selected, hovered, activeShipId, preview, flash } = useView.getState();
+    const v = useView.getState();
+    const { focus, frame, selected, hovered, activeShipId, preview, flash } = v;
     const left = flash ? flash.until - performance.now() : 0;
+    const active = resolveActiveShip(world, activeShipId);
+    const mode = v.filters.layers.trajectories;
+    let trajectoryShips: ReadonlySet<ShipId> | 'all' = 'all';
+    if (mode !== 'all') {
+      const ids = new Set<ShipId>(
+        mode === 'shown' ? shownShips(world, v.show, selected, activeShipId) : [],
+      );
+      if (active && mode !== 'none') ids.add(active);
+      trajectoryShips = ids;
+    }
     return {
+      layers: v.filters.layers,
+      trajectoryShips,
       focus,
-      selected,
+      selected: mapSelection(selected),
       hovered,
       frameBodyId: resolveFrameBody(world, frame, viewTime(world.clock.t, preview)),
       activeShipId: resolveActiveShip(world, activeShipId),
       previewing: preview !== null,
       flash: flash && left > 0 ? { ref: flash.ref, elapsed: (FLASH_MS - left) / 1000 } : null,
     };
+  }
+
+  /** The inputs the visibility was last computed from: recomputed only when one changes. */
+  private visibilityKey: unknown[] = [];
+
+  /**
+   * What the Filters panel hides (S6-28 in planning/sprint-6.md), into `frame.bodyHidden` and
+   * `frame.shipHidden`, recomputed when the world, the filters, the focus, the selection or the
+   * active ship change.
+   */
+  private updateVisibility(world: World): void {
+    const v = useView.getState();
+    const key = [
+      world,
+      useWorld.getState().version,
+      v.filters,
+      v.focus,
+      v.selected,
+      v.activeShipId,
+    ];
+    if (key.every((k, i) => k === this.visibilityKey[i])) return;
+    this.visibilityKey = key;
+    const frame = this.frame;
+    if (!filtersActive(v.filters)) {
+      frame.bodyHidden.fill(0);
+      frame.shipHidden = new Set();
+      return;
+    }
+    const vis = visibleSet(world, v.filters, {
+      focus: v.focus,
+      selected: v.selected,
+      activeShipId: resolveActiveShip(world, v.activeShipId),
+      t: frame.t,
+    });
+    frame.order.forEach((id, i) => (frame.bodyHidden[i] = vis.bodies.has(id) ? 0 : 1));
+    frame.shipHidden = new Set(Object.keys(world.ships).filter((id) => !vis.ships.has(id)));
   }
 
   /** The preview time, or now; a preview that now has caught up ends here (S5-9). */
@@ -205,6 +261,7 @@ export class MapRenderer {
         bodiesStage(frame, world, this.readViewTime(world));
         return;
       case 'ships':
+        this.updateVisibility(world);
         this.view = this.readView(world);
         shipsStage(frame, world);
         return;

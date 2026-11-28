@@ -277,6 +277,31 @@ const cases: Case[] = [
     target: '../store/useView',
     expected: [LAYER],
   },
+  // Sprint 6: alarms are sim state, the filters are view state (planning/sprint-6.md).
+  {
+    file: 'src/sim/bad.ts',
+    code: "import { addAlarm } from '../game/actions';\nexport const x = addAlarm;\n",
+    target: '../game/actions',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/store/bad.ts',
+    code: "import { SoiLayer } from '../render/layers/SoiLayer';\nexport const x = SoiLayer;\n",
+    target: '../render/layers/SoiLayer',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/render/ok.ts',
+    code: "import { visibleSet } from '../store/mapFilters';\nexport const x = visibleSet;\n",
+    target: '../store/mapFilters',
+    expected: [],
+  },
+  {
+    file: 'src/ui/ok.ts',
+    code: "import { shipStatus } from '../sim/shipStatus';\nexport const x = shipStatus;\n",
+    target: '../sim/shipStatus',
+    expected: [],
+  },
   {
     file: 'src/misc/bad.ts',
     code: 'export const x = 1;\n',

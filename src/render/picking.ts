@@ -9,6 +9,7 @@
 import type { MapObjectRef } from '../store/useView';
 import type { MapFrame, PlacedLabel, Rect } from './mapFrame';
 import { occludedAt } from './occlusion';
+import type { PlacedMarker } from './overlays/trajectoryMarkerLayout';
 
 export type { PlacedLabel, Rect };
 
@@ -76,4 +77,27 @@ export function pick(
     }
   }
   return best >= 0 ? { kind: 'body', id: frame.order[best]! } : null;
+}
+
+/** The kinds of trajectory marker that are events, with a context menu (S6-19). */
+const EVENT_MARKERS = new Set(['soi-enter', 'soi-exit', 'impact']);
+
+/**
+ * The nearest SOI or impact marker within `radiusPx` of the pointer (S6-19 in
+ * planning/sprint-6.md), skipping markers dimmed behind a body. Null if there is none.
+ */
+export function pickTrajectoryMarker(
+  placed: readonly PlacedMarker[],
+  x: number,
+  y: number,
+  radiusPx = 8,
+): PlacedMarker | null {
+  let best: PlacedMarker | null = null;
+  let bestD = radiusPx;
+  for (const m of placed) {
+    if (!EVENT_MARKERS.has(m.kind) || m.dimmed || m.t === undefined) continue;
+    const d = Math.hypot(m.x - x, m.y - y);
+    if (d <= bestD) [best, bestD] = [m, d];
+  }
+  return best;
 }

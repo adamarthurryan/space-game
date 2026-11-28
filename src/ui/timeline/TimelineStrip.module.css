@@ -131,3 +131,15 @@
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* An alarm's fire time (S6-25): above the glyph rows. */
+.alarm {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  font-size: 9px;
+  line-height: 1;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  cursor: default;
+}

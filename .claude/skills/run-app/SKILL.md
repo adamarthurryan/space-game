@@ -11,7 +11,7 @@ description: Launch the space game in a browser and check that it works. Use whe
 npm run smoke
 ```
 
-It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`. Each starts Vite on port 5199
+It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`. Each starts Vite on port 5199
 (`SMOKE_PORT` to change it), drives the installed Google Chrome headless through
 `playwright-core`, prints a PASS/FAIL line per check, and exits non-zero on any failure. The
 shared server, browser and console watch are in `test/smoke/lib.mjs`; it always stops the server
@@ -33,6 +33,7 @@ it started.
   menu, and an over-budget plan.
 - `timeline.mjs` checks the timeline (sprint 5): the strip's glyphs, warp-to, and preview scrubbing.
 - `usability.mjs` checks the interface review (sprint 5b): the start view and hidden chrome, the spawn flash and merged label, A and Fly, focus keeping the distance, circular orbits, the inline node editor, the encounter ghost, the gizmo shrinking and hiding at small scale, Frame ▾, read-only plans, the fixed strip scale and its shading, and the frame following the active ship.
+- `fleets.mjs` checks sprint 6: three fleets made in place and filled by dragging, a rename, Move to ▸, row countdowns, the cycling keys, the three alarm "done when" cases (a fleet alarm covering a ship added later, a node alarm following its edited node, a once Moon SOI entry alarm surviving an earlier node), the default impact alarm, Show ▾ and ⏰ on the strip, and the Filters panel (moons off, SOI spheres, Trajectories: Active ship, search, Reset).
 - All of them fail on any console error, warning or failed request, except SwiftShader's "GPU stall due
   to ReadPixels" message, which the screenshots themselves cause.
 

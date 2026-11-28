@@ -58,6 +58,38 @@ describe('TimelineStrip', () => {
     expect(preview()).toBeNull();
   });
 
+  it('keeps a sticky preview where the strip is clicked, anywhere (S6-30)', () => {
+    setUpLunar();
+    render(<TimelineStrip />);
+    fireEvent.pointerDown(strip(), { button: 0, pointerId: 1, clientX: 300 });
+    const t = preview()!.t;
+    fireEvent.pointerMove(strip(), { pointerId: 1, clientX: 302 });
+    fireEvent.pointerUp(strip(), { pointerId: 1, clientX: 302 });
+    expect(preview()).toEqual({ t, sticky: true });
+  });
+
+  it('shows several ships with Show ▾, and ⏰ at alarm fire times (S6-25)', () => {
+    const { shipId } = setUpLunar();
+    act(() => {
+      const s = useWorld.getState();
+      s.addNode('ship-1', { t: 9000 });
+      s.addAlarm({
+        scope: { kind: 'ship', shipId: 'ship-1' },
+        trigger: { kind: 'event-type', type: 'node' },
+        leadTime: 600,
+        action: 'pause',
+      });
+      useView.getState().setShow({ kind: 'all' });
+    });
+    render(<TimelineStrip />);
+    const ships = new Set(glyphs().map((g) => g.dataset['ship']));
+    expect(ships).toEqual(new Set([shipId, 'ship-1']));
+    const marks = Array.from(document.querySelectorAll<HTMLElement>('[data-alarm-marker]'));
+    expect(marks.map((m) => Number(m.dataset['t']))).toContain(9000 - 600);
+    act(() => useView.getState().setShow({ kind: 'active' }));
+    expect(new Set(glyphs().map((g) => g.dataset['ship']))).toEqual(new Set([shipId]));
+  });
+
   it('keeps a sticky preview at a clicked event, after release', () => {
     setUpLunar();
     render(<TimelineStrip />);
