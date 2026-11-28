@@ -23,8 +23,30 @@ import type { LocalDv } from '../orbital/frames';
 import { hasApsides, nearestPassage, timeToPassage, type PassageKind } from '../orbital/passages';
 import { PAUSABLE_EVENTS, type PausableEvent } from '../sim/clock';
 import { fallbackPole, MAX_NODES, MIN_NODE_LEAD, type NodeId } from '../sim/maneuver';
+import {
+  assignShip as simAssignShip,
+  checkFleetName,
+  createFleet as simCreateFleet,
+  defaultFleetName,
+  deleteFleet as simDeleteFleet,
+  renameFleet as simRenameFleet,
+  type FleetId,
+} from '../sim/fleet';
+import {
+  addAlarm as simAddAlarm,
+  ALARM_EVENT_TYPES,
+  deleteAlarm as simDeleteAlarm,
+  deleteNodeAlarms,
+  MAX_LEAD_TIME,
+  updateAlarm,
+  type AlarmAction,
+  type AlarmId,
+  type AlarmPatch,
+  type AlarmScope,
+  type AlarmTrigger,
+} from '../sim/alarms';
 import { createShip, shipStats, type OrbitState, type Ship, type ShipId } from '../sim/ship';
-import { computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
+import { assertNever, computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
 import {
   eventLabel,
   MIN_WARP_TO,
@@ -64,6 +86,8 @@ export interface SpawnShipParams {
   /** Default: `<Design> <seq>`. */
   name?: string;
   orbit: OrbitState;
+  /** The fleet to put it in (S6-4); default Unassigned. */
+  fleetId?: FleetId | null;
 }
 
 /**
@@ -86,10 +110,13 @@ export function spawnShip(world: World, p: SpawnShipParams): ActionResult<ShipId
   if (norm(r) >= soi) {
     return { ok: false, error: `The start is outside ${body.name}'s sphere of influence` };
   }
+  if (p.fleetId && !world.fleets[p.fleetId])
+    return { ok: false, error: `Unknown fleet: ${p.fleetId}` };
   const seq = world.nextShipSeq;
   const id = `ship-${seq}`;
   const name = p.name?.trim() || `${design.name} ${seq}`;
   addShip(world, createShip(id, seq, name, design, p.orbit));
+  if (p.fleetId) simAssignShip(world, id, p.fleetId);
   return { ok: true, value: id };
 }
 
@@ -310,6 +337,7 @@ export function deleteNode(world: World, shipId: ShipId, nodeId: NodeId): Action
   const i = ship.plan.findIndex((n) => n.id === nodeId);
   if (i < 0) return fail(`Unknown node: ${nodeId}`);
   ship.plan.splice(i, 1);
+  deleteNodeAlarms(world, shipId, nodeId);
   refreshShip(world, shipId);
   return ok();
 }
@@ -373,15 +401,19 @@ export function warpToNode(world: World, shipId: ShipId, nodeId: NodeId): Action
 }
 
 /**
- * Warps to the ship's next event, or to the earliest of any ship's if shipId is null (S5-5): a
- * node stops WARP_TO_NODE_LEAD before it, any other event just after it is handled.
+ * Warps to the ship's next event, the earliest of several ships' (the timeline's shown ships,
+ * S6-25), or of any ship's if null (S5-5): a node stops WARP_TO_NODE_LEAD before it, any other
+ * event just after it is handled.
  */
-export function warpToNextEvent(world: World, shipId: ShipId | null): ActionResult<UpcomingEvent> {
-  if (shipId !== null) {
-    const ship = plannable(world, shipId);
+export function warpToNextEvent(
+  world: World,
+  ships: ShipId | readonly ShipId[] | null,
+): ActionResult<UpcomingEvent> {
+  if (typeof ships === 'string') {
+    const ship = plannable(world, ships);
     if (isFail(ship)) return ship;
   }
-  const e = nextWarpStop(world, shipId);
+  const e = nextWarpStop(world, typeof ships === 'string' ? [ships] : ships);
   if (!e) return fail('No upcoming events');
   startWarpTo(world.clock, {
     t: warpStopTime(e),
@@ -392,9 +424,190 @@ export function warpToNextEvent(world: World, shipId: ShipId | null): ActionResu
   return { ok: true, value: e };
 }
 
+/**
+ * Warps to one upcoming event (the context menus' Warp to, S6-19): 60 s before a node, or just
+ * after any other event.
+ */
+export function warpToEvent(world: World, e: UpcomingEvent): ActionResult {
+  if (!e.enabled) return fail('The node is disabled');
+  const stop = warpStopTime(e);
+  if (stop < world.clock.t + MIN_WARP_TO) {
+    return fail(e.kind === 'node' ? 'The node is less than a minute away' : 'The event has passed');
+  }
+  startWarpTo(world.clock, {
+    t: stop,
+    kind: e.kind === 'node' ? 'node' : 'event',
+    shipId: e.shipId,
+    label: eventLabel(world.system, e),
+  });
+  return ok();
+}
+
 /** Ends a warp-to; the clock keeps running at its warp step. */
 export function cancelWarpTo(world: World): ActionResult {
   if (!world.clock.warpTo) return fail('No warp-to in progress');
   cancelClockWarpTo(world.clock);
+  return ok();
+}
+
+// ---- Fleets (decisions S6-1 and S6-2 in planning/sprint-6.md) ------------------------------
+
+/** Adds a fleet; with no name, "Fleet <n>". */
+export function createFleet(world: World, name?: string): ActionResult<FleetId> {
+  const check = checkFleetName(world, name ?? defaultFleetName(world));
+  if (!check.ok) return check;
+  return { ok: true, value: simCreateFleet(world, check.name) };
+}
+
+export function renameFleet(world: World, id: FleetId, name: string): ActionResult {
+  if (!world.fleets[id]) return fail(`Unknown fleet: ${id}`);
+  const check = checkFleetName(world, name, id);
+  if (!check.ok) return check;
+  simRenameFleet(world, id, check.name);
+  return ok();
+}
+
+/** Deletes a fleet: its ships move to Unassigned, and its fleet alarms are deleted (S6-2). */
+export function deleteFleet(world: World, id: FleetId): ActionResult {
+  if (!world.fleets[id]) return fail(`Unknown fleet: ${id}`);
+  simDeleteFleet(world, id);
+  return ok();
+}
+
+/** Moves a ship to a fleet, or to Unassigned with null. Destroyed ships can be moved. */
+export function assignShip(world: World, shipId: ShipId, fleetId: FleetId | null): ActionResult {
+  if (!world.ships[shipId]) return fail(`Unknown ship: ${shipId}`);
+  if (fleetId !== null && !world.fleets[fleetId]) return fail(`Unknown fleet: ${fleetId}`);
+  simAssignShip(world, shipId, fleetId);
+  return ok();
+}
+
+// ---- Alarms (decisions S6-12 to S6-21 in planning/sprint-6.md) -----------------------------
+
+export interface AlarmParams {
+  scope: AlarmScope;
+  trigger: AlarmTrigger;
+  leadTime: number;
+  action: AlarmAction;
+}
+
+/** Why an alarm can't be set as given, or null (S6-12). */
+function alarmError(world: World, p: AlarmParams): string | null {
+  const { scope, trigger } = p;
+  if (scope.kind === 'ship' && !world.ships[scope.shipId]) return `Unknown ship: ${scope.shipId}`;
+  if (scope.kind === 'fleet' && !world.fleets[scope.fleetId]) {
+    return `Unknown fleet: ${scope.fleetId}`;
+  }
+  if (!Number.isFinite(p.leadTime) || p.leadTime < 0) return 'The lead time must be 0 or more';
+  if (p.leadTime > MAX_LEAD_TIME) return 'The lead time is longer than 10 years';
+  if (p.action !== 'pause' && p.action !== 'drop-warp')
+    return `Unknown action: ${String(p.action)}`;
+  switch (trigger.kind) {
+    case 'plan-item': {
+      if (scope.kind !== 'ship') return 'A node alarm needs a ship';
+      const ship = world.ships[scope.shipId]!;
+      if (!ship.plan.some((n) => n.id === trigger.itemId)) {
+        return `Unknown node: ${trigger.itemId}`;
+      }
+      return null;
+    }
+    case 'event-type': {
+      if (!ALARM_EVENT_TYPES.includes(trigger.type)) return `Unknown event type: ${trigger.type}`;
+      if (trigger.targetId !== undefined) {
+        if (trigger.type === 'node') return 'A node alarm has no body';
+        const body = world.system.bodies[trigger.targetId];
+        if (!body) return `Unknown body: ${trigger.targetId}`;
+        if (!body.major) return `${body.name} is a minor body: it has no SOI`;
+      }
+      return null;
+    }
+    case 'time':
+      if (scope.kind !== 'global') return 'A time alarm covers every ship';
+      if (!Number.isFinite(trigger.t) || trigger.t <= world.clock.t) return 'The time has passed';
+      return null;
+    default:
+      return assertNever(trigger);
+  }
+}
+
+/** Sets an alarm, enabled. */
+export function addAlarm(world: World, p: AlarmParams): ActionResult<AlarmId> {
+  const error = alarmError(world, p);
+  if (error) return fail(error);
+  return { ok: true, value: simAddAlarm(world, { ...p, enabled: true }) };
+}
+
+/** Changes an alarm's trigger, lead time, action or enabled flag. Its scope is fixed. */
+export function editAlarm(
+  world: World,
+  id: AlarmId,
+  p: Partial<Omit<AlarmParams, 'scope'>> & { enabled?: boolean },
+): ActionResult {
+  const alarm = world.alarms[id];
+  if (!alarm) return fail(`Unknown alarm: ${id}`);
+  const next: AlarmParams = {
+    scope: alarm.scope,
+    trigger: p.trigger ?? alarm.trigger,
+    leadTime: p.leadTime ?? alarm.leadTime,
+    action: p.action ?? alarm.action,
+  };
+  // An unchanged time trigger that has passed is fine to keep while editing the rest.
+  const error = p.trigger || next.trigger.kind !== 'time' ? alarmError(world, next) : null;
+  if (error) return fail(error);
+  const patch: AlarmPatch = {};
+  if (p.trigger) patch.trigger = p.trigger;
+  if (p.leadTime !== undefined) patch.leadTime = p.leadTime;
+  if (p.action !== undefined) patch.action = p.action;
+  if (p.enabled !== undefined) patch.enabled = p.enabled;
+  updateAlarm(world, id, patch);
+  return ok();
+}
+
+export function deleteAlarm(world: World, id: AlarmId): ActionResult {
+  if (!world.alarms[id]) return fail(`Unknown alarm: ${id}`);
+  simDeleteAlarm(world, id);
+  return ok();
+}
+
+/**
+ * An alarm on one upcoming event (S6-20): a plan-item alarm for a node; for any other event, a
+ * once alarm on its kind, narrowed to its body (the body entered, left or hit). Pauses.
+ */
+export function setAlarmForEvent(
+  world: World,
+  e: UpcomingEvent,
+  leadTime: number,
+): ActionResult<AlarmId> {
+  if (e.t <= world.clock.t) return fail('The event has passed');
+  const scope: AlarmScope = { kind: 'ship', shipId: e.shipId };
+  let trigger: AlarmTrigger;
+  switch (e.kind) {
+    case 'node':
+      if (!e.nodeId) return fail('Unknown node');
+      trigger = { kind: 'plan-item', itemId: e.nodeId };
+      break;
+    case 'soi-enter':
+    case 'impact':
+      trigger = { kind: 'event-type', type: e.kind, once: true };
+      if (e.bodyId) trigger.targetId = e.bodyId;
+      break;
+    case 'soi-exit':
+      trigger = { kind: 'event-type', type: 'soi-exit', targetId: e.parentId, once: true };
+      break;
+    default:
+      return assertNever(e.kind);
+  }
+  return addAlarm(world, { scope, trigger, leadTime, action: 'pause' });
+}
+
+export function dismissNotification(world: World, id: string): ActionResult {
+  const n = world.notifications.find((x) => x.id === id);
+  if (!n) return fail(`Unknown notification: ${id}`);
+  n.dismissed = true;
+  return ok();
+}
+
+export function dismissAllNotifications(world: World): ActionResult {
+  for (const n of world.notifications) n.dismissed = true;
   return ok();
 }

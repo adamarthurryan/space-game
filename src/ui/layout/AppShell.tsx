@@ -1,5 +1,7 @@
 import { useView } from '../../store/useView';
+import { AlarmForm } from '../alarms/AlarmForm';
 import styles from './AppShell.module.css';
+import { ContextMenu } from './ContextMenu';
 import { Inspector } from './Inspector';
 import { LeftSidebar } from './LeftSidebar';
 import { MapView } from './MapView';
@@ -25,6 +27,8 @@ export function AppShell() {
       <MapView />
       {rightPanelOpen && <Inspector />}
       <Timeline />
+      <ContextMenu />
+      <AlarmForm />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { Scene } from '../../render/Scene';
 import { formatCountdown, formatDistance } from '../format';
+import { Notifications } from '../alarms/Notifications';
 import { MapToolbar } from '../map/MapToolbar';
 import { PreviewBadge } from './PreviewBadge';
 import { useMapKeys } from '../useMapKeys';
@@ -13,6 +14,7 @@ export function MapView() {
       <Scene formatDistance={formatDistance} formatCountdown={formatCountdown} />
       <MapToolbar />
       <PreviewBadge />
+      <Notifications />
     </main>
   );
 }

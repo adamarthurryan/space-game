@@ -1,0 +1,58 @@
+.panel {
+  border-top: 1px solid var(--color-border);
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+}
+
+.search {
+  width: 100%;
+  margin: 6px 0;
+}
+
+.group {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0;
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  padding: 0;
+  margin-bottom: 2px;
+  color: var(--color-text-dim);
+  font-size: 11px;
+}
+
+.group label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.indent {
+  padding-left: 18px;
+}
+
+.reset {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.panel[open] {
+  max-height: 50%;
+  overflow: auto;
+  flex-shrink: 0;
+}

@@ -1,10 +1,12 @@
-import { useView, type MapObjectRef } from '../../store/useView';
+import { mapSelection, useView, type MapObjectRef } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { DRAG_THRESHOLD_PX } from '../camera/controller';
 import { resolveFrameBody, type MapFrame } from '../mapFrame';
 import type { NodeGizmo } from '../NodeGizmo';
 import { nearestOnPath } from '../pathPicking';
-import { pick } from '../picking';
+import { pick, pickTrajectoryMarker } from '../picking';
+import type { PlacedMarker } from '../overlays/trajectoryMarkerLayout';
+import { upcomingEvents } from '../../sim/upcoming';
 
 const sameRef = (a: MapObjectRef | null, b: MapObjectRef | null) =>
   a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
@@ -32,7 +34,12 @@ type Claim =
  * 4 px or more is a camera drag; a click on empty space changes nothing. Returns a function that
  * detaches the listeners.
  */
-export function attachPointerInput(el: HTMLElement, frame: MapFrame, gizmo: NodeGizmo): () => void {
+export function attachPointerInput(
+  el: HTMLElement,
+  frame: MapFrame,
+  gizmo: NodeGizmo,
+  placedMarkers: () => readonly PlacedMarker[] = () => [],
+): () => void {
   let press: { id: number; x: number; y: number; moved: boolean } | null = null;
   let claim: Claim | null = null;
   /** The ghost shown when the button went down: a click creates the node there (S4-12). */
@@ -57,7 +64,7 @@ export function attachPointerInput(el: HTMLElement, frame: MapFrame, gizmo: Node
     if (ref.shipId !== view.activeShipId || previewing()) return false;
     const placed = frame.nodes.find((n) => n.shipId === ref.shipId && n.nodeId === ref.id);
     if (!placed || placed.occluded) return false;
-    return !(sameRef(view.selected, ref) && gizmo.tooSmall);
+    return !(sameRef(mapSelection(view.selected), ref) && gizmo.tooSmall);
   };
   /** The ghost under the pointer, when nothing else is (S4-12); none in a preview. */
   const updateGhost = (e: MouseEvent, hit: MapObjectRef | null) => {
@@ -110,7 +117,7 @@ export function attachPointerInput(el: HTMLElement, frame: MapFrame, gizmo: Node
     const view = useView.getState();
     // The selected node's gizmo is hidden at small scale (S5b-15): say how to get it back.
     el.title =
-      hit?.kind === 'node' && sameRef(view.selected, hit) && gizmo.tooSmall
+      hit?.kind === 'node' && sameRef(mapSelection(view.selected), hit) && gizmo.tooSmall
         ? 'Zoom in to drag the node'
         : '';
     if (!sameRef(view.hovered, hit)) view.setHovered(hit);
@@ -185,6 +192,30 @@ export function attachPointerInput(el: HTMLElement, frame: MapFrame, gizmo: Node
     el.style.cursor = '';
   };
 
+  /**
+   * Right-click (S6-19 in planning/sprint-6.md): the context menu of the object under the
+   * pointer, or of an SOI or impact marker; the browser's own menu otherwise.
+   */
+  const onContext = (e: MouseEvent) => {
+    const p = local(e);
+    const hit = at(e);
+    const view = useView.getState();
+    if (hit) {
+      e.preventDefault();
+      view.openContextMenu(e.clientX, e.clientY, hit);
+      return;
+    }
+    const m = pickTrajectoryMarker(placedMarkers(), p.x, p.y);
+    if (!m) return;
+    const event = upcomingEvents(useWorld.getState().world, m.shipId).events.find(
+      (u) => u.t === m.t && u.kind === m.kind,
+    );
+    if (!event) return;
+    e.preventDefault();
+    view.openContextMenu(e.clientX, e.clientY, { kind: 'event', event });
+  };
+
+  el.addEventListener('contextmenu', onContext);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointerup', onUp);
@@ -192,6 +223,7 @@ export function attachPointerInput(el: HTMLElement, frame: MapFrame, gizmo: Node
   el.addEventListener('dblclick', onDouble);
   el.addEventListener('pointerleave', onLeave);
   return () => {
+    el.removeEventListener('contextmenu', onContext);
     el.removeEventListener('pointermove', onMove);
     el.removeEventListener('pointerdown', onDown);
     el.removeEventListener('pointerup', onUp);

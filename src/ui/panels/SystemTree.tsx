@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ancestors, getBody, type BodyClass, type BodyId, type BodySystem } from '../../sim/body';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
+import { useVisible } from '../filters/useVisible';
 import styles from './SystemTree.module.css';
+
+/** A body's children that the Filters panel leaves visible. */
+const shownChildren = (sys: BodySystem, id: BodyId, visible: ReadonlySet<BodyId> | null) =>
+  getBody(sys, id).childIds.filter((c) => !visible || visible.has(c));
 
 const GLYPH: Record<BodyClass, string> = {
   star: '☉',
@@ -11,12 +16,20 @@ const GLYPH: Record<BodyClass, string> = {
   moon: '○',
 };
 
-/** The bodies whose rows are visible, in display order. */
-function visibleRows(sys: BodySystem, expanded: Record<BodyId, boolean>): BodyId[] {
+/**
+ * The bodies whose rows are visible, in display order: expanded ones' children, only those the
+ * Filters panel leaves visible (S6-28); while searching, every visible body is expanded.
+ */
+function visibleRows(
+  sys: BodySystem,
+  expanded: Record<BodyId, boolean>,
+  visible: ReadonlySet<BodyId> | null,
+  searching: boolean,
+): BodyId[] {
   const out: BodyId[] = [];
   const visit = (id: BodyId) => {
     out.push(id);
-    if (expanded[id]) for (const c of getBody(sys, id).childIds) visit(c);
+    if (expanded[id] || searching) for (const c of shownChildren(sys, id, visible)) visit(c);
   };
   visit(sys.rootId);
   return out;
@@ -32,7 +45,12 @@ export function SystemTree() {
   const expanded = useView((s) => s.expanded);
   const selected = useView((s) => s.selected);
   const { select, focusOn, setExpanded, toggleExpanded, expand } = useView.getState();
-  const rows = useMemo(() => visibleRows(system, expanded), [system, expanded]);
+  const visible = useVisible()?.bodies ?? null;
+  const searching = useView((s) => s.filters.search.trim() !== '');
+  const rows = useMemo(
+    () => visibleRows(system, expanded, visible, searching),
+    [system, expanded, visible, searching],
+  );
   const [active, setActive] = useState<BodyId>(system.rootId);
   const items = useRef(new Map<BodyId, HTMLLIElement>());
   const selectedId = selected?.kind === 'body' ? selected.id : null;
@@ -61,7 +79,8 @@ export function SystemTree() {
   function onKeyDown(e: KeyboardEvent) {
     const i = rows.indexOf(current);
     const body = getBody(system, current);
-    const hasChildren = body.childIds.length > 0;
+    const children = shownChildren(system, current, visible);
+    const hasChildren = children.length > 0;
     switch (e.key) {
       case 'ArrowDown':
         if (i < rows.length - 1) moveTo(rows[i + 1]!);
@@ -71,7 +90,7 @@ export function SystemTree() {
         break;
       case 'ArrowRight':
         if (hasChildren && !expanded[current]) setExpanded(current, true);
-        else if (hasChildren) moveTo(body.childIds[0]!);
+        else if (hasChildren) moveTo(children[0]!);
         break;
       case 'ArrowLeft':
         if (hasChildren && expanded[current]) setExpanded(current, false);
@@ -89,8 +108,9 @@ export function SystemTree() {
 
   const renderItem = (id: BodyId, level: number) => {
     const body = getBody(system, id);
-    const hasChildren = body.childIds.length > 0;
-    const isExpanded = hasChildren && !!expanded[id];
+    const children = shownChildren(system, id, visible);
+    const hasChildren = children.length > 0;
+    const isExpanded = hasChildren && (!!expanded[id] || searching);
     return (
       <li
         key={id}
@@ -134,7 +154,7 @@ export function SystemTree() {
         </div>
         {isExpanded && (
           <ul role="group" className={styles['group']}>
-            {body.childIds.map((c) => renderItem(c, level + 1))}
+            {children.map((c) => renderItem(c, level + 1))}
           </ul>
         )}
       </li>

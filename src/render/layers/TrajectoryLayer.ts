@@ -9,6 +9,7 @@ import type { ProjectedPolyline } from '../pathPicking';
 import { projectVerticesInto, screenLineDistances } from '../screenDash';
 import { hexToRgb, highlightRgb, shipColor } from '../shipStyle';
 import type { MapLayer, ViewSnapshot } from '../stages';
+import { trajectoryDrawn } from '../viewFilters';
 import {
   conicGeometry,
   createPolyline,
@@ -141,6 +142,8 @@ export class TrajectoryLayer implements MapLayer {
       const id = ship.id;
       const traj = world.derived.trajectories[id];
       if (ship.status !== 'coasting' || !traj) continue;
+      // The Filters panel: hidden ships, and the Trajectories filter (S6-26, S6-28).
+      if (frame.shipHidden.has(id) || !trajectoryDrawn(view, id)) continue;
       const k = fs.indexOf[id];
       seen.add(id);
       const lines = this.linesFor(id, ship.seq, traj);

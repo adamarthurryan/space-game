@@ -1,0 +1,194 @@
+/**
+ * What each context menu offers (decision S6-19 in planning/sprint-6.md). Pure: the stores'
+ * actions are passed in, so the lists are tested without React.
+ */
+
+import type { AlarmTrigger } from '../../sim/alarms';
+import { warpStopTime, MIN_WARP_TO, upcomingEvents, type UpcomingEvent } from '../../sim/upcoming';
+import { assertNever } from '../../sim/trajectory';
+import type { World } from '../../sim/world';
+import type { ActionResult } from '../../game/actions';
+import { useView, type ContextTarget } from '../../store/useView';
+import type { useWorld } from '../../store/useWorld';
+
+export interface ContextItem {
+  label: string;
+  /** A shortcut shown beside the label. */
+  key?: string;
+  /** Why it can't be chosen. */
+  disabled?: string;
+  /** Runs the item; an error string keeps the menu open and shows it. */
+  run?: () => string | void;
+  submenu?: ContextItem[];
+}
+
+type View = ReturnType<typeof useView.getState>;
+type Acts = ReturnType<typeof useWorld.getState>;
+
+export interface ContextDeps {
+  world: World;
+  view: View;
+  acts: Acts;
+  /** Where the menu opened, for a form opened from it. */
+  x: number;
+  y: number;
+}
+
+const errorOf = (r: ActionResult<unknown>): string | void => (r.ok ? undefined : r.error);
+
+/** The leads offered by Set alarm ▸ (S6-19), s. */
+export const ALARM_LEADS: readonly [string, number][] = [
+  ['At the event', 0],
+  ['1 min before', 60],
+  ['10 min before', 600],
+  ['1 h before', 3600],
+];
+
+/** The trigger Set alarm makes for an event (S6-20), for the Custom… form. */
+export function eventTrigger(e: UpcomingEvent): AlarmTrigger {
+  switch (e.kind) {
+    case 'node':
+      return { kind: 'plan-item', itemId: e.nodeId ?? '' };
+    case 'soi-exit':
+      return { kind: 'event-type', type: 'soi-exit', targetId: e.parentId, once: true };
+    case 'soi-enter':
+    case 'impact':
+      return e.bodyId
+        ? { kind: 'event-type', type: e.kind, targetId: e.bodyId, once: true }
+        : { kind: 'event-type', type: e.kind, once: true };
+    default:
+      return assertNever(e.kind);
+  }
+}
+
+function eventItems(e: UpcomingEvent, d: ContextDeps): ContextItem[] {
+  const now = d.world.clock.t;
+  const passed = e.t <= now ? 'The event has passed' : undefined;
+  const alarm: ContextItem = {
+    label: 'Set alarm',
+    submenu: [
+      ...ALARM_LEADS.map(([label, lead]): ContextItem => ({
+        label,
+        run: () => errorOf(d.acts.setAlarmForEvent(e, lead)),
+      })),
+      {
+        label: 'Custom…',
+        run: () =>
+          d.view.openAlarmForm({
+            x: d.x,
+            y: d.y,
+            scope: { kind: 'ship', shipId: e.shipId },
+            trigger: eventTrigger(e),
+            leadTime: 600,
+          }),
+      },
+    ],
+  };
+  if (passed) alarm.disabled = passed;
+  else if (!e.enabled) alarm.disabled = 'The node is disabled';
+  const preview: ContextItem = { label: 'Preview', run: () => d.view.startPreview(e.t, true) };
+  if (passed) preview.disabled = passed;
+  const warp: ContextItem = {
+    label: e.kind === 'node' ? 'Warp to node' : 'Warp to',
+    run: () => errorOf(d.acts.warpToEvent(e)),
+  };
+  if (!e.enabled) warp.disabled = 'The node is disabled';
+  else if (warpStopTime(e) < now + MIN_WARP_TO) {
+    warp.disabled =
+      e.kind === 'node' ? 'The node is less than a minute away' : 'The event has passed';
+  }
+  return [alarm, preview, warp];
+}
+
+/** The items for a target, in order. */
+export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem[] {
+  const { world, view, acts } = d;
+  switch (target.kind) {
+    case 'event':
+      return eventItems(target.event, d);
+    case 'node': {
+      const e = upcomingEvents(world, target.shipId).events.find(
+        (x) => x.kind === 'node' && x.nodeId === target.id,
+      );
+      if (e) return eventItems(e, d);
+      return [{ label: 'Set alarm', disabled: 'The node is not reached' }];
+    }
+    case 'ship': {
+      const ship = world.ships[target.id];
+      if (!ship) return [];
+      const coasting = ship.status === 'coasting';
+      const fly: ContextItem = { label: 'Fly', key: 'A', run: () => view.activate(target.id) };
+      if (!coasting) fly.disabled = 'Destroyed';
+      else if (view.activeShipId === target.id) fly.disabled = 'Already the active ship';
+      const fleets = Object.values(world.fleets).sort((a, b) => a.seq - b.seq);
+      const moveTo = [{ id: null as string | null, name: 'Unassigned' }, ...fleets].map(
+        (f): ContextItem => {
+          const item: ContextItem = {
+            label: f.name,
+            run: () => errorOf(acts.assignShip(target.id, f.id)),
+          };
+          if ((ship.fleetId ?? null) === f.id) item.disabled = 'Already here';
+          return item;
+        },
+      );
+      const addAlarm: ContextItem = {
+        label: 'Add alarm…',
+        run: () =>
+          view.openAlarmForm({
+            x: d.x,
+            y: d.y,
+            scope: { kind: 'ship', shipId: target.id },
+            trigger: { kind: 'event-type', type: 'node' },
+          }),
+      };
+      if (!coasting) addAlarm.disabled = 'Destroyed';
+      const focus: ContextItem = { label: 'Focus', key: 'F', run: () => view.focusOn(target) };
+      return [fly, focus, addAlarm, { label: 'Move to', submenu: moveTo }];
+    }
+    case 'fleet': {
+      const id = target.id;
+      if (!world.fleets[id]) return [];
+      return [
+        {
+          label: 'Add alarm…',
+          run: () =>
+            view.openAlarmForm({
+              x: d.x,
+              y: d.y,
+              scope: { kind: 'fleet', fleetId: id },
+              trigger: { kind: 'event-type', type: 'soi-change' },
+            }),
+        },
+        {
+          label: 'Rename',
+          run: () => {
+            view.select(target);
+            view.setFleetEdit({ id, mode: 'rename' });
+          },
+        },
+        { label: 'Show on timeline', run: () => view.setShow({ kind: 'fleet', id }) },
+        {
+          label: 'Delete…',
+          run: () => {
+            view.select(target);
+            view.setFleetEdit({ id, mode: 'delete' });
+          },
+        },
+      ];
+    }
+    case 'body':
+      return [{ label: 'Focus', key: 'F', run: () => view.focusOn(target) }];
+    default:
+      return assertNever(target);
+  }
+}
+
+/** Opens the context menu for a target at a pointer event (S6-19), suppressing the browser's. */
+export function openContextMenuAt(
+  e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void },
+  target: ContextTarget,
+): void {
+  e.preventDefault();
+  e.stopPropagation();
+  useView.getState().openContextMenu(e.clientX, e.clientY, target);
+}

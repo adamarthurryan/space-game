@@ -95,15 +95,14 @@ async function run(page, check) {
       Math.abs(cam0.pitch - 90 * DEG) < 1e-9,
     `1. the camera looks down the ecliptic pole at Earth's framing (${cam0.distance.toFixed(0)} km, pitch ${(cam0.pitch / DEG).toFixed(3)}°)`,
   );
+  // The ⚠ and ⏰ counts and the Filters panel are built in sprint 6, so only these stay hidden.
   const chrome = await page.evaluate(() => ({
     menu: !!document.querySelector('button[aria-label="Menu"]'),
-    counts: /⚠|⏰/.test(document.querySelector('header')?.textContent ?? ''),
     tabs: Array.from(document.querySelectorAll('[role="tab"]')).map((t) => t.textContent),
-    filters: /Filters/.test(document.querySelector('#left-sidebar')?.textContent ?? ''),
   }));
   check(
-    !chrome.menu && !chrome.counts && !chrome.filters && chrome.tabs.join(',') === 'System,Fleets',
-    `1. no ≡, ⚠, ⏰, Stations, Routes or Filters (${JSON.stringify(chrome)})`,
+    !chrome.menu && chrome.tabs.join(',') === 'System,Fleets',
+    `1. no ≡, Stations or Routes (${JSON.stringify(chrome)})`,
   );
   await page.screenshot({ path: resolve(outDir, 'usability-start.png') });
 

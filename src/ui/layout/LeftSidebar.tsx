@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { useView, type LeftTab } from '../../store/useView';
-import { FleetList } from '../panels/FleetList';
+import { FiltersPanel } from '../filters/FiltersPanel';
+import { FleetsTab } from '../fleet/FleetsTab';
 import { SystemTree } from '../panels/SystemTree';
 import styles from './LeftSidebar.module.css';
 
@@ -10,8 +11,8 @@ const TABS: { id: LeftTab; label: string }[] = [
 ];
 
 /**
- * Tabs for the System and Fleets lists. The Stations and Routes tabs and the Filters panel are
- * hidden until they are built (S5b-22 in planning/sprint-5b.md).
+ * Tabs for the System and Fleets lists, and the Filters panel (S6-26). The Stations and Routes
+ * tabs are hidden until they are built (S5b-22 in planning/sprint-5b.md).
  */
 export function LeftSidebar() {
   const leftTab = useView((s) => s.leftTab);
@@ -59,8 +60,9 @@ export function LeftSidebar() {
         id="left-tabpanel"
         aria-labelledby={`left-tab-${active.id}`}
       >
-        {active.id === 'system' ? <SystemTree /> : <FleetList />}
+        {active.id === 'system' ? <SystemTree /> : <FleetsTab />}
       </div>
+      <FiltersPanel />
     </nav>
   );
 }
