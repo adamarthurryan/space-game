@@ -77,3 +77,8 @@
   font-size: 12px;
   line-height: 12px;
 }
+
+/* The open tool's draft (S7-23): its markers and hollow nodes, slightly faded. */
+.draft {
+  opacity: 0.8;
+}

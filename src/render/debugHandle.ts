@@ -14,6 +14,7 @@ import { shownShips } from '../store/shown';
 import { useView } from '../store/useView';
 import { useWorld } from '../store/useWorld';
 import { controllerPose, type CameraController } from './camera/controller';
+import type { DraftLayer } from './layers/DraftLayer';
 import type { SoiLayer } from './layers/SoiLayer';
 import type { TrajectoryLayer } from './layers/TrajectoryLayer';
 import { resolveFrameBody, type MapFrame } from './mapFrame';
@@ -30,6 +31,8 @@ interface DebugSources {
   gizmo?: () => unknown;
   /** The SOI spheres layer (S6-27). */
   soi?: SoiLayer;
+  /** The draft path layer (S7-23). */
+  draft?: DraftLayer;
 }
 
 const sources: DebugSources = {};

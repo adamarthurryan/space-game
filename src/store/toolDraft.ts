@@ -1,0 +1,100 @@
+/**
+ * The open planning tool's draft (decision S7-19 in planning/sprint-7.md): its nodes and the
+ * ship's path through them, computed from the parameters in `useView.toolDraft`, never written to
+ * the world. Recomputed at once when the parameters or the ship's trajectory change, and at most
+ * every DRAFT_REFRESH_S of wall time while only the clock moves (a tool starting from now moves
+ * with it). The map reads it every frame; the tool panel shows its result.
+ */
+
+import { create } from 'zustand';
+import { previewTool } from '../game/actions';
+import { draftNodeId, pathWith } from '../planning/context';
+import type { ToolParams, ToolResult } from '../planning/types';
+import { planBudget, type ManeuverNode, type PlanBudget } from '../sim/maneuver';
+import { shipStats, type ShipId } from '../sim/ship';
+import { trajectoryKey, type Trajectory } from '../sim/trajectory';
+import type { World } from '../sim/world';
+import { resolveActiveShip, useView, type ToolDraft } from './useView';
+import { useWorld } from './useWorld';
+
+export const DRAFT_REFRESH_S = 0.25;
+
+export interface DraftPreview {
+  shipId: ShipId;
+  params: ToolParams;
+  /** previewTool's result: the tool's nodes and readouts, or why it can't be applied. */
+  result: ToolResult;
+  /** The draft nodes as ManeuverNodes with IDs `draft-<i>`. */
+  nodes: ManeuverNode[];
+  /** The ship's trajectory through its plan and the draft nodes; null on an error. */
+  trajectory: Trajectory | null;
+  budget: PlanBudget | null;
+  /** What it was computed for: the clock's t, the ship's trajectory key, and the wall time. */
+  computedAt: { t: number; key: string; wallMs: number };
+}
+
+/** The ship's trajectory key, for the recompute rule. */
+function keyOf(world: World, shipId: ShipId): string {
+  const ship = world.ships[shipId];
+  return ship ? trajectoryKey(ship, shipStats(ship).dv) : '';
+}
+
+/** Computes a draft, without touching the world (S7-19). */
+export function computeDraft(world: World, draft: ToolDraft, wallMs = 0): DraftPreview {
+  const { shipId, params } = draft;
+  const result = previewTool(world, shipId, params);
+  const computedAt = { t: world.clock.t, key: keyOf(world, shipId), wallMs };
+  if (!result.ok) {
+    return { shipId, params, result, nodes: [], trajectory: null, budget: null, computedAt };
+  }
+  const nodes: ManeuverNode[] = result.nodes.map((n, i) => ({
+    id: draftNodeId(i),
+    t: n.t,
+    dv: { ...n.dv },
+    enabled: true,
+    execution: 'impulsive',
+  }));
+  const segments = pathWith(world, shipId, result.nodes);
+  const trajectory: Trajectory = { segments, version: -1, key: '' };
+  const ship = world.ships[shipId]!;
+  // The budget over the plan and the draft, in time order, as the trajectory spends it.
+  const budget = planBudget(
+    { ...ship, plan: [...ship.plan, ...nodes].sort((a, b) => a.t - b.t) },
+    trajectory,
+  );
+  return { shipId, params, result, nodes, trajectory, budget, computedAt };
+}
+
+export const useToolDraft = create<{ preview: DraftPreview | null }>()(() => ({ preview: null }));
+
+/**
+ * Brings the draft up to date (S7-19): closes it if its ship is no longer active (or destroyed),
+ * recomputes it when the parameters or the trajectory changed, or when the clock moved and
+ * DRAFT_REFRESH_S of wall time passed. Called by the renderer every frame and on every change of
+ * the draft.
+ */
+export function refreshDraft(wallMs: number): void {
+  const view = useView.getState();
+  const draft = view.toolDraft;
+  const world = useWorld.getState().world;
+  const cur = useToolDraft.getState().preview;
+  if (!draft) {
+    if (cur) useToolDraft.setState({ preview: null });
+    return;
+  }
+  if (resolveActiveShip(world, view.activeShipId) !== draft.shipId) {
+    view.closeTool();
+    return;
+  }
+  if (cur && cur.shipId === draft.shipId && cur.params === draft.params) {
+    const same = cur.computedAt.key === keyOf(world, draft.shipId);
+    const clock = cur.computedAt.t === world.clock.t;
+    if (same && (clock || wallMs - cur.computedAt.wallMs < DRAFT_REFRESH_S * 1000)) return;
+  }
+  useToolDraft.setState({ preview: computeDraft(world, draft, wallMs) });
+}
+
+// A new or changed draft is computed at once.
+useView.subscribe((s, prev) => {
+  if (s.toolDraft !== prev.toolDraft) refreshDraft(performance.now());
+});

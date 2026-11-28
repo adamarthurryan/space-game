@@ -85,8 +85,10 @@ export function useMapKeys(): void {
           view.snapTo('selected-orbit');
           break;
         case 'Escape':
-          // A preview ends first (S5-13); then the selection is cleared.
-          if (view.preview) view.endPreview();
+          // An open tool closes first (S7-22), then a preview ends (S5-13); then the selection is
+          // cleared.
+          if (view.toolDraft) view.closeTool();
+          else if (view.preview) view.endPreview();
           else if (view.selected) view.select(null);
           else return;
           break;

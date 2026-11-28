@@ -6,6 +6,7 @@ import type { UpcomingEvent } from '../sim/upcoming';
 import type { NodeId } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
 import { shipBodyAt } from '../sim/world';
+import type { ToolParams } from '../planning/types';
 import { DEFAULT_FILTERS, type CategoryKey, type MapFilters, type MapLayers } from './mapFilters';
 import { useWorld } from './useWorld';
 
@@ -49,6 +50,12 @@ export interface AlarmFormState {
 export interface FleetEdit {
   id: FleetId;
   mode: 'rename' | 'delete';
+}
+
+/** An open planning tool: its ship and parameters (S7-19). */
+export interface ToolDraft {
+  shipId: ShipId;
+  params: ToolParams;
 }
 
 /** The Fleets tab's status filter (S6-4). */
@@ -143,6 +150,11 @@ interface ViewState {
   fleetEdit: FleetEdit | null;
   /** The Filters panel: map layers, categories and search (S6-26, S6-28). */
   filters: MapFilters;
+  /**
+   * The open planning tool's draft (S7-19 in planning/sprint-7.md): only its parameters;
+   * `store/toolDraft.ts` computes its nodes and path. Null when no tool is open.
+   */
+  toolDraft: ToolDraft | null;
   toggleLeftPanel(): void;
   toggleRightPanel(): void;
   setLeftTab(tab: LeftTab): void;
@@ -164,6 +176,11 @@ interface ViewState {
   setSearch(q: string): void;
   resetFilters(): void;
   setHovered(ref: MapObjectRef | null): void;
+  /** Opens a tool for the ship, replacing any open one (S7-19). */
+  openTool(shipId: ShipId, params: ToolParams): void;
+  /** Changes the open tool's parameters; nothing without one. */
+  setToolParams(params: ToolParams): void;
+  closeTool(): void;
   /** Focuses and selects, and sets the frame (decision 183); a node focuses its ship. */
   focusOn(ref: MapObjectRef): void;
   /** Makes a coasting ship active, and the frame follows it (S5b-3, S5b-6). */
@@ -231,6 +248,11 @@ export const useView = create<ViewState>()((set) => ({
   alarmForm: null,
   fleetEdit: null,
   filters: DEFAULT_FILTERS,
+  toolDraft: null,
+  openTool: (shipId, params) => set({ toolDraft: { shipId, params } }),
+  setToolParams: (params) =>
+    set((s) => (s.toolDraft ? { toolDraft: { shipId: s.toolDraft.shipId, params } } : s)),
+  closeTool: () => set((s) => (s.toolDraft ? { toolDraft: null } : s)),
   setLayer: (k, v) =>
     set((s) => ({ filters: { ...s.filters, layers: { ...s.filters.layers, [k]: v } } })),
   setCategory: (k, on) =>
@@ -263,7 +285,12 @@ export const useView = create<ViewState>()((set) => ({
   activate: (id) =>
     set((s) =>
       useWorld.getState().world.ships[id]?.status === 'coasting'
-        ? { activeShipId: id, frame: { kind: 'ship-parent', shipId: id } }
+        ? {
+            activeShipId: id,
+            frame: { kind: 'ship-parent', shipId: id },
+            // A draft belongs to the active ship (S7-19).
+            toolDraft: s.toolDraft?.shipId === id ? s.toolDraft : null,
+          }
         : s,
     ),
   setFrame: (id) => set({ frame: { kind: 'body', id } }),

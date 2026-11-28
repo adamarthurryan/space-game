@@ -13,7 +13,7 @@ import type { ViewSnapshot } from '../stages';
 import { nodesDrawn, trajectoryDrawn } from '../viewFilters';
 import { bodyStateIn, getBody } from '../../sim/body';
 import { segmentStateAt } from '../../sim/trajectory';
-import { nodeMarkers } from '../nodeMarkers';
+import { nodeAnchor, nodeMarkers } from '../nodeMarkers';
 import { sceneOccluded } from '../occlusion';
 import type { ScreenPoint } from '../screenDash';
 import { shipColor } from '../shipStyle';
@@ -35,7 +35,13 @@ interface MarkerSpan {
  * What a placed glyph is: a trajectory marker, a node, the ghost node (S4-9, S4-12), or a body
  * at an SOI entry (S5b-13).
  */
-export type MarkerKind = TrajectoryMarker['kind'] | 'node' | 'ghost' | 'encounter';
+export type MarkerKind =
+  | TrajectoryMarker['kind']
+  | 'node'
+  | 'ghost'
+  | 'encounter'
+  /** A node of the open tool's draft (S7-23): hollow, not pickable. */
+  | 'draft-node';
 
 /** A marker placed this frame, for the debug handle. */
 export interface PlacedMarker {
@@ -50,6 +56,8 @@ export interface PlacedMarker {
   textShown: boolean;
   /** Behind a nearer body's disc: drawn at 30%, with no text (S5b-14). */
   dimmed: boolean;
+  /** On the open tool's draft path (S7-23): not pickable. */
+  draft?: true;
 }
 
 export interface TrajectoryMarkerRegistry {
@@ -113,6 +121,7 @@ function glyphFor(kind: MarkerKind): string {
     case 'node':
       return '◆';
     case 'ghost':
+    case 'draft-node':
       return '◇';
     case 'encounter':
       return '○';
@@ -134,6 +143,7 @@ interface Item {
   /** CSS classes of the glyph, and its colour. */
   glyphClass: string;
   color?: string;
+  draft?: true;
 }
 
 const cls = (...names: (string | false)[]) =>
@@ -214,6 +224,47 @@ export function placeTrajectoryMarkers(
           ),
         });
       }
+    }
+  }
+  // The open tool's draft (S7-23): its markers after the first draft node, and hollow nodes.
+  const draft = view.draft;
+  const draftShip = draft ? world.ships[draft.shipId] : undefined;
+  if (draft && draftShip && fb !== undefined && draft.nodes.length > 0) {
+    const tFirst = draft.nodes[0]!.t;
+    const traj = { segments: [...draft.segments], version: -1, key: '' };
+    const color = shipColor(draftShip.seq);
+    for (const m of trajectoryMarkers(
+      world.system,
+      draft.shipId,
+      traj,
+      Math.max(frame.t, tFirst),
+      view.frameBodyId,
+      true,
+      reg.fmt,
+    )) {
+      if (m.t !== undefined && m.t < tFirst) continue;
+      items.push({ ...m, glyphClass: cls('glyph', 'draft'), draft: true });
+    }
+    const plan = draft.nodes.map((n) => ({
+      id: n.id,
+      t: n.t,
+      enabled: true,
+      dv: { prograde: 0, normal: 0, radial: 0 },
+      execution: 'impulsive' as const,
+    }));
+    for (const n of draft.nodes) {
+      if (n.t < frame.t) continue;
+      const a = nodeAnchor(world.system, { ...draftShip, plan }, traj, n.id, view.frameBodyId);
+      if (!a) continue;
+      items.push({
+        kind: 'draft-node',
+        shipId: draft.shipId,
+        pos: a.pos,
+        text: '',
+        color,
+        glyphClass: cls('glyph', 'node', 'draft'),
+        draft: true,
+      });
     }
   }
   const ghost = frame.ghost;
@@ -302,6 +353,7 @@ export function placeTrajectoryMarkers(
       dimmed,
     };
     if (m.t !== undefined) placed.t = m.t;
+    if (m.draft) placed.draft = true;
     if (m.nodeId !== undefined) {
       placed.nodeId = m.nodeId;
       frame.nodes.push({ shipId: m.shipId, nodeId: m.nodeId, x, y, occluded: dimmed });

@@ -95,7 +95,7 @@ export function pickTrajectoryMarker(
   let best: PlacedMarker | null = null;
   let bestD = radiusPx;
   for (const m of placed) {
-    if (!EVENT_MARKERS.has(m.kind) || m.dimmed || m.t === undefined) continue;
+    if (!EVENT_MARKERS.has(m.kind) || m.dimmed || m.draft || m.t === undefined) continue;
     const d = Math.hypot(m.x - x, m.y - y);
     if (d <= bestD) [best, bestD] = [m, d];
   }

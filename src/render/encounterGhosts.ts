@@ -7,6 +7,7 @@
 import { add, type Vec3 } from '../math/vec3';
 import { bodyStateIn, bodyWorldState, soiRadiusOf, getBody, type BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
+import type { Segment } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { sameRef, type MapObjectRef } from '../store/useView';
 
@@ -30,19 +31,38 @@ export function encounterGhosts(
   viewTime: number,
 ): EncounterGhost[] {
   const out: EncounterGhost[] = [];
-  const base = bodyWorldState(world.system, frameBodyId, viewTime).r;
   for (const shipId of shipIds) {
-    for (const seg of world.derived.trajectories[shipId]?.segments ?? []) {
-      if (seg.endEvent !== 'soi-enter' || !seg.endTargetId || seg.tEnd <= viewTime) continue;
-      const rel = bodyStateIn(world.system, seg.endTargetId, frameBodyId, seg.tEnd).r;
-      out.push({
-        shipId,
-        bodyId: seg.endTargetId,
-        t: seg.tEnd,
-        world: add(base, rel),
-        soiRadius: soiRadiusOf(getBody(world.system, seg.endTargetId)),
-      });
-    }
+    const segments = world.derived.trajectories[shipId]?.segments ?? [];
+    out.push(...segmentGhosts(world, shipId, segments, frameBodyId, viewTime));
+  }
+  return out;
+}
+
+/**
+ * Ghosts of the bodies a list of segments enters after `after` (S5b-13), for a ship's
+ * trajectory or a tool's draft (S7-23 in planning/sprint-7.md), placed in the frame body as it
+ * is drawn at `viewTime`.
+ */
+export function segmentGhosts(
+  world: World,
+  shipId: ShipId,
+  segments: readonly Segment[],
+  frameBodyId: BodyId,
+  viewTime: number,
+  after = viewTime,
+): EncounterGhost[] {
+  const out: EncounterGhost[] = [];
+  const base = bodyWorldState(world.system, frameBodyId, viewTime).r;
+  for (const seg of segments) {
+    if (seg.endEvent !== 'soi-enter' || !seg.endTargetId || seg.tEnd <= after) continue;
+    const rel = bodyStateIn(world.system, seg.endTargetId, frameBodyId, seg.tEnd).r;
+    out.push({
+      shipId,
+      bodyId: seg.endTargetId,
+      t: seg.tEnd,
+      world: add(base, rel),
+      soiRadius: soiRadiusOf(getBody(world.system, seg.endTargetId)),
+    });
   }
   return out;
 }
