@@ -65,3 +65,33 @@ describe('cycling keys (S6-8)', () => {
     expect(useView.getState().snapRequest).toBeNull();
   });
 });
+
+describe('T sets the target (S7-4)', () => {
+  it('targets the hovered object, else the selection, and toggles off', () => {
+    act(() => {
+      useView.getState().activate('ship-1');
+      useView.getState().select({ kind: 'body', id: 'moon' });
+    });
+    render(<Harness />);
+    const target = () => useWorld.getState().world.ships['ship-1']!.target;
+    key('t');
+    expect(target()).toEqual({ kind: 'body', id: 'moon' });
+    act(() => useView.getState().setHovered({ kind: 'node', shipId: 'ship-2', id: 'x' }));
+    key('t');
+    expect(target()).toEqual({ kind: 'ship', id: 'ship-2' });
+    key('T');
+    expect(target()).toBeNull();
+  });
+
+  it('does nothing without an active ship, or in a text field', () => {
+    act(() => useView.getState().select({ kind: 'body', id: 'moon' }));
+    render(<Harness />);
+    key('t');
+    act(() => useView.getState().activate('ship-1'));
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: 't' });
+    expect(useWorld.getState().world.ships['ship-1']!.target).toBeNull();
+    input.remove();
+  });
+});

@@ -107,3 +107,8 @@
   gap: 4px;
   margin-bottom: 4px;
 }
+
+.hint {
+  color: var(--color-text-dim);
+  font-size: 11px;
+}

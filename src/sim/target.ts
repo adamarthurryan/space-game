@@ -4,7 +4,7 @@
  * of the common ancestor of the two parents, never from heliocentric magnitudes.
  */
 
-import { dot, norm, type Vec3 } from '../math/vec3';
+import { cross, dot, norm, type Vec3 } from '../math/vec3';
 import type { StateVector } from '../orbital/elements';
 import { changeFrame, commonAncestor, getBody, type BodyId } from './body';
 import type { ShipId } from './ship';
@@ -138,4 +138,26 @@ export function targetRelative(world: World, shipId: ShipId, t: number): TargetR
   };
   if (ref.kind === 'body') out.altitude = distance - getBody(sys, ref.id).radius;
   return out;
+}
+
+/** Angle from `from` to `target` about the unit normal h, in (−π, π] (S7-14). */
+export function phaseAngle(from: Vec3, target: Vec3, h: Vec3): number {
+  const c = cross(from, target);
+  return Math.atan2(dot(c, h), dot(from, target));
+}
+
+/**
+ * The target's phase angle ahead of the ship, about the ship's orbit normal (S7-6, S7-14): only
+ * for a target orbiting the same body as the ship at t; null otherwise.
+ */
+export function targetPhase(world: World, shipId: ShipId, t: number): number | null {
+  const ref = world.ships[shipId]?.target;
+  if (!ref) return null;
+  const ship = shipPointAt(world, shipId, t);
+  const target = targetPoint(world, ref, t);
+  if (!ship || !target || ship.parentId !== target.parentId) return null;
+  const h = cross(ship.state.r, ship.state.v);
+  const n = norm(h);
+  if (!(n > 0)) return null;
+  return phaseAngle(ship.state.r, target.state.r, { x: h.x / n, y: h.y / n, z: h.z / n });
 }

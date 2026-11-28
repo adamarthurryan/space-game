@@ -4,7 +4,15 @@ import { addTestShip, alarmWorld, escape, leo, runUntilPaused } from './alarmTes
 import { bodyStateIn } from './body';
 import type { OrbitState } from './ship';
 import { MU_STAR, PLANET_RADIUS } from './testSystem';
-import { clearTargetsOf, setTarget, targetRefusal, targetRelative, targetStateIn } from './target';
+import {
+  clearTargetsOf,
+  phaseAngle,
+  setTarget,
+  targetPhase,
+  targetRefusal,
+  targetRelative,
+  targetStateIn,
+} from './target';
 import { shipPointAt } from './world';
 
 describe('targets (S7-1, S7-2)', () => {
@@ -102,5 +110,16 @@ describe('targetRelative (S7-5)', () => {
     const end = w.derived.trajectories['ship-2']!.segments.at(-1)!.tEnd;
     expect(targetRelative(w, 'ship-1', end + 10)).toBeNull();
     expect(targetRelative(w, 'ship-2', 0)!.altitude).toBeCloseTo(9000 - PLANET_RADIUS, 6);
+  });
+});
+
+describe('targetPhase (S7-14)', () => {
+  it('is the moon’s angle ahead of the ship in its direction of motion', () => {
+    const w = alarmWorld([{ orbit: leo }], 0.5);
+    setTarget(w, 'ship-1', { kind: 'body', id: 'moon' });
+    expect(targetPhase(w, 'ship-1', 0)).toBeCloseTo(0.5, 9);
+    setTarget(w, 'ship-1', { kind: 'body', id: 'planet' });
+    expect(targetPhase(w, 'ship-1', 0)).toBeNull();
+    expect(phaseAngle(vec3(1, 0, 0), vec3(0, -1, 0), vec3(0, 0, 1))).toBeCloseTo(-Math.PI / 2, 12);
   });
 });

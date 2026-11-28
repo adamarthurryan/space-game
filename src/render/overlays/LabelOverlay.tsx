@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { getBody } from '../../sim/body';
+import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { shipColor } from '../shipStyle';
 import styles from './LabelOverlay.module.css';
@@ -22,6 +23,10 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [world, version],
   );
+  // The reticle is in the active ship's colour (S7-7).
+  const activeShipId = useView((s) => s.activeShipId);
+  const active = activeShipId ? world.ships[activeShipId] : undefined;
+  const reticleColor = active ? shipColor(active.seq) : undefined;
   return (
     <div
       className={styles['overlay']}
@@ -55,6 +60,19 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
           {s.name}
         </span>
       ))}
+      <div
+        className={styles['reticle']}
+        data-testid="target-reticle"
+        style={{ color: reticleColor }}
+        ref={(el) => {
+          registry.reticle = el;
+        }}
+      >
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
     </div>
   );
 }

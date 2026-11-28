@@ -16,6 +16,7 @@ import { upcomingEvents } from '../../sim/upcoming';
 import { AlarmsSection } from '../alarms/AlarmsSection';
 import { openContextMenuAt } from '../layout/contextItems';
 import { PlanSection } from './PlanSection';
+import { TargetButton, TargetSection } from './TargetSection';
 import { eventLabel, shipDetails } from './shipDetails';
 
 function Rows({ rows }: { rows: [string, string][] }) {
@@ -127,6 +128,7 @@ export function ShipInspector({ id }: { id: string }) {
           >
             Focus
           </button>
+          <TargetButton target={{ kind: 'ship', id }} />
         </div>
       )}
       <label className={styles['section']} htmlFor={`fleet-of-${id}`}>
@@ -145,6 +147,7 @@ export function ShipInspector({ id }: { id: string }) {
           </option>
         ))}
       </select>
+      {!d.destroyed && <TargetSection shipId={id} t={t} editable={active} />}
       {!d.destroyed && <PlanSection shipId={id} readOnly={!active} />}
       <AlarmsSection scope={{ kind: 'ship', shipId: id }} />
       <ModulesSection ship={ship} stats={s} />

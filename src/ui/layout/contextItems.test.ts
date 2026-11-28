@@ -70,10 +70,10 @@ describe('context menu items (S6-19)', () => {
     expect(find(xs, 'Warp to node').disabled).toBe('The node is less than a minute away');
   });
 
-  it('a ship offers Fly, Focus, Add alarm… and Move to ▸', () => {
+  it('a ship offers Fly, Focus, Set as target, Add alarm… and Move to ▸', () => {
     useWorld.getState().createFleet('Survey');
     const xs = items({ kind: 'ship', id: 'ship-2' });
-    expect(labels(xs)).toEqual(['Fly', 'Focus', 'Add alarm…', 'Move to']);
+    expect(labels(xs)).toEqual(['Fly', 'Focus', 'Set as target', 'Add alarm…', 'Move to']);
     const move = find(xs, 'Move to').submenu!;
     expect(labels(move)).toEqual(['Unassigned', 'Survey']);
     expect(move[0]!.disabled).toBe('Already here');
@@ -99,7 +99,24 @@ describe('context menu items (S6-19)', () => {
     expect(useView.getState().alarmForm?.scope).toEqual({ kind: 'fleet', fleetId: 'fleet-1' });
   });
 
-  it('a body offers Focus', () => {
-    expect(labels(items({ kind: 'body', id: 'moon' }))).toEqual(['Focus']);
+  it('a body offers Focus and Set as target', () => {
+    expect(labels(items({ kind: 'body', id: 'moon' }))).toEqual(['Focus', 'Set as target']);
+  });
+
+  it('Set as target needs an active ship, and becomes Clear target (S7-4)', () => {
+    const moon = () => find(items({ kind: 'body', id: 'moon' }), 'Set as target');
+    expect(moon().disabled).toMatch(/No active ship/);
+    useView.getState().activate('ship-1');
+    moon().run!();
+    expect(useWorld.getState().world.ships['ship-1']!.target).toEqual({ kind: 'body', id: 'moon' });
+    const clear = find(items({ kind: 'body', id: 'moon' }), 'Clear target');
+    clear.run!();
+    expect(useWorld.getState().world.ships['ship-1']!.target).toBeNull();
+    expect(labels(items({ kind: 'ship', id: 'ship-1' }))).not.toContain('Set as target');
+    find(items({ kind: 'ship', id: 'ship-2' }), 'Set as target').run!();
+    expect(useWorld.getState().world.ships['ship-1']!.target).toEqual({
+      kind: 'ship',
+      id: 'ship-2',
+    });
   });
 });

@@ -61,6 +61,7 @@ describe('ShipInspector: the full inspector (S6-9)', () => {
     const sections = [...document.querySelectorAll('h4, label')].map((e) => e.textContent);
     expect(sections).toEqual([
       'Fleet',
+      'Target',
       'Plan',
       'Alarms',
       'Modules',

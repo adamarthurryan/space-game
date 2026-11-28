@@ -10,6 +10,8 @@ import type { World } from '../../sim/world';
 import type { ActionResult } from '../../game/actions';
 import { useView, type ContextTarget } from '../../store/useView';
 import type { useWorld } from '../../store/useWorld';
+import type { TargetRef } from '../../sim/target';
+import { targetChoice } from '../targeting';
 
 export interface ContextItem {
   label: string;
@@ -35,6 +37,19 @@ export interface ContextDeps {
 }
 
 const errorOf = (r: ActionResult<unknown>): string | void => (r.ok ? undefined : r.error);
+
+/** Set as target / Clear target for the active ship (S7-4), or none for the active ship. */
+function targetItems(ref: TargetRef, d: ContextDeps): ContextItem[] {
+  const c = targetChoice(d.world, d.view.activeShipId, ref);
+  if (!c) return [];
+  const item: ContextItem = {
+    label: c.label,
+    key: 'T',
+    run: () => (c.shipId ? errorOf(d.acts.setTarget(c.shipId, c.next)) : undefined),
+  };
+  if (c.disabled) item.disabled = c.disabled;
+  return [item];
+}
 
 /** The leads offered by Set alarm ▸ (S6-19), s. */
 export const ALARM_LEADS: readonly [string, number][] = [
@@ -143,7 +158,13 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       };
       if (!coasting) addAlarm.disabled = 'Destroyed';
       const focus: ContextItem = { label: 'Focus', key: 'F', run: () => view.focusOn(target) };
-      return [fly, focus, addAlarm, { label: 'Move to', submenu: moveTo }];
+      return [
+        fly,
+        focus,
+        ...targetItems({ kind: 'ship', id: target.id }, d),
+        addAlarm,
+        { label: 'Move to', submenu: moveTo },
+      ];
     }
     case 'fleet': {
       const id = target.id;
@@ -177,7 +198,10 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       ];
     }
     case 'body':
-      return [{ label: 'Focus', key: 'F', run: () => view.focusOn(target) }];
+      return [
+        { label: 'Focus', key: 'F', run: () => view.focusOn(target) },
+        ...targetItems({ kind: 'body', id: target.id }, d),
+      ];
     default:
       return assertNever(target);
   }

@@ -11,6 +11,7 @@ import {
 } from '../format';
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
+import { TargetButton } from './TargetSection';
 
 const CLASS_NAME: Record<BodyClass, string> = {
   star: 'Star',
@@ -96,6 +97,7 @@ export function BodyInspector() {
         {CLASS_NAME[body.class]}
         {body.major ? '' : ' · minor'}
       </p>
+      <TargetButton target={{ kind: 'body', id: body.id }} />
       <h4 className={styles['section']}>Physical</h4>
       <Rows rows={physical} />
       {orbit && (

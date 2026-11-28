@@ -24,6 +24,7 @@ import {
   type TrajectoryMarkerRegistry,
 } from './overlays/trajectoryMarkerLayout';
 import { projectFrame } from './projection';
+import { placeReticle, reticlePlacement } from './targetReticle';
 
 /**
  * The stages, in run order. The ships stage comes before the camera, which may focus a ship;
@@ -114,5 +115,6 @@ export function labelsStage(
   updateLabelCandidates(reg, frame, world.system, view);
   updateShipLabelCandidates(reg, frame, world, view);
   placeLabels(reg, frame, world, view);
+  placeReticle(reg.reticle, reticlePlacement(frame, world, view.activeShipId));
   placeTrajectoryMarkers(markers, frame, world, view);
 }

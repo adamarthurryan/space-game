@@ -51,3 +51,47 @@
     transform-origin: left center;
   }
 }
+
+/* The active ship's target (S7-7): four corner ticks, sized and placed by the labels stage. */
+.reticle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  will-change: transform;
+}
+
+.reticle i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border: 0 solid currentcolor;
+}
+
+.reticle i:nth-child(1) {
+  left: 0;
+  top: 0;
+  border-left-width: 1.5px;
+  border-top-width: 1.5px;
+}
+
+.reticle i:nth-child(2) {
+  right: 0;
+  top: 0;
+  border-right-width: 1.5px;
+  border-top-width: 1.5px;
+}
+
+.reticle i:nth-child(3) {
+  left: 0;
+  bottom: 0;
+  border-left-width: 1.5px;
+  border-bottom-width: 1.5px;
+}
+
+.reticle i:nth-child(4) {
+  right: 0;
+  bottom: 0;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
+}
