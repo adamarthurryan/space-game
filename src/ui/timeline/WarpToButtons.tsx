@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { warpRate } from '../../sim/clock';
-import { mapSelection, resolveActiveShip, useView } from '../../store/useView';
+import { warpSearchShips } from '../../store/shown';
+import { mapSelection, useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { formatCountdown, formatWarp } from '../format';
 import styles from '../layout/Timeline.module.css';
@@ -18,12 +19,13 @@ export function WarpToButtons() {
   const selected = useView((s) => s.selected);
   const [error, setError] = useState<{ which: 'event' | 'node'; text: string } | null>(null);
 
-  const shipId = resolveActiveShip(world, activeShipId);
   const nodeTarget = warpNodeTarget(world, activeShipId, mapSelection(selected));
   const warpTo = world.clock.warpTo;
 
   const nextEvent = () => {
-    const r = useWorld.getState().warpToNextEvent(shipId);
+    const v = useView.getState();
+    const ships = warpSearchShips(world, v.show, v.selected, v.activeShipId);
+    const r = useWorld.getState().warpToNextEvent(ships);
     setError(r.ok ? null : { which: 'event', text: r.error });
   };
   const toNode = () => {
