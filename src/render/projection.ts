@@ -46,8 +46,10 @@ export function projectFrame(frame: MapFrame, system: BodySystem, view?: Project
     // Inside a body, or looking away from it: its disc fills the view or is behind.
     const disc =
       dist <= radius ? Infinity : (Math.asin(radius / dist) / Math.atan(tanHalf)) * halfH;
-    frame.discPx[i] = disc;
-    frame.sphereShown[i] = disc >= SPHERE_MIN_DISC_PX ? 1 : 0;
+    // A body hidden by the Filters panel has no disc: nothing draws, picks or occludes it (S6-28).
+    const hidden = frame.bodyHidden[i] === 1;
+    frame.discPx[i] = hidden ? 0 : disc;
+    frame.sphereShown[i] = !hidden && disc >= SPHERE_MIN_DISC_PX ? 1 : 0;
     if (z <= NEAR_KM) {
       frame.depth[i] = Infinity;
       frame.screenX[i] = NaN;
@@ -66,7 +68,12 @@ export function projectFrame(frame: MapFrame, system: BodySystem, view?: Project
     const parentId = getBody(system, order[i]!).parentId;
     const p = parentId === null ? -1 : (frame.indexOf[parentId] ?? -1);
     let merged = 0;
-    if (p >= 0 && frame.depth[i]! < Infinity && frame.depth[p]! < Infinity) {
+    if (
+      p >= 0 &&
+      !frame.bodyHidden[p] &&
+      frame.depth[i]! < Infinity &&
+      frame.depth[p]! < Infinity
+    ) {
       const d = Math.hypot(
         frame.screenX[i]! - frame.screenX[p]!,
         frame.screenY[i]! - frame.screenY[p]!,
@@ -75,7 +82,12 @@ export function projectFrame(frame: MapFrame, system: BodySystem, view?: Project
     }
     frame.merged[i] = merged;
     frame.markerShown[i] =
-      !merged && frame.depth[i]! < Infinity && frame.discPx[i]! < MARKER_BELOW_DISC_PX ? 1 : 0;
+      !merged &&
+      !frame.bodyHidden[i] &&
+      frame.depth[i]! < Infinity &&
+      frame.discPx[i]! < MARKER_BELOW_DISC_PX
+        ? 1
+        : 0;
   }
 
   projectShips(frame, view);
@@ -126,7 +138,7 @@ function projectShips(frame: MapFrame, view?: ProjectionView): void {
         sameRef(view.selected, ref) ||
         sameRef(view.flash?.ref ?? null, ref));
     let merged = 0;
-    if (!kept && scratch.depth < Infinity && frame.depth[p]! < Infinity) {
+    if (!kept && !frame.bodyHidden[p] && scratch.depth < Infinity && frame.depth[p]! < Infinity) {
       const d = Math.hypot(scratch.x - frame.screenX[p]!, scratch.y - frame.screenY[p]!);
       merged = d < MERGE_PX ? 1 : 0;
     }

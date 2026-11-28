@@ -1,22 +1,13 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  LineBasicMaterial,
-  LineLoop,
-  type Scene,
-} from 'three';
+import { Color, type Scene } from 'three';
 import type { World } from '../../sim/world';
 import { encounterGhosts, encounterShips } from '../encounterGhosts';
 import type { MapFrame } from '../mapFrame';
+import { createRing, disposeRing, placeRing, type Ring } from '../ringObject';
 import { hexToRgb, shipColor } from '../shipStyle';
 import type { MapLayer, ViewSnapshot } from '../stages';
+import { trajectoryDrawn } from '../viewFilters';
 
-/** Points of a ghost's SOI ring. */
-const RING_POINTS = 96;
 const RING_OPACITY = 0.55;
-
-type Ring = LineLoop<BufferGeometry, LineBasicMaterial>;
 
 /**
  * Encounter ghosts (S5b-13 in planning/sprint-5b.md): for each SOI entry on the selected,
@@ -42,28 +33,21 @@ export class EncounterGhostLayer implements MapLayer {
     const world = this.world;
     frame.encounters =
       world && frame.indexOf[view.frameBodyId] !== undefined
-        ? encounterGhosts(world, encounterShips(frame.ships.ids, view), view.frameBodyId, frame.t)
+        ? encounterGhosts(
+            world,
+            encounterShips(
+              frame.ships.ids.filter((id) => trajectoryDrawn(view, id)),
+              view,
+            ),
+            view.frameBodyId,
+            frame.t,
+          ).filter((g) => !frame.bodyHidden[frame.indexOf[g.bodyId] ?? -1])
         : [];
-    const { origin, camera: cam } = frame;
     frame.encounters.forEach((g, i) => {
       const ring = this.ringAt(i);
       const seq = world?.ships[g.shipId]?.seq ?? 1;
       ring.material.color.copy(new Color().setRGB(...hexToRgb(shipColor(seq)), 'srgb'));
-      const pos = ring.geometry.attributes['position'] as BufferAttribute;
-      const a = pos.array as Float32Array;
-      const cx = g.world.x - origin.x;
-      const cy = g.world.y - origin.y;
-      const cz = g.world.z - origin.z;
-      for (let k = 0; k < RING_POINTS; k++) {
-        const th = (2 * Math.PI * k) / RING_POINTS;
-        const c = g.soiRadius * Math.cos(th);
-        const s = g.soiRadius * Math.sin(th);
-        a[3 * k] = cx + c * cam.right.x + s * cam.up.x;
-        a[3 * k + 1] = cy + c * cam.right.y + s * cam.up.y;
-        a[3 * k + 2] = cz + c * cam.right.z + s * cam.up.z;
-      }
-      pos.needsUpdate = true;
-      ring.visible = true;
+      placeRing(ring, frame, g.world, g.soiRadius);
     });
     for (let i = frame.encounters.length; i < this.rings.length; i++)
       this.rings[i]!.visible = false;
@@ -72,25 +56,13 @@ export class EncounterGhostLayer implements MapLayer {
   private ringAt(i: number): Ring {
     const existing = this.rings[i];
     if (existing) return existing;
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(new Float32Array(3 * RING_POINTS), 3));
-    const ring: Ring = new LineLoop(
-      geometry,
-      new LineBasicMaterial({ transparent: true, opacity: RING_OPACITY, depthWrite: false }),
-    );
-    ring.frustumCulled = false;
-    ring.name = `encounter-ghost:${i}`;
-    this.scene.add(ring);
+    const ring = createRing(this.scene, `encounter-ghost:${i}`, RING_OPACITY);
     this.rings.push(ring);
     return ring;
   }
 
   dispose(): void {
-    for (const r of this.rings) {
-      this.scene.remove(r);
-      r.geometry.dispose();
-      r.material.dispose();
-    }
+    for (const r of this.rings) disposeRing(this.scene, r);
     this.rings.length = 0;
   }
 }

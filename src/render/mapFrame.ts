@@ -89,6 +89,13 @@ export interface MapFrame {
   ghost: Ghost | null;
   /** The bodies at their SOI entries this frame (layers stage, S5b-13). */
   encounters: EncounterGhost[];
+  /**
+   * 1 if the body is hidden by the Filters panel (S6-28 in planning/sprint-6.md): no sphere,
+   * marker, label, orbit line or SOI ring, and not picked. Set by the renderer on a change.
+   */
+  bodyHidden: Uint8Array;
+  /** Ships hidden by the Filters panel: not drawn at all (S6-28). */
+  shipHidden: ReadonlySet<ShipId>;
 }
 
 /** A node glyph on screen. */
@@ -176,6 +183,8 @@ export function createMapFrame(system: BodySystem): MapFrame {
     nodes: [],
     ghost: null,
     encounters: [],
+    bodyHidden: new Uint8Array(n),
+    shipHidden: new Set(),
   };
 }
 
@@ -202,17 +211,22 @@ export function frameWorldInto(frame: MapFrame, i: number, out: Vec3): Vec3 {
   return out;
 }
 
-/** The ships that are drawn: coasting, with a trajectory that reaches t (S5-10), in seq order. */
-function drawnShipIds(world: World, t: number): ShipId[] {
+/**
+ * The ships that are drawn: coasting, with a trajectory that reaches t (S5-10), not hidden by
+ * the Filters panel (S6-28), in seq order.
+ */
+function drawnShipIds(world: World, t: number, hidden: ReadonlySet<ShipId>): ShipId[] {
   return Object.values(world.ships)
-    .filter((s) => s.status === 'coasting' && shipPointAt(world, s.id, t) !== null)
+    .filter(
+      (s) => s.status === 'coasting' && !hidden.has(s.id) && shipPointAt(world, s.id, t) !== null,
+    )
     .sort((a, b) => a.seq - b.seq)
     .map((s) => s.id);
 }
 
 /** Reallocates the ship arrays if the drawn ship set changed. Returns whether it did. */
 export function syncFrameShips(frame: MapFrame, world: World): boolean {
-  const ids = drawnShipIds(world, frame.t);
+  const ids = drawnShipIds(world, frame.t, frame.shipHidden);
   const cur = frame.ships.ids;
   if (ids.length === cur.length && ids.every((id, i) => id === cur[i])) return false;
   frame.ships = createFrameShips(ids);

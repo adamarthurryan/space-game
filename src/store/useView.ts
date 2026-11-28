@@ -6,6 +6,7 @@ import type { UpcomingEvent } from '../sim/upcoming';
 import type { NodeId } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
 import { shipBodyAt } from '../sim/world';
+import { DEFAULT_FILTERS, type CategoryKey, type MapFilters, type MapLayers } from './mapFilters';
 import { useWorld } from './useWorld';
 
 /** Something the camera can focus (S3-15): a body or a ship. */
@@ -140,6 +141,8 @@ interface ViewState {
   /** The open alarm form (S6-21). */
   alarmForm: AlarmFormState | null;
   fleetEdit: FleetEdit | null;
+  /** The Filters panel: map layers, categories and search (S6-26, S6-28). */
+  filters: MapFilters;
   toggleLeftPanel(): void;
   toggleRightPanel(): void;
   setLeftTab(tab: LeftTab): void;
@@ -156,6 +159,10 @@ interface ViewState {
   openAlarmForm(f: AlarmFormState): void;
   closeAlarmForm(): void;
   setFleetEdit(e: FleetEdit | null): void;
+  setLayer<K extends keyof MapLayers>(k: K, v: MapLayers[K]): void;
+  setCategory(k: CategoryKey, on: boolean): void;
+  setSearch(q: string): void;
+  resetFilters(): void;
   setHovered(ref: MapObjectRef | null): void;
   /** Focuses and selects, and sets the frame (decision 183); a node focuses its ship. */
   focusOn(ref: MapObjectRef): void;
@@ -223,6 +230,18 @@ export const useView = create<ViewState>()((set) => ({
   contextMenu: null,
   alarmForm: null,
   fleetEdit: null,
+  filters: DEFAULT_FILTERS,
+  setLayer: (k, v) =>
+    set((s) => ({ filters: { ...s.filters, layers: { ...s.filters.layers, [k]: v } } })),
+  setCategory: (k, on) =>
+    set((s) => {
+      const hidden = { ...s.filters.hidden };
+      if (on) delete hidden[k];
+      else hidden[k] = true;
+      return { filters: { ...s.filters, hidden } };
+    }),
+  setSearch: (search) => set((s) => ({ filters: { ...s.filters, search } })),
+  resetFilters: () => set({ filters: DEFAULT_FILTERS }),
   openContextMenu: (x, y, target) => set({ contextMenu: { x, y, target } }),
   closeContextMenu: () => set((s) => (s.contextMenu ? { contextMenu: null } : s)),
   openAlarmForm: (alarmForm) => set({ alarmForm, contextMenu: null }),

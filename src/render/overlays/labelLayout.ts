@@ -90,19 +90,44 @@ function occluded(frame: MapFrame, i: number): boolean {
   return occludedAt(frame, frame.screenX[i]!, frame.screenY[i]!, frame.depth[i]!, i);
 }
 
+/** The view the label candidates read; `layers` is absent in tests that don't need it. */
+interface LabelView {
+  focus: MapObjectRef;
+  selected: MapObjectRef | null;
+  hovered: MapObjectRef | null;
+  layers?: { labels: boolean };
+}
+
+/**
+ * Whether a label may be drawn (S6-26 in planning/sprint-6.md): always, unless Labels is off,
+ * when only the focus's, the selection's (a node's ship's) and the hovered object's are.
+ */
+function labelKept(view: LabelView, ref: MapObjectRef): boolean {
+  if (!view.layers || view.layers.labels) return true;
+  const sel =
+    view.selected?.kind === 'node'
+      ? ({ kind: 'ship', id: view.selected.shipId } as const)
+      : view.selected;
+  return sameRef(view.focus, ref) || sameRef(sel, ref) || sameRef(view.hovered, ref);
+}
+
 /** Fills `reg.candidates` from the frame's projection and the measured label sizes. */
 export function updateLabelCandidates(
   reg: LabelRegistry,
   frame: MapFrame,
   system: BodySystem,
-  view: { focus: MapObjectRef; selected: MapObjectRef | null; hovered: MapObjectRef | null },
+  view: LabelView,
 ): void {
   for (let i = 0; i < frame.order.length; i++) {
     const c = reg.candidates[i]!;
     const body = getBody(system, frame.order[i]!);
     const drawn = frame.markerShown[i] || frame.sphereShown[i];
     c.hidden =
-      !(frame.depth[i]! < Infinity) || !drawn || frame.merged[i] === 1 || occluded(frame, i);
+      !(frame.depth[i]! < Infinity) ||
+      !drawn ||
+      frame.merged[i] === 1 ||
+      !labelKept(view, c.ref) ||
+      occluded(frame, i);
     if (c.hidden) continue;
     const reach = Math.max(
       frame.discPx[i]!,
@@ -121,7 +146,7 @@ export function updateShipLabelCandidates(
   reg: LabelRegistry,
   frame: MapFrame,
   world: World,
-  view: { focus: MapObjectRef; selected: MapObjectRef | null; hovered: MapObjectRef | null },
+  view: LabelView,
 ): void {
   const fs = frame.ships;
   if (reg.shipCandidatesFor !== fs.ids) {
@@ -144,6 +169,7 @@ export function updateShipLabelCandidates(
       !ship ||
       !size ||
       !fs.markerShown[k] ||
+      !labelKept(view, c.ref) ||
       occludedAt(frame, fs.screenX[k]!, fs.screenY[k]!, fs.depth[k]!);
     if (c.hidden || !size || !ship) continue;
     c.anchorX = fs.screenX[k]! + SHIP_MARKER_PX / 2 + LABEL_GAP_PX;

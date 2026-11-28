@@ -96,7 +96,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Alarms: 1 enabled' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ships in trouble: 0' })).toBeTruthy();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['System', 'Fleets']);
-    expect(screen.queryByText('Filters')).toBeNull();
+    expect(screen.getByText('Filters')).toBeTruthy();
   });
 
   it('moves between tabs with the arrow keys', async () => {

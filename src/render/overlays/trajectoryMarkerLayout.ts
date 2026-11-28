@@ -10,6 +10,7 @@ import { sameRef, type MapObjectRef } from '../../store/useView';
 import type { World } from '../../sim/world';
 import { frameWorldInto, type MapFrame, type Rect } from '../mapFrame';
 import type { ViewSnapshot } from '../stages';
+import { nodesDrawn, trajectoryDrawn } from '../viewFilters';
 import { bodyStateIn, getBody } from '../../sim/body';
 import { segmentStateAt } from '../../sim/trajectory';
 import { nodeMarkers } from '../nodeMarkers';
@@ -171,7 +172,8 @@ export function placeTrajectoryMarkers(
     for (const id of frame.ships.ids) {
       const traj = world.derived.trajectories[id];
       const ship = world.ships[id];
-      if (!traj || !ship) continue;
+      // Markers and node glyphs follow their trajectory's filter (S6-26).
+      if (!traj || !ship || !trajectoryDrawn(view, id)) continue;
       const ref: MapObjectRef = { kind: 'ship', id };
       const active = view.activeShipId === id;
       const apsides =
@@ -191,7 +193,10 @@ export function placeTrajectoryMarkers(
         items.push({ ...m, glyphClass: cls('glyph') });
       }
       const color = shipColor(ship.seq);
-      for (const n of nodeMarkers(world.system, ship, traj, frame.t, view.frameBodyId, active)) {
+      const nodes = nodesDrawn(view, id)
+        ? nodeMarkers(world.system, ship, traj, frame.t, view.frameBodyId, active)
+        : [];
+      for (const n of nodes) {
         const selected = view.selected?.kind === 'node' && view.selected.id === n.nodeId;
         items.push({
           kind: 'node',

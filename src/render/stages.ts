@@ -9,6 +9,7 @@ import type { BodyId } from '../sim/body';
 import type { EventRegistry } from '../sim/events';
 import { advanceWorld, type World } from '../sim/world';
 import type { ShipId } from '../sim/ship';
+import type { MapLayers } from '../store/mapFilters';
 import type { FocusRef, MapObjectRef } from '../store/useView';
 import { syncFrameShips, updateFrameBodies, updateFrameShips, type MapFrame } from './mapFrame';
 import {
@@ -52,6 +53,10 @@ export interface ViewSnapshot {
   previewing: boolean;
   /** The object flashing, and the wall seconds since the flash began (S5b-11); null if none. */
   flash: { ref: MapObjectRef; elapsed: number } | null;
+  /** The Filters panel's map layers (S6-26). */
+  layers: MapLayers;
+  /** The ships whose trajectories are drawn, from the Trajectories filter (S6-26). */
+  trajectoryShips: ReadonlySet<ShipId> | 'all';
 }
 
 /** One kind of object on the map, as a plain three.js layer. */

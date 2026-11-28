@@ -10,6 +10,7 @@ import { shipPointAt } from '../sim/world';
 import { useView } from '../store/useView';
 import { useWorld } from '../store/useWorld';
 import { controllerPose, type CameraController } from './camera/controller';
+import type { SoiLayer } from './layers/SoiLayer';
 import type { TrajectoryLayer } from './layers/TrajectoryLayer';
 import { resolveFrameBody, type MapFrame } from './mapFrame';
 import { viewTime } from './previewTime';
@@ -23,6 +24,8 @@ interface DebugSources {
   markers?: TrajectoryMarkerRegistry;
   /** The node gizmo on screen (S4-20). */
   gizmo?: () => unknown;
+  /** The SOI spheres layer (S6-27). */
+  soi?: SoiLayer;
 }
 
 const sources: DebugSources = {};
