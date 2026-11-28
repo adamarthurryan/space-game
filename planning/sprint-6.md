@@ -2,6 +2,8 @@
 
 This expands [sprint 6](milestone-1-sprints.md#sprint-6--fleets-the-active-ship-and-alarms) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../docs/architecture.md#units-precision-and-rendering-scale). It builds on the pointer model of [sprint 5b](sprint-5b.md#41-the-pointer-model): selection, focus, the reference frame and the active ship are separate, and only A or Fly activates a ship.
 
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 184–223.
+
 **Goal:** manage several ships, and let alarms run the clock. By the end of the sprint, the Fleets tab groups ships into named fleets that the player creates, renames, deletes and drags ships between, with an "Unassigned" group. Each ship row shows its SOI, a countdown to its next event, its Δv and status icons, and the list can be filtered to idle ships or ships in trouble. The active ship can be cycled with `[` `]`, `{` `}` and `I`. The ship inspector is complete for milestone 1, and a fleet can be selected and inspected. The timeline's **Show ▾** picks whose events the strip shows. Alarms (`sim/alarms.ts`) are sim state: set on a node, an event type or a time, for a ship, a fleet or everything, with a lead time, pausing or dropping warp. They are scheduled on the event queue from the ships' predictions, so they fire exactly, follow replanning, and cover ships added to a fleet later. A fired alarm leaves a notification with "Go to". Alarms are set from right-click context menus (strip events, trajectory markers, nodes, ships and fleets) and listed in a ⏰ popover. A default impact alarm pauses an hour before any predicted impact. The Filters panel toggles map layers and body and ship categories, and its search box narrows both the lists and the map.
 
 **Out of scope:** snooze (deferred at the user's request); station-scoped alarms and the storm, stockpile, dose and route alerts (their systems don't exist yet); the "docked", "on route" and "thrusting" status filters (sprints 9 and milestone 3; hidden until then, as S5b-22 did for placeholder chrome); multi-selection of ships (the user's choice: a fleet is selected through its header instead); setting a target (sprint 7); the inspector at the preview time (sprint 7); minor-body, station and composition filters (sprint 8 and milestone 2); saving fleets and alarms (sprint 10, but they are world state from the start, so saves get them for free); ship renaming and deletion.
@@ -564,3 +566,20 @@ Questions 8 and 9 were settled after review.
 ## Open questions
 
 None.
+
+## Implementation notes
+
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) as decisions 214–223; S6-1 to S6-30 are decisions 184–213.
+
+1. **No hooks between sim modules.** `sim/fleet.ts` calls `sim/alarms.ts` directly to re-schedule a moved ship and delete a fleet's alarms, rather than through registered hooks, which would have been shared module state. `sim/events.ts` schedules a ship's alarms from `refreshShipDerived`, and cleans up after a node executes and after an impact.
+2. **Ship events and alarm events.** `SimEvent` is now `ShipEvent | alarm`; the ship handlers take `ShipEvent`. An alarm event carries its event's name from when it was queued, because a lead-0 alarm fires when `upcomingEvents` no longer lists its event (its time is now).
+3. **Formatters in `math/time.ts`.** `formatDate` and `formatCountdown` moved there from `ui/format.ts` (which re-exports them), so the sim can build notification texts.
+4. **`warpToEvent`.** The context menus' Warp to needed an action for one given event; `warpToNextEvent` now also takes a list of ships (the shown ships).
+5. **Tests on the synthetic system.** `sim/alarmTestKit.ts` holds the alarm tests' set-up (ships, a moon transfer, and a run until the clock pauses). The real-system "done when" is `game/alarms.done.test.ts`; the default alarm's coverage test is in `game/alarmActions.test.ts`, because `gen/` tests may not import `game/`.
+6. **Visibility.** A hidden body gets no disc in the projection, so it is neither drawn, labelled, picked nor occluding, and its children don't merge into it. Only a filter that actually hides ships narrows the Fleets tab, so an empty fleet stays listed when, say, SOI spheres are turned on. The Moon stays visible while the active ship is in its SOI (ancestors of kept objects are kept).
+7. **Context menus.** The menu re-measures itself when a submenu opens, to stay inside the window (found by the smoke test at the strip). Rename and Delete… from a fleet's menu go through `useView.fleetEdit`, which the Fleets tab and the fleet inspector read.
+8. **The Filters panel** renders its controls only while open, so its `<select>` options don't join the page's `option`s, which the earlier smoke tests count.
+9. **Earlier smoke tests.** `ships.mjs` turns the default impact alarm off before its impact check (it would pause an hour earlier), and `usability.mjs` no longer expects ⚠, ⏰ and Filters to be hidden.
+10. **The smoke test** `fleets.mjs` follows the plan's ten checks. Playwright's `dragTo` ends with a click on the drop target, which selects the fleet and switches Show ▾ to it, so the lunar-ship helper sets Show back to the active ship. Strip right-clicks are sent to the glyph element: see the loose end below.
+
+**Loose end found:** strip glyphs stack only when closer than 6 px, but are wider than that, so a Moon SOI exit a few pixels after the entry covers it, and a click on the entry hits the exit. It predates this sprint (S5-7); a fix (stacking by glyph width) is left for a later strip pass.

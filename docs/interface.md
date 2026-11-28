@@ -94,7 +94,7 @@ The map is always 3D. There is no separate 2D planning view.
 
 **Map layers** (toggled in the Filters panel):
 
-- body orbits; ship trajectories (all / active ship / active fleet / none); maneuver nodes and arcs; labels; SOI spheres;
+- body orbits; ship trajectories (all / shown on the timeline / active ship / none); other ships' maneuver nodes and arcs (the active ship's always show); labels (the focus, the selection and the hovered object keep theirs); SOI spheres (a thin ring of each major body's SOI radius, facing the camera);
 - **Lagrange points** (markers for L1–L5 of the selected body pair, or of all major pairs);
 - **radiation:** discovered radiation belts as translucent tori, coloured by dose rate. Active solar storms as an expanding shell from the star, with its arrival time at the active ship;
 - **resources:** body icons tinted by known composition, with a confidence indicator;
@@ -105,7 +105,8 @@ The map is always 3D. There is no separate 2D planning view.
 **Filters**
 
 - Toggle by category: planets, moons, minor bodies (by composition or size), stations (by type), ships (by role or fleet).
-- A search box (by name, or by composition such as "fissile").
+- A search box (by name, or by composition such as "fissile"). It narrows both the sidebar lists and the map: matches stay, with their parents and the bodies matched ships orbit; Enter focuses the first match.
+- The focus and its parents, the selection and the active ship are always shown, whatever the filters. Filters are view state and are not saved. The Filters panel sits at the bottom of the left sidebar, with a Reset link.
 
 ## Fleet management
 
@@ -120,11 +121,13 @@ The player manages a fleet of ships but **controls one ship at a time**, the **a
   - remaining Δv, cargo fill, and crew dose;
   - its route, if it has one;
   - status icons: alarms set, low propellant, an impact predicted on its trajectory, a dose limit approaching, unsheltered crew during a storm warning.
-- Status filters: **idle**, on route, thrusting, docked, in trouble. These help the player find a ship in a long list.
-- Clicking a ship, in the list or on the map, selects it; double-clicking also focuses the camera on it. Selecting never changes the active ship: **A**, or the map toolbar's **Fly** button, makes the selected ship active ("Fly Kestrel (A)", then "★ Kestrel"). The Fly button always shows the active ship. Cycling ships with keyboard shortcuts (next/previous ship, next ship in fleet, next idle ship) comes later. A new ship is selected, not flown.
-- Clicking a fleet header selects the whole fleet. That sets the timeline and trajectory filters to that fleet, but no ship becomes active.
+- Status filters: **idle**, on route, thrusting, docked, **in trouble**. These help the player find a ship in a long list. (Milestone 1 has All · Idle · In trouble; the others arrive with their systems.) **Idle** means no enabled node ahead; **in trouble** means low propellant (under 10% of tank capacity), an impact predicted, or a plan over budget. The top bar's ⚠ n counts ships in trouble and opens this filter.
+- Each row's status icons: ⏰ (a ship, fleet or node alarm covers it), ⛽ low propellant, ✕ impact predicted, ⚠ plan over budget. The next event reads "Moon SOI in 3 d 4 h" or "Node in 2 h 10 min".
+- The spawn form, the ship inspector's **Fleet** select, and a ship's context menu (**Move to ▸**) also move ships between fleets, without dragging.
+- Clicking a ship, in the list or on the map, selects it; double-clicking also focuses the camera on it. Selecting never changes the active ship: **A**, or the map toolbar's **Fly** button, makes the selected ship active ("Fly Kestrel (A)", then "★ Kestrel"). The Fly button always shows the active ship. **`]` / `[`** cycle to the next or previous ship, **`}` / `{`** within the active ship's fleet, and **I** to the next idle ship, in the Fleets tab's order; cycling activates, selects and focuses the ship. A new ship is selected, not flown.
+- Clicking a fleet header selects the whole fleet, and its inspector shows its ships and alarms, Rename, Show on timeline and Delete fleet… (confirmed when it has ships or alarms, which move to Unassigned or are deleted). Selecting a fleet sets the timeline's Show ▾ to it (and so the trajectories, when the Trajectories filter is "Shown on timeline"), but no ship becomes active. Double-click a header to rename the fleet in place.
 
-**Only the active ship's nodes and arcs are shown as editable.** Other ships' plans are drawn as small markers. Clicking one selects it, and the inspector shows that ship's plan **read-only** ("fly this ship to edit (A)"). Whether the inspector should edit any ship is open (decisions.md, open question 10).
+**Only the active ship's nodes and arcs are shown as editable.** Other ships' plans are drawn as small markers. Clicking one selects it, and the inspector shows that ship's plan **read-only** ("fly this ship to edit (A)"). Alarms and the ship's fleet can be changed on any ship; only plan editing needs it to be active. Whether the inspector should edit any ship's plan is open (decisions.md, open question 10).
 
 ## Maneuver node and thrust arc editing
 
@@ -242,25 +245,25 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
   - stockpile limits, construction completion, survey results;
   - solar storms, game events.
 
-  Events are coloured per object. Alarms show as ⏰ markers. Hovering shows details; clicking jumps the _preview_ to that time.
+  Events are coloured per object. Alarms show as ⏰ markers at the time they fire. Hovering shows details; clicking jumps the _preview_ to that time. **Show ▾** offers the active ship, the selection (a ship, or a fleet's ships), any fleet, or all ships; "warp to next event" searches the ships shown.
 
   The strip's time axis is **logarithmic** and **fixed**: from now at the left edge to 10 years ahead, with its knee at 10 minutes, so a node in 20 minutes and an arrival in 200 days fit together and the ticks never move (1 h at 15%, 1 d at 38%, 1 yr at 83%). The time past the end of the active ship's prediction is shaded. Close events stack, then fold into a "+n".
 
-- Clicking an event in the timeline strip allows setting an alarm for that event.
-- **Preview scrubbing:** dragging on the strip looks at the future: the whole map is drawn at that time, with the route each ship flies until then drawn faded. It does not commit time, and the clock keeps running. A clear visual mode (a tinted border and a "PREVIEW" badge with a "Now" button) shows when the map is not at "now". Release to return. Clicking an event keeps the preview at that event until Esc, "Now", or the clock catching up. Map editing (the gizmo and placing nodes) is off during a preview. The inspector still shows now; showing it at the preview time comes with targets (milestone 1, sprint 7).
-- Warp automatically drops at alarms (sprint 6). No event drops it otherwise: the clock already stops at every event exactly, and Pause on is the only automatic stop.
+- Right-clicking an event in the timeline strip opens its menu: **Set alarm ▸** (at the event, 1 min, 10 min or 1 h before, or Custom…), Preview, and Warp to.
+- **Preview scrubbing:** dragging on the strip looks at the future: the whole map is drawn at that time, with the route each ship flies until then drawn faded. It does not commit time, and the clock keeps running. A clear visual mode (a tinted border and a "PREVIEW" badge with a "Now" button) shows when the map is not at "now". Release to return. Clicking an event, or clicking anywhere on the strip without dragging, keeps the preview at that time until Esc, "Now", or the clock catching up. Map editing (the gizmo and placing nodes) is off during a preview. The inspector still shows now; showing it at the preview time comes with targets (milestone 1, sprint 7).
+- An alarm pauses the clock, or drops the warp to ×1 and keeps it running. No event drops it otherwise: the clock already stops at every event exactly, and Pause on and alarms are the only automatic stops.
 - **Pause on ▾:** a popover beside the time controls with a checkbox per event type (node execution, SOI change, impact) and "All events". When an event of a ticked type happens, the clock pauses exactly at it. By default it pauses on node execution only. Alarms (per event, with lead times) build on this later.
 
 ## Alarms and alerts
 
 - **Setting alarms:**
-  - On a single event: click an event in the timeline strip, or on a trajectory marker, and choose "Set alarm".
-  - On a ship, fleet or station: from its context menu, choose "Add alarm…", then pick the event type (maneuver node, arc start, SOI change, closest approach, docking, low propellant, stockpile empty, construction complete, …) and a lead time (for example, 10 min before).
+  - On a single event: right-click an event in the timeline strip, a trajectory marker (SOI change, impact), a node glyph, a node in the Plan list, or an upcoming event in the inspector, and choose **Set alarm ▸** and a lead time. A node gets an alarm on that node; any other event an alarm on the next event of its kind at that body ("next SOI entry into the Moon").
+  - On a ship, fleet or station: from its context menu (right-click its row, header or marker) or its inspector's Alarms section, choose "Add alarm…": **When** (node, SOI change, SOI entry, SOI exit, impact; later arc start, closest approach, docking, low propellant, stockpile empty, construction complete, …), the **body** (or any), **only the next one**, a **lead time** (`10 min`, `1h 30m`), and **then** pause or drop to ×1. The alarm list adds alarms at a time.
 - A fleet-wide alarm also applies to ships added to the fleet later.
-- **Default alerts**, on unless turned off: solar storm warnings (listing the crewed ships and stations that are not sheltered), a stockpile about to run out, crew dose near its limit, a predicted impact, and a route stopped.
-- When an alarm fires, time pauses (or warp drops, depending on the alarm's setting). A notification names the object and event, and offers "Go to", which makes that ship active, or selects the station, and focuses the camera on it.
+- **Default alerts**, on unless turned off: solar storm warnings (listing the crewed ships and stations that are not sheltered), a stockpile about to run out, crew dose near its limit, a predicted impact (an alarm an hour before it, for every ship), and a route stopped.
+- When an alarm fires, time pauses (or warp drops to ×1, depending on the alarm's setting). A notification at the map's top right names the object and event ("⏰ Haulers · Tern: Earth SOI exit in 10 min"), and offers "Go to", which makes that ship active, or selects the station, and focuses the camera on it. Notifications stay until dismissed (×, or Dismiss all).
 - **Storm response:** a storm warning offers "Shelter all crew in affected region". Sheltered crew don't work, so the facilities they run drop in output until the storm passes.
-- An **alarm list** (a popover from the top bar) shows every alarm. Each alarm can be edited, deleted or snoozed from there.
+- An **alarm list** (⏰ n in the top bar, counting the enabled alarms) shows every alarm, who it covers and when it next fires. Each alarm can be enabled or disabled, edited or deleted from there (snoozing comes later).
 
 ## Inspector panel
 

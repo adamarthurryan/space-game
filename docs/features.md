@@ -138,9 +138,9 @@ The tools are MechJeb-style helpers. **The game never suggests them**: they run 
 
 ## Alarms
 
-- Alarms can be set on a maneuver node or thrust arc, on an event type (optionally for one target, such as "SOI entry into the Moon", and optionally only the next one), or on a time. Their scope is a ship, a fleet, a station, or global. Each has a lead time, and either pauses or drops warp.
+- Alarms can be set on a maneuver node or thrust arc, on an event type (optionally for one target, such as "SOI entry into the Moon", and optionally only the next one), or on a time. Their scope is a ship, a fleet, a station, or global. Each has a lead time, and either pauses or drops warp to ×1.
 - A fleet alarm also covers ships added to the fleet later. Alarms survive replanning: an alarm on a node follows the node when it is edited, and is removed if the node is deleted.
-- **Default alarms**, on unless turned off: storm warnings, a stockpile running out, crew dose near its limit, a predicted impact, a route stopped.
+- **Default alarms**, on unless turned off: storm warnings, a stockpile running out, crew dose near its limit, a predicted impact (an hour before it), a route stopped.
 
 ## Progression and scenario
 

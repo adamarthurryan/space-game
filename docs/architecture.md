@@ -48,7 +48,7 @@ src/
   math/       vec3.ts, units.ts, roots.ts, rng.ts, pqueue.ts
   orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
               approach.ts, integrate.ts, lagrange.ts
-  sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts,
+  sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts,
               trajectory.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, alarms.ts,
               environment/ (radiation.ts, solar.ts), world.ts
   planning/   basic.ts, plane.ts, transfer.ts, rendezvous.ts, lowThrust.ts
@@ -58,14 +58,16 @@ src/
   gen/        realSystem.ts, fictionalSystem.ts, composition.ts, scenario.ts
   content/    types.ts, registry.ts, resources.ts, designs.ts, recipes.ts, structures.ts,
               modules/ (one file per module type)
-  store/      useWorld.ts, useView.ts, jobs.ts, jobWorker.ts
+  store/      useWorld.ts, useView.ts, mapFilters.ts, shown.ts, jobs.ts, jobWorker.ts
   render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
               precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts,
               trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
-              layers/ (bodies, orbits, trajectories, markers, minor bodies), input/ (camera,
+              soiRings.ts, ringObject.ts, viewFilters.ts,
+              layers/ (bodies, orbits, SOI spheres, trajectories, markers, minor bodies), input/ (camera,
               pointer), overlays/ (labels, declutter, trajectory markers), camera/ (controller,
               framing, camera stage)
-  ui/         layout/, panels/, fields/, fleet/, timeline/, planner/, economy/, construction/, designer/
+  ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, economy/,
+              construction/, designer/
 ```
 
 `gen/scenario.ts` builds the starting world for a scenario; `game/scenario.ts` holds the rules that run during it (goals, failure checks).
@@ -189,7 +191,8 @@ export const engines = [
 - **One renderer, one loop.** `render/MapRenderer.ts` owns the `WebGLRenderer`, the scene, the camera, a `ResizeObserver`, the map input listeners (`render/input/`) and the `requestAnimationFrame` loop; it is the only place in `render/` that reads the wall clock. `render/Scene.tsx` is the only React component apart from the DOM overlays: it creates the renderer in an effect, disposes it on unmount, and renders the label and trajectory-marker overlays (decision 91).
 - **Frame stages** run in the order of `STAGES` (`render/stages.ts`) and share a per-scene `MapFrame` of plain arrays (`render/mapFrame.ts`), allocated once per body system: the clock, body world positions, ship world positions, the camera (which sets the origin, and may follow a ship), the projection of every body and ship to the screen, the scene layers, then the labels and trajectory markers (decisions 84, 92). The clock stage runs `advanceWorld`, which handles sim events, before all render updates. The ship arrays are reallocated only when the set of drawn ships changes.
 - **The map is drawn at the view time** (decisions 144–146, 151): `frame.t` is the preview time during a preview, and the clock's `t` otherwise (`frame.now` is always the clock's). Bodies, orbit lines, ships, trajectories, node glyphs, the camera, framing and plane snapping all use `frame.t`. Ships are placed from their **trajectory** at that time (`shipPointAt`), not from `ship.orbit`, so a previewed ship is past its nodes and SOI changes, around the right parent; a ship whose trajectory doesn't reach it isn't drawn. Trajectories are drawn from `frame.t` on, and during a preview the route flown since now is drawn faded. Map editing is off in a preview.
-- **Layers** are classes (`render/layers/`: bodies, orbits, trajectories, markers, drawn in that order) with `update(frame, view)`, an optional `sync(world)` called when the store version changes, and `dispose()`. One layer per kind of object (all bodies, all orbits, all trajectories), iterating the world, rather than one object per entity. A layer rebuilds its three.js objects only when the set of entities changes, never per frame.
+- **Layers** are classes (`render/layers/`: bodies, orbits, SOI spheres, trajectories, encounter ghosts, markers, drawn in that order) with `update(frame, view)`, an optional `sync(world)` called when the store version changes, and `dispose()`. One layer per kind of object (all bodies, all orbits, all trajectories), iterating the world, rather than one object per entity. A layer rebuilds its three.js objects only when the set of entities changes, never per frame.
+- **Filters** (decisions 209–211): the renderer computes `visibleSet` (`store/mapFilters.ts`) when the world, the filters, the focus, the selection or the active ship change, into `frame.bodyHidden` and `frame.shipHidden`. A hidden body gets no disc, sphere or marker in the projection, so nothing draws, labels, picks or is occluded by it; a hidden ship isn't in the drawn set. The layer toggles reach the layers in the `ViewSnapshot` (`layers`, and the Trajectories filter resolved to `trajectoryShips`).
 - **Logic stays out of three.js:** projection, picking, decluttering, fades, framing and the camera controller are pure TypeScript modules, tested headlessly; the layers and the renderer only apply their results to three.js objects.
 - **Picking is screen-space** (`render/picking.ts`): from the projection stage, the nearest node glyph within reach, then the nearest ship marker within reach that isn't behind a nearer disc, then the nearest disc under the cursor, then a label, then the nearest body marker within a pixel radius (decisions 82, 110, 126). Where nothing is picked, the active ship's projected path gives the ghost node (`render/pathPicking.ts`). Map input uses DOM listeners on the canvas. The node gizmo's handles are real meshes, hit with a `Raycaster` from the same listeners, which claim gizmo and node drags (`stopImmediatePropagation`) before the camera input sees them (decision 127).
 - **Trajectory lines** use one `ShaderMaterial` (`render/trajectoryMaterial.ts`, with the logdepthbuf, tone-mapping and colour-space chunks). The planned path after the first node is dashed in screen space, from a per-vertex `lineDistance` in px computed on the CPU from the projected vertices (decision 124).
@@ -361,7 +364,8 @@ Ship and station stockpiles, facilities, crew and construction are advanced in *
 ## Clock and event queue
 
 - `clock` holds `t`, the warp step, `paused` and `pauseOn` (which event types pause the clock: node execution by default, SOI changes and impacts on request; decision 120). Each frame, `advanceWorld` (`sim/world.ts`) aims for `t + min(dt_wall, 0.25 s) × warp`; while the next event in the **priority queue** is due by then, it sets `t` to the event's time exactly and dispatches it. Handlers may queue events, which run in the same frame if due. At most 256 events run per frame; past that, `t` stays at the last one and time runs slower rather than skipping events (decision 99). Economy steps run for the sim time that passes.
-- Each ship has **at most one pending event**: the end of its current segment (`node`, `soi-change`, `impact` or `trajectory-horizon`). An event carries the trajectory version it was queued for, and a handler ignores a stale one (decisions 99, 100).
+- Each ship has **at most one pending ship event**: the end of its current segment (`node`, `soi-change`, `impact` or `trajectory-horizon`). An event carries the trajectory version it was queued for, and a handler ignores a stale one (decisions 99, 100). **Alarm events** (`alarm`) are queued beside them, one per alarm and covered ship (see [Alarms](#alarms)).
+- The queue orders events by time, then by a **rank**, then by insertion (`math/pqueue.ts`): alarm events have rank −1, so an alarm at the same time as its event runs first (decision 198).
 - **Derived data:** the trajectories and the event queue live in `world.derived`, and `rebuildDerived(world)` recomputes them from the ships. Saves strip `derived` and rebuild it, so the queue is never saved (decision 101).
 - Event sources:
   - plans: nodes, the start and end of arcs;
@@ -371,34 +375,42 @@ Ship and station stockpiles, facilities, crew and construction are advanced in *
   - the environment: storm warning and onset;
   - alarms, and scenario events.
 - Handlers are registered by event type in an `EventRegistry` object passed to `advanceWorld` (`sim/events.ts`), so the queue doesn't import higher layers and no module-level state is shared. The store creates the registry with the ship handlers.
-- At each event, the handler decides whether to pause, drop warp, or continue. A handler that acts on an event of a type ticked in `pauseOn` asks to pause; `advanceWorld` then pauses the clock with `t` at that event's time exactly and handles nothing more that frame.
+- At each event, the handler decides whether to pause, drop warp, or continue. A handler that acts on an event of a type ticked in `pauseOn`, or a pausing alarm, asks to pause; `advanceWorld` then pauses the clock with `t` at that event's time exactly and handles nothing more that frame. A drop-warp alarm sets ×1 and asks to **stop**: the frame ends at that event's time, so nothing runs on at the old rate (decision 199).
 - **Warp-to** (decisions 138–140): `clock.warpTo` (`{ t, kind, shipId, label }`) caps each frame's target at its stop, at an eased rate `clamp((stop − t) / 0.1 s, ×100, ×10⁷)`, so the clock slows into the stop over about a second. Events on the way are handled as usual; reaching the stop pauses the clock and clears the warp-to; a Pause-on event, play/pause or a warp change cancels it. The warp step is untouched. "Warp to node" stops 60 s before a node; "warp to next event" stops there for a node, and exactly at any other event, just after it is handled. `sim/upcoming.ts` lists a ship's upcoming events from its trajectory, for the timeline and for warp-to.
-- There are **no automatic warp drops** at events (decision 136): the event-driven clock already stops at every event exactly, and Pause on is the only automatic stop. Alarms (sprint 6) add "drop warp".
+- There are **no automatic warp drops** at events (decision 136): the event-driven clock already stops at every event exactly. Pause on and alarms are the only automatic stops; an alarm can drop the warp to ×1 instead of pausing.
 - Physical state changes only at events: plan execution, docking, undocking, construction completion. **Preview time** is view state only (`useView.preview`). Rendering reads `viewTime`; the sim only advances `t`.
 
 ## Alarms
 
+Alarms are sim state, in `world.alarms`, saved with the world (`sim/alarms.ts`; decisions 195–201).
+
 ```ts
 interface Alarm {
-  id: AlarmId;
-  scope:
-    | { kind: 'ship'; shipId: ShipId }
-    | { kind: 'fleet'; fleetId: FleetId }
-    | { kind: 'station'; stationId: StationId }
-    | { kind: 'global' };
+  id: AlarmId; // `alarm-<n>`
+  seq: number;
+  scope: { kind: 'ship'; shipId: ShipId } | { kind: 'fleet'; fleetId: FleetId } | { kind: 'global' };
+  // (station scope arrives with stations)
   trigger:
-    | { kind: 'plan-item'; itemId: NodeId | ArcId } // a node, or an arc's start
-    | { kind: 'event-type'; type: SimEventType; targetId?: ObjectId; once?: boolean }
-    | { kind: 'time'; t: number };
+    | { kind: 'plan-item'; itemId: NodeId } // ship scope; an arc's start in milestone 3
+    | { kind: 'event-type'; type: AlarmEventType; targetId?: BodyId; once?: boolean }
+    | { kind: 'time'; t: number }; // global scope
   leadTime: number; // seconds before the event
   action: 'pause' | 'drop-warp';
+  enabled: boolean;
+  fired: Record<ShipId, number>; // per ship, the last occurrence fired for
+  isDefault?: boolean;
 }
+type AlarmEventType = 'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact';
 ```
 
-- Every trigger is keyed by something that stays stable when the player replans: a plan item's ID, an event type (optionally narrowed to a target), or a time. There is no matching of individual predicted events across replans.
-- Setting an alarm "on this event" from the timeline creates a `plan-item` trigger for a node or arc. For any other event, it creates an `event-type` trigger for that ship, narrowed to the event's target, with `once: true` (for example, "next SOI entry into the Moon").
-- An alarm on a deleted plan item is deleted with it.
-- Fleet scope is resolved when the alarm is evaluated, so it covers ships added to the fleet later.
+- Every trigger is keyed by something that stays stable when the player replans: a plan item's ID, an event type (optionally narrowed to a body: the one entered, left or hit), or a time. There is no matching of individual predicted events across replans.
+- **Scheduling:** alarms are fired by the event queue, never checked per frame. For each enabled alarm and each coasting ship in its scope, the next matching event from the ship's prediction (`upcomingEvents`) after `fired[ship]` gives one `alarm` event at `max(t − leadTime, now)`. Schedules are **rebuilt, never patched**: a ship's when its trajectory version changes or it changes fleet, an alarm's when it is added, edited or fires, and all of them in `rebuildDerived`. So no alarm event is ever stale.
+- **Fleet scope** is resolved when the schedule is built, from the ship's current `fleetId`, so it covers ships added to the fleet later.
+- **Firing** records the occurrence, appends a notification to `world.notifications` (its text built then: "Kestrel: Moon SOI entry in 10 min"), and pauses, or drops the warp to ×1 and keeps running. Once, plan-item and time alarms are deleted after firing; repeating event-type alarms are re-scheduled.
+- Setting an alarm "on this event" from the timeline or a trajectory marker creates a `plan-item` trigger for a node, and otherwise a once `event-type` trigger for that ship narrowed to the event's body ("next SOI entry into the Moon").
+- An alarm on a deleted or executed node is deleted with it; a ship's alarms go when it is destroyed, and a fleet's when it is deleted.
+- **Fleets** (`sim/fleet.ts`) are sim state too, because alarms resolve fleet scope in `sim/`: `world.fleets` and `Ship.fleetId` (null = Unassigned).
+- The sandbox scenario adds a default alarm: global, impact, 1 h before, pause.
 
 ## Generation pipeline
 
@@ -417,7 +429,7 @@ interface Alarm {
 
 - **The world** is the plain-data object described above. `store/useWorld.ts` holds it and a version counter, which is bumped after each frame in which the world changed and after each player action. React panels subscribe to the counter, through selectors, and re-render when it changes.
 - **Player actions** (`addNode`, `editArc`, `setAlarm`, `assignRoute`, `queueConstruction`, …) are calls into `game/actions.ts`.
-- **`view`** (zustand): active ship, selection, target, camera, filters, preview time, and the open screens. It is not saved.
+- **`view`** (zustand): active ship, selection (a map object or a fleet), camera requests, the reference frame, the timeline's Show ▾, the Filters panel's state (`store/mapFilters.ts`, whose `visibleSet` the map and the lists share), the open context menu and alarm form, preview time, and the open screens. It is not saved.
 - The renderer reads positions from the world every frame, not through React state. Panels that show changing values use `useSimTime` (10 Hz).
 - **Saves:** `{ version, seed, scenarioParams, world }` in IndexedDB. The snapshot holds the full true world, including the bodies. Nothing is regenerated from the seed on load, so changes to the generators don't break saves. While the game is in development, a save with a different `version` is refused, not migrated.
 
