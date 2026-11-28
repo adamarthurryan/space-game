@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useToolDraft } from '../../store/toolDraft';
+import { useView } from '../../store/useView';
+import { useWorld } from '../../store/useWorld';
+import { PlanSection } from '../panels/PlanSection';
+import { resetStores } from '../panels/testStores';
+
+beforeEach(() => {
+  resetStores();
+  useToolDraft.setState({ preview: null });
+  act(() => useView.getState().activate('ship-1'));
+});
+afterEach(cleanup);
+
+const plan = () => useWorld.getState().world.ships['ship-1']!.plan;
+const openTool = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Plan ▾' }));
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+};
+
+describe('Plan ▾ (S7-21)', () => {
+  it('only for the active ship; groups; target tools disabled without a target', () => {
+    const { unmount } = render(<PlanSection shipId="ship-2" readOnly />);
+    expect(screen.queryByRole('button', { name: 'Plan ▾' })).toBeNull();
+    unmount();
+    render(<PlanSection shipId="ship-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Plan ▾' }));
+    const menu = screen.getByRole('menu', { name: 'Planning tools' });
+    expect(
+      within(menu)
+        .getAllByRole('group')
+        .map((g) => g.getAttribute('aria-label')),
+    ).toEqual(['Orbit', 'Plane', 'Transfer']);
+    const hohmann = screen.getByRole('menuitem', {
+      name: 'Hohmann to target',
+    }) as HTMLButtonElement;
+    expect(hohmann.disabled).toBe(true);
+    expect(hohmann.title).toMatch(/Needs a target/);
+    expect(screen.queryByRole('menuitem', { name: /Bi-elliptic|Lambert|Porkchop/ })).toBeNull();
+  });
+});
+
+describe('the tool panel (S7-22)', () => {
+  it('opens with defaults, shows the draft, applies and selects the first node', () => {
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Change Ap');
+    const panel = screen.getByRole('region', { name: 'Change Ap tool' });
+    const ap = within(panel).getByLabelText('New Ap altitude') as HTMLInputElement;
+    expect(ap.value).toBe('400 km');
+    expect(within(panel).getByLabelText('When')).toHaveProperty('value', 'after');
+    // Typing a new Ap updates the draft; the world's plan is unchanged.
+    fireEvent.change(ap, { target: { value: '35786 km' } });
+    fireEvent.keyDown(ap, { key: 'Enter' });
+    expect(useView.getState().toolDraft!.params).toMatchObject({ altitude: 35_786 });
+    expect(within(panel).getByRole('list', { name: 'Draft nodes' }).textContent).toMatch(
+      /Burn · in \d+ min · \d+\.\d m\/s/,
+    );
+    expect(within(panel).getByText(/Earth orbit, Pe/)).toBeTruthy();
+    expect(plan()).toEqual([]);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Apply' }));
+    expect(plan()).toHaveLength(1);
+    expect(useView.getState().toolDraft).toBeNull();
+    expect(useView.getState().selected).toEqual({
+      kind: 'node',
+      shipId: 'ship-1',
+      id: plan()[0]!.id,
+    });
+  });
+
+  it('an error disables Apply; Esc and Cancel close without changing the plan', () => {
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Change Pe');
+    const panel = screen.getByRole('region', { name: 'Change Pe tool' });
+    const pe = within(panel).getByLabelText('New Pe altitude');
+    fireEvent.change(pe, { target: { value: '900 km' } });
+    fireEvent.keyDown(pe, { key: 'Enter' });
+    expect(within(panel).getByRole('alert').textContent).toMatch(/below the altitude at the burn/);
+    expect(
+      (within(panel).getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.keyDown(within(panel).getByRole('button', { name: 'Apply' }), { key: 'Escape' });
+    expect(useView.getState().toolDraft).toBeNull();
+    openTool('Circularise');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(useView.getState().toolDraft).toBeNull();
+    expect(plan()).toEqual([]);
+  });
+
+  it('Hohmann to the Moon shows its readouts, and Enter applies', () => {
+    act(() => void useWorld.getState().setTarget('ship-1', { kind: 'body', id: 'moon' }));
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Hohmann to target');
+    const panel = screen.getByRole('region', { name: 'Hohmann to target tool' });
+    expect(within(panel).getByText('Phase angle needed')).toBeTruthy();
+    expect(within(panel).getByText('Departure').nextElementSibling!.textContent).toMatch(/\(in /);
+    fireEvent.keyDown(within(panel).getByRole('button', { name: 'Cancel' }), { key: 'Enter' });
+    expect(plan().length).toBeGreaterThanOrEqual(1);
+  });
+});

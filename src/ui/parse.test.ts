@@ -55,3 +55,18 @@ describe('parseDate', () => {
     expect(parseDate(text, epoch)).toBeNull(),
   );
 });
+
+describe('parseDistance and parseAngle (sprint 7)', () => {
+  it('reads km, m and AU, and degrees', async () => {
+    const { parseDistance, parseAngle } = await import('./parse');
+    expect(parseDistance('400')).toBe(400);
+    expect(parseDistance('35786 km')).toBe(35_786);
+    expect(parseDistance('250000 m')).toBe(250);
+    expect(parseDistance('1 AU')).toBe(149_597_870.7);
+    expect(parseDistance('−5 km')).toBe(-5);
+    expect(parseDistance('far')).toBeNull();
+    expect(parseAngle('28.5°')).toBeCloseTo((28.5 * Math.PI) / 180, 15);
+    expect(parseAngle('90 deg')).toBeCloseTo(Math.PI / 2, 15);
+    expect(parseAngle('x')).toBeNull();
+  });
+});
