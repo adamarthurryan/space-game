@@ -4,13 +4,13 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 ## Scope boundaries
 
-**In milestone 1:** the real solar system on rails, patched-conic coasting, impulsive maneuver nodes, the impulsive planning tools and porkchop planner, fleets and the active ship, the timeline with preview scrubbing, alarms, targets, rendezvous, and automatic docking.
+**In milestone 1:** the real solar system on rails, patched-conic coasting, impulsive maneuver nodes, the impulsive planning tools and porkchop planner, fleets and the active ship, the timeline with preview scrubbing, alarms, targets, rendezvous, and automatic docking. Sprint 11 adds finite burns for nodes (decision 184).
 
 **Not in milestone 1** (deferred to the milestone that owns it):
 
 | Deferred                                                                  | Why                                                                                           | Milestone |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------- |
-| Thrust segments, thrust arcs, finite execution of nodes, low-thrust tools | Impulsive only in milestones 1–2 (decision 18). Segments already carry a `kind` discriminant. | 3         |
+| Thrust arcs, low-thrust tools, a propellant budget per engine            | Thrust segments and finite nodes arrive in sprint 11 (decision 184, revising 18); arcs need electric engines, the job worker and a level of detail for spirals. | 3         |
 | Crew dose, radiation layer, porkchop dose overlay                         | Radiation environment arrives with discovery.                                                 | 2         |
 | True/known world split, orbit uncertainty bands                           | Every body is fully known in the sandbox.                                                     | 2         |
 | Ship designer, construction                                               | Sandbox ships come from preset designs.                                                       | 2         |
@@ -177,6 +177,29 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 - A milestone review: update [milestones.md](milestones.md) and [decisions.md](../docs/decisions.md) with what changed during the build.
 
 **Done when:** a saved game reloads to an identical state (same trajectories and event times), and the stress scene holds frame rate at maximum warp.
+
+## Sprint 11 — Finite burns for nodes
+
+**Goal:** nodes are flown as real burns, and the path drawn is the path flown.
+
+Added after the assessment in [notes/non-impulsive-burns.md](notes/non-impulsive-burns.md) (decision 184). This plan assumes open question 13 is answered "always finite": every node is executed as a finite burn and there is no toggle. The toggle variant is listed at the end.
+
+- **Decide first:** open question 13 (always finite, or a per-node toggle), and the steering of a finite burn. Proposed: thrust fixed in inertial space along the node's Δv direction, taken from the local orbital frame of the coasting state at the node's time (decision 115), so it is unchanged across an SOI boundary (decision 54).
+- `orbital/integrate.ts`: Dormand–Prince RK45 for two-body gravity plus thrust, with mass falling linearly at full thrust. Dense output between accepted steps, event functions checked at every step and refined with Brent. Deterministic: fixed tolerances, no wall clock.
+- `sim/trajectory.ts`: `ThrustSegment` (`kind: 'thrust'`, its parent, `tStart`, `tEnd`, the node it belongs to, the thrust direction, `m0` and `ṁ`, and `samples` of `t, r, v, a` per step for Hermite interpolation). `segmentStateAt` evaluates it. Coasting segments end at `'thrust-start'`. A thrust segment ends at the burn's end (`'thrust-end'`), an SOI change (the burn continues in a new thrust segment in the next frame), or an impact. Neither counts towards `MAX_SEGMENTS`.
+- **Timing:** the burn is centred on the node's time. Its duration is `planBudget`'s burn duration (decision 119), so the propellant and Δv spent are the same as for the impulsive node, and the budget (decision 117) is unchanged. SOI entry during a burn is checked against each major child, with the step capped so an entry can't be stepped over.
+- **Execution** (decision 118 still holds): `'thrust-start'` re-bases the orbit to the burn's start; each thrust segment's end re-bases to its end state and deducts `ṁ × its duration` from the tanks at the engines' mixture; the node is removed at the burn's end. The inspector shows propellant and mass during a burn from the segment.
+- **Rules** (`game/actions.ts`): adding, editing or snapping a node is refused if its burn would start less than `MIN_NODE_LEAD` from now, if it overlaps another enabled node's burn, or if the ship has no thrust. A node whose burn is running can't be edited; deleting or disabling it stops the burn now (re-base at now, deduct the propellant burnt so far). Planning tools keep producing nodes; each is then corrected (below).
+- `planning/finite.ts`: correct a node so its finite burn matches its impulsive result: a few Newton steps on the Δv vector, matching the impulsive path's velocity at the burn's end, with a finite-difference Jacobian. Used by the planning tools of sprints 7–8 and by a "Match impulsive" button on a node. A long burn that doesn't converge says so.
+- **Map:** thrust segments drawn from their samples, thicker and brighter than coasting, with the dashed planned style after the first node (decision 124). The node glyph stays at the node's time; small ticks mark the burn's start and end. The gizmo sits on the drawn path at the node's time and shows the frame of the reference state; its size follows the path after the burn. No ghost node or Pe/Ap markers on a thrust segment. Framing, path picking, encounter ghosts and the trajectory markers handle the new kind.
+- **Timeline:** a burn is a bar from its start to its end under its ◆ (at least the glyph's width). New upcoming events `burn-start` and `burn-end`. Warp to node stops `WARP_TO_NODE_LEAD` before the burn starts. Pause on "node" pauses at the burn's start.
+- **Node editor:** burn start, end and duration; "Long burn" as now; the Δv lost to the finite burn compared with the impulsive one (the speed difference at the burn's end), and the "Match impulsive" button.
+- **Content and sandbox:** a sandbox design with one vacuum engine and full tanks, so burns of tens of minutes can be tried. The lunar flight test, `gen/lunarMission.ts` and the smoke tests move to finite burns.
+- **Docs:** `architecture.md` (Trajectories), `features.md` and `interface.md` (the node toggle), and the decision log.
+
+**Toggle variant:** if open question 13 keeps the toggle, add `execution: 'impulsive' | 'finite'` to the node (with saves defaulting to `'impulsive'`), a toggle in the node editor, the trajectory key including it, and the second path (the impulsive one) computed and drawn faintly for finite nodes.
+
+**Done when:** a hand-flown trans-lunar injection and lunar orbit insertion, executed as finite burns, give the predicted orbit (to the same tolerance as sprint 4); a burn that crosses an SOI boundary continues in the new frame; disabling a node mid-burn stops thrust at that moment with the right propellant left; "Match impulsive" brings a 30-minute burn's result to within 1 m/s of the impulsive one; and an integrated burn evaluated between samples agrees with re-integration to 1 m.
 
 ## Questions raised by this breakdown
 
