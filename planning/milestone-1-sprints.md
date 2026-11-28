@@ -141,6 +141,8 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 - `planning/transfer.ts` (first part): Hohmann to target, with phase angle and the next window.
 - The Plan ▾ menu pattern: parameters → map preview → confirm → editable nodes, with tools run through `game/actions.ts`. The tools are never suggested.
 
+- **Detailed plan:** [sprint-7.md](sprint-7.md) (decisions S7-1 to S7-24).
+
 **Done when:** each tool's result matches its analytic Δv in tests (including Earth→Mars Hohmann), and the nodes it creates can be edited like hand-placed ones.
 
 ## Sprint 8 — Lambert, transfers and the porkchop planner
