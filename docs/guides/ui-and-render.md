@@ -1,8 +1,10 @@
-# Guide to the `ui/` and `render/` layers
+# Guide to the `ui/` and `render/` layers (moved)
 
-This guide describes the presentation layers as they stand at the end of milestone 1, sprint 4: the React panels in `src/ui/`, the three.js map in `src/render/`, and the two stores in `src/store/` that join them to the simulation. It is a map of the code for someone about to change it. The rules behind it are in [architecture.md](architecture.md) (see "Units, precision and rendering scale" and "State management and persistence"). The UI design is in [interface.md](interface.md), and the reasons for each choice are in [decisions.md](decisions.md) and in the sprint plans, which the code cites as `S<sprint>-<n>` (for example, S3-2 is decision 2 of `planning/sprint-3.md`).
+This guide has been split into one guide per layer:
 
-## 1. The big picture
+- [store.md](store.md): the `useWorld` and `useView` stores;
+- [render.md](render.md): the three.js map;
+- [ui.md](ui.md): the React panels.
 
 ```
  main.tsx ─▶ ui/layout/AppShell ─┬─ TopBar
