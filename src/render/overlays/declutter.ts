@@ -35,6 +35,7 @@ const TIER = {
   'dwarf-planet': 3,
   ship: 2,
   moon: 1,
+  asteroid: 0,
 };
 const TIER_SCALE = 1e7;
 /** Priorities at or above this are always placed. */
@@ -57,7 +58,7 @@ function tierOf(ref: MapObjectRef, view: LabelView, fallback: number): number {
         : fallback;
 }
 
-/** Focus > selection > hover > star > planet > dwarf planet > ship > moon, then by radius. */
+/** Focus > selection > hover > star > planet > dwarf planet > ship > moon > asteroid, then by radius. */
 export function labelPriority(body: Body, ref: MapObjectRef, view: LabelView): number {
   const tier = tierOf(ref, view, TIER[body.class]);
   return tier * TIER_SCALE + Math.min(body.radius, TIER_SCALE - 1);

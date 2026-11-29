@@ -45,6 +45,7 @@ describe('trajectory markers behind a disc (S5b-14)', () => {
       layers: DEFAULT_LAYERS,
       trajectoryShips: 'all',
       draft: null,
+      targetBodyId: null,
     };
     placeTrajectoryMarkers(reg, f, world, view);
     const placed = (kind: string) =>

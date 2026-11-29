@@ -3,12 +3,23 @@ import { vec3 } from '../math/vec3';
 import { apoapsis, elementsFromState } from '../orbital/elements';
 import { bodyStateIn } from '../sim/body';
 import { setTarget } from '../sim/target';
-import { MOON_A, MU_PLANET, MU_STAR, OUTER_A, PLANET_A, PLANET_RADIUS } from '../sim/testSystem';
+import {
+  MOON_A,
+  MOON_RADIUS,
+  MU_MOON,
+  MU_OUTER,
+  MU_PLANET,
+  MU_STAR,
+  OUTER_A,
+  OUTER_RADIUS,
+  PLANET_A,
+  PLANET_RADIUS,
+} from '../sim/testSystem';
 import { segmentStateAt } from '../sim/trajectory';
 import { phaseAngle } from '../sim/target';
-import { draftNodeId, pathWith } from './context';
+import { draftNodeId, encounterSegment, pathWith } from './context';
 import { ejection, hohmann } from './hohmann';
-import { hohmannToTarget } from './transfer';
+import { hohmannToTarget, returnFromMoon } from './transfer';
 import { applyResult, circular, dvOf, orbitAfter, planningWorld } from './testKit';
 
 const R1 = PLANET_RADIUS + 300;
@@ -20,7 +31,8 @@ describe('Hohmann to target, same parent (S7-15)', () => {
     const r = hohmannToTarget(w, 'ship-1', { capture: true });
     if (!r.ok) throw new Error(r.error);
     const h = hohmann(MU_PLANET, R1, MOON_A);
-    expect(Math.abs(dvOf(r) - h.dv1)).toBeLessThan(1e-6);
+    // Aimed for the arrival periapsis (S8-14), the burn differs from the ideal by a few m/s.
+    expect(Math.abs(dvOf(r) - h.dv1)).toBeLessThan(0.01);
     // At departure, the moon is where the ship arrives half a transfer later.
     const dep = r.nodes[0]!;
     const s = pathWith(w, 'ship-1', [])[0]!;
@@ -30,9 +42,13 @@ describe('Hohmann to target, same parent (S7-15)', () => {
     expect(Math.abs(phaseAngle(opposite, moon.r, vec3(0, 0, 1)))).toBeLessThan(1e-6);
     const path = pathWith(w, 'ship-1', [dep]);
     expect(path.some((x) => x.endEvent === 'soi-enter' && x.endTargetId === 'moon')).toBe(true);
-    // Aimed at the moon's centre, the path hits it: no capture, and the readout says so.
-    expect(r.nodes).toHaveLength(1);
-    expect(r.info.warnings.join(' ')).toMatch(/hits Moon/);
+    // Aimed for a 300 km periapsis (the default), prograde: the capture is added there.
+    const inside = encounterSegment(path, 'moon')!;
+    const el = elementsFromState(MU_MOON, { r: inside.r0, v: inside.v0 });
+    expect(Math.abs(el.p / (1 + el.e) - MOON_RADIUS - 300)).toBeLessThan(10);
+    expect(el.i).toBeLessThan(Math.PI / 2);
+    expect(r.nodes.map((n) => n.label)).toEqual(['Departure', 'Capture']);
+    expect(r.info.warnings).toEqual([]);
   });
 
   it('a ship target in a higher circular orbit: both burns match the Hohmann Δvs', () => {
@@ -117,5 +133,61 @@ describe('Hohmann to target, ejection (S7-15)', () => {
     setTarget(w, 'ship-1', { kind: 'ship', id: 'ship-2' });
     const r = hohmannToTarget(w, 'ship-1', { capture: false });
     expect(r.ok && r.info.warnings.join(' ')).toMatch(/Planes differ by 5\.73°/);
+  });
+});
+
+describe('Hohmann to target, arrival periapsis (S8-14)', () => {
+  it('ejection to the outer planet: the encounter periapsis asked for, at the same departure', () => {
+    const at = (periapsis: number) => {
+      const w = planningWorld([circular(300)], 0, 1.2);
+      setTarget(w, 'ship-1', { kind: 'body', id: 'outer' });
+      const r = hohmannToTarget(w, 'ship-1', { capture: true, periapsis });
+      if (!r.ok) throw new Error(r.error);
+      const inside = encounterSegment(pathWith(w, 'ship-1', [r.nodes[0]!]), 'outer')!;
+      const el = elementsFromState(MU_OUTER, { r: inside.r0, v: inside.v0 });
+      return { r, pe: el.p / (1 + el.e) - OUTER_RADIUS };
+    };
+    const a = at(300);
+    const b = at(1000);
+    expect(Math.abs(a.pe - 300)).toBeLessThan(10);
+    expect(Math.abs(b.pe - 1000)).toBeLessThan(10);
+    expect(b.r.nodes[0]!.t).toBe(a.r.nodes[0]!.t);
+    expect(Math.abs(dvOf(a.r) - dvOf(b.r))).toBeLessThan(0.02);
+    expect(a.r.nodes.map((n) => n.label)).toEqual(['Departure', 'Capture']);
+  });
+});
+
+describe('Return from moon (S8-13)', () => {
+  it('from low lunar orbit to a 300 km Earth periapsis, and the capture there', () => {
+    const w = planningWorld([circular(100, 0, 'moon', MU_MOON, MOON_RADIUS)], 2);
+    const r = returnFromMoon(w, 'ship-1', { periapsis: 300, capture: true });
+    if (!r.ok) throw new Error(r.error);
+    // The analytic ejection: v∞ = v_moon − v_apo of the 300 km × Moon transfer.
+    const rT = PLANET_RADIUS + 300;
+    const vApo = Math.sqrt(MU_PLANET * (2 / MOON_A - 2 / (MOON_A + rT)));
+    const vInf = Math.sqrt(MU_PLANET / MOON_A) - vApo;
+    const ej = ejection(MU_MOON, MOON_RADIUS + 100, vInf, w.system.bodies['moon']!.soiRadius!);
+    expect(Math.abs(dvOf(r) - ej.dv)).toBeLessThan(0.03);
+    const pe = r.info.readouts.find((x) => x.key === 'Periapsis reached')!.value;
+    expect(Math.abs(pe - 300)).toBeLessThan(1);
+    expect(r.nodes.map((n) => n.label)).toEqual(['Departure', 'Capture']);
+    const segs = applyResult(w, 'ship-1', r);
+    const end = orbitAfter(w, segs, 1);
+    expect(end.parentId).toBe('planet');
+    expect(end.e).toBeLessThan(1e-4);
+    expect(end.p / rT).toBeCloseTo(1, 3);
+  });
+
+  it('refused around a planet, and off a near-circular orbit', () => {
+    const w = planningWorld([circular(300)]);
+    expect(returnFromMoon(w, 'ship-1', { periapsis: 300, capture: false })).toMatchObject({
+      ok: false,
+      error: 'Return from moon needs an orbit around a moon',
+    });
+    const ecc = planningWorld(
+      [{ ...circular(100, 0, 'moon', MU_MOON, MOON_RADIUS), v: vec3(0, 1.9, 0) }],
+      2,
+    );
+    expect(returnFromMoon(ecc, 'ship-1', { periapsis: 300, capture: false }).ok).toBe(false);
   });
 });

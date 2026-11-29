@@ -31,6 +31,10 @@ export function readoutLines(info: ToolInfo, epochJd: number, now: number): [str
         return [r.key, formatAngle(r.value)];
       case 's':
         return [r.key, formatDuration(r.value)];
+      case 'km²/s²':
+        return [r.key, `${r.value.toFixed(2)} km²/s²`];
+      case 'count':
+        return [r.key, String(r.value)];
       case 'date':
         return [
           r.key,

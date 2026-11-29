@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import { hasSoi, minTofs } from '../../planning/lambertTransfer';
 import type { ToolParams, When } from '../../planning/types';
 import { useToolDraft } from '../../store/toolDraft';
 import { useView } from '../../store/useView';
@@ -17,6 +18,7 @@ import {
   type WhenKey,
 } from './toolFields';
 import { nodeLine, readoutLines } from './toolText';
+import { PorkchopPanel } from './PorkchopPanel';
 
 const ok = () => null;
 
@@ -129,21 +131,209 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
         </label>
       );
     case 'hohmann':
+      return <HohmannFields params={params} set={set} />;
+    case 'intercept':
+      return <InterceptFields params={params} set={set} />;
+    case 'bi-elliptic':
       return (
-        <label className={styles['check']}>
-          <input
-            type="checkbox"
-            checked={params.capture}
-            onChange={(e) => set({ ...params, capture: e.target.checked })}
+        <>
+          <QuantityField
+            label="Final altitude"
+            value={params.altitude}
+            format={formatDistance}
+            parse={parseDistance}
+            invalidText="Use a distance such as 35786 km"
+            onCommit={(altitude) => (set({ ...params, altitude }), ok())}
           />
-          Capture at the target
-        </label>
+          <QuantityField
+            label="Intermediate Ap altitude"
+            value={params.apoapsis}
+            format={formatDistance}
+            parse={parseDistance}
+            invalidText="Use a distance such as 100000 km"
+            onCommit={(apoapsis) => (set({ ...params, apoapsis }), ok())}
+          />
+          <WhenField params={params} when={params.when} set={(when) => set({ ...params, when })} />
+          <label className={styles['check']}>
+            <input
+              type="checkbox"
+              checked={params.circularise}
+              onChange={(e) => set({ ...params, circularise: e.target.checked })}
+            />
+            Circularise at the end
+          </label>
+        </>
+      );
+    case 'porkchop':
+      return (
+        <PorkchopPanel shipId={useView.getState().toolDraft!.shipId} params={params} set={set} />
+      );
+    case 'return-from-moon':
+      return (
+        <>
+          <QuantityField
+            label="Periapsis altitude"
+            value={params.periapsis}
+            format={formatDistance}
+            parse={parseDistance}
+            invalidText="Use a distance such as 300 km"
+            onCommit={(periapsis) => (set({ ...params, periapsis }), ok())}
+          />
+          <label className={styles['check']}>
+            <input
+              type="checkbox"
+              checked={params.capture}
+              onChange={(e) => set({ ...params, capture: e.target.checked })}
+            />
+            Circularise at the periapsis
+          </label>
+        </>
       );
     default: {
       const never: never = params;
       return never;
     }
   }
+}
+
+/** Hohmann to target's fields: Capture, and the arrival periapsis for a body with an SOI (S8-14). */
+function HohmannFields({
+  params,
+  set,
+}: {
+  params: Extract<ToolParams, { tool: 'hohmann' }>;
+  set: (p: ToolParams) => void;
+}) {
+  const world = useWorld((s) => s.world);
+  const ref = world.ships[useView.getState().toolDraft!.shipId]?.target;
+  return (
+    <>
+      <label className={styles['check']}>
+        <input
+          type="checkbox"
+          checked={params.capture}
+          onChange={(e) => set({ ...params, capture: e.target.checked })}
+        />
+        Capture at the target
+      </label>
+      {ref && hasSoi(world, ref) && (
+        <QuantityField
+          label="Arrival Pe"
+          value={params.periapsis}
+          format={formatDistance}
+          parse={parseDistance}
+          invalidText="Use a distance such as 300 km"
+          onCommit={(v) =>
+            v >= 0
+              ? (set({ ...params, periapsis: v }), null)
+              : 'The periapsis must be above the surface'
+          }
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Intercept at time's fields (S8-11): the departure (from now) and time of flight, the
+ * revolutions (those without a solution disabled, with their minimum time of flight) and branch,
+ * capture, and the arrival periapsis for a body with an SOI.
+ */
+function InterceptFields({
+  params,
+  set,
+}: {
+  params: Extract<ToolParams, { tool: 'intercept' }>;
+  set: (p: ToolParams) => void;
+}) {
+  const world = useWorld((s) => s.world);
+  useWorld((s) => s.version);
+  const now = useSimTime();
+  const shipId = useView.getState().toolDraft!.shipId;
+  const ref = world.ships[shipId]?.target;
+  const tof = params.tArr - params.tDep;
+  const mins = minTofs(world, shipId, params.tDep, params.tArr);
+  return (
+    <>
+      <QuantityField
+        label="Depart in"
+        value={params.tDep - now}
+        format={formatDuration}
+        parse={parseDuration}
+        invalidText="Use a duration such as 3d 4h"
+        onCommit={(v) =>
+          v > 0
+            ? (set({ ...params, tDep: now + v, tArr: now + v + tof }), null)
+            : 'The departure must be in the future'
+        }
+      />
+      <QuantityField
+        label="Time of flight"
+        value={tof}
+        format={formatDuration}
+        parse={parseDuration}
+        invalidText="Use a duration such as 4d 6h"
+        onCommit={(v) =>
+          v > 0 ? (set({ ...params, tArr: params.tDep + v }), null) : 'The time must be positive'
+        }
+      />
+      <label className={styles['field']}>
+        Revolutions
+        <select
+          aria-label="Revolutions"
+          value={params.revs}
+          onChange={(e) => set({ ...params, revs: Number(e.target.value) })}
+        >
+          <option value={0}>0 (direct)</option>
+          {[1, 2, 3].map((m) => {
+            const min = mins[m - 1] ?? Infinity;
+            const short = !(tof >= min);
+            return (
+              <option key={m} value={m} disabled={short}>
+                {m}
+                {Number.isFinite(min) ? ` (from ${formatDuration(min)})` : ' (none)'}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      {params.revs > 0 && (
+        <label className={styles['field']}>
+          Branch
+          <select
+            aria-label="Branch"
+            value={params.branch}
+            onChange={(e) => set({ ...params, branch: e.target.value as 'left' | 'right' })}
+          >
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+      )}
+      <label className={styles['check']}>
+        <input
+          type="checkbox"
+          checked={params.capture}
+          onChange={(e) => set({ ...params, capture: e.target.checked })}
+        />
+        {ref && hasSoi(world, ref) ? 'Capture at the target' : 'Match velocity at the target'}
+      </label>
+      {ref && hasSoi(world, ref) && (
+        <QuantityField
+          label="Arrival Pe"
+          value={params.periapsis}
+          format={formatDistance}
+          parse={parseDistance}
+          invalidText="Use a distance such as 300 km"
+          onCommit={(v) =>
+            v >= 0
+              ? (set({ ...params, periapsis: v }), null)
+              : 'The periapsis must be above the surface'
+          }
+        />
+      )}
+    </>
+  );
 }
 
 /**
@@ -164,6 +354,8 @@ export function ToolPanel({ shipId }: { shipId: string }) {
     setToolParams(p);
   };
   const r = preview?.params === draft.params ? preview.result : null;
+  // A porkchop has no nodes until a cell is picked (S8-17).
+  const canApply = !!r?.ok && r.nodes.length > 0;
 
   const apply = () => {
     const res = useWorld.getState().applyTool(shipId, draft.params);
@@ -178,7 +370,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
       e.stopPropagation();
       e.preventDefault();
       closeTool();
-    } else if (e.key === 'Enter' && !inField && r?.ok) {
+    } else if (e.key === 'Enter' && !inField && canApply) {
       e.preventDefault();
       apply();
     }
@@ -208,7 +400,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
       </div>
       {!r ? (
         <p className={styles['dim']}>Computing…</p>
-      ) : !r.ok ? (
+      ) : r.ok && r.nodes.length === 0 ? null : !r.ok ? (
         <p className={styles['error']} role="alert">
           {r.error}
         </p>
@@ -260,7 +452,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
         <button
           type="button"
           className={styles['action']}
-          disabled={!r?.ok}
+          disabled={!canApply}
           onClick={apply}
           title="Add the nodes to the plan (Enter)"
         >

@@ -53,11 +53,13 @@ The tools are MechJeb-style helpers. **The game never suggests them**: they run 
 | ---------- | ---------------------------------------------------------------------------------------------------------- |
 | Orbit      | Change Pe · Change Ap · Circularise · Change inclination · Change LAN                                      |
 | Plane      | Match planes with target                                                                                   |
-| Transfer   | Hohmann · Bi-elliptic · Lambert intercept / porkchop · Return from moon · Transfer to L-point              |
+| Transfer   | Hohmann · Intercept at time (Lambert) · Porkchop planner · Bi-elliptic · Return from moon                  |
 | Rendezvous | Match velocity at closest approach · Fine-tune closest approach · Intercept target                         |
 | Low-thrust | Spiral out / in · Raise or lower orbit · Edelbaum estimate (an estimate only, not an optimised trajectory) |
 
-Hohmann to target transfers to a target orbiting the same body as the ship, or ejects from a near-circular parking orbit to a target orbiting the parent's parent (low Earth orbit → Mars), at the next window, with an optional capture burn. It doesn't match planes; Match planes with target does, and the porkchop planner handles inclined and eccentric cases.
+Hohmann to target transfers to a target orbiting the same body as the ship, or ejects from a near-circular parking orbit to a target orbiting the parent's parent (low Earth orbit → Mars), at the next window, with an optional capture burn. It aims for a chosen arrival periapsis, so it meets a body instead of hitting it. It doesn't match planes; Match planes with target does, and the porkchop planner handles inclined and eccentric cases.
+
+Intercept at time and the porkchop planner solve Lambert's problem for the same two cases, from any closed orbit: the transfer reaches the target at a chosen time, aimed for the arrival periapsis, with a capture burn (or, for a ship or an asteroid, a velocity match). The porkchop planner shows the total Δv for every departure date and time of flight, and picking one makes it the transfer. Bi-elliptic moves a near-circular orbit through a high intermediate apoapsis, and says when Hohmann would be cheaper. Return from moon leaves a moon's orbit for a chosen periapsis above its planet.
 
 **Transfer planning requires known orbits.** A body can only be targeted once its orbit is known well enough (see [Survey and discovery](#survey-and-discovery)).
 
@@ -71,7 +73,7 @@ Hohmann to target transfers to a target orbiting the same body as the ship, or e
 
 ## Stations and habitats
 
-- Stations sit on fixed orbits around a body, or at Lagrange points (with station-keeping assumed).
+- Stations sit on fixed orbits around a body. There are no Lagrange points: patched conics can't reproduce their dynamics, so a station "at an L-point" would behave arbitrarily (decision 264).
 - **Station modules:** habitat rings, refineries, factories, shipyards and drydocks, depots, docks.
 - **Habitat progression:** work pods → Bernal spheres → O'Neill cylinder segments. Each is a structure built in place.
 
@@ -95,7 +97,7 @@ Hohmann to target transfers to a target orbiting the same body as the ship, or e
 - Bodies are **undetected** until a survey finds them. Optical surveys from the generation ship or from probes sweep regions of sky. Detection depends on the body's size and albedo and its distance from the star and the observer.
 - **Orbit knowledge** improves with each observation, and short-range radar improves it sharply. Transfer planning needs the orbit's uncertainty to be below a threshold.
 - **Composition:** unknown → a spectral estimate (ranges) from survey data → exact, after a probe flyby, an orbit, or docking.
-- Radiation belts and Lagrange points are also mapped as part of discovery.
+- Radiation belts are also mapped as part of discovery.
 
 ## Economy
 

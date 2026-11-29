@@ -42,6 +42,7 @@ const COLORS_BY_CLASS: Readonly<Record<BodyClass, string>> = {
   planet: '#b0a89c',
   'dwarf-planet': '#bba996',
   moon: '#a8a39c',
+  asteroid: '#8f8a80',
 };
 
 export function bodyStyle(body: Body): BodyStyle {

@@ -1,0 +1,95 @@
+/* The porkchop planner's panel (S8-17), inline in the tool panel. */
+.porkchop {
+  display: grid;
+  gap: 4px;
+}
+
+.ranges {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.plotWrap {
+  position: relative;
+  width: max-content;
+}
+
+.plot {
+  display: block;
+  border-radius: 2px;
+  cursor: crosshair;
+}
+
+.plot:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.progress {
+  position: absolute;
+  inset: 40% 8px auto 38px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: var(--color-panel-raised);
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--color-accent);
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--color-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ramp {
+  flex: 0 0 60px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.hatchKey {
+  margin-left: auto;
+}
+
+.hover {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  min-height: 3lh;
+}
+
+.windows ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.window {
+  width: 100%;
+  padding: 1px 2px;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.window:hover:not(:disabled) {
+  background: var(--color-panel-raised);
+}

@@ -119,8 +119,12 @@ async function run(page, check) {
     .locator(':scope > [role="treeitem"]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   check(
-    sunChildren.length === 9 && sunChildren[2] === 'Earth' && sunChildren[8] === 'Pluto',
-    `1. the System tab lists the Sun and its nine children (${sunChildren.join(', ')})`,
+    sunChildren.length === 11 &&
+      sunChildren[2] === 'Earth' &&
+      sunChildren[4] === 'Ceres' &&
+      sunChildren[9] === 'Pluto' &&
+      sunChildren[10] === 'Asteroids (29)',
+    `1. the System tab lists the Sun's ten children and the Asteroids group (${sunChildren.join(', ')})`,
   );
   await focusFromTree(page, 'Sun', 'sun');
   const sun = await body(page, 'sun');

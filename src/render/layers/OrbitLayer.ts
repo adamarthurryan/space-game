@@ -13,6 +13,7 @@ import {
 } from '../orbitFade';
 import { createOrbitLine, disposeOrbitLine, type OrbitLineEntry } from '../orbitLineObject';
 import type { MapLayer, ViewSnapshot } from '../stages';
+import { orbitOnDemand } from '../viewFilters';
 
 const parentWorld = vec3(0, 0, 0);
 
@@ -57,8 +58,11 @@ export class OrbitLayer implements MapLayer {
     const id = e.bodyId;
     const highlighted =
       isBody(view.focus, id) || isBody(view.selected, id) || isBody(view.hovered, id);
-    // The Filters panel: the Orbits layer, and hidden bodies (S6-26, S6-28).
-    const shown = view.layers.orbits && !frame.bodyHidden[frame.indexOf[id] ?? -1];
+    // The Filters panel: the Orbits layer, and hidden bodies (S6-26, S6-28); asteroids' on demand.
+    const shown =
+      view.layers.orbits &&
+      !frame.bodyHidden[frame.indexOf[id] ?? -1] &&
+      orbitOnDemand(getBody(this.system, id).class, id, view);
     const alpha = shown ? (highlighted ? HIGHLIGHT_ALPHA : BASE_ALPHA) * screenFade(diameter) : 0;
     e.line.visible = alpha > 0;
     if (!e.line.visible) return;

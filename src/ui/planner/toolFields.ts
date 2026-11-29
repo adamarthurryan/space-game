@@ -9,9 +9,15 @@ import { hasApsides } from '../../orbital/passages';
 import { orbitAngles } from '../../planning/basic';
 import { contextAt, isError, shipStart } from '../../planning/context';
 import { startSegment } from '../../planning/path';
+import { defaultArrivalAltitude } from '../../planning/aim';
+import { cheapestTof } from '../../planning/lambertTransfer';
+import { defaultPorkchopParams } from '../../planning/porkchop';
+import { hohmannWindow } from '../../planning/transfer';
 import type { ToolId, ToolParams, When } from '../../planning/types';
 import type { ShipId } from '../../sim/ship';
+import type { Body } from '../../sim/body';
 import type { World } from '../../sim/world';
+import { NEEDS_TARGET } from '../../planning/tools';
 
 export const TOOL_NAMES: Readonly<Record<ToolId, string>> = {
   'change-pe': 'Change Pe',
@@ -21,6 +27,10 @@ export const TOOL_NAMES: Readonly<Record<ToolId, string>> = {
   'change-lan': 'Change LAN',
   'match-planes': 'Match planes with target',
   hohmann: 'Hohmann to target',
+  intercept: 'Intercept at time',
+  'bi-elliptic': 'Bi-elliptic',
+  'return-from-moon': 'Return from moon',
+  porkchop: 'Porkchop planner',
 };
 
 /** The menu's groups (S7-21); later tools are not listed until they exist. */
@@ -30,7 +40,10 @@ export const TOOL_GROUPS: readonly { name: 'Orbit' | 'Plane' | 'Transfer'; tools
     tools: ['change-pe', 'change-ap', 'circularise', 'change-inclination', 'change-lan'],
   },
   { name: 'Plane', tools: ['match-planes'] },
-  { name: 'Transfer', tools: ['hohmann'] },
+  {
+    name: 'Transfer',
+    tools: ['hohmann', 'intercept', 'porkchop', 'bi-elliptic', 'return-from-moon'],
+  },
 ];
 
 export const NEEDS_TARGET_TEXT = 'Needs a target: right-click a body or ship, or press T';
@@ -105,6 +118,7 @@ export function whenChoices(
     case 'change-pe':
     case 'change-ap':
     case 'circularise':
+    case 'bi-elliptic':
       return [apsis('next-pe'), apsis('next-ap'), { key: 'after' }];
     case 'change-inclination':
       return [
@@ -156,11 +170,80 @@ export function defaultParams(world: World, shipId: ShipId, tool: ToolId): ToolP
       return { tool, lan: o?.lan ?? 0 };
     case 'match-planes':
       return { tool, at: 'soonest' };
-    case 'hohmann':
-      return { tool, capture: true };
+    case 'hohmann': {
+      const ref = world.ships[shipId]?.target;
+      const body = ref?.kind === 'body' ? world.system.bodies[ref.id] : undefined;
+      return { tool, capture: true, periapsis: body ? defaultArrivalAltitude(body) : 300 };
+    }
+    case 'intercept':
+      return interceptDefaults(world, shipId);
+    case 'bi-elliptic': {
+      const alt = Math.round(o?.pe ?? 0);
+      return {
+        tool,
+        altitude: alt * 15,
+        apoapsis: alt * 40,
+        when: firstWhen(tool, o, ['after']),
+        circularise: true,
+      };
+    }
+    case 'porkchop':
+      return defaultPorkchopParams(world, shipId);
+    case 'return-from-moon': {
+      const planet = moonPlanet(world, shipId);
+      return { tool, periapsis: planet ? defaultArrivalAltitude(planet) : 300, capture: false };
+    }
     default: {
       const never: never = tool;
       return never;
     }
   }
+}
+
+/**
+ * Intercept at time opens at the next Hohmann window, if there is one (S8-11), else an hour from
+ * the plan start with the Hohmann time of flight between the current radii, or a day.
+ */
+function interceptDefaults(
+  world: World,
+  shipId: ShipId,
+): Extract<ToolParams, { tool: 'intercept' }> {
+  const ref = world.ships[shipId]?.target;
+  const body = ref?.kind === 'body' ? world.system.bodies[ref.id] : undefined;
+  const periapsis = body ? defaultArrivalAltitude(body) : 300;
+  const base = {
+    tool: 'intercept' as const,
+    revs: 0,
+    branch: 'left' as const,
+    capture: true,
+    periapsis,
+  };
+  const win = hohmannWindow(world, shipId);
+  if (win) {
+    const tof = cheapestTof(world, shipId, win.tDep, win.tof) ?? win.tof * 0.9;
+    return { ...base, tDep: win.tDep, tArr: win.tDep + tof };
+  }
+  const start = shipStart(world, shipId);
+  const t0 = (isError(start) ? world.clock.t : start.tFrom) + 3600;
+  return { ...base, tDep: t0, tArr: t0 + 86_400 };
+}
+
+/** The planet of the moon the ship orbits at the plan start, or null. */
+export function moonPlanet(world: World, shipId: ShipId): Body | null {
+  const start = shipStart(world, shipId);
+  if (isError(start)) return null;
+  const seg = startSegment(start);
+  const parent = seg ? world.system.bodies[seg.parentId] : undefined;
+  const pId = parent?.parentId;
+  if (!pId || pId === world.system.rootId) return null;
+  return world.system.bodies[pId] ?? null;
+}
+
+export const MOON_ORBIT_TEXT = 'Needs an orbit around a moon';
+
+/** Why a tool can't be chosen from Plan ▾ for this ship, or null (S7-21, S8-13). */
+export function menuRefusal(world: World, shipId: ShipId, tool: ToolId): string | null {
+  if (NEEDS_TARGET[tool] && !world.ships[shipId]?.target) return NEEDS_TARGET_TEXT;
+  if (tool === 'return-from-moon' && !moonPlanet(world, shipId)) return MOON_ORBIT_TEXT;
+  return null;
 }

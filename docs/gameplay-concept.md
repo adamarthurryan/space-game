@@ -80,7 +80,7 @@ Progression is structured into four sequential yet overlapping phases, each gate
 - **Objective**: Survey the newly reached star system from the generation ship and identify viable resource targets and safe orbital corridors.
 - **Core Activities**:
   - Launch long-range optical/radar surveys and low-cost probes.
-  - Map orbital mechanics, gravity wells, Lagrange points, and radiation belts.
+  - Map orbital mechanics, gravity wells, and radiation belts.
   - Assay asteroids, comets, and moons for structural metals, volatiles, fissiles, and precious metals.
 - **Gate to Phase 2**: Verified orbital targets (orbits known well enough to plan transfers) and initial delta-v transfer plans within chemical reach.
 

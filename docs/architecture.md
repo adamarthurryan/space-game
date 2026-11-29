@@ -47,19 +47,21 @@ Source layout:
 src/
   math/       vec3.ts, units.ts, roots.ts, rng.ts, pqueue.ts
   orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
-              approach.ts, integrate.ts, lagrange.ts
+              approach.ts, integrate.ts
   sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
               trajectory.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, alarms.ts,
               environment/ (radiation.ts, solar.ts), world.ts
   planning/   types.ts, path.ts, context.ts, burn.ts, basic.ts, plane.ts, hohmann.ts, transfer.ts,
-              tools.ts, rendezvous.ts, lowThrust.ts
+              ejection.ts, aim.ts, lambertTransfer.ts, biElliptic.ts, porkchop.ts, tools.ts,
+              rendezvous.ts, lowThrust.ts
   knowledge/  detection.ts, orbitDetermination.ts, assay.ts, display.ts
   economy/    stockpile.ts, facility.ts, rates.ts, construction.ts, crew.ts, routes.ts
   game/       actions.ts, progression.ts, scenario.ts, rules.ts
   gen/        realSystem.ts, fictionalSystem.ts, composition.ts, scenario.ts
   content/    types.ts, registry.ts, resources.ts, designs.ts, recipes.ts, structures.ts,
               modules/ (one file per module type)
-  store/      useWorld.ts, useView.ts, mapFilters.ts, shown.ts, toolDraft.ts, jobs.ts, jobWorker.ts
+  store/      useWorld.ts, useView.ts, mapFilters.ts, shown.ts, toolDraft.ts, jobs.ts, jobProtocol.ts,
+              jobTable.ts, jobWorker.ts, porkchop.ts
   render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
               precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts,
               trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
@@ -76,10 +78,9 @@ src/
 ## Threads
 
 - **The sim runs on the main thread.** The world is a single plain object. The clock advances it once per frame, before rendering. The renderer's frame stages read positions from it directly; React panels re-render from a world version counter (see [State management and persistence](#state-management-and-persistence)). Interactive work, such as recomputing the active ship's trajectory while a node is dragged, is a direct function call with no thread round trip.
-- **Heavy, pure computations run as jobs in a Web Worker.** `store/jobs.ts` sends a named job and its plain-data arguments to `store/jobWorker.ts`, which calls the matching pure function from `orbital/` or `planning/`, and returns the result as a promise. Large jobs are split into chunks so they can report progress and be cancelled. Jobs:
-  - the porkchop grid (one Lambert solve per cell);
-  - batch Lambert sweeps for transfer windows;
-  - later, if profiling shows the need: batch trajectory recomputation and closest-approach searches.
+- **Heavy, pure computations run as jobs in a Web Worker** (decision S8-19). `store/jobs.ts` `runJob(name, args, { onProgress, signal })` sends a named job and its plain-data arguments to the module worker `store/jobWorker.ts`, and resolves with the result. A job in `store/jobTable.ts` is three pure functions from `orbital/` or `planning/`: how many chunks, one chunk, and the merge (`store/jobProtocol.ts`). The worker posts each chunk's result (typed arrays transferred, not copied), so the caller sees progress, and an aborted signal stops the job between chunks. One worker runs one job at a time. Where there is no `Worker` (tests), the same handler runs in process. Jobs:
+  - the porkchop grid (one Lambert solve per cell, 8 departure rows per chunk);
+  - later, if profiling shows the need: batch Lambert sweeps, batch trajectory recomputation and closest-approach searches.
 - **Moving the whole sim to a worker** stays possible, because world state is plain data and the sim has no rendering dependencies. Do it only if profiling at scale (milestone 1, sprint 10, and again with the economy in milestone 3) shows frame drops from sim work.
 
 ## Content files
@@ -209,8 +210,9 @@ export const engines = [
 - **Orbits on rails:** a body's orbit is a set of **mean elements**: elliptic elements at `t = 0`, a mean motion `n` and optional linear rates for `a`, `e`, `i`, `Ω` and `ω`, relative to a reference plane given by its pole (the ecliptic if absent). The state at `t` comes from the elements at `t` through Kepler's equation (Newton's method). Its velocity uses `μ_eff = n²a³` plus the rates' contributions, so it is the derivative of the position (decisions 58, 59).
 - **Position at `t`:** world position = the sum up the tree. A state is moved between body frames through their **lowest common ancestor**, so Earth ↔ Moon never touches heliocentric magnitudes. There is no n-body perturbation (decision 64).
 - **Ship orbits** are propagated with universal variables, for any conic (decision 65). `orbital/elements.ts` converts between state vectors and elements that use the semi-latus rectum and the true anomaly, so one type covers ellipses, parabolas and hyperbolas (decision 66).
-- **Lagrange points** (`orbital/lagrange.ts`) are computed geometrically per star–planet and planet–moon pair. An object "at an L-point" is placed on rails at that position, with station-keeping assumed. Patched conics can't reproduce the dynamics of Lagrange points.
-- **Real-system data** (`gen/realSystem.ts`, for epochs from 3000 BC to 3000 AD): the planets from JPL's "Keplerian Elements for Approximate Positions of the Major Planets", Tables 2a/2b, evaluated at the epoch (decision 56). Earth sits on the Earth–Moon barycentre's orbit, about 4,700 km from the true Earth, and the Moon orbits Earth (decision 57). Moons come from JPL's planetary satellite mean elements, used as given (decision 71). Physical data and spin come from JPL, DE440 and the IAU (decisions 62, 69). The source tables are typed data files in `gen/data/`, transcribed verbatim in their own units (decision 68). A sample of numbered asteroids arrives in sprint 8.
+- **No Lagrange points:** patched conics can't reproduce their dynamics, so an object "at an L-point" on rails would behave in ways that don't match real L-points. They are left out of the game (decision 264). If they return, it would be with a restricted three-body model, not patched-conic rails.
+- **Real-system data** (`gen/realSystem.ts`, for epochs from 3000 BC to 3000 AD): the planets from JPL's "Keplerian Elements for Approximate Positions of the Major Planets", Tables 2a/2b, evaluated at the epoch (decision 56). Earth sits on the Earth–Moon barycentre's orbit, about 4,700 km from the true Earth, and the Moon orbits Earth (decision 57). Moons come from JPL's planetary satellite mean elements, used as given (decision 71). Physical data and spin come from JPL, DE440 and the IAU (decisions 62, 69). The source tables are typed data files in `gen/data/`, transcribed verbatim in their own units (decision 68).
+- **Asteroids** (decisions S8-20 to S8-23): 30 curated asteroids from JPL's Small-Body Database, as bodies of class `'asteroid'` around the Sun (Ceres stays a dwarf planet): osculating elements at their epoch, used as mean elements with no rates; μ from SBDB's GM, else the diameter at 2.0 g/cm³. The major/minor threshold applies as to any body, so the nine largest have SOIs. They are drawn as minor-body markers, with orbit lines only for the focus, the selection, the hovered body and the target (or with the Asteroid orbits layer).
 - **Accuracy is not a goal:** the game needs a plausible solar system, not an ephemeris. Comparisons with Horizons catch implementation errors, and some moons drift from their real positions (decisions 60, 70, 71).
 
 ## Ships, stations and stacks
@@ -320,11 +322,13 @@ Each tool in `planning/` is a pure function `(world, shipId, params) → ToolRes
 
 - **Where a tool starts:** on the path after the plan, from the last enabled, reached node (or now), as "Add node ▾" does, so tools chain (`planning/path.ts`). A burn time is resolved on that path, so a burn after an SOI change is computed around the new parent.
 - **Burns** are computed as Δv vectors in the pre-burn state's parent frame and converted to the node's local orbital frame with the same basis execution uses, so the executed burn is the computed one (`planning/burn.ts`). Inclination, LAN, AN and DN are against the parent's equator (the ecliptic for the Sun).
-- **The tools so far:** Change Pe and Change Ap (a burn along the velocity, solved with Brent), Circularise, Change inclination and Change LAN (`basic.ts`), Match planes with target (`plane.ts`), and Hohmann to target (`hohmann.ts` for the math, `transfer.ts` for the tool): a window search on the target's phase at arrival, for a target orbiting the ship's parent, or by ejection from a parking orbit to a target orbiting the parent's parent, refined on the patched-conic path, with an optional capture node.
+- **The tools so far:** Change Pe and Change Ap (a burn along the velocity, solved with Brent), Circularise, Change inclination and Change LAN (`basic.ts`), Match planes with target (`plane.ts`), Hohmann to target (`hohmann.ts` for the math, `transfer.ts` for the tool): a window search on the target's phase at arrival, for a target orbiting the ship's parent, or by ejection from a parking orbit to a target orbiting the parent's parent, refined on the patched-conic path, with an optional capture node; Intercept at time and the porkchop planner (`lambertTransfer.ts`, `porkchop.ts`), Bi-elliptic (`biElliptic.ts`) and Return from moon (`transfer.ts`).
+- **Lambert transfers** (decisions S8-4 to S8-10): the arc (`orbital/lambert.ts`, Izzo's algorithm) runs from the ship, or for an ejection from its parent body, to an **aim point** at the arrival: the target itself for a ship or a minor body, or for a body with an SOI an offset by the impact parameter giving the chosen arrival periapsis, on the side that makes the arrival prograde. An ejection burn sits at the departure hyperbola's periapsis on the parking orbit (`ejection.ts`), refused when v∞ is too far out of its plane. The burn is then corrected on the patched-conic path by Newton's method on its three components: first to the aim point, then to the B-vector of the arrival hyperbola at SOI entry. With capture, the arrival circularises at the encounter's periapsis, or matches the target's velocity. Hohmann to target aims for an arrival periapsis the same way, by a secant on its burn.
+- **The porkchop grid** is plain data (`porkchopSpec`: the body system, the mover and target as bodies or path segments, the parking orbit, the axes), computed by rows in the job worker; a cell's value is the Δv the ship would spend (the departure or ejection burn, in closed form, plus the capture or velocity match). Picking a cell runs the refined Lambert transfer as the tool's draft.
 - **Rules:** tools don't check game rules such as target knowledge. `game/actions.ts` does, in `previewTool` (the result plus the rule checks, without changing the world) and `applyTool` (reruns the tool against the current world and adds its nodes, all or none).
 - **Drafts:** while a tool's panel is open, its parameters are view state (`useView.toolDraft`); `store/toolDraft.ts` computes the draft's nodes and the ship's trajectory through them, never writing to the world, and the map draws it. It is recomputed when the parameters or the trajectory change, and at most four times a second while only the clock moves.
 
-Supporting math lives in `orbital/` and `planning/`: Hohmann and phase-angle calculations now, a Lambert solver (Izzo's algorithm) and Edelbaum estimates later.
+Supporting math lives in `orbital/` and `planning/`: Hohmann and phase-angle calculations, the bi-elliptic transfer and the Lambert solver (Izzo's algorithm) now, Edelbaum estimates later.
 
 ## Environment
 

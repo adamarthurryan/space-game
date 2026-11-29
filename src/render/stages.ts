@@ -61,6 +61,8 @@ export interface ViewSnapshot {
   trajectoryShips: ReadonlySet<ShipId> | 'all';
   /** The open tool's draft, for the active ship (S7-23 in planning/sprint-7.md); null if none. */
   draft: MapDraft | null;
+  /** The active ship's target, if it is a body (asteroid orbits on demand, S8-22). */
+  targetBodyId: BodyId | null;
 }
 
 /** What the map draws of a draft: the path through the draft nodes, and the nodes. */
