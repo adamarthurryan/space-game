@@ -35,6 +35,7 @@ import {
 import {
   addAlarm as simAddAlarm,
   ALARM_EVENT_TYPES,
+  BODY_EVENT_TYPES,
   deleteAlarm as simDeleteAlarm,
   deleteNodeAlarms,
   MAX_LEAD_TIME,
@@ -46,7 +47,17 @@ import {
   type AlarmTrigger,
 } from '../sim/alarms';
 import { createShip, type OrbitState, type Ship, type ShipId } from '../sim/ship';
-import { notFlyingReason, stackStats } from '../sim/stack';
+import { isMinorBody, proxName, rendezvousAt, type ProxRef } from '../sim/proximity';
+import {
+  dock,
+  isAlive,
+  isDocked,
+  notFlyingReason,
+  setDockArmed as simSetDockArmed,
+  stackRoot,
+  stackStats,
+  undock,
+} from '../sim/stack';
 import { assertNever, computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
 import {
   eventLabel,
@@ -487,6 +498,13 @@ export interface AlarmParams {
   action: AlarmAction;
 }
 
+const EVENT_TYPE_WORDS: Partial<Record<string, string>> = {
+  node: 'node',
+  approach: 'closest-approach',
+  rendezvous: 'rendezvous',
+  dock: 'docking',
+};
+
 /** Why an alarm can't be set as given, or null (S6-12). */
 function alarmError(world: World, p: AlarmParams): string | null {
   const { scope, trigger } = p;
@@ -510,10 +528,19 @@ function alarmError(world: World, p: AlarmParams): string | null {
     case 'event-type': {
       if (!ALARM_EVENT_TYPES.includes(trigger.type)) return `Unknown event type: ${trigger.type}`;
       if (trigger.targetId !== undefined) {
-        if (trigger.type === 'node') return 'A node alarm has no body';
+        if (!BODY_EVENT_TYPES.has(trigger.type)) {
+          return `A ${EVENT_TYPE_WORDS[trigger.type] ?? trigger.type} alarm has no body`;
+        }
         const body = world.system.bodies[trigger.targetId];
         if (!body) return `Unknown body: ${trigger.targetId}`;
         if (!body.major) return `${body.name} is a minor body: it has no SOI`;
+      }
+      if (trigger.withRef !== undefined) {
+        if (trigger.type !== 'rendezvous') return 'Only a rendezvous alarm names an object';
+        const w = trigger.withRef;
+        if (w.kind === 'ship' ? !world.ships[w.id] : !isMinorBody(world.system, w.id)) {
+          return `Unknown ship or minor body: ${w.id}`;
+        }
       }
       return null;
     }
@@ -590,6 +617,14 @@ export function setAlarmForEvent(
     case 'soi-exit':
       trigger = { kind: 'event-type', type: 'soi-exit', targetId: e.parentId, once: true };
       break;
+    case 'approach':
+    case 'dock':
+      trigger = { kind: 'event-type', type: e.kind, once: true };
+      break;
+    case 'rendezvous':
+      trigger = { kind: 'event-type', type: 'rendezvous', once: true };
+      if (e.with) trigger.withRef = { ...e.with };
+      break;
     default:
       return assertNever(e.kind);
   }
@@ -620,6 +655,81 @@ export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): 
   const error = targetRefusal(world, shipId, ref);
   if (error) return fail(error);
   simSetTarget(world, shipId, ref);
+  return ok();
+}
+
+// ---- Docking (S9-1, S9-6, S9-13, S9-14 in planning/sprint-9.md) -----------------------------
+
+/** Why the ship can't dock (or be armed to dock) with ref, or null; ref's existence included. */
+function dockRefusal(world: World, shipId: ShipId, ref: ProxRef): string | null {
+  const ship = world.ships[shipId];
+  if (!ship) return `Unknown ship: ${shipId}`;
+  if (!isAlive(ship)) return `${ship.name} is destroyed`;
+  const reason = notFlyingReason(world, ship);
+  if (reason) return reason.replace(/: undock to plan$/, ': undock first');
+  if (ref.kind === 'ship') {
+    const other = world.ships[ref.id];
+    if (!other) return `Unknown ship: ${ref.id}`;
+    if (!isAlive(other)) return `${other.name} is destroyed`;
+    if (stackRoot(world, ref.id).id === stackRoot(world, shipId).id) {
+      return `${other.name} is in ${ship.name}'s stack`;
+    }
+    return null;
+  }
+  const body = world.system.bodies[ref.id];
+  if (!body) return `Unknown body: ${ref.id}`;
+  if (!isMinorBody(world.system, ref.id)) return `${body.name} is not a minor body`;
+  return null;
+}
+
+/**
+ * Docks the ship with `withRef` now (S9-1): a ship (of another stack) or a minor body, while the
+ * two are in rendezvous. The UI passes the active ship.
+ */
+export function dockWith(world: World, shipId: ShipId, withRef: ProxRef): ActionResult {
+  const error = dockRefusal(world, shipId, withRef);
+  if (error) return fail(error);
+  const now = world.clock.t;
+  if (!rendezvousAt(world, { kind: 'ship', id: shipId }, withRef, now)) {
+    return fail(
+      `${world.ships[shipId]!.name} is not in rendezvous with ${proxName(world, withRef)}`,
+    );
+  }
+  dock(world, shipId, withRef, now);
+  return ok();
+}
+
+/**
+ * Arms the ship to dock with its target at their next rendezvous, or disarms it (S9-6). Arming
+ * needs a ship or minor-body target outside the ship's own stack.
+ */
+export function setDockArmed(world: World, shipId: ShipId, armed: boolean): ActionResult {
+  const ship = world.ships[shipId];
+  if (!ship) return fail(`Unknown ship: ${shipId}`);
+  if (armed) {
+    const target = ship.target;
+    if (!target) return fail(`${ship.name} has no target`);
+    if (target.kind === 'body' && !isMinorBody(world.system, target.id)) {
+      const name = world.system.bodies[target.id]?.name ?? target.id;
+      return fail(`${name} is not a ship or a minor body: it can't be docked with`);
+    }
+    const error = dockRefusal(world, shipId, target);
+    if (error) return fail(error);
+  }
+  simSetDockArmed(world, shipId, armed);
+  return ok();
+}
+
+/**
+ * Undocks the ship now (S9-13, S9-14): a member leaves its stack, a root leaves its members, and
+ * an anchored root takes its stack off the body. No impulse. The UI passes the active ship.
+ */
+export function undockShip(world: World, shipId: ShipId): ActionResult {
+  const ship = world.ships[shipId];
+  if (!ship) return fail(`Unknown ship: ${shipId}`);
+  if (!isAlive(ship)) return fail(`${ship.name} is destroyed`);
+  if (!isDocked(world, shipId)) return fail(`${ship.name} is not docked`);
+  undock(world, shipId, world.clock.t);
   return ok();
 }
 

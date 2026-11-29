@@ -11,6 +11,7 @@ import { registerAlarmHandlers } from './alarms';
 import { createEventRegistry, registerProximityHandlers, registerShipHandlers } from './events';
 import type { ManeuverNode } from './maneuver';
 import { createShip, type OrbitState } from './ship';
+import { buildBodySystem, type BodyInput } from './body';
 import { MOON_A, MU_PLANET, moonMeanMotion, syntheticSystem } from './testSystem';
 import { addShip, advanceWorld, createWorld, type World } from './world';
 
@@ -75,4 +76,52 @@ export function runUntilPaused(w: World, limit = 1e5): void {
   w.clock.warpIndex = 7;
   w.clock.paused = false;
   for (let i = 0; i < limit && !w.clock.paused; i++) advanceWorld(w, 1 / 60, reg);
+}
+
+/** A circular, equatorial orbit of radius r around the planet, `phase` rad ahead of +x. */
+export function circular(r: number, phase = 0): OrbitState {
+  const v = Math.sqrt(MU_PLANET / r);
+  return {
+    parentId: 'planet',
+    t: 0,
+    r: vec3(r * Math.cos(phase), r * Math.sin(phase), 0),
+    v: vec3(-v * Math.sin(phase), v * Math.cos(phase), 0),
+  };
+}
+
+/** The radius of `rockWorld`'s minor body's orbit, km. */
+export const ROCK_ORBIT = 7000;
+export const ROCK_RADIUS = 5;
+
+/**
+ * The synthetic system plus `rock`, a 5 km minor body on a circular orbit of radius ROCK_ORBIT
+ * around the planet (sprint 9). No ships.
+ */
+export function rockWorld(): World {
+  const base = syntheticSystem();
+  const inputs: BodyInput[] = Object.values(base.bodies).map((b) => {
+    const { id, name, class: cls, parentId, mu, radius, atmosphereHeight, orbit } = b;
+    const out: BodyInput = { id, name, class: cls, parentId, mu, radius, atmosphereHeight };
+    if (orbit) out.orbit = orbit;
+    return out;
+  });
+  inputs.push({
+    id: 'rock',
+    name: 'Rock',
+    class: 'asteroid',
+    parentId: 'planet',
+    mu: 1e-9,
+    radius: ROCK_RADIUS,
+    atmosphereHeight: 0,
+    orbit: {
+      a: ROCK_ORBIT,
+      e: 0,
+      i: 0,
+      lan: 0,
+      argp: 0,
+      meanAnomaly: 0,
+      meanMotion: Math.sqrt(MU_PLANET / ROCK_ORBIT ** 3),
+    },
+  });
+  return createWorld(buildBodySystem(base.epochJd, inputs), 0);
 }

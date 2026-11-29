@@ -44,21 +44,27 @@ export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): str
 
 /**
  * Sets or clears the ship's target, and updates its approach list (S9-9 in planning/sprint-9.md).
- * Assumes a valid ref (game/actions.ts checks).
+ * A new target (or none) clears the ship's arming (S9-6). Assumes a valid ref (game/actions.ts
+ * checks).
  */
 export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): void {
   const ship = world.ships[shipId];
   if (!ship) return;
+  if (!sameTarget(ship.target, ref)) ship.dockArmed = false;
   ship.target = ref ? { ...ref } : null;
   refreshApproaches(world, shipId);
 }
 
-/** Clears every ship's target that names the ship (on its destruction, S7-2). */
+/**
+ * Clears every ship's target that names the ship (on its destruction, S7-2), and their arming
+ * (S9-6).
+ */
 export function clearTargetsOf(world: World, shipId: ShipId): void {
   let changed: ShipId | null = null;
   for (const s of Object.values(world.ships)) {
     if (s.target?.kind === 'ship' && s.target.id === shipId) {
       s.target = null;
+      s.dockArmed = false;
       changed = s.id;
     }
   }

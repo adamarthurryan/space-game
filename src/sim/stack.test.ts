@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { registry } from '../content/registry';
 import { G0 } from '../math/units';
-import { addTestShip, alarmWorld, escape, leo, node, reg, runUntilPaused } from './alarmTestKit';
+import {
+  addTestShip,
+  alarmWorld,
+  circular,
+  escape,
+  leo,
+  node,
+  reg,
+  rockWorld,
+  ROCK_RADIUS,
+  runUntilPaused,
+} from './alarmTestKit';
+import { addAlarm } from './alarms';
 import { bodyLocalState } from './body';
+import { pairOf, rendezvousAt, rendezvousWith, type ProxRef } from './proximity';
 import { burnPropellant, planBudget } from './maneuver';
 import { shipStats, type ShipId } from './ship';
 import {
+  dock,
   isAlive,
   isFlying,
   notFlyingReason,
@@ -13,10 +27,11 @@ import {
   stackMembers,
   stackRoot,
   stackStats,
+  undock,
 } from './stack';
-import { targetPoint, targetRefusal } from './target';
+import { setTarget, targetPoint, targetRefusal } from './target';
 import { advanceWorld, refreshShip, shipBodyAt, shipPointAt, type World } from './world';
-import { vec3 } from '../math/vec3';
+import { norm, vec3 } from '../math/vec3';
 
 /** Docks `member` to `root` by setting the fields (docking itself comes in step 4). Test-only. */
 function joinStack(w: World, rootId: ShipId, memberId: ShipId, order: number): void {
@@ -207,5 +222,301 @@ describe('placing stacks (S9-14, S9-15)', () => {
     w.ships['ship-1']!.status = 'destroyed';
     refreshShip(w, 'ship-1');
     expect(shipPointAt(w, 'ship-1', 0)).toBeNull();
+  });
+});
+
+// ---- Docking and undocking (step 4) -----------------------------------------------------------
+
+const shipRef = (id: ShipId): ProxRef => ({ kind: 'ship', id });
+const rockRef: ProxRef = { kind: 'body', id: 'rock' };
+
+/** The ship's state at t as plain numbers. */
+const stateAt = (w: World, id: ShipId, t: number) => {
+  const p = shipPointAt(w, id, t)!;
+  return { parentId: p.parentId, r: { ...p.state.r }, v: { ...p.state.v } };
+};
+
+describe('dock (S9-11, test 10)', () => {
+  it('builds flat stacks, and re-roots when docking to a member', () => {
+    const w = alarmWorld([{ orbit: leo }, { orbit: leo }, { orbit: leo }]);
+    dock(w, 'ship-1', shipRef('ship-2'), 0);
+    expect(w.ships['ship-2']!.dockedTo).toBe('ship-1');
+    expect(w.ships['ship-2']!.status).toBe('docked');
+    // ship-3 docks with ship-2, a member: the root and its members join, and ship-3 roots them.
+    dock(w, 'ship-3', shipRef('ship-2'), 0);
+    expect(w.ships['ship-1']!.dockedTo).toBe('ship-3');
+    expect(w.ships['ship-1']!.status).toBe('docked');
+    expect(w.ships['ship-2']!.dockedTo).toBe('ship-3');
+    expect(stackMembers(w, 'ship-2').map((s) => s.id)).toEqual(['ship-3', 'ship-1', 'ship-2']);
+    expect(w.derived.trajectories['ship-1']!.segments).toEqual([]);
+  });
+
+  it('joins the other stack after its own members, in order, all flat', () => {
+    const w = alarmWorld([
+      { orbit: leo },
+      { orbit: leo },
+      { orbit: leo },
+      { orbit: leo },
+      { orbit: leo },
+    ]);
+    dock(w, 'ship-1', shipRef('ship-2'), 0);
+    dock(w, 'ship-3', shipRef('ship-4'), 0);
+    dock(w, 'ship-3', shipRef('ship-5'), 0);
+    // ship-1 (root of 1+2) docks with ship-5, a member of 3's stack.
+    dock(w, 'ship-1', shipRef('ship-5'), 0);
+    expect(stackMembers(w, 'ship-1').map((s) => s.id)).toEqual([
+      'ship-1',
+      'ship-2',
+      'ship-3',
+      'ship-4',
+      'ship-5',
+    ]);
+    for (const id of ['ship-2', 'ship-3', 'ship-4', 'ship-5']) {
+      expect(w.ships[id]!.dockedTo).toBe('ship-1');
+      expect(w.ships[id]!.status).toBe('docked');
+      expect(w.derived.trajectories[id]!.segments).toEqual([]);
+    }
+    expect(w.ships['ship-3']!.dockOrder).toBeLessThan(w.ships['ship-4']!.dockOrder);
+  });
+
+  it('takes the mass-weighted state: momentum is conserved', () => {
+    const near = { ...leo, r: vec3(7000.1, 0.2, 0), v: vec3(0.0008, leo.v.y - 0.001, 0.0005) };
+    const w = alarmWorld([{ orbit: leo }, { orbit: near }]);
+    w.ships['ship-2']!.propellant = {}; // a different mass
+    refreshShip(w, 'ship-2');
+    const t = 300;
+    const a = stateAt(w, 'ship-1', t);
+    const b = stateAt(w, 'ship-2', t);
+    const ma = stackStats(w, 'ship-1').totalMass;
+    const mb = stackStats(w, 'ship-2').totalMass;
+    expect(ma).not.toBe(mb);
+    dock(w, 'ship-1', shipRef('ship-2'), t);
+    const o = w.ships['ship-1']!.orbit;
+    expect(o.t).toBe(t);
+    expect(o.parentId).toBe('planet');
+    const m = stackStats(w, 'ship-1').totalMass;
+    expect(m).toBeCloseTo(ma + mb, 6);
+    for (const k of ['x', 'y', 'z'] as const) {
+      const p = ma * a.v[k] + mb * b.v[k];
+      expect(Math.abs(m * o.v[k] - p)).toBeLessThanOrEqual(1e-12 * Math.abs(m * norm(a.v)));
+      const c = (ma * a.r[k] + mb * b.r[k]) / (ma + mb);
+      expect(Math.abs(o.r[k] - c)).toBeLessThan(1e-12 * 7000);
+    }
+    // The trajectory starts there, at the stack's Δv.
+    expect(w.derived.trajectories['ship-1']!.segments[0]!.tStart).toBe(t);
+    expect(w.derived.trajectories['ship-1']!.key).toContain(`|${stackStats(w, 'ship-1').dv}`);
+  });
+
+  it("clears the members' plans and their node alarms, and keeps the root's later nodes", () => {
+    const w = alarmWorld([
+      { orbit: leo, plan: [node('node-1', 200, 0.001), node('node-2', 3000, 0.001)] },
+      { orbit: leo, plan: [node('node-3', 2000, 0.001)] },
+    ]);
+    const alarm = (shipId: ShipId, itemId: string) =>
+      addAlarm(w, {
+        scope: { kind: 'ship', shipId },
+        trigger: { kind: 'plan-item', itemId },
+        leadTime: 0,
+        action: 'pause',
+        enabled: true,
+      });
+    const a1 = alarm('ship-1', 'node-1');
+    const a2 = alarm('ship-1', 'node-2');
+    const a3 = alarm('ship-2', 'node-3');
+    w.ships['ship-2']!.dockArmed = true;
+    dock(w, 'ship-1', shipRef('ship-2'), 1000);
+    expect(w.ships['ship-1']!.plan.map((n) => n.id)).toEqual(['node-2']);
+    expect(w.ships['ship-2']!.plan).toEqual([]);
+    expect(w.ships['ship-2']!.dockArmed).toBe(false);
+    expect(Object.keys(w.alarms)).toEqual([a2]);
+    expect(w.alarms[a1]).toBeUndefined();
+    expect(w.alarms[a3]).toBeUndefined();
+    // The kept node is on the stack's path.
+    const segs = w.derived.trajectories['ship-1']!.segments;
+    expect(segs[0]!.endEvent).toBe('maneuver');
+    expect(segs[0]!.endNodeId).toBe('node-2');
+  });
+});
+
+describe('undock (S9-13, test 12)', () => {
+  function stackOfThree() {
+    const w = alarmWorld([
+      { orbit: leo, plan: [node('node-1', 8000, 0.005)] },
+      { orbit: leo },
+      { orbit: leo },
+    ]);
+    dock(w, 'ship-1', shipRef('ship-2'), 100);
+    dock(w, 'ship-1', shipRef('ship-3'), 200);
+    w.clock.t = 1000;
+    return w;
+  }
+
+  it('a member leaves on the stack state exactly, in rendezvous over the whole span', () => {
+    const w = stackOfThree();
+    const before = stateAt(w, 'ship-1', 1000);
+    w.ships['ship-1']!.dockArmed = true;
+    undock(w, 'ship-2', 1000);
+    const s2 = w.ships['ship-2']!;
+    expect(s2.status).toBe('coasting');
+    expect(s2.dockedTo).toBeNull();
+    expect(s2.plan).toEqual([]);
+    expect(w.ships['ship-1']!.dockArmed).toBe(false);
+    expect({ parentId: s2.orbit.parentId, r: s2.orbit.r, v: s2.orbit.v }).toEqual(before);
+    expect(w.ships['ship-1']!.orbit).toEqual(s2.orbit);
+    expect(stateAt(w, 'ship-2', 1000)).toEqual(before);
+    expect(stackMembers(w, 'ship-1').map((s) => s.id)).toEqual(['ship-1', 'ship-3']);
+    // In rendezvous at once, until ship-1's node.
+    const pair = pairOf(w, shipRef('ship-1'), shipRef('ship-2'))!;
+    expect(pair.rendezvous).toHaveLength(1);
+    expect(pair.rendezvous[0]!.tStart).toBe(1000);
+    expect(pair.rendezvous[0]!.startsInside).toBe(true);
+    expect(pair.rendezvous[0]!.tEnd).toBeCloseTo(8000, 6);
+    expect(rendezvousWith(w, 'ship-2', 1000)).toEqual([shipRef('ship-1')]);
+  });
+
+  it('identical paths stay in rendezvous over the whole span; a burn ends it at its time', () => {
+    const w = stackOfThree();
+    w.ships['ship-1']!.plan = [];
+    refreshShip(w, 'ship-1');
+    undock(w, 'ship-3', 1000);
+    const pair = pairOf(w, shipRef('ship-1'), shipRef('ship-3'))!;
+    expect(pair.minima).toEqual([]);
+    expect(pair.rendezvous).toEqual([
+      { tStart: 1000, tEnd: pair.searchedTo, parentId: 'planet', startsInside: true },
+    ]);
+    w.ships['ship-3']!.plan = [node('node-9', 4000, 0.005)];
+    refreshShip(w, 'ship-3');
+    const after = pairOf(w, shipRef('ship-1'), shipRef('ship-3'))!;
+    expect(after.rendezvous[0]!.tEnd).toBeCloseTo(4000, 6);
+    expect(rendezvousAt(w, shipRef('ship-1'), shipRef('ship-3'), 4001)).toBeNull();
+  });
+
+  it('the root leaves with its plan; the first member to dock roots the rest', () => {
+    const w = stackOfThree();
+    undock(w, 'ship-1', 1000);
+    const s1 = w.ships['ship-1']!;
+    expect(s1.status).toBe('coasting');
+    expect(s1.plan.map((n) => n.id)).toEqual(['node-1']);
+    const s2 = w.ships['ship-2']!;
+    expect(s2.status).toBe('coasting');
+    expect(s2.dockedTo).toBeNull();
+    expect(s2.dockOrder).toBe(0);
+    expect(s2.plan).toEqual([]);
+    expect(w.ships['ship-3']!.dockedTo).toBe('ship-2');
+    expect(stackMembers(w, 'ship-3').map((s) => s.id)).toEqual(['ship-2', 'ship-3']);
+    expect(s2.orbit).toEqual(s1.orbit);
+    expect(stackStats(w, 'ship-2').members).toBe(1);
+    expect(rendezvousAt(w, shipRef('ship-1'), shipRef('ship-2'), 1000)).not.toBeNull();
+  });
+});
+
+describe('anchoring (S9-14, test 13)', () => {
+  /** A ship 1 km above the rock's surface, at rest relative to it. */
+  function nearRock(w: World): ShipId {
+    const r = bodyLocalState(w.system, 'rock', 0);
+    return addTestShip(w, {
+      parentId: 'planet',
+      t: 0,
+      r: vec3(r.r.x + ROCK_RADIUS + 0.3, r.r.y, r.r.z),
+      v: { ...r.v },
+    });
+  }
+
+  it('anchors to the body, on its rails, with no plan', () => {
+    const w = rockWorld();
+    const id = nearRock(w);
+    w.ships[id]!.plan = [node('node-1', 5000, 0.01)];
+    refreshShip(w, id);
+    dock(w, id, rockRef, 100);
+    const s = w.ships[id]!;
+    expect(s.status).toBe('anchored');
+    expect(s.anchoredTo).toBe('rock');
+    expect(s.plan).toEqual([]);
+    expect(w.derived.trajectories[id]!.segments).toEqual([]);
+    for (const t of [100, 5000, 1e6]) {
+      const body = bodyLocalState(w.system, 'rock', t);
+      const p = shipPointAt(w, id, t)!;
+      expect(p.parentId).toBe('planet');
+      for (const k of ['x', 'y', 'z'] as const) {
+        expect(Math.abs(p.state.r[k] - body.r[k])).toBeLessThan(1e-9);
+      }
+    }
+  });
+
+  it('undocking from the body coasts the stack on its state, in rendezvous with it', () => {
+    const w = rockWorld();
+    const id = nearRock(w);
+    const m = nearRock(w);
+    dock(w, id, shipRef(m), 0);
+    dock(w, id, rockRef, 100);
+    w.clock.t = 2000;
+    undock(w, id, 2000);
+    const s = w.ships[id]!;
+    expect(s.status).toBe('coasting');
+    expect(s.anchoredTo).toBeNull();
+    expect(w.ships[m]!.dockedTo).toBe(id);
+    const body = bodyLocalState(w.system, 'rock', 2000);
+    expect(s.orbit.r).toEqual(body.r);
+    expect(s.orbit.v).toEqual(body.v);
+    expect(rendezvousAt(w, shipRef(id), rockRef, 2000)).not.toBeNull();
+    expect(rendezvousWith(w, id, 2000)).toEqual([rockRef]);
+  });
+
+  it('a member undocking from an anchored stack leaves it anchored', () => {
+    const w = rockWorld();
+    const id = nearRock(w);
+    const m = nearRock(w);
+    dock(w, id, shipRef(m), 0);
+    dock(w, id, rockRef, 0);
+    undock(w, m, 0);
+    expect(w.ships[id]!.status).toBe('anchored');
+    expect(w.ships[m]!.status).toBe('coasting');
+    expect(rendezvousAt(w, shipRef(m), shipRef(id), 0)).not.toBeNull();
+    expect(rendezvousAt(w, shipRef(m), rockRef, 0)).not.toBeNull();
+  });
+
+  it('docking into an anchored stack keeps it anchored, under the new root', () => {
+    const w = rockWorld();
+    const a = nearRock(w);
+    const b = nearRock(w);
+    dock(w, a, rockRef, 0);
+    w.ships[b]!.plan = [node('node-1', 5000, 0.01)];
+    refreshShip(w, b);
+    dock(w, b, shipRef(a), 0);
+    expect(w.ships[b]!.status).toBe('anchored');
+    expect(w.ships[b]!.anchoredTo).toBe('rock');
+    expect(w.ships[b]!.plan).toEqual([]);
+    expect(w.ships[a]!.status).toBe('docked');
+    expect(w.ships[a]!.anchoredTo).toBeNull();
+    expect(w.ships[a]!.dockedTo).toBe(b);
+    expect(shipPointAt(w, a, 100)).toEqual(shipPointAt(w, b, 100));
+  });
+});
+
+describe('stacks and other ships (test 14)', () => {
+  it('the impact of a docked stack destroys every member', () => {
+    const fall = { parentId: 'planet', t: 0, r: vec3(7000, 0, 0), v: vec3(0, 1, 0) };
+    const w = alarmWorld([{ orbit: fall }, { orbit: fall }, { orbit: fall }]);
+    dock(w, 'ship-1', shipRef('ship-2'), 0);
+    dock(w, 'ship-1', shipRef('ship-3'), 0);
+    w.clock.pauseOn = { node: false, 'soi-change': false, impact: true };
+    runUntilPaused(w, 2000);
+    for (const id of ['ship-1', 'ship-2', 'ship-3']) {
+      expect(w.ships[id]!.status).toBe('destroyed');
+    }
+  });
+
+  it('a target naming a member resolves to the root, for approaches and arming', () => {
+    const w = alarmWorld([
+      { orbit: circular(7000) },
+      { orbit: circular(7000) },
+      { orbit: circular(7002, 0.02) },
+    ]);
+    dock(w, 'ship-1', shipRef('ship-2'), 0);
+    setTarget(w, 'ship-3', { kind: 'ship', id: 'ship-2' });
+    const viaMember = w.derived.approaches['ship-3']!;
+    setTarget(w, 'ship-3', { kind: 'ship', id: 'ship-1' });
+    expect(w.derived.approaches['ship-3']).toEqual(viaMember);
+    expect(viaMember.length).toBeGreaterThan(0);
   });
 });

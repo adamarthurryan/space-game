@@ -10,6 +10,7 @@ import {
   type AlarmEventType,
   type AlarmTrigger,
 } from '../../sim/alarms';
+import { proxName } from '../../sim/proximity';
 import { assertNever } from '../../sim/trajectory';
 import type { ShipId } from '../../sim/ship';
 import type { World } from '../../sim/world';
@@ -39,6 +40,9 @@ export const EVENT_TYPE_NAMES: Record<AlarmEventType, string> = {
   'soi-enter': 'SOI entry',
   'soi-exit': 'SOI exit',
   impact: 'Impact',
+  approach: 'Closest approach',
+  rendezvous: 'Rendezvous',
+  dock: 'Docking',
 };
 
 export const ACTION_NAMES: Record<AlarmAction, string> = {
@@ -56,6 +60,7 @@ export function triggerText(world: World, t: AlarmTrigger): string {
       return `At ${formatDate(calendarFromJd(jdFromSimTime(world.system.epochJd, t.t)))}`;
     case 'event-type': {
       const name = EVENT_TYPE_NAMES[t.type];
+      if (t.withRef) return `${name} with ${proxName(world, t.withRef)}`;
       if (!t.targetId) return name;
       const prep =
         t.type === 'soi-enter'

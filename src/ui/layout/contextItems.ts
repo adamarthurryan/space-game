@@ -73,6 +73,13 @@ export function eventTrigger(e: UpcomingEvent): AlarmTrigger {
       return e.bodyId
         ? { kind: 'event-type', type: e.kind, targetId: e.bodyId, once: true }
         : { kind: 'event-type', type: e.kind, once: true };
+    case 'approach':
+    case 'dock':
+      return { kind: 'event-type', type: e.kind, once: true };
+    case 'rendezvous':
+      return e.with
+        ? { kind: 'event-type', type: 'rendezvous', withRef: { ...e.with }, once: true }
+        : { kind: 'event-type', type: 'rendezvous', once: true };
     default:
       return assertNever(e.kind);
   }

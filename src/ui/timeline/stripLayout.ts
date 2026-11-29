@@ -13,7 +13,7 @@ import { xOf, type StripScale } from './scale';
 export const GLYPH_GAP_PX = 6;
 export const GLYPH_ROWS = 2;
 
-export type GlyphSymbol = '◆' | '◇' | '▲' | '▼' | '✕';
+export type GlyphSymbol = '◆' | '◇' | '▲' | '▼' | '✕' | '◎' | '⊂⊃' | '⊕';
 
 export interface StripGlyph {
   /** Stable across frames. */
@@ -42,6 +42,13 @@ export function glyphFor(e: UpcomingEvent): GlyphSymbol {
       return '▼';
     case 'impact':
       return '✕';
+    // Sprint 9 (S9-24); the rendezvous bar comes with the strip's styling.
+    case 'approach':
+      return '◎';
+    case 'rendezvous':
+      return '⊂⊃';
+    case 'dock':
+      return '⊕';
     default:
       return assertNever(e.kind);
   }

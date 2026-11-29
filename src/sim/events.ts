@@ -14,11 +14,15 @@ import { burnPropellant, type NodeId } from './maneuver';
 import type { ShipId } from './ship';
 import {
   emptyProximity,
+  nextDock,
+  proxKey,
   refreshProximity,
+  rendezvousAt,
   searchExpiredPairs,
+  type ProxRef,
   type RefreshProximityOptions,
 } from './proximity';
-import { isFlying, stackExtraMass, stackMembers, stackStats } from './stack';
+import { dock, isFlying, stackExtraMass, stackMembers, stackStats } from './stack';
 import { clearTargetsOf } from './target';
 import {
   assertNever,
@@ -40,9 +44,12 @@ export type ShipEvent =
 export type ShipEventType = ShipEvent['type'];
 /**
  * Proximity events (S9-7 in planning/sprint-9.md), ranked after ship events at a tie
- * (`PROXIMITY_RANK`): the earliest end of a pair's search span. The `dock` event comes in step 4.
+ * (`PROXIMITY_RANK`): an armed ship's docking at the start of its rendezvous with its target
+ * (stale when the pair's version changed), and the earliest end of a pair's search span.
  */
-export type ProximityEvent = { type: 'proximity-horizon' };
+export type ProximityEvent =
+  | { type: 'dock'; shipId: ShipId; with: ProxRef; pairKey: string; pairVersion: string }
+  | { type: 'proximity-horizon' };
 export { PROXIMITY_RANK } from './proximity';
 export type SimEvent =
   | ShipEvent
@@ -284,10 +291,19 @@ export function registerShipHandlers(reg: EventRegistry): void {
 
 /**
  * The proximity handlers (S9-5, S9-7): the horizon event searches again the pairs whose span
- * ended. Step 4 adds the `dock` event.
+ * ended; the `dock` event docks an armed ship with its target exactly at its time, unless it is
+ * stale (the pair was searched again, or the ship's arming or target changed).
  */
 export function registerProximityHandlers(reg: EventRegistry): void {
   on(reg, 'proximity-horizon', (world) => {
     searchExpiredPairs(world);
+  });
+  on(reg, 'dock', (world, e) => {
+    const plan = nextDock(world, e.shipId);
+    const t = world.clock.t;
+    if (!plan || plan.pair.pairKey !== e.pairKey || plan.pair.version !== e.pairVersion) return;
+    if (proxKey(plan.with) !== proxKey(e.with) || plan.t !== t) return;
+    if (!rendezvousAt(world, { kind: 'ship', id: e.shipId }, e.with, t)) return;
+    dock(world, e.shipId, e.with, t);
   });
 }

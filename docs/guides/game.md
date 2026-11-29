@@ -47,6 +47,13 @@ type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: strin
 
 - **`spawnShip(world, { designId, name?, orbit })`** returns `ActionResult<ShipId>`. It refuses an unknown design or body, a minor body as parent (no SOI), a non-finite state, and a start outside the parent's SOI. The ship gets `ship-<seq>` and, without a name, `<Design> <seq>`.
 
+### Docking (S9-1, S9-6, S9-13, S9-14)
+
+- **`dockWith(world, shipId, withRef)`**: docks now with a ship or a minor body the ship is in rendezvous with. Refuses a destroyed, docked or anchored ship ("… undock first"), a major body, and a ship of its own stack.
+- **`setDockArmed(world, shipId, armed)`**: arming needs a ship or minor-body target outside its own stack, and a flying ship. The sim docks at the next rendezvous (or at once if one is in progress); a new target clears it.
+- **`undockShip(world, shipId)`**: a member, a root with members, or an anchored root; refuses a lone or destroyed ship.
+- As for targets, the UI passes the active ship; the actions check only the sim rules. `setAlarmForEvent` covers approach, rendezvous (with its object as `withRef`) and dock events.
+
 ### Maneuver nodes (S4-1, S4-15 to S4-18)
 
 - **`addNode(world, shipId, { t, dv? })`** returns the new `NodeId` (`node-<n>`, numbered across ships) and keeps the plan sorted.
@@ -71,6 +78,7 @@ Tests run the actions on `createSandboxWorld()` and check both outcomes:
 - `actions.test.ts`: spawning (the new ship gets a trajectory and one queued event) and each refusal leaving the world unchanged; the clock actions.
 - `nodeActions.test.ts`: numbering across ships, sorting, clashes, nodes after an impact, a full plan, re-sorting on edit, nodes about to execute, deletion, `addNodeAt` at each passage kind (including an escape's apoapsis in the Sun's frame), circular-orbit refusals, snapping, and `setPauseOn`.
 - `timeActions.test.ts`: warp to node and to next event, stepping through a trans-lunar injection (before the node, then exactly at the Moon SOI entry), and every refusal.
+- `dockActions.test.ts`: docking, arming and undocking, their refusals, and alarms on the new event types.
 - `lunarFlight.test.ts`: the acceptance test of sprint 4. It flies a trans-lunar injection and a lunar orbit insertion through the actions and checks that they execute as predicted.
 
 ## 5. Recipes

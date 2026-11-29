@@ -17,6 +17,7 @@ import { setWarpIndex } from './clock';
 import { on, type EventRegistry } from './events';
 import type { FleetId } from './fleet';
 import type { NodeId } from './maneuver';
+import type { ProxRef } from './proximity';
 import type { ShipId } from './ship';
 import { isFlying } from './stack';
 import { assertNever } from './trajectory';
@@ -28,20 +29,43 @@ export type AlarmId = string;
 export type AlarmScope =
   { kind: 'ship'; shipId: ShipId } | { kind: 'fleet'; fleetId: FleetId } | { kind: 'global' };
 
-/** What an event-type trigger matches (S6-13); 'soi-change' is an entry or an exit. */
-export type AlarmEventType = 'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact';
+/**
+ * What an event-type trigger matches (S6-13); 'soi-change' is an entry or an exit. 'approach' is
+ * the target's closest approach, 'rendezvous' a rendezvous start with any object (or `withRef`),
+ * and 'dock' an armed docking (S9-8 in planning/sprint-9.md).
+ */
+export type AlarmEventType =
+  'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact' | 'approach' | 'rendezvous' | 'dock';
 export const ALARM_EVENT_TYPES: readonly AlarmEventType[] = [
   'node',
   'soi-change',
   'soi-enter',
   'soi-exit',
   'impact',
+  'approach',
+  'rendezvous',
+  'dock',
 ];
+
+/** The event types that can be narrowed to a body (`targetId`): an SOI or the body hit. */
+export const BODY_EVENT_TYPES: ReadonlySet<AlarmEventType> = new Set<AlarmEventType>([
+  'soi-change',
+  'soi-enter',
+  'soi-exit',
+  'impact',
+]);
 
 export type AlarmTrigger =
   /** A node (ship scope only); an arc's start in milestone 3. */
   | { kind: 'plan-item'; itemId: NodeId }
-  | { kind: 'event-type'; type: AlarmEventType; targetId?: BodyId; once?: boolean }
+  | {
+      kind: 'event-type';
+      type: AlarmEventType;
+      targetId?: BodyId;
+      /** For 'rendezvous': only with this object (a stack root or a minor body), S9-8. */
+      withRef?: ProxRef;
+      once?: boolean;
+    }
   /** A sim time (global scope only). */
   | { kind: 'time'; t: number };
 
@@ -124,6 +148,14 @@ export function triggerMatches(trigger: AlarmTrigger, e: UpcomingEvent): boolean
           return entered || left;
         case 'impact':
           return e.kind === 'impact' && (!target || e.bodyId === target);
+        case 'approach':
+          return e.kind === 'approach';
+        case 'rendezvous': {
+          const w = trigger.withRef;
+          return e.kind === 'rendezvous' && (!w || (e.with?.kind === w.kind && e.with.id === w.id));
+        }
+        case 'dock':
+          return e.kind === 'dock';
         default:
           return assertNever(trigger.type);
       }
