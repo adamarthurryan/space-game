@@ -2,7 +2,7 @@
 
 This expands [sprint 9](milestone-1-sprints.md#sprint-9--rendezvous-and-docking) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the closest-approach design follows [Closest approach and docking detection](../docs/architecture.md#closest-approach-and-docking-detection). It builds on the target model (decisions 224–231), the planning tool contract and the draft (decisions 234–263), Lambert transfers and the porkchop grid (sprint 8, decisions 264–337), the event queue and its ranks (decisions 99–101, 198), and alarms and notifications (decisions 195–201).
 
-**Status:** planned, not started.
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 338–379.
 
 **Goal:** meet and dock with a ship or an asteroid. By the end of the sprint, `orbital/approach.ts` finds closest approaches between two objects in a frame local to the pair, to metre accuracy far from the Sun. The sim predicts **rendezvous**: the intervals when two objects in the same SOI are closer than 500 m with a relative speed under 2 m/s. Rendezvous appear as upcoming events, with alarms the player can set on them, and while one lasts the active ship can **Dock**. A ship can also be **armed to dock** with its target, so the docking happens exactly at the rendezvous's predicted start, even at ×10⁷. Docked ships form a **stack** that propagates as one object with summed mass, flown by the ship that docked. Docking with a minor body **anchors** the ship to it. **Undock** leaves both ships on the same path, still in rendezvous. The active ship's path shows **closest-approach markers** to its target (distance, relative speed, time, and whether it reaches rendezvous), with the target's ghost at the approach. Plan ▾ gains the Rendezvous group: **Match velocity at closest approach**, **Fine-tune closest approach** and **Intercept target**.
 
@@ -363,3 +363,26 @@ The user's answers to the first draft's open questions:
 ## Open questions
 
 None at the time of writing.
+
+## Implementation notes
+
+Choices made while building, beyond the decisions above. S9-1 to S9-25 are decisions 338–362 in [decisions.md](../docs/decisions.md); these are 363–379.
+
+1. **A curvilinear HCW reference.** The approach tests compare with HCW in curvilinear coordinates (radius, arc along, arc across). The Cartesian form puts a 2 km along-track offset ρ²/2R off the orbit (0.3 m in LEO) and drifts by metres an orbit, so it can't be the 0.1 m reference. At 1 AU and 5 AU the minima agree to micrometres and milliseconds over 20 days; in LEO to a few centimetres. The references are in `orbital/hcwTestKit.ts`, shared with test 21.
+2. **`separationIntervals`** finds the maximum between consecutive minima by golden sections, so each range crossing is one Brent solve, and samples the speed test 16 times per piece inside the range, refined by Brent.
+3. **Pair results** also keep the pair's `minima`, whether it was searched `full` and its `horizon`; `derived.proximity.nextHorizon` is `number | null`.
+4. **Approach-list pairs skip the band filter** and the sieve cut (they are searched in full, S9-9), so distant approaches still have markers.
+5. **Anchored roots pair** like their body: one window for all time, measured from the body's surface, so a ship can meet and dock with an anchored stack (S9-14).
+6. **Arming during a rendezvous docks at once:** the dock event is queued at now.
+7. **Undocking an anchored root** takes the whole stack off the body, coasting on its state, rather than leaving its members anchored.
+8. **Only flying ships dock:** `dockWith` and arming are refused for a docked, anchored or destroyed ship ("… undock first"), and for a target in the ship's own stack.
+9. **Docking with the target clears it,** since it is now in the ship's own stack.
+10. **`ReadoutUnit` `'check'`** (1 or 0, ✓ or ✗) for "Rendezvous after the burn", besides `'m'` and `'m/s'`.
+11. **Fine-tune's first guess** is Lambert over every revolution count the coast allows (up to 3), the cheapest, or no burn at all if that misses by less.
+12. **Intercept target masks arcs through the planet** (`interceptClearance`): in low orbit the cheapest same-SOI M = 0 arc often passes below the surface or the atmosphere. The brute-force comparison of test 18 uses the same mask.
+13. **Draft markers aren't pickable** (only the path's are), and with a draft open both ghosts are drawn: the path's and the draft's.
+14. **Members are nested under their root across fleets:** in the root's group, whatever the member's own fleet, which is kept for when it undocks.
+15. **Dock is hidden in a preview,** since docking happens now.
+16. **The same-SOI refusal** reads "(Tern is around Moon)".
+17. **The "done when" tool chain** (test 20, `game/rendezvous.done.test.ts`). With Capture, Intercept target alone already arrives in rendezvous (a separate case checks it), leaving Fine-tune and Match velocity nothing to do (after a Fine-tune there, Match velocity's next approach is the kink in the separation at the correction's own burn). So the chain is Intercept target without Capture, Fine-tune to 200 m ten minutes after the departure, then Match velocity at that approach. From 300 km behind Kestrel the armed docking at ×10⁷ happens at the predicted time to the bit, on the mass-weighted state (to 1e-9 km and 1e-12 km/s). The Bennu case (20,000 km behind it and 2 m/s slower) uses the same chain with Match velocity at the closest approach, because the 14-month transfer's correction leaves a 6,000 km pass half-way that "next" would pick; the stack anchors to Bennu at the predicted time.
+18. **Test 21** puts two ships on the HCW pair of test 2 at 1 AU around a lone star and reads the chaser's approach list: the minimum (310 m at 2.4 mm/s, a rendezvous) matches the reference to 6 µm and 6 ms.

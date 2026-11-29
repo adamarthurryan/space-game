@@ -90,8 +90,8 @@ The map is always 3D. There is no separate 2D planning view.
 - Markers, nodes and the gizmo behind a body's disc are drawn faint, without text. The node gizmo shrinks as the planned path after the node gets small on screen (from 60 px arms at 150 px across to 20 px at 37.5 px), and hides below that; zoom in to drag it.
 - **Stations** are drawn as icons, with a type glyph (habitat, refinery, depot, shipyard), on their fixed orbits.
 - **Reference frame:** trajectories are drawn relative to a **reference frame body**, separate from the camera's focus. A transfer to the Moon looks different in Earth-centred and Moon-centred frames. Focusing a body sets the frame to it, and focusing a ship sets it to the ship's parent; for the active ship (focused or just flown) the frame **follows** it into each new SOI. Selecting alone never changes the frame. **Frame ▾** in the map toolbar lists the focus body and its parents, and the selected body, and sets a fixed frame.
-- **Markers** on trajectories: periapsis/apoapsis (Pe/Ap), ascending/descending node, SOI enter/exit, closest approach to the target (with distance and relative speed), entering or leaving a radiation belt, and impact.
-- **Ghost positions:** when the timeline is scrubbed to a future time, every object is drawn at its position at that time. At each SOI entry on the selected or active ship's path, the body entered is drawn where it will be then ("Moon at entry", with its SOI ring). Optional "ghost" markers show where the target will be when the ship arrives.
+- **Markers** on trajectories: periapsis/apoapsis (Pe/Ap), ascending/descending node, SOI enter/exit, closest approaches to a ship or minor-body target (CA 1, CA 2, CA min, with distance, relative speed and ✓ Rendezvous; see [Rendezvous, docking and towing](#rendezvous-docking-and-towing)), entering or leaving a radiation belt, and impact.
+- **Ghost positions:** when the timeline is scrubbed to a future time, every object is drawn at its position at that time. At each SOI entry on the selected or active ship's path, the body entered is drawn where it will be then ("Moon at entry", with its SOI ring). The target's ghost shows where a ship or minor-body target will be at the closest approach.
 
 **Map layers** (toggled in the Filters panel):
 
@@ -121,7 +121,7 @@ The player manages a fleet of ships but **controls one ship at a time**, the **a
   - remaining Δv, cargo fill, and crew dose;
   - its route, if it has one;
   - status icons: alarms set, low propellant, an impact predicted on its trajectory, a dose limit approaching, unsheltered crew during a storm warning.
-- Status filters: **idle**, on route, thrusting, docked, **in trouble**. These help the player find a ship in a long list. (Milestone 1 has All · Idle · In trouble; the others arrive with their systems.) **Idle** means no enabled node ahead; **in trouble** means low propellant (under 10% of tank capacity), an impact predicted, or a plan over budget. The top bar's ⚠ n counts ships in trouble and opens this filter.
+- Status filters: **idle**, on route, thrusting, docked, **in trouble**. These help the player find a ship in a long list. (Milestone 1 has All · Idle · In trouble · Docked; the others arrive with their systems. **Docked** lists stack members and anchored roots.) **Idle** means no enabled node ahead; **in trouble** means low propellant (under 10% of tank capacity), an impact predicted, or a plan over budget. The top bar's ⚠ n counts ships in trouble and opens this filter.
 - Each row's status icons: ⏰ (a ship, fleet or node alarm covers it), ⛽ low propellant, ✕ impact predicted, ⚠ plan over budget. The next event reads "Moon SOI in 3 d 4 h" or "Node in 2 h 10 min".
 - The spawn form, the ship inspector's **Fleet** select, and a ship's context menu (**Move to ▸**) also move ships between fleets, without dragging.
 - Clicking a ship, in the list or on the map, selects it; double-clicking also focuses the camera on it. Selecting never changes the active ship: **A**, or the map toolbar's **Fly** button, makes the selected ship active ("Fly Kestrel (A)", then "★ Kestrel"). The Fly button always shows the active ship. **`]` / `[`** cycle to the next or previous ship, **`}` / `{`** within the active ship's fleet, and **I** to the next idle ship, in the Fleets tab's order; cycling activates, selects and focuses the ship. A new ship is selected, not flown.
@@ -154,7 +154,7 @@ The core interaction should be quick, direct, and precise. It always applies to 
 - Transit time, and **the crew's predicted dose** for the planned path. A dose warning appears when the path crosses a radiation belt, or when an unsheltered crew would be exposed during a forecast storm.
 - Power: for solar-electric arcs, the available thrust falls with distance from the star, and the arc shows this.
 - The resulting orbit: Pe, Ap, inclination, period, or the encounter it produces ("Mars encounter, Pe 230 km, in 212 d").
-- With a target set: the closest approach to the target (distance, relative speed, time), and whether it meets the docking criteria.
+- With a target set: the closest approach to the target (distance, relative speed, time), and whether it meets the rendezvous criteria.
 
 **Other actions:** delete, disable (keep the node or arc but ignore it), "warp to node/arc", and snap to the nearest Pe/Ap.
 
@@ -184,15 +184,17 @@ The active ship has a **Plan ▾** menu in the inspector's Plan section, which w
 
 ## Rendezvous, docking and towing
 
-- **Target:** the active ship's target is set from the context menu of a body, minor body, ship or station (on the map, in the System tab or the Fleets tab: **Set as target**, or **Clear target** on the current target), from the **Set as target** button of a body or ship inspector, or with **T** over the hovered object (else the selection; T on the target clears it). It needs an active ship. The ship inspector's **Target** section shows the target's name, distance (and altitude for a body), relative speed (closing or separating) and, for a target orbiting the same body, the phase angle; ✕ clears it. The target is marked on the map with corner ticks in the active ship's colour, and the filters never hide it. The inspector of the target says "◎ Target of ★ Kestrel". Closest-approach markers come with rendezvous (sprint 9).
-- **Rendezvous** is done entirely on the map, using nodes, arcs and the rendezvous tools. There is no close-range docking view. When the active ship and its target are close, the camera can focus on the pair.
-- **Docking is automatic** when the separation is < 500 m and the relative speed is < 2 m/s. This includes anchoring to an asteroid or comet for mining. A notification appears, and the docked objects are shown as one stack in the sidebar, with nested entries.
+- **Target:** the active ship's target is set from the context menu of a body, minor body, ship or station (on the map, in the System tab or the Fleets tab: **Set as target**, or **Clear target** on the current target), from the **Set as target** button of a body or ship inspector, or with **T** over the hovered object (else the selection; T on the target clears it). It needs an active ship. The ship inspector's **Target** section shows the target's name, distance (and altitude for a body), relative speed (closing or separating) and, for a target orbiting the same body, the phase angle; ✕ clears it. The target is marked on the map with corner ticks in the active ship's colour, and the filters never hide it. The inspector of the target says "◎ Target of ★ Kestrel".
+- **Rendezvous** is done entirely on the map, using nodes, arcs and the rendezvous tools (Plan ▾ → Rendezvous). There is no close-range docking view. For a ship or minor-body target, the active ship's path shows **CA 1** and **CA 2**, its next two closest approaches, and **CA min**, the closest in the search span if it is neither: distance (metres below 1 km, from a minor body's surface), relative speed and "in 3 h 12 m", with **✓ Rendezvous** when it meets the criteria (within 500 m, under 2 m/s). The **target's ghost** is drawn where the target will be at CA 1 (or at the marker clicked), as a hollow marker in its style, joined to the ship's point by a thin line. A tool draft has the same markers and ghost on its path. Ships in rendezvous with the active ship have a faint ring.
+- The **Target** section adds the next approach and the closest one, **In rendezvous** with **Dock** while in rendezvous with the target, the **Dock on rendezvous** toggle (arming: dock with the target at the start of the next rendezvous, even at high warp; disabled with the reason for a major body), and **Frame pair** within 1,000 km, which frames the ship and its target together.
+- **Docking is never automatic.** The active ship docks with **Dock** (the Target section, **Dock with ★ Kestrel** in the context menu or inspector of any object it is in rendezvous with, or **D**: the target first, then the nearest), or by arming. No notification follows, since the player asked for it. The docked objects are shown as one stack: members are nested under their root's row in the Fleets tab with 🔗 (⚓ for a root anchored to a minor body), the **Docked** filter lists them, and on the map only the root has a marker and a label, "Kestrel +2".
+- The **Stack** section of a member's inspector lists the root (which flies the stack) and its members in docking order, the total mass, the stack's Δv and acceleration, "Anchored to Bennu" when anchored, and **Undock**. A docked member's Plan section reads "Docked to Kestrel: undock to plan".
 - **Docked actions** (in the inspector of a docked stack):
-  - **Undock**, with a small separation impulse.
+  - **Undock**, for the active ship only ("Fly Tern to undock"), with **no separation impulse**: the ships keep the same path and stay in rendezvous until one burns, so Dock is still offered.
   - **Transfer cargo:** a two-column panel lists both sides' stockpiles. The player sets quantities to move, and sees the transfer time from the pump or crane rate.
   - **Refit**, at a shipyard: opens the ship designer for this ship.
   - **Start or stop mining**, when anchored to a minor body: deploys the rig.
-- **Towing:** a tug docked to a station, a habitat segment or an asteroid flies the combined stack. Its inspector shows the stack's total mass and the resulting Δv and acceleration, so the cost of moving something big is visible before planning.
+- **Towing:** a tug docked to a station, a habitat segment or an asteroid flies the combined stack (the ship that docked flies it). Its inspector shows the stack's total mass and the resulting Δv and acceleration, so the cost of moving something big is visible before planning.
 
 ## Logistics routes
 
@@ -251,7 +253,7 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
 - Play/pause, warp rate steps (×1 … ×10⁷), "warp to next event", and "warp to selected node". A warp-to runs at up to ×10⁷, slows into its stop, and pauses there: **1 minute before a node** (so it can still be edited), or **just after any other event** (so the map shows the new frame). Playing, pausing or changing the warp cancels it.
 - The timeline strip shows upcoming events for **the selected ships, fleets or stations**, as set by the "Show" selector, which defaults to the active ship. Events shown:
   - nodes, and thrust arcs (drawn as bars);
-  - SOI changes, closest approaches, docking, arrivals;
+  - SOI changes, the target's next closest approach (◎), rendezvous with any object (a ⊂⊃ bar from start to end), armed dockings (⊕), arrivals;
   - stockpile limits, construction completion, survey results;
   - solar storms, game events.
 
@@ -268,7 +270,7 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
 
 - **Setting alarms:**
   - On a single event: right-click an event in the timeline strip, a trajectory marker (SOI change, impact), a node glyph, a node in the Plan list, or an upcoming event in the inspector, and choose **Set alarm ▸** and a lead time. A node gets an alarm on that node; any other event an alarm on the next event of its kind at that body ("next SOI entry into the Moon").
-  - On a ship, fleet or station: from its context menu (right-click its row, header or marker) or its inspector's Alarms section, choose "Add alarm…": **When** (node, SOI change, SOI entry, SOI exit, impact; later arc start, closest approach, docking, low propellant, stockpile empty, construction complete, …), the **body** (or any), **only the next one**, a **lead time** (`10 min`, `1h 30m`), and **then** pause or drop to ×1. The alarm list adds alarms at a time.
+  - On a ship, fleet or station: from its context menu (right-click its row, header or marker) or its inspector's Alarms section, choose "Add alarm…": **When** (node, SOI change, SOI entry, SOI exit, impact, closest approach to the target, rendezvous, docking; later arc start, low propellant, stockpile empty, construction complete, …), the **body** (or any; for a rendezvous alarm set on one rendezvous, that object), **only the next one**, a **lead time** (`10 min`, `1h 30m`), and **then** pause or drop to ×1. The alarm list adds alarms at a time.
 - A fleet-wide alarm also applies to ships added to the fleet later.
 - **Default alerts**, on unless turned off: solar storm warnings (listing the crewed ships and stations that are not sheltered), a stockpile about to run out, crew dose near its limit, a predicted impact (an alarm an hour before it, for every ship), and a route stopped.
 - When an alarm fires, time pauses (or warp drops to ×1, depending on the alarm's setting). A notification at the map's top right names the object and event ("⏰ Haulers · Tern: Earth SOI exit in 10 min"), and offers "Go to", which makes that ship active, or selects the station, and focuses the camera on it. Notifications stay until dismissed (×, or Dismiss all).

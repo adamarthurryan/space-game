@@ -181,10 +181,14 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 **Goal:** meet and dock with a ship or an asteroid.
 
-- `orbital/approach.ts`: closest approach in a frame local to the pair (bracket on `r_rel · v_rel`, refine with Brent). Pair pruning: same SOI, overlapping windows, at least one object with a plan or target.
-- Closest-approach markers with distance, relative speed and time, and whether the docking criteria are met. Optional ghost of the target at arrival.
-- `planning/rendezvous.ts`: Match velocity at closest approach, Fine-tune closest approach, Intercept target.
-- `sim/proximity.ts`: docking scheduled as an event ahead of time (< 500 m, < 2 m/s), resolved exactly even at high warp. Stacks propagate as one body with summed mass; nested entries in the sidebar. Anchoring to a minor body. Undock with a small separation impulse.
+Detailed plan and implementation notes: [sprint-9.md](sprint-9.md).
+
+- `orbital/approach.ts`: closest approaches and rendezvous intervals over a relative state in a frame local to the pair (a sieve on `r_rel · v_rel`, refined with Brent), tested against Hill–Clohessy–Wiltshire at 1 AU, 5 AU and LEO.
+- `sim/proximity.ts`: **rendezvous** (within 500 m, from a minor body's surface, at under 2 m/s) between stack roots and minor bodies around the same body, with a radial-band filter, a sieve, search spans moved on by a `proximity-horizon` event, and incremental re-searches when a trajectory changes; approach lists for ship and minor-body targets.
+- **Docking is intentional:** **Dock** while in rendezvous (Target section, context menus, inspectors, `D`), or **arming** (Dock on rendezvous), which docks exactly at the rendezvous's predicted start as a `dock` event, even at ×10⁷. Rendezvous pause or notify only through `approach`, `rendezvous` and `dock` alarms the player sets.
+- `sim/stack.ts`: flat stacks flown by the docking ship at the total mass (mass-weighted state at docking, the root's engines, Δv and acceleration shown in the Stack section), anchoring to minor bodies, and **Undock** (active ship only) with no impulse, leaving both on the same path, in rendezvous. Statuses `'docked'` and `'anchored'`, and `isFlying` / `isAlive` everywhere.
+- `planning/rendezvous.ts`: Match velocity at closest approach, Fine-tune closest approach and Intercept target, in Plan ▾'s Rendezvous group, same SOI only.
+- The map and panels: CA 1, CA 2 and CA min markers with ✓ Rendezvous and the target's ghost (also on drafts), rings around ships in rendezvous with the active ship, the "Kestrel +2" stack label, members nested in the Fleets tab with the Docked filter, the strip's ◎, ⊂⊃ and ⊕, Frame pair, and the Near target spawn preset.
 
 **Done when:** tests show closest-approach accuracy at docking scale between ships millions of kilometres from the Sun, and a docking planned at ×10⁷ warp happens at the predicted time.
 

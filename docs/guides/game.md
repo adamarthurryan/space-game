@@ -79,6 +79,7 @@ Tests run the actions on `createSandboxWorld()` and check both outcomes:
 - `nodeActions.test.ts`: numbering across ships, sorting, clashes, nodes after an impact, a full plan, re-sorting on edit, nodes about to execute, deletion, `addNodeAt` at each passage kind (including an escape's apoapsis in the Sun's frame), circular-orbit refusals, snapping, and `setPauseOn`.
 - `timeActions.test.ts`: warp to node and to next event, stepping through a trans-lunar injection (before the node, then exactly at the Moon SOI entry), and every refusal.
 - `dockActions.test.ts`: docking, arming and undocking, their refusals, and alarms on the new event types.
+- `rendezvous.done.test.ts`: sprint 9's "done when" (plan tests 20 and 21): from 300 km behind Kestrel in LEO, Intercept target, Fine-tune and Match velocity reach a rendezvous, and an armed docking at ×10⁷ happens exactly at the time predicted before warping, on the mass-weighted state; Intercept target with Capture alone arrives in rendezvous; the same three tools from a heliocentric orbit near Bennu anchor the ship there; and the closest approach between two ships at 1 AU, found by `sim/proximity` on their trajectories, matches the HCW reference to micrometres and milliseconds.
 - `lunarFlight.test.ts`: the acceptance test of sprint 4. It flies a trans-lunar injection and a lunar orbit insertion through the actions and checks that they execute as predicted.
 
 ## 5. Recipes
