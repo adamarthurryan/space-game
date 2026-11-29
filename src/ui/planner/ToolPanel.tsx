@@ -130,23 +130,103 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
         </label>
       );
     case 'hohmann':
-      return (
-        <label className={styles['check']}>
-          <input
-            type="checkbox"
-            checked={params.capture}
-            onChange={(e) => set({ ...params, capture: e.target.checked })}
-          />
-          Capture at the target
-        </label>
-      );
+      return <HohmannFields params={params} set={set} />;
     case 'intercept':
       return <InterceptFields params={params} set={set} />;
+    case 'bi-elliptic':
+      return (
+        <>
+          <QuantityField
+            label="Final altitude"
+            value={params.altitude}
+            format={formatDistance}
+            parse={parseDistance}
+            invalidText="Use a distance such as 35786 km"
+            onCommit={(altitude) => (set({ ...params, altitude }), ok())}
+          />
+          <QuantityField
+            label="Intermediate Ap altitude"
+            value={params.apoapsis}
+            format={formatDistance}
+            parse={parseDistance}
+            invalidText="Use a distance such as 100000 km"
+            onCommit={(apoapsis) => (set({ ...params, apoapsis }), ok())}
+          />
+          <WhenField params={params} when={params.when} set={(when) => set({ ...params, when })} />
+          <label className={styles['check']}>
+            <input
+              type="checkbox"
+              checked={params.circularise}
+              onChange={(e) => set({ ...params, circularise: e.target.checked })}
+            />
+            Circularise at the end
+          </label>
+        </>
+      );
+    case 'return-from-moon':
+      return (
+        <>
+          <QuantityField
+            label="Periapsis altitude"
+            value={params.periapsis}
+            format={formatDistance}
+            parse={parseDistance}
+            invalidText="Use a distance such as 300 km"
+            onCommit={(periapsis) => (set({ ...params, periapsis }), ok())}
+          />
+          <label className={styles['check']}>
+            <input
+              type="checkbox"
+              checked={params.capture}
+              onChange={(e) => set({ ...params, capture: e.target.checked })}
+            />
+            Circularise at the periapsis
+          </label>
+        </>
+      );
     default: {
       const never: never = params;
       return never;
     }
   }
+}
+
+/** Hohmann to target's fields: Capture, and the arrival periapsis for a body with an SOI (S8-14). */
+function HohmannFields({
+  params,
+  set,
+}: {
+  params: Extract<ToolParams, { tool: 'hohmann' }>;
+  set: (p: ToolParams) => void;
+}) {
+  const world = useWorld((s) => s.world);
+  const ref = world.ships[useView.getState().toolDraft!.shipId]?.target;
+  return (
+    <>
+      <label className={styles['check']}>
+        <input
+          type="checkbox"
+          checked={params.capture}
+          onChange={(e) => set({ ...params, capture: e.target.checked })}
+        />
+        Capture at the target
+      </label>
+      {ref && hasSoi(world, ref) && (
+        <QuantityField
+          label="Arrival Pe"
+          value={params.periapsis}
+          format={formatDistance}
+          parse={parseDistance}
+          invalidText="Use a distance such as 300 km"
+          onCommit={(v) =>
+            v >= 0
+              ? (set({ ...params, periapsis: v }), null)
+              : 'The periapsis must be above the surface'
+          }
+        />
+      )}
+    </>
+  );
 }
 
 /**

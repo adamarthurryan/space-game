@@ -21,8 +21,19 @@ import { targetName, targetPoint, targetStateIn, phaseAngle, type TargetRef } fr
 import { segmentStateAt, type Segment } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { apsisRadius, rotateAbout, toPlannedNode, unit } from './burn';
-import { draftNodeId, isError, pathWith, shipStart } from './context';
+import {
+  afterNode,
+  draftNodeId,
+  encounterSegment,
+  hasSoi,
+  isError,
+  pathWith,
+  secant,
+  shipStart,
+} from './context';
+import { defaultArrivalAltitude, impactParameter } from './aim';
 import { ejection, hohmann, hohmannPhase, synodicPeriod } from './hohmann';
+import { ejectionBurn } from './ejection';
 import { nodePole, startSegment, stateOnPath, type PlanStart } from './path';
 import { targetPlaneNormal } from './plane';
 import { emptyInfo, toolError, type PlannedNode, type ToolInfo, type ToolResult } from './types';
@@ -118,11 +129,6 @@ export function findWindow(
   return null;
 }
 
-/** The first segment after the draft node `nodeId`, and its index. */
-export function afterNode(segments: readonly Segment[], nodeId: string): number {
-  return segments.findIndex((s) => s.endEvent === 'maneuver' && s.endNodeId === nodeId) + 1;
-}
-
 /** Circularising at t on a path: v_circ · (ĥ × r̂) − v. */
 export function circulariseOn(
   world: World,
@@ -154,6 +160,8 @@ export function captureNode(
   const path = pathWith(world, shipId, [departure]);
   const from = afterNode(path, draftNodeId(0));
   if (ref.kind === 'ship') return circulariseOn(world, path, tArr, 'Capture');
+  // A minor body has no SOI to orbit in: the ship arrives at rest beside it (S8-14).
+  if (!hasSoi(world, ref)) return matchVelocityNode(world, shipId, ref, departure, tArr, info);
   for (let i = from; i < path.length; i++) {
     const seg = path[i]!;
     if (seg.endEvent !== 'soi-enter' || seg.endTargetId !== ref.id) continue;
@@ -261,8 +269,40 @@ export function hohmannWindow(world: World, shipId: ShipId): Window | null {
   return isError(h) ? null : windowFrom(h);
 }
 
+/** S8-8 for a ship or a minor body: match its velocity at tArr on the path. */
+export function matchVelocityNode(
+  world: World,
+  shipId: ShipId,
+  ref: TargetRef,
+  departure: PlannedNode,
+  tArr: number,
+  info: ToolInfo,
+): PlannedNode | null {
+  const path = pathWith(world, shipId, [departure]);
+  const at = stateOnPath(world, path, tArr);
+  if (!at) {
+    info.warnings.push('The path ends before the arrival: capture not added');
+    return null;
+  }
+  const tgt = targetStateIn(world, ref, at.parentId, tArr);
+  if (!tgt) return null;
+  const dv = sub(tgt.v, at.state.v);
+  info.readouts.push({ key: 'Relative speed at arrival', value: norm(dv), unit: 'km/s' });
+  return toPlannedNode(world.system, at.parentId, tArr, at.state, dv, 'Match velocity');
+}
+
+/** A departure node as a function of its magnitude, and the magnitude found. */
+interface Departure {
+  nodeFor: (k: number) => PlannedNode;
+  k: number;
+}
+
 /** The S7-15 tool. */
-export function hohmannToTarget(world: World, shipId: ShipId, p: { capture: boolean }): ToolResult {
+export function hohmannToTarget(
+  world: World,
+  shipId: ShipId,
+  p: { capture: boolean; periapsis?: number },
+): ToolResult {
   const h = hohmannSetup(world, shipId);
   if (isError(h)) return toolError(h.error);
   const { ref, start, which, seg, mu, mover, ship, m0, tg0 } = h;
@@ -294,16 +334,59 @@ export function hohmannToTarget(world: World, shipId: ShipId, p: { capture: bool
   const aT = (win.r1 + win.r2) / 2;
   const vt = Math.sqrt(mu * (2 / win.r1 - 1 / aT));
 
-  let departure: PlannedNode;
+  // The arrival periapsis (S8-14): aim the far apsis inside or outside the target's orbit by the
+  // impact parameter, on the side that makes the arrival prograde.
+  const soi = hasSoi(world, ref);
+  const body = soi ? sys.bodies[ref.id]! : null;
+  const rp = body ? body.radius + (p.periapsis ?? defaultArrivalAltitude(body)) : 0;
+  let aimR = win.r2;
+  if (body) {
+    const c = Math.sqrt(mu * (2 / win.r2 - 1 / aT)) - Math.sqrt(mu / win.r2);
+    aimR = win.r2 + Math.sign(c) * impactParameter(body.mu, rp, Math.abs(c));
+  }
+
+  let maker: Departure;
   if (which.kind === 'same-parent') {
     const s = ship(win.tDep);
-    const dv = scale(unit(s.v), vt - norm(s.v));
-    departure = toPlannedNode(sys, P, win.tDep, s, dv, 'Departure');
+    const vHat = unit(s.v);
+    maker = {
+      nodeFor: (k) => toPlannedNode(sys, P, win.tDep, s, scale(vHat, k), 'Departure'),
+      k: vt - norm(s.v),
+    };
+    if (body) {
+      const outward = win.r2 > win.r1;
+      const far = (k: number) => {
+        const path = pathWith(world, shipId, [maker.nodeFor(k)]);
+        const next = path[afterNode(path, draftNodeId(0))];
+        if (!next) return NaN;
+        const r = apsisRadius(mu, { r: next.r0, v: next.v0 }, outward ? 'apoapsis' : 'periapsis');
+        return (Number.isFinite(r) ? r : 1e30) - aimR;
+      };
+      maker.k = secant(far, maker.k, 1e-4, EJECTION_PASSES, 1);
+    }
   } else {
-    const d = ejectionNode(world, shipId, start, seg, mDep, vt, win, info);
+    const d = ejectionDeparture(world, shipId, start, seg, mDep, win.tDep, vt, aimR, info);
     if (isError(d)) return toolError(d.error);
-    departure = d;
+    maker = d;
   }
+  if (body) {
+    // Then the encounter itself: the signed periapsis (+ prograde about the transfer).
+    const signedPe = (k: number) => {
+      const inside = encounterSegment(pathWith(world, shipId, [maker.nodeFor(k)]), ref.id);
+      if (!inside) return NaN;
+      const s0 = { r: inside.r0, v: inside.v0 };
+      const sign = dot(cross(s0.r, s0.v), hDep) >= 0 ? 1 : -1;
+      return sign * apsisRadius(body.mu, s0, 'periapsis') - rp;
+    };
+    maker.k = secant(signedPe, maker.k, 1e-5, EJECTION_PASSES * 2, 1);
+    const miss = signedPe(maker.k);
+    if (Number.isFinite(miss) && Math.abs(miss) > 10) {
+      info.warnings.push(
+        `Encounter Pe ${Math.round(miss + rp - body.radius)} km, not ${Math.round(rp - body.radius)} km: adjust the departure`,
+      );
+    }
+  }
+  const departure = maker.nodeFor(maker.k);
   info.readouts.push(
     { key: 'Departure', value: departure.t, unit: 'date' },
     { key: 'Transfer time', value: win.tof, unit: 's' },
@@ -327,18 +410,20 @@ export function hohmannToTarget(world: World, shipId: ShipId, p: { capture: bool
  * The ejection burn (S7-15): v∞ from the parent's departure on the transfer; the burn point on the
  * parking orbit where the outgoing asymptote points along v∞ (projected into the parking plane),
  * at the passage nearest the departure less the time to the SOI; then the magnitude refined by
- * secant so the path's opposite apsis after the SOI exit is r2.
+ * secant so the path's opposite apsis after the SOI exit is aimR (S8-14: r2 offset for the
+ * arrival periapsis).
  */
-function ejectionNode(
+function ejectionDeparture(
   world: World,
   shipId: ShipId,
   start: PlanStart,
   seg: Segment,
   parentDep: StateVector,
+  tDep: number,
   vt: number,
-  win: Window,
+  aimR: number,
   info: ToolInfo,
-): PlannedNode | { error: string } {
+): Departure | { error: string } {
   const sys = world.system;
   const P = seg.parentId;
   const body = sys.bodies[P]!;
@@ -361,7 +446,7 @@ function ejectionNode(
   // Passages of the burn point: g(t) = the ship's angle past p̂.
   const g = (t: number) => phaseAngle(pHat, segmentStateAt(sys, seg, t).r, hPark);
   const period = 2 * Math.PI * Math.sqrt(rp ** 3 / mu);
-  const want = win.tDep - (Number.isFinite(ej.tToSoi) ? ej.tToSoi : 0);
+  const want = tDep - (Number.isFinite(ej.tToSoi) ? ej.tToSoi : 0);
   const lo = Math.max(start.tFrom + MIN_NODE_LEAD, want - period);
   const hi = Math.min(seg.tEnd, want + period);
   const step = period / 36;
@@ -386,7 +471,7 @@ function ejectionNode(
   const pre = segmentStateAt(sys, seg, tBurn);
   const vHatShip = unit(pre.v);
   const nodeFor = (k: number) => toPlannedNode(sys, P, tBurn, pre, scale(vHatShip, k), 'Departure');
-  const outward = win.r2 > win.r1;
+  const outward = aimR > norm(parentDep.r);
   const centralMu = sys.bodies[body.parentId!]!.mu;
   const miss = (k: number): number => {
     const path = pathWith(world, shipId, [nodeFor(k)]);
@@ -394,14 +479,14 @@ function ejectionNode(
     const out = path.slice(i).find((s) => s.parentId === body.parentId);
     if (!out) return NaN;
     const r = apsisRadius(centralMu, { r: out.r0, v: out.v0 }, outward ? 'apoapsis' : 'periapsis');
-    return (Number.isFinite(r) ? r : 1e30) - win.r2;
+    return (Number.isFinite(r) ? r : 1e30) - aimR;
   };
   let k0 = ej.dv;
   let f0 = miss(k0);
   let k1 = k0 * 1.002;
   let f1 = miss(k1);
   for (let pass = 0; pass < EJECTION_PASSES && Number.isFinite(f0) && Number.isFinite(f1); pass++) {
-    if (Math.abs(f1) < 1e-4 * win.r2 || f1 === f0) break;
+    if (Math.abs(f1) < 1e-4 * aimR || f1 === f0) break;
     const k2 = k1 - (f1 * (k1 - k0)) / (f1 - f0);
     if (!(k2 > 0) || !Number.isFinite(k2)) break;
     [k0, f0, k1, f1] = [k1, f1, k2, miss(k2)];
@@ -409,5 +494,102 @@ function ejectionNode(
   const k =
     Number.isFinite(f1) && Math.abs(f1) <= Math.abs(f0) ? k1 : Number.isFinite(f0) ? k0 : ej.dv;
   info.readouts.push({ key: 'v∞', value: vInf, unit: 'km/s' });
-  return nodeFor(k);
+  return { nodeFor, k };
+}
+
+/**
+ * Return from moon (S8-13): from a near-circular orbit around a moon, a Hohmann from the moon's
+ * orbit radius down to `periapsis` above its planet. v∞ is retrograde against the moon's motion;
+ * the burn is placed as an ejection (S8-6) at the first suitable passage after the plan start,
+ * and its magnitude refined by secant on the periapsis reached after leaving the moon's SOI.
+ * With capture, a node circularises at that periapsis.
+ */
+export function returnFromMoon(
+  world: World,
+  shipId: ShipId,
+  p: { periapsis: number; capture: boolean },
+): ToolResult {
+  if (!Number.isFinite(p.periapsis)) return toolError('The periapsis is not a number');
+  const start = shipStart(world, shipId);
+  if (isError(start)) return toolError(start.error);
+  const seg = startSegment(start);
+  if (!seg) return toolError('That is past the end of the prediction');
+  const sys = world.system;
+  const moon = sys.bodies[seg.parentId]!;
+  const C = moon.parentId;
+  if (C === null || C === sys.rootId)
+    return toolError('Return from moon needs an orbit around a moon');
+  const planet = sys.bodies[C]!;
+  const el = elementsFromState(moon.mu, { r: seg.r0, v: seg.v0 });
+  if (!(el.e < HOHMANN_MAX_E)) {
+    return toolError('Circularise first: Return from moon starts from a near-circular orbit');
+  }
+  const rT = planet.radius + p.periapsis;
+  if (!(rT > planet.radius))
+    return toolError(`The periapsis is below the surface of ${planet.name}`);
+  const t0 = Math.max(start.tFrom, seg.tStart, world.clock.t) + MIN_NODE_LEAD;
+  const muC = planet.mu;
+  const vInfAt = (t: number) => {
+    const m = bodyStateIn(sys, moon.id, C, t);
+    const rm = norm(m.r);
+    if (rT >= rm) return null;
+    const vApo = Math.sqrt(muC * (2 / rm - 2 / (rm + rT)));
+    // The transfer's apoapsis velocity is along the moon's, slower: v∞ points backwards.
+    return sub(scale(unit(m.v), vApo), m.v);
+  };
+  const first = vInfAt(t0);
+  if (!first) return toolError(`The periapsis must be below ${moon.name}'s orbit`);
+  const ej = ejection(moon.mu, norm(seg.r0), norm(first), moon.soiRadius ?? Infinity);
+  const period = 2 * Math.PI * Math.sqrt((el.p / (1 - el.e * el.e)) ** 3 / moon.mu);
+  // The first burn point: leave about half a parking period from now, then once more with v∞
+  // at that time, since the moon turns while the ship escapes.
+  let tLeave = t0 + ej.tToSoi + period / 2;
+  let burn: ReturnType<typeof ejectionBurn> = { error: 'No burn point' };
+  for (let pass = 0; pass < 2; pass++) {
+    const vInf = vInfAt(tLeave)!;
+    burn = ejectionBurn(world, start.segments, moon.id, vInf, tLeave, t0);
+    if (isError(burn)) return toolError(burn.error);
+    tLeave = burn.t + ej.tToSoi;
+  }
+  if (isError(burn)) return toolError(burn.error);
+  const b = burn;
+  const dir = unit(b.dv);
+  const nodeFor = (k: number) =>
+    toPlannedNode(sys, moon.id, b.t, b.pre, scale(dir, k), 'Departure');
+  const perigee = (k: number) => {
+    const path = pathWith(world, shipId, [nodeFor(k)]);
+    const out = path.slice(afterNode(path, draftNodeId(0))).find((s) => s.parentId === C);
+    return out ? apsisRadius(muC, { r: out.r0, v: out.v0 }, 'periapsis') - rT : NaN;
+  };
+  const k = secant(perigee, norm(b.dv), 1e-4, EJECTION_PASSES * 2, 0.5);
+  const departure = nodeFor(k);
+  const info = emptyInfo();
+  const path = pathWith(world, shipId, [departure]);
+  const outIndex = path.findIndex(
+    (s, i) => i >= afterNode(path, draftNodeId(0)) && s.parentId === C,
+  );
+  const out = path[outIndex];
+  if (!out) return toolError(`The path doesn't leave ${moon.name}'s SOI`);
+  const dt = timeToPassage(muC, { r: out.r0, v: out.v0 }, 'periapsis', nodePole(world, C), 0);
+  const tPe = dt === null ? null : out.tStart + dt;
+  info.readouts.push(
+    { key: 'Δv departure', value: Math.abs(k), unit: 'km/s' },
+    {
+      key: 'Periapsis reached',
+      value: apsisRadius(muC, { r: out.r0, v: out.v0 }, 'periapsis') - planet.radius,
+      unit: 'km',
+    },
+  );
+  if (tPe !== null)
+    info.readouts.push({ key: 'Time to periapsis', value: tPe - departure.t, unit: 's' });
+  const nodes = [departure];
+  if (p.capture) {
+    if (tPe === null || tPe > out.tEnd) {
+      info.warnings.push(`The path doesn't reach its periapsis: capture not added`);
+    } else {
+      const cap = circulariseOn(world, path, tPe, 'Capture');
+      if (cap) nodes.push(cap);
+    }
+  }
+  return { ok: true, nodes, info };
 }

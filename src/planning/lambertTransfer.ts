@@ -20,15 +20,24 @@ import { propagate } from '../orbital/propagate';
 import { bodyStateIn, type BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
 import { targetName, targetPoint, targetStateIn, type TargetRef } from '../sim/target';
-import type { Segment } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { aimOffset, bVector, wantedB } from './aim';
 import { toPlannedNode, unit } from './burn';
-import { draftNodeId, isError, pathWith, shipStart } from './context';
+import {
+  afterNode,
+  draftNodeId,
+  encounterSegment,
+  hasSoi,
+  isError,
+  pathWith,
+  shipStart,
+} from './context';
+
+export { hasSoi };
 import { ejectionBurn } from './ejection';
 import { stateOnPath } from './path';
-import { afterNode, captureNode } from './transfer';
-import { emptyInfo, toolError, type PlannedNode, type ToolInfo, type ToolResult } from './types';
+import { captureNode, matchVelocityNode } from './transfer';
+import { emptyInfo, toolError, type PlannedNode, type ToolResult } from './types';
 
 /** Newton passes of the differential correction (S8-9). */
 export const LAMBERT_PASSES = 8;
@@ -75,13 +84,6 @@ export function lambertCase(
       ? `Target a body orbiting ${pName}, or orbiting ${cName} alongside ${pName}`
       : `Target a body orbiting ${pName}`,
   };
-}
-
-/** Whether a target is a body with an SOI, so the arrival is aimed and captured into orbit. */
-export function hasSoi(world: World, ref: TargetRef): boolean {
-  if (ref.kind !== 'body') return false;
-  const b = world.system.bodies[ref.id];
-  return !!b && b.major && b.parentId !== null;
 }
 
 /** The Lambert solution with revs and branch, between r1 and r2, prograde about h. */
@@ -199,16 +201,6 @@ function aimResidual(
   };
 }
 
-/** The segment inside the target's SOI after the departure node, or null. */
-export function encounterSegment(path: readonly Segment[], targetId: BodyId): Segment | null {
-  const from = afterNode(path, draftNodeId(0));
-  for (let i = from; i < path.length - 1; i++) {
-    const s = path[i]!;
-    if (s.endEvent === 'soi-enter' && s.endTargetId === targetId) return path[i + 1]!;
-  }
-  return null;
-}
-
 /**
  * The encounter residual (S8-7): the B-vector of the hyperbola at the target's SOI entry minus
  * the one giving periapsis rp, prograde about hT. The aim point alone misses at the Moon's scale,
@@ -233,28 +225,6 @@ function encounterResidual(
     const prograde = dot(bv.b, want) > 0;
     return sub(bv.b, prograde ? scale(unit(bv.b), norm(want)) : want);
   };
-}
-
-/** S8-8 for a ship or a minor body: match its velocity at tArr on the path. */
-function matchVelocityNode(
-  world: World,
-  shipId: ShipId,
-  ref: TargetRef,
-  departure: PlannedNode,
-  tArr: number,
-  info: ToolInfo,
-): PlannedNode | null {
-  const path = pathWith(world, shipId, [departure]);
-  const at = stateOnPath(world, path, tArr);
-  if (!at) {
-    info.warnings.push('The path ends before the arrival: capture not added');
-    return null;
-  }
-  const tgt = targetStateIn(world, ref, at.parentId, tArr);
-  if (!tgt) return null;
-  const dv = sub(tgt.v, at.state.v);
-  info.readouts.push({ key: 'Relative speed at arrival', value: norm(dv), unit: 'km/s' });
-  return toPlannedNode(world.system, at.parentId, tArr, at.state, dv, 'Match velocity');
 }
 
 /** The S8-4 tool. */

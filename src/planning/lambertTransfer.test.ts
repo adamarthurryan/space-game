@@ -6,7 +6,8 @@ import { MOON_RADIUS, MU_MOON, MU_PLANET, PLANET_RADIUS } from '../sim/testSyste
 import { shipPointAt, type World } from '../sim/world';
 import { bVector, impactParameter, wantedB } from './aim';
 import { pathWith } from './context';
-import { encounterSegment, lambertTransfer, type LambertTransferParams } from './lambertTransfer';
+import { encounterSegment } from './context';
+import { lambertTransfer, type LambertTransferParams } from './lambertTransfer';
 import { hohmannToTarget } from './transfer';
 import { applyResult, circular, orbitAfter, planningWorld } from './testKit';
 import type { PlannedNode } from './types';

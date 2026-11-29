@@ -93,7 +93,7 @@ describe('tool nodes are ordinary nodes (S7-20)', () => {
   it('Hohmann to the Moon: the applied departure meets the Moon, and can be deleted', () => {
     const { w, id } = leoWorld();
     setTarget(w, id, { kind: 'body', id: 'moon' });
-    const r = applyTool(w, id, { tool: 'hohmann', capture: true });
+    const r = applyTool(w, id, { tool: 'hohmann', capture: true, periapsis: 300 });
     if (!r.ok) throw new Error(r.error);
     const segs = w.derived.trajectories[id]!.segments;
     expect(segs.some((s) => s.endEvent === 'soi-enter' && s.endTargetId === 'moon')).toBe(true);

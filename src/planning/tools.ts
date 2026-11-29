@@ -9,7 +9,8 @@ import type { World } from '../sim/world';
 import { changeAp, changeInclination, changeLan, changePe, circularise } from './basic';
 import { matchPlanes } from './plane';
 import { lambertTransfer } from './lambertTransfer';
-import { hohmannToTarget } from './transfer';
+import { biEllipticTool } from './biElliptic';
+import { hohmannToTarget, returnFromMoon } from './transfer';
 import type { ToolId, ToolParams, ToolResult } from './types';
 
 export function runTool(world: World, shipId: ShipId, params: ToolParams): ToolResult {
@@ -30,6 +31,10 @@ export function runTool(world: World, shipId: ShipId, params: ToolParams): ToolR
       return hohmannToTarget(world, shipId, params);
     case 'intercept':
       return lambertTransfer(world, shipId, params);
+    case 'bi-elliptic':
+      return biEllipticTool(world, shipId, params);
+    case 'return-from-moon':
+      return returnFromMoon(world, shipId, params);
     default: {
       const never: never = params;
       return never;
@@ -47,6 +52,8 @@ export const NEEDS_TARGET: Readonly<Record<ToolId, boolean>> = {
   'match-planes': true,
   hohmann: true,
   intercept: true,
+  'bi-elliptic': false,
+  'return-from-moon': false,
 };
 
 export const TOOL_IDS = Object.keys(NEEDS_TARGET) as ToolId[];

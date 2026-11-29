@@ -38,7 +38,10 @@ describe('Plan ▾ (S7-21)', () => {
     }) as HTMLButtonElement;
     expect(hohmann.disabled).toBe(true);
     expect(hohmann.title).toMatch(/Needs a target/);
-    expect(screen.queryByRole('menuitem', { name: /Bi-elliptic|Lambert|Porkchop/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Porkchop/ })).toBeNull();
+    const ret = screen.getByRole('menuitem', { name: 'Return from moon' }) as HTMLButtonElement;
+    expect(ret.disabled).toBe(true);
+    expect(ret.title).toBe('Needs an orbit around a moon');
   });
 });
 

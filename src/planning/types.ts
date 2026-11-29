@@ -32,7 +32,9 @@ export type ToolParams =
   | { tool: 'change-inclination'; inclination: number; when: When }
   | { tool: 'change-lan'; lan: number }
   | { tool: 'match-planes'; at: 'soonest' | 'an' | 'dn' }
-  | { tool: 'hohmann'; capture: boolean }
+  | { tool: 'hohmann'; capture: boolean; periapsis: number }
+  | { tool: 'bi-elliptic'; altitude: number; apoapsis: number; when: When; circularise: boolean }
+  | { tool: 'return-from-moon'; periapsis: number; capture: boolean }
   | {
       tool: 'intercept';
       tDep: number;
