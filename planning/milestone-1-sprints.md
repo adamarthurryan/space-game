@@ -200,6 +200,9 @@ Detailed plan and implementation notes: [sprint-9.md](sprint-9.md).
 - Performance pass with ~100 ships and several hundred minor bodies at ×10⁷: per-frame sim and render cost, trajectory cache hit rate. Decide from the numbers whether trajectory batches or the whole sim should move to the worker.
 - Unit switching (km / AU, m/s / km/s, kg / t), keyboard shortcuts for the frequent actions, and the look-and-feel pass from [interface.md](../docs/interface.md#look-and-feel).
 - A milestone review: update [milestones.md](milestones.md) and [decisions.md](../docs/decisions.md) with what changed during the build.
+- Added from `notes/todos.md` at the user's request: ×1 replaces the pause (alarms, Drop to ×1 on ▾ and warp-to arrivals drop to ×1; the true pause is a game menu that blocks the interface), and the accordion inspector.
+
+- **Detailed plan:** [sprint-10.md](sprint-10.md) (decisions S10-1 to S10-29).
 
 **Done when:** a saved game reloads to an identical state (same trajectories and event times), and the stress scene holds frame rate at maximum warp.
 

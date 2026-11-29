@@ -1,0 +1,386 @@
+# Sprint 10 — Saves, performance and milestone close: detailed plan
+
+This expands [sprint 10](milestone-1-sprints.md#sprint-10--saves-performance-and-milestone-close) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Saves follow [State management and persistence](../docs/architecture.md#state-management-and-persistence), and the clock changes revise [Clock and event queue](../docs/architecture.md#clock-and-event-queue). It builds on the event queue and its ranks (decisions 99–101, 198), warp-to (decisions 138–140), alarms (decisions 195–201), the job worker (S8-19), the proximity search (decisions 338–379) and the look-and-feel notes in [interface.md](../docs/interface.md#look-and-feel).
+
+**Status:** planned.
+
+**Goal:** a sandbox that can be kept, and that holds up at scale. By the end of the sprint, the game is never paused while you play it: **×1 takes the place of the pause**. Every automatic stop (Drop to ×1 on ▾, alarms, warp-to arrivals) drops the warp to ×1, and Space switches between ×1 and the last warp. A **true pause** is the **game menu**, a full-screen overlay that stops the sim and blocks the interface. It holds **saves**: save, save as, load and a save list in IndexedDB, plus an autosave, export and import of a file, and **Ctrl+S**. A saved game reloads to an **identical state**, with the same trajectories, event times and future. A **stress scene** of 100 ships and 500 minor bodies (470 more real asteroids from JPL SBDB) is measured with a headless sim benchmark against budgets and a browser frame-time report. The numbers decide whether any sim work moves to the worker. **Units can be switched** (km / AU, m/s / km/s, kg / t). The keyboard shortcuts come from **one keymap** with a shortcuts sheet. The **look-and-feel pass** includes the **accordion inspector**. The sprint ends with the **milestone review**.
+
+**Out of scope:** finite burns (sprint 11); save migration (saves from another version are refused while the game is in development); cloud or cross-device saves; moving the whole sim to a worker (if the numbers call for it, that becomes a sprint of its own, S10-21); NPC ships (still in `notes/todos.md`); a settings screen beyond units.
+
+## Questions settled before the sprint
+
+The user's answers, asked before the plan was written:
+
+1. **×1 replaces pause** (from `notes/todos.md`; S10-1 to S10-5). The in-game pause goes. Dropping to ×1 takes its place everywhere, including warp-to arrivals, and a true pause is a full-screen overlay that blocks the interface.
+2. **The true pause is the game menu** (S10-5): Resume, saves, Settings, the shortcuts and About.
+3. **Space toggles ×1 and the last warp** (S10-4). Esc, once nothing else is open, opens the game menu.
+4. **The accordion right sidebar** (from `notes/todos.md`; S10-27) is part of the look-and-feel pass.
+5. **The save version is a manual constant** (S10-7), checked by a schema snapshot test.
+6. **The stress scene uses real SBDB asteroids** (S10-16): about 470 more, in normal play too.
+7. **Performance is measured with budgets and a report** (S10-19). A headless sim benchmark has hard budgets. The browser frame-time report has no hard limit, and 60 fps is checked by hand.
+8. **Save extras** were left to this plan (no preference). It includes all four: autosave, export and import, the view state, and Ctrl+S (S10-9, S10-13, S10-14). Each is small.
+
+## Decisions made for this sprint
+
+### Time control: ×1 instead of pause
+
+| #     | Topic                  | Decision |
+| ----- | ---------------------- | -------- |
+| S10-1 | No sim pause           | `Clock.paused` is removed. While the game is in play the clock always runs at a warp step from `WARP_STEPS` (×1 … ×10⁷). The sim stops only while the **game menu** is open (S10-5). That is app state (`useView.menu`), not sim state: the clock stage skips `advanceWorld` while it is set, and the 0.25 s frame cap (`MAX_FRAME_DT`) absorbs the wall time on resume. Preview scrubbing, planning and editing all happen with time running, usually at ×1. |
+| S10-2 | Drop to ×1             | `Clock.pauseOn` becomes **`dropOn`** (same keys: `node`, `soi-change`, `impact`), and Pause on ▾ becomes **Drop to ×1 on ▾**. A handler for a ticked event, a firing alarm or a warp-to arrival **drops** the warp: `warpIndex = 0`, and the frame ends at that event's time, as the alarm warp drop does now (decision 199). `AdvanceResult.pause` and `arrived` become `dropped: 'event' \| 'alarm' \| 'arrival' \| null`. A warp-to arriving at its stop clears `warpTo` and leaves the clock at ×1 exactly at the stop. So Warp to node arrives 60 s before the node, and the node executes a minute later unless the player warps. `WARP_TO_NODE_LEAD` is unchanged. |
+| S10-3 | Alarms                 | `Alarm.action` is removed. Every alarm drops to ×1 and adds its notification. The alarm form loses its Pause / Drop warp choice. The default impact alarm (1 h before, global) drops to ×1. |
+| S10-4 | Space and the ×1 button | `Clock.resumeWarpIndex` (sim state, saved) is the warp to go back to. **Space** (and the timeline's ×1 button, which replaces play/pause): above ×1 it stores the index and drops to ×1. At ×1 it returns to `resumeWarpIndex`, or ×10 if that is 0. A drop to ×1 (S10-2) also stores the index it dropped from, so after an alarm a single Space resumes the warp. `,` and `.` step the warp as now. Changing the warp cancels a warp-to (decision 139). |
+| S10-5 | The game menu          | The **true pause**. It opens with **Esc** once the Esc chain has nothing left to close (tool, then preview, then selection, decision S7-22), and with the top bar's ≡. It closes with Esc or Resume. It is a full-screen overlay over the app root, which is made `inert` so nothing behind it can be clicked, focused or reached by key handlers, apart from the menu's own keys. The map keeps drawing the frozen world. It holds **Resume**; **Save**, **Save as…**, the **save list** (Load, Delete, Export) and **Import…**; **New game ▾** (Sandbox, Stress test); **Settings** (units, S10-22); **Keyboard shortcuts** (S10-24); **About and credits** (moved from ≡, S8b-1). Loading or starting a game leaves the menu open, so nothing moves until Resume. |
+
+### Saves
+
+| #      | Topic              | Decision |
+| ------ | ------------------ | -------- |
+| S10-6  | The file           | `SaveFile = { version: SAVE_VERSION; seed: number; scenarioParams: ScenarioParams; world: SavedWorld; view: ViewHint \| null }` (architecture.md). `SavedWorld` is `World` without `derived`, including the bodies (nothing is regenerated on load). `ScenarioParams = { kind: 'sandbox'; epochJd } \| { kind: 'stress'; ships; seed }`, made by `gen/scenario.ts` and kept by `useWorld` beside the world, because the sim doesn't need them. The sandbox's seed is 0. `game/save.ts` holds `toSave` and `fromSave` (pure). The browser storage is in `store/`. |
+| S10-7  | The version        | `SAVE_VERSION = 1` in `game/save.ts`, bumped by hand whenever the saved shape changes. `game/save.schema.test.ts` builds a **kitchen-sink world**: the sandbox plus a docked stack, an anchored root, a destroyed ship, alarms with every trigger kind, notifications, a target, an armed ship and a warp-to in progress. The test walks the world into a **shape description** (keys and value kinds, recursively; records keyed by ID collapsed to one entry; array elements merged) and compares it with `game/save.schema.json`, which records the version too. A mismatch fails with "The saved world's shape changed: bump SAVE_VERSION and update save.schema.json". The same walk asserts the world is **plain data**: only objects, arrays, finite or infinite numbers, strings, booleans and null. A save with another version is **refused** with "Saved by an older version of the game (save v1, game v2): it can't be loaded", and listed greyed with Delete only. |
+| S10-8  | Encoding           | IndexedDB stores the `SaveFile` by **structured clone**, which keeps −0, ±Infinity and NaN exactly. **Export** writes JSON with a tagged replacer for the values JSON loses (`{"$n":"-0"}`, `"Infinity"`, `"-Infinity"`, `"NaN"`). **Import** revives them, so an exported and re-imported world is bitwise the same. `fromSave` checks the version and the top-level keys, deep-copies the world, attaches `derived = emptyDerived()` and calls `rebuildDerived`. It returns `{ ok: false, reason }` on any failure, leaving the current world untouched. |
+| S10-9  | What a load restores | The world exactly, the clock included (`t`, the warp, `resumeWarpIndex`, `dropOn`, `warpTo`). It also restores the **view hint**, `ViewHint = { activeShipId, selected, focus, frame, shown, leftTab, camera: { yaw, pitch, distance } }`, skipping any ID that no longer resolves. The preview, the tool draft, the porkchop panel, open popovers and running jobs are cleared, and jobs are aborted. Filters and units are **settings** (localStorage), not part of a save. |
+| S10-10 | "Identical state"  | A reload is identical when, compared with the world it was saved from: every ship's trajectory segments are equal number by number (`Object.is`, so −0 counts); the event queue lists the same `(time, rank, tieKey, event)` in the same order; `upcomingEvents`, `derived.approaches` and the pairs' rendezvous are equal; and after both worlds advance the same frames (×10⁷, 600 frames of 1/60 s, with node executions, a docking and alarms on the way), the two worlds are equal number by number. Two sources of drift in today's code are fixed for this (S10-11, S10-12). |
+| S10-11 | Grid-anchored proximity | Today a pair is searched from `now`, so its sieve samples, its span end and its `proximity-horizon` time depend on when the search ran, and a reload searches from a different `now`. Instead, the sieve samples sit at `w.t0 + k·h`, from the **window's own start**: the later of the two segments' starts, never `now`. The spans are **fixed blocks** of `APPROACH_MAX_STEPS` steps from `w.t0`. A search at `now` starts at the bracket containing `now`, searches to the end of `now`'s block, and keeps the results at or after `now`, with a rendezvous in progress kept as `startsInside`. Results then don't depend on when the search ran, and the horizon event's time is a block end. Cost: at most one extra bracket per search. |
+| S10-12 | Queue tie-break    | Events with the same time and rank run in **insertion** order today, which a rebuild changes. `push` takes a **`tieKey: string`**, compared after the rank and before the insertion number: `ship:<seq>` for ship events, `alarm:<alarmSeq>:<shipSeq>` for alarms, `dock:<shipSeq>` and `horizon` for proximity events. So the order at a tie is fixed by the world, not by history. IDs' numeric parts are zero-padded, so string order is creation order. |
+| S10-13 | Storage            | `store/saveDb.ts`: a `SaveBackend` interface (`list`, `get`, `put`, `delete`) with `indexedDbBackend()` (database `space-game`, object stores `meta` and `files` by save ID, so listing never loads worlds) and `memoryBackend()` for tests (jsdom has no IndexedDB; no new dependency). `SaveMeta = { id, name, version, savedAt (ISO wall time), simT, epochJd, ships, scenario, auto }`. The wall-clock timestamp is taken in `store/`, outside the determinism lint rule. |
+| S10-14 | Autosave and quick save | One **Autosave** slot, overwritten every **5 min** of wall time while the menu is closed and the world version has changed since the last save, and also just before a load or a new game replaces a world with unsaved changes. It sits at the top of the list, marked "auto". **Ctrl+S** (and Save in the menu) overwrites the **current slot**, which is the save last saved or loaded (never the autosave). Without one it opens Save as. A toast confirms: "Saved “Mars run”". IndexedDB failures (quota, private mode) show in the toast and the menu, and never throw into the frame loop. |
+| S10-15 | The save list      | In the game menu: name, sim date, ship count, saved at (relative, "3 min ago"), and the scenario. Load (double-click or the button, with "Unsaved changes will be lost" when the world changed since the last save), Delete (asks to confirm), Export (downloads `<name>.space-save.json`). Save as asks for a name (default "Sandbox 2030-03-14"). Import accepts a `.json` file and adds it to the list without loading it. |
+
+### Performance
+
+| #      | Topic              | Decision |
+| ------ | ------------------ | -------- |
+| S10-16 | More asteroids     | `fetch_sbdb.py` gains a second list from the SBDB query API (`sbdb_query.api`): the 300 largest numbered main-belt asteroids by diameter, the 150 brightest numbered NEAs (lowest H), and 20 Jupiter trojans, without duplicates of the 30 kept from S8-20. That makes **500** in all, written to `gen/data/asteroids.ts` (about 120 KB) and used in normal play. Missing GM is filled as in sprint 8. Rendering stays as now (instanced points, orbit lines on demand, labels at the lowest priority). The System tab's Asteroids group is **collapsed by default**, and its rows are drawn only when expanded, filtered by search. Fetching needs `ssd-api.jpl.nasa.gov` in the build session's network. |
+| S10-17 | The stress scene   | `gen/stressScenario.ts`: `createStressWorld(seed = 1, { ships: 100 })`, seeded through `rng.fork('stress')`, with all 500 asteroids. The ships: 40 in Earth orbit (LEO to GEO, random inclinations, with 6 co-orbital pairs within 50 km, so the proximity search has work); 15 lunar (orbits and transfers); 15 heliocentric transfers (Mars and Venus); 10 at Jupiter; 10 near asteroids (Near target-style); 10 on escape and flyby paths. Half have 1–3 nodes. There are 6 fleets, 3 docked stacks and an anchored one. Alarms: a global SOI change, a fleet rendezvous, and node alarms. It is reachable from New game ▾ → Stress test and from the debug handle. |
+| S10-18 | Instrumentation    | `render/perfStats.ts`: ring buffers (600 frames) of the time per frame stage, timed in `MapRenderer`'s stage loop (clock and sim, body positions, camera, projection, each layer, labels) and the whole frame. Counters per frame come from the sim: events handled, trajectory recomputes and cache hits (`derived.cacheStats`), proximity pair searches (`proximity.stats`), and alarm schedules rebuilt. React commits are counted with `<Profiler>` around the sidebar, the inspector and the timeline. A dev-only **performance overlay** (`ui/dev/PerfOverlay.tsx`, toggled with the backquote key, dev builds only) shows the median and p95 of each. The debug handle exposes `perf()`. |
+| S10-19 | Budgets            | `npm run perf` (Vitest with `vitest.perf.config.ts` over `src/**/*.perf.ts`, not part of `npm test`) runs the stress scene headless at ×10⁷ for 2 sim years in 1/60 s frames. It asserts budgets: `advanceWorld` **median ≤ 4 ms, p95 ≤ 12 ms, max ≤ 50 ms** per frame; `rebuildDerived` (a load) **≤ 1.5 s**; one active-ship node edit (the trajectory and its pair) **≤ 4 ms** median. It prints a table of the time per sim area. `test/smoke/perf.mjs` (in `npm run smoke`) loads the stress scene in headless Chrome, runs 20 s at ×10⁷, and prints the median and p95 frame time and the per-stage times. It fails only on page errors, not on numbers (software rendering is noisy). 60 fps in a real browser is checked by hand. |
+| S10-20 | The fix order      | Cheap main-thread fixes come first, each measured: (a) per-ship `upcomingEvents` and countdown work in the Fleets tab and the strip, memoised by trajectory version; (b) trajectory geometry rebuilt only for ships whose version changed; (c) label overlay DOM work for 600 bodies and ships; (d) the proximity search's Sun-SOI pairs with 500 asteroids (band-filter hit rate; S9's fallback of searching unplanned, untargeted pairs only when one changes); (e) alarm reschedule storms; (f) `visibleSet` and the System tree with 500 rows; (g) per-frame allocations in the layers. |
+| S10-21 | The worker decision | Written up with the numbers in `planning/notes/performance.md`, and logged as a decision. If the sim's p95 at ×10⁷ is still over budget after S10-20, and the cost is in trajectory recomputation or proximity searches, those move to the **job worker** as batch jobs (`store/jobTable.ts`, with the system and the affected ships as plain-data arguments, and results applied at the next frame). **Moving the whole sim** to a worker is not done in this sprint. If the numbers call for it, it is planned as its own sprint, ahead of the economy in milestone 3. If the budgets hold, nothing moves and the note says so. |
+
+### Units
+
+| #      | Topic              | Decision |
+| ------ | ------------------ | -------- |
+| S10-22 | Settings           | `store/settings.ts` (zustand, persisted to localStorage `space-game.settings`, not saved with games): `units: { distance: 'auto' \| 'km' \| 'AU'; speed: 'auto' \| 'm/s' \| 'km/s'; mass: 'auto' \| 'kg' \| 't' }`, plus the inspector's open sections (S10-27). Set in the game menu's Settings as three segmented controls. **Auto** is today's behaviour exactly: km below 10⁷ km and AU above, speeds in km/s from 1 km/s, plan Δv in m/s (S5b-18), and ship masses in t from 10 t. |
+| S10-23 | Formatting         | `ui/format.ts`'s distance, speed, Δv and ship-mass functions take a `UnitPrefs` (default `AUTO_UNITS`, so existing call sites and tests are unchanged until moved). `useFormat()` returns the formatters bound to the current settings and re-renders on a change. The map's labels and markers get the prefs through `ViewSnapshot.units`. **Unchanged:** body masses (scientific kg), close-range readouts below 1 km and 1 m/s (always m and m/s, S9-10), durations, dates and angles. Decision 182 holds: every shown value reads back as typed input. The parsers accept every unit, and a **bare number means the unit the field shows** (today `parseSpeed` assumes m/s). |
+
+### Keyboard
+
+| #      | Topic              | Decision |
+| ------ | ------------------ | -------- |
+| S10-24 | One keymap         | `ui/keymap.ts`: one table of `{ id, keys, label, group, when }` (`when`: always, map focus, active ship, not in preview). It drives `useMapKeys` and the **Keyboard shortcuts** sheet (`ui/menu/ShortcutsSheet.tsx`, opened from the menu and with `?`), so they can't drift apart. A test checks that every entry is handled, that no two entries share a key in overlapping contexts, and that the existing exceptions for text fields, lists and menus (S8b-17) still apply. |
+| S10-25 | New keys           | **N**: add a node to the active ship, at the ghost node under the pointer when there is one, otherwise by opening the Plan section's Add node ▾. **>** (Shift+.): warp to the next event of the shown ships. **G**: warp to the active ship's next node. **1** / **2**: the System and Fleets tabs. **L**: labels; **O**: orbit lines. **\\**: hide or show both side panels. **Ctrl+S**: quick save (S10-14). **?**: the shortcuts sheet. **Space** changes (S10-4), and **Esc** ends in the menu (S10-5). Nothing that exists is rebound. |
+
+### Look and feel
+
+| #      | Topic              | Decision |
+| ------ | ------------------ | -------- |
+| S10-26 | Tokens and readouts | Every colour in the CSS modules comes from a **meaning-named** variable in `ui/theme.css` (`--c-warning`, `--c-active`, `--c-preview`, `--c-ship-player`, …). `ui/theme.test.ts` fails on a hex, `rgb()` or `hsl()` literal in any other CSS file. It also checks that the shared meanings (ship colours by fleet, the player and grey ship colours, warnings) match `render/bodyStyle.ts` and `render/shipStyle.ts`. **Numeric readouts** use `--font-mono` with `font-variant-numeric: tabular-nums`, so countdowns and fields don't jitter, with the unit in the secondary text colour. One border colour and 1 px lines, one radius, a 4 px spacing scale, two text sizes plus section headings, visible focus rings (`:focus-visible`), and ⚠ always in the warning colour. |
+| S10-27 | The accordion inspector | The user's todo. The inspector's sections become **collapsible** through one `ui/layout/Section.tsx`: a heading button with ▸ / ▾, `aria-expanded`, an optional PREVIEW chip and a badge that stays visible when the section is closed (⚠ for over budget, an impact or low propellant; a count for nodes and alarms). Which sections are open is a setting, by section ID. The **ship inspector**: the header (name, Fly / ★, Focus, Target, Dock with, Fleet) stays open, then **Plan** (the plan, the node editor, Plan ▾ and the inline tool panel: the "node planner"), **Target**, **Stack** (stack members only), **Orbit** (the orbit and the upcoming events: the "orbital info"), **Alarms**, and **Details** (modules, mass and propellant, engines). Open by default: Plan, Target and Orbit. The body and fleet inspectors use the same sections. |
+| S10-28 | The review pass    | Screenshots of the main screens at 1440 × 900 before and after the pass (`test/smoke/screens.mjs`, written to the scratch folder, not committed), with the fixes listed in the implementation notes. Every disabled control keeps its reason in the tooltip. |
+
+### Milestone close
+
+| #      | Topic              | Decision |
+| ------ | ------------------ | -------- |
+| S10-29 | The review         | `planning/notes/milestone-1-review.md`: what milestone 1 planned and what was built, sprint by sprint, with the scope changes (Lagrange points dropped, intentional docking, ×1 replacing pause, finite burns added as sprint 11), the open questions left, and what carries into milestone 2. `milestones.md` and `milestone-1-sprints.md` are updated to match. Milestone 1 closes after sprint 11, and the review says so. In `decisions.md`, S10-1 to S10-29 are logged as 380 onwards, and the open questions are swept (any settled one moves to the log). The docs are swept for "pause" wording that no longer holds (architecture, features, interface, guides). `notes/todos.md` is human-only and is not edited: the summary lists the items this sprint covers. |
+
+## Files to create and change
+
+**Create:**
+
+- `src/game/save.ts`: `SAVE_VERSION`, `SaveFile`, `SavedWorld`, `ViewHint`, `toSave`, `fromSave`, `encodeSaveJson`, `decodeSaveJson`, `saveShape` (the shape walk).
+- `src/game/save.schema.json` and `src/game/save.schema.test.ts`; `src/game/save.test.ts`; `src/game/saveKit.ts` (the kitchen-sink world and the number-by-number world comparison, shared with the reload test).
+- `src/game/reload.done.test.ts` (the "done when").
+- `src/gen/stressScenario.ts`, `src/gen/stressScenario.test.ts`.
+- `src/sim/stress.perf.ts` (the budgets), `vitest.perf.config.ts`.
+- `src/store/saveDb.ts`, `src/store/saves.ts` (the `useSaves` store: list, current slot, save, save as, load, delete, export, import, the autosave timer), `src/store/settings.ts`, and their tests.
+- `src/render/perfStats.ts` (and its test for the ring buffer and percentiles).
+- `src/ui/menu/GameMenu.tsx` (+ `.module.css`), `SaveList.tsx`, `SaveAsForm.tsx`, `SettingsPanel.tsx`, `ShortcutsSheet.tsx`, `Toast.tsx`, and `menu.test.tsx`.
+- `src/ui/keymap.ts`, `src/ui/keymap.test.ts`.
+- `src/ui/layout/Section.tsx` (+ test), `src/ui/theme.test.ts`, `src/ui/useFormat.ts`.
+- `src/ui/dev/PerfOverlay.tsx`.
+- `test/smoke/saves.mjs`, `test/smoke/perf.mjs`, `test/smoke/screens.mjs` (manual, not in `npm run smoke`).
+- `planning/notes/performance.md`, `planning/notes/milestone-1-review.md`.
+
+**Change:**
+
+- `math/pqueue.ts`: `push(q, key, value, rank, tieKey)` and the comparison (S10-12).
+- `sim/clock.ts`: remove `paused` and `setPaused`; `dropOn`; `resumeWarpIndex`; `dropToX1`, `toggleX1`; `PausableEvent` becomes `DroppableEvent`.
+- `sim/world.ts`: `advanceWorld` drops instead of pausing; `AdvanceResult.dropped`.
+- `sim/events.ts`: handlers return `drop`; the tie keys on every push.
+- `sim/alarms.ts`: no `action`; firing drops; tie keys.
+- `sim/proximity.ts`: grid-anchored sieve and block spans (S10-11).
+- `game/actions.ts`: `toggleX1` replaces `togglePause`; `setDropOn`; warp-to arrivals; `replaceWorld` (validation for loads lives in `game/save.ts`).
+- `gen/scenario.ts`: `ScenarioParams`, `createScenario(params)`; the default alarm without `action`.
+- `gen/data/fetch_sbdb.py`, `gen/data/asteroids.ts` (S10-16), `gen/asteroids.test.ts`.
+- `store/useWorld.ts`: `scenario`, `replaceWorld(world, scenario, view)`, the new clock actions; `store/useView.ts`: `menu`, `applyViewHint`, `viewHint()`, panel toggles; `store/jobs.ts`: abort all on replace.
+- `render/MapRenderer.ts` (stage timing, skipping the clock stage while the menu is open, a dev-only `freeze`), `render/stages.ts`, `render/debugHandle.ts` (`perf()`, `freeze()`, `stress()`, save probes), the label and marker text paths (units), the layers named by S10-20's fixes.
+- `ui/layout/TopBar.tsx` (≡ opens the menu), `Timeline.tsx` (the ×1 button), `PauseOnMenu.tsx` → `DropOnMenu.tsx`, `AppShell.tsx` (the menu, `inert`, toasts), `ui/useMapKeys.ts` (driven by the keymap), `ui/format.ts`, `ui/parse.ts`, `ui/alarms/AlarmForm.tsx` and `alarmText.ts` (no action), every inspector (sections), `ui/panels/SystemTree.tsx` (the collapsed Asteroids group), the CSS modules (tokens), `ui/theme.css`, `ui/about/` (moved into the menu).
+- `package.json`: `perf` script; `smoke` gains `saves.mjs` and `perf.mjs`.
+- Smoke tests: every script that relied on pausing uses the debug handle's `freeze()` (a dev-only stop of the clock stage with no overlay) or opens the menu.
+- Docs: `architecture.md` (Clock and event queue; State management and persistence; Threads with the outcome; Closest approach; source layout), `features.md` (time control, alarms), `interface.md` (Screens: the game menu; Timeline and time control; Alarms; Inspector panel; Look and feel; keyboard), `decisions.md`, `guides/` (`math.md`, `sim.md`, `game.md`, `gen.md`, `store.md`, `render.md`, `ui.md`), `milestones.md`, `milestone-1-sprints.md`, `CLAUDE.md` (status and scripts).
+
+## Interfaces and data models
+
+### `sim/clock.ts`
+
+```ts
+export type DroppableEvent = 'node' | 'soi-change' | 'impact';
+
+export interface Clock {
+  t: number;
+  /** Index into WARP_STEPS; 0 is ×1. */
+  warpIndex: number;
+  /** The warp Space returns to from ×1 (S10-4). */
+  resumeWarpIndex: number;
+  /** Which events drop the warp to ×1 when handled (S10-2). */
+  dropOn: Record<DroppableEvent, boolean>;
+  warpTo: WarpTo | null;
+}
+
+/** Drops to ×1, remembering the warp it came from (if above ×1); cancels a warp-to. */
+export function dropToX1(c: Clock): void;
+/** Space (S10-4): above ×1, drop; at ×1, back to resumeWarpIndex (or ×10). */
+export function toggleX1(c: Clock): void;
+```
+
+### `sim/world.ts`
+
+```ts
+export interface AdvanceResult {
+  events: number;
+  /** Why the warp dropped to ×1 this frame, if it did (S10-2). */
+  dropped: 'event' | 'alarm' | 'arrival' | null;
+}
+```
+
+### `math/pqueue.ts`
+
+```ts
+/** Ordered by key, then rank, then tieKey, then insertion (S10-12). */
+export function push<T>(q: PQueue<T>, key: number, value: T, rank?: number, tieKey?: string): number;
+```
+
+### `game/save.ts`
+
+```ts
+export const SAVE_VERSION = 1;
+
+export type SavedWorld = Omit<World, 'derived'>;
+
+export interface ViewHint {
+  activeShipId: ShipId | null;
+  selected: Selection | null;
+  focus: FocusRef | null;
+  frame: FrameChoice;
+  shown: ShownChoice;
+  leftTab: 'system' | 'fleets';
+  camera: { yaw: number; pitch: number; distance: number } | null;
+}
+
+export interface SaveFile {
+  version: number;
+  seed: number;
+  scenarioParams: ScenarioParams;
+  world: SavedWorld;
+  view: ViewHint | null;
+}
+
+/** A deep copy of the world without `derived`. */
+export function toSave(
+  world: World,
+  scenario: { seed: number; params: ScenarioParams },
+  view: ViewHint | null,
+): SaveFile;
+
+export type LoadResult =
+  | { ok: true; world: World; seed: number; scenarioParams: ScenarioParams; view: ViewHint | null }
+  | { ok: false; reason: string };
+
+/** Checks the version and shape, copies, and rebuilds `derived` (S10-8). */
+export function fromSave(file: unknown): LoadResult;
+
+/** JSON with −0, ±Infinity and NaN tagged (S10-8). */
+export function encodeSaveJson(file: SaveFile): string;
+export function decodeSaveJson(text: string): unknown;
+
+/** The shape description of S10-7; throws on non-plain data. */
+export function saveShape(value: unknown): ShapeNode;
+```
+
+`ViewHint`'s view types are declared in `game/save.ts` as plain data, mirroring `store/useView.ts`, because `game/` can't import `store/`. `store/` converts between the two.
+
+### `store/saveDb.ts` and `store/saves.ts`
+
+```ts
+export interface SaveMeta {
+  id: string;
+  name: string;
+  version: number;
+  savedAt: string; // ISO wall time
+  simT: number;
+  epochJd: number;
+  ships: number;
+  scenario: ScenarioParams['kind'];
+  auto: boolean;
+}
+
+export interface SaveBackend {
+  list(): Promise<SaveMeta[]>;
+  get(id: string): Promise<SaveFile | undefined>;
+  put(meta: SaveMeta, file: SaveFile): Promise<void>;
+  delete(id: string): Promise<void>;
+}
+export function indexedDbBackend(name?: string): SaveBackend;
+export function memoryBackend(): SaveBackend;
+
+interface SavesState {
+  list: SaveMeta[];
+  currentId: string | null;
+  /** World version at the last save or load, for "unsaved changes". */
+  savedVersion: number;
+  refresh(): Promise<void>;
+  save(): Promise<ActionResult>; // current slot, or asks for a name
+  saveAs(name: string): Promise<ActionResult<string>>;
+  load(id: string): Promise<ActionResult>;
+  remove(id: string): Promise<ActionResult>;
+  exportFile(id: string): Promise<Blob>;
+  importFile(file: File): Promise<ActionResult<string>>;
+  autosave(): Promise<void>;
+}
+```
+
+### `gen/scenario.ts` and `gen/stressScenario.ts`
+
+```ts
+export type ScenarioParams =
+  | { kind: 'sandbox'; epochJd: number }
+  | { kind: 'stress'; ships: number; seed: number };
+
+export function createScenario(params: ScenarioParams): World;
+export function createStressWorld(seed?: number, opts?: { ships?: number }): World;
+```
+
+### `store/settings.ts` and `ui/format.ts`
+
+```ts
+export interface UnitPrefs {
+  distance: 'auto' | 'km' | 'AU';
+  speed: 'auto' | 'm/s' | 'km/s';
+  mass: 'auto' | 'kg' | 't';
+}
+export const AUTO_UNITS: UnitPrefs;
+
+export function formatDistance(km: number, u?: UnitPrefs): string;
+export function formatSpeed(kmps: number, u?: UnitPrefs): string;
+export function formatDv(kmps: number, u?: UnitPrefs): string;
+export function formatShipMass(kg: number, u?: UnitPrefs): string;
+// parse*: a bare number in the field's shown unit
+export function parseSpeed(text: string, bareUnit?: 'm/s' | 'km/s'): number | null;
+```
+
+### `ui/keymap.ts`
+
+```ts
+export type KeyContext = 'always' | 'map' | 'active-ship' | 'not-preview';
+export interface KeyBinding {
+  id: string; // 'warp-up', 'toggle-x1', 'add-node', …
+  keys: string[]; // KeyboardEvent.key values, with 'Ctrl+' for modifiers
+  label: string; // "Warp up"
+  group: 'Time' | 'Camera' | 'Ships' | 'Planning' | 'Panels' | 'Game';
+  when: KeyContext;
+}
+export const KEYMAP: readonly KeyBinding[];
+```
+
+### `render/perfStats.ts`
+
+```ts
+export interface PerfStats {
+  push(stage: string, ms: number): void;
+  count(counter: string, n: number): void;
+  endFrame(): void;
+  summary(): Record<string, { median: number; p95: number; max: number }>;
+}
+export function createPerfStats(frames?: number): PerfStats;
+```
+
+## Tests
+
+### Time control
+
+1. `sim/clock.test.ts`: `toggleX1` from ×10⁶ to ×1 and back; from ×1 with `resumeWarpIndex` 0 to ×10; `dropToX1` keeps the index it dropped from; a warp change cancels a warp-to.
+2. `sim/world.test.ts`: a node with `dropOn.node` at ×10⁷: the frame ends at the node's time exactly at ×1, `dropped: 'event'`; a warp-to arrives at its stop exactly, at ×1, with `warpTo` cleared, `dropped: 'arrival'`; a firing alarm gives `dropped: 'alarm'`; there is no state in which `t` stops advancing while `advanceWorld` is called.
+3. The sprint 4–9 tests that paused are moved to drop to ×1 with the same timing assertions (the lunar flight, warp-to, alarms, the rendezvous "done when").
+4. `ui/menu/menu.test.tsx`: Esc after the chain opens the menu; with the menu open, the app root is `inert`, map keys are ignored and the clock stage doesn't advance; Esc and Resume close it.
+
+### Saves
+
+5. `game/save.schema.test.ts`: the kitchen-sink shape matches `save.schema.json` with `SAVE_VERSION`; the plain-data check rejects a `Map`, a class instance, a function and a typed array.
+6. `game/save.test.ts`: `toSave` drops `derived` and doesn't alias the world (mutating the copy leaves the world alone); `fromSave` refuses another version (with the message), a missing key and non-objects, and leaves nothing changed; JSON encode/decode keeps −0, ±Infinity and NaN, checked with `Object.is` on every number; a structured-clone round trip gives the same.
+7. `math/pqueue.test.ts`: tie keys order equal time and rank; insertion only breaks ties of equal tie keys.
+8. `sim/proximity.test.ts` (S10-11): the same pair searched at `t`, at `t + 0.37 h` and at `t + 3 d` within one block gives equal minima and rendezvous from the later time on, number by number; the horizon event is at the block end; a rendezvous in progress at the search time is kept with `startsInside`; the sprint 9 accuracy and span tests still pass.
+9. `game/reload.done.test.ts`, the "done when": for the sandbox, the stress scene and the kitchen sink, each saved mid-flight (a plan with nodes, a pending armed docking, a rendezvous in progress, alarms scheduled, a warp-to running), `fromSave(decodeSaveJson(encodeSaveJson(toSave(w))))` gives equal trajectories, queue order and times, upcoming events, approaches and rendezvous. Then both worlds advance 600 frames at ×10⁷ with the same registry: the same events fire, in the same order, at the same times, and the worlds end up equal number by number (`saveKit.worldsEqual`, which reports the first differing path).
+10. `store/saves.test.ts` (memory backend): save and list; save as and the current slot; Ctrl+S with no slot asks for a name; load replaces the world, keeps the menu open, applies the view hint and drops unknown IDs; a refused version leaves the world; the autosave runs only when the version changed and the menu is closed, and before a load replaces unsaved changes; delete; export then import gives an identical file; backend errors become results, not throws.
+11. `test/smoke/saves.mjs`: plan a node, Save as "Smoke", warp a day, load "Smoke", and check through the debug handle that `t`, the ship's trajectory and the next event time equal the values read before saving; reload the page and load again (real IndexedDB); export and import; a save written with a patched version is listed greyed with Delete only.
+
+### Performance
+
+12. `gen/stressScenario.test.ts`: the same seed gives the same world (deep equal); 100 ships in the stated mix, all with trajectories; 6 fleets, the stacks and the anchored root; it passes `validateContent` and the body-system checks.
+13. `gen/asteroids.test.ts`: 500 rows, unique IDs and numbers, the 30 from S8-20 unchanged, elements in range, positions of a few against a pinned SBDB fixture.
+14. `render/perfStats.test.ts`: median, p95 and max over a full and a partly filled buffer.
+15. `src/sim/stress.perf.ts` (`npm run perf`): the S10-19 budgets.
+16. `test/smoke/perf.mjs`: the report; no page errors.
+
+### Units, keys and the look
+
+17. `ui/format.test.ts`: with `AUTO_UNITS` every existing case is unchanged; each fixed unit (km, AU, m/s, km/s, kg, t) formats as stated; close-range readouts stay in m and m/s.
+18. `ui/parse.test.ts` and a field test: for each setting, formatting a value then parsing the text gives it back within the shown precision; a bare number is read in the shown unit; any typed unit is accepted.
+19. `ui/keymap.test.ts`: no clashes in overlapping contexts; each binding handled (by firing it at a test harness); the shortcuts sheet lists every binding; keys are ignored in text fields and lists as before.
+20. `ui/useMapKeys.test.tsx`: N with and without a ghost; `>` and G warp-to; 1/2 tabs; L and O toggle the filters; `\` toggles both panels; Ctrl+S calls save; `?` opens the sheet.
+21. `ui/theme.test.ts`: no colour literals outside `theme.css`; the shared colours match `render/`'s.
+22. `ui/layout/Section.test.tsx`: toggling, `aria-expanded`, the badge shown while closed, open state remembered across remounts (settings); the ship inspector's default sections; the sprint 6–9 inspector tests pass with their sections open.
+23. Smoke: the existing scripts pass with `freeze()` in place of pausing; `usability.mjs` gains the menu (Esc, inert, Resume), Space ×1 ↔ warp, the units setting changing a readout, and a section collapse.
+
+## Acceptance criteria
+
+- A saved game reloads to an identical state: the same trajectories and event times, and the same future over 600 frames at ×10⁷ (test 9), from IndexedDB and from an exported file (tests 10, 11).
+- A save from another version is refused with a message, and the current game is untouched.
+- The stress scene (100 ships, 500 minor bodies) meets the sim budgets at ×10⁷ (test 15). The browser report is written into `planning/notes/performance.md` with the worker decision (S10-21), and holds 60 fps on the user's machine (checked by hand).
+- Nothing pauses the game except the game menu. Alarms, Drop to ×1 on ▾ and warp-to arrivals drop to ×1 at the exact event time, and Space returns to the previous warp.
+- The game menu blocks the interface and stops the sim, and holds saves, settings, the shortcuts and About.
+- Units switch for distances, speeds and ship masses everywhere, including the map labels, and typed input still reads back.
+- Every shortcut is in the keymap and the shortcuts sheet.
+- The inspector's sections collapse and remember their state. CSS colours come from theme tokens only.
+- `milestones.md`, `milestone-1-sprints.md`, `decisions.md` and the docs reflect what was built, and the milestone review note exists.
+- `npm test`, `npm run lint`, `npm run build`, `npm run format:check`, `npm run perf` and `npm run smoke` pass.
+
+## Suggested order of work
+
+1. **Time control** (S10-1 to S10-5): the clock, `advanceWorld`, alarms, warp-to, Space, Drop to ×1 on ▾, the menu shell with `inert`, and the debug handle's `freeze()`. Move the paused tests and smoke checks first, so the suite is green before saves fix the saved shape.
+2. **Determinism fixes** (S10-11, S10-12): the queue tie keys and the grid-anchored proximity search, with tests 7 and 8 and the sprint 9 suite green.
+3. **The save format** (S10-6 to S10-10): `game/save.ts`, the schema test, and the reload "done when" (tests 5, 6, 9). Any other drift it finds is fixed here.
+4. **Storage and the menu's saves** (S10-13 to S10-15): the backends, `useSaves`, the save list, autosave, export and import, Ctrl+S, the view hint, and the saves smoke test.
+5. **Performance** (S10-16 to S10-21): the asteroid fetch, the stress scene, the instrumentation and the overlay, the benchmark and the browser report. Measure, fix in S10-20's order, measure again, and write `notes/performance.md` with the worker decision.
+6. **Units** (S10-22, S10-23).
+7. **Keyboard** (S10-24, S10-25).
+8. **Look and feel** (S10-26 to S10-28): the tokens, the readouts, the accordion inspector, and the screenshot review.
+9. **Milestone close** (S10-29): the review note, the docs, the decision log, the guides and `CLAUDE.md`.
+
+## Risks
+
+- **Removing the pause touches many tests and every smoke script.** Tests that paused to inspect a state move to `freeze()` or to dropping to ×1. At ×1, the world moves by a few seconds between smoke steps, so position checks in smoke tests need tolerances or a freeze. Doing step 1 first keeps this out of the saves work.
+- **Hidden time dependence.** The reload test (9) is the guard. Besides S10-11 and S10-12, anything else computed from `now` that survives into later results (the trajectory horizon, alarm schedules clamped to `now`) is a candidate. Fixes go in step 3, logged as implementation notes.
+- **The SBDB fetch needs network access** to `ssd-api.jpl.nasa.gov`. If the build session can't reach it, the environment's allowed hosts need it added, or the data is fetched elsewhere and committed.
+- **Benchmark noise.** The budgets have headroom (about 3× the expected cost). `npm run perf` is separate from `npm test`, so a slow CI machine doesn't fail the main suite.
+
+## Open questions
+
+To confirm before or during the build (the plan assumes the recommendation):
+
+1. **The accordion's grouping** (S10-27). The plan reads "inspector, node planner, ship controls, orbital info" as sections of the one inspector: Plan (with Plan ▾ and the tool panel), Target, Stack, Orbit (with upcoming events), Alarms and Details, under an always-open header. The alternative is separate stacked panels in the right sidebar (an Inspector panel for the selection, plus a Node planner and Ship controls that always show the **active** ship whatever is selected). That would be a bigger change to the pointer model of sprint 5b. *Recommended: sections of one inspector.*
+2. **Is the stress scene player-facing?** The plan lists it under New game ▾ in every build, which is useful for anyone checking performance. The alternative is dev builds only. *Recommended: every build, labelled "Stress test (100 ships)".*
+3. **N without a ghost.** The plan opens Add node ▾. The alternative is to add a node straight away at the next periapsis. *Recommended: open the menu.*
