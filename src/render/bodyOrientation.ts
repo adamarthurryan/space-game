@@ -1,0 +1,45 @@
+import { planePole, planeToEcliptic } from '../orbital/frames';
+import { rotationAngle, type Body } from '../sim/body';
+import type { Vec3 } from '../math/vec3';
+
+/**
+ * Where a body's sphere axes point, in ecliptic (scene) axes (S8b-5 in planning/sprint-8b.md):
+ * local +Y on the north pole, local +X on the prime meridian, and local +Z = X × Y, which is
+ * 90° west. three's SphereGeometry puts u = 0.5 on +X and u = 0.75 on −Z, so an
+ * equirectangular map with east longitudes and 0° at its centre lands on the right meridians.
+ */
+export interface BodyBasis {
+  x: Vec3;
+  y: Vec3;
+  z: Vec3;
+}
+
+/** Without rotation data: the pole on the ecliptic pole. */
+const FIXED: BodyBasis = {
+  x: { x: 1, y: 0, z: 0 },
+  y: { x: 0, y: 0, z: 1 },
+  z: { x: 0, y: -1, z: 0 },
+};
+
+/**
+ * The body-fixed frame at t: the prime meridian is the IAU node Q (the equator's ascending node
+ * on the ICRF equator) turned by W = rotationAngle(body, t) about the pole. Retrograde rotators
+ * need nothing extra: their Ẇ is negative.
+ */
+export function bodyOrientation(body: Body, t: number): BodyBasis {
+  const w = rotationAngle(body, t);
+  if (!body.rotation || w === undefined) return FIXED;
+  const plane = body.rotation.pole;
+  const c = Math.cos(w);
+  const s = Math.sin(w);
+  const meridian = planeToEcliptic(plane, { x: c, y: s, z: 0 });
+  const east = planeToEcliptic(plane, { x: -s, y: c, z: 0 });
+  return { x: meridian, y: planePole(plane), z: { x: -east.x, y: -east.y, z: -east.z } };
+}
+
+/** East longitude, rad in (−π, π], of a direction in ecliptic axes, in the body-fixed frame. */
+export function longitudeOf(b: BodyBasis, d: Vec3): number {
+  const along = d.x * b.x.x + d.y * b.x.y + d.z * b.x.z;
+  const east = -(d.x * b.z.x + d.y * b.z.y + d.z * b.z.z);
+  return Math.atan2(east, along);
+}
