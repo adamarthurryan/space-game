@@ -1,0 +1,22 @@
+# Body textures
+
+The maps in `public/textures/` (sprint 8b, decisions S8b-1 and S8b-2 in `planning/sprint-8b.md`) are made by two scripts:
+
+```bash
+scripts/textures/fetch.sh /tmp/maps                                # download the sources
+python3 -I scripts/textures/convert.py /tmp/maps public/textures   # convert them (needs Pillow with WebP)
+```
+
+`convert.py` writes equirectangular WebP at quality 80:
+
+- 4096×2048 for Earth and the Moon, 2048×1024 for the Sun and the other planets;
+- 1024×512 for the major moons, Pluto, Earth's clouds and night lights, and the generic set; 512×256 for the smaller moons (or the source size, if smaller);
+- Saturn's rings as a 1024×64 PNG strip with alpha, spanning 70 700 to 141 100 km from Saturn's centre (calibrated on the Cassini Division and the A and B rings' edges).
+
+It also:
+
+- fills the unimaged (black) areas of Triton and the Uranian moons with the mean colour of their imaged areas;
+- tints the near-grey maps of Europa, Ganymede and Callisto halfway towards their body colours;
+- makes the five generic looks (S8b-8) greyscale, with mean 190 and a set spread, from Solar System Scope's fictional dwarf planets and the giants.
+
+Every map uses east longitudes with 0° at its centre. Licences and sources are in `public/textures/CREDITS.md`; a new map needs an entry there (the budget test checks it).
