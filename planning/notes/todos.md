@@ -6,4 +6,7 @@ Human-generated content only.
  - a single color for all player-controlled ships (and their trajectories), a different color for non-controllable ships - alternately a per-fleet colour
  - a single color for all planets, and another color or moons
  - remove in-game pause functionality. 1x warp takes the place of the pause state and dropping warp takes the place of pausing. A true pause of the game shows a full-screen overlay and blocks any ui actions
- - the arrow keys should rotate the map except when a text input box is focused  
+ - the arrow keys should rotate the map except when a text input box is focused 
+ - don't pause on warp to, drop back to 1x warp
+ - right click anywhere on the timeline to warp to that time
+ - reorganization of right sidebar
