@@ -17,7 +17,7 @@ import {
   whenKey,
   type WhenKey,
 } from './toolFields';
-import { nodeLine, readoutLines } from './toolText';
+import { formatCloseDistance, nodeLine, readoutLines } from './toolText';
 import { PorkchopPanel } from './PorkchopPanel';
 
 const ok = () => null;
@@ -189,11 +189,128 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
           </label>
         </>
       );
+    case 'match-velocity':
+      return (
+        <>
+          <ApproachField value={params.approach} set={(approach) => set({ ...params, approach })} />
+          <QuantityField
+            label="Burn before the approach"
+            value={params.lead}
+            format={formatDuration}
+            parse={parseDuration}
+            invalidText="Use a duration such as 5m"
+            onCommit={(lead) =>
+              lead >= 0 ? (set({ ...params, lead }), null) : 'The time must be zero or more'
+            }
+          />
+        </>
+      );
+    case 'fine-tune':
+      return (
+        <>
+          <ApproachField value={params.approach} set={(approach) => set({ ...params, approach })} />
+          <QuantityField
+            label="Approach distance"
+            value={params.distance}
+            format={formatCloseDistance}
+            parse={parseDistance}
+            invalidText="Use a distance such as 200 m"
+            onCommit={(distance) =>
+              distance >= 0
+                ? (set({ ...params, distance }), null)
+                : 'The distance must be zero or more'
+            }
+          />
+          <WhenField params={params} when={params.when} set={(when) => set({ ...params, when })} />
+        </>
+      );
+    case 'intercept-target':
+      return <InterceptTargetFields params={params} set={set} />;
     default: {
       const never: never = params;
       return never;
     }
   }
+}
+
+/** The rendezvous tools' approach choice (S9-16): the next one, or the closest in the span. */
+function ApproachField({
+  value,
+  set,
+}: {
+  value: 'next' | 'closest';
+  set: (v: 'next' | 'closest') => void;
+}) {
+  return (
+    <label className={styles['field']}>
+      Approach
+      <select
+        aria-label="Approach"
+        value={value}
+        onChange={(e) => set(e.target.value as 'next' | 'closest')}
+      >
+        <option value="next">Next</option>
+        <option value="closest">Closest</option>
+      </select>
+    </label>
+  );
+}
+
+/** Intercept target's fields (S9-19): the departure range, the time of flight, capture. */
+function InterceptTargetFields({
+  params,
+  set,
+}: {
+  params: Extract<ToolParams, { tool: 'intercept-target' }>;
+  set: (p: ToolParams) => void;
+}) {
+  const positive = (v: number) => v > 0;
+  return (
+    <>
+      <QuantityField
+        label="Depart within"
+        value={params.depWithin}
+        format={formatDuration}
+        parse={parseDuration}
+        invalidText="Use a duration such as 2d"
+        onCommit={(v) =>
+          positive(v) ? (set({ ...params, depWithin: v }), null) : 'The time must be positive'
+        }
+      />
+      <QuantityField
+        label="Shortest flight"
+        value={params.tofMin}
+        format={formatDuration}
+        parse={parseDuration}
+        invalidText="Use a duration such as 20m"
+        onCommit={(v) =>
+          positive(v) && v < params.tofMax
+            ? (set({ ...params, tofMin: v }), null)
+            : 'Use a positive time shorter than the longest flight'
+        }
+      />
+      <QuantityField
+        label="Longest flight"
+        value={params.tofMax}
+        format={formatDuration}
+        parse={parseDuration}
+        invalidText="Use a duration such as 2h"
+        onCommit={(v) =>
+          v > params.tofMin
+            ? (set({ ...params, tofMax: v }), null)
+            : 'Use a time longer than the shortest flight'
+        }
+      />
+      <label className={styles['check']}>
+        <input
+          type="checkbox"
+          checked={params.capture}
+          onChange={(e) => set({ ...params, capture: e.target.checked })}
+        />
+        Match velocity at the target
+      </label>
+    </>
+  );
 }
 
 /** Hohmann to target's fields: Capture, and the arrival periapsis for a body with an SOI (S8-14). */

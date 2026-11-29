@@ -13,6 +13,16 @@ import {
   formatDv,
 } from '../format';
 
+/** A close-range distance: `200.0 m` below 1 km, else as formatDistance. */
+export function formatCloseDistance(km: number): string {
+  return Math.abs(km) < 1 ? `${(km * 1000).toFixed(1)} m` : formatDistance(km);
+}
+
+/** A close-range speed: `0.35 m/s` below 1 km/s, else as formatDv. */
+export function formatCloseSpeed(kmps: number): string {
+  return Math.abs(kmps) < 1 ? `${(kmps * 1000).toFixed(2)} m/s` : formatDv(kmps);
+}
+
 /** `Departure · in 3 d 4 h · 3590.2 m/s`. */
 export function nodeLine(n: PlannedNode, now: number): string {
   const dv = Math.hypot(n.dv.prograde, n.dv.normal, n.dv.radial);
@@ -27,6 +37,12 @@ export function readoutLines(info: ToolInfo, epochJd: number, now: number): [str
         return [r.key, formatDistance(r.value)];
       case 'km/s':
         return [r.key, formatDv(r.value)];
+      case 'm':
+        return [r.key, formatCloseDistance(r.value)];
+      case 'm/s':
+        return [r.key, formatCloseSpeed(r.value)];
+      case 'check':
+        return [r.key, r.value ? '✓' : '✗'];
       case 'rad':
         return [r.key, formatAngle(r.value)];
       case 's':

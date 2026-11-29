@@ -50,6 +50,15 @@ const PARAMS: Record<string, ToolParams> = {
     periapsis: 300,
     pick: { tDep: 7200, tArr: 7200 + 4 * 86_400 },
   },
+  'match-velocity': { tool: 'match-velocity', approach: 'next', lead: 0 },
+  'fine-tune': { tool: 'fine-tune', approach: 'next', distance: 0.2, when: { after: 600 } },
+  'intercept-target': {
+    tool: 'intercept-target',
+    depWithin: 86_400,
+    tofMin: 1000,
+    tofMax: 8000,
+    capture: true,
+  },
   intercept: {
     tool: 'intercept',
     tDep: 7200,
@@ -61,6 +70,8 @@ const PARAMS: Record<string, ToolParams> = {
   },
 };
 
+const RENDEZVOUS: string[] = ['match-velocity', 'fine-tune', 'intercept-target'];
+
 describe('runTool (S7-11)', () => {
   it('dispatches every tool; tools are deterministic and never change the world', () => {
     const { w, id } = leoWorld();
@@ -71,10 +82,15 @@ describe('runTool (S7-11)', () => {
       const b = runTool(w, id, PARAMS[tool]!);
       expect(a).toEqual(b);
       // The ecliptic LEO has a LAN against Earth's equator, so every tool works, except Return
-      // from moon, which needs an orbit around a moon.
+      // from moon, which needs an orbit around a moon, and the rendezvous tools, which need a
+      // ship or a minor body as the target (S9-16).
       expect([tool, a.ok ? 'ok' : a.error]).toEqual([
         tool,
-        tool === 'return-from-moon' ? 'Return from moon needs an orbit around a moon' : 'ok',
+        tool === 'return-from-moon'
+          ? 'Return from moon needs an orbit around a moon'
+          : RENDEZVOUS.includes(tool)
+            ? 'Rendezvous tools need a ship or a minor body as the target'
+            : 'ok',
       ]);
     }
     expect(JSON.stringify(w)).toBe(before);
@@ -83,6 +99,7 @@ describe('runTool (S7-11)', () => {
       'hohmann',
       'intercept',
       'porkchop',
+      ...RENDEZVOUS,
     ]);
   });
 

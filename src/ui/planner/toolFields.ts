@@ -18,6 +18,9 @@ import type { ShipId } from '../../sim/ship';
 import type { Body } from '../../sim/body';
 import type { World } from '../../sim/world';
 import { NEEDS_TARGET } from '../../planning/tools';
+import { defaultInterceptTargetParams, FINE_TUNE_DISTANCE } from '../../planning/rendezvous';
+import { MIN_NODE_LEAD } from '../../sim/maneuver';
+import { targetObject } from '../../sim/proximity';
 
 export const TOOL_NAMES: Readonly<Record<ToolId, string>> = {
   'change-pe': 'Change Pe',
@@ -31,10 +34,16 @@ export const TOOL_NAMES: Readonly<Record<ToolId, string>> = {
   'bi-elliptic': 'Bi-elliptic',
   'return-from-moon': 'Return from moon',
   porkchop: 'Porkchop planner',
+  'match-velocity': 'Match velocity at closest approach',
+  'fine-tune': 'Fine-tune closest approach',
+  'intercept-target': 'Intercept target',
 };
 
 /** The menu's groups (S7-21); later tools are not listed until they exist. */
-export const TOOL_GROUPS: readonly { name: 'Orbit' | 'Plane' | 'Transfer'; tools: ToolId[] }[] = [
+export const TOOL_GROUPS: readonly {
+  name: 'Orbit' | 'Plane' | 'Transfer' | 'Rendezvous';
+  tools: ToolId[];
+}[] = [
   {
     name: 'Orbit',
     tools: ['change-pe', 'change-ap', 'circularise', 'change-inclination', 'change-lan'],
@@ -44,6 +53,7 @@ export const TOOL_GROUPS: readonly { name: 'Orbit' | 'Plane' | 'Transfer'; tools
     name: 'Transfer',
     tools: ['hohmann', 'intercept', 'porkchop', 'bi-elliptic', 'return-from-moon'],
   },
+  { name: 'Rendezvous', tools: ['intercept-target', 'fine-tune', 'match-velocity'] },
 ];
 
 export const NEEDS_TARGET_TEXT = 'Needs a target: right-click a body or ship, or press T';
@@ -120,6 +130,8 @@ export function whenChoices(
     case 'circularise':
     case 'bi-elliptic':
       return [apsis('next-pe'), apsis('next-ap'), { key: 'after' }];
+    case 'fine-tune':
+      return [{ key: 'after' }, apsis('next-pe'), apsis('next-ap')];
     case 'change-inclination':
       return [
         node('soonest-node'),
@@ -193,6 +205,17 @@ export function defaultParams(world: World, shipId: ShipId, tool: ToolId): ToolP
       const planet = moonPlanet(world, shipId);
       return { tool, periapsis: planet ? defaultArrivalAltitude(planet) : 300, capture: false };
     }
+    case 'match-velocity':
+      return { tool, approach: 'next', lead: 0 };
+    case 'fine-tune':
+      return {
+        tool,
+        approach: 'next',
+        distance: FINE_TUNE_DISTANCE,
+        when: { after: MIN_NODE_LEAD },
+      };
+    case 'intercept-target':
+      return defaultInterceptTargetParams(world, shipId);
     default: {
       const never: never = tool;
       return never;
@@ -240,10 +263,18 @@ export function moonPlanet(world: World, shipId: ShipId): Body | null {
 }
 
 export const MOON_ORBIT_TEXT = 'Needs an orbit around a moon';
+/** Plan ▾'s reason for the Rendezvous group with a major-body target (S9-16). */
+export const RENDEZVOUS_TARGET_TEXT = 'Needs a ship or a minor body as the target';
+const RENDEZVOUS_TOOLS: ReadonlySet<ToolId> = new Set([
+  'match-velocity',
+  'fine-tune',
+  'intercept-target',
+]);
 
-/** Why a tool can't be chosen from Plan ▾ for this ship, or null (S7-21, S8-13). */
+/** Why a tool can't be chosen from Plan ▾ for this ship, or null (S7-21, S8-13, S9-16). */
 export function menuRefusal(world: World, shipId: ShipId, tool: ToolId): string | null {
   if (NEEDS_TARGET[tool] && !world.ships[shipId]?.target) return NEEDS_TARGET_TEXT;
   if (tool === 'return-from-moon' && !moonPlanet(world, shipId)) return MOON_ORBIT_TEXT;
+  if (RENDEZVOUS_TOOLS.has(tool) && !targetObject(world, shipId)) return RENDEZVOUS_TARGET_TEXT;
   return null;
 }
