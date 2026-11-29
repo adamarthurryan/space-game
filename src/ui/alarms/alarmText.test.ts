@@ -28,17 +28,16 @@ describe('alarm texts (S6-21, S6-22)', () => {
     expect(triggerText(w, { kind: 'time', t: 0 })).toBe('At 2030-01-01 00:00:00');
     const a = w.alarms['alarm-1']!;
     expect(scopeText(w, a)).toBe('All ships');
-    expect(alarmSummary(w, a)).toBe('Impact · 1 h before · pause');
+    expect(alarmSummary(w, a)).toBe('Impact · 1 h before');
     createFleet(w, 'Haulers');
     const r = addAlarm(w, {
       scope: { kind: 'fleet', fleetId: 'fleet-1' },
       trigger: { kind: 'event-type', type: 'soi-change', targetId: 'moon', once: true },
       leadTime: 0,
-      action: 'drop-warp',
     });
     const f = w.alarms[r.ok ? r.value : '']!;
     expect(scopeText(w, f)).toBe('Haulers (fleet)');
-    expect(alarmSummary(w, f)).toBe('SOI change at Moon · once · at the event · drop to ×1');
+    expect(alarmSummary(w, f)).toBe('SOI change at Moon · once · at the event');
   });
 
   it("lists a ship's own alarms, then its fleet's, and when they fire next", () => {
@@ -51,19 +50,16 @@ describe('alarm texts (S6-21, S6-22)', () => {
       scope: { kind: 'fleet', fleetId: 'fleet-1' },
       trigger: node,
       leadTime: 600,
-      action: 'pause',
     });
     addAlarm(w, {
       scope: { kind: 'ship', shipId: 'ship-1' },
       trigger: node,
       leadTime: 0,
-      action: 'pause',
     });
     addAlarm(w, {
       scope: { kind: 'ship', shipId: 'ship-2' },
       trigger: node,
       leadTime: 0,
-      action: 'pause',
     });
     expect(shipAlarms(w, 'ship-1').map((x) => [x.alarm.id, x.fleet])).toEqual([
       ['alarm-2', true],

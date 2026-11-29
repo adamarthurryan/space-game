@@ -7,7 +7,7 @@
 // body's projection. Screen positions are CSS px from the canvas's top left.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url } from './lib.mjs';
 
 const DEG = Math.PI / 180;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -240,7 +240,7 @@ async function run(page, check) {
   const before = await sample();
   await sleep(4000);
   const after = await sample();
-  await keys(page, 'Space');
+  await freeze(page, true);
   const ratio = (after.t - before.t) / (1e7 * ((after.wall - before.wall) / 1000));
   check(
     ratio > 0.9 && ratio < 1.1,
@@ -249,7 +249,7 @@ async function run(page, check) {
   await sleep(250); // the date readout refreshes at 10 Hz
   const date = await dateOf();
   check(Number(date.slice(0, 4)) > yearBefore, `7. the date readout follows (${date})`);
-  await keys(page, 'Space');
+  await freeze(page, false);
   await setWarp(page, 0);
 
   // 8. Hovering Mars's label shows a pointer; clicking it selects Mars.

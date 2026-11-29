@@ -16,7 +16,7 @@ import { FLASH_MS, mapSelection, resolveActiveShip, useView } from '../store/use
 import { useWorld } from '../store/useWorld';
 import { CameraStage } from './camera/CameraStage';
 import { FOV_DEG } from './camera/framing';
-import { registerDebug } from './debugHandle';
+import { clockFrozen, noteDrop, registerDebug } from './debugHandle';
 import { attachCameraInput } from './input/cameraInput';
 import { attachPointerInput } from './input/pointerInput';
 import { BodyLayer } from './layers/BodyLayer';
@@ -37,6 +37,7 @@ import type { LabelRegistry } from './overlays/labelLayout';
 import type { TrajectoryMarkerRegistry } from './overlays/trajectoryMarkerLayout';
 import {
   bodiesStage,
+  clockFrameChanged,
   clockStage,
   labelsStage,
   projectionStage,
@@ -277,11 +278,14 @@ export class MapRenderer {
     const world: World = useWorld.getState().world;
     const frame = this.frame;
     switch (stage) {
-      case 'clock':
-        if (clockStage(world, this.dtWall, useWorld.getState().events)) {
-          useWorld.getState().bumpVersion();
-        }
+      case 'clock': {
+        // The game menu is the true pause (S10-1, S10-5); the debug handle can freeze too.
+        const held = useView.getState().menu || clockFrozen();
+        const r = clockStage(world, this.dtWall, useWorld.getState().events, held);
+        if (r?.dropped) noteDrop(world.clock.t, r.dropped);
+        if (clockFrameChanged(r)) useWorld.getState().bumpVersion();
         return;
+      }
       case 'bodies':
         bodiesStage(frame, world, this.readViewTime(world));
         return;

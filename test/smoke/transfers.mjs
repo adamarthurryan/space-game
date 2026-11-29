@@ -88,7 +88,7 @@ async function run(page, check) {
   });
   await store(page, (g) => {
     const w = g.world.getState();
-    w.setPauseOn('all', false);
+    w.setDropOn('all', false);
     for (const a of Object.values(w.world.alarms)) w.editAlarm(a.id, { enabled: false });
   });
 

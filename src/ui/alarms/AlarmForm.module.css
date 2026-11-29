@@ -22,11 +22,6 @@
   grid-column: 1 / 3;
 }
 
-.radios {
-  display: flex;
-  gap: 10px;
-}
-
 .buttons {
   grid-column: 1 / 3;
   display: flex;

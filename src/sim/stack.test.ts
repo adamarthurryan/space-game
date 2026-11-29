@@ -11,7 +11,7 @@ import {
   reg,
   rockWorld,
   ROCK_RADIUS,
-  runUntilPaused,
+  runUntilDropped,
 } from './alarmTestKit';
 import { addAlarm } from './alarms';
 import { bodyLocalState } from './body';
@@ -162,8 +162,8 @@ describe('stacks (S9-11, S9-12)', () => {
     const w = alarmWorld([{ orbit: fall }, { orbit: leo }, { orbit: escape }]);
     joinStack(w, 'ship-1', 'ship-2', 1);
     w.ships['ship-3']!.target = { kind: 'ship', id: 'ship-2' };
-    w.clock.pauseOn = { node: false, 'soi-change': false, impact: true };
-    runUntilPaused(w, 2000);
+    w.clock.dropOn = { node: false, 'soi-change': false, impact: true };
+    runUntilDropped(w, 2000);
     for (const id of ['ship-1', 'ship-2']) {
       expect(w.ships[id]!.status).toBe('destroyed');
       expect(w.ships[id]!.destroyedAt?.bodyId).toBe('planet');
@@ -317,7 +317,6 @@ describe('dock (S9-11, test 10)', () => {
         scope: { kind: 'ship', shipId },
         trigger: { kind: 'plan-item', itemId },
         leadTime: 0,
-        action: 'pause',
         enabled: true,
       });
     const a1 = alarm('ship-1', 'node-1');
@@ -533,8 +532,8 @@ describe('stacks and other ships (test 14)', () => {
     const w = alarmWorld([{ orbit: fall }, { orbit: fall }, { orbit: fall }]);
     dock(w, 'ship-1', shipRef('ship-2'), 0);
     dock(w, 'ship-1', shipRef('ship-3'), 0);
-    w.clock.pauseOn = { node: false, 'soi-change': false, impact: true };
-    runUntilPaused(w, 2000);
+    w.clock.dropOn = { node: false, 'soi-change': false, impact: true };
+    runUntilDropped(w, 2000);
     for (const id of ['ship-1', 'ship-2', 'ship-3']) {
       expect(w.ships[id]!.status).toBe('destroyed');
     }

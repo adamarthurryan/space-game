@@ -32,7 +32,6 @@ export function createSandboxWorld(): World {
     scope: { kind: 'global' },
     trigger: { kind: 'event-type', type: 'impact' },
     leadTime: DEFAULT_IMPACT_LEAD,
-    action: 'pause',
     enabled: true,
     isDefault: true,
   });

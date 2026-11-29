@@ -29,15 +29,15 @@ it started.
 - `maneuvers.mjs` checks maneuver nodes (sprint 4's acceptance criteria): spawning LEO (lunar
   plane), the ghost node and click-to-create, gizmo handle drags (100 px = 100 m/s, Shift ×0.1),
   the typed TLI giving a Moon encounter, "Add node ▾ → at next Pe" and a circularising LOI, the
-  clock pausing exactly at each node and the lunar orbit matching the prediction, the Pause on
+  warp dropping to ×1 exactly at each node and the lunar orbit matching the prediction, the Drop to ×1 on
   menu, and an over-budget plan.
 - `timeline.mjs` checks the timeline (sprint 5): the strip's glyphs, warp-to, and preview scrubbing.
-- `usability.mjs` checks the interface review (sprint 5b): the start view and hidden chrome, the spawn flash and merged label, A and Fly, focus keeping the distance, circular orbits, the inline node editor, the encounter ghost, the gizmo shrinking and hiding at small scale, Frame ▾, read-only plans, the fixed strip scale and its shading, and the frame following the active ship.
+- `usability.mjs` checks the interface review (sprint 5b): the start view and hidden chrome, the spawn flash and merged label, A and Fly, focus keeping the distance, circular orbits, the inline node editor, the encounter ghost, the gizmo shrinking and hiding at small scale, Frame ▾, read-only plans, the fixed strip scale and its shading, the frame following the active ship, and (sprint 10) Space switching ×1 and the last warp and the game menu (Esc, ≡, the inert app root, the held clock, About and credits, Resume).
 - `fleets.mjs` checks sprint 6: three fleets made in place and filled by dragging, a rename, Move to ▸, row countdowns, the cycling keys, the three alarm "done when" cases (a fleet alarm covering a ship added later, a node alarm following its edited node, a once Moon SOI entry alarm surviving an earlier node), the default impact alarm, Show ▾ and ⏰ on the strip, and the Filters panel (moons off, SOI spheres, Trajectories: Active ship, search, Reset).
 - `planning.mjs` checks sprint 7: Set as target from the System tab with the Target section and the reticle, T to set and clear a target, the inspector's PREVIEW sections past a node, Plan ▾ → Change Ap with its draft and Apply, Change Ap then Circularise flown to a geostationary circle, Hohmann to the Moon and to Mars, Match planes flown, and Cancel, Esc and flying another ship closing a draft.
-- `textures.mjs` checks sprint 8b: ships in a fleet sharing its colour and an unfleeted ship the player colour, Warp to this time from a right-click on the strip (stopping paused there, the stop marked), held arrows orbiting the camera but not while the System tree has focus, and again after a click on the map; the Sun's map asked for at once and Earth's up close, Earth turning, its clouds, night lights and atmosphere, Saturn's rings and Titan's atmosphere, with close-up screenshots `textures-2-earth.png` to `textures-6-venus.png`.
+- `textures.mjs` checks sprint 8b: ships in a fleet sharing its colour and an unfleeted ship the player colour, Warp to this time from a right-click on the strip (stopping at ×1 there, the stop marked), held arrows orbiting the camera but not while the System tree has focus, and again after a click on the map; the Sun's map asked for at once and Earth's up close, Earth turning, its clouds, night lights and atmosphere, Saturn's rings and Titan's atmosphere, with close-up screenshots `textures-2-earth.png` to `textures-6-venus.png`.
 - `transfers.mjs` checks sprint 8: the 30 asteroids and the System tab's Asteroids group, the Earth → Mars porkchop computed off the main thread with its minimum in the 2030–31 window, a picked cell's draft meeting Mars and applied, Intercept at time to the Moon (encounter Pe near 300 km), Bi-elliptic, Return from moon, a porkchop to Bennu ending with a velocity match, and closing the porkchop forgetting its job.
-- `rendezvous.mjs` checks sprint 9: Near target from the spawn form (5 km behind Tern), the CA 1 marker and the target's ghost, Fine-tune closest approach then Match velocity at closest approach giving a rendezvous, a rendezvous alarm from the Fleets row's Add alarm… pausing exactly at the predicted start with its notification, the rendezvous ring after Frame pair, Dock from the Target section (the member nested under its root's row, the root's label "Wren +1" and no label for the member), and Undock leaving both in rendezvous, with screenshots `rendezvous-1-in-rendezvous.png` to `rendezvous-3-undocked.png`.
+- `rendezvous.mjs` checks sprint 9: Near target from the spawn form (5 km behind Tern), the CA 1 marker and the target's ghost, Fine-tune closest approach then Match velocity at closest approach giving a rendezvous, a rendezvous alarm from the Fleets row's Add alarm… dropping to ×1 exactly at the predicted start with its notification, the rendezvous ring after Frame pair, Dock from the Target section (the member nested under its root's row, the root's label "Wren +1" and no label for the member), and Undock leaving both in rendezvous, with screenshots `rendezvous-1-in-rendezvous.png` to `rendezvous-3-undocked.png`.
 - All of them fail on any console error, warning or failed request, except SwiftShader's "GPU stall due
   to ReadPixels" message, which the screenshots themselves cause.
 
@@ -48,7 +48,13 @@ Screenshots are written to `test/smoke/out/` (git-ignored): read them to look at
 `simTime()`, `ship(id)`, `ships()`, `trajectory(id)`, `trajectoryVertices(id)`,
 `trajectoryMarkers()`, `plan(id)`, `nodeScreen(id)`, `gizmo()`, `ghost()`, `activePath()`,
 `activeShip()`, `trajectoryKey(id)`, `timeline()`, `preview()`, `clock()`, `frame()`, `flash()`, `fly()`,
-`encounterGhosts()`, `approaches()`, and the `view` and `world` stores. Use it from your own Playwright scripts too.
+`encounterGhosts()`, `approaches()`, `freeze(on)`, `frozen()`, `lastDrop()`, and the `view` and `world` stores. Use it from your own Playwright scripts too.
+
+There is no in-game pause (sprint 10, S10-1): the clock always runs, at ×1 at least, and the game
+menu is the only true pause. Smoke steps that need a still world call `freeze(page, true)` from
+`lib.mjs` (the debug handle's `freeze`, which stops the clock stage without the menu's overlay),
+and `warpUntilDrop(page, warpIndex)` runs until the warp drops to ×1 (an event, an alarm or a
+warp-to's arrival) and freezes the clock there, so the drop's time can be checked exactly.
 
 When a sprint adds something visible, add its checks to the smoke file for that area (or a new
 file using `lib.mjs`, added to the `smoke` script) rather than writing a separate driver.

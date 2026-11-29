@@ -4,7 +4,7 @@ import { SECONDS_PER_DAY } from '../math/units';
 import { add, norm, sub, vec3, type Vec3 } from '../math/vec3';
 import { peek, size } from '../math/pqueue';
 import { bodyWorldState } from './body';
-import { setWarpIndex } from './clock';
+import { setWarpIndex, toggleX1 } from './clock';
 import { createEventRegistry, refreshShipDerived, registerShipHandlers } from './events';
 import { planBudget, type ManeuverNode } from './maneuver';
 import { createShip, shipStats, type OrbitState } from './ship';
@@ -41,20 +41,23 @@ function worldPos(segments: Segment[], t: number): Vec3 {
   return add(bodyWorldState(sys, seg.parentId, t).r, segmentStateAt(sys, seg, t).r);
 }
 
-/** Runs the clock in 1/60 s frames until t ≥ until (resuming after pauses if asked). */
+/**
+ * Runs the clock in 1/60 s frames until t ≥ until, returning the times the warp dropped to ×1 at
+ * an event (S10-2); after a drop it stops, or with `resume` goes back to the warp (Space, S10-4).
+ */
 function run(w: World, until: number, resume: boolean) {
   const reg = createEventRegistry();
   registerShipHandlers(reg);
-  const pauses: number[] = [];
+  const drops: number[] = [];
   for (let i = 0; i < 1e6 && w.clock.t < until; i++) {
     const r = advanceWorld(w, 1 / 60, reg);
-    if (r.pause) {
-      pauses.push(w.clock.t);
-      if (!resume) return pauses;
-      w.clock.paused = false;
+    if (r.dropped === 'event') {
+      drops.push(w.clock.t);
+      if (!resume) return drops;
+      toggleX1(w.clock);
     }
   }
-  return pauses;
+  return drops;
 }
 
 describe('node execution', () => {
@@ -68,10 +71,10 @@ describe('node execution', () => {
     const budget = planBudget(ship, before);
     const oxygen = ship.propellant.oxygen!;
 
-    const pauses = run(w, 601, false);
-    expect(pauses).toEqual([600]);
+    const drops = run(w, 601, false);
+    expect(drops).toEqual([600]);
     expect(w.clock.t).toBe(600);
-    expect(w.clock.paused).toBe(true);
+    expect(w.clock.warpIndex).toBe(0);
     expect(ship.plan.map((n) => n.id)).toEqual(['node-2']);
     expect(
       rel(oxygen - ship.propellant.oxygen!, budget.nodes[0]!.propellantUsed.oxygen!),
@@ -94,9 +97,9 @@ describe('node execution', () => {
     expect(rel(shipStats(ship).dv, budget.dvAvailable - 0.5)).toBeLessThan(1e-9);
   });
 
-  it('matches the prediction at ×10⁷ with pausing off', () => {
+  it('matches the prediction at ×10⁷ with dropping off', () => {
     const w = setUp([node('node-1', 600, 2.6), node('node-2', 2 * SECONDS_PER_DAY, 0.1, 0.2)]);
-    w.clock.pauseOn.node = false;
+    w.clock.dropOn.node = false;
     setWarpIndex(w.clock, 7);
     const predicted = w.derived.trajectories['ship-1']!.segments;
     expect(predicted.map((x) => x.endEvent)).not.toContain('impact');
@@ -111,7 +114,7 @@ describe('node execution', () => {
     expect(norm(sub(a, b)) / norm(b)).toBeLessThan(1e-9);
   });
 
-  it('pauses at the node, and leaves an event due in the same frame for the next frame', () => {
+  it('drops to ×1 at the node, and leaves an event due in the same frame for the next frame', () => {
     const w = setUp([node('node-1', 600, 0.1)]);
     const other = createShip('ship-2', 2, 'T', design, leo);
     other.plan = [node('node-9', 600.5, 0.1)];
@@ -121,30 +124,31 @@ describe('node execution', () => {
     registerShipHandlers(reg);
     w.clock.t = 599;
     const r = advanceWorld(w, 0.1, reg); // aims for 699
-    expect(r).toEqual({ events: 1, pause: true, arrived: false });
+    expect(r).toEqual({ events: 1, dropped: 'event' });
     expect(w.clock.t).toBe(600);
+    expect(w.clock.warpIndex).toBe(0);
     expect(w.ships['ship-2']!.plan.length).toBe(1);
-    w.clock.paused = false;
+    toggleX1(w.clock); // back to ×1000 (S10-4)
     advanceWorld(w, 0.001, reg);
     expect(w.ships['ship-2']!.plan.length).toBe(0);
   });
 
-  it('pauses at SOI changes and impacts when ticked, and not otherwise', () => {
+  it('drops at SOI changes and impacts when ticked, and not otherwise', () => {
     const escape: OrbitState = { ...leo, v: vec3(0, V * 1.45, 0) };
     const w = setUp([], escape);
     const tExit = w.derived.trajectories['ship-1']!.segments[0]!.tEnd;
     setWarpIndex(w.clock, 6);
     expect(run(w, tExit + 10, false)).toEqual([]);
     const w2 = setUp([], escape);
-    w2.clock.pauseOn['soi-change'] = true;
+    w2.clock.dropOn['soi-change'] = true;
     setWarpIndex(w2.clock, 6);
     expect(run(w2, tExit + 10, false)).toEqual([tExit]);
     const sub: OrbitState = { ...leo, v: vec3(0, 6, 0) };
     const w3 = setUp([], sub);
-    w3.clock.pauseOn.impact = true;
+    w3.clock.dropOn.impact = true;
     setWarpIndex(w3.clock, 4);
-    const pauses = run(w3, 1e5, false);
-    expect(pauses.length).toBe(1);
+    const drops = run(w3, 1e5, false);
+    expect(drops.length).toBe(1);
     expect(w3.ships['ship-1']!.status).toBe('destroyed');
   });
 

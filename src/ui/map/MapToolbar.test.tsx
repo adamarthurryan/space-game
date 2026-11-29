@@ -53,12 +53,18 @@ describe('useMapKeys', () => {
     const user = userEvent.setup();
     render(<Harness />);
     const clock = () => useWorld.getState().world.clock;
+    // Space at ×1 goes to ×10 with no warp to go back to (S10-4).
     await user.keyboard(' ');
-    expect(clock().paused).toBe(true);
-    await user.keyboard('..');
-    expect(clock().warpIndex).toBe(2);
-    await user.keyboard(',');
     expect(clock().warpIndex).toBe(1);
+    await user.keyboard('..');
+    expect(clock().warpIndex).toBe(3);
+    await user.keyboard(',');
+    expect(clock().warpIndex).toBe(2);
+    // Above ×1 it drops to ×1, and then returns to the warp it dropped from.
+    await user.keyboard(' ');
+    expect(clock().warpIndex).toBe(0);
+    await user.keyboard(' ');
+    expect(clock().warpIndex).toBe(2);
   });
 
   it('E and P snap, F focuses, Esc clears the selection', async () => {
@@ -83,7 +89,7 @@ describe('useMapKeys', () => {
     render(<Harness />);
     await user.click(screen.getByRole('textbox', { name: 'text' }));
     await user.keyboard(' e');
-    expect(useWorld.getState().world.clock.paused).toBe(false);
+    expect(useWorld.getState().world.clock.warpIndex).toBe(0);
     expect(useView.getState().snapRequest).toBeNull();
   });
 });

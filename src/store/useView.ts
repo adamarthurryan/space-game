@@ -228,6 +228,13 @@ interface ViewState {
   endPreview(): void;
   /** Expands every listed body (no change, and no update, if all are expanded). */
   expand(ids: readonly BodyId[]): void;
+  /**
+   * Whether the game menu is open (S10-5 in planning/sprint-10.md): the true pause. The clock
+   * stage doesn't run, and the app root is inert, while it is.
+   */
+  menu: boolean;
+  openMenu(): void;
+  closeMenu(): void;
 }
 
 /** The time the view is drawn at: the preview time, or now. */
@@ -351,6 +358,9 @@ export const useView = create<ViewState>()((set) => ({
   startPreview: (t, sticky) => set({ preview: { t, sticky } }),
   movePreview: (t) => set((s) => (s.preview ? { preview: { t, sticky: s.preview.sticky } } : s)),
   endPreview: () => set((s) => (s.preview ? { preview: null } : s)),
+  menu: false,
+  openMenu: () => set((s) => (s.menu ? s : { menu: true, contextMenu: null, hovered: null })),
+  closeMenu: () => set((s) => (s.menu ? { menu: false } : s)),
   toggleExpanded: (id) => set((s) => ({ expanded: { ...s.expanded, [id]: !s.expanded[id] } })),
   setExpanded: (id, value) => set((s) => ({ expanded: { ...s.expanded, [id]: value } })),
   expand: (ids) =>

@@ -8,7 +8,7 @@
 // and armPx), trajectoryMarkers(), timeline() (with ticks and beyondX), plus the earlier probes.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
 // src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
@@ -68,12 +68,8 @@ async function type(page, label, text) {
 const rel = (a, b) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / Math.max(Math.hypot(b.x, b.y, b.z), 1);
 
-/** Waits for a warp-to to arrive (the clock pauses there). */
-const arrived = (page) =>
-  until(async () => {
-    const c = await probe(page, 'clock');
-    return c.warpTo === null && c.paused;
-  }, 20_000);
+/** Waits for a warp-to to arrive (dropping to ×1 there, S10-2), and freezes the clock there. */
+const arrived = (page) => warpUntilDrop(page, null, 20_000);
 
 async function run(page, check) {
   await page.goto(url, { waitUntil: 'networkidle' });
@@ -96,7 +92,7 @@ async function run(page, check) {
     `1. the camera looks down the ecliptic pole at Earth's framing (${cam0.distance.toFixed(0)} km, pitch ${(cam0.pitch / DEG).toFixed(3)}°)`,
   );
   // The ⚠ and ⏰ counts and the Filters panel are built in sprint 6, and ≡ (About) in sprint 8b,
-  // so only Stations and Routes stay hidden.
+  // so only Stations and Routes stay hidden. ≡ opens the game menu (S10-5).
   const chrome = await page.evaluate(() => ({
     menu: !!document.querySelector('button[aria-label="Menu"]'),
     tabs: Array.from(document.querySelectorAll('[role="tab"]')).map((t) => t.textContent),
@@ -108,7 +104,7 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'usability-start.png') });
 
   // 2. Spawn LEO (lunar plane): selected and flashing, not active, the camera unmoved (S5b-11).
-  await keys(page, 'Space'); // pause: planning happens at a fixed time
+  await freeze(page, true); // planning happens at a fixed time
   await page.getByRole('tab', { name: 'Fleets' }).click();
   await page.getByRole('button', { name: 'Spawn ship…' }).click();
   await page.getByLabel('Preset').selectOption('leo-lunar-plane');
@@ -336,10 +332,9 @@ async function run(page, check) {
   await keys(page, 'KeyA');
   // Run through the TLI node, then warp to the next event: the Moon SOI entry.
   const tNode = await store(page, (g, id) => g.world.getState().world.ships[id].plan[0].t, id);
-  await keys(page, 'Space');
+  await freeze(page, false);
   await until(async () => (await probe(page, 'simTime')) > tNode + 1, 10_000);
-  const c12 = await probe(page, 'clock');
-  if (!c12.paused) await keys(page, 'Space');
+  await freeze(page, true);
   for (let i = 0; i < 4 && (await probe(page, 'frame')).bodyId !== 'moon'; i++) {
     await page.getByRole('button', { name: 'Warp to next event' }).click();
     await arrived(page);
@@ -349,6 +344,53 @@ async function run(page, check) {
     frame12.ref.kind === 'ship-parent' && frame12.bodyId === 'moon',
     `12. after the Moon SOI entry, the frame resolves to the Moon (${JSON.stringify(frame12)})`,
   );
+
+  // 13. Space switches ×1 and the last warp (S10-4); Esc at the end of the chain opens the game
+  // menu, the true pause (S10-5): the app root inert, the map keys ignored, the clock held.
+  await freeze(page, false);
+  await store(page, (g) => g.world.getState().setWarpIndex(4));
+  await keys(page, 'Space');
+  const w13a = (await probe(page, 'clock')).warpIndex;
+  await keys(page, 'Space');
+  const w13b = (await probe(page, 'clock')).warpIndex;
+  check(w13a === 0 && w13b === 4, `13. Space drops ×10⁴ to ×1 and back (${w13a}, ${w13b})`);
+  await store(page, (g) => {
+    g.view.getState().select(null);
+    g.view.getState().endPreview();
+    g.view.getState().closeTool();
+  });
+  await keys(page, 'Escape');
+  const dialog = page.getByRole('dialog', { name: 'Game menu' });
+  const inert = await page.evaluate(() =>
+    document.querySelector('[data-testid="app-root"]').hasAttribute('inert'),
+  );
+  check((await dialog.isVisible()) && inert, '13. Esc opens the game menu over an inert app root');
+  const t13 = (await probe(page, 'clock')).t;
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '.' })));
+  await sleep(400);
+  const c13 = await probe(page, 'clock');
+  check(
+    c13.t === t13 && c13.warpIndex === 4,
+    `13. behind the menu the clock holds and the map keys are ignored (Δt ${c13.t - t13} s)`,
+  );
+  await page.getByRole('button', { name: 'About and credits' }).click();
+  check(
+    await page.getByRole('region', { name: 'About' }).isVisible(),
+    '13. About and credits is in the menu',
+  );
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Resume' }).click();
+  await sleep(300);
+  check(
+    !(await dialog.isVisible()) && (await probe(page, 'clock')).t > t13,
+    '13. Resume closes the menu, and time runs again',
+  );
+  await page.getByRole('button', { name: 'Menu' }).click();
+  check(await dialog.isVisible(), '13. ≡ opens the menu too');
+  await page.keyboard.press('Escape');
+  check(!(await dialog.isVisible()), '13. Esc closes it');
+  await store(page, (g) => g.world.getState().setWarpIndex(0));
+  await page.screenshot({ path: resolve(outDir, 'usability-end.png') });
 }
 
 smoke('Usability', run);

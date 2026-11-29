@@ -384,3 +384,19 @@ To confirm before or during the build (the plan assumes the recommendation):
 1. **The accordion's grouping** (S10-27). The plan reads "inspector, node planner, ship controls, orbital info" as sections of the one inspector: Plan (with Plan ▾ and the tool panel), Target, Stack, Orbit (with upcoming events), Alarms and Details, under an always-open header. The alternative is separate stacked panels in the right sidebar (an Inspector panel for the selection, plus a Node planner and Ship controls that always show the **active** ship whatever is selected). That would be a bigger change to the pointer model of sprint 5b. *Recommended: sections of one inspector.*
 2. **Is the stress scene player-facing?** The plan lists it under New game ▾ in every build, which is useful for anyone checking performance. The alternative is dev builds only. *Recommended: every build, labelled "Stress test (100 ships)".*
 3. **N without a ghost.** The plan opens Add node ▾. The alternative is to add a node straight away at the next periapsis. *Recommended: open the menu.*
+
+## Implementation notes
+
+Choices made while building, beyond the decisions above.
+
+### Step 1: time control
+
+1. Space or the ×1 button during a warp-to drops to ×1 and ends the warp-to, even when the warp step is already ×1.
+2. `clockStage` takes a `held` flag (the menu, or the debug freeze) and returns `AdvanceResult | null`; `clockFrameChanged` decides when the store version is bumped, and the renderer reports each drop to the debug handle (`lastDrop`).
+3. The debug handle's `freeze(true | false | 'on-drop')`: `'on-drop'` freezes the clock stage at the next drop to ×1, so smoke checks read the world exactly at the drop's time. Smoke helpers `freeze` and `warpUntilDrop` in `test/smoke/lib.mjs`.
+4. `AlarmNotification.action` is removed with `Alarm.action`.
+5. While the menu is open, `useMapKeys` ignores keys itself (`inert` doesn't stop window listeners). The menu handles Esc in a capture listener; Esc on the About page goes back first.
+6. The menu's heading reads "Paused". There are no placeholder entries for saves or settings until they are built.
+7. Opening the menu closes any context menu and clears the hover.
+8. A `--color-overlay` token in `theme.css` for the menu's backdrop.
+9. `map.mjs` check 3 (refocus within 1.5 s) measures 1.48–1.63 s on the build machine, with or without this step: a timing limit on a slow machine, left as is.

@@ -4,7 +4,7 @@ import { presetOrbit } from '../gen/sandboxShips';
 import { size } from '../math/pqueue';
 import { vec3 } from '../math/vec3';
 import type { OrbitState } from '../sim/ship';
-import { setWarpIndex, spawnShip, togglePause, warpDown, warpUp } from './actions';
+import { setWarpIndex, spawnShip, toggleX1, warpDown, warpUp } from './actions';
 
 describe('spawnShip', () => {
   it('adds ship-4 to the sandbox world with a trajectory and one queued event', () => {
@@ -60,12 +60,12 @@ describe('spawnShip', () => {
 });
 
 describe('clock actions', () => {
-  it('pause, warp up and down, and set the warp step', () => {
+  it('toggle ×1, warp up and down, and set the warp step', () => {
     const w = createSandboxWorld();
-    expect(togglePause(w)).toEqual({ ok: true, value: undefined });
-    expect(w.clock.paused).toBe(true);
-    togglePause(w);
-    expect(w.clock.paused).toBe(false);
+    expect(toggleX1(w)).toEqual({ ok: true, value: undefined });
+    expect(w.clock.warpIndex).toBe(1);
+    toggleX1(w);
+    expect(w.clock.warpIndex).toBe(0);
     expect(warpUp(w).ok).toBe(true);
     expect(w.clock.warpIndex).toBe(1);
     warpDown(w);

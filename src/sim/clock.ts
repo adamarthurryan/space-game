@@ -6,18 +6,23 @@
  * most `MAX_FRAME_DT × warp`. Clamping at sim events is `advanceWorld`'s (sim/world.ts), which
  * aims for `clockTarget` and stops at each event on the way. A warp-to (S5-3 in
  * planning/sprint-5.md) overrides the rate, easing into its stop.
+ *
+ * There is no pause in the sim (S10-1 in planning/sprint-10.md): the clock always runs at a warp
+ * step. Automatic stops drop the warp to ×1 (`dropToX1`, S10-2), and Space switches between ×1
+ * and the last warp (`toggleX1`, S10-4). The only true pause is the game menu, which is app state
+ * outside the sim: the clock stage doesn't run while it is open.
  */
 
 export const WARP_STEPS = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7] as const;
 /** Seconds of wall time per frame, at most (S2-3). */
 export const MAX_FRAME_DT = 0.25;
 
-/** Events the clock can pause at (decision S4-7 in planning/sprint-4.md). */
-export type PausableEvent = 'node' | 'soi-change' | 'impact';
-export const PAUSABLE_EVENTS: readonly PausableEvent[] = ['node', 'soi-change', 'impact'];
+/** Events that can drop the warp to ×1 when handled (S4-7, S10-2 in planning/sprint-10.md). */
+export type DroppableEvent = 'node' | 'soi-change' | 'impact';
+export const DROPPABLE_EVENTS: readonly DroppableEvent[] = ['node', 'soi-change', 'impact'];
 
-/** By default the clock pauses at node execution only (S4-7). */
-export const DEFAULT_PAUSE_ON: Readonly<Record<PausableEvent, boolean>> = Object.freeze({
+/** By default the warp drops to ×1 at node execution only (S4-7). */
+export const DEFAULT_DROP_ON: Readonly<Record<DroppableEvent, boolean>> = Object.freeze({
   node: true,
   'soi-change': false,
   impact: false,
@@ -29,7 +34,7 @@ export type WarpToKind = 'node' | 'event' | 'time';
 
 /** A warp-to in progress (decision S5-3 in planning/sprint-5.md). */
 export interface WarpTo {
-  /** Where the clock stops, paused. */
+  /** Where the warp-to ends, dropping the clock to ×1 exactly there (S10-2). */
   t: number;
   kind: WarpToKind;
   shipId: string | null;
@@ -48,21 +53,22 @@ export const WARP_TO_NODE_LEAD = 60;
 export interface Clock {
   /** Sim seconds from the epoch. */
   t: number;
-  /** Index into WARP_STEPS. */
+  /** Index into WARP_STEPS; 0 is ×1. */
   warpIndex: number;
-  paused: boolean;
-  /** Which events pause the clock when they are handled (S4-7). */
-  pauseOn: Record<PausableEvent, boolean>;
+  /** The warp Space returns to from ×1 (S10-4). */
+  resumeWarpIndex: number;
+  /** Which events drop the warp to ×1 when they are handled (S4-7, S10-2). */
+  dropOn: Record<DroppableEvent, boolean>;
   /** A warp-to in progress, or null (S5-3). */
   warpTo: WarpTo | null;
 }
 
 /** A running clock at ×1. */
 export function createClock(t = 0): Clock {
-  return { t, warpIndex: 0, paused: false, pauseOn: { ...DEFAULT_PAUSE_ON }, warpTo: null };
+  return { t, warpIndex: 0, resumeWarpIndex: 0, dropOn: { ...DEFAULT_DROP_ON }, warpTo: null };
 }
 
-/** The current warp step, whether paused or not. */
+/** The current warp step. */
 export function warpStep(c: Clock): number {
   return WARP_STEPS[c.warpIndex] ?? 1;
 }
@@ -75,22 +81,21 @@ export function warpToRate(remaining: number): number {
   return Math.min(Math.max(remaining / WARP_TO_EASE, WARP_TO_MIN_RATE), MAX_WARP);
 }
 
-/** Sim seconds per wall second: 0 when paused, the eased rate during a warp-to, else the step. */
+/** Sim seconds per wall second: the eased rate during a warp-to, else the step. */
 export function warpRate(c: Clock): number {
-  if (c.paused) return 0;
   return c.warpTo ? warpToRate(c.warpTo.t - c.t) : warpStep(c);
 }
 
 /**
  * The time this frame aims for: t + min(dtWall, MAX_FRAME_DT) × rate (S2-3), never past a
- * warp-to's stop (S5-3); t when paused.
+ * warp-to's stop (S5-3).
  */
 export function clockTarget(c: Clock, dtWall: number): number {
   const target = c.t + Math.min(Math.max(dtWall, 0), MAX_FRAME_DT) * warpRate(c);
-  return c.warpTo && !c.paused ? Math.min(target, Math.max(c.warpTo.t, c.t)) : target;
+  return c.warpTo ? Math.min(target, Math.max(c.warpTo.t, c.t)) : target;
 }
 
-/** `t += min(dtWall, MAX_FRAME_DT) × warp`, unless paused. Mutates c. Returns the sim time advanced. */
+/** `t += min(dtWall, MAX_FRAME_DT) × warp`. Mutates c. Returns the sim time advanced. */
 export function advanceClock(c: Clock, dtWall: number): number {
   const target = clockTarget(c, dtWall);
   const dt = target - c.t;
@@ -98,10 +103,9 @@ export function advanceClock(c: Clock, dtWall: number): number {
   return dt;
 }
 
-/** Starts a warp-to (S5-3): unpauses; the warp step is kept for afterwards. */
+/** Starts a warp-to (S5-3). Its arrival drops to ×1 (S10-2). */
 export function startWarpTo(c: Clock, w: WarpTo): void {
   c.warpTo = { ...w };
-  c.paused = false;
 }
 
 /** Ends a warp-to, if any, leaving the clock running at its warp step. */
@@ -120,13 +124,30 @@ export function warpUp(c: Clock): void {
   setWarpIndex(c, c.warpIndex + 1);
 }
 
-/** One step slower; stops at ×1 and does not pause. */
+/** One step slower; stops at ×1. */
 export function warpDown(c: Clock): void {
   setWarpIndex(c, c.warpIndex - 1);
 }
 
-/** Pausing keeps the warp step. Pausing or playing cancels a warp-to (S5-3). */
-export function setPaused(c: Clock, paused: boolean): void {
+/** The warp ×1 toggles back to when nothing was stored (S10-4): ×10. */
+export const DEFAULT_RESUME_WARP_INDEX = 1;
+
+/**
+ * Drops to ×1 (S10-2), remembering the warp it came from if above ×1 (S10-4). Cancels a
+ * warp-to.
+ */
+export function dropToX1(c: Clock): void {
+  if (c.warpIndex > 0) c.resumeWarpIndex = c.warpIndex;
   c.warpTo = null;
-  c.paused = paused;
+  c.warpIndex = 0;
+}
+
+/**
+ * Space and the ×1 button (S10-4): above ×1, drops to ×1 storing the warp; at ×1, back to
+ * `resumeWarpIndex`, or ×10 if that is 0. During a warp-to it drops to ×1, ending the warp-to
+ * where it is (as the old pause did, S5-3).
+ */
+export function toggleX1(c: Clock): void {
+  if (c.warpIndex > 0 || c.warpTo) dropToX1(c);
+  else setWarpIndex(c, c.resumeWarpIndex > 0 ? c.resumeWarpIndex : DEFAULT_RESUME_WARP_INDEX);
 }

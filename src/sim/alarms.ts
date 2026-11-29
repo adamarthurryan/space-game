@@ -2,7 +2,8 @@
  * Alarms (decisions S6-12 to S6-18 in planning/sprint-6.md).
  *
  * An alarm is plain data in `world.alarms`: a scope (a ship, a fleet, or every ship), a trigger
- * (a plan item, an event type, or a time), a lead time and an action. Alarms are fired by the
+ * (a plan item, an event type, or a time) and a lead time; every alarm drops the warp to ×1
+ * when it fires (S10-3 in planning/sprint-10.md). Alarms are fired by the
  * event queue, never checked per frame: for each enabled alarm and each coasting ship in its
  * scope, the next matching upcoming event is found from the ship's prediction, and one `alarm`
  * sim event is queued at `max(t − leadTime, now)`, ranked before ship events at the same time
@@ -13,7 +14,6 @@
 import { calendarFromJd, formatCountdown, formatDate, jdFromSimTime } from '../math/time';
 import { push, removeWhere } from '../math/pqueue';
 import type { BodyId } from './body';
-import { setWarpIndex } from './clock';
 import { on, type EventRegistry } from './events';
 import type { FleetId } from './fleet';
 import type { NodeId } from './maneuver';
@@ -69,8 +69,6 @@ export type AlarmTrigger =
   /** A sim time (global scope only). */
   | { kind: 'time'; t: number };
 
-export type AlarmAction = 'pause' | 'drop-warp';
-
 export interface Alarm {
   /** `alarm-<n>`. */
   id: AlarmId;
@@ -79,7 +77,6 @@ export interface Alarm {
   trigger: AlarmTrigger;
   /** Seconds before the event, 0 to MAX_LEAD_TIME. */
   leadTime: number;
-  action: AlarmAction;
   enabled: boolean;
   /** Per ship, the time of the last occurrence fired for (S6-12). */
   fired: Record<ShipId, number>;
@@ -98,7 +95,6 @@ export interface AlarmNotification {
   /** The occurrence's time. */
   eventT: number;
   text: string;
-  action: AlarmAction;
   dismissed: boolean;
 }
 
@@ -262,7 +258,7 @@ export function addAlarm(world: World, a: Omit<Alarm, 'id' | 'seq' | 'fired'>): 
   return id;
 }
 
-export type AlarmPatch = Partial<Pick<Alarm, 'trigger' | 'leadTime' | 'action' | 'enabled'>>;
+export type AlarmPatch = Partial<Pick<Alarm, 'trigger' | 'leadTime' | 'enabled'>>;
 
 /** Changes an alarm and re-schedules it. A new trigger forgets what was fired. */
 export function updateAlarm(world: World, id: AlarmId, patch: AlarmPatch): void {
@@ -273,7 +269,6 @@ export function updateAlarm(world: World, id: AlarmId, patch: AlarmPatch): void 
     alarm.fired = {};
   }
   if (patch.leadTime !== undefined) alarm.leadTime = patch.leadTime;
-  if (patch.action !== undefined) alarm.action = patch.action;
   if (patch.enabled !== undefined) alarm.enabled = patch.enabled;
   scheduleAlarm(world, id);
 }
@@ -344,7 +339,7 @@ function notify(world: World, n: Omit<AlarmNotification, 'id' | 'dismissed'>): v
 /** Whether an alarm is deleted after firing: once, time and plan-item alarms (S6-16). */
 const firesOnce = (a: Alarm): boolean => a.trigger.kind !== 'event-type' || !!a.trigger.once;
 
-/** The alarm handler (S6-16): records, notifies, then pauses or drops warp to ×1. */
+/** The alarm handler (S6-16): records, notifies, then drops the warp to ×1 (S10-3). */
 export function registerAlarmHandlers(reg: EventRegistry): void {
   on(reg, 'alarm', (world, e) => {
     const alarm = world.alarms[e.alarmId];
@@ -356,7 +351,6 @@ export function registerAlarmHandlers(reg: EventRegistry): void {
       t: world.clock.t,
       eventT: e.occurrence,
       text: alarmNotificationText(world, alarm, e.shipId, e.occurrence, e.label),
-      action: alarm.action,
     });
     if (firesOnce(alarm)) deleteAlarm(world, alarm.id);
     else if (e.shipId !== null) {
@@ -366,8 +360,6 @@ export function registerAlarmHandlers(reg: EventRegistry): void {
       );
       queueFor(world, alarm, e.shipId);
     }
-    if (alarm.action === 'pause') return { pause: true };
-    setWarpIndex(world.clock, 0);
-    return { stop: true };
+    return { drop: 'alarm' };
   });
 }

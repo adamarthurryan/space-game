@@ -52,20 +52,24 @@ export function ignoredFor(target: EventTarget | null, key: string): boolean {
 }
 
 /**
- * Map shortcuts (S2-20): Space play/pause, `,` and `.` warp down and up, F focus the selection,
+ * Map shortcuts (S2-20): Space ×1 ↔ the last warp (S10-4), `,` and `.` warp down and up, F focus the selection,
  * A fly (activate) the selected ship, E and P snap to the ecliptic and the selected body's or
- * ship's orbit, Esc end a preview or clear the selection, Delete remove the selected node (F on
+ * ship's orbit, Esc close a tool, end a preview, clear the selection, or else open the game menu
+ * (S10-5), Delete remove the selected node (F on
  * a node focuses its ship), `]` `[` next and previous ship, `}` `{` next and previous in the
  * active ship's fleet, I next idle ship (S6-8; cycling activates, selects and focuses), T target
  * the hovered object or the selection for the active ship (S7-4), held arrows orbit the camera
  * (S8b-17), D dock the active ship with what it is in rendezvous with (S9-21). Ignored
- * while a text field has focus, and with Ctrl, Alt or Meta held.
+ * while a text field has focus, with Ctrl, Alt or Meta held, and while the game menu is open (it
+ * handles its own keys).
  */
 export function useMapKeys(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Shift') setArrowFine(true);
       if (e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
+      // The app root is inert behind the game menu; window listeners aren't, so check (S10-5).
+      if (useView.getState().menu) return;
       if (ignoredFor(e.target, e.key)) return;
       if (isArrowKey(e.key)) {
         // Held arrows orbit the camera, as a drag does (S8b-17).
@@ -77,7 +81,7 @@ export function useMapKeys(): void {
       const view = useView.getState();
       switch (e.key) {
         case ' ':
-          world.togglePause();
+          world.toggleX1();
           break;
         case ',':
           world.warpDown();
@@ -111,11 +115,11 @@ export function useMapKeys(): void {
           break;
         case 'Escape':
           // An open tool closes first (S7-22), then a preview ends (S5-13); then the selection is
-          // cleared.
+          // cleared; at the end of the chain, the game menu opens (S10-5).
           if (view.toolDraft) view.closeTool();
           else if (view.preview) view.endPreview();
           else if (view.selected) view.select(null);
-          else return;
+          else view.openMenu();
           break;
         case ']':
         case '[':

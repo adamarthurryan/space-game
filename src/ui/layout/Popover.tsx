@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import styles from './Popover.module.css';
 
 export interface PopoverProps {
-  /** The button's content, e.g. "Pause on ▾". */
+  /** The button's content, e.g. "Drop to ×1 on ▾". */
   label: ReactNode;
   /** The button's accessible name, when its content isn't enough. */
   ariaLabel?: string | undefined;
@@ -21,7 +21,7 @@ export interface PopoverProps {
 type Side = { v: 'below' | 'above'; h: 'start' | 'end' };
 
 /**
- * A button and the panel it opens (S5b-21 in planning/sprint-5b.md), shared by Pause on ▾,
+ * A button and the panel it opens (S5b-21 in planning/sprint-5b.md), shared by Drop to ×1 on ▾,
  * Add node ▾ and Frame ▾. The panel closes on a press outside it, on Esc (which is consumed,
  * so it doesn't also end a preview or clear the selection), and when its content calls
  * `close`. It opens on whichever side of the button has more room.

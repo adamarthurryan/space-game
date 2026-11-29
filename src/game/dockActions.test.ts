@@ -152,7 +152,7 @@ describe('alarms on the new event types (S9-8)', () => {
 
   it('checks the new triggers', () => {
     const w = threeShips();
-    const base = { scope: { kind: 'global' } as const, leadTime: 0, action: 'pause' as const };
+    const base = { scope: { kind: 'global' } as const, leadTime: 0 };
     for (const type of ['approach', 'rendezvous', 'dock'] as const) {
       expect(addAlarm(w, { ...base, trigger: { kind: 'event-type', type } }).ok).toBe(true);
     }

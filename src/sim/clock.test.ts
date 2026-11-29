@@ -3,10 +3,12 @@ import { SECONDS_PER_DAY } from '../math/units';
 import {
   advanceClock,
   createClock,
-  DEFAULT_PAUSE_ON,
+  DEFAULT_DROP_ON,
+  dropToX1,
   MAX_FRAME_DT,
-  setPaused,
   setWarpIndex,
+  startWarpTo,
+  toggleX1,
   WARP_STEPS,
   warpDown,
   warpRate,
@@ -19,8 +21,8 @@ describe('clock', () => {
     expect(c).toEqual({
       t: 0,
       warpIndex: 0,
-      paused: false,
-      pauseOn: DEFAULT_PAUSE_ON,
+      resumeWarpIndex: 0,
+      dropOn: DEFAULT_DROP_ON,
       warpTo: null,
     });
     expect(warpRate(c)).toBe(1);
@@ -34,14 +36,6 @@ describe('clock', () => {
     expect(c.t).toBeCloseTo(110, 9);
   });
 
-  it('adds nothing while paused', () => {
-    const c = createClock(5);
-    setPaused(c, true);
-    expect(warpRate(c)).toBe(0);
-    expect(advanceClock(c, 0.1)).toBe(0);
-    expect(c.t).toBe(5);
-  });
-
   it('clamps dtWall to MAX_FRAME_DT, and ignores negative dt', () => {
     const c = createClock();
     setWarpIndex(c, 2);
@@ -53,7 +47,7 @@ describe('clock', () => {
     const c = createClock();
     warpDown(c);
     expect(c.warpIndex).toBe(0);
-    expect(c.paused).toBe(false);
+    expect(warpRate(c)).toBe(1);
     for (let i = 0; i < 20; i++) warpUp(c);
     expect(WARP_STEPS[c.warpIndex]).toBe(1e7);
     warpDown(c);
@@ -64,13 +58,57 @@ describe('clock', () => {
     expect(c.warpIndex).toBe(WARP_STEPS.length - 1);
   });
 
-  it('keeps the warp step when paused', () => {
+  it('toggles ×10⁶ to ×1 and back (S10-4)', () => {
     const c = createClock();
-    setWarpIndex(c, 4);
-    setPaused(c, true);
-    setPaused(c, false);
-    expect(c.warpIndex).toBe(4);
-    expect(warpRate(c)).toBe(1e4);
+    setWarpIndex(c, 6);
+    toggleX1(c);
+    expect(c.warpIndex).toBe(0);
+    expect(c.resumeWarpIndex).toBe(6);
+    expect(warpRate(c)).toBe(1);
+    toggleX1(c);
+    expect(c.warpIndex).toBe(6);
+    expect(warpRate(c)).toBe(1e6);
+  });
+
+  it('toggles from ×1 to ×10 when there is no warp to go back to (S10-4)', () => {
+    const c = createClock();
+    expect(c.resumeWarpIndex).toBe(0);
+    toggleX1(c);
+    expect(c.warpIndex).toBe(1);
+    expect(warpRate(c)).toBe(10);
+  });
+
+  it('drops to ×1 keeping the index it dropped from (S10-2, S10-4)', () => {
+    const c = createClock();
+    setWarpIndex(c, 5);
+    dropToX1(c);
+    expect(c.warpIndex).toBe(0);
+    expect(c.resumeWarpIndex).toBe(5);
+    // A second drop, at ×1, doesn't forget it.
+    dropToX1(c);
+    expect(c.resumeWarpIndex).toBe(5);
+    toggleX1(c);
+    expect(c.warpIndex).toBe(5);
+  });
+
+  it('cancels a warp-to on a warp change, a drop and a toggle (decision 139, S10-4)', () => {
+    const c = createClock();
+    const w = { t: 1e6, kind: 'time' as const, shipId: null, label: 'x' };
+    startWarpTo(c, w);
+    warpUp(c);
+    expect(c.warpTo).toBeNull();
+    startWarpTo(c, w);
+    setWarpIndex(c, 3);
+    expect(c.warpTo).toBeNull();
+    startWarpTo(c, w);
+    dropToX1(c);
+    expect(c.warpTo).toBeNull();
+    expect(c.warpIndex).toBe(0);
+    // Toggling during a warp-to at ×1 stops the warp-to, at ×1.
+    startWarpTo(c, w);
+    toggleX1(c);
+    expect(c.warpTo).toBeNull();
+    expect(c.warpIndex).toBe(0);
   });
 
   it('advances a Julian year in 3.156 s of 1/60 s frames at ×10⁷', () => {
@@ -87,7 +125,7 @@ describe('clock', () => {
   it('survives a JSON round trip', () => {
     const c = createClock(123.456);
     setWarpIndex(c, 5);
-    setPaused(c, true);
+    dropToX1(c);
     expect(JSON.parse(JSON.stringify(c))).toEqual(c);
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Shared set-up for the alarm tests (sprint 6): ships on the synthetic system, and a run of the
- * clock until it pauses. Test-only.
+ * clock until the warp drops to ×1. Test-only.
  */
 
 import { registry } from '../content/registry';
@@ -71,11 +71,17 @@ export function addTestShip(w: World, orbit: OrbitState, plan: ManeuverNode[] = 
   return ship.id;
 }
 
-/** Runs ×10⁷ frames until the clock pauses (or `limit` frames). */
-export function runUntilPaused(w: World, limit = 1e5): void {
+/**
+ * Runs ×10⁷ frames until the warp drops to ×1 (S10-2), or `limit` frames. Returns why it dropped,
+ * or null if it didn't.
+ */
+export function runUntilDropped(w: World, limit = 1e5): 'event' | 'alarm' | 'arrival' | null {
   w.clock.warpIndex = 7;
-  w.clock.paused = false;
-  for (let i = 0; i < limit && !w.clock.paused; i++) advanceWorld(w, 1 / 60, reg);
+  for (let i = 0; i < limit; i++) {
+    const r = advanceWorld(w, 1 / 60, reg);
+    if (r.dropped) return r.dropped;
+  }
+  return null;
 }
 
 /** A circular, equatorial orbit of radius r around the planet, `phase` rad ahead of +x. */

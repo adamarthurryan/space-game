@@ -7,7 +7,7 @@
 // runTool(params) and inspectorTime() (S7-24), plus the earlier probes.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url } from './lib.mjs';
 
 const TLI = { dt: 3600, dv: 3.130535 };
 
@@ -55,23 +55,13 @@ const flyNew = (page, preset) =>
 
 /** Runs the clock at a warp step until the ship's plan is empty (its nodes executed). */
 async function flyPlan(page, id, warpIndex, timeoutMs = 20_000) {
-  await store(
-    page,
-    (g, w) => {
-      const s = g.world.getState();
-      s.setWarpIndex(w);
-      if (s.world.clock.paused) s.togglePause();
-    },
-    warpIndex,
-  );
+  await store(page, (g, w) => g.world.getState().setWarpIndex(w), warpIndex);
+  await freeze(page, false);
   const done = await until(
     () => store(page, (g, id) => g.world.getState().world.ships[id].plan.length === 0, id),
     timeoutMs,
   );
-  await store(page, (g) => {
-    const s = g.world.getState();
-    if (!s.world.clock.paused) s.togglePause();
-  });
+  await freeze(page, true);
   return done;
 }
 
@@ -101,14 +91,14 @@ async function run(page, check) {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForSelector('main canvas');
   await page.waitForFunction(() => window.__spaceGame !== undefined);
-  await keys(page, 'Space'); // paused
+  await freeze(page, true);
   await page.evaluate(async () => {
     const m = await import('/src/gen/sandboxShips.ts');
     window.__spaceGame.presetOrbit = m.presetOrbit;
   });
   await store(page, (g) => {
     const w = g.world.getState();
-    w.setPauseOn('all', false);
+    w.setDropOn('all', false);
     for (const a of Object.values(w.world.alarms)) w.editAlarm(a.id, { enabled: false });
   });
 

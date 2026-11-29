@@ -7,7 +7,7 @@
 
 import type { BodyId } from '../sim/body';
 import type { EventRegistry } from '../sim/events';
-import { advanceWorld, type World } from '../sim/world';
+import { advanceWorld, type AdvanceResult, type World } from '../sim/world';
 import type { ShipId } from '../sim/ship';
 import type { Segment } from '../sim/trajectory';
 import type { MapLayers } from '../store/mapFilters';
@@ -88,13 +88,24 @@ export interface MapLayer {
 
 /**
  * Clock stage: advances the world by a frame of wall time, stopping at every sim event on the
- * way (S3-9). Returns whether any event was handled or a warp-to arrived (S5-14), so the caller
- * can bump the store version.
+ * way (S3-9). Returns what the frame did, so the caller can bump the store version when an event
+ * was handled or the warp dropped to ×1 (a warp-to's arrival, S5-14, S10-2); null when `held`:
+ * the game menu is open (the true pause, S10-5 in planning/sprint-10.md) or the debug handle
+ * froze the clock, and the world doesn't move.
  */
-export function clockStage(world: World, dtWall: number, events: EventRegistry): boolean {
-  const r = advanceWorld(world, dtWall, events);
-  return r.events > 0 || r.arrived;
+export function clockStage(
+  world: World,
+  dtWall: number,
+  events: EventRegistry,
+  held = false,
+): AdvanceResult | null {
+  if (held) return null;
+  return advanceWorld(world, dtWall, events);
 }
+
+/** Whether a clock frame changed what panels show: events handled or a drop to ×1. */
+export const clockFrameChanged = (r: AdvanceResult | null): boolean =>
+  !!r && (r.events > 0 || r.dropped !== null);
 
 /**
  * Bodies stage: the frame's time, which is the preview time or now (S5-10), and every body's

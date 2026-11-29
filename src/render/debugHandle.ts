@@ -54,6 +54,27 @@ interface DebugSources {
 
 const sources: DebugSources = {};
 
+/**
+ * The debug handle's freeze of the clock stage (dev builds only, S10-1 in planning/sprint-10.md):
+ * off, on, or armed to come on at the next drop to ×1, so a smoke step reads the world at the
+ * drop's time exactly while ×1 would otherwise move it on.
+ */
+let frozen: boolean | 'on-drop' = false;
+/** The last drop to ×1 the clock stage saw (S10-2). */
+let lastDrop: { t: number; reason: 'event' | 'alarm' | 'arrival' } | null = null;
+
+/** Whether the clock stage is frozen by the debug handle's `freeze` (always false in production). */
+export function clockFrozen(): boolean {
+  return frozen === true;
+}
+
+/** Called by the clock stage when the warp dropped to ×1 this frame. */
+export function noteDrop(t: number, reason: 'event' | 'alarm' | 'arrival'): void {
+  if (!import.meta.env.DEV) return;
+  lastDrop = { t, reason };
+  if (frozen === 'on-drop') frozen = true;
+}
+
 function createProbes() {
   const frame = () => {
     if (!sources.frame) throw new Error('no map frame yet');
@@ -285,7 +306,30 @@ function createProbes() {
     /** The clock, with any warp-to (S5-15). */
     clock() {
       const c = useWorld.getState().world.clock;
-      return { t: c.t, paused: c.paused, warpIndex: c.warpIndex, warpTo: c.warpTo };
+      return {
+        t: c.t,
+        warpIndex: c.warpIndex,
+        resumeWarpIndex: c.resumeWarpIndex,
+        warpTo: c.warpTo,
+      };
+    },
+    /**
+     * Stops (true) or restarts (false) the clock stage without the game menu's overlay, so a
+     * smoke step can read a still world (S10-1); 'on-drop' freezes it at the next drop to ×1,
+     * with t at the drop's time. The map keeps drawing; actions still change the world.
+     */
+    freeze(on: boolean | 'on-drop') {
+      frozen = on;
+      if (on === 'on-drop') lastDrop = null;
+      return frozen;
+    },
+    /** Whether the clock stage is frozen (true), armed ('on-drop') or running (false). */
+    frozen() {
+      return frozen;
+    },
+    /** The last drop to ×1: its time and why (S10-2), or null. */
+    lastDrop() {
+      return lastDrop;
     },
     /** A ship's world position as drawn this frame, or null if it isn't drawn (S5-15). */
     shipWorld(id: string) {

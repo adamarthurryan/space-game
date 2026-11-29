@@ -7,7 +7,7 @@ import { registerAlarmHandlers, type AlarmId } from '../sim/alarms';
 import type { FleetId } from '../sim/fleet';
 import type { LocalDv } from '../orbital/frames';
 import type { PassageKind } from '../orbital/passages';
-import type { PausableEvent } from '../sim/clock';
+import type { DroppableEvent } from '../sim/clock';
 import type { NodeId } from '../sim/maneuver';
 import {
   createEventRegistry,
@@ -38,7 +38,7 @@ interface WorldState {
   /** The sim event handlers (S3-9). */
   events: EventRegistry;
   bumpVersion(): void;
-  togglePause(): ActionResult;
+  toggleX1(): ActionResult;
   warpUp(): ActionResult;
   warpDown(): ActionResult;
   setWarpIndex(i: number): ActionResult;
@@ -51,7 +51,7 @@ interface WorldState {
   endNodeDrag(shipId: ShipId): ActionResult;
   deleteNode(shipId: ShipId, nodeId: NodeId): ActionResult;
   snapNode(shipId: ShipId, nodeId: NodeId, to: 'periapsis' | 'apoapsis'): ActionResult;
-  setPauseOn(type: PausableEvent | 'all', on: boolean): ActionResult;
+  setDropOn(type: DroppableEvent | 'all', on: boolean): ActionResult;
   warpToNode(shipId: ShipId, nodeId: NodeId): ActionResult;
   warpToNextEvent(ships: ShipId | readonly ShipId[] | null): ActionResult<UpcomingEvent>;
   cancelWarpTo(): ActionResult;
@@ -97,7 +97,7 @@ export const useWorld = create<WorldState>()((set, get) => {
     version: 0,
     events: createRegistry(),
     bumpVersion: () => set((s) => ({ version: s.version + 1 })),
-    togglePause: () => act(actions.togglePause),
+    toggleX1: () => act(actions.toggleX1),
     warpUp: () => act(actions.warpUp),
     warpDown: () => act(actions.warpDown),
     setWarpIndex: (i) => act((w) => actions.setWarpIndex(w, i)),
@@ -108,7 +108,7 @@ export const useWorld = create<WorldState>()((set, get) => {
     endNodeDrag: (id) => act((w) => actions.endNodeDrag(w, id)),
     deleteNode: (id, nodeId) => act((w) => actions.deleteNode(w, id, nodeId)),
     snapNode: (id, nodeId, to) => act((w) => actions.snapNode(w, id, nodeId, to)),
-    setPauseOn: (type, on) => act((w) => actions.setPauseOn(w, type, on)),
+    setDropOn: (type, on) => act((w) => actions.setDropOn(w, type, on)),
     warpToNode: (id, nodeId) => act((w) => actions.warpToNode(w, id, nodeId)),
     warpToNextEvent: (ships) => act((w) => actions.warpToNextEvent(w, ships)),
     cancelWarpTo: () => act(actions.cancelWarpTo),

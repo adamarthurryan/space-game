@@ -1,4 +1,4 @@
-import { DEFAULT_PAUSE_ON } from '../sim/clock';
+import { DEFAULT_DROP_ON } from '../sim/clock';
 import { describe, expect, it } from 'vitest';
 import { jdFromCalendar } from '../math/time';
 import { validateBodySystem } from '../sim/body';
@@ -19,8 +19,8 @@ describe('sandbox scenario', () => {
     expect(w.clock).toEqual({
       t: 0,
       warpIndex: 0,
-      paused: false,
-      pauseOn: DEFAULT_PAUSE_ON,
+      resumeWarpIndex: 0,
+      dropOn: DEFAULT_DROP_ON,
       warpTo: null,
     });
     expect(Object.keys(w.system.bodies)).toHaveLength(31 + ASTEROIDS.length);
@@ -39,7 +39,6 @@ describe('sandbox scenario', () => {
         scope: { kind: 'global' },
         trigger: { kind: 'event-type', type: 'impact' },
         leadTime: DEFAULT_IMPACT_LEAD,
-        action: 'pause',
         enabled: true,
         isDefault: true,
         fired: {},

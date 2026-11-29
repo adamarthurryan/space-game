@@ -10,7 +10,7 @@ import { planBudget } from '../sim/maneuver';
 import { shipStats } from '../sim/ship';
 import { segmentStateAt } from '../sim/trajectory';
 import { advanceWorld } from '../sim/world';
-import { addNode, addNodeAt, editNode, setPauseOn, spawnShip } from './actions';
+import { addNode, addNodeAt, editNode, setDropOn, spawnShip } from './actions';
 
 /** The lunar orbit insertion the smoke test types: retrograde, circularising at periapsis. */
 function circularisingDv(w: ReturnType<typeof createSandboxWorld>, shipId: string, t: number) {
@@ -53,7 +53,7 @@ describe('a lunar flight by plan (acceptance 3)', () => {
     expect(budget.dvLeft).toBeGreaterThan(0);
 
     // Fly it.
-    setPauseOn(w, 'all', false);
+    setDropOn(w, 'all', false);
     setWarpIndex(w.clock, 6);
     const reg = createEventRegistry();
     registerShipHandlers(reg);

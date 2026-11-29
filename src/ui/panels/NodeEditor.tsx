@@ -169,7 +169,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly}
-          title="Warp to 1 min before the node, paused"
+          title="Warp to 1 min before the node, arriving at ×1"
           onClick={() => setWarpError(err(store.warpToNode(shipId, nodeId)))}
         >
           Warp to node

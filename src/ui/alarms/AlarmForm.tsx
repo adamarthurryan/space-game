@@ -3,7 +3,6 @@ import { calendarFromJd, jdFromSimTime } from '../../math/time';
 import {
   ALARM_EVENT_TYPES,
   BODY_EVENT_TYPES,
-  type AlarmAction,
   type AlarmEventType,
   type AlarmTrigger,
 } from '../../sim/alarms';
@@ -24,7 +23,6 @@ interface Fields {
   once: boolean;
   lead: string;
   at: string;
-  action: AlarmAction;
 }
 
 function initialFields(f: AlarmFormState, epochJd: number, now: number): Fields {
@@ -43,14 +41,14 @@ function initialFields(f: AlarmFormState, epochJd: number, now: number): Fields 
     once: t?.kind === 'event-type' ? !!t.once : false,
     lead: formatLead(f.leadTime ?? 600),
     at: date(t?.kind === 'time' ? t.t : now + 86_400),
-    action: 'pause',
   };
 }
 
 /**
  * The alarm form (S6-21 in planning/sprint-6.md), from `useView.alarmForm`: When, Body, Only the
- * next one, Lead time and Then, for a scope fixed by where it was opened; or an existing alarm,
- * to edit. Errors from the action are shown inline.
+ * next one and Lead time, for a scope fixed by where it was opened; or an existing alarm, to
+ * edit. Every alarm drops the warp to ×1 (S10-3 in planning/sprint-10.md). Errors from the
+ * action are shown inline.
  */
 export function AlarmForm() {
   const form = useView((s) => s.alarmForm);
@@ -62,15 +60,13 @@ function AlarmFormPanel({ form }: { form: AlarmFormState }) {
   const world = useWorld((s) => s.world);
   const { closeAlarmForm } = useView.getState();
   const editing = form.editId ? world.alarms[form.editId] : undefined;
-  const [fields, setFields] = useState<Fields>(() => {
-    const f = initialFields(
+  const [fields, setFields] = useState<Fields>(() =>
+    initialFields(
       editing ? { ...form, trigger: editing.trigger, leadTime: editing.leadTime } : form,
       world.system.epochJd,
       world.clock.t,
-    );
-    if (editing) f.action = editing.action;
-    return f;
-  });
+    ),
+  );
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLFormElement>(null);
   const [pos, setPos] = useState({ x: form.x, y: form.y });
@@ -129,8 +125,8 @@ function AlarmFormPanel({ form }: { form: AlarmFormState }) {
     }
     const acts = useWorld.getState();
     const r = editing
-      ? acts.editAlarm(editing.id, { trigger, leadTime, action: fields.action })
-      : acts.addAlarm({ scope, trigger, leadTime, action: fields.action });
+      ? acts.editAlarm(editing.id, { trigger, leadTime })
+      : acts.addAlarm({ scope, trigger, leadTime });
     if (!r.ok) return setError(r.error);
     closeAlarmForm();
   }
@@ -141,7 +137,6 @@ function AlarmFormPanel({ form }: { form: AlarmFormState }) {
     scope,
     trigger: { kind: 'time', t: 0 },
     leadTime: 0,
-    action: 'pause',
     enabled: true,
     fired: {},
   });
@@ -206,27 +201,6 @@ function AlarmFormPanel({ form }: { form: AlarmFormState }) {
       )}
       <label htmlFor="alarm-lead">Lead time</label>
       <input id="alarm-lead" value={fields.lead} onChange={(e) => set({ lead: e.target.value })} />
-      <span>Then</span>
-      <span className={styles['radios']} role="radiogroup" aria-label="Then">
-        <label>
-          <input
-            type="radio"
-            name="alarm-action"
-            checked={fields.action === 'pause'}
-            onChange={() => set({ action: 'pause' })}
-          />{' '}
-          Pause
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="alarm-action"
-            checked={fields.action === 'drop-warp'}
-            onChange={() => set({ action: 'drop-warp' })}
-          />{' '}
-          Drop to ×1
-        </label>
-      </span>
       {error && (
         <p role="alert" className={styles['error']}>
           {error}

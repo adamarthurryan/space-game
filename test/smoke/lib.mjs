@@ -110,3 +110,34 @@ export async function smoke(name, run) {
   );
   process.exitCode = failures.length === 0 ? 0 : 1;
 }
+
+/**
+ * Stops (true) or restarts (false) the clock stage through the debug handle, without the game
+ * menu (S10-1 in planning/sprint-10.md): the smoke tests' stand-in for the old pause. 'on-drop'
+ * freezes it at the next drop to ×1.
+ */
+export const freeze = (page, on) => page.evaluate((o) => window.__spaceGame.freeze(o), on);
+
+/**
+ * Runs until the warp drops to ×1 (an event, an alarm or a warp-to's arrival, S10-2) and freezes
+ * the clock there, so t is the drop's time exactly. Sets the warp index first unless it is null
+ * (a warp-to in progress would be cancelled). Returns `{ reason, t, clock }`, or null on timeout
+ * (left running).
+ */
+export async function warpUntilDrop(page, warpIndex, timeoutMs = 15_000) {
+  await page.evaluate((i) => {
+    const g = window.__spaceGame;
+    g.freeze('on-drop');
+    if (i !== null) g.world.getState().setWarpIndex(i);
+  }, warpIndex);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const r = await page.evaluate(() => {
+      const g = window.__spaceGame;
+      return g.frozen() === true ? { ...g.lastDrop(), clock: g.clock() } : null;
+    });
+    if (r) return r;
+    await new Promise((res) => setTimeout(res, 30));
+  }
+  return null;
+}
