@@ -338,6 +338,30 @@ const cases: Case[] = [
     code: 'export const x = Math.random();\n',
     expected: [RESTRICTED_PROPERTY],
   },
+  // Sprint 8: Lambert in orbital, the job worker in store (planning/sprint-8.md).
+  {
+    file: 'src/orbital/ok.ts',
+    code: "import { lambert } from './lambert';\nexport const x = lambert;\n",
+    target: './lambert',
+    expected: [],
+  },
+  {
+    file: 'src/store/jobWorker.ts',
+    code: "import { lambertTransfer } from '../planning/lambertTransfer';\nexport const x = lambertTransfer;\n",
+    target: '../planning/lambertTransfer',
+    expected: [],
+  },
+  {
+    file: 'src/planning/bad.ts',
+    code: "import { runJob } from '../store/jobs';\nexport const x = runJob;\n",
+    target: '../store/jobs',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/orbital/bad.ts',
+    code: 'export const x = performance.now();\n',
+    expected: [RESTRICTED_PROPERTY],
+  },
   {
     file: 'src/misc/bad.ts',
     code: 'export const x = 1;\n',
