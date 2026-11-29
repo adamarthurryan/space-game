@@ -53,11 +53,13 @@ The tools are MechJeb-style helpers. **The game never suggests them**: they run 
 | ---------- | ---------------------------------------------------------------------------------------------------------- |
 | Orbit      | Change Pe · Change Ap · Circularise · Change inclination · Change LAN                                      |
 | Plane      | Match planes with target                                                                                   |
-| Transfer   | Hohmann · Bi-elliptic · Lambert intercept / porkchop · Return from moon                                    |
+| Transfer   | Hohmann · Intercept at time (Lambert) · Porkchop planner · Bi-elliptic · Return from moon                  |
 | Rendezvous | Match velocity at closest approach · Fine-tune closest approach · Intercept target                         |
 | Low-thrust | Spiral out / in · Raise or lower orbit · Edelbaum estimate (an estimate only, not an optimised trajectory) |
 
-Hohmann to target transfers to a target orbiting the same body as the ship, or ejects from a near-circular parking orbit to a target orbiting the parent's parent (low Earth orbit → Mars), at the next window, with an optional capture burn. It doesn't match planes; Match planes with target does, and the porkchop planner handles inclined and eccentric cases.
+Hohmann to target transfers to a target orbiting the same body as the ship, or ejects from a near-circular parking orbit to a target orbiting the parent's parent (low Earth orbit → Mars), at the next window, with an optional capture burn. It aims for a chosen arrival periapsis, so it meets a body instead of hitting it. It doesn't match planes; Match planes with target does, and the porkchop planner handles inclined and eccentric cases.
+
+Intercept at time and the porkchop planner solve Lambert's problem for the same two cases, from any closed orbit: the transfer reaches the target at a chosen time, aimed for the arrival periapsis, with a capture burn (or, for a ship or an asteroid, a velocity match). The porkchop planner shows the total Δv for every departure date and time of flight, and picking one makes it the transfer. Bi-elliptic moves a near-circular orbit through a high intermediate apoapsis, and says when Hohmann would be cheaper. Return from moon leaves a moon's orbit for a chosen periapsis above its planet.
 
 **Transfer planning requires known orbits.** A body can only be targeted once its orbit is known well enough (see [Survey and discovery](#survey-and-discovery)).
 

@@ -11,7 +11,7 @@ description: Launch the space game in a browser and check that it works. Use whe
 npm run smoke
 ```
 
-It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`. Each starts Vite on port 5199
+It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`, then `test/smoke/transfers.mjs`. Each starts Vite on port 5199
 (`SMOKE_PORT` to change it), drives the installed Google Chrome headless through
 `playwright-core`, prints a PASS/FAIL line per check, and exits non-zero on any failure. The
 shared server, browser and console watch are in `test/smoke/lib.mjs`; it always stops the server
@@ -35,6 +35,7 @@ it started.
 - `usability.mjs` checks the interface review (sprint 5b): the start view and hidden chrome, the spawn flash and merged label, A and Fly, focus keeping the distance, circular orbits, the inline node editor, the encounter ghost, the gizmo shrinking and hiding at small scale, Frame ▾, read-only plans, the fixed strip scale and its shading, and the frame following the active ship.
 - `fleets.mjs` checks sprint 6: three fleets made in place and filled by dragging, a rename, Move to ▸, row countdowns, the cycling keys, the three alarm "done when" cases (a fleet alarm covering a ship added later, a node alarm following its edited node, a once Moon SOI entry alarm surviving an earlier node), the default impact alarm, Show ▾ and ⏰ on the strip, and the Filters panel (moons off, SOI spheres, Trajectories: Active ship, search, Reset).
 - `planning.mjs` checks sprint 7: Set as target from the System tab with the Target section and the reticle, T to set and clear a target, the inspector's PREVIEW sections past a node, Plan ▾ → Change Ap with its draft and Apply, Change Ap then Circularise flown to a geostationary circle, Hohmann to the Moon and to Mars, Match planes flown, and Cancel, Esc and flying another ship closing a draft.
+- `transfers.mjs` checks sprint 8: the 30 asteroids and the System tab's Asteroids group, the Earth → Mars porkchop computed off the main thread with its minimum in the 2030–31 window, a picked cell's draft meeting Mars and applied, Intercept at time to the Moon (encounter Pe near 300 km), Bi-elliptic, Return from moon, a porkchop to Bennu ending with a velocity match, and closing the porkchop forgetting its job.
 - All of them fail on any console error, warning or failed request, except SwiftShader's "GPU stall due
   to ReadPixels" message, which the screenshots themselves cause.
 

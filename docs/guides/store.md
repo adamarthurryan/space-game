@@ -19,7 +19,7 @@ This guide describes the code as it stands after milestone 1, sprint 5b. The rul
                      game/actions.ts ─▶ sim/, orbital/, …
 ```
 
-`architecture.md` also plans `store/jobs.ts` and `jobWorker.ts` (a worker for long planning jobs) for later sprints. They don't exist yet.
+**Jobs (sprint 8, S8-19).** Heavy pure work runs in a Web Worker: `jobs.ts` `runJob(name, args, { onProgress, signal })` sends a named job from `jobTable.ts` to `jobWorker.ts` and resolves with the merged result. A job is `{ chunks, chunk, merge }` (`jobProtocol.ts`); the worker posts one message per chunk (typed arrays transferred), and an aborted signal cancels it between chunks. Jobs run one at a time. Where there is no `Worker` (Vitest), the same handler runs in process (`inProcessPort`), so tests take the same path. The only job is `porkchop`; `porkchop.ts` keeps its state (keyed by the grid's inputs, so a pick or the clock never restarts it), started by the porkchop panel and cancelled when it closes.
 
 ## 2. `useWorld.ts`
 

@@ -157,6 +157,9 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 - The porkchop dialog: total Δv by departure date and time of flight, computed as a job so the UI stays responsive. Click a cell to preview it on the map; Apply creates the departure node and optionally a capture node. The Hohmann estimate and next-window list beside it.
 - A sample of numbered asteroids added to `gen/realSystem.ts` as minor bodies (instanced points, orbit lines on demand), as transfer and rendezvous targets.
 
+- **Detailed plan:** [sprint-8.md](sprint-8.md) (decisions S8-1 to S8-24).
+- **Outcome:** done; see the implementation notes in [sprint-8.md](sprint-8.md#implementation-notes) and decisions 264–293. Lagrange points were dropped from the design (decision 264). Hohmann to target gained an arrival periapsis (decision 277), and Lambert transfers are corrected on the arrival's B-vector (decision 288).
+
 **Done when:** a porkchop plot for Earth→Mars shows the known launch windows in the right years, and applying a cell produces a Mars encounter.
 
 ## Sprint 9 — Rendezvous and docking

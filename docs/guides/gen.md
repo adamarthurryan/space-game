@@ -36,6 +36,7 @@ store/useWorld ─▶ createSandboxWorld()
 - **Bodies.** The Sun; Mercury to Neptune and Pluto; and 21 moons: the Moon, Phobos and Deimos, the four Galileans, Mimas to Iapetus, Miranda to Oberon, Triton and Charon. Phobos and Deimos are under the 1e19 kg threshold, so they are minor (no SOI, no ships). Every other body is major.
 - **Planets (S1-3, S1-4).** Each Table 2a/2b row is evaluated at the epoch and stored as the elements at t = 0 plus linear rates. The table's extra terms for the outer planets are linearised at the epoch, which is good near it (the tests measure how good). Earth sits on the Earth–Moon barycentre's orbit, and Pluto on its system barycentre's.
 - **Moons (S1-18).** The satellite rows are read as given: P is the sidereal period (of the mean longitude), so n = 2π/P − ω̇ − Ω̇. The apse advances and the node regresses at their fitted periods. Each row has a reference plane (the ecliptic, the planet's equator, or a Laplace plane by its pole). The planet's equator uses the pole the planet spins about, so the Uranian moons come out prograde. The elements are propagated from J2000 to the scenario epoch.
+- **Asteroids (S8-20, S8-21).** 30 curated asteroids from JPL's Small-Body Database (`data/asteroids.ts`, fetched by `data/fetch_sbdb.py`), around the Sun: their osculating elements as mean elements with no rates, carried to the epoch with n. μ is SBDB's GM, else the diameter at 2.0 g/cm³. Ceres keeps the class `'dwarf-planet'`, the rest are `'asteroid'`; nine are over 10¹⁹ kg (Ceres, Pallas, Juno, Vesta, Hygiea, Psyche, 52 Europa, Sylvia, Hektor) and get SOIs. A name another body has gets the number ("52 Europa"). `fixtures/horizonsAsteroids.ts` checks three of them against Horizons.
 - **Physical data and spin (S1-9, S1-16).** GM is the body's own (not its system's). Rotation keeps the IAU pole's constant terms and the linear prime meridian, W = W₀ + Ẇ·d, evaluated at the epoch.
 
 ## 2. Common patterns
@@ -52,7 +53,7 @@ store/useWorld ─▶ createSandboxWorld()
 
 - `REAL_SYSTEM_RANGE_JD`: 3000 BC Jan 1 to 3000 AD Dec 31, the tables' validity.
 - **`generateRealSystem(epochJd)`**: throws `RangeError` outside the range.
-- `planetMeanElements(row, epochJd)` and `satelliteMeanElements(row, epochJd)`: the two conversions, exported for tests.
+- `planetMeanElements(row, epochJd)`, `satelliteMeanElements(row, epochJd)` and `asteroidInput(row, epochJd, takenNames)`: the conversions, exported for tests.
 
 ### `scenario.ts`
 
