@@ -8,6 +8,7 @@
 
 import { ACESFilmicToneMapping, Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { World } from '../sim/world';
+import type { BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
 import { filtersActive, visibleSet } from '../store/mapFilters';
 import { shownShips } from '../store/shown';
@@ -199,6 +200,7 @@ export class MapRenderer {
       previewing: preview !== null,
       flash: flash && left > 0 ? { ref: flash.ref, elapsed: (FLASH_MS - left) / 1000 } : null,
       draft: mapDraft(active),
+      targetBodyId: targetBody(world, active),
     };
   }
 
@@ -295,4 +297,10 @@ function mapDraft(activeShipId: ShipId | null): MapDraft | null {
   const p = useToolDraft.getState().preview;
   if (!p || p.shipId !== activeShipId || !p.trajectory) return null;
   return { shipId: p.shipId, segments: p.trajectory.segments, nodes: p.nodes };
+}
+
+/** The active ship's target, if it is a body. */
+function targetBody(world: World, active: ShipId | null): BodyId | null {
+  const t = active ? world.ships[active]?.target : null;
+  return t?.kind === 'body' ? t.id : null;
 }

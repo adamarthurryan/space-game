@@ -18,6 +18,8 @@ export interface MapLayers {
   /** Body and ship labels, except the focus, the selection and the hovered object. */
   labels: boolean;
   soiSpheres: boolean;
+  /** Every asteroid's orbit; without it, only the focus's, the selection's and the target's (S8-22). */
+  asteroidOrbits: boolean;
 }
 
 /** A body class, 'ships', a FleetId, or 'unassigned'. */
@@ -36,6 +38,7 @@ export const DEFAULT_LAYERS: Readonly<MapLayers> = Object.freeze({
   nodes: true,
   labels: true,
   soiSpheres: false,
+  asteroidOrbits: false,
 });
 
 export const DEFAULT_FILTERS: Readonly<MapFilters> = Object.freeze({

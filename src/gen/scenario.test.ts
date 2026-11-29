@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { jdFromCalendar } from '../math/time';
 import { validateBodySystem } from '../sim/body';
 import { createSandboxWorld, DEFAULT_IMPACT_LEAD, SANDBOX_EPOCH_JD } from './scenario';
+import { ASTEROIDS } from './data/asteroids';
 
 describe('sandbox scenario', () => {
   it('starts at 2030-01-01 00:00 TDB', () => {
@@ -22,7 +23,7 @@ describe('sandbox scenario', () => {
       pauseOn: DEFAULT_PAUSE_ON,
       warpTo: null,
     });
-    expect(Object.keys(w.system.bodies)).toHaveLength(31);
+    expect(Object.keys(w.system.bodies)).toHaveLength(31 + ASTEROIDS.length);
   });
 
   it('is deterministic', () => {

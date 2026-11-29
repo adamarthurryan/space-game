@@ -2,6 +2,7 @@
  * The Filters panel's rules the layers share (decisions S6-26 and S6-28 in planning/sprint-6.md).
  */
 
+import type { BodyClass, BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
 import type { ViewSnapshot } from './stages';
 
@@ -12,3 +13,23 @@ export const trajectoryDrawn = (view: ViewSnapshot, id: ShipId): boolean =>
 /** Whether a ship's node glyphs are drawn (S6-26): the active ship's always are. */
 export const nodesDrawn = (view: ViewSnapshot, id: ShipId): boolean =>
   view.layers.nodes || view.activeShipId === id;
+
+/**
+ * Whether a body's orbit line may be drawn (S8-22): always, except an asteroid's, which is drawn
+ * only for the focus, the selection, the hovered body, the active ship's target, or with the
+ * Asteroid orbits layer on.
+ */
+export function orbitOnDemand(cls: BodyClass, id: BodyId, view: OrbitView): boolean {
+  if (cls !== 'asteroid' || view.layers.asteroidOrbits) return true;
+  return (
+    isBody(view.focus, id) ||
+    isBody(view.selected, id) ||
+    isBody(view.hovered, id) ||
+    view.targetBodyId === id
+  );
+}
+
+const isBody = (ref: { kind: string; id: string } | null, id: BodyId) =>
+  ref !== null && ref.kind === 'body' && ref.id === id;
+
+type OrbitView = Pick<ViewSnapshot, 'focus' | 'selected' | 'hovered' | 'targetBodyId' | 'layers'>;

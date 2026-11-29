@@ -31,6 +31,7 @@ import { buildBodySystem, type BodyInput, type BodySystem } from '../sim/body';
 import { JPL_PLANETS, type PlanetRow } from './data/jplPlanets';
 import { PHYSICAL, type PhysicalRow } from './data/physical';
 import { JPL_SATELLITES, type SatelliteRow } from './data/satellites';
+import { ASTEROIDS, type AsteroidRow } from './data/asteroids';
 
 /** 3000 BC Jan 1 – 3000 AD Dec 31, 0h TDB: the validity of Tables 2a and 2b. */
 export const REAL_SYSTEM_RANGE_JD: readonly [min: number, max: number] = [
@@ -155,6 +156,50 @@ function bodyInput(p: PhysicalRow, parentId: string | null, epochJd: number): Bo
   };
 }
 
+/** Density for an asteroid without an SBDB GM, kg/m³ (S8-21). */
+export const ASTEROID_DENSITY = 2000;
+/** Diameter for an asteroid SBDB gives none for (Kamoʻoalewa), km. */
+export const ASTEROID_DEFAULT_DIAMETER = 0.05;
+/** The gravitational constant, km³/(kg·s²). */
+const G_KM = 6.6743e-20;
+
+/**
+ * An SBDB row as a body around the Sun (S8-21): its osculating elements as mean elements with no
+ * rates, the mean anomaly carried from the element epoch to `epochJd` with n. μ from SBDB's GM,
+ * else from the diameter at ASTEROID_DENSITY. Ceres keeps the IAU's dwarf-planet class. A name
+ * that another body already has (52 Europa) gets its number.
+ */
+export function asteroidInput(
+  row: AsteroidRow,
+  epochJd: number,
+  takenNames: ReadonlySet<string> = new Set(),
+): BodyInput {
+  // SBDB writes the ʻokina of Kamoʻoalewa as a backtick.
+  const name = row.name.replace(/`/g, 'ʻ');
+  const diameter = row.diameter ?? ASTEROID_DEFAULT_DIAMETER;
+  const radius = diameter / 2;
+  const mu = row.gm ?? G_KM * ASTEROID_DENSITY * 1e9 * ((4 / 3) * Math.PI * radius ** 3);
+  const n = (row.n * DEG) / SECONDS_PER_DAY;
+  return {
+    id: row.id,
+    name: takenNames.has(name) ? `${row.number} ${name}` : name,
+    class: row.id === 'ceres' ? 'dwarf-planet' : 'asteroid',
+    parentId: 'sun',
+    mu,
+    radius,
+    atmosphereHeight: 0,
+    orbit: {
+      a: row.a * AU_KM,
+      e: row.e,
+      i: row.i * DEG,
+      lan: wrapTwoPi(row.om * DEG),
+      argp: wrapTwoPi(row.w * DEG),
+      meanAnomaly: wrapTwoPi(row.ma * DEG + n * (epochJd - row.epochJd) * SECONDS_PER_DAY),
+      meanMotion: n,
+    },
+  };
+}
+
 /** Throws RangeError outside REAL_SYSTEM_RANGE_JD. Deterministic: same epoch → deep-equal result. */
 export function generateRealSystem(epochJd: number): BodySystem {
   const [min, max] = REAL_SYSTEM_RANGE_JD;
@@ -177,5 +222,7 @@ export function generateRealSystem(epochJd: number): BodySystem {
       orbit: satelliteMeanElements(row, epochJd),
     });
   }
+  const names = new Set(inputs.map((b) => b.name));
+  for (const row of ASTEROIDS) inputs.push(asteroidInput(row, epochJd, names));
   return buildBodySystem(epochJd, inputs);
 }
