@@ -53,7 +53,7 @@ The tools are MechJeb-style helpers. **The game never suggests them**: they run 
 | ---------- | ---------------------------------------------------------------------------------------------------------- |
 | Orbit      | Change Pe · Change Ap · Circularise · Change inclination · Change LAN                                      |
 | Plane      | Match planes with target                                                                                   |
-| Transfer   | Hohmann · Bi-elliptic · Lambert intercept / porkchop · Return from moon · Transfer to L-point              |
+| Transfer   | Hohmann · Bi-elliptic · Lambert intercept / porkchop · Return from moon                                    |
 | Rendezvous | Match velocity at closest approach · Fine-tune closest approach · Intercept target                         |
 | Low-thrust | Spiral out / in · Raise or lower orbit · Edelbaum estimate (an estimate only, not an optimised trajectory) |
 
@@ -71,7 +71,7 @@ Hohmann to target transfers to a target orbiting the same body as the ship, or e
 
 ## Stations and habitats
 
-- Stations sit on fixed orbits around a body, or at Lagrange points (with station-keeping assumed).
+- Stations sit on fixed orbits around a body. There are no Lagrange points: patched conics can't reproduce their dynamics, so a station "at an L-point" would behave arbitrarily (decision 264).
 - **Station modules:** habitat rings, refineries, factories, shipyards and drydocks, depots, docks.
 - **Habitat progression:** work pods → Bernal spheres → O'Neill cylinder segments. Each is a structure built in place.
 
@@ -95,7 +95,7 @@ Hohmann to target transfers to a target orbiting the same body as the ship, or e
 - Bodies are **undetected** until a survey finds them. Optical surveys from the generation ship or from probes sweep regions of sky. Detection depends on the body's size and albedo and its distance from the star and the observer.
 - **Orbit knowledge** improves with each observation, and short-range radar improves it sharply. Transfer planning needs the orbit's uncertainty to be below a threshold.
 - **Composition:** unknown → a spectral estimate (ranges) from survey data → exact, after a probe flyby, an orbit, or docking.
-- Radiation belts and Lagrange points are also mapped as part of discovery.
+- Radiation belts are also mapped as part of discovery.
 
 ## Economy
 

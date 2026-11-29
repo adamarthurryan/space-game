@@ -87,7 +87,7 @@ The map is always 3D. There is no separate 2D planning view.
   - **thick and glowing: thrust arcs** (the engine on), with small direction ticks showing the steering,
   - a marker at each SOI transition
 - Markers, nodes and the gizmo behind a body's disc are drawn faint, without text. The node gizmo shrinks as the planned path after the node gets small on screen (from 60 px arms at 150 px across to 20 px at 37.5 px), and hides below that; zoom in to drag it.
-- **Stations** are drawn as icons, with a type glyph (habitat, refinery, depot, shipyard), on their fixed orbits or at their L-points.
+- **Stations** are drawn as icons, with a type glyph (habitat, refinery, depot, shipyard), on their fixed orbits.
 - **Reference frame:** trajectories are drawn relative to a **reference frame body**, separate from the camera's focus. A transfer to the Moon looks different in Earth-centred and Moon-centred frames. Focusing a body sets the frame to it, and focusing a ship sets it to the ship's parent; for the active ship (focused or just flown) the frame **follows** it into each new SOI. Selecting alone never changes the frame. **Frame ▾** in the map toolbar lists the focus body and its parents, and the selected body, and sets a fixed frame.
 - **Markers** on trajectories: periapsis/apoapsis (Pe/Ap), ascending/descending node, SOI enter/exit, closest approach to the target (with distance and relative speed), entering or leaving a radiation belt, and impact.
 - **Ghost positions:** when the timeline is scrubbed to a future time, every object is drawn at its position at that time. At each SOI entry on the selected or active ship's path, the body entered is drawn where it will be then ("Moon at entry", with its SOI ring). Optional "ghost" markers show where the target will be when the ship arrives.
@@ -95,7 +95,6 @@ The map is always 3D. There is no separate 2D planning view.
 **Map layers** (toggled in the Filters panel):
 
 - body orbits; ship trajectories (all / shown on the timeline / active ship / none); other ships' maneuver nodes and arcs (the active ship's always show); labels (the focus, the selection and the hovered object keep theirs); SOI spheres (a thin ring of each major body's SOI radius, facing the camera);
-- **Lagrange points** (markers for L1–L5 of the selected body pair, or of all major pairs);
 - **radiation:** discovered radiation belts as translucent tori, coloured by dose rate. Active solar storms as an expanding shell from the star, with its arrival time at the active ship;
 - **resources:** body icons tinted by known composition, with a confidence indicator;
 - **survey:** sky regions covered so far, plus orbit-uncertainty bands;
@@ -173,7 +172,7 @@ The active ship has a **Plan ▾** menu in the inspector's Plan section, which w
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Orbit      | Change Pe · Change Ap · Circularise (at Pe / Ap / after time) · Change inclination · Change LAN                                   |
 | Plane      | Match planes with target (at AN/DN)                                                                                               |
-| Transfer   | Hohmann to target · Bi-elliptic · Intercept at time (Lambert) · Return from moon · Transfer to L-point · Porkchop planner (below) |
+| Transfer   | Hohmann to target · Bi-elliptic · Intercept at time (Lambert) · Return from moon · Porkchop planner (below)                      |
 | Rendezvous | Match velocity at closest approach · Fine-tune closest approach · Intercept target                                                |
 | Low-thrust | Spiral out to escape · Spiral in to capture · Raise/lower orbit · Edelbaum transfer estimate                                      |
 
@@ -279,7 +278,6 @@ The content depends on the selection:
 - **Body:**
   - physical data, orbital elements and their uncertainty, SOI radius;
   - knowledge state, composition (estimate or assay), radiation belts;
-  - Lagrange points;
   - actions: "set as target", "plan transfer here".
 - **Ship:**
   - modules, mass, propellant, Δv remaining, backbone (mass and volume used), engines (type, thrust, Isp);

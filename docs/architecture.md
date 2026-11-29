@@ -47,7 +47,7 @@ Source layout:
 src/
   math/       vec3.ts, units.ts, roots.ts, rng.ts, pqueue.ts
   orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
-              approach.ts, integrate.ts, lagrange.ts
+              approach.ts, integrate.ts
   sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
               trajectory.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, alarms.ts,
               environment/ (radiation.ts, solar.ts), world.ts
@@ -209,7 +209,7 @@ export const engines = [
 - **Orbits on rails:** a body's orbit is a set of **mean elements**: elliptic elements at `t = 0`, a mean motion `n` and optional linear rates for `a`, `e`, `i`, `Ω` and `ω`, relative to a reference plane given by its pole (the ecliptic if absent). The state at `t` comes from the elements at `t` through Kepler's equation (Newton's method). Its velocity uses `μ_eff = n²a³` plus the rates' contributions, so it is the derivative of the position (decisions 58, 59).
 - **Position at `t`:** world position = the sum up the tree. A state is moved between body frames through their **lowest common ancestor**, so Earth ↔ Moon never touches heliocentric magnitudes. There is no n-body perturbation (decision 64).
 - **Ship orbits** are propagated with universal variables, for any conic (decision 65). `orbital/elements.ts` converts between state vectors and elements that use the semi-latus rectum and the true anomaly, so one type covers ellipses, parabolas and hyperbolas (decision 66).
-- **Lagrange points** (`orbital/lagrange.ts`) are computed geometrically per star–planet and planet–moon pair. An object "at an L-point" is placed on rails at that position, with station-keeping assumed. Patched conics can't reproduce the dynamics of Lagrange points.
+- **No Lagrange points:** patched conics can't reproduce their dynamics, so an object "at an L-point" on rails would behave in ways that don't match real L-points. They are left out of the game (decision 264). If they return, it would be with a restricted three-body model, not patched-conic rails.
 - **Real-system data** (`gen/realSystem.ts`, for epochs from 3000 BC to 3000 AD): the planets from JPL's "Keplerian Elements for Approximate Positions of the Major Planets", Tables 2a/2b, evaluated at the epoch (decision 56). Earth sits on the Earth–Moon barycentre's orbit, about 4,700 km from the true Earth, and the Moon orbits Earth (decision 57). Moons come from JPL's planetary satellite mean elements, used as given (decision 71). Physical data and spin come from JPL, DE440 and the IAU (decisions 62, 69). The source tables are typed data files in `gen/data/`, transcribed verbatim in their own units (decision 68). A sample of numbered asteroids arrives in sprint 8.
 - **Accuracy is not a goal:** the game needs a plausible solar system, not an ephemeris. Comparisons with Horizons catch implementation errors, and some moons drift from their real positions (decisions 60, 70, 71).
 

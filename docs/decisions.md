@@ -304,3 +304,4 @@ This is the single place for unresolved questions and settled decisions, for all
 | 261 | Interface | System tab context menu | System tab rows open the body context menu (Focus, Set as target). |
 | 262 | Interface | Distance and angle fields | `parseDistance` (km by default; m, AU) and `parseAngle` (degrees by default; °, deg) for the tool fields. |
 | 263 | Planning | Inclination away from a node | Change inclination at a time is offered only on an orbit in the reference plane; elsewhere it is refused, since a plane change away from a node also turns the LAN. |
+| 264 | Scope | No Lagrange points (S8-1) | The user's decision. Patched conics can't reproduce L-point dynamics, so an object "at an L-point" on rails would be arbitrary and misleading. Dropped: `orbital/lagrange.ts`, the Lagrange-points layer, Transfer to L-point, stations at L-points and L-points in discovery. If they return, it would be with a restricted three-body model for the pairs that need it. |

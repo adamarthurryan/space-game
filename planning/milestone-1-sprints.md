@@ -152,7 +152,7 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 - `orbital/lambert.ts` (Izzo's algorithm, multi-revolution where it is cheap), tested against published cases.
 - Transfer tools: Intercept at time (Lambert), Bi-elliptic, Return from moon.
-- `orbital/lagrange.ts`, the Lagrange-points layer, and Transfer to L-point (the target is placed on rails at the point).
+- ~~`orbital/lagrange.ts`, the Lagrange-points layer, and Transfer to L-point~~: dropped from the design (decision 264): under patched conics L-points would be arbitrary and misleading.
 - The job worker: `store/jobs.ts` and `store/jobWorker.ts`, running named pure functions in chunks, with progress and cancellation.
 - The porkchop dialog: total Δv by departure date and time of flight, computed as a job so the UI stays responsive. Click a cell to preview it on the map; Apply creates the departure node and optionally a capture node. The Hohmann estimate and next-window list beside it.
 - A sample of numbered asteroids added to `gen/realSystem.ts` as minor bodies (instanced points, orbit lines on demand), as transfer and rendezvous targets.
