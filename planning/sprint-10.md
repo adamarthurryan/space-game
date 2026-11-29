@@ -400,3 +400,10 @@ Choices made while building, beyond the decisions above.
 7. Opening the menu closes any context menu and clears the hover.
 8. A `--color-overlay` token in `theme.css` for the menu's backdrop.
 9. `map.mjs` check 3 (refocus within 1.5 s) measures 1.48–1.63 s on the build machine, with or without this step: a timing limit on a slow machine, left as is.
+
+### Step 2: determinism fixes
+
+10. **The search covers the whole block holding `now`**, not from the bracket containing `now` (S10-11): starting at the bracket left the rendezvous intervals a few ulps apart depending on the start. Results before `now` are then dropped, and a rendezvous in progress starts at `now` with `startsInside`.
+11. Windows ending inside their block are searched one after another, each over its own block; the first window running past its block end sets the horizon. This replaces sprint 9's step budget shared across windows, which depended on `now`.
+12. A time alarm (no ship) has tie key `alarm:<alarmSeq>`. Tie-key numbers are zero-padded to 9 digits (`tieSeq`); IDs are unchanged.
+13. Remaining uses of `now`, which give the same result on a reload at the same `now`: `fireTime` clamps a passed lead time to `now`, `scheduleAlarm` skips past time alarms, `queueHorizon` uses `max(horizon, now)`, and the trajectory-horizon handler re-bases at `now` (normally the event's time).

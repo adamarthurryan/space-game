@@ -8,11 +8,18 @@
  * has an anchored root, which rides its body (S9-14) and is measured from the body's surface. A
  * pair has at least one coasting ship: two bodies, or an anchored root and a body, never pair.
  *
- * A pair is searched from `now` over each window where both are around the same parent (the
- * intersection of their windows), cheapest first (S9-4): the radial band filter, then the sieve
- * of `orbital/approach.ts` on the states subtracted in that parent's frame, then Brent. The search
- * stops at the **span end**: the end of the windows, or `APPROACH_MAX_STEPS` sieve steps, after
- * which the single `proximity-horizon` event searches the pair again (S9-5).
+ * A pair is searched over each window where both are around the same parent (the intersection
+ * of their windows), cheapest first (S9-4): the radial band filter, then the sieve of
+ * `orbital/approach.ts` on the states subtracted in that parent's frame, then Brent.
+ *
+ * The search is **grid-anchored** (S10-11 in planning/sprint-10.md), so its results don't depend
+ * on when it ran: a window's sieve samples sit at `t0 + k·h` from the window's own start (the
+ * later of the two segments' starts), and the window is cut into fixed **blocks** of
+ * `APPROACH_MAX_STEPS` steps from that start. A search at `now` sieves the whole block containing
+ * `now` (or a later window's first block) and keeps the results at or after `now`; a rendezvous
+ * in progress at `now` is kept from `now` with `startsInside`. Windows that end inside their
+ * block are searched in turn; the first that doesn't ends the span at its block end, the pair's
+ * horizon, when the single `proximity-horizon` event searches the pair again (S9-5).
  *
  * The results are derived data in `world.derived.proximity` and `world.derived.approaches`,
  * rebuilt by `rebuildProximity` and kept up to date by `refreshProximity` (from
@@ -22,7 +29,7 @@
  * that is armed (S9-8): their occurrences come from `upcomingEvents`.
  */
 
-import { push, removeWhere } from '../math/pqueue';
+import { push, removeWhere, tieSeq } from '../math/pqueue';
 import { scheduleShipAlarms } from './alarms';
 import { elementsFromState, periapsis, type StateVector } from '../orbital/elements';
 import {
@@ -47,7 +54,7 @@ export const RENDEZVOUS_RANGE = 0.5;
 export const RENDEZVOUS_SPEED = 0.002;
 /** Sieve samples per orbit of the shorter-period object (S9-4). */
 export const APPROACH_SAMPLES_PER_ORBIT = 36;
-/** Sieve steps per pair search: the span (S9-5). */
+/** Sieve steps per block: a window's spans are fixed blocks of this many steps (S9-5, S10-11). */
 export const APPROACH_MAX_STEPS = 2048;
 /** The `proximity-horizon` and `dock` events' rank: after alarms (−1) and ship events (0). */
 export const PROXIMITY_RANK = 1;
@@ -83,7 +90,7 @@ export interface PairResult {
   minima: ApproachInfo[];
   /** Searched with every minimum refined, for an approach list (S9-9). */
   full: boolean;
-  /** The span end when the step budget cut it short, else null: the pair's horizon (S9-5). */
+  /** The block end that cut the span short, else null: the pair's horizon (S9-5, S10-11). */
   horizon: number | null;
 }
 
@@ -279,7 +286,10 @@ interface SearchOut {
 
 const newState = (): StateVector => ({ r: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } });
 
-/** The windows where both are around the same parent, after `from`, in time order. */
+/**
+ * The windows where both are around the same parent and that end after `from`, in time order.
+ * Each starts at the later of the two windows' starts, never at `from` (S10-11).
+ */
 function commonWindows(
   x: Track,
   y: Track,
@@ -289,16 +299,35 @@ function commonWindows(
   for (const wx of x.windows) {
     for (const wy of y.windows) {
       if (wx.parentId !== wy.parentId) continue;
-      const t0 = Math.max(wx.t0, wy.t0, from);
+      const t0 = Math.max(wx.t0, wy.t0);
       const t1 = Math.min(wx.t1, wy.t1);
-      if (t1 > t0 && Number.isFinite(t1)) out.push({ wx, wy, t0, t1 });
+      if (t1 > t0 && t1 > from && Number.isFinite(t0) && Number.isFinite(t1)) {
+        out.push({ wx, wy, t0, t1 });
+      }
     }
   }
   return out.sort((p, q) => p.t0 - q.t0);
 }
 
 /**
- * Searches the pair from `from` (S9-4, S9-5): band filter, sieve, Brent, rendezvous intervals.
+ * The block of a window's grid (start t0, step h) holding `from` (S10-11): its first and last
+ * sample times, `t0 + i·h` for i a multiple of `APPROACH_MAX_STEPS`. The block holds `from` in
+ * [start, end), and block 0 when `from` is before t0. Plain functions of the window and the
+ * block index, so every search of the block samples the same times.
+ */
+export function blockAt(t0: number, h: number, from: number): { start: number; end: number } {
+  const n = APPROACH_MAX_STEPS;
+  const at = (b: number) => t0 + b * n * h;
+  let b = from > t0 ? Math.floor((from - t0) / (n * h)) : 0;
+  // Rounding may put `from` just outside the block computed; step to the one that holds it.
+  while (b > 0 && at(b) > from) b--;
+  while (at(b + 1) <= from) b++;
+  return { start: at(b), end: at(b + 1) };
+}
+
+/**
+ * Searches the pair from `from` (S9-4, S9-5, S10-11): band filter, sieve, Brent, rendezvous
+ * intervals, over the block holding `from` in each window, keeping what is at or after `from`.
  * `full` refines every minimum and skips the band filter (for an approach list); otherwise only
  * the minima that may be in range are refined.
  */
@@ -313,13 +342,12 @@ function searchTracks(
   const limit = RENDEZVOUS_RANGE + surface;
   const rendezvous: Rendezvous[] = [];
   const minima: ApproachInfo[] = [];
-  let budget = APPROACH_MAX_STEPS;
   let searchedTo = from;
   let horizon: number | null = null;
   let any = false;
   const sx = newState();
   const sy = newState();
-  for (const { wx, wy, t0, t1: tEnd } of commonWindows(x, y, from)) {
+  for (const { wx, wy, t0: w0, t1: tEnd } of commonWindows(x, y, from)) {
     // An approach list wants every minimum, in range or not (S9-9): no band filter then.
     if (!full && !bandsOverlap(wx.band, wy.band, limit)) {
       if (stats) stats.bandSkipped++;
@@ -329,13 +357,15 @@ function searchTracks(
     any = true;
     if (stats) stats.searched++;
     const step = Math.min(wx.period, wy.period) / APPROACH_SAMPLES_PER_ORBIT;
-    const steps = (tEnd - t0) / step;
+    // The whole block holding `from`, not just its part after `from`: the rendezvous intervals'
+    // pieces (and so their crossings) depend on where the search starts (S10-11).
+    const block = blockAt(w0, step, from);
+    const t0 = block.start;
     let t1 = tEnd;
-    if (steps > budget) {
-      t1 = t0 + budget * step;
+    if (block.end < tEnd) {
+      t1 = block.end;
       horizon = t1;
     }
-    budget -= Math.min(steps, budget);
     const rel: RelativeStateFn = (t, out) => {
       wx.state(t, sx);
       wy.state(t, sy);
@@ -367,12 +397,14 @@ function searchTracks(
         : [];
     const parentId = wx.parentId;
     for (const iv of intervals) {
+      if (iv.tEnd < from) continue;
       const last = rendezvous.at(-1);
       // A rendezvous running on across a window boundary is one rendezvous.
       if (last && last.tEnd === iv.tStart && last.parentId === parentId) last.tEnd = iv.tEnd;
       else rendezvous.push({ tStart: iv.tStart, tEnd: iv.tEnd, parentId, startsInside: false });
     }
     for (const m of found) {
+      if (m.t < from) continue;
       minima.push({
         t: m.t,
         distance: Math.max(0, m.distance - surface),
@@ -384,7 +416,11 @@ function searchTracks(
     searchedTo = t1;
     if (horizon !== null) break;
   }
-  for (const r of rendezvous) r.startsInside = r.tStart === from;
+  // A rendezvous in progress at `from` is kept from `from`, open at the start (S9-7).
+  for (const r of rendezvous) {
+    r.startsInside = r.tStart <= from;
+    r.tStart = Math.max(r.tStart, from);
+  }
   return { rendezvous, minima, searchedTo, horizon, any };
 }
 
@@ -541,7 +577,8 @@ function queueHorizon(world: World): void {
   d.proximity.nextHorizon = Number.isFinite(next) ? next : null;
   removeWhere(d.events, (e) => e.type === 'proximity-horizon');
   if (Number.isFinite(next)) {
-    push(d.events, Math.max(next, world.clock.t), { type: 'proximity-horizon' }, PROXIMITY_RANK);
+    const t = Math.max(next, world.clock.t);
+    push(d.events, t, { type: 'proximity-horizon' }, PROXIMITY_RANK, 'horizon');
   }
 }
 
@@ -590,6 +627,7 @@ function queueDockEvents(world: World): void {
         pairVersion: plan.pair.version,
       },
       PROXIMITY_RANK,
+      `dock:${tieSeq(world.ships[id]!.seq)}`,
     );
   }
 }

@@ -7,7 +7,7 @@
  * module-level state is shared.
  */
 
-import { createPQueue, push, removeWhere } from '../math/pqueue';
+import { createPQueue, push, removeWhere, tieSeq } from '../math/pqueue';
 import { deleteNodeAlarms, deleteShipAlarms, scheduleShipAlarms, type AlarmId } from './alarms';
 import type { DroppableEvent } from './clock';
 import { burnPropellant, type NodeId } from './maneuver';
@@ -172,6 +172,8 @@ export function queueShipEvent(world: World, shipId: ShipId): void {
     type === 'node'
       ? { type, shipId, nodeId: seg.endNodeId ?? '', trajectoryVersion }
       : { type, shipId, trajectoryVersion },
+    0,
+    `ship:${tieSeq(ship.seq)}`,
   );
 }
 

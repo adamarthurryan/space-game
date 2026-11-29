@@ -12,7 +12,7 @@
  */
 
 import { calendarFromJd, formatCountdown, formatDate, jdFromSimTime } from '../math/time';
-import { push, removeWhere } from '../math/pqueue';
+import { push, removeWhere, tieSeq } from '../math/pqueue';
 import type { BodyId } from './body';
 import { on, type EventRegistry } from './events';
 import type { FleetId } from './fleet';
@@ -194,6 +194,7 @@ function queueFor(world: World, alarm: Alarm, shipId: ShipId): void {
       label: eventLabel(world.system, e),
     },
     ALARM_RANK,
+    `alarm:${tieSeq(alarm.seq)}:${tieSeq(world.ships[shipId]?.seq ?? 0)}`,
   );
 }
 
@@ -218,6 +219,7 @@ export function scheduleAlarm(world: World, alarmId: AlarmId): void {
       fireTime(world, alarm, t),
       { type: 'alarm', alarmId, shipId: null, occurrence: t, label: '' },
       ALARM_RANK,
+      `alarm:${tieSeq(alarm.seq)}`,
     );
     return;
   }

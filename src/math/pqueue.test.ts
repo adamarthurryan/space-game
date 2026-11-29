@@ -19,17 +19,19 @@ function drain<T>(q: PQueue<T>): PQEntry<T>[] {
   return out;
 }
 
-/** True if every parent is ≤ its children in (key, seq). */
+/** Orders entries by (key, rank, tieKey, seq), as the queue does. */
+function compare<T>(a: PQEntry<T>, b: PQEntry<T>): number {
+  if (a.key !== b.key) return a.key - b.key;
+  if (a.rank !== b.rank) return a.rank - b.rank;
+  if (a.tieKey !== b.tieKey) return a.tieKey < b.tieKey ? -1 : 1;
+  return a.seq - b.seq;
+}
+
+/** True if every parent is ≤ its children in (key, rank, tieKey, seq). */
 function isValidHeap<T>(q: PQueue<T>): boolean {
   const h = q.heap;
   for (let i = 1; i < h.length; i++) {
-    const p = h[(i - 1) >> 1]!;
-    const c = h[i]!;
-    if (
-      c.key < p.key ||
-      (c.key === p.key && (c.rank < p.rank || (c.rank === p.rank && c.seq < p.seq)))
-    )
-      return false;
+    if (compare(h[i]!, h[(i - 1) >> 1]!) < 0) return false;
   }
   return true;
 }
@@ -158,7 +160,6 @@ describe('randomised check against a sorted-array model', () => {
     const rng = createRng('pq-model');
     const q = createPQueue<number>();
     let model: PQEntry<number>[] = [];
-    const byKeySeq = (a: PQEntry<number>, b: PQEntry<number>) => a.key - b.key || a.seq - b.seq;
     let mismatches = 0;
 
     for (let step = 0; step < 10_000; step++) {
@@ -166,9 +167,11 @@ describe('randomised check against a sorted-array model', () => {
       if (r < 0.5) {
         // Few distinct keys, so ties are common.
         const key = int(rng, 0, 40);
-        const seq = push(q, key, step);
-        model.push({ key, rank: 0, seq, value: step });
-        model.sort(byKeySeq);
+        const rank = int(rng, 0, 1);
+        const tieKey = ['', 'a', 'b'][int(rng, 0, 2)]!;
+        const seq = push(q, key, step, rank, tieKey);
+        model.push({ key, rank, tieKey, seq, value: step });
+        model.sort(compare);
       } else if (r < 0.8) {
         const got = pop(q);
         const want = model.shift();
@@ -213,5 +216,41 @@ describe('rank', () => {
       const b = out[i]!;
       expect(a.key < b.key || (a.key === b.key && a.rank <= b.rank)).toBe(true);
     }
+  });
+});
+
+describe('tie keys (S10-12)', () => {
+  it('orders equal time and rank by tie key, whatever the insertion order', () => {
+    const keys = ['ship:000002', 'alarm:000001:000003', 'ship:000010', 'dock:000004', 'horizon'];
+    const orders = [
+      keys,
+      keys.slice().reverse(),
+      [keys[2]!, keys[0]!, keys[4]!, keys[1]!, keys[3]!],
+    ];
+    const popped = orders.map((order) => {
+      const q = createPQueue<string>();
+      for (const k of order) push(q, 7, k, 0, k);
+      push(q, 7, 'ranked-first', -1, 'zzz');
+      push(q, 6, 'earlier', 5, 'zzz');
+      return drain(q).map((e) => e.value);
+    });
+    const want = ['earlier', 'ranked-first', ...keys.slice().sort()];
+    for (const p of popped) expect(p).toEqual(want);
+  });
+
+  it('breaks ties of equal tie keys, and only those, by insertion order', () => {
+    const q = createPQueue<string>();
+    push(q, 1, 'b1', 0, 'b');
+    push(q, 1, 'a1', 0, 'a');
+    push(q, 1, 'b2', 0, 'b');
+    push(q, 1, 'a2', 0, 'a');
+    push(q, 1, 'none'); // the default tie key '' sorts first
+    expect(drain(q).map((e) => e.value)).toEqual(['none', 'a1', 'a2', 'b1', 'b2']);
+  });
+
+  it('zero-padded numbers sort by creation order', () => {
+    const q = createPQueue<number>();
+    for (const n of [10, 9, 100, 1]) push(q, 0, n, 0, `ship:${String(n).padStart(6, '0')}`);
+    expect(drain(q).map((e) => e.value)).toEqual([1, 9, 10, 100]);
   });
 });

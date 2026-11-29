@@ -16,12 +16,15 @@ import {
   RENDEZVOUS_SPEED,
   approachesFor,
   approachesOn,
+  blockAt,
   pairKeyOf,
   pairOf,
   refreshProximity,
   rendezvousAt,
+  rebuildProximity,
   rendezvousWith,
   type ProxRef,
+  type Rendezvous,
 } from './proximity';
 import { createShip, type OrbitState, type ShipId } from './ship';
 import { setTarget } from './target';
@@ -286,6 +289,7 @@ describe('the span and the proximity-horizon event (S9-5, S9-7)', () => {
     expect(e.value).toEqual({ type: 'proximity-horizon' });
     expect(e.key).toBe(first.horizon);
     expect(e.rank).toBe(PROXIMITY_RANK);
+    expect(e.tieKey).toBe('horizon');
     pop(w.derived.events);
     w.clock.t = e.key;
     dispatch(reg, w, e.value);
@@ -328,5 +332,86 @@ describe('the span and the proximity-horizon event (S9-5, S9-7)', () => {
     addTestShip(w, circular(30_000));
     expect(w.derived.proximity.nextHorizon).toBeNull();
     expect(w.derived.events.heap.some((e) => e.value.type === 'proximity-horizon')).toBe(false);
+  });
+});
+
+describe('grid-anchored search (S10-11)', () => {
+  // ship-2 0.45 km ahead along track, inclined so it swings 0.3 km across: the separation runs
+  // between 0.45 and 0.54 km twice an orbit, so the pair has many minima and rendezvous.
+  const ahead = 0.45 / R;
+  const inc = 0.3 / R;
+  const v = Math.sqrt(MU_PLANET / R);
+  const swinging: OrbitState = {
+    parentId: 'planet',
+    t: 0,
+    r: vec3(
+      R * Math.cos(ahead),
+      R * Math.sin(ahead) * Math.cos(inc),
+      R * Math.sin(ahead) * Math.sin(inc),
+    ),
+    v: vec3(
+      -v * Math.sin(ahead),
+      v * Math.cos(ahead) * Math.cos(inc),
+      v * Math.cos(ahead) * Math.sin(inc),
+    ),
+  };
+  const key = pairKey(ship('ship-1'), ship('ship-2'));
+
+  /** The pair as searched with the clock at t. */
+  function searchedAt(t: number) {
+    const w = alarmWorld([{ orbit: circular(R) }, { orbit: swinging }]);
+    w.clock.t = t;
+    rebuildProximity(w);
+    return w.derived.proximity.pairs[key]!;
+  }
+
+  /** The rendezvous as a search from t would keep them. */
+  const from = (list: readonly Rendezvous[], t: number): Rendezvous[] =>
+    list
+      .filter((r) => r.tEnd >= t)
+      .map((r) => ({ ...r, tStart: Math.max(r.tStart, t), startsInside: r.tStart <= t }));
+
+  it('gives the same minima and rendezvous from the later time on, whenever it ran', () => {
+    const t = 1000;
+    const a = searchedAt(t);
+    expect(a.minima.length).toBeGreaterThan(20);
+    expect(a.rendezvous.length).toBeGreaterThan(20);
+    for (const later of [t + 0.37 * 3600, t + 3 * 86_400]) {
+      const b = searchedAt(later);
+      expect(b.minima.length).toBeGreaterThan(0);
+      expect(b.minima).toEqual(a.minima.filter((m) => m.t >= later));
+      expect(b.rendezvous).toEqual(from(a.rendezvous, later));
+      expect(b.horizon).toBe(a.horizon);
+      expect(b.searchedTo).toBe(a.searchedTo);
+    }
+  });
+
+  it('ends the span at the block end, and the next search starts the next block', () => {
+    const a = searchedAt(1000);
+    const step = (APPROACH_MAX_STEPS * P) / APPROACH_SAMPLES_PER_ORBIT;
+    expect(a.horizon).toBeCloseTo(step, 3);
+    expect(a.horizon).toBeGreaterThan(1000 + 3 * 86_400);
+    const h = P / APPROACH_SAMPLES_PER_ORBIT;
+    expect(blockAt(0, h, 1000)).toEqual({ start: 0, end: blockAt(0, h, 0).end });
+    const next = blockAt(0, h, blockAt(0, h, 0).end);
+    expect(next.start).toBe(blockAt(0, h, 0).end);
+    // The horizon event's search, at the block end, gives the next block's end.
+    const w = alarmWorld([{ orbit: circular(R) }, { orbit: swinging }]);
+    const first = w.derived.proximity.pairs[key]!.horizon!;
+    w.clock.t = first;
+    dispatch(reg, w, { type: 'proximity-horizon' });
+    const second = w.derived.proximity.pairs[key]!;
+    expect(second.searchedFrom).toBe(first);
+    expect(second.horizon).toBeCloseTo(2 * first, 3);
+    expect(second.minima.every((m) => m.t >= first)).toBe(true);
+  });
+
+  it('keeps a rendezvous in progress at the search time, open at the start', () => {
+    const a = searchedAt(1000);
+    const r = a.rendezvous[5]!;
+    const mid = (r.tStart + r.tEnd) / 2;
+    const b = searchedAt(mid);
+    expect(b.rendezvous[0]).toEqual({ ...r, tStart: mid, startsInside: true });
+    expect(b.rendezvous[1]).toEqual(a.rendezvous[6]);
   });
 });

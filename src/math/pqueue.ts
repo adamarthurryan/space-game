@@ -1,22 +1,26 @@
 /**
- * A priority queue: a binary min-heap on (key, rank, seq), kept in a plain object (decision S0-6).
- * The basis of the sim event queue (sprint 3).
+ * A priority queue: a binary min-heap on (key, rank, tieKey, seq), kept in a plain object
+ * (decision S0-6). The basis of the sim event queue (sprint 3).
  *
  * Entries with equal keys come out by rank (default 0; lower first, S6-15 in
- * planning/sprint-6.md), then in insertion order, so simultaneous events are ordered
- * deterministically. The queue is plain data if its values are.
+ * planning/sprint-6.md), then by tie key (default ''; string order, S10-12 in
+ * planning/sprint-10.md), then in insertion order. The tie key lets the order at a tie be fixed
+ * by the world rather than by the history of pushes, so a rebuilt queue pops the same way. The
+ * queue is plain data if its values are.
  */
 
 export interface PQEntry<T> {
   key: number;
   /** Tie-breaker for equal keys, before seq: lower first (S6-15). */
   rank: number;
+  /** Tie-breaker for equal keys and ranks, before seq: string order (S10-12). */
+  tieKey: string;
   /** Insertion number: the tie-breaker for equal keys, and the handle for `remove`. */
   seq: number;
   value: T;
 }
 
-/** Binary min-heap on (key, rank, seq). Plain data if T is. */
+/** Binary min-heap on (key, rank, tieKey, seq). Plain data if T is. */
 export interface PQueue<T> {
   heap: PQEntry<T>[];
   nextSeq: number;
@@ -27,9 +31,10 @@ export function createPQueue<T>(): PQueue<T> {
 }
 
 function less<T>(x: PQEntry<T>, y: PQEntry<T>): boolean {
-  return (
-    x.key < y.key || (x.key === y.key && (x.rank < y.rank || (x.rank === y.rank && x.seq < y.seq)))
-  );
+  if (x.key !== y.key) return x.key < y.key;
+  if (x.rank !== y.rank) return x.rank < y.rank;
+  if (x.tieKey !== y.tieKey) return x.tieKey < y.tieKey;
+  return x.seq < y.seq;
 }
 
 function at<T>(heap: PQEntry<T>[], i: number): PQEntry<T> {
@@ -79,22 +84,29 @@ function removeAt<T>(heap: PQEntry<T>[], i: number): PQEntry<T> {
 
 /**
  * Adds a value and returns its seq, the handle for `remove`. Equal keys come out by rank, then
- * insertion order. Throws on a non-finite key.
+ * tie key, then insertion order. Throws on a non-finite key.
  */
-export function push<T>(q: PQueue<T>, key: number, value: T, rank = 0): number {
+export function push<T>(q: PQueue<T>, key: number, value: T, rank = 0, tieKey = ''): number {
   if (!Number.isFinite(key)) throw new RangeError(`pqueue key must be finite, got ${key}`);
   const seq = q.nextSeq++;
-  q.heap.push({ key, rank, seq, value });
+  q.heap.push({ key, rank, tieKey, seq, value });
   siftUp(q.heap, q.heap.length - 1);
   return seq;
 }
 
-/** The entry with the smallest (key, rank, seq), without removing it. */
+/**
+ * A sequence number as a tie key's part: zero-padded, so string order is numeric order (S10-12).
+ */
+export function tieSeq(n: number): string {
+  return String(n).padStart(9, '0');
+}
+
+/** The entry with the smallest (key, rank, tieKey, seq), without removing it. */
 export function peek<T>(q: PQueue<T>): PQEntry<T> | undefined {
   return q.heap[0];
 }
 
-/** Removes and returns the entry with the smallest (key, rank, seq). */
+/** Removes and returns the entry with the smallest (key, rank, tieKey, seq). */
 export function pop<T>(q: PQueue<T>): PQEntry<T> | undefined {
   if (q.heap.length === 0) return undefined;
   return removeAt(q.heap, 0);
