@@ -10,8 +10,13 @@ import {
   formatDate,
   formatDistance,
   formatDuration,
+  formatCloseDistance,
+  formatCloseSpeed,
   formatDv,
 } from '../format';
+
+/** Close-range formats, shared with the map's approach markers (S9-10). */
+export { formatCloseDistance, formatCloseSpeed };
 
 /** `Departure · in 3 d 4 h · 3590.2 m/s`. */
 export function nodeLine(n: PlannedNode, now: number): string {
@@ -27,6 +32,12 @@ export function readoutLines(info: ToolInfo, epochJd: number, now: number): [str
         return [r.key, formatDistance(r.value)];
       case 'km/s':
         return [r.key, formatDv(r.value)];
+      case 'm':
+        return [r.key, formatCloseDistance(r.value)];
+      case 'm/s':
+        return [r.key, formatCloseSpeed(r.value)];
+      case 'check':
+        return [r.key, r.value ? '✓' : '✗'];
       case 'rad':
         return [r.key, formatAngle(r.value)];
       case 's':

@@ -44,10 +44,17 @@ describe('the active ship (S5b-6)', () => {
   });
 
   it('resolves to null for a destroyed or missing ship', () => {
-    const world = { ships: { a: { status: 'coasting' }, b: { status: 'destroyed' } } };
+    const world = {
+      ships: {
+        a: { status: 'coasting' as const },
+        b: { status: 'destroyed' as const },
+        c: { status: 'docked' as const },
+      },
+    };
     expect(resolveActiveShip(world, 'a')).toBe('a');
     expect(resolveActiveShip(world, 'b')).toBeNull();
-    expect(resolveActiveShip(world, 'c')).toBeNull();
+    expect(resolveActiveShip(world, 'c')).toBe('c');
+    expect(resolveActiveShip(world, 'd')).toBeNull();
     expect(resolveActiveShip(world, null)).toBeNull();
   });
 });

@@ -19,16 +19,27 @@ import styles from './Scene.module.css';
 export function Scene({
   formatDistance,
   formatCountdown,
+  formatCloseDistance,
+  formatCloseSpeed,
 }: {
   formatDistance?: (km: number) => string;
   formatCountdown?: (s: number) => string;
+  /** For the closest-approach markers (S9-10). */
+  formatCloseDistance?: (km: number) => string;
+  formatCloseSpeed?: (kmps: number) => string;
 }) {
   const system = useWorld((s) => s.world.system);
   const frame = useMemo(() => createMapFrame(system), [system]);
   const labels = useMemo(() => createLabelRegistry(frame), [frame]);
   const markers = useMemo(
-    () => createTrajectoryMarkerRegistry(formatDistance, formatCountdown),
-    [formatDistance, formatCountdown],
+    () =>
+      createTrajectoryMarkerRegistry(
+        formatDistance,
+        formatCountdown,
+        formatCloseDistance,
+        formatCloseSpeed,
+      ),
+    [formatDistance, formatCountdown, formatCloseDistance, formatCloseSpeed],
   );
   const host = useRef<HTMLDivElement>(null);
 

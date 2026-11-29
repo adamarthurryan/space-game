@@ -10,7 +10,7 @@ export const SHIP_DRAG_TYPE = 'application/x-space-game-ship';
 /**
  * One ship in the Fleets tab (S6-5): ★, swatch, name, status icons and Δv, then the design and
  * engine, SOI and next-event countdown. Click selects, double-click focuses; draggable onto a
- * fleet header (S6-6).
+ * fleet header (S6-6). A stack member is indented under its root (S9-23).
  */
 export function ShipRow({
   row,
@@ -34,10 +34,13 @@ export function ShipRow({
       aria-label={row.name}
       aria-selected={selected}
       data-ship={row.id}
+      data-depth={row.depth}
       draggable
       onDragStart={onDragStart}
       onDragEnd={() => onDragState(false)}
-      className={`${styles['row']} ${row.destroyed ? styles['destroyed'] : ''}`}
+      className={`${styles['row']} ${row.destroyed ? styles['destroyed'] : ''} ${
+        row.depth === 1 ? styles['member'] : ''
+      }`}
       onClick={() => select({ kind: 'ship', id: row.id })}
       onDoubleClick={() => focusOn({ kind: 'ship', id: row.id })}
       onContextMenu={(e) => openContextMenuAt(e, { kind: 'ship', id: row.id })}

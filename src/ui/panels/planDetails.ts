@@ -10,6 +10,7 @@ import { eclipticToPlane, type LocalDv } from '../../orbital/frames';
 import { getBody } from '../../sim/body';
 import { planBudget, type NodeId } from '../../sim/maneuver';
 import type { ShipId } from '../../sim/ship';
+import { stackExtraMass } from '../../sim/stack';
 import type { Segment } from '../../sim/trajectory';
 import type { World } from '../../sim/world';
 import { formatCountdown, formatDistance, formatDuration } from '../format';
@@ -117,7 +118,7 @@ export function planDetails(world: World, shipId: ShipId, t: number): PlanDetail
   const ship = world.ships[shipId];
   const traj = world.derived.trajectories[shipId];
   if (!ship || !traj) throw new Error(`Unknown ship: ${shipId}`);
-  const budget = planBudget(ship, traj);
+  const budget = planBudget(ship, traj, stackExtraMass(world, shipId));
   const segments = traj.segments;
   const nodes = ship.plan.map((node, k): NodeDetails => {
     const b = budget.nodes[k]!;

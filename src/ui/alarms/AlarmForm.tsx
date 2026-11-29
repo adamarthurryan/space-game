@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { calendarFromJd, jdFromSimTime } from '../../math/time';
 import {
   ALARM_EVENT_TYPES,
+  BODY_EVENT_TYPES,
   type AlarmAction,
   type AlarmEventType,
   type AlarmTrigger,
@@ -103,7 +104,10 @@ function AlarmFormPanel({ form }: { form: AlarmFormState }) {
     (form.trigger?.kind === 'plan-item' && form.trigger.itemId) ||
     null;
   const isEvent = fields.when !== 'plan-item' && fields.when !== 'time';
-  const hasBody = isEvent && fields.when !== 'node';
+  const hasBody = isEvent && BODY_EVENT_TYPES.has(fields.when as AlarmEventType);
+  // A rendezvous alarm opened on one rendezvous keeps its object (S9-8).
+  const initial = editing?.trigger ?? form.trigger;
+  const withRef = initial?.kind === 'event-type' ? initial.withRef : undefined;
   const bodies = bodyOrder(world.system).filter((id) => world.system.bodies[id]!.major);
 
   function onSubmit(e: FormEvent) {
@@ -120,6 +124,7 @@ function AlarmFormPanel({ form }: { form: AlarmFormState }) {
     } else {
       trigger = { kind: 'event-type', type: fields.when };
       if (hasBody && fields.targetId) trigger.targetId = fields.targetId;
+      if (fields.when === 'rendezvous' && withRef) trigger.withRef = { ...withRef };
       if (fields.once) trigger.once = true;
     }
     const acts = useWorld.getState();

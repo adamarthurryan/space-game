@@ -14,7 +14,7 @@ import {
 } from '../planning/porkchop';
 import type { ShipId } from '../sim/ship';
 import { trajectoryKey } from '../sim/trajectory';
-import { shipStats } from '../sim/ship';
+import { stackStats } from '../sim/stack';
 import type { World } from '../sim/world';
 import { runJob } from './jobs';
 
@@ -41,11 +41,11 @@ export function porkchopKey(world: World, shipId: ShipId, p: PorkchopParams): st
   const ref = ship.target;
   const targetPath =
     ref?.kind === 'ship' && world.ships[ref.id]
-      ? trajectoryKey(world.ships[ref.id]!, shipStats(world.ships[ref.id]!).dv)
+      ? trajectoryKey(world.ships[ref.id]!, stackStats(world, ref.id).dv)
       : '';
   return JSON.stringify([
     shipId,
-    trajectoryKey(ship, shipStats(ship).dv),
+    trajectoryKey(ship, stackStats(world, shipId).dv),
     ship.plan.map((n) => [n.id, n.t, n.enabled]),
     ref,
     targetPath,

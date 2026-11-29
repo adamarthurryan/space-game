@@ -1,16 +1,31 @@
 /**
- * A ship's upcoming events, from its trajectory (decision S5-2 in planning/sprint-5.md), and
- * where a warp-to for one of them stops (S5-4, S5-5).
+ * A ship's upcoming events, from its trajectory (decision S5-2 in planning/sprint-5.md) and its
+ * proximity results (S9-24 in planning/sprint-9.md), and where a warp-to for one of them stops
+ * (S5-4, S5-5).
  */
 
 import type { BodyId, BodySystem } from './body';
 import { WARP_TO_NODE_LEAD } from './clock';
 import type { NodeId } from './maneuver';
+import {
+  approachesFor,
+  nextDock,
+  proxName,
+  stackRendezvous,
+  targetObject,
+  type ProxRef,
+} from './proximity';
 import type { ShipId } from './ship';
+import { isFlying } from './stack';
 import { assertNever, type SegmentEnd } from './trajectory';
 import type { World } from './world';
 
-export type UpcomingKind = 'node' | 'soi-enter' | 'soi-exit' | 'impact';
+/**
+ * Segment ends and nodes; and from proximity (S9-24): the target's next closest approach, each
+ * rendezvous start of the ship's stack with any object, and an armed docking.
+ */
+export type UpcomingKind =
+  'node' | 'soi-enter' | 'soi-exit' | 'impact' | 'approach' | 'rendezvous' | 'dock';
 
 export interface UpcomingEvent {
   shipId: ShipId;
@@ -28,6 +43,14 @@ export interface UpcomingEvent {
   bodyId?: BodyId;
   /** km/s, for enabled nodes. */
   dvApplied?: number;
+  /** For approaches, rendezvous and dockings: the other object (a stack root or a minor body). */
+  with?: ProxRef;
+  /** Its name, for the label. */
+  withName?: string;
+  /** For a rendezvous: its end. */
+  tEnd?: number;
+  /** For an approach: the distance (from the surface for a minor body), km. */
+  distance?: number;
 }
 
 export interface ShipUpcoming {
@@ -57,7 +80,7 @@ function kindOf(end: SegmentEnd): UpcomingKind | null {
 export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
   const ship = world.ships[shipId];
   const traj = world.derived.trajectories[shipId];
-  if (!ship || ship.status !== 'coasting' || !traj || traj.segments.length === 0) {
+  if (!ship || !isFlying(ship) || !traj || traj.segments.length === 0) {
     return { events: [], horizon: null };
   }
   const now = world.clock.t;
@@ -93,7 +116,40 @@ export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
       enabled: false,
     });
   }
-  // Stable: at equal times, segment ends keep their order and come before disabled nodes.
+  const indexAt = (t: number) => {
+    const i = segs.findIndex((s) => s.tStart <= t && t <= s.tEnd);
+    return i >= 0 ? i : segs.length - 1;
+  };
+  const near = (kind: UpcomingKind, t: number, parentId: BodyId, ref: ProxRef): UpcomingEvent => ({
+    shipId,
+    kind,
+    t,
+    segmentIndex: indexAt(t),
+    parentId,
+    enabled: true,
+    with: { ...ref },
+    withName: proxName(world, ref),
+  });
+  const target = targetObject(world, shipId);
+  const ca = target ? approachesFor(world, shipId).find((a) => a.t > now) : undefined;
+  if (target && ca) {
+    const e = near('approach', ca.t, ca.parentId, target);
+    e.distance = ca.distance;
+    events.push(e);
+  }
+  for (const { with: ref, rendezvous: r } of stackRendezvous(world, shipId)) {
+    if (r.tStart <= now) continue;
+    const e = near('rendezvous', r.tStart, r.parentId, ref);
+    e.tEnd = r.tEnd;
+    events.push(e);
+  }
+  const dock = nextDock(world, shipId);
+  if (dock && dock.t > now) {
+    const r = dock.pair.rendezvous.find((x) => x.tEnd >= dock.t);
+    events.push(near('dock', dock.t, r?.parentId ?? ship.orbit.parentId, dock.with));
+  }
+  // Stable: at equal times, segment ends keep their order and come before disabled nodes, then
+  // the proximity events.
   events.sort((a, b) => a.t - b.t);
   return { events, horizon: segs[segs.length - 1]!.tEnd };
 }
@@ -128,7 +184,10 @@ export function nextWarpStop(
   return best;
 }
 
-/** A short name for the event: "Node", "Moon SOI entry", "Earth SOI exit", "Moon impact". */
+/**
+ * A short name for the event: "Node", "Moon SOI entry", "Earth SOI exit", "Moon impact",
+ * "Closest approach to Tern", "Rendezvous with Tern", "Docking with Bennu".
+ */
 export function eventLabel(sys: BodySystem, e: UpcomingEvent): string {
   const name = (id: BodyId | undefined) => (id && sys.bodies[id]?.name) || '?';
   switch (e.kind) {
@@ -140,6 +199,12 @@ export function eventLabel(sys: BodySystem, e: UpcomingEvent): string {
       return `${name(e.parentId)} SOI exit`;
     case 'impact':
       return `${name(e.bodyId)} impact`;
+    case 'approach':
+      return `Closest approach to ${e.withName ?? '?'}`;
+    case 'rendezvous':
+      return `Rendezvous with ${e.withName ?? '?'}`;
+    case 'dock':
+      return `Docking with ${e.withName ?? '?'}`;
     default:
       return assertNever(e.kind);
   }

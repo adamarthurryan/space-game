@@ -170,6 +170,7 @@ export const CLASS_COLORS: Readonly<Record<BodyClass, string>> = {
   planet: '#c8b48c',
   'dwarf-planet': '#8e9aa8',
   moon: '#8e9aa8',
+  asteroid: '#8e9aa8',
 };
 
 /** The real system's bodies' surface colours, by ID. */

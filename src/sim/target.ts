@@ -7,7 +7,9 @@
 import { cross, dot, norm, type Vec3 } from '../math/vec3';
 import type { StateVector } from '../orbital/elements';
 import { changeFrame, commonAncestor, getBody, type BodyId } from './body';
+import { refreshApproaches } from './proximity';
 import type { ShipId } from './ship';
+import { isAlive } from './stack';
 import { shipPointAt, type World } from './world';
 
 export type TargetRef = { kind: 'body'; id: BodyId } | { kind: 'ship'; id: ShipId };
@@ -15,11 +17,14 @@ export type TargetRef = { kind: 'body'; id: BodyId } | { kind: 'ship'; id: ShipI
 export const sameTarget = (a: TargetRef | null, b: TargetRef | null): boolean =>
   a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
 
-/** Why the ship can't target ref, or null (S7-2): itself, unknown, a destroyed ship. */
+/**
+ * Why the ship can't target ref, or null (S7-2): itself, unknown, a destroyed ship. A docked or
+ * anchored ship can target and be targeted (S9-15 in planning/sprint-9.md); its point is its root's.
+ */
 export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): string | null {
   const ship = world.ships[shipId];
   if (!ship) return `Unknown ship: ${shipId}`;
-  if (ship.status !== 'coasting') return `${ship.name} is destroyed`;
+  if (!isAlive(ship)) return `${ship.name} is destroyed`;
   switch (ref.kind) {
     case 'body':
       return world.system.bodies[ref.id] ? null : `Unknown body: ${ref.id}`;
@@ -27,7 +32,7 @@ export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): str
       const t = world.ships[ref.id];
       if (!t) return `Unknown ship: ${ref.id}`;
       if (ref.id === shipId) return 'A ship cannot target itself';
-      if (t.status !== 'coasting') return `${t.name} is destroyed`;
+      if (!isAlive(t)) return `${t.name} is destroyed`;
       return null;
     }
     default: {
@@ -37,17 +42,33 @@ export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): str
   }
 }
 
-/** Sets or clears the ship's target. Assumes a valid ref (game/actions.ts checks). */
+/**
+ * Sets or clears the ship's target, and updates its approach list (S9-9 in planning/sprint-9.md).
+ * A new target (or none) clears the ship's arming (S9-6). Assumes a valid ref (game/actions.ts
+ * checks).
+ */
 export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): void {
   const ship = world.ships[shipId];
-  if (ship) ship.target = ref ? { ...ref } : null;
+  if (!ship) return;
+  if (!sameTarget(ship.target, ref)) ship.dockArmed = false;
+  ship.target = ref ? { ...ref } : null;
+  refreshApproaches(world, shipId);
 }
 
-/** Clears every ship's target that names the ship (on its destruction, S7-2). */
+/**
+ * Clears every ship's target that names the ship (on its destruction, S7-2), and their arming
+ * (S9-6).
+ */
 export function clearTargetsOf(world: World, shipId: ShipId): void {
+  let changed: ShipId | null = null;
   for (const s of Object.values(world.ships)) {
-    if (s.target?.kind === 'ship' && s.target.id === shipId) s.target = null;
+    if (s.target?.kind === 'ship' && s.target.id === shipId) {
+      s.target = null;
+      s.dockArmed = false;
+      changed = s.id;
+    }
   }
+  if (changed !== null) refreshApproaches(world, changed);
 }
 
 /** The target's name, or null. */

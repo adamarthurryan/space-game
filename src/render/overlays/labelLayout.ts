@@ -7,6 +7,7 @@
 import { getBody, type BodySystem } from '../../sim/body';
 import type { ShipId } from '../../sim/ship';
 import type { World } from '../../sim/world';
+import { stackMembers } from '../../sim/stack';
 import { sameRef, type FocusRef, type MapObjectRef } from '../../store/useView';
 import { bodyStyle } from '../bodyStyle';
 import type { MapFrame, PlacedLabel, Rect } from '../mapFrame';
@@ -407,4 +408,11 @@ export function placeLabels(
   for (let n = moreAt.length; n < reg.moreSpans.length; n++) {
     reg.moreSpans[n]!.style.visibility = 'hidden';
   }
+}
+
+/** A stack root's label: its name, and "+N" for its members (S9-23 in planning/sprint-9.md). */
+export function stackLabel(world: World, rootId: ShipId): string {
+  const n = stackMembers(world, rootId).length - 1;
+  const name = world.ships[rootId]?.name ?? rootId;
+  return n > 0 ? `${name} +${n}` : name;
 }

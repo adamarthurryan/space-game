@@ -22,6 +22,7 @@ import { attachPointerInput } from './input/pointerInput';
 import { BodyLayer } from './layers/BodyLayer';
 import { BodyTextures, browserLoader } from './bodyTextures';
 import { EncounterGhostLayer } from './layers/EncounterGhostLayer';
+import { ApproachGhostLayer } from './layers/ApproachGhostLayer';
 import { MarkerLayer } from './layers/MarkerLayer';
 import { NodeGizmo } from './NodeGizmo';
 import { OrbitLayer } from './layers/OrbitLayer';
@@ -104,6 +105,7 @@ export class MapRenderer {
     const trajectories = new TrajectoryLayer(this.scene);
     const soi = new SoiLayer(this.scene, world.system);
     const draft = new DraftLayer(this.scene);
+    const approaches = new ApproachGhostLayer(this.scene);
     const bodies = new BodyLayer(this.scene, frame, world.system, this.textures);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
@@ -114,6 +116,7 @@ export class MapRenderer {
       trajectories,
       draft,
       new EncounterGhostLayer(this.scene),
+      approaches,
       new MarkerLayer(this.scene, frame, world.system),
       this.gizmo,
     ];
@@ -143,6 +146,7 @@ export class MapRenderer {
     registerDebug('trajectories', trajectories);
     registerDebug('soi', soi);
     registerDebug('draft', draft);
+    registerDebug('approachLayer', approaches);
     registerDebug('bodies', bodies);
     registerDebug('textures', this.textures);
     registerDebug('markers', markers);
@@ -212,6 +216,7 @@ export class MapRenderer {
       flash: flash && left > 0 ? { ref: flash.ref, elapsed: (FLASH_MS - left) / 1000 } : null,
       draft: mapDraft(active),
       targetBodyId: targetBody(world, active),
+      approachPick: v.approachPick?.shipId === active ? v.approachPick : null,
     };
   }
 
@@ -307,7 +312,12 @@ export class MapRenderer {
 function mapDraft(activeShipId: ShipId | null): MapDraft | null {
   const p = useToolDraft.getState().preview;
   if (!p || p.shipId !== activeShipId || !p.trajectory) return null;
-  return { shipId: p.shipId, segments: p.trajectory.segments, nodes: p.nodes };
+  return {
+    shipId: p.shipId,
+    segments: p.trajectory.segments,
+    nodes: p.nodes,
+    approaches: p.approaches,
+  };
 }
 
 /** The active ship's target, if it is a body. */

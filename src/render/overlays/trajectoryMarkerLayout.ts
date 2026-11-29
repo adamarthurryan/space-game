@@ -17,6 +17,9 @@ import { nodeAnchor, nodeMarkers } from '../nodeMarkers';
 import { sceneOccluded } from '../occlusion';
 import type { ScreenPoint } from '../screenDash';
 import { shipColor } from '../shipStyle';
+import { bodyStyle } from '../bodyStyle';
+import { approachText, type ApproachMarkerKey } from '../approachMarkers';
+import { proxName } from '../../sim/proximity';
 import { trajectoryMarkers, type TrajectoryMarker } from '../trajectoryMarkers';
 import { LABEL_GAP_PX } from './labelLayout';
 import styles from './TrajectoryMarkerOverlay.module.css';
@@ -41,7 +44,11 @@ export type MarkerKind =
   | 'ghost'
   | 'encounter'
   /** A node of the open tool's draft (S7-23): hollow, not pickable. */
-  | 'draft-node';
+  | 'draft-node'
+  /** A closest approach to the target: CA 1, CA 2, CA min (S9-10 in planning/sprint-9.md). */
+  | 'approach'
+  /** The target's ghost at an approach (S9-10): hollow, in the target's style. */
+  | 'approach-ghost';
 
 /** A marker placed this frame, for the debug handle. */
 export interface PlacedMarker {
@@ -58,6 +65,8 @@ export interface PlacedMarker {
   dimmed: boolean;
   /** On the open tool's draft path (S7-23): not pickable. */
   draft?: true;
+  /** For approach markers (S9-10): which one. */
+  approachKey?: ApproachMarkerKey;
 }
 
 export interface TrajectoryMarkerRegistry {
@@ -68,6 +77,9 @@ export interface TrajectoryMarkerRegistry {
   fmt: (km: number) => string;
   /** Countdown formatter for the ghost node's text. */
   fmtDuration: (s: number) => string;
+  /** Close-range distance and speed formatters for the approach markers (S9-10). */
+  fmtClose: (km: number) => string;
+  fmtCloseSpeed: (kmps: number) => string;
   placed: PlacedMarker[];
   /**
    * Called by the overlay with its container (null on unmount). A changed container removes the
@@ -79,12 +91,16 @@ export interface TrajectoryMarkerRegistry {
 export function createTrajectoryMarkerRegistry(
   fmt: (km: number) => string = (km) => `${Math.round(km)} km`,
   fmtDuration: (s: number) => string = (s) => `${Math.round(s)} s`,
+  fmtClose: (km: number) => string = (km) => `${Math.round(km * 1000)} m`,
+  fmtCloseSpeed: (kmps: number) => string = (v) => `${(v * 1000).toFixed(2)} m/s`,
 ): TrajectoryMarkerRegistry {
   const reg: TrajectoryMarkerRegistry = {
     container: null,
     pool: [],
     fmt,
     fmtDuration,
+    fmtClose,
+    fmtCloseSpeed,
     placed: [],
     attach(el) {
       if (el === reg.container) return;
@@ -130,6 +146,8 @@ function glyphFor(kind: MarkerKind): string {
       return '◇';
     case 'encounter':
       return '○';
+    case 'approach':
+      return '◎';
     default:
       return '▲';
   }
@@ -149,6 +167,9 @@ interface Item {
   glyphClass: string;
   color?: string;
   draft?: true;
+  /** A glyph other than the kind's (the approach ghost: △ for a ship, ○ for a body). */
+  glyph?: string;
+  approachKey?: ApproachMarkerKey;
 }
 
 const cls = (...names: (string | false)[]) =>
@@ -181,6 +202,47 @@ export function placeTrajectoryMarkers(
       text: `${getBody(world.system, g.bodyId).name} at entry`,
       color: ship ? shipColor(world, ship) : '',
       glyphClass: cls('glyph', 'encounter'),
+    });
+  }
+  // The closest approaches to the active ship's target (S9-10), and the target's ghost: after
+  // the encounters, before the other markers, so their texts win at the same point.
+  for (const a of frame.approaches) {
+    const ship = world.ships[a.shipId];
+    const color = ship ? shipColor(world, ship) : '';
+    items.push({
+      kind: 'approach',
+      shipId: a.shipId,
+      t: a.approach.t,
+      pos: { x: a.ship.x - fbWorld.x, y: a.ship.y - fbWorld.y, z: a.ship.z - fbWorld.z },
+      text: approachText(a, frame.t, {
+        distance: reg.fmtClose,
+        speed: reg.fmtCloseSpeed,
+        countdown: reg.fmtDuration,
+      }),
+      color,
+      glyphClass: cls('glyph', 'approach', a.draft && 'draft'),
+      approachKey: a.key,
+      ...(a.draft ? { draft: true as const } : {}),
+    });
+    if (!a.ghost) continue;
+    const target = a.target;
+    const targetShip = target.kind === 'ship' ? world.ships[target.id] : undefined;
+    const body = target.kind === 'body' ? world.system.bodies[target.id] : undefined;
+    items.push({
+      kind: 'approach-ghost',
+      shipId: a.shipId,
+      t: a.approach.t,
+      pos: {
+        x: a.targetPos.x - fbWorld.x,
+        y: a.targetPos.y - fbWorld.y,
+        z: a.targetPos.z - fbWorld.z,
+      },
+      text: `${proxName(world, target)} at ${a.label}`,
+      color: targetShip ? shipColor(world, targetShip) : body ? bodyStyle(body).color : '',
+      glyph: target.kind === 'ship' ? '△' : '○',
+      glyphClass: cls('glyph', 'encounter', a.draft && 'draft'),
+      approachKey: a.key,
+      ...(a.draft ? { draft: true as const } : {}),
     });
   }
   if (fb !== undefined) {
@@ -321,13 +383,14 @@ export function placeTrajectoryMarkers(
     if (!span) break;
     used++;
     const glyph = span.root.firstChild as HTMLElement;
-    const key = `${m.kind}|${m.text}|${m.glyphClass}|${m.color ?? ''}`;
+    const key = `${m.kind}|${m.glyph ?? ''}|${m.text}|${m.glyphClass}|${m.color ?? ''}`;
     if (span.textKey !== key) {
-      glyph.textContent = glyphFor(m.kind);
+      glyph.textContent = m.glyph ?? glyphFor(m.kind);
       glyph.className = m.glyphClass;
       glyph.style.color = m.color ?? '';
       span.text.textContent = m.text.replace(/^[▲✕] /, '');
-      span.text.style.color = m.kind === 'encounter' ? (m.color ?? '') : '';
+      span.text.style.color =
+        m.kind === 'encounter' || m.kind === 'approach-ghost' ? (m.color ?? '') : '';
       span.textKey = key;
       span.width = span.text.offsetWidth;
       span.height = span.text.offsetHeight;
@@ -359,6 +422,7 @@ export function placeTrajectoryMarkers(
     };
     if (m.t !== undefined) placed.t = m.t;
     if (m.draft) placed.draft = true;
+    if (m.approachKey) placed.approachKey = m.approachKey;
     if (m.nodeId !== undefined) {
       placed.nodeId = m.nodeId;
       frame.nodes.push({ shipId: m.shipId, nodeId: m.nodeId, x, y, occluded: dimmed });

@@ -76,6 +76,15 @@
   cursor: pointer;
 }
 
+/* A rendezvous (S9-24): a bar from its start to its end, at least a glyph wide. */
+.bar {
+  margin-left: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 30%, transparent);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 .glyph[data-row='1'] {
   top: 1px;
 }

@@ -54,11 +54,26 @@ export type ToolParams =
       branch: 'left' | 'right';
       capture: boolean;
       periapsis: number;
+    }
+  /** The rendezvous tools (S9-16 to S9-19 in planning/sprint-9.md). */
+  | { tool: 'match-velocity'; approach: 'next' | 'closest'; lead: number }
+  | { tool: 'fine-tune'; approach: 'next' | 'closest'; distance: number; when: When }
+  | {
+      tool: 'intercept-target';
+      depWithin: number;
+      tofMin: number;
+      tofMax: number;
+      capture: boolean;
     };
 export type ToolId = ToolParams['tool'];
 
-/** What a readout's value is, for formatting. */
-export type ReadoutUnit = 'km' | 'km/s' | 'km²/s²' | 'rad' | 's' | 'date' | 'count';
+/**
+ * What a readout's value is, for formatting. Values stay in internal units: `'m'` and `'m/s'` are
+ * km and km/s shown in metres for the close-range readouts (S9-17), and `'check'` is 1 or 0,
+ * shown as ✓ or ✗.
+ */
+export type ReadoutUnit =
+  'km' | 'km/s' | 'm' | 'm/s' | 'km²/s²' | 'rad' | 's' | 'date' | 'count' | 'check';
 
 export interface ToolInfo {
   /** Label → value, in internal units, with a unit tag for formatting. */

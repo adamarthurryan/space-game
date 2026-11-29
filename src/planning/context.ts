@@ -8,7 +8,8 @@ import { cross, norm, type Vec3 } from '../math/vec3';
 import type { StateVector } from '../orbital/elements';
 import type { Body, BodyId } from '../sim/body';
 import type { ManeuverNode } from '../sim/maneuver';
-import { shipStats, type ShipId } from '../sim/ship';
+import type { ShipId } from '../sim/ship';
+import { notFlyingReason, stackStats } from '../sim/stack';
 import { computeTrajectory, type Segment } from '../sim/trajectory';
 import type { TargetRef } from '../sim/target';
 import type { World } from '../sim/world';
@@ -36,7 +37,8 @@ export interface BurnContext {
 export function shipStart(world: World, shipId: ShipId): PlanStart | { error: string } {
   const ship = world.ships[shipId];
   if (!ship) return { error: `Unknown ship: ${shipId}` };
-  if (ship.status !== 'coasting') return { error: `${ship.name} is destroyed` };
+  const notFlying = notFlyingReason(world, ship);
+  if (notFlying !== null) return { error: notFlying };
   const start = planStart(world, shipId);
   if (start.segments.length === 0) return { error: `${ship.name} has no trajectory` };
   return start;
@@ -101,7 +103,10 @@ export function pathWith(world: World, shipId: ShipId, extra: readonly PlannedNo
       execution: 'impulsive' as const,
     })),
   ].sort((a, b) => a.t - b.t);
-  return computeTrajectory(world.system, ship.orbit, { plan, dvAvailable: shipStats(ship).dv });
+  return computeTrajectory(world.system, ship.orbit, {
+    plan,
+    dvAvailable: stackStats(world, shipId).dv,
+  });
 }
 
 /** The first segment after the draft node `nodeId`, and its index. */

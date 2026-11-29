@@ -27,7 +27,12 @@ export interface OrbitState {
   v: Vec3;
 }
 
-export type ShipStatus = 'coasting' | 'destroyed';
+/**
+ * S9-15 in planning/sprint-9.md: a coasting ship has a trajectory; a docked one is a stack member
+ * (placed at its root); an anchored one is a stack root on a minor body's rails. Use the helpers in
+ * sim/stack.ts (`isFlying`, `isAlive`) rather than comparing.
+ */
+export type ShipStatus = 'coasting' | 'docked' | 'anchored' | 'destroyed';
 
 export interface Ship {
   id: ShipId;
@@ -52,6 +57,14 @@ export interface Ship {
   fleetId: FleetId | null;
   /** The ship's target, or null (S7-1 in planning/sprint-7.md). */
   target: TargetRef | null;
+  /** The stack root this ship is docked to, or null (S9-11 in planning/sprint-9.md). */
+  dockedTo: ShipId | null;
+  /** Its place in the stack's docking order; 0 for a root. */
+  dockOrder: number;
+  /** For an anchored root: the minor body (S9-14). */
+  anchoredTo: BodyId | null;
+  /** Dock with the target at the next rendezvous (S9-6). */
+  dockArmed: boolean;
 }
 
 const cloneOrbit = (o: OrbitState): OrbitState => ({
@@ -91,6 +104,10 @@ export function createShip(
     plan: [],
     fleetId: null,
     target: null,
+    dockedTo: null,
+    dockOrder: 0,
+    anchoredTo: null,
+    dockArmed: false,
   };
 }
 
@@ -126,6 +143,11 @@ export interface ShipStats {
   acceleration: number;
   /** Mass fraction of each propellant in the combined flow of all engines (sums to 1). */
   mixture: Partial<Record<ResourceId, number>>;
+}
+
+/** The rocket equation, km/s: Δv from Isp (s), the mass before (kg) and the propellant burnt (kg). */
+export function rocketDv(isp: number, mass: number, burnt: number): number {
+  return burnt > 0 && isp > 0 ? isp * G0 * Math.log(mass / (mass - burnt)) : 0;
 }
 
 /** Mass, propellant and Δv from the modules, with every engine firing together (S3-5). */
@@ -165,7 +187,7 @@ export function shipStats(ship: Ship, reg: Registry = contentRegistry): ShipStat
   }
   if (!Number.isFinite(usable)) usable = 0;
   const isp = flow > 0 ? thrust / flow : 0;
-  const dv = usable > 0 ? isp * G0 * Math.log(wetMass / (wetMass - usable)) : 0;
+  const dv = rocketDv(isp, wetMass, usable);
 
   return {
     payload: ship.payload,

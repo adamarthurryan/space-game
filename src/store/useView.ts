@@ -4,7 +4,8 @@ import type { AlarmId, AlarmScope, AlarmTrigger } from '../sim/alarms';
 import type { FleetId } from '../sim/fleet';
 import type { UpcomingEvent } from '../sim/upcoming';
 import type { NodeId } from '../sim/maneuver';
-import type { ShipId } from '../sim/ship';
+import type { ShipId, ShipStatus } from '../sim/ship';
+import { isAlive } from '../sim/stack';
 import { shipBodyAt } from '../sim/world';
 import type { ToolParams } from '../planning/types';
 import { DEFAULT_FILTERS, type CategoryKey, type MapFilters, type MapLayers } from './mapFilters';
@@ -61,7 +62,8 @@ export interface ToolDraft {
 }
 
 /** The Fleets tab's status filter (S6-4). */
-export type FleetsFilter = 'all' | 'idle' | 'trouble';
+/** The Fleets tab's status filter (S6-4); Docked: stack members and anchored roots (S9-23). */
+export type FleetsFilter = 'all' | 'idle' | 'trouble' | 'docked';
 
 /** The object a ref focuses: a node focuses its ship (S4-10). */
 export const focusRefOf = (ref: MapObjectRef): FocusRef =>
@@ -71,12 +73,16 @@ export const focusRefOf = (ref: MapObjectRef): FocusRef =>
 export const shipOf = (ref: SelectionRef | null): ShipId | null =>
   ref?.kind === 'ship' ? ref.id : ref?.kind === 'node' ? ref.shipId : null;
 
-/** The active ship, if it still exists and isn't destroyed (S4-9). */
+/**
+ * The active ship, if it still exists and isn't destroyed (S4-9). A docked member or an anchored
+ * root can be active: it is the ship that undocks (S9-13, S9-22 in planning/sprint-9.md).
+ */
 export function resolveActiveShip(
-  world: { ships: Record<ShipId, { status: string }> },
+  world: { ships: Record<ShipId, { status: ShipStatus }> },
   id: ShipId | null,
 ): ShipId | null {
-  return id !== null && world.ships[id]?.status === 'coasting' ? id : null;
+  const ship = id === null ? undefined : world.ships[id];
+  return id !== null && ship !== undefined && isAlive(ship) ? id : null;
 }
 
 /** Whether two refs name the same object. */
@@ -109,6 +115,13 @@ export const FLASH_MS = 2000;
 export interface Flash {
   ref: MapObjectRef;
   until: number;
+}
+
+/** An approach marker on the map (S9-10 in planning/sprint-9.md). */
+export interface ApproachPickRef {
+  shipId: ShipId;
+  key: 'ca-1' | 'ca-2' | 'ca-min';
+  draft: boolean;
 }
 
 /** Tabs of the left sidebar. */
@@ -157,6 +170,13 @@ interface ViewState {
    * `store/toolDraft.ts` computes its nodes and path. Null when no tool is open.
    */
   toolDraft: ToolDraft | null;
+  /**
+   * The approach marker clicked on the map (S9-10 in planning/sprint-9.md): the target's ghost
+   * is drawn there instead of at CA 1. On the active ship's path, or its draft's.
+   */
+  approachPick: ApproachPickRef | null;
+  /** The camera distance for the next focus, km (Frame pair, S9-20); null: the usual rule. */
+  focusDistance: number | null;
   toggleLeftPanel(): void;
   toggleRightPanel(): void;
   setLeftTab(tab: LeftTab): void;
@@ -185,6 +205,13 @@ interface ViewState {
   closeTool(): void;
   /** Focuses and selects, and sets the frame (decision 183); a node focuses its ship. */
   focusOn(ref: MapObjectRef): void;
+  /**
+   * Frames a ship and its target together (S9-20): focuses the ship (without selecting) at
+   * `distance` km.
+   */
+  framePair(shipId: ShipId, distance: number): void;
+  /** Picks an approach marker for the ghost, or clears the pick (S9-10). */
+  pickApproach(p: ApproachPickRef | null): void;
   /** Makes a coasting ship active, and the frame follows it (S5b-3, S5b-6). */
   activate(id: ShipId): void;
   /** A fixed body frame (Frame ▾, S5b-4): stops following. */
@@ -251,6 +278,8 @@ export const useView = create<ViewState>()((set) => ({
   fleetEdit: null,
   filters: DEFAULT_FILTERS,
   toolDraft: null,
+  approachPick: null,
+  focusDistance: null,
   openTool: (shipId, params) => set({ toolDraft: { shipId, params } }),
   setToolParams: (params) =>
     set((s) => (s.toolDraft ? { toolDraft: { shipId: s.toolDraft.shipId, params } } : s)),
@@ -286,7 +315,7 @@ export const useView = create<ViewState>()((set) => ({
   setFleetsFilter: (fleetsFilter) => set({ fleetsFilter }),
   activate: (id) =>
     set((s) =>
-      useWorld.getState().world.ships[id]?.status === 'coasting'
+      resolveActiveShip(useWorld.getState().world, id) !== null
         ? {
             activeShipId: id,
             frame: { kind: 'ship-parent', shipId: id },
@@ -304,7 +333,19 @@ export const useView = create<ViewState>()((set) => ({
       selected: ref,
       frame: frameForFocus(ref, s.activeShipId, s.preview),
       focusSeq: s.focusSeq + 1,
+      focusDistance: null,
     })),
+  framePair: (shipId, distance) =>
+    set((s) => {
+      const ref: MapObjectRef = { kind: 'ship', id: shipId };
+      return {
+        focus: ref,
+        frame: frameForFocus(ref, s.activeShipId, s.preview),
+        focusSeq: s.focusSeq + 1,
+        focusDistance: distance,
+      };
+    }),
+  pickApproach: (approachPick) => set({ approachPick }),
   snapTo: (plane) => set((s) => ({ snapRequest: { plane, seq: (s.snapRequest?.seq ?? 0) + 1 } })),
   setSpawnFormOpen: (open) => set({ spawnFormOpen: open }),
   startPreview: (t, sticky) => set({ preview: { t, sticky } }),

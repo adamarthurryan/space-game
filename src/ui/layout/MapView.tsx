@@ -1,5 +1,5 @@
 import { Scene } from '../../render/Scene';
-import { formatCountdown, formatDistance } from '../format';
+import { formatCloseDistance, formatCloseSpeed, formatCountdown, formatDistance } from '../format';
 import { Notifications } from '../alarms/Notifications';
 import { MapToolbar } from '../map/MapToolbar';
 import { PreviewBadge } from './PreviewBadge';
@@ -25,7 +25,12 @@ export function MapView() {
   useMapKeys();
   return (
     <main className={styles['map']} aria-label="System map" onPointerDown={blurOnMapPress}>
-      <Scene formatDistance={formatDistance} formatCountdown={formatCountdown} />
+      <Scene
+        formatDistance={formatDistance}
+        formatCountdown={formatCountdown}
+        formatCloseDistance={formatCloseDistance}
+        formatCloseSpeed={formatCloseSpeed}
+      />
       <MapToolbar />
       <PreviewBadge />
       <Notifications />

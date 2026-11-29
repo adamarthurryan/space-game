@@ -1,6 +1,6 @@
 # Code guides
 
-These guides describe the code in `src/` as it stands after milestone 1, sprint 5b: one guide per layer, covering its architecture, its common patterns, its key files and its core functions, with recipes for common changes. They are for human coders and reviewers. They are not a source of architectural truth: where they disagree with [architecture.md](../architecture.md), [features.md](../features.md) or [interface.md](../interface.md), those win, and the guide should be fixed.
+These guides describe the code in `src/` as it stands after milestone 1, sprint 9: one guide per layer, covering its architecture, its common patterns, its key files and its core functions, with recipes for common changes. They are for human coders and reviewers. They are not a source of architectural truth: where they disagree with [architecture.md](../architecture.md), [features.md](../features.md) or [interface.md](../interface.md), those win, and the guide should be fixed.
 
 ## The layers
 
@@ -9,8 +9,8 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | Layer | Guide | What it is |
 |---|---|---|
 | `math/` | [math.md](math.md) | Float64 vectors, units, calendar and sim time, root finding, seeded RNG, priority queue |
-| `orbital/` | [orbital.md](orbital.md) | Pure orbital mechanics: elements, Kepler, propagation, frames, SOI, passages |
-| `sim/` | [sim.md](sim.md) | The world: body tree, ships, maneuver nodes, patched-conic trajectories, clock, events |
+| `orbital/` | [orbital.md](orbital.md) | Pure orbital mechanics: elements, Kepler, propagation, frames, SOI, passages, Lambert, closest approaches |
+| `sim/` | [sim.md](sim.md) | The world: body tree, ships, stacks, maneuver nodes, patched-conic trajectories, clock, events, alarms, proximity and docking |
 | `planning/` | [planning.md](planning.md) | The maneuver planning tools: pure functions from the world to nodes |
 | `gen/` | [gen.md](gen.md) | The real solar system from JPL data, the sandbox scenario, spawn presets |
 | `game/` | [game.md](game.md) | Player actions and their rules |

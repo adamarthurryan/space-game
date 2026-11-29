@@ -3,6 +3,7 @@ import { useWorld } from '../../store/useWorld';
 import { FlyButton } from './FlyButton';
 import { FrameMenu } from './FrameMenu';
 import styles from './MapToolbar.module.css';
+import { isAlive } from '../../sim/stack';
 
 /**
  * The map toolbar: snap and focus buttons (S2-12, S2-20), with their keys; Frame ▾ (S5b-4) and
@@ -19,7 +20,7 @@ export function MapToolbar() {
   const ship = ref?.kind === 'ship' ? world.ships[ref.id] : undefined;
   const body = ref?.kind === 'body' ? world.system.bodies[ref.id] : undefined;
   const name = ship?.name ?? body?.name;
-  const hasOrbit = ship ? ship.status === 'coasting' : !!body?.orbit;
+  const hasOrbit = ship ? isAlive(ship) : !!body?.orbit;
 
   return (
     <div className={styles['toolbar']} role="toolbar" aria-label="Map">

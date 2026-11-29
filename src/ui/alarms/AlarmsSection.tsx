@@ -5,6 +5,7 @@ import inspector from '../panels/BodyInspector.module.css';
 import styles from './AlarmList.module.css';
 import { AlarmRow } from './AlarmRow';
 import { fleetAlarms, shipAlarms } from './alarmText';
+import { isAliveId } from '../../sim/stack';
 
 /**
  * The Alarms section of the ship and fleet inspectors (S6-21): the alarms covering it (for a
@@ -17,7 +18,7 @@ export function AlarmsSection({ scope }: { scope: Exclude<AlarmScope, { kind: 'g
     scope.kind === 'ship'
       ? shipAlarms(world, scope.shipId)
       : fleetAlarms(world, scope.fleetId).map((alarm) => ({ alarm, fleet: false }));
-  const destroyed = scope.kind === 'ship' && world.ships[scope.shipId]?.status !== 'coasting';
+  const destroyed = scope.kind === 'ship' && !isAliveId(world, scope.shipId);
   return (
     <>
       <h4 className={inspector['section']}>Alarms</h4>

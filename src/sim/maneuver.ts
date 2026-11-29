@@ -13,7 +13,7 @@ import type { Vec3 } from '../math/vec3';
 import type { StateVector } from '../orbital/elements';
 import { dvToVector, localOrbitalBasis, type LocalDv, type OrbitalBasis } from '../orbital/frames';
 import { bodyPole, getBody, type BodyId, type BodySystem } from './body';
-import { shipStats, type Ship } from './ship';
+import { rocketDv, shipStats, type Ship } from './ship';
 import type { Trajectory } from './trajectory';
 
 export type { LocalDv };
@@ -116,13 +116,28 @@ export interface PlanBudget {
 /** Exhaust velocity Isp·g0, km/s. */
 const exhaust = (isp: number) => isp * G0;
 
-/** Per-node budget along the plan, from the ship's stats and the trajectory's dvApplied (S4-4). */
+/**
+ * The ship's stats with `extraMass` kg more on board (the rest of its stack, S9-12 in
+ * planning/sprint-9.md): the same engines and propellant, wetMass and Δv at the total mass.
+ */
+function statsWith(ship: Ship, extraMass: number, reg: Registry) {
+  const stats = shipStats(ship, reg);
+  if (!(extraMass > 0)) return stats;
+  const wetMass = stats.wetMass + extraMass;
+  return { ...stats, wetMass, dv: rocketDv(stats.isp, wetMass, stats.usablePropellant) };
+}
+
+/**
+ * Per-node budget along the plan, from the ship's stats and the trajectory's dvApplied (S4-4).
+ * `extraMass` (kg) is the rest of the ship's stack (`stackExtraMass`, S9-12): masses include it.
+ */
 export function planBudget(
   ship: Ship,
   traj: Trajectory,
+  extraMass = 0,
   reg: Registry = contentRegistry,
 ): PlanBudget {
-  const stats = shipStats(ship, reg);
+  const stats = statsWith(ship, extraMass, reg);
   const ve = exhaust(stats.isp);
   // Mass flow at full thrust, kg/s: N / (s · m/s²).
   const mdot = stats.thrust > 0 ? stats.thrust / (stats.isp * G0 * 1000) : 0;
@@ -169,14 +184,16 @@ export function planBudget(
 
 /**
  * Deducts the propellant for `dv` (km/s) from the ship's tanks at the engines' mixture (S4-6),
- * never more than is usable. Returns the kg used per resource.
+ * never more than is usable, burning at the ship's mass plus `extraMass` kg (its stack, S9-12).
+ * Returns the kg used per resource.
  */
 export function burnPropellant(
   ship: Ship,
   dv: number,
+  extraMass = 0,
   reg: Registry = contentRegistry,
 ): Partial<Record<ResourceId, number>> {
-  const stats = shipStats(ship, reg);
+  const stats = statsWith(ship, extraMass, reg);
   const used: Partial<Record<ResourceId, number>> = {};
   if (!(dv > 0) || !(stats.isp > 0)) return used;
   const dm = Math.min(
@@ -198,7 +215,7 @@ export function burnPropellant(
 export interface BudgetAt {
   /** kg per resource left after the nodes passed. */
   propellant: Partial<Record<ResourceId, number>>;
-  /** kg */
+  /** kg, with the budget's extraMass. */
   mass: number;
   /** km/s: the ship's Δv after those nodes. */
   dv: number;
@@ -209,11 +226,13 @@ export interface BudgetAt {
 /**
  * The ship's propellant, mass and Δv after the enabled nodes the trajectory reaches with t ≤ tAt
  * (S7-9 in planning/sprint-7.md), from the plan budget's spend, for the inspector in preview.
+ * `extraMass` is the rest of the stack, as given to `planBudget`.
  */
 export function budgetAt(
   ship: Ship,
   budget: PlanBudget,
   tAt: number,
+  extraMass = 0,
   reg: Registry = contentRegistry,
 ): BudgetAt {
   const propellant = { ...ship.propellant };
@@ -226,6 +245,6 @@ export function budgetAt(
       propellant[r] = Math.max(0, (propellant[r] ?? 0) - kg);
     }
   });
-  const stats = shipStats({ ...ship, propellant }, reg);
+  const stats = statsWith({ ...ship, propellant }, extraMass, reg);
   return { propellant, mass: stats.wetMass, dv: stats.dv, nodesPassed };
 }

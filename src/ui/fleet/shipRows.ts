@@ -7,14 +7,15 @@ import { registry } from '../../content/registry';
 import { shipColor } from '../../render/shipStyle';
 import { getBody } from '../../sim/body';
 import { fleetShips, groupOrder, type FleetId } from '../../sim/fleet';
-import { shipStats, type Ship, type ShipId } from '../../sim/ship';
+import type { Ship, ShipId } from '../../sim/ship';
 import { shipBodyAt, type World } from '../../sim/world';
 import { shipStatus } from '../../sim/shipStatus';
 import { eventLabel, type UpcomingEvent } from '../../sim/upcoming';
 import type { FleetsFilter } from '../../store/useView';
 import { formatCountdown, formatSpeed } from '../format';
+import { isAlive, stackMembers, stackRoot, stackStats } from '../../sim/stack';
 
-export type StatusGlyph = '⏰' | '⛽' | '✕' | '⚠';
+export type StatusGlyph = '⏰' | '⛽' | '✕' | '⚠' | '🔗' | '⚓';
 
 export interface ShipRowData {
   id: ShipId;
@@ -32,6 +33,8 @@ export interface ShipRowData {
   /** "impacted Moon", for a destroyed ship. */
   destroyed: string | null;
   active: boolean;
+  /** 1 for a stack member, nested under its root's row (S9-23 in planning/sprint-9.md). */
+  depth: 0 | 1;
 }
 
 export interface FleetGroupData {
@@ -77,6 +80,13 @@ export function shipRow(
 ): ShipRowData {
   const status = shipStatus(world, ship.id);
   const icons: ShipRowData['icons'] = [];
+  // Stacks (S9-23): 🔗 for a member, ⚓ for an anchored root.
+  if (ship.status === 'docked') {
+    icons.push({ glyph: '🔗', title: `Docked to ${stackRoot(world, ship.id).name}` });
+  } else if (ship.status === 'anchored') {
+    const body = ship.anchoredTo ? world.system.bodies[ship.anchoredTo] : undefined;
+    icons.push({ glyph: '⚓', title: `Anchored${body ? ` to ${body.name}` : ''}` });
+  }
   if (status.alarmed) icons.push({ glyph: '⏰', title: 'Alarm set' });
   if (status.lowPropellant) icons.push({ glyph: '⛽', title: 'Low propellant' });
   if (status.impactPredicted) icons.push({ glyph: '✕', title: 'Impact predicted' });
@@ -89,18 +99,24 @@ export function shipRow(
     engine: engineKind(ship),
     soi: getBody(world.system, shipBodyAt(world, ship.id, now)).name,
     next: status.next ? nextText(world, status.next, now) : null,
-    dv: formatSpeed(shipStats(ship).dv),
-    icons: ship.status === 'destroyed' ? [] : icons,
+    // A root's Δv is its stack's (S9-12); a member's propellant can't be used.
+    dv: ship.status === 'docked' ? '' : formatSpeed(stackStats(world, ship.id).dv),
+    icons: isAlive(ship) ? icons : [],
     destroyed: ship.destroyedAt
       ? `impacted ${getBody(world.system, ship.destroyedAt.bodyId).name}`
       : null,
     active: ship.id === activeId,
+    depth: ship.dockedTo === null ? 0 : 1,
   };
 }
 
-/** Whether a ship passes the status filter (S6-4). */
+/** Whether a ship passes the status filter (S6-4); Docked: members and anchored roots (S9-23). */
 export function passesFilter(world: World, id: ShipId, filter: FleetsFilter): boolean {
   if (filter === 'all') return true;
+  if (filter === 'docked') {
+    const st = world.ships[id]?.status;
+    return st === 'docked' || st === 'anchored';
+  }
   const s = shipStatus(world, id);
   return filter === 'idle' ? s.idle : s.inTrouble;
 }
@@ -124,11 +140,27 @@ export function fleetGroups(
   visible: ReadonlySet<ShipId> | null = null,
 ): FleetGroupData[] {
   const out: FleetGroupData[] = [];
+  const shown = (s: ShipId) => passesFilter(world, s, filter) && (!visible || visible.has(s));
+  // Stack members are nested under their root's row, in the root's group, whatever their own
+  // fleet (S9-23); a root is listed when it or one of its listed members passes.
+  const membersOf = new Map<ShipId, ShipId[]>();
+  for (const s of Object.values(world.ships)) {
+    const root = s.dockedTo;
+    if (root === null || !world.ships[root] || membersOf.has(root)) continue;
+    const members = stackMembers(world, root).slice(1);
+    membersOf.set(root, members.map((m) => m.id).filter(shown));
+  }
   for (const id of groupOrder(world)) {
     const ids = fleetShips(world, id);
-    const rows = ids
-      .filter((s) => passesFilter(world, s, filter) && (!visible || visible.has(s)))
-      .map((s) => shipRow(world, world.ships[s]!, now, activeId));
+    const rows: ShipRowData[] = [];
+    for (const s of ids) {
+      const ship = world.ships[s]!;
+      if (ship.dockedTo !== null && world.ships[ship.dockedTo]) continue;
+      const members = membersOf.get(s) ?? [];
+      if (!shown(s) && members.length === 0) continue;
+      rows.push(shipRow(world, ship, now, activeId));
+      for (const m of members) rows.push(shipRow(world, world.ships[m]!, now, activeId));
+    }
     const narrowed = filter !== 'all' || visible !== null;
     if (rows.length === 0 && (narrowed || id === null)) continue;
     out.push({

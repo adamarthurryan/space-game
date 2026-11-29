@@ -11,7 +11,7 @@ description: Launch the space game in a browser and check that it works. Use whe
 npm run smoke
 ```
 
-It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`, then `test/smoke/textures.mjs`, then `test/smoke/transfers.mjs`. Each starts Vite on port 5199 (with `--bypass-lock`, so it runs beside `npm run dev`)
+It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`, then `test/smoke/textures.mjs`, then `test/smoke/transfers.mjs`, then `test/smoke/rendezvous.mjs`. Each starts Vite on port 5199 (with `--bypass-lock`, so it runs beside `npm run dev`)
 (`SMOKE_PORT` to change it), drives the installed Google Chrome headless through
 `playwright-core`, prints a PASS/FAIL line per check, and exits non-zero on any failure. The
 shared server, browser and console watch are in `test/smoke/lib.mjs`; it always stops the server
@@ -37,6 +37,7 @@ it started.
 - `planning.mjs` checks sprint 7: Set as target from the System tab with the Target section and the reticle, T to set and clear a target, the inspector's PREVIEW sections past a node, Plan ▾ → Change Ap with its draft and Apply, Change Ap then Circularise flown to a geostationary circle, Hohmann to the Moon and to Mars, Match planes flown, and Cancel, Esc and flying another ship closing a draft.
 - `textures.mjs` checks sprint 8b: ships in a fleet sharing its colour and an unfleeted ship the player colour, Warp to this time from a right-click on the strip (stopping paused there, the stop marked), held arrows orbiting the camera but not while the System tree has focus, and again after a click on the map; the Sun's map asked for at once and Earth's up close, Earth turning, its clouds, night lights and atmosphere, Saturn's rings and Titan's atmosphere, with close-up screenshots `textures-2-earth.png` to `textures-6-venus.png`.
 - `transfers.mjs` checks sprint 8: the 30 asteroids and the System tab's Asteroids group, the Earth → Mars porkchop computed off the main thread with its minimum in the 2030–31 window, a picked cell's draft meeting Mars and applied, Intercept at time to the Moon (encounter Pe near 300 km), Bi-elliptic, Return from moon, a porkchop to Bennu ending with a velocity match, and closing the porkchop forgetting its job.
+- `rendezvous.mjs` checks sprint 9: Near target from the spawn form (5 km behind Tern), the CA 1 marker and the target's ghost, Fine-tune closest approach then Match velocity at closest approach giving a rendezvous, a rendezvous alarm from the Fleets row's Add alarm… pausing exactly at the predicted start with its notification, the rendezvous ring after Frame pair, Dock from the Target section (the member nested under its root's row, the root's label "Wren +1" and no label for the member), and Undock leaving both in rendezvous, with screenshots `rendezvous-1-in-rendezvous.png` to `rendezvous-3-undocked.png`.
 - All of them fail on any console error, warning or failed request, except SwiftShader's "GPU stall due
   to ReadPixels" message, which the screenshots themselves cause.
 
@@ -47,7 +48,7 @@ Screenshots are written to `test/smoke/out/` (git-ignored): read them to look at
 `simTime()`, `ship(id)`, `ships()`, `trajectory(id)`, `trajectoryVertices(id)`,
 `trajectoryMarkers()`, `plan(id)`, `nodeScreen(id)`, `gizmo()`, `ghost()`, `activePath()`,
 `activeShip()`, `trajectoryKey(id)`, `timeline()`, `preview()`, `clock()`, `frame()`, `flash()`, `fly()`,
-`encounterGhosts()`, and the `view` and `world` stores. Use it from your own Playwright scripts too.
+`encounterGhosts()`, `approaches()`, and the `view` and `world` stores. Use it from your own Playwright scripts too.
 
 When a sprint adds something visible, add its checks to the smoke file for that area (or a new
 file using `lib.mjs`, added to the `smoke` script) rather than writing a separate driver.

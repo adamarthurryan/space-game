@@ -13,6 +13,7 @@ import { biEllipticTool } from './biElliptic';
 import { hohmannToTarget, returnFromMoon } from './transfer';
 import { isError } from './context';
 import { porkchopSpec } from './porkchop';
+import { fineTune, interceptTarget, matchVelocity } from './rendezvous';
 import { emptyInfo, toolError, type ToolId, type ToolParams, type ToolResult } from './types';
 
 export function runTool(world: World, shipId: ShipId, params: ToolParams): ToolResult {
@@ -51,6 +52,12 @@ export function runTool(world: World, shipId: ShipId, params: ToolParams): ToolR
       const spec = porkchopSpec(world, shipId, params);
       return isError(spec) ? toolError(spec.error) : { ok: true, nodes: [], info: emptyInfo() };
     }
+    case 'match-velocity':
+      return matchVelocity(world, shipId, params);
+    case 'fine-tune':
+      return fineTune(world, shipId, params);
+    case 'intercept-target':
+      return interceptTarget(world, shipId, params);
     default: {
       const never: never = params;
       return never;
@@ -71,6 +78,9 @@ export const NEEDS_TARGET: Readonly<Record<ToolId, boolean>> = {
   'bi-elliptic': false,
   'return-from-moon': false,
   porkchop: true,
+  'match-velocity': true,
+  'fine-tune': true,
+  'intercept-target': true,
 };
 
 export const TOOL_IDS = Object.keys(NEEDS_TARGET) as ToolId[];

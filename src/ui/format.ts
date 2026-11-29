@@ -59,6 +59,16 @@ export function formatDv(kmps: number): string {
   return `${negative ? MINUS : ''}${text} m/s`;
 }
 
+/** A close-range distance: `200.0 m` below 1 km, else as formatDistance (S9-10). */
+export function formatCloseDistance(km: number): string {
+  return Math.abs(km) < 1 ? `${(km * 1000).toFixed(1)} m` : formatDistance(km);
+}
+
+/** A close-range speed: `0.35 m/s` below 1 km/s, else as formatDv (S9-10). */
+export function formatCloseSpeed(kmps: number): string {
+  return Math.abs(kmps) < 1 ? `${(kmps * 1000).toFixed(2)} m/s` : formatDv(kmps);
+}
+
 /** `42.0 s`, `12 min 5 s`, `23 h 56 min`, `27 d 7 h`, `1.881 yr`. */
 export function formatDuration(s: number): string {
   const a = Math.abs(s);

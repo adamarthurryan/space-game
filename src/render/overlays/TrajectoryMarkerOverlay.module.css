@@ -82,3 +82,10 @@
 .draft {
   opacity: 0.8;
 }
+
+/* A closest approach to the target (S9-10): a ringed dot in the ship's colour. */
+.approach {
+  font-size: 11px;
+  line-height: 11px;
+  text-shadow: 0 0 2px #000;
+}

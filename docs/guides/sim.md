@@ -15,18 +15,22 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
             ├─ trajectories           ShipId → { segments, version, key }   (trajectory.ts)
             ├─ events                 PQueue<SimEvent>, one pending event per ship (events.ts)
             ├─ trajectoryCache        the last few trajectories per ship, by key
-            └─ cacheStats
+            ├─ cacheStats
+            ├─ proximity              pairs, their rendezvous and span horizons (proximity.ts)
+            └─ approaches             ShipId → closest approaches to its target (proximity.ts)
 ```
 
 | File | What it is |
 |---|---|
 | `body.ts` | `BodySystem` and `Body`: the tree, derived fields, validation, states, frame changes, per-frame positions |
 | `ship.ts` | `Ship`, `OrbitState`, `createShip`, `shipStats` (mass, Isp, Δv), `shipStateAt` |
+| `stack.ts` | Stacks of docked ships (sprint 9): `isFlying`, `isAlive`, `stackRoot`, `stackMembers`, `stackStats`, `dock`, `undock`, `setDockArmed` |
 | `maneuver.ts` | `ManeuverNode`, the burn frame, `planBudget`, `burnPropellant` |
 | `trajectory.ts` | `Segment`, `computeTrajectory` (patched conics through a plan), `trajectoryStateAt`, `trajectoryKey` |
 | `events.ts` | `SimEvent`, the `EventRegistry`, `refreshShipDerived`, the ship event handlers |
 | `clock.ts` | `Clock`: warp steps, pausing, Pause on, warp-to easing |
 | `world.ts` | `World`, `createWorld`, `addShip`, `advanceWorld` (the frame's sim step), `shipPointAt`, `shipBodyAt` |
+| `proximity.ts` | Pairs of stack roots and minor bodies, rendezvous intervals, approach lists, the `proximity-horizon` and `dock` events (sprint 9) |
 | `upcoming.ts` | A ship's upcoming events from its trajectory, and warp-to stop times |
 | `target.ts` | `TargetRef`, `setTarget`, `clearTargetsOf`, `targetPoint`, `targetRelative` (in the pair's common frame), `targetPhase` (sprint 7) |
 | `testSystem.ts` | A synthetic star, planet and moon for tests (`sim/` tests may not import `gen/`); `circularSystem` adds an outer planet on circular coplanar orbits for the planning tests |
@@ -80,10 +84,31 @@ The first segment's end is queued as the ship's one pending event. When it fires
 ### `ship.ts`
 
 - `OrbitState { parentId, t, r, v }`. The parent must be a major body.
-- `Ship`: `id`, `seq` (creation order, palette), `name`, `designId` (display only), `backboneId`, `modules` (copied from the design), `payload`, `propellant` (kg per resource), `status` (`'coasting' | 'destroyed'`), `destroyedAt?`, `orbit`, and `plan` (nodes sorted by time).
+- `Ship`: `id`, `seq` (creation order, palette), `name`, `designId` (display only), `backboneId`, `modules` (copied from the design), `payload`, `propellant` (kg per resource), `status` (`'coasting' | 'docked' | 'anchored' | 'destroyed'`), `destroyedAt?`, `orbit`, `plan` (nodes sorted by time), `fleetId`, `target`, and the stack fields `dockedTo` (the root, or null), `dockOrder`, `anchoredTo` (a minor body, for an anchored root) and `dockArmed` (S9-6, S9-11, S9-14).
 - `createShip(id, seq, name, design, orbit, reg?)`: copies the design and fills the tanks.
 - **`shipStats(ship, reg?)`**: dry, propellant and wet mass, limits, the engines, combined thrust, combined Isp (ΣF / Σ(F/Isp)), the propellant `mixture`, the usable propellant (limited by the scarcest resource at that mixture), Δv by the rocket equation, and acceleration. Every engine fires together (S3-5).
 - `shipStateAt(sys, ship, t)`: propagates `ship.orbit` to `t`, ignoring segments. Most code wants `shipPointAt` instead (below).
+
+### `stack.ts`
+
+- Stacks are flat (S9-11): a member has status `'docked'` and `dockedTo` naming the root; the root has `dockedTo: null` and is `'coasting'`, or `'anchored'` to a minor body (S9-14). Only a coasting ship has a trajectory, a plan and events.
+- **Don't compare `status` directly.** `isFlying(ship)` (coasting: has a trajectory, can plan) and `isAlive(ship)` (not destroyed: can be shown, selected, targeted and made active) are the two questions code asks; `isAliveId(world, id)` also checks the ship exists, and `notFlyingReason(world, ship)` is the refusal text ("Tern is docked to Kestrel: undock to plan").
+- `stackRoot(world, id)` (the ship itself unless docked) and `stackMembers(world, id)` (the root, then members by `dockOrder`).
+- **`stackStats(world, id)`** (S9-12): the root's engines, Isp, mixture and usable propellant, with Δv and acceleration at `totalMass` (Σ `wetMass`); for a lone ship, exactly `shipStats`. `stackExtraMass(world, id)` is the members' mass, passed to `planBudget`, `budgetAt` and `burnPropellant`.
+- **`dock(world, shipId, withRef, t)`** (S9-11, S9-14): the ship (a coasting root) roots the joined stack. With a ship (any member: its whole stack joins, after the ship's own members, in order), the ship's orbit becomes the mass-weighted state of the two stacks at `t` and its nodes after `t` are kept. With a minor body, or with a stack anchored to one, the ship becomes the `'anchored'` root (`anchoredTo`) on the body's state, and its plan is dropped. Members' plans and their plan-item alarms are deleted, arming is cleared, and every ship is refreshed. The sim assumes valid input; `game/actions.ts` checks.
+- **`undock(world, shipId, t)`** (S9-13, S9-14), no impulse: a member leaves with an empty plan; a coasting root leaves with its plan, and the first-docked member roots the rest; an anchored root takes the whole stack off its body, coasting. Every ship involved is placed on the stack's state at `t` (a coasting root is rebased there too), so the paths are identical and the pair is in rendezvous until one burns. `isDocked(world, id)` says whether a ship can undock.
+- `setDockArmed(world, id, armed)` (S9-6) re-queues the dock events. Arming is also cleared by `setTarget` on a new target (or none), `clearTargetsOf`, docking, undocking and destruction.
+
+### `proximity.ts`
+
+- The objects (S9-3) are **stack roots** and **minor bodies**, as `ProxRef` (`{ kind: 'ship' | 'body'; id }`). A coasting root's windows are its segments; a minor body has one window around its parent for all time, and so has an anchored root, measured from its body's surface. A pair needs at least one coasting ship. Docked members never pair; a ref naming one goes through its root (`pairOf`).
+- **The search (S9-4):** for each window where both are around the same parent, the radial band filter (`bandsOverlap`, margin `RENDEZVOUS_RANGE` plus the surface), then `closestApproaches` with a step of the shorter period / `APPROACH_SAMPLES_PER_ORBIT` and `separationIntervals`, on the two states subtracted in that parent's frame. A rendezvous running across a window boundary is merged; one already in progress when the pair was searched has `startsInside`. Identical paths give one rendezvous over the whole span and no minima.
+- **The span (S9-5):** a pair is searched from now for at most `APPROACH_MAX_STEPS` sieve steps; if that cut it short, the pair's `horizon` is set, and one `proximity-horizon` event (rank `PROXIMITY_RANK` = 1, after alarms and ship events) at the earliest horizon searches those pairs again (`searchExpiredPairs`).
+- **Incremental:** `refreshShipDerived` calls **`refreshProximity(world, id)`** when the trajectory changed: only that object's pairs whose `version` (both trajectory versions) changed are searched again. `refreshShip(world, id, { proximity: 'target' })` searches only the ship–target pair (for a node drag); call `refreshProximity(world, id)` when the drag ends. `rebuildDerived` skips the per-ship searches and calls **`rebuildProximity`** once. `stats` counts pair searches, sieved windows and band-filtered ones.
+- **Approach lists (S9-9):** a ship targeting a ship or a minor body has `derived.approaches[id]`: every minimum of the pair (searched `full`: no band filter, no sieve cut), with the distance from a body's surface clamped at 0, `speed`, `parentId` and `rendezvous`. `setTarget` and `clearTargetsOf` update it (`refreshApproaches`). `approachesFor(world, id)` drops the past ones; `approachesOn(world, segments, target, t0)` runs the same search on any path (drafts and tools).
+- Queries: `rendezvousAt(world, a, b, t)` and `rendezvousWith(world, shipId, t)` (target first, then by distance); `stackRendezvous(world, id)` (every rendezvous of the ship's stack, for `upcoming.ts`); `proxName`, `isMinorBody`, `targetObject`.
+- **Docking (S9-6, S9-7):** `nextDock(world, id)` is an armed ship's docking: the start of its next rendezvous with its target, or now if one is in progress. One `dock` event per armed ship (`{ shipId, with, pairKey, pairVersion }`, rank `PROXIMITY_RANK`, so after a node at the same time) is queued at that time; the handler docks exactly then, and ignores the event if the pair's version changed or the docking moved.
+- **After every update** (`refreshProximity`, `refreshApproaches`, `searchExpiredPairs`; `rebuildProximity` leaves the alarms to `rebuildDerived`), the dock events are re-queued and `scheduleShipAlarms` re-runs for each ship whose rendezvous list (on either side of a pair) or approach list changed, and for armed ships (S9-8).
 
 ### `maneuver.ts`
 
@@ -91,8 +116,8 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - `nodeBasis(sys, parentId, pre)` gives the burn frame; `fallbackPole` is the parent's spin pole or the ecliptic's, for a radial state.
 - `nodeDvVector(sys, parentId, pre, dv, dvApplied)` gives the world Δv vector scaled to the applied magnitude. `applyNode` gives the post-burn state.
 - **Over budget (S4-4):** the trajectory spends the ship's Δv node by node, and a node asking for more than is left gets what is left. The segment ending at the node records `dvApplied` and `dvVector`.
-- **`planBudget(ship, traj)`**: for each node, whether it is reached, Δv requested and applied, `overBudget`, mass before, propellant used and burn duration at full thrust; and the plan's totals (`dvPlanned`, `dvAvailable`, `dvLeft`). The inspector's Plan section shows it.
-- `burnPropellant(ship, dv)`: deducts the propellant for a burn at the engines' mixture, never more than is usable. The node handler calls it.
+- **`planBudget(ship, traj, extraMass?)`** (`extraMass`: the rest of the stack, kg, S9-12): for each node, whether it is reached, Δv requested and applied, `overBudget`, mass before, propellant used and burn duration at full thrust; and the plan's totals (`dvPlanned`, `dvAvailable`, `dvLeft`). The inspector's Plan section shows it.
+- `burnPropellant(ship, dv, extraMass?)`: deducts the propellant for a burn at the engines' mixture and the stack's mass, never more than is usable. The node handler calls it with `stackExtraMass`. `budgetAt(ship, budget, t, extraMass?)` takes the same mass.
 
 ### `trajectory.ts`
 
@@ -105,10 +130,10 @@ The first segment's end is queued as the ship's one pending event. When it fires
 
 ### `events.ts`
 
-- `SimEvent`: `'soi-change' | 'impact' | 'trajectory-horizon' | 'node'`, each with `shipId` and `trajectoryVersion` (and `nodeId` for nodes).
+- `SimEvent`: the ship events `'soi-change' | 'impact' | 'trajectory-horizon' | 'node'`, each with `shipId` and `trajectoryVersion` (and `nodeId` for nodes, `isShipEvent` tells them apart); `'alarm'`; and `'proximity-horizon'` and `'dock'` (sprint 9), handled by `registerProximityHandlers`.
 - `createEventRegistry()`, `on(reg, type, handler)`, `dispatch(reg, world, e)`. A handler returns `{ pause: true }` to pause the clock.
-- **`refreshShipDerived(world, shipId)`**: the single place a trajectory is (re)computed: compare the key, take the cache or compute, bump the version, and `queueShipEvent`.
-- **`registerShipHandlers(reg)`**: the four handlers. SOI change moves the orbit into the next frame. Impact marks the ship destroyed and clears its plan. Node burns the propellant, removes the node and moves the orbit to the post-burn state. Horizon restarts the trajectory from the current state, so a long coast is predicted ten years at a time. Each pauses according to `clock.pauseOn`.
+- **`refreshShipDerived(world, shipId)`**: the single place a trajectory is (re)computed: compare the key, take the cache or compute, bump the version, and `queueShipEvent`. A root's Δv is `stackStats(world, id).dv`; a ship that isn't flying gets no segments.
+- **`registerShipHandlers(reg)`**: the four handlers. SOI change moves the orbit into the next frame. Impact marks the ship and the rest of its stack destroyed and clears their plans. Node burns the propellant, removes the node and moves the orbit to the post-burn state. Horizon restarts the trajectory from the current state, so a long coast is predicted ten years at a time. Each pauses according to `clock.pauseOn`.
 
 ### `clock.ts`
 
@@ -121,13 +146,13 @@ The first segment's end is queued as the ship's one pending event. When it fires
 
 - `World` and `Derived` (above); `createWorld(system, t)`, `addShip(world, ship)`, `refreshShip`, `rebuildDerived`.
 - **`advanceWorld(world, dtWall, reg)`** returns `{ events, pause, arrived }`. The render layer bumps the store version when anything happened.
-- **`shipPointAt(world, shipId, t, out?)`**: a coasting ship's state at any `t` from its trajectory (S5-10), with the right parent after nodes and SOI changes. This is how the map places ships, both now and in a preview. `null` if the path doesn't reach `t`.
+- **`shipPointAt(world, shipId, t, out?)`**: a coasting ship's state at any `t` from its trajectory (S5-10), with the right parent after nodes and SOI changes. This is how the map places ships, both now and in a preview. A docked member gets its root's point, and an anchored root its minor body's state in the body's parent frame (`segmentIndex` −1). `null` for a destroyed ship, or if the path doesn't reach `t`.
 - `shipBodyAt(world, shipId, t)`: the body a ship is drawn around at `t`, including the body it hit or will hit.
 
 ### `upcoming.ts`
 
-- **`upcomingEvents(world, shipId)`** gives `{ events, horizon }`: the segment ends after now (nodes, SOI entries and exits, impacts) plus disabled nodes inside the path, in time order (S5-2). The timeline strip and the ship inspector show them.
-- `warpStopTime(e)` (a node's time minus the lead, else the event's time), `nextWarpStop(world, shipId | null)` (the earliest stop at least `MIN_WARP_TO` away, for one ship or all), and `eventLabel(sys, e)` ("Moon SOI entry").
+- **`upcomingEvents(world, shipId)`** gives `{ events, horizon }`: the segment ends after now (nodes, SOI entries and exits, impacts) plus disabled nodes inside the path, in time order (S5-2); and from proximity (S9-24), `'approach'` (the target's next closest approach, with `distance`), `'rendezvous'` (each rendezvous start of the ship's stack with any object, with `tEnd`) and `'dock'` (an armed docking), each with `with` and `withName`. The timeline strip and the ship inspector show them, and alarms take their occurrences from them.
+- `warpStopTime(e)` (a node's time minus the lead, else the event's time), `nextWarpStop(world, shipId | null)` (the earliest stop at least `MIN_WARP_TO` away, for one ship or all), and `eventLabel(sys, e)` ("Moon SOI entry", "Rendezvous with Tern").
 
 ## 4. Testing
 
@@ -138,7 +163,8 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - trajectories: one horizon segment for a closed orbit, escapes, a moon transfer and flyby, continuity at every boundary, and plans with nodes;
 - events: exact event times, insertion order at equal times, events queued by handlers, the per-frame cap;
 - node execution matching the prediction (including at ×10⁷), pausing, stale events, and the trajectory cache;
-- time control: the clock stopping exactly at a node at every warp, and warp-to easing.
+- time control: the clock stopping exactly at a node at every warp, and warp-to easing;
+- proximity, stacks and docking (sprint 9): `proximity.test.ts`, `stack.test.ts` (docking, undocking, anchoring) and `dockFlow.test.ts` (an armed docking at ×10⁷ exactly at the predicted time; rendezvous, approach and dock alarms). `alarmTestKit.ts` has `circular` orbits and `rockWorld` (a 5 km minor body in low orbit).
 
 The real-system flights (a hand-flown lunar mission) are in `game/lunarFlight.test.ts` and `gen/lunarMission.test.ts`.
 

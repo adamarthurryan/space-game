@@ -1,6 +1,7 @@
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import styles from './Notifications.module.css';
+import { isAliveId } from '../../sim/stack';
 
 /** At most this many notifications are shown (S6-24). */
 export const MAX_SHOWN = 4;
@@ -24,7 +25,7 @@ export function Notifications() {
   return (
     <ul className={styles['stack']} aria-label="Notifications" role="status">
       {open.slice(0, MAX_SHOWN).map((n) => {
-        const canGo = n.shipId !== null && world.ships[n.shipId]?.status === 'coasting';
+        const canGo = n.shipId !== null && isAliveId(world, n.shipId);
         return (
           <li key={n.id} className={styles['note']} data-note={n.id}>
             <span className={styles['text']}>⏰ {n.text}</span>

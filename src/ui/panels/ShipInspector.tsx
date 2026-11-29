@@ -16,7 +16,8 @@ import { upcomingEvents } from '../../sim/upcoming';
 import { AlarmsSection } from '../alarms/AlarmsSection';
 import { openContextMenuAt } from '../layout/contextItems';
 import { PlanSection } from './PlanSection';
-import { TargetButton, TargetSection } from './TargetSection';
+import { StackSection } from './StackSection';
+import { DockWithButton, TargetButton, TargetSection } from './TargetSection';
 import { SectionHeading } from './PreviewChip';
 import { useInspectorTime } from './useInspectorTime';
 import { eventLabel, shipDetails } from './shipDetails';
@@ -113,7 +114,7 @@ export function ShipInspector({ id }: { id: string }) {
     <section aria-label={`${d.name} details`}>
       <h3 className={styles['name']}>{d.name}</h3>
       <p className={styles['subtitle']}>
-        {d.designName} · {d.destroyed ? `destroyed: impacted ${d.destroyed.bodyName}` : 'coasting'}
+        {d.designName} · {d.destroyed ? `destroyed: impacted ${d.destroyed.bodyName}` : d.status}
       </p>
       {!d.destroyed && (
         <div className={styles['header']}>
@@ -134,6 +135,7 @@ export function ShipInspector({ id }: { id: string }) {
             Focus
           </button>
           <TargetButton target={{ kind: 'ship', id }} />
+          <DockWithButton target={{ kind: 'ship', id }} />
         </div>
       )}
       <label className={styles['section']} htmlFor={`fleet-of-${id}`}>
@@ -155,6 +157,7 @@ export function ShipInspector({ id }: { id: string }) {
       {!d.destroyed && (
         <TargetSection shipId={id} t={t} now={now} previewing={previewing} editable={active} />
       )}
+      {!d.destroyed && <StackSection shipId={id} />}
       {!d.destroyed && <PlanSection shipId={id} readOnly={!active} />}
       <AlarmsSection scope={{ kind: 'ship', shipId: id }} />
       <ModulesSection ship={ship} stats={s} />

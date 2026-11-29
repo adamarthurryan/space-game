@@ -13,6 +13,9 @@ import { useView, type ContextTarget } from '../../store/useView';
 import type { useWorld } from '../../store/useWorld';
 import type { TargetRef } from '../../sim/target';
 import { targetChoice } from '../targeting';
+import { isAlive } from '../../sim/stack';
+import type { ProxRef } from '../../sim/proximity';
+import { dockChoice } from '../docking';
 
 export interface ContextItem {
   label: string;
@@ -52,6 +55,19 @@ function targetItems(ref: TargetRef, d: ContextDeps): ContextItem[] {
   return [item];
 }
 
+/** "Dock with ★ Kestrel" while the active ship is in rendezvous with the object (S9-21). */
+function dockItems(ref: ProxRef, d: ContextDeps): ContextItem[] {
+  const c = dockChoice(d.world, d.view.activeShipId, ref);
+  if (!c) return [];
+  const item: ContextItem = {
+    label: c.label,
+    key: 'D',
+    run: () => errorOf(d.acts.dockWith(c.shipId, c.with)),
+  };
+  if (c.disabled) item.disabled = c.disabled;
+  return [item];
+}
+
 /** The leads offered by Set alarm ▸ (S6-19), s. */
 export const ALARM_LEADS: readonly [string, number][] = [
   ['At the event', 0],
@@ -72,6 +88,13 @@ export function eventTrigger(e: UpcomingEvent): AlarmTrigger {
       return e.bodyId
         ? { kind: 'event-type', type: e.kind, targetId: e.bodyId, once: true }
         : { kind: 'event-type', type: e.kind, once: true };
+    case 'approach':
+    case 'dock':
+      return { kind: 'event-type', type: e.kind, once: true };
+    case 'rendezvous':
+      return e.with
+        ? { kind: 'event-type', type: 'rendezvous', withRef: { ...e.with }, once: true }
+        : { kind: 'event-type', type: 'rendezvous', once: true };
     default:
       return assertNever(e.kind);
   }
@@ -146,7 +169,8 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
     case 'ship': {
       const ship = world.ships[target.id];
       if (!ship) return [];
-      const coasting = ship.status === 'coasting';
+      // A docked or anchored ship can be flown, and have alarms (S9-15 in planning/sprint-9.md).
+      const coasting = isAlive(ship);
       const fly: ContextItem = { label: 'Fly', key: 'A', run: () => view.activate(target.id) };
       if (!coasting) fly.disabled = 'Destroyed';
       else if (view.activeShipId === target.id) fly.disabled = 'Already the active ship';
@@ -177,6 +201,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
         fly,
         focus,
         ...targetItems({ kind: 'ship', id: target.id }, d),
+        ...dockItems({ kind: 'ship', id: target.id }, d),
         addAlarm,
         { label: 'Move to', submenu: moveTo },
       ];
@@ -216,6 +241,8 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       return [
         { label: 'Focus', key: 'F', run: () => view.focusOn(target) },
         ...targetItems({ kind: 'body', id: target.id }, d),
+        // Only a minor body has rendezvous (S9-3).
+        ...dockItems({ kind: 'body', id: target.id }, d),
       ];
     default:
       return assertNever(target);

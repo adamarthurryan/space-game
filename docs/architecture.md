@@ -49,7 +49,7 @@ src/
   orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
               approach.ts, integrate.ts
   sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
-              trajectory.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, alarms.ts,
+              trajectory.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, stack.ts, alarms.ts,
               environment/ (radiation.ts, solar.ts), world.ts
   planning/   types.ts, path.ts, context.ts, burn.ts, basic.ts, plane.ts, hohmann.ts, transfer.ts,
               ejection.ts, aim.ts, lambertTransfer.ts, biElliptic.ts, porkchop.ts, tools.ts,
@@ -67,8 +67,9 @@ src/
               trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
               soiRings.ts, ringObject.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
               bodyStyle.ts, shipStyle.ts, bodyOrientation.ts, bodyTextures.ts, planetRings.ts,
-              earthMaterial.ts, atmosphereMaterial.ts,
-              layers/ (bodies, orbits, SOI spheres, trajectories, the tool draft, markers, minor bodies), input/ (camera,
+              earthMaterial.ts, atmosphereMaterial.ts, approachMarkers.ts,
+              layers/ (bodies, orbits, SOI spheres, trajectories, the tool draft, markers, minor bodies,
+              the approach ghost), input/ (camera,
               pointer), overlays/ (labels, declutter, trajectory markers), camera/ (controller,
               framing, camera stage)
   ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, about/,
@@ -228,7 +229,13 @@ export const engines = [
   - power and heat balance;
   - shielding factor.
 - **Targets** (`sim/target.ts`; decisions 224–231): `Ship.target: { kind: 'body' | 'ship'; id } | null` is sim state, saved with the world, set only for the active ship from the UI. `targetRelative(world, shipId, t)` gives distance, relative velocity and range rate in the frame of the common ancestor of the two parents, never from heliocentric magnitudes; a ship target is placed from its trajectory, so the values hold in a preview. A ship's destruction clears every target naming it.
-- **Stacks:** docked objects form a stack that propagates as one body with summed mass. Towing is just a stack flown by a tug's engines. Stations are stacks with no engines, held on rails.
+- **Stacks** (`sim/stack.ts`; decisions S9-11 to S9-15): docked ships form a stack that propagates as one object with summed mass, **flown by the ship that docked**: its plan, engines and tanks fly the stack, at the stack's total mass. Stacks are **flat**: `Ship.dockedTo` names the stack's **root** (`null` for the root itself) and `dockOrder` the order the members joined in. Members have status `'docked'`: no trajectory, no plan, no events; they are drawn and placed at their root. `ShipStatus` is `'coasting' | 'docked' | 'anchored' | 'destroyed'`, and code asks `isFlying` (coasting: has a trajectory, can plan) or `isAlive` (not destroyed) rather than comparing statuses.
+  - **Docking** A with B (`dock`): B's whole stack (B's root, if B is a member) joins A's, after A's members. A's orbit becomes the **mass-weighted** state of the two stacks at the docking time (momentum is conserved), A's later nodes are kept and its trajectory is recomputed at the stack's mass; members' plans and their plan-item alarms are deleted, and a target now in A's own stack is cleared.
+  - **Mass and Δv** (`stackStats`): the total mass is the members' summed wet mass; engines, Isp, mixture and usable propellant are the root's; Δv and acceleration are at the total mass. `planBudget`, `budgetAt` and `burnPropellant` take the rest of the stack's mass (`stackExtraMass`).
+  - **Undocking** (`undock`, active ship only in the UI) adds **no impulse**: every ship involved gets the stack's state exactly, so they fly the same path and stay in rendezvous until one burns. A member leaves with an empty plan; a root leaves with its plan and the first-docked member roots the rest.
+  - **Anchoring** (S9-14): docking with a minor body makes the root `'anchored'` (`anchoredTo`), on the body's rails, with no trajectory and its plan dropped. A ship that docks with an anchored stack roots it and stays anchored. Undocking the anchored root takes the whole stack off the body, coasting on its state.
+  - A destroyed root destroys its members. A target naming a member resolves to its root.
+  - Towing is just a stack flown by a tug's engines. Stations (later) are stacks with no engines, held on rails.
 
 ## Trajectories
 
@@ -316,9 +323,11 @@ A node with `execution: 'finite'` is converted to a thrust segment of the same �
 
 ## Closest approach and docking detection
 
-- **Closest approach** (`orbital/approach.ts`): for each overlapping time window, express both states in the parent frame of one of the two objects. Bracket on the sign change of `r_rel · v_rel`, and refine with Brent's method. Relative state is computed in that local frame.
-- **Scheduled docking:** every predicted approach that meets the docking criteria is put on the event queue ahead of time. Docking is then resolved exactly at that time, even at high warp, and never by checking each frame.
-- **Pair pruning:** only pairs in the same SOI, with overlapping time windows, where at least one object has a plan or a target, are tested. This avoids testing every pair, which is O(n²).
+- **Closest approach** (`orbital/approach.ts`): over a relative-state callback (B's state relative to A in one frame local to the pair), a sieve samples `r_rel · v_rel` and brackets each sign change from − to +, and Brent's method refines it. `separationIntervals` gives the intervals within range and speed, by Brent on the crossings between consecutive minima, the speed test sampled 16 times per piece. Relative states are always computed in the window's parent frame, never from heliocentric magnitudes (decision 64), which keeps metre accuracy at 5 AU.
+- **Rendezvous** (decisions S9-1 to S9-5): two objects are **in rendezvous** while their separation is at most 500 m (`RENDEZVOUS_RANGE`) and their relative speed at most 2 m/s (`RENDEZVOUS_SPEED`), around the same parent. The objects are **stack roots** and **minor bodies**; a minor body's separation is measured from its surface, clamped at 0 (no impacts with minor bodies). An anchored root pairs like its body. `sim/proximity.ts` keeps, in `world.derived.proximity`, each pair's rendezvous intervals over a **span** from now: for each window where both are around one parent, a radial-band filter (`bandsOverlap`), then the sieve at `P_min / 36` and refinement for the minima that can be within range. The span ends at the windows' end or after 2,048 sieve steps; one `proximity-horizon` event at the earliest span end searches those pairs again. A pair is searched again only when one of its trajectory versions changes (and during a node drag, only the ship–target pair).
+- **Approach lists** (S9-9): a ship whose target is a ship or minor body has `world.derived.approaches[shipId]`: every local minimum of the separation on its path from now to the span's end, with the distance, the relative speed and whether it is in rendezvous. They give the CA markers and the `approach` upcoming event. `approachesOn` runs the same search on any path, for tool drafts and the rendezvous tools.
+- **Docking is intentional** (S9-1, S9-6): being close is never enough. The player docks with **Dock** while in rendezvous (`dockWith`), or **arms** the ship (`Ship.dockArmed`) to dock with its target. For an armed ship, a `dock` event is queued at the **start of the next rendezvous** with its target (or now, if one is in progress), so the docking happens exactly at the predicted time, even at ×10⁷, and never by checking each frame. Arming is cleared by docking, undocking, a new target and destruction. Rendezvous don't pause or notify by themselves: the player sets `approach`, `rendezvous` or `dock` alarms.
+- **Pair pruning:** only stack roots and minor bodies in the same SOI, with at least one coasting ship, are paired; band-filtered pairs cost nothing, and a ship's change searches only its own pairs. The cost of the all-pairs search is measured with sprint 10's stress scene; the fallback is to search pairs with no plan or target only when one of them changes.
 
 ## Planning tools
 
@@ -326,7 +335,7 @@ Each tool in `planning/` is a pure function `(world, shipId, params) → ToolRes
 
 - **Where a tool starts:** on the path after the plan, from the last enabled, reached node (or now), as "Add node ▾" does, so tools chain (`planning/path.ts`). A burn time is resolved on that path, so a burn after an SOI change is computed around the new parent.
 - **Burns** are computed as Δv vectors in the pre-burn state's parent frame and converted to the node's local orbital frame with the same basis execution uses, so the executed burn is the computed one (`planning/burn.ts`). Inclination, LAN, AN and DN are against the parent's equator (the ecliptic for the Sun).
-- **The tools so far:** Change Pe and Change Ap (a burn along the velocity, solved with Brent), Circularise, Change inclination and Change LAN (`basic.ts`), Match planes with target (`plane.ts`), Hohmann to target (`hohmann.ts` for the math, `transfer.ts` for the tool): a window search on the target's phase at arrival, for a target orbiting the ship's parent, or by ejection from a parking orbit to a target orbiting the parent's parent, refined on the patched-conic path, with an optional capture node; Intercept at time and the porkchop planner (`lambertTransfer.ts`, `porkchop.ts`), Bi-elliptic (`biElliptic.ts`) and Return from moon (`transfer.ts`).
+- **The tools so far:** Change Pe and Change Ap (a burn along the velocity, solved with Brent), Circularise, Change inclination and Change LAN (`basic.ts`), Match planes with target (`plane.ts`), Hohmann to target (`hohmann.ts` for the math, `transfer.ts` for the tool): a window search on the target's phase at arrival, for a target orbiting the ship's parent, or by ejection from a parking orbit to a target orbiting the parent's parent, refined on the patched-conic path, with an optional capture node; Intercept at time and the porkchop planner (`lambertTransfer.ts`, `porkchop.ts`), Bi-elliptic (`biElliptic.ts`) and Return from moon (`transfer.ts`). The Rendezvous tools (`rendezvous.ts`, S9-16 to S9-19) need a ship or minor-body target around the plan start's body: Match velocity at closest approach (one node cancelling the relative velocity at the approach, or a lead before it), Fine-tune closest approach (a correction bringing the approach to a chosen distance: a Lambert first guess, then Newton on the miss vector at the re-searched approach) and Intercept target (a 48 × 32 same-SOI porkchop grid computed in process, arcs through the parent masked, golden-section refinement, then the Lambert transfer with an optional velocity match).
 - **Lambert transfers** (decisions S8-4 to S8-10): the arc (`orbital/lambert.ts`, Izzo's algorithm) runs from the ship, or for an ejection from its parent body, to an **aim point** at the arrival: the target itself for a ship or a minor body, or for a body with an SOI an offset by the impact parameter giving the chosen arrival periapsis, on the side that makes the arrival prograde. An ejection burn sits at the departure hyperbola's periapsis on the parking orbit (`ejection.ts`), refused when v∞ is too far out of its plane. The burn is then corrected on the patched-conic path by Newton's method on its three components: first to the aim point, then to the B-vector of the arrival hyperbola at SOI entry. With capture, the arrival circularises at the encounter's periapsis, or matches the target's velocity. Hohmann to target aims for an arrival periapsis the same way, by a secant on its burn.
 - **The porkchop grid** is plain data (`porkchopSpec`: the body system, the mover and target as bodies or path segments, the parking orbit, the axes), computed by rows in the job worker; a cell's value is the Δv the ship would spend (the departure or ejection burn, in closed form, plus the capture or velocity match). Picking a cell runs the refined Lambert transfer as the tool's draft.
 - **Rules:** tools don't check game rules such as target knowledge. `game/actions.ts` does, in `previewTool` (the result plus the rule checks, without changing the world) and `applyTool` (reruns the tool against the current world and adds its nodes, all or none).
@@ -382,12 +391,12 @@ Ship and station stockpiles, facilities, crew and construction are advanced in *
 ## Clock and event queue
 
 - `clock` holds `t`, the warp step, `paused` and `pauseOn` (which event types pause the clock: node execution by default, SOI changes and impacts on request; decision 120). Each frame, `advanceWorld` (`sim/world.ts`) aims for `t + min(dt_wall, 0.25 s) × warp`; while the next event in the **priority queue** is due by then, it sets `t` to the event's time exactly and dispatches it. Handlers may queue events, which run in the same frame if due. At most 256 events run per frame; past that, `t` stays at the last one and time runs slower rather than skipping events (decision 99). Economy steps run for the sim time that passes.
-- Each ship has **at most one pending ship event**: the end of its current segment (`node`, `soi-change`, `impact` or `trajectory-horizon`). An event carries the trajectory version it was queued for, and a handler ignores a stale one (decisions 99, 100). **Alarm events** (`alarm`) are queued beside them, one per alarm and covered ship (see [Alarms](#alarms)).
-- The queue orders events by time, then by a **rank**, then by insertion (`math/pqueue.ts`): alarm events have rank −1, so an alarm at the same time as its event runs first (decision 198).
+- Each ship has **at most one pending ship event**: the end of its current segment (`node`, `soi-change`, `impact` or `trajectory-horizon`). An event carries the trajectory version it was queued for, and a handler ignores a stale one (decisions 99, 100). **Alarm events** (`alarm`) are queued beside them, one per alarm and covered ship (see [Alarms](#alarms)). **Proximity events** (S9-7): one `dock` event per armed ship, at its docking time, carrying the pair's version (a stale one is ignored), and one `proximity-horizon` event at the earliest end of a pair's search span (see [Closest approach and docking detection](#closest-approach-and-docking-detection)). A rendezvous start is not a queue event: it reaches the player through `sim/upcoming.ts` and alarms.
+- The queue orders events by time, then by a **rank**, then by insertion (`math/pqueue.ts`): alarm events have rank −1, so an alarm at the same time as its event runs first (decision 198); ship events rank 0; proximity events rank 1, so a docking at the same time as a node runs on the post-burn state.
 - **Derived data:** the trajectories and the event queue live in `world.derived`, and `rebuildDerived(world)` recomputes them from the ships. Saves strip `derived` and rebuild it, so the queue is never saved (decision 101).
 - Event sources:
   - plans: nodes, the start and end of arcs;
-  - trajectories: SOI changes, closest approaches, docking, impact;
+  - trajectories: SOI changes, impact, and from the proximity search, armed dockings and the search's span ends;
   - the economy: stockpile limits, construction completion, ecosystem and population thresholds;
   - knowledge: survey results;
   - the environment: storm warning and onset;
@@ -410,7 +419,7 @@ interface Alarm {
   // (station scope arrives with stations)
   trigger:
     | { kind: 'plan-item'; itemId: NodeId } // ship scope; an arc's start in milestone 3
-    | { kind: 'event-type'; type: AlarmEventType; targetId?: BodyId; once?: boolean }
+    | { kind: 'event-type'; type: AlarmEventType; targetId?: BodyId; withRef?: ProxRef; once?: boolean }
     | { kind: 'time'; t: number }; // global scope
   leadTime: number; // seconds before the event
   action: 'pause' | 'drop-warp';
@@ -418,7 +427,9 @@ interface Alarm {
   fired: Record<ShipId, number>; // per ship, the last occurrence fired for
   isDefault?: boolean;
 }
-type AlarmEventType = 'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact';
+type AlarmEventType =
+  | 'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact'
+  | 'approach' | 'rendezvous' | 'dock'; // sprint 9 (S9-8)
 ```
 
 - Every trigger is keyed by something that stays stable when the player replans: a plan item's ID, an event type (optionally narrowed to a body: the one entered, left or hit), or a time. There is no matching of individual predicted events across replans.
@@ -429,6 +440,7 @@ type AlarmEventType = 'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact
 - An alarm on a deleted or executed node is deleted with it; a ship's alarms go when it is destroyed, and a fleet's when it is deleted.
 - **Fleets** (`sim/fleet.ts`) are sim state too, because alarms resolve fleet scope in `sim/`: `world.fleets` and `Ship.fleetId` (null = Unassigned).
 - The sandbox scenario adds a default alarm: global, impact, 1 h before, pause.
+- **Rendezvous alarms** (S9-8): `approach` (the target's next closest approach), `rendezvous` (the start of a rendezvous with any object, or with the object in `withRef`) and `dock` (an armed docking) take their occurrences from `upcomingEvents` like the others. Both ships of a pair get the rendezvous, so when either's trajectory changes the proximity refresh re-schedules the alarms of every ship whose rendezvous list changed. There is no default rendezvous or dock alarm, and no pause on rendezvous: without an alarm, a rendezvous neither pauses nor notifies.
 
 ## Generation pipeline
 

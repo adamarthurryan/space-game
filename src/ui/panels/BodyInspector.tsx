@@ -12,7 +12,7 @@ import {
 } from '../format';
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
-import { TargetButton } from './TargetSection';
+import { DockWithButton, TargetButton } from './TargetSection';
 import { SectionHeading } from './PreviewChip';
 import { useInspectorTime } from './useInspectorTime';
 
@@ -107,6 +107,7 @@ export function BodyInspector() {
         {body.major ? '' : ' · minor'}
       </p>
       <TargetButton target={{ kind: 'body', id: body.id }} />
+      {!body.major && <DockWithButton target={{ kind: 'body', id: body.id }} />}
       <h4 className={styles['section']}>Physical</h4>
       <Rows rows={physical} />
       {orbit && (

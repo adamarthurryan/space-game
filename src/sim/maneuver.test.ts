@@ -132,7 +132,7 @@ describe('burnPropellant', () => {
   it('uses m0(1 − e^(−Δv/ve)) at the mixture', () => {
     const ship = createShip('s', 1, 'S', design, orbit, reg);
     const m0 = shipStats(ship, reg).wetMass;
-    const used = burnPropellant(ship, 1, reg);
+    const used = burnPropellant(ship, 1, 0, reg);
     const dm = m0 * (1 - Math.exp(-1 / (300 * G0)));
     expect(rel(used.oxygen! + used.methane!, dm)).toBeLessThan(1e-12);
     expect(rel(used.oxygen! / used.methane!, 4)).toBeLessThan(1e-12);
@@ -141,7 +141,7 @@ describe('burnPropellant', () => {
 
   it('empties the tanks exactly when the whole Δv is burnt', () => {
     const ship = createShip('s', 1, 'S', design, orbit, reg);
-    burnPropellant(ship, shipStats(ship, reg).dv, reg);
+    burnPropellant(ship, shipStats(ship, reg).dv, 0, reg);
     expect(ship.propellant.oxygen).toBe(0);
     expect(ship.propellant.methane).toBe(0);
     expect(shipStats(ship, reg).dv).toBe(0);
@@ -155,7 +155,7 @@ describe('planBudget', () => {
     const dv = stats.dv;
     ship.plan = [node('a', 600, 0.4 * dv), node('b', 3000, 0, 0.8 * dv)];
     const segments = computeTrajectory(sys, orbit, { plan: ship.plan, dvAvailable: dv });
-    const b = planBudget(ship, { segments, version: 1, key: '' }, reg);
+    const b = planBudget(ship, { segments, version: 1, key: '' }, 0, reg);
     const [na, nb] = b.nodes;
     expect(na!.dvApplied).toBe(0.4 * dv);
     expect(na!.overBudget).toBe(false);
@@ -176,15 +176,15 @@ describe('planBudget', () => {
     const dv = shipStats(ship, reg).dv;
     ship.plan = [node('a', 600, 0.2 * dv), node('b', 3000, 0.3 * dv)];
     const segments = computeTrajectory(sys, orbit, { plan: ship.plan, dvAvailable: dv });
-    const b = planBudget(ship, { segments, version: 1, key: '' }, reg);
-    const before = budgetAt(ship, b, 100, reg);
+    const b = planBudget(ship, { segments, version: 1, key: '' }, 0, reg);
+    const before = budgetAt(ship, b, 100, 0, reg);
     expect(before.nodesPassed).toBe(0);
     expect(before.mass).toBe(shipStats(ship, reg).wetMass);
-    const mid = budgetAt(ship, b, 1000, reg);
+    const mid = budgetAt(ship, b, 1000, 0, reg);
     expect(mid.nodesPassed).toBe(1);
     expect(rel(mid.mass, b.nodes[1]!.massBefore)).toBeLessThan(1e-12);
     expect(rel(mid.dv, 0.8 * dv)).toBeLessThan(1e-9);
-    expect(rel(budgetAt(ship, b, 5000, reg).dv, b.dvLeft)).toBeLessThan(1e-9);
+    expect(rel(budgetAt(ship, b, 5000, 0, reg).dv, b.dvLeft)).toBeLessThan(1e-9);
   });
 
   it('gives disabled and unreached nodes no Δv', () => {
@@ -192,7 +192,7 @@ describe('planBudget', () => {
     const off = { ...node('a', 600, 0.1), enabled: false };
     ship.plan = [off, node('b', 1e12, 0.1)];
     const segments = computeTrajectory(sys, orbit, { plan: ship.plan });
-    const b = planBudget(ship, { segments, version: 1, key: '' }, reg);
+    const b = planBudget(ship, { segments, version: 1, key: '' }, 0, reg);
     expect(b.nodes.map((n) => [n.reached, n.dvApplied])).toEqual([
       [true, 0],
       [false, 0],

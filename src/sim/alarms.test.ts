@@ -133,8 +133,18 @@ describe('scheduling (S6-14)', () => {
     addAlarm(w, base({ kind: 'event-type', type: 'soi-exit' }));
     w.ships['ship-1']!.plan = [node('node-1', 100, 0.05)];
     refreshShip(w, 'ship-1');
-    const types = w.derived.events.heap.map((e) => `${e.value.type}:${e.value.shipId}`).sort();
-    expect(types).toEqual(['alarm:ship-1', 'alarm:ship-2', 'node:ship-1', 'soi-change:ship-2']);
+    const types = w.derived.events.heap
+      .map((e) => `${e.value.type}:${'shipId' in e.value ? e.value.shipId : null}`)
+      .sort();
+    // The two ships fly the same path until the node, in rendezvous: their pair's span ends at a
+    // proximity horizon (S9-5 in planning/sprint-9.md).
+    expect(types).toEqual([
+      'alarm:ship-1',
+      'alarm:ship-2',
+      'node:ship-1',
+      'proximity-horizon:null',
+      'soi-change:ship-2',
+    ]);
   });
 });
 

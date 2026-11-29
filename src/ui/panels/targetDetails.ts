@@ -3,10 +3,34 @@
  * node environment.
  */
 
+import {
+  approachesFor,
+  isMinorBody,
+  rendezvousAt,
+  targetObject,
+  type ApproachInfo,
+} from '../../sim/proximity';
 import { targetName, targetPhase, targetRelative } from '../../sim/target';
 import type { ShipId } from '../../sim/ship';
 import type { World } from '../../sim/world';
-import { formatAngle, formatDistance, formatSpeed } from '../format';
+import {
+  formatAngle,
+  formatCloseDistance,
+  formatCloseSpeed,
+  formatCountdown,
+  formatDistance,
+  formatSpeed,
+} from '../format';
+
+/** Frame pair is offered within this distance, km (S9-20 in planning/sprint-9.md). */
+export const FRAME_PAIR_RANGE = 1000;
+
+/** An approach line of the Target section (S9-20): "340.0 m · 0.35 m/s · in 3h 12m". */
+export interface ApproachLine {
+  text: string;
+  rendezvous: boolean;
+  t: number;
+}
 
 export interface TargetDetails {
   name: string;
@@ -18,6 +42,27 @@ export interface TargetDetails {
   phase?: string;
   /** Set when the relative state can't be computed then (a ship past its prediction). */
   unavailable?: string;
+  /** Centre-to-centre distance, km; null when not predicted then. */
+  distanceKm: number | null;
+  /** The next closest approach, and the closest if it is another one (S9-9, S9-20). */
+  next?: ApproachLine;
+  closest?: ApproachLine;
+  /** In rendezvous with the target at t (S9-3). */
+  inRendezvous: boolean;
+  /**
+   * Why the ship can't be armed to dock with this target (a major body, S9-6), or null when it
+   * is a ship or a minor body.
+   */
+  armRefusal: string | null;
+}
+
+/** An approach as a line, from t (S9-20). */
+export function approachLine(a: ApproachInfo, t: number): ApproachLine {
+  return {
+    text: `${formatCloseDistance(Math.max(0, a.distance))} · ${formatCloseSpeed(a.speed)} · in ${formatCountdown(Math.max(0, a.t - t))}`,
+    rendezvous: a.rendezvous,
+    t: a.t,
+  };
 }
 
 /** The ship's target at t, as texts; null without a target. */
@@ -25,16 +70,44 @@ export function targetDetails(world: World, shipId: ShipId, t: number): TargetDe
   const ref = world.ships[shipId]?.target;
   if (!ref) return null;
   const name = targetName(world, ref) ?? ref.id;
+  // Rendezvous and approaches with a ship or a minor body (S9-9, S9-20).
+  const obj = targetObject(world, shipId);
+  const armRefusal =
+    ref.kind === 'body' && !isMinorBody(world.system, ref.id)
+      ? `${name} is not a ship or a minor body: it can't be docked with`
+      : null;
+  const prox: Pick<TargetDetails, 'next' | 'closest' | 'inRendezvous' | 'armRefusal'> = {
+    inRendezvous: !!obj && !!rendezvousAt(world, { kind: 'ship', id: shipId }, obj, t),
+    armRefusal,
+  };
+  const list = obj ? approachesFor(world, shipId, t) : [];
+  if (list.length > 0) {
+    const next = list[0]!;
+    const closest = list.reduce((b, a) => (a.distance < b.distance ? a : b));
+    prox.next = approachLine(next, t);
+    if (closest !== next) prox.closest = approachLine(closest, t);
+  }
   const rel = targetRelative(world, shipId, t);
   if (!rel) {
-    return { name, distance: '—', speed: '—', closing: false, unavailable: 'Not predicted then' };
+    return {
+      name,
+      distance: '—',
+      speed: '—',
+      closing: false,
+      unavailable: 'Not predicted then',
+      distanceKm: null,
+      ...prox,
+    };
   }
   const closing = rel.rangeRate < 0;
   const out: TargetDetails = {
     name,
-    distance: formatDistance(rel.distance),
-    speed: `${formatSpeed(rel.relSpeed)}, ${closing ? 'closing' : 'separating'}`,
+    // Close range in metres (S9-20).
+    distance: rel.distance < 1 ? formatCloseDistance(rel.distance) : formatDistance(rel.distance),
+    speed: `${rel.relSpeed < 0.001 ? formatCloseSpeed(rel.relSpeed) : formatSpeed(rel.relSpeed)}, ${closing ? 'closing' : 'separating'}`,
     closing,
+    distanceKm: rel.distance,
+    ...prox,
   };
   if (rel.altitude !== undefined) out.altitude = formatDistance(rel.altitude);
   const phase = targetPhase(world, shipId, t);

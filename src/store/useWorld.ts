@@ -9,7 +9,13 @@ import type { LocalDv } from '../orbital/frames';
 import type { PassageKind } from '../orbital/passages';
 import type { PausableEvent } from '../sim/clock';
 import type { NodeId } from '../sim/maneuver';
-import { createEventRegistry, registerShipHandlers, type EventRegistry } from '../sim/events';
+import {
+  createEventRegistry,
+  registerProximityHandlers,
+  registerShipHandlers,
+  type EventRegistry,
+} from '../sim/events';
+import type { ProxRef } from '../sim/proximity';
 import type { ShipId } from '../sim/ship';
 import type { TargetRef } from '../sim/target';
 import type { ToolParams } from '../planning/types';
@@ -39,7 +45,10 @@ interface WorldState {
   spawnShip(p: SpawnShipParams): ActionResult<ShipId>;
   addNode(shipId: ShipId, p: { t: number; dv?: LocalDv }): ActionResult<NodeId>;
   addNodeAt(shipId: ShipId, at: PassageKind | { t: number }): ActionResult<NodeId>;
-  editNode(shipId: ShipId, nodeId: NodeId, edit: NodeEdit): ActionResult;
+  /** `drag`: a gizmo drag's edit, which searches only the ship–target pair (S9-5). */
+  editNode(shipId: ShipId, nodeId: NodeId, edit: NodeEdit, opts?: { drag?: boolean }): ActionResult;
+  /** A node drag ended: the ship's other pairs are searched again (S9-5). */
+  endNodeDrag(shipId: ShipId): ActionResult;
   deleteNode(shipId: ShipId, nodeId: NodeId): ActionResult;
   snapNode(shipId: ShipId, nodeId: NodeId, to: 'periapsis' | 'apoapsis'): ActionResult;
   setPauseOn(type: PausableEvent | 'all', on: boolean): ActionResult;
@@ -63,11 +72,15 @@ interface WorldState {
   dismissAllNotifications(): ActionResult;
   setTarget(shipId: ShipId, ref: TargetRef | null): ActionResult;
   applyTool(shipId: ShipId, params: ToolParams): ActionResult<NodeId[]>;
+  dockWith(shipId: ShipId, withRef: ProxRef): ActionResult;
+  setDockArmed(shipId: ShipId, armed: boolean): ActionResult;
+  undockShip(shipId: ShipId): ActionResult;
 }
 
 function createRegistry(): EventRegistry {
   const reg = createEventRegistry();
   registerShipHandlers(reg);
+  registerProximityHandlers(reg);
   registerAlarmHandlers(reg);
   return reg;
 }
@@ -91,7 +104,8 @@ export const useWorld = create<WorldState>()((set, get) => {
     spawnShip: (p) => act((w) => actions.spawnShip(w, p)),
     addNode: (id, p) => act((w) => actions.addNode(w, id, p)),
     addNodeAt: (id, at) => act((w) => actions.addNodeAt(w, id, at)),
-    editNode: (id, nodeId, edit) => act((w) => actions.editNode(w, id, nodeId, edit)),
+    editNode: (id, nodeId, edit, opts) => act((w) => actions.editNode(w, id, nodeId, edit, opts)),
+    endNodeDrag: (id) => act((w) => actions.endNodeDrag(w, id)),
     deleteNode: (id, nodeId) => act((w) => actions.deleteNode(w, id, nodeId)),
     snapNode: (id, nodeId, to) => act((w) => actions.snapNode(w, id, nodeId, to)),
     setPauseOn: (type, on) => act((w) => actions.setPauseOn(w, type, on)),
@@ -112,6 +126,9 @@ export const useWorld = create<WorldState>()((set, get) => {
     dismissAllNotifications: () => act(actions.dismissAllNotifications),
     setTarget: (shipId, ref) => act((w) => actions.setTarget(w, shipId, ref)),
     applyTool: (shipId, params) => act((w) => actions.applyTool(w, shipId, params)),
+    dockWith: (shipId, withRef) => act((w) => actions.dockWith(w, shipId, withRef)),
+    setDockArmed: (shipId, armed) => act((w) => actions.setDockArmed(w, shipId, armed)),
+    undockShip: (shipId) => act((w) => actions.undockShip(w, shipId)),
   };
 });
 

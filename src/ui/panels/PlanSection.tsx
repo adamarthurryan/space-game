@@ -12,6 +12,9 @@ import styles from './Plan.module.css';
 import { planDetails } from './planDetails';
 import { PlanMenu } from '../planner/PlanMenu';
 import { ToolPanel } from '../planner/ToolPanel';
+import { isAlive, isFlying, notFlyingReason } from '../../sim/stack';
+import type { Ship } from '../../sim/ship';
+import type { World } from '../../sim/world';
 
 const ADD: { at: PassageKind; label: string }[] = [
   { at: 'periapsis', label: 'At next Pe' },
@@ -19,6 +22,14 @@ const ADD: { at: PassageKind; label: string }[] = [
   { at: 'ascending-node', label: 'At next AN' },
   { at: 'descending-node', label: 'At next DN' },
 ];
+
+/** "Docked to Kestrel: undock to plan", "Anchored to Bennu: undock to plan" (S9-22). */
+function dockedPlanText(world: World, ship: Ship): string {
+  const reason = notFlyingReason(world, ship) ?? '';
+  const prefix = `${ship.name} is `;
+  const rest = reason.startsWith(prefix) ? reason.slice(prefix.length) : reason;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
 
 /**
  * The ship's plan (S4-16, S4-17): the node list, the totals and "Add node ▾". The selected
@@ -38,7 +49,18 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
     if (expandedId) expandedRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [expandedId]);
   const ship = world.ships[shipId];
-  if (!ship || ship.status !== 'coasting') return null;
+  if (!ship || !isAlive(ship)) return null;
+  if (!isFlying(ship)) {
+    // A docked member or an anchored root has no plan of its own (S9-22).
+    return (
+      <section aria-label="Plan">
+        <h4 className={styles['section']}>Plan</h4>
+        <p className={styles['dim']} role="note">
+          {dockedPlanText(world, ship)}
+        </p>
+      </section>
+    );
+  }
   const d = planDetails(world, shipId, now);
   const { select } = useView.getState();
 

@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useToolDraft } from '../../store/toolDraft';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
+import { add, vec3 } from '../../math/vec3';
+import { propagate } from '../../orbital/propagate';
+import { getBody } from '../../sim/body';
 import { PlanSection } from '../panels/PlanSection';
 import { resetStores } from '../panels/testStores';
 
@@ -32,7 +35,7 @@ describe('Plan ▾ (S7-21)', () => {
       within(menu)
         .getAllByRole('group')
         .map((g) => g.getAttribute('aria-label')),
-    ).toEqual(['Orbit', 'Plane', 'Transfer']);
+    ).toEqual(['Orbit', 'Plane', 'Transfer', 'Rendezvous']);
     const hohmann = screen.getByRole('menuitem', {
       name: 'Hohmann to target',
     }) as HTMLButtonElement;
@@ -156,4 +159,121 @@ describe('the tool panel (S7-22)', () => {
     );
     expect(apply.disabled).toBe(false);
   }, 30_000);
+});
+
+/**
+ * A ship passing Kestrel `miss` km out of its plane at t = T, at 10 m/s along the radial (S9-17),
+ * targeted by Kestrel. Returns the new ship's ID.
+ */
+function passingShip(miss: number, T = 1800): string {
+  const w = useWorld.getState().world;
+  const mu = getBody(w.system, 'earth').mu;
+  const k = w.ships['ship-1']!.orbit;
+  const at = propagate(mu, { r: k.r, v: k.v }, T - k.t);
+  const nRaw = {
+    x: at.r.y * at.v.z - at.r.z * at.v.y,
+    y: at.r.z * at.v.x - at.r.x * at.v.z,
+    z: at.r.x * at.v.y - at.r.y * at.v.x,
+  };
+  const h = Math.hypot(nRaw.x, nRaw.y, nRaw.z);
+  const nHat = vec3(nRaw.x / h, nRaw.y / h, nRaw.z / h);
+  const rn = Math.hypot(at.r.x, at.r.y, at.r.z);
+  const rUnit = vec3(at.r.x / rn, at.r.y / rn, at.r.z / rn);
+  const s = {
+    r: add(at.r, vec3(nHat.x * miss, nHat.y * miss, nHat.z * miss)),
+    v: add(at.v, vec3(rUnit.x * 0.05, rUnit.y * 0.05, rUnit.z * 0.05)),
+  };
+  const back = propagate(mu, s, k.t - T);
+  let id = '';
+  act(() => {
+    const r = useWorld.getState().spawnShip({
+      designId: 'starship',
+      name: 'Tern',
+      orbit: { parentId: 'earth', t: k.t, r: back.r, v: back.v },
+    });
+    if (!r.ok) throw new Error(r.error);
+    id = r.value;
+    void useWorld.getState().setTarget('ship-1', { kind: 'ship', id });
+  });
+  return id;
+}
+
+describe('the Rendezvous group (S9-16 to S9-19)', () => {
+  it('is disabled without a ship or minor-body target', () => {
+    act(() => void useWorld.getState().setTarget('ship-1', { kind: 'body', id: 'moon' }));
+    render(<PlanSection shipId="ship-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Plan ▾' }));
+    const group = screen.getByRole('group', { name: 'Rendezvous' });
+    const items = within(group).getAllByRole('menuitem') as HTMLButtonElement[];
+    expect(items.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Intercept target',
+      'Fine-tune closest approach',
+      'Match velocity at closest approach',
+    ]);
+    for (const b of items) {
+      expect(b.disabled).toBe(true);
+      expect(b.title).toBe('Needs a ship or a minor body as the target');
+    }
+  });
+
+  it('Match velocity: the approach readouts, the rendezvous check and the warning', () => {
+    passingShip(12.4);
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Match velocity at closest approach');
+    const panel = screen.getByRole('region', { name: 'Match velocity at closest approach tool' });
+    expect((within(panel).getByLabelText('Approach') as HTMLSelectElement).value).toBe('next');
+    expect(
+      (within(panel).getByLabelText('Burn before the approach') as HTMLInputElement).value,
+    ).toBe('0.0 s');
+    expect(within(panel).getByText('Approach distance').nextElementSibling!.textContent).toBe(
+      '12.4 km',
+    );
+    expect(within(panel).getByText('Relative speed').nextElementSibling!.textContent).toMatch(
+      / m\/s$/,
+    );
+    expect(
+      within(panel).getByText('Rendezvous after the burn').nextElementSibling!.textContent,
+    ).toBe('✗');
+    expect(within(panel).getByRole('note').textContent).toBe(
+      'Closest approach 12.4 km: use Fine-tune closest approach first',
+    );
+  });
+
+  it('Fine-tune: the distance in metres, and the new approach at 200 m', () => {
+    passingShip(12.4);
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Fine-tune closest approach');
+    const panel = screen.getByRole('region', { name: 'Fine-tune closest approach tool' });
+    expect((within(panel).getByLabelText('Approach distance') as HTMLInputElement).value).toBe(
+      '200.0 m',
+    );
+    expect(within(panel).getByLabelText('When')).toHaveProperty('value', 'after');
+    expect(within(panel).getByText('New approach distance').nextElementSibling!.textContent).toBe(
+      '200.0 m',
+    );
+    const d = within(panel).getByLabelText('Approach distance');
+    fireEvent.change(d, { target: { value: '50 m' } });
+    fireEvent.keyDown(d, { key: 'Enter' });
+    expect(useView.getState().toolDraft!.params).toMatchObject({ distance: 0.05 });
+    // Within the tool's 1 m tolerance.
+    expect(
+      within(panel).getByText('New approach distance').nextElementSibling!.textContent,
+    ).toMatch(/^(49|50)\.\d m$/);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Apply' }));
+    expect(plan()).toHaveLength(1);
+  });
+
+  it('Intercept target: the range fields, and Departure then Match velocity', () => {
+    passingShip(300, 3 * 3600);
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Intercept target');
+    const panel = screen.getByRole('region', { name: 'Intercept target tool' });
+    for (const label of ['Depart within', 'Shortest flight', 'Longest flight']) {
+      expect((within(panel).getByLabelText(label) as HTMLInputElement).value).not.toBe('');
+    }
+    expect(within(panel).getByRole('list', { name: 'Draft nodes' }).textContent).toMatch(
+      /Departure.*Match velocity/,
+    );
+    expect(within(panel).getByText('Arrival distance')).toBeTruthy();
+  });
 });

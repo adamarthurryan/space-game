@@ -119,7 +119,7 @@ function solve3(M: number[][], b: number[]): number[] | null {
  * The minimum-norm Newton step x = −Jᵀ(JJᵀ + λI)⁻¹f, so a residual of rank 2 (a B-vector) is
  * handled as well as a full-rank one (an aim point); λ is a tiny regularisation.
  */
-function newtonStep(J: number[][], f: number[]): number[] | null {
+export function newtonStep(J: number[][], f: number[]): number[] | null {
   const M = [0, 1, 2].map((i) =>
     [0, 1, 2].map((k) => J[i]![0]! * J[k]![0]! + J[i]![1]! * J[k]![1]! + J[i]![2]! * J[k]![2]!),
   );

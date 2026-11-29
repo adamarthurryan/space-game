@@ -10,6 +10,7 @@ import {
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import styles from './FiltersPanel.module.css';
+import { isAlive } from '../../sim/stack';
 
 const LAYERS: { key: Exclude<keyof MapLayers, 'trajectories'>; label: string }[] = [
   { key: 'orbits', label: 'Orbits' },
@@ -64,7 +65,7 @@ export function FiltersPanel() {
     if (body) return focusOn({ kind: 'body', id: body });
     const ship = Object.values(world.ships)
       .sort((a, b) => a.seq - b.seq)
-      .find((s) => s.status === 'coasting' && matchesSearch(s.name, q));
+      .find((s) => isAlive(s) && matchesSearch(s.name, q));
     if (ship) focusOn({ kind: 'ship', id: ship.id });
   };
 

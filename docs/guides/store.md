@@ -79,3 +79,5 @@ The context menu's target (`ContextTarget`) is an object ref, an event, or `{ ki
 **A new camera reaction** (a new snap, say): add a request counter to `useView` and an action that bumps it, then subscribe in `CameraStage`, following `snapRequest`.
 
 **New view state:** add it to `ViewState` with its initial value and actions. If the map needs it, add it to `ViewSnapshot` in `render/stages.ts` and read it in `MapRenderer.readView`, so every stage sees the same value in a frame.
+
+**Sprint 9 additions.** `useWorld` wraps `dockWith`, `setDockArmed`, `undockShip` and `endNodeDrag`; `editNode` takes `{ drag: true }` during a gizmo drag, so only the ship–target pair is searched again (S9-5), and `endNodeDrag` searches the rest when the drag ends. `useView` gains `approachPick` (the approach marker the target's ghost is drawn at), `focusDistance` and `framePair(shipId, distance)` (Frame pair: a focus at a given camera distance), and the `'docked'` Fleets filter. `toolDraft.ts` computes the draft's approaches to the target (`DraftPreview.approaches`).
