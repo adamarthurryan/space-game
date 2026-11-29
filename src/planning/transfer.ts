@@ -13,7 +13,7 @@ import { MIN_NODE_LEAD } from '../sim/maneuver';
 import { brent } from '../math/roots';
 import { DEG } from '../math/units';
 import { cross, dot, norm, scale, sub, type Vec3 } from '../math/vec3';
-import { elementsFromState, type StateVector } from '../orbital/elements';
+import { elementsFromState, type ConicElements, type StateVector } from '../orbital/elements';
 import { timeToPassage } from '../orbital/passages';
 import { bodyStateIn, type BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
@@ -68,7 +68,7 @@ export function hohmannCase(
   };
 }
 
-interface Window {
+export interface Window {
   tDep: number;
   tof: number;
   r1: number;
@@ -119,12 +119,12 @@ export function findWindow(
 }
 
 /** The first segment after the draft node `nodeId`, and its index. */
-function afterNode(segments: readonly Segment[], nodeId: string): number {
+export function afterNode(segments: readonly Segment[], nodeId: string): number {
   return segments.findIndex((s) => s.endEvent === 'maneuver' && s.endNodeId === nodeId) + 1;
 }
 
 /** Circularising at t on a path: v_circ · (ĥ × r̂) − v. */
-function circulariseOn(
+export function circulariseOn(
   world: World,
   segments: readonly Segment[],
   t: number,
@@ -143,7 +143,7 @@ function circulariseOn(
  * The capture node (S7-16): for a ship target, circularise at the arrival time; for a body,
  * circularise at the periapsis of the encounter the departure produces, if it does.
  */
-function captureNode(
+export function captureNode(
   world: World,
   shipId: ShipId,
   ref: TargetRef,
@@ -193,42 +193,83 @@ function captureNode(
 
 const angle = (a: Vec3, b: Vec3) => Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
 
-/** The S7-15 tool. */
-export function hohmannToTarget(world: World, shipId: ShipId, p: { capture: boolean }): ToolResult {
+/** What the Hohmann tool and its window search share (S7-15). */
+export interface HohmannSetup {
+  ref: TargetRef;
+  start: PlanStart;
+  which: HohmannCase;
+  seg: Segment;
+  el: ConicElements;
+  mu: number;
+  mover: (t: number) => StateVector;
+  target: (t: number) => Vec3 | null;
+  ship: (t: number) => StateVector;
+  t0: number;
+  m0: StateVector;
+  tg0: Vec3;
+  syn: number;
+  parkPeriod: number;
+}
+
+/** The Hohmann tool's checks and set-up at the plan start (S7-15), or why it can't run. */
+export function hohmannSetup(world: World, shipId: ShipId): HohmannSetup | { error: string } {
   const ref = world.ships[shipId]?.target;
-  if (!ref) return toolError('Needs a target');
+  if (!ref) return { error: 'Needs a target' };
   const start = shipStart(world, shipId);
-  if (isError(start)) return toolError(start.error);
+  if (isError(start)) return start;
   const which = hohmannCase(world, ref, start);
-  if (isError(which)) return toolError(which.error);
+  if (isError(which)) return which;
   const seg = startSegment(start)!;
   const sys = world.system;
   const P = seg.parentId;
   const parkMu = sys.bodies[P]!.mu;
   const el = elementsFromState(parkMu, { r: seg.r0, v: seg.v0 });
   if (!(el.e < HOHMANN_MAX_E)) {
-    return toolError('Circularise first: a Hohmann transfer starts from a near-circular orbit');
+    return { error: 'Circularise first: a Hohmann transfer starts from a near-circular orbit' };
   }
   const C = which.centralId;
   const mu = sys.bodies[C]!.mu;
   const ship = (t: number) => segmentStateAt(sys, seg, t);
   const mover = which.kind === 'same-parent' ? ship : (t: number) => bodyStateIn(sys, P, C, t);
   const target = (t: number) => targetStateIn(world, ref, C, t)?.r ?? null;
-
   const t0 = Math.max(start.tFrom, seg.tStart);
   const m0 = mover(t0);
   const tg0 = target(t0);
-  if (!tg0) return toolError('The target is not predicted then');
-  const r1 = norm(m0.r);
-  const r2 = norm(tg0);
-  const syn = synodicPeriod(mu, r1, r2);
-  if (!Number.isFinite(syn)) return toolError('The target is on the same orbit');
+  if (!tg0) return { error: 'The target is not predicted then' };
+  const syn = synodicPeriod(mu, norm(m0.r), norm(tg0));
+  if (!Number.isFinite(syn)) return { error: 'The target is on the same orbit' };
   const parkPeriod = 2 * Math.PI * Math.sqrt((el.p / (1 - el.e * el.e)) ** 3 / parkMu);
-  const ejectLead = which.kind === 'ejection' ? parkPeriod : 0;
-  const tLo = t0 + MIN_NODE_LEAD + ejectLead;
-  const tHi = Math.min(t0 + WINDOW_SPAN * syn, seg.tEnd - ejectLead);
-  const step = Math.min(syn / WINDOW_STEPS, (tHi - tLo) / 4);
-  const win = tHi > tLo ? findWindow(mu, mover, target, tLo, tHi, step) : null;
+  return { ref, start, which, seg, el, mu, mover, target, ship, t0, m0, tg0, syn, parkPeriod };
+}
+
+/**
+ * The first Hohmann window at or after `after` (default the plan start), within WINDOW_SPAN
+ * synodic periods and the prediction (S7-15): the mover's (the ship's, or its parent's for an
+ * ejection) departure and the time of flight. Null if none.
+ */
+export function windowFrom(h: HohmannSetup, after = -Infinity): Window | null {
+  const ejectLead = h.which.kind === 'ejection' ? h.parkPeriod : 0;
+  const tLo = Math.max(h.t0 + MIN_NODE_LEAD + ejectLead, after);
+  const tHi = Math.min(tLo + WINDOW_SPAN * h.syn, h.seg.tEnd - ejectLead);
+  const step = Math.min(h.syn / WINDOW_STEPS, (tHi - tLo) / 4);
+  return tHi > tLo ? findWindow(h.mu, h.mover, h.target, tLo, tHi, step) : null;
+}
+
+/** The next Hohmann window for the ship's target, or null (Intercept at time's default). */
+export function hohmannWindow(world: World, shipId: ShipId): Window | null {
+  const h = hohmannSetup(world, shipId);
+  return isError(h) ? null : windowFrom(h);
+}
+
+/** The S7-15 tool. */
+export function hohmannToTarget(world: World, shipId: ShipId, p: { capture: boolean }): ToolResult {
+  const h = hohmannSetup(world, shipId);
+  if (isError(h)) return toolError(h.error);
+  const { ref, start, which, seg, mu, mover, ship, m0, tg0 } = h;
+  const sys = world.system;
+  const P = seg.parentId;
+  const C = which.centralId;
+  const win = windowFrom(h);
   if (!win) return toolError('No window before the end of the prediction');
 
   const info = emptyInfo();

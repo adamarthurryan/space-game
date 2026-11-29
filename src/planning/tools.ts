@@ -8,6 +8,7 @@ import type { ShipId } from '../sim/ship';
 import type { World } from '../sim/world';
 import { changeAp, changeInclination, changeLan, changePe, circularise } from './basic';
 import { matchPlanes } from './plane';
+import { lambertTransfer } from './lambertTransfer';
 import { hohmannToTarget } from './transfer';
 import type { ToolId, ToolParams, ToolResult } from './types';
 
@@ -27,6 +28,8 @@ export function runTool(world: World, shipId: ShipId, params: ToolParams): ToolR
       return matchPlanes(world, shipId, params);
     case 'hohmann':
       return hohmannToTarget(world, shipId, params);
+    case 'intercept':
+      return lambertTransfer(world, shipId, params);
     default: {
       const never: never = params;
       return never;
@@ -43,6 +46,7 @@ export const NEEDS_TARGET: Readonly<Record<ToolId, boolean>> = {
   'change-lan': false,
   'match-planes': true,
   hohmann: true,
+  intercept: true,
 };
 
 export const TOOL_IDS = Object.keys(NEEDS_TARGET) as ToolId[];

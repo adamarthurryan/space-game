@@ -32,6 +32,15 @@ const PARAMS: Record<string, ToolParams> = {
   'change-lan': { tool: 'change-lan', lan: 1 },
   'match-planes': { tool: 'match-planes', at: 'soonest' },
   hohmann: { tool: 'hohmann', capture: false },
+  intercept: {
+    tool: 'intercept',
+    tDep: 7200,
+    tArr: 7200 + 4 * 86_400,
+    revs: 0,
+    branch: 'left',
+    capture: true,
+    periapsis: 100,
+  },
 };
 
 describe('runTool (S7-11)', () => {
@@ -47,7 +56,11 @@ describe('runTool (S7-11)', () => {
       expect([tool, a.ok ? 'ok' : a.error]).toEqual([tool, 'ok']);
     }
     expect(JSON.stringify(w)).toBe(before);
-    expect(TOOL_IDS.filter((t) => NEEDS_TARGET[t])).toEqual(['match-planes', 'hohmann']);
+    expect(TOOL_IDS.filter((t) => NEEDS_TARGET[t])).toEqual([
+      'match-planes',
+      'hohmann',
+      'intercept',
+    ]);
   });
 
   it('every tool refuses a destroyed ship', () => {

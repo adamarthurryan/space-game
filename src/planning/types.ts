@@ -32,11 +32,20 @@ export type ToolParams =
   | { tool: 'change-inclination'; inclination: number; when: When }
   | { tool: 'change-lan'; lan: number }
   | { tool: 'match-planes'; at: 'soonest' | 'an' | 'dn' }
-  | { tool: 'hohmann'; capture: boolean };
+  | { tool: 'hohmann'; capture: boolean }
+  | {
+      tool: 'intercept';
+      tDep: number;
+      tArr: number;
+      revs: number;
+      branch: 'left' | 'right';
+      capture: boolean;
+      periapsis: number;
+    };
 export type ToolId = ToolParams['tool'];
 
 /** What a readout's value is, for formatting. */
-export type ReadoutUnit = 'km' | 'km/s' | 'rad' | 's' | 'date';
+export type ReadoutUnit = 'km' | 'km/s' | 'km²/s²' | 'rad' | 's' | 'date' | 'count';
 
 export interface ToolInfo {
   /** Label → value, in internal units, with a unit tag for formatting. */

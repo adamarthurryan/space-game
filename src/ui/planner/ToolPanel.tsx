@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import { hasSoi, minTofs } from '../../planning/lambertTransfer';
 import type { ToolParams, When } from '../../planning/types';
 import { useToolDraft } from '../../store/toolDraft';
 import { useView } from '../../store/useView';
@@ -139,11 +140,115 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
           Capture at the target
         </label>
       );
+    case 'intercept':
+      return <InterceptFields params={params} set={set} />;
     default: {
       const never: never = params;
       return never;
     }
   }
+}
+
+/**
+ * Intercept at time's fields (S8-11): the departure (from now) and time of flight, the
+ * revolutions (those without a solution disabled, with their minimum time of flight) and branch,
+ * capture, and the arrival periapsis for a body with an SOI.
+ */
+function InterceptFields({
+  params,
+  set,
+}: {
+  params: Extract<ToolParams, { tool: 'intercept' }>;
+  set: (p: ToolParams) => void;
+}) {
+  const world = useWorld((s) => s.world);
+  useWorld((s) => s.version);
+  const now = useSimTime();
+  const shipId = useView.getState().toolDraft!.shipId;
+  const ref = world.ships[shipId]?.target;
+  const tof = params.tArr - params.tDep;
+  const mins = minTofs(world, shipId, params.tDep, params.tArr);
+  return (
+    <>
+      <QuantityField
+        label="Depart in"
+        value={params.tDep - now}
+        format={formatDuration}
+        parse={parseDuration}
+        invalidText="Use a duration such as 3d 4h"
+        onCommit={(v) =>
+          v > 0
+            ? (set({ ...params, tDep: now + v, tArr: now + v + tof }), null)
+            : 'The departure must be in the future'
+        }
+      />
+      <QuantityField
+        label="Time of flight"
+        value={tof}
+        format={formatDuration}
+        parse={parseDuration}
+        invalidText="Use a duration such as 4d 6h"
+        onCommit={(v) =>
+          v > 0 ? (set({ ...params, tArr: params.tDep + v }), null) : 'The time must be positive'
+        }
+      />
+      <label className={styles['field']}>
+        Revolutions
+        <select
+          aria-label="Revolutions"
+          value={params.revs}
+          onChange={(e) => set({ ...params, revs: Number(e.target.value) })}
+        >
+          <option value={0}>0 (direct)</option>
+          {[1, 2, 3].map((m) => {
+            const min = mins[m - 1] ?? Infinity;
+            const short = !(tof >= min);
+            return (
+              <option key={m} value={m} disabled={short}>
+                {m}
+                {Number.isFinite(min) ? ` (from ${formatDuration(min)})` : ' (none)'}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      {params.revs > 0 && (
+        <label className={styles['field']}>
+          Branch
+          <select
+            aria-label="Branch"
+            value={params.branch}
+            onChange={(e) => set({ ...params, branch: e.target.value as 'left' | 'right' })}
+          >
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+      )}
+      <label className={styles['check']}>
+        <input
+          type="checkbox"
+          checked={params.capture}
+          onChange={(e) => set({ ...params, capture: e.target.checked })}
+        />
+        {ref && hasSoi(world, ref) ? 'Capture at the target' : 'Match velocity at the target'}
+      </label>
+      {ref && hasSoi(world, ref) && (
+        <QuantityField
+          label="Arrival Pe"
+          value={params.periapsis}
+          format={formatDistance}
+          parse={parseDistance}
+          invalidText="Use a distance such as 300 km"
+          onCommit={(v) =>
+            v >= 0
+              ? (set({ ...params, periapsis: v }), null)
+              : 'The periapsis must be above the surface'
+          }
+        />
+      )}
+    </>
+  );
 }
 
 /**

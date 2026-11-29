@@ -98,4 +98,27 @@ describe('the tool panel (S7-22)', () => {
     fireEvent.keyDown(within(panel).getByRole('button', { name: 'Cancel' }), { key: 'Enter' });
     expect(plan().length).toBeGreaterThanOrEqual(1);
   });
+
+  it('Intercept at time to the Moon: departure and flight fields, the revolutions, Arrival Pe (S8-11)', () => {
+    act(() => void useWorld.getState().setTarget('ship-1', { kind: 'body', id: 'moon' }));
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Intercept at time');
+    const panel = screen.getByRole('region', { name: 'Intercept at time tool' });
+    expect((within(panel).getByLabelText('Depart in') as HTMLInputElement).value).not.toBe('');
+    expect((within(panel).getByLabelText('Arrival Pe') as HTMLInputElement).value).toBe('300 km');
+    const revs = within(panel).getByLabelText('Revolutions') as HTMLSelectElement;
+    // The default flight is short of a full revolution's minimum: only the direct transfer.
+    expect([...revs.options].map((o) => o.disabled)).toEqual([false, true, true, true]);
+    expect(within(panel).getByRole('list', { name: 'Draft nodes' }).textContent).toMatch(
+      /Departure.*Capture/,
+    );
+    const flight = within(panel).getByLabelText('Time of flight');
+    fireEvent.change(flight, { target: { value: '30d' } });
+    fireEvent.keyDown(flight, { key: 'Enter' });
+    const p = useView.getState().toolDraft!.params;
+    expect(p.tool === 'intercept' && p.tArr - p.tDep).toBe(30 * 86_400);
+    expect([...revs.options].some((o, i) => i > 0 && !o.disabled)).toBe(true);
+    fireEvent.change(revs, { target: { value: '1' } });
+    expect(within(panel).getByLabelText('Branch')).toBeTruthy();
+  });
 });
