@@ -178,7 +178,9 @@ describe('ships in the world', () => {
       segments: Object.fromEntries(
         Object.entries(x.trajectories).map(([id, tr]) => [id, tr.segments]),
       ),
-      times: [...x.events.heap].map((e) => [e.key, e.value.shipId, e.value.type]).sort(),
+      times: [...x.events.heap]
+        .map((e) => [e.key, 'shipId' in e.value ? e.value.shipId : null, e.value.type])
+        .sort(),
     });
     const incremental = strip(w.derived);
     rebuildDerived(w);

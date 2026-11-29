@@ -8,7 +8,7 @@ import { propagate } from '../orbital/propagate';
 import { timeToRadius } from '../orbital/soi';
 import { vec3 } from '../math/vec3';
 import { registerAlarmHandlers } from './alarms';
-import { createEventRegistry, registerShipHandlers } from './events';
+import { createEventRegistry, registerProximityHandlers, registerShipHandlers } from './events';
 import type { ManeuverNode } from './maneuver';
 import { createShip, type OrbitState } from './ship';
 import { MOON_A, MU_PLANET, moonMeanMotion, syntheticSystem } from './testSystem';
@@ -16,6 +16,7 @@ import { addShip, advanceWorld, createWorld, type World } from './world';
 
 export const reg = createEventRegistry();
 registerShipHandlers(reg);
+registerProximityHandlers(reg);
 registerAlarmHandlers(reg);
 
 const R = 7000;

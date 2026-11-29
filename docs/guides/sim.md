@@ -15,7 +15,9 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
             ├─ trajectories           ShipId → { segments, version, key }   (trajectory.ts)
             ├─ events                 PQueue<SimEvent>, one pending event per ship (events.ts)
             ├─ trajectoryCache        the last few trajectories per ship, by key
-            └─ cacheStats
+            ├─ cacheStats
+            ├─ proximity              pairs, their rendezvous and span horizons (proximity.ts)
+            └─ approaches             ShipId → closest approaches to its target (proximity.ts)
 ```
 
 | File | What it is |
@@ -28,6 +30,7 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
 | `events.ts` | `SimEvent`, the `EventRegistry`, `refreshShipDerived`, the ship event handlers |
 | `clock.ts` | `Clock`: warp steps, pausing, Pause on, warp-to easing |
 | `world.ts` | `World`, `createWorld`, `addShip`, `advanceWorld` (the frame's sim step), `shipPointAt`, `shipBodyAt` |
+| `proximity.ts` | Pairs of stack roots and minor bodies, rendezvous intervals, approach lists, the `proximity-horizon` event (sprint 9) |
 | `upcoming.ts` | A ship's upcoming events from its trajectory, and warp-to stop times |
 | `target.ts` | `TargetRef`, `setTarget`, `clearTargetsOf`, `targetPoint`, `targetRelative` (in the pair's common frame), `targetPhase` (sprint 7) |
 | `testSystem.ts` | A synthetic star, planet and moon for tests (`sim/` tests may not import `gen/`); `circularSystem` adds an outer planet on circular coplanar orbits for the planning tests |
@@ -94,6 +97,15 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - **`stackStats(world, id)`** (S9-12): the root's engines, Isp, mixture and usable propellant, with Δv and acceleration at `totalMass` (Σ `wetMass`); for a lone ship, exactly `shipStats`. `stackExtraMass(world, id)` is the members' mass, passed to `planBudget`, `budgetAt` and `burnPropellant`.
 - `dock`, `undock` and anchoring arrive in step 4 of sprint 9.
 
+### `proximity.ts`
+
+- The objects (S9-3) are **stack roots** and **minor bodies**, as `ProxRef` (`{ kind: 'ship' | 'body'; id }`). A coasting root's windows are its segments; a minor body has one window around its parent for all time, and so has an anchored root, measured from its body's surface. A pair needs at least one coasting ship. Docked members never pair; a ref naming one goes through its root (`pairOf`).
+- **The search (S9-4):** for each window where both are around the same parent, the radial band filter (`bandsOverlap`, margin `RENDEZVOUS_RANGE` plus the surface), then `closestApproaches` with a step of the shorter period / `APPROACH_SAMPLES_PER_ORBIT` and `separationIntervals`, on the two states subtracted in that parent's frame. A rendezvous running across a window boundary is merged; one already in progress when the pair was searched has `startsInside`. Identical paths give one rendezvous over the whole span and no minima.
+- **The span (S9-5):** a pair is searched from now for at most `APPROACH_MAX_STEPS` sieve steps; if that cut it short, the pair's `horizon` is set, and one `proximity-horizon` event (rank `PROXIMITY_RANK` = 1, after alarms and ship events) at the earliest horizon searches those pairs again (`searchExpiredPairs`).
+- **Incremental:** `refreshShipDerived` calls **`refreshProximity(world, id)`** when the trajectory changed: only that object's pairs whose `version` (both trajectory versions) changed are searched again. `refreshShip(world, id, { proximity: 'target' })` searches only the ship–target pair (for a node drag); call `refreshProximity(world, id)` when the drag ends. `rebuildDerived` skips the per-ship searches and calls **`rebuildProximity`** once. `stats` counts pair searches, sieved windows and band-filtered ones.
+- **Approach lists (S9-9):** a ship targeting a ship or a minor body has `derived.approaches[id]`: every minimum of the pair (searched `full`: no band filter, no sieve cut), with the distance from a body's surface clamped at 0, `speed`, `parentId` and `rendezvous`. `setTarget` and `clearTargetsOf` update it (`refreshApproaches`). `approachesFor(world, id)` drops the past ones; `approachesOn(world, segments, target, t0)` runs the same search on any path (drafts and tools).
+- Queries: `rendezvousAt(world, a, b, t)` and `rendezvousWith(world, shipId, t)` (target first, then by distance).
+
 ### `maneuver.ts`
 
 - `ManeuverNode { id, t, enabled, dv: LocalDv, execution: 'impulsive' }`. Δv is in the local orbital frame of the pre-burn state (S4-2). Node IDs are `node-<n>`, unique across ships, from `world.nextNodeSeq`. `MAX_NODES` is 16 and `MIN_NODE_LEAD` 1 s.
@@ -114,7 +126,7 @@ The first segment's end is queued as the ship's one pending event. When it fires
 
 ### `events.ts`
 
-- `SimEvent`: `'soi-change' | 'impact' | 'trajectory-horizon' | 'node'`, each with `shipId` and `trajectoryVersion` (and `nodeId` for nodes).
+- `SimEvent`: the ship events `'soi-change' | 'impact' | 'trajectory-horizon' | 'node'`, each with `shipId` and `trajectoryVersion` (and `nodeId` for nodes, `isShipEvent` tells them apart); `'alarm'`; and `'proximity-horizon'` (sprint 9), handled by `registerProximityHandlers`.
 - `createEventRegistry()`, `on(reg, type, handler)`, `dispatch(reg, world, e)`. A handler returns `{ pause: true }` to pause the clock.
 - **`refreshShipDerived(world, shipId)`**: the single place a trajectory is (re)computed: compare the key, take the cache or compute, bump the version, and `queueShipEvent`. A root's Δv is `stackStats(world, id).dv`; a ship that isn't flying gets no segments.
 - **`registerShipHandlers(reg)`**: the four handlers. SOI change moves the orbit into the next frame. Impact marks the ship and the rest of its stack destroyed and clears their plans. Node burns the propellant, removes the node and moves the orbit to the post-burn state. Horizon restarts the trajectory from the current state, so a long coast is predicted ten years at a time. Each pauses according to `clock.pauseOn`.

@@ -9,7 +9,12 @@ import type { LocalDv } from '../orbital/frames';
 import type { PassageKind } from '../orbital/passages';
 import type { PausableEvent } from '../sim/clock';
 import type { NodeId } from '../sim/maneuver';
-import { createEventRegistry, registerShipHandlers, type EventRegistry } from '../sim/events';
+import {
+  createEventRegistry,
+  registerProximityHandlers,
+  registerShipHandlers,
+  type EventRegistry,
+} from '../sim/events';
 import type { ShipId } from '../sim/ship';
 import type { TargetRef } from '../sim/target';
 import type { ToolParams } from '../planning/types';
@@ -68,6 +73,7 @@ interface WorldState {
 function createRegistry(): EventRegistry {
   const reg = createEventRegistry();
   registerShipHandlers(reg);
+  registerProximityHandlers(reg);
   registerAlarmHandlers(reg);
   return reg;
 }

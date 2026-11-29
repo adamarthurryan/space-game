@@ -11,10 +11,12 @@ import {
   emptyDerived,
   refreshShipDerived,
   type EventRegistry,
+  type RefreshOptions,
   type SimEvent,
 } from './events';
 import { scheduleAllAlarms, type Alarm, type AlarmId, type AlarmNotification } from './alarms';
 import type { Fleet, FleetId } from './fleet';
+import { rebuildProximity, type ApproachInfo, type ProximityState } from './proximity';
 import type { Ship, ShipId } from './ship';
 import { isFlying, stackRoot } from './stack';
 import type { StateVector } from '../orbital/elements';
@@ -52,6 +54,10 @@ export interface Derived {
   /** The last few trajectories of each ship, by key, most recent last (S4-8). */
   trajectoryCache: Record<ShipId, { key: string; segments: Segment[] }[]>;
   cacheStats: { hits: number; misses: number };
+  /** Pairs, their rendezvous and the span horizon (S9-4, S9-5 in planning/sprint-9.md). */
+  proximity: ProximityState;
+  /** Closest approaches of ships targeting a ship or a minor body (S9-9). */
+  approaches: Record<ShipId, ApproachInfo[]>;
 }
 
 /** At most this many events are handled per frame (S3-9). */
@@ -83,15 +89,24 @@ export function addShip(world: World, ship: Ship): void {
   refreshShipDerived(world, ship.id);
 }
 
-/** Recomputes one ship's trajectory from its orbit, bumps its version, and re-queues its event. */
-export function refreshShip(world: World, shipId: ShipId): void {
-  refreshShipDerived(world, shipId);
+/**
+ * Recomputes one ship's trajectory from its orbit, bumps its version, re-queues its event and
+ * searches its proximity pairs again (`opts.proximity`, S9-5).
+ */
+export function refreshShip(world: World, shipId: ShipId, opts?: RefreshOptions): void {
+  refreshShipDerived(world, shipId, opts);
 }
 
-/** Rebuilds the trajectories and the event queue from the ships and alarms (S3-11, S6-14). */
+/**
+ * Rebuilds the trajectories, proximity and the event queue from the ships and alarms (S3-11,
+ * S6-14, S9-5).
+ */
 export function rebuildDerived(world: World): void {
   world.derived = emptyDerived();
-  for (const id of Object.keys(world.ships)) refreshShipDerived(world, id);
+  for (const id of Object.keys(world.ships)) {
+    refreshShipDerived(world, id, { proximity: 'none' });
+  }
+  rebuildProximity(world);
   scheduleAllAlarms(world);
 }
 

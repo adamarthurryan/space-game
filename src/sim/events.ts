@@ -12,6 +12,12 @@ import { deleteNodeAlarms, deleteShipAlarms, scheduleShipAlarms, type AlarmId } 
 import type { PausableEvent } from './clock';
 import { burnPropellant, type NodeId } from './maneuver';
 import type { ShipId } from './ship';
+import {
+  emptyProximity,
+  refreshProximity,
+  searchExpiredPairs,
+  type RefreshProximityOptions,
+} from './proximity';
 import { isFlying, stackExtraMass, stackMembers, stackStats } from './stack';
 import { clearTargetsOf } from './target';
 import {
@@ -32,6 +38,12 @@ export type ShipEvent =
   | { type: 'trajectory-horizon'; shipId: ShipId; trajectoryVersion: number }
   | { type: 'node'; shipId: ShipId; nodeId: NodeId; trajectoryVersion: number };
 export type ShipEventType = ShipEvent['type'];
+/**
+ * Proximity events (S9-7 in planning/sprint-9.md), ranked after ship events at a tie
+ * (`PROXIMITY_RANK`): the earliest end of a pair's search span. The `dock` event comes in step 4.
+ */
+export type ProximityEvent = { type: 'proximity-horizon' };
+export { PROXIMITY_RANK } from './proximity';
 export type SimEvent =
   | ShipEvent
   /** An alarm firing (S6-14 in planning/sprint-6.md); ranked before ship events at a tie. */
@@ -44,7 +56,8 @@ export type SimEvent =
       occurrence: number;
       /** The event's name when it was queued: "Moon SOI entry". */
       label: string;
-    };
+    }
+  | ProximityEvent;
 export type SimEventType = SimEvent['type'];
 
 export interface EventOutcome {
@@ -109,6 +122,15 @@ function eventTypeFor(end: SegmentEnd): ShipEventType {
   }
 }
 
+const SHIP_EVENT_TYPES: ReadonlySet<SimEventType> = new Set<ShipEventType>([
+  'soi-change',
+  'impact',
+  'trajectory-horizon',
+  'node',
+]);
+
+export const isShipEvent = (e: SimEvent): e is ShipEvent => SHIP_EVENT_TYPES.has(e.type);
+
 /** An empty set of derived data. */
 export function emptyDerived(): Derived {
   return {
@@ -116,6 +138,8 @@ export function emptyDerived(): Derived {
     events: createPQueue(),
     trajectoryCache: {},
     cacheStats: { hits: 0, misses: 0 },
+    proximity: emptyProximity(),
+    approaches: {},
   };
 }
 
@@ -128,7 +152,7 @@ export const TRAJECTORY_CACHE_SIZE = 4;
  */
 export function queueShipEvent(world: World, shipId: ShipId): void {
   const { events, trajectories } = world.derived;
-  removeWhere(events, (e) => e.type !== 'alarm' && e.shipId === shipId);
+  removeWhere(events, (e) => isShipEvent(e) && e.shipId === shipId);
   const ship = world.ships[shipId];
   const traj = trajectories[shipId];
   const seg = traj?.segments[0];
@@ -144,12 +168,22 @@ export function queueShipEvent(world: World, shipId: ShipId): void {
   );
 }
 
+export interface RefreshOptions {
+  /**
+   * How much proximity to search again when the trajectory changed (S9-5): `'all'` (default) its
+   * pairs; `'target'` only the ship–target pair (a node drag; call `refreshProximity` when it
+   * ends); `'none'` nothing (`rebuildDerived`, which rebuilds proximity once at the end).
+   */
+  proximity?: 'all' | RefreshProximityOptions['only'] | 'none';
+}
+
 /**
  * Brings one ship's trajectory up to date with its orbit, plan and Δv (S4-8): nothing changes if
  * the key is the same; otherwise the segments come from the ship's cache or are computed, the
- * version is bumped, and the ship's event and alarm events are re-queued (S6-14).
+ * version is bumped, the ship's pairs are searched again (S9-5), and the ship's event and alarm
+ * events are re-queued (S6-14).
  */
-export function refreshShipDerived(world: World, shipId: ShipId): void {
+export function refreshShipDerived(world: World, shipId: ShipId, opts: RefreshOptions = {}): void {
   const ship = world.ships[shipId];
   if (!ship) throw new Error(`Unknown ship: ${shipId}`);
   const d = world.derived;
@@ -177,6 +211,9 @@ export function refreshShipDerived(world: World, shipId: ShipId): void {
   if (cache.length > TRAJECTORY_CACHE_SIZE) cache.shift();
   d.trajectories[shipId] = { segments, version: (old?.version ?? 0) + 1, key };
   queueShipEvent(world, shipId);
+  const prox = opts.proximity ?? 'all';
+  if (prox === 'all') refreshProximity(world, shipId);
+  else if (prox === 'target') refreshProximity(world, shipId, { only: 'target' });
   scheduleShipAlarms(world, shipId);
 }
 
@@ -242,5 +279,15 @@ export function registerShipHandlers(reg: EventRegistry): void {
     const s = segmentStateAt(world.system, c.seg, t);
     c.ship.orbit = { parentId: c.seg.parentId, t, r: s.r, v: s.v };
     refreshShipDerived(world, e.shipId);
+  });
+}
+
+/**
+ * The proximity handlers (S9-5, S9-7): the horizon event searches again the pairs whose span
+ * ended. Step 4 adds the `dock` event.
+ */
+export function registerProximityHandlers(reg: EventRegistry): void {
+  on(reg, 'proximity-horizon', (world) => {
+    searchExpiredPairs(world);
   });
 }

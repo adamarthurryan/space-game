@@ -7,6 +7,7 @@
 import { cross, dot, norm, type Vec3 } from '../math/vec3';
 import type { StateVector } from '../orbital/elements';
 import { changeFrame, commonAncestor, getBody, type BodyId } from './body';
+import { refreshApproaches } from './proximity';
 import type { ShipId } from './ship';
 import { isAlive } from './stack';
 import { shipPointAt, type World } from './world';
@@ -41,17 +42,27 @@ export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): str
   }
 }
 
-/** Sets or clears the ship's target. Assumes a valid ref (game/actions.ts checks). */
+/**
+ * Sets or clears the ship's target, and updates its approach list (S9-9 in planning/sprint-9.md).
+ * Assumes a valid ref (game/actions.ts checks).
+ */
 export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): void {
   const ship = world.ships[shipId];
-  if (ship) ship.target = ref ? { ...ref } : null;
+  if (!ship) return;
+  ship.target = ref ? { ...ref } : null;
+  refreshApproaches(world, shipId);
 }
 
 /** Clears every ship's target that names the ship (on its destruction, S7-2). */
 export function clearTargetsOf(world: World, shipId: ShipId): void {
+  let changed: ShipId | null = null;
   for (const s of Object.values(world.ships)) {
-    if (s.target?.kind === 'ship' && s.target.id === shipId) s.target = null;
+    if (s.target?.kind === 'ship' && s.target.id === shipId) {
+      s.target = null;
+      changed = s.id;
+    }
   }
+  if (changed !== null) refreshApproaches(world, changed);
 }
 
 /** The target's name, or null. */
