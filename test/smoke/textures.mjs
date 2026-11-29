@@ -176,6 +176,28 @@ async function run(page, check) {
   const q1 = (await probe(page, 'bodySphere', 'earth')).quaternion;
   const turned = q0.some((v, i) => Math.abs(v - q1[i]) > 1e-3);
   check(turned, 'Earth turns as the clock runs');
+
+  // 5. Rings, clouds, night lights and atmospheres (S8b-6, S8b-7, S8b-20).
+  const ready = (id, key) =>
+    until(async () => (await probe(page, 'bodySphere', id))?.[key], 10_000);
+  check((await ready('earth', 'clouds')) === true, "Earth's clouds are shown");
+  check((await ready('earth', 'nightLights')) === true, "Earth's night lights are on");
+  check((await ready('earth', 'atmosphere')) === true, 'Earth has an atmosphere shell');
+  for (const [id, shot, px] of [
+    ['saturn', 'textures-3-saturn.png', 70],
+    ['titan', 'textures-4-titan.png', 150],
+    ['mars', 'textures-5-mars.png', 150],
+    ['venus', 'textures-6-venus.png', 150],
+  ]) {
+    await closeUp(page, id, px);
+    await until(async () => (await probe(page, 'bodySphere', id))?.textured, 10_000);
+    await sleep(300);
+    await page.screenshot({ path: resolve(outDir, shot) });
+  }
+  check((await ready('saturn', 'rings')) === true, "Saturn's rings are loaded and drawn");
+  check((await ready('titan', 'atmosphere')) === true, 'Titan has an atmosphere shell');
+  const moon = await probe(page, 'bodySphere', 'moon');
+  check(moon?.atmosphere === null, 'the Moon has none');
 }
 
 await smoke('Textures and sprint 8b', run);

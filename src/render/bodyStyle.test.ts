@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { SANDBOX_EPOCH_JD } from '../gen/scenario';
 import { generateRealSystem } from '../gen/realSystem';
 import { getBody, type Body } from '../sim/body';
-import { bodyStyle, CLASS_COLORS, MARKER_PX } from './bodyStyle';
+import {
+  ATMO_MAX_FRACTION,
+  ATMO_MIN_FRACTION,
+  atmosphereStyle,
+  bodyStyle,
+  CLASS_COLORS,
+  MARKER_PX,
+  RINGS_BY_ID,
+} from './bodyStyle';
 
 const sys = generateRealSystem(SANDBOX_EPOCH_JD);
 const HEX = /^#[0-9a-f]{6}$/;
@@ -39,6 +47,34 @@ describe('bodyStyle', () => {
     }
     const fictional: Body = { ...getBody(sys, 'mars'), id: 'kerbin' };
     expect(bodyStyle(fictional).surface.texture).toBeUndefined();
+  });
+
+  it('gives Earth its night lights and clouds, and Saturn its rings', () => {
+    const earth = bodyStyle(getBody(sys, 'earth')).surface;
+    expect(earth.night).toBe('textures/bodies/earth-night.webp');
+    expect(earth.clouds).toBe('textures/bodies/earth-clouds.webp');
+    expect(bodyStyle(getBody(sys, 'mars')).surface.night).toBeUndefined();
+    const rings = RINGS_BY_ID['saturn']!;
+    expect(rings.inner).toBeGreaterThan(getBody(sys, 'saturn').radius);
+    expect(rings.outer).toBeGreaterThan(rings.inner);
+  });
+
+  it('gives exactly the bodies with an atmosphere a shell (S8b-20)', () => {
+    const withShell = Object.values(sys.bodies)
+      .filter((b) => atmosphereStyle(b))
+      .map((b) => b.id)
+      .sort();
+    expect(withShell).toEqual(
+      ['earth', 'jupiter', 'mars', 'neptune', 'saturn', 'titan', 'uranus', 'venus'].sort(),
+    );
+    const scale = (id: string) => atmosphereStyle(getBody(sys, id))!.scale;
+    // Earth: its 100 km; Jupiter: the minimum fraction; Titan: the maximum.
+    expect(scale('earth')).toBeCloseTo(1 + 100 / getBody(sys, 'earth').radius, 12);
+    expect(scale('jupiter')).toBeCloseTo(1 + ATMO_MIN_FRACTION, 12);
+    expect(scale('titan')).toBeCloseTo(1 + ATMO_MAX_FRACTION, 12);
+    expect(atmosphereStyle(getBody(sys, 'titan'))!.haze).toBeGreaterThan(0.5);
+    const fictional: Body = { ...getBody(sys, 'mars'), id: 'kerbin' };
+    expect(atmosphereStyle(fictional)).toMatchObject({ rim: 0.4, haze: 0 });
   });
 
   it('gives minor bodies the smaller marker', () => {

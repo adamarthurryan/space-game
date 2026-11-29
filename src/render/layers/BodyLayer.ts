@@ -9,12 +9,16 @@ import {
   PointLight,
   SphereGeometry,
   Vector3,
+  type Material,
   type Scene,
   type Texture,
 } from 'three';
 import { getBody, type Body, type BodySystem } from '../../sim/body';
 import { bodyOrientation } from '../bodyOrientation';
-import { bodyStyle } from '../bodyStyle';
+import { atmosphereStyle, bodyStyle, RINGS_BY_ID } from '../bodyStyle';
+import { createAtmosphereShell } from '../atmosphereMaterial';
+import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
+import { createRingMesh } from '../planetRings';
 import { wantsTexture, type BodyTextures } from '../bodyTextures';
 import type { MapFrame } from '../mapFrame';
 import { setObjectPositionAt } from '../precision';
@@ -29,10 +33,10 @@ const AMBIENT_INTENSITY = 0.12;
 interface BodyMesh {
   body: Body;
   mesh: Mesh<SphereGeometry, MeshLambertMaterial | MeshBasicMaterial>;
-  /** Its own map's URL, if it has one (S8b-10). */
-  textureUrl: string | undefined;
   /** The texture has been asked for (S8b-3). */
   requested: boolean;
+  /** Earth's cloud shell (S8b-7), a child of the sphere, made with the texture request. */
+  clouds?: Mesh;
 }
 
 const basis = new Matrix4();
@@ -66,7 +70,7 @@ export class BodyLayer implements MapLayer {
     this.group.add(new AmbientLight(0xffffff, AMBIENT_INTENSITY), this.light);
     this.bodies = frame.order.map((id) => {
       const body = getBody(system, id);
-      const { tint, texture } = bodyStyle(body).surface;
+      const { tint } = bodyStyle(body).surface;
       const material =
         body.class === 'star'
           ? new MeshBasicMaterial({ color: tint, toneMapped: false })
@@ -75,7 +79,7 @@ export class BodyLayer implements MapLayer {
       mesh.scale.setScalar(body.radius);
       mesh.name = id;
       this.group.add(mesh);
-      return { body, mesh, textureUrl: texture, requested: false };
+      return { body, mesh, requested: false };
     });
     this.sunIndex = frame.indexOf[system.rootId] ?? 0;
     // The Sun is nearly always seen close up at some point, and its map is small (S8b-3).
@@ -84,15 +88,49 @@ export class BodyLayer implements MapLayer {
     scene.add(this.group);
   }
 
+  /**
+   * Asks for the body's maps, and makes its extras: Earth's night lights and clouds (S8b-7),
+   * rings (S8b-6) and the atmosphere shell (S8b-20), all children of the sphere.
+   */
   private requestTexture(b: BodyMesh): void {
     b.requested = true;
-    if (!b.textureUrl) return;
-    this.textures.request(b.textureUrl, (t: Texture) => {
-      const m = b.mesh.material;
-      m.map = t;
-      m.color = new Color(0xffffff);
-      m.needsUpdate = true;
-    });
+    const { texture, night, clouds } = bodyStyle(b.body).surface;
+    const m = b.mesh.material;
+    if (texture) {
+      this.textures.request(texture, (t: Texture) => {
+        m.map = t;
+        m.color = new Color(0xffffff);
+        m.needsUpdate = true;
+      });
+    }
+    if (night && m instanceof MeshLambertMaterial) {
+      this.textures.request(night, (t) => addNightLights(m, t));
+    }
+    if (clouds) {
+      const shell = createCloudShell(this.geometry);
+      b.mesh.add(shell);
+      b.clouds = shell;
+      this.textures.request(clouds, (t) => {
+        shell.material.alphaMap = t;
+        shell.material.needsUpdate = true;
+        shell.visible = true;
+      });
+    }
+    const ring = RINGS_BY_ID[b.body.id];
+    if (ring) {
+      const mesh = createRingMesh(ring.inner / b.body.radius, ring.outer / b.body.radius);
+      b.mesh.add(mesh);
+      this.textures.request(ring.texture, (t) => {
+        mesh.material.map = t;
+        mesh.material.emissiveMap = t;
+        mesh.material.needsUpdate = true;
+        mesh.visible = true;
+      });
+    }
+    const atmosphere = atmosphereStyle(b.body);
+    if (atmosphere) {
+      b.mesh.add(createAtmosphereShell(this.geometry, atmosphere, () => this.light.position));
+    }
   }
 
   update(frame: MapFrame): void {
@@ -111,24 +149,40 @@ export class BodyLayer implements MapLayer {
         bz.set(o.z.x, o.z.y, o.z.z),
       );
       mesh.quaternion.setFromRotationMatrix(basis);
+      b.clouds?.rotation.set(0, cloudDrift(frame.t), 0);
     }
     setObjectPositionAt(this.light, world, this.sunIndex, origin);
   }
 
   /** For the debug handle: each body's texture state and the orientation drawn (S8b smoke). */
-  debug(id: string): { requested: boolean; textured: boolean; quaternion: number[] } | null {
+  debug(id: string) {
     const b = this.bodies.find((x) => x.body.id === id);
     if (!b) return null;
+    const child = (name: string) => b.mesh.children.find((c) => c.name === name);
     return {
       requested: b.requested,
       textured: b.mesh.material.map !== null,
       quaternion: b.mesh.quaternion.toArray(),
+      /** Each extra: absent, made, or shown (its map loaded). */
+      rings: child('rings')?.visible ?? null,
+      clouds: child('clouds')?.visible ?? null,
+      atmosphere: child('atmosphere') ? true : null,
+      nightLights:
+        b.mesh.material instanceof MeshLambertMaterial && b.mesh.material.emissiveMap !== null,
     };
   }
 
   dispose(): void {
     this.scene.remove(this.group);
     this.geometry.dispose();
-    for (const b of this.bodies) b.mesh.material.dispose();
+    for (const b of this.bodies) {
+      b.mesh.material.dispose();
+      for (const c of b.mesh.children) {
+        if (c instanceof Mesh) {
+          (c.material as Material).dispose();
+          if (c.geometry !== this.geometry) c.geometry.dispose();
+        }
+      }
+    }
   }
 }

@@ -18,6 +18,80 @@ export interface BodySurface {
   tint: string;
   /** The body's own map, relative to the app's base URL (S8b-2), if it has one. */
   texture?: string;
+  /** City lights on the night side, an emissive map (S8b-7). */
+  night?: string;
+  /** A cloud shell's alpha map (S8b-7). */
+  clouds?: string;
+}
+
+/** A ring system in the body's equatorial plane (S8b-6). */
+export interface RingStyle {
+  /** Inner and outer radius of the strip's ends, km from the centre. */
+  inner: number;
+  outer: number;
+  /** A 1D radial strip with alpha, inner edge on the left. */
+  texture: string;
+}
+
+/**
+ * Rings, by body ID: render-only, since nothing in the sim uses them (S8b-6). Saturn's strip is
+ * calibrated on the Cassini Division and the A and B rings' edges (scripts/textures/README.md).
+ */
+export const RINGS_BY_ID: Readonly<Record<string, RingStyle>> = {
+  saturn: { inner: 70_700, outer: 141_100, texture: 'textures/bodies/saturn-rings.png' },
+};
+
+/** An atmosphere's glow and haze (S8b-20). */
+export interface AtmosphereStyle {
+  /** CSS colour. */
+  color: string;
+  /** Strength of the limb glow, 0–1. */
+  rim: number;
+  /** Sharpness of the limb glow: the exponent of 1 − |N·V|. */
+  power: number;
+  /** A tint over the whole disc, 0–1. */
+  haze: number;
+  /** Shell radius over the body's radius. */
+  scale: number;
+}
+
+/** The shell is at least this far above the surface, over the radius (S8b-20). */
+export const ATMO_MIN_FRACTION = 0.015;
+/** And at most this far, so Titan's 600 km (23% of its radius) stays a halo, not a band. */
+export const ATMO_MAX_FRACTION = 0.06;
+
+type AtmosphereLook = Omit<AtmosphereStyle, 'scale'>;
+
+/** Each real atmosphere's look (S8b-20), tuned by eye. */
+const ATMOSPHERES_BY_ID: Readonly<Record<string, AtmosphereLook>> = {
+  earth: { color: '#7fb2ff', rim: 1, power: 3, haze: 0 },
+  mars: { color: '#e3a58e', rim: 0.45, power: 4, haze: 0 },
+  venus: { color: '#f4e4b4', rim: 0.8, power: 2.5, haze: 0.12 },
+  titan: { color: '#d98f35', rim: 0.9, power: 2, haze: 0.6 },
+  jupiter: { color: '#ead0a8', rim: 0.35, power: 4, haze: 0 },
+  saturn: { color: '#f0dfb2', rim: 0.35, power: 4, haze: 0 },
+  uranus: { color: '#a6e8ee', rim: 0.4, power: 3, haze: 0.05 },
+  neptune: { color: '#7a9cff', rim: 0.4, power: 3, haze: 0.05 },
+};
+
+/**
+ * A body's atmosphere shell, or null if it has none (`atmosphereHeight` 0) (S8b-20). The shell is
+ * `atmosphereHeight` above the surface, clamped to ATMO_MIN_FRACTION and ATMO_MAX_FRACTION of the
+ * radius, so a giant's shows and Titan's stays a halo.
+ */
+export function atmosphereStyle(body: Body): AtmosphereStyle | null {
+  if (!(body.atmosphereHeight > 0) || body.class === 'star') return null;
+  const look = ATMOSPHERES_BY_ID[body.id] ?? {
+    color: TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class],
+    rim: 0.4,
+    power: 3,
+    haze: 0,
+  };
+  const height = Math.min(
+    Math.max(body.atmosphereHeight, ATMO_MIN_FRACTION * body.radius),
+    ATMO_MAX_FRACTION * body.radius,
+  );
+  return { ...look, scale: 1 + height / body.radius };
 }
 
 /** Bodies with a map of their own in public/textures/bodies (S8b-1). */
@@ -103,6 +177,9 @@ export function bodyStyle(body: Body): BodyStyle {
     surface: {
       tint: TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class],
       ...(TEXTURED_IDS.has(body.id) ? { texture: `textures/bodies/${body.id}.webp` } : {}),
+      ...(body.id === 'earth'
+        ? { night: 'textures/bodies/earth-night.webp', clouds: 'textures/bodies/earth-clouds.webp' }
+        : {}),
     },
   };
 }

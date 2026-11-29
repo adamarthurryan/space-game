@@ -29,9 +29,10 @@ const HARNESS_NOISE = [
 async function startServer() {
   const viteBin = resolve(root, 'node_modules/vite/bin/vite.js');
   // --force rebuilds Vite's dependency cache, so a stale cache can't hide a dependency change.
+  // --bypass-lock lets the smoke test run beside a developer's `npm run dev` (its own port).
   const server = spawn(
     process.execPath,
-    [viteBin, '--port', String(port), '--strictPort', '--force'],
+    [viteBin, '--port', String(port), '--strictPort', '--force', '--bypass-lock'],
     { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let output = '';
