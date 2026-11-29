@@ -15,8 +15,9 @@ This guide describes the code as it stands after milestone 1, sprint 5b. The phy
 | `soi.ts` | Laplace SOI radius, closed-form time to a radius, SOI entry search |
 | `passages.ts` | Time to the next periapsis, apoapsis or node; `hasApsides` |
 | `sample.ts` | Polylines around a mean-element orbit for the map |
+| `approach.ts` | Closest approaches and rendezvous intervals between two objects, over a relative-state callback |
 
-The dependencies run `kepler → elements → frames → propagate`, with `soi`, `passages` and `sample` on top.
+The dependencies run `kepler → elements → frames → propagate`, with `soi`, `passages` and `sample` on top. `approach` needs only the `StateVector` type and `math/roots`.
 
 ### Two kinds of orbit
 
@@ -88,6 +89,16 @@ A `ReferencePlane` is a pole's RA and Dec in ICRF. Orbits given against a planet
 - `lambert(mu, r1, r2, tof, { maxRevs?, normal?, retrograde? })`: every conic arc from r1 to r2 in tof, by Izzo's algorithm (S8-2): one for M = 0, and a left and right branch for each M ≥ 1 above its minimum time. "Prograde" means the arc's angular momentum is along `normal` (+z by default). A transfer angle of exactly 0 or π has no plane and gives `[]`.
 - `lambertInto(...)`: M = 0 only, written into scratch vectors, for the porkchop's loop. `lambertMinTof(mu, r1, r2, M)`: the shortest time with M revolutions.
 - Near 180° the arc's plane is set by tiny out-of-plane offsets, so an inclined target makes the departure steep and costly: the porkchop's ridge.
+
+### `approach.ts`
+
+Closest approach between two objects (S9-3, S9-4, S9-13). Everything works on a `RelativeStateFn` `(t, out) → out`: B's state relative to A in one frame local to the pair. The caller (`sim/proximity.ts`) propagates both in their common parent's frame and subtracts there, never across frames (decision 64), which is what keeps metre accuracy at 5 AU.
+
+- `closestApproaches(rel, { t0, t1, step, cutoff?, xtol? })`: the local minima of |r_rel|, as `{ t, distance, speed }` (centre to centre). The sieve samples g = r·v every `step` and brackets each change from − to + (from the last negative sample to the next positive one, so exact zeros don't duplicate), then Brent on g. `cutoff` skips brackets whose sampled distance minus |v|·step is above it. Minima at the window's ends aren't listed. Identical paths (r ≡ 0) have none.
+- `separationIntervals(rel, minima, { t0, t1, range, speed, surface })`: the intervals where |r| − surface ≤ range and |v| ≤ speed, each `{ tStart, tEnd, startsInside }`. The maximum between consecutive minima comes from a golden-section search, so the separation is monotonic on each piece and each range crossing is one Brent solve. The speed test is sampled 16 times per piece inside the range and refined by Brent. Identical paths give one interval over the window with `startsInside`.
+- `bandsOverlap(a, b, margin)`: whether two radial bands `[lo, hi]` come within `margin`; the first, free screen of a pair.
+
+The tests compare the minima with a Hill–Clohessy–Wiltshire reference in curvilinear coordinates (radius, arc along, arc across): at 1 AU and 5 AU over 20 days they agree to micrometres and milliseconds; in LEO to a few centimetres, which is HCW's own linearisation error growing by about a centimetre an orbit. The Cartesian form of HCW is off by ρ²/2R for an along-track offset, 0.3 m at 2 km in LEO, and drifts by metres an orbit, so it can't serve as the LEO reference.
 
 ### `sample.ts`
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ASTEROIDS } from '../gen/data/asteroids';
 import { SANDBOX_EPOCH_JD } from '../gen/scenario';
 import { generateRealSystem } from '../gen/realSystem';
 import { getBody, type Body } from '../sim/body';
@@ -44,8 +45,11 @@ describe('bodyStyle', () => {
   });
 
   it('gives every real body its own map, and a fictional body none (S8b-10)', () => {
+    // The SBDB asteroid sample (sprint 8, Ceres included) has no maps: generic surfaces only.
+    const sampled = new Set<string>(ASTEROIDS.map((a) => a.id));
     for (const b of Object.values(sys.bodies)) {
-      expect(bodyStyle(b).surface.texture).toBe(`textures/bodies/${b.id}.webp`);
+      const own = sampled.has(b.id) ? undefined : `textures/bodies/${b.id}.webp`;
+      expect(bodyStyle(b).surface.texture).toBe(own);
     }
     const fictional: Body = { ...getBody(sys, 'mars'), id: 'kerbin' };
     expect(bodyStyle(fictional).surface.texture).toBeUndefined();
