@@ -19,6 +19,7 @@ import { registerDebug } from './debugHandle';
 import { attachCameraInput } from './input/cameraInput';
 import { attachPointerInput } from './input/pointerInput';
 import { BodyLayer } from './layers/BodyLayer';
+import { BodyTextures, browserLoader } from './bodyTextures';
 import { EncounterGhostLayer } from './layers/EncounterGhostLayer';
 import { MarkerLayer } from './layers/MarkerLayer';
 import { NodeGizmo } from './NodeGizmo';
@@ -54,6 +55,7 @@ const MAX_PIXEL_RATIO = 2;
 export class MapRenderer {
   readonly frame: MapFrame;
   private readonly renderer: WebGLRenderer;
+  private readonly textures: BodyTextures;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(FOV_DEG, 1, NEAR, FAR);
   private readonly cameraStage: CameraStage;
@@ -85,6 +87,11 @@ export class MapRenderer {
 
     this.renderer = new WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     this.renderer.toneMapping = ACESFilmicToneMapping;
+    // Body maps, loaded as bodies grow on screen (S8b-3); kept for the renderer's life.
+    this.textures = new BodyTextures(
+      browserLoader(),
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
     const canvas = this.renderer.domElement;
     canvas.style.display = 'block';
     canvas.style.width = '100%';
@@ -96,10 +103,11 @@ export class MapRenderer {
     const trajectories = new TrajectoryLayer(this.scene);
     const soi = new SoiLayer(this.scene, world.system);
     const draft = new DraftLayer(this.scene);
+    const bodies = new BodyLayer(this.scene, frame, world.system, this.textures);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
     this.layers = [
-      new BodyLayer(this.scene, frame, world.system),
+      bodies,
       new OrbitLayer(this.scene, frame, world.system),
       soi,
       trajectories,
@@ -134,6 +142,8 @@ export class MapRenderer {
     registerDebug('trajectories', trajectories);
     registerDebug('soi', soi);
     registerDebug('draft', draft);
+    registerDebug('bodies', bodies);
+    registerDebug('textures', this.textures);
     registerDebug('markers', markers);
     registerDebug('gizmo', () => this.gizmo.debug(frame));
   }
@@ -158,6 +168,7 @@ export class MapRenderer {
     for (const d of this.detach) d();
     this.cameraStage.dispose();
     for (const l of this.layers) l.dispose();
+    this.textures.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();

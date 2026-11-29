@@ -25,6 +25,8 @@ import { resolveFrameBody, type MapFrame } from './mapFrame';
 import { viewTime } from './previewTime';
 import { projectScenePoint } from './screenDash';
 import type { TrajectoryMarkerRegistry } from './overlays/trajectoryMarkerLayout';
+import type { BodyLayer } from './layers/BodyLayer';
+import type { BodyTextures } from './bodyTextures';
 
 interface DebugSources {
   frame?: MapFrame;
@@ -37,6 +39,9 @@ interface DebugSources {
   soi?: SoiLayer;
   /** The draft path layer (S7-23). */
   draft?: DraftLayer;
+  /** The body spheres and their textures (S8b-3 to S8b-5). */
+  bodies?: BodyLayer;
+  textures?: BodyTextures;
 }
 
 const sources: DebugSources = {};
@@ -47,6 +52,14 @@ function createProbes() {
     return sources.frame;
   };
   return {
+    /** A body's sphere: texture asked for and applied, and its quaternion (S8b-3, S8b-5). */
+    bodySphere(id: string) {
+      return sources.bodies?.debug(id) ?? null;
+    },
+    /** Every body texture URL and its state: pending, loaded or failed (S8b-3). */
+    bodyTextures() {
+      return sources.textures?.states() ?? {};
+    },
     /** The camera controller's state, with its pose. */
     camera() {
       const c = sources.controller;

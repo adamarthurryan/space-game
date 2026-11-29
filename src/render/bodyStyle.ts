@@ -16,7 +16,44 @@ export interface BodyStyle {
 export interface BodySurface {
   /** CSS colour: the flat sphere before a texture loads, and a generic texture's tint. */
   tint: string;
+  /** The body's own map, relative to the app's base URL (S8b-2), if it has one. */
+  texture?: string;
 }
+
+/** Bodies with a map of their own in public/textures/bodies (S8b-1). */
+const TEXTURED_IDS: ReadonlySet<string> = new Set([
+  'sun',
+  'mercury',
+  'venus',
+  'earth',
+  'mars',
+  'jupiter',
+  'saturn',
+  'uranus',
+  'neptune',
+  'pluto',
+  'moon',
+  'phobos',
+  'deimos',
+  'io',
+  'europa',
+  'ganymede',
+  'callisto',
+  'mimas',
+  'enceladus',
+  'tethys',
+  'dione',
+  'rhea',
+  'titan',
+  'iapetus',
+  'miranda',
+  'ariel',
+  'umbriel',
+  'titania',
+  'oberon',
+  'triton',
+  'charon',
+]);
 
 /** Marker diameters (S2-7). */
 export const MARKER_PX = { major: 6, minor: 4 } as const;
@@ -63,6 +100,9 @@ export function bodyStyle(body: Body): BodyStyle {
   return {
     color: CLASS_COLORS[body.class],
     markerPx: body.major ? MARKER_PX.major : MARKER_PX.minor,
-    surface: { tint: TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class] },
+    surface: {
+      tint: TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class],
+      ...(TEXTURED_IDS.has(body.id) ? { texture: `textures/bodies/${body.id}.webp` } : {}),
+    },
   };
 }

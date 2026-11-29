@@ -33,6 +33,14 @@ describe('bodyStyle', () => {
     expect(bodyStyle(fictional).surface.tint).not.toBe('#c1643e');
   });
 
+  it('gives every real body its own map, and a fictional body none (S8b-10)', () => {
+    for (const b of Object.values(sys.bodies)) {
+      expect(bodyStyle(b).surface.texture).toBe(`textures/bodies/${b.id}.webp`);
+    }
+    const fictional: Body = { ...getBody(sys, 'mars'), id: 'kerbin' };
+    expect(bodyStyle(fictional).surface.texture).toBeUndefined();
+  });
+
   it('gives minor bodies the smaller marker', () => {
     expect(bodyStyle(getBody(sys, 'phobos')).markerPx).toBe(4);
     expect(bodyStyle(getBody(sys, 'earth')).markerPx).toBe(6);

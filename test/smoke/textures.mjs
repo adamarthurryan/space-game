@@ -18,6 +18,32 @@ const store = (page, f, ...args) =>
     [f.toString(), args],
   );
 
+async function until(f, timeoutMs, everyMs = 50) {
+  const deadline = Date.now() + timeoutMs;
+  let v = await f();
+  while (!v && Date.now() < deadline) {
+    await sleep(everyMs);
+    v = await f();
+  }
+  return v;
+}
+
+/** Focuses a body, then zooms in until its disc is `radiusPx` in radius. */
+async function closeUp(page, id, radiusPx) {
+  await store(page, (g, id) => g.view.getState().focusOn({ kind: 'body', id }), id);
+  await until(async () => !(await probe(page, 'camera')).animating, 3000);
+  const c = await page.locator('main canvas').boundingBox();
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  const settled = async () => {
+    const cam = await probe(page, 'camera');
+    return Math.abs(Math.log10(cam.distance / cam.targetDistance)) < 1e-4;
+  };
+  for (let i = 0; i < 40 && (await probe(page, 'body', id)).disc < radiusPx; i++) {
+    await page.mouse.wheel(0, -100);
+    await until(settled, 2000);
+  }
+}
+
 async function blur(page) {
   await page.evaluate(
     () => document.activeElement instanceof HTMLElement && document.activeElement.blur(),
@@ -123,6 +149,33 @@ async function run(page, check) {
   await page.keyboard.up('ArrowLeft');
   const yaw3 = (await probe(page, 'camera')).yaw;
   check(yaw3 > yaw2 + 0.1, `after a click on the map, ← turns the camera (${yaw2} → ${yaw3})`);
+
+  // 4. Textured bodies (S8b-3 to S8b-5): Earth up close takes its map, and spins.
+  const before = await probe(page, 'bodyTextures');
+  check(
+    before['textures/bodies/sun.webp'] !== undefined &&
+      before['textures/bodies/moon.webp'] === undefined,
+    `the Sun's map is asked for at once, the Moon's not yet (${Object.keys(before).join(', ')})`,
+  );
+  await closeUp(page, 'earth', 150);
+  const loaded = await until(
+    async () => (await probe(page, 'bodySphere', 'earth'))?.textured,
+    10_000,
+  );
+  check(loaded === true, "Earth's map is loaded and applied up close");
+  await sleep(300);
+  await page.screenshot({ path: resolve(outDir, 'textures-2-earth.png') });
+  const q0 = (await probe(page, 'bodySphere', 'earth')).quaternion;
+  await store(page, (g) => {
+    const w = g.world.getState();
+    w.setWarpIndex(4);
+    if (w.world.clock.paused) w.togglePause();
+  });
+  await sleep(600);
+  await store(page, (g) => g.world.getState().togglePause());
+  const q1 = (await probe(page, 'bodySphere', 'earth')).quaternion;
+  const turned = q0.some((v, i) => Math.abs(v - q1[i]) > 1e-3);
+  check(turned, 'Earth turns as the clock runs');
 }
 
 await smoke('Textures and sprint 8b', run);
