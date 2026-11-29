@@ -18,7 +18,7 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
     () =>
       Object.values(world.ships)
         .filter((s) => s.status === 'coasting')
-        .map((s) => ({ id: s.id, name: s.name, color: shipColor(s.seq) })),
+        .map((s) => ({ id: s.id, name: s.name, color: shipColor(world, s) })),
     // The world is mutated in place; `version` says when its ships may have changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [world, version],
@@ -26,7 +26,7 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
   // The reticle is in the active ship's colour (S7-7).
   const activeShipId = useView((s) => s.activeShipId);
   const active = activeShipId ? world.ships[activeShipId] : undefined;
-  const reticleColor = active ? shipColor(active.seq) : undefined;
+  const reticleColor = active ? shipColor(world, active) : undefined;
   // A stable ref: a new one each render would detach and reattach the container.
   const attachContainer = useCallback(
     (el: HTMLDivElement | null) => attachLabelContainer(registry, el),

@@ -1,4 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
+import { PLAYER_SHIP_COLOR } from '../../render/shipStyle';
 import type { FleetId } from '../../sim/fleet';
 import { resolveActiveShip, useView, type FleetsFilter } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
@@ -50,7 +51,14 @@ export function FleetsTab() {
       const g = fleetGroups(world, now, activeId, filter, visible);
       // While a ship is dragged, Unassigned is a drop target even when empty (S6-4).
       if (dragging && !g.some((x) => x.id === null)) {
-        g.push({ id: null, name: 'Unassigned', count: 0, alarmed: false, rows: [] });
+        g.push({
+          id: null,
+          name: 'Unassigned',
+          count: 0,
+          alarmed: false,
+          color: PLAYER_SHIP_COLOR,
+          rows: [],
+        });
       }
       return g;
     },

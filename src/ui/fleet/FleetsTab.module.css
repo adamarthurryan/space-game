@@ -51,6 +51,10 @@
   outline-offset: -2px;
 }
 
+.groupSwatch {
+  font-size: 9px;
+}
+
 .swatch {
   grid-row: 1 / 3;
   align-self: center;

@@ -139,6 +139,9 @@ export function FleetGroup({
         >
           {collapsed ? '▸' : '▾'}
         </button>
+        <span className={styles['groupSwatch']} style={{ color: group.color }} aria-hidden="true">
+          ●
+        </span>
         {renaming && group.id ? (
           <RenameField
             id={group.id}

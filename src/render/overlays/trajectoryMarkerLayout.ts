@@ -179,7 +179,7 @@ export function placeTrajectoryMarkers(
       shipId: g.shipId,
       pos: { x: g.world.x - fbWorld.x, y: g.world.y - fbWorld.y, z: g.world.z - fbWorld.z },
       text: `${getBody(world.system, g.bodyId).name} at entry`,
-      color: ship ? shipColor(ship.seq) : '',
+      color: ship ? shipColor(world, ship) : '',
       glyphClass: cls('glyph', 'encounter'),
     });
   }
@@ -207,7 +207,7 @@ export function placeTrajectoryMarkers(
       )) {
         items.push({ ...m, glyphClass: cls('glyph') });
       }
-      const color = shipColor(ship.seq);
+      const color = shipColor(world, ship);
       const nodes = nodesDrawn(view, id)
         ? nodeMarkers(world.system, ship, traj, frame.t, view.frameBodyId, active)
         : [];
@@ -237,7 +237,7 @@ export function placeTrajectoryMarkers(
   if (draft && draftShip && fb !== undefined && draft.nodes.length > 0) {
     const tFirst = draft.nodes[0]!.t;
     const traj = { segments: [...draft.segments], version: -1, key: '' };
-    const color = shipColor(draftShip.seq);
+    const color = shipColor(world, draftShip);
     for (const m of trajectoryMarkers(
       world.system,
       draft.shipId,
@@ -288,7 +288,7 @@ export function placeTrajectoryMarkers(
         shipId: ghost.shipId,
         screen: { x: ghost.x, y: ghost.y, pos: { x: r.x + off.x, y: r.y + off.y, z: r.z + off.z } },
         text: `T+${reg.fmtDuration(ghost.t - frame.t)} · ${reg.fmt(alt)}`,
-        color: shipColor(ship.seq),
+        color: shipColor(world, ship),
         glyphClass: cls('glyph', 'node', 'ghost'),
       });
     }

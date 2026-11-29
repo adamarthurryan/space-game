@@ -1,13 +1,15 @@
+import type { Ship } from '../sim/ship';
+import type { World } from '../sim/world';
+
 /**
- * How ships are drawn (decisions S3-18 and S3-20 in planning/sprint-3.md): a colour per ship
- * from an 8-colour palette chosen to differ from the body colours, by `seq % 8`.
+ * How ships are drawn (decisions S3-18 and S3-20 in planning/sprint-3.md): a ship takes its
+ * fleet's colour, and a ship in no fleet the player colour (S8b-11 in planning/sprint-8b.md).
  */
 
-/** Vivid colours, unlike the bodies' muted ones. */
-export const SHIP_PALETTE = [
+/** Vivid colours, unlike the bodies' muted ones: one per fleet, by `fleet.seq` (S8b-11). */
+export const FLEET_PALETTE = [
   '#3ddc84',
   '#ff4fd8',
-  '#00b8ff',
   '#ff8a1f',
   '#b6ff3b',
   '#ff4a5c',
@@ -15,15 +17,30 @@ export const SHIP_PALETTE = [
   '#1de9b6',
 ] as const;
 
+/** Every ship in no fleet (S8b-11). Not in FLEET_PALETTE, so the two never collide. */
+export const PLAYER_SHIP_COLOR = '#00b8ff';
+
+/** Reserved for ships the player doesn't control (S8b-12); nothing uses it yet. */
+export const OTHER_SHIP_COLOR = '#8a9099';
+
 /** Ship marker size, CSS px (S3-20). */
 export const SHIP_MARKER_PX = 7;
 /** How much a highlighted ship is lightened towards white (S3-18). */
 export const HIGHLIGHT_LIGHTEN = 0.35;
 
-/** The ship's CSS colour. */
-export function shipColor(seq: number): string {
-  const n = SHIP_PALETTE.length;
-  return SHIP_PALETTE[((seq % n) + n) % n]!;
+/** A fleet's CSS colour, by its creation number. */
+export function fleetColor(seq: number): string {
+  const n = FLEET_PALETTE.length;
+  return FLEET_PALETTE[((seq % n) + n) % n]!;
+}
+
+/** The ship's CSS colour: its fleet's, or the player colour (S8b-11, S8b-13). */
+export function shipColor(
+  world: Pick<World, 'fleets'>,
+  ship: Pick<Ship, 'fleetId'> | undefined,
+): string {
+  const fleet = ship?.fleetId ? world.fleets[ship.fleetId] : undefined;
+  return fleet ? fleetColor(fleet.seq) : PLAYER_SHIP_COLOR;
 }
 
 /** sRGB components in [0, 1] of a #rrggbb colour. */

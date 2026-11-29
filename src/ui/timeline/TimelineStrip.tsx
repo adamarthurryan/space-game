@@ -80,7 +80,7 @@ export function TimelineStrip() {
   );
   const scale: StripScale = stripScale(width);
   const selectedNodeId = selected?.kind === 'node' ? selected.id : null;
-  const colorOf = (id: string) => shipColor(world.ships[id]?.seq ?? 0);
+  const colorOf = (id: string) => shipColor(world, world.ships[id]);
   const { glyphs, overflow } = stripGlyphs(upcoming.events, scale, now, colorOf, selectedNodeId);
   // The open tool's draft nodes (S7-23): hollow, in the ship's colour, not interactive.
   const draftMarks = (draft?.result.ok ? draft.result.nodes : [])

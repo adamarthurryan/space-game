@@ -13,7 +13,7 @@ import { bodyStyle } from '../bodyStyle';
 import type { MapFrame } from '../mapFrame';
 import { createMarkerMaterial } from '../markerMaterial';
 import { toOriginRelativeInto } from '../precision';
-import { hexToRgb, SHIP_MARKER_PX, shipColor } from '../shipStyle';
+import { hexToRgb, PLAYER_SHIP_COLOR, SHIP_MARKER_PX, shipColor } from '../shipStyle';
 import type { MapLayer, ViewSnapshot } from '../stages';
 
 /** A flashing ship's marker pulses this many times a second, up to this much larger (S5b-11). */
@@ -23,6 +23,8 @@ const FLASH_GROW = 1.2;
 /** The ship markers: one THREE.Points, rebuilt when the set of drawn ships changes. */
 interface ShipPoints {
   ids: readonly ShipId[];
+  /** The ships' colours, joined: a fleet change rebuilds the markers (S8b-13). */
+  colorKey: string;
   points: Points<BufferGeometry, ShaderMaterial>;
   positions: Float32Array;
   sizes: Float32Array;
@@ -85,7 +87,11 @@ export class MarkerLayer implements MapLayer {
   /** Ship markers: rebuilt if the frame's ship set changed, then positioned like the bodies. */
   private updateShips(frame: MapFrame, flash: ViewSnapshot['flash']): void {
     const fs = frame.ships;
-    if (this.ships?.ids !== fs.ids) this.rebuildShips(fs.ids);
+    const colors = fs.ids.map((id) => this.colorOf(id));
+    const colorKey = colors.join();
+    if (this.ships?.ids !== fs.ids || this.ships.colorKey !== colorKey) {
+      this.rebuildShips(fs.ids, colors, colorKey);
+    }
     const sp = this.ships;
     if (!sp) return;
     toOriginRelativeInto(sp.positions, fs.world, frame.origin);
@@ -109,16 +115,19 @@ export class MarkerLayer implements MapLayer {
     this.world = world;
   }
 
-  private rebuildShips(ids: readonly ShipId[]): void {
+  private colorOf(id: ShipId): string {
+    return this.world ? shipColor(this.world, this.world.ships[id]) : PLAYER_SHIP_COLOR;
+  }
+
+  private rebuildShips(ids: readonly ShipId[], shipColors: string[], colorKey: string): void {
     this.disposeShips();
     const m = ids.length;
     const positions = new Float32Array(3 * m);
     const sizes = new Float32Array(m);
     const colors = new Float32Array(3 * m);
-    ids.forEach((id, k) => {
-      const seq = this.world?.ships[id]?.seq ?? k + 1;
+    ids.forEach((_id, k) => {
       // Linear, like the body colours through THREE.Color.
-      const c = new Color().setRGB(...hexToRgb(shipColor(seq)), 'srgb');
+      const c = new Color().setRGB(...hexToRgb(shipColors[k]!), 'srgb');
       colors.set([c.r, c.g, c.b], 3 * k);
     });
     const geometry = new BufferGeometry();
@@ -133,7 +142,7 @@ export class MarkerLayer implements MapLayer {
     // After the body markers, so ships draw on top of them.
     points.renderOrder = 1;
     this.scene.add(points);
-    this.ships = { ids, points, positions, sizes };
+    this.ships = { ids, colorKey, points, positions, sizes };
   }
 
   private disposeShips(): void {

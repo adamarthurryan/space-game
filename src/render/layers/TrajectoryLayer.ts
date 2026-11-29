@@ -61,6 +61,8 @@ interface SegmentLines {
 
 interface ShipLines {
   version: number;
+  /** The colour the lines were built in: a fleet change rebuilds them (S8b-13). */
+  color: string;
   segments: SegmentLines[];
   rgb: [number, number, number];
   highlight: [number, number, number];
@@ -146,7 +148,7 @@ export class TrajectoryLayer implements MapLayer {
       if (frame.shipHidden.has(id) || !trajectoryDrawn(view, id)) continue;
       const k = fs.indexOf[id];
       seen.add(id);
-      const lines = this.linesFor(id, ship.seq, traj);
+      const lines = this.linesFor(id, shipColor(world, ship), traj);
       const ref: MapObjectRef = { kind: 'ship', id };
       const active = view.activeShipId === id;
       const highlighted =
@@ -359,14 +361,16 @@ export class TrajectoryLayer implements MapLayer {
   }
 
   /** The ship's line objects, rebuilt if its trajectory changed. */
-  private linesFor(id: ShipId, seq: number, traj: Trajectory): ShipLines {
+  private linesFor(id: ShipId, color: string, traj: Trajectory): ShipLines {
     const cur = this.ships.get(id);
-    if (cur && cur.version === traj.version) return cur;
+    // A fleet change recolours the ship (S8b-13).
+    if (cur && cur.version === traj.version && cur.color === color) return cur;
     if (cur) this.drop(id);
     const world = this.world!;
-    const rgb = hexToRgb(shipColor(seq));
+    const rgb = hexToRgb(color);
     const lines: ShipLines = {
       version: traj.version,
+      color,
       rgb,
       highlight: highlightRgb(rgb),
       segments: traj.segments.map((seg, i) => ({

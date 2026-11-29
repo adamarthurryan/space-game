@@ -42,6 +42,8 @@ export interface FleetGroupData {
   count: number;
   /** A fleet alarm is set. */
   alarmed: boolean;
+  /** The group's ship colour (S8b-11): the fleet's, or the player colour for Unassigned. */
+  color: string;
   rows: ShipRowData[];
 }
 
@@ -82,7 +84,7 @@ export function shipRow(
   return {
     id: ship.id,
     name: ship.name,
-    color: shipColor(ship.seq),
+    color: shipColor(world, ship),
     design: registry.design(ship.designId)?.name ?? ship.designId,
     engine: engineKind(ship),
     soi: getBody(world.system, shipBodyAt(world, ship.id, now)).name,
@@ -134,6 +136,7 @@ export function fleetGroups(
       name: id === null ? 'Unassigned' : (world.fleets[id]?.name ?? id),
       count: ids.length,
       alarmed: id !== null && fleetAlarmed(world, id),
+      color: shipColor(world, { fleetId: id }),
       rows,
     });
   }

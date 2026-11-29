@@ -3,7 +3,7 @@ import type { World } from '../../sim/world';
 import { encounterGhosts, encounterShips, segmentGhosts } from '../encounterGhosts';
 import type { MapFrame } from '../mapFrame';
 import { createRing, disposeRing, placeRing, type Ring } from '../ringObject';
-import { hexToRgb, shipColor } from '../shipStyle';
+import { hexToRgb, PLAYER_SHIP_COLOR, shipColor } from '../shipStyle';
 import type { MapLayer, ViewSnapshot } from '../stages';
 import { trajectoryDrawn } from '../viewFilters';
 
@@ -60,8 +60,8 @@ export class EncounterGhostLayer implements MapLayer {
     }
     frame.encounters.forEach((g, i) => {
       const ring = this.ringAt(i);
-      const seq = world?.ships[g.shipId]?.seq ?? 1;
-      ring.material.color.copy(new Color().setRGB(...hexToRgb(shipColor(seq)), 'srgb'));
+      const color = world ? shipColor(world, world.ships[g.shipId]) : PLAYER_SHIP_COLOR;
+      ring.material.color.copy(new Color().setRGB(...hexToRgb(color), 'srgb'));
       placeRing(ring, frame, g.world, g.soiRadius);
     });
     for (let i = frame.encounters.length; i < this.rings.length; i++)

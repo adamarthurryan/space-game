@@ -40,7 +40,7 @@ export class BodyLayer implements MapLayer {
     this.group.add(new AmbientLight(0xffffff, AMBIENT_INTENSITY), this.light);
     this.meshes = frame.order.map((id) => {
       const body = getBody(system, id);
-      const { color } = bodyStyle(body);
+      const color = bodyStyle(body).surface.tint;
       const material =
         body.class === 'star'
           ? new MeshBasicMaterial({ color })

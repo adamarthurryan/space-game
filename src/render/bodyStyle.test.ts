@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SANDBOX_EPOCH_JD } from '../gen/scenario';
 import { generateRealSystem } from '../gen/realSystem';
 import { getBody, type Body } from '../sim/body';
-import { bodyStyle, MARKER_PX } from './bodyStyle';
+import { bodyStyle, CLASS_COLORS, MARKER_PX } from './bodyStyle';
 
 const sys = generateRealSystem(SANDBOX_EPOCH_JD);
 const HEX = /^#[0-9a-f]{6}$/;
@@ -16,11 +16,21 @@ describe('bodyStyle', () => {
     }
   });
 
-  it('uses the ID first, then the class', () => {
-    expect(bodyStyle(getBody(sys, 'mars')).color).toBe('#c1643e');
+  it('colours markers by class, with moons and dwarf planets alike (S8b-9)', () => {
+    const color = (id: string) => bodyStyle(getBody(sys, id)).color;
+    expect(color('mars')).toBe(CLASS_COLORS.planet);
+    expect(color('jupiter')).toBe(color('mars'));
+    expect(color('moon')).toBe(CLASS_COLORS.moon);
+    expect(color('pluto')).toBe(color('moon'));
+    expect(color('mars')).not.toBe(color('moon'));
+    expect(color('sun')).toBe('#fff4d6');
+  });
+
+  it('takes the surface tint from the ID first, then the class (S8b-10)', () => {
+    expect(bodyStyle(getBody(sys, 'mars')).surface.tint).toBe('#c1643e');
     const fictional: Body = { ...getBody(sys, 'mars'), id: 'kerbin' };
-    expect(bodyStyle(fictional).color).toMatch(HEX);
-    expect(bodyStyle(fictional).color).not.toBe('#c1643e');
+    expect(bodyStyle(fictional).surface.tint).toMatch(HEX);
+    expect(bodyStyle(fictional).surface.tint).not.toBe('#c1643e');
   });
 
   it('gives minor bodies the smaller marker', () => {

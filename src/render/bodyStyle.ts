@@ -1,21 +1,36 @@
 import type { Body, BodyClass } from '../sim/body';
 
 /**
- * How a body is drawn (decisions S2-6 and S2-7 in planning/sprint-2.md): one flat colour, and
- * the marker size used when its disc is too small to see.
+ * How a body is drawn. Its markers, orbit line, label and SOI ring take one colour per class
+ * (S8b-9 in planning/sprint-8b.md); its sphere takes its own surface colour (S8b-10).
  */
 export interface BodyStyle {
-  /** CSS colour. */
+  /** CSS colour of the marker, orbit line, label and SOI ring: one per class (S8b-9). */
   color: string;
   /** Marker diameter, CSS px. */
   markerPx: number;
+  surface: BodySurface;
+}
+
+/** The sphere's look (S8b-10). */
+export interface BodySurface {
+  /** CSS colour: the flat sphere before a texture loads, and a generic texture's tint. */
+  tint: string;
 }
 
 /** Marker diameters (S2-7). */
 export const MARKER_PX = { major: 6, minor: 4 } as const;
 
-/** The real system's bodies, by ID. */
-const COLORS_BY_ID: Readonly<Record<string, string>> = {
+/** One colour per class (S8b-9): muted, so ships' vivid colours stand out. */
+export const CLASS_COLORS: Readonly<Record<BodyClass, string>> = {
+  star: '#fff4d6',
+  planet: '#c8b48c',
+  'dwarf-planet': '#8e9aa8',
+  moon: '#8e9aa8',
+};
+
+/** The real system's bodies' surface colours, by ID. */
+const TINTS_BY_ID: Readonly<Record<string, string>> = {
   sun: '#fff4d6',
   mercury: '#9c9389',
   venus: '#e8d3a2',
@@ -36,8 +51,8 @@ const COLORS_BY_ID: Readonly<Record<string, string>> = {
   charon: '#9e9690',
 };
 
-/** Fallbacks by class, so a fictional system needs no entries. */
-const COLORS_BY_CLASS: Readonly<Record<BodyClass, string>> = {
+/** Surface fallbacks by class, so a fictional system needs no entries. */
+const TINTS_BY_CLASS: Readonly<Record<BodyClass, string>> = {
   star: '#fff4d6',
   planet: '#b0a89c',
   'dwarf-planet': '#bba996',
@@ -46,7 +61,8 @@ const COLORS_BY_CLASS: Readonly<Record<BodyClass, string>> = {
 
 export function bodyStyle(body: Body): BodyStyle {
   return {
-    color: COLORS_BY_ID[body.id] ?? COLORS_BY_CLASS[body.class],
+    color: CLASS_COLORS[body.class],
     markerPx: body.major ? MARKER_PX.major : MARKER_PX.minor,
+    surface: { tint: TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class] },
   };
 }

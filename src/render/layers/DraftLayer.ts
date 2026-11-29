@@ -63,12 +63,9 @@ export class DraftLayer implements MapLayer {
         this.geometriesFor = segments;
       }
       frameWorldInto(frame, fb, frameBodyWorld);
-      const seq = world.ships[draft.shipId]?.seq ?? 1;
-      const rgb = hexToRgb(shipColor(seq)).map((c) => c + (1 - c) * DRAFT_LIGHTEN) as [
-        number,
-        number,
-        number,
-      ];
+      const rgb = hexToRgb(shipColor(world, world.ships[draft.shipId])).map(
+        (c) => c + (1 - c) * DRAFT_LIGHTEN,
+      ) as [number, number, number];
       for (const p of draftPieces(segments, draft.nodes[0]!.t, frame.t)) {
         const piece = this.pieceAt(used++);
         const seg = segments[p.index]!;

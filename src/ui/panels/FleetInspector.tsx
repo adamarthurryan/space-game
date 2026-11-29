@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { fleetColor } from '../../render/shipStyle';
 import { fleetShips, type FleetId } from '../../sim/fleet';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
@@ -43,7 +44,12 @@ export function FleetInspector({ id }: { id: FleetId }) {
       {renaming ? (
         <RenameField id={id} initial={fleet.name} onDone={() => setRenaming(false)} />
       ) : (
-        <h3 className={styles['name']}>{fleet.name}</h3>
+        <h3 className={styles['name']}>
+          <span style={{ color: fleetColor(fleet.seq) }} aria-hidden="true">
+            ●
+          </span>{' '}
+          {fleet.name}
+        </h3>
       )}
       <p className={styles['subtitle']}>
         Fleet · {ships.length} {ships.length === 1 ? 'ship' : 'ships'}
