@@ -159,6 +159,20 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 **Done when:** a porkchop plot for Earth→Mars shows the known launch windows in the right years, and applying a cell produces a Mars encounter.
 
+## Sprint 8b — Body textures and small interface changes
+
+**Goal:** bodies that look like themselves up close, and four small interface fixes. It doesn't depend on sprint 8 and can be built before it.
+
+- Surface maps for the Sun, the planets and the major moons, plus small maps or a generic texture by type for the other moons. They are equirectangular WebP of about 10 MB in total (a target, not a hard limit), loaded only once a body's disc is big enough, and turned and spun from the IAU rotation elements. Earth and the Moon at 4k. Saturn's rings, Earth's clouds and night lights, and a limb glow or haze on every body with an atmosphere. This brings part of sprint 10's look-and-feel pass forward.
+- One colour for planets and another for moons and dwarf planets on markers, orbit lines, labels and SOI rings.
+- Ship colours by fleet: unfleeted ships share a player colour, and a grey is reserved for ships the player doesn't control.
+- A right-click on the timeline strip offers Warp to this time.
+- Held arrow keys orbit the camera like a drag, except in text fields and in the lists.
+
+- **Detailed plan:** [sprint-8b.md](sprint-8b.md) (decisions S8b-1 to S8b-20).
+
+**Done when:** every body shows a map when zoomed in, with Earth's continents placed right for the time of day, and the texture folder is about 10 MB. Ships in a fleet share its colour. Warp to this time stops the clock there. The arrow keys orbit the camera.
+
 ## Sprint 9 — Rendezvous and docking
 
 **Goal:** meet and dock with a ship or an asteroid.
