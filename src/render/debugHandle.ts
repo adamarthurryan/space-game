@@ -17,6 +17,11 @@ import { targetRelative } from '../sim/target';
 import { previewTool } from '../game/actions';
 import type { ToolParams } from '../planning/types';
 import { useWorld } from '../store/useWorld';
+import { usePorkchop } from '../store/porkchop';
+import { runningJobs } from '../store/jobs';
+import { cellTimes } from '../planning/porkchop';
+import { lambert } from '../orbital/lambert';
+import type { Vec3 } from '../math/vec3';
 import { controllerPose, type CameraController } from './camera/controller';
 import type { DraftLayer } from './layers/DraftLayer';
 import type { SoiLayer } from './layers/SoiLayer';
@@ -424,6 +429,43 @@ function createProbes() {
     inspectorTime() {
       const p = useView.getState().preview;
       return p?.t ?? useWorld.getState().world.clock.t;
+    },
+    /** Every Lambert solution, for the smoke test (S8-24). */
+    lambert(r1: Vec3, r2: Vec3, tof: number, mu: number, revs = 0) {
+      return lambert(mu, r1, r2, tof, { maxRevs: revs });
+    },
+    /** The porkchop job: progress, axes, the minimum cell, or null (S8-24). */
+    porkchop() {
+      const s = usePorkchop.getState().state;
+      if (!s) return null;
+      return {
+        progress: s.progress,
+        error: s.error ?? null,
+        case: s.spec?.case ?? null,
+        dep: s.spec?.dep ?? null,
+        tof: s.spec?.tof ?? null,
+        min: s.grid?.min ?? null,
+        minTimes: s.spec && s.grid?.min ? cellTimes(s.spec, s.grid.min.i, s.grid.min.j) : null,
+      };
+    },
+    /** Picks a porkchop cell, as a click on it does (S8-24). */
+    pickCell(i: number, j: number) {
+      const s = usePorkchop.getState().state;
+      const d = useView.getState().toolDraft;
+      if (!s?.spec || d?.params.tool !== 'porkchop') return false;
+      useView.getState().setToolParams({ ...d.params, pick: cellTimes(s.spec, i, j) });
+      return true;
+    },
+    /** The running and queued jobs (S8-24). */
+    jobs() {
+      return runningJobs();
+    },
+    /** The asteroids in the system: ID, name, major or minor (S8-24). */
+    asteroids() {
+      const sys = useWorld.getState().world.system;
+      return Object.values(sys.bodies)
+        .filter((b) => b.class === 'asteroid' || b.id === 'ceres')
+        .map((b) => ({ id: b.id, name: b.name, major: b.major }));
     },
     view: useView,
     world: useWorld,

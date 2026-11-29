@@ -43,6 +43,8 @@ import { emptyInfo, toolError, type PlannedNode, type ToolResult } from './types
 export const LAMBERT_PASSES = 8;
 /** The finite-difference step of the correction's Jacobian, km/s (1 mm/s). */
 const FD_STEP = 1e-6;
+/** The largest change of the burn in one correction pass, km/s (S8-9). */
+const MAX_STEP = 0.5;
 /** Step halvings tried before a pass gives up (S8-9). */
 const BACKTRACKS = 8;
 
@@ -157,8 +159,12 @@ function refine(
       J[1]![j] = (g.y - f.y) / FD_STEP;
       J[2]![j] = (g.z - f.z) / FD_STEP;
     }
-    const dx = ok ? newtonStep(J, [f.x, f.y, f.z]) : null;
-    if (!dx) break;
+    const raw = ok ? newtonStep(J, [f.x, f.y, f.z]) : null;
+    if (!raw) break;
+    // A trust region: the correction is a fine-tuning, so no pass moves the burn by more than
+    // MAX_STEP (the residual jumps where the path grazes another SOI).
+    const len = Math.hypot(raw[0]!, raw[1]!, raw[2]!);
+    const dx = len > MAX_STEP ? raw.map((x) => (x * MAX_STEP) / len) : raw;
     // Backtracking: halve the step until it improves the residual (the B-vector is nonlinear).
     let improved = false;
     for (let k = 0, s = 1; k < BACKTRACKS; k++, s /= 2) {
@@ -285,7 +291,20 @@ export function lambertTransfer(
       info.readouts.push({ key: 'Out of plane', value: Math.abs(burn.declination), unit: 'rad' });
     }
   }
+  // Over budget: the path spends only what is left, so it can't be corrected or captured.
+  const applied = appliedDv(world, shipId, departure);
+  if (applied !== null && applied < dvNorm(departure) - 1e-9) {
+    info.warnings.push(
+      `Not enough Δv: the departure needs ${(dvNorm(departure) * 1000).toFixed(0)} m/s, and ${(applied * 1000).toFixed(0)} m/s is left`,
+    );
+    info.readouts.push(
+      { key: 'Departure', value: departure.t, unit: 'date' },
+      { key: 'Δv departure', value: dvNorm(departure), unit: 'km/s' },
+    );
+    return { ok: true, nodes: [departure], info };
+  }
   const tol = Math.max(1, 1e-6 * norm(aim));
+  const unrefined = departure;
   const fit = refine(departure, aimResidual(world, shipId, C, tArr, aim), tol);
   departure = fit.node;
   let encountered = false;
@@ -298,6 +317,12 @@ export function lambertTransfer(
       departure = enc.node;
       encountered = true;
     }
+  }
+  // A correction that more than doubles the burn has wandered off: keep the Lambert burn.
+  if (dvNorm(departure) > 2 * dvNorm(unrefined)) {
+    departure = unrefined;
+    encountered = false;
+    info.warnings.push('The correction on the patched-conic path did not converge');
   }
   const hit = impactBefore(world, shipId, departure, tArr);
   if (hit) info.warnings.push(`The transfer hits ${hit} before the arrival`);
@@ -342,6 +367,13 @@ export function lambertTransfer(
     unit: 'km/s',
   });
   return { ok: true, nodes, info };
+}
+
+/** The Δv the path applies at the departure node (less than asked when over budget), or null. */
+function appliedDv(world: World, shipId: ShipId, node: PlannedNode): number | null {
+  const path = pathWith(world, shipId, [node]);
+  const seg = path.find((s) => s.endEvent === 'maneuver' && s.endNodeId === draftNodeId(0));
+  return seg?.dvApplied ?? null;
 }
 
 /** The body the path through the departure hits before tArr, or null. */

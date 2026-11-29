@@ -36,6 +36,17 @@ export type ToolParams =
   | { tool: 'bi-elliptic'; altitude: number; apoapsis: number; when: When; circularise: boolean }
   | { tool: 'return-from-moon'; periapsis: number; capture: boolean }
   | {
+      tool: 'porkchop';
+      depFrom: number;
+      depTo: number;
+      tofMin: number;
+      tofMax: number;
+      capture: boolean;
+      periapsis: number;
+      /** The chosen cell's times, or null before one is picked (S8-17). */
+      pick: { tDep: number; tArr: number } | null;
+    }
+  | {
       tool: 'intercept';
       tDep: number;
       tArr: number;

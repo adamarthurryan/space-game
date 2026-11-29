@@ -40,6 +40,16 @@ const PARAMS: Record<string, ToolParams> = {
     circularise: true,
   },
   'return-from-moon': { tool: 'return-from-moon', periapsis: 300, capture: false },
+  porkchop: {
+    tool: 'porkchop',
+    depFrom: 3600,
+    depTo: 3600 + 30 * 86_400,
+    tofMin: 86_400,
+    tofMax: 6 * 86_400,
+    capture: true,
+    periapsis: 300,
+    pick: { tDep: 7200, tArr: 7200 + 4 * 86_400 },
+  },
   intercept: {
     tool: 'intercept',
     tDep: 7200,
@@ -72,6 +82,7 @@ describe('runTool (S7-11)', () => {
       'match-planes',
       'hohmann',
       'intercept',
+      'porkchop',
     ]);
   });
 

@@ -18,6 +18,7 @@ import {
   type WhenKey,
 } from './toolFields';
 import { nodeLine, readoutLines } from './toolText';
+import { PorkchopPanel } from './PorkchopPanel';
 
 const ok = () => null;
 
@@ -162,6 +163,10 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
             Circularise at the end
           </label>
         </>
+      );
+    case 'porkchop':
+      return (
+        <PorkchopPanel shipId={useView.getState().toolDraft!.shipId} params={params} set={set} />
       );
     case 'return-from-moon':
       return (
@@ -349,6 +354,8 @@ export function ToolPanel({ shipId }: { shipId: string }) {
     setToolParams(p);
   };
   const r = preview?.params === draft.params ? preview.result : null;
+  // A porkchop has no nodes until a cell is picked (S8-17).
+  const canApply = !!r?.ok && r.nodes.length > 0;
 
   const apply = () => {
     const res = useWorld.getState().applyTool(shipId, draft.params);
@@ -363,7 +370,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
       e.stopPropagation();
       e.preventDefault();
       closeTool();
-    } else if (e.key === 'Enter' && !inField && r?.ok) {
+    } else if (e.key === 'Enter' && !inField && canApply) {
       e.preventDefault();
       apply();
     }
@@ -393,7 +400,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
       </div>
       {!r ? (
         <p className={styles['dim']}>Computing…</p>
-      ) : !r.ok ? (
+      ) : r.ok && r.nodes.length === 0 ? null : !r.ok ? (
         <p className={styles['error']} role="alert">
           {r.error}
         </p>
@@ -445,7 +452,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
         <button
           type="button"
           className={styles['action']}
-          disabled={!r?.ok}
+          disabled={!canApply}
           onClick={apply}
           title="Add the nodes to the plan (Enter)"
         >

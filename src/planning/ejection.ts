@@ -94,7 +94,9 @@ export function ejectionBurn(
     };
   }
   const step = period / 72;
-  let best: EjectionBurn | null = null;
+  // Each orbit has two burn points; the cheaper kind recurs every orbit. Take the cheapest kind,
+  // then the passage nearest the departure.
+  const found: EjectionBurn[] = [];
   let tPrev = lo;
   let gPrev = g(lo);
   for (let t = lo + step; t <= hi + 1e-9; t += step) {
@@ -105,12 +107,53 @@ export function ejectionBurn(
       const pre = at(tb)!;
       const vp = hyperbolaVelocity(mu, pre.r, vInf);
       // The branch where the ship already moves towards v∞, not against it.
-      if (dot(vp, pre.v) > 0 && (best === null || Math.abs(tb - want) < Math.abs(best.t - want))) {
-        best = { t: tb, dv: sub(vp, pre.v), pre, declination };
-      }
+      if (dot(vp, pre.v) > 0) found.push({ t: tb, dv: sub(vp, pre.v), pre, declination });
     }
     tPrev = t;
     gPrev = gCur;
   }
+  const cheapest = Math.min(...found.map((b) => norm(b.dv)));
+  let best: EjectionBurn | null = null;
+  for (const b of found) {
+    if (norm(b.dv) > cheapest * 1.02 + 1e-6) continue;
+    if (!best || Math.abs(b.t - want) < Math.abs(best.t - want)) best = b;
+  }
   return best ?? { error: `No burn point on the parking orbit before the departure` };
+}
+
+/**
+ * The ejection's Δv from a circular parking orbit (radius rp, speed vPark, unit normal n) to v∞,
+ * in closed form: the cheaper of the two burn points where the radius makes the asymptote angle
+ * with v̂∞ (S8-6). Away from the parking plane the departure hyperbola's plane tilts, so the
+ * burn turns the velocity as well: the porkchop shows that cost. Null beyond the limit.
+ */
+export function ejectionCost(
+  mu: number,
+  rp: number,
+  vPark: number,
+  n: Vec3,
+  vInf: Vec3,
+): number | null {
+  const vInfN = norm(vInf);
+  const vHat = scale(vInf, 1 / vInfN);
+  const sd = dot(vHat, n);
+  const cd = Math.sqrt(Math.max(0, 1 - sd * sd));
+  const e = 1 + (rp * vInfN * vInfN) / mu;
+  // r̂ = cos θ â + sin θ b̂ in the plane, â along v̂∞'s projection: r̂·v̂∞ = cos θ cos δ = −1/e.
+  const c = -1 / (e * cd);
+  if (!(Math.abs(c) <= 1) || !(cd > 0)) return null;
+  const a = unit(sub(vHat, scale(n, sd)));
+  const b = cross(n, a);
+  const vp = Math.sqrt(vInfN * vInfN + (2 * mu) / rp);
+  let best: number | null = null;
+  for (const sign of [1, -1]) {
+    const s = sign * Math.sqrt(1 - c * c);
+    const r = { x: c * a.x + s * b.x, y: c * a.y + s * b.y, z: c * a.z + s * b.z };
+    const u = unit(sub(vHat, scale(r, dot(vHat, r))));
+    const t = cross(n, r);
+    if (dot(u, t) <= 0) continue;
+    const dv = norm(sub(scale(u, vp), scale(t, vPark)));
+    if (best === null || dv < best) best = dv;
+  }
+  return best;
 }

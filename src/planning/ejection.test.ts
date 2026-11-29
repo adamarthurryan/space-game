@@ -3,7 +3,7 @@ import { add, dot, norm, scale, vec3 } from '../math/vec3';
 import { propagate } from '../orbital/propagate';
 import { MU_PLANET, PLANET_RADIUS } from '../sim/testSystem';
 import { unit } from './burn';
-import { ejectionBurn, maxDeclination } from './ejection';
+import { ejectionBurn, ejectionCost, maxDeclination } from './ejection';
 import { planStart } from './path';
 import { circular, planningWorld } from './testKit';
 
@@ -49,5 +49,33 @@ describe('ejection burns (S8-6)', () => {
     expect(ejectionBurn(w, segs, 'planet', vec3(0, 3, 0), 3600, 1)).toMatchObject({
       error: /Too soon/,
     });
+  });
+
+  it('ejectionCost: tangential in plane, dearer out of it, none beyond the limit', () => {
+    const vp = Math.sqrt(MU_PLANET / RP);
+    const n = vec3(0, 0, 1);
+    const inPlane = ejectionCost(MU_PLANET, RP, vp, n, vec3(0, 3, 0))!;
+    expect(inPlane).toBeCloseTo(Math.sqrt(9 + (2 * MU_PLANET) / RP) - vp, 9);
+    const lim = maxDeclination(MU_PLANET, RP, 3);
+    const tilted = (d: number) => vec3(0, 3 * Math.cos(d), 3 * Math.sin(d));
+    let last = inPlane;
+    for (const f of [0.25, 0.5, 0.75, 0.95]) {
+      const c = ejectionCost(MU_PLANET, RP, vp, n, tilted(lim * f))!;
+      expect(c).toBeGreaterThan(last);
+      last = c;
+    }
+    expect(ejectionCost(MU_PLANET, RP, vp, n, tilted(lim * 1.05))).toBeNull();
+    // It agrees with the burn ejectionBurn finds on the path.
+    const w = planningWorld([circular(300)]);
+    const b = ejectionBurn(
+      w,
+      planStart(w, 'ship-1').segments,
+      'planet',
+      tilted(lim * 0.5),
+      20 * 86_400,
+      1,
+    );
+    if ('error' in b) throw new Error(b.error);
+    expect(norm(b.dv)).toBeCloseTo(ejectionCost(MU_PLANET, RP, vp, n, tilted(lim * 0.5))!, 6);
   });
 });

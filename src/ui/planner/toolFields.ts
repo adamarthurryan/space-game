@@ -11,6 +11,7 @@ import { contextAt, isError, shipStart } from '../../planning/context';
 import { startSegment } from '../../planning/path';
 import { defaultArrivalAltitude } from '../../planning/aim';
 import { cheapestTof } from '../../planning/lambertTransfer';
+import { defaultPorkchopParams } from '../../planning/porkchop';
 import { hohmannWindow } from '../../planning/transfer';
 import type { ToolId, ToolParams, When } from '../../planning/types';
 import type { ShipId } from '../../sim/ship';
@@ -29,6 +30,7 @@ export const TOOL_NAMES: Readonly<Record<ToolId, string>> = {
   intercept: 'Intercept at time',
   'bi-elliptic': 'Bi-elliptic',
   'return-from-moon': 'Return from moon',
+  porkchop: 'Porkchop planner',
 };
 
 /** The menu's groups (S7-21); later tools are not listed until they exist. */
@@ -38,7 +40,10 @@ export const TOOL_GROUPS: readonly { name: 'Orbit' | 'Plane' | 'Transfer'; tools
     tools: ['change-pe', 'change-ap', 'circularise', 'change-inclination', 'change-lan'],
   },
   { name: 'Plane', tools: ['match-planes'] },
-  { name: 'Transfer', tools: ['hohmann', 'intercept', 'bi-elliptic', 'return-from-moon'] },
+  {
+    name: 'Transfer',
+    tools: ['hohmann', 'intercept', 'porkchop', 'bi-elliptic', 'return-from-moon'],
+  },
 ];
 
 export const NEEDS_TARGET_TEXT = 'Needs a target: right-click a body or ship, or press T';
@@ -182,6 +187,8 @@ export function defaultParams(world: World, shipId: ShipId, tool: ToolId): ToolP
         circularise: true,
       };
     }
+    case 'porkchop':
+      return defaultPorkchopParams(world, shipId);
     case 'return-from-moon': {
       const planet = moonPlanet(world, shipId);
       return { tool, periapsis: planet ? defaultArrivalAltitude(planet) : 300, capture: false };

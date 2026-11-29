@@ -27,11 +27,11 @@ export type Post = (m: FromWorker, transfer?: Transferable[]) => void;
 export function transferables(x: unknown): Transferable[] {
   if (!x || typeof x !== 'object') return [];
   if (ArrayBuffer.isView(x)) return x.buffer instanceof ArrayBuffer ? [x.buffer] : [];
-  const out: Transferable[] = [];
+  const out = new Set<Transferable>();
   for (const v of Object.values(x)) {
-    if (ArrayBuffer.isView(v) && v.buffer instanceof ArrayBuffer) out.push(v.buffer);
+    if (ArrayBuffer.isView(v) && v.buffer instanceof ArrayBuffer) out.add(v.buffer);
   }
-  return out;
+  return [...out];
 }
 
 /** Yields to the event loop, so a cancel message can arrive between chunks. */

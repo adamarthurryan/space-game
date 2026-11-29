@@ -11,7 +11,9 @@ import { matchPlanes } from './plane';
 import { lambertTransfer } from './lambertTransfer';
 import { biEllipticTool } from './biElliptic';
 import { hohmannToTarget, returnFromMoon } from './transfer';
-import type { ToolId, ToolParams, ToolResult } from './types';
+import { isError } from './context';
+import { porkchopSpec } from './porkchop';
+import { emptyInfo, toolError, type ToolId, type ToolParams, type ToolResult } from './types';
 
 export function runTool(world: World, shipId: ShipId, params: ToolParams): ToolResult {
   switch (params.tool) {
@@ -35,6 +37,20 @@ export function runTool(world: World, shipId: ShipId, params: ToolParams): ToolR
       return biEllipticTool(world, shipId, params);
     case 'return-from-moon':
       return returnFromMoon(world, shipId, params);
+    case 'porkchop': {
+      // No nodes until a cell is picked; then the refined Lambert transfer at that cell (S8-17).
+      if (params.pick) {
+        return lambertTransfer(world, shipId, {
+          ...params.pick,
+          revs: 0,
+          branch: 'left',
+          capture: params.capture,
+          periapsis: params.periapsis,
+        });
+      }
+      const spec = porkchopSpec(world, shipId, params);
+      return isError(spec) ? toolError(spec.error) : { ok: true, nodes: [], info: emptyInfo() };
+    }
     default: {
       const never: never = params;
       return never;
@@ -54,6 +70,7 @@ export const NEEDS_TARGET: Readonly<Record<ToolId, boolean>> = {
   intercept: true,
   'bi-elliptic': false,
   'return-from-moon': false,
+  porkchop: true,
 };
 
 export const TOOL_IDS = Object.keys(NEEDS_TARGET) as ToolId[];
