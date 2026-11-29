@@ -4,7 +4,7 @@ This expands [sprint 8](milestone-1-sprints.md#sprint-8--lambert-transfers-and-t
 
 **Status:** planned.
 
-**Goal:** interplanetary transfers. By the end of the sprint, `orbital/lambert.ts` solves Lambert's problem (Izzo's algorithm, with multiple revolutions). Plan ▾ gains four tools: **Intercept at time** (Lambert, with a departure and an arrival time), **Porkchop planner** (an inline panel with a Δv plot over departure date and time of flight, worked out in a Web Worker), **Bi-elliptic**, and **Return from moon**. Lambert transfers handle both of Hohmann's cases: a target orbiting the same body, and an **ejection** from a parking orbit to a target orbiting the parent's parent (LEO → Mars). They aim at a chosen **capture periapsis**, not at the target's centre, so the arrival is a real encounter (this settles the refinement decision 254 left open). A **job worker** (`store/jobs.ts`, `store/jobWorker.ts`) runs named pure functions in chunks, with progress and cancellation. About **30 real asteroids** join the real system as `class: 'asteroid'`, as transfer and (from sprint 9) rendezvous targets.
+**Goal:** interplanetary transfers. By the end of the sprint, `orbital/lambert.ts` solves Lambert's problem (Izzo's algorithm, with multiple revolutions). Plan ▾ gains four tools: **Intercept at time** (Lambert, with a departure and an arrival time), **Porkchop planner** (an inline panel with a Δv plot over departure date and time of flight, worked out in a Web Worker), **Bi-elliptic**, and **Return from moon**. Lambert transfers handle both of Hohmann's cases: a target orbiting the same body, and an **ejection** from a parking orbit to a target orbiting the parent's parent (LEO → Mars). They aim at a chosen **arrival periapsis**, not at the target's centre, so the arrival is a real encounter. **Hohmann to target gets the same option**, so its transfers no longer hit the body (this settles the refinement decision 254 left open). A **job worker** (`store/jobs.ts`, `store/jobWorker.ts`) runs named pure functions in chunks, with progress and cancellation. About **30 real asteroids** join the real system as `class: 'asteroid'`, as transfer and (from sprint 9) rendezvous targets.
 
 **Removed from the sprint and from the design: Lagrange points.** The user's decision (S8-1): with patched conics, an object "at an L-point" doesn't behave like one, so L-points would be arbitrary and misleading. `orbital/lagrange.ts`, the Lagrange-points layer, Transfer to L-point, and stations at L-points are dropped, and this sprint updates the docs to match.
 
@@ -17,7 +17,8 @@ The user's answers, asked before the plan was written:
 1. **The porkchop UI:** an **inline tool panel** in the Plan section, like the other tools, not a dialog or a floating window (S8-17).
 2. **Lambert cases and the cell Δv:** the same two cases as Hohmann (same parent, and ejection to the parent's parent). A cell's value is the Δv the ship would really spend: the **ejection burn from the actual parking orbit** (or the departure burn on the ship's path), plus the **capture burn** into a circular orbit at a chosen altitude (or a velocity match for a ship or minor-body target), which can be switched off (S8-8, S8-15).
 3. **Lagrange points:** **omitted**, from this sprint and from the design: they would mislead under patched conics. The docs are updated (S8-1).
-4. **The asteroid sample:** about **30 curated asteroids**, fetched from JPL's Small-Body Database by a script like the Horizons fetcher. The build will need `ssd-api.jpl.nasa.gov` allowed in the environment's network settings (S8-20).
+4. **The asteroid sample:** about **30 curated asteroids**, fetched from JPL's Small-Body Database by a script like the Horizons fetcher. `ssd-api.jpl.nasa.gov` is now allowed in the environment's network settings and answers; `ssd.jpl.nasa.gov` (the Horizons API, for test 33's fixture) is still refused (S8-20).
+5. **Hohmann's periapsis:** the user's request: Hohmann to target gains an **Arrival Pe** option, so its transfers aim for a periapsis above the surface instead of the target's centre (S8-14).
 
 ## Decisions made for this sprint
 
@@ -38,10 +39,10 @@ The user's answers, asked before the plan was written:
 
 | #    | Topic                     | Decision |
 | ---- | ------------------------- | -------- |
-| S8-4 | One function              | `planning/lambertTransfer.ts`: **`lambertTransfer(world, shipId, p: { tDep; tArr; revs; branch; capture; captureAltitude })`** is the one implementation behind Intercept at time and the porkchop's chosen cell. Like Hohmann (decision 238), the case is decided at the plan start: **same parent** (the target is in the SOI the ship's path is in at `tDep`) or **ejection** (the target orbits that body's parent); anything else is refused with Hohmann's texts. The ship must be **coasting**, with a closed orbit at the plan start for the ejection case (a hyperbolic path is fine for the same-parent case: it departs from wherever the path is at `tDep`). Near-circular is **not** required, unlike Hohmann: the Lambert arc starts from the actual state. |
+| S8-4 | One function              | `planning/lambertTransfer.ts`: **`lambertTransfer(world, shipId, p: { tDep; tArr; revs; branch; capture; periapsis })`** is the one implementation behind Intercept at time and the porkchop's chosen cell. Like Hohmann (decision 238), the case is decided at the plan start: **same parent** (the target is in the SOI the ship's path is in at `tDep`) or **ejection** (the target orbits that body's parent); anything else is refused with Hohmann's texts. The ship must be **coasting**, with a closed orbit at the plan start for the ejection case (a hyperbolic path is fine for the same-parent case: it departs from wherever the path is at `tDep`). Near-circular is **not** required, unlike Hohmann: the Lambert arc starts from the actual state. |
 | S8-5 | Same parent               | Departure: the ship's state on the path at `tDep` (`stateOnPath`). Lambert from `r_ship(tDep)` to the **aim point** (S8-7) at `tArr`, in the parent's frame; the departure burn is `v1 − v_ship(tDep)`. Its vector goes through `toPlannedNode` (decision 236), so execution reproduces it. Then refined on the path (S8-9). |
 | S8-6 | Ejection                  | The Lambert arc is solved **between the parent bodies' positions** in the central frame (Earth at `tDep` → the aim point at `tArr`), giving `v∞ = v1 − v_parent(tDep)`. The burn goes on the parking orbit **at periapsis of the departure hyperbola**: the hyperbola's eccentricity is `e = 1 + r_p·v∞²/μ` (`r_p` = the parking radius at the burn), and its periapsis direction makes the asymptote angle `ν∞ = acos(−1/e)` with `v̂∞`, so the burn points are where the parking orbit meets the cone of half-angle `ν∞` around `v̂∞`. **v∞ out of the parking plane:** with declination `δ` of `v̂∞` against the parking plane, the cone meets the orbit at two points when `|δ| ≤ π − ν∞` (about 30° for LEO → Mars). The tool takes the one whose passage, minus the hyperbola's time to the SOI radius (`ejection().tToSoi`, from sprint 7), is nearest before `tDep`. Beyond that limit it **refuses** ("The departure is 41° out of your orbit's plane: change inclination first, or pick another departure") instead of adding a costly plane change to the burn. The burn's vector is the hyperbola's periapsis velocity (in the plane of `r̂_b` and `v̂∞`, speed `√(v∞² + 2μ/r_p)`) minus the parking velocity: tangential when `δ = 0`, with a small normal part otherwise. |
-| S8-7 | The aim point             | Decision 254's "later refinement". **Body target with an SOI** (a planet, a moon, a major asteroid): aim at an offset from its centre, so the arrival hyperbola has periapsis altitude `captureAltitude` (default 300 km, or 100 km above the atmosphere if that is higher): the impact parameter `b = r_p·√(1 + 2μ_t/(r_p·v∞,arr²))`, offset perpendicular to `v∞,arr` along `ĥ_transfer × v̂∞,arr`, so the arrival is **prograde in the transfer's plane**. `v∞,arr` comes from a first Lambert solve to the centre; one fixed-point pass re-solves to the offset point. **Ship target and minor body (no SOI):** aim at its position at `tArr`. |
+| S8-7 | The aim point             | Decision 254's "later refinement". **Body target with an SOI** (a planet, a moon, a major asteroid): aim at an offset from its centre, so the arrival hyperbola has periapsis altitude `periapsis` (default 300 km, or 100 km above the atmosphere if that is higher): the impact parameter `b = r_p·√(1 + 2μ_t/(r_p·v∞,arr²))`, offset perpendicular to `v∞,arr` along `ĥ_transfer × v̂∞,arr`, so the arrival is **prograde in the transfer's plane**. `v∞,arr` comes from a first Lambert solve to the centre; one fixed-point pass re-solves to the offset point. **Ship target and minor body (no SOI):** aim at its position at `tArr`. |
 | S8-8 | Arrival                   | With **Capture** on (the default): **body target with an SOI**, a node at the encounter's periapsis on the refined path circularising there (sprint 7's `captureNode`, now usually finding an encounter); **ship target or minor body**, a node at `tArr` **matching its velocity** (`v_target(tArr) − v_path(tArr)`), so the ship arrives at rest next to it. Capture off: only the departure node. The panel shows the arrival `v∞` (body) or the relative speed (ship, minor body) either way. |
 | S8-9 | Refinement on the path    | The Lambert arc is a single conic; the real path is patched (the ejection hyperbola's finite SOI, the parent moving during the escape). **Differential correction:** keep the burn time, and adjust the burn's three local components with Newton's method on a **3 × 3 finite-difference Jacobian** (steps of 1 mm/s), so that the path's post-exit (ejection) or post-burn (same parent) conic reaches the aim point at `tArr`. The miss is measured on that conic **propagated to `tArr` ignoring the target's SOI**, in the central frame, so the residual is smooth. At most `LAMBERT_PASSES = 6` passes; it stops when the miss is under `max(1 km, 1e-6·r2)`. Not converging is not an error: the result is kept, and a warning gives the remaining miss ("Misses the aim point by 12 400 km: capture may not be possible"). Each pass runs `pathWith` (decision 251), which is never stored. |
 | S8-10 | Readouts                 | Departure date and "in …"; arrival date; time of flight; departure Δv; `C3 = v∞²` (ejection); arrival `v∞` or relative speed; capture Δv; total Δv; the encounter periapsis (as Hohmann); the path's remaining miss; for a multi-rev solution, `M` and the branch. Warnings as Hohmann's, plus S8-6's and S8-9's. |
@@ -50,18 +51,18 @@ The user's answers, asked before the plan was written:
 
 | #     | Tool                  | Decision |
 | ----- | --------------------- | -------- |
-| S8-11 | Intercept at time     | `ToolParams` `{ tool: 'intercept'; tDep: number; tArr: number; revs: number; branch: 'left' \| 'right'; capture: boolean; captureAltitude: number }`. Needs a target. Fields: **Depart** (a time from now, `QuantityField` duration, default the Hohmann window's departure if there is one before the prediction's end, else `MIN_NODE_LEAD` plus one parking period), **Time of flight** (default the Hohmann time of flight), **Revolutions** (0–3, choices without a solution disabled, showing their minimum time of flight), **Branch** (only for `M ≥ 1`), **Capture** and **Capture altitude**. Runs `lambertTransfer`. |
+| S8-11 | Intercept at time     | `ToolParams` `{ tool: 'intercept'; tDep: number; tArr: number; revs: number; branch: 'left' \| 'right'; capture: boolean; periapsis: number }`. Needs a target. Fields: **Depart** (a time from now, `QuantityField` duration, default the Hohmann window's departure if there is one before the prediction's end, else `MIN_NODE_LEAD` plus one parking period), **Time of flight** (default the Hohmann time of flight), **Revolutions** (0–3, choices without a solution disabled, showing their minimum time of flight), **Branch** (only for `M ≥ 1`), **Capture** and **Arrival Pe**. Runs `lambertTransfer`. |
 | S8-12 | Bi-elliptic           | `planning/biElliptic.ts` for the math (`biElliptic(μ, r1, r2, rb)` → `{ dv1, dv2, dv3, tof }`), the tool in `basic.ts`'s style. `{ tool: 'bi-elliptic'; altitude: number; apoapsis: number; when: When; circularise: boolean }`. No target. From a **near-circular** orbit (`e < HOHMANN_MAX_E`, the same refusal text): burn 1 at *When* (*next Pe*, *next Ap* or *after a time*; default *after* `MIN_NODE_LEAD`) raises the apoapsis to `apoapsis`; burn 2 at that apoapsis moves the periapsis to `altitude`; burn 3 at that periapsis circularises (with **Circularise**, on by default). Burns 2 and 3 are placed on the path through the earlier draft nodes (`pathWith`), so they follow the real path. Refused when the intermediate apoapsis is outside the SOI ("The intermediate apoapsis would leave Earth's SOI"), or below both the start and the final radius. The readouts give the total Δv **and the Hohmann total for the same change**, so the player sees which is cheaper (bi-elliptic only wins above `r2/r1 ≈ 11.94`). |
 | S8-13 | Return from moon      | In `transfer.ts`. `{ tool: 'return-from-moon'; periapsis: number; capture: boolean }`. No target: the destination is the moon's parent. The ship must orbit a **moon** (a body whose parent isn't the root) on a closed, near-circular orbit; otherwise "Return from moon needs an orbit around a moon". The departure is a Hohmann from the moon's orbit radius down to `R_parent + periapsis` (default 300 km above Earth, or 100 km above the atmosphere if higher): `v∞` is the difference between the transfer's apoapsis speed and the moon's speed, **retrograde** relative to the moon, and the ejection burn is placed as in S8-6 (the asymptote anti-parallel to the moon's velocity: always in-plane for an equatorial lunar orbit, and the S8-6 refusal otherwise). There's **no window**: the first suitable passage after the plan start. The magnitude is refined by sprint 7's secant on the **post-exit periapsis** (`EJECTION_PASSES`), not by S8-9. With **Capture** (off by default), a node circularises at that periapsis. Readouts: the periapsis reached, the time to it, the ejection Δv. |
-| S8-14 | Hohmann and minor bodies | Hohmann to target gains S8-8's arrival for targets without an SOI: for a minor body, the capture is a velocity match at `tDep + tof` (as for a ship), not "No encounter". Hohmann's aim stays at the target's centre (decision 254 stands for Hohmann; Lambert is the tool that aims). |
+| S8-14 | Hohmann's arrival periapsis | The user's request; **revises decision 254**. `ToolParams` `{ tool: 'hohmann'; capture: boolean; periapsis: number }`. For a **body target with an SOI**, Hohmann now aims for an encounter periapsis of `periapsis` (an **Arrival Pe** field, default `defaultCaptureAltitude`, S8-4's interface), with or without Capture, so a flyby is also safe. **The aim:** S8-7's impact parameter `b` from the Hohmann arrival `v∞`; since that `v∞` is along-track, the offset perpendicular to it in the transfer plane is **radial**, so the transfer's far apsis is aimed at `r2 ± b`, on the side S8-7's rule gives (prograde arrival). **Refinement:** sprint 7's secant on the burn magnitude (`EJECTION_PASSES`, used now in both cases a and b) changes its residual: until the path enters the target's SOI, the far apsis minus `r2 ± b` (as now); once it does, the **signed encounter periapsis** (+ for prograde about the target, − for retrograde, so the residual stays smooth through zero) minus `periapsis`. The window and the departure time are unchanged. If the passes end without reaching the requested periapsis within 10 km, the result is kept with a warning ("Encounter Pe 142 km, not 300 km: adjust the departure"); a path that still impacts keeps sprint 7's warning. Capture at the encounter periapsis is as before (decision 239), and now usually found. **Targets without an SOI** (ship, minor body): no Arrival Pe field; for a minor body, the capture is a velocity match at `tDep + tof` (S8-8), as for a ship, instead of "No encounter". |
 
 ### The porkchop planner
 
 | #     | Topic                  | Decision |
 | ----- | ---------------------- | -------- |
-| S8-15 | The grid               | `planning/porkchop.ts`. `ToolParams` `{ tool: 'porkchop'; depFrom; depTo; tofMin; tofMax; capture; captureAltitude; pick: { tDep; tArr } \| null }`. **`porkchopSpec(world, shipId, params)`** (main thread) reduces the world to plain data the worker needs: the case, μ of the central body, the **mover** (the ship's path segments for the same-parent case, or the parent body's mean elements and its chain up to the central body for ejection), the **target** (its mean elements, or a ship's trajectory segments), the parking orbit (radius, speed, plane normal) for ejection, the target's μ and radius for capture, and the axes. **`porkchopRows(spec, i0, i1)`** (pure, run in the worker) fills rows of a `Float32Array` grid of **96 departure × 64 time-of-flight cells**, `M = 0`, prograde. **Cell value:** departure Δv (same parent: `|v1 − v_ship|`; ejection: `√(v∞² + 2μ/r_p) − v_park`, no refinement) plus arrival Δv (body with SOI: `√(v∞,arr² + 2μ_t/r_c) − √(μ_t/r_c)`; ship or minor body: `|v_t − v2|`; capture off: 0). Cells that have no solution, are past the trajectory's end, or for ejection have `|δ|` beyond S8-6's limit are **NaN**, and drawn hatched with the reason on hover. A second `Uint8Array` gives each cell's reason code. |
+| S8-15 | The grid               | `planning/porkchop.ts`. `ToolParams` `{ tool: 'porkchop'; depFrom; depTo; tofMin; tofMax; capture; periapsis; pick: { tDep; tArr } \| null }`. **`porkchopSpec(world, shipId, params)`** (main thread) reduces the world to plain data the worker needs: the case, μ of the central body, the **mover** (the ship's path segments for the same-parent case, or the parent body's mean elements and its chain up to the central body for ejection), the **target** (its mean elements, or a ship's trajectory segments), the parking orbit (radius, speed, plane normal) for ejection, the target's μ and radius for capture, and the axes. **`porkchopRows(spec, i0, i1)`** (pure, run in the worker) fills rows of a `Float32Array` grid of **96 departure × 64 time-of-flight cells**, `M = 0`, prograde. **Cell value:** departure Δv (same parent: `|v1 − v_ship|`; ejection: `√(v∞² + 2μ/r_p) − v_park`, no refinement) plus arrival Δv (body with SOI: `√(v∞,arr² + 2μ_t/r_c) − √(μ_t/r_c)`; ship or minor body: `|v_t − v2|`; capture off: 0). Cells that have no solution, are past the trajectory's end, or for ejection have `|δ|` beyond S8-6's limit are **NaN**, and drawn hatched with the reason on hover. A second `Uint8Array` gives each cell's reason code. |
 | S8-16 | Axes and defaults      | Default departure range: from `tFrom + MIN_NODE_LEAD` (plus one parking period for ejection) over **2 synodic periods**, capped at the trajectory's end. Default time of flight: **0.4 to 1.6 × the Hohmann time of flight** between the current radii. The panel's fields edit them. The grid recomputes when they or the capture fields change, never while only the clock moves (a grid is a planning snapshot; a "Grid computed T−4 min ago: Recompute" line appears once `t` passes `depFrom`). |
-| S8-17 | The panel              | The user's choice: **inline**, at the top of the Plan section like any tool panel (decision 245), in the 300 px inspector. From the top: the fields (Depart from / to as dates, Time of flight min / max as durations, Capture, Capture altitude); the **plot**, a `<canvas>` of 276 × 184 px (departure across, time of flight up), with a **sequential colour scale** on `log(Δv / Δv_min)`, clamped at 3 × the minimum, following the dataviz skill's sequential palette and checked in light and dark; the minimum cell ringed; axis ticks as dates (months or years) and days; a progress bar over the plot while the job runs, and **Cancel** beside it. **Hover** shows a cell's departure, arrival, time of flight and its Δv split ("Dep 3.61 km/s + Cap 2.09 km/s"). **Click** picks a cell (`pick`), and the draft becomes that transfer: `runTool` with a `porkchop` params whose `pick` is set calls `lambertTransfer` (refined, S8-9), so the map, the strip and the result lines show the real nodes. Arrow keys move the pick a cell at a time. **Apply** is enabled only with a pick. Under the plot, **the Hohmann estimate and next windows**: the Hohmann Δv and departure for the next **three** windows (sprint 7's `findWindow`, run again from just after each one), each a link that picks the nearest cell. |
+| S8-17 | The panel              | The user's choice: **inline**, at the top of the Plan section like any tool panel (decision 245), in the 300 px inspector. From the top: the fields (Depart from / to as dates, Time of flight min / max as durations, Capture, Arrival Pe); the **plot**, a `<canvas>` of 276 × 184 px (departure across, time of flight up), with a **sequential colour scale** on `log(Δv / Δv_min)`, clamped at 3 × the minimum, following the dataviz skill's sequential palette and checked in light and dark; the minimum cell ringed; axis ticks as dates (months or years) and days; a progress bar over the plot while the job runs, and **Cancel** beside it. **Hover** shows a cell's departure, arrival, time of flight and its Δv split ("Dep 3.61 km/s + Cap 2.09 km/s"). **Click** picks a cell (`pick`), and the draft becomes that transfer: `runTool` with a `porkchop` params whose `pick` is set calls `lambertTransfer` (refined, S8-9), so the map, the strip and the result lines show the real nodes. Arrow keys move the pick a cell at a time. **Apply** is enabled only with a pick. Under the plot, **the Hohmann estimate and next windows**: the Hohmann Δv and departure for the next **three** windows (sprint 7's `findWindow`, run again from just after each one), each a link that picks the nearest cell. |
 | S8-18 | Draft integration      | The porkchop's `params` live in `useView.toolDraft` like any tool's (decision 242). The **grid is not in the draft**: `store/porkchop.ts` holds the job's state (`{ key; progress; grid; reasons; axes; min } \| null`), keyed by the spec's inputs, started by the panel when the key changes, cancelled when it changes again or the tool closes. `computeDraft` treats a `porkchop` params without `pick` as "no nodes yet" (an empty `ok` result with the readouts), so the map draws nothing until a cell is picked. |
 
 ### The job worker
@@ -103,7 +104,8 @@ src/
                                                     out-of-plane limit (S8-6; used by S8-13)
     aim.ts                  aim.test.ts             impact parameter and the aim offset (S8-7)
     biElliptic.ts           biElliptic.test.ts      pure math, and the tool (S8-12)
-    (transfer.ts)           transfer.test.ts        returnFromMoon (S8-13); Hohmann's minor-body capture (S8-14)
+    (transfer.ts)           transfer.test.ts        returnFromMoon (S8-13); Hohmann's arrival periapsis and
+                                                    minor-body capture (S8-14)
     porkchop.ts             porkchop.test.ts        PorkchopSpec, porkchopSpec, porkchopRows, cell reasons,
                                                     default axes, next windows (S8-15, S8-16)
     (tools.ts)              tools.test.ts           dispatch and NEEDS_TARGET for the four tools
@@ -188,13 +190,14 @@ export function lambertMinTof(mu: number, r1: Vec3, r2: Vec3, revs: number, norm
 
 ```ts
 export type ToolParams =
-  | /* sprint 7's seven */
+  | /* sprint 7's first six */
+  | { tool: 'hohmann'; capture: boolean; periapsis: number } // periapsis added (S8-14)
   | { tool: 'intercept'; tDep: number; tArr: number; revs: number; branch: 'left' | 'right';
-      capture: boolean; captureAltitude: number }
+      capture: boolean; periapsis: number }
   | { tool: 'bi-elliptic'; altitude: number; apoapsis: number; when: When; circularise: boolean }
   | { tool: 'return-from-moon'; periapsis: number; capture: boolean }
   | { tool: 'porkchop'; depFrom: number; depTo: number; tofMin: number; tofMax: number;
-      capture: boolean; captureAltitude: number; pick: { tDep: number; tArr: number } | null };
+      capture: boolean; periapsis: number; pick: { tDep: number; tArr: number } | null };
 export type ReadoutUnit = 'km' | 'km/s' | 'km²/s²' | 'rad' | 's' | 'date';
 ```
 
@@ -222,7 +225,7 @@ export function aimOffset(mu: number, rp: number, vInfArr: Vec3, hTransfer: Vec3
 export const LAMBERT_PASSES = 6;
 export interface LambertTransferParams {
   tDep: number; tArr: number; revs: number; branch: 'left' | 'right';
-  capture: boolean; captureAltitude: number;
+  capture: boolean; periapsis: number;
 }
 export function lambertTransfer(world: World, shipId: ShipId, p: LambertTransferParams): ToolResult;
 /** The default capture altitude for a body: 300 km, or 100 km above its atmosphere. */
@@ -256,7 +259,7 @@ export interface PorkchopSpec {
         | { kind: 'segments'; segments: Segment[]; system: BodySystem };
   parking?: { mu: number; rp: number; vPark: number; normal: Vec3 }; // ejection
   capture: boolean;
-  captureRadius: number;
+  periapsisRadius: number;
   dep: { from: number; to: number; n: number };
   tof: { min: number; max: number; n: number };
 }
@@ -377,7 +380,7 @@ The values from the literature were not checked against the books when this plan
 ### `planning/lambertTransfer.test.ts` (the circular test system and real-like cases)
 
 10. **Same parent, ship target:** LEO → a ship in a circular 20 000 km orbit; the departure and match-velocity burns, applied and executed, put the ships within 1 km and 1 m/s at `tArr`.
-11. **Same parent, moon target:** the path enters the moon's SOI with the encounter periapsis at `captureAltitude` ± 5 km after refinement, and the capture node circularises there (e < 1e-4).
+11. **Same parent, moon target:** the path enters the moon's SOI with the encounter periapsis at `periapsis` ± 5 km after refinement, and the capture node circularises there (e < 1e-4).
 12. **Ejection, coplanar:** LEO around planet A → planet B on the circular system, with `tDep`/`tArr` at the Hohmann values: the total Δv matches Hohmann plus ejection to 50 m/s; the refined path enters B's SOI, and the capture node is added.
 13. **Ejection, inclined:** B inclined 5°; the burn has a normal part, the path still meets B (miss < 1e-6·r2 before the target's SOI is entered).
 14. Refusals: the parent as target, two levels away, `tArr ≤ tDep`, `tDep` before `MIN_NODE_LEAD`, past the prediction, δ too large; a non-converging case keeps the result with the miss warning.
@@ -393,44 +396,47 @@ The values from the literature were not checked against the books when this plan
 18. **Return from moon:** from a 100 km circular lunar orbit, Earth periapsis 300 km: the analytic ejection Δv is about 0.82 km/s (to the circular test system's value), and after the secant the path's Earth periapsis is 300 km ± 1 km; with Capture, the path after the capture node is circular at 6678 km.
 19. Refused around a planet ("Return from moon needs an orbit around a moon").
 20. **Hohmann to a minor body:** the capture node matches velocity at arrival (relative speed < 1 m/s after it).
+21. **Hohmann's arrival periapsis, case a:** LEO → the circular moon of the test system, coplanar, Arrival Pe 100 km: the path enters the moon's SOI with an encounter periapsis of 100 km ± 10 km, prograde about the moon, where sprint 7's version impacted; with Capture, the capture node is added there. A flyby (Capture off) has the same periapsis.
+22. **Case b:** LEO around planet A → planet B with Arrival Pe 300 km: encounter periapsis 300 km ± 10 km; the departure time equals sprint 7's to 1 s (only the magnitude moves), and the Δv differs from it by less than 20 m/s.
+23. The warning when the passes can't reach the periapsis; no Arrival Pe in the fields for a ship or minor-body target (`toolFields`).
 
 ### `planning/porkchop.test.ts`
 
-21. `porkchopRows` over all rows equals the merge of any chunking (bitwise), and matches a direct `lambert` per cell at sampled cells to 1e-6 km/s (the grid is `Float32`).
-22. On the circular coplanar system, the minimum cell is at the Hohmann departure and time of flight (to one cell), with the value of Hohmann plus ejection plus capture (to 2%).
-23. Reasons: cells with `tArr` past the target's prediction are 2; with `|δ|` beyond the limit, 3; the 180° singular line has no NaNs leaking into neighbours.
-24. `porkchopSpec` survives `structuredClone`, and gives the same grid after it. `defaultPorkchopParams` spans two synodic periods and 0.4–1.6 × the Hohmann time of flight. `nextWindows(3)` gives three increasing departures, one synodic period apart (±10%).
-25. The cost of a full 96 × 64 grid is measured and logged (not asserted), for sprint 10's performance pass.
+24. `porkchopRows` over all rows equals the merge of any chunking (bitwise), and matches a direct `lambert` per cell at sampled cells to 1e-6 km/s (the grid is `Float32`).
+25. On the circular coplanar system, the minimum cell is at the Hohmann departure and time of flight (to one cell), with the value of Hohmann plus ejection plus capture (to 2%).
+26. Reasons: cells with `tArr` past the target's prediction are 2; with `|δ|` beyond the limit, 3; the 180° singular line has no NaNs leaking into neighbours.
+27. `porkchopSpec` survives `structuredClone`, and gives the same grid after it. `defaultPorkchopParams` spans two synodic periods and 0.4–1.6 × the Hohmann time of flight. `nextWindows(3)` gives three increasing departures, one synodic period apart (±10%).
+28. The cost of a full 96 × 64 grid is measured and logged (not asserted), for sprint 10's performance pass.
 
 ### `game/lambert.mars.test.ts` (real system: the "done when")
 
-26. A ship in a 300 km circular LEO at the sandbox epoch (2030-01-01), target Mars, departure range 2030-01 to 2038-01 (in four consecutive grids, each two synodic periods or less, or one wide grid), time of flight 120–400 d, capture at 300 km: the grid's local minima fall in the known Earth→Mars launch windows of **late 2030/early 2031, spring 2033, mid 2035 and late summer 2037**, each within ±45 days of the reference date taken from a published window table during the build, with the minimum total near the published values (departure C3 of about 8–20 km²/s²).
-27. **Applying the best cell** of the 2031 window (`applyTool` with the pick) gives a path that **enters Mars' SOI** with an encounter periapsis of 300 km ± 50 km, and running the clock through the departure node keeps that encounter.
+29. A ship in a 300 km circular LEO at the sandbox epoch (2030-01-01), target Mars, departure range 2030-01 to 2038-01 (in four consecutive grids, each two synodic periods or less, or one wide grid), time of flight 120–400 d, capture at 300 km: the grid's local minima fall in the known Earth→Mars launch windows of **late 2030/early 2031, spring 2033, mid 2035 and late summer 2037**, each within ±45 days of the reference date taken from a published window table during the build, with the minimum total near the published values (departure C3 of about 8–20 km²/s²).
+30. **Applying the best cell** of the 2031 window (`applyTool` with the pick) gives a path that **enters Mars' SOI** with an encounter periapsis of 300 km ± 50 km, and running the clock through the departure node keeps that encounter.
 
 ### `game/transfers.done.test.ts`
 
-28. Intercept at time to the Moon from LEO with capture, applied and executed, ends in lunar orbit at the capture altitude ± 20 km; Bi-elliptic from LEO to GEO; Return from moon to 300 km Earth periapsis; the applied nodes edit, snap and delete like hand-placed ones (as in sprint 7's `planning.done.test.ts`).
+31. Intercept at time to the Moon from LEO with capture, applied and executed, ends in lunar orbit at the capture altitude ± 20 km; Bi-elliptic from LEO to GEO; Return from moon to 300 km Earth periapsis; the applied nodes edit, snap and delete like hand-placed ones (as in sprint 7's `planning.done.test.ts`).
 
 ### `gen/` tests
 
-29. Every `ASTEROIDS` row becomes a valid body (`validateBodySystem` passes); IDs are unique across planets, moons and asteroids; `generateRealSystem` stays deterministic (deep-equal twice). Ceres, Vesta, Pallas, Hygiea and Psyche are major, with SOIs, and the others minor.
-30. Positions against the Horizons fixture: Vesta, Eros and Bennu within 0.01 AU at their element epoch and within 0.1 AU ten years from it (two-body drift; the tolerance says what "plausible" means here).
-31. A heliocentric ship crossing the main belt for 10 years computes its trajectory with the extra SOI checks in under twice the time without asteroids (logged, with a loose bound).
+32. Every `ASTEROIDS` row becomes a valid body (`validateBodySystem` passes); IDs are unique across planets, moons and asteroids; `generateRealSystem` stays deterministic (deep-equal twice). Ceres, Vesta, Pallas, Hygiea and Psyche are major, with SOIs, and the others minor.
+33. Positions against the Horizons fixture: Vesta, Eros and Bennu within 0.01 AU at their element epoch and within 0.1 AU ten years from it (two-body drift; the tolerance says what "plausible" means here).
+34. A heliocentric ship crossing the main belt for 10 years computes its trajectory with the extra SOI checks in under twice the time without asteroids (logged, with a loose bound).
 
 ### `store/` tests
 
-32. `runJob('porkchop')` in process: progress reports from 1 to 12 chunks, the result equals `porkchopRows` over all rows, and an abort rejects with `AbortError` and stops further chunks. A second job queued while one runs waits; a new porkchop request cancels the old.
-33. `jobWorker.handleMessage` with a fake `post`: one message per chunk, typed arrays in the transfer list, a cancel between chunks stops it, an error in a chunk posts `{ error }`.
-34. `usePorkchop`: the same key doesn't restart the job; a field change does; closing the tool cancels. `computeDraft` with a porkchop draft without `pick` has no nodes and no trajectory; with `pick`, the nodes equal `previewTool`'s.
-35. `visibleSet` and the Asteroids category; the asteroid-orbits layer and the on-demand orbits (focus, selection, target).
+35. `runJob('porkchop')` in process: progress reports from 1 to 12 chunks, the result equals `porkchopRows` over all rows, and an abort rejects with `AbortError` and stops further chunks. A second job queued while one runs waits; a new porkchop request cancels the old.
+36. `jobWorker.handleMessage` with a fake `post`: one message per chunk, typed arrays in the transfer list, a cancel between chunks stops it, an error in a chunk posts `{ error }`.
+37. `usePorkchop`: the same key doesn't restart the job; a field change does; closing the tool cancels. `computeDraft` with a porkchop draft without `pick` has no nodes and no trajectory; with `pick`, the nodes equal `previewTool`'s.
+38. `visibleSet` and the Asteroids category; the asteroid-orbits layer and the on-demand orbits (focus, selection, target).
 
 ### Render and UI tests
 
-36. `OrbitLayer`'s drawn set: asteroids only on demand; `declutter`: asteroid labels below moons.
-37. `porkchopPlot`: `cellAt` and `cellRect` are inverses; `cellColor` is monotonic in Δv and null for NaN; ticks fall on month or year boundaries; hover text gives the Δv split.
-38. `PorkchopPanel` (jsdom, with `runJob` in process): the fields show the defaults; the progress bar appears and goes; clicking a cell sets `pick` and the result lines show the departure and capture; arrow keys move the pick; Apply is disabled without a pick; a window link picks a cell near that departure; Cancel stops the job.
-39. `ToolPanel`: Intercept at time's Revolutions choices disabled below their minimum time of flight, with the time shown; Bi-elliptic's Hohmann comparison line; Return from moon disabled in the menu around a planet with its reason.
-40. `SystemTree`: the Asteroids group under the Sun, collapsed by default, sorted by `a`.
+39. `OrbitLayer`'s drawn set: asteroids only on demand; `declutter`: asteroid labels below moons.
+40. `porkchopPlot`: `cellAt` and `cellRect` are inverses; `cellColor` is monotonic in Δv and null for NaN; ticks fall on month or year boundaries; hover text gives the Δv split.
+41. `PorkchopPanel` (jsdom, with `runJob` in process): the fields show the defaults; the progress bar appears and goes; clicking a cell sets `pick` and the result lines show the departure and capture; arrow keys move the pick; Apply is disabled without a pick; a window link picks a cell near that departure; Cancel stops the job.
+42. `ToolPanel`: Intercept at time's Revolutions choices disabled below their minimum time of flight, with the time shown; Bi-elliptic's Hohmann comparison line; Return from moon disabled in the menu around a planet with its reason.
+43. `SystemTree`: the Asteroids group under the Sun, collapsed by default, sorted by `a`.
 
 ### `test/smoke/transfers.mjs` (`npm run smoke`)
 
@@ -438,6 +444,7 @@ The values from the literature were not checked against the books when this plan
 2. Fly a LEO sandbox ship, target Mars, Plan ▾ → Porkchop planner: the job finishes (`porkchop().progress === 1`) in under 5 s, with no frame over 100 ms while it runs (the worker keeps the UI responsive), and the minimum is in the 2031 window.
 3. Click the minimum cell: the draft path leaves Earth's SOI and has an "at entry" ghost of Mars; Apply: the plan has the departure and capture nodes.
 4. Intercept at time to the Moon from LEO with the defaults: the draft enters the Moon's SOI with an encounter periapsis near 300 km; Apply.
+4b. Hohmann to the Moon from LEO, coplanar, Arrival Pe 100 km: the draft no longer impacts, and Capture adds the capture node at the encounter periapsis.
 5. Bi-elliptic and Return from moon (on a lunar sandbox ship) produce drafts and apply.
 6. Target Bennu; Porkchop: cells are computed and capture is a velocity match ("Match velocity" in the result lines).
 7. Closing the porkchop panel mid-job cancels it (`jobs()` is empty).
@@ -460,9 +467,9 @@ Added to `test/lint/layers.test.ts`:
 Sprint 8 is done when all of these hold:
 
 1. **Checks:** `npm test`, `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` pass, with no lint warnings and no console errors or warnings in the smoke run. Earlier tests change only where they list the tools, the body classes or the real system's body count.
-2. **Done when (porkchop):** a porkchop plot for **Earth → Mars** shows the known launch windows in the right years (test 26 and smoke 2), and **applying a cell produces a Mars encounter** (test 27 and smoke 3).
+2. **Done when (porkchop):** a porkchop plot for **Earth → Mars** shows the known launch windows in the right years (test 29 and smoke 2), and **applying a cell produces a Mars encounter** (test 30 and smoke 3).
 3. **Lambert:** the published cases and the self-consistency sweep pass, including multi-revolution branches.
-4. **Transfers:** Intercept at time, Bi-elliptic and Return from moon match their analytic Δv, and their nodes, applied and executed, give the predicted orbit or encounter. Lambert transfers aim at a capture periapsis, so they meet a body instead of hitting it.
+4. **Transfers:** Intercept at time, Bi-elliptic and Return from moon match their analytic Δv, and their nodes, applied and executed, give the predicted orbit or encounter. Lambert transfers and Hohmann to target aim at an arrival periapsis, so they meet a body instead of hitting it.
 5. **The job worker:** the porkchop grid runs in a Web Worker in the browser, chunked, with progress and cancellation; the UI stays responsive; the same code runs in process in tests and gives identical results.
 6. **Asteroids:** about 30 real asteroids from SBDB are in the real system, on the map as minor-body markers with orbit lines on demand, filterable, listed in the System tab, and usable as targets; the five large ones have SOIs.
 7. **No Lagrange points:** nothing in the code or the docs refers to L-points as a game feature, and decisions.md records why.
@@ -473,9 +480,9 @@ Sprint 8 is done when all of these hold:
 
 1. **Lagrange removal in the docs** (S8-1), so nothing later cites them.
 2. **`orbital/lambert.ts`** with its tests.
-3. **Asteroids:** ask for `ssd-api.jpl.nasa.gov` (and `ssd.jpl.nasa.gov` for the Horizons fixture) in the environment's network settings; `fetch_sbdb.py`, `gen/data/asteroids.ts`, `asteroidInput`, the fixture test; then the map, the filters and the System tab.
+3. **Asteroids:** `ssd-api.jpl.nasa.gov` is allowed; ask for `ssd.jpl.nasa.gov` (the Horizons fixture) or drop test 33 if it stays blocked; `fetch_sbdb.py`, `gen/data/asteroids.ts`, `asteroidInput`, the fixture test; then the map, the filters and the System tab.
 4. **`planning/` foundations:** `ejection.ts`, `aim.ts`, then `lambertTransfer.ts` (same parent, ejection, refinement, arrival), and Intercept at time in the menu and panel.
-5. **Bi-elliptic** and **Return from moon**; Hohmann's minor-body capture.
+5. **Bi-elliptic** and **Return from moon**; Hohmann's **Arrival Pe** and minor-body capture (S8-14).
 6. **The job worker:** `jobTable.ts`, `jobs.ts` (the in-process path first), `jobWorker.ts`, the Vite worker config, and a build check that the worker bundles.
 7. **The porkchop:** `planning/porkchop.ts`, `store/porkchop.ts`, `porkchopPlot.ts`, `PorkchopPanel.tsx`, the next-windows list, the draft integration.
 8. **The "done when" tests** on the real system (`lambert.mars.test.ts`, `transfers.done.test.ts`).
@@ -486,5 +493,5 @@ Sprint 8 is done when all of these hold:
 None blocking. Three to watch during the build, to raise if they bite:
 
 1. **The plot in 300 px.** The inline panel's plot is 276 × 184 px for 96 × 64 cells, about 3 px a cell. If that is too small to read or click, the options are fewer cells, or widening the inspector while the porkchop is open. The user chose inline, so the panel stays in the inspector either way.
-2. **Major asteroids.** Five asteroids get SOIs (decision 61's threshold). If the extra SOI checks show in trajectory cost (test 31), or orbiting Ceres feels odd, the threshold could be raised for asteroids only. That would mean revisiting decision 61, and I'd ask first.
+2. **Major asteroids.** Five asteroids get SOIs (decision 61's threshold). If the extra SOI checks show in trajectory cost (test 34), or orbiting Ceres feels odd, the threshold could be raised for asteroids only. That would mean revisiting decision 61, and I'd ask first.
 3. **Out-of-plane ejections.** The S8-6 refusal past about 30° of declination may refuse many porkchop cells from a highly inclined parking orbit (for example ISS-like, 51.6°, to an outer planet). If it hides good windows, an ejection with a plane-change component could be added as a costlier cell value instead.
