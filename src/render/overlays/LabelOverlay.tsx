@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { getBody } from '../../sim/body';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
@@ -27,12 +27,17 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
   const activeShipId = useView((s) => s.activeShipId);
   const active = activeShipId ? world.ships[activeShipId] : undefined;
   const reticleColor = active ? shipColor(active.seq) : undefined;
+  // A stable ref: a new one each render would detach and reattach the container.
+  const attachContainer = useCallback(
+    (el: HTMLDivElement | null) => attachLabelContainer(registry, el),
+    [registry],
+  );
   return (
     <div
       className={styles['overlay']}
       aria-hidden="true"
       data-testid="label-overlay"
-      ref={(el) => attachLabelContainer(registry, el)}
+      ref={attachContainer}
     >
       {order.map((id, i) => (
         <span

@@ -77,15 +77,20 @@ export function createLabelRegistry(frame: MapFrame): LabelRegistry {
   };
 }
 
-/** Sets the overlay's container (null on unmount, which drops the pooled spans). */
 /** Registers the target reticle element (S7-7). */
 export function attachReticle(reg: LabelRegistry, el: HTMLElement | null): void {
   reg.reticle = el;
 }
 
+/**
+ * Sets the overlay's container (null on unmount). A changed container removes the pooled "+N"
+ * spans from the DOM, so none is left frozen on the map.
+ */
 export function attachLabelContainer(reg: LabelRegistry, el: HTMLElement | null): void {
+  if (el === reg.container) return;
+  for (const span of reg.moreSpans) span.remove();
+  reg.moreSpans = [];
   reg.container = el;
-  if (!el) reg.moreSpans = [];
 }
 
 /** Space between the names of a merged label, where its separator is drawn, px (S5b-16). */

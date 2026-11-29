@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import styles from './TrajectoryMarkerOverlay.module.css';
 import type { TrajectoryMarkerRegistry } from './trajectoryMarkerLayout';
 
@@ -6,12 +7,14 @@ import type { TrajectoryMarkerRegistry } from './trajectoryMarkerLayout';
  * creates and positions every frame, without React re-rendering.
  */
 export function TrajectoryMarkerOverlay({ registry }: { registry: TrajectoryMarkerRegistry }) {
+  // A stable ref: a new one each render would detach and reattach the container.
+  const attach = useCallback((el: HTMLDivElement | null) => registry.attach(el), [registry]);
   return (
     <div
       className={styles['overlay']}
       aria-hidden="true"
       data-testid="trajectory-marker-overlay"
-      ref={(el) => registry.attach(el)}
+      ref={attach}
     />
   );
 }

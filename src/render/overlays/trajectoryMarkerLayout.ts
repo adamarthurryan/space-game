@@ -69,7 +69,10 @@ export interface TrajectoryMarkerRegistry {
   /** Countdown formatter for the ghost node's text. */
   fmtDuration: (s: number) => string;
   placed: PlacedMarker[];
-  /** Called by the overlay with its container (null on unmount). */
+  /**
+   * Called by the overlay with its container (null on unmount). A changed container removes the
+   * pooled spans from the DOM, so none is left frozen on the map.
+   */
   attach(el: HTMLElement | null): void;
 }
 
@@ -84,8 +87,10 @@ export function createTrajectoryMarkerRegistry(
     fmtDuration,
     placed: [],
     attach(el) {
+      if (el === reg.container) return;
+      for (const m of reg.pool) m.root.remove();
+      reg.pool = [];
       reg.container = el;
-      if (!el) reg.pool = [];
     },
   };
   return reg;

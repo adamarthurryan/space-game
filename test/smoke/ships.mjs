@@ -257,6 +257,27 @@ async function run(page, check) {
     `6. Kestrel's circular orbit has no Pe or Ap markers (S5b-20) (${kinds.join(', ')})`,
   );
   await page.screenshot({ path: resolve(outDir, 'ships-kestrel.png') });
+
+  // 7. Toggling the side panels re-renders the overlays: no marker span is left behind, frozen
+  // on the map, beyond the ones placed this frame.
+  const visibleSpans = () =>
+    page.evaluate(
+      () =>
+        [...document.querySelector('[data-testid=trajectory-marker-overlay]').children].filter(
+          (el) => el.style.visibility === 'visible',
+        ).length,
+    );
+  const before = (await probe(page, 'trajectoryMarkers')).length;
+  for (const name of ['Sidebar', 'Inspector', 'Sidebar', 'Inspector']) {
+    await page.getByRole('button', { name }).click();
+    await page.waitForTimeout(100);
+  }
+  const placed = (await probe(page, 'trajectoryMarkers')).length;
+  const shown = await visibleSpans();
+  check(
+    before > 0 && shown === placed,
+    `7. after toggling the panels, only placed markers are shown (${shown} shown, ${placed} placed)`,
+  );
 }
 
 await smoke('Ships', run);
