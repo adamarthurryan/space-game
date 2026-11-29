@@ -4,7 +4,7 @@ This expands [sprint 9](milestone-1-sprints.md#sprint-9--rendezvous-and-docking)
 
 **Status:** planned, not started.
 
-**Goal:** meet and dock with a ship or an asteroid. By the end of the sprint, `orbital/approach.ts` finds closest approaches between two objects in a frame local to the pair, to metre accuracy far from the Sun. The sim predicts **rendezvous**: the intervals when two objects in the same SOI are closer than 500 m with a relative speed under 2 m/s. A rendezvous is an event, and while it lasts the active ship can **Dock**. A ship can also be **armed to dock** with its target, so the docking happens exactly at the rendezvous's predicted start, even at ×10⁷. Docked ships form a **stack** that propagates as one object with summed mass, flown by the ship that docked. Docking with a minor body **anchors** the ship to it. **Undock** separates with a small impulse. The active ship's path shows **closest-approach markers** to its target (distance, relative speed, time, and whether it reaches rendezvous), with the target's ghost at the approach. Plan ▾ gains the Rendezvous group: **Match velocity at closest approach**, **Fine-tune closest approach** and **Intercept target**.
+**Goal:** meet and dock with a ship or an asteroid. By the end of the sprint, `orbital/approach.ts` finds closest approaches between two objects in a frame local to the pair, to metre accuracy far from the Sun. The sim predicts **rendezvous**: the intervals when two objects in the same SOI are closer than 500 m with a relative speed under 2 m/s. Rendezvous appear as upcoming events, with alarms the player can set on them, and while one lasts the active ship can **Dock**. A ship can also be **armed to dock** with its target, so the docking happens exactly at the rendezvous's predicted start, even at ×10⁷. Docked ships form a **stack** that propagates as one object with summed mass, flown by the ship that docked. Docking with a minor body **anchors** the ship to it. **Undock** leaves both ships on the same path, still in rendezvous. The active ship's path shows **closest-approach markers** to its target (distance, relative speed, time, and whether it reaches rendezvous), with the target's ghost at the approach. Plan ▾ gains the Rendezvous group: **Match velocity at closest approach**, **Fine-tune closest approach** and **Intercept target**.
 
 **Out of scope:** cargo transfer, refit and mining while docked (milestones 2 and 3); stations (they arrive as stacks with no engines, later); impacts with minor bodies (see [open questions](#open-questions)); rendezvous tools across SOIs (the user's choice, S9-2: LEO → an asteroid stays with the porkchop planner and Intercept at time); finite burns (sprint 11); saves (sprint 10, which must include the stack fields added here); the stress-scene profiling of the all-pairs search (sprint 10).
 
@@ -19,10 +19,10 @@ The user's answers, asked before the plan was written:
 
 ### Feedback on the rendezvous suggestion
 
-The suggestion works, and it fixes a problem with "automatic" docking: a ship never ends up in a stack the player didn't ask for. This plan makes three changes to it:
+The suggestion works, and it fixes a problem with "automatic" docking: a ship never ends up in a stack the player didn't ask for. This plan adds three things to it:
 
 - **Same-SOI pruning is not enough by itself.** A hundred ships in LEO are all in Earth's SOI, so that alone leaves about 5,000 pairs. The plan adds the screening steps used for real conjunction screening (S9-4): a **radial-band filter** (two orbits whose periapsis–apoapsis bands are more than 500 m apart can never meet, like the SOI search's band filter, decision 98), a **time sieve** on coarse samples, and **incremental updates** (when one ship's trajectory changes, only the pairs that include it are searched again). Each pair is searched over a limited **span** that moves forward with an event. Sprint 10's stress scene measures the cost.
-- **A rendezvous is too short to click at high warp.** At ×10⁷ a 20-minute rendezvous goes by in about 0.1 ms of real time. So the start of a rendezvous **pauses** by default (Pause on ▾ gains *Rendezvous*), and a ship can be **armed** to dock with its target at its next rendezvous (S9-6). The arming is how the "done when" docking at ×10⁷ happens at the predicted time, and it is still the player's choice.
+- **A rendezvous is too short to click at high warp.** At ×10⁷ a 20-minute rendezvous goes by in about 0.1 ms of real time. A ship can be **armed** to dock with its target at its next rendezvous (S9-6), which is how the "done when" docking at ×10⁷ happens at the predicted time, and it is still the player's choice. Rendezvous don't pause the clock: the player sets a **rendezvous alarm** to pause or drop to ×1 (S9-8; the user's answer to the first draft).
 - **Minor bodies count too.** Anchoring needs a rendezvous with an asteroid, so the pairs are ship–ship and ship–minor body. For a body the distance is measured **from its surface** (Eros is 17 km across).
 
 ## Decisions made for this sprint
@@ -33,7 +33,7 @@ The suggestion works, and it fixes a problem with "automatic" docking: a ship ne
 | ---- | --------------------- | -------- |
 | S9-1 | Intentional docking   | The user's decision. Being close is not enough to dock. Docking happens when the player presses **Dock** during a rendezvous, or when the docking ship was **armed** for its target before the rendezvous (S9-6). Supersedes features.md's and interface.md's "Docking is automatic" (docs updated). |
 | S9-2 | Same SOI              | The user's decision. Approaches, rendezvous and the rendezvous tools apply only while both objects are around the same parent body. A minor body's parent is its orbit's parent (Phobos: Mars; asteroids: the Sun). |
-| S9-3 | Rendezvous            | Two objects are **in rendezvous** while their separation is at most **`RENDEZVOUS_RANGE = 0.5 km`** and their relative speed is at most **`RENDEZVOUS_SPEED = 0.002 km/s`**. For a minor body the separation is `|r_rel| − radius`. A rendezvous is an interval `[tStart, tEnd]` on the pair's predicted paths. Its start is a sim event (S9-7). The objects in a pair are **stack roots**: ships that aren't docked, and minor bodies. A docked member never pairs on its own, and two members of one stack never pair. |
+| S9-3 | Rendezvous            | Two objects are **in rendezvous** while their separation is at most **`RENDEZVOUS_RANGE = 0.5 km`** and their relative speed is at most **`RENDEZVOUS_SPEED = 0.002 km/s`**. For a minor body the separation is `max(0, |r_rel| − radius)`: there are **no impacts with minor bodies** (the user's answer), so a path through one is allowed and counts as separation 0. A rendezvous is an interval `[tStart, tEnd]` on the pair's predicted paths. Its start is a sim event (S9-7). The objects in a pair are **stack roots**: ships that aren't docked, and minor bodies. A docked member never pairs on its own, and two members of one stack never pair. |
 
 ### The search
 
@@ -42,15 +42,15 @@ The suggestion works, and it fixes a problem with "automatic" docking: a ship ne
 | S9-4 | Pruning and screening   | A pair is searched over each **window** where both are in the same parent's frame (the intersection of their segments with that parent; a minor body has one window covering everything). Screening, cheapest first: (1) **radial band**: a conic segment's `[r_p, min(r_a, R_soi)]` widened by the range must overlap the other's (a minor body's band is its orbit's). (2) **Time sieve**: samples every `h = P_min / APPROACH_SAMPLES_PER_ORBIT` (36; for a hyperbolic segment `P` is replaced by `2π·r_p/v_p`), giving the minima of the separation by sign changes of `r_rel · v_rel`. (3) **Refinement** (Brent) only for minima whose sampled distance minus `|v_rel|·h` is under the range. Relative states come from both objects' states in the window's parent frame, subtracted there. Heliocentric magnitudes are never subtracted across frames (decision 64). |
 | S9-5 | Spans and incremental updates | Each pair is searched from `now` to its **span end**: the earlier of the windows' end and `APPROACH_MAX_STEPS = 2048` sieve steps (about 57 LEO orbits, or all of an interplanetary cruise). The search is redone for a pair only when the trajectory version of one of its objects changes, or when `now` reaches the span end. A single `proximity-horizon` event, at the earliest span end, searches the pairs whose span ended. When a ship's trajectory is refreshed, only its pairs are searched again. A dragged node's edits search only the ship–target pair (for the markers); its other pairs are searched when the drag ends. Pairs that fail the band test cost nothing. |
 | S9-6 | Arming                  | `Ship.dockArmed: boolean`, sim state. When it is set and the ship's target is a ship or minor body, the ship docks with its target at the **start** of their next rendezvous, as a `dock` event (S9-7). It is cleared by docking, by undocking, by changing or clearing the target, and by the ship's destruction. Set from the Target section's **Dock on rendezvous** toggle (active ship only). |
-| S9-7 | Events                  | New `SimEvent`s: `rendezvous` (`{ a; b; tStart; tEnd; pairKey; pairVersion }`, one per predicted rendezvous start within the span) and `dock` (`{ shipId; with; pairKey; pairVersion }`, at the rendezvous start, for an armed ship); and `proximity-horizon`. They have **rank 1**: after ship events (rank 0) at the same time, so after a node executed exactly at a rendezvous's start the pair's state is the post-burn one; and after alarms (rank −1). A handler ignores an event whose `pairVersion` is stale, as ship events do (decision 100). A rendezvous already in progress at `now` (after a node or an undock, for example) has no start event but counts as current. |
-| S9-8 | Pausing and notifications | `PausableEvent` gains **`'rendezvous'`** (on by default) and **`'dock'`** (on by default). Both also post a **notification** with **Go to**: "Kestrel is in rendezvous with Tern: Dock", "Kestrel docked with Tern". A pair with no player ships is never notified (every ship is the player's in milestone 1, so every pair notifies for now). `AlarmEventType` gains **`'approach'`** (the target's closest approach, S9-9), **`'rendezvous'`** and **`'dock'`**, so they can be used with lead times. |
+| S9-7 | Events                  | New `SimEvent`s: `dock` (`{ shipId; with; pairKey; pairVersion }`, at the rendezvous start, for an armed ship); and `proximity-horizon`. Rendezvous starts are not queue events of their own: they reach the player through `sim/upcoming.ts` and alarms (S9-8). The new events have **rank 1**: after ship events (rank 0) at the same time, so after a node executed exactly at a rendezvous's start the pair's state is the post-burn one; and after alarms (rank −1). A handler ignores an event whose `pairVersion` is stale, as ship events do (decision 100). A rendezvous already in progress at `now` (after a node, or after an undock, S9-13) has no start event but counts as current. |
+| S9-8 | Alarms, not pauses | The user's answers to the first draft: rendezvous **don't pause** the clock and **don't notify** by themselves; the alarm system handles both. `AlarmEventType` gains **`'approach'`** (the target's closest approach, S9-9), **`'rendezvous'`** (the start of a rendezvous with any object, or with the object named in the trigger's new optional `withRef`) and **`'dock'`** (an armed docking), with lead times, pause or drop to ×1, and their notifications ("Kestrel: rendezvous with Tern in 10 min"). The alarm form and the context menus' *Add alarm…* offer them. Occurrences come from `upcomingEvents` (S9-24), so `refreshProximity` re-runs `scheduleShipAlarms` for every ship whose rendezvous list changed, including the other ship of a pair. There are **no default** rendezvous or dock alarms, and `PausableEvent` is unchanged. Docking itself (by Dock or arming) needs no notification: the player asked for it. |
 
 ### Closest approaches to the target
 
 | #     | Topic               | Decision |
 | ----- | ------------------- | -------- |
-| S9-9  | The list            | For a ship whose target is a **ship or a minor body**, `world.derived.approaches[shipId]` lists the local minima of the separation on its trajectory, from now to the pair's span end, from the same search (S9-4). No sieve cut is applied: every minimum is refined. Each entry is `{ t, distance, speed, rendezvous: boolean, belowSurface?: boolean, parentId }`. Major bodies have encounters and periapsis markers instead, so they get no approach list. The **next** approach is the first entry. The **closest** is the smallest distance in the span. |
-| S9-10 | Markers and ghost   | On the active ship's path: markers **"CA 1"** and **"CA 2"** for the next two approaches, and **"CA min"** for the closest one if it is neither of them. Each gives the distance (from the surface for a minor body), the relative speed and "in 3 h 12 m", with **✓ Rendezvous** when the criteria are met and "below the surface" when the path passes inside a minor body. The **target's ghost** is drawn at its position at the time of CA 1 (or of the selected approach marker), as a hollow marker in the target's style, with a thin line between it and the ship's point on the path. The tool draft has the same markers and ghost, computed on the draft path. |
+| S9-9  | The list            | For a ship whose target is a **ship or a minor body**, `world.derived.approaches[shipId]` lists the local minima of the separation on its trajectory, from now to the pair's span end, from the same search (S9-4). No sieve cut is applied: every minimum is refined. Each entry is `{ t, distance, speed, rendezvous: boolean, parentId }`. Major bodies have encounters and periapsis markers instead, so they get no approach list. The **next** approach is the first entry. The **closest** is the smallest distance in the span. |
+| S9-10 | Markers and ghost   | On the active ship's path: markers **"CA 1"** and **"CA 2"** for the next two approaches, and **"CA min"** for the closest one if it is neither of them. Each gives the distance (from the surface for a minor body, clamped at 0), the relative speed and "in 3 h 12 m", with **✓ Rendezvous** when the criteria are met. The **target's ghost** is drawn at its position at the time of CA 1 (or of the selected approach marker), as a hollow marker in the target's style, with a thin line between it and the ship's point on the path. The tool draft has the same markers and ghost, computed on the draft path. |
 
 ### Stacks
 
@@ -58,8 +58,8 @@ The suggestion works, and it fixes a problem with "automatic" docking: a ship ne
 | ----- | --------------------- | -------- |
 | S9-11 | The stack model       | The user's choice: **the docking ship flies the stack**. Stacks are **flat**: `Ship.dockedTo: ShipId \| null` points at the stack's **root**, which has `dockedTo: null`. Members get status **`'docked'`**: they have no trajectory, no plan and no events, and their `orbit` isn't used (it is rewritten from the root at undock). **Docking** A (the docking ship) with B: if B is a root, B and its members get `dockedTo = A`; if B is a member, its root and every member of that stack get `dockedTo = A`; A's earlier members stay. A's orbit becomes the **mass-weighted** state of A and B's stack at the docking time (momentum is conserved, and the change is at most 2 m/s). A's nodes after the docking time are kept, and the trajectory is recomputed at the stack's mass. Members' plans are cleared, and their alarms on plan items are deleted. `Ship.dockOrder` records the order the members docked in (for display and for the next root, S9-13). |
 | S9-12 | Stack mass and Δv     | `stackStats(world, rootId)`: total mass = the sum of each member's `wetMass`. Engines, Isp, mixture and usable propellant are the **root's**. `Δv = Isp·g₀·ln(m_total / (m_total − usable))`, and acceleration is the root's thrust over the total mass. `trajectoryKey` already includes the Δv. `planBudget`, `budgetAt` and `burnPropellant` take the extra mass (`stackExtraMass`) as an argument, so node execution burns the right propellant. |
-| S9-13 | Undock                | The user's choice: **active ship only**. `undock(world, shipId)` removes the ship from its stack at `now`. If it was the root, the member that docked first becomes the new root, with an empty plan. The ship leaving gets **`SEPARATION_DV = 0.0005 km/s`** (0.5 m/s) **prograde** in the stack's local orbital frame. The rest of the stack gets the momentum-conserving share retrograde (`m_leave / m_rest × 0.5 m/s`). Prograde gives a steady drift apart, where a radial push would bring the two back together after one orbit. The two are still in rendezvous for a few minutes, and Dock is still offered. `dockArmed` is cleared on both. |
-| S9-14 | Anchoring             | Docking with a **minor body** anchors the stack: the root gets status **`'anchored'`** with `anchoredTo: BodyId`. An anchored root has no trajectory, no plan (its nodes are dropped at anchoring) and no events. It and its members are placed at the body's position, on rails. Undocking from the body (**Undock** on the root) places the stack on the body's state plus the 0.5 m/s prograde impulse. The body is not affected. A ship can dock with an anchored stack (it joins that stack and becomes its root, S9-11), and the stack stays anchored. |
+| S9-13 | Undock                | The user's choices: **active ship only**, and **no separation impulse**. `undock(world, shipId)` removes the ship from its stack at `now`: it gets the stack's state exactly, and an empty plan (or, if it was the root, the plan stays with it and the member that docked first becomes the new root, with an empty plan). The two then travel the **same path** and stay **in rendezvous** (separation 0, relative speed 0) until one of them burns, so Dock is still offered. The search handles identical paths: no minima, and a rendezvous over the whole window (`startsInside`). `dockArmed` is cleared on both. |
+| S9-14 | Anchoring             | Docking with a **minor body** anchors the stack: the root gets status **`'anchored'`** with `anchoredTo: BodyId`. An anchored root has no trajectory, no plan (its nodes are dropped at anchoring) and no events. It and its members are placed at the body's position, on rails. Undocking from the body (**Undock** on the root) places the stack on the body's state, coasting, still in rendezvous with the body until it burns. A ship can dock with an anchored stack (it joins that stack and becomes its root, S9-11), and the stack stays anchored. |
 | S9-15 | Status everywhere     | `ShipStatus` becomes `'coasting' \| 'docked' \| 'anchored' \| 'destroyed'`. About 25 files compare against `'coasting'`. New helpers in `sim/stack.ts`, used in place of those comparisons: `isFlying(ship)` (coasting: has a trajectory), `isAlive(ship)` (not destroyed), `stackRoot(world, id)` and `stackMembers(world, rootId)`. `shipPointAt` returns the root's point for a member, and for an anchored root the body's state in its parent's frame. Targets: a docked or anchored ship can be targeted (the pair uses its root). A destroyed root destroys its members. |
 
 ### The rendezvous tools
@@ -79,7 +79,7 @@ The suggestion works, and it fixes a problem with "automatic" docking: a ship ne
 | S9-21 | Dock from elsewhere    | While the active ship is in rendezvous with any object (its target or not), that object's context menu and inspector show **Dock with ★ Kestrel**. The `D` key docks the active ship with the object it is in rendezvous with (its target first, then the nearest). |
 | S9-22 | Stack section          | In the ship inspector of any stack member: **Stack**, listing the root (★ if active) and its members nested in docking order, the total mass, the stack's Δv and acceleration (S9-12), "Anchored to Bennu" when anchored, and **Undock** (active ship only, disabled with "Fly Tern to undock"). A docked member's Plan section reads "Docked to Kestrel: undock to plan". |
 | S9-23 | Fleets tab and map     | Stack members are shown **nested** under their root's row, indented, with a 🔗 status icon (⚓ for an anchored root). A member's fleet is unchanged. The status filters gain **Docked** (members and anchored roots). On the map, members get no marker or label of their own: the root's label reads "Kestrel +2", and picking it picks the root. Ships in rendezvous with the active ship are drawn with a faint ring. |
-| S9-24 | Strip and upcoming     | `UpcomingKind` gains **`'approach'`** (the target's CA 1, glyph ◎), **`'rendezvous'`** (⊂⊃ bar from start to end, at least glyph-wide) and **`'dock'`** (⊕, an armed docking). Warp to next event stops at each, exactly. |
+| S9-24 | Strip and upcoming     | `UpcomingKind` gains **`'approach'`** (the target's CA 1, glyph ◎), **`'rendezvous'`** (⊂⊃ bar from start to end, at least glyph-wide) and **`'dock'`** (⊕, an armed docking). Warp to next event stops at each, exactly. The `'rendezvous'` entries are every rendezvous of the ship's stack with any object in the span, not only its target. |
 | S9-25 | Sandbox                | A spawn preset **Near target**: the target's orbit, 5 km behind it in phase, which needs a ship or minor-body target. With Match velocity and Fine-tune, a rendezvous can be flown in a few minutes. |
 
 ## Files to create and change
@@ -100,16 +100,15 @@ The suggestion works, and it fixes a problem with "automatic" docking: a ship ne
 - `sim/events.ts`: the new events, their ranks and handlers (`registerProximityHandlers`); `refreshShipDerived` calls the proximity refresh; the impact handler destroys members.
 - `sim/world.ts`: `Derived.proximity` and `approaches`; `shipPointAt` and `shipBodyAt` for members and anchored roots; `rebuildDerived`.
 - `sim/maneuver.ts`: `planBudget`, `budgetAt`, `burnPropellant` take `extraMass`.
-- `sim/clock.ts`: `PausableEvent` gains `'rendezvous'` and `'dock'`.
-- `sim/alarms.ts`: `AlarmEventType` gains `'approach'`, `'rendezvous'`, `'dock'`; their occurrences; notifications get a `source` (S9-8).
+- `sim/alarms.ts`: `AlarmEventType` gains `'approach'`, `'rendezvous'`, `'dock'`; their occurrences; `withRef` on rendezvous triggers (S9-8).
 - `sim/target.ts`: refusals for docked ships (allowed), clearing `dockArmed` on target change, `targetPoint` through the root.
 - `sim/upcoming.ts`, `sim/shipStatus.ts`, `planning/context.ts`, `planning/types.ts`, `planning/tools.ts`.
 - `game/actions.ts`: `dockWith`, `setDockArmed`, `undockShip`; the rule checks (rendezvous current, ship coasting, not destroyed).
 - `gen/sandboxShips.ts`: Near target.
 - `store/toolDraft.ts` (approaches on the draft), `store/shown.ts`, `store/mapFilters.ts` (Docked).
 - `render/trajectoryMarkers.ts`, `render/mapFrame.ts`, `render/layers/TrajectoryLayer.ts`, `render/overlays/LabelOverlay.tsx` (stack labels), `render/picking.ts`, `render/stages.ts` (the ghost layer).
-- `ui/panels/TargetSection.tsx`, `targetDetails.ts`, `ShipInspector.tsx`, `PlanSection.tsx`; `ui/planner/` (three tool panels); `ui/fleet/shipRows.ts`, `ShipRow.tsx`; `ui/layout/contextItems.ts`; `ui/alarms/` (new event types, notification sources); `ui/timeline/` (glyphs, the Pause on ▾ items); `ui/useMapKeys.ts` (`D`); the ~25 `'coasting'` call sites (S9-15).
-- Docs: `architecture.md` (Ships, stations and stacks; Closest approach and docking detection; Clock and event queue; source layout), `features.md` (Rendezvous, docking and towing), `interface.md` (Rendezvous, docking and towing; markers; strip; Pause on), `decisions.md` (rows for S9-1 to S9-25; open question 10's docking part), `guides/` (`orbital.md`, `sim.md`, `planning.md`, `render.md`, `ui.md`), `milestone-1-sprints.md` (sprint 9 bullets to match), `CLAUDE.md` status.
+- `ui/panels/TargetSection.tsx`, `targetDetails.ts`, `ShipInspector.tsx`, `PlanSection.tsx`; `ui/planner/` (three tool panels); `ui/fleet/shipRows.ts`, `ShipRow.tsx`; `ui/layout/contextItems.ts`; `ui/alarms/` (new event types, notification sources); `ui/timeline/` (glyphs); `ui/useMapKeys.ts` (`D`); the ~25 `'coasting'` call sites (S9-15).
+- Docs: `architecture.md` (Ships, stations and stacks; Closest approach and docking detection; Clock and event queue; source layout), `features.md` (Rendezvous, docking and towing), `interface.md` (Rendezvous, docking and towing; markers; strip), `decisions.md` (rows for S9-1 to S9-25; open question 10's docking part), `guides/` (`orbital.md`, `sim.md`, `planning.md`, `render.md`, `ui.md`), `milestone-1-sprints.md` (sprint 9 bullets to match), `CLAUDE.md` status.
 
 ## Interfaces and data models
 
@@ -188,7 +187,7 @@ export interface PairResult {
 export interface ApproachInfo extends Approach {
   parentId: BodyId;
   rendezvous: boolean;
-  belowSurface: boolean;
+
 }
 
 // in Derived:
@@ -215,7 +214,6 @@ export function approachesOn(
 ### `sim/stack.ts`
 
 ```ts
-export const SEPARATION_DV = 0.0005; // km/s
 
 export const isFlying = (s: Ship): boolean => s.status === 'coasting';
 export const isAlive = (s: Ship): boolean => s.status !== 'destroyed';
@@ -232,7 +230,7 @@ export function stackStats(world: World, rootId: ShipId): StackStats;
 
 /** A joins (and roots) the stack of `with` at t; mass-weighted state; anchors for a body. */
 export function dock(world: World, shipId: ShipId, withRef: ProxRef, t: number): void;
-/** The ship leaves its stack at t with the separation impulse (S9-13). */
+/** The ship leaves its stack at t on the stack's state, with no impulse (S9-13). */
 export function undock(world: World, shipId: ShipId, t: number): void;
 ```
 
@@ -258,7 +256,6 @@ interface Ship {
 
 ```ts
 export type ProximityEvent =
-  | { type: 'rendezvous'; a: ProxRef; b: ProxRef; tEnd: number; pairKey: string; pairVersion: string }
   | { type: 'dock'; shipId: ShipId; with: ProxRef; pairKey: string; pairVersion: string }
   | { type: 'proximity-horizon' };
 export const PROXIMITY_RANK = 1;
@@ -302,21 +299,21 @@ The "active ship only" rule is applied in the UI, as for targets (decision 226).
 6. Pairs: same SOI only; band-filtered pairs aren't searched (counted); stack members never pair; a minor body pairs with ships in its parent's SOI, using surface distance.
 7. Incremental: changing one ship's plan re-searches only its pairs (count) and the approach lists of ships targeting it.
 8. The span: a co-orbiting pair in LEO with a rendezvous 80 orbits ahead is found after the `proximity-horizon` event, at the same time as a direct search.
-9. Events: `rendezvous` queued at the predicted start; stale after a plan edit; rank after a node at the same time.
+9. Events: `upcomingEvents` lists each rendezvous start at its predicted time; a `rendezvous` alarm fires there and is rescheduled when the other ship of the pair changes its plan; a `dock` event is stale after a plan edit and runs after a node at the same time.
 
 ### `sim/stack.test.ts` and `sim/dockFlow.test.ts`
 
 10. `dock`: flat stacks, re-rooting when docking to a member, mass-weighted state (momentum conserved to 1e-12), members' plans cleared, the root's later nodes kept.
 11. `stackStats`: Δv at total mass with the root's engines; `burnPropellant` with `extraMass`.
-12. `undock`: momentum conserved; the leaving ship separates prograde and is past 500 m in about 1,000 s in LEO; the next root on undocking the root; the pair is in rendezvous at once.
+12. `undock`: both ships have the stack's state exactly; the next root on undocking the root; the pair is in rendezvous at once and stays in it over the whole span; a burn by either ends it at the predicted time.
 13. Anchoring: an anchored ship is placed on the body (to 1e-9 km); undock from Bennu; docking into an anchored stack.
 14. The impact handler destroys members; a target naming a member resolves to the root.
-15. Flow at ×10⁷ (an armed ship): `advanceWorld` docks at the predicted rendezvous start **exactly** (`t` equals the predicted time to the bit), and the clock pauses (Pause on Dock).
+15. Flow at ×10⁷ (an armed ship): `advanceWorld` docks at the predicted rendezvous start **exactly** (`t` equals the predicted time to the bit); with a `rendezvous` alarm set to pause, the clock pauses at the alarm's time exactly; without one, nothing pauses or notifies.
 
 ### `planning/rendezvous.test.ts`
 
 16. Match velocity: after the node, the relative speed is under 1 mm/s and the pair is in rendezvous when the approach was within range.
-17. Fine-tune: from a 30 km miss, the approach reaches 200 ± 1 m; from below the surface of a minor body, out to 200 m above it.
+17. Fine-tune: from a 30 km miss, the approach reaches 200 ± 1 m; for a minor body, measured from its surface; a path through the body is allowed.
 18. Intercept target: in LEO with the target 40° ahead, the result's cost is within 2% of a brute-force 400 × 300 grid; with Capture, the arrival is in rendezvous.
 19. Refusals: no target, a major-body target, a target in another SOI, a docked ship.
 
@@ -328,17 +325,17 @@ The "active ship only" rule is applied in the UI, as for targets (decision 226).
 ### Other tests
 
 - `game/dockActions.test.ts`: `dockWith` refused out of rendezvous or for a destroyed ship; `setDockArmed` refused without a ship or minor-body target; arming cleared on target change; `undockShip`.
-- `render/approachMarkers.test.ts`: CA 1, CA 2, CA min dedup; texts; ✓ Rendezvous; below-surface text.
-- UI: the Target section's approach lines, Dock and the toggle; the Stack section; nested Fleets rows and the Docked filter; Dock in context menus; `D`; the strip's glyphs; Pause on ▾ items; the three tool panels.
-- `test/smoke/rendezvous.mjs`: spawn Near target, run Match velocity, warp, see the rendezvous notification, Dock, see the nested row and the stack label, Undock, check the separation.
+- `render/approachMarkers.test.ts`: CA 1, CA 2, CA min dedup; texts; ✓ Rendezvous; distance from the surface clamped at 0.
+- UI: the Target section's approach lines, Dock and the toggle; the Stack section; nested Fleets rows and the Docked filter; Dock in context menus; `D`; the strip's glyphs; the alarm form's Approach, Rendezvous and Dock; the three tool panels.
+- `test/smoke/rendezvous.mjs`: spawn Near target, run Match velocity, warp, set a rendezvous alarm, warp, see its notification, Dock, see the nested row and the stack label, Undock, check both are still in rendezvous.
 
 ## Acceptance criteria
 
 - Closest approaches between two ships at 1 AU match the HCW reference to 1 m and 1 s (test 2), and to 0.1 m in LEO.
 - A docking armed before warping, at ×10⁷, happens at the predicted rendezvous start exactly (test 15, test 20).
 - A rendezvous can be planned with the three tools only, from 300 km behind in LEO, and from a heliocentric orbit near Bennu (smoke and test 20).
-- Docking is never done without Dock or an armed ship. Two ships in rendezvous only notify and pause.
-- A stack flies on the docking ship's engines at the total mass, and its Δv and acceleration are shown. Undock separates the ships prograde at 0.5 m/s, and momentum is conserved.
+- Docking is never done without Dock or an armed ship. A rendezvous pauses or notifies only through an alarm the player set.
+- A stack flies on the docking ship's engines at the total mass, and its Δv and acceleration are shown. Undock leaves both ships on the same path, in rendezvous.
 - Anchoring to an asteroid keeps the stack on the body's rails until Undock.
 - Markers CA 1, CA 2 and CA min, and the target's ghost, show on the active ship's path and on the tool draft.
 - `npm test`, `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` pass.
@@ -348,15 +345,21 @@ The "active ship only" rule is applied in the UI, as for targets (decision 226).
 1. `orbital/approach.ts` and the HCW tests (tests 1–5).
 2. `sim/stack.ts` and the status change (S9-15): the helpers, then the ~25 call sites, with the compiler and tests green before any docking logic.
 3. `sim/proximity.ts`: pairs, screening, spans, approach lists, events; the event ranks.
-4. Docking and undocking, arming, Pause on, notifications, alarms (tests 10–15).
+4. Docking and undocking, arming, the new alarm event types (tests 10–15).
 5. `planning/rendezvous.ts` and the tool panels (tests 16–19).
 6. Markers, the ghost, the Target and Stack sections, Fleets nesting, the strip, `D`, Near target.
 7. The "done when" tests, the smoke test, docs and guides.
 
+## Questions settled after the first draft
+
+The user's answers to the first draft's open questions:
+
+1. **No pause on rendezvous.** The alarm system handles it: `'rendezvous'`, `'dock'` and `'approach'` alarm event types are added (S9-8). Arming (S9-6) stays.
+2. **No impacts with minor bodies.** A path through an asteroid is allowed; separation from the surface is clamped at 0 (S9-3, S9-10).
+3. **No undock push.** Undocked ships keep the same path and stay in rendezvous until one burns (S9-13, S9-14).
+4. **No notifications without an alarm.** A rendezvous between any ships notifies or pauses only if a rendezvous alarm covers it, and there is no default one (S9-8).
+5. **The all-pairs search cost** is measured in sprint 10's stress scene. If it is too slow, the fallback is to search pairs with no plan or target only when one of them changes (S9-5).
+
 ## Open questions
 
-1. **Arming and the suggestion** (S9-1, S9-6). This plan adds two things to the user's suggestion: the rendezvous start **pauses** by default, and a ship can be **armed** to dock at its target's next rendezvous. Both are needed for a docking at ×10⁷. Are both acceptable, or should arming be left out (so docking always needs a click after a pause)?
-2. **Impacts with minor bodies.** Minor bodies have no SOI, so a ship can pass through Eros without an impact. This plan only warns ("below the surface"). Should a fast pass inside a minor body's radius be an impact, as an event?
-3. **The separation impulse** (S9-13). 0.5 m/s prograde, fixed. Should the player choose the direction or the size?
-4. **Rendezvous with non-target ships** (S9-8). Every rendezvous between any two ships pauses and notifies. In a large fleet this could get noisy. Should the pause default to only pairs that include the active ship or its target?
-5. **Search cost at scale** (S9-5). The all-pairs search has not been profiled with 100 ships. Sprint 10 measures it. If it is too slow, the fallback is to search pairs with no plan or target only when one of them changes.
+None at the time of writing.
