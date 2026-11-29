@@ -203,8 +203,12 @@ export function TimelineStrip() {
             type="button"
             className={`${styles['glyph']} ${g.selected ? styles['selected'] : ''} ${
               g.event.enabled ? '' : styles['disabled']
-            }`}
-            style={{ left: g.x, color: g.color }}
+            } ${g.barWidth !== undefined ? styles['bar'] : ''}`}
+            style={
+              g.barWidth !== undefined
+                ? { left: g.x, width: g.barWidth, color: g.color }
+                : { left: g.x, color: g.color }
+            }
             data-row={g.row}
             data-strip-glyph={g.event.kind}
             data-t={g.event.t}

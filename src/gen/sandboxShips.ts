@@ -7,9 +7,12 @@ import { DEG } from '../math/units';
 import { cross, dot, normalize, norm, scale, sub, type Vec3 } from '../math/vec3';
 import { elementsFromState, periapsis, stateFromElements } from '../orbital/elements';
 import { planeToEcliptic } from '../orbital/frames';
-import { bodyStateIn, getBody, type BodyId, type BodySystem } from '../sim/body';
-import type { OrbitState } from '../sim/ship';
+import { propagate } from '../orbital/propagate';
+import { bodyLocalState, bodyStateIn, getBody, type BodyId, type BodySystem } from '../sim/body';
+import { targetObject } from '../sim/proximity';
+import type { OrbitState, ShipId } from '../sim/ship';
 import { computeTrajectory } from '../sim/trajectory';
+import { shipPointAt, type World } from '../sim/world';
 
 export type SpawnPreset =
   'leo' | 'leo-lunar-plane' | 'low-lunar' | 'earth-escape' | 'to-the-moon' | 'suborbital';
@@ -238,4 +241,40 @@ export function sandboxShips(
       ),
     },
   ];
+}
+
+/** How far behind its target the Near target preset starts, km along the path (S9-25). */
+export const NEAR_TARGET_BEHIND = 5;
+
+/** Why Near target can't be used for the ship (S9-25). */
+export const NEAR_TARGET_NEEDS = 'Near target needs a ship or minor-body target';
+
+/**
+ * The Near target spawn preset (S9-25 in planning/sprint-9.md): the ship's target's orbit at t,
+ * 5 km behind it in phase (the target's state propagated back by 5 km over its speed). Needs a
+ * ship or minor-body target; the error says so otherwise.
+ */
+export function nearTargetOrbit(
+  world: World,
+  shipId: ShipId,
+  t: number,
+): OrbitState | { error: string } {
+  const target = targetObject(world, shipId);
+  if (!target) return { error: NEAR_TARGET_NEEDS };
+  let parentId: BodyId;
+  let state;
+  if (target.kind === 'body') {
+    const body = getBody(world.system, target.id);
+    parentId = body.parentId ?? world.system.rootId;
+    state = bodyLocalState(world.system, body.id, t);
+  } else {
+    const p = shipPointAt(world, target.id, t);
+    if (!p) return { error: `${world.ships[target.id]?.name ?? target.id} is not predicted now` };
+    parentId = p.parentId;
+    state = p.state;
+  }
+  const speed = Math.hypot(state.v.x, state.v.y, state.v.z);
+  if (!(speed > 0)) return { error: 'The target is not moving around its parent' };
+  const s0 = propagate(getBody(world.system, parentId).mu, state, -NEAR_TARGET_BEHIND / speed);
+  return { parentId, t, r: { ...s0.r }, v: { ...s0.v } };
 }

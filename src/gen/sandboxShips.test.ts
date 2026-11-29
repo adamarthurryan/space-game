@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEG } from '../math/units';
-import { add, norm, sub } from '../math/vec3';
+import { add, norm, sub, type Vec3 } from '../math/vec3';
 import {
   apoapsis,
   elementsFromState,
@@ -12,7 +12,15 @@ import { eclipticToPlane } from '../orbital/frames';
 import { bodyWorldState, getBody, type BodySystem } from '../sim/body';
 import { computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
 import { generateRealSystem } from './realSystem';
-import { orbitFromInput, presetOrbit, sandboxShips, type OrbitInput } from './sandboxShips';
+import {
+  NEAR_TARGET_BEHIND,
+  NEAR_TARGET_NEEDS,
+  nearTargetOrbit,
+  orbitFromInput,
+  presetOrbit,
+  sandboxShips,
+  type OrbitInput,
+} from './sandboxShips';
 import { createSandboxWorld, SANDBOX_EPOCH_JD } from './scenario';
 
 const sys = generateRealSystem(SANDBOX_EPOCH_JD);
@@ -181,4 +189,31 @@ describe('orbitFromInput', () => {
       }
     });
   }
+});
+
+describe('Near target (S9-25)', () => {
+  it("starts on the target's orbit, 5 km behind it", () => {
+    const w = createSandboxWorld();
+    expect(nearTargetOrbit(w, 'ship-1', 0)).toEqual({ error: NEAR_TARGET_NEEDS });
+    w.ships['ship-1']!.target = { kind: 'body', id: 'moon' };
+    expect(nearTargetOrbit(w, 'ship-1', 0)).toEqual({ error: NEAR_TARGET_NEEDS });
+    w.ships['ship-1']!.target = { kind: 'ship', id: 'ship-2' };
+    const o = nearTargetOrbit(w, 'ship-1', 0);
+    if ('error' in o) throw new Error(o.error);
+    const tern = w.ships['ship-2']!.orbit;
+    expect(o.parentId).toBe(tern.parentId);
+    expect(norm(sub(o.r, tern.r))).toBeCloseTo(NEAR_TARGET_BEHIND, 2);
+    const mu = getBody(w.system, 'earth').mu;
+    const energy = (s: { r: Vec3; v: Vec3 }) => norm(s.v) ** 2 / 2 - mu / norm(s.r);
+    expect(energy(o)).toBeCloseTo(energy(tern), 9);
+  });
+
+  it('works for a minor body, around its parent', () => {
+    const w = createSandboxWorld();
+    const id = Object.values(w.system.bodies).find((b) => b.class === 'asteroid' && !b.major)!.id;
+    w.ships['ship-1']!.target = { kind: 'body', id };
+    const o = nearTargetOrbit(w, 'ship-1', 0);
+    if ('error' in o) throw new Error(o.error);
+    expect(o.parentId).toBe('sun');
+  });
 });

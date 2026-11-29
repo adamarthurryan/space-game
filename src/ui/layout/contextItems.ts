@@ -14,6 +14,8 @@ import type { useWorld } from '../../store/useWorld';
 import type { TargetRef } from '../../sim/target';
 import { targetChoice } from '../targeting';
 import { isAlive } from '../../sim/stack';
+import type { ProxRef } from '../../sim/proximity';
+import { dockChoice } from '../docking';
 
 export interface ContextItem {
   label: string;
@@ -48,6 +50,19 @@ function targetItems(ref: TargetRef, d: ContextDeps): ContextItem[] {
     label: c.label,
     key: 'T',
     run: () => (c.shipId ? errorOf(d.acts.setTarget(c.shipId, c.next)) : undefined),
+  };
+  if (c.disabled) item.disabled = c.disabled;
+  return [item];
+}
+
+/** "Dock with ★ Kestrel" while the active ship is in rendezvous with the object (S9-21). */
+function dockItems(ref: ProxRef, d: ContextDeps): ContextItem[] {
+  const c = dockChoice(d.world, d.view.activeShipId, ref);
+  if (!c) return [];
+  const item: ContextItem = {
+    label: c.label,
+    key: 'D',
+    run: () => errorOf(d.acts.dockWith(c.shipId, c.with)),
   };
   if (c.disabled) item.disabled = c.disabled;
   return [item];
@@ -186,6 +201,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
         fly,
         focus,
         ...targetItems({ kind: 'ship', id: target.id }, d),
+        ...dockItems({ kind: 'ship', id: target.id }, d),
         addAlarm,
         { label: 'Move to', submenu: moveTo },
       ];
@@ -225,6 +241,8 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       return [
         { label: 'Focus', key: 'F', run: () => view.focusOn(target) },
         ...targetItems({ kind: 'body', id: target.id }, d),
+        // Only a minor body has rendezvous (S9-3).
+        ...dockItems({ kind: 'body', id: target.id }, d),
       ];
     default:
       return assertNever(target);

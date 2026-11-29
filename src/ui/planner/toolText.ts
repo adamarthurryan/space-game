@@ -10,18 +10,13 @@ import {
   formatDate,
   formatDistance,
   formatDuration,
+  formatCloseDistance,
+  formatCloseSpeed,
   formatDv,
 } from '../format';
 
-/** A close-range distance: `200.0 m` below 1 km, else as formatDistance. */
-export function formatCloseDistance(km: number): string {
-  return Math.abs(km) < 1 ? `${(km * 1000).toFixed(1)} m` : formatDistance(km);
-}
-
-/** A close-range speed: `0.35 m/s` below 1 km/s, else as formatDv. */
-export function formatCloseSpeed(kmps: number): string {
-  return Math.abs(kmps) < 1 ? `${(kmps * 1000).toFixed(2)} m/s` : formatDv(kmps);
-}
+/** Close-range formats, shared with the map's approach markers (S9-10). */
+export { formatCloseDistance, formatCloseSpeed };
 
 /** `Departure · in 3 d 4 h · 3590.2 m/s`. */
 export function nodeLine(n: PlannedNode, now: number): string {

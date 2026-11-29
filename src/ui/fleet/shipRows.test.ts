@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useWorld } from '../../store/useWorld';
+import { resetStores, spawnPartner } from '../panels/testStores';
 import { createFleet, addNode, assignShip, spawnShip } from '../../game/actions';
 import { presetOrbit } from '../../gen/sandboxShips';
 import { createSandboxWorld } from '../../gen/scenario';
@@ -63,5 +65,37 @@ describe('shipRows (S6-4, S6-5)', () => {
     const visible = new Set(['ship-1']);
     const g = fleetGroups(w, 0, null, 'all', visible);
     expect(g.map((x) => [x.name, x.count, x.rows.length])).toEqual([['Busy', 1, 1]]);
+  });
+});
+
+describe('stacks in the Fleets tab (S9-23)', () => {
+  beforeEach(resetStores);
+
+  it('members nested under their root with 🔗, and the Docked filter', () => {
+    const id = spawnPartner('Wren');
+    const s = useWorld.getState();
+    s.createFleet('Tugs');
+    s.assignShip(id, 'fleet-1');
+    expect(s.dockWith('ship-1', { kind: 'ship', id }).ok).toBe(true);
+    const w = s.world;
+    const g = fleetGroups(w, 0, null, 'all');
+    // Wren stays in Tugs, but is listed under Kestrel.
+    expect(g.map((x) => [x.name, x.rows.map((r) => [r.name, r.depth])])).toEqual([
+      ['Tugs', []],
+      [
+        'Unassigned',
+        [
+          ['Kestrel', 0],
+          ['Wren', 1],
+          ['Tern', 0],
+          ['Heron', 0],
+        ],
+      ],
+    ]);
+    const wren = g[1]!.rows[1]!;
+    expect(wren.icons.map((i) => i.glyph)).toContain('🔗');
+    expect(wren.dv).toBe('');
+    const docked = fleetGroups(w, 0, null, 'docked');
+    expect(docked.flatMap((x) => x.rows.map((r) => r.name))).toEqual(['Kestrel', 'Wren']);
   });
 });

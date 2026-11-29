@@ -1,6 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { registry } from '../../content/registry';
 import {
+  NEAR_TARGET_NEEDS,
+  nearTargetOrbit,
   orbitFromInput,
   isComputedPreset,
   presetInput,
@@ -14,9 +16,14 @@ import { elementsFromState, periapsis } from '../../orbital/elements';
 import { eclipticToPlane } from '../../orbital/frames';
 import { bodyOrder, getBody } from '../../sim/body';
 import type { OrbitState } from '../../sim/ship';
-import { useView } from '../../store/useView';
+import { targetObject } from '../../sim/proximity';
+import { resolveActiveShip, useView } from '../../store/useView';
+import { NO_ACTIVE_SHIP } from '../targeting';
 import { useWorld } from '../../store/useWorld';
 import styles from './SpawnShipForm.module.css';
+
+/** The preset menu's value for Near target (S9-25), which needs the world, not only the system. */
+const NEAR_TARGET = 'near-target';
 
 /** The form's fields, as typed: angles in degrees. */
 interface Fields {
@@ -97,6 +104,15 @@ export function SpawnShipForm() {
         .filter((b) => b.major),
     [system],
   );
+  // Near target needs the active ship's ship or minor-body target (S9-25).
+  const activeShipId = useView((s) => s.activeShipId);
+  const liveWorld = useWorld.getState().world;
+  const nearActive = resolveActiveShip(liveWorld, activeShipId);
+  const nearRefusal = !nearActive
+    ? NO_ACTIVE_SHIP
+    : targetObject(liveWorld, nearActive)
+      ? null
+      : NEAR_TARGET_NEEDS;
   const parent = system.bodies[fields.parentId];
   const hasPole = !!parent?.rotation;
 
@@ -106,15 +122,26 @@ export function SpawnShipForm() {
     setError(null);
   };
 
-  function applyPreset(preset: SpawnPreset) {
+  function applyPreset(preset: SpawnPreset | typeof NEAR_TARGET) {
     setError(null);
     const world = useWorld.getState().world;
-    if (!isComputedPreset(preset)) {
+    let orbit: OrbitState;
+    if (preset === NEAR_TARGET) {
+      // The active ship's target's orbit, 5 km behind it (S9-25).
+      const active = resolveActiveShip(world, useView.getState().activeShipId);
+      const near = active ? nearTargetOrbit(world, active, world.clock.t) : null;
+      if (!near || 'error' in near) {
+        setError(near?.error ?? NO_ACTIVE_SHIP);
+        return;
+      }
+      orbit = near;
+    } else if (!isComputedPreset(preset)) {
       setFields((f) => fieldsFromInput(f, presetInput(system, preset)));
       setOverride(null);
       return;
+    } else {
+      orbit = presetOrbit(system, preset, world.clock.t);
     }
-    const orbit = presetOrbit(system, preset, world.clock.t);
     const body = getBody(system, orbit.parentId);
     const pole = body.rotation?.pole;
     const el = elementsFromState(
@@ -205,7 +232,9 @@ export function SpawnShipForm() {
       <select
         id="spawn-preset"
         value=""
-        onChange={(e) => e.target.value && applyPreset(e.target.value as SpawnPreset)}
+        onChange={(e) =>
+          e.target.value && applyPreset(e.target.value as SpawnPreset | typeof NEAR_TARGET)
+        }
       >
         <option value="">Choose…</option>
         {SPAWN_PRESETS.map((p) => (
@@ -213,6 +242,9 @@ export function SpawnShipForm() {
             {p.name}
           </option>
         ))}
+        <option value={NEAR_TARGET} disabled={nearRefusal !== null} title={nearRefusal ?? ''}>
+          Near target (5 km behind)
+        </option>
       </select>
       <label htmlFor="spawn-design">Design</label>
       <select

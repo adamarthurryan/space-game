@@ -10,6 +10,7 @@ import {
 import { useWorld } from '../store/useWorld';
 import { cycleShip, type CycleMode } from './fleet/cycle';
 import { targetChoice, targetRefOf } from './targeting';
+import { dockKeyChoice } from './docking';
 import { isAliveId } from '../sim/stack';
 
 /**
@@ -57,7 +58,7 @@ export function ignoredFor(target: EventTarget | null, key: string): boolean {
  * a node focuses its ship), `]` `[` next and previous ship, `}` `{` next and previous in the
  * active ship's fleet, I next idle ship (S6-8; cycling activates, selects and focuses), T target
  * the hovered object or the selection for the active ship (S7-4), held arrows orbit the camera
- * (S8b-17). Ignored
+ * (S8b-17), D dock the active ship with what it is in rendezvous with (S9-21). Ignored
  * while a text field has focus, and with Ctrl, Alt or Meta held.
  */
 export function useMapKeys(): void {
@@ -141,6 +142,14 @@ export function useMapKeys(): void {
           const c = targetChoice(world.world, view.activeShipId, ref);
           if (!c || c.disabled || !c.shipId) return;
           world.setTarget(c.shipId, c.next);
+          break;
+        }
+        case 'd':
+        case 'D': {
+          // Docks the active ship with what it is in rendezvous with, its target first (S9-21).
+          const c = dockKeyChoice(world.world, view.activeShipId);
+          if (!c || c.disabled) return;
+          world.dockWith(c.shipId, c.with);
           break;
         }
         case 'Delete':

@@ -13,6 +13,7 @@ const FILTERS: { id: FleetsFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'idle', label: 'Idle' },
   { id: 'trouble', label: 'In trouble' },
+  { id: 'docked', label: 'Docked' },
 ];
 
 /**

@@ -47,7 +47,13 @@ import {
   type AlarmTrigger,
 } from '../sim/alarms';
 import { createShip, type OrbitState, type Ship, type ShipId } from '../sim/ship';
-import { isMinorBody, proxName, rendezvousAt, type ProxRef } from '../sim/proximity';
+import {
+  isMinorBody,
+  proxName,
+  refreshProximity,
+  rendezvousAt,
+  type ProxRef,
+} from '../sim/proximity';
 import {
   dock,
   isAlive,
@@ -293,12 +299,16 @@ export function snapRefusal(world: World, shipId: ShipId, nodeId: NodeId): strin
   return seg && circular(world, seg) ? CIRCULAR_ORBIT : null;
 }
 
-/** Edits a node's time, Δv or enabled flag (S4-18). The plan is re-sorted. */
+/**
+ * Edits a node's time, Δv or enabled flag (S4-18). The plan is re-sorted. During a gizmo drag,
+ * `drag` searches only the ship–target pair again (S9-5); `endNodeDrag` searches the rest.
+ */
 export function editNode(
   world: World,
   shipId: ShipId,
   nodeId: NodeId,
   edit: NodeEdit,
+  opts: { drag?: boolean } = {},
 ): ActionResult {
   const ship = plannable(world, shipId);
   if (isFail(ship)) return ship;
@@ -313,7 +323,17 @@ export function editNode(
   node.dv = dv;
   if (edit.enabled !== undefined) node.enabled = edit.enabled;
   sortPlan(ship);
-  refreshShip(world, shipId);
+  refreshShip(world, shipId, opts.drag ? { proximity: 'target' } : {});
+  return ok();
+}
+
+/**
+ * The end of a node drag (S9-5): searches again the ship's pairs that the drag's edits left
+ * stale. Cheap when nothing changed.
+ */
+export function endNodeDrag(world: World, shipId: ShipId): ActionResult {
+  if (!world.ships[shipId]) return fail(`Unknown ship: ${shipId}`);
+  refreshProximity(world, shipId);
   return ok();
 }
 

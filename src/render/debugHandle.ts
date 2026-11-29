@@ -32,6 +32,7 @@ import { projectScenePoint } from './screenDash';
 import type { TrajectoryMarkerRegistry } from './overlays/trajectoryMarkerLayout';
 import type { BodyLayer } from './layers/BodyLayer';
 import type { BodyTextures } from './bodyTextures';
+import type { ApproachGhostLayer } from './layers/ApproachGhostLayer';
 
 interface DebugSources {
   frame?: MapFrame;
@@ -47,6 +48,8 @@ interface DebugSources {
   /** The body spheres and their textures (S8b-3 to S8b-5). */
   bodies?: BodyLayer;
   textures?: BodyTextures;
+  /** The approach markers' layer: the rendezvous rings (S9-10, S9-23). */
+  approachLayer?: ApproachGhostLayer;
 }
 
 const sources: DebugSources = {};
@@ -311,6 +314,39 @@ function createProbes() {
       const i = f.indexOf[id];
       if (i === undefined) return null;
       return { x: f.world[3 * i]!, y: f.world[3 * i + 1]!, z: f.world[3 * i + 2]!, t: f.t };
+    },
+    /**
+     * The closest-approach markers this frame (S9-10): each with its screen point, whether the
+     * target's ghost is there and the ghost's screen point; and the ships ringed as in
+     * rendezvous with the active ship (S9-23).
+     */
+    approaches() {
+      const f = frame();
+      const sp = { x: 0, y: 0, depth: 0 };
+      const screen = (p: Vec3) => {
+        projectScenePoint(f.camera, p.x - f.origin.x, p.y - f.origin.y, p.z - f.origin.z, sp);
+        return { x: sp.x, y: sp.y };
+      };
+      return {
+        markers: f.approaches.map((a) => ({
+          key: a.key,
+          label: a.label,
+          shipId: a.shipId,
+          draft: a.draft,
+          ghost: a.ghost,
+          t: a.approach.t,
+          distance: a.approach.distance,
+          speed: a.approach.speed,
+          rendezvous: a.approach.rendezvous,
+          ship: screen(a.ship),
+          target: screen(a.targetPos),
+          text:
+            sources.markers?.placed.find(
+              (m) => m.kind === 'approach' && m.approachKey === a.key && !!m.draft === a.draft,
+            )?.text ?? null,
+        })),
+        rings: sources.approachLayer?.ringed ?? [],
+      };
     },
     /** The trajectory markers placed this frame. */
     trajectoryMarkers() {

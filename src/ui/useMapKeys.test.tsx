@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useView } from '../store/useView';
 import { useWorld } from '../store/useWorld';
-import { resetStores } from './panels/testStores';
+import { resetStores, spawnPartner } from './panels/testStores';
 import { ignoredFor, useMapKeys } from './useMapKeys';
 import { ARROW_FINE_FACTOR, ARROW_ORBIT_RATE, arrowDrag, clearArrows } from '../store/orbitKeys';
 
@@ -154,5 +154,18 @@ describe('arrow keys (S8b-17, S8b-18)', () => {
     expect(ignoredFor(b, ' ')).toBe(true);
     expect(ignoredFor(b, 'ArrowLeft')).toBe(false);
     b.remove();
+  });
+});
+
+describe('D docks (S9-21)', () => {
+  it('docks the active ship with what it is in rendezvous with; nothing otherwise', () => {
+    render(<Harness />);
+    key('d');
+    const id = spawnPartner();
+    key('d');
+    expect(useWorld.getState().world.ships[id]!.dockedTo).toBeNull();
+    act(() => useView.getState().activate('ship-1'));
+    key('D');
+    expect(useWorld.getState().world.ships[id]!.dockedTo).toBe('ship-1');
   });
 });

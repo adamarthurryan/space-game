@@ -11,7 +11,8 @@ import { advanceWorld, type World } from '../sim/world';
 import type { ShipId } from '../sim/ship';
 import type { Segment } from '../sim/trajectory';
 import type { MapLayers } from '../store/mapFilters';
-import type { FocusRef, MapObjectRef } from '../store/useView';
+import type { ApproachInfo } from '../sim/proximity';
+import type { ApproachPickRef, FocusRef, MapObjectRef } from '../store/useView';
 import { syncFrameShips, updateFrameBodies, updateFrameShips, type MapFrame } from './mapFrame';
 import {
   measureLabels,
@@ -63,6 +64,8 @@ export interface ViewSnapshot {
   draft: MapDraft | null;
   /** The active ship's target, if it is a body (asteroid orbits on demand, S8-22). */
   targetBodyId: BodyId | null;
+  /** The approach marker picked for the target's ghost (S9-10); null: CA 1. */
+  approachPick: ApproachPickRef | null;
 }
 
 /** What the map draws of a draft: the path through the draft nodes, and the nodes. */
@@ -71,6 +74,8 @@ export interface MapDraft {
   segments: readonly Segment[];
   /** The draft nodes, in time order. */
   nodes: readonly { id: string; t: number }[];
+  /** The closest approaches to the target on the draft path (S9-10). */
+  approaches: readonly ApproachInfo[];
 }
 
 /** One kind of object on the map, as a plain three.js layer. */

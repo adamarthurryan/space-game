@@ -11,7 +11,7 @@ import type { StateVector } from '../orbital/elements';
 import { deleteNodeAlarms } from './alarms';
 import { bodyLocalState, changeFrame, getBody } from './body';
 import { refreshShipDerived } from './events';
-import { refreshDocking, type ProxRef } from './proximity';
+import { refreshApproaches, refreshDocking, type ProxRef } from './proximity';
 import {
   rocketDv,
   shipStats,
@@ -156,7 +156,8 @@ function makeMember(world: World, ship: Ship, rootId: ShipId, order: number): vo
  *   plan is dropped.
  *
  * Members' plans are cleared with their plan-item alarms, and arming is cleared on every ship of
- * the stack. Then every ship's derived data is refreshed.
+ * the stack. If the ship's target is now in its own stack (a ship that joined, or the body it
+ * anchored to), the target is cleared. Then every ship's derived data is refreshed.
  */
 export function dock(world: World, shipId: ShipId, withRef: ProxRef, t: number): void {
   const ship = world.ships[shipId];
@@ -205,8 +206,17 @@ export function dock(world: World, shipId: ShipId, withRef: ProxRef, t: number):
   } else {
     dropNodes(world, ship, t);
   }
+  // The target docked with is now in the ship's own stack: nothing left to approach.
+  const target = ship.target;
+  const targetJoined =
+    target !== null &&
+    (target.kind === 'ship'
+      ? joined.some((s) => s.id === target.id)
+      : withRef.kind === 'body' && target.id === withRef.id);
+  if (targetJoined) ship.target = null;
   for (const s of joined) refreshShipDerived(world, s.id);
   refreshShipDerived(world, ship.id);
+  if (targetJoined) refreshApproaches(world, ship.id);
   // Arming elsewhere may now point through a new root (S9-6).
   refreshDocking(world, ship.id);
 }

@@ -131,3 +131,42 @@
 .clear {
   margin-left: 8px;
 }
+
+/* Target section (S9-20): ✓ Rendezvous, and the Dock on rendezvous toggle. */
+.ok {
+  color: var(--color-accent);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 8px;
+  font-size: 12px;
+}
+
+.error {
+  margin: 4px 0 0;
+  color: var(--color-danger);
+  font-size: 12px;
+}
+
+/* The Stack section (S9-22): the root, then its members indented. */
+.stack {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.stack li[data-depth='1'] {
+  padding-left: 14px;
+}
+
+.stack li[data-depth='1']::before {
+  content: '└ ';
+  color: var(--color-text-dim);
+}
+
+.stack li[aria-current] button {
+  font-weight: 600;
+}

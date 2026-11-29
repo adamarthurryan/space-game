@@ -38,6 +38,11 @@
   user-select: none;
 }
 
+/* A stack member, nested under its root's row (S9-23). */
+.member {
+  margin-left: 14px;
+}
+
 .row:hover {
   background: var(--color-panel-raised);
 }

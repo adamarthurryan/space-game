@@ -5,6 +5,7 @@
  * arrays allocated once per body system, so no stage allocates per frame.
  */
 
+import type { ApproachPlacement } from './approachMarkers';
 import { vec3, type Vec3 } from '../math/vec3';
 import { bodyOrder, bodyWorldPositionsInto, type BodyId, type BodySystem } from '../sim/body';
 import type { ShipId } from '../sim/ship';
@@ -90,6 +91,8 @@ export interface MapFrame {
   ghost: Ghost | null;
   /** The bodies at their SOI entries this frame (layers stage, S5b-13). */
   encounters: EncounterGhost[];
+  /** The closest-approach markers and the target's ghost this frame (layers stage, S9-10). */
+  approaches: ApproachPlacement[];
   /**
    * 1 if the body is hidden by the Filters panel (S6-28 in planning/sprint-6.md): no sphere,
    * marker, label, orbit line or SOI ring, and not picked. Set by the renderer on a change.
@@ -184,6 +187,7 @@ export function createMapFrame(system: BodySystem): MapFrame {
     nodes: [],
     ghost: null,
     encounters: [],
+    approaches: [],
     bodyHidden: new Uint8Array(n),
     shipHidden: new Set(),
   };

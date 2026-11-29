@@ -101,3 +101,23 @@ export function pickTrajectoryMarker(
   }
   return best;
 }
+
+/**
+ * The nearest closest-approach marker within `radiusPx` (S9-10 in planning/sprint-9.md): on the
+ * active ship's path, not the draft's (S7-23), and not dimmed behind a body. Null if none.
+ */
+export function pickApproachMarker(
+  placed: readonly PlacedMarker[],
+  x: number,
+  y: number,
+  radiusPx = 8,
+): PlacedMarker | null {
+  let best: PlacedMarker | null = null;
+  let bestD = radiusPx;
+  for (const m of placed) {
+    if (m.kind !== 'approach' || m.dimmed || m.draft || !m.approachKey) continue;
+    const d = Math.hypot(m.x - x, m.y - y);
+    if (d <= bestD) [best, bestD] = [m, d];
+  }
+  return best;
+}

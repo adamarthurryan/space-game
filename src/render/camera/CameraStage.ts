@@ -124,9 +124,12 @@ export class CameraStage {
       if (s.focusSeq !== prev.focusSeq) {
         const w = useWorld.getState().world;
         const t = currentViewTime();
-        const distance = onScreen(frame, w, s.focus)
-          ? 10 ** this.controller.target.logDistance
-          : framingDistanceOf(w, s.focus, t);
+        // Frame pair asks for a distance (S9-20); else on screen keeps it, off screen frames.
+        const distance =
+          s.focusDistance ??
+          (onScreen(frame, w, s.focus)
+            ? 10 ** this.controller.target.logDistance
+            : framingDistanceOf(w, s.focus, t));
         beginRefocus(this.controller, s.focus, distance, minDistanceOf(w, s.focus, t));
       }
       if (s.snapRequest && s.snapRequest.seq !== prev.snapRequest?.seq) {

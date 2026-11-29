@@ -62,7 +62,8 @@ export interface ToolDraft {
 }
 
 /** The Fleets tab's status filter (S6-4). */
-export type FleetsFilter = 'all' | 'idle' | 'trouble';
+/** The Fleets tab's status filter (S6-4); Docked: stack members and anchored roots (S9-23). */
+export type FleetsFilter = 'all' | 'idle' | 'trouble' | 'docked';
 
 /** The object a ref focuses: a node focuses its ship (S4-10). */
 export const focusRefOf = (ref: MapObjectRef): FocusRef =>
@@ -116,6 +117,13 @@ export interface Flash {
   until: number;
 }
 
+/** An approach marker on the map (S9-10 in planning/sprint-9.md). */
+export interface ApproachPickRef {
+  shipId: ShipId;
+  key: 'ca-1' | 'ca-2' | 'ca-min';
+  draft: boolean;
+}
+
 /** Tabs of the left sidebar. */
 export type LeftTab = 'system' | 'fleets';
 
@@ -162,6 +170,13 @@ interface ViewState {
    * `store/toolDraft.ts` computes its nodes and path. Null when no tool is open.
    */
   toolDraft: ToolDraft | null;
+  /**
+   * The approach marker clicked on the map (S9-10 in planning/sprint-9.md): the target's ghost
+   * is drawn there instead of at CA 1. On the active ship's path, or its draft's.
+   */
+  approachPick: ApproachPickRef | null;
+  /** The camera distance for the next focus, km (Frame pair, S9-20); null: the usual rule. */
+  focusDistance: number | null;
   toggleLeftPanel(): void;
   toggleRightPanel(): void;
   setLeftTab(tab: LeftTab): void;
@@ -190,6 +205,13 @@ interface ViewState {
   closeTool(): void;
   /** Focuses and selects, and sets the frame (decision 183); a node focuses its ship. */
   focusOn(ref: MapObjectRef): void;
+  /**
+   * Frames a ship and its target together (S9-20): focuses the ship (without selecting) at
+   * `distance` km.
+   */
+  framePair(shipId: ShipId, distance: number): void;
+  /** Picks an approach marker for the ghost, or clears the pick (S9-10). */
+  pickApproach(p: ApproachPickRef | null): void;
   /** Makes a coasting ship active, and the frame follows it (S5b-3, S5b-6). */
   activate(id: ShipId): void;
   /** A fixed body frame (Frame ▾, S5b-4): stops following. */
@@ -256,6 +278,8 @@ export const useView = create<ViewState>()((set) => ({
   fleetEdit: null,
   filters: DEFAULT_FILTERS,
   toolDraft: null,
+  approachPick: null,
+  focusDistance: null,
   openTool: (shipId, params) => set({ toolDraft: { shipId, params } }),
   setToolParams: (params) =>
     set((s) => (s.toolDraft ? { toolDraft: { shipId: s.toolDraft.shipId, params } } : s)),
@@ -309,7 +333,19 @@ export const useView = create<ViewState>()((set) => ({
       selected: ref,
       frame: frameForFocus(ref, s.activeShipId, s.preview),
       focusSeq: s.focusSeq + 1,
+      focusDistance: null,
     })),
+  framePair: (shipId, distance) =>
+    set((s) => {
+      const ref: MapObjectRef = { kind: 'ship', id: shipId };
+      return {
+        focus: ref,
+        frame: frameForFocus(ref, s.activeShipId, s.preview),
+        focusSeq: s.focusSeq + 1,
+        focusDistance: distance,
+      };
+    }),
+  pickApproach: (approachPick) => set({ approachPick }),
   snapTo: (plane) => set((s) => ({ snapRequest: { plane, seq: (s.snapRequest?.seq ?? 0) + 1 } })),
   setSpawnFormOpen: (open) => set({ spawnFormOpen: open }),
   startPreview: (t, sticky) => set({ preview: { t, sticky } }),

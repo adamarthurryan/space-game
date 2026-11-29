@@ -435,17 +435,23 @@ export class NodeGizmo implements MapLayer {
     this.pending = { shipId: d.shipId, nodeId: d.nodeId, edit: { t } };
   }
 
+  /** Ends the drag: the last edit, then the proximity search the drag held back (S9-5). */
   endDrag(): void {
     this.flush();
+    const d = this.drag;
     this.drag = null;
+    if (d) useWorld.getState().endNodeDrag(d.shipId);
   }
 
-  /** Applies the queued edit, once per animation frame (S4-8). */
+  /**
+   * Applies the queued edit, once per animation frame (S4-8). A drag's edits search only the
+   * ship–target pair, for the approach markers (S9-5).
+   */
   flush(): void {
     const p = this.pending;
     if (!p) return;
     this.pending = null;
-    useWorld.getState().editNode(p.shipId, p.nodeId, p.edit);
+    useWorld.getState().editNode(p.shipId, p.nodeId, p.edit, { drag: this.drag !== null });
   }
 
   /** The gizmo on screen, for the debug handle (S4-20). */

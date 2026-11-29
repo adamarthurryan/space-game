@@ -3,7 +3,7 @@ import { presetOrbit } from '../../gen/sandboxShips';
 import { upcomingEvents } from '../../sim/upcoming';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
-import { resetStores } from '../panels/testStores';
+import { resetStores, spawnPartner } from '../panels/testStores';
 import { contextItems, eventTrigger, type ContextItem } from './contextItems';
 import type { ContextTarget } from '../../store/useView';
 
@@ -136,5 +136,23 @@ describe('the strip menu (S8b-14)', () => {
   it('disables the item for a time already passed', () => {
     const now = useWorld.getState().world.clock.t;
     expect(items({ kind: 'strip-time', t: now })[0]!.disabled).toBe('That time has passed');
+  });
+});
+
+describe('Dock from the context menus (S9-21)', () => {
+  it('a ship in rendezvous with the active ship offers Dock with ★ Kestrel', () => {
+    const id = spawnPartner();
+    expect(labels(items({ kind: 'ship', id }))).not.toContain('Dock with ★ Kestrel');
+    useView.getState().activate('ship-1');
+    const xs = items({ kind: 'ship', id });
+    const dockItem = find(xs, 'Dock with ★ Kestrel');
+    expect(dockItem.key).toBe('D');
+    expect(dockItem.disabled).toBeUndefined();
+    // Tern is not in rendezvous: no Dock.
+    expect(labels(items({ kind: 'ship', id: 'ship-2' }))).not.toContain('Dock with ★ Kestrel');
+    expect(dockItem.run!()).toBeUndefined();
+    expect(useWorld.getState().world.ships[id]!.dockedTo).toBe('ship-1');
+    // Now in Kestrel's stack: nothing to dock with.
+    expect(labels(items({ kind: 'ship', id }))).not.toContain('Dock with ★ Kestrel');
   });
 });

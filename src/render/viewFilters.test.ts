@@ -7,6 +7,7 @@ const view = {
   selected: null,
   hovered: null,
   targetBodyId: null,
+  approachPick: null,
   layers: DEFAULT_LAYERS,
 };
 

@@ -4,7 +4,7 @@ import { DRAG_THRESHOLD_PX } from '../camera/controller';
 import { resolveFrameBody, type MapFrame } from '../mapFrame';
 import type { NodeGizmo } from '../NodeGizmo';
 import { nearestOnPath } from '../pathPicking';
-import { pick, pickTrajectoryMarker } from '../picking';
+import { pick, pickApproachMarker, pickTrajectoryMarker } from '../picking';
 import type { PlacedMarker } from '../overlays/trajectoryMarkerLayout';
 import { upcomingEvents } from '../../sim/upcoming';
 
@@ -52,6 +52,10 @@ export function attachPointerInput(
   const at = (e: MouseEvent) => {
     const p = local(e);
     return pick(frame, p.x, p.y);
+  };
+  const approachAt = (e: MouseEvent) => {
+    const p = local(e);
+    return pickApproachMarker(placedMarkers(), p.x, p.y);
   };
   /** Map editing is off in a preview (S5-11): no ghost, no node drags. */
   const previewing = () => useView.getState().preview !== null;
@@ -121,6 +125,14 @@ export function attachPointerInput(
         ? 'Zoom in to drag the node'
         : '';
     if (!sameRef(view.hovered, hit)) view.setHovered(hit);
+    // An approach marker shows the target's ghost there when clicked (S9-10).
+    const approach = hit ? null : approachAt(e);
+    if (approach) {
+      frame.ghost = null;
+      el.style.cursor = 'pointer';
+      el.title = 'Show the target at this approach';
+      return;
+    }
     updateGhost(e, hit);
     el.style.cursor = hit ? 'pointer' : frame.ghost ? 'copy' : '';
   };
@@ -166,6 +178,18 @@ export function attachPointerInput(
       useView.getState().select(hit);
       return;
     }
+    // A click on an approach marker moves the target's ghost there, or back to CA 1 (S9-10).
+    const approach = approachAt(e);
+    if (approach?.approachKey) {
+      const view = useView.getState();
+      const cur = view.approachPick;
+      const same = cur?.shipId === approach.shipId && cur.key === approach.approachKey;
+      view.pickApproach(
+        same ? null : { shipId: approach.shipId, key: approach.approachKey, draft: false },
+      );
+      pressGhost = null;
+      return;
+    }
     // A click on the active ship's path creates a node where the ghost was (S4-12).
     if (!pressGhost) updateGhost(e, null);
     const g = pressGhost ?? frame.ghost;
@@ -205,7 +229,8 @@ export function attachPointerInput(
       view.openContextMenu(e.clientX, e.clientY, hit);
       return;
     }
-    const m = pickTrajectoryMarker(placedMarkers(), p.x, p.y);
+    // CA 1 is the upcoming 'approach' event (S9-24); SOI and impact markers are theirs (S6-19).
+    const m = pickTrajectoryMarker(placedMarkers(), p.x, p.y) ?? approachAt(e);
     if (!m) return;
     const event = upcomingEvents(useWorld.getState().world, m.shipId).events.find(
       (u) => u.t === m.t && u.kind === m.kind,

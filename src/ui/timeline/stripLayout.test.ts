@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UpcomingEvent } from '../../sim/upcoming';
 import { dtOf } from './scale';
-import { stripGlyphs } from './stripLayout';
+import { GLYPH_WIDTH_PX, stripGlyphs } from './stripLayout';
 
 const s = { span: 86_400 * 10, width: 500 };
 const ev = (
@@ -70,5 +70,32 @@ describe('stripGlyphs (S5-7)', () => {
       null,
     );
     expect(glyphs).toEqual([]);
+  });
+});
+
+describe('sprint 9 glyphs (S9-24)', () => {
+  it('◎ approach, ⊕ dock, and a rendezvous bar from start to end, at least a glyph wide', () => {
+    const { glyphs } = stripGlyphs(
+      [
+        ev('approach', 100),
+        ev('rendezvous', 1000, { tEnd: 3e5 }),
+        ev('rendezvous', 6e5, { tEnd: 6e5 + 1 }),
+        ev('dock', 1e5),
+      ],
+      s,
+      0,
+      color,
+      null,
+    );
+    const by = (k: string) => glyphs.filter((g) => g.event.kind === k);
+    expect(by('approach')[0]!.glyph).toBe('◎');
+    expect(by('dock')[0]!.glyph).toBe('⊕');
+    const [long, short] = by('rendezvous');
+    expect(long!.glyph).toBe('⊂⊃');
+    expect(long!.barWidth).toBeGreaterThan(40);
+    expect(short!.barWidth).toBe(GLYPH_WIDTH_PX);
+    expect(by('approach')[0]!.barWidth).toBeUndefined();
+    // The bar takes its row to its end: the docking inside it goes to the other row.
+    expect(by('dock')[0]!.row).not.toBe(long!.row);
   });
 });

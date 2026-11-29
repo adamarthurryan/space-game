@@ -9,6 +9,8 @@
 import { create } from 'zustand';
 import { previewTool } from '../game/actions';
 import { draftNodeId, pathWith } from '../planning/context';
+import { approachesOnPath } from '../planning/rendezvous';
+import type { ApproachInfo } from '../sim/proximity';
 import type { ToolParams, ToolResult } from '../planning/types';
 import { planBudget, type ManeuverNode, type PlanBudget } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
@@ -30,6 +32,11 @@ export interface DraftPreview {
   /** The ship's trajectory through its plan and the draft nodes; null on an error. */
   trajectory: Trajectory | null;
   budget: PlanBudget | null;
+  /**
+   * The closest approaches to the ship's target on the draft path, after its first node (S9-10
+   * in planning/sprint-9.md); empty without a ship or minor-body target, or on an error.
+   */
+  approaches: ApproachInfo[];
   /** What it was computed for: the clock's t, the ship's trajectory key, and the wall time. */
   computedAt: { t: number; key: string; wallMs: number };
 }
@@ -47,7 +54,16 @@ export function computeDraft(world: World, draft: ToolDraft, wallMs = 0): DraftP
   const computedAt = { t: world.clock.t, key: keyOf(world, shipId), wallMs };
   // An error, or nothing to draw yet (a porkchop before a cell is picked, S8-18).
   if (!result.ok || result.nodes.length === 0) {
-    return { shipId, params, result, nodes: [], trajectory: null, budget: null, computedAt };
+    return {
+      shipId,
+      params,
+      result,
+      nodes: [],
+      trajectory: null,
+      budget: null,
+      approaches: [],
+      computedAt,
+    };
   }
   const nodes: ManeuverNode[] = result.nodes.map((n, i) => ({
     id: draftNodeId(i),
@@ -65,7 +81,8 @@ export function computeDraft(world: World, draft: ToolDraft, wallMs = 0): DraftP
     trajectory,
     stackExtraMass(world, shipId),
   );
-  return { shipId, params, result, nodes, trajectory, budget, computedAt };
+  const approaches = approachesOnPath(world, shipId, segments, nodes[0]!.t);
+  return { shipId, params, result, nodes, trajectory, budget, approaches, computedAt };
 }
 
 export const useToolDraft = create<{ preview: DraftPreview | null }>()(() => ({ preview: null }));

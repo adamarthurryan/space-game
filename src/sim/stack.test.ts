@@ -336,6 +336,40 @@ describe('dock (S9-11, test 10)', () => {
     expect(segs[0]!.endEvent).toBe('maneuver');
     expect(segs[0]!.endNodeId).toBe('node-2');
   });
+
+  it("clears the ship's target when it docks with it, and keeps any other target", () => {
+    const w = alarmWorld([
+      { orbit: circular(7000) },
+      { orbit: circular(7000) },
+      { orbit: circular(7002, 0.02) },
+    ]);
+    setTarget(w, 'ship-1', { kind: 'ship', id: 'ship-2' });
+    expect(w.derived.approaches['ship-1']).toBeDefined();
+    dock(w, 'ship-1', shipRef('ship-2'), 0);
+    expect(w.ships['ship-1']!.target).toBeNull();
+    expect(w.derived.approaches['ship-1'] ?? []).toEqual([]);
+    // Docking with another object keeps the target.
+    setTarget(w, 'ship-1', { kind: 'ship', id: 'ship-3' });
+    const w2 = alarmWorld([{ orbit: circular(7000) }, { orbit: circular(7000) }]);
+    w2.ships['ship-1']!.target = { kind: 'body', id: 'planet' };
+    dock(w2, 'ship-1', shipRef('ship-2'), 0);
+    expect(w2.ships['ship-1']!.target).toEqual({ kind: 'body', id: 'planet' });
+    expect(w.ships['ship-1']!.target).toEqual({ kind: 'ship', id: 'ship-3' });
+  });
+
+  it('clears a minor-body target on anchoring to it', () => {
+    const w = rockWorld();
+    const r = bodyLocalState(w.system, 'rock', 0);
+    const id = addTestShip(w, {
+      parentId: 'planet',
+      t: 0,
+      r: vec3(r.r.x + ROCK_RADIUS + 0.3, r.r.y, r.r.z),
+      v: { ...r.v },
+    });
+    setTarget(w, id, { kind: 'body', id: 'rock' });
+    dock(w, id, rockRef, 0);
+    expect(w.ships[id]!.target).toBeNull();
+  });
 });
 
 describe('undock (S9-13, test 12)', () => {
