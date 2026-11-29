@@ -1,0 +1,45 @@
+/**
+ * The tool panel's texts (decision S7-22 in planning/sprint-7.md). Pure.
+ */
+
+import { calendarFromJd, jdFromSimTime } from '../../math/time';
+import type { PlannedNode, ToolInfo } from '../../planning/types';
+import {
+  formatAngle,
+  formatCountdown,
+  formatDate,
+  formatDistance,
+  formatDuration,
+  formatDv,
+} from '../format';
+
+/** `Departure · in 3 d 4 h · 3590.2 m/s`. */
+export function nodeLine(n: PlannedNode, now: number): string {
+  const dv = Math.hypot(n.dv.prograde, n.dv.normal, n.dv.radial);
+  return `${n.label} · in ${formatCountdown(n.t - now)} · ${formatDv(dv)}`;
+}
+
+/** The readouts as label/value pairs; a date also says how far ahead it is. */
+export function readoutLines(info: ToolInfo, epochJd: number, now: number): [string, string][] {
+  return info.readouts.map((r): [string, string] => {
+    switch (r.unit) {
+      case 'km':
+        return [r.key, formatDistance(r.value)];
+      case 'km/s':
+        return [r.key, formatDv(r.value)];
+      case 'rad':
+        return [r.key, formatAngle(r.value)];
+      case 's':
+        return [r.key, formatDuration(r.value)];
+      case 'date':
+        return [
+          r.key,
+          `${formatDate(calendarFromJd(jdFromSimTime(epochJd, r.value)))} (in ${formatCountdown(r.value - now)})`,
+        ];
+      default: {
+        const never: never = r.unit;
+        return never;
+      }
+    }
+  });
+}

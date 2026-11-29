@@ -78,7 +78,7 @@ export interface VisibleSet {
  * The visible bodies and ships (S6-28). A ship: Ships and its fleet are on, and it matches the
  * search. A body: its class is on, and (with a search) it, a descendant, or a ship around it
  * matches; the ancestors of visible bodies and ships are visible too, for context. The star, the
- * focus and its ancestors, the active ship and the selection are always visible.
+ * focus and its ancestors, the active ship, its target and the selection are always visible.
  */
 export function visibleSet(world: World, f: MapFilters, keep: Keep): VisibleSet {
   const sys = world.system;
@@ -122,6 +122,8 @@ export function visibleSet(world: World, f: MapFilters, keep: Keep): VisibleSet 
   keepRef(keep.selected);
   if (keep.activeShipId && world.ships[keep.activeShipId]) {
     keepRef({ kind: 'ship', id: keep.activeShipId });
+    // The active ship's target is always visible too (S7-7 in planning/sprint-7.md).
+    keepRef(world.ships[keep.activeShipId]!.target);
   }
   return { bodies, ships };
 }

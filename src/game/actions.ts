@@ -18,11 +18,10 @@ import {
   warpDown as clockWarpDown,
   warpUp as clockWarpUp,
 } from '../sim/clock';
-import { elementsFromState } from '../orbital/elements';
 import type { LocalDv } from '../orbital/frames';
-import { hasApsides, nearestPassage, timeToPassage, type PassageKind } from '../orbital/passages';
+import { nearestPassage, timeToPassage, type PassageKind } from '../orbital/passages';
 import { PAUSABLE_EVENTS, type PausableEvent } from '../sim/clock';
-import { fallbackPole, MAX_NODES, MIN_NODE_LEAD, type NodeId } from '../sim/maneuver';
+import { MAX_NODES, MIN_NODE_LEAD, type NodeId } from '../sim/maneuver';
 import {
   assignShip as simAssignShip,
   checkFleetName,
@@ -55,6 +54,22 @@ import {
   type UpcomingEvent,
 } from '../sim/upcoming';
 import { addShip, refreshShip, type World } from '../sim/world';
+import {
+  CIRCULAR_ORBIT,
+  circularSegment,
+  nodePole,
+  PASSAGE_NAMES,
+  passageOnPath,
+  planStart,
+} from '../planning/path';
+import { NEEDS_TARGET, runTool } from '../planning/tools';
+import type { PlannedNode, ToolParams, ToolResult } from '../planning/types';
+import {
+  setTarget as simSetTarget,
+  targetName,
+  targetRefusal,
+  type TargetRef,
+} from '../sim/target';
 
 export type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -199,54 +214,11 @@ export function addNode(
   return { ok: true, value: id };
 }
 
-const PASSAGE_NAMES: Record<PassageKind, string> = {
-  periapsis: 'periapsis',
-  apoapsis: 'apoapsis',
-  'ascending-node': 'ascending node',
-  'descending-node': 'descending node',
-};
-
-/** The pole AN/DN are measured against: the parent's equator, or the ecliptic (S4-16). */
-const nodePole = (world: World, parentId: string) => fallbackPole(world.system, parentId);
-
-/**
- * The first passage of `kind` on `segments` after tFrom (later than tFrom by at least
- * MIN_NODE_LEAD), or null.
- */
-function passageOnPath(
-  world: World,
-  segments: readonly Segment[],
-  kind: PassageKind,
-  tFrom: number,
-): number | null {
-  for (const seg of segments) {
-    if (seg.tEnd <= tFrom) continue;
-    const t0 = Math.max(tFrom, seg.tStart);
-    const s = segmentStateAt(world.system, seg, t0);
-    const mu = world.system.bodies[seg.parentId]!.mu;
-    const minDt = t0 === tFrom ? MIN_NODE_LEAD : 0;
-    const dt = timeToPassage(mu, s, kind, nodePole(world, seg.parentId), minDt);
-    if (dt !== null && t0 + dt <= seg.tEnd) return t0 + dt;
-  }
-  return null;
-}
-
 /** The refusal for an apsis on a circular orbit (S5b-20). */
-export const CIRCULAR_ORBIT = 'Circular orbit';
+export { CIRCULAR_ORBIT };
 
-/** Whether a segment's conic is circular for its apsides (S5b-20). */
-function circular(world: World, seg: Segment): boolean {
-  const mu = world.system.bodies[seg.parentId]!.mu;
-  return !hasApsides(elementsFromState(mu, { r: seg.r0, v: seg.v0 }).e, 'periapsis');
-}
-
-/** Where "Add node ▾" searches from: after the last enabled node reached, or after now. */
-function addNodeFrom(world: World, ship: Ship, segments: readonly Segment[]): number {
-  const reached = new Set(segments.map((s) => s.endNodeId));
-  let tFrom = world.clock.t;
-  for (const n of ship.plan) if (n.enabled && reached.has(n.id)) tFrom = Math.max(tFrom, n.t);
-  return tFrom;
-}
+const circular = circularSegment;
+const addNodeFrom = (world: World, ship: Ship) => planStart(world, ship.id).tFrom;
 
 /**
  * Why "At next Pe" or "At next Ap" can't be used on the ship's path, or null: the path is
@@ -260,7 +232,7 @@ export function addApsisRefusal(
   const ship = world.ships[shipId];
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
   if (!ship) return null;
-  const tFrom = addNodeFrom(world, ship, segments);
+  const tFrom = addNodeFrom(world, ship);
   const seg = segments.find((s) => s.tEnd > tFrom);
   return seg && circular(world, seg) && passageOnPath(world, segments, kind, tFrom) === null
     ? CIRCULAR_ORBIT
@@ -280,7 +252,7 @@ export function addNodeAt(
   const ship = plannable(world, shipId);
   if (isFail(ship)) return ship;
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
-  const tFrom = addNodeFrom(world, ship, segments);
+  const tFrom = addNodeFrom(world, ship);
   const t = passageOnPath(world, segments, at, tFrom);
   if (t === null) {
     if (at === 'periapsis' || at === 'apoapsis') {
@@ -610,4 +582,83 @@ export function dismissNotification(world: World, id: string): ActionResult {
 export function dismissAllNotifications(world: World): ActionResult {
   for (const n of world.notifications) n.dismissed = true;
   return ok();
+}
+
+// ---- Targets (S7-1 to S7-4 in planning/sprint-7.md) ----------------------------------------
+
+/** Sets the ship's target, or clears it with null (S7-3: the UI passes the active ship). */
+export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): ActionResult {
+  if (ref === null) {
+    if (!world.ships[shipId]) return fail(`Unknown ship: ${shipId}`);
+    simSetTarget(world, shipId, null);
+    return ok();
+  }
+  const error = targetRefusal(world, shipId, ref);
+  if (error) return fail(error);
+  simSetTarget(world, shipId, ref);
+  return ok();
+}
+
+// ---- Planning tools (S7-11, S7-20 in planning/sprint-7.md) ---------------------------------
+
+/**
+ * Why the ship's target can't be planned for, or null (decision 33). In the milestone 1 sandbox
+ * every orbit is known, so only a target that no longer exists is refused; milestone 2's
+ * knowledge layer adds the orbit-uncertainty check here.
+ */
+function targetKnown(world: World, ship: Ship): string | null {
+  return ship.target && targetName(world, ship.target) === null
+    ? 'The target no longer exists'
+    : null;
+}
+
+/** The rule checks applyTool makes, on a tool's nodes, without changing the world (S7-20). */
+function toolRules(world: World, ship: Ship, nodes: readonly PlannedNode[]): string | null {
+  if (ship.plan.length + nodes.length > MAX_NODES) {
+    return `A plan may have at most ${MAX_NODES} nodes`;
+  }
+  const end = pathEnd(world, ship.id);
+  for (const n of nodes) {
+    const error = checkTime(world, ship, n.t) ?? checkDv(n.dv);
+    if (error) return error;
+    if (n === nodes[0] && (end.impact ? n.t >= end.t : n.t > end.t)) {
+      return end.impact ? 'The ship impacts before then' : 'That is past the end of the trajectory';
+    }
+  }
+  return null;
+}
+
+/** The tool's result, with the rule checks of applyTool, without changing the world (S7-20). */
+export function previewTool(world: World, shipId: ShipId, params: ToolParams): ToolResult {
+  const ship = plannable(world, shipId);
+  if (isFail(ship)) return ship;
+  const known = NEEDS_TARGET[params.tool] ? targetKnown(world, ship) : null;
+  if (known) return fail(known);
+  const r = runTool(world, shipId, params);
+  if (!r.ok) return r;
+  const error = toolRules(world, ship, r.nodes);
+  return error ? fail(error) : r;
+}
+
+/**
+ * Reruns the tool against the current world and adds its nodes, all or none (S7-20). Returns the
+ * new node IDs, in time order.
+ */
+export function applyTool(
+  world: World,
+  shipId: ShipId,
+  params: ToolParams,
+): ActionResult<NodeId[]> {
+  const r = previewTool(world, shipId, params);
+  if (!r.ok) return r;
+  const added: NodeId[] = [];
+  for (const n of r.nodes) {
+    const a = addNode(world, shipId, { t: n.t, dv: n.dv });
+    if (!a.ok) {
+      for (const id of added) deleteNode(world, shipId, id);
+      return a;
+    }
+    added.push(a.value);
+  }
+  return { ok: true, value: added };
 }

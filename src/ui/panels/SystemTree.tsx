@@ -4,6 +4,7 @@ import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { useVisible } from '../filters/useVisible';
 import styles from './SystemTree.module.css';
+import { openContextMenuAt } from '../layout/contextItems';
 
 /** A body's children that the Filters panel leaves visible. */
 const shownChildren = (sys: BodySystem, id: BodyId, visible: ReadonlySet<BodyId> | null) =>
@@ -134,6 +135,7 @@ export function SystemTree() {
             select({ kind: 'body', id });
           }}
           onDoubleClick={() => focusOn({ kind: 'body', id })}
+          onContextMenu={(e) => openContextMenuAt(e, { kind: 'body', id })}
         >
           <span
             className={styles['twisty']}

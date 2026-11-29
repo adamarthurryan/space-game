@@ -11,6 +11,9 @@ import {
 } from '../format';
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
+import { TargetButton } from './TargetSection';
+import { SectionHeading } from './PreviewChip';
+import { useInspectorTime } from './useInspectorTime';
 
 const CLASS_NAME: Record<BodyClass, string> = {
   star: 'Star',
@@ -19,9 +22,9 @@ const CLASS_NAME: Record<BodyClass, string> = {
   moon: 'Moon',
 };
 
-function Rows({ rows }: { rows: [string, string][] }) {
+function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boolean }) {
   return (
-    <dl className={styles['list']}>
+    <dl className={`${styles['list']}${previewed ? ` ${styles['previewed']}` : ''}`}>
       {rows.map(([k, v]) => (
         <div key={k} style={{ display: 'contents' }}>
           <dt>{k}</dt>
@@ -36,7 +39,9 @@ function Rows({ rows }: { rows: [string, string][] }) {
 export function BodyInspector() {
   const selected = useView((s) => s.selected);
   const system = useWorld((s) => s.world.system);
-  const t = useSimTime();
+  const now = useSimTime();
+  // The orbit is shown at the preview time while previewing (S7-9).
+  const { t, previewing } = useInspectorTime(now);
   if (!selected || selected.kind !== 'body' || !system.bodies[selected.id]) {
     return <p className={styles['empty']}>Nothing selected</p>;
   }
@@ -96,12 +101,13 @@ export function BodyInspector() {
         {CLASS_NAME[body.class]}
         {body.major ? '' : ' · minor'}
       </p>
+      <TargetButton target={{ kind: 'body', id: body.id }} />
       <h4 className={styles['section']}>Physical</h4>
       <Rows rows={physical} />
       {orbit && (
         <>
-          <h4 className={styles['section']}>Orbit</h4>
-          <Rows rows={orbit} />
+          <SectionHeading title="Orbit" previewT={previewing ? t : null} now={now} />
+          <Rows rows={orbit} previewed={previewing} />
         </>
       )}
       <h4 className={styles['section']}>Sphere of influence</h4>

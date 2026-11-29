@@ -141,6 +141,9 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 - `planning/transfer.ts` (first part): Hohmann to target, with phase angle and the next window.
 - The Plan ▾ menu pattern: parameters → map preview → confirm → editable nodes, with tools run through `game/actions.ts`. The tools are never suggested.
 
+- **Detailed plan:** [sprint-7.md](sprint-7.md) (decisions S7-1 to S7-24).
+- **Outcome:** done; see the implementation notes in [sprint-7.md](sprint-7.md#implementation-notes) and decisions 224–263. Hohmann to a body aims at its centre, so a coplanar transfer to the Moon hits it and its capture isn't added (decision 254); targets and tools need the active ship (decision 226, settling part of open question 10).
+
 **Done when:** each tool's result matches its analytic Δv in tests (including Earth→Mars Hohmann), and the nodes it creates can be edited like hand-placed ones.
 
 ## Sprint 8 — Lambert, transfers and the porkchop planner

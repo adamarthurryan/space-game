@@ -16,11 +16,14 @@ import { upcomingEvents } from '../../sim/upcoming';
 import { AlarmsSection } from '../alarms/AlarmsSection';
 import { openContextMenuAt } from '../layout/contextItems';
 import { PlanSection } from './PlanSection';
+import { TargetButton, TargetSection } from './TargetSection';
+import { SectionHeading } from './PreviewChip';
+import { useInspectorTime } from './useInspectorTime';
 import { eventLabel, shipDetails } from './shipDetails';
 
-function Rows({ rows }: { rows: [string, string][] }) {
+function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boolean }) {
   return (
-    <dl className={styles['list']}>
+    <dl className={`${styles['list']}${previewed ? ` ${styles['previewed']}` : ''}`}>
       {rows.map(([k, v]) => (
         <div key={k} style={{ display: 'contents' }}>
           <dt>{k}</dt>
@@ -43,7 +46,10 @@ const tonnes = (kg: number) =>
 export function ShipInspector({ id }: { id: string }) {
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
-  const t = useSimTime();
+  const now = useSimTime();
+  // Time-dependent sections show the preview time while previewing (S7-9, S7-10).
+  const { t, previewing } = useInspectorTime(now);
+  const pt = previewing ? t : null;
   const activeShipId = useView((s) => s.activeShipId);
   const { focusOn, activate } = useView.getState();
   const ship = world.ships[id];
@@ -127,6 +133,7 @@ export function ShipInspector({ id }: { id: string }) {
           >
             Focus
           </button>
+          <TargetButton target={{ kind: 'ship', id }} />
         </div>
       )}
       <label className={styles['section']} htmlFor={`fleet-of-${id}`}>
@@ -145,22 +152,35 @@ export function ShipInspector({ id }: { id: string }) {
           </option>
         ))}
       </select>
+      {!d.destroyed && (
+        <TargetSection shipId={id} t={t} now={now} previewing={previewing} editable={active} />
+      )}
       {!d.destroyed && <PlanSection shipId={id} readOnly={!active} />}
       <AlarmsSection scope={{ kind: 'ship', shipId: id }} />
       <ModulesSection ship={ship} stats={s} />
-      <h4 className={styles['section']}>Mass and propellant</h4>
-      <Rows rows={mass} />
+      <SectionHeading title="Mass and propellant" previewT={pt} now={now} />
+      <Rows rows={mass} previewed={previewing} />
       <h4 className={styles['section']}>Engines</h4>
       <Rows rows={engines} />
       {orbit && (
         <>
-          <h4 className={styles['section']}>Orbit</h4>
-          <Rows rows={orbit} />
+          <SectionHeading title="Orbit" previewT={pt} now={now} />
+          <Rows rows={orbit} previewed={previewing} />
+        </>
+      )}
+      {(d.impactedBy || d.notPredicted) && (
+        <>
+          <SectionHeading title="Orbit" previewT={pt} now={now} />
+          <p className={styles['empty']}>
+            {d.impactedBy
+              ? `Impacts ${d.impactedBy.bodyName} before then`
+              : 'Not predicted this far ahead'}
+          </p>
         </>
       )}
       {!d.destroyed && (
         <>
-          <h4 className={styles['section']}>Upcoming events</h4>
+          <SectionHeading title="Upcoming events" previewT={pt} now={now} />
           {d.events.length === 0 ? (
             <p className={styles['empty']}>None within the horizon</p>
           ) : (

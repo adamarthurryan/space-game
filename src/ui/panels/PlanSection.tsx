@@ -10,6 +10,8 @@ import { NodeEditor } from './NodeEditor';
 import { openContextMenuAt } from '../layout/contextItems';
 import styles from './Plan.module.css';
 import { planDetails } from './planDetails';
+import { PlanMenu } from '../planner/PlanMenu';
+import { ToolPanel } from '../planner/ToolPanel';
 
 const ADD: { at: PassageKind; label: string }[] = [
   { at: 'periapsis', label: 'At next Pe' },
@@ -63,7 +65,11 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
 
   return (
     <section aria-label="Plan">
-      <h4 className={styles['section']}>Plan</h4>
+      <div className={styles['header']}>
+        <h4 className={styles['section']}>Plan</h4>
+        {!readOnly && <PlanMenu shipId={shipId} />}
+      </div>
+      {!readOnly && <ToolPanel shipId={shipId} />}
       {readOnly && (
         <p className={styles['dim']} role="note">
           Read-only: fly this ship to edit (A)

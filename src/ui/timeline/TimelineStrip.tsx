@@ -9,6 +9,7 @@ import { useSimTime, useWorld } from '../../store/useWorld';
 import { eventTooltip } from './eventText';
 import { dtOf, stripScale, stripTicks, xOf, type StripScale } from './scale';
 import { stripGlyphs } from './stripLayout';
+import { useToolDraft } from '../../store/toolDraft';
 import { openContextMenuAt } from '../layout/contextItems';
 import styles from './TimelineStrip.module.css';
 
@@ -62,6 +63,7 @@ export function TimelineStrip() {
     moved: boolean;
   } | null>(null);
 
+  const draft = useToolDraft((s) => s.preview);
   const ships = shownShips(world, show, selected, activeShipId);
   const shown = new Set(ships);
   const upcoming = ships.reduce<{ events: UpcomingEvent[]; horizon: number | null }>(
@@ -80,6 +82,15 @@ export function TimelineStrip() {
   const selectedNodeId = selected?.kind === 'node' ? selected.id : null;
   const colorOf = (id: string) => shipColor(world.ships[id]?.seq ?? 0);
   const { glyphs, overflow } = stripGlyphs(upcoming.events, scale, now, colorOf, selectedNodeId);
+  // The open tool's draft nodes (S7-23): hollow, in the ship's colour, not interactive.
+  const draftMarks = (draft?.result.ok ? draft.result.nodes : [])
+    .filter((n) => n.t >= now && n.t - now <= scale.span)
+    .map((n, i) => ({
+      key: `draft-${i}`,
+      x: xOf(scale, n.t - now),
+      color: colorOf(draft!.shipId),
+      label: n.label,
+    }));
   const ticks = stripTicks(scale);
   const horizonDt = upcoming.horizon === null ? null : upcoming.horizon - now;
 
@@ -200,6 +211,19 @@ export function TimelineStrip() {
           </button>
         );
       })}
+      {draftMarks.map((d) => (
+        <span
+          key={d.key}
+          className={styles['draft']}
+          style={{ left: d.x, color: d.color }}
+          data-draft-glyph=""
+          title={`Draft: ${d.label}`}
+          aria-label={`Draft: ${d.label}`}
+          role="img"
+        >
+          ◇
+        </span>
+      ))}
       {overflow.map((o) => (
         <span key={o.x} className={styles['overflow']} style={{ left: o.x }}>
           +{o.count}

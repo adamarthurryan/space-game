@@ -124,3 +124,5 @@ All text with units goes through `format.ts`, and all typed input through `parse
 
 - The `--color-map-bg` comment in `ui/theme.css` says to keep it in step with `render/Scene.tsx`, but the colour now lives in `MapRenderer.ts` (`BACKGROUND`).
 - The A key and the Fly button check that the ship is coasting in two places (`useMapKeys.ts` and `flyState.ts`) as well as in `activate`.
+
+- **Sprint 7 additions.** `ui/targeting.ts` holds the Set as target / Clear target rule shared by the context menus, the inspectors and T. `panels/TargetSection.tsx` is the ship inspector's Target section and the inspectors' Set as target button; `panels/PreviewChip.tsx` and `panels/useInspectorTime.ts` make the time-dependent sections follow the preview. `ui/planner/` holds Plan ▾ (`PlanMenu.tsx`), the inline tool panel (`ToolPanel.tsx`), and its pure helpers (`toolFields.ts`: names, groups, When choices, default parameters; `toolText.ts`).

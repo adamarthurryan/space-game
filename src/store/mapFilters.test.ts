@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignShip, createFleet } from '../game/actions';
+import { assignShip, createFleet, setTarget } from '../game/actions';
 import { createSandboxWorld } from '../gen/scenario';
 import {
   DEFAULT_FILTERS,
@@ -61,6 +61,16 @@ describe('map filters (S6-26, S6-28)', () => {
       selected: { kind: 'node', shipId: 'ship-3', id: 'n' },
     });
     expect([...v.ships].sort()).toEqual(['ship-1', 'ship-3']);
+  });
+
+  it('keeps the active ship’s target (S7-7)', () => {
+    const w2 = createSandboxWorld();
+    setTarget(w2, 'ship-1', { kind: 'body', id: 'mars' });
+    const v = visibleSet(w2, f({ search: 'kestrel' }), { ...keep, activeShipId: 'ship-1' });
+    expect(v.bodies.has('mars')).toBe(true);
+    setTarget(w2, 'ship-1', { kind: 'ship', id: 'ship-3' });
+    const v2 = visibleSet(w2, f({ hidden: { ships: true } }), { ...keep, activeShipId: 'ship-1' });
+    expect(v2.ships.has('ship-3')).toBe(true);
   });
 
   it('a search keeps matches, their ancestors and the bodies matched ships orbit', () => {

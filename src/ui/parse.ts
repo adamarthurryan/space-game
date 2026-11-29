@@ -71,3 +71,23 @@ export function parseDate(text: string, epochJd: number): number | null {
   }
   return simTimeFromJd(epochJd, jdFromCalendar({ year, month, day, hour, minute, second }));
 }
+
+const AU_KM = 149_597_870.7;
+
+/** A distance in km from `400`, `400 km`, `35786.5 km`, `250000 m` or `1.5 AU`; no unit means km. */
+export function parseDistance(text: string): number | null {
+  const m = new RegExp(`^\\s*(${NUMBER})\\s*(m|km|au)?\\s*$`, 'i').exec(text);
+  if (!m) return null;
+  const v = num(m[1]!);
+  if (!Number.isFinite(v)) return null;
+  const unit = m[2]?.toLowerCase();
+  return unit === 'm' ? v / 1000 : unit === 'au' ? v * AU_KM : v;
+}
+
+/** An angle in rad from `28.5`, `28.5°` or `28.5 deg`; no unit means degrees. */
+export function parseAngle(text: string): number | null {
+  const m = new RegExp(`^\\s*(${NUMBER})\\s*(°|deg)?\\s*$`, 'i').exec(text);
+  if (!m) return null;
+  const v = num(m[1]!);
+  return Number.isFinite(v) ? (v * Math.PI) / 180 : null;
+}

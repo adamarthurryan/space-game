@@ -1,6 +1,6 @@
 import { Color, type Scene } from 'three';
 import type { World } from '../../sim/world';
-import { encounterGhosts, encounterShips } from '../encounterGhosts';
+import { encounterGhosts, encounterShips, segmentGhosts } from '../encounterGhosts';
 import type { MapFrame } from '../mapFrame';
 import { createRing, disposeRing, placeRing, type Ring } from '../ringObject';
 import { hexToRgb, shipColor } from '../shipStyle';
@@ -43,6 +43,21 @@ export class EncounterGhostLayer implements MapLayer {
             frame.t,
           ).filter((g) => !frame.bodyHidden[frame.indexOf[g.bodyId] ?? -1])
         : [];
+    // The draft's encounters too (S7-23 in planning/sprint-7.md), after its first node.
+    const draft = view.draft;
+    if (world && draft && draft.nodes.length > 0 && frame.indexOf[view.frameBodyId] !== undefined) {
+      const after = Math.max(frame.t, draft.nodes[0]!.t);
+      frame.encounters.push(
+        ...segmentGhosts(
+          world,
+          draft.shipId,
+          draft.segments,
+          view.frameBodyId,
+          frame.t,
+          after,
+        ).filter((g) => !frame.bodyHidden[frame.indexOf[g.bodyId] ?? -1]),
+      );
+    }
     frame.encounters.forEach((g, i) => {
       const ring = this.ringAt(i);
       const seq = world?.ships[g.shipId]?.seq ?? 1;

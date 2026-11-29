@@ -302,6 +302,42 @@ const cases: Case[] = [
     target: '../sim/shipStatus',
     expected: [],
   },
+  // Sprint 7: the planning layer sits between sim and game (planning/sprint-7.md).
+  {
+    file: 'src/planning/ok.ts',
+    code: "import { computeTrajectory } from '../sim/trajectory';\nexport const x = computeTrajectory;\n",
+    target: '../sim/trajectory',
+    expected: [],
+  },
+  {
+    file: 'src/planning/bad.ts',
+    code: "import { addNode } from '../game/actions';\nexport const x = addNode;\n",
+    target: '../game/actions',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/planning/bad.ts',
+    code: "import { useView } from '../store/useView';\nexport const x = useView;\n",
+    target: '../store/useView',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/sim/bad.ts',
+    code: "import { planStart } from '../planning/path';\nexport const x = planStart;\n",
+    target: '../planning/path',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/game/ok.ts',
+    code: "import { planStart } from '../planning/path';\nexport const x = planStart;\n",
+    target: '../planning/path',
+    expected: [],
+  },
+  {
+    file: 'src/planning/bad.ts',
+    code: 'export const x = Math.random();\n',
+    expected: [RESTRICTED_PROPERTY],
+  },
   {
     file: 'src/misc/bad.ts',
     code: 'export const x = 1;\n',

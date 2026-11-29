@@ -77,7 +77,12 @@ function segmentElements(world: World, seg: Segment) {
 }
 
 /** The result of the node that ends segment i: the next encounter before the next node, or the orbit. */
-function resultAfter(world: World, segments: readonly Segment[], i: number, t: number): NodeResult {
+export function resultAfter(
+  world: World,
+  segments: readonly Segment[],
+  i: number,
+  t: number,
+): NodeResult {
   for (let j = i + 1; j < segments.length; j++) {
     const seg = segments[j]!;
     if (seg.endEvent === 'soi-enter') {

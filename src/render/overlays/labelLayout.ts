@@ -46,6 +46,8 @@ export interface LabelRegistry {
   /** Pooled "+N" spans, and the measured width of each text. */
   moreSpans: HTMLElement[];
   moreWidths: Map<string, number>;
+  /** The target reticle (S7-7 in planning/sprint-7.md), registered by the overlay. */
+  reticle: HTMLElement | null;
 }
 
 export function createLabelRegistry(frame: MapFrame): LabelRegistry {
@@ -71,10 +73,16 @@ export function createLabelRegistry(frame: MapFrame): LabelRegistry {
     container: null,
     moreSpans: [],
     moreWidths: new Map(),
+    reticle: null,
   };
 }
 
 /** Sets the overlay's container (null on unmount, which drops the pooled spans). */
+/** Registers the target reticle element (S7-7). */
+export function attachReticle(reg: LabelRegistry, el: HTMLElement | null): void {
+  reg.reticle = el;
+}
+
 export function attachLabelContainer(reg: LabelRegistry, el: HTMLElement | null): void {
   reg.container = el;
   if (!el) reg.moreSpans = [];

@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { createSandboxWorld } from '../gen/scenario';
+import { vec3 } from '../math/vec3';
+import { NEEDS_TARGET, runTool, TOOL_IDS } from '../planning/tools';
+import type { ToolParams } from '../planning/types';
+import { getBody } from '../sim/body';
+import { MAX_NODES } from '../sim/maneuver';
+import { addNode, applyTool, previewTool, setTarget, spawnShip } from './actions';
+
+function leoWorld(alt = 300) {
+  const w = createSandboxWorld();
+  const earth = getBody(w.system, 'earth');
+  const r = earth.radius + alt;
+  const s = spawnShip(w, {
+    designId: 'starship',
+    orbit: {
+      parentId: 'earth',
+      t: w.clock.t,
+      r: vec3(r, 0, 0),
+      v: vec3(0, Math.sqrt(earth.mu / r), 0),
+    },
+  });
+  if (!s.ok) throw new Error(s.error);
+  return { w, id: s.value };
+}
+
+const PARAMS: Record<string, ToolParams> = {
+  'change-pe': { tool: 'change-pe', altitude: 200, when: { after: 600 } },
+  'change-ap': { tool: 'change-ap', altitude: 2000, when: { after: 600 } },
+  circularise: { tool: 'circularise', when: { after: 600 } },
+  'change-inclination': { tool: 'change-inclination', inclination: 0.2, when: 'soonest-node' },
+  'change-lan': { tool: 'change-lan', lan: 1 },
+  'match-planes': { tool: 'match-planes', at: 'soonest' },
+  hohmann: { tool: 'hohmann', capture: false },
+};
+
+describe('runTool (S7-11)', () => {
+  it('dispatches every tool; tools are deterministic and never change the world', () => {
+    const { w, id } = leoWorld();
+    setTarget(w, id, { kind: 'body', id: 'moon' });
+    const before = JSON.stringify(w);
+    for (const tool of TOOL_IDS) {
+      const a = runTool(w, id, PARAMS[tool]!);
+      const b = runTool(w, id, PARAMS[tool]!);
+      expect(a).toEqual(b);
+      // The ecliptic LEO has a LAN against Earth's equator, so every tool works.
+      expect([tool, a.ok ? 'ok' : a.error]).toEqual([tool, 'ok']);
+    }
+    expect(JSON.stringify(w)).toBe(before);
+    expect(TOOL_IDS.filter((t) => NEEDS_TARGET[t])).toEqual(['match-planes', 'hohmann']);
+  });
+
+  it('every tool refuses a destroyed ship', () => {
+    const { w, id } = leoWorld();
+    w.ships[id]!.status = 'destroyed';
+    for (const tool of TOOL_IDS) expect(runTool(w, id, PARAMS[tool]!).ok).toBe(false);
+  });
+});
+
+describe('previewTool and applyTool (S7-20)', () => {
+  it('adds the tool’s nodes with fresh IDs, in time order', () => {
+    const { w, id } = leoWorld();
+    setTarget(w, id, { kind: 'body', id: 'mars' });
+    const r = applyTool(w, id, { tool: 'hohmann', capture: true });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.length).toBeGreaterThanOrEqual(1);
+    expect(w.ships[id]!.plan.map((n) => n.id)).toEqual(r.value);
+    expect(r.value.every((x) => /^node-\d+$/.test(x))).toBe(true);
+  });
+
+  it('refuses past MAX_NODES without changing the plan', () => {
+    const { w, id } = leoWorld();
+    for (let i = 0; i < MAX_NODES; i++) addNode(w, id, { t: w.clock.t + 1e5 + i * 100 });
+    const plan = JSON.stringify(w.ships[id]!.plan);
+    const r = applyTool(w, id, { tool: 'circularise', when: { after: 600 } });
+    expect(r).toEqual({ ok: false, error: `A plan may have at most ${MAX_NODES} nodes` });
+    expect(JSON.stringify(w.ships[id]!.plan)).toBe(plan);
+    expect(previewTool(w, id, { tool: 'circularise', when: { after: 600 } }).ok).toBe(false);
+  });
+
+  it('reruns the tool against the current world', () => {
+    const { w, id } = leoWorld();
+    setTarget(w, id, { kind: 'body', id: 'moon' });
+    const p: ToolParams = { tool: 'hohmann', capture: false };
+    const first = previewTool(w, id, p);
+    if (!first.ok) throw new Error(first.error);
+    // Move the clock past the first window: the applied node is at a later one.
+    w.clock.t = first.nodes[0]!.t + 10;
+    const r = applyTool(w, id, p);
+    if (!r.ok) throw new Error(r.error);
+    expect(w.ships[id]!.plan[0]!.t).toBeGreaterThan(first.nodes[0]!.t);
+  });
+});

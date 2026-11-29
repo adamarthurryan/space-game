@@ -9,6 +9,7 @@ import type { BodyId } from '../sim/body';
 import type { EventRegistry } from '../sim/events';
 import { advanceWorld, type World } from '../sim/world';
 import type { ShipId } from '../sim/ship';
+import type { Segment } from '../sim/trajectory';
 import type { MapLayers } from '../store/mapFilters';
 import type { FocusRef, MapObjectRef } from '../store/useView';
 import { syncFrameShips, updateFrameBodies, updateFrameShips, type MapFrame } from './mapFrame';
@@ -24,6 +25,7 @@ import {
   type TrajectoryMarkerRegistry,
 } from './overlays/trajectoryMarkerLayout';
 import { projectFrame } from './projection';
+import { placeReticle, reticlePlacement } from './targetReticle';
 
 /**
  * The stages, in run order. The ships stage comes before the camera, which may focus a ship;
@@ -57,6 +59,16 @@ export interface ViewSnapshot {
   layers: MapLayers;
   /** The ships whose trajectories are drawn, from the Trajectories filter (S6-26). */
   trajectoryShips: ReadonlySet<ShipId> | 'all';
+  /** The open tool's draft, for the active ship (S7-23 in planning/sprint-7.md); null if none. */
+  draft: MapDraft | null;
+}
+
+/** What the map draws of a draft: the path through the draft nodes, and the nodes. */
+export interface MapDraft {
+  shipId: ShipId;
+  segments: readonly Segment[];
+  /** The draft nodes, in time order. */
+  nodes: readonly { id: string; t: number }[];
 }
 
 /** One kind of object on the map, as a plain three.js layer. */
@@ -114,5 +126,6 @@ export function labelsStage(
   updateLabelCandidates(reg, frame, world.system, view);
   updateShipLabelCandidates(reg, frame, world, view);
   placeLabels(reg, frame, world, view);
+  placeReticle(reg.reticle, reticlePlacement(frame, world, view.activeShipId));
   placeTrajectoryMarkers(markers, frame, world, view);
 }

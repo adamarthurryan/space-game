@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { spawnShip } from '../../game/actions';
+import { addNode, spawnShip } from '../../game/actions';
+import { SMOKE_TLI } from '../../gen/lunarMission';
 import { presetOrbit } from '../../gen/sandboxShips';
 import { createSandboxWorld } from '../../gen/scenario';
 import { DEG } from '../../math/units';
@@ -50,5 +51,41 @@ describe('shipDetails', () => {
     const d = shipDetails(w, id, 200);
     expect(d.destroyed).toEqual({ t: 100, bodyName: 'Earth' });
     expect(d.orbit).toBeUndefined();
+  });
+});
+
+describe('shipDetails at a preview time (S7-9)', () => {
+  it('past a node: the post-node orbit and the reduced mass and Δv', () => {
+    const w = createSandboxWorld();
+    const r = spawnShip(w, {
+      designId: 'starship',
+      orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
+    });
+    if (!r.ok) throw new Error(r.error);
+    const id = r.value;
+    addNode(w, id, { t: SMOKE_TLI.dt, dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 } });
+    const now = shipDetails(w, id, 0);
+    const later = shipDetails(w, id, SMOKE_TLI.dt + 3600);
+    expect(later.orbit!.apoapsis! > 3e5 || later.orbit!.escape).toBe(true);
+    expect(now.orbit!.apoapsis!).toBeLessThan(1e4);
+    expect(later.stats.dv).toBeCloseTo(now.stats.dv - SMOKE_TLI.dv, 6);
+    expect(later.stats.wetMass).toBeLessThan(now.stats.wetMass);
+    expect(later.propellant[0]!.mass).toBeLessThan(now.propellant[0]!.mass);
+    // Past the Moon SOI entry, around the Moon.
+    const entry = w.derived.trajectories[id]!.segments.find((s) => s.endEvent === 'soi-enter')!;
+    expect(shipDetails(w, id, entry.tEnd + 600).orbit!.parentId).toBe('moon');
+    expect(shipDetails(w, id, entry.tEnd + 600).events.every((e) => e.t >= entry.tEnd)).toBe(true);
+  });
+
+  it('past the trajectory: not predicted, or impacted', () => {
+    const w = createSandboxWorld();
+    const end = w.derived.trajectories['ship-1']!.segments.at(-1)!.tEnd;
+    const d = shipDetails(w, 'ship-1', end + 10);
+    expect(d.notPredicted).toBe(true);
+    expect(d.orbit).toBeUndefined();
+    const r = spawnShip(w, { designId: 'starship', orbit: presetOrbit(w.system, 'suborbital', 0) });
+    if (!r.ok) throw new Error(r.error);
+    const hit = w.derived.trajectories[r.value]!.segments.at(-1)!.tEnd;
+    expect(shipDetails(w, r.value, hit + 10).impactedBy?.bodyName).toBe('Earth');
   });
 });

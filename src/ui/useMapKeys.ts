@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { focusRefOf, mapSelection, resolveActiveShip, shipOf, useView } from '../store/useView';
 import { useWorld } from '../store/useWorld';
 import { cycleShip, type CycleMode } from './fleet/cycle';
+import { targetChoice, targetRefOf } from './targeting';
 
 /**
  * Whether the selection has an orbital plane to snap to: a body other than the root, or a
@@ -38,7 +39,8 @@ function ignoredFor(target: EventTarget | null, key: string): boolean {
  * A fly (activate) the selected ship, E and P snap to the ecliptic and the selected body's or
  * ship's orbit, Esc end a preview or clear the selection, Delete remove the selected node (F on
  * a node focuses its ship), `]` `[` next and previous ship, `}` `{` next and previous in the
- * active ship's fleet, I next idle ship (S6-8; cycling activates, selects and focuses). Ignored
+ * active ship's fleet, I next idle ship (S6-8; cycling activates, selects and focuses), T target
+ * the hovered object or the selection for the active ship (S7-4). Ignored
  * while a text field has focus, and with Ctrl, Alt or Meta held.
  */
 export function useMapKeys(): void {
@@ -83,8 +85,10 @@ export function useMapKeys(): void {
           view.snapTo('selected-orbit');
           break;
         case 'Escape':
-          // A preview ends first (S5-13); then the selection is cleared.
-          if (view.preview) view.endPreview();
+          // An open tool closes first (S7-22), then a preview ends (S5-13); then the selection is
+          // cleared.
+          if (view.toolDraft) view.closeTool();
+          else if (view.preview) view.endPreview();
           else if (view.selected) view.select(null);
           else return;
           break;
@@ -103,6 +107,16 @@ export function useMapKeys(): void {
           if (id === null) return;
           view.activate(id);
           view.focusOn({ kind: 'ship', id });
+          break;
+        }
+        case 't':
+        case 'T': {
+          // Targets the hovered object, else the selection; T on the target clears it (S7-4).
+          const ref = targetRefOf(view.hovered) ?? targetRefOf(view.selected);
+          if (!ref) return;
+          const c = targetChoice(world.world, view.activeShipId, ref);
+          if (!c || c.disabled || !c.shipId) return;
+          world.setTarget(c.shipId, c.next);
           break;
         }
         case 'Delete':

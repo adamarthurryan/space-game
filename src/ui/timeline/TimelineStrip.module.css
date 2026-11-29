@@ -143,3 +143,16 @@
   pointer-events: auto;
   cursor: default;
 }
+
+/* The open tool's draft nodes (S7-23): hollow, above the glyph rows, not interactive. */
+.draft {
+  position: absolute;
+  top: 0;
+  width: 12px;
+  margin-left: -6px;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0.85;
+}

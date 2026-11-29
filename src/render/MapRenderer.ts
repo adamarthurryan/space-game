@@ -25,6 +25,9 @@ import { NodeGizmo } from './NodeGizmo';
 import { OrbitLayer } from './layers/OrbitLayer';
 import { SoiLayer } from './layers/SoiLayer';
 import { TrajectoryLayer } from './layers/TrajectoryLayer';
+import { DraftLayer } from './layers/DraftLayer';
+import type { MapDraft } from './stages';
+import { refreshDraft, useToolDraft } from '../store/toolDraft';
 import { resolveFrameBody, type MapFrame } from './mapFrame';
 import { previewCaughtUp, viewTime } from './previewTime';
 import type { LabelRegistry } from './overlays/labelLayout';
@@ -92,6 +95,7 @@ export class MapRenderer {
     this.cameraStage = new CameraStage(this.camera, frame);
     const trajectories = new TrajectoryLayer(this.scene);
     const soi = new SoiLayer(this.scene, world.system);
+    const draft = new DraftLayer(this.scene);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
     this.layers = [
@@ -99,6 +103,7 @@ export class MapRenderer {
       new OrbitLayer(this.scene, frame, world.system),
       soi,
       trajectories,
+      draft,
       new EncounterGhostLayer(this.scene),
       new MarkerLayer(this.scene, frame, world.system),
       this.gizmo,
@@ -128,6 +133,7 @@ export class MapRenderer {
     registerDebug('controller', this.cameraStage.controller);
     registerDebug('trajectories', trajectories);
     registerDebug('soi', soi);
+    registerDebug('draft', draft);
     registerDebug('markers', markers);
     registerDebug('gizmo', () => this.gizmo.debug(frame));
   }
@@ -192,6 +198,7 @@ export class MapRenderer {
       activeShipId: resolveActiveShip(world, activeShipId),
       previewing: preview !== null,
       flash: flash && left > 0 ? { ref: flash.ref, elapsed: (FLASH_MS - left) / 1000 } : null,
+      draft: mapDraft(active),
     };
   }
 
@@ -262,6 +269,8 @@ export class MapRenderer {
         return;
       case 'ships':
         this.updateVisibility(world);
+        // The draft follows the clock and the plan (S7-19).
+        refreshDraft(this.lastTimestamp ?? 0);
         this.view = this.readView(world);
         shipsStage(frame, world);
         return;
@@ -279,4 +288,11 @@ export class MapRenderer {
         return;
     }
   }
+}
+
+/** The map's view of the open tool's draft, for the active ship (S7-23). */
+function mapDraft(activeShipId: ShipId | null): MapDraft | null {
+  const p = useToolDraft.getState().preview;
+  if (!p || p.shipId !== activeShipId || !p.trajectory) return null;
+  return { shipId: p.shipId, segments: p.trajectory.segments, nodes: p.nodes };
 }

@@ -11,6 +11,8 @@ import type { PausableEvent } from '../sim/clock';
 import type { NodeId } from '../sim/maneuver';
 import { createEventRegistry, registerShipHandlers, type EventRegistry } from '../sim/events';
 import type { ShipId } from '../sim/ship';
+import type { TargetRef } from '../sim/target';
+import type { ToolParams } from '../planning/types';
 import type { UpcomingEvent } from '../sim/upcoming';
 import type { World } from '../sim/world';
 
@@ -58,6 +60,8 @@ interface WorldState {
   setAlarmForEvent(e: UpcomingEvent, leadTime: number): ActionResult<AlarmId>;
   dismissNotification(id: string): ActionResult;
   dismissAllNotifications(): ActionResult;
+  setTarget(shipId: ShipId, ref: TargetRef | null): ActionResult;
+  applyTool(shipId: ShipId, params: ToolParams): ActionResult<NodeId[]>;
 }
 
 function createRegistry(): EventRegistry {
@@ -104,6 +108,8 @@ export const useWorld = create<WorldState>()((set, get) => {
     setAlarmForEvent: (e, lead) => act((w) => actions.setAlarmForEvent(w, e, lead)),
     dismissNotification: (id) => act((w) => actions.dismissNotification(w, id)),
     dismissAllNotifications: () => act(actions.dismissAllNotifications),
+    setTarget: (shipId, ref) => act((w) => actions.setTarget(w, shipId, ref)),
+    applyTool: (shipId, params) => act((w) => actions.applyTool(w, shipId, params)),
   };
 });
 

@@ -107,3 +107,27 @@
   gap: 4px;
   margin-bottom: 4px;
 }
+
+.hint {
+  color: var(--color-text-dim);
+  font-size: 11px;
+}
+
+/* A section shown at the preview time (S7-10): the chip, and the values in the preview tint. */
+.previewChip {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--color-preview);
+  border-radius: 2px;
+  color: var(--color-preview);
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.previewed dd {
+  color: var(--color-preview);
+}
+
+.clear {
+  margin-left: 8px;
+}
