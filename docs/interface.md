@@ -77,11 +77,12 @@ The map is always 3D. There is no separate 2D planning view.
 
 **Rendering of objects**
 
-- Bodies are drawn at true scale when close. When far away they appear as a fixed-size icon with a label. Labels are decluttered by priority (the focus and selection first, then larger bodies). A ship's label that would overlap its parent's merges into it: "Earth · Kestrel, Tern +2", each name clickable. A new ship flashes for two seconds, with its label shown.
+- Bodies are drawn at true scale when close. When far away they appear as a fixed-size icon with a label. Up close a body shows its surface map, turned to its true orientation and spinning (also while previewing); a body with no map of its own gets a generic surface for its type (rocky, cratered, icy, gas or ice giant), tinted with its colour. Saturn has its rings, Earth its clouds and night-side city lights, and every body with an atmosphere a glow at its limb on the day side (Titan's haze mostly hides its surface). Maps load only when a body is first seen big enough to need one. The texture credits are under ≡ → About.
+- **Colours:** bodies' markers, orbit lines, labels and SOI rings take one colour for planets and another for moons and dwarf planets (the Sun has its own). Ships take their **fleet's** colour, and ships in no fleet share one player colour; a grey is kept for ships the player doesn't control. The active, selected and hovered ships stand out by their highlight, not their colour. Labels are decluttered by priority (the focus and selection first, then larger bodies). A ship's label that would overlap its parent's merges into it: "Earth · Kestrel, Tern +2", each name clickable. A new ship flashes for two seconds, with its label shown.
 - **Minor bodies** (asteroids, comets) are drawn as instanced points, coloured by known composition when the resource layer is on. Their orbit lines are only drawn when they are selected, targeted, or part of an active route.
 - **Undetected bodies are not drawn.** Detected bodies whose orbits are not yet well known are drawn as a fuzzy band or arc along the uncertain part of the orbit, instead of a dot.
 - **Orbits** of bodies are thin lines, faded by distance from the focus. Moons' orbits are hidden at system zoom.
-- **Ship trajectories** are drawn segment by segment, with a colour per ship. The active ship's trajectory is drawn at full strength, and other ships' trajectories more faintly. Line style shows state:
+- **Ship trajectories** are drawn segment by segment, in the ship's colour. The active ship's trajectory is drawn at full strength, and other ships' trajectories more faintly. Line style shows state:
   - solid: current committed path,
   - dashed: the planned path after maneuver nodes,
   - **thick and glowing: thrust arcs** (the engine on), with small direction ticks showing the steering,
@@ -256,7 +257,7 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
 
   The strip's time axis is **logarithmic** and **fixed**: from now at the left edge to 10 years ahead, with its knee at 10 minutes, so a node in 20 minutes and an arrival in 200 days fit together and the ticks never move (1 h at 15%, 1 d at 38%, 1 yr at 83%). The time past the end of the active ship's prediction is shaded. Close events stack, then fold into a "+n".
 
-- Right-clicking an event in the timeline strip opens its menu: **Set alarm ▸** (at the event, 1 min, 10 min or 1 h before, or Custom…), Preview, and Warp to.
+- Right-clicking an event in the timeline strip opens its menu: **Set alarm ▸** (at the event, 1 min, 10 min or 1 h before, or Custom…), Preview, and Warp to. Right-clicking anywhere else on the strip offers **Warp to 2031-01-13 06:00 (T+42 d 3 h)** for the time under the pointer: the clock eases in and stops paused there (Pause on still stops it on the way), and a thin tick marks the stop on the strip.
 - **Preview scrubbing:** dragging on the strip looks at the future: the whole map is drawn at that time, with the route each ship flies until then drawn faded. It does not commit time, and the clock keeps running. A clear visual mode (a tinted border and a "PREVIEW" badge with a "Now" button) shows when the map is not at "now". Release to return. Clicking an event, or clicking anywhere on the strip without dragging, keeps the preview at that time until Esc, "Now", or the clock catching up. Map editing (the gizmo and placing nodes) is off during a preview. The inspector shows the selection at the preview time: a ship's SOI and orbit, its mass, propellant and Δv left after the nodes passed, its target's distance and relative velocity, and the events after then; a body's orbit. Each previewed section is marked "PREVIEW · T+3 d 4 h", with its values in the preview tint. The plan, modules, fleet and alarms aren't "at a time" and are unchanged.
 - An alarm pauses the clock, or drops the warp to ×1 and keeps it running. No event drops it otherwise: the clock already stops at every event exactly, and Pause on and alarms are the only automatic stops.
 - **Pause on ▾:** a popover beside the time controls with a checkbox per event type (node execution, SOI change, impact) and "All events". When an event of a ticked type happens, the clock pauses exactly at it. By default it pauses on node execution only. Alarms (per event, with lead times) build on this later.
@@ -310,6 +311,7 @@ The porkchop planner is the most detailed of the transfer tools. It opens as a d
   - warnings.
 - Every number has units, and the units can be switched (km / AU, m/s / km/s, kg / t).
 - Keyboard first for frequent actions:
+  - orbiting the camera with the held arrow keys, as a drag does (Shift for finer), except while a text field, the System tree, the Fleets list, the tabs or a menu has focus (a click on the map gives the arrows back);
   - flying the selected ship (A), cycling the active ship, and jumping to the next idle ship;
   - cycling focus, setting a target;
   - adding a node or arc;

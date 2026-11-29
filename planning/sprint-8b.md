@@ -4,7 +4,7 @@ This is an extra sprint in [milestone 1](milestone-1-sprints.md), listed after s
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Body drawing is in `render/layers/BodyLayer.ts` (sprint 2, rebuilt on plain three.js in sprint 3), and colours are in `render/bodyStyle.ts` and `render/shipStyle.ts`.
 
-**Status:** planned.
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 264–297.
 
 **Goal:** a body seen up close looks like itself. The Sun, the eight planets, the Moon, Io, Europa, Ganymede, Callisto, Titan, Triton, Pluto and Charon are drawn with real surface maps (and the 13 smaller moons — Phobos, Deimos, and the mid-sized moons of Saturn and Uranus — with small maps where a public-domain one exists), **turned to their true orientation and spinning** from the IAU rotation elements already in `sim/body.ts` (`bodyPole`, `rotationAngle`). Saturn has rings, Earth has clouds and night lights, every body with an atmosphere (Venus, Earth, Mars, the four giants and Titan) has a **limb glow or haze**, and a body with no map of its own gets a generic texture by type, tinted with its colour. That last case covers fictional systems later. Textures load only when a body gets big enough on screen to need one, and the whole set stays **around 10 MB** (a target, not a hard limit). Away from close-ups, the map gets simpler colours: **all planets share one colour and all moons another** on markers, orbit lines, labels and SOI rings, and **ships take their fleet's colour**. The timeline strip gets a right-click **Warp to this time**, and the **arrow keys** orbit the camera the way a drag does.
 
@@ -185,3 +185,23 @@ test/smoke/
 ## Open questions
 
 1. **Clouds for other bodies.** Venus's cloud tops are already its surface map, and the haze of S8b-20 covers Titan. Moving cloud bands on Jupiter and Saturn, and clouds on Mars, would need their own maps and are left for the look-and-feel pass.
+
+## Implementation notes
+
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) as decisions 284–297; S8b-1 to S8b-20 are decisions 264–283.
+
+1. **The orientation is a basis.** `bodyOrientation` returns the sphere's three axes in scene axes instead of a quaternion; `BodyLayer` builds a matrix from them. The equinox test runs on 2030-03-20 (the sandbox epoch is 2030-01-01): the Sun is 2.06° east of Greenwich at noon UTC, against about 1.9° from the equation of time.
+2. **Saturn's ring radii** are 70 700 to 141 100 km, calibrated on the strip's Cassini Division and the A and B rings' edges, not 74 500 to 140 220 km.
+3. **Every real body has its own map.** NASA 3D Resources covers all the moons (S8b-1 expected USGS); its maps are 1440×720 or 720×360, so they are kept at that or 1024/512 wide. Unimaged (black) areas of Triton and the Uranian moons are filled with their mean colour, Europa, Ganymede and Callisto are tinted halfway towards their colours, and Venus shows its cloud tops. The generic set is greyscaled from Solar System Scope's fictional Makemake, Ceres and Eris, and from Jupiter and Neptune. It is used only by bodies with no entry, i.e. fictional systems.
+4. **Size.** The folder is 4.5 MB (Earth's 4k map is 0.4 MB, the Moon's 2.1 MB), so the 10 MB target (not a hard limit, the user's choice) leaves room; the test's ceiling is 12 MB.
+5. **Scripts.** `scripts/textures/fetch.sh` downloads the sources and `convert.py` (Pillow, not cwebp) writes the folder. The budget test is `test/textures.test.ts`: `src/` has no Node types, and `test/` can't import `src/`, so it reads the body IDs from `gen/data/physical.ts` as text.
+6. **The atmosphere shader** measures each view ray's closest approach to the body's centre: off the disc the glow is brightest at the limb and fades to the shell's edge; on it, the haze brightens towards the limb. The planned Fresnel rim peaked at the shell's outer edge and drew a band. Shells are capped at 6% of the radius (`ATMO_MAX_FRACTION`), so Titan's 600 km (23%) is a halo.
+7. **Rings** carry an emissive copy of their strip, so they stay visible at Saturn's low Sun angles and from the unlit side; there are no shadows.
+8. **Generic giants** start at 50 Earth masses, not 10, so Uranus- and Neptune-like planets are ice giants. Deimos (1 440 kg/m³) and Callisto count as icy.
+9. **Extras are made lazily**, with the body's texture request: the rings, the cloud shell, the night lights and the atmosphere shell.
+10. **Warp to a time** refuses only a time already passed ("That time has passed"): the warp-to minimum is 1 s, not a minute.
+11. **The tabs keep the arrows**: the sidebar tabs move with the arrow keys, so `[role="tablist"]` joined the guard.
+12. **The System tree's glyphs** stay uncoloured, so the tint change S8b-10 listed for them doesn't apply.
+13. **The ≡ menu** is a popover with About and the credits (`ui/about/`).
+14. **Smoke.** The harness starts Vite with `--bypass-lock`, so `npm run smoke` runs beside `npm run dev`. Textures are checked through the `bodySphere` and `bodyTextures` probes and screenshots (`textures-2-earth.png` to `textures-6-venus.png`); a pixel-spread check on Earth's disc was dropped, since it depended on where the night side fell.
+

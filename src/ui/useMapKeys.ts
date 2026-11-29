@@ -35,11 +35,11 @@ const CYCLE_KEYS: Record<string, CycleMode> = {
 
 /** Widgets that use the arrow keys themselves (S8b-18). */
 const ARROW_WIDGETS =
-  '[role="tree"], [role="listbox"], [role="menu"], [role="dialog"], [role="slider"]';
+  '[role="tree"], [role="listbox"], [role="tablist"], [role="menu"], [role="dialog"], [role="slider"]';
 
 /**
  * Text fields keep every key; buttons, tabs and tree rows keep Space and Enter; the System tree,
- * the Fleets list, menus, dialogs and sliders keep the arrows (S8b-18).
+ * the Fleets list, the tabs, menus, dialogs and sliders keep the arrows (S8b-18).
  */
 export function ignoredFor(target: EventTarget | null, key: string): boolean {
   if (!(target instanceof HTMLElement)) return false;

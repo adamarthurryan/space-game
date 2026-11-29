@@ -117,7 +117,7 @@ describe('arrow keys (S8b-17, S8b-18)', () => {
     expect(arrowDrag()).toEqual({ x: 0, y: 0 });
   });
 
-  it('ignores arrows in text fields, the System tree and the Fleets list', () => {
+  it('ignores arrows in text fields, the System tree, the Fleets list and the tabs', () => {
     render(
       <>
         <Harness />
@@ -127,6 +127,11 @@ describe('arrow keys (S8b-17, S8b-18)', () => {
             row
           </li>
         </ul>
+        <div role="tablist">
+          <button role="tab" aria-selected={true}>
+            System
+          </button>
+        </div>
         <ul role="listbox">
           <li role="option" aria-selected={false} tabIndex={0}>
             ship
@@ -134,7 +139,7 @@ describe('arrow keys (S8b-17, S8b-18)', () => {
         </ul>
       </>,
     );
-    for (const sel of ['input', '[role="treeitem"]', '[role="option"]']) {
+    for (const sel of ['input', '[role="treeitem"]', '[role="option"]', '[role="tab"]']) {
       const el = document.querySelector<HTMLElement>(sel)!;
       fireEvent.keyDown(el, { key: 'ArrowRight' });
       expect(arrowDrag(), sel).toEqual({ x: 0, y: 0 });

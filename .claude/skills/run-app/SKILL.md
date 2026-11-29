@@ -11,7 +11,7 @@ description: Launch the space game in a browser and check that it works. Use whe
 npm run smoke
 ```
 
-It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`. Each starts Vite on port 5199
+It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`, then `test/smoke/textures.mjs`. Each starts Vite on port 5199 (with `--bypass-lock`, so it runs beside `npm run dev`)
 (`SMOKE_PORT` to change it), drives the installed Google Chrome headless through
 `playwright-core`, prints a PASS/FAIL line per check, and exits non-zero on any failure. The
 shared server, browser and console watch are in `test/smoke/lib.mjs`; it always stops the server
@@ -35,6 +35,7 @@ it started.
 - `usability.mjs` checks the interface review (sprint 5b): the start view and hidden chrome, the spawn flash and merged label, A and Fly, focus keeping the distance, circular orbits, the inline node editor, the encounter ghost, the gizmo shrinking and hiding at small scale, Frame ▾, read-only plans, the fixed strip scale and its shading, and the frame following the active ship.
 - `fleets.mjs` checks sprint 6: three fleets made in place and filled by dragging, a rename, Move to ▸, row countdowns, the cycling keys, the three alarm "done when" cases (a fleet alarm covering a ship added later, a node alarm following its edited node, a once Moon SOI entry alarm surviving an earlier node), the default impact alarm, Show ▾ and ⏰ on the strip, and the Filters panel (moons off, SOI spheres, Trajectories: Active ship, search, Reset).
 - `planning.mjs` checks sprint 7: Set as target from the System tab with the Target section and the reticle, T to set and clear a target, the inspector's PREVIEW sections past a node, Plan ▾ → Change Ap with its draft and Apply, Change Ap then Circularise flown to a geostationary circle, Hohmann to the Moon and to Mars, Match planes flown, and Cancel, Esc and flying another ship closing a draft.
+- `textures.mjs` checks sprint 8b: ships in a fleet sharing its colour and an unfleeted ship the player colour, Warp to this time from a right-click on the strip (stopping paused there, the stop marked), held arrows orbiting the camera but not while the System tree has focus, and again after a click on the map; the Sun's map asked for at once and Earth's up close, Earth turning, its clouds, night lights and atmosphere, Saturn's rings and Titan's atmosphere, with close-up screenshots `textures-2-earth.png` to `textures-6-venus.png`.
 - All of them fail on any console error, warning or failed request, except SwiftShader's "GPU stall due
   to ReadPixels" message, which the screenshots themselves cause.
 

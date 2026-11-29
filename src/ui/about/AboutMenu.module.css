@@ -1,0 +1,40 @@
+.panel {
+  width: 320px;
+  padding: 10px 12px;
+}
+
+.heading {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.subheading {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-dim);
+}
+
+.text {
+  margin: 0;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  margin-bottom: 6px;
+}
+
+.list a {
+  color: var(--color-accent);
+}
+
+.covers {
+  color: var(--color-text-dim);
+  font-size: 11px;
+}

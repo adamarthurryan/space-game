@@ -59,16 +59,20 @@ src/
   gen/        realSystem.ts, fictionalSystem.ts, composition.ts, scenario.ts
   content/    types.ts, registry.ts, resources.ts, designs.ts, recipes.ts, structures.ts,
               modules/ (one file per module type)
-  store/      useWorld.ts, useView.ts, mapFilters.ts, shown.ts, toolDraft.ts, jobs.ts, jobWorker.ts
+  store/      useWorld.ts, useView.ts, mapFilters.ts, shown.ts, toolDraft.ts, orbitKeys.ts, jobs.ts,
+              jobWorker.ts
   render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
               precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts,
               trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
               soiRings.ts, ringObject.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
+              bodyStyle.ts, shipStyle.ts, bodyOrientation.ts, bodyTextures.ts, planetRings.ts,
+              earthMaterial.ts, atmosphereMaterial.ts,
               layers/ (bodies, orbits, SOI spheres, trajectories, the tool draft, markers, minor bodies), input/ (camera,
               pointer), overlays/ (labels, declutter, trajectory markers), camera/ (controller,
               framing, camera stage)
-  ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, economy/,
-              construction/, designer/
+  ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, about/,
+              economy/, construction/, designer/
+public/textures/  bodies/ and generic/ surface maps (WebP), CREDITS.md; made by scripts/textures/
 ```
 
 `gen/scenario.ts` builds the starting world for a scenario; `game/scenario.ts` holds the rules that run during it (goals, failure checks).
@@ -196,6 +200,7 @@ export const engines = [
 - **Filters** (decisions 209–211): the renderer computes `visibleSet` (`store/mapFilters.ts`) when the world, the filters, the focus, the selection or the active ship change, into `frame.bodyHidden` and `frame.shipHidden`. A hidden body gets no disc, sphere or marker in the projection, so nothing draws, labels, picks or is occluded by it; a hidden ship isn't in the drawn set. The layer toggles reach the layers in the `ViewSnapshot` (`layers`, and the Trajectories filter resolved to `trajectoryShips`).
 - **Logic stays out of three.js:** projection, picking, decluttering, fades, framing and the camera controller are pure TypeScript modules, tested headlessly; the layers and the renderer only apply their results to three.js objects.
 - **Picking is screen-space** (`render/picking.ts`): from the projection stage, the nearest node glyph within reach, then the nearest ship marker within reach that isn't behind a nearer disc, then the nearest disc under the cursor, then a label, then the nearest body marker within a pixel radius (decisions 82, 110, 126). Where nothing is picked, the active ship's projected path gives the ghost node (`render/pathPicking.ts`). Map input uses DOM listeners on the canvas. The node gizmo's handles are real meshes, hit with a `Raycaster` from the same listeners, which claim gizmo and node drags (`stopImmediatePropagation`) before the camera input sees them (decision 127).
+- **Bodies** (`render/layers/BodyLayer.ts`, sprint 8b): each sphere starts flat in its surface tint and takes its equirectangular map from `public/textures/` the first time its disc is 6 px across (the Sun's at once), through one cache per renderer (`render/bodyTextures.ts`) that loads each URL once and keeps it. A body with no map of its own takes a generic map by type, tinted. Every frame a sphere is turned to its body-fixed frame at the map's time (`render/bodyOrientation.ts`: local +Y on the IAU pole, +X on the prime meridian at W(t)), so it spins, also in a preview. Saturn's rings, Earth's clouds and the atmosphere shells are children of their sphere. Earth's night lights patch the Lambert shader (`render/earthMaterial.ts`), and the atmosphere shells are an additive `ShaderMaterial` (`render/atmosphereMaterial.ts`) that reads the Sun's direction and the body's centre in view space before each draw. The whole folder is about 4.5 MB.
 - **Trajectory lines** use one `ShaderMaterial` (`render/trajectoryMaterial.ts`, with the logdepthbuf, tone-mapping and colour-space chunks). The planned path after the first node is dashed in screen space, from a per-vertex `lineDistance` in px computed on the CPU from the projected vertices (decision 124).
 - **Bodies on screen:** true-size spheres, a fixed-size marker below 3 px of disc radius, and a body within 6 px of its parent's centre merges into it (decision 79). **Ships** are 7 px triangles in their palette colour; a ship near its parent's centre merges the same way unless it is focused or selected (decision 110).
 - **Labels are a custom DOM overlay** with priority decluttering, positioned every frame by the labels stage (decision 83). Ship labels rank below dwarf planets and above moons; a ship label that would overlap its parent's merges into it, one pick target per name (decision 168). Trajectory marker texts are placed after the labels and give way to them (decision 109). Overlays behind a nearer body's disc are dimmed, through the shared test in `render/occlusion.ts` (decision 166).

@@ -1,13 +1,15 @@
 import { shipStatus } from '../../sim/shipStatus';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
+import { AboutMenu } from '../about/AboutMenu';
 import { AlarmList } from '../alarms/AlarmList';
 import styles from './TopBar.module.css';
 
 /**
- * The title, the alarm list (⏰ n, S6-22), the count of ships in trouble (⚠ n, S6-24), and the
- * panel toggles. The menu (saves, sprint 10) and the phase, reserves and stockpile summary from
- * the interface.md mock-up are hidden until they are built (S5b-22 in planning/sprint-5b.md).
+ * The ≡ menu (About and the texture credits, S8b-1; saves join it in sprint 10), the title, the
+ * alarm list (⏰ n, S6-22), the count of ships in trouble (⚠ n, S6-24), and the panel toggles.
+ * The phase, reserves and stockpile summary from the interface.md mock-up are hidden until they
+ * are built (S5b-22 in planning/sprint-5b.md).
  */
 export function TopBar() {
   const leftPanelOpen = useView((s) => s.leftPanelOpen);
@@ -26,6 +28,7 @@ export function TopBar() {
 
   return (
     <header className={styles['bar']}>
+      <AboutMenu buttonClassName={styles['button']} />
       <h1 className={styles['title']}>Sandbox</h1>
       <div className={styles['spacer']} />
       <AlarmList buttonClassName={styles['button']} />

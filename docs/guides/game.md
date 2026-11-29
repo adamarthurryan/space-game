@@ -61,6 +61,7 @@ type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: strin
 
 - **`warpToNode(world, shipId, nodeId)`**: starts a warp-to that stops `WARP_TO_NODE_LEAD` (60 s) before the node, paused, so the node can still be edited. It refuses a disabled or unreached node, or one less than a minute away.
 - **`warpToNextEvent(world, shipId | null)`** returns the `UpcomingEvent` it is heading for. With a ship, its next event; with `null`, the earliest event of any ship. A node stops a minute before; any other event stops just after it is handled. It refuses when there are none.
+- **`warpToTime(world, t)`** (sprint 8b): a warp-to of kind `'time'` that stops paused at `t`, labelled with the date to the minute (`warpTimeLabel`). It refuses a time already passed (`warpToTimeRefusal`, which the strip's menu uses to disable its item).
 - `cancelWarpTo(world)`: refuses when no warp-to is running.
 
 ## 4. Testing

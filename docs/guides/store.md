@@ -58,6 +58,10 @@ This store holds view state that is not saved.
 
 `useView` reads `useWorld.getState()` where it needs the world (`activate`, and the frame for a non-active ship). That is a call within the same layer.
 
+**`orbitKeys.ts`** (sprint 8b) is not a zustand store: a module-level set of the held arrow keys and whether Shift is held, written by `ui/useMapKeys.ts` (`pressArrow`, `releaseArrow`, `setArrowFine`, `clearArrows`) and read every frame by `CameraStage` through `arrowDrag()`, the drag the keys stand for in rad/s. A held key is transient input, so it stays out of the store and causes no re-render, like the camera's own state.
+
+The context menu's target (`ContextTarget`) is an object ref, an event, or `{ kind: 'strip-time', t }` for a right-click on the timeline strip away from its glyphs (sprint 8b).
+
 ## 4. Common patterns
 
 - **Subscribe narrowly; read actions with `getState()`.** `useView((s) => s.selected)` re-renders on selection only. Actions don't change, so `const { focusOn } = useView.getState()` needs no subscription.

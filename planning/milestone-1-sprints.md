@@ -170,6 +170,7 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 - Held arrow keys orbit the camera like a drag, except in text fields and in the lists.
 
 - **Detailed plan:** [sprint-8b.md](sprint-8b.md) (decisions S8b-1 to S8b-20).
+- **Outcome:** done; see the implementation notes in [sprint-8b.md](sprint-8b.md#implementation-notes) and decisions 264–297. Every body of the real system has its own map (4.5 MB in all); the generic set serves fictional systems.
 
 **Done when:** every body shows a map when zoomed in, with Earth's continents placed right for the time of day, and the texture folder is about 10 MB. Ships in a fleet share its colour. Warp to this time stops the clock there. The arrow keys orbit the camera.
 
