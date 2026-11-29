@@ -7,7 +7,8 @@ import type { AlarmTrigger } from '../../sim/alarms';
 import { warpStopTime, MIN_WARP_TO, upcomingEvents, type UpcomingEvent } from '../../sim/upcoming';
 import { assertNever } from '../../sim/trajectory';
 import type { World } from '../../sim/world';
-import type { ActionResult } from '../../game/actions';
+import { warpTimeLabel, warpToTimeRefusal, type ActionResult } from '../../game/actions';
+import { formatCountdown } from '../format';
 import { useView, type ContextTarget } from '../../store/useView';
 import type { useWorld } from '../../store/useWorld';
 import type { TargetRef } from '../../sim/target';
@@ -115,12 +116,26 @@ function eventItems(e: UpcomingEvent, d: ContextDeps): ContextItem[] {
   return [alarm, preview, warp];
 }
 
+/** A right-click on the strip away from its glyphs (S8b-14): warp to that time. */
+function stripTimeItems(t: number, d: ContextDeps): ContextItem[] {
+  const dt = Math.max(t - d.world.clock.t, 0);
+  const warp: ContextItem = {
+    label: `Warp to ${warpTimeLabel(d.world, t)} (T+${formatCountdown(dt)})`,
+    run: () => errorOf(d.acts.warpToTime(t)),
+  };
+  const refusal = warpToTimeRefusal(d.world, t);
+  if (refusal) warp.disabled = refusal;
+  return [warp];
+}
+
 /** The items for a target, in order. */
 export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem[] {
   const { world, view, acts } = d;
   switch (target.kind) {
     case 'event':
       return eventItems(target.event, d);
+    case 'strip-time':
+      return stripTimeItems(target.t, d);
     case 'node': {
       const e = upcomingEvents(world, target.shipId).events.find(
         (x) => x.kind === 'node' && x.nodeId === target.id,

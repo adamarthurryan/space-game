@@ -24,7 +24,8 @@ export const DEFAULT_PAUSE_ON: Readonly<Record<PausableEvent, boolean>> = Object
 });
 
 /** What a warp-to is heading for (S5-3). */
-export type WarpToKind = 'node' | 'event';
+/** A node, another event, or a time chosen on the strip (S8b-15). */
+export type WarpToKind = 'node' | 'event' | 'time';
 
 /** A warp-to in progress (decision S5-3 in planning/sprint-5.md). */
 export interface WarpTo {

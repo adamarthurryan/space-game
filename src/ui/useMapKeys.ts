@@ -1,5 +1,12 @@
 import { useEffect } from 'react';
 import { focusRefOf, mapSelection, resolveActiveShip, shipOf, useView } from '../store/useView';
+import {
+  clearArrows,
+  isArrowKey,
+  pressArrow,
+  releaseArrow,
+  setArrowFine,
+} from '../store/orbitKeys';
 import { useWorld } from '../store/useWorld';
 import { cycleShip, type CycleMode } from './fleet/cycle';
 import { targetChoice, targetRefOf } from './targeting';
@@ -26,11 +33,19 @@ const CYCLE_KEYS: Record<string, CycleMode> = {
   I: 'next-idle',
 };
 
-/** Text fields keep every key; buttons, tabs and tree rows keep Space and Enter. */
-function ignoredFor(target: EventTarget | null, key: string): boolean {
+/** Widgets that use the arrow keys themselves (S8b-18). */
+const ARROW_WIDGETS =
+  '[role="tree"], [role="listbox"], [role="menu"], [role="dialog"], [role="slider"]';
+
+/**
+ * Text fields keep every key; buttons, tabs and tree rows keep Space and Enter; the System tree,
+ * the Fleets list, menus, dialogs and sliders keep the arrows (S8b-18).
+ */
+export function ignoredFor(target: EventTarget | null, key: string): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable || target.closest('input, textarea, select')) return true;
   if (key === ' ' && target.closest('button, a, [role="treeitem"], [role="tab"]')) return true;
+  if (isArrowKey(key) && target.closest(ARROW_WIDGETS)) return true;
   return false;
 }
 
@@ -40,14 +55,22 @@ function ignoredFor(target: EventTarget | null, key: string): boolean {
  * ship's orbit, Esc end a preview or clear the selection, Delete remove the selected node (F on
  * a node focuses its ship), `]` `[` next and previous ship, `}` `{` next and previous in the
  * active ship's fleet, I next idle ship (S6-8; cycling activates, selects and focuses), T target
- * the hovered object or the selection for the active ship (S7-4). Ignored
+ * the hovered object or the selection for the active ship (S7-4), held arrows orbit the camera
+ * (S8b-17). Ignored
  * while a text field has focus, and with Ctrl, Alt or Meta held.
  */
 export function useMapKeys(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') setArrowFine(true);
       if (e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
       if (ignoredFor(e.target, e.key)) return;
+      if (isArrowKey(e.key)) {
+        // Held arrows orbit the camera, as a drag does (S8b-17).
+        pressArrow(e.key, e.shiftKey);
+        e.preventDefault();
+        return;
+      }
       const world = useWorld.getState();
       const view = useView.getState();
       switch (e.key) {
@@ -133,7 +156,24 @@ export function useMapKeys(): void {
       }
       e.preventDefault();
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') setArrowFine(false);
+      if (isArrowKey(e.key)) releaseArrow(e.key);
+    };
+    // Focus moving into a field or a list, or leaving the window, drops the held arrows.
+    const onFocusIn = (e: FocusEvent) => {
+      if (ignoredFor(e.target, 'ArrowUp')) clearArrows();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearArrows);
+    window.addEventListener('focusin', onFocusIn);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearArrows);
+      window.removeEventListener('focusin', onFocusIn);
+      clearArrows();
+    };
   }, []);
 }

@@ -17,6 +17,7 @@ import {
   togglePause,
   warpToNextEvent,
   warpToNode,
+  warpToTime,
 } from './actions';
 
 const reg = createEventRegistry();
@@ -135,5 +136,38 @@ describe('warpToNextEvent (S5-5)', () => {
     warpToNextEvent(w, id);
     expect(cancelWarpTo(w).ok).toBe(true);
     expect(w.clock.warpTo).toBeNull();
+  });
+});
+
+describe('warpToTime (S8b-15)', () => {
+  it('stops paused at the time, labelled with the date to the minute', () => {
+    const { w } = lunarWorld();
+    w.clock.paused = true;
+    w.clock.pauseOn = { node: false, 'soi-change': false, impact: false };
+    const t = w.clock.t + 3 * 86400 + 1234.5;
+    expect(warpToTime(w, t)).toEqual({ ok: true, value: undefined });
+    expect(w.clock.warpTo).toMatchObject({ t, kind: 'time', shipId: null });
+    expect(w.clock.warpTo!.label).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+    runToPause(w);
+    expect(w.clock.t).toBe(t);
+    expect(w.clock.warpTo).toBeNull();
+  });
+
+  it('is refused for a time already passed, and replaces a warp-to in progress', () => {
+    const { w } = lunarWorld();
+    expect(warpToTime(w, w.clock.t)).toEqual({ ok: false, error: 'That time has passed' });
+    expect(warpToNextEvent(w, null).ok).toBe(true);
+    const t = w.clock.t + 10 * 86400;
+    expect(warpToTime(w, t).ok).toBe(true);
+    expect(w.clock.warpTo).toMatchObject({ t, kind: 'time' });
+  });
+
+  it('is stopped by a pause-on event on the way', () => {
+    const { w } = lunarWorld();
+    const t = SMOKE_TLI.dt + 86400;
+    expect(warpToTime(w, t).ok).toBe(true);
+    runToPause(w);
+    // Pause on node is on by default: the TLI node stops it first.
+    expect(w.clock.t).toBe(SMOKE_TLI.dt);
   });
 });

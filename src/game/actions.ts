@@ -7,6 +7,7 @@
 
 import { registry } from '../content/registry';
 import type { DesignId } from '../content/types';
+import { calendarFromJd, formatDate, jdFromSimTime } from '../math/time';
 import { norm } from '../math/vec3';
 import { soiRadiusOf } from '../sim/body';
 import {
@@ -412,6 +413,27 @@ export function warpToEvent(world: World, e: UpcomingEvent): ActionResult {
     shipId: e.shipId,
     label: eventLabel(world.system, e),
   });
+  return ok();
+}
+
+/** The label of a warp to a time (S8b-15): the date to the minute. */
+export function warpTimeLabel(world: World, t: number): string {
+  return formatDate(calendarFromJd(jdFromSimTime(world.system.epochJd, t))).slice(0, 16);
+}
+
+/** Why a time can't be warped to, or null (S8b-15). */
+export function warpToTimeRefusal(world: World, t: number): string | null {
+  return t < world.clock.t + MIN_WARP_TO ? 'That time has passed' : null;
+}
+
+/**
+ * Warps to a time chosen on the timeline strip (S8b-15): eases in and stops paused there, as the
+ * other warp-tos do. Replaces a warp-to in progress.
+ */
+export function warpToTime(world: World, t: number): ActionResult {
+  const refusal = warpToTimeRefusal(world, t);
+  if (refusal) return fail(refusal);
+  startWarpTo(world.clock, { t, kind: 'time', shipId: null, label: warpTimeLabel(world, t) });
   return ok();
 }
 

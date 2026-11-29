@@ -1,6 +1,13 @@
 import { PerspectiveCamera } from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../gen/scenario';
+import {
+  ARROW_FINE_FACTOR,
+  ARROW_ORBIT_RATE,
+  clearArrows,
+  pressArrow,
+  releaseArrow,
+} from '../../store/orbitKeys';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { createMapFrame, type MapFrame } from '../mapFrame';
@@ -94,5 +101,32 @@ describe('CameraStage', () => {
       minDistance(world.system, 'earth'),
       3,
     );
+  });
+});
+
+describe('CameraStage arrow keys (S8b-19)', () => {
+  afterEach(clearArrows);
+
+  it('a held Left for 1 s turns yaw as a 240 px drag would, ¼ of it with Shift', () => {
+    const c = stage.controller;
+    settle();
+    const yaw0 = c.yaw;
+    pressArrow('ArrowLeft', false);
+    for (let i = 0; i < 60; i++) step(1 / 60);
+    expect(c.yaw - yaw0).toBeCloseTo(ARROW_ORBIT_RATE, 6);
+    const yaw1 = c.yaw;
+    pressArrow('ArrowLeft', true);
+    for (let i = 0; i < 60; i++) step(1 / 60);
+    expect(c.yaw - yaw1).toBeCloseTo(ARROW_ORBIT_RATE * ARROW_FINE_FACTOR, 6);
+  });
+
+  it('keeps pitch clamped', () => {
+    pressArrow('ArrowDown', false);
+    for (let i = 0; i < 300; i++) step(1 / 60);
+    expect(stage.controller.pitch).toBeLessThanOrEqual(Math.PI / 2);
+    releaseArrow('ArrowDown');
+    pressArrow('ArrowUp', false);
+    for (let i = 0; i < 600; i++) step(1 / 60);
+    expect(stage.controller.pitch).toBeGreaterThanOrEqual(-Math.PI / 2);
   });
 });

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useView } from '../store/useView';
 import { useWorld } from '../store/useWorld';
 import { resetStores } from './panels/testStores';
-import { useMapKeys } from './useMapKeys';
+import { ignoredFor, useMapKeys } from './useMapKeys';
+import { ARROW_FINE_FACTOR, ARROW_ORBIT_RATE, arrowDrag, clearArrows } from '../store/orbitKeys';
 
 beforeEach(resetStores);
 afterEach(cleanup);
@@ -93,5 +94,60 @@ describe('T sets the target (S7-4)', () => {
     fireEvent.keyDown(input, { key: 't' });
     expect(useWorld.getState().world.ships['ship-1']!.target).toBeNull();
     input.remove();
+  });
+});
+
+describe('arrow keys (S8b-17, S8b-18)', () => {
+  afterEach(clearArrows);
+
+  it('a held arrow stands for a drag in its direction; keyup and blur release it', () => {
+    render(<Harness />);
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(arrowDrag()).toEqual({ x: -ARROW_ORBIT_RATE, y: 0 });
+    fireEvent.keyDown(window, { key: 'ArrowUp', shiftKey: true });
+    expect(arrowDrag()).toEqual({
+      x: -ARROW_ORBIT_RATE * ARROW_FINE_FACTOR,
+      y: -ARROW_ORBIT_RATE * ARROW_FINE_FACTOR,
+    });
+    fireEvent.keyUp(window, { key: 'ArrowLeft' });
+    fireEvent.keyUp(window, { key: 'ArrowUp' });
+    expect(arrowDrag()).toEqual({ x: 0, y: 0 });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    fireEvent.blur(window);
+    expect(arrowDrag()).toEqual({ x: 0, y: 0 });
+  });
+
+  it('ignores arrows in text fields, the System tree and the Fleets list', () => {
+    render(
+      <>
+        <Harness />
+        <input aria-label="field" />
+        <ul role="tree">
+          <li role="treeitem" tabIndex={0} aria-selected={false}>
+            row
+          </li>
+        </ul>
+        <ul role="listbox">
+          <li role="option" aria-selected={false} tabIndex={0}>
+            ship
+          </li>
+        </ul>
+      </>,
+    );
+    for (const sel of ['input', '[role="treeitem"]', '[role="option"]']) {
+      const el = document.querySelector<HTMLElement>(sel)!;
+      fireEvent.keyDown(el, { key: 'ArrowRight' });
+      expect(arrowDrag(), sel).toEqual({ x: 0, y: 0 });
+    }
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(arrowDrag().x).toBe(ARROW_ORBIT_RATE);
+  });
+
+  it('keeps Space for buttons but not arrows (the guard)', () => {
+    const b = document.createElement('button');
+    document.body.append(b);
+    expect(ignoredFor(b, ' ')).toBe(true);
+    expect(ignoredFor(b, 'ArrowLeft')).toBe(false);
+    b.remove();
   });
 });

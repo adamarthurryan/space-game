@@ -27,7 +27,9 @@ export type ShowRef =
   { kind: 'active' } | { kind: 'selection' } | { kind: 'fleet'; id: FleetId } | { kind: 'all' };
 
 /** What a context menu is for (S6-19): a map object, a fleet, or an upcoming event. */
-export type ContextTarget = SelectionRef | { kind: 'event'; event: UpcomingEvent };
+/** What a context menu is for: an object, an event, or a time on the strip (S8b-14). */
+export type ContextTarget =
+  SelectionRef | { kind: 'event'; event: UpcomingEvent } | { kind: 'strip-time'; t: number };
 
 export interface ContextMenuState {
   /** Viewport px. */

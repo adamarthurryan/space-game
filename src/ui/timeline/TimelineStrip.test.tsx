@@ -115,3 +115,36 @@ describe('TimelineStrip', () => {
     expect(beyond.style.left).toBe(horizon.style.left);
   });
 });
+
+describe('TimelineStrip right-click (S8b-14)', () => {
+  it('opens the strip-time menu away from glyphs, and starts no preview', () => {
+    setUpLunar();
+    render(<TimelineStrip />);
+    fireEvent.pointerDown(strip(), { button: 2, pointerId: 1, clientX: 300 });
+    fireEvent.contextMenu(strip(), { clientX: 300, clientY: 5 });
+    expect(preview()).toBeNull();
+    const menu = useView.getState().contextMenu;
+    expect(menu?.target.kind).toBe('strip-time');
+    if (menu?.target.kind === 'strip-time') {
+      expect(menu.target.t).toBeGreaterThan(useWorld.getState().world.clock.t);
+    }
+  });
+
+  it("keeps a glyph's own menu", () => {
+    setUpLunar();
+    render(<TimelineStrip />);
+    fireEvent.contextMenu(glyphs()[0]!, { clientX: 10, clientY: 5 });
+    expect(useView.getState().contextMenu?.target.kind).toBe('event');
+  });
+
+  it('marks the stop of a warp to a time', () => {
+    setUpLunar();
+    render(<TimelineStrip />);
+    expect(document.querySelector('[data-warp-stop]')).toBeNull();
+    act(() => {
+      const s = useWorld.getState();
+      s.warpToTime(s.world.clock.t + 5 * 86400);
+    });
+    expect(document.querySelector('[data-warp-stop]')).not.toBeNull();
+  });
+});

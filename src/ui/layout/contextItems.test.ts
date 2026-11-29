@@ -120,3 +120,21 @@ describe('context menu items (S6-19)', () => {
     });
   });
 });
+
+describe('the strip menu (S8b-14)', () => {
+  it('offers one Warp to item for the time, which starts a warp-to there', () => {
+    const now = useWorld.getState().world.clock.t;
+    const t = now + 2 * 86400 + 3600;
+    const xs = items({ kind: 'strip-time', t });
+    expect(xs).toHaveLength(1);
+    expect(xs[0]!.label).toMatch(/^Warp to \d{4}-\d\d-\d\d \d\d:\d\d \(T\+2 d 1 h\)$/);
+    expect(xs[0]!.disabled).toBeUndefined();
+    xs[0]!.run!();
+    expect(useWorld.getState().world.clock.warpTo).toMatchObject({ t, kind: 'time' });
+  });
+
+  it('disables the item for a time already passed', () => {
+    const now = useWorld.getState().world.clock.t;
+    expect(items({ kind: 'strip-time', t: now })[0]!.disabled).toBe('That time has passed');
+  });
+});

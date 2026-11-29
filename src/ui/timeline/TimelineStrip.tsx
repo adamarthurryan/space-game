@@ -80,6 +80,9 @@ export function TimelineStrip() {
   );
   const scale: StripScale = stripScale(width);
   const selectedNodeId = selected?.kind === 'node' ? selected.id : null;
+  // The stop of a warp-to to a time, marked on the strip (S8b-16).
+  const warpTo = world.clock.warpTo;
+  const warpStop = warpTo?.kind === 'time' && warpTo.t > now ? warpTo.t : null;
   const colorOf = (id: string) => shipColor(world, world.ships[id]);
   const { glyphs, overflow } = stripGlyphs(upcoming.events, scale, now, colorOf, selectedNodeId);
   // The open tool's draft nodes (S7-23): hollow, in the ship's colour, not interactive.
@@ -143,6 +146,12 @@ export function TimelineStrip() {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onContextMenu={(e) => {
+        // Away from the glyphs, which open their own menus (S8b-14).
+        const r = e.currentTarget.getBoundingClientRect();
+        const t = useWorld.getState().world.clock.t + dtOf(scale, e.clientX - r.left);
+        openContextMenuAt(e, { kind: 'strip-time', t });
+      }}
     >
       {ticks.map((t) => (
         <span key={t.label} className={styles['tick']} style={{ left: t.x }} data-tick={t.label}>
@@ -229,6 +238,14 @@ export function TimelineStrip() {
           +{o.count}
         </span>
       ))}
+      {warpStop !== null && (
+        <span
+          className={styles['warpStop']}
+          style={{ left: xOf(scale, warpStop - now) }}
+          data-warp-stop=""
+          aria-hidden="true"
+        />
+      )}
       {preview && (
         <span
           className={styles['playhead']}

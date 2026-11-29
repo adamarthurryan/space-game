@@ -47,6 +47,7 @@ interface WorldState {
   warpToNextEvent(ships: ShipId | readonly ShipId[] | null): ActionResult<UpcomingEvent>;
   cancelWarpTo(): ActionResult;
   warpToEvent(e: UpcomingEvent): ActionResult;
+  warpToTime(t: number): ActionResult;
   createFleet(name?: string): ActionResult<FleetId>;
   renameFleet(id: FleetId, name: string): ActionResult;
   deleteFleet(id: FleetId): ActionResult;
@@ -98,6 +99,7 @@ export const useWorld = create<WorldState>()((set, get) => {
     warpToNextEvent: (ships) => act((w) => actions.warpToNextEvent(w, ships)),
     cancelWarpTo: () => act(actions.cancelWarpTo),
     warpToEvent: (e) => act((w) => actions.warpToEvent(w, e)),
+    warpToTime: (t) => act((w) => actions.warpToTime(w, t)),
     createFleet: (name) => act((w) => actions.createFleet(w, name)),
     renameFleet: (id, name) => act((w) => actions.renameFleet(w, id, name)),
     deleteFleet: (id) => act((w) => actions.deleteFleet(w, id)),

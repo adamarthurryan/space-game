@@ -4,6 +4,7 @@ import { meanOrbitNormal } from '../../orbital/propagate';
 import { getBody } from '../../sim/body';
 import { shipPointAt, type World } from '../../sim/world';
 import { mapSelection, focusRefOf, useView, type FocusRef } from '../../store/useView';
+import { arrowDrag } from '../../store/orbitKeys';
 import { useWorld } from '../../store/useWorld';
 import { mapObjectWorldInto, type MapFrame } from '../mapFrame';
 import { viewTime } from '../previewTime';
@@ -14,6 +15,8 @@ import {
   controllerOriginInto,
   controllerPose,
   createController,
+  ORBIT_RAD_PER_PX,
+  orbitBy,
   START_PITCH,
   stepController,
   type CameraController,
@@ -134,6 +137,12 @@ export class CameraStage {
   }
 
   update(frame: MapFrame, dtWall: number, width: number, height: number, dpr: number): void {
+    // Held arrow keys orbit as a drag does, sharing its pitch clamp (S8b-19).
+    const drag = arrowDrag();
+    if (drag.x !== 0 || drag.y !== 0) {
+      const dt = Math.max(dtWall, 0) / ORBIT_RAD_PER_PX;
+      orbitBy(this.controller, drag.x * dt, drag.y * dt);
+    }
     stepController(this.controller, dtWall);
     controllerOriginInto(this.controller, this.focusWorld, frame.origin);
     const pose = controllerPose(this.controller);
