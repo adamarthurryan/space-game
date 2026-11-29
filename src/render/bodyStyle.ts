@@ -1,3 +1,4 @@
+import { G } from '../math/units';
 import type { Body, BodyClass } from '../sim/body';
 
 /**
@@ -18,11 +19,40 @@ export interface BodySurface {
   tint: string;
   /** The body's own map, relative to the app's base URL (S8b-2), if it has one. */
   texture?: string;
+  /** The generic look used when it has no map of its own, tinted with `tint` (S8b-8). */
+  generic: GenericLook;
   /** City lights on the night side, an emissive map (S8b-7). */
   night?: string;
   /** A cloud shell's alpha map (S8b-7). */
   clouds?: string;
 }
+
+/** The five generic maps, in public/textures/generic (S8b-8). */
+export type GenericLook = 'rocky' | 'cratered' | 'icy' | 'gas-giant' | 'ice-giant';
+
+const EARTH_MASS_KG = 5.972e24;
+/** Planets above this many Earth masses are gas giants, and from 5 up to it ice giants. */
+export const GAS_GIANT_EARTH_MASSES = 50;
+export const ICE_GIANT_EARTH_MASSES = 5;
+/** Bodies less dense than this are icy, kg/m³. */
+export const ICY_DENSITY = 2000;
+
+/**
+ * A body's generic look, from its class, mass and density (S8b-8): a giant by mass, else icy by
+ * density, else cratered for a moon or dwarf planet and rocky for a planet.
+ */
+export function genericLook(body: Body): GenericLook {
+  const mass = body.mu / G;
+  if (body.class === 'planet' && mass > GAS_GIANT_EARTH_MASSES * EARTH_MASS_KG) return 'gas-giant';
+  if (body.class === 'planet' && mass >= ICE_GIANT_EARTH_MASSES * EARTH_MASS_KG) return 'ice-giant';
+  // kg per km³ to kg per m³.
+  const density = (mass / ((4 / 3) * Math.PI * body.radius ** 3)) * 1e-9;
+  if (density < ICY_DENSITY) return 'icy';
+  return body.class === 'planet' ? 'rocky' : 'cratered';
+}
+
+/** The generic map's URL. */
+export const genericTexture = (look: GenericLook): string => `textures/generic/${look}.webp`;
 
 /** A ring system in the body's equatorial plane (S8b-6). */
 export interface RingStyle {
@@ -81,8 +111,10 @@ const ATMOSPHERES_BY_ID: Readonly<Record<string, AtmosphereLook>> = {
  */
 export function atmosphereStyle(body: Body): AtmosphereStyle | null {
   if (!(body.atmosphereHeight > 0) || body.class === 'star') return null;
+  // Without an entry (a fictional body): a giant's rim in its own colour, else a pale blue one.
+  const giant = ['gas-giant', 'ice-giant'].includes(genericLook(body));
   const look = ATMOSPHERES_BY_ID[body.id] ?? {
-    color: TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class],
+    color: giant ? (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class]) : '#bcd4ff',
     rim: 0.4,
     power: 3,
     haze: 0,
@@ -176,6 +208,7 @@ export function bodyStyle(body: Body): BodyStyle {
     markerPx: body.major ? MARKER_PX.major : MARKER_PX.minor,
     surface: {
       tint: TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class],
+      generic: genericLook(body),
       ...(TEXTURED_IDS.has(body.id) ? { texture: `textures/bodies/${body.id}.webp` } : {}),
       ...(body.id === 'earth'
         ? { night: 'textures/bodies/earth-night.webp', clouds: 'textures/bodies/earth-clouds.webp' }

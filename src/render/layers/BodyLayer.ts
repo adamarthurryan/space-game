@@ -15,7 +15,7 @@ import {
 } from 'three';
 import { getBody, type Body, type BodySystem } from '../../sim/body';
 import { bodyOrientation } from '../bodyOrientation';
-import { atmosphereStyle, bodyStyle, RINGS_BY_ID } from '../bodyStyle';
+import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID } from '../bodyStyle';
 import { createAtmosphereShell } from '../atmosphereMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
 import { createRingMesh } from '../planetRings';
@@ -94,12 +94,18 @@ export class BodyLayer implements MapLayer {
    */
   private requestTexture(b: BodyMesh): void {
     b.requested = true;
-    const { texture, night, clouds } = bodyStyle(b.body).surface;
+    const { texture, night, clouds, generic } = bodyStyle(b.body).surface;
     const m = b.mesh.material;
     if (texture) {
       this.textures.request(texture, (t: Texture) => {
         m.map = t;
         m.color = new Color(0xffffff);
+        m.needsUpdate = true;
+      });
+    } else if (b.body.class !== 'star') {
+      // No map of its own: the generic look, tinted by the material's colour (S8b-8).
+      this.textures.request(genericTexture(generic), (t: Texture) => {
+        m.map = t;
         m.needsUpdate = true;
       });
     }

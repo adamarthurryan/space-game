@@ -8,6 +8,8 @@ import {
   atmosphereStyle,
   bodyStyle,
   CLASS_COLORS,
+  genericLook,
+  genericTexture,
   MARKER_PX,
   RINGS_BY_ID,
 } from './bodyStyle';
@@ -75,6 +77,24 @@ describe('bodyStyle', () => {
     expect(atmosphereStyle(getBody(sys, 'titan'))!.haze).toBeGreaterThan(0.5);
     const fictional: Body = { ...getBody(sys, 'mars'), id: 'kerbin' };
     expect(atmosphereStyle(fictional)).toMatchObject({ rim: 0.4, haze: 0 });
+  });
+
+  it('picks a generic look by class, mass and density (S8b-8)', () => {
+    const look = (id: string) => genericLook(getBody(sys, id));
+    expect(look('jupiter')).toBe('gas-giant');
+    expect(look('saturn')).toBe('gas-giant');
+    expect(look('neptune')).toBe('ice-giant');
+    expect(look('uranus')).toBe('ice-giant');
+    expect(look('earth')).toBe('rocky');
+    expect(look('moon')).toBe('cratered');
+    expect(look('io')).toBe('cratered');
+    expect(look('enceladus')).toBe('icy');
+    expect(look('callisto')).toBe('icy');
+    // A fictional body with no entry: no map of its own, so the generic one is used.
+    const fictional: Body = { ...getBody(sys, 'ganymede'), id: 'kerbin-moon' };
+    expect(bodyStyle(fictional).surface).toMatchObject({ generic: 'icy' });
+    expect(bodyStyle(fictional).surface.texture).toBeUndefined();
+    expect(genericTexture('icy')).toBe('textures/generic/icy.webp');
   });
 
   it('gives minor bodies the smaller marker', () => {
