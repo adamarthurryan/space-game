@@ -20,7 +20,7 @@ const childNames = (name: string) =>
     .map((el) => el.getAttribute('aria-label'));
 
 describe('SystemTree', () => {
-  it('shows the Sun, expanded, and its nine children, collapsed', () => {
+  it('shows the Sun, expanded, its ten children and the Asteroids group, collapsed', () => {
     render(<SystemTree />);
     expect(item('Sun').getAttribute('aria-expanded')).toBe('true');
     expect(childNames('Sun')).toEqual([
@@ -28,12 +28,15 @@ describe('SystemTree', () => {
       'Venus',
       'Earth',
       'Mars',
+      'Ceres',
       'Jupiter',
       'Saturn',
       'Uranus',
       'Neptune',
       'Pluto',
+      'Asteroids (29)',
     ]);
+    expect(item('Asteroids (29)').getAttribute('aria-expanded')).toBe('false');
     expect(item('Jupiter').getAttribute('aria-expanded')).toBe('false');
     expect(item('Mercury').getAttribute('aria-expanded')).toBeNull();
   });
@@ -103,5 +106,21 @@ describe('SystemTree', () => {
         resolve();
       }),
     );
+  });
+
+  it('groups the asteroids under the Sun, sorted by a; selecting one reveals it (S8-22)', async () => {
+    const user = userEvent.setup();
+    render(<SystemTree />);
+    await user.click(within(item('Asteroids (29)')).getByText('Asteroids'));
+    const names = childNames('Asteroids (29)');
+    expect(names).toHaveLength(29);
+    expect(names.slice(0, 2)).toEqual(['Apophis', 'Kamoʻoalewa']);
+    expect(names.at(-1)).toBe('Chiron');
+    expect(names).toContain('52 Europa');
+    // Collapsed again, then selected from the map: the group expands to show it.
+    await user.click(within(item('Asteroids (29)')).getByText('Asteroids'));
+    useView.getState().select({ kind: 'body', id: 'bennu' });
+    expect(await screen.findByRole('treeitem', { name: 'Bennu' })).toBeTruthy();
+    expect(item('Asteroids (29)').getAttribute('aria-expanded')).toBe('true');
   });
 });

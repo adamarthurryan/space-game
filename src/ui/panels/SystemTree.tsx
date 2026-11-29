@@ -6,15 +6,44 @@ import { useVisible } from '../filters/useVisible';
 import styles from './SystemTree.module.css';
 import { openContextMenuAt } from '../layout/contextItems';
 
-/** A body's children that the Filters panel leaves visible. */
-const shownChildren = (sys: BodySystem, id: BodyId, visible: ReadonlySet<BodyId> | null) =>
-  getBody(sys, id).childIds.filter((c) => !visible || visible.has(c));
+/** The row grouping the Sun's asteroids (S8-22); keyed in `expanded` like a body. */
+export const ASTEROID_GROUP = '@asteroids';
+
+const isGroupedAsteroid = (sys: BodySystem, id: BodyId) => {
+  const b = sys.bodies[id];
+  return !!b && b.class === 'asteroid' && b.parentId === sys.rootId;
+};
+
+/**
+ * A row's children that the Filters panel leaves visible. The root's asteroids sit under the
+ * Asteroids group row, sorted by semi-major axis (the order of childIds), after its other
+ * children.
+ */
+function shownChildren(sys: BodySystem, id: BodyId, visible: ReadonlySet<BodyId> | null): BodyId[] {
+  const shown = (c: BodyId) => !visible || visible.has(c);
+  if (id === ASTEROID_GROUP) {
+    return getBody(sys, sys.rootId).childIds.filter((c) => isGroupedAsteroid(sys, c) && shown(c));
+  }
+  const kids = getBody(sys, id).childIds.filter((c) => shown(c));
+  if (id !== sys.rootId) return kids;
+  const rest = kids.filter((c) => !isGroupedAsteroid(sys, c));
+  return rest.length < kids.length ? [...rest, ASTEROID_GROUP] : rest;
+}
+
+/** The row above a row in the tree. */
+const parentRow = (sys: BodySystem, id: BodyId): BodyId | null =>
+  id === ASTEROID_GROUP
+    ? sys.rootId
+    : isGroupedAsteroid(sys, id)
+      ? ASTEROID_GROUP
+      : getBody(sys, id).parentId;
 
 const GLYPH: Record<BodyClass, string> = {
   star: '☉',
   planet: '●',
   'dwarf-planet': '◐',
   moon: '○',
+  asteroid: '·',
 };
 
 /**
@@ -65,7 +94,10 @@ export function SystemTree() {
   }
   // …and is revealed: its ancestors expand, and its row scrolls into view.
   useEffect(() => {
-    if (selectedId && system.bodies[selectedId]) expand(ancestors(system, selectedId));
+    if (selectedId && system.bodies[selectedId]) {
+      expand(ancestors(system, selectedId));
+      if (isGroupedAsteroid(system, selectedId)) expand([ASTEROID_GROUP]);
+    }
   }, [selectedId, system, expand]);
   useEffect(() => {
     if (selectedId) items.current.get(selectedId)?.scrollIntoView?.({ block: 'nearest' });
@@ -73,13 +105,13 @@ export function SystemTree() {
 
   const moveTo = (id: BodyId) => {
     setActive(id);
-    select({ kind: 'body', id });
+    if (id !== ASTEROID_GROUP) select({ kind: 'body', id });
     items.current.get(id)?.focus();
   };
 
   function onKeyDown(e: KeyboardEvent) {
     const i = rows.indexOf(current);
-    const body = getBody(system, current);
+    const parent = parentRow(system, current);
     const children = shownChildren(system, current, visible);
     const hasChildren = children.length > 0;
     switch (e.key) {
@@ -95,10 +127,11 @@ export function SystemTree() {
         break;
       case 'ArrowLeft':
         if (hasChildren && expanded[current]) setExpanded(current, false);
-        else if (body.parentId !== null) moveTo(body.parentId);
+        else if (parent !== null) moveTo(parent);
         break;
       case 'Enter':
-        focusOn({ kind: 'body', id: current });
+        if (current === ASTEROID_GROUP) toggleExpanded(current);
+        else focusOn({ kind: 'body', id: current });
         break;
       default:
         return;
@@ -108,17 +141,55 @@ export function SystemTree() {
   }
 
   const renderItem = (id: BodyId, level: number) => {
-    const body = getBody(system, id);
     const children = shownChildren(system, id, visible);
     const hasChildren = children.length > 0;
     const isExpanded = hasChildren && (!!expanded[id] || searching);
+    const ref = (el: HTMLLIElement | null) => {
+      if (el) items.current.set(id, el);
+      else items.current.delete(id);
+    };
+    if (id === ASTEROID_GROUP) {
+      return (
+        <li
+          key={id}
+          ref={ref}
+          role="treeitem"
+          aria-label={`Asteroids (${children.length})`}
+          aria-level={level}
+          aria-expanded={isExpanded}
+          tabIndex={id === current ? 0 : -1}
+          className={styles['item']}
+          data-group="asteroids"
+        >
+          <div
+            className={styles['row']}
+            onClick={() => {
+              setActive(id);
+              toggleExpanded(id);
+            }}
+          >
+            <span className={styles['twisty']} aria-hidden="true">
+              {isExpanded ? '▾' : '▸'}
+            </span>
+            <span className={styles['glyph']} aria-hidden="true">
+              {GLYPH.asteroid}
+            </span>
+            <span className={styles['name']}>Asteroids</span>
+            <span className={styles['minor']}>{children.length}</span>
+          </div>
+          {isExpanded && (
+            <ul role="group" className={styles['group']}>
+              {children.map((c) => renderItem(c, level + 1))}
+            </ul>
+          )}
+        </li>
+      );
+    }
+    const body = getBody(system, id);
     return (
       <li
         key={id}
-        ref={(el) => {
-          if (el) items.current.set(id, el);
-          else items.current.delete(id);
-        }}
+        ref={ref}
         role="treeitem"
         aria-label={body.name}
         aria-level={level}

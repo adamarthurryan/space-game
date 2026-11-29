@@ -36,6 +36,15 @@ describe('BodyInspector', () => {
     expect(screen.getByText('Ω (Laplace plane)')).toBeTruthy();
   });
 
+  it('shows an asteroid: its class, minor tag and the SBDB source of its orbit (S8-22)', () => {
+    render(<BodyInspector />);
+    select('bennu');
+    expect(screen.getByText('Asteroid · minor')).toBeTruthy();
+    expect(screen.getByText(/JPL SBDB osculating elements/)).toBeTruthy();
+    select('jupiter');
+    expect(screen.queryByText(/JPL SBDB/)).toBeNull();
+  });
+
   it('shows no orbit section for the Sun', () => {
     render(<BodyInspector />);
     select('sun');

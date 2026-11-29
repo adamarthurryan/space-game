@@ -83,6 +83,12 @@ A `ReferencePlane` is a pole's RA and Dec in ICRF. Orbits given against a planet
 - `nearestPassage(mu, s, 'periapsis' | 'apoapsis')`: the nearest one, earlier (negative) or later. Used to snap a node.
 - `APSIDES_MIN_E` (1e-4) and `hasApsides(e, kind)` (S5b-20): below that eccentricity an orbit is treated as circular for its apsides. It has no Pe or Ap marker, passage or snap. This threshold is much coarser than `CIRCULAR_E`, which only picks the element conventions.
 
+### `lambert.ts`
+
+- `lambert(mu, r1, r2, tof, { maxRevs?, normal?, retrograde? })`: every conic arc from r1 to r2 in tof, by Izzo's algorithm (S8-2): one for M = 0, and a left and right branch for each M ≥ 1 above its minimum time. "Prograde" means the arc's angular momentum is along `normal` (+z by default). A transfer angle of exactly 0 or π has no plane and gives `[]`.
+- `lambertInto(...)`: M = 0 only, written into scratch vectors, for the porkchop's loop. `lambertMinTof(mu, r1, r2, M)`: the shortest time with M revolutions.
+- Near 180° the arc's plane is set by tiny out-of-plane offsets, so an inclined target makes the departure steep and costly: the porkchop's ridge.
+
 ### `sample.ts`
 
 - `sampleMeanOrbitInto(m, t, count, out, density?)`: `count + 1` float64 points around a body's orbit at `t`, relative to the parent, starting and ending at the body. The spacing (`orbitSpacing`) is dense near the body, so the line passes through it accurately at any zoom (S2-8). `render/layers/OrbitLayer.ts` calls it every frame.

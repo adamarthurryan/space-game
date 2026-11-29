@@ -10,6 +10,7 @@ import type { Body, BodyId } from '../sim/body';
 import type { ManeuverNode } from '../sim/maneuver';
 import { shipStats, type ShipId } from '../sim/ship';
 import { computeTrajectory, type Segment } from '../sim/trajectory';
+import type { TargetRef } from '../sim/target';
 import type { World } from '../sim/world';
 import { burnTime, nodePole, planStart, stateOnPath, type PlanStart } from './path';
 import type { PlannedNode, When } from './types';
@@ -101,4 +102,54 @@ export function pathWith(world: World, shipId: ShipId, extra: readonly PlannedNo
     })),
   ].sort((a, b) => a.t - b.t);
   return computeTrajectory(world.system, ship.orbit, { plan, dvAvailable: shipStats(ship).dv });
+}
+
+/** The first segment after the draft node `nodeId`, and its index. */
+export function afterNode(segments: readonly Segment[], nodeId: string): number {
+  return segments.findIndex((s) => s.endEvent === 'maneuver' && s.endNodeId === nodeId) + 1;
+}
+
+/** The segment inside the target's SOI after the departure node, or null. */
+export function encounterSegment(path: readonly Segment[], targetId: BodyId): Segment | null {
+  const from = afterNode(path, draftNodeId(0));
+  for (let i = from; i < path.length - 1; i++) {
+    const s = path[i]!;
+    if (s.endEvent === 'soi-enter' && s.endTargetId === targetId) return path[i + 1]!;
+  }
+  return null;
+}
+
+/** Whether a target is a body with an SOI, so the arrival is aimed and captured into orbit. */
+export function hasSoi(world: World, ref: TargetRef): boolean {
+  if (ref.kind !== 'body') return false;
+  const b = world.system.bodies[ref.id];
+  return !!b && b.major && b.parentId !== null;
+}
+
+/**
+ * A secant search on k for f(k) = 0 from k0, at most `passes` steps, stopping below tol; the best
+ * k found (the one with the smallest |f|), or k0 if f is undefined there.
+ */
+export function secant(
+  f: (k: number) => number,
+  k0: number,
+  step: number,
+  passes: number,
+  tol: number,
+): number {
+  let a = k0;
+  let fa = f(a);
+  if (!Number.isFinite(fa)) return k0;
+  let best = { k: a, f: Math.abs(fa) };
+  let b = a + step;
+  let fb = f(b);
+  for (let pass = 0; pass < passes && Number.isFinite(fb); pass++) {
+    if (Math.abs(fb) < best.f) best = { k: b, f: Math.abs(fb) };
+    if (Math.abs(fb) < tol || fb === fa) break;
+    const c = b - (fb * (b - a)) / (fb - fa);
+    if (!Number.isFinite(c)) break;
+    [a, fa, b, fb] = [b, fb, c, f(c)];
+  }
+  if (Number.isFinite(fb) && Math.abs(fb) < best.f) best = { k: b, f: Math.abs(fb) };
+  return best.k;
 }

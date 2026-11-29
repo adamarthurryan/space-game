@@ -43,7 +43,7 @@ See [features.md](features.md) for the game systems, [architecture.md](architect
   - a summary of system-wide stockpiles by resource category, which opens the Economy screen;
   - counts of warnings and alarms.
 - **Left sidebar tabs:**
-  - **System:** body tree, including detected minor bodies;
+  - **System:** body tree, including detected minor bodies; the Sun's asteroids sit under a collapsed Asteroids row;
   - **Fleets:** ships;
   - **Stations:** stations and habitats;
   - **Routes:** logistics routes.
@@ -79,7 +79,7 @@ The map is always 3D. There is no separate 2D planning view.
 
 - Bodies are drawn at true scale when close. When far away they appear as a fixed-size icon with a label. Up close a body shows its surface map, turned to its true orientation and spinning (also while previewing); a body with no map of its own gets a generic surface for its type (rocky, cratered, icy, gas or ice giant), tinted with its colour. Saturn has its rings, Earth its clouds and night-side city lights, and every body with an atmosphere a glow at its limb on the day side (Titan's haze mostly hides its surface). Maps load only when a body is first seen big enough to need one. The texture credits are under ≡ → About.
 - **Colours:** bodies' markers, orbit lines, labels and SOI rings take one colour for planets and another for moons and dwarf planets (the Sun has its own). Ships take their **fleet's** colour, and ships in no fleet share one player colour; a grey is kept for ships the player doesn't control. The active, selected and hovered ships stand out by their highlight, not their colour. Labels are decluttered by priority (the focus and selection first, then larger bodies). A ship's label that would overlap its parent's merges into it: "Earth · Kestrel, Tern +2", each name clickable. A new ship flashes for two seconds, with its label shown.
-- **Minor bodies** (asteroids, comets) are drawn as instanced points, coloured by known composition when the resource layer is on. Their orbit lines are only drawn when they are selected, targeted, or part of an active route.
+- **Minor bodies** (asteroids, comets) are drawn as instanced points, coloured by known composition when the resource layer is on. Their orbit lines are only drawn when they are focused, selected, hovered, targeted, or part of an active route, or with the **Asteroid orbits** layer of the Filters panel on.
 - **Undetected bodies are not drawn.** Detected bodies whose orbits are not yet well known are drawn as a fuzzy band or arc along the uncertain part of the orbit, instead of a dot.
 - **Orbits** of bodies are thin lines, faded by distance from the focus. Moons' orbits are hidden at system zoom.
 - **Ship trajectories** are drawn segment by segment, in the ship's colour. The active ship's trajectory is drawn at full strength, and other ships' trajectories more faintly. Line style shows state:
@@ -88,7 +88,7 @@ The map is always 3D. There is no separate 2D planning view.
   - **thick and glowing: thrust arcs** (the engine on), with small direction ticks showing the steering,
   - a marker at each SOI transition
 - Markers, nodes and the gizmo behind a body's disc are drawn faint, without text. The node gizmo shrinks as the planned path after the node gets small on screen (from 60 px arms at 150 px across to 20 px at 37.5 px), and hides below that; zoom in to drag it.
-- **Stations** are drawn as icons, with a type glyph (habitat, refinery, depot, shipyard), on their fixed orbits or at their L-points.
+- **Stations** are drawn as icons, with a type glyph (habitat, refinery, depot, shipyard), on their fixed orbits.
 - **Reference frame:** trajectories are drawn relative to a **reference frame body**, separate from the camera's focus. A transfer to the Moon looks different in Earth-centred and Moon-centred frames. Focusing a body sets the frame to it, and focusing a ship sets it to the ship's parent; for the active ship (focused or just flown) the frame **follows** it into each new SOI. Selecting alone never changes the frame. **Frame ▾** in the map toolbar lists the focus body and its parents, and the selected body, and sets a fixed frame.
 - **Markers** on trajectories: periapsis/apoapsis (Pe/Ap), ascending/descending node, SOI enter/exit, closest approach to the target (with distance and relative speed), entering or leaving a radiation belt, and impact.
 - **Ghost positions:** when the timeline is scrubbed to a future time, every object is drawn at its position at that time. At each SOI entry on the selected or active ship's path, the body entered is drawn where it will be then ("Moon at entry", with its SOI ring). Optional "ghost" markers show where the target will be when the ship arrives.
@@ -96,7 +96,6 @@ The map is always 3D. There is no separate 2D planning view.
 **Map layers** (toggled in the Filters panel):
 
 - body orbits; ship trajectories (all / shown on the timeline / active ship / none); other ships' maneuver nodes and arcs (the active ship's always show); labels (the focus, the selection and the hovered object keep theirs); SOI spheres (a thin ring of each major body's SOI radius, facing the camera);
-- **Lagrange points** (markers for L1–L5 of the selected body pair, or of all major pairs);
 - **radiation:** discovered radiation belts as translucent tori, coloured by dose rate. Active solar storms as an expanding shell from the star, with its arrival time at the active ship;
 - **resources:** body icons tinted by known composition, with a confidence indicator;
 - **survey:** sky regions covered so far, plus orbit-uncertainty bands;
@@ -168,13 +167,16 @@ The active ship has a **Plan ▾** menu in the inspector's Plan section, which w
 - The map draws the draft path from its first node, dashed short in the ship's colour lightened, with hollow ◇ nodes, its Pe/Ap and SOI markers and the body at its SOI entry; the strip shows the draft nodes as hollow ◇. Nothing in the draft can be picked, and the world doesn't change until **Apply** (Enter), which adds ordinary nodes and opens the first one's editor. **Cancel** (Esc) closes it; so does flying another ship.
 - Tools that need a target (Match planes, Hohmann) are disabled without one. Tools start from the end of the plan, so they chain: after a Hohmann departure, Circularise at next Pe is the capture.
 - Hohmann to target works for a target orbiting the same body as the ship, or, by an ejection burn from a near-circular parking orbit, a target orbiting the parent's parent (low Earth orbit → Mars). With **Capture**, it also adds the capture burn: circularising at the target's orbit for a ship, or at the encounter's periapsis for a body, when the departure produces an encounter. Planes are not matched: the readout warns when they differ.
-- Built so far (milestone 1, sprint 7): Change Pe, Change Ap, Circularise, Change inclination, Change LAN, Match planes with target, Hohmann to target. The other tools are not listed until they exist.
+- Hohmann to target, Intercept at time and the porkchop planner aim for an **Arrival Pe** above a body with an SOI (default 300 km, or 100 km above the atmosphere), so the transfer meets the body; for a ship or an asteroid, the arrival is a velocity match.
+- **Intercept at time:** the departure (from now), the time of flight, the revolutions (those too short for a solution disabled, with their minimum time) and the branch, Capture and Arrival Pe. It opens at the next Hohmann window, with the cheapest time of flight around it.
+- **Bi-elliptic:** the final altitude, the intermediate apoapsis, When, and Circularise at the end; the readouts compare it with Hohmann. **Return from moon** (enabled only around a moon): the periapsis altitude above the planet, and Circularise at the periapsis.
+- Built so far (milestone 1, sprints 7 and 8): Change Pe, Change Ap, Circularise, Change inclination, Change LAN, Match planes with target, Hohmann to target, Intercept at time, Porkchop planner, Bi-elliptic, Return from moon. The other tools are not listed until they exist.
 
 | Group      | Tools                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Orbit      | Change Pe · Change Ap · Circularise (at Pe / Ap / after time) · Change inclination · Change LAN                                   |
 | Plane      | Match planes with target (at AN/DN)                                                                                               |
-| Transfer   | Hohmann to target · Bi-elliptic · Intercept at time (Lambert) · Return from moon · Transfer to L-point · Porkchop planner (below) |
+| Transfer   | Hohmann to target · Bi-elliptic · Intercept at time (Lambert) · Return from moon · Porkchop planner (below)                      |
 | Rendezvous | Match velocity at closest approach · Fine-tune closest approach · Intercept target                                                |
 | Low-thrust | Spiral out to escape · Spiral in to capture · Raise/lower orbit · Edelbaum transfer estimate                                      |
 
@@ -280,7 +282,6 @@ The content depends on the selection:
 - **Body:**
   - physical data, orbital elements and their uncertainty, SOI radius;
   - knowledge state, composition (estimate or assay), radiation belts;
-  - Lagrange points;
   - actions: "set as target", "plan transfer here".
 - **Ship:**
   - modules, mass, propellant, Δv remaining, backbone (mass and volume used), engines (type, thrust, Isp);
@@ -296,9 +297,12 @@ The content depends on the selection:
 
 ## Transfer planner
 
-The porkchop planner is the most detailed of the transfer tools. It opens as a dialog, from "plan transfer" or from the Plan ▾ menu, for the active ship and a target:
+The porkchop planner is the most detailed of the transfer tools. It opens from the Plan ▾ menu, for the active ship and its target, as a tool panel inline in the Plan section like the others:
 
-- A **porkchop plot** of total Δv by departure date and time of flight, computed with the Lambert solver. Clicking a cell previews that transfer on the map. "Apply" creates the departure node, and optionally a capture node.
+- The ranges: the first departure (from now) and the span of departures, and the shortest and longest flights; Capture and Arrival Pe. It opens over two synodic periods and 0.4–1.6 times the Hohmann flight time.
+- A **porkchop plot** of total Δv by departure date (across) and time of flight (up), computed with the Lambert solver in the background, with a progress bar and Cancel. One blue ramp from the cheapest cell (brightest) to three times its Δv; cells with no transfer (too soon, past the prediction, or too far out of the parking orbit's plane) are hatched. The cheapest cell is ringed. Hovering a cell shows its dates, flight time and Δv split (departure + capture).
+- Clicking a cell (or moving with the arrow keys) picks it: the draft becomes that transfer, refined on the real path, and is drawn on the map with its nodes. "Apply" adds the departure node, and the capture node if Capture is on.
+- Under the plot, the **next three Hohmann windows** with their date, flight time and Δv estimate, for players who don't want to read a porkchop plot; each picks the cheapest transfer around its window.
 - **Dose overlay:** a toggle colours the plot by crew dose (time of flight × environment) instead of Δv. This shows the trade-off between a cheap, slow transfer and a fast, expensive one.
 - A quick Hohmann estimate and the phase angle / next window, shown as a list for players who don't want to read a porkchop plot.
 - For low-thrust ships, the dialog shows an Edelbaum Δv and time estimate instead of a porkchop plot.

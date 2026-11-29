@@ -31,7 +31,34 @@ const PARAMS: Record<string, ToolParams> = {
   'change-inclination': { tool: 'change-inclination', inclination: 0.2, when: 'soonest-node' },
   'change-lan': { tool: 'change-lan', lan: 1 },
   'match-planes': { tool: 'match-planes', at: 'soonest' },
-  hohmann: { tool: 'hohmann', capture: false },
+  hohmann: { tool: 'hohmann', capture: false, periapsis: 300 },
+  'bi-elliptic': {
+    tool: 'bi-elliptic',
+    altitude: 4500,
+    apoapsis: 12_000,
+    when: { after: 600 },
+    circularise: true,
+  },
+  'return-from-moon': { tool: 'return-from-moon', periapsis: 300, capture: false },
+  porkchop: {
+    tool: 'porkchop',
+    depFrom: 3600,
+    depTo: 3600 + 30 * 86_400,
+    tofMin: 86_400,
+    tofMax: 6 * 86_400,
+    capture: true,
+    periapsis: 300,
+    pick: { tDep: 7200, tArr: 7200 + 4 * 86_400 },
+  },
+  intercept: {
+    tool: 'intercept',
+    tDep: 7200,
+    tArr: 7200 + 4 * 86_400,
+    revs: 0,
+    branch: 'left',
+    capture: true,
+    periapsis: 100,
+  },
 };
 
 describe('runTool (S7-11)', () => {
@@ -43,11 +70,20 @@ describe('runTool (S7-11)', () => {
       const a = runTool(w, id, PARAMS[tool]!);
       const b = runTool(w, id, PARAMS[tool]!);
       expect(a).toEqual(b);
-      // The ecliptic LEO has a LAN against Earth's equator, so every tool works.
-      expect([tool, a.ok ? 'ok' : a.error]).toEqual([tool, 'ok']);
+      // The ecliptic LEO has a LAN against Earth's equator, so every tool works, except Return
+      // from moon, which needs an orbit around a moon.
+      expect([tool, a.ok ? 'ok' : a.error]).toEqual([
+        tool,
+        tool === 'return-from-moon' ? 'Return from moon needs an orbit around a moon' : 'ok',
+      ]);
     }
     expect(JSON.stringify(w)).toBe(before);
-    expect(TOOL_IDS.filter((t) => NEEDS_TARGET[t])).toEqual(['match-planes', 'hohmann']);
+    expect(TOOL_IDS.filter((t) => NEEDS_TARGET[t])).toEqual([
+      'match-planes',
+      'hohmann',
+      'intercept',
+      'porkchop',
+    ]);
   });
 
   it('every tool refuses a destroyed ship', () => {
@@ -61,7 +97,7 @@ describe('previewTool and applyTool (S7-20)', () => {
   it('adds the tool’s nodes with fresh IDs, in time order', () => {
     const { w, id } = leoWorld();
     setTarget(w, id, { kind: 'body', id: 'mars' });
-    const r = applyTool(w, id, { tool: 'hohmann', capture: true });
+    const r = applyTool(w, id, { tool: 'hohmann', capture: true, periapsis: 300 });
     if (!r.ok) throw new Error(r.error);
     expect(r.value.length).toBeGreaterThanOrEqual(1);
     expect(w.ships[id]!.plan.map((n) => n.id)).toEqual(r.value);
@@ -81,7 +117,7 @@ describe('previewTool and applyTool (S7-20)', () => {
   it('reruns the tool against the current world', () => {
     const { w, id } = leoWorld();
     setTarget(w, id, { kind: 'body', id: 'moon' });
-    const p: ToolParams = { tool: 'hohmann', capture: false };
+    const p: ToolParams = { tool: 'hohmann', capture: false, periapsis: 300 };
     const first = previewTool(w, id, p);
     if (!first.ok) throw new Error(first.error);
     // Move the clock past the first window: the applied node is at a later one.

@@ -37,7 +37,7 @@ describe('FiltersPanel (S6-26, S6-28)', () => {
     const user = userEvent.setup();
     render(<LeftSidebar />);
     await open(user);
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'gany');
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'ganymede');
     // Earth stays: it is the focus (S6-28).
     expect(treeNames()).toEqual(['Sun', 'Earth', 'Jupiter', 'Ganymede']);
     await user.keyboard('{Enter}');

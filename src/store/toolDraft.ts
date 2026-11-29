@@ -44,7 +44,8 @@ export function computeDraft(world: World, draft: ToolDraft, wallMs = 0): DraftP
   const { shipId, params } = draft;
   const result = previewTool(world, shipId, params);
   const computedAt = { t: world.clock.t, key: keyOf(world, shipId), wallMs };
-  if (!result.ok) {
+  // An error, or nothing to draw yet (a porkchop before a cell is picked, S8-18).
+  if (!result.ok || result.nodes.length === 0) {
     return { shipId, params, result, nodes: [], trajectory: null, budget: null, computedAt };
   }
   const nodes: ManeuverNode[] = result.nodes.map((n, i) => ({

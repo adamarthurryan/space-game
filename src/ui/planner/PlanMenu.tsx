@@ -1,19 +1,24 @@
-import { NEEDS_TARGET } from '../../planning/tools';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { Popover } from '../layout/Popover';
 import styles from '../panels/Plan.module.css';
-import { defaultParams, NEEDS_TARGET_TEXT, TOOL_GROUPS, TOOL_NAMES } from './toolFields';
+import {
+  defaultParams,
+  menuRefusal,
+  NEEDS_TARGET_TEXT,
+  TOOL_GROUPS,
+  TOOL_NAMES,
+} from './toolFields';
 
 /**
  * Plan ▾ (S7-21 in planning/sprint-7.md), in the active ship's Plan section: the planning tools,
- * grouped. Tools that need a target are disabled without one. Choosing a tool opens its panel
+ * grouped. Tools that need a target are disabled without one, and Return from moon away from a
+ * moon. Choosing a tool opens its panel
  * (S7-22); nothing else in the game opens or suggests one.
  */
 export function PlanMenu({ shipId }: { shipId: string }) {
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
-  const hasTarget = !!world.ships[shipId]?.target;
   return (
     <Popover
       label="Plan ▾"
@@ -29,7 +34,7 @@ export function PlanMenu({ shipId }: { shipId: string }) {
             <div key={g.name} role="group" aria-label={g.name} className={styles['menuItems']}>
               <span className={styles['groupName']}>{g.name}</span>
               {g.tools.map((tool) => {
-                const reason = NEEDS_TARGET[tool] && !hasTarget ? NEEDS_TARGET_TEXT : null;
+                const reason = menuRefusal(world, shipId, tool);
                 return (
                   <button
                     key={tool}
@@ -45,7 +50,11 @@ export function PlanMenu({ shipId }: { shipId: string }) {
                     }}
                   >
                     {TOOL_NAMES[tool]}
-                    {reason && <span className={styles['reason']}>Needs a target</span>}
+                    {reason && (
+                      <span className={styles['reason']}>
+                        {reason === NEEDS_TARGET_TEXT ? 'Needs a target' : reason}
+                      </span>
+                    )}
                   </button>
                 );
               })}

@@ -38,7 +38,9 @@ describe('Plan ▾ (S7-21)', () => {
     }) as HTMLButtonElement;
     expect(hohmann.disabled).toBe(true);
     expect(hohmann.title).toMatch(/Needs a target/);
-    expect(screen.queryByRole('menuitem', { name: /Bi-elliptic|Lambert|Porkchop/ })).toBeNull();
+    const ret = screen.getByRole('menuitem', { name: 'Return from moon' }) as HTMLButtonElement;
+    expect(ret.disabled).toBe(true);
+    expect(ret.title).toBe('Needs an orbit around a moon');
   });
 });
 
@@ -98,4 +100,60 @@ describe('the tool panel (S7-22)', () => {
     fireEvent.keyDown(within(panel).getByRole('button', { name: 'Cancel' }), { key: 'Enter' });
     expect(plan().length).toBeGreaterThanOrEqual(1);
   });
+
+  it('Intercept at time to the Moon: departure and flight fields, the revolutions, Arrival Pe (S8-11)', () => {
+    act(() => void useWorld.getState().setTarget('ship-1', { kind: 'body', id: 'moon' }));
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Intercept at time');
+    const panel = screen.getByRole('region', { name: 'Intercept at time tool' });
+    expect((within(panel).getByLabelText('Depart in') as HTMLInputElement).value).not.toBe('');
+    expect((within(panel).getByLabelText('Arrival Pe') as HTMLInputElement).value).toBe('300 km');
+    const revs = within(panel).getByLabelText('Revolutions') as HTMLSelectElement;
+    // The default flight is short of a full revolution's minimum: only the direct transfer.
+    expect([...revs.options].map((o) => o.disabled)).toEqual([false, true, true, true]);
+    expect(within(panel).getByRole('list', { name: 'Draft nodes' }).textContent).toMatch(
+      /Departure.*Capture/,
+    );
+    const flight = within(panel).getByLabelText('Time of flight');
+    fireEvent.change(flight, { target: { value: '30d' } });
+    fireEvent.keyDown(flight, { key: 'Enter' });
+    const p = useView.getState().toolDraft!.params;
+    expect(p.tool === 'intercept' && p.tArr - p.tDep).toBe(30 * 86_400);
+    expect([...revs.options].some((o, i) => i > 0 && !o.disabled)).toBe(true);
+    fireEvent.change(revs, { target: { value: '1' } });
+    expect(within(panel).getByLabelText('Branch')).toBeTruthy();
+  });
+
+  it('the porkchop planner: computes the plot, picks a window, and applies it (S8-17)', async () => {
+    HTMLCanvasElement.prototype.getContext = (() => null) as never;
+    act(() => void useWorld.getState().setTarget('ship-1', { kind: 'body', id: 'mars' }));
+    render(<PlanSection shipId="ship-1" />);
+    openTool('Porkchop planner');
+    const panel = screen.getByRole('region', { name: 'Porkchop planner tool' });
+    const apply = within(panel).getByRole('button', { name: 'Apply' }) as HTMLButtonElement;
+    expect(apply.disabled).toBe(true);
+    const plot = await within(panel).findByRole(
+      'img',
+      { name: /lowest Δv \d+\.\d m\/s/ },
+      { timeout: 20_000 },
+    );
+    expect(plot).toBeTruthy();
+    expect(within(panel).getByText(/Click a cell/)).toBeTruthy();
+    const windows = within(panel).getAllByRole('button', { name: /· ≈/ });
+    expect(windows.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(windows[0]!);
+    const p = useView.getState().toolDraft!.params;
+    expect(p.tool === 'porkchop' && p.pick).toBeTruthy();
+    await within(panel).findByRole('list', { name: 'Draft nodes' });
+    expect(within(panel).getByRole('list', { name: 'Draft nodes' }).textContent).toMatch(
+      /Departure/,
+    );
+    // Arrow keys move the pick a cell at a time.
+    fireEvent.keyDown(plot, { key: 'ArrowRight' });
+    const q = useView.getState().toolDraft!.params;
+    expect(q.tool === 'porkchop' && q.pick!.tDep).toBeGreaterThan(
+      p.tool === 'porkchop' ? p.pick!.tDep : 0,
+    );
+    expect(apply.disabled).toBe(false);
+  }, 30_000);
 });

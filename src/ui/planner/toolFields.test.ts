@@ -22,7 +22,11 @@ describe('tool fields (S7-22)', () => {
     expect(defaultParams(w, 'ship-1', 'change-inclination')).toMatchObject({
       when: 'soonest-node',
     });
-    expect(defaultParams(w, 'ship-1', 'hohmann')).toEqual({ tool: 'hohmann', capture: true });
+    expect(defaultParams(w, 'ship-1', 'hohmann')).toEqual({
+      tool: 'hohmann',
+      capture: true,
+      periapsis: 300,
+    });
     const choices = whenChoices('circularise', o);
     expect(choices.find((c) => c.key === 'next-pe')!.disabled).toBe('Circular orbit');
     expect(whenChoices('change-inclination', o).find((c) => c.key === 'after')!.disabled).toMatch(

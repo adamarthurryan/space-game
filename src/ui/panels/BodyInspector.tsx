@@ -1,3 +1,4 @@
+import { ASTEROIDS } from '../../gen/data/asteroids';
 import { getBody, type BodyClass } from '../../sim/body';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
@@ -15,11 +16,15 @@ import { TargetButton } from './TargetSection';
 import { SectionHeading } from './PreviewChip';
 import { useInspectorTime } from './useInspectorTime';
 
+/** Bodies whose orbit comes from the asteroid sample (S8-22). */
+const SBDB_IDS = new Set(ASTEROIDS.map((a) => a.id));
+
 const CLASS_NAME: Record<BodyClass, string> = {
   star: 'Star',
   planet: 'Planet',
   'dwarf-planet': 'Dwarf planet',
   moon: 'Moon',
+  asteroid: 'Asteroid',
 };
 
 function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boolean }) {
@@ -108,6 +113,11 @@ export function BodyInspector() {
         <>
           <SectionHeading title="Orbit" previewT={previewing ? t : null} now={now} />
           <Rows rows={orbit} previewed={previewing} />
+          {SBDB_IDS.has(body.id) && (
+            <p className={styles['hint']}>
+              JPL SBDB osculating elements, propagated as a two-body orbit
+            </p>
+          )}
         </>
       )}
       <h4 className={styles['section']}>Sphere of influence</h4>

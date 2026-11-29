@@ -673,6 +673,7 @@ export function applyTool(
 ): ActionResult<NodeId[]> {
   const r = previewTool(world, shipId, params);
   if (!r.ok) return r;
+  if (r.nodes.length === 0) return fail('Nothing to apply: pick a transfer first');
   const added: NodeId[] = [];
   for (const n of r.nodes) {
     const a = addNode(world, shipId, { t: n.t, dv: n.dv });

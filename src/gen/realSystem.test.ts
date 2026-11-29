@@ -20,6 +20,9 @@ import {
 import type { PlanetId } from './data/jplPlanets';
 import { PHYSICAL } from './data/physical';
 import { JPL_SATELLITES } from './data/satellites';
+import { ASTEROIDS } from './data/asteroids';
+
+const ASTEROID_IDS = new Set(ASTEROIDS.map((a) => a.id));
 import {
   HORIZONS_EARTH,
   HORIZONS_EPOCHS,
@@ -83,7 +86,8 @@ describe('contents', () => {
       triton: ['neptune', 'moon'],
       charon: ['pluto', 'moon'],
     };
-    expect(Object.keys(AT_J2000.bodies).sort()).toEqual(Object.keys(expected).sort());
+    const nonAsteroids = Object.keys(AT_J2000.bodies).filter((id) => !ASTEROID_IDS.has(id));
+    expect(nonAsteroids.sort()).toEqual(Object.keys(expected).sort());
     for (const [id, [parent, cls]] of Object.entries(expected)) {
       const b = getBody(AT_J2000, id);
       expect([id, b.parentId, b.class]).toEqual([id, parent, cls]);
@@ -92,8 +96,9 @@ describe('contents', () => {
     expect(getBody(AT_J2000, 'pluto').childIds).toEqual(['charon']);
   });
 
-  it('makes Phobos and Deimos minor and every other body major', () => {
+  it('makes Phobos and Deimos minor and every other planet, moon and dwarf planet major', () => {
     for (const b of Object.values(AT_J2000.bodies)) {
+      if (ASTEROID_IDS.has(b.id)) continue;
       expect([b.id, b.major]).toEqual([b.id, b.id !== 'phobos' && b.id !== 'deimos']);
     }
   });
@@ -288,9 +293,9 @@ describe('moon sanity', () => {
 });
 
 describe('spin', () => {
-  it('every body has rotation data (the IAU gives it for all 31)', () => {
+  it('every planet, moon and dwarf planet has rotation data (the IAU gives it for all 31)', () => {
     for (const b of Object.values(AT_J2000.bodies))
-      expect([b.id, !!b.rotation]).toEqual([b.id, true]);
+      expect([b.id, !!b.rotation]).toEqual([b.id, !ASTEROID_IDS.has(b.id)]);
   });
 
   it('Earth’s pole is the ICRF pole, 23.44° from the ecliptic pole', () => {
@@ -399,7 +404,7 @@ describe('the real body tree', () => {
 describe('map helpers on the real system (sprint 2)', () => {
   it('bodyWorldPositionsInto matches bodyWorldState for every body, at 10 times', () => {
     const order = bodyOrder(AT_J2000);
-    expect(order).toHaveLength(31);
+    expect(order).toHaveLength(31 + ASTEROIDS.length);
     const out = new Float64Array(3 * order.length);
     for (let k = 0; k < 10; k++) {
       // ±300 years around the epoch.
