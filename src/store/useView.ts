@@ -4,7 +4,8 @@ import type { AlarmId, AlarmScope, AlarmTrigger } from '../sim/alarms';
 import type { FleetId } from '../sim/fleet';
 import type { UpcomingEvent } from '../sim/upcoming';
 import type { NodeId } from '../sim/maneuver';
-import type { ShipId } from '../sim/ship';
+import type { ShipId, ShipStatus } from '../sim/ship';
+import { isAlive } from '../sim/stack';
 import { shipBodyAt } from '../sim/world';
 import type { ToolParams } from '../planning/types';
 import { DEFAULT_FILTERS, type CategoryKey, type MapFilters, type MapLayers } from './mapFilters';
@@ -71,12 +72,16 @@ export const focusRefOf = (ref: MapObjectRef): FocusRef =>
 export const shipOf = (ref: SelectionRef | null): ShipId | null =>
   ref?.kind === 'ship' ? ref.id : ref?.kind === 'node' ? ref.shipId : null;
 
-/** The active ship, if it still exists and isn't destroyed (S4-9). */
+/**
+ * The active ship, if it still exists and isn't destroyed (S4-9). A docked member or an anchored
+ * root can be active: it is the ship that undocks (S9-13, S9-22 in planning/sprint-9.md).
+ */
 export function resolveActiveShip(
-  world: { ships: Record<ShipId, { status: string }> },
+  world: { ships: Record<ShipId, { status: ShipStatus }> },
   id: ShipId | null,
 ): ShipId | null {
-  return id !== null && world.ships[id]?.status === 'coasting' ? id : null;
+  const ship = id === null ? undefined : world.ships[id];
+  return id !== null && ship !== undefined && isAlive(ship) ? id : null;
 }
 
 /** Whether two refs name the same object. */
@@ -286,7 +291,7 @@ export const useView = create<ViewState>()((set) => ({
   setFleetsFilter: (fleetsFilter) => set({ fleetsFilter }),
   activate: (id) =>
     set((s) =>
-      useWorld.getState().world.ships[id]?.status === 'coasting'
+      resolveActiveShip(useWorld.getState().world, id) !== null
         ? {
             activeShipId: id,
             frame: { kind: 'ship-parent', shipId: id },

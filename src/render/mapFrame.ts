@@ -13,6 +13,7 @@ import type { NodeId } from '../sim/maneuver';
 import type { FocusRef, FrameRef } from '../store/useView';
 import type { EncounterGhost } from './encounterGhosts';
 import type { ProjectedPolyline } from './pathPicking';
+import { isAlive } from '../sim/stack';
 
 /** The camera of this frame, relative to the origin: position and orthonormal basis. */
 export interface FrameCamera {
@@ -212,13 +213,18 @@ export function frameWorldInto(frame: MapFrame, i: number, out: Vec3): Vec3 {
 }
 
 /**
- * The ships that are drawn: coasting, with a trajectory that reaches t (S5-10), not hidden by
- * the Filters panel (S6-28), in seq order.
+ * The ships that are drawn: stack roots that aren't destroyed (coasting or anchored; members are
+ * drawn as their root, S9-23 in planning/sprint-9.md), placed at t (a trajectory that reaches t,
+ * S5-10), not hidden by the Filters panel (S6-28), in seq order.
  */
 function drawnShipIds(world: World, t: number, hidden: ReadonlySet<ShipId>): ShipId[] {
   return Object.values(world.ships)
     .filter(
-      (s) => s.status === 'coasting' && !hidden.has(s.id) && shipPointAt(world, s.id, t) !== null,
+      (s) =>
+        isAlive(s) &&
+        s.dockedTo === null &&
+        !hidden.has(s.id) &&
+        shipPointAt(world, s.id, t) !== null,
     )
     .sort((a, b) => a.seq - b.seq)
     .map((s) => s.id);
@@ -254,12 +260,13 @@ export function updateFrameShips(frame: MapFrame, world: World): void {
 }
 
 /**
- * The world position of a body or ship at frame.t, into `out`. A ship that isn't drawn (it was
- * destroyed) gives the body it impacted, or its parent.
+ * The world position of a body or ship at frame.t, into `out`; a docked member is at its root.
+ * A ship that isn't drawn (it was destroyed) gives the body it impacted, or its parent.
  */
 export function mapObjectWorldInto(frame: MapFrame, world: World, ref: FocusRef, out: Vec3): Vec3 {
   if (ref.kind === 'ship') {
-    const k = frame.ships.indexOf[ref.id];
+    const rootId = world.ships[ref.id]?.dockedTo ?? ref.id;
+    const k = frame.ships.indexOf[ref.id] ?? frame.ships.indexOf[rootId];
     if (k !== undefined) {
       out.x = frame.ships.world[3 * k]!;
       out.y = frame.ships.world[3 * k + 1]!;

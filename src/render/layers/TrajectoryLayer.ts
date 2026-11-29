@@ -26,6 +26,7 @@ import {
   type SegmentPolyline,
 } from '../trajectoryGeometry';
 import { createTrajectoryMaterial, type TrajectoryMaterial } from '../trajectoryMaterial';
+import { isFlying } from '../../sim/stack';
 
 /** Alpha of a highlighted ship's trajectory, and of the others (S3-18). */
 export const TRAJECTORY_ALPHA = { highlighted: 1, normal: 0.45 } as const;
@@ -138,12 +139,12 @@ export class TrajectoryLayer implements MapLayer {
     const t = frame.t;
 
     const now = frame.now;
-    // Every coasting ship: one not drawn at a previewed time (past its impact) still has its
+    // Every flying ship (docked members and anchored roots have no trajectory): one not drawn at a previewed time (past its impact) still has its
     // elapsed route (S5-16).
     for (const ship of Object.values(world.ships)) {
       const id = ship.id;
       const traj = world.derived.trajectories[id];
-      if (ship.status !== 'coasting' || !traj) continue;
+      if (!isFlying(ship) || !traj) continue;
       // The Filters panel: hidden ships, and the Trajectories filter (S6-26, S6-28).
       if (frame.shipHidden.has(id) || !trajectoryDrawn(view, id)) continue;
       const k = fs.indexOf[id];

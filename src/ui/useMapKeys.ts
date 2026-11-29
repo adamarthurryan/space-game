@@ -10,17 +10,18 @@ import {
 import { useWorld } from '../store/useWorld';
 import { cycleShip, type CycleMode } from './fleet/cycle';
 import { targetChoice, targetRefOf } from './targeting';
+import { isAliveId } from '../sim/stack';
 
 /**
  * Whether the selection has an orbital plane to snap to: a body other than the root, or a
- * coasting ship (S3-15).
+ * ship that isn't destroyed (S3-15; a docked one has its stack's orbit).
  */
 export function canSnapToSelectedOrbit(): boolean {
   const selected = mapSelection(useView.getState().selected);
   if (!selected) return false;
   const world = useWorld.getState().world;
   const ref = focusRefOf(selected);
-  if (ref.kind === 'ship') return world.ships[ref.id]?.status === 'coasting';
+  if (ref.kind === 'ship') return isAliveId(world, ref.id);
   return !!world.system.bodies[ref.id]?.orbit;
 }
 /** The cycling keys (S6-8). */
@@ -94,7 +95,7 @@ export function useMapKeys(): void {
         case 'A': {
           // Flies the selected ship, or the selected node's ship (S5b-6).
           const id = shipOf(view.selected);
-          if (id === null || world.world.ships[id]?.status !== 'coasting') return;
+          if (id === null || !isAliveId(world.world, id)) return;
           view.activate(id);
           break;
         }

@@ -8,6 +8,7 @@ import { registry as contentRegistry, type Registry } from '../content/registry'
 import { alarmCovers } from './alarms';
 import { planBudget } from './maneuver';
 import type { Ship, ShipId } from './ship';
+import { isFlying, stackExtraMass } from './stack';
 import { upcomingEvents, type UpcomingEvent } from './upcoming';
 import type { World } from './world';
 
@@ -55,13 +56,15 @@ export function propellantFraction(ship: Ship, reg: Registry = contentRegistry):
 export function shipStatus(world: World, shipId: ShipId): ShipStatusFlags {
   const ship = world.ships[shipId];
   const traj = world.derived.trajectories[shipId];
-  if (!ship || ship.status !== 'coasting' || !traj) return NONE;
+  if (!ship || !isFlying(ship) || !traj) return NONE;
   const events = upcomingEvents(world, shipId).events;
   const next = events.find((e) => e.enabled) ?? null;
   const idle = !events.some((e) => e.kind === 'node' && e.enabled);
   const lowPropellant = propellantFraction(ship) < LOW_PROPELLANT_FRACTION;
   const impactPredicted = traj.segments.at(-1)?.endEvent === 'impact';
-  const overBudget = planBudget(ship, traj).nodes.some((n) => n.overBudget);
+  const overBudget = planBudget(ship, traj, stackExtraMass(world, shipId)).nodes.some(
+    (n) => n.overBudget,
+  );
   const alarmed = Object.values(world.alarms).some(
     (a) => a.enabled && a.scope.kind !== 'global' && alarmCovers(world, a, shipId),
   );

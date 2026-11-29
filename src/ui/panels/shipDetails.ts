@@ -16,7 +16,14 @@ import {
 import { eclipticToPlane } from '../../orbital/frames';
 import { getBody, type BodyId } from '../../sim/body';
 import { budgetAt, planBudget } from '../../sim/maneuver';
-import { shipStateAt, shipStats, type ShipId, type ShipStats } from '../../sim/ship';
+import {
+  shipStateAt,
+  shipStats,
+  type ShipId,
+  type ShipStats,
+  type ShipStatus,
+} from '../../sim/ship';
+import { isAlive, isFlying, stackExtraMass } from '../../sim/stack';
 import { assertNever, type SegmentEnd } from '../../sim/trajectory';
 import { formatSpeed } from '../format';
 import { shipPointAt, type World } from '../../sim/world';
@@ -24,7 +31,7 @@ import { shipPointAt, type World } from '../../sim/world';
 export interface ShipDetails {
   name: string;
   designName: string;
-  status: 'coasting' | 'destroyed';
+  status: ShipStatus;
   destroyed?: { t: number; bodyName: string };
   stats: ShipStats;
   propellant: { resource: ResourceId; name: string; mass: number; capacity: number }[];
@@ -72,8 +79,11 @@ export function shipDetails(world: World, id: ShipId, t: number): ShipDetails {
   if (!ship) throw new Error(`Unknown ship: ${id}`);
   const { system } = world;
   const traj = world.derived.trajectories[id];
-  const future = t > world.clock.t && ship.status === 'coasting' && traj !== undefined;
-  const tanks = future ? budgetAt(ship, planBudget(ship, traj), t).propellant : ship.propellant;
+  const future = t > world.clock.t && isFlying(ship) && traj !== undefined;
+  const extra = stackExtraMass(world, id);
+  const tanks = future
+    ? budgetAt(ship, planBudget(ship, traj, extra), t, extra).propellant
+    : ship.propellant;
   const caps = capacities(ship.modules);
   const propellant = (Object.keys(caps) as ResourceId[]).map((r) => ({
     resource: r,
@@ -96,11 +106,20 @@ export function shipDetails(world: World, id: ShipId, t: number): ShipDetails {
       bodyName: getBody(system, ship.destroyedAt.bodyId).name,
     };
   }
-  if (ship.status !== 'coasting') return d;
+  if (!isAlive(ship)) return d;
 
   let parentId = ship.orbit.parentId;
   let s: StateVector;
-  if (future) {
+  if (!isFlying(ship)) {
+    // A docked member or an anchored root: the stack's point (S9-15 in planning/sprint-9.md).
+    const point = shipPointAt(world, id, t);
+    if (!point) {
+      d.notPredicted = true;
+      return d;
+    }
+    parentId = point.parentId;
+    s = point.state;
+  } else if (future) {
     const point = shipPointAt(world, id, t);
     const last = traj.segments.at(-1);
     if (!point) {

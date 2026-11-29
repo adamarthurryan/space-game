@@ -13,6 +13,7 @@ import { useView, type ContextTarget } from '../../store/useView';
 import type { useWorld } from '../../store/useWorld';
 import type { TargetRef } from '../../sim/target';
 import { targetChoice } from '../targeting';
+import { isAlive } from '../../sim/stack';
 
 export interface ContextItem {
   label: string;
@@ -146,7 +147,8 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
     case 'ship': {
       const ship = world.ships[target.id];
       if (!ship) return [];
-      const coasting = ship.status === 'coasting';
+      // A docked or anchored ship can be flown, and have alarms (S9-15 in planning/sprint-9.md).
+      const coasting = isAlive(ship);
       const fly: ContextItem = { label: 'Fly', key: 'A', run: () => view.activate(target.id) };
       if (!coasting) fly.disabled = 'Destroyed';
       else if (view.activeShipId === target.id) fly.disabled = 'Already the active ship';

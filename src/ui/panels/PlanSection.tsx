@@ -12,6 +12,7 @@ import styles from './Plan.module.css';
 import { planDetails } from './planDetails';
 import { PlanMenu } from '../planner/PlanMenu';
 import { ToolPanel } from '../planner/ToolPanel';
+import { isFlying } from '../../sim/stack';
 
 const ADD: { at: PassageKind; label: string }[] = [
   { at: 'periapsis', label: 'At next Pe' },
@@ -38,7 +39,7 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
     if (expandedId) expandedRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [expandedId]);
   const ship = world.ships[shipId];
-  if (!ship || ship.status !== 'coasting') return null;
+  if (!ship || !isFlying(ship)) return null;
   const d = planDetails(world, shipId, now);
   const { select } = useView.getState();
 

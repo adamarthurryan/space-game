@@ -22,6 +22,7 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
 |---|---|
 | `body.ts` | `BodySystem` and `Body`: the tree, derived fields, validation, states, frame changes, per-frame positions |
 | `ship.ts` | `Ship`, `OrbitState`, `createShip`, `shipStats` (mass, Isp, Δv), `shipStateAt` |
+| `stack.ts` | Stacks of docked ships (sprint 9): `isFlying`, `isAlive`, `stackRoot`, `stackMembers`, `stackStats` |
 | `maneuver.ts` | `ManeuverNode`, the burn frame, `planBudget`, `burnPropellant` |
 | `trajectory.ts` | `Segment`, `computeTrajectory` (patched conics through a plan), `trajectoryStateAt`, `trajectoryKey` |
 | `events.ts` | `SimEvent`, the `EventRegistry`, `refreshShipDerived`, the ship event handlers |
@@ -80,10 +81,18 @@ The first segment's end is queued as the ship's one pending event. When it fires
 ### `ship.ts`
 
 - `OrbitState { parentId, t, r, v }`. The parent must be a major body.
-- `Ship`: `id`, `seq` (creation order, palette), `name`, `designId` (display only), `backboneId`, `modules` (copied from the design), `payload`, `propellant` (kg per resource), `status` (`'coasting' | 'destroyed'`), `destroyedAt?`, `orbit`, and `plan` (nodes sorted by time).
+- `Ship`: `id`, `seq` (creation order, palette), `name`, `designId` (display only), `backboneId`, `modules` (copied from the design), `payload`, `propellant` (kg per resource), `status` (`'coasting' | 'docked' | 'anchored' | 'destroyed'`), `destroyedAt?`, `orbit`, `plan` (nodes sorted by time), `fleetId`, `target`, and the stack fields `dockedTo` (the root, or null), `dockOrder`, `anchoredTo` (a minor body, for an anchored root) and `dockArmed` (S9-6, S9-11, S9-14).
 - `createShip(id, seq, name, design, orbit, reg?)`: copies the design and fills the tanks.
 - **`shipStats(ship, reg?)`**: dry, propellant and wet mass, limits, the engines, combined thrust, combined Isp (ΣF / Σ(F/Isp)), the propellant `mixture`, the usable propellant (limited by the scarcest resource at that mixture), Δv by the rocket equation, and acceleration. Every engine fires together (S3-5).
 - `shipStateAt(sys, ship, t)`: propagates `ship.orbit` to `t`, ignoring segments. Most code wants `shipPointAt` instead (below).
+
+### `stack.ts`
+
+- Stacks are flat (S9-11): a member has status `'docked'` and `dockedTo` naming the root; the root has `dockedTo: null` and is `'coasting'`, or `'anchored'` to a minor body (S9-14). Only a coasting ship has a trajectory, a plan and events.
+- **Don't compare `status` directly.** `isFlying(ship)` (coasting: has a trajectory, can plan) and `isAlive(ship)` (not destroyed: can be shown, selected, targeted and made active) are the two questions code asks; `isAliveId(world, id)` also checks the ship exists, and `notFlyingReason(world, ship)` is the refusal text ("Tern is docked to Kestrel: undock to plan").
+- `stackRoot(world, id)` (the ship itself unless docked) and `stackMembers(world, id)` (the root, then members by `dockOrder`).
+- **`stackStats(world, id)`** (S9-12): the root's engines, Isp, mixture and usable propellant, with Δv and acceleration at `totalMass` (Σ `wetMass`); for a lone ship, exactly `shipStats`. `stackExtraMass(world, id)` is the members' mass, passed to `planBudget`, `budgetAt` and `burnPropellant`.
+- `dock`, `undock` and anchoring arrive in step 4 of sprint 9.
 
 ### `maneuver.ts`
 
@@ -91,8 +100,8 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - `nodeBasis(sys, parentId, pre)` gives the burn frame; `fallbackPole` is the parent's spin pole or the ecliptic's, for a radial state.
 - `nodeDvVector(sys, parentId, pre, dv, dvApplied)` gives the world Δv vector scaled to the applied magnitude. `applyNode` gives the post-burn state.
 - **Over budget (S4-4):** the trajectory spends the ship's Δv node by node, and a node asking for more than is left gets what is left. The segment ending at the node records `dvApplied` and `dvVector`.
-- **`planBudget(ship, traj)`**: for each node, whether it is reached, Δv requested and applied, `overBudget`, mass before, propellant used and burn duration at full thrust; and the plan's totals (`dvPlanned`, `dvAvailable`, `dvLeft`). The inspector's Plan section shows it.
-- `burnPropellant(ship, dv)`: deducts the propellant for a burn at the engines' mixture, never more than is usable. The node handler calls it.
+- **`planBudget(ship, traj, extraMass?)`** (`extraMass`: the rest of the stack, kg, S9-12): for each node, whether it is reached, Δv requested and applied, `overBudget`, mass before, propellant used and burn duration at full thrust; and the plan's totals (`dvPlanned`, `dvAvailable`, `dvLeft`). The inspector's Plan section shows it.
+- `burnPropellant(ship, dv, extraMass?)`: deducts the propellant for a burn at the engines' mixture and the stack's mass, never more than is usable. The node handler calls it with `stackExtraMass`. `budgetAt(ship, budget, t, extraMass?)` takes the same mass.
 
 ### `trajectory.ts`
 
@@ -107,8 +116,8 @@ The first segment's end is queued as the ship's one pending event. When it fires
 
 - `SimEvent`: `'soi-change' | 'impact' | 'trajectory-horizon' | 'node'`, each with `shipId` and `trajectoryVersion` (and `nodeId` for nodes).
 - `createEventRegistry()`, `on(reg, type, handler)`, `dispatch(reg, world, e)`. A handler returns `{ pause: true }` to pause the clock.
-- **`refreshShipDerived(world, shipId)`**: the single place a trajectory is (re)computed: compare the key, take the cache or compute, bump the version, and `queueShipEvent`.
-- **`registerShipHandlers(reg)`**: the four handlers. SOI change moves the orbit into the next frame. Impact marks the ship destroyed and clears its plan. Node burns the propellant, removes the node and moves the orbit to the post-burn state. Horizon restarts the trajectory from the current state, so a long coast is predicted ten years at a time. Each pauses according to `clock.pauseOn`.
+- **`refreshShipDerived(world, shipId)`**: the single place a trajectory is (re)computed: compare the key, take the cache or compute, bump the version, and `queueShipEvent`. A root's Δv is `stackStats(world, id).dv`; a ship that isn't flying gets no segments.
+- **`registerShipHandlers(reg)`**: the four handlers. SOI change moves the orbit into the next frame. Impact marks the ship and the rest of its stack destroyed and clears their plans. Node burns the propellant, removes the node and moves the orbit to the post-burn state. Horizon restarts the trajectory from the current state, so a long coast is predicted ten years at a time. Each pauses according to `clock.pauseOn`.
 
 ### `clock.ts`
 
@@ -121,7 +130,7 @@ The first segment's end is queued as the ship's one pending event. When it fires
 
 - `World` and `Derived` (above); `createWorld(system, t)`, `addShip(world, ship)`, `refreshShip`, `rebuildDerived`.
 - **`advanceWorld(world, dtWall, reg)`** returns `{ events, pause, arrived }`. The render layer bumps the store version when anything happened.
-- **`shipPointAt(world, shipId, t, out?)`**: a coasting ship's state at any `t` from its trajectory (S5-10), with the right parent after nodes and SOI changes. This is how the map places ships, both now and in a preview. `null` if the path doesn't reach `t`.
+- **`shipPointAt(world, shipId, t, out?)`**: a coasting ship's state at any `t` from its trajectory (S5-10), with the right parent after nodes and SOI changes. This is how the map places ships, both now and in a preview. A docked member gets its root's point, and an anchored root its minor body's state in the body's parent frame (`segmentIndex` −1). `null` for a destroyed ship, or if the path doesn't reach `t`.
 - `shipBodyAt(world, shipId, t)`: the body a ship is drawn around at `t`, including the body it hit or will hit.
 
 ### `upcoming.ts`

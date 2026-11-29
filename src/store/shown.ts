@@ -1,11 +1,13 @@
 /**
- * Whose events the timeline shows (decision S6-25 in planning/sprint-6.md), resolved to coasting
- * ships: the active ship, the selection (a ship, a node's ship, or a fleet's ships), a fleet, or
+ * Whose events the timeline shows (decision S6-25 in planning/sprint-6.md), resolved to flying
+ * ships (docked members and anchored roots have no events of their own, S9-11 in
+ * planning/sprint-9.md): the active ship, the selection (a ship, a node's ship, or a fleet's ships), a fleet, or
  * every ship. A fleet that no longer exists falls back to the active ship.
  */
 
 import { fleetShips } from '../sim/fleet';
 import type { ShipId } from '../sim/ship';
+import { isFlying } from '../sim/stack';
 import type { World } from '../sim/world';
 import { resolveActiveShip, type SelectionRef, type ShowRef } from './useView';
 
@@ -15,7 +17,11 @@ export function shownShips(
   selected: SelectionRef | null,
   activeShipId: ShipId | null,
 ): ShipId[] {
-  const coasting = (ids: ShipId[]) => ids.filter((id) => world.ships[id]?.status === 'coasting');
+  const coasting = (ids: ShipId[]) =>
+    ids.filter((id) => {
+      const ship = world.ships[id];
+      return ship !== undefined && isFlying(ship);
+    });
   const active = () => {
     const id = resolveActiveShip(world, activeShipId);
     return id ? [id] : [];

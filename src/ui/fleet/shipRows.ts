@@ -13,6 +13,7 @@ import { shipStatus } from '../../sim/shipStatus';
 import { eventLabel, type UpcomingEvent } from '../../sim/upcoming';
 import type { FleetsFilter } from '../../store/useView';
 import { formatCountdown, formatSpeed } from '../format';
+import { isAlive } from '../../sim/stack';
 
 export type StatusGlyph = '⏰' | '⛽' | '✕' | '⚠';
 
@@ -90,7 +91,7 @@ export function shipRow(
     soi: getBody(world.system, shipBodyAt(world, ship.id, now)).name,
     next: status.next ? nextText(world, status.next, now) : null,
     dv: formatSpeed(shipStats(ship).dv),
-    icons: ship.status === 'destroyed' ? [] : icons,
+    icons: isAlive(ship) ? icons : [],
     destroyed: ship.destroyedAt
       ? `impacted ${getBody(world.system, ship.destroyedAt.bodyId).name}`
       : null,

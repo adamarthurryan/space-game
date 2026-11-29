@@ -1,20 +1,22 @@
 /**
  * Cycling the active ship (decision S6-8 in planning/sprint-6.md): the Fleets tab's order
- * (fleets by seq, Unassigned last, ships by seq), over coasting ships only, wrapping. Pure.
+ * (fleets by seq, Unassigned last, ships by seq), over ships that aren't destroyed (a docked
+ * member or an anchored root can be active, S9-22 in planning/sprint-9.md), wrapping. Pure.
  */
 
 import { fleetShips, groupOrder } from '../../sim/fleet';
 import type { ShipId } from '../../sim/ship';
 import { shipStatus } from '../../sim/shipStatus';
 import type { World } from '../../sim/world';
+import { isAliveId } from '../../sim/stack';
 
 export type CycleMode = 'next' | 'previous' | 'next-in-fleet' | 'previous-in-fleet' | 'next-idle';
 
-/** Coasting ships in the Fleets tab's order. */
+/** Live ships in the Fleets tab's order. */
 export function cycleOrder(world: World): ShipId[] {
   return groupOrder(world)
     .flatMap((f) => fleetShips(world, f))
-    .filter((id) => world.ships[id]?.status === 'coasting');
+    .filter((id) => isAliveId(world, id));
 }
 
 /**
@@ -23,8 +25,7 @@ export function cycleOrder(world: World): ShipId[] {
  */
 export function cycleShip(world: World, activeId: ShipId | null, mode: CycleMode): ShipId | null {
   let order = cycleOrder(world);
-  const active =
-    activeId !== null && world.ships[activeId]?.status === 'coasting' ? activeId : null;
+  const active = activeId !== null && isAliveId(world, activeId) ? activeId : null;
   if (mode === 'next-in-fleet' || mode === 'previous-in-fleet') {
     if (active === null) return null;
     const fleet = world.ships[active]!.fleetId;

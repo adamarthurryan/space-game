@@ -6,6 +6,7 @@
 import { sameTarget, type TargetRef } from '../sim/target';
 import type { World } from '../sim/world';
 import { resolveActiveShip, type SelectionRef } from '../store/useView';
+import { isAliveId } from '../sim/stack';
 
 export const NO_ACTIVE_SHIP = 'No active ship: press A to fly one';
 
@@ -54,7 +55,7 @@ export function targetChoice(
   const current = world.ships[active]!.target;
   if (sameTarget(current, ref)) return { label: 'Clear target', shipId: active, next: null };
   const choice: TargetChoice = { label: 'Set as target', shipId: active, next: ref };
-  if (ref.kind === 'ship' && world.ships[ref.id]?.status !== 'coasting') {
+  if (ref.kind === 'ship' && !isAliveId(world, ref.id)) {
     choice.disabled = 'Destroyed';
   }
   return choice;

@@ -11,7 +11,8 @@ import { previewTool } from '../game/actions';
 import { draftNodeId, pathWith } from '../planning/context';
 import type { ToolParams, ToolResult } from '../planning/types';
 import { planBudget, type ManeuverNode, type PlanBudget } from '../sim/maneuver';
-import { shipStats, type ShipId } from '../sim/ship';
+import type { ShipId } from '../sim/ship';
+import { stackExtraMass, stackStats } from '../sim/stack';
 import { trajectoryKey, type Trajectory } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { resolveActiveShip, useView, type ToolDraft } from './useView';
@@ -36,7 +37,7 @@ export interface DraftPreview {
 /** The ship's trajectory key, for the recompute rule. */
 function keyOf(world: World, shipId: ShipId): string {
   const ship = world.ships[shipId];
-  return ship ? trajectoryKey(ship, shipStats(ship).dv) : '';
+  return ship ? trajectoryKey(ship, stackStats(world, shipId).dv) : '';
 }
 
 /** Computes a draft, without touching the world (S7-19). */
@@ -62,6 +63,7 @@ export function computeDraft(world: World, draft: ToolDraft, wallMs = 0): DraftP
   const budget = planBudget(
     { ...ship, plan: [...ship.plan, ...nodes].sort((a, b) => a.t - b.t) },
     trajectory,
+    stackExtraMass(world, shipId),
   );
   return { shipId, params, result, nodes, trajectory, budget, computedAt };
 }

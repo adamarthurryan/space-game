@@ -8,6 +8,7 @@ import { cross, dot, norm, type Vec3 } from '../math/vec3';
 import type { StateVector } from '../orbital/elements';
 import { changeFrame, commonAncestor, getBody, type BodyId } from './body';
 import type { ShipId } from './ship';
+import { isAlive } from './stack';
 import { shipPointAt, type World } from './world';
 
 export type TargetRef = { kind: 'body'; id: BodyId } | { kind: 'ship'; id: ShipId };
@@ -15,11 +16,14 @@ export type TargetRef = { kind: 'body'; id: BodyId } | { kind: 'ship'; id: ShipI
 export const sameTarget = (a: TargetRef | null, b: TargetRef | null): boolean =>
   a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
 
-/** Why the ship can't target ref, or null (S7-2): itself, unknown, a destroyed ship. */
+/**
+ * Why the ship can't target ref, or null (S7-2): itself, unknown, a destroyed ship. A docked or
+ * anchored ship can target and be targeted (S9-15 in planning/sprint-9.md); its point is its root's.
+ */
 export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): string | null {
   const ship = world.ships[shipId];
   if (!ship) return `Unknown ship: ${shipId}`;
-  if (ship.status !== 'coasting') return `${ship.name} is destroyed`;
+  if (!isAlive(ship)) return `${ship.name} is destroyed`;
   switch (ref.kind) {
     case 'body':
       return world.system.bodies[ref.id] ? null : `Unknown body: ${ref.id}`;
@@ -27,7 +31,7 @@ export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): str
       const t = world.ships[ref.id];
       if (!t) return `Unknown ship: ${ref.id}`;
       if (ref.id === shipId) return 'A ship cannot target itself';
-      if (t.status !== 'coasting') return `${t.name} is destroyed`;
+      if (!isAlive(t)) return `${t.name} is destroyed`;
       return null;
     }
     default: {

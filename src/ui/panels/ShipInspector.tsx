@@ -113,7 +113,7 @@ export function ShipInspector({ id }: { id: string }) {
     <section aria-label={`${d.name} details`}>
       <h3 className={styles['name']}>{d.name}</h3>
       <p className={styles['subtitle']}>
-        {d.designName} · {d.destroyed ? `destroyed: impacted ${d.destroyed.bodyName}` : 'coasting'}
+        {d.designName} · {d.destroyed ? `destroyed: impacted ${d.destroyed.bodyName}` : d.status}
       </p>
       {!d.destroyed && (
         <div className={styles['header']}>

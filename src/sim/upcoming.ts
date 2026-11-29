@@ -7,6 +7,7 @@ import type { BodyId, BodySystem } from './body';
 import { WARP_TO_NODE_LEAD } from './clock';
 import type { NodeId } from './maneuver';
 import type { ShipId } from './ship';
+import { isFlying } from './stack';
 import { assertNever, type SegmentEnd } from './trajectory';
 import type { World } from './world';
 
@@ -57,7 +58,7 @@ function kindOf(end: SegmentEnd): UpcomingKind | null {
 export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
   const ship = world.ships[shipId];
   const traj = world.derived.trajectories[shipId];
-  if (!ship || ship.status !== 'coasting' || !traj || traj.segments.length === 0) {
+  if (!ship || !isFlying(ship) || !traj || traj.segments.length === 0) {
     return { events: [], horizon: null };
   }
   const now = world.clock.t;

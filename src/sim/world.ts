@@ -4,7 +4,7 @@
  */
 
 import { peek, pop, type PQueue } from '../math/pqueue';
-import type { BodyId, BodySystem } from './body';
+import { bodyLocalState, getBody, type BodyId, type BodySystem } from './body';
 import { clockTarget, createClock, type Clock } from './clock';
 import {
   dispatch,
@@ -16,6 +16,7 @@ import {
 import { scheduleAllAlarms, type Alarm, type AlarmId, type AlarmNotification } from './alarms';
 import type { Fleet, FleetId } from './fleet';
 import type { Ship, ShipId } from './ship';
+import { isFlying, stackRoot } from './stack';
 import type { StateVector } from '../orbital/elements';
 import {
   trajectoryStateAt,
@@ -95,9 +96,11 @@ export function rebuildDerived(world: World): void {
 }
 
 /**
- * A coasting ship's state at t from its trajectory (S5-10 in planning/sprint-5.md): the right
- * conic and parent after nodes and SOI changes. Null if the ship isn't coasting, or its
- * trajectory doesn't reach t (it ends at an impact or a cap before then).
+ * A ship's state at t (S5-10 in planning/sprint-5.md): for a coasting ship, from its trajectory,
+ * the right conic and parent after nodes and SOI changes. A docked member is at its root's point,
+ * and an anchored root at its minor body's state in the body's parent frame, with segmentIndex −1
+ * (S9-14, S9-15 in planning/sprint-9.md). Null if the ship is destroyed, or its trajectory doesn't
+ * reach t (it ends at an impact or a cap before then).
  */
 export function shipPointAt(
   world: World,
@@ -105,22 +108,40 @@ export function shipPointAt(
   t: number,
   out?: StateVector,
 ): TrajectoryPoint | null {
-  const ship = world.ships[shipId];
-  const traj = world.derived.trajectories[shipId];
-  if (!ship || ship.status !== 'coasting' || !traj) return null;
+  const found = world.ships[shipId];
+  if (!found) return null;
+  const ship = stackRoot(world, shipId);
+  if (ship !== found && found.status !== 'docked') return null;
+  if (ship.status === 'anchored' && ship.anchoredTo !== null) {
+    const body = getBody(world.system, ship.anchoredTo);
+    const s = bodyLocalState(world.system, body.id, t);
+    const state = out ?? { r: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } };
+    state.r.x = s.r.x;
+    state.r.y = s.r.y;
+    state.r.z = s.r.z;
+    state.v.x = s.v.x;
+    state.v.y = s.v.y;
+    state.v.z = s.v.z;
+    return { segmentIndex: -1, parentId: body.parentId ?? world.system.rootId, state };
+  }
+  const traj = world.derived.trajectories[ship.id];
+  if (!isFlying(ship) || !traj) return null;
   return trajectoryStateAt(world.system, traj.segments, t, out);
 }
 
 /**
- * The body a ship is drawn around at t: its trajectory's parent then; past a predicted impact,
- * the body it hits; otherwise the body it hit, or its current parent (S5-10).
+ * The body a ship is drawn around at t: its point's parent then (its root's for a docked member,
+ * the minor body's parent for an anchored root); past a predicted impact, the body it hits;
+ * otherwise the body it hit, or its current parent (S5-10).
  */
 export function shipBodyAt(world: World, shipId: ShipId, t: number): BodyId {
   const point = shipPointAt(world, shipId, t);
   if (point) return point.parentId;
-  const ship = world.ships[shipId];
-  const last = world.derived.trajectories[shipId]?.segments.at(-1);
-  if (ship?.status === 'coasting' && last?.endEvent === 'impact' && t > last.tEnd) {
+  const found = world.ships[shipId];
+  // A docked member goes with its root (S9-15).
+  const ship = found && found.status === 'docked' ? stackRoot(world, shipId) : found;
+  const last = ship && world.derived.trajectories[ship.id]?.segments.at(-1);
+  if (ship && isFlying(ship) && last?.endEvent === 'impact' && t > last.tEnd) {
     return last.endTargetId ?? last.parentId;
   }
   return ship?.destroyedAt?.bodyId ?? ship?.orbit.parentId ?? world.system.rootId;

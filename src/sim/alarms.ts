@@ -18,6 +18,7 @@ import { on, type EventRegistry } from './events';
 import type { FleetId } from './fleet';
 import type { NodeId } from './maneuver';
 import type { ShipId } from './ship';
+import { isFlying } from './stack';
 import { assertNever } from './trajectory';
 import { eventLabel, upcomingEvents, type UpcomingEvent } from './upcoming';
 import type { World } from './world';
@@ -134,7 +135,9 @@ export function triggerMatches(trigger: AlarmTrigger, e: UpcomingEvent): boolean
 
 /** The ship's next matching event after the last one fired for, or null (S6-14). */
 export function nextOccurrence(world: World, alarm: Alarm, shipId: ShipId): UpcomingEvent | null {
-  if (!alarm.enabled || world.ships[shipId]?.status !== 'coasting') return null;
+  const ship = world.ships[shipId];
+  // Only a flying ship has upcoming events (docked members and anchored roots have none, S9-11).
+  if (!alarm.enabled || !ship || !isFlying(ship)) return null;
   if (!alarmCovers(world, alarm, shipId)) return null;
   const after = alarm.fired[shipId] ?? -Infinity;
   for (const e of upcomingEvents(world, shipId).events) {

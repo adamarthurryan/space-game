@@ -45,7 +45,8 @@ import {
   type AlarmScope,
   type AlarmTrigger,
 } from '../sim/alarms';
-import { createShip, shipStats, type OrbitState, type Ship, type ShipId } from '../sim/ship';
+import { createShip, type OrbitState, type Ship, type ShipId } from '../sim/ship';
+import { notFlyingReason, stackStats } from '../sim/stack';
 import { assertNever, computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
 import {
   eventLabel,
@@ -156,7 +157,8 @@ const fail = (error: string): Fail => ({ ok: false, error });
 function plannable(world: World, shipId: ShipId): Ship | Fail {
   const ship = world.ships[shipId];
   if (!ship) return fail(`Unknown ship: ${shipId}`);
-  if (ship.status !== 'coasting') return fail(`${ship.name} is destroyed`);
+  const notFlying = notFlyingReason(world, ship);
+  if (notFlying !== null) return fail(notFlying);
   return ship;
 }
 const isFail = (x: Ship | Fail): x is Fail => 'ok' in x;
@@ -319,7 +321,7 @@ export function deleteNode(world: World, shipId: ShipId, nodeId: NodeId): Action
 export function pathWithout(world: World, ship: Ship, nodeId: NodeId): Segment[] {
   return computeTrajectory(world.system, ship.orbit, {
     plan: ship.plan.filter((n) => n.id !== nodeId),
-    dvAvailable: shipStats(ship).dv,
+    dvAvailable: stackStats(world, ship.id).dv,
   });
 }
 

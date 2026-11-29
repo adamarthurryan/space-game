@@ -5,6 +5,7 @@ import { useWorld } from '../../store/useWorld';
 import { shipColor } from '../shipStyle';
 import styles from './LabelOverlay.module.css';
 import { attachLabelContainer, attachReticle, type LabelRegistry } from './labelLayout';
+import { isAlive } from '../../sim/stack';
 
 /**
  * The DOM label layer over the canvas (S2-15, S3-20): one span per body and per drawn ship, with
@@ -17,7 +18,8 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
   const ships = useMemo(
     () =>
       Object.values(world.ships)
-        .filter((s) => s.status === 'coasting')
+        // Stack members have no label of their own (S9-23 in planning/sprint-9.md).
+        .filter((s) => isAlive(s) && s.dockedTo === null)
         .map((s) => ({ id: s.id, name: s.name, color: shipColor(world, s) })),
     // The world is mutated in place; `version` says when its ships may have changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps

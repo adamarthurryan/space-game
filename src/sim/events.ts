@@ -11,7 +11,8 @@ import { createPQueue, push, removeWhere } from '../math/pqueue';
 import { deleteNodeAlarms, deleteShipAlarms, scheduleShipAlarms, type AlarmId } from './alarms';
 import type { PausableEvent } from './clock';
 import { burnPropellant, type NodeId } from './maneuver';
-import { shipStats, type ShipId } from './ship';
+import type { ShipId } from './ship';
+import { isFlying, stackExtraMass, stackMembers, stackStats } from './stack';
 import { clearTargetsOf } from './target';
 import {
   assertNever,
@@ -131,7 +132,7 @@ export function queueShipEvent(world: World, shipId: ShipId): void {
   const ship = world.ships[shipId];
   const traj = trajectories[shipId];
   const seg = traj?.segments[0];
-  if (!ship || ship.status !== 'coasting' || !traj || !seg) return;
+  if (!ship || !isFlying(ship) || !traj || !seg) return;
   const type = eventTypeFor(seg.endEvent);
   const trajectoryVersion = traj.version;
   push(
@@ -153,8 +154,10 @@ export function refreshShipDerived(world: World, shipId: ShipId): void {
   if (!ship) throw new Error(`Unknown ship: ${shipId}`);
   const d = world.derived;
   const old = d.trajectories[shipId];
-  const coasting = ship.status === 'coasting';
-  const dv = coasting ? shipStats(ship).dv : 0;
+  // Docked members, anchored roots and destroyed ships have no trajectory (S9-11, S9-14); a root
+  // flies at its stack's mass (S9-12).
+  const coasting = isFlying(ship);
+  const dv = coasting ? stackStats(world, shipId).dv : 0;
   const key = trajectoryKey(ship, dv);
   if (old && old.key === key) return;
   const cache = (d.trajectoryCache[shipId] ??= []);
@@ -185,7 +188,7 @@ const pauseFor = (world: World, type: PausableEvent): EventOutcome =>
 function current(world: World, e: ShipEvent) {
   const ship = world.ships[e.shipId];
   const traj = world.derived.trajectories[e.shipId];
-  if (!ship || ship.status !== 'coasting' || !traj || traj.version !== e.trajectoryVersion) {
+  if (!ship || !isFlying(ship) || !traj || traj.version !== e.trajectoryVersion) {
     return null;
   }
   const seg = traj.segments[0];
@@ -203,15 +206,20 @@ export function registerShipHandlers(reg: EventRegistry): void {
     refreshShipDerived(world, e.shipId);
     return pauseFor(world, 'soi-change');
   });
+  // The root's impact destroys the whole stack (S9-15 in planning/sprint-9.md).
   on(reg, 'impact', (world, e) => {
     const c = current(world, e);
     if (!c) return;
-    c.ship.status = 'destroyed';
-    c.ship.destroyedAt = { t: c.seg.tEnd, bodyId: c.seg.endTargetId ?? c.seg.parentId };
-    c.ship.plan = [];
-    deleteShipAlarms(world, e.shipId);
-    clearTargetsOf(world, e.shipId);
-    refreshShipDerived(world, e.shipId);
+    const destroyedAt = { t: c.seg.tEnd, bodyId: c.seg.endTargetId ?? c.seg.parentId };
+    for (const ship of stackMembers(world, e.shipId)) {
+      ship.status = 'destroyed';
+      ship.destroyedAt = { ...destroyedAt };
+      ship.plan = [];
+      ship.dockArmed = false;
+      deleteShipAlarms(world, ship.id);
+      clearTargetsOf(world, ship.id);
+      refreshShipDerived(world, ship.id);
+    }
     return pauseFor(world, 'impact');
   });
   // Node execution (S4-5): the burn the prediction made, from the same numbers.
@@ -220,7 +228,7 @@ export function registerShipHandlers(reg: EventRegistry): void {
     if (!c || c.seg.endEvent !== 'maneuver' || c.seg.endNodeId !== e.nodeId) return;
     const next = transitionState(world.system, c.seg);
     if (!next) return;
-    burnPropellant(c.ship, c.seg.dvApplied ?? 0);
+    burnPropellant(c.ship, c.seg.dvApplied ?? 0, stackExtraMass(world, e.shipId));
     c.ship.plan = c.ship.plan.filter((n) => n.id !== e.nodeId);
     deleteNodeAlarms(world, e.shipId, e.nodeId);
     c.ship.orbit = next;
