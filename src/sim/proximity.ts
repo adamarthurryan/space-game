@@ -471,9 +471,15 @@ function updatePair(
   force: boolean,
   touched: Set<string>,
 ): boolean {
-  if (!canPair(x, y)) return false;
   const prox = world.derived.proximity;
   const { key, a, b } = pairKeyOf(x.ref, y.ref);
+  // Objects that can no longer pair (a ship just anchored to the body) lose their old pair, as a
+  // rebuild would never make it (S10-10).
+  if (!canPair(x, y)) {
+    if (!prox.pairs[key]) return false;
+    dropPair(world, key, touched);
+    return true;
+  }
   const [ta, tb] = proxKey(a) === proxKey(x.ref) ? [x, y] : [y, x];
   const version = `${ta.version}|${tb.version}`;
   const old = prox.pairs[key];

@@ -1,6 +1,7 @@
 /**
- * Scenario setup. For now only the milestone 1 sandbox: the real solar system at a fixed epoch
- * (decision S2-1 in planning/sprint-2.md), so screenshots and smoke checks are reproducible.
+ * Scenario setup: the milestone 1 sandbox, the real solar system at a fixed epoch (decision S2-1
+ * in planning/sprint-2.md), so screenshots and smoke checks are reproducible; and the scenario
+ * parameters a save keeps beside the world (S10-6 in planning/sprint-10.md).
  */
 
 import { registry } from '../content/registry';
@@ -17,11 +18,44 @@ export const SANDBOX_EPOCH_JD = 2_462_502.5;
 export const DEFAULT_IMPACT_LEAD = 3600;
 
 /**
- * The real solar system at SANDBOX_EPOCH_JD, with the clock at 0, the three sandbox ships
- * (S3-13), and the default impact alarm (S6-23). Deterministic.
+ * What a scenario was made from (S10-6): kept by `useWorld` beside the world and written into a
+ * save, because the sim doesn't need it. Plain data.
  */
-export function createSandboxWorld(): World {
-  const world = createWorld(generateRealSystem(SANDBOX_EPOCH_JD), 0);
+export type ScenarioParams =
+  { kind: 'sandbox'; epochJd: number } | { kind: 'stress'; ships: number; seed: number };
+
+/** The sandbox's parameters. */
+export const SANDBOX_PARAMS: ScenarioParams = Object.freeze({
+  kind: 'sandbox',
+  epochJd: SANDBOX_EPOCH_JD,
+});
+
+/** A scenario's seed: 0 for the sandbox, which has no randomness (S10-6). */
+export function scenarioSeed(params: ScenarioParams): number {
+  return params.kind === 'stress' ? params.seed : 0;
+}
+
+/** The world a scenario starts from. Deterministic. */
+export function createScenario(params: ScenarioParams): World {
+  switch (params.kind) {
+    case 'sandbox':
+      return createSandboxWorld(params.epochJd);
+    case 'stress':
+      // TODO(sprint 10, step 5): gen/stressScenario.ts's createStressWorld (S10-17).
+      throw new Error('The stress scenario is not built yet');
+    default: {
+      const never: never = params;
+      return never;
+    }
+  }
+}
+
+/**
+ * The real solar system at `epochJd` (default SANDBOX_EPOCH_JD), with the clock at 0, the three
+ * sandbox ships (S3-13), and the default impact alarm (S6-23). Deterministic.
+ */
+export function createSandboxWorld(epochJd = SANDBOX_EPOCH_JD): World {
+  const world = createWorld(generateRealSystem(epochJd), 0);
   for (const s of sandboxShips(world.system)) {
     const design = registry.design(s.designId);
     if (!design) throw new Error(`Unknown design: ${s.designId}`);

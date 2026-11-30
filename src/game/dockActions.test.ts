@@ -9,7 +9,7 @@ import {
   ROCK_RADIUS,
 } from '../sim/alarmTestKit';
 import { bodyLocalState } from '../sim/body';
-import { rendezvousAt } from '../sim/proximity';
+import { pairOf, rendezvousAt } from '../sim/proximity';
 import { upcomingEvents } from '../sim/upcoming';
 import type { World } from '../sim/world';
 import {
@@ -65,6 +65,10 @@ describe('dockWith (S9-1)', () => {
     expect(dockWith(w, id, rock).ok).toBe(true);
     expect(w.ships[id]!.status).toBe('anchored');
     expect(err(dockWith(w, id, rock))).toBe('S1 is anchored to Rock: undock first');
+    // An anchored root and its body never pair: the pair from before is gone, as after a rebuild
+    // (sprint 10, step 3).
+    expect(pairOf(w, ship(id), rock)).toBeNull();
+    expect(w.derived.proximity.pairs).toEqual({});
   });
 });
 

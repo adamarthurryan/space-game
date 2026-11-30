@@ -407,3 +407,12 @@ Choices made while building, beyond the decisions above.
 11. Windows ending inside their block are searched one after another, each over its own block; the first window running past its block end sets the horizon. This replaces sprint 9's step budget shared across windows, which depended on `now`.
 12. A time alarm (no ship) has tie key `alarm:<alarmSeq>`. Tie-key numbers are zero-padded to 9 digits (`tieSeq`); IDs are unchanged.
 13. Remaining uses of `now`, which give the same result on a reload at the same `now`: `fireTime` clamps a passed lead time to `now`, `scheduleAlarm` skips past time alarms, `queueHorizon` uses `max(horizon, now)`, and the trajectory-horizon handler re-bases at `now` (normally the event's time).
+
+### Step 3: the save format
+
+14. **Drift fix:** an anchored root kept its old pair with the body it anchored to, because `updatePair` returned early for objects that can't pair; a reload never makes that pair. `updatePair` now drops such a pair.
+15. Trajectory and pair **versions** count rebuilds, so a reloaded world's differ. The reload comparison (`saveKit.worldView`) replaces each queued event's version handle with whether it is current, and compares the approach lists and rendezvous **from now** (a pair searched earlier keeps ones already over, and starts a rendezvous in progress where it began). No other drift was found: the remaining uses of `now` in note 13 give the same results on a reload.
+16. The reload test also reloads at points along the run (after the first drops to ×1, with events left at that time, and every 200 frames) and keeps each copy in step. The stress scene is added to it in step 5.
+17. The schema test walks the whole `SaveFile` (the kitchen sink with a view hint). `saveShape` also rejects NaN and `undefined`. Records keyed by ID are found by property name (`RECORD_KEYS`: ships, fleets, alarms, bodies, fired, propellant).
+18. `fromSave` also checks the world's keys, the seed and the scenario kind, and turns a throw from `rebuildDerived` into a refusal. A save from a later version reads "Saved by a newer version of the game …".
+19. `useWorld` has `scenario` and a minimal `replaceWorld(world, scenario)`; `createScenario({ kind: 'stress' })` throws until step 5.

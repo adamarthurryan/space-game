@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { createSandboxWorld } from '../gen/scenario';
+import { createScenario, SANDBOX_PARAMS, scenarioSeed, type ScenarioParams } from '../gen/scenario';
 import * as actions from '../game/actions';
 import type { ActionResult, AlarmParams, NodeEdit, SpawnShipParams } from '../game/actions';
 import { registerAlarmHandlers, type AlarmId } from '../sim/alarms';
@@ -35,9 +35,16 @@ interface WorldState {
   world: World;
   /** Bumped by every successful action, and by frames that handled events. */
   version: number;
+  /** What the world was made from, for saves (S10-6 in planning/sprint-10.md); not sim state. */
+  scenario: { seed: number; params: ScenarioParams };
   /** The sim event handlers (S3-9). */
   events: EventRegistry;
   bumpVersion(): void;
+  /**
+   * Replaces the world (a load or a new game, S10-9) and its scenario, bumping the version. The
+   * view, jobs and the game menu's state are the caller's (step 4 of sprint 10).
+   */
+  replaceWorld(world: World, scenario: { seed: number; params: ScenarioParams }): void;
   toggleX1(): ActionResult;
   warpUp(): ActionResult;
   warpDown(): ActionResult;
@@ -93,10 +100,13 @@ export const useWorld = create<WorldState>()((set, get) => {
     return result;
   };
   return {
-    world: createSandboxWorld(),
+    world: createScenario(SANDBOX_PARAMS),
     version: 0,
+    scenario: { seed: scenarioSeed(SANDBOX_PARAMS), params: SANDBOX_PARAMS },
     events: createRegistry(),
     bumpVersion: () => set((s) => ({ version: s.version + 1 })),
+    replaceWorld: (world, scenario) =>
+      set((s) => ({ world, scenario: { ...scenario }, version: s.version + 1 })),
     toggleX1: () => act(actions.toggleX1),
     warpUp: () => act(actions.warpUp),
     warpDown: () => act(actions.warpDown),
