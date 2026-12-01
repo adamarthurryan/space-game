@@ -432,3 +432,41 @@ Choices made while building, beyond the decisions above.
 30. **Ctrl+S** (or ⌘S) is handled at the top of `useMapKeys`. It works in text fields and with the menu open, and the browser's save dialog is prevented. Step 7 moves it into the keymap.
 31. The menu's Esc listener is now a bubbling window listener, so an open popover (New game ▾) takes Esc first in its capture listener. Esc closes the Save as form before the menu.
 32. The debug handle gained `nextEvent()`, `saveList()`, `patchSave(id, newId, patch)` (writes a copy straight to IndexedDB, for the greyed-save check) and the `saves` store. `test/smoke/saves.mjs` also checks that the camera pose comes back and that the autosave is written before a load.
+
+### Step 5: performance
+
+33. **The SBDB fetch is not done.** The proxy refused the connection to `ssd-api.jpl.nasa.gov` (403 on CONNECT), so `gen/data/asteroids.ts` keeps sprint 8's 30 asteroids, and test 13 is unchanged. `fetch_sbdb.py` has the second list, not yet run. It uses the query API only to choose the numbers (the 300 largest numbered main-belt asteroids by diameter, the 150 brightest numbered NEAs by H, and the 20 largest trojans, none of them already taken), then fetches each one through `sbdb.api`, as for the 30. New IDs are the name's slug, with `-<number>` when another body has it, or `a<number>` for an asteroid with only a provisional designation. The stress scene uses the 30. `planning/notes/performance.md` estimates the cost with 500 from 470 synthetic minor bodies.
+34. The System tab's Asteroids group was already collapsed by default, with its rows drawn only when expanded and filtered by search (S8-22), so it is unchanged.
+35. **The stress scene** puts its ships into the world directly and rebuilds `derived` once, as a load does. The plan didn't fix these details:
+    - Each co-orbital pair's follower targets its leader, so the approach lists have work.
+    - The 3 stacks are an Earth-orbit root with one member on the same orbit.
+    - The anchored root is the last prospector, on its body. The other 9 prospectors are 5 km behind distinct minor bodies, targeting them.
+    - The lunar transfers are To the Moon ±1.5 m/s.
+    - The heliocentric transfers leave from 2–6 SOI radii ahead of Earth, on ellipses reaching Mars's or Venus's distance ±3 %.
+    - The escape and flyby ships are Earth escape hyperbolas from periapsis (v∞ 1–5 km/s), and inbound Mars and Venus flybys from half the SOI radius.
+    - Nodes are 1–3 small burns within the first segment and 60 days.
+    - The alarms are the default impact alarm, a global SOI change, an Earth-fleet rendezvous (600 s lead) and node alarms on the first 8 planned ships.
+    - `opts.ships` scales the mix.
+    - `STRESS_PARAMS` is in `gen/scenario.ts`. New game ▾ → Stress test is offered in every build (open question 2's recommendation), and the debug handle has `stress()`.
+36. **`src/game/stress.perf.ts`, not `src/sim/`**: the layer rule doesn't let `sim/` import `gen/`. It keeps its own copy of `summarise`, because `game/` can't import `render/`. `npm run perf` uses the verbose reporter so the report prints when the budgets hold.
+37. **Instrumentation.** `mapPerf` is one `PerfStats` in `render/perfStats.ts`.
+    - Timed series: each stage; each layer (`layer:<name>`); `node edit` (the gizmo's flush); `render`; `frame`; `layer sync`.
+    - Counters: `events`, `trajectory recomputes` and `trajectory cache hits`, `pair searches`, `alarm schedules` (a new `derived.alarmStats.schedules`, counted in `scheduleShipAlarms`), and `draw calls`.
+    - The `<Profiler>`s count commits and their render time (`react:<panel>` and `react:<panel> ms`). React reports these in dev builds only.
+    - The overlay's backquote key is handled in `PerfOverlay` itself until step 7's keymap.
+    - The debug handle has `perf(reset)`.
+38. **Fix (a): a per-object pair index.** `upcomingEvents` scanned every pair for each ship, through `stackRendezvous`. `derived.proximity.byObject` is built on demand and cleared when a pair is added or removed, and `stackRendezvous` and `rendezvousWith` use it. `ShipRow` is memoised on its row's content. The rows are not memoised by trajectory version: with the index they cost about 4 ms for 100 ships.
+39. **Fix (d): the orbit filter.** `orbital/approach.ts` `orbitsMayMeet` comes after the band filter, for searches that aren't full.
+    - It is a conservative branch and bound on the distance between the two windows' conics: the whole ellipse, or the hyperbola's arc between the window's ends. A conic piece is within its sagitta of its chord, inside its radius range, and its distance from the other orbit's plane is bounded.
+    - Windows it drops count as `stats.orbitSkipped`, like `bandSkipped`, and get no span horizon.
+    - Minima beyond the range of a pair that isn't full are no longer listed when the filter drops the pair. Nothing used them.
+    - `actions.test.ts`'s spawn test now counts only the ship's own queued events: the sandbox has no proximity horizon until a ship shares another's orbit.
+40. **Fix (d): proximity windows of closed segments are sampled with `ellipticPropagator`.** It is about 2.5 times faster than `propagateInto` and agrees with it to about 1e-11 relative, not bit for bit. Its starter depends only on the time, so the results don't depend on the calls made before, and a reload gives the same numbers (test 9).
+41. **The trajectory's SOI-entry search skips a child whose belt the path never comes within its SOI radius of.** The belt is the radius band and plane slab, used while only its node and periapsis precess (`arcMayReachBelt`). This wasn't in S10-20's list, but the node handler's maximum needed it: a Jupiter orbit's trajectory took 60 ms. The result is unchanged, because the filter is conservative.
+42. Track windows are memoised by segment and by body, in `WeakMap`s in `sim/proximity.ts`. This is a pure cache, never visible in results.
+43. **S9's fallback was not built.** Searching untargeted, unplanned pairs only when one changes wasn't needed: the budgets hold without it.
+44. Fixes (b), (c), (e), (f) and (g) were measured and left as they were. The numbers and the reasons are in `planning/notes/performance.md`.
+45. **The reload test has the stress scene**, saved mid-flight with a warp-to running to a planned ship's first node. In the "along the run" case it runs 300 frames with one copy after a drop, which keeps the suite's time to about 8 s.
+46. **`map.mjs` check 3** now times the refocus from the moment the double-click lands, not from Playwright starting it. Under SwiftShader, Playwright's checks before the double-click took about 1.2 s. The app's refocus takes 0.8 s (`REFOCUS_DURATION`), and the check now measures about 0.9 s against the unchanged 1.5 s limit. This replaces note 9.
+47. **`perf.mjs`** opens the Fleets tab and puts the warp back to ×10⁷ every 100 ms after a drop, because the global SOI alarm drops it often. It is last in `npm run smoke`.
+48. Logging S10-16 to S10-21 in `decisions.md`, and the outcome in architecture.md's Threads section, are left to step 9's documentation sweep.

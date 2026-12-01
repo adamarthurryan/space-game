@@ -14,7 +14,12 @@ describe('spawnShip', () => {
     expect(r).toEqual({ ok: true, value: 'ship-4' });
     expect(w.ships['ship-4']!.name).toBe('Starship 4');
     expect(w.derived.trajectories['ship-4']!.segments.length).toBeGreaterThan(0);
-    expect(size(w.derived.events)).toBe(queued + 1);
+    // Its segment's end; and, on Kestrel's orbit, the pair's proximity horizon (S9-5).
+    const own = w.derived.events.heap.filter(
+      (e) => 'shipId' in e.value && e.value.shipId === 'ship-4',
+    );
+    expect(own.map((e) => e.value.type)).toEqual(['trajectory-horizon']);
+    expect(size(w.derived.events)).toBeLessThanOrEqual(queued + 2);
   });
 
   it('uses a given name', () => {

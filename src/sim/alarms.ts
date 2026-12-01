@@ -202,6 +202,7 @@ const bySeq = (world: World): Alarm[] => Object.values(world.alarms).sort((a, b)
 
 /** Replaces the ship's alarm events: one per enabled alarm covering it with an occurrence. */
 export function scheduleShipAlarms(world: World, shipId: ShipId): void {
+  world.derived.alarmStats.schedules++;
   removeWhere(world.derived.events, (e) => e.type === 'alarm' && e.shipId === shipId);
   for (const alarm of bySeq(world)) queueFor(world, alarm, shipId);
 }

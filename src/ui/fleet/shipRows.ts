@@ -110,6 +110,25 @@ export function shipRow(
   };
 }
 
+/** Whether two rows show the same (rows are rebuilt on every tick and version, S10-20 a). */
+export function sameRow(a: ShipRowData, b: ShipRowData): boolean {
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.color === b.color &&
+    a.design === b.design &&
+    a.engine === b.engine &&
+    a.soi === b.soi &&
+    a.next === b.next &&
+    a.dv === b.dv &&
+    a.destroyed === b.destroyed &&
+    a.active === b.active &&
+    a.depth === b.depth &&
+    a.icons.length === b.icons.length &&
+    a.icons.every((x, i) => x.glyph === b.icons[i]!.glyph && x.title === b.icons[i]!.title)
+  );
+}
+
 /** Whether a ship passes the status filter (S6-4); Docked: members and anchored roots (S9-23). */
 export function passesFilter(world: World, id: ShipId, filter: FleetsFilter): boolean {
   if (filter === 'all') return true;

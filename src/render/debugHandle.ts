@@ -24,6 +24,8 @@ import { useSaves } from '../store/saves';
 import { indexedDbBackend, type SaveMeta } from '../store/saveDb';
 import type { SaveFile } from '../game/save';
 import { cellTimes } from '../planning/porkchop';
+import { STRESS_PARAMS } from '../gen/scenario';
+import { mapPerf } from './perfStats';
 import { lambert } from '../orbital/lambert';
 import type { Vec3 } from '../math/vec3';
 import { controllerPose, type CameraController } from './camera/controller';
@@ -590,6 +592,18 @@ function createProbes() {
       await db.put(m, f);
       await useSaves.getState().refresh();
       return true;
+    },
+    /**
+     * The frame statistics (S10-18): median, p95 and max of each stage (ms) and counter over the
+     * last 600 frames, and the frames kept. `reset` forgets them first.
+     */
+    perf(reset = false) {
+      if (reset) mapPerf.reset();
+      return { frames: mapPerf.frames(), stats: mapPerf.summary() };
+    },
+    /** Starts the stress scene (S10-17), as New game ▾ → Stress test does, without asking. */
+    stress() {
+      return useSaves.getState().newGame(STRESS_PARAMS);
     },
     saves: useSaves,
     view: useView,

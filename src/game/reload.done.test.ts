@@ -6,12 +6,17 @@
  * frames at ×10⁷ with the same registry, fire the same events in the same order at the same
  * times, and stay equal number by number. This is the guard for hidden time dependence.
  *
- * Scenes: the sandbox and the kitchen sink. TODO(sprint 10, step 5): add the stress scene
- * (`createStressWorld`, S10-17) to SCENES once gen/stressScenario.ts exists.
+ * Scenes: the sandbox, the kitchen sink and the stress scene (S10-17).
  */
 
 import { describe, expect, it } from 'vitest';
-import { createSandboxWorld, SANDBOX_PARAMS } from '../gen/scenario';
+import {
+  createSandboxWorld,
+  SANDBOX_PARAMS,
+  STRESS_PARAMS,
+  type ScenarioParams,
+} from '../gen/scenario';
+import { createStressWorld } from '../gen/stressScenario';
 import { setWarpIndex } from '../sim/clock';
 import { on, type SimEvent, type SimEventType } from '../sim/events';
 import { advanceWorld, type World } from '../sim/world';
@@ -81,25 +86,38 @@ function sandboxMidFlight(): World {
   return w;
 }
 
-const SCENES: [string, () => World][] = [
-  ['the sandbox', sandboxMidFlight],
-  ['the kitchen sink', () => kitchenSinkWorld()],
+/** The stress scene a few minutes in, with a warp-to running to a planned ship's first node. */
+function stressMidFlight(): World {
+  const w = createStressWorld();
+  runFrames(w, simRegistry(), 60, 2);
+  const ship = Object.values(w.ships).find((s) => s.plan.length > 0 && s.plan[0]!.t > w.clock.t)!;
+  setWarpIndex(w.clock, 0);
+  const warp = warpToNode(w, ship.id, ship.plan[0]!.id);
+  if (!warp.ok) throw new Error(warp.error);
+  return w;
+}
+
+const SCENES: [string, () => World, ScenarioParams][] = [
+  ['the sandbox', sandboxMidFlight, SANDBOX_PARAMS],
+  ['the kitchen sink', () => kitchenSinkWorld(), SANDBOX_PARAMS],
+  ['the stress scene', stressMidFlight, STRESS_PARAMS],
 ];
 
 /** Saved, exported as JSON, imported and loaded. */
-function reload(w: World): World {
-  const text = encodeSaveJson(toSave(w, { seed: 0, params: SANDBOX_PARAMS }, KITCHEN_SINK_VIEW));
+function reload(w: World, params: ScenarioParams = SANDBOX_PARAMS): World {
+  const seed = params.kind === 'stress' ? params.seed : 0;
+  const text = encodeSaveJson(toSave(w, { seed, params }, KITCHEN_SINK_VIEW));
   const r = fromSave(decodeSaveJson(text));
   if (!r.ok) throw new Error(r.reason);
   return r.world;
 }
 
 describe('a reload is identical (test 9)', () => {
-  for (const [name, build] of SCENES) {
+  for (const [name, build, params] of SCENES) {
     it(`${name}: the same derived state at once, and the same 600 frames at ×10⁷`, () => {
       const a = build();
       expect(a.clock.warpTo).not.toBeNull();
-      const b = reload(a);
+      const b = reload(a, params);
       expect(b).not.toBe(a);
 
       // At once: trajectories, the queue, upcoming events, approaches and rendezvous.
@@ -139,7 +157,7 @@ describe('a reload is identical (test 9)', () => {
 
   // Saved again at points along the run: just after drops to ×1 (with events left at that time),
   // after node executions, dockings and horizon searches.
-  for (const [name, build] of SCENES) {
+  for (const [name, build, params] of SCENES) {
     it(`${name}: reloaded at points along the run, each copy keeps in step`, () => {
       const { reg } = loggingRegistry();
       const a = build();
@@ -150,13 +168,15 @@ describe('a reload is identical (test 9)', () => {
         if (r.dropped) setWarpIndex(w.clock, 7);
         return r;
       };
+      // The stress scene runs fewer frames with fewer copies, to keep the suite's time down.
+      const light = params.kind === 'stress';
       let drops = 0;
-      for (let i = 0; i < 600; i++) {
+      for (let i = 0; i < (light ? 300 : 600); i++) {
         const r = step(a);
         for (const c of copies) step(c);
         // A copy after the first drops, and every 200 frames.
-        if ((r.dropped && drops++ < 3) || i % 200 === 0) {
-          const c = reload(a);
+        if ((r.dropped && drops++ < (light ? 1 : 3)) || i % 200 === 0) {
+          const c = reload(a, params);
           expect(worldsEqual(a, c), `reloaded at frame ${i}`).toBeNull();
           copies.push(c);
         }

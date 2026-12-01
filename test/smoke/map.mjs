@@ -41,9 +41,14 @@ async function expand(page, name) {
   }
 }
 
-/** Double-clicks a body in the tree and waits for the refocus to finish. */
-async function focusFromTree(page, name, id) {
+/**
+ * Double-clicks a body in the tree and waits for the refocus to finish. `onClicked` is called when
+ * the double-click has landed: Playwright's actionability checks before it (the row stable over
+ * animation frames) take over a second under software rendering, which is not the app's time.
+ */
+async function focusFromTree(page, name, id, onClicked = () => {}) {
   await treeRow(page, name).dblclick();
+  onClicked();
   return until(async () => {
     const c = await camera(page);
     return c.focusId === id && !c.animating;
@@ -150,8 +155,9 @@ async function run(page, check) {
   // 3. Double-clicking Jupiter frames its moons. Zoom in on the Sun first, so that Jupiter is off
   // screen: focusing an object on screen keeps the distance (S5b-5).
   await wheel(page, -20);
-  const t0 = Date.now();
-  const refocused = await focusFromTree(page, 'Jupiter', 'jupiter');
+  // Timed from the double-click landing, not from Playwright starting it (see focusFromTree).
+  let t0 = Date.now();
+  const refocused = await focusFromTree(page, 'Jupiter', 'jupiter', () => (t0 = Date.now()));
   const took = (Date.now() - t0) / 1000;
   check(
     refocused && took < 1.5,

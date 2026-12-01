@@ -145,6 +145,7 @@ export function emptyDerived(): Derived {
     events: createPQueue(),
     trajectoryCache: {},
     cacheStats: { hits: 0, misses: 0 },
+    alarmStats: { schedules: 0 },
     proximity: emptyProximity(),
     approaches: {},
   };

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { SANDBOX_PARAMS, type ScenarioParams } from '../../gen/scenario';
+import { SANDBOX_PARAMS, STRESS_PARAMS, type ScenarioParams } from '../../gen/scenario';
 import { hasUnsavedChanges, useSaves } from '../../store/saves';
 import { useView } from '../../store/useView';
 import { About } from '../about/About';
@@ -9,9 +9,6 @@ import { SaveAsForm } from './SaveAsForm';
 import { SaveList } from './SaveList';
 
 type Page = 'main' | 'about';
-
-/** Why New game ▾ → Stress test is not offered yet (it comes with the stress scene, S10-17). */
-const STRESS_LATER = 'The stress scene is not built yet';
 
 /**
  * The game menu (S10-5 in planning/sprint-10.md): the true pause. A full-screen overlay beside the
@@ -139,8 +136,11 @@ function GameMenuPanel() {
                         type="button"
                         role="menuitem"
                         className={styles['item']}
-                        disabled
-                        title={STRESS_LATER}
+                        title="100 ships and every asteroid, for checking performance"
+                        onClick={() => {
+                          close();
+                          startNew(STRESS_PARAMS);
+                        }}
                       >
                         Stress test (100 ships)
                       </button>

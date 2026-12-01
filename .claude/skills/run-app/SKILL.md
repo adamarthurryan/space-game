@@ -11,7 +11,7 @@ description: Launch the space game in a browser and check that it works. Use whe
 npm run smoke
 ```
 
-It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`, then `test/smoke/textures.mjs`, then `test/smoke/transfers.mjs`, then `test/smoke/rendezvous.mjs`, then `test/smoke/saves.mjs`. Each starts Vite on port 5199 (with `--bypass-lock`, so it runs beside `npm run dev`)
+It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`, then `test/smoke/textures.mjs`, then `test/smoke/transfers.mjs`, then `test/smoke/rendezvous.mjs`, then `test/smoke/saves.mjs`, then `test/smoke/perf.mjs`. Each starts Vite on port 5199 (with `--bypass-lock`, so it runs beside `npm run dev`)
 (`SMOKE_PORT` to change it), drives the installed Google Chrome headless through
 `playwright-core`, prints a PASS/FAIL line per check, and exits non-zero on any failure. The
 shared server, browser and console watch are in `test/smoke/lib.mjs`; it always stops the server
@@ -39,6 +39,7 @@ it started.
 - `transfers.mjs` checks sprint 8: the 30 asteroids and the System tab's Asteroids group, the Earth → Mars porkchop computed off the main thread with its minimum in the 2030–31 window, a picked cell's draft meeting Mars and applied, Intercept at time to the Moon (encounter Pe near 300 km), Bi-elliptic, Return from moon, a porkchop to Bennu ending with a velocity match, and closing the porkchop forgetting its job.
 - `rendezvous.mjs` checks sprint 9: Near target from the spawn form (5 km behind Tern), the CA 1 marker and the target's ghost, Fine-tune closest approach then Match velocity at closest approach giving a rendezvous, a rendezvous alarm from the Fleets row's Add alarm… dropping to ×1 exactly at the predicted start with its notification, the rendezvous ring after Frame pair, Dock from the Target section (the member nested under its root's row, the root's label "Wren +1" and no label for the member), and Undock leaving both in rendezvous, with screenshots `rendezvous-1-in-rendezvous.png` to `rendezvous-3-undocked.png`.
 - `saves.mjs` checks sprint 10's saves (test 11) with real IndexedDB: Save as "Smoke" from the game menu, a day's warp, Load (with the unsaved-changes question) giving back the same time, trajectory, plan, next event and camera pose, the autosave made before it, a page reload and a load again, Export and Import, a save of another version greyed with Delete only, and Ctrl+S. Debug-handle probes `nextEvent()`, `saveList()`, `patchSave(id, newId, patch)` and the `saves` store.
+- `perf.mjs` is sprint 10's browser frame-time report (S10-19): it loads the stress scene (100 ships, `stress()`), runs 20 s of wall time at ×10⁷ with the Fleets tab open, and prints the median, p95 and max of the frame, each stage and layer, the sim counters and the React commits, from `perf()` (`PERF_RUN_MS` to change the run). It fails only on page errors, never on the numbers, and writes `perf-1-stress.png`. In a dev build the backquote key shows the same numbers in the performance overlay.
 - All of them fail on any console error, warning or failed request, except SwiftShader's "GPU stall due
   to ReadPixels" message, which the screenshots themselves cause.
 
@@ -49,7 +50,7 @@ Screenshots are written to `test/smoke/out/` (git-ignored): read them to look at
 `simTime()`, `ship(id)`, `ships()`, `trajectory(id)`, `trajectoryVertices(id)`,
 `trajectoryMarkers()`, `plan(id)`, `nodeScreen(id)`, `gizmo()`, `ghost()`, `activePath()`,
 `activeShip()`, `trajectoryKey(id)`, `timeline()`, `preview()`, `clock()`, `frame()`, `flash()`, `fly()`,
-`encounterGhosts()`, `approaches()`, `freeze(on)`, `frozen()`, `lastDrop()`, and the `view` and `world` stores. Use it from your own Playwright scripts too.
+`encounterGhosts()`, `approaches()`, `freeze(on)`, `frozen()`, `lastDrop()`, `perf(reset)`, `stress()`, and the `view` and `world` stores. Use it from your own Playwright scripts too.
 
 There is no in-game pause (sprint 10, S10-1): the clock always runs, at ×1 at least, and the game
 menu is the only true pause. Smoke steps that need a still world call `freeze(page, true)` from

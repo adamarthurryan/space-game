@@ -10,6 +10,7 @@ import { createShip } from '../sim/ship';
 import { addShip, createWorld, type World } from '../sim/world';
 import { generateRealSystem } from './realSystem';
 import { sandboxShips } from './sandboxShips';
+import { createStressWorld, STRESS_SHIPS } from './stressScenario';
 
 /** 2030-01-01 00:00 TDB (S2-1). */
 export const SANDBOX_EPOCH_JD = 2_462_502.5;
@@ -30,6 +31,13 @@ export const SANDBOX_PARAMS: ScenarioParams = Object.freeze({
   epochJd: SANDBOX_EPOCH_JD,
 });
 
+/** The stress scene's parameters (S10-17): 100 ships, seed 1. */
+export const STRESS_PARAMS: ScenarioParams = Object.freeze({
+  kind: 'stress',
+  ships: STRESS_SHIPS,
+  seed: 1,
+});
+
 /** A scenario's seed: 0 for the sandbox, which has no randomness (S10-6). */
 export function scenarioSeed(params: ScenarioParams): number {
   return params.kind === 'stress' ? params.seed : 0;
@@ -41,8 +49,7 @@ export function createScenario(params: ScenarioParams): World {
     case 'sandbox':
       return createSandboxWorld(params.epochJd);
     case 'stress':
-      // TODO(sprint 10, step 5): gen/stressScenario.ts's createStressWorld (S10-17).
-      throw new Error('The stress scenario is not built yet');
+      return createStressWorld(params.seed, { ships: params.ships });
     default: {
       const never: never = params;
       return never;

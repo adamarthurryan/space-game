@@ -269,13 +269,13 @@ describe('the saves in the game menu (S10-13 to S10-15)', () => {
     expect(screen.getByText('Saved “Quick”').getAttribute('role')).toBe('status');
   });
 
-  it('New game ▾: Sandbox starts a new game (asking first); Stress test is not offered yet', async () => {
+  it('New game ▾: Sandbox starts a new game (asking first)', async () => {
     const user = userEvent.setup();
     render(<AppShell />);
     act(() => useView.getState().openMenu());
     await user.click(screen.getByRole('button', { name: 'New game ▾' }));
     const stress = screen.getByRole('menuitem', { name: 'Stress test (100 ships)' });
-    expect((stress as HTMLButtonElement).disabled).toBe(true);
+    expect((stress as HTMLButtonElement).disabled).toBe(false);
     expect(stress.title).not.toBe('');
     const before = useWorld.getState().world;
     change();

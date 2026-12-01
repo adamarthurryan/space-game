@@ -32,11 +32,16 @@
 import { push, removeWhere, tieSeq } from '../math/pqueue';
 import { scheduleShipAlarms } from './alarms';
 import { elementsFromState, periapsis, type StateVector } from '../orbital/elements';
+import { ellipticPropagator } from '../orbital/propagate';
 import {
   bandsOverlap,
   closestApproaches,
+  orbitEllipse,
+  orbitHyperbolaArc,
+  orbitsMayMeet,
   separationIntervals,
   type Approach,
+  type OrbitArc,
   type RelativeStateFn,
 } from '../orbital/approach';
 import { bodyLocalState, getBody, soiRadiusOf, type BodyId, type BodySystem } from './body';
@@ -56,6 +61,8 @@ export const RENDEZVOUS_SPEED = 0.002;
 export const APPROACH_SAMPLES_PER_ORBIT = 36;
 /** Sieve steps per block: a window's spans are fixed blocks of this many steps (S9-5, S10-11). */
 export const APPROACH_MAX_STEPS = 2048;
+/** The orbit filter's margin, as a fraction of the two windows' largest radii (S10-20). */
+const ORBIT_FILTER_MARGIN = 1e-10;
 /** The `proximity-horizon` and `dock` events' rank: after alarms (−1) and ship events (0). */
 export const PROXIMITY_RANK = 1;
 
@@ -101,6 +108,8 @@ export interface ProximityStats {
   searched: number;
   /** Windows the band filter dropped. */
   bandSkipped: number;
+  /** Windows the orbit filter dropped: the two orbits never come within range (S10-20). */
+  orbitSkipped: number;
 }
 
 export interface ProximityState {
@@ -109,10 +118,35 @@ export interface ProximityState {
   /** The earliest pair horizon; null if none (null, not Infinity, keeps the world JSON-safe). */
   nextHorizon: number | null;
   stats: ProximityStats;
+  /**
+   * The pair keys of each object (by `proxKey`), built on demand by `pairsOf` and cleared when a
+   * pair is added or removed (S10-20 in planning/sprint-10.md): a ship's own pairs without a scan
+   * of every pair.
+   */
+  byObject: Record<string, string[]> | null;
 }
 
 export function emptyProximity(): ProximityState {
-  return { pairs: {}, nextHorizon: null, stats: { pairSearches: 0, searched: 0, bandSkipped: 0 } };
+  return {
+    pairs: {},
+    nextHorizon: null,
+    stats: { pairSearches: 0, searched: 0, bandSkipped: 0, orbitSkipped: 0 },
+    byObject: null,
+  };
+}
+
+/** The object's pairs, in pair-key insertion order (the order of `pairs`). */
+function pairsOf(world: World, ref: ProxRef): PairResult[] {
+  const prox = world.derived.proximity;
+  if (!prox.byObject) {
+    const index: Record<string, string[]> = {};
+    for (const [k, p] of Object.entries(prox.pairs)) {
+      (index[proxKey(p.a)] ??= []).push(k);
+      (index[proxKey(p.b)] ??= []).push(k);
+    }
+    prox.byObject = index;
+  }
+  return (prox.byObject[proxKey(ref)] ?? []).map((k) => prox.pairs[k]!);
 }
 
 export const proxKey = (r: ProxRef): string => `${r.kind}:${r.id}`;
@@ -134,6 +168,11 @@ interface TrackWindow {
   band: [number, number];
   /** The orbit's period, or 2π·r_p/v_p for a hyperbola, s. */
   period: number;
+  /**
+   * What the window flies along, for the orbit filter (S10-20): the whole ellipse of a closed
+   * orbit, or a hyperbola's arc between the window's ends; null when unknown (a changing orbit).
+   */
+  arc: OrbitArc | null;
   state: (t: number, out: StateVector) => StateVector;
 }
 
@@ -157,12 +196,35 @@ const copyState = (src: StateVector, out: StateVector): StateVector => {
   return out;
 };
 
+/**
+ * Windows already built, by system and segment or body (S10-20): a segment never changes once
+ * computed, nor a body on rails, so a window is a pure function of them. A memo only: weakly
+ * held, and never observable in results.
+ */
+const segmentWindows = new WeakMap<BodySystem, WeakMap<Segment, TrackWindow>>();
+const bodyWindows = new WeakMap<BodySystem, Map<BodyId, TrackWindow | null>>();
+
 function segmentWindow(sys: BodySystem, seg: Segment): TrackWindow {
+  let memo = segmentWindows.get(sys);
+  if (!memo) {
+    memo = new WeakMap();
+    segmentWindows.set(sys, memo);
+  }
+  let w = memo.get(seg);
+  if (!w) {
+    w = buildSegmentWindow(sys, seg);
+    memo.set(seg, w);
+  }
+  return w;
+}
+
+function buildSegmentWindow(sys: BodySystem, seg: Segment): TrackWindow {
   switch (seg.kind) {
     case 'conic': {
       const parent = getBody(sys, seg.parentId);
       const mu = parent.mu;
       const el = elementsFromState(mu, { r: seg.r0, v: seg.v0 });
+      const fast = ellipticPropagator(mu, { r: seg.r0, v: seg.v0 });
       const rp = periapsis(el);
       const ra = el.e < 1 ? el.p / (1 - el.e) : Infinity;
       const a = el.p / (1 - el.e * el.e);
@@ -176,7 +238,16 @@ function segmentWindow(sys: BodySystem, seg: Segment): TrackWindow {
         t1: seg.tEnd,
         band: [rp, Math.min(ra, soiRadiusOf(parent))],
         period,
-        state: (t, out) => segmentStateAt(sys, seg, t, out),
+        arc:
+          el.e < 1
+            ? orbitEllipse(mu, { r: seg.r0, v: seg.v0 })
+            : Number.isFinite(seg.tEnd)
+              ? orbitHyperbolaArc(mu, { r: seg.r0, v: seg.v0 }, segmentStateAt(sys, seg, seg.tEnd))
+              : null,
+        // A closed segment is sampled with the faster propagator (S10-20).
+        state: fast
+          ? (t, out) => fast(t - seg.tStart, out)
+          : (t, out) => segmentStateAt(sys, seg, t, out),
       };
     }
     default:
@@ -186,15 +257,30 @@ function segmentWindow(sys: BodySystem, seg: Segment): TrackWindow {
 
 /** A minor body's one window, around its parent, over all time. */
 function bodyWindow(sys: BodySystem, bodyId: BodyId): TrackWindow | null {
+  let memo = bodyWindows.get(sys);
+  if (!memo) {
+    memo = new Map();
+    bodyWindows.set(sys, memo);
+  }
+  if (!memo.has(bodyId)) memo.set(bodyId, buildBodyWindow(sys, bodyId));
+  return memo.get(bodyId)!;
+}
+
+function buildBodyWindow(sys: BodySystem, bodyId: BodyId): TrackWindow | null {
   const b = getBody(sys, bodyId);
   if (!b.orbit || b.parentId === null) return null;
-  const { a, e, meanMotion } = b.orbit;
+  const { a, e, meanMotion, rates } = b.orbit;
+  // Fixed elements: the orbit's ellipse, about μ = n²a³ as the mean elements place it.
+  const fixed = !rates || !Object.values(rates).some((x) => x !== undefined && x !== 0);
   return {
     parentId: b.parentId,
     t0: -Infinity,
     t1: Infinity,
     band: [a * (1 - e), a * (1 + e)],
     period: (2 * Math.PI) / meanMotion,
+    arc: fixed
+      ? orbitEllipse(meanMotion * meanMotion * a ** 3, bodyLocalState(sys, bodyId, 0))
+      : null,
     state: (t, out) => copyState(bodyLocalState(sys, bodyId, t), out),
   };
 }
@@ -354,6 +440,19 @@ function searchTracks(
       searchedTo = tEnd;
       continue;
     }
+    // Then the orbit filter (S10-20): two paths that never come within range can't hold a
+    // rendezvous, and only a full search lists the minima out of range. The margin covers the
+    // rounding between the conics and the propagated states.
+    if (
+      !full &&
+      wx.arc &&
+      wy.arc &&
+      !orbitsMayMeet(wx.arc, wy.arc, limit + ORBIT_FILTER_MARGIN * (wx.band[1] + wy.band[1]))
+    ) {
+      if (stats) stats.orbitSkipped++;
+      searchedTo = tEnd;
+      continue;
+    }
     any = true;
     if (stats) stats.searched++;
     const step = Math.min(wx.period, wy.period) / APPROACH_SAMPLES_PER_ORBIT;
@@ -493,9 +592,13 @@ function updatePair(
     touched.add(proxKey(b));
   }
   if (!out.any && out.horizon === null) {
-    delete prox.pairs[key];
+    if (old) {
+      delete prox.pairs[key];
+      prox.byObject = null;
+    }
     return true;
   }
+  if (!old) prox.byObject = null;
   prox.pairs[key] = {
     pairKey: key,
     a: { ...a },
@@ -530,6 +633,7 @@ function dropPair(world: World, key: string, touched: Set<string>): void {
     touched.add(proxKey(p.b));
   }
   delete world.derived.proximity.pairs[key];
+  world.derived.proximity.byObject = null;
 }
 
 /**
@@ -797,7 +901,7 @@ export function rendezvousWith(world: World, shipId: ShipId, t: number): ProxRef
   if (!own) return [];
   const key = proxKey(own);
   const found: { ref: ProxRef; d: number }[] = [];
-  for (const p of Object.values(world.derived.proximity.pairs)) {
+  for (const p of pairsOf(world, own)) {
     const other = proxKey(p.a) === key ? p.b : proxKey(p.b) === key ? p.a : null;
     if (!other || !p.rendezvous.some((r) => r.tStart <= t && t <= r.tEnd)) continue;
     found.push({ ref: { ...other }, d: separationAt(world, own, other, t) });
@@ -873,7 +977,7 @@ export function stackRendezvous(
   if (!own) return [];
   const key = proxKey(own);
   const out: { with: ProxRef; rendezvous: Rendezvous }[] = [];
-  for (const p of Object.values(world.derived.proximity.pairs)) {
+  for (const p of pairsOf(world, own)) {
     const other = proxKey(p.a) === key ? p.b : proxKey(p.b) === key ? p.a : null;
     if (!other) continue;
     for (const r of p.rendezvous) out.push({ with: other, rendezvous: r });

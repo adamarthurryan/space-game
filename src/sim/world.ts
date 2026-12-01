@@ -54,6 +54,8 @@ export interface Derived {
   /** The last few trajectories of each ship, by key, most recent last (S4-8). */
   trajectoryCache: Record<ShipId, { key: string; segments: Segment[] }[]>;
   cacheStats: { hits: number; misses: number };
+  /** Ship alarm schedules rebuilt, counted for the performance stats (S10-18). */
+  alarmStats: { schedules: number };
   /** Pairs, their rendezvous and the span horizon (S9-4, S9-5 in planning/sprint-9.md). */
   proximity: ProximityState;
   /** Closest approaches of ships targeting a ship or a minor body (S9-9). */
