@@ -1,9 +1,9 @@
 /**
  * Finite burns (sprint 11, decisions S11-2 to S11-4, S11-9, S11-10 in planning/sprint-11.md).
  *
- * Every enabled node is a burn at full thrust, centred on the node's time, fixed in inertial space
- * along the node's Δv direction (from the coasting state at the node's time), with mass falling
- * linearly in time. `integrateBurn` integrates one burn from a start state into thrust segments,
+ * Every enabled node is a burn at full thrust, half its Δv delivered at the node's time, fixed in
+ * inertial space along the node's Δv direction (from the coasting state at the node's time), with
+ * mass falling linearly in time. `integrateBurn` integrates one burn from a start state into thrust segments,
  * ending a segment at the burn's end, an impact or an SOI change; after an SOI change the burn
  * goes on in the next frame with the same direction and mass law. Deterministic; plain data out.
  */
@@ -94,19 +94,34 @@ export const massFlow = (p: Propulsion): number =>
   p.thrust > 0 && p.isp > 0 ? p.thrust / (p.isp * G0 * 1000) : 0;
 
 /**
- * Start, end and duration of a burn of `dv` km/s from `mass` kg at full thrust, centred on
- * `nodeT` (S11-2): the propellant is the rocket equation's, as `planBudget` spends it. Needs thrust.
+ * How long after its start a burn of `duration` s from `m0` kg at `mdot` kg/s has delivered half
+ * its Δv, s (S11-2, revised in step 5): with mass linear in time, m(t½) = √(m0·m1), so
+ * t½ = D / (1 + √(m1/m0)); D/2 for a short burn.
+ */
+export function burnLead(duration: number, m0: number, mdot: number): number {
+  if (!(duration > 0)) return 0;
+  const m1 = m0 - mdot * duration;
+  return duration / (1 + Math.sqrt(Math.max(m1, 0) / m0));
+}
+
+/**
+ * Start, end and duration of a burn of `dv` km/s from `mass` kg at full thrust, placed so half its
+ * Δv is delivered at `nodeT` (S11-2, revised in step 5): the propellant is the rocket equation's,
+ * as `planBudget` spends it. Needs thrust.
  */
 export function burnWindow(
   nodeT: number,
   dv: number,
   mass: number,
   p: Propulsion,
-): { tStart: number; tEnd: number; duration: number; mdot: number } {
+): { tStart: number; tEnd: number; duration: number; mdot: number; lead: number } {
   const mdot = massFlow(p);
   const dm = dv > 0 ? mass * -Math.expm1(-dv / exhaust(p.isp)) : 0;
   const duration = mdot > 0 ? dm / mdot : dm > 0 ? Infinity : 0;
-  return { tStart: nodeT - duration / 2, tEnd: nodeT + duration / 2, duration, mdot };
+  // t½ = D / (1 + e^(−Δv/2ve)).
+  const lead = duration > 0 ? duration / (1 + Math.exp(-dv / (2 * exhaust(p.isp)))) : 0;
+  const tStart = nodeT - lead;
+  return { tStart, tEnd: tStart + duration, duration, mdot, lead };
 }
 
 /** Unit direction in world axes from the reference state (S11-3); zero for a zero Δv. */

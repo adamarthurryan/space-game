@@ -16,7 +16,15 @@ import { afterNode, burnContext, draftNodeId, isError, pathWith } from './contex
 import { hohmann } from './hohmann';
 import { passageOnPath, stateOnPath } from './path';
 import { HOHMANN_MAX_E, circulariseOn } from './transfer';
-import { emptyInfo, toolError, type PlannedNode, type ToolResult, type When } from './types';
+import { apsisGoal, circularGoal, passageRetime } from './finite';
+import {
+  emptyInfo,
+  toolError,
+  type BurnGoal,
+  type PlannedNode,
+  type ToolSolution,
+  type When,
+} from './types';
 
 export interface BiElliptic {
   /** Signed, km/s: positive prograde. */
@@ -47,7 +55,7 @@ export function biEllipticTool(
   world: World,
   shipId: ShipId,
   p: { altitude: number; apoapsis: number; when: When; circularise: boolean },
-): ToolResult {
+): ToolSolution {
   if (!Number.isFinite(p.altitude) || !Number.isFinite(p.apoapsis)) {
     return toolError('The altitudes are not numbers');
   }
@@ -95,6 +103,11 @@ export function biEllipticTool(
     'Burn 2',
   );
   const nodes = [n1, n2];
+  // The finite burns' goals (S11-18): each burn's apsis, burn 2 at the corrected path's apoapsis.
+  const goals: BurnGoal[] = [
+    apsisGoal(world.system, 'apoapsis', rb),
+    { ...apsisGoal(world.system, 'periapsis', r2), retime: passageRetime(world, 'apoapsis', 0) },
+  ];
 
   if (p.circularise) {
     const path2 = pathWith(world, shipId, [n1, n2]);
@@ -103,6 +116,7 @@ export function biEllipticTool(
     const n3 = t3 === null ? null : circulariseOn(world, path2, t3, 'Burn 3');
     if (!n3) return toolError('The path leaves before the final periapsis');
     nodes.push(n3);
+    goals.push({ ...circularGoal(world.system), retime: passageRetime(world, 'periapsis', 1) });
   }
 
   const total = nodes.reduce((s, n) => s + dvNorm(n), 0);
@@ -117,5 +131,5 @@ export function biEllipticTool(
   if (total > Math.abs(h.dv1) + Math.abs(h.dv2)) {
     info.warnings.push('A Hohmann transfer is cheaper for this change');
   }
-  return { ok: true, nodes, info };
+  return { ok: true, nodes, info, goals };
 }

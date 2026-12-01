@@ -9,7 +9,7 @@ import type { StateVector } from '../orbital/elements';
 import { dormandPrince } from '../orbital/integrate';
 import { alarmWorld, leo, node } from './alarmTestKit';
 import { bodyWorldState, changeFrame } from './body';
-import { massAt, SAMPLE_STRIDE, type ActiveBurn } from './burn';
+import { burnLead, massAt, SAMPLE_STRIDE, type ActiveBurn } from './burn';
 import type { ManeuverNode } from './maneuver';
 import { planBudget } from './maneuver';
 import type { OrbitState } from './ship';
@@ -69,7 +69,9 @@ describe('a trajectory through one burn (S11-7, test 7)', () => {
     expect(c0.kind === 'conic' && c0.endNodeId).toBe('n');
     expect(b.nodeId).toBe('n');
     expect([b.tStart, b.tEnd]).toEqual([b.burnStart, b.burnEnd]);
-    expect(rel((b.burnStart + b.burnEnd) / 2, n.t)).toBeLessThan(1e-15);
+    expect(rel(b.burnStart + burnLead(b.burnEnd - b.burnStart, b.m0, b.mdot), n.t)).toBeLessThan(
+      1e-14,
+    );
     expect(c0.tEnd).toBe(b.tStart);
     expect(c1.tStart).toBe(b.tEnd);
     // At least 16 sample intervals (S11-10), from the start to the end inclusive.

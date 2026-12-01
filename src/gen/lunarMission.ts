@@ -187,4 +187,4 @@ function scanTli(
  * a prograde Δv. The unit test checks it still gives a Moon encounter, from a spawn at t = 0 and
  * a few seconds later.
  */
-export const SMOKE_TLI = { dt: 3600, dv: 3.141726 } as const;
+export const SMOKE_TLI = { dt: 3600, dv: 3.141397 } as const;

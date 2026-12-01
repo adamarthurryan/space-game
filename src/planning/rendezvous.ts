@@ -33,7 +33,15 @@ import { lambertTransfer, newtonStep } from './lambertTransfer';
 import { burnTime, startSegment, stateOnPath, type PlanStart } from './path';
 import { cellTimes, porkchopRows, porkchopSpec, type PorkchopSpec } from './porkchop';
 import { synodicPeriod } from './hohmann';
-import { emptyInfo, toolError, type PlannedNode, type ToolParams, type ToolResult } from './types';
+import { velocityGoal } from './finite';
+import {
+  emptyInfo,
+  toolError,
+  type BurnGoal,
+  type PlannedNode,
+  type ToolParams,
+  type ToolSolution,
+} from './types';
 
 export type MatchVelocityParams = Extract<ToolParams, { tool: 'match-velocity' }>;
 export type FineTuneParams = Extract<ToolParams, { tool: 'fine-tune' }>;
@@ -151,7 +159,7 @@ const dvNorm = (n: PlannedNode) => Math.hypot(n.dv.prograde, n.dv.normal, n.dv.r
 
 // ---- Match velocity (S9-17) --------------------------------------------------------------------
 
-export function matchVelocity(world: World, shipId: ShipId, p: MatchVelocityParams): ToolResult {
+export function matchVelocity(world: World, shipId: ShipId, p: MatchVelocityParams): ToolSolution {
   const s = rendezvousSetup(world, shipId);
   if (isError(s)) return toolError(s.error);
   if (!(Number.isFinite(p.lead) && p.lead >= 0)) return toolError('The lead must be positive');
@@ -183,7 +191,8 @@ export function matchVelocity(world: World, shipId: ShipId, p: MatchVelocityPara
       `Closest approach ${distanceText(ca.distance)}: use Fine-tune closest approach first`,
     );
   }
-  return { ok: true, nodes: [node], info };
+  // Its finite burn ends at rest relative to the target (S11-18).
+  return { ok: true, nodes: [node], info, goals: [velocityGoal(world, s.obj)] };
 }
 
 // ---- Fine-tune (S9-18) -------------------------------------------------------------------------
@@ -226,7 +235,7 @@ function lambertGuess(mu: number, pre: StateVector, r2: Vec3, tof: number): Vec3
   return best;
 }
 
-export function fineTune(world: World, shipId: ShipId, p: FineTuneParams): ToolResult {
+export function fineTune(world: World, shipId: ShipId, p: FineTuneParams): ToolSolution {
   const s = rendezvousSetup(world, shipId);
   if (isError(s)) return toolError(s.error);
   if (!(Number.isFinite(p.distance) && p.distance >= 0)) {
@@ -320,7 +329,18 @@ export function fineTune(world: World, shipId: ShipId, p: FineTuneParams): ToolR
   if (remaining > 0.01) {
     info.warnings.push(`The correction misses the distance by ${distanceText(remaining)}`);
   }
-  return { ok: true, nodes: [node], info };
+  // Its finite burn must give the same approach distance (S11-18), re-searched near tca.
+  const goal: BurnGoal = {
+    name: 'the approach distance',
+    unit: 'km',
+    tol: [FINE_TUNE_TOL],
+    until: tca + Math.max(600, (tca - t) / 4),
+    residual: (path) => {
+      const a = approachNear(world, shipId, path, t, tca, P);
+      return a ? [a.distance - p.distance] : null;
+    },
+  };
+  return { ok: true, nodes: [node], info, goals: [goal] };
 }
 
 // ---- Intercept target (S9-19) ------------------------------------------------------------------
@@ -484,7 +504,7 @@ export function interceptTarget(
   world: World,
   shipId: ShipId,
   p: InterceptTargetParams,
-): ToolResult {
+): ToolSolution {
   const s = rendezvousSetup(world, shipId);
   if (isError(s)) return toolError(s.error);
   if (!(p.depWithin > MIN_NODE_LEAD)) return toolError('The departure range is empty');

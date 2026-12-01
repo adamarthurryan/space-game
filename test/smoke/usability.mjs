@@ -14,7 +14,7 @@ import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
 // src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
-const TLI = { dt: 3600, dv: 3.141726 };
+const TLI = { dt: 3600, dv: 3.141397 };
 const DEG = Math.PI / 180;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -196,7 +196,7 @@ async function run(page, check) {
     "6. the node's row is expanded inside the ship inspector, with Δv left after plan",
   );
   const pro = await page.getByLabel('Prograde', { exact: true }).inputValue();
-  check(pro === '3141.7 m/s', `6. the Prograde field reads "3141.7 m/s" (${pro})`);
+  check(pro === '3141.4 m/s', `6. the Prograde field reads "3141.7 m/s" (${pro})`);
   const timeFits = await page
     .getByLabel('Time', { exact: true })
     .evaluate((el) => el.scrollWidth <= el.clientWidth);

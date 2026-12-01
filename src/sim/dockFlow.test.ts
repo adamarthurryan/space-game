@@ -196,13 +196,13 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
   it('runs after a node at the same time (S9-7, test 9)', () => {
     const w = pairWorld(true);
     const t0 = rendezvousStart(w);
-    // A burn ends, and its node leaves the plan, after its centre (S11-15): centre the burn so
-    // that it ends at t0, where the docking waits for it (S11-43).
+    // A burn ends, and its node leaves the plan, after node.t (S11-15): place the burn so that
+    // it ends at t0, where the docking waits for it (S11-43).
     const p = stackPropulsion(w, 'ship-2');
-    const D = burnWindow(0, 0.0001, p.mass, p).duration;
-    const end = (tNode: number) => tNode - D / 2 + D;
-    let tNode = t0 - D / 2;
-    // Rounding: nudge the centre until the end lands on t0 exactly.
+    const win = burnWindow(0, 0.0001, p.mass, p);
+    const end = (tNode: number) => tNode - win.lead + win.duration;
+    let tNode = t0 - (win.duration - win.lead);
+    // Rounding: nudge the node until the end lands on t0 exactly.
     for (let i = 0; i < 4 && end(tNode) !== t0; i++) tNode += t0 - end(tNode);
     w.ships['ship-2']!.plan = [node('node-1', tNode, 0.0001)];
     refreshShip(w, 'ship-2');

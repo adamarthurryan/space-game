@@ -27,7 +27,7 @@ import {
   matchVelocity,
 } from './rendezvous';
 import { applyResult } from './testKit';
-import type { ToolResult } from './types';
+import type { ToolSolution } from './types';
 
 const R = 7000;
 const V = Math.sqrt(MU_PLANET / R);
@@ -86,7 +86,7 @@ function passing(of: OrbitState, T: number, dr: Vec3, dv: Vec3): OrbitState {
 
 const ship = (id: ShipId): ProxRef => ({ kind: 'ship', id });
 const rock: ProxRef = { kind: 'body', id: 'rock' };
-const readout = (r: ToolResult, key: string) => {
+const readout = (r: ToolSolution, key: string) => {
   if (!r.ok) throw new Error(r.error);
   return r.info.readouts.find((x) => x.key === key)?.value;
 };
@@ -261,7 +261,7 @@ describe('refusals (S9-16, S9-2)', () => {
     fineTune(w, id, { tool: 'fine-tune', approach: 'next', distance: 0.2, when: { after: 1 } }),
     interceptTarget(w, id, defaultInterceptTargetParams(w, id)),
   ];
-  const errors = (rs: ToolResult[]) => rs.map((r) => (r.ok ? 'ok' : r.error));
+  const errors = (rs: ToolSolution[]) => rs.map((r) => (r.ok ? 'ok' : r.error));
 
   it('no target, a major body, a target in another SOI, a docked ship', () => {
     const w = world();

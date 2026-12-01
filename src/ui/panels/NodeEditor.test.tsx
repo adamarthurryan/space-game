@@ -72,7 +72,7 @@ describe('NodeEditor', () => {
     setUp();
     render(<Inspector />);
     const editor = screen.getByRole('region', { name: 'Node editor' });
-    expect(field('Prograde').value).toBe('3141.7 m/s');
+    expect(field('Prograde').value).toBe('3141.4 m/s');
     expect(within(editor).getByText('Burn duration').nextElementSibling?.textContent).toMatch(
       /min/,
     );

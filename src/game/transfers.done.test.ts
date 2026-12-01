@@ -86,9 +86,7 @@ function orbitOf(w: World, id: string) {
 }
 
 describe('the transfer tools, flown (S8 test 31)', () => {
-  // Sprint 11 step 5: a tool's nodes are flown as finite burns, which miss its goal until the
-  // tools correct them (S11-18, S11-20).
-  it.skip('Intercept at time from LEO to the Moon, with capture, ends in lunar orbit at the Arrival Pe', () => {
+  it('Intercept at time from LEO to the Moon, with capture, ends in lunar orbit at the Arrival Pe', () => {
     const w = createSandboxWorld();
     // In the Moon's plane, roughly: the ecliptic is within 5° of it.
     const id = shipIn(w, 'earth', 300);
@@ -103,9 +101,7 @@ describe('the transfer tools, flown (S8 test 31)', () => {
     expect(Math.abs(o.pe - 300)).toBeLessThan(20);
   }, 60_000);
 
-  // Sprint 11 step 5: a tool's nodes are flown as finite burns, which miss its goal until the
-  // tools correct them (S11-18, S11-20).
-  it.skip('Bi-elliptic from LEO to GEO through 100 000 km ends circular at GEO', () => {
+  it('Bi-elliptic from LEO to GEO through 100 000 km ends circular at GEO', () => {
     const w = createSandboxWorld();
     const id = shipIn(w, 'earth', 300);
     const a = applyTool(w, id, {
@@ -124,9 +120,7 @@ describe('the transfer tools, flown (S8 test 31)', () => {
     expect(Math.abs(o.pe - 35_786)).toBeLessThan(5);
   }, 60_000);
 
-  // Sprint 11 step 5: a tool's nodes are flown as finite burns, which miss its goal until the
-  // tools correct them (S11-18, S11-20).
-  it.skip('Return from moon from low lunar orbit reaches a 300 km Earth periapsis and circularises', () => {
+  it('Return from moon from low lunar orbit reaches a 300 km Earth periapsis and circularises', () => {
     const w = createSandboxWorld();
     const id = shipIn(w, 'moon', 100);
     const a = applyTool(w, id, { tool: 'return-from-moon', periapsis: 300, capture: true });

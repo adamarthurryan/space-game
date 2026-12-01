@@ -15,7 +15,7 @@ const sys = syntheticSystem();
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.abs(b);
 
 describe('burnWindow (S11-2, test 6)', () => {
-  it('spends the propellant planBudget does, centred on the node', () => {
+  it('spends the propellant planBudget does, with half its Δv at the node (S11-2, revised)', () => {
     const w = alarmWorld([
       { orbit: leo, plan: [node('node-1', 5000, 0.8), node('node-2', 9000, 0.3)] },
     ]);
@@ -30,7 +30,10 @@ describe('burnWindow (S11-2, test 6)', () => {
       const used = Object.values(b.propellantUsed).reduce((s, kg) => s + (kg ?? 0), 0);
       expect(rel(win.mdot * win.duration, used)).toBeLessThan(1e-9);
       expect(rel(win.duration, b.burnDuration)).toBeLessThan(1e-12);
-      expect(rel((win.tStart + win.tEnd) / 2, n.t)).toBeLessThan(1e-15);
+      // Half the Δv at node.t: m(node.t) = √(m0·m1).
+      const m = (t: number) => mass - win.mdot * (t - win.tStart);
+      expect(rel(m(n.t), Math.sqrt(mass * m(win.tEnd)))).toBeLessThan(1e-12);
+      expect(win.lead).toBeGreaterThan(win.duration / 2);
       // The trajectory's burn is the same window, and planBudget reports it.
       const seg = burnSegment(traj.segments, n.id)!;
       expect(seg.burnStart).toBe(win.tStart);
@@ -48,6 +51,7 @@ describe('burnWindow (S11-2, test 6)', () => {
       tEnd: 100,
       duration: 0,
       mdot: massFlow(p),
+      lead: 0,
     });
     expect(massFlow(p)).toBeCloseTo(2e6 / (350 * G0 * 1000), 9);
     expect(massFlow({ ...p, thrust: 0 })).toBe(0);

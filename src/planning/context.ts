@@ -89,9 +89,15 @@ export const draftNodeId = (i: number): string => `draft-${i}`;
 
 /**
  * The ship's trajectory through its plan and extra planned nodes (S7-16, S7-19), as the cache
- * computes it, without touching the world.
+ * computes it, without touching the world. The extra nodes are impulsive (what the tools solve
+ * on), or finite burns with `finite` (S11-20).
  */
-export function pathWith(world: World, shipId: ShipId, extra: readonly PlannedNode[]): Segment[] {
+export function pathWith(
+  world: World,
+  shipId: ShipId,
+  extra: readonly PlannedNode[],
+  opts: { finite?: boolean } = {},
+): Segment[] {
   const ship = world.ships[shipId]!;
   const plan: ManeuverNode[] = [
     ...ship.plan,
@@ -102,12 +108,14 @@ export function pathWith(world: World, shipId: ShipId, extra: readonly PlannedNo
       enabled: true,
     })),
   ].sort((a, b) => a.t - b.t);
-  // The ship's own nodes are finite burns; the tool's are impulsive (S11-20).
+  // The ship's own nodes are finite burns; the tool's are impulsive while it solves (S11-20),
+  // and finite once corrected (`finite`: the draft drawn and applied).
   return computeTrajectory(world.system, ship.orbit, {
     plan,
     dvAvailable: stackStats(world, shipId).dv,
     propulsion: stackPropulsion(world, shipId),
-    impulsive: new Set(extra.map((_, i) => draftNodeId(i))),
+    burn: ship.burn,
+    ...(opts.finite ? {} : { impulsive: new Set(extra.map((_, i) => draftNodeId(i))) }),
   });
 }
 

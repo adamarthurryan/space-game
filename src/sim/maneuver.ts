@@ -1,7 +1,7 @@
 /**
  * Maneuver nodes (decisions S4-1 to S4-6 in planning/sprint-4.md): a Δv at a set time, in the
- * local orbital frame of the coasting state there, flown as a finite burn centred on that time
- * (S11-1 to S11-3 in planning/sprint-11.md). A ship's plan is a list of nodes sorted by time. The
+ * local orbital frame of the coasting state there, flown as a finite burn that has delivered half
+ * its Δv at that time (S11-1 to S11-3 in planning/sprint-11.md). A ship's plan is a list of nodes sorted by time. The
  * trajectory flies the enabled nodes it reaches, spending the ship's Δv node by node (a node
  * asking for more than is left gets what's left); `planBudget` gives the masses, propellant,
  * burn durations and burn windows of that spend, and `burnPropellant` deducts it at execution.

@@ -71,7 +71,8 @@ export function computeDraft(world: World, draft: ToolDraft, wallMs = 0): DraftP
     dv: { ...n.dv },
     enabled: true,
   }));
-  const segments = pathWith(world, shipId, result.nodes);
+  // The corrected nodes, flown as finite burns: what Apply adds (S11-20).
+  const segments = pathWith(world, shipId, result.nodes, { finite: true });
   const trajectory: Trajectory = { segments, version: -1, key: '' };
   const ship = world.ships[shipId]!;
   // The budget over the plan and the draft, in time order, as the trajectory spends it.

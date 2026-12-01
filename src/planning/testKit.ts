@@ -11,7 +11,8 @@ import { circularSystem, MU_PLANET, PLANET_RADIUS } from '../sim/testSystem';
 import { segmentStart, type Segment } from '../sim/trajectory';
 import { addShip, createWorld, refreshShip, type World } from '../sim/world';
 import { pathWith } from './context';
-import type { ToolResult } from './types';
+import { correctPlannedNodes } from './finite';
+import type { ToolSolution } from './types';
 
 /** A circular orbit around the planet at altitude alt, inclined by inc about +x. */
 export function circular(
@@ -26,27 +27,35 @@ export function circular(
   return { parentId, t: 0, r: vec3(r, 0, 0), v: vec3(0, v * Math.cos(inc), v * Math.sin(inc)) };
 }
 
-export function planningWorld(orbits: OrbitState[], moonPhase = 0, outerPhase = 0): World {
+export function planningWorld(
+  orbits: OrbitState[],
+  moonPhase = 0,
+  outerPhase = 0,
+  designId = 'starship',
+): World {
   const w = createWorld(circularSystem(moonPhase, outerPhase), 0);
+  const design = registry.design(designId)!;
   for (const o of orbits) {
     const seq = w.nextShipSeq;
-    const ship = createShip(`ship-${seq}`, seq, `S${seq}`, registry.designs[0]!, o);
+    const ship = createShip(`ship-${seq}`, seq, `S${seq}`, design, o);
     addShip(w, ship);
   }
   return w;
 }
 
 /**
- * Adds the result's nodes to the ship's plan (with test IDs) and returns the path the tool
- * solved on: the plan before as flown, and the tool's nodes impulsive (`pathWith`). Until the
- * tools correct their burns (sprint 11, step 5), that is where their goals are met; the world's
- * trajectory flies the new nodes as finite burns.
+ * Returns the path the tool solved on (the plan before as flown, the tool's nodes impulsive:
+ * `pathWith`), for checks of the tool's own math; then corrects the nodes for finite burns as
+ * `runTool` does (S11-20) and adds them to the ship's plan with test IDs, so the next tool
+ * starts where the finite burns end (`finiteAfter` checks the goals there).
  */
-export function applyResult(w: World, shipId: string, r: ToolResult): Segment[] {
+export function applyResult(w: World, shipId: string, r: ToolSolution): Segment[] {
   if (!r.ok) throw new Error(r.error);
   const path = pathWith(w, shipId, r.nodes);
+  const c = correctPlannedNodes(w, shipId, r.nodes, r.goals);
+  if (!c.ok) throw new Error(c.error);
   const ship = w.ships[shipId]!;
-  r.nodes.forEach((n, i) => {
+  c.nodes.forEach((n, i) => {
     ship.plan.push({
       id: `t-${ship.plan.length}-${i}`,
       t: n.t,
@@ -71,7 +80,7 @@ export function orbitAfter(
   return { ...elementsFromState(mu, segmentStart(seg)), parentId: seg.parentId };
 }
 
-export const dvOf = (r: ToolResult, k = 0): number => {
+export const dvOf = (r: ToolSolution, k = 0): number => {
   if (!r.ok) throw new Error(r.error);
   const d = r.nodes[k]!.dv;
   return Math.hypot(d.prograde, d.normal, d.radial);

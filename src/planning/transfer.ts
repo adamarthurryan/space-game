@@ -15,6 +15,7 @@ import { DEG } from '../math/units';
 import { cross, dot, norm, scale, sub, type Vec3 } from '../math/vec3';
 import { elementsFromState, type ConicElements, type StateVector } from '../orbital/elements';
 import { timeToPassage } from '../orbital/passages';
+import { propagate } from '../orbital/propagate';
 import { bodyStateIn, type BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
 import { targetName, targetPoint, targetStateIn, phaseAngle, type TargetRef } from '../sim/target';
@@ -36,7 +37,15 @@ import { ejection, hohmann, hohmannPhase, synodicPeriod } from './hohmann';
 import { ejectionBurn } from './ejection';
 import { nodePole, startSegment, stateOnPath, type PlanStart } from './path';
 import { targetPlaneNormal } from './plane';
-import { emptyInfo, toolError, type PlannedNode, type ToolInfo, type ToolResult } from './types';
+import { apsisGoal, apsisMiss, circularGoal, passageRetime, velocityGoal } from './finite';
+import {
+  emptyInfo,
+  toolError,
+  type BurnGoal,
+  type PlannedNode,
+  type ToolInfo,
+  type ToolSolution,
+} from './types';
 
 /** A Hohmann transfer starts from a near-circular orbit (S7-15). */
 export const HOHMANN_MAX_E = 0.05;
@@ -145,9 +154,31 @@ export function circulariseOn(
   return toPlannedNode(world.system, at.parentId, t, at.state, dv, label);
 }
 
+/** A node a tool proposes, with what its finite burn must achieve (S11-18). */
+export interface Proposed {
+  node: PlannedNode;
+  goal: BurnGoal | null;
+}
+
+/** Circularise at t on a path, with its goal: a circular orbit after the burn. */
+function circularised(
+  world: World,
+  segments: readonly Segment[],
+  t: number,
+  label: string,
+  retime?: (path: readonly Segment[]) => number | null,
+): Proposed | null {
+  const node = circulariseOn(world, segments, t, label);
+  const at = stateOnPath(world, segments, t);
+  if (!node || !at) return null;
+  const goal = circularGoal(world.system);
+  return { node, goal: retime ? { ...goal, retime } : goal };
+}
+
 /**
  * The capture node (S7-16): for a ship target, circularise at the arrival time; for a body,
- * circularise at the periapsis of the encounter the departure produces, if it does.
+ * circularise at the periapsis of the encounter the departure produces, if it does. Its finite
+ * burn is placed at the encounter's periapsis on the corrected departure's path (S11-18).
  */
 export function captureNode(
   world: World,
@@ -156,10 +187,10 @@ export function captureNode(
   departure: PlannedNode,
   tArr: number,
   info: ToolInfo,
-): PlannedNode | null {
+): Proposed | null {
   const path = pathWith(world, shipId, [departure]);
   const from = afterNode(path, draftNodeId(0));
-  if (ref.kind === 'ship') return circulariseOn(world, path, tArr, 'Capture');
+  if (ref.kind === 'ship') return circularised(world, path, tArr, 'Capture');
   // A minor body has no SOI to orbit in: the ship arrives at rest beside it (S8-14).
   if (!hasSoi(world, ref)) return matchVelocityNode(world, shipId, ref, departure, tArr, info);
   for (let i = from; i < path.length; i++) {
@@ -178,7 +209,13 @@ export function captureNode(
       );
       return null;
     }
-    const node = circulariseOn(world, path, inside.tStart + dt, 'Capture');
+    const node = circularised(
+      world,
+      path,
+      inside.tStart + dt,
+      'Capture',
+      passageRetime(world, 'periapsis', 0, ref.id),
+    );
     if (node) {
       const pe = norm(segmentStateAt(world.system, inside, inside.tStart + dt).r);
       info.readouts.push({
@@ -271,7 +308,7 @@ export function matchVelocityNode(
   departure: PlannedNode,
   tArr: number,
   info: ToolInfo,
-): PlannedNode | null {
+): Proposed | null {
   const path = pathWith(world, shipId, [departure]);
   const at = stateOnPath(world, path, tArr);
   if (!at) {
@@ -282,7 +319,10 @@ export function matchVelocityNode(
   if (!tgt) return null;
   const dv = sub(tgt.v, at.state.v);
   info.readouts.push({ key: 'Relative speed at arrival', value: norm(dv), unit: 'km/s' });
-  return toPlannedNode(world.system, at.parentId, tArr, at.state, dv, 'Match velocity');
+  return {
+    node: toPlannedNode(world.system, at.parentId, tArr, at.state, dv, 'Match velocity'),
+    goal: velocityGoal(world, ref),
+  };
 }
 
 /** A departure node as a function of its magnitude, and the magnitude found. */
@@ -296,7 +336,7 @@ export function hohmannToTarget(
   world: World,
   shipId: ShipId,
   p: { capture: boolean; periapsis?: number },
-): ToolResult {
+): ToolSolution {
   const h = hohmannSetup(world, shipId);
   if (isError(h)) return toolError(h.error);
   const { ref, start, which, seg, mu, mover, ship, m0, tg0 } = h;
@@ -340,6 +380,9 @@ export function hohmannToTarget(
   }
 
   let maker: Departure;
+  // What the departure's finite burn must achieve (S11-18): the far apsis, or the encounter.
+  let goal: BurnGoal;
+  const until = win.tDep + 1.25 * win.tof;
   if (which.kind === 'same-parent') {
     const s = ship(win.tDep);
     const vHat = unit(s.v);
@@ -358,10 +401,12 @@ export function hohmannToTarget(
       };
       maker.k = secant(far, maker.k, 1e-4, EJECTION_PASSES, 1);
     }
+    goal = { ...apsisGoal(sys, win.r2 > win.r1 ? 'apoapsis' : 'periapsis', aimR), tol: [1] };
   } else {
     const d = ejectionDeparture(world, shipId, start, seg, mDep, win.tDep, vt, aimR, info);
     if (isError(d)) return toolError(d.error);
     maker = d;
+    goal = farApsisGoal(world, P, aimR > win.r1, aimR, 1e-4 * aimR, until);
   }
   if (body) {
     // Then the encounter itself: the signed periapsis (+ prograde about the transfer).
@@ -373,6 +418,10 @@ export function hohmannToTarget(
       return sign * apsisRadius(body.mu, s0, 'periapsis') - rp;
     };
     maker.k = secant(signedPe, maker.k, 1e-5, EJECTION_PASSES * 2, 1);
+    // If the finite burn misses the encounter by far: the far apsis, then the impulsive
+    // transfer's position at the arrival first.
+    const arrive = { ...arrivalGoal(world, C, win.tDep + win.tof, 1e-4 * win.r2), fallback: goal };
+    goal = { ...encounterPeGoal(world, ref.id, rp, hDep, until), fallback: arrive };
     const miss = signedPe(maker.k);
     if (Number.isFinite(miss) && Math.abs(miss) > 10) {
       info.warnings.push(
@@ -392,12 +441,16 @@ export function hohmannToTarget(
     { key: 'Δv arrival (ideal)', value: Math.abs(hm.dv2), unit: 'km/s' },
   );
   const nodes = [departure];
+  const goals: (BurnGoal | null)[] = [goal];
   if (p.capture) {
     const tArr = win.tDep + win.tof;
     const cap = captureNode(world, shipId, ref, departure, tArr, info);
-    if (cap) nodes.push(cap);
+    if (cap) {
+      nodes.push(cap.node);
+      goals.push(cap.goal);
+    }
   }
-  return { ok: true, nodes, info };
+  return { ok: true, nodes, info, goals };
 }
 
 /**
@@ -502,7 +555,7 @@ export function returnFromMoon(
   world: World,
   shipId: ShipId,
   p: { periapsis: number; capture: boolean },
-): ToolResult {
+): ToolSolution {
   if (!Number.isFinite(p.periapsis)) return toolError('The periapsis is not a number');
   const start = shipStart(world, shipId);
   if (isError(start)) return toolError(start.error);
@@ -577,13 +630,103 @@ export function returnFromMoon(
   if (tPe !== null)
     info.readouts.push({ key: 'Time to periapsis', value: tPe - departure.t, unit: 's' });
   const nodes = [departure];
+  // The departure's finite burn must reach the periapsis (S11-18).
+  const goals: (BurnGoal | null)[] = [
+    farApsisGoal(world, moon.id, false, rT, 0.5, out.tStart + 0.25 * (out.tStart - b.t)),
+  ];
   if (p.capture) {
     if (tPe === null || tPe > out.tEnd) {
       info.warnings.push(`The path doesn't reach its periapsis: capture not added`);
     } else {
-      const cap = circulariseOn(world, path, tPe, 'Capture');
-      if (cap) nodes.push(cap);
+      const cap = circularised(
+        world,
+        path,
+        tPe,
+        'Capture',
+        passageRetime(world, 'periapsis', 0, C),
+      );
+      if (cap) {
+        nodes.push(cap.node);
+        goals.push(cap.goal);
+      }
     }
   }
-  return { ok: true, nodes, info };
+  return { ok: true, nodes, info, goals };
+}
+
+/**
+ * The departure's goal when it leaves `fromId`'s SOI (S11-18): the apsis of the first segment in
+ * the frame of fromId's parent at `radius` (the far apsis, or the periapsis), within tol km.
+ */
+export function farApsisGoal(
+  world: World,
+  fromId: BodyId,
+  far: boolean,
+  radius: number,
+  tol: number,
+  until: number,
+): BurnGoal {
+  const sys = world.system;
+  const C = sys.bodies[fromId]!.parentId!;
+  const mu = sys.bodies[C]!.mu;
+  const apsis = far ? 'apoapsis' : 'periapsis';
+  return {
+    name: far ? 'the far apsis' : 'the periapsis',
+    unit: 'km',
+    tol: [tol],
+    until,
+    residual: (path, id) => {
+      const out = path.slice(afterNode(path, id)).find((s) => s.parentId === C);
+      return out ? [apsisMiss(mu, segmentStart(out), apsis, radius)] : null;
+    },
+  };
+}
+
+/**
+ * The departure's goal for a body with an SOI (S8-14, S11-18): the signed periapsis of the
+ * encounter (positive prograde about hDep) at rp, within 1 km.
+ */
+export function encounterPeGoal(
+  world: World,
+  targetId: BodyId,
+  rp: number,
+  hDep: Vec3,
+  until: number,
+): BurnGoal {
+  const body = world.system.bodies[targetId]!;
+  return {
+    name: 'the encounter Pe',
+    unit: 'km',
+    tol: [1],
+    until,
+    residual: (path) => {
+      const inside = encounterSegment(path, targetId);
+      if (!inside) return null;
+      const s0 = segmentStart(inside);
+      const sign = dot(cross(s0.r, s0.v), hDep) >= 0 ? 1 : -1;
+      const r = apsisRadius(body.mu, s0, 'periapsis');
+      return Number.isFinite(r) ? [sign * r - rp] : null;
+    },
+  };
+}
+
+/**
+ * Where the transfer is at tArr, from the first segment in `centralId`'s frame after the
+ * departure, on two-body motion (S8-9's aim residual): the fallback of an encounter goal, aimed at
+ * the impulsive transfer's own position (its residual outside the tolerance), within tol km.
+ */
+export function arrivalGoal(world: World, centralId: BodyId, tArr: number, tol: number): BurnGoal {
+  const mu = world.system.bodies[centralId]!.mu;
+  return {
+    name: 'the arrival point',
+    unit: 'km',
+    tol: [tol, tol, tol],
+    until: tArr,
+    residual: (path, id) => {
+      const seg = path.slice(afterNode(path, id)).find((s) => s.parentId === centralId);
+      if (!seg) return null;
+      const r = propagate(mu, segmentStart(seg), tArr - seg.tStart).r;
+      return [r.x, r.y, r.z];
+    },
+  };
 }

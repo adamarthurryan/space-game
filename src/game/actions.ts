@@ -23,7 +23,7 @@ import {
 } from '../sim/clock';
 import type { LocalDv } from '../orbital/frames';
 import { nearestPassage, timeToPassage, type PassageKind } from '../orbital/passages';
-import { stopBurn as simStopBurn } from '../sim/burn';
+import { burnLead, stopBurn as simStopBurn } from '../sim/burn';
 import { trialTrajectory } from '../sim/events';
 import { MAX_NODES, MIN_NODE_LEAD, type ManeuverNode, type NodeId } from '../sim/maneuver';
 import {
@@ -286,17 +286,31 @@ export function burnRefusal(
   const running = ship.burn;
   // Each burn's window as it would be flown from its node's time (S11-2), not where a late start
   // moved it (S11-11).
-  const windows: { nodeId: NodeId; number: number; tStart: number; tEnd: number }[] = [];
+  const windows: {
+    nodeId: NodeId;
+    number: number;
+    tStart: number;
+    tEnd: number;
+    lead: number;
+  }[] = [];
   sorted.forEach((n, i) => {
     if (running && n.id === running.nodeId) {
-      windows.push({ nodeId: n.id, number: i + 1, tStart: running.tStart, tEnd: running.tEnd });
+      windows.push({
+        nodeId: n.id,
+        number: i + 1,
+        tStart: running.tStart,
+        tEnd: running.tEnd,
+        lead: n.t - running.tStart,
+      });
       return;
     }
     if (!n.enabled) return;
     const seg = burnSegment(segments, n.id);
     if (!seg) return;
-    const half = (seg.burnEnd - seg.burnStart) / 2;
-    windows.push({ nodeId: n.id, number: i + 1, tStart: n.t - half, tEnd: n.t + half });
+    // Half the Δv delivered at node.t (S11-2): the burn starts t½ before it.
+    const d = seg.burnEnd - seg.burnStart;
+    const lead = burnLead(d, seg.m0 - seg.mdot * (seg.tStart - seg.burnStart), seg.mdot);
+    windows.push({ nodeId: n.id, number: i + 1, tStart: n.t - lead, tEnd: n.t - lead + d, lead });
   });
   const now = world.clock.t;
   for (const w of windows) {
@@ -304,7 +318,7 @@ export function burnRefusal(
     if (w.nodeId === runningNodeId(ship)) continue;
     if (!(w.tEnd > w.tStart)) continue;
     if (w.tStart < now + MIN_NODE_LEAD) {
-      return `The burn would start in the past: it starts ${formatHalfBurn((w.tEnd - w.tStart) / 2)} before the node`;
+      return `The burn would start in the past: it starts ${formatHalfBurn(w.lead)} before the node`;
     }
     const other = windows.find(
       (o) => o !== w && o.tEnd > o.tStart && o.tStart < w.tEnd && w.tStart < o.tEnd,

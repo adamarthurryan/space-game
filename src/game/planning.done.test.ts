@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../gen/scenario';
+import { APSIS_TOL } from '../planning/finite';
 import { vec3 } from '../math/vec3';
 import { apoapsis, elementsFromState, periapsis } from '../orbital/elements';
 import { registerAlarmHandlers } from '../sim/alarms';
@@ -56,9 +57,7 @@ function fly(w: ReturnType<typeof createSandboxWorld>, until: number) {
 }
 
 describe('tool nodes are ordinary nodes (S7-20)', () => {
-  // Sprint 11 step 5: a tool's nodes are flown as finite burns, which miss its goal until the
-  // tools correct them (S11-18, S11-20).
-  it.skip('LEO → GEO with Change Ap and Change Pe: edited, snapped, alarmed, executed as predicted', () => {
+  it('LEO → GEO with Change Ap and Change Pe: edited, snapped, alarmed, executed as predicted', () => {
     const { w, id, earth } = leoWorld();
     const up = applyTool(w, id, { tool: 'change-ap', altitude: GEO_ALT, when: { after: 900 } });
     if (!up.ok) throw new Error(up.error);
@@ -83,7 +82,10 @@ describe('tool nodes are ordinary nodes (S7-20)', () => {
     const traj = w.derived.trajectories[id]!;
     const after = traj.segments[afterBurnIndex(traj.segments, n2!)]!;
     const predicted = elementsFromState(earth.mu, segmentStart(after));
-    expect(Math.abs(apoapsis(predicted) - (earth.radius + GEO_ALT))).toBeLessThan(1);
+    // Change Pe's goal is the Pe (S11-18): met to its tolerance; the finite burn leaves the Ap a
+    // few km off GEO (S11-61).
+    expect(Math.abs(periapsis(predicted) - (earth.radius + GEO_ALT))).toBeLessThan(APSIS_TOL);
+    expect(Math.abs(apoapsis(predicted) - (earth.radius + GEO_ALT))).toBeLessThan(10);
     expect(predicted.e).toBeLessThan(1e-4);
     fly(w, ship.plan[1]!.t + 600);
     expect(ship.plan).toEqual([]);

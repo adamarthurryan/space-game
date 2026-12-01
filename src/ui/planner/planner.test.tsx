@@ -100,6 +100,10 @@ describe('the tool panel (S7-22)', () => {
     const panel = screen.getByRole('region', { name: 'Hohmann to target tool' });
     expect(within(panel).getByText('Phase angle needed')).toBeTruthy();
     expect(within(panel).getByText('Departure').nextElementSibling!.textContent).toMatch(/\(in /);
+    // Each proposed burn's window and finite correction (S11-22).
+    expect(within(panel).getByLabelText('Burn 1').textContent).toMatch(
+      /^Burn in .+ → .+ \(\d+ min \d+ s\) · \d+\.\d m\/s, [+−]\d+\.\d m\/s for the finite burn$/,
+    );
     fireEvent.keyDown(within(panel).getByRole('button', { name: 'Cancel' }), { key: 'Enter' });
     expect(plan().length).toBeGreaterThanOrEqual(1);
   });
@@ -239,9 +243,7 @@ describe('the Rendezvous group (S9-16 to S9-19)', () => {
     );
   });
 
-  // Sprint 11 step 5: Fine-tune's default "After 1 s" puts its burn's start in the past, which the
-  // burn rules refuse (S11-13), until `{ after }` times the burn's start (S11-21).
-  it.skip('Fine-tune: the distance in metres, and the new approach at 200 m', () => {
+  it('Fine-tune: the distance in metres, and the new approach at 200 m', () => {
     passingShip(12.4);
     render(<PlanSection shipId="ship-1" />);
     openTool('Fine-tune closest approach');

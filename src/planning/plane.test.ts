@@ -34,7 +34,7 @@ describe('Match planes (S7-18)', () => {
 
   // Sprint 11 step 5: until the tools correct their burns for finite thrust (S11-18), the flown
   // burn leaves the planes about 0.1 km/s apart.
-  it.skip('is already matched after the applied node', () => {
+  it('is already matched after the applied node', () => {
     const w = planningWorld([circular(300, 28.5 * DEG)]);
     setTarget(w, 'ship-1', { kind: 'body', id: 'moon' });
     applyResult(w, 'ship-1', matchPlanes(w, 'ship-1', { at: 'soonest' }));
