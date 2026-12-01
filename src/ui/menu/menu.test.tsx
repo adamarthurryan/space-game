@@ -2,7 +2,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSandboxWorld } from '../../gen/scenario';
+import { SAVE_VERSION, toSave } from '../../game/save';
+import { createSandboxWorld, SANDBOX_PARAMS } from '../../gen/scenario';
+import { memoryBackend, type SaveBackend } from '../../store/saveDb';
+import { setSaveBackend, useSaves } from '../../store/saves';
 import { clockStage } from '../../render/stages';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
@@ -14,10 +17,13 @@ vi.mock('../../render/Scene', () => ({
 }));
 
 const initialView = useView.getState();
+let backend: SaveBackend;
 
 beforeEach(() => {
   useView.setState(initialView, true);
   useWorld.setState({ world: createSandboxWorld(), version: 0 });
+  backend = memoryBackend();
+  setSaveBackend(backend);
 });
 
 afterEach(cleanup);
@@ -98,6 +104,197 @@ describe('the game menu (S10-5 in planning/sprint-10.md)', () => {
     expect(screen.queryByRole('region', { name: 'About' })).toBeNull();
     expect(menu()).not.toBeNull();
     fireEvent.keyDown(window, { key: 'Escape' });
+    expect(menu()).toBeNull();
+  });
+});
+
+function rowByText(name: string): HTMLElement {
+  const rows = within(screen.getByRole('list', { name: 'Saved games' })).getAllByRole('listitem');
+  const row = rows.find((r) => r.textContent?.startsWith(name));
+  if (!row) throw new Error(`no save row ${name}`);
+  return row;
+}
+const change = () => act(() => void useWorld.getState().setWarpIndex(2));
+
+describe('the saves in the game menu (S10-13 to S10-15)', () => {
+  it('Save as… names the save (by default the scenario and the date) and lists it', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    expect(screen.getByText('No saved games yet.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Save as…' }));
+    const form = screen.getByRole('form', { name: 'Save as' });
+    const input = within(form).getByRole('textbox');
+    expect((input as HTMLInputElement).value).toBe('Sandbox 2030-01-01');
+    await user.clear(input);
+    await user.type(input, 'Mars run');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+    const row = await screen.findByText('Mars run');
+    expect(row).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Save as' })).toBeNull();
+    expect(screen.getByText('Saved “Mars run”').getAttribute('role')).toBe('status');
+    const li = rowByText('Mars run');
+    expect(li.getAttribute('aria-current')).toBe('true');
+    expect(li.textContent).toContain('2030-01-01 00:00');
+    expect(li.textContent).toContain('3 ships');
+    expect(li.textContent).toContain('Sandbox');
+    expect(li.textContent).toContain('just now');
+  });
+
+  it('Load asks first when there are unsaved changes, and keeps the menu open', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await act(async () => void (await useSaves.getState().saveAs('Start')));
+    const before = useWorld.getState().world;
+    change();
+    await user.click(within(rowByText('Start')).getByRole('button', { name: 'Load Start' }));
+    const ask = within(rowByText('Start')).getByRole('group', { name: 'Confirm' });
+    expect(ask.textContent).toContain('Unsaved changes will be lost.');
+    expect(useWorld.getState().world).toBe(before);
+    await user.click(within(ask).getByRole('button', { name: 'Load' }));
+    await screen.findByText('Loaded “Start”');
+    expect(useWorld.getState().world).not.toBe(before);
+    expect(menu()).not.toBeNull();
+  });
+
+  it('loads at once without unsaved changes, by the button or a double-click', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await act(async () => void (await useSaves.getState().saveAs('Start')));
+    const before = useWorld.getState().world;
+    await user.dblClick(rowByText('Start'));
+    await screen.findByText('Loaded “Start”');
+    expect(useWorld.getState().world).not.toBe(before);
+  });
+
+  it('Delete asks to confirm', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await act(async () => void (await useSaves.getState().saveAs('Old')));
+    await user.click(within(rowByText('Old')).getByRole('button', { name: 'Delete Old' }));
+    const ask = within(rowByText('Old')).getByRole('group', { name: 'Confirm' });
+    expect(ask.textContent).toContain('Delete “Old”?');
+    await user.click(within(ask).getByRole('button', { name: 'Delete' }));
+    await screen.findByText('No saved games yet.');
+  });
+
+  it('lists a save of another version greyed, with Delete only', async () => {
+    const file = {
+      ...toSave(createSandboxWorld(), { seed: 0, params: SANDBOX_PARAMS }, null),
+      version: SAVE_VERSION + 1,
+    };
+    await backend.put(
+      {
+        id: 'x',
+        name: 'Future',
+        version: SAVE_VERSION + 1,
+        savedAt: new Date().toISOString(),
+        simT: 0,
+        epochJd: file.world.system.epochJd,
+        ships: 3,
+        scenario: 'sandbox',
+        auto: false,
+      },
+      file,
+    );
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await screen.findByText('Future');
+    const row = rowByText('Future');
+    expect(row.dataset['stale']).toBe('true');
+    expect(row.title).toMatch(/newer version of the game/);
+    const buttons = within(row)
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+    expect(buttons).toEqual(['Delete']);
+  });
+
+  it('Export downloads <name>.space-save.json', async () => {
+    const user = userEvent.setup();
+    const created: Blob[] = [];
+    const names: string[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      created.push(b);
+      return 'blob:x';
+    });
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await act(async () => void (await useSaves.getState().saveAs('Mars run')));
+    await user.click(
+      within(rowByText('Mars run')).getByRole('button', { name: 'Export Mars run' }),
+    );
+    await vi.waitFor(() => expect(names).toEqual(['Mars run.space-save.json']));
+    expect(JSON.parse(await created[0]!.text())).toMatchObject({ version: SAVE_VERSION });
+    click.mockRestore();
+  });
+
+  it('Import… adds a file to the list without loading it', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await act(async () => void (await useSaves.getState().saveAs('A')));
+    const r = await useSaves.getState().exportFile(useSaves.getState().currentId!);
+    if (!r.ok) throw new Error(r.error);
+    const file = new File([await r.value.text()], 'Copy.space-save.json', {
+      type: 'application/json',
+    });
+    const before = useWorld.getState().world;
+    await user.upload(screen.getByLabelText('Import a save file'), file);
+    await screen.findByText('Copy');
+    expect(useWorld.getState().world).toBe(before);
+  });
+
+  it('Ctrl+S saves to the current slot, or opens the menu with Save as', async () => {
+    render(<AppShell />);
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await screen.findByRole('form', { name: 'Save as' });
+    expect(menu()).not.toBeNull();
+    await act(async () => void (await useSaves.getState().saveAs('Quick')));
+    act(() => useView.getState().closeMenu());
+    change();
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await vi.waitFor(() =>
+      expect(useSaves.getState().savedVersion).toBe(useWorld.getState().version),
+    );
+    expect(menu()).toBeNull();
+    expect(screen.getByText('Saved “Quick”').getAttribute('role')).toBe('status');
+  });
+
+  it('New game ▾: Sandbox starts a new game (asking first); Stress test is not offered yet', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'New game ▾' }));
+    const stress = screen.getByRole('menuitem', { name: 'Stress test (100 ships)' });
+    expect((stress as HTMLButtonElement).disabled).toBe(true);
+    expect(stress.title).not.toBe('');
+    const before = useWorld.getState().world;
+    change();
+    await user.click(screen.getByRole('menuitem', { name: 'Sandbox' }));
+    const ask = screen.getByRole('group', { name: 'Confirm new game' });
+    await user.click(within(ask).getByRole('button', { name: 'New game' }));
+    await vi.waitFor(() => expect(useWorld.getState().world).not.toBe(before));
+    expect(menu()).not.toBeNull();
+  });
+
+  it('Esc closes the Save as form before the menu', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'Save as…' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('form', { name: 'Save as' })).toBeNull();
+    expect(menu()).not.toBeNull();
+    await user.keyboard('{Escape}');
     expect(menu()).toBeNull();
   });
 });

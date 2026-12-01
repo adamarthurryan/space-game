@@ -3,7 +3,13 @@ import { cross, normalize, vec3, type Vec3 } from '../../math/vec3';
 import { meanOrbitNormal } from '../../orbital/propagate';
 import { getBody } from '../../sim/body';
 import { shipPointAt, type World } from '../../sim/world';
-import { mapSelection, focusRefOf, useView, type FocusRef } from '../../store/useView';
+import {
+  mapSelection,
+  focusRefOf,
+  reportCameraPose,
+  useView,
+  type FocusRef,
+} from '../../store/useView';
 import { arrowDrag } from '../../store/orbitKeys';
 import { useWorld } from '../../store/useWorld';
 import { mapObjectWorldInto, type MapFrame } from '../mapFrame';
@@ -17,6 +23,8 @@ import {
   createController,
   ORBIT_RAD_PER_PX,
   orbitBy,
+  controllerSavedPose,
+  setControllerPose,
   START_PITCH,
   stepController,
   type CameraController,
@@ -119,8 +127,15 @@ export class CameraStage {
       minDistanceOf(world, focus, t),
       START_PITCH,
     );
+    // A load's camera pose (S10-9): the renderer is made anew for the loaded system.
+    const request = useView.getState().cameraRequest;
+    if (request?.pose) this.jumpTo(request.pose);
     this.focusWorld = (ref, out) => mapObjectWorldInto(frame, useWorld.getState().world, ref, out);
     this.unsubscribe = useView.subscribe((s, prev) => {
+      if (s.cameraRequest && s.cameraRequest.seq !== prev.cameraRequest?.seq) {
+        this.jumpTo(s.cameraRequest.pose);
+        return;
+      }
       if (s.focusSeq !== prev.focusSeq) {
         const w = useWorld.getState().world;
         const t = currentViewTime();
@@ -139,6 +154,22 @@ export class CameraStage {
     });
   }
 
+  /**
+   * Jumps to a pose about the view's focus with no animation, or to the start view (the focus's
+   * framing, looking straight down) for null: a load or a new game (S10-9).
+   */
+  private jumpTo(pose: { yaw: number; pitch: number; distance: number } | null): void {
+    const w = useWorld.getState().world;
+    const focus = useView.getState().focus;
+    const t = currentViewTime();
+    setControllerPose(
+      this.controller,
+      focus,
+      pose ?? { yaw: -Math.PI / 2, pitch: START_PITCH, distance: framingDistanceOf(w, focus, t) },
+      minDistanceOf(w, focus, t),
+    );
+  }
+
   update(frame: MapFrame, dtWall: number, width: number, height: number, dpr: number): void {
     // Held arrow keys orbit as a drag does, sharing its pitch clamp (S8b-19).
     const drag = arrowDrag();
@@ -152,6 +183,7 @@ export class CameraStage {
     applyPose(pose, this.camera, this.matrix);
     setFrameCamera(frame, pose, (this.camera.fov * Math.PI) / 180, width, height);
     frame.camera.pixelRatio = dpr;
+    reportCameraPose(controllerSavedPose(this.controller));
   }
 
   dispose(): void {

@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
+import { startAutosaveTimer } from '../../store/saves';
 import { useView } from '../../store/useView';
 import { AlarmForm } from '../alarms/AlarmForm';
 import { GameMenu } from '../menu/GameMenu';
+import { Toast } from '../menu/Toast';
 import styles from './AppShell.module.css';
 import { ContextMenu } from './ContextMenu';
 import { Inspector } from './Inspector';
@@ -13,11 +16,14 @@ import { TopBar } from './TopBar';
  * The screen layout of docs/interface.md: top bar, left sidebar, map, inspector and timeline.
  * A closed side panel is not rendered, and its grid column shrinks to 0 so the map takes the space.
  * While the game menu is open, the shell is `inert` behind it (S10-5 in planning/sprint-10.md).
+ * The save toast sits beside both, and the 5-minute autosave runs while the shell is mounted
+ * (S10-14).
  */
 export function AppShell() {
   const leftPanelOpen = useView((s) => s.leftPanelOpen);
   const rightPanelOpen = useView((s) => s.rightPanelOpen);
   const menu = useView((s) => s.menu);
+  useEffect(() => startAutosaveTimer(), []);
 
   return (
     <>
@@ -37,6 +43,7 @@ export function AppShell() {
         <AlarmForm />
       </div>
       <GameMenu />
+      <Toast />
     </>
   );
 }

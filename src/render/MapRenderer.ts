@@ -76,6 +76,8 @@ export class MapRenderer {
 
   private readonly labels: LabelRegistry;
   private readonly markers: TrajectoryMarkerRegistry;
+  /** The body system this renderer's frame and layers were built for. */
+  private readonly system: World['system'];
 
   constructor(
     container: HTMLElement,
@@ -87,6 +89,7 @@ export class MapRenderer {
     this.labels = labels;
     this.markers = markers;
     const world = useWorld.getState().world;
+    this.system = world.system;
 
     this.renderer = new WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -129,6 +132,7 @@ export class MapRenderer {
     this.detach.push(attachCameraInput(canvas, this.cameraStage.controller));
     this.detach.push(
       useWorld.subscribe((s, prev) => {
+        if (s.world.system !== this.system) return;
         if (s.version !== prev.version || s.world !== prev.world) {
           for (const l of this.layers) l.sync?.(s.world);
         }
@@ -269,6 +273,9 @@ export class MapRenderer {
 
   /** One frame: the queued node edit (S4-8), every stage in order, then the draw. */
   private renderFrame(): void {
+    // A load or a new game replaced the system (S10-9): Scene makes a new renderer for it, so
+    // this one draws nothing more.
+    if (useWorld.getState().world.system !== this.system) return;
     this.gizmo.flush();
     for (const stage of STAGES) this.runStage(stage);
     this.renderer.render(this.scene, this.camera);

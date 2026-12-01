@@ -19,6 +19,10 @@ import type { ToolParams } from '../planning/types';
 import { useWorld } from '../store/useWorld';
 import { usePorkchop } from '../store/porkchop';
 import { runningJobs } from '../store/jobs';
+import { peek } from '../math/pqueue';
+import { useSaves } from '../store/saves';
+import { indexedDbBackend, type SaveMeta } from '../store/saveDb';
+import type { SaveFile } from '../game/save';
 import { cellTimes } from '../planning/porkchop';
 import { lambert } from '../orbital/lambert';
 import type { Vec3 } from '../math/vec3';
@@ -560,6 +564,34 @@ function createProbes() {
         .filter((b) => b.class === 'asteroid' || b.id === 'ceres')
         .map((b) => ({ id: b.id, name: b.name, major: b.major }));
     },
+    /** The next queued sim event: its time, rank and type, or null (S10-10). */
+    nextEvent() {
+      const e = peek(useWorld.getState().world.derived.events);
+      return e ? { t: e.key, rank: e.rank, type: e.value.type } : null;
+    },
+    /** The save list as stored (S10-15). */
+    saveList() {
+      return useSaves.getState().list;
+    },
+    /**
+     * Writes a save straight to IndexedDB, bypassing the store's checks: a copy of save `id`
+     * under `newId` with `patch` merged into its meta and file (a patched version, test 11).
+     */
+    async patchSave(id: string, newId: string, patch: { version?: number; name?: string }) {
+      const db = indexedDbBackend();
+      const file = await db.get(id);
+      const meta = (await db.list()).find((m) => m.id === id);
+      if (!file || !meta) return false;
+      const m: SaveMeta = { ...meta, ...patch, id: newId };
+      const f: SaveFile = {
+        ...file,
+        ...(patch.version === undefined ? {} : { version: patch.version }),
+      };
+      await db.put(m, f);
+      await useSaves.getState().refresh();
+      return true;
+    },
+    saves: useSaves,
     view: useView,
     world: useWorld,
   };

@@ -8,8 +8,10 @@ import type { ShipId, ShipStatus } from '../sim/ship';
 import { isAlive } from '../sim/stack';
 import { shipBodyAt } from '../sim/world';
 import type { ToolParams } from '../planning/types';
+import type { ViewHint } from '../game/save';
 import { DEFAULT_FILTERS, type CategoryKey, type MapFilters, type MapLayers } from './mapFilters';
-import { useWorld } from './useWorld';
+import { onWorldReplaced, useWorld } from './useWorld';
+import { resolveViewHint, validPose, viewHintOf, type CameraPose } from './viewHint';
 
 /** Something the camera can focus (S3-15): a body or a ship. */
 export type FocusRef = { kind: 'body'; id: BodyId } | { kind: 'ship'; id: ShipId };
@@ -235,6 +237,28 @@ interface ViewState {
   menu: boolean;
   openMenu(): void;
   closeMenu(): void;
+  /**
+   * A camera pose for the camera stage to jump to (S10-9): a load's, or null for the start view
+   * of a new game. The camera stage applies it when `seq` changes, and when it is created.
+   */
+  cameraRequest: { pose: CameraPose | null; seq: number } | null;
+  /**
+   * Applies a load's view hint to the current world (S10-9), skipping any ID that no longer
+   * resolves; null gives a new game's defaults. Clears the preview, the tool draft, the popover
+   * state kept here (context menu, alarm form, fleet edit), the hover, the flash and the
+   * approach pick. The menu stays as it is.
+   */
+  applyViewHint(hint: ViewHint | null): void;
+  /** The view hint a save keeps (S10-9), with the camera's last reported pose. */
+  viewHint(): ViewHint;
+}
+
+/** The camera's settled pose, reported by the camera stage each frame (S10-9); not reactive. */
+let cameraPose: CameraPose | null = null;
+
+/** The camera stage reports its pose here each frame, for the view hint of a save (S10-9). */
+export function reportCameraPose(pose: CameraPose): void {
+  cameraPose = pose;
 }
 
 /** The time the view is drawn at: the preview time, or now. */
@@ -361,6 +385,23 @@ export const useView = create<ViewState>()((set) => ({
   menu: false,
   openMenu: () => set((s) => (s.menu ? s : { menu: true, contextMenu: null, hovered: null })),
   closeMenu: () => set((s) => (s.menu ? { menu: false } : s)),
+  cameraRequest: null,
+  applyViewHint: (hint) =>
+    set((s) => ({
+      ...resolveViewHint(useWorld.getState().world, hint, s.leftTab),
+      cameraRequest: { pose: validPose(hint?.camera), seq: (s.cameraRequest?.seq ?? 0) + 1 },
+      preview: null,
+      toolDraft: null,
+      contextMenu: null,
+      alarmForm: null,
+      fleetEdit: null,
+      hovered: null,
+      flash: null,
+      approachPick: null,
+      focusDistance: null,
+      spawnFormOpen: false,
+    })),
+  viewHint: (): ViewHint => viewHintOf(useView.getState(), cameraPose),
   toggleExpanded: (id) => set((s) => ({ expanded: { ...s.expanded, [id]: !s.expanded[id] } })),
   setExpanded: (id, value) => set((s) => ({ expanded: { ...s.expanded, [id]: value } })),
   expand: (ids) =>
@@ -371,3 +412,6 @@ export const useView = create<ViewState>()((set) => ({
       return { expanded };
     }),
 }));
+
+// A load or a new game applies its view hint (S10-9).
+onWorldReplaced((view) => useView.getState().applyViewHint(view));

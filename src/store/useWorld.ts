@@ -21,6 +21,23 @@ import type { TargetRef } from '../sim/target';
 import type { ToolParams } from '../planning/types';
 import type { UpcomingEvent } from '../sim/upcoming';
 import type { World } from '../sim/world';
+import type { ViewHint } from '../game/save';
+
+/** Called after a world is replaced, with the load's view hint (null: a new game's default). */
+type ReplaceListener = (view: ViewHint | null) => void;
+const replaceListeners: ReplaceListener[] = [];
+
+/**
+ * Registers a listener for world replacements (S10-9 in planning/sprint-10.md): `useView` applies
+ * the view hint, and the porkchop and job stores cancel their work. Returns the unregister.
+ */
+export function onWorldReplaced(listener: ReplaceListener): () => void {
+  replaceListeners.push(listener);
+  return () => {
+    const i = replaceListeners.indexOf(listener);
+    if (i >= 0) replaceListeners.splice(i, 1);
+  };
+}
 
 /**
  * The world and its version (decisions S2-17 and S3-12).
@@ -41,10 +58,16 @@ interface WorldState {
   events: EventRegistry;
   bumpVersion(): void;
   /**
-   * Replaces the world (a load or a new game, S10-9) and its scenario, bumping the version. The
-   * view, jobs and the game menu's state are the caller's (step 4 of sprint 10).
+   * Replaces the world (a load or a new game, S10-9) and its scenario, bumping the version, then
+   * tells the `onWorldReplaced` listeners: the view applies `view` (or its defaults, for null),
+   * and the preview, the tool draft, the porkchop and running jobs are cleared. The game menu
+   * stays as it is.
    */
-  replaceWorld(world: World, scenario: { seed: number; params: ScenarioParams }): void;
+  replaceWorld(
+    world: World,
+    scenario: { seed: number; params: ScenarioParams },
+    view?: ViewHint | null,
+  ): void;
   toggleX1(): ActionResult;
   warpUp(): ActionResult;
   warpDown(): ActionResult;
@@ -105,8 +128,10 @@ export const useWorld = create<WorldState>()((set, get) => {
     scenario: { seed: scenarioSeed(SANDBOX_PARAMS), params: SANDBOX_PARAMS },
     events: createRegistry(),
     bumpVersion: () => set((s) => ({ version: s.version + 1 })),
-    replaceWorld: (world, scenario) =>
-      set((s) => ({ world, scenario: { ...scenario }, version: s.version + 1 })),
+    replaceWorld: (world, scenario, view = null) => {
+      set((s) => ({ world, scenario: { ...scenario }, version: s.version + 1 }));
+      for (const l of [...replaceListeners]) l(view);
+    },
     toggleX1: () => act(actions.toggleX1),
     warpUp: () => act(actions.warpUp),
     warpDown: () => act(actions.warpDown),

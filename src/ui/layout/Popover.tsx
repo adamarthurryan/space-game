@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useWorld } from '../../store/useWorld';
+import type { World } from '../../sim/world';
 import styles from './Popover.module.css';
 
 export interface PopoverProps {
@@ -24,10 +26,14 @@ type Side = { v: 'below' | 'above'; h: 'start' | 'end' };
  * A button and the panel it opens (S5b-21 in planning/sprint-5b.md), shared by Drop to ×1 on ▾,
  * Add node ▾ and Frame ▾. The panel closes on a press outside it, on Esc (which is consumed,
  * so it doesn't also end a preview or clear the selection), and when its content calls
- * `close`. It opens on whichever side of the button has more room.
+ * `close`. It opens on whichever side of the button has more room. A load or a new game closes it
+ * (S10-9 in planning/sprint-10.md): it is open only in the world it was opened in.
  */
 export function Popover(props: PopoverProps) {
-  const [open, setOpen] = useState(false);
+  const world = useWorld((s) => s.world);
+  const [openIn, setOpenIn] = useState<World | null>(null);
+  const open = openIn !== null && openIn === world;
+  const setOpen = useCallback((on: boolean) => setOpenIn(on ? world : null), [world]);
   const [side, setSide] = useState<Side>({ v: 'below', h: 'start' });
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -35,7 +41,7 @@ export function Popover(props: PopoverProps) {
   const close = useCallback(() => {
     setOpen(false);
     onClose?.();
-  }, [onClose]);
+  }, [onClose, setOpen]);
 
   useEffect(() => {
     if (!open) return;

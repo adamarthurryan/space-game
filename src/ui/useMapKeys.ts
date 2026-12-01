@@ -7,6 +7,7 @@ import {
   releaseArrow,
   setArrowFine,
 } from '../store/orbitKeys';
+import { quickSave } from '../store/saves';
 import { useWorld } from '../store/useWorld';
 import { cycleShip, type CycleMode } from './fleet/cycle';
 import { targetChoice, targetRefOf } from './targeting';
@@ -59,7 +60,8 @@ export function ignoredFor(target: EventTarget | null, key: string): boolean {
  * a node focuses its ship), `]` `[` next and previous ship, `}` `{` next and previous in the
  * active ship's fleet, I next idle ship (S6-8; cycling activates, selects and focuses), T target
  * the hovered object or the selection for the active ship (S7-4), held arrows orbit the camera
- * (S8b-17), D dock the active ship with what it is in rendezvous with (S9-21). Ignored
+ * (S8b-17), D dock the active ship with what it is in rendezvous with (S9-21), Ctrl+S quick save
+ * (S10-14; also in text fields and the game menu). Others are ignored
  * while a text field has focus, with Ctrl, Alt or Meta held, and while the game menu is open (it
  * handles its own keys).
  */
@@ -67,6 +69,12 @@ export function useMapKeys(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Shift') setArrowFine(true);
+      // Ctrl+S quick saves everywhere, the menu and text fields included (S10-14).
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        if (!e.repeat) quickSave();
+        return;
+      }
       if (e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
       // The app root is inert behind the game menu; window listeners aren't, so check (S10-5).
       if (useView.getState().menu) return;
