@@ -11,6 +11,8 @@ import { parseDate, parseDuration } from '../parse';
 import styles from './Plan.module.css';
 import { withUnits } from '../layout/Readout';
 import { planDetails, resultText, type NodeDetails } from './planDetails';
+import { BurnSection } from './BurnSection';
+import { useInspectorTime } from './useInspectorTime';
 
 const AXES: { key: keyof LocalDv; label: string }[] = [
   { key: 'prograde', label: 'Prograde' },
@@ -34,7 +36,6 @@ export function NodeFeedback({ n }: { n: NodeDetails }) {
   const rows: [string, string, string?][] = [
     ['Δv', f.dv(n.dvRequested)],
     ...n.propellant.map((p): [string, string] => [p.name, f.shipMass(p.mass)]),
-    ['Burn duration', formatDuration(n.burnDuration)],
   ];
   return (
     <>
@@ -65,7 +66,8 @@ export function NodeFeedback({ n }: { n: NodeDetails }) {
 }
 
 /**
- * The selected node (S4-15): time, Δv, the feedback, and its actions. It is the body of the
+ * The selected node (S4-15): time, Δv, its burn (S11-25 in planning/sprint-11.md: `BurnSection`),
+ * the feedback, and its actions. It is the body of the
  * node's expanded row in the ship's Plan list (S5b-17). A non-active ship's node is read-only:
  * every control is disabled (S5b-8).
  */
@@ -81,6 +83,8 @@ export function NodeEditor({
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
   const now = useSimTime();
+  // The Burn section follows the preview (S11-25); the fields edit the node at now.
+  const inspector = useInspectorTime(now);
   const store = useWorld.getState();
   const { select } = useView.getState();
   const [warpError, setWarpError] = useState<string | null>(null);
@@ -137,6 +141,14 @@ export function NodeEditor({
           onCommit={(v) => edit({ dv: { [a.key]: v } })}
         />
       ))}
+      <BurnSection
+        shipId={shipId}
+        nodeId={nodeId}
+        t={inspector.t}
+        now={now}
+        previewing={inspector.previewing}
+        readOnly={readOnly}
+      />
       <NodeFeedback n={d} />
       <div className={styles['actions']}>
         <label className={styles['check']}>
@@ -167,23 +179,20 @@ export function NodeEditor({
         >
           Snap to Ap
         </button>
-        <button
-          type="button"
-          className={styles['action']}
-          disabled={readOnly}
-          title={
-            readOnly
-              ? READ_ONLY
-              : running
-                ? 'Stop the burn now (Delete)'
-                : 'Delete the node (Delete)'
-          }
-          onClick={() => {
-            if (store.deleteNode(shipId, nodeId).ok) select({ kind: 'ship', id: shipId });
-          }}
-        >
-          {running ? 'Stop burn' : 'Delete'}
-        </button>
+        {/* A running burn is stopped from the Burn section (S11-25). */}
+        {!running && (
+          <button
+            type="button"
+            className={styles['action']}
+            disabled={readOnly}
+            title={readOnly ? READ_ONLY : 'Delete the node (Delete)'}
+            onClick={() => {
+              if (store.deleteNode(shipId, nodeId).ok) select({ kind: 'ship', id: shipId });
+            }}
+          >
+            Delete
+          </button>
+        )}
         <button
           type="button"
           className={styles['action']}

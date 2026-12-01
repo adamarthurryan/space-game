@@ -27,6 +27,18 @@ describe('SpawnShipForm', () => {
     expect(useView.getState().spawnFormOpen).toBe(false);
   });
 
+  it('spawns a Heavy Tanker at 2200 km from its preset (S11-26)', async () => {
+    const user = userEvent.setup();
+    render(<SpawnShipForm />);
+    await user.selectOptions(screen.getByLabelText('Preset'), 'heavy-tanker');
+    expect((screen.getByLabelText('Design') as HTMLSelectElement).value).toBe('heavy-tanker');
+    expect(Number(field('Periapsis alt. (km)').value)).toBeCloseTo(2200, 3);
+    await user.click(screen.getByRole('button', { name: 'Spawn' }));
+    const ship = useWorld.getState().world.ships['ship-4']!;
+    expect(ship.designId).toBe('heavy-tanker');
+    expect(ship.name).toBe('Heavy Tanker 4');
+  });
+
   it('fills e > 1 from the Earth escape preset', async () => {
     const user = userEvent.setup();
     render(<SpawnShipForm />);

@@ -17,7 +17,7 @@ import {
 } from './proximity';
 import type { ShipId } from './ship';
 import { isFlying } from './stack';
-import { assertNever, type SegmentEnd } from './trajectory';
+import { assertNever, type Segment, type SegmentEnd, type ThrustSegment } from './trajectory';
 import type { World } from './world';
 
 /**
@@ -58,6 +58,12 @@ export interface UpcomingEvent {
   bodyId?: BodyId;
   /** km/s, for enabled burns. */
   dvApplied?: number;
+  /**
+   * For enabled burns, either end: the whole burn on the trajectory, from its start (its frozen
+   * start for a running burn) to its end (or an impact inside it), for the strip's bar (S11-24).
+   */
+  burnStart?: number;
+  burnEnd?: number;
   /** For approaches, rendezvous and dockings: the other object (a stack root or a minor body). */
   with?: ProxRef;
   /** Its name, for the label. */
@@ -91,6 +97,19 @@ function kindOf(end: SegmentEnd): UpcomingKind | null {
     default:
       return assertNever(end);
   }
+}
+
+/**
+ * The span of the burn holding segment i (a thrust segment): its start, and the end of its last
+ * thrust segment (the burn's end, or an impact inside it).
+ */
+function burnSpan(segs: readonly Segment[], i: number): { burnStart: number; burnEnd: number } {
+  const seg = segs[i] as ThrustSegment;
+  let j = i;
+  while (segs[j + 1]?.kind === 'thrust' && (segs[j + 1] as ThrustSegment).nodeId === seg.nodeId) {
+    j++;
+  }
+  return { burnStart: seg.burnStart, burnEnd: segs[j]!.tEnd };
 }
 
 /**
@@ -130,10 +149,14 @@ export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
     if (seg.kind === 'conic' && seg.endNodeId !== undefined) {
       forNode(e, seg.endNodeId);
       const burn = segs[i + 1];
-      if (burn?.kind === 'thrust') e.dvApplied = burn.dvApplied;
+      if (burn?.kind === 'thrust') {
+        e.dvApplied = burn.dvApplied;
+        Object.assign(e, burnSpan(segs, i + 1));
+      }
     } else if (seg.kind === 'thrust' && kind === 'burn-end') {
       forNode(e, seg.nodeId);
       e.dvApplied = seg.dvApplied;
+      Object.assign(e, burnSpan(segs, i));
     }
     events.push(e);
   });

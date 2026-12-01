@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { shipColor } from '../../render/shipStyle';
 import { alarmSchedule } from '../../sim/alarms';
-import { upcomingEvents, type UpcomingEvent } from '../../sim/upcoming';
+import { isBurnEvent, upcomingEvents, type UpcomingEvent } from '../../sim/upcoming';
 import { shownShips } from '../../store/shown';
 import { useView } from '../../store/useView';
 import { alarmSummary } from '../alarms/alarmText';
@@ -39,7 +39,8 @@ function useWidth(el: HTMLElement | null): number {
 /**
  * The timeline strip (decisions S5-6 to S5-9 in planning/sprint-5.md): the shown ships' upcoming
  * events (Show ▾, S6-25 in planning/sprint-6.md) on a logarithmic axis from now, in their
- * colours, with hover details, and ⏰ at each alarm's fire time. Dragging on the strip previews
+ * colours, each burn one item (a bookended bar to scale, or its node's ◆; S11-24 in
+ * planning/sprint-11.md), with hover details, and ⏰ at each alarm's fire time. Dragging on the strip previews
  * the time under the pointer until release; a click, on an event or anywhere else (S6-30),
  * keeps the preview there until Esc or Now. The axis spans a fixed 10 years, so its ticks never
  * move, and the time past the latest shown prediction is shaded (S5b-23, S5b-24 in
@@ -199,30 +200,65 @@ export function TimelineStrip() {
         })}
       {glyphs.map((g) => {
         const label = eventTooltip(world.system, g.event, now, units);
+        const burn = g.burn;
+        const width = burn ? burn.x1 - burn.x0 : g.barWidth;
+        const e = g.event;
+        // A burn's click selects its node and previews the node's time (S11-24).
+        const onClick = () => {
+          const view = useView.getState();
+          const nodeId = isBurnEvent(e) ? e.nodeId : undefined;
+          if (nodeId !== undefined) view.select({ kind: 'node', shipId: e.shipId, id: nodeId });
+          const t = nodeId !== undefined ? (e.nodeT ?? e.t) : e.t;
+          if (t > now) view.startPreview(t, true);
+        };
         return (
           <button
             key={g.key}
             type="button"
             className={`${styles['glyph']} ${g.selected ? styles['selected'] : ''} ${
-              g.event.enabled ? '' : styles['disabled']
-            } ${g.barWidth !== undefined ? styles['bar'] : ''}`}
+              e.enabled ? '' : styles['disabled']
+            } ${g.barWidth !== undefined ? styles['bar'] : ''} ${burn ? styles['burn'] : ''}`}
             style={
-              g.barWidth !== undefined
-                ? { left: g.x, width: g.barWidth, color: g.color }
+              width !== undefined
+                ? { left: g.x, width, color: g.color }
                 : { left: g.x, color: g.color }
             }
             data-row={g.row}
-            data-strip-glyph={g.event.kind}
-            data-t={g.event.t}
-            data-ship={g.event.shipId}
+            data-strip-glyph={e.kind}
+            data-t={e.t}
+            data-ship={e.shipId}
+            data-burn-bar={burn ? '' : undefined}
             aria-label={label}
-            onPointerDown={(e) => e.stopPropagation()}
-            onPointerEnter={() => setHover({ key: g.key, event: g.event, x: g.x })}
+            onPointerDown={(ev) => ev.stopPropagation()}
+            onPointerEnter={() => setHover({ key: g.key, event: e, x: g.x })}
             onPointerLeave={() => setHover((h) => (h?.key === g.key ? null : h))}
-            onClick={() => useView.getState().startPreview(g.event.t, true)}
-            onContextMenu={(e) => openContextMenuAt(e, { kind: 'event', event: g.event })}
+            onClick={onClick}
+            onContextMenu={(ev) => openContextMenuAt(ev, { kind: 'event', event: e })}
           >
-            {g.glyph}
+            {burn ? (
+              <>
+                {burn.startShown && (
+                  <span className={styles['bookendStart']} data-bookend="start" aria-hidden="true">
+                    ▸
+                  </span>
+                )}
+                <span className={styles['bookendEnd']} data-bookend="end" aria-hidden="true">
+                  ◂
+                </span>
+                {burn.nodeX !== null && (
+                  <span
+                    className={styles['burnNode']}
+                    style={{ left: burn.nodeX - burn.x0 }}
+                    data-node-glyph=""
+                    aria-hidden="true"
+                  >
+                    {g.glyph}
+                  </span>
+                )}
+              </>
+            ) : (
+              g.glyph
+            )}
           </button>
         );
       })}

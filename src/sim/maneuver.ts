@@ -234,13 +234,14 @@ export interface BudgetAt {
   mass: number;
   /** km/s: the ship's Δv after those nodes. */
   dv: number;
-  /** The plan's nodes executed by then. */
+  /** The plan's nodes whose burns have ended by then. */
   nodesPassed: number;
 }
 
 /**
- * The ship's propellant, mass and Δv after the enabled nodes the trajectory reaches with t ≤ tAt
- * (S7-9 in planning/sprint-7.md), from the plan budget's spend, for the inspector in preview.
+ * The ship's propellant, mass and Δv at tAt (S7-9 in planning/sprint-7.md), from the plan budget's
+ * spend, for the inspector in preview: the burns ended by then, and the part of a burn under way
+ * then (S11-25 in planning/sprint-11.md).
  * `extraMass` is the rest of the stack, as given to `planBudget`.
  */
 export function budgetAt(
@@ -254,10 +255,18 @@ export function budgetAt(
   let nodesPassed = 0;
   ship.plan.forEach((node, i) => {
     const b = budget.nodes[i];
-    if (!b || node.t > tAt || !(b.dvApplied > 0)) return;
-    nodesPassed++;
+    if (!b || !(b.dvApplied > 0)) return;
+    // The share of the burn's spend by tAt (S11-25): mass is linear in time at full thrust, so
+    // the spend is too. A running burn's spend is what is left of it, from tEnd − its duration.
+    let f = 1;
+    if (b.burn && b.burnDuration > 0) {
+      const from = b.burn.tEnd - b.burnDuration;
+      f = Math.min(Math.max((tAt - from) / b.burnDuration, 0), 1);
+    } else if (node.t > tAt) f = 0;
+    if (!(f > 0)) return;
+    if (f === 1) nodesPassed++;
     for (const [r, kg] of Object.entries(b.propellantUsed) as [ResourceId, number][]) {
-      propellant[r] = Math.max(0, (propellant[r] ?? 0) - kg);
+      propellant[r] = Math.max(0, (propellant[r] ?? 0) - kg * f);
     }
   });
   const stats = statsWith({ ...ship, propellant }, extraMass, reg);

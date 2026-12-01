@@ -15,20 +15,31 @@ import { computeTrajectory, segmentStart } from '../sim/trajectory';
 import { shipPointAt, type World } from '../sim/world';
 
 export type SpawnPreset =
-  'leo' | 'leo-lunar-plane' | 'low-lunar' | 'earth-escape' | 'to-the-moon' | 'suborbital';
+  | 'leo'
+  | 'leo-lunar-plane'
+  | 'low-lunar'
+  | 'earth-escape'
+  | 'to-the-moon'
+  | 'suborbital'
+  | 'heavy-tanker';
 /** Presets that depend on the time (the Moon's position), computed as a state at t. */
-export type ComputedPreset = 'to-the-moon' | 'leo-lunar-plane';
+export type ComputedPreset = 'to-the-moon' | 'leo-lunar-plane' | 'heavy-tanker';
 export const isComputedPreset = (p: SpawnPreset): p is ComputedPreset =>
-  p === 'to-the-moon' || p === 'leo-lunar-plane';
+  p === 'to-the-moon' || p === 'leo-lunar-plane' || p === 'heavy-tanker';
 
-export const SPAWN_PRESETS: readonly { id: SpawnPreset; name: string }[] = [
+/** A preset's orbit, and the design it sets, if any (S11-26 in planning/sprint-11.md). */
+export const SPAWN_PRESETS: readonly { id: SpawnPreset; name: string; designId?: DesignId }[] = [
   { id: 'leo', name: 'LEO (400 km)' },
   { id: 'leo-lunar-plane', name: 'LEO (lunar plane)' },
   { id: 'low-lunar', name: 'Low lunar orbit (100 km)' },
   { id: 'earth-escape', name: 'Earth escape' },
   { id: 'to-the-moon', name: 'To the Moon' },
   { id: 'suborbital', name: 'Suborbital' },
+  { id: 'heavy-tanker', name: 'Heavy Tanker (2200 km, lunar plane)', designId: 'heavy-tanker' },
 ];
+
+/** The Heavy Tanker preset's altitude, km (S11-26): high enough for its tools' long burns. */
+export const HEAVY_TANKER_ALTITUDE = 2200;
 
 /** An orbit as the spawn form's fields (S3-14). */
 export interface OrbitInput {
@@ -178,12 +189,16 @@ const LUNAR_PLANE_LEO_ALTITUDE = 200;
  * A 200 km circular Earth orbit in the Moon's orbit plane at t, moving the same way as the
  * Moon, starting under the Moon (S4-19): the parking orbit for a trans-lunar injection by hand.
  */
-function leoLunarPlane(sys: BodySystem, t: number): OrbitState {
+function leoLunarPlane(
+  sys: BodySystem,
+  t: number,
+  altitude = LUNAR_PLANE_LEO_ALTITUDE,
+): OrbitState {
   const earth = getBody(sys, 'earth');
   const m = bodyStateIn(sys, 'moon', 'earth', t);
   const h = normalize(cross(m.r, m.v));
   const rHat = normalize(m.r);
-  const r = earth.radius + LUNAR_PLANE_LEO_ALTITUDE;
+  const r = earth.radius + altitude;
   return {
     parentId: 'earth',
     t,
@@ -196,6 +211,9 @@ function leoLunarPlane(sys: BodySystem, t: number): OrbitState {
 export function presetOrbit(sys: BodySystem, preset: SpawnPreset, t: number): OrbitState {
   if (preset === 'to-the-moon') return toTheMoon(sys, t);
   if (preset === 'leo-lunar-plane') return leoLunarPlane(sys, t);
+  // The Heavy Tanker's (S11-26): circular in the Moon's plane at 2200 km, where a tool's 20-min
+  // departure to the Moon still corrects (S11-69).
+  if (preset === 'heavy-tanker') return leoLunarPlane(sys, t, HEAVY_TANKER_ALTITUDE);
   return orbitFromInput(sys, presetInput(sys, preset), t);
 }
 

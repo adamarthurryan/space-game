@@ -325,7 +325,10 @@ function createProbes() {
     elapsedVertices(id: string) {
       return sources.trajectories?.elapsedCounts.get(id) ?? [];
     },
-    /** The timeline strip: its span and box, each glyph's event and centre (S5-15), the ticks. */
+    /**
+     * The timeline strip: its span and box, each glyph's event and centre (S5-15), a burn's bar
+     * (S11-24), the ticks.
+     */
     timeline() {
       const strip = document.querySelector<HTMLElement>('[aria-label="Timeline strip"]');
       if (!strip) return null;
@@ -333,12 +336,29 @@ function createProbes() {
       const glyphs = Array.from(strip.querySelectorAll<HTMLElement>('[data-strip-glyph]')).map(
         (el) => {
           const r = el.getBoundingClientRect();
+          const centre = (e: Element | null) => {
+            if (!e) return null;
+            const b = e.getBoundingClientRect();
+            return b.left + b.width / 2;
+          };
+          // A burn drawn to scale (S11-24): its bar's edges, bookends and the node's ◆.
+          const bar =
+            el.dataset['burnBar'] === undefined
+              ? null
+              : {
+                  x0: r.left,
+                  x1: r.right,
+                  start: centre(el.querySelector('[data-bookend="start"]')),
+                  end: centre(el.querySelector('[data-bookend="end"]')),
+                  node: centre(el.querySelector('[data-node-glyph]')),
+                };
           return {
             kind: el.dataset['stripGlyph'],
             t: Number(el.dataset['t']),
             shipId: el.dataset['ship'],
             x: r.left + r.width / 2,
             y: r.top + r.height / 2,
+            bar,
           };
         },
       );

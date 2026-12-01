@@ -16,6 +16,7 @@ import { DockWithButton, TargetButton, TargetSection } from './TargetSection';
 import { Section, SubHeading } from '../layout/Section';
 import { Rows } from './Rows';
 import { shipStatus } from '../../sim/shipStatus';
+import { isBurning } from '../../sim/stack';
 import { useInspectorTime } from './useInspectorTime';
 import { eventLabelIn, shipDetails } from './shipDetails';
 
@@ -100,7 +101,12 @@ export function ShipInspector({ id }: { id: string }) {
     <section aria-label={`${d.name} details`}>
       <h3 className={styles['name']}>{d.name}</h3>
       <p className={styles['subtitle']}>
-        {d.designName} · {d.destroyed ? `destroyed: impacted ${d.destroyed.bodyName}` : d.status}
+        {d.designName} ·{' '}
+        {d.destroyed
+          ? `destroyed: impacted ${d.destroyed.bodyName}`
+          : isBurning(world, id)
+            ? 'burning'
+            : d.status}
       </p>
       {!d.destroyed && (
         <div className={styles['header']}>
@@ -173,7 +179,12 @@ export function ShipInspector({ id }: { id: string }) {
               ) : (
                 <ul className={styles['events']} aria-label="Upcoming events">
                   {d.events.map((e) => {
-                    const ev = upcoming.find((u) => u.t === e.t);
+                    const ev = upcoming.find(
+                      (u) =>
+                        u.t === e.t &&
+                        (u.kind === 'burn-end') === (e.kind === 'thrust-end') &&
+                        (u.kind === 'burn-start') === (e.kind === 'thrust-start'),
+                    );
                     const alarmed = alarmedAt.has(e.t);
                     return (
                       <li

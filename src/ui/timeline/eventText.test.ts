@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../gen/scenario';
 import type { UpcomingEvent } from '../../sim/upcoming';
-import { eventTooltip } from './eventText';
+import { burnLabel, eventTooltip } from './eventText';
 
 const { system } = createSandboxWorld();
 const ev = (kind: UpcomingEvent['kind'], extra: Partial<UpcomingEvent> = {}): UpcomingEvent => ({
@@ -29,5 +29,15 @@ describe('eventTooltip (S5-8)', () => {
       /^Earth SOI exit · /,
     );
     expect(eventTooltip(system, ev('impact', { bodyId: 'moon' }), 0)).toMatch(/^Moon impact · /);
+  });
+
+  it("labels a burn's ends with its duration at the start (S11-24)", () => {
+    const burn = { nodeNumber: 2, burnStart: 1000, burnEnd: 1250, dvApplied: 3.131 };
+    expect(eventTooltip(system, ev('burn-start', burn), 0)).toBe(
+      'Burn start · node 2 · 4 min · 2030-01-02 04:00:00 · in 1 d 4 h · Δv 3.13 km/s',
+    );
+    expect(eventTooltip(system, ev('burn-end', burn), 0)).toMatch(/^Burn end · node 2 · 2030-/);
+    expect(burnLabel('start', 1, 29.5)).toBe('Burn start · node 1 · 29 s');
+    expect(burnLabel('start', 1, 0)).toBe('Burn start · node 1');
   });
 });

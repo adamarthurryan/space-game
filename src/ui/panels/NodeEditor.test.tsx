@@ -6,8 +6,10 @@ import { presetOrbit } from '../../gen/sandboxShips';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { Inspector } from '../layout/Inspector';
-import { resetStores } from './testStores';
+import { refreshShip } from '../../sim/world';
+import { resetStores, runUntilBurning } from './testStores';
 import { burnStartOf } from '../timeline/testLunar';
+import { formatDuration } from '../format';
 
 beforeEach(resetStores);
 afterEach(cleanup);
@@ -73,9 +75,7 @@ describe('NodeEditor', () => {
     render(<Inspector />);
     const editor = screen.getByRole('region', { name: 'Node editor' });
     expect(field('Prograde').value).toBe('3141.4 m/s');
-    expect(within(editor).getByText('Burn duration').nextElementSibling?.textContent).toMatch(
-      /min/,
-    );
+    expect(within(editor).getByText('Duration').nextElementSibling?.textContent).toMatch(/min/);
     expect(screen.getByLabelText('Result').textContent).toMatch(/^Moon encounter, Pe \d+/);
   });
 
@@ -155,5 +155,79 @@ describe('NodeEditor', () => {
     w.clock.t = tStart - 30;
     fireEvent.click(screen.getByRole('button', { name: 'Warp to node' }));
     expect(screen.getByRole('alert').textContent).toBe('The burn starts in less than a minute');
+  });
+});
+
+describe('BurnSection (S11-25)', () => {
+  const burn = () => screen.getByRole('group', { name: 'Burn' });
+  const row = (label: string) => within(burn()).getByText(label).nextElementSibling!.textContent;
+
+  it("shows the burn's start, end and duration, from now", () => {
+    const { shipId, nodeId } = setUp();
+    const tStart = burnStartOf(shipId, nodeId);
+    render(<Inspector />);
+    expect(row('Burn start')).toMatch(/^in 5\d min \d+ s$/);
+    expect(row('Burn end')).toBe('in 1 h 1 min');
+    expect(row('Duration')).toMatch(/^4 min \d+ s$/);
+    expect(tStart).toBeLessThan(SMOKE_TLI.dt);
+    expect(within(burn()).queryByLabelText('Burn progress')).toBeNull();
+    expect(within(burn()).queryByRole('button', { name: 'Stop burn' })).toBeNull();
+    expect(screen.queryByText(/^Starts late/)).toBeNull();
+  });
+
+  it('follows the preview: inside the burn, its progress and the Δv left', () => {
+    const { shipId, nodeId } = setUp();
+    const tStart = burnStartOf(shipId, nodeId);
+    act(() => useView.getState().startPreview(SMOKE_TLI.dt, true));
+    render(<Inspector />);
+    expect(within(burn()).getByLabelText('Previewed').textContent).toMatch(/^PREVIEW · T\+1 h/);
+    expect(row('Burn start')).toBe(`${formatDuration(SMOKE_TLI.dt - tStart)} ago`);
+    const bar = within(burn()).getByLabelText('Burn progress') as HTMLProgressElement;
+    expect(bar.value).toBeGreaterThan(0.5);
+    expect(bar.value).toBeLessThan(0.7);
+    // Half the Δv is delivered at the node's time (S11-2).
+    expect(row('Δv left in burn')).toBe(`${(SMOKE_TLI.dv * 500).toFixed(1)} m/s`);
+    // Only a running burn can be stopped.
+    expect(within(burn()).queryByRole('button', { name: 'Stop burn' })).toBeNull();
+  });
+
+  it('while running: progress, Δv left and Stop burn, which stops it now', () => {
+    const { shipId } = setUp();
+    act(() => {
+      runUntilBurning(shipId);
+      useWorld.getState().world.clock.t += 60;
+    });
+    render(<Inspector />);
+    expect(within(burn()).getByLabelText('Burn progress')).toBeTruthy();
+    expect(row('Δv left in burn')).toMatch(/^\d+\.\d m\/s$/);
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(field('Prograde').disabled).toBe(true);
+    const fuel = useWorld.getState().world.ships[shipId]!.propellant;
+    fireEvent.click(within(burn()).getByRole('button', { name: 'Stop burn' }));
+    const ship = useWorld.getState().world.ships[shipId]!;
+    expect(ship.plan).toEqual([]);
+    expect(ship.burn).toBeNull();
+    expect(ship.propellant['oxygen']!).toBeLessThan(fuel['oxygen']!);
+    expect(useView.getState().selected).toEqual({ kind: 'ship', id: shipId });
+  });
+
+  it('says when a burn starts late (S11-11)', () => {
+    const { shipId, nodeId } = setUp();
+    // Past the rules, as a docking's extra mass would do: a second burn inside the first.
+    const w = useWorld.getState().world;
+    w.ships[shipId]!.plan.push({
+      id: 'node-9',
+      t: SMOKE_TLI.dt + 10,
+      enabled: true,
+      dv: { prograde: 0.1, normal: 0, radial: 0 },
+    });
+    act(() => {
+      refreshShip(w, shipId);
+      useWorld.getState().bumpVersion();
+      useView.getState().select({ kind: 'node', shipId, id: 'node-9' });
+    });
+    render(<Inspector />);
+    expect(screen.getByText('Starts late: overlaps the previous burn')).toBeTruthy();
+    expect(nodeId).toBe('node-1');
   });
 });
