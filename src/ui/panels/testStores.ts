@@ -14,9 +14,10 @@ export function resetStores(): void {
 
 /**
  * Spawns a ship on Kestrel's state with 0.5 m/s more radial speed (S9 tests): in rendezvous with
- * Kestrel now, and back within a metre of it every orbit, in rendezvous. Returns its ID.
+ * Kestrel now, and back within a metre of it every orbit, in rendezvous. Kestrel targets it unless
+ * `targeted` is false. Returns its ID.
  */
-export function spawnPartner(name = 'Wren'): string {
+export function spawnPartner(name = 'Wren', targeted = true): string {
   const s = useWorld.getState();
   const o = s.world.ships['ship-1']!.orbit;
   const rn = Math.hypot(o.r.x, o.r.y, o.r.z);
@@ -31,5 +32,7 @@ export function spawnPartner(name = 'Wren'): string {
     },
   });
   if (!r.ok) throw new Error(r.error);
+  // Only target pairs are searched (S10-30 in planning/sprint-10.md): Kestrel targets it.
+  if (targeted) s.setTarget('ship-1', { kind: 'ship', id: r.value });
   return r.value;
 }

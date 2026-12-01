@@ -49,6 +49,7 @@ import {
 import { createShip, type OrbitState, type Ship, type ShipId } from '../sim/ship';
 import {
   isMinorBody,
+  isTargetObject,
   proxName,
   refreshProximity,
   rendezvousAt,
@@ -700,13 +701,17 @@ function dockRefusal(world: World, shipId: ShipId, ref: ProxRef): string | null 
 }
 
 /**
- * Docks the ship with `withRef` now (S9-1): a ship (of another stack) or a minor body, while the
- * two are in rendezvous. The UI passes the active ship.
+ * Docks the ship with `withRef` now (S9-1): its target, a ship (of another stack) or a minor
+ * body, while the two are in rendezvous (S10-30: only target pairs are searched). The UI passes
+ * the active ship.
  */
 export function dockWith(world: World, shipId: ShipId, withRef: ProxRef): ActionResult {
   const error = dockRefusal(world, shipId, withRef);
   if (error) return fail(error);
   const now = world.clock.t;
+  if (!isTargetObject(world, shipId, withRef)) {
+    return fail(`${proxName(world, withRef)} is not ${world.ships[shipId]!.name}'s target`);
+  }
   if (!rendezvousAt(world, { kind: 'ship', id: shipId }, withRef, now)) {
     return fail(
       `${world.ships[shipId]!.name} is not in rendezvous with ${proxName(world, withRef)}`,

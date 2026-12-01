@@ -25,9 +25,12 @@ const ship = (id: string) => ({ kind: 'ship', id }) as const;
 const rock = { kind: 'body', id: 'rock' } as const;
 const err = (r: { ok: boolean; error?: string }) => (r.ok ? null : r.error);
 
-/** ship-1 and ship-2 on the same path (in rendezvous), ship-3 far off. */
-const threeShips = (): World =>
-  alarmWorld([{ orbit: leo }, { orbit: leo }, { orbit: circular(20_000) }]);
+/** ship-1 and ship-2 on the same path, ship-3 far off; ship-1 targets ship-2 (in rendezvous). */
+function threeShips(): World {
+  const w = alarmWorld([{ orbit: leo }, { orbit: leo }, { orbit: circular(20_000) }]);
+  setTarget(w, 'ship-1', ship('ship-2'));
+  return w;
+}
 
 describe('dockWith (S9-1)', () => {
   it('docks two ships in rendezvous, now', () => {
@@ -38,9 +41,13 @@ describe('dockWith (S9-1)', () => {
     expect(w.ships['ship-1']!.orbit.t).toBe(500);
   });
 
-  it('refuses out of rendezvous, a destroyed ship, a member, and its own stack', () => {
+  it('refuses what is not the target, out of rendezvous, a destroyed ship, a member, and its own stack', () => {
     const w = threeShips();
+    // Only the target (S10-30), even on the same path.
+    expect(err(dockWith(w, 'ship-2', ship('ship-1')))).toBe("S1 is not S2's target");
+    setTarget(w, 'ship-1', ship('ship-3'));
     expect(err(dockWith(w, 'ship-1', ship('ship-3')))).toBe('S1 is not in rendezvous with S3');
+    setTarget(w, 'ship-1', ship('ship-2'));
     expect(err(dockWith(w, 'ship-1', ship('ship-1')))).toBe("S1 is in S1's stack");
     expect(err(dockWith(w, 'ship-9', ship('ship-1')))).toBe('Unknown ship: ship-9');
     expect(err(dockWith(w, 'ship-1', { kind: 'body', id: 'moon' }))).toBe(
@@ -62,11 +69,13 @@ describe('dockWith (S9-1)', () => {
       r: vec3(r.r.x + ROCK_RADIUS + 0.2, r.r.y, r.r.z),
       v: { ...r.v },
     });
+    setTarget(w, id, rock);
     expect(dockWith(w, id, rock).ok).toBe(true);
     expect(w.ships[id]!.status).toBe('anchored');
     expect(err(dockWith(w, id, rock))).toBe('S1 is anchored to Rock: undock first');
-    // An anchored root and its body never pair: the pair from before is gone, as after a rebuild
-    // (sprint 10, step 3).
+    // Docking cleared the target, and an anchored root and its body never pair: the pair from
+    // before is gone, as after a rebuild (sprint 10, step 3).
+    expect(w.ships[id]!.target).toBeNull();
     expect(pairOf(w, ship(id), rock)).toBeNull();
     expect(w.derived.proximity.pairs).toEqual({});
   });
@@ -75,6 +84,7 @@ describe('dockWith (S9-1)', () => {
 describe('setDockArmed (S9-6)', () => {
   it('needs a ship or minor-body target', () => {
     const w = threeShips();
+    setTarget(w, 'ship-1', null);
     expect(err(setDockArmed(w, 'ship-1', true))).toBe('S1 has no target');
     setTarget(w, 'ship-1', { kind: 'body', id: 'moon' });
     expect(err(setDockArmed(w, 'ship-1', true))).toBe(
@@ -123,6 +133,8 @@ describe('undockShip (S9-13)', () => {
     w.clock.t = 1000;
     expect(undockShip(w, 'ship-2').ok).toBe(true);
     expect(w.ships['ship-2']!.status).toBe('coasting');
+    // Its target is the root it left (S10-30).
+    expect(w.ships['ship-2']!.target).toEqual(ship('ship-1'));
     expect(rendezvousAt(w, ship('ship-1'), ship('ship-2'), 1000)).not.toBeNull();
     // Dock is offered again.
     expect(dockWith(w, 'ship-2', ship('ship-1')).ok).toBe(true);
@@ -141,6 +153,7 @@ describe('undockShip (S9-13)', () => {
 describe('alarms on the new event types (S9-8)', () => {
   it('sets an alarm on an upcoming rendezvous, naming the other object', () => {
     const w = alarmWorld([{ orbit: circular(7000) }, { orbit: circular(7000.2, 0.003) }]);
+    setTarget(w, 'ship-1', ship('ship-2'));
     const e = upcomingEvents(w, 'ship-1').events.find((x) => x.kind === 'rendezvous')!;
     expect(e).toBeDefined();
     const r = setAlarmForEvent(w, e, 60);

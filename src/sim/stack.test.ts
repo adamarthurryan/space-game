@@ -15,7 +15,7 @@ import {
 } from './alarmTestKit';
 import { addAlarm } from './alarms';
 import { bodyLocalState } from './body';
-import { pairOf, rendezvousAt, rendezvousWith, type ProxRef } from './proximity';
+import { pairOf, rendezvousAt, rendezvousTarget, type ProxRef } from './proximity';
 import { burnPropellant, planBudget } from './maneuver';
 import { shipStats, type ShipId } from './ship';
 import {
@@ -404,7 +404,9 @@ describe('undock (S9-13, test 12)', () => {
     expect(pair.rendezvous[0]!.tStart).toBe(1000);
     expect(pair.rendezvous[0]!.startsInside).toBe(true);
     expect(pair.rendezvous[0]!.tEnd).toBeCloseTo(8000, 6);
-    expect(rendezvousWith(w, 'ship-2', 1000)).toEqual([shipRef('ship-1')]);
+    // Its target is the root it left (S10-30), so the pair is searched and Dock stays offered.
+    expect(s2.target).toEqual(shipRef('ship-1'));
+    expect(rendezvousTarget(w, 'ship-2', 1000)).toEqual(shipRef('ship-1'));
   });
 
   it('identical paths stay in rendezvous over the whole span; a burn ends it at its time', () => {
@@ -439,6 +441,8 @@ describe('undock (S9-13, test 12)', () => {
     expect(stackMembers(w, 'ship-3').map((s) => s.id)).toEqual(['ship-2', 'ship-3']);
     expect(s2.orbit).toEqual(s1.orbit);
     expect(stackStats(w, 'ship-2').members).toBe(1);
+    // The root that left targets the new root (S10-30).
+    expect(s1.target).toEqual(shipRef('ship-2'));
     expect(rendezvousAt(w, shipRef('ship-1'), shipRef('ship-2'), 1000)).not.toBeNull();
   });
 });
@@ -492,7 +496,8 @@ describe('anchoring (S9-14, test 13)', () => {
     expect(s.orbit.r).toEqual(body.r);
     expect(s.orbit.v).toEqual(body.v);
     expect(rendezvousAt(w, shipRef(id), rockRef, 2000)).not.toBeNull();
-    expect(rendezvousWith(w, id, 2000)).toEqual([rockRef]);
+    expect(s.target).toEqual(rockRef);
+    expect(rendezvousTarget(w, id, 2000)).toEqual(rockRef);
   });
 
   it('a member undocking from an anchored stack leaves it anchored', () => {
@@ -504,8 +509,10 @@ describe('anchoring (S9-14, test 13)', () => {
     undock(w, m, 0);
     expect(w.ships[id]!.status).toBe('anchored');
     expect(w.ships[m]!.status).toBe('coasting');
+    expect(w.ships[m]!.target).toEqual(shipRef(id));
     expect(rendezvousAt(w, shipRef(m), shipRef(id), 0)).not.toBeNull();
-    expect(rendezvousAt(w, shipRef(m), rockRef, 0)).not.toBeNull();
+    // Only target pairs are searched (S10-30): the rock isn't m's target.
+    expect(rendezvousAt(w, shipRef(m), rockRef, 0)).toBeNull();
   });
 
   it('docking into an anchored stack keeps it anchored, under the new root', () => {

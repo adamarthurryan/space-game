@@ -253,17 +253,12 @@ export function separationIntervals(
   return out;
 }
 
-/** Whether two radial bands [lo, hi] come within `margin` of each other. */
-export function bandsOverlap(a: [number, number], b: [number, number], margin: number): boolean {
-  return a[0] - margin <= b[1] && b[0] - margin <= a[1];
-}
-
-// ---- The orbit filter (S10-20 in planning/sprint-10.md) ---------------------------------------
+// ---- The belt filter (S10-20 in planning/sprint-10.md) ----------------------------------------
 
 type V3 = { x: number; y: number; z: number };
 
 /**
- * An arc of a conic, for the orbit filter. An ellipse is parametrised by the eccentric anomaly E,
+ * An arc of a conic, for the belt filter of trajectory SOI entries. An ellipse is parametrised by the eccentric anomaly E,
  * position = a(cos E − e)·P + b sin E·Q; a hyperbola by the hyperbolic anomaly H, position =
  * a(e − cosh H)·P + b sinh H·Q (a = |semi-major axis|, b = a√|1 − e²|). The arc covers anomalies
  * [lo, hi]: the whole ellipse, or the part of a hyperbola flown in a window.
@@ -352,9 +347,9 @@ export function orbitHyperbolaArc(mu: number, from: StateVector, to: StateVector
   };
 }
 
-/** Cells looked at before the filter gives up and lets the pair through (it never wrongly cuts). */
+/** Pieces looked at before the filter gives up and lets the arc through (it never wrongly cuts). */
 const ORBIT_FILTER_MAX_CELLS = 4096;
-/** The anomaly arcs each orbit starts cut into. */
+/** The anomaly arcs an orbit starts cut into. */
 const ORBIT_FILTER_ARCS = 8;
 
 /** The range of cos E over [c − w, c + w]. */
@@ -431,102 +426,11 @@ function pieceOf(o: OrbitArc, c: number, w: number, out: Piece): Piece {
   return out;
 }
 
-/** The distance between the chords of two pieces (segment to segment). */
-function chordDistance(p: Piece, q: Piece): number {
-  const ux = p.x1 - p.x0;
-  const uy = p.y1 - p.y0;
-  const uz = p.z1 - p.z0;
-  const vx = q.x1 - q.x0;
-  const vy = q.y1 - q.y0;
-  const vz = q.z1 - q.z0;
-  const wx = p.x0 - q.x0;
-  const wy = p.y0 - q.y0;
-  const wz = p.z0 - q.z0;
-  const a = ux * ux + uy * uy + uz * uz;
-  const b = ux * vx + uy * vy + uz * vz;
-  const c = vx * vx + vy * vy + vz * vz;
-  const d = ux * wx + uy * wy + uz * wz;
-  const e = vx * wx + vy * wy + vz * wz;
-  const den = a * c - b * b;
-  // The closest points' parameters on each segment, clamped (the usual segment–segment method).
-  let s = den > 1e-12 * a * c ? (b * e - c * d) / den : 0;
-  s = Math.min(1, Math.max(0, s));
-  let t = c > 0 ? (b * s + e) / c : 0;
-  if (t < 0) {
-    t = 0;
-    s = a > 0 ? Math.min(1, Math.max(0, -d / a)) : 0;
-  } else if (t > 1) {
-    t = 1;
-    s = a > 0 ? Math.min(1, Math.max(0, (b - d) / a)) : 0;
-  }
-  return Math.hypot(wx + s * ux - t * vx, wy + s * uy - t * vy, wz + s * uz - t * vz);
-}
-
 /** The distance of a piece's chord from the plane through the centre with unit normal n. */
 function planeDistance(p: Piece, n: V3): number {
   const h0 = p.x0 * n.x + p.y0 * n.y + p.z0 * n.z;
   const h1 = p.x1 * n.x + p.y1 * n.y + p.z1 * n.z;
   return h0 > 0 === h1 > 0 ? Math.min(Math.abs(h0), Math.abs(h1)) : 0;
-}
-
-/** The unit normal of the arc's plane, P × Q. */
-function planeNormal(o: OrbitArc): V3 {
-  return {
-    x: o.P.y * o.Q.z - o.P.z * o.Q.y,
-    y: o.P.z * o.Q.x - o.P.x * o.Q.z,
-    z: o.P.x * o.Q.y - o.P.y * o.Q.x,
-  };
-}
-
-/**
- * Whether two conic arcs about one centre may come within `limit` km of each other anywhere
- * along them: a conservative test of their minimum distance, so false only if they never do
- * (S10-20). Branch and bound over pairs of anomaly pieces, each pair cut when one of three lower
- * bounds on its distance is over the limit: the distance between the pieces' chords less both
- * sagittas; the gap between their radius ranges; and each piece's distance from the other
- * orbit's plane (through the centre). A pair whose chords' ends come within the limit can meet.
- * Undecided pairs are halved, the one with the larger sagitta first; past ORBIT_FILTER_MAX_CELLS
- * cells the answer is true.
- */
-export function orbitsMayMeet(o1: OrbitArc, o2: OrbitArc, limit: number): boolean {
-  const n1 = planeNormal(o1);
-  const n2 = planeNormal(o2);
-  // Cells as flat numbers: [centre₁, half-width₁, centre₂, half-width₂] per cell.
-  const stack: number[] = [];
-  const w1 = (o1.hi - o1.lo) / (2 * ORBIT_FILTER_ARCS);
-  const w2 = (o2.hi - o2.lo) / (2 * ORBIT_FILTER_ARCS);
-  for (let i = 0; i < ORBIT_FILTER_ARCS; i++) {
-    for (let j = 0; j < ORBIT_FILTER_ARCS; j++) {
-      stack.push(o1.lo + (2 * i + 1) * w1, w1, o2.lo + (2 * j + 1) * w2, w2);
-    }
-  }
-  const p = newPiece();
-  const q = newPiece();
-  let cells = 0;
-  while (stack.length > 0) {
-    const h2 = stack.pop()!;
-    const c2 = stack.pop()!;
-    const h1 = stack.pop()!;
-    const c1 = stack.pop()!;
-    if (++cells > ORBIT_FILTER_MAX_CELLS) return true;
-    pieceOf(o1, c1, h1, p);
-    pieceOf(o2, c2, h2, q);
-    if (q.rMin - p.rMax > limit || p.rMin - q.rMax > limit) continue;
-    if (planeDistance(q, n1) - q.sag > limit) continue;
-    if (planeDistance(p, n2) - p.sag > limit) continue;
-    const d = chordDistance(p, q);
-    if (d - p.sag - q.sag > limit) continue;
-    // Points on both arcs within the limit: the chords' ends.
-    if (Math.hypot(p.x0 - q.x0, p.y0 - q.y0, p.z0 - q.z0) <= limit) return true;
-    if (p.sag >= q.sag) {
-      const w = h1 / 2;
-      stack.push(c1 - w, w, c2, h2, c1 + w, w, c2, h2);
-    } else {
-      const w = h2 / 2;
-      stack.push(c1, h1, c2 - w, w, c1, h1, c2 + w, w);
-    }
-  }
-  return false;
 }
 
 /**
@@ -547,7 +451,7 @@ export function beltOf(a: number, e: number, i: number, normal: V3): OrbitBelt {
 
 /**
  * Whether the arc may come within `margin` km of the belt: false only if it never does (S10-20).
- * Branch and bound over the arc's pieces, as `orbitsMayMeet`: a piece is cut when its radius
+ * Branch and bound over the arc's pieces: a piece is cut when its radius
  * range misses the belt's by more than the margin, or its chord is further than halfHeight +
  * margin + its sagitta from the belt's plane; past ORBIT_FILTER_MAX_CELLS pieces, true.
  */

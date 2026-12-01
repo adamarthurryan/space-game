@@ -31,8 +31,9 @@ export type AlarmScope =
 
 /**
  * What an event-type trigger matches (S6-13); 'soi-change' is an entry or an exit. 'approach' is
- * the target's closest approach, 'rendezvous' a rendezvous start with any object (or `withRef`),
- * and 'dock' an armed docking (S9-8 in planning/sprint-9.md).
+ * the target's closest approach, 'rendezvous' a rendezvous start of one of the ship's target pairs
+ * (with its target or a ship targeting it, S10-30 in planning/sprint-10.md; or only with
+ * `withRef`), and 'dock' an armed docking (S9-8 in planning/sprint-9.md).
  */
 export type AlarmEventType =
   'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact' | 'approach' | 'rendezvous' | 'dock';

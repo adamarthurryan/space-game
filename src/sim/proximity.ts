@@ -1,16 +1,21 @@
 /**
- * Proximity (decisions S9-3 to S9-5, S9-7 and S9-9 in planning/sprint-9.md): the pairs of objects
- * that can meet, their rendezvous intervals over a limited span, and the closest-approach lists
- * of ships targeting a ship or a minor body.
+ * Proximity (decisions S9-3 to S9-5, S9-7 and S9-9 in planning/sprint-9.md, and S10-30 in
+ * planning/sprint-10.md): the rendezvous intervals of each ship with its target over a limited
+ * span, and the closest-approach lists of ships targeting a ship or a minor body.
  *
  * The objects are **stack roots** and **minor bodies**. A coasting root has its trajectory's
  * segments as windows; a minor body has one window around its parent covering all time, and so
- * has an anchored root, which rides its body (S9-14) and is measured from the body's surface. A
- * pair has at least one coasting ship: two bodies, or an anchored root and a body, never pair.
+ * has an anchored root, which rides its body (S9-14) and is measured from the body's surface.
+ *
+ * **Target only** (S10-30): a pair is searched only when a ship targets the other object, through
+ * the stack roots on both sides (a docked member's target pairs its root). So there is one pair
+ * per ship target at most, whichever side targets. A pair has at least one coasting ship: two
+ * bodies, or an anchored root and a body, never pair. Undocking sets the undocking ship's target
+ * to what it left (`sim/stack.ts`), so the two keep their pair and stay in rendezvous.
  *
  * A pair is searched over each window where both are around the same parent (the intersection
- * of their windows), cheapest first (S9-4): the radial band filter, then the sieve of
- * `orbital/approach.ts` on the states subtracted in that parent's frame, then Brent.
+ * of their windows): the sieve of `orbital/approach.ts` on the states subtracted in that parent's
+ * frame, with every minimum refined by Brent (the approach list wants them all, S9-9).
  *
  * The search is **grid-anchored** (S10-11 in planning/sprint-10.md), so its results don't depend
  * on when it ran: a window's sieve samples sit at `t0 + k·h` from the window's own start (the
@@ -23,7 +28,7 @@
  *
  * The results are derived data in `world.derived.proximity` and `world.derived.approaches`,
  * rebuilt by `rebuildProximity` and kept up to date by `refreshProximity` (from
- * `refreshShipDerived`), `refreshApproaches` (on a target change) and `searchExpiredPairs` (the
+ * `refreshShipDerived`), `refreshApproaches` (on a target change, adding and dropping pairs) and `searchExpiredPairs` (the
  * horizon event's handler). Each of them then re-queues the armed ships' `dock` events (S9-6,
  * S9-7) and re-schedules the alarms of every ship whose rendezvous or approach list changed, or
  * that is armed (S9-8): their occurrences come from `upcomingEvents`.
@@ -34,17 +39,12 @@ import { scheduleShipAlarms } from './alarms';
 import { elementsFromState, periapsis, type StateVector } from '../orbital/elements';
 import { ellipticPropagator } from '../orbital/propagate';
 import {
-  bandsOverlap,
   closestApproaches,
-  orbitEllipse,
-  orbitHyperbolaArc,
-  orbitsMayMeet,
   separationIntervals,
   type Approach,
-  type OrbitArc,
   type RelativeStateFn,
 } from '../orbital/approach';
-import { bodyLocalState, getBody, soiRadiusOf, type BodyId, type BodySystem } from './body';
+import { bodyLocalState, getBody, type BodyId, type BodySystem } from './body';
 import type { ShipId } from './ship';
 import { isAlive, isFlying, stackRoot } from './stack';
 import { assertNever, segmentStateAt, type Segment } from './trajectory';
@@ -61,8 +61,6 @@ export const RENDEZVOUS_SPEED = 0.002;
 export const APPROACH_SAMPLES_PER_ORBIT = 36;
 /** Sieve steps per block: a window's spans are fixed blocks of this many steps (S9-5, S10-11). */
 export const APPROACH_MAX_STEPS = 2048;
-/** The orbit filter's margin, as a fraction of the two windows' largest radii (S10-20). */
-const ORBIT_FILTER_MARGIN = 1e-10;
 /** The `proximity-horizon` and `dock` events' rank: after alarms (−1) and ship events (0). */
 export const PROXIMITY_RANK = 1;
 
@@ -90,63 +88,29 @@ export interface PairResult {
   searchedFrom: number;
   searchedTo: number;
   rendezvous: Rendezvous[];
-  /**
-   * The local minima of the separation (from the surface for a body, clamped at 0). Every
-   * minimum when `full`, else only those the sieve didn't cut (S9-4).
-   */
+  /** Every local minimum of the separation (from the surface for a body, clamped at 0), S9-9. */
   minima: ApproachInfo[];
-  /** Searched with every minimum refined, for an approach list (S9-9). */
-  full: boolean;
   /** The block end that cut the span short, else null: the pair's horizon (S9-5, S10-11). */
   horizon: number | null;
 }
 
 export interface ProximityStats {
-  /** Pair searches (a pair whose windows all fail the band filter counts too). */
+  /** Pair searches. */
   pairSearches: number;
   /** Windows sieved. */
   searched: number;
-  /** Windows the band filter dropped. */
-  bandSkipped: number;
-  /** Windows the orbit filter dropped: the two orbits never come within range (S10-20). */
-  orbitSkipped: number;
 }
 
 export interface ProximityState {
-  /** By pair key; only pairs with a window that passed the band filter. */
+  /** By pair key; only target pairs (S10-30) with a window around one parent. */
   pairs: Record<string, PairResult>;
   /** The earliest pair horizon; null if none (null, not Infinity, keeps the world JSON-safe). */
   nextHorizon: number | null;
   stats: ProximityStats;
-  /**
-   * The pair keys of each object (by `proxKey`), built on demand by `pairsOf` and cleared when a
-   * pair is added or removed (S10-20 in planning/sprint-10.md): a ship's own pairs without a scan
-   * of every pair.
-   */
-  byObject: Record<string, string[]> | null;
 }
 
 export function emptyProximity(): ProximityState {
-  return {
-    pairs: {},
-    nextHorizon: null,
-    stats: { pairSearches: 0, searched: 0, bandSkipped: 0, orbitSkipped: 0 },
-    byObject: null,
-  };
-}
-
-/** The object's pairs, in pair-key insertion order (the order of `pairs`). */
-function pairsOf(world: World, ref: ProxRef): PairResult[] {
-  const prox = world.derived.proximity;
-  if (!prox.byObject) {
-    const index: Record<string, string[]> = {};
-    for (const [k, p] of Object.entries(prox.pairs)) {
-      (index[proxKey(p.a)] ??= []).push(k);
-      (index[proxKey(p.b)] ??= []).push(k);
-    }
-    prox.byObject = index;
-  }
-  return (prox.byObject[proxKey(ref)] ?? []).map((k) => prox.pairs[k]!);
+  return { pairs: {}, nextHorizon: null, stats: { pairSearches: 0, searched: 0 } };
 }
 
 export const proxKey = (r: ProxRef): string => `${r.kind}:${r.id}`;
@@ -164,15 +128,8 @@ interface TrackWindow {
   parentId: BodyId;
   t0: number;
   t1: number;
-  /** [r_p, min(r_a, R_soi)], km. */
-  band: [number, number];
   /** The orbit's period, or 2π·r_p/v_p for a hyperbola, s. */
   period: number;
-  /**
-   * What the window flies along, for the orbit filter (S10-20): the whole ellipse of a closed
-   * orbit, or a hyperbola's arc between the window's ends; null when unknown (a changing orbit).
-   */
-  arc: OrbitArc | null;
   state: (t: number, out: StateVector) => StateVector;
 }
 
@@ -226,7 +183,6 @@ function buildSegmentWindow(sys: BodySystem, seg: Segment): TrackWindow {
       const el = elementsFromState(mu, { r: seg.r0, v: seg.v0 });
       const fast = ellipticPropagator(mu, { r: seg.r0, v: seg.v0 });
       const rp = periapsis(el);
-      const ra = el.e < 1 ? el.p / (1 - el.e) : Infinity;
       const a = el.p / (1 - el.e * el.e);
       const period =
         el.e < 1
@@ -236,14 +192,7 @@ function buildSegmentWindow(sys: BodySystem, seg: Segment): TrackWindow {
         parentId: seg.parentId,
         t0: seg.tStart,
         t1: seg.tEnd,
-        band: [rp, Math.min(ra, soiRadiusOf(parent))],
         period,
-        arc:
-          el.e < 1
-            ? orbitEllipse(mu, { r: seg.r0, v: seg.v0 })
-            : Number.isFinite(seg.tEnd)
-              ? orbitHyperbolaArc(mu, { r: seg.r0, v: seg.v0 }, segmentStateAt(sys, seg, seg.tEnd))
-              : null,
         // A closed segment is sampled with the faster propagator (S10-20).
         state: fast
           ? (t, out) => fast(t - seg.tStart, out)
@@ -269,18 +218,11 @@ function bodyWindow(sys: BodySystem, bodyId: BodyId): TrackWindow | null {
 function buildBodyWindow(sys: BodySystem, bodyId: BodyId): TrackWindow | null {
   const b = getBody(sys, bodyId);
   if (!b.orbit || b.parentId === null) return null;
-  const { a, e, meanMotion, rates } = b.orbit;
-  // Fixed elements: the orbit's ellipse, about μ = n²a³ as the mean elements place it.
-  const fixed = !rates || !Object.values(rates).some((x) => x !== undefined && x !== 0);
   return {
     parentId: b.parentId,
     t0: -Infinity,
     t1: Infinity,
-    band: [a * (1 - e), a * (1 + e)],
-    period: (2 * Math.PI) / meanMotion,
-    arc: fixed
-      ? orbitEllipse(meanMotion * meanMotion * a ** 3, bodyLocalState(sys, bodyId, 0))
-      : null,
+    period: (2 * Math.PI) / b.orbit.meanMotion,
     state: (t, out) => copyState(bodyLocalState(sys, bodyId, t), out),
   };
 }
@@ -330,20 +272,6 @@ function trackOf(world: World, ref: ProxRef): Track | null {
   return ref.kind === 'ship' ? shipTrack(world, ref.id) : bodyTrack(world.system, ref.id);
 }
 
-/** Every object: stack roots in ship order, then minor bodies in ID order. */
-function allTracks(world: World): Track[] {
-  const out: Track[] = [];
-  for (const id of Object.keys(world.ships)) {
-    const t = shipTrack(world, id);
-    if (t) out.push(t);
-  }
-  for (const id of Object.keys(world.system.bodies).sort()) {
-    const t = bodyTrack(world.system, id);
-    if (t) out.push(t);
-  }
-  return out;
-}
-
 /**
  * Whether two objects can pair: one of them flies. So two bodies never pair, nor an anchored root
  * and a body (its own included).
@@ -366,7 +294,7 @@ interface SearchOut {
   minima: ApproachInfo[];
   searchedTo: number;
   horizon: number | null;
-  /** At least one window passed the band filter. */
+  /** At least one window was around one parent after `from`. */
   any: boolean;
 }
 
@@ -412,18 +340,10 @@ export function blockAt(t0: number, h: number, from: number): { start: number; e
 }
 
 /**
- * Searches the pair from `from` (S9-4, S9-5, S10-11): band filter, sieve, Brent, rendezvous
+ * Searches the pair from `from` (S9-4, S9-5, S10-11): sieve, Brent on every minimum, rendezvous
  * intervals, over the block holding `from` in each window, keeping what is at or after `from`.
- * `full` refines every minimum and skips the band filter (for an approach list); otherwise only
- * the minima that may be in range are refined.
  */
-function searchTracks(
-  x: Track,
-  y: Track,
-  from: number,
-  full: boolean,
-  stats: ProximityStats | null,
-): SearchOut {
+function searchTracks(x: Track, y: Track, from: number, stats: ProximityStats | null): SearchOut {
   const surface = x.surface + y.surface;
   const limit = RENDEZVOUS_RANGE + surface;
   const rendezvous: Rendezvous[] = [];
@@ -434,25 +354,6 @@ function searchTracks(
   const sx = newState();
   const sy = newState();
   for (const { wx, wy, t0: w0, t1: tEnd } of commonWindows(x, y, from)) {
-    // An approach list wants every minimum, in range or not (S9-9): no band filter then.
-    if (!full && !bandsOverlap(wx.band, wy.band, limit)) {
-      if (stats) stats.bandSkipped++;
-      searchedTo = tEnd;
-      continue;
-    }
-    // Then the orbit filter (S10-20): two paths that never come within range can't hold a
-    // rendezvous, and only a full search lists the minima out of range. The margin covers the
-    // rounding between the conics and the propagated states.
-    if (
-      !full &&
-      wx.arc &&
-      wy.arc &&
-      !orbitsMayMeet(wx.arc, wy.arc, limit + ORBIT_FILTER_MARGIN * (wx.band[1] + wy.band[1]))
-    ) {
-      if (stats) stats.orbitSkipped++;
-      searchedTo = tEnd;
-      continue;
-    }
     any = true;
     if (stats) stats.searched++;
     const step = Math.min(wx.period, wy.period) / APPROACH_SAMPLES_PER_ORBIT;
@@ -476,9 +377,10 @@ function searchTracks(
       out.v.z = sy.v.z - sx.v.z;
       return out;
     };
-    const found = closestApproaches(rel, { t0, t1, step, cutoff: full ? Infinity : limit });
+    // Every minimum, in range or not: the approach list wants them all (S9-9).
+    const found = closestApproaches(rel, { t0, t1, step, cutoff: Infinity });
     // No interval unless a minimum or an end of the window is in range (the separation is
-    // monotonic from each end to the nearest listed or cut minimum, and cut ones are out of range).
+    // monotonic from each end to the nearest minimum).
     const scratch = newState();
     const sep = (t: number) => {
       const r = rel(t, scratch).r;
@@ -547,26 +449,33 @@ export function targetObject(world: World, shipId: ShipId): ProxRef | null {
   }
 }
 
-/** The pair keys some ship's approach list needs (searched in full). */
-function wantedFull(world: World): Set<string> {
-  const out = new Set<string>();
+/**
+ * The pairs wanted now (S10-30): each alive ship's stack root with its target object, by pair
+ * key, in ship order. A ship targeting its own stack wants none. Two ships targeting each other
+ * share one pair.
+ */
+function wantedPairs(world: World): Map<string, { a: ProxRef; b: ProxRef }> {
+  const out = new Map<string, { a: ProxRef; b: ProxRef }>();
   for (const id of Object.keys(world.ships)) {
+    if (!isAlive(world.ships[id]!)) continue;
     const own = rootRef(world, id);
     const t = targetObject(world, id);
-    if (own && t && proxKey(own) !== proxKey(t)) out.add(pairKeyOf(own, t).key);
+    if (!own || !t || proxKey(own) === proxKey(t)) continue;
+    const { key, a, b } = pairKeyOf(own, t);
+    if (!out.has(key)) out.set(key, { a, b });
   }
   return out;
 }
 
 /**
- * Brings the pair up to date: searches it again if a version changed, it lacks the minima an
- * approach list needs, or `force`. Returns whether it searched.
+ * Brings the pair up to date: searches it again if a version changed, it is new, or `force`.
+ * Returns whether it searched. A new or dropped pair notes both its objects in `touched`, as
+ * does a change in its rendezvous.
  */
 function updatePair(
   world: World,
   x: Track,
   y: Track,
-  needFull: boolean,
   force: boolean,
   touched: Set<string>,
 ): boolean {
@@ -582,23 +491,19 @@ function updatePair(
   const [ta, tb] = proxKey(a) === proxKey(x.ref) ? [x, y] : [y, x];
   const version = `${ta.version}|${tb.version}`;
   const old = prox.pairs[key];
-  if (!force && old && old.version === version && (old.full || !needFull)) return false;
+  if (!force && old && old.version === version) return false;
   if (!force && !old && !shareParent(x, y)) return false;
   const now = world.clock.t;
   prox.stats.pairSearches++;
-  const out = searchTracks(ta, tb, now, needFull, prox.stats);
-  if (!sameRendezvous(old?.rendezvous ?? [], out.rendezvous)) {
+  const out = searchTracks(ta, tb, now, prox.stats);
+  if (!old || !sameRendezvous(old.rendezvous, out.rendezvous)) {
     touched.add(proxKey(a));
     touched.add(proxKey(b));
   }
   if (!out.any && out.horizon === null) {
-    if (old) {
-      delete prox.pairs[key];
-      prox.byObject = null;
-    }
+    if (old) delete prox.pairs[key];
     return true;
   }
-  if (!old) prox.byObject = null;
   prox.pairs[key] = {
     pairKey: key,
     a: { ...a },
@@ -608,7 +513,6 @@ function updatePair(
     searchedTo: out.searchedTo,
     rendezvous: out.rendezvous,
     minima: out.minima,
-    full: needFull,
     horizon: out.horizon,
   };
   return true;
@@ -624,16 +528,32 @@ function sameRendezvous(x: readonly Rendezvous[], y: readonly Rendezvous[]): boo
   return true;
 }
 
-/** Deletes a pair, noting its objects if it had rendezvous. */
+/** Deletes a pair, noting both its objects. */
 function dropPair(world: World, key: string, touched: Set<string>): void {
   const p = world.derived.proximity.pairs[key];
   if (!p) return;
-  if (p.rendezvous.length > 0) {
-    touched.add(proxKey(p.a));
-    touched.add(proxKey(p.b));
-  }
+  touched.add(proxKey(p.a));
+  touched.add(proxKey(p.b));
   delete world.derived.proximity.pairs[key];
-  world.derived.proximity.byObject = null;
+}
+
+/**
+ * Brings the set of pairs in line with the targets (S10-30): drops every pair no ship targets any
+ * more (or whose objects are gone), and searches the wanted pairs that are new or whose versions
+ * changed. With `involving` (a `proxKey`), only the wanted pairs with that object are searched;
+ * the drops are always checked, as there is at most one pair per ship.
+ */
+function syncPairs(world: World, touched: Set<string>, involving: string | null): void {
+  const prox = world.derived.proximity;
+  const wanted = wantedPairs(world);
+  for (const k of Object.keys(prox.pairs)) if (!wanted.has(k)) dropPair(world, k, touched);
+  for (const [k, { a, b }] of wanted) {
+    if (involving !== null && proxKey(a) !== involving && proxKey(b) !== involving) continue;
+    const x = trackOf(world, a);
+    const y = trackOf(world, b);
+    if (!x || !y) dropPair(world, k, touched);
+    else updatePair(world, x, y, false, touched);
+  }
 }
 
 /**
@@ -744,7 +664,7 @@ function queueDockEvents(world: World): void {
 
 /**
  * After a proximity update: the horizon, the dock events, and the alarms of the ships whose
- * rendezvous or approach lists changed (or that are armed, for their docking), S9-8.
+ * pairs, rendezvous or approach lists changed (or that are armed, for their docking), S9-8.
  */
 function settle(world: World, touched: Set<string>): void {
   queueHorizon(world);
@@ -765,55 +685,33 @@ export function refreshDocking(world: World, shipId: ShipId): void {
 
 export interface RefreshProximityOptions {
   /**
-   * `'target'`: search only the ship–target pair (while a node is dragged, S9-5). The ship's
-   * other pairs keep their stale versions, and the next `refreshProximity` without this option
-   * (at the drag's end) searches them.
+   * `'target'`: search only the ship–target pair (while a node is dragged, S9-5). The pairs of
+   * ships targeting it keep their stale versions, and the next `refreshProximity` without this
+   * option (at the drag's end) searches them.
    */
   only?: 'target';
 }
 
 /**
- * Searches again every pair that includes the ship's object whose versions changed, and updates
- * the approach lists (its own and those targeting it). A docked member or a destroyed ship has
- * no object: its pairs are dropped. Cheap when nothing changed.
+ * After the ship's trajectory changed: searches again the target pairs with its object (its
+ * own target's, and those of ships targeting it) whose versions changed, drops the pairs whose
+ * objects are gone (a docked member or a destroyed ship has none), and updates the approach
+ * lists. Cheap when nothing changed.
  */
 export function refreshProximity(
   world: World,
   shipId: ShipId,
   opts: RefreshProximityOptions = {},
 ): void {
-  const prox = world.derived.proximity;
-  const own = shipTrack(world, shipId);
-  const key = proxKey({ kind: 'ship', id: shipId });
   const touched = new Set<string>();
-  if (!own) {
-    for (const k of Object.keys(prox.pairs)) {
-      const p = prox.pairs[k]!;
-      if (proxKey(p.a) === key || proxKey(p.b) === key) dropPair(world, k, touched);
-    }
+  if (opts.only === 'target') {
+    const own = rootRef(world, shipId);
+    const t = targetObject(world, shipId);
+    const x = own ? trackOf(world, own) : null;
+    const y = t ? trackOf(world, t) : null;
+    if (x && y && proxKey(x.ref) !== proxKey(y.ref)) updatePair(world, x, y, false, touched);
   } else {
-    const full = wantedFull(world);
-    let partners: Track[];
-    if (opts.only === 'target') {
-      const t = targetObject(world, shipId);
-      const track = t ? trackOf(world, t) : null;
-      partners = track ? [track] : [];
-    } else {
-      partners = allTracks(world);
-    }
-    for (const other of partners) {
-      const k = pairKeyOf(own.ref, other.ref).key;
-      updatePair(world, own, other, full.has(k), false, touched);
-    }
-    // Pairs with objects that no longer exist (docked, destroyed, removed).
-    if (opts.only !== 'target') {
-      const live = new Set(partners.map((t) => proxKey(t.ref)));
-      for (const k of Object.keys(prox.pairs)) {
-        const p = prox.pairs[k]!;
-        const other = proxKey(p.a) === key ? p.b : proxKey(p.b) === key ? p.a : null;
-        if (other && !live.has(proxKey(other))) dropPair(world, k, touched);
-      }
-    }
+    syncPairs(world, touched, proxKey({ kind: 'ship', id: shipId }));
   }
   updateApproaches(world, touched);
   settle(world, touched);
@@ -823,16 +721,8 @@ export function refreshProximity(
 export function rebuildProximity(world: World): void {
   const stats = world.derived.proximity?.stats ?? emptyProximity().stats;
   world.derived.proximity = { ...emptyProximity(), stats };
-  const tracks = allTracks(world);
-  const full = wantedFull(world);
   const touched = new Set<string>();
-  for (let i = 0; i < tracks.length; i++) {
-    for (let j = i + 1; j < tracks.length; j++) {
-      const x = tracks[i]!;
-      const y = tracks[j]!;
-      updatePair(world, x, y, full.has(pairKeyOf(x.ref, y.ref).key), false, touched);
-    }
-  }
+  syncPairs(world, touched, null);
   updateApproaches(world, touched);
   // rebuildDerived schedules every alarm afterwards.
   queueHorizon(world);
@@ -840,18 +730,14 @@ export function rebuildProximity(world: World): void {
 }
 
 /**
- * The ship's approach list after its target changed (S9-9): searches its pair with the target in
- * full if it wasn't, and rebuilds the lists. Called by `setTarget` and `clearTargetsOf`.
+ * After a target changed (S9-9, S10-30): adds the pairs now wanted and drops those no longer
+ * wanted, rebuilds the approach lists, and re-schedules the alarms of the ship and of both
+ * objects of every pair added or dropped. Called by `setTarget`, `clearTargetsOf`, `dock` and
+ * `undock`.
  */
 export function refreshApproaches(world: World, shipId: ShipId): void {
-  const own = rootRef(world, shipId);
-  const t = targetObject(world, shipId);
   const touched = new Set<string>([proxKey({ kind: 'ship', id: shipId })]);
-  if (own && t && proxKey(own) !== proxKey(t)) {
-    const x = trackOf(world, own);
-    const y = trackOf(world, t);
-    if (x && y) updatePair(world, x, y, true, false, touched);
-  }
+  syncPairs(world, touched, null);
   updateApproaches(world, touched);
   settle(world, touched);
 }
@@ -860,7 +746,6 @@ export function refreshApproaches(world: World, shipId: ShipId): void {
 export function searchExpiredPairs(world: World): void {
   const prox = world.derived.proximity;
   const now = world.clock.t;
-  const full = wantedFull(world);
   const touched = new Set<string>();
   for (const k of Object.keys(prox.pairs)) {
     const p = prox.pairs[k];
@@ -871,7 +756,7 @@ export function searchExpiredPairs(world: World): void {
       dropPair(world, k, touched);
       continue;
     }
-    updatePair(world, x, y, p.full || full.has(k), true, touched);
+    updatePair(world, x, y, true, touched);
   }
   updateApproaches(world, touched);
   settle(world, touched);
@@ -892,42 +777,22 @@ export function rendezvousAt(world: World, a: ProxRef, b: ProxRef, t: number): R
   return pair.rendezvous.find((r) => r.tStart <= t && t <= r.tEnd) ?? null;
 }
 
-/**
- * The objects the ship's stack is in rendezvous with at t, its target first, then by distance
- * (S9-21). Ships are given by their stack roots.
- */
-export function rendezvousWith(world: World, shipId: ShipId, t: number): ProxRef[] {
-  const own = rootRef(world, shipId);
-  if (!own) return [];
-  const key = proxKey(own);
-  const found: { ref: ProxRef; d: number }[] = [];
-  for (const p of pairsOf(world, own)) {
-    const other = proxKey(p.a) === key ? p.b : proxKey(p.b) === key ? p.a : null;
-    if (!other || !p.rendezvous.some((r) => r.tStart <= t && t <= r.tEnd)) continue;
-    found.push({ ref: { ...other }, d: separationAt(world, own, other, t) });
-  }
+/** Whether `ref` (a ship through its root, or a minor body) is the ship's target object. */
+export function isTargetObject(world: World, shipId: ShipId, ref: ProxRef): boolean {
   const target = targetObject(world, shipId);
-  const tk = target ? proxKey(target) : null;
-  found.sort((p, q) => {
-    const pt = proxKey(p.ref) === tk ? 0 : 1;
-    const qt = proxKey(q.ref) === tk ? 0 : 1;
-    return pt - qt || p.d - q.d || (proxKey(p.ref) < proxKey(q.ref) ? -1 : 1);
-  });
-  return found.map((f) => f.ref);
+  const r = ref.kind === 'ship' ? rootRef(world, ref.id) : ref;
+  return target !== null && r !== null && proxKey(target) === proxKey(r);
 }
 
-/** Separation from the surface at t (Infinity if they aren't around one parent then). */
-function separationAt(world: World, x: ProxRef, y: ProxRef, t: number): number {
-  const tx = trackOf(world, x);
-  const ty = trackOf(world, y);
-  if (!tx || !ty) return Infinity;
-  const wx = tx.windows.find((w) => w.t0 <= t && t <= w.t1);
-  const wy = ty.windows.find((w) => w.t0 <= t && t <= w.t1 && w.parentId === wx?.parentId);
-  if (!wx || !wy) return Infinity;
-  const a = wx.state(t, newState());
-  const b = wy.state(t, newState());
-  const d = Math.hypot(b.r.x - a.r.x, b.r.y - a.r.y, b.r.z - a.r.z);
-  return Math.max(0, d - tx.surface - ty.surface);
+/**
+ * The ship's target object if the ship's stack is in rendezvous with it at t, else null (S9-21,
+ * S10-30): rendezvous with anything else aren't searched.
+ */
+export function rendezvousTarget(world: World, shipId: ShipId, t: number): ProxRef | null {
+  const own = rootRef(world, shipId);
+  const target = targetObject(world, shipId);
+  if (!own || !target) return null;
+  return rendezvousAt(world, own, target, t) ? { ...target } : null;
 }
 
 /** The ship's approach list from t on (default now): the next approach is the first (S9-9). */
@@ -955,7 +820,7 @@ export function approachesOn(
     surface: 0,
     windows: segments.map((s) => segmentWindow(world.system, s)),
   };
-  return searchTracks(path, other, t0, true, null).minima;
+  return searchTracks(path, other, t0, null).minima;
 }
 
 /** The object's name: the ship's or the body's. */
@@ -966,8 +831,9 @@ export function proxName(world: World, ref: ProxRef): string {
 }
 
 /**
- * Every rendezvous of the ship's stack with any object (S9-24), in time order: the pairs of its
- * root, with the other object of each.
+ * Every rendezvous of the ship's stack's pairs (S9-24), in time order, with the other object of
+ * each. The pairs are target pairs (S10-30): its target, and the ships targeting it. There are at
+ * most as many pairs as ships, so they are scanned (no index).
  */
 export function stackRendezvous(
   world: World,
@@ -977,10 +843,15 @@ export function stackRendezvous(
   if (!own) return [];
   const key = proxKey(own);
   const out: { with: ProxRef; rendezvous: Rendezvous }[] = [];
-  for (const p of pairsOf(world, own)) {
+  for (const p of Object.values(world.derived.proximity.pairs)) {
+    if (p.rendezvous.length === 0) continue;
     const other = proxKey(p.a) === key ? p.b : proxKey(p.b) === key ? p.a : null;
     if (!other) continue;
-    for (const r of p.rendezvous) out.push({ with: other, rendezvous: r });
+    for (const r of p.rendezvous) out.push({ with: { ...other }, rendezvous: r });
   }
-  return out.sort((x, y) => x.rendezvous.tStart - y.rendezvous.tStart);
+  return out.sort(
+    (x, y) =>
+      x.rendezvous.tStart - y.rendezvous.tStart ||
+      (proxKey(x.with) < proxKey(y.with) ? -1 : proxKey(x.with) > proxKey(y.with) ? 1 : 0),
+  );
 }

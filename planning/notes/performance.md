@@ -1,4 +1,4 @@
-# Performance at scale (sprint 10, step 5)
+# Performance at scale (sprint 10, steps 5 and 6b)
 
 The measurements and fixes of [sprint 10](../sprint-10.md)'s performance step (S10-16 to S10-21), and the worker decision (S10-21).
 
@@ -93,6 +93,42 @@ In the browser, each frame covers about two days of sim time at ×10⁷, so most
 
 If the budgets tighten, the first fix is a cheaper first test of a ship's window against an asteroid, before the orbit filter. For example, it could compare the ship's window with a precomputed bound on each asteroid's orbit, or keep a per-asteroid list of the bands it crosses.
 
+## Target-only rendezvous (step 6b, S10-30)
+
+The user's decision after the measurements above: the rendezvous search runs only between a ship and its target (and so between an undocked ship and what it left, whose target it becomes). There are no untargeted pairs to screen, so the band and orbit filters and the per-object pair index are gone, and a ship's refresh no longer checks its windows against the 500 asteroids. Measured on the same machine and day, before (the tree at step 6) and after, three runs of `npm run perf` each:
+
+| | Budget | Before (all pairs, 500) | After (target only, 500) |
+| --- | --- | --- | --- |
+| `advanceWorld` median | ≤ 4 ms | 3.0–3.5 ms | 2.5–2.6 ms |
+| `advanceWorld` p95 | ≤ 12 ms | 9.2–9.4 ms | 5.6–6.2 ms |
+| `advanceWorld` max | ≤ 50 ms | 25–27 ms | 22–26 ms |
+| `rebuildDerived` (a load) | ≤ 1.5 s | 0.40–0.44 s | 0.062–0.073 s |
+| — of which proximity | — | 364–368 ms | 13–16 ms |
+| node edit (drag), median | ≤ 4 ms | 1.41–1.48 ms | 1.40–1.46 ms |
+| node drag end | — | 1.9–3.2 ms | 0.2 ms |
+| sim work for 2 years at ×10⁷ | — | 1.84–1.93 s | 1.38–1.51 s |
+| `createStressWorld` | — | 0.62–0.70 s | 0.20–0.22 s |
+| `node` handler: total, mean per call | — | 0.40–0.43 s, 3.4–3.7 ms | 0.09–0.11 s, 0.55–0.70 ms |
+| `soi-change` handler: total, mean | — | 0.25 s, 4.4–4.7 ms | 0.12–0.15 s, 1.0 ms |
+| `proximity-horizon`: count, total | — | 891, 1.18–1.24 s | 891, 1.15–1.24 s |
+| pairs kept; pair searches at a load | — | 31; 19 312 | 15; 15 |
+
+The 15 pairs are the 6 co-orbital followers and the 9 prospectors that target minor bodies. The horizon re-searches are unchanged: they were already all on target pairs, and are now most of the proximity cost. The node edit is unchanged too: it was the follower's target pair already.
+
+Browser report (`perf.mjs`, same machine, back to back):
+
+| | Before (all pairs, 500) | After (target only, 500) |
+| --- | --- | --- |
+| frames in 20 s | 193 | 201–219 |
+| `frame` median / p95 / max, ms | 16.8 / 41.8 / 72.5 | 12.4–13.7 / 23.9–26.5 / 34–35 |
+| `clock` (the sim) median / p95 | 2.4 / 24.0 | 0.4–0.5 / 5.8–6.3 |
+| `layers` median / p95 | 5.7 / 13.1 | 5.4–5.7 / 10.5–12.2 |
+| `labels` median / p95 | 2.1 / 6.2 | 1.8–2.1 / 6.5–6.6 |
+| React sidebar, ms per commit (dev) | 12.0 / 39.6 | 10.7–12.7 / 28.7–37.1 |
+| stress scene load | 1.09 s | 0.30–0.37 s |
+
+The sim's share of the frame is back below what it was with 30 asteroids, and the frame's p95 is now set by the layers, labels and React rather than the sim.
+
 ## The worker decision (S10-21)
 
 **Nothing moves to a worker.** After the cheap main-thread fixes, the stress scene meets every sim budget at ×10⁷ with room to spare:
@@ -101,11 +137,10 @@ If the budgets tighten, the first fix is a cheaper first test of a ship's window
 - a load: 0.17 s against 1.5 s (0.40–0.50 s with the 500);
 - a node edit: 1.4 ms against 4 (1.4–1.6 ms with the 500).
 
-The cost that was there was in proximity searches, and it was algorithmic: pairs that can never meet were searched forever. Batch jobs in the job worker would only have hidden it, and would have made results arrive a frame late. The whole sim stays on the main thread. With the real 500 asteroids the budgets still hold, so the decision stands. Moving the sim is to be looked at again with the economy (milestone 3).
+The cost that was there was in proximity searches, and it was algorithmic: pairs that can never meet were searched forever. Batch jobs in the job worker would only have hidden it, and would have made results arrive a frame late. The whole sim stays on the main thread. With the real 500 asteroids the budgets still hold, so the decision stands. Target-only rendezvous (S10-30) then took the sim's p95 from about 9 to 6 ms and a load from 0.4 to 0.07 s, which leaves more room still. Moving the sim is to be looked at again with the economy (milestone 3).
 
 What would come next if the budgets tighten:
 
-- a cheaper first test of a ship's windows against the 500 asteroids (see above);
 - the trajectory layer's per-frame re-sampling;
 - the Fleets tab's per-commit cost (about 10 ms in dev React at ×10⁷, where the world version changes every frame);
-- searching untargeted, unplanned pairs only when one of them changes (S9's fallback).
+- the `proximity-horizon` re-searches of target pairs (about 1.3 ms each), for example a longer block for pairs far out of range.

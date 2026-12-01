@@ -107,7 +107,7 @@ describe('the stress scene meets the sim budgets (S10-19)', () => {
       '',
       `rebuildDerived (load), ms: ${loads.map((x) => x.toFixed(0)).join(', ')}`,
       `  trajectories ${traj.toFixed(0)}, proximity ${prox.toFixed(0)} (${Object.keys(p.pairs).length} pairs kept, ` +
-        `${p.stats.pairSearches} searched, ${p.stats.searched} windows sieved, ${p.stats.bandSkipped} band-skipped, ${p.stats.orbitSkipped} orbit-skipped), ` +
+        `${p.stats.pairSearches} searched, ${p.stats.searched} windows sieved), ` +
         `alarms ${alarms.toFixed(0)}, upcomingEvents (all ships) ${upcoming.toFixed(0)}`,
     );
     expect(Math.min(...loads)).toBeLessThanOrEqual(BUDGET.rebuild);

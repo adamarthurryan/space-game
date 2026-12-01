@@ -58,13 +58,14 @@ async function playUntilDropped(page, timeoutMs = 15_000) {
   return (await warpUntilDrop(page, 7, timeoutMs))?.clock ?? probe(page, 'clock');
 }
 
-/** The objects the ship is in rendezvous with now, as "kind:id". */
+/** The ship's target, as "kind:id", if they are in rendezvous now (S10-30); else none. */
 const inRendezvousWith = (page, id) =>
   store(
     page,
     (g, id) => {
       const w = g.world.getState().world;
-      return g.rendezvousWith(w, id, w.clock.t).map((r) => `${r.kind}:${r.id}`);
+      const r = g.rendezvousTarget(w, id, w.clock.t);
+      return r ? [`${r.kind}:${r.id}`] : [];
     },
     id,
   );
@@ -77,7 +78,7 @@ async function run(page, check) {
   await page.waitForFunction(() => window.__spaceGame !== undefined);
   await page.evaluate(async () => {
     const m = await import('/src/sim/proximity.ts');
-    window.__spaceGame.rendezvousWith = m.rendezvousWith;
+    window.__spaceGame.rendezvousTarget = m.rendezvousTarget;
   });
   await freeze(page, true);
   await store(page, (g) => {

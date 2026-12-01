@@ -119,6 +119,8 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
 
   // A docked stack: Wren on Kestrel's state, docked with it (Wren the root).
   const wren = spawn(w, 'Wren', besideShip(w, kestrel));
+  // Docking is with the target (S10-30); it clears the target.
+  must(setTarget(w, wren, { kind: 'ship', id: kestrel }), 'target Kestrel');
   must(dockWith(w, wren, { kind: 'ship', id: kestrel }), 'dock Wren');
 
   // An anchored root: Mole on Bennu.
@@ -129,10 +131,12 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
     r: { ...b.r },
     v: { ...b.v },
   });
+  must(setTarget(w, mole, { kind: 'body', id: 'bennu' }), 'target Bennu');
   must(dockWith(w, mole, { kind: 'body', id: 'bennu' }), 'anchor Mole');
 
   // A rendezvous in progress: Gull 100 m from Tern.
   const gull = spawn(w, 'Gull', besideShip(w, tern, 0.1));
+  must(setTarget(w, gull, { kind: 'ship', id: tern }), 'target Tern');
 
   // An armed ship with a plan: Finch, 300 km behind the stack, on an intercept of it.
   const k = besideShip(w, wren);

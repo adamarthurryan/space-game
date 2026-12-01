@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, Line, LineBasicMaterial, type Scene } from 'three';
-import { approachesFor, rendezvousWith, targetObject } from '../../sim/proximity';
+import { approachesFor, rendezvousTarget, targetObject } from '../../sim/proximity';
 import type { World } from '../../sim/world';
 import { placeApproaches, type ApproachPlacement } from '../approachMarkers';
 import type { MapFrame } from '../mapFrame';
@@ -20,7 +20,8 @@ type GhostLine = Line<BufferGeometry, LineBasicMaterial>;
  * `frame.approaches` with the CA 1, CA 2 and CA min markers on its path and on the open tool's
  * draft path, and draws a thin line from the ship's point at the ghost's approach to the target's
  * point then (the ghost itself is a hollow marker in the trajectory marker overlay). Also the
- * faint rings around the ships in rendezvous with the active ship (S9-23). Not pickable.
+ * faint ring around the active ship's target ship while they are in rendezvous (S9-23, S10-30).
+ * Not pickable.
  */
 export class ApproachGhostLayer implements MapLayer {
   private readonly scene: Scene;
@@ -45,9 +46,8 @@ export class ApproachGhostLayer implements MapLayer {
     this.ringed = [];
     if (world && active && frame.indexOf[view.frameBodyId] !== undefined) {
       frame.approaches = activeApproaches(world, frame, view, active);
-      this.ringed = rendezvousWith(world, active, frame.t)
-        .filter((r) => r.kind === 'ship' && frame.ships.indexOf[r.id] !== undefined)
-        .map((r) => r.id);
+      const r = rendezvousTarget(world, active, frame.t);
+      if (r?.kind === 'ship' && frame.ships.indexOf[r.id] !== undefined) this.ringed = [r.id];
     }
     let used = 0;
     for (const p of frame.approaches) {
