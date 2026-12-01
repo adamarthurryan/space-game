@@ -12,7 +12,7 @@ import { emptyDerived } from '../sim/events';
 import { rebuildDerived, type World } from '../sim/world';
 
 /** Bumped by hand whenever the saved shape changes (S10-7); `save.schema.test.ts` checks it. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 /** The world as saved: everything but `derived` (S10-6). */
 export type SavedWorld = Omit<World, 'derived'>;
@@ -232,7 +232,8 @@ export type ShapeNode =
 
 /**
  * Property names whose values are records keyed by an ID (ships, fleets, alarms, bodies, an
- * alarm's fired times by ship, propellant by resource): their entries collapse to one shape.
+ * alarm's fired times by ship, propellant by resource, and a running burn's ignition stock and
+ * mixture by resource): their entries collapse to one shape.
  */
 export const RECORD_KEYS: ReadonlySet<string> = new Set([
   'ships',
@@ -241,6 +242,8 @@ export const RECORD_KEYS: ReadonlySet<string> = new Set([
   'bodies',
   'fired',
   'propellant',
+  'propellant0',
+  'mixture',
 ]);
 
 type Leaf = 'number' | 'string' | 'boolean' | 'null';

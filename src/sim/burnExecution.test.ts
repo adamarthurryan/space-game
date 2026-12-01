@@ -84,6 +84,29 @@ describe('burn execution (S11-15, test 11)', () => {
     }
   });
 
+  it('flies a later burn as predicted, number for number, its mass re-summed (S11-55)', () => {
+    const w = alarmWorld([
+      { orbit: leo, plan: [node('node-1', 2000, 0.5), node('node-2', 9000, 0.1)] },
+    ]);
+    w.clock.dropOn.node = false;
+    const ship = w.ships['ship-1']!;
+    const from = (segs: readonly Segment[]) => {
+      const i = segs.findIndex((s) => s.kind === 'conic' && s.endNodeId === 'node-2');
+      // From burn 2 on, without the horizon (it moves with the trajectory's start).
+      return segs.slice(i + 1).map((s) => (s.endEvent === 'horizon' ? { ...s, tEnd: 0 } : s));
+    };
+    const predicted = from(w.derived.trajectories['ship-1']!.segments);
+    const burn1 = burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!;
+    fly(w, burn1.burnStart, 3);
+    expect(ship.burn).not.toBeNull();
+    expect(from(w.derived.trajectories['ship-1']!.segments)).toEqual(predicted);
+    fly(w, burn1.burnEnd + 1, 3);
+    expect(ship.burn).toBeNull();
+    expect(from(w.derived.trajectories['ship-1']!.segments)).toEqual(predicted);
+    const burn2 = predicted[0] as ThrustSegment;
+    expect(burn2.m0).toBe(stackPropulsion(w, 'ship-1').mass);
+  });
+
   it('freezes the burn at ignition, and the trajectory goes on with it', () => {
     const w = alarmWorld([{ orbit: leo, plan: [node('node-1', 2000, 0.5)] }]);
     const ship = w.ships['ship-1']!;

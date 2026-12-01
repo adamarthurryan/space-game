@@ -496,3 +496,18 @@ None blocking. Recorded for the build (the plan assumes the first option):
 **Smoke.** `maneuvers.mjs` (the drops at each burn's start, then through the LOI's burn), `timeline.mjs` (the ◆ at the burn's start, warp to its end), `usability.mjs` and `fleets.mjs` (the rescanned Δv, "Burn in", the alarm leading the burn's start) pass, as do `shell`, `map`, `ships`, `textures`, `transfers`, `saves` and `perf`. Failing until step 5: `planning.mjs` 5 and 8 (Change Ap then Circularise, Match planes, flown as uncorrected finite burns, as S11-36's skipped tests) and `rendezvous.mjs` 3 (Fine-tune's default refused, S11-53).
 
 **Tests changed.** Execution times read from the burn's start where the warp drops (`nodeExecution`, `timeControl`, `warpTo`, `world`, `alarms`, `alarmFlow`, `timeActions`, `NodeEditor`, `WarpToButtons`), the end where the node leaves the plan; `upcoming` lists both ends; `stack`'s stack burn runs with drops off and compares the stock to rounding; `reload.done` expects both burn events; strip, tooltip, context-menu, Fleets and Drop to ×1 texts.
+
+### Step 4: saves
+
+**Built.** `SAVE_VERSION = 2`; `save.schema.json` records `Ship.burn` as `null | ActiveBurn` (`ManeuverNode` already without `execution`, S11-40). The kitchen sink gains **Lark**: a Starship circling 20 km inside the Moon's SOI, a 1 km/s radial burn (101.7 s) that leaves the SOI 66 s in; the kitchen sink is built 0.3 s after the exit, so Lark is saved mid-burn, re-based in Earth's frame, with a later node 2 h on. `reload.done.test.ts` gains test 13: the kitchen sink reloaded through JSON and both copies flown at ×10³ through Lark's burn-end, the later burn's start and end, equal number by number every 100 frames and firing the same events. The schema test checks the mid-burn ship. The saves smoke test expects a version-2 export and greys a version-1 save. `derived` stays out of saves (`toSave` copies only `SAVED_WORLD_KEYS`; `saveShape` throws on a typed array, so the schema test would catch samples leaking in).
+
+**Measured.** All three reload scenes (sandbox, kitchen sink, stress) identical at once, over 600 frames at ×10⁷ and when reloaded along the run; no reload drift found. `npm run perf`: `rebuildDerived` 72–79 ms; node edit median 1.48 ms (p95 2.45, max 3.25); `advanceWorld` median 2.50 ms, p95 5.51, max 19.2.
+
+**Decisions and deviations.**
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S11-55 | Later burns' masses | S11-54's drift fixed: `Propulsion.stock` (`PropulsionStock`: the root's dry mass, the other members' wet masses, the root's stock and mixture) comes with `stackPropulsion`, which `refreshShipDerived` now uses too. With it, `computeTrajectory` re-sums the mass and Δv after each finite burn from the stock `propellantAt` leaves (`stockMass`, `usablePropellant`, `rocketDv`), in `stackStats`'s order, so a later burn's `m0`, window and path are what execution will compute after `burn-end`, number for number (a test in `burnExecution.test.ts`: before, during and after burn 1; it failed by an ulp of `m0` before). A zero burn leaves the stock alone; an impulsive (planning) node drops back to `m0 − ṁ·D`. The stock is in `trajectoryKey`. |
+| S11-56 | Kitchen-sink IDs | Lark is spawned after Dart, so the later ships' IDs move by one and Finch's nodes by two: `KITCHEN_SINK_VIEW` and `store/saves.test.ts` follow (`ship-9`, `node-3`). |
+| S11-57 | Records in the shape | `propellant0` and `mixture` (by resource) join `RECORD_KEYS`, so the schema doesn't list resource names. |
+| S11-58 | Version 1 | Refused as before (decision 417); the `ship.burn ?? null` fallback for version-1 saves (S11-52) is gone. |

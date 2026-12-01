@@ -28,6 +28,12 @@ describe('the save schema (test 5)', () => {
     expect(ships.some((s) => s.dockArmed && s.target?.kind === 'ship')).toBe(true);
     expect(ships.some((s) => s.target?.kind === 'body')).toBe(true);
     expect(ships.some((s) => s.plan.some((n) => !n.enabled))).toBe(true);
+    // Mid-burn, re-based in the planet's frame by an SOI change in the burn (S11-28).
+    const burning = ships.find((s) => s.burn !== null)!;
+    expect(burning.orbit.parentId).toBe('earth');
+    expect(burning.orbit.t).toBeGreaterThan(burning.burn!.tStart);
+    expect(burning.orbit.t).toBeLessThan(burning.burn!.tEnd);
+    expect(burning.plan.length).toBe(2);
     const triggers = new Set(Object.values(w.alarms).map((a) => a.trigger.kind));
     expect([...triggers].sort()).toEqual(['event-type', 'plan-item', 'time']);
     const scopes = new Set(Object.values(w.alarms).map((a) => a.scope.kind));

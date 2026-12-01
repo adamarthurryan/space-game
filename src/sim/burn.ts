@@ -28,6 +28,7 @@ import type { OrbitState, ShipId } from './ship';
 import {
   trajectoryStateAt,
   type Propulsion,
+  type PropulsionStock,
   type ThrustSegment,
   type ThrustEnd,
 } from './trajectory';
@@ -121,6 +122,24 @@ export function burnDirection(
 /** The flying mass on a thrust segment at t, kg (S11-4). */
 export const massAt = (seg: ThrustSegment, t: number): number =>
   seg.m0 - seg.mdot * (t - seg.tStart);
+
+/** The flying mass `stackStats` sums from a stock: the root's dry and stock, then the rest (S11-55). */
+export function stockMass(stock: PropulsionStock): number {
+  let propellant = 0;
+  for (const kg of Object.values(stock.propellant)) propellant += kg ?? 0;
+  let total = stock.dry + propellant;
+  for (const m of stock.others) total += m;
+  return total;
+}
+
+/** The most the engines can burn from a stock at its mixture, kg, as `shipStats` finds it. */
+export function usablePropellant(stock: PropulsionStock): number {
+  let usable = Infinity;
+  for (const [r, f] of Object.entries(stock.mixture) as [ResourceId, number][]) {
+    if (f > 0) usable = Math.min(usable, (stock.propellant[r] ?? 0) / f);
+  }
+  return Number.isFinite(usable) ? usable : 0;
+}
 
 /** The root's propellant per resource at t during a running burn (S11-14), never below 0. */
 export function propellantAt(burn: ActiveBurn, t: number): Partial<Record<ResourceId, number>> {

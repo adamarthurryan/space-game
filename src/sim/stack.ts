@@ -124,14 +124,28 @@ export function stackStats(
   };
 }
 
-/** What sets the stack's burn durations (S11-2): its total mass, the root's thrust and Isp. */
+/**
+ * What sets the stack's burn durations (S11-2): its total mass, the root's thrust and Isp, and
+ * what the mass is made of, so later burns' masses are re-summed as execution will (S11-55).
+ */
 export function stackPropulsion(
   world: World,
   rootId: ShipId,
   reg: Registry = contentRegistry,
+  stats: StackStats = stackStats(world, rootId, reg),
 ): Propulsion {
-  const s = stackStats(world, rootId, reg);
-  return { mass: s.totalMass, thrust: s.thrust, isp: s.isp };
+  const ships = stackMembers(world, rootId);
+  return {
+    mass: stats.totalMass,
+    thrust: stats.thrust,
+    isp: stats.isp,
+    stock: {
+      dry: stats.dryMass,
+      others: ships.slice(1).map((s) => shipStats(s, reg).wetMass),
+      propellant: { ...ships[0]!.propellant },
+      mixture: { ...stats.mixture },
+    },
+  };
 }
 
 /** Why the ship can't plan (has no trajectory), or null if it is flying. */

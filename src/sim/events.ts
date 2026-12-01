@@ -23,7 +23,7 @@ import {
   type ProxRef,
   type RefreshProximityOptions,
 } from './proximity';
-import { dock, isFlying, stackExtraMass, stackMembers, stackStats } from './stack';
+import { dock, isFlying, stackExtraMass, stackMembers, stackPropulsion, stackStats } from './stack';
 import { clearTargetsOf } from './target';
 import {
   assertNever,
@@ -230,7 +230,7 @@ function trajectoryInputs(
   return {
     coasting,
     dv: stats ? stats.dv : 0,
-    propulsion: stats ? { mass: stats.totalMass, thrust: stats.thrust, isp: stats.isp } : undefined,
+    propulsion: stats ? stackPropulsion(world, ship.id, undefined, stats) : undefined,
   };
 }
 
@@ -241,7 +241,7 @@ function computeFor(world: World, ship: Ship, plan: readonly ManeuverNode[]): Se
     ? computeTrajectory(world.system, ship.orbit, {
         plan,
         dvAvailable: dv,
-        burn: ship.burn ?? null,
+        burn: ship.burn,
         ...(propulsion ? { propulsion } : {}),
       })
     : [];

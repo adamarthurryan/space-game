@@ -13,6 +13,7 @@
  * segment kind lists every place that must handle it.
  */
 
+import type { ResourceId } from '../content/resources';
 import { G0, SECONDS_PER_JULIAN_YEAR } from '../math/units';
 import { dot, norm, vec3, type Vec3 } from '../math/vec3';
 import { elementsFromState, periapsis, type StateVector } from '../orbital/elements';
@@ -36,12 +37,15 @@ import {
   integrateBurn,
   massFlow,
   MIN_SEGMENT_S,
+  propellantAt,
   SAMPLE_STRIDE,
+  stockMass,
+  usablePropellant,
   type ActiveBurn,
   type BurnPlan,
 } from './burn';
 import { nodeDvVector, dvMagnitude, type ManeuverNode, type NodeId } from './maneuver';
-import type { OrbitState } from './ship';
+import { rocketDv, type OrbitState } from './ship';
 
 export { MIN_SEGMENT_S };
 
@@ -111,6 +115,23 @@ export interface Propulsion {
   mass: number;
   thrust: number;
   isp: number;
+  /**
+   * What `mass` is made of. With it, the mass and Δv after each burn are re-summed from the stock
+   * that burn leaves, exactly as `burn-end` and `stackStats` will (S11-55); without it, they are
+   * `m0 − ṁ·D` and the Δv less the burn's.
+   */
+  stock?: PropulsionStock;
+}
+
+/** The root's stock and what else is flown, as `stackStats` sums them (S11-55). */
+export interface PropulsionStock {
+  /** The root's dry mass, kg. */
+  dry: number;
+  /** The other members' wet masses, kg, in stack order. */
+  others: readonly number[];
+  /** The root's propellant per resource, kg, and the engines' mixture (mass fractions). */
+  propellant: Partial<Record<ResourceId, number>>;
+  mixture: Partial<Record<ResourceId, number>>;
 }
 
 export interface TrajectoryOptions {
@@ -483,6 +504,15 @@ export function computeTrajectory(
   const ve = p ? p.isp * G0 : 0;
   let mass = p?.mass ?? 0;
   let dvLeft = opts.dvAvailable ?? Infinity;
+  // The stock after the burns so far, re-summed as execution will (S11-55); null once a burn
+  // can't be followed that way (an impulsive node).
+  let stock = p?.stock ?? null;
+  const afterBurn = (b: ActiveBurn | null) => {
+    if (!stock || !p) return;
+    if (b) stock = { ...stock, propellant: propellantAt(b, b.tEnd) };
+    mass = stockMass(stock);
+    dvLeft = rocketDv(p.isp, mass, usablePropellant(stock));
+  };
 
   const segments: Segment[] = [];
   let state: OrbitState | null = start;
@@ -516,6 +546,8 @@ export function computeTrajectory(
     const mNow = b.m0 - b.mdot * (Math.max(start.t, b.tStart) - b.tStart);
     mass = b.m0 - b.mdot * (b.tEnd - b.tStart);
     if (veBurn > 0 && mass > 0) dvLeft -= veBurn * Math.log(mNow / mass);
+    // The stock it leaves is its ignition stock less ṁ·D (S11-15).
+    afterBurn(b);
   }
 
   let coasting = 0;
@@ -592,6 +624,7 @@ export function computeTrajectory(
       const d = nodeDvVector(sys, seg.parentId, pre, node.dv, applied);
       flown([impulsiveSegment(seg.parentId, node.t, pre, d, node.id, applied, mass)]);
       if (ve > 0) mass *= Math.exp(-applied / ve);
+      stock = null;
       continue;
     }
     // The reference state: the coasting state at node.t (S11-3).
@@ -614,6 +647,14 @@ export function computeTrajectory(
     if (late) plan.late = true;
     flown(integrateBurn(sys, begin, plan, boundary));
     mass -= mdot * duration;
+    // A burn with nothing to fly leaves the stock alone (S11-42).
+    if (stock) {
+      afterBurn(
+        plan.tEnd > plan.tStart
+          ? { ...plan, propellant0: stock.propellant, mixture: stock.mixture }
+          : null,
+      );
+    }
   }
   return segments;
 }
@@ -637,6 +678,14 @@ export function trajectoryKey(
   const { parentId, t, r, v } = ship.orbit;
   let key = `${parentId}|${t}|${r.x},${r.y},${r.z}|${v.x},${v.y},${v.z}|${dvAvailable}`;
   if (propulsion) key += `|${propulsion.mass},${propulsion.thrust},${propulsion.isp}`;
+  const st = propulsion?.stock;
+  if (st) {
+    const rec = (o: Partial<Record<string, number>>) =>
+      Object.entries(o)
+        .map(([r, kg]) => `${r}:${String(kg)}`)
+        .join(',');
+    key += `|stock:${st.dry};${st.others.join(',')};${rec(st.propellant)};${rec(st.mixture)}`;
+  }
   const b = ship.burn;
   if (b) {
     key +=

@@ -174,7 +174,7 @@ async function run(page, check) {
   const path = resolve(outDir, 'saves-export.space-save.json');
   await download.saveAs(path);
   const text = readFileSync(path, 'utf8');
-  check(JSON.parse(text).version === 1, '6. the exported file is a version 1 save');
+  check(JSON.parse(text).version === 2, '6. the exported file is a version 2 save');
   await page.getByLabel('Import a save file').setInputFiles({
     name: 'Imported smoke.space-save.json',
     mimeType: 'application/json',
@@ -189,11 +189,11 @@ async function run(page, check) {
   await sleep(300);
   check((await snapshot(page)) === before, '6. the imported save loads to the same state');
 
-  // 7. A save with a patched version: greyed, Delete only.
+  // 7. A save of version 1 (before finite burns): greyed, Delete only.
   const id = await page.evaluate(
     () => window.__spaceGame.saveList().find((m) => m.name === 'Smoke').id,
   );
-  await probe(page, 'patchSave', id, 'stale', { version: 0, name: 'Stale' });
+  await probe(page, 'patchSave', id, 'stale', { version: 1, name: 'Stale' });
   await until(() => row(page, 'Stale').count(), 3000);
   const stale = row(page, 'Stale');
   check(

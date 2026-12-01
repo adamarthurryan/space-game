@@ -4,7 +4,7 @@
  * reload test uses. Test-only.
  */
 
-import { norm } from '../math/vec3';
+import { norm, vec3 } from '../math/vec3';
 import { propagate } from '../orbital/propagate';
 import { defaultInterceptTargetParams } from '../planning/rendezvous';
 import { createSandboxWorld } from '../gen/scenario';
@@ -89,7 +89,8 @@ export function runFrames(
 
 /**
  * The kitchen-sink world (S10-7): the sandbox plus, after a few minutes of flight, a destroyed
- * ship (Dart, suborbital), fired and dismissed notifications, a docked stack (Wren with Kestrel),
+ * ship (Dart, suborbital), fired and dismissed notifications, a ship mid-burn after an SOI change
+ * in the burn and a later node (Lark, S11-28), a docked stack (Wren with Kestrel),
  * an anchored root (Mole on Bennu), a rendezvous in progress (Gull beside Tern), an armed ship
  * with a plan on an intercept of the stack (Finch), targets (a ship and a major body), two fleets
  * (one empty), alarms with every scope and trigger kind (and a disabled one), Drop to ×1 on SOI
@@ -110,6 +111,24 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   const first = w.notifications[0];
   if (!first) throw new Error('No notifications');
   must(dismissNotification(w, first.id), 'dismiss');
+
+  // A ship mid-burn after an SOI change in the burn (S11-28): Lark, circling 20 km inside the
+  // moon's SOI, burns 1 km/s radially out (about 2 min at 8.6 m/s²), leaving the SOI mid-burn.
+  const rLark = getBody(w.system, 'moon').soiRadius! - 20;
+  const lark = spawn(w, 'Lark', {
+    parentId: 'moon',
+    t: w.clock.t,
+    r: vec3(rLark, 0, 0),
+    v: vec3(0, Math.sqrt(getBody(w.system, 'moon').mu / rLark), 0),
+  });
+  const radial = { prograde: 0, normal: 0, radial: 1 };
+  must(addNode(w, lark, { t: w.clock.t + 120, dv: radial }), 'Lark node');
+  const larkShip = w.ships[lark]!;
+  runFrames(w, reg, 10_000, 2, () => larkShip.burn !== null && larkShip.orbit.parentId !== 'moon');
+  if (!larkShip.burn || larkShip.orbit.parentId === 'moon') throw new Error('Lark is not mid-burn');
+  // And a later burn, whose mass is what the running one leaves (S11-55).
+  const later = { prograde: 0.05, normal: 0.01, radial: 0 };
+  must(addNode(w, lark, { t: w.clock.t + 2 * 3600, dv: later }), 'Lark later node');
 
   // Fleets: Haulers (Tern and Heron) and an empty one.
   const haulers = must(createFleet(w, 'Haulers'), 'fleet');
@@ -317,10 +336,10 @@ export function worldsEqual(a: World, b: World): string | null {
 
 /** A view hint for the kitchen sink's save. */
 export const KITCHEN_SINK_VIEW: ViewHint = {
-  activeShipId: 'ship-8',
-  selected: { kind: 'node', shipId: 'ship-8', id: 'node-1' },
-  focus: { kind: 'ship', id: 'ship-8' },
-  frame: { kind: 'ship-parent', shipId: 'ship-8' },
+  activeShipId: 'ship-9',
+  selected: { kind: 'node', shipId: 'ship-9', id: 'node-3' },
+  focus: { kind: 'ship', id: 'ship-9' },
+  frame: { kind: 'ship-parent', shipId: 'ship-9' },
   shown: { kind: 'fleet', id: 'fleet-1' },
   leftTab: 'fleets',
   camera: { yaw: 0.5, pitch: -0.25, distance: 12_000 },
