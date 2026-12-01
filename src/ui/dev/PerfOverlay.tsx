@@ -1,36 +1,21 @@
 import { useEffect, useState } from 'react';
 import { mapPerf, type PerfSummary } from '../../render/perfStats';
+import { useView } from '../../store/useView';
 import styles from './PerfOverlay.module.css';
 
 /** How often the overlay reads the statistics, ms. */
 const REFRESH_MS = 500;
 
-/** Whether a key event comes from a text field, where the backquote is typed. */
-const inTextField = (e: KeyboardEvent) => {
-  const el = e.target as HTMLElement | null;
-  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
-};
-
 const fmt = (x: number) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 
 /**
  * The dev-only performance overlay (S10-18): the median and p95 (and max) of each frame stage,
- * layer and counter over the last 600 frames, from `mapPerf`. Toggled with the backquote key;
+ * layer and counter over the last 600 frames, from `mapPerf`. Toggled with the backquote key (the keymap's `perf-overlay`, S10-24);
  * mounted only in dev builds.
  */
 export function PerfOverlay() {
-  const [open, setOpen] = useState(false);
+  const open = useView((s) => s.perfOverlay);
   const [rows, setRows] = useState<[string, PerfSummary][]>([]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '`' || e.ctrlKey || e.metaKey || e.altKey || inTextField(e)) return;
-      e.preventDefault();
-      setOpen((o) => !o);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   useEffect(() => {
     if (!open) return;

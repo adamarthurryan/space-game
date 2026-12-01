@@ -16,6 +16,11 @@ export interface PopoverProps {
   panelClassName?: string | undefined;
   /** Called whenever the panel closes, however it closed. */
   onClose?: (() => void) | undefined;
+  /**
+   * Opens the panel whenever it changes to a value other than 0, and moves the focus to its first
+   * enabled item (N opening Add node ▾, S10-25).
+   */
+  openSeq?: number | undefined;
   /** The panel's content; `close` closes it (call it after a menu item is chosen). */
   children: (close: () => void) => ReactNode;
 }
@@ -62,6 +67,22 @@ export function Popover(props: PopoverProps) {
       window.removeEventListener('keydown', onKey, true);
     };
   }, [open, close]);
+
+  // A new open request opens the panel, adjusted while rendering (no effect, no extra commit).
+  const { openSeq = 0 } = props;
+  const [seenSeq, setSeenSeq] = useState(0);
+  if (openSeq !== 0 && openSeq !== seenSeq) {
+    setSeenSeq(openSeq);
+    setOpenIn(world);
+  }
+  const focusedSeq = useRef(0);
+  useEffect(() => {
+    if (!open || seenSeq === focusedSeq.current) return;
+    focusedSeq.current = seenSeq;
+    panel.current
+      ?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled), button:not(:disabled)')
+      ?.focus();
+  }, [open, seenSeq]);
 
   useLayoutEffect(() => {
     if (!open || !root.current || !panel.current) return;

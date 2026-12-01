@@ -436,6 +436,44 @@ async function run(page, check) {
   );
   await unitButton('Distance', 'Auto');
   check((await periapsis()) === pe14a, `14. Auto brings back ${pe14a}`);
+
+  // 15. The keymap (S10-24, S10-25): ? opens the shortcuts sheet in the menu, and Esc closes it;
+  // \ hides and shows both side panels; L turns the labels off and on.
+  await keys(page, 'Shift+Slash');
+  const sheet = dialog.getByRole('region', { name: 'Keyboard shortcuts' });
+  const rows15 = await sheet.locator('[data-key-id]').count();
+  check(
+    (await sheet.isVisible()) && rows15 >= 28,
+    `15. ? opens the Keyboard shortcuts sheet (${rows15} bindings)`,
+  );
+  await page.keyboard.press('Escape');
+  check(!(await dialog.isVisible()), '15. Esc closes it');
+  await keys(page, 'Backslash');
+  const hidden15 = await page.evaluate(() => [
+    !!document.getElementById('left-sidebar'),
+    !!document.getElementById('inspector'),
+  ]);
+  await keys(page, 'Backslash');
+  const shown15 = await page.evaluate(() => [
+    !!document.getElementById('left-sidebar'),
+    !!document.getElementById('inspector'),
+  ]);
+  check(
+    hidden15.every((x) => !x) && shown15.every((x) => x),
+    `15. \\ hides both side panels and shows them again (${hidden15}, ${shown15})`,
+  );
+  const labels15a = (await probe(page, 'labels')).length;
+  await keys(page, 'KeyL');
+  const off15 = (await view(page)).filters.layers.labels;
+  const labels15b = await until(async () => {
+    const n = (await probe(page, 'labels')).length;
+    return n < labels15a ? { n } : null;
+  }, 3000);
+  await keys(page, 'KeyL');
+  check(
+    off15 === false && labels15b && (await view(page)).filters.layers.labels,
+    `15. L turns the labels off and on (${labels15a} → ${labels15b?.n} labels)`,
+  );
   await page.screenshot({ path: resolve(outDir, 'usability-end.png') });
 }
 

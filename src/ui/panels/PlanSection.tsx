@@ -46,6 +46,13 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
   const [atTime, setAtTime] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const expandedRef = useRef<HTMLLIElement>(null);
+  // N without a ghost opens Add node ▾ (S10-25 in planning/sprint-10.md): the request opens the
+  // popover, and is taken once seen, so a later remount doesn't open it again.
+  const addNodeRequest = useView((s) => s.addNodeRequest);
+  const addOpenSeq = !readOnly && addNodeRequest?.shipId === shipId ? addNodeRequest.seq : 0;
+  useEffect(() => {
+    if (addOpenSeq !== 0) useView.getState().takeAddNodeRequest(shipId);
+  }, [addOpenSeq, shipId]);
   const expandedId = selected?.kind === 'node' && selected.shipId === shipId ? selected.id : null;
   useEffect(() => {
     if (expandedId) expandedRef.current?.scrollIntoView?.({ block: 'nearest' });
@@ -154,7 +161,8 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
       <Popover
         label="Add node ▾"
         disabled={readOnly}
-        title={readOnly ? 'Fly this ship to edit its plan (A)' : undefined}
+        openSeq={addOpenSeq}
+        title={readOnly ? 'Fly this ship to edit its plan (A)' : 'Add a node (N)'}
         className={styles['menu']}
         buttonClassName={styles['action']}
         panelClassName={styles['popover']}

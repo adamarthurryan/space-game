@@ -8,8 +8,9 @@ import styles from './GameMenu.module.css';
 import { SaveAsForm } from './SaveAsForm';
 import { SaveList } from './SaveList';
 import { SettingsPanel } from './SettingsPanel';
+import { ShortcutsSheet } from './ShortcutsSheet';
 
-type Page = 'main' | 'settings' | 'about';
+type Page = 'main' | 'settings' | 'about' | 'shortcuts';
 
 /**
  * The game menu (S10-5 in planning/sprint-10.md): the true pause. A full-screen overlay beside the
@@ -20,7 +21,8 @@ type Page = 'main' | 'settings' | 'about';
  *
  * It holds the saves (S10-13 to S10-15): Save (the current slot), Save as…, the save list,
  * Import… and New game ▾. Loading or starting a game leaves the menu open. Settings (the units,
- * S10-22) and About are pages with a Back button.
+ * S10-22), Keyboard shortcuts (S10-24) and About are pages with a Back button. `?` opens the menu
+ * on the shortcuts page, and Esc there closes it.
  */
 export function GameMenu() {
   const open = useView((s) => s.menu);
@@ -34,7 +36,14 @@ function GameMenuPanel() {
   const error = useSaves((s) => s.error);
   const currentId = useSaves((s) => s.currentId);
   const current = useSaves((s) => s.list.find((m) => m.id === s.currentId) ?? null);
-  const [page, setPage] = useState<Page>('main');
+  // `?` opens the menu on the shortcuts sheet (S10-24); Esc there closes the menu, Back goes to
+  // the main page.
+  const [page, setPageState] = useState<Page>(() => useView.getState().menuPage);
+  const [direct, setDirect] = useState(() => useView.getState().menuPage !== 'main');
+  const setPage = (p: Page) => {
+    setDirect(false);
+    setPageState(p);
+  };
   const [newGame, setNewGame] = useState<ScenarioParams | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
@@ -46,13 +55,14 @@ function GameMenuPanel() {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
-      if (page !== 'main') setPage('main');
+      if (page !== 'main' && !direct) setPageState('main');
+      else if (page !== 'main') closeMenu();
       else if (useSaves.getState().naming) useSaves.getState().setNaming(false);
       else closeMenu();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [page, closeMenu]);
+  }, [page, direct, closeMenu]);
 
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>('button')?.focus();
@@ -182,6 +192,14 @@ function GameMenuPanel() {
               <button type="button" className={styles['item']} onClick={() => setPage('settings')}>
                 Settings
               </button>
+              <button
+                type="button"
+                className={styles['item']}
+                title="Keyboard shortcuts (?)"
+                onClick={() => setPage('shortcuts')}
+              >
+                Keyboard shortcuts
+              </button>
               <button type="button" className={styles['item']} onClick={() => setPage('about')}>
                 About and credits
               </button>
@@ -192,7 +210,13 @@ function GameMenuPanel() {
             <button type="button" className={styles['back']} onClick={() => setPage('main')}>
               ◂ Back
             </button>
-            {page === 'settings' ? <SettingsPanel /> : <About />}
+            {page === 'settings' ? (
+              <SettingsPanel />
+            ) : page === 'shortcuts' ? (
+              <ShortcutsSheet />
+            ) : (
+              <About />
+            )}
           </>
         )}
       </div>

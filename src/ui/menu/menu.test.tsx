@@ -338,3 +338,26 @@ describe('Settings: units (S10-22, S10-23)', () => {
     expect(row('Radius')).toBe('0.00002266 AU');
   });
 });
+
+describe('the Keyboard shortcuts sheet (S10-24)', () => {
+  it('? opens the menu on the sheet, and Esc closes the menu', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    await user.keyboard('?');
+    expect(menu()).not.toBeNull();
+    expect(screen.getByRole('region', { name: 'Keyboard shortcuts' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(menu()).toBeNull();
+  });
+
+  it('opens from the menu, and Esc goes back to the main page', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
+    expect(screen.getByRole('region', { name: 'Keyboard shortcuts' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(menu()).not.toBeNull();
+    expect(screen.queryByRole('region', { name: 'Keyboard shortcuts' })).toBeNull();
+  });
+});

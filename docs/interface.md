@@ -316,13 +316,14 @@ The porkchop planner is the most detailed of the transfer tools. It opens from t
   - the four resource categories (each with a consistent colour and glyph everywhere it appears);
   - warnings.
 - Every number has units, and the units can be switched (km / AU, m/s / km/s, kg / t).
-- Keyboard first for frequent actions:
-  - orbiting the camera with the held arrow keys, as a drag does (Shift for finer), except while a text field, the System tree, the Fleets list, the tabs or a menu has focus (a click on the map gives the arrows back);
-  - flying the selected ship (A), cycling the active ship, and jumping to the next idle ship;
-  - cycling focus, setting a target;
-  - adding a node or arc;
-  - warp steps, plane snapping;
-  - opening screens, toggling panels and layers.
+- Keyboard first for frequent actions. Every shortcut is in one keymap (`ui/keymap.ts`), which drives both the keys and the **Keyboard shortcuts** sheet (a page of the game menu, also opened with `?`):
+  - **Time:** Space switches ×1 and the last warp; `,` and `.` step the warp down and up; `>` (Shift+.) warps to the next event of the shown ships; G warps to the active ship's next node.
+  - **Camera:** F focuses the selection; E and P snap to the ecliptic and to the selection's orbit plane; the held arrow keys orbit the camera, as a drag does (Shift for finer).
+  - **Ships:** A flies the selected ship; `]` and `[` cycle the active ship, `}` and `{` within its fleet, and I jumps to the next idle ship; T targets the hovered object or the selection for the active ship (T on the target clears it); D docks the active ship with its target, in rendezvous.
+  - **Planning:** N adds a node to the active ship at the ghost node under the pointer, or else opens the Plan section's Add node ▾ (not in a preview); Delete or Backspace deletes the selected node of the active ship.
+  - **Panels:** 1 and 2 show the System and Fleets tabs; L and O turn labels and orbit lines on and off (the Filters panel's layers); `\` hides both side panels, or shows them again.
+  - **Game:** Esc closes the open tool, then ends a preview, then clears the selection, and at the end opens the game menu; Ctrl+S (⌘S) saves to the current slot; `?` opens the Keyboard shortcuts sheet. In dev builds, the backquote shows the performance overlay.
+  - Keys that need an active ship do nothing without one. Every key but Ctrl+S is ignored while a text field has focus or the game menu is open, and Space and the arrows stay with the buttons, the System tree, the Fleets list, the tabs and the menus that use them (a click on the map gives the arrows back).
 
 ## Open questions and decisions
 

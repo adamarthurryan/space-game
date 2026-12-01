@@ -258,3 +258,48 @@
   color: var(--color-text-dim);
   font-size: 11px;
 }
+
+.keyGroup {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-dim);
+}
+
+.keys {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+
+.keyRow {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.keyRow dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.keyRow dd {
+  margin: 0;
+}
+
+.kbd {
+  min-width: 18px;
+  padding: 0 4px;
+  background: var(--color-panel-raised);
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+
+.keyNote {
+  color: var(--color-text-dim);
+}

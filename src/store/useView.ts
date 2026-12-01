@@ -129,6 +129,15 @@ export interface ApproachPickRef {
 /** Tabs of the left sidebar. */
 export type LeftTab = 'system' | 'fleets';
 
+/** The game menu's pages (S10-5): the main page, or one opened straight away (`?`, S10-24). */
+export type MenuPage = 'main' | 'shortcuts';
+
+/** A request to open a ship's Add node ▾ (N without a ghost, S10-25). */
+export interface AddNodeRequest {
+  shipId: ShipId;
+  seq: number;
+}
+
 interface ViewState {
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
@@ -235,8 +244,23 @@ interface ViewState {
    * stage doesn't run, and the app root is inert, while it is.
    */
   menu: boolean;
-  openMenu(): void;
+  /** The page the menu opened on (`?` opens the shortcuts sheet, S10-24). */
+  menuPage: MenuPage;
+  openMenu(page?: MenuPage): void;
   closeMenu(): void;
+  /** Hides both side panels, or shows both when both are hidden (the backslash key, S10-25). */
+  toggleSidePanels(): void;
+  /**
+   * An open request for the Plan section's Add node ▾ (N, S10-25): the active ship's Plan section
+   * opens the menu and takes the request. Null when none is pending.
+   */
+  addNodeRequest: AddNodeRequest | null;
+  requestAddNodeMenu(shipId: ShipId): void;
+  /** Takes the pending request for the ship: whether there was one. */
+  takeAddNodeRequest(shipId: ShipId): boolean;
+  /** The dev-only performance overlay (S10-18), toggled with the backquote key. */
+  perfOverlay: boolean;
+  togglePerfOverlay(): void;
   /**
    * A camera pose for the camera stage to jump to (S10-9): a load's, or null for the start view
    * of a new game. The camera stage applies it when `seq` changes, and when it is created.
@@ -260,6 +284,9 @@ let cameraPose: CameraPose | null = null;
 export function reportCameraPose(pose: CameraPose): void {
   cameraPose = pose;
 }
+
+/** Counts Add node ▾ requests, so each has a new seq even after one was taken (S10-25). */
+let addNodeSeq = 0;
 
 /** The time the view is drawn at: the preview time, or now. */
 function viewTimeOf(preview: Preview | null): number {
@@ -383,8 +410,24 @@ export const useView = create<ViewState>()((set) => ({
   movePreview: (t) => set((s) => (s.preview ? { preview: { t, sticky: s.preview.sticky } } : s)),
   endPreview: () => set((s) => (s.preview ? { preview: null } : s)),
   menu: false,
-  openMenu: () => set((s) => (s.menu ? s : { menu: true, contextMenu: null, hovered: null })),
+  menuPage: 'main',
+  openMenu: (page = 'main') =>
+    set((s) => (s.menu ? s : { menu: true, menuPage: page, contextMenu: null, hovered: null })),
   closeMenu: () => set((s) => (s.menu ? { menu: false } : s)),
+  toggleSidePanels: () =>
+    set((s) => {
+      const show = !s.leftPanelOpen && !s.rightPanelOpen;
+      return { leftPanelOpen: show, rightPanelOpen: show };
+    }),
+  addNodeRequest: null,
+  requestAddNodeMenu: (shipId) => set({ addNodeRequest: { shipId, seq: ++addNodeSeq } }),
+  takeAddNodeRequest: (shipId) => {
+    if (useView.getState().addNodeRequest?.shipId !== shipId) return false;
+    set({ addNodeRequest: null });
+    return true;
+  },
+  perfOverlay: false,
+  togglePerfOverlay: () => set((s) => ({ perfOverlay: !s.perfOverlay })),
   cameraRequest: null,
   applyViewHint: (hint) =>
     set((s) => ({
@@ -400,6 +443,7 @@ export const useView = create<ViewState>()((set) => ({
       approachPick: null,
       focusDistance: null,
       spawnFormOpen: false,
+      addNodeRequest: null,
     })),
   viewHint: (): ViewHint => viewHintOf(useView.getState(), cameraPose),
   toggleExpanded: (id) => set((s) => ({ expanded: { ...s.expanded, [id]: !s.expanded[id] } })),

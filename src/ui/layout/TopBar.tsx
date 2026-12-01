@@ -33,7 +33,7 @@ export function TopBar() {
         className={styles['button']}
         aria-label="Menu"
         title="Menu (Esc)"
-        onClick={openMenu}
+        onClick={() => openMenu()}
       >
         ≡
       </button>
