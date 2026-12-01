@@ -4,9 +4,9 @@ The measurements and fixes of [sprint 10](../sprint-10.md)'s performance step (S
 
 ## What was measured
 
-**The stress scene** (S10-17, `gen/stressScenario.ts`): the real solar system with 100 ships. 40 are in Earth orbit (6 co-orbital pairs within 50 km, each follower targeting its leader), 15 lunar, 15 on heliocentric transfers, 10 at Jupiter, 10 beside minor bodies, and 10 on escape and flyby paths. 46 ships have 1–3 nodes. There are 6 fleets, 3 docked stacks, an anchored root, and alarms (the default impact alarm, a global SOI change, a fleet rendezvous and 8 node alarms).
+**The stress scene** (S10-17, `gen/stressScenario.ts`): the real solar system with all 500 SBDB asteroids (S10-16) and 100 ships. 40 are in Earth orbit (6 co-orbital pairs within 50 km, each follower targeting its leader), 15 lunar, 15 on heliocentric transfers, 10 at Jupiter, 10 beside minor bodies, and 10 on escape and flyby paths. 46 ships have 1–3 nodes. There are 6 fleets, 3 docked stacks, an anchored root, and alarms (the default impact alarm, a global SOI change, a fleet rendezvous and 8 node alarms).
 
-**Only 30 asteroids, not 500.** The SBDB query API (`ssd-api.jpl.nasa.gov`) was blocked from the build session (the proxy refused the connection), so `gen/data/asteroids.ts` still has sprint 8's 30 (S10-16 is not done). The scene uses those 30. To estimate the cost with 500, the benchmark was run once by hand with 470 synthetic minor bodies added to the system (300 main-belt, 150 near-Earth, 20 trojans, from a seeded generator). That run's numbers are in the last section.
+**The fixes were measured with 30 asteroids, the result with 500.** The SBDB fetch was blocked while the fixes were made, so the "Before" and "After (30)" columns below are with sprint 8's 30 asteroids, and the 500 were first estimated with 470 synthetic minor bodies. The real 500 (sprint 8's 30, the 300 largest numbered main-belt asteroids, the 150 brightest numbered near-Earth asteroids and 20 Jupiter trojans, S10-16) were fetched afterwards, and the "500 asteroids" columns are measured with them. 20 of the 500 are major, with an SOI (9 of the 30).
 
 **Headless sim benchmark** (`npm run perf`, `src/game/stress.perf.ts`, S10-19). Node on the build machine, single thread. It covers three things:
 
@@ -18,31 +18,33 @@ The measurements and fixes of [sprint 10](../sprint-10.md)'s performance step (S
 
 ## Budgets (headless, S10-19)
 
-| | Budget | Before | After |
+| | Budget | Before (30) | After (30) | After, 500 asteroids |
+| --- | --- | --- | --- | --- |
+| `advanceWorld` median | ≤ 4 ms | 131.4 ms | 2.7 ms | 3.3–3.7 ms |
+| `advanceWorld` p95 | ≤ 12 ms | 202.5 ms | 6.8 ms | 9.0–11.5 ms |
+| `advanceWorld` max | ≤ 50 ms | 282.7 ms | 22.6 ms | 24–39 ms |
+| `rebuildDerived` (a load) | ≤ 1.5 s | 2.87 s | 0.17 s | 0.40–0.50 s |
+| node edit (drag), median | ≤ 4 ms | 5.24 ms | 1.44 ms | 1.42–1.59 ms |
+| node drag end (all the ship's pairs) | — | 45 ms | 1.3 ms | 2.3 ms |
+| sim work for 2 years at ×10⁷ | — | 59.2 s | 1.6 s | 1.9–2.0 s |
+| `createStressWorld` | — | 3.8 s | 0.34 s | 0.63–0.68 s |
+
+The 500-asteroid column is the range over seven runs of `npm run perf` on the build machine (single thread, nothing else running). Every run met every budget.
+
+The time per sim area, from the handlers by event type over the 2-year run:
+
+| Area | Before (30): count, total | After (30): count, total | 500 asteroids: count, total |
 | --- | --- | --- | --- |
-| `advanceWorld` median | ≤ 4 ms | 131.4 ms | 2.7 ms |
-| `advanceWorld` p95 | ≤ 12 ms | 202.5 ms | 6.8 ms |
-| `advanceWorld` max | ≤ 50 ms | 282.7 ms | 22.6 ms |
-| `rebuildDerived` (a load) | ≤ 1.5 s | 2.87 s | 0.17 s |
-| node edit (drag), median | ≤ 4 ms | 5.24 ms | 1.44 ms |
-| node drag end (all the ship's pairs) | — | 45 ms | 1.3 ms |
-| sim work for 2 years at ×10⁷ | — | 59.2 s | 1.6 s |
-| `createStressWorld` | — | 3.8 s | 0.34 s |
+| `proximity-horizon` (pair re-searches) | 9598, 55.6 s | 891, 1.19 s | 891, 1.19–1.25 s |
+| `node` (execution and its refresh) | 92, 2.44 s | 92, 0.23 s | 92, 0.40–0.48 s |
+| `soi-change` | 43, 1.14 s | 43, 0.17 s | 43, 0.25–0.29 s |
+| `alarm` | 52, 17 ms | 52, 2 ms | 52, 2 ms |
 
-The time per sim area before and after, from the handlers by event type over the 2-year run:
+Proximity search:
 
-| Area | Before: count, total | After: count, total |
-| --- | --- | --- |
-| `proximity-horizon` (pair re-searches) | 9598, 55.6 s | 891, 1.19 s |
-| `node` (execution and its refresh) | 92, 2.44 s | 92, 0.23 s |
-| `soi-change` | 43, 1.14 s | 43, 0.17 s |
-| `alarm` | 52, 17 ms | 52, 2 ms |
-
-Proximity search before and after:
-
-- Pairs kept: 1293 before, 31 after.
-- Windows sieved at a load: 2734 before, 42 after (2957 dropped by the new orbit filter).
-- Pair searches over the run: 24 376 before, 7783 after. Most of the 7783 are filtered at once.
+- Pairs kept: 1293 before, 31 after, 31 with the 500.
+- Windows sieved at a load: 2734 before, 42 after (2957 dropped by the new orbit filter). With the 500: 42 sieved, out of 19 312 pair searches (24 467 windows band-skipped, 13 835 orbit-skipped).
+- Pair searches over the run: 24 376 before, 7783 after, 37 618 with the 500. Most are filtered at once.
 
 ## The fixes, in S10-20's order, measured after each
 
@@ -59,45 +61,51 @@ Proximity search before and after:
    - **SOI entries** (not in S10-20's list, but the node handler's maximum needed it): the trajectory's search for an SOI entry into a child now skips a child whose belt the path never comes near. The belt is the child's radius band and plane slab, which hold while only its node and periapsis precess. A Jupiter orbit's trajectory went from 60 ms to under 1 ms, and the frame max from 68 to 23 ms.
    - S9's fallback (searching untargeted, unplanned pairs only when one changes) was **not needed**, so the sprint 9 behaviour is kept.
 5. **(e) Alarm reschedule storms.** Ship alarm schedules are 2 a frame (median), 4 at the p95, and 1055 over the run. Alarm handlers total 2 ms. There is no storm, so no change.
-6. **(f) `visibleSet` and the System tree.** `visibleSet` runs only when its inputs change. The Asteroids group is collapsed by default, its rows are drawn only when expanded, and search filters them (this was already so from S8-22). 500 rows couldn't be measured without the 500 asteroids. No change.
+6. **(f) `visibleSet` and the System tree.** `visibleSet` runs only when its inputs change. The Asteroids group is collapsed by default, its rows are drawn only when expanded, and search filters them (this was already so from S8-22). With the 500: the Asteroids group (499 rows, Ceres being with the planets) takes about 0.6 s to expand in the smoke test's headless dev build (`transfers.mjs`, Playwright's overhead included), search narrows it to its matches, and collapsed it draws no rows. No change.
 7. **(g) Per-frame allocations in the layers.** All layers together: 5.0 ms median, 9.8 ms p95, most of it the trajectory re-sampling of (b). Not addressed.
 
 ## Browser report (`test/smoke/perf.mjs`)
 
-| | Before | After (a) | After (d) |
-| --- | --- | --- | --- |
-| frames in 20 s | 51 | 148 | 249 |
-| `frame` median / p95 / max, ms | 41.0 / 144 / 192 | 32.8 / 139 / 187 | 11.3 / 25.2 / 35.5 |
-| `clock` (the sim) median / p95 | 27.7 / 124 | 23.3 / 124 | 0.4 / 10.2 |
-| `layers` median / p95 | 7.0 / 12.5 | 6.0 / 9.8 | 5.0 / 9.8 |
-| `labels` median / p95 | 2.4 / 6.4 | 1.1 / 4.7 | 1.0 / 4.7 |
-| `render` (the draw call) median | 2.6 | — | 2.2 |
-| React sidebar, ms per commit (dev) | 158 / 250 | 23 / 62 | 11.4 / 31.9 |
-| stress scene load | 3.0 s | — | 0.43 s |
+| | Before (30) | After (a) (30) | After (d) (30) | 500 asteroids |
+| --- | --- | --- | --- | --- |
+| frames in 20 s | 51 | 148 | 249 | 199–206 |
+| `frame` median / p95 / max, ms | 41.0 / 144 / 192 | 32.8 / 139 / 187 | 11.3 / 25.2 / 35.5 | 16.2 / 40.0 / 62.6 |
+| `clock` (the sim) median / p95 | 27.7 / 124 | 23.3 / 124 | 0.4 / 10.2 | 2.0 / 21.7 |
+| `layers` median / p95 | 7.0 / 12.5 | 6.0 / 9.8 | 5.0 / 9.8 | 5.4 / 11.7 |
+| `labels` median / p95 | 2.4 / 6.4 | 1.1 / 4.7 | 1.0 / 4.7 | 1.8 / 6.4 |
+| `render` (the draw call) median | 2.6 | — | 2.2 | 2.6 |
+| React sidebar, ms per commit (dev) | 158 / 250 | 23 / 62 | 11.4 / 31.9 | 12.6 / 36.6 |
+| stress scene load | 3.0 s | — | 0.43 s | 1.13 s |
 
-The final run, with every fix in, is the one in `npm run smoke`'s output (`perf.mjs`). It varies by ±20 % from run to run on this machine. 60 fps in a real browser with GPU rendering is to be checked by hand (S10-19).
+The 500-asteroid column is from `npm run smoke`'s `perf.mjs`. A run with the 30 on the same machine and day gave a frame of 11.2 / 23.7 / 38.4 ms and a clock of 0.2 / 9.9 ms, so the difference is the asteroids, not the machine. Runs vary by ±20 % on this machine. 60 fps in a real browser with GPU rendering is to be checked by hand (S10-19).
 
-## Estimate with 500 minor bodies
+## With the real 500 asteroids
 
-These numbers come from 470 synthetic minor bodies added to the stress scene's system, measured on a loaded machine (the smoke suite ran beside it):
+The synthetic estimate (470 made-up minor bodies, measured beside the smoke suite) was a load of 0.38–0.55 s and an `advanceWorld` median of 3.4 ms, p95 9.1 ms, max 25.7 ms. The real 500 come out the same: a load of 0.40–0.50 s, median 3.3–3.7 ms, p95 9.0–11.5 ms, max 24–39 ms. The budgets hold, with less headroom than with 30: about 10 % on the median and on the worst p95.
 
-- load 0.38–0.55 s (19 708 pair searches, 42 windows sieved);
-- `advanceWorld` median 3.4 ms, p95 9.1 ms, max 25.7 ms.
+Where the extra time goes, from a CPU profile of the 2-year run:
 
-So the budgets would still hold with the planned 500, but with less headroom. The orbit filter is what keeps the Sun-SOI pairs cheap: the band filter alone passes most near-Earth-asteroid pairs with the heliocentric transfers. These numbers are to be redone when the real asteroids are fetched.
+- **A ship's refresh against the minor bodies.** After a node or an SOI change, `refreshProximity` checks the ship's new windows against every object in the same SOI. Around the Sun that is now 500 asteroids. The band filter passes many of them, and the orbit filter (`orbitsMayMeet`) then drops them, at about 2 ms per refresh. That is why the `node` and `soi-change` handlers take about twice as long as with the 30. The re-searches on `proximity-horizon` are unchanged, because they are between pairs that were kept, and no asteroid pair is kept.
+- **SOI entries.** 20 asteroids now have an SOI, against 9, so a path through the belt (the escape hyperbolas, the Jupiter transfers) checks more sphere entries.
+- **A load** searches 19 312 pairs, against 2788 with the 30, almost all of them dropped by the band or the orbit filter. Its proximity part takes about 390 ms, against 120 ms.
+
+In the browser, each frame covers about two days of sim time at ×10⁷, so most frames handle a node or an SOI change, and the `clock` stage's median rises from 0.2 to 2 ms. Labels go from 1.0 to 1.8 ms for about 600 bodies and ships.
+
+If the budgets tighten, the first fix is a cheaper first test of a ship's window against an asteroid, before the orbit filter. For example, it could compare the ship's window with a precomputed bound on each asteroid's orbit, or keep a per-asteroid list of the bands it crosses.
 
 ## The worker decision (S10-21)
 
 **Nothing moves to a worker.** After the cheap main-thread fixes, the stress scene meets every sim budget at ×10⁷ with room to spare:
 
-- `advanceWorld`: median 2.7 ms against 4, p95 6.8 against 12, max 23 against 50;
-- a load: 0.17 s against 1.5 s;
-- a node edit: 1.4 ms against 4.
+- `advanceWorld`: median 2.7 ms against 4, p95 6.8 against 12, max 23 against 50 (with the 30 asteroids). With the real 500: median 3.3–3.7, p95 9.0–11.5, max 24–39;
+- a load: 0.17 s against 1.5 s (0.40–0.50 s with the 500);
+- a node edit: 1.4 ms against 4 (1.4–1.6 ms with the 500).
 
-The cost that was there was in proximity searches, and it was algorithmic: pairs that can never meet were searched forever. Batch jobs in the job worker would only have hidden it, and would have made results arrive a frame late. The whole sim stays on the main thread. Moving it is to be looked at again with the economy (milestone 3), and with the real 500 asteroids once they are fetched.
+The cost that was there was in proximity searches, and it was algorithmic: pairs that can never meet were searched forever. Batch jobs in the job worker would only have hidden it, and would have made results arrive a frame late. The whole sim stays on the main thread. With the real 500 asteroids the budgets still hold, so the decision stands. Moving the sim is to be looked at again with the economy (milestone 3).
 
 What would come next if the budgets tighten:
 
+- a cheaper first test of a ship's windows against the 500 asteroids (see above);
 - the trajectory layer's per-frame re-sampling;
 - the Fleets tab's per-commit cost (about 10 ms in dev React at ×10⁷, where the world version changes every frame);
 - searching untargeted, unplanned pairs only when one of them changes (S9's fallback).

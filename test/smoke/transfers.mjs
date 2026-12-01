@@ -92,15 +92,29 @@ async function run(page, check) {
     for (const a of Object.values(w.world.alarms)) w.editAlarm(a.id, { enabled: false });
   });
 
-  // 1. The asteroids: about 30 in the system, grouped in the System tab.
+  // 1. The asteroids: 500 in the system (S10-16), grouped in the System tab, collapsed.
   const asteroids = await probe(page, 'asteroids');
   await page.getByRole('tab', { name: 'System' }).click();
   const group = page.getByRole('treeitem', { name: /^Asteroids \(\d+\)$/ });
   check(
-    asteroids.length === 30 &&
-      asteroids.filter((a) => a.major).length === 9 &&
-      (await group.count()) === 1,
-    `1. 30 asteroids (${asteroids.filter((a) => a.major).length} major) and the System tab's Asteroids group`,
+    asteroids.length === 500 &&
+      asteroids.filter((a) => a.major).length === 20 &&
+      (await group.count()) === 1 &&
+      (await group.getAttribute('aria-expanded')) === 'false',
+    `1. 500 asteroids (${asteroids.filter((a) => a.major).length} major) and the System tab's Asteroids group, collapsed`,
+  );
+  // Expanded, it draws its 499 rows (Ceres is with the planets); collapsed again, none.
+  const asteroidRows = () =>
+    page.evaluate(() => document.querySelectorAll('[role="treeitem"][aria-level="3"]').length);
+  const tExpand = Date.now();
+  await group.getByText('Asteroids', { exact: true }).click();
+  await page.getByRole('treeitem', { name: 'Interamnia' }).waitFor();
+  const expandMs = Date.now() - tExpand;
+  const expandedRows = await asteroidRows();
+  await group.getByText('Asteroids', { exact: true }).click();
+  check(
+    expandedRows >= 499 && (await asteroidRows()) === 0,
+    `1. expanding the group draws its rows (${expandedRows} level-3 rows in ${expandMs} ms), collapsing removes them`,
   );
 
   // 2. The porkchop planner from LEO to Mars, computed in the worker.

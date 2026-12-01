@@ -128,7 +128,7 @@ async function run(page, check) {
       sunChildren[2] === 'Earth' &&
       sunChildren[4] === 'Ceres' &&
       sunChildren[9] === 'Pluto' &&
-      sunChildren[10] === 'Asteroids (29)',
+      sunChildren[10] === 'Asteroids (499)',
     `1. the System tab lists the Sun's ten children and the Asteroids group (${sunChildren.join(', ')})`,
   );
   await focusFromTree(page, 'Sun', 'sun');
