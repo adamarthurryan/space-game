@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { brent } from '../math/roots';
 import { AU_KM, SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../math/units';
 import {
-  bandsOverlap,
   closestApproaches,
   separationIntervals,
   type Approach,
@@ -265,16 +264,7 @@ describe('separationIntervals (test 4)', () => {
   });
 });
 
-describe('bandsOverlap and the sieve (test 5)', () => {
-  it('tests the gap between two bands against the margin', () => {
-    expect(bandsOverlap([6700, 6800], [6750, 7000], 0)).toBe(true);
-    expect(bandsOverlap([6700, 6800], [6800.4, 7000], 0.5)).toBe(true);
-    expect(bandsOverlap([6700, 6800], [6800.6, 7000], 0.5)).toBe(false);
-    expect(bandsOverlap([6900, 7000], [6000, 6899.6], 0.5)).toBe(true);
-    expect(bandsOverlap([6900, 7000], [6000, 6899], 0.5)).toBe(false);
-    expect(bandsOverlap([6000, 9000], [7000, 7001], 0)).toBe(true);
-  });
-
+describe('the sieve (test 5)', () => {
   it('misses no minimum at 36 samples per orbit on an eccentric orbit (e = 0.7)', () => {
     const mu = MU_EARTH;
     const rp = 7000;

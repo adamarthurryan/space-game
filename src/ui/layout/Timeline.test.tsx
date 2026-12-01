@@ -23,13 +23,17 @@ describe('Timeline', () => {
     expect(warp()).toBe('×1');
   });
 
-  it('toggles the clock with Play/Pause', async () => {
+  it('toggles ×1 and the last warp with the ×1 button (S10-4)', async () => {
     const user = userEvent.setup();
     render(<Timeline />);
-    await user.click(screen.getByRole('button', { name: 'Pause' }));
-    expect(clock().paused).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Play' }));
-    expect(clock().paused).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Resume ×10' }));
+    expect(clock().warpIndex).toBe(1);
+    useWorld.getState().setWarpIndex(6);
+    await user.click(screen.getByRole('button', { name: 'Drop to ×1' }));
+    expect(clock().warpIndex).toBe(0);
+    expect(warp()).toBe('×1');
+    await user.click(screen.getByRole('button', { name: 'Resume ×10⁶' }));
+    expect(clock().warpIndex).toBe(6);
   });
 
   it('steps the warp, disabling Slower at ×1 and Faster at ×10⁷', async () => {
@@ -52,14 +56,14 @@ describe('Timeline', () => {
     expect(clock().warpIndex).toBe(6);
   });
 
-  it('cancels a warp-to with Pause (S5-3)', async () => {
+  it('cancels a warp-to with Drop to ×1 (S5-3, S10-4)', async () => {
     const user = userEvent.setup();
     setUpLunar();
     render(<Timeline />);
     await user.click(screen.getByRole('button', { name: 'Warp to next event' }));
     expect(clock().warpTo).not.toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    await user.click(screen.getByRole('button', { name: 'Drop to ×1' }));
     expect(clock().warpTo).toBeNull();
-    expect(clock().paused).toBe(true);
+    expect(clock().warpIndex).toBe(0);
   });
 });

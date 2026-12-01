@@ -92,7 +92,12 @@ describe('rendezvous in the Target section (S9-20)', () => {
       "Moon is not a ship or a minor body: it can't be docked with",
     );
     cleanup();
+    // Not Kestrel's target: no Dock with ★, though in rendezvous on its path (S10-30).
     render(<ShipInspector id={id} />);
+    expect(screen.queryByRole('button', { name: 'Dock with ★ Kestrel' })).toBeNull();
+    act(() => {
+      useWorld.getState().setTarget('ship-1', { kind: 'ship', id });
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Dock with ★ Kestrel' }));
     expect(useWorld.getState().world.ships[id]!.dockedTo).toBe('ship-1');
   });

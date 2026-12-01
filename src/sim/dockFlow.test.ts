@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { advanceWorld } from './world';
-import { alarmWorld, circular, node, reg, runUntilPaused } from './alarmTestKit';
+import { alarmWorld, circular, node, reg, runUntilDropped } from './alarmTestKit';
 import { addAlarm, alarmSchedule } from './alarms';
 import { dispatch, type SimEvent } from './events';
 import { nextDock, pairOf, PROXIMITY_RANK } from './proximity';
@@ -22,7 +22,7 @@ const theta0 = 10 * P * drift;
 /** ship-1 targeting ship-2, armed or not, with a rendezvous ahead. */
 function pairWorld(armed: boolean): World {
   const w = alarmWorld([{ orbit: circular(R) }, { orbit: circular(R + delta, theta0) }]);
-  w.clock.pauseOn = { node: false, 'soi-change': false, impact: false };
+  w.clock.dropOn = { node: false, 'soi-change': false, impact: false };
   setTarget(w, 'ship-1', { kind: 'ship', id: 'ship-2' });
   if (armed) setDockArmed(w, 'ship-1', true);
   return w;
@@ -33,12 +33,11 @@ const rendezvousStart = (w: World) =>
 
 const dockEvents = (w: World) => w.derived.events.heap.filter((e) => e.value.type === 'dock');
 
-/** Runs ×10⁷ frames until ship-2 is docked or the clock pauses. */
+/** Runs ×10⁷ frames until ship-2 is docked or the warp drops to ×1 (S10-2). */
 function runUntilDocked(w: World, limit = 1e5): void {
   w.clock.warpIndex = 7;
-  w.clock.paused = false;
-  for (let i = 0; i < limit && !w.clock.paused && w.ships['ship-2']!.dockedTo === null; i++) {
-    advanceWorld(w, 1 / 60, reg);
+  for (let i = 0; i < limit && w.ships['ship-2']!.dockedTo === null; i++) {
+    if (advanceWorld(w, 1 / 60, reg).dropped) return;
   }
 }
 
@@ -67,7 +66,7 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
     expect(nextDock(w, 'ship-1')).toBeNull();
   });
 
-  it('docks at ×10⁷ exactly at the predicted start, without pausing or notifying', () => {
+  it('docks at ×10⁷ exactly at the predicted start, without dropping to ×1 or notifying', () => {
     const w = pairWorld(true);
     const predicted = rendezvousStart(w);
     const m1 = shipStats(w.ships['ship-1']!).wetMass;
@@ -79,35 +78,34 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
     expect(w.ships['ship-2']!.dockedTo).toBe('ship-1');
     expect(s1.orbit.t).toBe(predicted);
     expect(s1.dockArmed).toBe(false);
-    expect(w.clock.paused).toBe(false);
+    expect(w.clock.warpIndex).toBe(7);
     expect(w.notifications).toEqual([]);
     expect(stackStats(w, 'ship-1').totalMass).toBe(m1 + m2);
     expect(s1.orbit.v.x).toBeCloseTo((m1 * a.v.x + m2 * b.v.x) / (m1 + m2), 12);
     expect(s1.orbit.v.y).toBeCloseTo((m1 * a.v.y + m2 * b.v.y) / (m1 + m2), 12);
   });
 
-  it('without arming nothing docks, pauses or notifies', () => {
+  it('without arming nothing docks, drops to ×1 or notifies', () => {
     const w = pairWorld(false);
     const t0 = rendezvousStart(w);
     w.clock.warpIndex = 7;
     for (let i = 0; i < 1e4 && w.clock.t < t0 + 3 * P; i++) advanceWorld(w, 1 / 60, reg);
     expect(w.clock.t).toBeGreaterThan(t0 + 3 * P);
     expect(w.ships['ship-2']!.dockedTo).toBeNull();
-    expect(w.clock.paused).toBe(false);
+    expect(w.clock.warpIndex).toBe(7);
     expect(w.notifications).toEqual([]);
   });
 
-  it('a rendezvous alarm pauses exactly at the start; the docking follows it', () => {
+  it('a rendezvous alarm drops to ×1 exactly at the start; the docking follows it', () => {
     const w = pairWorld(true);
     const predicted = rendezvousStart(w);
     addAlarm(w, {
       scope: { kind: 'ship', shipId: 'ship-1' },
       trigger: { kind: 'event-type', type: 'rendezvous', withRef: { kind: 'ship', id: 'ship-2' } },
       leadTime: 0,
-      action: 'pause',
       enabled: true,
     });
-    runUntilPaused(w);
+    runUntilDropped(w);
     expect(w.clock.t).toBe(predicted);
     expect(w.notifications.map((n) => n.text)).toEqual(['S1: Rendezvous with S2 now']);
     // The alarm ranks before the docking at the same time.
@@ -124,7 +122,6 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
       scope: { kind: 'global' },
       trigger: { kind: 'event-type', type: 'rendezvous' },
       leadTime: 600,
-      action: 'pause',
       enabled: true,
     });
     // Both ships of the pair have the occurrence.
@@ -132,7 +129,7 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
       ['ship-1', predicted - 600],
       ['ship-2', predicted - 600],
     ]);
-    runUntilPaused(w);
+    runUntilDropped(w);
     expect(w.clock.t).toBe(predicted - 600);
     expect(w.notifications.map((n) => n.text)).toEqual(['S1: Rendezvous with S2 in 10 min']);
   });
@@ -146,11 +143,10 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
         scope: { kind: 'ship', shipId: 'ship-1' },
         trigger: { kind: 'event-type', type },
         leadTime: 0,
-        action: 'pause',
         enabled: true,
       });
     }
-    runUntilPaused(w);
+    runUntilDropped(w);
     expect(w.clock.t).toBe(predicted);
     expect(w.notifications.at(-1)!.text).toBe('S1: Docking with S2 now');
     runUntilDocked(w, 10);
@@ -166,7 +162,6 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
       scope: { kind: 'ship', shipId: 'ship-1' },
       trigger: { kind: 'event-type', type: 'rendezvous' },
       leadTime: 0,
-      action: 'pause',
       enabled: true,
     });
     const before = alarmSchedule(w);

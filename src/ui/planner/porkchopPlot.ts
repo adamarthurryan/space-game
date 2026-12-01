@@ -14,7 +14,7 @@ import {
   type PorkchopGrid,
   type PorkchopSpec,
 } from '../../planning/porkchop';
-import { formatDate, formatDuration, formatDv } from '../format';
+import { AUTO_UNITS, formatDate, formatDuration, formatDv, type UnitPrefs } from '../format';
 
 export const PLOT_W = 240;
 export const PLOT_H = 160;
@@ -143,6 +143,7 @@ export function hoverText(
   i: number,
   j: number,
   epochJd: number,
+  u: UnitPrefs = AUTO_UNITS,
 ): string[] {
   const { tDep, tArr } = cellTimes(spec, i, j);
   const date = (t: number) => formatDay(epochJd, t);
@@ -161,8 +162,8 @@ export function hoverText(
   const arr = total - dep;
   lines.push(
     spec.capture
-      ? `${formatDv(total)} = dep ${formatDv(dep)} + ${spec.targetSoi ? 'capture' : 'match'} ${formatDv(arr)}`
-      : `${formatDv(total)} departure`,
+      ? `${formatDv(total, u)} = dep ${formatDv(dep, u)} + ${spec.targetSoi ? 'capture' : 'match'} ${formatDv(arr, u)}`
+      : `${formatDv(total, u)} departure`,
   );
   return lines;
 }

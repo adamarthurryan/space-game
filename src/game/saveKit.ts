@@ -1,0 +1,326 @@
+/**
+ * Shared set-up for the save tests (S10-7, S10-10 in planning/sprint-10.md): the kitchen-sink
+ * world, which has every kind of saved state, and the number-by-number world comparison the
+ * reload test uses. Test-only.
+ */
+
+import { norm } from '../math/vec3';
+import { propagate } from '../orbital/propagate';
+import { defaultInterceptTargetParams } from '../planning/rendezvous';
+import { createSandboxWorld } from '../gen/scenario';
+import { presetOrbit } from '../gen/sandboxShips';
+import { registerAlarmHandlers } from '../sim/alarms';
+import { bodyLocalState, getBody } from '../sim/body';
+import {
+  createEventRegistry,
+  registerProximityHandlers,
+  registerShipHandlers,
+  type EventRegistry,
+  type SimEvent,
+} from '../sim/events';
+import { approachesFor } from '../sim/proximity';
+import type { OrbitState, ShipId } from '../sim/ship';
+import { upcomingEvents } from '../sim/upcoming';
+import { advanceWorld, shipPointAt, type World } from '../sim/world';
+import {
+  addAlarm,
+  addNode,
+  applyTool,
+  assignShip,
+  createFleet,
+  dismissNotification,
+  dockWith,
+  editAlarm,
+  editNode,
+  setDockArmed,
+  setDropOn,
+  setTarget,
+  setWarpIndex,
+  spawnShip,
+  warpToNode,
+  type AlarmParams,
+} from './actions';
+import { SAVED_WORLD_KEYS, type ViewHint } from './save';
+
+/** The sim's handlers, as `useWorld` registers them. */
+export function simRegistry(): EventRegistry {
+  const reg = createEventRegistry();
+  registerShipHandlers(reg);
+  registerProximityHandlers(reg);
+  registerAlarmHandlers(reg);
+  return reg;
+}
+
+function must<T>(r: { ok: true; value: T } | { ok: false; error: string }, what: string): T {
+  if (!r.ok) throw new Error(`${what}: ${r.error}`);
+  return r.value;
+}
+
+function spawn(w: World, name: string, orbit: OrbitState): ShipId {
+  return must(spawnShip(w, { designId: 'starship', name, orbit }), `spawn ${name}`);
+}
+
+/** A ship's state now as an orbit, moved by `dr` km along x. */
+function besideShip(w: World, shipId: ShipId, dr = 0): OrbitState {
+  const p = shipPointAt(w, shipId, w.clock.t);
+  if (!p) throw new Error(`${shipId} is not predicted now`);
+  const { r, v } = p.state;
+  return { parentId: p.parentId, t: w.clock.t, r: { ...r, x: r.x + dr }, v: { ...v } };
+}
+
+/**
+ * Runs frames of `dt` wall seconds at warp index `warp`, going back to it after every drop to
+ * ×1, until `done` or `limit` frames.
+ */
+export function runFrames(
+  w: World,
+  reg: EventRegistry,
+  frames: number,
+  warp: number,
+  done: () => boolean = () => false,
+  dt = 1 / 60,
+): void {
+  setWarpIndex(w, warp);
+  for (let i = 0; i < frames && !done(); i++) {
+    const r = advanceWorld(w, dt, reg);
+    if (r.dropped) setWarpIndex(w, warp);
+  }
+}
+
+/**
+ * The kitchen-sink world (S10-7): the sandbox plus, after a few minutes of flight, a destroyed
+ * ship (Dart, suborbital), fired and dismissed notifications, a docked stack (Wren with Kestrel),
+ * an anchored root (Mole on Bennu), a rendezvous in progress (Gull beside Tern), an armed ship
+ * with a plan on an intercept of the stack (Finch), targets (a ship and a major body), two fleets
+ * (one empty), alarms with every scope and trigger kind (and a disabled one), Drop to ×1 on SOI
+ * changes, a remembered warp, and a warp-to in progress to Finch's first node.
+ */
+export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
+  const w = createSandboxWorld();
+  const [kestrel, tern, heron] = ['ship-1', 'ship-2', 'ship-3'] as const;
+
+  // A destroyed ship, and notifications: the default impact alarm and a time alarm fire.
+  const dart = spawn(w, 'Dart', presetOrbit(w.system, 'suborbital', w.clock.t));
+  must(
+    addAlarm(w, { scope: { kind: 'global' }, trigger: { kind: 'time', t: 60 }, leadTime: 0 }),
+    'time alarm',
+  );
+  runFrames(w, reg, 100_000, 2, () => w.ships[dart]!.status === 'destroyed');
+  if (w.ships[dart]!.status !== 'destroyed') throw new Error('Dart did not impact');
+  const first = w.notifications[0];
+  if (!first) throw new Error('No notifications');
+  must(dismissNotification(w, first.id), 'dismiss');
+
+  // Fleets: Haulers (Tern and Heron) and an empty one.
+  const haulers = must(createFleet(w, 'Haulers'), 'fleet');
+  must(createFleet(w, 'Reserve'), 'fleet');
+  must(assignShip(w, tern, haulers), 'assign Tern');
+  must(assignShip(w, heron, haulers), 'assign Heron');
+
+  // A docked stack: Wren on Kestrel's state, docked with it (Wren the root).
+  const wren = spawn(w, 'Wren', besideShip(w, kestrel));
+  // Docking is with the target (S10-30); it clears the target.
+  must(setTarget(w, wren, { kind: 'ship', id: kestrel }), 'target Kestrel');
+  must(dockWith(w, wren, { kind: 'ship', id: kestrel }), 'dock Wren');
+
+  // An anchored root: Mole on Bennu.
+  const b = bodyLocalState(w.system, 'bennu', w.clock.t);
+  const mole = spawn(w, 'Mole', {
+    parentId: getBody(w.system, 'bennu').parentId!,
+    t: w.clock.t,
+    r: { ...b.r },
+    v: { ...b.v },
+  });
+  must(setTarget(w, mole, { kind: 'body', id: 'bennu' }), 'target Bennu');
+  must(dockWith(w, mole, { kind: 'body', id: 'bennu' }), 'anchor Mole');
+
+  // A rendezvous in progress: Gull 100 m from Tern.
+  const gull = spawn(w, 'Gull', besideShip(w, tern, 0.1));
+  must(setTarget(w, gull, { kind: 'ship', id: tern }), 'target Tern');
+
+  // An armed ship with a plan: Finch, 300 km behind the stack, on an intercept of it.
+  const k = besideShip(w, wren);
+  const s0 = propagate(getBody(w.system, k.parentId).mu, k, -300 / norm(k.v));
+  const finch = spawn(w, 'Finch', { parentId: k.parentId, t: w.clock.t, r: s0.r, v: s0.v });
+  must(setTarget(w, finch, { kind: 'ship', id: wren }), 'target');
+  must(applyTool(w, finch, defaultInterceptTargetParams(w, finch)), 'intercept');
+  must(setDockArmed(w, finch, true), 'arm');
+  must(setTarget(w, heron, { kind: 'body', id: 'earth' }), 'target Earth');
+  // A node on Heron, and a disabled one.
+  const dv = { prograde: 0.01, normal: 0, radial: 0 };
+  must(addNode(w, heron, { t: w.clock.t + 3 * 3600, dv }), 'node');
+  const disabled = must(addNode(w, heron, { t: w.clock.t + 5 * 3600, dv }), 'node');
+  must(editNode(w, heron, disabled, { enabled: false }), 'disable node');
+
+  // Alarms: every scope and trigger kind.
+  const finchNode = w.ships[finch]!.plan[0]!.id;
+  const alarms: AlarmParams[] = [
+    {
+      scope: { kind: 'ship', shipId: finch },
+      trigger: { kind: 'plan-item', itemId: finchNode },
+      leadTime: 300,
+    },
+    {
+      scope: { kind: 'fleet', fleetId: haulers },
+      trigger: { kind: 'event-type', type: 'soi-exit', targetId: 'moon' },
+      leadTime: 600,
+    },
+    {
+      scope: { kind: 'ship', shipId: finch },
+      trigger: { kind: 'event-type', type: 'rendezvous', withRef: { kind: 'ship', id: wren } },
+      leadTime: 60,
+    },
+    {
+      scope: { kind: 'ship', shipId: finch },
+      trigger: { kind: 'event-type', type: 'approach', once: true },
+      leadTime: 0,
+    },
+    { scope: { kind: 'global' }, trigger: { kind: 'event-type', type: 'dock' }, leadTime: 0 },
+    { scope: { kind: 'global' }, trigger: { kind: 'event-type', type: 'node' }, leadTime: 120 },
+    {
+      scope: { kind: 'global' },
+      trigger: { kind: 'time', t: w.clock.t + 30 * 86_400 },
+      leadTime: 3600,
+    },
+  ];
+  for (const a of alarms) must(addAlarm(w, a), 'alarm');
+  const off = must(
+    addAlarm(w, {
+      scope: { kind: 'ship', shipId: gull },
+      trigger: { kind: 'event-type', type: 'soi-change' },
+      leadTime: 0,
+    }),
+    'alarm',
+  );
+  must(editAlarm(w, off, { enabled: false }), 'disable');
+
+  // The clock: Drop to ×1 on SOI changes, a remembered warp, a warp-to in progress.
+  must(setDropOn(w, 'soi-change', true), 'drop on');
+  w.clock.resumeWarpIndex = 5;
+  setWarpIndex(w, 0);
+  must(warpToNode(w, finch, finchNode), 'warp to node');
+  return w;
+}
+
+// ---- The comparison (S10-10) --------------------------------------------------------------------
+
+/** The first path where a and b differ, numbers by `Object.is` (so −0 ≠ 0), or null. */
+export function firstDifference(a: unknown, b: unknown, path = '$'): string | null {
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Object.is(a, b) ? null : `${path}: ${String(a)} ≠ ${String(b)}`;
+  }
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return a === b ? null : `${path}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) return `${path}: an array and an object`;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const n = Math.max(a.length, b.length);
+    for (let i = 0; i < n; i++) {
+      if (i >= a.length || i >= b.length) return `${path}: length ${a.length} ≠ ${b.length}`;
+      const d = firstDifference(a[i], b[i], `${path}[${i}]`);
+      if (d) return d;
+    }
+    return null;
+  }
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  for (const k of Object.keys(ra)) if (!(k in rb)) return `${path}.${k}: only in the first`;
+  for (const k of Object.keys(rb)) if (!(k in ra)) return `${path}.${k}: only in the second`;
+  for (const k of Object.keys(ra)) {
+    const d = firstDifference(ra[k], rb[k], `${path}.${k}`);
+    if (d) return d;
+  }
+  return null;
+}
+
+/**
+ * A queued event with its version handles (a trajectory's, a pair's) replaced by whether they
+ * are current: the numbers count rebuilds, so a reloaded world's differ, but a current event
+ * stays current (S10-10).
+ */
+function normalisedEvent(w: World, e: SimEvent): unknown {
+  switch (e.type) {
+    case 'soi-change':
+    case 'impact':
+    case 'trajectory-horizon':
+    case 'node': {
+      const { trajectoryVersion, ...rest } = e;
+      const current = w.derived.trajectories[e.shipId]?.version === trajectoryVersion;
+      return { ...rest, current };
+    }
+    case 'dock': {
+      const { pairVersion, ...rest } = e;
+      return { ...rest, current: w.derived.proximity.pairs[e.pairKey]?.version === pairVersion };
+    }
+    default:
+      return e;
+  }
+}
+
+/** The queue as `(time, rank, tieKey, event)` in pop order (S10-10). */
+export function queueView(w: World): { t: number; rank: number; tieKey: string; event: unknown }[] {
+  return [...w.derived.events.heap]
+    .sort(
+      (x, y) =>
+        x.key - y.key ||
+        x.rank - y.rank ||
+        (x.tieKey < y.tieKey ? -1 : x.tieKey > y.tieKey ? 1 : x.seq - y.seq),
+    )
+    .map((e) => ({ t: e.key, rank: e.rank, tieKey: e.tieKey, event: normalisedEvent(w, e.value) }));
+}
+
+/**
+ * What a world is, for the reload comparison (S10-10): the saved world, every ship's trajectory
+ * segments, the queue, the upcoming events, the approach lists from now, and each pair's
+ * rendezvous from now (a pair searched earlier keeps ones already over, and starts one in
+ * progress where it really began; a reload starts it at now with `startsInside`).
+ */
+export function worldView(w: World): Record<string, unknown> {
+  const now = w.clock.t;
+  const saved: Record<string, unknown> = {};
+  for (const k of SAVED_WORLD_KEYS) saved[k] = w[k];
+  const ids = Object.keys(w.ships);
+  const trajectories: Record<string, unknown> = {};
+  for (const id of Object.keys(w.derived.trajectories).sort()) {
+    trajectories[id] = w.derived.trajectories[id]!.segments;
+  }
+  const rendezvous: Record<string, unknown> = {};
+  for (const key of Object.keys(w.derived.proximity.pairs).sort()) {
+    const list = w.derived.proximity.pairs[key]!.rendezvous.filter((r) => r.tEnd >= now).map(
+      (r) => ({
+        tStart: Math.max(r.tStart, now),
+        tEnd: r.tEnd,
+        parentId: r.parentId,
+        startsInside: r.startsInside || r.tStart <= now,
+      }),
+    );
+    if (list.length > 0) rendezvous[key] = list;
+  }
+  return {
+    saved,
+    trajectories,
+    queue: queueView(w),
+    upcoming: Object.fromEntries(ids.map((id) => [id, upcomingEvents(w, id)])),
+    approaches: Object.fromEntries(ids.map((id) => [id, approachesFor(w, id)])),
+    rendezvous,
+  };
+}
+
+/**
+ * Whether two worlds are equal number by number (S10-10): null if so, else the first differing
+ * path of their `worldView`s.
+ */
+export function worldsEqual(a: World, b: World): string | null {
+  return firstDifference(worldView(a), worldView(b));
+}
+
+/** A view hint for the kitchen sink's save. */
+export const KITCHEN_SINK_VIEW: ViewHint = {
+  activeShipId: 'ship-8',
+  selected: { kind: 'node', shipId: 'ship-8', id: 'node-1' },
+  focus: { kind: 'ship', id: 'ship-8' },
+  frame: { kind: 'ship-parent', shipId: 'ship-8' },
+  shown: { kind: 'fleet', id: 'fleet-1' },
+  leftTab: 'fleets',
+  camera: { yaw: 0.5, pitch: -0.25, distance: 12_000 },
+};

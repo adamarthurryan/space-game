@@ -13,8 +13,9 @@ import type { ToolParams } from '../../planning/types';
 import { cancelPorkchop, requestPorkchop, usePorkchop } from '../../store/porkchop';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { QuantityField } from '../fields/QuantityField';
-import { formatDistance, formatDuration, formatDv } from '../format';
-import { parseDistance, parseDuration } from '../parse';
+import { formatDuration } from '../format';
+import { useFormat } from '../useFormat';
+import { parseDuration } from '../parse';
 import styles from './Porkchop.module.css';
 import planStyles from '../panels/Plan.module.css';
 import {
@@ -55,6 +56,7 @@ export function PorkchopPanel({
   const world = useWorld((s) => s.world);
   const version = useWorld((s) => s.version);
   const now = useSimTime();
+  const f = useFormat();
   const job = usePorkchop((s) => s.state);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<{ i: number; j: number } | null>(null);
@@ -102,6 +104,8 @@ export function PorkchopPanel({
     const css = getComputedStyle(c);
     const dim = css.getPropertyValue('--color-text-dim').trim() || '#888';
     const ring = css.getPropertyValue('--color-text').trim() || '#fff';
+    // The picked cell in the preview colour, as the draft it makes (S10-26: from the theme).
+    const picked = css.getPropertyValue('--color-preview').trim() || ring;
     ctx.font = '9px ui-monospace, monospace';
     ctx.fillStyle = dim;
     ctx.textAlign = 'right';
@@ -127,7 +131,7 @@ export function PorkchopPanel({
       ctx.strokeRect(LEFT + r.x - 1.5, r.y - 1.5, r.w + 3, r.h + 3);
     };
     outline(grid.min, ring);
-    outline(pickI === null || pickJ === null ? null : { i: pickI, j: pickJ }, '#e8a33d');
+    outline(pickI === null || pickJ === null ? null : { i: pickI, j: pickJ }, picked);
   }, [spec, grid, pickI, pickJ, epochJd]);
 
   const windows = useMemo(
@@ -227,8 +231,8 @@ export function PorkchopPanel({
         <QuantityField
           label="Arrival Pe"
           value={params.periapsis}
-          format={formatDistance}
-          parse={parseDistance}
+          format={f.distance}
+          parse={f.parseDistance}
           invalidText="Use a distance such as 300 km"
           onCommit={(v) =>
             v >= 0
@@ -245,9 +249,7 @@ export function PorkchopPanel({
           style={{ width: W, height: H }}
           role="img"
           aria-label={
-            grid?.min
-              ? `Porkchop plot: lowest Δv ${formatDv(grid.min.dv)}`
-              : 'Porkchop plot, computing'
+            grid?.min ? `Porkchop plot: lowest Δv ${f.dv(grid.min.dv)}` : 'Porkchop plot, computing'
           }
           tabIndex={0}
           data-progress={job?.progress ?? 0}
@@ -279,7 +281,7 @@ export function PorkchopPanel({
       )}
       {grid?.min && (
         <div className={styles['legend']} aria-label="Colour scale">
-          <span>{formatDv(grid.min.dv)}</span>
+          <span>{f.dv(grid.min.dv)}</span>
           <span
             className={styles['ramp']}
             style={{ background: `linear-gradient(to right, ${RAMP.join(', ')})` }}
@@ -292,7 +294,7 @@ export function PorkchopPanel({
       )}
       {grid && spec && shown && (
         <div className={styles['hover']} aria-live="polite">
-          {hoverText(grid, spec, shown.i, shown.j, epochJd).map((l) => (
+          {hoverText(grid, spec, shown.i, shown.j, epochJd, f.units).map((l) => (
             <div key={l}>{l}</div>
           ))}
         </div>
@@ -337,9 +339,13 @@ export function PorkchopPanel({
                     const c = spec && grid ? cheapestNear(grid, spec, w.tDep) : null;
                     if (c) pick(c.i, c.j);
                   }}
-                  title="Pick the cheapest transfer around this window"
+                  title={
+                    spec && grid
+                      ? 'Pick the cheapest transfer around this window'
+                      : 'Wait for the porkchop plot to be computed'
+                  }
                 >
-                  {date(w.tDep)} · {formatDuration(w.tof)} · ≈ {formatDv(w.dv)}
+                  {date(w.tDep)} · {formatDuration(w.tof)} · ≈ {f.dv(w.dv)}
                 </button>
               </li>
             ))}

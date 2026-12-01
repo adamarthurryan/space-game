@@ -57,7 +57,6 @@ describe('previewTime (S5-9)', () => {
 describe('the map at a preview time (S5-10)', () => {
   it('draws the ship and the Moon at the lunar arrival, as predicted, without changing the sim', () => {
     const { w, id } = lunarWorld();
-    w.clock.paused = true;
     const before = snapshot(w);
     const entry = upcomingEvents(w, id).events.find((e) => e.kind === 'soi-enter')!;
     const f = createMapFrame(w.system);

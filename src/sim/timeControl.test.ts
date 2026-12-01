@@ -1,12 +1,12 @@
 /**
  * The sprint 5 "done when" for the clock (S5-1): at ×10⁶ and ×10⁷ the clock stops exactly at a
- * node instead of passing it.
+ * node instead of passing it, dropping to ×1 there (S10-2 in planning/sprint-10.md).
  */
 import { describe, expect, it } from 'vitest';
 import { registry } from '../content/registry';
 import { SECONDS_PER_DAY } from '../math/units';
 import { vec3 } from '../math/vec3';
-import { PAUSABLE_EVENTS, setWarpIndex, WARP_STEPS } from './clock';
+import { DROPPABLE_EVENTS, setWarpIndex, WARP_STEPS } from './clock';
 import { createEventRegistry, registerShipHandlers } from './events';
 import type { ManeuverNode } from './maneuver';
 import { createShip, type OrbitState } from './ship';
@@ -41,19 +41,21 @@ describe('the clock stops exactly at a node (S5-1)', () => {
         addShip(w, ship);
         setWarpIndex(w.clock, WARP_STEPS.indexOf(warp as (typeof WARP_STEPS)[number]));
         let passed = false;
-        for (let i = 0; i < 1e5 && !w.clock.paused; i++) {
-          advanceWorld(w, 1 / 60, reg);
+        let dropped = null;
+        for (let i = 0; i < 1e5 && !dropped; i++) {
+          dropped = advanceWorld(w, 1 / 60, reg).dropped;
           if (w.clock.t > tNode) passed = true;
         }
         expect(passed).toBe(false);
-        expect(w.clock.paused).toBe(true);
+        expect(dropped).toBe('event');
+        expect(w.clock.warpIndex).toBe(0);
         expect(w.clock.t).toBe(tNode);
         expect(w.ships['ship-1']!.plan).toEqual([]);
       });
     }
   }
 
-  it('runs through the node, exactly, with Pause on cleared', () => {
+  it('runs through the node, exactly, with Drop to ×1 on cleared', () => {
     const w = createWorld(sys, 0);
     const ship = createShip('ship-1', 1, 'S', registry.designs[0]!, leo);
     ship.plan = [
@@ -66,7 +68,7 @@ describe('the clock stops exactly at a node (S5-1)', () => {
       },
     ];
     addShip(w, ship);
-    for (const e of PAUSABLE_EVENTS) w.clock.pauseOn[e] = false;
+    for (const e of DROPPABLE_EVENTS) w.clock.dropOn[e] = false;
     setWarpIndex(w.clock, 7);
     let at = NaN;
     for (let i = 0; i < 1000 && Number.isNaN(at); i++) {
@@ -74,6 +76,6 @@ describe('the clock stops exactly at a node (S5-1)', () => {
       if (w.ships['ship-1']!.plan.length === 0) at = w.ships['ship-1']!.orbit.t;
     }
     expect(at).toBe(5000.5);
-    expect(w.clock.paused).toBe(false);
+    expect(w.clock.warpIndex).toBe(7);
   });
 });

@@ -10,7 +10,8 @@ Milestone 1, sprints 0 to 9 are complete. See `planning/milestone-1-sprints.md` 
 - `npm test` — Vitest, once (`npm run test:watch` to watch)
 - `npm run lint` — ESLint, including the layer and determinism rules
 - `npm run format` / `npm run format:check` — Prettier (code only; Markdown is excluded)
-- `npm run smoke` — headless-browser checks of the running app shell, map, ships, maneuver nodes, the timeline, the usability review, fleets, alarms and filters, targets and the planning tools, and textures and the porkchop planner, the sprint 8b changes, and rendezvous and docking (needs Google Chrome; see `.claude/skills/run-app`)
+- `npm run smoke` — headless-browser checks of the running app shell, map, ships, maneuver nodes, the timeline, the usability review, fleets, alarms and filters, targets and the planning tools, and textures and the porkchop planner, the sprint 8b changes, rendezvous and docking, saves, and the stress scene's frame-time report (`perf.mjs`) (needs Google Chrome; see `.claude/skills/run-app`). `node test/smoke/screens.mjs <dir>` (manual, not in `smoke`) writes screenshots of the main screens at 1440 × 900
+- `npm run perf` — the stress scene's headless sim budgets (`src/**/*.perf.ts`, separate from `npm test`)
 
 Before finishing a change, `npm test`, `npm run lint`, `npm run build` and `npm run format:check` should pass, and `npm run smoke` too for visible changes.
 
@@ -38,6 +39,7 @@ Development planning is in the `planning` folder:
 
 - `milestones.md` — the high-level development milestones
 - `milestone-1-sprints.md` — the sprints of milestone 1
+- `milestone-1-build-log.md` — quick build log of milestone 1 sprints
 - `sprint-0.md` — the detailed plan of sprint 0
 - other sprints and milestones have similar files
 - `notes/` — assessments and studies written for planning 

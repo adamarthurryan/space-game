@@ -77,7 +77,6 @@ describe('TimelineStrip', () => {
         scope: { kind: 'ship', shipId: 'ship-1' },
         trigger: { kind: 'event-type', type: 'node' },
         leadTime: 600,
-        action: 'pause',
       });
       useView.getState().setShow({ kind: 'all' });
     });

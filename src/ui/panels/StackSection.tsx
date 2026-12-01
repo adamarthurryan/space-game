@@ -2,25 +2,29 @@ import { useState } from 'react';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import styles from './BodyInspector.module.css';
+import { Section } from '../layout/Section';
+import { withUnits } from '../layout/Readout';
 import { stackDetails } from './stackDetails';
+import { useFormat } from '../useFormat';
 
 /**
  * The ship inspector's Stack section (S9-22 in planning/sprint-9.md), for any member of a stack:
  * the root (★ if active) and its members nested in docking order (click selects), the total
  * mass, the stack's Δv and acceleration, "Anchored to Bennu", and Undock, for the active ship
- * only. Nothing for a ship that isn't in a stack.
+ * only. Nothing for a ship that isn't in a stack. A collapsible section (S10-27), with the
+ * number of ships in the stack in its header.
  */
 export function StackSection({ shipId }: { shipId: string }) {
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
   const activeShipId = useView((s) => s.activeShipId);
   const [error, setError] = useState<string | null>(null);
-  const d = stackDetails(world, shipId, activeShipId);
+  const { units } = useFormat();
+  const d = stackDetails(world, shipId, activeShipId, units);
   if (!d) return null;
   const { select, focusOn } = useView.getState();
   return (
-    <section aria-label="Stack">
-      <h4 className={styles['section']}>Stack</h4>
+    <Section id="ship.stack" title="Stack" badge={{ count: d.rows.length }}>
       <ul className={styles['stack']} aria-label="Stack members">
         {d.rows.map((r) => (
           <li key={r.id} data-depth={r.depth} aria-current={r.current || undefined}>
@@ -40,11 +44,11 @@ export function StackSection({ shipId }: { shipId: string }) {
       {d.anchored && <p className={styles['subtitle']}>⚓ {d.anchored}</p>}
       <dl className={styles['list']}>
         <dt>Total mass</dt>
-        <dd>{d.totalMass}</dd>
+        <dd>{withUnits(d.totalMass)}</dd>
         <dt>Stack Δv</dt>
-        <dd>{d.dv}</dd>
+        <dd>{withUnits(d.dv)}</dd>
         <dt>Stack acceleration</dt>
-        <dd>{d.acceleration}</dd>
+        <dd>{withUnits(d.acceleration)}</dd>
       </dl>
       <button
         type="button"
@@ -64,6 +68,6 @@ export function StackSection({ shipId }: { shipId: string }) {
           {error}
         </p>
       )}
-    </section>
+    </Section>
   );
 }

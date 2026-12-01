@@ -68,6 +68,87 @@ export function propagateInto(
   return out;
 }
 
+// ---- A stepping propagator (S10-20 in planning/sprint-10.md) --------------------------------
+
+/** Newton iterations before the stepping propagator falls back to `propagateInto`. */
+const STEPPER_MAX_NEWTON = 12;
+
+/**
+ * A propagator for one closed orbit, evaluated many times (the closest-approach sieve, S10-20): the same Lagrange coefficients as `propagateInto`, written with the change of
+ * eccentric anomaly x = ΔE (χ = √a·x), with Newton on Kepler's equation in x,
+ *
+ *   n·dt = x + (σ₀/√a)(1 − cos x) − (1 − r₀/a) sin x,
+ *
+ * from a starter on the absolute anomalies. A pure function of dt, about three times faster
+ * than `propagateInto`, which it agrees with to rounding (not bit for bit). Null for an open
+ * orbit. `out` may not alias `s0`.
+ */
+export function ellipticPropagator(
+  mu: number,
+  s0: StateVector,
+): ((dt: number, out: StateVector) => StateVector) | null {
+  const rx = s0.r.x;
+  const ry = s0.r.y;
+  const rz = s0.r.z;
+  const vx = s0.v.x;
+  const vy = s0.v.y;
+  const vz = s0.v.z;
+  const r0 = Math.sqrt(rx * rx + ry * ry + rz * rz);
+  const v0Sq = vx * vx + vy * vy + vz * vz;
+  const sqrtMu = Math.sqrt(mu);
+  const alpha = 2 / r0 - v0Sq / mu;
+  if (!(alpha > 0) || !Number.isFinite(alpha)) return null;
+  const a = 1 / alpha;
+  const sqrtA = Math.sqrt(a);
+  const n = sqrtMu * alpha * Math.sqrt(alpha);
+  const period = TWO_PI / n;
+  const sigma0 = (rx * vx + ry * vy + rz * vz) / sqrtMu;
+  // s = e sin E₀ and c = e cos E₀, at the start.
+  const s = sigma0 / sqrtA;
+  const c = 1 - r0 / a;
+  const e = Math.hypot(s, c);
+  const E0 = Math.atan2(s, c);
+  const M0 = E0 - s;
+  return (dt, out) => {
+    // As propagateInto: within half a period, for accuracy.
+    let d = dt;
+    if (Math.abs(d) > 0.5 * period) d = dt - period * Math.round(dt / period);
+    const M = n * d;
+    // The starter E ≈ M + e sin M on the absolute anomalies; a function of dt only, so the
+    // result doesn't depend on the calls before it.
+    const Mabs = M0 + M;
+    let x = Mabs + e * Math.sin(Mabs) - E0;
+    let converged = false;
+    for (let i = 0; i < STEPPER_MAX_NEWTON; i++) {
+      const sinX = Math.sin(x);
+      const cosX = Math.cos(x);
+      const F = x + s * (1 - cosX) - c * sinX - M;
+      const dF = 1 + s * sinX - c * cosX;
+      const step = F / dF;
+      x -= step;
+      if (Math.abs(step) <= 1e-14 * Math.max(Math.abs(x), 1)) {
+        converged = true;
+        break;
+      }
+    }
+    if (!converged || !Number.isFinite(x)) return propagateInto(out, mu, s0, dt);
+    const sinX = Math.sin(x);
+    const oneMinusCos = 1 - Math.cos(x);
+    const r = a * oneMinusCos + sigma0 * sqrtA * sinX + r0 * (1 - oneMinusCos);
+    const f = 1 - (a * oneMinusCos) / r0;
+    const g = (r0 * sqrtA * sinX + sigma0 * a * oneMinusCos) / sqrtMu;
+    const fDot = (-sqrtMu * sqrtA * sinX) / (r * r0);
+    const gDot = 1 - (a * oneMinusCos) / r;
+    out.r.x = f * rx + g * vx;
+    out.r.y = f * ry + g * vy;
+    out.r.z = f * rz + g * vz;
+    out.v.x = fDot * rx + gDot * vx;
+    out.v.y = fDot * ry + gDot * vy;
+    out.v.z = fDot * rz + gDot * vz;
+    return out;
+  };
+}
+
 // ---- Orbits on rails ------------------------------------------------------------------------
 
 /**

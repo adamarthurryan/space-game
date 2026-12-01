@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { ShipInspector } from './ShipInspector';
@@ -25,6 +26,8 @@ describe('the Stack section (S9-22)', () => {
   it('lists the members, the totals, and Undock for the active ship only', () => {
     const id = docked();
     act(() => useView.getState().activate('ship-1'));
+    // Closed by default (S10-27): open it.
+    act(() => useSettings.getState().setSectionOpen('ship.stack', true));
     render(<StackSection shipId={id} />);
     const list = within(screen.getByRole('list', { name: 'Stack members' }));
     expect(list.getAllByRole('listitem').map((li) => li.textContent)).toEqual([

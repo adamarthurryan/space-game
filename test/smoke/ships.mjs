@@ -8,7 +8,7 @@
 // so the form is tested too. Screen positions are CSS px from the canvas's top left.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url } from './lib.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -93,7 +93,7 @@ async function run(page, check) {
   await page.waitForFunction(() => window.__spaceGame !== undefined);
   const canvas = await page.locator('main canvas').boundingBox();
   const centre = { x: canvas.width / 2, y: canvas.height / 2 };
-  await keys(page, 'Space'); // pause: spawns and checks happen at a fixed time
+  await freeze(page, true); // frozen: spawns and checks happen at a fixed time
   await page.getByRole('tab', { name: 'Fleets' }).click();
 
   // 1. The sandbox ships, projected, with drawn trajectories.
@@ -125,13 +125,13 @@ async function run(page, check) {
     2000,
   );
   check(sunEvent > 0, '2. the inspector lists a Sun SOI event');
-  await keys(page, 'Space');
+  await freeze(page, false);
   await setWarp(page, 6);
   const rebased = await until(async () => {
     const tr = await probe(page, 'trajectory', escape);
     return tr.segments[0]?.parentId === 'sun' && (await inspectorSoi(page)) === 'Sun';
   }, 10_000);
-  await keys(page, 'Space');
+  await freeze(page, true);
   await setWarp(page, 0);
   check(!!rebased, `2. within 10 s at ×10⁶, segment 0 is Sun-centred and the inspector says Sun`);
 
@@ -178,16 +178,16 @@ async function run(page, check) {
     `4. Suborbital: the trajectory ends with an impact (${subTr.segments.map((s) => s.endEvent).join(', ')})`,
   );
   const impactT = subTr.segments.at(-1)?.tEnd ?? 0;
-  // The default impact alarm (sprint 6) would pause an hour before the impact: turn it off here.
+  // The default impact alarm (sprint 6) would drop to ×1 an hour before the impact: turn it off here.
   await page.evaluate(() => {
     const w = window.__spaceGame.world.getState();
     for (const a of Object.values(w.world.alarms))
       if (a.isDefault) w.editAlarm(a.id, { enabled: false });
   });
-  await keys(page, 'Space');
+  await freeze(page, false);
   await setWarp(page, 3);
   await until(async () => (await probe(page, 'simTime')) > impactT + 10, 10_000);
-  await keys(page, 'Space');
+  await freeze(page, true);
   await setWarp(page, 0);
   await sleep(300);
   const subName = await page.evaluate(
@@ -211,7 +211,7 @@ async function run(page, check) {
     took !== null && took <= 1.5,
     `5. double-clicking Kestrel focuses it within 1.5 s (${took} s)`,
   );
-  await keys(page, 'Space');
+  await freeze(page, false);
   await setWarp(page, 3);
   const samples = [];
   const end = Date.now() + 2000;
@@ -219,7 +219,7 @@ async function run(page, check) {
     samples.push(await probe(page, 'ship', 'ship-1'));
     await sleep(50);
   }
-  await keys(page, 'Space');
+  await freeze(page, true);
   await setWarp(page, 0);
   const drift = Math.max(...samples.map((s) => Math.hypot(s.x - centre.x, s.y - centre.y)));
   check(

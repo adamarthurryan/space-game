@@ -1,7 +1,7 @@
 /**
- * Heliocentric ecliptic J2000 vectors (km, km/s) of three asteroids from JPL Horizons
+ * Heliocentric ecliptic J2000 vectors (km, km/s) of six asteroids from JPL Horizons
  * (https://ssd.jpl.nasa.gov/api/horizons.api, CENTER='500@10', REF_PLANE=ECLIPTIC, TIME_TYPE=TDB), at their SBDB element epoch and
- * ten Julian years later, copied verbatim. Captured 2026-11-29 by fetch_horizons_asteroids.py,
+ * ten Julian years later, copied verbatim. Captured 2026-12-01 by fetch_horizons_asteroids.py,
  * so that tests never use the network.
  */
 
@@ -49,5 +49,41 @@ export const HORIZONS_ASTEROIDS: readonly AsteroidVector[] = [
     jd: 2459215.0,
     r: [5.477104512173298e7, -1.831816043944516e8, -1.955425007427938e7],
     v: [2.205618267738958e1, 1.02785541658829e1, 1.004310970789311],
+  },
+  {
+    id: 'interamnia',
+    jd: 2461200.5,
+    r: [-3.43696824666692e8, -3.62040385567213e8, -1.253914263540273e8],
+    v: [1.115166344037018e1, -9.630372649086571, 2.89204622332582],
+  },
+  {
+    id: 'interamnia',
+    jd: 2464853.0,
+    r: [-4.964053679070396e8, -8.336723557155538e7, -1.566495990856234e8],
+    v: [2.27894375863168, -1.443762445531921e1, -8.731923931166907e-2],
+  },
+  {
+    id: 'a25916',
+    jd: 2461200.5,
+    r: [-2.095430434511182e8, -1.482419844854174e8, 6.234169050746963e7],
+    v: [2.113936116759248e1, -1.339128577804108e1, -5.642261409758212],
+  },
+  {
+    id: 'a25916',
+    jd: 2464853.0,
+    r: [-4.318526507322153e7, 5.406535949994032e8, 6.124401739042997e4],
+    v: [-1.119347709197547e1, 2.745616394212639, 3.09346052843562],
+  },
+  {
+    id: 'patroclus',
+    jd: 2461200.5,
+    r: [3.052940548408114e8, 6.599453005226414e8, 1.047773888249311e8],
+    v: [-1.120307101609722e1, 6.344270134145102, 5.012991429066195],
+  },
+  {
+    id: 'patroclus',
+    jd: 2464853.0,
+    r: [6.427412187048876e8, -1.598794479267238e7, -1.868450349094574e8],
+    v: [1.551812690726503, 1.446381352541775e1, 3.754507601005256],
   },
 ];

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { push, size } from '../math/pqueue';
 import { buildBodySystem } from './body';
-import { setPaused } from './clock';
 import { createEventRegistry, dispatch, on, type SimEvent } from './events';
 import { advanceWorld, createWorld, MAX_EVENTS_PER_FRAME, type World } from './world';
 
@@ -53,11 +52,14 @@ describe('dispatch', () => {
     expect(n).toBe(0);
   });
 
-  it('pauses if any handler asks to', () => {
+  it('drops if any handler asks to, an alarm drop winning (S10-2)', () => {
     const reg = createEventRegistry();
-    on(reg, 'impact', () => ({ pause: true }));
+    on(reg, 'impact', () => ({ drop: 'event' }));
     on(reg, 'impact', () => undefined);
-    expect(dispatch(reg, world(), ev('s', 'impact')).pause).toBe(true);
+    expect(dispatch(reg, world(), ev('s', 'impact')).drop).toBe('event');
+    on(reg, 'impact', () => ({ drop: 'alarm' }));
+    on(reg, 'impact', () => ({ drop: 'event' }));
+    expect(dispatch(reg, world(), ev('s', 'impact')).drop).toBe('alarm');
   });
 });
 
@@ -71,7 +73,7 @@ describe('advanceWorld', () => {
     const r = advanceWorld(w, 0.1, reg);
     expect(seen).toEqual([5]);
     expect(w.clock.t).toBe(10);
-    expect(r).toEqual({ events: 1, pause: false, arrived: false });
+    expect(r).toEqual({ events: 1, dropped: null });
   });
 
   it('runs events at equal times in insertion order, and one exactly at the target', () => {
@@ -104,16 +106,22 @@ describe('advanceWorld', () => {
     ]);
   });
 
-  it('runs nothing while paused', () => {
+  it('drops to ×1 at an event whose handler asks to, ending the frame there (S10-2)', () => {
     const w = world();
-    setPaused(w.clock, true);
     const reg = createEventRegistry();
-    let n = 0;
-    on(reg, 'soi-change', () => void n++);
-    push(w.derived.events, 0, ev('a'));
-    advanceWorld(w, 0.1, reg);
-    expect(n).toBe(0);
-    expect(w.clock.t).toBe(0);
+    const seen: string[] = [];
+    on(reg, 'soi-change', (_, e) => {
+      seen.push(e.shipId);
+      return e.shipId === 'a' ? { drop: 'event' } : undefined;
+    });
+    push(w.derived.events, 4, ev('a'));
+    push(w.derived.events, 6, ev('b'));
+    const r = advanceWorld(w, 0.1, reg);
+    expect(r).toEqual({ events: 1, dropped: 'event' });
+    expect(seen).toEqual(['a']);
+    expect(w.clock.t).toBe(4);
+    expect(w.clock.warpIndex).toBe(0);
+    expect(w.clock.resumeWarpIndex).toBe(2);
   });
 
   it(`handles at most ${MAX_EVENTS_PER_FRAME} events a frame, and stops t at the last`, () => {

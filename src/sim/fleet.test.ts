@@ -85,7 +85,7 @@ describe('fleets', () => {
     const world = worldWithShips(1);
     const f = createFleet(world, 'A');
     assignShip(world, 'ship-1', f);
-    const common = { leadTime: 0, action: 'pause' as const, enabled: true };
+    const common = { leadTime: 0, enabled: true };
     const trigger = { kind: 'event-type' as const, type: 'node' as const };
     const fleetAlarm = addAlarm(world, {
       ...common,

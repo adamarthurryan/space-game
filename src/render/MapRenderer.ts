@@ -16,7 +16,8 @@ import { FLASH_MS, mapSelection, resolveActiveShip, useView } from '../store/use
 import { useWorld } from '../store/useWorld';
 import { CameraStage } from './camera/CameraStage';
 import { FOV_DEG } from './camera/framing';
-import { registerDebug } from './debugHandle';
+import { clockFrozen, noteDrop, registerDebug } from './debugHandle';
+import { mapPerf } from './perfStats';
 import { attachCameraInput } from './input/cameraInput';
 import { attachPointerInput } from './input/pointerInput';
 import { BodyLayer } from './layers/BodyLayer';
@@ -37,6 +38,7 @@ import type { LabelRegistry } from './overlays/labelLayout';
 import type { TrajectoryMarkerRegistry } from './overlays/trajectoryMarkerLayout';
 import {
   bodiesStage,
+  clockFrameChanged,
   clockStage,
   labelsStage,
   projectionStage,
@@ -46,11 +48,12 @@ import {
   type StageName,
   type ViewSnapshot,
 } from './stages';
+import { useSettings } from '../store/settings';
+import { MAP_BACKGROUND } from './bodyStyle';
 
 /** Fixed clip planes, km, with a logarithmic depth buffer (S2-5). */
 const NEAR = 1e-3;
 const FAR = 1e12;
-const BACKGROUND = '#05060a';
 /** The drawing buffer's pixel ratio is capped, as R3F's default was. */
 const MAX_PIXEL_RATIO = 2;
 
@@ -62,6 +65,8 @@ export class MapRenderer {
   private readonly camera = new PerspectiveCamera(FOV_DEG, 1, NEAR, FAR);
   private readonly cameraStage: CameraStage;
   private readonly layers: MapLayer[];
+  /** Each layer's name in the frame statistics (S10-18). */
+  private readonly layerNames: string[];
   private readonly gizmo: NodeGizmo;
   private readonly detach: (() => void)[] = [];
   private readonly resizeObserver: ResizeObserver;
@@ -75,6 +80,8 @@ export class MapRenderer {
 
   private readonly labels: LabelRegistry;
   private readonly markers: TrajectoryMarkerRegistry;
+  /** The body system this renderer's frame and layers were built for. */
+  private readonly system: World['system'];
 
   constructor(
     container: HTMLElement,
@@ -86,6 +93,7 @@ export class MapRenderer {
     this.labels = labels;
     this.markers = markers;
     const world = useWorld.getState().world;
+    this.system = world.system;
 
     this.renderer = new WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -99,7 +107,7 @@ export class MapRenderer {
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     container.appendChild(canvas);
-    this.scene.background = new Color(BACKGROUND);
+    this.scene.background = new Color(MAP_BACKGROUND);
 
     this.cameraStage = new CameraStage(this.camera, frame);
     const trajectories = new TrajectoryLayer(this.scene);
@@ -109,17 +117,19 @@ export class MapRenderer {
     const bodies = new BodyLayer(this.scene, frame, world.system, this.textures);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
-    this.layers = [
-      bodies,
-      new OrbitLayer(this.scene, frame, world.system),
-      soi,
-      trajectories,
-      draft,
-      new EncounterGhostLayer(this.scene),
-      approaches,
-      new MarkerLayer(this.scene, frame, world.system),
-      this.gizmo,
+    const named: [string, MapLayer][] = [
+      ['bodies', bodies],
+      ['orbits', new OrbitLayer(this.scene, frame, world.system)],
+      ['soi', soi],
+      ['trajectories', trajectories],
+      ['draft', draft],
+      ['encounters', new EncounterGhostLayer(this.scene)],
+      ['approaches', approaches],
+      ['markers', new MarkerLayer(this.scene, frame, world.system)],
+      ['gizmo', this.gizmo],
     ];
+    this.layers = named.map(([, l]) => l);
+    this.layerNames = named.map(([n]) => `layer:${n}`);
     for (const l of this.layers) l.sync?.(world);
     this.view = this.readView(world);
 
@@ -128,8 +138,11 @@ export class MapRenderer {
     this.detach.push(attachCameraInput(canvas, this.cameraStage.controller));
     this.detach.push(
       useWorld.subscribe((s, prev) => {
+        if (s.world.system !== this.system) return;
         if (s.version !== prev.version || s.world !== prev.world) {
+          const t0 = performance.now();
           for (const l of this.layers) l.sync?.(s.world);
+          mapPerf.push('layer sync', performance.now() - t0);
         }
       }),
     );
@@ -217,6 +230,7 @@ export class MapRenderer {
       draft: mapDraft(active),
       targetBodyId: targetBody(world, active),
       approachPick: v.approachPick?.shipId === active ? v.approachPick : null,
+      units: useSettings.getState().units,
     };
   }
 
@@ -266,22 +280,60 @@ export class MapRenderer {
     return viewTime(world.clock.t, preview);
   }
 
-  /** One frame: the queued node edit (S4-8), every stage in order, then the draw. */
+  /**
+   * One frame: the queued node edit (S4-8), every stage in order, then the draw. Each stage, each
+   * layer, the draw and the whole frame are timed into `mapPerf`, with the sim's counters for the
+   * frame (S10-18).
+   */
   private renderFrame(): void {
+    // A load or a new game replaced the system (S10-9): Scene makes a new renderer for it, so
+    // this one draws nothing more.
+    if (useWorld.getState().world.system !== this.system) return;
+    const start = performance.now();
+    const d = useWorld.getState().world.derived;
+    const before = {
+      misses: d.cacheStats.misses,
+      hits: d.cacheStats.hits,
+      pairs: d.proximity.stats.pairSearches,
+      alarms: d.alarmStats.schedules,
+    };
     this.gizmo.flush();
-    for (const stage of STAGES) this.runStage(stage);
+    mapPerf.push('node edit', performance.now() - start);
+    for (const stage of STAGES) {
+      const t0 = performance.now();
+      this.runStage(stage);
+      mapPerf.push(stage, performance.now() - t0);
+    }
+    const t0 = performance.now();
     this.renderer.render(this.scene, this.camera);
+    const end = performance.now();
+    mapPerf.push('render', end - t0);
+    mapPerf.push('frame', end - start);
+    // The same derived data unless a load replaced the world this frame.
+    const after = useWorld.getState().world.derived;
+    if (after === d) {
+      mapPerf.count('trajectory recomputes', d.cacheStats.misses - before.misses);
+      mapPerf.count('trajectory cache hits', d.cacheStats.hits - before.hits);
+      mapPerf.count('pair searches', d.proximity.stats.pairSearches - before.pairs);
+      mapPerf.count('alarm schedules', d.alarmStats.schedules - before.alarms);
+    }
+    mapPerf.count('draw calls', this.renderer.info.render.calls);
+    mapPerf.endFrame();
   }
 
   private runStage(stage: StageName): void {
     const world: World = useWorld.getState().world;
     const frame = this.frame;
     switch (stage) {
-      case 'clock':
-        if (clockStage(world, this.dtWall, useWorld.getState().events)) {
-          useWorld.getState().bumpVersion();
-        }
+      case 'clock': {
+        // The game menu is the true pause (S10-1, S10-5); the debug handle can freeze too.
+        const held = useView.getState().menu || clockFrozen();
+        const r = clockStage(world, this.dtWall, useWorld.getState().events, held);
+        if (r) mapPerf.count('events', r.events);
+        if (r?.dropped) noteDrop(world.clock.t, r.dropped);
+        if (clockFrameChanged(r)) useWorld.getState().bumpVersion();
         return;
+      }
       case 'bodies':
         bodiesStage(frame, world, this.readViewTime(world));
         return;
@@ -299,7 +351,11 @@ export class MapRenderer {
         projectionStage(frame, world, this.view);
         return;
       case 'layers':
-        for (const l of this.layers) l.update(frame, this.view);
+        for (let i = 0; i < this.layers.length; i++) {
+          const t0 = performance.now();
+          this.layers[i]!.update(frame, this.view);
+          mapPerf.push(this.layerNames[i]!, performance.now() - t0);
+        }
         return;
       case 'labels':
         labelsStage(this.labels, this.markers, frame, world, this.view);

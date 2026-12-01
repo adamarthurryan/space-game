@@ -1,0 +1,30 @@
+/* The dev-only performance overlay (S10-18). */
+.overlay {
+  position: fixed;
+  top: calc(var(--topbar-height) + 8px);
+  left: calc(var(--left-width) + 8px);
+  z-index: 120;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 8px;
+  background: var(--color-panel-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.overlay th,
+.overlay td {
+  padding: 0 8px;
+  text-align: right;
+}
+
+.overlay th:first-child,
+.overlay td:first-child {
+  text-align: left;
+  color: var(--color-text-dim);
+}

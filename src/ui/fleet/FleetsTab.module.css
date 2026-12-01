@@ -6,9 +6,9 @@
 
 .spawn {
   align-self: flex-start;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--color-panel-raised);
   cursor: pointer;
 }
@@ -31,16 +31,16 @@
   display: grid;
   grid-template-columns: 10px 1fr auto;
   grid-template-rows: auto auto;
-  column-gap: 6px;
-  padding: 3px 4px;
-  border-radius: 3px;
+  column-gap: 8px;
+  padding: 4px;
+  border-radius: var(--radius);
   cursor: pointer;
   user-select: none;
 }
 
 /* A stack member, nested under its root's row (S9-23). */
 .member {
-  margin-left: 14px;
+  margin-left: 16px;
 }
 
 .row:hover {
@@ -72,13 +72,14 @@
 
 .dv {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-dim);
 }
 
 .meta {
   grid-column: 2 / 4;
   color: var(--color-text-dim);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 
 .destroyed {
@@ -98,13 +99,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .filter {
   display: inline-flex;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
@@ -129,10 +130,10 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 4px;
-  border-radius: 3px;
+  padding: 4px;
+  border-radius: var(--radius);
   color: var(--color-text-dim);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -179,6 +180,7 @@
 
 .count {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .icons {
@@ -189,5 +191,10 @@
 .error {
   margin: 0;
   color: var(--color-danger);
-  font-size: 11px;
+  font-size: var(--font-size-small);
+}
+
+/* ⚠ is always in the warning colour (S10-26). */
+.warning {
+  color: var(--color-warning);
 }

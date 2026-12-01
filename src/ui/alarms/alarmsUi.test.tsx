@@ -30,13 +30,13 @@ describe('AlarmForm (S6-21)', () => {
     const lead = within(form).getByLabelText('Lead time');
     await user.clear(lead);
     await user.type(lead, '1h 30m');
-    await user.click(within(form).getByLabelText('Drop to ×1'));
+    // Every alarm drops to ×1: the form has no action to choose (S10-3).
+    expect(within(form).queryByRole('radiogroup', { name: 'Then' })).toBeNull();
     await user.click(within(form).getByRole('button', { name: 'Add' }));
     expect(Object.values(world().alarms).at(-1)).toMatchObject({
       scope: { kind: 'ship', shipId: 'ship-1' },
       trigger: { kind: 'event-type', type: 'soi-enter', targetId: 'moon', once: true },
       leadTime: 5400,
-      action: 'drop-warp',
     });
     expect(useView.getState().alarmForm).toBeNull();
   });
@@ -68,7 +68,7 @@ describe('the alarm list and counts (S6-22, S6-24)', () => {
     const user = userEvent.setup();
     render(<TopBar />);
     await user.click(screen.getByRole('button', { name: 'Alarms: 1 enabled' }));
-    const row = screen.getByRole('listitem', { name: 'Impact · 1 h before · pause' });
+    const row = screen.getByRole('listitem', { name: 'Impact · 1 h before' });
     expect(row.textContent).toContain('All ships');
     expect(row.textContent).toContain('default');
     await user.click(within(row).getByRole('checkbox', { name: 'Enabled' }));
@@ -100,7 +100,6 @@ describe('Notifications (S6-24)', () => {
     t: 0,
     eventT: 0,
     text,
-    action: 'pause' as const,
     dismissed: false,
   });
 

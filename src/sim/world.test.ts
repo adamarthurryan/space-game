@@ -5,7 +5,9 @@ import { peek, pop, size } from '../math/pqueue';
 import { SECONDS_PER_DAY } from '../math/units';
 import { add, norm, sub, vec3 } from '../math/vec3';
 import { bodyWorldState } from './body';
-import { DEFAULT_PAUSE_ON, setWarpIndex } from './clock';
+import { addAlarm } from './alarms';
+import { alarmWorld, leo, node, reg } from './alarmTestKit';
+import { DEFAULT_DROP_ON, setWarpIndex, startWarpTo } from './clock';
 import { createEventRegistry, dispatch, on, registerShipHandlers } from './events';
 import { createShip, shipStateAt, type OrbitState } from './ship';
 import { MU_PLANET, syntheticSystem } from './testSystem';
@@ -31,8 +33,8 @@ describe('world', () => {
     expect(w.clock).toEqual({
       t: 7,
       warpIndex: 0,
-      paused: false,
-      pauseOn: DEFAULT_PAUSE_ON,
+      resumeWarpIndex: 0,
+      dropOn: DEFAULT_DROP_ON,
       warpTo: null,
     });
   });
@@ -192,5 +194,81 @@ describe('ships in the world', () => {
     const rest: Partial<World> = { ...w };
     delete rest.derived;
     expect(JSON.parse(JSON.stringify(rest))).toEqual(rest);
+  });
+});
+
+describe('advanceWorld drops to ×1 instead of pausing (S10-1, S10-2 in planning/sprint-10.md)', () => {
+  it('a node with dropOn.node at ×10⁷ ends the frame at the node exactly, at ×1', () => {
+    const w = alarmWorld([{ orbit: leo, plan: [node('node-1', 5000, 0.01)] }]);
+    expect(w.clock.dropOn.node).toBe(true);
+    setWarpIndex(w.clock, 7);
+    let r = advanceWorld(w, 1 / 60, reg);
+    while (r.dropped === null) r = advanceWorld(w, 1 / 60, reg);
+    expect(r.dropped).toBe('event');
+    expect(w.clock.t).toBe(5000);
+    expect(w.clock.warpIndex).toBe(0);
+    expect(w.clock.resumeWarpIndex).toBe(7);
+    expect(w.ships['ship-1']!.plan).toEqual([]);
+  });
+
+  it('a warp-to arrives at its stop exactly, at ×1, with warpTo cleared', () => {
+    const w = alarmWorld([{ orbit: leo }]);
+    setWarpIndex(w.clock, 3);
+    startWarpTo(w.clock, { t: 86_400.5, kind: 'time', shipId: null, label: 'x' });
+    let r = advanceWorld(w, 1 / 60, reg);
+    let frames = 1;
+    while (r.dropped === null && frames < 1e5) {
+      r = advanceWorld(w, 1 / 60, reg);
+      frames++;
+    }
+    expect(r.dropped).toBe('arrival');
+    expect(w.clock.t).toBe(86_400.5);
+    expect(w.clock.warpTo).toBeNull();
+    expect(w.clock.warpIndex).toBe(0);
+    expect(w.clock.resumeWarpIndex).toBe(3);
+  });
+
+  it('a firing alarm drops with dropped: alarm', () => {
+    const w = alarmWorld([{ orbit: leo }]);
+    addAlarm(w, {
+      scope: { kind: 'global' },
+      trigger: { kind: 'time', t: 7200 },
+      leadTime: 0,
+      enabled: true,
+    });
+    setWarpIndex(w.clock, 7);
+    let r = advanceWorld(w, 1 / 60, reg);
+    while (r.dropped === null) r = advanceWorld(w, 1 / 60, reg);
+    expect(r.dropped).toBe('alarm');
+    expect(w.clock.t).toBe(7200);
+    expect(w.clock.warpIndex).toBe(0);
+    expect(w.notifications).toHaveLength(1);
+  });
+
+  it('never stops t: every frame moves it on, through drops, at ×1', () => {
+    const w = alarmWorld([
+      { orbit: leo, plan: [node('node-1', 3000, 0.01), node('node-2', 6000, 0.01)] },
+    ]);
+    w.clock.dropOn = { node: true, 'soi-change': true, impact: true };
+    addAlarm(w, {
+      scope: { kind: 'global' },
+      trigger: { kind: 'time', t: 4000 },
+      leadTime: 0,
+      enabled: true,
+    });
+    let drops = 0;
+    for (let i = 0; i < 200; i++) {
+      // Back to the fastest warp after every drop, as a player pressing Space would.
+      if (w.clock.warpIndex === 0) setWarpIndex(w.clock, 7);
+      const t0 = w.clock.t;
+      const r = advanceWorld(w, 1 / 60, reg);
+      if (r.dropped) drops++;
+      // A frame that dropped at an event exactly at its start still moves on next frame.
+      if (!r.dropped) expect(w.clock.t).toBeGreaterThan(t0);
+      const t1 = w.clock.t;
+      advanceWorld(w, 1 / 60, reg);
+      expect(w.clock.t).toBeGreaterThan(t1);
+    }
+    expect(drops).toBeGreaterThanOrEqual(3);
   });
 });

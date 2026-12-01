@@ -120,7 +120,15 @@ export function createJobRunner<T extends JobTable>(table: T, makePort: () => Jo
   /** The names of the running and queued jobs. */
   const jobs = (): string[] => [...(running ? [running.name] : []), ...queue.map((j) => j.name)];
 
-  return { runJob, jobs };
+  /** Cancels every running and queued job, each rejecting with an `AbortError` (S10-9). */
+  const abortAll = (): void => {
+    const all = [...(running ? [running] : []), ...queue.splice(0)];
+    if (running) port?.post({ cancel: running.id });
+    running = null;
+    for (const job of all) job.reject(abortError());
+  };
+
+  return { runJob, jobs, abortAll };
 }
 
 const runner = createJobRunner(JOBS, () =>
@@ -131,3 +139,5 @@ const runner = createJobRunner(JOBS, () =>
 export const runJob = runner.runJob;
 /** The names of the running and queued jobs (the debug handle's `jobs()`). */
 export const runningJobs = runner.jobs;
+/** Cancels every job: a load or a new game replaced the world (S10-9 in planning/sprint-10.md). */
+export const abortAllJobs = runner.abortAll;

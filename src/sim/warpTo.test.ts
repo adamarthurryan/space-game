@@ -4,9 +4,9 @@ import { SECONDS_PER_DAY } from '../math/units';
 import { vec3 } from '../math/vec3';
 import {
   MAX_WARP,
-  setPaused,
   setWarpIndex,
   startWarpTo,
+  toggleX1,
   warpDown,
   warpToRate,
   warpUp,
@@ -56,56 +56,61 @@ describe('warpToRate (S5-3)', () => {
 });
 
 describe('warp-to in advanceWorld (S5-3)', () => {
-  it('arrives exactly, paused, once, with the warp step unchanged, in a few wall seconds', () => {
+  it('arrives exactly, at ×1, once, remembering the warp step, in a few wall seconds', () => {
     const w = setUp(leo);
-    w.clock.paused = true;
     setWarpIndex(w.clock, 2);
-    w.clock.paused = true;
     const stop = 30 * SECONDS_PER_DAY;
     warpTo(w.clock, stop);
-    expect(w.clock.paused).toBe(false);
     let frames = 0;
     let arrivals = 0;
-    while (!w.clock.paused && frames < 1e5) {
-      if (advanceWorld(w, 1 / 60, reg).arrived) arrivals++;
+    while (w.clock.warpTo && frames < 1e5) {
+      if (advanceWorld(w, 1 / 60, reg).dropped === 'arrival') arrivals++;
       frames++;
     }
     expect(w.clock.t).toBe(stop);
     expect(w.clock.warpTo).toBeNull();
     expect(arrivals).toBe(1);
-    expect(w.clock.warpIndex).toBe(2);
+    // ×1 at the stop (S10-2); Space goes back to the step it had (S10-4).
+    expect(w.clock.warpIndex).toBe(0);
+    expect(w.clock.resumeWarpIndex).toBe(2);
+    expect(advanceWorld(w, 1 / 60, reg).dropped).toBeNull();
+    expect(w.clock.t).toBeCloseTo(stop + 1 / 60, 6);
     expect(frames / 60).toBeGreaterThan(0.2);
     expect(frames / 60).toBeLessThan(4);
   });
 
-  it('handles events on the way at their times, and stops early at a Pause-on event', () => {
+  it('handles events on the way at their times, and stops early at a Drop to ×1 on event', () => {
     const w = setUp(leo, [node('node-1', 5000, 0.01)]);
     warpTo(w.clock, SECONDS_PER_DAY);
     let r;
     do r = advanceWorld(w, 1 / 60, reg);
-    while (!w.clock.paused);
-    expect(r.pause).toBe(true);
+    while (!r.dropped);
+    expect(r.dropped).toBe('event');
     expect(w.clock.t).toBe(5000);
+    expect(w.clock.warpIndex).toBe(0);
     expect(w.clock.warpTo).toBeNull();
     expect(w.ships['ship-1']!.plan).toEqual([]);
   });
 
-  it('handles an event exactly at the stop before pausing', () => {
+  it('handles an event exactly at the stop before dropping to ×1', () => {
     const w = setUp(escape);
     const exit = w.derived.trajectories['ship-1']!.segments[0]!.tEnd;
     warpTo(w.clock, exit);
     let r;
     do r = advanceWorld(w, 1 / 60, reg);
-    while (!w.clock.paused);
-    expect(r.arrived).toBe(true);
+    while (!r.dropped);
+    expect(r.dropped).toBe('arrival');
     expect(w.clock.t).toBe(exit);
     expect(w.ships['ship-1']!.orbit.parentId).toBe('star');
   });
 
-  it('is cancelled by play/pause and warp changes', () => {
+  it('is cancelled by the ×1 toggle and warp changes', () => {
     for (const f of [
-      (c: Clock) => setPaused(c, true),
-      (c: Clock) => setPaused(c, false),
+      toggleX1,
+      (c: Clock) => {
+        c.warpIndex = 4;
+        toggleX1(c);
+      },
       warpUp,
       warpDown,
       (c: Clock) => setWarpIndex(c, 3),

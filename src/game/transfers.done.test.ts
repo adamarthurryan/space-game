@@ -21,7 +21,7 @@ import {
   deleteNode,
   editNode,
   previewTool,
-  setPauseOn,
+  setDropOn,
   setTarget,
   snapNode,
   spawnShip,
@@ -65,9 +65,8 @@ function flyPlan(w: World, id: string) {
   const reg = createEventRegistry();
   registerShipHandlers(reg);
   registerAlarmHandlers(reg);
-  setPauseOn(w, 'all', false);
+  setDropOn(w, 'all', false);
   for (const a of Object.values(w.alarms)) a.enabled = false;
-  w.clock.paused = false;
   setWarpIndex(w.clock, 6);
   const end = (w.ships[id]!.plan.at(-1)?.t ?? w.clock.t) + 600;
   for (let i = 0; i < 400_000 && w.clock.t < end; i++) advanceWorld(w, 1 / 60, reg);

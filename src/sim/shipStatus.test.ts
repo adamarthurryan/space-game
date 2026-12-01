@@ -7,7 +7,7 @@ import { PLANET_RADIUS } from './testSystem';
 import { vec3 } from '../math/vec3';
 import { refreshShip } from './world';
 
-const common = { leadTime: 0, action: 'pause' as const, enabled: true };
+const common = { leadTime: 0, enabled: true };
 
 describe('shipStatus (S6-3)', () => {
   it('is idle without an enabled, reached node ahead', () => {

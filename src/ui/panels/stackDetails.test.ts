@@ -16,7 +16,9 @@ describe('stackDetails (S9-22)', () => {
     const a = spawnPartner('Wren');
     const b = spawnPartner('Lark');
     const s = useWorld.getState();
+    expect(s.setTarget('ship-1', { kind: 'ship', id: a }).ok).toBe(true);
     expect(s.dockWith('ship-1', { kind: 'ship', id: a }).ok).toBe(true);
+    expect(s.setTarget('ship-1', { kind: 'ship', id: b }).ok).toBe(true);
     expect(s.dockWith('ship-1', { kind: 'ship', id: b }).ok).toBe(true);
     const w = s.world;
     const d = stackDetails(w, a, 'ship-1')!;

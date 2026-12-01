@@ -66,6 +66,7 @@ import {
   sampleSegmentInto,
   type SegmentPolyline,
 } from './trajectoryGeometry';
+import { useSettings } from '../store/settings';
 
 const Y = new Vector3(0, 1, 0);
 const RENDER_ORDER = 20;
@@ -333,7 +334,11 @@ export class NodeGizmo implements MapLayer {
     const { component } = HANDLE_AXIS[h];
     const name =
       component === 'radial' ? 'Radial (out)' : component[0]!.toUpperCase() + component.slice(1);
-    return `${name} ${(t.dv[component] * 1000).toFixed(1)} m/s`;
+    // As ui/format's formatDv (S10-23): km/s with four decimals when speeds are set to km/s.
+    const v = t.dv[component];
+    return useSettings.getState().units.speed === 'km/s'
+      ? `${name} ${v.toFixed(4)} km/s`
+      : `${name} ${(v * 1000).toFixed(1)} m/s`;
   }
 
   get dragging(): boolean {

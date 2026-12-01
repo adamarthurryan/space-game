@@ -13,7 +13,7 @@ This guide describes the code as it stands after milestone 1, sprint 5b. The rul
 | `time.ts` | Julian dates, calendar dates and sim time (TDB, no UTC) |
 | `roots.ts` | Bisection, Brent's method, and a scan for the first bracket |
 | `rng.ts` | sfc32 seeded generator with forkable named streams |
-| `pqueue.ts` | Binary min-heap on (key, seq), the base of the sim event queue |
+| `pqueue.ts` | Binary min-heap on (key, rank, tieKey, seq), the base of the sim event queue |
 
 Three properties hold for every module, and the rest of the code base relies on them:
 
@@ -66,16 +66,16 @@ An `Rng` is `{ path, a, b, c, d }`: an sfc32 state plus the path that names its 
 - `fork(rng, label)` gives the child stream `${path}/${label}`. It is seeded from the path alone, never from how many numbers the parent has drawn, so drawing more in one subsystem never changes another's stream. Labels must be non-empty and must not contain `/`.
 - Draws (these advance the state in place): `nextUint32`, `next` ([0, 1)), `range(min, max)`, `int(min, maxInclusive)` (rejection sampling, no modulo bias), `chance(p)`, `pick(items)`, `shuffle(items)` (returns a copy), `normal(mean, sd)` (Box–Muller, one result per call).
 
-Nothing uses the generator yet. It is there for the fictional systems and scenario generation of later milestones. When you add random generation, fork a stream per subsystem (`fork(rng, 'moons')`), and keep the `Rng` in the world if it must survive a save.
+The stress scene (`gen/stressScenario.ts`, sprint 10) is its first user, through `fork(rng, 'stress')`. It is there for the fictional systems and scenario generation of later milestones too. When you add random generation, fork a stream per subsystem (`fork(rng, 'moons')`), and keep the `Rng` in the world if it must survive a save.
 
 ### `pqueue.ts`
 
-A `PQueue<T>` is `{ heap, nextSeq }`, a binary min-heap ordered by `(key, seq)`. Equal keys come out in insertion order, which keeps simultaneous sim events deterministic.
+A `PQueue<T>` is `{ heap, nextSeq }`, a binary min-heap ordered by `(key, rank, tieKey, seq)`. Equal keys come out by **rank** (lower first, default 0; S6-15), then by **tie key** (string order, default `''`; S10-12), then in insertion order. The tie key lets the world, not the history of pushes, fix the order at a tie, so a queue rebuilt after a load pops in the same order.
 
-- `createPQueue`, `push(q, key, value)` (returns the `seq`, a handle; throws on a non-finite key), `peek`, `pop`, `size`.
+- `createPQueue`, `push(q, key, value, rank?, tieKey?)` (returns the `seq`, a handle; throws on a non-finite key), `peek`, `pop`, `size`.
 - `remove(q, seq)` removes by handle; `removeWhere(q, pred)` removes every match and re-heapifies; `clear(q)`. Handles are never reused.
 
-`sim/events.ts` keeps the event queue as a `PQueue<SimEvent>` keyed by sim time, and uses `removeWhere` to replace a ship's pending event.
+`sim/events.ts` keeps the event queue as a `PQueue<SimEvent>` keyed by sim time, and uses `removeWhere` to replace a ship's pending event. Its tie keys are `ship:<seq>`, `alarm:<alarmSeq>:<shipSeq>`, `dock:<shipSeq>` and `horizon`, with the numbers zero-padded to 9 digits (`tieSeq`) so string order is creation order.
 
 ## 4. Testing
 

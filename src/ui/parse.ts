@@ -8,13 +8,32 @@ import { jdFromCalendar, simTimeFromJd } from '../math/time';
 const NUMBER = String.raw`[+-−]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?`;
 const num = (s: string) => Number(s.replace('−', '-'));
 
-/** A speed in km/s from `12`, `12 m/s`, `-3.5 m/s` or `3.1 km/s`; no unit means m/s. */
-export function parseSpeed(text: string): number | null {
+export type SpeedUnit = 'm/s' | 'km/s';
+export type DistanceUnit = 'm' | 'km' | 'AU';
+export type MassUnit = 'kg' | 't';
+
+/**
+ * The unit a field's shown text ends in, if it is one of `units`, else `fallback`. A bare number
+ * typed into a field means the unit the field shows (S10-23), so `400` in a field showing
+ * `1.524 AU` is 400 AU.
+ */
+export function shownUnit<U extends string>(shown: string, units: readonly U[], fallback: U): U {
+  const m = /\s(\S+)\s*$/.exec(shown);
+  const unit = m?.[1];
+  return unit !== undefined && (units as readonly string[]).includes(unit) ? (unit as U) : fallback;
+}
+
+/**
+ * A speed in km/s from `12`, `12 m/s`, `-3.5 m/s` or `3.1 km/s`; a bare number is in `bare`
+ * (m/s unless the field shows km/s, S10-23).
+ */
+export function parseSpeed(text: string, bare: SpeedUnit = 'm/s'): number | null {
   const m = new RegExp(`^\\s*(${NUMBER})\\s*(m/s|km/s)?\\s*$`, 'i').exec(text);
   if (!m) return null;
   const v = num(m[1]!);
   if (!Number.isFinite(v)) return null;
-  return m[2]?.toLowerCase() === 'km/s' ? v : v / 1000;
+  const unit = m[2]?.toLowerCase() ?? bare;
+  return unit === 'km/s' ? v : v / 1000;
 }
 
 const UNIT_SECONDS: Record<string, number> = {
@@ -74,14 +93,26 @@ export function parseDate(text: string, epochJd: number): number | null {
 
 const AU_KM = 149_597_870.7;
 
-/** A distance in km from `400`, `400 km`, `35786.5 km`, `250000 m` or `1.5 AU`; no unit means km. */
-export function parseDistance(text: string): number | null {
+/**
+ * A distance in km from `400`, `400 km`, `35786.5 km`, `250000 m` or `1.5 AU`; a bare number is
+ * in `bare` (km unless the field shows m or AU, S10-23).
+ */
+export function parseDistance(text: string, bare: DistanceUnit = 'km'): number | null {
   const m = new RegExp(`^\\s*(${NUMBER})\\s*(m|km|au)?\\s*$`, 'i').exec(text);
   if (!m) return null;
   const v = num(m[1]!);
   if (!Number.isFinite(v)) return null;
-  const unit = m[2]?.toLowerCase();
+  const unit = m[2]?.toLowerCase() ?? bare.toLowerCase();
   return unit === 'm' ? v / 1000 : unit === 'au' ? v * AU_KM : v;
+}
+
+/** A ship mass in kg from `5400`, `5400 kg` or `1320.5 t`; a bare number is in `bare`. */
+export function parseShipMass(text: string, bare: MassUnit = 'kg'): number | null {
+  const m = new RegExp(`^\\s*(${NUMBER})\\s*(kg|t)?\\s*$`, 'i').exec(text);
+  if (!m) return null;
+  const v = num(m[1]!);
+  if (!Number.isFinite(v)) return null;
+  return (m[2]?.toLowerCase() ?? bare) === 't' ? v * 1000 : v;
 }
 
 /** An angle in rad from `28.5`, `28.5°` or `28.5 deg`; no unit means degrees. */

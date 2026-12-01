@@ -7,7 +7,7 @@
 // body's projection. Screen positions are CSS px from the canvas's top left.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url } from './lib.mjs';
 
 const DEG = Math.PI / 180;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,9 +41,14 @@ async function expand(page, name) {
   }
 }
 
-/** Double-clicks a body in the tree and waits for the refocus to finish. */
-async function focusFromTree(page, name, id) {
+/**
+ * Double-clicks a body in the tree and waits for the refocus to finish. `onClicked` is called when
+ * the double-click has landed: Playwright's actionability checks before it (the row stable over
+ * animation frames) take over a second under software rendering, which is not the app's time.
+ */
+async function focusFromTree(page, name, id, onClicked = () => {}) {
   await treeRow(page, name).dblclick();
+  onClicked();
   return until(async () => {
     const c = await camera(page);
     return c.focusId === id && !c.animating;
@@ -123,7 +128,7 @@ async function run(page, check) {
       sunChildren[2] === 'Earth' &&
       sunChildren[4] === 'Ceres' &&
       sunChildren[9] === 'Pluto' &&
-      sunChildren[10] === 'Asteroids (29)',
+      sunChildren[10] === 'Asteroids (499)',
     `1. the System tab lists the Sun's ten children and the Asteroids group (${sunChildren.join(', ')})`,
   );
   await focusFromTree(page, 'Sun', 'sun');
@@ -150,8 +155,9 @@ async function run(page, check) {
   // 3. Double-clicking Jupiter frames its moons. Zoom in on the Sun first, so that Jupiter is off
   // screen: focusing an object on screen keeps the distance (S5b-5).
   await wheel(page, -20);
-  const t0 = Date.now();
-  const refocused = await focusFromTree(page, 'Jupiter', 'jupiter');
+  // Timed from the double-click landing, not from Playwright starting it (see focusFromTree).
+  let t0 = Date.now();
+  const refocused = await focusFromTree(page, 'Jupiter', 'jupiter', () => (t0 = Date.now()));
   const took = (Date.now() - t0) / 1000;
   check(
     refocused && took < 1.5,
@@ -240,7 +246,7 @@ async function run(page, check) {
   const before = await sample();
   await sleep(4000);
   const after = await sample();
-  await keys(page, 'Space');
+  await freeze(page, true);
   const ratio = (after.t - before.t) / (1e7 * ((after.wall - before.wall) / 1000));
   check(
     ratio > 0.9 && ratio < 1.1,
@@ -249,7 +255,7 @@ async function run(page, check) {
   await sleep(250); // the date readout refreshes at 10 Hz
   const date = await dateOf();
   check(Number(date.slice(0, 4)) > yearBefore, `7. the date readout follows (${date})`);
-  await keys(page, 'Space');
+  await freeze(page, false);
   await setWarp(page, 0);
 
   // 8. Hovering Mars's label shows a pointer; clicking it selects Mars.

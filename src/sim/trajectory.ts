@@ -15,6 +15,16 @@ import { dot, norm, vec3, type Vec3 } from '../math/vec3';
 import { elementsFromState, periapsis, type StateVector } from '../orbital/elements';
 import { meanPositionInto, propagateInto } from '../orbital/propagate';
 import { findSphereEntry, timeToRadius } from '../orbital/soi';
+import {
+  arcMayReachBelt,
+  beltOf,
+  orbitEllipse,
+  orbitHyperbolaArc,
+  type OrbitArc,
+  type OrbitBelt,
+} from '../orbital/approach';
+import { planeToEcliptic } from '../orbital/frames';
+import type { MeanElements } from '../orbital/elements';
 import { changeFrame, getBody, majorChildren, type BodyId, type BodySystem } from './body';
 import { nodeDvVector, dvMagnitude, type ManeuverNode, type NodeId } from './maneuver';
 import type { OrbitState } from './ship';
@@ -166,6 +176,20 @@ interface SegmentEndResult {
   endTargetId?: BodyId;
 }
 
+/** The belt filter's margin for rounding, as a fraction of the belt's outer radius (S10-20). */
+const BELT_MARGIN = 1e-10;
+
+/**
+ * The belt a body on rails stays in (S10-20): its radius band and plane slab, when only its node
+ * and periapsis precess; null if a, e or i change.
+ */
+function beltOfOrbit(m: MeanElements): OrbitBelt | null {
+  const r = m.rates;
+  if (r && (r.a || r.e || r.i)) return null;
+  const z = { x: 0, y: 0, z: 1 };
+  return beltOf(m.a, m.e, m.i, m.plane ? planeToEcliptic(m.plane, z) : z);
+}
+
 /** The earliest event of a conic from `start` before tCap (S3-8). */
 function findSegmentEnd(
   sys: BodySystem,
@@ -215,6 +239,18 @@ function findSegmentEnd(
   const vp = Math.sqrt((mu * (1 + el.e)) / rp);
   const ship = newState();
   const childPos = vec3(0, 0, 0);
+  // The path this segment can fly, for the belt filter (S10-20): the ellipse, or the hyperbola's
+  // arc up to the impact, exit or cap found so far.
+  let arc: OrbitArc | null | undefined;
+  const shipArc = (): OrbitArc | null => {
+    if (arc !== undefined) return arc;
+    if (el.e < 1) arc = orbitEllipse(mu, s0);
+    else {
+      const end = propagateInto(newState(), mu, s0, best.tEnd - t0);
+      arc = Number.isFinite(best.tEnd) ? orbitHyperbolaArc(mu, s0, end) : null;
+    }
+    return arc;
+  };
   for (const child of majorChildren(sys, parent.id)) {
     const orbit = child.orbit;
     const R = child.soiRadius;
@@ -222,6 +258,10 @@ function findSegmentEnd(
     const q = orbit.a * (1 - orbit.e);
     const Q = orbit.a * (1 + orbit.e);
     if (q - R > ra || Q + R < rp) continue;
+    // A path that never comes near the belt the child stays in can't enter its SOI (S10-20).
+    const belt = beltOfOrbit(orbit);
+    const path = belt ? shipArc() : null;
+    if (belt && path && !arcMayReachBelt(path, belt, R + BELT_MARGIN * (Q + R))) continue;
     const vChild = Math.sqrt((mu * (1 + orbit.e)) / q);
     const vMax = vp + vChild;
     const f = (t: number) => {

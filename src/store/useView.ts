@@ -8,8 +8,10 @@ import type { ShipId, ShipStatus } from '../sim/ship';
 import { isAlive } from '../sim/stack';
 import { shipBodyAt } from '../sim/world';
 import type { ToolParams } from '../planning/types';
+import type { ViewHint } from '../game/save';
 import { DEFAULT_FILTERS, type CategoryKey, type MapFilters, type MapLayers } from './mapFilters';
-import { useWorld } from './useWorld';
+import { onWorldReplaced, useWorld } from './useWorld';
+import { resolveViewHint, validPose, viewHintOf, type CameraPose } from './viewHint';
 
 /** Something the camera can focus (S3-15): a body or a ship. */
 export type FocusRef = { kind: 'body'; id: BodyId } | { kind: 'ship'; id: ShipId };
@@ -127,6 +129,15 @@ export interface ApproachPickRef {
 /** Tabs of the left sidebar. */
 export type LeftTab = 'system' | 'fleets';
 
+/** The game menu's pages (S10-5): the main page, or one opened straight away (`?`, S10-24). */
+export type MenuPage = 'main' | 'shortcuts';
+
+/** A request to open a ship's Add node ▾ (N without a ghost, S10-25). */
+export interface AddNodeRequest {
+  shipId: ShipId;
+  seq: number;
+}
+
 interface ViewState {
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
@@ -228,7 +239,54 @@ interface ViewState {
   endPreview(): void;
   /** Expands every listed body (no change, and no update, if all are expanded). */
   expand(ids: readonly BodyId[]): void;
+  /**
+   * Whether the game menu is open (S10-5 in planning/sprint-10.md): the true pause. The clock
+   * stage doesn't run, and the app root is inert, while it is.
+   */
+  menu: boolean;
+  /** The page the menu opened on (`?` opens the shortcuts sheet, S10-24). */
+  menuPage: MenuPage;
+  openMenu(page?: MenuPage): void;
+  closeMenu(): void;
+  /** Hides both side panels, or shows both when both are hidden (the backslash key, S10-25). */
+  toggleSidePanels(): void;
+  /**
+   * An open request for the Plan section's Add node ▾ (N, S10-25): the active ship's Plan section
+   * opens the menu and takes the request. Null when none is pending.
+   */
+  addNodeRequest: AddNodeRequest | null;
+  requestAddNodeMenu(shipId: ShipId): void;
+  /** Takes the pending request for the ship: whether there was one. */
+  takeAddNodeRequest(shipId: ShipId): boolean;
+  /** The dev-only performance overlay (S10-18), toggled with the backquote key. */
+  perfOverlay: boolean;
+  togglePerfOverlay(): void;
+  /**
+   * A camera pose for the camera stage to jump to (S10-9): a load's, or null for the start view
+   * of a new game. The camera stage applies it when `seq` changes, and when it is created.
+   */
+  cameraRequest: { pose: CameraPose | null; seq: number } | null;
+  /**
+   * Applies a load's view hint to the current world (S10-9), skipping any ID that no longer
+   * resolves; null gives a new game's defaults. Clears the preview, the tool draft, the popover
+   * state kept here (context menu, alarm form, fleet edit), the hover, the flash and the
+   * approach pick. The menu stays as it is.
+   */
+  applyViewHint(hint: ViewHint | null): void;
+  /** The view hint a save keeps (S10-9), with the camera's last reported pose. */
+  viewHint(): ViewHint;
 }
+
+/** The camera's settled pose, reported by the camera stage each frame (S10-9); not reactive. */
+let cameraPose: CameraPose | null = null;
+
+/** The camera stage reports its pose here each frame, for the view hint of a save (S10-9). */
+export function reportCameraPose(pose: CameraPose): void {
+  cameraPose = pose;
+}
+
+/** Counts Add node ▾ requests, so each has a new seq even after one was taken (S10-25). */
+let addNodeSeq = 0;
 
 /** The time the view is drawn at: the preview time, or now. */
 function viewTimeOf(preview: Preview | null): number {
@@ -351,6 +409,43 @@ export const useView = create<ViewState>()((set) => ({
   startPreview: (t, sticky) => set({ preview: { t, sticky } }),
   movePreview: (t) => set((s) => (s.preview ? { preview: { t, sticky: s.preview.sticky } } : s)),
   endPreview: () => set((s) => (s.preview ? { preview: null } : s)),
+  menu: false,
+  menuPage: 'main',
+  openMenu: (page = 'main') =>
+    set((s) => (s.menu ? s : { menu: true, menuPage: page, contextMenu: null, hovered: null })),
+  closeMenu: () => set((s) => (s.menu ? { menu: false } : s)),
+  toggleSidePanels: () =>
+    set((s) => {
+      const show = !s.leftPanelOpen && !s.rightPanelOpen;
+      return { leftPanelOpen: show, rightPanelOpen: show };
+    }),
+  addNodeRequest: null,
+  requestAddNodeMenu: (shipId) => set({ addNodeRequest: { shipId, seq: ++addNodeSeq } }),
+  takeAddNodeRequest: (shipId) => {
+    if (useView.getState().addNodeRequest?.shipId !== shipId) return false;
+    set({ addNodeRequest: null });
+    return true;
+  },
+  perfOverlay: false,
+  togglePerfOverlay: () => set((s) => ({ perfOverlay: !s.perfOverlay })),
+  cameraRequest: null,
+  applyViewHint: (hint) =>
+    set((s) => ({
+      ...resolveViewHint(useWorld.getState().world, hint, s.leftTab),
+      cameraRequest: { pose: validPose(hint?.camera), seq: (s.cameraRequest?.seq ?? 0) + 1 },
+      preview: null,
+      toolDraft: null,
+      contextMenu: null,
+      alarmForm: null,
+      fleetEdit: null,
+      hovered: null,
+      flash: null,
+      approachPick: null,
+      focusDistance: null,
+      spawnFormOpen: false,
+      addNodeRequest: null,
+    })),
+  viewHint: (): ViewHint => viewHintOf(useView.getState(), cameraPose),
   toggleExpanded: (id) => set((s) => ({ expanded: { ...s.expanded, [id]: !s.expanded[id] } })),
   setExpanded: (id, value) => set((s) => ({ expanded: { ...s.expanded, [id]: value } })),
   expand: (ids) =>
@@ -361,3 +456,6 @@ export const useView = create<ViewState>()((set) => ({
       return { expanded };
     }),
 }));
+
+// A load or a new game applies its view hint (S10-9).
+onWorldReplaced((view) => useView.getState().applyViewHint(view));

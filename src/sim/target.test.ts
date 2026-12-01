@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { vec3 } from '../math/vec3';
-import { addTestShip, alarmWorld, escape, leo, runUntilPaused } from './alarmTestKit';
+import { addTestShip, alarmWorld, escape, leo, runUntilDropped } from './alarmTestKit';
 import { bodyStateIn } from './body';
 import type { OrbitState } from './ship';
 import { MU_STAR, PLANET_RADIUS } from './testSystem';
@@ -40,8 +40,8 @@ describe('targets (S7-1, S7-2)', () => {
     const fall: OrbitState = { parentId: 'planet', t: 0, r: vec3(7000, 0, 0), v: vec3(0, 1, 0) };
     const w = alarmWorld([{ orbit: leo }, { orbit: fall }]);
     setTarget(w, 'ship-1', { kind: 'ship', id: 'ship-2' });
-    w.clock.pauseOn = { node: false, 'soi-change': false, impact: true };
-    runUntilPaused(w, 2000);
+    w.clock.dropOn = { node: false, 'soi-change': false, impact: true };
+    runUntilDropped(w, 2000);
     expect(w.ships['ship-2']!.status).toBe('destroyed');
     expect(w.ships['ship-1']!.target).toBeNull();
   });

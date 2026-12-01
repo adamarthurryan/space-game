@@ -53,7 +53,7 @@ export function ShowMenu() {
       label={`Show: ${label(show)} ▾`}
       title="Whose events the timeline shows"
       buttonClassName={styles['button']}
-      panelClassName={styles['pauseMenu']}
+      panelClassName={styles['dropMenu']}
     >
       {(close) => (
         <div role="menu" aria-label="Show" className={styles['menu']}>

@@ -2,18 +2,13 @@ import { ASTEROIDS } from '../../gen/data/asteroids';
 import { getBody, type BodyClass } from '../../sim/body';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
-import {
-  formatAngle,
-  formatDistance,
-  formatDuration,
-  formatMass,
-  formatScientific,
-  formatSpeed,
-} from '../format';
+import { formatAngle, formatDuration, formatMass, formatScientific } from '../format';
+import { useFormat } from '../useFormat';
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
 import { DockWithButton, TargetButton } from './TargetSection';
-import { SectionHeading } from './PreviewChip';
+import { Section } from '../layout/Section';
+import { Rows } from './Rows';
 import { useInspectorTime } from './useInspectorTime';
 
 /** Bodies whose orbit comes from the asteroid sample (S8-22). */
@@ -27,26 +22,17 @@ const CLASS_NAME: Record<BodyClass, string> = {
   asteroid: 'Asteroid',
 };
 
-function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boolean }) {
-  return (
-    <dl className={`${styles['list']}${previewed ? ` ${styles['previewed']}` : ''}`}>
-      {rows.map(([k, v]) => (
-        <div key={k} style={{ display: 'contents' }}>
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** The selected body's physical data, orbit and SOI (S2-18), updated at 10 Hz. */
+/**
+ * The selected body's physical data, orbit and SOI (S2-18), updated at 10 Hz, as collapsible
+ * sections (S10-27), all open by default, under a header with Focus, Target and Dock with.
+ */
 export function BodyInspector() {
   const selected = useView((s) => s.selected);
   const system = useWorld((s) => s.world.system);
   const now = useSimTime();
   // The orbit is shown at the preview time while previewing (S7-9).
   const { t, previewing } = useInspectorTime(now);
+  const f = useFormat();
   if (!selected || selected.kind !== 'body' || !system.bodies[selected.id]) {
     return <p className={styles['empty']}>Nothing selected</p>;
   }
@@ -58,9 +44,9 @@ export function BodyInspector() {
   const physical: [string, string][] = [
     ['Mass', formatMass(p.mass)],
     ['GM', formatScientific(p.mu, 'km³/s²')],
-    ['Radius', formatDistance(p.radius)],
+    ['Radius', f.distance(p.radius)],
     ['Surface gravity', `${(p.surfaceGravity * 1000).toFixed(2)} m/s²`],
-    ['Escape speed', formatSpeed(p.escapeSpeed)],
+    ['Escape speed', f.speed(p.escapeSpeed)],
   ];
   if (p.siderealDay !== undefined) physical.push(['Sidereal day', formatDuration(p.siderealDay)]);
   if (p.axialTilt !== undefined) physical.push(['Axial tilt', formatAngle(p.axialTilt)]);
@@ -71,7 +57,7 @@ export function BodyInspector() {
     const plane = o.referencePlane === 'ecliptic' ? 'ecliptic' : 'Laplace plane';
     orbit = [
       ['Parent', getBody(system, o.parentId).name],
-      ['Semi-major axis', formatDistance(o.a)],
+      ['Semi-major axis', f.distance(o.a)],
       ['Eccentricity', o.e.toFixed(4)],
       ['Inclination (ecliptic)', formatAngle(o.inclinationEcliptic)],
     ];
@@ -85,16 +71,16 @@ export function BodyInspector() {
       [`Ω (${plane})`, formatAngle(o.lan)],
       [`ω (${plane})`, formatAngle(o.argp)],
       ['Period', formatDuration(o.period)],
-      ['Periapsis', formatDistance(o.periapsis)],
-      ['Apoapsis', formatDistance(o.apoapsis)],
-      ['Distance', formatDistance(o.distance)],
-      ['Speed', formatSpeed(o.speed)],
+      ['Periapsis', f.distance(o.periapsis)],
+      ['Apoapsis', f.distance(o.apoapsis)],
+      ['Distance', f.distance(o.distance)],
+      ['Speed', f.speed(o.speed)],
     );
   }
 
   const soi =
     d.soi.kind === 'radius'
-      ? formatDistance(d.soi.radius)
+      ? f.distance(d.soi.radius)
       : d.soi.kind === 'minor'
         ? 'none (minor body)'
         : '—';
@@ -106,23 +92,40 @@ export function BodyInspector() {
         {CLASS_NAME[body.class]}
         {body.major ? '' : ' · minor'}
       </p>
-      <TargetButton target={{ kind: 'body', id: body.id }} />
-      {!body.major && <DockWithButton target={{ kind: 'body', id: body.id }} />}
-      <h4 className={styles['section']}>Physical</h4>
-      <Rows rows={physical} />
+      <div className={styles['header']}>
+        <button
+          type="button"
+          className={styles['action']}
+          title="Centre the map on this body (F)"
+          onClick={() => useView.getState().focusOn({ kind: 'body', id: body.id })}
+        >
+          Focus
+        </button>
+        <TargetButton target={{ kind: 'body', id: body.id }} />
+        {!body.major && <DockWithButton target={{ kind: 'body', id: body.id }} />}
+      </div>
+      <Section id="body.physical" title="Physical" defaultOpen>
+        <Rows rows={physical} />
+      </Section>
       {orbit && (
-        <>
-          <SectionHeading title="Orbit" previewT={previewing ? t : null} now={now} />
+        <Section
+          id="body.orbit"
+          title="Orbit"
+          defaultOpen
+          previewT={previewing ? t : null}
+          now={now}
+        >
           <Rows rows={orbit} previewed={previewing} />
           {SBDB_IDS.has(body.id) && (
             <p className={styles['hint']}>
               JPL SBDB osculating elements, propagated as a two-body orbit
             </p>
           )}
-        </>
+        </Section>
       )}
-      <h4 className={styles['section']}>Sphere of influence</h4>
-      <Rows rows={[['SOI radius', soi]]} />
+      <Section id="body.soi" title="Sphere of influence" defaultOpen>
+        <Rows rows={[['SOI radius', soi]]} />
+      </Section>
     </section>
   );
 }

@@ -8,7 +8,7 @@
 // probes. Page coordinates for the strip's glyphs are CSS px from the page's top left.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
 // src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
@@ -48,12 +48,12 @@ async function setWarp(page, index) {
 const rel = (a, b) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / Math.max(Math.hypot(b.x, b.y, b.z), 1);
 
-/** Loads the app paused, spawns LEO (lunar plane) and gives it the TLI node. */
+/** Loads the app with the clock frozen, spawns LEO (lunar plane) and gives it the TLI node. */
 async function lunarShip(page) {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForSelector('main canvas');
   await page.waitForFunction(() => window.__spaceGame !== undefined);
-  await keys(page, 'Space');
+  await freeze(page, true);
   await page.getByRole('tab', { name: 'Fleets' }).click();
   await page.getByRole('button', { name: 'Spawn ship…' }).click();
   await page.getByLabel('Preset').selectOption('leo-lunar-plane');
@@ -114,14 +114,11 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'timeline-hover.png') });
   await page.mouse.move(10, 10);
 
-  // 3. Done when, part 1: at ×10⁶ the clock stops exactly at the node.
-  await setWarp(page, 6);
-  await keys(page, 'Space');
-  await until(async () => (await probe(page, 'clock')).paused, 5000);
-  const atNode = await probe(page, 'clock');
+  // 3. Done when, part 1: at ×10⁶ the clock stops exactly at the node, dropping to ×1 (S10-2).
+  const atNode = (await warpUntilDrop(page, 6, 5000))?.clock;
   check(
-    atNode.t === nodeT,
-    `3. ×10⁶: the clock pauses at the node exactly (t ${atNode.t}, node ${nodeT})`,
+    atNode?.t === nodeT && atNode.warpIndex === 0,
+    `3. ×10⁶: the warp drops to ×1 at the node exactly (t ${atNode?.t}, node ${nodeT})`,
   );
   check((await plan(page, id)).length === 0, '3. the node has executed');
 
@@ -132,10 +129,9 @@ async function run(page, check) {
   const label = await page.getByRole('status', { name: 'Warping to' }).textContent();
   check(label.startsWith('⏩ Moon SOI entry'), `4. the ⏩ readout shows "${label}"`);
   const t0 = Date.now();
-  await until(async () => (await probe(page, 'clock')).paused, 10_000);
-  const atEntry = await probe(page, 'clock');
+  const atEntry = (await warpUntilDrop(page, null, 10_000))?.clock;
   check(
-    atEntry.t === entry.t && atEntry.warpTo === null,
+    atEntry?.t === entry.t && atEntry.warpTo === null && atEntry.warpIndex === 0,
     `4. warp to next event stops at the SOI entry in ${((Date.now() - t0) / 1000).toFixed(1)} s`,
   );
   check((await parentOf(page, id)) === 'moon', '4. the ship is in the Moon’s SOI');
@@ -144,11 +140,10 @@ async function run(page, check) {
   const pe = await store(page, (g, id) => g.world.getState().addNodeAt(id, 'periapsis'), id);
   const peT = (await plan(page, id))[0]?.t;
   await page.getByRole('button', { name: 'Warp to node' }).click();
-  await until(async () => (await probe(page, 'clock')).paused, 10_000);
-  const atPe = await probe(page, 'clock');
+  const atPe = (await warpUntilDrop(page, null, 10_000))?.clock;
   check(
-    pe.ok && Math.abs(atPe.t - (peT - NODE_LEAD)) < 1e-6,
-    `5. warp to node stops ${peT - atPe.t} s before the node`,
+    pe.ok && Math.abs(atPe?.t - (peT - NODE_LEAD)) < 1e-6 && atPe.warpIndex === 0,
+    `5. warp to node stops ${peT - atPe?.t} s before the node, at ×1`,
   );
 
   // 6. Done when, part 2: preview the lunar arrival without changing the sim.
@@ -189,7 +184,9 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'timeline-preview.png') });
   const after = { clock: await probe(page, 'clock'), version: await trajVersion(page, id) };
   check(
-    after.clock.t === before.clock.t && after.clock.paused && after.version === before.version,
+    after.clock.t === before.clock.t &&
+      (await probe(page, 'frozen')) === true &&
+      after.version === before.version,
     '6. the sim is unchanged by the preview',
   );
   await keys(page, 'Escape');
@@ -234,10 +231,10 @@ async function run(page, check) {
   const now = (await probe(page, 'clock')).t;
   await page.evaluate((t) => window.__spaceGame.view.getState().startPreview(t, true), now + 60);
   await setWarp(page, 3);
-  await keys(page, 'Space');
+  await freeze(page, false);
   const ended = await until(async () => (await probe(page, 'preview')) === null, 3000);
   check(ended, '8. a preview ends when now catches up');
-  await keys(page, 'Space');
+  await freeze(page, true);
 }
 
 await smoke('Timeline', run);

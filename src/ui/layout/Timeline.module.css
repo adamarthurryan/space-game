@@ -18,7 +18,7 @@
   height: 26px;
   background: transparent;
   border: 1px solid var(--color-border);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 .button:disabled {
@@ -27,6 +27,7 @@
 
 .readout {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-dim);
   white-space: nowrap;
 }
@@ -35,30 +36,26 @@
   min-width: 4ch;
 }
 
-.paused {
-  text-decoration: line-through;
-}
-
-.pauseOn > .button {
-  padding: 0 6px;
+.dropOn > .button {
+  padding: 0 8px;
   white-space: nowrap;
 }
 
-.pauseMenu {
+.dropMenu {
   min-width: 11em;
 }
 
-.pauseFields {
+.dropFields {
   display: grid;
   gap: 2px;
   margin: 0;
-  padding: 6px 8px;
+  padding: 8px;
   border: 0;
 }
 
-.pauseFields label {
+.dropFields label {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
   white-space: nowrap;
 }
@@ -71,7 +68,7 @@
 }
 
 .menuItem {
-  padding: 2px 6px;
+  padding: 2px 8px;
   border: 0;
   background: none;
   color: var(--color-text);

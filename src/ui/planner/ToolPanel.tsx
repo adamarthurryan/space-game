@@ -5,9 +5,11 @@ import { useToolDraft } from '../../store/toolDraft';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { QuantityField } from '../fields/QuantityField';
-import { formatAngle, formatDistance, formatDuration, formatDv } from '../format';
-import { parseAngle, parseDistance, parseDuration } from '../parse';
+import { formatAngle, formatDuration } from '../format';
+import { useFormat } from '../useFormat';
+import { parseAngle, parseDuration } from '../parse';
 import styles from '../panels/Plan.module.css';
+import { withUnits } from '../layout/Readout';
 import { resultAfter, resultText } from '../panels/planDetails';
 import {
   startOrbit,
@@ -17,7 +19,7 @@ import {
   whenKey,
   type WhenKey,
 } from './toolFields';
-import { formatCloseDistance, nodeLine, readoutLines } from './toolText';
+import { nodeLine, readoutLines } from './toolText';
 import { PorkchopPanel } from './PorkchopPanel';
 
 const ok = () => null;
@@ -70,6 +72,7 @@ function WhenField({
 
 /** The tool's parameter fields (S7-22). */
 function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => void }) {
+  const f = useFormat();
   switch (params.tool) {
     case 'change-pe':
     case 'change-ap':
@@ -78,8 +81,8 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
           <QuantityField
             label={params.tool === 'change-pe' ? 'New Pe altitude' : 'New Ap altitude'}
             value={params.altitude}
-            format={formatDistance}
-            parse={parseDistance}
+            format={f.distance}
+            parse={f.parseDistance}
             invalidText="Use a distance such as 400 km"
             onCommit={(altitude) => (set({ ...params, altitude }), ok())}
           />
@@ -140,16 +143,16 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
           <QuantityField
             label="Final altitude"
             value={params.altitude}
-            format={formatDistance}
-            parse={parseDistance}
+            format={f.distance}
+            parse={f.parseDistance}
             invalidText="Use a distance such as 35786 km"
             onCommit={(altitude) => (set({ ...params, altitude }), ok())}
           />
           <QuantityField
             label="Intermediate Ap altitude"
             value={params.apoapsis}
-            format={formatDistance}
-            parse={parseDistance}
+            format={f.distance}
+            parse={f.parseDistance}
             invalidText="Use a distance such as 100000 km"
             onCommit={(apoapsis) => (set({ ...params, apoapsis }), ok())}
           />
@@ -174,8 +177,8 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
           <QuantityField
             label="Periapsis altitude"
             value={params.periapsis}
-            format={formatDistance}
-            parse={parseDistance}
+            format={f.distance}
+            parse={f.parseDistance}
             invalidText="Use a distance such as 300 km"
             onCommit={(periapsis) => (set({ ...params, periapsis }), ok())}
           />
@@ -212,8 +215,8 @@ function Fields({ params, set }: { params: ToolParams; set: (p: ToolParams) => v
           <QuantityField
             label="Approach distance"
             value={params.distance}
-            format={formatCloseDistance}
-            parse={parseDistance}
+            format={f.closeDistance}
+            parse={f.parseDistance}
             invalidText="Use a distance such as 200 m"
             onCommit={(distance) =>
               distance >= 0
@@ -321,6 +324,7 @@ function HohmannFields({
   params: Extract<ToolParams, { tool: 'hohmann' }>;
   set: (p: ToolParams) => void;
 }) {
+  const f = useFormat();
   const world = useWorld((s) => s.world);
   const ref = world.ships[useView.getState().toolDraft!.shipId]?.target;
   return (
@@ -337,8 +341,8 @@ function HohmannFields({
         <QuantityField
           label="Arrival Pe"
           value={params.periapsis}
-          format={formatDistance}
-          parse={parseDistance}
+          format={f.distance}
+          parse={f.parseDistance}
           invalidText="Use a distance such as 300 km"
           onCommit={(v) =>
             v >= 0
@@ -363,6 +367,7 @@ function InterceptFields({
   params: Extract<ToolParams, { tool: 'intercept' }>;
   set: (p: ToolParams) => void;
 }) {
+  const f = useFormat();
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
   const now = useSimTime();
@@ -439,8 +444,8 @@ function InterceptFields({
         <QuantityField
           label="Arrival Pe"
           value={params.periapsis}
-          format={formatDistance}
-          parse={parseDistance}
+          format={f.distance}
+          parse={f.parseDistance}
           invalidText="Use a distance such as 300 km"
           onCommit={(v) =>
             v >= 0
@@ -463,6 +468,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
   const preview = useToolDraft((s) => s.preview);
   const world = useWorld((s) => s.world);
   const now = useSimTime();
+  const f = useFormat();
   const [applyError, setApplyError] = useState<string | null>(null);
   if (!draft || draft.shipId !== shipId) return null;
   const { setToolParams, closeTool, select } = useView.getState();
@@ -498,7 +504,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
     const segs = preview.trajectory.segments;
     const lastId = preview.nodes.at(-1)?.id;
     const i = segs.findIndex((s) => s.endEvent === 'maneuver' && s.endNodeId === lastId);
-    if (i >= 0) resultLine = resultText(resultAfter(world, segs, i, now));
+    if (i >= 0) resultLine = resultText(resultAfter(world, segs, i, now), f.units);
   }
   const total = r?.ok
     ? r.nodes.reduce((s, n) => s + Math.hypot(n.dv.prograde, n.dv.normal, n.dv.radial), 0)
@@ -526,13 +532,13 @@ export function ToolPanel({ shipId }: { shipId: string }) {
           <ul className={styles['toolNodes']} aria-label="Draft nodes">
             {r.nodes.map((n, k) => (
               <li key={k} className={styles['mono']}>
-                ◇ {nodeLine(n, now)}
+                ◇ {withUnits(nodeLine(n, now, f.units))}
               </li>
             ))}
           </ul>
           <dl className={styles['list']}>
             <dt>Δv of the tool</dt>
-            <dd>{formatDv(total)}</dd>
+            <dd>{withUnits(f.dv(total))}</dd>
             {dvLeft !== undefined && (
               <>
                 <dt>Δv left after it</dt>
@@ -540,15 +546,14 @@ export function ToolPanel({ shipId }: { shipId: string }) {
                   className={dvLeft < 0 ? styles['danger'] : ''}
                   aria-label="Δv left after the tool"
                 >
-                  {dvLeft < 0 ? '−' : ''}
-                  {formatDv(Math.abs(dvLeft))}
+                  {withUnits(`${dvLeft < 0 ? '−' : ''}${f.dv(Math.abs(dvLeft))}`)}
                 </dd>
               </>
             )}
-            {readoutLines(r.info, world.system.epochJd, now).map(([k, v]) => (
+            {readoutLines(r.info, world.system.epochJd, now, f.units).map(([k, v]) => (
               <div key={k} style={{ display: 'contents' }}>
                 <dt>{k}</dt>
-                <dd>{v}</dd>
+                <dd>{withUnits(v)}</dd>
               </div>
             ))}
           </dl>

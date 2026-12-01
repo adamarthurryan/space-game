@@ -1,8 +1,8 @@
 # Guide to the `store/` layer
 
-`src/store/` holds the two zustand stores that join the simulation to the presentation: `useWorld`, which owns the `World` and routes every player action through `game/actions.ts`, and `useView`, which holds view state that is never saved (selection, focus, the reference frame, the active ship, the preview, panels). It is the lowest layer allowed to use a framework (zustand and React hooks). It imports everything below it, and `render/` and `ui/` import it.
+`src/store/` holds the zustand stores that join the simulation to the presentation: `useWorld`, which owns the `World` and routes every player action through `game/actions.ts`; `useView`, which holds view state (selection, focus, the reference frame, the active ship, the preview, panels, the game menu), of which only a hint is saved; and since sprint 10 `useSaves` (the saves in IndexedDB) and `useSettings` (units and the inspector's open sections, in localStorage). It is the lowest layer allowed to use a framework (zustand and React hooks). It imports everything below it, and `render/` and `ui/` import it.
 
-This guide describes the code as it stands after milestone 1, sprint 5b. The rules behind it are in [architecture.md](../architecture.md) ("State management and persistence"). The code cites decisions as `S<sprint>-<n>` (S2-17 is decision 17 of `planning/sprint-2.md`) and the decision log's numbers ("decision 183"). How `render/` and `ui/` use the stores is in [render.md](render.md) and [ui.md](ui.md).
+This guide describes the code as it stands after milestone 1, sprint 10. The rules behind it are in [architecture.md](../architecture.md) ("State management and persistence"). The code cites decisions as `S<sprint>-<n>` (S2-17 is decision 17 of `planning/sprint-2.md`) and the decision log's numbers ("decision 183"). How `render/` and `ui/` use the stores is in [render.md](render.md) and [ui.md](ui.md).
 
 ## 1. Architecture
 
@@ -13,7 +13,9 @@ This guide describes the code as it stands after milestone 1, sprint 5b. The rul
                  │   action wrappers, useSimTime    │
                  │ useView: selection, focus,       │ ◀── clicks, keys, tree, map picking
                  │   frame, active ship, preview,   │
-                 │   flash, panels, requests        │
+                 │   flash, panels, requests, menu  │
+                 │ useSaves: save list, slot, toast │ ◀── the game menu, Ctrl+S, the timer
+                 │ useSettings: units, sections     │ ◀── Settings, the inspector
                  └──────────────────────────────────┘
                                  │
                      game/actions.ts ─▶ sim/, orbital/, …
@@ -23,16 +25,18 @@ This guide describes the code as it stands after milestone 1, sprint 5b. The rul
 
 ## 2. `useWorld.ts`
 
-- **`world`**: the whole sim state as plain data. It is **mutated in place**. The clock stage in `render/` advances it every frame without telling zustand. The object is replaced only on reset, so `useWorld(s => s.world)` alone does not re-render on change. It starts as `createSandboxWorld()`.
-- **`version`**: a counter, bumped by every successful action and, through `bumpVersion()`, by any frame in which the clock handled sim events or a warp-to arrived. **Components subscribe to `version` to learn that the world has changed.** The usual idiom is:
+- **`world`**: the whole sim state as plain data. It is **mutated in place**. The clock stage in `render/` advances it every frame without telling zustand. The object is replaced only by `replaceWorld` (a load or a new game), so `useWorld(s => s.world)` alone does not re-render on change. It starts as `createScenario(SANDBOX_PARAMS)`.
+- **`scenario`**: `{ seed, params }`, what the world was made from (S10-6), kept beside the world because the sim doesn't need it, and written into saves.
+- **`replaceWorld(world, scenario, view?)`** (S10-9): swaps the world in, bumps the version, and runs the `onWorldReplaced` listeners: `useView` applies the view hint (`applyViewHint`, or the defaults for a new game), and `porkchop.ts` cancels its grid and aborts every job (`abortAllJobs`). The listeners keep `useWorld` from importing `useView`. A new world has a new `system`, so `render/Scene.tsx` builds a new renderer.
+- **`version`**: a counter, bumped by every successful action and, through `bumpVersion()`, by any frame in which the clock handled sim events or dropped to ×1. **Components subscribe to `version` to learn that the world has changed.** The usual idiom is:
 
   ```tsx
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version); // re-render when the world changes
   ```
 
-- **Action wrappers**: `togglePause`, `warpUp`, `warpDown`, `setWarpIndex`, `spawnShip`, `addNode`, `addNodeAt`, `editNode`, `deleteNode`, `snapNode`, `setPauseOn`, `warpToNode`, `warpToNextEvent` and `cancelWarpTo`. Each is `act(w => actions.X(w, …))`: it calls the matching function in `game/actions.ts` and bumps `version` if the result is `ok`. Every player action goes this way. Neither `ui/` nor `render/` mutates the world itself.
-- **`events`**: the sim's `EventRegistry`, created once with `registerShipHandlers`. The clock stage passes it to `advanceWorld`.
+- **Action wrappers**: `toggleX1`, `warpUp`, `warpDown`, `setWarpIndex`, `spawnShip`, the node actions, `setDropOn`, the warp-to actions, the fleet, alarm and target actions, `applyTool`, and the docking actions. Each is `act(w => actions.X(w, …))`: it calls the matching function in `game/actions.ts` and bumps `version` if the result is `ok`. Every player action goes this way. Neither `ui/` nor `render/` mutates the world itself.
+- **`events`**: the sim's `EventRegistry`, created once with `registerShipHandlers`, `registerProximityHandlers` and `registerAlarmHandlers`. The clock stage passes it to `advanceWorld`.
 - **`useSimTime(hz = 10)`**: polls `world.clock.t` and re-renders the caller at most `hz` times a second. Use it for any readout that follows time: dates, countdowns, the current orbit.
 
 Actions return an `ActionResult` (`{ ok: true, value }` or `{ ok: false, error }`). The UI shows `error` where it makes sense.
@@ -43,7 +47,7 @@ The clock moves `t` sixty times a second at any warp. Re-rendering every panel o
 
 ## 3. `useView.ts`
 
-This store holds view state that is not saved.
+This store holds view state. It is not saved, except for a **view hint** (below).
 
 - **Refs.** `FocusRef` is `{ kind: 'body' | 'ship', id }`. `MapObjectRef` adds `{ kind: 'node', shipId, id }`. Helpers: `sameRef(a, b)`, `focusRefOf(ref)` (a node focuses its ship), `shipOf(ref)` (the ship of a ship or node ref).
 - **Four pointers, one job each** (sprint 5b):
@@ -54,13 +58,26 @@ This store holds view state that is not saved.
 - **`flash`** is `{ ref, until } | null`. `flashObject(ref)` makes a new ship pulse and its label show for `FLASH_MS` (2 s of wall time). `performance.now()` is allowed here because `store/` is above the determinism rule; it is wall time for the view, never sim time.
 - **Requests as counters.** `focusSeq` and `snapRequest: { plane, seq }` (`snapTo('ecliptic' | 'selected-orbit')`) exist so that a repeated request (refocusing the same body, snapping again) still triggers. `render/camera/CameraStage.ts` subscribes and reacts when a seq changes. The camera's animated state is *not* in the store; it lives in the camera controller.
 - **Preview** (sprint 5): `preview` is `{ t, sticky } | null`. The map is drawn at `preview.t` instead of now. `startPreview(t, sticky)`, `movePreview(t)` (keeps `sticky`) and `endPreview()` change it. It is view state only: nothing below `store/` ever sees it. `render/previewTime.ts` has `viewTime(clockT, preview)`.
-- **Panels**: `leftPanelOpen`, `rightPanelOpen` (and their toggles), `leftTab` (`'system' | 'fleets'`), `expanded` (the System tree; `toggleExpanded`, `setExpanded`, `expand(ids)`) and `spawnFormOpen`.
+- **Panels**: `leftPanelOpen`, `rightPanelOpen` (and their toggles, and `toggleSidePanels` for `\`), `leftTab` (`'system' | 'fleets'`), `expanded` (the System tree; `toggleExpanded`, `setExpanded`, `expand(ids)`) and `spawnFormOpen`.
+- **The game menu** (S10-5): `menu` (open or not) and `menuPage` (`'main'` or `'shortcuts'`), with `openMenu(page?)` and `closeMenu()`. It is the true pause: `render/`'s clock stage skips `advanceWorld` while it is set, and the app root is made `inert`. Opening it closes a context menu and clears the hover. `perfOverlay` is the dev-only performance overlay's toggle.
+- **`addNodeRequest`** (N without a ghost, S10-25): `requestAddNodeMenu(shipId)` posts it, and the ship's Plan section opens its Add node ▾ and takes it, so a remount doesn't reopen it.
+- **The view hint** (S10-9): `viewHint()` builds a save's `ViewHint` (active ship, selection, focus, frame, Show ▾, left tab and the camera pose last reported by the camera stage through `reportCameraPose`), and `applyViewHint(hint)` restores it on a load, through `viewHint.ts` (`viewHintOf`, `resolveViewHint`): an ID that no longer resolves falls back (no active ship or selection, a focus on Earth, the frame of the focus's body, Show ▾ on the active ship, the start view for a bad pose). It clears the preview, the tool draft, the context menu, alarm form and fleet edit, the hover, the flash and the approach pick, and sets `cameraRequest`, which the camera stage jumps to without animating.
 
 `useView` reads `useWorld.getState()` where it needs the world (`activate`, and the frame for a non-active ship). That is a call within the same layer.
 
 **`orbitKeys.ts`** (sprint 8b) is not a zustand store: a module-level set of the held arrow keys and whether Shift is held, written by `ui/useMapKeys.ts` (`pressArrow`, `releaseArrow`, `setArrowFine`, `clearArrows`) and read every frame by `CameraStage` through `arrowDrag()`, the drag the keys stand for in rad/s. A held key is transient input, so it stays out of the store and causes no re-render, like the camera's own state.
 
 The context menu's target (`ContextTarget`) is an object ref, an event, or `{ kind: 'strip-time', t }` for a right-click on the timeline strip away from its glyphs (sprint 8b).
+
+### `saves.ts` and `saveDb.ts` (sprint 10, S10-13 to S10-15)
+
+- **`saveDb.ts`**: `SaveBackend` (`list`, `get`, `put`, `delete`), with `indexedDbBackend()` (database `space-game`, object stores `meta` and `files` keyed by save ID, so listing never loads a world) and `memoryBackend()` for tests (jsdom has no IndexedDB). `SaveMeta = { id, name, version, savedAt, simT, epochJd, ships, scenario, auto }`. The wall-clock `savedAt` is taken here, above the determinism rule.
+- **`useSaves`**: `list` (the autosave first, then the newest), `currentId` (the slot Save and Ctrl+S overwrite: the save last saved or loaded, never the autosave), `savedVersion` and `autosavedVersion` (world versions, for "unsaved changes", `hasUnsavedChanges()`), `naming` (the Save as form is asked for), `error` and `toast`. Actions: `save()` (the current slot, or the name form), `saveAs(name)`, `load(id)` (autosaves an unsaved world first, unless it is the autosave being loaded; then `fromSave` and `replaceWorld`; the menu stays open), `remove(id)`, `exportFile(id)` (an `ActionResult<Blob>` of `encodeSaveJson`), `importFile(file)` (adds it to the list without loading; refuses non-JSON, a refused file or another version), `autosave('timer' | 'replace')` and `newGame(params)`. Every storage failure becomes a result and a toast, never a throw into the frame loop.
+- `quickSave()` (Ctrl+S) and `startAutosaveTimer()` (every 5 min of wall time while the menu is closed and the world changed; started by `AppShell`), `setSaveBackend(b)` for tests, and `loadable(meta)` (the same version: other versions are listed greyed, with Delete only).
+
+### `settings.ts` (S10-22, S10-27)
+
+`useSettings` holds `Settings = { units, sections }`, persisted by hand to localStorage under `space-game.settings` (not with zustand's `persist`), so a missing or throwing storage or corrupt JSON falls back to the defaults key by key (`sanitizeSettings`), and a failed write is ignored. `units` is a `UnitPrefs` (`distance: 'auto' | 'km' | 'AU'`, `speed: 'auto' | 'm/s' | 'km/s'`, `mass: 'auto' | 'kg' | 't'`; `AUTO_UNITS` is the behaviour before sprint 10). It lives here rather than in `ui/` because `render/` reads it for `ViewSnapshot.units`. `sections` records the player's last choice per inspector section ID (`ship.plan`, `body.orbit`, …), set with `setSectionOpen`. Settings are never part of a save.
 
 ## 4. Common patterns
 
@@ -70,7 +87,7 @@ The context menu's target (`ContextTarget`) is an object ref, an event, or `{ ki
 
 ## 5. Testing
 
-`useView.test.ts` checks the four pointers: that `select` leaves the focus, frame and active ship alone, the frame each `focusOn` sets, `activate` refusing a destroyed ship, and so on. Component tests reset both stores with `resetStores()` from `ui/panels/testStores.ts` (a fresh sandbox world and the initial view) in `beforeEach`. The action wrappers are covered by the `game/` tests and the component tests that click through them.
+`saves.test.ts` (on the memory backend) covers save, save as and the current slot, Ctrl+S with no slot, load (the menu stays open, the view hint applied, unknown IDs dropped), a refused version, the autosave's conditions, delete, export then import giving the same file, and backend errors as results. `settings.test.ts` covers persistence, corrupt and unknown values and a throwing storage. `useView.test.ts` checks the four pointers: that `select` leaves the focus, frame and active ship alone, the frame each `focusOn` sets, `activate` refusing a destroyed ship, and so on. Component tests reset the stores with `resetStores()` from `ui/panels/testStores.ts` (a fresh sandbox world, the initial view and the default settings) in `beforeEach`. The action wrappers are covered by the `game/` tests and the component tests that click through them.
 
 ## 6. Recipes
 

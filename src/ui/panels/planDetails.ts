@@ -13,7 +13,13 @@ import type { ShipId } from '../../sim/ship';
 import { stackExtraMass } from '../../sim/stack';
 import type { Segment } from '../../sim/trajectory';
 import type { World } from '../../sim/world';
-import { formatCountdown, formatDistance, formatDuration } from '../format';
+import {
+  AUTO_UNITS,
+  formatCountdown,
+  formatDistance,
+  formatDuration,
+  type UnitPrefs,
+} from '../format';
 
 /** A burn longer than this share of the pre-burn orbit's period is flagged (S4-17). */
 export const LONG_BURN_FRACTION = 0.1;
@@ -158,17 +164,18 @@ export function planDetails(world: World, shipId: ShipId, t: number): PlanDetail
 }
 
 /** `Moon encounter, Pe 230 km, in 3 d 4 h`; `Moon impact in 3 d 4 h`; `Earth orbit, Pe …`. */
-export function resultText(r: NodeResult): string {
+export function resultText(r: NodeResult, u: UnitPrefs = AUTO_UNITS): string {
   switch (r.kind) {
     case 'encounter':
       return r.impact
         ? `${r.bodyName} impact in ${formatCountdown(r.in)}`
-        : `${r.bodyName} encounter, Pe ${formatDistance(r.periapsisAlt)}, in ${formatCountdown(r.in)}`;
+        : `${r.bodyName} encounter, Pe ${formatDistance(r.periapsisAlt, u)}, in ${formatCountdown(r.in)}`;
     case 'orbit':
       return r.escape
-        ? `${r.parentName} escape, Pe ${formatDistance(r.periapsisAlt)}`
-        : `${r.parentName} orbit, Pe ${formatDistance(r.periapsisAlt)}, Ap ${formatDistance(
+        ? `${r.parentName} escape, Pe ${formatDistance(r.periapsisAlt, u)}`
+        : `${r.parentName} orbit, Pe ${formatDistance(r.periapsisAlt, u)}, Ap ${formatDistance(
             r.apoapsisAlt ?? 0,
+            u,
           )}, period ${formatDuration(r.period ?? 0)}`;
     case 'none':
       return 'No result: the node is disabled or not reached';

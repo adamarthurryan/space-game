@@ -15,7 +15,7 @@
 }
 
 .tab {
-  padding: 6px 0;
+  padding: 8px 0;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
@@ -35,5 +35,5 @@
 .panel {
   flex: 1;
   overflow: auto;
-  padding: 10px;
+  padding: 12px;
 }

@@ -8,7 +8,7 @@
 // (S6-29), plus the earlier probes.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
 // src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
@@ -23,16 +23,6 @@ const store = (page, f, ...args) =>
     [f.toString(), args],
   );
 
-async function until(f, timeoutMs, everyMs = 50) {
-  const deadline = Date.now() + timeoutMs;
-  let v = await f();
-  while (!v && Date.now() < deadline) {
-    await sleep(everyMs);
-    v = await f();
-  }
-  return v;
-}
-
 async function keys(page, ...ks) {
   await page.evaluate(
     () => document.activeElement instanceof HTMLElement && document.activeElement.blur(),
@@ -40,15 +30,12 @@ async function keys(page, ...ks) {
   for (const k of ks) await page.keyboard.press(k);
 }
 
-/** Plays at ×10⁷ until the clock pauses (an alarm or Pause on). */
-async function playUntilPaused(page, timeoutMs = 15_000) {
-  await store(page, (g) => {
-    const w = g.world.getState();
-    w.setWarpIndex(7);
-    if (w.world.clock.paused) w.togglePause();
-  });
-  await until(async () => (await probe(page, 'clock')).paused, timeoutMs);
-  return probe(page, 'clock');
+/**
+ * Plays at ×10⁷ until the warp drops to ×1 (an alarm or Drop to ×1 on, S10-2), frozen there;
+ * returns the clock.
+ */
+async function playUntilDropped(page, timeoutMs = 15_000) {
+  return (await warpUntilDrop(page, 7, timeoutMs))?.clock ?? probe(page, 'clock');
 }
 
 /** Spawns a preset through the store, optionally into a fleet; returns its ID. */
@@ -117,13 +104,13 @@ async function run(page, check) {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForSelector('main canvas');
   await page.waitForFunction(() => window.__spaceGame !== undefined);
-  await keys(page, 'Space'); // paused: the set-up happens at a fixed time
+  await freeze(page, true); // the set-up happens at a fixed time
   // The presets, for the store helper above.
   await page.evaluate(async () => {
     const m = await import('/src/gen/sandboxShips.ts');
     window.__spaceGame.presetOrbit = m.presetOrbit;
   });
-  await store(page, (g) => g.world.getState().setPauseOn('all', false));
+  await store(page, (g) => g.world.getState().setDropOn('all', false));
   await page.getByRole('tab', { name: 'Fleets' }).click();
 
   // 1. Fleets: three new fleets, named in place; ships dragged into them; a rename; Move to ▸.
@@ -199,11 +186,11 @@ async function run(page, check) {
   const exitT = (await probe(page, 'trajectory', late)).segments.find(
     (s) => s.endEvent === 'soi-exit',
   ).tEnd;
-  let clock = await playUntilPaused(page);
+  let clock = await playUntilDropped(page);
   let notes = await probe(page, 'notifications');
   check(
     clock.t === exitT && notes.at(-1)?.shipId === late,
-    `4. the fleet alarm pauses exactly at the late ship's SOI exit (t ${clock.t}, exit ${exitT}): "${notes.at(-1)?.text}"`,
+    `4. the fleet alarm drops to ×1 exactly at the late ship's SOI exit (t ${clock.t}, exit ${exitT}): "${notes.at(-1)?.text}"`,
   );
   await page.getByRole('button', { name: 'Go to' }).first().click();
   check((await probe(page, 'activeShip')) === late, '4. Go to flies the ship');
@@ -236,8 +223,8 @@ async function run(page, check) {
     sched?.fireT === newT - 600,
     `5. the node alarm follows the edited node (fire ${sched?.fireT}, node − 600 = ${newT - 600})`,
   );
-  clock = await playUntilPaused(page);
-  check(clock.t === newT - 600, `5. it pauses there exactly (t ${clock.t})`);
+  clock = await playUntilDropped(page);
+  check(clock.t === newT - 600, `5. it drops to ×1 there exactly (t ${clock.t})`);
 
   // 6. Done when (once): a Moon SOI entry alarm from the strip survives an earlier node.
   const entry = await glyph('soi-enter');
@@ -260,7 +247,7 @@ async function run(page, check) {
     !!moved && !!onceAlarm && moved.tEnd !== entry.t,
     `6. the alarm is still set, and the entry moved (${entry.t} → ${moved?.tEnd})`,
   );
-  clock = await playUntilPaused(page);
+  clock = await playUntilDropped(page);
   notes = await probe(page, 'notifications');
   check(
     clock.t === moved.tEnd - 3600 && /Moon SOI entry in 1 h 0 min$/.test(notes.at(-1)?.text ?? ''),
@@ -268,14 +255,14 @@ async function run(page, check) {
   );
   await store(page, (g) => g.world.getState().dismissAllNotifications());
 
-  // 7. The default impact alarm: a suborbital ship pauses before its impact.
+  // 7. The default impact alarm: a suborbital ship drops the warp to ×1 before its impact.
   const sub = await spawn(page, 'suborbital');
   const impactT = (await probe(page, 'trajectory', sub)).segments.at(-1).tEnd;
-  clock = await playUntilPaused(page);
+  clock = await playUntilDropped(page);
   notes = await probe(page, 'notifications');
   check(
     clock.t < impactT && notes.at(-1)?.shipId === sub && /impact/.test(notes.at(-1)?.text ?? ''),
-    `7. the default alarm pauses before the impact: "${notes.at(-1)?.text}"`,
+    `7. the default alarm drops to ×1 before the impact: "${notes.at(-1)?.text}"`,
   );
   await store(page, (g) => g.world.getState().dismissAllNotifications());
 
@@ -286,7 +273,6 @@ async function run(page, check) {
       scope: { kind: 'global' },
       trigger: { kind: 'time', t: w.world.clock.t + 86_400 },
       leadTime: 0,
-      action: 'pause',
     });
   });
   await page.getByRole('button', { name: /^Show: / }).click();

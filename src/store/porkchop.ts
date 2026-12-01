@@ -16,7 +16,8 @@ import type { ShipId } from '../sim/ship';
 import { trajectoryKey } from '../sim/trajectory';
 import { stackStats } from '../sim/stack';
 import type { World } from '../sim/world';
-import { runJob } from './jobs';
+import { abortAllJobs, runJob } from './jobs';
+import { onWorldReplaced } from './useWorld';
 
 export interface PorkchopState {
   /** The inputs the spec was built from, written exactly. */
@@ -109,3 +110,9 @@ export function cancelPorkchop(): void {
   abort = null;
   usePorkchop.setState({ state: null });
 }
+
+// A load or a new game cancels the grid and every running job (S10-9 in planning/sprint-10.md).
+onWorldReplaced(() => {
+  cancelPorkchop();
+  abortAllJobs();
+});

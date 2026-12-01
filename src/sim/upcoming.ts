@@ -22,7 +22,8 @@ import type { World } from './world';
 
 /**
  * Segment ends and nodes; and from proximity (S9-24): the target's next closest approach, each
- * rendezvous start of the ship's stack with any object, and an armed docking.
+ * rendezvous start of the ship's stack's target pairs (with its target, or with a ship targeting
+ * it, S10-30), and an armed docking.
  */
 export type UpcomingKind =
   'node' | 'soi-enter' | 'soi-exit' | 'impact' | 'approach' | 'rendezvous' | 'dock';

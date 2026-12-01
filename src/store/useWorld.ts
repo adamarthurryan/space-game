@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { createSandboxWorld } from '../gen/scenario';
+import { createScenario, SANDBOX_PARAMS, scenarioSeed, type ScenarioParams } from '../gen/scenario';
 import * as actions from '../game/actions';
 import type { ActionResult, AlarmParams, NodeEdit, SpawnShipParams } from '../game/actions';
 import { registerAlarmHandlers, type AlarmId } from '../sim/alarms';
 import type { FleetId } from '../sim/fleet';
 import type { LocalDv } from '../orbital/frames';
 import type { PassageKind } from '../orbital/passages';
-import type { PausableEvent } from '../sim/clock';
+import type { DroppableEvent } from '../sim/clock';
 import type { NodeId } from '../sim/maneuver';
 import {
   createEventRegistry,
@@ -21,6 +21,23 @@ import type { TargetRef } from '../sim/target';
 import type { ToolParams } from '../planning/types';
 import type { UpcomingEvent } from '../sim/upcoming';
 import type { World } from '../sim/world';
+import type { ViewHint } from '../game/save';
+
+/** Called after a world is replaced, with the load's view hint (null: a new game's default). */
+type ReplaceListener = (view: ViewHint | null) => void;
+const replaceListeners: ReplaceListener[] = [];
+
+/**
+ * Registers a listener for world replacements (S10-9 in planning/sprint-10.md): `useView` applies
+ * the view hint, and the porkchop and job stores cancel their work. Returns the unregister.
+ */
+export function onWorldReplaced(listener: ReplaceListener): () => void {
+  replaceListeners.push(listener);
+  return () => {
+    const i = replaceListeners.indexOf(listener);
+    if (i >= 0) replaceListeners.splice(i, 1);
+  };
+}
 
 /**
  * The world and its version (decisions S2-17 and S3-12).
@@ -35,10 +52,23 @@ interface WorldState {
   world: World;
   /** Bumped by every successful action, and by frames that handled events. */
   version: number;
+  /** What the world was made from, for saves (S10-6 in planning/sprint-10.md); not sim state. */
+  scenario: { seed: number; params: ScenarioParams };
   /** The sim event handlers (S3-9). */
   events: EventRegistry;
   bumpVersion(): void;
-  togglePause(): ActionResult;
+  /**
+   * Replaces the world (a load or a new game, S10-9) and its scenario, bumping the version, then
+   * tells the `onWorldReplaced` listeners: the view applies `view` (or its defaults, for null),
+   * and the preview, the tool draft, the porkchop and running jobs are cleared. The game menu
+   * stays as it is.
+   */
+  replaceWorld(
+    world: World,
+    scenario: { seed: number; params: ScenarioParams },
+    view?: ViewHint | null,
+  ): void;
+  toggleX1(): ActionResult;
   warpUp(): ActionResult;
   warpDown(): ActionResult;
   setWarpIndex(i: number): ActionResult;
@@ -51,7 +81,7 @@ interface WorldState {
   endNodeDrag(shipId: ShipId): ActionResult;
   deleteNode(shipId: ShipId, nodeId: NodeId): ActionResult;
   snapNode(shipId: ShipId, nodeId: NodeId, to: 'periapsis' | 'apoapsis'): ActionResult;
-  setPauseOn(type: PausableEvent | 'all', on: boolean): ActionResult;
+  setDropOn(type: DroppableEvent | 'all', on: boolean): ActionResult;
   warpToNode(shipId: ShipId, nodeId: NodeId): ActionResult;
   warpToNextEvent(ships: ShipId | readonly ShipId[] | null): ActionResult<UpcomingEvent>;
   cancelWarpTo(): ActionResult;
@@ -93,11 +123,16 @@ export const useWorld = create<WorldState>()((set, get) => {
     return result;
   };
   return {
-    world: createSandboxWorld(),
+    world: createScenario(SANDBOX_PARAMS),
     version: 0,
+    scenario: { seed: scenarioSeed(SANDBOX_PARAMS), params: SANDBOX_PARAMS },
     events: createRegistry(),
     bumpVersion: () => set((s) => ({ version: s.version + 1 })),
-    togglePause: () => act(actions.togglePause),
+    replaceWorld: (world, scenario, view = null) => {
+      set((s) => ({ world, scenario: { ...scenario }, version: s.version + 1 }));
+      for (const l of [...replaceListeners]) l(view);
+    },
+    toggleX1: () => act(actions.toggleX1),
     warpUp: () => act(actions.warpUp),
     warpDown: () => act(actions.warpDown),
     setWarpIndex: (i) => act((w) => actions.setWarpIndex(w, i)),
@@ -108,7 +143,7 @@ export const useWorld = create<WorldState>()((set, get) => {
     endNodeDrag: (id) => act((w) => actions.endNodeDrag(w, id)),
     deleteNode: (id, nodeId) => act((w) => actions.deleteNode(w, id, nodeId)),
     snapNode: (id, nodeId, to) => act((w) => actions.snapNode(w, id, nodeId, to)),
-    setPauseOn: (type, on) => act((w) => actions.setPauseOn(w, type, on)),
+    setDropOn: (type, on) => act((w) => actions.setDropOn(w, type, on)),
     warpToNode: (id, nodeId) => act((w) => actions.warpToNode(w, id, nodeId)),
     warpToNextEvent: (ships) => act((w) => actions.warpToNextEvent(w, ships)),
     cancelWarpTo: () => act(actions.cancelWarpTo),

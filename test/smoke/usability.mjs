@@ -6,9 +6,11 @@
 // Reads the dev-only debug handle `window.__spaceGame`: frame(), fly(), flash(),
 // encounterGhosts(), labels() (with the parts of merged labels), gizmo() (with visible, conicPx
 // and armPx), trajectoryMarkers(), timeline() (with ticks and beyondX), plus the earlier probes.
+// Sprint 10 adds Space and the game menu (13), the units setting (14), the keymap (15) and the
+// accordion inspector (16).
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
 // src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
@@ -68,12 +70,8 @@ async function type(page, label, text) {
 const rel = (a, b) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / Math.max(Math.hypot(b.x, b.y, b.z), 1);
 
-/** Waits for a warp-to to arrive (the clock pauses there). */
-const arrived = (page) =>
-  until(async () => {
-    const c = await probe(page, 'clock');
-    return c.warpTo === null && c.paused;
-  }, 20_000);
+/** Waits for a warp-to to arrive (dropping to ×1 there, S10-2), and freezes the clock there. */
+const arrived = (page) => warpUntilDrop(page, null, 20_000);
 
 async function run(page, check) {
   await page.goto(url, { waitUntil: 'networkidle' });
@@ -96,7 +94,7 @@ async function run(page, check) {
     `1. the camera looks down the ecliptic pole at Earth's framing (${cam0.distance.toFixed(0)} km, pitch ${(cam0.pitch / DEG).toFixed(3)}°)`,
   );
   // The ⚠ and ⏰ counts and the Filters panel are built in sprint 6, and ≡ (About) in sprint 8b,
-  // so only Stations and Routes stay hidden.
+  // so only Stations and Routes stay hidden. ≡ opens the game menu (S10-5).
   const chrome = await page.evaluate(() => ({
     menu: !!document.querySelector('button[aria-label="Menu"]'),
     tabs: Array.from(document.querySelectorAll('[role="tab"]')).map((t) => t.textContent),
@@ -108,7 +106,7 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'usability-start.png') });
 
   // 2. Spawn LEO (lunar plane): selected and flashing, not active, the camera unmoved (S5b-11).
-  await keys(page, 'Space'); // pause: planning happens at a fixed time
+  await freeze(page, true); // planning happens at a fixed time
   await page.getByRole('tab', { name: 'Fleets' }).click();
   await page.getByRole('button', { name: 'Spawn ship…' }).click();
   await page.getByLabel('Preset').selectOption('leo-lunar-plane');
@@ -336,10 +334,9 @@ async function run(page, check) {
   await keys(page, 'KeyA');
   // Run through the TLI node, then warp to the next event: the Moon SOI entry.
   const tNode = await store(page, (g, id) => g.world.getState().world.ships[id].plan[0].t, id);
-  await keys(page, 'Space');
+  await freeze(page, false);
   await until(async () => (await probe(page, 'simTime')) > tNode + 1, 10_000);
-  const c12 = await probe(page, 'clock');
-  if (!c12.paused) await keys(page, 'Space');
+  await freeze(page, true);
   for (let i = 0; i < 4 && (await probe(page, 'frame')).bodyId !== 'moon'; i++) {
     await page.getByRole('button', { name: 'Warp to next event' }).click();
     await arrived(page);
@@ -349,6 +346,171 @@ async function run(page, check) {
     frame12.ref.kind === 'ship-parent' && frame12.bodyId === 'moon',
     `12. after the Moon SOI entry, the frame resolves to the Moon (${JSON.stringify(frame12)})`,
   );
+
+  // 13. Space switches ×1 and the last warp (S10-4); Esc at the end of the chain opens the game
+  // menu, the true pause (S10-5): the app root inert, the map keys ignored, the clock held.
+  await freeze(page, false);
+  await store(page, (g) => g.world.getState().setWarpIndex(4));
+  await keys(page, 'Space');
+  const w13a = (await probe(page, 'clock')).warpIndex;
+  await keys(page, 'Space');
+  const w13b = (await probe(page, 'clock')).warpIndex;
+  check(w13a === 0 && w13b === 4, `13. Space drops ×10⁴ to ×1 and back (${w13a}, ${w13b})`);
+  await store(page, (g) => {
+    g.view.getState().select(null);
+    g.view.getState().endPreview();
+    g.view.getState().closeTool();
+  });
+  await keys(page, 'Escape');
+  const dialog = page.getByRole('dialog', { name: 'Game menu' });
+  const inert = await page.evaluate(() =>
+    document.querySelector('[data-testid="app-root"]').hasAttribute('inert'),
+  );
+  check((await dialog.isVisible()) && inert, '13. Esc opens the game menu over an inert app root');
+  const t13 = (await probe(page, 'clock')).t;
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '.' })));
+  await sleep(400);
+  const c13 = await probe(page, 'clock');
+  check(
+    c13.t === t13 && c13.warpIndex === 4,
+    `13. behind the menu the clock holds and the map keys are ignored (Δt ${c13.t - t13} s)`,
+  );
+  await page.getByRole('button', { name: 'About and credits' }).click();
+  check(
+    await page.getByRole('region', { name: 'About' }).isVisible(),
+    '13. About and credits is in the menu',
+  );
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Resume' }).click();
+  await sleep(300);
+  check(
+    !(await dialog.isVisible()) && (await probe(page, 'clock')).t > t13,
+    '13. Resume closes the menu, and time runs again',
+  );
+  await page.getByRole('button', { name: 'Menu' }).click();
+  check(await dialog.isVisible(), '13. ≡ opens the menu too');
+  await page.keyboard.press('Escape');
+  check(!(await dialog.isVisible()), '13. Esc closes it');
+  await store(page, (g) => g.world.getState().setWarpIndex(0));
+
+  // 14. Units (S10-22, S10-23): the Settings page's Distance control changes an inspector
+  // readout and the map's Pe/Ap texts, and Auto brings them back.
+  await freeze(page, true);
+  await store(page, (g, sid) => g.view.getState().select({ kind: 'ship', id: sid }), id);
+  const periapsis = () =>
+    page.evaluate(() => {
+      const dt = [...document.querySelectorAll('dt')].find(
+        (e) => e.textContent === 'Periapsis alt.',
+      );
+      return dt?.nextElementSibling?.textContent ?? null;
+    });
+  const apsisTexts = async () =>
+    (await probe(page, 'trajectoryMarkers'))
+      .filter((m) => m.shipId === id && (m.kind === 'periapsis' || m.kind === 'apoapsis'))
+      .map((m) => m.text);
+  const unitButton = async (group, name) => {
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await dialog.getByRole('button', { name: 'Settings' }).click();
+    await dialog
+      .getByRole('group', { name: group })
+      .getByRole('button', { name, exact: true })
+      .click();
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Resume' }).click();
+    await sleep(300);
+  };
+  const pe14a = await periapsis();
+  const marks14a = await apsisTexts();
+  await unitButton('Distance', 'AU');
+  const pe14b = await periapsis();
+  const marks14b = await until(async () => {
+    const m = await apsisTexts();
+    return m.length > 0 && m.every((t) => t.endsWith(' AU')) ? m : null;
+  }, 3000);
+  check(
+    /\d km$/.test(pe14a ?? '') && /^\d\.\d+ AU$/.test(pe14b ?? ''),
+    `14. Distance: AU changes the inspector's periapsis (${pe14a} → ${pe14b})`,
+  );
+  check(
+    marks14a.length > 0 && marks14a.every((t) => t.endsWith(' km')) && !!marks14b,
+    `14. and the map's Pe/Ap texts (${marks14a.join(', ')} → ${marks14b?.join(', ')})`,
+  );
+  await unitButton('Distance', 'Auto');
+  check((await periapsis()) === pe14a, `14. Auto brings back ${pe14a}`);
+
+  // 15. The keymap (S10-24, S10-25): ? opens the shortcuts sheet in the menu, and Esc closes it;
+  // \ hides and shows both side panels; L turns the labels off and on.
+  await keys(page, 'Shift+Slash');
+  const sheet = dialog.getByRole('region', { name: 'Keyboard shortcuts' });
+  const rows15 = await sheet.locator('[data-key-id]').count();
+  check(
+    (await sheet.isVisible()) && rows15 >= 28,
+    `15. ? opens the Keyboard shortcuts sheet (${rows15} bindings)`,
+  );
+  await page.keyboard.press('Escape');
+  check(!(await dialog.isVisible()), '15. Esc closes it');
+  await keys(page, 'Backslash');
+  const hidden15 = await page.evaluate(() => [
+    !!document.getElementById('left-sidebar'),
+    !!document.getElementById('inspector'),
+  ]);
+  await keys(page, 'Backslash');
+  const shown15 = await page.evaluate(() => [
+    !!document.getElementById('left-sidebar'),
+    !!document.getElementById('inspector'),
+  ]);
+  check(
+    hidden15.every((x) => !x) && shown15.every((x) => x),
+    `15. \\ hides both side panels and shows them again (${hidden15}, ${shown15})`,
+  );
+  const labels15a = (await probe(page, 'labels')).length;
+  await keys(page, 'KeyL');
+  const off15 = (await view(page)).filters.layers.labels;
+  const labels15b = await until(async () => {
+    const n = (await probe(page, 'labels')).length;
+    return n < labels15a ? { n } : null;
+  }, 3000);
+  await keys(page, 'KeyL');
+  check(
+    off15 === false && labels15b && (await view(page)).filters.layers.labels,
+    `15. L turns the labels off and on (${labels15a} → ${labels15b?.n} labels)`,
+  );
+
+  // 16. The accordion inspector (S10-27): Orbit closes and opens from its heading, remembered
+  // in the settings; Details, closed by default, opens to show the ship's Δv.
+  await store(page, (g) => g.view.getState().select({ kind: 'ship', id: 'ship-1' }));
+  const inspector16 = page.locator('#inspector');
+  const orbit16 = inspector16.getByRole('button', { name: 'Orbit', exact: true });
+  const before16 = await orbit16.getAttribute('aria-expanded');
+  await orbit16.click();
+  const closed16 = {
+    expanded: await orbit16.getAttribute('aria-expanded'),
+    rows: await inspector16.locator('dt', { hasText: 'Periapsis alt.' }).count(),
+    stored: await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('space-game.settings') ?? '{}').sections?.['ship.orbit'],
+    ),
+  };
+  await orbit16.click();
+  const reopened16 = await inspector16.locator('dt', { hasText: 'Periapsis alt.' }).count();
+  check(
+    before16 === 'true' &&
+      closed16.expanded === 'false' &&
+      closed16.rows === 0 &&
+      closed16.stored === false &&
+      reopened16 === 1,
+    `16. Orbit collapses and opens again from its heading, remembered (${JSON.stringify(closed16)})`,
+  );
+  const details16 = inspector16.getByRole('button', { name: 'Details', exact: true });
+  const detailsBefore = await details16.getAttribute('aria-expanded');
+  await details16.click();
+  const dv16 = await inspector16.locator('dt', { hasText: /^Δv$/ }).count();
+  await details16.click();
+  check(
+    detailsBefore === 'false' && dv16 === 1,
+    `16. Details is closed by default and opens to show the Δv (${detailsBefore}, ${dv16})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'usability-end.png') });
 }
 
 smoke('Usability', run);

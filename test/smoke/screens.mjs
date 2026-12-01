@@ -1,0 +1,191 @@
+// Screenshots of the main screens at 1440 × 900, for the look-and-feel review (S10-28 in
+// planning/sprint-10.md). Manual: not part of `npm run smoke`, and its pictures are not committed.
+//
+//   node test/smoke/screens.mjs <out-dir>
+//   SCREENS_DIR=<out-dir> node test/smoke/screens.mjs
+//
+// The pictures go to the folder given (default test/smoke/out/screens, git-ignored), named
+// 01-start.png to 15-shortcuts.png, so a before and an after run can be compared side by side.
+// It fails only if the app can't be driven; it checks nothing else.
+
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { freeze, launchBrowser, outDir, startServer, url } from './lib.mjs';
+
+const dir = resolve(process.argv[2] ?? process.env.SCREENS_DIR ?? resolve(outDir, 'screens'));
+mkdirSync(dir, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const store = (page, f, ...args) =>
+  page.evaluate(
+    ([src, a]) => new Function('g', 'a', `return (${src})(g, ...a)`)(window.__spaceGame, a),
+    [f.toString(), args],
+  );
+
+async function until(f, timeoutMs, everyMs = 50) {
+  const deadline = Date.now() + timeoutMs;
+  let v = await f();
+  while (!v && Date.now() < deadline) {
+    await sleep(everyMs);
+    v = await f();
+  }
+  return v;
+}
+
+/** Opens every collapsed inspector section (S10-27), so a picture shows all of them. */
+async function openAllSections(page) {
+  const closed = page.locator(
+    'aside[aria-label="Inspector"] button[data-section][aria-expanded="false"]',
+  );
+  for (let n = await closed.count(); n > 0; n = await closed.count()) {
+    await closed.first().click();
+  }
+}
+
+async function shot(page, name) {
+  await sleep(400);
+  await page.screenshot({ path: resolve(dir, `${name}.png`) });
+  console.log(`  ${name}.png`);
+}
+
+/** The active ship, selected (as A then a click would). */
+const fly = (page, id) =>
+  store(
+    page,
+    (g, id) => {
+      g.view.getState().activate(id);
+      g.view.getState().select({ kind: 'ship', id });
+    },
+    id,
+  );
+
+async function run(page) {
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.waitForSelector('main canvas');
+  await page.waitForFunction(() => window.__spaceGame !== undefined);
+  await sleep(1500);
+  await shot(page, '01-start');
+
+  // The body inspector: Earth from the System tab.
+  await freeze(page, true);
+  await store(page, (g) => {
+    g.view.getState().select({ kind: 'body', id: 'earth' });
+    g.view.getState().focusOn({ kind: 'body', id: 'earth' });
+  });
+  await shot(page, '02-body-inspector');
+
+  // The ship inspector: Kestrel, active, with a node and its editor, in the Fleets tab.
+  await page.getByRole('tab', { name: 'Fleets' }).click();
+  await fly(page, 'ship-1');
+  const node = await store(page, (g) => {
+    const w = g.world.getState();
+    const r = w.addNode('ship-1', { t: w.world.clock.t + 1800 });
+    if (!r.ok) return null;
+    w.editNode('ship-1', r.value, { dv: { prograde: 0.25, normal: 0, radial: 0 } });
+    return r.value;
+  });
+  await store(page, (g) => g.view.getState().focusOn({ kind: 'ship', id: 'ship-1' }));
+  await shot(page, '03-ship-inspector');
+  if (node) {
+    await store(
+      page,
+      (g, id) => g.view.getState().select({ kind: 'node', shipId: 'ship-1', id }),
+      node,
+    );
+    await shot(page, '04-node-editor');
+    await fly(page, 'ship-1');
+  }
+  await openAllSections(page);
+  await shot(page, '05-ship-inspector-all');
+
+  // A tool panel: Plan ▾ → Change Ap, with its draft.
+  await page.getByRole('button', { name: 'Plan ▾' }).click();
+  await page.getByRole('menuitem', { name: 'Change Ap', exact: true }).click();
+  await shot(page, '06-tool-panel');
+  await page.keyboard.press('Escape');
+
+  // The porkchop planner to Mars.
+  await store(page, (g) => g.world.getState().setTarget('ship-1', { kind: 'body', id: 'mars' }));
+  await page.getByRole('button', { name: 'Plan ▾' }).click();
+  await page.getByRole('menuitem', { name: 'Porkchop planner', exact: true }).click();
+  await until(() => page.evaluate(() => window.__spaceGame.porkchop()?.progress === 1), 30_000);
+  await shot(page, '07-porkchop');
+  await page.keyboard.press('Escape');
+
+  // Rendezvous: Wren spawned 5 km behind Tern, targeting it.
+  await store(page, (g) => g.world.getState().setTarget('ship-1', { kind: 'ship', id: 'ship-2' }));
+  await page.getByRole('button', { name: 'Spawn ship…' }).click();
+  await page.getByLabel('Preset').selectOption('near-target');
+  await page.getByLabel('Name').fill('Wren');
+  await shot(page, '08-spawn-form');
+  await page.getByRole('button', { name: 'Spawn', exact: true }).click();
+  const wren = await until(
+    () =>
+      store(
+        page,
+        (g) => Object.values(g.world.getState().world.ships).find((s) => s.name === 'Wren')?.id,
+      ),
+    3000,
+  );
+  if (wren) {
+    await fly(page, wren);
+    await store(
+      page,
+      (g, id) => g.world.getState().setTarget(id, { kind: 'ship', id: 'ship-2' }),
+      wren,
+    );
+    await store(page, (g, id) => g.view.getState().focusOn({ kind: 'ship', id }), wren);
+    await shot(page, '09-target-section');
+  }
+
+  // A fleet and its inspector.
+  await store(page, (g) => {
+    const w = g.world.getState();
+    const r = w.createFleet('Survey');
+    if (!r.ok) return;
+    w.assignShip('ship-1', r.value);
+    w.assignShip('ship-2', r.value);
+    g.view.getState().select({ kind: 'fleet', id: r.value });
+  });
+  await shot(page, '10-fleet-inspector');
+
+  // The alarm list, the Filters panel and a preview.
+  await page.getByRole('button', { name: /^Alarms:/ }).click();
+  await shot(page, '11-alarm-list');
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'System' }).click();
+  await page.getByText('Filters', { exact: true }).click();
+  await fly(page, 'ship-1');
+  await store(page, (g) => {
+    const t = g.world.getState().world.clock.t;
+    g.view.getState().startPreview(t + 3 * 3600, true);
+  });
+  await shot(page, '12-filters-preview');
+  await store(page, (g) => g.view.getState().endPreview());
+
+  // The game menu, Settings and the shortcuts sheet.
+  await store(page, (g) => g.view.getState().openMenu());
+  await shot(page, '13-menu');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await shot(page, '14-settings');
+  await page.getByRole('button', { name: /Back/ }).click();
+  await page.getByRole('button', { name: /^Keyboard shortcuts/ }).click();
+  await shot(page, '15-shortcuts');
+}
+
+const server = await startServer();
+let browser;
+try {
+  browser = await launchBrowser();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => console.log(`  page error: ${e.message}`));
+  console.log(`screens → ${dir}`);
+  await run(page);
+} catch (e) {
+  console.log(`screens failed: ${e instanceof Error ? e.message : String(e)}`);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  server.kill();
+}

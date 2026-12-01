@@ -10,6 +10,7 @@
 
 import { cross, dot, normalize, vec3, type Vec3 } from '../../math/vec3';
 import type { FocusRef } from '../../store/useView';
+import type { CameraPose } from '../../store/viewHint';
 import { MAX_DISTANCE } from './framing';
 
 /** One wheel notch zooms by ×2 (S2-10). */
@@ -255,4 +256,46 @@ export function controllerPose(c: CameraController): { offset: Vec3; forward: Ve
     forward: vec3(-dir.x, -dir.y, -dir.z),
     up: vec3(-sp * hx + cp * w.x, -sp * hy + cp * w.y, -sp * hz + cp * w.z),
   };
+}
+
+/**
+ * The pose a save keeps (S10-9 in planning/sprint-10.md): the settled yaw, pitch and distance
+ * (an animation's targets), about the ecliptic pole. After a snap to an orbit's plane, the view
+ * direction is re-expressed about the ecliptic (its roll about the view axis is not kept).
+ */
+export function controllerSavedPose(c: CameraController): CameraPose {
+  const distance = 10 ** c.target.logDistance;
+  const ecliptic = Math.abs(c.pole.z - 1) < 1e-12;
+  if (ecliptic) return { yaw: c.target.yaw, pitch: c.target.pitch, distance };
+  const dir = offsetDirection({ ...c, yaw: c.target.yaw, pitch: c.target.pitch });
+  return {
+    yaw: Math.atan2(dir.y, dir.x),
+    pitch: Math.asin(clamp(dir.z, -1, 1)),
+    distance,
+  };
+}
+
+/**
+ * Puts the camera at a pose about the ecliptic pole, centred on `focus`, with no animation (a
+ * load, S10-9). The distance is clamped to the focus's limits.
+ */
+export function setControllerPose(
+  c: CameraController,
+  focus: FocusRef,
+  pose: CameraPose,
+  minDist: number,
+): void {
+  c.focus = focus;
+  c.pole = vec3(0, 0, 1);
+  c.refocus = null;
+  c.snap = null;
+  c.limits.minLogDistance = Math.log10(minDist);
+  c.yaw = pose.yaw;
+  c.pitch = clamp(pose.pitch, -HALF_PI, HALF_PI);
+  c.logDistance = clamp(
+    Math.log10(pose.distance),
+    c.limits.minLogDistance,
+    c.limits.maxLogDistance,
+  );
+  c.target = { yaw: c.yaw, pitch: c.pitch, logDistance: c.logDistance };
 }

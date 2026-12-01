@@ -14,7 +14,7 @@ import {
   cancelWarpTo,
   editNode,
   spawnShip,
-  togglePause,
+  toggleX1,
   warpToNextEvent,
   warpToNode,
   warpToTime,
@@ -38,23 +38,26 @@ function lunarWorld(): { w: World; id: string; nodeId: string } {
   return { w, id, nodeId: n.ok ? n.value : '' };
 }
 
-/** Runs frames until the clock pauses. */
-function runToPause(w: World) {
-  for (let i = 0; i < 1e5 && !w.clock.paused; i++) advanceWorld(w, 1 / 60, reg);
+/** Runs frames until the warp drops to ×1 (S10-2); returns why. */
+function runToDrop(w: World) {
+  for (let i = 0; i < 1e5; i++) {
+    const r = advanceWorld(w, 1 / 60, reg);
+    if (r.dropped) return r.dropped;
+  }
+  return null;
 }
 
 /** The world without its derived data, as JSON. */
 const without = (w: World) => JSON.parse(JSON.stringify({ ...w, derived: null })) as unknown;
 
 describe('warpToNode (S5-4)', () => {
-  it('stops a minute before the node, paused, and leaves the node to be edited', () => {
+  it('stops a minute before the node, at ×1, and leaves the node to be edited', () => {
     const { w, id, nodeId } = lunarWorld();
-    w.clock.paused = true;
     expect(warpToNode(w, id, nodeId).ok).toBe(true);
-    expect(w.clock.paused).toBe(false);
     expect(w.clock.warpTo!.t).toBe(SMOKE_TLI.dt - WARP_TO_NODE_LEAD);
-    runToPause(w);
+    expect(runToDrop(w)).toBe('arrival');
     expect(w.clock.t).toBe(SMOKE_TLI.dt - WARP_TO_NODE_LEAD);
+    expect(w.clock.warpIndex).toBe(0);
     expect(w.ships[id]!.plan).toHaveLength(1);
     expect(editNode(w, id, nodeId, { dv: { prograde: SMOKE_TLI.dv + 1e-6 } }).ok).toBe(true);
   });
@@ -91,11 +94,11 @@ describe('warpToNextEvent (S5-5)', () => {
     const { w, id } = lunarWorld();
     const first = warpToNextEvent(w, id);
     expect(first.ok && first.value.kind).toBe('node');
-    runToPause(w);
+    expect(runToDrop(w)).toBe('arrival');
     expect(w.clock.t).toBe(SMOKE_TLI.dt - WARP_TO_NODE_LEAD);
-    // Play through the node (Pause on stops there), then warp to the next event.
-    togglePause(w);
-    runToPause(w);
+    // Run on through the node (Drop to ×1 on stops there), then warp to the next event.
+    toggleX1(w);
+    expect(runToDrop(w)).toBe('event');
     expect(w.clock.t).toBe(SMOKE_TLI.dt);
 
     // Done when: the arrival positions are the ones predicted before the warp.
@@ -108,7 +111,7 @@ describe('warpToNextEvent (S5-5)', () => {
     const next = warpToNextEvent(w, id);
     expect(next.ok && next.value.kind).toBe('soi-enter');
     expect(w.clock.warpTo!.label).toBe('Moon SOI entry');
-    runToPause(w);
+    expect(runToDrop(w)).toBe('arrival');
     expect(w.clock.t).toBe(entry.t);
     const ship = w.ships[id]!;
     expect(ship.orbit.parentId).toBe('moon');
@@ -140,17 +143,17 @@ describe('warpToNextEvent (S5-5)', () => {
 });
 
 describe('warpToTime (S8b-15)', () => {
-  it('stops paused at the time, labelled with the date to the minute', () => {
+  it('stops at ×1 at the time, labelled with the date to the minute', () => {
     const { w } = lunarWorld();
-    w.clock.paused = true;
-    w.clock.pauseOn = { node: false, 'soi-change': false, impact: false };
+    w.clock.dropOn = { node: false, 'soi-change': false, impact: false };
     const t = w.clock.t + 3 * 86400 + 1234.5;
     expect(warpToTime(w, t)).toEqual({ ok: true, value: undefined });
     expect(w.clock.warpTo).toMatchObject({ t, kind: 'time', shipId: null });
     expect(w.clock.warpTo!.label).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
-    runToPause(w);
+    expect(runToDrop(w)).toBe('arrival');
     expect(w.clock.t).toBe(t);
     expect(w.clock.warpTo).toBeNull();
+    expect(w.clock.warpIndex).toBe(0);
   });
 
   it('is refused for a time already passed, and replaces a warp-to in progress', () => {
@@ -162,12 +165,13 @@ describe('warpToTime (S8b-15)', () => {
     expect(w.clock.warpTo).toMatchObject({ t, kind: 'time' });
   });
 
-  it('is stopped by a pause-on event on the way', () => {
+  it('is stopped by a Drop to ×1 on event on the way', () => {
     const { w } = lunarWorld();
     const t = SMOKE_TLI.dt + 86400;
     expect(warpToTime(w, t).ok).toBe(true);
-    runToPause(w);
-    // Pause on node is on by default: the TLI node stops it first.
+    expect(runToDrop(w)).toBe('event');
+    expect(w.clock.warpTo).toBeNull();
+    // Drop to ×1 on node is on by default: the TLI node stops it first.
     expect(w.clock.t).toBe(SMOKE_TLI.dt);
   });
 });

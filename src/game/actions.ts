@@ -12,7 +12,9 @@ import { norm } from '../math/vec3';
 import { soiRadiusOf } from '../sim/body';
 import {
   cancelWarpTo as cancelClockWarpTo,
-  setPaused,
+  DROPPABLE_EVENTS,
+  toggleX1 as clockToggleX1,
+  type DroppableEvent,
   setWarpIndex as setClockWarpIndex,
   startWarpTo,
   WARP_TO_NODE_LEAD,
@@ -21,7 +23,6 @@ import {
 } from '../sim/clock';
 import type { LocalDv } from '../orbital/frames';
 import { nearestPassage, timeToPassage, type PassageKind } from '../orbital/passages';
-import { PAUSABLE_EVENTS, type PausableEvent } from '../sim/clock';
 import { MAX_NODES, MIN_NODE_LEAD, type NodeId } from '../sim/maneuver';
 import {
   assignShip as simAssignShip,
@@ -40,7 +41,6 @@ import {
   deleteNodeAlarms,
   MAX_LEAD_TIME,
   updateAlarm,
-  type AlarmAction,
   type AlarmId,
   type AlarmPatch,
   type AlarmScope,
@@ -49,6 +49,7 @@ import {
 import { createShip, type OrbitState, type Ship, type ShipId } from '../sim/ship';
 import {
   isMinorBody,
+  isTargetObject,
   proxName,
   refreshProximity,
   rendezvousAt,
@@ -94,8 +95,9 @@ export type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error
 
 const ok = (): ActionResult => ({ ok: true, value: undefined });
 
-export function togglePause(world: World): ActionResult {
-  setPaused(world.clock, !world.clock.paused);
+/** Space and the timeline's ×1 button (S10-4 in planning/sprint-10.md): ×1 ↔ the last warp. */
+export function toggleX1(world: World): ActionResult {
+  clockToggleX1(world.clock);
   return ok();
 }
 
@@ -383,15 +385,15 @@ export function snapNode(
   return editNode(world, shipId, nodeId, { t });
 }
 
-/** Sets whether the clock pauses at one event type, or at all of them (S4-7). */
-export function setPauseOn(world: World, type: PausableEvent | 'all', on: boolean): ActionResult {
-  for (const k of type === 'all' ? PAUSABLE_EVENTS : [type]) world.clock.pauseOn[k] = on;
+/** Sets whether the warp drops to ×1 at one event type, or at all of them (S4-7, S10-2). */
+export function setDropOn(world: World, type: DroppableEvent | 'all', on: boolean): ActionResult {
+  for (const k of type === 'all' ? DROPPABLE_EVENTS : [type]) world.clock.dropOn[k] = on;
   return ok();
 }
 
 // ---- Warp-to (decisions S5-3 to S5-5 in planning/sprint-5.md) ------------------------------
 
-/** Warps to WARP_TO_NODE_LEAD before one of the ship's nodes, paused (S5-4). */
+/** Warps to WARP_TO_NODE_LEAD before one of the ship's nodes, arriving at ×1 (S5-4, S10-2). */
 export function warpToNode(world: World, shipId: ShipId, nodeId: NodeId): ActionResult {
   const ship = plannable(world, shipId);
   if (isFail(ship)) return ship;
@@ -460,7 +462,7 @@ export function warpToTimeRefusal(world: World, t: number): string | null {
 }
 
 /**
- * Warps to a time chosen on the timeline strip (S8b-15): eases in and stops paused there, as the
+ * Warps to a time chosen on the timeline strip (S8b-15): eases in and drops to ×1 there, as the
  * other warp-tos do. Replaces a warp-to in progress.
  */
 export function warpToTime(world: World, t: number): ActionResult {
@@ -515,7 +517,6 @@ export interface AlarmParams {
   scope: AlarmScope;
   trigger: AlarmTrigger;
   leadTime: number;
-  action: AlarmAction;
 }
 
 const EVENT_TYPE_WORDS: Partial<Record<string, string>> = {
@@ -534,8 +535,6 @@ function alarmError(world: World, p: AlarmParams): string | null {
   }
   if (!Number.isFinite(p.leadTime) || p.leadTime < 0) return 'The lead time must be 0 or more';
   if (p.leadTime > MAX_LEAD_TIME) return 'The lead time is longer than 10 years';
-  if (p.action !== 'pause' && p.action !== 'drop-warp')
-    return `Unknown action: ${String(p.action)}`;
   switch (trigger.kind) {
     case 'plan-item': {
       if (scope.kind !== 'ship') return 'A node alarm needs a ship';
@@ -580,7 +579,7 @@ export function addAlarm(world: World, p: AlarmParams): ActionResult<AlarmId> {
   return { ok: true, value: simAddAlarm(world, { ...p, enabled: true }) };
 }
 
-/** Changes an alarm's trigger, lead time, action or enabled flag. Its scope is fixed. */
+/** Changes an alarm's trigger, lead time or enabled flag. Its scope is fixed. */
 export function editAlarm(
   world: World,
   id: AlarmId,
@@ -592,7 +591,6 @@ export function editAlarm(
     scope: alarm.scope,
     trigger: p.trigger ?? alarm.trigger,
     leadTime: p.leadTime ?? alarm.leadTime,
-    action: p.action ?? alarm.action,
   };
   // An unchanged time trigger that has passed is fine to keep while editing the rest.
   const error = p.trigger || next.trigger.kind !== 'time' ? alarmError(world, next) : null;
@@ -600,7 +598,6 @@ export function editAlarm(
   const patch: AlarmPatch = {};
   if (p.trigger) patch.trigger = p.trigger;
   if (p.leadTime !== undefined) patch.leadTime = p.leadTime;
-  if (p.action !== undefined) patch.action = p.action;
   if (p.enabled !== undefined) patch.enabled = p.enabled;
   updateAlarm(world, id, patch);
   return ok();
@@ -614,7 +611,8 @@ export function deleteAlarm(world: World, id: AlarmId): ActionResult {
 
 /**
  * An alarm on one upcoming event (S6-20): a plan-item alarm for a node; for any other event, a
- * once alarm on its kind, narrowed to its body (the body entered, left or hit). Pauses.
+ * once alarm on its kind, narrowed to its body (the body entered, left or hit). It drops to ×1
+ * when it fires, as every alarm does (S10-3).
  */
 export function setAlarmForEvent(
   world: World,
@@ -648,7 +646,7 @@ export function setAlarmForEvent(
     default:
       return assertNever(e.kind);
   }
-  return addAlarm(world, { scope, trigger, leadTime, action: 'pause' });
+  return addAlarm(world, { scope, trigger, leadTime });
 }
 
 export function dismissNotification(world: World, id: string): ActionResult {
@@ -703,13 +701,17 @@ function dockRefusal(world: World, shipId: ShipId, ref: ProxRef): string | null 
 }
 
 /**
- * Docks the ship with `withRef` now (S9-1): a ship (of another stack) or a minor body, while the
- * two are in rendezvous. The UI passes the active ship.
+ * Docks the ship with `withRef` now (S9-1): its target, a ship (of another stack) or a minor
+ * body, while the two are in rendezvous (S10-30: only target pairs are searched). The UI passes
+ * the active ship.
  */
 export function dockWith(world: World, shipId: ShipId, withRef: ProxRef): ActionResult {
   const error = dockRefusal(world, shipId, withRef);
   if (error) return fail(error);
   const now = world.clock.t;
+  if (!isTargetObject(world, shipId, withRef)) {
+    return fail(`${proxName(world, withRef)} is not ${world.ships[shipId]!.name}'s target`);
+  }
   if (!rendezvousAt(world, { kind: 'ship', id: shipId }, withRef, now)) {
     return fail(
       `${world.ships[shipId]!.name} is not in rendezvous with ${proxName(world, withRef)}`,

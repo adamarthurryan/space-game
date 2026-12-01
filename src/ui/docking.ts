@@ -1,11 +1,12 @@
 /**
- * Docking from the UI (decisions S9-20 and S9-21 in planning/sprint-9.md): the Target section,
- * the context menus, the inspectors and the D key share these rules. Docking needs the active
- * ship (as targets do, decision 226) and a rendezvous in progress now.
+ * Docking from the UI (decisions S9-20 and S9-21 in planning/sprint-9.md, narrowed by S10-30 in
+ * planning/sprint-10.md): the Target section, the context menus, the inspectors and the D key
+ * share these rules. Docking needs the active ship (as targets do, decision 226), the object to
+ * be its target, and a rendezvous with it in progress now.
  */
 
 import { notFlyingReason } from '../sim/stack';
-import { rendezvousAt, rendezvousWith, type ProxRef } from '../sim/proximity';
+import { isTargetObject, rendezvousAt, rendezvousTarget, type ProxRef } from '../sim/proximity';
 import type { ShipId } from '../sim/ship';
 import type { World } from '../sim/world';
 import { resolveActiveShip } from '../store/useView';
@@ -21,8 +22,9 @@ export interface DockChoice {
 }
 
 /**
- * "Dock with ★ Kestrel" for an object (S9-21): offered while the active ship's stack is in
- * rendezvous with it now. Null otherwise, and for the active ship's own stack.
+ * "Dock with ★ Kestrel" for an object (S9-21, S10-30): offered while the object is the active
+ * ship's target and its stack is in rendezvous with it now. Null otherwise, and for the active
+ * ship's own stack.
  */
 export function dockChoice(
   world: World,
@@ -32,6 +34,7 @@ export function dockChoice(
   const active = resolveActiveShip(world, activeShipId);
   if (active === null) return null;
   const now = world.clock.t;
+  if (!isTargetObject(world, active, ref)) return null;
   if (!rendezvousAt(world, { kind: 'ship', id: active }, ref, now)) return null;
   const ship = world.ships[active]!;
   const choice: DockChoice = { label: `Dock with ★ ${ship.name}`, shipId: active, with: ref };
@@ -41,12 +44,12 @@ export function dockChoice(
 }
 
 /**
- * What D docks with (S9-21): the object the active ship is in rendezvous with now, its target
- * first, then the nearest. Null if there is none.
+ * What D docks with (S9-21, S10-30): the active ship's target, while they are in rendezvous now.
+ * Null otherwise.
  */
 export function dockKeyChoice(world: World, activeShipId: ShipId | null): DockChoice | null {
   const active = resolveActiveShip(world, activeShipId);
   if (active === null) return null;
-  const [first] = rendezvousWith(world, active, world.clock.t);
-  return first ? dockChoice(world, active, first) : null;
+  const target = rendezvousTarget(world, active, world.clock.t);
+  return target ? dockChoice(world, active, target) : null;
 }
