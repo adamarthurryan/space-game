@@ -1,9 +1,10 @@
 /**
- * Maneuver nodes (decisions S4-1 to S4-6 in planning/sprint-4.md): impulsive Δv at a set time,
- * in the local orbital frame of the pre-burn state. A ship's plan is a list of nodes sorted by
- * time. The trajectory applies the enabled nodes it reaches, spending the ship's Δv node by node
- * (a node asking for more than is left gets what's left); `planBudget` gives the masses,
- * propellant and burn durations of that spend, and `burnPropellant` deducts it at execution.
+ * Maneuver nodes (decisions S4-1 to S4-6 in planning/sprint-4.md): a Δv at a set time, in the
+ * local orbital frame of the coasting state there, flown as a finite burn centred on that time
+ * (S11-1 to S11-3 in planning/sprint-11.md). A ship's plan is a list of nodes sorted by time. The
+ * trajectory flies the enabled nodes it reaches, spending the ship's Δv node by node (a node
+ * asking for more than is left gets what's left); `planBudget` gives the masses, propellant,
+ * burn durations and burn windows of that spend, and `burnPropellant` deducts it at execution.
  */
 
 import { registry as contentRegistry, type Registry } from '../content/registry';
@@ -14,7 +15,7 @@ import type { StateVector } from '../orbital/elements';
 import { dvToVector, localOrbitalBasis, type LocalDv, type OrbitalBasis } from '../orbital/frames';
 import { bodyPole, getBody, type BodyId, type BodySystem } from './body';
 import { rocketDv, shipStats, type Ship } from './ship';
-import type { Trajectory } from './trajectory';
+import type { ThrustSegment, Trajectory } from './trajectory';
 
 export type { LocalDv };
 export type NodeId = string;
@@ -23,10 +24,8 @@ export interface ManeuverNode {
   id: NodeId;
   t: number;
   enabled: boolean;
-  /** km/s, local orbital frame (S4-2). */
+  /** km/s, local orbital frame (S4-2): the burn's Δv (S11-19). */
   dv: LocalDv;
-  /** 'finite' arrives in milestone 3. */
-  execution: 'impulsive';
 }
 
 /** At most this many nodes per ship (S4-1). */
@@ -101,6 +100,10 @@ export interface NodeBudget {
   propellantUsed: Partial<Record<ResourceId, number>>;
   /** s, at full combined thrust (S4-6). */
   burnDuration: number;
+  /** The burn on the trajectory (S11-2, S11-11); null when disabled, zero or not reached. */
+  burn: { tStart: number; tEnd: number; late: boolean } | null;
+  /** The trajectory starts inside this node's burn. */
+  running: boolean;
 }
 
 export interface PlanBudget {
@@ -141,12 +144,13 @@ export function planBudget(
   const ve = exhaust(stats.isp);
   // Mass flow at full thrust, kg/s: N / (s · m/s²).
   const mdot = stats.thrust > 0 ? stats.thrust / (stats.isp * G0 * 1000) : 0;
-  const applied = new Map<NodeId, number>();
+  // Each burn's first thrust segment.
+  const burns = new Map<NodeId, ThrustSegment>();
   for (const seg of traj.segments) {
-    if (seg.endEvent === 'maneuver' && seg.endNodeId !== undefined) {
-      applied.set(seg.endNodeId, seg.dvApplied ?? 0);
-    }
+    if (seg.kind === 'thrust' && !burns.has(seg.nodeId)) burns.set(seg.nodeId, seg);
   }
+  const first = traj.segments[0];
+  const runningId = first?.kind === 'thrust' ? first.nodeId : null;
   const last = traj.segments[traj.segments.length - 1];
   const tEnd = last ? last.tEnd : -Infinity;
 
@@ -154,8 +158,10 @@ export function planBudget(
   let dvPlanned = 0;
   const nodes: NodeBudget[] = ship.plan.map((node) => {
     const dvRequested = dvMagnitude(node.dv);
-    const a = applied.get(node.id);
-    const reached = a !== undefined || (!node.enabled && node.t <= tEnd);
+    const seg = node.enabled ? burns.get(node.id) : undefined;
+    const a = seg?.dvApplied;
+    // A node with no burn (zero, or no Δv left) is reached if the trajectory gets to its time.
+    const reached = a !== undefined || node.t <= tEnd;
     const dvApplied = node.enabled ? (a ?? 0) : 0;
     const massBefore = mass;
     const used: Partial<Record<ResourceId, number>> = {};
@@ -167,16 +173,18 @@ export function planBudget(
         if (f > 0) used[r] = dm * f;
       }
     }
-    if (node.enabled && a !== undefined) dvPlanned += dvRequested;
+    if (node.enabled && reached) dvPlanned += dvRequested;
     return {
       nodeId: node.id,
       reached,
       dvRequested,
       dvApplied,
-      overBudget: node.enabled && a !== undefined && dvApplied < dvRequested * (1 - 1e-12),
+      overBudget: node.enabled && reached && dvApplied < dvRequested * (1 - 1e-12),
       massBefore,
       propellantUsed: used,
       burnDuration: mdot > 0 ? dm / mdot : 0,
+      burn: seg ? { tStart: seg.burnStart, tEnd: seg.burnEnd, late: seg.late === true } : null,
+      running: seg !== undefined && seg.nodeId === runningId,
     };
   });
   return { nodes, dvPlanned, dvAvailable: stats.dv, dvLeft: stats.dv - dvPlanned };

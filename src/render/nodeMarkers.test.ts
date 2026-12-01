@@ -53,7 +53,6 @@ describe('nodeMarkers', () => {
       t: 1e12,
       enabled: true,
       dv: { prograde: 0, normal: 0, radial: 0 },
-      execution: 'impulsive',
     });
     const traj = w.derived.trajectories[id]!;
     const ms = nodeMarkers(w.system, ship, traj, 1500, 'earth', true);

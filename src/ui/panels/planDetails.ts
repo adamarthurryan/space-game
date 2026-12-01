@@ -11,7 +11,7 @@ import { getBody } from '../../sim/body';
 import { planBudget, type NodeId } from '../../sim/maneuver';
 import type { ShipId } from '../../sim/ship';
 import { stackExtraMass } from '../../sim/stack';
-import type { Segment } from '../../sim/trajectory';
+import { afterBurnIndex, segmentStart, type Segment } from '../../sim/trajectory';
 import type { World } from '../../sim/world';
 import {
   AUTO_UNITS,
@@ -75,7 +75,7 @@ export interface PlanDetails {
 function segmentElements(world: World, seg: Segment) {
   const parent = getBody(world.system, seg.parentId);
   const pole = parent.rotation?.pole;
-  const s = { r: seg.r0, v: seg.v0 };
+  const s = segmentStart(seg);
   const el = elementsFromState(
     parent.mu,
     pole ? { r: eclipticToPlane(pole, s.r), v: eclipticToPlane(pole, s.v) } : s,
@@ -83,7 +83,10 @@ function segmentElements(world: World, seg: Segment) {
   return { parent, el };
 }
 
-/** The result of the node that ends segment i: the next encounter before the next node, or the orbit. */
+/**
+ * The result of the burn whose last segment is i: the next encounter before the next burn, or the
+ * orbit.
+ */
 export function resultAfter(
   world: World,
   segments: readonly Segment[],
@@ -104,7 +107,7 @@ export function resultAfter(
         impact: entered.endEvent === 'impact',
       };
     }
-    if (seg.endEvent === 'maneuver' || seg.endEvent === 'soi-exit') break;
+    if (seg.endEvent === 'thrust-start' || seg.endEvent === 'soi-exit') break;
   }
   const next = segments[i + 1];
   if (!next) return { kind: 'none' };
@@ -128,10 +131,12 @@ export function planDetails(world: World, shipId: ShipId, t: number): PlanDetail
   const segments = traj.segments;
   const nodes = ship.plan.map((node, k): NodeDetails => {
     const b = budget.nodes[k]!;
-    const i = segments.findIndex((s) => s.endNodeId === node.id);
+    // The conic the burn starts from, and the burn's last segment.
+    const pre = segments.findIndex((s) => s.kind === 'conic' && s.endNodeId === node.id);
+    const i = afterBurnIndex(segments, node.id) - 1;
     let prePeriod: number | undefined;
-    if (i >= 0) {
-      const { parent, el } = segmentElements(world, segments[i]!);
+    if (pre >= 0) {
+      const { parent, el } = segmentElements(world, segments[pre]!);
       const P = period(parent.mu, el);
       if (Number.isFinite(P)) prePeriod = P;
     }

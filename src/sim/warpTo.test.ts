@@ -17,6 +17,7 @@ import { createEventRegistry, registerShipHandlers } from './events';
 import type { ManeuverNode } from './maneuver';
 import { createShip, type OrbitState } from './ship';
 import { MU_PLANET, syntheticSystem } from './testSystem';
+import { burnSegment } from './trajectory';
 import { addShip, advanceWorld, createWorld, type World } from './world';
 
 const sys = syntheticSystem();
@@ -29,7 +30,6 @@ const node = (id: string, t: number, prograde: number): ManeuverNode => ({
   t,
   enabled: true,
   dv: { prograde, normal: 0, radial: 0 },
-  execution: 'impulsive',
 });
 
 function setUp(orbit: OrbitState, plan: ManeuverNode[] = []): World {
@@ -81,12 +81,14 @@ describe('warp-to in advanceWorld (S5-3)', () => {
 
   it('handles events on the way at their times, and stops early at a Drop to ×1 on event', () => {
     const w = setUp(leo, [node('node-1', 5000, 0.01)]);
+    // Executed at the burn's end until sprint 11's step 3.
+    const tExec = burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!.burnEnd;
     warpTo(w.clock, SECONDS_PER_DAY);
     let r;
     do r = advanceWorld(w, 1 / 60, reg);
     while (!r.dropped);
     expect(r.dropped).toBe('event');
-    expect(w.clock.t).toBe(5000);
+    expect(w.clock.t).toBe(tExec);
     expect(w.clock.warpIndex).toBe(0);
     expect(w.clock.warpTo).toBeNull();
     expect(w.ships['ship-1']!.plan).toEqual([]);

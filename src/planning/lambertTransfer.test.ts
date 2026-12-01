@@ -3,7 +3,7 @@ import { norm, sub, vec3 } from '../math/vec3';
 import { elementsFromState } from '../orbital/elements';
 import { setTarget, targetStateIn, type TargetRef } from '../sim/target';
 import { MOON_RADIUS, MU_MOON, MU_PLANET, PLANET_RADIUS } from '../sim/testSystem';
-import { shipPointAt, type World } from '../sim/world';
+import type { World } from '../sim/world';
 import { bVector, impactParameter, wantedB } from './aim';
 import { pathWith } from './context';
 import { encounterSegment } from './context';
@@ -11,6 +11,7 @@ import { lambertTransfer, type LambertTransferParams } from './lambertTransfer';
 import { hohmannToTarget } from './transfer';
 import { applyResult, circular, orbitAfter, planningWorld } from './testKit';
 import type { PlannedNode } from './types';
+import { segmentStart, trajectoryStateAt } from '../sim/trajectory';
 
 const DAY = 86_400;
 const params = (p: Partial<LambertTransferParams>): LambertTransferParams => ({
@@ -39,7 +40,7 @@ function encounter(w: World, departure: PlannedNode, id: string) {
   const inside = encounterSegment(pathWith(w, 'ship-1', [departure]), id);
   if (!inside) return null;
   const body = w.system.bodies[id]!;
-  const el = elementsFromState(body.mu, { r: inside.r0, v: inside.v0 });
+  const el = elementsFromState(body.mu, segmentStart(inside));
   return { pe: el.p / (1 + el.e) - body.radius, i: el.i };
 }
 
@@ -57,8 +58,8 @@ describe('Lambert transfers, same parent (S8-5, S8-7, S8-8)', () => {
     const r = lambertTransfer(w, 'ship-1', p);
     if (!r.ok) throw new Error(r.error);
     expect(r.nodes.map((n) => n.label)).toEqual(['Departure', 'Match velocity']);
-    applyResult(w, 'ship-1', r);
-    const a = shipPointAt(w, 'ship-1', p.tArr + 60)!;
+    const path = applyResult(w, 'ship-1', r);
+    const a = trajectoryStateAt(w.system, path, p.tArr + 60)!;
     const b = targetStateIn(w, { kind: 'ship', id: 'ship-2' }, a.parentId, p.tArr + 60)!;
     expect(norm(sub(a.state.r, b.r))).toBeLessThan(1);
     expect(norm(sub(a.state.v, b.v))).toBeLessThan(1e-3);

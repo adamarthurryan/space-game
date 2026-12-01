@@ -156,13 +156,18 @@ export function shipDetails(world: World, id: ShipId, t: number): ShipDetails {
     d.orbit.period = period(parent.mu, el);
   }
 
-  for (const seg of world.derived.trajectories[id]?.segments ?? []) {
-    if (seg.endEvent === 'horizon' || seg.tEnd < t) continue;
+  const segs = world.derived.trajectories[id]?.segments ?? [];
+  segs.forEach((seg, i) => {
+    // A burn is listed once, at its start.
+    if (seg.endEvent === 'horizon' || seg.endEvent === 'thrust-end' || seg.tEnd < t) return;
     const e: ShipDetails['events'][number] = { kind: seg.endEvent, t: seg.tEnd };
     if (seg.endTargetId) e.targetName = getBody(system, seg.endTargetId).name;
-    if (seg.endEvent === 'maneuver') e.dv = seg.dvApplied ?? 0;
+    if (seg.endEvent === 'thrust-start') {
+      const burn = segs[i + 1];
+      e.dv = burn?.kind === 'thrust' ? burn.dvApplied : 0;
+    }
     d.events.push(e);
-  }
+  });
   return d;
 }
 
@@ -178,8 +183,10 @@ export const eventLabelIn =
     switch (e.kind) {
       case 'impact':
         return `Impact (${e.targetName ?? '?'})`;
-      case 'maneuver':
+      case 'thrust-start':
         return `Burn ${formatSpeed(e.dv ?? 0, u)}`;
+      case 'thrust-end':
+        return 'Burn end';
       case 'soi-enter':
       case 'soi-exit':
       case 'horizon':

@@ -32,6 +32,7 @@ import {
 import { setTarget, targetPoint, targetRefusal } from './target';
 import { advanceWorld, refreshShip, shipBodyAt, shipPointAt, type World } from './world';
 import { norm, vec3 } from '../math/vec3';
+import { burnSegment } from './trajectory';
 
 /** Docks `member` to `root` by setting the fields (docking itself comes in step 4). Test-only. */
 function joinStack(w: World, rootId: ShipId, memberId: ShipId, order: number): void {
@@ -148,7 +149,10 @@ describe('stacks (S9-11, S9-12)', () => {
     expect(budget.dvAvailable).toBe(stackStats(w, 'ship-1').dv);
     expect(budget.nodes[0]!.massBefore).toBe(stackStats(w, 'ship-1').totalMass);
     const expected = structuredClone(w.ships['ship-1']!);
-    burnPropellant(expected, w.derived.trajectories['ship-1']!.segments[0]!.dvApplied!, extra);
+    const burn = burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!;
+    // The burn is flown at the stack's mass (S11-2): its mass law starts there.
+    expect(burn.m0).toBe(stackStats(w, 'ship-1').totalMass);
+    burnPropellant(expected, burn.dvApplied, extra);
     w.clock.warpIndex = 4;
     for (let i = 0; i < 1000 && w.ships['ship-1']!.plan.length > 0; i++) {
       advanceWorld(w, 1 / 60, reg);
@@ -332,8 +336,8 @@ describe('dock (S9-11, test 10)', () => {
     expect(w.alarms[a3]).toBeUndefined();
     // The kept node is on the stack's path.
     const segs = w.derived.trajectories['ship-1']!.segments;
-    expect(segs[0]!.endEvent).toBe('maneuver');
-    expect(segs[0]!.endNodeId).toBe('node-2');
+    expect(segs[0]!.endEvent).toBe('thrust-start');
+    expect(burnSegment(segs, 'node-2')).toBeDefined();
   });
 
   it("clears the ship's target when it docks with it, and keeps any other target", () => {
@@ -398,12 +402,14 @@ describe('undock (S9-13, test 12)', () => {
     expect(w.ships['ship-1']!.orbit).toEqual(s2.orbit);
     expect(stateAt(w, 'ship-2', 1000)).toEqual(before);
     expect(stackMembers(w, 'ship-1').map((s) => s.id)).toEqual(['ship-1', 'ship-3']);
-    // In rendezvous at once, until ship-1's node.
+    // In rendezvous at once, until ship-1's burn.
     const pair = pairOf(w, shipRef('ship-1'), shipRef('ship-2'))!;
     expect(pair.rendezvous).toHaveLength(1);
     expect(pair.rendezvous[0]!.tStart).toBe(1000);
     expect(pair.rendezvous[0]!.startsInside).toBe(true);
-    expect(pair.rendezvous[0]!.tEnd).toBeCloseTo(8000, 6);
+    const burn = burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!;
+    expect(pair.rendezvous[0]!.tEnd).toBeGreaterThan(burn.burnStart);
+    expect(pair.rendezvous[0]!.tEnd).toBeLessThan(burn.burnEnd);
     // Its target is the root it left (S10-30), so the pair is searched and Dock stays offered.
     expect(s2.target).toEqual(shipRef('ship-1'));
     expect(rendezvousTarget(w, 'ship-2', 1000)).toEqual(shipRef('ship-1'));
@@ -422,8 +428,10 @@ describe('undock (S9-13, test 12)', () => {
     w.ships['ship-3']!.plan = [node('node-9', 4000, 0.005)];
     refreshShip(w, 'ship-3');
     const after = pairOf(w, shipRef('ship-1'), shipRef('ship-3'))!;
-    expect(after.rendezvous[0]!.tEnd).toBeCloseTo(4000, 6);
-    expect(rendezvousAt(w, shipRef('ship-1'), shipRef('ship-3'), 4001)).toBeNull();
+    const burn = burnSegment(w.derived.trajectories['ship-3']!.segments, 'node-9')!;
+    expect(after.rendezvous[0]!.tEnd).toBeGreaterThan(burn.burnStart);
+    expect(after.rendezvous[0]!.tEnd).toBeLessThan(burn.burnEnd);
+    expect(rendezvousAt(w, shipRef('ship-1'), shipRef('ship-3'), burn.burnEnd + 1)).toBeNull();
   });
 
   it('the root leaves with its plan; the first member to dock roots the rest', () => {

@@ -21,6 +21,7 @@ import {
   type ShipStats,
 } from './ship';
 import type { TargetRef } from './target';
+import type { Propulsion } from './trajectory';
 import { shipPointAt, type World } from './world';
 
 /** Has a trajectory and can plan: coasting, not docked, anchored or destroyed. */
@@ -95,6 +96,16 @@ export function stackStats(
     totalMass,
     members: ships.length - 1,
   };
+}
+
+/** What sets the stack's burn durations (S11-2): its total mass, the root's thrust and Isp. */
+export function stackPropulsion(
+  world: World,
+  rootId: ShipId,
+  reg: Registry = contentRegistry,
+): Propulsion {
+  const s = stackStats(world, rootId, reg);
+  return { mass: s.totalMass, thrust: s.thrust, isp: s.isp };
 }
 
 /** Why the ship can't plan (has no trajectory), or null if it is flying. */

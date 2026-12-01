@@ -20,7 +20,6 @@ const node = (id: string, t: number, prograde: number, enabled = true): Maneuver
   t,
   enabled,
   dv: { prograde, normal: 0, radial: 0 },
-  execution: 'impulsive',
 });
 
 function world(ships: { orbit: OrbitState; plan?: ManeuverNode[] }[], t = 0): World {

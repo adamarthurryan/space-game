@@ -6,7 +6,7 @@ import { add } from '../math/vec3';
 import { bodyWorldState } from '../sim/body';
 import { WARP_TO_NODE_LEAD } from '../sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../sim/events';
-import { trajectoryStateAt } from '../sim/trajectory';
+import { burnSegment, trajectoryStateAt } from '../sim/trajectory';
 import { upcomingEvents } from '../sim/upcoming';
 import { advanceWorld, type World } from '../sim/world';
 import {
@@ -37,6 +37,10 @@ function lunarWorld(): { w: World; id: string; nodeId: string } {
   });
   return { w, id, nodeId: n.ok ? n.value : '' };
 }
+
+/** When the node is executed: its burn's end, until the burn events of sprint 11's step 3. */
+const execTime = (w: World, id: string, nodeId: string) =>
+  burnSegment(w.derived.trajectories[id]!.segments, nodeId)!.burnEnd;
 
 /** Runs frames until the warp drops to ×1 (S10-2); returns why. */
 function runToDrop(w: World) {
@@ -91,7 +95,8 @@ describe('warpToNode (S5-4)', () => {
 
 describe('warpToNextEvent (S5-5)', () => {
   it('steps through a TLI: before the node, then exactly at the Moon SOI entry', () => {
-    const { w, id } = lunarWorld();
+    const { w, id, nodeId } = lunarWorld();
+    const tExec = execTime(w, id, nodeId);
     const first = warpToNextEvent(w, id);
     expect(first.ok && first.value.kind).toBe('node');
     expect(runToDrop(w)).toBe('arrival');
@@ -99,7 +104,7 @@ describe('warpToNextEvent (S5-5)', () => {
     // Run on through the node (Drop to ×1 on stops there), then warp to the next event.
     toggleX1(w);
     expect(runToDrop(w)).toBe('event');
-    expect(w.clock.t).toBe(SMOKE_TLI.dt);
+    expect(w.clock.t).toBe(tExec);
 
     // Done when: the arrival positions are the ones predicted before the warp.
     const entry = upcomingEvents(w, id).events.find((e) => e.kind === 'soi-enter')!;
@@ -166,12 +171,13 @@ describe('warpToTime (S8b-15)', () => {
   });
 
   it('is stopped by a Drop to ×1 on event on the way', () => {
-    const { w } = lunarWorld();
+    const { w, id, nodeId } = lunarWorld();
+    const tExec = execTime(w, id, nodeId);
     const t = SMOKE_TLI.dt + 86400;
     expect(warpToTime(w, t).ok).toBe(true);
     expect(runToDrop(w)).toBe('event');
     expect(w.clock.warpTo).toBeNull();
     // Drop to ×1 on node is on by default: the TLI node stops it first.
-    expect(w.clock.t).toBe(SMOKE_TLI.dt);
+    expect(w.clock.t).toBe(tExec);
   });
 });

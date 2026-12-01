@@ -3,6 +3,7 @@ import { vec3 } from '../math/vec3';
 import { addTestShip, alarmWorld, escape, leo, node } from '../sim/alarmTestKit';
 import { refreshShip } from '../sim/world';
 import { MU_PLANET } from '../sim/testSystem';
+import { burnSegment } from '../sim/trajectory';
 import { burnTime, CIRCULAR_ORBIT, planStart, stateOnPath } from './path';
 
 const R = 7000;
@@ -27,7 +28,9 @@ describe('planStart and burnTime (S7-12)', () => {
       node('c', 3000, 0.01, false),
     ];
     refreshShip(w, 'ship-1');
-    expect(planStart(w, 'ship-1').tFrom).toBe(2000);
+    // After the last burn's end (sprint 11).
+    const segs = w.derived.trajectories['ship-1']!.segments;
+    expect(planStart(w, 'ship-1').tFrom).toBe(burnSegment(segs, 'b')!.burnEnd);
   });
 
   it('finds the next Pe and Ap after the plan start', () => {

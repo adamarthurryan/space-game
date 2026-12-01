@@ -4,6 +4,7 @@ import { presetOrbit } from '../../gen/sandboxShips';
 import { createSandboxWorld } from '../../gen/scenario';
 import { addNode, spawnShip } from '../../game/actions';
 import { getBody } from '../../sim/body';
+import { burnSegment } from '../../sim/trajectory';
 import {
   framingDistance,
   framingDistanceOf,
@@ -71,12 +72,17 @@ describe('ship framing (S5b-12)', () => {
       orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
     });
     if (!r.ok) throw new Error(r.error);
-    addNode(w, r.value, { t: SMOKE_TLI.dt, dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 } });
-    // Before the burn, the path ends at the node: it frames the low orbit.
+    const n = addNode(w, r.value, {
+      t: SMOKE_TLI.dt,
+      dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 },
+    });
+    // Before the burn, the path ends at the burn: it frames the low orbit.
     const before = pathFramingDistance(w, r.value, 0);
     expect(before).toBeLessThan(1e5);
     // Just after it, the path runs out to the Moon's SOI.
-    const after = pathFramingDistance(w, r.value, SMOKE_TLI.dt + 1);
+    const segs = w.derived.trajectories[r.value]!.segments;
+    const tEnd = burnSegment(segs, n.ok ? n.value : '')!.burnEnd;
+    const after = pathFramingDistance(w, r.value, tEnd + 1);
     expect(after).toBeGreaterThan(apo('moon'));
     expect(after).toBeLessThanOrEqual(framingDistance(sys, 'earth'));
   });

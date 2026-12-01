@@ -9,7 +9,7 @@ import { elementsFromState, periapsis } from '../orbital/elements';
 import { getBody, type BodySystem } from '../sim/body';
 import type { ManeuverNode } from '../sim/maneuver';
 import type { OrbitState } from '../sim/ship';
-import { computeTrajectory, type Segment } from '../sim/trajectory';
+import { computeTrajectory, segmentStart, type Segment } from '../sim/trajectory';
 
 /** The lunar periapsis the scan aims for, and the band it accepts, km above the surface. */
 export const TLI_TARGET_ALTITUDE = 200;
@@ -37,7 +37,6 @@ export const tliNode = (
   t: start.t + tli.dt,
   enabled: true,
   dv: { prograde: tli.dv, normal: 0, radial: 0 },
-  execution: 'impulsive',
 });
 
 /** The lunar arrival of a single-node plan: the Moon-centred segment's periapsis altitude. */
@@ -49,6 +48,8 @@ export function lunarArrival(
 ): { altitude: number; tEnter: number; segments: Segment[] } | null {
   const segments = computeTrajectory(sys, start, {
     plan: [node],
+    // Impulsive until SMOKE_TLI is rescanned for finite burns (S11-26).
+    impulsive: new Set([node.id]),
     maxSegments: 3,
     horizonCap: node.t - start.t + maxTof,
   });
@@ -56,8 +57,9 @@ export function lunarArrival(
   const lunar = segments[i + 1];
   if (i < 0 || !lunar) return null;
   const moon = getBody(sys, 'moon');
-  const el = elementsFromState(moon.mu, { r: lunar.r0, v: lunar.v0 });
-  if (norm(lunar.r0) === 0) return null;
+  const s = segmentStart(lunar);
+  const el = elementsFromState(moon.mu, s);
+  if (norm(s.r) === 0) return null;
   return { altitude: periapsis(el) - moon.radius, tEnter: lunar.tStart, segments };
 }
 

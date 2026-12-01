@@ -45,8 +45,9 @@ export function nodeAnchor(
 ): NodeAnchor | null {
   const node = ship.plan.find((n) => n.id === nodeId);
   if (!node) return null;
+  // An enabled node sits on the conic its burn starts from, at the reference state (S11-3).
   const seg = node.enabled
-    ? traj.segments.find((s) => s.endNodeId === node.id)
+    ? traj.segments.find((s) => s.kind === 'conic' && s.endNodeId === node.id)
     : traj.segments.find((s) => s.tStart <= node.t && node.t <= s.tEnd);
   if (!seg) return null;
   const pre = segmentStateAt(sys, seg, node.t);

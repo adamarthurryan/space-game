@@ -64,8 +64,11 @@ export interface ShipUpcoming {
 /** The kind of event a segment end is, or null if it isn't one (the horizon). */
 function kindOf(end: SegmentEnd): UpcomingKind | null {
   switch (end) {
-    case 'maneuver':
+    // A burn is listed once, as its node (step 3 lists its start and end).
+    case 'thrust-start':
       return 'node';
+    case 'thrust-end':
+      return null;
     case 'soi-enter':
     case 'soi-exit':
     case 'impact':
@@ -87,20 +90,27 @@ export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
   const now = world.clock.t;
   const segs = traj.segments;
   const events: UpcomingEvent[] = [];
+  const nodeT = new Map(ship.plan.map((n) => [n.id, n.t]));
   segs.forEach((seg, i) => {
     const kind = kindOf(seg.endEvent);
-    if (kind === null || seg.tEnd <= now) return;
+    // Until step 3's burn events, a node is listed at its time (the burn's centre).
+    const node = seg.kind === 'conic' && seg.endNodeId !== undefined ? seg.endNodeId : null;
+    const t = node !== null ? (nodeT.get(node) ?? seg.tEnd) : seg.tEnd;
+    if (kind === null || t <= now) return;
     const e: UpcomingEvent = {
       shipId,
       kind,
-      t: seg.tEnd,
+      t,
       segmentIndex: i,
       parentId: seg.parentId,
       enabled: true,
     };
-    if (seg.endNodeId !== undefined) e.nodeId = seg.endNodeId;
     if (seg.endTargetId !== undefined) e.bodyId = seg.endTargetId;
-    if (seg.dvApplied !== undefined) e.dvApplied = seg.dvApplied;
+    if (seg.kind === 'conic' && seg.endNodeId !== undefined) {
+      e.nodeId = seg.endNodeId;
+      const burn = segs[i + 1];
+      if (burn?.kind === 'thrust') e.dvApplied = burn.dvApplied;
+    }
     events.push(e);
   });
   for (const node of ship.plan) {

@@ -1,6 +1,7 @@
 /**
  * The sprint 5 "done when" for the clock (S5-1): at ×10⁶ and ×10⁷ the clock stops exactly at a
- * node instead of passing it, dropping to ×1 there (S10-2 in planning/sprint-10.md).
+ * node instead of passing it, dropping to ×1 there (S10-2 in planning/sprint-10.md). Until the
+ * burn events of sprint 11's step 3, a node is executed at its burn's end.
  */
 import { describe, expect, it } from 'vitest';
 import { registry } from '../content/registry';
@@ -11,7 +12,11 @@ import { createEventRegistry, registerShipHandlers } from './events';
 import type { ManeuverNode } from './maneuver';
 import { createShip, type OrbitState } from './ship';
 import { MU_PLANET, syntheticSystem } from './testSystem';
-import { addShip, advanceWorld, createWorld } from './world';
+import { burnSegment } from './trajectory';
+import { addShip, advanceWorld, createWorld, type World } from './world';
+
+const execTime = (w: World) =>
+  burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!.burnEnd;
 
 const sys = syntheticSystem();
 const R = 7000;
@@ -35,21 +40,22 @@ describe('the clock stops exactly at a node (S5-1)', () => {
           t: tNode,
           enabled: true,
           dv: { prograde: 0.01, normal: 0, radial: 0 },
-          execution: 'impulsive',
         };
         ship.plan = [node];
         addShip(w, ship);
+        const tExec = execTime(w);
+        expect(tExec).toBeGreaterThan(tNode);
         setWarpIndex(w.clock, WARP_STEPS.indexOf(warp as (typeof WARP_STEPS)[number]));
         let passed = false;
         let dropped = null;
         for (let i = 0; i < 1e5 && !dropped; i++) {
           dropped = advanceWorld(w, 1 / 60, reg).dropped;
-          if (w.clock.t > tNode) passed = true;
+          if (w.clock.t > tExec) passed = true;
         }
         expect(passed).toBe(false);
         expect(dropped).toBe('event');
         expect(w.clock.warpIndex).toBe(0);
-        expect(w.clock.t).toBe(tNode);
+        expect(w.clock.t).toBe(tExec);
         expect(w.ships['ship-1']!.plan).toEqual([]);
       });
     }
@@ -64,10 +70,10 @@ describe('the clock stops exactly at a node (S5-1)', () => {
         t: 5000.5,
         enabled: true,
         dv: { prograde: 0.01, normal: 0, radial: 0 },
-        execution: 'impulsive',
       },
     ];
     addShip(w, ship);
+    const tExec = execTime(w);
     for (const e of DROPPABLE_EVENTS) w.clock.dropOn[e] = false;
     setWarpIndex(w.clock, 7);
     let at = NaN;
@@ -75,7 +81,7 @@ describe('the clock stops exactly at a node (S5-1)', () => {
       advanceWorld(w, 1 / 60, reg);
       if (w.ships['ship-1']!.plan.length === 0) at = w.ships['ship-1']!.orbit.t;
     }
-    expect(at).toBe(5000.5);
+    expect(at).toBe(tExec);
     expect(w.clock.warpIndex).toBe(7);
   });
 });

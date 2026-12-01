@@ -8,7 +8,7 @@ import { setWarpIndex } from '../sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../sim/events';
 import { planBudget } from '../sim/maneuver';
 import { shipStats } from '../sim/ship';
-import { segmentStateAt } from '../sim/trajectory';
+import { afterBurnIndex, burnSegment, segmentStart, segmentStateAt } from '../sim/trajectory';
 import { advanceWorld } from '../sim/world';
 import { addNode, addNodeAt, editNode, setDropOn, spawnShip } from './actions';
 
@@ -37,17 +37,17 @@ describe('a lunar flight by plan (acceptance 3)', () => {
     const ship = w.ships[id]!;
     const tLoi = ship.plan[1]!.t;
     const segsBefore = w.derived.trajectories[id]!.segments;
-    expect(segsBefore.find((s) => s.endNodeId === loiId)!.parentId).toBe('moon');
+    expect(burnSegment(segsBefore, loiId)!.parentId).toBe('moon');
     const dvLoi = circularisingDv(w, id, tLoi);
     expect(dvLoi).toBeLessThan(-0.5);
     expect(editNode(w, id, loiId, { dv: { prograde: dvLoi } }).ok).toBe(true);
 
     // The prediction: a closed orbit around the Moon after the LOI node.
     const traj = w.derived.trajectories[id]!;
-    const after = traj.segments[traj.segments.findIndex((s) => s.endNodeId === loiId) + 1]!;
+    const after = traj.segments[afterBurnIndex(traj.segments, loiId)]!;
     expect(after.parentId).toBe('moon');
     const mu = w.system.bodies['moon']!.mu;
-    const predicted = elementsFromState(mu, { r: after.r0, v: after.v0 });
+    const predicted = elementsFromState(mu, segmentStart(after));
     expect(predicted.e).toBeLessThan(0.05);
     const budget = planBudget(ship, traj);
     expect(budget.dvLeft).toBeGreaterThan(0);

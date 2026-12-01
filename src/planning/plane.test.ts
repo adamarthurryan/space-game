@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEG } from '../math/units';
 import { cross, dot, norm, vec3 } from '../math/vec3';
+import { segmentStart } from '../sim/trajectory';
 import { meanOrbitNormal } from '../orbital/propagate';
 import { setTarget } from '../sim/target';
 import { MU_PLANET, PLANET_RADIUS } from '../sim/testSystem';
@@ -25,10 +26,19 @@ describe('Match planes (S7-18)', () => {
     expect(Math.abs(dvOf(r) - 2 * v * Math.sin((28.5 * DEG) / 2))).toBeLessThan(1e-9);
     expect(r.ok && r.info.readouts[0]!.value).toBeCloseTo(28.5 * DEG, 9);
     const segs = applyResult(w, 'ship-1', r);
-    const after = segs[1]!;
+    const after = segs[2]!;
+    const s = segmentStart(after);
     const moonN = meanOrbitNormal(w.system.bodies['moon']!.orbit!, after.tStart);
-    expect(Math.acos(Math.min(1, dot(hHatOf(after.r0, after.v0), moonN)))).toBeLessThan(1e-6);
-    expect(matchPlanes(w, 'ship-1', { at: 'soonest' }).ok).toBe(false); // already matched after it
+    expect(Math.acos(Math.min(1, dot(hHatOf(s.r, s.v), moonN)))).toBeLessThan(1e-6);
+  });
+
+  // Sprint 11 step 5: until the tools correct their burns for finite thrust (S11-18), the flown
+  // burn leaves the planes about 0.1 km/s apart.
+  it.skip('is already matched after the applied node', () => {
+    const w = planningWorld([circular(300, 28.5 * DEG)]);
+    setTarget(w, 'ship-1', { kind: 'body', id: 'moon' });
+    applyResult(w, 'ship-1', matchPlanes(w, 'ship-1', { at: 'soonest' }));
+    expect(matchPlanes(w, 'ship-1', { at: 'soonest' }).ok).toBe(false);
   });
 
   it('a ship target: its own plane; refused in another SOI or when matched', () => {

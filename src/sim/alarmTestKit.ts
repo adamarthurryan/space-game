@@ -13,6 +13,7 @@ import type { ManeuverNode } from './maneuver';
 import { createShip, type OrbitState } from './ship';
 import { buildBodySystem, type BodyInput } from './body';
 import { MOON_A, MU_PLANET, moonMeanMotion, syntheticSystem } from './testSystem';
+import { burnSegment } from './trajectory';
 import { addShip, advanceWorld, createWorld, type World } from './world';
 
 export const reg = createEventRegistry();
@@ -50,7 +51,6 @@ export const node = (id: string, t: number, prograde: number, enabled = true): M
   t,
   enabled,
   dv: { prograde, normal: 0, radial: 0 },
-  execution: 'impulsive',
 });
 
 /** A world with ships `ship-1`, `ship-2`, … on the given orbits and plans. */
@@ -131,3 +131,7 @@ export function rockWorld(): World {
   });
   return createWorld(buildBodySystem(base.epochJd, inputs), 0);
 }
+
+/** When a node is executed: its burn's end, until the burn events of sprint 11's step 3. */
+export const nodeExecTime = (w: World, shipId: string, nodeId: string): number =>
+  burnSegment(w.derived.trajectories[shipId]!.segments, nodeId)!.burnEnd;

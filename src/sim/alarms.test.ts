@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addTestShip, alarmWorld, escape, leo, node, reg, runUntilDropped } from './alarmTestKit';
+import {
+  addTestShip,
+  alarmWorld,
+  escape,
+  leo,
+  node,
+  nodeExecTime,
+  reg,
+  runUntilDropped,
+} from './alarmTestKit';
 import {
   addAlarm,
   alarmSchedule,
@@ -193,6 +202,7 @@ describe('firing (S6-16)', () => {
 
   it('a lead-0 plan-item alarm fires before its node executes (S6-15), then is gone', () => {
     const w = alarmWorld([{ orbit: leo, plan: [node('node-1', 1000, 0.01)] }]);
+    const tExec = nodeExecTime(w, 'ship-1', 'node-1');
     const id = addAlarm(
       w,
       base({ kind: 'plan-item', itemId: 'node-1' }, { scope: { kind: 'ship', shipId: 'ship-1' } }),
@@ -202,8 +212,8 @@ describe('firing (S6-16)', () => {
     expect(w.ships['ship-1']!.plan.map((n) => n.id)).toEqual(['node-1']);
     expect(w.notifications[0]!.text).toBe('S1: Node now');
     expect(w.alarms[id]).toBeUndefined();
-    runUntilDropped(w); // Drop to ×1 on node: executes, then drops at the same t.
-    expect(w.clock.t).toBe(1000);
+    runUntilDropped(w); // Drop to ×1 on node: executes at the burn's end, and drops there.
+    expect(w.clock.t).toBe(tExec);
     expect(w.ships['ship-1']!.plan).toEqual([]);
   });
 
@@ -251,8 +261,9 @@ describe('cleanup (S6-18)', () => {
     refreshShip(w, 'ship-1');
     expect(nextOccurrence(w, w.alarms[a2]!, 'ship-1')).toBeNull();
     expect(w.alarms[a2]).toBeDefined();
+    const tExec = nodeExecTime(w, 'ship-1', 'node-1');
     runUntilDropped(w);
-    expect(w.clock.t).toBe(1000);
+    expect(w.clock.t).toBe(tExec);
     expect(w.alarms[a1]).toBeUndefined();
   });
 

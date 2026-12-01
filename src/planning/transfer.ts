@@ -18,7 +18,7 @@ import { timeToPassage } from '../orbital/passages';
 import { bodyStateIn, type BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
 import { targetName, targetPoint, targetStateIn, phaseAngle, type TargetRef } from '../sim/target';
-import { segmentStateAt, type Segment } from '../sim/trajectory';
+import { segmentStart, segmentStateAt, type Segment } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { apsisRadius, rotateAbout, toPlannedNode, unit } from './burn';
 import {
@@ -169,13 +169,7 @@ export function captureNode(
     if (!inside) break;
     const name = world.system.bodies[ref.id]!.name;
     const mu = world.system.bodies[ref.id]!.mu;
-    const dt = timeToPassage(
-      mu,
-      { r: inside.r0, v: inside.v0 },
-      'periapsis',
-      nodePole(world, ref.id),
-      0,
-    );
+    const dt = timeToPassage(mu, segmentStart(inside), 'periapsis', nodePole(world, ref.id), 0);
     if (dt === null || inside.tStart + dt > inside.tEnd) {
       info.warnings.push(
         inside.endEvent === 'impact'
@@ -231,7 +225,7 @@ export function hohmannSetup(world: World, shipId: ShipId): HohmannSetup | { err
   const sys = world.system;
   const P = seg.parentId;
   const parkMu = sys.bodies[P]!.mu;
-  const el = elementsFromState(parkMu, { r: seg.r0, v: seg.v0 });
+  const el = elementsFromState(parkMu, segmentStart(seg));
   if (!(el.e < HOHMANN_MAX_E)) {
     return { error: 'Circularise first: a Hohmann transfer starts from a near-circular orbit' };
   }
@@ -359,7 +353,7 @@ export function hohmannToTarget(
         const path = pathWith(world, shipId, [maker.nodeFor(k)]);
         const next = path[afterNode(path, draftNodeId(0))];
         if (!next) return NaN;
-        const r = apsisRadius(mu, { r: next.r0, v: next.v0 }, outward ? 'apoapsis' : 'periapsis');
+        const r = apsisRadius(mu, segmentStart(next), outward ? 'apoapsis' : 'periapsis');
         return (Number.isFinite(r) ? r : 1e30) - aimR;
       };
       maker.k = secant(far, maker.k, 1e-4, EJECTION_PASSES, 1);
@@ -374,7 +368,7 @@ export function hohmannToTarget(
     const signedPe = (k: number) => {
       const inside = encounterSegment(pathWith(world, shipId, [maker.nodeFor(k)]), ref.id);
       if (!inside) return NaN;
-      const s0 = { r: inside.r0, v: inside.v0 };
+      const s0 = segmentStart(inside);
       const sign = dot(cross(s0.r, s0.v), hDep) >= 0 ? 1 : -1;
       return sign * apsisRadius(body.mu, s0, 'periapsis') - rp;
     };
@@ -478,7 +472,7 @@ function ejectionDeparture(
     const i = afterNode(path, draftNodeId(0));
     const out = path.slice(i).find((s) => s.parentId === body.parentId);
     if (!out) return NaN;
-    const r = apsisRadius(centralMu, { r: out.r0, v: out.v0 }, outward ? 'apoapsis' : 'periapsis');
+    const r = apsisRadius(centralMu, segmentStart(out), outward ? 'apoapsis' : 'periapsis');
     return (Number.isFinite(r) ? r : 1e30) - aimR;
   };
   let k0 = ej.dv;
@@ -520,7 +514,7 @@ export function returnFromMoon(
   if (C === null || C === sys.rootId)
     return toolError('Return from moon needs an orbit around a moon');
   const planet = sys.bodies[C]!;
-  const el = elementsFromState(moon.mu, { r: seg.r0, v: seg.v0 });
+  const el = elementsFromState(moon.mu, segmentStart(seg));
   if (!(el.e < HOHMANN_MAX_E)) {
     return toolError('Circularise first: Return from moon starts from a near-circular orbit');
   }
@@ -539,7 +533,7 @@ export function returnFromMoon(
   };
   const first = vInfAt(t0);
   if (!first) return toolError(`The periapsis must be below ${moon.name}'s orbit`);
-  const ej = ejection(moon.mu, norm(seg.r0), norm(first), moon.soiRadius ?? Infinity);
+  const ej = ejection(moon.mu, norm(segmentStart(seg).r), norm(first), moon.soiRadius ?? Infinity);
   const period = 2 * Math.PI * Math.sqrt((el.p / (1 - el.e * el.e)) ** 3 / moon.mu);
   // The first burn point: leave about half a parking period from now, then once more with v∞
   // at that time, since the moon turns while the ship escapes.
@@ -559,7 +553,7 @@ export function returnFromMoon(
   const perigee = (k: number) => {
     const path = pathWith(world, shipId, [nodeFor(k)]);
     const out = path.slice(afterNode(path, draftNodeId(0))).find((s) => s.parentId === C);
-    return out ? apsisRadius(muC, { r: out.r0, v: out.v0 }, 'periapsis') - rT : NaN;
+    return out ? apsisRadius(muC, segmentStart(out), 'periapsis') - rT : NaN;
   };
   const k = secant(perigee, norm(b.dv), 1e-4, EJECTION_PASSES * 2, 0.5);
   const departure = nodeFor(k);
@@ -570,13 +564,13 @@ export function returnFromMoon(
   );
   const out = path[outIndex];
   if (!out) return toolError(`The path doesn't leave ${moon.name}'s SOI`);
-  const dt = timeToPassage(muC, { r: out.r0, v: out.v0 }, 'periapsis', nodePole(world, C), 0);
+  const dt = timeToPassage(muC, segmentStart(out), 'periapsis', nodePole(world, C), 0);
   const tPe = dt === null ? null : out.tStart + dt;
   info.readouts.push(
     { key: 'Δv departure', value: Math.abs(k), unit: 'km/s' },
     {
       key: 'Periapsis reached',
-      value: apsisRadius(muC, { r: out.r0, v: out.v0 }, 'periapsis') - planet.radius,
+      value: apsisRadius(muC, segmentStart(out), 'periapsis') - planet.radius,
       unit: 'km',
     },
   );

@@ -11,7 +11,7 @@ import { propagate } from '../orbital/propagate';
 import { bodyLocalState, bodyStateIn, getBody, type BodyId, type BodySystem } from '../sim/body';
 import { targetObject } from '../sim/proximity';
 import type { OrbitState, ShipId } from '../sim/ship';
-import { computeTrajectory } from '../sim/trajectory';
+import { computeTrajectory, segmentStart } from '../sim/trajectory';
 import { shipPointAt, type World } from '../sim/world';
 
 export type SpawnPreset =
@@ -152,9 +152,10 @@ function toTheMoon(sys: BodySystem, t: number): OrbitState {
     });
     const lunar = segs[1];
     if (segs[0]?.endEvent !== 'soi-enter' || !lunar) return -Infinity;
-    const el = elementsFromState(moon.mu, { r: lunar.r0, v: lunar.v0 });
+    const s = segmentStart(lunar);
+    const el = elementsFromState(moon.mu, s);
     // Only a periapsis ahead counts; an inbound hyperbola reaches it.
-    return dot(lunar.r0, lunar.v0) < 0 ? periapsis(el) - moon.radius : -Infinity;
+    return dot(s.r, s.v) < 0 ? periapsis(el) - moon.radius : -Infinity;
   };
 
   // Scan apoapsis offsets for the flyby altitude nearest the aim (deterministic).

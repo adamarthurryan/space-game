@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { norm, sub, vec3, type Vec3 } from '../math/vec3';
 import { bodyStateIn } from '../sim/body';
 import { MU_PLANET, syntheticSystem } from '../sim/testSystem';
-import { computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
+import { computeTrajectory, segmentStateAt, type ConicEnd, type Segment } from '../sim/trajectory';
 import {
   conicGeometry,
   createPolyline,
@@ -22,7 +22,7 @@ const point = (l: SegmentPolyline, k: number) =>
   vec3(l.points[3 * k]!, l.points[3 * k + 1]!, l.points[3 * k + 2]!);
 
 /** An ellipse around the planet from t = 1000, ending at `end` after `revs` periods. */
-function ellipse(revs: number, end: Segment['endEvent']): Segment {
+function ellipse(revs: number, end: ConicEnd): Segment {
   const rp = 7000;
   const ra = 20_000;
   const a = (rp + ra) / 2;
@@ -169,9 +169,9 @@ describe('last revolution', () => {
 
 describe('planned path and the current orbit after a node (S4-11)', () => {
   it('finds the first node segment after t', () => {
-    const seg = (endEvent: 'maneuver' | 'horizon', tEnd: number) =>
+    const seg = (endEvent: 'thrust-start' | 'horizon', tEnd: number) =>
       ({ endEvent, tEnd }) as Parameters<typeof firstNodeSegment>[0][number];
-    const segs = [seg('maneuver', 100), seg('maneuver', 200), seg('horizon', 300)];
+    const segs = [seg('thrust-start', 100), seg('thrust-start', 200), seg('horizon', 300)];
     expect(firstNodeSegment(segs, 0)).toBe(0);
     expect(firstNodeSegment(segs, 150)).toBe(1);
     expect(firstNodeSegment(segs, 250)).toBe(Infinity);
@@ -179,14 +179,14 @@ describe('planned path and the current orbit after a node (S4-11)', () => {
 
   it('gives the rest of a closed orbit after a node on it', () => {
     const g = { kind: 'elliptic', period: 1000 } as Parameters<typeof currentOrbitRestWindow>[1];
-    const seg = (endEvent: 'maneuver' | 'horizon', tEnd: number) =>
+    const seg = (endEvent: 'thrust-start' | 'horizon', tEnd: number) =>
       ({ endEvent, tEnd, tStart: 0 }) as Parameters<typeof currentOrbitRestWindow>[0];
-    expect(currentOrbitRestWindow(seg('maneuver', 300), g, 100)).toEqual([300, 1100]);
-    expect(currentOrbitRestWindow(seg('maneuver', 3000), g, 100)).toBeNull();
+    expect(currentOrbitRestWindow(seg('thrust-start', 300), g, 100)).toEqual([300, 1100]);
+    expect(currentOrbitRestWindow(seg('thrust-start', 3000), g, 100)).toBeNull();
     expect(currentOrbitRestWindow(seg('horizon', 300), g, 100)).toBeNull();
     const open = { kind: 'hyperbolic', period: Infinity } as Parameters<
       typeof currentOrbitRestWindow
     >[1];
-    expect(currentOrbitRestWindow(seg('maneuver', 300), open, 100)).toBeNull();
+    expect(currentOrbitRestWindow(seg('thrust-start', 300), open, 100)).toBeNull();
   });
 });

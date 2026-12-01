@@ -70,7 +70,6 @@ export function computeDraft(world: World, draft: ToolDraft, wallMs = 0): DraftP
     t: n.t,
     dv: { ...n.dv },
     enabled: true,
-    execution: 'impulsive',
   }));
   const segments = pathWith(world, shipId, result.nodes);
   const trajectory: Trajectory = { segments, version: -1, key: '' };

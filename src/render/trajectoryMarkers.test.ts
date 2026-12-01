@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { norm, sub, vec3 } from '../math/vec3';
 import { MU_PLANET, PLANET_RADIUS, syntheticSystem } from '../sim/testSystem';
 import { timeToPassage } from '../orbital/passages';
-import { segmentStateAt, type Segment, type Trajectory } from '../sim/trajectory';
+import { segmentStateAt, type ConicEnd, type Segment, type Trajectory } from '../sim/trajectory';
 import { conicGeometry } from './trajectoryGeometry';
 import { trajectoryMarkers } from './trajectoryMarkers';
 
@@ -15,7 +15,7 @@ const P = 2 * Math.PI * Math.sqrt(a ** 3 / MU_PLANET);
 const vp = Math.sqrt(MU_PLANET * (2 / rp - 1 / a));
 
 /** An ellipse starting at periapsis at t = 0, ending after `revs` periods. */
-function traj(revs: number, end: Segment['endEvent']): Trajectory {
+function traj(revs: number, end: ConicEnd): Trajectory {
   return {
     version: 1,
     key: '',

@@ -10,6 +10,7 @@ import { alarmSchedule } from '../sim/alarms';
 import { fleetShips, groupOrder } from '../sim/fleet';
 import { shipStatus } from '../sim/shipStatus';
 import { shipPointAt } from '../sim/world';
+import { burnSegment } from '../sim/trajectory';
 import { shownShips } from '../store/shown';
 import { resolveActiveShip, useView } from '../store/useView';
 import { useToolDraft } from '../store/toolDraft';
@@ -213,8 +214,8 @@ function createProbes() {
           tEnd: s.tEnd,
           endEvent: s.endEvent,
           endTargetId: s.endTargetId ?? null,
-          endNodeId: s.endNodeId ?? null,
-          dvApplied: s.dvApplied ?? null,
+          endNodeId: (s.kind === 'conic' ? s.endNodeId : s.nodeId) ?? null,
+          dvApplied: s.kind === 'thrust' ? s.dvApplied : null,
         })),
       };
     },
@@ -225,7 +226,7 @@ function createProbes() {
       if (!ship) throw new Error(`unknown ship ${id}`);
       const segs = world.derived.trajectories[id]?.segments ?? [];
       return ship.plan.map((n) => {
-        const seg = segs.find((s) => s.endNodeId === n.id);
+        const seg = burnSegment(segs, n.id);
         return { ...n, dv: { ...n.dv }, reached: !!seg, dvApplied: seg?.dvApplied ?? 0 };
       });
     },

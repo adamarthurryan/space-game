@@ -9,8 +9,8 @@ import type { StateVector } from '../orbital/elements';
 import type { Body, BodyId } from '../sim/body';
 import type { ManeuverNode } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
-import { notFlyingReason, stackStats } from '../sim/stack';
-import { computeTrajectory, type Segment } from '../sim/trajectory';
+import { notFlyingReason, stackPropulsion, stackStats } from '../sim/stack';
+import { afterBurnIndex, computeTrajectory, type Segment } from '../sim/trajectory';
 import type { TargetRef } from '../sim/target';
 import type { World } from '../sim/world';
 import { burnTime, nodePole, planStart, stateOnPath, type PlanStart } from './path';
@@ -100,19 +100,20 @@ export function pathWith(world: World, shipId: ShipId, extra: readonly PlannedNo
       t: n.t,
       dv: { ...n.dv },
       enabled: true,
-      execution: 'impulsive' as const,
     })),
   ].sort((a, b) => a.t - b.t);
+  // The ship's own nodes are finite burns; the tool's are impulsive (S11-20).
   return computeTrajectory(world.system, ship.orbit, {
     plan,
     dvAvailable: stackStats(world, shipId).dv,
+    propulsion: stackPropulsion(world, shipId),
+    impulsive: new Set(extra.map((_, i) => draftNodeId(i))),
   });
 }
 
-/** The first segment after the draft node `nodeId`, and its index. */
-export function afterNode(segments: readonly Segment[], nodeId: string): number {
-  return segments.findIndex((s) => s.endEvent === 'maneuver' && s.endNodeId === nodeId) + 1;
-}
+/** The index of the first segment after the draft node `nodeId`'s burn (0 if not flown). */
+export const afterNode = (segments: readonly Segment[], nodeId: string): number =>
+  afterBurnIndex(segments, nodeId);
 
 /** The segment inside the target's SOI after the departure node, or null. */
 export function encounterSegment(path: readonly Segment[], targetId: BodyId): Segment | null {

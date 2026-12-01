@@ -326,7 +326,6 @@ function addNodes(rng: Rng, world: World, ship: Ship): void {
         normal: range(rng, -0.01, 0.01),
         radial: range(rng, -0.005, 0.005),
       },
-      execution: 'impulsive',
     });
   }
 }

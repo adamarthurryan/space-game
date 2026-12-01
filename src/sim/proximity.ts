@@ -47,7 +47,7 @@ import {
 import { bodyLocalState, getBody, type BodyId, type BodySystem } from './body';
 import type { ShipId } from './ship';
 import { isAlive, isFlying, stackRoot } from './stack';
-import { assertNever, segmentStateAt, type Segment } from './trajectory';
+import { assertNever, segmentStart, segmentStateAt, type Segment } from './trajectory';
 import type { World } from './world';
 
 /** A proximity object: a ship (a stack root) or a minor body. */
@@ -199,8 +199,26 @@ function buildSegmentWindow(sys: BodySystem, seg: Segment): TrackWindow {
           : (t, out) => segmentStateAt(sys, seg, t, out),
       };
     }
+    case 'thrust': {
+      // A burn is sampled at the scale of its osculating orbit at the start, through the samples.
+      const mu = getBody(sys, seg.parentId).mu;
+      const el = elementsFromState(mu, segmentStart(seg));
+      const rp = periapsis(el);
+      const a = el.p / (1 - el.e * el.e);
+      const period =
+        el.e < 1
+          ? 2 * Math.PI * Math.sqrt(a ** 3 / mu)
+          : (2 * Math.PI * rp) / Math.sqrt((mu * (1 + el.e)) / rp);
+      return {
+        parentId: seg.parentId,
+        t0: seg.tStart,
+        t1: seg.tEnd,
+        period,
+        state: (t, out) => segmentStateAt(sys, seg, t, out),
+      };
+    }
     default:
-      return assertNever(seg.kind);
+      return assertNever(seg);
   }
 }
 

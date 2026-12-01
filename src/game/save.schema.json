@@ -194,7 +194,6 @@
                         }
                       },
                       "enabled": "boolean",
-                      "execution": "string",
                       "id": "string",
                       "t": "number"
                     }

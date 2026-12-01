@@ -10,7 +10,7 @@ import {
 } from '../orbital/elements';
 import { eclipticToPlane } from '../orbital/frames';
 import { bodyWorldState, getBody, type BodySystem } from '../sim/body';
-import { computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
+import { computeTrajectory, segmentStart, segmentStateAt, type Segment } from '../sim/trajectory';
 import { generateRealSystem } from './realSystem';
 import {
   NEAR_TARGET_BEHIND,
@@ -110,7 +110,7 @@ describe('spawn presets', () => {
     expect((s0!.tEnd - t) / DAY).toBeGreaterThan(2);
     expect((s0!.tEnd - t) / DAY).toBeLessThan(6);
     const moon = getBody(sys, 'moon');
-    const pe = periapsis(elementsFromState(moon.mu, { r: s1!.r0, v: s1!.v0 }));
+    const pe = periapsis(elementsFromState(moon.mu, segmentStart(s1!)));
     expect(pe).toBeGreaterThan(moon.radius + 50);
     expect(pe).toBeLessThan(moon.soiRadius!);
     expect(['soi-exit', 'impact']).toContain(s1!.endEvent);

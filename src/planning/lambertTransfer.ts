@@ -20,6 +20,7 @@ import { propagate } from '../orbital/propagate';
 import { bodyStateIn, type BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
 import { targetName, targetPoint, targetStateIn, type TargetRef } from '../sim/target';
+import { burnSegment, segmentStart } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { aimOffset, bVector, wantedB } from './aim';
 import { toPlannedNode, unit } from './burn';
@@ -203,7 +204,7 @@ function aimResidual(
     const from = afterNode(path, draftNodeId(0));
     const seg = path.slice(from).find((s) => s.parentId === centralId);
     if (!seg) return null;
-    return sub(propagate(mu, { r: seg.r0, v: seg.v0 }, tArr - seg.tStart).r, aim);
+    return sub(propagate(mu, segmentStart(seg), tArr - seg.tStart).r, aim);
   };
 }
 
@@ -223,7 +224,7 @@ function encounterResidual(
   return (node) => {
     const inside = encounterSegment(pathWith(world, shipId, [node]), targetId);
     if (!inside) return null;
-    const bv = bVector(mu, { r: inside.r0, v: inside.v0 });
+    const bv = bVector(mu, segmentStart(inside));
     if (!bv) return null;
     const want = wantedB(mu, rp, bv.vInf, bv.sHat, hT);
     // On the prograde side, only the length of B (the periapsis) is corrected: forcing it into
@@ -372,8 +373,7 @@ export function lambertTransfer(
 /** The Δv the path applies at the departure node (less than asked when over budget), or null. */
 function appliedDv(world: World, shipId: ShipId, node: PlannedNode): number | null {
   const path = pathWith(world, shipId, [node]);
-  const seg = path.find((s) => s.endEvent === 'maneuver' && s.endNodeId === draftNodeId(0));
-  return seg?.dvApplied ?? null;
+  return burnSegment(path, draftNodeId(0))?.dvApplied ?? null;
 }
 
 /** The body the path through the departure hits before tArr, or null. */

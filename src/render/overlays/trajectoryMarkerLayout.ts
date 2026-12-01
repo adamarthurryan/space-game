@@ -348,7 +348,6 @@ export function placeTrajectoryMarkers(
       t: n.t,
       enabled: true,
       dv: { prograde: 0, normal: 0, radial: 0 },
-      execution: 'impulsive' as const,
     }));
     for (const n of draft.nodes) {
       if (n.t < frame.t) continue;

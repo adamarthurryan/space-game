@@ -37,6 +37,7 @@ import { fallbackPole } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
 import { MIN_NODE_LEAD } from '../sim/maneuver';
 import type { World } from '../sim/world';
+import { afterBurnIndex } from '../sim/trajectory';
 import { useWorld } from '../store/useWorld';
 import { frameWorldInto, type MapFrame } from './mapFrame';
 import { sceneOccluded } from './occlusion';
@@ -267,9 +268,9 @@ export class NodeGizmo implements MapLayer {
     if (!(sp.depth > 0)) return null;
     // The planned path after the node (decision 181): the segment that starts at an executed
     // node, around the same parent; for a disabled node, the path it sits on.
-    const i = traj.segments.indexOf(a.segment);
-    const next = traj.segments[i + 1];
-    const seg = a.segment.endNodeId === node.id && next ? next : a.segment;
+    const burnStarts = a.segment.kind === 'conic' && a.segment.endNodeId === node.id;
+    const next = burnStarts ? traj.segments[afterBurnIndex(traj.segments, node.id)] : undefined;
+    const seg = next ?? a.segment;
     // Its points, relative to its parent, into the scene: offset as the node is.
     const off = vec3(scene.x - a.pre.r.x, scene.y - a.pre.r.y, scene.z - a.pre.r.z);
     const out = vec3(0, 0, 0);

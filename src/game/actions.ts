@@ -61,11 +61,18 @@ import {
   isDocked,
   notFlyingReason,
   setDockArmed as simSetDockArmed,
+  stackPropulsion,
   stackRoot,
   stackStats,
   undock,
 } from '../sim/stack';
-import { assertNever, computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
+import {
+  assertNever,
+  burnSegment,
+  computeTrajectory,
+  segmentStateAt,
+  type Segment,
+} from '../sim/trajectory';
 import {
   eventLabel,
   MIN_WARP_TO,
@@ -230,7 +237,7 @@ export function addNode(
     );
   }
   const id = `node-${world.nextNodeSeq++}`;
-  ship.plan.push({ id, t: p.t, enabled: true, dv: { ...dv }, execution: 'impulsive' });
+  ship.plan.push({ id, t: p.t, enabled: true, dv: { ...dv } });
   sortPlan(ship);
   refreshShip(world, shipId);
   return { ok: true, value: id };
@@ -296,7 +303,7 @@ export function snapRefusal(world: World, shipId: ShipId, nodeId: NodeId): strin
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
   if (!node) return null;
   const seg =
-    segments.find((s) => s.endNodeId === nodeId) ??
+    segments.find((s) => s.kind === 'conic' && s.endNodeId === nodeId) ??
     segments.find((s) => s.tStart <= node.t && node.t <= s.tEnd);
   return seg && circular(world, seg) ? CIRCULAR_ORBIT : null;
 }
@@ -355,6 +362,7 @@ export function pathWithout(world: World, ship: Ship, nodeId: NodeId): Segment[]
   return computeTrajectory(world.system, ship.orbit, {
     plan: ship.plan.filter((n) => n.id !== nodeId),
     dvAvailable: stackStats(world, ship.id).dv,
+    propulsion: stackPropulsion(world, ship.id),
   });
 }
 
@@ -401,7 +409,7 @@ export function warpToNode(world: World, shipId: ShipId, nodeId: NodeId): Action
   if (!node) return fail(`Unknown node: ${nodeId}`);
   if (!node.enabled) return fail('The node is disabled');
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
-  if (!segments.some((s) => s.endNodeId === nodeId)) return fail('The node is not reached');
+  if (!burnSegment(segments, nodeId)) return fail('The node is not reached');
   const stop = node.t - WARP_TO_NODE_LEAD;
   if (stop < world.clock.t + MIN_WARP_TO) return fail('The node is less than a minute away');
   startWarpTo(world.clock, { t: stop, kind: 'node', shipId, label: 'Node' });

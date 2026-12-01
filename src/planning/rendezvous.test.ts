@@ -3,10 +3,17 @@ import { registry } from '../content/registry';
 import { add, norm, sub, vec3, type Vec3 } from '../math/vec3';
 import { propagate } from '../orbital/propagate';
 import { bodyLocalState, buildBodySystem, type BodyInput } from '../sim/body';
-import { approachesOn, RENDEZVOUS_RANGE, rendezvousAt, type ProxRef } from '../sim/proximity';
+import {
+  approachesOn,
+  RENDEZVOUS_RANGE,
+  RENDEZVOUS_SPEED,
+  rendezvousAt,
+  type ProxRef,
+} from '../sim/proximity';
 import { createShip, type OrbitState, type ShipId } from '../sim/ship';
 import { dock } from '../sim/stack';
-import { setTarget } from '../sim/target';
+import { setTarget, targetStateIn } from '../sim/target';
+import { trajectoryStateAt } from '../sim/trajectory';
 import { circularSystem, MU_PLANET } from '../sim/testSystem';
 import { addShip, createWorld, shipPointAt, type World } from '../sim/world';
 import { cellTimes, porkchopRows, porkchopSpec } from './porkchop';
@@ -159,7 +166,7 @@ describe('Fine-tune closest approach (S9-18)', () => {
     const ca = approachesOn(w, path, rock, 2).find((x) => Math.abs(x.t - 1500) < 300)!;
     expect(Math.abs(ca.distance - 0.2)).toBeLessThan(1e-3);
     // The centre distance is the radius plus the distance.
-    const p = shipPointAt(w, a, ca.t)!.state.r;
+    const p = trajectoryStateAt(w.system, path, ca.t)!.state.r;
     expect(Math.abs(norm(sub(p, bodyLocalState(w.system, 'rock', ca.t).r)) - 5.2)).toBeLessThan(
       1e-3,
     );
@@ -237,10 +244,14 @@ describe('Intercept target (S9-19)', () => {
     });
     expect(Math.abs(cost - brute) / brute).toBeLessThan(0.02);
     expect(INTERCEPT_DEP_CELLS).toBe(48);
-    applyResult(w, a, r);
+    const path = applyResult(w, a, r);
     const tArr = r.nodes[1]!.t;
     expect(readout(r, 'Arrival distance')!).toBeLessThan(RENDEZVOUS_RANGE);
-    expect(rendezvousAt(w, ship(a), ship(b), tArr + 60)).not.toBeNull();
+    // In rendezvous on the tool's path (the finite burns are corrected in sprint 11's step 5).
+    const s = trajectoryStateAt(w.system, path, tArr + 60)!;
+    const tb = targetStateIn(w, ship(b), s.parentId, tArr + 60)!;
+    expect(norm(sub(s.state.r, tb.r))).toBeLessThan(RENDEZVOUS_RANGE);
+    expect(norm(sub(s.state.v, tb.v))).toBeLessThan(RENDEZVOUS_SPEED);
   });
 });
 
