@@ -2,7 +2,7 @@
 
 This expands [sprint 8](milestone-1-sprints.md#sprint-8--lambert-transfers-and-the-porkchop-planner) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../docs/architecture.md#units-precision-and-rendering-scale). It builds on the `planning/` layer, the tool contract, the draft and the Plan ▾ menu of [sprint 7](sprint-7.md) (decisions 234–263), and on the target model (decisions 224–231).
 
-**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 264–293.
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 298–337 (sprint 8b, built first, took 264–297).
 
 **Goal:** interplanetary transfers. By the end of the sprint, `orbital/lambert.ts` solves Lambert's problem (Izzo's algorithm, with multiple revolutions). Plan ▾ gains four tools: **Intercept at time** (Lambert, with a departure and an arrival time), **Porkchop planner** (an inline panel with a Δv plot over departure date and time of flight, worked out in a Web Worker), **Bi-elliptic**, and **Return from moon**. Lambert transfers handle both of Hohmann's cases: a target orbiting the same body, and an **ejection** from a parking orbit to a target orbiting the parent's parent (LEO → Mars). They aim at a chosen **arrival periapsis**, not at the target's centre, so the arrival is a real encounter. **Hohmann to target gets the same option**, so its transfers no longer hit the body (this settles the refinement decision 254 left open). A **job worker** (`store/jobs.ts`, `store/jobWorker.ts`) runs named pure functions in chunks, with progress and cancellation. About **30 real asteroids** join the real system as `class: 'asteroid'`, as transfer and (from sprint 9) rendezvous targets.
 
@@ -86,7 +86,7 @@ The user's answers, asked before the plan was written:
 | ----- | -------------- | -------- |
 | S8-24 | Debug handle   | `window.__spaceGame` gains `lambert(r1, r2, tof, mu, revs?)` (all solutions), `porkchop()` (the job state: progress, axes, the minimum cell and its value, or null), `pickCell(i, j)`, `jobs()` (running and queued job names), and `asteroids()` (IDs, names, major or minor). |
 
-These are copied into [decisions.md](../docs/decisions.md) as decisions 264 onwards, with the implementation choices made during the sprint after them.
+These are copied into [decisions.md](../docs/decisions.md) as decisions 298 onwards, with the implementation choices made during the sprint after them.
 
 ## Files to create and change
 
@@ -498,7 +498,7 @@ None blocking. Three to watch during the build, to raise if they bite:
 
 ## Implementation notes
 
-Choices made while building, beyond the decisions above. S8-1 to S8-24 are decisions 264–287 in [decisions.md](../docs/decisions.md); these are 288–293.
+Choices made while building, beyond the decisions above. S8-1 to S8-24 are decisions 298–321 in [decisions.md](../docs/decisions.md); these are 322 and 333–337.
 
 1. **Two corrections, not one.** Aiming the Lambert arc at the offset point at the arrival time misses at the Moon's scale: the Earth's pull bends the approach across the Moon's large SOI, and the first lunar transfer hit the Moon. Lambert transfers are corrected a second time on the **B-vector** of the arrival hyperbola at SOI entry (`planning/aim.ts` `bVector`, `wantedB`). On the prograde side only its length (the periapsis) is corrected: forcing it into the transfer plane needs a large normal burn near a 180° transfer, where a normal burn barely moves the arrival out of plane. The correction uses minimum-norm Newton steps (the B-vector residual has rank 2).
 2. **The aim side** is along v∞ × ĥ, not ĥ × v∞ as S8-7 said: that is the side that makes the arrival prograde.

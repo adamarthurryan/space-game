@@ -7,6 +7,7 @@ This document covers what the game does: its systems and rules. The vision behin
 - **Orbital gameplay** in the main milestones: ships don't land, and there is no atmospheric flight.
 - **Later milestones** add an abstract landing mechanism, and atmospheric flight (see [Landing and atmospheric flight](#landing-and-atmospheric-flight)).
 - **Real time**, with time warp up to ×10⁷; ×1 takes the place of a pause, and the game menu is the only true pause. There are no turns.
+- **Saves:** a game can be saved, loaded, exported and imported at any time, with an autosave; a loaded game continues exactly as it would have (the same trajectories and event times). A save from another version of the game is refused while the game is in development.
 - The player manages a **fleet**, but controls **one ship at a time** (the active ship). Plans are per ship.
 - **Physics:** bodies are on rails, coasting ships follow patched conics, and thrusting ships follow integrated thrust arcs. Propulsion is realistic, with no Epstein-style drives (see [worldbuilding.md](worldbuilding.md)).
 
@@ -76,7 +77,7 @@ Intercept at time and the porkchop planner solve Lambert's problem for the same 
 
 ## Stations and habitats
 
-- Stations sit on fixed orbits around a body. There are no Lagrange points: patched conics can't reproduce their dynamics, so a station "at an L-point" would behave arbitrarily (decision 264).
+- Stations sit on fixed orbits around a body. There are no Lagrange points: patched conics can't reproduce their dynamics, so a station "at an L-point" would behave arbitrarily (decision 298).
 - **Station modules:** habitat rings, refineries, factories, shipyards and drydocks, depots, docks.
 - **Habitat progression:** work pods → Bernal spheres → O'Neill cylinder segments. Each is a structure built in place.
 

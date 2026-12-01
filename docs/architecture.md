@@ -56,24 +56,26 @@ src/
               rendezvous.ts, lowThrust.ts
   knowledge/  detection.ts, orbitDetermination.ts, assay.ts, display.ts
   economy/    stockpile.ts, facility.ts, rates.ts, construction.ts, crew.ts, routes.ts
-  game/       actions.ts, progression.ts, scenario.ts, rules.ts
-  gen/        realSystem.ts, fictionalSystem.ts, composition.ts, scenario.ts
+  game/       actions.ts, save.ts (and saveKit.ts, test support), progression.ts, scenario.ts, rules.ts
+  gen/        realSystem.ts, fictionalSystem.ts, composition.ts, scenario.ts, stressScenario.ts,
+              sandboxShips.ts, data/ (JPL tables, SBDB asteroids)
   content/    types.ts, registry.ts, resources.ts, designs.ts, recipes.ts, structures.ts,
               modules/ (one file per module type)
-  store/      useWorld.ts, useView.ts, mapFilters.ts, shown.ts, toolDraft.ts, orbitKeys.ts, jobs.ts, jobProtocol.ts,
-              jobTable.ts, jobWorker.ts, porkchop.ts
+  store/      useWorld.ts, useView.ts, viewHint.ts, mapFilters.ts, shown.ts, toolDraft.ts, orbitKeys.ts, jobs.ts,
+              jobProtocol.ts, jobTable.ts, jobWorker.ts, porkchop.ts, saveDb.ts, saves.ts, settings.ts
   render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
               precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts,
               trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
               soiRings.ts, ringObject.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
               bodyStyle.ts, shipStyle.ts, bodyOrientation.ts, bodyTextures.ts, planetRings.ts,
-              earthMaterial.ts, atmosphereMaterial.ts, approachMarkers.ts,
+              earthMaterial.ts, atmosphereMaterial.ts, approachMarkers.ts, perfStats.ts,
               layers/ (bodies, orbits, SOI spheres, trajectories, the tool draft, markers, minor bodies,
               the approach ghost), input/ (camera,
               pointer), overlays/ (labels, declutter, trajectory markers), camera/ (controller,
               framing, camera stage)
   ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, about/,
-              economy/, construction/, designer/
+              menu/ (the game menu), dev/ (the performance overlay), keymap.ts, useMapKeys.ts, format.ts,
+              useFormat.ts, parse.ts, theme.css, economy/, construction/, designer/
 public/textures/  bodies/ and generic/ surface maps (WebP), CREDITS.md; made by scripts/textures/
 ```
 
@@ -85,7 +87,8 @@ public/textures/  bodies/ and generic/ surface maps (WebP), CREDITS.md; made by 
 - **Heavy, pure computations run as jobs in a Web Worker** (decision S8-19). `store/jobs.ts` `runJob(name, args, { onProgress, signal })` sends a named job and its plain-data arguments to the module worker `store/jobWorker.ts`, and resolves with the result. A job in `store/jobTable.ts` is three pure functions from `orbital/` or `planning/`: how many chunks, one chunk, and the merge (`store/jobProtocol.ts`). The worker posts each chunk's result (typed arrays transferred, not copied), so the caller sees progress, and an aborted signal stops the job between chunks. One worker runs one job at a time. Where there is no `Worker` (tests), the same handler runs in process. Jobs:
   - the porkchop grid (one Lambert solve per cell, 8 departure rows per chunk);
   - later, if profiling shows the need: batch Lambert sweeps, batch trajectory recomputation and closest-approach searches.
-- **Moving the whole sim to a worker** stays possible, because world state is plain data and the sim has no rendering dependencies. Do it only if profiling at scale (milestone 1, sprint 10, and again with the economy in milestone 3) shows frame drops from sim work.
+- **The sprint 10 measurement** (S10-16 to S10-21, [planning/notes/performance.md](../planning/notes/performance.md)): **nothing moved to the worker.** The stress scene (100 ships, 500 asteroids) runs headless at ×10⁷ with `advanceWorld` at a median of about 2.5 ms, a p95 of about 6 ms and a maximum under 30 ms per frame, against budgets of 4, 12 and 50 ms, and a load (`rebuildDerived`) in under 0.1 s. The cost that was there was algorithmic (proximity searches between pairs that could never meet), and was fixed on the main thread: worker jobs would only have hidden it and made results arrive a frame late. Target-only rendezvous (S10-30) then removed most of the rest. `render/perfStats.ts` times each frame stage and layer, with counters from the sim, shown by the dev-only performance overlay; `npm run perf` checks the budgets.
+- **Moving the whole sim to a worker** stays possible, because world state is plain data and the sim has no rendering dependencies. Sprint 10's numbers don't call for it; look again with the economy in milestone 3.
 
 ## Content files
 
@@ -215,7 +218,7 @@ export const engines = [
 - **Orbits on rails:** a body's orbit is a set of **mean elements**: elliptic elements at `t = 0`, a mean motion `n` and optional linear rates for `a`, `e`, `i`, `Ω` and `ω`, relative to a reference plane given by its pole (the ecliptic if absent). The state at `t` comes from the elements at `t` through Kepler's equation (Newton's method). Its velocity uses `μ_eff = n²a³` plus the rates' contributions, so it is the derivative of the position (decisions 58, 59).
 - **Position at `t`:** world position = the sum up the tree. A state is moved between body frames through their **lowest common ancestor**, so Earth ↔ Moon never touches heliocentric magnitudes. There is no n-body perturbation (decision 64).
 - **Ship orbits** are propagated with universal variables, for any conic (decision 65). `orbital/elements.ts` converts between state vectors and elements that use the semi-latus rectum and the true anomaly, so one type covers ellipses, parabolas and hyperbolas (decision 66).
-- **No Lagrange points:** patched conics can't reproduce their dynamics, so an object "at an L-point" on rails would behave in ways that don't match real L-points. They are left out of the game (decision 264). If they return, it would be with a restricted three-body model, not patched-conic rails.
+- **No Lagrange points:** patched conics can't reproduce their dynamics, so an object "at an L-point" on rails would behave in ways that don't match real L-points. They are left out of the game (decision 298). If they return, it would be with a restricted three-body model, not patched-conic rails.
 - **Real-system data** (`gen/realSystem.ts`, for epochs from 3000 BC to 3000 AD): the planets from JPL's "Keplerian Elements for Approximate Positions of the Major Planets", Tables 2a/2b, evaluated at the epoch (decision 56). Earth sits on the Earth–Moon barycentre's orbit, about 4,700 km from the true Earth, and the Moon orbits Earth (decision 57). Moons come from JPL's planetary satellite mean elements, used as given (decision 71). Physical data and spin come from JPL, DE440 and the IAU (decisions 62, 69). The source tables are typed data files in `gen/data/`, transcribed verbatim in their own units (decision 68).
 - **Asteroids** (decisions S8-20 to S8-23): 30 curated asteroids from JPL's Small-Body Database, as bodies of class `'asteroid'` around the Sun (Ceres stays a dwarf planet): osculating elements at their epoch, used as mean elements with no rates; μ from SBDB's GM, else the diameter at 2.0 g/cm³. The major/minor threshold applies as to any body, so the nine largest have SOIs. They are drawn as minor-body markers, with orbit lines only for the focus, the selection, the hovered body and the target (or with the Asteroid orbits layer).
 - **Accuracy is not a goal:** the game needs a plausible solar system, not an ephemeris. Comparisons with Horizons catch implementation errors, and some moons drift from their real positions (decisions 60, 70, 71).
@@ -392,7 +395,7 @@ Ship and station stockpiles, facilities, crew and construction are advanced in *
 
 - `clock` holds `t`, the warp step, `resumeWarpIndex` (the warp Space returns to from ×1) and `dropOn` (which event types drop the warp to ×1: node execution by default, SOI changes and impacts on request; decision 120, S10-2). There is **no pause in the sim** (S10-1): the clock always runs at a warp step, ×1 … ×10⁷. The only true pause is the **game menu**, which is app state (`useView.menu`): the clock stage skips `advanceWorld` while it is open, and the 0.25 s frame cap absorbs the wall time on resume. Each frame, `advanceWorld` (`sim/world.ts`) aims for `t + min(dt_wall, 0.25 s) × warp`; while the next event in the **priority queue** is due by then, it sets `t` to the event's time exactly and dispatches it. Handlers may queue events, which run in the same frame if due. At most 256 events run per frame; past that, `t` stays at the last one and time runs slower rather than skipping events (decision 99). Economy steps run for the sim time that passes.
 - Each ship has **at most one pending ship event**: the end of its current segment (`node`, `soi-change`, `impact` or `trajectory-horizon`). An event carries the trajectory version it was queued for, and a handler ignores a stale one (decisions 99, 100). **Alarm events** (`alarm`) are queued beside them, one per alarm and covered ship (see [Alarms](#alarms)). **Proximity events** (S9-7): one `dock` event per armed ship, at its docking time, carrying the pair's version (a stale one is ignored), and one `proximity-horizon` event at the earliest end of a pair's search span (see [Closest approach and docking detection](#closest-approach-and-docking-detection)). A rendezvous start is not a queue event: it reaches the player through `sim/upcoming.ts` and alarms.
-- The queue orders events by time, then by a **rank**, then by insertion (`math/pqueue.ts`): alarm events have rank −1, so an alarm at the same time as its event runs first (decision 198); ship events rank 0; proximity events rank 1, so a docking at the same time as a node runs on the post-burn state.
+- The queue orders events by time, then by a **rank**, then by a **tie key**, then by insertion (`math/pqueue.ts`): alarm events have rank −1, so an alarm at the same time as its event runs first (decision 198); ship events rank 0; proximity events rank 1, so a docking at the same time as a node runs on the post-burn state. The tie key (S10-12: `ship:<seq>`, `alarm:<alarmSeq>:<shipSeq>`, `dock:<shipSeq>`, `horizon`, numbers zero-padded) fixes the order of equal times and ranks by the world, not by the history of pushes, so a queue rebuilt after a load runs in the same order.
 - **Derived data:** the trajectories and the event queue live in `world.derived`, and `rebuildDerived(world)` recomputes them from the ships. Saves strip `derived` and rebuild it, so the queue is never saved (decision 101).
 - Event sources:
   - plans: nodes, the start and end of arcs;
@@ -458,9 +461,15 @@ type AlarmEventType =
 
 - **The world** is the plain-data object described above. `store/useWorld.ts` holds it and a version counter, which is bumped after each frame in which the world changed and after each player action. React panels subscribe to the counter, through selectors, and re-render when it changes.
 - **Player actions** (`addNode`, `editArc`, `setAlarm`, `assignRoute`, `queueConstruction`, …) are calls into `game/actions.ts`.
-- **`view`** (zustand): active ship, selection (a map object or a fleet), camera requests, the reference frame, the timeline's Show ▾, the Filters panel's state (`store/mapFilters.ts`, whose `visibleSet` the map and the lists share), the open context menu and alarm form, preview time, and the open screens. It is not saved.
+- **`view`** (zustand): active ship, selection (a map object or a fleet), camera requests, the reference frame, the timeline's Show ▾, the Filters panel's state (`store/mapFilters.ts`, whose `visibleSet` the map and the lists share), the open context menu and alarm form, preview time, and the open screens. It is not saved, except for a view hint (below).
 - The renderer reads positions from the world every frame, not through React state. Panels that show changing values use `useSimTime` (10 Hz).
-- **Saves:** `{ version, seed, scenarioParams, world }` in IndexedDB. The snapshot holds the full true world, including the bodies. Nothing is regenerated from the seed on load, so changes to the generators don't break saves. While the game is in development, a save with a different `version` is refused, not migrated.
+- **`view`** also holds the **game menu** (`useView.menu`, S10-5), the true pause: while it is open the clock stage skips `advanceWorld` and the app root is `inert`.
+- **Settings** (`store/settings.ts`, S10-22): the units and the inspector's open sections, in localStorage (`space-game.settings`), read defensively (a missing, throwing or corrupt storage falls back to the defaults). They are never part of a save. `render/` reads the units for its labels through `ViewSnapshot.units`.
+- **Saves** (S10-6 to S10-15): a `SaveFile` is `{ version, seed, scenarioParams, world, view }` (`game/save.ts`). `world` is the `World` without `derived`: the full true world, including the bodies. Nothing is regenerated from the seed on load, so changes to the generators don't break saves. `scenarioParams` is what the scenario was made from (`gen/scenario.ts`), kept by `useWorld` beside the world. `view` is a **view hint** (active ship, selection, focus, frame, Show ▾, the left tab and the camera pose); on a load any ID that no longer resolves falls back to a default, and the preview, the tool draft, popovers and running jobs are cleared.
+  - **The version** (`SAVE_VERSION`) is bumped by hand when the saved shape changes. A schema test walks a kitchen-sink world into a shape description and compares it with `game/save.schema.json`, and also checks the world is plain data. While the game is in development, a save with another version is refused with a message, not migrated, and the current game is untouched.
+  - **Encoding:** IndexedDB (`store/saveDb.ts`: object stores `meta` and `files`, so listing never loads a world) keeps the file by structured clone, which keeps −0, ±Infinity and NaN. Export writes JSON with those values tagged, and import revives them, so a round trip is bitwise exact. `fromSave` checks, copies, attaches an empty `derived` and calls `rebuildDerived`.
+  - **Identical state** (S10-10): a reloaded world has the same trajectories number by number, the same queue order, upcoming events, approaches and rendezvous, and stays equal over 600 frames at ×10⁷. This needed the queue's tie keys and grid-anchored proximity searches (S10-11: sieve samples and span blocks anchored at each window's start, never at now), so a search's results don't depend on when it ran.
+  - **The store** (`store/saves.ts`): the save list, the current slot (Save and Ctrl+S overwrite it), Save as, Load, Delete, Export and Import, and one Autosave slot written every 5 minutes of wall time when the world changed, and before a load or a new game replaces unsaved changes. Storage failures are results shown in a toast and the menu, never throws into the frame loop.
 
 ## Tooling and testing
 
@@ -472,7 +481,8 @@ type AlarmEventType =
   - integrator energy drift, and low-thrust spirals against Edelbaum estimates.
 - **Content tests:** ID uniqueness, module-ID cross-references, value sanity (see [Content files](#content-files)).
 - **Economy tests:** conservation of mass; results stable as the step size is reduced.
-- **Save tests:** a saved and reloaded world gives the same trajectories and event times.
+- **Save tests:** a saved and reloaded world gives the same trajectories and event times, and the same future (`game/reload.done.test.ts`); the saved shape matches the recorded schema for `SAVE_VERSION`.
+- **Performance:** `npm run perf` (Vitest over `src/**/*.perf.ts`, separate from `npm test`) runs the stress scene headless for 2 sim years at ×10⁷ and asserts the sim budgets; `test/smoke/perf.mjs` reports the browser's frame times.
 
 ## Later features
 

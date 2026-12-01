@@ -2,20 +2,22 @@
 
 `src/sim/` is the simulation: the body tree, ships, maneuver nodes, patched-conic trajectories, the sim clock, the event queue, and the `World` that holds them all. It turns the pure math of `orbital/` into things with IDs and a time line. It imports `math/`, `orbital/` and `content/`, and nothing above. Player rules are not here: `game/actions.ts` checks them and then calls into `sim/`.
 
-This guide describes the code as it stands after milestone 1, sprint 5b. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/sprint-3.md`).
+This guide describes the code as it stands after milestone 1, sprint 10. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/sprint-3.md`).
 
 ## 1. Architecture
 
 ```
 World ─┬─ system: BodySystem          bodies on rails (body.ts)
-       ├─ clock: Clock                t, warp, pause, Pause on, warp-to (clock.ts)
+       ├─ clock: Clock                t, warp, resume warp, Drop to ×1 on, warp-to (clock.ts)
        ├─ ships: Record<ShipId, Ship> orbit state, modules, propellant, plan (ship.ts, maneuver.ts)
-       ├─ nextShipSeq, nextNodeSeq    ID counters
+       ├─ fleets, alarms              fleets and alarms (fleet.ts, alarms.ts)
+       ├─ notifications               fired alarms, newest last (alarms.ts)
+       ├─ next…Seq                    ID counters
        └─ derived: Derived            rebuildable, not saved
             ├─ trajectories           ShipId → { segments, version, key }   (trajectory.ts)
             ├─ events                 PQueue<SimEvent>, one pending event per ship (events.ts)
             ├─ trajectoryCache        the last few trajectories per ship, by key
-            ├─ cacheStats
+            ├─ cacheStats, alarmStats  counters for the performance stats
             ├─ proximity              pairs, their rendezvous and span horizons (proximity.ts)
             └─ approaches             ShipId → closest approaches to its target (proximity.ts)
 ```
@@ -28,9 +30,10 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
 | `maneuver.ts` | `ManeuverNode`, the burn frame, `planBudget`, `burnPropellant` |
 | `trajectory.ts` | `Segment`, `computeTrajectory` (patched conics through a plan), `trajectoryStateAt`, `trajectoryKey` |
 | `events.ts` | `SimEvent`, the `EventRegistry`, `refreshShipDerived`, the ship event handlers |
-| `clock.ts` | `Clock`: warp steps, pausing, Pause on, warp-to easing |
+| `clock.ts` | `Clock`: warp steps, dropping to ×1 and the ×1 toggle, Drop to ×1 on, warp-to easing |
 | `world.ts` | `World`, `createWorld`, `addShip`, `advanceWorld` (the frame's sim step), `shipPointAt`, `shipBodyAt` |
-| `proximity.ts` | Pairs of stack roots and minor bodies, rendezvous intervals, approach lists, the `proximity-horizon` and `dock` events (sprint 9) |
+| `proximity.ts` | Target pairs of stack roots and minor bodies, rendezvous intervals, approach lists, the `proximity-horizon` and `dock` events (sprint 9; target pairs only since sprint 10) |
+| `fleet.ts`, `alarms.ts`, `shipStatus.ts` | Fleets, alarms and their scheduling and notifications, and the Fleets tab's status icons (sprint 6) |
 | `upcoming.ts` | A ship's upcoming events from its trajectory, and warp-to stop times |
 | `target.ts` | `TargetRef`, `setTarget`, `clearTargetsOf`, `targetPoint`, `targetRelative` (in the pair's common frame), `targetPhase` (sprint 7) |
 | `testSystem.ts` | A synthetic star, planet and moon for tests (`sim/` tests may not import `gen/`); `circularSystem` adds an outer planet on circular coplanar orbits for the planning tests |
@@ -40,9 +43,11 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
 The sim is **event driven, not stepped**. Between events everything is analytic: bodies from their mean elements, ships from the conic of their current segment. Once per frame, `render/stages.ts`'s clock stage calls `advanceWorld(world, dtWall, registry)`:
 
 1. `clockTarget(clock, dtWall)` gives the time to aim for: `t + min(dtWall, 0.25 s) × rate`, capped at a warp-to's stop.
-2. Every event due before the target is popped in `(time, seq)` order. `clock.t` is set **exactly** to the event's time and the event is dispatched. Handlers may queue new events, which run in the same frame if due.
-3. If a handler asks to pause (Pause on), the clock pauses at that event's time and the frame ends.
-4. Otherwise `t` moves to the target. A warp-to that reached its stop pauses the clock.
+2. Every event due before the target is popped in `(time, rank, tieKey, seq)` order (S10-12). `clock.t` is set **exactly** to the event's time and the event is dispatched. Handlers may queue new events, which run in the same frame if due.
+3. If a handler asks to drop (a Drop to ×1 on event, or a firing alarm), the warp drops to ×1 (`dropToX1`) with `t` at that event's time, and the frame ends.
+4. Otherwise `t` moves to the target. A warp-to that reached its stop is cleared and drops the warp to ×1 there.
+
+There is **no pause in the sim** (S10-1): every call moves `t` on. The game menu stops time by not calling `advanceWorld` at all (the render layer's clock stage is held while it is open).
 
 At most `MAX_EVENTS_PER_FRAME` (256) events run per frame. Because positions are closed-form, a frame at ×10⁷ costs the same as a frame at ×1, and the clock lands on each node and SOI crossing exactly.
 
@@ -52,7 +57,7 @@ A ship stores only `orbit: OrbitState`: its state relative to a parent at the st
 
 - `'impact'`: inbound at the parent's radius plus atmosphere height (closed form);
 - `'soi-exit'`: outbound at the parent's SOI radius (closed form);
-- `'soi-enter'`: into a major child's SOI (searched with `findSphereEntry`, only for children whose radial band overlaps the ship's);
+- `'soi-enter'`: into a major child's SOI (searched with `findSphereEntry`, only for children whose radial band overlaps the ship's and whose belt the path comes near, `arcMayReachBelt`);
 - `'maneuver'`: an enabled node's time (ties with an SOI change or impact go to the node);
 - `'horizon'`: the cap.
 
@@ -103,8 +108,8 @@ The first segment's end is queued as the ship's one pending event. When it fires
 
 - The objects (S9-3) are **stack roots** and **minor bodies**, as `ProxRef` (`{ kind: 'ship' | 'body'; id }`). A coasting root's windows are its segments; a minor body has one window around its parent for all time, and so has an anchored root, measured from its body's surface. **Only target pairs** exist (S10-30 in sprint 10): a ship's stack root with its target object (`wantedPairs`), whichever side targets. A pair needs at least one coasting ship. Docked members never pair; a ref naming one goes through its root (`pairOf`).
 - **The search (S9-4):** for each window where both are around the same parent, `closestApproaches` (every minimum refined) with a step of the shorter period / `APPROACH_SAMPLES_PER_ORBIT` and `separationIntervals`, on the two states subtracted in that parent's frame. A rendezvous running across a window boundary is merged; one already in progress when the pair was searched has `startsInside`. Identical paths give one rendezvous over the whole span and no minima.
-- **The span (S9-5):** a pair is searched from now for at most `APPROACH_MAX_STEPS` sieve steps; if that cut it short, the pair's `horizon` is set, and one `proximity-horizon` event (rank `PROXIMITY_RANK` = 1, after alarms and ship events) at the earliest horizon searches those pairs again (`searchExpiredPairs`).
-- **Incremental:** `refreshShipDerived` calls **`refreshProximity(world, id)`** when the trajectory changed: only that object's pairs whose `version` (both trajectory versions) changed are searched again. `refreshShip(world, id, { proximity: 'target' })` searches only the ship–target pair (for a node drag); call `refreshProximity(world, id)` when the drag ends. `rebuildDerived` skips the per-ship searches and calls **`rebuildProximity`** once. `setTarget`, `clearTargetsOf`, `dock` and `undock` call **`refreshApproaches`**, which adds and drops pairs to match the targets (`syncPairs`). `stats` counts pair searches and sieved windows.
+- **The span (S9-5, grid-anchored since S10-11):** the sieve samples sit at `w.t0 + k·h` from each window's own start, and the spans are fixed blocks of `APPROACH_MAX_STEPS` steps from that start. A search at now covers the whole block holding now and keeps the results from now on (a rendezvous in progress starts at now with `startsInside`), so results don't depend on when the search ran, and a reload finds the same numbers. A window running past its block end sets the pair's `horizon` (a block end), and one `proximity-horizon` event (rank `PROXIMITY_RANK` = 1, after alarms and ship events) at the earliest horizon searches those pairs again (`searchExpiredPairs`). Closed segments are sampled with `ellipticPropagator` (`orbital/propagate.ts`), and the windows are memoised by segment and body (a pure cache).
+- **Incremental:** `refreshShipDerived` calls **`refreshProximity(world, id)`** when the trajectory changed: only that object's pairs whose `version` (both trajectory versions) changed are searched again. `refreshShip(world, id, { proximity: 'target' })` searches only the ship–target pair (for a node drag); call `refreshProximity(world, id)` when the drag ends. There is at most one pair per ship, so no band or orbit filter is needed and every search is full (S10-30). `rebuildDerived` skips the per-ship searches and calls **`rebuildProximity`** once. `setTarget`, `clearTargetsOf`, `dock` and `undock` call **`refreshApproaches`**, which adds and drops pairs to match the targets (`syncPairs`). `stats` counts pair searches and sieved windows.
 - **Approach lists (S9-9):** a ship targeting a ship or a minor body has `derived.approaches[id]`: every minimum of the pair, with the distance from a body's surface clamped at 0, `speed`, `parentId` and `rendezvous`. `setTarget` and `clearTargetsOf` update it (`refreshApproaches`). `approachesFor(world, id)` drops the past ones; `approachesOn(world, segments, target, t0)` runs the same search on any path (drafts and tools).
 - Queries: `rendezvousAt(world, a, b, t)` and `rendezvousTarget(world, shipId, t)` (the target, if in rendezvous now), `isTargetObject`; `stackRendezvous(world, id)` (every rendezvous of the ship's stack's target pairs, for `upcoming.ts`); `proxName`, `isMinorBody`, `targetObject`.
 - **Docking (S9-6, S9-7):** `nextDock(world, id)` is an armed ship's docking: the start of its next rendezvous with its target, or now if one is in progress. One `dock` event per armed ship (`{ shipId, with, pairKey, pairVersion }`, rank `PROXIMITY_RANK`, so after a node at the same time) is queued at that time; the handler docks exactly then, and ignores the event if the pair's version changed or the docking moved.
@@ -131,21 +136,23 @@ The first segment's end is queued as the ship's one pending event. When it fires
 ### `events.ts`
 
 - `SimEvent`: the ship events `'soi-change' | 'impact' | 'trajectory-horizon' | 'node'`, each with `shipId` and `trajectoryVersion` (and `nodeId` for nodes, `isShipEvent` tells them apart); `'alarm'`; and `'proximity-horizon'` and `'dock'` (sprint 9), handled by `registerProximityHandlers`.
-- `createEventRegistry()`, `on(reg, type, handler)`, `dispatch(reg, world, e)`. A handler returns `{ pause: true }` to pause the clock.
+- `createEventRegistry()`, `on(reg, type, handler)`, `dispatch(reg, world, e)`. A handler returns `{ drop: 'event' | 'alarm' }` to drop the warp to ×1 and end the frame at its event (S10-2).
+- **Tie keys (S10-12):** every push gives a tie key (`ship:<seq>`, `alarm:<alarmSeq>:<shipSeq>`, `dock:<shipSeq>`, `horizon`), so events at the same time and rank run in an order fixed by the world, and a rebuilt queue pops the same way.
 - **`refreshShipDerived(world, shipId)`**: the single place a trajectory is (re)computed: compare the key, take the cache or compute, bump the version, and `queueShipEvent`. A root's Δv is `stackStats(world, id).dv`; a ship that isn't flying gets no segments.
-- **`registerShipHandlers(reg)`**: the four handlers. SOI change moves the orbit into the next frame. Impact marks the ship and the rest of its stack destroyed and clears their plans. Node burns the propellant, removes the node and moves the orbit to the post-burn state. Horizon restarts the trajectory from the current state, so a long coast is predicted ten years at a time. Each pauses according to `clock.pauseOn`.
+- **`registerShipHandlers(reg)`**: the four handlers. SOI change moves the orbit into the next frame. Impact marks the ship and the rest of its stack destroyed and clears their plans. Node burns the propellant, removes the node and moves the orbit to the post-burn state. Horizon restarts the trajectory from the current state, so a long coast is predicted ten years at a time. Each drops to ×1 according to `clock.dropOn`.
 
 ### `clock.ts`
 
-- `Clock { t, warpIndex, paused, pauseOn, warpTo }`. `WARP_STEPS` are ×1 to ×10⁷ in powers of ten. `MAX_FRAME_DT` is 0.25 s of wall time.
-- `PausableEvent` (`'node' | 'soi-change' | 'impact'`) and `DEFAULT_PAUSE_ON` (nodes only) (S4-7).
-- **Warp-to (S5-3):** a `WarpTo { t, kind, shipId, label }` overrides the rate with `warpToRate(remaining)`, which eases into the stop over `WARP_TO_EASE` (0.1 s of wall time) and never drops below ×100. `WARP_TO_NODE_LEAD` is 60 s. `startWarpTo` unpauses; changing warp, pausing or playing cancels a warp-to.
-- Functions: `createClock`, `warpStep`, `warpRate`, `clockTarget`, `advanceClock`, `setWarpIndex`, `warpUp`, `warpDown`, `setPaused`, `startWarpTo`, `cancelWarpTo`. They mutate the clock in place.
+- `Clock { t, warpIndex, resumeWarpIndex, dropOn, warpTo }` (S10-1 to S10-4). There is no `paused`: the clock always runs at a warp step. `WARP_STEPS` are ×1 to ×10⁷ in powers of ten. `MAX_FRAME_DT` is 0.25 s of wall time.
+- `DroppableEvent` (`'node' | 'soi-change' | 'impact'`) and `DEFAULT_DROP_ON` (nodes only) (S4-7, S10-2).
+- **`dropToX1(c)`** drops to ×1, storing the warp it came from (if above ×1) in `resumeWarpIndex`, and cancels a warp-to. **`toggleX1(c)`** is Space: above ×1 (or during a warp-to) it drops; at ×1 it returns to `resumeWarpIndex`, or ×10 (`DEFAULT_RESUME_WARP_INDEX`) if that is 0.
+- **Warp-to (S5-3):** a `WarpTo { t, kind, shipId, label }` overrides the rate with `warpToRate(remaining)`, which eases into the stop over `WARP_TO_EASE` (0.1 s of wall time) and never drops below ×100. `WARP_TO_NODE_LEAD` is 60 s. Its arrival drops to ×1 exactly at the stop (S10-2); changing the warp or a drop cancels it.
+- Functions: `createClock`, `warpStep`, `warpRate`, `clockTarget`, `advanceClock`, `setWarpIndex`, `warpUp`, `warpDown`, `dropToX1`, `toggleX1`, `startWarpTo`, `cancelWarpTo`. They mutate the clock in place.
 
 ### `world.ts`
 
 - `World` and `Derived` (above); `createWorld(system, t)`, `addShip(world, ship)`, `refreshShip`, `rebuildDerived`.
-- **`advanceWorld(world, dtWall, reg)`** returns `{ events, pause, arrived }`. The render layer bumps the store version when anything happened.
+- **`advanceWorld(world, dtWall, reg)`** returns `{ events, dropped }`, where `dropped` is `'event'`, `'alarm'`, `'arrival'` or null (S10-2). The render layer bumps the store version when anything happened.
 - **`shipPointAt(world, shipId, t, out?)`**: a coasting ship's state at any `t` from its trajectory (S5-10), with the right parent after nodes and SOI changes. This is how the map places ships, both now and in a preview. A docked member gets its root's point, and an anchored root its minor body's state in the body's parent frame (`segmentIndex` −1). `null` for a destroyed ship, or if the path doesn't reach `t`.
 - `shipBodyAt(world, shipId, t)`: the body a ship is drawn around at `t`, including the body it hit or will hit.
 
@@ -162,8 +169,9 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - ship stats by hand, mixed engines, and the scarcer-propellant limit;
 - trajectories: one horizon segment for a closed orbit, escapes, a moon transfer and flyby, continuity at every boundary, and plans with nodes;
 - events: exact event times, insertion order at equal times, events queued by handlers, the per-frame cap;
-- node execution matching the prediction (including at ×10⁷), pausing, stale events, and the trajectory cache;
-- time control: the clock stopping exactly at a node at every warp, and warp-to easing;
+- node execution matching the prediction (including at ×10⁷), drops to ×1, stale events, and the trajectory cache;
+- time control: the clock stopping exactly at a node at every warp, `toggleX1` and `dropToX1`, warp-to easing and its arrival at ×1, and no state in which `t` stops advancing;
+- determinism for saves (sprint 10): tie keys ordering equal times, and the same pair searched at different times within a block giving the same results number by number. The save round trip itself is tested in `game/` (`reload.done.test.ts`);
 - proximity, stacks and docking (sprint 9): `proximity.test.ts`, `stack.test.ts` (docking, undocking, anchoring) and `dockFlow.test.ts` (an armed docking at ×10⁷ exactly at the predicted time; rendezvous, approach and dock alarms). `alarmTestKit.ts` has `circular` orbits and `rockWorld` (a 5 km minor body in low orbit).
 
 The real-system flights (a hand-flown lunar mission) are in `game/lunarFlight.test.ts` and `gen/lunarMission.test.ts`.
@@ -174,6 +182,6 @@ The real-system flights (a hand-flown lunar mission) are in `game/lunarFlight.te
 
 **A new segment end:** add it to `SegmentEnd`, find it in `findSegmentEnd`, and follow the compiler through the `assertNever` switches: `nextParent`, `eventTypeFor` in `events.ts`, `kindOf` in `upcoming.ts`, and the render and UI code that switches on ends.
 
-**A new event type:** add it to `SimEvent`, map a segment end to it in `eventTypeFor`, and register a handler (in `registerShipHandlers`, or a new `register…` function that `store/useWorld.ts` calls). Check `current(world, e)` first, and refresh the ship at the end. If the player can pause on it, add it to `PausableEvent`.
+**A new event type:** add it to `SimEvent`, map a segment end to it in `eventTypeFor`, and register a handler (in `registerShipHandlers`, or a new `register…` function that `store/useWorld.ts` calls). Check `current(world, e)` first, and refresh the ship at the end. If the player can drop to ×1 on it, add it to `DroppableEvent`. Give its pushes a tie key fixed by the world, not by history (S10-12), or a reload may run it in another order.
 
-**A new piece of world state:** keep it plain data, add it to `createWorld`, and decide whether it is saved or derived. Derived data goes in `Derived` and must be rebuildable by `rebuildDerived`.
+**A new piece of world state:** keep it plain data, add it to `createWorld`, and decide whether it is saved or derived. Derived data goes in `Derived` and must be rebuildable by `rebuildDerived`. Saved data changes the save's shape: `game/save.schema.test.ts` then fails until `SAVE_VERSION` is bumped and `save.schema.json` updated (S10-7).

@@ -32,12 +32,13 @@ See [features.md](features.md) for the game systems, [architecture.md](architect
 │            │                                          │ Route: C→Gen  │
 │ Filters ▾  │                                          │ [Plan ▾]      │
 ├────────────┴──────────────────────────────────────────┴───────────────┤
-│ Show: [Haulers ▾] ◀◀ ⏸ ▶ ▶▶ ×1000 |─●──◆══▶──⏰──☀──▲───| Y2 D143 06:12 │
+│ Show: [Haulers ▾] [×1] ◀◀ ▶▶ ×1000 |─●──◆══▶──⏰──☀──▲──| Y2 D143 06:12 │
 └───────────────────────────────────────────────────────────────────────┘
  ★ active ship  ● now  ◆ node  ══▶ thrust arc  ▲ SOI/encounter  ⏰ alarm  ☀ solar storm
 ```
 
 - **Top bar:**
+  - ≡, which opens the game menu (see [Screens](#screens));
   - the current phase;
   - the generation ship's remaining reserves, with time to depletion (this is the run's main clock early on);
   - a summary of system-wide stockpiles by resource category, which opens the Economy screen;
@@ -63,6 +64,18 @@ The map is the main view. The other screens are **full-screen views where that s
 | Construction  | Blueprints (locked and unlocked) and build queues per shipyard or site                                           |
 | Ship designer | Configure a new ship design (or refit a docked one) from modules, with live derived stats                        |
 | Survey        | Survey campaigns, the detection log, and assay results                                                           |
+
+**The game menu** is the true pause (sprint 10, S10-5): a full-screen overlay that stops the sim and makes everything behind it inert, so nothing can be clicked, focused or reached by a key except the menu's own. The map keeps drawing the frozen world. It opens with ≡ in the top bar, with Esc once the Esc chain has nothing left to close (the open tool, then a preview, then the selection), and with `?` on its shortcuts page; Esc or Resume closes it. It holds:
+
+- **Resume**;
+- **Save** (the current slot: the save last saved or loaded, never the autosave; Ctrl+S does the same from the map), **Save as…** (a name, by default "Sandbox 2030-03-14"), and **Import…** (an exported `.json` file, added to the list without loading it);
+- the **save list**: the Autosave first (overwritten every 5 minutes of play when the world changed, and before a load or a new game replaces unsaved changes), then the newest first, each with its name, sim date, ship count, when it was saved ("3 min ago") and the scenario; **Load** (double-click or the button, warning "Unsaved changes will be lost"), **Delete** (asks first) and **Export** (downloads `<name>.space-save.json`). A save from another version of the game is greyed, with Delete only. A save restores the world exactly and the view roughly (active ship, selection, focus, frame, Show ▾, the left tab and the camera);
+- **New game ▾**: Sandbox, and Stress test (100 ships);
+- **Settings**: the units of distances (Auto, km, AU), speeds (Auto, m/s, km/s) and ship masses (Auto, kg, t). Settings are kept by the browser, not in saves;
+- **Keyboard shortcuts**: the sheet of every key, by group (see [Look and feel](#look-and-feel));
+- **About and credits**: the texture credits.
+
+Loading or starting a game leaves the menu open, so nothing moves until Resume. A toast confirms a save ("Saved “Mars run”") or reports a storage failure, over the map or the menu.
 
 ## 3D system map
 
@@ -264,7 +277,7 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
 - Right-clicking an event in the timeline strip opens its menu: **Set alarm ▸** (at the event, 1 min, 10 min or 1 h before, or Custom…), Preview, and Warp to. Right-clicking anywhere else on the strip offers **Warp to 2031-01-13 06:00 (T+42 d 3 h)** for the time under the pointer: the clock eases in and drops to ×1 there (Drop to ×1 on still stops it on the way), and a thin tick marks the stop on the strip.
 - **Preview scrubbing:** dragging on the strip looks at the future: the whole map is drawn at that time, with the route each ship flies until then drawn faded. It does not commit time, and the clock keeps running. A clear visual mode (a tinted border and a "PREVIEW" badge with a "Now" button) shows when the map is not at "now". Release to return. Clicking an event, or clicking anywhere on the strip without dragging, keeps the preview at that time until Esc, "Now", or the clock catching up. Map editing (the gizmo and placing nodes) is off during a preview. The inspector shows the selection at the preview time: a ship's SOI and orbit, its mass, propellant and Δv left after the nodes passed, its target's distance and relative velocity, and the events after then; a body's orbit. Each previewed section is marked "PREVIEW · T+3 d 4 h", with its values in the preview tint. The plan, modules, fleet and alarms aren't "at a time" and are unchanged.
 - An alarm drops the warp to ×1. No event drops it otherwise: the clock already stops at every event exactly, and Drop to ×1 on, alarms and warp-to arrivals are the only automatic stops.
-- **Drop to ×1 on ▾:** a popover beside the time controls with a checkbox per event type (node execution, SOI change, impact) and "All events". When an event of a ticked type happens, the warp drops to ×1 exactly at it. By default it drops on node execution only. Alarms (per event, with lead times) build on this later.
+- **Drop to ×1 on ▾:** a popover beside the time controls with a checkbox per event type (node execution, SOI change, impact) and "All events". When an event of a ticked type happens, the warp drops to ×1 exactly at it. By default it drops on node execution only. Alarms (per event, with lead times; see [Alarms and alerts](#alarms-and-alerts)) drop to ×1 too.
 
 ## Alarms and alerts
 
@@ -297,6 +310,12 @@ The content depends on the selection:
   - docked ships, build queue, alarms.
 - **Node / arc:** the editor, timing, and resulting orbit (see above), inline in its ship's Plan list.
 
+The inspector is an **accordion** (sprint 10, S10-27): under a header that stays open, each part is a collapsible section with ▸ / ▾, a PREVIEW chip when it is shown at the preview time, and a badge that stays visible while it is closed (⚠ for a plan over budget, an impact or low propellant; a count of nodes, alarms or stack members). Which sections are open is remembered per section (every ship shares the ship inspector's choices) and across sessions. As built in milestone 1:
+
+- **Ship:** the header (name and status, Fly / ★, Focus, Target, Dock with, and the Fleet); **Plan** (the node list and totals, the node editor, Plan ▾ and the inline tool panel); **Target**; **Stack** (stack members only); **Orbit** (the current orbit, then the upcoming events); **Alarms**; and **Details** (modules, mass and propellant, engines). Plan, Target and Orbit are open by default. Selecting one of the ship's nodes, opening a tool or pressing N opens Plan.
+- **Body:** a header with Focus, Set as target and Dock with; Physical, Orbit and Sphere of influence, open by default.
+- **Fleet:** a header with Rename, Show on timeline and Delete fleet…; Ships and Alarms.
+
 ## Transfer planner
 
 The porkchop planner is the most detailed of the transfer tools. It opens from the Plan ▾ menu, for the active ship and its target, as a tool panel inline in the Plan section like the others:
@@ -315,7 +334,8 @@ The porkchop planner is the most detailed of the transfer tools. It opens from t
   - ship identity;
   - the four resource categories (each with a consistent colour and glyph everywhere it appears);
   - warnings.
-- Every number has units, and the units can be switched (km / AU, m/s / km/s, kg / t).
+- As built (sprint 10, S10-26): every colour comes from a meaning-named token in `ui/theme.css` (warning, active, preview, the player and other ship colours, the fleet palette), shared with the map's colours. Numeric readouts are monospaced with tabular figures, so countdowns and fields don't jitter, and the unit is in the dim text colour. One 1 px border colour, one corner radius, a 4 px spacing scale, two text sizes plus section titles, visible focus rings, and ⚠ always in the warning colour. Every disabled control says why in its tooltip.
+- Every number has units, and the units can be switched in the game menu's Settings (km / AU, m/s / km/s, kg / t). **Auto** picks as before: km below 10⁷ km and AU above, km/s from 1 km/s (plan Δv in m/s), t from 10 t. Body masses, close-range readouts (metres below 1 km, m/s below 1 m/s), durations, dates and angles don't switch. A typed number without a unit is read in the unit the field shows.
 - Keyboard first for frequent actions. Every shortcut is in one keymap (`ui/keymap.ts`), which drives both the keys and the **Keyboard shortcuts** sheet (a page of the game menu, also opened with `?`):
   - **Time:** Space switches ×1 and the last warp; `,` and `.` step the warp down and up; `>` (Shift+.) warps to the next event of the shown ships; G warps to the active ship's next node.
   - **Camera:** F focuses the selection; E and P snap to the ecliptic and to the selection's orbit plane; the held arrow keys orbit the camera, as a drag does (Shift for finer).

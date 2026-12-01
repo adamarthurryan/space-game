@@ -1,8 +1,8 @@
 # Guide to the `game/` layer
 
-`src/game/` holds the player's actions and the rules that govern them. **Every change a player makes to the world goes through `game/actions.ts`**: spawning a ship, adding, editing, snapping or deleting a maneuver node, pausing, changing warp, setting Pause on, and warping to a node or event. `sim/` provides the mechanisms; `game/` decides what is allowed. It imports `math/`, `orbital/`, `sim/` and `content/` (the layer rules would also allow `gen/`). Actions that change the world are called only through `store/useWorld.ts`; the read-only queries (`addApsisRefusal`, `snapRefusal`, `pathWithout`) are also imported directly by `ui/panels/` and `render/NodeGizmo.ts`.
+`src/game/` holds the player's actions and the rules that govern them. **Every change a player makes to the world goes through `game/actions.ts`**: spawning a ship, adding, editing, snapping or deleting a maneuver node, the ×1 toggle, changing warp, setting Drop to ×1 on, warping to a node, event or time, fleets, alarms, targets, the planning tools, and docking. `sim/` provides the mechanisms; `game/` decides what is allowed. It imports `math/`, `orbital/`, `sim/` and `content/` (the layer rules would also allow `gen/`). Actions that change the world are called only through `store/useWorld.ts`; the read-only queries (`addApsisRefusal`, `snapRefusal`, `pathWithout`) are also imported directly by `ui/panels/` and `render/NodeGizmo.ts`.
 
-This guide describes the code as it stands after milestone 1, sprint 5b. The rule is set out in [architecture.md](../architecture.md) ("Rules that span layers live in `game/actions.ts`"); the rules themselves are in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-12 is decision 12 of `planning/sprint-3.md`).
+This guide describes the code as it stands after milestone 1, sprint 10. The rule is set out in [architecture.md](../architecture.md) ("Rules that span layers live in `game/actions.ts`"); the rules themselves are in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-12 is decision 12 of `planning/sprint-3.md`).
 
 ## 1. Architecture
 
@@ -12,7 +12,7 @@ ui/ and render/input ──▶ store/useWorld  act(w => actions.X(w, …)) ─�
                               ◀──────────────── ActionResult ────────────────┘ then mutates
 ```
 
-`game/` has one source file today, `actions.ts`. `architecture.md` plans `progression.ts`, `scenario.ts` (goals and failure checks during a scenario) and `rules.ts` for later milestones. Note the split with `gen/scenario.ts`, which *builds* the starting world, while `game/scenario.ts` will hold the rules that run *during* it.
+`game/` has two source files today: `actions.ts`, and `save.ts` (sprint 10), the save format, which is pure and has no actions. `architecture.md` plans `progression.ts`, `scenario.ts` (goals and failure checks during a scenario) and `rules.ts` for later milestones. Note the split with `gen/scenario.ts`, which *builds* the starting world, while `game/scenario.ts` will hold the rules that run *during* it.
 
 ### The action contract
 
@@ -34,14 +34,14 @@ type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: strin
 - **Small guards shared across actions.** `plannable(world, shipId)` returns the ship or a failure (unknown, or destroyed); `checkTime` and `checkDv` return an error string or `null`. Actions chain them: `checkTime(…) ?? checkDv(…)`.
 - **Refusal queries for the UI.** Where a menu item should be disabled before it is clicked, the action has a sibling query that returns the reason or `null`: `addApsisRefusal` for "Add node ▾ → At next Pe/Ap", and `snapRefusal` for the snap buttons. The action itself refuses with the same reason, so the menu and the action can't disagree.
 - **Searching the planned path.** Passage-based actions work on the ship's current trajectory segments, segment by segment, with `orbital/passages.ts`'s closed-form times. They start after the last enabled node that is reached, or after now (`addNodeFrom`), so "At next Ap" after a burn means the apoapsis of the orbit after the burn.
-- **Wrapping clock functions.** The clock actions are thin wrappers over `sim/clock.ts` (`setPaused`, `warpUp`, `startWarpTo`, …) that give them the action contract.
+- **Wrapping clock functions.** The clock actions are thin wrappers over `sim/clock.ts` (`toggleX1`, `warpUp`, `startWarpTo`, …) that give them the action contract.
 
 ## 3. Core functions
 
 ### Clock
 
-- `togglePause`, `warpUp`, `warpDown`, `setWarpIndex(i)` (refuses a non-finite step).
-- `setPauseOn(type | 'all', on)`: which events pause the clock (S4-7).
+- `toggleX1` (Space and the ×1 button: ×1 ↔ the last warp, S10-4), `warpUp`, `warpDown`, `setWarpIndex(i)` (refuses a non-finite step). There is no pause action: the game menu is the only true pause, and it is app state in `store/` (S10-1, S10-5).
+- `setDropOn(type | 'all', on)`: which events drop the warp to ×1 (S4-7, S10-2).
 
 ### Ships
 
@@ -49,10 +49,16 @@ type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: strin
 
 ### Docking (S9-1, S9-6, S9-13, S9-14)
 
-- **`dockWith(world, shipId, withRef)`**: docks now with a ship or a minor body the ship is in rendezvous with. Refuses a destroyed, docked or anchored ship ("… undock first"), a major body, and a ship of its own stack.
+- **`dockWith(world, shipId, withRef)`**: docks now with the ship's **target** (a ship or a minor body), while they are in rendezvous. Refuses a destroyed, docked or anchored ship ("… undock first"), a major body, a ship of its own stack, and anything but the target ("Tern is not Kestrel's target", S10-30).
 - **`setDockArmed(world, shipId, armed)`**: arming needs a ship or minor-body target outside its own stack, and a flying ship. The sim docks at the next rendezvous (or at once if one is in progress); a new target clears it.
-- **`undockShip(world, shipId)`**: a member, a root with members, or an anchored root; refuses a lone or destroyed ship.
+- **`undockShip(world, shipId)`**: a member, a root with members, or an anchored root; refuses a lone or destroyed ship. The undocking ship's target becomes what it left (S10-30), so the two keep their pair and Dock stays offered.
 - As for targets, the UI passes the active ship; the actions check only the sim rules. `setAlarmForEvent` covers approach, rendezvous (with its object as `withRef`) and dock events.
+
+### Fleets, alarms, targets and tools (sprints 6 and 7)
+
+- Fleets: `createFleet`, `renameFleet`, `deleteFleet`, `assignShip`. Alarms: `addAlarm`, `editAlarm`, `deleteAlarm`, `setAlarmForEvent` (from a timeline event or a marker), `dismissNotification`, `dismissAllNotifications`. Every alarm drops the warp to ×1 when it fires; there is no action choice (S10-3).
+- `setTarget(world, shipId, ref | null)`: a body, minor body or ship; adding, changing or clearing a target adds or drops the ship's rendezvous pair (S10-30).
+- `previewTool` and `applyTool` run a planning tool with the rule checks (S7-11).
 
 ### Maneuver nodes (S4-1, S4-15 to S4-18)
 
@@ -66,20 +72,35 @@ type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error: strin
 
 ### Warp-to (S5-3 to S5-5)
 
-- **`warpToNode(world, shipId, nodeId)`**: starts a warp-to that stops `WARP_TO_NODE_LEAD` (60 s) before the node, paused, so the node can still be edited. It refuses a disabled or unreached node, or one less than a minute away.
+`warpToEvent(world, e)` warps to one upcoming event (the strip's click).
+
+- **`warpToNode(world, shipId, nodeId)`**: starts a warp-to that stops `WARP_TO_NODE_LEAD` (60 s) before the node and drops to ×1 there (S10-2), so the node can still be edited; it executes a minute later unless the player warps. It refuses a disabled or unreached node, or one less than a minute away.
 - **`warpToNextEvent(world, shipId | null)`** returns the `UpcomingEvent` it is heading for. With a ship, its next event; with `null`, the earliest event of any ship. A node stops a minute before; any other event stops just after it is handled. It refuses when there are none.
-- **`warpToTime(world, t)`** (sprint 8b): a warp-to of kind `'time'` that stops paused at `t`, labelled with the date to the minute (`warpTimeLabel`). It refuses a time already passed (`warpToTimeRefusal`, which the strip's menu uses to disable its item).
+- **`warpToTime(world, t)`** (sprint 8b): a warp-to of kind `'time'` that drops to ×1 at `t`, labelled with the date to the minute (`warpTimeLabel`). It refuses a time already passed (`warpToTimeRefusal`, which the strip's menu uses to disable its item).
 - `cancelWarpTo(world)`: refuses when no warp-to is running.
+
+### Saves (`save.ts`, S10-6 to S10-10)
+
+- `SAVE_VERSION` (1) is bumped by hand whenever the saved shape changes. `SaveFile = { version, seed, scenarioParams, world, view }`, where `world` is a `SavedWorld` (the `World` without `derived`, bodies included) and `view` a `ViewHint` (active ship, selection, focus, frame, Show ▾, the left tab and the camera pose), declared here as plain data because `game/` can't import `store/`.
+- **`toSave(world, scenario, view)`** deep-copies the world without `derived`. **`fromSave(file)`** checks the version (`versionRefusal`: "Saved by an older version of the game (save v1, game v2): it can't be loaded", or "a newer version"), the top-level and world keys, the seed and the scenario kind, deep-copies, attaches `emptyDerived()` and calls `rebuildDerived`; any failure is `{ ok: false, reason }` and leaves the current world alone.
+- **`encodeSaveJson` / `decodeSaveJson`**: JSON with −0, ±Infinity and NaN tagged (`{"$n":"-0"}`, …), for export and import. IndexedDB keeps them by structured clone.
+- **`saveShape(value)`** walks a value into a shape description (records keyed by ID collapsed, by property name in `RECORD_KEYS`; array elements merged) and throws on anything that isn't plain data (a `Map`, a class instance, a function, a typed array, NaN or `undefined`). `save.schema.test.ts` compares the kitchen sink's shape with `save.schema.json`: a mismatch fails with "The saved world's shape changed: bump SAVE_VERSION and update save.schema.json".
+- **`saveKit.ts`** (test support, also used by the perf benchmark): `kitchenSinkWorld` (the sandbox plus a docked stack, an anchored root, a destroyed ship, alarms of every trigger kind, notifications, targets, an armed ship and a warp-to), `simRegistry`, `runFrames`, and `worldsEqual` / `firstDifference` (number by number with `Object.is`, reporting the first differing path), with `worldView` and `queueView` for the parts that legitimately differ (versions, approaches already over).
+- **The "done when"** (`reload.done.test.ts`, S10-10): the sandbox, the stress scene and the kitchen sink, each saved mid-flight and round-tripped through JSON, give equal trajectories, queue order, upcoming events, approaches and rendezvous, and stay equal number by number over 600 frames at ×10⁷ (300 for the stress scene's "along the run" case), with node executions, a docking and alarms on the way.
+
+**Changing the saved world:** when `save.schema.test.ts` fails, bump `SAVE_VERSION`, update `save.schema.json` to the new shape (the test's diff shows it; `saveShape` of the kitchen sink's file gives it whole), and extend the kitchen sink if the new state isn't in it. Saves from other versions are refused, not migrated (decision 29).
 
 ## 4. Testing
 
 Tests run the actions on `createSandboxWorld()` and check both outcomes:
 
 - `actions.test.ts`: spawning (the new ship gets a trajectory and one queued event) and each refusal leaving the world unchanged; the clock actions.
-- `nodeActions.test.ts`: numbering across ships, sorting, clashes, nodes after an impact, a full plan, re-sorting on edit, nodes about to execute, deletion, `addNodeAt` at each passage kind (including an escape's apoapsis in the Sun's frame), circular-orbit refusals, snapping, and `setPauseOn`.
+- `nodeActions.test.ts`: numbering across ships, sorting, clashes, nodes after an impact, a full plan, re-sorting on edit, nodes about to execute, deletion, `addNodeAt` at each passage kind (including an escape's apoapsis in the Sun's frame), circular-orbit refusals, snapping, and `setDropOn`.
 - `timeActions.test.ts`: warp to node and to next event, stepping through a trans-lunar injection (before the node, then exactly at the Moon SOI entry), and every refusal.
 - `dockActions.test.ts`: docking, arming and undocking, their refusals, and alarms on the new event types.
 - `rendezvous.done.test.ts`: sprint 9's "done when" (plan tests 20 and 21): from 300 km behind Kestrel in LEO, Intercept target, Fine-tune and Match velocity reach a rendezvous, and an armed docking at ×10⁷ happens exactly at the time predicted before warping, on the mass-weighted state; Intercept target with Capture alone arrives in rendezvous; the same three tools from a heliocentric orbit near Bennu anchor the ship there; and the closest approach between two ships at 1 AU, found by `sim/proximity` on their trajectories, matches the HCW reference to micrometres and milliseconds.
+- `save.test.ts`, `save.schema.test.ts` and `reload.done.test.ts` (sprint 10): see `save.ts` below.
+- `stress.perf.ts` (`npm run perf`, not part of `npm test`): the stress scene's sim budgets (S10-19). It lives in `game/` because `sim/` can't import `gen/`.
 - `lunarFlight.test.ts`: the acceptance test of sprint 4. It flies a trans-lunar injection and a lunar orbit insertion through the actions and checks that they execute as predicted.
 
 ## 5. Recipes
