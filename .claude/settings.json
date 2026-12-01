@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./docs/human/*)",
+      "Edit(./docs/human/*)"
+    ]
+  }
+}
