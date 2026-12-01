@@ -8,6 +8,7 @@ import { targetChoice } from '../targeting';
 import styles from './BodyInspector.module.css';
 import { FRAME_PAIR_RANGE, targetDetails } from './targetDetails';
 import { SectionHeading } from './PreviewChip';
+import { useFormat } from '../useFormat';
 
 /**
  * The ship inspector's Target section (S7-6 in planning/sprint-7.md): the target's name (click
@@ -34,7 +35,8 @@ export function TargetSection({
   useWorld((s) => s.version);
   const ship = world.ships[shipId];
   const ref = ship?.target ?? null;
-  const d = targetDetails(world, shipId, t);
+  const { units } = useFormat();
+  const d = targetDetails(world, shipId, t, units);
   const target = targetObject(world, shipId);
   const { select, focusOn } = useView.getState();
   const [error, setError] = useState<string | null>(null);

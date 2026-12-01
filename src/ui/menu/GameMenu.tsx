@@ -7,8 +7,9 @@ import { Popover } from '../layout/Popover';
 import styles from './GameMenu.module.css';
 import { SaveAsForm } from './SaveAsForm';
 import { SaveList } from './SaveList';
+import { SettingsPanel } from './SettingsPanel';
 
-type Page = 'main' | 'about';
+type Page = 'main' | 'settings' | 'about';
 
 /**
  * The game menu (S10-5 in planning/sprint-10.md): the true pause. A full-screen overlay beside the
@@ -18,7 +19,8 @@ type Page = 'main' | 'about';
  * (from a page or the Save as form, Esc goes back first) and Resume.
  *
  * It holds the saves (S10-13 to S10-15): Save (the current slot), Save as…, the save list,
- * Import… and New game ▾. Loading or starting a game leaves the menu open.
+ * Import… and New game ▾. Loading or starting a game leaves the menu open. Settings (the units,
+ * S10-22) and About are pages with a Back button.
  */
 export function GameMenu() {
   const open = useView((s) => s.menu);
@@ -177,6 +179,9 @@ function GameMenuPanel() {
             <h3 className={styles['subtitle']}>Saved games</h3>
             <SaveList />
             <nav className={styles['items']} aria-label="More">
+              <button type="button" className={styles['item']} onClick={() => setPage('settings')}>
+                Settings
+              </button>
               <button type="button" className={styles['item']} onClick={() => setPage('about')}>
                 About and credits
               </button>
@@ -187,7 +192,7 @@ function GameMenuPanel() {
             <button type="button" className={styles['back']} onClick={() => setPage('main')}>
               ◂ Back
             </button>
-            <About />
+            {page === 'settings' ? <SettingsPanel /> : <About />}
           </>
         )}
       </div>

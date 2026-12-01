@@ -48,6 +48,7 @@ import {
   type StageName,
   type ViewSnapshot,
 } from './stages';
+import { useSettings } from '../store/settings';
 
 /** Fixed clip planes, km, with a logarithmic depth buffer (S2-5). */
 const NEAR = 1e-3;
@@ -229,6 +230,7 @@ export class MapRenderer {
       draft: mapDraft(active),
       targetBodyId: targetBody(world, active),
       approachPick: v.approachPick?.shipId === active ? v.approachPick : null,
+      units: useSettings.getState().units,
     };
   }
 

@@ -12,6 +12,7 @@ import { stripGlyphs } from './stripLayout';
 import { useToolDraft } from '../../store/toolDraft';
 import { openContextMenuAt } from '../layout/contextItems';
 import styles from './TimelineStrip.module.css';
+import { useFormat } from '../useFormat';
 
 /** Used when the strip can't be measured (jsdom). */
 const FALLBACK_WIDTH = 600;
@@ -47,6 +48,7 @@ function useWidth(el: HTMLElement | null): number {
 export function TimelineStrip() {
   useWorld((s) => s.version);
   const world = useWorld((s) => s.world);
+  const { units } = useFormat();
   const now = useSimTime();
   const activeShipId = useView((s) => s.activeShipId);
   const selected = useView((s) => s.selected);
@@ -196,7 +198,7 @@ export function TimelineStrip() {
           );
         })}
       {glyphs.map((g) => {
-        const label = eventTooltip(world.system, g.event, now);
+        const label = eventTooltip(world.system, g.event, now, units);
         return (
           <button
             key={g.key}
@@ -264,7 +266,7 @@ export function TimelineStrip() {
           className={styles['tooltip']}
           style={{ left: Math.min(hover.x, Math.max(width - 260, 0)) }}
         >
-          {eventTooltip(world.system, hover.event, now)}
+          {eventTooltip(world.system, hover.event, now, units)}
         </span>
       )}
     </div>

@@ -1,11 +1,9 @@
 import { registry } from '../../content/registry';
 import type { Ship, ShipStats } from '../../sim/ship';
 import styles from './BodyInspector.module.css';
+import { useFormat } from '../useFormat';
 
-const tonnes = (kg: number) =>
-  `${(kg / 1000).toLocaleString('en-US', { maximumFractionDigits: 1, useGrouping: false })} t`;
-
-/** A used-of-limit bar: "1800.6 t / 5000 t". */
+/** A used-of-limit bar: "1800.6 t / 5000 t" (S10-23: in the mass unit setting). */
 function Bar({
   label,
   used,
@@ -42,6 +40,7 @@ function Bar({
  */
 export function ModulesSection({ ship, stats }: { ship: Ship; stats: ShipStats }) {
   const backbone = registry.byId(ship.backboneId);
+  const tonnes = useFormat().shipMass;
   return (
     <>
       <h4 className={styles['section']}>Modules</h4>

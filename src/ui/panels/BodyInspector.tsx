@@ -2,14 +2,8 @@ import { ASTEROIDS } from '../../gen/data/asteroids';
 import { getBody, type BodyClass } from '../../sim/body';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
-import {
-  formatAngle,
-  formatDistance,
-  formatDuration,
-  formatMass,
-  formatScientific,
-  formatSpeed,
-} from '../format';
+import { formatAngle, formatDuration, formatMass, formatScientific } from '../format';
+import { useFormat } from '../useFormat';
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
 import { DockWithButton, TargetButton } from './TargetSection';
@@ -47,6 +41,7 @@ export function BodyInspector() {
   const now = useSimTime();
   // The orbit is shown at the preview time while previewing (S7-9).
   const { t, previewing } = useInspectorTime(now);
+  const f = useFormat();
   if (!selected || selected.kind !== 'body' || !system.bodies[selected.id]) {
     return <p className={styles['empty']}>Nothing selected</p>;
   }
@@ -58,9 +53,9 @@ export function BodyInspector() {
   const physical: [string, string][] = [
     ['Mass', formatMass(p.mass)],
     ['GM', formatScientific(p.mu, 'km³/s²')],
-    ['Radius', formatDistance(p.radius)],
+    ['Radius', f.distance(p.radius)],
     ['Surface gravity', `${(p.surfaceGravity * 1000).toFixed(2)} m/s²`],
-    ['Escape speed', formatSpeed(p.escapeSpeed)],
+    ['Escape speed', f.speed(p.escapeSpeed)],
   ];
   if (p.siderealDay !== undefined) physical.push(['Sidereal day', formatDuration(p.siderealDay)]);
   if (p.axialTilt !== undefined) physical.push(['Axial tilt', formatAngle(p.axialTilt)]);
@@ -71,7 +66,7 @@ export function BodyInspector() {
     const plane = o.referencePlane === 'ecliptic' ? 'ecliptic' : 'Laplace plane';
     orbit = [
       ['Parent', getBody(system, o.parentId).name],
-      ['Semi-major axis', formatDistance(o.a)],
+      ['Semi-major axis', f.distance(o.a)],
       ['Eccentricity', o.e.toFixed(4)],
       ['Inclination (ecliptic)', formatAngle(o.inclinationEcliptic)],
     ];
@@ -85,16 +80,16 @@ export function BodyInspector() {
       [`Ω (${plane})`, formatAngle(o.lan)],
       [`ω (${plane})`, formatAngle(o.argp)],
       ['Period', formatDuration(o.period)],
-      ['Periapsis', formatDistance(o.periapsis)],
-      ['Apoapsis', formatDistance(o.apoapsis)],
-      ['Distance', formatDistance(o.distance)],
-      ['Speed', formatSpeed(o.speed)],
+      ['Periapsis', f.distance(o.periapsis)],
+      ['Apoapsis', f.distance(o.apoapsis)],
+      ['Distance', f.distance(o.distance)],
+      ['Speed', f.speed(o.speed)],
     );
   }
 
   const soi =
     d.soi.kind === 'radius'
-      ? formatDistance(d.soi.radius)
+      ? f.distance(d.soi.radius)
       : d.soi.kind === 'minor'
         ? 'none (minor body)'
         : '—';

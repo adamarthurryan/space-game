@@ -13,8 +13,9 @@ import type { ToolParams } from '../../planning/types';
 import { cancelPorkchop, requestPorkchop, usePorkchop } from '../../store/porkchop';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { QuantityField } from '../fields/QuantityField';
-import { formatDistance, formatDuration, formatDv } from '../format';
-import { parseDistance, parseDuration } from '../parse';
+import { formatDuration } from '../format';
+import { useFormat } from '../useFormat';
+import { parseDuration } from '../parse';
 import styles from './Porkchop.module.css';
 import planStyles from '../panels/Plan.module.css';
 import {
@@ -55,6 +56,7 @@ export function PorkchopPanel({
   const world = useWorld((s) => s.world);
   const version = useWorld((s) => s.version);
   const now = useSimTime();
+  const f = useFormat();
   const job = usePorkchop((s) => s.state);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<{ i: number; j: number } | null>(null);
@@ -227,8 +229,8 @@ export function PorkchopPanel({
         <QuantityField
           label="Arrival Pe"
           value={params.periapsis}
-          format={formatDistance}
-          parse={parseDistance}
+          format={f.distance}
+          parse={f.parseDistance}
           invalidText="Use a distance such as 300 km"
           onCommit={(v) =>
             v >= 0
@@ -245,9 +247,7 @@ export function PorkchopPanel({
           style={{ width: W, height: H }}
           role="img"
           aria-label={
-            grid?.min
-              ? `Porkchop plot: lowest Δv ${formatDv(grid.min.dv)}`
-              : 'Porkchop plot, computing'
+            grid?.min ? `Porkchop plot: lowest Δv ${f.dv(grid.min.dv)}` : 'Porkchop plot, computing'
           }
           tabIndex={0}
           data-progress={job?.progress ?? 0}
@@ -279,7 +279,7 @@ export function PorkchopPanel({
       )}
       {grid?.min && (
         <div className={styles['legend']} aria-label="Colour scale">
-          <span>{formatDv(grid.min.dv)}</span>
+          <span>{f.dv(grid.min.dv)}</span>
           <span
             className={styles['ramp']}
             style={{ background: `linear-gradient(to right, ${RAMP.join(', ')})` }}
@@ -292,7 +292,7 @@ export function PorkchopPanel({
       )}
       {grid && spec && shown && (
         <div className={styles['hover']} aria-live="polite">
-          {hoverText(grid, spec, shown.i, shown.j, epochJd).map((l) => (
+          {hoverText(grid, spec, shown.i, shown.j, epochJd, f.units).map((l) => (
             <div key={l}>{l}</div>
           ))}
         </div>
@@ -339,7 +339,7 @@ export function PorkchopPanel({
                   }}
                   title="Pick the cheapest transfer around this window"
                 >
-                  {date(w.tDep)} · {formatDuration(w.tof)} · ≈ {formatDv(w.dv)}
+                  {date(w.tDep)} · {formatDuration(w.tof)} · ≈ {f.dv(w.dv)}
                 </button>
               </li>
             ))}

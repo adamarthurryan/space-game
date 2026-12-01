@@ -8,6 +8,7 @@ import { useVisible } from '../filters/useVisible';
 import { FleetGroup } from './FleetGroup';
 import styles from './FleetsTab.module.css';
 import { fleetGroups } from './shipRows';
+import { useFormat } from '../useFormat';
 
 const FILTERS: { id: FleetsFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -44,12 +45,13 @@ export function FleetsTab() {
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { units } = useFormat();
   const vis = useVisible()?.ships ?? null;
   // Only a filter that hides ships narrows the list (an empty fleet stays otherwise).
   const visible = vis && vis.size < Object.keys(world.ships).length ? vis : null;
   const groups = useMemo(
     () => {
-      const g = fleetGroups(world, now, activeId, filter, visible);
+      const g = fleetGroups(world, now, activeId, filter, visible, units);
       // While a ship is dragged, Unassigned is a drop target even when empty (S6-4).
       if (dragging && !g.some((x) => x.id === null)) {
         g.push({
@@ -65,7 +67,7 @@ export function FleetsTab() {
     },
     // The world is mutated in place; `version` says when its ships changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [world, version, now, activeId, filter, dragging, visible],
+    [world, version, now, activeId, filter, dragging, visible, units],
   );
   const visibleRows = groups.flatMap((g) => (collapsed[g.id ?? 'unassigned'] ? [] : g.rows));
   const selectedId = selected?.kind === 'ship' ? selected.id : null;

@@ -6,6 +6,7 @@
 // Reads the dev-only debug handle `window.__spaceGame`: frame(), fly(), flash(),
 // encounterGhosts(), labels() (with the parts of merged labels), gizmo() (with visible, conicPx
 // and armPx), trajectoryMarkers(), timeline() (with ticks and beyondX), plus the earlier probes.
+// Sprint 10 adds Space and the game menu (13) and the units setting (14).
 
 import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
@@ -390,6 +391,51 @@ async function run(page, check) {
   await page.keyboard.press('Escape');
   check(!(await dialog.isVisible()), '13. Esc closes it');
   await store(page, (g) => g.world.getState().setWarpIndex(0));
+
+  // 14. Units (S10-22, S10-23): the Settings page's Distance control changes an inspector
+  // readout and the map's Pe/Ap texts, and Auto brings them back.
+  await freeze(page, true);
+  await store(page, (g, sid) => g.view.getState().select({ kind: 'ship', id: sid }), id);
+  const periapsis = () =>
+    page.evaluate(() => {
+      const dt = [...document.querySelectorAll('dt')].find(
+        (e) => e.textContent === 'Periapsis alt.',
+      );
+      return dt?.nextElementSibling?.textContent ?? null;
+    });
+  const apsisTexts = async () =>
+    (await probe(page, 'trajectoryMarkers'))
+      .filter((m) => m.shipId === id && (m.kind === 'periapsis' || m.kind === 'apoapsis'))
+      .map((m) => m.text);
+  const unitButton = async (group, name) => {
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await dialog.getByRole('button', { name: 'Settings' }).click();
+    await dialog
+      .getByRole('group', { name: group })
+      .getByRole('button', { name, exact: true })
+      .click();
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Resume' }).click();
+    await sleep(300);
+  };
+  const pe14a = await periapsis();
+  const marks14a = await apsisTexts();
+  await unitButton('Distance', 'AU');
+  const pe14b = await periapsis();
+  const marks14b = await until(async () => {
+    const m = await apsisTexts();
+    return m.length > 0 && m.every((t) => t.endsWith(' AU')) ? m : null;
+  }, 3000);
+  check(
+    /\d km$/.test(pe14a ?? '') && /^\d\.\d+ AU$/.test(pe14b ?? ''),
+    `14. Distance: AU changes the inspector's periapsis (${pe14a} → ${pe14b})`,
+  );
+  check(
+    marks14a.length > 0 && marks14a.every((t) => t.endsWith(' km')) && !!marks14b,
+    `14. and the map's Pe/Ap texts (${marks14a.join(', ')} → ${marks14b?.join(', ')})`,
+  );
+  await unitButton('Distance', 'Auto');
+  check((await periapsis()) === pe14a, `14. Auto brings back ${pe14a}`);
   await page.screenshot({ path: resolve(outDir, 'usability-end.png') });
 }
 

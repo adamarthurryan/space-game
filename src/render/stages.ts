@@ -27,6 +27,7 @@ import {
 } from './overlays/trajectoryMarkerLayout';
 import { projectFrame } from './projection';
 import { placeReticle, reticlePlacement } from './targetReticle';
+import type { UnitPrefs } from '../store/settings';
 
 /**
  * The stages, in run order. The ships stage comes before the camera, which may focus a ship;
@@ -66,6 +67,8 @@ export interface ViewSnapshot {
   targetBodyId: BodyId | null;
   /** The approach marker picked for the target's ghost (S9-10); null: CA 1. */
   approachPick: ApproachPickRef | null;
+  /** The unit settings, for the marker texts (S10-23 in planning/sprint-10.md). */
+  units: UnitPrefs;
 }
 
 /** What the map draws of a draft: the path through the draft nodes, and the nodes. */

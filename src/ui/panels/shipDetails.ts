@@ -25,7 +25,7 @@ import {
 } from '../../sim/ship';
 import { isAlive, isFlying, stackExtraMass } from '../../sim/stack';
 import { assertNever, type SegmentEnd } from '../../sim/trajectory';
-import { formatSpeed } from '../format';
+import { AUTO_UNITS, formatSpeed, type UnitPrefs } from '../format';
 import { shipPointAt, type World } from '../../sim/world';
 
 export interface ShipDetails {
@@ -168,16 +168,23 @@ export function shipDetails(world: World, id: ShipId, t: number): ShipDetails {
 
 /** One line for an event: `Moon SOI`, `Sun SOI`, `Impact (Earth)`, `Burn 3.1 km/s`. */
 export function eventLabel(e: { kind: SegmentEnd; targetName?: string; dv?: number }): string {
-  switch (e.kind) {
-    case 'impact':
-      return `Impact (${e.targetName ?? '?'})`;
-    case 'maneuver':
-      return `Burn ${formatSpeed(e.dv ?? 0)}`;
-    case 'soi-enter':
-    case 'soi-exit':
-    case 'horizon':
-      return `${e.targetName ?? '?'} SOI`;
-    default:
-      return assertNever(e.kind);
-  }
+  return eventLabelIn(AUTO_UNITS)(e);
 }
+
+/** eventLabel in the given units (S10-23). */
+export const eventLabelIn =
+  (u: UnitPrefs) =>
+  (e: { kind: SegmentEnd; targetName?: string; dv?: number }): string => {
+    switch (e.kind) {
+      case 'impact':
+        return `Impact (${e.targetName ?? '?'})`;
+      case 'maneuver':
+        return `Burn ${formatSpeed(e.dv ?? 0, u)}`;
+      case 'soi-enter':
+      case 'soi-exit':
+      case 'horizon':
+        return `${e.targetName ?? '?'} SOI`;
+      default:
+        return assertNever(e.kind);
+    }
+  };

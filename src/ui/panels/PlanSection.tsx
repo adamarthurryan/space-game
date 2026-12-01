@@ -3,7 +3,8 @@ import { addApsisRefusal } from '../../game/actions';
 import type { PassageKind } from '../../orbital/passages';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
-import { formatCountdown, formatDv } from '../format';
+import { formatCountdown } from '../format';
+import { useFormat } from '../useFormat';
 import { Popover } from '../layout/Popover';
 import { parseDuration } from '../parse';
 import { NodeEditor } from './NodeEditor';
@@ -40,6 +41,7 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
   const now = useSimTime();
+  const f = useFormat();
   const selected = useView((s) => s.selected);
   const [atTime, setAtTime] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +130,7 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
                   <span>◆ Node {i + 1}</span>
                   <span className={styles['mono']}>in {formatCountdown(n.countdown)}</span>
                   <span className={`${styles['mono']} ${n.overBudget ? styles['danger'] : ''}`}>
-                    {formatDv(n.dvRequested)}
+                    {f.dv(n.dvRequested)}
                   </span>
                   {(!n.enabled || !n.reached) && (
                     <span className={styles['dim']}>{!n.enabled ? 'disabled' : 'not reached'}</span>
@@ -142,11 +144,11 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
       )}
       <dl className={styles['list']}>
         <dt>Δv planned</dt>
-        <dd>{formatDv(d.dvPlanned)}</dd>
+        <dd>{f.dv(d.dvPlanned)}</dd>
         <dt>Δv left after plan</dt>
         <dd className={d.overBudget ? styles['danger'] : ''} aria-label="Δv left after plan">
           {d.overBudget ? '−' : ''}
-          {formatDv(Math.abs(d.dvLeft))}
+          {f.dv(Math.abs(d.dvLeft))}
         </dd>
       </dl>
       <Popover

@@ -10,6 +10,7 @@ import { sameRef, type MapObjectRef } from '../../store/useView';
 import type { World } from '../../sim/world';
 import { frameWorldInto, type MapFrame, type Rect } from '../mapFrame';
 import type { ViewSnapshot } from '../stages';
+import type { UnitPrefs } from '../../store/settings';
 import { nodesDrawn, trajectoryDrawn } from '../viewFilters';
 import { bodyStateIn, getBody } from '../../sim/body';
 import { segmentStateAt } from '../../sim/trajectory';
@@ -73,13 +74,18 @@ export interface TrajectoryMarkerRegistry {
   /** The overlay's container; set by the overlay component. */
   container: HTMLElement | null;
   pool: MarkerSpan[];
-  /** Distance formatter for Pe/Ap texts (render/ may not import ui/). */
-  fmt: (km: number) => string;
+  /**
+   * Distance formatter for Pe/Ap texts (render/ may not import ui/), in the unit settings of the
+   * frame's view (S10-23).
+   */
+  fmt: UnitFormat;
   /** Countdown formatter for the ghost node's text. */
   fmtDuration: (s: number) => string;
   /** Close-range distance and speed formatters for the approach markers (S9-10). */
-  fmtClose: (km: number) => string;
-  fmtCloseSpeed: (kmps: number) => string;
+  fmtClose: UnitFormat;
+  fmtCloseSpeed: UnitFormat;
+  /** The formatters bound to a view's units, kept while the units object is the same. */
+  bound: BoundFormat | null;
   placed: PlacedMarker[];
   /**
    * Called by the overlay with its container (null on unmount). A changed container removes the
@@ -88,11 +94,32 @@ export interface TrajectoryMarkerRegistry {
   attach(el: HTMLElement | null): void;
 }
 
+/** A formatter of a value in the unit settings (S10-23). */
+export type UnitFormat = (x: number, units: UnitPrefs) => string;
+
+interface BoundFormat {
+  units: UnitPrefs;
+  distance: (km: number) => string;
+  closeDistance: (km: number) => string;
+  closeSpeed: (kmps: number) => string;
+}
+
+function boundFormat(reg: TrajectoryMarkerRegistry, units: UnitPrefs): BoundFormat {
+  if (reg.bound?.units === units) return reg.bound;
+  reg.bound = {
+    units,
+    distance: (km) => reg.fmt(km, units),
+    closeDistance: (km) => reg.fmtClose(km, units),
+    closeSpeed: (kmps) => reg.fmtCloseSpeed(kmps, units),
+  };
+  return reg.bound;
+}
+
 export function createTrajectoryMarkerRegistry(
-  fmt: (km: number) => string = (km) => `${Math.round(km)} km`,
+  fmt: UnitFormat = (km) => `${Math.round(km)} km`,
   fmtDuration: (s: number) => string = (s) => `${Math.round(s)} s`,
-  fmtClose: (km: number) => string = (km) => `${Math.round(km * 1000)} m`,
-  fmtCloseSpeed: (kmps: number) => string = (v) => `${(v * 1000).toFixed(2)} m/s`,
+  fmtClose: UnitFormat = (km) => `${Math.round(km * 1000)} m`,
+  fmtCloseSpeed: UnitFormat = (v) => `${(v * 1000).toFixed(2)} m/s`,
 ): TrajectoryMarkerRegistry {
   const reg: TrajectoryMarkerRegistry = {
     container: null,
@@ -101,6 +128,7 @@ export function createTrajectoryMarkerRegistry(
     fmtDuration,
     fmtClose,
     fmtCloseSpeed,
+    bound: null,
     placed: [],
     attach(el) {
       if (el === reg.container) return;
@@ -189,6 +217,7 @@ export function placeTrajectoryMarkers(
   view: ViewSnapshot,
 ): void {
   const fb = frame.indexOf[view.frameBodyId];
+  const fmt = boundFormat(reg, view.units);
   const items: Item[] = [];
   // The bodies at their SOI entries (S5b-13): hollow, labelled, in the frame like the path.
   // First, so their texts win over the SOI markers' at the same point.
@@ -215,8 +244,8 @@ export function placeTrajectoryMarkers(
       t: a.approach.t,
       pos: { x: a.ship.x - fbWorld.x, y: a.ship.y - fbWorld.y, z: a.ship.z - fbWorld.z },
       text: approachText(a, frame.t, {
-        distance: reg.fmtClose,
-        speed: reg.fmtCloseSpeed,
+        distance: fmt.closeDistance,
+        speed: fmt.closeSpeed,
         countdown: reg.fmtDuration,
       }),
       color,
@@ -265,7 +294,7 @@ export function placeTrajectoryMarkers(
         frame.t,
         view.frameBodyId,
         apsides,
-        reg.fmt,
+        fmt.distance,
       )) {
         items.push({ ...m, glyphClass: cls('glyph') });
       }
@@ -307,7 +336,7 @@ export function placeTrajectoryMarkers(
       Math.max(frame.t, tFirst),
       view.frameBodyId,
       true,
-      reg.fmt,
+      fmt.distance,
     )) {
       if (m.t !== undefined && m.t < tFirst) continue;
       items.push({ ...m, glyphClass: cls('glyph', 'draft'), draft: true });
@@ -349,7 +378,7 @@ export function placeTrajectoryMarkers(
         kind: 'ghost',
         shipId: ghost.shipId,
         screen: { x: ghost.x, y: ghost.y, pos: { x: r.x + off.x, y: r.y + off.y, z: r.z + off.z } },
-        text: `T+${reg.fmtDuration(ghost.t - frame.t)} · ${reg.fmt(alt)}`,
+        text: `T+${reg.fmtDuration(ghost.t - frame.t)} · ${fmt.distance(alt)}`,
         color: shipColor(world, ship),
         glyphClass: cls('glyph', 'node', 'ghost'),
       });

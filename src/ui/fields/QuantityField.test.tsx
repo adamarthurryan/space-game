@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseSpeed } from '../parse';
+import { useSettings } from '../../store/settings';
+import { useFormat } from '../useFormat';
 import { QuantityField } from './QuantityField';
 
 afterEach(cleanup);
@@ -17,7 +19,7 @@ function Harness({ onCommit }: { onCommit?: (v: number) => string | null }) {
         label="Prograde"
         value={v}
         format={fmt}
-        parse={parseSpeed}
+        parse={(text) => parseSpeed(text)}
         nudge={{ step: 0.001 }}
         onCommit={(x) => {
           const e = onCommit?.(x) ?? null;
@@ -92,5 +94,54 @@ describe('QuantityField', () => {
     fireEvent.change(input(), { target: { value: '250' } });
     fireEvent.blur(input());
     expect(spy).toHaveBeenCalledWith(0.25);
+  });
+});
+
+describe('QuantityField with the unit settings (S10-23, test 18)', () => {
+  afterEach(() => useSettings.getState().reset());
+
+  function DistanceHarness({ initial }: { initial: number }) {
+    const f = useFormat();
+    const [v, setV] = useState(initial);
+    return (
+      <>
+        <QuantityField
+          label="Altitude"
+          value={v}
+          format={f.distance}
+          parse={f.parseDistance}
+          onCommit={(x) => (setV(x), null)}
+        />
+        <output aria-label="value">{v}</output>
+      </>
+    );
+  }
+  const field = () => screen.getByLabelText('Altitude') as HTMLInputElement;
+  const commit = (text: string) => {
+    fireEvent.change(field(), { target: { value: text } });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+  };
+
+  it('reads a bare number in the unit the field shows', () => {
+    render(<DistanceHarness initial={2.28e8} />);
+    expect(field().value).toBe('1.524 AU');
+    commit('2');
+    expect(value()).toBeCloseTo(2 * 149_597_870.7, 3);
+    commit('400 km');
+    expect(value()).toBe(400);
+    expect(field().value).toBe('400 km');
+    commit('500');
+    expect(value()).toBe(500);
+  });
+
+  it('follows a change of the setting, and reads back what it shows', () => {
+    render(<DistanceHarness initial={6771} />);
+    expect(field().value).toBe('6771 km');
+    act(() => useSettings.getState().setUnit('distance', 'AU'));
+    expect(field().value).toBe('0.00004526 AU');
+    commit(field().value);
+    expect(Math.abs(value() - 6771)).toBeLessThan(0.5e-8 * 149_597_870.7);
+    commit('0.00005');
+    expect(value()).toBeCloseTo(0.00005 * 149_597_870.7, 6);
   });
 });

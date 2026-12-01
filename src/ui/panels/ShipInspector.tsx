@@ -2,13 +2,8 @@ import { registry } from '../../content/registry';
 import { getBody } from '../../sim/body';
 import { resolveActiveShip, useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
-import {
-  formatAngle,
-  formatCountdown,
-  formatDistance,
-  formatDuration,
-  formatSpeed,
-} from '../format';
+import { formatAngle, formatCountdown, formatDuration } from '../format';
+import { useFormat } from '../useFormat';
 import styles from './BodyInspector.module.css';
 import { ModulesSection } from './ModulesSection';
 import { alarmSchedule } from '../../sim/alarms';
@@ -20,7 +15,7 @@ import { StackSection } from './StackSection';
 import { DockWithButton, TargetButton, TargetSection } from './TargetSection';
 import { SectionHeading } from './PreviewChip';
 import { useInspectorTime } from './useInspectorTime';
-import { eventLabel, shipDetails } from './shipDetails';
+import { eventLabelIn, shipDetails } from './shipDetails';
 
 function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boolean }) {
   return (
@@ -34,9 +29,6 @@ function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boole
     </dl>
   );
 }
-
-const tonnes = (kg: number) =>
-  `${(kg / 1000).toLocaleString('en-US', { maximumFractionDigits: 1, useGrouping: false })} t`;
 
 /**
  * The selected ship, or the ship of the selected node (S6-9 in planning/sprint-6.md): design and
@@ -53,6 +45,7 @@ export function ShipInspector({ id }: { id: string }) {
   const pt = previewing ? t : null;
   const activeShipId = useView((s) => s.activeShipId);
   const { focusOn, activate } = useView.getState();
+  const f = useFormat();
   const ship = world.ships[id];
   if (!ship) return <p className={styles['empty']}>Nothing selected</p>;
   const d = shipDetails(world, id, t);
@@ -67,14 +60,14 @@ export function ShipInspector({ id }: { id: string }) {
   const s = d.stats;
 
   const mass: [string, string][] = [
-    ['Dry mass', tonnes(s.dryMass)],
-    ['Payload', tonnes(s.payload)],
-    ['Wet mass', tonnes(s.wetMass)],
+    ['Dry mass', f.shipMass(s.dryMass)],
+    ['Payload', f.shipMass(s.payload)],
+    ['Wet mass', f.shipMass(s.wetMass)],
     ...d.propellant.map((p): [string, string] => [
       p.name,
-      `${tonnes(p.mass)} / ${tonnes(p.capacity)}`,
+      `${f.shipMass(p.mass)} / ${f.shipMass(p.capacity)}`,
     ]),
-    ['Δv', formatSpeed(s.dv)],
+    ['Δv', f.speed(s.dv)],
     ['Acceleration', `${(s.acceleration * 1000).toFixed(2)} m/s²`],
   ];
   const engines: [string, string][] = s.engines.map((e) => {
@@ -92,10 +85,10 @@ export function ShipInspector({ id }: { id: string }) {
     const parent = getBody(world.system, o.parentId);
     orbit = [
       ['SOI', parent.name],
-      ['Periapsis alt.', formatDistance(o.periapsis - parent.radius)],
+      ['Periapsis alt.', f.distance(o.periapsis - parent.radius)],
       [
         'Apoapsis alt.',
-        o.apoapsis === undefined ? 'escape' : formatDistance(o.apoapsis - parent.radius),
+        o.apoapsis === undefined ? 'escape' : f.distance(o.apoapsis - parent.radius),
       ],
       ['Eccentricity', o.e.toFixed(4)],
       [
@@ -105,8 +98,8 @@ export function ShipInspector({ id }: { id: string }) {
         formatAngle(o.i),
       ],
       ['Period', o.period === undefined ? 'escape' : formatDuration(o.period)],
-      ['Distance', formatDistance(o.distance)],
-      ['Speed', formatSpeed(o.speed)],
+      ['Distance', f.distance(o.distance)],
+      ['Speed', f.speed(o.speed)],
     ];
   }
 
@@ -198,7 +191,7 @@ export function ShipInspector({ id }: { id: string }) {
                       ev ? (m) => openContextMenuAt(m, { kind: 'event', event: ev }) : undefined
                     }
                   >
-                    {eventLabel(e)} in {formatCountdown(e.t - t)}
+                    {eventLabelIn(f.units)(e)} in {formatCountdown(e.t - t)}
                     {alarmed && (
                       <span role="img" aria-label="Alarm set" title="An alarm fires for this">
                         {' '}

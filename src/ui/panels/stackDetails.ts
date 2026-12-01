@@ -6,7 +6,7 @@
 import type { ShipId } from '../../sim/ship';
 import { isDocked, stackMembers, stackStats } from '../../sim/stack';
 import type { World } from '../../sim/world';
-import { formatSpeed } from '../format';
+import { AUTO_UNITS, formatShipMass, formatSpeed, type UnitPrefs } from '../format';
 
 export interface StackRow {
   id: ShipId;
@@ -33,15 +33,12 @@ export interface StackDetails {
   undockRefusal: string | null;
 }
 
-/** `1320.5 t`, as the ship inspector writes masses. */
-const tonnes = (kg: number) =>
-  `${(kg / 1000).toLocaleString('en-US', { maximumFractionDigits: 1, useGrouping: false })} t`;
-
 /** The stack the ship is in, as texts; null for a ship that isn't in one (S9-22). */
 export function stackDetails(
   world: World,
   shipId: ShipId,
   activeShipId: ShipId | null,
+  u: UnitPrefs = AUTO_UNITS,
 ): StackDetails | null {
   const ship = world.ships[shipId];
   if (!ship || !isDocked(world, shipId)) return null;
@@ -60,8 +57,8 @@ export function stackDetails(
       active: s.id === activeShipId,
       current: s.id === shipId,
     })),
-    totalMass: tonnes(stats.totalMass),
-    dv: formatSpeed(stats.dv),
+    totalMass: formatShipMass(stats.totalMass, u),
+    dv: formatSpeed(stats.dv, u),
     acceleration: `${(stats.acceleration * 1000).toFixed(2)} m/s²`,
     anchored: body ? `Anchored to ${body.name}` : null,
     undockRefusal: activeShipId === shipId ? null : `Fly ${ship.name} to undock`,

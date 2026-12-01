@@ -6,7 +6,11 @@ export interface QuantityFieldProps {
   label: string;
   value: number;
   format: (v: number) => string;
-  parse: (text: string) => number | null;
+  /**
+   * Reads typed text; `shown` is the value's formatted text, whose unit a bare number is in
+   * (S10-23).
+   */
+  parse: (text: string, shown: string) => number | null;
   /** Commits a value; returns an error to show, or null. */
   onCommit: (v: number) => string | null;
   nudge?: Nudge;
@@ -27,7 +31,7 @@ export function QuantityField(p: QuantityFieldProps) {
   const shown = text ?? p.format(p.value);
 
   const commit = (raw: string) => {
-    const v = p.parse(raw);
+    const v = p.parse(raw, p.format(p.value));
     if (v === null) {
       setError(p.invalidText ?? `Can't read “${raw}”`);
       return false;

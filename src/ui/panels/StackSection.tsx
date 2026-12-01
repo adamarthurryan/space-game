@@ -3,6 +3,7 @@ import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import styles from './BodyInspector.module.css';
 import { stackDetails } from './stackDetails';
+import { useFormat } from '../useFormat';
 
 /**
  * The ship inspector's Stack section (S9-22 in planning/sprint-9.md), for any member of a stack:
@@ -15,7 +16,8 @@ export function StackSection({ shipId }: { shipId: string }) {
   useWorld((s) => s.version);
   const activeShipId = useView((s) => s.activeShipId);
   const [error, setError] = useState<string | null>(null);
-  const d = stackDetails(world, shipId, activeShipId);
+  const { units } = useFormat();
+  const d = stackDetails(world, shipId, activeShipId, units);
   if (!d) return null;
   const { select, focusOn } = useView.getState();
   return (

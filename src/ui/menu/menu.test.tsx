@@ -7,6 +7,7 @@ import { createSandboxWorld, SANDBOX_PARAMS } from '../../gen/scenario';
 import { memoryBackend, type SaveBackend } from '../../store/saveDb';
 import { setSaveBackend, useSaves } from '../../store/saves';
 import { clockStage } from '../../render/stages';
+import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { AppShell } from '../layout/AppShell';
@@ -296,5 +297,44 @@ describe('the saves in the game menu (S10-13 to S10-15)', () => {
     expect(menu()).not.toBeNull();
     await user.keyboard('{Escape}');
     expect(menu()).toBeNull();
+  });
+});
+
+describe('Settings: units (S10-22, S10-23)', () => {
+  afterEach(() => useSettings.getState().reset());
+
+  /** The body inspector's value for a row label. */
+  const row = (label: string) =>
+    screen.getAllByText(label, { selector: 'dt' })[0]!.nextElementSibling!.textContent;
+
+  it('switches the units with segmented controls, and the readouts follow', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().select({ kind: 'body', id: 'mars' }));
+    expect(row('Semi-major axis')).toMatch(/^1\.52\d AU$/);
+    expect(row('Radius')).toBe('3390 km');
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    const distance = screen.getByRole('group', { name: 'Distance' });
+    expect(
+      within(distance).getByRole('button', { name: 'Auto' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    await user.click(within(distance).getByRole('button', { name: 'km' }));
+    expect(useSettings.getState().units.distance).toBe('km');
+    expect(within(distance).getByRole('button', { name: 'km' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    await user.click(
+      within(screen.getByRole('group', { name: 'Speed' })).getByRole('button', { name: 'm/s' }),
+    );
+    expect(useSettings.getState().units.speed).toBe('m/s');
+    // Esc goes back to the main page, then closes the menu.
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Escape}');
+    expect(menu()).toBeNull();
+    expect(row('Semi-major axis')).toMatch(/^2279\d{5} km$/);
+    expect(row('Escape speed')).toMatch(/^50\d\d m\/s$/);
+    act(() => useSettings.getState().setUnit('distance', 'AU'));
+    expect(row('Radius')).toBe('0.00002266 AU');
   });
 });

@@ -12,7 +12,7 @@ import { shipBodyAt, type World } from '../../sim/world';
 import { shipStatus } from '../../sim/shipStatus';
 import { eventLabel, type UpcomingEvent } from '../../sim/upcoming';
 import type { FleetsFilter } from '../../store/useView';
-import { formatCountdown, formatSpeed } from '../format';
+import { AUTO_UNITS, formatCountdown, formatSpeed, type UnitPrefs } from '../format';
 import { isAlive, stackMembers, stackRoot, stackStats } from '../../sim/stack';
 
 export type StatusGlyph = '⏰' | '⛽' | '✕' | '⚠' | '🔗' | '⚓';
@@ -77,6 +77,7 @@ export function shipRow(
   ship: Ship,
   now: number,
   activeId: ShipId | null,
+  u: UnitPrefs = AUTO_UNITS,
 ): ShipRowData {
   const status = shipStatus(world, ship.id);
   const icons: ShipRowData['icons'] = [];
@@ -100,7 +101,7 @@ export function shipRow(
     soi: getBody(world.system, shipBodyAt(world, ship.id, now)).name,
     next: status.next ? nextText(world, status.next, now) : null,
     // A root's Δv is its stack's (S9-12); a member's propellant can't be used.
-    dv: ship.status === 'docked' ? '' : formatSpeed(stackStats(world, ship.id).dv),
+    dv: ship.status === 'docked' ? '' : formatSpeed(stackStats(world, ship.id).dv, u),
     icons: isAlive(ship) ? icons : [],
     destroyed: ship.destroyedAt
       ? `impacted ${getBody(world.system, ship.destroyedAt.bodyId).name}`
@@ -157,6 +158,7 @@ export function fleetGroups(
   activeId: ShipId | null,
   filter: FleetsFilter,
   visible: ReadonlySet<ShipId> | null = null,
+  u: UnitPrefs = AUTO_UNITS,
 ): FleetGroupData[] {
   const out: FleetGroupData[] = [];
   const shown = (s: ShipId) => passesFilter(world, s, filter) && (!visible || visible.has(s));
@@ -177,8 +179,8 @@ export function fleetGroups(
       if (ship.dockedTo !== null && world.ships[ship.dockedTo]) continue;
       const members = membersOf.get(s) ?? [];
       if (!shown(s) && members.length === 0) continue;
-      rows.push(shipRow(world, ship, now, activeId));
-      for (const m of members) rows.push(shipRow(world, world.ships[m]!, now, activeId));
+      rows.push(shipRow(world, ship, now, activeId, u));
+      for (const m of members) rows.push(shipRow(world, world.ships[m]!, now, activeId, u));
     }
     const narrowed = filter !== 'all' || visible !== null;
     if (rows.length === 0 && (narrowed || id === null)) continue;
