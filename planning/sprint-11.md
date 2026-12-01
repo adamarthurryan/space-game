@@ -4,17 +4,17 @@ This expands [sprint 11](milestone-1-sprints.md#sprint-11--finite-burns-for-node
 
 **Status:** planned.
 
-**Goal:** nodes are flown as real burns, and **the path drawn is the path flown**. Every enabled node is a burn of the ship's engines at full thrust, centred on the node's time, fixed in inertial space along the node's Δv direction, integrated numerically through gravity, mass loss and SOI changes. The trajectory holds **thrust segments** next to conics; the event queue ignites and ends burns; the map draws burns as bright ribbons and the timeline as bars. Long burns lose Δv to gravity, so **Match impulsive** (and every planning tool, on apply) corrects a node's Δv until its finite burn reproduces the impulsive result. A sandbox **heavy tanker** with one vacuum engine makes burns of tens of minutes easy to try. Milestone 1 closes with this sprint.
+**Goal:** nodes are flown as real burns, and **the path drawn is the path flown**. Every enabled node is a burn of the ship's engines at full thrust, centred on the node's time, fixed in inertial space along the node's Δv direction, integrated numerically through gravity, mass loss and SOI changes. The trajectory holds **thrust segments** next to conics; the event queue ignites and ends burns; the map draws burns as bright ribbons and the timeline as bars. A node *is* its burn: the editor, the gizmo, the map and the timeline show and edit the real burn, and nothing outside the planning tools knows of impulsive burns. The planning tools still solve impulsively inside, then correct each node they propose so its finite burn does what the tool promised; the tool panel shows the burn times and the correction live, and Apply adds the corrected burns as ordinary nodes. A sandbox **heavy tanker** with one vacuum engine makes burns of tens of minutes easy to try. Milestone 1 closes with this sprint.
 
-**Out of scope:** thrust arcs, steering modes, throttle, electric and nuclear engines, and a propellant budget per engine (milestone 3, decision 183b). Burns that track the local frame. A per-node impulsive/finite toggle. Moving the integrator to the worker (finite chemical burns cost well under a millisecond, see the notes' benchmark). Drawing the impulsive path next to the real one is a stretch item (S11-27).
+**Out of scope:** thrust arcs, steering modes, throttle, electric and nuclear engines, and a propellant budget per engine (milestone 3, decision 183b). Burns that track the local frame. A per-node impulsive/finite toggle. Any impulsive notion on nodes or in the node editor and map: no "Match impulsive" button, no stored impulsive target, no "Δv lost" readout, no impulsive ghost path (S11-19). Moving the integrator to the worker (finite chemical burns cost well under a millisecond, see the notes' benchmark).
 
 ## Questions settled before the sprint
 
 The user's answers, asked before the plan was written:
 
-1. **Open question 13: always finite** (S11-1). Every node is executed as a finite burn. There is no toggle and no `execution` field. The impulsive model stays inside `sim/trajectory.ts` as an option only planning code sets, as the tools' first guess and the target of the correction.
+1. **Open question 13: always finite** (S11-1). Every node is executed as a finite burn. There is no toggle and no `execution` field. The impulsive model stays inside `sim/trajectory.ts` as an option only planning code sets, for the tools' own solutions and the target of their correction.
 2. **Steering: fixed inertial** (S11-3). The thrust direction is the node's Δv direction, from the local orbital frame of the **coasting** state at the node's time, fixed in world axes for the whole burn, so it is unchanged across an SOI boundary (decision 54).
-3. **Match impulsive is one-shot and remembers its target** (S11-18). The button, and the planning tools on apply, rewrite the node's Δv to the corrected burn and store the impulsive Δv it was matched to (`node.matched`). The editor shows it and can match again after a time change; editing the Δv by hand forgets it. Trajectories never solve anything.
+3. **No impulsive notion on nodes or in the interface** (S11-18 to S11-22; revised after the first draft, which had a "Match impulsive" button and a stored target). Editing a node edits the actual burn, with its start and end on the map and the timeline and its real path drawn. Only the planning tools, whose algorithms are impulsive, correct for the finite burn: the correction is computed live while the tool is open and shown in the tool panel with the burn times, and Apply adds the corrected burns. Correcting at ignition instead was considered and rejected: the path drawn before the burn would then not be the path flown.
 4. **The long-burn ship is a heavy tanker with one Raptor Vacuum** (S11-26), built from existing content.
 
 ## Decisions made for this sprint
@@ -55,11 +55,11 @@ The user's answers, asked before the plan was written:
 
 | #      | Topic | Decision |
 | ------ | ----- | -------- |
-| S11-18 | Match impulsive | `planning/finite.ts` `matchImpulsive`: for node k, find the Δv vector x (in the reference frame's local components) such that the finite burn's velocity at its end equals the velocity of the impulsive path (earlier nodes finite as flown, node k impulsive with the target Δv) at the same time. Newton on the 3-vector residual with a forward-difference Jacobian (step 1e-6 of \|x\|, at least 1e-7 km/s), a step halving when the residual grows, at most 8 iterations. Converged at a residual under **1 mm/s**. The position residual is reported too (it is second order for a centred burn). A failure returns "Match impulsive didn't converge: the burn is too long for its orbit (residual 12 m/s)". The result sets `node.dv` and `node.matched = { dv: target }`. |
-| S11-19 | The matched target | `ManeuverNode.matched?: { dv: LocalDv }`. Set by Match impulsive and by the planning tools; kept by a time edit or a snap (the editor then offers "Match again"); cleared by any hand edit of the Δv (fields, gizmo). The target is what Match again aims for, so repeated presses don't drift. |
-| S11-20 | Tools on apply | `applyTool` adds the tool's nodes in time order and corrects each in turn: node k is matched against the path with nodes 1…k−1 already corrected and node k impulsive with the tool's Δv. If a correction fails the whole apply is refused (all or none, as now) with its reason. `previewTool` does the same on a copy of the plan, so the draft drawn is the corrected, finite path. Tools still compute on impulsive paths internally (`pathWith` passes the tool's own nodes in `impulsive`). |
+| S11-18 | The tools' correction | Internal to `planning/` (no action, no button). `planning/finite.ts` `correctBurn`: for a proposed node k, find the Δv vector x (in the reference frame's local components) such that the finite burn's velocity at its end equals the velocity of the impulsive path (earlier nodes finite as flown, node k impulsive with the target Δv) at the same time. Newton on the 3-vector residual with a forward-difference Jacobian (step 1e-6 of \|x\|, at least 1e-7 km/s), a step halving when the residual grows, at most 8 iterations. Converged at a residual under **1 mm/s**. The position residual is reported too (it is second order for a centred burn). A failure makes the tool refuse: "This burn is too long for the tool to correct (12 m/s off)". The corrected Δv is what the tool proposes. |
+| S11-19 | Nodes are burns | `ManeuverNode` has no impulsive field: its `dv` is the burn's Δv (the rocket-equation Δv the engines deliver, along the fixed direction), and its `t` the burn's centre. A node added by a tool is indistinguishable from one placed by hand; editing it later (fields, gizmo, snap) just edits the burn, and nothing re-corrects it. |
+| S11-20 | Tools: live correction and Apply | `previewTool` runs the tool, then corrects its nodes in time order: node k is corrected against the path with nodes 1…k−1 already corrected and node k impulsive with the tool's Δv. The draft drawn is the corrected, finite path. Because the panel recomputes as fields change, the correction is live (a few dozen short integrations per node, well under a frame for chemical burns; the porkchop grid itself stays impulsive and only the picked cell is corrected). `applyTool` adds exactly the previewed, corrected nodes, all or none, as now. Tools still solve on impulsive paths internally (`pathWith` passes the tool's own nodes in `impulsive`). |
 | S11-21 | "Now" in the tools | A tool's `{ after: s }` timing (and "As soon as possible" in the fields) now means the **burn** starts that long after the plan start: the node's time is pushed later by half its burn. Tools that pick a time (apsides, nodes, closest approaches, windows) keep it as the node's time, and are refused under S11-13 if the burn would then start in the past. |
-| S11-22 | Δv lost | `finiteLoss(world, shipId, nodeId)` in `planning/finite.ts`: \|v_finite(tEnd) − v_impulsive(tEnd)\| for the node as it is (against its `matched` target when set, else its own Δv), with the position difference. Computed on demand for the selected node, memoised by trajectory version. |
+| S11-22 | The tool panel | Each proposed node's rows in the inline tool panel (`ui/planner/`) gain **burn start**, **end** and **duration**, and the **finite correction**: the corrected burn's Δv and how much it differs from the tool's impulsive solution ("Burn 3.182 km/s · +32 m/s for gravity loss · 21 min 40 s"). A tool whose burns overlap or start in the past (S11-13) shows the refusal in the panel, as other refusals do. Readouts come from `ToolResult.burns` (S11-20), not from a separate computation. |
 
 ### Interface, content and tests
 
@@ -67,10 +67,10 @@ The user's answers, asked before the plan was written:
 | ------ | ----- | -------- |
 | S11-23 | Map | Thrust segments are drawn from their samples as a **screen-space ribbon** (`render/thrustRibbon.ts`: a quad strip expanded in the vertex shader, 3 px, the ship colour at full brightness with additive glow, logdepthbuf), with the dashed planned style after the first node (decision 124) as alternating gaps. The node glyph stays at `node.t`; small ticks across the path mark the burn's start and end. The gizmo sits on the drawn path at `node.t`, shows the reference frame (S11-3) and is sized from the path after the burn. No ghost node and no Pe/Ap markers on a thrust segment (clicking one adds nothing). Framing, path picking, encounter ghosts, approach markers and trajectory markers handle the new kind; the ship marker rides the thrust segment (`segmentStateAt`). |
 | S11-24 | Timeline | A burn is a **bar** on the strip from its start to its end under its ◆, at least the glyph's width. Upcoming kinds: `'node'` becomes `'burn-start'` and `'burn-end'`, both with `nodeId` and `nodeT`; a disabled node is listed as a `'burn-start'` with `enabled: false` at `node.t`. Labels: "Burn start · node 2 · 4 min", "Burn end · node 2". |
-| S11-25 | Node editor and inspector | The editor gains burn **start**, **end** and **duration** (preview-aware), "Starts late" when flagged, **Δv lost** (S11-22) with the position miss, **Match impulsive** / **Match again** (disabled while running, with the reason as a tooltip), and "Matched to 3.150 km/s impulsive" when `matched` is set. "Long burn" stays. While running: a progress bar, Δv left in the burn, and **Stop burn**. The ship inspector reads mass and propellant during a burn from the segment (`m(t)`, stock less `ṁ·(t − tStart)`), live and in preview. The Fleets row shows a 🔥 status icon and "Burning" while a burn runs. |
+| S11-25 | Node editor and inspector | The editor gains burn **start**, **end** and **duration** (preview-aware), and "Starts late" when flagged; the Δv fields and the gizmo edit the burn itself. "Long burn" stays. While running: a progress bar, Δv left in the burn, and **Stop burn**. The ship inspector reads mass and propellant during a burn from the segment (`m(t)`, stock less `ṁ·(t − tStart)`), live and in preview. The Fleets row shows a 🔥 status icon and "Burning" while a burn runs. |
 | S11-26 | Content and sandbox | A new design **Heavy Tanker** (`'heavy-tanker'`): the Starship backbone, **one `raptor-3-vac`**, the Starship tanks full and no payload (about 1 690 t wet, 1.6 m/s² at ignition, ṁ ≈ 724 kg/s), so a 3 km/s burn lasts about 22 min and a full-tank burn about 37 min. A spawn preset uses it. No new content types. The lunar flight test, `gen/lunarMission.ts` (`SMOKE_TLI` rescanned for finite burns), and the smoke tests move to finite burns. |
-| S11-27 | Stretch: impulsive ghost | While a node is selected (and during a gizmo drag), the impulsive path of that node is drawn faintly from the burn's start to the next segment end, to show the gravity loss. Built only if the rest is done; otherwise noted in `notes/todos.md`. |
-| S11-28 | Saves | `SAVE_VERSION = 2`: `ManeuverNode` loses `execution` and gains `matched?`; `Ship` gains `burn`. The kitchen-sink world gains a ship mid-burn (after an SOI change during the burn) and a matched node; `save.schema.json` is updated; saves from version 1 are refused as before (decision 417). |
+| S11-27 | (Removed) | The first draft's impulsive ghost path is dropped with S11-19. |
+| S11-28 | Saves | `SAVE_VERSION = 2`: `ManeuverNode` loses `execution`; `Ship` gains `burn`. The kitchen-sink world gains a ship mid-burn (after an SOI change during the burn); `save.schema.json` is updated; saves from version 1 are refused as before (decision 417). |
 
 ## Files to create and change
 
@@ -80,28 +80,28 @@ The user's answers, asked before the plan was written:
 - `src/orbital/integrate.test.ts`: order and tolerance checks, events, determinism.
 - `src/sim/burn.ts`: `ActiveBurn`, `BurnPlan`, `burnWindow`, `burnDirection`, `integrateBurn` (the thrust segments of one burn from a start state), `massAt`, `propellantAt`, `stopBurn`.
 - `src/sim/burn.test.ts`, `src/sim/thrustTrajectory.test.ts` (trajectories through burns: SOI crossing, impact, late starts, running burns), `src/sim/burnExecution.test.ts` (events, stop burn, reload mid-burn).
-- `src/planning/finite.ts`: `matchImpulsive`, `matchPlannedNodes`, `finiteLoss`; `src/planning/finite.test.ts`.
+- `src/planning/finite.ts`: `correctBurn`, `correctPlannedNodes` (internal to the planning tools); `src/planning/finite.test.ts`.
 - `src/game/finiteBurns.done.test.ts` (the "done when", with `game/lunarFlight.test.ts` moved to finite burns).
 - `src/render/thrustRibbon.ts` (+ test for the vertex layout and dashes), `src/render/burnTicks.ts` (start and end ticks, + test).
-- `src/ui/panels/BurnSection.tsx` (inside the node editor: timing, Δv lost, Match, Stop burn; + test).
-- `test/smoke/burns.mjs`: the tanker's long burn, Match impulsive, a burn across the Moon's SOI, Stop burn, the strip's bar.
+- `src/ui/panels/BurnSection.tsx` (inside the node editor: burn start, end and duration, Starts late, progress and Stop burn while running; + test).
+- `test/smoke/burns.mjs`: the tanker's long burn, a tool's live correction and burn times in the panel, a burn across the Moon's SOI, Stop burn, the strip's bar.
 
 **Change:**
 
 - `sim/trajectory.ts`: `ThrustSegment`, `Segment` union, `SegmentEnd` split into `ConicEnd` and `ThrustEnd`, `segmentStateAt`, `transitionState`, `computeTrajectory` (propulsion and `impulsive` options, burns, the running burn), `trajectoryKey`.
-- `sim/maneuver.ts`: `ManeuverNode` (no `execution`, `matched?`), `planBudget` (burn start and end per node from the trajectory, `late`), `budgetAt` (partial burns), `nodeDvVector` reused for the direction.
+- `sim/maneuver.ts`: `ManeuverNode` (no `execution`), `planBudget` (burn start and end per node from the trajectory, `late`), `budgetAt` (partial burns), `nodeDvVector` reused for the direction.
 - `sim/ship.ts`: `Ship.burn`; `shipStateAt` reads the trajectory (the notes' exception).
 - `sim/events.ts`: `'burn-start'` and `'burn-end'` ship events and handlers; `soi-change` and `impact` on thrust segments; `refreshShipDerived` passes the propulsion.
 - `sim/stack.ts`: `isBurning`; dock, undock refuse while burning; `stackStats` gives `ṁ` and thrust.
 - `sim/proximity.ts`: track windows of thrust segments (sampled through `segmentStateAt`); armed docks inside a burn skipped.
 - `sim/upcoming.ts`, `sim/alarms.ts`, `sim/shipStatus.ts`, `sim/clock.ts` (labels only), `sim/world.ts` (nothing expected beyond types).
-- `planning/context.ts` (`pathWith` with `impulsive`), `planning/path.ts` (`burnTime` and `{ after }` timing, S11-21), `planning/tools.ts`, and every tool that reads `seg.r0`/`v0` (`transfer.ts`, `lambertTransfer.ts`, `porkchop.ts`, `basic.ts`, `plane.ts`, `rendezvous.ts`): they narrow to conics, or read states with `segmentStateAt`.
-- `game/actions.ts`: the rules (S11-13), `stopBurn`, `matchNode`, `applyTool` and `previewTool` correcting (S11-20), `editNode` clearing `matched`; `game/save.ts` (`SAVE_VERSION`), `save.schema.json`, `saveKit.ts`.
+- `planning/context.ts` (`pathWith` with `impulsive`), `planning/path.ts` (`burnTime` and `{ after }` timing, S11-21), `planning/types.ts` (`ToolResult.burns`), `planning/tools.ts` (`runTool` corrects, S11-20), and every tool that reads `seg.r0`/`v0` (`transfer.ts`, `lambertTransfer.ts`, `porkchop.ts`, `basic.ts`, `plane.ts`, `rendezvous.ts`): they narrow to conics, or read states with `segmentStateAt`.
+- `game/actions.ts`: the rules (S11-13), `stopBurn`, `applyTool` adding the corrected nodes (S11-20); `game/save.ts` (`SAVE_VERSION`), `save.schema.json`, `saveKit.ts`.
 - `content/designs.ts` (Heavy Tanker), `gen/sandboxShips.ts` (preset), `gen/lunarMission.ts` (`tliNode` without `execution`, the rescanned constants).
 - `render/trajectoryGeometry.ts`, `layers/TrajectoryLayer.ts`, `nodeMarkers.ts`, `NodeGizmo.ts` and `nodeGizmoMath.ts`, `pathPicking.ts`, `camera/framing.ts`, `encounterGhosts.ts`, `approachMarkers.ts`, `trajectoryMarkers.ts`, `overlays/trajectoryMarkerLayout.ts`, `layers/DraftLayer.ts`, `mapFrame.ts`, `debugHandle.ts` (`burn(id)` probe).
-- `ui/panels/NodeEditor.tsx`, `planDetails.ts`, `PlanSection.tsx`, `shipDetails.ts`, `ShipInspector.tsx`; `ui/timeline/TimelineStrip.tsx`, `stripLayout.ts`, `eventText.ts`, `warpTo.ts`; `ui/fleet/` (the burning icon); `ui/layout/DropOnMenu.tsx`; `ui/alarms/alarmText.ts`; `ui/layout/ContextMenu.tsx` items (Stop burn); `ui/keymap.ts` (Delete on a running node stops it).
+- `ui/panels/NodeEditor.tsx`, `planDetails.ts`, `PlanSection.tsx`, `shipDetails.ts`, `ShipInspector.tsx`; `ui/timeline/TimelineStrip.tsx`, `stripLayout.ts`, `eventText.ts`, `warpTo.ts`; `ui/fleet/` (the burning icon); `ui/layout/DropOnMenu.tsx`; `ui/alarms/alarmText.ts`; `ui/layout/ContextMenu.tsx` items (Stop burn); `ui/keymap.ts` (Delete on a running node stops it); `ui/planner/` (the tool panel's burn rows, S11-22).
 - `package.json`: `smoke` gains `burns.mjs`. Existing smoke scripts (`maneuvers.mjs`, `planning.mjs`, `transfers.mjs`, `rendezvous.mjs`, `timeline.mjs`, `saves.mjs`) and `constants.test.ts` updated for burn windows.
-- Docs: `architecture.md` (Trajectories: the segment union, thrust segments as built, the plan representation without `execution`, caching; Clock and event queue: the burn events; source layout), `features.md` (maneuver nodes are flown as finite burns; Match impulsive), `interface.md` (the node editor, the toggle removed, the map's burn ribbon, the strip's bars), `decisions.md` (open question 13 answered; the S11 decisions), `guides/` (`orbital.md`, `sim.md`, `planning.md`, `render.md`, `ui.md`), `milestones.md`, `milestone-1-sprints.md`, `notes/milestone-1-review.md` (milestone closed), `CLAUDE.md` (status).
+- Docs: `architecture.md` (Trajectories: the segment union, thrust segments as built, the plan representation without `execution`, caching; Clock and event queue: the burn events; source layout), `features.md` (maneuver nodes are finite burns; the tools correct their proposals), `interface.md` (the node editor, the toggle removed, the map's burn ribbon, the strip's bars), `decisions.md` (open question 13 answered; the S11 decisions), `guides/` (`orbital.md`, `sim.md`, `planning.md`, `render.md`, `ui.md`), `milestones.md`, `milestone-1-sprints.md`, `notes/milestone-1-review.md` (milestone closed), `CLAUDE.md` (status).
 
 ## Interfaces and data models
 
@@ -268,8 +268,6 @@ export interface ManeuverNode {
   t: number;
   enabled: boolean;
   dv: LocalDv;
-  /** The impulsive Δv this node was matched to (S11-19). */
-  matched?: { dv: LocalDv };
 }
 
 export interface NodeBudget {
@@ -291,32 +289,45 @@ export type ShipEvent =
 ### `planning/finite.ts`
 
 ```ts
-export interface MatchResult {
+export interface Correction {
+  /** The corrected burn's Δv (what the tool proposes) and the tool's impulsive Δv. */
   dv: LocalDv;
-  /** km/s and km at the burn's end. */
+  impulsiveDv: LocalDv;
+  /** km/s and km at the burn's end, after correction. */
   residual: { dv: number; dr: number };
   iterations: number;
 }
 
-/** Corrects node `nodeId` of `plan` to reproduce `target` impulsively (S11-18). */
-export function matchImpulsive(
-  sys: BodySystem, start: OrbitState, plan: readonly ManeuverNode[], nodeId: NodeId,
+/** Corrects proposed node `k` so its finite burn reproduces `target` applied impulsively (S11-18). */
+export function correctBurn(
+  sys: BodySystem, start: OrbitState, plan: readonly ManeuverNode[], k: NodeId,
   target: LocalDv, opts: { propulsion: Propulsion; dvAvailable: number; burn?: ActiveBurn | null },
-): { ok: true; value: MatchResult } | { ok: false; error: string };
+): { ok: true; value: Correction } | { ok: false; error: string };
 
-/** The tool's nodes, matched in time order after the ship's plan (S11-20). */
-export function matchPlannedNodes(world: World, shipId: ShipId, nodes: readonly PlannedNode[]):
-  { ok: true; nodes: (PlannedNode & { matched: LocalDv })[] } | { ok: false; error: string };
+/** The tool's nodes, corrected in time order after the ship's plan (S11-20). */
+export function correctPlannedNodes(world: World, shipId: ShipId, nodes: readonly PlannedNode[]):
+  { ok: true; nodes: PlannedNode[]; burns: PlannedBurn[] } | { ok: false; error: string };
+```
 
-/** S11-22. */
-export function finiteLoss(world: World, shipId: ShipId, nodeId: NodeId):
-  { dv: number; dr: number } | null;
+### `planning/types.ts` (additions)
+
+```ts
+/** What the tool panel shows per proposed node (S11-22). */
+export interface PlannedBurn {
+  tStart: number;
+  tEnd: number;
+  duration: number;
+  /** km/s: |corrected Δv|, and |corrected| − |impulsive|. */
+  dv: number;
+  correction: number;
+}
+
+// ToolResult (ok) gains `burns: PlannedBurn[]`, parallel to `nodes`, whose Δv is the corrected one.
 ```
 
 ### `game/actions.ts` (additions)
 
 ```ts
-export function matchNode(world: World, shipId: ShipId, nodeId: NodeId): ActionResult<MatchResult>;
 export function stopBurn(world: World, shipId: ShipId): ActionResult;
 /** Why a node can't take this edit (S11-13), from a trial trajectory; null if it can. */
 export function burnRefusal(world: World, shipId: ShipId, plan: readonly ManeuverNode[]): string | null;
@@ -346,15 +357,15 @@ export function burnRefusal(world: World, shipId: ShipId, plan: readonly Maneuve
 
 ### `planning/finite.test.ts`
 
-15. **"Match impulsive" brings a 30-minute tanker burn's result to within 1 m/s of the impulsive one** (the "done when"; in practice under 1 mm/s), and reports the position residual.
-16. Match again after a time edit keeps `matched` and converges to the same target; a hand Δv edit clears it.
-17. A burn too long for its orbit (an hour-long burn in LEO) fails with the "didn't converge" reason.
-18. Each planning tool (Change Pe, Circularise, Hohmann with capture, Intercept, Match velocity) applied to the tanker gives nodes whose finite paths reach the tool's goal within the tool's own tolerance; the preview equals the applied plan.
+15. **`correctBurn` brings a 30-minute tanker burn's result to within 1 m/s of the impulsive one** (the "done when", reworded; in practice under 1 mm/s), and reports the position residual.
+16. A node added by a tool carries no trace of the correction: editing its Δv afterwards changes only the burn, and the plan saves like a hand-placed node.
+17. A burn too long for its orbit (an hour-long burn in LEO) makes the tool refuse with the "too long to correct" reason.
+18. Each planning tool (Change Pe, Circularise, Hohmann with capture, Intercept, Match velocity) applied to the tanker gives nodes whose finite paths reach the tool's goal within the tool's own tolerance; the preview equals the applied plan, and `ToolResult.burns` gives each burn's times and correction.
 
 ### `game/finiteBurns.done.test.ts` (the "done when")
 
 19. **The lunar flight** (`lunarFlight.test.ts` moved here): a hand-flown TLI and LOI on Starship, executed as finite burns, give the predicted lunar orbit's Pe and Ap within **1 km** (sprint 4's tolerance), and Δv left equals the budget's.
-20. The same flight with the Heavy Tanker after Match impulsive on both nodes still reaches the Moon and a closed lunar orbit.
+20. The same flight with the Heavy Tanker, its nodes placed by tools (the scanned TLI, then Circularise at the lunar Pe), reaches the Moon and a closed lunar orbit as the tool panel promised.
 21. Disabling a node mid-burn (Stop burn) leaves the right propellant (test 12, through the action).
 
 ### Other tests
@@ -362,7 +373,7 @@ export function burnRefusal(world: World, shipId: ShipId, plan: readonly Maneuve
 22. `save.schema.test.ts` and `reload.done.test.ts` with the kitchen sink's mid-burn ship; the stress scene's reload still identical.
 23. `upcoming.test.ts`: burn-start and burn-end; `warpTo.test.ts`: stops 60 s before the burn's start; `alarms.test.ts`: lead from the burn's start.
 24. Render: `trajectoryGeometry`, `thrustRibbon` (vertex layout, dashes after the first node), `burnTicks`, `nodeGizmoMath` (sized from the path after the burn), `pathPicking` (no ghost on thrust), `framing`, `encounterGhosts`.
-25. UI: `NodeEditor` and `BurnSection` (timing, Δv lost, Match disabled while running, Stop burn), `TimelineStrip` (the bar's extent and minimum width), Fleets row icon.
+25. UI: `NodeEditor` and `BurnSection` (timing, Starts late, Stop burn while running), the tool panel's burn rows (times, correction, refusals), `TimelineStrip` (the bar's extent and minimum width), Fleets row icon.
 26. `npm run perf`: the stress scene's budgets still hold with every node a burn (a node edit's median ≤ 4 ms, `rebuildDerived` ≤ 1.5 s).
 27. `test/smoke/burns.mjs` and the moved smoke scripts.
 
@@ -372,9 +383,9 @@ export function burnRefusal(world: World, shipId: ShipId, plan: readonly Maneuve
 - A hand-flown TLI and LOI executed as finite burns give the predicted lunar orbit within 1 km (test 19).
 - A burn that crosses an SOI boundary continues in the new frame (test 8).
 - Stopping a node mid-burn stops thrust at that moment with the right propellant left (tests 12, 21).
-- "Match impulsive" brings a 30-minute burn's result to within 1 m/s of the impulsive one (test 15), and the planning tools apply corrected nodes (test 18).
+- The planning tools' correction brings a 30-minute burn's result to within 1 m/s of the impulsive solution (test 15); the tool panel shows burn times and the correction live, and Apply adds the corrected burns as ordinary nodes (test 18).
 - An integrated burn evaluated between samples agrees with re-integration to 1 m (test 4).
-- The map draws burns as ribbons with start and end ticks, the strip as bars, and the editor shows burn timing, Δv lost and Match impulsive (smoke `burns.mjs`).
+- The map draws burns as ribbons with start and end ticks, the strip as bars, and the editor shows and edits the real burn with its timing; nodes and the editor carry no impulsive notion (smoke `burns.mjs`).
 - Saves round-trip mid-burn (test 13, 22); the stress budgets hold (test 26).
 - The docs, the decision log (open question 13 answered) and `CLAUDE.md` reflect what was built; the milestone review records milestone 1 as closed.
 - `npm test`, `npm run lint`, `npm run build`, `npm run format:check`, `npm run perf` and `npm run smoke` pass.
@@ -385,16 +396,16 @@ export function burnRefusal(world: World, shipId: ShipId, plan: readonly Maneuve
 2. **Thrust segments in the trajectory** (S11-1 to S11-4, S11-7, S11-9, S11-11, S11-12): `sim/burn.ts`, `computeTrajectory`, `segmentStateAt`, the key, `planBudget`. Remove `execution`. Fix every compiler error from the union by narrowing; the map draws thrust segments as a plain polyline for now. Tests 6–10.
 3. **Execution and rules** (S11-5, S11-6, S11-13 to S11-17): the events, `ship.burn`, Stop burn, the action rules, docking refusals, upcoming events, warp-to and alarms. Move the lunar flight test and the other node tests to burns (expected numbers change once). Tests 11–14, 19, 21, 23.
 4. **Saves** (S11-28): the version, the schema, the kitchen sink, the reload test mid-burn (tests 13, 22).
-5. **Planning** (S11-18 to S11-22): `planning/finite.ts`, `matchNode`, the tools correcting on apply and in preview, `{ after }` timing. Tests 15–18, 20.
+5. **Planning** (S11-18 to S11-22): `planning/finite.ts`, the tools correcting in preview and applying the corrected nodes, `ToolResult.burns` and the panel's burn rows, `{ after }` timing. Tests 15–18, 20.
 6. **Map** (S11-23): the ribbon, ticks, gizmo, picking, framing, ghosts, markers.
 7. **Timeline, editor and inspector** (S11-24, S11-25), the Fleets icon, the content and preset (S11-26).
 8. **Smoke and performance**: `burns.mjs`, the moved scripts, `npm run perf`.
-9. **Stretch** (S11-27), then **milestone close**: the docs, the decision log, the guides, the review note and `CLAUDE.md`.
+9. **Milestone close**: the docs, the decision log, the guides, the review note and `CLAUDE.md`.
 
 ## Risks
 
 - **Test churn.** Every test and smoke script that executes a node changes its expected numbers. Step 3 moves them all at once, and `SMOKE_TLI` is rescanned (the constants test keeps it honest). Expect the lunar periapsis to move by a few km for Starship's 4-minute TLI.
-- **Planning tools on finite paths.** Tools that chain nodes (Hohmann with capture, Lambert with capture, bi-elliptic) are matched one node at a time; a capture computed on the impulsive departure path may need its time nudged once the departure is finite. If a tool's goal drifts beyond its tolerance, the tool re-solves its later nodes on the matched path (one extra pass), noted in the implementation notes.
+- **Planning tools on finite paths.** Tools that chain nodes (Hohmann with capture, Lambert with capture, bi-elliptic) are corrected one node at a time; a capture computed on the impulsive departure path may need its time nudged once the departure is finite. If a tool's goal drifts beyond its tolerance, the tool re-solves its later nodes on the matched path (one extra pass), noted in the implementation notes.
 - **The SOI-entry bound during a burn** can force tiny steps when a burn passes close to a moon's SOI. The step floor (S11-9) keeps the count bounded; `maxSteps` throws on a bug, not a game state.
 - **Determinism.** The integrator must give the same numbers after a reload. A running burn reads only frozen numbers (S11-6), and the reload test runs mid-burn (test 13).
 - **Ribbon rendering** is the first non-1 px line in the map. If the vertex-expanded ribbon fights the log depth buffer or the dash shader, fall back to three parallel 1 px lines offset in screen space for this sprint.
