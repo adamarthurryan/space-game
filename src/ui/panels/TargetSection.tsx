@@ -7,7 +7,8 @@ import { useSimTime, useWorld } from '../../store/useWorld';
 import { targetChoice } from '../targeting';
 import styles from './BodyInspector.module.css';
 import { FRAME_PAIR_RANGE, targetDetails } from './targetDetails';
-import { SectionHeading } from './PreviewChip';
+import { Section } from '../layout/Section';
+import { withUnits } from '../layout/Readout';
 import { useFormat } from '../useFormat';
 
 /**
@@ -41,8 +42,13 @@ export function TargetSection({
   const { select, focusOn } = useView.getState();
   const [error, setError] = useState<string | null>(null);
   return (
-    <>
-      <SectionHeading title="Target" previewT={previewing && ref ? t : null} now={now} />
+    <Section
+      id="ship.target"
+      title="Target"
+      defaultOpen
+      previewT={previewing && ref ? t : null}
+      now={now}
+    >
       {!ref || !d ? (
         <p className={styles['empty']}>
           No target
@@ -51,10 +57,7 @@ export function TargetSection({
           )}
         </p>
       ) : (
-        <dl
-          className={`${styles['list']}${previewing ? ` ${styles['previewed']}` : ''}`}
-          aria-label="Target"
-        >
+        <dl className={`${styles['list']}${previewing ? ` ${styles['previewed']}` : ''}`}>
           <dt>Target</dt>
           <dd>
             <button
@@ -80,42 +83,42 @@ export function TargetSection({
           {d.unavailable ? (
             <>
               <dt>Distance</dt>
-              <dd>{d.unavailable}</dd>
+              <dd>{withUnits(d.unavailable)}</dd>
             </>
           ) : (
             <>
               <dt>Distance</dt>
-              <dd>{d.distance}</dd>
+              <dd>{withUnits(d.distance)}</dd>
               {d.altitude !== undefined && (
                 <>
                   <dt>Altitude</dt>
-                  <dd>{d.altitude}</dd>
+                  <dd>{withUnits(d.altitude)}</dd>
                 </>
               )}
               <dt>Relative speed</dt>
-              <dd>{d.speed}</dd>
+              <dd>{withUnits(d.speed)}</dd>
               {d.phase !== undefined && (
                 <>
                   <dt>Phase angle</dt>
-                  <dd>{d.phase}</dd>
+                  <dd>{withUnits(d.phase)}</dd>
                 </>
               )}
             </>
           )}
           {d.next && (
             <>
-              <dt>Next approach</dt>
-              <dd data-approach="next">
-                {d.next.text}
+              <dt className={styles['wideLabel']}>Next approach</dt>
+              <dd className={styles['wide']} data-approach="next">
+                {withUnits(d.next.text)}
                 {d.next.rendezvous && <span className={styles['ok']}> · ✓ Rendezvous</span>}
               </dd>
             </>
           )}
           {d.closest && (
             <>
-              <dt>Closest approach</dt>
-              <dd data-approach="closest">
-                {d.closest.text}
+              <dt className={styles['wideLabel']}>Closest approach</dt>
+              <dd className={styles['wide']} data-approach="closest">
+                {withUnits(d.closest.text)}
                 {d.closest.rendezvous && <span className={styles['ok']}> · ✓ Rendezvous</span>}
               </dd>
             </>
@@ -170,7 +173,7 @@ export function TargetSection({
           {error}
         </p>
       )}
-    </>
+    </Section>
   );
 }
 

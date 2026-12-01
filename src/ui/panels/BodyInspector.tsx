@@ -7,7 +7,8 @@ import { useFormat } from '../useFormat';
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
 import { DockWithButton, TargetButton } from './TargetSection';
-import { SectionHeading } from './PreviewChip';
+import { Section } from '../layout/Section';
+import { Rows } from './Rows';
 import { useInspectorTime } from './useInspectorTime';
 
 /** Bodies whose orbit comes from the asteroid sample (S8-22). */
@@ -21,20 +22,10 @@ const CLASS_NAME: Record<BodyClass, string> = {
   asteroid: 'Asteroid',
 };
 
-function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boolean }) {
-  return (
-    <dl className={`${styles['list']}${previewed ? ` ${styles['previewed']}` : ''}`}>
-      {rows.map(([k, v]) => (
-        <div key={k} style={{ display: 'contents' }}>
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** The selected body's physical data, orbit and SOI (S2-18), updated at 10 Hz. */
+/**
+ * The selected body's physical data, orbit and SOI (S2-18), updated at 10 Hz, as collapsible
+ * sections (S10-27), all open by default, under a header with Focus, Target and Dock with.
+ */
 export function BodyInspector() {
   const selected = useView((s) => s.selected);
   const system = useWorld((s) => s.world.system);
@@ -101,23 +92,40 @@ export function BodyInspector() {
         {CLASS_NAME[body.class]}
         {body.major ? '' : ' · minor'}
       </p>
-      <TargetButton target={{ kind: 'body', id: body.id }} />
-      {!body.major && <DockWithButton target={{ kind: 'body', id: body.id }} />}
-      <h4 className={styles['section']}>Physical</h4>
-      <Rows rows={physical} />
+      <div className={styles['header']}>
+        <button
+          type="button"
+          className={styles['action']}
+          title="Centre the map on this body (F)"
+          onClick={() => useView.getState().focusOn({ kind: 'body', id: body.id })}
+        >
+          Focus
+        </button>
+        <TargetButton target={{ kind: 'body', id: body.id }} />
+        {!body.major && <DockWithButton target={{ kind: 'body', id: body.id }} />}
+      </div>
+      <Section id="body.physical" title="Physical" defaultOpen>
+        <Rows rows={physical} />
+      </Section>
       {orbit && (
-        <>
-          <SectionHeading title="Orbit" previewT={previewing ? t : null} now={now} />
+        <Section
+          id="body.orbit"
+          title="Orbit"
+          defaultOpen
+          previewT={previewing ? t : null}
+          now={now}
+        >
           <Rows rows={orbit} previewed={previewing} />
           {SBDB_IDS.has(body.id) && (
             <p className={styles['hint']}>
               JPL SBDB osculating elements, propagated as a two-body orbit
             </p>
           )}
-        </>
+        </Section>
       )}
-      <h4 className={styles['section']}>Sphere of influence</h4>
-      <Rows rows={[['SOI radius', soi]]} />
+      <Section id="body.soi" title="Sphere of influence" defaultOpen>
+        <Rows rows={[['SOI radius', soi]]} />
+      </Section>
     </section>
   );
 }

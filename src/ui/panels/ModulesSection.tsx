@@ -2,6 +2,8 @@ import { registry } from '../../content/registry';
 import type { Ship, ShipStats } from '../../sim/ship';
 import styles from './BodyInspector.module.css';
 import { useFormat } from '../useFormat';
+import { SubHeading } from '../layout/Section';
+import { withUnits } from '../layout/Readout';
 
 /** A used-of-limit bar: "1800.6 t / 5000 t" (S10-23: in the mass unit setting). */
 function Bar({
@@ -29,7 +31,7 @@ function Bar({
       >
         <span className={styles['barFill']} style={{ width: `${f * 100}%` }} />
       </span>
-      <span className={styles['barText']}>{text}</span>
+      <span className={styles['barText']}>{withUnits(text)}</span>
     </div>
   );
 }
@@ -43,17 +45,17 @@ export function ModulesSection({ ship, stats }: { ship: Ship; stats: ShipStats }
   const tonnes = useFormat().shipMass;
   return (
     <>
-      <h4 className={styles['section']}>Modules</h4>
+      <SubHeading title="Modules" />
       <dl className={styles['list']} aria-label="Modules">
         <dt>{backbone?.name ?? ship.backboneId}</dt>
-        <dd>{tonnes(backbone?.mass ?? 0)}</dd>
+        <dd>{withUnits(tonnes(backbone?.mass ?? 0))}</dd>
         {ship.modules.map((m) => {
           const def = registry.byId(m.moduleId);
           const label = `${m.count} × ${def?.name ?? m.moduleId}`;
           return (
             <div key={m.moduleId} style={{ display: 'contents' }}>
               <dt>{label}</dt>
-              <dd>{tonnes((def?.mass ?? 0) * m.count)}</dd>
+              <dd>{withUnits(tonnes((def?.mass ?? 0) * m.count))}</dd>
             </div>
           );
         })}

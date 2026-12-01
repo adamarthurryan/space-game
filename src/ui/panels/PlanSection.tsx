@@ -10,6 +10,8 @@ import { parseDuration } from '../parse';
 import { NodeEditor } from './NodeEditor';
 import { openContextMenuAt } from '../layout/contextItems';
 import styles from './Plan.module.css';
+import { Section } from '../layout/Section';
+import { withUnits } from '../layout/Readout';
 import { planDetails } from './planDetails';
 import { PlanMenu } from '../planner/PlanMenu';
 import { ToolPanel } from '../planner/ToolPanel';
@@ -54,6 +56,18 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
     if (addOpenSeq !== 0) useView.getState().takeAddNodeRequest(shipId);
   }, [addOpenSeq, shipId]);
   const expandedId = selected?.kind === 'node' && selected.shipId === shipId ? selected.id : null;
+  const toolName = useView((s) =>
+    s.toolDraft?.shipId === shipId ? s.toolDraft.params.tool : null,
+  );
+  // A selected node, an open tool or N's Add node ▾ opens the section (S10-27).
+  const reveal =
+    [
+      addOpenSeq ? `add:${addOpenSeq}` : '',
+      expandedId ? `node:${expandedId}` : '',
+      toolName ? `tool:${toolName}` : '',
+    ]
+      .filter(Boolean)
+      .join('|') || null;
   useEffect(() => {
     if (expandedId) expandedRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [expandedId]);
@@ -62,12 +76,11 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
   if (!isFlying(ship)) {
     // A docked member or an anchored root has no plan of its own (S9-22).
     return (
-      <section aria-label="Plan">
-        <h4 className={styles['section']}>Plan</h4>
+      <Section id="ship.plan" title="Plan" defaultOpen>
         <p className={styles['dim']} role="note">
           {dockedPlanText(world, ship)}
         </p>
-      </section>
+      </Section>
     );
   }
   const d = planDetails(world, shipId, now);
@@ -95,11 +108,14 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
   };
 
   return (
-    <section aria-label="Plan">
-      <div className={styles['header']}>
-        <h4 className={styles['section']}>Plan</h4>
-        {!readOnly && <PlanMenu shipId={shipId} />}
-      </div>
+    <Section
+      id="ship.plan"
+      title="Plan"
+      defaultOpen
+      reveal={reveal}
+      badge={{ count: d.nodes.length, warning: d.overBudget ? 'Plan over budget' : null }}
+      actions={!readOnly && <PlanMenu shipId={shipId} />}
+    >
       {!readOnly && <ToolPanel shipId={shipId} />}
       {readOnly && (
         <p className={styles['dim']} role="note">
@@ -135,9 +151,11 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
                   }
                 >
                   <span>◆ Node {i + 1}</span>
-                  <span className={styles['mono']}>in {formatCountdown(n.countdown)}</span>
+                  <span className={styles['mono']}>
+                    {withUnits(`in ${formatCountdown(n.countdown)}`)}
+                  </span>
                   <span className={`${styles['mono']} ${n.overBudget ? styles['danger'] : ''}`}>
-                    {f.dv(n.dvRequested)}
+                    {withUnits(f.dv(n.dvRequested))}
                   </span>
                   {(!n.enabled || !n.reached) && (
                     <span className={styles['dim']}>{!n.enabled ? 'disabled' : 'not reached'}</span>
@@ -151,11 +169,10 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
       )}
       <dl className={styles['list']}>
         <dt>Δv planned</dt>
-        <dd>{f.dv(d.dvPlanned)}</dd>
+        <dd>{withUnits(f.dv(d.dvPlanned))}</dd>
         <dt>Δv left after plan</dt>
         <dd className={d.overBudget ? styles['danger'] : ''} aria-label="Δv left after plan">
-          {d.overBudget ? '−' : ''}
-          {f.dv(Math.abs(d.dvLeft))}
+          {withUnits(`${d.overBudget ? '−' : ''}${f.dv(Math.abs(d.dvLeft))}`)}
         </dd>
       </dl>
       <Popover
@@ -222,6 +239,6 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
           {error}
         </p>
       )}
-    </section>
+    </Section>
   );
 }

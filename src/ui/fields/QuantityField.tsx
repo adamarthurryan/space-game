@@ -17,6 +17,8 @@ export interface QuantityFieldProps {
   /** Shown when the typed text can't be read. */
   invalidText?: string;
   disabled?: boolean | undefined;
+  /** Why it is disabled, as the field's tooltip (S10-28). */
+  disabledReason?: string | undefined;
 }
 
 /**
@@ -84,6 +86,7 @@ export function QuantityField(p: QuantityFieldProps) {
           className={styles['input']}
           value={shown}
           disabled={p.disabled}
+          title={p.disabled ? p.disabledReason : undefined}
           aria-invalid={error ? true : undefined}
           onChange={(e) => {
             setText(e.target.value);

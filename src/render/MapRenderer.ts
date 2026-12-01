@@ -49,11 +49,11 @@ import {
   type ViewSnapshot,
 } from './stages';
 import { useSettings } from '../store/settings';
+import { MAP_BACKGROUND } from './bodyStyle';
 
 /** Fixed clip planes, km, with a logarithmic depth buffer (S2-5). */
 const NEAR = 1e-3;
 const FAR = 1e12;
-const BACKGROUND = '#05060a';
 /** The drawing buffer's pixel ratio is capped, as R3F's default was. */
 const MAX_PIXEL_RATIO = 2;
 
@@ -107,7 +107,7 @@ export class MapRenderer {
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     container.appendChild(canvas);
-    this.scene.background = new Color(BACKGROUND);
+    this.scene.background = new Color(MAP_BACKGROUND);
 
     this.cameraStage = new CameraStage(this.camera, frame);
     const trajectories = new TrajectoryLayer(this.scene);

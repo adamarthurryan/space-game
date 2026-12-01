@@ -46,7 +46,12 @@ export function SaveAsForm() {
         </p>
       )}
       <div className={styles['row']}>
-        <button type="submit" className={styles['item']} disabled={busy || !name.trim()}>
+        <button
+          type="submit"
+          className={styles['item']}
+          disabled={busy || !name.trim()}
+          title={busy ? 'Saving…' : !name.trim() ? 'Type a name for the save' : undefined}
+        >
           Save
         </button>
         <button type="button" className={styles['item']} onClick={() => setNaming(false)}>

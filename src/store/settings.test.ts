@@ -20,6 +20,7 @@ describe('settings (S10-22)', () => {
     expect(useSettings.getState().units).toEqual({ distance: 'AU', speed: 'auto', mass: 't' });
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toEqual({
       units: { distance: 'AU', speed: 'auto', mass: 't' },
+      sections: {},
     });
     expect(loadSettings().units).toEqual({ distance: 'AU', speed: 'auto', mass: 't' });
   });
@@ -52,5 +53,34 @@ describe('settings (S10-22)', () => {
     expect(loadSettings().units).toEqual(AUTO_UNITS);
     expect(() => useSettings.getState().setUnit('speed', 'm/s')).not.toThrow();
     expect(useSettings.getState().units.speed).toBe('m/s');
+  });
+
+  it("remembers the inspector's open sections, beside the units (S10-27)", () => {
+    useSettings.getState().setSectionOpen('ship.details', true);
+    useSettings.getState().setSectionOpen('ship.plan', false);
+    useSettings.getState().setUnit('mass', 'kg');
+    expect(useSettings.getState().sections).toEqual({ 'ship.details': true, 'ship.plan': false });
+    expect(loadSettings()).toEqual({
+      units: { distance: 'auto', speed: 'auto', mass: 'kg' },
+      sections: { 'ship.details': true, 'ship.plan': false },
+    });
+    // Setting the same value again writes nothing new.
+    const before = useSettings.getState().sections;
+    useSettings.getState().setSectionOpen('ship.plan', false);
+    expect(useSettings.getState().sections).toBe(before);
+  });
+
+  it('drops invalid section entries', () => {
+    expect(
+      sanitizeSettings({
+        sections: {
+          'ship.plan': true,
+          'body.orbit': 'yes',
+          'Bad ID': false,
+          'fleet.alarms': false,
+        },
+      }).sections,
+    ).toEqual({ 'ship.plan': true, 'fleet.alarms': false });
+    expect(sanitizeSettings({ sections: [true] }).sections).toEqual({});
   });
 });

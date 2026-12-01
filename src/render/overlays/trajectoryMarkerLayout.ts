@@ -17,7 +17,7 @@ import { segmentStateAt } from '../../sim/trajectory';
 import { nodeAnchor, nodeMarkers } from '../nodeMarkers';
 import { sceneOccluded } from '../occlusion';
 import type { ScreenPoint } from '../screenDash';
-import { shipColor } from '../shipStyle';
+import { shipColor, WARNING_COLOR } from '../shipStyle';
 import { bodyStyle } from '../bodyStyle';
 import { approachText, type ApproachMarkerKey } from '../approachMarkers';
 import { proxName } from '../../sim/proximity';
@@ -296,7 +296,9 @@ export function placeTrajectoryMarkers(
         apsides,
         fmt.distance,
       )) {
-        items.push({ ...m, glyphClass: cls('glyph') });
+        // A predicted impact's ✕ is in the warning colour (S10-26).
+        const color = m.kind === 'impact' ? WARNING_COLOR : undefined;
+        items.push({ ...m, glyphClass: cls('glyph'), ...(color ? { color } : {}) });
       }
       const color = shipColor(world, ship);
       const nodes = nodesDrawn(view, id)

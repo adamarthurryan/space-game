@@ -47,7 +47,7 @@ export function TopBar() {
         title="Ships in trouble: low propellant, an impact predicted, or a plan over budget"
         onClick={showTrouble}
       >
-        ⚠ {trouble}
+        <span className={styles['warning']}>⚠</span> {trouble}
       </button>
       <button
         type="button"

@@ -9,6 +9,7 @@ import { formatAngle, formatDuration } from '../format';
 import { useFormat } from '../useFormat';
 import { parseAngle, parseDuration } from '../parse';
 import styles from '../panels/Plan.module.css';
+import { withUnits } from '../layout/Readout';
 import { resultAfter, resultText } from '../panels/planDetails';
 import {
   startOrbit,
@@ -531,13 +532,13 @@ export function ToolPanel({ shipId }: { shipId: string }) {
           <ul className={styles['toolNodes']} aria-label="Draft nodes">
             {r.nodes.map((n, k) => (
               <li key={k} className={styles['mono']}>
-                ◇ {nodeLine(n, now, f.units)}
+                ◇ {withUnits(nodeLine(n, now, f.units))}
               </li>
             ))}
           </ul>
           <dl className={styles['list']}>
             <dt>Δv of the tool</dt>
-            <dd>{f.dv(total)}</dd>
+            <dd>{withUnits(f.dv(total))}</dd>
             {dvLeft !== undefined && (
               <>
                 <dt>Δv left after it</dt>
@@ -545,15 +546,14 @@ export function ToolPanel({ shipId }: { shipId: string }) {
                   className={dvLeft < 0 ? styles['danger'] : ''}
                   aria-label="Δv left after the tool"
                 >
-                  {dvLeft < 0 ? '−' : ''}
-                  {f.dv(Math.abs(dvLeft))}
+                  {withUnits(`${dvLeft < 0 ? '−' : ''}${f.dv(Math.abs(dvLeft))}`)}
                 </dd>
               </>
             )}
             {readoutLines(r.info, world.system.epochJd, now, f.units).map(([k, v]) => (
               <div key={k} style={{ display: 'contents' }}>
                 <dt>{k}</dt>
-                <dd>{v}</dd>
+                <dd>{withUnits(v)}</dd>
               </div>
             ))}
           </dl>

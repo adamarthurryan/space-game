@@ -1,27 +1,18 @@
 .name {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--font-size-title);
   font-weight: 600;
 }
 
 .subtitle {
-  margin: 0 0 10px;
-  color: var(--color-text-dim);
-}
-
-.section {
-  margin: 12px 0 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  margin: 0 0 var(--space-2);
   color: var(--color-text-dim);
 }
 
 .list {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 2px 10px;
+  gap: 2px 12px;
   margin: 0;
 }
 
@@ -32,6 +23,7 @@
 .list dd {
   margin: 0;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
@@ -45,11 +37,23 @@
   padding-left: 16px;
 }
 
+.action:hover:not(:disabled) {
+  border-color: var(--color-text-dim);
+}
+
+.action:disabled {
+  opacity: 0.5;
+}
+
+.action[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
 .action {
-  margin-bottom: 4px;
   padding: 2px 8px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--color-panel-raised);
   cursor: pointer;
 }
@@ -67,7 +71,7 @@
   display: grid;
   grid-template-columns: 52px 1fr auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 4px;
 }
 
@@ -77,7 +81,7 @@
 
 .barTrack {
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: var(--color-panel-raised);
   overflow: hidden;
 }
@@ -94,7 +98,8 @@
 
 .barText {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-small);
 }
 
 .select {
@@ -104,26 +109,56 @@
 .header {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 4px;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+/* "◎ Target of ★ Kestrel" above the header's buttons. */
+.header > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* The header's Fleet select: a label and the control on one line. */
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.fieldLabel {
+  color: var(--color-text-dim);
+}
+
+.field .select {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+/* A long value on a line of its own under its label (the Target section's approaches). */
+.list .wideLabel {
+  grid-column: 1 / -1;
+}
+
+.list .wide {
+  grid-column: 1 / -1;
+  margin-bottom: var(--space-1);
+}
+
+/* Delete fleet…'s question. */
+.confirm {
+  margin-bottom: var(--space-2);
 }
 
 .hint {
   color: var(--color-text-dim);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 
-/* A section shown at the preview time (S7-10): the chip, and the values in the preview tint. */
-.previewChip {
-  margin-left: 6px;
-  padding: 0 4px;
-  border: 1px solid var(--color-preview);
-  border-radius: 2px;
-  color: var(--color-preview);
-  letter-spacing: 0.04em;
-  text-transform: none;
-}
-
+/* A section shown at the preview time (S7-10): the values in the preview tint. */
 .previewed dd {
   color: var(--color-preview);
 }
@@ -142,24 +177,24 @@
   align-items: center;
   gap: 2px;
   margin-right: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 
 .error {
   margin: 4px 0 0;
   color: var(--color-danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 
 /* The Stack section (S9-22): the root, then its members indented. */
 .stack {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   padding: 0;
   list-style: none;
 }
 
 .stack li[data-depth='1'] {
-  padding-left: 14px;
+  padding-left: 16px;
 }
 
 .stack li[data-depth='1']::before {

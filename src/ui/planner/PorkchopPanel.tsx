@@ -104,6 +104,8 @@ export function PorkchopPanel({
     const css = getComputedStyle(c);
     const dim = css.getPropertyValue('--color-text-dim').trim() || '#888';
     const ring = css.getPropertyValue('--color-text').trim() || '#fff';
+    // The picked cell in the preview colour, as the draft it makes (S10-26: from the theme).
+    const picked = css.getPropertyValue('--color-preview').trim() || ring;
     ctx.font = '9px ui-monospace, monospace';
     ctx.fillStyle = dim;
     ctx.textAlign = 'right';
@@ -129,7 +131,7 @@ export function PorkchopPanel({
       ctx.strokeRect(LEFT + r.x - 1.5, r.y - 1.5, r.w + 3, r.h + 3);
     };
     outline(grid.min, ring);
-    outline(pickI === null || pickJ === null ? null : { i: pickI, j: pickJ }, '#e8a33d');
+    outline(pickI === null || pickJ === null ? null : { i: pickI, j: pickJ }, picked);
   }, [spec, grid, pickI, pickJ, epochJd]);
 
   const windows = useMemo(
@@ -337,7 +339,11 @@ export function PorkchopPanel({
                     const c = spec && grid ? cheapestNear(grid, spec, w.tDep) : null;
                     if (c) pick(c.i, c.j);
                   }}
-                  title="Pick the cheapest transfer around this window"
+                  title={
+                    spec && grid
+                      ? 'Pick the cheapest transfer around this window'
+                      : 'Wait for the porkchop plot to be computed'
+                  }
                 >
                   {date(w.tDep)} · {formatDuration(w.tof)} · ≈ {f.dv(w.dv)}
                 </button>

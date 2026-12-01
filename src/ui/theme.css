@@ -1,21 +1,46 @@
-/* Theme values (decision S0-3) and a minimal reset. The look-and-feel pass is sprint 10. */
+/*
+ * Theme values (decision S0-3) and a minimal reset. The look-and-feel pass (S10-26 in
+ * planning/sprint-10.md): every colour in the CSS modules is one of these meaning-named
+ * variables (ui/theme.test.ts fails on a colour literal anywhere else, and checks the shared
+ * meanings against render/bodyStyle.ts and render/shipStyle.ts). One border colour and 1 px
+ * lines, one radius, a 4 px spacing scale, two text sizes plus headings, and numeric readouts in
+ * --font-mono with tabular figures and the unit in the dim text colour (ui/layout/Readout.tsx).
+ */
 
 :root {
   color-scheme: dark;
 
-  /* Colours */
+  /* Colours: surfaces and text */
   --color-bg: #07080c;
-  --color-map-bg: #05060a; /* keep in step with render/Scene.tsx */
+  --color-map-bg: #05060a; /* render/bodyStyle.ts MAP_BACKGROUND */
   --color-panel: #0e1118;
   --color-panel-raised: #151a24;
   --color-border: #232a38;
   --color-text: #d4dae6;
-  --color-text-dim: #7d879a;
-  --color-accent: #4fa3ff;
-  --color-warning: #f0b43c;
-  --color-danger: #ff5c5c;
-  --color-preview: #e8a33d; /* the preview border, badge and playhead (S5-12) */
+  --color-text-dim: #7d879a; /* secondary text: labels, units, hints */
+  --color-shadow: rgb(0 0 0 / 40%); /* under popovers, menus and toasts */
+  --color-hatch-dark: rgb(0 0 0 / 35%); /* the strip's past-the-horizon hatching */
+  --color-hatch-light: rgb(0 0 0 / 15%);
   --color-overlay: rgb(5 6 10 / 0.6); /* behind the game menu (S10-5) */
+  --color-halo: #000; /* the outline that keeps map glyphs readable */
+  --color-halo-light: #fff; /* the selected node's glow */
+
+  /* Colours: meanings */
+  --color-accent: #4fa3ff; /* selection, the active item, links, focus rings */
+  --color-warning: #f0b43c; /* ⚠: over budget, an impact, low propellant (render/shipStyle.ts) */
+  --color-danger: #ff5c5c; /* errors and refusals, over-limit values */
+  --color-preview: #e8a33d; /* the preview border, badge and playhead (S5-12) */
+
+  /* Colours: ships (render/shipStyle.ts, S8b-11) */
+  --color-ship-player: #00b8ff; /* every ship in no fleet */
+  --color-ship-other: #8a9099; /* ships the player doesn't control (S8b-12) */
+  --color-fleet-0: #3ddc84; /* fleets, by seq modulo 7 */
+  --color-fleet-1: #ff4fd8;
+  --color-fleet-2: #ff8a1f;
+  --color-fleet-3: #b6ff3b;
+  --color-fleet-4: #ff4a5c;
+  --color-fleet-5: #9a6bff;
+  --color-fleet-6: #1de9b6;
 
   /* Layout */
   --left-width: 260px;
@@ -23,10 +48,19 @@
   --topbar-height: 40px;
   --timeline-height: 44px;
 
-  /* Type */
+  /* Lines and spacing: one radius, and a 4 px scale (2 px and 1 px only for hairline nudges) */
+  --radius: 3px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+
+  /* Type: two sizes, plus section headings (small, upper case) and titles */
   --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --font-size: 13px;
+  --font-size-small: 11px;
+  --font-size-title: 16px;
 }
 
 *,
@@ -59,4 +93,21 @@ button {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
+}
+
+/* Form controls on the theme (zero specificity, so a module's own rules win). */
+:where(button, input, select):disabled {
+  cursor: default;
+}
+
+:where(select, input:not([type='checkbox'], [type='radio'], [type='range'])) {
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-panel-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+:where(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--color-accent);
 }

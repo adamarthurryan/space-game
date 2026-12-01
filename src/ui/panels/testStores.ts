@@ -1,13 +1,15 @@
 /** Store resets for the UI component tests. Test-only. */
 
 import { createSandboxWorld } from '../../gen/scenario';
+import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 
 const initialView = useView.getState();
 
-/** A fresh sandbox world and the initial view. */
+/** A fresh sandbox world, the initial view and the default settings (open sections, units). */
 export function resetStores(): void {
+  useSettings.getState().reset();
   useView.setState(initialView, true);
   useWorld.setState({ world: createSandboxWorld(), version: 0 });
 }

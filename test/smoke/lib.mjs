@@ -26,7 +26,7 @@ const HARNESS_NOISE = [
 ];
 
 /** Starts Vite directly (not through npm, so that killing it stops the server). */
-async function startServer() {
+export async function startServer() {
   const viteBin = resolve(root, 'node_modules/vite/bin/vite.js');
   // --force rebuilds Vite's dependency cache, so a stale cache can't hide a dependency change.
   // --bypass-lock lets the smoke test run beside a developer's `npm run dev` (its own port).
@@ -53,7 +53,8 @@ async function startServer() {
   throw new Error(`Vite did not respond on ${url} within 30 s:\n${output}`);
 }
 
-async function launchBrowser() {
+/** Headless Chrome with SwiftShader's WebGL. */
+export async function launchBrowser() {
   const args = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const executablePath = process.env.CHROME_PATH;
   return chromium.launch(executablePath ? { executablePath, args } : { channel: 'chrome', args });

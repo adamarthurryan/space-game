@@ -143,6 +143,9 @@ export function FiltersPanel() {
                   type="checkbox"
                   checked={on(f.key)}
                   disabled={!on('ships')}
+                  title={
+                    on('ships') ? undefined : 'Ships are hidden: turn Ships on to choose fleets'
+                  }
                   onChange={(e) => setCategory(f.key, e.target.checked)}
                 />
                 {f.label}

@@ -7,11 +7,12 @@ import { AlarmsSection } from '../alarms/AlarmsSection';
 import { RenameField } from '../fleet/FleetGroup';
 import { deleteFleetText } from '../fleet/shipRows';
 import styles from './BodyInspector.module.css';
+import { Section } from '../layout/Section';
 
 /**
  * The selected fleet (S6-10 in planning/sprint-6.md): its name (renamed in place), its ships,
- * Show on timeline, and Delete fleet… with a confirmation when it has ships or alarms. Its alarms
- * are listed with the alarm sections (S6-21).
+ * Show on timeline, and Delete fleet… with a confirmation when it has ships or alarms, in the
+ * header; then its Ships and its Alarms (S6-21) as collapsible sections (S10-27), open by default.
  */
 export function FleetInspector({ id }: { id: FleetId }) {
   const world = useWorld((s) => s.world);
@@ -54,61 +55,77 @@ export function FleetInspector({ id }: { id: FleetId }) {
       <p className={styles['subtitle']}>
         Fleet · {ships.length} {ships.length === 1 ? 'ship' : 'ships'}
       </p>
-      <button type="button" className={styles['action']} onClick={() => setRenaming(true)}>
-        Rename
-      </button>{' '}
-      <button
-        type="button"
-        className={styles['action']}
-        onClick={() => setShow({ kind: 'fleet', id })}
-      >
-        Show on timeline
-      </button>
-      <h4 className={styles['section']}>Ships</h4>
-      {ships.length === 0 ? (
-        <p className={styles['empty']}>No ships: drag ships here from the list.</p>
-      ) : (
-        <ul className={styles['events']} aria-label="Fleet ships">
-          {ships.map((s) => (
-            <li key={s}>
-              <button
-                type="button"
-                className={styles['link']}
-                onClick={() => select({ kind: 'ship', id: s })}
-                onDoubleClick={() => focusOn({ kind: 'ship', id: s })}
-              >
-                {world.ships[s]!.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <AlarmsSection scope={{ kind: 'fleet', fleetId: id }} />
-      <h4 className={styles['section']}>Delete</h4>
-      {confirming ? (
-        <div role="alertdialog" aria-label={`Delete ${fleet.name}?`}>
-          <p className={styles['subtitle']}>
-            Delete {fleet.name}? {deleteFleetText(ships.length, alarms)}
-          </p>
-          <button type="button" className={styles['action']} onClick={doDelete}>
-            Delete
-          </button>{' '}
+      <div className={styles['header']}>
+        <button
+          type="button"
+          className={styles['action']}
+          title="Rename the fleet"
+          onClick={() => setRenaming(true)}
+        >
+          Rename
+        </button>
+        <button
+          type="button"
+          className={styles['action']}
+          title="Show this fleet's events on the timeline"
+          onClick={() => setShow({ kind: 'fleet', id })}
+        >
+          Show on timeline
+        </button>
+        {!confirming && (
           <button
             type="button"
             className={styles['action']}
-            onClick={() => {
-              setConfirming(false);
-              useView.getState().setFleetEdit(null);
-            }}
+            title="Delete the fleet (asks first when it has ships or alarms)"
+            onClick={askDelete}
           >
-            Cancel
+            Delete fleet…
           </button>
+        )}
+      </div>
+      {confirming && (
+        <div role="alertdialog" aria-label={`Delete ${fleet.name}?`} className={styles['confirm']}>
+          <p className={styles['subtitle']}>
+            Delete {fleet.name}? {deleteFleetText(ships.length, alarms)}
+          </p>
+          <div className={styles['header']}>
+            <button type="button" className={styles['action']} onClick={doDelete}>
+              Delete
+            </button>
+            <button
+              type="button"
+              className={styles['action']}
+              onClick={() => {
+                setConfirming(false);
+                useView.getState().setFleetEdit(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
         </div>
-      ) : (
-        <button type="button" className={styles['action']} onClick={askDelete}>
-          Delete fleet…
-        </button>
       )}
+      <Section id="fleet.ships" title="Ships" defaultOpen badge={{ count: ships.length }}>
+        {ships.length === 0 ? (
+          <p className={styles['empty']}>No ships: drag ships here from the list.</p>
+        ) : (
+          <ul className={styles['events']} aria-label="Fleet ships">
+            {ships.map((s) => (
+              <li key={s}>
+                <button
+                  type="button"
+                  className={styles['link']}
+                  onClick={() => select({ kind: 'ship', id: s })}
+                  onDoubleClick={() => focusOn({ kind: 'ship', id: s })}
+                >
+                  {world.ships[s]!.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      <AlarmsSection scope={{ kind: 'fleet', fleetId: id }} defaultOpen />
     </section>
   );
 }

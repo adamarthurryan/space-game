@@ -32,6 +32,7 @@ export function Timeline() {
           type="button"
           className={styles['button']}
           aria-label="Slower"
+          title={atMin ? 'Already at the slowest warp, ×1' : 'Slower (,)'}
           disabled={atMin}
           onClick={warpDown}
         >
@@ -50,6 +51,7 @@ export function Timeline() {
           type="button"
           className={styles['button']}
           aria-label="Faster"
+          title={atMax ? 'Already at the fastest warp' : 'Faster (.)'}
           disabled={atMax}
           onClick={warpUp}
         >

@@ -165,6 +165,9 @@ async function run(page, check) {
     TLI,
   );
   await sleep(400);
+  // Mass and propellant is in Details, closed by default (S10-27): open it to count its chip.
+  const details = page.locator('#inspector').getByRole('button', { name: 'Details', exact: true });
+  if ((await details.getAttribute('aria-expanded')) === 'false') await details.click();
   const chips = await page.getByLabel('Previewed').count();
   const apo = await page
     .getByText('Apoapsis alt.')

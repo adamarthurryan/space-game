@@ -10,7 +10,7 @@
 
 .title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-title);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -22,10 +22,10 @@
 .button {
   min-width: 28px;
   height: 26px;
-  padding: 0 6px;
+  padding: 0 8px;
   background: transparent;
   border: 1px solid var(--color-border);
-  border-radius: 3px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -41,4 +41,9 @@
 .button[aria-pressed='true'] {
   border-color: var(--color-accent);
   color: var(--color-accent);
+}
+
+/* ⚠ is always in the warning colour (S10-26). */
+.warning {
+  color: var(--color-warning);
 }

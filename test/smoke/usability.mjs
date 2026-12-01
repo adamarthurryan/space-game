@@ -6,7 +6,8 @@
 // Reads the dev-only debug handle `window.__spaceGame`: frame(), fly(), flash(),
 // encounterGhosts(), labels() (with the parts of merged labels), gizmo() (with visible, conicPx
 // and armPx), trajectoryMarkers(), timeline() (with ticks and beyondX), plus the earlier probes.
-// Sprint 10 adds Space and the game menu (13) and the units setting (14).
+// Sprint 10 adds Space and the game menu (13), the units setting (14), the keymap (15) and the
+// accordion inspector (16).
 
 import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
@@ -473,6 +474,41 @@ async function run(page, check) {
   check(
     off15 === false && labels15b && (await view(page)).filters.layers.labels,
     `15. L turns the labels off and on (${labels15a} → ${labels15b?.n} labels)`,
+  );
+
+  // 16. The accordion inspector (S10-27): Orbit closes and opens from its heading, remembered
+  // in the settings; Details, closed by default, opens to show the ship's Δv.
+  await store(page, (g) => g.view.getState().select({ kind: 'ship', id: 'ship-1' }));
+  const inspector16 = page.locator('#inspector');
+  const orbit16 = inspector16.getByRole('button', { name: 'Orbit', exact: true });
+  const before16 = await orbit16.getAttribute('aria-expanded');
+  await orbit16.click();
+  const closed16 = {
+    expanded: await orbit16.getAttribute('aria-expanded'),
+    rows: await inspector16.locator('dt', { hasText: 'Periapsis alt.' }).count(),
+    stored: await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('space-game.settings') ?? '{}').sections?.['ship.orbit'],
+    ),
+  };
+  await orbit16.click();
+  const reopened16 = await inspector16.locator('dt', { hasText: 'Periapsis alt.' }).count();
+  check(
+    before16 === 'true' &&
+      closed16.expanded === 'false' &&
+      closed16.rows === 0 &&
+      closed16.stored === false &&
+      reopened16 === 1,
+    `16. Orbit collapses and opens again from its heading, remembered (${JSON.stringify(closed16)})`,
+  );
+  const details16 = inspector16.getByRole('button', { name: 'Details', exact: true });
+  const detailsBefore = await details16.getAttribute('aria-expanded');
+  await details16.click();
+  const dv16 = await inspector16.locator('dt', { hasText: /^Δv$/ }).count();
+  await details16.click();
+  check(
+    detailsBefore === 'false' && dv16 === 1,
+    `16. Details is closed by default and opens to show the Δv (${detailsBefore}, ${dv16})`,
   );
   await page.screenshot({ path: resolve(outDir, 'usability-end.png') });
 }

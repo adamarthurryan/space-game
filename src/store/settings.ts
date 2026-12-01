@@ -1,7 +1,7 @@
 /**
  * The player's settings (S10-22 in planning/sprint-10.md): a zustand store persisted to
- * localStorage under `space-game.settings`, apart from saved games. Today it holds the units;
- * the inspector's open sections (S10-27) join it as another key of `Settings`.
+ * localStorage under `space-game.settings`, apart from saved games. It holds the units and which
+ * of the inspector's sections are open (S10-27).
  *
  * Reading tolerates a missing or broken localStorage (private mode, quota, corrupt JSON): each
  * key falls back to its default, and a failed write is ignored.
@@ -32,9 +32,20 @@ export const UNIT_CHOICES: { readonly [K in keyof UnitPrefs]: readonly UnitPrefs
 /** What is persisted. New keys get a default and a sanitiser in `sanitizeSettings`. */
 export interface Settings {
   units: UnitPrefs;
+  /**
+   * The inspector's sections the player opened (true) or closed (false), by section ID
+   * (`ship.plan`, `body.orbit`, …; S10-27). A section not listed takes its own default.
+   */
+  sections: Readonly<Record<string, boolean>>;
 }
 
-export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ units: AUTO_UNITS });
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  units: AUTO_UNITS,
+  sections: Object.freeze({}),
+});
+
+/** A section ID: lower-case words joined by dots, as `ship.plan`. */
+const SECTION_ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/;
 
 export const SETTINGS_KEY = 'space-game.settings';
 
@@ -48,12 +59,18 @@ function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
 /** Settings from stored data of any shape: unknown or invalid values take their defaults. */
 export function sanitizeSettings(raw: unknown): Settings {
   const u = isRecord(raw) && isRecord(raw['units']) ? raw['units'] : {};
+  const sec = isRecord(raw) && isRecord(raw['sections']) ? raw['sections'] : {};
+  const sections: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(sec)) {
+    if (SECTION_ID.test(k) && typeof v === 'boolean') sections[k] = v;
+  }
   return {
     units: {
       distance: pick(u['distance'], UNIT_CHOICES.distance, AUTO_UNITS.distance),
       speed: pick(u['speed'], UNIT_CHOICES.speed, AUTO_UNITS.speed),
       mass: pick(u['mass'], UNIT_CHOICES.mass, AUTO_UNITS.mass),
     },
+    sections,
   };
 }
 
@@ -85,18 +102,25 @@ function saveSettings(s: Settings): void {
 
 export interface SettingsState extends Settings {
   setUnit<K extends keyof UnitPrefs>(key: K, value: UnitPrefs[K]): void;
+  /** Opens or closes an inspector section (S10-27), remembered across sessions. */
+  setSectionOpen(id: string, open: boolean): void;
   /** Back to the defaults (tests). */
   reset(): void;
 }
 
 export const useSettings = create<SettingsState>()((set, get) => {
-  const commit = (s: Settings) => {
+  const commit = (s: Partial<Settings>) => {
     set(s);
-    saveSettings({ units: get().units });
+    const { units, sections } = get();
+    saveSettings({ units, sections });
   };
   return {
     ...loadSettings(),
     setUnit: (key, value) => commit({ units: { ...get().units, [key]: value } }),
+    setSectionOpen: (id, open) => {
+      if (get().sections[id] === open) return;
+      commit({ sections: { ...get().sections, [id]: open } });
+    },
     reset: () => commit({ ...DEFAULT_SETTINGS }),
   };
 });

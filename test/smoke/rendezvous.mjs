@@ -204,8 +204,11 @@ async function run(page, check) {
   );
   await page.screenshot({ path: resolve(outDir, 'rendezvous-2-docked.png') });
 
-  // 6. Undock from the Stack section: both still in rendezvous.
-  await page.getByRole('region', { name: 'Stack' }).getByRole('button', { name: 'Undock' }).click();
+  // 6. Undock from the Stack section (closed by default, S10-27): both still in rendezvous.
+  const stack = page.getByRole('region', { name: 'Stack' });
+  const stackToggle = stack.getByRole('button', { name: 'Stack', exact: true });
+  if ((await stackToggle.getAttribute('aria-expanded')) === 'false') await stackToggle.click();
+  await stack.getByRole('button', { name: 'Undock' }).click();
   const after = await inRendezvousWith(page, wren);
   check(
     after.includes('ship:ship-2') &&

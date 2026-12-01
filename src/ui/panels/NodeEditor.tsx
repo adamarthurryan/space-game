@@ -9,6 +9,7 @@ import { formatDate, formatDuration } from '../format';
 import { useFormat } from '../useFormat';
 import { parseDate, parseDuration } from '../parse';
 import styles from './Plan.module.css';
+import { withUnits } from '../layout/Readout';
 import { planDetails, resultText, type NodeDetails } from './planDetails';
 
 const AXES: { key: keyof LocalDv; label: string }[] = [
@@ -16,6 +17,8 @@ const AXES: { key: keyof LocalDv; label: string }[] = [
   { key: 'normal', label: 'Normal' },
   { key: 'radial', label: 'Radial (out)' },
 ];
+/** Why a non-active ship's node can't be edited (S5b-8), as the disabled controls' tooltip. */
+const READ_ONLY = 'Fly this ship to edit its plan (A)';
 const DV_NUDGE = { step: 0.001, fine: 0.0001, coarse: 0.01 };
 const T_NUDGE = { step: 10, fine: 1, coarse: 600 };
 
@@ -37,7 +40,7 @@ export function NodeFeedback({ n }: { n: NodeDetails }) {
         {rows.map(([k, v]) => (
           <div key={k} style={{ display: 'contents' }}>
             <dt>{k}</dt>
-            <dd>{v}</dd>
+            <dd>{withUnits(v)}</dd>
           </div>
         ))}
       </dl>
@@ -100,6 +103,7 @@ export function NodeEditor({
         invalidText="Use YYYY-MM-DD hh:mm:ss"
         nudge={T_NUDGE}
         disabled={readOnly}
+        disabledReason={READ_ONLY}
         onCommit={(t) => edit({ t })}
       />
       <QuantityField
@@ -110,6 +114,7 @@ export function NodeEditor({
         invalidText="Use a duration such as 1d 2h 30m"
         nudge={T_NUDGE}
         disabled={readOnly}
+        disabledReason={READ_ONLY}
         onCommit={(dt) => edit({ t: now + dt })}
       />
       {AXES.map((a) => (
@@ -122,6 +127,7 @@ export function NodeEditor({
           invalidText="Use a speed such as 12 m/s or 3.1 km/s"
           nudge={DV_NUDGE}
           disabled={readOnly}
+          disabledReason={READ_ONLY}
           onCommit={(v) => edit({ dv: { [a.key]: v } })}
         />
       ))}
@@ -132,6 +138,7 @@ export function NodeEditor({
             type="checkbox"
             checked={node.enabled}
             disabled={readOnly}
+            title={readOnly ? READ_ONLY : undefined}
             onChange={(e) => edit({ enabled: e.target.checked })}
           />
           Enabled
@@ -140,7 +147,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly || circular !== null}
-          title={circular ?? undefined}
+          title={readOnly ? READ_ONLY : (circular ?? 'Move the node to the next periapsis')}
           onClick={() => store.snapNode(shipId, nodeId, 'periapsis')}
         >
           Snap to Pe
@@ -149,7 +156,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly || circular !== null}
-          title={circular ?? undefined}
+          title={readOnly ? READ_ONLY : (circular ?? 'Move the node to the next apoapsis')}
           onClick={() => store.snapNode(shipId, nodeId, 'apoapsis')}
         >
           Snap to Ap
@@ -158,6 +165,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly}
+          title={readOnly ? READ_ONLY : 'Delete the node (Delete)'}
           onClick={() => {
             if (store.deleteNode(shipId, nodeId).ok) select({ kind: 'ship', id: shipId });
           }}
@@ -168,7 +176,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly}
-          title="Warp to 1 min before the node, arriving at ×1"
+          title={readOnly ? READ_ONLY : 'Warp to 1 min before the node, arriving at ×1'}
           onClick={() => setWarpError(err(store.warpToNode(shipId, nodeId)))}
         >
           Warp to node

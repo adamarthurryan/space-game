@@ -2,6 +2,7 @@ import { memo, type DragEvent } from 'react';
 import { useView } from '../../store/useView';
 import { openContextMenuAt } from '../layout/contextItems';
 import styles from './FleetsTab.module.css';
+import { withUnits } from '../layout/Readout';
 import { sameRow, type ShipRowData } from './shipRows';
 
 /** The drag data type of a ship row (S6-6). */
@@ -64,14 +65,20 @@ function ShipRowView({
         {row.icons.length > 0 && (
           <span className={styles['icons']}>
             {row.icons.map((i) => (
-              <span key={i.glyph} title={i.title} aria-label={i.title} role="img">
+              <span
+                key={i.glyph}
+                title={i.title}
+                aria-label={i.title}
+                role="img"
+                className={i.glyph === '⚠' ? styles['warning'] : undefined}
+              >
                 {i.glyph}
               </span>
             ))}
           </span>
         )}
       </span>
-      <span className={styles['dv']}>{row.destroyed ? '' : row.dv}</span>
+      <span className={styles['dv']}>{row.destroyed ? '' : withUnits(row.dv)}</span>
       <span className={styles['meta']}>
         {row.design} ({row.engine}) · {row.destroyed ?? row.soi}
         {!row.destroyed && row.next ? ` · ${row.next}` : ''}

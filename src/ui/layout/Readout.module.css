@@ -1,0 +1,4 @@
+/* A readout's unit (S10-26): in the dim text colour, after the number. */
+.unit {
+  color: var(--color-text-dim);
+}
