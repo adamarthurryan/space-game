@@ -11,6 +11,7 @@ import { fleetShips, groupOrder } from '../sim/fleet';
 import { shipStatus } from '../sim/shipStatus';
 import { shipPointAt } from '../sim/world';
 import { burnSegment } from '../sim/trajectory';
+import { nearestOnPath } from './pathPicking';
 import { shownShips } from '../store/shown';
 import { resolveActiveShip, useView } from '../store/useView';
 import { useToolDraft } from '../store/toolDraft';
@@ -251,6 +252,56 @@ function createProbes() {
           t: p.times[k]!,
         })),
       }));
+    },
+    /**
+     * A node's burn on the map (S11-23): its window, its thrust segments with their drawn
+     * ribbons, its ticks on screen, its glyph, and how far the glyph is from the drawn burn
+     * (px; the active ship's only). Null if the node's burn isn't on its ship's trajectory.
+     */
+    burn(nodeId: string) {
+      const world = useWorld.getState().world;
+      const ship = Object.values(world.ships).find(
+        (s) => s.plan.some((n) => n.id === nodeId) || s.burn?.nodeId === nodeId,
+      );
+      if (!ship) return null;
+      const segs = world.derived.trajectories[ship.id]?.segments ?? [];
+      const first = burnSegment(segs, nodeId);
+      if (!first) return null;
+      const ribbons = sources.trajectories?.burnPieces(ship.id) ?? [];
+      const indices = segs.flatMap((s, i) =>
+        s.kind === 'thrust' && s.nodeId === nodeId ? [i] : [],
+      );
+      const node = ship.plan.find((n) => n.id === nodeId);
+      const glyph = frame().nodes.find((n) => n.nodeId === nodeId) ?? null;
+      const pieces = frame().paths.filter(
+        (p) => indices.includes(p.segmentIndex) && p.shipId === ship.id,
+      );
+      const near =
+        glyph && pieces.length ? nearestOnPath(pieces, glyph.x, glyph.y, Infinity) : null;
+      return {
+        shipId: ship.id,
+        nodeT: node?.t ?? null,
+        burnStart: first.burnStart,
+        burnEnd: first.burnEnd,
+        late: first.late ?? false,
+        segments: indices.map((i) => {
+          const s = segs[i]!;
+          const r = ribbons.find((x) => x.segmentIndex === i);
+          return {
+            index: i,
+            parentId: s.parentId,
+            tStart: s.tStart,
+            tEnd: s.tEnd,
+            endEvent: s.endEvent,
+            ribbon: r ? { visible: r.visible, dashed: r.dashed } : null,
+          };
+        }),
+        ticks: (sources.trajectories?.ticksPlaced ?? [])
+          .filter((k) => k.nodeId === nodeId)
+          .map((k) => ({ at: k.at, t: k.t, x: k.x, y: k.y })),
+        glyph: glyph ? { x: glyph.x, y: glyph.y } : null,
+        glyphToBurnPx: near ? near.distancePx : null,
+      };
     },
     /** The gizmo: its node and each handle's screen position and axis, or null (S4-20). */
     gizmo() {

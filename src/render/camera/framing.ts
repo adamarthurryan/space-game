@@ -2,6 +2,8 @@ import { getBody, majorChildren, type BodyId, type BodySystem } from '../../sim/
 import type { ShipId } from '../../sim/ship';
 import { shipBodyAt, shipPointAt, type World } from '../../sim/world';
 import type { MapObjectRef } from '../../store/useView';
+import type { Vec3 } from '../../math/vec3';
+import { segmentStateAt, type Segment } from '../../sim/trajectory';
 import { anomalyAt, conicGeometry, positionAtAnomaly, segmentIndexAt } from '../trajectoryGeometry';
 
 /** The map camera's vertical field of view, degrees. */
@@ -51,7 +53,8 @@ const FRAMING_MARGIN = 1.1;
 /**
  * The distance to frame a ship (S5b-12 in planning/sprint-5b.md): far enough to show its drawn
  * path, from t to the end of the segment it is on or one revolution, whichever is first, around
- * the ship at the centre. At least 3 × the parent's radius and at most the parent's framing.
+ * the ship at the centre; in a burn, the rest of the burn and the path after it (S11-23 in
+ * planning/sprint-11.md). At least 3 × the parent's radius and at most the parent's framing.
  * A ship not drawn at t gets the framing of the body it is drawn around.
  */
 export function pathFramingDistance(world: World, shipId: ShipId, t: number): number {
@@ -61,21 +64,44 @@ export function pathFramingDistance(world: World, shipId: ShipId, t: number): nu
   const i = segmentIndexAt(segs, t);
   if (i < 0) return parentFraming;
   const seg = segs[i]!;
-  const g = conicGeometry(world.system, seg);
-  const tTo = g.kind === 'elliptic' ? Math.min(seg.tEnd, t + g.period) : seg.tEnd;
-  const x0 = anomalyAt(g, t);
-  let x1 = anomalyAt(g, tTo);
-  if (g.kind === 'elliptic' && tTo - t >= g.period * (1 - 1e-12)) x1 = x0 + 2 * Math.PI;
-  const ship = positionAtAnomaly(g, x0, { x: 0, y: 0, z: 0 });
-  const p = { x: 0, y: 0, z: 0 };
-  let extent = 0;
-  for (let k = 1; k <= FRAMING_SAMPLES; k++) {
-    positionAtAnomaly(g, x0 + ((x1 - x0) * k) / FRAMING_SAMPLES, p);
-    extent = Math.max(extent, Math.hypot(p.x - ship.x, p.y - ship.y, p.z - ship.z));
+  const ship = segmentStateAt(world.system, seg, t).r;
+  let extent: number;
+  if (seg.kind === 'conic') {
+    extent = conicExtent(world, seg, t, ship);
+  } else {
+    // A burn (S11-23): the rest of the burn, then the path after it around the same parent.
+    extent = 0;
+    for (let k = 1; k <= FRAMING_SAMPLES; k++) {
+      const p = segmentStateAt(world.system, seg, t + ((seg.tEnd - t) * k) / FRAMING_SAMPLES).r;
+      extent = Math.max(extent, Math.hypot(p.x - ship.x, p.y - ship.y, p.z - ship.z));
+    }
+    const next = segs[i + 1];
+    if (next?.kind === 'conic' && next.parentId === seg.parentId && seg.endEvent === 'thrust-end') {
+      extent = Math.max(extent, conicExtent(world, next, next.tStart, ship));
+    }
   }
   const fit = (FRAMING_MARGIN * extent) / Math.tan((FOV_DEG * Math.PI) / 360);
   const floor = SHIP_FRAMING_MIN_RADII * getBody(world.system, seg.parentId).radius;
   return Math.max(Math.min(Math.max(fit, floor), parentFraming), SHIP_MIN_DISTANCE);
+}
+
+/**
+ * The farthest a conic segment's drawn path from `from` (to its end or one revolution) gets
+ * from `ship` (relative to the segment's parent), km.
+ */
+function conicExtent(world: World, seg: Segment, from: number, ship: Vec3): number {
+  const g = conicGeometry(world.system, seg);
+  const tTo = g.kind === 'elliptic' ? Math.min(seg.tEnd, from + g.period) : seg.tEnd;
+  const x0 = anomalyAt(g, from);
+  let x1 = anomalyAt(g, tTo);
+  if (g.kind === 'elliptic' && tTo - from >= g.period * (1 - 1e-12)) x1 = x0 + 2 * Math.PI;
+  const p = { x: 0, y: 0, z: 0 };
+  let extent = 0;
+  for (let k = 0; k <= FRAMING_SAMPLES; k++) {
+    positionAtAnomaly(g, x0 + ((x1 - x0) * k) / FRAMING_SAMPLES, p);
+    extent = Math.max(extent, Math.hypot(p.x - ship.x, p.y - ship.y, p.z - ship.z));
+  }
+  return extent;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Segment } from '../sim/trajectory';
-import { draftPieces } from './draftPath';
+import { draftPieces, draftStart } from './draftPath';
 
 const seg = (tStart: number, tEnd: number) =>
   ({
@@ -22,6 +22,23 @@ describe('draftPieces (S7-23)', () => {
     ]);
     expect(draftPieces(segs, 50, 250)).toEqual([{ index: 2, tFrom: 250, tTo: 300 }]);
     expect(draftPieces(segs, 400, 0)).toEqual([]);
+  });
+});
+
+describe('draftStart (S11-23)', () => {
+  it('is the first draft burn’s start, or the node’s time if it isn’t flown', () => {
+    const segs = [
+      seg(0, 90),
+      { kind: 'thrust', nodeId: 'draft-0', tStart: 90, tEnd: 110, burnStart: 90, burnEnd: 110 },
+      seg(110, 300),
+    ] as unknown as Segment[];
+    expect(draftStart(segs, { id: 'draft-0', t: 100 })).toBe(90);
+    expect(draftStart(segs, { id: 'draft-1', t: 200 })).toBe(200);
+    expect(draftPieces(segs, draftStart(segs, { id: 'draft-0', t: 100 }), 0)[0]).toEqual({
+      index: 1,
+      tFrom: 90,
+      tTo: 110,
+    });
   });
 });
 

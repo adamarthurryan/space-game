@@ -6,7 +6,9 @@
  * drag of the node itself slides its time along the path without the node, frozen at the press.
  * Edits are queued and applied once per animation frame by `flush()` (S4-8).
  *
- * Its size follows the planned path after the node (decision 181, revising S5b-15 in
+ * It sits on the drawn burn at the node's time, in the frame of the burn's reference state
+ * (S11-3, S11-23 in planning/sprint-11.md).
+ * Its size follows the planned path after the burn (decision 181, revising S5b-15 in
  * planning/sprint-5b.md): full size while that path is at least 150 px across on screen,
  * shrinking to 20 px arms at 37.5 px, and hidden below that, when only the node glyph is drawn
  * and the node can't be dragged.
@@ -37,7 +39,7 @@ import { fallbackPole } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
 import { MIN_NODE_LEAD } from '../sim/maneuver';
 import type { World } from '../sim/world';
-import { afterBurnIndex } from '../sim/trajectory';
+import { bodyStateIn } from '../sim/body';
 import { useWorld } from '../store/useWorld';
 import { frameWorldInto, type MapFrame } from './mapFrame';
 import { sceneOccluded } from './occlusion';
@@ -47,6 +49,7 @@ import {
   dragModeOf,
   GIZMO_MIN_ARM_PX,
   gizmoArmPx,
+  gizmoPathSegment,
   gizmoScale,
   GIZMO_HANDLES,
   handleDirection,
@@ -266,13 +269,16 @@ export class NodeGizmo implements MapLayer {
     const sp: ScreenPoint = { x: 0, y: 0, depth: 0 };
     projectScenePoint(frame.camera, scene.x, scene.y, scene.z, sp);
     if (!(sp.depth > 0)) return null;
-    // The planned path after the node (decision 181): the segment that starts at an executed
-    // node, around the same parent; for a disabled node, the path it sits on.
-    const burnStarts = a.segment.kind === 'conic' && a.segment.endNodeId === node.id;
-    const next = burnStarts ? traj.segments[afterBurnIndex(traj.segments, node.id)] : undefined;
-    const seg = next ?? a.segment;
-    // Its points, relative to its parent, into the scene: offset as the node is.
-    const off = vec3(scene.x - a.pre.r.x, scene.y - a.pre.r.y, scene.z - a.pre.r.z);
+    // The planned path after the burn (decision 181, S11-23): its points, relative to its
+    // parent, into the scene, with the parent where it is at the node's time.
+    const seg = gizmoPathSegment(traj.segments, node.id, node.enabled, a.segment);
+    const off =
+      seg.parentId === view.frameBodyId
+        ? vec3(0, 0, 0)
+        : bodyStateIn(world.system, seg.parentId, view.frameBodyId, node.t).r;
+    off.x += base.x - frame.origin.x;
+    off.y += base.y - frame.origin.y;
+    off.z += base.z - frame.origin.z;
     const out = vec3(0, 0, 0);
     const conicPx = conicScreenSize(
       frame.camera,

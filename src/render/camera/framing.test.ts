@@ -87,6 +87,27 @@ describe('ship framing (S5b-12)', () => {
     expect(after).toBeLessThanOrEqual(framingDistance(sys, 'earth'));
   });
 
+  it('mid-burn, frames the rest of the burn and the path after it (S11-23)', () => {
+    const w = createSandboxWorld();
+    const r = spawnShip(w, {
+      designId: 'starship',
+      orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
+    });
+    if (!r.ok) throw new Error(r.error);
+    const n = addNode(w, r.value, {
+      t: SMOKE_TLI.dt,
+      dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 },
+    });
+    const segs = w.derived.trajectories[r.value]!.segments;
+    const burn = burnSegment(segs, n.ok ? n.value : '')!;
+    const before = pathFramingDistance(w, r.value, burn.tStart - 1);
+    const mid = pathFramingDistance(w, r.value, (burn.tStart + burn.tEnd) / 2);
+    // The burn's osculating orbit at its start is the low orbit; the path after it runs out.
+    expect(before).toBeLessThan(1e5);
+    expect(mid).toBeGreaterThan(apo('moon'));
+    expect(mid).toBeLessThanOrEqual(framingDistance(sys, 'earth'));
+  });
+
   it('frames bodies as before', () => {
     const mars = { kind: 'body', id: 'mars' } as const;
     expect(framingDistanceOf(world, mars, 0)).toBe(framingDistance(sys, 'mars'));

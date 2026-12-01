@@ -97,9 +97,9 @@ export function trajectoryMarkers(
     }
     const end = segmentStateAt(sys, seg, seg.tEnd).r;
     const pos = relativeToFrame(sys, seg, end, seg.tEnd, frameBodyId);
-    // Past the first revolution, the text names the revolution.
+    // Past the first revolution, the text names the revolution (none in a burn, S11-23).
     const rev =
-      g.kind === 'elliptic' && seg.tEnd - from > g.period
+      seg.kind === 'conic' && g.kind === 'elliptic' && seg.tEnd - from > g.period
         ? ` (rev ${Math.floor((seg.tEnd - from) / g.period) + 1})`
         : '';
     if (seg.endEvent === 'impact') {

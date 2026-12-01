@@ -13,6 +13,8 @@ export interface ProjectedPolyline {
   screen: Float32Array;
   times: Float64Array;
   count: number;
+  /** A burn's piece (S11-23): it takes the pointer, but no node is added there. */
+  thrust?: boolean;
 }
 
 export interface PathHit {
@@ -22,6 +24,8 @@ export interface PathHit {
   screenX: number;
   screenY: number;
   distancePx: number;
+  /** On a burn's piece (S11-23). */
+  thrust: boolean;
 }
 
 /** Ghost nodes appear within this distance of the path, px (S4-12). */
@@ -59,8 +63,24 @@ export function nearestOnPath(
         screenX: px,
         screenY: py,
         distancePx: d,
+        thrust: l.thrust === true,
       };
     }
   }
   return best;
+}
+
+/**
+ * The ghost node under (x, y) on the active ship's path (S4-12), or null: none on a burn
+ * (S11-23 in planning/sprint-11.md), where the nearest point is on a thrust piece, so a click
+ * there adds nothing, rather than a node on the coasting path next to it.
+ */
+export function ghostOnPath(
+  lines: readonly ProjectedPolyline[],
+  x: number,
+  y: number,
+  radiusPx = PATH_PICK_PX,
+): PathHit | null {
+  const h = nearestOnPath(lines, x, y, radiusPx);
+  return h && !h.thrust ? h : null;
 }

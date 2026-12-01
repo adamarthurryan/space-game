@@ -212,6 +212,40 @@ async function run(page, check) {
       tr.segments[2].endTargetId === 'moon',
     `4. the trajectory has a burn, then a Moon SOI entry (${ends.join(', ')})`,
   );
+  // The burn on the map (S11-23): a dashed ribbon, ticks at its start and end, the glyph on it,
+  // and no ghost node over it.
+  await sleep(200);
+  const burn = await probe(page, 'burn', plan[0].id);
+  check(
+    burn?.segments.length === 1 &&
+      burn.segments[0].ribbon?.visible === true &&
+      burn.segments[0].ribbon.dashed === true,
+    `4. the burn is drawn as a dashed ribbon (${JSON.stringify(burn?.segments[0]?.ribbon)})`,
+  );
+  check(
+    burn?.ticks.map((k) => k.at).join() === 'start,end',
+    `4. ticks mark the burn's start and end (${burn?.ticks.map((k) => k.at)})`,
+  );
+  check(
+    burn?.glyphToBurnPx !== null && burn.glyphToBurnPx < 1,
+    `4. the node glyph sits on the drawn burn (${burn?.glyphToBurnPx?.toFixed(3)} px)`,
+  );
+  // With the ship selected, so the gizmo's handles aren't over the burn.
+  const select = (ref) => page.evaluate((r) => window.__spaceGame.view.getState().select(r), ref);
+  await select({ kind: 'ship', id });
+  await sleep(100);
+  const burnPiece = (await probe(page, 'activePath')).find((p) => p.segmentIndex === 1);
+  const onBurn = burnPiece?.points[Math.floor(burnPiece.points.length / 3)];
+  if (onBurn) {
+    await page.mouse.move(canvas.x + onBurn.x, canvas.y + onBurn.y);
+    await sleep(150);
+  }
+  check(
+    !!onBurn && (await probe(page, 'ghost')) === null,
+    '4. hovering the burn shows no ghost node',
+  );
+  await select({ kind: 'node', shipId: id, id: plan[0].id });
+  await sleep(100);
   await wheel(page, canvas, 8);
   await page.screenshot({ path: resolve(outDir, 'maneuvers-tli.png') });
 

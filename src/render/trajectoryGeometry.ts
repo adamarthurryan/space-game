@@ -19,7 +19,14 @@ import {
 } from '../orbital/elements';
 import { solveKeplerElliptic, solveKeplerHyperbolic } from '../orbital/kepler';
 import { bodyStateIn, getBody, type BodyId, type BodySystem } from '../sim/body';
-import { assertNever, segmentStart, segmentStateAt, type Segment } from '../sim/trajectory';
+import { SAMPLE_STRIDE } from '../sim/burn';
+import {
+  assertNever,
+  segmentStart,
+  segmentStateAt,
+  type Segment,
+  type ThrustSegment,
+} from '../sim/trajectory';
 
 /** Points per drawn piece of a segment (S3-17). */
 export const SEGMENT_POINTS = 128;
@@ -237,20 +244,33 @@ export function samplePieceInto(
 }
 
 /**
- * A burn's piece from tFrom to tTo, in SEGMENT_POINTS equal steps of time through its samples
- * (a plain polyline until sprint 11's ribbon).
+ * A burn's piece from tFrom to tTo (S11-23), through its samples: the integrator's accepted
+ * steps inside the window, each interval split evenly so the piece has at most SEGMENT_POINTS
+ * steps, the points between samples from the quintic Hermite (S11-10). A burn with more steps
+ * than that in the window is sampled evenly in time.
  */
 function sampleThrustInto(
   sys: BodySystem,
-  seg: Segment,
+  seg: ThrustSegment,
   frameBodyId: BodyId,
   tFrom: number,
   tTo: number,
   out: SegmentPolyline,
 ): SegmentPolyline {
   const sameFrame = frameBodyId === seg.parentId;
-  for (let k = 0; k <= SEGMENT_POINTS; k++) {
-    const t = k === SEGMENT_POINTS ? tTo : tFrom + ((tTo - tFrom) * k) / SEGMENT_POINTS;
+  const s = seg.samples;
+  const rows = s.length / SAMPLE_STRIDE;
+  // The sample times strictly inside the window.
+  let first = 0;
+  while (first < rows && !(s[first * SAMPLE_STRIDE]! > tFrom)) first++;
+  let last = rows - 1;
+  while (last >= first && !(s[last * SAMPLE_STRIDE]! < tTo)) last--;
+  const inside = Math.max(0, last - first + 1);
+  const intervals = inside + 1;
+  const even = intervals > SEGMENT_POINTS || !(tTo > tFrom);
+  const sub = even ? 0 : Math.floor(SEGMENT_POINTS / intervals);
+  let n = 0;
+  const put = (t: number) => {
     const r = segmentStateAt(sys, seg, t, scratchState).r;
     let { x, y, z } = r;
     if (!sameFrame) {
@@ -259,12 +279,26 @@ function sampleThrustInto(
       y += off.y;
       z += off.z;
     }
-    out.points[3 * k] = x;
-    out.points[3 * k + 1] = y;
-    out.points[3 * k + 2] = z;
-    out.times[k] = t;
+    out.points[3 * n] = x;
+    out.points[3 * n + 1] = y;
+    out.points[3 * n + 2] = z;
+    out.times[n] = t;
+    n++;
+  };
+  if (even) {
+    for (let k = 0; k <= SEGMENT_POINTS; k++) {
+      put(k === SEGMENT_POINTS ? tTo : tFrom + ((tTo - tFrom) * k) / SEGMENT_POINTS);
+    }
+  } else {
+    let t0 = tFrom;
+    put(t0);
+    for (let i = 0; i < intervals; i++) {
+      const t1 = i < inside ? s[(first + i) * SAMPLE_STRIDE]! : tTo;
+      for (let k = 1; k <= sub; k++) put(k === sub ? t1 : t0 + ((t1 - t0) * k) / sub);
+      t0 = t1;
+    }
   }
-  out.count = SEGMENT_POINTS + 1;
+  out.count = n;
   out.closedLoop = false;
   return out;
 }

@@ -15,7 +15,7 @@ import type { ToolParams, ToolResult } from '../planning/types';
 import { planBudget, type ManeuverNode, type PlanBudget } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
 import { stackExtraMass, stackStats } from '../sim/stack';
-import { trajectoryKey, type Trajectory } from '../sim/trajectory';
+import { burnSegment, trajectoryKey, type Trajectory } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { resolveActiveShip, useView, type ToolDraft } from './useView';
 import { useWorld } from './useWorld';
@@ -81,7 +81,10 @@ export function computeDraft(world: World, draft: ToolDraft, wallMs = 0): DraftP
     trajectory,
     stackExtraMass(world, shipId),
   );
-  const approaches = approachesOnPath(world, shipId, segments, nodes[0]!.t);
+  // From the first burn's start: the draft is a finite path (S11-23).
+  const first = burnSegment(segments, nodes[0]!.id);
+  const from = first ? Math.min(first.burnStart, nodes[0]!.t) : nodes[0]!.t;
+  const approaches = approachesOnPath(world, shipId, segments, from);
   return { shipId, params, result, nodes, trajectory, budget, approaches, computedAt };
 }
 

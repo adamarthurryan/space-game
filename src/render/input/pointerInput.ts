@@ -3,7 +3,7 @@ import { useWorld } from '../../store/useWorld';
 import { DRAG_THRESHOLD_PX } from '../camera/controller';
 import { resolveFrameBody, type Ghost, type MapFrame } from '../mapFrame';
 import type { NodeGizmo } from '../NodeGizmo';
-import { nearestOnPath } from '../pathPicking';
+import { ghostOnPath } from '../pathPicking';
 import { pick, pickApproachMarker, pickTrajectoryMarker } from '../picking';
 import type { PlacedMarker } from '../overlays/trajectoryMarkerLayout';
 import { upcomingEvents } from '../../sim/upcoming';
@@ -89,7 +89,7 @@ export function attachPointerInput(
   /** The ghost under the pointer, when nothing else is (S4-12); none in a preview. */
   const updateGhost = (e: MouseEvent, hit: MapObjectRef | null) => {
     const p = local(e);
-    const h = hit || previewing() ? null : nearestOnPath(frame.paths, p.x, p.y);
+    const h = hit || previewing() ? null : ghostOnPath(frame.paths, p.x, p.y);
     frame.ghost = h
       ? { shipId: h.shipId, segmentIndex: h.segmentIndex, t: h.t, x: h.screenX, y: h.screenY }
       : null;

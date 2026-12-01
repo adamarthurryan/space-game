@@ -13,6 +13,7 @@ import {
   GIZMO_MIN_ARM_PX,
   GIZMO_MIN_CONIC_PX,
   gizmoArmPx,
+  gizmoPathSegment,
   gizmoScale,
   handleDirection,
   handleEdit,
@@ -153,5 +154,71 @@ describe('gizmoArmPx (decision 181)', () => {
     expect(gizmoArmPx(37.4)).toBeNull();
     expect(gizmoArmPx(Infinity)).toBe(GIZMO_ARM_PX);
     expect(gizmoArmPx(NaN)).toBeNull();
+  });
+});
+
+describe('gizmoPathSegment (decision 181, S11-23)', () => {
+  const conic = (tStart: number, tEnd: number, endEvent = 'horizon', endNodeId?: string) =>
+    ({ kind: 'conic', parentId: 'planet', tStart, tEnd, endEvent, endNodeId }) as Segment;
+  const thrust = (tStart: number, tEnd: number, nodeId: string, endEvent = 'thrust-end') =>
+    ({ kind: 'thrust', parentId: 'planet', tStart, tEnd, endEvent, nodeId }) as Segment;
+
+  it('is the path after the burn, past an SOI change inside it', () => {
+    const segs = [
+      conic(0, 90, 'thrust-start', 'n1'),
+      thrust(90, 100, 'n1', 'soi-exit'),
+      thrust(100, 110, 'n1'),
+      conic(110, 500),
+    ];
+    expect(gizmoPathSegment(segs, 'n1', true, segs[1]!)).toBe(segs[3]);
+  });
+
+  it('skips the zero-length conic of a late start right after it', () => {
+    const segs = [
+      conic(0, 90, 'thrust-start', 'n1'),
+      thrust(90, 110, 'n1'),
+      conic(110, 110, 'thrust-start', 'n2'),
+      thrust(110, 130, 'n2'),
+      conic(130, 500),
+    ];
+    expect(gizmoPathSegment(segs, 'n1', true, segs[1]!)).toBe(segs[4]);
+  });
+
+  it('is the burn itself when the path ends in it, and a disabled node’s own segment', () => {
+    const segs = [conic(0, 90, 'thrust-start', 'n1'), thrust(90, 100, 'n1', 'impact')];
+    expect(gizmoPathSegment(segs, 'n1', true, segs[1]!)).toBe(segs[1]);
+    expect(gizmoPathSegment(segs, 'n2', true, segs[0]!)).toBe(segs[0]);
+    const flown = [conic(0, 90, 'thrust-start', 'n1'), thrust(90, 100, 'n1'), conic(100, 500)];
+    expect(gizmoPathSegment(flown, 'n1', false, flown[0]!)).toBe(flown[0]);
+  });
+
+  it('sizes the gizmo from the orbit after the burn, not the one before', () => {
+    // A raise from a 7 000 km circle to a 20 000 km apoapsis, seen from above.
+    const before: Segment = {
+      kind: 'conic',
+      parentId: 'planet',
+      r0: vec3(7000, 0, 0),
+      v0: vec3(0, Math.sqrt(MU_PLANET / 7000), 0),
+      tStart: 0,
+      tEnd: 100,
+      endEvent: 'thrust-start',
+    };
+    const a = (7000 + 20_000) / 2;
+    const after: Segment = {
+      ...before,
+      v0: vec3(0, Math.sqrt(MU_PLANET * (2 / 7000 - 1 / a)), 0),
+      endEvent: 'horizon',
+    };
+    const top: FrameCamera = { ...cam, position: vec3(0, 0, 2e5) };
+    const id = (p: { x: number; y: number; z: number }) => vec3(p.x, p.y, p.z);
+    const segs = [
+      before,
+      { kind: 'thrust', nodeId: 'n', tStart: 100, tEnd: 100 } as Segment,
+      after,
+    ];
+    const seg = gizmoPathSegment(segs, 'n', true, segs[1]!);
+    const px = conicScreenSize(top, conicGeometry(sys, seg), 0, Infinity, id);
+    const pxBefore = conicScreenSize(top, conicGeometry(sys, before), 0, 100, id);
+    expect(px / pxBefore).toBeCloseTo(27_000 / 14_000, 2);
   });
 });

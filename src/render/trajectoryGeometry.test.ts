@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { norm, sub, vec3, type Vec3 } from '../math/vec3';
 import { bodyStateIn } from '../sim/body';
 import { MU_PLANET, syntheticSystem } from '../sim/testSystem';
-import { computeTrajectory, segmentStateAt, type ConicEnd, type Segment } from '../sim/trajectory';
+import {
+  computeTrajectory,
+  segmentStateAt,
+  type ConicEnd,
+  type Segment,
+  type ThrustSegment,
+} from '../sim/trajectory';
+import { SAMPLE_STRIDE } from '../sim/burn';
+import { SMOKE_TLI } from '../gen/lunarMission';
+import { presetOrbit } from '../gen/sandboxShips';
+import { createSandboxWorld } from '../gen/scenario';
+import { addNode, spawnShip } from '../game/actions';
 import {
   conicGeometry,
   createPolyline,
@@ -15,6 +26,7 @@ import {
   type SegmentPolyline,
   currentOrbitRestWindow,
   firstNodeSegment,
+  elapsedWindow,
 } from './trajectoryGeometry';
 
 const sys = syntheticSystem(0.3);
@@ -188,5 +200,67 @@ describe('planned path and the current orbit after a node (S4-11)', () => {
       typeof currentOrbitRestWindow
     >[1];
     expect(currentOrbitRestWindow(seg('thrust-start', 300), open, 100)).toBeNull();
+  });
+});
+
+describe('a burn’s piece (S11-23)', () => {
+  function tli() {
+    const w = createSandboxWorld();
+    const r = spawnShip(w, {
+      designId: 'starship',
+      orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
+    });
+    if (!r.ok) throw new Error(r.error);
+    addNode(w, r.value, {
+      t: SMOKE_TLI.dt,
+      dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 },
+    });
+    const burn = w.derived.trajectories[r.value]!.segments[1] as ThrustSegment;
+    expect(burn.kind).toBe('thrust');
+    return { w, burn };
+  }
+  const sampleTimes = (s: ThrustSegment) =>
+    Array.from(
+      { length: s.samples.length / SAMPLE_STRIDE },
+      (_, i) => s.samples[i * SAMPLE_STRIDE]!,
+    );
+
+  it('goes through every integrator sample, the points between on the Hermite', () => {
+    const { w, burn } = tli();
+    const line = sampleSegmentInto(w.system, burn, 'earth', 0, createPolyline());
+    expect(line.count).toBeLessThanOrEqual(SEGMENT_POINTS + 1);
+    expect(line.count).toBeGreaterThan(SEGMENT_POINTS / 2);
+    expect(line.closedLoop).toBe(false);
+    const times = Array.from(line.times.subarray(0, line.count));
+    for (const t of sampleTimes(burn)) expect(times).toContain(t);
+    expect(times[0]).toBe(burn.tStart);
+    expect(times[line.count - 1]).toBe(burn.tEnd);
+    for (let k = 0; k < line.count; k++) {
+      if (k > 0) expect(times[k]).toBeGreaterThan(times[k - 1]!);
+      const want = segmentStateAt(w.system, burn, times[k]!).r;
+      expect(norm(sub(point(line, k), want))).toBe(0);
+    }
+  });
+
+  it('from inside the burn, starts there; in another frame, offsets each point at its time', () => {
+    const { w, burn } = tli();
+    const mid = (burn.tStart + burn.tEnd) / 2;
+    const line = sampleSegmentInto(w.system, burn, 'moon', mid, createPolyline());
+    expect(line.times[0]).toBe(mid);
+    for (const k of [0, Math.floor(line.count / 2), line.count - 1]) {
+      const t = line.times[k]!;
+      const r = segmentStateAt(w.system, burn, t).r;
+      const off = bodyStateIn(w.system, 'earth', 'moon', t).r;
+      const want = vec3(r.x + off.x, r.y + off.y, r.z + off.z);
+      expect(norm(sub(point(line, k), want)) / norm(want)).toBeLessThan(1e-12);
+    }
+  });
+
+  it('has no last revolution, rest or elapsed revolution window of its osculating conic', () => {
+    const { w, burn } = tli();
+    const g = conicGeometry(w.system, burn);
+    expect(lastRevolutionWindow(burn, g, 'earth', 0)).toBeNull();
+    expect(currentOrbitRestWindow(burn, g, 0)).toBeNull();
+    expect(elapsedWindow(burn, g, 0, burn.tEnd + 10)).toEqual([burn.tStart, burn.tEnd]);
   });
 });
