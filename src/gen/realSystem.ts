@@ -158,16 +158,23 @@ function bodyInput(p: PhysicalRow, parentId: string | null, epochJd: number): Bo
 
 /** Density for an asteroid without an SBDB GM, kg/m³ (S8-21). */
 export const ASTEROID_DENSITY = 2000;
-/** Diameter for an asteroid SBDB gives none for (Kamoʻoalewa), km. */
+/** Diameter for an asteroid SBDB gives neither a diameter nor an H for (Kamoʻoalewa), km. */
 export const ASTEROID_DEFAULT_DIAMETER = 0.05;
+/** Geometric albedo assumed for a diameter from the absolute magnitude H (S10-16). */
+export const ASTEROID_DEFAULT_ALBEDO = 0.14;
+
+/** The diameter of an asteroid of absolute magnitude H at ASTEROID_DEFAULT_ALBEDO, km. */
+export const diameterFromH = (h: number): number =>
+  (1329 / Math.sqrt(ASTEROID_DEFAULT_ALBEDO)) * 10 ** (-h / 5);
 /** The gravitational constant, km³/(kg·s²). */
 const G_KM = 6.6743e-20;
 
 /**
  * An SBDB row as a body around the Sun (S8-21): its osculating elements as mean elements with no
  * rates, the mean anomaly carried from the element epoch to `epochJd` with n. μ from SBDB's GM,
- * else from the diameter at ASTEROID_DENSITY. Ceres keeps the IAU's dwarf-planet class. A name
- * that another body already has (52 Europa) gets its number.
+ * else from the diameter at ASTEROID_DENSITY; with no diameter, it is estimated from H (S10-16).
+ * Ceres keeps the IAU's dwarf-planet class. A name that another body already has (52 Europa,
+ * 85 Io) gets its number.
  */
 export function asteroidInput(
   row: AsteroidRow,
@@ -176,7 +183,8 @@ export function asteroidInput(
 ): BodyInput {
   // SBDB writes the ʻokina of Kamoʻoalewa as a backtick.
   const name = row.name.replace(/`/g, 'ʻ');
-  const diameter = row.diameter ?? ASTEROID_DEFAULT_DIAMETER;
+  const diameter =
+    row.diameter ?? (row.h !== undefined ? diameterFromH(row.h) : ASTEROID_DEFAULT_DIAMETER);
   const radius = diameter / 2;
   const mu = row.gm ?? G_KM * ASTEROID_DENSITY * 1e9 * ((4 / 3) * Math.PI * radius ** 3);
   const n = (row.n * DEG) / SECONDS_PER_DAY;

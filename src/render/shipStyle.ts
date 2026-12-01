@@ -23,6 +23,12 @@ export const PLAYER_SHIP_COLOR = '#00b8ff';
 /** Reserved for ships the player doesn't control (S8b-12); nothing uses it yet. */
 export const OTHER_SHIP_COLOR = '#8a9099';
 
+/**
+ * The warning colour (S10-26 in planning/sprint-10.md): a predicted impact's ✕ on the map, and
+ * ⚠ in the interface (`--color-warning` in ui/theme.css, checked by ui/theme.test.ts).
+ */
+export const WARNING_COLOR = '#f0b43c';
+
 /** Ship marker size, CSS px (S3-20). */
 export const SHIP_MARKER_PX = 7;
 /** How much a highlighted ship is lightened towards white (S3-18). */

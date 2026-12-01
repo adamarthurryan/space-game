@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "shape": {
+    "object": {
+      "scenarioParams": {
+        "object": {
+          "epochJd": "number",
+          "kind": "string"
+        }
+      },
+      "seed": "number",
+      "version": "number",
+      "view": {
+        "object": {
+          "activeShipId": "string",
+          "camera": {
+            "object": {
+              "distance": "number",
+              "pitch": "number",
+              "yaw": "number"
+            }
+          },
+          "focus": {
+            "object": {
+              "id": "string",
+              "kind": "string"
+            }
+          },
+          "frame": {
+            "object": {
+              "kind": "string",
+              "shipId": "string"
+            }
+          },
+          "leftTab": "string",
+          "selected": {
+            "object": {
+              "id": "string",
+              "kind": "string",
+              "shipId": "string"
+            }
+          },
+          "shown": {
+            "object": {
+              "id": "string",
+              "kind": "string"
+            }
+          }
+        }
+      },
+      "world": {
+        "object": {
+          "alarms": {
+            "record": {
+              "object": {
+                "enabled": "boolean",
+                "fired": {
+                  "record": "number"
+                },
+                "id": "string",
+                "isDefault?": "boolean",
+                "leadTime": "number",
+                "scope": {
+                  "object": {
+                    "fleetId?": "string",
+                    "kind": "string",
+                    "shipId?": "string"
+                  }
+                },
+                "seq": "number",
+                "trigger": {
+                  "object": {
+                    "itemId?": "string",
+                    "kind": "string",
+                    "once?": "boolean",
+                    "t?": "number",
+                    "targetId?": "string",
+                    "type?": "string",
+                    "withRef?": {
+                      "object": {
+                        "id": "string",
+                        "kind": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "clock": {
+            "object": {
+              "dropOn": {
+                "object": {
+                  "impact": "boolean",
+                  "node": "boolean",
+                  "soi-change": "boolean"
+                }
+              },
+              "resumeWarpIndex": "number",
+              "t": "number",
+              "warpIndex": "number",
+              "warpTo": {
+                "object": {
+                  "kind": "string",
+                  "label": "string",
+                  "shipId": "string",
+                  "t": "number"
+                }
+              }
+            }
+          },
+          "fleets": {
+            "record": {
+              "object": {
+                "id": "string",
+                "name": "string",
+                "seq": "number"
+              }
+            }
+          },
+          "nextAlarmSeq": "number",
+          "nextFleetSeq": "number",
+          "nextNodeSeq": "number",
+          "nextNotificationSeq": "number",
+          "nextShipSeq": "number",
+          "notifications": {
+            "array": {
+              "object": {
+                "alarmId": "string",
+                "dismissed": "boolean",
+                "eventT": "number",
+                "id": "string",
+                "shipId": "null | string",
+                "t": "number",
+                "text": "string"
+              }
+            }
+          },
+          "ships": {
+            "record": {
+              "object": {
+                "anchoredTo": "null | string",
+                "backboneId": "string",
+                "designId": "string",
+                "destroyedAt?": {
+                  "object": {
+                    "bodyId": "string",
+                    "t": "number"
+                  }
+                },
+                "dockArmed": "boolean",
+                "dockOrder": "number",
+                "dockedTo": "null | string",
+                "fleetId": "null | string",
+                "id": "string",
+                "modules": {
+                  "array": {
+                    "object": {
+                      "count": "number",
+                      "moduleId": "string"
+                    }
+                  }
+                },
+                "name": "string",
+                "orbit": {
+                  "object": {
+                    "parentId": "string",
+                    "r": {
+                      "object": {
+                        "x": "number",
+                        "y": "number",
+                        "z": "number"
+                      }
+                    },
+                    "t": "number",
+                    "v": {
+                      "object": {
+                        "x": "number",
+                        "y": "number",
+                        "z": "number"
+                      }
+                    }
+                  }
+                },
+                "payload": "number",
+                "plan": {
+                  "array": {
+                    "object": {
+                      "dv": {
+                        "object": {
+                          "normal": "number",
+                          "prograde": "number",
+                          "radial": "number"
+                        }
+                      },
+                      "enabled": "boolean",
+                      "execution": "string",
+                      "id": "string",
+                      "t": "number"
+                    }
+                  }
+                },
+                "propellant": {
+                  "record": "number"
+                },
+                "seq": "number",
+                "status": "string",
+                "target": {
+                  "anyOf": [
+                    "null",
+                    {
+                      "object": {
+                        "id": "string",
+                        "kind": "string"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "system": {
+            "object": {
+              "bodies": {
+                "record": {
+                  "object": {
+                    "atmosphereHeight": "number",
+                    "childIds": {
+                      "array": "string"
+                    },
+                    "class": "string",
+                    "id": "string",
+                    "major": "boolean",
+                    "mu": "number",
+                    "name": "string",
+                    "orbit?": {
+                      "object": {
+                        "a": "number",
+                        "argp": "number",
+                        "e": "number",
+                        "i": "number",
+                        "lan": "number",
+                        "meanAnomaly": "number",
+                        "meanMotion": "number",
+                        "plane?": {
+                          "object": {
+                            "poleDec": "number",
+                            "poleRa": "number"
+                          }
+                        },
+                        "rates?": {
+                          "object": {
+                            "a?": "number",
+                            "argp?": "number",
+                            "e?": "number",
+                            "i?": "number",
+                            "lan?": "number"
+                          }
+                        }
+                      }
+                    },
+                    "parentId": "null | string",
+                    "radius": "number",
+                    "rotation?": {
+                      "object": {
+                        "pole": {
+                          "object": {
+                            "poleDec": "number",
+                            "poleRa": "number"
+                          }
+                        },
+                        "w0": "number",
+                        "wRate": "number"
+                      }
+                    },
+                    "soiRadius?": "number"
+                  }
+                }
+              },
+              "epochJd": "number",
+              "rootId": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

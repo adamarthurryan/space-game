@@ -5,7 +5,7 @@
 
 import { peek, pop, type PQueue } from '../math/pqueue';
 import { bodyLocalState, getBody, type BodyId, type BodySystem } from './body';
-import { clockTarget, createClock, type Clock } from './clock';
+import { clockTarget, createClock, dropToX1, type Clock } from './clock';
 import {
   dispatch,
   emptyDerived,
@@ -54,6 +54,8 @@ export interface Derived {
   /** The last few trajectories of each ship, by key, most recent last (S4-8). */
   trajectoryCache: Record<ShipId, { key: string; segments: Segment[] }[]>;
   cacheStats: { hits: number; misses: number };
+  /** Ship alarm schedules rebuilt, counted for the performance stats (S10-18). */
+  alarmStats: { schedules: number };
   /** Pairs, their rendezvous and the span horizon (S9-4, S9-5 in planning/sprint-9.md). */
   proximity: ProximityState;
   /** Closest approaches of ships targeting a ship or a minor body (S9-9). */
@@ -166,48 +168,46 @@ export function shipBodyAt(world: World, shipId: ShipId, t: number): BodyId {
 export interface AdvanceResult {
   /** Events handled. */
   events: number;
-  /** Whether a Pause-on event paused the clock (S4-7). */
-  pause: boolean;
-  /** Whether a warp-to reached its stop, pausing the clock (S5-3). */
-  arrived: boolean;
+  /**
+   * Why the warp dropped to ×1 this frame, if it did (S10-2 in planning/sprint-10.md): a Drop to
+   * ×1 on event, a firing alarm, or a warp-to reaching its stop.
+   */
+  dropped: 'event' | 'alarm' | 'arrival' | null;
 }
 
 /**
  * The clock stage (S3-9): aims for `clockTarget`, and on the way sets t to each due event's
  * time exactly and dispatches it. Handlers may queue events, which run in the same frame if
- * due. After MAX_EVENTS_PER_FRAME events, t stays at the last one. When a handler asks to pause
- * (S4-7), the clock is paused with t at that event's time, a warp-to is cancelled, and nothing
- * more runs this frame. A warp-to (S5-3) caps the target at its stop; reaching it, after the
- * events due there, pauses the clock and ends the warp-to. A handler asking to stop (an alarm's
- * warp drop, S6-16) ends the frame at its event's time.
+ * due. After MAX_EVENTS_PER_FRAME events, t stays at the last one. When a handler asks to drop
+ * (a Drop to ×1 on event, S4-7, or an alarm, S6-16), the warp drops to ×1 with t at that event's
+ * time, a warp-to is cancelled, and nothing more runs this frame (S10-2). A warp-to (S5-3) caps
+ * the target at its stop; reaching it, after the events due there, ends the warp-to and drops to
+ * ×1 exactly at the stop. There is no pause: every call moves t on unless an event or the frame
+ * cap holds it (S10-1).
  */
 export function advanceWorld(world: World, dtWall: number, reg: EventRegistry): AdvanceResult {
   const { clock } = world;
-  if (clock.paused) return { events: 0, pause: false, arrived: false };
   const target = clockTarget(clock, dtWall);
   const queue = world.derived.events;
   let events = 0;
   for (;;) {
     const next = peek(queue);
     if (!next || next.key > target) break;
-    if (events >= MAX_EVENTS_PER_FRAME) return { events, pause: false, arrived: false };
+    if (events >= MAX_EVENTS_PER_FRAME) return { events, dropped: null };
     pop(queue);
     clock.t = Math.max(clock.t, next.key);
     events++;
     const out = dispatch(reg, world, next.value);
-    if (out.pause) {
-      clock.paused = true;
-      clock.warpTo = null;
-      return { events, pause: true, arrived: false };
+    if (out.drop) {
+      // The rest of the frame would run at the old rate.
+      dropToX1(clock);
+      return { events, dropped: out.drop };
     }
-    // A warp drop (S6-16): the rest of the frame would run at the old rate.
-    if (out.stop) return { events, pause: false, arrived: false };
   }
   clock.t = Math.max(clock.t, target);
   if (clock.warpTo && clock.t >= clock.warpTo.t) {
-    clock.paused = true;
-    clock.warpTo = null;
-    return { events, pause: false, arrived: true };
+    dropToX1(clock);
+    return { events, dropped: 'arrival' };
   }
-  return { events, pause: false, arrived: false };
+  return { events, dropped: null };
 }

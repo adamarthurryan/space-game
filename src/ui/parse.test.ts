@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { calendarFromJd, jdFromSimTime } from '../math/time';
 import { formatDate } from './format';
-import { parseDate, parseDuration, parseSpeed } from './parse';
+import { parseDate, parseDistance, parseDuration, parseShipMass, parseSpeed } from './parse';
+import { AUTO_UNITS, UNIT_CHOICES, type UnitPrefs } from '../store/settings';
+import { formattersFor } from './useFormat';
 
 describe('parseSpeed', () => {
   it.each([
@@ -68,5 +70,78 @@ describe('parseDistance and parseAngle (sprint 7)', () => {
     expect(parseAngle('28.5°')).toBeCloseTo((28.5 * Math.PI) / 180, 15);
     expect(parseAngle('90 deg')).toBeCloseTo(Math.PI / 2, 15);
     expect(parseAngle('x')).toBeNull();
+  });
+});
+
+describe('units in typed input (S10-23, test 18)', () => {
+  const ALL: UnitPrefs[] = [];
+  for (const distance of UNIT_CHOICES.distance)
+    for (const speed of UNIT_CHOICES.speed)
+      for (const mass of UNIT_CHOICES.mass) ALL.push({ distance, speed, mass });
+
+  /** Half a unit in the last shown digit, relative to the shown number. */
+  const step = (text: string) => {
+    const digits = /\.(\d+)/.exec(text)?.[1]?.length ?? 0;
+    return 0.5 * 10 ** -digits;
+  };
+  const number = (text: string) => text.replace(/\s.*$/, '');
+  const scale = (text: string, per: Record<string, number>) => per[text.split(' ')[1]!]!;
+
+  it.each(ALL)('reads back what it shows, typed or bare: %o', (u) => {
+    const f = formattersFor(u);
+    const KM = { m: 1e-3, km: 1, AU: 149_597_870.7 };
+    for (const km of [0.25, 11.08, 6771.4, 384_400, 9_999_999, 2.28e8, 7.78e8]) {
+      const shown = km < 1 ? f.closeDistance(km) : f.distance(km);
+      const tol = step(shown) * scale(shown, KM);
+      expect(Math.abs(f.parseDistance(shown, shown)! - km)).toBeLessThanOrEqual(tol);
+      expect(Math.abs(f.parseDistance(number(shown), shown)! - km)).toBeLessThanOrEqual(tol);
+    }
+    const KMPS = { 'm/s': 1e-3, 'km/s': 1 };
+    for (const kmps of [0.0004, -0.012, 0.34, 3.1305, 7.6712]) {
+      for (const shown of [f.dv(kmps), f.speed(kmps)]) {
+        const tol = step(shown) * scale(shown, KMPS) * (1 + 1e-9);
+        const typed = shown.replace('−', '-');
+        expect(Math.abs(f.parseSpeed(typed, shown)! - kmps)).toBeLessThanOrEqual(tol);
+        expect(Math.abs(f.parseSpeed(number(typed), shown)! - kmps)).toBeLessThanOrEqual(tol);
+      }
+    }
+    const KG = { kg: 1, t: 1000 };
+    for (const kg of [250, 5_400, 10_000, 1_320_500]) {
+      const shown = f.shipMass(kg);
+      const tol = step(shown) * scale(shown, KG);
+      expect(Math.abs(f.parseShipMass(shown, shown)! - kg)).toBeLessThanOrEqual(tol);
+      expect(Math.abs(f.parseShipMass(number(shown), shown)! - kg)).toBeLessThanOrEqual(tol);
+    }
+  });
+
+  it('reads a bare number in the unit the field shows', () => {
+    const f = formattersFor(AUTO_UNITS);
+    expect(f.parseDistance('2', '1.524 AU')).toBeCloseTo(2 * 149_597_870.7, 3);
+    expect(f.parseDistance('400', '6771 km')).toBe(400);
+    expect(f.parseDistance('200', '150.0 m')).toBeCloseTo(0.2, 12);
+    expect(f.parseSpeed('12', '3130.5 m/s')).toBeCloseTo(0.012, 12);
+    expect(f.parseSpeed('1.5', '3.1305 km/s')).toBe(1.5);
+    expect(f.parseShipMass('3', '1320.5 t')).toBe(3000);
+    // With nothing shown (∞, or no field), the setting's unit; auto falls back to km and m/s.
+    expect(f.parseDistance('400', '∞')).toBe(400);
+    const g = formattersFor({ distance: 'AU', speed: 'km/s', mass: 't' });
+    expect(g.parseDistance('1')).toBeCloseTo(149_597_870.7, 3);
+    expect(g.parseSpeed('1')).toBe(1);
+    expect(g.parseShipMass('1')).toBe(1000);
+  });
+
+  it('accepts any unit typed, whatever the field shows', () => {
+    const f = formattersFor({ distance: 'AU', speed: 'km/s', mass: 't' });
+    expect(f.parseDistance('400 km', '1.524 AU')).toBe(400);
+    expect(f.parseDistance('250000 m', '1.524 AU')).toBe(250);
+    expect(f.parseDistance('1 au', '6771 km')).toBeCloseTo(149_597_870.7, 3);
+    expect(f.parseSpeed('12 m/s', '3.1305 km/s')).toBeCloseTo(0.012, 12);
+    expect(f.parseSpeed('3.1 km/s', '12.0 m/s')).toBe(3.1);
+    expect(f.parseShipMass('5400 kg', '1320.5 t')).toBe(5400);
+    expect(f.parseShipMass('2 t', '5400 kg')).toBe(2000);
+    expect(parseDistance('1.5', 'AU')).toBeCloseTo(1.5 * 149_597_870.7, 3);
+    expect(parseSpeed('3.1', 'km/s')).toBe(3.1);
+    expect(parseShipMass('3', 't')).toBe(3000);
+    expect(parseShipMass('3 lb')).toBeNull();
   });
 });

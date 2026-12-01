@@ -1,8 +1,9 @@
-import type { DragEvent } from 'react';
+import { memo, type DragEvent } from 'react';
 import { useView } from '../../store/useView';
 import { openContextMenuAt } from '../layout/contextItems';
 import styles from './FleetsTab.module.css';
-import type { ShipRowData } from './shipRows';
+import { withUnits } from '../layout/Readout';
+import { sameRow, type ShipRowData } from './shipRows';
 
 /** The drag data type of a ship row (S6-6). */
 export const SHIP_DRAG_TYPE = 'application/x-space-game-ship';
@@ -10,9 +11,15 @@ export const SHIP_DRAG_TYPE = 'application/x-space-game-ship';
 /**
  * One ship in the Fleets tab (S6-5): ★, swatch, name, status icons and Δv, then the design and
  * engine, SOI and next-event countdown. Click selects, double-click focuses; draggable onto a
- * fleet header (S6-6). A stack member is indented under its root (S9-23).
+ * fleet header (S6-6). A stack member is indented under its root (S9-23). Memoised: a row whose
+ * text didn't change isn't rendered again (S10-20 in planning/sprint-10.md).
  */
-export function ShipRow({
+export const ShipRow = memo(
+  ShipRowView,
+  (p, q) => p.selected === q.selected && p.onDragState === q.onDragState && sameRow(p.row, q.row),
+);
+
+function ShipRowView({
   row,
   selected,
   onDragState,
@@ -58,14 +65,20 @@ export function ShipRow({
         {row.icons.length > 0 && (
           <span className={styles['icons']}>
             {row.icons.map((i) => (
-              <span key={i.glyph} title={i.title} aria-label={i.title} role="img">
+              <span
+                key={i.glyph}
+                title={i.title}
+                aria-label={i.title}
+                role="img"
+                className={i.glyph === '⚠' ? styles['warning'] : undefined}
+              >
                 {i.glyph}
               </span>
             ))}
           </span>
         )}
       </span>
-      <span className={styles['dv']}>{row.destroyed ? '' : row.dv}</span>
+      <span className={styles['dv']}>{row.destroyed ? '' : withUnits(row.dv)}</span>
       <span className={styles['meta']}>
         {row.design} ({row.engine}) · {row.destroyed ?? row.soi}
         {!row.destroyed && row.next ? ` · ${row.next}` : ''}

@@ -6,9 +6,9 @@
   position: absolute;
   z-index: 20;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--color-panel-raised);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 40%);
+  box-shadow: 0 4px 12px var(--color-shadow);
 }
 
 .panel[data-side='below'] {

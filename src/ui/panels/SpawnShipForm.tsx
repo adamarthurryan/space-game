@@ -296,7 +296,13 @@ export function SpawnShipForm() {
       {num('nu', 'True anomaly (°)')}
       <fieldset className={styles['plane']} style={{ border: 0, padding: 0, margin: 0 }}>
         <legend style={{ display: 'contents' }}>Angles from</legend>
-        <label>
+        <label
+          title={
+            hasPole
+              ? undefined
+              : `${parent?.name ?? 'The parent'} has no pole: angles are from the ecliptic`
+          }
+        >
           <input
             type="radio"
             name="spawn-plane"

@@ -8,7 +8,7 @@
 // Screen positions are CSS px from the canvas's top left.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI typed in (S4-19): seconds after the spawn, and prograde km/s. Keep in step with
 // SMOKE_TLI in src/gen/lunarMission.ts; gen/lunarMission.test.ts checks this file has them.
@@ -18,8 +18,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
   page.evaluate(([n, a]) => window.__spaceGame[n](...a), [name, args]);
 const simTime = (page) => probe(page, 'simTime');
-const paused = (page) =>
-  page.evaluate(() => window.__spaceGame.world.getState().world.clock.paused);
 
 async function until(f, timeoutMs, everyMs = 50) {
   const deadline = Date.now() + timeoutMs;
@@ -104,7 +102,7 @@ async function run(page, check) {
   await page.waitForSelector('main canvas');
   await page.waitForFunction(() => window.__spaceGame !== undefined);
   const canvas = await page.locator('main canvas').boundingBox();
-  await keys(page, 'Space'); // pause: planning happens at a fixed time
+  await freeze(page, true); // planning happens at a fixed time
   await page.getByRole('tab', { name: 'Fleets' }).click();
 
   // 1. Spawn LEO (lunar plane), and fly it (A, S5b-6): it becomes the active ship.
@@ -237,22 +235,18 @@ async function run(page, check) {
   const after = (await segments(page, id)).find((s, i, all) => all[i - 1]?.endNodeId === loi.id);
   const predicted = apsides(muMoon, after.r0, after.v0);
 
-  // 6. Execute: the clock pauses at each node, at its time exactly.
-  await keys(page, 'Space');
-  await setWarp(page, 5);
-  const firstStop = await until(async () => (await paused(page)) && (await simTime(page)), 10_000);
+  // 6. Execute: the warp drops to ×1 at each node, at its time exactly (S10-2).
+  const first = await warpUntilDrop(page, 5, 10_000);
+  const firstStop = first?.t;
   check(
-    firstStop === plan[0].t,
-    `6. the clock pauses at the TLI (t = ${firstStop}, node at ${plan[0].t})`,
+    firstStop === plan[0].t && first.reason === 'event' && first.clock.warpIndex === 0,
+    `6. the warp drops to ×1 at the TLI (t = ${firstStop}, node at ${plan[0].t})`,
   );
-  await keys(page, 'Space');
-  const secondStop = await until(
-    async () => (await paused(page)) && (await simTime(page)) > plan[0].t && (await simTime(page)),
-    30_000,
-  );
+  const second = await warpUntilDrop(page, 5, 30_000);
+  const secondStop = second?.t;
   check(
-    secondStop === loi.t,
-    `6. it pauses again at the LOI (t = ${secondStop}, node at ${loi.t})`,
+    secondStop === loi.t && second.clock.warpIndex === 0,
+    `6. it drops again at the LOI (t = ${secondStop}, node at ${loi.t})`,
   );
   const now6 = await segments(page, id);
   const got = apsides(muMoon, now6[0].r0, now6[0].v0);
@@ -268,10 +262,10 @@ async function run(page, check) {
   await sleep(1600);
   await page.screenshot({ path: resolve(outDir, 'maneuvers-lunar-orbit.png') });
 
-  // 7. Pause on: with "Node execution" cleared, the clock runs through a node.
-  await page.getByRole('button', { name: 'Pause on ▾' }).click();
+  // 7. Drop to ×1 on: with "Node execution" cleared, the clock runs through a node at its warp.
+  await page.getByRole('button', { name: 'Drop to ×1 on ▾' }).click();
   await page.getByRole('checkbox', { name: 'Node execution' }).uncheck();
-  await page.getByRole('button', { name: 'Pause on ▾' }).click();
+  await page.getByRole('button', { name: 'Drop to ×1 on ▾' }).click();
   await page.evaluate(
     (s) => window.__spaceGame.view.getState().select({ kind: 'ship', id: s }),
     id,
@@ -282,12 +276,13 @@ async function run(page, check) {
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await sleep(100);
   const tNode = (await probe(page, 'plan', id))[0].t;
-  await keys(page, 'Space');
+  await freeze(page, false);
   await setWarp(page, 3);
   const ran = await until(async () => (await simTime(page)) > tNode + 60, 10_000);
-  check(!!ran && !(await paused(page)), '7. with node pauses off, the clock runs through the node');
+  const warp7 = (await probe(page, 'clock')).warpIndex;
+  check(!!ran && warp7 === 3, '7. with node drops off, the clock runs through the node at ×10³');
   check((await probe(page, 'plan', id)).length === 0, '7. the node was executed');
-  await keys(page, 'Space');
+  await freeze(page, true);
   await setWarp(page, 0);
 
   // 8. Over budget: a 20 km/s node turns Δv left red.

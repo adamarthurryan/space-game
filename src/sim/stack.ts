@@ -20,6 +20,7 @@ import {
   type ShipId,
   type ShipStats,
 } from './ship';
+import type { TargetRef } from './target';
 import { shipPointAt, type World } from './world';
 
 /** Has a trajectory and can plan: coasting, not docked, anchored or destroyed. */
@@ -247,7 +248,10 @@ export function isDocked(world: World, shipId: ShipId): boolean {
  *   the rest, with an empty plan.
  * - An anchored root takes the whole stack off its body, coasting on the body's state.
  *
- * Arming is cleared on both, and every ship's derived data is refreshed.
+ * The undocking ship's target becomes what it left (S10-30 in planning/sprint-10.md): the root of
+ * the stack it left (the new root, when it was the root), or the body it was anchored to. Only
+ * target pairs are searched, so this keeps the two in rendezvous, and Dock offered, until one
+ * burns. Arming is cleared on both, and every ship's derived data is refreshed.
  */
 export function undock(world: World, shipId: ShipId, t: number): void {
   const ship = world.ships[shipId];
@@ -260,7 +264,9 @@ export function undock(world: World, shipId: ShipId, t: number): void {
     s.dockArmed = false;
   };
   const changed: Ship[] = [];
+  let left: TargetRef | null;
   if (ship === root && ship.status === 'anchored') {
+    left = ship.anchoredTo === null ? null : { kind: 'body', id: ship.anchoredTo };
     ship.status = 'coasting';
     ship.anchoredTo = null;
     place(ship);
@@ -273,6 +279,7 @@ export function undock(world: World, shipId: ShipId, t: number): void {
     next.dockOrder = 0;
     next.plan = [];
     for (const m of rest) m.dockedTo = next.id;
+    left = { kind: 'ship', id: next.id };
     place(ship);
     place(next);
     changed.push(ship, next);
@@ -281,6 +288,7 @@ export function undock(world: World, shipId: ShipId, t: number): void {
     ship.dockedTo = null;
     ship.dockOrder = 0;
     ship.plan = [];
+    left = { kind: 'ship', id: root.id };
     place(ship);
     changed.push(ship);
     // Rebased on the same state, so the two paths are the same to the bit.
@@ -288,8 +296,9 @@ export function undock(world: World, shipId: ShipId, t: number): void {
     else root.dockArmed = false;
     changed.push(root);
   }
+  ship.target = left;
   for (const s of changed) refreshShipDerived(world, s.id);
-  refreshDocking(world, shipId);
+  refreshApproaches(world, shipId);
 }
 
 /** Sets the ship's arming (S9-6) and re-queues the dock events; valid input assumed. */

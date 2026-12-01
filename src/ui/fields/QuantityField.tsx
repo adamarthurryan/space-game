@@ -6,13 +6,19 @@ export interface QuantityFieldProps {
   label: string;
   value: number;
   format: (v: number) => string;
-  parse: (text: string) => number | null;
+  /**
+   * Reads typed text; `shown` is the value's formatted text, whose unit a bare number is in
+   * (S10-23).
+   */
+  parse: (text: string, shown: string) => number | null;
   /** Commits a value; returns an error to show, or null. */
   onCommit: (v: number) => string | null;
   nudge?: Nudge;
   /** Shown when the typed text can't be read. */
   invalidText?: string;
   disabled?: boolean | undefined;
+  /** Why it is disabled, as the field's tooltip (S10-28). */
+  disabledReason?: string | undefined;
 }
 
 /**
@@ -27,7 +33,7 @@ export function QuantityField(p: QuantityFieldProps) {
   const shown = text ?? p.format(p.value);
 
   const commit = (raw: string) => {
-    const v = p.parse(raw);
+    const v = p.parse(raw, p.format(p.value));
     if (v === null) {
       setError(p.invalidText ?? `Can't read “${raw}”`);
       return false;
@@ -80,6 +86,7 @@ export function QuantityField(p: QuantityFieldProps) {
           className={styles['input']}
           value={shown}
           disabled={p.disabled}
+          title={p.disabled ? p.disabledReason : undefined}
           aria-invalid={error ? true : undefined}
           onChange={(e) => {
             setText(e.target.value);

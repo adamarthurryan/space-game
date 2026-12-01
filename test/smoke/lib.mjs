@@ -26,7 +26,7 @@ const HARNESS_NOISE = [
 ];
 
 /** Starts Vite directly (not through npm, so that killing it stops the server). */
-async function startServer() {
+export async function startServer() {
   const viteBin = resolve(root, 'node_modules/vite/bin/vite.js');
   // --force rebuilds Vite's dependency cache, so a stale cache can't hide a dependency change.
   // --bypass-lock lets the smoke test run beside a developer's `npm run dev` (its own port).
@@ -53,7 +53,8 @@ async function startServer() {
   throw new Error(`Vite did not respond on ${url} within 30 s:\n${output}`);
 }
 
-async function launchBrowser() {
+/** Headless Chrome with SwiftShader's WebGL. */
+export async function launchBrowser() {
   const args = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const executablePath = process.env.CHROME_PATH;
   return chromium.launch(executablePath ? { executablePath, args } : { channel: 'chrome', args });
@@ -109,4 +110,35 @@ export async function smoke(name, run) {
       : `${name}: ${failures.length} check(s) failed.`,
   );
   process.exitCode = failures.length === 0 ? 0 : 1;
+}
+
+/**
+ * Stops (true) or restarts (false) the clock stage through the debug handle, without the game
+ * menu (S10-1 in planning/sprint-10.md): the smoke tests' stand-in for the old pause. 'on-drop'
+ * freezes it at the next drop to ×1.
+ */
+export const freeze = (page, on) => page.evaluate((o) => window.__spaceGame.freeze(o), on);
+
+/**
+ * Runs until the warp drops to ×1 (an event, an alarm or a warp-to's arrival, S10-2) and freezes
+ * the clock there, so t is the drop's time exactly. Sets the warp index first unless it is null
+ * (a warp-to in progress would be cancelled). Returns `{ reason, t, clock }`, or null on timeout
+ * (left running).
+ */
+export async function warpUntilDrop(page, warpIndex, timeoutMs = 15_000) {
+  await page.evaluate((i) => {
+    const g = window.__spaceGame;
+    g.freeze('on-drop');
+    if (i !== null) g.world.getState().setWarpIndex(i);
+  }, warpIndex);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const r = await page.evaluate(() => {
+      const g = window.__spaceGame;
+      return g.frozen() === true ? { ...g.lastDrop(), clock: g.clock() } : null;
+    });
+    if (r) return r;
+    await new Promise((res) => setTimeout(res, 30));
+  }
+  return null;
 }

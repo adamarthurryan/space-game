@@ -13,29 +13,36 @@ import {
   formatCloseDistance,
   formatCloseSpeed,
   formatDv,
+  AUTO_UNITS,
+  type UnitPrefs,
 } from '../format';
 
 /** Close-range formats, shared with the map's approach markers (S9-10). */
 export { formatCloseDistance, formatCloseSpeed };
 
 /** `Departure · in 3 d 4 h · 3590.2 m/s`. */
-export function nodeLine(n: PlannedNode, now: number): string {
+export function nodeLine(n: PlannedNode, now: number, u: UnitPrefs = AUTO_UNITS): string {
   const dv = Math.hypot(n.dv.prograde, n.dv.normal, n.dv.radial);
-  return `${n.label} · in ${formatCountdown(n.t - now)} · ${formatDv(dv)}`;
+  return `${n.label} · in ${formatCountdown(n.t - now)} · ${formatDv(dv, u)}`;
 }
 
 /** The readouts as label/value pairs; a date also says how far ahead it is. */
-export function readoutLines(info: ToolInfo, epochJd: number, now: number): [string, string][] {
+export function readoutLines(
+  info: ToolInfo,
+  epochJd: number,
+  now: number,
+  u: UnitPrefs = AUTO_UNITS,
+): [string, string][] {
   return info.readouts.map((r): [string, string] => {
     switch (r.unit) {
       case 'km':
-        return [r.key, formatDistance(r.value)];
+        return [r.key, formatDistance(r.value, u)];
       case 'km/s':
-        return [r.key, formatDv(r.value)];
+        return [r.key, formatDv(r.value, u)];
       case 'm':
-        return [r.key, formatCloseDistance(r.value)];
+        return [r.key, formatCloseDistance(r.value, u)];
       case 'm/s':
-        return [r.key, formatCloseSpeed(r.value)];
+        return [r.key, formatCloseSpeed(r.value, u)];
       case 'check':
         return [r.key, r.value ? '✓' : '✗'];
       case 'rad':

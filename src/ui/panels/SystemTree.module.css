@@ -6,7 +6,7 @@
 }
 
 .group {
-  padding-left: 14px;
+  padding-left: 16px;
 }
 
 .item:focus {
@@ -23,7 +23,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   cursor: pointer;
   user-select: none;
 }
@@ -56,6 +56,6 @@
 }
 
 .minor {
-  font-size: 11px;
+  font-size: var(--font-size-small);
   color: var(--color-text-dim);
 }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useWorld } from '../../store/useWorld';
+import type { World } from '../../sim/world';
 import styles from './Popover.module.css';
 
 export interface PopoverProps {
-  /** The button's content, e.g. "Pause on ▾". */
+  /** The button's content, e.g. "Drop to ×1 on ▾". */
   label: ReactNode;
   /** The button's accessible name, when its content isn't enough. */
   ariaLabel?: string | undefined;
@@ -14,6 +16,11 @@ export interface PopoverProps {
   panelClassName?: string | undefined;
   /** Called whenever the panel closes, however it closed. */
   onClose?: (() => void) | undefined;
+  /**
+   * Opens the panel whenever it changes to a value other than 0, and moves the focus to its first
+   * enabled item (N opening Add node ▾, S10-25).
+   */
+  openSeq?: number | undefined;
   /** The panel's content; `close` closes it (call it after a menu item is chosen). */
   children: (close: () => void) => ReactNode;
 }
@@ -21,13 +28,17 @@ export interface PopoverProps {
 type Side = { v: 'below' | 'above'; h: 'start' | 'end' };
 
 /**
- * A button and the panel it opens (S5b-21 in planning/sprint-5b.md), shared by Pause on ▾,
+ * A button and the panel it opens (S5b-21 in planning/sprint-5b.md), shared by Drop to ×1 on ▾,
  * Add node ▾ and Frame ▾. The panel closes on a press outside it, on Esc (which is consumed,
  * so it doesn't also end a preview or clear the selection), and when its content calls
- * `close`. It opens on whichever side of the button has more room.
+ * `close`. It opens on whichever side of the button has more room. A load or a new game closes it
+ * (S10-9 in planning/sprint-10.md): it is open only in the world it was opened in.
  */
 export function Popover(props: PopoverProps) {
-  const [open, setOpen] = useState(false);
+  const world = useWorld((s) => s.world);
+  const [openIn, setOpenIn] = useState<World | null>(null);
+  const open = openIn !== null && openIn === world;
+  const setOpen = useCallback((on: boolean) => setOpenIn(on ? world : null), [world]);
   const [side, setSide] = useState<Side>({ v: 'below', h: 'start' });
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -35,7 +46,7 @@ export function Popover(props: PopoverProps) {
   const close = useCallback(() => {
     setOpen(false);
     onClose?.();
-  }, [onClose]);
+  }, [onClose, setOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -56,6 +67,22 @@ export function Popover(props: PopoverProps) {
       window.removeEventListener('keydown', onKey, true);
     };
   }, [open, close]);
+
+  // A new open request opens the panel, adjusted while rendering (no effect, no extra commit).
+  const { openSeq = 0 } = props;
+  const [seenSeq, setSeenSeq] = useState(0);
+  if (openSeq !== 0 && openSeq !== seenSeq) {
+    setSeenSeq(openSeq);
+    setOpenIn(world);
+  }
+  const focusedSeq = useRef(0);
+  useEffect(() => {
+    if (!open || seenSeq === focusedSeq.current) return;
+    focusedSeq.current = seenSeq;
+    panel.current
+      ?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled), button:not(:disabled)')
+      ?.focus();
+  }, [open, seenSeq]);
 
   useLayoutEffect(() => {
     if (!open || !root.current || !panel.current) return;

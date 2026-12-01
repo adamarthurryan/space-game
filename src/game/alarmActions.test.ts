@@ -29,7 +29,6 @@ const params = (over: Partial<AlarmParams> = {}): AlarmParams => ({
   scope: { kind: 'global' },
   trigger: { kind: 'event-type', type: 'soi-change' },
   leadTime: 600,
-  action: 'pause',
   ...over,
 });
 
@@ -39,8 +38,8 @@ describe('alarm actions (S6-12)', () => {
     const r = addAlarm(w, params());
     expect(r.ok).toBe(true);
     const id = r.ok ? r.value : '';
-    expect(editAlarm(w, id, { leadTime: 60, action: 'drop-warp', enabled: false }).ok).toBe(true);
-    expect(w.alarms[id]).toMatchObject({ leadTime: 60, action: 'drop-warp', enabled: false });
+    expect(editAlarm(w, id, { leadTime: 60, enabled: false }).ok).toBe(true);
+    expect(w.alarms[id]).toMatchObject({ leadTime: 60, enabled: false });
     expect(deleteAlarm(w, id).ok).toBe(true);
     expect(deleteAlarm(w, id).ok).toBe(false);
     expect(editAlarm(w, id, { leadTime: 1 }).ok).toBe(false);
@@ -114,7 +113,6 @@ describe('alarm actions (S6-12)', () => {
       scope: { kind: 'ship', shipId: id },
       trigger: { kind: 'event-type', type: 'soi-enter', targetId: 'moon', once: true },
       leadTime: 3600,
-      action: 'pause',
     });
     w.clock.t = enter.t;
     expect(setAlarmForEvent(w, enter, 0)).toEqual({ ok: false, error: 'The event has passed' });
@@ -142,7 +140,6 @@ describe('alarm actions (S6-12)', () => {
         t: 0,
         eventT: 0,
         text: '',
-        action: 'pause',
         dismissed: false,
       },
       {
@@ -152,7 +149,6 @@ describe('alarm actions (S6-12)', () => {
         t: 0,
         eventT: 0,
         text: '',
-        action: 'pause',
         dismissed: false,
       },
     );

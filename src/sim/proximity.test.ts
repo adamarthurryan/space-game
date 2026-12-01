@@ -16,12 +16,15 @@ import {
   RENDEZVOUS_SPEED,
   approachesFor,
   approachesOn,
+  blockAt,
   pairKeyOf,
   pairOf,
   refreshProximity,
   rendezvousAt,
-  rendezvousWith,
+  rebuildProximity,
+  rendezvousTarget,
   type ProxRef,
+  type Rendezvous,
 } from './proximity';
 import { createShip, type OrbitState, type ShipId } from './ship';
 import { setTarget } from './target';
@@ -47,6 +50,9 @@ function circular(r: number, phase = 0): OrbitState {
 }
 
 const pairKey = (x: ProxRef, y: ProxRef) => pairKeyOf(x, y).key;
+/** Points `from` at the ship `to` (S10-30: only target pairs are searched). */
+const aim = (w: World, from: ShipId, to: ShipId | null) =>
+  setTarget(w, from, to === null ? null : { kind: 'ship', id: to });
 const pairsOf = (w: World, id: ShipId) =>
   Object.keys(w.derived.proximity.pairs).filter((k) => k.split('|').includes(`ship:${id}`));
 
@@ -79,8 +85,8 @@ function addAt(w: World, orbit: OrbitState): ShipId {
   return s.id;
 }
 
-describe('pairs (S9-3, S9-4)', () => {
-  it('pairs objects in the same SOI only, and band-filtered pairs are not sieved', () => {
+describe('pairs (S9-3, S9-4, S10-30)', () => {
+  it('pairs a ship with its target only, in the same SOI, whichever side targets', () => {
     const moonOrbit: OrbitState = {
       parentId: 'moon',
       t: 0,
@@ -95,11 +101,25 @@ describe('pairs (S9-3, S9-4)', () => {
     ]);
     rebuildDerived(w);
     const p = w.derived.proximity;
-    // ship-1–ship-2 overlap; ship-3 is band-filtered against both; ship-4 is around the moon.
-    expect(Object.keys(p.pairs)).toEqual([pairKey(ship('ship-1'), ship('ship-2'))]);
-    expect(p.stats.searched).toBe(1);
-    expect(p.stats.bandSkipped).toBe(2);
-    expect(p.stats.pairSearches).toBe(3);
+    // No targets: nothing is searched, however close.
+    expect(p.pairs).toEqual({});
+    expect(p.stats.pairSearches).toBe(0);
+    const k12 = pairKey(ship('ship-1'), ship('ship-2'));
+    aim(w, 'ship-2', 'ship-1');
+    expect(Object.keys(p.pairs)).toEqual([k12]);
+    // Far apart but around one parent: searched, for the approach list.
+    aim(w, 'ship-3', 'ship-1');
+    expect(Object.keys(p.pairs).sort()).toEqual([k12, pairKey(ship('ship-1'), ship('ship-3'))]);
+    // Around the moon: no window in common, no pair.
+    aim(w, 'ship-4', 'ship-1');
+    expect(Object.keys(p.pairs)).toHaveLength(2);
+    // Two ships targeting each other share the pair; it goes when neither does.
+    aim(w, 'ship-1', 'ship-2');
+    aim(w, 'ship-2', null);
+    expect(p.pairs[k12]).toBeDefined();
+    aim(w, 'ship-1', null);
+    expect(p.pairs[k12]).toBeUndefined();
+    expect(Object.keys(p.pairs)).toEqual([pairKey(ship('ship-1'), ship('ship-3'))]);
   });
 
   it('stack members never pair; their root does', () => {
@@ -109,6 +129,8 @@ describe('pairs (S9-3, S9-4)', () => {
     m.dockedTo = 'ship-1';
     m.dockOrder = 1;
     refreshShip(w, 'ship-2');
+    // ship-3 targets the member: the pair is with its root.
+    aim(w, 'ship-3', 'ship-2');
     expect(pairsOf(w, 'ship-2')).toEqual([]);
     expect(Object.keys(w.derived.proximity.pairs)).toEqual([
       pairKey(ship('ship-1'), ship('ship-3')),
@@ -120,17 +142,20 @@ describe('pairs (S9-3, S9-4)', () => {
     expect(pairOf(w, ship('ship-1'), ship('ship-2'))).toBeNull();
   });
 
-  it('a minor body pairs with ships around its parent, from its surface', () => {
+  it('a minor body pairs with a ship targeting it, from its surface', () => {
     const w = rockWorld();
     const r = bodyLocalState(w.system, 'rock', 0);
     // 5.3 km from the centre, 0.3 km from the surface, at rest relative to it.
     const id = addAt(w, { parentId: 'planet', t: 0, r: vec3(r.r.x + 5.3, r.r.y, r.r.z), v: r.v });
+    // Untargeted, the body isn't searched (S10-30).
+    expect(rendezvousAt(w, ship(id), rock, 0)).toBeNull();
+    setTarget(w, id, rock);
     const rv = rendezvousAt(w, ship(id), rock, 0);
     expect(rv).not.toBeNull();
     expect(rv!.startsInside).toBe(true);
     expect(rv!.parentId).toBe('planet');
     expect(rv!.tEnd).toBeGreaterThan(0);
-    expect(rendezvousWith(w, id, 0)).toEqual([rock]);
+    expect(rendezvousTarget(w, id, 0)).toEqual(rock);
     // Measured from the centre, 5.3 km would be far out of range.
     expect(5.3).toBeGreaterThan(RENDEZVOUS_RANGE);
   });
@@ -162,7 +187,6 @@ describe('approach lists and rendezvous', () => {
     expect(list.length).toBe(1);
     expect(list[0]!.distance).toBeCloseTo(2, 2);
     expect(list[0]!.rendezvous).toBe(false);
-    expect(pairOf(w, ship('ship-1'), ship('ship-2'))!.full).toBe(true);
     const segs = w.derived.trajectories['ship-2']!.segments;
     expect(approachesOn(w, segs, ship('ship-1'), 0)).toEqual(list);
     // A major body target has no list.
@@ -172,6 +196,7 @@ describe('approach lists and rendezvous', () => {
 
   it('identical paths are one rendezvous over the whole span, open at the start (S9-13)', () => {
     const w = alarmWorld([{ orbit: leo }, { orbit: leo }, { orbit: leo }]);
+    aim(w, 'ship-1', 'ship-2');
     const pair = pairOf(w, ship('ship-1'), ship('ship-2'))!;
     expect(pair.rendezvous).toEqual([
       { tStart: 0, tEnd: pair.searchedTo, parentId: 'planet', startsInside: true },
@@ -179,14 +204,18 @@ describe('approach lists and rendezvous', () => {
     expect(pair.minima).toEqual([]);
     // The span: APPROACH_MAX_STEPS sieve steps.
     expect(pair.searchedTo).toBeCloseTo((APPROACH_MAX_STEPS * P) / APPROACH_SAMPLES_PER_ORBIT, 3);
-    expect(rendezvousWith(w, 'ship-1', 1000)).toEqual([ship('ship-2'), ship('ship-3')]);
-    // The target comes first.
-    setTarget(w, 'ship-1', { kind: 'ship', id: 'ship-3' });
-    expect(rendezvousWith(w, 'ship-1', 1000)).toEqual([ship('ship-3'), ship('ship-2')]);
+    expect(rendezvousTarget(w, 'ship-1', 1000)).toEqual(ship('ship-2'));
+    // Only the target: ship-3, on the same path, isn't searched until targeted (S10-30).
+    expect(pairOf(w, ship('ship-1'), ship('ship-3'))).toBeNull();
+    expect(rendezvousTarget(w, 'ship-2', 1000)).toBeNull();
+    aim(w, 'ship-1', 'ship-3');
+    expect(rendezvousTarget(w, 'ship-1', 1000)).toEqual(ship('ship-3'));
+    expect(pairOf(w, ship('ship-1'), ship('ship-2'))).toBeNull();
   });
 
   it('a burn by one ends the rendezvous at its time', () => {
     const w = alarmWorld([{ orbit: leo }, { orbit: leo, plan: [node('node-1', 2000, 0.01)] }]);
+    aim(w, 'ship-2', 'ship-1');
     const pair = pairOf(w, ship('ship-1'), ship('ship-2'))!;
     expect(pair.rendezvous[0]!.tStart).toBe(0);
     // 10 m/s apart after the burn: out of rendezvous at once (the speed test).
@@ -204,7 +233,8 @@ describe('incremental updates (S9-5)', () => {
       { orbit: circular(R + 0.3, 0.01) },
       { orbit: circular(R + 0.4, 0.02) },
     ]);
-    setTarget(w, 'ship-2', { kind: 'ship', id: 'ship-1' });
+    aim(w, 'ship-2', 'ship-1');
+    aim(w, 'ship-3', 'ship-2');
     return w;
   }
 
@@ -216,7 +246,7 @@ describe('incremental updates (S9-5)', () => {
     const list = w.derived.approaches['ship-2']!;
     w.ships['ship-1']!.plan = [node('node-1', 1000, 0.002)];
     refreshShip(w, 'ship-1');
-    expect(p.stats.pairSearches - before).toBe(2);
+    expect(p.stats.pairSearches - before).toBe(1);
     expect(p.pairs[pairKey(ship('ship-2'), ship('ship-3'))]).toBe(bc);
     expect(w.derived.approaches['ship-2']).not.toBe(list);
     // ship-3's change leaves ship-2's list alone.
@@ -224,7 +254,7 @@ describe('incremental updates (S9-5)', () => {
     const n = p.stats.pairSearches;
     w.ships['ship-3']!.plan = [node('node-2', 1000, 0.002)];
     refreshShip(w, 'ship-3');
-    expect(p.stats.pairSearches - n).toBe(2);
+    expect(p.stats.pairSearches - n).toBe(1);
     expect(w.derived.approaches['ship-2']).toBe(list2);
     // Nothing changed: nothing searched.
     const m = p.stats.pairSearches;
@@ -247,11 +277,12 @@ describe('incremental updates (S9-5)', () => {
     expect(p.pairs[pairKey(ship('ship-2'), ship('ship-3'))]!.version).toBe(`${v}|1`);
   });
 
-  it('setting a target searches the pair in full; rebuilding gives the same results', () => {
+  it('setting a target adds the pair and clearing it drops it; rebuilding gives the same results', () => {
     const w = threeShips();
-    expect(pairOf(w, ship('ship-2'), ship('ship-3'))!.full).toBe(false);
-    setTarget(w, 'ship-3', { kind: 'ship', id: 'ship-2' });
-    expect(pairOf(w, ship('ship-2'), ship('ship-3'))!.full).toBe(true);
+    aim(w, 'ship-3', null);
+    expect(pairOf(w, ship('ship-2'), ship('ship-3'))).toBeNull();
+    aim(w, 'ship-3', 'ship-2');
+    expect(pairOf(w, ship('ship-2'), ship('ship-3'))).not.toBeNull();
     // ship-3 catches ship-2 up only after the span: an empty list, but a list.
     expect(w.derived.approaches['ship-3']).toEqual([]);
     const { pairs, nextHorizon } = w.derived.proximity;
@@ -260,8 +291,9 @@ describe('incremental updates (S9-5)', () => {
     expect(w.derived.proximity.pairs).toEqual(pairs);
     expect(w.derived.proximity.nextHorizon).toBe(nextHorizon);
     expect(w.derived.approaches).toEqual(approaches);
-    setTarget(w, 'ship-3', null);
+    aim(w, 'ship-3', null);
     expect(w.derived.approaches['ship-3']).toBeUndefined();
+    expect(pairOf(w, ship('ship-2'), ship('ship-3'))).toBeNull();
   });
 });
 
@@ -273,6 +305,7 @@ describe('the span and the proximity-horizon event (S9-5, S9-7)', () => {
 
   it('finds a rendezvous 80 orbits ahead after the horizon, as a direct search does', () => {
     const w = alarmWorld([{ orbit: circular(R) }, { orbit: circular(R + delta, theta0) }]);
+    aim(w, 'ship-2', 'ship-1');
     const key = pairKey(ship('ship-1'), ship('ship-2'));
     const first = w.derived.proximity.pairs[key]!;
     const span = (APPROACH_MAX_STEPS * P) / APPROACH_SAMPLES_PER_ORBIT;
@@ -286,6 +319,7 @@ describe('the span and the proximity-horizon event (S9-5, S9-7)', () => {
     expect(e.value).toEqual({ type: 'proximity-horizon' });
     expect(e.key).toBe(first.horizon);
     expect(e.rank).toBe(PROXIMITY_RANK);
+    expect(e.tieKey).toBe('horizon');
     pop(w.derived.events);
     w.clock.t = e.key;
     dispatch(reg, w, e.value);
@@ -328,5 +362,88 @@ describe('the span and the proximity-horizon event (S9-5, S9-7)', () => {
     addTestShip(w, circular(30_000));
     expect(w.derived.proximity.nextHorizon).toBeNull();
     expect(w.derived.events.heap.some((e) => e.value.type === 'proximity-horizon')).toBe(false);
+  });
+});
+
+describe('grid-anchored search (S10-11)', () => {
+  // ship-2 0.45 km ahead along track, inclined so it swings 0.3 km across: the separation runs
+  // between 0.45 and 0.54 km twice an orbit, so the pair has many minima and rendezvous.
+  const ahead = 0.45 / R;
+  const inc = 0.3 / R;
+  const v = Math.sqrt(MU_PLANET / R);
+  const swinging: OrbitState = {
+    parentId: 'planet',
+    t: 0,
+    r: vec3(
+      R * Math.cos(ahead),
+      R * Math.sin(ahead) * Math.cos(inc),
+      R * Math.sin(ahead) * Math.sin(inc),
+    ),
+    v: vec3(
+      -v * Math.sin(ahead),
+      v * Math.cos(ahead) * Math.cos(inc),
+      v * Math.cos(ahead) * Math.sin(inc),
+    ),
+  };
+  const key = pairKey(ship('ship-1'), ship('ship-2'));
+
+  /** The pair as searched with the clock at t. */
+  function searchedAt(t: number) {
+    const w = alarmWorld([{ orbit: circular(R) }, { orbit: swinging }]);
+    w.ships['ship-2']!.target = { kind: 'ship', id: 'ship-1' };
+    w.clock.t = t;
+    rebuildProximity(w);
+    return w.derived.proximity.pairs[key]!;
+  }
+
+  /** The rendezvous as a search from t would keep them. */
+  const from = (list: readonly Rendezvous[], t: number): Rendezvous[] =>
+    list
+      .filter((r) => r.tEnd >= t)
+      .map((r) => ({ ...r, tStart: Math.max(r.tStart, t), startsInside: r.tStart <= t }));
+
+  it('gives the same minima and rendezvous from the later time on, whenever it ran', () => {
+    const t = 1000;
+    const a = searchedAt(t);
+    expect(a.minima.length).toBeGreaterThan(20);
+    expect(a.rendezvous.length).toBeGreaterThan(20);
+    for (const later of [t + 0.37 * 3600, t + 3 * 86_400]) {
+      const b = searchedAt(later);
+      expect(b.minima.length).toBeGreaterThan(0);
+      expect(b.minima).toEqual(a.minima.filter((m) => m.t >= later));
+      expect(b.rendezvous).toEqual(from(a.rendezvous, later));
+      expect(b.horizon).toBe(a.horizon);
+      expect(b.searchedTo).toBe(a.searchedTo);
+    }
+  });
+
+  it('ends the span at the block end, and the next search starts the next block', () => {
+    const a = searchedAt(1000);
+    const step = (APPROACH_MAX_STEPS * P) / APPROACH_SAMPLES_PER_ORBIT;
+    expect(a.horizon).toBeCloseTo(step, 3);
+    expect(a.horizon).toBeGreaterThan(1000 + 3 * 86_400);
+    const h = P / APPROACH_SAMPLES_PER_ORBIT;
+    expect(blockAt(0, h, 1000)).toEqual({ start: 0, end: blockAt(0, h, 0).end });
+    const next = blockAt(0, h, blockAt(0, h, 0).end);
+    expect(next.start).toBe(blockAt(0, h, 0).end);
+    // The horizon event's search, at the block end, gives the next block's end.
+    const w = alarmWorld([{ orbit: circular(R) }, { orbit: swinging }]);
+    aim(w, 'ship-2', 'ship-1');
+    const first = w.derived.proximity.pairs[key]!.horizon!;
+    w.clock.t = first;
+    dispatch(reg, w, { type: 'proximity-horizon' });
+    const second = w.derived.proximity.pairs[key]!;
+    expect(second.searchedFrom).toBe(first);
+    expect(second.horizon).toBeCloseTo(2 * first, 3);
+    expect(second.minima.every((m) => m.t >= first)).toBe(true);
+  });
+
+  it('keeps a rendezvous in progress at the search time, open at the start', () => {
+    const a = searchedAt(1000);
+    const r = a.rendezvous[5]!;
+    const mid = (r.tStart + r.tEnd) / 2;
+    const b = searchedAt(mid);
+    expect(b.rendezvous[0]).toEqual({ ...r, tStart: mid, startsInside: true });
+    expect(b.rendezvous[1]).toEqual(a.rendezvous[6]);
   });
 });

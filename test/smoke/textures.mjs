@@ -7,7 +7,7 @@
 // the stores, plus the sprint's probes.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -55,8 +55,8 @@ async function run(page, check) {
   await page.waitForSelector('main canvas');
   await page.waitForFunction(() => window.__spaceGame !== undefined);
   await blur(page);
-  await page.keyboard.press('Space'); // paused
-  await store(page, (g) => g.world.getState().setPauseOn('all', false));
+  await freeze(page, true);
+  await store(page, (g) => g.world.getState().setDropOn('all', false));
 
   // 1. Ship colours by fleet (S8b-11): two ships in one fleet share its colour; an unfleeted
   // ship has the player colour.
@@ -100,15 +100,11 @@ async function run(page, check) {
   const warping = await probe(page, 'clock');
   check(warping.warpTo?.kind === 'time', 'a warp-to to the time has started');
   check((await page.locator('[data-warp-stop]').count()) === 1, 'the stop is marked on the strip');
-  const deadline = Date.now() + 15_000;
-  let c = await probe(page, 'clock');
-  while (!(c.paused && c.warpTo === null) && Date.now() < deadline) {
-    await sleep(100);
-    c = await probe(page, 'clock');
-  }
+  const drop = await warpUntilDrop(page, null, 15_000);
+  const c = drop?.clock;
   check(
-    c.paused && Math.abs(c.t - stopT) < 1e-6,
-    `the clock stops paused at the time (t ${c.t}, wanted ${stopT})`,
+    drop?.reason === 'arrival' && c.warpIndex === 0 && Math.abs(c.t - stopT) < 1e-6,
+    `the clock stops at ×1 at the time (t ${c?.t}, wanted ${stopT})`,
   );
   await page.screenshot({ path: resolve(outDir, 'textures-1-warp-to-time.png') });
 
@@ -166,13 +162,10 @@ async function run(page, check) {
   await sleep(300);
   await page.screenshot({ path: resolve(outDir, 'textures-2-earth.png') });
   const q0 = (await probe(page, 'bodySphere', 'earth')).quaternion;
-  await store(page, (g) => {
-    const w = g.world.getState();
-    w.setWarpIndex(4);
-    if (w.world.clock.paused) w.togglePause();
-  });
+  await store(page, (g) => g.world.getState().setWarpIndex(4));
+  await freeze(page, false);
   await sleep(600);
-  await store(page, (g) => g.world.getState().togglePause());
+  await freeze(page, true);
   const q1 = (await probe(page, 'bodySphere', 'earth')).quaternion;
   const turned = q0.some((v, i) => Math.abs(v - q1[i]) > 1e-3);
   check(turned, 'Earth turns as the clock runs');

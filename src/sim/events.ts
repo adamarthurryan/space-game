@@ -7,9 +7,9 @@
  * module-level state is shared.
  */
 
-import { createPQueue, push, removeWhere } from '../math/pqueue';
+import { createPQueue, push, removeWhere, tieSeq } from '../math/pqueue';
 import { deleteNodeAlarms, deleteShipAlarms, scheduleShipAlarms, type AlarmId } from './alarms';
-import type { PausableEvent } from './clock';
+import type { DroppableEvent } from './clock';
 import { burnPropellant, type NodeId } from './maneuver';
 import type { ShipId } from './ship';
 import {
@@ -67,10 +67,15 @@ export type SimEvent =
   | ProximityEvent;
 export type SimEventType = SimEvent['type'];
 
+/** Why a handler drops the warp to ×1 (S10-2 in planning/sprint-10.md). */
+export type DropReason = 'event' | 'alarm';
+
 export interface EventOutcome {
-  pause?: boolean;
-  /** End the frame at this event's time without pausing (a warp drop, S6-16). */
-  stop?: boolean;
+  /**
+   * Drop the warp to ×1 and end the frame at this event's time: a ticked Drop to ×1 on event
+   * ('event'), or a firing alarm ('alarm'), S10-2, S10-3.
+   */
+  drop?: DropReason;
 }
 export type EventHandler<E extends SimEvent = SimEvent> = (
   world: World,
@@ -97,19 +102,14 @@ export function on<T extends SimEventType>(
   handlers[type] = list;
 }
 
-/** Calls every handler for the event's type; pauses or stops if any asks to. */
+/** Calls every handler for the event's type; drops if any asks to ('alarm' wins over 'event'). */
 export function dispatch(reg: EventRegistry, world: World, e: SimEvent): EventOutcome {
-  let pause = false;
-  let stop = false;
+  let drop: DropReason | undefined;
   for (const h of reg.handlers[e.type] ?? []) {
     const out = h(world, e);
-    if (out?.pause) pause = true;
-    if (out?.stop) stop = true;
+    if (out?.drop && drop !== 'alarm') drop = out.drop;
   }
-  const out: EventOutcome = {};
-  if (pause) out.pause = true;
-  if (stop) out.stop = true;
-  return out;
+  return drop ? { drop } : {};
 }
 
 /** The event that ends a segment. */
@@ -145,6 +145,7 @@ export function emptyDerived(): Derived {
     events: createPQueue(),
     trajectoryCache: {},
     cacheStats: { hits: 0, misses: 0 },
+    alarmStats: { schedules: 0 },
     proximity: emptyProximity(),
     approaches: {},
   };
@@ -172,6 +173,8 @@ export function queueShipEvent(world: World, shipId: ShipId): void {
     type === 'node'
       ? { type, shipId, nodeId: seg.endNodeId ?? '', trajectoryVersion }
       : { type, shipId, trajectoryVersion },
+    0,
+    `ship:${tieSeq(ship.seq)}`,
   );
 }
 
@@ -224,9 +227,9 @@ export function refreshShipDerived(world: World, shipId: ShipId, opts: RefreshOp
   scheduleShipAlarms(world, shipId);
 }
 
-/** Whether a handled event of this type pauses the clock (S4-7). */
-const pauseFor = (world: World, type: PausableEvent): EventOutcome =>
-  world.clock.pauseOn[type] ? { pause: true } : {};
+/** Whether a handled event of this type drops the warp to ×1 (S4-7, S10-2). */
+const dropFor = (world: World, type: DroppableEvent): EventOutcome =>
+  world.clock.dropOn[type] ? { drop: 'event' } : {};
 
 /** The ship's trajectory if the event is current for it, else null (a stale event). */
 function current(world: World, e: ShipEvent) {
@@ -248,7 +251,7 @@ export function registerShipHandlers(reg: EventRegistry): void {
     if (!next) return;
     c.ship.orbit = next;
     refreshShipDerived(world, e.shipId);
-    return pauseFor(world, 'soi-change');
+    return dropFor(world, 'soi-change');
   });
   // The root's impact destroys the whole stack (S9-15 in planning/sprint-9.md).
   on(reg, 'impact', (world, e) => {
@@ -264,7 +267,7 @@ export function registerShipHandlers(reg: EventRegistry): void {
       clearTargetsOf(world, ship.id);
       refreshShipDerived(world, ship.id);
     }
-    return pauseFor(world, 'impact');
+    return dropFor(world, 'impact');
   });
   // Node execution (S4-5): the burn the prediction made, from the same numbers.
   on(reg, 'node', (world, e) => {
@@ -277,7 +280,7 @@ export function registerShipHandlers(reg: EventRegistry): void {
     deleteNodeAlarms(world, e.shipId, e.nodeId);
     c.ship.orbit = next;
     refreshShipDerived(world, e.shipId);
-    return pauseFor(world, 'node');
+    return dropFor(world, 'node');
   });
   on(reg, 'trajectory-horizon', (world, e) => {
     const c = current(world, e);

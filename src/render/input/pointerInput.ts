@@ -1,7 +1,7 @@
 import { mapSelection, useView, type MapObjectRef } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { DRAG_THRESHOLD_PX } from '../camera/controller';
-import { resolveFrameBody, type MapFrame } from '../mapFrame';
+import { resolveFrameBody, type Ghost, type MapFrame } from '../mapFrame';
 import type { NodeGizmo } from '../NodeGizmo';
 import { nearestOnPath } from '../pathPicking';
 import { pick, pickApproachMarker, pickTrajectoryMarker } from '../picking';
@@ -10,6 +10,22 @@ import { upcomingEvents } from '../../sim/upcoming';
 
 const sameRef = (a: MapObjectRef | null, b: MapObjectRef | null) =>
   a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
+
+/** Where the ghost node under the pointer is read from: the attached map's frame (S10-25). */
+let ghostSource: (() => Ghost | null) | null = null;
+
+/**
+ * The ghost node under the pointer on the map, if any (S4-12): where N adds a node (S10-25 in
+ * planning/sprint-10.md). Null without a map, a ghost, or with the pointer off the map.
+ */
+export function ghostUnderPointer(): Ghost | null {
+  return ghostSource?.() ?? null;
+}
+
+/** Sets where `ghostUnderPointer` reads from (the pointer input; tests); null for none. */
+export function setGhostSource(source: (() => Ghost | null) | null): void {
+  ghostSource = source;
+}
 
 /** A press that the map input owns, rather than the camera (S4-14). */
 type Claim =
@@ -240,6 +256,8 @@ export function attachPointerInput(
     view.openContextMenu(e.clientX, e.clientY, { kind: 'event', event });
   };
 
+  const readGhost = () => frame.ghost;
+  ghostSource = readGhost;
   el.addEventListener('contextmenu', onContext);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerdown', onDown);
@@ -248,6 +266,7 @@ export function attachPointerInput(
   el.addEventListener('dblclick', onDouble);
   el.addEventListener('pointerleave', onLeave);
   return () => {
+    if (ghostSource === readGhost) ghostSource = null;
     el.removeEventListener('contextmenu', onContext);
     el.removeEventListener('pointermove', onMove);
     el.removeEventListener('pointerdown', onDown);

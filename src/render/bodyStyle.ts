@@ -27,6 +27,9 @@ export interface BodySurface {
   clouds?: string;
 }
 
+/** The map's background, behind every body (`--color-map-bg` in ui/theme.css, S10-26). */
+export const MAP_BACKGROUND = '#05060a';
+
 /** The five generic maps, in public/textures/generic (S8b-8). */
 export type GenericLook = 'rocky' | 'cratered' | 'icy' | 'gas-giant' | 'ice-giant';
 

@@ -9,15 +9,21 @@ const initialView = useView.getState();
 beforeEach(() => useView.setState(initialView, true));
 afterEach(cleanup);
 
-const item = (name: string) => screen.getByRole('treeitem', { name });
-const childNames = (name: string) =>
-  within(within(item(name)).getByRole('group'))
-    .getAllByRole('treeitem')
-    .filter(
-      (el) =>
-        el.getAttribute('aria-level') === String(Number(item(name).getAttribute('aria-level')) + 1),
-    )
-    .map((el) => el.getAttribute('aria-label'));
+// DOM queries rather than role queries: with 500 asteroid rows, role queries take seconds.
+const item = (name: string): HTMLElement => {
+  const el = document.querySelector<HTMLElement>(
+    `[role="treeitem"][aria-label="${name.replace(/"/g, '\\"')}"]`,
+  );
+  if (!el) throw new Error(`no tree item ${name}`);
+  return el;
+};
+const childNames = (name: string) => {
+  const row = item(name);
+  const level = String(Number(row.getAttribute('aria-level')) + 1);
+  return [...row.querySelectorAll(`[role="group"] [role="treeitem"][aria-level="${level}"]`)].map(
+    (el) => el.getAttribute('aria-label'),
+  );
+};
 
 describe('SystemTree', () => {
   it('shows the Sun, expanded, its ten children and the Asteroids group, collapsed', () => {
@@ -34,9 +40,12 @@ describe('SystemTree', () => {
       'Uranus',
       'Neptune',
       'Pluto',
-      'Asteroids (29)',
+      'Asteroids (499)',
     ]);
-    expect(item('Asteroids (29)').getAttribute('aria-expanded')).toBe('false');
+    expect(item('Asteroids (499)').getAttribute('aria-expanded')).toBe('false');
+    // Collapsed, the 499 asteroids have no rows (S10-16).
+    expect(screen.getAllByRole('treeitem').length).toBeLessThan(20);
+    expect(screen.queryByRole('treeitem', { name: 'Interamnia' })).toBeNull();
     expect(item('Jupiter').getAttribute('aria-expanded')).toBe('false');
     expect(item('Mercury').getAttribute('aria-expanded')).toBeNull();
   });
@@ -111,16 +120,25 @@ describe('SystemTree', () => {
   it('groups the asteroids under the Sun, sorted by a; selecting one reveals it (S8-22)', async () => {
     const user = userEvent.setup();
     render(<SystemTree />);
-    await user.click(within(item('Asteroids (29)')).getByText('Asteroids'));
-    const names = childNames('Asteroids (29)');
-    expect(names).toHaveLength(29);
-    expect(names.slice(0, 2)).toEqual(['Apophis', 'Kamoʻoalewa']);
+    await user.click(within(item('Asteroids (499)')).getByText('Asteroids'));
+    const names = childNames('Asteroids (499)');
+    expect(names).toHaveLength(499);
+    expect(names.slice(0, 2)).toEqual(['1998 TU3', '1999 HF1']);
     expect(names.at(-1)).toBe('Chiron');
     expect(names).toContain('52 Europa');
+    expect(names).toContain('85 Io');
     // Collapsed again, then selected from the map: the group expands to show it.
-    await user.click(within(item('Asteroids (29)')).getByText('Asteroids'));
+    await user.click(within(item('Asteroids (499)')).getByText('Asteroids'));
     useView.getState().select({ kind: 'body', id: 'bennu' });
     expect(await screen.findByRole('treeitem', { name: 'Bennu' })).toBeTruthy();
-    expect(item('Asteroids (29)').getAttribute('aria-expanded')).toBe('true');
+    expect(item('Asteroids (499)').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('with 500 asteroids, search narrows the group to its matches (S10-16)', () => {
+    useView.getState().setSearch('patroc');
+    render(<SystemTree />);
+    const rows = screen.getAllByRole('treeitem').map((el) => el.getAttribute('aria-label'));
+    expect(rows).toContain('Patroclus');
+    expect(rows.length).toBeLessThan(5);
   });
 });

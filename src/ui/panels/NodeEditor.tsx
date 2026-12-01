@@ -5,20 +5,20 @@ import type { LocalDv } from '../../orbital/frames';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { QuantityField } from '../fields/QuantityField';
-import { formatDate, formatDuration, formatDv } from '../format';
-import { parseDate, parseDuration, parseSpeed } from '../parse';
+import { formatDate, formatDuration } from '../format';
+import { useFormat } from '../useFormat';
+import { parseDate, parseDuration } from '../parse';
 import styles from './Plan.module.css';
+import { withUnits } from '../layout/Readout';
 import { planDetails, resultText, type NodeDetails } from './planDetails';
 
-const kg = (m: number) =>
-  m >= 1000
-    ? `${(m / 1000).toLocaleString('en-US', { maximumFractionDigits: 2, useGrouping: false })} t`
-    : `${m.toFixed(0)} kg`;
 const AXES: { key: keyof LocalDv; label: string }[] = [
   { key: 'prograde', label: 'Prograde' },
   { key: 'normal', label: 'Normal' },
   { key: 'radial', label: 'Radial (out)' },
 ];
+/** Why a non-active ship's node can't be edited (S5b-8), as the disabled controls' tooltip. */
+const READ_ONLY = 'Fly this ship to edit its plan (A)';
 const DV_NUDGE = { step: 0.001, fine: 0.0001, coarse: 0.01 };
 const T_NUDGE = { step: 10, fine: 1, coarse: 600 };
 
@@ -28,9 +28,10 @@ const parseRelative = (text: string) => parseDuration(text.trim().replace(/^T/i,
 
 /** The feedback lines of one node (S4-17). */
 export function NodeFeedback({ n }: { n: NodeDetails }) {
+  const f = useFormat();
   const rows: [string, string, string?][] = [
-    ['Δv', formatDv(n.dvRequested)],
-    ...n.propellant.map((p): [string, string] => [p.name, kg(p.mass)]),
+    ['Δv', f.dv(n.dvRequested)],
+    ...n.propellant.map((p): [string, string] => [p.name, f.shipMass(p.mass)]),
     ['Burn duration', formatDuration(n.burnDuration)],
   ];
   return (
@@ -39,13 +40,13 @@ export function NodeFeedback({ n }: { n: NodeDetails }) {
         {rows.map(([k, v]) => (
           <div key={k} style={{ display: 'contents' }}>
             <dt>{k}</dt>
-            <dd>{v}</dd>
+            <dd>{withUnits(v)}</dd>
           </div>
         ))}
       </dl>
       {n.overBudget && (
         <p className={styles['danger']} role="alert">
-          Over budget: {formatDv(n.dvApplied)} of {formatDv(n.dvRequested)}
+          Over budget: {f.dv(n.dvApplied)} of {f.dv(n.dvRequested)}
         </p>
       )}
       {n.longBurn && n.prePeriod !== undefined && (
@@ -55,7 +56,7 @@ export function NodeFeedback({ n }: { n: NodeDetails }) {
       )}
       {!n.reached && <p className={styles['warning']}>Not reached: the trajectory ends first</p>}
       <p className={styles['result']} aria-label="Result">
-        {resultText(n.result)}
+        {resultText(n.result, f.units)}
       </p>
     </>
   );
@@ -81,6 +82,7 @@ export function NodeEditor({
   const store = useWorld.getState();
   const { select } = useView.getState();
   const [warpError, setWarpError] = useState<string | null>(null);
+  const f = useFormat();
   const ship = world.ships[shipId];
   const node = ship?.plan.find((n) => n.id === nodeId);
   if (!ship || !node) return <p className={styles['empty']}>The node no longer exists</p>;
@@ -101,6 +103,7 @@ export function NodeEditor({
         invalidText="Use YYYY-MM-DD hh:mm:ss"
         nudge={T_NUDGE}
         disabled={readOnly}
+        disabledReason={READ_ONLY}
         onCommit={(t) => edit({ t })}
       />
       <QuantityField
@@ -111,6 +114,7 @@ export function NodeEditor({
         invalidText="Use a duration such as 1d 2h 30m"
         nudge={T_NUDGE}
         disabled={readOnly}
+        disabledReason={READ_ONLY}
         onCommit={(dt) => edit({ t: now + dt })}
       />
       {AXES.map((a) => (
@@ -118,11 +122,12 @@ export function NodeEditor({
           key={a.key}
           label={a.label}
           value={node.dv[a.key]}
-          format={formatDv}
-          parse={parseSpeed}
+          format={f.dv}
+          parse={f.parseSpeed}
           invalidText="Use a speed such as 12 m/s or 3.1 km/s"
           nudge={DV_NUDGE}
           disabled={readOnly}
+          disabledReason={READ_ONLY}
           onCommit={(v) => edit({ dv: { [a.key]: v } })}
         />
       ))}
@@ -133,6 +138,7 @@ export function NodeEditor({
             type="checkbox"
             checked={node.enabled}
             disabled={readOnly}
+            title={readOnly ? READ_ONLY : undefined}
             onChange={(e) => edit({ enabled: e.target.checked })}
           />
           Enabled
@@ -141,7 +147,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly || circular !== null}
-          title={circular ?? undefined}
+          title={readOnly ? READ_ONLY : (circular ?? 'Move the node to the next periapsis')}
           onClick={() => store.snapNode(shipId, nodeId, 'periapsis')}
         >
           Snap to Pe
@@ -150,7 +156,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly || circular !== null}
-          title={circular ?? undefined}
+          title={readOnly ? READ_ONLY : (circular ?? 'Move the node to the next apoapsis')}
           onClick={() => store.snapNode(shipId, nodeId, 'apoapsis')}
         >
           Snap to Ap
@@ -159,6 +165,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly}
+          title={readOnly ? READ_ONLY : 'Delete the node (Delete)'}
           onClick={() => {
             if (store.deleteNode(shipId, nodeId).ok) select({ kind: 'ship', id: shipId });
           }}
@@ -169,7 +176,7 @@ export function NodeEditor({
           type="button"
           className={styles['action']}
           disabled={readOnly}
-          title="Warp to 1 min before the node, paused"
+          title={readOnly ? READ_ONLY : 'Warp to 1 min before the node, arriving at ×1'}
           onClick={() => setWarpError(err(store.warpToNode(shipId, nodeId)))}
         >
           Warp to node

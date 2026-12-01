@@ -35,7 +35,6 @@ beforeEach(() => {
   useView.setState(initialView, true);
   useWorld.setState({ world: createSandboxWorld(), version: 0 });
   const world = useWorld.getState().world;
-  world.clock.paused = true;
   frame = createMapFrame(world.system);
   stage = new CameraStage(new PerspectiveCamera(FOV_DEG, 1000 / 800, 1e-3, 1e12), frame);
   step(0);

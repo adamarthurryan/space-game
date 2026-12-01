@@ -27,7 +27,7 @@ import { approachesFor, pairOf, rendezvousAt, type ProxRef } from '../sim/proxim
 import type { OrbitState, ShipId } from '../sim/ship';
 import { stackStats } from '../sim/stack';
 import { advanceWorld, createWorld, shipPointAt, type World } from '../sim/world';
-import { applyTool, setDockArmed, setPauseOn, setTarget, spawnShip } from './actions';
+import { applyTool, setDockArmed, setDropOn, setTarget, spawnShip } from './actions';
 
 const reg = createEventRegistry();
 registerShipHandlers(reg);
@@ -36,10 +36,10 @@ registerAlarmHandlers(reg);
 
 const ship = (id: ShipId): ProxRef => ({ kind: 'ship', id });
 
-/** The sandbox with no pauses or alarms, so nothing but the docking happens in a run. */
+/** The sandbox with no drops to ×1 or alarms, so nothing but the docking happens in a run. */
 function quietSandbox(): World {
   const w = createSandboxWorld();
-  setPauseOn(w, 'all', false);
+  setDropOn(w, 'all', false);
   for (const a of Object.values(w.alarms)) a.enabled = false;
   return w;
 }
@@ -75,7 +75,6 @@ function planWithTools(w: World, id: ShipId, approach: 'next' | 'closest' = 'nex
 
 /** Runs ×10⁷ frames until the armed ship has docked (its arming is cleared). */
 function warpUntilDocked(w: World, id: ShipId, limit = 200_000): void {
-  w.clock.paused = false;
   setWarpIndex(w.clock, 7);
   for (let i = 0; i < limit && w.ships[id]!.dockArmed; i++) advanceWorld(w, 1 / 60, reg);
   expect(w.ships[id]!.dockArmed).toBe(false);
@@ -108,7 +107,7 @@ describe('a rendezvous from the tools only, docked at ×10⁷ (test 20)', () => 
     const wren = w.ships[id]!;
     expect(w.ships['ship-1']!.dockedTo).toBe(id);
     expect(wren.orbit.t).toBe(predicted);
-    expect(w.clock.paused).toBe(false);
+    expect(w.clock.warpIndex).toBe(7);
     expect(w.notifications).toEqual([]);
 
     // The stack's orbit: the mass-weighted state at the docking. Wren's mass is after its burns.

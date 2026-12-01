@@ -7,7 +7,7 @@
   height: 36px;
   background: var(--color-panel-raised);
   border: 1px solid var(--color-border);
-  border-radius: 2px;
+  border-radius: var(--radius);
   cursor: ew-resize;
   touch-action: none;
   user-select: none;
@@ -27,6 +27,7 @@
   bottom: 1px;
   left: 3px;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 9px;
   line-height: 1;
   color: var(--color-text-dim);
@@ -49,7 +50,11 @@
   top: 0;
   right: 0;
   bottom: 0;
-  background: repeating-linear-gradient(135deg, rgb(0 0 0 / 35%) 0 4px, rgb(0 0 0 / 15%) 4px 8px);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-hatch-dark) 0 4px,
+    var(--color-hatch-light) 4px 8px
+  );
   pointer-events: none;
 }
 
@@ -79,7 +84,7 @@
 /* A rendezvous (S9-24): a bar from its start to its end, at least a glyph wide. */
 .bar {
   margin-left: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   background: color-mix(in srgb, currentColor 30%, transparent);
   overflow: hidden;
   white-space: nowrap;
@@ -90,7 +95,7 @@
 }
 
 .selected {
-  font-size: 13px;
+  font-size: var(--font-size);
 }
 
 .disabled {
@@ -101,6 +106,7 @@
   position: absolute;
   top: 1px;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 9px;
   color: var(--color-text-dim);
   pointer-events: none;
@@ -140,12 +146,13 @@
   position: absolute;
   bottom: 40px;
   z-index: 10;
-  padding: 3px 6px;
+  padding: 4px 8px;
   background: var(--color-panel-raised);
   border: 1px solid var(--color-border);
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-small);
   white-space: nowrap;
   pointer-events: none;
 }

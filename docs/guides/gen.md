@@ -1,21 +1,23 @@
 # Guide to the `gen/` layer
 
-`src/gen/` builds the starting world. Today that means the real solar system at any epoch from 3000 BC to 3000 AD, from transcribed JPL data, and the milestone 1 sandbox scenario with its three ships and the spawn presets. Seeded fictional systems and scenario generation will come here in later milestones. It imports `math/`, `orbital/`, `sim/` and `content/`. `store/useWorld.ts` calls `createSandboxWorld()` to make the initial world.
+`src/gen/` builds the starting world. Today that means the real solar system at any epoch from 3000 BC to 3000 AD, from transcribed JPL data, the milestone 1 sandbox scenario with its three ships and the spawn presets, and the stress scene (sprint 10). Seeded fictional systems and scenario generation will come here in later milestones. It imports `math/`, `orbital/`, `sim/` and `content/`. `store/useWorld.ts` calls `createScenario(SANDBOX_PARAMS)` to make the initial world, and the game menu's New game ▾ calls it with the sandbox's or the stress scene's parameters.
 
-This guide describes the code as it stands after milestone 1, sprint 5b. The data and frames are discussed in [architecture.md](../architecture.md) and [scenarios.md](../scenarios.md); the code cites decisions as `S<sprint>-<n>` (S1-3 is decision 3 of `planning/sprint-1.md`).
+This guide describes the code as it stands after milestone 1, sprint 10. The data and frames are discussed in [architecture.md](../architecture.md) and [scenarios.md](../scenarios.md); the code cites decisions as `S<sprint>-<n>` (S1-3 is decision 3 of `planning/sprint-1.md`).
 
 ## 1. Architecture
 
 | File | What it is |
 |---|---|
-| `realSystem.ts` | `generateRealSystem(epochJd)`: the 31 bodies of the real solar system as a `BodySystem` |
+| `realSystem.ts` | `generateRealSystem(epochJd)`: the 31 bodies of the real solar system plus the 500 SBDB asteroids, as a `BodySystem` |
+| `data/asteroids.ts` | The 500 asteroids from JPL's Small-Body Database, verbatim (`data/fetch_sbdb.py`) |
 | `data/jplPlanets.ts` | JPL Tables 2a and 2b (approximate planet positions), verbatim |
 | `data/satellites.ts` | JPL planetary satellite mean elements, verbatim |
 | `data/physical.ts` | GM, radius, atmosphere height and IAU rotation for every body, verbatim |
 | `fixtures/horizons.ts` | JPL Horizons state vectors pinned for tests (no network in tests) |
 | `fixtures/table2Errors.ts` | The tables' published error bounds, for the tests |
 | `fixtures/fetch_horizons.py` | The one-off script that captured the fixture |
-| `scenario.ts` | `createSandboxWorld()` and `SANDBOX_EPOCH_JD` |
+| `scenario.ts` | `ScenarioParams`, `createScenario(params)`, `createSandboxWorld()`, `SANDBOX_PARAMS`, `STRESS_PARAMS` and `SANDBOX_EPOCH_JD` |
+| `stressScenario.ts` | `createStressWorld(seed, { ships })`: the 100-ship stress scene (S10-17) |
 | `sandboxShips.ts` | The sandbox ships, the spawn presets, and `orbitFromInput` (the spawn form's orbit) |
 | `lunarMission.ts` | `findTli` and `SMOKE_TLI`: a scanned trans-lunar injection, for tests only |
 
@@ -36,13 +38,13 @@ store/useWorld ─▶ createSandboxWorld()
 - **Bodies.** The Sun; Mercury to Neptune and Pluto; and 21 moons: the Moon, Phobos and Deimos, the four Galileans, Mimas to Iapetus, Miranda to Oberon, Triton and Charon. Phobos and Deimos are under the 1e19 kg threshold, so they are minor (no SOI, no ships). Every other body is major.
 - **Planets (S1-3, S1-4).** Each Table 2a/2b row is evaluated at the epoch and stored as the elements at t = 0 plus linear rates. The table's extra terms for the outer planets are linearised at the epoch, which is good near it (the tests measure how good). Earth sits on the Earth–Moon barycentre's orbit, and Pluto on its system barycentre's.
 - **Moons (S1-18).** The satellite rows are read as given: P is the sidereal period (of the mean longitude), so n = 2π/P − ω̇ − Ω̇. The apse advances and the node regresses at their fitted periods. Each row has a reference plane (the ecliptic, the planet's equator, or a Laplace plane by its pole). The planet's equator uses the pole the planet spins about, so the Uranian moons come out prograde. The elements are propagated from J2000 to the scenario epoch.
-- **Asteroids (S8-20, S8-21).** 30 curated asteroids from JPL's Small-Body Database (`data/asteroids.ts`, fetched by `data/fetch_sbdb.py`), around the Sun: their osculating elements as mean elements with no rates, carried to the epoch with n. μ is SBDB's GM, else the diameter at 2.0 g/cm³. Ceres keeps the class `'dwarf-planet'`, the rest are `'asteroid'`; nine are over 10¹⁹ kg (Ceres, Pallas, Juno, Vesta, Hygiea, Psyche, 52 Europa, Sylvia, Hektor) and get SOIs. A name another body has gets the number ("52 Europa"). `fixtures/horizonsAsteroids.ts` checks three of them against Horizons.
+- **Asteroids (S8-20, S8-21, S10-16).** 500 asteroids from JPL's Small-Body Database (`data/asteroids.ts`, fetched by `data/fetch_sbdb.py`), around the Sun: sprint 8's 30 curated ones, kept exactly as first fetched (`SBDB_SAMPLE_FETCHED`), then the 300 largest numbered main-belt asteroids by diameter, the 150 brightest numbered near-Earth asteroids by H and the 20 largest numbered Jupiter trojans (`SBDB_FETCHED`), with no duplicates. Their osculating elements are used as mean elements with no rates, carried to the epoch with n. μ is SBDB's GM, else the diameter at 2.0 g/cm³; a missing diameter comes from H at an albedo of 0.14 (`diameterFromH`), or 50 m for Kamoʻoalewa. Ceres keeps the class `'dwarf-planet'`, the rest are `'asteroid'`; 20 are over 10¹⁹ kg and get SOIs. A name another body has gets the number ("52 Europa", "85 Io"); an asteroid with only a provisional designation has the ID `a<number>` and the designation as its name. `fixtures/horizonsAsteroids.ts` checks six of them against Horizons. The script fetches sequentially with retries, can cache answers (`SBDB_CACHE`), and needs `ssd-api.jpl.nasa.gov` in the session's network.
 - **Physical data and spin (S1-9, S1-16).** GM is the body's own (not its system's). Rotation keeps the IAU pole's constant terms and the linear prime meridian, W = W₀ + Ẇ·d, evaluated at the epoch.
 
 ## 2. Common patterns
 
 - **Data verbatim, conversion in code (S1-15).** Every file in `data/` is a transcription in the source's own units (au, degrees, days, deg per century), with its URL and retrieval date in the header. Every unit conversion happens in `realSystem.ts`. To check or update a number, compare it with the source directly.
-- **Deterministic.** The same epoch gives a deep-equal `BodySystem`, and `createSandboxWorld()` gives the same world every time. The sandbox epoch is fixed so screenshots and smoke checks are reproducible (S2-1). When random generation arrives, it will use `math/rng.ts` streams.
+- **Deterministic.** The same epoch gives a deep-equal `BodySystem`, `createSandboxWorld()` gives the same world every time, and `createStressWorld(seed)` the same world for the same seed. The sandbox epoch is fixed so screenshots and smoke checks are reproducible (S2-1). Random generation uses `math/rng.ts` streams, one fork per subsystem (the stress scene forks `'stress'`).
 - **Pinned fixtures, no network.** Tests compare against Horizons vectors stored in `fixtures/horizons.ts`. The Python script that captured them is kept for reference and never run by the test suite.
 - **Generators produce plain inputs.** Generators build `BodyInput[]` and `OrbitState`s, then hand over to `sim/` (`buildBodySystem`, `createShip`, `addShip`). Validation is `sim/`'s: `buildBodySystem` throws listing every problem.
 - **Test-only modules are marked.** `lunarMission.ts` (like `sim/testSystem.ts`) is used by tests and the smoke test only. It is not a planning tool; those come in later sprints.
@@ -58,7 +60,12 @@ store/useWorld ─▶ createSandboxWorld()
 ### `scenario.ts`
 
 - `SANDBOX_EPOCH_JD` = 2 462 502.5 (2030-01-01 00:00 TDB).
-- **`createSandboxWorld()`**: the real system at that epoch, the clock at 0, and the sandbox ships as `ship-1` to `ship-3`.
+- **`createSandboxWorld()`**: the real system at that epoch, the clock at 0, the sandbox ships as `ship-1` to `ship-3`, and the default impact alarm (global, 1 h before, dropping to ×1).
+- **`ScenarioParams`** (S10-6): `{ kind: 'sandbox'; epochJd } | { kind: 'stress'; ships; seed }`, what a scenario was made from. `useWorld` keeps it beside the world and a save stores it. `createScenario(params)` builds the world; `scenarioSeed(params)` is 0 for the sandbox.
+
+### `stressScenario.ts`
+
+- **`createStressWorld(seed = 1, { ships = 100 })`** (S10-17), seeded through `fork(rng, 'stress')`, with all 500 asteroids: 40 ships in Earth orbit (LEO to GEO, with 6 co-orbital pairs within 50 km, each follower targeting its leader), 15 lunar, 15 on heliocentric transfers towards Mars and Venus, 10 at Jupiter, 10 prospectors 5 km behind minor bodies they target (the last anchored to its body), and 10 on escape and flyby paths. About half have 1–3 nodes. 6 fleets, 3 docked stacks and the anchored root; alarms: the default impact alarm, a global SOI change, an Earth-fleet rendezvous and node alarms. `opts.ships` scales the mix (`stressMix`). The ships are put into the world directly, and `derived` is rebuilt once, as a load does. It is New game ▾ → Stress test (100 ships) in every build, the debug handle's `stress()`, and the scene of `npm run perf` and `test/smoke/perf.mjs`.
 
 ### `sandboxShips.ts`
 
@@ -88,6 +95,8 @@ store/useWorld ─▶ createSandboxWorld()
 - sanity checks: periods against Kepler's third law, the Moon's regressing node and advancing perigee, spin rates and poles (Venus and Uranus backwards, Earth's sidereal day);
 - the body tree's exact sums, velocities against finite differences, and JSON round trips on the real data.
 
+`asteroids.test.ts` checks the 500 rows (unique IDs, numbers and names; the 30 unchanged, in order, with pinned values; each list in its orbit range; elements in range; the H estimate; the 20 major ones), and six against Horizons at their element epoch and ten years on. `stressScenario.test.ts` checks that a seed gives the same world, the ship mix, the fleets, stacks and anchored root, and that every ship has a trajectory.
+
 `sandboxShips.test.ts` checks each ship's orbit and each preset's outcome (Earth escape in 2 to 6 days, To the Moon entering the Moon's SOI and flying by above the surface, Suborbital impacting within a period), and round trips of `orbitFromInput`. `lunarMission.test.ts` checks that `findTli` finds a low lunar periapsis and that `SMOKE_TLI` still gives a Moon encounter.
 
 ## 5. Recipes
@@ -98,4 +107,4 @@ store/useWorld ─▶ createSandboxWorld()
 
 **A new spawn preset:** add its ID to `SpawnPreset` and `SPAWN_PRESETS`. A fixed orbit gets a case in `presetInput`; one that depends on time gets a function called from `presetOrbit` and an entry in `ComputedPreset`. Add an outcome test in `sandboxShips.test.ts`.
 
-**A new scenario:** add a `create…World()` beside `createSandboxWorld` that builds a system, a world and its ships the same way. Rules that run during the scenario (goals, failure) belong in `game/`, not here.
+**A new scenario:** add a kind to `ScenarioParams` and a `create…World()` beside `createSandboxWorld` that builds a system, a world and its ships the same way, and a case in `createScenario`. The scenario is saved: add the kind to `fromSave`'s check in `game/save.ts`, and bump `SAVE_VERSION` if the saved shape changes (see the game guide). Rules that run during the scenario (goals, failure) belong in `game/`, not here.

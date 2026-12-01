@@ -8,7 +8,7 @@
 // S9-10, S9-23), labels(), notifications(), toolDraft(), clock() and the world and view stores.
 
 import { resolve } from 'node:path';
-import { outDir, smoke, url } from './lib.mjs';
+import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -53,24 +53,19 @@ async function applyFromPanel(page, name) {
   return draft;
 }
 
-/** Plays at ×10⁷ until the clock pauses. */
-async function playUntilPaused(page, timeoutMs = 15_000) {
-  await store(page, (g) => {
-    const w = g.world.getState();
-    w.setWarpIndex(7);
-    if (w.world.clock.paused) w.togglePause();
-  });
-  await until(async () => (await probe(page, 'clock')).paused, timeoutMs);
-  return probe(page, 'clock');
+/** Plays at ×10⁷ until the warp drops to ×1 (S10-2), frozen there; returns the clock. */
+async function playUntilDropped(page, timeoutMs = 15_000) {
+  return (await warpUntilDrop(page, 7, timeoutMs))?.clock ?? probe(page, 'clock');
 }
 
-/** The objects the ship is in rendezvous with now, as "kind:id". */
+/** The ship's target, as "kind:id", if they are in rendezvous now (S10-30); else none. */
 const inRendezvousWith = (page, id) =>
   store(
     page,
     (g, id) => {
       const w = g.world.getState().world;
-      return g.rendezvousWith(w, id, w.clock.t).map((r) => `${r.kind}:${r.id}`);
+      const r = g.rendezvousTarget(w, id, w.clock.t);
+      return r ? [`${r.kind}:${r.id}`] : [];
     },
     id,
   );
@@ -83,12 +78,12 @@ async function run(page, check) {
   await page.waitForFunction(() => window.__spaceGame !== undefined);
   await page.evaluate(async () => {
     const m = await import('/src/sim/proximity.ts');
-    window.__spaceGame.rendezvousWith = m.rendezvousWith;
+    window.__spaceGame.rendezvousTarget = m.rendezvousTarget;
   });
+  await freeze(page, true);
   await store(page, (g) => {
     const w = g.world.getState();
-    if (!w.world.clock.paused) w.togglePause();
-    w.setPauseOn('all', false);
+    w.setDropOn('all', false);
     for (const a of Object.values(w.world.alarms)) w.editAlarm(a.id, { enabled: false });
   });
 
@@ -148,7 +143,7 @@ async function run(page, check) {
     `3. Fine-tune (${ft?.readouts.find((r) => r.key === 'New approach distance')?.value.toFixed(3)} km) and Match velocity: rendezvous after the burn`,
   );
 
-  // 4. A rendezvous alarm from the ship's row, then warp: it pauses at the start and notifies.
+  // 4. A rendezvous alarm from the ship's row, then warp: it drops to ×1 at the start and notifies.
   await row(page, wren).click({ button: 'right' });
   await page
     .getByRole('menu', { name: 'Context menu' })
@@ -169,16 +164,16 @@ async function run(page, check) {
     },
     wren,
   );
-  const clock = await playUntilPaused(page);
+  const clock = await playUntilDropped(page);
   const notes = await probe(page, 'notifications');
   check(
     clock.t === start && notes.at(-1)?.text === 'Wren: Rendezvous with Tern now',
-    `4. the rendezvous alarm pauses at the start (t ${clock.t}, predicted ${start}): "${notes.at(-1)?.text}"`,
+    `4. the rendezvous alarm drops to ×1 at the start (t ${clock.t}, predicted ${start}): "${notes.at(-1)?.text}"`,
   );
   await page.getByRole('button', { name: 'Dismiss all' }).click();
   // Just inside: ring and ✓.
   await store(page, (g) => g.world.getState().warpToTime(g.world.getState().world.clock.t + 120));
-  await until(async () => (await probe(page, 'clock')).paused, 5000);
+  await warpUntilDrop(page, null, 5000);
   await row(page, wren).click();
   await page.getByRole('button', { name: 'Frame pair' }).click();
   await sleep(800);
@@ -209,8 +204,11 @@ async function run(page, check) {
   );
   await page.screenshot({ path: resolve(outDir, 'rendezvous-2-docked.png') });
 
-  // 6. Undock from the Stack section: both still in rendezvous.
-  await page.getByRole('region', { name: 'Stack' }).getByRole('button', { name: 'Undock' }).click();
+  // 6. Undock from the Stack section (closed by default, S10-27): both still in rendezvous.
+  const stack = page.getByRole('region', { name: 'Stack' });
+  const stackToggle = stack.getByRole('button', { name: 'Stack', exact: true });
+  if ((await stackToggle.getAttribute('aria-expanded')) === 'false') await stackToggle.click();
+  await stack.getByRole('button', { name: 'Undock' }).click();
   const after = await inRendezvousWith(page, wren);
   check(
     after.includes('ship:ship-2') &&

@@ -20,6 +20,8 @@ import {
   formatCountdown,
   formatDistance,
   formatSpeed,
+  AUTO_UNITS,
+  type UnitPrefs,
 } from '../format';
 
 /** Frame pair is offered within this distance, km (S9-20 in planning/sprint-9.md). */
@@ -57,16 +59,21 @@ export interface TargetDetails {
 }
 
 /** An approach as a line, from t (S9-20). */
-export function approachLine(a: ApproachInfo, t: number): ApproachLine {
+export function approachLine(a: ApproachInfo, t: number, u: UnitPrefs = AUTO_UNITS): ApproachLine {
   return {
-    text: `${formatCloseDistance(Math.max(0, a.distance))} · ${formatCloseSpeed(a.speed)} · in ${formatCountdown(Math.max(0, a.t - t))}`,
+    text: `${formatCloseDistance(Math.max(0, a.distance), u)} · ${formatCloseSpeed(a.speed, u)} · in ${formatCountdown(Math.max(0, a.t - t))}`,
     rendezvous: a.rendezvous,
     t: a.t,
   };
 }
 
 /** The ship's target at t, as texts; null without a target. */
-export function targetDetails(world: World, shipId: ShipId, t: number): TargetDetails | null {
+export function targetDetails(
+  world: World,
+  shipId: ShipId,
+  t: number,
+  u: UnitPrefs = AUTO_UNITS,
+): TargetDetails | null {
   const ref = world.ships[shipId]?.target;
   if (!ref) return null;
   const name = targetName(world, ref) ?? ref.id;
@@ -84,8 +91,8 @@ export function targetDetails(world: World, shipId: ShipId, t: number): TargetDe
   if (list.length > 0) {
     const next = list[0]!;
     const closest = list.reduce((b, a) => (a.distance < b.distance ? a : b));
-    prox.next = approachLine(next, t);
-    if (closest !== next) prox.closest = approachLine(closest, t);
+    prox.next = approachLine(next, t, u);
+    if (closest !== next) prox.closest = approachLine(closest, t, u);
   }
   const rel = targetRelative(world, shipId, t);
   if (!rel) {
@@ -103,13 +110,14 @@ export function targetDetails(world: World, shipId: ShipId, t: number): TargetDe
   const out: TargetDetails = {
     name,
     // Close range in metres (S9-20).
-    distance: rel.distance < 1 ? formatCloseDistance(rel.distance) : formatDistance(rel.distance),
-    speed: `${rel.relSpeed < 0.001 ? formatCloseSpeed(rel.relSpeed) : formatSpeed(rel.relSpeed)}, ${closing ? 'closing' : 'separating'}`,
+    distance:
+      rel.distance < 1 ? formatCloseDistance(rel.distance, u) : formatDistance(rel.distance, u),
+    speed: `${rel.relSpeed < 0.001 ? formatCloseSpeed(rel.relSpeed, u) : formatSpeed(rel.relSpeed, u)}, ${closing ? 'closing' : 'separating'}`,
     closing,
     distanceKm: rel.distance,
     ...prox,
   };
-  if (rel.altitude !== undefined) out.altitude = formatDistance(rel.altitude);
+  if (rel.altitude !== undefined) out.altitude = formatDistance(rel.altitude, u);
   const phase = targetPhase(world, shipId, t);
   if (phase !== null) out.phase = formatAngle(phase);
   return out;

@@ -42,7 +42,7 @@
 .node {
   font-size: 13px;
   line-height: 13px;
-  text-shadow: 0 0 2px #000;
+  text-shadow: 0 0 2px var(--color-halo);
 }
 
 .nodeOther {
@@ -58,8 +58,8 @@
   font-size: 16px;
   line-height: 16px;
   text-shadow:
-    0 0 2px #fff,
-    0 0 4px #000;
+    0 0 2px var(--color-halo-light),
+    0 0 4px var(--color-halo);
 }
 
 /* The ghost node (S4-12): hollow, under the pointer. */
@@ -87,5 +87,5 @@
 .approach {
   font-size: 11px;
   line-height: 11px;
-  text-shadow: 0 0 2px #000;
+  text-shadow: 0 0 2px var(--color-halo);
 }

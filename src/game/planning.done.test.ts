@@ -19,7 +19,7 @@ import {
   deleteNode,
   editNode,
   setAlarmForEvent,
-  setPauseOn,
+  setDropOn,
   setTarget,
   snapNode,
   spawnShip,
@@ -48,9 +48,8 @@ function fly(w: ReturnType<typeof createSandboxWorld>, until: number) {
   const reg = createEventRegistry();
   registerShipHandlers(reg);
   registerAlarmHandlers(reg);
-  setPauseOn(w, 'all', false);
+  setDropOn(w, 'all', false);
   for (const a of Object.values(w.alarms)) a.enabled = false;
-  w.clock.paused = false;
   setWarpIndex(w.clock, 5);
   for (let i = 0; i < 50_000 && w.clock.t < until; i++) advanceWorld(w, 1 / 60, reg);
 }

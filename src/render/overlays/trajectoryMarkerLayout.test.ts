@@ -8,6 +8,7 @@ import { bodiesStage, shipsStage, type ViewSnapshot } from '../stages';
 import { trajectoryMarkers } from '../trajectoryMarkers';
 import { createTrajectoryMarkerRegistry, placeTrajectoryMarkers } from './trajectoryMarkerLayout';
 import { DEFAULT_LAYERS } from '../../store/mapFilters';
+import { AUTO_UNITS } from '../../store/settings';
 
 describe('trajectory markers behind a disc (S5b-14)', () => {
   it("dims Tern's periapsis behind Earth, with no text; its apoapsis in front is unchanged", () => {
@@ -47,6 +48,7 @@ describe('trajectory markers behind a disc (S5b-14)', () => {
       draft: null,
       targetBodyId: null,
       approachPick: null,
+      units: AUTO_UNITS,
     };
     placeTrajectoryMarkers(reg, f, world, view);
     const placed = (kind: string) =>

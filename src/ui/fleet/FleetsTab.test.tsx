@@ -181,7 +181,6 @@ describe('FleetsTab: fleets (S6-4 to S6-7)', () => {
         scope: { kind: 'ship', shipId: 'ship-1' },
         trigger: { kind: 'event-type', type: 'node' },
         leadTime: 0,
-        action: 'pause',
       });
     });
     render(<FleetsTab />);

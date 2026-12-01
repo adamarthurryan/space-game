@@ -3,18 +3,18 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useWorld } from '../../store/useWorld';
 import { resetStores } from '../panels/testStores';
-import { PauseOnMenu } from './PauseOnMenu';
+import { DropOnMenu } from './DropOnMenu';
 
 beforeEach(resetStores);
 afterEach(cleanup);
 
 const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
-const pauseOn = () => useWorld.getState().world.clock.pauseOn;
+const dropOn = () => useWorld.getState().world.clock.dropOn;
 
-describe('PauseOnMenu', () => {
-  it('pauses on node execution only by default', () => {
-    render(<PauseOnMenu />);
-    fireEvent.click(screen.getByRole('button', { name: 'Pause on ▾' }));
+describe('DropOnMenu', () => {
+  it('drops to ×1 on node execution only by default', () => {
+    render(<DropOnMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Drop to ×1 on ▾' }));
     expect(box('Node execution').checked).toBe(true);
     expect(box('SOI change').checked).toBe(false);
     expect(box('Impact').checked).toBe(false);
@@ -23,14 +23,14 @@ describe('PauseOnMenu', () => {
   });
 
   it('ticks one type, and all of them', () => {
-    render(<PauseOnMenu />);
-    fireEvent.click(screen.getByRole('button', { name: 'Pause on ▾' }));
+    render(<DropOnMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Drop to ×1 on ▾' }));
     fireEvent.click(box('Impact'));
-    expect(pauseOn().impact).toBe(true);
+    expect(dropOn().impact).toBe(true);
     fireEvent.click(box('All events'));
-    expect(pauseOn()).toEqual({ node: true, 'soi-change': true, impact: true });
+    expect(dropOn()).toEqual({ node: true, 'soi-change': true, impact: true });
     expect(box('All events').checked).toBe(true);
     fireEvent.click(box('All events'));
-    expect(pauseOn()).toEqual({ node: false, 'soi-change': false, impact: false });
+    expect(dropOn()).toEqual({ node: false, 'soi-change': false, impact: false });
   });
 });

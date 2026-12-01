@@ -2,13 +2,8 @@ import { registry } from '../../content/registry';
 import { getBody } from '../../sim/body';
 import { resolveActiveShip, useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
-import {
-  formatAngle,
-  formatCountdown,
-  formatDistance,
-  formatDuration,
-  formatSpeed,
-} from '../format';
+import { formatAngle, formatCountdown, formatDuration } from '../format';
+import { useFormat } from '../useFormat';
 import styles from './BodyInspector.module.css';
 import { ModulesSection } from './ModulesSection';
 import { alarmSchedule } from '../../sim/alarms';
@@ -18,31 +13,19 @@ import { openContextMenuAt } from '../layout/contextItems';
 import { PlanSection } from './PlanSection';
 import { StackSection } from './StackSection';
 import { DockWithButton, TargetButton, TargetSection } from './TargetSection';
-import { SectionHeading } from './PreviewChip';
+import { Section, SubHeading } from '../layout/Section';
+import { Rows } from './Rows';
+import { shipStatus } from '../../sim/shipStatus';
 import { useInspectorTime } from './useInspectorTime';
-import { eventLabel, shipDetails } from './shipDetails';
-
-function Rows({ rows, previewed }: { rows: [string, string][]; previewed?: boolean }) {
-  return (
-    <dl className={`${styles['list']}${previewed ? ` ${styles['previewed']}` : ''}`}>
-      {rows.map(([k, v]) => (
-        <div key={k} style={{ display: 'contents' }}>
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-const tonnes = (kg: number) =>
-  `${(kg / 1000).toLocaleString('en-US', { maximumFractionDigits: 1, useGrouping: false })} t`;
+import { eventLabelIn, shipDetails } from './shipDetails';
 
 /**
- * The selected ship, or the ship of the selected node (S6-9 in planning/sprint-6.md): design and
- * status, Fly and Focus; its fleet; the plan, with the selected node's editor inline (S5b-17),
- * editable only while active; its modules; mass, propellant, Δv, engines and acceleration; the
- * current SOI and orbit; and the upcoming events. Updated at 10 Hz.
+ * The selected ship, or the ship of the selected node (S6-9 in planning/sprint-6.md), as an
+ * accordion (S10-27 in planning/sprint-10.md). The header stays open: name, design and status,
+ * Fly / ★, Focus, Target, Dock with, and the fleet. Then the sections: Plan (the plan, the node
+ * editor inline, S5b-17, Plan ▾ and the tool panel), Target, Stack (stack members only), Orbit
+ * (the orbit and the upcoming events), Alarms, and Details (modules, mass and propellant,
+ * engines). Plan, Target and Orbit are open by default. Updated at 10 Hz.
  */
 export function ShipInspector({ id }: { id: string }) {
   const world = useWorld((s) => s.world);
@@ -53,6 +36,7 @@ export function ShipInspector({ id }: { id: string }) {
   const pt = previewing ? t : null;
   const activeShipId = useView((s) => s.activeShipId);
   const { focusOn, activate } = useView.getState();
+  const f = useFormat();
   const ship = world.ships[id];
   if (!ship) return <p className={styles['empty']}>Nothing selected</p>;
   const d = shipDetails(world, id, t);
@@ -67,14 +51,14 @@ export function ShipInspector({ id }: { id: string }) {
   const s = d.stats;
 
   const mass: [string, string][] = [
-    ['Dry mass', tonnes(s.dryMass)],
-    ['Payload', tonnes(s.payload)],
-    ['Wet mass', tonnes(s.wetMass)],
+    ['Dry mass', f.shipMass(s.dryMass)],
+    ['Payload', f.shipMass(s.payload)],
+    ['Wet mass', f.shipMass(s.wetMass)],
     ...d.propellant.map((p): [string, string] => [
       p.name,
-      `${tonnes(p.mass)} / ${tonnes(p.capacity)}`,
+      `${f.shipMass(p.mass)} / ${f.shipMass(p.capacity)}`,
     ]),
-    ['Δv', formatSpeed(s.dv)],
+    ['Δv', f.speed(s.dv)],
     ['Acceleration', `${(s.acceleration * 1000).toFixed(2)} m/s²`],
   ];
   const engines: [string, string][] = s.engines.map((e) => {
@@ -92,10 +76,10 @@ export function ShipInspector({ id }: { id: string }) {
     const parent = getBody(world.system, o.parentId);
     orbit = [
       ['SOI', parent.name],
-      ['Periapsis alt.', formatDistance(o.periapsis - parent.radius)],
+      ['Periapsis alt.', f.distance(o.periapsis - parent.radius)],
       [
         'Apoapsis alt.',
-        o.apoapsis === undefined ? 'escape' : formatDistance(o.apoapsis - parent.radius),
+        o.apoapsis === undefined ? 'escape' : f.distance(o.apoapsis - parent.radius),
       ],
       ['Eccentricity', o.e.toFixed(4)],
       [
@@ -105,10 +89,12 @@ export function ShipInspector({ id }: { id: string }) {
         formatAngle(o.i),
       ],
       ['Period', o.period === undefined ? 'escape' : formatDuration(o.period)],
-      ['Distance', formatDistance(o.distance)],
-      ['Speed', formatSpeed(o.speed)],
+      ['Distance', f.distance(o.distance)],
+      ['Speed', f.speed(o.speed)],
     ];
   }
+
+  const status = d.destroyed ? null : shipStatus(world, id);
 
   return (
     <section aria-label={`${d.name} details`}>
@@ -130,6 +116,7 @@ export function ShipInspector({ id }: { id: string }) {
           <button
             type="button"
             className={styles['action']}
+            title="Centre the map on this ship (F)"
             onClick={() => focusOn({ kind: 'ship', id })}
           >
             Focus
@@ -138,80 +125,91 @@ export function ShipInspector({ id }: { id: string }) {
           <DockWithButton target={{ kind: 'ship', id }} />
         </div>
       )}
-      <label className={styles['section']} htmlFor={`fleet-of-${id}`}>
-        Fleet
-      </label>
-      <select
-        id={`fleet-of-${id}`}
-        className={styles['select']}
-        value={ship.fleetId ?? ''}
-        onChange={(e) => useWorld.getState().assignShip(id, e.target.value || null)}
-      >
-        <option value="">Unassigned</option>
-        {fleets.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.name}
-          </option>
-        ))}
-      </select>
+      <div className={styles['field']}>
+        <label className={styles['fieldLabel']} htmlFor={`fleet-of-${id}`}>
+          Fleet
+        </label>
+        <select
+          id={`fleet-of-${id}`}
+          className={styles['select']}
+          value={ship.fleetId ?? ''}
+          onChange={(e) => useWorld.getState().assignShip(id, e.target.value || null)}
+        >
+          <option value="">Unassigned</option>
+          {fleets.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {!d.destroyed && <PlanSection shipId={id} readOnly={!active} />}
       {!d.destroyed && (
         <TargetSection shipId={id} t={t} now={now} previewing={previewing} editable={active} />
       )}
       {!d.destroyed && <StackSection shipId={id} />}
-      {!d.destroyed && <PlanSection shipId={id} readOnly={!active} />}
-      <AlarmsSection scope={{ kind: 'ship', shipId: id }} />
-      <ModulesSection ship={ship} stats={s} />
-      <SectionHeading title="Mass and propellant" previewT={pt} now={now} />
-      <Rows rows={mass} previewed={previewing} />
-      <h4 className={styles['section']}>Engines</h4>
-      <Rows rows={engines} />
-      {orbit && (
-        <>
-          <SectionHeading title="Orbit" previewT={pt} now={now} />
-          <Rows rows={orbit} previewed={previewing} />
-        </>
-      )}
-      {(d.impactedBy || d.notPredicted) && (
-        <>
-          <SectionHeading title="Orbit" previewT={pt} now={now} />
-          <p className={styles['empty']}>
-            {d.impactedBy
-              ? `Impacts ${d.impactedBy.bodyName} before then`
-              : 'Not predicted this far ahead'}
-          </p>
-        </>
-      )}
-      {!d.destroyed && (
-        <>
-          <SectionHeading title="Upcoming events" previewT={pt} now={now} />
-          {d.events.length === 0 ? (
-            <p className={styles['empty']}>None within the horizon</p>
-          ) : (
-            <ul className={styles['events']} aria-label="Upcoming events">
-              {d.events.map((e) => {
-                const ev = upcoming.find((u) => u.t === e.t);
-                const alarmed = alarmedAt.has(e.t);
-                return (
-                  <li
-                    key={`${e.kind}-${e.t}`}
-                    onContextMenu={
-                      ev ? (m) => openContextMenuAt(m, { kind: 'event', event: ev }) : undefined
-                    }
-                  >
-                    {eventLabel(e)} in {formatCountdown(e.t - t)}
-                    {alarmed && (
-                      <span role="img" aria-label="Alarm set" title="An alarm fires for this">
-                        {' '}
-                        ⏰
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+      {(orbit || d.impactedBy || d.notPredicted || !d.destroyed) && (
+        <Section
+          id="ship.orbit"
+          title="Orbit"
+          defaultOpen
+          previewT={pt}
+          now={now}
+          badge={{ warning: status?.impactPredicted ? 'Impact predicted' : null }}
+        >
+          {orbit && <Rows rows={orbit} previewed={previewing} />}
+          {(d.impactedBy || d.notPredicted) && (
+            <p className={styles['empty']}>
+              {d.impactedBy
+                ? `Impacts ${d.impactedBy.bodyName} before then`
+                : 'Not predicted this far ahead'}
+            </p>
           )}
-        </>
+          {!d.destroyed && (
+            <>
+              <SubHeading title="Upcoming events" previewT={pt} now={now} />
+              {d.events.length === 0 ? (
+                <p className={styles['empty']}>None within the horizon</p>
+              ) : (
+                <ul className={styles['events']} aria-label="Upcoming events">
+                  {d.events.map((e) => {
+                    const ev = upcoming.find((u) => u.t === e.t);
+                    const alarmed = alarmedAt.has(e.t);
+                    return (
+                      <li
+                        key={`${e.kind}-${e.t}`}
+                        onContextMenu={
+                          ev ? (m) => openContextMenuAt(m, { kind: 'event', event: ev }) : undefined
+                        }
+                      >
+                        {eventLabelIn(f.units)(e)} in {formatCountdown(e.t - t)}
+                        {alarmed && (
+                          <span role="img" aria-label="Alarm set" title="An alarm fires for this">
+                            {' '}
+                            ⏰
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+        </Section>
       )}
+      <AlarmsSection scope={{ kind: 'ship', shipId: id }} />
+      <Section
+        id="ship.details"
+        title="Details"
+        badge={{ warning: status?.lowPropellant ? 'Low propellant' : null }}
+      >
+        <ModulesSection ship={ship} stats={s} />
+        <SubHeading title="Mass and propellant" previewT={pt} now={now} />
+        <Rows rows={mass} previewed={previewing} />
+        <SubHeading title="Engines" />
+        <Rows rows={engines} />
+      </Section>
     </section>
   );
 }

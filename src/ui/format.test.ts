@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { calendarFromJd } from '../math/time';
 import { parseSpeed } from './parse';
 import {
+  AUTO_UNITS,
   formatAngle,
+  formatCloseDistance,
+  formatCloseSpeed,
+  formatShipMass,
+  type UnitPrefs,
   formatCountdown,
   formatDate,
   formatDistance,
@@ -129,5 +134,67 @@ describe('no digit grouping (decision 182)', () => {
     for (const kmps of [3.1305, -12.3456, 0.0004, 45.6789]) {
       expect(parseSpeed(formatDv(kmps))).toBeCloseTo(kmps, 4);
     }
+  });
+});
+
+describe('unit settings (S10-22, S10-23, test 17)', () => {
+  const units = (p: Partial<UnitPrefs>): UnitPrefs => ({ ...AUTO_UNITS, ...p });
+
+  it('auto is the default', () => {
+    for (const km of [11.08, 6771.4, 9_999_999, 2.28e8]) {
+      expect(formatDistance(km, AUTO_UNITS)).toBe(formatDistance(km));
+    }
+    for (const v of [0.34, 7.6712, -0.012]) {
+      expect(formatSpeed(v, AUTO_UNITS)).toBe(formatSpeed(v));
+      expect(formatDv(v, AUTO_UNITS)).toBe(formatDv(v));
+    }
+  });
+
+  it('fixes distances to km or AU', () => {
+    const km = units({ distance: 'km' });
+    expect(formatDistance(2.28e8, km)).toBe('228000000 km');
+    expect(formatDistance(11.08, km)).toBe('11.1 km');
+    const au = units({ distance: 'AU' });
+    expect(formatDistance(2.28e8, au)).toBe('1.524 AU');
+    expect(formatDistance(1.5e6, au)).toBe('0.010 AU');
+    expect(formatDistance(6771, au)).toBe('0.00004526 AU');
+    expect(formatDistance(0, au)).toBe('0.000 AU');
+    expect(formatDistance(Infinity, au)).toBe('∞');
+  });
+
+  it('fixes speeds and Δv to m/s or km/s', () => {
+    const mps = units({ speed: 'm/s' });
+    expect(formatSpeed(7.6712, mps)).toBe('7671 m/s');
+    expect(formatSpeed(0.34, mps)).toBe('340 m/s');
+    expect(formatDv(3.1305, mps)).toBe('3130.5 m/s');
+    const kmps = units({ speed: 'km/s' });
+    expect(formatSpeed(7.6712, kmps)).toBe('7.67 km/s');
+    expect(formatSpeed(0.34, kmps)).toBe('0.340 km/s');
+    expect(formatDv(3.1305, kmps)).toBe('3.1305 km/s');
+    expect(formatDv(-0.012, kmps)).toBe('−0.0120 km/s');
+    expect(formatDv(-0.00001, kmps)).toBe('0.0000 km/s');
+  });
+
+  it('formats ship masses: t from 10 t with auto, or fixed to kg or t', () => {
+    expect(formatShipMass(1_320_500)).toBe('1320.5 t');
+    expect(formatShipMass(10_000)).toBe('10 t');
+    expect(formatShipMass(5_400)).toBe('5400 kg');
+    expect(formatShipMass(1_320_500, units({ mass: 'kg' }))).toBe('1320500 kg');
+    expect(formatShipMass(250, units({ mass: 't' }))).toBe('0.25 t');
+    expect(formatShipMass(1_320_500, units({ mass: 't' }))).toBe('1320.5 t');
+  });
+
+  it('keeps close-range readouts in m and m/s', () => {
+    for (const u of [AUTO_UNITS, units({ distance: 'AU', speed: 'km/s' })]) {
+      expect(formatCloseDistance(0.2, u)).toBe('200.0 m');
+      expect(formatCloseSpeed(0.00035, u)).toBe('0.35 m/s');
+    }
+    expect(formatCloseDistance(5, units({ distance: 'AU' }))).toBe('0.00000003342 AU');
+    expect(formatCloseSpeed(0.5)).toBe('500.00 m/s');
+    expect(formatCloseSpeed(0.5, units({ speed: 'km/s' }))).toBe('0.5000 km/s');
+  });
+
+  it('leaves body masses alone', () => {
+    expect(formatMass(5.9722e24)).toBe('5.972 × 10²⁴ kg');
   });
 });

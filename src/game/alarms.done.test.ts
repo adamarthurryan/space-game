@@ -12,7 +12,7 @@ import { setWarpIndex } from '../sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../sim/events';
 import { upcomingEvents } from '../sim/upcoming';
 import { advanceWorld } from '../sim/world';
-import { addNode, setAlarmForEvent, setPauseOn, spawnShip } from './actions';
+import { addNode, setAlarmForEvent, setDropOn, spawnShip } from './actions';
 
 describe('a once alarm on the Moon SOI entry (done when)', () => {
   it('fires an hour before the entry after an earlier node is added', () => {
@@ -36,12 +36,14 @@ describe('a once alarm on the Moon SOI entry (done when)', () => {
     expect(moved.bodyId).toBe('moon');
     expect(moved.t).not.toBe(entry.t);
 
-    setPauseOn(w, 'all', false);
+    setDropOn(w, 'all', false);
     setWarpIndex(w.clock, 7);
     const reg = createEventRegistry();
     registerShipHandlers(reg);
     registerAlarmHandlers(reg);
-    for (let i = 0; i < 1e5 && !w.clock.paused; i++) advanceWorld(w, 1 / 60, reg);
+    let dropped = null;
+    for (let i = 0; i < 1e5 && !dropped; i++) dropped = advanceWorld(w, 1 / 60, reg).dropped;
+    expect(dropped).toBe('alarm');
     expect(w.clock.t).toBe(moved.t - 3600);
     expect(w.notifications.at(-1)!.text).toMatch(/: Moon SOI entry in 1 h 0 min$/);
     expect(a.ok && w.alarms[a.value]).toBeUndefined();

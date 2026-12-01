@@ -4,13 +4,13 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 ## Scope boundaries
 
-**In milestone 1:** the real solar system on rails, patched-conic coasting, impulsive maneuver nodes, the impulsive planning tools and porkchop planner, fleets and the active ship, the timeline with preview scrubbing, alarms, targets, rendezvous, and automatic docking. Sprint 11 adds finite burns for nodes (decision 184).
+**In milestone 1:** the real solar system on rails, patched-conic coasting, impulsive maneuver nodes, the impulsive planning tools and porkchop planner, fleets and the active ship, the timeline with preview scrubbing, alarms, targets, rendezvous with a target and intentional docking (decision 338; target-only rendezvous, decision 409), and saves. Sprint 11 adds finite burns for nodes (decision 183b). Milestone 1 closes after sprint 11; the review is [notes/milestone-1-review.md](notes/milestone-1-review.md).
 
 **Not in milestone 1** (deferred to the milestone that owns it):
 
 | Deferred                                                                  | Why                                                                                           | Milestone |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------- |
-| Thrust arcs, low-thrust tools, a propellant budget per engine            | Thrust segments and finite nodes arrive in sprint 11 (decision 184, revising 18); arcs need electric engines, the job worker and a level of detail for spirals. | 3         |
+| Thrust arcs, low-thrust tools, a propellant budget per engine            | Thrust segments and finite nodes arrive in sprint 11 (decision 183b, revising 18); arcs need electric engines, the job worker and a level of detail for spirals. | 3         |
 | Crew dose, radiation layer, porkchop dose overlay                         | Radiation environment arrives with discovery.                                                 | 2         |
 | True/known world split, orbit uncertainty bands                           | Every body is fully known in the sandbox.                                                     | 2         |
 | Ship designer, construction                                               | Sandbox ships come from preset designs.                                                       | 2         |
@@ -83,7 +83,7 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 - Live feedback: Δv used and remaining (red when over budget), propellant used, burn duration warning, resulting orbit or encounter ("Moon encounter, Pe 230 km, in 3 d").
 
 - **Detailed plan:** [sprint-4.md](sprint-4.md) (decisions S4-1 to S4-20).
-- **Outcome:** done; see the implementation notes in [sprint-4.md](sprint-4.md#implementation-notes) and decisions 114–135. The clock's "Pause on" control (pause at node execution, SOI changes or impacts) was added at the user's request, ahead of sprint 5's warp drops.
+- **Outcome:** done; see the implementation notes in [sprint-4.md](sprint-4.md#implementation-notes) and decisions 114–135. The clock's "Pause on" control (pause at node execution, SOI changes or impacts) was added at the user's request, ahead of sprint 5's warp drops. Sprint 10 turned it into Drop to ×1 on ▾ (decision 381).
 
 **Done when:** you can plan and execute a trans-lunar injection and a lunar orbit insertion by hand, and the executed orbit matches the prediction.
 
@@ -152,13 +152,13 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 - `orbital/lambert.ts` (Izzo's algorithm, multi-revolution where it is cheap), tested against published cases.
 - Transfer tools: Intercept at time (Lambert), Bi-elliptic, Return from moon.
-- ~~`orbital/lagrange.ts`, the Lagrange-points layer, and Transfer to L-point~~: dropped from the design (decision 264): under patched conics L-points would be arbitrary and misleading.
+- ~~`orbital/lagrange.ts`, the Lagrange-points layer, and Transfer to L-point~~: dropped from the design (decision 298): under patched conics L-points would be arbitrary and misleading.
 - The job worker: `store/jobs.ts` and `store/jobWorker.ts`, running named pure functions in chunks, with progress and cancellation.
 - The porkchop dialog: total Δv by departure date and time of flight, computed as a job so the UI stays responsive. Click a cell to preview it on the map; Apply creates the departure node and optionally a capture node. The Hohmann estimate and next-window list beside it.
 - A sample of numbered asteroids added to `gen/realSystem.ts` as minor bodies (instanced points, orbit lines on demand), as transfer and rendezvous targets.
 
 - **Detailed plan:** [sprint-8.md](sprint-8.md) (decisions S8-1 to S8-24).
-- **Outcome:** done; see the implementation notes in [sprint-8.md](sprint-8.md#implementation-notes) and decisions 264–293. Lagrange points were dropped from the design (decision 264). Hohmann to target gained an arrival periapsis (decision 277), and Lambert transfers are corrected on the arrival's B-vector (decision 288).
+- **Outcome:** done; see the implementation notes in [sprint-8.md](sprint-8.md#implementation-notes) and decisions 298–337. Lagrange points were dropped from the design (decision 298). Hohmann to target gained an arrival periapsis (decision 311), and Lambert transfers are corrected on the arrival's B-vector (decision 322).
 
 **Done when:** a porkchop plot for Earth→Mars shows the known launch windows in the right years, and applying a cell produces a Mars encounter.
 
@@ -181,8 +181,6 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 **Goal:** meet and dock with a ship or an asteroid.
 
-Detailed plan and implementation notes: [sprint-9.md](sprint-9.md).
-
 - `orbital/approach.ts`: closest approaches and rendezvous intervals over a relative state in a frame local to the pair (a sieve on `r_rel · v_rel`, refined with Brent), tested against Hill–Clohessy–Wiltshire at 1 AU, 5 AU and LEO.
 - `sim/proximity.ts`: **rendezvous** (within 500 m, from a minor body's surface, at under 2 m/s) between stack roots and minor bodies around the same body, with a radial-band filter, a sieve, search spans moved on by a `proximity-horizon` event, and incremental re-searches when a trajectory changes; approach lists for ship and minor-body targets.
 - **Docking is intentional:** **Dock** while in rendezvous (Target section, context menus, inspectors, `D`), or **arming** (Dock on rendezvous), which docks exactly at the rendezvous's predicted start as a `dock` event, even at ×10⁷. Rendezvous pause or notify only through `approach`, `rendezvous` and `dock` alarms the player sets.
@@ -190,16 +188,24 @@ Detailed plan and implementation notes: [sprint-9.md](sprint-9.md).
 - `planning/rendezvous.ts`: Match velocity at closest approach, Fine-tune closest approach and Intercept target, in Plan ▾'s Rendezvous group, same SOI only.
 - The map and panels: CA 1, CA 2 and CA min markers with ✓ Rendezvous and the target's ghost (also on drafts), rings around ships in rendezvous with the active ship, the "Kestrel +2" stack label, members nested in the Fleets tab with the Docked filter, the strip's ◎, ⊂⊃ and ⊕, Frame pair, and the Near target spawn preset.
 
+- **Detailed plan:** [sprint-9.md](sprint-9.md) (decisions S9-1 to S9-25).
+- **Outcome:** done; see the implementation notes in [sprint-9.md](sprint-9.md#implementation-notes) and decisions 338–379. Docking became intentional (decision 338, superseding decision 4's automatic docking) and undocking has no impulse (decision 350). Sprint 10 later narrowed the rendezvous search to a ship and its target (decision 409).
+
 **Done when:** tests show closest-approach accuracy at docking scale between ships millions of kilometres from the Sun, and a docking planned at ×10⁷ warp happens at the predicted time.
 
 ## Sprint 10 — Saves, performance and milestone close
 
 **Goal:** a sandbox that can be kept and that holds up at scale.
 
-- Saves: `{ version, seed, scenarioParams, world }` in IndexedDB, with the full world including bodies; save, load, and a save list. Saves from another version are refused.
-- Performance pass with ~100 ships and several hundred minor bodies at ×10⁷: per-frame sim and render cost, trajectory cache hit rate. Decide from the numbers whether trajectory batches or the whole sim should move to the worker.
-- Unit switching (km / AU, m/s / km/s, kg / t), keyboard shortcuts for the frequent actions, and the look-and-feel pass from [interface.md](../docs/interface.md#look-and-feel).
-- A milestone review: update [milestones.md](milestones.md) and [decisions.md](../docs/decisions.md) with what changed during the build.
+- **×1 replaces the pause** (from `notes/todos.md`): no pause in the sim; Drop to ×1 on ▾, alarms and warp-to arrivals drop the warp to ×1 at the exact event time, and Space switches ×1 and the last warp. The true pause is the **game menu**, a full-screen overlay that stops the sim and makes the interface inert.
+- **Saves** in the game menu: `{ version, seed, scenarioParams, world, view }` (`game/save.ts`) in IndexedDB (`store/saveDb.ts`, `store/saves.ts`), with the full world including bodies; save, save as, load, delete, a save list, an autosave, export and import of a file, and Ctrl+S. Saves from another version are refused, guarded by a schema test. A reload is identical number by number, which needed the event queue's tie keys and grid-anchored proximity searches.
+- **Performance** with the stress scene (`gen/stressScenario.ts`: 100 ships, and 470 more real SBDB asteroids for 500 in all, also in normal play) at ×10⁷: stage timing and a dev overlay (`render/perfStats.ts`), `npm run perf` with sim budgets, and a browser frame report. The fixes were on the main thread, and nothing moved to the worker.
+- **Target-only rendezvous** (the user's decision during the build): rendezvous are searched only between a ship and its target, Dock is with the target only, and undocking targets what the ship left.
+- **Units** (km / AU, m/s / km/s, kg / t) in the game menu's Settings; **one keymap** (`ui/keymap.ts`) with a shortcuts sheet and new keys (N, `>`, G, 1, 2, L, O, `\`, Ctrl+S, `?`); and the **look-and-feel pass**: theme tokens checked by a test, monospaced readouts with dim units, and the **accordion inspector** (from `notes/todos.md`).
+- The **milestone review** ([notes/milestone-1-review.md](notes/milestone-1-review.md)), with [milestones.md](milestones.md), [decisions.md](../docs/decisions.md), the docs and the code guides brought up to date.
+
+- **Detailed plan:** [sprint-10.md](sprint-10.md) (decisions S10-1 to S10-30).
+- **Outcome:** done; see the implementation notes in [sprint-10.md](sprint-10.md#implementation-notes) and decisions 380–442. The sprint's three open questions were taken as recommended; target-only rendezvous (S10-30) was added at the user's request, and took a load of the stress scene from 0.4 s to 0.07 s. The performance numbers and the worker decision are in [notes/performance.md](notes/performance.md). 60 fps in a real browser is to be checked by hand.
 
 **Done when:** a saved game reloads to an identical state (same trajectories and event times), and the stress scene holds frame rate at maximum warp.
 
@@ -207,7 +213,7 @@ Detailed plan and implementation notes: [sprint-9.md](sprint-9.md).
 
 **Goal:** nodes are flown as real burns, and the path drawn is the path flown.
 
-Added after the assessment in [notes/non-impulsive-burns.md](notes/non-impulsive-burns.md) (decision 184). This plan assumes open question 13 is answered "always finite": every node is executed as a finite burn and there is no toggle. The toggle variant is listed at the end.
+Added after the assessment in [notes/non-impulsive-burns.md](notes/non-impulsive-burns.md) (decision 183b). This plan assumes open question 13 is answered "always finite": every node is executed as a finite burn and there is no toggle. The toggle variant is listed at the end.
 
 - **Decide first:** open question 13 (always finite, or a per-node toggle), and the steering of a finite burn. Proposed: thrust fixed in inertial space along the node's Δv direction, taken from the local orbital frame of the coasting state at the node's time (decision 115), so it is unchanged across an SOI boundary (decision 54).
 - `orbital/integrate.ts`: Dormand–Prince RK45 for two-body gravity plus thrust, with mass falling linearly at full thrust. Dense output between accepted steps, event functions checked at every step and refined with Brent. Deterministic: fixed tolerances, no wall clock.
@@ -217,7 +223,7 @@ Added after the assessment in [notes/non-impulsive-burns.md](notes/non-impulsive
 - **Rules** (`game/actions.ts`): adding, editing or snapping a node is refused if its burn would start less than `MIN_NODE_LEAD` from now, if it overlaps another enabled node's burn, or if the ship has no thrust. A node whose burn is running can't be edited; deleting or disabling it stops the burn now (re-base at now, deduct the propellant burnt so far). Planning tools keep producing nodes; each is then corrected (below).
 - `planning/finite.ts`: correct a node so its finite burn matches its impulsive result: a few Newton steps on the Δv vector, matching the impulsive path's velocity at the burn's end, with a finite-difference Jacobian. Used by the planning tools of sprints 7–8 and by a "Match impulsive" button on a node. A long burn that doesn't converge says so.
 - **Map:** thrust segments drawn from their samples, thicker and brighter than coasting, with the dashed planned style after the first node (decision 124). The node glyph stays at the node's time; small ticks mark the burn's start and end. The gizmo sits on the drawn path at the node's time and shows the frame of the reference state; its size follows the path after the burn. No ghost node or Pe/Ap markers on a thrust segment. Framing, path picking, encounter ghosts and the trajectory markers handle the new kind.
-- **Timeline:** a burn is a bar from its start to its end under its ◆ (at least the glyph's width). New upcoming events `burn-start` and `burn-end`. Warp to node stops `WARP_TO_NODE_LEAD` before the burn starts. Pause on "node" pauses at the burn's start.
+- **Timeline:** a burn is a bar from its start to its end under its ◆ (at least the glyph's width). New upcoming events `burn-start` and `burn-end`. Warp to node stops `WARP_TO_NODE_LEAD` before the burn starts. Drop to ×1 on "node" drops the warp at the burn's start.
 - **Node editor:** burn start, end and duration; "Long burn" as now; the Δv lost to the finite burn compared with the impulsive one (the speed difference at the burn's end), and the "Match impulsive" button.
 - **Content and sandbox:** a sandbox design with one vacuum engine and full tanks, so burns of tens of minutes can be tried. The lunar flight test, `gen/lunarMission.ts` and the smoke tests move to finite burns.
 - **Docs:** `architecture.md` (Trajectories), `features.md` and `interface.md` (the node toggle), and the decision log.
@@ -232,4 +238,4 @@ These belong in [decisions.md](../docs/decisions.md) if they aren't answered her
 
 1. **Where do milestone 1 ships come from?** This plan assumes preset designs from a minimal content pipeline (backbones, engines, tanks), plus a "spawn ship" sandbox action, with the designer arriving in milestone 2.
 2. **Is a minimal ship inspector enough for milestone 1?** Power, heat, shielding, cargo and crew are left out until their systems exist.
-3. **Should saves come earlier?** They are in sprint 10, but moving them to sprint 6 would make longer test sessions easier and check the snapshot format sooner.
+3. **Should saves come earlier?** They are in sprint 10, but moving them to sprint 6 would make longer test sessions easier and check the snapshot format sooner. *They stayed in sprint 10 (decisions 385–394).*

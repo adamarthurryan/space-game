@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { warpRate } from '../../sim/clock';
 import { warpSearchShips } from '../../store/shown';
-import { mapSelection, useView } from '../../store/useView';
+import { mapSelection, resolveActiveShip, useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { formatCountdown, formatWarp } from '../format';
 import styles from '../layout/Timeline.module.css';
@@ -50,7 +50,15 @@ export function WarpToButtons() {
           type="button"
           className={styles['button']}
           aria-label="Warp to node"
-          title={error?.which === 'node' ? error.text : 'Warp to node (1 min before)'}
+          title={
+            error?.which === 'node'
+              ? error.text
+              : nodeTarget
+                ? 'Warp to node (1 min before)'
+                : resolveActiveShip(world, activeShipId)
+                  ? 'The active ship has no enabled node ahead'
+                  : 'No active ship: fly a ship to warp to its node (A)'
+          }
           disabled={!nodeTarget}
           onClick={toNode}
         >

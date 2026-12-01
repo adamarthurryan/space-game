@@ -13,7 +13,7 @@ import {
   deleteNode,
   editNode,
   MAX_NODE_DV_COMPONENT,
-  setPauseOn,
+  setDropOn,
   snapNode,
   snapRefusal,
   spawnShip,
@@ -189,12 +189,12 @@ describe('snapNode', () => {
   });
 });
 
-describe('setPauseOn', () => {
+describe('setDropOn', () => {
   it('sets one type or all', () => {
     const w = world();
-    setPauseOn(w, 'impact', true);
-    expect(w.clock.pauseOn).toEqual({ node: true, 'soi-change': false, impact: true });
-    setPauseOn(w, 'all', false);
-    expect(w.clock.pauseOn).toEqual({ node: false, 'soi-change': false, impact: false });
+    setDropOn(w, 'impact', true);
+    expect(w.clock.dropOn).toEqual({ node: true, 'soi-change': false, impact: true });
+    setDropOn(w, 'all', false);
+    expect(w.clock.dropOn).toEqual({ node: false, 'soi-change': false, impact: false });
   });
 });

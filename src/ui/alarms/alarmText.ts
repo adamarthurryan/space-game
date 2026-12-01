@@ -6,7 +6,6 @@ import { calendarFromJd, jdFromSimTime } from '../../math/time';
 import {
   alarmSchedule,
   type Alarm,
-  type AlarmAction,
   type AlarmEventType,
   type AlarmTrigger,
 } from '../../sim/alarms';
@@ -45,11 +44,6 @@ export const EVENT_TYPE_NAMES: Record<AlarmEventType, string> = {
   dock: 'Docking',
 };
 
-export const ACTION_NAMES: Record<AlarmAction, string> = {
-  pause: 'pause',
-  'drop-warp': 'drop to ×1',
-};
-
 /** "Node", "SOI entry into Moon", "SOI exit from Earth", "Impact on Moon", "At 2030-…". */
 export function triggerText(world: World, t: AlarmTrigger): string {
   const body = (id: string | undefined) => (id && world.system.bodies[id]?.name) || id;
@@ -81,10 +75,10 @@ export function triggerText(world: World, t: AlarmTrigger): string {
 export const leadText = (lead: number): string =>
   lead <= 0 ? 'at the event' : `${formatLead(lead)} before`;
 
-/** "SOI entry into Moon · once · 10 min before · pause". */
+/** "SOI entry into Moon · once · 10 min before". Every alarm drops to ×1 (S10-3). */
 export function alarmSummary(world: World, a: Alarm): string {
   const once = a.trigger.kind === 'event-type' && a.trigger.once ? ' · once' : '';
-  return `${triggerText(world, a.trigger)}${once} · ${leadText(a.leadTime)} · ${ACTION_NAMES[a.action]}`;
+  return `${triggerText(world, a.trigger)}${once} · ${leadText(a.leadTime)}`;
 }
 
 /** "Kestrel", "Haulers (fleet)", "All ships". */

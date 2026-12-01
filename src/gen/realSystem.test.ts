@@ -413,8 +413,9 @@ describe('map helpers on the real system (sprint 2)', () => {
       order.forEach((id, i) => {
         const r = bodyWorldState(AT_J2000, id, t).r;
         const p = vec3(out[3 * i]!, out[3 * i + 1]!, out[3 * i + 2]!);
-        // 1e-6 km, or a few ulps for the outer planets (an ulp at 3e9 km is 5e-7 km).
-        const tol = Math.max(1e-6, 1e-15 * norm(r));
+        // 1e-6 km, or a few ulps for the outer planets (an ulp at 3e9 km is 5e-7 km) and for
+        // the e = 0.91 near-Earth asteroid 2012 US136 near aphelion (S10-16).
+        const tol = Math.max(1e-6, 4e-15 * norm(r));
         expect(norm(sub(p, r)), `${id} at t = ${t}`).toBeLessThan(tol);
       });
     }

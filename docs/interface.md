@@ -32,12 +32,13 @@ See [features.md](features.md) for the game systems, [architecture.md](architect
 │            │                                          │ Route: C→Gen  │
 │ Filters ▾  │                                          │ [Plan ▾]      │
 ├────────────┴──────────────────────────────────────────┴───────────────┤
-│ Show: [Haulers ▾] ◀◀ ⏸ ▶ ▶▶ ×1000 |─●──◆══▶──⏰──☀──▲───| Y2 D143 06:12 │
+│ Show: [Haulers ▾] [×1] ◀◀ ▶▶ ×1000 |─●──◆══▶──⏰──☀──▲──| Y2 D143 06:12 │
 └───────────────────────────────────────────────────────────────────────┘
  ★ active ship  ● now  ◆ node  ══▶ thrust arc  ▲ SOI/encounter  ⏰ alarm  ☀ solar storm
 ```
 
 - **Top bar:**
+  - ≡, which opens the game menu (see [Screens](#screens));
   - the current phase;
   - the generation ship's remaining reserves, with time to depletion (this is the run's main clock early on);
   - a summary of system-wide stockpiles by resource category, which opens the Economy screen;
@@ -64,6 +65,18 @@ The map is the main view. The other screens are **full-screen views where that s
 | Ship designer | Configure a new ship design (or refit a docked one) from modules, with live derived stats                        |
 | Survey        | Survey campaigns, the detection log, and assay results                                                           |
 
+**The game menu** is the true pause (sprint 10, S10-5): a full-screen overlay that stops the sim and makes everything behind it inert, so nothing can be clicked, focused or reached by a key except the menu's own. The map keeps drawing the frozen world. It opens with ≡ in the top bar, with Esc once the Esc chain has nothing left to close (the open tool, then a preview, then the selection), and with `?` on its shortcuts page; Esc or Resume closes it. It holds:
+
+- **Resume**;
+- **Save** (the current slot: the save last saved or loaded, never the autosave; Ctrl+S does the same from the map), **Save as…** (a name, by default "Sandbox 2030-03-14"), and **Import…** (an exported `.json` file, added to the list without loading it);
+- the **save list**: the Autosave first (overwritten every 5 minutes of play when the world changed, and before a load or a new game replaces unsaved changes), then the newest first, each with its name, sim date, ship count, when it was saved ("3 min ago") and the scenario; **Load** (double-click or the button, warning "Unsaved changes will be lost"), **Delete** (asks first) and **Export** (downloads `<name>.space-save.json`). A save from another version of the game is greyed, with Delete only. A save restores the world exactly and the view roughly (active ship, selection, focus, frame, Show ▾, the left tab and the camera);
+- **New game ▾**: Sandbox, and Stress test (100 ships);
+- **Settings**: the units of distances (Auto, km, AU), speeds (Auto, m/s, km/s) and ship masses (Auto, kg, t). Settings are kept by the browser, not in saves;
+- **Keyboard shortcuts**: the sheet of every key, by group (see [Look and feel](#look-and-feel));
+- **About and credits**: the texture credits.
+
+Loading or starting a game leaves the menu open, so nothing moves until Resume. A toast confirms a save ("Saved “Mars run”") or reports a storage failure, over the map or the menu.
+
 ## 3D system map
 
 The map is always 3D. There is no separate 2D planning view.
@@ -77,7 +90,7 @@ The map is always 3D. There is no separate 2D planning view.
 
 **Rendering of objects**
 
-- Bodies are drawn at true scale when close. When far away they appear as a fixed-size icon with a label. Up close a body shows its surface map, turned to its true orientation and spinning (also while previewing); a body with no map of its own gets a generic surface for its type (rocky, cratered, icy, gas or ice giant), tinted with its colour. Saturn has its rings, Earth its clouds and night-side city lights, and every body with an atmosphere a glow at its limb on the day side (Titan's haze mostly hides its surface). Maps load only when a body is first seen big enough to need one. The texture credits are under ≡ → About.
+- Bodies are drawn at true scale when close. When far away they appear as a fixed-size icon with a label. Up close a body shows its surface map, turned to its true orientation and spinning (also while previewing); a body with no map of its own gets a generic surface for its type (rocky, cratered, icy, gas or ice giant), tinted with its colour. Saturn has its rings, Earth its clouds and night-side city lights, and every body with an atmosphere a glow at its limb on the day side (Titan's haze mostly hides its surface). Maps load only when a body is first seen big enough to need one. The texture credits are in the game menu (≡ or Esc) → About and credits.
 - **Colours:** bodies' markers, orbit lines, labels and SOI rings take one colour for planets and another for moons and dwarf planets (the Sun has its own). Ships take their **fleet's** colour, and ships in no fleet share one player colour; a grey is kept for ships the player doesn't control. The active, selected and hovered ships stand out by their highlight, not their colour. Labels are decluttered by priority (the focus and selection first, then larger bodies). A ship's label that would overlap its parent's merges into it: "Earth · Kestrel, Tern +2", each name clickable. A new ship flashes for two seconds, with its label shown.
 - **Minor bodies** (asteroids, comets) are drawn as instanced points, coloured by known composition when the resource layer is on. Their orbit lines are only drawn when they are focused, selected, hovered, targeted, or part of an active route, or with the **Asteroid orbits** layer of the Filters panel on.
 - **Undetected bodies are not drawn.** Detected bodies whose orbits are not yet well known are drawn as a fuzzy band or arc along the uncertain part of the orbit, instead of a dot.
@@ -185,12 +198,12 @@ The active ship has a **Plan ▾** menu in the inspector's Plan section, which w
 ## Rendezvous, docking and towing
 
 - **Target:** the active ship's target is set from the context menu of a body, minor body, ship or station (on the map, in the System tab or the Fleets tab: **Set as target**, or **Clear target** on the current target), from the **Set as target** button of a body or ship inspector, or with **T** over the hovered object (else the selection; T on the target clears it). It needs an active ship. The ship inspector's **Target** section shows the target's name, distance (and altitude for a body), relative speed (closing or separating) and, for a target orbiting the same body, the phase angle; ✕ clears it. The target is marked on the map with corner ticks in the active ship's colour, and the filters never hide it. The inspector of the target says "◎ Target of ★ Kestrel".
-- **Rendezvous** is done entirely on the map, using nodes, arcs and the rendezvous tools (Plan ▾ → Rendezvous). There is no close-range docking view. For a ship or minor-body target, the active ship's path shows **CA 1** and **CA 2**, its next two closest approaches, and **CA min**, the closest in the search span if it is neither: distance (metres below 1 km, from a minor body's surface), relative speed and "in 3 h 12 m", with **✓ Rendezvous** when it meets the criteria (within 500 m, under 2 m/s). The **target's ghost** is drawn where the target will be at CA 1 (or at the marker clicked), as a hollow marker in its style, joined to the ship's point by a thin line. A tool draft has the same markers and ghost on its path. Ships in rendezvous with the active ship have a faint ring.
+- **Rendezvous** is done entirely on the map, using nodes, arcs and the rendezvous tools (Plan ▾ → Rendezvous). There is no close-range docking view. For a ship or minor-body target, the active ship's path shows **CA 1** and **CA 2**, its next two closest approaches, and **CA min**, the closest in the search span if it is neither: distance (metres below 1 km, from a minor body's surface), relative speed and "in 3 h 12 m", with **✓ Rendezvous** when it meets the criteria (within 500 m, under 2 m/s). The **target's ghost** is drawn where the target will be at CA 1 (or at the marker clicked), as a hollow marker in its style, joined to the ship's point by a thin line. A tool draft has the same markers and ghost on its path. The active ship's target ship has a faint ring while they are in rendezvous.
 - The **Target** section adds the next approach and the closest one, **In rendezvous** with **Dock** while in rendezvous with the target, the **Dock on rendezvous** toggle (arming: dock with the target at the start of the next rendezvous, even at high warp; disabled with the reason for a major body), and **Frame pair** within 1,000 km, which frames the ship and its target together.
-- **Docking is never automatic.** The active ship docks with **Dock** (the Target section, **Dock with ★ Kestrel** in the context menu or inspector of any object it is in rendezvous with, or **D**: the target first, then the nearest), or by arming. No notification follows, since the player asked for it. The docked objects are shown as one stack: members are nested under their root's row in the Fleets tab with 🔗 (⚓ for a root anchored to a minor body), the **Docked** filter lists them, and on the map only the root has a marker and a label, "Kestrel +2".
+- **Docking is never automatic.** The active ship docks with **Dock** (the Target section, **Dock with ★ Kestrel** in the context menu or inspector of its target while they are in rendezvous, or **D**). Only the target can be docked with: rendezvous are searched between a ship and its target only, or by arming. No notification follows, since the player asked for it. The docked objects are shown as one stack: members are nested under their root's row in the Fleets tab with 🔗 (⚓ for a root anchored to a minor body), the **Docked** filter lists them, and on the map only the root has a marker and a label, "Kestrel +2".
 - The **Stack** section of a member's inspector lists the root (which flies the stack) and its members in docking order, the total mass, the stack's Δv and acceleration, "Anchored to Bennu" when anchored, and **Undock**. A docked member's Plan section reads "Docked to Kestrel: undock to plan".
 - **Docked actions** (in the inspector of a docked stack):
-  - **Undock**, for the active ship only ("Fly Tern to undock"), with **no separation impulse**: the ships keep the same path and stay in rendezvous until one burns, so Dock is still offered.
+  - **Undock**, for the active ship only ("Fly Tern to undock"), with **no separation impulse**: the ships keep the same path and stay in rendezvous until one burns, and the undocking ship's target becomes the stack (or the body) it left, so Dock is still offered.
   - **Transfer cargo:** a two-column panel lists both sides' stockpiles. The player sets quantities to move, and sees the transfer time from the pump or crane rate.
   - **Refit**, at a shipyard: opens the ship designer for this ship.
   - **Start or stop mining**, when anchored to a minor body: deploys the rig.
@@ -250,10 +263,10 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
 
 ## Timeline and time control
 
-- Play/pause, warp rate steps (×1 … ×10⁷), "warp to next event", and "warp to selected node". A warp-to runs at up to ×10⁷, slows into its stop, and pauses there: **1 minute before a node** (so it can still be edited), or **just after any other event** (so the map shows the new frame). Playing, pausing or changing the warp cancels it.
+- The **×1 button** (Space), warp rate steps (×1 … ×10⁷), "warp to next event", and "warp to selected node". The game is never paused while you play it: ×1 takes the place of the pause (S10-1). Above ×1, the ×1 button (and Space) drops to ×1; at ×1 it returns to the last warp, or ×10. A warp-to runs at up to ×10⁷, slows into its stop, and drops to ×1 there: **1 minute before a node** (so it can still be edited), or **just after any other event** (so the map shows the new frame). The ×1 button or changing the warp cancels it. The true pause is the **game menu** (Esc once nothing else is open, or ≡): a full-screen overlay that stops the sim and blocks the interface until Resume or Esc.
 - The timeline strip shows upcoming events for **the selected ships, fleets or stations**, as set by the "Show" selector, which defaults to the active ship. Events shown:
   - nodes, and thrust arcs (drawn as bars);
-  - SOI changes, the target's next closest approach (◎), rendezvous with any object (a ⊂⊃ bar from start to end), armed dockings (⊕), arrivals;
+  - SOI changes, the target's next closest approach (◎), rendezvous with the ship's target or a ship targeting it (a ⊂⊃ bar from start to end), armed dockings (⊕), arrivals;
   - stockpile limits, construction completion, survey results;
   - solar storms, game events.
 
@@ -261,19 +274,19 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
 
   The strip's time axis is **logarithmic** and **fixed**: from now at the left edge to 10 years ahead, with its knee at 10 minutes, so a node in 20 minutes and an arrival in 200 days fit together and the ticks never move (1 h at 15%, 1 d at 38%, 1 yr at 83%). The time past the end of the active ship's prediction is shaded. Close events stack, then fold into a "+n".
 
-- Right-clicking an event in the timeline strip opens its menu: **Set alarm ▸** (at the event, 1 min, 10 min or 1 h before, or Custom…), Preview, and Warp to. Right-clicking anywhere else on the strip offers **Warp to 2031-01-13 06:00 (T+42 d 3 h)** for the time under the pointer: the clock eases in and stops paused there (Pause on still stops it on the way), and a thin tick marks the stop on the strip.
+- Right-clicking an event in the timeline strip opens its menu: **Set alarm ▸** (at the event, 1 min, 10 min or 1 h before, or Custom…), Preview, and Warp to. Right-clicking anywhere else on the strip offers **Warp to 2031-01-13 06:00 (T+42 d 3 h)** for the time under the pointer: the clock eases in and drops to ×1 there (Drop to ×1 on still stops it on the way), and a thin tick marks the stop on the strip.
 - **Preview scrubbing:** dragging on the strip looks at the future: the whole map is drawn at that time, with the route each ship flies until then drawn faded. It does not commit time, and the clock keeps running. A clear visual mode (a tinted border and a "PREVIEW" badge with a "Now" button) shows when the map is not at "now". Release to return. Clicking an event, or clicking anywhere on the strip without dragging, keeps the preview at that time until Esc, "Now", or the clock catching up. Map editing (the gizmo and placing nodes) is off during a preview. The inspector shows the selection at the preview time: a ship's SOI and orbit, its mass, propellant and Δv left after the nodes passed, its target's distance and relative velocity, and the events after then; a body's orbit. Each previewed section is marked "PREVIEW · T+3 d 4 h", with its values in the preview tint. The plan, modules, fleet and alarms aren't "at a time" and are unchanged.
-- An alarm pauses the clock, or drops the warp to ×1 and keeps it running. No event drops it otherwise: the clock already stops at every event exactly, and Pause on and alarms are the only automatic stops.
-- **Pause on ▾:** a popover beside the time controls with a checkbox per event type (node execution, SOI change, impact) and "All events". When an event of a ticked type happens, the clock pauses exactly at it. By default it pauses on node execution only. Alarms (per event, with lead times) build on this later.
+- An alarm drops the warp to ×1. No event drops it otherwise: the clock already stops at every event exactly, and Drop to ×1 on, alarms and warp-to arrivals are the only automatic stops.
+- **Drop to ×1 on ▾:** a popover beside the time controls with a checkbox per event type (node execution, SOI change, impact) and "All events". When an event of a ticked type happens, the warp drops to ×1 exactly at it. By default it drops on node execution only. Alarms (per event, with lead times; see [Alarms and alerts](#alarms-and-alerts)) drop to ×1 too.
 
 ## Alarms and alerts
 
 - **Setting alarms:**
   - On a single event: right-click an event in the timeline strip, a trajectory marker (SOI change, impact), a node glyph, a node in the Plan list, or an upcoming event in the inspector, and choose **Set alarm ▸** and a lead time. A node gets an alarm on that node; any other event an alarm on the next event of its kind at that body ("next SOI entry into the Moon").
-  - On a ship, fleet or station: from its context menu (right-click its row, header or marker) or its inspector's Alarms section, choose "Add alarm…": **When** (node, SOI change, SOI entry, SOI exit, impact, closest approach to the target, rendezvous, docking; later arc start, low propellant, stockpile empty, construction complete, …), the **body** (or any; for a rendezvous alarm set on one rendezvous, that object), **only the next one**, a **lead time** (`10 min`, `1h 30m`), and **then** pause or drop to ×1. The alarm list adds alarms at a time.
+  - On a ship, fleet or station: from its context menu (right-click its row, header or marker) or its inspector's Alarms section, choose "Add alarm…": **When** (node, SOI change, SOI entry, SOI exit, impact, closest approach to the target, rendezvous, docking; later arc start, low propellant, stockpile empty, construction complete, …), the **body** (or any; for a rendezvous alarm set on one rendezvous, that object), **only the next one**, and a **lead time** (`10 min`, `1h 30m`). Every alarm drops the warp to ×1 when it fires. The alarm list adds alarms at a time.
 - A fleet-wide alarm also applies to ships added to the fleet later.
 - **Default alerts**, on unless turned off: solar storm warnings (listing the crewed ships and stations that are not sheltered), a stockpile about to run out, crew dose near its limit, a predicted impact (an alarm an hour before it, for every ship), and a route stopped.
-- When an alarm fires, time pauses (or warp drops to ×1, depending on the alarm's setting). A notification at the map's top right names the object and event ("⏰ Haulers · Tern: Earth SOI exit in 10 min"), and offers "Go to", which makes that ship active, or selects the station, and focuses the camera on it. Notifications stay until dismissed (×, or Dismiss all).
+- When an alarm fires, the warp drops to ×1. A notification at the map's top right names the object and event ("⏰ Haulers · Tern: Earth SOI exit in 10 min"), and offers "Go to", which makes that ship active, or selects the station, and focuses the camera on it. Notifications stay until dismissed (×, or Dismiss all).
 - **Storm response:** a storm warning offers "Shelter all crew in affected region". Sheltered crew don't work, so the facilities they run drop in output until the storm passes.
 - An **alarm list** (⏰ n in the top bar, counting the enabled alarms) shows every alarm, who it covers and when it next fires. Each alarm can be enabled or disabled, edited or deleted from there (snoozing comes later).
 
@@ -297,6 +310,12 @@ The content depends on the selection:
   - docked ships, build queue, alarms.
 - **Node / arc:** the editor, timing, and resulting orbit (see above), inline in its ship's Plan list.
 
+The inspector is an **accordion** (sprint 10, S10-27): under a header that stays open, each part is a collapsible section with ▸ / ▾, a PREVIEW chip when it is shown at the preview time, and a badge that stays visible while it is closed (⚠ for a plan over budget, an impact or low propellant; a count of nodes, alarms or stack members). Which sections are open is remembered per section (every ship shares the ship inspector's choices) and across sessions. As built in milestone 1:
+
+- **Ship:** the header (name and status, Fly / ★, Focus, Target, Dock with, and the Fleet); **Plan** (the node list and totals, the node editor, Plan ▾ and the inline tool panel); **Target**; **Stack** (stack members only); **Orbit** (the current orbit, then the upcoming events); **Alarms**; and **Details** (modules, mass and propellant, engines). Plan, Target and Orbit are open by default. Selecting one of the ship's nodes, opening a tool or pressing N opens Plan.
+- **Body:** a header with Focus, Set as target and Dock with; Physical, Orbit and Sphere of influence, open by default.
+- **Fleet:** a header with Rename, Show on timeline and Delete fleet…; Ships and Alarms.
+
 ## Transfer planner
 
 The porkchop planner is the most detailed of the transfer tools. It opens from the Plan ▾ menu, for the active ship and its target, as a tool panel inline in the Plan section like the others:
@@ -315,14 +334,16 @@ The porkchop planner is the most detailed of the transfer tools. It opens from t
   - ship identity;
   - the four resource categories (each with a consistent colour and glyph everywhere it appears);
   - warnings.
-- Every number has units, and the units can be switched (km / AU, m/s / km/s, kg / t).
-- Keyboard first for frequent actions:
-  - orbiting the camera with the held arrow keys, as a drag does (Shift for finer), except while a text field, the System tree, the Fleets list, the tabs or a menu has focus (a click on the map gives the arrows back);
-  - flying the selected ship (A), cycling the active ship, and jumping to the next idle ship;
-  - cycling focus, setting a target;
-  - adding a node or arc;
-  - warp steps, plane snapping;
-  - opening screens, toggling panels and layers.
+- As built (sprint 10, S10-26): every colour comes from a meaning-named token in `ui/theme.css` (warning, active, preview, the player and other ship colours, the fleet palette), shared with the map's colours. Numeric readouts are monospaced with tabular figures, so countdowns and fields don't jitter, and the unit is in the dim text colour. One 1 px border colour, one corner radius, a 4 px spacing scale, two text sizes plus section titles, visible focus rings, and ⚠ always in the warning colour. Every disabled control says why in its tooltip.
+- Every number has units, and the units can be switched in the game menu's Settings (km / AU, m/s / km/s, kg / t). **Auto** picks as before: km below 10⁷ km and AU above, km/s from 1 km/s (plan Δv in m/s), t from 10 t. Body masses, close-range readouts (metres below 1 km, m/s below 1 m/s), durations, dates and angles don't switch. A typed number without a unit is read in the unit the field shows.
+- Keyboard first for frequent actions. Every shortcut is in one keymap (`ui/keymap.ts`), which drives both the keys and the **Keyboard shortcuts** sheet (a page of the game menu, also opened with `?`):
+  - **Time:** Space switches ×1 and the last warp; `,` and `.` step the warp down and up; `>` (Shift+.) warps to the next event of the shown ships; G warps to the active ship's next node.
+  - **Camera:** F focuses the selection; E and P snap to the ecliptic and to the selection's orbit plane; the held arrow keys orbit the camera, as a drag does (Shift for finer).
+  - **Ships:** A flies the selected ship; `]` and `[` cycle the active ship, `}` and `{` within its fleet, and I jumps to the next idle ship; T targets the hovered object or the selection for the active ship (T on the target clears it); D docks the active ship with its target, in rendezvous.
+  - **Planning:** N adds a node to the active ship at the ghost node under the pointer, or else opens the Plan section's Add node ▾ (not in a preview); Delete or Backspace deletes the selected node of the active ship.
+  - **Panels:** 1 and 2 show the System and Fleets tabs; L and O turn labels and orbit lines on and off (the Filters panel's layers); `\` hides both side panels, or shows them again.
+  - **Game:** Esc closes the open tool, then ends a preview, then clears the selection, and at the end opens the game menu; Ctrl+S (⌘S) saves to the current slot; `?` opens the Keyboard shortcuts sheet. In dev builds, the backquote shows the performance overlay.
+  - Keys that need an active ship do nothing without one. Every key but Ctrl+S is ignored while a text field has focus or the game menu is open, and Space and the arrows stay with the buttons, the System tree, the Fleets list, the tabs and the menus that use them (a click on the map gives the arrows back).
 
 ## Open questions and decisions
 

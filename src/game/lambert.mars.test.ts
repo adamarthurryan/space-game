@@ -31,7 +31,7 @@ import { registerAlarmHandlers } from '../sim/alarms';
 import { setWarpIndex } from '../sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../sim/events';
 import { advanceWorld } from '../sim/world';
-import { applyTool, setPauseOn, setTarget, spawnShip } from './actions';
+import { applyTool, setDropOn, setTarget, spawnShip } from './actions';
 
 const DAY = 86_400;
 const SYNODIC = 779.9 * DAY;
@@ -115,9 +115,8 @@ describe('the Earth → Mars porkchop (S8 done when)', () => {
     const reg = createEventRegistry();
     registerShipHandlers(reg);
     registerAlarmHandlers(reg);
-    setPauseOn(w, 'all', false);
+    setDropOn(w, 'all', false);
     for (const al of Object.values(w.alarms)) al.enabled = false;
-    w.clock.paused = false;
     setWarpIndex(w.clock, 7);
     const tBurn = w.ships[id]!.plan[0]!.t;
     for (let i = 0; i < 200_000 && w.clock.t < tBurn + DAY; i++) advanceWorld(w, 1 / 60, reg);
