@@ -419,4 +419,20 @@ None blocking. Recorded for the build (the plan assumes the first option):
 
 ## Implementation notes
 
-_To be written during the build._
+### Step 1: the integrator
+
+**Built.** `orbital/integrate.ts`: `dormandPrince` (Dormand–Prince 5(4), FSAL, Hairer's DOPRI5 dense output and starting step, growth ×5 and shrink ×0.2 with safety 0.9, no growth straight after a rejection, `maxStep` re-read every step, `maxSteps` and step underflow throw) and `hermite5`. Events: g is evaluated at every accepted step end; a sign change in the event's direction is refined with Brent (`xtol` 1e-9 s) on the dense output, and the step is then **re-taken exactly to the event's time**, so the state returned there has the 5th-order step's accuracy, not the dense output's. A `notBefore` window opening inside a step starts the bracket at `notBefore`. A start exactly on g = 0 is not a crossing. `orbital/integrate.test.ts`: tests 1–5 plus the guards (14 tests).
+
+**Measured** (S11-8's tolerances):
+
+- 30-min tanker-like burn (2.7 MN, 1 690 t, Isp 380 s, prograde from 400 km, `maxStep` = duration/16): 51 steps, no rejections, about 310 evaluations; `hermite5` at ¼, ½ and ¾ of every interval against re-integration: 1.0e-7 km and 9e-9 km/s at worst (the 1 m "done when" with four orders to spare).
+- Rocket equation in free space, 30 min: 31 steps, 7e-11 relative in velocity and 2e-11 in position.
+- Coasting against `propagate`: LEO, one period, 137 steps, 1.3e-5 km; Molniya, one period, 225 steps, 7.1e-4 km; hyperbola, one day, 162 steps, 4.8e-5 km.
+- Events: the first radius crossing within 9e-7 s of Kepler; the stop time within 1e-6 s of the integrated path's own crossing in every case; the grazing sphere (2% of its radius) is stepped over without the bound and found to 1e-6 s with it, in 24 steps.
+
+**Decisions and deviations.**
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S11-29 | Test 1's tolerance | The plan's 1e-6 km over a whole period can't be met: S11-8's absolute tolerance bounds the **local** error (1e-6 km a step), which dominates the relative one at these radii, and the global error grows with the steps. Tightening `rtol` changes nothing; even `atol` 1e-12 leaves 1e-5 km on the Molniya orbit. S11-8's tolerances are kept (burns last under an hour, and test 4's 1 m is met by far); test 1 bounds the error at 1e-4 km (LEO, hyperbola) and 1e-3 km (Molniya). Event times against Kepler carry the same integration error (7e-5 s after 8 h of coasting), so test 3 measures the event finder against the integrated path (`|g| / |ġ|` < 1e-6 s). |
+| S11-30 | Interface | Small changes to the sketch: `rtol` and `atol` are optional, defaulting to the exported `BURN_RTOL` and `BURN_ATOL` (a 6-component [r, v] state; any other size passes its own); steps are `IntegrateStep` with their own arrays (`dy` of a [r, v] state holds the acceleration for `hermite5`); the result also gives `evaluations` and `rejected` for the performance notes; integration is forward only (`t1 ≥ t0`). The 16-interval minimum (S11-10) is the caller's `maxStep` (duration/16), not built in. |
