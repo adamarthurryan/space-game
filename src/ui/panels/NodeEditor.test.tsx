@@ -7,6 +7,7 @@ import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { Inspector } from '../layout/Inspector';
 import { resetStores } from './testStores';
+import { burnStartOf } from '../timeline/testLunar';
 
 beforeEach(resetStores);
 afterEach(cleanup);
@@ -71,7 +72,7 @@ describe('NodeEditor', () => {
     setUp();
     render(<Inspector />);
     const editor = screen.getByRole('region', { name: 'Node editor' });
-    expect(field('Prograde').value).toBe('3130.5 m/s');
+    expect(field('Prograde').value).toBe('3141.7 m/s');
     expect(within(editor).getByText('Burn duration').nextElementSibling?.textContent).toMatch(
       /min/,
     );
@@ -145,14 +146,14 @@ describe('NodeEditor', () => {
   });
 
   it('warps to the node, or shows why not (S5-4)', () => {
-    const { nodeId } = setUp();
+    const { shipId, nodeId } = setUp();
+    const tStart = burnStartOf(shipId, nodeId);
     render(<Inspector />);
     fireEvent.click(screen.getByRole('button', { name: 'Warp to node' }));
     const w = useWorld.getState().world;
-    expect(w.clock.warpTo).toMatchObject({ t: SMOKE_TLI.dt - 60, kind: 'node' });
-    expect(nodeId).toBeTruthy();
-    w.clock.t = SMOKE_TLI.dt - 30;
+    expect(w.clock.warpTo).toMatchObject({ t: tStart - 60, kind: 'node' });
+    w.clock.t = tStart - 30;
     fireEvent.click(screen.getByRole('button', { name: 'Warp to node' }));
-    expect(screen.getByRole('alert').textContent).toBe('The node is less than a minute away');
+    expect(screen.getByRole('alert').textContent).toBe('The burn starts in less than a minute');
   });
 });

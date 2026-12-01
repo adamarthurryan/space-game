@@ -23,7 +23,8 @@ import {
   registerProximityHandlers,
   registerShipHandlers,
 } from '../sim/events';
-import { approachesFor, pairOf, rendezvousAt, type ProxRef } from '../sim/proximity';
+import { approachesFor, nextDock, pairOf, rendezvousAt, type ProxRef } from '../sim/proximity';
+import { burnSegment } from '../sim/trajectory';
 import type { OrbitState, ShipId } from '../sim/ship';
 import { stackStats } from '../sim/stack';
 import { advanceWorld, createWorld, shipPointAt, type World } from '../sim/world';
@@ -95,9 +96,14 @@ describe('a rendezvous from the tools only, docked at ×10⁷ (test 20)', () => 
     expect(Math.abs(r.tStart - w.ships[id]!.plan.at(-1)!.t)).toBeLessThan(1);
     expect(r.tEnd - r.tStart).toBeGreaterThan(600);
 
-    // Armed before warping: the predicted time, and both states then.
+    // Armed before warping: the predicted time, and both states then. The rendezvous starts
+    // inside the velocity match's burn, so the docking waits for its end (S11-14).
     expect(setDockArmed(w, id, true).ok).toBe(true);
-    const predicted = r.tStart;
+    const match = burnSegment(w.derived.trajectories[id]!.segments, w.ships[id]!.plan.at(-1)!.id)!;
+    expect(match.burnStart).toBeLessThan(r.tStart);
+    expect(match.burnEnd).toBeGreaterThan(r.tStart);
+    const predicted = match.burnEnd;
+    expect(nextDock(w, id)!.t).toBe(predicted);
     const before = {
       wren: shipPointAt(w, id, predicted)!.state,
       kestrel: shipPointAt(w, 'ship-1', predicted)!.state,

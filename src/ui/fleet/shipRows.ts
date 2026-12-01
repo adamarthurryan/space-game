@@ -56,9 +56,11 @@ export function nextText(world: World, e: UpcomingEvent, now: number): string {
   const what =
     e.kind === 'soi-enter'
       ? `${name(e.bodyId)} SOI`
-      : e.kind === 'node'
-        ? 'Node'
-        : eventLabel(world.system, e);
+      : e.kind === 'burn-start'
+        ? 'Burn'
+        : e.kind === 'burn-end'
+          ? 'Burn end'
+          : eventLabel(world.system, e);
   return `${what} in ${formatCountdown(e.t - now)}`;
 }
 

@@ -29,6 +29,32 @@ export const isFlying = (s: Pick<Ship, 'status'>): boolean => s.status === 'coas
 /** Not destroyed: can be shown, selected and targeted. */
 export const isAlive = (s: Pick<Ship, 'status'>): boolean => s.status !== 'destroyed';
 
+/**
+ * Whether the ship's stack is burning now (S11-5 in planning/sprint-11.md): its root is flying a
+ * running burn, so its current segment is a thrust segment.
+ */
+export function isBurning(world: World, shipId: ShipId): boolean {
+  if (!world.ships[shipId]) return false;
+  const root = stackRoot(world, shipId);
+  return isFlying(root) && !!root.burn;
+}
+
+/**
+ * The end of the burn the ship's stack is in at t on its predicted path (t from the burn's start
+ * up to but not at its end), or null if it isn't burning then. For the armed docks a burn
+ * delays (S11-14).
+ */
+export function burnEndAt(world: World, shipId: ShipId, t: number): number | null {
+  if (!world.ships[shipId]) return null;
+  const root = stackRoot(world, shipId);
+  if (!isFlying(root)) return null;
+  for (const seg of world.derived.trajectories[root.id]?.segments ?? []) {
+    if (seg.tStart > t) break;
+    if (seg.kind === 'thrust' && seg.burnStart <= t && t < seg.burnEnd) return seg.burnEnd;
+  }
+  return null;
+}
+
 /** Whether the ship exists and isn't destroyed. */
 export function isAliveId(
   world: { ships: Record<ShipId, Pick<Ship, 'status'>> },

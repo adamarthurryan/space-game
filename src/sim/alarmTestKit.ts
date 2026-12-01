@@ -132,6 +132,10 @@ export function rockWorld(): World {
   return createWorld(buildBodySystem(base.epochJd, inputs), 0);
 }
 
-/** When a node is executed: its burn's end, until the burn events of sprint 11's step 3. */
+/** When a node is executed and leaves the plan: its burn's end (S11-15). */
 export const nodeExecTime = (w: World, shipId: string, nodeId: string): number =>
   burnSegment(w.derived.trajectories[shipId]!.segments, nodeId)!.burnEnd;
+
+/** When a node's burn starts (S11-15): its alarms lead this, and the warp drops here. */
+export const burnStartTime = (w: World, shipId: string, nodeId: string): number =>
+  burnSegment(w.derived.trajectories[shipId]!.segments, nodeId)!.burnStart;

@@ -81,8 +81,8 @@ describe('warp-to in advanceWorld (S5-3)', () => {
 
   it('handles events on the way at their times, and stops early at a Drop to ×1 on event', () => {
     const w = setUp(leo, [node('node-1', 5000, 0.01)]);
-    // Executed at the burn's end until sprint 11's step 3.
-    const tExec = burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!.burnEnd;
+    // The warp drops at the burn's start (S11-16).
+    const tExec = burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!.burnStart;
     warpTo(w.clock, SECONDS_PER_DAY);
     let r;
     do r = advanceWorld(w, 1 / 60, reg);
@@ -91,7 +91,7 @@ describe('warp-to in advanceWorld (S5-3)', () => {
     expect(w.clock.t).toBe(tExec);
     expect(w.clock.warpIndex).toBe(0);
     expect(w.clock.warpTo).toBeNull();
-    expect(w.ships['ship-1']!.plan).toEqual([]);
+    expect(w.ships['ship-1']!.burn).not.toBeNull();
   });
 
   it('handles an event exactly at the stop before dropping to ×1', () => {

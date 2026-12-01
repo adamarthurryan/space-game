@@ -104,7 +104,7 @@ describe('alarm actions (S6-12)', () => {
     const { w, id } = withShip('to-the-moon');
     addNode(w, id, { t: 3000, dv: { prograde: 0, normal: 0, radial: 0.0001 } });
     const events = upcomingEvents(w, id).events;
-    const node = events.find((e) => e.kind === 'node')!;
+    const node = events.find((e) => e.kind === 'burn-start')!;
     const enter = events.find((e) => e.kind === 'soi-enter')!;
     const a = setAlarmForEvent(w, node, 60);
     const b = setAlarmForEvent(w, enter, 3600);

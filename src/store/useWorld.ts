@@ -80,6 +80,8 @@ interface WorldState {
   /** A node drag ended: the ship's other pairs are searched again (S9-5). */
   endNodeDrag(shipId: ShipId): ActionResult;
   deleteNode(shipId: ShipId, nodeId: NodeId): ActionResult;
+  /** Ends the ship's running burn now (S11-14). */
+  stopBurn(shipId: ShipId): ActionResult;
   snapNode(shipId: ShipId, nodeId: NodeId, to: 'periapsis' | 'apoapsis'): ActionResult;
   setDropOn(type: DroppableEvent | 'all', on: boolean): ActionResult;
   warpToNode(shipId: ShipId, nodeId: NodeId): ActionResult;
@@ -142,6 +144,7 @@ export const useWorld = create<WorldState>()((set, get) => {
     editNode: (id, nodeId, edit, opts) => act((w) => actions.editNode(w, id, nodeId, edit, opts)),
     endNodeDrag: (id) => act((w) => actions.endNodeDrag(w, id)),
     deleteNode: (id, nodeId) => act((w) => actions.deleteNode(w, id, nodeId)),
+    stopBurn: (id) => act((w) => actions.stopBurn(w, id)),
     snapNode: (id, nodeId, to) => act((w) => actions.snapNode(w, id, nodeId, to)),
     setDropOn: (type, on) => act((w) => actions.setDropOn(w, type, on)),
     warpToNode: (id, nodeId) => act((w) => actions.warpToNode(w, id, nodeId)),

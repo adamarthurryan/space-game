@@ -13,6 +13,7 @@ import {
   node,
   runUntilDropped,
   transfer,
+  burnStartTime,
 } from './alarmTestKit';
 import { addAlarm, alarmSchedule } from './alarms';
 import { assignShip, createFleet } from './fleet';
@@ -62,7 +63,8 @@ describe('alarms: the sprint 6 "done when"', () => {
     refreshShip(w, 'ship-1');
     expect(w.alarms[id]).toBeDefined();
     runUntilDropped(w);
-    expect(w.clock.t).toBe(9000 - 600);
+    expect(w.clock.t).toBe(burnStartTime(w, 'ship-1', 'node-1') - 600);
+    expect(w.clock.t).toBeLessThan(9000 - 600);
     expect(w.notifications).toHaveLength(1);
   });
 

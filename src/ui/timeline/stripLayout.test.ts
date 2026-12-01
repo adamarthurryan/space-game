@@ -23,8 +23,8 @@ describe('stripGlyphs (S5-7)', () => {
   it('gives each event its symbol and ship colour, and flags the selected node', () => {
     const { glyphs } = stripGlyphs(
       [
-        ev('node', 100, { nodeId: 'node-1' }),
-        ev('node', 1000, { nodeId: 'node-2', enabled: false }),
+        ev('burn-start', 100, { nodeId: 'node-1' }),
+        ev('burn-start', 1000, { nodeId: 'node-2', enabled: false }),
         ev('soi-exit', 1e4),
         ev('soi-enter', 1e5, { shipId: 'ship-2' }),
         ev('impact', 5e5),
@@ -46,10 +46,10 @@ describe('stripGlyphs (S5-7)', () => {
     const t4 = dtOf(s, 205);
     const { glyphs, overflow } = stripGlyphs(
       [
-        ev('node', t, { nodeId: 'a' }),
-        ev('node', t2, { nodeId: 'b' }),
-        ev('node', t3, { nodeId: 'c' }),
-        ev('node', t4, { nodeId: 'd' }),
+        ev('burn-start', t, { nodeId: 'a' }),
+        ev('burn-start', t2, { nodeId: 'b' }),
+        ev('burn-start', t3, { nodeId: 'c' }),
+        ev('burn-start', t4, { nodeId: 'd' }),
       ],
       s,
       0,

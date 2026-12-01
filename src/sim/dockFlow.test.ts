@@ -196,8 +196,8 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
   it('runs after a node at the same time (S9-7, test 9)', () => {
     const w = pairWorld(true);
     const t0 = rendezvousStart(w);
-    // Until the burn events of sprint 11's step 3, a node executes at its burn's end: centre the
-    // burn so that it ends at t0.
+    // A burn ends, and its node leaves the plan, after its centre (S11-15): centre the burn so
+    // that it ends at t0, where the docking waits for it (S11-43).
     const p = stackPropulsion(w, 'ship-2');
     const D = burnWindow(0, 0.0001, p.mass, p).duration;
     const end = (tNode: number) => tNode - D / 2 + D;

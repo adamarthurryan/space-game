@@ -9,7 +9,7 @@ import { alarmCovers } from './alarms';
 import { planBudget } from './maneuver';
 import type { Ship, ShipId } from './ship';
 import { isFlying, stackExtraMass } from './stack';
-import { upcomingEvents, type UpcomingEvent } from './upcoming';
+import { isBurnEvent, upcomingEvents, type UpcomingEvent } from './upcoming';
 import type { World } from './world';
 
 /** Under this fraction of tank capacity, a ship is low on propellant (S6-3). */
@@ -59,7 +59,7 @@ export function shipStatus(world: World, shipId: ShipId): ShipStatusFlags {
   if (!ship || !isFlying(ship) || !traj) return NONE;
   const events = upcomingEvents(world, shipId).events;
   const next = events.find((e) => e.enabled) ?? null;
-  const idle = !events.some((e) => e.kind === 'node' && e.enabled);
+  const idle = !events.some((e) => isBurnEvent(e) && e.enabled);
   const lowPropellant = propellantFraction(ship) < LOW_PROPELLANT_FRACTION;
   const impactPredicted = traj.segments.at(-1)?.endEvent === 'impact';
   const overBudget = planBudget(ship, traj, stackExtraMass(world, shipId)).nodes.some(

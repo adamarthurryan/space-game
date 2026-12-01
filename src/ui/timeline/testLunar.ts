@@ -5,6 +5,7 @@ import { SMOKE_TLI } from '../../gen/lunarMission';
 import { presetOrbit } from '../../gen/sandboxShips';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
+import { burnSegment } from '../../sim/trajectory';
 
 export function setUpLunar(): { shipId: string; nodeId: string } {
   const s = useWorld.getState();
@@ -23,4 +24,10 @@ export function setUpLunar(): { shipId: string; nodeId: string } {
     useView.getState().activate(r.value);
   });
   return { shipId: r.value, nodeId: n.value };
+}
+
+/** When the ship's node's burn starts (S11-15): warp-to stops a minute before it. */
+export function burnStartOf(shipId: string, nodeId: string): number {
+  const segs = useWorld.getState().world.derived.trajectories[shipId]!.segments;
+  return burnSegment(segs, nodeId)!.burnStart;
 }

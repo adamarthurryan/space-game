@@ -212,6 +212,12 @@ export function dormandPrince(
 
   for (let accepted = 0; ;) {
     h = Math.min(h, opts.maxStep(t, y), t1 - t);
+    if (h === t1 - t && t + h === t && steps.length > 1) {
+      // Steps capped at a fraction of the span can sum to just short of t1, by less than t's
+      // resolution: that last step is t1 itself.
+      steps[steps.length - 1]!.t = t1;
+      return { steps, tEnd: t1, event: null, evaluations, rejected };
+    }
     if (!(h > 0) || t + h === t) {
       throw new RangeError(`Step size underflow at t = ${t} (h = ${h})`);
     }

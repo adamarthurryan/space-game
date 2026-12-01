@@ -153,12 +153,19 @@ describe('stacks (S9-11, S9-12)', () => {
     // The burn is flown at the stack's mass (S11-2): its mass law starts there.
     expect(burn.m0).toBe(stackStats(w, 'ship-1').totalMass);
     burnPropellant(expected, burn.dvApplied, extra);
+    w.clock.dropOn.node = false;
     w.clock.warpIndex = 4;
     for (let i = 0; i < 1000 && w.ships['ship-1']!.plan.length > 0; i++) {
       advanceWorld(w, 1 / 60, reg);
     }
     expect(w.ships['ship-1']!.plan).toEqual([]);
-    expect(w.ships['ship-1']!.propellant).toEqual(expected.propellant);
+    // From the ignition stock less ṁ·D (S11-15), equal to the impulsive spend to rounding.
+    for (const [r, kg] of Object.entries(expected.propellant)) {
+      expect(w.ships['ship-1']!.propellant[r as keyof typeof expected.propellant]).toBeCloseTo(
+        kg,
+        6,
+      );
+    }
   });
 
   it('the impact of the root destroys its members', () => {

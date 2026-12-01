@@ -21,12 +21,24 @@ import { assertNever, type SegmentEnd } from './trajectory';
 import type { World } from './world';
 
 /**
- * Segment ends and nodes; and from proximity (S9-24): the target's next closest approach, each
- * rendezvous start of the ship's stack's target pairs (with its target, or with a ship targeting
- * it, S10-30), and an armed docking.
+ * Segment ends and burns (a node's burn start and end, S11-24 in planning/sprint-11.md); and from
+ * proximity (S9-24): the target's next closest approach, each rendezvous start of the ship's
+ * stack's target pairs (with its target, or with a ship targeting it, S10-30), and an armed
+ * docking.
  */
 export type UpcomingKind =
-  'node' | 'soi-enter' | 'soi-exit' | 'impact' | 'approach' | 'rendezvous' | 'dock';
+  | 'burn-start'
+  | 'burn-end'
+  | 'soi-enter'
+  | 'soi-exit'
+  | 'impact'
+  | 'approach'
+  | 'rendezvous'
+  | 'dock';
+
+/** A node's burn, either end. */
+export const isBurnEvent = (e: Pick<UpcomingEvent, 'kind'>): boolean =>
+  e.kind === 'burn-start' || e.kind === 'burn-end';
 
 export interface UpcomingEvent {
   shipId: ShipId;
@@ -34,15 +46,17 @@ export interface UpcomingEvent {
   t: number;
   /** The segment that ends here; for a disabled node, the segment that contains it. */
   segmentIndex: number;
-  /** For nodes. */
+  /** For burns: the node, its time (the burn's centre) and its number in the plan (1-based). */
   nodeId?: NodeId;
-  /** False only for a disabled node, which never executes. */
+  nodeT?: number;
+  nodeNumber?: number;
+  /** False only for a disabled node, which never executes (listed as a burn start at its time). */
   enabled: boolean;
   /** The parent of the segment that ends here (or contains a disabled node): an exit leaves it. */
   parentId: BodyId;
   /** The body entered, exited to, or impacted. */
   bodyId?: BodyId;
-  /** km/s, for enabled nodes. */
+  /** km/s, for enabled burns. */
   dvApplied?: number;
   /** For approaches, rendezvous and dockings: the other object (a stack root or a minor body). */
   with?: ProxRef;
@@ -64,11 +78,10 @@ export interface ShipUpcoming {
 /** The kind of event a segment end is, or null if it isn't one (the horizon). */
 function kindOf(end: SegmentEnd): UpcomingKind | null {
   switch (end) {
-    // A burn is listed once, as its node (step 3 lists its start and end).
     case 'thrust-start':
-      return 'node';
+      return 'burn-start';
     case 'thrust-end':
-      return null;
+      return 'burn-end';
     case 'soi-enter':
     case 'soi-exit':
     case 'impact':
@@ -80,7 +93,10 @@ function kindOf(end: SegmentEnd): UpcomingKind | null {
   }
 }
 
-/** The ship's future events (S5-2): segment ends, plus disabled nodes inside the trajectory. */
+/**
+ * The ship's future events (S5-2): segment ends (a burn's start and end, S11-24), plus disabled
+ * nodes inside the trajectory, as burn starts at the node's time.
+ */
 export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
   const ship = world.ships[shipId];
   const traj = world.derived.trajectories[shipId];
@@ -90,26 +106,34 @@ export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
   const now = world.clock.t;
   const segs = traj.segments;
   const events: UpcomingEvent[] = [];
-  const nodeT = new Map(ship.plan.map((n) => [n.id, n.t]));
+  const nodeOf = new Map(ship.plan.map((n, i) => [n.id, { t: n.t, number: i + 1 }]));
+  const forNode = (e: UpcomingEvent, nodeId: NodeId) => {
+    e.nodeId = nodeId;
+    const n = nodeOf.get(nodeId);
+    if (n) {
+      e.nodeT = n.t;
+      e.nodeNumber = n.number;
+    }
+  };
   segs.forEach((seg, i) => {
     const kind = kindOf(seg.endEvent);
-    // Until step 3's burn events, a node is listed at its time (the burn's centre).
-    const node = seg.kind === 'conic' && seg.endNodeId !== undefined ? seg.endNodeId : null;
-    const t = node !== null ? (nodeT.get(node) ?? seg.tEnd) : seg.tEnd;
-    if (kind === null || t <= now) return;
+    if (kind === null || seg.tEnd <= now) return;
     const e: UpcomingEvent = {
       shipId,
       kind,
-      t,
+      t: seg.tEnd,
       segmentIndex: i,
       parentId: seg.parentId,
       enabled: true,
     };
     if (seg.endTargetId !== undefined) e.bodyId = seg.endTargetId;
     if (seg.kind === 'conic' && seg.endNodeId !== undefined) {
-      e.nodeId = seg.endNodeId;
+      forNode(e, seg.endNodeId);
       const burn = segs[i + 1];
       if (burn?.kind === 'thrust') e.dvApplied = burn.dvApplied;
+    } else if (seg.kind === 'thrust' && kind === 'burn-end') {
+      forNode(e, seg.nodeId);
+      e.dvApplied = seg.dvApplied;
     }
     events.push(e);
   });
@@ -117,15 +141,16 @@ export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
     if (node.enabled || node.t <= now) continue;
     const i = segs.findIndex((s) => s.tStart <= node.t && node.t <= s.tEnd);
     if (i < 0) continue;
-    events.push({
+    const e: UpcomingEvent = {
       shipId,
-      kind: 'node',
+      kind: 'burn-start',
       t: node.t,
       segmentIndex: i,
       parentId: segs[i]!.parentId,
-      nodeId: node.id,
       enabled: false,
-    });
+    };
+    forNode(e, node.id);
+    events.push(e);
   }
   const indexAt = (t: number) => {
     const i = segs.findIndex((s) => s.tStart <= t && t <= s.tEnd);
@@ -165,9 +190,12 @@ export function upcomingEvents(world: World, shipId: ShipId): ShipUpcoming {
   return { events, horizon: segs[segs.length - 1]!.tEnd };
 }
 
-/** Where a warp-to for the event stops: before a node by its lead, else at the event (S5-4, S5-5). */
+/**
+ * Where a warp-to for the event stops: before a burn's start by the node lead (S11-16), else at
+ * the event (a burn's end included: a warp-to during a burn stops there), S5-4, S5-5.
+ */
 export function warpStopTime(e: UpcomingEvent): number {
-  return e.kind === 'node' ? e.t - WARP_TO_NODE_LEAD : e.t;
+  return e.kind === 'burn-start' ? e.t - WARP_TO_NODE_LEAD : e.t;
 }
 
 /** A warp-to must move the clock at least this far, s (S5-5). */
@@ -188,22 +216,29 @@ export function nextWarpStop(
   for (const id of ids) {
     for (const e of upcomingEvents(world, id).events) {
       if (!e.enabled || warpStopTime(e) < now + MIN_WARP_TO) continue;
-      // A node's stop is before its time, so an earlier event can stop later: compare them all.
+      // A burn's stop is before its start, so an earlier event can stop later: compare them all.
       if (!best || warpStopTime(e) < warpStopTime(best)) best = e;
     }
   }
   return best;
 }
 
+/** "node 2", or "node" when the number isn't known. */
+const nodeWords = (e: UpcomingEvent) =>
+  e.nodeNumber !== undefined ? `node ${e.nodeNumber}` : 'node';
+
 /**
- * A short name for the event: "Node", "Moon SOI entry", "Earth SOI exit", "Moon impact",
- * "Closest approach to Tern", "Rendezvous with Tern", "Docking with Bennu".
+ * A short name for the event: "Burn start · node 2", "Burn end · node 2", "Moon SOI entry",
+ * "Earth SOI exit", "Moon impact", "Closest approach to Tern", "Rendezvous with Tern", "Docking
+ * with Bennu".
  */
 export function eventLabel(sys: BodySystem, e: UpcomingEvent): string {
   const name = (id: BodyId | undefined) => (id && sys.bodies[id]?.name) || '?';
   switch (e.kind) {
-    case 'node':
-      return e.enabled ? 'Node' : 'Node (disabled)';
+    case 'burn-start':
+      return `Burn start · ${nodeWords(e)}${e.enabled ? '' : ' (disabled)'}`;
+    case 'burn-end':
+      return `Burn end · ${nodeWords(e)}`;
     case 'soi-enter':
       return `${name(e.bodyId)} SOI entry`;
     case 'soi-exit':
@@ -219,4 +254,11 @@ export function eventLabel(sys: BodySystem, e: UpcomingEvent): string {
     default:
       return assertNever(e.kind);
   }
+}
+
+/** The label an alarm's notification reads (S11-17): "Burn for node 2 starts", or the event's. */
+export function alarmEventLabel(sys: BodySystem, e: UpcomingEvent): string {
+  return e.kind === 'burn-start' && e.enabled
+    ? `Burn for ${nodeWords(e)} starts`
+    : eventLabel(sys, e);
 }

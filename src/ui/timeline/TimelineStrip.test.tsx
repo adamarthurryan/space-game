@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SMOKE_TLI } from '../../gen/lunarMission';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { resetStores } from '../panels/testStores';
-import { setUpLunar } from './testLunar';
+import { burnStartOf, setUpLunar } from './testLunar';
 import { TimelineStrip } from './TimelineStrip';
 
 beforeEach(resetStores);
@@ -22,14 +21,16 @@ describe('TimelineStrip', () => {
   });
 
   it("shows the active ship's node and Moon SOI entry, in time order", () => {
-    setUpLunar();
+    const { shipId, nodeId } = setUpLunar();
     render(<TimelineStrip />);
     const g = glyphs();
     expect(g.map((e) => e.dataset['stripGlyph'])).toEqual(
-      expect.arrayContaining(['node', 'soi-enter']),
+      expect.arrayContaining(['burn-start', 'soi-enter']),
     );
-    expect(g[0]!.dataset['stripGlyph']).toBe('node');
-    expect(Number(g[0]!.dataset['t'])).toBe(SMOKE_TLI.dt);
+    // One glyph per burn, at its start until the bars of S11-24.
+    expect(g.filter((e) => e.dataset['stripGlyph'] === 'burn-end')).toEqual([]);
+    expect(g[0]!.dataset['stripGlyph']).toBe('burn-start');
+    expect(Number(g[0]!.dataset['t'])).toBe(burnStartOf(shipId, nodeId));
     const lefts = g.map((e) => parseFloat(e.style.left));
     expect([...lefts].sort((a, b) => a - b)).toEqual(lefts);
   });

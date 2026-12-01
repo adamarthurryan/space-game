@@ -141,6 +141,7 @@
               "object": {
                 "anchoredTo": "null | string",
                 "backboneId": "string",
+                "burn": "null",
                 "designId": "string",
                 "destroyedAt?": {
                   "object": {

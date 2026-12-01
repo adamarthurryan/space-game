@@ -5,6 +5,7 @@ import {
   escape,
   leo,
   node,
+  burnStartTime,
   nodeExecTime,
   reg,
   runUntilDropped,
@@ -28,7 +29,7 @@ import { advanceWorld, refreshShip } from './world';
 
 const ev = (over: Partial<UpcomingEvent>): UpcomingEvent => ({
   shipId: 'ship-1',
-  kind: 'node',
+  kind: 'burn-start',
   t: 100,
   segmentIndex: 0,
   enabled: true,
@@ -146,7 +147,12 @@ describe('scheduling (S6-14)', () => {
       .sort();
     // The two ships fly the same path until the node, but neither targets the other, so there is
     // no pair and no proximity horizon (S10-30 in planning/sprint-10.md).
-    expect(types).toEqual(['alarm:ship-1', 'alarm:ship-2', 'node:ship-1', 'soi-change:ship-2']);
+    expect(types).toEqual([
+      'alarm:ship-1',
+      'alarm:ship-2',
+      'burn-start:ship-1',
+      'soi-change:ship-2',
+    ]);
   });
 });
 
@@ -156,18 +162,21 @@ describe('firing (S6-16)', () => {
       { orbit: leo, plan: [node('node-1', 1000, 0.01), node('node-2', 5000, 0.01)] },
     ]);
     w.clock.dropOn.node = false;
+    // A node's alarm leads its burn's start (S11-17).
+    const t1 = burnStartTime(w, 'ship-1', 'node-1');
+    const t2 = burnStartTime(w, 'ship-1', 'node-2');
     addAlarm(w, base({ kind: 'event-type', type: 'node' }, { leadTime: 60 }));
     runUntilDropped(w);
-    expect(w.clock.t).toBe(940);
+    expect(w.clock.t).toBe(t1 - 60);
     expect(w.notifications).toHaveLength(1);
     expect(w.notifications[0]).toMatchObject({
       shipId: 'ship-1',
-      eventT: 1000,
-      text: 'S1: Node in 1 min',
+      eventT: t1,
+      text: 'S1: Burn for node 1 starts in 1 min',
     });
-    expect(alarmSchedule(w)[0]).toMatchObject({ occurrence: 5000, fireT: 4940 });
+    expect(alarmSchedule(w)[0]).toMatchObject({ occurrence: t2, fireT: t2 - 60 });
     runUntilDropped(w);
-    expect(w.clock.t).toBe(4940);
+    expect(w.clock.t).toBe(t2 - 60);
   });
 
   it('cancels a warp-to when it drops to ×1', () => {
@@ -184,6 +193,7 @@ describe('firing (S6-16)', () => {
 
   it('dropping sets ×1, cancels a warp-to, keeps running, and ends the frame there (S10-3)', () => {
     const w = alarmWorld([{ orbit: leo, plan: [node('node-1', 1e6, 0.01)] }]);
+    const t1 = burnStartTime(w, 'ship-1', 'node-1');
     addAlarm(w, base({ kind: 'event-type', type: 'node' }, { leadTime: 3600 }));
     setWarpIndex(w.clock, 7);
     startWarpTo(w.clock, { t: 2e6, kind: 'event', shipId: null, label: 'x' });
@@ -192,28 +202,32 @@ describe('firing (S6-16)', () => {
       advanceWorld(w, 1 / 60, reg);
       fired = w.notifications.length > 0;
     }
-    expect(w.clock.t).toBe(1e6 - 3600);
+    expect(w.clock.t).toBe(t1 - 3600);
     expect(w.clock.warpIndex).toBe(0);
     expect(w.clock.warpTo).toBeNull();
     expect(w.clock.resumeWarpIndex).toBe(7);
     advanceWorld(w, 0.1, reg);
-    expect(w.clock.t).toBeCloseTo(1e6 - 3600 + 0.1, 6);
+    expect(w.clock.t).toBeCloseTo(t1 - 3600 + 0.1, 6);
   });
 
-  it('a lead-0 plan-item alarm fires before its node executes (S6-15), then is gone', () => {
+  it('a lead-0 plan-item alarm fires before its burn starts (S6-15), then is gone', () => {
     const w = alarmWorld([{ orbit: leo, plan: [node('node-1', 1000, 0.01)] }]);
+    const tStart = burnStartTime(w, 'ship-1', 'node-1');
     const tExec = nodeExecTime(w, 'ship-1', 'node-1');
     const id = addAlarm(
       w,
       base({ kind: 'plan-item', itemId: 'node-1' }, { scope: { kind: 'ship', shipId: 'ship-1' } }),
     );
     runUntilDropped(w);
-    expect(w.clock.t).toBe(1000);
-    expect(w.ships['ship-1']!.plan.map((n) => n.id)).toEqual(['node-1']);
-    expect(w.notifications[0]!.text).toBe('S1: Node now');
+    expect(w.clock.t).toBe(tStart);
+    expect(w.ships['ship-1']!.burn).toBeNull();
+    expect(w.notifications[0]!.text).toBe('S1: Burn for node 1 starts now');
     expect(w.alarms[id]).toBeUndefined();
-    runUntilDropped(w); // Drop to ×1 on node: executes at the burn's end, and drops there.
-    expect(w.clock.t).toBe(tExec);
+    runUntilDropped(w); // Drop to ×1 on node: at the burn's start, which is lit there.
+    expect(w.clock.t).toBe(tStart);
+    expect(w.ships['ship-1']!.burn).not.toBeNull();
+    runUntilDropped(w, 100);
+    expect(w.clock.t).toBeGreaterThan(tExec);
     expect(w.ships['ship-1']!.plan).toEqual([]);
   });
 
@@ -261,9 +275,13 @@ describe('cleanup (S6-18)', () => {
     refreshShip(w, 'ship-1');
     expect(nextOccurrence(w, w.alarms[a2]!, 'ship-1')).toBeNull();
     expect(w.alarms[a2]).toBeDefined();
+    const tStart = burnStartTime(w, 'ship-1', 'node-1');
     const tExec = nodeExecTime(w, 'ship-1', 'node-1');
-    runUntilDropped(w);
-    expect(w.clock.t).toBe(tExec);
+    runUntilDropped(w); // At the burn's start; the alarm goes when the node leaves the plan.
+    expect(w.clock.t).toBe(tStart);
+    expect(w.alarms[a1]).toBeDefined();
+    runUntilDropped(w, 100);
+    expect(w.clock.t).toBeGreaterThan(tExec);
     expect(w.alarms[a1]).toBeUndefined();
   });
 

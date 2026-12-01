@@ -6,7 +6,7 @@ import { SECONDS_PER_DAY } from '../math/units';
 import { add, norm, sub, vec3 } from '../math/vec3';
 import { bodyWorldState } from './body';
 import { addAlarm } from './alarms';
-import { alarmWorld, leo, node, nodeExecTime, reg } from './alarmTestKit';
+import { alarmWorld, burnStartTime, leo, node, reg } from './alarmTestKit';
 import { DEFAULT_DROP_ON, setWarpIndex, startWarpTo } from './clock';
 import { createEventRegistry, dispatch, on, registerShipHandlers } from './events';
 import { createShip, shipStateAt, type OrbitState } from './ship';
@@ -200,8 +200,8 @@ describe('ships in the world', () => {
 describe('advanceWorld drops to ×1 instead of pausing (S10-1, S10-2 in planning/sprint-10.md)', () => {
   it('a node with dropOn.node at ×10⁷ ends the frame at the node exactly, at ×1', () => {
     const w = alarmWorld([{ orbit: leo, plan: [node('node-1', 5000, 0.01)] }]);
-    // Executed at the burn's end until sprint 11's step 3.
-    const tExec = nodeExecTime(w, 'ship-1', 'node-1');
+    // The warp drops at the burn's start (S11-16).
+    const tExec = burnStartTime(w, 'ship-1', 'node-1');
     expect(w.clock.dropOn.node).toBe(true);
     setWarpIndex(w.clock, 7);
     let r = advanceWorld(w, 1 / 60, reg);
@@ -210,7 +210,7 @@ describe('advanceWorld drops to ×1 instead of pausing (S10-1, S10-2 in planning
     expect(w.clock.t).toBe(tExec);
     expect(w.clock.warpIndex).toBe(0);
     expect(w.clock.resumeWarpIndex).toBe(7);
-    expect(w.ships['ship-1']!.plan).toEqual([]);
+    expect(w.ships['ship-1']!.burn).not.toBeNull();
   });
 
   it('a warp-to arrives at its stop exactly, at ×1, with warpTo cleared', () => {

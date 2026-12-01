@@ -36,7 +36,8 @@ const EVENT_TYPES: readonly SimEventType[] = [
   'soi-change',
   'impact',
   'trajectory-horizon',
-  'node',
+  'burn-start',
+  'burn-end',
   'alarm',
   'dock',
   'proximity-horizon',
@@ -145,7 +146,8 @@ describe('a reload is identical (test 9)', () => {
 
       // The run did something: node executions and alarms (and, in the kitchen sink, a docking).
       const fired = new Set(logs.get(a)!.map(([, type]) => type));
-      expect(fired.has('node')).toBe(true);
+      expect(fired.has('burn-start')).toBe(true);
+      expect(fired.has('burn-end')).toBe(true);
       expect(fired.has('alarm')).toBe(true);
       if (name === 'the kitchen sink') {
         expect(fired.has('dock')).toBe(true);

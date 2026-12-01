@@ -1,7 +1,7 @@
 /**
  * The sprint 5 "done when" for the clock (S5-1): at ×10⁶ and ×10⁷ the clock stops exactly at a
- * node instead of passing it, dropping to ×1 there (S10-2 in planning/sprint-10.md). Until the
- * burn events of sprint 11's step 3, a node is executed at its burn's end.
+ * node's burn start instead of passing it, dropping to ×1 there (S10-2 in planning/sprint-10.md,
+ * S11-16); the node leaves the plan at the burn's end.
  */
 import { describe, expect, it } from 'vitest';
 import { registry } from '../content/registry';
@@ -15,8 +15,10 @@ import { MU_PLANET, syntheticSystem } from './testSystem';
 import { burnSegment } from './trajectory';
 import { addShip, advanceWorld, createWorld, type World } from './world';
 
-const execTime = (w: World) =>
-  burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!.burnEnd;
+/** The node's burn: the warp drops at its start (S11-16), and the node leaves the plan at its end. */
+const burnOf = (w: World) => burnSegment(w.derived.trajectories['ship-1']!.segments, 'node-1')!;
+const startTime = (w: World) => burnOf(w).burnStart;
+const execTime = (w: World) => burnOf(w).burnEnd;
 
 const sys = syntheticSystem();
 const R = 7000;
@@ -43,8 +45,8 @@ describe('the clock stops exactly at a node (S5-1)', () => {
         };
         ship.plan = [node];
         addShip(w, ship);
-        const tExec = execTime(w);
-        expect(tExec).toBeGreaterThan(tNode);
+        const tExec = startTime(w);
+        expect(tExec).toBeLessThan(tNode);
         setWarpIndex(w.clock, WARP_STEPS.indexOf(warp as (typeof WARP_STEPS)[number]));
         let passed = false;
         let dropped = null;
@@ -56,7 +58,7 @@ describe('the clock stops exactly at a node (S5-1)', () => {
         expect(dropped).toBe('event');
         expect(w.clock.warpIndex).toBe(0);
         expect(w.clock.t).toBe(tExec);
-        expect(w.ships['ship-1']!.plan).toEqual([]);
+        expect(w.ships['ship-1']!.burn).toMatchObject({ nodeId: 'node-1', tStart: tExec });
       });
     }
   }

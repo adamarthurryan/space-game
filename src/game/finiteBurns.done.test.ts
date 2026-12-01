@@ -1,3 +1,9 @@
+/**
+ * The "done when" of sprint 11 (planning/sprint-11.md): nodes executed as finite burns give the
+ * predicted orbit (test 19, the lunar flight moved from sprint 4's `lunarFlight.test.ts`), and a
+ * burn stopped mid-way leaves the propellant it used (test 21).
+ */
+
 import { describe, expect, it } from 'vitest';
 import { SMOKE_TLI } from '../gen/lunarMission';
 import { presetOrbit } from '../gen/sandboxShips';
@@ -20,7 +26,7 @@ function circularisingDv(w: ReturnType<typeof createSandboxWorld>, shipId: strin
   return Math.sqrt(w.system.bodies['moon']!.mu / norm(s.r)) - norm(s.v);
 }
 
-describe('a lunar flight by plan (acceptance 3)', () => {
+describe('a lunar flight by plan, as finite burns (test 19)', () => {
   it('executes a TLI and a lunar orbit insertion as predicted', () => {
     const w = createSandboxWorld();
     const r = spawnShip(w, {
@@ -64,5 +70,47 @@ describe('a lunar flight by plan (acceptance 3)', () => {
     expect(Math.abs(periapsis(el) - periapsis(predicted))).toBeLessThan(1);
     expect(Math.abs(apoapsis(el) - apoapsis(predicted))).toBeLessThan(1);
     expect(Math.abs(shipStats(ship).dv - budget.dvLeft)).toBeLessThan(1e-9);
+  });
+});
+
+describe('a burn stopped mid-way (test 21)', () => {
+  it('Disable on the running node stops thrust now, with the propellant used so far', () => {
+    const w = createSandboxWorld();
+    const r = spawnShip(w, {
+      designId: 'starship',
+      orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
+    });
+    const id = r.ok ? r.value : '';
+    const n = addNode(w, id, {
+      t: SMOKE_TLI.dt,
+      dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 },
+    });
+    const nodeId = n.ok ? n.value : '';
+    const ship = w.ships[id]!;
+    const burn = burnSegment(w.derived.trajectories[id]!.segments, nodeId)!;
+    const stock = { ...ship.propellant };
+    const mixture = shipStats(ship).mixture;
+    const reg = createEventRegistry();
+    registerShipHandlers(reg);
+    // To the burn's start (Drop to ×1 on stops there), then a minute and a half into it.
+    setWarpIndex(w.clock, 4);
+    for (let i = 0; i < 1000 && !ship.burn; i++) advanceWorld(w, 1 / 60, reg);
+    expect(w.clock.t).toBe(burn.burnStart);
+    w.clock.t = burn.burnStart + 90;
+    const state = segmentStateAt(w.system, w.derived.trajectories[id]!.segments[0]!, w.clock.t);
+    expect(editNode(w, id, nodeId, { enabled: false })).toEqual({ ok: true, value: undefined });
+
+    expect(ship.burn).toBeNull();
+    expect(ship.plan).toEqual([]);
+    expect(ship.orbit).toEqual({ parentId: 'earth', t: w.clock.t, r: state.r, v: state.v });
+    const used = burn.mdot * 90;
+    for (const [res, kg] of Object.entries(stock)) {
+      const f = mixture[res as keyof typeof mixture] ?? 0;
+      expect(ship.propellant[res as keyof typeof stock]).toBeCloseTo(kg - used * f, 6);
+    }
+    // The ship coasts from now on.
+    const segs = w.derived.trajectories[id]!.segments;
+    expect(segs[0]).toMatchObject({ kind: 'conic', tStart: w.clock.t });
+    expect(segs.some((s) => s.kind === 'thrust')).toBe(false);
   });
 });

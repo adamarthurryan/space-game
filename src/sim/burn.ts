@@ -24,8 +24,14 @@ import {
   type BodySystem,
 } from './body';
 import { nodeDvVector, type NodeId } from './maneuver';
-import type { OrbitState } from './ship';
-import type { Propulsion, ThrustSegment, ThrustEnd } from './trajectory';
+import type { OrbitState, ShipId } from './ship';
+import {
+  trajectoryStateAt,
+  type Propulsion,
+  type ThrustSegment,
+  type ThrustEnd,
+} from './trajectory';
+import type { World } from './world';
 
 /** The numbers of a running burn, frozen at ignition (S11-6). Plain data: saved with the ship. */
 export interface ActiveBurn {
@@ -70,6 +76,8 @@ export interface BurnPlan {
 export const SAMPLE_STRIDE = 10;
 /** At least this many sample intervals per thrust segment (S11-10). */
 export const MIN_BURN_INTERVALS = 16;
+/** A burn piece shorter than this is integrated as a point, s. */
+const MIN_BURN_SPAN = 1e-6;
 /** A segment never ends sooner than this after starting on the boundary it just crossed, s. */
 export const MIN_SEGMENT_S = 1;
 /** The entry bound's floor is the SOI radius over this many times the closing speed (S11-9). */
@@ -125,6 +133,48 @@ export function propellantAt(burn: ActiveBurn, t: number): Partial<Record<Resour
     out[r] = left < 1e-9 * Math.max(1, before) ? 0 : left;
   }
   return out;
+}
+
+/**
+ * The running burn a thrust segment belongs to, frozen at its ignition (S11-6): `seg` is the
+ * burn's first segment (its tStart is the burn's start), and the stock and mixture are the root's
+ * at ignition.
+ */
+export function activeBurnOf(
+  seg: ThrustSegment,
+  propellant0: Partial<Record<ResourceId, number>>,
+  mixture: Partial<Record<ResourceId, number>>,
+): ActiveBurn {
+  return {
+    nodeId: seg.nodeId,
+    tStart: seg.burnStart,
+    tEnd: seg.burnEnd,
+    dir: { ...seg.dir },
+    thrust: seg.thrust,
+    mdot: seg.mdot,
+    m0: seg.m0 - seg.mdot * (seg.tStart - seg.burnStart),
+    dvApplied: seg.dvApplied,
+    propellant0: { ...propellant0 },
+    mixture: { ...mixture },
+  };
+}
+
+/**
+ * Ends the ship's running burn at `t` (S11-14): the orbit is re-based on the burn's state at t
+ * from the trajectory, the propellant set to the ignition stock less `ṁ·(t − tStart)` at the
+ * mixture, and `ship.burn` cleared. The caller removes the node and refreshes the ship. Nothing
+ * happens if the ship isn't burning.
+ */
+export function stopBurn(world: World, shipId: ShipId, t: number): void {
+  const ship = world.ships[shipId];
+  const burn = ship?.burn;
+  if (!ship || !burn) return;
+  const segments = world.derived.trajectories[shipId]?.segments ?? [];
+  const p = trajectoryStateAt(world.system, segments, t);
+  if (!p) throw new Error(`No state for ${shipId} at ${t}`);
+  ship.orbit = { parentId: p.parentId, t, r: { ...p.state.r }, v: { ...p.state.v } };
+  ship.propellant = propellantAt(burn, t);
+  ship.burn = null;
 }
 
 /** The Δv still to come in the burn from t, km/s. */
@@ -248,7 +298,9 @@ export function integrateBurn(
     const y0 = Float64Array.of(state.r.x, state.r.y, state.r.z, state.v.x, state.v.y, state.v.z);
     const res = exitNow
       ? null
-      : span > 0
+      : // A burn shorter than a microsecond is a point, like one with nothing left: its steps
+        // (a sixteenth of the span) would be below t's resolution.
+        span > MIN_BURN_SPAN
         ? dormandPrince(f, t0, y0, tEnd, events, { maxStep })
         : null;
     let samples: Float64Array;

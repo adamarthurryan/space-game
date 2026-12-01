@@ -243,7 +243,8 @@ function normalisedEvent(w: World, e: SimEvent): unknown {
     case 'soi-change':
     case 'impact':
     case 'trajectory-horizon':
-    case 'node': {
+    case 'burn-start':
+    case 'burn-end': {
       const { trajectoryVersion, ...rest } = e;
       const current = w.derived.trajectories[e.shipId]?.version === trajectoryVersion;
       return { ...rest, current };

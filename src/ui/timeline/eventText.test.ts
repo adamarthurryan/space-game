@@ -16,11 +16,11 @@ const ev = (kind: UpcomingEvent['kind'], extra: Partial<UpcomingEvent> = {}): Up
 
 describe('eventTooltip (S5-8)', () => {
   it('names the event, with date, countdown and Δv for nodes', () => {
-    expect(eventTooltip(system, ev('node', { dvApplied: 3.131 }), 0)).toBe(
-      'Node · 2030-01-02 04:00:00 · in 1 d 4 h · Δv 3.13 km/s',
+    expect(eventTooltip(system, ev('burn-start', { dvApplied: 3.131, nodeNumber: 2 }), 0)).toBe(
+      'Burn start · node 2 · 2030-01-02 04:00:00 · in 1 d 4 h · Δv 3.13 km/s',
     );
-    expect(eventTooltip(system, ev('node', { enabled: false }), 0)).toBe(
-      'Node (disabled) · 2030-01-02 04:00:00 · in 1 d 4 h',
+    expect(eventTooltip(system, ev('burn-start', { enabled: false, nodeNumber: 1 }), 0)).toBe(
+      'Burn start · node 1 (disabled) · 2030-01-02 04:00:00 · in 1 d 4 h',
     );
     expect(eventTooltip(system, ev('soi-enter', { bodyId: 'moon' }), 0)).toMatch(
       /^Moon SOI entry · /,

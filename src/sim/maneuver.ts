@@ -92,7 +92,10 @@ export interface NodeBudget {
   reached: boolean;
   /** km/s */
   dvRequested: number;
-  /** km/s; less than requested when over budget, 0 if disabled or not reached. */
+  /**
+   * km/s; less than requested when over budget, 0 if disabled or not reached. For a running burn,
+   * the Δv still to come (its propellant and duration are what is left of it too).
+   */
   dvApplied: number;
   overBudget: boolean;
   /** kg */
@@ -108,7 +111,7 @@ export interface NodeBudget {
 
 export interface PlanBudget {
   nodes: NodeBudget[];
-  /** Σ requested Δv of the enabled, reached nodes, km/s. */
+  /** Σ requested Δv of the enabled, reached nodes (a running burn's Δv left), km/s. */
   dvPlanned: number;
   /** The ship's Δv now, km/s. */
   dvAvailable: number;
@@ -162,29 +165,33 @@ export function planBudget(
     const a = seg?.dvApplied;
     // A node with no burn (zero, or no Δv left) is reached if the trajectory gets to its time.
     const reached = a !== undefined || node.t <= tEnd;
-    const dvApplied = node.enabled ? (a ?? 0) : 0;
+    const running = seg !== undefined && seg.nodeId === runningId;
+    // A running burn spends only what is left of it: the stock is the stock now (S11-6).
+    const left = running ? Math.max(0, seg.mdot * (seg.burnEnd - seg.tStart)) : 0;
+    const dvLeft = running && left > 0 && left < mass ? ve * Math.log(mass / (mass - left)) : 0;
+    const dvApplied = node.enabled ? (running ? dvLeft : (a ?? 0)) : 0;
     const massBefore = mass;
     const used: Partial<Record<ResourceId, number>> = {};
     let dm = 0;
     if (dvApplied > 0 && ve > 0) {
-      dm = mass * -Math.expm1(-dvApplied / ve);
+      dm = running ? left : mass * -Math.expm1(-dvApplied / ve);
       mass -= dm;
       for (const [r, f] of Object.entries(stats.mixture) as [ResourceId, number][]) {
         if (f > 0) used[r] = dm * f;
       }
     }
-    if (node.enabled && reached) dvPlanned += dvRequested;
+    if (node.enabled && reached) dvPlanned += running ? dvApplied : dvRequested;
     return {
       nodeId: node.id,
       reached,
       dvRequested,
       dvApplied,
-      overBudget: node.enabled && reached && dvApplied < dvRequested * (1 - 1e-12),
+      overBudget: node.enabled && reached && !running && dvApplied < dvRequested * (1 - 1e-12),
       massBefore,
       propellantUsed: used,
       burnDuration: mdot > 0 ? dm / mdot : 0,
       burn: seg ? { tStart: seg.burnStart, tEnd: seg.burnEnd, late: seg.late === true } : null,
-      running: seg !== undefined && seg.nodeId === runningId,
+      running,
     };
   });
   return { nodes, dvPlanned, dvAvailable: stats.dv, dvLeft: stats.dv - dvPlanned };

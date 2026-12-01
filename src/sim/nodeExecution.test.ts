@@ -27,9 +27,11 @@ const leo: OrbitState = { parentId: 'planet', t: 0, r: vec3(R, 0, 0), v: vec3(0,
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.abs(b);
 const relV = (a: Vec3, b: Vec3) => norm(sub(a, b)) / norm(b);
 
-/** When a node is executed: its burn's end, until the burn events of sprint 11's step 3. */
-const execTime = (w: World, shipId: string, nodeId: string) =>
-  burnSegment(w.derived.trajectories[shipId]!.segments, nodeId)!.burnEnd;
+/** A node's burn: its start (ignition, where the warp drops) and its end (S11-15). */
+const burnOf = (w: World, shipId: string, nodeId: string) => {
+  const seg = burnSegment(w.derived.trajectories[shipId]!.segments, nodeId)!;
+  return { tStart: seg.burnStart, tEnd: seg.burnEnd };
+};
 
 const node = (id: string, t: number, prograde: number, normal = 0): ManeuverNode => ({
   id,
@@ -76,18 +78,31 @@ describe('node execution', () => {
     const w = setUp([node('node-1', 600, 0.5), node('node-2', 4000, -0.2, 0.1)]);
     const ship = w.ships['ship-1']!;
     const before = w.derived.trajectories['ship-1']!;
-    const tExec = execTime(w, 'ship-1', 'node-1');
+    const { tStart, tEnd: tExec } = burnOf(w, 'ship-1', 'node-1');
+    expect(tStart).toBeLessThan(600);
     expect(tExec).toBeGreaterThan(600);
     expect(size(w.derived.events)).toBe(1);
-    expect(peek(w.derived.events)!.key).toBe(tExec);
-    expect(peek(w.derived.events)!.value).toMatchObject({ type: 'node', nodeId: 'node-1' });
+    expect(peek(w.derived.events)!.key).toBe(tStart);
+    expect(peek(w.derived.events)!.value).toMatchObject({ type: 'burn-start', nodeId: 'node-1' });
     const budget = planBudget(ship, before);
     const oxygen = ship.propellant.oxygen!;
 
-    const drops = run(w, tExec + 1, false);
-    expect(drops).toEqual([tExec]);
-    expect(w.clock.t).toBe(tExec);
+    // Ignition: the warp drops to ×1 at the burn's start (S11-16), the burn is frozen on the ship,
+    // and the trajectory goes on with the predicted burn, number for number.
+    expect(run(w, tExec + 1, false)).toEqual([tStart]);
+    expect(w.clock.t).toBe(tStart);
     expect(w.clock.warpIndex).toBe(0);
+    expect(ship.burn).toMatchObject({ nodeId: 'node-1', tStart, tEnd: tExec });
+    expect(ship.propellant.oxygen).toBe(oxygen);
+    const burning = w.derived.trajectories['ship-1']!.segments;
+    // (The reference state at the node's time is on the planned burn only.)
+    expect(burning[0]).toEqual({ ...before.segments[1], ref: undefined });
+    expect(peek(w.derived.events)!.value).toMatchObject({ type: 'burn-end', nodeId: 'node-1' });
+    expect(peek(w.derived.events)!.key).toBe(tExec);
+
+    setWarpIndex(w.clock, 5);
+    expect(run(w, tExec + 1, false)).toEqual([]);
+    expect(ship.burn).toBeNull();
     expect(ship.plan.map((n) => n.id)).toEqual(['node-2']);
     expect(
       rel(oxygen - ship.propellant.oxygen!, budget.nodes[0]!.propellantUsed.oxygen!),
@@ -144,18 +159,18 @@ describe('node execution', () => {
     setWarpIndex(w.clock, 3); // 1000 s per wall second
     const reg = createEventRegistry();
     registerShipHandlers(reg);
-    // The same burn half a second later ends half a second later.
-    const tExec = execTime(w, 'ship-1', 'node-1');
-    expect(execTime(w, 'ship-2', 'node-9') - tExec).toBeCloseTo(0.5, 9);
+    // The same burn half a second later starts half a second later.
+    const tExec = burnOf(w, 'ship-1', 'node-1').tStart;
+    expect(burnOf(w, 'ship-2', 'node-9').tStart - tExec).toBeCloseTo(0.5, 9);
     w.clock.t = tExec - 1;
     const r = advanceWorld(w, 0.1, reg); // aims 99 s later
     expect(r).toEqual({ events: 1, dropped: 'event' });
     expect(w.clock.t).toBe(tExec);
     expect(w.clock.warpIndex).toBe(0);
-    expect(w.ships['ship-2']!.plan.length).toBe(1);
+    expect(w.ships['ship-2']!.burn).toBeNull();
     toggleX1(w.clock); // back to ×1000 (S10-4)
     advanceWorld(w, 0.001, reg);
-    expect(w.ships['ship-2']!.plan.length).toBe(0);
+    expect(w.ships['ship-2']!.burn).not.toBeNull();
   });
 
   it('drops at SOI changes and impacts when ticked, and not otherwise', () => {
@@ -185,7 +200,7 @@ describe('node execution', () => {
     w.ships['ship-1']!.plan[0]!.t = 700;
     refreshShipDerived(w, 'ship-1');
     const orbit = structuredClone(w.ships['ship-1']!.orbit);
-    for (const h of reg.handlers.node!) h(w, stale);
+    for (const h of reg.handlers['burn-start']!) h(w, stale);
     expect(w.ships['ship-1']!.orbit).toEqual(orbit);
     expect(w.ships['ship-1']!.plan.length).toBe(1);
   });

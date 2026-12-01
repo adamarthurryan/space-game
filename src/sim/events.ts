@@ -10,8 +10,9 @@
 import { createPQueue, push, removeWhere, tieSeq } from '../math/pqueue';
 import { deleteNodeAlarms, deleteShipAlarms, scheduleShipAlarms, type AlarmId } from './alarms';
 import type { DroppableEvent } from './clock';
-import { burnPropellant, type NodeId } from './maneuver';
-import type { ShipId } from './ship';
+import { activeBurnOf, propellantAt } from './burn';
+import { burnPropellant, type ManeuverNode, type NodeId } from './maneuver';
+import type { Ship, ShipId } from './ship';
 import {
   emptyProximity,
   nextDock,
@@ -36,12 +37,13 @@ import {
 } from './trajectory';
 import type { Derived, World } from './world';
 
-/** A ship's segment-end event: each ship has at most one queued (S3-10). */
+/** A ship's segment-end event: each ship has at most one queued (S3-10, S11-15). */
 export type ShipEvent =
   | { type: 'soi-change'; shipId: ShipId; trajectoryVersion: number }
   | { type: 'impact'; shipId: ShipId; trajectoryVersion: number }
   | { type: 'trajectory-horizon'; shipId: ShipId; trajectoryVersion: number }
-  | { type: 'node'; shipId: ShipId; nodeId: NodeId; trajectoryVersion: number };
+  | { type: 'burn-start'; shipId: ShipId; nodeId: NodeId; trajectoryVersion: number }
+  | { type: 'burn-end'; shipId: ShipId; nodeId: NodeId; trajectoryVersion: number };
 export type ShipEventType = ShipEvent['type'];
 /**
  * Proximity events (S9-7 in planning/sprint-9.md), ranked after ship events at a tie
@@ -124,8 +126,9 @@ function eventTypeFor(end: SegmentEnd): ShipEventType {
     case 'horizon':
       return 'trajectory-horizon';
     case 'thrust-start':
+      return 'burn-start';
     case 'thrust-end':
-      return 'node';
+      return 'burn-end';
     default:
       return assertNever(end);
   }
@@ -135,7 +138,8 @@ const SHIP_EVENT_TYPES: ReadonlySet<SimEventType> = new Set<ShipEventType>([
   'soi-change',
   'impact',
   'trajectory-horizon',
-  'node',
+  'burn-start',
+  'burn-end',
 ]);
 
 export const isShipEvent = (e: SimEvent): e is ShipEvent => SHIP_EVENT_TYPES.has(e.type);
@@ -157,25 +161,6 @@ export function emptyDerived(): Derived {
 export const TRAJECTORY_CACHE_SIZE = 4;
 
 /**
- * The index of the segment whose end is the ship's pending event. Until sprint 11's burn events
- * (step 3), a burn is executed at its end: a first conic ending at a burn's start is passed over
- * with the burn's thrust segments, and the event is the burn's end (or its impact).
- */
-export function eventSegmentIndex(segments: readonly Segment[]): number {
-  const first = segments[0];
-  if (first?.kind !== 'conic' || first.endEvent !== 'thrust-start') return 0;
-  let i = 1;
-  while (i + 1 < segments.length) {
-    const seg = segments[i]!;
-    if (seg.kind !== 'thrust' || (seg.endEvent !== 'soi-exit' && seg.endEvent !== 'soi-enter')) {
-      break;
-    }
-    i++;
-  }
-  return i;
-}
-
-/**
  * Replaces the ship's pending event with the end of its current segment (none if destroyed).
  * Its alarm events are left alone (S6-14).
  */
@@ -184,7 +169,7 @@ export function queueShipEvent(world: World, shipId: ShipId): void {
   removeWhere(events, (e) => isShipEvent(e) && e.shipId === shipId);
   const ship = world.ships[shipId];
   const traj = trajectories[shipId];
-  const seg = traj?.segments[eventSegmentIndex(traj.segments)];
+  const seg = traj?.segments[0];
   if (!ship || !isFlying(ship) || !traj || !seg) return;
   const type = eventTypeFor(seg.endEvent);
   const trajectoryVersion = traj.version;
@@ -192,7 +177,7 @@ export function queueShipEvent(world: World, shipId: ShipId): void {
   push(
     events,
     seg.tEnd,
-    type === 'node'
+    type === 'burn-start' || type === 'burn-end'
       ? { type, shipId, nodeId, trajectoryVersion }
       : { type, shipId, trajectoryVersion },
     0,
@@ -220,42 +205,99 @@ export function refreshShipDerived(world: World, shipId: ShipId, opts: RefreshOp
   if (!ship) throw new Error(`Unknown ship: ${shipId}`);
   const d = world.derived;
   const old = d.trajectories[shipId];
-  // Docked members, anchored roots and destroyed ships have no trajectory (S9-11, S9-14); a root
-  // flies at its stack's mass (S9-12).
-  const coasting = isFlying(ship);
-  const stats = coasting ? stackStats(world, shipId) : null;
-  const dv = stats ? stats.dv : 0;
-  // Burn durations come from the stack's mass and the root's engines (S11-2, S9-12).
-  const propulsion: Propulsion | undefined = stats
-    ? { mass: stats.totalMass, thrust: stats.thrust, isp: stats.isp }
-    : undefined;
-  const key = trajectoryKey(ship, dv, propulsion);
+  const { key, segments } = cachedSegments(world, ship, ship.plan, old?.key);
   if (old && old.key === key) return;
-  const cache = (d.trajectoryCache[shipId] ??= []);
-  const i = cache.findIndex((c) => c.key === key);
-  let segments: Segment[];
-  if (i >= 0) {
-    segments = cache[i]!.segments;
-    cache.splice(i, 1);
-    d.cacheStats.hits++;
-  } else {
-    segments = coasting
-      ? computeTrajectory(world.system, ship.orbit, {
-          plan: ship.plan,
-          dvAvailable: dv,
-          ...(propulsion ? { propulsion } : {}),
-        })
-      : [];
-    d.cacheStats.misses++;
-  }
-  cache.push({ key, segments });
-  if (cache.length > TRAJECTORY_CACHE_SIZE) cache.shift();
   d.trajectories[shipId] = { segments, version: (old?.version ?? 0) + 1, key };
   queueShipEvent(world, shipId);
   const prox = opts.proximity ?? 'all';
   if (prox === 'all') refreshProximity(world, shipId);
   else if (prox === 'target') refreshProximity(world, shipId, { only: 'target' });
   scheduleShipAlarms(world, shipId);
+}
+
+/**
+ * What a ship's trajectory is computed from besides its orbit and plan: the Δv available and the
+ * propulsion. Docked members, anchored roots and destroyed ships have no trajectory (S9-11,
+ * S9-14); a root flies at its stack's mass, and burn durations come from that mass and the root's
+ * engines (S9-12, S11-2).
+ */
+function trajectoryInputs(
+  world: World,
+  ship: Ship,
+): { coasting: boolean; dv: number; propulsion: Propulsion | undefined } {
+  const coasting = isFlying(ship);
+  const stats = coasting ? stackStats(world, ship.id) : null;
+  return {
+    coasting,
+    dv: stats ? stats.dv : 0,
+    propulsion: stats ? { mass: stats.totalMass, thrust: stats.thrust, isp: stats.isp } : undefined,
+  };
+}
+
+/** Computes the ship's trajectory with `plan` as its plan; none if it isn't flying. */
+function computeFor(world: World, ship: Ship, plan: readonly ManeuverNode[]): Segment[] {
+  const { coasting, dv, propulsion } = trajectoryInputs(world, ship);
+  return coasting
+    ? computeTrajectory(world.system, ship.orbit, {
+        plan,
+        dvAvailable: dv,
+        burn: ship.burn ?? null,
+        ...(propulsion ? { propulsion } : {}),
+      })
+    : [];
+}
+
+/**
+ * The segments of the ship's trajectory with `plan` as its plan, from its cache or computed, and
+ * left last in the cache (S4-8). Nothing is computed if the key is `current`'s.
+ */
+function cachedSegments(
+  world: World,
+  ship: Ship,
+  plan: readonly ManeuverNode[],
+  current?: string,
+  store = true,
+): { key: string; segments: Segment[] } {
+  const d = world.derived;
+  const { dv, propulsion } = trajectoryInputs(world, ship);
+  const key = trajectoryKey({ ...ship, plan }, dv, propulsion);
+  if (key === current) return { key, segments: d.trajectories[ship.id]!.segments };
+  const cache = d.trajectoryCache[ship.id] ?? [];
+  const i = cache.findIndex((c) => c.key === key);
+  if (!store) {
+    // A look that leaves `derived` as it was.
+    return { key, segments: i >= 0 ? cache[i]!.segments : computeFor(world, ship, plan) };
+  }
+  d.trajectoryCache[ship.id] = cache;
+  let segments: Segment[];
+  if (i >= 0) {
+    segments = cache[i]!.segments;
+    cache.splice(i, 1);
+    d.cacheStats.hits++;
+  } else {
+    segments = computeFor(world, ship, plan);
+    d.cacheStats.misses++;
+  }
+  cache.push({ key, segments });
+  if (cache.length > TRAJECTORY_CACHE_SIZE) cache.shift();
+  return { key, segments };
+}
+
+/**
+ * The ship's trajectory if its plan were `plan` (S11-13: the rules check burn windows on it).
+ * With `store`, it is left in the ship's cache, so the refresh after an edit that passes finds it
+ * there; without, `derived` is left as it was (a tool's preview). Changes nothing else.
+ */
+export function trialTrajectory(
+  world: World,
+  shipId: ShipId,
+  plan: readonly ManeuverNode[],
+  store = true,
+): Segment[] {
+  const ship = world.ships[shipId];
+  if (!ship) throw new Error(`Unknown ship: ${shipId}`);
+  const current = world.derived.trajectories[shipId]?.key;
+  return cachedSegments(world, ship, plan, current, store).segments;
 }
 
 /** Whether a handled event of this type drops the warp to ×1 (S4-7, S10-2). */
@@ -269,51 +311,83 @@ function current(world: World, e: ShipEvent) {
   if (!ship || !isFlying(ship) || !traj || traj.version !== e.trajectoryVersion) {
     return null;
   }
-  const seg = traj.segments[eventSegmentIndex(traj.segments)];
+  const seg = traj.segments[0];
   return seg ? { ship, seg } : null;
 }
 
 /** The ship handlers of S3-10. */
 export function registerShipHandlers(reg: EventRegistry): void {
+  // An SOI change inside a burn carries the burn on in the next frame (S11-15): the propellant is
+  // set to the stock at that time, so the orbit and the stock stay at the same moment.
   on(reg, 'soi-change', (world, e) => {
     const c = current(world, e);
     if (!c) return;
     const next = transitionState(world.system, c.seg);
     if (!next) return;
     c.ship.orbit = next;
+    if (c.seg.kind === 'thrust' && c.ship.burn) {
+      c.ship.propellant = propellantAt(c.ship.burn, c.seg.tEnd);
+    }
     refreshShipDerived(world, e.shipId);
     return dropFor(world, 'soi-change');
   });
-  // The root's impact destroys the whole stack (S9-15 in planning/sprint-9.md).
+  // The root's impact destroys the whole stack (S9-15 in planning/sprint-9.md), mid-burn too.
   on(reg, 'impact', (world, e) => {
     const c = current(world, e);
     if (!c) return;
     const destroyedAt = { t: c.seg.tEnd, bodyId: c.seg.endTargetId ?? c.seg.parentId };
+    if (c.seg.kind === 'thrust' && c.ship.burn) {
+      c.ship.propellant = propellantAt(c.ship.burn, c.seg.tEnd);
+    }
     for (const ship of stackMembers(world, e.shipId)) {
       ship.status = 'destroyed';
       ship.destroyedAt = { ...destroyedAt };
       ship.plan = [];
       ship.dockArmed = false;
+      ship.burn = null;
       deleteShipAlarms(world, ship.id);
       clearTargetsOf(world, ship.id);
       refreshShipDerived(world, ship.id);
     }
     return dropFor(world, 'impact');
   });
-  // Node execution (S4-5): the burn the prediction made, from the same numbers. Until the burn
-  // events of sprint 11's step 3, at the burn's end, from its integrated end state.
-  on(reg, 'node', (world, e) => {
+  // Ignition (S11-15): the burn's numbers are frozen on the ship from the predicted segment, and
+  // the orbit is re-based at its start, so the refreshed trajectory continues the same burn. A
+  // burn with nothing to fly (zero Δv or no thrust) is executed at once.
+  on(reg, 'burn-start', (world, e) => {
+    const c = current(world, e);
+    if (!c || c.seg.kind !== 'conic' || c.seg.endNodeId !== e.nodeId) return;
+    const traj = world.derived.trajectories[e.shipId]!;
+    const first = traj.segments[1];
+    const next = transitionState(world.system, c.seg);
+    if (!next || first?.kind !== 'thrust' || first.nodeId !== e.nodeId) return;
+    c.ship.orbit = next;
+    if (first.burnEnd > first.burnStart) {
+      const stats = stackStats(world, e.shipId);
+      c.ship.burn = activeBurnOf(first, c.ship.propellant, stats.mixture);
+    } else {
+      c.ship.plan = c.ship.plan.filter((n) => n.id !== e.nodeId);
+      deleteNodeAlarms(world, e.shipId, e.nodeId);
+    }
+    refreshShipDerived(world, e.shipId);
+    return dropFor(world, 'node');
+  });
+  // The burn's end (S11-15): the stock is the ignition stock less ṁ·D, the node leaves the plan
+  // with its alarms, and the orbit is the integrated end state (the flown path is the predicted
+  // one, decision 118).
+  on(reg, 'burn-end', (world, e) => {
     const c = current(world, e);
     if (!c || c.seg.kind !== 'thrust' || c.seg.endEvent !== 'thrust-end') return;
     if (c.seg.nodeId !== e.nodeId) return;
     const next = transitionState(world.system, c.seg);
     if (!next) return;
-    burnPropellant(c.ship, c.seg.dvApplied, stackExtraMass(world, e.shipId));
+    if (c.ship.burn) c.ship.propellant = propellantAt(c.ship.burn, c.seg.burnEnd);
+    else burnPropellant(c.ship, c.seg.dvApplied, stackExtraMass(world, e.shipId));
+    c.ship.burn = null;
     c.ship.plan = c.ship.plan.filter((n) => n.id !== e.nodeId);
     deleteNodeAlarms(world, e.shipId, e.nodeId);
     c.ship.orbit = next;
     refreshShipDerived(world, e.shipId);
-    return dropFor(world, 'node');
   });
   on(reg, 'trajectory-horizon', (world, e) => {
     const c = current(world, e);

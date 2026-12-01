@@ -12,7 +12,7 @@ import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI typed in (S4-19): seconds after the spawn, and prograde km/s. Keep in step with
 // SMOKE_TLI in src/gen/lunarMission.ts; gen/lunarMission.test.ts checks this file has them.
-const TLI = { dt: 3600, dv: 3.130535 };
+const TLI = { dt: 3600, dv: 3.141726 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -204,9 +204,13 @@ async function run(page, check) {
   check(/^Moon encounter, Pe /.test(tliText), `4. the result reads "${tliText}"`);
   const tr = await probe(page, 'trajectory', id);
   const ends = tr.segments.map((s) => s.endEvent);
+  // A burn (S11-7): the conic to its start, the thrust segment, then the coast to the Moon.
   check(
-    ends[0] === 'maneuver' && ends[1] === 'soi-enter' && tr.segments[1].endTargetId === 'moon',
-    `4. the trajectory has a node, then a Moon SOI entry (${ends.join(', ')})`,
+    ends[0] === 'thrust-start' &&
+      ends[1] === 'thrust-end' &&
+      ends[2] === 'soi-enter' &&
+      tr.segments[2].endTargetId === 'moon',
+    `4. the trajectory has a burn, then a Moon SOI entry (${ends.join(', ')})`,
   );
   await wheel(page, canvas, 8);
   await page.screenshot({ path: resolve(outDir, 'maneuvers-tli.png') });
@@ -232,22 +236,32 @@ async function run(page, check) {
   await type(page, 'Prograde', `${(dvLoi * 1000).toFixed(3)} m/s`);
   const loiText = await result(page);
   check(/^Moon orbit, Pe /.test(loiText), `5. the result reads "${loiText}"`);
-  const after = (await segments(page, id)).find((s, i, all) => all[i - 1]?.endNodeId === loi.id);
+  // The coast after the LOI's burn (S11-7).
+  const segs5 = await segments(page, id);
+  const loiBurn = segs5.find((s) => s.kind === 'thrust' && s.nodeId === loi.id);
+  const after = segs5.find((s) => s.kind === 'conic' && s.tStart === loiBurn.burnEnd);
   const predicted = apsides(muMoon, after.r0, after.v0);
+  const tliStart = segs5.find((s) => s.kind === 'thrust' && s.nodeId === plan[0].id).burnStart;
 
-  // 6. Execute: the warp drops to ×1 at each node, at its time exactly (S10-2).
+  // 6. Execute: the warp drops to ×1 at each burn's start, exactly (S10-2, S11-16).
   const first = await warpUntilDrop(page, 5, 10_000);
   const firstStop = first?.t;
   check(
-    firstStop === plan[0].t && first.reason === 'event' && first.clock.warpIndex === 0,
-    `6. the warp drops to ×1 at the TLI (t = ${firstStop}, node at ${plan[0].t})`,
+    firstStop === tliStart && first.reason === 'event' && first.clock.warpIndex === 0,
+    `6. the warp drops to ×1 at the TLI's burn start (t = ${firstStop}, burn from ${tliStart})`,
   );
   const second = await warpUntilDrop(page, 5, 30_000);
   const secondStop = second?.t;
   check(
-    secondStop === loi.t && second.clock.warpIndex === 0,
-    `6. it drops again at the LOI (t = ${secondStop}, node at ${loi.t})`,
+    secondStop === loiBurn.burnStart && second.clock.warpIndex === 0,
+    `6. it drops again at the LOI's burn start (t = ${secondStop}, burn from ${loiBurn.burnStart})`,
   );
+  // Through the LOI's burn to its end.
+  await freeze(page, false);
+  await setWarp(page, 2);
+  await until(async () => (await probe(page, 'plan', id)).length === 0, 10_000);
+  await freeze(page, true);
+  await setWarp(page, 0);
   const now6 = await segments(page, id);
   const got = apsides(muMoon, now6[0].r0, now6[0].v0);
   check(now6[0].parentId === 'moon', "6. the ship is in the Moon's SOI");
@@ -262,9 +276,9 @@ async function run(page, check) {
   await sleep(1600);
   await page.screenshot({ path: resolve(outDir, 'maneuvers-lunar-orbit.png') });
 
-  // 7. Drop to ×1 on: with "Node execution" cleared, the clock runs through a node at its warp.
+  // 7. Drop to ×1 on: with "Burn start" cleared, the clock runs through a node at its warp.
   await page.getByRole('button', { name: 'Drop to ×1 on ▾' }).click();
-  await page.getByRole('checkbox', { name: 'Node execution' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Burn start' }).uncheck();
   await page.getByRole('button', { name: 'Drop to ×1 on ▾' }).click();
   await page.evaluate(
     (s) => window.__spaceGame.view.getState().select({ kind: 'ship', id: s }),

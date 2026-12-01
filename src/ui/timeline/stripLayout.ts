@@ -41,7 +41,9 @@ export interface StripOverflow {
 
 export function glyphFor(e: UpcomingEvent): GlyphSymbol {
   switch (e.kind) {
-    case 'node':
+    // A burn is one ◆ at its start until the bars of S11-24 (step 7); its end has no glyph.
+    case 'burn-start':
+    case 'burn-end':
       return e.enabled ? '◆' : '◇';
     case 'soi-enter':
       return '▲';
@@ -74,6 +76,7 @@ export function stripGlyphs(
   const lastX = new Array<number>(GLYPH_ROWS).fill(-Infinity);
   const sorted = [...events].sort((a, b) => a.t - b.t);
   for (const e of sorted) {
+    if (e.kind === 'burn-end') continue;
     const dt = e.t - now;
     if (dt < 0 || dt > s.span) continue;
     const x = xOf(s, dt);

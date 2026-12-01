@@ -61,13 +61,13 @@ describe('context menu items (S6-19)', () => {
     });
   });
 
-  it('a node offers Warp to node, disabled within a minute', () => {
+  it('a node offers Warp to burn start, disabled within a minute', () => {
     const s = useWorld.getState();
     s.addNode('ship-1', { t: 30 });
     const nodeId = s.world.ships['ship-1']!.plan[0]!.id;
     const xs = items({ kind: 'node', shipId: 'ship-1', id: nodeId });
-    expect(labels(xs)).toEqual(['Set alarm', 'Preview', 'Warp to node']);
-    expect(find(xs, 'Warp to node').disabled).toBe('The node is less than a minute away');
+    expect(labels(xs)).toEqual(['Set alarm', 'Preview', 'Warp to burn start']);
+    expect(find(xs, 'Warp to burn start').disabled).toBe('The burn starts in less than a minute');
   });
 
   it('a ship offers Fly, Focus, Set as target, Add alarm… and Move to ▸', () => {

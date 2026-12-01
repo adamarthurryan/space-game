@@ -4,7 +4,7 @@ import { Popover } from './Popover';
 import styles from './Timeline.module.css';
 
 const LABELS: Record<DroppableEvent, string> = {
-  node: 'Node execution',
+  node: 'Burn start',
   'soi-change': 'SOI change',
   impact: 'Impact',
 };

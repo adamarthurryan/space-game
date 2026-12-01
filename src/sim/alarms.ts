@@ -21,7 +21,7 @@ import type { ProxRef } from './proximity';
 import type { ShipId } from './ship';
 import { isFlying } from './stack';
 import { assertNever } from './trajectory';
-import { eventLabel, upcomingEvents, type UpcomingEvent } from './upcoming';
+import { alarmEventLabel, upcomingEvents, type UpcomingEvent } from './upcoming';
 import type { World } from './world';
 
 export type AlarmId = string;
@@ -123,11 +123,14 @@ export function alarmCovers(world: World, alarm: Alarm, shipId: ShipId): boolean
   }
 }
 
-/** Whether an upcoming event matches the trigger (S6-13). Disabled nodes never match. */
+/**
+ * Whether an upcoming event matches the trigger (S6-13). A node's alarms lead its burn's start
+ * (S11-17 in planning/sprint-11.md); disabled nodes never match.
+ */
 export function triggerMatches(trigger: AlarmTrigger, e: UpcomingEvent): boolean {
   switch (trigger.kind) {
     case 'plan-item':
-      return e.kind === 'node' && e.enabled && e.nodeId === trigger.itemId;
+      return e.kind === 'burn-start' && e.enabled && e.nodeId === trigger.itemId;
     case 'time':
       return false;
     case 'event-type': {
@@ -136,7 +139,7 @@ export function triggerMatches(trigger: AlarmTrigger, e: UpcomingEvent): boolean
       const left = e.kind === 'soi-exit' && (!target || e.parentId === target);
       switch (trigger.type) {
         case 'node':
-          return e.kind === 'node' && e.enabled;
+          return e.kind === 'burn-start' && e.enabled;
         case 'soi-enter':
           return entered;
         case 'soi-exit':
@@ -192,7 +195,7 @@ function queueFor(world: World, alarm: Alarm, shipId: ShipId): void {
       alarmId: alarm.id,
       shipId,
       occurrence: e.t,
-      label: eventLabel(world.system, e),
+      label: alarmEventLabel(world.system, e),
     },
     ALARM_RANK,
     `alarm:${tieSeq(alarm.seq)}:${tieSeq(world.ships[shipId]?.seq ?? 0)}`,
@@ -309,8 +312,8 @@ export function deleteFleetAlarms(world: World, fleetId: FleetId): void {
 }
 
 /**
- * The notification text (S6-17): "Kestrel: Moon SOI entry in 10 min", "Haulers · Tern: Node
- * now", "Alarm: 2030-03-01 00:00:00".
+ * The notification text (S6-17): "Kestrel: Moon SOI entry in 10 min", "Haulers · Tern: Burn for
+ * node 2 starts now" (S11-17), "Alarm: 2030-03-01 00:00:00".
  */
 export function alarmNotificationText(
   world: World,

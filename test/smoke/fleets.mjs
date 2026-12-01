@@ -12,7 +12,7 @@ import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
 // src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
-const TLI = { dt: 3600, dv: 3.130535 };
+const TLI = { dt: 3600, dv: 3.141726 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -151,7 +151,7 @@ async function run(page, check) {
   await store(page, (g, id) => g.world.getState().assignShip(id, 'fleet-1'), lunar);
   await sleep(300);
   const rowText = await row(page, lunar).textContent();
-  check(/Node in \d/.test(rowText ?? ''), `2. the row counts down to its node ("${rowText}")`);
+  check(/Burn in \d/.test(rowText ?? ''), `2. the row counts down to its node ("${rowText}")`);
 
   // 3. Cycling: ] next, } within the fleet, I next idle; each activates, selects and focuses.
   await keys(page, 'BracketRight');
@@ -205,7 +205,7 @@ async function run(page, check) {
   };
   const glyphEl = (kind) =>
     page.locator(`[data-strip-glyph="${kind}"][data-ship="${lunar2}"]`).first();
-  await menu(page, glyphEl('node'), ['Set alarm ▸', '10 min before'], { direct: true });
+  await menu(page, glyphEl('burn-start'), ['Set alarm ▸', '10 min before'], { direct: true });
   const nodeId = (await probe(page, 'plan', lunar2))[0].id;
   const newT = await store(
     page,
@@ -213,7 +213,10 @@ async function run(page, check) {
       const w = g.world.getState();
       const node = w.world.ships[id].plan.find((n) => n.id === nodeId);
       w.editNode(id, nodeId, { t: node.t + 1800, dv: { prograde: node.dv.prograde + 0.001 } });
-      return w.world.ships[id].plan.find((n) => n.id === nodeId).t;
+      // The alarm leads the burn's start (S11-17).
+      return w.world.derived.trajectories[id].segments.find(
+        (x) => x.kind === 'thrust' && x.nodeId === nodeId,
+      ).burnStart;
     },
     lunar2,
     nodeId,
@@ -221,7 +224,7 @@ async function run(page, check) {
   const sched = (await probe(page, 'alarmSchedule')).find((s) => s.shipId === lunar2);
   check(
     sched?.fireT === newT - 600,
-    `5. the node alarm follows the edited node (fire ${sched?.fireT}, node − 600 = ${newT - 600})`,
+    `5. the node alarm follows the edited node (fire ${sched?.fireT}, burn start − 600 = ${newT - 600})`,
   );
   clock = await playUntilDropped(page);
   check(clock.t === newT - 600, `5. it drops to ×1 there exactly (t ${clock.t})`);
@@ -250,8 +253,11 @@ async function run(page, check) {
   clock = await playUntilDropped(page);
   notes = await probe(page, 'notifications');
   check(
-    clock.t === moved.tEnd - 3600 && /Moon SOI entry in 1 h 0 min$/.test(notes.at(-1)?.text ?? ''),
-    `6. it fires an hour before the new entry (t ${clock.t}): "${notes.at(-1)?.text}"`,
+    // A later burn's mass is the stock re-summed after the earlier one: equal to rounding
+    // (S11-54), so the entry moves by microseconds.
+    Math.abs(clock.t - (moved.tEnd - 3600)) < 1e-3 &&
+      /Moon SOI entry in 1 h 0 min$/.test(notes.at(-1)?.text ?? ''),
+    `6. it fires an hour before the new entry (t ${clock.t}, entry − 1 h ${moved.tEnd - 3600}): "${notes.at(-1)?.text}"`,
   );
   await store(page, (g) => g.world.getState().dismissAllNotifications());
 

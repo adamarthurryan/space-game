@@ -9,7 +9,7 @@
 import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url } from './lib.mjs';
 
-const TLI = { dt: 3600, dv: 3.130535 };
+const TLI = { dt: 3600, dv: 3.141726 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
