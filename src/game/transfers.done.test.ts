@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { presetOrbit } from '../gen/sandboxShips';
 import { createSandboxWorld } from '../gen/scenario';
 import { vec3 } from '../math/vec3';
 import { elementsFromState } from '../orbital/elements';
@@ -100,6 +101,23 @@ describe('the transfer tools, flown (S8 test 31)', () => {
     expect(o.e).toBeLessThan(0.01);
     expect(Math.abs(o.pe - 300)).toBeLessThan(20);
   }, 60_000);
+
+  it('Intercept at time corrects from start times where the whole B-vector stalled (S11-87)', () => {
+    // The smoke test's spawn (LEO, lunar plane) at times whose encounter goal was refused 4 to
+    // 20 km off when the finite burn had to match the whole B-vector.
+    for (const t of [3, 18, 129, 651]) {
+      const w = createSandboxWorld();
+      w.clock.t = t;
+      const r = spawnShip(w, {
+        designId: 'starship',
+        orbit: presetOrbit(w.system, 'leo-lunar-plane', t),
+      });
+      if (!r.ok) throw new Error(r.error);
+      setTarget(w, r.value, { kind: 'body', id: 'moon' });
+      const p = previewTool(w, r.value, interceptAtWindow(w, r.value));
+      expect(p.ok, `t = ${t}: ${p.ok ? '' : p.error}`).toBe(true);
+    }
+  });
 
   it('Bi-elliptic from LEO to GEO through 100 000 km ends circular at GEO', () => {
     const w = createSandboxWorld();

@@ -262,7 +262,11 @@ async function run(page, check) {
   await focusFromTree(page, 'Mars', 'mars');
   await keys(page, 'Escape');
   await sleep(100);
-  const marsLabel = (await probe(page, 'labels')).find((l) => l.id === 'mars');
+  // The label is placed once the refocus has settled and the labels have been laid out again.
+  const marsLabel = await until(
+    async () => (await probe(page, 'labels')).find((l) => l.id === 'mars'),
+    2000,
+  );
   if (check(!!marsLabel, "8. Mars's label is placed")) {
     const lx = canvasBox.x + marsLabel.x + marsLabel.w / 2;
     const ly = canvasBox.y + marsLabel.y + marsLabel.h / 2;

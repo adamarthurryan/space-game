@@ -585,6 +585,8 @@ function createProbes() {
           endTargetId: x.endTargetId ?? null,
           tEnd: x.tEnd,
         })),
+        // Each node's finite burn as the panel shows it (S11-22).
+        burns: p.result.ok ? p.result.burns.map((b) => ({ ...b })) : [],
         readouts: p.result.ok ? p.result.info.readouts : [],
         warnings: p.result.ok ? p.result.info.warnings : [],
         drawnVertices: sources.draft?.vertices ?? 0,

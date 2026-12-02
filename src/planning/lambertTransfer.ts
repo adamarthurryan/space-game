@@ -231,9 +231,45 @@ function encounterResidual(world: World, targetId: BodyId, rp: number, hT: Vec3)
 }
 
 /** The B-vector of the encounter with targetId on a path through the departure, or null. */
-function encounterB(path: readonly Segment[], mu: number, targetId: BodyId): Vec3 | null {
+function encounterBv(
+  path: readonly Segment[],
+  mu: number,
+  targetId: BodyId,
+): { b: Vec3; sHat: Vec3; vInf: number } | null {
   const inside = encounterSegment(path, targetId);
-  return inside ? (bVector(mu, segmentStart(inside))?.b ?? null) : null;
+  return inside ? bVector(mu, segmentStart(inside)) : null;
+}
+
+/**
+ * The encounter goal of a finite departure (S11-87), in the form the tool's own residual took at
+ * its solution: on the prograde side the length of B alone (the periapsis; the tool leaves the
+ * B-vector's turn free there), else the B-vector's two components in the impulsive encounter's
+ * B-plane. Matching the whole vector on the prograde side made Newton crawl: the turn costs tens
+ * of m/s of normal burn, and about 5% of start times were refused a few km off.
+ */
+function encounterGoal(
+  mu: number,
+  targetId: BodyId,
+  want: { b: Vec3; sHat: Vec3 },
+  lengthOnly: boolean,
+  until: number,
+): BurnGoal {
+  const t = unit(want.b);
+  const r = cross(want.sHat, t);
+  const tol = lengthOnly ? 1 : 1 / Math.SQRT2;
+  return {
+    name: 'the encounter',
+    unit: 'km',
+    tol: lengthOnly ? [tol] : [tol, tol],
+    until,
+    residual: (path) => {
+      const b = encounterBv(path, mu, targetId)?.b;
+      if (!b) return null;
+      if (lengthOnly) return [norm(b) - norm(want.b)];
+      const d = sub(b, want.b);
+      return [dot(d, t), dot(d, r)];
+    },
+  };
 }
 
 /** The S8-4 tool. */
@@ -322,15 +358,13 @@ export function lambertTransfer(
     if (enc.miss !== null) {
       departure = enc.node;
       encountered = true;
-      // The finite burn keeps the encounter the tool aimed: its B-vector (S11-18).
-      const want = encounterB(pathWith(world, shipId, [departure]), body.mu, ref.id);
+      // The finite burn keeps the encounter the tool aimed: its B-vector in the B-plane
+      // (S11-18, S11-87).
+      const want = encounterBv(pathWith(world, shipId, [departure]), body.mu, ref.id);
       if (want) {
-        const sameB: PathResidual = (path) => {
-          const b = encounterB(path, body.mu, ref.id);
-          return b ? sub(b, want) : null;
-        };
         const until = tArr + (tArr - tDep) / 4;
-        goal = { ...vectorGoal('the encounter', sameB, 1 / Math.sqrt(3), until), fallback: goal! };
+        const prograde = dot(want.b, wantedB(body.mu, rp, want.vInf, want.sHat, hT)) > 0;
+        goal = { ...encounterGoal(body.mu, ref.id, want, prograde, until), fallback: goal! };
       }
     }
   }
