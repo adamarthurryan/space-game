@@ -30,6 +30,7 @@ const FILES = [
   'textures',
   'transfers',
   'rendezvous',
+  'burns',
   'saves',
 ];
 
