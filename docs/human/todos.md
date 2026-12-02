@@ -14,21 +14,16 @@ For human use only.
  - possible world events
  - other random mechanisms like solar storms, module malfunctions, etc. 
 
+### timeline
+ 
+ - other ship controls timestamped / exist in timeline? eg. dock is an action that can happen during rendevous?
+
+
 ### rendevous and docking
 
- - consider restricting rendevous checking to active ship only - is this the current situation?
- - consider restricting rendevous checking to ship/target pairs only
  - docking and rendevous with minor bodies should only require body radius as proximity
 
-### right sidebar ui overhaul
-
- - accordion panels: active ship, selected object, node editor, planner
- - option ot expand right sidebar? eg. planner uses expanded sidebar? Planner has it's own sidebar?
-
-### timeline and preview
-
- - review preview ai, small tweaks: click to exit preview, extra line for messages during warp (so timeline bar doesn't change size), linear/log timeline bar toggle
- - other ship controls timestamped / exist in timeline? eg. dock is an action that can happen during rendevous?
+### expanded planner ui?
 
 ### ship/body view
 
@@ -42,6 +37,26 @@ For human use only.
  - how does this work with stacks? maybe the ship designer and ship control are different views
  - ship configuration includes engine selection, etc. 
  - ship configuration also includes docked stack
+
+## in review
+
+### right sidebar ui overhaul
+
+ - option to expand to double width? or add another sidebar?
+ - accordion panels: active ship, selected object, node editor, planner
+ - accordion panels are sticky to the top and bottom - ie. if a panel is closed its title and expand glyph are always visible: if the title would out of view in the right side bar, it instead sticks to the top or bottom
+ 
+### timeline and preview
+
+ - review preview ai, small tweaks: click to exit preview, extra line for messages during warp (so timeline bar doesn't change size), linear/log timeline bar toggle
+ 
+
+### minor bugs
+
+ - if relative radial velocity is low, currently the relative speed display toggles back and forth between "closing" and "separating"  - preliminary bug fix committed - please review
+
+ - clicking the active ship label at the top of the map screen should select that ship
+
 
 ## done / to check
 

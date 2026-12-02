@@ -13,7 +13,9 @@ npm run smoke
 
 It runs `test/smoke/shell.mjs`, then `test/smoke/map.mjs`, then `test/smoke/ships.mjs`, then `test/smoke/maneuvers.mjs`, then `test/smoke/timeline.mjs`, then `test/smoke/usability.mjs`, then `test/smoke/fleets.mjs`, then `test/smoke/planning.mjs`, then `test/smoke/textures.mjs`, then `test/smoke/transfers.mjs`, then `test/smoke/rendezvous.mjs`, then `test/smoke/saves.mjs`, then `test/smoke/perf.mjs`. Each starts Vite on port 5199 (with `--bypass-lock`, so it runs beside `npm run dev`)
 (`SMOKE_PORT` to change it), drives the installed Google Chrome headless through
-`playwright-core`, prints a PASS/FAIL line per check, and exits non-zero on any failure. The
+`playwright-core`, prints a FAIL line per failed check and a one-line summary per file
+(`SMOKE_VERBOSE=1` prints a PASS line for every check too), and exits non-zero on any failure.
+Screenshots go to `test/smoke/out`. The
 shared server, browser and console watch are in `test/smoke/lib.mjs`; it always stops the server
 it started.
 

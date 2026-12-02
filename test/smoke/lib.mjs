@@ -4,6 +4,8 @@
 // Environment:
 //   SMOKE_PORT   dev server port (default 5199)
 //   CHROME_PATH  browser executable (default: the installed Google Chrome)
+//   SMOKE_VERBOSE set to 1 to print a PASS line for every check (by default only FAIL lines and
+//                a one-line summary per file, to keep agents' context small)
 
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -53,27 +55,35 @@ export async function startServer() {
   throw new Error(`Vite did not respond on ${url} within 30 s:\n${output}`);
 }
 
-/** Headless Chrome with SwiftShader's WebGL. */
+/**
+ * Headless Chrome with SwiftShader's WebGL, or with SMOKE_GPU=1 the machine's GPU through ANGLE's
+ * OpenGL backend (much faster: SwiftShader renders the map at a few frames a second).
+ */
 export async function launchBrowser() {
-  const args = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const args =
+    process.env.SMOKE_GPU === '1'
+      ? ['--no-sandbox', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
+      : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const executablePath = process.env.CHROME_PATH;
   return chromium.launch(executablePath ? { executablePath, args } : { channel: 'chrome', args });
 }
 
 /**
  * Runs one smoke file: starts the server and the browser, calls `run(page, check)`, then checks
- * that the console showed no errors or warnings and no request failed. Prints a PASS/FAIL line
- * per check and sets the exit code.
+ * that the console showed no errors or warnings and no request failed. Prints a FAIL line per
+ * failed check (a PASS line too with SMOKE_VERBOSE=1), a summary line, and sets the exit code.
  */
 export async function smoke(name, run) {
+  const verbose = process.env.SMOKE_VERBOSE === '1';
   const failures = [];
+  let passed = 0;
   const check = (ok, what) => {
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);
-    if (!ok) failures.push(what);
+    if (ok) passed++;
+    else failures.push(what);
+    if (verbose || !ok) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${what}`);
     return ok;
   };
 
-  console.log(`\n${name}`);
   mkdirSync(outDir, { recursive: true });
   const server = await startServer();
   let browser;
@@ -106,8 +116,8 @@ export async function smoke(name, run) {
 
   console.log(
     failures.length === 0
-      ? `${name}: passed. Screenshots in ${outDir}`
-      : `${name}: ${failures.length} check(s) failed.`,
+      ? `${name}: ${passed} checks passed.`
+      : `${name}: ${failures.length} of ${passed + failures.length} check(s) failed.`,
   );
   process.exitCode = failures.length === 0 ? 0 : 1;
 }
