@@ -2,7 +2,7 @@
 
 `src/store/` holds the zustand stores that join the simulation to the presentation: `useWorld`, which owns the `World` and routes every player action through `game/actions.ts`; `useView`, which holds view state (selection, focus, the reference frame, the active ship, the preview, panels, the game menu), of which only a hint is saved; and since sprint 10 `useSaves` (the saves in IndexedDB) and `useSettings` (units and the inspector's open sections, in localStorage). It is the lowest layer allowed to use a framework (zustand and React hooks). It imports everything below it, and `render/` and `ui/` import it.
 
-This guide describes the code as it stands after milestone 1, sprint 10. The rules behind it are in [architecture.md](../architecture.md) ("State management and persistence"). The code cites decisions as `S<sprint>-<n>` (S2-17 is decision 17 of `planning/sprint-2.md`) and the decision log's numbers ("decision 183"). How `render/` and `ui/` use the stores is in [render.md](render.md) and [ui.md](ui.md).
+This guide describes the code as it stands after milestone 1, sprint 11. The rules behind it are in [architecture.md](../architecture.md) ("State management and persistence"). The code cites decisions as `S<sprint>-<n>` (S2-17 is decision 17 of `planning/sprint-2.md`) and the decision log's numbers ("decision 183"). How `render/` and `ui/` use the stores is in [render.md](render.md) and [ui.md](ui.md).
 
 ## 1. Architecture
 
@@ -98,3 +98,5 @@ The context menu's target (`ContextTarget`) is an object ref, an event, or `{ ki
 **New view state:** add it to `ViewState` with its initial value and actions. If the map needs it, add it to `ViewSnapshot` in `render/stages.ts` and read it in `MapRenderer.readView`, so every stage sees the same value in a frame.
 
 **Sprint 9 additions.** `useWorld` wraps `dockWith`, `setDockArmed`, `undockShip` and `endNodeDrag`; `editNode` takes `{ drag: true }` during a gizmo drag, so only the ship–target pair is searched again (S9-5), and `endNodeDrag` searches the rest when the drag ends. `useView` gains `approachPick` (the approach marker the target's ghost is drawn at), `focusDistance` and `framePair(shipId, distance)` (Frame pair: a focus at a given camera distance), and the `'docked'` Fleets filter. `toolDraft.ts` computes the draft's approaches to the target (`DraftPreview.approaches`).
+
+**Sprint 11 additions.** `useWorld` wraps `stopBurn`. `toolDraft.ts` draws what Apply will add: the tool's corrected nodes (`runTool` corrects them, S11-20) flown as finite burns (`pathWith(…, { finite: true })`), with its approaches searched from the first burn's start; `DraftPreview.result` carries the burns for the panel (`ToolResult.burns`). A preview reads the ship's trajectory cache but never writes `derived`.

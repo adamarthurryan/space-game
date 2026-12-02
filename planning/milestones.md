@@ -4,17 +4,19 @@ Open questions about milestones are tracked in [decisions.md](../docs/decisions.
 
 ## 1. Orbital sandbox
 
+**Done** (sprints 0 to 11, with 5b and 8b).
+
 - The 3D map, bodies on rails (real solar system).
-- Impulsive maneuver nodes, patched-conic trajectories.
-- Finite burns for nodes: thrust segments, integrated (sprint 11, decision 183b).
+- Maneuver nodes, patched-conic trajectories.
+- Every node flown as a finite burn: integrated thrust segments, with the planning tools correcting their burns (sprint 11, decisions 183b, 443).
 - Planning tools (orbit, plane, transfer, rendezvous), and the porkchop planner.
 - Fleets, the active ship, alarms, timeline and preview scrubbing; ×1 in place of a pause, with the game menu as the only true pause.
 - Rendezvous with a target, and intentional docking (decisions 338, 409).
 - Saves (with an autosave, export and import), unit switching, one keymap, and a stress scene of 100 ships and 500 asteroids that holds up at ×10⁷.
 
-Trajectory segments carry a `kind` discriminant and are always handled with exhaustive switches, so that adding thrust segments (sprint 11) doesn't mean reworking trajectories.
+Trajectory segments carry a `kind` discriminant and are always handled with exhaustive switches, so adding thrust segments in sprint 11 didn't mean reworking trajectories, and milestone 3's thrust arcs can reuse them.
 
-Sprint breakdown: [milestone-1-sprints.md](milestone-1-sprints.md). Sprints 0 to 10 (with 5b and 8b) are done, and the milestone closes after sprint 11; the review of what was planned and built is [notes/milestone-1-review.md](notes/milestone-1-review.md). Lagrange points were dropped from the design (decision 298), and React Three Fiber was replaced with plain three.js (decision 90).
+Sprint breakdown: [milestone-1-sprints.md](milestone-1-sprints.md). All its sprints, 0 to 11 with 5b and 8b, are done, and **milestone 1 is closed**; the review of what was planned and built is [notes/milestone-1-review.md](notes/milestone-1-review.md). Lagrange points were dropped from the design (decision 298), and React Three Fiber was replaced with plain three.js (decision 90).
 
 ## 2. Discovery (gameplay phase 1)
 
@@ -26,7 +28,7 @@ Sprint breakdown: [milestone-1-sprints.md](milestone-1-sprints.md). Sprints 0 to
 
 ## 3. Exploitation (gameplay phase 2)
 
-- Thrust arcs: electric drives (nuclear electric, or solar electric if it is included), on the thrust segments of milestone 1.
+- Thrust arcs: electric drives (nuclear electric, or solar electric if it is included), on the thrust segments of milestone 1, with steering modes (milestone 1's burns are fixed in inertial space).
 - Stockpiles, facilities, and the event-driven economy solver.
 - Mining by docking with minor bodies, and cargo transfer.
 - Depots, logistics routes (route programs), life support.

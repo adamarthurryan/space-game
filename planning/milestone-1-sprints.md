@@ -4,13 +4,13 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 ## Scope boundaries
 
-**In milestone 1:** the real solar system on rails, patched-conic coasting, impulsive maneuver nodes, the impulsive planning tools and porkchop planner, fleets and the active ship, the timeline with preview scrubbing, alarms, targets, rendezvous with a target and intentional docking (decision 338; target-only rendezvous, decision 409), and saves. Sprint 11 adds finite burns for nodes (decision 183b). Milestone 1 closes after sprint 11; the review is [notes/milestone-1-review.md](notes/milestone-1-review.md).
+**In milestone 1:** the real solar system on rails, patched-conic coasting, maneuver nodes flown as finite burns, the planning tools (correcting their burns for finite thrust) and porkchop planner, fleets and the active ship, the timeline with preview scrubbing, alarms, targets, rendezvous with a target and intentional docking (decision 338; target-only rendezvous, decision 409), and saves. Sprint 11 added finite burns for nodes (decisions 183b, 443). Milestone 1 closed with sprint 11; the review is [notes/milestone-1-review.md](notes/milestone-1-review.md).
 
 **Not in milestone 1** (deferred to the milestone that owns it):
 
 | Deferred                                                                  | Why                                                                                           | Milestone |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------- |
-| Thrust arcs, low-thrust tools, a propellant budget per engine            | Thrust segments and finite nodes arrive in sprint 11 (decision 183b, revising 18); arcs need electric engines, the job worker and a level of detail for spirals. | 3         |
+| Thrust arcs, low-thrust tools, a propellant budget per engine, steering modes for burns | Thrust segments and finite nodes arrived in sprint 11 (decisions 183b, 443), steered fixed in inertial space; arcs need electric engines, the job worker and a level of detail for spirals. | 3         |
 | Crew dose, radiation layer, porkchop dose overlay                         | Radiation environment arrives with discovery.                                                 | 2         |
 | True/known world split, orbit uncertainty bands                           | Every body is fully known in the sandbox.                                                     | 2         |
 | Ship designer, construction                                               | Sandbox ships come from preset designs.                                                       | 2         |
@@ -228,9 +228,12 @@ Added after the assessment in [notes/non-impulsive-burns.md](notes/non-impulsive
 - **Content and sandbox:** a sandbox design with one vacuum engine and full tanks, so burns of tens of minutes can be tried. The lunar flight test, `gen/lunarMission.ts` and the smoke tests move to finite burns.
 - **Docs:** `architecture.md` (Trajectories), `features.md` and `interface.md` (the node toggle), and the decision log.
 
-**Toggle variant:** if open question 13 keeps the toggle, add `execution: 'impulsive' | 'finite'` to the node (with saves defaulting to `'impulsive'`), a toggle in the node editor, the trajectory key including it, and the second path (the impulsive one) computed and drawn faintly for finite nodes.
+- **Detailed plan:** [sprint-11.md](sprint-11.md) (decisions S11-1 to S11-89).
+- **Outcome:** done; see the implementation notes in [sprint-11.md](sprint-11.md#implementation-notes) and decisions 443–522. Open question 13 was answered "always finite" (decision 443), so the toggle variant below was not built. During the build the user moved a node's time to the moment half its Δv is delivered (decision 444) and made the tools' correction goal-aware (decision 460): matching the impulsive end state left a miss growing with the burn. The Heavy Tanker's Hohmann to the Moon from 200 km LEO is refused as too long to correct with a fixed-attitude burn (decision 502). This closed milestone 1.
 
-**Done when:** a hand-flown trans-lunar injection and lunar orbit insertion, executed as finite burns, give the predicted orbit (to the same tolerance as sprint 4); a burn that crosses an SOI boundary continues in the new frame; disabling a node mid-burn stops thrust at that moment with the right propellant left; a planning tool's correction brings a 30-minute burn's result to within 1 m/s of the impulsive solution; and an integrated burn evaluated between samples agrees with re-integration to 1 m.
+**Toggle variant** (not built): if open question 13 keeps the toggle, add `execution: 'impulsive' | 'finite'` to the node (with saves defaulting to `'impulsive'`), a toggle in the node editor, the trajectory key including it, and the second path (the impulsive one) computed and drawn faintly for finite nodes.
+
+**Done when:** a hand-flown trans-lunar injection and lunar orbit insertion, executed as finite burns, give the predicted orbit (to the same tolerance as sprint 4); a burn that crosses an SOI boundary continues in the new frame; disabling a node mid-burn stops thrust at that moment with the right propellant left; a planning tool's correction brings a 30-minute burn's result to within 1 m/s of the impulsive solution (reinterpreted in step 5 with the goal-aware correction: within the tool's own tolerance of its goal); and an integrated burn evaluated between samples agrees with re-integration to 1 m.
 
 ## Questions raised by this breakdown
 
