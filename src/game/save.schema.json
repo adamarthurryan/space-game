@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "shape": {
     "object": {
       "scenarioParams": {
@@ -141,6 +141,35 @@
               "object": {
                 "anchoredTo": "null | string",
                 "backboneId": "string",
+                "burn": {
+                  "anyOf": [
+                    "null",
+                    {
+                      "object": {
+                        "dir": {
+                          "object": {
+                            "x": "number",
+                            "y": "number",
+                            "z": "number"
+                          }
+                        },
+                        "dvApplied": "number",
+                        "m0": "number",
+                        "mdot": "number",
+                        "mixture": {
+                          "record": "number"
+                        },
+                        "nodeId": "string",
+                        "propellant0": {
+                          "record": "number"
+                        },
+                        "tEnd": "number",
+                        "tStart": "number",
+                        "thrust": "number"
+                      }
+                    }
+                  ]
+                },
                 "designId": "string",
                 "destroyedAt?": {
                   "object": {
@@ -194,7 +223,6 @@
                         }
                       },
                       "enabled": "boolean",
-                      "execution": "string",
                       "id": "string",
                       "t": "number"
                     }

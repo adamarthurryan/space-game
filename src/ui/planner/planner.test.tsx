@@ -100,6 +100,10 @@ describe('the tool panel (S7-22)', () => {
     const panel = screen.getByRole('region', { name: 'Hohmann to target tool' });
     expect(within(panel).getByText('Phase angle needed')).toBeTruthy();
     expect(within(panel).getByText('Departure').nextElementSibling!.textContent).toMatch(/\(in /);
+    // Each proposed burn's window and finite correction (S11-22).
+    expect(within(panel).getByLabelText('Burn 1').textContent).toMatch(
+      /^Burn in .+ → .+ \(\d+ min \d+ s\) · \d+\.\d m\/s, [+−]\d+\.\d m\/s for the finite burn$/,
+    );
     fireEvent.keyDown(within(panel).getByRole('button', { name: 'Cancel' }), { key: 'Enter' });
     expect(plan().length).toBeGreaterThanOrEqual(1);
   });

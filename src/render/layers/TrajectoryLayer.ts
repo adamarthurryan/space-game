@@ -1,4 +1,15 @@
 import { BufferAttribute, BufferGeometry, Line, type Scene } from 'three';
+import { burnTicks, tickEndsInto, TICK_PX, type BurnTick } from '../burnTicks';
+import {
+  createRibbon,
+  createRibbonMaterial,
+  disposeRibbon,
+  TICK_CORE_PX,
+  TICK_WIDTH_PX,
+  updateRibbon,
+  type Ribbon,
+} from '../thrustRibbon';
+import { projectScenePoint, type ScreenPoint } from '../screenDash';
 import { vec3, type Vec3 } from '../../math/vec3';
 import type { ShipId } from '../../sim/ship';
 import type { Segment, Trajectory } from '../../sim/trajectory';
@@ -35,9 +46,13 @@ export const FUTURE_REVOLUTION_FADE = 0.35;
 /** The route flown during a preview is drawn at this fraction of the ship's alpha (S5-16). */
 export const ELAPSED_FADE = 0.35;
 
-/** One drawable piece: a THREE.Line, its vertex buffers, and the float64 polyline behind it. */
+/**
+ * One drawable piece: a THREE.Line for a conic's piece, or a ribbon for a burn's (S11-23), its
+ * vertex buffers, and the float64 polyline behind it.
+ */
 interface Piece {
-  line: Line<BufferGeometry, TrajectoryMaterial>;
+  line: Line<BufferGeometry, TrajectoryMaterial> | null;
+  ribbon: Ribbon | null;
   positions: Float32Array;
   /** Per-vertex cumulative screen length, px, for dashes (S4-11). */
   distances: Float32Array;
@@ -52,7 +67,7 @@ interface Piece {
 interface SegmentLines {
   geometry: ConicGeometry;
   main: Piece;
-  /** The faded last revolution before the event, if the segment has one. */
+  /** The faded last revolution before the event, if the segment has one (conics only). */
   last: Piece;
   /** The rest of the current orbit after a node on it (segment 0 of the active ship, S4-11). */
   rest: Piece;
@@ -67,23 +82,45 @@ interface ShipLines {
   segments: SegmentLines[];
   rgb: [number, number, number];
   highlight: [number, number, number];
+  /** The burns' start and end ticks (S11-23), in the frame body `ticksFrame`. */
+  ticks: BurnTick[];
+  ticksFrame: string;
 }
 
-function createPiece(scene: Scene, name: string): Piece {
+/** A placed burn tick, for the debug handle. */
+export interface PlacedTick {
+  shipId: ShipId;
+  nodeId: string;
+  at: 'start' | 'end';
+  t: number;
+  x: number;
+  y: number;
+}
+
+function createPiece(scene: Scene, name: string, thrust = false): Piece {
   const positions = new Float32Array(3 * MAX_VERTICES);
   const distances = new Float32Array(MAX_VERTICES);
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(positions, 3));
-  geometry.setAttribute('lineDistance', new BufferAttribute(distances, 1));
-  geometry.setDrawRange(0, 0);
-  const line = new Line(geometry, createTrajectoryMaterial());
-  // Vertices are rewritten every frame relative to the origin, so the bounds are never valid.
-  line.frustumCulled = false;
-  line.name = name;
-  line.visible = false;
-  scene.add(line);
+  let line: Piece['line'] = null;
+  let ribbon: Ribbon | null = null;
+  if (thrust) {
+    ribbon = createRibbon(MAX_VERTICES);
+    ribbon.mesh.name = name;
+    scene.add(ribbon.mesh);
+  } else {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    geometry.setAttribute('lineDistance', new BufferAttribute(distances, 1));
+    geometry.setDrawRange(0, 0);
+    line = new Line(geometry, createTrajectoryMaterial());
+    // Vertices are rewritten every frame relative to the origin, so the bounds are never valid.
+    line.frustumCulled = false;
+    line.name = name;
+    line.visible = false;
+    scene.add(line);
+  }
   return {
     line,
+    ribbon,
     positions,
     distances,
     screen: new Float32Array(2 * MAX_VERTICES),
@@ -93,19 +130,31 @@ function createPiece(scene: Scene, name: string): Piece {
   };
 }
 
+function hide(p: Piece): void {
+  if (p.line) p.line.visible = false;
+  if (p.ribbon) p.ribbon.mesh.visible = false;
+}
+
 function disposePiece(scene: Scene, p: Piece): void {
-  scene.remove(p.line);
-  p.line.geometry.dispose();
-  p.line.material.dispose();
+  if (p.line) {
+    scene.remove(p.line);
+    p.line.geometry.dispose();
+    p.line.material.dispose();
+  }
+  if (p.ribbon) disposeRibbon(p.ribbon);
 }
 
 const frameBodyWorld = vec3(0, 0, 0);
 const shipRel = vec3(0, 0, 0);
+const tickScene = vec3(0, 0, 0);
+const tickEnds = new Float32Array(6);
+const tickScreen: ScreenPoint = { x: 0, y: 0, depth: 0 };
 
 /**
  * Trajectory lines (S3-16 to S3-18, S4-11): one THREE.Line per drawn piece of each segment, in
  * the ship's colour, relative to the frame body; the planned path after the first node dashed in
- * screen space. Objects are rebuilt only when a ship's trajectory changes (its version), or the
+ * screen space. A burn's piece is a ribbon at full brightness, with ticks across the path at the
+ * burn's start and end (S11-23 in planning/sprint-11.md). Objects are rebuilt only when a ship's trajectory changes (its version), or the
  * set of ships does. The active ship's main pieces are kept projected in `frame.paths`, for the
  * ghost node (S4-12). Paths are drawn from the frame's time, which is the preview time in a
  * preview (S5-10); the route flown between now and then is drawn faded (S5-16).
@@ -118,6 +167,11 @@ export class TrajectoryLayer implements MapLayer {
   readonly vertexCounts = new Map<ShipId, number[]>();
   /** Drawn vertices per segment of each ship's elapsed pieces this frame (S5-16), for debug. */
   readonly elapsedCounts = new Map<ShipId, number[]>();
+  /** The burn ticks drawn this frame, for the debug handle (S11-23). */
+  ticksPlaced: PlacedTick[] = [];
+  /** Pooled tick ribbons, two points each. */
+  private readonly tickPool: Ribbon[] = [];
+  private ticksUsed = 0;
 
   constructor(scene: Scene) {
     this.scene = scene;
@@ -130,11 +184,19 @@ export class TrajectoryLayer implements MapLayer {
   update(frame: MapFrame, view: ViewSnapshot): void {
     const world = this.world;
     frame.paths = [];
-    if (!world) return;
+    this.ticksPlaced = [];
+    this.ticksUsed = 0;
+    if (!world) {
+      this.hideTicks();
+      return;
+    }
     const fs = frame.ships;
     const seen = new Set<ShipId>();
     const fb = frame.indexOf[view.frameBodyId];
-    if (fb === undefined) return;
+    if (fb === undefined) {
+      this.hideTicks();
+      return;
+    }
     frameWorldInto(frame, fb, frameBodyWorld);
     const t = frame.t;
 
@@ -188,15 +250,17 @@ export class TrajectoryLayer implements MapLayer {
           ),
         );
         if (seg.tEnd <= t) {
-          sl.main.line.visible = false;
-          sl.last.line.visible = false;
-          sl.rest.line.visible = false;
+          hide(sl.main);
+          hide(sl.last);
+          hide(sl.rest);
           counts.push(0);
           return;
         }
         const dashed = i > planned;
         const tFrom = Math.max(t, seg.tStart);
-        const live = g.kind === 'elliptic' && seg.parentId === view.frameBodyId;
+        // A burn's piece is sampled once from its samples (S11-23): never live.
+        const conic = seg.kind === 'conic';
+        const live = conic && g.kind === 'elliptic' && seg.parentId === view.frameBodyId;
 
         // The first piece: live from the ship's anomaly in its parent's frame; otherwise
         // cached, and rebuilt after a quarter period for an ellipse.
@@ -206,7 +270,7 @@ export class TrajectoryLayer implements MapLayer {
           Number.isNaN(main.poly.builtAt) ||
           // A preview moved back before the sampling (S5-10).
           tFrom < main.poly.builtAt ||
-          (g.kind === 'elliptic' && t - main.poly.builtAt > g.period / 4);
+          (conic && g.kind === 'elliptic' && t - main.poly.builtAt > g.period / 4);
         if (live || stale) {
           sampleSegmentInto(world.system, seg, view.frameBodyId, tFrom, main.poly, g);
           main.frameBodyId = view.frameBodyId;
@@ -220,7 +284,8 @@ export class TrajectoryLayer implements MapLayer {
           frame.origin,
           main.times,
         );
-        this.show(main, n, rgb, alpha, dashed, frame.camera, active);
+        // A burn at full brightness (S11-23).
+        this.show(main, n, rgb, conic ? alpha : 1, dashed, frame.camera, active);
         counts.push(n);
         if (active && n >= 2) {
           frame.paths.push({
@@ -229,6 +294,7 @@ export class TrajectoryLayer implements MapLayer {
             screen: main.screen,
             times: main.times,
             count: n,
+            ...(conic ? {} : { thrust: true }),
           } satisfies ProjectedPolyline);
         }
 
@@ -236,7 +302,7 @@ export class TrajectoryLayer implements MapLayer {
         const last = sl.last;
         const win = lastRevolutionWindow(seg, g, view.frameBodyId, tFrom);
         if (!win) {
-          last.line.visible = false;
+          hide(last);
         } else {
           if (
             live ||
@@ -271,7 +337,7 @@ export class TrajectoryLayer implements MapLayer {
         const rest = sl.rest;
         const restWin = i === cur && active ? currentOrbitRestWindow(seg, g, tFrom) : null;
         if (!restWin) {
-          rest.line.visible = false;
+          hide(rest);
         } else {
           samplePieceInto(
             world.system,
@@ -295,10 +361,83 @@ export class TrajectoryLayer implements MapLayer {
       });
       this.vertexCounts.set(id, counts);
       this.elapsedCounts.set(id, elapsedCounts);
+      this.showTicks(id, lines, traj, view.frameBodyId, frame, rgb);
     }
+    this.hideTicks();
 
     for (const id of [...this.ships.keys()]) {
       if (!seen.has(id)) this.drop(id);
+    }
+  }
+
+  /** A ship's burn ribbons this frame, by segment index, for the debug handle (S11-23). */
+  burnPieces(id: ShipId): { segmentIndex: number; visible: boolean; dashed: boolean }[] {
+    const lines = this.ships.get(id);
+    if (!lines) return [];
+    const out: { segmentIndex: number; visible: boolean; dashed: boolean }[] = [];
+    lines.segments.forEach((sl, i) => {
+      const r = sl.main.ribbon;
+      if (!r) return;
+      out.push({
+        segmentIndex: i,
+        visible: r.mesh.visible,
+        dashed: r.mesh.material.uniforms.dashed.value === 1,
+      });
+    });
+    return out;
+  }
+
+  /** The ship's burn ticks after the frame's time (S11-23), from the pool. */
+  private showTicks(
+    id: ShipId,
+    lines: ShipLines,
+    traj: Trajectory,
+    frameBodyId: string,
+    frame: MapFrame,
+    rgb: [number, number, number],
+  ): void {
+    if (lines.ticksFrame !== frameBodyId) {
+      lines.ticks = burnTicks(this.world!.system, id, traj.segments, -Infinity, frameBodyId);
+      lines.ticksFrame = frameBodyId;
+    }
+    const cam = frame.camera;
+    for (const tick of lines.ticks) {
+      if (!(tick.t > frame.t)) continue;
+      tickScene.x = frameBodyWorld.x + tick.pos.x - frame.origin.x;
+      tickScene.y = frameBodyWorld.y + tick.pos.y - frame.origin.y;
+      tickScene.z = frameBodyWorld.z + tick.pos.z - frame.origin.z;
+      if (!tickEndsInto(cam, tickScene, tick.dir, TICK_PX, tickEnds)) continue;
+      const r = this.tickAt(this.ticksUsed++);
+      updateRibbon(r, tickEnds, null, 2, cam.width, cam.height);
+      const u = r.mesh.material.uniforms;
+      u.color.value.setRGB(rgb[0], rgb[1], rgb[2], 'srgb');
+      u.opacity.value = 1;
+      projectScenePoint(cam, tickScene.x, tickScene.y, tickScene.z, tickScreen);
+      this.ticksPlaced.push({
+        shipId: id,
+        nodeId: tick.nodeId,
+        at: tick.at,
+        t: tick.t,
+        x: tickScreen.x,
+        y: tickScreen.y,
+      });
+    }
+  }
+
+  private tickAt(i: number): Ribbon {
+    const existing = this.tickPool[i];
+    if (existing) return existing;
+    const r = createRibbon(2, createRibbonMaterial(TICK_CORE_PX, TICK_WIDTH_PX));
+    r.mesh.name = `burn-tick:${i}`;
+    this.scene.add(r.mesh);
+    this.tickPool.push(r);
+    return r;
+  }
+
+  /** Hides the pooled ticks not used this frame. */
+  private hideTicks(): void {
+    for (let i = this.ticksUsed; i < this.tickPool.length; i++) {
+      this.tickPool[i]!.mesh.visible = false;
     }
   }
 
@@ -318,7 +457,7 @@ export class TrajectoryLayer implements MapLayer {
     const p = sl.elapsed;
     const win = elapsedWindow(seg, g, now, t);
     if (!win) {
-      p.line.visible = false;
+      hide(p);
       return 0;
     }
     samplePieceInto(this.world!.system, seg, g, frameBodyId, win[0], win[1], p.poly);
@@ -343,19 +482,29 @@ export class TrajectoryLayer implements MapLayer {
     cam: FrameCamera,
     project: boolean,
   ): void {
-    p.line.visible = n >= 2;
-    if (!p.line.visible) return;
-    const geom = p.line.geometry;
+    if (dashed || project) projectVerticesInto(cam, p.positions, n, p.screen);
+    if (dashed) screenLineDistances(p.screen, n, p.distances);
+    if (p.ribbon) {
+      updateRibbon(p.ribbon, p.positions, dashed ? p.distances : null, n, cam.width, cam.height);
+      if (!p.ribbon.mesh.visible) return;
+      const u = p.ribbon.mesh.material.uniforms;
+      u.color.value.setRGB(rgb[0], rgb[1], rgb[2], 'srgb');
+      u.opacity.value = alpha;
+      u.dashed.value = dashed ? 1 : 0;
+      return;
+    }
+    const line = p.line!;
+    line.visible = n >= 2;
+    if (!line.visible) return;
+    const geom = line.geometry;
     geom.setDrawRange(0, n);
     const pos = geom.attributes['position'];
     if (pos) pos.needsUpdate = true;
-    if (dashed || project) projectVerticesInto(cam, p.positions, n, p.screen);
     if (dashed) {
-      screenLineDistances(p.screen, n, p.distances);
       const dist = geom.attributes['lineDistance'];
       if (dist) dist.needsUpdate = true;
     }
-    const u = p.line.material.uniforms;
+    const u = line.material.uniforms;
     u.color.value.setRGB(rgb[0], rgb[1], rgb[2], 'srgb');
     u.opacity.value = alpha;
     u.dashed.value = dashed ? 1 : 0;
@@ -374,13 +523,19 @@ export class TrajectoryLayer implements MapLayer {
       color,
       rgb,
       highlight: highlightRgb(rgb),
-      segments: traj.segments.map((seg, i) => ({
-        geometry: conicGeometry(world.system, seg),
-        main: createPiece(this.scene, `trajectory:${id}:${i}`),
-        last: createPiece(this.scene, `trajectory:${id}:${i}:last`),
-        rest: createPiece(this.scene, `trajectory:${id}:${i}:rest`),
-        elapsed: createPiece(this.scene, `trajectory:${id}:${i}:elapsed`),
-      })),
+      // A burn's main and elapsed pieces are ribbons (S11-23); it has no last or rest piece.
+      segments: traj.segments.map((seg, i) => {
+        const thrust = seg.kind === 'thrust';
+        return {
+          geometry: conicGeometry(world.system, seg),
+          main: createPiece(this.scene, `trajectory:${id}:${i}`, thrust),
+          last: createPiece(this.scene, `trajectory:${id}:${i}:last`),
+          rest: createPiece(this.scene, `trajectory:${id}:${i}:rest`),
+          elapsed: createPiece(this.scene, `trajectory:${id}:${i}:elapsed`, thrust),
+        };
+      }),
+      ticks: [],
+      ticksFrame: '',
     };
     this.ships.set(id, lines);
     return lines;
@@ -402,5 +557,7 @@ export class TrajectoryLayer implements MapLayer {
 
   dispose(): void {
     for (const id of [...this.ships.keys()]) this.drop(id);
+    for (const r of this.tickPool) disposeRibbon(r);
+    this.tickPool.length = 0;
   }
 }

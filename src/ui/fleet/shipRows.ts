@@ -15,7 +15,7 @@ import type { FleetsFilter } from '../../store/useView';
 import { AUTO_UNITS, formatCountdown, formatSpeed, type UnitPrefs } from '../format';
 import { isAlive, stackMembers, stackRoot, stackStats } from '../../sim/stack';
 
-export type StatusGlyph = '⏰' | '⛽' | '✕' | '⚠' | '🔗' | '⚓';
+export type StatusGlyph = '🔥' | '⏰' | '⛽' | '✕' | '⚠' | '🔗' | '⚓';
 
 export interface ShipRowData {
   id: ShipId;
@@ -50,15 +50,23 @@ export interface FleetGroupData {
   rows: ShipRowData[];
 }
 
-/** "Moon SOI", "Earth SOI exit": the short form for a countdown (S6-5). */
+/**
+ * "Moon SOI in 3 d 4 h", "Burn in 2 h 0 min": the short form for a countdown (S6-5); "Burning,
+ * ends in 4 min" while the ship's burn runs (S11-25).
+ */
 export function nextText(world: World, e: UpcomingEvent, now: number): string {
+  if (e.kind === 'burn-end' && world.ships[e.shipId]?.burn?.nodeId === e.nodeId) {
+    return `Burning, ends in ${formatCountdown(e.t - now)}`;
+  }
   const name = (id: string | undefined) => (id && world.system.bodies[id]?.name) || '?';
   const what =
     e.kind === 'soi-enter'
       ? `${name(e.bodyId)} SOI`
-      : e.kind === 'node'
-        ? 'Node'
-        : eventLabel(world.system, e);
+      : e.kind === 'burn-start'
+        ? 'Burn'
+        : e.kind === 'burn-end'
+          ? 'Burn end'
+          : eventLabel(world.system, e);
   return `${what} in ${formatCountdown(e.t - now)}`;
 }
 
@@ -88,6 +96,7 @@ export function shipRow(
     const body = ship.anchoredTo ? world.system.bodies[ship.anchoredTo] : undefined;
     icons.push({ glyph: '⚓', title: `Anchored${body ? ` to ${body.name}` : ''}` });
   }
+  if (status.burning) icons.push({ glyph: '🔥', title: 'Burning' });
   if (status.alarmed) icons.push({ glyph: '⏰', title: 'Alarm set' });
   if (status.lowPropellant) icons.push({ glyph: '⛽', title: 'Low propellant' });
   if (status.impactPredicted) icons.push({ glyph: '✕', title: 'Impact predicted' });

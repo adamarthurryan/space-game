@@ -1,8 +1,8 @@
 # Guide to the `orbital/` layer
 
-`src/orbital/` is the pure orbital mechanics: state vectors and elements, Kepler's equation, two-body propagation, orbits on rails, reference frames, spheres of influence and passage times. It works on numbers and `Vec3`s only. It knows nothing about bodies by ID, ships or the world, which live in `sim/`. It imports only `math/`.
+`src/orbital/` is the pure orbital mechanics: state vectors and elements, Kepler's equation, two-body propagation, orbits on rails, reference frames, spheres of influence, passage times, Lambert's problem, closest approaches and the burn integrator. It works on numbers and `Vec3`s only. It knows nothing about bodies by ID, ships or the world, which live in `sim/`. It imports only `math/`.
 
-This guide describes the code as it stands after milestone 1, sprint 5b. The physics and conventions are set out in [architecture.md](../architecture.md); the code cites decisions as `S<sprint>-<n>` (S1-12 is decision 12 of `planning/sprint-1.md`).
+This guide describes the code as it stands after milestone 1, sprint 11 (it was first written after sprint 5b; `lambert.ts`, `approach.ts` and `integrate.ts` came in sprints 8, 9 and 11). The physics and conventions are set out in [architecture.md](../architecture.md); the code cites decisions as `S<sprint>-<n>` (S1-12 is decision 12 of `planning/sprint-1.md`).
 
 ## 1. Architecture
 
@@ -15,9 +15,11 @@ This guide describes the code as it stands after milestone 1, sprint 5b. The phy
 | `soi.ts` | Laplace SOI radius, closed-form time to a radius, SOI entry search |
 | `passages.ts` | Time to the next periapsis, apoapsis or node; `hasApsides` |
 | `sample.ts` | Polylines around a mean-element orbit for the map |
+| `lambert.ts` | Lambert's problem by Izzo's algorithm, multi-revolution (sprint 8) |
 | `approach.ts` | Closest approaches and rendezvous intervals between two objects, over a relative-state callback |
+| `integrate.ts` | Dormand–Prince 5(4) with dense output and event location, and quintic Hermite interpolation, for finite burns (sprint 11) |
 
-The dependencies run `kepler → elements → frames → propagate`, with `soi`, `passages` and `sample` on top. `approach` needs only the `StateVector` type and `math/roots`.
+The dependencies run `kepler → elements → frames → propagate`, with `soi`, `passages` and `sample` on top. `approach` and `integrate` need only `math/` and the `StateVector` type.
 
 ### Two kinds of orbit
 
@@ -102,6 +104,16 @@ Closest approach between two objects (S9-3, S9-4, S9-13). Everything works on a 
 
 The tests compare the minima with a Hill–Clohessy–Wiltshire reference (`hcwTestKit.ts`, test-only, shared with `game/rendezvous.done.test.ts`) in curvilinear coordinates (radius, arc along, arc across): at 1 AU and 5 AU over 20 days they agree to micrometres and milliseconds; in LEO to a few centimetres, which is HCW's own linearisation error growing by about a centimetre an orbit. The Cartesian form of HCW is off by ρ²/2R for an along-track offset, 0.3 m at 2 km in LEO, and drifts by metres an orbit, so it can't serve as the LEO reference.
 
+### `integrate.ts`
+
+The numerical integrator for finite burns (S11-8, S11-10, S11-29, S11-30, S11-50). It knows nothing of thrust or gravity: `sim/burn.ts` supplies the derivative.
+
+- **`dormandPrince(f, t0, y0, t1, events, opts)`**: Dormand–Prince 5(4) with FSAL, Hairer's DOPRI5 dense output and starting step, growth ×5 and shrink ×0.2 (safety 0.9, no growth straight after a rejection), forward only. `f(t, y, dy)` writes the derivative and allocates nothing. `opts.rtol` and `opts.atol` default to `BURN_RTOL` (1e-11) and `BURN_ATOL` (1e-6 km on position, 1e-9 km/s on velocity, for a 6-component [r, v] state); `opts.maxStep(t, y)` is re-read every step (the caller's SOI-entry bound and duration/16); more than `maxSteps` (100 000) steps, or a step below t's resolution, throws: a bug, not a game state. The result: the accepted `steps` (`IntegrateStep { t, y, dy }`, each with its own arrays, t0 and the stop included), `tEnd`, the `event` that stopped it (or null), `evaluations` and `rejected`.
+- **Events** (`IntegrateEvent { id, g, direction, notBefore? }`): g is evaluated at every accepted step end; a sign change in the event's direction is refined with Brent (`xtol` 1e-9 s) on the dense output, and the step is then **re-taken exactly to the event's time**, so the state there has the 5th-order step's accuracy. A start exactly on g = 0 is not a crossing; a `notBefore` window opening inside a step starts the bracket there. Ties go to the order of `events`.
+- **`hermite5(t0, r0, v0, a0, t1, r1, v1, a1, t, out)`**: quintic Hermite from position, velocity and acceleration at both ends; `dy` of an [r, v] state holds the acceleration, so the steps are its input. Between a burn's steps it agrees with re-integration to about 1e-7 km.
+- Deterministic: no wall clock, no randomness, a fixed sequence of operations, so a reload integrates the same numbers.
+- Tolerances: the absolute tolerance bounds the local error, so coasting a whole orbit drifts 1e-5 to 1e-3 km from `propagate` (Molniya the worst). Burns last under an hour, where this is far below what matters; don't use it for long coasts.
+
 ### `sample.ts`
 
 - `sampleMeanOrbitInto(m, t, count, out, density?)`: `count + 1` float64 points around a body's orbit at `t`, relative to the parent, starting and ending at the body. The spacing (`orbitSpacing`) is dense near the body, so the line passes through it accurately at any zoom (S2-8). `render/layers/OrbitLayer.ts` calls it every frame.
@@ -115,7 +127,8 @@ The tests in this layer are the numerical backbone of the project:
 - **solver bounds**: residuals and iteration counts of the Kepler solvers over random (M, e), and the universal solver forced onto its Brent fallback;
 - **invariants** of propagation: energy and angular momentum conserved, reversible and composable, whole periods returning to the start, 1e9 s of LEO against the mean anomaly;
 - **frames**: the obliquity, the reference plane rotations and their inverses, and the local orbital basis;
-- **passages and SOI times** against Kepler's equation, including the cases that must return `null`.
+- **passages and SOI times** against Kepler's equation, including the cases that must return `null`;
+- **the integrator** (`integrate.test.ts`): coasting against `propagate`, constant thrust in free space against the rocket equation, events (a grazing sphere found only with the step bound, the direction filter, `notBefore`), `hermite5` against re-integration within 1 m on a 30-minute burn, and determinism (`Object.is` per element).
 
 The real-system tests against JPL Horizons live in `gen/realSystem.test.ts`, because they need the data.
 
@@ -125,4 +138,4 @@ The real-system tests against JPL Horizons live in `gen/realSystem.test.ts`, bec
 
 **Code that needs a body's position every frame:** use `meanPositionInto` with a scratch vector, not `stateFromMeanElements`, which allocates and also computes the velocity.
 
-**A new orbit solver** (`orbital/lambert.ts` is planned for sprint 8 in `planning/milestone-1-sprints.md`): it belongs here as a new file. It takes `mu` and states, not body IDs.
+**A new orbit solver** (as `lambert.ts` and `integrate.ts` were): it belongs here as a new file. It takes `mu` and states, not body IDs.

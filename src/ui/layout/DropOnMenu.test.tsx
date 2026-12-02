@@ -12,10 +12,10 @@ const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInpu
 const dropOn = () => useWorld.getState().world.clock.dropOn;
 
 describe('DropOnMenu', () => {
-  it('drops to ×1 on node execution only by default', () => {
+  it('drops to ×1 on a burn’s start only by default', () => {
     render(<DropOnMenu />);
     fireEvent.click(screen.getByRole('button', { name: 'Drop to ×1 on ▾' }));
-    expect(box('Node execution').checked).toBe(true);
+    expect(box('Burn start').checked).toBe(true);
     expect(box('SOI change').checked).toBe(false);
     expect(box('Impact').checked).toBe(false);
     expect(box('All events').checked).toBe(false);

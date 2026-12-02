@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../gen/scenario';
 import { DEG } from '../../math/units';
 import { defaultParams, startOrbit, whenChoices } from './toolFields';
-import { nodeLine, readoutLines } from './toolText';
+import { burnLine, nodeLine, readoutLines } from './toolText';
 
 let w = createSandboxWorld();
 beforeEach(() => {
@@ -38,6 +38,9 @@ describe('tool fields (S7-22)', () => {
     expect(
       nodeLine({ t: 3600, dv: { prograde: 0.1, normal: 0, radial: 0 }, label: 'Burn' }, 0),
     ).toBe('Burn · in 1 h 0 min · 100.0 m/s');
+    expect(
+      burnLine({ tStart: 3500, tEnd: 3790, duration: 290, dv: 3.1414, correction: 0.0112 }, 0),
+    ).toBe('Burn in 58 min → 1 h 3 min (4 min 50 s) · 3141.4 m/s, +11.2 m/s for the finite burn');
     const lines = readoutLines(
       {
         readouts: [

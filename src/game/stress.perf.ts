@@ -6,7 +6,9 @@
  * - `advanceWorld`: median ≤ 4 ms, p95 ≤ 12 ms, max ≤ 50 ms per frame;
  * - `rebuildDerived` (a load): ≤ 1.5 s;
  * - one active-ship node edit (its trajectory and the pair with its target, as a gizmo drag):
- *   median ≤ 4 ms.
+ *   median ≤ 4 ms;
+ * - a planning tool's preview with its finite-burn correction (sprint 11, S11-20): Hohmann to the
+ *   Moon with capture, from a Starship and from a Heavy Tanker: median ≤ 50 ms.
  *
  * It prints the time per sim area (each event type's handlers, and the one-off rebuilds) and the
  * per-frame counters. Wall-clock timing is the point here, so the determinism rule is lifted.
@@ -17,13 +19,23 @@
 /* eslint-disable no-restricted-properties */
 
 import { describe, expect, it } from 'vitest';
+import { presetOrbit } from '../gen/sandboxShips';
+import { createSandboxWorld } from '../gen/scenario';
 import { createStressWorld } from '../gen/stressScenario';
 import { scheduleAllAlarms } from '../sim/alarms';
 import { emptyDerived, refreshShipDerived, type EventHandler } from '../sim/events';
 import { rebuildProximity } from '../sim/proximity';
 import { upcomingEvents } from '../sim/upcoming';
 import { advanceWorld, rebuildDerived, type World } from '../sim/world';
-import { addNode, editNode, endNodeDrag, setWarpIndex } from './actions';
+import {
+  addNode,
+  editNode,
+  endNodeDrag,
+  previewTool,
+  setTarget,
+  setWarpIndex,
+  spawnShip,
+} from './actions';
 import { simRegistry } from './saveKit';
 
 const YEAR = 365.25 * 86_400;
@@ -34,6 +46,7 @@ const BUDGET = {
   frame: { median: 4, p95: 12, max: 50 },
   rebuild: 1500,
   edit: 4,
+  toolPreview: 50,
 };
 
 interface PerfSummary {
@@ -138,6 +151,27 @@ describe('the stress scene meets the sim budgets (S10-19)', () => {
       `node drag end (all of the ship's pairs): ${end.toFixed(1)} ms`,
     );
     expect(s.median).toBeLessThanOrEqual(BUDGET.edit);
+  });
+
+  it('a Hohmann to the Moon with capture, previewed and corrected: median ≤ 50 ms', () => {
+    const cases = [
+      ['Starship', 'starship', 'leo-lunar-plane'],
+      ['Heavy Tanker', 'heavy-tanker', 'heavy-tanker'],
+    ] as const;
+    const params = { tool: 'hohmann', capture: true, periapsis: 300 } as const;
+    report.push('', header);
+    for (const [name, designId, preset] of cases) {
+      const w = createSandboxWorld();
+      const r = spawnShip(w, { designId, orbit: presetOrbit(w.system, preset, w.clock.t) });
+      if (!r.ok) throw new Error(r.error);
+      setTarget(w, r.value, { kind: 'body', id: 'moon' });
+      const first = previewTool(w, r.value, params);
+      if (!first.ok) throw new Error(first.error);
+      const runs = Array.from({ length: 20 }, () => time(() => previewTool(w, r.value, params)));
+      const s = summarise(runs);
+      report.push(row(`Hohmann, ${name}, ms`, s));
+      expect(s.median).toBeLessThanOrEqual(BUDGET.toolPreview);
+    }
   });
 
   it('2 sim years at ×10⁷: advanceWorld median ≤ 4 ms, p95 ≤ 12 ms, max ≤ 50 ms', () => {

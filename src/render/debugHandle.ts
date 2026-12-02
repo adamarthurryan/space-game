@@ -10,6 +10,8 @@ import { alarmSchedule } from '../sim/alarms';
 import { fleetShips, groupOrder } from '../sim/fleet';
 import { shipStatus } from '../sim/shipStatus';
 import { shipPointAt } from '../sim/world';
+import { burnSegment } from '../sim/trajectory';
+import { nearestOnPath } from './pathPicking';
 import { shownShips } from '../store/shown';
 import { resolveActiveShip, useView } from '../store/useView';
 import { useToolDraft } from '../store/toolDraft';
@@ -213,8 +215,8 @@ function createProbes() {
           tEnd: s.tEnd,
           endEvent: s.endEvent,
           endTargetId: s.endTargetId ?? null,
-          endNodeId: s.endNodeId ?? null,
-          dvApplied: s.dvApplied ?? null,
+          endNodeId: (s.kind === 'conic' ? s.endNodeId : s.nodeId) ?? null,
+          dvApplied: s.kind === 'thrust' ? s.dvApplied : null,
         })),
       };
     },
@@ -225,7 +227,7 @@ function createProbes() {
       if (!ship) throw new Error(`unknown ship ${id}`);
       const segs = world.derived.trajectories[id]?.segments ?? [];
       return ship.plan.map((n) => {
-        const seg = segs.find((s) => s.endNodeId === n.id);
+        const seg = burnSegment(segs, n.id);
         return { ...n, dv: { ...n.dv }, reached: !!seg, dvApplied: seg?.dvApplied ?? 0 };
       });
     },
@@ -251,6 +253,56 @@ function createProbes() {
         })),
       }));
     },
+    /**
+     * A node's burn on the map (S11-23): its window, its thrust segments with their drawn
+     * ribbons, its ticks on screen, its glyph, and how far the glyph is from the drawn burn
+     * (px; the active ship's only). Null if the node's burn isn't on its ship's trajectory.
+     */
+    burn(nodeId: string) {
+      const world = useWorld.getState().world;
+      const ship = Object.values(world.ships).find(
+        (s) => s.plan.some((n) => n.id === nodeId) || s.burn?.nodeId === nodeId,
+      );
+      if (!ship) return null;
+      const segs = world.derived.trajectories[ship.id]?.segments ?? [];
+      const first = burnSegment(segs, nodeId);
+      if (!first) return null;
+      const ribbons = sources.trajectories?.burnPieces(ship.id) ?? [];
+      const indices = segs.flatMap((s, i) =>
+        s.kind === 'thrust' && s.nodeId === nodeId ? [i] : [],
+      );
+      const node = ship.plan.find((n) => n.id === nodeId);
+      const glyph = frame().nodes.find((n) => n.nodeId === nodeId) ?? null;
+      const pieces = frame().paths.filter(
+        (p) => indices.includes(p.segmentIndex) && p.shipId === ship.id,
+      );
+      const near =
+        glyph && pieces.length ? nearestOnPath(pieces, glyph.x, glyph.y, Infinity) : null;
+      return {
+        shipId: ship.id,
+        nodeT: node?.t ?? null,
+        burnStart: first.burnStart,
+        burnEnd: first.burnEnd,
+        late: first.late ?? false,
+        segments: indices.map((i) => {
+          const s = segs[i]!;
+          const r = ribbons.find((x) => x.segmentIndex === i);
+          return {
+            index: i,
+            parentId: s.parentId,
+            tStart: s.tStart,
+            tEnd: s.tEnd,
+            endEvent: s.endEvent,
+            ribbon: r ? { visible: r.visible, dashed: r.dashed } : null,
+          };
+        }),
+        ticks: (sources.trajectories?.ticksPlaced ?? [])
+          .filter((k) => k.nodeId === nodeId)
+          .map((k) => ({ at: k.at, t: k.t, x: k.x, y: k.y })),
+        glyph: glyph ? { x: glyph.x, y: glyph.y } : null,
+        glyphToBurnPx: near ? near.distancePx : null,
+      };
+    },
     /** The gizmo: its node and each handle's screen position and axis, or null (S4-20). */
     gizmo() {
       return sources.gizmo?.() ?? null;
@@ -273,7 +325,10 @@ function createProbes() {
     elapsedVertices(id: string) {
       return sources.trajectories?.elapsedCounts.get(id) ?? [];
     },
-    /** The timeline strip: its span and box, each glyph's event and centre (S5-15), the ticks. */
+    /**
+     * The timeline strip: its span and box, each glyph's event and centre (S5-15), a burn's bar
+     * (S11-24), the ticks.
+     */
     timeline() {
       const strip = document.querySelector<HTMLElement>('[aria-label="Timeline strip"]');
       if (!strip) return null;
@@ -281,12 +336,29 @@ function createProbes() {
       const glyphs = Array.from(strip.querySelectorAll<HTMLElement>('[data-strip-glyph]')).map(
         (el) => {
           const r = el.getBoundingClientRect();
+          const centre = (e: Element | null) => {
+            if (!e) return null;
+            const b = e.getBoundingClientRect();
+            return b.left + b.width / 2;
+          };
+          // A burn drawn to scale (S11-24): its bar's edges, bookends and the node's ◆.
+          const bar =
+            el.dataset['burnBar'] === undefined
+              ? null
+              : {
+                  x0: r.left,
+                  x1: r.right,
+                  start: centre(el.querySelector('[data-bookend="start"]')),
+                  end: centre(el.querySelector('[data-bookend="end"]')),
+                  node: centre(el.querySelector('[data-node-glyph]')),
+                };
           return {
             kind: el.dataset['stripGlyph'],
             t: Number(el.dataset['t']),
             shipId: el.dataset['ship'],
             x: r.left + r.width / 2,
             y: r.top + r.height / 2,
+            bar,
           };
         },
       );
@@ -513,6 +585,8 @@ function createProbes() {
           endTargetId: x.endTargetId ?? null,
           tEnd: x.tEnd,
         })),
+        // Each node's finite burn as the panel shows it (S11-22).
+        burns: p.result.ok ? p.result.burns.map((b) => ({ ...b })) : [],
         readouts: p.result.ok ? p.result.info.readouts : [],
         warnings: p.result.ok ? p.result.info.warnings : [],
         drawnVertices: sources.draft?.vertices ?? 0,

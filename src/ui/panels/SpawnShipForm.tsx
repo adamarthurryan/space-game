@@ -124,6 +124,9 @@ export function SpawnShipForm() {
 
   function applyPreset(preset: SpawnPreset | typeof NEAR_TARGET) {
     setError(null);
+    // A preset with a design sets it too (the Heavy Tanker, S11-26).
+    const designId = SPAWN_PRESETS.find((p) => p.id === preset)?.designId;
+    if (designId) setFields((f) => ({ ...f, designId }));
     const world = useWorld.getState().world;
     let orbit: OrbitState;
     if (preset === NEAR_TARGET) {

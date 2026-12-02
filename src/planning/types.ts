@@ -5,6 +5,8 @@
  */
 
 import type { LocalDv } from '../orbital/frames';
+import type { NodeId } from '../sim/maneuver';
+import type { Segment } from '../sim/trajectory';
 
 /** A node a tool proposes: a time, a Δv in the local orbital frame, and a name for the UI. */
 export interface PlannedNode {
@@ -81,8 +83,72 @@ export interface ToolInfo {
   warnings: string[];
 }
 
-export type ToolResult =
-  { ok: true; nodes: PlannedNode[]; info: ToolInfo } | { ok: false; error: string };
+/** What the tool panel shows of each proposed node's burn (S11-22 in planning/sprint-11.md). */
+export interface PlannedBurn {
+  tStart: number;
+  tEnd: number;
+  duration: number;
+  /** km/s: |corrected Δv|, and |corrected| − |impulsive| (the finite correction). */
+  dv: number;
+  correction: number;
+}
 
-export const toolError = (error: string): ToolResult => ({ ok: false, error });
+/**
+ * What a tool promises of one of its nodes, measured on the finite path (S11-18, revised in step
+ * 5): residuals the correction drives within their tolerances by changing the node's Δv.
+ */
+export interface BurnGoal {
+  /**
+   * The residuals on the path through the node as a finite burn (the ship's plan, the tool's
+   * earlier nodes corrected, this node; not the tool's later ones), or null where they aren't
+   * defined (no encounter).
+   */
+  residual: (path: readonly Segment[], nodeId: NodeId) => readonly number[] | null;
+  /** Met when every |residual| is within its tolerance; also the residuals' scale. */
+  tol: readonly number[];
+  /** What is measured, for the refusal: "the Ap", "the encounter Pe". */
+  name: string;
+  /** The residuals' unit, for the refusal. */
+  unit: 'km' | 'km/s' | 'rad' | '';
+  /**
+   * The time the path must reach for the residuals, s; by default just past the burn's end (an
+   * orbit after the burn). An encounter or an approach needs the path up to it.
+   */
+  until?: number;
+  /**
+   * A coarser goal reached first when the finite burn loses this one (an encounter missed
+   * altogether): the aim point, the far apsis.
+   */
+  fallback?: BurnGoal;
+  /**
+   * Whether the correction may move the node's time too: where Δv alone can't reach the goal
+   * (an impulse turns the plane only about r̂, so a burn spread over an arc must move to turn it
+   * about the other axis).
+   */
+  freeTime?: boolean;
+  /**
+   * For a node at a passage of the path before it (the encounter's periapsis, the next
+   * apoapsis): its time on the path through the tool's earlier nodes, corrected; null keeps the
+   * tool's time.
+   */
+  retime?: (path: readonly Segment[]) => number | null;
+}
+
+export type ToolFailure = { ok: false; error: string };
+
+/**
+ * What a tool's own solver returns (S11-20): its nodes as impulsive burns, and per node what the
+ * finite burn must achieve (null: flown as solved, uncorrected).
+ */
+export type ToolSolution =
+  { ok: true; nodes: PlannedNode[]; info: ToolInfo; goals: (BurnGoal | null)[] } | ToolFailure;
+
+/**
+ * `runTool`'s result (S11-20): the nodes corrected for finite burns, and their burns, parallel to
+ * `nodes`.
+ */
+export type ToolResult =
+  { ok: true; nodes: PlannedNode[]; info: ToolInfo; burns: PlannedBurn[] } | ToolFailure;
+
+export const toolError = (error: string): ToolFailure => ({ ok: false, error });
 export const emptyInfo = (): ToolInfo => ({ readouts: [], warnings: [] });

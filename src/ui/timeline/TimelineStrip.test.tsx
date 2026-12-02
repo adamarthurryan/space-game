@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SMOKE_TLI } from '../../gen/lunarMission';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
-import { resetStores } from '../panels/testStores';
-import { setUpLunar } from './testLunar';
+import { presetOrbit } from '../../gen/sandboxShips';
+import { resetStores, runUntilBurning } from '../panels/testStores';
+import { burnStartOf, setUpLunar } from './testLunar';
 import { TimelineStrip } from './TimelineStrip';
 
 beforeEach(resetStores);
@@ -22,14 +22,17 @@ describe('TimelineStrip', () => {
   });
 
   it("shows the active ship's node and Moon SOI entry, in time order", () => {
-    setUpLunar();
+    const { shipId, nodeId } = setUpLunar();
     render(<TimelineStrip />);
     const g = glyphs();
     expect(g.map((e) => e.dataset['stripGlyph'])).toEqual(
-      expect.arrayContaining(['node', 'soi-enter']),
+      expect.arrayContaining(['burn-start', 'soi-enter']),
     );
-    expect(g[0]!.dataset['stripGlyph']).toBe('node');
-    expect(Number(g[0]!.dataset['t'])).toBe(SMOKE_TLI.dt);
+    // One item per burn (S11-24): the TLI's 4-min burn an hour ahead is too small for a bar.
+    expect(g.filter((e) => e.dataset['stripGlyph'] === 'burn-end')).toEqual([]);
+    expect(g[0]!.dataset['burnBar']).toBeUndefined();
+    expect(g[0]!.dataset['stripGlyph']).toBe('burn-start');
+    expect(Number(g[0]!.dataset['t'])).toBe(burnStartOf(shipId, nodeId));
     const lefts = g.map((e) => parseFloat(e.style.left));
     expect([...lefts].sort((a, b) => a - b)).toEqual(lefts);
   });
@@ -112,6 +115,70 @@ describe('TimelineStrip', () => {
     const beyond = screen.getByTestId('beyond-prediction');
     const horizon = screen.getByTitle('End of prediction');
     expect(beyond.style.left).toBe(horizon.style.left);
+  });
+});
+
+describe('TimelineStrip burns (S11-24)', () => {
+  /** A Heavy Tanker (S11-26) flown, with a 3 km/s burn soon and a small one 30 days ahead. */
+  function tanker() {
+    const s = useWorld.getState();
+    const r = s.spawnShip({
+      designId: 'heavy-tanker',
+      orbit: presetOrbit(s.world.system, 'heavy-tanker', 0),
+    });
+    if (!r.ok) throw new Error(r.error);
+    const add = (t: number, dv: number) => {
+      const n = useWorld
+        .getState()
+        .addNode(r.value, { t, dv: { prograde: dv, normal: 0, radial: 0 } });
+      if (!n.ok) throw new Error(n.error);
+      return n.value;
+    };
+    const near = add(900, 3);
+    const far = add(30 * 86_400, 0.01);
+    act(() => useView.getState().activate(r.value));
+    return { shipId: r.value, near, far };
+  }
+  const burns = () => glyphs().filter((e) => e.dataset['stripGlyph']?.startsWith('burn-'));
+
+  it('a near burn is a bar with both bookends and the ◆; a far one the single ◆', () => {
+    const { shipId, near } = tanker();
+    render(<TimelineStrip />);
+    const [bar, far] = burns();
+    expect(burns()).toHaveLength(2);
+    expect(bar!.dataset['burnBar']).toBe('');
+    expect(bar!.querySelector('[data-bookend="start"]')!.textContent).toBe('▸');
+    expect(bar!.querySelector('[data-bookend="end"]')!.textContent).toBe('◂');
+    expect(bar!.querySelector('[data-node-glyph]')!.textContent).toBe('◆');
+    const seg = burnStartOf(shipId, near);
+    expect(Number(bar!.dataset['t'])).toBe(seg);
+    expect(parseFloat(bar!.style.width)).toBeGreaterThanOrEqual(36);
+    expect(far!.dataset['burnBar']).toBeUndefined();
+    expect(far!.textContent).toBe('◆');
+  });
+
+  it("clicking a burn selects its node and previews the node's time", () => {
+    const { shipId, near } = tanker();
+    render(<TimelineStrip />);
+    fireEvent.click(burns()[0]!);
+    expect(useView.getState().selected).toEqual({ kind: 'node', shipId, id: near });
+    expect(preview()).toEqual({ t: 900, sticky: true });
+  });
+
+  it('a running burn is clipped at now: no start bookend', () => {
+    const { shipId } = tanker();
+    act(() => {
+      runUntilBurning(shipId);
+      // A minute into the burn (the clock stops at its start).
+      useWorld.getState().world.clock.t += 60;
+    });
+    render(<TimelineStrip />);
+    const [bar] = burns();
+    expect(bar!.dataset['stripGlyph']).toBe('burn-end');
+    expect(bar!.style.left).toBe('0px');
+    expect(bar!.querySelector('[data-bookend="start"]')).toBeNull();
+    expect(bar!.querySelector('[data-bookend="end"]')).not.toBeNull();
+    expect(burns()).toHaveLength(2);
   });
 });
 

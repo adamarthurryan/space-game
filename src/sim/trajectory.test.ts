@@ -10,6 +10,7 @@ import {
   HORIZON_CAP,
   MAX_SEGMENTS,
   MIN_SEGMENT_S,
+  segmentStart,
   segmentStateAt,
   transitionState,
   type Segment,
@@ -76,7 +77,8 @@ function worldEnd(sys: BodySystem, seg: Segment) {
 }
 function worldStart(sys: BodySystem, seg: Segment) {
   const b = bodyWorldState(sys, seg.parentId, seg.tStart);
-  return { r: add(seg.r0, b.r), v: add(seg.v0, b.v) };
+  const s = segmentStart(seg);
+  return { r: add(s.r, b.r), v: add(s.v, b.v) };
 }
 
 describe('computeTrajectory', () => {
@@ -130,8 +132,9 @@ describe('computeTrajectory', () => {
     const moon = bodyLocalState(sys, 'moon', s0!.tEnd).r;
     expect(rel(norm(sub(end, moon)), getBody(sys, 'moon').soiRadius!)).toBeLessThan(1e-9);
     expect(s1!.parentId).toBe('moon');
-    expect(dot(s1!.r0, s1!.v0)).toBeLessThan(0);
-    const e = norm(s1!.v0) ** 2 / 2 - 4902.8 / norm(s1!.r0);
+    const s = segmentStart(s1!);
+    expect(dot(s.r, s.v)).toBeLessThan(0);
+    const e = norm(s.v) ** 2 / 2 - 4902.8 / norm(s.r);
     expect(e).toBeGreaterThan(0);
     expect(['soi-exit', 'impact']).toContain(s1!.endEvent);
     if (s1!.endEvent === 'soi-exit') expect(s1!.endTargetId).toBe('planet');

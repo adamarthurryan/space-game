@@ -166,14 +166,15 @@ async function run(page, check) {
   // 4. Intercept at time to the Moon from LEO.
   const lunar = await flyNew(page, 'leo-lunar-plane', 'moon');
   const ipanel = await openTool(page, 'Intercept at time');
+  let ilast = null;
   const idraft = await until(async () => {
-    const d = await probe(page, 'toolDraft');
-    return d?.nodes.length ? d : null;
+    ilast = await probe(page, 'toolDraft');
+    return ilast?.nodes.length ? ilast : null;
   }, 10_000);
   const pe = idraft?.readouts.find((r) => r.key === 'Encounter Pe')?.value;
   check(
     !!idraft && idraft.nodes.length === 2 && pe > 250 && pe < 350,
-    `4. Intercept at time to the Moon: ${idraft?.nodes.map((n) => n.label).join(', ')}, encounter Pe ${pe?.toFixed(0)} km`,
+    `4. Intercept at time to the Moon: ${idraft?.nodes.map((n) => n.label).join(', ')}, encounter Pe ${pe?.toFixed(0)} km${idraft ? '' : ` (${ilast?.error ?? 'no draft'})`}`,
   );
   await ipanel.getByRole('button', { name: 'Apply' }).click();
   check((await planLength(page, lunar)) === 2, '4. Apply adds both nodes');

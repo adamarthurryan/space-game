@@ -142,16 +142,23 @@ describe('trajectory geometry in a preview (S5-10, S5-16)', () => {
     expect(elapsedWindow(segs[0]!, g0, 0, 0)).toBeNull();
     // Inside segment 0, under a revolution: from now.
     expect(elapsedWindow(segs[0]!, g0, 0, 1000)).toEqual([0, 1000]);
-    // Past segment 0 (the node): the last revolution before the node.
+    // Past segment 0 (to the burn's start): the last revolution before the burn.
     const P = g0.kind === 'elliptic' ? g0.period : NaN;
+    const tBurn = segs[0]!.tEnd;
+    expect(segs[1]!.kind).toBe('thrust');
     const win = elapsedWindow(segs[0]!, g0, 0, SMOKE_TLI.dt + 5000)!;
-    expect(win[1]).toBe(SMOKE_TLI.dt);
-    expect(win[0]).toBeCloseTo(Math.max(0, SMOKE_TLI.dt - P), 9);
-    // A segment wholly flown in the preview, and the one containing t, split there.
-    const g1 = conicGeometry(w.system, segs[1]!);
-    const t = segs[1]!.tStart + 1000;
-    expect(elapsedWindow(segs[1]!, g1, 0, t)).toEqual([segs[1]!.tStart, t]);
-    expect(elapsedWindow(segs[2]!, conicGeometry(w.system, segs[2]!), 0, t)).toBeNull();
+    expect(win[1]).toBe(tBurn);
+    expect(win[0]).toBeCloseTo(Math.max(0, tBurn - P), 9);
+    // The burn, wholly flown; a segment containing t, split there, and none after it.
+    const tb = segs[1]!;
+    expect(elapsedWindow(tb, conicGeometry(w.system, tb), 0, tb.tEnd + 1)).toEqual([
+      tb.tStart,
+      tb.tEnd,
+    ]);
+    const g2 = conicGeometry(w.system, segs[2]!);
+    const t = segs[2]!.tStart + 1000;
+    expect(elapsedWindow(segs[2]!, g2, 0, t)).toEqual([segs[2]!.tStart, t]);
+    expect(elapsedWindow(segs[3]!, conicGeometry(w.system, segs[3]!), 0, t)).toBeNull();
     // Nothing before now.
     expect(elapsedWindow(segs[0]!, g0, SMOKE_TLI.dt, SMOKE_TLI.dt + 10)).toBeNull();
   });

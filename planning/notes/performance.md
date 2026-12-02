@@ -144,3 +144,21 @@ What would come next if the budgets tighten:
 - the trajectory layer's per-frame re-sampling;
 - the Fleets tab's per-commit cost (about 10 ms in dev React at ×10⁷, where the world version changes every frame);
 - the `proximity-horizon` re-searches of target pairs (about 1.3 ms each), for example a longer block for pairs far out of range.
+
+## Finite burns (sprint 11, step 8)
+
+Every node is now a finite burn, integrated through gravity and mass loss (`orbital/integrate.ts`). The stress scene's own nodes are small (under 60 m/s, a few seconds of Starship), so its last 4 free Earth orbiters became Heavy Tankers with one burn of 1–2.5 km/s each (10–20 minutes, `STRESS_TANKERS`), and `npm run perf` gained a planning-tool benchmark: Hohmann to the Moon with capture, previewed and corrected for its finite burns (S11-20), from a Starship (200 km) and a Heavy Tanker (2 200 km), budget 50 ms median. The sim budgets, `npm run perf` on one machine and day (the sprint 10 column is from the closing review, on another day):
+
+| | Budget | Sprint 10 close | Sprint 11, scene as before | Sprint 11, with the tankers |
+| --- | --- | --- | --- | --- |
+| `advanceWorld` median | ≤ 4 ms | 2.5–2.6 ms | 1.98 ms | 1.79–1.93 ms |
+| `advanceWorld` p95 | ≤ 12 ms | 5.6–6.2 ms | 4.42 ms | 4.18–4.38 ms |
+| `advanceWorld` max | ≤ 50 ms | 22–26 ms | 14.8 ms | 14.9–15.6 ms |
+| `rebuildDerived` (a load) | ≤ 1.5 s | 62–73 ms | 55–64 ms | 53–73 ms |
+| node edit (drag), median | ≤ 4 ms | 1.40–1.46 ms | 1.21 ms | 1.25–1.41 ms |
+| `burn-start` / `burn-end` handlers: count, median | — | (`node`: 0.55–0.70 ms mean) | 92, 0.61 / 0.45 ms | 96, 0.50–0.69 / 0.37–0.49 ms |
+| Hohmann preview, Starship / Tanker, median | ≤ 50 ms | — | — | 11.2–12.3 / 10.8–13.1 ms |
+
+Burns cost the sim little: a chemical burn is 20–60 integrator steps, and execution reuses the integrated end state. The tankers' four long burns add 4 burn events each way and leave the frame numbers within the run-to-run spread. A tool's preview with its correction is a fifth of its budget.
+
+Browser report (`perf.mjs`, with the tankers, 20 s at ×10⁷): 218 frames; `frame` median / p95 / max 13.2 / 22.2 / 39.9 ms; `clock` 0.8 / 5.9; `layers` 5.4 / 9.8 (the trajectory layer 4.7 / 9.0, ribbons included); `labels` 1.4 / 5.1; `render` 3.4 / 5.7; React sidebar 8.6 / 26.6 ms a commit (dev). Against sprint 10's 12.4–13.7 / 23.9–26.5 / 34–35 the frame is unchanged; the worker decision (S10-21) stands.

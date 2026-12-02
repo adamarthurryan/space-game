@@ -18,7 +18,10 @@ const system = buildBodySystem(2_451_545, [
 
 const ev = (
   shipId: string,
-  type: Exclude<SimEvent['type'], 'node' | 'alarm' | 'dock' | 'proximity-horizon'> = 'soi-change',
+  type: Exclude<
+    SimEvent['type'],
+    'burn-start' | 'burn-end' | 'alarm' | 'dock' | 'proximity-horizon'
+  > = 'soi-change',
 ): SimEvent => ({
   type,
   shipId,

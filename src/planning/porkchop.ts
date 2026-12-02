@@ -19,7 +19,7 @@ import { lambertInto } from '../orbital/lambert';
 import { bodyStateIn, changeFrame, type BodyId, type BodySystem } from '../sim/body';
 import { MIN_NODE_LEAD } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
-import { segmentStateAt, type Segment } from '../sim/trajectory';
+import { segmentStart, segmentStateAt, type Segment } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { defaultArrivalAltitude } from './aim';
 import { unit } from './burn';
@@ -386,7 +386,7 @@ export function nextWindows(
     let dep = Math.abs(hm.dv1);
     if (h.which.kind === 'ejection') {
       const pb = world.system.bodies[h.seg.parentId]!;
-      const rp = norm(h.seg.r0);
+      const rp = norm(segmentStart(h.seg).r);
       dep = ejection(pb.mu, rp, Math.abs(hm.dv1), pb.soiRadius ?? Infinity).dv;
     }
     out.push({ tDep: win.tDep, tof: win.tof, dv: dep + Math.abs(hm.dv2) });

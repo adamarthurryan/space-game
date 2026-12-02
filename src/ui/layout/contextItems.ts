@@ -79,7 +79,9 @@ export const ALARM_LEADS: readonly [string, number][] = [
 /** The trigger Set alarm makes for an event (S6-20), for the Custom… form. */
 export function eventTrigger(e: UpcomingEvent): AlarmTrigger {
   switch (e.kind) {
-    case 'node':
+    // A node's alarm leads its burn's start (S11-17).
+    case 'burn-start':
+    case 'burn-end':
       return { kind: 'plan-item', itemId: e.nodeId ?? '' };
     case 'soi-exit':
       return { kind: 'event-type', type: 'soi-exit', targetId: e.parentId, once: true };
@@ -128,13 +130,23 @@ function eventItems(e: UpcomingEvent, d: ContextDeps): ContextItem[] {
   const preview: ContextItem = { label: 'Preview', run: () => d.view.startPreview(e.t, true) };
   if (passed) preview.disabled = passed;
   const warp: ContextItem = {
-    label: e.kind === 'node' ? 'Warp to node' : 'Warp to',
+    label: e.kind === 'burn-start' ? 'Warp to burn start' : 'Warp to',
     run: () => errorOf(d.acts.warpToEvent(e)),
   };
   if (!e.enabled) warp.disabled = 'The node is disabled';
   else if (warpStopTime(e) < now + MIN_WARP_TO) {
     warp.disabled =
-      e.kind === 'node' ? 'The node is less than a minute away' : 'The event has passed';
+      e.kind === 'burn-start' ? 'The burn starts in less than a minute' : 'The event has passed';
+  }
+  // A running burn's end: it can be stopped now (S11-14).
+  const ship = d.world.ships[e.shipId];
+  if (e.kind === 'burn-end' && ship?.burn && ship.burn.nodeId === e.nodeId) {
+    return [
+      alarm,
+      preview,
+      warp,
+      { label: 'Stop burn', run: () => errorOf(d.acts.stopBurn(e.shipId)) },
+    ];
   }
   return [alarm, preview, warp];
 }
@@ -160,9 +172,11 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
     case 'strip-time':
       return stripTimeItems(target.t, d);
     case 'node': {
-      const e = upcomingEvents(world, target.shipId).events.find(
-        (x) => x.kind === 'node' && x.nodeId === target.id,
-      );
+      // The burn's start, or the end of a running burn (S11-24).
+      const events = upcomingEvents(world, target.shipId).events;
+      const e =
+        events.find((x) => x.kind === 'burn-start' && x.nodeId === target.id) ??
+        events.find((x) => x.kind === 'burn-end' && x.nodeId === target.id);
       if (e) return eventItems(e, d);
       return [{ label: 'Set alarm', disabled: 'The node is not reached' }];
     }

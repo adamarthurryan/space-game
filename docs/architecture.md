@@ -49,11 +49,11 @@ src/
   orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
               approach.ts, integrate.ts
   sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
-              trajectory.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, stack.ts, alarms.ts,
+              trajectory.ts, burn.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, stack.ts, alarms.ts,
               environment/ (radiation.ts, solar.ts), world.ts
   planning/   types.ts, path.ts, context.ts, burn.ts, basic.ts, plane.ts, hohmann.ts, transfer.ts,
               ejection.ts, aim.ts, lambertTransfer.ts, biElliptic.ts, porkchop.ts, tools.ts,
-              rendezvous.ts, lowThrust.ts
+              rendezvous.ts, finite.ts, lowThrust.ts
   knowledge/  detection.ts, orbitDetermination.ts, assay.ts, display.ts
   economy/    stockpile.ts, facility.ts, rates.ts, construction.ts, crew.ts, routes.ts
   game/       actions.ts, save.ts (and saveKit.ts, test support), progression.ts, scenario.ts, rules.ts
@@ -64,7 +64,7 @@ src/
   store/      useWorld.ts, useView.ts, viewHint.ts, mapFilters.ts, shown.ts, toolDraft.ts, orbitKeys.ts, jobs.ts,
               jobProtocol.ts, jobTable.ts, jobWorker.ts, porkchop.ts, saveDb.ts, saves.ts, settings.ts
   render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
-              precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts,
+              precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts, thrustRibbon.ts, burnTicks.ts,
               trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
               soiRings.ts, ringObject.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
               bodyStyle.ts, shipStyle.ts, bodyOrientation.ts, bodyTextures.ts, planetRings.ts,
@@ -152,7 +152,7 @@ interface Engine extends ModuleBase {
 }
 ```
 
-Whether an engine's burns are treated as impulsive, as a finite burn or as a thrust arc is not stored: it follows from the burn duration, which depends on thrust and the ship's mass. Whether a drive needs external power follows from its `power` field.
+Every maneuver node is flown as a finite burn at the ship's full combined thrust (decision 443), so a burn's duration follows from thrust, Isp and the ship's mass; nothing about it is stored on the engine. Thrust arcs for low-thrust engines (milestone 3) are a separate plan item. Whether a drive needs external power follows from its `power` field.
 
 Example entry in `modules/engines.ts`:
 
@@ -232,7 +232,7 @@ export const engines = [
   - power and heat balance;
   - shielding factor.
 - **Targets** (`sim/target.ts`; decisions 224–231): `Ship.target: { kind: 'body' | 'ship'; id } | null` is sim state, saved with the world, set only for the active ship from the UI. `targetRelative(world, shipId, t)` gives distance, relative velocity and range rate in the frame of the common ancestor of the two parents, never from heliocentric magnitudes; a ship target is placed from its trajectory, so the values hold in a preview. A ship's destruction clears every target naming it.
-- **Stacks** (`sim/stack.ts`; decisions S9-11 to S9-15): docked ships form a stack that propagates as one object with summed mass, **flown by the ship that docked**: its plan, engines and tanks fly the stack, at the stack's total mass. Stacks are **flat**: `Ship.dockedTo` names the stack's **root** (`null` for the root itself) and `dockOrder` the order the members joined in. Members have status `'docked'`: no trajectory, no plan, no events; they are drawn and placed at their root. `ShipStatus` is `'coasting' | 'docked' | 'anchored' | 'destroyed'`, and code asks `isFlying` (coasting: has a trajectory, can plan) or `isAlive` (not destroyed) rather than comparing statuses.
+- **Stacks** (`sim/stack.ts`; decisions S9-11 to S9-15): docked ships form a stack that propagates as one object with summed mass, **flown by the ship that docked**: its plan, engines and tanks fly the stack, at the stack's total mass. Stacks are **flat**: `Ship.dockedTo` names the stack's **root** (`null` for the root itself) and `dockOrder` the order the members joined in. Members have status `'docked'`: no trajectory, no plan, no events; they are drawn and placed at their root. `ShipStatus` is `'coasting' | 'docked' | 'anchored' | 'destroyed'`, and code asks `isFlying` (coasting: has a trajectory, can plan) or `isAlive` (not destroyed) rather than comparing statuses. A flying root may be **burning** (`isBurning`: its current segment is a thrust segment, `ship.burn` set); docking, undocking and arming wait for either side's burn to end (decision 456).
   - **Docking** A with B (`dock`): B's whole stack (B's root, if B is a member) joins A's, after A's members. A's orbit becomes the **mass-weighted** state of the two stacks at the docking time (momentum is conserved), A's later nodes are kept and its trajectory is recomputed at the stack's mass; members' plans and their plan-item alarms are deleted, and a target now in A's own stack is cleared.
   - **Mass and Δv** (`stackStats`): the total mass is the members' summed wet mass; engines, Isp, mixture and usable propellant are the root's; Δv and acceleration are at the total mass. `planBudget`, `budgetAt` and `burnPropellant` take the rest of the stack's mass (`stackExtraMass`).
   - **Undocking** (`undock`, active ship only in the UI) adds **no impulse**: every ship involved gets the stack's state exactly, so they fly the same path and stay in rendezvous until one burns; the undocking ship targets the root it left (the new root, when it was the root), S10-30. A member leaves with an empty plan; a root leaves with its plan and the first-docked member roots the rest.
@@ -245,7 +245,7 @@ export const engines = [
 A trajectory is an ordered list of segments. Every segment has a `kind` discriminant, and every consumer switches on it exhaustively (with a `never` check), so adding a segment kind makes the compiler list every place that must handle it.
 
 ```ts
-type Segment = ConicSegment; // milestone 3 adds ThrustSegment
+type Segment = ConicSegment | ThrustSegment;
 
 interface ConicSegment {
   // coasting, analytic
@@ -255,56 +255,65 @@ interface ConicSegment {
   v0: Vec3; // state at tStart, in the parent frame
   tStart: number;
   tEnd: number;
-  endEvent: 'soi-exit' | 'soi-enter' | 'impact' | 'horizon' | 'maneuver';
+  endEvent: 'soi-exit' | 'soi-enter' | 'impact' | 'horizon' | 'thrust-start';
   endTargetId?: BodyId; // the body entered, exited to, or impacted
-  endNodeId?: NodeId; // the node executed at the end ('maneuver')
-  dvApplied?: number; // km/s applied there; less than the node's when over budget
-  dvVector?: Vec3; // the Δv applied there, world axes
+  endNodeId?: NodeId; // the node whose burn starts at the end ('thrust-start')
+}
+
+interface ThrustSegment {
+  // engine on, numerically integrated: one piece of a burn in one frame
+  kind: 'thrust';
+  parentId: BodyId;
+  tStart: number;
+  tEnd: number;
+  endEvent: 'thrust-end' | 'soi-exit' | 'soi-enter' | 'impact';
+  endTargetId?: BodyId;
+  nodeId: NodeId;
+  burnStart: number; // the whole burn, across its segments
+  burnEnd: number;
+  dir: Vec3; // unit thrust direction, world axes
+  thrust: number; // N
+  m0: number; // kg at this segment's tStart
+  mdot: number; // kg/s
+  dvApplied: number; // km/s, the whole burn's Δv
+  ref?: { parentId: BodyId; r: Vec3; v: Vec3 }; // the reference state at node.t; first segment only
+  late?: boolean; // the burn started late; first segment only
+  samples: Float64Array; // [t, rx, ry, rz, vx, vy, vz, ax, ay, az] per integrator step
 }
 ```
 
-A conic segment stores its starting state vector, because universal-variable propagation works from it directly and stays robust for hyperbolic and near-parabolic orbits. Orbital elements (Pe, Ap, inclination, …) are derived from it for display.
+A conic segment stores its starting state vector, because universal-variable propagation works from it directly and stays robust for hyperbolic and near-parabolic orbits. Orbital elements (Pe, Ap, inclination, …) are derived from it for display. `segmentStateAt` evaluates either kind; `segmentStart` gives a segment's first state, and `isConic` / `isThrust` narrow.
 
 **Coasting propagation** (`sim/trajectory.ts`, decisions 97, 98):
 
 1. Universal-variable Kepler propagation, which handles elliptic, parabolic and hyperbolic orbits in one formulation.
-2. Find the earliest of these events: the next enabled node (or, in milestone 3, arc), impact (`|r| = radius + atmosphere height`, inbound) and SOI exit (`|r| = soiRadius`, outbound), both solved in closed form from the conic (`orbital/soi.ts`, `timeToRadius`), and SOI entry into a major child body whose radial band overlaps the ship's. Entry is found by **conservative advancement** on `f(t) = |r_ship − r_child| − R_soi`, stepping `f / v_rel,max` (never less than `R_soi / (100·v_rel,max)`), then Brent on the first sign change, so an entry can't be stepped over (a graze shallower than about 1% of the SOI may be missed). Ties go to a node, then impact, then exit, then entry. A segment that starts on an SOI boundary never ends less than 1 s later, except one that starts on its parent's SOI radius moving outward (a node tied with the exit), which exits at once.
-3. At the event: transform the state to the new frame, apply the Δv in the local orbital frame of the pre-burn state (prograde `v̂`, normal `ĥ`, radial out `v̂ × ĥ`), or start a thrust segment.
-4. Stop after **5 segments** or at the **10-year horizon** from the trajectory's start. Segments that end at a node don't count, so five patches are computed after the last node; a node past the end is **not reached**, and is neither drawn nor executed (decision 116).
+2. Find the earliest of these events: the start of the next enabled node's burn (or, in milestone 3, arc), impact (`|r| = radius + atmosphere height`, inbound) and SOI exit (`|r| = soiRadius`, outbound), both solved in closed form from the conic (`orbital/soi.ts`, `timeToRadius`), and SOI entry into a major child body whose radial band overlaps the ship's. Entry is found by **conservative advancement** on `f(t) = |r_ship − r_child| − R_soi`, stepping `f / v_rel,max` (never less than `R_soi / (100·v_rel,max)`), then Brent on the first sign change, so an entry can't be stepped over (a graze shallower than about 1% of the SOI may be missed). Ties go to a burn's start, then impact, then exit, then entry. A segment that starts on an SOI boundary never ends less than 1 s later, except one that starts on its parent's SOI radius moving outward (a burn tied with the exit), which exits at once.
+3. At the event: transform the state to the new frame, or start the burn's thrust segments.
+4. Stop after **5 segments** or at the **10-year horizon** from the trajectory's start. Neither `'thrust-start'` conics nor thrust segments count, so five patches are computed after the last burn; a node past the end is **not reached**, and is neither drawn nor executed (decision 116).
 
-The trajectory spends the ship's Δv node by node: every engine fires together at the combined Isp, so Δv adds up, and a node that asks for more than is left gets what's left, in its own direction (decision 117). Its segment records the magnitude and vector applied, and execution applies exactly that vector, so the executed orbit is the predicted one (decision 118).
+**Burns** (`sim/burn.ts`, decisions 443–453). Every enabled node is flown as a finite burn of all the ship's engines at full thrust; there is no impulsive execution (decision 443, open question 13).
 
-A ship's `orbit` is the state at the start of its **current** segment: it is re-based at every SOI event, at every node it executes and at the horizon, so the current segment is always segment 0, and up to five patches are always computed ahead (decision 96).
+- **Duration and timing:** the trajectory spends the ship's Δv node by node: every engine fires together at the combined Isp, so Δv adds up, and a node that asks for more than is left gets what's left, in its own direction (decision 117). The burn delivering that Δv lasts `D = m·(1 − e^(−Δv/ve))/ṁ` from the flying mass `m` (the stack's) after the earlier burns, with `ve = Isp·g0` and `ṁ = ΣF/ve`, so the propellant and Δv spent are the impulsive node's. It is placed so that **half its Δv has been delivered at the node's time** (`burnWindow`; decision 444): `tStart = node.t − t½` with `t½ = D/(1 + e^(−Δv/2ve))`, about D/2 for a short burn.
+- **Steering:** fixed in inertial space (decision 445). The direction is the node's Δv in the local orbital frame (prograde `v̂`, normal `ĥ`, radial out `v̂ × ĥ`) of the **reference state**: the coasting state at `node.t`, propagated without thrust from the conic in which the burn starts. It is fixed in world axes, so unchanged across an SOI boundary (decision 54). Burns that track the local frame are milestone 3's.
+- **Integration** (`orbital/integrate.ts`, decision 450): two-body gravity plus thrust, with the mass falling linearly at full thrust, `a = −μr/|r|³ + F·û/m(t)`, by Dormand–Prince 5(4) with dense output, relative tolerance 1e-11 and absolute 1e-6 km and 1e-9 km/s. Impact, SOI exit and SOI entry into each reachable major child are event functions, checked at every accepted step and refined with Brent; the step is capped so an entry can't be stepped over (decision 451). After an SOI change the burn continues in a new thrust segment in the next frame, with the same direction and mass law. Each accepted step's `t, r, v, a` is kept, at least 16 intervals a segment, and `segmentStateAt` interpolates them by quintic Hermite (`hermite5`, within 1 m of re-integration). Deterministic: no wall clock, a fixed order of operations.
+- **Late starts:** `computeTrajectory` never fails. The rules refuse overlapping burns and burns in the past (decision 455), but a docking can lengthen a burn afterwards: a burn that would start before the previous one's end, or before the trajectory's start, starts late at the later of those, keeps its duration, and is flagged `late` (decision 453).
+- **The running burn:** at ignition the burn's numbers (window, direction, thrust, `ṁ`, `m0`, Δv, and the root's propellant and mixture) are frozen as `ship.burn: ActiveBurn | null` (saved). A trajectory that starts inside it (after an SOI change in the burn, a load, a re-base) continues from these numbers, never from the plan, so its end can't move once the engines are lit (decision 448). A ship whose current segment is a thrust segment is **burning** (`isBurning`); its `status` is still `'coasting'`.
+- **Mass after each burn** is re-summed from the stock the burn leaves (`Propulsion.stock`, decision 489), exactly as execution will, so later burns are predicted number for number.
+- **Planning only:** `computeTrajectory`'s `impulsive` option applies the listed nodes as an instant Δv at `node.t` (a zero-length thrust segment with the states before and after). Only `planning/` sets it, for the tools' own solutions (decision 462).
 
-**Thrust segments** (milestone 3):
+Execution (decisions 118, 457) flies exactly these numbers: `burn-start` freezes `ship.burn` and re-bases the orbit at the burn's start, `burn-end` re-bases on the integrated end state and sets the propellant from the ignition stock less `ṁ·D`, so the executed orbit is the predicted one.
 
-```ts
-interface ThrustSegment {
-  // engine on, numerically integrated
-  kind: 'thrust';
-  parentId: BodyId;
-  samples: Float64Array; // [t, x, y, z, vx, vy, vz, m] per integrator step
-  tStart: number;
-  tEnd: number;
-  endEvent: 'thrust-end' | 'soi-exit' | 'soi-enter' | 'propellant-out' | 'impact';
-}
-```
-
-- Two-body gravity, plus thrust, plus the change in mass. Integrated with Dormand–Prince RK45 (`orbital/integrate.ts`).
-- The SOI radius is checked at every step, and the crossing is refined with root finding.
-- `F = throttle × F_max(power available)`. Solar-electric `F_max` scales with the solar flux, ∝ 1/r². `mdot = F / (Isp·g0)`.
-- Coasting segments then also end at `'thrust-start'`.
+A ship's `orbit` is the state at the start of its **current** segment: it is re-based at every SOI event, at the start and end of every burn and at the horizon, so the current segment is always segment 0, and up to five patches are always computed ahead (decision 96). During a burn, `orbit` and `propellant` are both at `orbit.t` (decision 478).
 
 **Plan representations:**
 
 ```ts
 interface ManeuverNode {
-  // impulsive (planning abstraction); stored on its ship as `ship.plan`, sorted by t
+  // a burn; stored on its ship as `ship.plan`, sorted by t
   id: NodeId; // `node-<n>`, unique across ships
-  t: number;
+  t: number; // when half the burn's Δv has been delivered
   enabled: boolean;
-  dv: { prograde: number; normal: number; radial: number }; // km/s, local orbital frame
-  execution: 'impulsive' | 'finite'; // 'finite' (milestone 3) = burn centred on t
+  dv: { prograde: number; normal: number; radial: number }; // km/s, the burn's Δv, local orbital frame of the reference state
 }
 
 interface ThrustArc {
@@ -320,9 +329,9 @@ interface ThrustArc {
 }
 ```
 
-A node with `execution: 'finite'` is converted to a thrust segment of the same Δv when the trajectory is computed. The burn duration of a node (from thrust and mass) is always shown, and a node whose burn is long compared with the orbit period is flagged.
+A node *is* its burn: it has no impulsive notion and no `execution` field (decision 461). Its start, end and duration are shown, and a burn long compared with the orbit period is flagged. `planBudget` gives each node's burn window, whether it started late and whether it is running. Thrust arcs (milestone 3) will reuse thrust segments with steering modes, a throttle and power-limited thrust: `F = throttle × F_max(power available)`, with solar-electric `F_max` ∝ 1/r².
 
-**Caching:** each trajectory carries a key of its inputs: the ship's status and orbit, its enabled nodes and the Δv available, with numbers written exactly. A ship whose key is unchanged isn't recomputed, and the last 4 trajectories of each ship are kept by key in `world.derived` (not saved), so undoing an edit is a cache hit (decision 121). Only the active ship's plan can be edited, so interactive recomputation only ever affects one ship, and a gizmo drag applies at most one edit per animation frame. While a handle is being dragged, thrust arcs (milestone 3) are integrated with a coarser tolerance; the full-accuracy result replaces it when the drag ends.
+**Caching:** each trajectory carries a key of its inputs: the ship's status and orbit, its enabled nodes, the Δv available, the propulsion (flying mass, total thrust, combined Isp and the propellant stock) and the running burn, with numbers written exactly. A ship whose key is unchanged isn't recomputed, and the last 4 trajectories of each ship are kept by key in `world.derived` (not saved), so undoing an edit is a cache hit (decisions 121, 454). Only the active ship's plan can be edited, so interactive recomputation only ever affects one ship, and a gizmo drag applies at most one edit per animation frame. An edit's trial trajectory (for the burn rules) goes through the same cache, so the refresh after it is a hit (decision 482). A chemical burn costs well under a millisecond to integrate, so drags need no coarse preview; thrust arcs (milestone 3) may.
 
 ## Closest approach and docking detection
 
@@ -334,15 +343,16 @@ A node with `execution: 'finite'` is converted to a thrust segment of the same �
 
 ## Planning tools
 
-Each tool in `planning/` is a pure function `(world, shipId, params) → ToolResult` (decisions 234–241): `{ ok: true; nodes: PlannedNode[]; info }` or `{ ok: false; error }`. A `PlannedNode` is `{ t, dv, label }`, an ordinary node without an ID, which `game/actions.ts` assigns when it adds it (the world's sequence isn't the tool's to advance); `info` holds readouts and warnings. All tools go through one exhaustive `runTool(world, shipId, params)` (`planning/tools.ts`), switching on `params.tool`.
+Each tool in `planning/` is a pure function `(world, shipId, params) → ToolResult` (decisions 234–241): `{ ok: true; nodes: PlannedNode[]; info; burns }` or `{ ok: false; error }`. A `PlannedNode` is `{ t, dv, label }`, an ordinary node without an ID, which `game/actions.ts` assigns when it adds it (the world's sequence isn't the tool's to advance); `info` holds readouts and warnings, and `burns` each node's burn start, end, duration, Δv and finite correction (decision 464). All tools go through one `runTool(world, shipId, params)` (`planning/tools.ts`), which calls the exhaustive `solveTool` (switching on `params.tool`) and then corrects the result for finite burns.
 
-- **Where a tool starts:** on the path after the plan, from the last enabled, reached node (or now), as "Add node ▾" does, so tools chain (`planning/path.ts`). A burn time is resolved on that path, so a burn after an SOI change is computed around the new parent.
-- **Burns** are computed as Δv vectors in the pre-burn state's parent frame and converted to the node's local orbital frame with the same basis execution uses, so the executed burn is the computed one (`planning/burn.ts`). Inclination, LAN, AN and DN are against the parent's equator (the ecliptic for the Sun).
+- **Where a tool starts:** on the path after the plan, from the end of the last enabled, reached burn (or now; decision 475), as "Add node ▾" does, so tools chain (`planning/path.ts`). A burn time is resolved on that path, so a burn after an SOI change is computed around the new parent.
+- **Burns** are computed as Δv vectors in the pre-burn state's parent frame and converted to the node's local orbital frame with the basis the burn is steered by (the reference state's, decision 445), so the burn points where it was computed (`planning/burn.ts`). Inclination, LAN, AN and DN are against the parent's equator (the ecliptic for the Sun).
 - **The tools so far:** Change Pe and Change Ap (a burn along the velocity, solved with Brent), Circularise, Change inclination and Change LAN (`basic.ts`), Match planes with target (`plane.ts`), Hohmann to target (`hohmann.ts` for the math, `transfer.ts` for the tool): a window search on the target's phase at arrival, for a target orbiting the ship's parent, or by ejection from a parking orbit to a target orbiting the parent's parent, refined on the patched-conic path, with an optional capture node; Intercept at time and the porkchop planner (`lambertTransfer.ts`, `porkchop.ts`), Bi-elliptic (`biElliptic.ts`) and Return from moon (`transfer.ts`). The Rendezvous tools (`rendezvous.ts`, S9-16 to S9-19) need a ship or minor-body target around the plan start's body: Match velocity at closest approach (one node cancelling the relative velocity at the approach, or a lead before it), Fine-tune closest approach (a correction bringing the approach to a chosen distance: a Lambert first guess, then Newton on the miss vector at the re-searched approach) and Intercept target (a 48 × 32 same-SOI porkchop grid computed in process, arcs through the parent masked, golden-section refinement, then the Lambert transfer with an optional velocity match).
 - **Lambert transfers** (decisions S8-4 to S8-10): the arc (`orbital/lambert.ts`, Izzo's algorithm) runs from the ship, or for an ejection from its parent body, to an **aim point** at the arrival: the target itself for a ship or a minor body, or for a body with an SOI an offset by the impact parameter giving the chosen arrival periapsis, on the side that makes the arrival prograde. An ejection burn sits at the departure hyperbola's periapsis on the parking orbit (`ejection.ts`), refused when v∞ is too far out of its plane. The burn is then corrected on the patched-conic path by Newton's method on its three components: first to the aim point, then to the B-vector of the arrival hyperbola at SOI entry. With capture, the arrival circularises at the encounter's periapsis, or matches the target's velocity. Hohmann to target aims for an arrival periapsis the same way, by a secant on its burn.
 - **The porkchop grid** is plain data (`porkchopSpec`: the body system, the mover and target as bodies or path segments, the parking orbit, the axes), computed by rows in the job worker; a cell's value is the Δv the ship would spend (the departure or ejection burn, in closed form, plus the capture or velocity match). Picking a cell runs the refined Lambert transfer as the tool's draft.
-- **Rules:** tools don't check game rules such as target knowledge. `game/actions.ts` does, in `previewTool` (the result plus the rule checks, without changing the world) and `applyTool` (reruns the tool against the current world and adds its nodes, all or none).
-- **Drafts:** while a tool's panel is open, its parameters are view state (`useView.toolDraft`); `store/toolDraft.ts` computes the draft's nodes and the ship's trajectory through them, never writing to the world, and the map draws it. It is recomputed when the parameters or the trajectory change, and at most four times a second while only the clock moves.
+- **Finite burns** (decisions 460–463, 493–503). The tools' algorithms are impulsive: `solveTool` returns a `ToolSolution`, the nodes as instant burns (flown with `computeTrajectory`'s `impulsive` option in `pathWith`) and, per node, a **`BurnGoal`**: what the tool promises, as residuals measured on the **finite** path with the tool's own tolerances (Change Pe/Ap and Bi-elliptic an apsis; Circularise and captures the eccentricity vector; plane changes the orbit normal; Hohmann, Intercept, the porkchop's cell and Return from moon the encounter periapsis, B-vector, far apsis or aim point; Match velocity the relative velocity at the burn's end; Fine-tune the approach distance). `planning/finite.ts` `correctPlannedNodes` then corrects the nodes in time order, each on the path with the earlier ones corrected: a node placed at a passage of the tool's own path moves to that passage first (`passageRetime`), a goal lost on the uncorrected burn is reached through a coarser `fallback`, and `correctBurn` runs Newton on the node's Δv (and its time, for plane goals only) from the impulsive solution, with a finite-difference Jacobian, minimum-norm steps and a trust region. The corrected nodes are ordinary burns, with no trace of the correction. A correction that doesn't converge, or needs more Δv than is left, makes the tool refuse ("This burn is too long for the tool to correct (the Ap is 12 km off)"). A tool's `{ after }` time means its first **burn** starts then (decision 463). Correction costs a few dozen short integrations a node, about 10–20 ms for a Hohmann to the Moon with capture, so it runs live in the draft; the porkchop grid stays impulsive and only the picked cell is corrected.
+- **Rules:** tools don't check game rules such as target knowledge. `game/actions.ts` does, in `previewTool` (the result plus the rule checks, without changing the world) and `applyTool` (reruns the tool against the current world and adds its corrected nodes, all or none), with the burn rules (decision 455) on the proposed burns.
+- **Drafts:** while a tool's panel is open, its parameters are view state (`useView.toolDraft`); `store/toolDraft.ts` computes the draft's corrected nodes and the ship's finite trajectory through them, never writing to the world, and the map draws it from its first burn's start. It is recomputed when the parameters or the trajectory change, and at most four times a second while only the clock moves.
 
 Supporting math lives in `orbital/` and `planning/`: Hohmann and phase-angle calculations, the bi-elliptic transfer and the Lambert solver (Izzo's algorithm) now, Edelbaum estimates later.
 
@@ -393,12 +403,12 @@ Ship and station stockpiles, facilities, crew and construction are advanced in *
 
 ## Clock and event queue
 
-- `clock` holds `t`, the warp step, `resumeWarpIndex` (the warp Space returns to from ×1) and `dropOn` (which event types drop the warp to ×1: node execution by default, SOI changes and impacts on request; decision 120, S10-2). There is **no pause in the sim** (S10-1): the clock always runs at a warp step, ×1 … ×10⁷. The only true pause is the **game menu**, which is app state (`useView.menu`): the clock stage skips `advanceWorld` while it is open, and the 0.25 s frame cap absorbs the wall time on resume. Each frame, `advanceWorld` (`sim/world.ts`) aims for `t + min(dt_wall, 0.25 s) × warp`; while the next event in the **priority queue** is due by then, it sets `t` to the event's time exactly and dispatches it. Handlers may queue events, which run in the same frame if due. At most 256 events run per frame; past that, `t` stays at the last one and time runs slower rather than skipping events (decision 99). Economy steps run for the sim time that passes.
-- Each ship has **at most one pending ship event**: the end of its current segment (`node`, `soi-change`, `impact` or `trajectory-horizon`). An event carries the trajectory version it was queued for, and a handler ignores a stale one (decisions 99, 100). **Alarm events** (`alarm`) are queued beside them, one per alarm and covered ship (see [Alarms](#alarms)). **Proximity events** (S9-7): one `dock` event per armed ship, at its docking time, carrying the pair's version (a stale one is ignored), and one `proximity-horizon` event at the earliest end of a pair's search span (see [Closest approach and docking detection](#closest-approach-and-docking-detection)). A rendezvous start is not a queue event: it reaches the player through `sim/upcoming.ts` and alarms.
-- The queue orders events by time, then by a **rank**, then by a **tie key**, then by insertion (`math/pqueue.ts`): alarm events have rank −1, so an alarm at the same time as its event runs first (decision 198); ship events rank 0; proximity events rank 1, so a docking at the same time as a node runs on the post-burn state. The tie key (S10-12: `ship:<seq>`, `alarm:<alarmSeq>:<shipSeq>`, `dock:<shipSeq>`, `horizon`, numbers zero-padded) fixes the order of equal times and ranks by the world, not by the history of pushes, so a queue rebuilt after a load runs in the same order.
+- `clock` holds `t`, the warp step, `resumeWarpIndex` (the warp Space returns to from ×1) and `dropOn` (which event types drop the warp to ×1: a burn's start by default, SOI changes and impacts on request; decisions 120, 458). There is **no pause in the sim** (S10-1): the clock always runs at a warp step, ×1 … ×10⁷. The only true pause is the **game menu**, which is app state (`useView.menu`): the clock stage skips `advanceWorld` while it is open, and the 0.25 s frame cap absorbs the wall time on resume. Each frame, `advanceWorld` (`sim/world.ts`) aims for `t + min(dt_wall, 0.25 s) × warp`; while the next event in the **priority queue** is due by then, it sets `t` to the event's time exactly and dispatches it. Handlers may queue events, which run in the same frame if due. At most 256 events run per frame; past that, `t` stays at the last one and time runs slower rather than skipping events (decision 99). Economy steps run for the sim time that passes.
+- Each ship has **at most one pending ship event**: the end of its current segment (`burn-start` at a `'thrust-start'` conic's end, `burn-end` at a `'thrust-end'` thrust segment's, `soi-change`, `impact` or `trajectory-horizon`; decision 457). `burn-start` freezes the running burn (`ship.burn`) and re-bases the orbit at its start; `burn-end` sets the propellant, removes the node and its alarms, clears the burn and re-bases on the integrated end state; an SOI change or impact inside a burn sets the propellant to that time. **Stop burn** (decision 456) ends a running burn at now the same way. An event carries the trajectory version it was queued for, and a handler ignores a stale one (decisions 99, 100). **Alarm events** (`alarm`) are queued beside them, one per alarm and covered ship (see [Alarms](#alarms)). **Proximity events** (S9-7): one `dock` event per armed ship, at its docking time, carrying the pair's version (a stale one is ignored), and one `proximity-horizon` event at the earliest end of a pair's search span (see [Closest approach and docking detection](#closest-approach-and-docking-detection)). A rendezvous start is not a queue event: it reaches the player through `sim/upcoming.ts` and alarms.
+- The queue orders events by time, then by a **rank**, then by a **tie key**, then by insertion (`math/pqueue.ts`): alarm events have rank −1, so an alarm at the same time as its event runs first (decision 198); ship events rank 0; proximity events rank 1, so a docking at the same time as a burn's event runs after it; an armed docking inside either side's burn moves to the burn's end (decision 480). The tie key (S10-12: `ship:<seq>`, `alarm:<alarmSeq>:<shipSeq>`, `dock:<shipSeq>`, `horizon`, numbers zero-padded) fixes the order of equal times and ranks by the world, not by the history of pushes, so a queue rebuilt after a load runs in the same order.
 - **Derived data:** the trajectories and the event queue live in `world.derived`, and `rebuildDerived(world)` recomputes them from the ships. Saves strip `derived` and rebuild it, so the queue is never saved (decision 101).
 - Event sources:
-  - plans: nodes, the start and end of arcs;
+  - plans: the start and end of burns, and of arcs;
   - trajectories: SOI changes, impact, and from the proximity search, armed dockings and the search's span ends;
   - the economy: stockpile limits, construction completion, ecosystem and population thresholds;
   - knowledge: survey results;
@@ -406,9 +416,9 @@ Ship and station stockpiles, facilities, crew and construction are advanced in *
   - alarms, and scenario events.
 - Handlers are registered by event type in an `EventRegistry` object passed to `advanceWorld` (`sim/events.ts`), so the queue doesn't import higher layers and no module-level state is shared. The store creates the registry with the ship handlers.
 - At each event, the handler decides whether to **drop to ×1** or continue (S10-2). A handler that acts on an event of a type ticked in `dropOn`, or any firing alarm, asks to drop; `advanceWorld` then sets the warp to ×1 (`dropToX1`, which remembers the warp it dropped from in `resumeWarpIndex` and cancels a warp-to), with `t` at that event's time exactly, and handles nothing more that frame, so nothing runs on at the old rate (decision 199). `AdvanceResult.dropped` says why: `'event'`, `'alarm'`, `'arrival'` or null. **Space** (and the timeline's ×1 button) drops to ×1 from above it, and at ×1 returns to `resumeWarpIndex`, or ×10 if there is none (`toggleX1`, S10-4).
-- **Warp-to** (decisions 138–140): `clock.warpTo` (`{ t, kind, shipId, label }`) caps each frame's target at its stop, at an eased rate `clamp((stop − t) / 0.1 s, ×100, ×10⁷)`, so the clock slows into the stop over about a second. Events on the way are handled as usual; reaching the stop clears the warp-to and drops to ×1 exactly there (S10-2), so Warp to node arrives a minute before the node and the node runs a minute later unless the player warps; a Drop to ×1 on event, an alarm, the ×1 toggle or a warp change cancels it. "Warp to node" stops 60 s before a node; "warp to next event" stops there for a node, and exactly at any other event, just after it is handled. `sim/upcoming.ts` lists a ship's upcoming events from its trajectory, for the timeline and for warp-to.
+- **Warp-to** (decisions 138–140): `clock.warpTo` (`{ t, kind, shipId, label }`) caps each frame's target at its stop, at an eased rate `clamp((stop − t) / 0.1 s, ×100, ×10⁷)`, so the clock slows into the stop over about a second. Events on the way are handled as usual; reaching the stop clears the warp-to and drops to ×1 exactly there (S10-2), so Warp to node arrives a minute before the burn's start and the burn starts a minute later unless the player warps; a Drop to ×1 on event, an alarm, the ×1 toggle or a warp change cancels it. "Warp to node" stops 60 s before the burn's start (at its end, for a running burn); "warp to next event" stops there for a burn, and exactly at any other event, just after it is handled (decision 458). `sim/upcoming.ts` lists a ship's upcoming events from its trajectory, for the timeline and for warp-to.
 - There are **no automatic warp drops** at events (decision 136): the event-driven clock already stops at every event exactly. Drop to ×1 on, alarms and warp-to arrivals are the only automatic stops, and each drops the warp to ×1.
-- Physical state changes only at events: plan execution, docking, undocking, construction completion. **Preview time** is view state only (`useView.preview`). Rendering reads `viewTime`; the sim only advances `t`.
+- Physical state changes only at events: the start and end of burns (and Stop burn), docking, undocking, construction completion. **Preview time** is view state only (`useView.preview`). Rendering reads `viewTime`; the sim only advances `t`.
 
 ## Alarms
 
@@ -421,7 +431,7 @@ interface Alarm {
   scope: { kind: 'ship'; shipId: ShipId } | { kind: 'fleet'; fleetId: FleetId } | { kind: 'global' };
   // (station scope arrives with stations)
   trigger:
-    | { kind: 'plan-item'; itemId: NodeId } // ship scope; an arc's start in milestone 3
+    | { kind: 'plan-item'; itemId: NodeId } // ship scope; leads the burn's start; an arc's start in milestone 3
     | { kind: 'event-type'; type: AlarmEventType; targetId?: BodyId; withRef?: ProxRef; once?: boolean }
     | { kind: 'time'; t: number }; // global scope
   leadTime: number; // seconds before the event
@@ -430,7 +440,8 @@ interface Alarm {
   isDefault?: boolean;
 }
 type AlarmEventType =
-  | 'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact'
+  | 'node' // a burn's start (decision 459)
+  | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact'
   | 'approach' | 'rendezvous' | 'dock'; // sprint 9 (S9-8)
 ```
 
@@ -478,7 +489,7 @@ type AlarmEventType =
   - Kepler textbook cases, Earth→Mars Hohmann Δv, Lambert test cases;
   - planet positions at a reference epoch;
   - closest-approach accuracy at docking scale;
-  - integrator energy drift, and low-thrust spirals against Edelbaum estimates.
+  - the burn integrator against Kepler while coasting, the rocket equation in free space, Hermite interpolation against re-integration (1 m), and determinism; finite burns flown to the predicted orbit (`game/finiteBurns.done.test.ts`); later, low-thrust spirals against Edelbaum estimates.
 - **Content tests:** ID uniqueness, module-ID cross-references, value sanity (see [Content files](#content-files)).
 - **Economy tests:** conservation of mass; results stable as the step size is reduced.
 - **Save tests:** a saved and reloaded world gives the same trajectories and event times, and the same future (`game/reload.done.test.ts`); the saved shape matches the recorded schema for `SAVE_VERSION`.

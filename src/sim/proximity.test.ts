@@ -30,6 +30,7 @@ import { createShip, type OrbitState, type ShipId } from './ship';
 import { setTarget } from './target';
 import { MU_PLANET, syntheticSystem } from './testSystem';
 import { addShip, createWorld, rebuildDerived, refreshShip, type World } from './world';
+import { burnSegment, segmentStart } from './trajectory';
 
 const R = 7000;
 const N = Math.sqrt(MU_PLANET / R ** 3);
@@ -218,10 +219,12 @@ describe('approach lists and rendezvous', () => {
     aim(w, 'ship-2', 'ship-1');
     const pair = pairOf(w, ship('ship-1'), ship('ship-2'))!;
     expect(pair.rendezvous[0]!.tStart).toBe(0);
-    // 10 m/s apart after the burn: out of rendezvous at once (the speed test).
-    expect(pair.rendezvous[0]!.tEnd).toBeCloseTo(2000, 6);
-    expect(rendezvousAt(w, ship('ship-1'), ship('ship-2'), 1999)).not.toBeNull();
-    expect(rendezvousAt(w, ship('ship-1'), ship('ship-2'), 2001)).toBeNull();
+    // 10 m/s apart after the burn: out of rendezvous during it (the speed test).
+    const burn = burnSegment(w.derived.trajectories['ship-2']!.segments, 'node-1')!;
+    expect(pair.rendezvous[0]!.tEnd).toBeGreaterThan(burn.burnStart);
+    expect(pair.rendezvous[0]!.tEnd).toBeLessThan(burn.burnEnd);
+    expect(rendezvousAt(w, ship('ship-1'), ship('ship-2'), burn.burnStart - 1)).not.toBeNull();
+    expect(rendezvousAt(w, ship('ship-1'), ship('ship-2'), burn.burnEnd + 1)).toBeNull();
     expect(RENDEZVOUS_SPEED).toBeLessThan(0.01);
   });
 });
@@ -335,8 +338,8 @@ describe('the span and the proximity-horizon event (S9-5, S9-7)', () => {
     // The direct search over the whole window.
     const s1 = w.derived.trajectories['ship-1']!.segments[0]!;
     const s2 = w.derived.trajectories['ship-2']!.segments[0]!;
-    const a = { r: s1.r0, v: s1.v0 };
-    const b = { r: s2.r0, v: s2.v0 };
+    const a = segmentStart(s1);
+    const b = segmentStart(s2);
     const rel: RelativeStateFn = (t, out) => {
       const x = propagate(MU_PLANET, a, t);
       const y = propagate(MU_PLANET, b, t);

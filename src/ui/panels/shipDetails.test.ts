@@ -5,7 +5,10 @@ import { presetOrbit } from '../../gen/sandboxShips';
 import { createSandboxWorld } from '../../gen/scenario';
 import { DEG } from '../../math/units';
 import { getBody } from '../../sim/body';
+import { massAt, propellantAt } from '../../sim/burn';
+import { burnSegment } from '../../sim/trajectory';
 import { eventLabel, shipDetails } from './shipDetails';
+import { runUntilBurning } from './testStores';
 
 describe('shipDetails', () => {
   it("gives Kestrel's design, propellant and orbit", () => {
@@ -87,5 +90,52 @@ describe('shipDetails at a preview time (S7-9)', () => {
     if (!r.ok) throw new Error(r.error);
     const hit = w.derived.trajectories[r.value]!.segments.at(-1)!.tEnd;
     expect(shipDetails(w, r.value, hit + 10).impactedBy?.bodyName).toBe('Earth');
+  });
+});
+
+describe('shipDetails during a burn (S11-25)', () => {
+  /** The TLI ship, and its burn's first thrust segment. */
+  function tli() {
+    const w = createSandboxWorld();
+    const r = spawnShip(w, {
+      designId: 'starship',
+      orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
+    });
+    if (!r.ok) throw new Error(r.error);
+    const n = addNode(w, r.value, {
+      t: SMOKE_TLI.dt,
+      dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 },
+    });
+    if (!n.ok) throw new Error(n.error);
+    const seg = burnSegment(w.derived.trajectories[r.value]!.segments, n.value)!;
+    return { w, id: r.value, seg };
+  }
+  const total = (d: ReturnType<typeof shipDetails>) => d.propellant.reduce((a, p) => a + p.mass, 0);
+
+  it('lists the burn at its start and its end, with its node and duration', () => {
+    const { w, id } = tli();
+    expect(shipDetails(w, id, 0).events.slice(0, 2).map(eventLabel)).toEqual([
+      'Burn start · node 1 · 4 min · 3.14 km/s',
+      'Burn end · node 1',
+    ]);
+  });
+
+  it('in preview, the propellant falls linearly through the burn', () => {
+    const { w, id, seg } = tli();
+    const before = total(shipDetails(w, id, seg.burnStart));
+    const t = seg.burnStart + 100;
+    expect(before - total(shipDetails(w, id, t))).toBeCloseTo(seg.mdot * 100, 3);
+    expect(shipDetails(w, id, t).stats.wetMass).toBeCloseTo(massAt(seg, t), 3);
+  });
+
+  it('live, the mass and propellant come from the running burn', () => {
+    const { w, id, seg } = tli();
+    runUntilBurning(id, w);
+    w.clock.t += 60;
+    const d = shipDetails(w, id, w.clock.t);
+    expect(d.stats.wetMass).toBeCloseTo(massAt(seg, w.clock.t), 3);
+    expect(d.propellant.map((p) => p.mass)).toEqual(
+      Object.values(propellantAt(w.ships[id]!.burn!, w.clock.t)),
+    );
   });
 });

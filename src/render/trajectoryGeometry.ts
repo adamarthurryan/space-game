@@ -11,10 +11,22 @@
 
 import { TWO_PI } from '../math/units';
 import { cross, dot, norm, normalize, vec3, type Vec3 } from '../math/vec3';
-import { elementsFromState, conicKind, type ConicKind } from '../orbital/elements';
+import {
+  elementsFromState,
+  conicKind,
+  type ConicKind,
+  type StateVector,
+} from '../orbital/elements';
 import { solveKeplerElliptic, solveKeplerHyperbolic } from '../orbital/kepler';
 import { bodyStateIn, getBody, type BodyId, type BodySystem } from '../sim/body';
-import { assertNever, type Segment } from '../sim/trajectory';
+import { SAMPLE_STRIDE } from '../sim/burn';
+import {
+  assertNever,
+  segmentStart,
+  segmentStateAt,
+  type Segment,
+  type ThrustSegment,
+} from '../sim/trajectory';
 
 /** Points per drawn piece of a segment (S3-17). */
 export const SEGMENT_POINTS = 128;
@@ -40,67 +52,73 @@ export interface ConicGeometry {
   tPeri: number;
 }
 
-/** The closed-form conic of a segment (in its parent's frame). */
+/**
+ * The closed-form conic of a segment (in its parent's frame); for a thrust segment, the
+ * osculating conic at its start (the burn itself is drawn from its samples).
+ */
 export function conicGeometry(sys: BodySystem, seg: Segment): ConicGeometry {
   switch (seg.kind) {
-    case 'conic': {
-      const mu = getBody(sys, seg.parentId).mu;
-      const s = { r: seg.r0, v: seg.v0 };
-      const el = elementsFromState(mu, s);
-      const kind = conicKind(el.e);
-      const h = normalize(cross(seg.r0, seg.v0));
-      // e-vector = ((v² − μ/r) r − (r·v) v) / μ; for a circle, periapsis is the start point.
-      const r = norm(seg.r0);
-      const v2 = dot(seg.v0, seg.v0);
-      const rv = dot(seg.r0, seg.v0);
-      const ev = vec3(
-        ((v2 - mu / r) * seg.r0.x - rv * seg.v0.x) / mu,
-        ((v2 - mu / r) * seg.r0.y - rv * seg.v0.y) / mu,
-        ((v2 - mu / r) * seg.r0.z - rv * seg.v0.z) / mu,
-      );
-      const e = norm(ev);
-      const P = e > 1e-10 ? normalize(ev) : normalize(seg.r0);
-      const Q = cross(h, P);
-      const nu0 = Math.atan2(dot(seg.r0, Q), dot(seg.r0, P));
-      const p = el.p;
-      let a: number;
-      let n: number;
-      let M0: number;
-      if (kind === 'parabolic') {
-        a = Infinity;
-        n = 2 * Math.sqrt(mu / (p * p * p));
-        const D = Math.tan(nu0 / 2);
-        M0 = D + (D * D * D) / 3;
-      } else if (kind === 'elliptic') {
-        a = p / (1 - e * e);
-        n = Math.sqrt(mu / (a * a * a));
-        const E =
-          2 *
-          Math.atan2(Math.sqrt(1 - e) * Math.sin(nu0 / 2), Math.sqrt(1 + e) * Math.cos(nu0 / 2));
-        M0 = E - e * Math.sin(E);
-        if (M0 < 0) M0 += TWO_PI;
-      } else {
-        a = p / (e * e - 1);
-        n = Math.sqrt(mu / (a * a * a));
-        const H = 2 * Math.atanh(Math.sqrt((e - 1) / (e + 1)) * Math.tan(nu0 / 2));
-        M0 = e * Math.sinh(H) - H;
-      }
-      return {
-        kind,
-        mu,
-        e,
-        p,
-        a,
-        n,
-        period: kind === 'elliptic' ? TWO_PI / n : Infinity,
-        P,
-        Q,
-        tPeri: seg.tStart - M0 / n,
-      };
-    }
+    case 'conic':
+    case 'thrust':
+      return geometryFrom(getBody(sys, seg.parentId).mu, segmentStart(seg), seg.tStart);
     default:
-      return assertNever(seg.kind);
+      return assertNever(seg);
   }
+}
+
+function geometryFrom(mu: number, s: StateVector, tStart: number): ConicGeometry {
+  const r0 = s.r;
+  const v0 = s.v;
+  const el = elementsFromState(mu, s);
+  const kind = conicKind(el.e);
+  const h = normalize(cross(r0, v0));
+  // e-vector = ((v² − μ/r) r − (r·v) v) / μ; for a circle, periapsis is the start point.
+  const r = norm(r0);
+  const v2 = dot(v0, v0);
+  const rv = dot(r0, v0);
+  const ev = vec3(
+    ((v2 - mu / r) * r0.x - rv * v0.x) / mu,
+    ((v2 - mu / r) * r0.y - rv * v0.y) / mu,
+    ((v2 - mu / r) * r0.z - rv * v0.z) / mu,
+  );
+  const e = norm(ev);
+  const P = e > 1e-10 ? normalize(ev) : normalize(r0);
+  const Q = cross(h, P);
+  const nu0 = Math.atan2(dot(r0, Q), dot(r0, P));
+  const p = el.p;
+  let a: number;
+  let n: number;
+  let M0: number;
+  if (kind === 'parabolic') {
+    a = Infinity;
+    n = 2 * Math.sqrt(mu / (p * p * p));
+    const D = Math.tan(nu0 / 2);
+    M0 = D + (D * D * D) / 3;
+  } else if (kind === 'elliptic') {
+    a = p / (1 - e * e);
+    n = Math.sqrt(mu / (a * a * a));
+    const E =
+      2 * Math.atan2(Math.sqrt(1 - e) * Math.sin(nu0 / 2), Math.sqrt(1 + e) * Math.cos(nu0 / 2));
+    M0 = E - e * Math.sin(E);
+    if (M0 < 0) M0 += TWO_PI;
+  } else {
+    a = p / (e * e - 1);
+    n = Math.sqrt(mu / (a * a * a));
+    const H = 2 * Math.atanh(Math.sqrt((e - 1) / (e + 1)) * Math.tan(nu0 / 2));
+    M0 = e * Math.sinh(H) - H;
+  }
+  return {
+    kind,
+    mu,
+    e,
+    p,
+    a,
+    n,
+    period: kind === 'elliptic' ? TWO_PI / n : Infinity,
+    P,
+    Q,
+    tPeri: tStart - M0 / n,
+  };
 }
 
 /** The anomaly (E, H or D) at time t. Elliptic E keeps whole revolutions. */
@@ -183,6 +201,7 @@ export function createPolyline(): SegmentPolyline {
 }
 
 const scratch = vec3(0, 0, 0);
+const scratchState: StateVector = { r: vec3(0, 0, 0), v: vec3(0, 0, 0) };
 
 /**
  * Samples the segment's conic from time tFrom to tTo (both within the segment) into `out`, in
@@ -197,6 +216,7 @@ export function samplePieceInto(
   tTo: number,
   out: SegmentPolyline,
 ): SegmentPolyline {
+  if (seg.kind === 'thrust') return sampleThrustInto(sys, seg, frameBodyId, tFrom, tTo, out);
   const x0 = anomalyAt(g, tFrom);
   let x1 = anomalyAt(g, tTo);
   // A whole revolution: the anomaly comes back to its start, one turn on.
@@ -224,6 +244,66 @@ export function samplePieceInto(
 }
 
 /**
+ * A burn's piece from tFrom to tTo (S11-23), through its samples: the integrator's accepted
+ * steps inside the window, each interval split evenly so the piece has at most SEGMENT_POINTS
+ * steps, the points between samples from the quintic Hermite (S11-10). A burn with more steps
+ * than that in the window is sampled evenly in time.
+ */
+function sampleThrustInto(
+  sys: BodySystem,
+  seg: ThrustSegment,
+  frameBodyId: BodyId,
+  tFrom: number,
+  tTo: number,
+  out: SegmentPolyline,
+): SegmentPolyline {
+  const sameFrame = frameBodyId === seg.parentId;
+  const s = seg.samples;
+  const rows = s.length / SAMPLE_STRIDE;
+  // The sample times strictly inside the window.
+  let first = 0;
+  while (first < rows && !(s[first * SAMPLE_STRIDE]! > tFrom)) first++;
+  let last = rows - 1;
+  while (last >= first && !(s[last * SAMPLE_STRIDE]! < tTo)) last--;
+  const inside = Math.max(0, last - first + 1);
+  const intervals = inside + 1;
+  const even = intervals > SEGMENT_POINTS || !(tTo > tFrom);
+  const sub = even ? 0 : Math.floor(SEGMENT_POINTS / intervals);
+  let n = 0;
+  const put = (t: number) => {
+    const r = segmentStateAt(sys, seg, t, scratchState).r;
+    let { x, y, z } = r;
+    if (!sameFrame) {
+      const off = bodyStateIn(sys, seg.parentId, frameBodyId, t).r;
+      x += off.x;
+      y += off.y;
+      z += off.z;
+    }
+    out.points[3 * n] = x;
+    out.points[3 * n + 1] = y;
+    out.points[3 * n + 2] = z;
+    out.times[n] = t;
+    n++;
+  };
+  if (even) {
+    for (let k = 0; k <= SEGMENT_POINTS; k++) {
+      put(k === SEGMENT_POINTS ? tTo : tFrom + ((tTo - tFrom) * k) / SEGMENT_POINTS);
+    }
+  } else {
+    let t0 = tFrom;
+    put(t0);
+    for (let i = 0; i < intervals; i++) {
+      const t1 = i < inside ? s[(first + i) * SAMPLE_STRIDE]! : tTo;
+      for (let k = 1; k <= sub; k++) put(k === sub ? t1 : t0 + ((t1 - t0) * k) / sub);
+      t0 = t1;
+    }
+  }
+  out.count = n;
+  out.closedLoop = false;
+  return out;
+}
+
+/**
  * The first drawn piece of a segment from tFrom (S3-17): to its end for an open conic, or for
  * one revolution at most for an ellipse.
  */
@@ -236,7 +316,8 @@ export function sampleSegmentInto(
   g: ConicGeometry = conicGeometry(sys, seg),
 ): SegmentPolyline {
   const from = Math.max(tFrom, seg.tStart);
-  const to = g.kind === 'elliptic' ? Math.min(seg.tEnd, from + g.period) : seg.tEnd;
+  const to =
+    g.kind === 'elliptic' && seg.kind === 'conic' ? Math.min(seg.tEnd, from + g.period) : seg.tEnd;
   samplePieceInto(sys, seg, g, frameBodyId, from, to, out);
   out.builtAt = tFrom;
   return out;
@@ -254,7 +335,7 @@ export function lastRevolutionWindow(
   frameBodyId: BodyId,
   tFrom: number,
 ): [number, number] | null {
-  if (g.kind !== 'elliptic' || seg.endEvent === 'horizon') return null;
+  if (g.kind !== 'elliptic' || seg.kind !== 'conic' || seg.endEvent === 'horizon') return null;
   const from = Math.max(tFrom, seg.tStart);
   if (seg.tEnd - from <= g.period) return null;
   if (frameBodyId === seg.parentId) {
@@ -301,11 +382,11 @@ export function writeTrajectoryVertices(
 }
 
 /**
- * The index of the first segment after `t` that ends at a node: every later segment is the
- * planned path, drawn dashed (S4-11). Infinity if no node is reached.
+ * The index of the first segment after `t` that ends at a burn's start: every later segment is
+ * the planned path, drawn dashed (S4-11). Infinity if no node is reached.
  */
 export function firstNodeSegment(segments: readonly Segment[], t: number): number {
-  const i = segments.findIndex((s) => s.endEvent === 'maneuver' && s.tEnd > t);
+  const i = segments.findIndex((s) => s.endEvent === 'thrust-start' && s.tEnd > t);
   return i < 0 ? Infinity : i;
 }
 
@@ -318,7 +399,7 @@ export function currentOrbitRestWindow(
   g: ConicGeometry,
   tFrom: number,
 ): [number, number] | null {
-  if (g.kind !== 'elliptic' || seg.endEvent !== 'maneuver') return null;
+  if (g.kind !== 'elliptic' || seg.endEvent !== 'thrust-start') return null;
   const end = Math.max(tFrom, seg.tStart) + g.period;
   return seg.tEnd < end ? [seg.tEnd, end] : null;
 }
@@ -337,7 +418,7 @@ export function elapsedWindow(
   const from = Math.max(now, seg.tStart);
   const to = Math.min(t, seg.tEnd);
   if (!(to > from)) return null;
-  return [g.kind === 'elliptic' ? Math.max(from, to - g.period) : from, to];
+  return [g.kind === 'elliptic' && seg.kind === 'conic' ? Math.max(from, to - g.period) : from, to];
 }
 
 /** The index of the segment containing t (the later one at a boundary), or -1 (S5-10). */

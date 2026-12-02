@@ -22,6 +22,7 @@ import { bodyStyle } from '../bodyStyle';
 import { approachText, type ApproachMarkerKey } from '../approachMarkers';
 import { proxName } from '../../sim/proximity';
 import { trajectoryMarkers, type TrajectoryMarker } from '../trajectoryMarkers';
+import { draftStart } from '../draftPath';
 import { LABEL_GAP_PX } from './labelLayout';
 import styles from './TrajectoryMarkerOverlay.module.css';
 
@@ -328,7 +329,8 @@ export function placeTrajectoryMarkers(
   const draft = view.draft;
   const draftShip = draft ? world.ships[draft.shipId] : undefined;
   if (draft && draftShip && fb !== undefined && draft.nodes.length > 0) {
-    const tFirst = draft.nodes[0]!.t;
+    // From the first draft burn's start: the draft is a finite path (S11-23).
+    const tFirst = draftStart(draft.segments, draft.nodes[0]!);
     const traj = { segments: [...draft.segments], version: -1, key: '' };
     const color = shipColor(world, draftShip);
     for (const m of trajectoryMarkers(
@@ -348,7 +350,6 @@ export function placeTrajectoryMarkers(
       t: n.t,
       enabled: true,
       dv: { prograde: 0, normal: 0, radial: 0 },
-      execution: 'impulsive' as const,
     }));
     for (const n of draft.nodes) {
       if (n.t < frame.t) continue;

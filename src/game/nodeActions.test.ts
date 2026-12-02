@@ -4,7 +4,7 @@ import { presetOrbit } from '../gen/sandboxShips';
 import { norm } from '../math/vec3';
 import { timeToPassage } from '../orbital/passages';
 import { fallbackPole } from '../sim/maneuver';
-import { segmentStateAt } from '../sim/trajectory';
+import { burnSegment, segmentStateAt } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import {
   addApsisRefusal,
@@ -33,7 +33,7 @@ describe('addNode', () => {
     expect(w.ships['ship-1']!.plan.map((n) => n.id)).toEqual(['node-3', 'node-1']);
     expect(w.ships['ship-2']!.plan[0]!.dv).toEqual(dv(0));
     const segs = w.derived.trajectories['ship-1']!.segments;
-    expect(segs.filter((s) => s.endEvent === 'maneuver').map((s) => s.endNodeId)).toEqual([
+    expect(segs.flatMap((s) => (s.kind === 'thrust' ? [s.nodeId] : []))).toEqual([
       'node-3',
       'node-1',
     ]);
@@ -147,7 +147,7 @@ describe('addNodeAt', () => {
     const id = e.ok ? e.value : '';
     expect(addNodeAt(w, id, 'apoapsis').ok).toBe(true);
     const n = w.ships[id]!.plan[0]!;
-    const seg = w.derived.trajectories[id]!.segments.find((x) => x.endNodeId === n.id)!;
+    const seg = burnSegment(w.derived.trajectories[id]!.segments, n.id)!;
     expect(seg.parentId).toBe('sun');
     expect(addNodeAt(w, id, { t: 500 }).ok).toBe(true);
   });

@@ -4,6 +4,7 @@ import { presetOrbit } from '../../gen/sandboxShips';
 import { createSandboxWorld } from '../../gen/scenario';
 import { addNode, spawnShip } from '../../game/actions';
 import { getBody } from '../../sim/body';
+import { burnSegment } from '../../sim/trajectory';
 import {
   framingDistance,
   framingDistanceOf,
@@ -71,14 +72,40 @@ describe('ship framing (S5b-12)', () => {
       orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
     });
     if (!r.ok) throw new Error(r.error);
-    addNode(w, r.value, { t: SMOKE_TLI.dt, dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 } });
-    // Before the burn, the path ends at the node: it frames the low orbit.
+    const n = addNode(w, r.value, {
+      t: SMOKE_TLI.dt,
+      dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 },
+    });
+    // Before the burn, the path ends at the burn: it frames the low orbit.
     const before = pathFramingDistance(w, r.value, 0);
     expect(before).toBeLessThan(1e5);
     // Just after it, the path runs out to the Moon's SOI.
-    const after = pathFramingDistance(w, r.value, SMOKE_TLI.dt + 1);
+    const segs = w.derived.trajectories[r.value]!.segments;
+    const tEnd = burnSegment(segs, n.ok ? n.value : '')!.burnEnd;
+    const after = pathFramingDistance(w, r.value, tEnd + 1);
     expect(after).toBeGreaterThan(apo('moon'));
     expect(after).toBeLessThanOrEqual(framingDistance(sys, 'earth'));
+  });
+
+  it('mid-burn, frames the rest of the burn and the path after it (S11-23)', () => {
+    const w = createSandboxWorld();
+    const r = spawnShip(w, {
+      designId: 'starship',
+      orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
+    });
+    if (!r.ok) throw new Error(r.error);
+    const n = addNode(w, r.value, {
+      t: SMOKE_TLI.dt,
+      dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 },
+    });
+    const segs = w.derived.trajectories[r.value]!.segments;
+    const burn = burnSegment(segs, n.ok ? n.value : '')!;
+    const before = pathFramingDistance(w, r.value, burn.tStart - 1);
+    const mid = pathFramingDistance(w, r.value, (burn.tStart + burn.tEnd) / 2);
+    // The burn's osculating orbit at its start is the low orbit; the path after it runs out.
+    expect(before).toBeLessThan(1e5);
+    expect(mid).toBeGreaterThan(apo('moon'));
+    expect(mid).toBeLessThanOrEqual(framingDistance(sys, 'earth'));
   });
 
   it('frames bodies as before', () => {

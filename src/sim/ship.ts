@@ -15,6 +15,7 @@ import { propagateInto } from '../orbital/propagate';
 import { getBody, type BodyId, type BodySystem } from './body';
 import type { TargetRef } from './target';
 import type { FleetId } from './fleet';
+import type { ActiveBurn } from './burn';
 import type { ManeuverNode } from './maneuver';
 
 export type ShipId = string;
@@ -65,6 +66,11 @@ export interface Ship {
   anchoredTo: BodyId | null;
   /** Dock with the target at the next rendezvous (S9-6). */
   dockArmed: boolean;
+  /**
+   * The running burn, frozen at ignition, or null (S11-6 in planning/sprint-11.md). While it is
+   * set, `orbit` and `propellant` are the state and the root's stock at `orbit.t`, inside it.
+   */
+  burn: ActiveBurn | null;
 }
 
 const cloneOrbit = (o: OrbitState): OrbitState => ({
@@ -108,6 +114,7 @@ export function createShip(
     dockOrder: 0,
     anchoredTo: null,
     dockArmed: false,
+    burn: null,
   };
 }
 

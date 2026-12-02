@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEG } from '../math/units';
-import { vec3 } from '../math/vec3';
+import { norm, vec3 } from '../math/vec3';
+import { segmentStart } from '../sim/trajectory';
 import { apoapsis, periapsis } from '../orbital/elements';
 import { MU_PLANET, PLANET_RADIUS } from '../sim/testSystem';
 import { changeAp, changeInclination, changeLan, changePe, circularise } from './basic';
+import { APSIS_TOL } from './finite';
 import { hohmann } from './hohmann';
 import { applyResult, circular, dvOf, orbitAfter, planningWorld } from './testKit';
 
@@ -19,11 +21,16 @@ describe('Change Ap and Change Pe (S7-17)', () => {
     expect(Math.abs(dvOf(up) - H.dv1)).toBeLessThan(1e-9);
     let segs = applyResult(w, 'ship-1', up);
     expect(Math.abs(apoapsis(orbitAfter(w, segs)) - R2)).toBeLessThan(1e-3);
-    // Chains: the next Ap is after the first node.
+    // The corrected finite burn meets the Ap too (S11-18).
+    const flown = () => w.derived.trajectories['ship-1']!.segments;
+    expect(Math.abs(apoapsis(orbitAfter(w, flown())) - R2)).toBeLessThan(APSIS_TOL);
+    // Chains: the next Ap is after the first node. The finite GTO burn leaves the Pe a little
+    // off the Hohmann one, so the second burn is within 10 mm/s of the ideal (S11-60).
     const circ = changePe(w, 'ship-1', { altitude: GEO_ALT, when: 'next-ap' });
-    expect(Math.abs(dvOf(circ) - H.dv2)).toBeLessThan(1e-6);
+    expect(Math.abs(dvOf(circ) - H.dv2)).toBeLessThan(1e-5);
     segs = applyResult(w, 'ship-1', circ);
     expect(orbitAfter(w, segs, 1).e).toBeLessThan(1e-7);
+    expect(Math.abs(periapsis(orbitAfter(w, flown(), 1)) - R2)).toBeLessThan(APSIS_TOL);
   });
 
   it('Change Pe away from an apsis hits the Pe, and refuses impossible ones', () => {
@@ -71,7 +78,7 @@ describe('Circularise (S7-17)', () => {
     const el = orbitAfter(w, segs);
     expect(el.e).toBeLessThan(1e-9);
     const burnSeg = segs[0]!;
-    const rBurn = Math.hypot(segs[1]!.r0.x, segs[1]!.r0.y, segs[1]!.r0.z);
+    const rBurn = norm(segmentStart(segs[2]!).r);
     expect(Math.abs(el.p - rBurn)).toBeLessThan(1e-6);
     expect(burnSeg.tEnd).toBe(1234);
   });

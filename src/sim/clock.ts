@@ -17,11 +17,14 @@ export const WARP_STEPS = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7] as const;
 /** Seconds of wall time per frame, at most (S2-3). */
 export const MAX_FRAME_DT = 0.25;
 
-/** Events that can drop the warp to ×1 when handled (S4-7, S10-2 in planning/sprint-10.md). */
+/**
+ * Events that can drop the warp to ×1 when handled (S4-7, S10-2 in planning/sprint-10.md):
+ * 'node' is a burn's start (S11-16 in planning/sprint-11.md).
+ */
 export type DroppableEvent = 'node' | 'soi-change' | 'impact';
 export const DROPPABLE_EVENTS: readonly DroppableEvent[] = ['node', 'soi-change', 'impact'];
 
-/** By default the warp drops to ×1 at node execution only (S4-7). */
+/** By default the warp drops to ×1 at a burn's start only (S4-7, S11-16). */
 export const DEFAULT_DROP_ON: Readonly<Record<DroppableEvent, boolean>> = Object.freeze({
   node: true,
   'soi-change': false,
@@ -46,7 +49,7 @@ export interface WarpTo {
 export const WARP_TO_EASE = 0.1;
 /** The slowest a warp-to gets while easing in (S5-3). */
 export const WARP_TO_MIN_RATE = 100;
-/** Warp to node stops this long before the node, s (S5-4). */
+/** Warp to node stops this long before the burn's start, s (S5-4, S11-16). */
 export const WARP_TO_NODE_LEAD = 60;
 
 /** Plain data. */

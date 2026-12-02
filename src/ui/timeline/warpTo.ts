@@ -2,13 +2,14 @@
 
 import { WARP_STEPS } from '../../sim/clock';
 import type { NodeId } from '../../sim/maneuver';
-import { upcomingEvents } from '../../sim/upcoming';
+import { isBurnEvent, upcomingEvents } from '../../sim/upcoming';
 import type { World } from '../../sim/world';
 import { resolveActiveShip, type MapObjectRef } from '../../store/useView';
 
 /**
  * The node "warp to node" goes to (S5-4): the selected node, if it is the active ship's,
- * otherwise the active ship's next enabled, reached node.
+ * otherwise the active ship's next enabled, reached burn (its start, or the end of a running
+ * one, S11-16).
  */
 export function warpNodeTarget(
   world: World,
@@ -20,7 +21,7 @@ export function warpNodeTarget(
   if (selected?.kind === 'node' && selected.shipId === shipId) {
     return { shipId, nodeId: selected.id };
   }
-  const next = upcomingEvents(world, shipId).events.find((e) => e.kind === 'node' && e.enabled);
+  const next = upcomingEvents(world, shipId).events.find((e) => isBurnEvent(e) && e.enabled);
   return next?.nodeId ? { shipId, nodeId: next.nodeId } : null;
 }
 

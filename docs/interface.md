@@ -34,7 +34,7 @@ See [features.md](features.md) for the game systems, [architecture.md](architect
 ├────────────┴──────────────────────────────────────────┴───────────────┤
 │ Show: [Haulers ▾] [×1] ◀◀ ▶▶ ×1000 |─●──◆══▶──⏰──☀──▲──| Y2 D143 06:12 │
 └───────────────────────────────────────────────────────────────────────┘
- ★ active ship  ● now  ◆ node  ══▶ thrust arc  ▲ SOI/encounter  ⏰ alarm  ☀ solar storm
+ ★ active ship  ● now  ◆ node  ▸━◆━◂ burn  ══▶ thrust arc  ▲ SOI/encounter  ⏰ alarm  ☀ solar storm
 ```
 
 - **Top bar:**
@@ -98,7 +98,8 @@ The map is always 3D. There is no separate 2D planning view.
 - **Ship trajectories** are drawn segment by segment, in the ship's colour. The active ship's trajectory is drawn at full strength, and other ships' trajectories more faintly. Line style shows state:
   - solid: current committed path,
   - dashed: the planned path after maneuver nodes,
-  - **thick and glowing: thrust arcs** (the engine on), with small direction ticks showing the steering,
+  - **bright and glowing: burns** (the engine on): a node's burn is drawn as a 3 px ribbon with a soft glow in the ship's colour, integrated through gravity, the falling mass and SOI changes, dashed when planned and solid while running, with a small tick across the path at its start and its end. The node's glyph sits on the burn where half its Δv has been delivered,
+  - thrust arcs (milestone 3) the same, with small direction ticks showing the steering,
   - a marker at each SOI transition
 - Markers, nodes and the gizmo behind a body's disc are drawn faint, without text. The node gizmo shrinks as the planned path after the node gets small on screen (from 60 px arms at 150 px across to 20 px at 37.5 px), and hides below that; zoom in to drag it.
 - **Stations** are drawn as icons, with a type glyph (habitat, refinery, depot, shipyard), on their fixed orbits.
@@ -135,7 +136,7 @@ The player manages a fleet of ships but **controls one ship at a time**, the **a
   - its route, if it has one;
   - status icons: alarms set, low propellant, an impact predicted on its trajectory, a dose limit approaching, unsheltered crew during a storm warning.
 - Status filters: **idle**, on route, thrusting, docked, **in trouble**. These help the player find a ship in a long list. (Milestone 1 has All · Idle · In trouble · Docked; the others arrive with their systems. **Docked** lists stack members and anchored roots.) **Idle** means no enabled node ahead; **in trouble** means low propellant (under 10% of tank capacity), an impact predicted, or a plan over budget. The top bar's ⚠ n counts ships in trouble and opens this filter.
-- Each row's status icons: ⏰ (a ship, fleet or node alarm covers it), ⛽ low propellant, ✕ impact predicted, ⚠ plan over budget. The next event reads "Moon SOI in 3 d 4 h" or "Node in 2 h 10 min".
+- Each row's status icons: 🔥 burning, ⏰ (a ship, fleet or node alarm covers it), ⛽ low propellant, ✕ impact predicted, ⚠ plan over budget. The next event reads "Moon SOI in 3 d 4 h" or "Burn in 2 h 10 min", and "Burning, ends in 4 min" while the engines are lit.
 - The spawn form, the ship inspector's **Fleet** select, and a ship's context menu (**Move to ▸**) also move ships between fleets, without dragging.
 - Clicking a ship, in the list or on the map, selects it; double-clicking also focuses the camera on it. Selecting never changes the active ship: **A**, or the map toolbar's **Fly** button, makes the selected ship active ("Fly Kestrel (A)", then "★ Kestrel"). The Fly button always shows the active ship. **`]` / `[`** cycle to the next or previous ship, **`}` / `{`** within the active ship's fleet, and **I** to the next idle ship, in the Fleets tab's order; cycling activates, selects and focuses the ship. A new ship is selected, not flown.
 - Clicking a fleet header selects the whole fleet, and its inspector shows its ships and alarms, Rename, Show on timeline and Delete fleet… (confirmed when it has ships or alarms, which move to Unassigned or are deleted). Selecting a fleet sets the timeline's Show ▾ to it (and so the trajectories, when the Trajectories filter is "Shown on timeline"), but no ship becomes active. Double-click a header to rename the fleet in place.
@@ -146,12 +147,13 @@ The player manages a fleet of ships but **controls one ship at a time**, the **a
 
 The core interaction should be quick, direct, and precise. It always applies to the active ship. Which tools the editor offers depends on the selected engine: **nodes** for high-thrust engines, **thrust arcs** for low-thrust ones. A ship with both kinds of engine can use both.
 
-**Nodes (impulsive)**
+**Nodes (finite burns)**
 
 - **Create:** hover over the active ship's trajectory. A ghost node (◇) follows the cursor along the path, showing the time from now and the altitude. Click to place it. Nodes can also be added from the inspector's **Plan** section ("Add node ▾"): "at next Pe", "at next Ap", "at next AN/DN" (against the parent's equator until targets exist), or "at time T". "Next" means after the plan's last node, so nodes chain: after a trans-lunar injection, "next Pe" is the lunar periapsis.
-- **Edit in 3D:** the selected node shows a gizmo with six handles (prograde/retrograde in yellow, normal/anti-normal in magenta, radial in/out in cyan). Dragging a handle changes that Δv component with **nonlinear sensitivity**: small drags give fine adjustments and large drags give coarse ones (10 px ≈ 0.1 m/s, 100 px = 100 m/s, 300 px ≈ 2.7 km/s). Shift switches to fine (×0.1) and Alt to coarse (×10). Handles that point at the camera are hidden. Dragging the node itself along the trajectory changes its time.
+- **Edit in 3D:** the selected node shows a gizmo with six handles (prograde/retrograde in yellow, normal/anti-normal in magenta, radial in/out in cyan). Dragging a handle changes that Δv component with **nonlinear sensitivity**: small drags give fine adjustments and large drags give coarse ones (10 px ≈ 0.1 m/s, 100 px = 100 m/s, 300 px ≈ 2.7 km/s). Shift switches to fine (×0.1) and Alt to coarse (×10). Handles that point at the camera are hidden. The gizmo sits on the drawn burn at the node's time, in the frame the burn is steered by (the orbit the ship would be on at that time without it), and is sized by the path after the burn. Dragging the node itself along the trajectory changes its time. There is no ghost node on a burn.
 - **Edit numerically:** the inspector shows the node's time (as a date, and as "T+" from now) and Δv components as editable fields. They accept scroll-wheel nudges (Δv 1 m/s, time 10 s; Shift finer, Alt coarser) and typed values, with units (`12 m/s`, `3.1 km/s`, `1d 2h 30m`). Plan Δv is always shown in m/s (`3131.0 m/s`). No number anywhere is shown with a thousands separator, so any value shown can be typed back. Delete removes the selected node. The editor opens inside the ship's Plan list, in the selected node's row, so the plan's totals stay in view. "At next Pe/Ap" and Snap to Pe/Ap are unavailable on a circular orbit, which has no Pe/Ap markers either.
-- **Finite execution:** a toggle executes the node as a real burn centred on the node time. When it is on, the actual path is drawn next to the impulsive prediction, so the player can see the difference.
+- **The burn:** a node *is* its burn (decisions 443, 461); there is no impulsive option and no toggle. The node's time is when half its Δv has been delivered, and its Δv fields and gizmo edit the burn itself. The editor's **Burn** section shows the burn's start, end and duration relative to now (or the preview time), "Starts late" when a heavier stack or the burn before it has pushed its start later, and "Long burn" when it is long compared with the orbit. While the engines are lit it shows a progress bar, the Δv left in the burn, and **Stop burn**, which ends the burn at once, keeping the propellant not yet burnt; the node's other fields are locked ("The burn is running"), and Delete and Disable stop it too.
+- **Refusals:** a node is refused when its burn would start in the past ("The burn would start in the past: it starts 4 min 10 s before the node"), overlaps another burn ("The burn overlaps node 2's"), or the ship has no engines.
 
 **Thrust arcs (low-thrust)**
 
@@ -163,21 +165,22 @@ The core interaction should be quick, direct, and precise. It always applies to 
 
 - Δv used and the ship's remaining Δv. The remaining Δv turns red when the plan is over budget.
 - Propellant used, by tank type.
-- Burn duration (for nodes), with a warning when it is long relative to the orbital period.
+- The burn's start, end and duration (for nodes), with a warning when it is long relative to the orbital period.
 - Transit time, and **the crew's predicted dose** for the planned path. A dose warning appears when the path crosses a radiation belt, or when an unsheltered crew would be exposed during a forecast storm.
 - Power: for solar-electric arcs, the available thrust falls with distance from the star, and the arc shows this.
 - The resulting orbit: Pe, Ap, inclination, period, or the encounter it produces ("Mars encounter, Pe 230 km, in 212 d").
 - With a target set: the closest approach to the target (distance, relative speed, time), and whether it meets the rendezvous criteria.
 
-**Other actions:** delete, disable (keep the node or arc but ignore it), "warp to node/arc", and snap to the nearest Pe/Ap.
+**Other actions:** delete, disable (keep the node or arc but ignore it), "warp to node/arc" (a minute before the burn's start; to its end while it runs), snap to the nearest Pe/Ap, and Stop burn on a running burn (also in the context menu of its end on the strip).
 
 ## Maneuver planning tools
 
 The active ship has a **Plan ▾** menu in the inspector's Plan section, which works much like MechJeb's maneuver planner. Each tool asks for a few parameters, shows a preview of the result on the map, and adds ordinary, editable nodes or arcs when the player confirms.
 
 - Choosing a tool opens its **panel inline at the top of the Plan section**, so the plan's totals stay in view. Its fields are pre-filled from the ship's path after the plan (the current Pe, Ap, inclination or LAN), with units (`400 km`, `28.5°`, `1h 30m`), and a **When** choice (at next Pe, Ap, AN, DN, or after a time) where the tool has one; choices that don't apply to the orbit are disabled with the reason ("Circular orbit").
-- As the fields change, the panel shows the **draft**: each node ("Departure · in 1 y 13 d · 3406.0 m/s"), the tool's Δv and the **Δv left** after it (red when over budget), the resulting orbit or encounter, the tool's readouts (Hohmann: phase angle now and needed, the departure date, transfer time, relative inclination) and its warnings, or why it can't be done.
-- The map draws the draft path from its first node, dashed short in the ship's colour lightened, with hollow ◇ nodes, its Pe/Ap and SOI markers and the body at its SOI entry; the strip shows the draft nodes as hollow ◇. Nothing in the draft can be picked, and the world doesn't change until **Apply** (Enter), which adds ordinary nodes and opens the first one's editor. **Cancel** (Esc) closes it; so does flying another ship.
+- As the fields change, the panel shows the **draft**: each node ("Departure · in 1 y 13 d · 3406.0 m/s") with its **burn row**, the burn's start, end and duration and the finite correction ("Burn in 58 min → 1 h 20 min (21 min 40 s) · 3182.0 m/s, +32.0 m/s for the finite burn"), the tool's Δv and the **Δv left** after it (red when over budget), the resulting orbit or encounter, the tool's readouts (Hohmann: phase angle now and needed, the departure date, transfer time, relative inclination) and its warnings, or why it can't be done.
+- The tools solve impulsively, then correct each proposed burn so that, flown as a finite burn, it meets the tool's goal; the correction runs live as the fields change, and a burn too long to correct is the tool's refusal ("This burn is too long for the tool to correct (the Ap is 12 km off)"). "As soon as possible" and "after a time" mean the first burn starts then.
+- The map draws the draft path from its first burn's start, its burns as ribbons, dashed short in the ship's colour lightened, with hollow ◇ nodes, its Pe/Ap and SOI markers and the body at its SOI entry; the strip shows the draft nodes as hollow ◇. Nothing in the draft can be picked, and the world doesn't change until **Apply** (Enter), which adds the corrected burns as ordinary nodes and opens the first one's editor. **Cancel** (Esc) closes it; so does flying another ship.
 - Tools that need a target (Match planes, Hohmann) are disabled without one. Tools start from the end of the plan, so they chain: after a Hohmann departure, Circularise at next Pe is the capture.
 - Hohmann to target works for a target orbiting the same body as the ship, or, by an ejection burn from a near-circular parking orbit, a target orbiting the parent's parent (low Earth orbit → Mars). With **Capture**, it also adds the capture burn: circularising at the target's orbit for a ship, or at the encounter's periapsis for a body, when the departure produces an encounter. Planes are not matched: the readout warns when they differ.
 - Hohmann to target, Intercept at time and the porkchop planner aim for an **Arrival Pe** above a body with an SOI (default 300 km, or 100 km above the atmosphere), so the transfer meets the body; for a ship or an asteroid, the arrival is a velocity match.
@@ -263,9 +266,9 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
 
 ## Timeline and time control
 
-- The **×1 button** (Space), warp rate steps (×1 … ×10⁷), "warp to next event", and "warp to selected node". The game is never paused while you play it: ×1 takes the place of the pause (S10-1). Above ×1, the ×1 button (and Space) drops to ×1; at ×1 it returns to the last warp, or ×10. A warp-to runs at up to ×10⁷, slows into its stop, and drops to ×1 there: **1 minute before a node** (so it can still be edited), or **just after any other event** (so the map shows the new frame). The ×1 button or changing the warp cancels it. The true pause is the **game menu** (Esc once nothing else is open, or ≡): a full-screen overlay that stops the sim and blocks the interface until Resume or Esc.
+- The **×1 button** (Space), warp rate steps (×1 … ×10⁷), "warp to next event", and "warp to selected node". The game is never paused while you play it: ×1 takes the place of the pause (S10-1). Above ×1, the ×1 button (and Space) drops to ×1; at ×1 it returns to the last warp, or ×10. A warp-to runs at up to ×10⁷, slows into its stop, and drops to ×1 there: **1 minute before a burn's start** (so it can still be edited; at its end for a running burn), or **just after any other event** (so the map shows the new frame). The ×1 button or changing the warp cancels it. The true pause is the **game menu** (Esc once nothing else is open, or ≡): a full-screen overlay that stops the sim and blocks the interface until Resume or Esc.
 - The timeline strip shows upcoming events for **the selected ships, fleets or stations**, as set by the "Show" selector, which defaults to the active ship. Events shown:
-  - nodes, and thrust arcs (drawn as bars);
+  - burns, and thrust arcs (drawn as bars). A node's burn is one item: a **bar** from its start to its end, bookended by ▸ and ◂ in the ship's colour, with the node's ◆ inside it where half its Δv has been delivered when the bar is wide enough. On the logarithmic axis a burn far ahead is too narrow for both bookends and is drawn as the single ◆ at the node's time; it becomes a bar as it nears. A running burn's bar starts at now. A disabled node is a hollow ◇. Hovering reads "Burn start · node 2 · 4 min" or "Burn end · node 2"; clicking selects the node and previews its time;
   - SOI changes, the target's next closest approach (◎), rendezvous with the ship's target or a ship targeting it (a ⊂⊃ bar from start to end), armed dockings (⊕), arrivals;
   - stockpile limits, construction completion, survey results;
   - solar storms, game events.
@@ -277,12 +280,12 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
 - Right-clicking an event in the timeline strip opens its menu: **Set alarm ▸** (at the event, 1 min, 10 min or 1 h before, or Custom…), Preview, and Warp to. Right-clicking anywhere else on the strip offers **Warp to 2031-01-13 06:00 (T+42 d 3 h)** for the time under the pointer: the clock eases in and drops to ×1 there (Drop to ×1 on still stops it on the way), and a thin tick marks the stop on the strip.
 - **Preview scrubbing:** dragging on the strip looks at the future: the whole map is drawn at that time, with the route each ship flies until then drawn faded. It does not commit time, and the clock keeps running. A clear visual mode (a tinted border and a "PREVIEW" badge with a "Now" button) shows when the map is not at "now". Release to return. Clicking an event, or clicking anywhere on the strip without dragging, keeps the preview at that time until Esc, "Now", or the clock catching up. Map editing (the gizmo and placing nodes) is off during a preview. The inspector shows the selection at the preview time: a ship's SOI and orbit, its mass, propellant and Δv left after the nodes passed, its target's distance and relative velocity, and the events after then; a body's orbit. Each previewed section is marked "PREVIEW · T+3 d 4 h", with its values in the preview tint. The plan, modules, fleet and alarms aren't "at a time" and are unchanged.
 - An alarm drops the warp to ×1. No event drops it otherwise: the clock already stops at every event exactly, and Drop to ×1 on, alarms and warp-to arrivals are the only automatic stops.
-- **Drop to ×1 on ▾:** a popover beside the time controls with a checkbox per event type (node execution, SOI change, impact) and "All events". When an event of a ticked type happens, the warp drops to ×1 exactly at it. By default it drops on node execution only. Alarms (per event, with lead times; see [Alarms and alerts](#alarms-and-alerts)) drop to ×1 too.
+- **Drop to ×1 on ▾:** a popover beside the time controls with a checkbox per event type (burn start, SOI change, impact) and "All events". When an event of a ticked type happens, the warp drops to ×1 exactly at it. By default it drops at a burn's start only. Alarms (per event, with lead times; see [Alarms and alerts](#alarms-and-alerts)) drop to ×1 too.
 
 ## Alarms and alerts
 
 - **Setting alarms:**
-  - On a single event: right-click an event in the timeline strip, a trajectory marker (SOI change, impact), a node glyph, a node in the Plan list, or an upcoming event in the inspector, and choose **Set alarm ▸** and a lead time. A node gets an alarm on that node; any other event an alarm on the next event of its kind at that body ("next SOI entry into the Moon").
+  - On a single event: right-click an event in the timeline strip, a trajectory marker (SOI change, impact), a node glyph, a node in the Plan list, or an upcoming event in the inspector, and choose **Set alarm ▸** and a lead time. A node (either end of its burn) gets an alarm on that node, which leads the burn's start ("Burn for node 2 starts in 5 min"); any other event an alarm on the next event of its kind at that body ("next SOI entry into the Moon").
   - On a ship, fleet or station: from its context menu (right-click its row, header or marker) or its inspector's Alarms section, choose "Add alarm…": **When** (node, SOI change, SOI entry, SOI exit, impact, closest approach to the target, rendezvous, docking; later arc start, low propellant, stockpile empty, construction complete, …), the **body** (or any; for a rendezvous alarm set on one rendezvous, that object), **only the next one**, and a **lead time** (`10 min`, `1h 30m`). Every alarm drops the warp to ×1 when it fires. The alarm list adds alarms at a time.
 - A fleet-wide alarm also applies to ships added to the fleet later.
 - **Default alerts**, on unless turned off: solar storm warnings (listing the crewed ships and stations that are not sheltered), a stockpile about to run out, crew dose near its limit, a predicted impact (an alarm an hour before it, for every ship), and a route stopped.
@@ -302,7 +305,7 @@ The content depends on the selection:
   - modules, mass, propellant, Δv remaining, backbone (mass and volume used), engines (type, thrust, Isp);
   - power and heat balance, cargo, crew and dose;
   - current orbit, fleet, route, target;
-  - node and arc list, alarms;
+  - node and arc list, alarms; while burning, mass and propellant falling with the burn;
   - the **Plan ▾** menu, and docked actions.
 - **Station:**
   - modules and facilities (each with its status and rates), stockpiles, crew and population;
@@ -312,7 +315,7 @@ The content depends on the selection:
 
 The inspector is an **accordion** (sprint 10, S10-27): under a header that stays open, each part is a collapsible section with ▸ / ▾, a PREVIEW chip when it is shown at the preview time, and a badge that stays visible while it is closed (⚠ for a plan over budget, an impact or low propellant; a count of nodes, alarms or stack members). Which sections are open is remembered per section (every ship shares the ship inspector's choices) and across sessions. As built in milestone 1:
 
-- **Ship:** the header (name and status, Fly / ★, Focus, Target, Dock with, and the Fleet); **Plan** (the node list and totals, the node editor, Plan ▾ and the inline tool panel); **Target**; **Stack** (stack members only); **Orbit** (the current orbit, then the upcoming events); **Alarms**; and **Details** (modules, mass and propellant, engines). Plan, Target and Orbit are open by default. Selecting one of the ship's nodes, opening a tool or pressing N opens Plan.
+- **Ship:** the header (name and status, "burning" while a burn runs, Fly / ★, Focus, Target, Dock with, and the Fleet); **Plan** (the node list and totals, the node editor, Plan ▾ and the inline tool panel); **Target**; **Stack** (stack members only); **Orbit** (the current orbit, then the upcoming events); **Alarms**; and **Details** (modules, mass and propellant, engines). Plan, Target and Orbit are open by default. Selecting one of the ship's nodes, opening a tool or pressing N opens Plan.
 - **Body:** a header with Focus, Set as target and Dock with; Physical, Orbit and Sphere of influence, open by default.
 - **Fleet:** a header with Rename, Show on timeline and Delete fleet…; Ships and Alarms.
 
@@ -340,7 +343,7 @@ The porkchop planner is the most detailed of the transfer tools. It opens from t
   - **Time:** Space switches ×1 and the last warp; `,` and `.` step the warp down and up; `>` (Shift+.) warps to the next event of the shown ships; G warps to the active ship's next node.
   - **Camera:** F focuses the selection; E and P snap to the ecliptic and to the selection's orbit plane; the held arrow keys orbit the camera, as a drag does (Shift for finer).
   - **Ships:** A flies the selected ship; `]` and `[` cycle the active ship, `}` and `{` within its fleet, and I jumps to the next idle ship; T targets the hovered object or the selection for the active ship (T on the target clears it); D docks the active ship with its target, in rendezvous.
-  - **Planning:** N adds a node to the active ship at the ghost node under the pointer, or else opens the Plan section's Add node ▾ (not in a preview); Delete or Backspace deletes the selected node of the active ship.
+  - **Planning:** N adds a node to the active ship at the ghost node under the pointer, or else opens the Plan section's Add node ▾ (not in a preview); Delete or Backspace deletes the selected node of the active ship (or stops its running burn).
   - **Panels:** 1 and 2 show the System and Fleets tabs; L and O turn labels and orbit lines on and off (the Filters panel's layers); `\` hides both side panels, or shows them again.
   - **Game:** Esc closes the open tool, then ends a preview, then clears the selection, and at the end opens the game menu; Ctrl+S (⌘S) saves to the current slot; `?` opens the Keyboard shortcuts sheet. In dev builds, the backquote shows the performance overlay.
   - Keys that need an active ship do nothing without one. Every key but Ctrl+S is ignored while a text field has focus or the game menu is open, and Space and the arrows stay with the buttons, the System tree, the Fleets list, the tabs and the menus that use them (a click on the map gives the arrows back).

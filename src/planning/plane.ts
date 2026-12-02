@@ -9,11 +9,11 @@ import type { BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
 import { targetPoint, targetName, type TargetRef } from '../sim/target';
 import type { World } from '../sim/world';
-import { rotateInto, single } from './basic';
+import { planeAfter, rotateInto, single } from './basic';
 import { unit } from './burn';
 import { contextAt, isError, shipStart } from './context';
 import { passageOnPath, startSegment } from './path';
-import { emptyInfo, toolError, type ToolResult } from './types';
+import { emptyInfo, toolError, type ToolSolution } from './types';
 
 /** Below this relative inclination the planes already match, rad. */
 export const PLANES_MATCHED = 0.001 * (Math.PI / 180);
@@ -45,7 +45,7 @@ export function matchPlanes(
   world: World,
   shipId: ShipId,
   p: { at: 'soonest' | 'an' | 'dn' },
-): ToolResult {
+): ToolSolution {
   const ref = world.ships[shipId]?.target;
   if (!ref) return toolError('Needs a target');
   const start = shipStart(world, shipId);
@@ -94,5 +94,5 @@ export function matchPlanes(
       : built.find((b) => b.key === p.at);
   if (!pick) return toolError(`No ${p.at === 'an' ? 'ascending' : 'descending'} node ahead`);
   if ('error' in pick) return toolError(pick.error);
-  return single(world, pick.c, pick.dv, info);
+  return single(world, pick.c, pick.dv, planeAfter(pick.c, pick.dv), info);
 }

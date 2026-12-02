@@ -11,7 +11,7 @@ import { hasApsides, timeToPassage, type PassageKind } from '../orbital/passages
 import type { BodyId } from '../sim/body';
 import { fallbackPole, MIN_NODE_LEAD } from '../sim/maneuver';
 import type { ShipId } from '../sim/ship';
-import { segmentStateAt, type Segment } from '../sim/trajectory';
+import { burnSegment, segmentStart, segmentStateAt, type Segment } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import type { When } from './types';
 
@@ -41,10 +41,11 @@ export interface PlanStart {
 export function planStart(world: World, shipId: ShipId): PlanStart {
   const ship = world.ships[shipId];
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
-  const reached = new Set(segments.map((s) => s.endNodeId));
   let tFrom = world.clock.t;
   for (const n of ship?.plan ?? []) {
-    if (n.enabled && reached.has(n.id)) tFrom = Math.max(tFrom, n.t);
+    // After the node's burn: its end, or its time if later (a late start's centre).
+    const burn = n.enabled ? burnSegment(segments, n.id) : undefined;
+    if (burn) tFrom = Math.max(tFrom, n.t, burn.burnEnd);
   }
   return { tFrom, segments };
 }
@@ -61,7 +62,8 @@ export function passageOnPath(
   poleOf: (parentId: BodyId, t: number) => Vec3 | null = (id) => nodePole(world, id),
 ): number | null {
   for (const seg of segments) {
-    if (seg.tEnd <= tFrom) continue;
+    // No passages are looked for during a burn.
+    if (seg.tEnd <= tFrom || seg.kind !== 'conic') continue;
     const t0 = Math.max(tFrom, seg.tStart);
     const s = segmentStateAt(world.system, seg, t0);
     const mu = world.system.bodies[seg.parentId]!.mu;
@@ -92,7 +94,7 @@ export function stateOnPath(
 /** Whether a segment's conic is circular for its apsides (S5b-20). */
 export function circularSegment(world: World, seg: Segment): boolean {
   const mu = world.system.bodies[seg.parentId]!.mu;
-  return !hasApsides(elementsFromState(mu, { r: seg.r0, v: seg.v0 }).e, 'periapsis');
+  return !hasApsides(elementsFromState(mu, segmentStart(seg)).e, 'periapsis');
 }
 
 /** The segment the plan start is on. */

@@ -8,8 +8,8 @@ import { registry as contentRegistry, type Registry } from '../content/registry'
 import { alarmCovers } from './alarms';
 import { planBudget } from './maneuver';
 import type { Ship, ShipId } from './ship';
-import { isFlying, stackExtraMass } from './stack';
-import { upcomingEvents, type UpcomingEvent } from './upcoming';
+import { isBurning, isFlying, stackExtraMass } from './stack';
+import { isBurnEvent, upcomingEvents, type UpcomingEvent } from './upcoming';
 import type { World } from './world';
 
 /** Under this fraction of tank capacity, a ship is low on propellant (S6-3). */
@@ -18,6 +18,8 @@ export const LOW_PROPELLANT_FRACTION = 0.1;
 export interface ShipStatusFlags {
   /** Coasting with no enabled, reached node ahead. */
   idle: boolean;
+  /** The stack's engines are lit on a node's burn (S11-5, S11-25 in planning/sprint-11.md). */
+  burning: boolean;
   lowPropellant: boolean;
   /** The trajectory ends at an impact. */
   impactPredicted: boolean;
@@ -33,6 +35,7 @@ export interface ShipStatusFlags {
 
 const NONE: ShipStatusFlags = {
   idle: false,
+  burning: false,
   lowPropellant: false,
   impactPredicted: false,
   overBudget: false,
@@ -59,7 +62,7 @@ export function shipStatus(world: World, shipId: ShipId): ShipStatusFlags {
   if (!ship || !isFlying(ship) || !traj) return NONE;
   const events = upcomingEvents(world, shipId).events;
   const next = events.find((e) => e.enabled) ?? null;
-  const idle = !events.some((e) => e.kind === 'node' && e.enabled);
+  const idle = !events.some((e) => isBurnEvent(e) && e.enabled);
   const lowPropellant = propellantFraction(ship) < LOW_PROPELLANT_FRACTION;
   const impactPredicted = traj.segments.at(-1)?.endEvent === 'impact';
   const overBudget = planBudget(ship, traj, stackExtraMass(world, shipId)).nodes.some(
@@ -70,6 +73,7 @@ export function shipStatus(world: World, shipId: ShipId): ShipStatusFlags {
   );
   return {
     idle,
+    burning: isBurning(world, shipId),
     lowPropellant,
     impactPredicted,
     overBudget,

@@ -5,6 +5,7 @@
 
 import { vec3, type Vec3 } from '../math/vec3';
 import type { LocalDv, OrbitalBasis } from '../orbital/frames';
+import { afterBurnIndex, type Segment } from '../sim/trajectory';
 import type { FrameCamera } from './mapFrame';
 import { projectScenePoint, type ScreenPoint } from './screenDash';
 import { anomalyAt, positionAtAnomaly, type ConicGeometry } from './trajectoryGeometry';
@@ -168,4 +169,26 @@ export function conicScreenSize(
     maxY = Math.max(maxY, p0.y);
   }
   return Math.max(maxX - minX, maxY - minY);
+}
+
+/**
+ * The path that sizes a node's gizmo (decision 181, S11-23 in planning/sprint-11.md): for an
+ * enabled node, the path after its burn, the first segment after the burn's last thrust segment
+ * that isn't a zero-length conic (a late start of the next burn); the burn's own segment `at`
+ * if the trajectory ends in the burn. For a disabled node, the segment it sits on.
+ */
+export function gizmoPathSegment(
+  segments: readonly Segment[],
+  nodeId: string,
+  enabled: boolean,
+  at: Segment,
+): Segment {
+  if (!enabled) return at;
+  const i = afterBurnIndex(segments, nodeId);
+  if (i === 0) return at;
+  for (let k = i; k < segments.length; k++) {
+    const s = segments[k]!;
+    if (s.kind === 'conic' && s.tEnd > s.tStart) return s;
+  }
+  return segments[i] ?? at;
 }

@@ -1,10 +1,10 @@
 /**
  * The orbit tools (decision S7-17 in planning/sprint-7.md): Change Pe, Change Ap, Circularise,
- * Change inclination and Change LAN. Pure: `(world, shipId, params) → ToolResult`, from the path
+ * Change inclination and Change LAN. Pure: `(world, shipId, params) → ToolSolution`, from the path
  * after the ship's plan.
  */
 
-import { cross, dot, norm, scale, sub, type Vec3 } from '../math/vec3';
+import { add, cross, dot, norm, scale, sub, type Vec3 } from '../math/vec3';
 import { elementsFromState } from '../orbital/elements';
 import { eclipticToPlane, planeToEcliptic } from '../orbital/frames';
 import { soiRadiusOf } from '../sim/body';
@@ -12,26 +12,40 @@ import type { ShipId } from '../sim/ship';
 import type { World } from '../sim/world';
 import { alongVelocityFor, rotateAbout, toPlannedNode, unit } from './burn';
 import { burnContext, contextAt, isError, shipStart, type BurnContext } from './context';
+import { apsisGoal, circularGoal, planeGoal } from './finite';
 import { passageOnPath, startSegment } from './path';
-import { emptyInfo, toolError, type ToolInfo, type ToolResult, type When } from './types';
+import {
+  emptyInfo,
+  toolError,
+  type BurnGoal,
+  type ToolInfo,
+  type ToolSolution,
+  type When,
+} from './types';
 
 const km = (x: number) => `${Math.round(x)} km`;
 const deg = (rad: number) => `${((rad * 180) / Math.PI).toFixed(2)}°`;
 
-/** A one-node result. */
+/** A one-node result, with what its finite burn must achieve (S11-18). */
 export function single(
   world: World,
   c: BurnContext,
   dv: Vec3,
+  goal: BurnGoal,
   info: ToolInfo = emptyInfo(),
   label = 'Burn',
-): ToolResult {
+): ToolSolution {
   return {
     ok: true,
     nodes: [toPlannedNode(world.system, c.parentId, c.t, c.pre, dv, label)],
     info,
+    goals: [goal],
   };
 }
+
+/** The plane the impulsive burn dv at c leaves the orbit in, as a goal (S11-18). */
+export const planeAfter = (c: BurnContext, dv: Vec3): BurnGoal =>
+  planeGoal(unit(cross(c.pre.r, add(c.pre.v, dv))));
 
 /** A burn along the velocity that puts the apsis at altitude (S7-17). */
 function changeApsis(
@@ -40,7 +54,7 @@ function changeApsis(
   apsis: 'periapsis' | 'apoapsis',
   altitude: number,
   when: When,
-): ToolResult {
+): ToolSolution {
   if (!Number.isFinite(altitude)) return toolError('The altitude is not a number');
   const c = burnContext(world, shipId, when);
   if (isError(c)) return toolError(c.error);
@@ -61,14 +75,14 @@ function changeApsis(
   if (apsis === 'apoapsis' && Number.isFinite(soi) && rTarget > soi) {
     info.warnings.push(`The Ap is beyond ${c.parent.name}'s SOI: the path will leave it`);
   }
-  return single(world, c, scale(unit(c.pre.v), k), info);
+  return single(world, c, scale(unit(c.pre.v), k), apsisGoal(world.system, apsis, rTarget), info);
 }
 
 export function changePe(
   world: World,
   shipId: ShipId,
   p: { altitude: number; when: When },
-): ToolResult {
+): ToolSolution {
   return changeApsis(world, shipId, 'periapsis', p.altitude, p.when);
 }
 
@@ -76,17 +90,17 @@ export function changeAp(
   world: World,
   shipId: ShipId,
   p: { altitude: number; when: When },
-): ToolResult {
+): ToolSolution {
   return changeApsis(world, shipId, 'apoapsis', p.altitude, p.when);
 }
 
 /** Δv = v_circ · (ĥ × r̂) − v: a circular orbit through the burn point (S7-17). */
-export function circularise(world: World, shipId: ShipId, p: { when: When }): ToolResult {
+export function circularise(world: World, shipId: ShipId, p: { when: When }): ToolSolution {
   const c = burnContext(world, shipId, p.when);
   if (isError(c)) return toolError(c.error);
   const dir = unit(cross(c.hHat, c.pre.r));
   const vc = Math.sqrt(c.mu / c.r);
-  return single(world, c, sub(scale(dir, vc), c.pre.v));
+  return single(world, c, sub(scale(dir, vc), c.pre.v), circularGoal(world.system));
 }
 
 /**
@@ -116,7 +130,7 @@ export function changeInclination(
   world: World,
   shipId: ShipId,
   p: { inclination: number; when: When },
-): ToolResult {
+): ToolSolution {
   if (!Number.isFinite(p.inclination)) return toolError('The inclination is not a number');
   if (p.inclination < 0 || p.inclination > Math.PI)
     return toolError('The inclination must be 0° to 180°');
@@ -144,7 +158,7 @@ export function changeInclination(
     return toolError('That inclination can’t be reached from this point');
   const info = emptyInfo();
   info.readouts.push({ key: 'Inclination now', value: i0, unit: 'rad' });
-  return single(world, c, best.dv, info);
+  return single(world, c, best.dv, planeAfter(c, best.dv), info);
 }
 
 /** The unit normal of a plane with inclination i and LAN Ω in the parent's equator frame. */
@@ -168,7 +182,7 @@ export function orbitAngles(c: BurnContext): { i: number; lan: number } {
  * Change LAN, keeping the inclination (S7-17): at the next crossing of the old and new planes,
  * the velocity rotated about r̂ into the new plane.
  */
-export function changeLan(world: World, shipId: ShipId, p: { lan: number }): ToolResult {
+export function changeLan(world: World, shipId: ShipId, p: { lan: number }): ToolSolution {
   if (!Number.isFinite(p.lan)) return toolError('The LAN is not a number');
   const start = shipStart(world, shipId);
   if (isError(start)) return toolError(start.error);
@@ -192,7 +206,7 @@ export function changeLan(world: World, shipId: ShipId, p: { lan: number }): Too
   if (isError(dv)) return toolError(dv.error);
   const info = emptyInfo();
   info.readouts.push({ key: 'LAN now', value: lan, unit: 'rad' });
-  return single(world, c, dv, info);
+  return single(world, c, dv, planeAfter(c, dv), info);
 }
 
 export { rotateInto, inclinationOf };

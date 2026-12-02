@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useWorld } from '../../store/useWorld';
-import { resetStores, spawnPartner } from '../panels/testStores';
+import { resetStores, runUntilBurning, spawnPartner } from '../panels/testStores';
 import { createFleet, addNode, assignShip, spawnShip } from '../../game/actions';
 import { presetOrbit } from '../../gen/sandboxShips';
 import { createSandboxWorld } from '../../gen/scenario';
@@ -16,11 +16,21 @@ describe('shipRows (S6-4, S6-5)', () => {
       name: 'Kestrel',
       engine: 'chemical',
       soi: 'Earth',
-      next: 'Node in 3 d 4 h',
+      next: 'Burn in 3 d 4 h',
       active: true,
       destroyed: null,
     });
     expect(row.dv).toMatch(/km\/s$/);
+  });
+
+  it('shows 🔥 and "Burning" while a burn runs (S11-25)', () => {
+    const w = createSandboxWorld();
+    addNode(w, 'ship-1', { t: 3600, dv: { prograde: 0.5, normal: 0, radial: 0 } });
+    expect(shipRow(w, w.ships['ship-1']!, 0, null).icons.map((i) => i.glyph)).not.toContain('🔥');
+    runUntilBurning('ship-1', w);
+    const row = shipRow(w, w.ships['ship-1']!, w.clock.t, null);
+    expect(row.icons[0]).toEqual({ glyph: '🔥', title: 'Burning' });
+    expect(row.next).toMatch(/^Burning, ends in \d+ s$/);
   });
 
   it('names SOI entries and exits for the countdown', () => {

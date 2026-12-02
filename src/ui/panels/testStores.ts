@@ -1,6 +1,8 @@
 /** Store resets for the UI component tests. Test-only. */
 
 import { createSandboxWorld } from '../../gen/scenario';
+import { reg } from '../../sim/alarmTestKit';
+import { advanceWorld, type World } from '../../sim/world';
 import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
@@ -37,4 +39,20 @@ export function spawnPartner(name = 'Wren', targeted = true): string {
   // Only target pairs are searched (S10-30 in planning/sprint-10.md): Kestrel targets it.
   if (targeted) s.setTarget('ship-1', { kind: 'ship', id: r.value });
   return r.value;
+}
+
+/**
+ * Runs the world's clock (warped, in frames) until the ship's burn has started (S11-14), then
+ * bumps the store's version (wrap it in `act` in a component test). Test-only.
+ */
+export function runUntilBurning(shipId: string, w: World = useWorld.getState().world): void {
+  w.clock.warpIndex = 7;
+  for (let i = 0; i < 1e5 && !w.ships[shipId]?.burn; i++) {
+    advanceWorld(w, 1 / 60, reg);
+    if (w.clock.warpIndex === 0) w.clock.warpIndex = 7;
+  }
+  if (!w.ships[shipId]?.burn) throw new Error(`${shipId} never started its burn`);
+  w.clock.warpIndex = 0;
+  w.clock.warpTo = null;
+  useWorld.getState().bumpVersion();
 }

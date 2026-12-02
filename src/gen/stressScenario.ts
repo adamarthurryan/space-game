@@ -9,7 +9,8 @@
  * proximity search has work), 15 lunar (orbits and transfers), 15 heliocentric transfers (to Mars
  * and Venus), 10 at Jupiter, 10 near asteroids (as the Near target preset: 5 km behind a minor
  * body, targeting it), and 10 on escape and flyby paths. About half of the free-flying ships have
- * 1–3 nodes. There are 6 fleets (one per group), 3 docked stacks and an anchored root. Alarms: the
+ * 1–3 nodes; the last 4 Earth orbiters are Heavy Tankers with one long burn each (sprint 11).
+ * There are 6 fleets (one per group), 3 docked stacks and an anchored root. Alarms: the
  * default impact alarm, a global SOI change, a fleet rendezvous, and node alarms.
  *
  * The ships are put in the world directly and `derived` is rebuilt once at the end, as a load
@@ -61,6 +62,12 @@ export const STRESS_PAIRS = 6;
 export const STRESS_PAIR_SPACING = 50;
 /** Docked stacks (root and one member, in Earth orbit) and anchored roots. */
 export const STRESS_STACKS = 3;
+
+/**
+ * Heavy Tankers among the free Earth orbiters (the last ones), each with one long burn of
+ * 1–2.5 km/s (about 10 to 20 minutes, S11-26 in planning/sprint-11.md) in its first hours.
+ */
+export const STRESS_TANKERS = 4;
 
 /** How far behind its asteroid a prospector starts, km (as the Near target preset, S9-25). */
 const PROSPECTOR_BEHIND = 5;
@@ -326,7 +333,6 @@ function addNodes(rng: Rng, world: World, ship: Ship): void {
         normal: range(rng, -0.01, 0.01),
         radial: range(rng, -0.005, 0.005),
       },
-      execution: 'impulsive',
     });
   }
 }
@@ -359,7 +365,15 @@ export function createStressWorld(seed = 1, opts: { ships?: number } = {}): Worl
   }
 
   const design = registry.design('starship');
-  if (!design) throw new Error('Unknown design: starship');
+  const tankerDesign = registry.design('heavy-tanker');
+  if (!design || !tankerDesign) throw new Error('Unknown design: starship or heavy-tanker');
+  // The last free Earth orbiters, after the pairs and the stacks, are tankers.
+  const earthDrafts = drafts.filter((d) => d.group === 'earth');
+  const tankerDrafts = new Set(
+    earthDrafts.slice(
+      Math.max(2 * STRESS_PAIRS + 2 * STRESS_STACKS, earthDrafts.length - STRESS_TANKERS),
+    ),
+  );
   const byGroup: Record<StressGroup, Ship[]> = {
     earth: [],
     lunar: [],
@@ -370,7 +384,14 @@ export function createStressWorld(seed = 1, opts: { ships?: number } = {}): Worl
   };
   for (const d of drafts) {
     const seq = world.nextShipSeq++;
-    const ship = createShip(`ship-${seq}`, seq, d.name, design, d.orbit);
+    const tanker = tankerDrafts.has(d);
+    const ship = createShip(
+      `ship-${seq}`,
+      seq,
+      tanker ? d.name.replace('Orbiter', 'Tanker') : d.name,
+      tanker ? tankerDesign : design,
+      d.orbit,
+    );
     world.ships[ship.id] = ship;
     const fleet = fleets[d.group];
     if (fleet) assignShip(world, ship.id, fleet);
@@ -417,6 +438,24 @@ export function createStressWorld(seed = 1, opts: { ships?: number } = {}): Worl
   for (const ship of Object.values(world.ships)) {
     const free = ship.status === 'coasting';
     if (free && next(nodeRng) < 0.5) addNodes(nodeRng, world, ship);
+  }
+
+  // The tankers' long burns replace any nodes they were given.
+  const tankerRng = fork(root, 'tankers');
+  for (const ship of Object.values(world.ships)) {
+    if (ship.designId !== 'heavy-tanker') continue;
+    ship.plan = [
+      {
+        id: `node-${world.nextNodeSeq++}`,
+        t: Math.round(range(tankerRng, 1800, 6 * 3600)),
+        enabled: true,
+        dv: {
+          prograde: range(tankerRng, 1, 2.5),
+          normal: range(tankerRng, -0.2, 0.2),
+          radial: 0,
+        },
+      },
+    ];
   }
 
   // Alarms: the default impact alarm, a global SOI change, a fleet rendezvous, node alarms.

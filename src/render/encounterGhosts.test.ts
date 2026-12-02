@@ -62,3 +62,26 @@ describe('encounterGhosts (S5b-13)', () => {
     ).toEqual(['a', 'b', 'c', 'd']);
   });
 });
+
+describe('encounter ghosts on a burn (S11-23)', () => {
+  it('places the body entered during a burn at the thrust segment’s entry', () => {
+    const { w, id, tEntry } = lunar();
+    // A braking burn centred on the SOI entry: the entry falls inside it.
+    const n = addNode(w, id, { t: tEntry, dv: { prograde: -1, normal: 0, radial: 0 } });
+    expect(n.ok).toBe(true);
+    const segs = w.derived.trajectories[id]!.segments;
+    const entry = segs.find((s) => s.endEvent === 'soi-enter')!;
+    expect(entry.kind).toBe('thrust');
+    const [g] = encounterGhosts(w, [id], 'earth', 0);
+    expect(g!.bodyId).toBe('moon');
+    expect(g!.t).toBe(entry.tEnd);
+    const want = add(
+      bodyWorldState(w.system, 'earth', 0).r,
+      sub(
+        bodyWorldState(w.system, 'moon', entry.tEnd).r,
+        bodyWorldState(w.system, 'earth', entry.tEnd).r,
+      ),
+    );
+    expect(rel(g!.world, want)).toBeLessThan(1e-9);
+  });
+});

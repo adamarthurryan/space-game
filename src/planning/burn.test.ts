@@ -11,7 +11,7 @@ describe('burn helpers (S7-13)', () => {
   it('toPlannedNode round trips through applyNode', () => {
     const dv = vec3(0.3, -0.2, 0.15);
     const n = toPlannedNode(sys, 'planet', 100, pre, dv, 'Burn');
-    const node = { id: 'x', t: 100, enabled: true, dv: n.dv, execution: 'impulsive' as const };
+    const node = { id: 'x', t: 100, enabled: true, dv: n.dv };
     const post = applyNode(sys, 'planet', pre, node, dvMagnitude(n.dv));
     expect(post.v.x - pre.v.x).toBeCloseTo(dv.x, 12);
     expect(post.v.y - pre.v.y).toBeCloseTo(dv.y, 12);

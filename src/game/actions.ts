@@ -7,7 +7,7 @@
 
 import { registry } from '../content/registry';
 import type { DesignId } from '../content/types';
-import { calendarFromJd, formatDate, jdFromSimTime } from '../math/time';
+import { calendarFromJd, formatCountdown, formatDate, jdFromSimTime } from '../math/time';
 import { norm } from '../math/vec3';
 import { soiRadiusOf } from '../sim/body';
 import {
@@ -23,7 +23,9 @@ import {
 } from '../sim/clock';
 import type { LocalDv } from '../orbital/frames';
 import { nearestPassage, timeToPassage, type PassageKind } from '../orbital/passages';
-import { MAX_NODES, MIN_NODE_LEAD, type NodeId } from '../sim/maneuver';
+import { burnLead, stopBurn as simStopBurn } from '../sim/burn';
+import { trialTrajectory } from '../sim/events';
+import { MAX_NODES, MIN_NODE_LEAD, type ManeuverNode, type NodeId } from '../sim/maneuver';
 import {
   assignShip as simAssignShip,
   checkFleetName,
@@ -58,14 +60,22 @@ import {
 import {
   dock,
   isAlive,
+  isBurning,
   isDocked,
   notFlyingReason,
   setDockArmed as simSetDockArmed,
+  stackPropulsion,
   stackRoot,
   stackStats,
   undock,
 } from '../sim/stack';
-import { assertNever, computeTrajectory, segmentStateAt, type Segment } from '../sim/trajectory';
+import {
+  assertNever,
+  burnSegment,
+  computeTrajectory,
+  segmentStateAt,
+  type Segment,
+} from '../sim/trajectory';
 import {
   eventLabel,
   MIN_WARP_TO,
@@ -229,11 +239,110 @@ export function addNode(
       end.impact ? 'The ship impacts before then' : 'That is past the end of the trajectory',
     );
   }
-  const id = `node-${world.nextNodeSeq++}`;
-  ship.plan.push({ id, t: p.t, enabled: true, dv: { ...dv }, execution: 'impulsive' });
+  const id = `node-${world.nextNodeSeq}`;
+  const node: ManeuverNode = { id, t: p.t, enabled: true, dv: { ...dv } };
+  const refusal = burnRefusal(world, shipId, [...ship.plan, node], [id]);
+  if (refusal) return fail(refusal);
+  world.nextNodeSeq++;
+  ship.plan.push(node);
   sortPlan(ship);
   refreshShip(world, shipId);
   return { ok: true, value: id };
+}
+
+// ---- Burn rules (S11-13, S11-14 in planning/sprint-11.md) -----------------------------------
+
+/** "4 min 10 s", "12 s", "1 h 3 min": how long before the node a burn starts. */
+function formatHalfBurn(s: number): string {
+  if (s < 60 || s >= 3600) return formatCountdown(s);
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s - m * 60);
+  return sec > 0 ? `${m} min ${sec} s` : `${m} min`;
+}
+
+/** The running burn's node, if the ship is burning. */
+const runningNodeId = (ship: Ship): NodeId | null => ship.burn?.nodeId ?? null;
+
+/**
+ * Why the ship's plan can't be `plan` (S11-13), or null: from a trial trajectory with the plan,
+ * so burn durations are exact. Refused if the ship has no thrust, or if one of the nodes in
+ * `check` (default: every enabled node) has a burn that would start less than MIN_NODE_LEAD
+ * after now, or that overlaps another enabled node's burn (the running burn included). Disabled
+ * and zero burns never overlap. `cache`: keep the trial in the ship's trajectory cache (an edit
+ * about to be made); a tool's preview leaves `derived` alone.
+ */
+export function burnRefusal(
+  world: World,
+  shipId: ShipId,
+  plan: readonly ManeuverNode[],
+  check?: readonly NodeId[],
+  cache = true,
+): string | null {
+  const ship = world.ships[shipId];
+  if (!ship) return `Unknown ship: ${shipId}`;
+  if (!(stackStats(world, shipId).thrust > 0)) return `${ship.name} has no engines`;
+  const sorted = [...plan].sort((a, b) => a.t - b.t);
+  const segments = trialTrajectory(world, shipId, sorted, cache);
+  const running = ship.burn;
+  // Each burn's window as it would be flown from its node's time (S11-2), not where a late start
+  // moved it (S11-11).
+  const windows: {
+    nodeId: NodeId;
+    number: number;
+    tStart: number;
+    tEnd: number;
+    lead: number;
+  }[] = [];
+  sorted.forEach((n, i) => {
+    if (running && n.id === running.nodeId) {
+      windows.push({
+        nodeId: n.id,
+        number: i + 1,
+        tStart: running.tStart,
+        tEnd: running.tEnd,
+        lead: n.t - running.tStart,
+      });
+      return;
+    }
+    if (!n.enabled) return;
+    const seg = burnSegment(segments, n.id);
+    if (!seg) return;
+    // Half the Δv delivered at node.t (S11-2): the burn starts t½ before it.
+    const d = seg.burnEnd - seg.burnStart;
+    const lead = burnLead(d, seg.m0 - seg.mdot * (seg.tStart - seg.burnStart), seg.mdot);
+    windows.push({ nodeId: n.id, number: i + 1, tStart: n.t - lead, tEnd: n.t - lead + d, lead });
+  });
+  const now = world.clock.t;
+  for (const w of windows) {
+    if (check && !check.includes(w.nodeId)) continue;
+    if (w.nodeId === runningNodeId(ship)) continue;
+    if (!(w.tEnd > w.tStart)) continue;
+    if (w.tStart < now + MIN_NODE_LEAD) {
+      return `The burn would start in the past: it starts ${formatHalfBurn(w.lead)} before the node`;
+    }
+    const other = windows.find(
+      (o) => o !== w && o.tEnd > o.tStart && o.tStart < w.tEnd && w.tStart < o.tEnd,
+    );
+    if (other) return `The burn overlaps node ${other.number}'s`;
+  }
+  return null;
+}
+
+/**
+ * Ends the ship's running burn now (S11-14): thrust stops, the orbit is re-based on the burn's
+ * state now, the propellant is what the burn has used so far, and the node is removed with its
+ * alarms.
+ */
+export function stopBurn(world: World, shipId: ShipId): ActionResult {
+  const ship = world.ships[shipId];
+  if (!ship) return fail(`Unknown ship: ${shipId}`);
+  const burn = ship.burn;
+  if (!burn || !isBurning(world, shipId)) return fail(`${ship.name} is not burning`);
+  simStopBurn(world, shipId, world.clock.t);
+  ship.plan = ship.plan.filter((n) => n.id !== burn.nodeId);
+  deleteNodeAlarms(world, shipId, burn.nodeId);
+  refreshShip(world, shipId);
+  return ok();
 }
 
 /** The refusal for an apsis on a circular orbit (S5b-20). */
@@ -296,7 +405,7 @@ export function snapRefusal(world: World, shipId: ShipId, nodeId: NodeId): strin
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
   if (!node) return null;
   const seg =
-    segments.find((s) => s.endNodeId === nodeId) ??
+    segments.find((s) => s.kind === 'conic' && s.endNodeId === nodeId) ??
     segments.find((s) => s.tStart <= node.t && node.t <= s.tEnd);
   return seg && circular(world, seg) ? CIRCULAR_ORBIT : null;
 }
@@ -316,14 +425,26 @@ export function editNode(
   if (isFail(ship)) return ship;
   const node = ship.plan.find((n) => n.id === nodeId);
   if (!node) return fail(`Unknown node: ${nodeId}`);
+  if (runningNodeId(ship) === nodeId) {
+    // Disabling a running burn stops it (S11-14); nothing else about it can change.
+    const onlyDisable = edit.enabled === false && edit.t === undefined && edit.dv === undefined;
+    return onlyDisable ? stopBurn(world, shipId) : fail('The burn is running');
+  }
   if (node.t < world.clock.t + MIN_NODE_LEAD) return fail('The node is about to execute');
   const t = edit.t ?? node.t;
   const dv = { ...node.dv, ...edit.dv };
+  const enabled = edit.enabled ?? node.enabled;
   const error = (edit.t !== undefined ? checkTime(world, ship, t, nodeId) : null) ?? checkDv(dv);
   if (error) return fail(error);
+  // Disabling a node only takes a burn away; anything else is checked on the edited plan.
+  if (enabled) {
+    const edited = ship.plan.map((n) => (n.id === nodeId ? { ...n, t, dv, enabled } : n));
+    const refusal = burnRefusal(world, shipId, edited, [nodeId]);
+    if (refusal) return fail(refusal);
+  }
   node.t = t;
   node.dv = dv;
-  if (edit.enabled !== undefined) node.enabled = edit.enabled;
+  node.enabled = enabled;
   sortPlan(ship);
   refreshShip(world, shipId, opts.drag ? { proximity: 'target' } : {});
   return ok();
@@ -344,6 +465,8 @@ export function deleteNode(world: World, shipId: ShipId, nodeId: NodeId): Action
   if (!ship) return fail(`Unknown ship: ${shipId}`);
   const i = ship.plan.findIndex((n) => n.id === nodeId);
   if (i < 0) return fail(`Unknown node: ${nodeId}`);
+  // Deleting a running burn stops it (S11-14).
+  if (runningNodeId(ship) === nodeId) return stopBurn(world, shipId);
   ship.plan.splice(i, 1);
   deleteNodeAlarms(world, shipId, nodeId);
   refreshShip(world, shipId);
@@ -355,6 +478,7 @@ export function pathWithout(world: World, ship: Ship, nodeId: NodeId): Segment[]
   return computeTrajectory(world.system, ship.orbit, {
     plan: ship.plan.filter((n) => n.id !== nodeId),
     dvAvailable: stackStats(world, ship.id).dv,
+    propulsion: stackPropulsion(world, ship.id),
   });
 }
 
@@ -369,6 +493,7 @@ export function snapNode(
   if (isFail(ship)) return ship;
   const node = ship.plan.find((n) => n.id === nodeId);
   if (!node) return fail(`Unknown node: ${nodeId}`);
+  if (runningNodeId(ship) === nodeId) return fail('The burn is running');
   const seg = pathWithout(world, ship, nodeId).find((s) => s.tStart <= node.t && node.t <= s.tEnd);
   if (!seg) return fail('The node is not on the trajectory');
   if (circular(world, seg)) return fail(CIRCULAR_ORBIT);
@@ -393,7 +518,10 @@ export function setDropOn(world: World, type: DroppableEvent | 'all', on: boolea
 
 // ---- Warp-to (decisions S5-3 to S5-5 in planning/sprint-5.md) ------------------------------
 
-/** Warps to WARP_TO_NODE_LEAD before one of the ship's nodes, arriving at ×1 (S5-4, S10-2). */
+/**
+ * Warps to WARP_TO_NODE_LEAD before the start of one of the ship's burns, arriving at ×1 (S5-4,
+ * S10-2, S11-16); to its end if it is running.
+ */
 export function warpToNode(world: World, shipId: ShipId, nodeId: NodeId): ActionResult {
   const ship = plannable(world, shipId);
   if (isFail(ship)) return ship;
@@ -401,10 +529,23 @@ export function warpToNode(world: World, shipId: ShipId, nodeId: NodeId): Action
   if (!node) return fail(`Unknown node: ${nodeId}`);
   if (!node.enabled) return fail('The node is disabled');
   const segments = world.derived.trajectories[shipId]?.segments ?? [];
-  if (!segments.some((s) => s.endNodeId === nodeId)) return fail('The node is not reached');
-  const stop = node.t - WARP_TO_NODE_LEAD;
-  if (stop < world.clock.t + MIN_WARP_TO) return fail('The node is less than a minute away');
-  startWarpTo(world.clock, { t: stop, kind: 'node', shipId, label: 'Node' });
+  const seg = burnSegment(segments, nodeId);
+  if (!seg) return fail('The node is not reached');
+  const number = ship.plan.indexOf(node) + 1;
+  if (runningNodeId(ship) === nodeId) {
+    if (seg.burnEnd < world.clock.t + MIN_WARP_TO)
+      return fail('The burn ends in less than a second');
+    startWarpTo(world.clock, {
+      t: seg.burnEnd,
+      kind: 'event',
+      shipId,
+      label: `Burn end · node ${number}`,
+    });
+    return ok();
+  }
+  const stop = seg.burnStart - WARP_TO_NODE_LEAD;
+  if (stop < world.clock.t + MIN_WARP_TO) return fail('The burn starts in less than a minute');
+  startWarpTo(world.clock, { t: stop, kind: 'node', shipId, label: `Burn start · node ${number}` });
   return ok();
 }
 
@@ -425,7 +566,7 @@ export function warpToNextEvent(
   if (!e) return fail('No upcoming events');
   startWarpTo(world.clock, {
     t: warpStopTime(e),
-    kind: e.kind === 'node' ? 'node' : 'event',
+    kind: e.kind === 'burn-start' ? 'node' : 'event',
     shipId: e.shipId,
     label: eventLabel(world.system, e),
   });
@@ -440,11 +581,13 @@ export function warpToEvent(world: World, e: UpcomingEvent): ActionResult {
   if (!e.enabled) return fail('The node is disabled');
   const stop = warpStopTime(e);
   if (stop < world.clock.t + MIN_WARP_TO) {
-    return fail(e.kind === 'node' ? 'The node is less than a minute away' : 'The event has passed');
+    return fail(
+      e.kind === 'burn-start' ? 'The burn starts in less than a minute' : 'The event has passed',
+    );
   }
   startWarpTo(world.clock, {
     t: stop,
-    kind: e.kind === 'node' ? 'node' : 'event',
+    kind: e.kind === 'burn-start' ? 'node' : 'event',
     shipId: e.shipId,
     label: eventLabel(world.system, e),
   });
@@ -623,7 +766,9 @@ export function setAlarmForEvent(
   const scope: AlarmScope = { kind: 'ship', shipId: e.shipId };
   let trigger: AlarmTrigger;
   switch (e.kind) {
-    case 'node':
+    // A node's alarm leads its burn's start (S11-17), whichever end of the burn it is set from.
+    case 'burn-start':
+    case 'burn-end':
       if (!e.nodeId) return fail('Unknown node');
       trigger = { kind: 'plan-item', itemId: e.nodeId };
       break;
@@ -678,6 +823,9 @@ export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): 
 
 // ---- Docking (S9-1, S9-6, S9-13, S9-14 in planning/sprint-9.md) -----------------------------
 
+/** The refusal while either side of a docking or undocking burns (S11-14). */
+export const WAIT_FOR_BURN = 'Wait for the burn to end';
+
 /** Why the ship can't dock (or be armed to dock) with ref, or null; ref's existence included. */
 function dockRefusal(world: World, shipId: ShipId, ref: ProxRef): string | null {
   const ship = world.ships[shipId];
@@ -685,6 +833,7 @@ function dockRefusal(world: World, shipId: ShipId, ref: ProxRef): string | null 
   if (!isAlive(ship)) return `${ship.name} is destroyed`;
   const reason = notFlyingReason(world, ship);
   if (reason) return reason.replace(/: undock to plan$/, ': undock first');
+  if (isBurning(world, shipId)) return WAIT_FOR_BURN;
   if (ref.kind === 'ship') {
     const other = world.ships[ref.id];
     if (!other) return `Unknown ship: ${ref.id}`;
@@ -692,6 +841,7 @@ function dockRefusal(world: World, shipId: ShipId, ref: ProxRef): string | null 
     if (stackRoot(world, ref.id).id === stackRoot(world, shipId).id) {
       return `${other.name} is in ${ship.name}'s stack`;
     }
+    if (isBurning(world, ref.id)) return WAIT_FOR_BURN;
     return null;
   }
   const body = world.system.bodies[ref.id];
@@ -751,6 +901,7 @@ export function undockShip(world: World, shipId: ShipId): ActionResult {
   if (!ship) return fail(`Unknown ship: ${shipId}`);
   if (!isAlive(ship)) return fail(`${ship.name} is destroyed`);
   if (!isDocked(world, shipId)) return fail(`${ship.name} is not docked`);
+  if (isBurning(world, shipId)) return fail(WAIT_FOR_BURN);
   undock(world, shipId, world.clock.t);
   return ok();
 }
@@ -781,7 +932,15 @@ function toolRules(world: World, ship: Ship, nodes: readonly PlannedNode[]): str
       return end.impact ? 'The ship impacts before then' : 'That is past the end of the trajectory';
     }
   }
-  return null;
+  // The burns of the tool's nodes, as they would be added (S11-13).
+  const added = nodes.map((n, i) => ({ id: `tool-${i}`, t: n.t, enabled: true, dv: { ...n.dv } }));
+  return burnRefusal(
+    world,
+    ship.id,
+    [...ship.plan, ...added],
+    added.map((n) => n.id),
+    false,
+  );
 }
 
 /** The tool's result, with the rule checks of applyTool, without changing the world (S7-20). */

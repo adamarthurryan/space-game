@@ -17,4 +17,16 @@ export const designs = [
     ],
     payload: 100_000,
   },
+  {
+    // S11-26: one vacuum engine on the Starship backbone and tanks, no payload, for long burns.
+    id: 'heavy-tanker',
+    name: 'Heavy Tanker',
+    backboneId: 'starship-v3-structure',
+    modules: [
+      { moduleId: 'raptor-3-vac', count: 1 },
+      { moduleId: 'starship-lox-tank', count: 1 },
+      { moduleId: 'starship-ch4-tank', count: 1 },
+    ],
+    payload: 0,
+  },
 ] as const satisfies readonly ShipDesign[];

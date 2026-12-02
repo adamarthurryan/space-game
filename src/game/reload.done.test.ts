@@ -36,7 +36,8 @@ const EVENT_TYPES: readonly SimEventType[] = [
   'soi-change',
   'impact',
   'trajectory-horizon',
-  'node',
+  'burn-start',
+  'burn-end',
   'alarm',
   'dock',
   'proximity-horizon',
@@ -145,7 +146,8 @@ describe('a reload is identical (test 9)', () => {
 
       // The run did something: node executions and alarms (and, in the kitchen sink, a docking).
       const fired = new Set(logs.get(a)!.map(([, type]) => type));
-      expect(fired.has('node')).toBe(true);
+      expect(fired.has('burn-start')).toBe(true);
+      expect(fired.has('burn-end')).toBe(true);
       expect(fired.has('alarm')).toBe(true);
       if (name === 'the kitchen sink') {
         expect(fired.has('dock')).toBe(true);
@@ -154,6 +156,40 @@ describe('a reload is identical (test 9)', () => {
       expect(a.clock.t).toBeGreaterThan(1e7);
     }, 120_000);
   }
+
+  // Plan test 13 (S11-28): Lark is mid-burn after an SOI change in the burn, with a later node.
+  it('the kitchen sink: a ship mid-burn flies the rest of its burn, its end and a later burn alike', () => {
+    const a = kitchenSinkWorld();
+    const lark = Object.values(a.ships).find((s) => s.name === 'Lark')!;
+    expect(lark.burn).not.toBeNull();
+    expect(lark.burn!.nodeId).toBe(lark.plan[0]!.id);
+    expect(lark.plan).toHaveLength(2);
+    const b = reload(a);
+    expect(worldsEqual(a, b)).toBeNull();
+    const { reg, logs } = loggingRegistry();
+    logs.set(a, []);
+    logs.set(b, []);
+    const larkDone = (w: World) => w.ships[lark.id]!.plan.length === 0;
+    for (const w of [a, b]) {
+      w.clock.warpTo = null;
+      setWarpIndex(w.clock, 3);
+    }
+    for (let i = 0; i < 20_000 && !(larkDone(a) && larkDone(b)); i++) {
+      for (const w of [a, b]) {
+        if (advanceWorld(w, 1 / 60, reg).dropped) setWarpIndex(w.clock, 3);
+      }
+      expect(a.clock.t).toBe(b.clock.t);
+      if (i % 100 === 99) expect(worldsEqual(a, b), `frame ${i + 1}`).toBeNull();
+    }
+    expect(worldsEqual(a, b)).toBeNull();
+    expect(logs.get(b)).toEqual(logs.get(a));
+    const larks = logs
+      .get(a)!
+      .filter(([, , id]) => id === lark.id)
+      .map(([, type]) => type);
+    expect(larks).toEqual(['burn-end', 'burn-start', 'burn-end']);
+    expect(a.ships[lark.id]!.plan).toEqual([]);
+  }, 120_000);
 
   // Saved again at points along the run: just after drops to ×1 (with events left at that time),
   // after node executions, dockings and horizon searches.

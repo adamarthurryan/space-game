@@ -11,6 +11,7 @@ import { parseAngle, parseDuration } from '../parse';
 import styles from '../panels/Plan.module.css';
 import { withUnits } from '../layout/Readout';
 import { resultAfter, resultText } from '../panels/planDetails';
+import { afterBurnIndex } from '../../sim/trajectory';
 import {
   startOrbit,
   TOOL_NAMES,
@@ -19,7 +20,7 @@ import {
   whenKey,
   type WhenKey,
 } from './toolFields';
-import { nodeLine, readoutLines } from './toolText';
+import { burnLine, nodeLine, readoutLines } from './toolText';
 import { PorkchopPanel } from './PorkchopPanel';
 
 const ok = () => null;
@@ -503,7 +504,7 @@ export function ToolPanel({ shipId }: { shipId: string }) {
   if (r?.ok && preview?.trajectory) {
     const segs = preview.trajectory.segments;
     const lastId = preview.nodes.at(-1)?.id;
-    const i = segs.findIndex((s) => s.endEvent === 'maneuver' && s.endNodeId === lastId);
+    const i = lastId === undefined ? -1 : afterBurnIndex(segs, lastId) - 1;
     if (i >= 0) resultLine = resultText(resultAfter(world, segs, i, now), f.units);
   }
   const total = r?.ok
@@ -533,6 +534,11 @@ export function ToolPanel({ shipId }: { shipId: string }) {
             {r.nodes.map((n, k) => (
               <li key={k} className={styles['mono']}>
                 ◇ {withUnits(nodeLine(n, now, f.units))}
+                {r.burns[k] && (
+                  <div className={styles['dim']} aria-label={`Burn ${k + 1}`}>
+                    {withUnits(burnLine(r.burns[k], now, f.units))}
+                  </div>
+                )}
               </li>
             ))}
           </ul>

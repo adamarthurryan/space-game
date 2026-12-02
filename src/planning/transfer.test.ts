@@ -15,7 +15,7 @@ import {
   PLANET_A,
   PLANET_RADIUS,
 } from '../sim/testSystem';
-import { segmentStateAt } from '../sim/trajectory';
+import { afterBurnIndex, segmentStart, segmentStateAt } from '../sim/trajectory';
 import { phaseAngle } from '../sim/target';
 import { draftNodeId, encounterSegment, pathWith } from './context';
 import { ejection, hohmann } from './hohmann';
@@ -44,7 +44,7 @@ describe('Hohmann to target, same parent (S7-15)', () => {
     expect(path.some((x) => x.endEvent === 'soi-enter' && x.endTargetId === 'moon')).toBe(true);
     // Aimed for a 300 km periapsis (the default), prograde: the capture is added there.
     const inside = encounterSegment(path, 'moon')!;
-    const el = elementsFromState(MU_MOON, { r: inside.r0, v: inside.v0 });
+    const el = elementsFromState(MU_MOON, segmentStart(inside));
     expect(Math.abs(el.p / (1 + el.e) - MOON_RADIUS - 300)).toBeLessThan(10);
     expect(el.i).toBeLessThan(Math.PI / 2);
     expect(r.nodes.map((n) => n.label)).toEqual(['Departure', 'Capture']);
@@ -93,9 +93,9 @@ describe('Hohmann to target, ejection (S7-15)', () => {
     expect(Math.abs(vInf - h.dv1)).toBeLessThan(1e-6);
     expect(Math.abs(dvOf(r) - ej.dv)).toBeLessThan(0.05);
     const path = pathWith(w, 'ship-1', [r.nodes[0]!]);
-    const i = path.findIndex((s) => s.endEvent === 'maneuver' && s.endNodeId === draftNodeId(0));
-    const helio = path.slice(i + 1).find((s) => s.parentId === 'star')!;
-    const el = elementsFromState(MU_STAR, { r: helio.r0, v: helio.v0 });
+    const i = afterBurnIndex(path, draftNodeId(0));
+    const helio = path.slice(i).find((s) => s.parentId === 'star')!;
+    const el = elementsFromState(MU_STAR, segmentStart(helio));
     expect(Math.abs(apoapsis(el) / OUTER_A - 1)).toBeLessThan(1e-3);
     // Coplanar and circular, the transfer meets the outer planet, and the capture is planned.
     expect(path.some((x) => x.endEvent === 'soi-enter' && x.endTargetId === 'outer')).toBe(true);
@@ -144,7 +144,7 @@ describe('Hohmann to target, arrival periapsis (S8-14)', () => {
       const r = hohmannToTarget(w, 'ship-1', { capture: true, periapsis });
       if (!r.ok) throw new Error(r.error);
       const inside = encounterSegment(pathWith(w, 'ship-1', [r.nodes[0]!]), 'outer')!;
-      const el = elementsFromState(MU_OUTER, { r: inside.r0, v: inside.v0 });
+      const el = elementsFromState(MU_OUTER, segmentStart(inside));
       return { r, pe: el.p / (1 + el.e) - OUTER_RADIUS };
     };
     const a = at(300);

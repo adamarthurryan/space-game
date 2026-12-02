@@ -149,7 +149,7 @@ export const KEYMAP: readonly KeyBinding[] = [
   {
     id: 'delete-node',
     keys: ['Delete', 'Backspace'],
-    label: "Delete the selected node (the active ship's)",
+    label: "Delete the selected node (the active ship's); a running burn stops",
     group: 'Planning',
     when: 'active-ship',
   },

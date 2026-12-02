@@ -189,7 +189,8 @@ export const KEY_HANDLERS: Record<KeyId, (e: KeyboardEvent) => boolean> = {
   },
   'add-node': addNodeKey,
   'delete-node': () => {
-    // Deletes the selected node of the active ship, and selects its ship (S4-10, S5b-8).
+    // Deletes the selected node of the active ship, and selects its ship (S4-10, S5b-8); a
+    // running burn's node stops the burn (S11-14).
     const view = useView.getState();
     const sel = view.selected;
     if (sel?.kind !== 'node' || sel.shipId !== view.activeShipId) return false;

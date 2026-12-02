@@ -2,7 +2,7 @@
 
 `src/content/` is the game's data: module types (backbones, engines, tanks), resources and preset ship designs, as typed TypeScript. It is not a layer in the stack so much as a shared library beside it. **Any layer may import it, and it imports nothing outside itself.** Like the layers below `store/`, it may not use React, three.js or any nondeterminism.
 
-This guide describes the code as it stands after milestone 1, sprint 5b. The design is in [architecture.md](../architecture.md), "Content files"; the code cites decisions as `S<sprint>-<n>` (S3-3 is decision 3 of `planning/sprint-3.md`).
+This guide describes the code as it stands after milestone 1, sprint 11 (first written after sprint 5b). The design is in [architecture.md](../architecture.md), "Content files"; the code cites decisions as `S<sprint>-<n>` (S3-3 is decision 3 of `planning/sprint-3.md`).
 
 ## 1. Architecture
 
@@ -18,7 +18,7 @@ src/content/
   registry.ts        Registry (lookups), createRegistry, the game's `registry`, validateContent
 ```
 
-The content is Starship-shaped for now (S3-23): one backbone (`starship-v3-structure`), two engines (`raptor-3` and `raptor-3-vac`, methalox), two tanks (LOX and CH₄) and one design, `starship` (three of each Raptor, both tanks, 100 t of payload). The values are round estimates, not a specification. There are three resources: `oxygen`, `methane` and `structural-metals`.
+The content is Starship-shaped for now (S3-23): one backbone (`starship-v3-structure`), two engines (`raptor-3` and `raptor-3-vac`, methalox), two tanks (LOX and CH₄) and two designs: `starship` (three of each Raptor, both tanks, 100 t of payload) and, since sprint 11, `heavy-tanker` (the same backbone and tanks with one `raptor-3-vac` and no payload, about 1 690 t at 1.6 m/s², so a 3 km/s burn lasts about 22 minutes: for trying long finite burns, S11-26). The values are round estimates, not a specification. There are three resources: `oxygen`, `methane` and `structural-metals`.
 
 ### Who reads it
 

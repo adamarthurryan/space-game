@@ -12,7 +12,7 @@ import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
 // src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
-const TLI = { dt: 3600, dv: 3.130535 };
+const TLI = { dt: 3600, dv: 3.141397 };
 const NODE_LEAD = 60; // WARP_TO_NODE_LEAD in src/sim/clock.ts
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -85,11 +85,20 @@ const parentOf = (page, id) =>
 const trajVersion = async (page, id) => (await probe(page, 'trajectoryKey', id)).version;
 
 async function run(page, check) {
-  // 1. The strip shows the node, then the Moon SOI entry.
+  // 1. The strip shows the node's burn, then the Moon SOI entry.
   let { id } = await lunarShip(page);
-  const nodeT = (await plan(page, id))[0].t;
+  const tliId = (await plan(page, id))[0].id;
+  // The burn's start (S11-15): the warp drops there (S11-16), and the strip's ◆ is there.
+  const burnStart = await page.evaluate(
+    ([s, n]) =>
+      window.__spaceGame.world
+        .getState()
+        .world.derived.trajectories[s].segments.find((x) => x.kind === 'thrust' && x.nodeId === n)
+        .burnStart,
+    [id, tliId],
+  );
   let tl = await probe(page, 'timeline');
-  const node = tl.glyphs.find((g) => g.kind === 'node');
+  const node = tl.glyphs.find((g) => g.kind === 'burn-start');
   let entry = tl.glyphs.find((g) => g.kind === 'soi-enter');
   check(
     !!node && !!entry && node.x < entry.x,
@@ -114,12 +123,17 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'timeline-hover.png') });
   await page.mouse.move(10, 10);
 
-  // 3. Done when, part 1: at ×10⁶ the clock stops exactly at the node, dropping to ×1 (S10-2).
+  // 3. Done when, part 1: at ×10⁶ the clock stops exactly at the burn's start, dropping to ×1
+  // (S10-2, S11-16); warp to next event then stops at its end, where the node has executed.
   const atNode = (await warpUntilDrop(page, 6, 5000))?.clock;
   check(
-    atNode?.t === nodeT && atNode.warpIndex === 0,
-    `3. ×10⁶: the warp drops to ×1 at the node exactly (t ${atNode?.t}, node ${nodeT})`,
+    atNode?.t === burnStart && atNode.warpIndex === 0,
+    `3. ×10⁶: the warp drops to ×1 at the burn's start exactly (t ${atNode?.t}, start ${burnStart})`,
   );
+  await page.getByRole('button', { name: 'Warp to next event' }).click();
+  const burnEnd = await page.getByRole('status', { name: 'Warping to' }).textContent();
+  check(burnEnd.startsWith('⏩ Burn end · node 1'), `3. the ⏩ readout shows "${burnEnd}"`);
+  await warpUntilDrop(page, null, 10_000);
   check((await plan(page, id)).length === 0, '3. the node has executed');
 
   // 4. Warp to next event: exactly at the Moon SOI entry, just after it is handled.

@@ -46,8 +46,8 @@ import {
 } from '../orbital/approach';
 import { bodyLocalState, getBody, type BodyId, type BodySystem } from './body';
 import type { ShipId } from './ship';
-import { isAlive, isFlying, stackRoot } from './stack';
-import { assertNever, segmentStateAt, type Segment } from './trajectory';
+import { burnEndAt, isAlive, isFlying, stackRoot } from './stack';
+import { assertNever, segmentStart, segmentStateAt, type Segment } from './trajectory';
 import type { World } from './world';
 
 /** A proximity object: a ship (a stack root) or a minor body. */
@@ -199,8 +199,26 @@ function buildSegmentWindow(sys: BodySystem, seg: Segment): TrackWindow {
           : (t, out) => segmentStateAt(sys, seg, t, out),
       };
     }
+    case 'thrust': {
+      // A burn is sampled at the scale of its osculating orbit at the start, through the samples.
+      const mu = getBody(sys, seg.parentId).mu;
+      const el = elementsFromState(mu, segmentStart(seg));
+      const rp = periapsis(el);
+      const a = el.p / (1 - el.e * el.e);
+      const period =
+        el.e < 1
+          ? 2 * Math.PI * Math.sqrt(a ** 3 / mu)
+          : (2 * Math.PI * rp) / Math.sqrt((mu * (1 + el.e)) / rp);
+      return {
+        parentId: seg.parentId,
+        t0: seg.tStart,
+        t1: seg.tEnd,
+        period,
+        state: (t, out) => segmentStateAt(sys, seg, t, out),
+      };
+    }
     default:
-      return assertNever(seg.kind);
+      return assertNever(seg);
   }
 }
 
@@ -623,8 +641,9 @@ export interface DockPlan {
 
 /**
  * When the armed ship docks with its target (S9-6): at the start of their next rendezvous, or now
- * if one is in progress. Null if it isn't armed, isn't flying, has no ship or minor-body target,
- * or has no rendezvous with it in the span.
+ * if one is in progress, but never inside either side's burn (S11-14 in planning/sprint-11.md).
+ * Null if it isn't armed, isn't flying, has no ship or minor-body target, or has no rendezvous
+ * with it in the span.
  */
 export function nextDock(world: World, shipId: ShipId): DockPlan | null {
   const ship = world.ships[shipId];
@@ -635,8 +654,17 @@ export function nextDock(world: World, shipId: ShipId): DockPlan | null {
   const pair = world.derived.proximity.pairs[pairKeyOf(own, target).key];
   if (!pair) return null;
   const now = world.clock.t;
-  const r = pair.rendezvous.find((x) => x.tEnd >= now);
-  return r ? { t: Math.max(r.tStart, now), with: target, pair } : null;
+  // A docking can't fall inside either side's burn (S11-14): it waits for the burn's end, if the
+  // rendezvous lasts that long, else the rendezvous is skipped.
+  const ends = (t: number) =>
+    burnEndAt(world, shipId, t) ?? (target.kind === 'ship' ? burnEndAt(world, target.id, t) : null);
+  for (const r of pair.rendezvous) {
+    if (r.tEnd < now) continue;
+    let t = Math.max(r.tStart, now);
+    for (let end = ends(t); end !== null && t <= r.tEnd; end = ends(t)) t = end;
+    if (t <= r.tEnd) return { t, with: target, pair };
+  }
+  return null;
 }
 
 /** Replaces every `dock` event: one per armed ship with a docking ahead (S9-7). */

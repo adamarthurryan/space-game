@@ -9,7 +9,7 @@ This document covers what the game does: its systems and rules. The vision behin
 - **Real time**, with time warp up to ×10⁷; ×1 takes the place of a pause, and the game menu is the only true pause. There are no turns.
 - **Saves:** a game can be saved, loaded, exported and imported at any time, with an autosave; a loaded game continues exactly as it would have (the same trajectories and event times). A save from another version of the game is refused while the game is in development.
 - The player manages a **fleet**, but controls **one ship at a time** (the active ship). Plans are per ship.
-- **Physics:** bodies are on rails, coasting ships follow patched conics, and thrusting ships follow integrated thrust arcs. Propulsion is realistic, with no Epstein-style drives (see [worldbuilding.md](worldbuilding.md)).
+- **Physics:** bodies are on rails, coasting ships follow patched conics, and burning ships are integrated through their burns (maneuver nodes now, thrust arcs later). Propulsion is realistic, with no Epstein-style drives (see [worldbuilding.md](worldbuilding.md)).
 
 ## Ships and ship design
 
@@ -33,7 +33,7 @@ The engine types are listed below. Values are placeholders for balancing. Each t
 
 | Engine                              | Isp (s)      | Thrust                   | Burn model                     | Power/heat                                        | Notes                                                                                    |
 | ----------------------------------- | ------------ | ------------------------ | ------------------------------ | ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Chemical (e.g. LOX/LH2)             | 300–460      | High (kN–MN)             | Node, or a short finite burn   | None                                              | Cheap and simple. Cryogenic propellants need storage.                                    |
+| Chemical (e.g. LOX/LH2)             | 300–460      | High (kN–MN)             | Node (a finite burn)           | None                                              | Cheap and simple. Cryogenic propellants need storage.                                    |
 | Solid-core nuclear thermal          | 850–1 000    | Medium–high (10–100s kN) | Finite burn (minutes to hours) | Reactor waste heat, shielding                     | Hydrogen propellant. Needs fissiles.                                                     |
 | Gas-core nuclear thermal            | 1 500–5 000  | Medium–high              | Finite burn                    | Very high heat, large radiators                   | Closed-cycle ("light bulb") at the low end of the Isp range, open-cycle at the high end. |
 | Nuclear electric (ion / Hall / MPD) | 2 000–10 000 | Very low (N)             | Thrust arc (days to months)    | A reactor at constant power, plus large radiators | Thrust doesn't depend on distance from the star.                                         |
@@ -42,13 +42,16 @@ The engine types are listed below. Values are placeholders for balancing. Each t
 
 ## Maneuvering
 
-- **Maneuver nodes** are for high-thrust engines. A node is an impulsive Δv (prograde, normal, radial) at a set time. A node can be executed as a **finite burn** centred on its time. The game then shows how the real path differs from the impulsive prediction.
+- **Maneuver nodes** are for high-thrust engines. A node is a **finite burn**: a Δv (prograde, normal, radial) delivered by all the ship's engines at full thrust, with half of it delivered at the node's time, so the burn starts before the node and ends after it. The thrust is fixed in inertial space along the node's Δv direction, taken from the orbit the ship would be on at the node's time. The burn is integrated through gravity, the falling mass and any SOI change, and **the path drawn is the path flown**. Every node is flown this way; there is no impulsive option (decision 443). Its duration follows from the ship's mass and thrust, and a burn long compared with the orbit is flagged.
+- Burns can't overlap, or start in the past, and a ship with no engines can't plan one. A burn that has started can't be edited, only stopped: **Stop burn** ends it at once, keeping the propellant not yet burnt. Docking and undocking wait for a burn to end.
 - **Thrust arcs** are for low-thrust engines. An arc is a burn window (start, duration), with a throttle and a **steering mode**: prograde, retrograde, normal, anti-normal, radial in/out, fixed inertial, or toward target. Arcs can be chained.
 - **Every plan shows:** Δv, propellant, transit time, the resulting orbit or encounter, and the crew's predicted radiation dose.
 
 ## Planning tools
 
 The tools are MechJeb-style helpers. **The game never suggests them**: they run only when the player picks one, and their output is ordinary, editable nodes and arcs.
+
+The tools solve their problems impulsively, then **correct each burn they propose** so that, flown as a finite burn, it meets the tool's own goal (the apsis, the circular orbit, the plane, the encounter, the approach) within the tool's tolerance. The correction is shown with the burn times before the player applies it, and the nodes added carry no trace of it: editing one later just edits the burn. A burn too long to correct (such as a heavy, low-thrust ship's Hohmann to the Moon from a low orbit, about a quarter of an orbit long) makes the tool refuse with the reason.
 
 | Group      | Tools                                                                                                      |
 | ---------- | ---------------------------------------------------------------------------------------------------------- |
@@ -146,7 +149,7 @@ Intercept at time and the porkchop planner solve Lambert's problem for the same 
 
 ## Alarms
 
-- Alarms can be set on a maneuver node or thrust arc, on an event type (optionally for one target, such as "SOI entry into the Moon" or "rendezvous with Tern", and optionally only the next one), or on a time. The event types include closest approach to the target, the start of a rendezvous (with the ship's target, or with a ship targeting it) and an armed docking. Their scope is a ship, a fleet, a station, or global. Each has a lead time, and drops the warp to ×1 when it fires.
+- Alarms can be set on a maneuver node (leading its burn's start) or thrust arc, on an event type (optionally for one target, such as "SOI entry into the Moon" or "rendezvous with Tern", and optionally only the next one), or on a time. The event types include closest approach to the target, the start of a rendezvous (with the ship's target, or with a ship targeting it) and an armed docking. Their scope is a ship, a fleet, a station, or global. Each has a lead time, and drops the warp to ×1 when it fires.
 - A fleet alarm also covers ships added to the fleet later. Alarms survive replanning: an alarm on a node follows the node when it is edited, and is removed if the node is deleted.
 - **Default alarms**, on unless turned off: storm warnings, a stockpile running out, crew dose near its limit, a predicted impact (an hour before it), a route stopped.
 

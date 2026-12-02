@@ -6,13 +6,14 @@ import { add } from '../math/vec3';
 import { bodyWorldState } from '../sim/body';
 import { WARP_TO_NODE_LEAD } from '../sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../sim/events';
-import { trajectoryStateAt } from '../sim/trajectory';
+import { burnSegment, trajectoryStateAt } from '../sim/trajectory';
 import { upcomingEvents } from '../sim/upcoming';
 import { advanceWorld, type World } from '../sim/world';
 import {
   addNode,
   cancelWarpTo,
   editNode,
+  setWarpIndex,
   spawnShip,
   toggleX1,
   warpToNextEvent,
@@ -38,6 +39,12 @@ function lunarWorld(): { w: World; id: string; nodeId: string } {
   return { w, id, nodeId: n.ok ? n.value : '' };
 }
 
+/** The node's burn: it starts (and the warp drops, S11-16) before the node, and ends after. */
+const burnOf = (w: World, id: string, nodeId: string) => {
+  const seg = burnSegment(w.derived.trajectories[id]!.segments, nodeId)!;
+  return { tStart: seg.burnStart, tEnd: seg.burnEnd };
+};
+
 /** Runs frames until the warp drops to ×1 (S10-2); returns why. */
 function runToDrop(w: World) {
   for (let i = 0; i < 1e5; i++) {
@@ -51,12 +58,18 @@ function runToDrop(w: World) {
 const without = (w: World) => JSON.parse(JSON.stringify({ ...w, derived: null })) as unknown;
 
 describe('warpToNode (S5-4)', () => {
-  it('stops a minute before the node, at ×1, and leaves the node to be edited', () => {
+  it('stops a minute before the burn’s start, at ×1, and leaves the node to be edited', () => {
     const { w, id, nodeId } = lunarWorld();
+    const { tStart } = burnOf(w, id, nodeId);
+    expect(tStart).toBeLessThan(SMOKE_TLI.dt - 60);
     expect(warpToNode(w, id, nodeId).ok).toBe(true);
-    expect(w.clock.warpTo!.t).toBe(SMOKE_TLI.dt - WARP_TO_NODE_LEAD);
+    expect(w.clock.warpTo).toMatchObject({
+      t: tStart - WARP_TO_NODE_LEAD,
+      kind: 'node',
+      label: 'Burn start · node 1',
+    });
     expect(runToDrop(w)).toBe('arrival');
-    expect(w.clock.t).toBe(SMOKE_TLI.dt - WARP_TO_NODE_LEAD);
+    expect(w.clock.t).toBe(tStart - WARP_TO_NODE_LEAD);
     expect(w.clock.warpIndex).toBe(0);
     expect(w.ships[id]!.plan).toHaveLength(1);
     expect(editNode(w, id, nodeId, { dv: { prograde: SMOKE_TLI.dv + 1e-6 } }).ok).toBe(true);
@@ -64,6 +77,7 @@ describe('warpToNode (S5-4)', () => {
 
   it('refuses a disabled, unreached, near or unknown node, changing nothing', () => {
     const { w, id, nodeId } = lunarWorld();
+    const { tStart, tEnd } = burnOf(w, id, nodeId);
     for (const f of [() => warpToNode(w, id, 'node-99'), () => warpToNode(w, 'ship-99', nodeId)]) {
       const before = without(w);
       expect(f().ok).toBe(false);
@@ -81,25 +95,42 @@ describe('warpToNode (S5-4)', () => {
     const before = without(w);
     expect(warpToNode(w, id, nodeId)).toEqual({ ok: false, error: 'The node is disabled' });
     expect(without(w)).toEqual(before);
-    expect(editNode(w, id, nodeId, { enabled: true, t: 30 }).ok).toBe(true);
+    // A burn starting 30 s from now.
+    expect(editNode(w, id, nodeId, { enabled: true, t: 30 + (tEnd - tStart) / 2 }).ok).toBe(true);
     expect(warpToNode(w, id, nodeId)).toEqual({
       ok: false,
-      error: 'The node is less than a minute away',
+      error: 'The burn starts in less than a minute',
     });
+  });
+
+  it('warps to a running burn’s end', () => {
+    const { w, id, nodeId } = lunarWorld();
+    const { tStart, tEnd } = burnOf(w, id, nodeId);
+    setWarpIndex(w, 4);
+    expect(runToDrop(w)).toBe('event');
+    expect(w.clock.t).toBe(tStart);
+    expect(warpToNode(w, id, nodeId).ok).toBe(true);
+    expect(w.clock.warpTo).toMatchObject({ t: tEnd, label: 'Burn end · node 1' });
   });
 });
 
 describe('warpToNextEvent (S5-5)', () => {
   it('steps through a TLI: before the node, then exactly at the Moon SOI entry', () => {
-    const { w, id } = lunarWorld();
+    const { w, id, nodeId } = lunarWorld();
+    const { tStart, tEnd } = burnOf(w, id, nodeId);
     const first = warpToNextEvent(w, id);
-    expect(first.ok && first.value.kind).toBe('node');
+    expect(first.ok && first.value.kind).toBe('burn-start');
     expect(runToDrop(w)).toBe('arrival');
-    expect(w.clock.t).toBe(SMOKE_TLI.dt - WARP_TO_NODE_LEAD);
-    // Run on through the node (Drop to ×1 on stops there), then warp to the next event.
+    expect(w.clock.t).toBe(tStart - WARP_TO_NODE_LEAD);
+    // Run on to the burn's start (Drop to ×1 on stops there), then warp to its end.
     toggleX1(w);
     expect(runToDrop(w)).toBe('event');
-    expect(w.clock.t).toBe(SMOKE_TLI.dt);
+    expect(w.clock.t).toBe(tStart);
+    const end = warpToNextEvent(w, id);
+    expect(end.ok && end.value.kind).toBe('burn-end');
+    expect(runToDrop(w)).toBe('arrival');
+    expect(w.clock.t).toBe(tEnd);
+    expect(w.ships[id]!.plan).toEqual([]);
 
     // Done when: the arrival positions are the ones predicted before the warp.
     const entry = upcomingEvents(w, id).events.find((e) => e.kind === 'soi-enter')!;
@@ -166,12 +197,13 @@ describe('warpToTime (S8b-15)', () => {
   });
 
   it('is stopped by a Drop to ×1 on event on the way', () => {
-    const { w } = lunarWorld();
+    const { w, id, nodeId } = lunarWorld();
+    const tExec = burnOf(w, id, nodeId).tStart;
     const t = SMOKE_TLI.dt + 86400;
     expect(warpToTime(w, t).ok).toBe(true);
     expect(runToDrop(w)).toBe('event');
     expect(w.clock.warpTo).toBeNull();
-    // Drop to ×1 on node is on by default: the TLI node stops it first.
-    expect(w.clock.t).toBe(SMOKE_TLI.dt);
+    // Drop to ×1 on node is on by default: the TLI burn's start stops it first.
+    expect(w.clock.t).toBe(tExec);
   });
 });

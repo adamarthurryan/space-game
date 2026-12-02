@@ -64,7 +64,8 @@ export function trajectoryMarkers(
     const g = conicGeometry(sys, seg);
     const parent = getBody(sys, seg.parentId);
 
-    if (withApsides) {
+    // No Pe/Ap on a burn (S11-23).
+    if (withApsides && seg.kind === 'conic') {
       // Within the segment's drawn window: its first revolution, or to its end.
       const to = Math.min(seg.tEnd, from + g.period);
       // Only where the passage search finds them too: none on a circular orbit (S5b-20).
@@ -87,12 +88,18 @@ export function trajectoryMarkers(
     }
 
     // Nodes have their own markers (S4-9).
-    if (seg.endEvent === 'horizon' || seg.endEvent === 'maneuver') return;
+    if (
+      seg.endEvent === 'horizon' ||
+      seg.endEvent === 'thrust-start' ||
+      seg.endEvent === 'thrust-end'
+    ) {
+      return;
+    }
     const end = segmentStateAt(sys, seg, seg.tEnd).r;
     const pos = relativeToFrame(sys, seg, end, seg.tEnd, frameBodyId);
-    // Past the first revolution, the text names the revolution.
+    // Past the first revolution, the text names the revolution (none in a burn, S11-23).
     const rev =
-      g.kind === 'elliptic' && seg.tEnd - from > g.period
+      seg.kind === 'conic' && g.kind === 'elliptic' && seg.tEnd - from > g.period
         ? ` (rev ${Math.floor((seg.tEnd - from) / g.period) + 1})`
         : '';
     if (seg.endEvent === 'impact') {

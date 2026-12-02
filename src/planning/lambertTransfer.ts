@@ -20,6 +20,7 @@ import { propagate } from '../orbital/propagate';
 import { bodyStateIn, type BodyId } from '../sim/body';
 import type { ShipId } from '../sim/ship';
 import { targetName, targetPoint, targetStateIn, type TargetRef } from '../sim/target';
+import { burnSegment, segmentStart, type Segment } from '../sim/trajectory';
 import type { World } from '../sim/world';
 import { aimOffset, bVector, wantedB } from './aim';
 import { toPlannedNode, unit } from './burn';
@@ -37,7 +38,7 @@ export { hasSoi };
 import { ejectionBurn } from './ejection';
 import { stateOnPath } from './path';
 import { captureNode, matchVelocityNode } from './transfer';
-import { emptyInfo, toolError, type PlannedNode, type ToolResult } from './types';
+import { emptyInfo, toolError, type BurnGoal, type PlannedNode, type ToolSolution } from './types';
 
 /** Newton passes of the differential correction (S8-9). */
 export const LAMBERT_PASSES = 8;
@@ -189,21 +190,23 @@ function refine(
   return { node, miss: norm(f) };
 }
 
+/** A residual measured on a path through the departure (draft node 0). */
+type PathResidual = (path: readonly Segment[]) => Vec3 | null;
+
+/** The residual of a departure node on its path (impulsive, as the tool solves). */
+const onPathOf =
+  (world: World, shipId: ShipId, f: PathResidual): Residual =>
+  (node) =>
+    f(pathWith(world, shipId, [node]));
+
 /** The S8-9 residual: the first conic after the node in the central frame, at tArr, minus aim. */
-function aimResidual(
-  world: World,
-  shipId: ShipId,
-  centralId: BodyId,
-  tArr: number,
-  aim: Vec3,
-): Residual {
+function aimResidual(world: World, centralId: BodyId, tArr: number, aim: Vec3): PathResidual {
   const mu = world.system.bodies[centralId]!.mu;
-  return (node) => {
-    const path = pathWith(world, shipId, [node]);
+  return (path) => {
     const from = afterNode(path, draftNodeId(0));
     const seg = path.slice(from).find((s) => s.parentId === centralId);
     if (!seg) return null;
-    return sub(propagate(mu, { r: seg.r0, v: seg.v0 }, tArr - seg.tStart).r, aim);
+    return sub(propagate(mu, segmentStart(seg), tArr - seg.tStart).r, aim);
   };
 }
 
@@ -212,18 +215,12 @@ function aimResidual(
  * the one giving periapsis rp, prograde about hT. The aim point alone misses at the Moon's scale,
  * where the parent's pull bends the approach across the SOI.
  */
-function encounterResidual(
-  world: World,
-  shipId: ShipId,
-  targetId: BodyId,
-  rp: number,
-  hT: Vec3,
-): Residual {
+function encounterResidual(world: World, targetId: BodyId, rp: number, hT: Vec3): PathResidual {
   const mu = world.system.bodies[targetId]!.mu;
-  return (node) => {
-    const inside = encounterSegment(pathWith(world, shipId, [node]), targetId);
+  return (path) => {
+    const inside = encounterSegment(path, targetId);
     if (!inside) return null;
-    const bv = bVector(mu, { r: inside.r0, v: inside.v0 });
+    const bv = bVector(mu, segmentStart(inside));
     if (!bv) return null;
     const want = wantedB(mu, rp, bv.vInf, bv.sHat, hT);
     // On the prograde side, only the length of B (the periapsis) is corrected: forcing it into
@@ -233,12 +230,54 @@ function encounterResidual(
   };
 }
 
+/** The B-vector of the encounter with targetId on a path through the departure, or null. */
+function encounterBv(
+  path: readonly Segment[],
+  mu: number,
+  targetId: BodyId,
+): { b: Vec3; sHat: Vec3; vInf: number } | null {
+  const inside = encounterSegment(path, targetId);
+  return inside ? bVector(mu, segmentStart(inside)) : null;
+}
+
+/**
+ * The encounter goal of a finite departure (S11-87), in the form the tool's own residual took at
+ * its solution: on the prograde side the length of B alone (the periapsis; the tool leaves the
+ * B-vector's turn free there), else the B-vector's two components in the impulsive encounter's
+ * B-plane. Matching the whole vector on the prograde side made Newton crawl: the turn costs tens
+ * of m/s of normal burn, and about 5% of start times were refused a few km off.
+ */
+function encounterGoal(
+  mu: number,
+  targetId: BodyId,
+  want: { b: Vec3; sHat: Vec3 },
+  lengthOnly: boolean,
+  until: number,
+): BurnGoal {
+  const t = unit(want.b);
+  const r = cross(want.sHat, t);
+  const tol = lengthOnly ? 1 : 1 / Math.SQRT2;
+  return {
+    name: 'the encounter',
+    unit: 'km',
+    tol: lengthOnly ? [tol] : [tol, tol],
+    until,
+    residual: (path) => {
+      const b = encounterBv(path, mu, targetId)?.b;
+      if (!b) return null;
+      if (lengthOnly) return [norm(b) - norm(want.b)];
+      const d = sub(b, want.b);
+      return [dot(d, t), dot(d, r)];
+    },
+  };
+}
+
 /** The S8-4 tool. */
 export function lambertTransfer(
   world: World,
   shipId: ShipId,
   p: LambertTransferParams,
-): ToolResult {
+): ToolSolution {
   const ref = world.ships[shipId]?.target;
   if (!ref) return toolError('Needs a target');
   const start = shipStart(world, shipId);
@@ -301,27 +340,39 @@ export function lambertTransfer(
       { key: 'Departure', value: departure.t, unit: 'date' },
       { key: 'Δv departure', value: dvNorm(departure), unit: 'km/s' },
     );
-    return { ok: true, nodes: [departure], info };
+    return { ok: true, nodes: [departure], info, goals: [null] };
   }
   const tol = Math.max(1, 1e-6 * norm(aim));
   const unrefined = departure;
-  const fit = refine(departure, aimResidual(world, shipId, C, tArr, aim), tol);
+  const aimAt = aimResidual(world, C, tArr, aim);
+  const fit = refine(departure, onPathOf(world, shipId, aimAt), tol);
+  let goal: BurnGoal | null = vectorGoal('the aim point', aimAt, tol / Math.sqrt(3), tArr);
   departure = fit.node;
   let encountered = false;
   if (soi && fit.miss !== null) {
     const body = sys.bodies[ref.id]!;
     const hT = unit(cross(mover.r, sol.v1));
     const rp = body.radius + p.periapsis;
-    const enc = refine(departure, encounterResidual(world, shipId, ref.id, rp, hT), 1);
+    const residual = encounterResidual(world, ref.id, rp, hT);
+    const enc = refine(departure, onPathOf(world, shipId, residual), 1);
     if (enc.miss !== null) {
       departure = enc.node;
       encountered = true;
+      // The finite burn keeps the encounter the tool aimed: its B-vector in the B-plane
+      // (S11-18, S11-87).
+      const want = encounterBv(pathWith(world, shipId, [departure]), body.mu, ref.id);
+      if (want) {
+        const until = tArr + (tArr - tDep) / 4;
+        const prograde = dot(want.b, wantedB(body.mu, rp, want.vInf, want.sHat, hT)) > 0;
+        goal = { ...encounterGoal(body.mu, ref.id, want, prograde, until), fallback: goal! };
+      }
     }
   }
   // A correction that more than doubles the burn has wandered off: keep the Lambert burn.
   if (dvNorm(departure) > 2 * dvNorm(unrefined)) {
     departure = unrefined;
     encountered = false;
+    goal = vectorGoal('the aim point', aimAt, tol / Math.sqrt(3), tArr);
     info.warnings.push('The correction on the patched-conic path did not converge');
   }
   const hit = impactBefore(world, shipId, departure, tArr);
@@ -352,13 +403,15 @@ export function lambertTransfer(
   if (p.revs > 0) info.readouts.push({ key: 'Revolutions', value: p.revs, unit: 'count' });
 
   const nodes = [departure];
+  const goals: (BurnGoal | null)[] = [goal];
   if (p.capture) {
     const cap = soi
       ? captureNode(world, shipId, ref, departure, tArr, info)
       : matchVelocityNode(world, shipId, ref, departure, tArr, info);
     if (cap) {
-      nodes.push(cap);
-      info.readouts.push({ key: 'Δv capture', value: dvNorm(cap), unit: 'km/s' });
+      nodes.push(cap.node);
+      goals.push(cap.goal);
+      info.readouts.push({ key: 'Δv capture', value: dvNorm(cap.node), unit: 'km/s' });
     }
   }
   info.readouts.push({
@@ -366,14 +419,27 @@ export function lambertTransfer(
     value: nodes.reduce((s, n) => s + dvNorm(n), 0),
     unit: 'km/s',
   });
-  return { ok: true, nodes, info };
+  return { ok: true, nodes, info, goals };
+}
+
+/** A path residual as the departure's goal (S11-18): each component within tol km. */
+function vectorGoal(name: string, f: PathResidual, tol: number, until: number): BurnGoal {
+  return {
+    name,
+    unit: 'km',
+    tol: [tol, tol, tol],
+    until,
+    residual: (path) => {
+      const v = f(path);
+      return v ? [v.x, v.y, v.z] : null;
+    },
+  };
 }
 
 /** The Δv the path applies at the departure node (less than asked when over budget), or null. */
 function appliedDv(world: World, shipId: ShipId, node: PlannedNode): number | null {
   const path = pathWith(world, shipId, [node]);
-  const seg = path.find((s) => s.endEvent === 'maneuver' && s.endNodeId === draftNodeId(0));
-  return seg?.dvApplied ?? null;
+  return burnSegment(path, draftNodeId(0))?.dvApplied ?? null;
 }
 
 /** The body the path through the departure hits before tArr, or null. */

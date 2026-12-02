@@ -21,12 +21,39 @@ import {
   type ShipStats,
 } from './ship';
 import type { TargetRef } from './target';
+import type { Propulsion } from './trajectory';
 import { shipPointAt, type World } from './world';
 
 /** Has a trajectory and can plan: coasting, not docked, anchored or destroyed. */
 export const isFlying = (s: Pick<Ship, 'status'>): boolean => s.status === 'coasting';
 /** Not destroyed: can be shown, selected and targeted. */
 export const isAlive = (s: Pick<Ship, 'status'>): boolean => s.status !== 'destroyed';
+
+/**
+ * Whether the ship's stack is burning now (S11-5 in planning/sprint-11.md): its root is flying a
+ * running burn, so its current segment is a thrust segment.
+ */
+export function isBurning(world: World, shipId: ShipId): boolean {
+  if (!world.ships[shipId]) return false;
+  const root = stackRoot(world, shipId);
+  return isFlying(root) && !!root.burn;
+}
+
+/**
+ * The end of the burn the ship's stack is in at t on its predicted path (t from the burn's start
+ * up to but not at its end), or null if it isn't burning then. For the armed docks a burn
+ * delays (S11-14).
+ */
+export function burnEndAt(world: World, shipId: ShipId, t: number): number | null {
+  if (!world.ships[shipId]) return null;
+  const root = stackRoot(world, shipId);
+  if (!isFlying(root)) return null;
+  for (const seg of world.derived.trajectories[root.id]?.segments ?? []) {
+    if (seg.tStart > t) break;
+    if (seg.kind === 'thrust' && seg.burnStart <= t && t < seg.burnEnd) return seg.burnEnd;
+  }
+  return null;
+}
 
 /** Whether the ship exists and isn't destroyed. */
 export function isAliveId(
@@ -94,6 +121,30 @@ export function stackStats(
     acceleration: totalMass > 0 ? stats.thrust / totalMass / 1000 : 0,
     totalMass,
     members: ships.length - 1,
+  };
+}
+
+/**
+ * What sets the stack's burn durations (S11-2): its total mass, the root's thrust and Isp, and
+ * what the mass is made of, so later burns' masses are re-summed as execution will (S11-55).
+ */
+export function stackPropulsion(
+  world: World,
+  rootId: ShipId,
+  reg: Registry = contentRegistry,
+  stats: StackStats = stackStats(world, rootId, reg),
+): Propulsion {
+  const ships = stackMembers(world, rootId);
+  return {
+    mass: stats.totalMass,
+    thrust: stats.thrust,
+    isp: stats.isp,
+    stock: {
+      dry: stats.dryMass,
+      others: ships.slice(1).map((s) => shipStats(s, reg).wetMass),
+      propellant: { ...ships[0]!.propellant },
+      mixture: { ...stats.mixture },
+    },
   };
 }
 

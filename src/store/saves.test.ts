@@ -148,10 +148,10 @@ describe('load (test 10)', () => {
     });
     must(await saves().load('sink'));
     const v = useView.getState();
-    expect(v.activeShipId).toBe('ship-8');
-    expect(v.selected).toEqual({ kind: 'node', shipId: 'ship-8', id: 'node-1' });
-    expect(v.focus).toEqual({ kind: 'ship', id: 'ship-8' });
-    expect(v.frame).toEqual({ kind: 'ship-parent', shipId: 'ship-8' });
+    expect(v.activeShipId).toBe('ship-9');
+    expect(v.selected).toEqual({ kind: 'node', shipId: 'ship-9', id: 'node-3' });
+    expect(v.focus).toEqual({ kind: 'ship', id: 'ship-9' });
+    expect(v.frame).toEqual({ kind: 'ship-parent', shipId: 'ship-9' });
     expect(v.show).toEqual({ kind: 'fleet', id: 'fleet-1' });
     expect(v.leftTab).toBe('fleets');
     expect(v.cameraRequest?.pose).toEqual({ yaw: 0.5, pitch: -0.25, distance: 12_000 });

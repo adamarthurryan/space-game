@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { advanceWorld } from './world';
-import { alarmWorld, circular, node, reg, runUntilDropped } from './alarmTestKit';
+import { alarmWorld, circular, node, nodeExecTime, reg, runUntilDropped } from './alarmTestKit';
+import { burnWindow } from './burn';
 import { addAlarm, alarmSchedule } from './alarms';
 import { dispatch, type SimEvent } from './events';
 import { nextDock, pairOf, PROXIMITY_RANK } from './proximity';
 import { shipStats } from './ship';
-import { setDockArmed, stackStats } from './stack';
+import { setDockArmed, stackPropulsion, stackStats } from './stack';
 import { setTarget } from './target';
 import { MU_PLANET } from './testSystem';
 import { upcomingEvents } from './upcoming';
@@ -195,13 +196,23 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
   it('runs after a node at the same time (S9-7, test 9)', () => {
     const w = pairWorld(true);
     const t0 = rendezvousStart(w);
-    w.ships['ship-2']!.plan = [node('node-1', t0, 0.0001)];
+    // A burn ends, and its node leaves the plan, after node.t (S11-15): place the burn so that
+    // it ends at t0, where the docking waits for it (S11-43).
+    const p = stackPropulsion(w, 'ship-2');
+    const win = burnWindow(0, 0.0001, p.mass, p);
+    const end = (tNode: number) => tNode - win.lead + win.duration;
+    let tNode = t0 - (win.duration - win.lead);
+    // Rounding: nudge the node until the end lands on t0 exactly.
+    for (let i = 0; i < 4 && end(tNode) !== t0; i++) tNode += t0 - end(tNode);
+    w.ships['ship-2']!.plan = [node('node-1', tNode, 0.0001)];
     refreshShip(w, 'ship-2');
+    expect(nodeExecTime(w, 'ship-2', 'node-1')).toBe(t0);
     const full = shipStats(w.ships['ship-2']!).propellantMass;
     runUntilDocked(w);
     // The node burnt first, so ship-2 joined on its post-burn state.
     expect(w.ships['ship-2']!.dockedTo).toBe('ship-1');
     expect(shipStats(w.ships['ship-2']!).propellantMass).toBeLessThan(full);
-    expect(w.ships['ship-1']!.orbit.t).toBe(t0);
+    // The burn moved the rendezvous's start a little (it starts before t0): docked from there.
+    expect(w.ships['ship-1']!.orbit.t).toBeGreaterThanOrEqual(t0);
   });
 });

@@ -43,7 +43,7 @@ describe('the tool draft (S7-19)', () => {
     expect(d.result).toEqual(r);
     expect(d.nodes.map((n) => [n.id, n.t])).toEqual([['draft-0', r.ok ? r.nodes[0]!.t : 0]]);
     const segs = d.trajectory!.segments;
-    expect(segs.some((s) => s.endEvent === 'maneuver' && s.endNodeId === 'draft-0')).toBe(true);
+    expect(segs.some((s) => s.kind === 'thrust' && s.nodeId === 'draft-0')).toBe(true);
     expect(d.budget!.nodes.find((n) => n.nodeId === 'draft-0')!.dvApplied).toBeGreaterThan(0);
   });
 

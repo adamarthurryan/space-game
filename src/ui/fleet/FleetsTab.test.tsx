@@ -184,7 +184,7 @@ describe('FleetsTab: fleets (S6-4 to S6-7)', () => {
       });
     });
     render(<FleetsTab />);
-    expect(option('Kestrel').textContent).toMatch(/Node in 2 h 0 min/);
+    expect(option('Kestrel').textContent).toMatch(/Burn in 2 h 0 min/);
     expect(within(option('Kestrel')).getByRole('img', { name: 'Alarm set' })).toBeTruthy();
     expect(within(option('Tern')).queryByRole('img')).toBeNull();
   });

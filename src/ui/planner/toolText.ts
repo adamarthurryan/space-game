@@ -3,7 +3,7 @@
  */
 
 import { calendarFromJd, jdFromSimTime } from '../../math/time';
-import type { PlannedNode, ToolInfo } from '../../planning/types';
+import type { PlannedBurn, PlannedNode, ToolInfo } from '../../planning/types';
 import {
   formatAngle,
   formatCountdown,
@@ -24,6 +24,20 @@ export { formatCloseDistance, formatCloseSpeed };
 export function nodeLine(n: PlannedNode, now: number, u: UnitPrefs = AUTO_UNITS): string {
   const dv = Math.hypot(n.dv.prograde, n.dv.normal, n.dv.radial);
   return `${n.label} · in ${formatCountdown(n.t - now)} · ${formatDv(dv, u)}`;
+}
+
+/**
+ * A proposed node's burn (S11-22): `Burn in 58 min → 1 h 3 min (4 min 50 s) · 3141.4 m/s, +11.2
+ * m/s for the finite burn`: its start, end and duration, the corrected Δv, and how much the
+ * correction for the finite burn added to the tool's impulsive solution.
+ */
+export function burnLine(b: PlannedBurn, now: number, u: UnitPrefs = AUTO_UNITS): string {
+  const sign = b.correction < 0 ? '−' : '+';
+  return (
+    `Burn in ${formatCountdown(b.tStart - now)} → ${formatCountdown(b.tEnd - now)} ` +
+    `(${formatDuration(b.duration)}) · ${formatDv(b.dv, u)}, ` +
+    `${sign}${formatDv(Math.abs(b.correction), u)} for the finite burn`
+  );
 }
 
 /** The readouts as label/value pairs; a date also says how far ahead it is. */

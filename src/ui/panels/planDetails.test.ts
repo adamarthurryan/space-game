@@ -3,9 +3,16 @@ import { addNode, editNode, spawnShip } from '../../game/actions';
 import { SMOKE_TLI } from '../../gen/lunarMission';
 import { presetOrbit } from '../../gen/sandboxShips';
 import { createSandboxWorld } from '../../gen/scenario';
-import { LONG_BURN_FRACTION, planDetails, resultText } from './planDetails';
+import { refreshShip } from '../../sim/world';
+import { burnDetails, lateText, LONG_BURN_FRACTION, planDetails, resultText } from './planDetails';
+import { runUntilBurning } from './testStores';
 
 const dv = (prograde: number, normal = 0) => ({ prograde, normal, radial: 0 });
+
+function must<T>(r: { ok: true; value: T } | { ok: false; error: string }): T {
+  if (!r.ok) throw new Error(r.error);
+  return r.value;
+}
 
 function lunarShip() {
   const w = createSandboxWorld();
@@ -79,5 +86,43 @@ describe('planDetails', () => {
         impact: true,
       }),
     ).toBe('Moon impact in 3 d 0 h');
+  });
+});
+
+describe('burnDetails (S11-25)', () => {
+  it('gives the burn window, its progress and the Δv left inside it', () => {
+    const { w, id } = lunarShip();
+    const nodeId = must(addNode(w, id, { t: SMOKE_TLI.dt, dv: dv(SMOKE_TLI.dv) }));
+    const b = burnDetails(w, id, nodeId, 0)!;
+    expect(b.tStart).toBeLessThan(SMOKE_TLI.dt);
+    expect(b.tEnd).toBeGreaterThan(SMOKE_TLI.dt);
+    expect(b.duration).toBeCloseTo(b.tEnd - b.tStart, 12);
+    expect(b).toMatchObject({ late: null, running: false, progress: null });
+    // At node.t (S11-2): half the Δv is still to come.
+    const mid = burnDetails(w, id, nodeId, SMOKE_TLI.dt)!.progress!;
+    expect(mid.dvLeft).toBeCloseTo(SMOKE_TLI.dv / 2, 9);
+    expect(mid.fraction).toBeGreaterThan(0.5);
+    expect(burnDetails(w, id, nodeId, b.tEnd)!.progress).toBeNull();
+    runUntilBurning(id, w);
+    expect(burnDetails(w, id, nodeId, w.clock.t)!).toMatchObject({ running: true });
+    expect(burnDetails(w, id, nodeId, w.clock.t)!.progress!.dvLeft).toBeCloseTo(SMOKE_TLI.dv, 9);
+  });
+
+  it('says why a burn starts late (S11-11); a disabled node has no burn', () => {
+    const { w, id } = lunarShip();
+    const a = must(addNode(w, id, { t: 3000, dv: dv(1) }));
+    // Past the rules (S11-13), as a docking's extra mass would do: overlapping, then too early.
+    const ship = w.ships[id]!;
+    ship.plan.push({ id: 'node-x', t: 3010, enabled: true, dv: dv(1) });
+    refreshShip(w, id);
+    expect(burnDetails(w, id, 'node-x', 0)!.late).toBe('overlap');
+    expect(lateText('overlap')).toBe('Starts late: overlaps the previous burn');
+    ship.plan = [{ id: 'node-y', t: 5, enabled: true, dv: dv(1) }];
+    refreshShip(w, id);
+    expect(burnDetails(w, id, 'node-y', 0)!.late).toBe('passed');
+    expect(lateText('passed')).toBe('Starts late: the start has passed');
+    ship.plan = [{ id: a, t: 3000, enabled: false, dv: dv(1) }];
+    refreshShip(w, id);
+    expect(burnDetails(w, id, a, 0)).toBeNull();
   });
 });

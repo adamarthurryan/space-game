@@ -12,7 +12,7 @@ import {
   planBudget,
   type ManeuverNode,
 } from './maneuver';
-import { createShip, shipStats, type OrbitState } from './ship';
+import { createShip, shipStats, type OrbitState, type Ship } from './ship';
 import { MU_PLANET, syntheticSystem } from './testSystem';
 import { computeTrajectory } from './trajectory';
 
@@ -83,7 +83,6 @@ const node = (id: string, t: number, prograde: number, normal = 0, radial = 0): 
   t,
   enabled: true,
   dv: { prograde, normal, radial },
-  execution: 'impulsive',
 });
 const pre = { r: orbit.r, v: orbit.v };
 
@@ -148,13 +147,23 @@ describe('burnPropellant', () => {
   });
 });
 
+/** The ship's propulsion alone, as `refreshShipDerived` passes it (S11-2). */
+const propulsion = (ship: Ship) => {
+  const s = shipStats(ship, reg);
+  return { mass: s.wetMass, thrust: s.thrust, isp: s.isp };
+};
+
 describe('planBudget', () => {
   it('spends the Δv node by node, burning what is left', () => {
     const ship = createShip('s', 1, 'S', design, orbit, reg);
     const stats = shipStats(ship, reg);
     const dv = stats.dv;
     ship.plan = [node('a', 600, 0.4 * dv), node('b', 3000, 0, 0.8 * dv)];
-    const segments = computeTrajectory(sys, orbit, { plan: ship.plan, dvAvailable: dv });
+    const segments = computeTrajectory(sys, orbit, {
+      plan: ship.plan,
+      dvAvailable: dv,
+      propulsion: propulsion(ship),
+    });
     const b = planBudget(ship, { segments, version: 1, key: '' }, 0, reg);
     const [na, nb] = b.nodes;
     expect(na!.dvApplied).toBe(0.4 * dv);
@@ -175,7 +184,11 @@ describe('planBudget', () => {
     const ship = createShip('s', 1, 'S', design, orbit, reg);
     const dv = shipStats(ship, reg).dv;
     ship.plan = [node('a', 600, 0.2 * dv), node('b', 3000, 0.3 * dv)];
-    const segments = computeTrajectory(sys, orbit, { plan: ship.plan, dvAvailable: dv });
+    const segments = computeTrajectory(sys, orbit, {
+      plan: ship.plan,
+      dvAvailable: dv,
+      propulsion: propulsion(ship),
+    });
     const b = planBudget(ship, { segments, version: 1, key: '' }, 0, reg);
     const before = budgetAt(ship, b, 100, 0, reg);
     expect(before.nodesPassed).toBe(0);
@@ -191,7 +204,10 @@ describe('planBudget', () => {
     const ship = createShip('s', 1, 'S', design, orbit, reg);
     const off = { ...node('a', 600, 0.1), enabled: false };
     ship.plan = [off, node('b', 1e12, 0.1)];
-    const segments = computeTrajectory(sys, orbit, { plan: ship.plan });
+    const segments = computeTrajectory(sys, orbit, {
+      plan: ship.plan,
+      propulsion: propulsion(ship),
+    });
     const b = planBudget(ship, { segments, version: 1, key: '' }, 0, reg);
     expect(b.nodes.map((n) => [n.reached, n.dvApplied])).toEqual([
       [true, 0],

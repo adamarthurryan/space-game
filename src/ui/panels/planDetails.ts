@@ -11,7 +11,8 @@ import { getBody } from '../../sim/body';
 import { planBudget, type NodeId } from '../../sim/maneuver';
 import type { ShipId } from '../../sim/ship';
 import { stackExtraMass } from '../../sim/stack';
-import type { Segment } from '../../sim/trajectory';
+import { massAt } from '../../sim/burn';
+import { afterBurnIndex, burnSegment, segmentStart, type Segment } from '../../sim/trajectory';
 import type { World } from '../../sim/world';
 import {
   AUTO_UNITS,
@@ -75,7 +76,7 @@ export interface PlanDetails {
 function segmentElements(world: World, seg: Segment) {
   const parent = getBody(world.system, seg.parentId);
   const pole = parent.rotation?.pole;
-  const s = { r: seg.r0, v: seg.v0 };
+  const s = segmentStart(seg);
   const el = elementsFromState(
     parent.mu,
     pole ? { r: eclipticToPlane(pole, s.r), v: eclipticToPlane(pole, s.v) } : s,
@@ -83,7 +84,10 @@ function segmentElements(world: World, seg: Segment) {
   return { parent, el };
 }
 
-/** The result of the node that ends segment i: the next encounter before the next node, or the orbit. */
+/**
+ * The result of the burn whose last segment is i: the next encounter before the next burn, or the
+ * orbit.
+ */
 export function resultAfter(
   world: World,
   segments: readonly Segment[],
@@ -104,7 +108,7 @@ export function resultAfter(
         impact: entered.endEvent === 'impact',
       };
     }
-    if (seg.endEvent === 'maneuver' || seg.endEvent === 'soi-exit') break;
+    if (seg.endEvent === 'thrust-start' || seg.endEvent === 'soi-exit') break;
   }
   const next = segments[i + 1];
   if (!next) return { kind: 'none' };
@@ -128,10 +132,12 @@ export function planDetails(world: World, shipId: ShipId, t: number): PlanDetail
   const segments = traj.segments;
   const nodes = ship.plan.map((node, k): NodeDetails => {
     const b = budget.nodes[k]!;
-    const i = segments.findIndex((s) => s.endNodeId === node.id);
+    // The conic the burn starts from, and the burn's last segment.
+    const pre = segments.findIndex((s) => s.kind === 'conic' && s.endNodeId === node.id);
+    const i = afterBurnIndex(segments, node.id) - 1;
     let prePeriod: number | undefined;
-    if (i >= 0) {
-      const { parent, el } = segmentElements(world, segments[i]!);
+    if (pre >= 0) {
+      const { parent, el } = segmentElements(world, segments[pre]!);
       const P = period(parent.mu, el);
       if (Number.isFinite(P)) prePeriod = P;
     }
@@ -161,6 +167,79 @@ export function planDetails(world: World, shipId: ShipId, t: number): PlanDetail
     dvLeft: budget.dvLeft,
     overBudget: budget.dvLeft < 0,
   };
+}
+
+/** Why a burn starts late (S11-11): it overlaps the previous burn, or its start has passed. */
+export type LateReason = 'overlap' | 'passed';
+
+/** A node's burn for the node editor's Burn section (S11-25). */
+export interface BurnDetails {
+  /** The burn on the trajectory, s; for a running burn, its frozen window. */
+  tStart: number;
+  tEnd: number;
+  duration: number;
+  /** S11-11: null when the burn starts where its node puts it. */
+  late: LateReason | null;
+  /** The engines are lit on this node's burn now (`ship.burn`), S11-14. */
+  running: boolean;
+  /**
+   * At the time asked, inside the burn: the share of its duration done, and the Δv still to come
+   * (km/s, along the burn's mass law).
+   */
+  progress: { fraction: number; dvLeft: number } | null;
+}
+
+/**
+ * The node's burn at t (now or a preview time), from the trajectory's thrust segments; null when
+ * the node has no burn on it (disabled, zero or not reached).
+ */
+export function burnDetails(
+  world: World,
+  shipId: ShipId,
+  nodeId: NodeId,
+  t: number,
+): BurnDetails | null {
+  const ship = world.ships[shipId];
+  const segments = world.derived.trajectories[shipId]?.segments ?? [];
+  const first = burnSegment(segments, nodeId);
+  if (!ship || !first) return null;
+  const { burnStart: tStart, burnEnd: tEnd } = first;
+  const duration = tEnd - tStart;
+  let late: LateReason | null = null;
+  if (first.late) {
+    // A late burn starts at the previous burn's end, or at the trajectory's start (S11-11).
+    const overlaps = segments.some(
+      (s) =>
+        s.kind === 'thrust' &&
+        s.nodeId !== nodeId &&
+        s.endEvent === 'thrust-end' &&
+        s.tEnd === tStart,
+    );
+    late = overlaps ? 'overlap' : 'passed';
+  }
+  let progress: BurnDetails['progress'] = null;
+  if (duration > 0 && t >= tStart && t < tEnd) {
+    // ve = F/ṁ; Δv left = ve·ln(m(t)/m(tEnd)).
+    const ve = first.mdot > 0 ? first.thrust / (first.mdot * 1000) : 0;
+    const m = massAt(first, t);
+    const mEnd = massAt(first, tEnd);
+    progress = {
+      fraction: (t - tStart) / duration,
+      dvLeft: mEnd > 0 && m > mEnd ? ve * Math.log(m / mEnd) : 0,
+    };
+  }
+  return { tStart, tEnd, duration, late, running: ship.burn?.nodeId === nodeId, progress };
+}
+
+/** `in 12 min 3 s`, `4 min 10 s ago`: a time from the inspector's (S11-25). */
+export const relativeText = (dt: number) =>
+  dt >= 0 ? `in ${formatDuration(dt)}` : `${formatDuration(-dt)} ago`;
+
+/** "Starts late: overlaps the previous burn", "Starts late: the start has passed" (S11-11). */
+export function lateText(reason: LateReason): string {
+  return reason === 'overlap'
+    ? 'Starts late: overlaps the previous burn'
+    : 'Starts late: the start has passed';
 }
 
 /** `Moon encounter, Pe 230 km, in 3 d 4 h`; `Moon impact in 3 d 4 h`; `Earth orbit, Pe …`. */

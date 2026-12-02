@@ -2,7 +2,7 @@
 
 `src/gen/` builds the starting world. Today that means the real solar system at any epoch from 3000 BC to 3000 AD, from transcribed JPL data, the milestone 1 sandbox scenario with its three ships and the spawn presets, and the stress scene (sprint 10). Seeded fictional systems and scenario generation will come here in later milestones. It imports `math/`, `orbital/`, `sim/` and `content/`. `store/useWorld.ts` calls `createScenario(SANDBOX_PARAMS)` to make the initial world, and the game menu's New game ▾ calls it with the sandbox's or the stress scene's parameters.
 
-This guide describes the code as it stands after milestone 1, sprint 10. The data and frames are discussed in [architecture.md](../architecture.md) and [scenarios.md](../scenarios.md); the code cites decisions as `S<sprint>-<n>` (S1-3 is decision 3 of `planning/sprint-1.md`).
+This guide describes the code as it stands after milestone 1, sprint 11. The data and frames are discussed in [architecture.md](../architecture.md) and [scenarios.md](../scenarios.md); the code cites decisions as `S<sprint>-<n>` (S1-3 is decision 3 of `planning/sprint-1.md`).
 
 ## 1. Architecture
 
@@ -65,23 +65,24 @@ store/useWorld ─▶ createSandboxWorld()
 
 ### `stressScenario.ts`
 
-- **`createStressWorld(seed = 1, { ships = 100 })`** (S10-17), seeded through `fork(rng, 'stress')`, with all 500 asteroids: 40 ships in Earth orbit (LEO to GEO, with 6 co-orbital pairs within 50 km, each follower targeting its leader), 15 lunar, 15 on heliocentric transfers towards Mars and Venus, 10 at Jupiter, 10 prospectors 5 km behind minor bodies they target (the last anchored to its body), and 10 on escape and flyby paths. About half have 1–3 nodes. 6 fleets, 3 docked stacks and the anchored root; alarms: the default impact alarm, a global SOI change, an Earth-fleet rendezvous and node alarms. `opts.ships` scales the mix (`stressMix`). The ships are put into the world directly, and `derived` is rebuilt once, as a load does. It is New game ▾ → Stress test (100 ships) in every build, the debug handle's `stress()`, and the scene of `npm run perf` and `test/smoke/perf.mjs`.
+- **`createStressWorld(seed = 1, { ships = 100 })`** (S10-17), seeded through `fork(rng, 'stress')`, with all 500 asteroids: 40 ships in Earth orbit (LEO to GEO, with 6 co-orbital pairs within 50 km, each follower targeting its leader), 15 lunar, 15 on heliocentric transfers towards Mars and Venus, 10 at Jupiter, 10 prospectors 5 km behind minor bodies they target (the last anchored to its body), and 10 on escape and flyby paths. About half have 1–3 nodes. Since sprint 11 the last 4 free Earth orbiters are Heavy Tankers ("Tanker n") with one long burn each (1–2.5 km/s at 30 min to 6 h, fork `'tankers'`, after the other nodes, so the rest of the scene is unchanged; S11-88). 6 fleets, 3 docked stacks and the anchored root; alarms: the default impact alarm, a global SOI change, an Earth-fleet rendezvous and node alarms. `opts.ships` scales the mix (`stressMix`). The ships are put into the world directly, and `derived` is rebuilt once, as a load does. It is New game ▾ → Stress test (100 ships) in every build, the debug handle's `stress()`, and the scene of `npm run perf` and `test/smoke/perf.mjs`.
 
 ### `sandboxShips.ts`
 
 - **`sandboxShips(sys)`**: Kestrel (400 km circular, 51.6°, Earth), Tern (300 × 35 786 km, 28.5°, Earth) and Heron (100 km circular lunar orbit). All are Starships, at t = 0 (S3-13).
 - `OrbitInput`: an orbit as the spawn form's fields: parent, periapsis altitude, e, i, Ω, ω, ν, and the reference plane (`'equator'` or `'ecliptic'`).
 - **`orbitFromInput(sys, input, t)`**: turns those fields into an `OrbitState`, rotating from the parent's equator into ecliptic axes when asked.
-- Spawn presets (S3-14): `SPAWN_PRESETS` lists LEO (400 km), LEO (lunar plane), low lunar orbit (100 km), Earth escape (v∞ 3 km/s), To the Moon, and Suborbital (impacts within one orbit). `presetInput(sys, preset)` gives the form's fields for the fixed ones. The two computed presets depend on where the Moon is at `t`, so `presetOrbit(sys, preset, t)` computes them as a state:
+- Spawn presets (S3-14): `SPAWN_PRESETS` lists LEO (400 km), LEO (lunar plane), low lunar orbit (100 km), Earth escape (v∞ 3 km/s), To the Moon, Suborbital (impacts within one orbit), and Heavy Tanker (2200 km, lunar plane; sprint 11). An entry may carry a `designId`, which the spawn form selects with it (S11-85). `presetInput(sys, preset)` gives the form's fields for the fixed ones. The three computed presets depend on where the Moon is at `t`, so `presetOrbit(sys, preset, t)` computes them as a state:
   - `'to-the-moon'`: a transfer from a 200 km periapsis in the Moon's plane, its apoapsis aimed at the Moon's position at arrival by fixed-point iteration, then offset to give a lunar flyby near 1000 km;
-  - `'leo-lunar-plane'`: a 200 km circular orbit in the Moon's plane under the Moon, the parking orbit for a trans-lunar injection by hand (S4-19).
+  - `'leo-lunar-plane'`: a 200 km circular orbit in the Moon's plane under the Moon, the parking orbit for a trans-lunar injection by hand (S4-19);
+  - `'heavy-tanker'`: the same at `HEAVY_TANKER_ALTITUDE` (2200 km), the lowest where a tool's 20-minute departure to the Moon can still be corrected for the finite burn (S11-69).
   `isComputedPreset(p)` tells the two kinds apart.
 
 ### `lunarMission.ts`
 
-- `findTli(sys, start, opts)`: scans departure times over one orbit and prograde Δv over a range, bisects each bracket of lunar periapsis altitude around 200 km, and returns the cheapest `Tli { dt, dv, lunarPeriapsisAltitude, tEnter }` in the 100 to 300 km band. Times are rounded to seconds and Δv to 1 mm/s, so the smoke test can type them.
-- `tliNode(start, tli)` makes the node; `lunarArrival(sys, start, node)` evaluates a single-node plan.
-- `SMOKE_TLI` is the result for the lunar-plane preset at the sandbox epoch, which the smoke test types into the node editor.
+- `findTli(sys, start, opts)`: scans departure times over one orbit and prograde Δv over a range, bisects each bracket of lunar periapsis altitude around 200 km, and returns the cheapest `Tli { dt, dv, lunarPeriapsisAltitude, tEnter }` in the 100 to 300 km band. Times are rounded to seconds and Δv to 1 mm/s, so the smoke test can type them. With `propulsion` (sprint 11, S11-51) it scans impulsively for the window, then flies the node as a finite burn over ±5 time steps and −10/+30 m/s around it.
+- `tliNode(start, tli)` makes the node; `lunarArrival(sys, start, node, propulsion?)` evaluates a single-node plan; `starshipPropulsion()` is a full Starship's.
+- `SMOKE_TLI` is the result for the lunar-plane preset at the sandbox epoch, flown as a finite burn (`{ dt: 3600, dv: 3.141397 }`, 11 m/s more than the impulsive answer), which the smoke tests type into the node editor.
 
 ## 4. Testing
 

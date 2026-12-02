@@ -11,6 +11,8 @@ import { parseDate, parseDuration } from '../parse';
 import styles from './Plan.module.css';
 import { withUnits } from '../layout/Readout';
 import { planDetails, resultText, type NodeDetails } from './planDetails';
+import { BurnSection } from './BurnSection';
+import { useInspectorTime } from './useInspectorTime';
 
 const AXES: { key: keyof LocalDv; label: string }[] = [
   { key: 'prograde', label: 'Prograde' },
@@ -19,6 +21,8 @@ const AXES: { key: keyof LocalDv; label: string }[] = [
 ];
 /** Why a non-active ship's node can't be edited (S5b-8), as the disabled controls' tooltip. */
 const READ_ONLY = 'Fly this ship to edit its plan (A)';
+/** Why a running burn's node can't be edited (S11-14). */
+const RUNNING = 'The burn is running';
 const DV_NUDGE = { step: 0.001, fine: 0.0001, coarse: 0.01 };
 const T_NUDGE = { step: 10, fine: 1, coarse: 600 };
 
@@ -32,7 +36,6 @@ export function NodeFeedback({ n }: { n: NodeDetails }) {
   const rows: [string, string, string?][] = [
     ['Δv', f.dv(n.dvRequested)],
     ...n.propellant.map((p): [string, string] => [p.name, f.shipMass(p.mass)]),
-    ['Burn duration', formatDuration(n.burnDuration)],
   ];
   return (
     <>
@@ -63,7 +66,8 @@ export function NodeFeedback({ n }: { n: NodeDetails }) {
 }
 
 /**
- * The selected node (S4-15): time, Δv, the feedback, and its actions. It is the body of the
+ * The selected node (S4-15): time, Δv, its burn (S11-25 in planning/sprint-11.md: `BurnSection`),
+ * the feedback, and its actions. It is the body of the
  * node's expanded row in the ship's Plan list (S5b-17). A non-active ship's node is read-only:
  * every control is disabled (S5b-8).
  */
@@ -79,6 +83,8 @@ export function NodeEditor({
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
   const now = useSimTime();
+  // The Burn section follows the preview (S11-25); the fields edit the node at now.
+  const inspector = useInspectorTime(now);
   const store = useWorld.getState();
   const { select } = useView.getState();
   const [warpError, setWarpError] = useState<string | null>(null);
@@ -92,6 +98,10 @@ export function NodeEditor({
   const edit = (e: Parameters<typeof store.editNode>[2]) => err(store.editNode(shipId, nodeId, e));
   // Snap is disabled on a circular orbit, with the reason (S5b-20).
   const circular = snapRefusal(world, shipId, nodeId);
+  // A running burn can only be stopped (S11-14): Delete and Disable stop it.
+  const running = ship.burn?.nodeId === nodeId;
+  const locked = readOnly || running;
+  const lockedReason = readOnly ? READ_ONLY : RUNNING;
 
   return (
     <section aria-label="Node editor" className={styles['editor']}>
@@ -102,8 +112,8 @@ export function NodeEditor({
         parse={(text) => parseDate(text, epoch)}
         invalidText="Use YYYY-MM-DD hh:mm:ss"
         nudge={T_NUDGE}
-        disabled={readOnly}
-        disabledReason={READ_ONLY}
+        disabled={locked}
+        disabledReason={lockedReason}
         onCommit={(t) => edit({ t })}
       />
       <QuantityField
@@ -113,8 +123,8 @@ export function NodeEditor({
         parse={parseRelative}
         invalidText="Use a duration such as 1d 2h 30m"
         nudge={T_NUDGE}
-        disabled={readOnly}
-        disabledReason={READ_ONLY}
+        disabled={locked}
+        disabledReason={lockedReason}
         onCommit={(dt) => edit({ t: now + dt })}
       />
       {AXES.map((a) => (
@@ -126,11 +136,19 @@ export function NodeEditor({
           parse={f.parseSpeed}
           invalidText="Use a speed such as 12 m/s or 3.1 km/s"
           nudge={DV_NUDGE}
-          disabled={readOnly}
-          disabledReason={READ_ONLY}
+          disabled={locked}
+          disabledReason={lockedReason}
           onCommit={(v) => edit({ dv: { [a.key]: v } })}
         />
       ))}
+      <BurnSection
+        shipId={shipId}
+        nodeId={nodeId}
+        t={inspector.t}
+        now={now}
+        previewing={inspector.previewing}
+        readOnly={readOnly}
+      />
       <NodeFeedback n={d} />
       <div className={styles['actions']}>
         <label className={styles['check']}>
@@ -138,7 +156,7 @@ export function NodeEditor({
             type="checkbox"
             checked={node.enabled}
             disabled={readOnly}
-            title={readOnly ? READ_ONLY : undefined}
+            title={readOnly ? READ_ONLY : running ? 'Disabling stops the burn now' : undefined}
             onChange={(e) => edit({ enabled: e.target.checked })}
           />
           Enabled
@@ -146,8 +164,8 @@ export function NodeEditor({
         <button
           type="button"
           className={styles['action']}
-          disabled={readOnly || circular !== null}
-          title={readOnly ? READ_ONLY : (circular ?? 'Move the node to the next periapsis')}
+          disabled={locked || circular !== null}
+          title={locked ? lockedReason : (circular ?? 'Move the node to the next periapsis')}
           onClick={() => store.snapNode(shipId, nodeId, 'periapsis')}
         >
           Snap to Pe
@@ -155,31 +173,40 @@ export function NodeEditor({
         <button
           type="button"
           className={styles['action']}
-          disabled={readOnly || circular !== null}
-          title={readOnly ? READ_ONLY : (circular ?? 'Move the node to the next apoapsis')}
+          disabled={locked || circular !== null}
+          title={locked ? lockedReason : (circular ?? 'Move the node to the next apoapsis')}
           onClick={() => store.snapNode(shipId, nodeId, 'apoapsis')}
         >
           Snap to Ap
         </button>
+        {/* A running burn is stopped from the Burn section (S11-25). */}
+        {!running && (
+          <button
+            type="button"
+            className={styles['action']}
+            disabled={readOnly}
+            title={readOnly ? READ_ONLY : 'Delete the node (Delete)'}
+            onClick={() => {
+              if (store.deleteNode(shipId, nodeId).ok) select({ kind: 'ship', id: shipId });
+            }}
+          >
+            Delete
+          </button>
+        )}
         <button
           type="button"
           className={styles['action']}
           disabled={readOnly}
-          title={readOnly ? READ_ONLY : 'Delete the node (Delete)'}
-          onClick={() => {
-            if (store.deleteNode(shipId, nodeId).ok) select({ kind: 'ship', id: shipId });
-          }}
-        >
-          Delete
-        </button>
-        <button
-          type="button"
-          className={styles['action']}
-          disabled={readOnly}
-          title={readOnly ? READ_ONLY : 'Warp to 1 min before the node, arriving at ×1'}
+          title={
+            readOnly
+              ? READ_ONLY
+              : running
+                ? "Warp to the burn's end, arriving at ×1"
+                : "Warp to 1 min before the burn's start, arriving at ×1"
+          }
           onClick={() => setWarpError(err(store.warpToNode(shipId, nodeId)))}
         >
-          Warp to node
+          {running ? 'Warp to burn end' : 'Warp to node'}
         </button>
       </div>
       {warpError && (

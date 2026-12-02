@@ -12,7 +12,7 @@ import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI typed in (S4-19): seconds after the spawn, and prograde km/s. Keep in step with
 // SMOKE_TLI in src/gen/lunarMission.ts; gen/lunarMission.test.ts checks this file has them.
-const TLI = { dt: 3600, dv: 3.130535 };
+const TLI = { dt: 3600, dv: 3.141397 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -204,10 +204,48 @@ async function run(page, check) {
   check(/^Moon encounter, Pe /.test(tliText), `4. the result reads "${tliText}"`);
   const tr = await probe(page, 'trajectory', id);
   const ends = tr.segments.map((s) => s.endEvent);
+  // A burn (S11-7): the conic to its start, the thrust segment, then the coast to the Moon.
   check(
-    ends[0] === 'maneuver' && ends[1] === 'soi-enter' && tr.segments[1].endTargetId === 'moon',
-    `4. the trajectory has a node, then a Moon SOI entry (${ends.join(', ')})`,
+    ends[0] === 'thrust-start' &&
+      ends[1] === 'thrust-end' &&
+      ends[2] === 'soi-enter' &&
+      tr.segments[2].endTargetId === 'moon',
+    `4. the trajectory has a burn, then a Moon SOI entry (${ends.join(', ')})`,
   );
+  // The burn on the map (S11-23): a dashed ribbon, ticks at its start and end, the glyph on it,
+  // and no ghost node over it.
+  await sleep(200);
+  const burn = await probe(page, 'burn', plan[0].id);
+  check(
+    burn?.segments.length === 1 &&
+      burn.segments[0].ribbon?.visible === true &&
+      burn.segments[0].ribbon.dashed === true,
+    `4. the burn is drawn as a dashed ribbon (${JSON.stringify(burn?.segments[0]?.ribbon)})`,
+  );
+  check(
+    burn?.ticks.map((k) => k.at).join() === 'start,end',
+    `4. ticks mark the burn's start and end (${burn?.ticks.map((k) => k.at)})`,
+  );
+  check(
+    burn?.glyphToBurnPx !== null && burn.glyphToBurnPx < 1,
+    `4. the node glyph sits on the drawn burn (${burn?.glyphToBurnPx?.toFixed(3)} px)`,
+  );
+  // With the ship selected, so the gizmo's handles aren't over the burn.
+  const select = (ref) => page.evaluate((r) => window.__spaceGame.view.getState().select(r), ref);
+  await select({ kind: 'ship', id });
+  await sleep(100);
+  const burnPiece = (await probe(page, 'activePath')).find((p) => p.segmentIndex === 1);
+  const onBurn = burnPiece?.points[Math.floor(burnPiece.points.length / 3)];
+  if (onBurn) {
+    await page.mouse.move(canvas.x + onBurn.x, canvas.y + onBurn.y);
+    await sleep(150);
+  }
+  check(
+    !!onBurn && (await probe(page, 'ghost')) === null,
+    '4. hovering the burn shows no ghost node',
+  );
+  await select({ kind: 'node', shipId: id, id: plan[0].id });
+  await sleep(100);
   await wheel(page, canvas, 8);
   await page.screenshot({ path: resolve(outDir, 'maneuvers-tli.png') });
 
@@ -232,22 +270,32 @@ async function run(page, check) {
   await type(page, 'Prograde', `${(dvLoi * 1000).toFixed(3)} m/s`);
   const loiText = await result(page);
   check(/^Moon orbit, Pe /.test(loiText), `5. the result reads "${loiText}"`);
-  const after = (await segments(page, id)).find((s, i, all) => all[i - 1]?.endNodeId === loi.id);
+  // The coast after the LOI's burn (S11-7).
+  const segs5 = await segments(page, id);
+  const loiBurn = segs5.find((s) => s.kind === 'thrust' && s.nodeId === loi.id);
+  const after = segs5.find((s) => s.kind === 'conic' && s.tStart === loiBurn.burnEnd);
   const predicted = apsides(muMoon, after.r0, after.v0);
+  const tliStart = segs5.find((s) => s.kind === 'thrust' && s.nodeId === plan[0].id).burnStart;
 
-  // 6. Execute: the warp drops to ×1 at each node, at its time exactly (S10-2).
+  // 6. Execute: the warp drops to ×1 at each burn's start, exactly (S10-2, S11-16).
   const first = await warpUntilDrop(page, 5, 10_000);
   const firstStop = first?.t;
   check(
-    firstStop === plan[0].t && first.reason === 'event' && first.clock.warpIndex === 0,
-    `6. the warp drops to ×1 at the TLI (t = ${firstStop}, node at ${plan[0].t})`,
+    firstStop === tliStart && first.reason === 'event' && first.clock.warpIndex === 0,
+    `6. the warp drops to ×1 at the TLI's burn start (t = ${firstStop}, burn from ${tliStart})`,
   );
   const second = await warpUntilDrop(page, 5, 30_000);
   const secondStop = second?.t;
   check(
-    secondStop === loi.t && second.clock.warpIndex === 0,
-    `6. it drops again at the LOI (t = ${secondStop}, node at ${loi.t})`,
+    secondStop === loiBurn.burnStart && second.clock.warpIndex === 0,
+    `6. it drops again at the LOI's burn start (t = ${secondStop}, burn from ${loiBurn.burnStart})`,
   );
+  // Through the LOI's burn to its end.
+  await freeze(page, false);
+  await setWarp(page, 2);
+  await until(async () => (await probe(page, 'plan', id)).length === 0, 10_000);
+  await freeze(page, true);
+  await setWarp(page, 0);
   const now6 = await segments(page, id);
   const got = apsides(muMoon, now6[0].r0, now6[0].v0);
   check(now6[0].parentId === 'moon', "6. the ship is in the Moon's SOI");
@@ -262,9 +310,9 @@ async function run(page, check) {
   await sleep(1600);
   await page.screenshot({ path: resolve(outDir, 'maneuvers-lunar-orbit.png') });
 
-  // 7. Drop to ×1 on: with "Node execution" cleared, the clock runs through a node at its warp.
+  // 7. Drop to ×1 on: with "Burn start" cleared, the clock runs through a node at its warp.
   await page.getByRole('button', { name: 'Drop to ×1 on ▾' }).click();
-  await page.getByRole('checkbox', { name: 'Node execution' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Burn start' }).uncheck();
   await page.getByRole('button', { name: 'Drop to ×1 on ▾' }).click();
   await page.evaluate(
     (s) => window.__spaceGame.view.getState().select({ kind: 'ship', id: s }),

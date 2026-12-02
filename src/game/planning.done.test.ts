@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../gen/scenario';
+import { APSIS_TOL } from '../planning/finite';
 import { vec3 } from '../math/vec3';
 import { apoapsis, elementsFromState, periapsis } from '../orbital/elements';
 import { registerAlarmHandlers } from '../sim/alarms';
@@ -14,6 +15,7 @@ import { setWarpIndex } from '../sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../sim/events';
 import { upcomingEvents } from '../sim/upcoming';
 import { advanceWorld } from '../sim/world';
+import { afterBurnIndex, segmentStart } from '../sim/trajectory';
 import {
   applyTool,
   deleteNode,
@@ -78,9 +80,12 @@ describe('tool nodes are ordinary nodes (S7-20)', () => {
 
     // The prediction after both nodes, then the flight.
     const traj = w.derived.trajectories[id]!;
-    const after = traj.segments[traj.segments.findIndex((s) => s.endNodeId === n2) + 1]!;
-    const predicted = elementsFromState(earth.mu, { r: after.r0, v: after.v0 });
-    expect(Math.abs(apoapsis(predicted) - (earth.radius + GEO_ALT))).toBeLessThan(1);
+    const after = traj.segments[afterBurnIndex(traj.segments, n2!)]!;
+    const predicted = elementsFromState(earth.mu, segmentStart(after));
+    // Change Pe's goal is the Pe (S11-18): met to its tolerance; the finite burn leaves the Ap a
+    // few km off GEO (S11-61).
+    expect(Math.abs(periapsis(predicted) - (earth.radius + GEO_ALT))).toBeLessThan(APSIS_TOL);
+    expect(Math.abs(apoapsis(predicted) - (earth.radius + GEO_ALT))).toBeLessThan(10);
     expect(predicted.e).toBeLessThan(1e-4);
     fly(w, ship.plan[1]!.t + 600);
     expect(ship.plan).toEqual([]);

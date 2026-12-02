@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nearestOnPath, PATH_PICK_PX, type ProjectedPolyline } from './pathPicking';
+import { ghostOnPath, nearestOnPath, PATH_PICK_PX, type ProjectedPolyline } from './pathPicking';
 
 const line = (
   shipId: string,
@@ -65,5 +65,40 @@ describe('nearestOnPath', () => {
     );
     expect(nearestOnPath([c], 50, 0)).toBeNull();
     expect(nearestOnPath([c], 1, 0)).toBeNull();
+  });
+});
+
+describe('ghostOnPath (S11-23)', () => {
+  const coast = line(
+    's',
+    [
+      [0, 0],
+      [100, 0],
+    ],
+    [0, 10],
+  );
+  const burn: ProjectedPolyline = {
+    ...line(
+      's',
+      [
+        [100, 0],
+        [200, 0],
+      ],
+      [10, 20],
+      1,
+    ),
+    thrust: true,
+  };
+
+  it('gives a ghost on the coasting path, none on a burn', () => {
+    expect(ghostOnPath([coast, burn], 50, 2)!.segmentIndex).toBe(0);
+    expect(nearestOnPath([coast, burn], 150, 2)!.thrust).toBe(true);
+    expect(ghostOnPath([coast, burn], 150, 2)).toBeNull();
+  });
+
+  it('none next to the burn either, where the coasting path is farther', () => {
+    // 103 px along: 3 px past the coasting piece's end, on the burn.
+    expect(ghostOnPath([coast, burn], 103, 1)).toBeNull();
+    expect(ghostOnPath([coast, burn], 98, 1)!.segmentIndex).toBe(0);
   });
 });
