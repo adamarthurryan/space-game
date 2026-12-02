@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "smoke": "node test/smoke/shell.mjs && node test/smoke/map.mjs && node test/smoke/ships.mjs && node test/smoke/maneuvers.mjs && node test/smoke/timeline.mjs && node test/smoke/usability.mjs && node test/smoke/fleets.mjs && node test/smoke/planning.mjs && node test/smoke/textures.mjs && node test/smoke/transfers.mjs && node test/smoke/rendezvous.mjs && node test/smoke/saves.mjs && node test/smoke/perf.mjs"
+    "smoke": "node test/smoke/run.mjs",
+    "smoke:perf": "node test/smoke/perf.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

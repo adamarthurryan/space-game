@@ -3,12 +3,16 @@
 //
 // Environment:
 //   SMOKE_PORT   dev server port (default 5199)
+//   SMOKE_SERVER set to 1 when a server is already running on SMOKE_PORT (run.mjs sets it): the
+//                file then neither starts nor stops one
+//   SMOKE_GPU    1 to render with the GPU, 0 with SwiftShader (default: the GPU if
+//                /dev/dri/renderD128 exists)
 //   CHROME_PATH  browser executable (default: the installed Google Chrome)
 //   SMOKE_VERBOSE set to 1 to print a PASS line for every check (by default only FAIL lines and
 //                a one-line summary per file, to keep agents' context small)
 
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -56,14 +60,19 @@ export async function startServer() {
 }
 
 /**
- * Headless Chrome with SwiftShader's WebGL, or with SMOKE_GPU=1 the machine's GPU through ANGLE's
- * OpenGL backend (much faster: SwiftShader renders the map at a few frames a second).
+ * Whether the browser renders with the machine's GPU (ANGLE's OpenGL backend) rather than
+ * SwiftShader. SwiftShader renders the map at a few frames a second, which makes the checks slow
+ * and their timings flaky; it stays the fallback where there is no GPU (CI, cloud sessions).
  */
+export const useGpu = process.env.SMOKE_GPU
+  ? process.env.SMOKE_GPU === '1'
+  : existsSync('/dev/dri/renderD128');
+
+/** Headless Chrome with the GPU's WebGL, or SwiftShader's (see useGpu). */
 export async function launchBrowser() {
-  const args =
-    process.env.SMOKE_GPU === '1'
-      ? ['--no-sandbox', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
-      : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const args = useGpu
+    ? ['--no-sandbox', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
+    : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const executablePath = process.env.CHROME_PATH;
   return chromium.launch(executablePath ? { executablePath, args } : { channel: 'chrome', args });
 }
@@ -85,7 +94,7 @@ export async function smoke(name, run) {
   };
 
   mkdirSync(outDir, { recursive: true });
-  const server = await startServer();
+  const server = process.env.SMOKE_SERVER === '1' ? null : await startServer();
   let browser;
   try {
     browser = await launchBrowser();
@@ -111,7 +120,7 @@ export async function smoke(name, run) {
     check(false, `smoke run completed (${e instanceof Error ? e.message : String(e)})`);
   } finally {
     await browser?.close();
-    server.kill();
+    server?.kill();
   }
 
   console.log(
