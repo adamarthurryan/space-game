@@ -3,10 +3,16 @@
 //
 // Environment:
 //   SMOKE_PORT   dev server port (default 5199)
+//   SMOKE_SERVER set to 1 when a server is already running on SMOKE_PORT (run.mjs sets it): the
+//                file then neither starts nor stops one
+//   SMOKE_GPU    1 to render with the GPU, 0 with SwiftShader (default: the GPU if
+//                /dev/dri/renderD128 exists)
 //   CHROME_PATH  browser executable (default: the installed Google Chrome)
+//   SMOKE_VERBOSE set to 1 to print a PASS line for every check (by default only FAIL lines and
+//                a one-line summary per file, to keep agents' context small)
 
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -53,29 +59,42 @@ export async function startServer() {
   throw new Error(`Vite did not respond on ${url} within 30 s:\n${output}`);
 }
 
-/** Headless Chrome with SwiftShader's WebGL. */
+/**
+ * Whether the browser renders with the machine's GPU (ANGLE's OpenGL backend) rather than
+ * SwiftShader. SwiftShader renders the map at a few frames a second, which makes the checks slow
+ * and their timings flaky; it stays the fallback where there is no GPU (CI, cloud sessions).
+ */
+export const useGpu = process.env.SMOKE_GPU
+  ? process.env.SMOKE_GPU === '1'
+  : existsSync('/dev/dri/renderD128');
+
+/** Headless Chrome with the GPU's WebGL, or SwiftShader's (see useGpu). */
 export async function launchBrowser() {
-  const args = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const args = useGpu
+    ? ['--no-sandbox', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
+    : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const executablePath = process.env.CHROME_PATH;
   return chromium.launch(executablePath ? { executablePath, args } : { channel: 'chrome', args });
 }
 
 /**
  * Runs one smoke file: starts the server and the browser, calls `run(page, check)`, then checks
- * that the console showed no errors or warnings and no request failed. Prints a PASS/FAIL line
- * per check and sets the exit code.
+ * that the console showed no errors or warnings and no request failed. Prints a FAIL line per
+ * failed check (a PASS line too with SMOKE_VERBOSE=1), a summary line, and sets the exit code.
  */
 export async function smoke(name, run) {
+  const verbose = process.env.SMOKE_VERBOSE === '1';
   const failures = [];
+  let passed = 0;
   const check = (ok, what) => {
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);
-    if (!ok) failures.push(what);
+    if (ok) passed++;
+    else failures.push(what);
+    if (verbose || !ok) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${what}`);
     return ok;
   };
 
-  console.log(`\n${name}`);
   mkdirSync(outDir, { recursive: true });
-  const server = await startServer();
+  const server = process.env.SMOKE_SERVER === '1' ? null : await startServer();
   let browser;
   try {
     browser = await launchBrowser();
@@ -101,13 +120,13 @@ export async function smoke(name, run) {
     check(false, `smoke run completed (${e instanceof Error ? e.message : String(e)})`);
   } finally {
     await browser?.close();
-    server.kill();
+    server?.kill();
   }
 
   console.log(
     failures.length === 0
-      ? `${name}: passed. Screenshots in ${outDir}`
-      : `${name}: ${failures.length} check(s) failed.`,
+      ? `${name}: ${passed} checks passed.`
+      : `${name}: ${failures.length} of ${passed + failures.length} check(s) failed.`,
   );
   process.exitCode = failures.length === 0 ? 0 : 1;
 }

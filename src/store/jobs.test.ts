@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createHandler, type FromWorker, type JobDef } from './jobProtocol';
 import { createJobRunner, inProcessPort } from './jobs';
 
@@ -74,7 +74,8 @@ describe('the worker message handler (S8-19)', () => {
     const posted: { m: FromWorker; transfer: Transferable[] | undefined }[] = [];
     const handle = createHandler(TABLE, (m, transfer) => posted.push({ m, transfer }));
     handle({ id: 7, name: 'squares', args: { n: 6 } });
-    await new Promise((r) => setTimeout(r, 20));
+    // Wait for `done` rather than a fixed delay, which a loaded machine can outrun.
+    await vi.waitFor(() => expect(posted.some((p) => 'done' in p.m)).toBe(true));
     expect(
       posted.map((p) => ('chunk' in p.m ? p.m.chunk : 'done' in p.m ? 'done' : 'error')),
     ).toEqual([0, 1, 'done']);

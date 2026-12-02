@@ -106,13 +106,14 @@ export function targetDetails(
       ...prox,
     };
   }
-  const closing = rel.rangeRate < 0;
+  const closing = rel.rangeRate < -0.001;
+  const separating = rel.rangeRate > 0.001;
   const out: TargetDetails = {
     name,
     // Close range in metres (S9-20).
     distance:
       rel.distance < 1 ? formatCloseDistance(rel.distance, u) : formatDistance(rel.distance, u),
-    speed: `${rel.relSpeed < 0.001 ? formatCloseSpeed(rel.relSpeed, u) : formatSpeed(rel.relSpeed, u)}, ${closing ? 'closing' : 'separating'}`,
+    speed: `${rel.relSpeed < 0.001 ? formatCloseSpeed(rel.relSpeed, u) : formatSpeed(rel.relSpeed, u)}${closing ? ', closing' : (separating ? ', separating' : '')}`,
     closing,
     distanceKm: rel.distance,
     ...prox,
