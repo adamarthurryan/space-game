@@ -12,5 +12,7 @@ export default defineConfig({
     // Node 25 turns on its own Web Storage, whose `localStorage` shadows jsdom's (and warns in
     // every worker without --localstorage-file). The tests want jsdom's.
     execArgv: ['--no-experimental-webstorage'],
+    // The slowest UI tests take ~6 s on an idle machine; 5 s (the default) fails them under load.
+    testTimeout: 30_000,
   },
 });

@@ -95,7 +95,7 @@ store/useWorld ─▶ createSandboxWorld()
 - sanity checks: periods against Kepler's third law, the Moon's regressing node and advancing perigee, spin rates and poles (Venus and Uranus backwards, Earth's sidereal day);
 - the body tree's exact sums, velocities against finite differences, and JSON round trips on the real data.
 
-`asteroids.test.ts` checks the 500 rows (unique IDs, numbers and names; the 30 unchanged, in order, with pinned values; each list in its orbit range; elements in range; the H estimate; the 20 major ones), and six against Horizons at their element epoch and ten years on. `stressScenario.test.ts` checks that a seed gives the same world, the ship mix, the fleets, stacks and anchored root, and that every ship has a trajectory.
+`asteroids.test.ts` checks the 500 rows (unique IDs, numbers and names; the 30 unchanged, in order, with pinned values; each list in its orbit range; elements in range; the H estimate; the 20 major ones), and six against Horizons at their element epoch and ten years on. `asteroids.perf.ts` (`npm run perf`) checks that a main-belt crossing with their SOIs stays within 4× the time without them. `stressScenario.test.ts` checks that a seed gives the same world, the ship mix, the fleets, stacks and anchored root, and that every ship has a trajectory.
 
 `sandboxShips.test.ts` checks each ship's orbit and each preset's outcome (Earth escape in 2 to 6 days, To the Moon entering the Moon's SOI and flying by above the surface, Suborbital impacting within a period), and round trips of `orbitFromInput`. `lunarMission.test.ts` checks that `findTli` finds a low lunar periapsis and that `SMOKE_TLI` still gives a Moon encounter.
 

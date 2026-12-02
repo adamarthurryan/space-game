@@ -11,7 +11,7 @@ Milestone 1, sprints 0 to 9 are complete. See `planning/milestone-1-sprints.md` 
 - `npm run lint` — ESLint, including the layer and determinism rules
 - `npm run format` / `npm run format:check` — Prettier (code only; Markdown is excluded)
 - `npm run smoke` — headless-browser checks of the running app shell, map, ships, maneuver nodes, the timeline, the usability review, fleets, alarms and filters, targets and the planning tools, and textures and the porkchop planner, the sprint 8b changes, rendezvous and docking, saves, and the stress scene's frame-time report (`perf.mjs`) (needs Google Chrome; see `.claude/skills/run-app`). `node test/smoke/screens.mjs <dir>` (manual, not in `smoke`) writes screenshots of the main screens at 1440 × 900
-- `npm run perf` — the stress scene's headless sim budgets (`src/**/*.perf.ts`, separate from `npm test`)
+- `npm run perf` — wall-clock timing checks: the stress scene's headless sim budgets and the asteroids' trajectory cost (`src/**/*.perf.ts`, separate from `npm test`)
 
 Before finishing a change, `npm test`, `npm run lint`, `npm run build` and `npm run format:check` should pass, and `npm run smoke` too for visible changes.
 

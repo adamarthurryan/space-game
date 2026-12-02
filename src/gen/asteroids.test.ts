@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AU_KM } from '../math/units';
 import { norm, sub, vec3 } from '../math/vec3';
-import { buildBodySystem, bodyWorldState, getBody, validateBodySystem } from '../sim/body';
-import { computeTrajectory } from '../sim/trajectory';
+import { bodyWorldState, getBody, validateBodySystem } from '../sim/body';
 import { ASTEROIDS, SBDB_FETCHED, SBDB_SAMPLE_FETCHED } from './data/asteroids';
 import { HORIZONS_ASTEROIDS } from './fixtures/horizonsAsteroids';
 import {
@@ -196,31 +195,5 @@ describe('the asteroid sample (S8-20, S8-21, S10-16)', () => {
       if (v.jd === row.epochJd) expect(miss, v.id).toBeLessThan(1e-5);
       else expect(miss, v.id).toBeLessThan(0.1);
     }
-  });
-
-  it('keeps a main-belt crossing cheap with the extra SOIs (logged, loose bound)', () => {
-    const without = buildBodySystem(
-      sys.epochJd,
-      Object.values(sys.bodies).filter((b) => !ASTEROIDS.some((a) => a.id === b.id)),
-    );
-    // An ellipse from 1 to 3.2 AU, in the ecliptic.
-    const rp = AU_KM;
-    const ra = 3.2 * AU_KM;
-    const mu = getBody(sys, 'sun').mu;
-    const vp = Math.sqrt(mu * (2 / rp - 2 / (rp + ra)));
-    const start = { parentId: 'sun', t: 0, r: vec3(rp, 0, 0), v: vec3(0, vp, 0) };
-    // A wall-clock measurement in a test, not sim time.
-    /* eslint-disable no-restricted-properties */
-    const time = (s: typeof sys) => {
-      const t0 = performance.now();
-      for (let k = 0; k < 5; k++) computeTrajectory(s, start);
-      return performance.now() - t0;
-    };
-    /* eslint-enable no-restricted-properties */
-    time(sys);
-    const a = time(without);
-    const b = time(sys);
-    console.log(`belt crossing: ${a.toFixed(1)} ms without asteroids, ${b.toFixed(1)} ms with`);
-    expect(b).toBeLessThan(Math.max(4 * a, 50));
   });
 });
