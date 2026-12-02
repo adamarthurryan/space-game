@@ -1,6 +1,6 @@
-# Play-test feedback (sprint 10b)
+# Play-test feedback (sprint 12)
 
-A working file for collecting play-test notes before sprint 10b is planned. Capture fast while playing, triage afterwards. Each session gets its own section at the bottom; items keep their ID for good, so the sprint plan and commits can refer to them (`F-012`).
+A working file for collecting play-test notes before sprint 12 is planned. Capture fast while playing, triage afterwards. Each session gets its own section at the bottom; items keep their ID for good, so the sprint plan and commits can refer to them (`F-012`).
 
 ## How to run a session
 
@@ -19,15 +19,15 @@ One line per item, written while playing:
 
 Optional trailing tags, only if obvious at the time: `!` (it hurt: lost work, wrong result, had to restart), `?` (not sure it's a problem), `+` (something that worked well; keep it).
 
-Areas: `map`, `camera`, `labels`, `timeline`, `clock`, `sidebar-left`, `inspector`, `plan`, `node-editor`, `tools`, `porkchop`, `target`, `rendezvous`, `fleets`, `alarms`, `filters`, `saves`, `menu`, `keys`, `units`, `perf`, `text` (wording, tooltips), `other`.
+Areas: `map`, `camera`, `labels`, `timeline`, `clock`, `sidebar-left`, `inspector`, `plan`, `node-editor`, `burns`, `tools`, `porkchop`, `target`, `rendezvous`, `fleets`, `alarms`, `filters`, `saves`, `menu`, `keys`, `units`, `perf`, `text` (wording, tooltips), `other`.
 
 Examples:
 
 ```
-- F-001 [inspector] Opening a tool scrolls the Orbit section out of view → keep the section I was reading in place
-- F-002 [timeline] Right-click "Warp to this time" lands a few seconds early on ×10⁷ ?
-- F-003 [keys] N while hovering the target's orbit adds a node to the active ship's path, not where the ghost was !
-- F-004 [porkchop] Hohmann windows list under the plot is great for a quick read +
+- F-901 [inspector] Opening a tool scrolls the Orbit section out of view → keep the section I was reading in place
+- F-902 [timeline] Right-click "Warp to this time" lands a few seconds early on ×10⁷ ?
+- F-903 [keys] N while hovering the target's orbit adds a node to the active ship's path, not where the ghost was !
+- F-904 [porkchop] Hohmann windows list under the plot is great for a quick read +
 ```
 
 ### Scripts
@@ -37,7 +37,7 @@ Each covers a slice of the game. Do them in the default real-system sandbox unle
 | #   | Script                       | Steps |
 | --- | ---------------------------- | ----- |
 | S1  | First five minutes           | New game. Without the docs, find a ship, fly it, read its orbit, add a node, warp to it. Note every moment of "where is…?" |
-| S2  | Lunar flight by hand         | LEO → trans-lunar injection → lunar orbit insertion using only the node editor and gizmo. Then redo it with the planning tools. |
+| S2  | Lunar flight by hand         | LEO → trans-lunar injection → lunar orbit insertion using only the node editor and gizmo, and watch the finite burns fly (bars on the strip, thrust segments on the map). Then redo it with the planning tools. |
 | S3  | Mars by porkchop             | Target Mars, open the porkchop, pick a cell other than the cheapest, apply, warp through departure, mid-course, capture. |
 | S4  | Rendezvous and dock          | Near-target spawn; intercept, fine-tune closest approach, match velocity, arm Dock on rendezvous, warp. Undock and leave. |
 | S5  | Fleet juggling               | Five or more ships in two fleets on different missions; use `[ ] { } I`, alarms, Show on timeline and filters to keep all of them moving without missing an event. |
@@ -64,18 +64,25 @@ Done once the sessions are in, before the sprint is planned. Every captured item
 
 | ID    | Area      | Kind     | Sev | Size | Decision | Note |
 | ----- | --------- | -------- | --- | ---- | -------- | ---- |
-| F-001 | inspector | friction | 2   | S    | 10b      |      |
+| F-001 | inspector | friction | 2   | S    | 12       |      |
 
 - **Kind:** `bug` (does the wrong thing), `friction` (works, but costs effort), `clarity` (works, but hard to read or understand), `layout` (sidebar or panel structure), `polish` (looks or feels off), `idea` (a new feature).
 - **Sev:** 1 hurts play (lost work, wrong result), 2 slows every session, 3 noticeable, 4 cosmetic.
 - **Size:** S under an hour, M a few hours, L a day or more.
-- **Decision:** `10b` (in the sprint), `layout` (absorbed by the sidebar restructure), `later` (named sprint or milestone), `no` (with a reason), `dup F-###`.
+- **Decision:** `12` (in the sprint), `layout` (absorbed by the sidebar restructure), `later` (named sprint or milestone), `no` (with a reason), `dup F-###`.
 
-Rule of thumb for 10b: kinds `bug`, `friction`, `clarity` and `polish` at size S or M go in; `layout` items feed the sidebar design; `idea` and size L items go to `later` unless they are severity 1.
+Rule of thumb for sprint 12: kinds `bug`, `friction`, `clarity` and `polish` at size S or M go in; `layout` items feed the sidebar design; `idea` and size L items go to `later` unless they are severity 1.
 
 ### Prompt for Claude to triage
 
 > Read `planning/notes/playtest-feedback.md`. For every captured item not yet in the triage table, add a row with kind, severity, size and a proposed decision, using the rules in the Triage section. Check the code for each item marked `!` or `bug` and note the likely cause in one line. Group duplicates. Then list the `layout` items as an inventory of sidebar problems, and the items you are least sure about as questions for me.
+
+## Sidebar design: early leanings
+
+Settled in conversation while capturing, before the sidebar design step; to become sprint 12 decisions.
+
+- **F-009 → split right sidebar (leaning).** A fixed **active-ship panel** (Plan, nodes, tools) that stays whatever is selected, with the **selection's inspector** separate from it (below it, or in the left sidebar). Open, for the comprehensive sidebar review: where the selection inspector goes, how the space is shared, and what the active-ship panel shows when the selection *is* the active ship.
+- **F-010 → sticky section titles.** A section title that would scroll out of the sidebar sticks to its top or bottom edge. Clicking a stuck title **opens the section and scrolls so the whole section is on screen** (or as much of it as fits, from its title down).
 
 ## Sessions
 
@@ -89,7 +96,7 @@ Rule of thumb for 10b: kinds `bug`, `friction`, `clarity` and `polish` at size S
 
 **Captured:**
 
-- F-001 [area] …
+- F-### [area] …
 
 **Reflection:**
 
@@ -98,3 +105,61 @@ Rule of thumb for 10b: kinds `bug`, `friction`, `clarity` and `polish` at size S
 **Screenshots:**
 
 - …
+
+### Session 0 — 2026-12-01 (early notes)
+
+- **Build:** `8946f30`
+- **Scenario / scripts:** free play
+- **Length:** —
+
+**Captured:**
+
+- F-001 [target] With low relative radial velocity, the Target section's speed flips between "closing" and "separating" → a steady reading. Happens in a circular orbit about a body target, flickering almost frame by frame. A first fix (a ±1 m/s dead band, `8605028`) is in; see the review note below.
+- F-002 [map] Clicking the active ship's label at the top of the map does nothing → it should select that ship
+- F-003 [timeline] While warping, a label appears to the left of the timeline, so the strip resizes and flickers → put the label below the strip, or drop it
+- F-004 [map] The dashed line on orbits sometimes flickers and strobes as time advances → a steady dash pattern
+- F-005 [burns] A burn's thrust segment looks bad at wider zoom: a big squiggle on the trajectory line → a clean arc (or just the thicker, brighter stroke) at any zoom
+- F-006 [timeline] Add a switch between a log and a linear time scale on the strip (small feature)
+- F-007 [timeline] Clicking an empty part of the strip during a preview does nothing → it should end the preview (small feature)
+- F-008 [map] Clicking the active ship's label or button above the map should select that ship (small feature; dup F-002)
+- F-009 [inspector] layout: the active ship's controls (Plan, nodes, tools…) go away when something else is selected → keep them available in the sidebar whatever is selected
+- F-010 [inspector] layout: accordion section titles scroll out of view → make the titles sticky, so a section's title and ▸/▾ stick to the top or bottom of the sidebar instead of leaving it, and every section can always be found and opened
+- F-011 [plan] The Plan ▾ menu is large and sometimes doesn't fit on the screen → it should always fit (and scroll, flip upwards or split into submenus if it must)
+- F-012 [3d] small bodies like eg deimos look funny rendered as spheres with textures. Is there another way placeholder way to represent these without needing models for each one? Perhaps a generic small body model? Or some sort of generic ovoid shape? 
+
+### Session 0 — 2026-12-01 (early notes)
+
+- **Build:** `8946f30`
+- **Scenario / scripts:** earth to moon transfer and docking with ship in elliptical orbit w very low periapsis
+- **Length:** —
+
+**Captured:**
+
+- F-101 [inspector] numbers eg periapsis altitude etc. change position distractingly when they go from whole numbers to decimal numbers - the number of decimal places should be fixed
+- F-102 [inspector] numbers in hour/minute/second displays should have a fixed number of digits - ie. 2 min 03 sec or 4 h 07 min
+- F-103 [plan] it's hard to precisely select a point in the porkshop planner. Perhaps  an inset showing a zoom of the currently selected area? 
+- F-104 [map] a target body should be selectable from the frame menu - eg. if the moon is targeted by the active ship, moon should be an option in the frame menu
+- F-105 [ui] there should be a fullscreen button and hotkey
+- F-106 [map] it is hard to select a ship near to or behind a planet. 
+- F-107 [alarm] setting an alarm for a node is unclear - the alarm text reads "this node" - what does that mean?
+- F-108 [map] right clicking the ghost on an orbit should bring up menu to create node, create alarm, or warp to
+- F-109 [ui] right clicking anywhere in the game window should be captured (ie. not bring up browser context menu)
+- F-110 [map] right click menu for a node should include delete
+- F-111 [timeline] rendevous indication bar should be bookended by the rendezvous start/stop glyphs
+- F-112 [timeline] the rendevous indication bar disappears during a rendezvous
+
+
+**Review of F-001's fix (`src/ui/panels/targetDetails.ts`):** the absolute 1 m/s band hides closing/separating for the whole final approach (rendezvous is under 2 m/s, S9), when it matters most. Prefer a band relative to the speed, e.g. hide only when `|rangeRate| < max(1 mm/s, 5% of relSpeed)` (motion mostly sideways), plus a unit test at docking speeds. Also: confirm whether the flip is numerical noise or a real oscillation sampled at high warp (near-identical orbits do oscillate in range once per orbit); a dead band only fixes the first. The file also needs `npm run format`.
+
+**F-001 follow-up:** the speed-relative band was agreed and is drafted in the working tree (uncommitted): `rangeDirection()` in `targetDetails.ts` with tests, all checks passing. To be kept as a sprint 12 item or reverted.
+
+**F-103 further details:**
+ - an inset that shows a zoomed in view of the area around the selected point
+ - the inset can be rendered over top of the porkchop plot, near the corner opposite the selected point
+ - user can mouse over the inset to preview fine-tuned selection
+ - user can click in the inset to fine-tune select
+
+**F-106 options:** 
+ - render ship glyphs/markers in front of planets if the ship/glyph marker would otherwise be rendered if not obscured by the planet
+ - allow clicking ship glyph / marker through planet (ie. ships are higher selection priority than ships)
+ - allow selection of ship by clicking trajectory

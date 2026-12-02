@@ -27,6 +27,26 @@ import {
 /** Frame pair is offered within this distance, km (S9-20 in planning/sprint-9.md). */
 export const FRAME_PAIR_RANGE = 1000;
 
+/** The range rate is shown as closing or separating only above this floor, km/s (1 mm/s). */
+const RANGE_RATE_FLOOR = 1e-6;
+/** …and above this fraction of the relative speed, so mostly sideways motion has no word. */
+const RANGE_RATE_FRACTION = 0.05;
+
+/**
+ * "closing", "separating", or null when the range barely changes. A circular orbit about a body
+ * target has a range rate near zero whose sign flickers frame by frame; a band relative to the
+ * speed hides it there, while a docking approach at centimetres per second still reads.
+ */
+export function rangeDirection(
+  rangeRate: number,
+  relSpeed: number,
+): 'closing' | 'separating' | null {
+  const band = Math.max(RANGE_RATE_FLOOR, RANGE_RATE_FRACTION * relSpeed);
+  if (rangeRate < -band) return 'closing';
+  if (rangeRate > band) return 'separating';
+  return null;
+}
+
 /** An approach line of the Target section (S9-20): "340.0 m · 0.35 m/s · in 3h 12m". */
 export interface ApproachLine {
   text: string;
@@ -106,14 +126,14 @@ export function targetDetails(
       ...prox,
     };
   }
-  const closing = rel.rangeRate < -0.001;
-  const separating = rel.rangeRate > 0.001;
+  const direction = rangeDirection(rel.rangeRate, rel.relSpeed);
+  const closing = direction === 'closing';
   const out: TargetDetails = {
     name,
     // Close range in metres (S9-20).
     distance:
       rel.distance < 1 ? formatCloseDistance(rel.distance, u) : formatDistance(rel.distance, u),
-    speed: `${rel.relSpeed < 0.001 ? formatCloseSpeed(rel.relSpeed, u) : formatSpeed(rel.relSpeed, u)}${closing ? ', closing' : (separating ? ', separating' : '')}`,
+    speed: `${rel.relSpeed < 0.001 ? formatCloseSpeed(rel.relSpeed, u) : formatSpeed(rel.relSpeed, u)}${direction ? `, ${direction}` : ''}`,
     closing,
     distanceKm: rel.distance,
     ...prox,

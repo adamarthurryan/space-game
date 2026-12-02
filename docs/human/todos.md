@@ -38,17 +38,16 @@ For human use only.
  - ship configuration includes engine selection, etc. 
  - ship configuration also includes docked stack
 
-## in review
+
+
+
+## sprint 12
 
 ### right sidebar ui overhaul
 
- - option to expand to double width? or add another sidebar?
  - accordion panels: active ship, selected object, node editor, planner
  - accordion panels are sticky to the top and bottom - ie. if a panel is closed its title and expand glyph are always visible: if the title would out of view in the right side bar, it instead sticks to the top or bottom
  
-### timeline and preview
-
- - review preview ai, small tweaks: click to exit preview, extra line for messages during warp (so timeline bar doesn't change size), linear/log timeline bar toggle
  
 
 ### minor bugs
@@ -56,6 +55,18 @@ For human use only.
  - if relative radial velocity is low, currently the relative speed display toggles back and forth between "closing" and "separating"  - preliminary bug fix committed - please review
 
  - clicking the active ship label at the top of the map screen should select that ship
+
+ - when warping a label appears to the left of the timeline and causes it to resize and flicker. This label should be either below the timeline or omitted
+
+### timeline and preview
+
+ - review preview ui, small tweaks: click to exit preview, linear/log timeline bar toggle
+
+### visual bugs
+
+ - the dashed line in orbits sometimes flickers and strobes as time advances 
+
+ - the burn segment in a trajectory looks bad at wider zoom levels - it looks like a big squiggle on the trajectory line
 
 
 ## done / to check

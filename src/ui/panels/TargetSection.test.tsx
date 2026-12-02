@@ -28,7 +28,7 @@ describe('targets in the inspectors (S7-4, S7-6, S7-8)', () => {
     expect(screen.getByText('◎ Moon')).toBeTruthy();
     const target = within(screen.getByLabelText('Target'));
     expect(target.getByText('Distance').nextElementSibling?.textContent).toMatch(/ km$/);
-    expect(row('Relative speed')).toMatch(/km\/s, (closing|separating)$/);
+    expect(row('Relative speed')).toMatch(/km\/s(, (closing|separating))?$/);
     expect(screen.queryByText('Phase angle')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear target' }));
     expect(useWorld.getState().world.ships['ship-1']!.target).toBeNull();
