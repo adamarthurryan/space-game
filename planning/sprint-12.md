@@ -17,7 +17,8 @@ The user's answers, asked before the plan was written:
 1. **F-009: tabs in the right sidebar** (S12-1). The right sidebar keeps one pane with two tabs, **Active ship** and **Selection**. (Not chosen: a split sidebar with two stacked panes; the selection inspector in the left sidebar.)
 2. **F-007: declined** (S12-20). A click on an empty part of the strip during a preview keeps moving the kept preview there (S6-30). Esc and Now end a preview.
 3. **F-106: ships beat bodies, and clicking a ship's path selects it** (S12-14, S12-15). Not chosen: drawing markers in front of planets.
-4. **Feature ideas** (F-006 log/linear strip, F-012 small-body shapes, F-103 porkchop inset, F-105 fullscreen): the question was skipped, so all four follow the triage rule and go to `later`. Any of them can be pulled in before the build starts; each is sized below.
+4. **Tabs on select** (S12-4): selecting an object does not switch tabs; confirmed after the plan was written.
+5. **Feature ideas** (F-006 log/linear strip, F-012 small-body shapes, F-103 porkchop inset, F-105 fullscreen): the question was skipped, so all four follow the triage rule and go to `later`. Any of them can be pulled in before the build starts; each is sized below.
 
 ## Triage
 
@@ -257,6 +258,6 @@ Signatures unchanged; outputs change, so snapshot-like assertions in tests move 
 
 ## Open questions
 
-1. **S12-4, auto-switching:** the plan never switches to Selection on a plain select, to keep F-009's promise. If that proves annoying in play, the alternative is "switch to Selection on select, unless a tool is open or a node is selected". Proposed: build S12-4 as written and judge in the next play-test.
+1. **S12-4, auto-switching:** settled by the user after the plan was written: keep S12-4 as written (selecting never switches tabs by itself).
 2. **F-105 fullscreen** is size S and could ride along with step 1 if wanted.
 3. **More play-test sessions:** the session 1 template is empty. If sessions are added before the build, their items are triaged into this plan with the same rule.
