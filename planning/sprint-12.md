@@ -4,7 +4,7 @@ Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** in progress (step 1 of 7).
+**Status:** in progress (step 2 of 7).
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
@@ -268,3 +268,27 @@ Signatures unchanged; outputs change, so snapshot-like assertions in tests move 
 ## Implementation notes
 
 One subsection per step, written as each step is built: what was built, decisions taken during the build (S12-30 onward), and deviations from the plan.
+
+### Step 1: small fixes
+
+Built F-002, F-003, F-104, F-105, F-107, F-109, F-110, F-111, F-112 and F-001's test, each with unit tests; smoke checks added to `shell.mjs` (no browser menu outside the map, ⛶ entering full screen and following the browser's exit) and `timeline.mjs` (the strip's width unchanged while the ⏩ readout shows).
+
+| Item | What was built |
+| ---- | -------------- |
+| F-002 (S12-13) | The ★ button is enabled whenever there is an active ship: a click selects it, a second click (the ship itself selected) focuses it, as F does (`starClick` in `ui/map/flyState.ts`). With one of its nodes selected, the first click selects the ship. Switching to the ★ tab comes with the tabs in step 5. |
+| F-003 (S12-22) | See S12-30. |
+| F-104 (S12-18) | `frameTargetBody` (a body target, or a ship target's parent at the view time) and a `targetBody` argument to `frameOptions`; Frame ▾ marks it "◎ Moon (target)" wherever it is listed. |
+| F-105 (S12-29) | `ui/useFullscreen.ts` (availability, toggle, a remembered refusal, `useFullscreen` on `fullscreenchange`), `layout/FullscreenButton.tsx`, and Z in the keymap (Panels). Esc's chain stops before opening the game menu while in full screen. |
+| F-107 (S12-24) | `nodeTriggerText`: the form's choice and the alarm list read "Node 2's burn start". |
+| F-109 (S12-25) | A `contextmenu` listener on the document (`layout/browserMenu.ts`, installed by `AppShell`), so the game menu, outside the shell, is covered too. Text inputs, textareas and editable text keep the browser's menu; checkboxes and other inputs don't. |
+| F-110 (S12-26) | Delete node (Del) on a node's menu (map glyph, Plan row) and on a burn's strip glyph and event rows, through `deleteNode`; it selects the ship if the node was selected, like Del. Refusals: see S12-31. Stop burn was already offered for a running burn's end. |
+| F-111 (S12-27) | `StripGlyph.rendezvous: { startShown }` when the bar is at least `BURN_BAR_MIN_PX` wide; the strip draws ⊂ and ⊃ in the burn bookends' style, else the single ⊂⊃. |
+| F-112 (S12-28) | See S12-32. |
+| F-001 (S12-21) | See S12-33. |
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-30 | Warp-to readout | The ⏩ readout floats just above the timeline, anchored to a slot of no width at the end of the Warp to group, instead of a reserved slot of fixed width. A fixed slot wide enough for "⏩ Burn start · node 1 · 4 h 07 min · ×10⁵" takes about 245 px, a third of the log-scaled strip at 1400 px, which shrank every strip item (the burns smoke's near burn was no longer a bar). Floating, it never changes the strip's width and costs it nothing. |
+| S12-31 | Delete node refusals | Disabled for a non-active ship's node ("Fly this ship to edit its plan (A)", as the node editor) and for a running burn's node ("The burn is running: Stop burn ends it"). `deleteNode` itself stops a running burn (S11-14), so two items doing the same would be confusing; the Del key keeps that rule. |
+| S12-32 | Running rendezvous | `upcomingEvents` does drop a running rendezvous, but adding it there broke the reload test: a running rendezvous's start depends on when the proximity search ran (a reload finds it from the reload's time), and the upcoming events must be identical after a reload (they also drive alarms and the next event). So `upcomingEvents` is unchanged, and a new `runningRendezvous(world, shipId)` in `model/sim/upcoming.ts` lists rendezvous with `tStart ≤ now < tEnd` for the strip only. `stripGlyphs` lays one out from x = 0 with no start bookend; its tooltip reads "ends in …". |
+| S12-33 | F-001 answer | The flip is real. Two circular Earth orbits at 7000 km, the chaser 1 km behind with a 0.1 m/s radial nudge, sampled 200 times an orbit for four orbits: the range rate changes sign exactly twice an orbit (one oscillation per orbit), and closing / separating follows it. No noise, so no change to `rangeDirection`. Note: at docking distance the inertial relative speed is mostly the orbit's turning (n × 1 km ≈ 1.1 m/s), so the 5% band hides about a fifth of each orbit around the turns (the test allows under a quarter, in one stretch per turn). |

@@ -40,7 +40,12 @@ export function eventTooltip(
   u: UnitPrefs = AUTO_UNITS,
 ): string {
   const date = formatDate(calendarFromJd(jdFromSimTime(sys.epochJd, e.t)));
-  const parts = [eventListLabel(sys, e), date, `in ${formatCountdown(e.t - now)}`];
+  // A running rendezvous (S12-28) reads when it ends.
+  const when =
+    e.t <= now && e.tEnd !== undefined
+      ? `ends in ${formatCountdown(e.tEnd - now)}`
+      : `in ${formatCountdown(e.t - now)}`;
+  const parts = [eventListLabel(sys, e), date, when];
   if (isBurnEvent(e) && e.enabled && e.dvApplied !== undefined) {
     parts.push(`Δv ${formatSpeed(e.dvApplied, u)}`);
   }

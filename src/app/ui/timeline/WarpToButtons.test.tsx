@@ -31,6 +31,13 @@ describe('WarpToButtons', () => {
     );
   });
 
+  it('keeps the readout slot when no warp-to runs (S12-22)', () => {
+    const { container } = render(<WarpToButtons />);
+    const slot = container.querySelector('[data-warpto-slot]');
+    expect(slot).not.toBeNull();
+    expect(slot!.childElementCount).toBe(0);
+  });
+
   it('warps to the selected node, or the next one; disabled with none', async () => {
     const user = userEvent.setup();
     render(<WarpToButtons />);

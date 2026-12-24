@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { targetRelative } from '../../../model/sim/target';
 import { useWorld } from '../../store/useWorld';
 import { resetStores } from './testStores';
 import { rangeDirection, targetDetails } from './targetDetails';
@@ -35,5 +36,77 @@ describe('rangeDirection (playtest F-001)', () => {
     expect(rangeDirection(-5e-7, 5e-7)).toBeNull();
     expect(rangeDirection(-0.01, 1)).toBeNull();
     expect(rangeDirection(-0.1, 1)).toBe('closing');
+  });
+});
+
+describe('rangeDirection at docking distance over several orbits (S12-21, playtest F-001)', () => {
+  it('the closing / separating flip is the real once-per-orbit range oscillation', () => {
+    // Two near-identical circular orbits of Earth: Kite 1 km behind Kestrel's twin, nudged by
+    // 0.1 m/s radially, so its relative path is the 2:1 ellipse of a slightly eccentric orbit.
+    const s = useWorld.getState();
+    const t0 = s.world.clock.t;
+    const mu = s.world.system.bodies['earth']!.mu;
+    const R = 7000;
+    const vc = Math.sqrt(mu / R);
+    const n = vc / R;
+    const period = (2 * Math.PI) / n;
+    const lead = s.spawnShip({
+      designId: 'starship',
+      orbit: { parentId: 'earth', t: t0, r: { x: R, y: 0, z: 0 }, v: { x: 0, y: vc, z: 0 } },
+    });
+    const th = -1 / R;
+    const vr = 1e-4;
+    const chase = s.spawnShip({
+      designId: 'starship',
+      orbit: {
+        parentId: 'earth',
+        t: t0,
+        r: { x: R * Math.cos(th), y: R * Math.sin(th), z: 0 },
+        v: {
+          x: -vc * Math.sin(th) + vr * Math.cos(th),
+          y: vc * Math.cos(th) + vr * Math.sin(th),
+          z: 0,
+        },
+      },
+    });
+    if (!lead.ok || !chase.ok) throw new Error('spawn failed');
+    s.setTarget(chase.value, { kind: 'ship', id: lead.value });
+    const w = useWorld.getState().world;
+
+    const orbits = 4;
+    const perOrbit = 200;
+    let flips = 0;
+    let hidden = 0;
+    let last: 'closing' | 'separating' | null = null;
+    let lastSign = 0;
+    let signChanges = 0;
+    let hiddenRuns = 0;
+    let wasHidden = false;
+    for (let i = 0; i <= orbits * perOrbit; i++) {
+      const rel = targetRelative(w, chase.value, t0 + (i / perOrbit) * period)!;
+      expect(rel.distance).toBeGreaterThan(0.5);
+      expect(rel.distance).toBeLessThan(1.5);
+      const sign = Math.sign(rel.rangeRate);
+      if (lastSign !== 0 && sign !== 0 && sign !== lastSign) signChanges++;
+      if (sign !== 0) lastSign = sign;
+      const d = rangeDirection(rel.rangeRate, rel.relSpeed);
+      if (d === null && !wasHidden) hiddenRuns++;
+      wasHidden = d === null;
+      if (d === null) hidden++;
+      else {
+        if (last !== null && d !== last) flips++;
+        last = d;
+      }
+    }
+    // The range rate turns twice an orbit (one oscillation per orbit), and the word follows it:
+    // the flip is real, not noise.
+    expect(signChanges).toBe(2 * orbits);
+    expect(flips).toBeGreaterThanOrEqual(2 * orbits - 1);
+    expect(flips).toBeLessThanOrEqual(2 * orbits);
+    // The band hides only the turns, where the motion is mostly sideways: one stretch around
+    // each turn (the first at the start). At 1 km the inertial relative speed is mostly the
+    // orbit's turning (n × 1 km ≈ 1.1 m/s), so the turns take about a fifth of the orbit.
+    expect(hiddenRuns).toBe(2 * orbits + 1);
+    expect(hidden / (orbits * perOrbit)).toBeLessThan(0.25);
   });
 });

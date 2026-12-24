@@ -130,9 +130,16 @@ async function run(page, check) {
     atNode?.t === burnStart && atNode.warpIndex === 0,
     `3. ×10⁶: the warp drops to ×1 at the burn's start exactly (t ${atNode?.t}, start ${burnStart})`,
   );
+  const stripBefore = (await probe(page, 'timeline')).box.width;
   await page.getByRole('button', { name: 'Warp to next event' }).click();
   const burnEnd = await page.getByRole('status', { name: 'Warping to' }).textContent();
   check(burnEnd.startsWith('⏩ Burn end · node 1'), `3. the ⏩ readout shows "${burnEnd}"`);
+  const stripDuring = (await probe(page, 'timeline')).box.width;
+  check(
+    stripDuring === stripBefore,
+    `3. the strip keeps its width during warp-to (S12-22: ${stripBefore} → ${stripDuring} px)`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'timeline-warp-to.png') });
   await warpUntilDrop(page, null, 10_000);
   check((await plan(page, id)).length === 0, '3. the node has executed');
 

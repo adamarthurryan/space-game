@@ -111,7 +111,46 @@ export function eventTrigger(e: UpcomingEvent): AlarmTrigger {
   }
 }
 
+/** Why the active ship's node can't be deleted from a menu, or null (S12-26). */
+export function deleteNodeRefusal(
+  world: World,
+  activeShipId: string | null,
+  shipId: string,
+  nodeId: string,
+): string | null {
+  const ship = world.ships[shipId];
+  if (!ship?.plan.some((n) => n.id === nodeId)) return 'The node is gone';
+  if (shipId !== activeShipId) return 'Fly this ship to edit its plan (A)';
+  // Deleting a running burn's node stops it (S11-14); the menu offers Stop burn for that.
+  if (ship.burn?.nodeId === nodeId) return 'The burn is running: Stop burn ends it';
+  return null;
+}
+
+/** Delete node (Del) for a node (S12-26 in planning/sprint-12.md), through the Del key's action. */
+function deleteNodeItem(shipId: string, nodeId: string, d: ContextDeps): ContextItem {
+  const item: ContextItem = {
+    label: 'Delete node',
+    key: 'Del',
+    run: () => {
+      const r = d.acts.deleteNode(shipId, nodeId);
+      if (!r.ok) return r.error;
+      const sel = useView.getState().selected;
+      if (sel?.kind === 'node' && sel.id === nodeId) d.view.select({ kind: 'ship', id: shipId });
+    },
+  };
+  const refusal = deleteNodeRefusal(d.world, d.view.activeShipId, shipId, nodeId);
+  if (refusal) item.disabled = refusal;
+  return item;
+}
+
 function eventItems(e: UpcomingEvent, d: ContextDeps): ContextItem[] {
+  const items = eventOnlyItems(e, d);
+  // A burn's glyph is its node's (S12-26).
+  const isBurn = e.kind === 'burn-start' || e.kind === 'burn-end';
+  return isBurn && e.nodeId ? [...items, deleteNodeItem(e.shipId, e.nodeId, d)] : items;
+}
+
+function eventOnlyItems(e: UpcomingEvent, d: ContextDeps): ContextItem[] {
   const now = d.world.clock.t;
   const passed = e.t <= now ? 'The event has passed' : undefined;
   const alarm: ContextItem = {
@@ -187,7 +226,10 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
         events.find((x) => x.kind === 'burn-start' && x.nodeId === target.id) ??
         events.find((x) => x.kind === 'burn-end' && x.nodeId === target.id);
       if (e) return eventItems(e, d);
-      return [{ label: 'Set alarm', disabled: 'The node is not reached' }];
+      return [
+        { label: 'Set alarm', disabled: 'The node is not reached' },
+        deleteNodeItem(target.shipId, target.id, d),
+      ];
     }
     case 'ship': {
       const ship = world.ships[target.id];

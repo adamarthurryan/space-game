@@ -12,9 +12,9 @@ import { useWorld } from '../../store/useWorld';
 import { formatDate } from '../format';
 import { parseDate, parseDuration } from '../parse';
 import styles from './AlarmForm.module.css';
-import { EVENT_TYPE_NAMES, formatLead, scopeText } from './alarmText';
+import { EVENT_TYPE_NAMES, formatLead, nodeTriggerText, scopeText } from './alarmText';
 
-/** The When choices: an event type, this node (a plan item), or a time (global only). */
+/** The When choices: an event type, the node's burn start (a plan item), or a time (global only). */
 type When = AlarmEventType | 'plan-item' | 'time';
 
 interface Fields {
@@ -158,7 +158,11 @@ function AlarmFormPanel({ form }: { form: AlarmFormState }) {
         value={fields.when}
         onChange={(e) => set({ when: e.target.value as When })}
       >
-        {nodeId && <option value="plan-item">This node</option>}
+        {nodeId && (
+          <option value="plan-item">
+            {nodeTriggerText(world, scope.kind === 'ship' ? scope.shipId : null, nodeId)}
+          </option>
+        )}
         {ALARM_EVENT_TYPES.map((t) => (
           <option key={t} value={t}>
             {EVENT_TYPE_NAMES[t]}

@@ -55,6 +55,7 @@ export const KEY_IDS = [
   'labels',
   'orbit-lines',
   'side-panels',
+  'fullscreen',
   'escape',
   'quick-save',
   'shortcuts',
@@ -171,11 +172,20 @@ export const KEYMAP: readonly KeyBinding[] = [
     group: 'Panels',
     when: 'map',
   },
+  // S12-29
+  {
+    id: 'fullscreen',
+    keys: ['z', 'Z'],
+    label: 'Full screen on or off',
+    group: 'Panels',
+    when: 'map',
+  },
   // Game (S7-22, S10-5, S10-14)
   {
     id: 'escape',
     keys: ['Escape'],
-    label: 'Close the tool, end the preview, clear the selection, or open the menu',
+    label:
+      'Close the tool, end the preview, clear the selection, or open the menu (in full screen, the first Esc leaves it)',
     group: 'Game',
     when: 'map',
   },

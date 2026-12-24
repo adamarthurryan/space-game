@@ -3,7 +3,8 @@ import { presetOrbit } from '../../../generation/scenarios/sandboxShips';
 import { upcomingEvents } from '../../../model/sim/upcoming';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
-import { resetStores, spawnPartner } from '../panels/testStores';
+import { resetStores, runUntilBurning, spawnPartner } from '../panels/testStores';
+import { SMOKE_TLI } from '../../../generation/scenarios/lunarMission';
 import { contextItems, eventTrigger, type ContextItem } from './contextItems';
 import type { ContextTarget } from '../../store/useView';
 
@@ -66,8 +67,46 @@ describe('context menu items (S6-19)', () => {
     s.addNode('ship-1', { t: 30 });
     const nodeId = s.world.ships['ship-1']!.plan[0]!.id;
     const xs = items({ kind: 'node', shipId: 'ship-1', id: nodeId });
-    expect(labels(xs)).toEqual(['Set alarm', 'Preview', 'Warp to burn start']);
+    expect(labels(xs)).toEqual(['Set alarm', 'Preview', 'Warp to burn start', 'Delete node']);
     expect(find(xs, 'Warp to burn start').disabled).toBe('The burn starts in less than a minute');
+  });
+
+  it("a node offers Delete node (Del), the active ship's only (S12-26)", () => {
+    const s = useWorld.getState();
+    s.addNode('ship-1', { t: 3600 });
+    const nodeId = s.world.ships['ship-1']!.plan[0]!.id;
+    const target = { kind: 'node', shipId: 'ship-1', id: nodeId } as const;
+    expect(find(items(target), 'Delete node').disabled).toBe('Fly this ship to edit its plan (A)');
+    useView.getState().activate('ship-1');
+    useView.getState().select(target);
+    const del = find(items(target), 'Delete node');
+    expect(del).toMatchObject({ key: 'Del' });
+    expect(del.disabled).toBeUndefined();
+    // The strip's burn glyph (an event) offers it too.
+    const e = upcomingEvents(s.world, 'ship-1').events.find((x) => x.kind === 'burn-start')!;
+    expect(labels(items({ kind: 'event', event: e }))).toContain('Delete node');
+    del.run!();
+    expect(useWorld.getState().world.ships['ship-1']!.plan).toEqual([]);
+    expect(useView.getState().selected).toEqual({ kind: 'ship', id: 'ship-1' });
+  });
+
+  it('a running burn offers Stop burn, and Delete node refused with the rule (S12-26)', () => {
+    const s = useWorld.getState();
+    const r = s.spawnShip({
+      designId: 'starship',
+      orbit: presetOrbit(s.world.system, 'leo-lunar-plane', 0),
+    });
+    const shipId = r.ok ? r.value : '';
+    const n = s.addNode(shipId, {
+      t: SMOKE_TLI.dt,
+      dv: { prograde: SMOKE_TLI.dv, normal: 0, radial: 0 },
+    });
+    const nodeId = n.ok ? n.value : '';
+    useView.getState().activate(shipId);
+    runUntilBurning(shipId);
+    const xs = items({ kind: 'node', shipId, id: nodeId });
+    expect(labels(xs)).toContain('Stop burn');
+    expect(find(xs, 'Delete node').disabled).toBe('The burn is running: Stop burn ends it');
   });
 
   it('a ship offers Fly, Focus, Set as target, Add alarm… and Move to ▸', () => {

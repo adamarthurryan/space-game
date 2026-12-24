@@ -9,7 +9,7 @@ import { shipStats } from './ship';
 import { setDockArmed, stackPropulsion, stackStats } from './stack';
 import { setTarget } from './target';
 import { MU_PLANET } from '../system/testSystem';
-import { upcomingEvents } from './upcoming';
+import { runningRendezvous, upcomingEvents } from './upcoming';
 import { refreshShip, shipPointAt, type World } from './world';
 
 // ship-2 is 0.2 km above ship-1 and θ0 ahead in phase; ship-1 catches it up after ~10 orbits.
@@ -214,5 +214,21 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
     expect(shipStats(w.ships['ship-2']!).propellantMass).toBeLessThan(full);
     // The burn moved the rendezvous's start a little (it starts before t0): docked from there.
     expect(w.ships['ship-1']!.orbit.t).toBeGreaterThanOrEqual(t0);
+  });
+});
+
+describe('a running rendezvous (S12-28 in planning/sprint-12.md)', () => {
+  it('is listed by runningRendezvous until its end, and not among the upcoming events', () => {
+    const w = pairWorld(false);
+    const r = pairOf(w, { kind: 'ship', id: 'ship-1' }, { kind: 'ship', id: 'ship-2' })!
+      .rendezvous[0]!;
+    expect(runningRendezvous(w, 'ship-1')).toEqual([]);
+    w.clock.t = (r.tStart + r.tEnd) / 2;
+    expect(runningRendezvous(w, 'ship-1')).toMatchObject([
+      { kind: 'rendezvous', t: r.tStart, tEnd: r.tEnd, withName: 'S2' },
+    ]);
+    expect(upcomingEvents(w, 'ship-1').events.some((x) => x.t <= w.clock.t)).toBe(false);
+    w.clock.t = r.tEnd;
+    expect(runningRendezvous(w, 'ship-1')).toEqual([]);
   });
 });

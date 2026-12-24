@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useView } from '../../store/useView';
 import { AppShell } from './AppShell';
+import { allowsBrowserMenu } from './browserMenu';
 
 // jsdom has no WebGL, so the map canvas is replaced with a stub.
 vi.mock('../../render/Scene', () => ({
@@ -19,6 +20,29 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('AppShell', () => {
+  it("prevents the browser's context menu but in text fields (S12-25)", () => {
+    render(<AppShell />);
+    const rightClick = (el: Element) => {
+      const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      el.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(rightClick(screen.getByRole('banner'))).toBe(true);
+    expect(rightClick(screen.getByRole('contentinfo'))).toBe(true);
+    const input = document.createElement('input');
+    const area = document.createElement('textarea');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    document.body.append(input, area, box);
+    expect(rightClick(input)).toBe(false);
+    expect(rightClick(area)).toBe(false);
+    expect(rightClick(box)).toBe(true);
+    expect(allowsBrowserMenu(null)).toBe(false);
+    input.remove();
+    area.remove();
+    box.remove();
+  });
+
   it('renders the five landmarks', () => {
     render(<AppShell />);
     expect(screen.getByRole('banner')).toBeTruthy();

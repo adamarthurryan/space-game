@@ -7,6 +7,7 @@ import { countCommit } from '../dev/profile';
 import { GameMenu } from '../menu/GameMenu';
 import { Toast } from '../menu/Toast';
 import styles from './AppShell.module.css';
+import { suppressBrowserMenu } from './browserMenu';
 import { ContextMenu } from './ContextMenu';
 import { Inspector } from './Inspector';
 import { LeftSidebar } from './LeftSidebar';
@@ -20,13 +21,18 @@ import { TopBar } from './TopBar';
  * While the game menu is open, the shell is `inert` behind it (S10-5 in planning/sprint-10.md).
  * The save toast sits beside both, and the 5-minute autosave runs while the shell is mounted
  * (S10-14). The side panels and the timeline count their React commits into the frame
- * statistics, and dev builds have the performance overlay (S10-18).
+ * statistics, and dev builds have the performance overlay (S10-18). The browser's context menu
+ * is prevented everywhere in the document but text fields (S12-25), the game menu included.
  */
 export function AppShell() {
   const leftPanelOpen = useView((s) => s.leftPanelOpen);
   const rightPanelOpen = useView((s) => s.rightPanelOpen);
   const menu = useView((s) => s.menu);
   useEffect(() => startAutosaveTimer(), []);
+  useEffect(() => {
+    document.addEventListener('contextmenu', suppressBrowserMenu);
+    return () => document.removeEventListener('contextmenu', suppressBrowserMenu);
+  }, []);
 
   return (
     <>
