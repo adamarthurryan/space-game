@@ -1,0 +1,262 @@
+# Sprint 12 — Play-test feedback and the sidebar: detailed plan
+
+Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 1 closed with sprint 11. It is the sprint named in [notes/playtest-feedback.md](notes/playtest-feedback.md): fix what the first play-tests found, and restructure the right sidebar, before milestone 2 (Discovery) starts. [notes/gameplay-ideas.md](notes/gameplay-ideas.md) comes after it.
+
+Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
+
+**Status:** planned, not started.
+
+**Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
+
+**Out of scope:** new game systems; anything from [gameplay-ideas.md](notes/gameplay-ideas.md); the feature ideas F-006, F-012, F-103 and F-105 (deferred, see the triage); markers drawn in front of planets (F-106's third option, not chosen).
+
+## Questions settled before the sprint
+
+The user's answers, asked before the plan was written:
+
+1. **F-009: tabs in the right sidebar** (S12-1). The right sidebar keeps one pane with two tabs, **Active ship** and **Selection**. (Not chosen: a split sidebar with two stacked panes; the selection inspector in the left sidebar.)
+2. **F-007: declined** (S12-20). A click on an empty part of the strip during a preview keeps moving the kept preview there (S6-30). Esc and Now end a preview.
+3. **F-106: ships beat bodies, and clicking a ship's path selects it** (S12-14, S12-15). Not chosen: drawing markers in front of planets.
+4. **Feature ideas** (F-006 log/linear strip, F-012 small-body shapes, F-103 porkchop inset, F-105 fullscreen): the question was skipped, so all four follow the triage rule and go to `later`. Any of them can be pulled in before the build starts; each is sized below.
+
+## Triage
+
+Every item captured so far (sessions 0 of 2026-12-01; the session 1 template is still empty). The rule of thumb from the notes: `bug`, `friction`, `clarity` and `polish` at size S or M go in; `layout` feeds the sidebar design; `idea` and size L go to `later` unless severity 1. Likely causes were checked in the code for the bugs.
+
+| ID    | Area      | Kind     | Sev | Size | Decision | Note (likely cause) |
+| ----- | --------- | -------- | --- | ---- | -------- | ------------------- |
+| F-001 | target    | bug      | 2   | S    | 12 (done) | The speed-relative band, `rangeDirection()` in `ui/panels/targetDetails.ts`, is already committed (`82e4b7f`) with tests. Remaining: check whether the flip at high warp is the real once-per-orbit range oscillation (S12-21). |
+| F-002 | map       | friction | 3   | S    | 12       | The toolbar's ★ button (`ui/map/FlyButton.tsx`) has no `onClick` when the ship is already active. |
+| F-003 | timeline  | bug      | 3   | S    | 12       | The ⏩ warp-to readout in `ui/timeline/WarpToButtons.tsx` is inserted inline in the timeline row, so the strip's flex width changes while it shows. |
+| F-004 | map       | bug      | 3   | M    | 12       | Planned-path dashes are laid out from screen-space length (`render/screenDash.ts`); the dash phase restarts from the path's moving first point each frame, so the pattern crawls and strobes as the path's start advances. |
+| F-005 | burns     | polish   | 3   | M    | 12       | The thrust ribbon (`render/thrustRibbon.ts`) draws every integrator sample; at system zoom the sub-pixel samples, after camera-relative float32, zig-zag. |
+| F-006 | timeline  | idea     | 4   | M    | later    | Log/linear switch on the strip. Not chosen for this sprint. |
+| F-007 | timeline  | friction | 3   | S    | no       | The user kept S6-30 (S12-20). |
+| F-008 | map       | friction | 3   | S    | dup F-002 |  |
+| F-009 | inspector | layout   | 2   | M    | 12       | Tabs (S12-1 to S12-6). |
+| F-010 | inspector | layout   | 2   | M    | 12       | Sticky section titles (S12-7 to S12-9). |
+| F-011 | plan      | bug      | 2   | S    | 12       | `ui/planner/PlanMenu.tsx` uses `Popover`, which has no maximum height or flip. |
+| F-012 | render    | idea     | 4   | M    | later    | Generic lumpy ovoids for small bodies. Milestone 2 (minor bodies) is the natural home. |
+| F-101 | inspector | polish   | 2   | S    | 12       | `ui/format.ts` changes decimals with magnitude (`< 100 km` → 1 decimal, …), and the readouts aren't tabular. |
+| F-102 | inspector | polish   | 3   | S    | 12       | `formatCountdown` / `formatDuration` don't pad minutes and seconds. |
+| F-103 | porkchop  | idea     | 3   | M    | later    | Zoom inset. Not chosen for this sprint. |
+| F-104 | map       | friction | 3   | S    | 12       | `ui/map/frameOptions.ts` lists the focus chain and the selection's body only. |
+| F-105 | ui        | idea     | 4   | S    | later    | Fullscreen button and key. Small; easy to pull in. |
+| F-106 | map       | friction | 2   | M    | 12       | `render/picking.ts` drops ship markers that `occludedAt` says are behind a body, so a click there selects the body. Path picking (`render/pathPicking.ts`) covers the active ship's path only. |
+| F-107 | alarms    | clarity  | 3   | S    | 12       | `ui/alarms/AlarmForm.tsx` labels the plan-item trigger "This node". |
+| F-108 | map       | friction | 3   | S    | 12       | `render/input/pointerInput.ts`'s `contextmenu` handler checks objects and trajectory markers, not the ghost. |
+| F-109 | ui        | friction | 3   | S    | 12       | Only the map canvas prevents the browser's context menu. |
+| F-110 | map       | friction | 3   | S    | 12       | `contextItems` for a `'node'` gives its burn event's items only (alarm, preview, warp), no Delete. |
+| F-111 | timeline  | polish   | 4   | S    | 12       | The rendezvous bar (`ui/timeline/stripLayout.ts`, S9-24) is a plain bar; burns got bookends in S11-24. |
+| F-112 | timeline  | bug      | 2   | S    | 12       | `stripLayout` skips every event with `t < now`; a running rendezvous's start is in the past. Check also that `upcomingEvents` keeps a rendezvous until its end. |
+
+## Decisions made for this sprint
+
+### The right sidebar: tabs (F-009)
+
+| #     | Topic | Decision |
+| ----- | ----- | -------- |
+| S12-1 | Tabs | The right sidebar (`ui/layout/Inspector.tsx`) has a tab bar under its heading: **★ Kestrel** (the active ship's tab, named after it; "No active ship" and disabled when there is none) and **Selection** (named after the selected object: "Moon", "Haulers", "Tern · node 2"). One tab's content shows at a time. The state is `useView.inspectorTab: 'active' \| 'selection'`, not saved. |
+| S12-2 | Active ship tab | The active ship's **Plan** (node list and totals, node editor, Plan ▾ and the tool panel), **Burn** while one runs, and **Target**: the controls that need the active ship (decision 226). Above them a compact header: name, status, Focus, and the Δv left. It is the same components as today's sections, with their section ids, so open/closed choices carry over. |
+| S12-3 | Selection tab | Today's inspector for the selection (`ShipInspector`, `BodyInspector`, `FleetInspector`). When the selection is the active ship (or one of its nodes), the Selection tab shows the ship inspector **without Plan and Target**, with a line "Plan and Target are on the ★ tab" that switches tabs; a non-active ship keeps its read-only Plan (S5b-17). |
+| S12-4 | Switching | **Selecting an object does not switch tabs**; the Selection tab's label changes and flashes once (the 5b flash style) so the change is seen. The tab switches automatically only when an action needs the other one: selecting one of the active ship's nodes, opening a tool, N's Add node ▾, or Fly / A switch to the ★ tab; "Inspect" (new, in a ship's, body's and fleet's context menu) and a double-click in the System or Fleets list switch to Selection. With no active ship the Selection tab shows. |
+| S12-5 | Key | **V** toggles the tabs (free in `ui/keymap.ts`; listed in the shortcuts sheet). |
+| S12-6 | Reveal | `Section`'s `reveal` (open for a selected node, tool or N) now also needs the ★ tab: `useView` gains `revealActive(reason)` that switches the tab and bumps the reveal key, so a section can never be revealed in a hidden tab. |
+
+### Sticky section titles (F-010)
+
+| #     | Topic | Decision |
+| ----- | ----- | -------- |
+| S12-7 | Sticky | Each section header is `position: sticky` in the inspector's scroll area: a header scrolled above the top sticks at the top, stacked under the headers above it; a header below the bottom sticks at the bottom, stacked above those after it. CSS only for the stacking: each header's `top` and `bottom` offsets are its index × the header height (set as CSS variables by the tab when it renders its sections), so no scroll listener. |
+| S12-8 | Click | Clicking a stuck title opens the section if it is closed and scrolls the pane so the section's header is at the top under the headers above it (`scrollIntoView` with the computed offset), showing as much of the section as fits. Clicking an unstuck title toggles it as today. "Stuck" is read from the header's position against the pane at click time (pure helper `stuckSide(headerRect, paneRect, index, n, headerH)`), not tracked. |
+| S12-9 | Limit | With the tabs, each tab has at most five sections, so the stacked headers take at most ~5 × 28 px; nothing is added to cope with more. |
+
+### Numbers (F-101, F-102)
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-10 | Tabular figures | Readouts (`ui/layout/Readout.tsx`, `Rows`, the strip's and top bar's dates, the node editor's fields) use `font-variant-numeric: tabular-nums` and are right-aligned, so digits don't shift. |
+| S12-11 | Fixed decimals | The formatters keep the decimals of a unit fixed by the **unit** (and the magnitude band of the auto units), not the value: a whole number prints its decimals (`412.0 km`, never `412 km` then `412.3 km`). `toFixed` already does this; the fix is the places that trim trailing zeros or switch bands near a boundary. Bands get **hysteresis-free fixed thresholds** checked in tests at each boundary (`99.95 km` → `100.0 km`, not `99.9 km` / `100 km` flicker). |
+| S12-12 | Padded durations | `formatCountdown` and `formatDuration` pad the lower unit to two digits: `2 min 03 s`, `4 h 07 min`, `3 d 05 h`. Seconds keep one decimal below a minute only (`42.0 s`). |
+
+### Map (F-002, F-004, F-005, F-104, F-106, F-108)
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-13 | ★ selects | Clicking the toolbar's ★ button (the active ship's) selects the active ship and switches the sidebar to the ★ tab; a second click (already selected) focuses it, like F. |
+| S12-14 | Ships beat bodies | `pick` returns a ship whose marker is within the radius **even if it is occluded** by a body, as long as its marker is drawn (dimmed, 5b) or merged into the parent's label: the merged label's ships are listed in a small chooser (the context menu component, items "Select Kestrel", …) when more than one is under the click. Order stays nodes → ships → bodies. |
+| S12-15 | Click a path | A click on any drawn trajectory (not a marker) within `PATH_PICK_PX` selects that ship. The trajectory layer already projects each drawn path's points for dashes; it records them per ship in `MapFrame.pathScreen` (offsets into one shared `Float32Array`), and `pickPath(frame, x, y)` finds the nearest segment. The active ship's path keeps its ghost (node placement); a click there selects the ship only when no ghost is shown. |
+| S12-16 | Steady dashes | The dash phase is anchored to a fixed point of the path, not its first drawn point: the screen-space arc length is accumulated from the segment's **start time** sample, and the phase offset is `arcLength(firstDrawnPoint)` mod the dash period, so dashes stay put as the path's start advances. A test drives `screenDash` with a path whose first point advances and checks the dash pattern is unchanged on the overlap. |
+| S12-17 | Clean burns | The ribbon is decimated in screen space before it is drawn: consecutive samples closer than 2 px are merged (keep first and last, and the burn's start, node and end), done in the layer from the same projection, with a test that a burn at system zoom produces a monotone polyline. If the zig-zag is float32 precision rather than sample density, the ribbon is built relative to its own centre sample (the `precision.ts` pattern). Step 3 checks which before building. |
+| S12-18 | Frame ▾ target | `frameOptions` appends the active ship's target, when it is a body (or a ship's parent body), if not already listed, marked "◎ Moon (target)". |
+| S12-19 | Ghost menu | Right-clicking the ghost opens a menu: **Add node here** (N), **Set alarm at this time ▸** (lead times, as the strip's), **Warp to this time**, and **Preview this time**. New `ContextTarget` kind `{ kind: 'path-time', shipId, t }`. The ghost is read from `frame.ghost` in the `contextmenu` handler before objects. |
+
+### Timeline, menus and alarms (F-003, F-011, F-107, F-109, F-110, F-111, F-112)
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-20 | Strip click | Unchanged (F-007 declined). |
+| S12-21 | F-001 check | Add a test with two near-identical circular orbits at docking distance over several orbits: confirm `rangeRate` oscillates once per orbit (real) and the band hides only the sideways part. Record the answer in the implementation notes; no further change unless it shows noise. |
+| S12-22 | Warp-to readout | The ⏩ readout gets a reserved slot of fixed width in the controls group (empty when no warp-to runs), so the strip never resizes. |
+| S12-23 | Menus fit | `Popover` gains `maxHeight` from the viewport (space below its anchor, or above if that is larger, minus a margin), flips upwards when there is more room above, and scrolls inside. Plan ▾ groups its tools under sub-headings (Orbit, Plane, Transfer, Rendezvous) that already exist in `toolText.ts`; no submenus. The same fit applies to `ContextMenu`. |
+| S12-24 | Alarm wording | The plan-item trigger reads **"Node 2's burn start"** (the node's number in the plan), and the alarm list and notification say "Burn for node 2 starts in 5 min" as already designed. |
+| S12-25 | No browser menu | `AppShell` prevents `contextmenu` on the app root, except in text inputs and textareas (so copy and paste still work). |
+| S12-26 | Delete node | A node's menu (glyph and Plan list) adds **Delete node** (Del) and, for a running burn, **Stop burn**, through the existing actions and their rules (a running burn's node can't be edited, S11). |
+| S12-27 | Rendezvous bookends | The rendezvous bar gets ⊂ and ⊃ bookends at its start and end, like a burn's ▸ ◂ (S11-24), falling back to the single ⊂⊃ glyph when too narrow. |
+| S12-28 | Running rendezvous | A rendezvous with `t ≤ now < tEnd` is laid out from now: `stripLayout` keeps an event whose `tEnd > now` and draws its bar from x = 0 with no start bookend. `upcomingEvents` keeps the running rendezvous until its end (check `stackRendezvous` and fix there if it drops it). |
+
+## Interfaces between the areas
+
+The store carries the new view state; render and ui each build on it alone.
+
+### `store/useView.ts` (additions)
+
+```ts
+export type InspectorTab = 'active' | 'selection';
+
+interface ViewState {
+  /** The right sidebar's tab (S12-1). Not saved. */
+  inspectorTab: InspectorTab;
+  /** Bumped when the Selection tab's object changes, for its one-time flash (S12-4). */
+  selectionFlash: number;
+  setInspectorTab(tab: InspectorTab): void;
+  toggleInspectorTab(): void;
+  /**
+   * Switch to the ★ tab and reveal a section in it (S12-6): a selected node, an opened tool, N.
+   * Replaces the ad-hoc reveal keys passed to PlanSection.
+   */
+  revealActive(reason: 'node' | 'tool' | 'add-node'): void;
+}
+```
+
+`select(ref)` bumps `selectionFlash` when the ref changes, and calls `revealActive('node')` when the ref is a node of the active ship. `activate(id)` switches to `'active'`. With no active ship, `inspectorTab` reads as `'selection'` (a selector `effectiveInspectorTab(state, world)`).
+
+### `ui/layout/contextItems.ts` / `ContextTarget` (additions)
+
+```ts
+type ContextTarget =
+  | /* existing kinds */
+  | { kind: 'path-time'; shipId: ShipId; t: number }; // the ghost (S12-19)
+```
+
+Node items gain Delete node and Stop burn (S12-26); ship, body and fleet items gain **Inspect** (S12-4).
+
+### `render/mapFrame.ts` (additions)
+
+```ts
+interface MapFrame {
+  /** Drawn trajectories in screen space, per ship (S12-15): points as x, y pairs. */
+  pathScreen: {
+    shipIds: ShipId[];
+    start: Uint32Array; // offset of each ship's first point, in points
+    count: Uint32Array;
+    xy: Float32Array;   // grown, never shrunk; no per-frame allocation
+  };
+}
+```
+
+`render/picking.ts`: `pick` (S12-14 occlusion rule) and new `pickPath(frame, x, y, radiusPx = PATH_PICK_PX): ShipId | null`; `pickShipsAt(frame, x, y): ShipId[]` for the merged-label chooser.
+
+### `ui/format.ts` (changes)
+
+```ts
+formatCountdown(s: number): string; // padded: "2 min 03 s", "4 h 07 min" (S12-12)
+formatDuration(s: number): string;  // same padding
+```
+
+Signatures unchanged; outputs change, so snapshot-like assertions in tests move with them.
+
+## Files to create and change
+
+| File | Change |
+| ---- | ------ |
+| `app/store/useView.ts` | `inspectorTab`, `selectionFlash`, `setInspectorTab`, `toggleInspectorTab`, `revealActive`; `select` / `activate` hooks (S12-1, S12-4, S12-6). |
+| `app/store/useView.test.ts` | Tab switching rules. |
+| `app/ui/layout/Inspector.tsx`, `Inspector.module.css` | Tab bar and the two tabs. |
+| `app/ui/layout/InspectorTabs.tsx` (new) | The tab bar: labels, flash, V. |
+| `app/ui/panels/ActiveShipPanel.tsx` (new) | The ★ tab: compact header, Plan, Burn, Target. |
+| `app/ui/panels/ShipInspector.tsx` | `omitActiveSections` prop: drop Plan and Target and show the pointer line (S12-3). |
+| `app/ui/panels/PlanSection.tsx` | Reveal from `revealActive` instead of its own key. |
+| `app/ui/panels/inspectorTabs.ts` (new) | Pure: tab labels (`tabLabels(world, view)`) and the effective tab. Tested. |
+| `app/ui/layout/Section.tsx`, `Section.module.css` | Sticky headers, CSS offsets, stuck-click behaviour (S12-7, S12-8). |
+| `app/ui/layout/stuck.ts` (new) | Pure `stuckSide` and `scrollTargetFor`. Tested. |
+| `app/ui/format.ts` | Fixed decimals at band edges, padded durations (S12-11, S12-12). |
+| `app/ui/layout/Readout.module.css`, `app/ui/panels/Rows.tsx` | Tabular figures (S12-10). |
+| `app/ui/map/FlyButton.tsx` | ★ selects, second click focuses (S12-13). |
+| `app/ui/map/frameOptions.ts`, `FrameMenu.tsx` | The target body (S12-18). |
+| `app/render/picking.ts` | Occluded ships, `pickPath`, `pickShipsAt` (S12-14, S12-15). |
+| `app/render/mapFrame.ts` | `pathScreen`. |
+| `app/render/layers/TrajectoryLayer.ts` (or the layer that projects for dashes) | Fill `pathScreen`. |
+| `app/render/input/pointerInput.ts` | Path click selects; ghost context menu; merged-label chooser (S12-14, S12-15, S12-19). |
+| `app/render/screenDash.ts` | Dash phase anchored (S12-16). |
+| `app/render/thrustRibbon.ts` | Screen-space decimation or centred precision (S12-17). |
+| `app/ui/layout/contextItems.ts` | `path-time`, Delete node, Stop burn, Inspect (S12-19, S12-26, S12-4). |
+| `app/ui/layout/Popover.tsx`, `Popover.module.css`, `ContextMenu.tsx` | Fit to the viewport and flip (S12-23). |
+| `app/ui/planner/PlanMenu.tsx` | Group headings. |
+| `app/ui/layout/AppShell.tsx` | Suppress the browser context menu (S12-25). |
+| `app/ui/timeline/WarpToButtons.tsx`, `ui/layout/Timeline.module.css` | Reserved readout slot (S12-22). |
+| `app/ui/timeline/stripLayout.ts`, `TimelineStrip.tsx` | Running rendezvous, bookends (S12-27, S12-28). |
+| `model/sim/upcoming.ts` | Only if it drops a running rendezvous (S12-28). |
+| `app/ui/alarms/AlarmForm.tsx`, `alarmText.ts` | Node wording (S12-24). |
+| `app/ui/keymap.ts` | V. |
+| `app/ui/panels/targetDetails.test.ts` | The F-001 orbit test (S12-21). |
+| `test/smoke/sidebar.mjs` (new) | The tabs and sticky titles in the browser. |
+| `test/smoke/map.mjs`, `timeline` checks, `burns.mjs` | Picking, ghost menu, rendezvous bar, steady dashes (screenshot pair). |
+| `docs/interface.md` | Inspector panel (tabs, sticky titles), Timeline (rendezvous bookends), Alarms wording, context menus. |
+| `docs/decisions.md` | S12-1 to S12-28 logged from 528. |
+| `src/app/ui/CLAUDE.md` | Mention the tabs and `stuck.ts`. |
+| `planning/notes/playtest-feedback.md` | The triage table filled in from this plan. |
+
+## Tests
+
+- **`useView.test.ts`:** selecting a body keeps `'active'`; selecting an active ship's node switches to `'active'` and reveals Plan; `activate` switches to `'active'`; `toggleInspectorTab`; with no active ship the effective tab is `'selection'`; `selectionFlash` bumps only on a changed ref.
+- **`inspectorTabs.test.ts`:** labels for ship, node ("Tern · node 2"), body, fleet, none; the active tab's label and disabled state.
+- **`Inspector.test.tsx` (jsdom):** the ★ tab shows Plan, Burn and Target and nothing else; the Selection tab for the active ship has no Plan or Target and has the pointer line; for a non-active ship, a read-only Plan; V toggles; opening a tool from the Selection tab of the active ship switches tabs.
+- **`stuck.test.ts`:** `stuckSide` for a header above, inside and below the pane, at each index; `scrollTargetFor` leaves room for the headers above.
+- **`Section.test.tsx`:** a stuck title click opens and calls the scroll with the offset (mocked rects); an unstuck click toggles.
+- **`format.test.ts`:** padded durations (`123 s` → `2 min 03 s`, `4 h 7 min` → `4 h 07 min`); band edges for distance and speed at each threshold in each unit system produce one string per value, no trimmed zeros.
+- **`picking.test.ts`:** an occluded ship within the radius is picked over the body; `pickShipsAt` returns both ships of a merged label; `pickPath` finds the nearest ship's segment and returns null outside `PATH_PICK_PX`.
+- **`screenDash.test.ts`:** advancing the first point keeps the dash pattern on the overlap (S12-16).
+- **`thrustRibbon.test.ts`:** a 20-minute burn at system zoom gives a polyline with no backtracking (S12-17).
+- **`frameOptions.test.ts`:** the target body is appended once and not duplicated.
+- **`contextItems.test.ts`:** `path-time` items; node items include Delete node (refused for a running burn with the rule's text) and Stop burn for a running one; Inspect switches the tab.
+- **`Popover.test.tsx`:** max height from a mocked viewport; flips when below is short.
+- **`stripLayout.test.ts`:** a running rendezvous is laid out from x = 0 with no start bookend; bookends when wide; fallback glyph when narrow.
+- **`alarmText.test.ts`:** "Node 2's burn start".
+- **`targetDetails.test.ts`:** the once-per-orbit oscillation (S12-21).
+- **Smoke (`sidebar.mjs`):** select a body with an active ship and see the ★ tab's Plan stays one click away; press V; scroll a long ship inspector and click a stuck title; open a tool from the Selection tab. **`map.mjs`:** click a ship behind the Moon; click a non-active ship's path; right-click the ghost and Add node here; right-click the map shell outside the canvas shows no browser menu (check `defaultPrevented`). **Timeline:** warp-to keeps the strip's width; the rendezvous bar stays during a rendezvous.
+
+## Acceptance criteria
+
+1. With any object selected, the active ship's Plan, node editor, tools and Target are one click (or V) away, and selecting things never hides them by itself.
+2. In a long inspector, every section title is on screen at all times, and clicking a stuck one shows its section.
+3. Watching a ship at warp, the inspector's numbers don't move sideways, and durations read with padded units.
+4. The dashed planned path doesn't crawl or strobe at warp; a 20-minute burn is a clean ribbon at system zoom.
+5. A ship behind or next to a planet can be selected by its marker or its path; right-clicking the ghost offers Add node here, Set alarm, Warp to and Preview; a node's menu offers Delete; no browser context menu appears anywhere in the game.
+6. The ★ button selects the active ship; Frame ▾ offers the target body.
+7. Plan ▾ and context menus always fit on screen; the strip never changes width during warp-to; a rendezvous bar is bookended and stays until the rendezvous ends.
+8. The alarm form names the node it's for.
+9. `npm test`, `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` pass; `npm run perf` and `npm run smoke:perf` show no frame-time regression from `pathScreen` and path picking (within 5% of `planning/notes/performance.md`).
+
+## Suggested order of work
+
+1. **Small fixes** (an afternoon): F-002, F-003, F-104, F-107, F-109, F-110, F-111, F-112, F-001's test. Each is independent.
+2. **Numbers:** F-101, F-102 (format tests first; many test expectations move).
+3. **Map visuals:** F-004 then F-005 (diagnose F-005 first, S12-17).
+4. **Picking and menus:** F-106 (`pathScreen`, `pickPath`), F-108 (ghost menu), F-011 (`Popover` fit).
+5. **Tabs:** store state, `ActiveShipPanel`, Inspector, reveal, V (F-009).
+6. **Sticky titles** (F-010), after the tabs settle the section lists.
+7. **Smoke, perf, docs**, the triage table in the notes, decisions log.
+
+## Risks
+
+- **Sticky stacking in CSS** depends on each section knowing its index and the header height; variable-height headers (badges, PREVIEW chips) could break the stack. Mitigation: a fixed header height token, with chips kept on one line.
+- **Path picking cost** for 100 ships in the stress scene: a linear scan per click is fine; nothing runs per frame except filling `pathScreen`, which reuses the dash projection.
+- **Tab confusion:** if players miss that the Selection tab changed, S12-4's flash and label are the answer; revisit in the next play-test.
+- **Format churn:** changing durations and decimals touches many test expectations and smoke checks.
+
+## Open questions
+
+1. **S12-4, auto-switching:** the plan never switches to Selection on a plain select, to keep F-009's promise. If that proves annoying in play, the alternative is "switch to Selection on select, unless a tool is open or a node is selected". Proposed: build S12-4 as written and judge in the next play-test.
+2. **F-105 fullscreen** is size S and could ride along with step 1 if wanted.
+3. **More play-test sessions:** the session 1 template is empty. If sessions are added before the build, their items are triaged into this plan with the same rule.
