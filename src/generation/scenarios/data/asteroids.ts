@@ -10,7 +10,7 @@
  * Generated: edit fetch_sbdb.py, not this file.
  */
 
-import type { BodyId } from '../../../model/sim/body';
+import type { BodyId } from '../../../model/system/body';
 
 export interface AsteroidRow {
   id: BodyId;

@@ -6,7 +6,7 @@ import {
   type Scene,
   type ShaderMaterial,
 } from 'three';
-import { getBody, type BodySystem } from '../../../model/sim/body';
+import { getBody, type BodySystem } from '../../../model/system/body';
 import type { ShipId } from '../../../model/sim/ship';
 import type { World } from '../../../model/sim/world';
 import { bodyStyle } from '../bodyStyle';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { add, dot, norm, scale, vec3 } from '../../foundation/math/vec3';
 import { propagate } from '../../foundation/orbital/propagate';
-import { MU_PLANET, PLANET_RADIUS } from '../../model/sim/testSystem';
+import { MU_PLANET, PLANET_RADIUS } from '../../model/system/testSystem';
 import { unit } from './burn';
 import { ejectionBurn, ejectionCost, maxDeclination } from './ejection';
 import { planStart } from './path';

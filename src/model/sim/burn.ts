@@ -26,7 +26,7 @@ import {
   type Body,
   type BodyId,
   type BodySystem,
-} from './body';
+} from '../system/body';
 import { nodeDvVector, type NodeId } from './maneuver';
 import type { OrbitState, ShipId } from './ship';
 import {

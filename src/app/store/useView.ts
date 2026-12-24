@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { BodyId } from '../../model/sim/body';
+import type { BodyId } from '../../model/system/body';
 import type { AlarmId, AlarmScope, AlarmTrigger } from '../../model/sim/alarms';
 import type { FleetId } from '../../model/sim/fleet';
 import type { UpcomingEvent } from '../../model/sim/upcoming';

@@ -1,4 +1,4 @@
-import { ancestors, type BodyId } from '../../../model/sim/body';
+import { ancestors, type BodyId } from '../../../model/system/body';
 import { shipBodyAt, type World } from '../../../model/sim/world';
 import type { FocusRef, MapObjectRef } from '../../store/useView';
 

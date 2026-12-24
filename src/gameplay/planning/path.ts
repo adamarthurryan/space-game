@@ -8,7 +8,7 @@
 import type { Vec3 } from '../../foundation/math/vec3';
 import { elementsFromState, type StateVector } from '../../foundation/orbital/elements';
 import { hasApsides, timeToPassage, type PassageKind } from '../../foundation/orbital/passages';
-import type { BodyId } from '../../model/sim/body';
+import type { BodyId } from '../../model/system/body';
 import { fallbackPole, MIN_NODE_LEAD } from '../../model/sim/maneuver';
 import type { ShipId } from '../../model/sim/ship';
 import {

@@ -6,7 +6,7 @@
 
 import { add, cross, dot, norm, scale, sub, type Vec3 } from '../../foundation/math/vec3';
 import type { StateVector } from '../../foundation/orbital/elements';
-import type { Body } from '../../model/sim/body';
+import type { Body } from '../../model/system/body';
 import { unit } from './burn';
 
 /** The impact parameter b of a hyperbola with periapsis rp and v∞ about μ, km. */

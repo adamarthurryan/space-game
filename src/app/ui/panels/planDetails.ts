@@ -12,7 +12,7 @@ import {
   periapsis,
 } from '../../../foundation/orbital/elements';
 import { eclipticToPlane, type LocalDv } from '../../../foundation/orbital/frames';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import { planBudget, type NodeId } from '../../../model/sim/maneuver';
 import type { ShipId } from '../../../model/sim/ship';
 import { stackExtraMass } from '../../../model/sim/stack';

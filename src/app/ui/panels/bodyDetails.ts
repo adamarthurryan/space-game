@@ -10,7 +10,7 @@ import {
   meanOrbitNormal,
   stateFromMeanElements,
 } from '../../../foundation/orbital/propagate';
-import { bodyPole, getBody, type BodyId, type BodySystem } from '../../../model/sim/body';
+import { bodyPole, getBody, type BodyId, type BodySystem } from '../../../model/system/body';
 
 export interface BodyDetails {
   physical: {

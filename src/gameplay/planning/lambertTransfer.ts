@@ -17,7 +17,7 @@ import { add, cross, dot, norm, scale, sub, type Vec3 } from '../../foundation/m
 import type { StateVector } from '../../foundation/orbital/elements';
 import { lambert, lambertMinTof } from '../../foundation/orbital/lambert';
 import { propagate } from '../../foundation/orbital/propagate';
-import { bodyStateIn, type BodyId } from '../../model/sim/body';
+import { bodyStateIn, type BodyId } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import { targetName, targetPoint, targetStateIn, type TargetRef } from '../../model/sim/target';
 import { burnSegment, segmentStart, type Segment } from '../../model/sim/trajectory';

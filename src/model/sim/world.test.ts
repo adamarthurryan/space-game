@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { buildBodySystem } from './body';
+import { buildBodySystem } from '../system/body';
 import { registry } from '../../foundation/content/registry';
 import { peek, pop, size } from '../../foundation/math/pqueue';
 import { SECONDS_PER_DAY } from '../../foundation/math/units';
 import { add, norm, sub, vec3 } from '../../foundation/math/vec3';
-import { bodyWorldState } from './body';
+import { bodyWorldState } from '../system/body';
 import { addAlarm } from './alarms';
 import { alarmWorld, burnStartTime, leo, node, reg } from './alarmTestKit';
 import { DEFAULT_DROP_ON, setWarpIndex, startWarpTo } from './clock';
 import { createEventRegistry, dispatch, on, registerShipHandlers } from './events';
 import { createShip, shipStateAt, type OrbitState } from './ship';
-import { MU_PLANET, syntheticSystem } from './testSystem';
+import { MU_PLANET, syntheticSystem } from '../system/testSystem';
 import { HORIZON_CAP, segmentStart, segmentStateAt } from './trajectory';
 import { addShip, advanceWorld, createWorld, rebuildDerived, type World } from './world';
 

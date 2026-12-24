@@ -14,7 +14,7 @@ import {
 import { DEG } from '../../../foundation/math/units';
 import { elementsFromState, periapsis } from '../../../foundation/orbital/elements';
 import { eclipticToPlane } from '../../../foundation/orbital/frames';
-import { bodyOrder, getBody } from '../../../model/sim/body';
+import { bodyOrder, getBody } from '../../../model/system/body';
 import type { OrbitState } from '../../../model/sim/ship';
 import { targetObject } from '../../../model/sim/proximity';
 import { resolveActiveShip, useView } from '../../store/useView';

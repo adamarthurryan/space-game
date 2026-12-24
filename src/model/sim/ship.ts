@@ -17,7 +17,7 @@ import { G0 } from '../../foundation/math/units';
 import type { Vec3 } from '../../foundation/math/vec3';
 import type { StateVector } from '../../foundation/orbital/elements';
 import { propagateInto } from '../../foundation/orbital/propagate';
-import { getBody, type BodyId, type BodySystem } from './body';
+import { getBody, type BodyId, type BodySystem } from '../system/body';
 import type { TargetRef } from './target';
 import type { FleetId } from './fleet';
 import type { ActiveBurn } from './burn';

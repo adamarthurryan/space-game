@@ -5,7 +5,7 @@
  */
 
 import { meanOrbitNormal } from '../../foundation/orbital/propagate';
-import { bodyWorldState } from '../../model/sim/body';
+import { bodyWorldState } from '../../model/system/body';
 import { alarmSchedule } from '../../model/sim/alarms';
 import { fleetShips, groupOrder } from '../../model/sim/fleet';
 import { shipStatus } from '../../model/sim/shipStatus';

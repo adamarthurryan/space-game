@@ -1,5 +1,5 @@
 import { G } from '../../foundation/math/units';
-import type { Body, BodyClass } from '../../model/sim/body';
+import type { Body, BodyClass } from '../../model/system/body';
 
 /**
  * How a body is drawn. Its markers, orbit line, label and SOI ring take one colour per class

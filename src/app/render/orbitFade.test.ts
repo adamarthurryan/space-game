@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { vec3 } from '../../foundation/math/vec3';
 import { sampleMeanOrbitInto } from '../../foundation/orbital/sample';
-import { bodyWorldState, getBody } from '../../model/sim/body';
+import { bodyWorldState, getBody } from '../../model/system/body';
 import {
   distanceFade,
   ORBIT_SEGMENTS,

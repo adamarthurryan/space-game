@@ -8,7 +8,7 @@ import { nextDock, pairOf, PROXIMITY_RANK } from './proximity';
 import { shipStats } from './ship';
 import { setDockArmed, stackPropulsion, stackStats } from './stack';
 import { setTarget } from './target';
-import { MU_PLANET } from './testSystem';
+import { MU_PLANET } from '../system/testSystem';
 import { upcomingEvents } from './upcoming';
 import { refreshShip, shipPointAt, type World } from './world';
 

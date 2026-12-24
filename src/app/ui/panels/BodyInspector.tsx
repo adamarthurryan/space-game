@@ -1,5 +1,5 @@
 import { ASTEROIDS } from '../../../generation/scenarios/data/asteroids';
-import { getBody, type BodyClass } from '../../../model/sim/body';
+import { getBody, type BodyClass } from '../../../model/system/body';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { formatAngle, formatDuration, formatMass, formatScientific } from '../format';

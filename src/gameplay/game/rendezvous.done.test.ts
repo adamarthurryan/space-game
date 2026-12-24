@@ -16,7 +16,7 @@ import { propagate } from '../../foundation/orbital/propagate';
 import { defaultInterceptTargetParams } from '../planning/rendezvous';
 import type { ToolParams } from '../planning/types';
 import { registerAlarmHandlers } from '../../model/sim/alarms';
-import { bodyLocalState, buildBodySystem, getBody } from '../../model/sim/body';
+import { bodyLocalState, buildBodySystem, getBody } from '../../model/system/body';
 import { setWarpIndex } from '../../model/sim/clock';
 import {
   createEventRegistry,

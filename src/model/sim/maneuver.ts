@@ -18,7 +18,7 @@ import {
   type LocalDv,
   type OrbitalBasis,
 } from '../../foundation/orbital/frames';
-import { bodyPole, getBody, type BodyId, type BodySystem } from './body';
+import { bodyPole, getBody, type BodyId, type BodySystem } from '../system/body';
 import { rocketDv, shipStats, type Ship } from './ship';
 import type { ThrustSegment, Trajectory } from './trajectory';
 

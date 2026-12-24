@@ -9,7 +9,7 @@ import {
   type StateVector,
 } from '../../foundation/orbital/elements';
 import { eclipticToPlane } from '../../foundation/orbital/frames';
-import { bodyWorldState, getBody, type BodySystem } from '../../model/sim/body';
+import { bodyWorldState, getBody, type BodySystem } from '../../model/system/body';
 import {
   computeTrajectory,
   segmentStart,

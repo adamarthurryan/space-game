@@ -1,6 +1,6 @@
 /**
  * A trans-lunar injection found by scanning (decision S4-19 in planning/sprint-4.md), flown as a
- * finite burn (S11-26 in planning/sprint-11.md). Test-only, like sim/testSystem.ts: the
+ * finite burn (S11-26 in planning/sprint-11.md). Test-only, like system/testSystem.ts: the
  * real-system test and the smoke test fly to the Moon by hand with it. It is not a planning tool
  * (those are sprint 7).
  */
@@ -8,7 +8,7 @@
 import { registry } from '../../foundation/content/registry';
 import { norm } from '../../foundation/math/vec3';
 import { elementsFromState, periapsis } from '../../foundation/orbital/elements';
-import { getBody, type BodySystem } from '../../model/sim/body';
+import { getBody, type BodySystem } from '../../model/system/body';
 import type { ManeuverNode } from '../../model/sim/maneuver';
 import { createShip, shipStats, type OrbitState } from '../../model/sim/ship';
 import {

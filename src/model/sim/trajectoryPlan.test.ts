@@ -3,7 +3,7 @@ import { vec3 } from '../../foundation/math/vec3';
 import type { ManeuverNode } from './maneuver';
 import { applyNode } from './maneuver';
 import type { OrbitState } from './ship';
-import { MU_PLANET, PLANET_RADIUS, syntheticSystem } from './testSystem';
+import { MU_PLANET, PLANET_RADIUS, syntheticSystem } from '../system/testSystem';
 import {
   computeTrajectory,
   HORIZON_CAP,

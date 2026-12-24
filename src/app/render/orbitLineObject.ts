@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, Line, LineBasicMaterial } from 'three';
-import type { Body, BodyId } from '../../model/sim/body';
+import type { Body, BodyId } from '../../model/system/body';
 import { bodyStyle } from './bodyStyle';
 import { ORBIT_SEGMENTS, type OrbitLineBuffers } from './orbitFade';
 

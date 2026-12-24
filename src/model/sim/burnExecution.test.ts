@@ -19,7 +19,7 @@ import { setWarpIndex } from './clock';
 import { planBudget } from './maneuver';
 import { stackPropulsion, isBurning, stackExtraMass, burnEndAt } from './stack';
 import type { OrbitState } from './ship';
-import { MU_MOON } from './testSystem';
+import { MU_MOON } from '../system/testSystem';
 import {
   burnSegment,
   segmentStart,

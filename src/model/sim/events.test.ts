@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { push, size } from '../../foundation/math/pqueue';
-import { buildBodySystem } from './body';
+import { buildBodySystem } from '../system/body';
 import { createEventRegistry, dispatch, on, type SimEvent } from './events';
 import { advanceWorld, createWorld, MAX_EVENTS_PER_FRAME, type World } from './world';
 

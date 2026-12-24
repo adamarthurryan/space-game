@@ -2,7 +2,7 @@
  * The Filters panel's rules the layers share (decisions S6-26 and S6-28 in planning/sprint-6.md).
  */
 
-import type { BodyClass, BodyId } from '../../model/sim/body';
+import type { BodyClass, BodyId } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import type { ViewSnapshot } from './stages';
 

@@ -9,7 +9,7 @@ import { brent, findFirstBracket } from '../../foundation/math/roots';
 import { cross, dot, norm, type Vec3 } from '../../foundation/math/vec3';
 import { elementsFromState, type StateVector } from '../../foundation/orbital/elements';
 import { vectorToDv } from '../../foundation/orbital/frames';
-import type { BodyId, BodySystem } from '../../model/sim/body';
+import type { BodyId, BodySystem } from '../../model/system/body';
 import { nodeBasis } from '../../model/sim/maneuver';
 import type { PlannedNode } from './types';
 

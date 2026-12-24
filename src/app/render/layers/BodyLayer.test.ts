@@ -2,7 +2,7 @@ import { Scene, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { generateRealSystem } from '../../../generation/scenarios/realSystem';
 import { SANDBOX_EPOCH_JD } from '../../../generation/scenarios/scenario';
-import type { BodySystem } from '../../../model/sim/body';
+import type { BodySystem } from '../../../model/system/body';
 import { BodyTextures, type LoadTexture } from '../bodyTextures';
 import { createMapFrame, updateFrameBodies } from '../mapFrame';
 import { BodyLayer } from './BodyLayer';

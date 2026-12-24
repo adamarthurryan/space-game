@@ -14,7 +14,7 @@ import {
   jdFromSimTime,
 } from '../../foundation/math/time';
 import { norm } from '../../foundation/math/vec3';
-import { soiRadiusOf } from '../../model/sim/body';
+import { soiRadiusOf } from '../../model/system/body';
 import {
   cancelWarpTo as cancelClockWarpTo,
   DROPPABLE_EVENTS,

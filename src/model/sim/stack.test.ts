@@ -14,7 +14,7 @@ import {
   runUntilDropped,
 } from './alarmTestKit';
 import { addAlarm } from './alarms';
-import { bodyLocalState } from './body';
+import { bodyLocalState } from '../system/body';
 import { pairOf, rendezvousAt, rendezvousTarget, type ProxRef } from './proximity';
 import { burnPropellant, planBudget } from './maneuver';
 import { shipStats, type ShipId } from './ship';

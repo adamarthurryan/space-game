@@ -1,6 +1,6 @@
 /**
- * A synthetic star–planet–moon system with Earth-like values, for the `sim/` tests (which may
- * not import `gen/`). The moon's orbit is circular and in the planet's xy plane, starting on +x,
+ * A synthetic star–planet–moon system with Earth-like values, for the `system/` and `sim/` tests (which may
+ * not import `scenarios/`). The moon's orbit is circular and in the planet's xy plane, starting on +x,
  * so tests can aim at it in closed form. Test-only.
  */
 

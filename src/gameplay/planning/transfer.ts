@@ -20,7 +20,7 @@ import {
 } from '../../foundation/orbital/elements';
 import { timeToPassage } from '../../foundation/orbital/passages';
 import { propagate } from '../../foundation/orbital/propagate';
-import { bodyStateIn, type BodyId } from '../../model/sim/body';
+import { bodyStateIn, type BodyId } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import {
   targetName,

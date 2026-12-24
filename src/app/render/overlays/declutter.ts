@@ -4,7 +4,7 @@
  * placed when on screen.
  */
 
-import type { Body } from '../../../model/sim/body';
+import type { Body } from '../../../model/system/body';
 import { sameRef, type FocusRef, type MapObjectRef } from '../../store/useView';
 import type { PlacedLabel, Rect } from '../mapFrame';
 

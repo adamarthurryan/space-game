@@ -21,7 +21,7 @@
  * All retrieved 2026-11-27.
  */
 
-import type { BodyClass, BodyId } from '../../../model/sim/body';
+import type { BodyClass, BodyId } from '../../../model/system/body';
 
 export interface PhysicalRow {
   id: BodyId;

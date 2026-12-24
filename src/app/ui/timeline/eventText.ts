@@ -1,7 +1,7 @@
 /** Hover texts for the timeline strip (decision S5-8 in planning/sprint-5.md). */
 
 import { calendarFromJd, jdFromSimTime } from '../../../foundation/math/time';
-import type { BodySystem } from '../../../model/sim/body';
+import type { BodySystem } from '../../../model/system/body';
 import { eventLabel, isBurnEvent, type UpcomingEvent } from '../../../model/sim/upcoming';
 import { AUTO_UNITS, formatCountdown, formatDate, formatSpeed, type UnitPrefs } from '../format';
 

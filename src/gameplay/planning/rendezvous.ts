@@ -12,7 +12,7 @@
 import { add, cross, norm, scale, sub, type Vec3 } from '../../foundation/math/vec3';
 import { elementsFromState, type StateVector } from '../../foundation/orbital/elements';
 import { lambert } from '../../foundation/orbital/lambert';
-import type { BodyId } from '../../model/sim/body';
+import type { BodyId } from '../../model/system/body';
 import { MIN_NODE_LEAD } from '../../model/sim/maneuver';
 import {
   approachesOn,

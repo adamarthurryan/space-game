@@ -16,7 +16,7 @@ import {
 import { createEventRegistry, registerShipHandlers } from './events';
 import type { ManeuverNode } from './maneuver';
 import { createShip, type OrbitState } from './ship';
-import { MU_PLANET, syntheticSystem } from './testSystem';
+import { MU_PLANET, syntheticSystem } from '../system/testSystem';
 import { burnSegment } from './trajectory';
 import { addShip, advanceWorld, createWorld, type World } from './world';
 

@@ -4,7 +4,7 @@ import { SMOKE_TLI } from '../../../generation/scenarios/lunarMission';
 import { presetOrbit } from '../../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../../generation/scenarios/scenario';
 import { DEG } from '../../../foundation/math/units';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import { massAt, propellantAt } from '../../../model/sim/burn';
 import { burnSegment } from '../../../model/sim/trajectory';
 import { eventLabel, shipDetails } from './shipDetails';

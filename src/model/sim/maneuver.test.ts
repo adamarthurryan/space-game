@@ -13,7 +13,7 @@ import {
   type ManeuverNode,
 } from './maneuver';
 import { createShip, shipStats, type OrbitState, type Ship } from './ship';
-import { MU_PLANET, syntheticSystem } from './testSystem';
+import { MU_PLANET, syntheticSystem } from '../system/testSystem';
 import { computeTrajectory } from './trajectory';
 
 const modules: Module[] = [

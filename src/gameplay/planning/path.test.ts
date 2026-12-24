@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { vec3 } from '../../foundation/math/vec3';
 import { addTestShip, alarmWorld, escape, leo, node } from '../../model/sim/alarmTestKit';
 import { refreshShip } from '../../model/sim/world';
-import { MU_PLANET } from '../../model/sim/testSystem';
+import { MU_PLANET } from '../../model/system/testSystem';
 import { burnSegment } from '../../model/sim/trajectory';
 import { burnTime, CIRCULAR_ORBIT, planStart, stateOnPath } from './path';
 

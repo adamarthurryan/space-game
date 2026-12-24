@@ -3,7 +3,7 @@ import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { vec3 } from '../../foundation/math/vec3';
 import { NEEDS_TARGET, runTool, TOOL_IDS } from '../planning/tools';
 import type { ToolParams } from '../planning/types';
-import { getBody } from '../../model/sim/body';
+import { getBody } from '../../model/system/body';
 import { MAX_NODES } from '../../model/sim/maneuver';
 import { addNode, applyTool, previewTool, setTarget, spawnShip } from './actions';
 

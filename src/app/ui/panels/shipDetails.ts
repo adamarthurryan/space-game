@@ -14,7 +14,7 @@ import {
   type StateVector,
 } from '../../../foundation/orbital/elements';
 import { eclipticToPlane } from '../../../foundation/orbital/frames';
-import { getBody, type BodyId } from '../../../model/sim/body';
+import { getBody, type BodyId } from '../../../model/system/body';
 import { budgetAt, planBudget } from '../../../model/sim/maneuver';
 import {
   shipStateAt,

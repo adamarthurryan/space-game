@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { norm, sub, vec3 } from '../../foundation/math/vec3';
-import { MU_PLANET, PLANET_RADIUS, syntheticSystem } from '../../model/sim/testSystem';
+import { MU_PLANET, PLANET_RADIUS, syntheticSystem } from '../../model/system/testSystem';
 import { timeToPassage } from '../../foundation/orbital/passages';
 import {
   segmentStateAt,

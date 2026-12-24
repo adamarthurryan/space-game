@@ -13,7 +13,7 @@ import { cheapestTof } from '../planning/lambertTransfer';
 import { hohmannWindow } from '../planning/transfer';
 import type { ToolParams } from '../planning/types';
 import { registerAlarmHandlers } from '../../model/sim/alarms';
-import { getBody } from '../../model/sim/body';
+import { getBody } from '../../model/system/body';
 import { setWarpIndex } from '../../model/sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../../model/sim/events';
 import { advanceWorld, type World } from '../../model/sim/world';

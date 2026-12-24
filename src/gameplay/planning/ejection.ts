@@ -10,7 +10,7 @@ import { brent } from '../../foundation/math/roots';
 import { DEG } from '../../foundation/math/units';
 import { cross, dot, norm, scale, sub, type Vec3 } from '../../foundation/math/vec3';
 import { elementsFromState, type StateVector } from '../../foundation/orbital/elements';
-import type { BodyId } from '../../model/sim/body';
+import type { BodyId } from '../../model/system/body';
 import type { Segment } from '../../model/sim/trajectory';
 import type { World } from '../../model/sim/world';
 import { unit } from './burn';

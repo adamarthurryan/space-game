@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { vec3 } from '../../foundation/math/vec3';
-import { syntheticSystem, MU_PLANET } from '../../model/sim/testSystem';
+import { syntheticSystem, MU_PLANET } from '../../model/system/testSystem';
 import { applyNode, dvMagnitude } from '../../model/sim/maneuver';
 import { alongVelocityFor, apsisRadius, rotateAbout, toPlannedNode } from './burn';
 

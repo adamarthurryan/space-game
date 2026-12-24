@@ -3,12 +3,12 @@ import { registry } from '../../foundation/content/registry';
 import { SECONDS_PER_DAY } from '../../foundation/math/units';
 import { add, norm, sub, vec3, type Vec3 } from '../../foundation/math/vec3';
 import { peek, size } from '../../foundation/math/pqueue';
-import { bodyWorldState } from './body';
+import { bodyWorldState } from '../system/body';
 import { setWarpIndex, toggleX1 } from './clock';
 import { createEventRegistry, refreshShipDerived, registerShipHandlers } from './events';
 import { planBudget, type ManeuverNode } from './maneuver';
 import { createShip, shipStats, type OrbitState } from './ship';
-import { MU_PLANET, syntheticSystem } from './testSystem';
+import { MU_PLANET, syntheticSystem } from '../system/testSystem';
 import {
   afterBurnIndex,
   burnSegment,

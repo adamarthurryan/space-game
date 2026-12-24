@@ -6,7 +6,7 @@
 
 import { cross, norm, type Vec3 } from '../../foundation/math/vec3';
 import type { StateVector } from '../../foundation/orbital/elements';
-import type { Body, BodyId } from '../../model/sim/body';
+import type { Body, BodyId } from '../../model/system/body';
 import type { ManeuverNode } from '../../model/sim/maneuver';
 import type { ShipId } from '../../model/sim/ship';
 import { notFlyingReason, stackPropulsion, stackStats } from '../../model/sim/stack';

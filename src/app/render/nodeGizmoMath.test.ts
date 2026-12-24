@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { vec3 } from '../../foundation/math/vec3';
 import { localOrbitalBasis } from '../../foundation/orbital/frames';
 import type { FrameCamera } from './mapFrame';
-import { MU_PLANET, syntheticSystem } from '../../model/sim/testSystem';
+import { MU_PLANET, syntheticSystem } from '../../model/system/testSystem';
 import type { Segment } from '../../model/sim/trajectory';
 import {
   conicScreenSize,

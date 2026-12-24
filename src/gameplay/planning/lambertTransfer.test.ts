@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { norm, sub, vec3 } from '../../foundation/math/vec3';
 import { elementsFromState } from '../../foundation/orbital/elements';
 import { setTarget, targetStateIn, type TargetRef } from '../../model/sim/target';
-import { MOON_RADIUS, MU_MOON, MU_PLANET, PLANET_RADIUS } from '../../model/sim/testSystem';
+import { MOON_RADIUS, MU_MOON, MU_PLANET, PLANET_RADIUS } from '../../model/system/testSystem';
 import type { World } from '../../model/sim/world';
 import { bVector, impactParameter, wantedB } from './aim';
 import { pathWith } from './context';

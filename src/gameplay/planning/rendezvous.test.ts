@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { registry } from '../../foundation/content/registry';
 import { add, norm, sub, vec3, type Vec3 } from '../../foundation/math/vec3';
 import { propagate } from '../../foundation/orbital/propagate';
-import { bodyLocalState, buildBodySystem, type BodyInput } from '../../model/sim/body';
+import { bodyLocalState, buildBodySystem, type BodyInput } from '../../model/system/body';
 import {
   approachesOn,
   RENDEZVOUS_RANGE,
@@ -14,7 +14,7 @@ import { createShip, type OrbitState, type ShipId } from '../../model/sim/ship';
 import { dock } from '../../model/sim/stack';
 import { setTarget, targetStateIn } from '../../model/sim/target';
 import { trajectoryStateAt } from '../../model/sim/trajectory';
-import { circularSystem, MU_PLANET } from '../../model/sim/testSystem';
+import { circularSystem, MU_PLANET } from '../../model/system/testSystem';
 import { addShip, createWorld, shipPointAt, type World } from '../../model/sim/world';
 import { cellTimes, porkchopRows, porkchopSpec } from './porkchop';
 import {

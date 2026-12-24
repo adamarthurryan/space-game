@@ -5,7 +5,7 @@ import { G0 } from '../../foundation/math/units';
 import { vec3 } from '../../foundation/math/vec3';
 import { propagate } from '../../foundation/orbital/propagate';
 import { createShip, shipStateAt, shipStats, type OrbitState } from './ship';
-import { MU_PLANET, syntheticSystem } from './testSystem';
+import { MU_PLANET, syntheticSystem } from '../system/testSystem';
 
 const modules: Module[] = [
   {

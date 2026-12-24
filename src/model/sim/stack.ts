@@ -9,7 +9,7 @@
 import { registry as contentRegistry, type Registry } from '../../foundation/content/registry';
 import type { StateVector } from '../../foundation/orbital/elements';
 import { deleteNodeAlarms } from './alarms';
-import { bodyLocalState, changeFrame, getBody } from './body';
+import { bodyLocalState, changeFrame, getBody } from '../system/body';
 import { refreshShipDerived } from './events';
 import { refreshApproaches, refreshDocking, type ProxRef } from './proximity';
 import {

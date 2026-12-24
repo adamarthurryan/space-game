@@ -13,7 +13,7 @@ import {
   type Scene,
   type Texture,
 } from 'three';
-import { getBody, type Body, type BodySystem } from '../../../model/sim/body';
+import { getBody, type Body, type BodySystem } from '../../../model/system/body';
 import { bodyOrientation } from '../bodyOrientation';
 import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID } from '../bodyStyle';
 import { createAtmosphereShell } from '../atmosphereMaterial';

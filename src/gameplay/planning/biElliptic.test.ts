@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MU_PLANET, PLANET_RADIUS } from '../../model/sim/testSystem';
+import { MU_PLANET, PLANET_RADIUS } from '../../model/system/testSystem';
 import { biElliptic, biEllipticTool } from './biElliptic';
 import { hohmann } from './hohmann';
 import { applyResult, circular, dvOf, orbitAfter, planningWorld } from './testKit';

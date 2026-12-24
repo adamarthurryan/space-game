@@ -43,7 +43,7 @@ import { fallbackPole } from '../../model/sim/maneuver';
 import type { ShipId } from '../../model/sim/ship';
 import { MIN_NODE_LEAD } from '../../model/sim/maneuver';
 import type { World } from '../../model/sim/world';
-import { bodyStateIn } from '../../model/sim/body';
+import { bodyStateIn } from '../../model/system/body';
 import { useWorld } from '../store/useWorld';
 import { frameWorldInto, type MapFrame } from './mapFrame';
 import { sceneOccluded } from './occlusion';

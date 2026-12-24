@@ -1,4 +1,4 @@
-// The smoke test types a TLI found by gen/lunarMission.ts (decision S4-19 in
+// The smoke test types a TLI found by scenarios/lunarMission.ts (decision S4-19 in
 // planning/sprint-4.md). The constants are copied into maneuvers.mjs, which can't import
 // TypeScript; this keeps the copy in step with SMOKE_TLI (whose value
 // src/generation/scenarios/lunarMission.test.ts checks against the scan).

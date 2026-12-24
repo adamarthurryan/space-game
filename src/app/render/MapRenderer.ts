@@ -8,7 +8,7 @@
 
 import { ACESFilmicToneMapping, Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { World } from '../../model/sim/world';
-import type { BodyId } from '../../model/sim/body';
+import type { BodyId } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import { filtersActive, visibleSet } from '../store/mapFilters';
 import { shownShips } from '../store/shown';

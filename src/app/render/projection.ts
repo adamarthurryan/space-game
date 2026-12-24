@@ -4,7 +4,7 @@
  * reads and writes the MapFrame only.
  */
 
-import { getBody, type BodySystem } from '../../model/sim/body';
+import { getBody, type BodySystem } from '../../model/system/body';
 import { sameRef, type MapObjectRef } from '../store/useView';
 import type { MapFrame } from './mapFrame';
 

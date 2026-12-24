@@ -27,7 +27,7 @@ import {
 } from '../../foundation/math/units';
 import type { MeanElements, ReferencePlane } from '../../foundation/orbital/elements';
 import { meanElementsAt } from '../../foundation/orbital/propagate';
-import { buildBodySystem, type BodyInput, type BodySystem } from '../../model/sim/body';
+import { buildBodySystem, type BodyInput, type BodySystem } from '../../model/system/body';
 import { JPL_PLANETS, type PlanetRow } from './data/jplPlanets';
 import { PHYSICAL, type PhysicalRow } from './data/physical';
 import { JPL_SATELLITES, type SatelliteRow } from './data/satellites';

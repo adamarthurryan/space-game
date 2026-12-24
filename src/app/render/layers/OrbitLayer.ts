@@ -1,7 +1,7 @@
 import type { Scene } from 'three';
 import { vec3 } from '../../../foundation/math/vec3';
 import { sampleMeanOrbitInto } from '../../../foundation/orbital/sample';
-import { getBody, type BodySystem } from '../../../model/sim/body';
+import { getBody, type BodySystem } from '../../../model/system/body';
 import { frameWorldInto, type MapFrame } from '../mapFrame';
 import {
   BASE_ALPHA,

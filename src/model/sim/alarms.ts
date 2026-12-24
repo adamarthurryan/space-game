@@ -18,7 +18,7 @@ import {
   jdFromSimTime,
 } from '../../foundation/math/time';
 import { push, removeWhere, tieSeq } from '../../foundation/math/pqueue';
-import type { BodyId } from './body';
+import type { BodyId } from '../system/body';
 import { on, type EventRegistry } from './events';
 import type { FleetId } from './fleet';
 import type { NodeId } from './maneuver';

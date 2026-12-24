@@ -10,7 +10,7 @@ import {
 import type { StateVector } from '../../foundation/orbital/elements';
 import { propagate } from '../../foundation/orbital/propagate';
 import { addTestShip, alarmWorld, leo, node, reg } from './alarmTestKit';
-import { bodyLocalState, buildBodySystem, type BodyInput } from './body';
+import { bodyLocalState, buildBodySystem, type BodyInput } from '../system/body';
 import { dispatch } from './events';
 import {
   APPROACH_MAX_STEPS,
@@ -32,7 +32,7 @@ import {
 } from './proximity';
 import { createShip, type OrbitState, type ShipId } from './ship';
 import { setTarget } from './target';
-import { MU_PLANET, syntheticSystem } from './testSystem';
+import { MU_PLANET, syntheticSystem } from '../system/testSystem';
 import { addShip, createWorld, rebuildDerived, refreshShip, type World } from './world';
 import { burnSegment, segmentStart } from './trajectory';
 

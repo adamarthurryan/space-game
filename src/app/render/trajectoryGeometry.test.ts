@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { norm, sub, vec3, type Vec3 } from '../../foundation/math/vec3';
-import { bodyStateIn } from '../../model/sim/body';
-import { MU_PLANET, syntheticSystem } from '../../model/sim/testSystem';
+import { bodyStateIn } from '../../model/system/body';
+import { MU_PLANET, syntheticSystem } from '../../model/system/testSystem';
 import {
   computeTrajectory,
   segmentStateAt,

@@ -11,7 +11,7 @@ import {
   type Vec3,
 } from '../../../foundation/math/vec3';
 import { meanOrbitNormal } from '../../../foundation/orbital/propagate';
-import { bodyPole, bodyWorldState, getBody } from '../../../model/sim/body';
+import { bodyPole, bodyWorldState, getBody } from '../../../model/system/body';
 import {
   beginRefocus,
   beginSnap,

@@ -26,7 +26,7 @@ import {
   type PorkchopParams,
 } from '../planning/porkchop';
 import { runTool } from '../planning/tools';
-import { getBody } from '../../model/sim/body';
+import { getBody } from '../../model/system/body';
 import { registerAlarmHandlers } from '../../model/sim/alarms';
 import { setWarpIndex } from '../../model/sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../../model/sim/events';

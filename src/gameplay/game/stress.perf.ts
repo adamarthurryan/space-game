@@ -13,7 +13,7 @@
  * It prints the time per sim area (each event type's handlers, and the one-off rebuilds) and the
  * per-frame counters. Wall-clock timing is the point here, so the determinism rule is lifted.
  *
- * In `game/` rather than `sim/`, as the plan has it, because it builds the scene from `gen/`.
+ * In `game/` rather than `sim/`, as the plan has it, because it builds the scene from `scenarios/`.
  */
 
 /* eslint-disable no-restricted-properties */

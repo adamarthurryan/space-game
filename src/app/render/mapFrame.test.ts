@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { add, norm, sub, vec3 } from '../../foundation/math/vec3';
-import { bodyWorldState } from '../../model/sim/body';
+import { bodyWorldState } from '../../model/system/body';
 import { shipStateAt } from '../../model/sim/ship';
 import {
   createMapFrame,

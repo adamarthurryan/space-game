@@ -3,7 +3,7 @@ import { bisect } from '../../foundation/math/roots';
 import { add, dot, norm, sub, vec3 } from '../../foundation/math/vec3';
 import { propagate } from '../../foundation/orbital/propagate';
 import { timeToRadius } from '../../foundation/orbital/soi';
-import { bodyLocalState, bodyWorldState, getBody, type BodySystem } from './body';
+import { bodyLocalState, bodyWorldState, getBody, type BodySystem } from '../system/body';
 import type { OrbitState } from './ship';
 import {
   computeTrajectory,
@@ -23,7 +23,7 @@ import {
   PLANET_ATMOSPHERE,
   PLANET_RADIUS,
   syntheticSystem,
-} from './testSystem';
+} from '../system/testSystem';
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.abs(b);
 

@@ -4,7 +4,7 @@ import { presetOrbit } from '../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { addNode, spawnShip } from '../../gameplay/game/actions';
 import { add, norm, sub } from '../../foundation/math/vec3';
-import { bodyWorldState, getBody, soiRadiusOf } from '../../model/sim/body';
+import { bodyWorldState, getBody, soiRadiusOf } from '../../model/system/body';
 import { encounterGhosts, encounterShips } from './encounterGhosts';
 
 function lunar() {

@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
-import { bodyOrder } from '../../../model/sim/body';
+import { bodyOrder } from '../../../model/system/body';
 import {
   filtersActive,
   matchesSearch,

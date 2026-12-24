@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { vec3 } from '../../foundation/math/vec3';
 import { addTestShip, alarmWorld, escape, leo, runUntilDropped } from './alarmTestKit';
-import { bodyStateIn } from './body';
+import { bodyStateIn } from '../system/body';
 import type { OrbitState } from './ship';
-import { MU_STAR, PLANET_RADIUS } from './testSystem';
+import { MU_STAR, PLANET_RADIUS } from '../system/testSystem';
 import {
   clearTargetsOf,
   phaseAngle,

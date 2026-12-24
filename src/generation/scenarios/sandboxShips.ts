@@ -14,7 +14,7 @@ import {
   getBody,
   type BodyId,
   type BodySystem,
-} from '../../model/sim/body';
+} from '../../model/system/body';
 import { targetObject } from '../../model/sim/proximity';
 import type { OrbitState, ShipId } from '../../model/sim/ship';
 import { computeTrajectory, segmentStart } from '../../model/sim/trajectory';

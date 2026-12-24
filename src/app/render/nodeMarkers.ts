@@ -6,7 +6,7 @@
  */
 
 import { vec3, type Vec3 } from '../../foundation/math/vec3';
-import { bodyStateIn, type BodyId, type BodySystem } from '../../model/sim/body';
+import { bodyStateIn, type BodyId, type BodySystem } from '../../model/system/body';
 import type { NodeId } from '../../model/sim/maneuver';
 import type { StateVector } from '../../foundation/orbital/elements';
 import type { Ship, ShipId } from '../../model/sim/ship';

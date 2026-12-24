@@ -18,7 +18,7 @@ import {
   type StateVector,
 } from '../../foundation/orbital/elements';
 import { solveKeplerElliptic, solveKeplerHyperbolic } from '../../foundation/orbital/kepler';
-import { bodyStateIn, getBody, type BodyId, type BodySystem } from '../../model/sim/body';
+import { bodyStateIn, getBody, type BodyId, type BodySystem } from '../../model/system/body';
 import { SAMPLE_STRIDE } from '../../model/sim/burn';
 import {
   assertNever,

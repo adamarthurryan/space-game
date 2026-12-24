@@ -3,7 +3,7 @@ import { SMOKE_TLI } from '../../generation/scenarios/lunarMission';
 import { presetOrbit } from '../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { add } from '../../foundation/math/vec3';
-import { bodyWorldState } from '../../model/sim/body';
+import { bodyWorldState } from '../../model/system/body';
 import { WARP_TO_NODE_LEAD } from '../../model/sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../../model/sim/events';
 import { burnSegment, trajectoryStateAt } from '../../model/sim/trajectory';

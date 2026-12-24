@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { shipColor } from '../shipStyle';

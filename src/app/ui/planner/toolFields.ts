@@ -15,7 +15,7 @@ import { defaultPorkchopParams } from '../../../gameplay/planning/porkchop';
 import { hohmannWindow } from '../../../gameplay/planning/transfer';
 import type { ToolId, ToolParams, When } from '../../../gameplay/planning/types';
 import type { ShipId } from '../../../model/sim/ship';
-import type { Body } from '../../../model/sim/body';
+import type { Body } from '../../../model/system/body';
 import type { World } from '../../../model/sim/world';
 import { NEEDS_TARGET } from '../../../gameplay/planning/tools';
 import {

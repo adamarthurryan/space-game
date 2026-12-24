@@ -8,7 +8,7 @@
  */
 
 import { add, type Vec3 } from '../../foundation/math/vec3';
-import { bodyStateIn, bodyWorldState, type BodyId } from '../../model/sim/body';
+import { bodyStateIn, bodyWorldState, type BodyId } from '../../model/system/body';
 import type { ApproachInfo, ProxRef } from '../../model/sim/proximity';
 import type { ShipId } from '../../model/sim/ship';
 import { trajectoryStateAt, type Segment } from '../../model/sim/trajectory';

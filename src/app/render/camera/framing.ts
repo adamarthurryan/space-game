@@ -1,4 +1,4 @@
-import { getBody, majorChildren, type BodyId, type BodySystem } from '../../../model/sim/body';
+import { getBody, majorChildren, type BodyId, type BodySystem } from '../../../model/system/body';
 import type { ShipId } from '../../../model/sim/ship';
 import { shipBodyAt, shipPointAt, type World } from '../../../model/sim/world';
 import type { MapObjectRef } from '../../store/useView';

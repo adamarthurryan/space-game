@@ -3,7 +3,7 @@ import { addNode, editNode, spawnShip } from '../../gameplay/game/actions';
 import { presetOrbit } from '../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { norm, sub } from '../../foundation/math/vec3';
-import { bodyStateIn } from '../../model/sim/body';
+import { bodyStateIn } from '../../model/system/body';
 import { segmentStateAt } from '../../model/sim/trajectory';
 import { nodeAnchor, nodeMarkers } from './nodeMarkers';
 

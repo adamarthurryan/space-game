@@ -11,7 +11,7 @@ import {
   soiRadiusOf,
   getBody,
   type BodyId,
-} from '../../model/sim/body';
+} from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import type { Segment } from '../../model/sim/trajectory';
 import type { World } from '../../model/sim/world';

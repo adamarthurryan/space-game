@@ -1,6 +1,6 @@
 import { Color, type Scene } from 'three';
-import type { BodySystem } from '../../../model/sim/body';
-import { getBody } from '../../../model/sim/body';
+import type { BodySystem } from '../../../model/system/body';
+import { getBody } from '../../../model/system/body';
 import type { World } from '../../../model/sim/world';
 import { bodyStyle } from '../bodyStyle';
 import { frameWorldInto, type MapFrame } from '../mapFrame';

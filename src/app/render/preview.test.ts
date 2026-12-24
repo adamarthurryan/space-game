@@ -8,7 +8,7 @@ import { presetOrbit } from '../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { addNode, spawnShip } from '../../gameplay/game/actions';
 import { add, norm, sub, vec3 } from '../../foundation/math/vec3';
-import { bodyWorldState } from '../../model/sim/body';
+import { bodyWorldState } from '../../model/system/body';
 import { trajectoryStateAt } from '../../model/sim/trajectory';
 import { upcomingEvents } from '../../model/sim/upcoming';
 import type { World } from '../../model/sim/world';

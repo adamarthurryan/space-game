@@ -1,5 +1,5 @@
 import { registry } from '../../../foundation/content/registry';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import { resolveActiveShip, useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { formatAngle, formatCountdown, formatDuration } from '../format';

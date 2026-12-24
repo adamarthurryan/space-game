@@ -30,7 +30,7 @@ import {
 } from '../../foundation/orbital/approach';
 import { planeToEcliptic } from '../../foundation/orbital/frames';
 import type { MeanElements } from '../../foundation/orbital/elements';
-import { changeFrame, getBody, majorChildren, type BodyId, type BodySystem } from './body';
+import { changeFrame, getBody, majorChildren, type BodyId, type BodySystem } from '../system/body';
 import {
   burnDirection,
   burnWindow,

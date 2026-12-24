@@ -1,12 +1,12 @@
 """Fetches the asteroid sample from JPL's Small-Body Database and writes
-src/gen/data/asteroids.ts: the 30 of sprint 8 (decision S8-20 in planning/sprint-8.md), then the
+src/generation/scenarios/data/asteroids.ts: the 30 of sprint 8 (decision S8-20 in planning/sprint-8.md), then the
 470 more of sprint 10 (S10-16 in planning/sprint-10.md) chosen with the SBDB query API: the 300
 largest numbered main-belt asteroids by diameter, the 150 brightest numbered near-Earth asteroids
 (lowest H) and the 20 largest Jupiter trojans, without the 30 or each other.
 
-Usage: python3 src/gen/data/fetch_sbdb.py src/gen/data/asteroids.ts <capture date>
+Usage: python3 src/generation/scenarios/data/fetch_sbdb.py src/generation/scenarios/data/asteroids.ts <capture date>
            [--sample-only | --refetch-sample]
-then `npx prettier --write src/gen/data/asteroids.ts`.
+then `npx prettier --write src/generation/scenarios/data/asteroids.ts`.
 
 Needs network access to ssd-api.jpl.nasa.gov. `--sample-only` writes the 30 alone (sprint 8's
 file). Otherwise the 30 rows already in the output file are kept as they are, with their
@@ -31,7 +31,7 @@ EXTRA = [
 ]
 
 # Body IDs the real system already has (planets, moons): a new asteroid's ID mustn't take one.
-PHYSICAL = 'src/gen/data/physical.ts'
+PHYSICAL = 'src/generation/scenarios/data/physical.ts'
 
 # (number, id) — main belt, near-Earth, Trojans and others.
 SAMPLE = [

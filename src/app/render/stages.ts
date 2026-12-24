@@ -5,7 +5,7 @@
  * `layers/`.
  */
 
-import type { BodyId } from '../../model/sim/body';
+import type { BodyId } from '../../model/system/body';
 import type { EventRegistry } from '../../model/sim/events';
 import { advanceWorld, type AdvanceResult, type World } from '../../model/sim/world';
 import type { ShipId } from '../../model/sim/ship';

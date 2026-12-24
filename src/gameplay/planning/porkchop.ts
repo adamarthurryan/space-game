@@ -16,7 +16,7 @@
 import { cross, norm, sub, vec3, type Vec3 } from '../../foundation/math/vec3';
 import { elementsFromState, type StateVector } from '../../foundation/orbital/elements';
 import { lambertInto } from '../../foundation/orbital/lambert';
-import { bodyStateIn, changeFrame, type BodyId, type BodySystem } from '../../model/sim/body';
+import { bodyStateIn, changeFrame, type BodyId, type BodySystem } from '../../model/system/body';
 import { MIN_NODE_LEAD } from '../../model/sim/maneuver';
 import type { ShipId } from '../../model/sim/ship';
 import { segmentStart, segmentStateAt, type Segment } from '../../model/sim/trajectory';

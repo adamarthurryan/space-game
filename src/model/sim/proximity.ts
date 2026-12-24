@@ -44,7 +44,7 @@ import {
   type Approach,
   type RelativeStateFn,
 } from '../../foundation/orbital/approach';
-import { bodyLocalState, getBody, type BodyId, type BodySystem } from './body';
+import { bodyLocalState, getBody, type BodyId, type BodySystem } from '../system/body';
 import type { ShipId } from './ship';
 import { burnEndAt, isAlive, isFlying, stackRoot } from './stack';
 import { assertNever, segmentStart, segmentStateAt, type Segment } from './trajectory';

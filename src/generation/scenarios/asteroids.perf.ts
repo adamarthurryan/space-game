@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { AU_KM } from '../../foundation/math/units';
 import { vec3 } from '../../foundation/math/vec3';
-import { buildBodySystem, getBody } from '../../model/sim/body';
+import { buildBodySystem, getBody } from '../../model/system/body';
 import { computeTrajectory } from '../../model/sim/trajectory';
 import { ASTEROIDS } from './data/asteroids';
 import { generateRealSystem } from './realSystem';

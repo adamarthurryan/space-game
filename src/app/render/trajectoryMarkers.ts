@@ -6,7 +6,7 @@
 
 import { norm, vec3, type Vec3 } from '../../foundation/math/vec3';
 import { hasApsides } from '../../foundation/orbital/passages';
-import { bodyStateIn, getBody, type BodyId, type BodySystem } from '../../model/sim/body';
+import { bodyStateIn, getBody, type BodyId, type BodySystem } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import { segmentStateAt, type Segment, type Trajectory } from '../../model/sim/trajectory';
 import { conicGeometry, positionAtAnomaly, type ConicGeometry } from './trajectoryGeometry';

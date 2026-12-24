@@ -4,7 +4,7 @@ import { backbones } from '../../foundation/content/modules/backbones';
 import { engines } from '../../foundation/content/modules/engines';
 import { tanks } from '../../foundation/content/modules/tanks';
 import { validateContent } from '../../foundation/content/registry';
-import { validateBodySystem } from '../../model/sim/body';
+import { validateBodySystem } from '../../model/system/body';
 import { stackMembers } from '../../model/sim/stack';
 import { ASTEROIDS } from './data/asteroids';
 import { createScenario, STRESS_PARAMS } from './scenario';

@@ -3,7 +3,7 @@
  * planning/sprint-6.md), shared by the map and the lists. Pure.
  */
 
-import type { BodyClass, BodyId } from '../../model/sim/body';
+import type { BodyClass, BodyId } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import { shipBodyAt, type World } from '../../model/sim/world';
 import type { FocusRef, SelectionRef } from './useView';

@@ -4,7 +4,7 @@ import { presetOrbit } from '../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { addNode, spawnShip } from '../../gameplay/game/actions';
 import { dot, norm, sub, vec3 } from '../../foundation/math/vec3';
-import { bodyStateIn } from '../../model/sim/body';
+import { bodyStateIn } from '../../model/system/body';
 import { segmentStateAt, type ThrustSegment } from '../../model/sim/trajectory';
 import { burnTicks, tickEndsInto, TICK_PX } from './burnTicks';
 import type { FrameCamera } from './mapFrame';

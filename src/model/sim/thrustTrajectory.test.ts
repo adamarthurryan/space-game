@@ -8,14 +8,14 @@ import { add, dot, norm, sub, vec3, type Vec3 } from '../../foundation/math/vec3
 import type { StateVector } from '../../foundation/orbital/elements';
 import { dormandPrince } from '../../foundation/orbital/integrate';
 import { alarmWorld, leo, node } from './alarmTestKit';
-import { bodyWorldState, changeFrame } from './body';
+import { bodyWorldState, changeFrame } from '../system/body';
 import { burnLead, massAt, SAMPLE_STRIDE, type ActiveBurn } from './burn';
 import type { ManeuverNode } from './maneuver';
 import { planBudget } from './maneuver';
 import type { OrbitState } from './ship';
 import { dock, stackPropulsion } from './stack';
 import { refreshShip } from './world';
-import { MU_MOON, MU_PLANET, syntheticSystem } from './testSystem';
+import { MU_MOON, MU_PLANET, syntheticSystem } from '../system/testSystem';
 import {
   burnSegment,
   computeTrajectory,

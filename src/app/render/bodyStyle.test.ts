@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ASTEROIDS } from '../../generation/scenarios/data/asteroids';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
-import { getBody, type Body } from '../../model/sim/body';
+import { getBody, type Body } from '../../model/system/body';
 import {
   ATMO_MAX_FRACTION,
   ATMO_MIN_FRACTION,

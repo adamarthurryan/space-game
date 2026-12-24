@@ -29,7 +29,7 @@ import {
   soiRadiusOf,
   type BodyId,
   type BodySystem,
-} from '../../model/sim/body';
+} from '../../model/system/body';
 import { assignShip, createFleet, type FleetId } from '../../model/sim/fleet';
 import { MAX_NODES, MIN_NODE_LEAD } from '../../model/sim/maneuver';
 import { createShip, type OrbitState, type Ship } from '../../model/sim/ship';

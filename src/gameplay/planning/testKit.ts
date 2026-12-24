@@ -7,7 +7,7 @@ import { registry } from '../../foundation/content/registry';
 import { vec3 } from '../../foundation/math/vec3';
 import { elementsFromState, type ConicElements } from '../../foundation/orbital/elements';
 import { createShip, type OrbitState } from '../../model/sim/ship';
-import { circularSystem, MU_PLANET, PLANET_RADIUS } from '../../model/sim/testSystem';
+import { circularSystem, MU_PLANET, PLANET_RADIUS } from '../../model/system/testSystem';
 import { segmentStart, type Segment } from '../../model/sim/trajectory';
 import { addShip, createWorld, refreshShip, type World } from '../../model/sim/world';
 import { pathWith } from './context';

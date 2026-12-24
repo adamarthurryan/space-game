@@ -8,7 +8,7 @@ import { alarmWorld, leo, node } from './alarmTestKit';
 import { burnDirection, burnWindow, massAt, massFlow, propellantAt, type ActiveBurn } from './burn';
 import { planBudget } from './maneuver';
 import { stackPropulsion } from './stack';
-import { syntheticSystem } from './testSystem';
+import { syntheticSystem } from '../system/testSystem';
 import { burnSegment } from './trajectory';
 
 const sys = syntheticSystem();

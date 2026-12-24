@@ -1,7 +1,7 @@
 import { DEFAULT_DROP_ON } from '../../model/sim/clock';
 import { describe, expect, it } from 'vitest';
 import { jdFromCalendar } from '../../foundation/math/time';
-import { validateBodySystem } from '../../model/sim/body';
+import { validateBodySystem } from '../../model/system/body';
 import {
   createSandboxWorld,
   createScenario,

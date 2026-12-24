@@ -4,7 +4,7 @@ import { cross, dot, norm, vec3 } from '../../foundation/math/vec3';
 import { segmentStart } from '../../model/sim/trajectory';
 import { meanOrbitNormal } from '../../foundation/orbital/propagate';
 import { setTarget } from '../../model/sim/target';
-import { MU_PLANET, PLANET_RADIUS } from '../../model/sim/testSystem';
+import { MU_PLANET, PLANET_RADIUS } from '../../model/system/testSystem';
 import { matchPlanes, targetPlaneNormal } from './plane';
 import { applyResult, circular, dvOf, planningWorld } from './testKit';
 

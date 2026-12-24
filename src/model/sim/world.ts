@@ -4,7 +4,7 @@
  */
 
 import { peek, pop, type PQueue } from '../../foundation/math/pqueue';
-import { bodyLocalState, getBody, type BodyId, type BodySystem } from './body';
+import { bodyLocalState, getBody, type BodyId, type BodySystem } from '../system/body';
 import { clockTarget, createClock, dropToX1, type Clock } from './clock';
 import {
   dispatch,

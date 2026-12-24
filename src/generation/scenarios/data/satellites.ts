@@ -18,7 +18,7 @@
  * ellipse fitted to the integrated orbit. That is what the game needs (S1-7, S1-17).
  */
 
-import type { BodyId } from '../../../model/sim/body';
+import type { BodyId } from '../../../model/system/body';
 
 export interface SatelliteRow {
   id: BodyId;

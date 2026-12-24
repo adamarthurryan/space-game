@@ -6,7 +6,7 @@ import {
   type AlarmEventType,
   type AlarmTrigger,
 } from '../../../model/sim/alarms';
-import { bodyOrder } from '../../../model/sim/body';
+import { bodyOrder } from '../../../model/system/body';
 import { useView, type AlarmFormState } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { formatDate } from '../format';

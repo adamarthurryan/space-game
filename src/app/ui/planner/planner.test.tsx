@@ -6,7 +6,7 @@ import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { add, vec3 } from '../../../foundation/math/vec3';
 import { propagate } from '../../../foundation/orbital/propagate';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import { PlanSection } from '../panels/PlanSection';
 import { resetStores } from '../panels/testStores';
 

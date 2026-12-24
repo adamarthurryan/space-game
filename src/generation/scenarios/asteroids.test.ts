@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AU_KM } from '../../foundation/math/units';
 import { norm, sub, vec3 } from '../../foundation/math/vec3';
-import { bodyWorldState, getBody, validateBodySystem } from '../../model/sim/body';
+import { bodyWorldState, getBody, validateBodySystem } from '../../model/system/body';
 import { ASTEROIDS, SBDB_FETCHED, SBDB_SAMPLE_FETCHED } from './data/asteroids';
 import { HORIZONS_ASTEROIDS } from './fixtures/horizonsAsteroids';
 import {

@@ -3,7 +3,7 @@
  * and how strongly it is drawn. Pure, so it is tested headlessly.
  */
 
-import type { BodySystem } from '../../model/sim/body';
+import type { BodySystem } from '../../model/system/body';
 import type { MapFrame } from './mapFrame';
 import { projectedDiameterPx } from './orbitFade';
 

@@ -97,8 +97,8 @@ const cases: Case[] = [
   // Sprint 1: the layers below sim (planning/sprint-1.md, "Lint rules").
   {
     file: 'src/foundation/orbital/bad.ts',
-    code: "import { getBody } from '../../model/sim/body';\nexport const x = getBody;\n",
-    target: '../../model/sim/body',
+    code: "import { getBody } from '../../model/system/body';\nexport const x = getBody;\n",
+    target: '../../model/system/body',
     expected: [LAYER],
   },
   {
@@ -120,8 +120,8 @@ const cases: Case[] = [
   },
   {
     file: 'src/generation/scenarios/ok.ts',
-    code: "import { buildBodySystem } from '../../model/sim/body';\nexport const x = buildBodySystem;\n",
-    target: '../../model/sim/body',
+    code: "import { buildBodySystem } from '../../model/system/body';\nexport const x = buildBodySystem;\n",
+    target: '../../model/system/body',
     expected: [],
   },
   {
@@ -156,8 +156,8 @@ const cases: Case[] = [
   },
   {
     file: 'src/app/render/ok.ts',
-    code: "import { bodyOrder } from '../../model/sim/body';\nexport const x = bodyOrder;\n",
-    target: '../../model/sim/body',
+    code: "import { bodyOrder } from '../../model/system/body';\nexport const x = bodyOrder;\n",
+    target: '../../model/system/body',
     expected: [],
   },
   {
@@ -366,6 +366,31 @@ const cases: Case[] = [
     file: 'src/misc/bad.ts',
     code: 'export const x = 1;\n',
     expected: [UNKNOWN_FILE],
+  },
+  // The solar system model is below the game state, and the system generator works without a game.
+  {
+    file: 'src/model/system/bad.ts',
+    code: "import { createWorld } from '../sim/world';\nexport const x = createWorld;\n",
+    target: '../sim/world',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/generation/systems/bad.ts',
+    code: "import { createWorld } from '../../model/sim/world';\nexport const x = createWorld;\n",
+    target: '../../model/sim/world',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/generation/systems/ok.ts',
+    code: "import { buildBodySystem } from '../../model/system/body';\nexport const x = buildBodySystem;\n",
+    target: '../../model/system/body',
+    expected: [],
+  },
+  {
+    file: 'src/generation/scenarios/bad.ts',
+    code: "import { TOOLS } from '../../gameplay/planning/tools';\nexport const x = TOOLS;\n",
+    target: '../../gameplay/planning/tools',
+    expected: [LAYER],
   },
 ];
 

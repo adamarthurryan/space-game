@@ -3,7 +3,7 @@ import { DEG } from '../../foundation/math/units';
 import { apoapsis } from '../../foundation/orbital/elements';
 import { registry } from '../../foundation/content/registry';
 import { createShip } from '../../model/sim/ship';
-import { PLANET_RADIUS } from '../../model/sim/testSystem';
+import { PLANET_RADIUS } from '../../model/system/testSystem';
 import { burnSegment } from '../../model/sim/trajectory';
 import { addShip, refreshShip } from '../../model/sim/world';
 import { changeAp, changeInclination } from './basic';

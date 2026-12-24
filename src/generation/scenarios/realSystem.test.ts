@@ -16,7 +16,7 @@ import {
   validateBodySystem,
   type Body,
   type BodySystem,
-} from '../../model/sim/body';
+} from '../../model/system/body';
 import type { PlanetId } from './data/jplPlanets';
 import { PHYSICAL } from './data/physical';
 import { JPL_SATELLITES } from './data/satellites';

@@ -7,7 +7,7 @@
  */
 
 import type { ViewHint } from '../../gameplay/game/save';
-import type { BodyId } from '../../model/sim/body';
+import type { BodyId } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import { isAlive } from '../../model/sim/stack';
 import { shipBodyAt, type World } from '../../model/sim/world';

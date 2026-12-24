@@ -1,6 +1,6 @@
-"""Fetches the sprint-1 Horizons fixture vectors and writes src/gen/fixtures/horizons.ts.
+"""Fetches the sprint-1 Horizons fixture vectors and writes src/generation/scenarios/fixtures/horizons.ts.
 
-Usage: python3 src/gen/fixtures/fetch_horizons.py src/gen/fixtures/horizons.ts <capture date>
+Usage: python3 src/generation/scenarios/fixtures/fetch_horizons.py src/generation/scenarios/fixtures/horizons.ts <capture date>
 Needs network access. The numbers are written exactly as Horizons prints them.
 """
 import json, math, sys, time, urllib.parse, urllib.request
@@ -9,7 +9,7 @@ API = 'https://ssd.jpl.nasa.gov/api/horizons.api'
 COMMON = dict(format='json', EPHEM_TYPE='VECTORS', REF_PLANE='ECLIPTIC', REF_SYSTEM='ICRF',
               OUT_UNITS='KM-S', TIME_TYPE='TDB', VEC_TABLE='2', CSV_FORMAT='YES', OBJ_DATA='NO')
 
-def jd(y, m, d, h=0.0):  # Meeus, as src/math/time.ts
+def jd(y, m, d, h=0.0):  # Meeus, as src/foundation/math/time.ts
     greg = (y, m, d) >= (1582, 10, 15)
     Y, M = (y - 1, m + 12) if m <= 2 else (y, m)
     B = 0

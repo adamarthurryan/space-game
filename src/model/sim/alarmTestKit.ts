@@ -11,8 +11,8 @@ import { registerAlarmHandlers } from './alarms';
 import { createEventRegistry, registerProximityHandlers, registerShipHandlers } from './events';
 import type { ManeuverNode } from './maneuver';
 import { createShip, type OrbitState } from './ship';
-import { buildBodySystem, type BodyInput } from './body';
-import { MOON_A, MU_PLANET, moonMeanMotion, syntheticSystem } from './testSystem';
+import { buildBodySystem, type BodyInput } from '../system/body';
+import { MOON_A, MU_PLANET, moonMeanMotion, syntheticSystem } from '../system/testSystem';
 import { burnSegment } from './trajectory';
 import { addShip, advanceWorld, createWorld, type World } from './world';
 

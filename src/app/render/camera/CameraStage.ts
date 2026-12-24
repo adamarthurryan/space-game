@@ -1,7 +1,7 @@
 import { Matrix4, Vector3, type PerspectiveCamera } from 'three';
 import { cross, normalize, vec3, type Vec3 } from '../../../foundation/math/vec3';
 import { meanOrbitNormal } from '../../../foundation/orbital/propagate';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import { shipPointAt, type World } from '../../../model/sim/world';
 import {
   mapSelection,

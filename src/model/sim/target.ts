@@ -6,7 +6,7 @@
 
 import { cross, dot, norm, type Vec3 } from '../../foundation/math/vec3';
 import type { StateVector } from '../../foundation/orbital/elements';
-import { changeFrame, commonAncestor, getBody, type BodyId } from './body';
+import { changeFrame, commonAncestor, getBody, type BodyId } from '../system/body';
 import { refreshApproaches } from './proximity';
 import type { ShipId } from './ship';
 import { isAlive } from './stack';

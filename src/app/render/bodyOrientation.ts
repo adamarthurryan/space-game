@@ -1,5 +1,5 @@
 import { planePole, planeToEcliptic } from '../../foundation/orbital/frames';
-import { rotationAngle, type Body } from '../../model/sim/body';
+import { rotationAngle, type Body } from '../../model/system/body';
 import type { Vec3 } from '../../foundation/math/vec3';
 
 /**

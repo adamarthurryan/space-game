@@ -10,7 +10,7 @@ import { defaultInterceptTargetParams } from '../planning/rendezvous';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { presetOrbit } from '../../generation/scenarios/sandboxShips';
 import { registerAlarmHandlers } from '../../model/sim/alarms';
-import { bodyLocalState, getBody } from '../../model/sim/body';
+import { bodyLocalState, getBody } from '../../model/system/body';
 import {
   createEventRegistry,
   registerProximityHandlers,

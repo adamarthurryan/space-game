@@ -3,7 +3,7 @@ import { DEG } from '../../foundation/math/units';
 import { norm, vec3 } from '../../foundation/math/vec3';
 import { segmentStart } from '../../model/sim/trajectory';
 import { apoapsis, periapsis } from '../../foundation/orbital/elements';
-import { MU_PLANET, PLANET_RADIUS } from '../../model/sim/testSystem';
+import { MU_PLANET, PLANET_RADIUS } from '../../model/system/testSystem';
 import { changeAp, changeInclination, changeLan, changePe, circularise } from './basic';
 import { APSIS_TOL } from './finite';
 import { hohmann } from './hohmann';

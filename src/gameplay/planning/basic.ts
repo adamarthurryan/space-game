@@ -7,7 +7,7 @@
 import { add, cross, dot, norm, scale, sub, type Vec3 } from '../../foundation/math/vec3';
 import { elementsFromState } from '../../foundation/orbital/elements';
 import { eclipticToPlane, planeToEcliptic } from '../../foundation/orbital/frames';
-import { soiRadiusOf } from '../../model/sim/body';
+import { soiRadiusOf } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import type { World } from '../../model/sim/world';
 import { alongVelocityFor, rotateAbout, toPlannedNode, unit } from './burn';

@@ -5,7 +5,7 @@ import {
   type BodyClass,
   type BodyId,
   type BodySystem,
-} from '../../../model/sim/body';
+} from '../../../model/system/body';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { useVisible } from '../filters/useVisible';

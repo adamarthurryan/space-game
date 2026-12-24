@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { vec3 } from '../../foundation/math/vec3';
 import { apoapsis, elementsFromState } from '../../foundation/orbital/elements';
-import { bodyStateIn } from '../../model/sim/body';
+import { bodyStateIn } from '../../model/system/body';
 import { setTarget } from '../../model/sim/target';
 import {
   MOON_A,
@@ -14,7 +14,7 @@ import {
   OUTER_RADIUS,
   PLANET_A,
   PLANET_RADIUS,
-} from '../../model/sim/testSystem';
+} from '../../model/system/testSystem';
 import { afterBurnIndex, segmentStart, segmentStateAt } from '../../model/sim/trajectory';
 import { phaseAngle } from '../../model/sim/target';
 import { draftNodeId, encounterSegment, pathWith } from './context';

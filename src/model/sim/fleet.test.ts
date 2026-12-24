@@ -12,7 +12,7 @@ import {
   renameFleet,
 } from './fleet';
 import { createShip } from './ship';
-import { syntheticSystem } from './testSystem';
+import { syntheticSystem } from '../system/testSystem';
 import { addShip, createWorld, type World } from './world';
 
 function worldWithShips(n: number): World {

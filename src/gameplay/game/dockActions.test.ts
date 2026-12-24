@@ -8,7 +8,7 @@ import {
   rockWorld,
   ROCK_RADIUS,
 } from '../../model/sim/alarmTestKit';
-import { bodyLocalState } from '../../model/sim/body';
+import { bodyLocalState } from '../../model/system/body';
 import { pairOf, rendezvousAt } from '../../model/sim/proximity';
 import { upcomingEvents } from '../../model/sim/upcoming';
 import type { World } from '../../model/sim/world';

@@ -10,7 +10,7 @@ import { DEG } from '../../foundation/math/units';
 import { calendarFromJd, jdFromSimTime } from '../../foundation/math/time';
 import { vec3 } from '../../foundation/math/vec3';
 import { hohmannToTarget } from '../planning/transfer';
-import { getBody } from '../../model/sim/body';
+import { getBody } from '../../model/system/body';
 import { setTarget, spawnShip } from './actions';
 
 describe('Hohmann to Mars on the real system (S7-15)', () => {

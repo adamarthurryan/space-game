@@ -1,7 +1,7 @@
 /**
  * Frames: the world frame is heliocentric ecliptic and mean equinox of J2000 (decision S1-1).
  * Every body frame is non-rotating and parallel to it, so changing between body frames is a
- * translation (`addState`, `subState`). The tree walks live in `sim/body.ts`.
+ * translation (`addState`, `subState`). The tree walks live in `system/body.ts`.
  *
  * Orbits may be given relative to a reference plane, defined by its pole's RA and Dec in ICRF,
  * with the node measured from the plane's ascending node on the ICRF equator (S1-6).

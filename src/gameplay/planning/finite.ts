@@ -10,7 +10,7 @@
 
 import { cross, dot, norm, scale, sub, type Vec3 } from '../../foundation/math/vec3';
 import type { StateVector } from '../../foundation/orbital/elements';
-import type { BodyId, BodySystem } from '../../model/sim/body';
+import type { BodyId, BodySystem } from '../../model/system/body';
 import { burnWindow, type ActiveBurn } from '../../model/sim/burn';
 import {
   dvMagnitude,

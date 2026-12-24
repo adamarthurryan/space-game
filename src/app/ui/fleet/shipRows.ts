@@ -5,7 +5,7 @@
 
 import { registry } from '../../../foundation/content/registry';
 import { shipColor } from '../../render/shipStyle';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import { fleetShips, groupOrder, type FleetId } from '../../../model/sim/fleet';
 import type { Ship, ShipId } from '../../../model/sim/ship';
 import { shipBodyAt, type World } from '../../../model/sim/world';

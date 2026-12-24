@@ -5,7 +5,7 @@
 
 import { cross, dot, norm, type Vec3 } from '../../foundation/math/vec3';
 import { meanOrbitNormal } from '../../foundation/orbital/propagate';
-import type { BodyId } from '../../model/sim/body';
+import type { BodyId } from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import { targetPoint, targetName, type TargetRef } from '../../model/sim/target';
 import type { World } from '../../model/sim/world';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { norm, sub } from '../../foundation/math/vec3';
 import { lambert } from '../../foundation/orbital/lambert';
-import { bodyStateIn } from '../../model/sim/body';
+import { bodyStateIn } from '../../model/system/body';
 import { setTarget } from '../../model/sim/target';
 import {
   MU_PLANET,
@@ -10,8 +10,8 @@ import {
   OUTER_RADIUS,
   PLANET_A,
   PLANET_RADIUS,
-} from '../../model/sim/testSystem';
-import { MU_OUTER } from '../../model/sim/testSystem';
+} from '../../model/system/testSystem';
+import { MU_OUTER } from '../../model/system/testSystem';
 import { ejection, hohmann, synodicPeriod } from './hohmann';
 import {
   cellTimes,

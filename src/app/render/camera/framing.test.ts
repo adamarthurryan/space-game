@@ -3,7 +3,7 @@ import { SMOKE_TLI } from '../../../generation/scenarios/lunarMission';
 import { presetOrbit } from '../../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../../generation/scenarios/scenario';
 import { addNode, spawnShip } from '../../../gameplay/game/actions';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import { burnSegment } from '../../../model/sim/trajectory';
 import {
   framingDistance,

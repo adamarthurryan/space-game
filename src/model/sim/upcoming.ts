@@ -4,7 +4,7 @@
  * (S5-4, S5-5).
  */
 
-import type { BodyId, BodySystem } from './body';
+import type { BodyId, BodySystem } from '../system/body';
 import { WARP_TO_NODE_LEAD } from './clock';
 import type { NodeId } from './maneuver';
 import {

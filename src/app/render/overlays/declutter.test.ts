@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../../generation/scenarios/scenario';
-import { getBody } from '../../../model/sim/body';
+import { getBody } from '../../../model/system/body';
 import type { FocusRef } from '../../store/useView';
 import { declutter, labelPriority, shipLabelPriority, type LabelCandidate } from './declutter';
 

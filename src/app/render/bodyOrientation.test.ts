@@ -5,7 +5,7 @@ import { jdFromCalendar, simTimeFromJd } from '../../foundation/math/time';
 import { DEG } from '../../foundation/math/units';
 import { cross, dot, norm, sub, type Vec3 } from '../../foundation/math/vec3';
 import { planeToEcliptic } from '../../foundation/orbital/frames';
-import { bodyPole, bodyWorldState, getBody, type Body } from '../../model/sim/body';
+import { bodyPole, bodyWorldState, getBody, type Body } from '../../model/system/body';
 import { bodyOrientation, longitudeOf, type BodyBasis } from './bodyOrientation';
 
 const sys = generateRealSystem(SANDBOX_EPOCH_JD);

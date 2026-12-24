@@ -12,7 +12,7 @@ import { frameWorldInto, type MapFrame, type Rect } from '../mapFrame';
 import type { ViewSnapshot } from '../stages';
 import type { UnitPrefs } from '../../store/settings';
 import { nodesDrawn, trajectoryDrawn } from '../viewFilters';
-import { bodyStateIn, getBody } from '../../../model/sim/body';
+import { bodyStateIn, getBody } from '../../../model/system/body';
 import { segmentStateAt } from '../../../model/sim/trajectory';
 import { nodeAnchor, nodeMarkers } from '../nodeMarkers';
 import { sceneOccluded } from '../occlusion';

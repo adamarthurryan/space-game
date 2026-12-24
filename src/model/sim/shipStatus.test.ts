@@ -3,7 +3,7 @@ import { addAlarm } from './alarms';
 import { alarmWorld, escape, leo, node } from './alarmTestKit';
 import { assignShip, createFleet } from './fleet';
 import { LOW_PROPELLANT_FRACTION, propellantFraction, shipStatus } from './shipStatus';
-import { PLANET_RADIUS } from './testSystem';
+import { PLANET_RADIUS } from '../system/testSystem';
 import { vec3 } from '../../foundation/math/vec3';
 import { refreshShip } from './world';
 

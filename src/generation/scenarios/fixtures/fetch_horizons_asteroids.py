@@ -1,7 +1,7 @@
 """Fetches the sprint-8 asteroid fixture from JPL Horizons and writes
-src/gen/fixtures/horizonsAsteroids.ts (test 33 in planning/sprint-8.md).
+src/generation/scenarios/fixtures/horizonsAsteroids.ts (test 33 in planning/sprint-8.md).
 
-Usage: python3 src/gen/fixtures/fetch_horizons_asteroids.py src/gen/fixtures/horizonsAsteroids.ts <capture date>
+Usage: python3 src/generation/scenarios/fixtures/fetch_horizons_asteroids.py src/generation/scenarios/fixtures/horizonsAsteroids.ts <capture date>
 Needs network access. Heliocentric (500@10) ecliptic J2000 vectors for Vesta, Eros and Bennu, and
 (sprint 10, S10-16) Interamnia, 25916 (2001 CP44) and Patroclus, at their SBDB element epoch and
 ten Julian years later, copied verbatim.

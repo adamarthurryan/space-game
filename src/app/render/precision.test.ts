@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
 import { add, norm, normalize, scale, sub, vec3, type Vec3 } from '../../foundation/math/vec3';
-import { bodyWorldState } from '../../model/sim/body';
+import { bodyWorldState } from '../../model/system/body';
 import { setObjectPosition, setObjectPositionAt, toOriginRelativeInto } from './precision';
 
 const sys = generateRealSystem(SANDBOX_EPOCH_JD);

@@ -10,7 +10,7 @@ import { APSIS_TOL } from '../planning/finite';
 import { vec3 } from '../../foundation/math/vec3';
 import { apoapsis, elementsFromState, periapsis } from '../../foundation/orbital/elements';
 import { registerAlarmHandlers } from '../../model/sim/alarms';
-import { getBody } from '../../model/sim/body';
+import { getBody } from '../../model/system/body';
 import { setWarpIndex } from '../../model/sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../../model/sim/events';
 import { upcomingEvents } from '../../model/sim/upcoming';

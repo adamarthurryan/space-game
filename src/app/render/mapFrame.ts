@@ -12,7 +12,7 @@ import {
   bodyWorldPositionsInto,
   type BodyId,
   type BodySystem,
-} from '../../model/sim/body';
+} from '../../model/system/body';
 import type { ShipId } from '../../model/sim/ship';
 import { shipBodyAt, shipPointAt, type World } from '../../model/sim/world';
 import type { NodeId } from '../../model/sim/maneuver';
