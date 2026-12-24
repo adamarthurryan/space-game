@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { targetRelative } from '../../../model/sim/target';
 import { useWorld } from '../../store/useWorld';
 import { resetStores } from './testStores';
-import { rangeDirection, targetDetails } from './targetDetails';
+import { AUTO_UNITS } from '../format';
+import { rangeDirection, relativeSpeedText, targetDetails } from './targetDetails';
 
 beforeEach(resetStores);
 
@@ -13,7 +14,7 @@ describe('targetDetails (S7-6)', () => {
     s.setTarget('ship-1', { kind: 'body', id: 'moon' });
     const d = targetDetails(s.world, 'ship-1', s.world.clock.t)!;
     expect(d.name).toBe('Moon');
-    expect(d.distance).toMatch(/^\d{3} \d{3} km$|^\d{6} km$/);
+    expect(d.distance).toMatch(/^\d{6}\.\d km$/);
     expect(d.phase).toMatch(/°$/);
     s.setTarget('ship-1', { kind: 'body', id: 'mars' });
     const m = targetDetails(s.world, 'ship-1', s.world.clock.t)!;
@@ -108,5 +109,22 @@ describe('rangeDirection at docking distance over several orbits (S12-21, playte
     // orbit's turning (n × 1 km ≈ 1.1 m/s), so the turns take about a fifth of the orbit.
     expect(hiddenRuns).toBe(2 * orbits + 1);
     expect(hidden / (orbits * perOrbit)).toBeLessThan(0.25);
+  });
+});
+
+describe('relativeSpeedText (S12-35)', () => {
+  it('keeps two decimals of m/s up to 1 km/s, so docking speeds keep their width', () => {
+    expect(relativeSpeedText(0.00098)).toBe('0.98 m/s');
+    expect(relativeSpeedText(0.00103)).toBe('1.03 m/s');
+    expect(relativeSpeedText(0.34)).toBe('340.00 m/s');
+    expect(relativeSpeedText(0.999999)).toBe('1.00 km/s');
+    expect(relativeSpeedText(7.6712)).toBe('7.67 km/s');
+  });
+
+  it('with km/s set, m/s below 1 m/s only', () => {
+    const u = { ...AUTO_UNITS, speed: 'km/s' as const };
+    expect(relativeSpeedText(0.00035, u)).toBe('0.35 m/s');
+    expect(relativeSpeedText(0.0009999, u)).toBe('0.001 km/s');
+    expect(relativeSpeedText(0.012, u)).toBe('0.012 km/s');
   });
 });

@@ -53,14 +53,14 @@ describe('the tool panel (S7-22)', () => {
     openTool('Change Ap');
     const panel = screen.getByRole('region', { name: 'Change Ap tool' });
     const ap = within(panel).getByLabelText('New Ap altitude') as HTMLInputElement;
-    expect(ap.value).toBe('400 km');
+    expect(ap.value).toBe('400.0 km');
     expect(within(panel).getByLabelText('When')).toHaveProperty('value', 'after');
     // Typing a new Ap updates the draft; the world's plan is unchanged.
     fireEvent.change(ap, { target: { value: '35786 km' } });
     fireEvent.keyDown(ap, { key: 'Enter' });
     expect(useView.getState().toolDraft!.params).toMatchObject({ altitude: 35_786 });
     expect(within(panel).getByRole('list', { name: 'Draft nodes' }).textContent).toMatch(
-      /Burn · in \d+ min · \d+\.\d m\/s/,
+      /Burn · in \d+ min \d\d s · \d+\.\d m\/s/,
     );
     expect(within(panel).getByText(/Earth orbit, Pe/)).toBeTruthy();
     expect(plan()).toEqual([]);
@@ -114,7 +114,7 @@ describe('the tool panel (S7-22)', () => {
     openTool('Intercept at time');
     const panel = screen.getByRole('region', { name: 'Intercept at time tool' });
     expect((within(panel).getByLabelText('Depart in') as HTMLInputElement).value).not.toBe('');
-    expect((within(panel).getByLabelText('Arrival Pe') as HTMLInputElement).value).toBe('300 km');
+    expect((within(panel).getByLabelText('Arrival Pe') as HTMLInputElement).value).toBe('300.0 km');
     const revs = within(panel).getByLabelText('Revolutions') as HTMLSelectElement;
     // The default flight is short of a full revolution's minimum: only the direct transfer.
     expect([...revs.options].map((o) => o.disabled)).toEqual([false, true, true, true]);

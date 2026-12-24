@@ -68,7 +68,7 @@ describe('Section (S10-27)', () => {
 
   it('shows the PREVIEW chip in its heading', () => {
     render(<Demo previewT={3 * 86_400} />);
-    expect(screen.getByLabelText('Previewed').textContent).toBe('PREVIEW · T+3 d 0 h');
+    expect(screen.getByLabelText('Previewed').textContent).toBe('PREVIEW · T+3 d 00 h');
   });
 
   it('remembers its state across remounts and in the stored settings', async () => {

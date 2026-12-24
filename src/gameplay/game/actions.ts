@@ -257,14 +257,6 @@ export function addNode(
 
 // ---- Burn rules (S11-13, S11-14 in planning/sprint-11.md) -----------------------------------
 
-/** "4 min 10 s", "12 s", "1 h 3 min": how long before the node a burn starts. */
-function formatHalfBurn(s: number): string {
-  if (s < 60 || s >= 3600) return formatCountdown(s);
-  const m = Math.floor(s / 60);
-  const sec = Math.floor(s - m * 60);
-  return sec > 0 ? `${m} min ${sec} s` : `${m} min`;
-}
-
 /** The running burn's node, if the ship is burning. */
 const runningNodeId = (ship: Ship): NodeId | null => ship.burn?.nodeId ?? null;
 
@@ -323,7 +315,7 @@ export function burnRefusal(
     if (w.nodeId === runningNodeId(ship)) continue;
     if (!(w.tEnd > w.tStart)) continue;
     if (w.tStart < now + MIN_NODE_LEAD) {
-      return `The burn would start in the past: it starts ${formatHalfBurn(w.lead)} before the node`;
+      return `The burn would start in the past: it starts ${formatCountdown(w.lead)} before the node`;
     }
     const other = windows.find(
       (o) => o !== w && o.tEnd > o.tStart && o.tStart < w.tEnd && w.tStart < o.tEnd,

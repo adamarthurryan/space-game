@@ -132,7 +132,7 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
     ]);
     runUntilDropped(w);
     expect(w.clock.t).toBe(predicted - 600);
-    expect(w.notifications.map((n) => n.text)).toEqual(['S1: Rendezvous with S2 in 10 min']);
+    expect(w.notifications.map((n) => n.text)).toEqual(['S1: Rendezvous with S2 in 10 min 00 s']);
   });
 
   it('approach and dock alarms fire at the closest approach and the docking', () => {

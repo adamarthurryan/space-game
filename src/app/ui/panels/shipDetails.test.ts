@@ -115,7 +115,7 @@ describe('shipDetails during a burn (S11-25)', () => {
   it('lists the burn at its start and its end, with its node and duration', () => {
     const { w, id } = tli();
     expect(shipDetails(w, id, 0).events.slice(0, 2).map(eventLabel)).toEqual([
-      'Burn start · node 1 · 4 min · 3.14 km/s',
+      expect.stringMatching(/^Burn start · node 1 · 4 min \d\d s · 3\.14 km\/s$/),
       'Burn end · node 1',
     ]);
   });

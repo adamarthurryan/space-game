@@ -180,7 +180,7 @@ async function run(page, check) {
   await sleep(300);
   const chipsAfter = await page.getByLabel('Previewed').count();
   check(
-    chips >= 3 && chipsAfter === 0 && /\d{6} km|AU/.test(apo ?? ''),
+    chips >= 3 && chipsAfter === 0 && /\d{6}\.\d km|AU/.test(apo ?? ''),
     `3. in preview the inspector shows the post-TLI orbit (Ap ${apo}), with ${chips} PREVIEW chips; none after (${chipsAfter}); inspector time ${Math.round(inspT)}`,
   );
 

@@ -312,7 +312,7 @@ describe('Settings: units (S10-22, S10-23)', () => {
     render(<AppShell />);
     act(() => useView.getState().select({ kind: 'body', id: 'mars' }));
     expect(row('Semi-major axis')).toMatch(/^1\.52\d AU$/);
-    expect(row('Radius')).toBe('3390 km');
+    expect(row('Radius')).toBe('3389.5 km');
     act(() => useView.getState().openMenu());
     await user.click(screen.getByRole('button', { name: 'Settings' }));
     const distance = screen.getByRole('group', { name: 'Distance' });
@@ -332,7 +332,7 @@ describe('Settings: units (S10-22, S10-23)', () => {
     await user.keyboard('{Escape}');
     await user.keyboard('{Escape}');
     expect(menu()).toBeNull();
-    expect(row('Semi-major axis')).toMatch(/^2279\d{5} km$/);
+    expect(row('Semi-major axis')).toMatch(/^2279\d{5}\.\d km$/);
     expect(row('Escape speed')).toMatch(/^50\d\d m\/s$/);
     act(() => useSettings.getState().setUnit('distance', 'AU'));
     expect(row('Radius')).toBe('0.00002266 AU');

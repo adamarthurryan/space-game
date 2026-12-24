@@ -16,6 +16,8 @@
   color: inherit;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  /* Right-aligned, as the readouts, so a value's digits don't shift as it changes (S12-10). */
+  text-align: right;
 }
 
 .input:disabled {

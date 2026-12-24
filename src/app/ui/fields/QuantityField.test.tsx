@@ -129,14 +129,14 @@ describe('QuantityField with the unit settings (S10-23, test 18)', () => {
     expect(value()).toBeCloseTo(2 * 149_597_870.7, 3);
     commit('400 km');
     expect(value()).toBe(400);
-    expect(field().value).toBe('400 km');
+    expect(field().value).toBe('400.0 km');
     commit('500');
     expect(value()).toBe(500);
   });
 
   it('follows a change of the setting, and reads back what it shows', () => {
     render(<DistanceHarness initial={6771} />);
-    expect(field().value).toBe('6771 km');
+    expect(field().value).toBe('6771.0 km');
     act(() => useSettings.getState().setUnit('distance', 'AU'));
     expect(field().value).toBe('0.00004526 AU');
     commit(field().value);

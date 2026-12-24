@@ -57,8 +57,8 @@ describe('formatWarp', () => {
 
 describe('formatDistance', () => {
   it('uses km with separators below 1e7 km, AU above', () => {
-    expect(formatDistance(6771.4)).toBe('6771 km');
-    expect(formatDistance(9_999_999)).toBe('9999999 km');
+    expect(formatDistance(6771.4)).toBe('6771.4 km');
+    expect(formatDistance(9_999_999)).toBe('9999999.0 km');
     expect(formatDistance(2.28e8)).toBe('1.524 AU');
     expect(formatDistance(11.08)).toBe('11.1 km');
     expect(formatDistance(Infinity)).toBe('∞');
@@ -67,6 +67,8 @@ describe('formatDistance', () => {
 
 describe('formatSpeed', () => {
   it('uses km/s, or m/s below 1 km/s', () => {
+    expect(formatSpeed(0.9996)).toBe('1.00 km/s');
+    expect(formatSpeed(0.9994)).toBe('999 m/s');
     expect(formatSpeed(7.6712)).toBe('7.67 km/s');
     expect(formatSpeed(0.34)).toBe('340 m/s');
     expect(formatSpeed(1.5)).toBe('1.50 km/s');
@@ -76,11 +78,26 @@ describe('formatSpeed', () => {
 describe('formatDuration', () => {
   it('covers seconds to years', () => {
     expect(formatDuration(42)).toBe('42.0 s');
-    expect(formatDuration(725)).toBe('12 min 5 s');
+    expect(formatDuration(725)).toBe('12 min 05 s');
     expect(formatDuration(86_164.1)).toBe('23 h 56 min');
-    expect(formatDuration(27.32 * 86_400)).toBe('27 d 7 h');
+    expect(formatDuration(27.32 * 86_400)).toBe('27 d 07 h');
     expect(formatDuration(1.881 * 365.25 * 86_400)).toBe('1.881 yr');
     expect(formatDuration(-90)).toBe('−1 min 30 s');
+  });
+
+  it('pads the lower unit to two digits (S12-12)', () => {
+    expect(formatDuration(123)).toBe('2 min 03 s');
+    expect(formatDuration(4 * 3600 + 7 * 60)).toBe('4 h 07 min');
+    expect(formatDuration(3 * 86_400 + 5 * 3600)).toBe('3 d 05 h');
+    expect(formatDuration(60)).toBe('1 min 00 s');
+    expect(formatDuration(3600)).toBe('1 h 00 min');
+    expect(formatDuration(86_400)).toBe('1 d 00 h');
+  });
+
+  it('never shows 60.0 s (S12-11)', () => {
+    expect(formatDuration(59.94)).toBe('59.9 s');
+    expect(formatDuration(59.96)).toBe('1 min 00 s');
+    expect(formatDuration(-59.96)).toBe('−1 min 00 s');
   });
 });
 
@@ -99,11 +116,15 @@ describe('formatAngle and formatMass', () => {
 });
 
 describe('formatCountdown', () => {
-  it('shows the two leading units', () => {
+  it('shows the two leading units, the lower one padded (S12-12)', () => {
     expect(formatCountdown(42.7)).toBe('42 s');
-    expect(formatCountdown(41 * 60 + 30)).toBe('41 min');
+    expect(formatCountdown(41 * 60 + 30)).toBe('41 min 30 s');
+    expect(formatCountdown(123)).toBe('2 min 03 s');
+    expect(formatCountdown(60)).toBe('1 min 00 s');
     expect(formatCountdown(5 * 3600 + 12 * 60)).toBe('5 h 12 min');
+    expect(formatCountdown(4 * 3600 + 7 * 60 + 59)).toBe('4 h 07 min');
     expect(formatCountdown(2 * 86_400 + 22 * 3600 + 5)).toBe('2 d 22 h');
+    expect(formatCountdown(3 * 86_400 + 5 * 3600)).toBe('3 d 05 h');
     expect(formatCountdown(2 * 365.25 * 86_400)).toBe('2.000 yr');
     expect(formatCountdown(-5)).toBe('0 s');
   });
@@ -152,7 +173,7 @@ describe('unit settings (S10-22, S10-23, test 17)', () => {
 
   it('fixes distances to km or AU', () => {
     const km = units({ distance: 'km' });
-    expect(formatDistance(2.28e8, km)).toBe('228000000 km');
+    expect(formatDistance(2.28e8, km)).toBe('228000000.0 km');
     expect(formatDistance(11.08, km)).toBe('11.1 km');
     const au = units({ distance: 'AU' });
     expect(formatDistance(2.28e8, au)).toBe('1.524 AU');
@@ -168,7 +189,7 @@ describe('unit settings (S10-22, S10-23, test 17)', () => {
     expect(formatSpeed(0.34, mps)).toBe('340 m/s');
     expect(formatDv(3.1305, mps)).toBe('3130.5 m/s');
     const kmps = units({ speed: 'km/s' });
-    expect(formatSpeed(7.6712, kmps)).toBe('7.67 km/s');
+    expect(formatSpeed(7.6712, kmps)).toBe('7.671 km/s');
     expect(formatSpeed(0.34, kmps)).toBe('0.340 km/s');
     expect(formatDv(3.1305, kmps)).toBe('3.1305 km/s');
     expect(formatDv(-0.012, kmps)).toBe('−0.0120 km/s');
@@ -177,11 +198,11 @@ describe('unit settings (S10-22, S10-23, test 17)', () => {
 
   it('formats ship masses: t from 10 t with auto, or fixed to kg or t', () => {
     expect(formatShipMass(1_320_500)).toBe('1320.5 t');
-    expect(formatShipMass(10_000)).toBe('10 t');
+    expect(formatShipMass(10_000)).toBe('10.0 t');
     expect(formatShipMass(5_400)).toBe('5400 kg');
     expect(formatShipMass(1_320_500, units({ mass: 'kg' }))).toBe('1320500 kg');
-    expect(formatShipMass(250, units({ mass: 't' }))).toBe('0.25 t');
-    expect(formatShipMass(1_320_500, units({ mass: 't' }))).toBe('1320.5 t');
+    expect(formatShipMass(250, units({ mass: 't' }))).toBe('0.250 t');
+    expect(formatShipMass(1_320_500, units({ mass: 't' }))).toBe('1320.500 t');
   });
 
   it('keeps close-range readouts in m and m/s', () => {
@@ -196,5 +217,78 @@ describe('unit settings (S10-22, S10-23, test 17)', () => {
 
   it('leaves body masses alone', () => {
     expect(formatMass(5.9722e24)).toBe('5.972 × 10²⁴ kg');
+  });
+});
+
+/** Every pair of values either side of a threshold, and the threshold itself. */
+const around = (edge: number, step: number) => [
+  edge - 10 * step,
+  edge - step,
+  edge - step / 2,
+  edge - step / 10,
+  edge,
+  edge + step / 10,
+  edge + step,
+];
+
+/** The count of decimals in a formatted number. */
+const decimals = (text: string) => /\.(\d+)/.exec(text)?.[1]?.length ?? 0;
+
+describe('fixed decimals at band edges (S12-11)', () => {
+  const units = (p: Partial<UnitPrefs>): UnitPrefs => ({ ...AUTO_UNITS, ...p });
+
+  it('prints km with one decimal at any size, whole numbers included', () => {
+    expect(formatDistance(412)).toBe('412.0 km');
+    expect(formatDistance(412.3)).toBe('412.3 km');
+    expect(formatDistance(99.95)).toBe('100.0 km');
+    expect(formatDistance(99.94)).toBe('99.9 km');
+    expect(formatDistance(100.04)).toBe('100.0 km');
+    expect(formatDistance(-3)).toBe('-3.0 km');
+  });
+
+  it('switches km to AU where the shown km reaches 1e7', () => {
+    expect(formatDistance(9_999_999.94)).toBe('9999999.9 km');
+    expect(formatDistance(9_999_999.96)).toBe('0.067 AU');
+    expect(formatDistance(1e7)).toBe('0.067 AU');
+  });
+
+  it('keeps one unit and one count of decimals per band, auto and fixed', () => {
+    const cases: [(x: number) => string, number, number][] = [
+      [(x) => formatDistance(x), 1e7, 0.05],
+      [(x) => formatDistance(x, units({ distance: 'km' })), 100, 0.05],
+      [(x) => formatSpeed(x), 1, 0.0005],
+      [(x) => formatSpeed(x, units({ speed: 'km/s' })), 1, 0.0005],
+      [(x) => formatSpeed(x, units({ speed: 'm/s' })), 1, 0.0005],
+      [(x) => formatShipMass(x), 10_000, 0.5],
+      [(x) => formatShipMass(x, units({ mass: 't' })), 10_000, 0.5],
+      [(x) => formatCloseDistance(x), 1, 0.00005],
+      [(x) => formatCloseSpeed(x, units({ speed: 'km/s' })), 0.001, 0.000005],
+    ];
+    for (const [format, edge, step] of cases) {
+      const shown = around(edge, step).map(format);
+      // Each shown number has the decimals of its unit: one count per unit.
+      const perUnit = new Map<string, Set<number>>();
+      for (const text of shown) {
+        const unit = text.split(' ').slice(1).join(' ');
+        const set = perUnit.get(unit) ?? new Set<number>();
+        set.add(decimals(text));
+        perUnit.set(unit, set);
+      }
+      for (const [unit, set] of perUnit) expect([unit, set.size]).toEqual([unit, 1]);
+    }
+  });
+
+  it("never shows the next band's first value in the band below", () => {
+    // Close-range speeds switch from 0.01 m/s to plan Δv's 0.1 m/s at 1 km/s (decision 60).
+    expect(formatCloseSpeed(0.9999999)).toBe('1000.0 m/s');
+    expect(formatCloseSpeed(0.999994)).toBe('999.99 m/s');
+    expect(formatSpeed(0.99951)).toBe('1.00 km/s');
+    expect(formatShipMass(9_999.6)).toBe('10.0 t');
+    expect(formatShipMass(9_999.4)).toBe('9999 kg');
+    expect(formatCloseDistance(0.99996)).toBe('1.0 km');
+    expect(formatCloseDistance(0.99994)).toBe('999.9 m');
+    expect(formatCloseSpeed(0.0009999)).toBe('1.00 m/s');
+    expect(formatCloseSpeed(0.0009999, units({ speed: 'km/s' }))).toBe('0.0010 km/s');
+    expect(formatDistance(1.5e6 - 1, units({ distance: 'AU' }))).toBe('0.010 AU');
   });
 });

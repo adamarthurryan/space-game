@@ -167,8 +167,8 @@ describe('BurnSection (S11-25)', () => {
     const tStart = burnStartOf(shipId, nodeId);
     render(<Inspector />);
     expect(row('Burn start')).toMatch(/^in 5\d min \d+ s$/);
-    expect(row('Burn end')).toBe('in 1 h 1 min');
-    expect(row('Duration')).toMatch(/^4 min \d+ s$/);
+    expect(row('Burn end')).toBe('in 1 h 01 min');
+    expect(row('Duration')).toMatch(/^4 min \d\d s$/);
     expect(tStart).toBeLessThan(SMOKE_TLI.dt);
     expect(within(burn()).queryByLabelText('Burn progress')).toBeNull();
     expect(within(burn()).queryByRole('button', { name: 'Stop burn' })).toBeNull();

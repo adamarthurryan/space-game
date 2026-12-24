@@ -166,7 +166,7 @@ describe('the strip menu (S8b-14)', () => {
     const t = now + 2 * 86400 + 3600;
     const xs = items({ kind: 'strip-time', t });
     expect(xs).toHaveLength(1);
-    expect(xs[0]!.label).toMatch(/^Warp to \d{4}-\d\d-\d\d \d\d:\d\d \(T\+2 d 1 h\)$/);
+    expect(xs[0]!.label).toMatch(/^Warp to \d{4}-\d\d-\d\d \d\d:\d\d \(T\+2 d 01 h\)$/);
     expect(xs[0]!.disabled).toBeUndefined();
     xs[0]!.run!();
     expect(useWorld.getState().world.clock.warpTo).toMatchObject({ t, kind: 'time' });

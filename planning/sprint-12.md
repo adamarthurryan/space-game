@@ -4,7 +4,7 @@ Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** in progress (step 2 of 7).
+**Status:** in progress (step 3 of 7).
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
@@ -292,3 +292,21 @@ Built F-002, F-003, F-104, F-105, F-107, F-109, F-110, F-111, F-112 and F-001's 
 | S12-31 | Delete node refusals | Disabled for a non-active ship's node ("Fly this ship to edit its plan (A)", as the node editor) and for a running burn's node ("The burn is running: Stop burn ends it"). `deleteNode` itself stops a running burn (S11-14), so two items doing the same would be confusing; the Del key keeps that rule. |
 | S12-32 | Running rendezvous | `upcomingEvents` does drop a running rendezvous, but adding it there broke the reload test: a running rendezvous's start depends on when the proximity search ran (a reload finds it from the reload's time), and the upcoming events must be identical after a reload (they also drive alarms and the next event). So `upcomingEvents` is unchanged, and a new `runningRendezvous(world, shipId)` in `model/sim/upcoming.ts` lists rendezvous with `tStart ≤ now < tEnd` for the strip only. `stripGlyphs` lays one out from x = 0 with no start bookend; its tooltip reads "ends in …". |
 | S12-33 | F-001 answer | The flip is real. Two circular Earth orbits at 7000 km, the chaser 1 km behind with a 0.1 m/s radial nudge, sampled 200 times an orbit for four orbits: the range rate changes sign exactly twice an orbit (one oscillation per orbit), and closing / separating follows it. No noise, so no change to `rangeDirection`. Note: at docking distance the inertial relative speed is mostly the orbit's turning (n × 1 km ≈ 1.1 m/s), so the 5% band hides about a fifth of each orbit around the turns (the test allows under a quarter, in one stretch per turn). |
+
+### Step 2: numbers
+
+Built F-101 and F-102 (S12-10 to S12-12), format tests first: padded durations and countdowns, each band edge in each unit setting giving one unit and one count of decimals, and a value just under a threshold never showing the next band's first value. About 20 test files and two smoke checks (`fleets.mjs`'s alarm text, `planning.mjs`'s apoapsis) moved with the new strings.
+
+| Item | What was built |
+| ---- | -------------- |
+| S12-10 | The readouts were already monospaced, tabular and right-aligned (`Rows`, the Plan and inspector lists, the strip's and top bar's dates). Only the fields were left: `QuantityField`'s input (node editor, tools) is now right-aligned. |
+| S12-11 | `ui/format.ts`: see S12-34. Band thresholds (km → AU, m/s → km/s, kg → t, m → km, close m/s → plan Δv, 60 s → 1 min) are checked against the value as rounded for display (`shown()`), so `99.95 km` is `100.0 km`, `999.6 m/s` is `1.00 km/s`, `9999.6 kg` is `10.0 t`, `59.96 s` is `1 min 00 s`. |
+| S12-12 | `formatCountdown` (in `foundation/math/time.ts`) and `formatDuration` pad the lower unit: `2 min 03 s`, `4 h 07 min`, `3 d 05 h`; seconds keep a decimal below a minute in durations only (`42.0 s`; a countdown stays `42 s`). See S12-36. |
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-34 | Fixed decimals | km always has one decimal, at any size (`412.0 km`, `6771.4 km`, `9999999.0 km`): the old whole-km band from 100 km was the F-101 jump (a periapsis going from `105 km` to `99.8 km`). A unit fixed in the settings prints the precision of the auto band below it: km/s with three decimals (`7.671 km/s`, whole m/s), t with three (`1320.500 t`, whole kg); auto t has one (`10.0 t`, no trimmed zeros). **Deviation:** AU fixed keeps 4 significant figures below 0.01 AU (`0.00004526 AU`), since three decimals would show `0.000 AU` for anything near a planet; its decade is chosen from the rounded value, so edges are clean. |
+| S12-35 | Relative speed | The Target section's relative speed uses the close-range formatter (two decimals of m/s) up to 1 km/s, not only below 1 m/s, so docking speeds don't jump from `0.98 m/s` to `1 m/s` (`relativeSpeedText` in `panels/targetDetails.ts`). km/s from there; with km/s set, m/s below 1 m/s only (S10-23). Close-range speeds still change from 0.01 to 0.1 m/s at 1 km/s, where they hand over to plan Δv (decision 60); the edge is clean. |
+| S12-36 | Countdowns under an hour | `formatCountdown` showed whole minutes only under an hour (`41 min`); padded, it gives `41 min 30 s`, as the plan's `2 min 03 s` example. So alarm notifications, strip tooltips, "in …" rows and a burn's duration in event labels (`4 min 10 s`) now show seconds there. `gameplay/game/actions.ts`'s own `formatHalfBurn`, which existed to add those seconds, is gone: the refusal uses `formatCountdown`. |
+
+Docs (`docs/interface.md`'s formatting examples) are left for step 7.
