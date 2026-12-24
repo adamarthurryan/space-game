@@ -4,11 +4,11 @@ Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** planned, not started.
+**Status:** in progress (step 1 of 7).
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
-**Out of scope:** new game systems; anything from [gameplay-ideas.md](notes/gameplay-ideas.md); the feature ideas F-006, F-012, F-103 and F-105 (deferred, see the triage); markers drawn in front of planets (F-106's third option, not chosen).
+**Out of scope:** new game systems; anything from [gameplay-ideas.md](notes/gameplay-ideas.md); the feature ideas F-006, F-012 and F-103 (deferred, see the triage); markers drawn in front of planets (F-106's third option, not chosen).
 
 ## Questions settled before the sprint
 
@@ -18,7 +18,7 @@ The user's answers, asked before the plan was written:
 2. **F-007: declined** (S12-20). A click on an empty part of the strip during a preview keeps moving the kept preview there (S6-30). Esc and Now end a preview.
 3. **F-106: ships beat bodies, and clicking a ship's path selects it** (S12-14, S12-15). Not chosen: drawing markers in front of planets.
 4. **Tabs on select** (S12-4): selecting an object does not switch tabs; confirmed after the plan was written.
-5. **Feature ideas** (F-006 log/linear strip, F-012 small-body shapes, F-103 porkchop inset, F-105 fullscreen): the question was skipped, so all four follow the triage rule and go to `later`. Any of them can be pulled in before the build starts; each is sized below.
+5. **Feature ideas** (F-006 log/linear strip, F-012 small-body shapes, F-103 porkchop inset, F-105 fullscreen): the question was skipped, so they followed the triage rule and went to `later`; the user then pulled **F-105 fullscreen** into the sprint (S12-29).
 
 ## Triage
 
@@ -42,7 +42,7 @@ Every item captured so far (sessions 0 of 2026-12-01; the session 1 template is 
 | F-102 | inspector | polish   | 3   | S    | 12       | `formatCountdown` / `formatDuration` don't pad minutes and seconds. |
 | F-103 | porkchop  | idea     | 3   | M    | later    | Zoom inset. Not chosen for this sprint. |
 | F-104 | map       | friction | 3   | S    | 12       | `ui/map/frameOptions.ts` lists the focus chain and the selection's body only. |
-| F-105 | ui        | idea     | 4   | S    | later    | Fullscreen button and key. Small; easy to pull in. |
+| F-105 | ui        | idea     | 4   | S    | 12       | Fullscreen button and key; pulled in by the user (S12-29). |
 | F-106 | map       | friction | 2   | M    | 12       | `render/picking.ts` drops ship markers that `occludedAt` says are behind a body, so a click there selects the body. Path picking (`render/pathPicking.ts`) covers the active ship's path only. |
 | F-107 | alarms    | clarity  | 3   | S    | 12       | `ui/alarms/AlarmForm.tsx` labels the plan-item trigger "This node". |
 | F-108 | map       | friction | 3   | S    | 12       | `render/input/pointerInput.ts`'s `contextmenu` handler checks objects and trajectory markers, not the ghost. |
@@ -104,6 +104,7 @@ Every item captured so far (sessions 0 of 2026-12-01; the session 1 template is 
 | S12-25 | No browser menu | `AppShell` prevents `contextmenu` on the app root, except in text inputs and textareas (so copy and paste still work). |
 | S12-26 | Delete node | A node's menu (glyph and Plan list) adds **Delete node** (Del) and, for a running burn, **Stop burn**, through the existing actions and their rules (a running burn's node can't be edited, S11). |
 | S12-27 | Rendezvous bookends | The rendezvous bar gets ⊂ and ⊃ bookends at its start and end, like a burn's ▸ ◂ (S11-24), falling back to the single ⊂⊃ glyph when too narrow. |
+| S12-29 | Fullscreen (F-105) | A **⛶** button at the right of the top bar and the key **Z** toggle fullscreen on the document (`requestFullscreen` / `exitFullscreen`), listed in the shortcuts sheet. The button's state follows `fullscreenchange` (`aria-pressed`, title "Full screen (Z)" / "Leave full screen (Z)"), so the browser's own Esc or F11 keep it right. Where the Fullscreen API is missing or refused, the button is disabled with the reason as its title. The first Esc in fullscreen is the browser's (it leaves fullscreen); the game menu opens on the next. |
 | S12-28 | Running rendezvous | A rendezvous with `t ≤ now < tEnd` is laid out from now: `stripLayout` keeps an event whose `tEnd > now` and draws its bar from x = 0 with no start bookend. `upcomingEvents` keeps the running rendezvous until its end (check `stackRendezvous` and fix there if it drops it). |
 
 ## Interfaces between the areas
@@ -199,12 +200,13 @@ Signatures unchanged; outputs change, so snapshot-like assertions in tests move 
 | `app/ui/timeline/stripLayout.ts`, `TimelineStrip.tsx` | Running rendezvous, bookends (S12-27, S12-28). |
 | `model/sim/upcoming.ts` | Only if it drops a running rendezvous (S12-28). |
 | `app/ui/alarms/AlarmForm.tsx`, `alarmText.ts` | Node wording (S12-24). |
-| `app/ui/keymap.ts` | V. |
+| `app/ui/keymap.ts` | V, Z. |
+| `app/ui/layout/TopBar.tsx`, `FullscreenButton.tsx` (new), `app/ui/useFullscreen.ts` (new) | Fullscreen (S12-29). |
 | `app/ui/panels/targetDetails.test.ts` | The F-001 orbit test (S12-21). |
 | `test/smoke/sidebar.mjs` (new) | The tabs and sticky titles in the browser. |
 | `test/smoke/map.mjs`, `timeline` checks, `burns.mjs` | Picking, ghost menu, rendezvous bar, steady dashes (screenshot pair). |
 | `docs/interface.md` | Inspector panel (tabs, sticky titles), Timeline (rendezvous bookends), Alarms wording, context menus. |
-| `docs/decisions.md` | S12-1 to S12-28 logged from 528. |
+| `docs/decisions.md` | S12-1 to S12-29 logged from 528. |
 | `src/app/ui/CLAUDE.md` | Mention the tabs and `stuck.ts`. |
 | `planning/notes/playtest-feedback.md` | The triage table filled in from this plan. |
 
@@ -237,11 +239,12 @@ Signatures unchanged; outputs change, so snapshot-like assertions in tests move 
 6. The ★ button selects the active ship; Frame ▾ offers the target body.
 7. Plan ▾ and context menus always fit on screen; the strip never changes width during warp-to; a rendezvous bar is bookended and stays until the rendezvous ends.
 8. The alarm form names the node it's for.
-9. `npm test`, `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` pass; `npm run perf` and `npm run smoke:perf` show no frame-time regression from `pathScreen` and path picking (within 5% of `planning/notes/performance.md`).
+9. ⛶ and Z enter and leave fullscreen, and the button follows the browser's own exit.
+10. `npm test`, `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` pass; `npm run perf` and `npm run smoke:perf` show no frame-time regression from `pathScreen` and path picking (within 5% of `planning/notes/performance.md`).
 
 ## Suggested order of work
 
-1. **Small fixes** (an afternoon): F-002, F-003, F-104, F-107, F-109, F-110, F-111, F-112, F-001's test. Each is independent.
+1. **Small fixes** (an afternoon): F-002, F-003, F-104, F-105, F-107, F-109, F-110, F-111, F-112, F-001's test. Each is independent.
 2. **Numbers:** F-101, F-102 (format tests first; many test expectations move).
 3. **Map visuals:** F-004 then F-005 (diagnose F-005 first, S12-17).
 4. **Picking and menus:** F-106 (`pathScreen`, `pickPath`), F-108 (ghost menu), F-011 (`Popover` fit).
@@ -259,5 +262,9 @@ Signatures unchanged; outputs change, so snapshot-like assertions in tests move 
 ## Open questions
 
 1. **S12-4, auto-switching:** settled by the user after the plan was written: keep S12-4 as written (selecting never switches tabs by itself).
-2. **F-105 fullscreen** is size S and could ride along with step 1 if wanted.
+2. **F-105 fullscreen:** pulled into the sprint by the user (S12-29).
 3. **More play-test sessions:** the session 1 template is empty. If sessions are added before the build, their items are triaged into this plan with the same rule.
+
+## Implementation notes
+
+One subsection per step, written as each step is built: what was built, decisions taken during the build (S12-30 onward), and deviations from the plan.
