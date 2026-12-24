@@ -11,7 +11,7 @@ import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
-// src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
+// src/generation/scenarios/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
 const TLI = { dt: 3600, dv: 3.141397 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -107,7 +107,7 @@ async function run(page, check) {
   await freeze(page, true); // the set-up happens at a fixed time
   // The presets, for the store helper above.
   await page.evaluate(async () => {
-    const m = await import('/src/gen/sandboxShips.ts');
+    const m = await import('/src/generation/scenarios/sandboxShips.ts');
     window.__spaceGame.presetOrbit = m.presetOrbit;
   });
   await store(page, (g) => g.world.getState().setDropOn('all', false));

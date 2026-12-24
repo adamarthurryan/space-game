@@ -1,0 +1,11 @@
+# store/
+
+Joins the model to the presentation. The lowest layer that may use a framework.
+
+- `useWorld.ts`: owns the `World` and a version counter, and wraps every action of `game/actions.ts`. `useSimTime` gives panels the time at 10 Hz.
+- `useView.ts`: view state (selection, focus, active ship, preview, open screens). It isn't saved, except for the hint in `viewHint.ts`.
+- `mapFilters.ts` (`visibleSet`, shared by the map and the lists), `toolDraft.ts` (the open planning tool), `settings.ts` (localStorage).
+- `saves.ts` and `saveDb.ts`: saves in IndexedDB. Failures are results, never throws into the frame loop.
+- `jobs.ts`, `jobTable.ts`, `jobWorker.ts`: heavy pure computations in a Web Worker.
+
+Tests: `npx vitest run src/app/store`. Background: "Threads" and "State management and persistence" in docs/architecture.md.

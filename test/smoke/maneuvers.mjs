@@ -11,7 +11,7 @@ import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI typed in (S4-19): seconds after the spawn, and prograde km/s. Keep in step with
-// SMOKE_TLI in src/gen/lunarMission.ts; gen/lunarMission.test.ts checks this file has them.
+// SMOKE_TLI in src/generation/scenarios/lunarMission.ts; scenarios/lunarMission.test.ts checks this file has them.
 const TLI = { dt: 3600, dv: 3.141397 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

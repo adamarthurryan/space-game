@@ -58,8 +58,8 @@ interface PlannedNode { t: number; dv: LocalDv; label: string } // no ID
 
 ## Tests
 
-- Analytic checks on the circular coplanar system (`sim/testSystem.ts` `circularSystem`): LEO → GEO against the Hohmann Δvs, `2v·sin(Δi/2)` plane changes, the Hohmann phase and ejection.
-- The real system in `game/` (planning tests may not import `gen/`): `hohmann.mars.test.ts` (the January 2031 window), `planning.done.test.ts` (tool nodes edited, snapped, alarmed and flown to the predicted orbit), `lambert.mars.test.ts` (the porkchop's windows against the published oppositions, and an applied cell meeting Mars) and `transfers.done.test.ts` (sprint 8's tools flown through).
+- Analytic checks on the circular coplanar system (`system/testSystem.ts` `circularSystem`): LEO → GEO against the Hohmann Δvs, `2v·sin(Δi/2)` plane changes, the Hohmann phase and ejection.
+- The real system in `game/` (written before `planning/` could import `scenarios/`): `hohmann.mars.test.ts` (the January 2031 window), `planning.done.test.ts` (tool nodes edited, snapped, alarmed and flown to the predicted orbit), `lambert.mars.test.ts` (the porkchop's windows against the published oppositions, and an applied cell meeting Mars) and `transfers.done.test.ts` (sprint 8's tools flown through).
 - `rendezvous.test.ts` (plan tests 16–19) builds passing ships by propagating an offset state back from the approach time, on the circular system plus a 5 km minor body; Intercept target is checked against a 400 × 300 brute-force grid with the same clearance mask.
 - `porkchop.test.ts` checks that the grid is the same however it is chunked, and matches a direct Lambert solve per cell.
 - `finite.test.ts` (sprint 11): a 30-minute Heavy Tanker burn from a tool meets the tool's goal within its tolerance; a tool's node is an ordinary node afterwards; a correction the ship can't pay for, or can't reach, refuses with the reason. `game/finiteBurns.done.test.ts` applies every kind of tool to the tanker on the real system and flies the lunar mission. `testKit.ts` `applyResult` corrects and adds a result's nodes, and `planningWorld` takes a design.

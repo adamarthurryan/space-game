@@ -10,20 +10,21 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 |---|---|---|
 | `math/` | [math.md](math.md) | Float64 vectors, units, calendar and sim time, root finding, seeded RNG, priority queue |
 | `orbital/` | [orbital.md](orbital.md) | Pure orbital mechanics: elements, Kepler, propagation, frames, SOI, passages, Lambert, closest approaches, the burn integrator |
-| `sim/` | [sim.md](sim.md) | The world: body tree, ships, stacks, maneuver nodes and their finite burns, patched-conic trajectories with thrust segments, clock, events, alarms, proximity and docking |
+| `system/` | [system.md](system.md) | The solar system model: the body tree, orbits on rails, frames, SOIs |
+| `sim/` | [sim.md](sim.md) | The world: ships, stacks, maneuver nodes and their finite burns, patched-conic trajectories with thrust segments, clock, events, alarms, proximity and docking |
+| `scenarios/` | [scenarios.md](scenarios.md) | The real solar system from JPL data with 500 SBDB asteroids, the sandbox and stress scenarios, spawn presets |
 | `planning/` | [planning.md](planning.md) | The maneuver planning tools: pure functions from the world to nodes, corrected for finite burns |
-| `gen/` | [gen.md](gen.md) | The real solar system from JPL data with 500 SBDB asteroids, the sandbox and stress scenarios, spawn presets |
 | `game/` | [game.md](game.md) | Player actions and their rules, and the save format |
 | `store/` | [store.md](store.md) | The zustand stores: the world and its version, view state, saves and settings; the job worker |
 | `render/` | [render.md](render.md) | The three.js map: frame stages, layers, camera, picking, overlays |
 | `ui/` | [ui.md](ui.md) | The React panels: shell, sidebar, inspectors, toolbar, timeline, the game menu, the keymap |
 | `content/` | [content.md](content.md) | Game data as typed TypeScript, importable from any layer |
 
-`knowledge/` and `economy/` are in the lint's layer list but have no code yet.
+They are grouped into `foundation/`, `model/`, `generation/`, `gameplay/` and `app/`: see "Layered structure" in [architecture.md](../architecture.md). `knowledge/`, `economy/`, `systems/` (the system generator) and `routes/` are in the lint's layer list but have no code yet.
 
 ## Rules that hold across layers
 
-- **Below `store/`, code is pure and deterministic.** No React, three.js or zustand, and no `Math.random`, `Date` or `performance.now` (use `math/rng.ts` and the sim clock). The lint enforces both. `test/lint/layers.test.ts` proves that the rules fire.
+- **Below `app/`, code is pure and deterministic.** No React, three.js or zustand, and no `Math.random`, `Date` or `performance.now` (use `math/rng.ts` and the sim clock). The lint enforces both. `test/lint/layers.test.ts` proves that the rules fire.
 - **The world is plain data.** Everything in `World` except `world.derived` survives a JSON round trip, and `derived` is rebuildable from the rest. A save is that data (`game/save.ts`); changing its shape means bumping `SAVE_VERSION` (the schema test says so).
 - **Internal units are km, s, kg, km/s and radians** everywhere below `ui/`. Content files use kg, m³, N and s. Display formatting is in `ui/format.ts`, in the units the player chose (`store/settings.ts`, through `useFormat()`).
 - **Every player action goes through `game/actions.ts`**, called through `store/useWorld.ts`'s wrappers.

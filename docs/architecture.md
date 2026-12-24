@@ -5,39 +5,46 @@ This document covers how the game is built. What the game does is in [features.m
 ## Technical constraints
 
 - Purely client-side, browser-based. TypeScript, plain three.js for the map, React for the UI panels. Desktop browsers, with mouse and keyboard. React Three Fiber (R3F) hosted the map up to milestone 1 sprint 2 and was replaced with plain three.js at the start of sprint 3 (decision 90).
-- **The simulation is independent of rendering.** Everything below `store/` is plain TypeScript with no React or Three.js, and can be unit-tested headlessly.
+- **The simulation is independent of rendering.** Everything below `app/` is plain TypeScript with no React or Three.js, and can be unit-tested headlessly.
 - **World state is plain data:** objects, arrays and typed arrays keyed by ID, with no class instances and no functions. Sim code is functions over that data. This makes saves a straight serialisation, and keeps the option of moving the sim into a Web Worker later (see [Threads](#threads)).
 - **Reproducibility:** generation is seeded, so the same seed and generator version give the same system. Sim code uses no `Math.random` and no wall-clock time, so a world loaded from a save recomputes the same trajectories and event times on the same browser engine. Input replay is not a goal: saves store full world snapshots.
 - **Scale:** the late game has hundreds of bodies, tens to hundreds of ships, and dozens of stations, at time warps up to ×10⁷. Anything that runs per object per frame must be cheap.
 
 ## Layered structure
 
+The layers are in five groups, one folder each in `src/`. Lowest first:
+
 ```
-┌──────────────────────────────────────────────────────────────┐
-│ ui/         React DOM: panels, inspectors, timeline, screens  │
-│ render/     three.js: bodies, orbits, trajectories, overlays  │
-├──────────────────────────────────────────────────────────────┤
-│ store/      View state (zustand), world access, job worker    │
-├──────────────────────────────────────────────────────────────┤
-│ game/       Player actions & their rules, scenario,           │
-│             progression & unlocks, win/lose                   │
-│ gen/        Seeded system & scenario generation               │
-├──────────────────────────────────────────────────────────────┤
-│ economy/    Stockpiles, facilities, production, construction, │
-│             crew, ecosystem & population, logistics routes    │
-│ knowledge/  Survey: detection, orbit determination, assays    │
-├──────────────────────────────────────────────────────────────┤
-│ planning/   Maneuver planning tools (impulsive & low-thrust)  │
-│ sim/        Clock, event queue, bodies, ships, stations,      │
-│             trajectories, nodes, thrust arcs, environment     │
-│ orbital/    Pure math: Kepler, SOI, Lambert, integrators      │
-│ math/       Vec3 (float64), units, root finding, PRNG         │
-└──────────────────────────────────────────────────────────────┘
-  content/    Game data as typed TypeScript: module types, resources,
-              recipes, structures. Importable from any layer.
+src/
+  foundation/   No game state: pure tools and data
+    math/         Vec3 (float64), units, root finding, PRNG
+    orbital/      Pure math: Kepler, SOI, Lambert, integrators
+    content/      Game data as typed TypeScript: module types, resources, recipes, structures.
+                  Imports nothing; importable from any layer
+  model/        The state of the game, and how it advances
+    system/       The solar system: star, bodies, orbits, spin; later composition, geology, belts, sites
+    sim/          Clock, event queue, ships, stations, trajectories, nodes, thrust arcs, environment
+    knowledge/ *  Survey: detection, orbit determination, assays
+    economy/ *    Stockpiles, facilities, production, construction, crew, ecosystem & population
+  generation/   What builds a starting state
+    systems/ *    The procedural system generator: seed and parameters in, a `system/` model out
+    scenarios/    Starting worlds: the sandbox (on the real solar system), the stress scene, ships
+  gameplay/     What the player does to the model
+    planning/     Maneuver planning tools (impulsive & low-thrust)
+    routes/ *     Logistics routes: route scripts, run with the planning tools
+    game/         Player actions & their rules, saves, progression & unlocks, win/lose
+  app/          The browser
+    store/        View state (zustand), world access, job worker
+    render/       three.js: bodies, orbits, trajectories, overlays
+    ui/           React DOM: panels, inspectors, timeline, screens
+
+  * planned, no code yet
 ```
 
-- **Dependency rule:** each layer imports only from layers below it, plus `content/`. Everything except `ui/`, `render/` and `store/` must not import React or Three.js. ESLint import rules enforce this.
+- **Dependency rule:** each layer imports only from the layers before it in this list, plus `content/`, so a group never imports a later group. Nothing outside `app/` may import React or Three.js. ESLint import rules enforce this (`eslint.config.js`).
+- **The solar system and the game state are separate** (decision 524). `system/` holds what is true about the place, as generated. It never changes during play. `sim/`, `knowledge/` and `economy/` hold what changes, keyed by body ID: a body's geology says what deposits it started with, and the economy records what has been mined.
+- **The system generator works without a game** (decision 525). `systems/` may import only `math/`, `orbital/`, `content/` and `system/`: no ships, clock or world, so many systems can be generated, rated and offered before a run starts. Its working bodies, which evolve through the stages of a system's history, are private types; its last step converts them to the `system/` model.
+- **The real solar system is a placeholder for play testing** (decision 526). It is scenario data in `scenarios/`, and nothing in `system/` or `systems/` is designed around it.
 - **Rules that span layers live in `game/actions.ts`.** Every player action (`addNode`, `runTool`, `setAlarm`, `assignRoute`, `queueConstruction`, …) goes through it. It checks the rules that need knowledge of higher layers (for example, a transfer target's orbit must be known well enough), then calls into `planning/`, `sim/` or `economy/`. Lower layers never check those rules themselves.
 - **Content as data:** ship module types and other game content are typed data files, separate from code that uses them (see [Content files](#content-files)).
 
@@ -45,41 +52,49 @@ Source layout:
 
 ```
 src/
-  math/       vec3.ts, units.ts, roots.ts, rng.ts, pqueue.ts
-  orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
-              approach.ts, integrate.ts
-  sim/        clock.ts, events.ts, body.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
-              trajectory.ts, burn.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, stack.ts, alarms.ts,
-              environment/ (radiation.ts, solar.ts), world.ts
-  planning/   types.ts, path.ts, context.ts, burn.ts, basic.ts, plane.ts, hohmann.ts, transfer.ts,
-              ejection.ts, aim.ts, lambertTransfer.ts, biElliptic.ts, porkchop.ts, tools.ts,
-              rendezvous.ts, finite.ts, lowThrust.ts
-  knowledge/  detection.ts, orbitDetermination.ts, assay.ts, display.ts
-  economy/    stockpile.ts, facility.ts, rates.ts, construction.ts, crew.ts, routes.ts
-  game/       actions.ts, save.ts (and saveKit.ts, test support), progression.ts, scenario.ts, rules.ts
-  gen/        realSystem.ts, fictionalSystem.ts, composition.ts, scenario.ts, stressScenario.ts,
-              sandboxShips.ts, data/ (JPL tables, SBDB asteroids)
-  content/    types.ts, registry.ts, resources.ts, designs.ts, recipes.ts, structures.ts,
-              modules/ (one file per module type)
-  store/      useWorld.ts, useView.ts, viewHint.ts, mapFilters.ts, shown.ts, toolDraft.ts, orbitKeys.ts, jobs.ts,
-              jobProtocol.ts, jobTable.ts, jobWorker.ts, porkchop.ts, saveDb.ts, saves.ts, settings.ts
-  render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
-              precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts, thrustRibbon.ts, burnTicks.ts,
-              trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
-              soiRings.ts, ringObject.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
-              bodyStyle.ts, shipStyle.ts, bodyOrientation.ts, bodyTextures.ts, planetRings.ts,
-              earthMaterial.ts, atmosphereMaterial.ts, approachMarkers.ts, perfStats.ts,
-              layers/ (bodies, orbits, SOI spheres, trajectories, the tool draft, markers, minor bodies,
-              the approach ghost), input/ (camera,
-              pointer), overlays/ (labels, declutter, trajectory markers), camera/ (controller,
-              framing, camera stage)
-  ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, about/,
-              menu/ (the game menu), dev/ (the performance overlay), keymap.ts, useMapKeys.ts, format.ts,
-              useFormat.ts, parse.ts, theme.css, economy/, construction/, designer/
+  foundation/
+    math/       vec3.ts, units.ts, roots.ts, rng.ts, pqueue.ts
+    orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
+                approach.ts, integrate.ts
+    content/    types.ts, registry.ts, resources.ts, designs.ts, recipes.ts, structures.ts,
+                modules/ (one file per module type)
+  model/
+    system/     body.ts, testSystem.ts (test support)
+    sim/        clock.ts, events.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
+                trajectory.ts, burn.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, stack.ts, alarms.ts,
+                environment/ (radiation.ts, solar.ts), world.ts
+    knowledge/  detection.ts, orbitDetermination.ts, assay.ts, display.ts
+    economy/    stockpile.ts, facility.ts, rates.ts, construction.ts, crew.ts
+  generation/
+    systems/    the staged generator (planned)
+    scenarios/  scenario.ts, stressScenario.ts, sandboxShips.ts, lunarMission.ts (test support), realSystem.ts,
+                data/ (JPL tables, SBDB asteroids)
+  gameplay/
+    planning/   types.ts, path.ts, context.ts, burn.ts, basic.ts, plane.ts, hohmann.ts, transfer.ts,
+                ejection.ts, aim.ts, lambertTransfer.ts, biElliptic.ts, porkchop.ts, tools.ts,
+                rendezvous.ts, finite.ts, lowThrust.ts
+    routes/     the route script and its runner (planned)
+    game/       actions.ts, save.ts (and saveKit.ts, test support), progression.ts, scenario.ts, rules.ts
+  app/
+    store/      useWorld.ts, useView.ts, viewHint.ts, mapFilters.ts, shown.ts, toolDraft.ts, orbitKeys.ts, jobs.ts,
+                jobProtocol.ts, jobTable.ts, jobWorker.ts, porkchop.ts, saveDb.ts, saves.ts, settings.ts
+    render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
+                precision.ts, picking.ts, pathPicking.ts, screenDash.ts, trajectoryGeometry.ts, thrustRibbon.ts, burnTicks.ts,
+                trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
+                soiRings.ts, ringObject.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
+                bodyStyle.ts, shipStyle.ts, bodyOrientation.ts, bodyTextures.ts, planetRings.ts,
+                earthMaterial.ts, atmosphereMaterial.ts, approachMarkers.ts, perfStats.ts,
+                layers/ (bodies, orbits, SOI spheres, trajectories, the tool draft, markers, minor bodies,
+                the approach ghost), input/ (camera,
+                pointer), overlays/ (labels, declutter, trajectory markers), camera/ (controller,
+                framing, camera stage)
+    ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, about/,
+                menu/ (the game menu), dev/ (the performance overlay), keymap.ts, useMapKeys.ts, format.ts,
+                useFormat.ts, parse.ts, theme.css, economy/, construction/, designer/
 public/textures/  bodies/ and generic/ surface maps (WebP), CREDITS.md; made by scripts/textures/
 ```
 
-`gen/scenario.ts` builds the starting world for a scenario; `game/scenario.ts` holds the rules that run during it (goals, failure checks).
+`scenarios/scenario.ts` builds the starting world for a scenario; `game/scenario.ts` holds the rules that run during it (goals, failure checks).
 
 ## Threads
 
@@ -92,10 +107,10 @@ public/textures/  bodies/ and generic/ surface maps (WebP), CREDITS.md; made by 
 
 ## Content files
 
-Ship module types, and the other content the game reads, are **typed TypeScript data files** in `src/content/`. There is **one file per module type**. Each file exports an array of definitions, checked against its type with `satisfies`. TypeScript then checks the fields and the cross-references in the editor and at build time, with no parser or runtime schema library.
+Ship module types, and the other content the game reads, are **typed TypeScript data files** in `src/foundation/content/`. There is **one file per module type**. Each file exports an array of definitions, checked against its type with `satisfies`. TypeScript then checks the fields and the cross-references in the editor and at build time, with no parser or runtime schema library.
 
 ```
-src/content/
+src/foundation/content/
   types.ts                # ModuleBase and one type per module kind
   registry.ts             # lookup by ID and by kind
   resources.ts            # raw and refined resources; defines ResourceId
@@ -213,13 +228,13 @@ export const engines = [
 
 - **World frame:** heliocentric, ecliptic and mean equinox of J2000 (the frame Horizons calls "ecliptic"). The Sun is the root, fixed at the origin. Every body frame is non-rotating and parallel to the world frame, so changing frame is a translation of position and velocity (decision 54).
 - **Time:** sim time `t` is TDB seconds from the scenario epoch, which is stored as a Julian date (`epochJd`). There is no UTC (decision 55).
-- A **body tree**: star → planets → moons (`sim/body.ts`). A body stores `mu` (GM, not mass), its mean radius, an atmosphere height, its orbit relative to its parent, and its spin pole and prime meridian. `buildBodySystem` derives `major`, `soiRadius` (Laplace: `a·(m/M)^(2/5)`) and `childIds` once and stores them, so a `BodySystem` is plain, self-contained data (decisions 62, 63, 69).
+- A **body tree**: star → planets → moons (`system/body.ts`). A body stores `mu` (GM, not mass), its mean radius, an atmosphere height, its orbit relative to its parent, and its spin pole and prime meridian. `buildBodySystem` derives `major`, `soiRadius` (Laplace: `a·(m/M)^(2/5)`) and `childIds` once and stores them, so a `BodySystem` is plain, self-contained data (decisions 62, 63, 69).
 - **Major vs. minor:** a body under 10¹⁹ kg is **minor**. Minor bodies have no SOI, so patched-conic frame switches never involve them. They are treated as rendezvous targets, like ships. This keeps SOI checks cheap with hundreds of asteroids (decision 61).
 - **Orbits on rails:** a body's orbit is a set of **mean elements**: elliptic elements at `t = 0`, a mean motion `n` and optional linear rates for `a`, `e`, `i`, `Ω` and `ω`, relative to a reference plane given by its pole (the ecliptic if absent). The state at `t` comes from the elements at `t` through Kepler's equation (Newton's method). Its velocity uses `μ_eff = n²a³` plus the rates' contributions, so it is the derivative of the position (decisions 58, 59).
 - **Position at `t`:** world position = the sum up the tree. A state is moved between body frames through their **lowest common ancestor**, so Earth ↔ Moon never touches heliocentric magnitudes. There is no n-body perturbation (decision 64).
 - **Ship orbits** are propagated with universal variables, for any conic (decision 65). `orbital/elements.ts` converts between state vectors and elements that use the semi-latus rectum and the true anomaly, so one type covers ellipses, parabolas and hyperbolas (decision 66).
 - **No Lagrange points:** patched conics can't reproduce their dynamics, so an object "at an L-point" on rails would behave in ways that don't match real L-points. They are left out of the game (decision 298). If they return, it would be with a restricted three-body model, not patched-conic rails.
-- **Real-system data** (`gen/realSystem.ts`, for epochs from 3000 BC to 3000 AD): the planets from JPL's "Keplerian Elements for Approximate Positions of the Major Planets", Tables 2a/2b, evaluated at the epoch (decision 56). Earth sits on the Earth–Moon barycentre's orbit, about 4,700 km from the true Earth, and the Moon orbits Earth (decision 57). Moons come from JPL's planetary satellite mean elements, used as given (decision 71). Physical data and spin come from JPL, DE440 and the IAU (decisions 62, 69). The source tables are typed data files in `gen/data/`, transcribed verbatim in their own units (decision 68).
+- **Real-system data** (`scenarios/realSystem.ts`, for epochs from 3000 BC to 3000 AD): the planets from JPL's "Keplerian Elements for Approximate Positions of the Major Planets", Tables 2a/2b, evaluated at the epoch (decision 56). Earth sits on the Earth–Moon barycentre's orbit, about 4,700 km from the true Earth, and the Moon orbits Earth (decision 57). Moons come from JPL's planetary satellite mean elements, used as given (decision 71). Physical data and spin come from JPL, DE440 and the IAU (decisions 62, 69). The source tables are typed data files in `scenarios/data/`, transcribed verbatim in their own units (decision 68).
 - **Asteroids** (decisions S8-20 to S8-23): 30 curated asteroids from JPL's Small-Body Database, as bodies of class `'asteroid'` around the Sun (Ceres stays a dwarf planet): osculating elements at their epoch, used as mean elements with no rates; μ from SBDB's GM, else the diameter at 2.0 g/cm³. The major/minor threshold applies as to any body, so the nine largest have SOIs. They are drawn as minor-body markers, with orbit lines only for the focus, the selection, the hovered body and the target (or with the Asteroid orbits layer).
 - **Accuracy is not a goal:** the game needs a plausible solar system, not an ephemeris. Comparisons with Horizons catch implementation errors, and some moons drift from their real positions (decisions 60, 70, 71).
 
@@ -464,9 +479,10 @@ type AlarmEventType =
   3. Moons inside each planet's Hill sphere.
   4. Minor bodies (belts, comets).
   5. Radiation belts.
-  6. Composition (`gen/composition.ts`).
+  6. Composition (`systems/composition.ts`).
   7. A reachability check that guarantees a minimum reachable amount of each resource.
-- **Real system:** a fixed catalog. The seed varies the epoch, the scenario, resource details and storm timing.
+- **Real system:** a placeholder for play testing, built from catalog data in `scenarios/`. It is not a stage or an input of this pipeline (decision 526).
+- **Direction (not yet planned in detail):** [gameplay-ideas.md](../planning/notes/gameplay-ideas.md), section 4, replaces these steps with a staged history, from cloud collapse to individual evolution, whose events place the resources, and turns step 7 into a difficulty rating.
 
 ## State management and persistence
 
@@ -476,7 +492,7 @@ type AlarmEventType =
 - The renderer reads positions from the world every frame, not through React state. Panels that show changing values use `useSimTime` (10 Hz).
 - **`view`** also holds the **game menu** (`useView.menu`, S10-5), the true pause: while it is open the clock stage skips `advanceWorld` and the app root is `inert`.
 - **Settings** (`store/settings.ts`, S10-22): the units and the inspector's open sections, in localStorage (`space-game.settings`), read defensively (a missing, throwing or corrupt storage falls back to the defaults). They are never part of a save. `render/` reads the units for its labels through `ViewSnapshot.units`.
-- **Saves** (S10-6 to S10-15): a `SaveFile` is `{ version, seed, scenarioParams, world, view }` (`game/save.ts`). `world` is the `World` without `derived`: the full true world, including the bodies. Nothing is regenerated from the seed on load, so changes to the generators don't break saves. `scenarioParams` is what the scenario was made from (`gen/scenario.ts`), kept by `useWorld` beside the world. `view` is a **view hint** (active ship, selection, focus, frame, Show ▾, the left tab and the camera pose); on a load any ID that no longer resolves falls back to a default, and the preview, the tool draft, popovers and running jobs are cleared.
+- **Saves** (S10-6 to S10-15): a `SaveFile` is `{ version, seed, scenarioParams, world, view }` (`game/save.ts`). `world` is the `World` without `derived`: the full true world, including the bodies. Nothing is regenerated from the seed on load, so changes to the generators don't break saves. `scenarioParams` is what the scenario was made from (`scenarios/scenario.ts`), kept by `useWorld` beside the world. `view` is a **view hint** (active ship, selection, focus, frame, Show ▾, the left tab and the camera pose); on a load any ID that no longer resolves falls back to a default, and the preview, the tool draft, popovers and running jobs are cleared.
   - **The version** (`SAVE_VERSION`) is bumped by hand when the saved shape changes. A schema test walks a kitchen-sink world into a shape description and compares it with `game/save.schema.json`, and also checks the world is plain data. While the game is in development, a save with another version is refused with a message, not migrated, and the current game is untouched.
   - **Encoding:** IndexedDB (`store/saveDb.ts`: object stores `meta` and `files`, so listing never loads a world) keeps the file by structured clone, which keeps −0, ±Infinity and NaN. Export writes JSON with those values tagged, and import revives them, so a round trip is bitwise exact. `fromSave` checks, copies, attaches an empty `derived` and calls `rebuildDerived`.
   - **Identical state** (S10-10): a reloaded world has the same trajectories number by number, the same queue order, upcoming events, approaches and rendezvous, and stays equal over 600 frames at ×10⁷. This needed the queue's tie keys and grid-anchored proximity searches (S10-11: sieve samples and span blocks anchored at each window's start, never at now), so a search's results don't depend on when it ran.

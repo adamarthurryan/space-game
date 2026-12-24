@@ -93,7 +93,7 @@ async function run(page, check) {
   await page.waitForFunction(() => window.__spaceGame !== undefined);
   await freeze(page, true);
   await page.evaluate(async () => {
-    const m = await import('/src/gen/sandboxShips.ts');
+    const m = await import('/src/generation/scenarios/sandboxShips.ts');
     window.__spaceGame.presetOrbit = m.presetOrbit;
   });
   await store(page, (g) => {
@@ -124,7 +124,9 @@ async function run(page, check) {
       target.id === 'moon' &&
       Math.abs(rel.distance / 384_400 - 1) < 0.1 &&
       /Moon/.test(targetText ?? '') &&
-      /km\/s, (closing|separating)/.test(targetText ?? ''),
+      // The ship starts under the Moon, moving across the line to it, so the range barely changes and
+      // the panel shows no closing or separating (rangeDirection in ui/panels/targetDetails.ts).
+      /Relative speed\d+\.\d+ km\/s(?!, )/.test(targetText ?? ''),
     `1. Set as target from the System tab: the Moon at ${Math.round(rel?.distance ?? 0)} km, in the Target section`,
   );
   await store(page, (g) => g.view.getState().focusOn({ kind: 'body', id: 'earth' }));

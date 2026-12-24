@@ -65,7 +65,7 @@ Screenshots are written to `test/smoke/out/` (git-ignored): read them to look at
 `SCREENS_DIR` (default `test/smoke/out/screens`): `node test/smoke/screens.mjs <dir>`. Run it
 before and after a visual change and compare the pictures. It checks nothing.
 
-`map.mjs` reads the dev-only debug handle `window.__spaceGame` (`src/render/debugHandle.ts`):
+`map.mjs` reads the dev-only debug handle `window.__spaceGame` (`src/app/render/debugHandle.ts`):
 `camera()`, `body(id)` (screen position, disc, depth), `labels()`, `orbitNormal(id)`,
 `simTime()`, `ship(id)`, `ships()`, `trajectory(id)`, `trajectoryVertices(id)`,
 `trajectoryMarkers()`, `plan(id)`, `nodeScreen(id)`, `gizmo()`, `ghost()`, `activePath()`,

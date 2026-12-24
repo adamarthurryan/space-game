@@ -1,13 +1,13 @@
 # Guide to the `content/` layer
 
-`src/content/` is the game's data: module types (backbones, engines, tanks), resources and preset ship designs, as typed TypeScript. It is not a layer in the stack so much as a shared library beside it. **Any layer may import it, and it imports nothing outside itself.** Like the layers below `store/`, it may not use React, three.js or any nondeterminism.
+`src/foundation/content/` is the game's data: module types (backbones, engines, tanks), resources and preset ship designs, as typed TypeScript. It is not a layer in the stack so much as a shared library beside it. **Any layer may import it, and it imports nothing outside itself.** Like the layers below `app/`, it may not use React, three.js or any nondeterminism.
 
 This guide describes the code as it stands after milestone 1, sprint 11 (first written after sprint 5b). The design is in [architecture.md](../architecture.md), "Content files"; the code cites decisions as `S<sprint>-<n>` (S3-3 is decision 3 of `planning/sprint-3.md`).
 
 ## 1. Architecture
 
 ```
-src/content/
+src/foundation/content/
   types.ts           Module (Backbone | Engine | Tank), ModuleInstance, ShipDesign
   resources.ts       resources and ResourceId
   modules/
@@ -25,7 +25,7 @@ The content is Starship-shaped for now (S3-23): one backbone (`starship-v3-struc
 - `sim/ship.ts`: `createShip` copies a design and fills its tanks; `shipStats` looks modules up by ID to compute mass, thrust, Isp and Δv.
 - `sim/maneuver.ts`: `planBudget` and `burnPropellant`, through `shipStats`.
 - `game/actions.ts`: `spawnShip` looks up the design.
-- `gen/scenario.ts`: the sandbox ships' design.
+- `scenarios/scenario.ts`: the sandbox ships' design.
 - `ui/`: design names, engine names and the spawn form's design list.
 
 ## 2. Common patterns

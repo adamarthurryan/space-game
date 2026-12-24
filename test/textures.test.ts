@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dir = resolve(here, '../public/textures');
 /** The real system's body IDs, read from its data (this file can't import src/). */
 const bodyIds = [
-  ...readFileSync(resolve(here, '../src/gen/data/physical.ts'), 'utf8').matchAll(
+  ...readFileSync(resolve(here, '../src/generation/scenarios/data/physical.ts'), 'utf8').matchAll(
     /\bid: '([a-z]+)'/g,
   ),
 ].map((m) => m[1]!);

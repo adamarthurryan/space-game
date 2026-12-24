@@ -77,7 +77,7 @@ async function run(page, check) {
   await page.waitForSelector('main canvas');
   await page.waitForFunction(() => window.__spaceGame !== undefined);
   await page.evaluate(async () => {
-    const m = await import('/src/sim/proximity.ts');
+    const m = await import('/src/model/sim/proximity.ts');
     window.__spaceGame.rendezvousTarget = m.rendezvousTarget;
   });
   await freeze(page, true);
