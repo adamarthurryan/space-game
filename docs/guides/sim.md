@@ -1,13 +1,13 @@
 # Guide to the `sim/` layer
 
-`src/sim/` is the simulation: the body tree, ships, maneuver nodes and their finite burns, patched-conic trajectories with integrated thrust segments, the sim clock, the event queue, and the `World` that holds them all. It turns the pure math of `orbital/` into things with IDs and a time line. It imports `math/`, `orbital/` and `content/`, and nothing above. Player rules are not here: `game/actions.ts` checks them and then calls into `sim/`.
+`src/model/sim/` is the simulation: ships, maneuver nodes and their finite burns, patched-conic trajectories with integrated thrust segments, the sim clock, the event queue, and the `World` that holds them all. It turns the pure math of `orbital/` into things with IDs and a time line. It imports `math/`, `orbital/`, `content/` and `system/` (the body tree, see [system.md](system.md)), and nothing above. Player rules are not here: `game/actions.ts` checks them and then calls into `sim/`.
 
 This guide describes the code as it stands after milestone 1, sprint 11. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/sprint-3.md`).
 
 ## 1. Architecture
 
 ```
-World ─┬─ system: BodySystem          bodies on rails (body.ts)
+World ─┬─ system: BodySystem          bodies on rails (system/body.ts)
        ├─ clock: Clock                t, warp, resume warp, Drop to ×1 on, warp-to (clock.ts)
        ├─ ships: Record<ShipId, Ship> orbit state, modules, propellant, plan, running burn (ship.ts, maneuver.ts, burn.ts)
        ├─ fleets, alarms              fleets and alarms (fleet.ts, alarms.ts)
@@ -24,7 +24,6 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
 
 | File | What it is |
 |---|---|
-| `body.ts` | `BodySystem` and `Body`: the tree, derived fields, validation, states, frame changes, per-frame positions |
 | `ship.ts` | `Ship`, `OrbitState`, `createShip`, `shipStats` (mass, Isp, Δv), `shipStateAt` |
 | `stack.ts` | Stacks of docked ships (sprint 9): `isFlying`, `isAlive`, `isBurning`, `stackRoot`, `stackMembers`, `stackStats`, `stackPropulsion`, `dock`, `undock`, `setDockArmed` |
 | `maneuver.ts` | `ManeuverNode`, the burn frame, `planBudget`, `budgetAt`, `burnPropellant` |
@@ -37,7 +36,6 @@ World ─┬─ system: BodySystem          bodies on rails (body.ts)
 | `fleet.ts`, `alarms.ts`, `shipStatus.ts` | Fleets, alarms and their scheduling and notifications, and the Fleets tab's status icons (sprint 6) |
 | `upcoming.ts` | A ship's upcoming events from its trajectory, and warp-to stop times |
 | `target.ts` | `TargetRef`, `setTarget`, `clearTargetsOf`, `targetPoint`, `targetRelative` (in the pair's common frame), `targetPhase` (sprint 7) |
-| `testSystem.ts` | A synthetic star, planet and moon for tests (`sim/` tests may not import `gen/`); `circularSystem` adds an outer planet on circular coplanar orbits for the planning tests |
 
 ### How time moves
 
@@ -80,15 +78,6 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - **Content as a default parameter.** `createShip`, `shipStats`, `planBudget` and `burnPropellant` take a `Registry` that defaults to the game content, so tests can pass a synthetic one.
 
 ## 3. Key files and core functions
-
-### `body.ts`
-
-- Types: `BodyId`, `BodyClass` (`'star' | 'planet' | 'dwarf-planet' | 'moon'`), `BodyRotation` (pole, `w0`, `wRate`), `BodyInput` (what a generator supplies: `mu`, `radius`, `atmosphereHeight`, `orbit?`, `rotation?`), `Body` (adds `major`, `soiRadius?`, `childIds`), `BodySystem { epochJd, rootId, bodies }`.
-- **`buildBodySystem(epochJd, inputs)`**: derives `major` (mass ≥ `MAJOR_MASS_THRESHOLD_KG`, 1e19 kg, or the root), the Laplace `soiRadius` of major bodies and `childIds` (by semi-major axis), then validates and throws listing every error. `validateBodySystem` returns the errors instead: one star root, positive `mu` and radius, no cycles, periapsis above the parent and apoapsis inside its SOI, and `childIds` matching the parent links.
-- Queries: `getBody` (throws on an unknown ID), `bodyMass`, `soiRadiusOf` (Infinity for the root, 0 for a minor body), `majorChildren`, `ancestors`, `commonAncestor`.
-- States: `bodyLocalState(sys, id, t)` (relative to the parent), `bodyWorldState` (heliocentric), **`bodyStateIn(sys, id, frameId, t)`** and **`changeFrame(sys, s, fromId, toId, t)`**.
-- Per frame: `bodyOrder(sys)` (depth first, parents before children: the index order of the map's buffers) and **`bodyWorldPositionsInto(sys, order, t, out)`**, one Kepler solve per body and no allocation.
-- Rotation: `bodyPole(b)` and `rotationAngle(b, t)`.
 
 ### `ship.ts`
 
@@ -176,7 +165,7 @@ The first segment's end is queued as the ship's one pending event. When it fires
 
 ## 4. Testing
 
-`sim/` tests use `testSystem.ts`'s `syntheticSystem()`: a star, an Earth-like planet and a circular moon in the planet's plane, so tests can aim at the moon in closed form. They cover:
+`sim/` tests use `system/testSystem.ts`'s `syntheticSystem()`: a star, an Earth-like planet and a circular moon in the planet's plane, so tests can aim at the moon in closed form. They cover:
 
 - the body tree: building, every validation error, exact sums up the tree, frame changes through the common ancestor (bitwise), velocities against finite differences, and JSON round trips;
 - ship stats by hand, mixed engines, and the scarcer-propellant limit;
@@ -188,7 +177,7 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - determinism for saves (sprint 10): tie keys ordering equal times, and the same pair searched at different times within a block giving the same results number by number. The save round trip itself is tested in `game/` (`reload.done.test.ts`);
 - proximity, stacks and docking (sprint 9): `proximity.test.ts`, `stack.test.ts` (docking, undocking, anchoring) and `dockFlow.test.ts` (an armed docking at ×10⁷ exactly at the predicted time; rendezvous, approach and dock alarms). `alarmTestKit.ts` has `circular` orbits and `rockWorld` (a 5 km minor body in low orbit).
 
-The real-system flights (a hand-flown lunar mission with finite burns, and the Heavy Tanker's with tools) are in `game/finiteBurns.done.test.ts` and `gen/lunarMission.test.ts`.
+The real-system flights (a hand-flown lunar mission with finite burns, and the Heavy Tanker's with tools) are in `game/finiteBurns.done.test.ts` and `scenarios/lunarMission.test.ts`.
 
 ## 5. Recipes
 

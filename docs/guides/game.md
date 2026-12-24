@@ -1,6 +1,6 @@
 # Guide to the `game/` layer
 
-`src/game/` holds the player's actions and the rules that govern them. **Every change a player makes to the world goes through `game/actions.ts`**: spawning a ship, adding, editing, snapping or deleting a maneuver node, stopping a burn, the ×1 toggle, changing warp, setting Drop to ×1 on, warping to a node, event or time, fleets, alarms, targets, the planning tools, and docking. `sim/` provides the mechanisms; `game/` decides what is allowed. It imports `math/`, `orbital/`, `sim/` and `content/` (the layer rules would also allow `gen/`). Actions that change the world are called only through `store/useWorld.ts`; the read-only queries (`addApsisRefusal`, `snapRefusal`, `pathWithout`) are also imported directly by `ui/panels/` and `render/NodeGizmo.ts`.
+`src/gameplay/game/` holds the player's actions and the rules that govern them. **Every change a player makes to the world goes through `game/actions.ts`**: spawning a ship, adding, editing, snapping or deleting a maneuver node, stopping a burn, the ×1 toggle, changing warp, setting Drop to ×1 on, warping to a node, event or time, fleets, alarms, targets, the planning tools, and docking. `sim/` provides the mechanisms; `game/` decides what is allowed. It imports `math/`, `orbital/`, `sim/` and `content/` (the layer rules would also allow `scenarios/`). Actions that change the world are called only through `store/useWorld.ts`; the read-only queries (`addApsisRefusal`, `snapRefusal`, `pathWithout`) are also imported directly by `ui/panels/` and `render/NodeGizmo.ts`.
 
 This guide describes the code as it stands after milestone 1, sprint 11. The rule is set out in [architecture.md](../architecture.md) ("Rules that span layers live in `game/actions.ts`"); the rules themselves are in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-12 is decision 12 of `planning/sprint-3.md`).
 
@@ -12,7 +12,7 @@ ui/ and render/input ──▶ store/useWorld  act(w => actions.X(w, …)) ─�
                               ◀──────────────── ActionResult ────────────────┘ then mutates
 ```
 
-`game/` has two source files today: `actions.ts`, and `save.ts` (sprint 10), the save format, which is pure and has no actions. `architecture.md` plans `progression.ts`, `scenario.ts` (goals and failure checks during a scenario) and `rules.ts` for later milestones. Note the split with `gen/scenario.ts`, which *builds* the starting world, while `game/scenario.ts` will hold the rules that run *during* it.
+`game/` has two source files today: `actions.ts`, and `save.ts` (sprint 10), the save format, which is pure and has no actions. `architecture.md` plans `progression.ts`, `scenario.ts` (goals and failure checks during a scenario) and `rules.ts` for later milestones. Note the split with `scenarios/scenario.ts`, which *builds* the starting world, while `game/scenario.ts` will hold the rules that run *during* it.
 
 ### The action contract
 
@@ -102,7 +102,7 @@ Tests run the actions on `createSandboxWorld()` and check both outcomes:
 - `dockActions.test.ts`: docking, arming and undocking, their refusals, and alarms on the new event types.
 - `rendezvous.done.test.ts`: sprint 9's "done when" (plan tests 20 and 21): from 300 km behind Kestrel in LEO, Intercept target, Fine-tune and Match velocity reach a rendezvous, and an armed docking at ×10⁷ happens exactly at the time predicted before warping, on the mass-weighted state; Intercept target with Capture alone arrives in rendezvous; the same three tools from a heliocentric orbit near Bennu anchor the ship there; and the closest approach between two ships at 1 AU, found by `sim/proximity` on their trajectories, matches the HCW reference to micrometres and milliseconds.
 - `save.test.ts`, `save.schema.test.ts` and `reload.done.test.ts` (sprint 10): see `save.ts` below.
-- `stress.perf.ts` (`npm run perf`, not part of `npm test`): the stress scene's sim budgets (S10-19). It lives in `game/` because `sim/` can't import `gen/`.
+- `stress.perf.ts` (`npm run perf`, not part of `npm test`): the stress scene's sim budgets (S10-19). It lives in `game/` because `sim/` can't import `scenarios/`.
 - `finiteBurns.done.test.ts` (sprint 11; sprint 4's `lunarFlight.test.ts` moved here): a hand-flown trans-lunar injection and lunar orbit insertion on Starship, flown as finite burns through the actions, give the predicted lunar orbit (within 1 km, in practice 3e-12 km) and Δv left; Stop burn mid-burn leaves the right propellant; every kind of planning tool applied to the Heavy Tanker meets its goal on the finite path; the tanker reaches a closed lunar orbit with tool-placed nodes.
 - `burnActions.test.ts` (sprint 11): the burn rules, Stop burn through Delete and Disable, a ship with no engines, docking and undocking refused while burning.
 

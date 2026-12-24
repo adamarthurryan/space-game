@@ -32,7 +32,7 @@ The concept and architecture of the game are documented in the `docs` folder:
 - `architecture.md` — technical design (how it is built)
 - `interface.md` — UI design
 - `guides/` — entries in this folder are only for use use of human coders and reviewers - they are not a source of architectural truth 
-- `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `sim.md`, `planning.md`, `gen.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`
+- `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`
 - `decisions.md` — open questions and the decision log for all docs
 
 Development planning is in the `planning` folder:
@@ -44,7 +44,19 @@ Development planning is in the `planning` folder:
 - other sprints and milestones have similar files
 - `notes/` — assessments and studies written for planning 
 
-Source code is in `src/`, one folder per layer (see "Layered structure" in `docs/architecture.md`). A layer may import only the layers below it; `npm run lint` enforces this.
+Source code is in `src/`, in five groups of layers, lowest first (see "Layered structure" in `docs/architecture.md`):
+
+- `foundation/` — `math/`, `orbital/`, `content/`: pure tools and game data
+- `model/` — `system/` (the solar system, read-only during play), `sim/` (ships, trajectories, clock, events)
+- `generation/` — `scenarios/` (starting worlds); `systems/` (the procedural system generator, planned)
+- `gameplay/` — `planning/` (maneuver tools), `game/` (player actions, saves)
+- `app/` — `store/`, `render/`, `ui/`
+
+A layer may import only the layers below it; `npm run lint` enforces this.
+
+# Working on one area
+
+Each group and layer folder has a short `CLAUDE.md` with its entry points, rules and tests. Start there, and read only the layers it depends on, through their exports. In `docs/architecture.md` and `docs/interface.md`, read the sections for your area, not the whole file; search `docs/decisions.md` for a decision's number or topic rather than reading it through. When a change alters a layer's entry points or rules, update its `CLAUDE.md`.
 
 # Tech Stack
 

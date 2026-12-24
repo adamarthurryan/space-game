@@ -1,6 +1,6 @@
-# Guide to the `gen/` layer
+# Guide to the `scenarios/` layer
 
-`src/gen/` builds the starting world. Today that means the real solar system at any epoch from 3000 BC to 3000 AD, from transcribed JPL data, the milestone 1 sandbox scenario with its three ships and the spawn presets, and the stress scene (sprint 10). Seeded fictional systems and scenario generation will come here in later milestones. It imports `math/`, `orbital/`, `sim/` and `content/`. `store/useWorld.ts` calls `createScenario(SANDBOX_PARAMS)` to make the initial world, and the game menu's New game ▾ calls it with the sandbox's or the stress scene's parameters.
+`src/generation/scenarios/` builds the starting world. Today that means the real solar system at any epoch from 3000 BC to 3000 AD, from transcribed JPL data, the milestone 1 sandbox scenario with its three ships and the spawn presets, and the stress scene (sprint 10). Seeded fictional systems and scenario generation will come here in later milestones. It imports `math/`, `orbital/`, `sim/` and `content/`. `store/useWorld.ts` calls `createScenario(SANDBOX_PARAMS)` to make the initial world, and the game menu's New game ▾ calls it with the sandbox's or the stress scene's parameters.
 
 This guide describes the code as it stands after milestone 1, sprint 11. The data and frames are discussed in [architecture.md](../architecture.md) and [scenarios.md](../scenarios.md); the code cites decisions as `S<sprint>-<n>` (S1-3 is decision 3 of `planning/sprint-1.md`).
 
@@ -28,7 +28,7 @@ store/useWorld ─▶ createSandboxWorld()
                     ├─ generateRealSystem(SANDBOX_EPOCH_JD)   2030-01-01 00:00 TDB
                     │     ├─ planetMeanElements(row, epoch)     × 9 (Mercury … Pluto)
                     │     ├─ satelliteMeanElements(row, epoch)  × 21 moons
-                    │     └─ buildBodySystem(epoch, inputs)     sim/body.ts
+                    │     └─ buildBodySystem(epoch, inputs)     system/body.ts
                     ├─ createWorld(system, 0)
                     └─ addShip(createShip(…)) for Kestrel, Tern and Heron
 ```
@@ -47,7 +47,7 @@ store/useWorld ─▶ createSandboxWorld()
 - **Deterministic.** The same epoch gives a deep-equal `BodySystem`, `createSandboxWorld()` gives the same world every time, and `createStressWorld(seed)` the same world for the same seed. The sandbox epoch is fixed so screenshots and smoke checks are reproducible (S2-1). Random generation uses `math/rng.ts` streams, one fork per subsystem (the stress scene forks `'stress'`).
 - **Pinned fixtures, no network.** Tests compare against Horizons vectors stored in `fixtures/horizons.ts`. The Python script that captured them is kept for reference and never run by the test suite.
 - **Generators produce plain inputs.** Generators build `BodyInput[]` and `OrbitState`s, then hand over to `sim/` (`buildBodySystem`, `createShip`, `addShip`). Validation is `sim/`'s: `buildBodySystem` throws listing every problem.
-- **Test-only modules are marked.** `lunarMission.ts` (like `sim/testSystem.ts`) is used by tests and the smoke test only. It is not a planning tool; those come in later sprints.
+- **Test-only modules are marked.** `lunarMission.ts` (like `system/testSystem.ts`) is used by tests and the smoke test only. It is not a planning tool; those come in later sprints.
 
 ## 3. Key files and core functions
 

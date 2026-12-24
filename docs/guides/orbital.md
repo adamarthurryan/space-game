@@ -1,6 +1,6 @@
 # Guide to the `orbital/` layer
 
-`src/orbital/` is the pure orbital mechanics: state vectors and elements, Kepler's equation, two-body propagation, orbits on rails, reference frames, spheres of influence, passage times, Lambert's problem, closest approaches and the burn integrator. It works on numbers and `Vec3`s only. It knows nothing about bodies by ID, ships or the world, which live in `sim/`. It imports only `math/`.
+`src/foundation/orbital/` is the pure orbital mechanics: state vectors and elements, Kepler's equation, two-body propagation, orbits on rails, reference frames, spheres of influence, passage times, Lambert's problem, closest approaches and the burn integrator. It works on numbers and `Vec3`s only. It knows nothing about bodies by ID, ships or the world, which live in `sim/`. It imports only `math/`.
 
 This guide describes the code as it stands after milestone 1, sprint 11 (it was first written after sprint 5b; `lambert.ts`, `approach.ts` and `integrate.ts` came in sprints 8, 9 and 11). The physics and conventions are set out in [architecture.md](../architecture.md); the code cites decisions as `S<sprint>-<n>` (S1-12 is decision 12 of `planning/sprint-1.md`).
 
@@ -30,7 +30,7 @@ The layer handles two kinds of orbit, and it helps to keep them apart:
 
 ### Frames
 
-The world frame is heliocentric ecliptic, mean equinox of J2000 (S1-1). **Every body frame is non-rotating and parallel to it**, so a change of frame is a translation: `addState` and `subState`. The tree walk that chooses the translation (through the lowest common ancestor) is in `sim/body.ts`.
+The world frame is heliocentric ecliptic, mean equinox of J2000 (S1-1). **Every body frame is non-rotating and parallel to it**, so a change of frame is a translation: `addState` and `subState`. The tree walk that chooses the translation (through the lowest common ancestor) is in `system/body.ts`.
 
 A `ReferencePlane` is a pole's RA and Dec in ICRF. Orbits given against a planet's equator or a Laplace plane carry one, and `planeToEcliptic` rotates them into world axes. The node is measured from the plane's ascending node on the ICRF equator (S1-6).
 
@@ -65,7 +65,7 @@ A `ReferencePlane` is a pole's RA and Dec in ICRF. Orbits given against a planet
 - **`stateFromMeanElements(m, t)`**: a body's state relative to its parent at `t`. The velocity includes the secular rates' contributions (the rotation of the orbit, and the change of shape), so it is the true derivative of the position. `meanMotion` may be negative (S1-18: Tethys), which runs the body backwards along the ellipse.
 - `meanElementsAt(m, t)`: the elements with rates applied and angles wrapped.
 - `meanOrbitGeometryInto(m, t, out)`: the ellipse's `a`, `e`, `b`, the body's `E` at `t`, and perifocal axes `P`, `Q`, `W` in ecliptic axes. A point at anomaly E is `a(cos E − e)·P + b sin E·Q`. `createMeanOrbitGeometry()` makes the output.
-- `meanPositionInto(m, t, out)`: the position only, without allocating. `sim/body.ts`'s `bodyWorldPositionsInto` calls it once per body per frame.
+- `meanPositionInto(m, t, out)`: the position only, without allocating. `system/body.ts`'s `bodyWorldPositionsInto` calls it once per body per frame.
 - `meanOrbitNormal(m, t)`: the unit normal on the side of the body's actual motion.
 
 ### `frames.ts`
@@ -130,7 +130,7 @@ The tests in this layer are the numerical backbone of the project:
 - **passages and SOI times** against Kepler's equation, including the cases that must return `null`;
 - **the integrator** (`integrate.test.ts`): coasting against `propagate`, constant thrust in free space against the rocket equation, events (a grazing sphere found only with the step bound, the direction filter, `notBefore`), `hermite5` against re-integration within 1 m on a 30-minute burn, and determinism (`Object.is` per element).
 
-The real-system tests against JPL Horizons live in `gen/realSystem.test.ts`, because they need the data.
+The real-system tests against JPL Horizons live in `scenarios/realSystem.test.ts`, because they need the data.
 
 ## 5. Recipes
 

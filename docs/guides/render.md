@@ -1,6 +1,6 @@
 # Guide to the `render/` layer
 
-`src/render/` is the map: the three.js scene of bodies, orbits, ship trajectories, markers, labels and the maneuver node gizmo, its camera and its pointer input. It is plain three.js with no React Three Fiber (decision 90); React appears only in `Scene.tsx`, which hosts the renderer, and in the two DOM overlays. It imports `store/` and every layer below it, but **not `ui/`**. `ui/layout/MapView.tsx` mounts it.
+`src/app/render/` is the map: the three.js scene of bodies, orbits, ship trajectories, markers, labels and the maneuver node gizmo, its camera and its pointer input. It is plain three.js with no React Three Fiber (decision 90); React appears only in `Scene.tsx`, which hosts the renderer, and in the two DOM overlays. It imports `store/` and every layer below it, but **not `ui/`**. `ui/layout/MapView.tsx` mounts it.
 
 This guide describes the code as it stands after milestone 1, sprint 11 (sections 1 to 6 were written after sprint 5b; the later sprints' additions are listed at the end). It is a map of the code for someone about to change it. The rules behind it are in [architecture.md](../architecture.md) (see "Units, precision and rendering scale" and "State management and persistence"), the design in [interface.md](../interface.md), and the reasons in [decisions.md](../decisions.md) and the sprint plans, which the code cites as `S<sprint>-<n>` (S3-2 is decision 2 of `planning/sprint-3.md`). The stores it reads are described in [store.md](store.md), and the panels around it in [ui.md](ui.md).
 

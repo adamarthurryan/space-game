@@ -1,6 +1,6 @@
 # Guide to the `math/` layer
 
-`src/math/` is the bottom of the layer stack. It holds the general numerical tools every other layer uses: float64 vectors, units and constants, calendar and sim time, root finding, a seeded random number generator and a priority queue. Nothing here knows about orbits, bodies or ships. It imports nothing outside itself (only `time.ts` imports `units.ts`).
+`src/foundation/math/` is the bottom of the layer stack. It holds the general numerical tools every other layer uses: float64 vectors, units and constants, calendar and sim time, root finding, a seeded random number generator and a priority queue. Nothing here knows about orbits, bodies or ships. It imports nothing outside itself (only `time.ts` imports `units.ts`).
 
 This guide describes the code as it stands after milestone 1, sprint 5b. The rules behind it are in [architecture.md](../architecture.md); decisions are cited in the code as `S<sprint>-<n>` (S0-2 is decision 2 of `planning/sprint-0.md`).
 
@@ -18,8 +18,8 @@ This guide describes the code as it stands after milestone 1, sprint 5b. The rul
 Three properties hold for every module, and the rest of the code base relies on them:
 
 - **Plain data.** `Vec3`, `Rng` and `PQueue` are plain objects with no class, prototype or closure. They can be stored in the world, cloned with `structuredClone`, and saved as JSON, and a JSON round trip resumes them exactly (S0-6).
-- **Deterministic.** The lint bans `Math.random`, `Date`, `Date.now`, `performance.now` and `crypto.getRandomValues` in this layer and in every layer below `store/`. Randomness comes from `rng.ts` and time from the sim clock.
-- **No frameworks.** No React, three.js or zustand. That rule also covers every layer below `store/`.
+- **Deterministic.** The lint bans `Math.random`, `Date`, `Date.now`, `performance.now` and `crypto.getRandomValues` in this layer and in every layer below `app/`. Randomness comes from `rng.ts` and time from the sim clock.
+- **No frameworks.** No React, three.js or zustand. That rule also covers every layer below `app/`.
 
 ## 2. Common patterns
 
@@ -66,7 +66,7 @@ An `Rng` is `{ path, a, b, c, d }`: an sfc32 state plus the path that names its 
 - `fork(rng, label)` gives the child stream `${path}/${label}`. It is seeded from the path alone, never from how many numbers the parent has drawn, so drawing more in one subsystem never changes another's stream. Labels must be non-empty and must not contain `/`.
 - Draws (these advance the state in place): `nextUint32`, `next` ([0, 1)), `range(min, max)`, `int(min, maxInclusive)` (rejection sampling, no modulo bias), `chance(p)`, `pick(items)`, `shuffle(items)` (returns a copy), `normal(mean, sd)` (Box–Muller, one result per call).
 
-The stress scene (`gen/stressScenario.ts`, sprint 10) is its first user, through `fork(rng, 'stress')`. It is there for the fictional systems and scenario generation of later milestones too. When you add random generation, fork a stream per subsystem (`fork(rng, 'moons')`), and keep the `Rng` in the world if it must survive a save.
+The stress scene (`scenarios/stressScenario.ts`, sprint 10) is its first user, through `fork(rng, 'stress')`. It is there for the fictional systems and scenario generation of later milestones too. When you add random generation, fork a stream per subsystem (`fork(rng, 'moons')`), and keep the `Rng` in the world if it must survive a save.
 
 ### `pqueue.ts`
 
