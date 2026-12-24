@@ -146,6 +146,36 @@ describe('writeTrajectoryVertices', () => {
     expect(out[0]).toBe(Math.fround(-10 + p.x));
     expect(out[1]).toBe(Math.fround(p.y));
   });
+
+  it("writes each vertex's arc length from the polyline's first point (S12-37)", () => {
+    const seg = ellipse(3, 'horizon');
+    const line = sampleSegmentInto(sys, seg, 'planet', seg.tStart, createPolyline());
+    // The polyline's arc: cumulative chord lengths, from 0.
+    expect(line.arc[0]).toBe(0);
+    for (let k = 1; k < line.count; k++) {
+      const step = norm(sub(point(line, k), point(line, k - 1)));
+      expect(line.arc[k]! - line.arc[k - 1]!).toBeCloseTo(step, 6);
+    }
+    const out = new Float32Array(3 * MAX_VERTICES);
+    const origin = vec3(0, 0, 0);
+    // A later t drops the first points; each vertex keeps the arc of its own sample, so a
+    // dash pattern laid out from it doesn't move as the first drawn point does.
+    for (const k0 of [0, 10, 57]) {
+      const arc = new Float64Array(MAX_VERTICES);
+      const t = k0 === 0 ? -Infinity : line.times[k0 - 1]!;
+      const n = writeTrajectoryVertices(out, line, t, null, origin, origin, undefined, arc);
+      expect(n).toBe(line.count - k0);
+      for (let j = 0; j < n; j++) expect(arc[j]).toBe(line.arc[k0 + j]);
+    }
+    // The ship's point, before the next sample: that sample's arc less the distance to it.
+    const t = (line.times[10]! + line.times[11]!) / 2;
+    const ship = segmentStateAt(sys, seg, t).r;
+    const arc = new Float64Array(MAX_VERTICES);
+    writeTrajectoryVertices(out, line, t, ship, origin, origin, undefined, arc);
+    expect(arc[1]).toBe(line.arc[11]);
+    expect(arc[0]).toBeCloseTo(line.arc[11]! - norm(sub(point(line, 11), ship)), 6);
+    expect(arc[0]).toBeGreaterThan(line.arc[10]!);
+  });
 });
 
 describe('last revolution', () => {

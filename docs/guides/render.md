@@ -121,7 +121,7 @@ Lines (orbits, trajectories) follow the same rule: a sample relative to a parent
 - **`occlusion.ts`**: `occludedAt(frame, x, y, depth)` and `sceneOccluded(frame, sx, sy, sz)`: whether a point is behind a nearer drawn disc. Labels, ship picking, trajectory markers, node glyphs and gizmo handles all use it.
 - **`picking.ts`**: `pick(frame, x, y)` does screen-space picking over `MapFrame`, with no raycasting. Priority: node glyph > ship marker (unless behind a nearer disc) > the nearest disc under the cursor > label > the nearest body marker within 8 px.
 - **`pathPicking.ts`**: `nearestOnPath(paths, x, y)` finds the nearest point on the active ship's projected trajectory, interpolating its time. `TrajectoryLayer` fills `frame.paths` each frame, and the ghost node and node time drags use it.
-- **`screenDash.ts`**: `projectScenePoint` and `projectVerticesInto` project origin-relative scene points, and `screenLineDistances` gives the cumulative screen length used for dashes.
+- **`screenDash.ts`**: `projectScenePoint` and `projectVerticesInto` project origin-relative scene points, and `dashScaleLog2`, `dashLevel` and `steadyDashDistancesInto` lay the dashes along the path's arc length in space at an octave of the screen scale, so they stay fixed to the path as the camera moves (S12-37).
 
 ### 2.7 Layers (`layers/`, `NodeGizmo.ts`)
 

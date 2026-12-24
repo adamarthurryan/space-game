@@ -98,6 +98,55 @@ export function writeRibbonVertices(
   return count >= 2 ? 6 * (count - 1) : 0;
 }
 
+/**
+ * The shortest step on screen between the ribbon's points, px (S12-37): closer samples are
+ * merged before the ribbon is built, so the vertex shader's directions come from steps far above
+ * float32's noise, and a burn a few px long on screen is a clean, straight piece.
+ */
+export const RIBBON_MIN_STEP_PX = 3;
+
+/**
+ * Merges, in place, the points of a projected path that are closer on screen than `minPx` to
+ * the last point kept (S12-37); returns the count kept. The first and last points are kept (the
+ * last replacing the last kept one if they are too close), and a point behind the camera (NaN)
+ * is never merged. Moves `positions` (3 per point), `screen` (2), and `times` and `arc` (1, if
+ * given) together.
+ */
+export function decimateOnScreen(
+  n: number,
+  minPx: number,
+  screen: Float32Array,
+  positions: Float32Array,
+  times: Float64Array | null,
+  arc: Float64Array | null,
+): number {
+  if (n <= 2) return n;
+  let m = 1;
+  let lx = screen[0]!;
+  let ly = screen[1]!;
+  for (let k = 1; k < n; k++) {
+    const x = screen[2 * k]!;
+    const y = screen[2 * k + 1]!;
+    const near = Math.hypot(x - lx, y - ly) < minPx;
+    const last = k === n - 1;
+    if (near && !last) continue;
+    if (near && m > 1) m--;
+    if (m !== k) {
+      screen[2 * m] = x;
+      screen[2 * m + 1] = y;
+      positions[3 * m] = positions[3 * k]!;
+      positions[3 * m + 1] = positions[3 * k + 1]!;
+      positions[3 * m + 2] = positions[3 * k + 2]!;
+      if (times) times[m] = times[k]!;
+      if (arc) arc[m] = arc[k]!;
+    }
+    m++;
+    lx = x;
+    ly = y;
+  }
+  return m;
+}
+
 /** Whether a point `d` px along a dashed path is drawn: the trajectory lines' rule (S4-11). */
 export const dashDrawn = (d: number, dash = DASH_PX, gap = GAP_PX): boolean =>
   d % (dash + gap) <= dash;

@@ -3,15 +3,27 @@ import { SMOKE_TLI } from '../../generation/scenarios/lunarMission';
 import { presetOrbit } from '../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { addNode, spawnShip } from '../../gameplay/game/actions';
+import { vec3 } from '../../foundation/math/vec3';
+import type { FrameCamera } from './mapFrame';
+import { projectVerticesInto } from './screenDash';
 import {
   createRibbonBuffers,
   createRibbonMaterial,
   dashDrawn,
+  decimateOnScreen,
+  RIBBON_MIN_STEP_PX,
   RIBBON_CORE_PX,
   RIBBON_WIDTH_PX,
   writeRibbonVertices,
 } from './thrustRibbon';
-import { firstNodeSegment } from './trajectoryGeometry';
+import {
+  conicGeometry,
+  createPolyline,
+  firstNodeSegment,
+  MAX_VERTICES,
+  samplePieceInto,
+  writeTrajectoryVertices,
+} from './trajectoryGeometry';
 import { DASH_PX, GAP_PX } from './trajectoryMaterial';
 
 const pts = new Float32Array([0, 0, 0, 10, 0, 0, 10, 5, 0]);
@@ -93,5 +105,96 @@ describe('writeRibbonVertices (S11-23)', () => {
     // Once it has started it is the path flown: solid.
     const mid = (segs[1]!.tStart + segs[1]!.tEnd) / 2;
     expect(firstNodeSegment(segs, mid)).toBe(Infinity);
+  });
+});
+
+describe('decimateOnScreen (S12-37)', () => {
+  it('merges points closer than the step to the last kept, keeping both ends', () => {
+    // x on screen: 0, 1, 2, 3.5, 4, 8, 8.5; y = 0.
+    const xs = [0, 1, 2, 3.5, 4, 8, 8.5];
+    const n = xs.length;
+    const screen = new Float32Array(xs.flatMap((x) => [x, 0]));
+    const positions = new Float32Array(xs.flatMap((x) => [x, 10 * x, 0]));
+    const times = new Float64Array(xs.map((x) => 100 + x));
+    const arc = new Float64Array(xs.map((x) => 2 * x));
+    const m = decimateOnScreen(n, 3, screen, positions, times, arc);
+    // 0 kept; 3.5 is the first 3 px on; 8 is; 8.5, the last, replaces 8.
+    expect(m).toBe(3);
+    expect(Array.from(screen.subarray(0, 2 * m))).toEqual([0, 0, 3.5, 0, 8.5, 0]);
+    expect(Array.from(positions.subarray(0, 3 * m))).toEqual([0, 0, 0, 3.5, 35, 0, 8.5, 85, 0]);
+    expect(Array.from(times.subarray(0, m))).toEqual([100, 103.5, 108.5]);
+    expect(Array.from(arc.subarray(0, m))).toEqual([0, 7, 17]);
+  });
+
+  it('keeps the first and last of a path shorter than a step, and never merges across NaN', () => {
+    const screen = new Float32Array([0, 0, 0.5, 0, 1, 0]);
+    expect(decimateOnScreen(3, 3, screen, new Float32Array(9), null, null)).toBe(2);
+    expect(Array.from(screen.subarray(0, 4))).toEqual([0, 0, 1, 0]);
+    const behind = new Float32Array([0, 0, NaN, NaN, 0.5, 0, 1, 0]);
+    expect(decimateOnScreen(4, 3, behind, new Float32Array(12), null, null)).toBe(3);
+    expect(Array.from(behind.subarray(4, 6))).toEqual([1, 0]);
+    expect(decimateOnScreen(2, 3, screen, new Float32Array(6), null, null)).toBe(2);
+  });
+
+  it("gives a Heavy Tanker's long burn a clean polyline at every zoom", () => {
+    const w = createSandboxWorld();
+    const r = spawnShip(w, {
+      designId: 'heavy-tanker',
+      orbit: presetOrbit(w.system, 'leo-lunar-plane', 0),
+    });
+    if (!r.ok) throw new Error(r.error);
+    addNode(w, r.value, { t: 900, dv: { prograde: 2.4, normal: 0, radial: 0 } });
+    const seg = w.derived.trajectories[r.value]!.segments[1]!;
+    expect(seg.kind).toBe('thrust');
+    expect(seg.tEnd - seg.tStart).toBeGreaterThan(18 * 60);
+    const poly = createPolyline();
+    samplePieceInto(
+      w.system,
+      seg,
+      conicGeometry(w.system, seg),
+      'earth',
+      seg.tStart,
+      seg.tEnd,
+      poly,
+    );
+    // Seen from above, centred on the burn's start as a ship focus is (the scene origin).
+    const start = vec3(poly.points[0]!, poly.points[1]!, poly.points[2]!);
+    const zero = vec3(0, 0, 0);
+    for (const distance of [2e4, 3e5, 1e6, 3e7]) {
+      const cam: FrameCamera = {
+        position: vec3(0, 0, distance),
+        forward: vec3(0, 0, -1),
+        up: vec3(0, 1, 0),
+        right: vec3(1, 0, 0),
+        fovRad: (50 * Math.PI) / 180,
+        width: 1400,
+        height: 800,
+        pixelRatio: 1,
+      };
+      const positions = new Float32Array(3 * MAX_VERTICES);
+      const screen = new Float32Array(2 * MAX_VERTICES);
+      const n = writeTrajectoryVertices(positions, poly, -Infinity, null, zero, start);
+      projectVerticesInto(cam, positions, n, screen);
+      const steps = (count: number) =>
+        Array.from({ length: count - 1 }, (_, k) => [
+          screen[2 * k + 2]! - screen[2 * k]!,
+          screen[2 * k + 3]! - screen[2 * k + 1]!,
+        ]);
+      // The integrator's first steps are far below a pixel at any zoom: their directions on
+      // screen are float32 noise in the vertex shader, and their joins fold the ribbon (F-005).
+      expect(Math.min(...steps(n).map(([x, y]) => Math.hypot(x!, y!)))).toBeLessThan(0.01);
+      const m = decimateOnScreen(n, RIBBON_MIN_STEP_PX, screen, positions, null, null);
+      const kept = steps(m);
+      // Every step but the last at least the minimum, and no step turning back.
+      for (const [x, y] of kept.slice(0, -1)) {
+        expect(Math.hypot(x!, y!)).toBeGreaterThanOrEqual(RIBBON_MIN_STEP_PX);
+      }
+      for (let k = 1; k < kept.length; k++) {
+        const [ax, ay] = kept[k - 1]!;
+        const [bx, by] = kept[k]!;
+        expect(ax! * bx! + ay! * by!).toBeGreaterThan(0);
+      }
+      expect(m).toBeGreaterThanOrEqual(2);
+    }
   });
 });

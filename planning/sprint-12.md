@@ -4,7 +4,7 @@ Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** in progress (step 3 of 7).
+**Status:** in progress (step 4 of 7).
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
@@ -310,3 +310,20 @@ Built F-101 and F-102 (S12-10 to S12-12), format tests first: padded durations a
 | S12-36 | Countdowns under an hour | `formatCountdown` showed whole minutes only under an hour (`41 min`); padded, it gives `41 min 30 s`, as the plan's `2 min 03 s` example. So alarm notifications, strip tooltips, "in …" rows and a burn's duration in event labels (`4 min 10 s`) now show seconds there. `gameplay/game/actions.ts`'s own `formatHalfBurn`, which existed to add those seconds, is gone: the refusal uses `formatCountdown`. |
 
 Docs (`docs/interface.md`'s formatting examples) are left for step 7.
+
+### Step 3: map visuals
+
+Diagnosed both in a headless Chrome (probing `activePath()` frame by frame) and with a float32 emulation of the ribbon's vertex shader on a Heavy Tanker's 2 km/s burn; both guesses in the triage were wrong.
+
+| Item | Found and built |
+| ---- | --------------- |
+| F-004 (S12-16) | The dash phase was already anchored: a dashed piece is always a future segment, so its first point (the segment's start) doesn't move. The crawl is the dash distance itself: cumulative **screen** length (S4-11) changes whenever the camera moves, and a ship focus moves it every frame. LEO with a 0.6 km/s node, ship focus, ×1000: the distance at the planned ellipse's 16th sample changed by 10 px a frame and at its 128th by 90 px, against a 14 px period, so the far dashes strobed. Fixed with S12-37. |
+| F-005 (S12-17) | Not float32: positions are origin-relative in float64 before float32, and float64 and float32 projections gave the same polyline. It is sample spacing on screen against the ribbon's width: the integrator's first steps split evenly gave steps of 10⁻⁵ to 10⁻³ px at any zoom (their directions in the shader are float32 noise), and once the burn is a few px long its 11 px ribbon's inner edge folds at every join (31 to 124 of 248 edge steps reversed from 1 × 10⁶ km out). Fixed with S12-38: no reversed edge step at any zoom in the same emulation. |
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-37 | Steady dashes | Replaces S12-16's mechanism. Dashes are laid out along the path's **arc length in space** (`SegmentPolyline.arc`, km from the polyline's first sample, written per vertex by `writeTrajectoryVertices`), times 2^level px per km, where the level is the whole log2 of the screen scale at the piece's geometric-mean vertex depth, kept per piece until the scale is 0.65 octave away (`dashScaleLog2`, `dashLevel`, `steadyDashDistancesInto` in `screenDash.ts`, replacing `screenLineDistances`). So the pattern is fixed to the path while the camera follows, orbits or time passes, and only re-lays at a zoom or a large change of depth, once an octave; on screen the period is 14 px within a factor of about 1.6 at the mean depth, and dashes shrink with distance as the path does. The draft path (`DraftLayer`) uses the same. |
+| S12-38 | Clean burns | The ribbon's points are merged on screen before it is built: a point closer than `RIBBON_MIN_STEP_PX` = 3 px to the last kept one is dropped, the first and last always kept, never across a point behind the camera (`decimateOnScreen` in `thrustRibbon.ts`, in `TrajectoryLayer` and `DraftLayer`). Times and arcs move with the points, so `frame.paths` (ghost, picking, `burn()`) gets the same polyline. A burn shorter than 3 px on screen is a two-point piece. |
+
+**Deviations:** S12-16's "phase from the start-time sample" was already true and did not fix the strobe (S12-37 replaces it). S12-17's node sample is not kept specially: with 3 px chords the node glyph is within a sagitta (a fraction of a px) of the ribbon, and the burns smoke's glyph-on-burn check (< 1 px) passes. The test of S12-17 uses an 18-minute burn (2.4 km/s). `docs/architecture.md`'s and decision 124's "dashed in screen space" are left for step 7; `docs/guides/render.md` is updated.
+
