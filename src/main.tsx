@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './ui/theme.css';
-import { AppShell } from './ui/layout/AppShell';
+import './app/ui/theme.css';
+import { AppShell } from './app/ui/layout/AppShell';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');

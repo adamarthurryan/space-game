@@ -93,7 +93,7 @@ async function run(page, check) {
   await page.waitForFunction(() => window.__spaceGame !== undefined);
   await freeze(page, true);
   await page.evaluate(async () => {
-    const m = await import('/src/gen/sandboxShips.ts');
+    const m = await import('/src/generation/scenarios/sandboxShips.ts');
     window.__spaceGame.presetOrbit = m.presetOrbit;
   });
   await store(page, (g) => {

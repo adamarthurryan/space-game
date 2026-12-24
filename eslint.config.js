@@ -9,40 +9,41 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
-/** Layers, lowest first. A layer may import only the layers before it in this list (S0-1). */
+/**
+ * Layers by group, lowest first. A layer may import only the layers before it in this list, plus
+ * `content` (S0-1), unless it has a stricter `only` list. `content` imports no other layer.
+ * knowledge, economy, systems and routes are planned and have no code yet.
+ */
 const LAYERS = [
-  'math',
-  'orbital',
-  'sim',
-  'planning',
-  'knowledge',
-  'economy',
-  'gen',
-  'game',
-  'store',
-  'render',
-  'ui',
+  { name: 'math', group: 'foundation' },
+  { name: 'orbital', group: 'foundation' },
+  { name: 'system', group: 'model' },
+  { name: 'sim', group: 'model' },
+  { name: 'knowledge', group: 'model' },
+  { name: 'economy', group: 'model' },
+  // The system generator must work without a game: no ships, clock or world.
+  { name: 'systems', group: 'generation', only: ['math', 'orbital', 'system'] },
+  { name: 'scenarios', group: 'generation' },
+  { name: 'planning', group: 'gameplay' },
+  { name: 'routes', group: 'gameplay' },
+  { name: 'game', group: 'gameplay' },
+  { name: 'store', group: 'app' },
+  { name: 'render', group: 'app' },
+  { name: 'ui', group: 'app' },
 ];
 
-/** Layers below `store/`, plus `content/`: no frameworks, no nondeterminism. */
-const PURE_FOLDERS = [
-  'math',
-  'orbital',
-  'sim',
-  'planning',
-  'knowledge',
-  'economy',
-  'gen',
-  'game',
-  'content',
-];
-const PURE_FILES = PURE_FOLDERS.map((f) => `src/${f}/**/*.{ts,tsx}`);
+/** Everything below app/: no frameworks, no nondeterminism. */
+const PURE_FILES = ['foundation', 'model', 'generation', 'gameplay'].map(
+  (group) => `src/${group}/**/*.{ts,tsx}`,
+);
 
 const DEPENDENCY_RULE = 'see "Dependency rule" in docs/architecture.md';
 
-const layerPolicies = LAYERS.map((layer, i) => ({
-  from: { element: { type: layer } },
-  allow: { to: { element: { types: [...LAYERS.slice(0, i), 'content'] } } },
+const layerPolicies = LAYERS.map(({ name, only }, i) => ({
+  from: { element: { type: name } },
+  allow: {
+    to: { element: { types: [...(only ?? LAYERS.slice(0, i).map((l) => l.name)), 'content'] } },
+  },
 }));
 
 export default defineConfig(
@@ -70,8 +71,11 @@ export default defineConfig(
     settings: {
       'import/resolver': { node: { extensions: ['.ts', '.tsx', '.js'] } },
       'boundaries/elements': [
-        ...LAYERS.map((layer) => ({ type: layer, pattern: `src/${layer}`, partialMatch: false })),
-        { type: 'content', pattern: 'src/content', partialMatch: false },
+        ...[...LAYERS, { name: 'content', group: 'foundation' }].map(({ name, group }) => ({
+          type: name,
+          pattern: `src/${group}/${name}`,
+          partialMatch: false,
+        })),
       ],
       // The entry point may import anything, so it's left out of the layer rules.
       'boundaries/ignore': ['src/main.tsx'],
@@ -89,7 +93,7 @@ export default defineConfig(
     },
   },
 
-  // 3 and 4. Below store/: no frameworks, no nondeterminism (S0-4)
+  // 3 and 4. Below app/: no frameworks, no nondeterminism (S0-4)
   {
     files: PURE_FILES,
     rules: {
@@ -107,7 +111,7 @@ export default defineConfig(
                 '@react-three/*',
                 'zustand',
               ],
-              message: `Framework imports are not allowed below store/: ${DEPENDENCY_RULE}`,
+              message: `Framework imports are not allowed below app/: ${DEPENDENCY_RULE}`,
             },
           ],
         },

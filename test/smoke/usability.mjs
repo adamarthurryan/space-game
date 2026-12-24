@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url, warpUntilDrop } from './lib.mjs';
 
 // The TLI (S4-19): seconds after the spawn, and prograde km/s. Keep in step with SMOKE_TLI in
-// src/gen/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
+// src/generation/scenarios/lunarMission.ts; test/smoke/constants.test.ts checks this file has them.
 const TLI = { dt: 3600, dv: 3.141397 };
 const DEG = Math.PI / 180;
 
