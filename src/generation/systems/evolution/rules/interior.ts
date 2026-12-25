@@ -19,8 +19,14 @@ export const PLATES_HEAT = 0.5;
 export const PLATES_PER_GYR_PER_HEAT = 0.3;
 /** …but never more than this per billion years. */
 export const PLATES_MAX_PER_GYR = 0.9;
-/** A body with a full magma ocean whose volcanoes become active gets later lava plains (S15-29). */
-export const LAVA_PLAINS_CHANCE = 0.4;
+/**
+ * Lava plains (S15-29): a rocky body with a full magma ocean whose volcanoes have been active this
+ * many years floods its old crust with dark lava (the Moon's maria came some 0.5 to 1 billion years
+ * after its magma ocean). Certain, once reached: the deposit rules' ~40% is the chance that such
+ * plains hold titanium-rich ore, which sprint 16 rolls. Never on an icy body, whose rock lies under
+ * its ice (step 7 of sprint 15).
+ */
+export const LAVA_PLAINS_AFTER = 3e8;
 
 const platesAllowed: Rule['applies'] = (f) =>
   f.role === 'planet' &&
@@ -53,10 +59,14 @@ export const INTERIOR_RULES: readonly Rule[] = [
   },
   {
     id: 'lava-plains',
-    applies: (f) => !isGiant(f),
-    // One roll, when the volcanoes become active after the magma ocean.
-    when: (s, _f, c) => s.melt === 'full' && s.volcanic && s.volcanicStart === c.time,
-    odds: LAVA_PLAINS_CHANCE,
+    applies: (f) => !isGiant(f) && !f.icy,
+    // Once, when the volcanoes after the magma ocean have lasted `LAVA_PLAINS_AFTER`.
+    when: (s, _f, c) =>
+      s.melt === 'full' &&
+      s.volcanic &&
+      s.volcanicStart !== undefined &&
+      c.time - s.volcanicStart >= LAVA_PLAINS_AFTER,
+    odds: 1,
     once: true,
     effect: () => ({}),
     log: 'Lava flooded the old magma ocean’s crust, leaving dark plains',

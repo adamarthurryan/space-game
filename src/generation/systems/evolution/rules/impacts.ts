@@ -37,7 +37,10 @@ export function startsHotWater(s: Readonly<BodyStateValues>, f: BodyFixed, crate
   );
 }
 
-/** Whether an impact of this crater melts the body through (S15-28): a small body, a large crater. */
+/**
+ * Whether an impact of this crater melts the body through (S15-28): a small body, a large crater.
+ * An icy one only melts partly (its ice).
+ */
 export function meltsThrough(f: BodyFixed, craterKm: number): boolean {
   const radiusKm = f.radius * EARTH_RADIUS_KM;
   return radiusKm < IMPACT_MELT_RADIUS_KM && craterKm >= IMPACT_MELT_SHARE * radiusKm;
@@ -59,10 +62,12 @@ export const IMPACT_RULES: readonly Rule[] = [
     },
     effect: (s, f) => {
       const impact = f.impacts[s.impactsApplied]!;
-      const melted = s.melt !== 'full' && meltsThrough(f, impact.craterKm);
+      // An icy body's ice melts and its rock sinks, but its rock doesn't melt (as in `meltOf`).
+      const melt = f.icy ? 'partial' : 'full';
+      const melted = s.melt !== melt && s.melt !== 'full' && meltsThrough(f, impact.craterKm);
       return {
         impactsApplied: s.impactsApplied + 1,
-        ...(melted ? { melt: 'full' as const, meltTime: impact.time } : {}),
+        ...(melted ? { melt, meltTime: impact.time } : {}),
       };
     },
     log: 'A large impact left a crater',

@@ -160,10 +160,10 @@ export function rowOf(summary: SystemSummary): SystemRow {
 export function systemRows(seeds: readonly string[]): SystemRow[] {
   return seeds.map((seed) => {
     try {
-      // `generateSystem` without copying the history, which a row doesn't need. The epoch only
-      // dates the positions, which a row doesn't hold.
+      // `generateSystem` without copying the history or the summary's lists, which a row only
+      // reads. The epoch only dates the positions, which a row doesn't hold.
       const ws = runStages(normaliseSeed(seed));
-      return rowOf(summaryOf(ws, convertSystem(ws, J2000_JD)));
+      return rowOf(summaryOf(ws, convertSystem(ws, J2000_JD), false));
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       throw new Error(`Seed "${seed}": ${reason}`, { cause: e });

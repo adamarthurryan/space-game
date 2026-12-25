@@ -158,11 +158,23 @@ export const MAJOR_MASS_THRESHOLD_KG = 1e19;
 
 // ---- Building and validation ----------------------------------------------------------------
 
+/**
+ * A deep copy of plain data (objects, arrays and primitives, as a body's inputs are): what
+ * `structuredClone` gives for it, several times faster for small objects.
+ */
+function copyPlain<T>(x: T): T {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) return x.map(copyPlain) as T;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(x)) out[key] = copyPlain((x as Record<string, unknown>)[key]);
+  return out as T;
+}
+
 /** Derives `major`, `soiRadius` and `childIds`, then validates. Throws listing every error. */
 export function buildBodySystem(epochJd: number, inputs: readonly BodyInput[]): BodySystem {
   const bodies: Record<BodyId, Body> = {};
   for (const input of inputs) {
-    const body: Body = { ...structuredClone(input), major: false, childIds: [] };
+    const body: Body = { ...copyPlain(input), major: false, childIds: [] };
     body.major = input.parentId === null || input.mu / G >= MAJOR_MASS_THRESHOLD_KG;
     bodies[input.id] = body;
   }

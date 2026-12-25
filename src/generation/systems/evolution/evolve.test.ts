@@ -231,10 +231,14 @@ describe('the engine (S15-11 to S15-13)', () => {
     }
     // The stream is the body's, per rule.
     const rng = createRng('s');
-    const first = evolveBody(body, contexts, rng, [{ ...marks, odds: 1 }], []).entries[0]!;
+    const first = evolveBody(body, contexts, rng, [{ ...marks, odds: 0.999999 }], []).entries[0]!;
     const expected = purposeRng(rng, body.id, 'marks');
     next(expected); // the odds' draw
     expect(first.changes!.wetYears).toBe(contexts[0]!.time * next(expected));
+    // A certain rule (odds 1) draws nothing for its odds: its effect gets the stream fresh.
+    const certain = evolveBody(body, contexts, rng, [{ ...marks, odds: 1 }], []).entries[0]!;
+    const fresh = purposeRng(rng, body.id, 'marks');
+    expect(certain.changes!.wetYears).toBe(contexts[0]!.time * next(fresh));
   });
 
   it('logs the thresholds processes cross, and what they move steadily once at the end', () => {

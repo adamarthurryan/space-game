@@ -110,8 +110,16 @@ export const LARGE_CAPTURE_MASS = [5e-4, 5e-3] as const;
 
 /** A captured moon formed this far from the star, relative to the planet's final distance. */
 const CAPTURED_FROM = [0.7, 1.5] as const;
-/** Years after the planet formed that its disk's moons are made: log-uniform. */
-const DISK_MOON_DELAY = [1e4, 1e6] as const;
+/**
+ * When a giant's disk moons are made, as shares of the time from the planet's forming to the end of
+ * the gas disk: the moons we see are the last ones its disk made, as the gas waned (Canup & Ward
+ * 2006), so they formed a few million years after the first solids, with little aluminium-26 left
+ * (Callisto never melted through). Uniform. Step 7 of sprint 15; before, 10⁴ to 10⁶ years after the
+ * planet, which melted them all.
+ */
+export const DISK_MOON_TIME = [0.5, 1] as const;
+/** …but at least this many years after the planet (one that formed as the gas went). */
+export const DISK_MOON_MIN_DELAY = 1e5;
 /** Years after the planet settles for a capture or a giant impact: log-uniform. */
 const LATE_DELAY = [1e7, 1e8] as const;
 /** The first asteroids form this many years after the collapse; the last when the gas is gone. */
@@ -188,7 +196,7 @@ function drawDiskMoon(rng: Rng) {
     iceSpread: range(rng, ...ICE_SPREAD),
     e: range(rng, 0, ROUND_E),
     i: range(rng, 0, DISK_MOON_TILT),
-    delay: logUniform(rng, ...DISK_MOON_DELAY),
+    when: range(rng, ...DISK_MOON_TIME),
   };
 }
 
@@ -224,11 +232,12 @@ function diskMoons(host: Host, massShare: number, moonRng: (n: number) => Rng): 
 
   const weights = placed.reduce((sum, d) => sum + d.weight, 0);
   const ices = iceRatios(disk, planet.formedAt);
+  const gasLeft = Math.max(0, disk.lifetime - planet.formedTime);
   return placed.map((d) => {
     const depth = Math.log(d.a / reach.radius / ICE_RAMP[0]) / Math.log(ICE_RAMP[1] / ICE_RAMP[0]);
     const icy = Math.max(0, Math.min(1, depth)) * d.iceSpread;
     const makeUp = solidMakeUp({ water: ices.water * icy, ices: ices.ices * icy }, d.ironShare);
-    const time = planet.formedTime + d.delay;
+    const time = planet.formedTime + Math.max(DISK_MOON_MIN_DELAY, gasLeft * d.when);
     return {
       origin: 'disk',
       mass: scaleMass(makeUp, (all * d.weight) / weights),

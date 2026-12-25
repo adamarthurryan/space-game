@@ -19,7 +19,7 @@ export { ruleText } from './evolution/rules';
  * again from the seed (the history) is shown only when it still matches. Not the save version: a
  * save holds its whole system.
  */
-export const GENERATOR_VERSION = 5;
+export const GENERATOR_VERSION = 6;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */

@@ -12,7 +12,11 @@ export interface Rule {
   /** Who the rule applies to at all, checked once. */
   applies?: (f: BodyFixed) => boolean;
   when: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => boolean;
-  /** Per step: a chance, or the chance for this step from dt (`perGyr`). 'once' rules stop after firing. */
+  /**
+   * Per step: a chance, or the chance for this step from dt (`perGyr`). 'once' rules stop after
+   * firing. A rule whose odds are exactly 1 draws nothing for them (its stream is made only if its
+   * effect takes `rng`); any other draws one number each step its condition holds.
+   */
   odds:
     | number
     | { perGyr: number }
@@ -34,7 +38,9 @@ export interface Rule {
   /**
    * The entry's `data`, from the values before the effect (e.g. a crater's width). `start` holds the
    * values at the start of the step, before its processes: the last known before an entry dated
-   * earlier than the step's time (`time`), so what was true at that date is read from it.
+   * earlier than the step's time (`time`), so what was true at that date is read from it. They are
+   * kept only when `when` already holds at the start of the step (an impact's date doesn't depend
+   * on the processes); otherwise `start` is the values as the rule fires.
    */
   data?: (
     s: Readonly<BodyStateValues>,

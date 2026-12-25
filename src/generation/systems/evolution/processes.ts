@@ -23,7 +23,7 @@ import {
   radiusOf,
 } from '../physical';
 import { SUN_XUV_FLUX, xuvDose } from './star';
-import { isGiant, startingHeat, HEAT_RADIUS_CAP, HEAT_TIME } from './state';
+import { isGiant, startingHeat, HEAT_RADIUS_CAP, HEAT_TIME, OUTGAS_N2 } from './state';
 import type { BodyFixed, BodyStateValues, StepContext } from './state';
 
 /** A threshold a process crossed (S15-9): logged, with exactly the values it changed. */
@@ -56,20 +56,18 @@ type Gas = Exclude<AtmosphereGas, 'none'>;
 
 /**
  * Volcanoes are active while the heat is at least this, relative to Earth's today. With
- * `HEAT_START` and `HEAT_TIME` it ends the Moon's at ~1.3 Gyr, Mercury's at ~2.2, Mars's at ~3.5,
- * and keeps Earth's and Venus's going (S15-20).
+ * `HEAT_START`, `HEAT_TIME` and `heatSize` it ends the Moon's at ~1 Gyr, Mercury's at ~1.3, Mars's at
+ * ~3, a planet of twice Mars's mass at ~4 to 4.5, and keeps those from about half Earth's mass going
+ * past 5 (S15-20; 0.25 before step 7 of sprint 15).
  */
-export const VOLCANIC_HEAT = 0.25;
+export const VOLCANIC_HEAT = 0.3;
 /**
  * Carbon dioxide outgassed, bar per Gyr, per unit of heat, per M⊕ of rock and iron, times g/R²
- * (Earth units: the column of a gas mass goes as M g / R²). Venus's 93 bar from about 10 heat-Gyr.
+ * (Earth units: the column of a gas mass goes as M g / R²). With the magma ocean's
+ * `MAGMA_OCEAN_CO2`, Venus ends with ~90 bar (11 before step 7 of sprint 15, with no magma ocean's
+ * air).
  */
-export const OUTGAS_CO2 = 11;
-/**
- * Nitrogen outgassed with it, as a share of the carbon dioxide: Earth's 0.78 bar against the ~60 to
- * 90 bar of carbon dioxide in its carbonates (Venus has 3.5 of 93 bar).
- */
-export const OUTGAS_N2 = 0.012;
+export const OUTGAS_CO2 = 6;
 
 const YEARS_PER_GYR = 1e9;
 
@@ -78,7 +76,7 @@ const heat: Process = (s, f, c) => {
   if (isGiant(f)) return undefined;
   const size = Math.min(f.radius, HEAT_RADIUS_CAP);
   const age = Math.max(0, c.time - f.formedTime);
-  const h = startingHeat(f.radius) * Math.exp(-age / (HEAT_TIME * size)) + f.tidalHeat;
+  const h = startingHeat(f) * Math.exp(-age / (HEAT_TIME * size)) + f.tidalHeat;
   return h === s.heat ? undefined : { set: { heat: h } };
 };
 
@@ -206,19 +204,23 @@ export function pressureOf(air: Readonly<Air>): number {
 /** Global layer of a body's water, km. */
 export const depthOf = (water: number, f: BodyFixed) => (water * KM_PER_OCEAN) / f.radius ** 2;
 
+/**
+ * Water this deep, km of global layer, covers a rocky surface; less fills only the low ground, the
+ * share covered going as the depth (Earth's 2.7 km covers 71%). So a little ice on a Mars-like
+ * world brightens part of it, not all of it (step 7 of sprint 15).
+ */
+export const COVER_FULL_DEPTH = 3.8;
+
 /** The Bond albedo of a surface (S15-21). */
 export function albedoOf(s: Readonly<BodyStateValues>, f: BodyFixed, pressure: number): number {
-  const covered = depthOf(s.water, f) >= COVERING_DEPTH;
-  const base =
-    (s.air.methane ?? 0) >= HAZE_METHANE
-      ? ALBEDO_BY_SURFACE.haze
-      : covered && s.waterState === 'ice'
-        ? ALBEDO_BY_SURFACE.ice
-        : covered && s.waterState === 'liquid'
-          ? ALBEDO_BY_SURFACE.ocean
-          : pressure < THIN_AIR
-            ? ALBEDO_BY_SURFACE.bareRock
-            : ALBEDO_BY_SURFACE.rockUnderAir;
+  const land = pressure < THIN_AIR ? ALBEDO_BY_SURFACE.bareRock : ALBEDO_BY_SURFACE.rockUnderAir;
+  let base: number = land;
+  if ((s.air.methane ?? 0) >= HAZE_METHANE) base = ALBEDO_BY_SURFACE.haze;
+  else if (s.waterState === 'ice' || s.waterState === 'liquid') {
+    const water = s.waterState === 'ice' ? ALBEDO_BY_SURFACE.ice : ALBEDO_BY_SURFACE.ocean;
+    const share = Math.min(1, depthOf(s.water, f) / COVER_FULL_DEPTH);
+    base = land + (water - land) * share;
+  }
   if (pressure <= 1) return base;
   const w = Math.min(1, Math.log(pressure) / Math.log(CLOUDS_FULL));
   return base + (ALBEDO_BY_SURFACE.clouds - base) * w;
@@ -447,20 +449,54 @@ export const FREEZING_OUT: Readonly<Partial<Record<Gas, { at: number; lOverR: nu
   methane: { at: 111.7, lOverR: 985 },
 };
 
+/** A frozen gas's vapour pressure, bar, at `t` K (Clausius–Clapeyron, `FREEZING_OUT`). */
+const vapourPressure = (ice: { at: number; lOverR: number }, t: number) =>
+  Math.exp(-ice.lOverR * (1 / t - 1 / ice.at));
+
 /** How far past the cosmic shoreline a body is: its XUV received over the line's (< 1 keeps air). */
 export function shorelineRatio(f: BodyFixed, fluence: number): number {
   const line = (f.escapeSpeed / SHORELINE_SPEED) ** 4;
   return line > 0 ? fluence / f.a ** 2 / line : Infinity;
 }
 
-/** The pressure, bar, whose `shape` is `y` (bisection in log P; 0 for y ≤ 0). */
+/** Log₁₀ of the pressure whose `shape` is `y`, by Newton's method: a guide for `shapeInverse`. */
+function shapeRoot(y: number): number {
+  let x = Math.log10(2 * y) / (y >= 1 ? HIGH : LOW);
+  for (let k = 0; k < 30; k++) {
+    const p = 10 ** x;
+    const low = p ** LOW;
+    const high = p ** HIGH;
+    const step = ((low + high) / 2 - y) / ((Math.LN10 * (LOW * low + HIGH * high)) / 2);
+    x = Math.min(6, Math.max(-12, x - step));
+    if (Math.abs(step) < 1e-12) break;
+  }
+  return x;
+}
+
+/** How far from Newton's root (log₁₀ bar) the bisection must still evaluate `shape`. */
+const ROOT_MARGIN = 1e-9;
+
+/**
+ * The pressure, bar, whose `shape` is `y` (bisection in log P; 0 for y ≤ 0). Newton's root tells
+ * which way each step goes when it is far from the root, so `shape` is evaluated only near it; the
+ * steps, and so the result, are those of the plain bisection (checked at both sides of the margin,
+ * else every step is evaluated).
+ */
 function shapeInverse(y: number): number {
   if (!(y > 0)) return 0;
+  const root = shapeRoot(y);
+  const guided = shape(10 ** (root - ROOT_MARGIN)) < y && !(shape(10 ** (root + ROOT_MARGIN)) < y);
   let lo = -12;
   let hi = 6;
   for (let k = 0; k < 40; k++) {
     const mid = (lo + hi) / 2;
-    if (shape(10 ** mid) < y) lo = mid;
+    const below =
+      guided && mid < root - ROOT_MARGIN
+        ? true
+        : guided && mid > root + ROOT_MARGIN
+          ? false
+          : shape(10 ** mid) < y;
+    if (below) lo = mid;
     else hi = mid;
   }
   return 10 ** ((lo + hi) / 2);
@@ -474,8 +510,13 @@ function weatheredCo2(s: Readonly<BodyStateValues>, f: BodyFixed, flux: number):
   const tauRest = dryTau(others) + vapourTau(WEATHERING_TEMPERATURE);
   // The albedo depends on the pressure left: a few rounds settle it.
   let co2 = s.air['carbon-dioxide'] ?? 0;
+  let albedo = NaN;
   for (let k = 0; k < 3; k++) {
-    const tEq = 278.6 * ((1 - albedoOf(s, f, rest + co2)) * flux) ** 0.25;
+    const next = albedoOf(s, f, rest + co2);
+    // The same albedo gives the same answer again.
+    if (next === albedo) break;
+    albedo = next;
+    const tEq = 278.6 * ((1 - albedo) * flux) ** 0.25;
     const tau = ((WEATHERING_TEMPERATURE / tEq) ** 4 - 1) / 0.75 - tauRest;
     co2 = Math.max(CO2_FLOOR, shapeInverse(tau / GREENHOUSE['carbon-dioxide']));
   }
@@ -492,13 +533,22 @@ const keepingAir: Process = (s, f, c) => {
   const locking = s.waterState === 'liquid' && s.tectonics === 'plate';
   const air: Air = {};
   let changed = false;
+  let warmed: number | undefined;
   for (const gas of gases) {
     let p = s.air[gas] ?? 0;
     // Steam is the water's own (the water process sets it).
     if (gas !== 'water') {
       p *= kept;
       const ice = FREEZING_OUT[gas];
-      if (ice) p = Math.min(p, Math.exp(-ice.lOverR * (1 / s.surfaceTemperature - 1 / ice.at)));
+      if (ice && p > vapourPressure(ice, s.surfaceTemperature)) {
+        // The last step's temperature may predate this air (a magma ocean's, at the start): hold
+        // the gas to its vapour pressure at the temperature the present air gives, if warmer.
+        warmed ??= Math.max(
+          s.surfaceTemperature,
+          surfaceTemperatureOf(s, f, c.luminosity / f.a ** 2),
+        );
+        p = Math.min(p, vapourPressure(ice, warmed));
+      }
       if (gas === 'carbon-dioxide' && locking) {
         const floor = weatheredCo2(
           { ...s, air: { ...s.air, [gas]: p } },

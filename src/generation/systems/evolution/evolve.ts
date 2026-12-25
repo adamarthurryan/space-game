@@ -89,6 +89,16 @@ export function ruleOdds(
 
 type Key = keyof BodyStateValues;
 
+/** The optional values of the state, all undefined. */
+const OPTIONAL_VALUES: Readonly<Record<string, undefined>> = {
+  meltTime: undefined,
+  volcanicStart: undefined,
+  volcanicEnd: undefined,
+  driedAt: undefined,
+  oceanSince: undefined,
+  lifeEnded: undefined,
+};
+
 /** Whether two values of the state are the same (`air` by gas). */
 function same(p: unknown, q: unknown): boolean {
   if (p === q) return true;
@@ -141,7 +151,13 @@ export function evolveBody(
   processes: readonly Process[] = PROCESSES,
 ): BodyHistory {
   const { id, fixed } = body;
-  const values: BodyStateValues = { ...body.values, air: { ...body.values.air } };
+  // Every optional value present from the start (undefined until set), so the object keeps one
+  // shape through the steps.
+  const values: BodyStateValues = {
+    ...OPTIONAL_VALUES,
+    ...body.values,
+    air: { ...body.values.air },
+  };
   const logged: BodyStateValues = { ...body.values, air: { ...body.values.air } };
   const entries: HistoryEntry[] = [];
   const log = (
@@ -157,7 +173,10 @@ export function evolveBody(
   const applicable = rules.filter((r) => !r.applies || r.applies(fixed));
   const streams: (Rng | undefined)[] = applicable.map(() => undefined);
   const fired: boolean[] = applicable.map(() => false);
-  const withData = applicable.some((r) => r.data);
+  const dataRules = applicable.filter((r) => r.data);
+  const certainOf = applicable.map((r) => r.odds === 1);
+  /** Whether a rule's effect takes its stream (its fourth argument). */
+  const drawsOf = applicable.map((r) => r.effect.length >= 4);
   // `purposeRng(stage, id, rule.id)`, with the body's stream made once for all its rules.
   let own: Rng | undefined;
   const streamOf = (k: number): Rng =>
@@ -172,15 +191,24 @@ export function evolveBody(
       const since = Math.max(k > 0 ? contexts[k - 1]!.time : 0, fixed.formedTime);
       if (since !== c.time - c.dt) c = { ...c, dt: c.time - since };
     }
-    // The values before this step's processes, for entries dated inside the step (`Rule.data`).
-    // Processes replace `air`, never change it in place, so a shallow copy holds.
-    const start: BodyStateValues = withData ? { ...values } : values;
+    // The values at the start of the step, for an entry dated inside it (`Rule.data`): copied only
+    // when a rule with `data` already holds then (as an impact due in this step does). Processes
+    // replace `air`, never change it in place, so a shallow copy holds.
+    let start: BodyStateValues | undefined;
+    for (const r of dataRules) {
+      if (r.when(values, fixed, c)) {
+        start = { ...values };
+        break;
+      }
+    }
     for (const process of processes) {
       const out = process(values, fixed, c);
       if (!out) continue;
       if (out.set) Object.assign(values, out.set);
-      for (const crossing of out.crossed ?? []) {
-        log(crossing.id, c.time, apply(values, crossing.changes) ?? {});
+      if (out.crossed) {
+        for (const crossing of out.crossed) {
+          log(crossing.id, c.time, apply(values, crossing.changes) ?? {});
+        }
       }
     }
     for (let r = 0; r < applicable.length; r++) {
@@ -188,13 +216,16 @@ export function evolveBody(
       for (let n = 0; n < (rule.again ? MAX_REPEATS : 1); n++) {
         if (rule.once && fired[r]) break;
         if (!rule.when(values, fixed, c)) break;
-        const rng = streamOf(r);
-        // Always one draw while the condition holds, so the odds can change without moving the stream.
-        if (!(next(rng) < ruleOdds(rule, values, fixed, c))) break;
+        // Always one draw while the condition holds, so the odds can change without moving the
+        // stream; but a certain rule (odds 1) draws nothing, and its stream is made only if its
+        // effect takes one (each rule's stream is its own, so no other rule's draws move).
+        const certain = certainOf[r]!;
+        const rng = certain && !drawsOf[r] ? undefined : streamOf(r);
+        if (!certain && !(next(rng!) < ruleOdds(rule, values, fixed, c))) break;
         fired[r] = true;
         const time = rule.time ? rule.time(values, fixed, c) : c.time;
-        const data = rule.data?.(values, fixed, c, start);
-        log(rule.id, time, apply(values, rule.effect(values, fixed, c, rng)) ?? {}, data);
+        const data = rule.data?.(values, fixed, c, start ?? values);
+        log(rule.id, time, apply(values, rule.effect(values, fixed, c, rng!)) ?? {}, data);
       }
     }
   }

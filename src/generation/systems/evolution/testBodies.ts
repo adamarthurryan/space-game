@@ -43,6 +43,8 @@ export interface Made {
   role?: 'planet' | 'moon';
   tidalHeat?: number;
   impacts?: Impact[];
+  /** Years after collapse (5 Myr by default). */
+  formedTime?: number;
 }
 
 /** A hand-made body: what doesn't change, as `stateBodies` would make it. */
@@ -56,6 +58,7 @@ export function fixedOf({
   role = 'planet',
   tidalHeat = 0,
   impacts = [],
+  formedTime = 5e6,
 }: Made): BodyFixed {
   const solids = mass * (1 - envelope);
   const icy = water >= 0.01;
@@ -76,7 +79,7 @@ export function fixedOf({
     escapeSpeed: 11.186 * Math.sqrt(solids / radius),
     icy,
     a,
-    formedTime: 5e6,
+    formedTime,
     formedAt: a,
     tidalHeat,
     tilt: 0,

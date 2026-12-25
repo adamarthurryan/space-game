@@ -9,7 +9,14 @@ import {
   VOLCANIC_HEAT,
 } from './processes';
 import { luminosityAt, xuvAt, xuvFluence } from './star';
-import { aluminiumHeat, meltOf, startingValues, tidalHeatOf, type BodyStateValues } from './state';
+import {
+  aluminiumHeat,
+  meltOf,
+  startingValues,
+  TIDAL_IO,
+  tidalHeatOf,
+  type BodyStateValues,
+} from './state';
 import { DISK, evolveMade, fixedOf, rockyWater, SUN, type Made } from './testBodies';
 
 /** Evolves a hand-made body round `star` with the processes alone (no rules). */
@@ -120,7 +127,7 @@ describe('processes alone (S15-12)', () => {
     expect(callisto.volcanic).toBe(false);
     expect([callisto.waterState, callisto.subsurfaceOcean]).toEqual(['ice', false]);
     // Small captured moons and moons of solid planets get no tides: that is `moonFixed`'s.
-    expect(tidalHeatOf(JUPITER, 1821.6, 421_700)).toBeCloseTo(5, 6);
+    expect(tidalHeatOf(JUPITER, 1821.6, 421_700)).toBeCloseTo(TIDAL_IO, 6);
   });
 
   it('ends volcanism on small bodies early and keeps it on Earth-sized ones (S15-19, S15-20)', () => {

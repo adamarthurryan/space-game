@@ -63,8 +63,13 @@ export function runStages(seed: string): WorkingSystem {
   return ws;
 }
 
-/** The summary (S13-1), from the working system after the last stage and its conversion. */
-export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummary {
+/**
+ * The summary (S13-1), from the working system after the last stage and its conversion. Its lists
+ * are copies, so it shares nothing with them; `copy: false` skips that for a caller that only reads
+ * it at once (`systemRows`).
+ */
+export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true): SystemSummary {
+  const copied = <T>(x: T): T => (copy ? structuredClone(x) : x);
   const { star, disk } = ws;
   if (!star || !disk) throw new Error('summaryOf: the star and disk are not made yet');
   const count = (kind: WorkingBody['kind']) => ws.bodies.filter((b) => b.kind === kind).length;
@@ -88,10 +93,10 @@ export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummar
       dwarfPlanets: countClass('dwarf-planet'),
       comets: countClass('comet'),
     },
-    planets: structuredClone(converted.planets),
-    moons: structuredClone(moons),
-    belts: structuredClone(ws.belts),
-    smallBodies: structuredClone(smallBodies),
+    planets: copied(converted.planets),
+    moons: copied(moons),
+    belts: copied(ws.belts),
+    smallBodies: copied(smallBodies),
     hidden: hiddenOf(ws),
   };
 }

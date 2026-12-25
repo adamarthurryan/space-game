@@ -7,9 +7,10 @@ import { startingValues, type BodyFixed, type BodyStateValues, type StepContext 
 import { DISK, evolveMade, fixedOf, rockyWater, SUN, type Made } from '../testBodies';
 import { RULES } from '.';
 import { HOT_WATER_CRATER_KM, IMPACT_RULES, startsHotWater } from './impacts';
-import { INTERIOR_RULES, LAVA_PLAINS_CHANCE, PLATES_HEAT } from './interior';
+import { INTERIOR_RULES, LAVA_PLAINS_AFTER, PLATES_HEAT } from './interior';
 import {
   LIFE_RULES,
+  oceanOnRock,
   OXYGEN_LIFE_YEARS,
   SIMPLE_LIFE_CHANCE,
   SIMPLE_LIFE_YEARS,
@@ -108,27 +109,27 @@ describe('plate tectonics (S15-25)', () => {
 describe('lava plains (S15-29)', () => {
   const plains = rule('lava-plains');
 
-  it('roll once, when volcanoes start on a body that had a full magma ocean', () => {
-    const c = at(1e8);
-    const active = { melt: 'full' as const, volcanic: true, volcanicStart: 1e8 };
+  it('come once the volcanoes after a full magma ocean have lasted a while, never on icy bodies', () => {
+    const c = at(1e9);
+    const active = {
+      melt: 'full' as const,
+      volcanic: true,
+      volcanicStart: 1e9 - LAVA_PLAINS_AFTER,
+    };
     expect(holds(plains, EARTH, active, c)).toBe(true);
-    expect(holds(plains, EARTH, { ...active, volcanicStart: 5e7 }, c)).toBe(false);
+    expect(holds(plains, EARTH, { ...active, volcanicStart: 9e8 }, c)).toBe(false);
     expect(holds(plains, EARTH, { ...active, melt: 'partial' }, c)).toBe(false);
     expect(holds(plains, EARTH, { ...active, volcanic: false }, c)).toBe(false);
+    expect(holds(plains, EUROPA, active, c)).toBe(false);
     expect(plains.once).toBe(true);
   });
 
-  it('come at their odds on a Moon-like body, at most once each', () => {
+  it('come on every Moon-like body, once each', () => {
     const moon: Made = { mass: 0.0123, radius: 0.273, a: 1, iron: 0.08, role: 'moon' };
-    let fired = 0;
-    for (let k = 0; k < 400; k++) {
+    for (let k = 0; k < 20; k++) {
       const { events } = evolveMade(moon, { rules: [plains], seed: `m${k}` });
-      const n = events.filter((e) => e === 'lava-plains').length;
-      expect(n).toBeLessThanOrEqual(1);
-      fired += n;
+      expect(events.filter((e) => e === 'lava-plains')).toHaveLength(1);
     }
-    expect(fired / 400).toBeGreaterThan(LAVA_PLAINS_CHANCE - 0.07);
-    expect(fired / 400).toBeLessThan(LAVA_PLAINS_CHANCE + 0.07);
   });
 });
 
@@ -191,8 +192,13 @@ describe('life (S15-27)', () => {
     expect(holds(r, EUROPA, { ...ocean, oceanSince: since }, c)).toBe(true);
     expect(holds(r, EUROPA, { ...ocean, oceanSince: since - 2e8 }, c)).toBe(false);
     expect(holds(r, EUROPA, { ...ocean, oceanSince: since + 1e8 }, c)).toBe(false);
-    // Not on a rocky body, which has no ocean under ice.
+    // Not on a rocky body, which has no ocean under ice, nor where high-pressure ice parts the
+    // ocean from the rock (a Ganymede).
     expect(holds(r, EARTH, { ...ocean, oceanSince: since }, c)).toBe(false);
+    const ganymede: Made = { mass: 0.0248, radius: 0.413, a: 5.2, water: 0.46, role: 'moon' };
+    expect(oceanOnRock(fixedOf(EUROPA))).toBe(true);
+    expect(oceanOnRock(fixedOf(ganymede))).toBe(false);
+    expect(holds(r, ganymede, { ...ocean, oceanSince: since }, c)).toBe(false);
     const ended = rule('life-under-ice-ended');
     expect(holds(ended, EUROPA, { lifeUnderIce: true, subsurfaceOcean: true })).toBe(false);
     expect(holds(ended, EUROPA, { lifeUnderIce: true, subsurfaceOcean: false })).toBe(true);
@@ -299,10 +305,13 @@ describe('large impacts (S15-28)', () => {
 
   it('melt a small enough body through, but not a large one', () => {
     const impacts = [{ time: 5e8, craterKm: 200 }];
-    const small: Made = { mass: 1e-4, radius: 300 / 6371, a: 5, water: 0.3, role: 'moon', impacts };
+    const small: Made = { mass: 1e-4, radius: 300 / 6371, a: 5, role: 'moon', impacts };
     const s = evolveMade(small, { rules: IMPACT_RULES });
     expect(s.start.melt).toBe('none');
     expect(s.values).toMatchObject({ melt: 'full', meltTime: 5e8 });
+    // An icy one melts only partly: its ice.
+    const icy = evolveMade({ ...small, water: 0.3 }, { rules: IMPACT_RULES });
+    expect(icy.values).toMatchObject({ melt: 'partial', meltTime: 5e8 });
     const big = evolveMade({ ...small, radius: 2500 / 6371 }, { rules: IMPACT_RULES });
     expect(big.values.melt).toBe(big.start.melt);
   });
@@ -312,16 +321,16 @@ describe('ice at the present day (S15-31)', () => {
   const MOON: Made = { mass: 0.0123, radius: 0.273, a: 1, role: 'moon' };
   const MARS: Made = { mass: 0.107, radius: 0.532, a: 1.52, water: rockyWater(0.2, 0.107) };
   const today = at(SUN.age);
-  const cold = { surfaceTemperature: 220 };
+  const cold = { surfaceTemperature: 220, air: {}, airless: true };
 
   it('rolls polar ice once, at the star’s age, on an airless rocky body with a small tilt', () => {
     const polar = rule('polar-ice');
     expect(holds(polar, MOON, cold, today)).toBe(true);
     expect(holds(polar, MOON, cold, at(2e9))).toBe(false);
     expect(holds(polar, MOON, { ...cold, airless: false }, today)).toBe(false);
-    expect(holds(polar, MOON, { surfaceTemperature: POLAR_ICE_TEMPERATURE + 1 }, today)).toBe(
-      false,
-    );
+    expect(
+      holds(polar, MOON, { ...cold, surfaceTemperature: POLAR_ICE_TEMPERATURE + 1 }, today),
+    ).toBe(false);
     expect(holds(polar, EUROPA, cold, today)).toBe(false);
     const [, f] = stateOf(MOON);
     expect(polar.applies!({ ...f, tilt: 30 * DEG })).toBe(false);
