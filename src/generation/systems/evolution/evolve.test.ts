@@ -61,13 +61,17 @@ describe('stage 6, evolution (S15-1)', () => {
     expect(STAGES.at(-1)![1]).toBe(evolutionStage);
   });
 
-  it('leaves its input unchanged, and with no rules or processes adds no entries', () => {
+  it('leaves its input unchanged, and with no rules or processes adds no stepped body entries', () => {
     const ws = beforeEvolution('42');
     const before = structuredClone(ws);
     const out = evolutionStage(ws, stageRng('42', 'evolution'), [], []);
     expect(out).not.toBe(ws);
     expect(ws).toEqual(before);
-    expect(out.history).toEqual(before.history);
+    // Only the small bodies' pass (S15-30) logs anything.
+    const small = new Set(ws.smallBodies.map((b) => b.id));
+    for (const [id, entries] of Object.entries(out.history)) {
+      if (!small.has(id)) expect(entries, id).toEqual(before.history[id]);
+    }
     // Every planet and moon above the major-body mass has its last values, here its first.
     const bodies = stateBodies(ws);
     expect(Object.keys(out.states).sort()).toEqual(bodies.map((b) => b.id).sort());
@@ -86,7 +90,7 @@ describe('stage 6, evolution (S15-1)', () => {
 
   it('fills the summary’s new fields with neutral values until it does more', () => {
     const { summary, system } = generateSystem({ seed: '42', epochJd: J2000_JD });
-    expect(summary.hidden).toEqual({});
+    for (const h of Object.values(summary.hidden)) expect(h).toEqual({ lifeUnderIce: true });
     for (const p of summary.planets) {
       // The envelope stage 6 left (S15-16), in the planet's mass too.
       expect(p.envelope).toBe(p.mass.gas / Object.values(p.mass).reduce((t, m) => t + m, 0));
@@ -95,13 +99,16 @@ describe('stage 6, evolution (S15-1)', () => {
       // Not on the body yet: that comes with the conversion in step 6.
       expect(system.bodies[p.id]!.world).toBeUndefined();
     }
-    for (const b of summary.smallBodies) expect([b.melt, b.brokenCore]).toEqual(['none', false]);
+    // The small bodies' pass (S15-30): a broken core is always fully melted.
+    for (const b of summary.smallBodies) if (b.brokenCore) expect(b.melt).toBe('full');
   });
 });
 
 describe('ruleText (S15-11)', () => {
   it('gives a rule’s line, or the id itself when it knows none', () => {
-    expect(RULES).toEqual([]);
+    for (const rule of RULES) expect(ruleText(rule.id)).toBe(rule.log);
+    expect(new Set(RULES.map((r) => r.id)).size).toBe(RULES.length);
+    expect(ruleText('broken-core')).toMatch(/core/);
     expect(ruleText(DRIFT_EVENT)).toBe('Slow changes up to the present day');
     expect(ruleText('no-such-rule')).toBe('no-such-rule');
   });

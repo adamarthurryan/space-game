@@ -77,7 +77,8 @@ const heat: Process = (s, f, c) => {
 };
 
 /** A surface to erupt onto and keep air over: not a giant, and no envelope left. */
-const hasSurface = (s: Readonly<BodyStateValues>, f: BodyFixed) => !isGiant(f) && s.envelope <= 0;
+export const hasSurface = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
+  !isGiant(f) && s.envelope <= 0;
 
 /** Volcanoes while the heat lasts (S15-20); while active they add carbon dioxide and nitrogen. */
 const volcanism: Process = (s, f, c) => {

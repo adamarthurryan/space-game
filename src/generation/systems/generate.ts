@@ -91,9 +91,17 @@ export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummar
     moons: structuredClone(moons),
     belts: structuredClone(ws.belts),
     smallBodies: structuredClone(smallBodies),
-    // Stage 6's hidden results come in step 6 of sprint 15.
-    hidden: {},
+    hidden: hiddenOf(ws),
   };
+}
+
+/** Stage 6's results that aren't on a `Body`: life under ice, by body (S15-27). */
+export function hiddenOf(ws: WorkingSystem): SystemSummary['hidden'] {
+  const hidden: SystemSummary['hidden'] = {};
+  for (const [id, values] of Object.entries(ws.states)) {
+    if (values.lifeUnderIce) hidden[id] = { lifeUnderIce: true };
+  }
+  return hidden;
 }
 
 /** S13-1. Throws RangeError for an invalid seed (S13-2) or epoch. */

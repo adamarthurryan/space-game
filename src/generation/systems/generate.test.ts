@@ -138,9 +138,9 @@ describe('generateSystem (S13-1)', () => {
       [
         {
           "counts": {
-            "asteroids": 27,
+            "asteroids": 29,
             "comets": 7,
-            "dwarfPlanets": 2,
+            "dwarfPlanets": 0,
             "gasGiants": 1,
             "iceGiants": 2,
             "moons": 18,
@@ -162,9 +162,9 @@ describe('generateSystem (S13-1)', () => {
         },
         {
           "counts": {
-            "asteroids": 38,
+            "asteroids": 39,
             "comets": 7,
-            "dwarfPlanets": 2,
+            "dwarfPlanets": 1,
             "gasGiants": 0,
             "iceGiants": 0,
             "moons": 0,

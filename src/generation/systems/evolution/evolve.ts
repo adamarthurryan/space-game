@@ -21,8 +21,9 @@ import type { BodyId } from '../../../model/system/body';
 import { purposeRng } from '../seed';
 import type { HistoryEntry, StarFacts, WorkingBody, WorkingSystem } from '../types';
 import { PROCESSES, type Process } from './processes';
-import type { Rule } from './rule';
+import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
+import { evolveSmallBodies } from './smallBodies';
 import { luminosityAt, xuvAt, xuvFluence } from './star';
 import {
   ICY_SHARE,
@@ -37,8 +38,6 @@ import {
 export const STEP_COUNT = 30;
 /** Years after collapse: the first step. */
 export const FIRST_STEP = 1e7;
-
-const YEARS_PER_GYR = 1e9;
 
 /** The step times, years after collapse, increasing, the last exactly `age` (S15-7). */
 export function stepTimes(age: number): number[] {
@@ -84,8 +83,7 @@ export function ruleOdds(
   const { odds } = rule;
   if (typeof odds === 'number') return odds;
   if (typeof odds === 'function') return odds(s, f, c);
-  const perGyr = Math.min(1, Math.max(0, odds.perGyr));
-  return 1 - (1 - perGyr) ** (c.dt / YEARS_PER_GYR);
+  return chancePerGyr(odds.perGyr, c.dt);
 }
 
 type Key = keyof BodyStateValues;
@@ -145,8 +143,13 @@ export function evolveBody(
   const values: BodyStateValues = { ...body.values, air: { ...body.values.air } };
   const logged: BodyStateValues = { ...body.values, air: { ...body.values.air } };
   const entries: HistoryEntry[] = [];
-  const log = (event: string, time: number, changes: Partial<BodyStateValues>) => {
-    entries.push({ stage: 'evolution', time, event, changes });
+  const log = (
+    event: string,
+    time: number,
+    changes: Partial<BodyStateValues>,
+    data?: Record<string, number | string>,
+  ) => {
+    entries.push({ stage: 'evolution', time, event, ...(data ? { data } : {}), changes });
     Object.assign(logged, changes);
   };
 
@@ -174,13 +177,17 @@ export function evolveBody(
     }
     for (let r = 0; r < applicable.length; r++) {
       const rule = applicable[r]!;
-      if (rule.once && fired[r]) continue;
-      if (!rule.when(values, fixed, c)) continue;
-      const rng = streamOf(r);
-      // Always one draw while the condition holds, so the odds can change without moving the stream.
-      if (!(next(rng) < ruleOdds(rule, values, fixed, c))) continue;
-      fired[r] = true;
-      log(rule.id, c.time, apply(values, rule.effect(values, fixed, c, rng)) ?? {});
+      for (let n = 0; n < (rule.again ? MAX_REPEATS : 1); n++) {
+        if (rule.once && fired[r]) break;
+        if (!rule.when(values, fixed, c)) break;
+        const rng = streamOf(r);
+        // Always one draw while the condition holds, so the odds can change without moving the stream.
+        if (!(next(rng) < ruleOdds(rule, values, fixed, c))) break;
+        fired[r] = true;
+        const time = rule.time ? rule.time(values, fixed, c) : c.time;
+        const data = rule.data?.(values, fixed, c);
+        log(rule.id, time, apply(values, rule.effect(values, fixed, c, rng)) ?? {}, data);
+      }
     }
   }
 
@@ -219,8 +226,9 @@ export function evolveAll(
 
 /**
  * Stage 6 (its stream is `stageRng(seed, 'evolution')`): every planet and moon above the
- * major-body mass, stepped. Returns a new working system with `states` (each body's last values)
- * and the bodies' stage 6 entries; leaves its input unchanged.
+ * major-body mass, stepped, then the small bodies' one pass (S15-30). Returns a new working system
+ * with `states` (each stepped body's last values), the small bodies' melt and broken cores, and
+ * the bodies' stage 6 entries; leaves its input unchanged.
  */
 export function evolutionStage(
   ws: WorkingSystem,
@@ -230,14 +238,27 @@ export function evolutionStage(
 ): WorkingSystem {
   const states: WorkingSystem['states'] = {};
   let history = ws.history;
+  const addEntries = (id: BodyId, entries: readonly HistoryEntry[]) => {
+    if (entries.length === 0) return;
+    if (history === ws.history) history = { ...ws.history };
+    history[id] = [...(history[id] ?? []), ...entries];
+  };
   for (const [id, { values, entries }] of evolveAll(ws, rng, rules, processes)) {
     states[id] = values;
-    if (entries.length > 0) {
-      if (history === ws.history) history = { ...ws.history };
-      history[id] = [...(history[id] ?? []), ...entries];
-    }
+    addEntries(id, entries);
   }
-  return { ...ws, history, states, bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])) };
+  // The small bodies' one pass (S15-30).
+  const smallBodies = evolveSmallBodies(ws.smallBodies, ws.star!, rng).map(({ body, entries }) => {
+    addEntries(body.id, entries);
+    return body;
+  });
+  return {
+    ...ws,
+    history,
+    states,
+    bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
+    smallBodies,
+  };
 }
 
 /**

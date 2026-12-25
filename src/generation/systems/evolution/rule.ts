@@ -18,12 +18,44 @@ export interface Rule {
     | { perGyr: number }
     | ((s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => number);
   once?: boolean;
+  /**
+   * May fire again in the same step while `when` holds (one draw each time), for events with dates
+   * of their own, such as stage 5's impacts; at most `MAX_REPEATS` times a step.
+   */
+  again?: boolean;
   effect: (
     s: Readonly<BodyStateValues>,
     f: BodyFixed,
     c: StepContext,
     rng: Rng,
   ) => Partial<BodyStateValues>;
+  /** The entry's date, years after collapse, from the values before the effect; the step's time if absent. */
+  time?: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => number;
+  /** The entry's `data`, from the values before the effect (e.g. a crater's width). */
+  data?: (
+    s: Readonly<BodyStateValues>,
+    f: BodyFixed,
+    c: StepContext,
+  ) => Record<string, number | string>;
   /** The line the developer view shows, e.g. 'Oceans boiled away in a runaway greenhouse'. */
   log: string;
+}
+
+/** The most times an `again` rule fires in one step. */
+export const MAX_REPEATS = 16;
+
+const YEARS_PER_GYR = 1e9;
+
+/** The chance in a step of `dt` years of an event with chance `perGyr` per billion years. */
+export function chancePerGyr(perGyr: number, dt: number): number {
+  const p = Math.min(1, Math.max(0, perGyr));
+  return 1 - (1 - p) ** (dt / YEARS_PER_GYR);
+}
+
+/**
+ * Whether a value that grew by `dt` this step (years wet, an ocean's age) reached `threshold` in
+ * this step: so a rule rolls its odds once, when the condition is first met.
+ */
+export function reachedThisStep(value: number, dt: number, threshold: number): boolean {
+  return value >= threshold && value - dt < threshold;
 }

@@ -405,9 +405,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         radius,
         a: b.a,
         e: b.e,
-        // Stage 6's small-body pass comes in step 5 of sprint 15.
-        melt: 'none',
-        brokenCore: false,
+        melt: b.melt ?? 'none',
+        brokenCore: b.brokenCore ?? false,
       });
     });
   };

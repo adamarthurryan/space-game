@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createRng } from '../../../foundation/math/rng';
-import type { DiskFacts, StarFacts } from '../types';
-import { evolveBody, stepContexts } from './evolve';
+import type { StarFacts } from '../types';
+import { stepContexts } from './evolve';
 import {
   boilingPoint,
   runawayFlux,
@@ -10,101 +9,13 @@ import {
   VOLCANIC_HEAT,
 } from './processes';
 import { luminosityAt, xuvAt, xuvFluence } from './star';
-import {
-  aluminiumHeat,
-  EARTH_OCEAN,
-  meltOf,
-  startingValues,
-  tidalHeatOf,
-  type BodyFixed,
-  type BodyStateValues,
-} from './state';
-
-/** A Sun: 4.6 billion years old. */
-const SUN: StarFacts = {
-  type: 'G',
-  mass: 1,
-  luminosity: 1,
-  radius: 1,
-  temperature: 5772,
-  age: 4.6e9,
-  lifetime: 1e10,
-  metallicity: 1,
-  earlyHeat: 1,
-};
-const DISK: DiskFacts = {
-  mass: 0.01,
-  lifetime: 3e6,
-  innerEdge: 0.05,
-  outerEdge: 50,
-  iceLines: { water: 2.7, ammonia: 10, carbonDioxide: 12, methane: 30 },
-};
-
-interface Made {
-  mass: number;
-  /** R⊕. */
-  radius: number;
-  a: number;
-  /** Shares of the solids. */
-  water?: number;
-  iron?: number;
-  /** Share of the whole mass. */
-  envelope?: number;
-  role?: 'planet' | 'moon';
-  tidalHeat?: number;
-}
-
-/** A hand-made body: what doesn't change, as `stateBodies` would make it. */
-function fixedOf({
-  mass,
-  radius,
-  a,
-  water = 0,
-  iron = 0.3,
-  envelope = 0,
-  role = 'planet',
-  tidalHeat = 0,
-}: Made): BodyFixed {
-  const solids = mass * (1 - envelope);
-  const icy = water >= 0.01;
-  return {
-    role,
-    ...(role === 'planet' ? { kind: envelope > 0 ? 'sub-neptune' : icy ? 'icy' : 'rocky' } : {}),
-    ingredients: {
-      iron: solids * (1 - water) * iron,
-      rock: solids * (1 - water) * (1 - iron),
-      water: solids * water,
-      ices: 0,
-      gas: mass * envelope,
-    },
-    mass,
-    solidMass: solids,
-    radius,
-    gravity: solids / radius ** 2,
-    escapeSpeed: 11.186 * Math.sqrt(solids / radius),
-    icy,
-    a,
-    formedTime: 5e6,
-    formedAt: a,
-    tidalHeat,
-    tilt: 0,
-    locked: false,
-    impacts: [],
-    earlyHeat: 1,
-  };
-}
+import { aluminiumHeat, meltOf, startingValues, tidalHeatOf, type BodyStateValues } from './state';
+import { DISK, evolveMade, fixedOf, rockyWater, SUN, type Made } from './testBodies';
 
 /** Evolves a hand-made body round `star` with the processes alone (no rules). */
 function evolve(made: Made, star = SUN, start: Partial<BodyStateValues> = {}) {
-  const fixed = fixedOf(made);
-  const values = { ...startingValues(fixed, star), ...start };
-  const contexts = stepContexts(star, { disk: DISK });
-  const out = evolveBody({ id: 'test', fixed, values }, contexts, createRng('test'), []);
-  return { ...out, events: out.entries.map((e) => e.event), fixed, contexts };
+  return evolveMade(made, { star, start });
 }
-
-/** Water as a share of solids for `oceans` at the surface of a rocky body (30% surfaces). */
-const rockyWater = (oceans: number, mass: number) => (oceans * EARTH_OCEAN) / 0.3 / mass;
 
 const JUPITER = 317.8;
 const toEarthRadii = (km: number) => km / 6371;

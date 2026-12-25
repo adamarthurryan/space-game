@@ -192,6 +192,40 @@ describe('a thousand seeds', () => {
     expect(stripped).toBeGreaterThan(0);
   });
 
+  it('stage 6 changes no small body’s orbit, and only a broken core’s make-up (S15-30)', () => {
+    let broken = 0;
+    for (const { evolving, ws } of runs) {
+      expect(ws.smallBodies).toHaveLength(evolving.smallBodies.length);
+      for (const [k, b] of ws.smallBodies.entries()) {
+        const { mass, melt, brokenCore, ...orbit } = b;
+        const was = evolving.smallBodies[k]!;
+        const what = `${ws.seed} ${b.id}`;
+        expect({ ...orbit, mass: was.mass }, what).toEqual(was);
+        expect(melt, what).toBeDefined();
+        if (!brokenCore) {
+          expect(mass, what).toEqual(was.mass);
+          continue;
+        }
+        broken++;
+        expect(melt, what).toBe('full');
+        expect(['inner-belt', 'outer-belt'], what).toContain(b.group);
+        expect(mass.iron, what).toBe(was.mass.iron);
+        expect(mass.iron / totalOf(mass), what).toBeGreaterThan(was.mass.iron / totalOf(was.mass));
+        expect(smallRadiusKm(mass), what).toBeLessThan(smallRadiusKm(was.mass));
+        expect(events(ws, b.id), what).toContain('broken-core');
+      }
+    }
+    expect(broken).toBeGreaterThan(0);
+  });
+
+  it('applies every large impact by the present day (S15-28)', () => {
+    for (const { ws } of runs) {
+      for (const [id, values] of Object.entries(ws.states)) {
+        expect(values.impactsApplied, `${ws.seed} ${id}`).toBe(ws.impacts[id]?.length ?? 0);
+      }
+    }
+  });
+
   it('replaying each body’s stage 6 entries over its starting state gives its last state (S15-10)', () => {
     for (const { evolving, ws } of runs) {
       const bodies = stateBodies(evolving);

@@ -19,7 +19,7 @@ export { ruleText } from './evolution/rules';
  * again from the seed (the history) is shown only when it still matches. Not the save version: a
  * save holds its whole system.
  */
-export const GENERATOR_VERSION = 3;
+export const GENERATOR_VERSION = 4;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -268,6 +268,9 @@ export interface WorkingSmallBody {
   formedAt: number;
   /** Years. */
   formedTime: number;
+  /** Stage 6's small-body pass (S15-30): how far it melted, and whether it is a broken core. */
+  melt?: Melt;
+  brokenCore?: boolean;
 }
 
 /** A large impact on a planet or moon (S14-8). */

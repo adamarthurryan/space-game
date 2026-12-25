@@ -1,12 +1,27 @@
 /**
  * Stage 6's rules (S15-11 in planning/sprint-15.md), and `ruleText`, the log line of an event for
- * the developer view. The tables are filled in step 5; until then there are none.
+ * the developer view. One table per file, each with its odds and thresholds as named constants:
+ * `impacts.ts` (S15-28), `interior.ts` (S15-25, S15-29), `life.ts` (S15-27) and `water.ts`
+ * (S15-26). The small bodies' one-shot pass (S15-30) is `../smallBodies.ts`.
  */
 
 import type { Rule } from '../rule';
+import { SMALL_BODY_TEXT } from '../smallBodies';
+import { IMPACT_RULES } from './impacts';
+import { INTERIOR_RULES } from './interior';
+import { LIFE_RULES } from './life';
+import { WATER_RULES } from './water';
 
-/** Every rule, in the order they are tried at each step. */
-export const RULES: readonly Rule[] = [];
+/**
+ * Every rule, in the order they are tried at each step: impacts first (they may melt a body), then
+ * the interior, life, and the water (oxidised by the life just made).
+ */
+export const RULES: readonly Rule[] = [
+  ...IMPACT_RULES,
+  ...INTERIOR_RULES,
+  ...LIFE_RULES,
+  ...WATER_RULES,
+];
 
 /**
  * The entry that logs, at the star's age, what the processes changed steadily without crossing a
@@ -32,5 +47,10 @@ export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
 
 /** The log line of a stage 6 event (a rule's or a threshold's id); the id itself if unknown. */
 export function ruleText(event: string): string {
-  return RULES.find((r) => r.id === event)?.log ?? THRESHOLD_TEXT[event] ?? event;
+  return (
+    RULES.find((r) => r.id === event)?.log ??
+    THRESHOLD_TEXT[event] ??
+    SMALL_BODY_TEXT[event] ??
+    event
+  );
 }

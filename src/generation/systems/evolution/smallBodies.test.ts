@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { createRng } from '../../../foundation/math/rng';
+import { densityOf, EARTH_RADIUS_KM, smallMassOf, smallRadiusKm, totalMass } from '../physical';
+import { ruleText } from '../types';
+import type { SmallBodyGroup, WorkingSmallBody } from '../types';
+import {
+  BROKEN_CORE_CHANCE,
+  BROKEN_IRON_SHARE,
+  evolveSmallBodies,
+  evolveSmallBody,
+} from './smallBodies';
+
+const MAKE_UP = { iron: 0.3, rock: 0.7, water: 0, ices: 0, gas: 0 };
+const SUN_HEAT = { earlyHeat: 1, age: 4.6e9 };
+
+/** A hand-made small body of `radiusKm`, formed at `formedTime` years. */
+function body(radiusKm: number, formedTime: number, group: SmallBodyGroup = 'inner-belt') {
+  const b: WorkingSmallBody = {
+    id: 'gen-a1',
+    group,
+    mass: smallMassOf(MAKE_UP, radiusKm),
+    a: 2.5,
+    e: 0.1,
+    i: 0.1,
+    formedAt: 2.5,
+    formedTime,
+  };
+  return b;
+}
+
+const meltOfBody = (radiusKm: number, formedTime: number, earlyHeat = 1) =>
+  evolveSmallBody(body(radiusKm, formedTime), { earlyHeat, age: 4.6e9 }, createRng('x')).body.melt;
+
+describe('the small bodies’ pass (S15-30)', () => {
+  it('melts them by size and the early heat left when they formed', () => {
+    expect(meltOfBody(5, 1e5)).toBe('none');
+    expect(meltOfBody(30, 1e5)).toBe('partial');
+    expect(meltOfBody(200, 1e5)).toBe('full');
+    // Formed late, the aluminium-26 has gone.
+    expect(meltOfBody(200, 1e7)).toBe('none');
+    // Less early heat: a body must be larger to melt.
+    expect(meltOfBody(30, 1e5, 0.2)).toBe('none');
+    expect(meltOfBody(200, 1e5, 0.2)).toBe('partial');
+    expect(meltOfBody(200, 1e5, 5)).toBe('full');
+  });
+
+  it('makes a fifth of fully melted belt bodies broken cores: iron-rich, smaller and denser', () => {
+    let broken = 0;
+    const n = 1000;
+    for (let k = 0; k < n; k++) {
+      const b = body(200, 1e5);
+      const { body: out, entries } = evolveSmallBody(b, SUN_HEAT, createRng(`b${k}`));
+      expect(out.melt).toBe('full');
+      expect(entries[0]).toMatchObject({ event: 'melted-through', changes: { melt: 'full' } });
+      if (!out.brokenCore) {
+        expect(out.mass).toEqual(b.mass);
+        continue;
+      }
+      broken++;
+      expect(out.mass.iron).toBe(b.mass.iron);
+      expect(out.mass.iron / totalMass(out.mass)).toBeCloseTo(BROKEN_IRON_SHARE, 9);
+      const radius = smallRadiusKm(out.mass);
+      expect(radius).toBeLessThan(smallRadiusKm(b.mass));
+      const density = (m: typeof b.mass, km: number) =>
+        densityOf(totalMass(m), km / EARTH_RADIUS_KM);
+      expect(density(out.mass, radius)).toBeGreaterThan(1.5 * density(b.mass, 200));
+      const entry = entries.find((e) => e.event === 'broken-core')!;
+      expect(entry.time).toBeGreaterThanOrEqual(b.formedTime);
+      expect(entry.time).toBeLessThanOrEqual(SUN_HEAT.age);
+      // The orbit stays.
+      expect({ ...out, mass: b.mass, melt: undefined, brokenCore: undefined }).toEqual({
+        ...b,
+        melt: undefined,
+        brokenCore: undefined,
+      });
+    }
+    expect(broken / n).toBeGreaterThan(BROKEN_CORE_CHANCE - 0.04);
+    expect(broken / n).toBeLessThan(BROKEN_CORE_CHANCE + 0.04);
+  });
+
+  it('breaks no partly melted body, stray or comet', () => {
+    for (let k = 0; k < 200; k++) {
+      const rng = () => createRng(`c${k}`);
+      expect(evolveSmallBody(body(30, 1e5), SUN_HEAT, rng()).body.brokenCore).toBe(false);
+      for (const group of ['stray', 'comet'] as const) {
+        expect(evolveSmallBody(body(200, 1e5, group), SUN_HEAT, rng()).body.brokenCore).toBe(false);
+      }
+    }
+  });
+
+  it('logs nothing for a body that never melted, and has a line for each event', () => {
+    const { body: out, entries } = evolveSmallBody(body(5, 1e7), SUN_HEAT, createRng('x'));
+    expect(entries).toEqual([]);
+    expect([out.melt, out.brokenCore]).toEqual(['none', false]);
+    for (const id of ['melted-partly', 'melted-through', 'broken-core']) {
+      expect(ruleText(id)).not.toBe(id);
+    }
+  });
+
+  it('draws each body from its own stream', () => {
+    const a = { ...body(200, 1e5), id: 'gen-a1' };
+    const b = { ...body(200, 1e5), id: 'gen-a2' };
+    const both = evolveSmallBodies([a, b], SUN_HEAT, createRng('s'));
+    const alone = evolveSmallBodies([b], SUN_HEAT, createRng('s'));
+    expect(both[1]).toEqual(alone[0]);
+  });
+});
