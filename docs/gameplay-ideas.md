@@ -148,6 +148,6 @@ A possible pregame step, not a firm decision: the player studies nearby generate
 
 - **Psyche may not be mostly metal.** It came up as a rich metal source, but a [2020 assessment](https://pmc.ncbi.nlm.nih.gov/articles/PMC7375145) estimates roughly 30–60% metal by volume, with the rest probably rock.
 - **Nitrogen may not be scarce enough.** Titan is a rich source, but ammonia in comets and icy bodies could undercut the need to go there.
-- **Which ores need which history.** The link between water, heat, tectonics and particular deposits needs proper research before the generator relies on it.
+- **Which ores need which history.** The link between water, heat, tectonics and particular deposits has been researched, and rules are proposed in [deposit-rules.md](../planning/notes/deposit-rules.md), with four questions to settle.
 - **A magnetic field may not protect an atmosphere.** Mars losing its air because its field died is the familiar story, but [measured escape rates](https://www.aanda.org/articles/aa/abs/2018/06/aa32934-18/aa32934-18.html) for Venus, Earth and Mars are similar. Gravity may be the safer main factor in the rules.
 - **Number of nearby systems.** A [2023 census](https://arxiv.org/abs/2302.02810v2) lists 336 systems within 10 parsecs. At the same density, 15 parsecs would hold about 1,100.

@@ -96,10 +96,6 @@ These only matter if fusion is added, and adding them later wouldn't change the 
 
 Until then, batteries count as vitamins. Deuterium would be a process on water, not a deposit.
 
-## To check before the generator relies on it
+## Checked against sources
 
-The geology here is from general knowledge, not from sources looked up for this draft. The weakest points:
-
-- how likely rich sulfide, rare-earth and uranium deposits are on a body without Earth's plate tectonics, oceans or oxygen-rich water;
-- how much ammonia icy bodies hold, which decides whether nitrogen is ever scarce in the outer system;
-- the ~ yields, which depend on ore grades the game will set anyway.
+The geology here was first written from general knowledge. It has since been researched in [deposit-rules.md](deposit-rules.md), which proposes corrections, mainly to platinum, uranium, phosphate and ammonia, and to the ~ yields of light metals and phosphate. The tables above stay as agreed until those are reviewed.
