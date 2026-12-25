@@ -17,6 +17,7 @@ This expands [sprint 15](milestone-2-sprints.md#sprint-15--histories) of milesto
 | Where do present-day results live? | On `Body`, in an optional `world` field of `model/system/`, so they are saved with the system. The log is not saved (S15-3) |
 | Should a change to the generator bump the save version? | No. `SAVE_VERSION` is about the shape of a save. A save holds its whole system, `world` included, so it stays true to itself whatever the generator later does. What can drift is only what the app makes again from the seed: the history (S15-5) |
 | How literal are "rules in data files"? | Typed TypeScript tables: id, condition, odds, effect and log line, with the odds as named numbers (S15-11) |
+| What happens to version 3 saves? | Listed greyed, with Delete only, as for any other old version (S15-4) |
 | Who sees the history during play? | Only with a developer setting on. The browser keeps showing everything, as decision 632 allows (S15-38) |
 
 Once agreed, these go in `docs/decisions.md` as 635 (time steps and detail), 636 (`world` on `Body`; generator changes don't bump the save version) and 637 (the history behind a developer setting).
@@ -161,7 +162,7 @@ export interface Rule {
 | S15-1 | Stage 6 is one stage, `evolution`, with its own stream, after `bombardment`. Its code is in a folder of its own, `generation/systems/evolution/`, because it is larger than the other stages together. |
 | S15-2 | It runs for every planet, every moon above the major-body mass, and, in one short pass, every small body (S15-29). Moons below it get no `world`. |
 | S15-3 | Present-day results go on `Body` as an optional `world` (decision 636). The map, the inspector, sprint 16's deposits and sprint 17's knowledge all read the body, not the summary. The log stays unsaved, as S13-7 decided. |
-| S15-4 | `SAVE_VERSION` goes from 3 to 4, because a save gains a field it must keep. Version 3 saves are listed greyed with Delete only, as S10-7 does for any other version. (They could load with no `world`; the plan is to grey them, since a generated version 3 world would have old atmospheres and no surfaces. Easy to change if you'd rather keep them.) |
+| S15-4 | `SAVE_VERSION` goes from 3 to 4, because a save gains a field it must keep. Version 3 saves are listed greyed with Delete only, as S10-7 does for any other version. A version 3 generated world would have sprint 13's placeholder atmospheres and no surfaces, so it isn't loaded without its `world` (agreed with you before the sprint). |
 | S15-5 | **A generator change doesn't bump `SAVE_VERSION`.** A save holds its whole system, so it stays true to itself. Instead `GENERATOR_VERSION` (in `types.ts`) is raised whenever a seed's system would change, and the generated scenario's params record it (`{ kind: 'generated', seed, epochJd, generator }`). Whatever is made again from the seed, today only the history, is shown only when the versions match. Otherwise the developer view says "The generator has changed since this save, so its history can't be shown". `planetLooks`' re-generation and its fallback by mass and density go away, since the kind and the look now come from `world` (S15-33). |
 | S15-6 | The recorded seeds in `generate.test.ts`, and sprint 13's stand-in checks, change on purpose in this sprint, twice: once for envelopes (step 2), once for atmosphere heights (step 6). |
 
