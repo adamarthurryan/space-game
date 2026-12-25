@@ -9,6 +9,7 @@ This document covers how the game is built. What the game does is in [features.m
 - **World state is plain data:** objects, arrays and typed arrays keyed by ID, with no class instances and no functions. Sim code is functions over that data. This makes saves a straight serialisation, and keeps the option of moving the sim into a Web Worker later (see [Threads](#threads)).
 - **Reproducibility:** generation is seeded, so the same seed and generator version give the same system. Sim code uses no `Math.random` and no wall-clock time, so a world loaded from a save recomputes the same trajectories and event times on the same browser engine. Input replay is not a goal: saves store full world snapshots.
 - **Scale:** the late game has hundreds of bodies, tens to hundreds of ships, and dozens of stations, at time warps up to ×10⁷. Anything that runs per object per frame must be cheap.
+- **Integrated graphics** (decision 640): the game must be playable on a standard laptop's integrated graphics. Rendering features are measured there, or on software rendering, not only on a discrete GPU, and keep a cheaper fallback where they need one.
 
 ## Layered structure
 
