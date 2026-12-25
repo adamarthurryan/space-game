@@ -25,7 +25,8 @@ These block planning or building the next milestone.
 **Generation**
 
 - How long is each time step? The disk stage lasts only millions of years, while later evolution takes billions, so equal steps won't work.
-- How detailed must the history be to give believable deposits?
+- How detailed must the history be to give believable deposits? The values the rules need are listed in [deposit-rules.md](../planning/notes/deposit-rules.md#what-the-generator-must-track).
+- How common are living worlds? The odds in the rules are placeholders.
 
 **Ship design**
 
@@ -142,12 +143,13 @@ A possible pregame step, not a firm decision: the player studies nearby generate
 - _Idea:_ a hot Jupiter is a warning sign, since its migration may have cleared out rocky planets in the habitable zone.
 - How many candidates should be offered? A few well-described ones may work better than a full catalogue.
 - Can the player spend time or resources to observe a candidate more closely?
-- If a system has signs of life, what does that mean for settling there?
+- The generator creates living worlds (decision 619). What does life mean for settling and mining there?
+- Can there be life in oceans under ice, and could the player tell?
 
 ## Science to check
 
 - **Psyche may not be mostly metal.** It came up as a rich metal source, but a [2020 assessment](https://pmc.ncbi.nlm.nih.gov/articles/PMC7375145) estimates roughly 30–60% metal by volume, with the rest probably rock.
 - **Nitrogen may not be scarce enough.** Titan is a rich source, but ammonia in comets and icy bodies could undercut the need to go there.
-- **Which ores need which history.** The link between water, heat, tectonics and particular deposits has been researched, and rules are proposed in [deposit-rules.md](../planning/notes/deposit-rules.md), with four questions to settle.
+- **Which ores need which history.** The link between water, heat, tectonics and particular deposits has been researched: see [deposit-rules.md](../planning/notes/deposit-rules.md). What is left is tuning the odds, and the gaps listed at its end.
 - **A magnetic field may not protect an atmosphere.** Mars losing its air because its field died is the familiar story, but [measured escape rates](https://www.aanda.org/articles/aa/abs/2018/06/aa32934-18/aa32934-18.html) for Venus, Earth and Mars are similar. Gravity may be the safer main factor in the rules.
 - **Number of nearby systems.** A [2023 census](https://arxiv.org/abs/2302.02810v2) lists 336 systems within 10 parsecs. At the same density, 15 parsecs would hold about 1,100.

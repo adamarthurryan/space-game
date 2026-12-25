@@ -1,6 +1,6 @@
 # Deposit rules
 
-**Status:** proposal for review. Nothing here is a decision yet. The questions to settle are [at the end](#questions-to-settle).
+**Status:** the working basis for the generator. Platinum, uranium, the two grades and living worlds are decided (616 to 619). The other rules can change as the generator is built, and every ~ number is there to be tuned.
 
 Which histories should produce which deposits, for the system generator (stage 6 in [architecture.md](../../docs/architecture.md)). The materials are listed in [raw-materials.md](raw-materials.md).
 
@@ -10,7 +10,7 @@ Which histories should produce which deposits, for the system generator (stage 6
 - **Inferred:** a step from the evidence, not something a source says.
 - **~ numbers:** odds and grades chosen for the game. No source gives odds for deposits on other worlds.
 
-## What changes from the draft list
+## What the research changed
 
 1. **Platinum is in the iron asteroids.** Many iron meteorites match the best mines on Earth, so a broken core is a platinum source, not only a trace by-product.
 2. **Rich uranium needs oxidising water.** Bodies without it have only lean uranium, locked in with rare earths.
@@ -33,6 +33,7 @@ The rules need these values, most of them already in the proposed body state (se
 | Surface water: duration, and whether it dried up | Body | Salts, phosphate, uranium |
 | Underground or under-ice water | Body | Hot-water ores, brines |
 | Oxidising water: yes or no | Body | Uranium |
+| Life: none, simple, or oxygen-making | Body | Uranium, phosphate |
 | Plate tectonics: yes or no | Body | Copper |
 | Large impacts, with size and date | Body | Exposed cores, impact ores |
 
@@ -51,9 +52,19 @@ The rules need these values, most of them already in the proposed body state (se
 
 - _Rule:_ lifetime rises with mass up to about 3 Earth masses, then levels off. Tidal heating extends it for close moons.
 
+**Life.** The generator can create living worlds (decision 619). Life matters here for what it does to rock and air. On Earth, oxygen built up only about [2.4 to 2.2 billion years ago](https://par.nsf.gov/servlets/purl/10639302), some two billion years after the planet formed.
+
+| Step | Condition | Effect | Basis |
+| --- | --- | --- | --- |
+| Simple life | Surface ocean lasting over ~ 1 billion years | ~ 20% | Game choice: nobody knows the real odds |
+| Oxygen-making life | Simple life, and an ocean lasting ~ 2 billion years more | ~ 50%: oxygen in the air, oxidising water | Inferred, from Earth alone |
+| Life dies out | The ocean boils away, freezes through or is lost | Always, on the surface; its deposits stay | Inferred |
+
+A dead world can therefore hold the ores of a living past.
+
 ## The rules
 
-Odds are for a body that meets the condition. **Lean** and **rich** are grades: lean needs far more digging and power for the same product.
+Odds are for a body that meets the condition. **Lean** and **rich** are the two grades (decision 618): lean needs far more digging and power for the same product. Each deposit also has a hidden exact number behind its grade, which surveys narrow down.
 
 ### Ices and gases
 
@@ -84,9 +95,9 @@ So the best nitrogen is in thick atmospheres and on very cold large bodies. Else
 | Light-metal ore | Full magma ocean, on a small or medium body | ~ 80%: aluminium-rich crust | Found for the Moon |
 | Light-metal ore | As above, with later lava plains | ~ 40%: titanium-rich lava | Found for the Moon |
 
-**Carbonaceous rock** holds roughly 3 to 14% water in the [CM meteorites](https://Www.wikipedia.org/wiki/CM_chondrite) and more in the CI group, though measurements vary by a factor of two. Samples of Bennu hold [about 4.5% carbon and up to 0.25% nitrogen](https://link.springer.com/article/10.1038/s41550-024-02472-9). The draft yields (10% water, 3% carbon) fit.
+**Carbonaceous rock** holds roughly 3 to 14% water in the [CM meteorites](https://Www.wikipedia.org/wiki/CM_chondrite) and more in the CI group, though measurements vary by a factor of two. Samples of Bennu hold [about 4.5% carbon and up to 0.25% nitrogen](https://link.springer.com/article/10.1038/s41550-024-02472-9). The yields used (10% water, 3% carbon) fit.
 
-**Light metals.** Lunar highland soils are 17 to 29% aluminium oxide ([source](https://corpora.tika.apache.org/base/docs/govdocs1/457/457989.html)), which is 9 to 15% aluminium. Mare lavas hold up to about [12.6% titanium oxide](https://science.nasa.gov/wp-content/uploads/2023/05/NuggetLROMapTiO220180223.pdf), or 7.6% titanium. The draft yield of 20% is about the limit for a pure aluminium-rich rock, so ~ 12% is a better ordinary grade.
+**Light metals.** Lunar highland soils are 17 to 29% aluminium oxide ([source](https://corpora.tika.apache.org/base/docs/govdocs1/457/457989.html)), which is 9 to 15% aluminium. Mare lavas hold up to about [12.6% titanium oxide](https://science.nasa.gov/wp-content/uploads/2023/05/NuggetLROMapTiO220180223.pdf), or 7.6% titanium. The first draft's 20% is about the limit for a pure aluminium-rich rock, so the yield is now ~ 12%.
 
 ### Concentrated by a body's history
 
@@ -101,11 +112,11 @@ So the best nitrogen is in thick atmospheres and on very cold large bodies. Else
 | Rare-earth ore, lean | Full magma ocean, slowly frozen | ~ 60%, very large | Found for the Moon |
 | Rare-earth ore, rich | Volcanic lifetime over ~ 2 billion years, with carbon dioxide in the melt | ~ 20% | Found for Earth, inferred elsewhere |
 | Uranium ore, lean | Wherever there is rare-earth ore | Always, as a by-product | Found for the Moon |
-| Uranium ore, rich | Lean uranium or evolved crust, then long-lasting oxidising water | ~ 30% | Found for Earth, inferred elsewhere |
+| Uranium ore, rich | Lean uranium or evolved crust, then long-lasting oxidising water: with oxygen-making life, or ~ 10% of wet planets without it | ~ 30% | Found for Earth, inferred elsewhere |
 | Phosphate, lean | Volcanic crust on a phosphorus-rich body | ~ 50% | Found for Mars |
 | Phosphate, rich | With rich rare-earth ore | ~ 60% | Found for Earth |
 | Phosphate, in brine | Ocean under ice, touching a rocky core | ~ 70%, very lean | Found for Enceladus |
-| Phosphate, rich | Shallow seas with life | ~ 90% | Found for Earth |
+| Phosphate, rich | Shallow seas with life, now or in the past | ~ 90% | Found for Earth |
 | Salts | Seas or lakes that dried up | ~ 80% | Found for Mars |
 | Salts | Ocean under ice, or a small body once warm and wet inside | ~ 60% | Found for Enceladus and Bennu |
 
@@ -113,7 +124,7 @@ So the best nitrogen is in thick atmospheres and on very cold large bodies. Else
 
 **Impacts.** The Sudbury crater holds world-class [nickel, copper and platinum ore](https://doi.org/10.1038/nature02577). On early Mars, craters of 30, 100 and 180 km would have kept water hot for about 67 000, 290 000 and 380 000 years (Abramov and Kring, 2005, "Impact-induced hydrothermal activity on early Mars"; seen only as an extract). That gives time for ore, but one good example is not a rate.
 
-**Platinum group.** In one class of iron meteorites, half have over [7 parts per million](https://arxiv.org/pdf/1312.4450), which that study compares with the best mines on Earth. It estimates the total from iridium alone. South Africa's reefs run at roughly 3 to 10. The draft yield of 5 g per tonne fits both.
+**Platinum group.** In one class of iron meteorites, half have over [7 parts per million](https://arxiv.org/pdf/1312.4450), which that study compares with the best mines on Earth. It estimates the total from iridium alone. South Africa's reefs run at roughly 3 to 10. The yield of 5 g per tonne fits both.
 
 **Rare earths.** Rich carbonatite ores hold about [4%](https://cris.brighton.ac.uk/ws/files/406833/geoscience%20frontiers%20REE%20smith%20et%20al.pdf) to [8%](https://www.ielf.tu-clausthal.de/fileadmin/IELF/images/Lagerst%C3%A4tten/pdf/Lehmann_2014_on_REEs.pdf). They [come from the mantle](https://pubs.usgs.gov/publication/sir20105070J) and are found on ocean islands as well as continents, so plate tectonics isn't clearly needed. The Moon's last melt held about 0.12%, some 30 to 70 times less, and [no lunar ore has been shown](https://arxiv.org/pdf/1410.6865).
 
@@ -121,7 +132,7 @@ So the best nitrogen is in thick atmospheres and on very cold large bodies. Else
 
 **Phosphate.** Mars's mantle may hold [about ten times](https://meetingorganizer.copernicus.org/EPSC2020/EPSC2020-464.html) Earth's phosphorus, and some of its rocks reach 5% phosphorus oxide. Earth's sedimentary beds (18% and up) form [where upwelling feeds plankton](https://www.deq.nc.gov/about/divisions/energy-mineral-and-land-resources/nc-geological-survey/mineral-resources/north-carolina-phosphate). Igneous ores run at [5 to 15%](https://link.springer.com/article/10.1007/s00126-020-01010-7), and weathered carbonatite at over 20%. Enceladus's ocean has at least 100 times the phosphate of Earth's ([source](https://pmc.ncbi.nlm.nih.gov/articles/PMC10266972)), but that is still under 0.7 kg of phosphorus per tonne of water.
 
-The draft yield of 15% phosphorus would need ore at 34% phosphorus oxide, better than any of these. ~ 4% is an ordinary grade and ~ 10% a rich one.
+The first draft's 15% phosphorus would need ore at 34% phosphorus oxide, better than any of these. The yields are now ~ 10% for rich ore and ~ 3% for lean.
 
 **Salts.** Mars has [about 640 chloride deposits](https://en.wikipedia.com/wiki/Chloride-bearing_deposits_on_Mars), many in old lake basins. Bennu's samples hold [a sequence of salts from a dried brine](https://pmc.ncbi.nlm.nih.gov/articles/PMC11779627/), including phosphates and potassium chloride, so a small body can carry them too.
 
@@ -134,6 +145,7 @@ The draft yield of 15% phosphorus would need ore at 34% phosphorus oxide, better
 | Raised natural radioactivity | Rare earths, with uranium |
 | Rust or manganese in old lake beds, near such a region | Rich uranium |
 | Salt flats | Salts; a former sea |
+| Oxygen in the air, seen on arrival | Oxygen-making life; rich phosphate, and perhaps rich uranium |
 | Long-lived volcanoes of unusual chemistry | Rich rare earths and phosphate |
 | Hot-water minerals around volcanoes or large craters | Sulfides, perhaps copper |
 | Geysers through ice | Brine: salts, phosphate, ammonia |
@@ -145,6 +157,7 @@ Run on our own system's history, the rules should give roughly this. These are e
 | Body | Should have | Should not have |
 | --- | --- | --- |
 | Moon | Light metals, lean rare earths with lean uranium, polar ice | Rich uranium, salts |
+| Earth | A living world with oxygen; rich phosphate, uranium, copper and rare earths; salts | Exposed iron-nickel |
 | Mars | Salts, lean phosphate, under-soil ice, perhaps nickel sulfides | Copper-rich sulfides, light-metal crust |
 | Metallic asteroids | Iron-nickel, often platinum | Volatiles |
 | Carbonaceous asteroids | Carbonaceous rock, sometimes salts | Any rich metal ore |
@@ -158,14 +171,7 @@ Run on our own system's history, the rules should give roughly this. These are e
 - **Asteroids are worth more.** Iron and platinum come from the same place, with no landing on a large body.
 - **No single body has everything.** Icy bodies hide their metals under the ice, and metal-rich ones are dry.
 - **Mars-like planets are the most varied,** which gives surveys a natural prize.
-- **Life matters to mining,** through phosphate and oxygen. It should stay rare, so rules that need it shouldn't be the only route to anything.
-
-## Questions to settle
-
-1. **Platinum:** should iron asteroids be a main source, about half of them rich? This would lower the value of platinum-group ore on planets. _Suggested: yes._
-2. **Uranium:** should some systems have only lean uranium, so that nuclear engines there are slow and costly to reach? _Suggested: yes; decision 593 says systems needn't be winnable._
-3. **Grades:** are two, lean and rich, enough? _Suggested: yes, with a hidden exact number behind each._
-4. **Life:** can the generator create living worlds, which would allow the phosphate and oxygen rules that depend on it? _Suggested: leave out of milestone 2._
+- **Life matters to mining,** through phosphate and oxygen. A living world is the best place for both phosphate and uranium, but never the only route to either.
 
 ## Still unverified
 

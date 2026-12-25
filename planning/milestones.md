@@ -14,7 +14,7 @@ The 3D map of the real solar system on rails, finite-burn maneuver nodes on patc
 
 In order of priority:
 
-1. **The system generator:** the staged history, from cloud collapse to each body's own evolution, which places the 15 raw materials ([notes/raw-materials.md](notes/raw-materials.md)) as deposits. Everything else in the milestone needs it, and it can be built and judged without a game.
+1. **The system generator:** the staged history, from cloud collapse to each body's own evolution, which places the 15 raw materials ([notes/raw-materials.md](notes/raw-materials.md)) as deposits by the [deposit rules](notes/deposit-rules.md), and can create living worlds. Everything else in the milestone needs it, and it can be built and judged without a game.
 2. **A way to look at many systems:** generate seeds and compare them, to learn what kinds of system come out and what they mean for play. This takes the place of a difficulty rating for now (decision 606).
 3. **The true/known world split:** what is known on arrival, detection of small bodies, orbit determination, and composition by vantage point.
 4. **The arrival:** the generation ship as a flyable ship with little Δv, entering on a fast hyperbolic trajectory that the player must turn into an orbit (decision 607).

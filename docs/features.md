@@ -153,7 +153,9 @@ _Built: the real solar system, as a placeholder for play testing. Milestone 2: t
   - **Water:** heat and water together can form hydrothermal ores. Heat without water gives volcanism.
   - **Atmosphere:** a running balance. Volcanoes and comets add gas; escape to space, chemical locking in rock, and freezing remove it.
   - **Sunlight:** past a threshold, oceans boil away and a runaway greenhouse follows. Stars brighten with age, so this can happen late.
-- **Systems don't have to be winnable.** A difficulty rating was planned to classify them, but it waits: first explore what kinds of system the generator makes, and what each means for play (decision 606).
+  - **Life:** a world whose oceans last long enough may come alive, and later fill its air with oxygen. Life leaves its own deposits, which can outlast it.
+- **Which history gives which deposits** is set out in [deposit-rules.md](../planning/notes/deposit-rules.md). Concentrated ores are **lean** or **rich**, with a hidden exact number behind each.
+- **Systems don't have to be winnable.** Some have only lean uranium, for instance, which makes nuclear engines slow and costly to reach. A difficulty rating was planned to classify them, but it waits: first explore what kinds of system the generator makes, and what each means for play (decision 606).
 
 ## Environment
 
@@ -182,6 +184,7 @@ _Milestone 2: the resources, as placed by the generator. Milestone 3: extraction
 
 - **Scarcity comes from access, not existence.** The limits are Δv, travel time, concentration and processing. Traces of most elements are found almost everywhere, but geology concentrates rich deposits on particular bodies.
 - **Resources:** **15 raw materials**, which the generator places as deposits, and 13 refined materials made from them. The raw ones are water ice, carbon dioxide, methane, ammonia, nitrogen, carbonaceous rock, silicate rock, iron-nickel, light-metal ore, sulfide ore, rare-earth ore, uranium ore, platinum-group ore, phosphate and salts. Where each is found, and the processing paths, are in [raw-materials.md](../planning/notes/raw-materials.md).
+- **Iron asteroids are a main source of the platinum group:** about half of them are rich in it.
 - **Phosphorus has no substitute,** so phosphate is the bottleneck of the ecology.
 - **Reactor fuel** is processed from uranium, in a plant that is substantial infrastructure.
 - **There can be several ways to get a material.** Processing connects them: water gives hydrogen and oxygen, ammonia gives nitrogen and hydrogen. So a system without one source may still have another, at a different cost.

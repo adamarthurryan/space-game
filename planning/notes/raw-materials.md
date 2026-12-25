@@ -1,6 +1,6 @@
 # Raw materials and processing
 
-**Status:** the 15 raw and 13 refined materials are agreed (decisions 612 to 615). Fusion materials [wait for fusion](#waiting-for-fusion). The yields marked ~ are placeholders.
+**Status:** the 15 raw and 13 refined materials are agreed (decisions 612 to 616). Fusion materials [wait for fusion](#waiting-for-fusion). The yields marked ~ are placeholders.
 
 A **raw material** is what a deposit holds and a rig digs up. A **refined material** is what plants make from it, and what ships and the ecology use. The generator places only raw materials.
 
@@ -12,19 +12,19 @@ A **raw material** is what a deposit holds and a rig digs up. A **refined materi
 | Water ice | Beyond the ice line; cold polar craters; under the soil of cold planets | Propellant, life support, shielding |
 | Carbon dioxide | Atmospheres of rocky planets; ice in cold places | Carbon, oxygen, methane |
 | Methane | Cold outer moons and dwarf planets | Propellant, carbon, hydrogen |
-| Ammonia | Icy bodies far out, mixed with water ice | Nitrogen, hydrogen, coolant |
+| Ammonia | Icy bodies far out, as about 1% of the ice; richer in the last brine of a freezing ocean | Nitrogen, hydrogen, coolant |
 | Nitrogen | Thick atmospheres; ice on very cold bodies | Air, ecology |
 | **Rock and metal** | | |
 | Carbonaceous rock | Outer-belt asteroids, captured moons | A little of everything volatile, close in |
 | Silicate rock | Almost everywhere | Oxygen, silicon, bulk shielding |
-| Iron-nickel | Broken cores of melted asteroids | Structures |
+| Iron-nickel | Broken cores of melted asteroids | Structures; platinum group, from about half of them |
 | Light-metal ore | Old crusts of bodies that once had a magma ocean | Aluminium and titanium for light structures |
 | **Concentrated by a body's history** | | |
 | Sulfide ore | Volcanic and hydrothermal regions | Copper for wiring, motors and radiators |
-| Rare-earth ore | The last melt to freeze on a body that cooled slowly | Magnets, electronics |
-| Uranium ore | With rare earths; richer where water moved through the crust | Reactors, nuclear engines |
+| Rare-earth ore | Lean: the last melt to freeze on a body that cooled slowly. Rich: long-lived volcanoes | Magnets, electronics |
+| Uranium ore | Lean: with rare earths. Rich: where oxidising water moved through the crust | Reactors, nuclear engines |
 | Platinum-group ore | Sulfide-rich layers in large old magma bodies | Catalysts, electronics |
-| Phosphate | With rare earths; dried-up lakes and seas | Ecology |
+| Phosphate | Volcanic crust; with rich rare earths; old seas that held life; very lean in brines under ice | Ecology |
 | Salts | Beds left by vanished seas and lakes; brines under icy crusts | Potassium for the ecology, chlorine for separating metals |
 
 ## The 13 refined materials
@@ -35,7 +35,7 @@ Water, methane, ammonia and salts are used as they are too; the first three can 
 
 ## Processing paths
 
-Amounts are per tonne of the main input. Those marked = follow from the chemistry. Those marked ~ are placeholders for balancing.
+Amounts are per tonne of the main input. Those marked = follow from the chemistry. Those marked ~ are placeholders for balancing, and are for rich ore where a material has [two grades](#lean-and-rich).
 
 | Process | In | Out |
 | --- | --- | --- |
@@ -47,17 +47,28 @@ Amounts are per tonne of the main input. Those marked = follow from the chemistr
 | Carbon extraction | Carbon dioxide + 0.09 t hydrogen | = 0.27 t carbon, 0.82 t water |
 | Baking | Carbonaceous rock | ~ 0.10 t water, 0.03 t carbon, the rest silicate rock |
 | Molten electrolysis | Silicate rock | ~ 0.3 t oxygen, 0.2 t silicon, 0.1 t iron, 0.05 t light metals |
-| Metal refining | Iron-nickel | ~ 0.95 t iron, a trace of platinum group |
-| Light-metal smelting | Light-metal ore | ~ 0.2 t light metals, 0.3 t oxygen |
+| Metal refining | Iron-nickel | ~ 0.95 t iron, 5 g platinum group |
+| Light-metal smelting | Light-metal ore | ~ 0.12 t light metals, 0.3 t oxygen |
 | Sulfide smelting | Sulfide ore | ~ 0.05 t copper, 0.2 t iron, 0.3 t sulfur, a trace of platinum group |
-| Rare-earth separation | Rare-earth ore | ~ 0.03 t rare earths, a trace of uranium |
+| Rare-earth separation | Rare-earth ore | ~ 0.05 t rare earths, a trace of uranium |
 | Uranium milling | Uranium ore | ~ 0.002 t uranium |
 | Platinum separation | Platinum-group ore | ~ 5 g platinum group, 0.005 t copper |
-| Phosphate processing | Phosphate | ~ 0.15 t phosphorus, a trace of rare earths and uranium |
+| Phosphate processing | Phosphate | ~ 0.1 t phosphorus, a trace of rare earths and uranium |
 
 Metal refining and the electrolysis steps need little but power. The separation steps would need a higher production level. Rare-earth separation and uranium milling also use up some sulfur, as acid, and rare-earth separation some salts, for chlorine.
 
 **Reactor fuel** is made from uranium by processing, not supplied as a vitamin, but the plant is substantial infrastructure: large, power-hungry and slow (decision 614). Finding uranium is the start of a project, not the end of one.
+
+## Lean and rich
+
+Concentrated materials come in two grades (decision 618), with a hidden exact number behind each.
+
+| Material | Rich | Lean |
+| --- | --- | --- |
+| Platinum group, from iron-nickel or its own ore | ~ 5 g per tonne | ~ 1 g |
+| Rare earths | ~ 5% | ~ 0.1%, but in huge amounts |
+| Uranium | ~ 0.2% | Only as a by-product of rare earths or phosphate |
+| Phosphorus | ~ 10% | ~ 3%; far less in brine |
 
 ## More than one way to get it
 
@@ -70,7 +81,7 @@ Metal refining and the electrolysis steps need little but power. The separation 
 | Iron | Iron-nickel | Silicate rock (much more power) |
 | Light metals | Light-metal ore | Silicate rock (poor yield) |
 | Copper | Sulfide ore | Platinum-group ore (tiny) |
-| Platinum group | Its own ore | By-product of a very large iron-nickel or sulfide operation |
+| Platinum group | A rich iron-nickel asteroid, or its own ore | Lean iron-nickel; by-product of a very large sulfide operation |
 | Rare earths | Their own ore | By-product of phosphate |
 | Uranium | Its own ore | By-product of rare earths or phosphate |
 | Phosphorus | Phosphate | **None** |
@@ -81,8 +92,8 @@ Metal refining and the electrolysis steps need little but power. The separation 
 
 - **Bulk needs are flexible, high-tech needs are not.** A ship can find propellant and iron in many places. Copper, rare earths, uranium and the platinum group each send the player looking for a body with a particular past.
 - **The ecology can't be fed from one place.** It needs water, carbon, nitrogen, phosphorus and salts. The first three are icy or in atmospheres; phosphorus and salts come mostly from bodies with a long geological history.
-- **By-products reward scale.** A large iron or phosphate operation slowly yields what a player couldn't find directly.
-- **Clues point at deposits.** Signs of old volcanism suggest sulfides, salt beds mark a vanished sea and suggest phosphate nearby, a slowly cooled crust suggests rare earths and uranium.
+- **By-products reward scale.** A large sulfide or phosphate operation slowly yields what a player couldn't find directly.
+- **Clues point at deposits.** Signs of old volcanism suggest sulfides, salt beds mark a vanished sea and suggest phosphate nearby, a slowly cooled crust suggests lean rare earths and uranium.
 
 ## Waiting for fusion
 
@@ -98,4 +109,4 @@ Until then, batteries count as vitamins. Deuterium would be a process on water, 
 
 ## Checked against sources
 
-The geology here was first written from general knowledge. It has since been researched in [deposit-rules.md](deposit-rules.md), which proposes corrections, mainly to platinum, uranium, phosphate and ammonia, and to the ~ yields of light metals and phosphate. The tables above stay as agreed until those are reviewed.
+The geology here was first written from general knowledge. It has since been researched in [deposit-rules.md](deposit-rules.md), and the tables above are corrected to match. That document has the sources, the full rules, and what is still unverified.
