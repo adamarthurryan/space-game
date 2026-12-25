@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16 are firm: they depend only on rules already written. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16 are firm: they depend only on rules already written. Sprint 16b (generated surfaces, added during sprint 15) is likely: its method is still to be chosen. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -15,6 +15,7 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | 14 | Moons, small bodies and comparing seeds | Browse hundreds of systems side by side |
 | 15 | Histories | Read how each world became what it is |
 | 16 | Deposits and life | See where the riches are, and judge whether systems are worth playing |
+| 16b | Generated surfaces | See each world's history on its face |
 | **Part B: exploring them** | | |
 | 17 | The known world | Start a system in partial ignorance |
 | 18 | The arrival | Fly the mothership in, and capture or be lost |
@@ -39,6 +40,7 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | Nuclear thermal engines, population, endings | 4 |
 | What life means for settling and mining (decision 620) | 3 and 4 |
 | Difficulty rating (606), choosing the target system before the run | Not scheduled |
+| Landing-site surface maps (the Surface tab), though 16b's surfaces are their base | 3 |
 
 The sandbox and the real solar system stay as they are, for testing.
 
@@ -96,6 +98,20 @@ The sandbox and the real solar system stay as they are, for testing.
 - **Checkpoint, together with you:** look through many systems and ask which would be good to play. This replaces the difficulty rating for now (decision 606). Its findings may change the sprints after it, and may add one to rework the rules.
 
 **Done when:** every material turns up somewhere across many seeds, no system has everything on one body, and the checkpoint is written up.
+
+### Sprint 16b — Generated surfaces
+
+**Goal:** each generated body looks like its own history, not a tinted copy of one of a few shared maps. Added during sprint 15 (decision 639). Lettered like milestone 1's 5b and 8b, because code and plans already cite sprints 16 to 23 by number.
+
+- **Surfaces made from the body's facts:** its seed, its present-day `world` and its history. Seas and coastlines from its water; crater density from its age, its air and its large impacts, with the logged craters at their sizes; dark lava plains where the log has them; ice caps from its ice flags; bands and storms on giants from their temperature; and a haze for thick air.
+- **Clues drawn where sprint 16 placed them,** such as salt flats and pale ancient crust, so that sprint 20's surveys have something to point at. What can be seen from where is still sprint 17's.
+- **The method is the sprint's first decision:** textures made once per body in the job worker (an equirectangular map, like the existing ones), or a shader that draws the surface from a few numbers. Things to weigh: the frame rate with many bodies on screen, memory, the look up close, and reuse as the base of milestone 3's landing-site maps.
+- Deterministic: the same seed always gives the same surface, made from the body's own stream, so a save shows the same world.
+- The real system keeps its own maps. Sprint 15's extra generic maps stay as the fallback and the far-away look.
+
+**Done when:** across many seeds, worlds of the same kind can be told apart and each matches its history (an ocean world has seas where its log says water stayed; a cratered world's large impacts can be found), and the frame rate holds in the stress scene and a full generated system.
+
+**Why here:** after sprint 16, every fact a surface shows (history, deposits and their clues) exists, and the checkpoint has looked at many systems. Before sprint 17, so that one knowledge refactor can decide what of a surface is known.
 
 ---
 
