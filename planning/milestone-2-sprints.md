@@ -117,6 +117,11 @@ The sandbox and the real solar system stay as they are, for testing.
 - **Structural mass replaces the backbone** (decision 605). It comes right after the fixes, because it sets the mothership's Δv, and so which arrivals can be captured.
 - The mothership as a ship design, replacing sprint 13's stand-in, and a random hyperbolic arrival, kept only if a capture is possible with a margin (decision 610).
 - Planning from an open orbit: extend the tools that assume a closed one, and add a **capture tool** if they aren't enough. Long burns are the known weak point (decision 502).
+- **To consider: moons in the way.** Generated systems have a median of 7 to 8 moons, and the tools don't allow for them: the porkchop's estimate ignores moons, and a refined plan that meets one only says, for example, "No encounter". Two ideas, not yet decided:
+  - Warn by name: "This path passes through Tavira III b".
+  - Have the tools try nearby times or arrival heights that miss the moon.
+
+  Evidence so far (sprint 14 step 4): over 200 seeds, a default transfer succeeded or failed the same with and without moons, but only 8 of the 81 successful inward trips had moons at either end. So measure more flights near moons first, including whether the limit of five coasting segments (`MAX_SEGMENTS`) cuts any short.
 - Leaving the system, or hitting something, ends the run. The player then starts a **new system** (decision 622).
 - The start view: on the mothership (open question 12).
 
