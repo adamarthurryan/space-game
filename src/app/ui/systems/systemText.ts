@@ -158,7 +158,7 @@ export const COLUMNS: readonly Column[] = [
   },
   {
     key: 'oceans',
-    label: 'Oceans',
+    label: 'Ocean',
     title: 'Planets and large moons with a surface ocean today',
     numeric: true,
     text: (r) => String(r.oceans),
@@ -182,7 +182,8 @@ export const COLUMNS: readonly Column[] = [
     label: 'Migration',
     title: 'Whether the planets moved after they formed',
     numeric: false,
-    text: (r) => MIGRATION_NAME[r.migration],
+    // "Chain" for a compact chain, to keep the column narrow (its tooltip and the pane say it whole).
+    text: (r) => (r.migration === 'compact-chain' ? 'Chain' : MIGRATION_NAME[r.migration]),
   },
 ];
 

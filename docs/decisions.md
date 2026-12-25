@@ -2,7 +2,7 @@
 
 This is the single place for unresolved questions and settled decisions, for all the design docs. Answer open questions inline. When one is settled, move it to the decision log and update the doc it affects.
 
-- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 635.
+- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 644.
 - **Gameplay ideas and questions** are in [gameplay-ideas.md](gameplay-ideas.md), and are not repeated here. When one is answered, log it here, update [features.md](features.md), and delete it there.
 
 ## Open questions

@@ -168,7 +168,7 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(count()).toBe(`${ROWS.filter((r) => r.hycean > 0).length} of 60`);
     await user.click(button('Reset'));
     // The new columns: oceans, sub-Neptunes and life.
-    for (const name of [/^Oceans/, /^Sub-N\./, /^Life/]) {
+    for (const name of [/^Ocean/, /^Sub-N\./, /^Life/]) {
       expect(screen.getByRole('columnheader', { name })).toBeTruthy();
     }
   });

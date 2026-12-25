@@ -126,7 +126,7 @@ _Milestone 2._
 
 ## World generation
 
-_Built: the real solar system, as a placeholder for play testing; the generator's stages 1 to 5, and a [browser](interface.md#system-browser) to compare systems (sprints 13 and 14). Still to come in milestone 2: how bodies evolve (stage 6), deposits and life._
+_Built: the real solar system, as a placeholder for play testing; the generator's six stages, a [browser](interface.md#system-browser) to compare systems, and each body's history up to a present-day surface and air, readable with a developer setting (sprints 13 to 15). Still to come in milestone 2: deposits, and life tuned to its share (sprint 16)._
 
 - **The goal is an interesting and varied system for play,** not an accurate simulation. Physics gives a plausible shape, and dice rolls add surprises. The same seed always gives the same system.
 - **Generation follows the system's history in order,** using staged rules rather than a full physical simulation. The history determines where resources end up.
@@ -138,7 +138,7 @@ _Built: the real solar system, as a placeholder for play testing; the generator'
 | 3. Planet cores | Form by recipe for their part of the disk; one that grows large before the gas runs out becomes a gas giant |
 | 4. Migration | Giants may move, scattering or removing smaller bodies, or a chain of planets may drift in close to the star: a plausible event, not a gravitational simulation |
 | 5. Bombardment | Impacts deliver water, and leave large craters whose effects come with stage 6; moons, belts and comets are added |
-| 6. Individual evolution | Each body cools, and gains or loses water and air, up to the present |
+| 6. Individual evolution | Each planet and large moon is stepped from its forming to the star's present age, about 30 steps evenly in log(time): it cools, gains and loses water and air, and may gain plate tectonics, life and oxidising water, by rules kept in data tables. Its large impacts are applied at their dates. Small bodies get one short pass: how far they melted, and whether a collision left a bare iron core (decision 635) |
 
 - **Stars** are single: M, K, G and the cooler F types, in an even mix rather than the realistic one, in which most would be red dwarfs.
 - **Giant planets** are more common than in reality: about half of systems have a gas giant, because giants bring moons, gravity assists and ways to capture. The solid part of a giant stays under 30 Earth masses, so ice giants stay near Neptune's size (decision 633).
@@ -161,12 +161,19 @@ _Built: the real solar system, as a placeholder for play testing; the generator'
   - **Comets** come in from beyond the last planet on long, narrow orbits, one in five from any direction.
   - The largest, from 400 km in radius, are dwarf planets.
 
+- **Sub-Neptunes:** a core of 2 to 10 Earth masses that finishes while the disk still has gas keeps a thin hydrogen envelope, 0.1 to 5% of its mass, which makes it wider (about 2 to 3 Earth radii). Close to the star, the young star's ultraviolet strips it, leaving a bare rocky or watery core. About three systems in four have a sub-Neptune.
+- **Hycean worlds** are sub-Neptunes that keep their envelope over a watery core whose surface is between 273 and 400 K: an ocean under hydrogen. They are rare, about 1 system in 1 000, nearly all round red dwarfs; nothing forces them.
 - **How a body evolves:**
-  - **Heat:** large bodies stay hot longer and small ones cool early. Tides can keep a moon warm.
-  - **Water:** heat and water together can form hydrothermal ores. Heat without water gives volcanism.
-  - **Atmosphere:** a running balance. Volcanoes and comets add gas; escape to space, chemical locking in rock, and freezing remove it.
-  - **Sunlight:** past a threshold, oceans boil away and a runaway greenhouse follows. Stars brighten with age, so this can happen late.
-  - **Life:** a world whose oceans last long enough may come alive, and later fill its air with oxygen. Life leaves its own deposits, which can outlast it. Living worlds are rare, about 1 system in 20. Oceans under ice can hold life too, but only a survey can reveal it. **[Open]** What life means for settling and mining, to be decided with landing and settlement.
+  - **The star brightens** over its life, from about 70% of today's light, and its early ultraviolet is strong (saturated for 0.1 billion years round a G star, 1 billion round a red dwarf).
+  - **Heat:** a body melts early, through for planets and large rocky moons (a magma ocean), partly for small or icy ones. Rock keeps it warm, so large bodies stay hot longer and small ones cool early. Volcanoes stay active while it is hot: the Moon's about 1 billion years, Mars's about 3, Earth's and Venus's to today. Tides keep close moons of giants warm, from an Io's volcanoes to a Europa's ocean under ice.
+  - **Atmosphere:** a running balance. A magma ocean breathes out a thick early air, and volcanoes add carbon dioxide and nitrogen; escape to space (bodies below the "cosmic shoreline" lose their air), locking in rock where there are seas and plate tectonics, and freezing out remove it. A greenhouse warms the surface by its air.
+  - **Water:** at the surface, a rocky planet's water is seas, ice or steam by its temperature and pressure. Icy bodies with heat inside keep an ocean under the ice.
+  - **Sunlight:** past a threshold, oceans boil in a runaway greenhouse and the water is lost to space. Stars brighten with age, so this can happen late.
+  - **Plate tectonics** may start on a wet rocky planet of 0.5 to 5 Earth masses with heat to spare, and stop when the water or heat goes.
+  - **Impacts:** a large crater on a wet world starts hot water for a while (for sprint 16's ores); a large enough one melts a small body through.
+  - **Life:** a world whose oceans last a billion years may come alive, and later fill its air with oxygen; it dies out when the seas go. Life leaves its own deposits, which can outlast it. Oceans under ice on rock can hold life too, but only a survey can reveal it (it is kept off the body, for sprint 20). Living worlds are to be rare, about 1 system in 20; today, before sprint 16's tuning, surface life is in about 1 system in 9. **[Open]** What life means for settling and mining, to be decided with landing and settlement.
+- **The present day:** each planet and large moon ends with a surface (gaseous, molten, volcanic, cratered, desert, ocean, continental, icy or Hycean), a main gas and pressure, a temperature, ice at the poles, under the soil or everywhere, an ocean at the surface, under ice or under hydrogen, active volcanoes or none, and life. These are saved with the system, show in the inspector for everyone, and choose the body's look on the map (decision 636). Over a thousand systems, a third have a surface ocean and half a runaway greenhouse.
+- **The history:** every event and threshold a body passed is logged with its date and what it changed, so every present-day feature can be traced to a line. It is made again from the seed, not saved, and shown only with Settings → Developer → Show generator history, and in the system browser (decision 637). A save from an older generator keeps its world but can't show its history.
 - **Which history gives which deposits** is set out in [deposit-rules.md](../planning/notes/deposit-rules.md). Concentrated ores are **lean** or **rich**, with a hidden exact number behind each.
 - **Systems don't have to be winnable.** Some have only lean uranium, for instance, which makes nuclear engines slow and costly to reach. A difficulty rating was planned to classify them, but it waits: first explore what kinds of system the generator makes, and what each means for play (decision 606).
 

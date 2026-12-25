@@ -22,11 +22,6 @@ These block planning or building the next milestone.
 - _Idea:_ impactor probes: crash an expendable probe at a chosen spot for one exact sample.
 - What are the rewards of research beyond finding resources?
 
-**Generation**
-
-- How long is each time step? The disk stage lasts only millions of years, while later evolution takes billions, so equal steps won't work.
-- How detailed must the history be to give believable deposits? The values the rules need are listed in [deposit-rules.md](../planning/notes/deposit-rules.md#what-the-generator-must-track).
-
 **Ship design**
 
 - What is in the mothership's starting stock: refined materials, high-tech parts, or both? How much?
@@ -66,16 +61,6 @@ These block planning or building the next milestone.
 - _Idea:_ different environments favour specialised designs over one general-purpose ship.
 
 ## System generation
-
-- _Proposal, how the rules are written:_ each body carries a small state (mass, heat, water, air, magnetic field and composition). Each rule has a condition, an effect and odds, and writes an entry in the body's history. Rules live in data files, so they can be tuned and extended without changing the engine.
-
-```text
-rule "hydrothermal ore"
-  when   hot and has water
-  odds   30% per step
-  effect add ore deposit
-  log    "Hot water concentrated metals in the crust"
-```
 
 - _Idea:_ never steer a system towards a target. Generate many seeds and keep those that suit, rather than, say, adding comets to raise the water.
 - _Idea:_ tell the story. The history log could become a text or cinematic account of the system's evolution, unlocked piece by piece through survey and research.

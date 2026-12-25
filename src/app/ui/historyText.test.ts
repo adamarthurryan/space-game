@@ -5,7 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generateSystem } from '../../generation/systems/generate';
 import type { HistoryEntry } from '../../generation/systems/types';
-import { changesText, entryLine, hasLine, STAGE_EVENTS, timeText } from './historyText';
+import {
+  changesText,
+  entryLine,
+  hasLine,
+  historyEntries,
+  STAGE_EVENTS,
+  timeText,
+} from './historyText';
 
 /** The generator's stages 1 to 5, as source text (not its tests, nor stage 6's folder). */
 const systems = join(dirname(fileURLToPath(import.meta.url)), '../../generation/systems');
@@ -110,9 +117,7 @@ describe('historyText (S15-37)', () => {
       changes: { runaway: true, waterState: 'vapour', air: { 'carbon-dioxide': 92.3 } },
     };
     expect(entryLine(boiled, names)).toBe('The oceans boiled in a runaway greenhouse');
-    expect(changesText(boiled)).toBe(
-      'runaway greenhouse yes · water vapour · carbon dioxide 92.3 bar',
-    );
+    expect(changesText(boiled)).toBe('carbon dioxide 92.3 bar');
     expect(
       changesText({
         stage: 'evolution',
@@ -121,9 +126,80 @@ describe('historyText (S15-37)', () => {
         data: { craterKm: 212.4, hotWater: 1 },
         changes: { impactsApplied: 1 },
       }),
-    ).toBe('impacts 1 · crater 212 km · hot water');
+    ).toBe('hot water');
+    // The line already says what changed; zero water is "none", and no key twice.
+    expect(
+      changesText({
+        stage: 'evolution',
+        time: 3e9,
+        event: 'water-lost',
+        changes: { water: 0, waterState: 'none', air: { 'carbon-dioxide': 8.89 } },
+      }),
+    ).toBe('carbon dioxide 8.89 bar');
+    expect(
+      changesText({
+        stage: 'evolution',
+        time: 4.6e9,
+        event: 'present-day',
+        changes: { water: 0, waterState: 'none' },
+      }),
+    ).toBe('water none');
+    expect(
+      changesText({
+        stage: 'evolution',
+        time: 4.6e9,
+        event: 'present-day',
+        changes: { water: 1.2, waterState: 'liquid' },
+      }),
+    ).toBe('water 1.2 oceans, liquid');
+    expect(
+      changesText({
+        stage: 'evolution',
+        time: 1e9,
+        event: 'water-froze',
+        changes: { waterState: 'ice' },
+      }),
+    ).toBe('');
     expect(changesText({ stage: 'cores', time: 0, event: 'formed', data: { a: 1, mass: 1 } })).toBe(
       '',
     );
+  });
+
+  it('shows a large impact once, as applied, with its crater (stage 5 drew it)', () => {
+    const drawn: HistoryEntry = {
+      stage: 'bombardment',
+      time: 2e8,
+      event: 'large-impact',
+      data: { craterKm: 707.2 },
+    };
+    const applied: HistoryEntry = {
+      stage: 'evolution',
+      time: 2e8,
+      event: 'large-impact',
+      data: { craterKm: 707.2 },
+      changes: { impactsApplied: 1 },
+    };
+    const other: HistoryEntry = { ...drawn, time: 3e8, data: { craterKm: 120 } };
+    const formed: HistoryEntry = {
+      stage: 'cores',
+      time: 1e6,
+      event: 'formed',
+      data: { a: 1, mass: 1 },
+    };
+    const shown = historyEntries([formed, drawn, other, applied]);
+    // Stage 5's unmatched impact stays (a body stage 6 doesn't step, or one not yet applied).
+    expect(shown).toEqual([formed, applied, other]);
+    expect(entryLine(applied, () => undefined)).toBe('A large impact left a crater 707 km across');
+    expect(changesText(applied)).toBe('');
+    // In real systems no applied impact is left with its drawn twin.
+    for (let n = 1; n <= 20; n++) {
+      const { history } = generateSystem({ seed: `seed-${n}`, epochJd: 2451545 });
+      for (const list of Object.values(history)) {
+        const lines = historyEntries(list)
+          .filter((e) => e.event === 'large-impact')
+          .map((e) => `${e.time}/${String(e.data?.['craterKm'])}`);
+        expect(new Set(lines).size).toBe(lines.length);
+      }
+    }
   });
 });

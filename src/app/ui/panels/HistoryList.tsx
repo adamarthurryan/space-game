@@ -1,10 +1,10 @@
 import type { HistoryEntry } from '../../../generation/systems/types';
-import { changesText, entryLine, timeText, type NameOf } from '../historyText';
+import { changesText, entryLine, historyEntries, timeText, type NameOf } from '../historyText';
 import styles from './HistoryList.module.css';
 
 /**
  * A generated body's history (S15-37, S15-39 in planning/sprint-15.md): one line per entry,
- * oldest first (all stages together), with its time and, in small text, the values it changed. Shared by the inspector's
+ * oldest first (all stages together, one line per large impact), with its time and, in small text, the values it changed. Shared by the inspector's
  * History section and the system browser's History expanders.
  */
 export function HistoryList({
@@ -17,9 +17,8 @@ export function HistoryList({
   label?: string;
 }) {
   if (entries.length === 0) return <p className={styles['empty']}>No events recorded</p>;
-  // Each stage appends its own entries, so stage 6's start again from the body's forming: put
-  // them in order of time (stably, so entries of one date keep the generator's order).
-  const ordered = [...entries].sort((p, q) => p.time - q.time);
+  // In order of time, one line per large impact (`historyEntries`).
+  const ordered = historyEntries(entries);
   return (
     <ol className={styles['list']} aria-label={label}>
       {ordered.map((entry, k) => {

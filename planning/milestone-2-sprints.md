@@ -75,7 +75,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 15 — Histories
 
-**Goal:** each body lives through its past, and the past can be read.
+**Built.** **Goal:** each body lives through its past, and the past can be read. Detailed plan: [sprint-15.md](sprint-15.md).
 
 - Stage 6, as rules in data files: condition, odds, effect and log line. Time steps are uneven: short early, long later.
 - The body state from [deposit-rules.md](notes/deposit-rules.md#what-the-generator-must-track): melting, volcanic lifetime, water, oxidising water, air, tectonics, large impacts, and life.
@@ -88,6 +88,8 @@ The sandbox and the real solar system stay as they are, for testing.
 - The history shown in the body inspector and the browser, as a developer's view. The player's view comes with surveys.
 
 **Done when:** starting conditions like those of Mercury, Venus, Earth, Mars and the Moon usually evolve into something like them, and every present-day feature can be traced to a line in the log.
+
+**As built:** the stand-in may start round a sub-Neptune (decision 638); generated orbits were revised at the user's request: no empty band round giants, hot giants in 3% of systems, wider eccentricities and tilts, a tilted star (641), and tides rounding close-in orbits (643); two sprints were added, 16b (wide binaries and red giants, 642) and 16c (generated surfaces, 639); a fault in the Lambert tool's arrival correction was found and moved to sprint 18.
 
 ### Sprint 16 — Deposits and life
 
@@ -251,7 +253,6 @@ The questions are in [gameplay-ideas.md](../docs/gameplay-ideas.md#needed-for-mi
 
 | Before sprint | Question |
 | --- | --- |
-| 15 | How long the time steps are, and how detailed a history must be |
 | 18 | The structural mass formula; how wide the Δv margin is; whether captures at a giant planet count; whether loading a save may undo a lost ship (new) |
 | 20 | What the starting stock holds: refined materials, high-tech parts, or both (new) |
 | 21 | How much engineering detail the player sees; what stops one design being best |

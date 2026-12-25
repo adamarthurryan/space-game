@@ -69,7 +69,8 @@ const str = (d: Data | undefined, key: string): string => {
 /** AU to about three figures. */
 const au = (x: number) => `${x < 0.1 ? x.toFixed(3) : x.toFixed(2)} AU`;
 /** Earth masses to three figures, whole from 100. */
-const earthMasses = (m: number) => `${m >= 100 ? m.toFixed(0) : m.toPrecision(3)} M⊕`;
+const earthMasses = (m: number) =>
+  `${m >= 100 ? m.toFixed(0) : m > 0 && m < 1e-3 ? m.toExponential(2) : m.toPrecision(3)} M⊕`;
 const degrees = (rad: number) => `${((rad * 180) / Math.PI).toFixed(1)}°`;
 const percent = (share: number) => `${(100 * share).toPrecision(2)}%`;
 
@@ -138,7 +139,14 @@ function stageLine(
 
 /** An entry's line: stage 6's from its rule (`ruleText`), the others' from their data. */
 export function entryLine(entry: HistoryEntry, nameOf: NameOf): string {
-  if (entry.stage === 'evolution') return ruleText(entry.event);
+  if (entry.stage === 'evolution') {
+    // An applied impact's line gives its crater, as stage 5's drawn one did (`historyEntries`).
+    const crater = num(entry.data, 'craterKm');
+    if (entry.event === 'large-impact' && Number.isFinite(crater)) {
+      return `${ruleText(entry.event)} ${crater.toFixed(0)} km across`;
+    }
+    return ruleText(entry.event);
+  }
   return stageLine(entry.stage, entry.event, entry.data, nameOf) ?? entry.event;
 }
 
@@ -147,6 +155,25 @@ export const hasLine = (entry: HistoryEntry, nameOf: NameOf = () => undefined) =
   entry.stage === 'evolution'
     ? ruleText(entry.event) !== entry.event
     : stageLine(entry.stage, entry.event, entry.data, nameOf) !== null;
+
+/**
+ * The entries a history shows, oldest first (S15-37). Each stage appends its own entries, so stage
+ * 6's start again from the body's forming: they are put in order of time, stably, so entries of
+ * one date keep the generator's order. A large impact is logged twice, drawn by stage 5 and applied
+ * by stage 6 (with what it changed): only the applied one is shown, matched by date and crater.
+ * The generator's data is unchanged.
+ */
+export function historyEntries(entries: readonly HistoryEntry[]): HistoryEntry[] {
+  const impact = (e: HistoryEntry) => `${e.time}/${num(e.data, 'craterKm')}`;
+  const applied = new Set(
+    entries.filter((e) => e.stage === 'evolution' && e.event === 'large-impact').map(impact),
+  );
+  return entries
+    .filter(
+      (e) => !(e.stage === 'bombardment' && e.event === 'large-impact' && applied.has(impact(e))),
+    )
+    .sort((p, q) => p.time - q.time);
+}
 
 const yesNo = (v: unknown) => (v ? 'yes' : 'no');
 
@@ -159,7 +186,7 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   volcanicStart: (v) => `volcanoes from ${timeText(v as number)}`,
   volcanicEnd: (v) => `volcanoes until ${timeText(v as number)}`,
   tectonics: (v) => (v === 'plate' ? 'plate tectonics' : 'stagnant lid'),
-  water: (v) => `water ${(v as number).toPrecision(2)} oceans`,
+  water: (v) => ((v as number) > 0 ? `water ${(v as number).toPrecision(2)} oceans` : 'water none'),
   waterState: (v) => `water ${String(v)}`,
   wetYears: (v) => `wet for ${timeText(v as number)}`,
   driedAt: (v) => `dried at ${timeText(v as number)}`,
@@ -167,7 +194,7 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   oceanSince: (v) => `ocean since ${timeText(v as number)}`,
   oxidising: (v) => `oxidising ${yesNo(v)}`,
   airless: (v) => `airless ${yesNo(v)}`,
-  envelope: (v) => `envelope ${percent(v as number)}`,
+  envelope: (v) => ((v as number) > 0 ? `envelope ${percent(v as number)}` : 'envelope none'),
   surfaceTemperature: (v) => formatTemperature(v as number),
   runaway: (v) => `runaway greenhouse ${yesNo(v)}`,
   life: (v) => `life ${String(v)}`,
@@ -182,7 +209,39 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
 const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
   craterKm: (v) => `crater ${Number(v).toFixed(0)} km`,
   hotWater: () => 'hot water',
-  mass: (v) => earthMasses(Number(v)),
+  mass: (v) => `mass ${earthMasses(Number(v))}`,
+};
+
+/**
+ * The changed values each stage 6 event's line already says, left out of its small text (a
+ * thawing's "water liquid", a new volcano's "volcanic yes"). By event id, as the rules log them.
+ */
+const SAID: Readonly<Record<string, readonly string[]>> = {
+  'large-impact': ['impactsApplied', 'craterKm'],
+  'volcanism-began': ['volcanic', 'volcanicStart'],
+  'volcanism-ended': ['volcanic'],
+  'water-lost': ['water', 'waterState'],
+  'water-boiled': ['waterState'],
+  'water-thawed': ['waterState'],
+  'water-froze': ['waterState'],
+  'water-condensed': ['waterState'],
+  'runaway-greenhouse': ['runaway', 'waterState'],
+  'ocean-under-ice': ['subsurfaceOcean'],
+  'ocean-under-ice-froze': ['subsurfaceOcean'],
+  'air-gathered': ['airless'],
+  'air-lost': ['airless'],
+  'melted-partly': ['melt'],
+  'melted-through': ['melt'],
+  'polar-ice': ['polarIce'],
+  'ground-ice': ['groundIce'],
+  'plates-began': ['tectonics'],
+  'plates-stopped': ['tectonics'],
+  'simple-life': ['life'],
+  'oxygen-life': ['life'],
+  'life-under-ice': ['lifeUnderIce'],
+  'oxidising-by-life': ['oxidising'],
+  'oxidising-water': ['oxidising'],
+  'envelope-lost': ['envelope'],
 };
 
 /**
@@ -191,9 +250,23 @@ const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
  */
 export function changesText(entry: HistoryEntry): string {
   if (entry.stage !== 'evolution') return '';
+  const said = new Set(SAID[entry.event] ?? []);
   const parts: string[] = [];
-  for (const [key, value] of Object.entries(entry.changes ?? {})) {
-    if (key === 'air') {
+  const changes: Record<string, unknown> = { ...entry.changes };
+  // Water's amount and state read as one value: "water 1.2 oceans, liquid", or "water none".
+  if (typeof changes['water'] === 'number' && changes['waterState'] !== undefined) {
+    if (changes['water'] === 0 || changes['waterState'] === 'none') delete changes['waterState'];
+    else if (!said.has('water') && !said.has('waterState')) {
+      changes['water'] =
+        `${VALUE_TEXT['water']!(changes['water'])}, ${String(changes['waterState'])}`;
+      delete changes['waterState'];
+    }
+  }
+  for (const [key, value] of Object.entries(changes)) {
+    if (said.has(key)) continue;
+    if (typeof value === 'string' && key === 'water') {
+      parts.push(value);
+    } else if (key === 'air') {
       for (const [gas, bar] of Object.entries(value as Record<string, number>)) {
         parts.push(`${GAS_NAME[gas as keyof typeof GAS_NAME] ?? gas} ${formatPressure(bar)}`);
       }
@@ -204,7 +277,9 @@ export function changesText(entry: HistoryEntry): string {
     }
   }
   for (const [key, value] of Object.entries(entry.data ?? {})) {
+    if (said.has(key)) continue;
     parts.push(DATA_TEXT[key]?.(value) ?? `${key} ${String(value)}`);
   }
-  return parts.join(' · ');
+  // No part twice (two values may read alike).
+  return [...new Set(parts)].join(' · ');
 }

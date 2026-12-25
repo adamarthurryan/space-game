@@ -2,7 +2,7 @@
 
 This expands [sprint 15](milestone-2-sprints.md#sprint-15--histories) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and the values the [deposit rules](notes/deposit-rules.md#what-the-generator-must-track) need.
 
-**Status:** planned, not started.
+**Status:** complete. Steps 1 to 10 (with 7b and 7c, added during the sprint) are built; how it differs from the plan, the measurements and what was left are under [As built](#as-built).
 
 **Goal:** each body lives through its past, and the past can be read. By the end, stage 6 steps every planet and large moon from its formation to the star's present age, through rules kept in data tables. Each body ends with a present-day surface, atmosphere, ice and temperature, which set its look on the map. Sub-Neptunes and Hycean worlds exist. A developer can read any body's history in the inspector and in the system browser.
 
@@ -310,6 +310,59 @@ Each step ends with the usual checks passing and a commit.
 
 ## As built
 
+**Deviations from the plan**
+
+- **The stand-in may start round a sub-Neptune** (decision 638), and with no planet with room, round a large moon or the star (641).
+- **Generated orbits were revised** at the user's request (step 7b, decision 641): S14-13's empty band round giants dropped, hot giants in 3% of systems (were ~10%), wider eccentricities and tilts with an 8-Hill-radius gap between whole orbits, and a star tilted from the disk. **Tides round close-in orbits** (step 7c, decision 643), replacing the hot giant's fixed damping. `GENERATOR_VERSION` went from 1 to 8.
+- **Two sprints were added:** 16b, wide binaries and red giants (642), and 16c, each body's own generated surface (639); this sprint made six procedural generic maps instead of finding licensed ones (S15-34). Integrated graphics became a technical constraint (640).
+- **The Lambert tool's arrival correction can miss without a warning** (found in step 7b with seed 85): moved to [sprint 18](milestone-2-sprints.md#sprint-18--the-arrival); `generated.done.test.ts` flies seed 1577 in its place.
+- **Rules and processes** changed in tuning (step 7): magma oceans breathe out an early atmosphere, heat comes from rock, lava plains are certain after a lasting magma ocean (the deposit rules' 40% is sprint 16's ore roll), disk moons form late, icy bodies don't melt through, life under ice needs its ocean on rock, and the two ice chances are rules rolled at the star's age. Titan's atmosphere comes out 293 km high, not the plan's 570.
+- **The history view** shows each large impact once, as stage 6 applied it (the generator logs it twice), and leaves out of the small text what the line already says (step 10). The browser's new columns are headed Ocean, Sub-N. and Life, and a compact chain reads "Chain", so the table fits a 1 400 px window.
+- Nothing from the "cut in this order" list was cut.
+
+**Measurements** (a cloud machine without a GPU; seeds seed-1 to seed-1000, generator 8)
+
+| What | Result |
+| --- | --- |
+| Analogues, 200 runs each (target 70%) | Mercury 100%, Venus 100%, Earth 86%, Mars 79.5%, the Moon 100%; Io, Europa and Callisto 100% (every run asked) |
+| 500 rows (`npm run perf`) | 1 123 ms, 2.25 ms each (limits 3 s and 3 ms; 1.45 ms at the end of sprint 14) |
+| Systems with a surface ocean | 36.5% |
+| …surface life (sprint 16's target 5%) | 11.1% |
+| …life under ice (hidden) | 4.6% |
+| …a runaway greenhouse | 54.4% |
+| …a sub-Neptune | 75.3% (1.8 a system) |
+| …a Hycean world | 0.1% (all round M dwarfs; 0.1% over 5 000 seeds at step 7) |
+| …a temperate planet (by equilibrium temperature) | 50.3% |
+| Migration: none, chain, hot giant, grand tack | 64.6, 21.8, 3.0, 10.6% |
+| Planets' surfaces (9 282) | gaseous 3 240, icy 2 322, volcanic 1 778, cratered 1 252, continental 438, desert 104, molten 100, ocean 47, Hycean 1 |
+| Large moons' surfaces (5 793) | icy 5 173, volcanic 329, cratered 289, continental 1, desert 1 |
+| Stage 6 entries per body | median 6, 90% at most 9, at most 14 (step 6) |
+
+**Done when**
+
+1. **Analogues:** met. Mercury, Venus, Earth, Mars and the Moon pass in 100, 100, 86, 79.5 and 100% of 200 runs (`analogues.test.ts`), and Io, Europa and Callisto in every run.
+2. **Traceability:** met. `seeds.test.ts` replays every stepped body's stage 6 entries over its starting state to its last state, for a thousand seeds, and checks that every categorical `world` field has an entry that set it.
+3. **Sub-Neptunes and Hycean worlds:** met. Sub-Neptunes are in 75% of systems; 235 close ones were stripped when stage 6 came in (22 of 23 above 100 F⊕); Hycean worlds are in 0.1% of systems.
+4. **Looks from `world`:** met. `bodyStyle` reads `Body.world` (map, tint and shell); `planetLooks` is gone; `generated.mjs` checks a surface and a shell.
+5. **The developer view:** met. The inspector's History (with the developer setting) and the browser's History expanders, both checked by `systems.mjs` (8b, 11).
+6. **Transfers and the stand-in's home:** met, with a swap: seeds 5 and 42 fly, and seed 1577 replaces seed 85 for the wide-giant case, whose failure is the Lambert tool's (sprint 18). Every seed of the thousand has a home.
+7. **Checks:** met. `npm test`, `npm run lint`, `npm run build`, `npm run format:check`, `npm run perf` and `npm run smoke` pass.
+8. **Documents:** met. `features.md`, `architecture.md`, `interface.md`, the `CLAUDE.md` files and the decision log (635 to 643) are up to date, and the two "Generation" questions are gone from `gameplay-ideas.md` (with the rule-format proposal decision 635 settled).
+
+**Known and left**
+
+- **Surface life is in 11% of systems,** against the 1 in 20 sprint 16 is to tune it to; Mars-like planets now stay wet for billions of years.
+- **Volcanic surfaces are common** (1 778 planets): airless close-in or Venus-like planets of 0.3 to 3 M⊕ stay active to today, as "Earth and Venus go on" gives. "Recent" volcanism isn't counted, since `presentDay` has no clock.
+- **Titan's atmosphere** comes out 293 km high, not 570: the warmer upper air and falling gravity aren't modelled.
+- **Sub-Neptunes and ice giants** are told apart on the map by mass (10.5 M⊕), since `world` has no kind; the few between take the other's tint.
+- **The banded map** (sub-Neptunes, Hycean worlds) shows rings near the poles when seen from above.
+- **Q'ₚ** for tidal rounding (100 for solid planets, 10^5.5 for giants) is one value each; real planets vary by an order of magnitude or more.
+- **Small bodies** have no impacts of their own, so only belt bodies become broken cores; stepped bodies are never broken.
+- **Thick carbon dioxide on temperate worlds:** many continental worlds sit under 5 to 30 bar; the haze starts at 10 bar so they don't all look grey-yellow.
+- **The inspector's stacked headers:** when a section is scrolled under the stuck headers above it, a sliver of its last line can show below them (seen in step 9's screenshot under Orbit, which was open). It is the sticky layout, not a closed section leaking, and was left.
+
+### Step notes
+
 **Step 2 (envelopes).** `GENERATOR_VERSION` 2. Lopez & Fortney's equation 3 checked against arXiv:1311.0329: 2.06 R⊕, M^−0.21, (f/5%)^0.59, F^0.044; the printed age exponent (−0.18) is for enhanced opacity, and −0.11 (solar metallicity, their text) is used. Their equation 2's radiative atmosphere is added to 1 bar (ln 100 ≈ 4.6 scale heights). From 5% of gas the radius moves to the Neptunian curve, met at 10%: with no blend, L&F gives about 3.8 R⊕ for 5 M⊕ at 10% against the curve's 1.9. Tides keep sprint 13's 2% line, and a sub-Neptune locks as its bare core, so no planet's locking changed. Water delivery and large impacts treat a sub-Neptune as its core. The stand-in's home: innermost rocky ≥ 0.3 M⊕, then the innermost sub-Neptune, then the most massive.
 
 Measured on seeds seed-1 to seed-1000, before and after:
@@ -381,6 +434,8 @@ Integrated graphics (decision 640): nothing new runs per frame. `bodyStyle` is c
 Looked at in the browser (SwiftShader, 1200 × 800): seed 12 (an ocean world and a continental one under 12 and 32 bar of CO2, a lava world, a sub-Neptune, a gas giant with icy moons, an ice giant) and seed 18 (a Venus-like volcanic world under 61 bar of CO2 at 685 K, a continental world). The smoke check `generated.mjs` gains seed 42's gen-p2 in the icy map with no shell (airless), and gen-p4's blue nitrogen shell; the debug handle's `bodySphere(id)` gives `generic` and `atmosphereStyle`.
 
 **Step 9 (the developer view).** Settings → Developer → **Show generator history** (`settings.ts`'s `developer.generatorHistory`, off, sanitised, kept with the units). `store/generatedHistory.ts`: `historyOf(params)` is `none` for the sandbox and stress scene, `changed` when the params' `generator` isn't `GENERATOR_VERSION`, else `ready`, from `generateSystem` on the seed and epoch, kept for the last seed (so once per game, and a reload of the same game doesn't run it again); `useGeneratedHistory()` is null, and runs nothing, while the setting is off. The inspector: a **World** section after Physical for every generated planet and large moon (`panels/worldText.ts`; new `formatTemperature` and `formatPressure`, and `K`, `bar` and `mbar` dim as units in readouts), and with the setting on a **History** section last, closed at first, for any generated body, the star included (S13-30's note is gone). `panels/HistoryList.tsx` draws the lines; `ui/historyText.ts` words them: `timeText`, stage 6 by `ruleText`, stages 1 to 5 by `STAGE_EVENTS` (all 22 of their events; the test reads the generator's source for the events it logs and fails on one without a line, and puts every entry of 120 seeds into words), and `changesText` for a stage 6 entry's changes and data. The browser: columns Oceans, Sub-N. and Life (between Temp. and Migration, so the smoke check's first eleven cells are unchanged), filters "Has a surface ocean", "Has a Hycean world" and "Has life", each planet's and large moon's `worldLine`, a History expander for the star, each planet and each moon (drawn only while open), and the diagram and the detail pane's dots coloured by `lookOf` (the surface, or the kind for a gaseous planet; `rowOf`'s diagram gained each planet's `surface`; eleven `--color-surface-*` and `--color-planet-*` tokens replace rocky and icy). Choices: each stage appends its entries, so stage 6's start again from the body's forming; `HistoryList` sorts a body's entries by time (stably), so "oldest first" holds across stages, and stage 5's large impacts appear twice, once as drawn (stage 5) and once as applied (stage 6, with what they changed). Lines for stages 1 to 5 hold their numbers in the line; only stage 6 entries have the small text. A body removed during generation is "another planet" in a line. The table's minimum width rose from 940 to 1 040 px (the new columns 44, 44 and 36 px, migration 116 → 104, the diagram's least 200 → 180), so at 1 400 × 800 the diagram's right part needs a sideways scroll. Smoke (`systems.mjs`): 8b turns the setting on in Settings and reads the planet's World rows and History in the inspector; 11 filters 1 000 systems by a surface ocean against `npm run systems -- --csv` and opens a planet's History in the detail pane (screenshots `systems-6-history.png`, `systems-7-browser-history.png`).
+
+**Step 10 (close).** From the lead's review of step 9's screenshots: `historyEntries` (`ui/historyText.ts`) shows each large impact once, as stage 6 applied it ("A large impact left a crater 707 km across"), dropping stage 5's entry of the same date and crater (display only); `changesText` leaves out what an entry's line says (`SAID`, by event: "water liquid" under a thaw, "impacts 1" under an impact), reads zero water and envelope as "none", water's amount and state as one value, and repeats no part; a broken core's mass reads "mass 1.82e-6 M⊕". The browser's table: columns narrowed (minimum width 1 040 → 920 px; Ocean, Sub-N. and Life headers; "Chain" for a compact chain), measured in Chrome at 1 400 × 800 with 1 000 rows: no sideways scroll and no cell cut, and at 1 000 and 1 200 px likewise (the narrow layout's grid had kept 13 columns for 16 cells, now fixed). The stray line under Orbit in step 9's inspector screenshot was the open section's last row scrolled under the stuck headers, not a closed section leaking (left).
 
 ### Revised during the sprint
 
