@@ -18,7 +18,7 @@ import { nodeAnchor, nodeMarkers } from '../nodeMarkers';
 import { sceneOccluded } from '../occlusion';
 import type { ScreenPoint } from '../screenDash';
 import { shipColor, WARNING_COLOR } from '../shipStyle';
-import { bodyStyle } from '../bodyStyle';
+import { bodyColor } from '../bodyStyle';
 import { approachText, type ApproachMarkerKey } from '../approachMarkers';
 import { proxName } from '../../../model/sim/proximity';
 import { trajectoryMarkers, type TrajectoryMarker } from '../trajectoryMarkers';
@@ -268,7 +268,7 @@ export function placeTrajectoryMarkers(
         z: a.targetPos.z - fbWorld.z,
       },
       text: `${proxName(world, target)} at ${a.label}`,
-      color: targetShip ? shipColor(world, targetShip) : body ? bodyStyle(body).color : '',
+      color: targetShip ? shipColor(world, targetShip) : body ? bodyColor(body) : '',
       glyph: target.kind === 'ship' ? '△' : '○',
       glyphClass: cls('glyph', 'encounter', a.draft && 'draft'),
       approachKey: a.key,

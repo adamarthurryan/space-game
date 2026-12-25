@@ -6,7 +6,7 @@ This expands [sprint 15](milestone-2-sprints.md#sprint-15--histories) of milesto
 
 **Goal:** each body lives through its past, and the past can be read. By the end, stage 6 steps every planet and large moon from its formation to the star's present age, through rules kept in data tables. Each body ends with a present-day surface, atmosphere, ice and temperature, which set its look on the map. Sub-Neptunes and Hycean worlds exist. A developer can read any body's history in the inspector and in the system browser.
 
-**Out of scope:** deposits and the 15 materials, and tuning life to 1 system in 20 (sprint 16); hiding what the player shouldn't know (17); radiation belts and magnetic fields (milestone 3); new surface textures (see S15-34); the history as a story for the player (gameplay-ideas, "tell the story").
+**Out of scope:** deposits and the 15 materials, and tuning life to 1 system in 20 (sprint 16); hiding what the player shouldn't know (17); radiation belts and magnetic fields (milestone 3); each body's own generated surface (sprint 16c, decision 639; this sprint adds six generic maps, S15-34); the history as a story for the player (gameplay-ideas, "tell the story").
 
 ## Settled before the sprint
 
@@ -227,8 +227,8 @@ export interface Rule {
 
 | # | Decision |
 | --- | --- |
-| S15-34 | **Looks from `world`:** the five generic maps stay (rocky, cratered, icy, gas giant, ice giant) and the surface picks one with a tint: ocean and continental use rocky tinted blue, desert rocky tinted ochre, molten and volcanic rocky dark with red, Hycean the ice giant's map in a pale teal, a sub-Neptune the ice giant's in grey-blue. New maps for oceans and lava are left for later (they need `scripts/textures/`). |
-| S15-35 | **Atmosphere shells** take their colour from the main gas (carbon dioxide pale yellow, nitrogen blue, methane orange haze, hydrogen pale), with a haze for thick air. A body with no air has none. |
+| S15-34 | **Looks from `world`** (as built in step 8, decision 639): the five generic maps of sprint 8b stay, and six more are made by a script from seeded noise, with no licensed source (`scripts/textures/generic.py`; ocean, continental, desert, volcanic, lava, banded). The surface picks one and a tint by its temperature: ocean and continental their own maps, in colour (blue water, barren land) under a near-white; molten the lava map, in colour; volcanic its map, dark with red when hot, sulphur yellow when cold (Io); desert its map, ochre to rust; cratered sprint 8b's, grey to scorched; icy sprint 8b's, frost white; a gaseous planet by mass: over 50 M⊕ the gas giant's map, from 10.5 M⊕ the ice giant's, under it a sub-Neptune, on the banded map in grey-blue; Hycean the banded map in pale teal. A large moon's icy and cratered surfaces keep sprint 14's tint by density. Every tint is varied a little by the body's ID. |
+| S15-35 | **Atmosphere shells** take their colour from the main gas (carbon dioxide pale yellow, nitrogen blue, methane orange haze, hydrogen pale; as built, also water white and rock vapour orange, and a giant's or an envelope's in its own tint), with a haze for thick air (from 10 bar, rising with log P to its most at 100 bar; methane always hazy). A body with no air has none. |
 
 ### The developer view
 
@@ -373,6 +373,12 @@ Measured on seeds seed-1 to seed-1000, before (step 6) and after:
 | Temperate solid planets (654): continental, volcanic, cratered, icy, desert, ocean | 210, 228, 67, 97, 29, 22 | 197, 218, 103, 74, 41, 20 |
 
 Temperate planets don't all become Earths: 30% have surface seas, as before. Surface life doubles, because Mars-like planets are now wet for billions of years; sprint 16 tunes life's odds. Over 5 000 seeds: a surface ocean 32.6%, surface life 10.0%, a Hycean world 0.1%. Seeds 5, 42 and 85 still fly, every seed in the stand-in check has a home, and the replay and order checks pass. Not changed: small bodies still melt by `meltOf` without `icy` (icy belt bodies can still melt through and become broken cores).
+
+**Step 8 (on the map).** `render/planetLooks.ts` and its test are gone; `bodyStyle(body)` takes no look. A body with a `world` gets its map and tint from `worldSurface` and its shell from `worldAtmosphere` (S15-34, S15-35, as revised above); the rest (the real system, generated small bodies) is as before. `world` has no kind, so a gaseous planet is told by its mass: a sub-Neptune's core is under 10 M⊕ with at most 5% of gas (at most 10.53 M⊕), an ice giant's at least 10 M⊕ with at least 5% more (10.5 M⊕), so `SUB_NEPTUNE_MAX_EARTH_MASSES` is 10.5 and the few between take the other's tint. The giants' tint stops are sprint 13's times 1.5, since `world.temperature` is at 1 bar. The haze was first planned from 1 bar, but the many temperate continental worlds under 5 to 30 bar of carbon dioxide then looked grey-yellow, so it starts at 10. Maps: the six procedural ones of `scripts/textures/generic.py` (numpy and Pillow, fixed seeds; the same bytes on a second run), reviewed and kept as they were; `ocean`, `continental` and `lava` are in colour, so `BodySurface.mapColor` (until now a borrowed star map's) also multiplies a generic map in colour, and the tint is the flat sphere's colour before it loads. They are credited in `public/textures/CREDITS.md` as made for the game; `test/textures.test.ts` checks all eleven generic maps. The SOI rings, approach ghosts and orbit lines now read `bodyColor` (the marker's colour alone) rather than the whole style.
+
+Integrated graphics (decision 640): nothing new runs per frame. `bodyStyle` is called when the layers are built and when a body's map is first asked for, as before; the one per-frame caller (the SOI rings) now calls the cheaper `bodyColor`. The six maps are 1024×512 WebP (186 KB together), loaded lazily the first time a disc is 6 px across, like the others; materials are the same Lambert ones, and the shells the same shader, one per body with air, as before (generated bodies with air already had a shell). `public/textures` is 4.7 MB.
+
+Looked at in the browser (SwiftShader, 1200 × 800): seed 12 (an ocean world and a continental one under 12 and 32 bar of CO2, a lava world, a sub-Neptune, a gas giant with icy moons, an ice giant) and seed 18 (a Venus-like volcanic world under 61 bar of CO2 at 685 K, a continental world). The smoke check `generated.mjs` gains seed 42's gen-p2 in the icy map with no shell (airless), and gen-p4's blue nitrogen shell; the debug handle's `bodySphere(id)` gives `generic` and `atmosphereStyle`.
 
 ### Revised during the sprint
 

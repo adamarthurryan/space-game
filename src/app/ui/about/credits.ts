@@ -17,7 +17,7 @@ export const TEXTURE_CREDITS: readonly Credit[] = [
     licence: 'CC BY 4.0',
     licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
     covers:
-      "The Sun, the planets, the Moon, Earth's clouds and night lights, Saturn's rings, and the generic surfaces",
+      "The Sun, the planets, the Moon, Earth's clouds and night lights, Saturn's rings, and the generic rocky, cratered, icy and giant surfaces (the others are made by the game's own script)",
   },
   {
     source: 'NASA 3D Resources',

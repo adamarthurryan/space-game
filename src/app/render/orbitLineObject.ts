@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Line, LineBasicMaterial } from 'three';
 import type { Body, BodyId } from '../../model/system/body';
-import { bodyStyle } from './bodyStyle';
+import { bodyColor } from './bodyStyle';
 import { ORBIT_SEGMENTS, type OrbitLineBuffers } from './orbitFade';
 
 /** One orbit line: the three.js object, its buffers, and the float64 sample scratch. */
@@ -39,7 +39,7 @@ export function createOrbitLine(body: Body): OrbitLineEntry {
   line.frustumCulled = false;
   line.name = `orbit:${body.id}`;
 
-  const c = new Color(bodyStyle(body).color);
+  const c = new Color(bodyColor(body));
   const h = c.clone().lerp(new Color(1, 1, 1), 0.35);
   return {
     bodyId: body.id,

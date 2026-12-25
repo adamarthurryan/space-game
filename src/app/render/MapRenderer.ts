@@ -21,7 +21,6 @@ import { mapPerf } from './perfStats';
 import { attachCameraInput } from './input/cameraInput';
 import { attachPointerInput } from './input/pointerInput';
 import { BodyLayer } from './layers/BodyLayer';
-import { planetLooks } from './planetLooks';
 import { BodyTextures, browserLoader } from './bodyTextures';
 import { EncounterGhostLayer } from './layers/EncounterGhostLayer';
 import { ApproachGhostLayer } from './layers/ApproachGhostLayer';
@@ -115,9 +114,7 @@ export class MapRenderer {
     const soi = new SoiLayer(this.scene, world.system);
     const draft = new DraftLayer(this.scene);
     const approaches = new ApproachGhostLayer(this.scene);
-    // Generated planets' kinds and temperatures, for their tints (S13-29).
-    const looks = planetLooks(world.system, useWorld.getState().scenario.params);
-    const bodies = new BodyLayer(this.scene, frame, world.system, this.textures, looks);
+    const bodies = new BodyLayer(this.scene, frame, world.system, this.textures);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
     const named: [string, MapLayer][] = [

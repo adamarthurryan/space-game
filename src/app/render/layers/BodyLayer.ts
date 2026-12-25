@@ -16,7 +16,6 @@ import {
 import { getBody, type Body, type BodySystem } from '../../../model/system/body';
 import { bodyOrientation } from '../bodyOrientation';
 import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID, starLight } from '../bodyStyle';
-import type { PlanetLooks } from '../planetLooks';
 import { createAtmosphereShell } from '../atmosphereMaterial';
 import { desaturateMap } from '../starMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
@@ -35,8 +34,6 @@ const AMBIENT_INTENSITY = 0.12;
 interface BodyMesh {
   body: Body;
   mesh: Mesh<SphereGeometry, MeshLambertMaterial | MeshBasicMaterial>;
-  /** A generated planet's look (S13-29), if it is one. */
-  look: PlanetLooks[string] | undefined;
   /** The texture has been asked for (S8b-3). */
   requested: boolean;
   /** Earth's cloud shell (S8b-7), a child of the sphere, made with the texture request. */
@@ -67,21 +64,14 @@ export class BodyLayer implements MapLayer {
 
   private readonly scene: Scene;
 
-  constructor(
-    scene: Scene,
-    frame: MapFrame,
-    system: BodySystem,
-    textures: BodyTextures,
-    looks: PlanetLooks = {},
-  ) {
+  constructor(scene: Scene, frame: MapFrame, system: BodySystem, textures: BodyTextures) {
     this.scene = scene;
     this.textures = textures;
     this.group.name = 'bodies';
     this.group.add(new AmbientLight(0xffffff, AMBIENT_INTENSITY), this.light);
     this.bodies = frame.order.map((id) => {
       const body = getBody(system, id);
-      const look = looks[id];
-      const { tint } = bodyStyle(body, look).surface;
+      const { tint } = bodyStyle(body).surface;
       const material =
         body.class === 'star'
           ? new MeshBasicMaterial({ color: tint, toneMapped: false })
@@ -90,7 +80,7 @@ export class BodyLayer implements MapLayer {
       mesh.scale.setScalar(body.radius);
       mesh.name = id;
       this.group.add(mesh);
-      return { body, look, mesh, requested: false };
+      return { body, mesh, requested: false };
     });
     this.sunIndex = frame.indexOf[system.rootId] ?? 0;
     // A cooler star's light is warmer (S13-29); the Sun's is white.
@@ -108,10 +98,7 @@ export class BodyLayer implements MapLayer {
    */
   private requestTexture(b: BodyMesh): void {
     b.requested = true;
-    const { texture, mapColor, desaturate, night, clouds, generic } = bodyStyle(
-      b.body,
-      b.look,
-    ).surface;
+    const { texture, mapColor, desaturate, night, clouds, generic } = bodyStyle(b.body).surface;
     const m = b.mesh.material;
     if (texture) {
       this.textures.request(texture, (t: Texture) => {
@@ -122,9 +109,11 @@ export class BodyLayer implements MapLayer {
         m.needsUpdate = true;
       });
     } else if (b.body.class !== 'star') {
-      // No map of its own: the generic look, tinted by the material's colour (S8b-8).
+      // No map of its own: the generic look, tinted by the material's colour (S8b-8); a generic
+      // map in colour by its near-white `mapColor` instead (S15-34).
       this.textures.request(genericTexture(generic), (t: Texture) => {
         m.map = t;
+        if (mapColor) m.color = new Color().setRGB(...mapColor);
         m.needsUpdate = true;
       });
     }
@@ -152,7 +141,7 @@ export class BodyLayer implements MapLayer {
         mesh.visible = true;
       });
     }
-    const atmosphere = atmosphereStyle(b.body, b.look);
+    const atmosphere = atmosphereStyle(b.body);
     if (atmosphere) {
       b.mesh.add(createAtmosphereShell(this.geometry, atmosphere, () => this.light.position));
     }
@@ -184,6 +173,7 @@ export class BodyLayer implements MapLayer {
     const b = this.bodies.find((x) => x.body.id === id);
     if (!b) return null;
     const child = (name: string) => b.mesh.children.find((c) => c.name === name);
+    const surface = bodyStyle(b.body).surface;
     return {
       requested: b.requested,
       textured: b.mesh.material.map !== null,
@@ -196,6 +186,10 @@ export class BodyLayer implements MapLayer {
       rings: child('rings')?.visible ?? null,
       clouds: child('clouds')?.visible ?? null,
       atmosphere: child('atmosphere') ? true : null,
+      /** The generic map it wears when it has none of its own (S8b-8, S15-34). */
+      generic: surface.texture ? null : surface.generic,
+      /** The atmosphere shell's colour and haze, as styled (S15-35). */
+      atmosphereStyle: atmosphereStyle(b.body),
       nightLights:
         b.mesh.material instanceof MeshLambertMaterial && b.mesh.material.emissiveMap !== null,
     };

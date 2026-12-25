@@ -19,4 +19,19 @@ It also:
 - tints the near-grey maps of Europa, Ganymede and Callisto halfway towards their body colours;
 - makes the five generic looks (S8b-8) greyscale, with mean 190 and a set spread, from Solar System Scope's fictional dwarf planets and the giants.
 
+## Procedural generic maps (sprint 15)
+
+Six more generic maps, for generated planets' and large moons' present-day surfaces (S15-34 in `planning/sprint-15.md`), are made from seeded noise with no source image:
+
+```bash
+python3 -I scripts/textures/generic.py public/textures   # needs numpy, and Pillow with WebP; ~20 s
+```
+
+It writes 1024×512 WebP at quality 80, the same bytes on every run (fixed seeds). The noise is sampled on the unit sphere, so the maps are seamless and unpinched at the poles.
+
+- `desert`, `volcanic`, `banded`: greyscale with mean 190, tinted by the body, like the five above;
+- `ocean`, `continental`, `lava`: in colour, drawn under a near-white (`COLOUR_LOOKS` in `src/app/render/bodyStyle.ts`).
+
+`bodyStyle`'s `worldSurface` says which surface uses which: ocean and continental their own; desert, volcanic and molten (`lava`) theirs; Hycean worlds and sub-Neptunes `banded`; cratered, icy and the giants sprint 8b's.
+
 Every map uses east longitudes with 0° at its centre. Licences and sources are in `public/textures/CREDITS.md`; a new map needs an entry there (the budget test checks it).
