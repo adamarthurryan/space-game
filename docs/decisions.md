@@ -2,7 +2,7 @@
 
 This is the single place for unresolved questions and settled decisions, for all the design docs. Answer open questions inline. When one is settled, move it to the decision log and update the doc it affects.
 
-- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 609.
+- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 612.
 - **Gameplay ideas and questions** are in [gameplay-ideas.md](gameplay-ideas.md), and are not repeated here. When one is answered, log it here, update [features.md](features.md), and delete it there.
 
 ## Open questions
@@ -134,3 +134,6 @@ This is the single place for unresolved questions and settled decisions, for all
 | 606 | Generation | Difficulty rating deferred | Not for now: first explore the kinds of system the generator can make, and think about what each means for play as we go. Systems still don't have to be winnable. |
 | 607 | Gameplay | The arrival | The mothership is a flyable ship with a smallish remaining Δv. It enters the system on a randomly chosen hyperbolic trajectory, coming in fast, and needs to decelerate. The parking orbit is whatever the player achieves. |
 | 608 | Milestones | Landing, radiation and dose | Not in milestone 2. Landing and the surface map come with extraction in milestone 3, and so do radiation and crew dose. |
+| 609 | Survey | Proving a deposit without landing | A confidence raised from orbit, by better instruments, lower orbits and more passes. The player decides when it is good enough; landing later settles it. Small bodies are sampled exactly by docking. |
+| 610 | Generation | Every arrival can be captured | The generator only gives the mothership trajectories it has the Δv to capture from, with a margin. Flown badly it can still leave the system, and then the run ends. This is about the arrival only: systems still don't have to be winnable (593). |
+| 611 | Gameplay | When probes can be launched | Any time, including the approach. They inherit the mothership's speed: quick flybys, costly captures. |

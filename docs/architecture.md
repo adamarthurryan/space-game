@@ -481,6 +481,7 @@ type AlarmEventType =
   7. Conversion to the `system/` model, with composition and deposits per body.
 - **Composition starts at stage 1** and is carried through. It isn't added at the end.
 - **Each body keeps a log of its history,** for survey clues and for debugging the rules. How the rules are written (a data format with conditions, odds and effects) is proposed in [gameplay-ideas.md](gameplay-ideas.md#system-generation).
+- **The arrival** is checked when the scenario is built: the mothership's hyperbolic trajectory is drawn at random and kept only if its Δv covers a capture, with a margin (decision 610). This belongs in `scenarios/`, since `systems/` knows no ships.
 - **No difficulty rating for now** (decision 606). A tool to generate and compare many seeds comes first; the generator can already run without a game (decision 525).
 - **Real system:** a placeholder for play testing, built from catalog data in `scenarios/`. It is not a stage or an input of this pipeline (decision 526).
 

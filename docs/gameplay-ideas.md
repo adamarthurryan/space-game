@@ -10,16 +10,16 @@ These block planning or building the next milestone.
 
 **Arrival**
 
-- How much Δv does the generation ship have left, compared with what a capture needs? Too little and most seeds are lost at the start; too much and the arrival is a formality.
-- What happens after a failed capture: the run ends, or a restart with the same system?
+- Every arrival can be captured (decision 610), but how wide is the Δv margin? Too narrow is unforgiving; too wide makes the arrival a formality.
+- Does the guarantee count only a burn at the star, or also captures at a giant planet?
+- After a lost ship, is the same system offered again?
 - Can the player use a giant planet to help the capture, by a close burn or a gravity assist? Patched conics allow both. Aerobraking would need atmospheric flight.
-- When can probes be launched: during the approach, or only once in orbit?
 - The planning tools assume a closed starting orbit in most cases, and refuse burns too long to correct (decision 502). Does the arrival need a capture tool of its own?
 
 **Discovery**
 
-- What counts as proving a deposit on a large body, when nothing can land until milestone 3? Orbital surveys could give a confidence rather than a certainty, or impactor probes could give one exact sample.
-- How is the survey scored: deposits found, their quality, Δv or probes spent, or time?
+- How is the survey scored: deposits found, their quality, Δv or probes spent, or time? With confidence instead of certainty (decision 609), it could also reward claims that turn out right.
+- _Idea:_ impactor probes: crash an expendable probe at a chosen spot for one exact sample.
 - What are the rewards of research beyond finding resources?
 
 **Generation**

@@ -23,8 +23,9 @@ _Built, except the core loop._
 
 _Milestone 2: arrival and flight. Milestones 3 and 4: ecology and population._
 
-- **Arrival:** the generation ship (the mothership) enters the system on a **hyperbolic trajectory**, chosen at random from the seed, and it is coming in fast. It is a flyable ship like any other, with a smallish remaining Δv. The player must slow it down to capture, or it leaves the system.
-- **Parking orbit:** where it ends up follows from how the player flies the arrival, so the parking orbit is a strategic choice: it decides which resources are cheap to reach. **[Open]** How tight the Δv is, and what happens after a failed capture.
+- **Arrival:** the generation ship (the mothership) enters the system on a **hyperbolic trajectory**, chosen at random from the seed, and it is coming in fast. It is a flyable ship like any other, with a smallish remaining Δv. The player must slow it down to capture. **Every arrival can be captured:** the generator only gives trajectories the ship has the Δv to capture from, with a margin. It can still be flown badly, and a ship that leaves the system ends the run.
+- **Probes can be launched at any time,** including during the approach. They inherit the ship's speed, which allows quick flybys but makes capture costly for them.
+- **Parking orbit:** where it ends up follows from how the player flies the arrival, so the parking orbit is a strategic choice: it decides which resources are cheap to reach. **[Open]** How wide the Δv margin is.
 - **Base:** in orbit it is the hub, with large but finite reserves and a limited stock of probes. It can move again, but that is expensive.
 - **Ecology:** its closed-loop ecosystem degrades through slow material loss, during the voyage and after arrival, which puts the player under time pressure. It is restored by supplying raw materials, not managed in detail. **[Open]** The model.
 
@@ -118,7 +119,8 @@ _Milestone 2._
 - **Known on arrival:** the star, the planets and the large moons, with rough sizes and orbits, and any atmospheres and surface ice. Small bodies, geology and deposits are hidden.
 - **Small bodies** are undetected until a survey finds them. Optical surveys from the generation ship or from probes sweep regions of sky. Detection depends on the body's size and albedo and its distance from the star and the observer.
 - **Orbit knowledge** improves with each observation, and short-range radar improves it sharply. Transfer planning needs the orbit's uncertainty to be below a threshold.
-- **Composition:** unknown → a spectral estimate (ranges) → better from a flyby, and better again from orbit → exact, by docking with a small body or landing. Landing arrives in milestone 3. **[Open]** What counts as proving a deposit on a large body until then.
+- **Composition:** unknown → a spectral estimate (ranges) → better from a flyby, and better again from orbit → exact, by docking with a small body or landing. Landing arrives in milestone 3.
+- **Proving a deposit** on a planet or large moon means raising a **confidence** from orbit: better instruments, lower orbits and more passes each add to it. The player decides when it is good enough to bet on, and a later landing settles it. Small bodies can be sampled exactly by docking.
 - **A body's history leaves clues** in what surveys find, because its deposits come from that history (see [World generation](#world-generation)).
 - Radiation belts are also mapped as part of discovery, once radiation is in the game.
 
