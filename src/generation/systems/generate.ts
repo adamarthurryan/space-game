@@ -3,13 +3,14 @@
  * function of its parameters.
  *
  * The stages run in order, each a pure function of the working system and its own random stream
- * (S13-3, S13-4). Built so far: 1 (cloud) and 2 (disk). Cores and migration slot into `STAGES`;
+ * (S13-3, S13-4). Built so far: 1 (cloud), 2 (disk) and 3 (cores). Migration slots into `STAGES`;
  * conversion to a `BodySystem` (with names, orbits and spins) replaces `toBodySystem`.
  */
 
 import type { Rng } from '../../foundation/math/rng';
 import { buildBodySystem, type BodyInput, type BodySystem } from '../../model/system/body';
 import { cloudStage } from './cloud';
+import { coresStage } from './cores';
 import { diskStage, SUN_RADIUS_KM } from './disk';
 import { normaliseSeed, stageRng, type StageName } from './seed';
 import {
@@ -30,6 +31,7 @@ export type Stage = (ws: WorkingSystem, rng: Rng) => WorkingSystem;
 export const STAGES: readonly (readonly [StageName, Stage])[] = [
   ['cloud', cloudStage],
   ['disk', diskStage],
+  ['cores', coresStage],
 ];
 
 /** An empty working system for a (normalised) seed. */
