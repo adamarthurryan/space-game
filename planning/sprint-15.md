@@ -306,4 +306,4 @@ Each step ends with the usual checks passing and a commit.
 - **Analogues can be tuned to pass without the rules being sound.** Keep the five analogues as checks, but judge the spread in `npm run systems` too: if every temperate planet becomes an Earth, the rules are too narrow.
 - **Envelopes move planets.** Adding mass to cores changes spacing, so many seeds change, as decision 633 did. Step 2 measures it before anything is built on top.
 - **Rules read each other's results.** Order matters, and a change to one rule can shift another's outcomes even though its draws stay the same. The replay test and the analogues catch the worst of it.
-- **The physics fits are from memory.** The brightening, XUV, shoreline and Lopez–Fortney constants are to be checked against sources in step 4 (arxiv.org is reachable here), and cited in the code.
+- **The physics fits are from memory.** The brightening, XUV, shoreline and Lopez–Fortney constants are to be checked against sources in step 4 (arXiv papers download from `export.arxiv.org`; `arxiv.org` itself and Wikipedia are blocked here), and cited in the code.
