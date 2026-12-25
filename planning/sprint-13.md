@@ -79,6 +79,8 @@ The type boundaries come out close to where they should (M to K near 3 900 K, K 
 | S13-28 | The first view is the stand-in's planet, with the stand-in as the active ship; zooming out shows the system. The spawn form starts at the same planet if there is no Earth. |
 | S13-29 | The star is coloured by its temperature. Planets use the five generic looks, tinted by type and temperature, with a small variation per body. |
 | S13-30 | The body inspector shows a star's type, luminosity, temperature and mass. The history isn't shown until sprint 15. |
+| S13-31 | (Step 6.) The map gets a generated planet's kind by running the generator again on the saved seed, and uses it only where the planet of that ID still has the saved mass and radius; otherwise it guesses from mass and density. The temperature comes from the saved orbit and the star's luminosity. Nothing is added to the save. |
+| S13-32 | (Step 6.) The stand-in orbits in the map plane, not its planet's equator: a tilted planet's equator made ejections cost more than the stand-in carries. Even so, a full capture at the next planet can exceed its 7.8 km/s; the capture then ends early, on an ellipse. |
 
 ## Interfaces
 

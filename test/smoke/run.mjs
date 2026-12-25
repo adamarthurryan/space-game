@@ -32,6 +32,7 @@ const FILES = [
   'rendezvous',
   'burns',
   'sidebar',
+  'generated',
   'saves',
 ];
 

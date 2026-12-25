@@ -67,7 +67,11 @@ export function standInPlanet(sys: BodySystem, summary: SystemSummary): BodyId {
   return id;
 }
 
-/** The stand-in's circular orbit at t = 0, in the planet's equator (if it has a pole). */
+/**
+ * The stand-in's circular orbit at t = 0, in the map plane (the disk's, near every planet's
+ * orbit), so a transfer to another planet leaves in plane; a planet's equator can be tilted far
+ * from it, which made ejections cost more than the stand-in carries (S13-32).
+ */
 export function standInOrbit(sys: BodySystem, planetId: BodyId): OrbitState {
   const body = getBody(sys, planetId);
   return orbitFromInput(
@@ -80,7 +84,7 @@ export function standInOrbit(sys: BodySystem, planetId: BodyId): OrbitState {
       lan: 0,
       argp: 0,
       nu: 0,
-      plane: 'equator',
+      plane: 'ecliptic',
     },
     0,
   );

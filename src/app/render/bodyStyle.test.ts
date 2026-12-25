@@ -12,8 +12,15 @@ import {
   genericLook,
   genericTexture,
   MARKER_PX,
+  planetTint,
   RINGS_BY_ID,
+  starColor,
+  starLight,
+  STAR_MAP_MAX_WHITENING,
+  starMap,
+  SUN_TEMPERATURE,
 } from './bodyStyle';
+import type { PlanetLook } from './planetLooks';
 
 const sys = generateRealSystem(SANDBOX_EPOCH_JD);
 const HEX = /^#[0-9a-f]{6}$/;
@@ -104,5 +111,83 @@ describe('bodyStyle', () => {
   it('gives minor bodies the smaller marker', () => {
     expect(bodyStyle(getBody(sys, 'phobos')).markerPx).toBe(4);
     expect(bodyStyle(getBody(sys, 'earth')).markerPx).toBe(6);
+  });
+});
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+describe('stars and generated planets (S13-29)', () => {
+  const sun = getBody(sys, 'sun');
+  const withStar = (temperature: number): Body => ({
+    ...sun,
+    id: 'gen-star',
+    star: { type: 'M', luminosity: 0.01, temperature },
+  });
+
+  it('keeps the Sun as it was: its colour, own map and white light', () => {
+    expect(starColor(SUN_TEMPERATURE)).toBe('#fff4d6');
+    expect(starLight(SUN_TEMPERATURE)).toBe('#ffffff');
+    expect(bodyStyle(sun).surface).toMatchObject({
+      tint: '#fff4d6',
+      texture: 'textures/bodies/sun.webp',
+    });
+    expect(bodyStyle(sun).surface.desaturate).toBeUndefined();
+  });
+
+  it("colours a star by its temperature, borrowing the Sun's map, tinted", () => {
+    const [r3, g3, b3] = rgb(starColor(3000));
+    expect(r3).toBe(255);
+    expect(g3).toBeLessThan(200);
+    expect(b3).toBeLessThan(g3!);
+    const [, g6, b6] = rgb(starColor(6300));
+    expect(b6).toBeGreaterThan(214);
+    expect(g6).toBeGreaterThan(244);
+    const style = bodyStyle(withStar(3000));
+    expect(style.color).toBe(starColor(3000));
+    expect(style.surface).toMatchObject({
+      tint: starColor(3000),
+      texture: 'textures/bodies/sun.webp',
+    });
+    // The borrowed map: as the Sun's at its temperature, redder below, whiter above.
+    expect(starMap(SUN_TEMPERATURE)).toEqual({ mapColor: [1, 1, 1], desaturate: 0 });
+    const cool = starMap(3000);
+    expect(style.surface).toMatchObject(cool);
+    expect(cool.mapColor[2]).toBeLessThan(cool.mapColor[1]);
+    expect(cool.mapColor[1]).toBeLessThan(1);
+    expect(cool.desaturate).toBe(0);
+    expect(starMap(6300).desaturate).toBeGreaterThan(0.2);
+    expect(starMap(9000).desaturate).toBe(STAR_MAP_MAX_WHITENING);
+    // A red dwarf's light is warm, but not deep red.
+    const [lr, lg, lb] = rgb(starLight(3000));
+    expect(lr).toBe(255);
+    expect(lb).toBeLessThan(lg!);
+    expect(lb).toBeGreaterThan(150);
+  });
+
+  it('tints a generated planet by kind and temperature, varied a little by its ID', () => {
+    const mars = getBody(sys, 'mars');
+    const planet: Body = { ...mars, id: 'gen-p1', atmosphereHeight: 100 };
+    const style = (kind: PlanetLook['kind'], temperature: number, id = 'gen-p1') =>
+      bodyStyle({ ...planet, id }, { kind, temperature }).surface;
+    expect(style('rocky', 280).tint).toMatch(HEX);
+    expect(style('rocky', 280).tint).toBe(style('rocky', 280).tint);
+    expect(style('rocky', 280, 'gen-p2').tint).not.toBe(style('rocky', 280).tint);
+    expect(style('rocky', 280).texture).toBeUndefined();
+    expect(style('gas-giant', 100).generic).toBe('gas-giant');
+    expect(style('ice-giant', 50).generic).toBe('ice-giant');
+    expect(style('icy', 60).generic).toBe('icy');
+    expect(style('rocky', 280).generic).toBe('rocky');
+    // A small airless rock is cratered.
+    const rock: Body = { ...getBody(sys, 'mercury'), id: 'gen-p3' };
+    expect(bodyStyle(rock, { kind: 'rocky', temperature: 400 }).surface.generic).toBe('cratered');
+    // Cold ice is white, a warm icy planet an ocean blue.
+    const [r, g, b] = rgb(planetTint({ kind: 'icy', temperature: 60 }, 'x'));
+    expect(Math.min(r!, g!, b!)).toBeGreaterThan(200);
+    const [or, , ob] = rgb(planetTint({ kind: 'icy', temperature: 320 }, 'x'));
+    expect(ob! - or!).toBeGreaterThan(60);
+    // A giant's atmosphere glows in its own tint.
+    const giant: Body = { ...getBody(sys, 'jupiter'), id: 'gen-p4' };
+    const look: PlanetLook = { kind: 'gas-giant', temperature: 120 };
+    expect(atmosphereStyle(giant, look)!.color).toBe(bodyStyle(giant, look).surface.tint);
   });
 });

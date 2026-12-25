@@ -10,7 +10,14 @@ import {
   meanOrbitNormal,
   stateFromMeanElements,
 } from '../../../foundation/orbital/propagate';
-import { bodyPole, getBody, type BodyId, type BodySystem } from '../../../model/system/body';
+import { GM_SUN } from '../../../generation/systems/convert';
+import {
+  bodyPole,
+  getBody,
+  type BodyId,
+  type BodySystem,
+  type StarInfo,
+} from '../../../model/system/body';
 
 export interface BodyDetails {
   physical: {
@@ -45,6 +52,8 @@ export interface BodyDetails {
     speed: number;
   };
   soi: { kind: 'radius'; radius: number } | { kind: 'minor' } | { kind: 'root' };
+  /** Stars only (S13-30 in planning/sprint-13.md): `StarInfo`, and the mass in solar masses. */
+  star?: StarInfo & { solarMasses: number };
 }
 
 const ECLIPTIC_POLE: Vec3 = vec3(0, 0, 1);
@@ -82,6 +91,8 @@ export function bodyDetails(sys: BodySystem, id: BodyId, t: number): BodyDetails
           ? { kind: 'radius', radius: b.soiRadius ?? 0 }
           : { kind: 'minor' },
   };
+
+  if (b.star) details.star = { ...b.star, solarMasses: b.mu / GM_SUN };
 
   if (b.orbit && b.parentId !== null) {
     const el = meanElementsAt(b.orbit, t);

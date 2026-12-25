@@ -30,8 +30,14 @@ describe('the map with no Earth', () => {
       const d = framingDistanceOf(world, focus, 0);
       expect(d).toBeGreaterThan(minDistanceOf(world, focus, 0));
       expect(Number.isFinite(d)).toBe(true);
-      for (const b of Object.values(world.system.bodies))
-        expect(bodyStyle(b).surface.texture).toBe(undefined);
+      // No real body's map; the star borrows the Sun's, tinted (S13-29).
+      for (const b of Object.values(world.system.bodies)) {
+        const { texture, mapColor } = bodyStyle(b).surface;
+        if (b.class === 'star') {
+          expect(texture).toBe('textures/bodies/sun.webp');
+          expect(mapColor).toHaveLength(3);
+        } else expect(texture).toBe(undefined);
+      }
 
       const f = createMapFrame(world.system);
       bodiesStage(f, world, 0);

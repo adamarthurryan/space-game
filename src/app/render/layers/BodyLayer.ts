@@ -15,8 +15,10 @@ import {
 } from 'three';
 import { getBody, type Body, type BodySystem } from '../../../model/system/body';
 import { bodyOrientation } from '../bodyOrientation';
-import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID } from '../bodyStyle';
+import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID, starLight } from '../bodyStyle';
+import type { PlanetLooks } from '../planetLooks';
 import { createAtmosphereShell } from '../atmosphereMaterial';
+import { desaturateMap } from '../starMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
 import { createRingMesh } from '../planetRings';
 import { wantsTexture, type BodyTextures } from '../bodyTextures';
@@ -33,6 +35,8 @@ const AMBIENT_INTENSITY = 0.12;
 interface BodyMesh {
   body: Body;
   mesh: Mesh<SphereGeometry, MeshLambertMaterial | MeshBasicMaterial>;
+  /** A generated planet's look (S13-29), if it is one. */
+  look: PlanetLooks[string] | undefined;
   /** The texture has been asked for (S8b-3). */
   requested: boolean;
   /** Earth's cloud shell (S8b-7), a child of the sphere, made with the texture request. */
@@ -63,14 +67,21 @@ export class BodyLayer implements MapLayer {
 
   private readonly scene: Scene;
 
-  constructor(scene: Scene, frame: MapFrame, system: BodySystem, textures: BodyTextures) {
+  constructor(
+    scene: Scene,
+    frame: MapFrame,
+    system: BodySystem,
+    textures: BodyTextures,
+    looks: PlanetLooks = {},
+  ) {
     this.scene = scene;
     this.textures = textures;
     this.group.name = 'bodies';
     this.group.add(new AmbientLight(0xffffff, AMBIENT_INTENSITY), this.light);
     this.bodies = frame.order.map((id) => {
       const body = getBody(system, id);
-      const { tint } = bodyStyle(body).surface;
+      const look = looks[id];
+      const { tint } = bodyStyle(body, look).surface;
       const material =
         body.class === 'star'
           ? new MeshBasicMaterial({ color: tint, toneMapped: false })
@@ -79,9 +90,12 @@ export class BodyLayer implements MapLayer {
       mesh.scale.setScalar(body.radius);
       mesh.name = id;
       this.group.add(mesh);
-      return { body, mesh, requested: false };
+      return { body, look, mesh, requested: false };
     });
     this.sunIndex = frame.indexOf[system.rootId] ?? 0;
+    // A cooler star's light is warmer (S13-29); the Sun's is white.
+    const star = system.bodies[system.rootId]?.star;
+    if (star) this.light.color = new Color(starLight(star.temperature));
     // The Sun is nearly always seen close up at some point, and its map is small (S8b-3).
     const sun = this.bodies[this.sunIndex];
     if (sun) this.requestTexture(sun);
@@ -94,12 +108,17 @@ export class BodyLayer implements MapLayer {
    */
   private requestTexture(b: BodyMesh): void {
     b.requested = true;
-    const { texture, night, clouds, generic } = bodyStyle(b.body).surface;
+    const { texture, mapColor, desaturate, night, clouds, generic } = bodyStyle(
+      b.body,
+      b.look,
+    ).surface;
     const m = b.mesh.material;
     if (texture) {
       this.textures.request(texture, (t: Texture) => {
         m.map = t;
-        m.color = new Color(0xffffff);
+        // A borrowed map is greyed and tinted (S13-29); a body's own is drawn as it is.
+        m.color = mapColor ? new Color().setRGB(...mapColor) : new Color(0xffffff);
+        if (desaturate) desaturateMap(m, desaturate);
         m.needsUpdate = true;
       });
     } else if (b.body.class !== 'star') {
@@ -133,7 +152,7 @@ export class BodyLayer implements MapLayer {
         mesh.visible = true;
       });
     }
-    const atmosphere = atmosphereStyle(b.body);
+    const atmosphere = atmosphereStyle(b.body, b.look);
     if (atmosphere) {
       b.mesh.add(createAtmosphereShell(this.geometry, atmosphere, () => this.light.position));
     }
@@ -168,6 +187,10 @@ export class BodyLayer implements MapLayer {
     return {
       requested: b.requested,
       textured: b.mesh.material.map !== null,
+      /** The material's colour: the tint, or white under a body's own map (S13-29). */
+      color: `#${b.mesh.material.color.getHexString()}`,
+      /** The light's colour, the star's (S13-29). */
+      light: `#${this.light.color.getHexString()}`,
       quaternion: b.mesh.quaternion.toArray(),
       /** Each extra: absent, made, or shown (its map loaded). */
       rings: child('rings')?.visible ?? null,
