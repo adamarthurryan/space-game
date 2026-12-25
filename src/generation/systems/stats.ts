@@ -1,0 +1,356 @@
+/**
+ * Comparing many systems (S14-38, S14-39): a range of seeds, one flat row per system, and the
+ * statistics over the rows. The system browser, the command-line report (`npm run systems`) and
+ * the thousand-seed tests share `rowOf`, so a number means the same in all three.
+ */
+
+import { J2000_JD } from '../../foundation/math/time';
+import { generateSystem } from './generate';
+import { normaliseSeed, seedProblem } from './seed';
+import type {
+  BeltFacts,
+  MigrationKind,
+  MoonOrigin,
+  PlanetFacts,
+  StarType,
+  SystemSummary,
+} from './types';
+
+// ---- Ranges of seeds -------------------------------------------------------------------------
+
+/** The seeds prefix+from, prefix+(from + 1)…: "Tavira" from 1 gives Tavira1, Tavira2… (S14-29). */
+export interface SeedRange {
+  prefix: string;
+  from: number;
+  count: number;
+}
+
+/** The most seeds the browser makes at once (S14-29). */
+export const MAX_RANGE_COUNT = 1000;
+
+/** Why a range is refused, in words, or null if it is valid. The report allows a larger count. */
+export function seedRangeProblem(r: SeedRange, maxCount = MAX_RANGE_COUNT): string | null {
+  if (!Number.isInteger(r.count) || r.count < 1 || r.count > maxCount) {
+    return `The count must be a whole number from 1 to ${maxCount}`;
+  }
+  const last = r.from + r.count - 1;
+  if (!Number.isInteger(r.from) || r.from < 0) {
+    return 'The first number must be a whole number, 0 or more';
+  }
+  // Beyond this, adding 1 can give the same number again.
+  if (!Number.isSafeInteger(last)) return 'The first number is too large';
+  // The last seed is the longest, and only the prefix can hold anything else that is wrong.
+  return seedProblem(r.prefix + r.from) ?? seedProblem(r.prefix + last);
+}
+
+/** A valid range's seeds, in order and in canonical form. */
+export function seedsOf(r: SeedRange): string[] {
+  return Array.from({ length: r.count }, (_, k) => normaliseSeed(r.prefix + (r.from + k)));
+}
+
+// ---- Rows ------------------------------------------------------------------------------------
+
+/** One line of the browser and the report: flat, small, plain data. */
+export interface SystemRow {
+  seed: string;
+  /** The star's name. */
+  name: string;
+  starType: StarType;
+  /** Solar masses. */
+  starMass: number;
+  /** Relative to the Sun's. */
+  luminosity: number;
+  /** Years. */
+  age: number;
+  /** Relative to the Sun's (1 = solar). */
+  metallicity: number;
+  migration: MigrationKind;
+  planets: number;
+  gasGiants: number;
+  iceGiants: number;
+  /** Planets that count as temperate (S14-34). */
+  temperate: number;
+  moons: number;
+  diskMoons: number;
+  capturedMoons: number;
+  impactMoons: number;
+  asteroids: number;
+  dwarfPlanets: number;
+  comets: number;
+  /** AU: the first and last planets' semi-major axes. 0 for no planets (rare M dwarfs form none). */
+  innermost: number;
+  outermost: number;
+  /** AU. */
+  waterLine: number;
+  /** What the browser's diagram draws (S14-35). */
+  diagram: {
+    /** Outward; a in AU, radius in Earth radii. */
+    planets: { a: number; radius: number; kind: PlanetFacts['kind']; moons: number }[];
+    belts: BeltFacts[];
+  };
+}
+
+/** Equilibrium temperatures that count as temperate, K: roughly from Mars to Venus (S14-34). */
+export const TEMPERATE_RANGE: readonly [number, number] = [200, 300];
+
+/** S14-34: a solid planet at a mild temperature. For browsing only, not a game rule. */
+export const isTemperate = ({ kind, temperature }: Pick<PlanetFacts, 'kind' | 'temperature'>) =>
+  (kind === 'rocky' || kind === 'icy') &&
+  temperature >= TEMPERATE_RANGE[0] &&
+  temperature <= TEMPERATE_RANGE[1];
+
+export function rowOf(summary: SystemSummary): SystemRow {
+  const { star, counts, planets, moons, belts } = summary;
+  const ofOrigin = (origin: MoonOrigin) => moons.filter((m) => m.origin === origin).length;
+  return {
+    seed: summary.seed,
+    name: summary.name,
+    starType: star.type,
+    starMass: star.mass,
+    luminosity: star.luminosity,
+    age: star.age,
+    metallicity: star.metallicity,
+    migration: summary.migration,
+    planets: counts.planets,
+    gasGiants: counts.gasGiants,
+    iceGiants: counts.iceGiants,
+    temperate: planets.filter(isTemperate).length,
+    moons: counts.moons,
+    diskMoons: ofOrigin('disk'),
+    capturedMoons: ofOrigin('capture'),
+    impactMoons: ofOrigin('impact'),
+    asteroids: counts.asteroids,
+    dwarfPlanets: counts.dwarfPlanets,
+    comets: counts.comets,
+    innermost: planets[0]?.a ?? 0,
+    outermost: planets.at(-1)?.a ?? 0,
+    waterLine: summary.disk.iceLines.water,
+    diagram: {
+      planets: planets.map(({ id, a, radius, kind }) => ({
+        a,
+        radius,
+        kind,
+        moons: moons.filter((m) => m.planetId === id).length,
+      })),
+      belts: belts.map((b) => ({ ...b })),
+    },
+  };
+}
+
+/** A row per seed. Throws an error that names the seed if its system can't be made. */
+export function systemRows(seeds: readonly string[]): SystemRow[] {
+  return seeds.map((seed) => {
+    try {
+      // The epoch only dates the positions, which a row doesn't hold.
+      return rowOf(generateSystem({ seed, epochJd: J2000_JD }).summary);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      throw new Error(`Seed "${seed}": ${reason}`, { cause: e });
+    }
+  });
+}
+
+/** Asteroids, dwarf planets and comets together (decision 630). */
+export const smallBodiesIn = (r: SystemRow) => r.asteroids + r.dwarfPlanets + r.comets;
+
+const hasBelt = (r: SystemRow, group: BeltFacts['group']) =>
+  r.diagram.belts.some((b) => b.group === group);
+
+// ---- Statistics ------------------------------------------------------------------------------
+
+/** What a system can have, with the report's label for it. */
+const FEATURES = {
+  gasGiant: ['a gas giant', (r) => r.gasGiants > 0],
+  iceGiant: ['an ice giant', (r) => r.iceGiants > 0],
+  temperate: ['a temperate planet', (r) => r.temperate > 0],
+  moon: ['a moon', (r) => r.moons > 0],
+  diskMoon: ['a disk moon', (r) => r.diskMoons > 0],
+  capturedMoon: ['a captured moon', (r) => r.capturedMoons > 0],
+  impactMoon: ['an impact moon', (r) => r.impactMoons > 0],
+  innerBelt: ['an inner belt', (r) => hasBelt(r, 'inner-belt')],
+  outerBelt: ['an outer belt', (r) => hasBelt(r, 'outer-belt')],
+  bothBelts: ['both belts', (r) => r.diagram.belts.length === 2],
+  noBelt: ['no belt', (r) => r.diagram.belts.length === 0],
+  dwarfPlanet: ['a dwarf planet', (r) => r.dwarfPlanets > 0],
+} as const satisfies Record<string, readonly [string, (r: SystemRow) => boolean]>;
+
+/** The numbers worth comparing, with the report's label and digits after the point. */
+const NUMBERS = {
+  starMass: ['star mass, Suns', 2, (r) => r.starMass],
+  luminosity: ['luminosity, Suns', 3, (r) => r.luminosity],
+  age: ['age, billion years', 1, (r) => r.age / 1e9],
+  metallicity: ['metals, Suns', 2, (r) => r.metallicity],
+  planets: ['planets', 1, (r) => r.planets],
+  gasGiants: ['gas giants', 1, (r) => r.gasGiants],
+  iceGiants: ['ice giants', 1, (r) => r.iceGiants],
+  temperate: ['temperate planets', 1, (r) => r.temperate],
+  moons: ['moons', 1, (r) => r.moons],
+  diskMoons: ['disk moons', 1, (r) => r.diskMoons],
+  capturedMoons: ['captured moons', 1, (r) => r.capturedMoons],
+  impactMoons: ['impact moons', 1, (r) => r.impactMoons],
+  smallBodies: ['small bodies', 1, smallBodiesIn],
+  asteroids: ['asteroids', 1, (r) => r.asteroids],
+  dwarfPlanets: ['dwarf planets', 1, (r) => r.dwarfPlanets],
+  comets: ['comets', 1, (r) => r.comets],
+  innermost: ['innermost planet, AU', 3, (r) => r.innermost],
+  outermost: ['outermost planet, AU', 1, (r) => r.outermost],
+  waterLine: ['water line, AU', 2, (r) => r.waterLine],
+} as const satisfies Record<string, readonly [string, number, (r: SystemRow) => number]>;
+
+export type SystemFeature = keyof typeof FEATURES;
+export type SystemNumber = keyof typeof NUMBERS;
+
+const STAR_TYPES: readonly StarType[] = ['M', 'K', 'G', 'F'];
+const MIGRATIONS: readonly MigrationKind[] = ['none', 'compact-chain', 'hot-giant', 'grand-tack'];
+
+/** How a number is spread over the systems. Quantiles are nearest rank, so each is a real value. */
+export interface Spread {
+  min: number;
+  p5: number;
+  median: number;
+  mean: number;
+  p95: number;
+  max: number;
+}
+
+/** Statistics over some systems. Shares are from 0 to 1. All 0 when there are no systems. */
+export interface GroupStatistics {
+  systems: number;
+  starTypes: Record<StarType, number>;
+  migration: Record<MigrationKind, number>;
+  /** The share of systems with at least one. */
+  having: Record<SystemFeature, number>;
+  /** Per system; `age` in billions of years, the others in the row's units. */
+  numbers: Record<SystemNumber, Spread>;
+}
+
+/** Over all the systems, and by type of star. */
+export interface SystemStatistics extends GroupStatistics {
+  byStarType: Record<StarType, GroupStatistics>;
+}
+
+function spreadOf(values: readonly number[]): Spread {
+  if (values.length === 0) return { min: 0, p5: 0, median: 0, mean: 0, p95: 0, max: 0 };
+  const sorted = [...values].sort((p, q) => p - q);
+  const quantile = (q: number) => sorted[Math.max(Math.ceil(q * sorted.length) - 1, 0)]!;
+  return {
+    min: sorted[0]!,
+    p5: quantile(0.05),
+    median: quantile(0.5),
+    mean: sorted.reduce((sum, x) => sum + x, 0) / sorted.length,
+    p95: quantile(0.95),
+    max: sorted.at(-1)!,
+  };
+}
+
+const keysOf = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as K[];
+
+const recordOf = <K extends string, V>(keys: readonly K[], value: (key: K) => V) =>
+  Object.fromEntries(keys.map((k) => [k, value(k)])) as Record<K, V>;
+
+function groupStatistics(rows: readonly SystemRow[]): GroupStatistics {
+  const share = (test: (r: SystemRow) => boolean) =>
+    rows.length === 0 ? 0 : rows.filter(test).length / rows.length;
+  return {
+    systems: rows.length,
+    starTypes: recordOf(STAR_TYPES, (type) => share((r) => r.starType === type)),
+    migration: recordOf(MIGRATIONS, (kind) => share((r) => r.migration === kind)),
+    having: recordOf(keysOf(FEATURES), (key) => share(FEATURES[key][1])),
+    numbers: recordOf(keysOf(NUMBERS), (key) => spreadOf(rows.map(NUMBERS[key][2]))),
+  };
+}
+
+export function aggregateRows(rows: readonly SystemRow[]): SystemStatistics {
+  return {
+    ...groupStatistics(rows),
+    byStarType: recordOf(STAR_TYPES, (type) =>
+      groupStatistics(rows.filter((r) => r.starType === type)),
+    ),
+  };
+}
+
+// ---- Text ------------------------------------------------------------------------------------
+
+const LABEL_WIDTH = 24;
+const CELL_WIDTH = 9;
+
+const line = (label: string, cells: readonly string[]) =>
+  label.padEnd(LABEL_WIDTH) + cells.map((c) => c.padStart(CELL_WIDTH)).join('');
+
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+
+/** The statistics as plain text tables, for the command line (S14-38). */
+export function reportText(s: SystemStatistics): string {
+  if (s.systems === 0) return 'No systems.';
+  const types = STAR_TYPES.filter((type) => s.byStarType[type].systems > 0);
+  const groups: GroupStatistics[] = [s, ...types.map((type) => s.byStarType[type])];
+  const byGroup = (label: string, cell: (g: GroupStatistics) => string) =>
+    line(label, groups.map(cell));
+  const heading = (label: string) => line(label, ['All', ...types]);
+  return [
+    heading('Star type'),
+    byGroup('systems', (g) => String(g.systems)),
+    byGroup('share', (g) => percent(g.systems / s.systems)),
+    '',
+    heading('Systems with'),
+    ...keysOf(FEATURES).map((key) => byGroup(FEATURES[key][0], (g) => percent(g.having[key]))),
+    '',
+    heading('Migration'),
+    ...MIGRATIONS.map((kind) => byGroup(kind, (g) => percent(g.migration[kind]))),
+    '',
+    heading('Mean per system'),
+    ...keysOf(NUMBERS).map((key) =>
+      byGroup(NUMBERS[key][0], (g) => g.numbers[key].mean.toFixed(NUMBERS[key][1])),
+    ),
+    '',
+    line('Spread', ['min', '5%', 'median', 'mean', '95%', 'max']),
+    ...keysOf(NUMBERS).map((key) => {
+      const { min, p5, median, mean, p95, max } = s.numbers[key];
+      const cells = [min, p5, median, mean, p95, max].map((x) => x.toFixed(NUMBERS[key][1]));
+      return line(NUMBERS[key][0], cells);
+    }),
+  ].join('\n');
+}
+
+/** The CSV's columns: a row's fields in order, then the diagram's belts as 1 or 0. */
+const CSV_FIELDS = [
+  'seed',
+  'name',
+  'starType',
+  'starMass',
+  'luminosity',
+  'age',
+  'metallicity',
+  'migration',
+  'planets',
+  'gasGiants',
+  'iceGiants',
+  'temperate',
+  'moons',
+  'diskMoons',
+  'capturedMoons',
+  'impactMoons',
+  'asteroids',
+  'dwarfPlanets',
+  'comets',
+  'innermost',
+  'outermost',
+  'waterLine',
+] as const satisfies readonly (keyof SystemRow)[];
+
+const csvCell = (x: string | number) => {
+  const text = String(x);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+};
+
+/** A header and a line per system, with the numbers unrounded and in the row's units (S14-38). */
+export function csvText(rows: readonly SystemRow[]): string {
+  const lines = rows.map((r) => [
+    ...CSV_FIELDS.map((field) => r[field]),
+    Number(hasBelt(r, 'inner-belt')),
+    Number(hasBelt(r, 'outer-belt')),
+  ]);
+  return [[...CSV_FIELDS, 'innerBelt', 'outerBelt'], ...lines]
+    .map((cells) => cells.map(csvCell).join(','))
+    .join('\n');
+}

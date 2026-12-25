@@ -60,7 +60,7 @@ export default defineConfig(
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
   },
   {
-    files: ['*.{js,ts}', 'test/**/*.{ts,mjs}'],
+    files: ['*.{js,ts}', 'scripts/**/*.mjs', 'test/**/*.{ts,mjs}'],
     languageOptions: { globals: globals.node },
   },
 

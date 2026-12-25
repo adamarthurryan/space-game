@@ -43,11 +43,11 @@ import {
   MIN_STAR_RADII,
   SMALL_BODY_MAX,
   SMALL_BODY_MIN,
-  smallBodyClass,
 } from './smallBodies';
 import { EARTH_MASSES_PER_SUN, spacingViolations } from './spacing';
+import { aggregateRows, rowOf, type SystemStatistics } from './stats';
 import { isLocked } from './tides';
-import type { GeneratedSystem, MigrationKind, MoonOrigin, StarType, WorkingSystem } from './types';
+import type { GeneratedSystem, MoonOrigin, WorkingSystem } from './types';
 
 /**
  * A thousand seeds, run once through every stage and the conversion, for every check that needs
@@ -57,6 +57,8 @@ import type { GeneratedSystem, MigrationKind, MoonOrigin, StarType, WorkingSyste
 const N = 1000;
 /** `settled` is the working system before stage 5. */
 let runs: { settled: WorkingSystem; ws: WorkingSystem; g: GeneratedSystem }[] = [];
+/** The mixes, by the same numbers as the browser and `npm run systems` (S14-39). */
+let stats: SystemStatistics;
 beforeAll(() => {
   runs = Array.from({ length: N }, (_, k) => {
     // `runStages`, keeping the system before the last stage.
@@ -75,6 +77,7 @@ beforeAll(() => {
     };
     return { settled, ws, g };
   });
+  stats = aggregateRows(runs.map(({ g }) => rowOf(g.summary)));
 }, 5000);
 
 const events = (ws: WorkingSystem, id: string) => ws.history[id]!.map((h) => h.event);
@@ -322,11 +325,8 @@ describe('a thousand seeds', () => {
   });
 
   it('every giant with room has a moon, and moons of every origin appear in about the planned mix', () => {
-    const having: Record<MoonOrigin, number> = { disk: 0, capture: 0, impact: 0 };
     let large = 0;
     for (const { ws } of runs) {
-      const origins = new Set(ws.moons.map((m) => m.origin));
-      for (const origin of origins) having[origin]++;
       large += ws.moons.filter((m) => m.origin === 'capture' && m.e <= ROUND_E).length;
       for (const b of ws.bodies) {
         if (b.kind !== 'gas-giant' && b.kind !== 'ice-giant') continue;
@@ -337,10 +337,11 @@ describe('a thousand seeds', () => {
         ).toBe(true);
       }
     }
-    expect(having.impact / N).toBeGreaterThanOrEqual(0.2);
-    expect(having.impact / N).toBeLessThanOrEqual(0.45);
-    expect(having.disk / N).toBeGreaterThan(0.4);
-    expect(having.capture / N).toBeGreaterThan(0.4);
+    const { impactMoon, diskMoon, capturedMoon } = stats.having;
+    expect(impactMoon).toBeGreaterThanOrEqual(0.2);
+    expect(impactMoon).toBeLessThanOrEqual(0.45);
+    expect(diskMoon).toBeGreaterThan(0.4);
+    expect(capturedMoon).toBeGreaterThan(0.4);
     expect(large).toBeGreaterThan(0);
   });
 
@@ -383,63 +384,49 @@ describe('a thousand seeds', () => {
   });
 
   it('a median of 30 to 45 small bodies, with both belts, dwarf planets, strays and comets', () => {
-    const totals = runs.map(({ ws }) => ws.smallBodies.length).sort((p, q) => p - q);
-    expect(totals[N / 2]).toBeGreaterThanOrEqual(30);
-    expect(totals[N / 2]).toBeLessThanOrEqual(45);
-    const having = (test: (ws: WorkingSystem) => boolean) =>
-      runs.filter(({ ws }) => test(ws)).length / N;
-    const belt = (group: string) => (ws: WorkingSystem) => ws.belts.some((b) => b.group === group);
-    expect(having(belt('inner-belt'))).toBeGreaterThan(0.25);
-    expect(having(belt('outer-belt'))).toBeGreaterThan(0.45);
-    expect(having((ws) => ws.belts.length === 2)).toBeGreaterThan(0.1);
-    expect(having((ws) => ws.smallBodies.some((b) => b.group === 'stray'))).toBeGreaterThan(0.4);
-    expect(having((ws) => ws.smallBodies.some((b) => b.group === 'comet'))).toBe(1);
-    const isDwarf = (b: WorkingSystem['smallBodies'][number]) =>
-      smallBodyClass(b.group, smallRadiusKm(b.mass)) === 'dwarf-planet';
+    expect(stats.numbers.smallBodies.median).toBeGreaterThanOrEqual(30);
+    expect(stats.numbers.smallBodies.median).toBeLessThanOrEqual(45);
+    expect(stats.having.innerBelt).toBeGreaterThan(0.25);
+    expect(stats.having.outerBelt).toBeGreaterThan(0.45);
+    expect(stats.having.bothBelts).toBeGreaterThan(0.1);
+    const strays = runs.filter(({ ws }) => ws.smallBodies.some((b) => b.group === 'stray'));
+    expect(strays.length / N).toBeGreaterThan(0.4);
+    expect(stats.numbers.comets.min).toBeGreaterThan(0);
     expect(DWARF_PLANET_RADIUS).toBe(400);
-    expect(having((ws) => ws.smallBodies.some(isDwarf))).toBeGreaterThan(0.2);
+    expect(stats.having.dwarfPlanet).toBeGreaterThan(0.2);
   });
 
   it('star types are within 5 points of their targets', () => {
-    const counts: Record<StarType, number> = { M: 0, K: 0, G: 0, F: 0 };
-    for (const { g } of runs) counts[g.summary.star.type]++;
     for (const [type, share] of STAR_TYPE_MIX) {
-      expect(Math.abs(counts[type] / N - share), type).toBeLessThan(0.05);
+      expect(Math.abs(stats.starTypes[type] - share), type).toBeLessThan(0.05);
     }
   });
 
   it('40 to 60% have a gas giant: more round heavier stars, fewer round M dwarfs', () => {
-    const share = (pick: (type: StarType) => boolean) => {
-      const some = runs.filter(({ g }) => pick(g.summary.star.type));
-      return some.filter(({ g }) => g.summary.counts.gasGiants > 0).length / some.length;
-    };
-    const all = share(() => true);
-    expect(all).toBeGreaterThanOrEqual(0.4);
-    expect(all).toBeLessThanOrEqual(0.6);
-    const m = share((t) => t === 'M');
-    const k = share((t) => t === 'K');
-    const gf = share((t) => t === 'G' || t === 'F');
-    expect(m).toBeLessThan(0.3);
-    expect(m).toBeLessThan(k);
-    expect(k).toBeLessThan(gf);
+    const { having, byStarType } = stats;
+    expect(having.gasGiant).toBeGreaterThanOrEqual(0.4);
+    expect(having.gasGiant).toBeLessThanOrEqual(0.6);
+    const { M, K, G, F } = byStarType;
+    expect(M.having.gasGiant).toBeLessThan(0.3);
+    expect(M.having.gasGiant).toBeLessThan(K.having.gasGiant);
+    // G and F stars together: there are few F.
+    const share =
+      (G.having.gasGiant * G.systems + F.having.gasGiant * F.systems) / (G.systems + F.systems);
+    expect(K.having.gasGiant).toBeLessThan(share);
   });
 
   it('every migration event is present, in about the planned mix, chains commoner round M dwarfs', () => {
-    const share = (kind: MigrationKind, pick: (type: StarType) => boolean = () => true) => {
-      const some = runs.filter(({ g }) => pick(g.summary.star.type));
-      return some.filter(({ g }) => g.summary.migration === kind).length / some.length;
-    };
-    expect(share('none')).toBeGreaterThan(0.5);
-    expect(share('none')).toBeLessThan(0.7);
-    expect(share('compact-chain')).toBeGreaterThan(0.15);
-    expect(share('compact-chain')).toBeLessThan(0.25);
+    const { migration, byStarType } = stats;
+    expect(migration.none).toBeGreaterThan(0.5);
+    expect(migration.none).toBeLessThan(0.7);
+    expect(migration['compact-chain']).toBeGreaterThan(0.15);
+    expect(migration['compact-chain']).toBeLessThan(0.25);
     for (const kind of ['hot-giant', 'grand-tack'] as const) {
-      expect(share(kind)).toBeGreaterThan(0.06);
-      expect(share(kind)).toBeLessThan(0.14);
+      expect(migration[kind]).toBeGreaterThan(0.06);
+      expect(migration[kind]).toBeLessThan(0.14);
     }
-    expect(share('compact-chain', (t) => t === 'M')).toBeGreaterThan(
-      share('compact-chain', (t) => t !== 'M'),
-    );
+    // Above the share over all systems, so above the others' too.
+    expect(byStarType.M.migration['compact-chain']).toBeGreaterThan(migration['compact-chain']);
     for (const { g } of runs) {
       const giantEvent =
         g.summary.migration === 'hot-giant' || g.summary.migration === 'grand-tack';

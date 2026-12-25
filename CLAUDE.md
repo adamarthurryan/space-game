@@ -11,7 +11,8 @@ Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Miles
 - `npm run lint` — ESLint, including the layer and determinism rules
 - `npm run format` / `npm run format:check` — Prettier (code only; Markdown is excluded)
 - `npm run smoke` — headless-browser checks of the running app shell, map, ships, maneuver nodes, the timeline, the usability review, fleets, alarms and filters, targets and the planning tools, and textures and the porkchop planner, the sprint 8b changes, rendezvous and docking, finite burns (`burns.mjs`), the inspector tabs (`sidebar.mjs`), a generated system (`generated.mjs`), and saves (needs Google Chrome; see `.claude/skills/run-app`). One Vite server, files four at a time, the GPU if there is one (`SMOKE_GPU=0` for SwiftShader); `node test/smoke/run.mjs map ships` runs some. `npm run smoke:perf` — the stress scene's browser frame-time report (`perf.mjs`), not in `smoke`. `node test/smoke/screens.mjs <dir>` (manual, not in `smoke`) writes screenshots of the main screens at 1440 × 900
-- `npm run perf` — wall-clock timing checks: the stress scene's headless sim budgets, the tool-preview benchmark, and the asteroids' trajectory cost (`src/**/*.perf.ts`, separate from `npm test`)
+- `npm run perf` — wall-clock timing checks: the stress scene's headless sim budgets, the tool-preview benchmark, the asteroids' trajectory cost, and the cost of generated systems' rows (`src/**/*.perf.ts`, separate from `npm test`)
+- `npm run systems` — statistics over many generated systems, by star type (`npm run systems -- --count 1000 --from 1 --prefix seed-`; `--csv` for one line per system, `--help` for the rest)
 
 Before finishing a change, `npm test`, `npm run lint`, `npm run build` and `npm run format:check` should pass, and `npm run smoke` too for visible changes.
 
