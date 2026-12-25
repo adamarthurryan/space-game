@@ -89,3 +89,44 @@ describe('Popover (S5b-21)', () => {
     proto.mockRestore();
   });
 });
+
+describe('Popover fit (S12-23)', () => {
+  const rect = (top: number, bottom: number) => ({
+    top,
+    bottom,
+    left: 10,
+    right: 80,
+    width: 70,
+    height: bottom - top,
+    x: 10,
+    y: top,
+    toJSON: () => ({}),
+  });
+
+  it('caps its height to the room below, and scrolls', () => {
+    render(<Menu />);
+    vi.spyOn(button().parentElement!, 'getBoundingClientRect').mockReturnValue(rect(100, 124));
+    const proto = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ ...new DOMRect(0, 0, 120, 200), toJSON: () => ({}) });
+    fireEvent.click(button());
+    const panel = menu()!.parentElement!;
+    expect(panel.dataset['side']).toBe('below');
+    expect(panel.style.maxHeight).toBe(`${window.innerHeight - 124 - 8}px`);
+    proto.mockRestore();
+  });
+
+  it('flips above when below is short, with the room above as its cap', () => {
+    render(<Menu />);
+    const top = window.innerHeight - 100;
+    vi.spyOn(button().parentElement!, 'getBoundingClientRect').mockReturnValue(rect(top, top + 24));
+    const proto = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ ...new DOMRect(0, 0, 120, 5000), toJSON: () => ({}) });
+    fireEvent.click(button());
+    const panel = menu()!.parentElement!;
+    expect(panel.dataset['side']).toBe('above');
+    expect(panel.style.maxHeight).toBe(`${top - 8}px`);
+    proto.mockRestore();
+  });
+});

@@ -62,9 +62,34 @@ Answer the ones that apply, a line or two each, at the end of the session:
 
 Done once the sessions are in, before the sprint is planned. Every captured item gets a row; nothing is dropped silently.
 
-| ID    | Area      | Kind     | Sev | Size | Decision | Note |
-| ----- | --------- | -------- | --- | ---- | -------- | ---- |
-| F-001 | inspector | friction | 2   | S    | 12       |      |
+Triaged for [sprint 12](../sprint-12.md#triage) (sessions 0 of 2026-12-01) and built in it; the notes say what was done (S12-n are the sprint's decisions).
+
+| ID    | Area      | Kind     | Sev | Size | Decision  | Note |
+| ----- | --------- | -------- | --- | ---- | --------- | ---- |
+| F-001 | target    | bug      | 2   | S    | 12 (done) | The speed-relative band (`rangeDirection()`) committed before the sprint; the sprint's test showed the remaining flip is the real once-per-orbit range oscillation, not noise (S12-33). |
+| F-002 | map       | friction | 3   | S    | 12 (done) | The toolbar's ★ selects the active ship and shows the ★ tab; a second click focuses it (S12-13). |
+| F-003 | timeline  | bug      | 3   | S    | 12 (done) | The ⏩ warp-to readout floats above the timeline, so the strip never resizes (S12-30). |
+| F-004 | map       | bug      | 3   | M    | 12 (done) | The crawl was screen-length dash distances changing as the camera moved; dashes are now laid out along the path in space (S12-37). |
+| F-005 | burns     | polish   | 3   | M    | 12 (done) | Sub-pixel integrator steps folded the ribbon; it is decimated on screen to 3 px steps (S12-38). |
+| F-006 | timeline  | idea     | 4   | M    | later     | Log/linear switch on the strip. Not chosen for sprint 12. |
+| F-007 | timeline  | friction | 3   | S    | no        | The user kept S6-30: a click on the strip during a preview moves the kept preview there (S12-20). |
+| F-008 | map       | friction | 3   | S    | dup F-002 |      |
+| F-009 | inspector | layout   | 2   | M    | 12 (done) | The right sidebar's ★ and Selection tabs, V, Inspect (S12-1 to S12-6). |
+| F-010 | inspector | layout   | 2   | M    | 12 (done) | Sticky section titles; a click on a stuck one shows its section (S12-7, S12-8). |
+| F-011 | plan      | bug      | 2   | S    | 12 (done) | Popovers and context menus fit the viewport (and the inspector's scroll area), flip and scroll (S12-23, S12-43). |
+| F-012 | render    | idea     | 4   | M    | later     | Generic lumpy ovoids for small bodies; milestone 2 (minor bodies) is the natural home. |
+| F-101 | inspector | polish   | 2   | S    | 12 (done) | Fixed decimals per unit, bands chosen from the rounded value (S12-11, S12-34). |
+| F-102 | inspector | polish   | 3   | S    | 12 (done) | Padded durations and countdowns: `2 min 03 s`, `4 h 07 min` (S12-12, S12-36). |
+| F-103 | porkchop  | idea     | 3   | M    | later     | Zoom inset. Not chosen for sprint 12. |
+| F-104 | map       | friction | 3   | S    | 12 (done) | Frame ▾ lists the target body, "◎ Moon (target)" (S12-18). |
+| F-105 | ui        | idea     | 4   | S    | 12 (done) | Pulled in by the user: ⛶ and Z (S12-29). |
+| F-106 | map       | friction | 2   | M    | 12 (done) | Ships beat bodies, a chooser for several ships, and a click on a path selects its ship (S12-14, S12-15). Markers drawn in front of planets were not chosen. |
+| F-107 | alarms    | clarity  | 3   | S    | 12 (done) | "Node 2's burn start" (S12-24). |
+| F-108 | map       | friction | 3   | S    | 12 (done) | The ghost's menu: Add node here, Set alarm at this time ▸, Warp to this time, Preview this time (S12-19, S12-42). |
+| F-109 | ui        | friction | 3   | S    | 12 (done) | No browser context menu anywhere but text fields (S12-25). |
+| F-110 | map       | friction | 3   | S    | 12 (done) | Delete node on a node's menus (S12-26, S12-31). |
+| F-111 | timeline  | polish   | 4   | S    | 12 (done) | ⊂ ⊃ bookends on the rendezvous bar (S12-27). |
+| F-112 | timeline  | bug      | 2   | S    | 12 (done) | A running rendezvous stays on the strip until it ends (S12-28, S12-32). |
 
 - **Kind:** `bug` (does the wrong thing), `friction` (works, but costs effort), `clarity` (works, but hard to read or understand), `layout` (sidebar or panel structure), `polish` (looks or feels off), `idea` (a new feature).
 - **Sev:** 1 hurts play (lost work, wrong result), 2 slows every session, 3 noticeable, 4 cosmetic.
@@ -80,6 +105,8 @@ Rule of thumb for sprint 12: kinds `bug`, `friction`, `clarity` and `polish` at 
 ## Sidebar design: early leanings
 
 Settled in conversation while capturing, before the sidebar design step; to become sprint 12 decisions.
+
+**Resolved by sprint 12:** the user chose **tabs in the right sidebar** over the split sidebar below (S12-1 to S12-6): a ★ tab for the active ship's Plan, Burn and Target and a Selection tab for the selection's inspector, with selecting never switching tabs by itself. Sticky titles were built as leaned (S12-7, S12-8).
 
 - **F-009 → split right sidebar (leaning).** A fixed **active-ship panel** (Plan, nodes, tools) that stays whatever is selected, with the **selection's inspector** separate from it (below it, or in the left sidebar). Open, for the comprehensive sidebar review: where the selection inspector goes, how the space is shared, and what the active-ship panel shows when the selection *is* the active ship.
 - **F-010 → sticky section titles.** A section title that would scroll out of the sidebar sticks to its top or bottom edge. Clicking a stuck title **opens the section and scrolls so the whole section is on screen** (or as much of it as fits, from its title down).
@@ -151,7 +178,7 @@ Settled in conversation while capturing, before the sidebar design step; to beco
 
 **Review of F-001's fix (`src/ui/panels/targetDetails.ts`):** the absolute 1 m/s band hides closing/separating for the whole final approach (rendezvous is under 2 m/s, S9), when it matters most. Prefer a band relative to the speed, e.g. hide only when `|rangeRate| < max(1 mm/s, 5% of relSpeed)` (motion mostly sideways), plus a unit test at docking speeds. Also: confirm whether the flip is numerical noise or a real oscillation sampled at high warp (near-identical orbits do oscillate in range once per orbit); a dead band only fixes the first. The file also needs `npm run format`.
 
-**F-001 follow-up:** the speed-relative band was agreed and is drafted in the working tree (uncommitted): `rangeDirection()` in `targetDetails.ts` with tests, all checks passing. To be kept as a sprint 12 item or reverted.
+**F-001 follow-up:** the speed-relative band was agreed and is drafted in the working tree (uncommitted): `rangeDirection()` in `targetDetails.ts` with tests, all checks passing. To be kept as a sprint 12 item or reverted. **Resolved by sprint 12:** kept (committed `82e4b7f`), and the flip at high warp was confirmed to be the real once-per-orbit oscillation, not noise (S12-21, S12-33), so no further change.
 
 **F-103 further details:**
  - an inset that shows a zoomed in view of the area around the selected point

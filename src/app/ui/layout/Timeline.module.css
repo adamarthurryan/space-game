@@ -36,6 +36,26 @@
   min-width: 4ch;
 }
 
+/*
+ * The ⏩ readout (S12-22): it floats above the timeline from a slot of no width at the end of the
+ * Warp to group, so showing it never changes the strip's width.
+ */
+.warpToSlot {
+  position: relative;
+  width: 0;
+}
+
+.warpTo {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 3;
+  padding: 2px 8px;
+  background: color-mix(in srgb, var(--color-panel) 90%, transparent);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
 .dropOn > .button {
   padding: 0 8px;
   white-space: nowrap;

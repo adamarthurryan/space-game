@@ -18,7 +18,7 @@ import {
   type ActionResult,
 } from '../../../gameplay/game/actions';
 import { formatCountdown } from '../format';
-import { useView, type ContextTarget } from '../../store/useView';
+import { useView, type ContextTarget, type SelectionRef } from '../../store/useView';
 import type { useWorld } from '../../store/useWorld';
 import type { TargetRef } from '../../../model/sim/target';
 import { targetChoice } from '../targeting';
@@ -111,7 +111,46 @@ export function eventTrigger(e: UpcomingEvent): AlarmTrigger {
   }
 }
 
+/** Why the active ship's node can't be deleted from a menu, or null (S12-26). */
+export function deleteNodeRefusal(
+  world: World,
+  activeShipId: string | null,
+  shipId: string,
+  nodeId: string,
+): string | null {
+  const ship = world.ships[shipId];
+  if (!ship?.plan.some((n) => n.id === nodeId)) return 'The node is gone';
+  if (shipId !== activeShipId) return 'Fly this ship to edit its plan (A)';
+  // Deleting a running burn's node stops it (S11-14); the menu offers Stop burn for that.
+  if (ship.burn?.nodeId === nodeId) return 'The burn is running: Stop burn ends it';
+  return null;
+}
+
+/** Delete node (Del) for a node (S12-26 in planning/sprint-12.md), through the Del key's action. */
+function deleteNodeItem(shipId: string, nodeId: string, d: ContextDeps): ContextItem {
+  const item: ContextItem = {
+    label: 'Delete node',
+    key: 'Del',
+    run: () => {
+      const r = d.acts.deleteNode(shipId, nodeId);
+      if (!r.ok) return r.error;
+      const sel = useView.getState().selected;
+      if (sel?.kind === 'node' && sel.id === nodeId) d.view.select({ kind: 'ship', id: shipId });
+    },
+  };
+  const refusal = deleteNodeRefusal(d.world, d.view.activeShipId, shipId, nodeId);
+  if (refusal) item.disabled = refusal;
+  return item;
+}
+
 function eventItems(e: UpcomingEvent, d: ContextDeps): ContextItem[] {
+  const items = eventOnlyItems(e, d);
+  // A burn's glyph is its node's (S12-26).
+  const isBurn = e.kind === 'burn-start' || e.kind === 'burn-end';
+  return isBurn && e.nodeId ? [...items, deleteNodeItem(e.shipId, e.nodeId, d)] : items;
+}
+
+function eventOnlyItems(e: UpcomingEvent, d: ContextDeps): ContextItem[] {
   const now = d.world.clock.t;
   const passed = e.t <= now ? 'The event has passed' : undefined;
   const alarm: ContextItem = {
@@ -172,6 +211,104 @@ function stripTimeItems(t: number, d: ContextDeps): ContextItem[] {
   return [warp];
 }
 
+/** The leads of Set alarm at this time ▸ (S12-19), as the event menu's (S6-19). */
+export const TIME_ALARM_LEADS: readonly [string, number][] = [
+  ['At this time', 0],
+  ...ALARM_LEADS.slice(1),
+];
+
+/**
+ * A right-click on the ghost (S12-19 in planning/sprint-12.md): a time on a ship's path. Add
+ * node here (as a click there or N), Set alarm at this time ▸ (a global time alarm), Warp to
+ * this time and Preview this time.
+ */
+function pathTimeItems(shipId: string, t: number, d: ContextDeps): ContextItem[] {
+  const now = d.world.clock.t;
+  const passed = t <= now ? 'The time has passed' : undefined;
+  const add: ContextItem = {
+    label: 'Add node here',
+    key: 'N',
+    run: () => {
+      const r = d.acts.addNode(shipId, { t });
+      if (!r.ok) return r.error;
+      d.view.select({ kind: 'node', shipId, id: r.value });
+    },
+  };
+  if (shipId !== d.view.activeShipId) add.disabled = 'Fly this ship to edit its plan (A)';
+  else if (passed) add.disabled = passed;
+  const alarm: ContextItem = {
+    label: 'Set alarm at this time',
+    submenu: [
+      ...TIME_ALARM_LEADS.map(([label, lead]): ContextItem => {
+        const item: ContextItem = {
+          label,
+          run: () =>
+            errorOf(
+              d.acts.addAlarm({
+                scope: { kind: 'global' },
+                trigger: { kind: 'time', t },
+                leadTime: lead,
+              }),
+            ),
+        };
+        if (lead > 0 && t - lead <= now) item.disabled = 'Less than that from now';
+        return item;
+      }),
+      {
+        label: 'Custom…',
+        run: () =>
+          d.view.openAlarmForm({
+            x: d.x,
+            y: d.y,
+            scope: { kind: 'global' },
+            trigger: { kind: 'time', t },
+            leadTime: 0,
+          }),
+      },
+    ],
+  };
+  if (passed) alarm.disabled = passed;
+  const warp: ContextItem = {
+    label: 'Warp to this time',
+    run: () => errorOf(d.acts.warpToTime(t)),
+  };
+  const refusal = warpToTimeRefusal(d.world, t);
+  if (refusal) warp.disabled = refusal;
+  const preview: ContextItem = {
+    label: 'Preview this time',
+    run: () => d.view.startPreview(t, true),
+  };
+  if (passed) preview.disabled = passed;
+  return [add, alarm, warp, preview];
+}
+
+/** The chooser of the ships under a click (S12-14): Select Kestrel, Select Tern, … */
+function shipChoiceItems(ids: readonly string[], d: ContextDeps): ContextItem[] {
+  return ids.flatMap((id): ContextItem[] => {
+    const ship = d.world.ships[id];
+    if (!ship) return [];
+    const star = d.view.activeShipId === id ? '★ ' : '';
+    return [
+      { label: `Select ${star}${ship.name}`, run: () => d.view.select({ kind: 'ship', id }) },
+    ];
+  });
+}
+
+/**
+ * Inspect (S12-4 in planning/sprint-12.md): selects the object and shows the Selection tab, and
+ * the right sidebar if it is hidden.
+ */
+function inspectItem(target: SelectionRef, d: ContextDeps): ContextItem {
+  return {
+    label: 'Inspect',
+    run: () => {
+      d.view.select(target);
+      d.view.setInspectorTab('selection');
+      if (!d.view.rightPanelOpen) d.view.toggleRightPanel();
+    },
+  };
+}
+
 /** The items for a target, in order. */
 export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem[] {
   const { world, view, acts } = d;
@@ -180,6 +317,10 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       return eventItems(target.event, d);
     case 'strip-time':
       return stripTimeItems(target.t, d);
+    case 'path-time':
+      return pathTimeItems(target.shipId, target.t, d);
+    case 'ships':
+      return shipChoiceItems(target.ids, d);
     case 'node': {
       // The burn's start, or the end of a running burn (S11-24).
       const events = upcomingEvents(world, target.shipId).events;
@@ -187,7 +328,10 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
         events.find((x) => x.kind === 'burn-start' && x.nodeId === target.id) ??
         events.find((x) => x.kind === 'burn-end' && x.nodeId === target.id);
       if (e) return eventItems(e, d);
-      return [{ label: 'Set alarm', disabled: 'The node is not reached' }];
+      return [
+        { label: 'Set alarm', disabled: 'The node is not reached' },
+        deleteNodeItem(target.shipId, target.id, d),
+      ];
     }
     case 'ship': {
       const ship = world.ships[target.id];
@@ -223,6 +367,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       return [
         fly,
         focus,
+        inspectItem(target, d),
         ...targetItems({ kind: 'ship', id: target.id }, d),
         ...dockItems({ kind: 'ship', id: target.id }, d),
         addAlarm,
@@ -233,6 +378,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       const id = target.id;
       if (!world.fleets[id]) return [];
       return [
+        inspectItem(target, d),
         {
           label: 'Add alarm…',
           run: () =>
@@ -263,6 +409,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
     case 'body':
       return [
         { label: 'Focus', key: 'F', run: () => view.focusOn(target) },
+        inspectItem(target, d),
         ...targetItems({ kind: 'body', id: target.id }, d),
         // Only a minor body has rendezvous (S9-3).
         ...dockItems({ kind: 'body', id: target.id }, d),

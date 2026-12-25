@@ -31,6 +31,7 @@ const FILES = [
   'transfers',
   'rendezvous',
   'burns',
+  'sidebar',
   'saves',
 ];
 

@@ -35,42 +35,46 @@ export function WarpToButtons() {
   };
 
   return (
-    <>
-      <div className={styles['controls']} role="group" aria-label="Warp to">
-        <button
-          type="button"
-          className={styles['button']}
-          aria-label="Warp to next event"
-          title={error?.which === 'event' ? error.text : 'Warp to next event'}
-          onClick={nextEvent}
-        >
-          ⏭
-        </button>
-        <button
-          type="button"
-          className={styles['button']}
-          aria-label="Warp to node"
-          title={
-            error?.which === 'node'
-              ? error.text
-              : nodeTarget
-                ? 'Warp to node (1 min before)'
-                : resolveActiveShip(world, activeShipId)
-                  ? 'The active ship has no enabled node ahead'
-                  : 'No active ship: fly a ship to warp to its node (A)'
-          }
-          disabled={!nodeTarget}
-          onClick={toNode}
-        >
-          ◆⏭
-        </button>
+    <div className={styles['controls']} role="group" aria-label="Warp to">
+      <button
+        type="button"
+        className={styles['button']}
+        aria-label="Warp to next event"
+        title={error?.which === 'event' ? error.text : 'Warp to next event'}
+        onClick={nextEvent}
+      >
+        ⏭
+      </button>
+      <button
+        type="button"
+        className={styles['button']}
+        aria-label="Warp to node"
+        title={
+          error?.which === 'node'
+            ? error.text
+            : nodeTarget
+              ? 'Warp to node (1 min before)'
+              : resolveActiveShip(world, activeShipId)
+                ? 'The active ship has no enabled node ahead'
+                : 'No active ship: fly a ship to warp to its node (A)'
+        }
+        disabled={!nodeTarget}
+        onClick={toNode}
+      >
+        ◆⏭
+      </button>
+      {/*
+          The ⏩ readout floats above the timeline from a slot of no width in this group, so the
+          strip never resizes (S12-22).
+        */}
+      <div className={styles['warpToSlot']} data-warpto-slot>
+        {warpTo && (
+          <output className={`${styles['readout']} ${styles['warpTo']}`} aria-label="Warping to">
+            ⏩ {warpTo.label} · {formatCountdown(warpTo.t - t)} ·{' '}
+            {formatWarp(shownWarpStep(warpRate(world.clock)))}
+          </output>
+        )}
       </div>
-      {warpTo && (
-        <output className={styles['readout']} aria-label="Warping to">
-          ⏩ {warpTo.label} · {formatCountdown(warpTo.t - t)} ·{' '}
-          {formatWarp(shownWarpStep(warpRate(world.clock)))}
-        </output>
-      )}
-    </>
+    </div>
   );
 }

@@ -70,6 +70,13 @@ async function wheel(page, notches) {
   }, 2000);
 }
 
+/** Runs `fn(window.__spaceGame, arg)` in the page. */
+const store = (page, fn, arg) =>
+  page.evaluate(
+    ([src, a]) => new Function(`return (${src})`)()(window.__spaceGame, a),
+    [fn.toString(), arg],
+  );
+
 /** Presses keys with nothing focused, so the map shortcuts see them. */
 async function keys(page, ...ks) {
   await page.evaluate(
@@ -282,6 +289,193 @@ async function run(page, check) {
     check(
       selected?.id === 'mars',
       `8. clicking Mars's label selects Mars (${selected?.id ?? 'nothing'})`,
+    );
+  }
+
+  await pickingChecks(page, check, canvasBox);
+}
+
+/** Turns the wheel one notch at a time until the body's disc is between `min` and `max` px. */
+async function zoomUntil(page, canvasBox, id, min, max) {
+  await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
+  const settled = () =>
+    until(async () => {
+      const cam = await camera(page);
+      return Math.abs(Math.log10(cam.distance / cam.targetDistance)) < 1e-4;
+    }, 2000);
+  // One notch at a time, settled before the next look, so it doesn't overshoot.
+  for (let i = 0; i < 200; i++) {
+    const d = (await body(page, id)).disc;
+    if (d >= min && d <= max) break;
+    await page.mouse.wheel(0, d < min ? -100 : 100);
+    await settled();
+    await sleep(30);
+  }
+}
+
+const selectedRef = (page) => page.evaluate(() => window.__spaceGame.view.getState().selected);
+
+/** Waits for the camera to settle on a focus set through the store. */
+async function focusBody(page, id) {
+  await store(page, (g, id) => g.view.getState().focusOn({ kind: 'body', id }), id);
+  return until(async () => {
+    const c = await camera(page);
+    return c.focusId === id && !c.animating;
+  }, 3000);
+}
+
+/**
+ * 9. Picking and menus (S12-14, S12-15, S12-19 in planning/sprint-12.md): a ship behind the Moon
+ * picked by its marker, a non-active ship's path selecting it, and the ghost's menu.
+ */
+async function pickingChecks(page, check, canvasBox) {
+  await page.evaluate(async () => {
+    const m = await import('/src/generation/scenarios/sandboxShips.ts');
+    window.__spaceGame.presetOrbit = m.presetOrbit;
+  });
+  const lunar = await store(page, (g) => {
+    const w = g.world.getState();
+    w.setDropOn('all', false);
+    for (const a of Object.values(w.world.alarms)) w.editAlarm(a.id, { enabled: false });
+    const r = w.spawnShip({
+      designId: 'starship',
+      orbit: g.presetOrbit(w.world.system, 'low-lunar', w.world.clock.t),
+    });
+    g.view.getState().activate('ship-1');
+    g.view.getState().select(null);
+    return r.ok ? r.value : null;
+  });
+  if (!check(!!lunar, '9. a ship spawned in low lunar orbit')) return;
+
+  // A ship behind the Moon's disc: its dimmed marker is picked over the Moon (S12-14).
+  await focusBody(page, 'moon');
+  await zoomUntil(page, canvasBox, 'moon', 100, 200);
+  // Tilt the camera from straight down (E) to about 45°, so the orbit passes behind the disc.
+  await keys(page, 'e');
+  await until(async () => !(await camera(page)).animating, 1500);
+  await page.mouse.move(canvasBox.x + 40, canvasBox.y + 400);
+  await page.mouse.down();
+  for (let k = 1; k <= 10; k++) {
+    await page.mouse.move(canvasBox.x + 40, canvasBox.y + 400 - 15 * k);
+    await sleep(30);
+  }
+  await page.mouse.up();
+  await store(page, (g) => g.world.getState().setWarpIndex(3));
+  await freeze(page, false);
+  const behind = async () => {
+    const s = await probe(page, 'ship', lunar);
+    const m = await body(page, 'moon');
+    const d = s ? Math.hypot(s.x - m.x, s.y - m.y) : Infinity;
+    return s && s.marker && s.depth > m.depth && d < m.disc - 12 && d > 12 ? s : null;
+  };
+  const found = await until(behind, 60_000, 20);
+  await freeze(page, true);
+  await store(page, (g) => g.world.getState().setWarpIndex(0));
+  await sleep(100);
+  const s = await behind();
+  if (check(!!found && !!s, `9. the lunar ship passes behind the Moon's disc (${!!found})`)) {
+    const at = await probe(page, 'pickAt', s.x + 2, s.y);
+    await page.mouse.click(canvasBox.x + s.x + 2, canvasBox.y + s.y);
+    // Heron shares the low lunar orbit: with both under the click, the chooser lists them.
+    if (at.ships.length > 1) {
+      const chooser = page.getByRole('menu', { name: 'Context menu' });
+      const items = await chooser.getByRole('menuitem').allTextContents();
+      check(
+        items.length === at.ships.length && items.every((x) => x.startsWith('Select ')),
+        `9. two ships under the click open the chooser (${items.join(' | ')})`,
+      );
+      const name = await store(page, (g, id) => g.world.getState().world.ships[id].name, lunar);
+      await chooser.getByRole('menuitem', { name: `Select ${name}` }).click();
+    }
+    const sel = await selectedRef(page);
+    check(
+      sel?.kind === 'ship' && sel.id === lunar,
+      `9. clicking the ship behind the Moon selects it (${sel?.kind}:${sel?.id ?? 'nothing'})`,
+    );
+  }
+
+  // A click on a non-active ship's path selects it (S12-15).
+  await store(page, (g) => g.view.getState().select(null));
+  await focusBody(page, 'earth');
+  await zoomUntil(page, canvasBox, 'earth', 15, 30);
+  await sleep(200);
+  const active = (await probe(page, 'activePath')).flatMap((p) => p.points);
+  const inView = (p) =>
+    p.x > 20 && p.y > 20 && p.x < canvasBox.width - 20 && p.y < canvasBox.height - 20;
+  /** A point with no object under it, `id`'s path nearest (any, for null), far from `away`. */
+  const free = async (id, points, away = []) => {
+    for (const p of points) {
+      if (!inView(p) || away.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 20)) continue;
+      const at = await probe(page, 'pickAt', p.x, p.y);
+      if (at.hit === null && (id === null || at.path === id)) return p;
+    }
+    return null;
+  };
+  const other = 'ship-2';
+  const path = await probe(page, 'pathScreen', other);
+  const pt = await free(
+    other,
+    path.filter((_, k) => k % 4 === 0),
+    active,
+  );
+  const earthDisc = (await body(page, 'earth')).disc.toFixed(1);
+  const shown = path.filter(inView).length;
+  if (
+    check(
+      !!pt,
+      `9. Tern's path is drawn with a free point (${shown} of ${path.length} points in view, Earth ${earthDisc} px, Kestrel ${active.length})`,
+    )
+  ) {
+    await page.mouse.move(canvasBox.x + pt.x, canvasBox.y + pt.y);
+    await sleep(100);
+    const cursor = await page.evaluate(() => document.querySelector('main canvas').style.cursor);
+    await page.mouse.click(canvasBox.x + pt.x, canvasBox.y + pt.y);
+    const sel = await selectedRef(page);
+    check(
+      sel?.kind === 'ship' && sel.id === other && cursor === 'pointer',
+      `9. clicking Tern's path selects Tern (${sel?.kind}:${sel?.id ?? 'nothing'}, cursor ${cursor || 'default'})`,
+    );
+  }
+
+  // Right-click the ghost → Add node here (S12-19), on Tern's path, flown.
+  await store(page, (g) => {
+    g.view.getState().activate('ship-2');
+    g.view.getState().select(null);
+  });
+  const pieces = await until(async () => {
+    const ps = await probe(page, 'activePath');
+    return ps.length > 0 && ps.every((p) => p.shipId === 'ship-2') ? ps : null;
+  }, 3000);
+  const ternPath = (pieces ?? []).flatMap((p) => p.points);
+  const gp = await free(
+    null,
+    ternPath.filter((_, k) => k % 4 === 0),
+  );
+  if (check(!!gp, "9. Tern's path has a free point for the ghost")) {
+    const before = (await probe(page, 'plan', 'ship-2')).length;
+    await page.mouse.move(canvasBox.x + gp.x, canvasBox.y + gp.y);
+    const ghost = await until(() => probe(page, 'ghost'), 2000);
+    await page.mouse.click(canvasBox.x + gp.x, canvasBox.y + gp.y, { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Context menu' });
+    await until(async () => (await menu.count()) > 0, 2000);
+    const items =
+      (await menu.count()) > 0 ? await menu.getByRole('menuitem').allTextContents() : [];
+    check(
+      !!ghost &&
+        ['Add node here', 'Set alarm at this time', 'Warp to this time', 'Preview this time'].every(
+          (l) => items.some((x) => x.startsWith(l)),
+        ),
+      `9. right-clicking the ghost opens its menu (${items.join(' | ')})`,
+    );
+    if (items.length > 0) await menu.getByRole('menuitem', { name: /^Add node here/ }).click();
+    const plan = await probe(page, 'plan', 'ship-2');
+    const sel = await selectedRef(page);
+    check(
+      plan.length === before + 1 &&
+        !!ghost &&
+        plan.some((n) => Math.abs(n.t - ghost.t) < 1e-6) &&
+        sel?.kind === 'node',
+      `9. Add node here adds a node at the ghost's time and selects it (${before} → ${plan.length})`,
     );
   }
 }

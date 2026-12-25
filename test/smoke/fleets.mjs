@@ -256,7 +256,7 @@ async function run(page, check) {
     // A later burn's mass is the stock re-summed after the earlier one: equal to rounding
     // (S11-54), so the entry moves by microseconds.
     Math.abs(clock.t - (moved.tEnd - 3600)) < 1e-3 &&
-      /Moon SOI entry in 1 h 0 min$/.test(notes.at(-1)?.text ?? ''),
+      /Moon SOI entry in 1 h 00 min$/.test(notes.at(-1)?.text ?? ''),
     `6. it fires an hour before the new entry (t ${clock.t}, entry − 1 h ${moved.tEnd - 3600}): "${notes.at(-1)?.text}"`,
   );
   await store(page, (g) => g.world.getState().dismissAllNotifications());

@@ -305,7 +305,10 @@ export function placeLabels(
   // The candidates: merged bodies widened, their ships taken out.
   const cands = reg.candidates.slice();
   const ships = reg.shipCandidates.slice();
-  const layouts = new Map<number, { shown: number[]; more: string; moreW: number }>();
+  const layouts = new Map<
+    number,
+    { shown: number[]; all: number[]; more: string; moreW: number }
+  >();
   let moreUsed = 0;
   for (const g of groups) {
     const bc = reg.candidates[g.body]!;
@@ -323,7 +326,7 @@ export function placeLabels(
     for (const k of shown) width += MERGE_GAP_PX + reg.shipSizes.get(fs.ids[k]!)![0];
     if (more) width += MERGE_GAP_PX + moreW;
     cands[g.body] = { ...bc, width, priority };
-    layouts.set(g.body, { shown, more, moreW });
+    layouts.set(g.body, { shown, all: g.ships, more, moreW });
   }
   // A flashing ship with its own label is always placed (S5b-11).
   if (flashK >= 0 && ships[flashK] && !ships[flashK].hidden) {
@@ -365,7 +368,10 @@ export function placeLabels(
     labels.push({ ref: l.ref, rect: { ...l.rect, w: bw }, parts }, ...partRects);
     if (layout.more) {
       x += MERGE_GAP_PX;
-      moreAt.push({ rect: { x, y: l.rect.y, w: layout.moreW, h: l.rect.h }, text: layout.more });
+      const rect = { x, y: l.rect.y, w: layout.moreW, h: l.rect.h };
+      moreAt.push({ rect, text: layout.more });
+      // The "+N" picks the chooser of every ship of the label (S12-14).
+      labels.push({ ref: l.ref, rect, ships: layout.all.map((k) => fs.ids[k]!) });
     }
   }
   frame.labels = labels;
@@ -373,6 +379,7 @@ export function placeLabels(
   reg.placed.fill(0);
   placedShips.clear();
   for (const l of labels) {
+    if (l.ships) continue;
     let span: HTMLElement | null | undefined;
     if (l.ref.kind === 'ship') {
       placedShips.add(l.ref.id);

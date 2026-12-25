@@ -172,7 +172,7 @@ describe('firing (S6-16)', () => {
     expect(w.notifications[0]).toMatchObject({
       shipId: 'ship-1',
       eventT: t1,
-      text: 'S1: Burn for node 1 starts in 1 min',
+      text: 'S1: Burn for node 1 starts in 1 min 00 s',
     });
     expect(alarmSchedule(w)[0]).toMatchObject({ occurrence: t2, fireT: t2 - 60 });
     runUntilDropped(w);

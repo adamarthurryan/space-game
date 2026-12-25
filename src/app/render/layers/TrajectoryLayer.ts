@@ -3,7 +3,9 @@ import { burnTicks, tickEndsInto, TICK_PX, type BurnTick } from '../burnTicks';
 import {
   createRibbon,
   createRibbonMaterial,
+  decimateOnScreen,
   disposeRibbon,
+  RIBBON_MIN_STEP_PX,
   TICK_CORE_PX,
   TICK_WIDTH_PX,
   updateRibbon,
@@ -15,9 +17,15 @@ import type { ShipId } from '../../../model/sim/ship';
 import type { Segment, Trajectory } from '../../../model/sim/trajectory';
 import type { World } from '../../../model/sim/world';
 import { sameRef, type MapObjectRef } from '../../store/useView';
-import { frameWorldInto, type FrameCamera, type MapFrame } from '../mapFrame';
+import { frameWorldInto, type MapFrame } from '../mapFrame';
 import type { ProjectedPolyline } from '../pathPicking';
-import { projectVerticesInto, screenLineDistances } from '../screenDash';
+import { recordPathPiece, resetPathScreen } from '../pathScreen';
+import {
+  dashLevel,
+  dashScaleLog2,
+  projectVerticesInto,
+  steadyDashDistancesInto,
+} from '../screenDash';
 import { hexToRgb, highlightRgb, shipColor } from '../shipStyle';
 import type { MapLayer, ViewSnapshot } from '../stages';
 import { trajectoryDrawn } from '../viewFilters';
@@ -54,8 +62,12 @@ interface Piece {
   line: Line<BufferGeometry, TrajectoryMaterial> | null;
   ribbon: Ribbon | null;
   positions: Float32Array;
-  /** Per-vertex cumulative screen length, px, for dashes (S4-11). */
+  /** Per-vertex dash distance, px (S4-11), from the arc length at the dash level (S12-37). */
   distances: Float32Array;
+  /** Per-vertex arc length, km, from the polyline's first point (S12-37). */
+  arc: Float64Array;
+  /** The dash scale's level, kept between frames (S12-37); NaN until dashed. */
+  dashLevel: number;
   /** Projected vertices (2 per vertex) and their times, for dashes and path picking. */
   screen: Float32Array;
   times: Float64Array;
@@ -123,6 +135,8 @@ function createPiece(scene: Scene, name: string, thrust = false): Piece {
     ribbon,
     positions,
     distances,
+    arc: new Float64Array(MAX_VERTICES),
+    dashLevel: NaN,
     screen: new Float32Array(2 * MAX_VERTICES),
     times: new Float64Array(MAX_VERTICES),
     poly: createPolyline(),
@@ -152,12 +166,15 @@ const tickScreen: ScreenPoint = { x: 0, y: 0, depth: 0 };
 
 /**
  * Trajectory lines (S3-16 to S3-18, S4-11): one THREE.Line per drawn piece of each segment, in
- * the ship's colour, relative to the frame body; the planned path after the first node dashed in
- * screen space. A burn's piece is a ribbon at full brightness, with ticks across the path at the
- * burn's start and end (S11-23 in planning/sprint-11.md). Objects are rebuilt only when a ship's trajectory changes (its version), or the
+ * the ship's colour, relative to the frame body; the planned path after the first node dashed,
+ * the dashes fixed to the path at a scale of about DASH_PX on screen (S12-37 in
+ * planning/sprint-12.md). A burn's piece is a ribbon at full brightness, from points merged to a
+ * few px apart on screen, with ticks across the path at the burn's start and end (S11-23 in
+ * planning/sprint-11.md). Objects are rebuilt only when a ship's trajectory changes (its version), or the
  * set of ships does. The active ship's main pieces are kept projected in `frame.paths`, for the
- * ghost node (S4-12). Paths are drawn from the frame's time, which is the preview time in a
- * preview (S5-10); the route flown between now and then is drawn faded (S5-16).
+ * ghost node (S4-12), and every drawn piece is recorded in `frame.pathScreen`, for path picking
+ * (S12-15). Paths are drawn from the frame's time, which is the preview time in a preview
+ * (S5-10); the route flown between now and then is drawn faded (S5-16).
  */
 export class TrajectoryLayer implements MapLayer {
   private readonly scene: Scene;
@@ -184,6 +201,7 @@ export class TrajectoryLayer implements MapLayer {
   update(frame: MapFrame, view: ViewSnapshot): void {
     const world = this.world;
     frame.paths = [];
+    resetPathScreen(frame.pathScreen);
     this.ticksPlaced = [];
     this.ticksUsed = 0;
     if (!world) {
@@ -237,6 +255,7 @@ export class TrajectoryLayer implements MapLayer {
         const g = sl.geometry;
         elapsedCounts.push(
           this.showElapsed(
+            id,
             sl,
             seg,
             g,
@@ -275,7 +294,7 @@ export class TrajectoryLayer implements MapLayer {
           sampleSegmentInto(world.system, seg, view.frameBodyId, tFrom, main.poly, g);
           main.frameBodyId = view.frameBodyId;
         }
-        const n = writeTrajectoryVertices(
+        const written = writeTrajectoryVertices(
           main.positions,
           main.poly,
           t,
@@ -283,9 +302,10 @@ export class TrajectoryLayer implements MapLayer {
           frameBodyWorld,
           frame.origin,
           main.times,
+          main.arc,
         );
         // A burn at full brightness (S11-23).
-        this.show(main, n, rgb, conic ? alpha : 1, dashed, frame.camera, active);
+        const n = this.show(main, written, rgb, conic ? alpha : 1, dashed, frame, id, active);
         counts.push(n);
         if (active && n >= 2) {
           frame.paths.push({
@@ -321,16 +341,10 @@ export class TrajectoryLayer implements MapLayer {
             null,
             frameBodyWorld,
             frame.origin,
+            last.times,
+            last.arc,
           );
-          this.show(
-            last,
-            m,
-            lines.rgb,
-            alpha * FUTURE_REVOLUTION_FADE,
-            dashed,
-            frame.camera,
-            false,
-          );
+          this.show(last, m, lines.rgb, alpha * FUTURE_REVOLUTION_FADE, dashed, frame, id);
         }
 
         // The rest of the current orbit after a node on it, for the active ship (S4-11).
@@ -355,8 +369,10 @@ export class TrajectoryLayer implements MapLayer {
             null,
             frameBodyWorld,
             frame.origin,
+            rest.times,
+            rest.arc,
           );
-          this.show(rest, m, lines.rgb, alpha * FUTURE_REVOLUTION_FADE, false, frame.camera, false);
+          this.show(rest, m, lines.rgb, alpha * FUTURE_REVOLUTION_FADE, false, frame, id);
         }
       });
       this.vertexCounts.set(id, counts);
@@ -443,6 +459,7 @@ export class TrajectoryLayer implements MapLayer {
 
   /** The segment's elapsed piece in a preview (S5-16): solid, faded; hidden otherwise. */
   private showElapsed(
+    shipId: ShipId,
     sl: SegmentLines,
     seg: Segment,
     g: ConicGeometry,
@@ -468,34 +485,50 @@ export class TrajectoryLayer implements MapLayer {
       null,
       frameBodyWorld,
       frame.origin,
+      p.times,
+      p.arc,
     );
-    this.show(p, n, rgb, alpha * ELAPSED_FADE, false, frame.camera, false);
-    return n;
+    return this.show(p, n, rgb, alpha * ELAPSED_FADE, false, frame, shipId);
   }
 
+  /**
+   * Shows a piece of `written` vertices; returns the count drawn, which is less for a burn's
+   * ribbon whose points were merged on screen (S12-37).
+   */
   private show(
     p: Piece,
-    n: number,
+    written: number,
     rgb: [number, number, number],
     alpha: number,
     dashed: boolean,
-    cam: FrameCamera,
-    project: boolean,
-  ): void {
-    if (dashed || project) projectVerticesInto(cam, p.positions, n, p.screen);
-    if (dashed) screenLineDistances(p.screen, n, p.distances);
+    frame: MapFrame,
+    shipId: ShipId,
+    project = false,
+  ): number {
+    const cam = frame.camera;
+    let n = written;
+    if (dashed || project || p.ribbon) projectVerticesInto(cam, p.positions, n, p.screen);
+    if (p.ribbon) {
+      n = decimateOnScreen(n, RIBBON_MIN_STEP_PX, p.screen, p.positions, p.times, p.arc);
+    }
+    if (dashed) {
+      p.dashLevel = dashLevel(dashScaleLog2(cam, p.positions, n), p.dashLevel);
+      steadyDashDistancesInto(p.arc, n, p.dashLevel, p.distances);
+    }
     if (p.ribbon) {
       updateRibbon(p.ribbon, p.positions, dashed ? p.distances : null, n, cam.width, cam.height);
-      if (!p.ribbon.mesh.visible) return;
+      if (!p.ribbon.mesh.visible) return n;
+      recordPathPiece(frame.pathScreen, shipId, p.positions, n);
       const u = p.ribbon.mesh.material.uniforms;
       u.color.value.setRGB(rgb[0], rgb[1], rgb[2], 'srgb');
       u.opacity.value = alpha;
       u.dashed.value = dashed ? 1 : 0;
-      return;
+      return n;
     }
     const line = p.line!;
     line.visible = n >= 2;
-    if (!line.visible) return;
+    if (!line.visible) return n;
+    recordPathPiece(frame.pathScreen, shipId, p.positions, n);
     const geom = line.geometry;
     geom.setDrawRange(0, n);
     const pos = geom.attributes['position'];
@@ -508,6 +541,7 @@ export class TrajectoryLayer implements MapLayer {
     u.color.value.setRGB(rgb[0], rgb[1], rgb[2], 'srgb');
     u.opacity.value = alpha;
     u.dashed.value = dashed ? 1 : 0;
+    return n;
   }
 
   /** The ship's line objects, rebuilt if its trajectory changed. */

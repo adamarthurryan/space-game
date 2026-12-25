@@ -86,7 +86,7 @@ describe('alarms: the sprint 6 "done when"', () => {
     expect(after.t).not.toBe(before.t);
     runUntilDropped(w);
     expect(w.clock.t).toBe(after.t - 3600);
-    expect(w.notifications[0]!.text).toBe('S1: Moon SOI entry in 1 h 0 min');
+    expect(w.notifications[0]!.text).toBe('S1: Moon SOI entry in 1 h 00 min');
     expect(w.alarms[id]).toBeUndefined();
   });
 });

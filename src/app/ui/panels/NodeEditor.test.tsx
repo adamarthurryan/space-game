@@ -48,7 +48,8 @@ describe('NodeEditor inline in the ship inspector (S5b-17)', () => {
     expect(row.getAttribute('aria-expanded')).toBe('true');
     expect(row.closest('li')!.querySelector('[aria-label="Node editor"]')).not.toBeNull();
     expect(screen.getByLabelText('Δv left after plan')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Starship 4' })).toBeTruthy();
+    // In the ★ tab (S12-2).
+    expect(screen.getByRole('heading', { name: '★ Starship 4' })).toBeTruthy();
     // Its header selects the ship, which collapses it.
     fireEvent.click(row);
     expect(useView.getState().selected).toEqual({ kind: 'ship', id: shipId });
@@ -57,7 +58,10 @@ describe('NodeEditor inline in the ship inspector (S5b-17)', () => {
 
   it("shows a non-active ship's plan read-only (S5b-8)", () => {
     setUp();
-    act(() => useView.getState().activate('ship-1'));
+    act(() => {
+      useView.getState().activate('ship-1');
+      useView.getState().setInspectorTab('selection');
+    });
     render(<Inspector />);
     expect(screen.getByRole('note').textContent).toBe('Read-only: fly this ship to edit (A)');
     for (const label of ['Time', 'From now', 'Prograde', 'Normal', 'Radial (out)', 'Enabled']) {
@@ -167,8 +171,8 @@ describe('BurnSection (S11-25)', () => {
     const tStart = burnStartOf(shipId, nodeId);
     render(<Inspector />);
     expect(row('Burn start')).toMatch(/^in 5\d min \d+ s$/);
-    expect(row('Burn end')).toBe('in 1 h 1 min');
-    expect(row('Duration')).toMatch(/^4 min \d+ s$/);
+    expect(row('Burn end')).toBe('in 1 h 01 min');
+    expect(row('Duration')).toMatch(/^4 min \d\d s$/);
     expect(tStart).toBeLessThan(SMOKE_TLI.dt);
     expect(within(burn()).queryByLabelText('Burn progress')).toBeNull();
     expect(within(burn()).queryByRole('button', { name: 'Stop burn' })).toBeNull();

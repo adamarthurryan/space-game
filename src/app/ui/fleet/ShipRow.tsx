@@ -49,7 +49,11 @@ function ShipRowView({
         row.depth === 1 ? styles['member'] : ''
       }`}
       onClick={() => select({ kind: 'ship', id: row.id })}
-      onDoubleClick={() => focusOn({ kind: 'ship', id: row.id })}
+      onDoubleClick={() => {
+        focusOn({ kind: 'ship', id: row.id });
+        // A double-click shows the Selection tab (S12-4).
+        useView.getState().setInspectorTab('selection');
+      }}
       onContextMenu={(e) => openContextMenuAt(e, { kind: 'ship', id: row.id })}
     >
       <span className={styles['swatch']} style={{ color: row.color }} aria-hidden="true">

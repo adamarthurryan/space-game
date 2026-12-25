@@ -9,6 +9,8 @@
   border-radius: var(--radius);
   background: var(--color-panel-raised);
   box-shadow: 0 4px 12px var(--color-shadow);
+  /* Its max-height is set from the room on its side (S12-23). */
+  overflow-y: auto;
 }
 
 .panel[data-side='below'] {

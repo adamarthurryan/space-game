@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
 import { createMapFrame, syncFrameShips, type MapFrame } from './mapFrame';
-import { pick } from './picking';
+import { pick, pickPath, pickShipsAt } from './picking';
+import { appendPathPiece } from './pathScreen';
 
 const { system } = createSandboxWorld();
 
@@ -87,11 +88,21 @@ describe('pick', () => {
     expect(pick(f, 140, 100)).toEqual({ kind: 'body', id: 'earth' });
   });
 
-  it("doesn't pick a ship behind a nearer disc", () => {
+  it('picks a ship dimmed behind a nearer disc over the body (S12-14)', () => {
     const f = frame();
     place(f, 'earth', 100, 100, { depth: 2e4, disc: 60 });
     withShip(f, 110, 100, 2.5e4);
-    expect(pick(f, 110, 100)).toEqual({ kind: 'body', id: 'earth' });
+    expect(pick(f, 114, 100)).toEqual({ kind: 'ship', id: 'ship-1' });
+    expect(pick(f, 125, 100)).toEqual({ kind: 'body', id: 'earth' });
+  });
+
+  it("doesn't pick a ship merged into its parent: its label part does (S5b-16)", () => {
+    const f = frame();
+    place(f, 'earth', 100, 100, { marker: true });
+    withShip(f, 102, 100, 1e6);
+    f.ships.markerShown[0] = 0;
+    f.ships.merged[0] = 1;
+    expect(pick(f, 102, 100)).toEqual({ kind: 'body', id: 'earth' });
   });
 });
 
@@ -119,5 +130,67 @@ describe('pick: nodes (S4-13)', () => {
     ];
     expect(pick(f, 104, 100)).toEqual({ kind: 'node', shipId: 'a', id: 'n2' });
     expect(pick(f, 130, 100)).toBeNull();
+  });
+});
+
+describe('pickShipsAt (S12-14)', () => {
+  function threeShips(f: MapFrame) {
+    syncFrameShips(f, createSandboxWorld());
+    const fs = f.ships;
+    [
+      [100, 100],
+      [104, 100],
+      [300, 300],
+    ].forEach(([x, y], k) => {
+      fs.screenX[k] = x!;
+      fs.screenY[k] = y!;
+      fs.depth[k] = 1e4;
+      fs.markerShown[k] = 1;
+    });
+    return fs.ids;
+  }
+
+  it('lists the drawn ships within reach, nearest first, dimmed ones too', () => {
+    const f = frame();
+    const ids = threeShips(f);
+    place(f, 'earth', 100, 100, { depth: 5e3, disc: 40 });
+    expect(pickShipsAt(f, 103, 100)).toEqual([ids[1], ids[0]]);
+    expect(pickShipsAt(f, 300, 302)).toEqual([ids[2]]);
+    expect(pickShipsAt(f, 200, 200)).toEqual([]);
+  });
+
+  it('lists every ship of a merged label on its "+N"', () => {
+    const f = frame();
+    const ids = threeShips(f);
+    f.labels = [
+      { ref: { kind: 'body', id: 'earth' }, rect: { x: 0, y: 0, w: 40, h: 12 } },
+      { ref: { kind: 'body', id: 'earth' }, rect: { x: 50, y: 0, w: 20, h: 12 }, ships: [...ids] },
+    ];
+    expect(pickShipsAt(f, 60, 6)).toEqual(ids);
+    expect(pick(f, 60, 6)).toEqual({ kind: 'body', id: 'earth' });
+  });
+});
+
+describe('pickPath (S12-15)', () => {
+  it("finds the nearest ship's segment, and none outside the radius", () => {
+    const f = frame();
+    const ps = f.pathScreen;
+    appendPathPiece(ps, 'a', new Float32Array([0, 0, 100, 0]), 2);
+    appendPathPiece(ps, 'b', new Float32Array([0, 10, 100, 10]), 2);
+    expect(pickPath(f, 50, 3)).toBe('a');
+    expect(pickPath(f, 50, 7)).toBe('b');
+    expect(pickPath(f, 50, 19)).toBeNull();
+    expect(pickPath(f, 50, 17)).toBe('b');
+  });
+
+  it("doesn't join two pieces of a ship, or cross a point behind the camera", () => {
+    const f = frame();
+    const ps = f.pathScreen;
+    appendPathPiece(ps, 'a', new Float32Array([0, 0, 10, 0]), 2);
+    appendPathPiece(ps, 'a', new Float32Array([90, 0, 100, 0]), 2);
+    appendPathPiece(ps, 'c', new Float32Array([0, 50, NaN, NaN, 100, 50]), 3);
+    expect(pickPath(f, 50, 0)).toBeNull();
+    expect(pickPath(f, 95, 2)).toBe('a');
+    expect(pickPath(f, 50, 50)).toBeNull();
   });
 });

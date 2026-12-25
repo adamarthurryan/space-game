@@ -44,12 +44,28 @@ export const EVENT_TYPE_NAMES: Record<AlarmEventType, string> = {
   dock: 'Docking',
 };
 
-/** "Node", "SOI entry into Moon", "SOI exit from Earth", "Impact on Moon", "At 2030-…". */
-export function triggerText(world: World, t: AlarmTrigger): string {
+/**
+ * A plan-item trigger (S12-24 in planning/sprint-12.md): "Node 2's burn start", with the node's
+ * number in its ship's plan (the alarm's ship, else whichever ship has the node).
+ */
+export function nodeTriggerText(world: World, shipId: ShipId | null, nodeId: string): string {
+  const ships = shipId !== null ? [world.ships[shipId]] : Object.values(world.ships);
+  for (const ship of ships) {
+    const i = ship?.plan.findIndex((n) => n.id === nodeId) ?? -1;
+    if (i >= 0) return `Node ${i + 1}'s burn start`;
+  }
+  return "The node's burn start";
+}
+
+/**
+ * "Node 2's burn start", "Node", "SOI entry into Moon", "SOI exit from Earth", "Impact on Moon",
+ * "At 2030-…". `shipId` is the alarm's ship, for a node's number.
+ */
+export function triggerText(world: World, t: AlarmTrigger, shipId: ShipId | null = null): string {
   const body = (id: string | undefined) => (id && world.system.bodies[id]?.name) || id;
   switch (t.kind) {
     case 'plan-item':
-      return 'This node';
+      return nodeTriggerText(world, shipId, t.itemId);
     case 'time':
       return `At ${formatDate(calendarFromJd(jdFromSimTime(world.system.epochJd, t.t)))}`;
     case 'event-type': {
@@ -78,7 +94,8 @@ export const leadText = (lead: number): string =>
 /** "SOI entry into Moon · once · 10 min before". Every alarm drops to ×1 (S10-3). */
 export function alarmSummary(world: World, a: Alarm): string {
   const once = a.trigger.kind === 'event-type' && a.trigger.once ? ' · once' : '';
-  return `${triggerText(world, a.trigger)}${once} · ${leadText(a.leadTime)}`;
+  const shipId = a.scope.kind === 'ship' ? a.scope.shipId : null;
+  return `${triggerText(world, a.trigger, shipId)}${once} · ${leadText(a.leadTime)}`;
 }
 
 /** "Kestrel", "Haulers (fleet)", "All ships". */

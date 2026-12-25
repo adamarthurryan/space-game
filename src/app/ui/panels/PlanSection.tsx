@@ -56,21 +56,13 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
     if (addOpenSeq !== 0) useView.getState().takeAddNodeRequest(shipId);
   }, [addOpenSeq, shipId]);
   const expandedId = selected?.kind === 'node' && selected.shipId === shipId ? selected.id : null;
-  const toolName = useView((s) =>
-    s.toolDraft?.shipId === shipId ? s.toolDraft.params.tool : null,
-  );
-  // A selected node, an open tool or N's Add node ▾ opens the section (S10-27).
-  const reveal =
-    [
-      addOpenSeq ? `add:${addOpenSeq}` : '',
-      expandedId ? `node:${expandedId}` : '',
-      toolName ? `tool:${toolName}` : '',
-    ]
-      .filter(Boolean)
-      .join('|') || null;
+  // The active ship's Plan is opened by `revealActive` (S12-6), which also shows the ★ tab; a
+  // non-active ship's read-only Plan still opens for its selected node (S10-27).
+  const reveal = readOnly && expandedId ? `node:${expandedId}` : null;
+  const revealSeq = useView((s) => (readOnly ? 0 : (s.activeReveal?.seq ?? 0)));
   useEffect(() => {
     if (expandedId) expandedRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [expandedId]);
+  }, [expandedId, revealSeq]);
   const ship = world.ships[shipId];
   if (!ship || !isAlive(ship)) return null;
   if (!isFlying(ship)) {

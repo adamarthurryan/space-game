@@ -83,7 +83,7 @@ async function run(page, check) {
   check(!!m.aside, 'inspector renders');
   check(!!m.footer, 'timeline renders');
   check(m.webgl, 'canvas has a WebGL context');
-  const tabs = await page.getByRole('tab').allTextContents();
+  const tabs = await page.locator('nav[aria-label="Sidebar"]').getByRole('tab').allTextContents();
   check(
     tabs.join(',') === 'System,Fleets',
     `sidebar has the System and Fleets tabs (S5b-22) (${tabs.join(', ')})`,
@@ -112,6 +112,46 @@ async function run(page, check) {
   await sidebar.click();
   await inspector.click();
   await checkFit(page, check, 'panels reopened');
+
+  // Sprint 12: no browser context menu anywhere in the game but text fields (S12-25), and the
+  // ⛶ full-screen button at the right of the top bar (S12-29).
+  const prevented = await page.evaluate(() =>
+    ['header', 'nav', 'aside', 'footer'].map((sel) => {
+      const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      document.querySelector(sel).dispatchEvent(e);
+      return e.defaultPrevented;
+    }),
+  );
+  check(
+    prevented.every(Boolean),
+    `S12-25: right-clicks outside the map are prevented (${prevented})`,
+  );
+  const fs = page.locator('[data-fullscreen]');
+  check(
+    (await fs.count()) === 1 &&
+      (await fs.getAttribute('aria-pressed')) === 'false' &&
+      /^Full screen \(Z\)$|full screen/i.test((await fs.getAttribute('title')) ?? ''),
+    `S12-29: the ⛶ button (title "${await fs.getAttribute('title')}")`,
+  );
+  if (await fs.isEnabled()) {
+    await fs.click();
+    const on = await page
+      .waitForFunction(() => document.fullscreenElement !== null, null, { timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
+    if (on) {
+      check(
+        (await fs.getAttribute('aria-pressed')) === 'true',
+        'S12-29: ⛶ enters full screen and shows pressed',
+      );
+      await page.evaluate(() => document.exitFullscreen());
+      await page.waitForFunction(() => document.fullscreenElement === null);
+      check(
+        (await fs.getAttribute('aria-pressed')) === 'false',
+        "S12-29: the button follows the browser's own exit",
+      );
+    }
+  }
 
   await page.setViewportSize({ width: 1000, height: 600 });
   await checkFit(page, check, 'window resized to 1000×600');

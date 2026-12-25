@@ -37,10 +37,12 @@ describe('tool fields (S7-22)', () => {
   it('formats node lines and readouts', () => {
     expect(
       nodeLine({ t: 3600, dv: { prograde: 0.1, normal: 0, radial: 0 }, label: 'Burn' }, 0),
-    ).toBe('Burn · in 1 h 0 min · 100.0 m/s');
+    ).toBe('Burn · in 1 h 00 min · 100.0 m/s');
     expect(
       burnLine({ tStart: 3500, tEnd: 3790, duration: 290, dv: 3.1414, correction: 0.0112 }, 0),
-    ).toBe('Burn in 58 min → 1 h 3 min (4 min 50 s) · 3141.4 m/s, +11.2 m/s for the finite burn');
+    ).toBe(
+      'Burn in 58 min 20 s → 1 h 03 min (4 min 50 s) · 3141.4 m/s, +11.2 m/s for the finite burn',
+    );
     const lines = readoutLines(
       {
         readouts: [
@@ -53,8 +55,8 @@ describe('tool fields (S7-22)', () => {
       w.system.epochJd,
       0,
     );
-    expect(lines[0]).toEqual(['A', '400 km']);
+    expect(lines[0]).toEqual(['A', '400.0 km']);
     expect(lines[1]).toEqual(['B', '45.00°']);
-    expect(lines[2]![1]).toMatch(/^2030-01-02 .*\(in 1 d 0 h\)$/);
+    expect(lines[2]![1]).toMatch(/^2030-01-02 .*\(in 1 d 00 h\)$/);
   });
 });

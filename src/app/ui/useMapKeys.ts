@@ -24,6 +24,7 @@ import { useWorld } from '../store/useWorld';
 import { cycleShip, type CycleMode } from './fleet/cycle';
 import { targetChoice, targetRefOf } from './targeting';
 import { dockKeyChoice } from './docking';
+import { isFullscreen, toggleFullscreen } from './useFullscreen';
 import { isAliveId, isFlying } from '../../model/sim/stack';
 
 /**
@@ -203,13 +204,23 @@ export const KEY_HANDLERS: Record<KeyId, (e: KeyboardEvent) => boolean> = {
   labels: () => toggleLayer('labels'),
   'orbit-lines': () => toggleLayer('orbits'),
   'side-panels': () => (useView.getState().toggleSidePanels(), true),
+  'inspector-tab': () => {
+    // Shows the right sidebar if it is hidden (as 1 and 2 do the left).
+    const view = useView.getState();
+    if (!view.rightPanelOpen) view.toggleRightPanel();
+    else view.toggleInspectorTab();
+    return true;
+  },
+  fullscreen: () => (void toggleFullscreen(), true),
   escape: () => {
     // An open tool closes first (S7-22), then a preview ends (S5-13); then the selection is
-    // cleared; at the end of the chain, the game menu opens (S10-5).
+    // cleared; at the end of the chain, the game menu opens (S10-5). In full screen the first Esc
+    // is the browser's, which leaves it; the menu opens on the next (S12-29).
     const view = useView.getState();
     if (view.toolDraft) view.closeTool();
     else if (view.preview) view.endPreview();
     else if (view.selected) view.select(null);
+    else if (isFullscreen(document)) return false;
     else view.openMenu();
     return true;
   },

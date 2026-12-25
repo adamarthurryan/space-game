@@ -30,7 +30,7 @@ describe('ShipInspector', () => {
     expect(screen.getByText(/Starship · coasting/)).toBeTruthy();
     expect(row('Δv')).toMatch(/^7\.\d\d km\/s$/);
     expect(row('SOI')).toBe('Earth');
-    expect(row('Periapsis alt.')).toBe('400 km');
+    expect(row('Periapsis alt.')).toBe('400.0 km');
     expect(row("Inclination (Earth's equator)")).toBe('51.60°');
     expect(screen.getByText('None within the horizon')).toBeTruthy();
   });
@@ -45,7 +45,7 @@ describe('ShipInspector', () => {
   it('shows an impact', () => {
     const id = spawn('suborbital');
     render(<ShipInspector id={id} />);
-    expect(screen.getByText(/^Impact \(Earth\) in \d+ min$/)).toBeTruthy();
+    expect(screen.getByText(/^Impact \(Earth\) in \d+ min \d\d s$/)).toBeTruthy();
     act(() => {
       const s = useWorld.getState();
       const ship = s.world.ships[id]!;
@@ -155,7 +155,7 @@ describe('ShipInspector in preview (S7-9, S7-10)', () => {
       .filter((h) => h.querySelector('[aria-label="Previewed"]'))
       .map((h) => (h.tagName === 'H4' ? h.firstChild?.lastChild : h.firstChild)?.textContent);
     expect(chipped).toEqual(['Target', 'Orbit', 'Upcoming events', 'Mass and propellant']);
-    expect(screen.getAllByLabelText('Previewed')[0]!.textContent).toBe('PREVIEW · T+3 d 0 h');
+    expect(screen.getAllByLabelText('Previewed')[0]!.textContent).toBe('PREVIEW · T+3 d 00 h');
     act(() => useView.getState().endPreview());
     expect(screen.queryAllByLabelText('Previewed')).toHaveLength(0);
   });

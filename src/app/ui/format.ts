@@ -5,6 +5,13 @@
  * from 1 km/s, plan Δv in m/s (S5b-18), and ship masses in t from 10 t. Body masses, close-range
  * readouts below 1 km and 1 m/s (S9-10), durations, dates and angles don't change with them.
  * Every shown value reads back as typed input (decision 182): see `parse.ts`.
+ *
+ * Fixed decimals (S12-11 in planning/sprint-12.md): a unit prints the same count of decimals
+ * whatever the value (`412.0 km`, never `412 km`), and where an auto unit or a decimal band
+ * changes with magnitude, the band is chosen from the value as rounded for display, so a value
+ * just under a threshold never shows the next band's first value (`99.96 km` is `100.0 km`,
+ * `999.6 m/s` is `1.00 km/s`). A unit fixed in the settings prints the precision of the auto
+ * band below it: km/s with three decimals (whole m/s), t with three (whole kg).
  */
 
 import { formatCountdown, formatDate } from '../../foundation/math/time';
@@ -42,35 +49,51 @@ const fixed = (x: number, decimals: number) => x.toFixed(Math.min(20, Math.max(0
 const sigDecimals = (x: number, min: number) =>
   x === 0 ? min : Math.max(min, 3 - Math.floor(Math.log10(Math.abs(x))));
 
-/** The unit formatDistance shows a value in. */
+/** `|x|` as shown with `decimals`: the value a band threshold is checked against (S12-11). */
+const shown = (x: number, decimals: number) => Math.abs(Number(fixed(x, decimals)));
+
+/**
+ * 4 significant figures, at least `min` decimals, with the decade chosen from the rounded value,
+ * so `0.0099999` is `0.01000`, not `0.010000`.
+ */
+function fixedSig(x: number, min: number): string {
+  const d = sigDecimals(x, min);
+  const text = fixed(x, d);
+  const d2 = sigDecimals(Number(text), min);
+  return d2 < d ? fixed(x, d2) : text;
+}
+
+/** One decimal of km, the precision of every km readout. */
+const KM_DECIMALS = 1;
+
+/** The unit formatDistance shows a value in: AU from 1e7 km as shown (S12-11). */
 export function distanceUnit(km: number, u: UnitPrefs = AUTO_UNITS): 'km' | 'AU' {
   if (u.distance !== 'auto') return u.distance;
-  return Math.abs(km) >= 1e7 ? 'AU' : 'km';
+  return shown(km, KM_DECIMALS) >= 1e7 ? 'AU' : 'km';
 }
 
 /**
- * `6771 km` below 1e7 km (one decimal under 100 km), `1.524 AU` above, with auto units. Fixed
- * to km, larger values stay in whole km; fixed to AU, values under 0.01 AU keep 4 significant
+ * `6771.4 km` (always one decimal, S12-11) below 1e7 km and `1.524 AU` above, with auto units.
+ * Fixed to km, larger values stay in km; fixed to AU, values under 0.01 AU keep 4 significant
  * figures (`0.00004526 AU`).
  */
 export function formatDistance(km: number, u: UnitPrefs = AUTO_UNITS): string {
   if (!Number.isFinite(km)) return '∞';
   if (distanceUnit(km, u) === 'AU') {
     const au = km / AU_KM;
-    return `${fixed(au, Math.abs(au) >= 0.01 ? 3 : sigDecimals(au, 3))} AU`;
+    return `${shown(au, 3) >= 0.01 ? fixed(au, 3) : fixedSig(au, 3)} AU`;
   }
-  if (Math.abs(km) < 100) return `${km.toFixed(1)} km`;
-  return `${THOUSANDS.format(km)} km`;
+  return `${fixed(km, KM_DECIMALS)} km`;
 }
 
 /**
- * `7.67 km/s`, or `340 m/s` below 1 km/s, with auto units. Fixed to m/s, always whole m/s;
- * fixed to km/s, three decimals below 1 km/s (`0.340 km/s`).
+ * `7.67 km/s`, or `340 m/s` below 1 km/s as shown, with auto units. Fixed to m/s, always whole
+ * m/s; fixed to km/s, always three decimals (`0.340 km/s`, `7.671 km/s`; S12-11).
  */
 export function formatSpeed(kmps: number, u: UnitPrefs = AUTO_UNITS): string {
-  const mps = u.speed === 'm/s' || (u.speed === 'auto' && Math.abs(kmps) < 1);
+  const mps = u.speed === 'm/s' || (u.speed === 'auto' && shown(kmps * 1000, 0) < 1000);
   if (mps) return `${THOUSANDS.format(kmps * 1000)} m/s`;
-  return `${kmps.toFixed(Math.abs(kmps) < 1 ? 3 : 2)} km/s`;
+  return `${fixed(kmps, u.speed === 'km/s' ? 3 : 2)} km/s`;
 }
 
 const DV = new Intl.NumberFormat('en-US', {
@@ -102,46 +125,54 @@ export function formatDv(kmps: number, u: UnitPrefs = AUTO_UNITS): string {
   return `${negative ? MINUS : ''}${text} ${km ? 'km/s' : 'm/s'}`;
 }
 
-/** A close-range distance: `200.0 m` below 1 km in any units, else as formatDistance (S9-10). */
+/**
+ * A close-range distance: `200.0 m` below 1 km as shown in any units, else as formatDistance
+ * (S9-10).
+ */
 export function formatCloseDistance(km: number, u: UnitPrefs = AUTO_UNITS): string {
-  return Math.abs(km) < 1 ? `${(km * 1000).toFixed(1)} m` : formatDistance(km, u);
+  return shown(km * 1000, 1) < 1000 ? `${fixed(km * 1000, 1)} m` : formatDistance(km, u);
 }
 
 /**
- * A close-range speed (S9-10): `0.35 m/s` below 1 km/s, else as formatDv. With speeds fixed to
- * km/s, only speeds below 1 m/s stay in m/s (S10-23).
+ * A close-range speed (S9-10): `0.35 m/s` below 1 km/s as shown, else as formatDv. With speeds
+ * fixed to km/s, only speeds below 1 m/s stay in m/s (S10-23).
  */
 export function formatCloseSpeed(kmps: number, u: UnitPrefs = AUTO_UNITS): string {
-  const limit = u.speed === 'km/s' ? 0.001 : 1;
-  return Math.abs(kmps) < limit ? `${(kmps * 1000).toFixed(2)} m/s` : formatDv(kmps, u);
+  const limit = u.speed === 'km/s' ? 1 : 1000;
+  return shown(kmps * 1000, 2) < limit ? `${fixed(kmps * 1000, 2)} m/s` : formatDv(kmps, u);
 }
 
-/** The unit formatShipMass shows a value in. */
+/** The unit formatShipMass shows a value in: t from 10 t as shown, with auto units (S12-11). */
 export function massUnit(kg: number, u: UnitPrefs = AUTO_UNITS): 'kg' | 't' {
   if (u.mass !== 'auto') return u.mass;
-  return Math.abs(kg) >= 10_000 ? 't' : 'kg';
+  return shown(kg, 0) >= 10_000 ? 't' : 'kg';
 }
 
 /**
  * A ship's mass, its modules' or its propellant's (S10-23): `1320.5 t` from 10 t and `5400 kg`
- * below, with auto units. Fixed to t, up to three decimals below 10 t (`0.25 t`); fixed to kg,
- * whole kg. Body masses use formatMass.
+ * below, with auto units. Fixed to t, always three decimals (`0.250 t`, `1320.500 t`; S12-11);
+ * fixed to kg, whole kg. Body masses use formatMass.
  */
 export function formatShipMass(kg: number, u: UnitPrefs = AUTO_UNITS): string {
   if (massUnit(kg, u) === 'kg') return `${THOUSANDS.format(kg)} kg`;
-  const t = kg / 1000;
-  const digits = Math.abs(t) < 10 ? 3 : 1;
-  return `${t.toLocaleString('en-US', { maximumFractionDigits: digits, useGrouping: false })} t`;
+  return `${fixed(kg / 1000, u.mass === 't' ? 3 : 1)} t`;
 }
 
-/** `42.0 s`, `12 min 5 s`, `23 h 56 min`, `27 d 7 h`, `1.881 yr`. */
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * `42.0 s`, `12 min 05 s`, `23 h 56 min`, `27 d 07 h`, `1.881 yr`: the lower unit padded to two
+ * digits (S12-12 in planning/sprint-12.md), seconds with a decimal below a minute only. Units
+ * are truncated, and `59.96 s` is `1 min 00 s`, never `60.0 s` (S12-11).
+ */
 export function formatDuration(s: number): string {
   const a = Math.abs(s);
   const sign = s < 0 ? MINUS : '';
-  if (a < 60) return `${sign}${a.toFixed(1)} s`;
-  if (a < 3600) return `${sign}${Math.floor(a / 60)} min ${Math.floor(a % 60)} s`;
-  if (a < DAY) return `${sign}${Math.floor(a / 3600)} h ${Math.floor((a % 3600) / 60)} min`;
-  if (a < YEAR) return `${sign}${Math.floor(a / DAY)} d ${Math.floor((a % DAY) / 3600)} h`;
+  if (shown(a, 1) < 60) return `${sign}${a.toFixed(1)} s`;
+  const m = Math.max(a, 60);
+  if (a < 3600) return `${sign}${Math.floor(m / 60)} min ${pad2(Math.floor(m % 60))} s`;
+  if (a < DAY) return `${sign}${Math.floor(a / 3600)} h ${pad2(Math.floor((a % 3600) / 60))} min`;
+  if (a < YEAR) return `${sign}${Math.floor(a / DAY)} d ${pad2(Math.floor((a % DAY) / 3600))} h`;
   return `${sign}${(a / YEAR).toFixed(3)} yr`;
 }
 

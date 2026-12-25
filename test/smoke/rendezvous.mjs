@@ -204,7 +204,9 @@ async function run(page, check) {
   );
   await page.screenshot({ path: resolve(outDir, 'rendezvous-2-docked.png') });
 
-  // 6. Undock from the Stack section (closed by default, S10-27): both still in rendezvous.
+  // 6. Undock from the Stack section (closed by default, S10-27): both still in rendezvous. It is
+  // in the Selection tab (S12-3 in planning/sprint-12.md).
+  await store(page, (g) => g.view.getState().setInspectorTab('selection'));
   const stack = page.getByRole('region', { name: 'Stack' });
   const stackToggle = stack.getByRole('button', { name: 'Stack', exact: true });
   if ((await stackToggle.getAttribute('aria-expanded')) === 'false') await stackToggle.click();

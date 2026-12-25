@@ -19,6 +19,7 @@ import type { NodeId } from '../../model/sim/maneuver';
 import type { FocusRef, FrameRef } from '../store/useView';
 import type { EncounterGhost } from './encounterGhosts';
 import type { ProjectedPolyline } from './pathPicking';
+import { createPathScreen, type PathScreen } from './pathScreen';
 import { isAlive } from '../../model/sim/stack';
 
 /** The camera of this frame, relative to the origin: position and orthonormal basis. */
@@ -54,6 +55,8 @@ export interface PlacedLabel {
   rect: Rect;
   /** On the first part of a merged label: the refs of all its names, in order (S5b-16). */
   parts?: FocusRef[];
+  /** On a merged label's "+N" part: every ship of the label, for the chooser (S12-14). */
+  ships?: ShipId[];
 }
 
 export interface MapFrame {
@@ -90,6 +93,8 @@ export interface MapFrame {
   ships: FrameShips;
   /** The active ship's drawn main pieces, projected (layers stage), for the ghost (S4-12). */
   paths: ProjectedPolyline[];
+  /** Every drawn trajectory, per ship (layers stage), projected for path picking (S12-15). */
+  pathScreen: PathScreen;
   /** Node glyphs placed this frame (labels stage), for picking (S4-13). */
   nodes: PlacedNode[];
   /** The ghost node under the pointer, if any (pointer input, S4-12). */
@@ -189,6 +194,7 @@ export function createMapFrame(system: BodySystem): MapFrame {
     labels: [],
     ships: createFrameShips([]),
     paths: [],
+    pathScreen: createPathScreen(),
     nodes: [],
     ghost: null,
     encounters: [],

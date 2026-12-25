@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useRef } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SETTINGS_KEY, useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
@@ -10,6 +11,7 @@ import { FleetInspector } from '../panels/FleetInspector';
 import { ShipInspector } from '../panels/ShipInspector';
 import { resetStores } from '../panels/testStores';
 import { Section } from './Section';
+import { useStickySections } from './useStickySections';
 
 /** Test 22 of planning/sprint-10.md (S10-27): the accordion inspector. */
 
@@ -68,7 +70,7 @@ describe('Section (S10-27)', () => {
 
   it('shows the PREVIEW chip in its heading', () => {
     render(<Demo previewT={3 * 86_400} />);
-    expect(screen.getByLabelText('Previewed').textContent).toBe('PREVIEW · T+3 d 0 h');
+    expect(screen.getByLabelText('Previewed').textContent).toBe('PREVIEW · T+3 d 00 h');
   });
 
   it('remembers its state across remounts and in the stored settings', async () => {
@@ -162,5 +164,114 @@ describe('the inspectors in sections (S10-27)', () => {
     expect(toggle('Ships').getAttribute('aria-expanded')).toBe('true');
     expect(toggle('Alarms').getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: 'Delete fleet…' })).toBeTruthy();
+  });
+});
+
+/** Sticky section titles (S12-7, S12-8 in planning/sprint-12.md), with mocked layout. */
+describe('sticky section titles (S12-7, S12-8)', () => {
+  const H = 28;
+
+  function Pane() {
+    const ref = useRef<HTMLDivElement>(null);
+    useStickySections(ref);
+    return (
+      <div ref={ref} data-sticky-pane="" data-testid="pane">
+        {['a', 'b', 'c'].map((k) => (
+          <Section key={k} id={`test.${k}`} title={k.toUpperCase()}>
+            <p>Body {k}</p>
+          </Section>
+        ))}
+      </div>
+    );
+  }
+
+  const rect = (top: number, height: number) =>
+    ({ top, bottom: top + height, height, left: 0, right: 300, width: 300 }) as DOMRect;
+
+  /** Lays out the pane (top 100, 300 px tall, scrolled 500) and header `k` at `top`. */
+  function layout(k: string, top: number, anchorTop: number) {
+    const pane = screen.getByTestId('pane');
+    pane.getBoundingClientRect = () => rect(100, 300);
+    Object.defineProperty(pane, 'clientHeight', { value: 300, configurable: true });
+    pane.scrollTop = 500;
+    const scrollTo = vi.fn();
+    pane.scrollTo = scrollTo as typeof pane.scrollTo;
+    const header = toggle(k.toUpperCase()).closest('h4')!.parentElement!;
+    header.getBoundingClientRect = () => rect(top, H);
+    (header.previousElementSibling as HTMLElement).getBoundingClientRect = () => rect(anchorTop, 0);
+    return scrollTo;
+  }
+
+  it('numbers the sections of the pane', () => {
+    render(<Pane />);
+    const sections = [...document.querySelectorAll<HTMLElement>('section[data-section-id]')];
+    expect(sections.map((s) => s.style.getPropertyValue('--section-index'))).toEqual([
+      '0',
+      '1',
+      '2',
+    ]);
+    expect(sections.every((s) => s.style.getPropertyValue('--section-count') === '3')).toBe(true);
+  });
+
+  it('opens a closed title stuck at the top and scrolls it under the headers above', async () => {
+    const user = userEvent.setup();
+    render(<Pane />);
+    // B (index 1) sits in its top slot; its own place is 200 px above the pane.
+    const scrollTo = layout('b', 100 + H, -100);
+    await user.click(toggle('B'));
+    expect(toggle('B').getAttribute('aria-expanded')).toBe('true');
+    expect(scrollTo).toHaveBeenCalledWith({ top: 500 - 100 - (100 + H) });
+    // Clicked again while still stuck, it stays open.
+    await user.click(toggle('B'));
+    expect(toggle('B').getAttribute('aria-expanded')).toBe('true');
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens a title stuck at the bottom and scrolls down to it', async () => {
+    const user = userEvent.setup();
+    render(<Pane />);
+    // C (index 2 of 3) sits in its bottom slot; its own place is far below.
+    const scrollTo = layout('c', 400 - H, 1200);
+    await user.click(toggle('C'));
+    expect(toggle('C').getAttribute('aria-expanded')).toBe('true');
+    expect(scrollTo).toHaveBeenCalledWith({ top: 500 + 1200 - (100 + 2 * H) });
+  });
+
+  it('toggles a title in its place, with no scroll', async () => {
+    const user = userEvent.setup();
+    render(<Pane />);
+    const scrollTo = layout('b', 250, 250);
+    await user.click(toggle('B'));
+    expect(toggle('B').getAttribute('aria-expanded')).toBe('true');
+    await user.click(toggle('B'));
+    expect(toggle('B').getAttribute('aria-expanded')).toBe('false');
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('renumbers when a section comes or goes', async () => {
+    function Changing({ extra }: { extra: boolean }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useStickySections(ref);
+      return (
+        <div ref={ref}>
+          {extra && (
+            <Section id="test.x" title="X">
+              <p>x</p>
+            </Section>
+          )}
+          <Section id="test.y" title="Y">
+            <p>y</p>
+          </Section>
+        </div>
+      );
+    }
+    const { rerender } = render(<Changing extra={false} />);
+    const y = () => document.querySelector<HTMLElement>('[data-section-id="test.y"]')!;
+    expect(y().dataset['sectionIndex']).toBe('0');
+    rerender(<Changing extra />);
+    // The observer runs as a microtask.
+    await act(async () => {});
+    expect(y().dataset['sectionIndex']).toBe('1');
+    expect(y().dataset['sectionCount']).toBe('2');
   });
 });

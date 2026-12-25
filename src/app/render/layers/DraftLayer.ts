@@ -4,7 +4,12 @@ import type { World } from '../../../model/sim/world';
 import { burnTicks, tickEndsInto, TICK_PX } from '../burnTicks';
 import { DRAFT_DASH_PX, DRAFT_GAP_PX, DRAFT_LIGHTEN, draftPieces, draftStart } from '../draftPath';
 import { frameWorldInto, type MapFrame } from '../mapFrame';
-import { projectVerticesInto, screenLineDistances } from '../screenDash';
+import {
+  dashLevel,
+  dashScaleLog2,
+  projectVerticesInto,
+  steadyDashDistancesInto,
+} from '../screenDash';
 import { hexToRgb, shipColor } from '../shipStyle';
 import type { MapLayer, ViewSnapshot } from '../stages';
 import {
@@ -20,7 +25,9 @@ import { createTrajectoryMaterial, type TrajectoryMaterial } from '../trajectory
 import {
   createRibbon,
   createRibbonMaterial,
+  decimateOnScreen,
   disposeRibbon,
+  RIBBON_MIN_STEP_PX,
   TICK_CORE_PX,
   TICK_WIDTH_PX,
   updateRibbon,
@@ -31,6 +38,9 @@ interface Piece {
   line: Line<BufferGeometry, TrajectoryMaterial>;
   positions: Float32Array;
   distances: Float32Array;
+  /** Arc length per vertex, km, and the dash level kept between frames (S12-37). */
+  arc: Float64Array;
+  dashLevel: number;
   screen: Float32Array;
   poly: SegmentPolyline;
 }
@@ -40,6 +50,9 @@ interface RibbonPiece {
   ribbon: Ribbon;
   positions: Float32Array;
   distances: Float32Array;
+  /** Arc length per vertex, km, and the dash level kept between frames (S12-37). */
+  arc: Float64Array;
+  dashLevel: number;
   screen: Float32Array;
   poly: SegmentPolyline;
 }
@@ -101,16 +114,34 @@ export class DraftLayer implements MapLayer {
         // An ellipse is drawn for one revolution at most.
         const tTo = !thrust && g.kind === 'elliptic' ? Math.min(p.tTo, p.tFrom + g.period) : p.tTo;
         samplePieceInto(world.system, seg, g, view.frameBodyId, p.tFrom, tTo, piece.poly);
-        const n = writeTrajectoryVertices(
+        let n = writeTrajectoryVertices(
           piece.positions,
           piece.poly,
           -Infinity,
           null,
           frameBodyWorld,
           frame.origin,
+          undefined,
+          piece.arc,
         );
         projectVerticesInto(frame.camera, piece.positions, n, piece.screen);
-        screenLineDistances(piece.screen, n, piece.distances);
+        // A burn's ribbon from points at least a few px apart on screen (S12-37).
+        if (thrust) {
+          n = decimateOnScreen(
+            n,
+            RIBBON_MIN_STEP_PX,
+            piece.screen,
+            piece.positions,
+            null,
+            piece.arc,
+          );
+        }
+        // Dashes fixed to the path (S12-37).
+        piece.dashLevel = dashLevel(
+          dashScaleLog2(frame.camera, piece.positions, n),
+          piece.dashLevel,
+        );
+        steadyDashDistancesInto(piece.arc, n, piece.dashLevel, piece.distances);
         if ('ribbon' in piece) this.showRibbon(piece, n, rgb, frame);
         else this.show(piece, n, rgb);
         this.vertices += n;
@@ -167,6 +198,8 @@ export class DraftLayer implements MapLayer {
       ribbon,
       positions: new Float32Array(3 * MAX_VERTICES),
       distances: new Float32Array(MAX_VERTICES),
+      arc: new Float64Array(MAX_VERTICES),
+      dashLevel: NaN,
       screen: new Float32Array(2 * MAX_VERTICES),
       poly: createPolyline(),
     };
@@ -222,6 +255,8 @@ export class DraftLayer implements MapLayer {
       line,
       positions,
       distances,
+      arc: new Float64Array(MAX_VERTICES),
+      dashLevel: NaN,
       screen: new Float32Array(2 * MAX_VERTICES),
       poly: createPolyline(),
     };

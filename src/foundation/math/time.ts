@@ -132,14 +132,15 @@ export function formatDate(d: CalendarDate): string {
 }
 
 /**
- * A time until an event, to the two leading units: `42 s`, `41 min`, `5 h 12 min`, `2 d 22 h`,
- * `1.881 yr`.
+ * A time until an event, to the two leading units, the lower one padded to two digits so the
+ * text keeps its width (S12-12 in planning/sprint-12.md): `42 s`, `2 min 03 s`, `4 h 07 min`,
+ * `3 d 05 h`, `1.881 yr`. Each unit is truncated, so no band ever shows `60 s` or `24 h`.
  */
 export function formatCountdown(s: number): string {
   const a = Math.max(s, 0);
   if (a < 60) return `${Math.floor(a)} s`;
-  if (a < 3600) return `${Math.floor(a / 60)} min`;
-  if (a < DAY) return `${Math.floor(a / 3600)} h ${Math.floor((a % 3600) / 60)} min`;
-  if (a < YEAR) return `${Math.floor(a / DAY)} d ${Math.floor((a % DAY) / 3600)} h`;
+  if (a < 3600) return `${Math.floor(a / 60)} min ${pad(Math.floor(a % 60), 2)} s`;
+  if (a < DAY) return `${Math.floor(a / 3600)} h ${pad(Math.floor((a % 3600) / 60), 2)} min`;
+  if (a < YEAR) return `${Math.floor(a / DAY)} d ${pad(Math.floor((a % DAY) / 3600), 2)} h`;
   return `${(a / YEAR).toFixed(3)} yr`;
 }

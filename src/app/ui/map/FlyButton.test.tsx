@@ -35,15 +35,45 @@ describe('FlyButton (S5b-6, S5b-7)', () => {
     expect(button().getAttribute('aria-pressed')).toBe('true');
   });
 
-  it("shows the active ship's name, disabled, with a body selected", () => {
+  it("shows the active ship's name, not pressed, with a body selected", () => {
     render(<Harness />);
     act(() => {
       useView.getState().activate('ship-2');
       useView.getState().select({ kind: 'body', id: 'mars' });
     });
     expect(button().getAttribute('aria-label')).toBe('★ Tern');
-    expect(button().disabled).toBe(true);
+    expect(button().disabled).toBe(false);
     expect(button().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('★ selects the active ship, and a second click focuses it (S12-13)', () => {
+    render(<Harness />);
+    act(() => {
+      useView.getState().activate('ship-2');
+      useView.getState().select({ kind: 'body', id: 'mars' });
+      useView.getState().setInspectorTab('selection');
+    });
+    const seq = useView.getState().focusSeq;
+    fireEvent.click(button());
+    expect(useView.getState().selected).toEqual({ kind: 'ship', id: 'ship-2' });
+    // It shows the ★ tab.
+    expect(useView.getState().inspectorTab).toBe('active');
+    expect(useView.getState().focusSeq).toBe(seq);
+    fireEvent.click(button());
+    expect(useView.getState().focus).toEqual({ kind: 'ship', id: 'ship-2' });
+    expect(useView.getState().focusSeq).toBe(seq + 1);
+  });
+
+  it("★ with the active ship's node selected selects the ship first", () => {
+    render(<Harness />);
+    act(() => {
+      useView.getState().activate('ship-2');
+      useView.getState().select({ kind: 'node', shipId: 'ship-2', id: 'n' });
+    });
+    const seq = useView.getState().focusSeq;
+    fireEvent.click(button());
+    expect(useView.getState().selected).toEqual({ kind: 'ship', id: 'ship-2' });
+    expect(useView.getState().focusSeq).toBe(seq);
   });
 
   it("A flies the selected ship or node's ship; not a destroyed one", () => {

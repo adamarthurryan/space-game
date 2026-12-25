@@ -16,7 +16,7 @@ describe('shipRows (S6-4, S6-5)', () => {
       name: 'Kestrel',
       engine: 'chemical',
       soi: 'Earth',
-      next: 'Burn in 3 d 4 h',
+      next: 'Burn in 3 d 04 h',
       active: true,
       destroyed: null,
     });

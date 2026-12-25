@@ -79,6 +79,19 @@ export interface TargetDetails {
 }
 
 /** An approach as a line, from t (S9-20). */
+/**
+ * The relative speed: two decimals of m/s up to 1 km/s (as the approach markers), so docking
+ * speeds don't jump from `0.98 m/s` to `1 m/s` (S12-35 in planning/sprint-12.md); km/s from
+ * there. With speeds fixed to km/s, m/s below 1 m/s only (S10-23). The band is checked on the
+ * shown m/s.
+ */
+export function relativeSpeedText(kmps: number, u: UnitPrefs = AUTO_UNITS): string {
+  const limitMps = u.speed === 'km/s' ? 1 : 1000;
+  return Math.abs(Number((kmps * 1000).toFixed(2))) < limitMps
+    ? formatCloseSpeed(kmps, u)
+    : formatSpeed(kmps, u);
+}
+
 export function approachLine(a: ApproachInfo, t: number, u: UnitPrefs = AUTO_UNITS): ApproachLine {
   return {
     text: `${formatCloseDistance(Math.max(0, a.distance), u)} · ${formatCloseSpeed(a.speed, u)} · in ${formatCountdown(Math.max(0, a.t - t))}`,
@@ -130,10 +143,9 @@ export function targetDetails(
   const closing = direction === 'closing';
   const out: TargetDetails = {
     name,
-    // Close range in metres (S9-20).
-    distance:
-      rel.distance < 1 ? formatCloseDistance(rel.distance, u) : formatDistance(rel.distance, u),
-    speed: `${rel.relSpeed < 0.001 ? formatCloseSpeed(rel.relSpeed, u) : formatSpeed(rel.relSpeed, u)}${direction ? `, ${direction}` : ''}`,
+    // Close range in metres (S9-20); formatCloseDistance falls back to formatDistance.
+    distance: formatCloseDistance(rel.distance, u),
+    speed: `${relativeSpeedText(rel.relSpeed, u)}${direction ? `, ${direction}` : ''}`,
     closing,
     distanceKm: rel.distance,
     ...prox,

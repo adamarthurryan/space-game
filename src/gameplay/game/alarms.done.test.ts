@@ -45,7 +45,7 @@ describe('a once alarm on the Moon SOI entry (done when)', () => {
     for (let i = 0; i < 1e5 && !dropped; i++) dropped = advanceWorld(w, 1 / 60, reg).dropped;
     expect(dropped).toBe('alarm');
     expect(w.clock.t).toBe(moved.t - 3600);
-    expect(w.notifications.at(-1)!.text).toMatch(/: Moon SOI entry in 1 h 0 min$/);
+    expect(w.notifications.at(-1)!.text).toMatch(/: Moon SOI entry in 1 h 00 min$/);
     expect(a.ok && w.alarms[a.value]).toBeUndefined();
   });
 });

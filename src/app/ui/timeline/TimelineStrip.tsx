@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { shipColor } from '../../render/shipStyle';
 import { alarmSchedule } from '../../../model/sim/alarms';
-import { isBurnEvent, upcomingEvents, type UpcomingEvent } from '../../../model/sim/upcoming';
+import {
+  isBurnEvent,
+  runningRendezvous,
+  upcomingEvents,
+  type UpcomingEvent,
+} from '../../../model/sim/upcoming';
 import { shownShips } from '../../store/shown';
 import { useView } from '../../store/useView';
 import { alarmSummary } from '../alarms/alarmText';
@@ -72,7 +77,8 @@ export function TimelineStrip() {
   const upcoming = ships.reduce<{ events: UpcomingEvent[]; horizon: number | null }>(
     (acc, id) => {
       const u = upcomingEvents(world, id);
-      acc.events.push(...u.events);
+      // A running rendezvous keeps its bar until its end (S12-28).
+      acc.events.push(...runningRendezvous(world, id), ...u.events);
       if (u.horizon !== null) acc.horizon = Math.max(acc.horizon ?? -Infinity, u.horizon);
       return acc;
     },
@@ -228,6 +234,7 @@ export function TimelineStrip() {
             data-t={e.t}
             data-ship={e.shipId}
             data-burn-bar={burn ? '' : undefined}
+            data-rendezvous-bar={g.rendezvous ? '' : undefined}
             aria-label={label}
             onPointerDown={(ev) => ev.stopPropagation()}
             onPointerEnter={() => setHover({ key: g.key, event: e, x: g.x })}
@@ -255,6 +262,17 @@ export function TimelineStrip() {
                     {g.glyph}
                   </span>
                 )}
+              </>
+            ) : g.rendezvous ? (
+              <>
+                {g.rendezvous.startShown && (
+                  <span className={styles['bookendStart']} data-bookend="start" aria-hidden="true">
+                    ⊂
+                  </span>
+                )}
+                <span className={styles['bookendEnd']} data-bookend="end" aria-hidden="true">
+                  ⊃
+                </span>
               </>
             ) : (
               g.glyph

@@ -12,6 +12,8 @@ import { shipStatus } from '../../model/sim/shipStatus';
 import { shipPointAt } from '../../model/sim/world';
 import { burnSegment } from '../../model/sim/trajectory';
 import { nearestOnPath } from './pathPicking';
+import { pick, pickPath, pickShipsAt } from './picking';
+import { projectPathScreen } from './pathScreen';
 import { shownShips } from '../store/shown';
 import { resolveActiveShip, useView } from '../store/useView';
 import { useToolDraft } from '../store/toolDraft';
@@ -138,6 +140,8 @@ function createProbes() {
         ...l.rect,
         // The names of a merged label, on its first part (S5b-16).
         ...(l.parts ? { parts: l.parts.map((p) => p.id) } : {}),
+        // A merged label's "+N": the ships of its chooser (S12-14).
+        ...(l.ships ? { ships: [...l.ships] } : {}),
       }));
     },
     /** The reference frame and the body it resolves to at the view time (S5b-1). */
@@ -235,6 +239,26 @@ function createProbes() {
     nodeScreen(nodeId: string) {
       const n = frame().nodes.find((x) => x.nodeId === nodeId);
       return n ? { x: n.x, y: n.y } : null;
+    },
+    /** A ship's drawn paths on screen this frame (S12-15), NaN points between pieces dropped. */
+    pathScreen(id: string) {
+      const ps = frame().pathScreen;
+      projectPathScreen(ps, frame().camera);
+      const out: { x: number; y: number }[] = [];
+      for (let s = 0; s < ps.ships; s++) {
+        if (ps.shipIds[s] !== id) continue;
+        for (let k = ps.start[s]!; k < ps.start[s]! + ps.count[s]!; k++) {
+          const x = ps.xy[2 * k]!;
+          const y = ps.xy[2 * k + 1]!;
+          if (Number.isFinite(x + y)) out.push({ x, y });
+        }
+      }
+      return out;
+    },
+    /** What a click at (x, y) would find (S12-14, S12-15): the object, ships, and path. */
+    pickAt(x: number, y: number) {
+      const f = frame();
+      return { hit: pick(f, x, y), ships: pickShipsAt(f, x, y), path: pickPath(f, x, y) };
     },
     /** The ghost node under the pointer, or null (S4-20). */
     ghost() {

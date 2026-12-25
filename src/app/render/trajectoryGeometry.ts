@@ -184,6 +184,8 @@ export interface SegmentPolyline {
   /** n, sim seconds. */
   times: Float64Array;
   count: number;
+  /** n, km: the arc length in space from the first point, the dashes' anchor (S12-37). */
+  arc: Float64Array;
   /** True if the piece is a whole revolution, ending where it started (in the parent's frame). */
   closedLoop: boolean;
   /** The sim time it was sampled at. */
@@ -195,6 +197,7 @@ export function createPolyline(): SegmentPolyline {
     points: new Float64Array(3 * (SEGMENT_POINTS + 1)),
     times: new Float64Array(SEGMENT_POINTS + 1),
     count: 0,
+    arc: new Float64Array(SEGMENT_POINTS + 1),
     closedLoop: false,
     builtAt: NaN,
   };
@@ -240,7 +243,24 @@ export function samplePieceInto(
   }
   out.count = SEGMENT_POINTS + 1;
   out.closedLoop = whole && sameFrame;
+  arcLengthsInto(out);
   return out;
+}
+
+/** Fills the polyline's cumulative arc length (S12-37). */
+export function arcLengthsInto(line: SegmentPolyline): void {
+  const p = line.points;
+  let d = 0;
+  for (let k = 0; k < line.count; k++) {
+    if (k > 0) {
+      d += Math.hypot(
+        p[3 * k]! - p[3 * k - 3]!,
+        p[3 * k + 1]! - p[3 * k - 2]!,
+        p[3 * k + 2]! - p[3 * k - 1]!,
+      );
+    }
+    line.arc[k] = d;
+  }
 }
 
 /**
@@ -300,6 +320,7 @@ function sampleThrustInto(
   }
   out.count = n;
   out.closedLoop = false;
+  arcLengthsInto(out);
   return out;
 }
 
@@ -348,7 +369,9 @@ export function lastRevolutionWindow(
 /**
  * Writes float32(frameBodyWorld + p − origin) for the points after t, preceded by the ship's
  * current position (relative to the frame body) if given; returns the vertex count. `out` holds
- * at least 3 · MAX_VERTICES floats. `outTimes`, if given, gets each written vertex's time.
+ * at least 3 · MAX_VERTICES floats. `outTimes`, if given, gets each written vertex's time, and
+ * `outArc` its arc length from the polyline's first point (S12-37; the ship's point is that of
+ * the next point less the distance between them).
  */
 export function writeTrajectoryVertices(
   out: Float32Array,
@@ -358,6 +381,7 @@ export function writeTrajectoryVertices(
   frameBodyWorld: Vec3,
   origin: Vec3,
   outTimes?: Float64Array,
+  outArc?: Float64Array,
 ): number {
   const ox = frameBodyWorld.x - origin.x;
   const oy = frameBodyWorld.y - origin.y;
@@ -376,8 +400,21 @@ export function writeTrajectoryVertices(
     out[3 * n + 1] = oy + line.points[3 * k + 1]!;
     out[3 * n + 2] = oz + line.points[3 * k + 2]!;
     if (outTimes) outTimes[n] = line.times[k]!;
+    if (outArc) {
+      if (n === 1 && shipRel) {
+        outArc[0] =
+          line.arc[k]! -
+          Math.hypot(
+            line.points[3 * k]! - shipRel.x,
+            line.points[3 * k + 1]! - shipRel.y,
+            line.points[3 * k + 2]! - shipRel.z,
+          );
+      }
+      outArc[n] = line.arc[k]!;
+    }
     n++;
   }
+  if (outArc && n === 1 && shipRel) outArc[0] = 0;
   return n;
 }
 

@@ -97,7 +97,9 @@ async function run(page, check) {
   // so only Stations and Routes stay hidden. ≡ opens the game menu (S10-5).
   const chrome = await page.evaluate(() => ({
     menu: !!document.querySelector('button[aria-label="Menu"]'),
-    tabs: Array.from(document.querySelectorAll('[role="tab"]')).map((t) => t.textContent),
+    tabs: Array.from(document.querySelectorAll('nav[aria-label="Sidebar"] [role="tab"]')).map(
+      (t) => t.textContent,
+    ),
   }));
   check(
     chrome.menu && chrome.tabs.join(',') === 'System,Fleets',
@@ -396,7 +398,15 @@ async function run(page, check) {
   // 14. Units (S10-22, S10-23): the Settings page's Distance control changes an inspector
   // readout and the map's Pe/Ap texts, and Auto brings them back.
   await freeze(page, true);
-  await store(page, (g, sid) => g.view.getState().select({ kind: 'ship', id: sid }), id);
+  // The orbit is in the Selection tab (S12-3 in planning/sprint-12.md).
+  await store(
+    page,
+    (g, sid) => {
+      g.view.getState().select({ kind: 'ship', id: sid });
+      g.view.getState().setInspectorTab('selection');
+    },
+    id,
+  );
   const periapsis = () =>
     page.evaluate(() => {
       const dt = [...document.querySelectorAll('dt')].find(
@@ -478,7 +488,10 @@ async function run(page, check) {
 
   // 16. The accordion inspector (S10-27): Orbit closes and opens from its heading, remembered
   // in the settings; Details, closed by default, opens to show the ship's Δv.
-  await store(page, (g) => g.view.getState().select({ kind: 'ship', id: 'ship-1' }));
+  await store(page, (g) => {
+    g.view.getState().select({ kind: 'ship', id: 'ship-1' });
+    g.view.getState().setInspectorTab('selection');
+  });
   const inspector16 = page.locator('#inspector');
   const orbit16 = inspector16.getByRole('button', { name: 'Orbit', exact: true });
   const before16 = await orbit16.getAttribute('aria-expanded');

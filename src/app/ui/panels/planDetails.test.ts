@@ -54,7 +54,7 @@ describe('planDetails', () => {
     const { w, id } = lunarShip();
     addNode(w, id, { t: 600, dv: dv(0.1) });
     const orbit = planDetails(w, id, 0).nodes[0]!.result;
-    expect(resultText(orbit)).toMatch(/^Earth orbit, Pe 20\d km, Ap \d/);
+    expect(resultText(orbit)).toMatch(/^Earth orbit, Pe 20\d\.\d km, Ap \d/);
     editNode(w, id, 'node-1', { dv: { prograde: 4 } });
     const escape = planDetails(w, id, 0).nodes[0]!.result;
     expect(escape.kind === 'orbit' && escape.escape).toBe(true);
@@ -85,7 +85,7 @@ describe('planDetails', () => {
         in: 3 * 86_400,
         impact: true,
       }),
-    ).toBe('Moon impact in 3 d 0 h');
+    ).toBe('Moon impact in 3 d 00 h');
   });
 });
 

@@ -211,7 +211,11 @@ export function SystemTree() {
             setActive(id);
             select({ kind: 'body', id });
           }}
-          onDoubleClick={() => focusOn({ kind: 'body', id })}
+          onDoubleClick={() => {
+            focusOn({ kind: 'body', id });
+            // A double-click shows the Selection tab (S12-4).
+            useView.getState().setInspectorTab('selection');
+          }}
           onContextMenu={(e) => openContextMenuAt(e, { kind: 'body', id })}
         >
           <span

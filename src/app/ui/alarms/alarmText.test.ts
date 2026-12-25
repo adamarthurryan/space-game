@@ -26,6 +26,7 @@ describe('alarm texts (S6-21, S6-22)', () => {
       'SOI exit from Earth',
     );
     expect(triggerText(w, { kind: 'time', t: 0 })).toBe('At 2030-01-01 00:00:00');
+    expect(triggerText(w, { kind: 'plan-item', itemId: 'nope' })).toBe("The node's burn start");
     const a = w.alarms['alarm-1']!;
     expect(scopeText(w, a)).toBe('All ships');
     expect(alarmSummary(w, a)).toBe('Impact · 1 h before');
@@ -67,5 +68,21 @@ describe('alarm texts (S6-21, S6-22)', () => {
     ]);
     expect(nextFireText(w, 'alarm-2', 0)).toBe('in 1 h 50 min');
     expect(nextFireText(w, 'alarm-4', 0)).toBe('no occurrence');
+  });
+});
+
+describe('node alarm wording (S12-24)', () => {
+  it('names the node by its number in the plan: "Node 2\'s burn start"', () => {
+    const w = createSandboxWorld();
+    addNode(w, 'ship-1', { t: 3600 });
+    const r = addNode(w, 'ship-1', { t: 7200 });
+    const nodeId = r.ok ? r.value : '';
+    const trigger = { kind: 'plan-item', itemId: nodeId } as const;
+    expect(triggerText(w, trigger, 'ship-1')).toBe("Node 2's burn start");
+    expect(triggerText(w, trigger)).toBe("Node 2's burn start");
+    const a = addAlarm(w, { scope: { kind: 'ship', shipId: 'ship-1' }, trigger, leadTime: 300 });
+    expect(alarmSummary(w, w.alarms[a.ok ? a.value : '']!)).toBe(
+      "Node 2's burn start · 5 min before",
+    );
   });
 });

@@ -285,3 +285,34 @@ export function alarmEventLabel(sys: BodySystem, e: UpcomingEvent): string {
     ? `Burn for ${nodeWords(e)} starts`
     : eventLabel(sys, e);
 }
+
+/**
+ * The ship's rendezvous running now (S12-28 in planning/sprint-12.md): started and not yet ended,
+ * for the timeline strip's bar, which stays until the end. Not part of `upcomingEvents`: a running
+ * rendezvous's start depends on when the search ran (a reload finds it from the reload's time),
+ * and a reloaded game must have the same upcoming events, alarms and next event. Its t is that
+ * start, in the past; its tEnd the end.
+ */
+export function runningRendezvous(world: World, shipId: ShipId): UpcomingEvent[] {
+  const ship = world.ships[shipId];
+  const segs = world.derived.trajectories[shipId]?.segments;
+  if (!ship || !isFlying(ship) || !segs || segs.length === 0) return [];
+  const now = world.clock.t;
+  const i = segs.findIndex((s) => s.tStart <= now && now <= s.tEnd);
+  const out: UpcomingEvent[] = [];
+  for (const { with: ref, rendezvous: r } of stackRendezvous(world, shipId)) {
+    if (r.tStart > now || r.tEnd <= now) continue;
+    out.push({
+      shipId,
+      kind: 'rendezvous',
+      t: r.tStart,
+      segmentIndex: i >= 0 ? i : segs.length - 1,
+      parentId: r.parentId,
+      enabled: true,
+      with: { ...ref },
+      withName: proxName(world, ref),
+      tEnd: r.tEnd,
+    });
+  }
+  return out;
+}

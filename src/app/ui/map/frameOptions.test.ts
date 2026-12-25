@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../../generation/scenarios/scenario';
-import { frameOptions } from './frameOptions';
+import { frameOptions, frameTargetBody } from './frameOptions';
 
 describe('frameOptions (S5b-4)', () => {
   const world = createSandboxWorld();
@@ -28,5 +28,27 @@ describe('frameOptions (S5b-4)', () => {
       ['earth', 'sun'],
     );
     expect(frameOptions(world, earth, null, 0)).toEqual(['earth', 'sun']);
+  });
+
+  it("appends the active ship's target body once (S12-18)", () => {
+    const earth = { kind: 'body', id: 'earth' } as const;
+    expect(frameOptions(world, earth, null, 0, 'mars')).toEqual(['earth', 'sun', 'mars']);
+    expect(frameOptions(world, earth, { kind: 'body', id: 'mars' }, 0, 'mars')).toEqual([
+      'earth',
+      'sun',
+      'mars',
+    ]);
+    expect(frameOptions(world, earth, null, 0, 'sun')).toEqual(['earth', 'sun']);
+  });
+
+  it("reads the target body from the active ship's target: a body, or a ship's parent", () => {
+    const w = createSandboxWorld();
+    expect(frameTargetBody(w, 'ship-1', 0)).toBeNull();
+    w.ships['ship-1']!.target = { kind: 'body', id: 'mars' };
+    expect(frameTargetBody(w, 'ship-1', 0)).toBe('mars');
+    expect(frameTargetBody(w, null, 0)).toBeNull();
+    // Heron (ship-3) orbits the Moon.
+    w.ships['ship-1']!.target = { kind: 'ship', id: 'ship-3' };
+    expect(frameTargetBody(w, 'ship-1', 0)).toBe('moon');
   });
 });

@@ -235,6 +235,13 @@ Added after the assessment in [notes/non-impulsive-burns.md](notes/non-impulsive
 
 **Done when:** a hand-flown trans-lunar injection and lunar orbit insertion, executed as finite burns, give the predicted orbit (to the same tolerance as sprint 4); a burn that crosses an SOI boundary continues in the new frame; disabling a node mid-burn stops thrust at that moment with the right propellant left; a planning tool's correction brings a 30-minute burn's result to within 1 m/s of the impulsive solution (reinterpreted in step 5 with the goal-aware correction: within the tool's own tolerance of its goal); and an integrated burn evaluated between samples agrees with re-integration to 1 m.
 
+## Sprint 12 — Play-test feedback and the sidebar
+
+Added after milestone 1 closed, as a polish sprint before milestone 2 (Discovery): fix what the first play-tests found ([notes/playtest-feedback.md](notes/playtest-feedback.md), F-001 to F-112) and restructure the right sidebar.
+
+- **Detailed plan:** [sprint-12.md](sprint-12.md) (decisions S12-1 to S12-51).
+- **Outcome:** done; decisions 528–578. The right sidebar has a ★ tab for the active ship's Plan, Burn and Target and a Selection tab for the selection (selecting never switches tabs; V toggles); section titles stick to the pane's edges; numbers keep fixed decimals and durations pad their units; dashes stay fixed to the path and burn ribbons are clean at any zoom; ships can be picked behind planets and by their paths; the ghost has a menu, nodes a Delete, menus fit the screen and the browser's menu never shows; full screen with ⛶ and Z. F-006, F-012 and F-103 went to later, and F-007 was declined.
+
 ## Questions raised by this breakdown
 
 These belong in [decisions.md](../docs/decisions.md) if they aren't answered here.

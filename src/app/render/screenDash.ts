@@ -1,7 +1,9 @@
 /**
- * Screen-space projection of scene vertices (decisions S4-11 and S4-12 in planning/sprint-4.md):
- * for the dashes of planned paths, and for picking the active ship's path. Scene coordinates
- * are relative to the origin, as the camera's position in the `FrameCamera` is.
+ * Screen-space projection of scene vertices (decisions S4-11 and S4-12 in planning/sprint-4.md),
+ * for picking the active ship's path, and the scale of the dashes of planned paths (S12-37 in
+ * planning/sprint-12.md: laid out along the path in space, at a scale fixed to an octave of the
+ * zoom). Scene coordinates are relative to the origin, as the camera's position in the
+ * `FrameCamera` is.
  */
 
 import type { FrameCamera } from './mapFrame';
@@ -62,19 +64,54 @@ export function projectVerticesInto(
   }
 }
 
+/** How far past half an octave the dash scale may drift before it changes level (S12-37). */
+export const DASH_LEVEL_HYSTERESIS = 0.15;
+
 /**
- * Cumulative screen-space length per vertex, px (S4-11), from projected vertices. A step with
- * either end behind the camera adds nothing.
+ * log2 of the screen scale, px per km, at the geometric mean depth of the vertices in front of
+ * the camera (S12-37); NaN if none is. Vertices are scene coordinates, 3 floats each.
  */
-export function screenLineDistances(screen: Float32Array, count: number, out: Float32Array): void {
-  let d = 0;
+export function dashScaleLog2(cam: FrameCamera, positions: Float32Array, count: number): number {
+  let sum = 0;
+  let m = 0;
   for (let k = 0; k < count; k++) {
-    if (k > 0) {
-      const dx = screen[2 * k]! - screen[2 * k - 2]!;
-      const dy = screen[2 * k + 1]! - screen[2 * k - 1]!;
-      const step = Math.hypot(dx, dy);
-      if (Number.isFinite(step)) d += step;
+    const z =
+      (positions[3 * k]! - cam.position.x) * cam.forward.x +
+      (positions[3 * k + 1]! - cam.position.y) * cam.forward.y +
+      (positions[3 * k + 2]! - cam.position.z) * cam.forward.z;
+    if (z > 0) {
+      sum += Math.log2(z);
+      m++;
     }
-    out[k] = d;
   }
+  if (m === 0) return NaN;
+  return Math.log2(cam.height / (2 * Math.tan(cam.fovRad / 2))) - sum / m;
+}
+
+/**
+ * The dash scale's level, a whole log2 of px per km (S12-37): the nearest to `log2Scale`, but
+ * `prev` is kept until the scale is more than half an octave and the hysteresis away from it, so
+ * the dashes only re-lay at a zoom or a large change of depth, never from frame to frame.
+ */
+export function dashLevel(log2Scale: number, prev: number): number {
+  if (!Number.isFinite(log2Scale)) return prev;
+  if (Number.isFinite(prev) && Math.abs(log2Scale - prev) <= 0.5 + DASH_LEVEL_HYSTERESIS) {
+    return prev;
+  }
+  return Math.round(log2Scale);
+}
+
+/**
+ * Dash distances, px, per vertex (S12-37): the path's arc length in space, km from a fixed
+ * sample of the path (`SegmentPolyline.arc`), times 2^level. The pattern is fixed to the path, so
+ * it doesn't crawl as the camera follows a ship or the path's first drawn point moves.
+ */
+export function steadyDashDistancesInto(
+  arc: Float64Array,
+  count: number,
+  level: number,
+  out: Float32Array,
+): void {
+  const s = Number.isFinite(level) ? 2 ** level : 0;
+  for (let k = 0; k < count; k++) out[k] = arc[k]! * s;
 }

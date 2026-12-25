@@ -22,7 +22,7 @@ describe('PreviewBadge', () => {
     const badge = screen.getByRole('status', { name: 'Preview' });
     expect(badge.textContent).toContain('PREVIEW');
     expect(badge.textContent).toContain('2030-01-04 04:00:00');
-    expect(badge.textContent).toContain('T+3 d 4 h');
+    expect(badge.textContent).toContain('T+3 d 04 h');
     await user.click(screen.getByRole('button', { name: 'Now (Esc)' }));
     expect(useView.getState().preview).toBeNull();
   });

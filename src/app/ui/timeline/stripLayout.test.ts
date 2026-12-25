@@ -106,6 +106,35 @@ describe('sprint 9 glyphs (S9-24)', () => {
   });
 });
 
+describe('rendezvous bars (S12-27, S12-28)', () => {
+  const strip = (events: UpcomingEvent[], now = 0) => stripGlyphs(events, s, now, color, null);
+
+  it('a wide bar has ⊂ and ⊃ bookends; a narrow one keeps the single ⊂⊃', () => {
+    const [wide, narrow] = strip([
+      ev('rendezvous', 1000, { tEnd: 3e5 }),
+      ev('rendezvous', 6e5, { tEnd: 6e5 + 1 }),
+    ]).glyphs;
+    expect(wide!.rendezvous).toEqual({ startShown: true });
+    expect(narrow!.rendezvous).toBeUndefined();
+    expect(narrow!.glyph).toBe('⊂⊃');
+    // Just under and at the bookends' width.
+    const dtMin = dtOf(s, BURN_BAR_MIN_PX);
+    expect(
+      strip([ev('rendezvous', 0, { tEnd: dtMin * 0.9 })]).glyphs[0]!.rendezvous,
+    ).toBeUndefined();
+    expect(strip([ev('rendezvous', 0, { tEnd: dtMin * 1.1 })]).glyphs[0]!.rendezvous).toBeDefined();
+  });
+
+  it('a running rendezvous is laid out from now, with no start bookend, until its end', () => {
+    const e = ev('rendezvous', 1000, { tEnd: 3e5 });
+    const [g] = strip([e], 5000).glyphs;
+    expect(g!.x).toBe(xOf(s, 0));
+    expect(g!.barWidth).toBe(xOf(s, 3e5 - 5000) - xOf(s, 0));
+    expect(g!.rendezvous).toEqual({ startShown: false });
+    expect(strip([e], 3e5).glyphs).toEqual([]);
+  });
+});
+
 describe('burns (S11-24)', () => {
   /** A burn's two events, as `upcomingEvents` lists them. */
   const burn = (nodeId: string, tStart: number, tEnd: number, tNode: number) => {
