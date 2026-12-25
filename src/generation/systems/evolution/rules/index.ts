@@ -8,8 +8,16 @@ import type { Rule } from '../rule';
 /** Every rule, in the order they are tried at each step. */
 export const RULES: readonly Rule[] = [];
 
+/**
+ * The entry that logs, at the star's age, what the processes changed steadily without crossing a
+ * threshold, so that a body's entries replay to its last state (S15-10).
+ */
+export const DRIFT_EVENT = 'present-day';
+
 /** The log lines of the processes' thresholds (S15-9), by id. Filled in step 4. */
-export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {};
+export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
+  [DRIFT_EVENT]: 'Slow changes up to the present day',
+};
 
 /** The log line of a stage 6 event (a rule's or a threshold's id); the id itself if unknown. */
 export function ruleText(event: string): string {

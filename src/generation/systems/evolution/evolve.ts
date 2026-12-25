@@ -1,13 +1,241 @@
 /**
  * Stage 6, `evolution` (S15-1 in planning/sprint-15.md): each planet and large moon stepped from
- * its formation to the star's present age, through processes and rule tables. Step 1 registers
- * the stage only: it returns its input unchanged and draws nothing.
+ * its formation to the star's present age, through processes and rule tables.
+ *
+ * - **Steps** (S15-7): `STEP_COUNT` times, evenly in log(time) from `FIRST_STEP` to exactly the
+ *   star's age, the same for every body of a system. A body joins at the first step after it
+ *   formed.
+ * - **Processes** (S15-12) run first at each step, in order: pure, and drawing nothing. What they
+ *   change steadily is set silently; a threshold they cross is logged.
+ * - **Rules** (S15-11, S15-13) then run in table order. Each has its own stream per body,
+ *   `purposeRng(stage, body, rule.id)`, made the first time its condition holds; one number is
+ *   drawn each time the condition holds, against the odds, and the effect draws after it.
+ * - **The log** (S15-9, S15-10): an entry for each rule that fires and each threshold crossed,
+ *   listing exactly the values it changed. What the processes changed silently since is logged
+ *   once more at the star's age (`DRIFT_EVENT`), so replaying a body's entries over its starting
+ *   state gives its last state exactly (`replay.ts`).
  */
 
-import type { WorkingSystem } from '../types';
+import { next, type Rng } from '../../../foundation/math/rng';
+import type { BodyId } from '../../../model/system/body';
+import { purposeRng } from '../seed';
+import type { HistoryEntry, StarFacts, WorkingSystem } from '../types';
+import { PROCESSES, type Process } from './processes';
+import type { Rule } from './rule';
+import { DRIFT_EVENT, RULES } from './rules';
+import {
+  stateBodies,
+  type BodyFixed,
+  type BodyState,
+  type BodyStateValues,
+  type StepContext,
+} from './state';
 
-/** Stage 6 (its stream is `stageRng(seed, 'evolution')`). For now a copy of its input: nothing
- *  happens yet, and nothing is drawn, so it takes no stream. */
-export function evolutionStage(ws: WorkingSystem): WorkingSystem {
-  return { ...ws };
+/** Steps from the first to the star's age (S15-7). */
+export const STEP_COUNT = 30;
+/** Years after collapse: the first step. */
+export const FIRST_STEP = 1e7;
+
+const YEARS_PER_GYR = 1e9;
+
+/** The step times, years after collapse, increasing, the last exactly `age` (S15-7). */
+export function stepTimes(age: number): number[] {
+  if (!(age > FIRST_STEP)) return [age];
+  const ratio = age / FIRST_STEP;
+  const times = Array.from(
+    { length: STEP_COUNT },
+    (_, k) => FIRST_STEP * ratio ** (k / (STEP_COUNT - 1)),
+  );
+  times[STEP_COUNT - 1] = age;
+  return times;
+}
+
+/** The index of the first step after `formedTime`, or `times.length` if none. */
+export function joiningStep(times: readonly number[], formedTime: number): number {
+  const k = times.findIndex((t) => t > formedTime);
+  return k < 0 ? times.length : k;
+}
+
+/**
+ * The context at each step (S15-15's star comes in step 4: until then today's luminosity, and an
+ * XUV in proportion).
+ */
+export function stepContexts(star: StarFacts, ws: Pick<WorkingSystem, 'disk'>): StepContext[] {
+  const { disk } = ws;
+  if (!disk) throw new Error('stepContexts: the disk is not made yet');
+  const times = stepTimes(star.age);
+  return times.map((time, k) => ({
+    time,
+    dt: time - (k > 0 ? times[k - 1]! : 0),
+    luminosity: star.luminosity,
+    xuv: star.luminosity,
+    star,
+    disk,
+  }));
+}
+
+/** The chance a rule fires at this step (S15-11): `perGyr` is a chance per billion years. */
+export function ruleOdds(
+  rule: Rule,
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  c: StepContext,
+): number {
+  const { odds } = rule;
+  if (typeof odds === 'number') return odds;
+  if (typeof odds === 'function') return odds(s, f, c);
+  const perGyr = Math.min(1, Math.max(0, odds.perGyr));
+  return 1 - (1 - perGyr) ** (c.dt / YEARS_PER_GYR);
+}
+
+type Key = keyof BodyStateValues;
+
+/** Whether two values of the state are the same (`air` by gas). */
+function same(p: unknown, q: unknown): boolean {
+  if (p === q) return true;
+  if (typeof p !== 'object' || typeof q !== 'object' || p === null || q === null) return false;
+  const a = p as Record<string, unknown>;
+  const b = q as Record<string, unknown>;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => a[k] === b[k]);
+}
+
+/** Copies a value of the state, so an entry never shares an object with it. */
+const copied = <T>(x: T): T => (typeof x === 'object' && x !== null ? { ...x } : x);
+
+/**
+ * Applies `changes` to `values` in place, and returns those that differ from what was there, copied
+ * (an entry's `changes`), or undefined when none does.
+ */
+function apply(
+  values: BodyStateValues,
+  changes: Partial<BodyStateValues>,
+): Partial<BodyStateValues> | undefined {
+  let changed: Record<string, unknown> | undefined;
+  const target = values as unknown as Record<string, unknown>;
+  for (const key of Object.keys(changes) as Key[]) {
+    const x = changes[key];
+    if (same(target[key], x)) continue;
+    target[key] = copied(x);
+    (changed ??= {})[key] = copied(x);
+  }
+  return changed as Partial<BodyStateValues> | undefined;
+}
+
+/** What `evolveBody` returns: the last values and the body's stage 6 entries, oldest first. */
+export interface BodyHistory {
+  values: BodyStateValues;
+  entries: HistoryEntry[];
+}
+
+/**
+ * One body through stage 6: its starting state stepped through `contexts` from the first after it
+ * formed, with the processes and then the rules at each step. Pure: `body` is left unchanged, and
+ * every draw comes from `stage` forked per rule.
+ */
+export function evolveBody(
+  body: BodyState,
+  contexts: readonly StepContext[],
+  stage: Rng,
+  rules: readonly Rule[] = RULES,
+  processes: readonly Process[] = PROCESSES,
+): BodyHistory {
+  const { id, fixed } = body;
+  const values: BodyStateValues = { ...body.values, air: { ...body.values.air } };
+  const logged: BodyStateValues = { ...body.values, air: { ...body.values.air } };
+  const entries: HistoryEntry[] = [];
+  const log = (event: string, time: number, changes: Partial<BodyStateValues>) => {
+    entries.push({ stage: 'evolution', time, event, changes });
+    Object.assign(logged, changes);
+  };
+
+  const applicable = rules.filter((r) => !r.applies || r.applies(fixed));
+  const streams: (Rng | undefined)[] = applicable.map(() => undefined);
+  const fired: boolean[] = applicable.map(() => false);
+  const streamOf = (k: number): Rng => (streams[k] ??= purposeRng(stage, id, applicable[k]!.id));
+
+  const times = contexts.map((c) => c.time);
+  const first = joiningStep(times, fixed.formedTime);
+  for (let k = first; k < contexts.length; k++) {
+    let c = contexts[k]!;
+    // The first step is from the body's formation.
+    if (k === first) {
+      const since = Math.max(k > 0 ? contexts[k - 1]!.time : 0, fixed.formedTime);
+      if (since !== c.time - c.dt) c = { ...c, dt: c.time - since };
+    }
+    for (const process of processes) {
+      const out = process(values, fixed, c);
+      if (!out) continue;
+      if (out.set) apply(values, out.set);
+      for (const crossing of out.crossed ?? []) {
+        log(crossing.id, c.time, apply(values, crossing.changes) ?? {});
+      }
+    }
+    for (let r = 0; r < applicable.length; r++) {
+      const rule = applicable[r]!;
+      if (rule.once && fired[r]) continue;
+      if (!rule.when(values, fixed, c)) continue;
+      const rng = streamOf(r);
+      // Always one draw while the condition holds, so the odds can change without moving the stream.
+      if (!(next(rng) < ruleOdds(rule, values, fixed, c))) continue;
+      fired[r] = true;
+      log(rule.id, c.time, apply(values, rule.effect(values, fixed, c, rng)) ?? {});
+    }
+  }
+
+  // What the processes changed without a threshold, logged once at the end (S15-10).
+  const drift: Record<string, unknown> = {};
+  const v = values as unknown as Record<string, unknown>;
+  const l = logged as unknown as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(v), ...Object.keys(l)])) {
+    if (!same(v[key], l[key])) drift[key] = copied(v[key]);
+  }
+  if (Object.keys(drift).length > 0) {
+    log(DRIFT_EVENT, contexts.at(-1)!.time, drift as Partial<BodyStateValues>);
+  }
+  return { values, entries };
+}
+
+/**
+ * Every stepped body's history (S15-2), by id: planets, then moons above the major-body mass.
+ * `rules` and `processes` are there for the tests' toy tables.
+ */
+export function evolveAll(
+  ws: WorkingSystem,
+  rng: Rng,
+  rules: readonly Rule[] = RULES,
+  processes: readonly Process[] = PROCESSES,
+): Map<BodyId, BodyHistory> {
+  const { star } = ws;
+  if (!star) throw new Error('evolutionStage: the star is not made yet');
+  const contexts = stepContexts(star, ws);
+  const out = new Map<BodyId, BodyHistory>();
+  for (const body of stateBodies(ws)) {
+    out.set(body.id, evolveBody(body, contexts, rng, rules, processes));
+  }
+  return out;
+}
+
+/**
+ * Stage 6 (its stream is `stageRng(seed, 'evolution')`): every planet and moon above the
+ * major-body mass, stepped. Returns a new working system with `states` (each body's last values)
+ * and the bodies' stage 6 entries; leaves its input unchanged.
+ */
+export function evolutionStage(
+  ws: WorkingSystem,
+  rng: Rng,
+  rules: readonly Rule[] = RULES,
+  processes: readonly Process[] = PROCESSES,
+): WorkingSystem {
+  const states: WorkingSystem['states'] = {};
+  let history = ws.history;
+  for (const [id, { values, entries }] of evolveAll(ws, rng, rules, processes)) {
+    states[id] = values;
+    if (entries.length > 0) {
+      if (history === ws.history) history = { ...ws.history };
+      history[id] = [...(history[id] ?? []), ...entries];
+    }
+  }
+  return { ...ws, history, states };
 }

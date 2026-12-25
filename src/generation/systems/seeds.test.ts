@@ -12,6 +12,8 @@ import {
   type BodySystem,
 } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
+import { replay } from './evolution/replay';
+import { stateBodies } from './evolution/state';
 import { convertSystem } from './convert';
 import { MAX_PLANETS, MIN_PLANETS, totalOf } from './cores';
 import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
@@ -54,8 +56,13 @@ import type { GeneratedSystem, MoonOrigin, WorkingSystem } from './types';
  * Making them must take a few seconds at most: the `beforeAll` times out after 5.
  */
 const N = 1000;
-/** `settled` is the working system before stage 5. */
-let runs: { settled: WorkingSystem; ws: WorkingSystem; g: GeneratedSystem }[] = [];
+/** `settled` is the working system before stage 5, `evolving` before stage 6. */
+let runs: {
+  settled: WorkingSystem;
+  evolving: WorkingSystem;
+  ws: WorkingSystem;
+  g: GeneratedSystem;
+}[] = [];
 /** The mixes, by the same numbers as the browser and `npm run systems` (S14-39). */
 let stats: SystemStatistics;
 beforeAll(() => {
@@ -64,8 +71,10 @@ beforeAll(() => {
     const seed = `seed-${k}`;
     let ws = emptyWorkingSystem(seed);
     let settled = ws;
+    let evolving = ws;
     for (const [name, stage] of STAGES) {
       if (name === 'bombardment') settled = ws;
+      if (name === 'evolution') evolving = ws;
       ws = stage(ws, stageRng(seed, name));
     }
     const converted = convertSystem(ws, J2000_JD);
@@ -74,7 +83,7 @@ beforeAll(() => {
       summary: summaryOf(ws, converted),
       history: ws.history,
     };
-    return { settled, ws, g };
+    return { settled, evolving, ws, g };
   });
   stats = aggregateRows(runs.map(({ g }) => rowOf(g.summary)));
 }, 5000);
@@ -152,6 +161,17 @@ describe('a thousand seeds', () => {
         w.bodies.map(({ mass, ...b }) => ({ ...b, mass: totalOf(mass) }));
       expect(orbits(ws), ws.seed).toEqual(orbits(settled));
       expect(ws.removed).toEqual(settled.removed);
+    }
+  });
+
+  it('replaying each body’s stage 6 entries over its starting state gives its last state (S15-10)', () => {
+    for (const { evolving, ws } of runs) {
+      const bodies = stateBodies(evolving);
+      expect(Object.keys(ws.states).sort(), ws.seed).toEqual(bodies.map((b) => b.id).sort());
+      for (const b of bodies) {
+        const entries = (ws.history[b.id] ?? []).filter((h) => h.stage === 'evolution');
+        expect(replay(b.values, entries), `${ws.seed} ${b.id}`).toEqual(ws.states[b.id]);
+      }
     }
   });
 
