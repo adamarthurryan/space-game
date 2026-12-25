@@ -4,6 +4,10 @@
  *
  * A planet is locked when its locking time (Gladman et al. 1996: ω a⁶ I Q / (3 G M★² k₂ R⁵), from
  * a 12-hour day) is shorter than the star's age.
+ *
+ * Tides raised in a planet also round its orbit (decision 643): `circularisationTime` is the
+ * e-folding time of its eccentricity (Goldreich & Soter 1966; Jackson, Greenberg & Barnes 2008,
+ * ApJ 678, 1396, eq. 1 without the star's tide).
  */
 
 import { AU_KM, G, SECONDS_PER_DAY, SECONDS_PER_HOUR, TWO_PI } from '../../foundation/math/units';
@@ -34,6 +38,20 @@ const TIDES = {
  */
 export const GASEOUS_TIDES_FROM = 0.02;
 
+/**
+ * The planet's modified tidal quality factor Q'ₚ = 3Q/2k₂ for rounding orbits (decision 643):
+ * about 10² for solid worlds, and between 10⁵ and 10⁶ for giants (Jackson, Greenberg & Barnes
+ * 2008 fit hot Jupiters with 10^6.5; 10^5.5 is the middle of the usual range).
+ */
+export const CIRCULARISATION_Q = { solid: 100, gaseous: 10 ** 5.5 } as const;
+
+/** Whether a planet's tides are a gaseous world's: a sub-Neptune's are spent in its core. */
+function hasGaseousTides(planet: WorkingBody): boolean {
+  return (
+    planet.kind !== 'sub-neptune' && planet.mass.gas / totalMass(planet.mass) >= GASEOUS_TIDES_FROM
+  );
+}
+
 /** Years for a planet to lock to its star (S13-23). Masses in M⊕ and M☉, a in AU, R in R⊕. */
 export function lockingTime(
   planet: WorkingBody,
@@ -42,8 +60,7 @@ export function lockingTime(
   starMass: number,
 ): number {
   const mass = totalMass(planet.mass);
-  const gaseous = planet.kind !== 'sub-neptune' && planet.mass.gas / mass >= GASEOUS_TIDES_FROM;
-  const tides = gaseous ? TIDES.gaseous : TIDES.solid;
+  const tides = hasGaseousTides(planet) ? TIDES.gaseous : TIDES.solid;
   const m = (mass * GM_EARTH) / G; // kg
   const mStar = (starMass * GM_SUN) / G;
   const aKm = a * AU_KM;
@@ -55,13 +72,39 @@ export function lockingTime(
 }
 
 /**
- * Whether a planet is tidally locked to its star (S13-23). A sub-Neptune's tides are raised and
- * spent in its solid core, so it locks as its bare core would (S15-17).
+ * Years for a planet's eccentricity to fall by a factor e under the tides raised in it (decision
+ * 643): τₑ = (4/63) Q'ₚ (mₚ/M★) (a³/G M★)^½ (a/Rₚ)⁵ (Jackson, Greenberg & Barnes 2008, eq. 1, the
+ * planet's term; Goldreich & Soter 1966). Masses in M⊕ and M☉, a in AU, R in R⊕.
+ */
+export function circularisationTime(
+  planet: WorkingBody,
+  a: number,
+  radiusEarths: number,
+  starMass: number,
+): number {
+  const q = hasGaseousTides(planet) ? CIRCULARISATION_Q.gaseous : CIRCULARISATION_Q.solid;
+  const massRatio = (totalMass(planet.mass) * GM_EARTH) / (starMass * GM_SUN);
+  const aKm = a * AU_KM;
+  const r = radiusEarths * EARTH_RADIUS_KM;
+  const seconds =
+    (4 / 63) * q * massRatio * Math.sqrt(aKm ** 3 / (starMass * GM_SUN)) * (aKm / r) ** 5;
+  return seconds / (SECONDS_PER_DAY * 365.25);
+}
+
+/**
+ * The radius a planet's tides are raised in, R⊕: a sub-Neptune's are raised and spent in its solid
+ * core (S15-17); others at their radius today.
+ */
+export function tidalRadius(planet: WorkingBody, star: StarFacts): number {
+  return planet.kind === 'sub-neptune'
+    ? coreRadius(planet.mass)
+    : radiusOf(planet.mass, conditionsOf(planet, star));
+}
+
+/**
+ * Whether a planet is tidally locked to its star (S13-23). A sub-Neptune locks as its bare core
+ * would (S15-17).
  */
 export function isLocked(planet: WorkingBody, star: StarFacts): boolean {
-  const radius =
-    planet.kind === 'sub-neptune'
-      ? coreRadius(planet.mass)
-      : radiusOf(planet.mass, conditionsOf(planet, star));
-  return lockingTime(planet, planet.a, radius, star.mass) < star.age;
+  return lockingTime(planet, planet.a, tidalRadius(planet, star), star.mass) < star.age;
 }

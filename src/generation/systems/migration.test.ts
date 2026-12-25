@@ -15,6 +15,8 @@ import {
   FEW_PLANETS_E_SCALE,
   MAX_E,
   resolvePairs,
+  ROUND_E,
+  roundCloseOrbits,
   settleEccentricities,
   type MigrationDraws,
 } from './migration';
@@ -303,5 +305,46 @@ describe('settling the eccentricities (step 7b of sprint 15)', () => {
     expect(settleEccentricities({ ...handMade(wild), migration: 'none' }).bodies[0]!.e).toBe(MAX_E);
     const chain = settleEccentricities({ ...handMade(few), migration: 'compact-chain' });
     expect(chain.bodies[0]!.e).toBe(0.02);
+  });
+});
+
+describe('tides round close-in orbits (decision 643)', () => {
+  const sunAge = sun.age;
+
+  it('rounds a close planet, damps one farther out in part, and leaves far ones to the bit', () => {
+    const list = [
+      { ...body(1, 'rocky', 0.03, 1), e: 0.1 },
+      { ...body(2, 'rocky', 0.12, 1), e: 0.1 },
+      { ...body(3, 'rocky', 1, 1), e: 0.1 },
+      { ...body(4, 'gas-giant', 5, 10, 290), e: 0.05 },
+    ];
+    const before = handMade(list);
+    const ws = roundCloseOrbits(before);
+    const [p1, p2, p3, p4] = ws.bodies;
+    expect(p1!.e).toBe(0);
+    expect(p2!.e).toBeGreaterThan(ROUND_E);
+    expect(p2!.e).toBeLessThan(0.1 * 0.99);
+    expect(p3).toBe(before.bodies[2]);
+    expect(p4).toBe(before.bodies[3]);
+    expect(ws.bodies.map((b) => b.a)).toEqual(list.map((b) => b.a));
+    // Logged, with e before and after, dated within the star's age.
+    for (const p of [p1!, p2!]) {
+      const last = ws.history[p.id]!.at(-1)!;
+      expect(last).toMatchObject({
+        stage: 'migration',
+        event: 'rounded',
+        data: { from: 0.1, to: p.e },
+      });
+      expect(last.time).toBeLessThanOrEqual(sunAge);
+    }
+    expect(events(ws, 'gen-p3')).not.toContain('rounded');
+    // The input is unchanged.
+    expect(before.bodies.map((b) => b.e)).toEqual([0.1, 0.1, 0.1, 0.05]);
+  });
+
+  it('a hot giant is left to the tides: no fixed damping, rounded close in', () => {
+    const hot = applyMigration(handMade(), 'hot-giant', draws({ hotA: 0.03 }), createRng('m'));
+    expect(hot.bodies[0]!.e).toBe(0.02);
+    expect(roundCloseOrbits(hot).bodies[0]!.e).toBe(0);
   });
 });

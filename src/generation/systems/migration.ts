@@ -14,7 +14,7 @@
  *   path.
  *
  * After a giant has moved, the survivors' orbits are stirred (S13-21; the baseline e and i come
- * from stage 3). Whether a body is thrown out or swallowed follows the Safronov number of the
+ * from stage 3). Last, the tides round close-in orbits (`roundCloseOrbits`, decision 643). Whether a body is thrown out or swallowed follows the Safronov number of the
  * larger body: Θ = v_esc² / 2v_orb² = (M / M*) (a / R); above 1 it ejects, below it collides,
  * and a collision adds the smaller's ingredients to the larger's.
  *
@@ -29,6 +29,7 @@ import type { BodyId } from '../../model/system/body';
 import { ECCENTRICITY_SCALE, MIN_PLANETS } from './cores';
 import { EARTH_RADIUS_KM, radiusOf } from './physical';
 import { bodyRng } from './seed';
+import { circularisationTime, tidalRadius } from './tides';
 import {
   EARTH_MASSES_PER_SUN,
   eccentricityDamping,
@@ -77,8 +78,6 @@ const CHAIN_REACH = 3;
 
 /** A hot giant settles between these distances, AU, and never inside the disk's inner edge. */
 const HOT_GIANT_A = [0.03, 0.1] as const;
-/** A hot giant's eccentricity is damped by the star's tides to this share. */
-const HOT_GIANT_DAMPING = 0.2;
 
 /** A tacking giant turns round at this share of where it formed… */
 const TACK_TURN = [0.25, 0.45] as const;
@@ -101,6 +100,14 @@ export const MAX_E = 0.3;
  */
 export const FEW_PLANETS = 3;
 export const FEW_PLANETS_E_SCALE = 0.12;
+/**
+ * Tides round close-in orbits (decision 643): e is multiplied by exp(−age/τₑ)
+ * (`circularisationTime`), but only where that takes off at least 1 − `TIDES_FROM` of it, so far
+ * planets keep their e to the last bit…
+ */
+export const TIDES_FROM = 0.99;
+/** …and an e left below this is rounded to 0. */
+export const ROUND_E = 1e-3;
 
 // ---- Draws ------------------------------------------------------------------------------------
 
@@ -333,7 +340,7 @@ export function applyMigration(
     for (const b of edit.bodies.slice(0, g)) lose(edit, b, giant, time, star.mass);
     const to = Math.min(Math.max(d.hotA, disk.innerEdge), 0.5 * giant.a);
     move(edit, giant, to, time);
-    giant.e *= HOT_GIANT_DAMPING;
+    // Its eccentricity is left to the tides (`roundCloseOrbits`, decision 643).
     stir(edit, draws, giant, time);
   } else if (kind === 'grand-tack' && giant) {
     const turn = giant.formedAt * d.tackTurn;
@@ -433,6 +440,35 @@ export function settleEccentricities(ws: WorkingSystem): WorkingSystem {
   return { ...ws, bodies };
 }
 
+/**
+ * Tides raised in each planet by the star round its orbit over the star's age (decision 643): e
+ * is multiplied by exp(−age/τₑ), τₑ from `circularisationTime` at the planet's radius today (a
+ * sub-Neptune's core, as for locking). Where that keeps at least `TIDES_FROM` of e nothing changes;
+ * an e left under `ROUND_E` becomes 0. a stays (no planet moves, so the spacing holds; strictly the
+ * orbit would shrink to a(1 − e²)). A planet whose e changed is logged `rounded`, with e before and
+ * after and τₑ, dated when e had fallen by a factor e (at most the star's age). Deterministic,
+ * without draws. Last in stage 4, after every rule that sets e.
+ */
+export function roundCloseOrbits(ws: WorkingSystem): WorkingSystem {
+  const { star, disk } = ws;
+  if (!star || !disk) throw new Error('roundCloseOrbits: the star and disk are not made yet');
+  const history = { ...ws.history };
+  const bodies = ws.bodies.map((b) => {
+    if (!(b.e > 0)) return b;
+    const tau = circularisationTime(b, b.a, tidalRadius(b, star), star.mass);
+    const keep = Math.exp(-star.age / tau);
+    if (keep >= TIDES_FROM) return b;
+    const e = b.e * keep < ROUND_E ? 0 : b.e * keep;
+    const time = Math.min(star.age, disk.lifetime + tau);
+    history[b.id] = [
+      ...(history[b.id] ?? []),
+      entry(time, 'rounded', { from: b.e, to: e, timescale: tau }),
+    ];
+    return { ...b, e };
+  });
+  return { ...ws, bodies, history };
+}
+
 /** Stage 4. Needs `star`, `disk` and the cores. */
 export function migrationStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const { star, disk } = ws;
@@ -441,5 +477,5 @@ export function migrationStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   }
   const d = drawMigration(rng);
   const kind = chooseMigration(star.type, disk, ws.bodies, d.u);
-  return settleEccentricities(resolvePairs(applyMigration(ws, kind, d, rng)));
+  return roundCloseOrbits(settleEccentricities(resolvePairs(applyMigration(ws, kind, d, rng))));
 }

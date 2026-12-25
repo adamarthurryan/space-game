@@ -211,10 +211,11 @@ describe('a thousand seeds', () => {
     }
   });
 
-  it('neighbours’ whole orbits stay 8 mutual Hill radii apart, e is spread, and i too (step 7b)', () => {
+  it('neighbours’ whole orbits stay 8 mutual Hill radii apart, e is spread (tides only lower it), and i too (step 7b)', () => {
     const es: number[] = [];
     const few: number[] = [];
     const is: number[] = [];
+    let roundedCount = 0;
     for (const { ws } of runs) {
       const sorted = [...ws.bodies].sort((p, q) => p.a - q.a);
       for (let k = 1; k < sorted.length; k++) {
@@ -225,6 +226,14 @@ describe('a thousand seeds', () => {
         if (gap < MIN_ORBIT_GAP_HILL * hill * (1 - 1e-9)) expect.fail(`${ws.seed} ${q.id}`);
       }
       for (const b of ws.bodies) {
+        // Tides only lower e, last in stage 4 (decision 643).
+        const rounded = (ws.history[b.id] ?? []).filter((h) => h.event === 'rounded');
+        if (rounded.length > 1) expect.fail(`${ws.seed} ${b.id} rounded twice`);
+        const r = rounded[0]?.data;
+        if (r && !(r['to'] === b.e && Number(r['to']) < Number(r['from']))) {
+          expect.fail(`${ws.seed} ${b.id} rounded`);
+        }
+        if (r) roundedCount++;
         es.push(b.e);
         is.push(b.i / DEG);
         if (ws.migration === 'none' && ws.bodies.length <= FEW_PLANETS) few.push(b.e);
@@ -239,6 +248,7 @@ describe('a thousand seeds', () => {
     expect(median(is)).toBeGreaterThan(1.8);
     expect(median(is)).toBeLessThan(3);
     expect(is.filter((i) => i > 6).length / is.length).toBeGreaterThan(0.01);
+    expect(roundedCount).toBeGreaterThan(0);
   });
 
   it('the star spins a few degrees off the disk’s pole, widely after a hot giant (step 7b)', () => {
