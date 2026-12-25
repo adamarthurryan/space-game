@@ -5,14 +5,14 @@ import styles from './MapToolbar.module.css';
 
 /**
  * The map toolbar's Fly button (S5b-6, S5b-7): flies the selected ship, and shows the active one.
- * The ★ button selects the active ship, and a second click focuses it (S12-13).
+ * The ★ button selects the active ship and shows the ★ tab, and a second click focuses it (S12-13).
  */
 export function FlyButton() {
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
   const selected = useView((s) => s.selected);
   const activeShipId = useView((s) => s.activeShipId);
-  const { activate, select, focusOn } = useView.getState();
+  const { activate, select, focusOn, setInspectorTab } = useView.getState();
   const st = flyState(world, selected, activeShipId);
 
   if (st.kind === 'fly') {
@@ -37,6 +37,8 @@ export function FlyButton() {
     const action = starClick(useView.getState().selected, shipId);
     if (action === 'focus') focusOn({ kind: 'ship', id: shipId });
     else if (action === 'select') select({ kind: 'ship', id: shipId });
+    // The ★ tab shows its controls (S12-13).
+    if (action !== null) setInspectorTab('active');
   };
   return (
     <button

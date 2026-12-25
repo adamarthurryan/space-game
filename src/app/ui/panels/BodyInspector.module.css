@@ -205,3 +205,22 @@
 .stack li[aria-current] button {
   font-weight: 600;
 }
+
+/* The Selection tab's line pointing to the ★ tab (S12-3). */
+.pointer {
+  margin: 0 0 var(--space-2);
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}

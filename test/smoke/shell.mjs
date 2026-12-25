@@ -83,7 +83,7 @@ async function run(page, check) {
   check(!!m.aside, 'inspector renders');
   check(!!m.footer, 'timeline renders');
   check(m.webgl, 'canvas has a WebGL context');
-  const tabs = await page.getByRole('tab').allTextContents();
+  const tabs = await page.locator('nav[aria-label="Sidebar"]').getByRole('tab').allTextContents();
   check(
     tabs.join(',') === 'System,Fleets',
     `sidebar has the System and Fleets tabs (S5b-22) (${tabs.join(', ')})`,

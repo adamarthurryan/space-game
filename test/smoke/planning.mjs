@@ -161,6 +161,8 @@ async function run(page, check) {
       const t0 = w.world.clock.t;
       w.addNode(id, { t: t0 + tli.dt, dv: { prograde: tli.dv, normal: 0, radial: 0 } });
       g.view.getState().select({ kind: 'ship', id });
+      // Orbit and Details are in the Selection tab (S12-3 in planning/sprint-12.md).
+      g.view.getState().setInspectorTab('selection');
       g.view.getState().startPreview(t0 + tli.dt + 6 * 3600, true);
     },
     lunar,

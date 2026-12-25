@@ -51,10 +51,13 @@ describe('FlyButton (S5b-6, S5b-7)', () => {
     act(() => {
       useView.getState().activate('ship-2');
       useView.getState().select({ kind: 'body', id: 'mars' });
+      useView.getState().setInspectorTab('selection');
     });
     const seq = useView.getState().focusSeq;
     fireEvent.click(button());
     expect(useView.getState().selected).toEqual({ kind: 'ship', id: 'ship-2' });
+    // It shows the ★ tab.
+    expect(useView.getState().inspectorTab).toBe('active');
     expect(useView.getState().focusSeq).toBe(seq);
     fireEvent.click(button());
     expect(useView.getState().focus).toEqual({ kind: 'ship', id: 'ship-2' });

@@ -19,6 +19,7 @@ import { shipStatus } from '../../../model/sim/shipStatus';
 import { isBurning } from '../../../model/sim/stack';
 import { useInspectorTime } from './useInspectorTime';
 import { eventLabelIn, shipDetails } from './shipDetails';
+import { ACTIVE_POINTER_TEXT } from './inspectorTabs';
 
 /**
  * The selected ship, or the ship of the selected node (S6-9 in planning/sprint-6.md), as an
@@ -26,9 +27,20 @@ import { eventLabelIn, shipDetails } from './shipDetails';
  * Fly / ★, Focus, Target, Dock with, and the fleet. Then the sections: Plan (the plan, the node
  * editor inline, S5b-17, Plan ▾ and the tool panel), Target, Stack (stack members only), Orbit
  * (the orbit and the upcoming events), Alarms, and Details (modules, mass and propellant,
- * engines). Plan, Target and Orbit are open by default. Updated at 10 Hz.
+ * engines). Plan, Target and Orbit are open by default. Updated at 10 Hz. With
+ * `omitActiveSections`, Plan and Target give way to a line pointing to the ★ tab (S12-3).
  */
-export function ShipInspector({ id }: { id: string }) {
+export function ShipInspector({
+  id,
+  omitActiveSections = false,
+}: {
+  id: string;
+  /**
+   * The active ship in the Selection tab (S12-3 in planning/sprint-12.md): no Plan or Target,
+   * which are on the ★ tab, and a line that switches to it.
+   */
+  omitActiveSections?: boolean;
+}) {
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
   const now = useSimTime();
@@ -149,8 +161,21 @@ export function ShipInspector({ id }: { id: string }) {
           ))}
         </select>
       </div>
-      {!d.destroyed && <PlanSection shipId={id} readOnly={!active} />}
-      {!d.destroyed && (
+      {!d.destroyed && omitActiveSections && (
+        <p className={styles['pointer']} role="note">
+          <button
+            type="button"
+            className={styles['link']}
+            data-pointer="active-tab"
+            title="Show the active ship's tab (V)"
+            onClick={() => useView.getState().setInspectorTab('active')}
+          >
+            {ACTIVE_POINTER_TEXT}
+          </button>
+        </p>
+      )}
+      {!d.destroyed && !omitActiveSections && <PlanSection shipId={id} readOnly={!active} />}
+      {!d.destroyed && !omitActiveSections && (
         <TargetSection shipId={id} t={t} now={now} previewing={previewing} editable={active} />
       )}
       {!d.destroyed && <StackSection shipId={id} />}

@@ -112,7 +112,14 @@ describe('context menu items (S6-19)', () => {
   it('a ship offers Fly, Focus, Set as target, Add alarm… and Move to ▸', () => {
     useWorld.getState().createFleet('Survey');
     const xs = items({ kind: 'ship', id: 'ship-2' });
-    expect(labels(xs)).toEqual(['Fly', 'Focus', 'Set as target', 'Add alarm…', 'Move to']);
+    expect(labels(xs)).toEqual([
+      'Fly',
+      'Focus',
+      'Inspect',
+      'Set as target',
+      'Add alarm…',
+      'Move to',
+    ]);
     const move = find(xs, 'Move to').submenu!;
     expect(labels(move)).toEqual(['Unassigned', 'Survey']);
     expect(move[0]!.disabled).toBe('Already here');
@@ -128,7 +135,7 @@ describe('context menu items (S6-19)', () => {
   it('a fleet offers Add alarm…, Rename, Show on timeline and Delete…', () => {
     useWorld.getState().createFleet('Survey');
     const xs = items({ kind: 'fleet', id: 'fleet-1' });
-    expect(labels(xs)).toEqual(['Add alarm…', 'Rename', 'Show on timeline', 'Delete…']);
+    expect(labels(xs)).toEqual(['Inspect', 'Add alarm…', 'Rename', 'Show on timeline', 'Delete…']);
     find(xs, 'Delete…').run!();
     expect(useView.getState()).toMatchObject({
       selected: { kind: 'fleet', id: 'fleet-1' },
@@ -139,7 +146,23 @@ describe('context menu items (S6-19)', () => {
   });
 
   it('a body offers Focus and Set as target', () => {
-    expect(labels(items({ kind: 'body', id: 'moon' }))).toEqual(['Focus', 'Set as target']);
+    expect(labels(items({ kind: 'body', id: 'moon' }))).toEqual([
+      'Focus',
+      'Inspect',
+      'Set as target',
+    ]);
+  });
+
+  it('Inspect selects and shows the Selection tab, and the right sidebar (S12-4)', () => {
+    useView.getState().activate('ship-1');
+    useView.getState().toggleRightPanel();
+    expect(useView.getState().inspectorTab).toBe('active');
+    find(items({ kind: 'body', id: 'moon' }), 'Inspect').run!();
+    expect(useView.getState()).toMatchObject({
+      selected: { kind: 'body', id: 'moon' },
+      inspectorTab: 'selection',
+      rightPanelOpen: true,
+    });
   });
 
   it('Set as target needs an active ship, and becomes Clear target (S7-4)', () => {

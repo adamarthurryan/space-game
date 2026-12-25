@@ -21,6 +21,7 @@ export function BurnSection({
   now,
   previewing,
   readOnly,
+  heading = true,
 }: {
   shipId: string;
   nodeId: string;
@@ -29,6 +30,8 @@ export function BurnSection({
   now: number;
   previewing: boolean;
   readOnly: boolean;
+  /** Its own "Burn" sub-heading; off in the ★ tab's Burn section, which has a title (S12-2). */
+  heading?: boolean;
 }) {
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
@@ -45,7 +48,7 @@ export function BurnSection({
 
   return (
     <div className={styles['burn']} role="group" aria-label="Burn">
-      <SubHeading title="Burn" previewT={previewing ? t : null} now={now} />
+      {heading && <SubHeading title="Burn" previewT={previewing ? t : null} now={now} />}
       <Rows rows={rows} previewed={previewing} />
       {b.progress && (
         <progress

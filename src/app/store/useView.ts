@@ -10,6 +10,7 @@ import { shipBodyAt } from '../../model/sim/world';
 import type { ToolParams } from '../../gameplay/planning/types';
 import type { ViewHint } from '../../gameplay/game/save';
 import { DEFAULT_FILTERS, type CategoryKey, type MapFilters, type MapLayers } from './mapFilters';
+import { useSettings } from './settings';
 import { onWorldReplaced, useWorld } from './useWorld';
 import { resolveViewHint, validPose, viewHintOf, type CameraPose } from './viewHint';
 
@@ -139,6 +140,29 @@ export type LeftTab = 'system' | 'fleets';
 /** The game menu's pages (S10-5): the main page, or one opened straight away (`?`, S10-24). */
 export type MenuPage = 'main' | 'shortcuts';
 
+/**
+ * The right sidebar's tabs (S12-1 in planning/sprint-12.md): the active ship's (★) and the
+ * selection's.
+ */
+export type InspectorTab = 'active' | 'selection';
+
+/** Why the ★ tab's Plan section was revealed (S12-6): a selected node, an opened tool, N. */
+export type RevealReason = 'node' | 'tool' | 'add-node';
+
+/** The section `revealActive` opens: the active ship's Plan (S12-6). */
+export const PLAN_SECTION_ID = 'ship.plan';
+
+/**
+ * The tab the right sidebar shows (S12-1): the chosen one, except that with no active ship it is
+ * always the Selection tab.
+ */
+export function effectiveInspectorTab(
+  view: { inspectorTab: InspectorTab; activeShipId: ShipId | null },
+  world: { ships: Record<ShipId, { status: ShipStatus }> },
+): InspectorTab {
+  return resolveActiveShip(world, view.activeShipId) === null ? 'selection' : view.inspectorTab;
+}
+
 /** A request to open a ship's Add node ▾ (N without a ghost, S10-25). */
 export interface AddNodeRequest {
   shipId: ShipId;
@@ -195,6 +219,20 @@ interface ViewState {
   approachPick: ApproachPickRef | null;
   /** The camera distance for the next focus, km (Frame pair, S9-20); null: the usual rule. */
   focusDistance: number | null;
+  /** The right sidebar's tab (S12-1). Not saved. Read it through `effectiveInspectorTab`. */
+  inspectorTab: InspectorTab;
+  /** Bumped when the selection changes to another object, for the Selection tab's flash (S12-4). */
+  selectionFlash: number;
+  /** The last reveal of the ★ tab's Plan section (S12-6), or null; `seq` grows with each. */
+  activeReveal: { reason: RevealReason; seq: number } | null;
+  setInspectorTab(tab: InspectorTab): void;
+  /** V (S12-5): the other tab; nothing without an active ship. */
+  toggleInspectorTab(): void;
+  /**
+   * Switches to the ★ tab and opens its Plan section (S12-6): a selected node of the active ship,
+   * an opened tool, N's Add node ▾. Nothing without an active ship.
+   */
+  revealActive(reason: RevealReason): void;
   toggleLeftPanel(): void;
   toggleRightPanel(): void;
   setLeftTab(tab: LeftTab): void;
@@ -316,6 +354,25 @@ function frameForFocus(
   return { kind: 'body', id: shipBodyAt(useWorld.getState().world, shipId, viewTimeOf(preview)) };
 }
 
+/** The Selection tab flashes when the selection changes to another object (S12-4). */
+function flashOf(
+  s: { selected: SelectionRef | null; selectionFlash: number },
+  ref: SelectionRef | null,
+): { selectionFlash: number } | Record<string, never> {
+  return sameRef(s.selected, ref) && sameNodeShip(s.selected, ref)
+    ? {}
+    : { selectionFlash: s.selectionFlash + 1 };
+}
+
+const sameNodeShip = (a: SelectionRef | null, b: SelectionRef | null) =>
+  a?.kind !== 'node' || b?.kind !== 'node' || a.shipId === b.shipId;
+
+/** Selecting one of the active ship's nodes shows it in the ★ tab (S12-4, S12-6). */
+function revealForNode(ref: SelectionRef | null): void {
+  const s = useView.getState();
+  if (ref?.kind === 'node' && ref.shipId === s.activeShipId) s.revealActive('node');
+}
+
 /**
  * View state: panels, selection, hover, focus, frame, the active ship and snap requests. The camera's animated state
  * is not here: it lives in the camera controller, which reacts to the requests (S2-17).
@@ -345,7 +402,32 @@ export const useView = create<ViewState>()((set) => ({
   toolDraft: null,
   approachPick: null,
   focusDistance: null,
-  openTool: (shipId, params) => set({ toolDraft: { shipId, params } }),
+  inspectorTab: 'active',
+  selectionFlash: 0,
+  activeReveal: null,
+  setInspectorTab: (tab) =>
+    set((s) =>
+      tab === 'active' && resolveActiveShip(useWorld.getState().world, s.activeShipId) === null
+        ? s
+        : { inspectorTab: tab },
+    ),
+  toggleInspectorTab: () =>
+    set((s) =>
+      resolveActiveShip(useWorld.getState().world, s.activeShipId) === null
+        ? s
+        : { inspectorTab: s.inspectorTab === 'active' ? 'selection' : 'active' },
+    ),
+  revealActive: (reason) => {
+    const s = useView.getState();
+    if (resolveActiveShip(useWorld.getState().world, s.activeShipId) === null) return;
+    // Opened through the setting, so it holds when the section mounts with the tab (S12-6).
+    useSettings.getState().setSectionOpen(PLAN_SECTION_ID, true);
+    set({ inspectorTab: 'active', activeReveal: { reason, seq: (s.activeReveal?.seq ?? 0) + 1 } });
+  },
+  openTool: (shipId, params) => {
+    set({ toolDraft: { shipId, params } });
+    if (shipId === useView.getState().activeShipId) useView.getState().revealActive('tool');
+  },
   setToolParams: (params) =>
     set((s) => (s.toolDraft ? { toolDraft: { shipId: s.toolDraft.shipId, params } } : s)),
   closeTool: () => set((s) => (s.toolDraft ? { toolDraft: null } : s)),
@@ -368,12 +450,15 @@ export const useView = create<ViewState>()((set) => ({
   toggleLeftPanel: () => set((s) => ({ leftPanelOpen: !s.leftPanelOpen })),
   toggleRightPanel: () => set((s) => ({ rightPanelOpen: !s.rightPanelOpen })),
   setLeftTab: (tab) => set({ leftTab: tab }),
-  select: (ref) =>
-    set(
-      ref?.kind === 'fleet'
+  select: (ref) => {
+    set((s) => ({
+      ...(ref?.kind === 'fleet'
         ? { selected: ref, show: { kind: 'fleet', id: ref.id } }
-        : { selected: ref },
-    ),
+        : { selected: ref }),
+      ...flashOf(s, ref),
+    }));
+    revealForNode(ref);
+  },
   setShow: (show) => set({ show }),
   toggleFleetCollapsed: (id) =>
     set((s) => ({ collapsedFleets: { ...s.collapsedFleets, [id]: !s.collapsedFleets[id] } })),
@@ -384,6 +469,8 @@ export const useView = create<ViewState>()((set) => ({
         ? {
             activeShipId: id,
             frame: { kind: 'ship-parent', shipId: id },
+            // Fly / A show the ship's controls (S12-4).
+            inspectorTab: 'active',
             // A draft belongs to the active ship (S7-19).
             toolDraft: s.toolDraft?.shipId === id ? s.toolDraft : null,
           }
@@ -392,14 +479,17 @@ export const useView = create<ViewState>()((set) => ({
   setFrame: (id) => set({ frame: { kind: 'body', id } }),
   flashObject: (ref) => set({ flash: { ref, until: performance.now() + FLASH_MS } }),
   setHovered: (ref) => set({ hovered: ref }),
-  focusOn: (ref) =>
+  focusOn: (ref) => {
     set((s) => ({
       focus: focusRefOf(ref),
       selected: ref,
       frame: frameForFocus(ref, s.activeShipId, s.preview),
       focusSeq: s.focusSeq + 1,
       focusDistance: null,
-    })),
+      ...flashOf(s, ref),
+    }));
+    revealForNode(ref);
+  },
   framePair: (shipId, distance) =>
     set((s) => {
       const ref: MapObjectRef = { kind: 'ship', id: shipId };
@@ -427,7 +517,10 @@ export const useView = create<ViewState>()((set) => ({
       return { leftPanelOpen: show, rightPanelOpen: show };
     }),
   addNodeRequest: null,
-  requestAddNodeMenu: (shipId) => set({ addNodeRequest: { shipId, seq: ++addNodeSeq } }),
+  requestAddNodeMenu: (shipId) => {
+    set({ addNodeRequest: { shipId, seq: ++addNodeSeq } });
+    if (shipId === useView.getState().activeShipId) useView.getState().revealActive('add-node');
+  },
   takeAddNodeRequest: (shipId) => {
     if (useView.getState().addNodeRequest?.shipId !== shipId) return false;
     set({ addNodeRequest: null });
@@ -451,6 +544,8 @@ export const useView = create<ViewState>()((set) => ({
       focusDistance: null,
       spawnFormOpen: false,
       addNodeRequest: null,
+      inspectorTab: 'active',
+      activeReveal: null,
     })),
   viewHint: (): ViewHint => viewHintOf(useView.getState(), cameraPose),
   toggleExpanded: (id) => set((s) => ({ expanded: { ...s.expanded, [id]: !s.expanded[id] } })),

@@ -92,7 +92,7 @@ describe('AppShell', () => {
     await user.click(fleets);
     expect(fleets.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tab', { name: 'System' }).getAttribute('aria-selected')).toBe('false');
-    const panel = screen.getByRole('tabpanel');
+    const panel = within(screen.getByRole('navigation', { name: 'Sidebar' })).getByRole('tabpanel');
     expect(within(panel).queryByText('No ships yet.')).toBeNull();
     expect(within(panel).getByRole('option', { name: 'Kestrel' })).toBeTruthy();
   });
@@ -108,7 +108,7 @@ describe('AppShell', () => {
 
   it('shows the body tree in the System tab', () => {
     render(<AppShell />);
-    const panel = screen.getByRole('tabpanel');
+    const panel = within(screen.getByRole('navigation', { name: 'Sidebar' })).getByRole('tabpanel');
     expect(within(panel).getByRole('tree', { name: 'System' })).toBeTruthy();
     expect(within(panel).getByRole('treeitem', { name: 'Sun' })).toBeTruthy();
     expect(within(panel).queryByText('No bodies yet.')).toBeNull();
@@ -120,7 +120,8 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Menu' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Alarms: 1 enabled' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ships in trouble: 0' })).toBeTruthy();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['System', 'Fleets']);
+    const left = within(screen.getByRole('navigation', { name: 'Sidebar' }));
+    expect(left.getAllByRole('tab').map((t) => t.textContent)).toEqual(['System', 'Fleets']);
     expect(screen.getByText('Filters')).toBeTruthy();
   });
 

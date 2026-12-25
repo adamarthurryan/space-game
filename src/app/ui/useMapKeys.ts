@@ -204,6 +204,13 @@ export const KEY_HANDLERS: Record<KeyId, (e: KeyboardEvent) => boolean> = {
   labels: () => toggleLayer('labels'),
   'orbit-lines': () => toggleLayer('orbits'),
   'side-panels': () => (useView.getState().toggleSidePanels(), true),
+  'inspector-tab': () => {
+    // Shows the right sidebar if it is hidden (as 1 and 2 do the left).
+    const view = useView.getState();
+    if (!view.rightPanelOpen) view.toggleRightPanel();
+    else view.toggleInspectorTab();
+    return true;
+  },
   fullscreen: () => (void toggleFullscreen(), true),
   escape: () => {
     // An open tool closes first (S7-22), then a preview ends (S5-13); then the selection is

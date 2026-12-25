@@ -18,7 +18,7 @@ import {
   type ActionResult,
 } from '../../../gameplay/game/actions';
 import { formatCountdown } from '../format';
-import { useView, type ContextTarget } from '../../store/useView';
+import { useView, type ContextTarget, type SelectionRef } from '../../store/useView';
 import type { useWorld } from '../../store/useWorld';
 import type { TargetRef } from '../../../model/sim/target';
 import { targetChoice } from '../targeting';
@@ -294,6 +294,21 @@ function shipChoiceItems(ids: readonly string[], d: ContextDeps): ContextItem[] 
   });
 }
 
+/**
+ * Inspect (S12-4 in planning/sprint-12.md): selects the object and shows the Selection tab, and
+ * the right sidebar if it is hidden.
+ */
+function inspectItem(target: SelectionRef, d: ContextDeps): ContextItem {
+  return {
+    label: 'Inspect',
+    run: () => {
+      d.view.select(target);
+      d.view.setInspectorTab('selection');
+      if (!d.view.rightPanelOpen) d.view.toggleRightPanel();
+    },
+  };
+}
+
 /** The items for a target, in order. */
 export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem[] {
   const { world, view, acts } = d;
@@ -352,6 +367,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       return [
         fly,
         focus,
+        inspectItem(target, d),
         ...targetItems({ kind: 'ship', id: target.id }, d),
         ...dockItems({ kind: 'ship', id: target.id }, d),
         addAlarm,
@@ -362,6 +378,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       const id = target.id;
       if (!world.fleets[id]) return [];
       return [
+        inspectItem(target, d),
         {
           label: 'Add alarm…',
           run: () =>
@@ -392,6 +409,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
     case 'body':
       return [
         { label: 'Focus', key: 'F', run: () => view.focusOn(target) },
+        inspectItem(target, d),
         ...targetItems({ kind: 'body', id: target.id }, d),
         // Only a minor body has rendezvous (S9-3).
         ...dockItems({ kind: 'body', id: target.id }, d),

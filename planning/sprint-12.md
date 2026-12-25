@@ -4,7 +4,7 @@ Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** in progress (step 5 of 7).
+**Status:** in progress (step 6 of 7).
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
@@ -348,3 +348,24 @@ Built F-106 (S12-14, S12-15), F-108 (S12-19) and F-011 (S12-23), with unit tests
 
 **Deviations:** S12-40 (lazy projection instead of filling `pathScreen` from the dash projection). Plan ▾'s grouping was already built. The smoke checks went in `map.mjs` as planned, using the sandbox ships and a spawned low lunar ship. `docs/` (interface.md's context menus and picking, decisions log) are left for step 7.
 
+
+### Step 5: tabs
+
+Built F-009 (S12-1 to S12-6, and the ★ tab half of S12-13), with unit tests (`useView`, `inspectorTabs`, `Inspector`, `contextItems`, `FlyButton`) and `test/smoke/sidebar.mjs` (registered in `run.mjs`).
+
+| Item | What was built |
+| ---- | -------------- |
+| Store (S12-1, S12-4) | `useView`: `inspectorTab` (starts, and resets on a load or new game, at `'active'`), `selectionFlash`, `setInspectorTab` (refuses `'active'` with no active ship), `toggleInspectorTab`, `revealActive`, and `effectiveInspectorTab(view, world)`. `select` and `focusOn` bump the flash on a change of object and reveal for the active ship's node; `activate` switches to ★, so Fly, A, the cycling keys and a notification's Fly all do; `openTool` and `requestAddNodeMenu` for the active ship call `revealActive`. |
+| Tabs (S12-1, S12-5) | `layout/InspectorTabs.tsx` (ARIA tabs, arrows, "No active ship" disabled, the flash), `layout/Inspector.tsx` (one tab panel), pure `panels/inspectorTabs.ts` (`selectionName`, `tabLabels`, `shownTab`, `selectionIsActiveShip`). V in the keymap (Panels, `active-ship`), listed in the shortcuts sheet from the keymap. |
+| ★ tab (S12-2) | `panels/ActiveShipPanel.tsx`: "★ Kestrel", design · status · Δv, Focus; then `PlanSection`, Burn and `TargetSection` with their section IDs. See S12-45. |
+| Selection tab (S12-3) | `ShipInspector`'s `omitActiveSections`, set by the Inspector for the active ship or its node: no Plan or Target, and the line "Plan and Target are on the ★ tab" as a link button. |
+| Switching (S12-4, S12-13) | **Inspect** in a ship's and a body's menu (after Focus) and first in a fleet's; a double-click in the System tree and the Fleets list's ship rows; both show the Selection tab. The toolbar's ★ shows the ★ tab on either click. |
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-44 | Reveal | `revealActive` opens the Plan section through its stored setting (`setSectionOpen('ship.plan', true)`) and switches the tab, instead of a key passed to `Section`'s `reveal`: a section in the other tab isn't mounted, and a reveal key seen at mount would reopen Plan at every tab switch after the player closed it. `activeReveal: { reason, seq }` stays in the store and re-runs the expanded node's scroll into view. A non-active ship's read-only Plan keeps its own reveal for its selected node. **Deviation:** `activeReveal` and `PLAN_SECTION_ID` are additions to the plan's interface. |
+| S12-45 | Burn section | The ★ tab's Burn is a section of its own (`ship.burn`, open by default) holding the running burn's `BurnSection` (without its sub-heading), hidden while that burn's node is selected, since the node editor inline in Plan shows the same burn. The header's Δv is the ship's Δv now (as Details), not "Δv left after plan", which Plan shows. |
+| S12-46 | V and Inspect | V does nothing without an active ship; with the right sidebar hidden, V shows it (on the tab it had) rather than toggling unseen. Inspect also shows a hidden right sidebar. |
+| S12-47 | Flash | The Selection tab's label fades from the accent once (1.2 s, CSS, re-keyed per change), for any change to a different object, a clear included; reselecting the same object doesn't flash. N still selects the active ship as before (S10-25), which flashes the label; harmless, so unchanged. |
+
+**Deviations:** S12-44's store additions. Smoke: the tab-name checks of `shell.mjs` and `usability.mjs` (1) look in the left sidebar only, since the inspector's tabs are tabs too; `usability.mjs` (14, 16), `planning.mjs` (3) and `rendezvous.mjs` (6) read Orbit, Details or Stack of the active ship, so they switch to the Selection tab first.

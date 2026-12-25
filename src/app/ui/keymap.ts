@@ -55,6 +55,7 @@ export const KEY_IDS = [
   'labels',
   'orbit-lines',
   'side-panels',
+  'inspector-tab',
   'fullscreen',
   'escape',
   'quick-save',
@@ -171,6 +172,14 @@ export const KEYMAP: readonly KeyBinding[] = [
     label: 'Hide or show both side panels',
     group: 'Panels',
     when: 'map',
+  },
+  // S12-5
+  {
+    id: 'inspector-tab',
+    keys: ['v', 'V'],
+    label: "Switch the inspector between the active ship's tab and the selection's",
+    group: 'Panels',
+    when: 'active-ship',
   },
   // S12-29
   {

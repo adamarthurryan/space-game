@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createSandboxWorld } from '../../generation/scenarios/scenario';
-import { focusRefOf, mapSelection, resolveActiveShip, shipOf, useView } from './useView';
+import { useSettings } from './settings';
+import {
+  effectiveInspectorTab,
+  focusRefOf,
+  mapSelection,
+  PLAN_SECTION_ID,
+  resolveActiveShip,
+  shipOf,
+  useView,
+} from './useView';
 import { useWorld } from './useWorld';
 
 const initialView = useView.getState();
@@ -132,5 +141,82 @@ describe('fleet selection (S6-7)', () => {
     useView.getState().select({ kind: 'ship', id: 'ship-1' });
     expect(useView.getState().show).toEqual({ kind: 'fleet', id: 'fleet-1' });
     expect(mapSelection(useView.getState().selected)).toEqual({ kind: 'ship', id: 'ship-1' });
+  });
+});
+
+describe('the inspector tabs (S12-1 to S12-6 in planning/sprint-12.md)', () => {
+  const tab = () => effectiveInspectorTab(useView.getState(), useWorld.getState().world);
+
+  beforeEach(() => useSettings.setState({ sections: {} }));
+
+  it('shows the Selection tab with no active ship, and V does nothing then', () => {
+    expect(useView.getState().inspectorTab).toBe('active');
+    expect(tab()).toBe('selection');
+    useView.getState().toggleInspectorTab();
+    useView.getState().setInspectorTab('active');
+    expect(tab()).toBe('selection');
+  });
+
+  it('Fly switches to the ★ tab; selecting a body or another ship keeps it', () => {
+    const v = useView.getState();
+    v.activate('ship-1');
+    expect(tab()).toBe('active');
+    v.select({ kind: 'body', id: 'moon' });
+    v.select({ kind: 'ship', id: 'ship-2' });
+    v.select({ kind: 'node', shipId: 'ship-3', id: 'node-9' });
+    expect(tab()).toBe('active');
+    v.setInspectorTab('selection');
+    v.select({ kind: 'body', id: 'earth' });
+    expect(tab()).toBe('selection');
+    v.activate('ship-2');
+    expect(tab()).toBe('active');
+  });
+
+  it('toggles with V', () => {
+    const v = useView.getState();
+    v.activate('ship-1');
+    v.toggleInspectorTab();
+    expect(tab()).toBe('selection');
+    v.toggleInspectorTab();
+    expect(tab()).toBe('active');
+  });
+
+  it("selecting an active ship's node switches to ★ and opens Plan", () => {
+    const v = useView.getState();
+    v.activate('ship-1');
+    v.setInspectorTab('selection');
+    useSettings.getState().setSectionOpen(PLAN_SECTION_ID, false);
+    v.select({ kind: 'node', shipId: 'ship-1', id: 'node-1' });
+    expect(tab()).toBe('active');
+    expect(useSettings.getState().sections[PLAN_SECTION_ID]).toBe(true);
+    expect(useView.getState().activeReveal).toEqual({ reason: 'node', seq: 1 });
+  });
+
+  it('opening a tool or N switches to ★ for the active ship only', () => {
+    const v = useView.getState();
+    v.activate('ship-1');
+    v.setInspectorTab('selection');
+    v.requestAddNodeMenu('ship-2');
+    expect(tab()).toBe('selection');
+    v.requestAddNodeMenu('ship-1');
+    expect(tab()).toBe('active');
+    expect(useView.getState().activeReveal?.reason).toBe('add-node');
+    v.setInspectorTab('selection');
+    v.openTool('ship-1', { tool: 'circularise', when: { kind: 'next-apoapsis' } } as never);
+    expect(tab()).toBe('active');
+    expect(useView.getState().activeReveal?.reason).toBe('tool');
+  });
+
+  it('bumps selectionFlash only when the selection changes', () => {
+    const v = useView.getState();
+    const flash = () => useView.getState().selectionFlash;
+    v.select({ kind: 'body', id: 'moon' });
+    expect(flash()).toBe(1);
+    v.select({ kind: 'body', id: 'moon' });
+    v.focusOn({ kind: 'body', id: 'moon' });
+    expect(flash()).toBe(1);
+    v.select({ kind: 'ship', id: 'ship-1' });
+    v.select(null);
+    expect(flash()).toBe(3);
   });
 });
