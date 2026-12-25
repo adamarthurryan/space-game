@@ -84,13 +84,18 @@ export function alongVelocityFor(
     const radial = Math.abs(dot(vHat, pre.r)) / rNow;
     return radial < 1e-6 ? Math.sqrt(mu / rNow) - v0 : null;
   }
-  // Search outwards from the current speed, in the direction that moves the apsis towards r.
+  // Search outwards from the current speed, in the direction that moves the apsis towards r:
+  // in the change of speed u, so the scan starts at u = 0 either way. (Scanning slower speeds
+  // from the bottom found a false root near zero speed, where e rounds to 1 and the apoapsis
+  // reads as open: sprint 13 step 7.)
   const raise = current < 0;
   const hi = apsis === 'apoapsis' ? vEsc * (1 - 1e-12) : 3 * vEsc;
-  const [a, b] = raise ? [v0, Math.max(v0, hi)] : [1e-9 * v0, v0];
-  if (!(b > a)) return null;
-  const bracket = findFirstBracket(at, raise ? a : b, raise ? b : a, 400);
+  const span = raise ? Math.max(v0, hi) - v0 : v0 * (1 - 1e-9);
+  if (!(span > 0)) return null;
+  const sign = raise ? 1 : -1;
+  const g = (u: number) => at(v0 + sign * u);
+  const bracket = findFirstBracket(g, 0, span, 400);
   if (!bracket) return null;
-  const root = brent(at, bracket[0], bracket[1], { xtol: 1e-13 * v0 });
-  return root.x - v0;
+  const root = brent(g, bracket[0], bracket[1], { xtol: 1e-13 * v0 });
+  return sign * root.x;
 }

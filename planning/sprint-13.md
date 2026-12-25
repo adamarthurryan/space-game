@@ -2,7 +2,7 @@
 
 This expands [sprint 13](milestone-2-sprints.md#sprint-13--star-disk-and-planets) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation) and [Generation pipeline](../docs/architecture.md#generation-pipeline).
 
-**Status:** planned, not started.
+**Status:** steps 1 to 7 built; the sprint is not yet closed. Step 7 (the capture experiment) is written up in [sprint 18](milestone-2-sprints.md#sprint-18--the-arrival).
 
 **Goal:** a seed becomes a star with believable planets, seen on the map. By the end, **New game ▾ → Generated system…** takes a seed and opens a new system: a red dwarf with a tight chain of planets, or a Sun-like star with giants. A stand-in for the mothership is already in orbit there, and flies with the existing tools. A thousand seeds pass every check.
 
@@ -138,7 +138,7 @@ Each step ends with the usual checks passing and a commit. Steps 1 to 4 need onl
 4. **Conversion.** Orbits, spins, names, `BodySystem`, and the thousand-seed test.
 5. **Playing it.** The scenario, the stand-in mothership, the menu form, the first view and the spawn form.
 6. **Looks.** Star colours, planet tints, the star's inspector, and the smoke check.
-7. **Capture experiment**, half a day at most. In a throwaway test, give a heavy ship a fast hyperbolic approach to a few generated stars, and see whether the existing burns can capture it. Write what was learned into sprint 18's entry in the sprint list. It decides whether that sprint needs more room.
+7. **Capture experiment** (done), half a day at most. In a throwaway test, give a heavy ship a fast hyperbolic approach to a few generated stars, and see whether the existing burns can capture it. Write what was learned into sprint 18's entry in the sprint list. It decides whether that sprint needs more room.
 
 ## Tests
 
