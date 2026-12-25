@@ -1,6 +1,6 @@
 /**
  * The generated scenario (S13-26 in planning/sprint-13.md): a system from `generateSystem`, with
- * one ship, a stand-in for the mothership, in a low circular orbit around a planet, and the
+ * one ship, a stand-in for the mothership, in a circular orbit around a planet, and the
  * default impact alarm. Sprint 18 replaces the stand-in with the real mothership and its arrival.
  */
 
@@ -24,12 +24,18 @@ const STAND_IN_MARGIN = 200;
 const STAND_IN_MARGIN_RADII = 0.05;
 /** The orbit's radius stays below this fraction of the planet's sphere of influence. */
 export const STAND_IN_MAX_SOI_FRACTION = 0.25;
+/**
+ * Around a gas or ice giant, the stand-in orbits at this fraction of the sphere of influence, if
+ * that is above the low orbit (S13-34): leaving a giant's low orbit costs 18–50 km/s.
+ */
+export const STAND_IN_GIANT_SOI_FRACTION = 0.1;
 
 const totalMass = (p: PlanetFacts) => Object.values(p.mass).reduce((s, m) => s + m, 0);
 
 /**
- * The stand-in's orbit radius about a planet, km: above the atmosphere by 200 km or 5% of the
- * radius, whichever is more.
+ * A low orbit's radius about a planet, km: above the atmosphere by 200 km or 5% of the radius,
+ * whichever is more. The stand-in's orbit about a rocky or icy planet, and the spawn form's
+ * default height with no Earth.
  */
 export function standInRadius(sys: BodySystem, planetId: BodyId): number {
   const body = getBody(sys, planetId);
@@ -37,7 +43,27 @@ export function standInRadius(sys: BodySystem, planetId: BodyId): number {
   return top + Math.max(STAND_IN_MARGIN, STAND_IN_MARGIN_RADII * body.radius);
 }
 
-/** The stand-in's orbit radius over the planet's sphere of influence. */
+/** Whether the generator made the planet a gas or ice giant. */
+export function isGiant(summary: SystemSummary, planetId: BodyId): boolean {
+  const kind = summary.planets.find((p) => p.id === planetId)?.kind;
+  return kind === 'gas-giant' || kind === 'ice-giant';
+}
+
+/**
+ * The stand-in's orbit radius about its planet, km (S13-34): the low orbit, but around a giant a
+ * tenth of its sphere of influence if that is higher, so a transfer to a neighbour and a capture
+ * there fit the stand-in's Δv. For a giant the SOI is smaller than the Hill sphere, so this is
+ * under a tenth of it, well inside the half where a prograde orbit stays bound. A hot giant's SOI
+ * is so small that its low orbit is higher.
+ */
+export function standInOrbitRadius(sys: BodySystem, summary: SystemSummary, planetId: BodyId) {
+  const low = standInRadius(sys, planetId);
+  const soi = getBody(sys, planetId).soiRadius;
+  if (!soi || !isGiant(summary, planetId)) return low;
+  return Math.max(low, STAND_IN_GIANT_SOI_FRACTION * soi);
+}
+
+/** A low orbit's radius over the planet's sphere of influence. */
 export function standInSoiFraction(sys: BodySystem, planetId: BodyId): number {
   const soi = getBody(sys, planetId).soiRadius;
   return soi ? standInRadius(sys, planetId) / soi : Infinity;
@@ -68,17 +94,21 @@ export function standInPlanet(sys: BodySystem, summary: SystemSummary): BodyId {
 }
 
 /**
- * The stand-in's circular orbit at t = 0, in the map plane (the disk's, near every planet's
- * orbit), so a transfer to another planet leaves in plane; a planet's equator can be tilted far
- * from it, which made ejections cost more than the stand-in carries (S13-32).
+ * The stand-in's circular orbit at t = 0, at `standInOrbitRadius`, in the map plane (the disk's,
+ * near every planet's orbit), so a transfer to another planet leaves in plane; a planet's equator
+ * can be tilted far from it, which made ejections cost more than the stand-in carries (S13-32).
  */
-export function standInOrbit(sys: BodySystem, planetId: BodyId): OrbitState {
+export function standInOrbit(
+  sys: BodySystem,
+  summary: SystemSummary,
+  planetId: BodyId,
+): OrbitState {
   const body = getBody(sys, planetId);
   return orbitFromInput(
     sys,
     {
       parentId: planetId,
-      periapsisAltitude: standInRadius(sys, planetId) - body.radius,
+      periapsisAltitude: standInOrbitRadius(sys, summary, planetId) - body.radius,
       e: 0,
       i: 0,
       lan: 0,
@@ -100,7 +130,7 @@ export function createGeneratedWorld(seed: string, epochJd: number, impactLead: 
   const design = registry.design(STAND_IN_DESIGN);
   if (!design) throw new Error(`Unknown design: ${STAND_IN_DESIGN}`);
   const seq = world.nextShipSeq;
-  const orbit = standInOrbit(system, standInPlanet(system, summary));
+  const orbit = standInOrbit(system, summary, standInPlanet(system, summary));
   addShip(world, createShip(`ship-${seq}`, seq, STAND_IN_NAME, design, orbit));
   addAlarm(world, {
     scope: { kind: 'global' },

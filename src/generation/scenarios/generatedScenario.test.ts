@@ -4,12 +4,15 @@ import { shipStats } from '../../model/sim/ship';
 import { getBody } from '../../model/system/body';
 import { generateSystem } from '../systems/generate';
 import {
+  isGiant,
   STAND_IN_DESIGN,
+  STAND_IN_GIANT_SOI_FRACTION,
   STAND_IN_MAX_SOI_FRACTION,
   STAND_IN_MIN_ROCKY_MASS,
   STAND_IN_NAME,
   standInOrbit,
   standInPlanet,
+  standInRadius,
 } from './generatedScenario';
 import {
   createScenario,
@@ -56,6 +59,7 @@ describe('the generated scenario (S13-26)', () => {
 
   it(`over ${SEEDS} seeds, the stand-in has a planet, clears it and stays well inside its SOI`, () => {
     let rocky = 0;
+    let wide = 0;
     for (let k = 0; k < SEEDS; k++) {
       const { system, summary } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
       const id = standInPlanet(system, summary);
@@ -63,7 +67,7 @@ describe('the generated scenario (S13-26)', () => {
       expect(planet.class, `seed ${k}`).toBe('planet');
       const facts = summary.planets.find((p) => p.id === id)!;
       if (facts.kind === 'rocky' && mass(facts.mass) >= STAND_IN_MIN_ROCKY_MASS) rocky++;
-      const orbit = standInOrbit(system, id);
+      const orbit = standInOrbit(system, summary, id);
       expect(orbit.parentId).toBe(id);
       const r = Math.hypot(orbit.r.x, orbit.r.y, orbit.r.z);
       const el = elementsFromState(planet.mu, orbit);
@@ -74,8 +78,16 @@ describe('the generated scenario (S13-26)', () => {
       expect(r / planet.soiRadius!, `seed ${k}: inside the SOI`).toBeLessThanOrEqual(
         STAND_IN_MAX_SOI_FRACTION,
       );
+      // S13-34: a giant's stand-in orbits at a tenth of its SOI, unless the low orbit is higher.
+      const low = standInRadius(system, id);
+      const expected = isGiant(summary, id)
+        ? Math.max(low, STAND_IN_GIANT_SOI_FRACTION * planet.soiRadius!)
+        : low;
+      expect(r / expected, `seed ${k}: orbit radius`).toBeCloseTo(1, 9);
+      if (r > 2 * low) wide++;
     }
-    // Most systems have a rocky planet to start at.
+    // Most systems have a rocky planet to start at; a few start far out around a giant.
     expect(rocky / SEEDS).toBeGreaterThan(0.6);
+    expect(wide).toBeGreaterThan(SEEDS / 50);
   });
 });

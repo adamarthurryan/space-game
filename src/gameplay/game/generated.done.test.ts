@@ -1,9 +1,10 @@
 /**
  * Sprint 13's "done when" 4 (planning/sprint-13.md): in a generated system, the stand-in
- * mothership plans and flies a transfer from its planet to another, around a Sun-like star and
- * in a red dwarf's tight chain. The porkchop's cheapest cell, with capture, flown through, ends
- * in a low, nearly circular orbit of the target, with propellant left (S13-33: seed 5 spends
- * about 13 of the stand-in's 20.5 km/s, seed 42 about 9).
+ * mothership plans and flies a transfer from its planet to another, around a Sun-like star, in
+ * a red dwarf's tight chain, and from a gas giant's wide orbit. The porkchop's cheapest cell, with
+ * capture, flown through, ends in a low, nearly circular orbit of the target, with propellant left
+ * (S13-33: seed 5 spends about 13 of the stand-in's 20.5 km/s, seed 42 about 9; S13-34: seed 85
+ * about 13).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -34,21 +35,31 @@ function flyPlan(w: World, id: string) {
 /**
  * Seed 5: a G star with gas giants, the stand-in on its innermost planet. Seed 42: a 0.33 M☉ red
  * dwarf with eleven planets inside 14 AU, the stand-in on one at 0.09 AU, the next at 0.14 AU.
+ * Seed 85: a G star with only giants, the stand-in at a tenth of the SOI of the one at 4.4 AU
+ * (S13-34), flying in to the one at 1.3 AU (the next out, at 16 AU, arrives past the 10-year
+ * prediction).
  */
 const CASES = [
-  { seed: '5', star: 'G' },
-  { seed: '42', star: 'M' },
+  { seed: '5', star: 'G', step: 1 },
+  { seed: '42', star: 'M', step: 1 },
+  { seed: '85', star: 'G', step: -1, wide: true },
 ];
 
 describe('a transfer in a generated system (S13 done when 4)', () => {
-  for (const { seed, star } of CASES) {
-    it(`seed ${seed} (${star}): the stand-in flies to the next planet out and is captured`, () => {
+  for (const { seed, star, step, wide } of CASES) {
+    const which = step > 0 ? 'next planet out' : 'next planet in';
+    it(`seed ${seed} (${star}): the stand-in flies to the ${which} and is captured`, () => {
       const w = createScenario(generatedParams(seed));
       expect(getBody(w.system, w.system.rootId).star?.type).toBe(star);
       const id = Object.keys(w.ships)[0]!;
       const home = w.ships[id]!.orbit.parentId;
+      if (wide) {
+        const o = w.ships[id]!.orbit;
+        const soi = getBody(w.system, home).soiRadius!;
+        expect(Math.hypot(o.r.x, o.r.y, o.r.z) / soi).toBeCloseTo(0.1, 6); // S13-34
+      }
       const planets = getBody(w.system, w.system.rootId).childIds;
-      const target = planets[planets.indexOf(home) + 1]!;
+      const target = planets[planets.indexOf(home) + step]!;
       setTarget(w, id, { kind: 'body', id: target });
       // The porkchop's opening grid, and its cheapest cell, as the planner shows it (S8-16).
       const p = defaultPorkchopParams(w, id);

@@ -153,3 +153,4 @@ This is the single place for unresolved questions and settled decisions, for all
 | 625 | Generation | Kinds of star | Single stars only, of types M, K, G and the cooler F. An even mix (about 30, 35, 25 and 10%), not the realistic one, in which about three quarters are M. |
 | 626 | Generation | Giant planets | Boosted: about half of systems have at least one gas giant, against roughly 5 to 15% with a cold one in reality. They bring moons, gravity assists and capture options. |
 | 627 | Generation | Names | The star gets an invented name, and its planets are numbered outward from it (Tavira I, Tavira II). |
+| 628 | Propulsion | Nuclear engine early (S13-33) | Approved by the user: sprint 13's stand-in mothership flies milestone 4's gas-core nuclear engine (`Engine.kind` `'ntr-gas'`, a `hydrogen` resource), so a transfer and capture between neighbouring planets fit. Only that design uses it; the player's own engines keep their milestones. |
