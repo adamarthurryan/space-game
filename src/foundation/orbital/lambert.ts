@@ -1,5 +1,5 @@
 /**
- * Lambert's problem (decisions S8-2 and S8-3 in planning/sprint-8.md): the conic arcs from r1
+ * Lambert's problem (decisions S8-2 and S8-3 in planning/archive/sprint-8.md): the conic arcs from r1
  * to r2 in a given time of flight about μ, by Izzo's algorithm ("Revisiting Lambert's problem",
  * 2015): Householder iterations on x for the non-dimensional time-of-flight equation, with a
  * left and a right branch for each M ≥ 1 above that M's minimum time of flight (found by

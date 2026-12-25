@@ -1,6 +1,6 @@
 """Fetches the asteroid sample from JPL's Small-Body Database and writes
-src/generation/scenarios/data/asteroids.ts: the 30 of sprint 8 (decision S8-20 in planning/sprint-8.md), then the
-470 more of sprint 10 (S10-16 in planning/sprint-10.md) chosen with the SBDB query API: the 300
+src/generation/scenarios/data/asteroids.ts: the 30 of sprint 8 (decision S8-20 in planning/archive/sprint-8.md), then the
+470 more of sprint 10 (S10-16 in planning/archive/sprint-10.md) chosen with the SBDB query API: the 300
 largest numbered main-belt asteroids by diameter, the 150 brightest numbered near-Earth asteroids
 (lowest H) and the 20 largest Jupiter trojans, without the 30 or each other.
 
@@ -184,8 +184,8 @@ def main(out_path, captured, sample_only=False, refetch_sample=False):
         f.write('];\n')
 
 HEADER = """/**
- * The asteroid sample (decisions S8-20 in planning/sprint-8.md and S10-16 in
- * planning/sprint-10.md), transcribed verbatim from JPL's
+ * The asteroid sample (decisions S8-20 in planning/archive/sprint-8.md and S10-16 in
+ * planning/archive/sprint-10.md), transcribed verbatim from JPL's
  * Small-Body Database (https://ssd-api.jpl.nasa.gov/sbdb.api) by `fetch_sbdb.py`: heliocentric
  * ecliptic J2000 osculating elements at their epoch (JD, TDB) — a (AU), e, i, Ω, ω, M (deg) and
  * n (deg/d) — and GM (km³/s²) and diameter (km) where SBDB gives them, and the absolute

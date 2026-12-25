@@ -133,7 +133,7 @@ export async function smoke(name, run) {
 
 /**
  * Stops (true) or restarts (false) the clock stage through the debug handle, without the game
- * menu (S10-1 in planning/sprint-10.md): the smoke tests' stand-in for the old pause. 'on-drop'
+ * menu (S10-1 in planning/archive/sprint-10.md): the smoke tests' stand-in for the old pause. 'on-drop'
  * freezes it at the next drop to ×1.
  */
 export const freeze = (page, on) => page.evaluate((o) => window.__spaceGame.freeze(o), on);

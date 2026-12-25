@@ -1,5 +1,5 @@
 /**
- * The map renderer (decision S3-1 in planning/sprint-3.md): plain three.js. It owns the
+ * The map renderer (decision S3-1 in planning/archive/sprint-3.md): plain three.js. It owns the
  * `WebGLRenderer`, the scene and camera, a `ResizeObserver` on its container, the map input
  * listeners on the canvas, and the `requestAnimationFrame` loop, which runs the frame stages in
  * the order of `STAGES` (S3-2) and then renders. It is the only place in `render/` that reads the
@@ -238,7 +238,7 @@ export class MapRenderer {
   private visibilityKey: unknown[] = [];
 
   /**
-   * What the Filters panel hides (S6-28 in planning/sprint-6.md), into `frame.bodyHidden` and
+   * What the Filters panel hides (S6-28 in planning/archive/sprint-6.md), into `frame.bodyHidden` and
    * `frame.shipHidden`, recomputed when the world, the filters, the focus, the selection or the
    * active ship change.
    */

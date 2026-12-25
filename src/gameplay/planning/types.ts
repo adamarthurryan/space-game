@@ -1,5 +1,5 @@
 /**
- * The planning tools' shared types (decisions S7-11 and S7-17 in planning/sprint-7.md). A tool
+ * The planning tools' shared types (decisions S7-11 and S7-17 in planning/archive/sprint-7.md). A tool
  * is a pure function `(world, shipId, params) → ToolResult`; its nodes have no IDs, which
  * `game/actions.ts` assigns when it adds them.
  */
@@ -57,7 +57,7 @@ export type ToolParams =
       capture: boolean;
       periapsis: number;
     }
-  /** The rendezvous tools (S9-16 to S9-19 in planning/sprint-9.md). */
+  /** The rendezvous tools (S9-16 to S9-19 in planning/archive/sprint-9.md). */
   | { tool: 'match-velocity'; approach: 'next' | 'closest'; lead: number }
   | { tool: 'fine-tune'; approach: 'next' | 'closest'; distance: number; when: When }
   | {
@@ -83,7 +83,7 @@ export interface ToolInfo {
   warnings: string[];
 }
 
-/** What the tool panel shows of each proposed node's burn (S11-22 in planning/sprint-11.md). */
+/** What the tool panel shows of each proposed node's burn (S11-22 in planning/archive/sprint-11.md). */
 export interface PlannedBurn {
   tStart: number;
   tEnd: number;

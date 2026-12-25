@@ -217,7 +217,7 @@ describe('armed docking (S9-6, S9-7, test 15)', () => {
   });
 });
 
-describe('a running rendezvous (S12-28 in planning/sprint-12.md)', () => {
+describe('a running rendezvous (S12-28 in planning/archive/sprint-12.md)', () => {
   it('is listed by runningRendezvous until its end, and not among the upcoming events', () => {
     const w = pairWorld(false);
     const r = pairOf(w, { kind: 'ship', id: 'ship-1' }, { kind: 'ship', id: 'ship-2' })!

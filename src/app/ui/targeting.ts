@@ -1,6 +1,6 @@
 /**
  * Setting the active ship's target from the UI (decisions S7-3 and S7-4 in
- * planning/sprint-7.md): context menus, the inspectors' buttons and the T key share these rules.
+ * planning/archive/sprint-7.md): context menus, the inspectors' buttons and the T key share these rules.
  */
 
 import { sameTarget, type TargetRef } from '../../model/sim/target';

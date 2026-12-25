@@ -173,7 +173,7 @@ describe('D docks (S9-21)', () => {
   });
 });
 
-describe('the sprint 10 keys (S10-25 in planning/sprint-10.md, test 20)', () => {
+describe('the sprint 10 keys (S10-25 in planning/archive/sprint-10.md, test 20)', () => {
   afterEach(() => setGhostSource(null));
   const view = () => useView.getState();
   const world = () => useWorld.getState().world;

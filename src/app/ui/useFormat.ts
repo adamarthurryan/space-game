@@ -1,5 +1,5 @@
 /**
- * The formatters and parsers bound to the unit settings (S10-23 in planning/sprint-10.md). A
+ * The formatters and parsers bound to the unit settings (S10-23 in planning/archive/sprint-10.md). A
  * component that shows a distance, a speed, a Δv or a ship mass calls `useFormat()`, and
  * re-renders when a unit setting changes. The bound parsers take the field's shown text as
  * their second argument, as `QuantityField` passes it, so a bare number is read in the unit

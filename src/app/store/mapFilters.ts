@@ -1,6 +1,6 @@
 /**
  * The Filters panel's state and its one visibility rule (decisions S6-26 and S6-28 in
- * planning/sprint-6.md), shared by the map and the lists. Pure.
+ * planning/archive/sprint-6.md), shared by the map and the lists. Pure.
  */
 
 import type { BodyClass, BodyId } from '../../model/system/body';
@@ -125,7 +125,7 @@ export function visibleSet(world: World, f: MapFilters, keep: Keep): VisibleSet 
   keepRef(keep.selected);
   if (keep.activeShipId && world.ships[keep.activeShipId]) {
     keepRef({ kind: 'ship', id: keep.activeShipId });
-    // The active ship's target is always visible too (S7-7 in planning/sprint-7.md).
+    // The active ship's target is always visible too (S7-7 in planning/archive/sprint-7.md).
     keepRef(world.ships[keep.activeShipId]!.target);
   }
   return { bodies, ships };

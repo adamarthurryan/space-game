@@ -1,5 +1,5 @@
 /**
- * Sprint 8's transfer tools on the real system (planning/sprint-8.md, test 31): Intercept at time
+ * Sprint 8's transfer tools on the real system (planning/archive/sprint-8.md, test 31): Intercept at time
  * to the Moon, Bi-elliptic to GEO and Return from moon, applied and flown through, end where the
  * tool said; and their nodes edit, snap and delete like hand-placed ones.
  */

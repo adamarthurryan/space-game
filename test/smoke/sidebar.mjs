@@ -1,5 +1,5 @@
 // Headless-browser checks of the right sidebar's tabs (sprint 12, F-009: S12-1 to S12-6 in
-// planning/sprint-12.md): selecting a body keeps the ★ tab's Plan one click away, V toggles the
+// planning/archive/sprint-12.md): selecting a body keeps the ★ tab's Plan one click away, V toggles the
 // tabs, the active ship in the Selection tab points to the ★ tab, N from the Selection tab
 // switches to ★ with Add node ▾ open, and Inspect and a double-click in the System tab switch to
 // Selection; and (F-010: S12-7, S12-8) the section titles of a long ship inspector staying on

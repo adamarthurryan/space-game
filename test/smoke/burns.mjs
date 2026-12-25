@@ -1,4 +1,4 @@
-// Headless-browser checks of finite burns: sprint 11's smoke test (planning/sprint-11.md,
+// Headless-browser checks of finite burns: sprint 11's smoke test (planning/archive/sprint-11.md,
 // test 27, "test/smoke/burns.mjs").
 //
 //   npm run smoke

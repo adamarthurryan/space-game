@@ -1,5 +1,5 @@
 /**
- * Saved games in the store (S10-13 to S10-15 in planning/sprint-10.md, test 10), over the memory
+ * Saved games in the store (S10-13 to S10-15 in planning/archive/sprint-10.md, test 10), over the memory
  * backend: save and the list, save as and the current slot, Ctrl+S with no slot, load (the world,
  * the menu and the view hint), refusals, the autosave, delete, export and import, and backend
  * failures as results.

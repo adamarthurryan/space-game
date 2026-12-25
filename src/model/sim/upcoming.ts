@@ -1,6 +1,6 @@
 /**
- * A ship's upcoming events, from its trajectory (decision S5-2 in planning/sprint-5.md) and its
- * proximity results (S9-24 in planning/sprint-9.md), and where a warp-to for one of them stops
+ * A ship's upcoming events, from its trajectory (decision S5-2 in planning/archive/sprint-5.md) and its
+ * proximity results (S9-24 in planning/archive/sprint-9.md), and where a warp-to for one of them stops
  * (S5-4, S5-5).
  */
 
@@ -21,7 +21,7 @@ import { assertNever, type Segment, type SegmentEnd, type ThrustSegment } from '
 import type { World } from './world';
 
 /**
- * Segment ends and burns (a node's burn start and end, S11-24 in planning/sprint-11.md); and from
+ * Segment ends and burns (a node's burn start and end, S11-24 in planning/archive/sprint-11.md); and from
  * proximity (S9-24): the target's next closest approach, each rendezvous start of the ship's
  * stack's target pairs (with its target, or with a ship targeting it, S10-30), and an armed
  * docking.
@@ -287,7 +287,7 @@ export function alarmEventLabel(sys: BodySystem, e: UpcomingEvent): string {
 }
 
 /**
- * The ship's rendezvous running now (S12-28 in planning/sprint-12.md): started and not yet ended,
+ * The ship's rendezvous running now (S12-28 in planning/archive/sprint-12.md): started and not yet ended,
  * for the timeline strip's bar, which stays until the end. Not part of `upcomingEvents`: a running
  * rendezvous's start depends on when the search ran (a reload finds it from the reload's time),
  * and a reloaded game must have the same upcoming events, alarms and next event. Its t is that

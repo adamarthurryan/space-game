@@ -19,7 +19,7 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
     () =>
       Object.values(world.ships)
         // Stack members have no label of their own: the root's reads "Kestrel +2" (S9-23 in
-        // planning/sprint-9.md).
+        // planning/archive/sprint-9.md).
         .filter((s) => isAlive(s) && s.dockedTo === null)
         .map((s) => ({ id: s.id, name: stackLabel(world, s.id), color: shipColor(world, s) })),
     // The world is mutated in place; `version` says when its ships may have changed.

@@ -1,5 +1,5 @@
 /**
- * The player's settings (S10-22 in planning/sprint-10.md): a zustand store persisted to
+ * The player's settings (S10-22 in planning/archive/sprint-10.md): a zustand store persisted to
  * localStorage under `space-game.settings`, apart from saved games. It holds the units and which
  * of the inspector's sections are open (S10-27).
  *

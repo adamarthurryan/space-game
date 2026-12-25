@@ -1,5 +1,5 @@
 /**
- * Match planes with target (decision S7-18 in planning/sprint-7.md): at the next AN or DN of the
+ * Match planes with target (decision S7-18 in planning/archive/sprint-7.md): at the next AN or DN of the
  * ship's path against the target's orbit plane, the velocity is rotated about r̂ into that plane.
  */
 

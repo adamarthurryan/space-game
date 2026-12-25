@@ -68,7 +68,7 @@ export function propagateInto(
   return out;
 }
 
-// ---- A stepping propagator (S10-20 in planning/sprint-10.md) --------------------------------
+// ---- A stepping propagator (S10-20 in planning/archive/sprint-10.md) --------------------------------
 
 /** Newton iterations before the stepping propagator falls back to `propagateInto`. */
 const STEPPER_MAX_NEWTON = 12;

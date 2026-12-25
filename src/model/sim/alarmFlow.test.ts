@@ -1,5 +1,5 @@
 /**
- * The sprint 6 "done when" (planning/sprint-6.md), on the synthetic system: a fleet alarm covers a
+ * The sprint 6 "done when" (planning/archive/sprint-6.md), on the synthetic system: a fleet alarm covers a
  * ship added later, a node alarm survives the node being edited, and a once alarm on an SOI entry
  * follows the entry after an earlier node is added.
  */

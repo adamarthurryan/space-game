@@ -1,5 +1,5 @@
 /**
- * The labels stage (decision S2-15 in planning/sprint-2.md): candidates from the projection,
+ * The labels stage (decision S2-15 in planning/archive/sprint-2.md): candidates from the projection,
  * greedy placement, and writing the DOM spans. The spans are positioned through the registry
  * every frame, without React re-rendering.
  */
@@ -47,7 +47,7 @@ export interface LabelRegistry {
   /** Pooled "+N" spans, and the measured width of each text. */
   moreSpans: HTMLElement[];
   moreWidths: Map<string, number>;
-  /** The target reticle (S7-7 in planning/sprint-7.md), registered by the overlay. */
+  /** The target reticle (S7-7 in planning/archive/sprint-7.md), registered by the overlay. */
   reticle: HTMLElement | null;
 }
 
@@ -113,7 +113,7 @@ interface LabelView {
 }
 
 /**
- * Whether a label may be drawn (S6-26 in planning/sprint-6.md): always, unless Labels is off,
+ * Whether a label may be drawn (S6-26 in planning/archive/sprint-6.md): always, unless Labels is off,
  * when only the focus's, the selection's (a node's ship's) and the hovered object's are.
  */
 function labelKept(view: LabelView, ref: MapObjectRef): boolean {
@@ -224,7 +224,7 @@ const overlaps = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
- * The merged labels (S5b-16 in planning/sprint-5b.md): a ship whose label would overlap its
+ * The merged labels (S5b-16 in planning/archive/sprint-5b.md): a ship whose label would overlap its
  * parent's label joins it, and so does a flashing ship (S5b-11), even when it is merged into
  * its parent on screen. Only parents whose own label is shown take ships in.
  */
@@ -417,7 +417,7 @@ export function placeLabels(
   }
 }
 
-/** A stack root's label: its name, and "+N" for its members (S9-23 in planning/sprint-9.md). */
+/** A stack root's label: its name, and "+N" for its members (S9-23 in planning/archive/sprint-9.md). */
 export function stackLabel(world: World, rootId: ShipId): string {
   const n = stackMembers(world, rootId).length - 1;
   const name = world.ships[rootId]?.name ?? rootId;

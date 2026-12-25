@@ -2,8 +2,8 @@ import type { Ship } from '../../model/sim/ship';
 import type { World } from '../../model/sim/world';
 
 /**
- * How ships are drawn (decisions S3-18 and S3-20 in planning/sprint-3.md): a ship takes its
- * fleet's colour, and a ship in no fleet the player colour (S8b-11 in planning/sprint-8b.md).
+ * How ships are drawn (decisions S3-18 and S3-20 in planning/archive/sprint-3.md): a ship takes its
+ * fleet's colour, and a ship in no fleet the player colour (S8b-11 in planning/archive/sprint-8b.md).
  */
 
 /** Vivid colours, unlike the bodies' muted ones: one per fleet, by `fleet.seq` (S8b-11). */
@@ -24,7 +24,7 @@ export const PLAYER_SHIP_COLOR = '#00b8ff';
 export const OTHER_SHIP_COLOR = '#8a9099';
 
 /**
- * The warning colour (S10-26 in planning/sprint-10.md): a predicted impact's ✕ on the map, and
+ * The warning colour (S10-26 in planning/archive/sprint-10.md): a predicted impact's ✕ on the map, and
  * ⚠ in the interface (`--color-warning` in ui/theme.css, checked by ui/theme.test.ts).
  */
 export const WARNING_COLOR = '#f0b43c';

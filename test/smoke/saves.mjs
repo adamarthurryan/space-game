@@ -1,4 +1,4 @@
-// Headless-browser checks of saved games: test 11 of sprint 10 (planning/sprint-10.md, S10-13 to
+// Headless-browser checks of saved games: test 11 of sprint 10 (planning/archive/sprint-10.md, S10-13 to
 // S10-15) in a real browser with real IndexedDB.
 //
 //   npm run smoke

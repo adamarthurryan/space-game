@@ -11,7 +11,7 @@ import { InspectorTabs } from './InspectorTabs';
 import { useStickySections } from './useStickySections';
 
 /**
- * The right sidebar (S12-1 in planning/sprint-12.md): two tabs, one shown at a time. The ★ tab
+ * The right sidebar (S12-1 in planning/archive/sprint-12.md): two tabs, one shown at a time. The ★ tab
  * has the active ship's controls (`ActiveShipPanel`); the Selection tab, the details of the
  * selection: a body, a ship (a selected node shows its ship, S5b-17), or a fleet (S6-10). The
  * active ship there has no Plan or Target, which are on the ★ tab (S12-3). It is the scroll pane

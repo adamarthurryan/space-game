@@ -11,7 +11,7 @@ import { TargetSection } from './TargetSection';
 import { useInspectorTime } from './useInspectorTime';
 
 /**
- * The ★ tab of the right sidebar (S12-2 in planning/sprint-12.md): the controls that need the
+ * The ★ tab of the right sidebar (S12-2 in planning/archive/sprint-12.md): the controls that need the
  * active ship, whatever is selected. A compact header (name, status, Focus, the Δv left), then
  * Plan (the node list, the node editor, Plan ▾ and the tool panel), Burn while one runs (unless
  * its node is selected, whose editor shows it), and

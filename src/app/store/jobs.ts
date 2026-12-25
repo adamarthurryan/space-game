@@ -1,5 +1,5 @@
 /**
- * The job runner (decision S8-19 in planning/sprint-8.md): `runJob(name, args, opts)` sends a
+ * The job runner (decision S8-19 in planning/archive/sprint-8.md): `runJob(name, args, opts)` sends a
  * named job to the worker (`jobWorker.ts`) and resolves with the merged result, reporting
  * progress per chunk. One worker, created lazily; jobs run one at a time, queued. A signal's abort
  * cancels the job between chunks and rejects with an `AbortError`. Where `Worker` is undefined
@@ -139,5 +139,5 @@ const runner = createJobRunner(JOBS, () =>
 export const runJob = runner.runJob;
 /** The names of the running and queued jobs (the debug handle's `jobs()`). */
 export const runningJobs = runner.jobs;
-/** Cancels every job: a load or a new game replaced the world (S10-9 in planning/sprint-10.md). */
+/** Cancels every job: a load or a new game replaced the world (S10-9 in planning/archive/sprint-10.md). */
 export const abortAllJobs = runner.abortAll;

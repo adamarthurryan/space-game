@@ -1,5 +1,5 @@
 /**
- * The porkchop job's state (decision S8-18 in planning/sprint-8.md). The grid is not part of the
+ * The porkchop job's state (decision S8-18 in planning/archive/sprint-8.md). The grid is not part of the
  * draft: `requestPorkchop` builds the spec from the world and the panel's params, and starts the
  * job when the spec's inputs changed (never when only the pick or the clock moved), cancelling
  * the one before; `cancelPorkchop` stops it when the tool closes.
@@ -111,7 +111,7 @@ export function cancelPorkchop(): void {
   usePorkchop.setState({ state: null });
 }
 
-// A load or a new game cancels the grid and every running job (S10-9 in planning/sprint-10.md).
+// A load or a new game cancels the grid and every running job (S10-9 in planning/archive/sprint-10.md).
 onWorldReplaced(() => {
   cancelPorkchop();
   abortAllJobs();

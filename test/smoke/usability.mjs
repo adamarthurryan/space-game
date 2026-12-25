@@ -1,5 +1,5 @@
 // Headless-browser checks of the interface review: the acceptance criteria of sprint 5b
-// (planning/sprint-5b.md, "test/smoke/usability.mjs").
+// (planning/archive/sprint-5b.md, "test/smoke/usability.mjs").
 //
 //   npm run smoke
 //
@@ -398,7 +398,7 @@ async function run(page, check) {
   // 14. Units (S10-22, S10-23): the Settings page's Distance control changes an inspector
   // readout and the map's Pe/Ap texts, and Auto brings them back.
   await freeze(page, true);
-  // The orbit is in the Selection tab (S12-3 in planning/sprint-12.md).
+  // The orbit is in the Selection tab (S12-3 in planning/archive/sprint-12.md).
   await store(
     page,
     (g, sid) => {

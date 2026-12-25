@@ -1,7 +1,7 @@
 /**
- * Cycling the active ship (decision S6-8 in planning/sprint-6.md): the Fleets tab's order
+ * Cycling the active ship (decision S6-8 in planning/archive/sprint-6.md): the Fleets tab's order
  * (fleets by seq, Unassigned last, ships by seq), over ships that aren't destroyed (a docked
- * member or an anchored root can be active, S9-22 in planning/sprint-9.md), wrapping. Pure.
+ * member or an anchored root can be active, S9-22 in planning/archive/sprint-9.md), wrapping. Pure.
  */
 
 import { fleetShips, groupOrder } from '../../../model/sim/fleet';

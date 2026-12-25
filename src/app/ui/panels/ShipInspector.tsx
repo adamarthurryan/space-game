@@ -22,8 +22,8 @@ import { eventLabelIn, shipDetails } from './shipDetails';
 import { ACTIVE_POINTER_TEXT } from './inspectorTabs';
 
 /**
- * The selected ship, or the ship of the selected node (S6-9 in planning/sprint-6.md), as an
- * accordion (S10-27 in planning/sprint-10.md). The header stays open: name, design and status,
+ * The selected ship, or the ship of the selected node (S6-9 in planning/archive/sprint-6.md), as an
+ * accordion (S10-27 in planning/archive/sprint-10.md). The header stays open: name, design and status,
  * Fly / ★, Focus, Target, Dock with, and the fleet. Then the sections: Plan (the plan, the node
  * editor inline, S5b-17, Plan ▾ and the tool panel), Target, Stack (stack members only), Orbit
  * (the orbit and the upcoming events), Alarms, and Details (modules, mass and propellant,
@@ -36,7 +36,7 @@ export function ShipInspector({
 }: {
   id: string;
   /**
-   * The active ship in the Selection tab (S12-3 in planning/sprint-12.md): no Plan or Target,
+   * The active ship in the Selection tab (S12-3 in planning/archive/sprint-12.md): no Plan or Target,
    * which are on the ★ tab, and a line that switches to it.
    */
   omitActiveSections?: boolean;

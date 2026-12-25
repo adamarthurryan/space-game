@@ -1,5 +1,5 @@
 /**
- * Trajectory geometry (decisions S3-16 and S3-17 in planning/sprint-3.md). Pure: no three.js.
+ * Trajectory geometry (decisions S3-16 and S3-17 in planning/archive/sprint-3.md). Pure: no three.js.
  *
  * A segment is sampled in anomaly, not time: E for ellipses, H for hyperbolas, D = tan(ν/2) for
  * parabolas, so points are dense at periapsis. Each point stores its time from Kepler's
@@ -442,7 +442,7 @@ export function currentOrbitRestWindow(
 }
 
 /**
- * The window of a segment's elapsed piece in a preview (S5-16 in planning/sprint-5.md): the part
+ * The window of a segment's elapsed piece in a preview (S5-16 in planning/archive/sprint-5.md): the part
  * flown between now and the preview time t, at most the last revolution of an ellipse before t.
  * Null outside a preview, or if the segment isn't flown in that interval.
  */

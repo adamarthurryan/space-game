@@ -6,11 +6,11 @@ import { FullscreenButton } from './FullscreenButton';
 import styles from './TopBar.module.css';
 
 /**
- * ≡, which opens the game menu (S10-5 in planning/sprint-10.md), the title, the
+ * ≡, which opens the game menu (S10-5 in planning/archive/sprint-10.md), the title, the
  * alarm list (⏰ n, S6-22), the count of ships in trouble (⚠ n, S6-24), the panel toggles, and
  * full screen (⛶, S12-29).
  * The phase, reserves and stockpile summary from the interface.md mock-up are hidden until they
- * are built (S5b-22 in planning/sprint-5b.md).
+ * are built (S5b-22 in planning/archive/sprint-5b.md).
  */
 export function TopBar() {
   const leftPanelOpen = useView((s) => s.leftPanelOpen);

@@ -1,5 +1,5 @@
 /**
- * The job worker's entry point (decision S8-19 in planning/sprint-8.md): it answers the runner's
+ * The job worker's entry point (decision S8-19 in planning/archive/sprint-8.md): it answers the runner's
  * messages with `createHandler` over the job table. Loaded by `jobs.ts` as a module worker.
  */
 

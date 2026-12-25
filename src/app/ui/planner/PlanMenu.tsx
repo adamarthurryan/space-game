@@ -11,7 +11,7 @@ import {
 } from './toolFields';
 
 /**
- * Plan ▾ (S7-21 in planning/sprint-7.md), in the active ship's Plan section: the planning tools,
+ * Plan ▾ (S7-21 in planning/archive/sprint-7.md), in the active ship's Plan section: the planning tools,
  * grouped. Tools that need a target are disabled without one, and Return from moon away from a
  * moon. Choosing a tool opens its panel
  * (S7-22); nothing else in the game opens or suggests one.

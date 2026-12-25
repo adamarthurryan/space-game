@@ -10,7 +10,7 @@ const LABELS: Record<DroppableEvent, string> = {
 };
 
 /**
- * "Drop to ×1 on ▾" (S4-7, S10-2 in planning/sprint-10.md): which events drop the warp to ×1 when
+ * "Drop to ×1 on ▾" (S4-7, S10-2 in planning/archive/sprint-10.md): which events drop the warp to ×1 when
  * they are handled, one by one or all together.
  */
 export function DropOnMenu() {

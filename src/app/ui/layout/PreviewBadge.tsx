@@ -5,7 +5,7 @@ import { formatCountdown, formatDate } from '../format';
 import styles from './PreviewBadge.module.css';
 
 /**
- * The preview's look (decision S5-12 in planning/sprint-5.md): an amber border around the map and
+ * The preview's look (decision S5-12 in planning/archive/sprint-5.md): an amber border around the map and
  * a badge with the preview's date, its time from now, and a Now (Esc) button.
  */
 export function PreviewBadge() {

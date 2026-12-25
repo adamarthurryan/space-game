@@ -7,7 +7,7 @@ import { frameOptions, frameTargetBody } from './frameOptions';
 import styles from './MapToolbar.module.css';
 
 /**
- * Frame ▾ (S5b-4 in planning/sprint-5b.md): the body trajectories are drawn relative to. It lists
+ * Frame ▾ (S5b-4 in planning/archive/sprint-5b.md): the body trajectories are drawn relative to. It lists
  * the focus body and its parents, the selected body, and the active ship's target body (S12-18,
  * marked ◎); choosing one sets a fixed frame. A frame
  * that follows the active ship reads "Frame: Moon (Kestrel)".

@@ -1,5 +1,5 @@
 /**
- * The node gizmo's pure parts (decision S4-14 in planning/sprint-4.md): the handles and their
+ * The node gizmo's pure parts (decision S4-14 in planning/archive/sprint-4.md): the handles and their
  * axes, the drag sensitivity, the screen-constant size and the screen axis of a handle.
  */
 
@@ -129,7 +129,7 @@ const p1: ScreenPoint = { x: 0, y: 0, depth: 0 };
 const pos = vec3(0, 0, 0);
 
 /**
- * How wide the conic a node sits on is on screen, px (S5b-15 in planning/sprint-5b.md): for an
+ * How wide the conic a node sits on is on screen, px (S5b-15 in planning/archive/sprint-5b.md): for an
  * ellipse, the larger of its projected major and minor axes (the major axis alone vanishes when
  * it points at the camera); for an open conic, the larger side of the screen box of its piece
  * from `from` to `to`. `toScene` maps a point relative to the conic's parent into the scene.
@@ -172,7 +172,7 @@ export function conicScreenSize(
 }
 
 /**
- * The path that sizes a node's gizmo (decision 181, S11-23 in planning/sprint-11.md): for an
+ * The path that sizes a node's gizmo (decision 181, S11-23 in planning/archive/sprint-11.md): for an
  * enabled node, the path after its burn, the first segment after the burn's last thrust segment
  * that isn't a zero-length conic (a late start of the next burn); the burn's own segment `at`
  * if the trajectory ends in the burn. For a disabled node, the segment it sits on.

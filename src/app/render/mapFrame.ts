@@ -1,5 +1,5 @@
 /**
- * Shared per-frame state of the map (decision S2-16 in planning/sprint-2.md).
+ * Shared per-frame state of the map (decision S2-16 in planning/archive/sprint-2.md).
  *
  * The frame stages run in the order of `STAGES` (stages.ts) and share one `MapFrame`: plain
  * arrays allocated once per body system, so no stage allocates per frame.
@@ -104,7 +104,7 @@ export interface MapFrame {
   /** The closest-approach markers and the target's ghost this frame (layers stage, S9-10). */
   approaches: ApproachPlacement[];
   /**
-   * 1 if the body is hidden by the Filters panel (S6-28 in planning/sprint-6.md): no sphere,
+   * 1 if the body is hidden by the Filters panel (S6-28 in planning/archive/sprint-6.md): no sphere,
    * marker, label, orbit line or SOI ring, and not picked. Set by the renderer on a change.
    */
   bodyHidden: Uint8Array;
@@ -229,7 +229,7 @@ export function frameWorldInto(frame: MapFrame, i: number, out: Vec3): Vec3 {
 
 /**
  * The ships that are drawn: stack roots that aren't destroyed (coasting or anchored; members are
- * drawn as their root, S9-23 in planning/sprint-9.md), placed at t (a trajectory that reaches t,
+ * drawn as their root, S9-23 in planning/archive/sprint-9.md), placed at t (a trajectory that reaches t,
  * S5-10), not hidden by the Filters panel (S6-28), in seq order.
  */
 function drawnShipIds(world: World, t: number, hidden: ReadonlySet<ShipId>): ShipId[] {

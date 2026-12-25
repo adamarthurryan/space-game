@@ -16,7 +16,7 @@ let ghostSource: (() => Ghost | null) | null = null;
 
 /**
  * The ghost node under the pointer on the map, if any (S4-12): where N adds a node (S10-25 in
- * planning/sprint-10.md). Null without a map, a ghost, or with the pointer off the map.
+ * planning/archive/sprint-10.md). Null without a map, a ghost, or with the pointer off the map.
  */
 export function ghostUnderPointer(): Ghost | null {
   return ghostSource?.() ?? null;
@@ -45,7 +45,7 @@ type Claim =
  * shows a ghost node, and a click there creates a node and selects it. A press on a gizmo handle
  * drags it; a press on one of the active ship's nodes drags it along its path (or selects it, if
  * it doesn't move), unless the node is behind a body's disc or its gizmo is hidden at small scale
- * (S5b-14, S5b-15 in planning/sprint-5b.md), when it can only be clicked. Those presses are claimed before the camera input sees them
+ * (S5b-14, S5b-15 in planning/archive/sprint-5b.md), when it can only be clicked. Those presses are claimed before the camera input sees them
  * (`stopImmediatePropagation`; these listeners are attached first). Any other press that moves
  * 4 px or more is a camera drag; a click on empty space changes nothing. Returns a function that
  * detaches the listeners.
@@ -263,8 +263,8 @@ export function attachPointerInput(
   };
 
   /**
-   * Right-click (S6-19 in planning/sprint-6.md): the ghost's menu (S12-19 in
-   * planning/sprint-12.md), else the context menu of the object under the pointer, or of an SOI
+   * Right-click (S6-19 in planning/archive/sprint-6.md): the ghost's menu (S12-19 in
+   * planning/archive/sprint-12.md), else the context menu of the object under the pointer, or of an SOI
    * or impact marker, or of the ship whose path is under it (S12-15).
    */
   const onContext = (e: MouseEvent) => {

@@ -1,4 +1,4 @@
-/** Helpers for the warp-to buttons (decisions S5-4 and S5-5 in planning/sprint-5.md). */
+/** Helpers for the warp-to buttons (decisions S5-4 and S5-5 in planning/archive/sprint-5.md). */
 
 import { WARP_STEPS } from '../../../model/sim/clock';
 import type { NodeId } from '../../../model/sim/maneuver';

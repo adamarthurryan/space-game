@@ -1,5 +1,5 @@
 /**
- * The "done when" of sprint 11 (planning/sprint-11.md): nodes executed as finite burns give the
+ * The "done when" of sprint 11 (planning/archive/sprint-11.md): nodes executed as finite burns give the
  * predicted orbit (test 19, the lunar flight moved from sprint 4's `lunarFlight.test.ts`), a
  * burn stopped mid-way leaves the propellant it used (test 21), and the planning tools' corrected
  * burns meet their goals on the Heavy Tanker (tests 18, 20).

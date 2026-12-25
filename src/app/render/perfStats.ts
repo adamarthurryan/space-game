@@ -1,5 +1,5 @@
 /**
- * Frame statistics (decision S10-18 in planning/sprint-10.md): ring buffers of the time each
+ * Frame statistics (decision S10-18 in planning/archive/sprint-10.md): ring buffers of the time each
  * frame stage took, and per-frame counters (events handled, trajectory recomputes, pair searches,
  * React commits…), over the last `frames` frames. `push` and `count` add to the current frame;
  * `endFrame` closes it. `summary` gives the median, p95 and max of each series over the frames

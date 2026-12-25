@@ -8,7 +8,7 @@ import { stackDetails } from './stackDetails';
 import { useFormat } from '../useFormat';
 
 /**
- * The ship inspector's Stack section (S9-22 in planning/sprint-9.md), for any member of a stack:
+ * The ship inspector's Stack section (S9-22 in planning/archive/sprint-9.md), for any member of a stack:
  * the root (★ if active) and its members nested in docking order (click selects), the total
  * mass, the stack's Δv and acceleration, "Anchored to Bennu", and Undock, for the active ship
  * only. Nothing for a ship that isn't in a stack. A collapsible section (S10-27), with the

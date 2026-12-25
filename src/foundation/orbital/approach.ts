@@ -1,6 +1,6 @@
 /**
  * Closest approach between two objects (decisions S9-3, S9-4 and S9-13 in
- * planning/sprint-9.md), over a callback that gives B's state relative to A in one frame local
+ * planning/archive/sprint-9.md), over a callback that gives B's state relative to A in one frame local
  * to the pair. The caller subtracts the two states in their common parent's frame, so nothing
  * here ever subtracts heliocentric magnitudes (decision 64).
  *
@@ -253,7 +253,7 @@ export function separationIntervals(
   return out;
 }
 
-// ---- The belt filter (S10-20 in planning/sprint-10.md) ----------------------------------------
+// ---- The belt filter (S10-20 in planning/archive/sprint-10.md) ----------------------------------------
 
 type V3 = { x: number; y: number; z: number };
 

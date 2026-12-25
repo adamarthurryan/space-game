@@ -1,6 +1,6 @@
 /**
- * Proximity (decisions S9-3 to S9-5, S9-7 and S9-9 in planning/sprint-9.md, and S10-30 in
- * planning/sprint-10.md): the rendezvous intervals of each ship with its target over a limited
+ * Proximity (decisions S9-3 to S9-5, S9-7 and S9-9 in planning/archive/sprint-9.md, and S10-30 in
+ * planning/archive/sprint-10.md): the rendezvous intervals of each ship with its target over a limited
  * span, and the closest-approach lists of ships targeting a ship or a minor body.
  *
  * The objects are **stack roots** and **minor bodies**. A coasting root has its trajectory's
@@ -17,7 +17,7 @@
  * of their windows): the sieve of `orbital/approach.ts` on the states subtracted in that parent's
  * frame, with every minimum refined by Brent (the approach list wants them all, S9-9).
  *
- * The search is **grid-anchored** (S10-11 in planning/sprint-10.md), so its results don't depend
+ * The search is **grid-anchored** (S10-11 in planning/archive/sprint-10.md), so its results don't depend
  * on when it ran: a window's sieve samples sit at `t0 + k·h` from the window's own start (the
  * later of the two segments' starts), and the window is cut into fixed **blocks** of
  * `APPROACH_MAX_STEPS` steps from that start. A search at `now` sieves the whole block containing
@@ -641,7 +641,7 @@ export interface DockPlan {
 
 /**
  * When the armed ship docks with its target (S9-6): at the start of their next rendezvous, or now
- * if one is in progress, but never inside either side's burn (S11-14 in planning/sprint-11.md).
+ * if one is in progress, but never inside either side's burn (S11-14 in planning/archive/sprint-11.md).
  * Null if it isn't armed, isn't flying, has no ship or minor-body target, or has no rendezvous
  * with it in the span.
  */

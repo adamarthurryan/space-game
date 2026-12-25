@@ -1,6 +1,6 @@
 /**
  * Converting between the view store's state and a save's view hint (decision S10-9 in
- * planning/sprint-10.md). `game/save.ts` declares the hint's types as plain data, because game/
+ * planning/archive/sprint-10.md). `game/save.ts` declares the hint's types as plain data, because game/
  * can't import store/; their shapes match `useView`'s refs, so the conversion copies. A loaded
  * hint is resolved against the loaded world: any ID that no longer resolves is dropped, falling
  * back to a default.

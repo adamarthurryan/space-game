@@ -1,12 +1,12 @@
 /**
  * Display formatting for the panels. Distances, speeds, Δv and ship masses take the unit
- * settings (S10-22, S10-23 in planning/sprint-10.md); the default, `AUTO_UNITS`, is the
+ * settings (S10-22, S10-23 in planning/archive/sprint-10.md); the default, `AUTO_UNITS`, is the
  * behaviour from before units could be switched: km below 1e7 km and AU above (S2-18), km/s
  * from 1 km/s, plan Δv in m/s (S5b-18), and ship masses in t from 10 t. Body masses, close-range
  * readouts below 1 km and 1 m/s (S9-10), durations, dates and angles don't change with them.
  * Every shown value reads back as typed input (decision 182): see `parse.ts`.
  *
- * Fixed decimals (S12-11 in planning/sprint-12.md): a unit prints the same count of decimals
+ * Fixed decimals (S12-11 in planning/archive/sprint-12.md): a unit prints the same count of decimals
  * whatever the value (`412.0 km`, never `412 km`), and where an auto unit or a decimal band
  * changes with magnitude, the band is chosen from the value as rounded for display, so a value
  * just under a threshold never shows the next band's first value (`99.96 km` is `100.0 km`,
@@ -113,7 +113,7 @@ export function dvUnit(u: UnitPrefs = AUTO_UNITS): 'm/s' | 'km/s' {
 }
 
 /**
- * Plan Δv (S5b-18 in planning/sprint-5b.md): m/s with one decimal and no digit grouping
+ * Plan Δv (S5b-18 in planning/archive/sprint-5b.md): m/s with one decimal and no digit grouping
  * (decision 182), `3131.0 m/s`, `0.4 m/s`, `−12.0 m/s`, with auto or m/s units; fixed to km/s,
  * four decimals (`3.1310 km/s`), the same 0.1 m/s. A ship's own Δv and orbital speeds use
  * formatSpeed.
@@ -162,7 +162,7 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /**
  * `42.0 s`, `12 min 05 s`, `23 h 56 min`, `27 d 07 h`, `1.881 yr`: the lower unit padded to two
- * digits (S12-12 in planning/sprint-12.md), seconds with a decimal below a minute only. Units
+ * digits (S12-12 in planning/archive/sprint-12.md), seconds with a decimal below a minute only. Units
  * are truncated, and `59.96 s` is `1 min 00 s`, never `60.0 s` (S12-11).
  */
 export function formatDuration(s: number): string {

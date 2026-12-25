@@ -1,5 +1,5 @@
 /**
- * Bi-elliptic transfer (decision S8-12 in planning/sprint-8.md): from a near-circular orbit, burn
+ * Bi-elliptic transfer (decision S8-12 in planning/archive/sprint-8.md): from a near-circular orbit, burn
  * 1 raises the apoapsis to the intermediate radius, burn 2 at that apoapsis moves the periapsis to
  * the final radius, and burn 3 at that periapsis circularises. Burns 2 and 3 are placed on the
  * path through the earlier burns, so they follow the real path. The readouts compare the total

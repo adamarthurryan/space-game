@@ -1,8 +1,8 @@
 /**
- * Screen-space picking (decision S2-14 in planning/sprint-2.md, S3-20 in sprint-3.md, S4-13 in
+ * Screen-space picking (decision S2-14 in planning/archive/sprint-2.md, S3-20 in sprint-3.md, S4-13 in
  * sprint-4.md): one path for nodes, ships, discs, labels and markers, reading the MapFrame's
  * projection. Priority: the nearest node glyph within reach > the nearest drawn ship marker
- * within reach, even one dimmed behind a nearer disc (S12-14 in planning/sprint-12.md) > a disc
+ * within reach, even one dimmed behind a nearer disc (S12-14 in planning/archive/sprint-12.md) > a disc
  * under the cursor (the nearest) > a label under the cursor > the nearest body marker within
  * reach. Ships come first because they are tiny, and hard to reach next to or behind a planet.
  */
@@ -160,7 +160,7 @@ const EVENT_MARKERS = new Set(['soi-enter', 'soi-exit', 'impact']);
 
 /**
  * The nearest SOI or impact marker within `radiusPx` of the pointer (S6-19 in
- * planning/sprint-6.md), skipping markers dimmed behind a body. Null if there is none.
+ * planning/archive/sprint-6.md), skipping markers dimmed behind a body. Null if there is none.
  */
 export function pickTrajectoryMarker(
   placed: readonly PlacedMarker[],
@@ -179,7 +179,7 @@ export function pickTrajectoryMarker(
 }
 
 /**
- * The nearest closest-approach marker within `radiusPx` (S9-10 in planning/sprint-9.md): on the
+ * The nearest closest-approach marker within `radiusPx` (S9-10 in planning/archive/sprint-9.md): on the
  * active ship's path, not the draft's (S7-23), and not dimmed behind a body. Null if none.
  */
 export function pickApproachMarker(

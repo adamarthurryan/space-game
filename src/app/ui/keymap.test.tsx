@@ -46,7 +46,7 @@ function spyAll() {
 /** Sets up every context: an active ship, no preview, the menu closed. */
 const everyContext = () => act(() => useView.getState().activate('ship-1'));
 
-describe('the keymap (S10-24 in planning/sprint-10.md, test 19)', () => {
+describe('the keymap (S10-24 in planning/archive/sprint-10.md, test 19)', () => {
   it('has unique ids, known groups and a handler for every entry, and nothing else', () => {
     const ids = KEYMAP.map((b) => b.id);
     expect(new Set(ids).size).toBe(ids.length);

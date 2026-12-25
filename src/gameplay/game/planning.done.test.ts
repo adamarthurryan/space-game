@@ -1,5 +1,5 @@
 /**
- * The sprint 7 "done when" (planning/sprint-7.md, test 34): the nodes a tool creates are ordinary
+ * The sprint 7 "done when" (planning/archive/sprint-7.md, test 34): the nodes a tool creates are ordinary
  * nodes. They can be edited, snapped, alarmed and deleted like hand-placed ones, and they execute
  * to the predicted orbit.
  */

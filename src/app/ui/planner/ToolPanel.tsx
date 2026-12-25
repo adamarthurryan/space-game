@@ -460,7 +460,7 @@ function InterceptFields({
 }
 
 /**
- * The open tool's panel (S7-22 in planning/sprint-7.md), inline at the top of the Plan section:
+ * The open tool's panel (S7-22 in planning/archive/sprint-7.md), inline at the top of the Plan section:
  * its fields, the live result of the draft (nodes, Δv and Δv left, the resulting orbit or
  * encounter), the readouts and warnings, or the error; Apply (Enter) and Cancel (Esc).
  */

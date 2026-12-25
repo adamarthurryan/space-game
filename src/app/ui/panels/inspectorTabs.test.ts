@@ -7,7 +7,7 @@ beforeEach(resetStores);
 
 const world = () => useWorld.getState().world;
 
-describe('the inspector tabs (S12-1 in planning/sprint-12.md)', () => {
+describe('the inspector tabs (S12-1 in planning/archive/sprint-12.md)', () => {
   it('names the selection: a ship, a node by its number, a body, a fleet, or none', () => {
     const s = useWorld.getState();
     for (const t of [600, 1200])

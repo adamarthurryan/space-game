@@ -1,5 +1,5 @@
 /**
- * Saved games (decisions S10-13 to S10-15 in planning/sprint-10.md): the save list, the current
+ * Saved games (decisions S10-13 to S10-15 in planning/archive/sprint-10.md): the save list, the current
  * slot, save and save as, load, delete, export and import, the autosave and its wall-clock timer,
  * and the toast that confirms them. The storage is a `SaveBackend` (`saveDb.ts`): IndexedDB in
  * the browser, set to a memory backend in tests. Wall-clock time is taken here, outside the

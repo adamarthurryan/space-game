@@ -1,5 +1,5 @@
 /**
- * Sim events (decisions S3-9 to S3-11 in planning/sprint-3.md).
+ * Sim events (decisions S3-9 to S3-11 in planning/archive/sprint-3.md).
  *
  * The queue is a `PQueue<SimEvent>` keyed by sim time, in `world.derived`. Each ship has at
  * most one pending event: the end of its current segment. Handlers are registered by event type
@@ -46,7 +46,7 @@ export type ShipEvent =
   | { type: 'burn-end'; shipId: ShipId; nodeId: NodeId; trajectoryVersion: number };
 export type ShipEventType = ShipEvent['type'];
 /**
- * Proximity events (S9-7 in planning/sprint-9.md), ranked after ship events at a tie
+ * Proximity events (S9-7 in planning/archive/sprint-9.md), ranked after ship events at a tie
  * (`PROXIMITY_RANK`): an armed ship's docking at the start of its rendezvous with its target
  * (stale when the pair's version changed), and the earliest end of a pair's search span.
  */
@@ -56,7 +56,7 @@ export type ProximityEvent =
 export { PROXIMITY_RANK } from './proximity';
 export type SimEvent =
   | ShipEvent
-  /** An alarm firing (S6-14 in planning/sprint-6.md); ranked before ship events at a tie. */
+  /** An alarm firing (S6-14 in planning/archive/sprint-6.md); ranked before ship events at a tie. */
   | {
       type: 'alarm';
       alarmId: AlarmId;
@@ -70,7 +70,7 @@ export type SimEvent =
   | ProximityEvent;
 export type SimEventType = SimEvent['type'];
 
-/** Why a handler drops the warp to ×1 (S10-2 in planning/sprint-10.md). */
+/** Why a handler drops the warp to ×1 (S10-2 in planning/archive/sprint-10.md). */
 export type DropReason = 'event' | 'alarm';
 
 export interface EventOutcome {
@@ -331,7 +331,7 @@ export function registerShipHandlers(reg: EventRegistry): void {
     refreshShipDerived(world, e.shipId);
     return dropFor(world, 'soi-change');
   });
-  // The root's impact destroys the whole stack (S9-15 in planning/sprint-9.md), mid-burn too.
+  // The root's impact destroys the whole stack (S9-15 in planning/archive/sprint-9.md), mid-burn too.
   on(reg, 'impact', (world, e) => {
     const c = current(world, e);
     if (!c) return;

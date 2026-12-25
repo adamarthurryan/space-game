@@ -1,5 +1,5 @@
 /**
- * The texture credits shown in About (S8b-1 in planning/sprint-8b.md), the same as
+ * The texture credits shown in About (S8b-1 in planning/archive/sprint-8b.md), the same as
  * public/textures/CREDITS.md.
  */
 export interface Credit {

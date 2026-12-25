@@ -1,5 +1,5 @@
 /**
- * Whether the browser's own context menu may open on a target (S12-25 in planning/sprint-12.md):
+ * Whether the browser's own context menu may open on a target (S12-25 in planning/archive/sprint-12.md):
  * only in text inputs, textareas and editable text, so copy and paste still work.
  */
 export function allowsBrowserMenu(target: EventTarget | null): boolean {

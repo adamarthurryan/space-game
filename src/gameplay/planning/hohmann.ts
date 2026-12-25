@@ -1,5 +1,5 @@
 /**
- * Hohmann transfer math (decision S7-15 in planning/sprint-7.md): pure functions of μ and radii,
+ * Hohmann transfer math (decision S7-15 in planning/archive/sprint-7.md): pure functions of μ and radii,
  * with no world. `transfer.ts` applies them to a ship and its target.
  */
 

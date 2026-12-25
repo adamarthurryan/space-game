@@ -1,6 +1,6 @@
 /**
  * Where a planning tool starts, and times on the path after the plan (decision S7-12 in
- * planning/sprint-7.md). A tool works on the path after the last enabled, reached node (or after
+ * planning/archive/sprint-7.md). A tool works on the path after the last enabled, reached node (or after
  * now), as "Add node ▾" does, so tools chain. Moved here from game/actions.ts, which uses it for
  * "Add node ▾".
  */

@@ -1,5 +1,5 @@
 /**
- * Parsing typed values in the inspector fields (decision S4-15 in planning/sprint-4.md). Each
+ * Parsing typed values in the inspector fields (decision S4-15 in planning/archive/sprint-4.md). Each
  * returns null for text it can't read, so the field can show an error and keep its value.
  */
 

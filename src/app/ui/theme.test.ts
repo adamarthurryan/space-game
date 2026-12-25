@@ -12,7 +12,7 @@ import {
 } from '../render/shipStyle';
 
 /**
- * Test 21 of planning/sprint-10.md (S10-26): every colour of the CSS comes from a meaning-named
+ * Test 21 of planning/archive/sprint-10.md (S10-26): every colour of the CSS comes from a meaning-named
  * variable in ui/theme.css, the shared meanings match render/'s, and the modules keep the
  * spacing scale and the one radius.
  */

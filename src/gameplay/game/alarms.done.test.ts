@@ -1,5 +1,5 @@
 /**
- * The sprint 6 "done when" on the real system (planning/sprint-6.md): a "next SOI entry into the
+ * The sprint 6 "done when" on the real system (planning/archive/sprint-6.md): a "next SOI entry into the
  * Moon" alarm, set from the TLI's predicted entry, still fires an hour before the entry after a
  * small correction node is added earlier in the plan.
  */

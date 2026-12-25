@@ -18,7 +18,7 @@ import { TopBar } from './TopBar';
 /**
  * The screen layout of docs/interface.md: top bar, left sidebar, map, inspector and timeline.
  * A closed side panel is not rendered, and its grid column shrinks to 0 so the map takes the space.
- * While the game menu is open, the shell is `inert` behind it (S10-5 in planning/sprint-10.md).
+ * While the game menu is open, the shell is `inert` behind it (S10-5 in planning/archive/sprint-10.md).
  * The save toast sits beside both, and the 5-minute autosave runs while the shell is mounted
  * (S10-14). The side panels and the timeline count their React commits into the frame
  * statistics, and dev builds have the performance overlay (S10-18). The browser's context menu

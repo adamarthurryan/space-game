@@ -1,4 +1,4 @@
-// The browser frame-time report (S10-19 in planning/sprint-10.md, test 16): loads the stress
+// The browser frame-time report (S10-19 in planning/archive/sprint-10.md, test 16): loads the stress
 // scene (100 ships and every asteroid, S10-17) in headless Chrome, runs 20 s of wall time at
 // ×10⁷ (going back to ×10⁷ after each drop to ×1), and prints the median and p95 frame time and
 // each stage's, layer's and counter's, from the debug handle's `perf()`. It fails only on page

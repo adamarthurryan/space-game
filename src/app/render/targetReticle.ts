@@ -1,5 +1,5 @@
 /**
- * The active ship's target on the map (decision S7-7 in planning/sprint-7.md): four corner ticks
+ * The active ship's target on the map (decision S7-7 in planning/archive/sprint-7.md): four corner ticks
  * around its projected disc, marker or triangle. Pure placement; the label overlay owns the DOM
  * element and the labels stage positions it.
  */

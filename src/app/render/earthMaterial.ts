@@ -1,7 +1,7 @@
 import { Color, Mesh, MeshLambertMaterial, type SphereGeometry, type Texture } from 'three';
 
 /**
- * Earth's clouds and night lights (S8b-7 in planning/sprint-8b.md).
+ * Earth's clouds and night lights (S8b-7 in planning/archive/sprint-8b.md).
  */
 
 /** The clouds drift one turn every 50 days against the ground, so they move at high warp. */

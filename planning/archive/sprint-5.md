@@ -1,6 +1,6 @@
 # Sprint 5 — Timeline, time control and preview scrubbing: detailed plan
 
-This expands [sprint 5](milestone-1-sprints.md#sprint-5--timeline-time-control-and-preview-scrubbing) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../docs/architecture.md#units-precision-and-rendering-scale).
+This expands [sprint 5](milestone-1-sprints.md#sprint-5--timeline-time-control-and-preview-scrubbing) of milestone 1. Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../../docs/architecture.md#units-precision-and-rendering-scale).
 
 **Goal:** time is controlled from the timeline, and the future can be inspected. By the end of the sprint, the timeline strip shows the active ship's upcoming events (nodes, SOI changes, impact) on a logarithmic axis from now, with hover details. "Warp to next event" and "warp to node" fly the clock there at high warp, easing in, and pause just before a node or just after any other event. Dragging the playhead previews the future: the whole map (bodies, ships, orbit lines, trajectories) is drawn at the preview time, with a tinted border and a "PREVIEW" badge, and releasing returns to now. Clicking an event keeps the preview at that event until Esc or "Now". The sim is never changed by a preview.
 
@@ -29,7 +29,7 @@ This expands [sprint 5](milestone-1-sprints.md#sprint-5--timeline-time-control-a
 
 S5-16 was added after review, from the user's answer to an open question.
 
-These are copied into [decisions.md](../docs/decisions.md) as decisions 136 onward, with the implementation choices made during the sprint.
+These are copied into [decisions.md](../../docs/decisions.md) as decisions 136 onward, with the implementation choices made during the sprint.
 
 ## Files to create
 
@@ -71,7 +71,7 @@ Also change:
 - `ui/layout/Timeline.tsx`: the strip in place of the empty `strip` div, the warp-to buttons, the ⏩ label and eased rate. `ui/layout/MapView.tsx` (+ css): the preview border and badge. `ui/panels/NodeEditor.tsx`: a **Warp to node** button. `ui/useMapKeys.ts`: Esc ends a preview first. `ui/theme.css`: `--preview`.
 - `package.json`: add `timeline.mjs` to the `smoke` script.
 - `test/lint/layers.test.ts`: the new cases (see [Lint rules](#lint-rules)).
-- Docs, at the end: [architecture.md](../docs/architecture.md) (Clock and event queue: `warpTo`; rendering conventions: the map at `viewTime`, ships from trajectories); [interface.md](../docs/interface.md) (Timeline: the log strip, warp-to stops, preview behaviour; the "warp automatically drops at … every event that needs a decision" line becomes "at alarms", per S5-1); [decisions.md](../docs/decisions.md): the S5 decisions; [CLAUDE.md](../CLAUDE.md): the current status.
+- Docs, at the end: [architecture.md](../../docs/architecture.md) (Clock and event queue: `warpTo`; rendering conventions: the map at `viewTime`, ships from trajectories); [interface.md](../../docs/interface.md) (Timeline: the log strip, warp-to stops, preview behaviour; the "warp automatically drops at … every event that needs a decision" line becomes "at alarms", per S5-1); [decisions.md](../../docs/decisions.md): the S5 decisions; [CLAUDE.md](../../CLAUDE.md): the current status.
 
 ## Interfaces and data models
 
@@ -334,7 +334,7 @@ Sprint 5 is done when all of these hold:
 
 ## Implementation notes
 
-Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) with decisions 136–152.
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../../docs/decisions.md) with decisions 136–152.
 
 1. **Event names live in `sim/`.** The warp-to readout needs "Moon SOI entry" in `game/actions.ts`, which can't import `ui/`, so `eventLabel` is in `sim/upcoming.ts` and `ui/timeline/eventText.ts` reuses it. `UpcomingEvent` gained `parentId` (the segment's parent), because an exit is named after the body it leaves, while `bodyId` is the body exited to.
 2. **Ships at a time.** `sim/world.ts` gained `shipPointAt(world, id, t)` (the trajectory's state and parent at `t`) and `shipBodyAt` (the body a ship is drawn around then, including the body it will hit, after a predicted impact). `frameBodyOf`, `framingDistanceOf`, `minDistanceOf` and `orbitPoleOf` take the time explicitly.

@@ -2,9 +2,9 @@
 
 This is an extra sprint in [milestone 1](milestone-1-sprints.md), listed after sprint 8. It doesn't depend on sprint 8 (Lambert and the porkchop planner) and can be built before it. It brings part of sprint 10's look-and-feel pass forward: **textured bodies**, which sprint 2 left out (S2-6: "no textures, rings or visible spin"). It also includes four small changes from `notes/todos.md`: ship colours by fleet, body colours by class, a right-click warp-to on the timeline strip, and the arrow keys orbiting the camera.
 
-Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Body drawing is in `render/layers/BodyLayer.ts` (sprint 2, rebuilt on plain three.js in sprint 3), and colours are in `render/bodyStyle.ts` and `render/shipStyle.ts`.
+Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure). Body drawing is in `render/layers/BodyLayer.ts` (sprint 2, rebuilt on plain three.js in sprint 3), and colours are in `render/bodyStyle.ts` and `render/shipStyle.ts`.
 
-**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 264–297.
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../../docs/decisions.md) as 264–297.
 
 **Goal:** a body seen up close looks like itself. The Sun, the eight planets, the Moon, Io, Europa, Ganymede, Callisto, Titan, Triton, Pluto and Charon are drawn with real surface maps (and the 13 smaller moons — Phobos, Deimos, and the mid-sized moons of Saturn and Uranus — with small maps where a public-domain one exists), **turned to their true orientation and spinning** from the IAU rotation elements already in `sim/body.ts` (`bodyPole`, `rotationAngle`). Saturn has rings, Earth has clouds and night lights, every body with an atmosphere (Venus, Earth, Mars, the four giants and Titan) has a **limb glow or haze**, and a body with no map of its own gets a generic texture by type, tinted with its colour. That last case covers fictional systems later. Textures load only when a body gets big enough on screen to need one, and the whole set stays **around 10 MB** (a target, not a hard limit). Away from close-ups, the map gets simpler colours: **all planets share one colour and all moons another** on markers, orbit lines, labels and SOI rings, and **ships take their fleet's colour**. The timeline strip gets a right-click **Warp to this time**, and the **arrow keys** orbit the camera the way a drag does.
 
@@ -188,7 +188,7 @@ test/smoke/
 
 ## Implementation notes
 
-Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) as decisions 284–297; S8b-1 to S8b-20 are decisions 264–283.
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../../docs/decisions.md) as decisions 284–297; S8b-1 to S8b-20 are decisions 264–283.
 
 1. **The orientation is a basis.** `bodyOrientation` returns the sphere's three axes in scene axes instead of a quaternion; `BodyLayer` builds a matrix from them. The equinox test runs on 2030-03-20 (the sandbox epoch is 2030-01-01): the Sun is 2.06° east of Greenwich at noon UTC, against about 1.9° from the equation of time.
 2. **Saturn's ring radii** are 70 700 to 141 100 km, calibrated on the strip's Cassini Division and the A and B rings' edges, not 74 500 to 140 220 km.

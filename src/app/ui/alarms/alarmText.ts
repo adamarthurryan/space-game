@@ -1,5 +1,5 @@
 /**
- * Texts for alarms in the lists and the form (S6-21, S6-22 in planning/sprint-6.md). Pure.
+ * Texts for alarms in the lists and the form (S6-21, S6-22 in planning/archive/sprint-6.md). Pure.
  */
 
 import { calendarFromJd, jdFromSimTime } from '../../../foundation/math/time';
@@ -45,7 +45,7 @@ export const EVENT_TYPE_NAMES: Record<AlarmEventType, string> = {
 };
 
 /**
- * A plan-item trigger (S12-24 in planning/sprint-12.md): "Node 2's burn start", with the node's
+ * A plan-item trigger (S12-24 in planning/archive/sprint-12.md): "Node 2's burn start", with the node's
  * number in its ship's plan (the alarm's ship, else whichever ship has the node).
  */
 export function nodeTriggerText(world: World, shipId: ShipId | null, nodeId: string): string {

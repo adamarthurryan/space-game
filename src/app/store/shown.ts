@@ -1,7 +1,7 @@
 /**
- * Whose events the timeline shows (decision S6-25 in planning/sprint-6.md), resolved to flying
+ * Whose events the timeline shows (decision S6-25 in planning/archive/sprint-6.md), resolved to flying
  * ships (docked members and anchored roots have no events of their own, S9-11 in
- * planning/sprint-9.md): the active ship, the selection (a ship, a node's ship, or a fleet's ships), a fleet, or
+ * planning/archive/sprint-9.md): the active ship, the selection (a ship, a node's ship, or a fleet's ships), a fleet, or
  * every ship. A fleet that no longer exists falls back to the active ship.
  */
 

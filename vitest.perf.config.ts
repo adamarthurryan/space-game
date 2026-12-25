@@ -1,4 +1,4 @@
-// The headless performance budgets (S10-19 in planning/sprint-10.md): `npm run perf`. Kept out
+// The headless performance budgets (S10-19 in planning/archive/sprint-10.md): `npm run perf`. Kept out
 // of `npm test`, so a slow machine doesn't fail the main suite.
 import { defineConfig } from 'vitest/config';
 

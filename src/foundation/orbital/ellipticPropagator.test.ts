@@ -6,7 +6,7 @@ import { ellipticPropagator, propagateInto } from './propagate';
 const MU = 398_600.4418;
 const blank = (): StateVector => ({ r: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } });
 
-describe('ellipticPropagator (S10-20 in planning/sprint-10.md)', () => {
+describe('ellipticPropagator (S10-20 in planning/archive/sprint-10.md)', () => {
   it('agrees with propagateInto to rounding, for any e < 1 and dt of either sign', () => {
     const rng = createRng('stepper');
     for (let k = 0; k < 300; k++) {

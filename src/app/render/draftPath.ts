@@ -1,5 +1,5 @@
 /**
- * The draft path's pieces (decision S7-23 in planning/sprint-7.md): the parts of a draft
+ * The draft path's pieces (decision S7-23 in planning/archive/sprint-7.md): the parts of a draft
  * trajectory after its first draft node's burn start and after the view time. Pure.
  */
 
@@ -18,7 +18,7 @@ export interface DraftPiece {
 }
 
 /**
- * Where a draft is drawn from (S11-23 in planning/sprint-11.md): its first node's burn start, as
+ * Where a draft is drawn from (S11-23 in planning/archive/sprint-11.md): its first node's burn start, as
  * the draft is a finite path; the node's time if its burn isn't flown.
  */
 export function draftStart(segments: readonly Segment[], first: { id: string; t: number }): number {

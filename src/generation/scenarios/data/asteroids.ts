@@ -1,6 +1,6 @@
 /**
- * The asteroid sample (decisions S8-20 in planning/sprint-8.md and S10-16 in
- * planning/sprint-10.md), transcribed verbatim from JPL's
+ * The asteroid sample (decisions S8-20 in planning/archive/sprint-8.md and S10-16 in
+ * planning/archive/sprint-10.md), transcribed verbatim from JPL's
  * Small-Body Database (https://ssd-api.jpl.nasa.gov/sbdb.api) by `fetch_sbdb.py`: heliocentric
  * ecliptic J2000 osculating elements at their epoch (JD, TDB) — a (AU), e, i, Ω, ω, M (deg) and
  * n (deg/d) — and GM (km³/s²) and diameter (km) where SBDB gives them, and the absolute

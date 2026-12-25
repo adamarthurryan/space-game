@@ -38,7 +38,7 @@ type ReplaceListener = (view: ViewHint | null) => void;
 const replaceListeners: ReplaceListener[] = [];
 
 /**
- * Registers a listener for world replacements (S10-9 in planning/sprint-10.md): `useView` applies
+ * Registers a listener for world replacements (S10-9 in planning/archive/sprint-10.md): `useView` applies
  * the view hint, and the porkchop and job stores cancel their work. Returns the unregister.
  */
 export function onWorldReplaced(listener: ReplaceListener): () => void {
@@ -62,7 +62,7 @@ interface WorldState {
   world: World;
   /** Bumped by every successful action, and by frames that handled events. */
   version: number;
-  /** What the world was made from, for saves (S10-6 in planning/sprint-10.md); not sim state. */
+  /** What the world was made from, for saves (S10-6 in planning/archive/sprint-10.md); not sim state. */
   scenario: { seed: number; params: ScenarioParams };
   /** The sim event handlers (S3-9). */
   events: EventRegistry;

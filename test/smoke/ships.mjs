@@ -1,5 +1,5 @@
 // Headless-browser checks of ships and trajectories: the acceptance criteria of sprint 3
-// (planning/sprint-3.md, "test/smoke/ships.mjs").
+// (planning/archive/sprint-3.md, "test/smoke/ships.mjs").
 //
 //   npm run smoke
 //

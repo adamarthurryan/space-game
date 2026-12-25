@@ -1,5 +1,5 @@
 /**
- * Ejection burns (decision S8-6 in planning/sprint-8.md): the burn on a parking path that leaves
+ * Ejection burns (decision S8-6 in planning/archive/sprint-8.md): the burn on a parking path that leaves
  * the parent's SOI along a given v∞. The burn is at the departure hyperbola's periapsis: where the
  * ship's radius makes the asymptote angle ν∞ = acos(−1/e) with v̂∞, moving towards v∞. With v̂∞
  * out of the parking plane by δ there are such points only while |δ| ≤ π − ν∞; beyond that the

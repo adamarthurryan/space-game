@@ -1,6 +1,6 @@
 /**
  * Held arrow keys, which orbit the camera as a drag does (S8b-17 to S8b-19 in
- * planning/sprint-8b.md). A plain module-level object, not reactive: a held key is transient
+ * planning/archive/sprint-8b.md). A plain module-level object, not reactive: a held key is transient
  * input, not view state, as camera motion is kept out of zustand (decision 85). `useMapKeys`
  * writes it, and the camera stage reads it every frame.
  */

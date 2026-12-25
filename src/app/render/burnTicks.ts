@@ -1,5 +1,5 @@
 /**
- * Burn ticks (S11-23 in planning/sprint-11.md): a short stroke across the path where each burn
+ * Burn ticks (S11-23 in planning/archive/sprint-11.md): a short stroke across the path where each burn
  * starts and where it ends, so a burn's extent reads on the ribbon. Pure: where the ticks are
  * (`burnTicks`), and a tick's two ends in the scene, across the path on screen (`tickEndsInto`).
  */

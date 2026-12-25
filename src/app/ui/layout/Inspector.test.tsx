@@ -19,7 +19,7 @@ const sections = () =>
 const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
 const kestrel = () => useWorld.getState().world.ships['ship-1']!.name;
 
-describe('the inspector tabs (S12-1 to S12-6 in planning/sprint-12.md)', () => {
+describe('the inspector tabs (S12-1 to S12-6 in planning/archive/sprint-12.md)', () => {
   it('shows only the Selection tab without an active ship', () => {
     act(() => useView.getState().select({ kind: 'body', id: 'moon' }));
     render(<Inspector />);

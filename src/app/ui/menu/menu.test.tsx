@@ -38,7 +38,7 @@ const frame = () => {
   return clockStage(world, 0.25, events, useView.getState().menu);
 };
 
-describe('the game menu (S10-5 in planning/sprint-10.md)', () => {
+describe('the game menu (S10-5 in planning/archive/sprint-10.md)', () => {
   it('opens with Esc once the Esc chain has nothing left to close', async () => {
     const user = userEvent.setup();
     render(<AppShell />);

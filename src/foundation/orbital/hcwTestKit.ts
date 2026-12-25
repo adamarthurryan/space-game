@@ -1,5 +1,5 @@
 /**
- * Hill–Clohessy–Wiltshire references for the closest-approach tests (planning/sprint-9.md, tests 2,
+ * Hill–Clohessy–Wiltshire references for the closest-approach tests (planning/archive/sprint-9.md, tests 2,
  * 3 and 21): the HCW solution, its curvilinear form, and a target–chaser pair propagated by
  * universal variables. Test-only.
  */

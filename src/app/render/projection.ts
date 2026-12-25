@@ -1,5 +1,5 @@
 /**
- * The projection stage (decisions S2-7 and S2-14 in planning/sprint-2.md): every body's screen
+ * The projection stage (decisions S2-7 and S2-14 in planning/archive/sprint-2.md): every body's screen
  * position, distance and disc size, and which bodies are drawn as spheres or markers. Pure: it
  * reads and writes the MapFrame only.
  */

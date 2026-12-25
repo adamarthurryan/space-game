@@ -1,5 +1,5 @@
 /**
- * The float64 → float32 path (decision S2-4 in planning/sprint-2.md). The scene origin is the
+ * The float64 → float32 path (decision S2-4 in planning/archive/sprint-2.md). The scene origin is the
  * camera focus point; every position is computed in float64 as `world − origin`, and only the
  * difference is written to float32. Nothing on the GPU ever holds a world position.
  */

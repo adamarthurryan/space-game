@@ -1,5 +1,5 @@
 // Screenshots of the main screens at 1440 × 900, for the look-and-feel review (S10-28 in
-// planning/sprint-10.md). Manual: not part of `npm run smoke`, and its pictures are not committed.
+// planning/archive/sprint-10.md). Manual: not part of `npm run smoke`, and its pictures are not committed.
 //
 //   node test/smoke/screens.mjs <out-dir>
 //   SCREENS_DIR=<out-dir> node test/smoke/screens.mjs

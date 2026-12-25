@@ -1,6 +1,6 @@
 # Body textures
 
-The maps in `public/textures/` (sprint 8b, decisions S8b-1 and S8b-2 in `planning/sprint-8b.md`) are made by two scripts:
+The maps in `public/textures/` (sprint 8b, decisions S8b-1 and S8b-2 in `planning/archive/sprint-8b.md`) are made by two scripts:
 
 ```bash
 scripts/textures/fetch.sh /tmp/maps                                # download the sources

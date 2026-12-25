@@ -1,5 +1,5 @@
 /**
- * The save format (decisions S10-6 to S10-10 in planning/sprint-10.md): what a saved game holds,
+ * The save format (decisions S10-6 to S10-10 in planning/archive/sprint-10.md): what a saved game holds,
  * how it is checked and turned back into a world, the JSON encoding of export and import, and the
  * shape walk the schema test compares with `save.schema.json`.
  *

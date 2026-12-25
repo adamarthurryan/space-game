@@ -35,7 +35,7 @@ const CLASSES: { key: CategoryKey; label: string }[] = [
 ];
 
 /**
- * The Filters panel (S6-26 and S6-28 in planning/sprint-6.md), at the bottom of the left
+ * The Filters panel (S6-26 and S6-28 in planning/archive/sprint-6.md), at the bottom of the left
  * sidebar: a search box that narrows the lists and the map (Enter focuses the first match), the
  * map layers, and the category toggles: body classes, ships, and each fleet. Reset restores the
  * defaults. View state only.

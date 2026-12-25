@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import styles from './Readout.module.css';
 
 /**
- * Units that follow a number in a readout (S10-26 in planning/sprint-10.md). Longest first, so
+ * Units that follow a number in a readout (S10-26 in planning/archive/sprint-10.md). Longest first, so
  * `km/s` isn't read as `km`; `°` follows the number with no space.
  */
 const UNIT =

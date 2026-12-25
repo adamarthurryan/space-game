@@ -1,5 +1,5 @@
 /**
- * Sandbox ships and spawn presets (decisions S3-13 and S3-14 in planning/sprint-3.md).
+ * Sandbox ships and spawn presets (decisions S3-13 and S3-14 in planning/archive/sprint-3.md).
  */
 
 import type { DesignId } from '../../foundation/content/types';
@@ -33,7 +33,7 @@ export type ComputedPreset = 'to-the-moon' | 'leo-lunar-plane' | 'heavy-tanker';
 export const isComputedPreset = (p: SpawnPreset): p is ComputedPreset =>
   p === 'to-the-moon' || p === 'leo-lunar-plane' || p === 'heavy-tanker';
 
-/** A preset's orbit, and the design it sets, if any (S11-26 in planning/sprint-11.md). */
+/** A preset's orbit, and the design it sets, if any (S11-26 in planning/archive/sprint-11.md). */
 export const SPAWN_PRESETS: readonly { id: SpawnPreset; name: string; designId?: DesignId }[] = [
   { id: 'leo', name: 'LEO (400 km)' },
   { id: 'leo-lunar-plane', name: 'LEO (lunar plane)' },
@@ -275,7 +275,7 @@ export const NEAR_TARGET_BEHIND = 5;
 export const NEAR_TARGET_NEEDS = 'Near target needs a ship or minor-body target';
 
 /**
- * The Near target spawn preset (S9-25 in planning/sprint-9.md): the ship's target's orbit at t,
+ * The Near target spawn preset (S9-25 in planning/archive/sprint-9.md): the ship's target's orbit at t,
  * 5 km behind it in phase (the target's state propagated back by 5 km over its speed). Needs a
  * ship or minor-body target; the error says so otherwise.
  */

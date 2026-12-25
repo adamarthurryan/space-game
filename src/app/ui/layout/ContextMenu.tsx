@@ -56,7 +56,7 @@ function Items({
 }
 
 /**
- * The context menu (S6-19 in planning/sprint-6.md), from `useView.contextMenu`: at the pointer,
+ * The context menu (S6-19 in planning/archive/sprint-6.md), from `useView.contextMenu`: at the pointer,
  * kept inside the window (flipped above it and scrolling when tall, S12-23), closed by Esc, a press outside, or choosing an item. An item's error
  * keeps it open and is shown under the items.
  */
@@ -92,7 +92,7 @@ function MenuPanel({ menu }: { menu: ContextMenuState }) {
 
   // Kept inside the window, and again whenever its size changes (a submenu opening): below the
   // pointer, or above it when it doesn't fit below and there is more room above, no taller than
-  // the room there, scrolling inside (S12-23 in planning/sprint-12.md).
+  // the room there, scrolling inside (S12-23 in planning/archive/sprint-12.md).
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;

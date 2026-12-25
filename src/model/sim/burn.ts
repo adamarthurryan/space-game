@@ -1,5 +1,5 @@
 /**
- * Finite burns (sprint 11, decisions S11-2 to S11-4, S11-9, S11-10 in planning/sprint-11.md).
+ * Finite burns (sprint 11, decisions S11-2 to S11-4, S11-9, S11-10 in planning/archive/sprint-11.md).
  *
  * Every enabled node is a burn at full thrust, half its Δv delivered at the node's time, fixed in
  * inertial space along the node's Δv direction (from the coasting state at the node's time), with

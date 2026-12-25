@@ -11,7 +11,7 @@ import type { MapLayer, ViewSnapshot } from '../stages';
 const scratch = { x: 0, y: 0, z: 0 };
 
 /**
- * SOI spheres (S6-27 in planning/sprint-6.md): with the Filters panel's SOI spheres layer on, a
+ * SOI spheres (S6-27 in planning/archive/sprint-6.md): with the Filters panel's SOI spheres layer on, a
  * thin camera-facing ring of each visible major body's SOI radius, in its colour, faded by its
  * size on screen and hidden under 4 px. Not pickable.
  */

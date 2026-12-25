@@ -1,5 +1,5 @@
 /**
- * Preview time (decision S5-9 in planning/sprint-5.md): view state only. The map is drawn at
+ * Preview time (decision S5-9 in planning/archive/sprint-5.md): view state only. The map is drawn at
  * `viewTime`; the sim only ever advances `world.clock.t`.
  */
 

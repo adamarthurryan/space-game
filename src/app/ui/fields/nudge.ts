@@ -1,4 +1,4 @@
-/** Scroll nudges of the inspector fields (decision S4-15 in planning/sprint-4.md). */
+/** Scroll nudges of the inspector fields (decision S4-15 in planning/archive/sprint-4.md). */
 
 export interface Nudge {
   /** The step of one wheel notch, in the value's unit (S4-15). */

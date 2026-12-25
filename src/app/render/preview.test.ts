@@ -1,5 +1,5 @@
 /**
- * The map at a preview time (decisions S5-9, S5-10 and S5-16 in planning/sprint-5.md): bodies
+ * The map at a preview time (decisions S5-9, S5-10 and S5-16 in planning/archive/sprint-5.md): bodies
  * and ships at viewTime, ships placed from their trajectories, and the sim left alone.
  */
 import { describe, expect, it } from 'vitest';

@@ -1,5 +1,5 @@
 """Fetches the sprint-8 asteroid fixture from JPL Horizons and writes
-src/generation/scenarios/fixtures/horizonsAsteroids.ts (test 33 in planning/sprint-8.md).
+src/generation/scenarios/fixtures/horizonsAsteroids.ts (test 33 in planning/archive/sprint-8.md).
 
 Usage: python3 src/generation/scenarios/fixtures/fetch_horizons_asteroids.py src/generation/scenarios/fixtures/horizonsAsteroids.ts <capture date>
 Needs network access. Heliocentric (500@10) ecliptic J2000 vectors for Vesta, Eros and Bennu, and

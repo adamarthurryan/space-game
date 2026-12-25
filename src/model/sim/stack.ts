@@ -1,5 +1,5 @@
 /**
- * Stacks (decisions S9-11 to S9-15 in planning/sprint-9.md). Stacks are flat: a member's
+ * Stacks (decisions S9-11 to S9-15 in planning/archive/sprint-9.md). Stacks are flat: a member's
  * `dockedTo` names the stack's root, whose own `dockedTo` is null. The root flies the stack on its
  * own engines and tanks at the stack's total mass; members have status 'docked', no trajectory,
  * no plan and no events, and are placed at the root. An anchored root (status 'anchored') rides
@@ -30,7 +30,7 @@ export const isFlying = (s: Pick<Ship, 'status'>): boolean => s.status === 'coas
 export const isAlive = (s: Pick<Ship, 'status'>): boolean => s.status !== 'destroyed';
 
 /**
- * Whether the ship's stack is burning now (S11-5 in planning/sprint-11.md): its root is flying a
+ * Whether the ship's stack is burning now (S11-5 in planning/archive/sprint-11.md): its root is flying a
  * running burn, so its current segment is a thrust segment.
  */
 export function isBurning(world: World, shipId: ShipId): boolean {
@@ -299,7 +299,7 @@ export function isDocked(world: World, shipId: ShipId): boolean {
  *   the rest, with an empty plan.
  * - An anchored root takes the whole stack off its body, coasting on the body's state.
  *
- * The undocking ship's target becomes what it left (S10-30 in planning/sprint-10.md): the root of
+ * The undocking ship's target becomes what it left (S10-30 in planning/archive/sprint-10.md): the root of
  * the stack it left (the new root, when it was the root), or the body it was anchored to. Only
  * target pairs are searched, so this keeps the two in rendezvous, and Dock offered, until one
  * burns. Arming is cleared on both, and every ship's derived data is refreshed.

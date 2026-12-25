@@ -1,5 +1,5 @@
 /**
- * The job protocol (decision S8-19 in planning/sprint-8.md): a job is a named pure function split
+ * The job protocol (decision S8-19 in planning/archive/sprint-8.md): a job is a named pure function split
  * into chunks, so it can report progress and be cancelled between them. `handleMessage` runs on
  * either side of the worker boundary: in `jobWorker.ts`, or in process where there is no
  * `Worker` (Vitest's node environment), so tests use the same code path.

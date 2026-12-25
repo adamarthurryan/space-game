@@ -4,7 +4,7 @@ import { useLayoutEffect, type RefObject } from 'react';
 export const STICKY_PANE_ATTR = 'data-sticky-pane';
 
 /**
- * Numbers the sections inside `ref` for their sticky titles (S12-7 in planning/sprint-12.md):
+ * Numbers the sections inside `ref` for their sticky titles (S12-7 in planning/archive/sprint-12.md):
  * each `section[data-section-id]` gets `--section-index` and `--section-count` (and the same as
  * `data-section-index` / `data-section-count`, which a title's click reads), so the CSS stacks
  * the stuck headers with no scroll listener. Sections come and go with the selection and the

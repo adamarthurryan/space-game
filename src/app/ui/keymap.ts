@@ -1,5 +1,5 @@
 /**
- * The keymap (S10-24 in planning/sprint-10.md): one table of every keyboard shortcut. It drives
+ * The keymap (S10-24 in planning/archive/sprint-10.md): one table of every keyboard shortcut. It drives
  * `useMapKeys`, which handles each entry, and the Keyboard shortcuts sheet, which lists them, so
  * the two can't drift apart. Data only: the handlers are in `useMapKeys.ts`.
  */

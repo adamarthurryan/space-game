@@ -1,5 +1,5 @@
 /**
- * The rendezvous tools (decisions S9-16 to S9-19 in planning/sprint-9.md): Match velocity at
+ * The rendezvous tools (decisions S9-16 to S9-19 in planning/archive/sprint-9.md): Match velocity at
  * closest approach, Fine-tune closest approach and Intercept target.
  *
  * They need a ship or a minor body as the target, the ship flying, and the target around the

@@ -1,9 +1,9 @@
 /**
- * Alarms (decisions S6-12 to S6-18 in planning/sprint-6.md).
+ * Alarms (decisions S6-12 to S6-18 in planning/archive/sprint-6.md).
  *
  * An alarm is plain data in `world.alarms`: a scope (a ship, a fleet, or every ship), a trigger
  * (a plan item, an event type, or a time) and a lead time; every alarm drops the warp to ×1
- * when it fires (S10-3 in planning/sprint-10.md). Alarms are fired by the
+ * when it fires (S10-3 in planning/archive/sprint-10.md). Alarms are fired by the
  * event queue, never checked per frame: for each enabled alarm and each coasting ship in its
  * scope, the next matching upcoming event is found from the ship's prediction, and one `alarm`
  * sim event is queued at `max(t − leadTime, now)`, ranked before ship events at the same time
@@ -37,8 +37,8 @@ export type AlarmScope =
 /**
  * What an event-type trigger matches (S6-13); 'soi-change' is an entry or an exit. 'approach' is
  * the target's closest approach, 'rendezvous' a rendezvous start of one of the ship's target pairs
- * (with its target or a ship targeting it, S10-30 in planning/sprint-10.md; or only with
- * `withRef`), and 'dock' an armed docking (S9-8 in planning/sprint-9.md).
+ * (with its target or a ship targeting it, S10-30 in planning/archive/sprint-10.md; or only with
+ * `withRef`), and 'dock' an armed docking (S9-8 in planning/archive/sprint-9.md).
  */
 export type AlarmEventType =
   'node' | 'soi-change' | 'soi-enter' | 'soi-exit' | 'impact' | 'approach' | 'rendezvous' | 'dock';
@@ -130,7 +130,7 @@ export function alarmCovers(world: World, alarm: Alarm, shipId: ShipId): boolean
 
 /**
  * Whether an upcoming event matches the trigger (S6-13). A node's alarms lead its burn's start
- * (S11-17 in planning/sprint-11.md); disabled nodes never match.
+ * (S11-17 in planning/archive/sprint-11.md); disabled nodes never match.
  */
 export function triggerMatches(trigger: AlarmTrigger, e: UpcomingEvent): boolean {
   switch (trigger.kind) {

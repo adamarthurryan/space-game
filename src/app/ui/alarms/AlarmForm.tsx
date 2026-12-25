@@ -45,9 +45,9 @@ function initialFields(f: AlarmFormState, epochJd: number, now: number): Fields 
 }
 
 /**
- * The alarm form (S6-21 in planning/sprint-6.md), from `useView.alarmForm`: When, Body, Only the
+ * The alarm form (S6-21 in planning/archive/sprint-6.md), from `useView.alarmForm`: When, Body, Only the
  * next one and Lead time, for a scope fixed by where it was opened; or an existing alarm, to
- * edit. Every alarm drops the warp to ×1 (S10-3 in planning/sprint-10.md). Errors from the
+ * edit. Every alarm drops the warp to ×1 (S10-3 in planning/archive/sprint-10.md). Errors from the
  * action are shown inline.
  */
 export function AlarmForm() {

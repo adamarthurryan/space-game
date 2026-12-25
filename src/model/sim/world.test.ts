@@ -197,7 +197,7 @@ describe('ships in the world', () => {
   });
 });
 
-describe('advanceWorld drops to ×1 instead of pausing (S10-1, S10-2 in planning/sprint-10.md)', () => {
+describe('advanceWorld drops to ×1 instead of pausing (S10-1, S10-2 in planning/archive/sprint-10.md)', () => {
   it('a node with dropOn.node at ×10⁷ ends the frame at the node exactly, at ×1', () => {
     const w = alarmWorld([{ orbit: leo, plan: [node('node-1', 5000, 0.01)] }]);
     // The warp drops at the burn's start (S11-16).

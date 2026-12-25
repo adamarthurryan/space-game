@@ -1,6 +1,6 @@
 /**
  * Derived values for the ship inspector and the Fleets list (decision S3-21 in
- * planning/sprint-3.md). Pure, so it's tested in the node environment.
+ * planning/archive/sprint-3.md). Pure, so it's tested in the node environment.
  */
 
 import { registry } from '../../../foundation/content/registry';
@@ -53,7 +53,7 @@ export interface ShipDetails {
     speed: number;
   };
   /**
-   * At a preview time (S7-9 in planning/sprint-7.md): the ship impacts before then, or its
+   * At a preview time (S7-9 in planning/archive/sprint-7.md): the ship impacts before then, or its
    * trajectory doesn't reach then. Either way there is no orbit.
    */
   impactedBy?: { t: number; bodyName: string };
@@ -128,7 +128,7 @@ export function shipDetails(world: World, id: ShipId, t: number): ShipDetails {
   let parentId = ship.orbit.parentId;
   let s: StateVector;
   if (!isFlying(ship)) {
-    // A docked member or an anchored root: the stack's point (S9-15 in planning/sprint-9.md).
+    // A docked member or an anchored root: the stack's point (S9-15 in planning/archive/sprint-9.md).
     const point = shipPointAt(world, id, t);
     if (!point) {
       d.notPredicted = true;

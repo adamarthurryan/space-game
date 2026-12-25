@@ -1,5 +1,5 @@
 /**
- * Ship targets (decisions S7-1, S7-2 and S7-5 in planning/sprint-7.md): a ship's target is a body
+ * Ship targets (decisions S7-1, S7-2 and S7-5 in planning/archive/sprint-7.md): a ship's target is a body
  * or another ship, sim state on the ship (decision 161). Relative values are computed in the frame
  * of the common ancestor of the two parents, never from heliocentric magnitudes.
  */
@@ -19,7 +19,7 @@ export const sameTarget = (a: TargetRef | null, b: TargetRef | null): boolean =>
 
 /**
  * Why the ship can't target ref, or null (S7-2): itself, unknown, a destroyed ship. A docked or
- * anchored ship can target and be targeted (S9-15 in planning/sprint-9.md); its point is its root's.
+ * anchored ship can target and be targeted (S9-15 in planning/archive/sprint-9.md); its point is its root's.
  */
 export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): string | null {
   const ship = world.ships[shipId];
@@ -43,7 +43,7 @@ export function targetRefusal(world: World, shipId: ShipId, ref: TargetRef): str
 }
 
 /**
- * Sets or clears the ship's target, and updates its approach list (S9-9 in planning/sprint-9.md).
+ * Sets or clears the ship's target, and updates its approach list (S9-9 in planning/archive/sprint-9.md).
  * A new target (or none) clears the ship's arming (S9-6). Assumes a valid ref (game/actions.ts
  * checks).
  */

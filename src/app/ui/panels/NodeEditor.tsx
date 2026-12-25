@@ -66,7 +66,7 @@ export function NodeFeedback({ n }: { n: NodeDetails }) {
 }
 
 /**
- * The selected node (S4-15): time, Δv, its burn (S11-25 in planning/sprint-11.md: `BurnSection`),
+ * The selected node (S4-15): time, Δv, its burn (S11-25 in planning/archive/sprint-11.md: `BurnSection`),
  * the feedback, and its actions. It is the body of the
  * node's expanded row in the ship's Plan list (S5b-17). A non-active ship's node is read-only:
  * every control is disabled (S5b-8).

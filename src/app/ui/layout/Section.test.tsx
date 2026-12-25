@@ -13,7 +13,7 @@ import { resetStores } from '../panels/testStores';
 import { Section } from './Section';
 import { useStickySections } from './useStickySections';
 
-/** Test 22 of planning/sprint-10.md (S10-27): the accordion inspector. */
+/** Test 22 of planning/archive/sprint-10.md (S10-27): the accordion inspector. */
 
 beforeEach(() => {
   resetStores();
@@ -167,7 +167,7 @@ describe('the inspectors in sections (S10-27)', () => {
   });
 });
 
-/** Sticky section titles (S12-7, S12-8 in planning/sprint-12.md), with mocked layout. */
+/** Sticky section titles (S12-7, S12-8 in planning/archive/sprint-12.md), with mocked layout. */
 describe('sticky section titles (S12-7, S12-8)', () => {
   const H = 28;
 

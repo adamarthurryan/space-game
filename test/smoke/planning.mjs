@@ -1,5 +1,5 @@
 // Headless-browser checks of targets, the inspector in preview, Plan ▾ and the planning tools:
-// the acceptance criteria of sprint 7 (planning/sprint-7.md, "test/smoke/planning.mjs").
+// the acceptance criteria of sprint 7 (planning/archive/sprint-7.md, "test/smoke/planning.mjs").
 //
 //   npm run smoke
 //
@@ -161,7 +161,7 @@ async function run(page, check) {
       const t0 = w.world.clock.t;
       w.addNode(id, { t: t0 + tli.dt, dv: { prograde: tli.dv, normal: 0, radial: 0 } });
       g.view.getState().select({ kind: 'ship', id });
-      // Orbit and Details are in the Selection tab (S12-3 in planning/sprint-12.md).
+      // Orbit and Details are in the Selection tab (S12-3 in planning/archive/sprint-12.md).
       g.view.getState().setInspectorTab('selection');
       g.view.getState().startPreview(t0 + tli.dt + 6 * 3600, true);
     },

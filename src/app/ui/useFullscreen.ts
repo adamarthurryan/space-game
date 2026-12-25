@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * Full screen (S12-29 in planning/sprint-12.md): the ⛶ button and Z toggle fullscreen on the
+ * Full screen (S12-29 in planning/archive/sprint-12.md): the ⛶ button and Z toggle fullscreen on the
  * document. The state follows `fullscreenchange`, so the browser's own Esc or F11 keep the button
  * right. Where the Fullscreen API is missing, or a request was refused, the button is disabled
  * with the reason as its title.

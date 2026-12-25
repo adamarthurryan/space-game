@@ -14,7 +14,7 @@ export interface SectionBadge {
 }
 
 /**
- * One collapsible section of an inspector (S10-27 in planning/sprint-10.md): a heading button
+ * One collapsible section of an inspector (S10-27 in planning/archive/sprint-10.md): a heading button
  * with ▸ / ▾ and `aria-expanded`, the PREVIEW chip while it shows the preview time (S7-10), a
  * badge that stays visible when it is closed, and any header actions while it is open. Whether it
  * is open is a setting, by `id` (`store/settings.ts`), so it is remembered across inspectors,
@@ -25,7 +25,7 @@ export interface SectionBadge {
  * opening is remembered, and the player can close it again.
  *
  * In a sticky pane (the inspector, `useStickySections`) the header sticks to the pane's top or
- * bottom (S12-7 in planning/sprint-12.md); a click on a stuck title opens the section and scrolls
+ * bottom (S12-7 in planning/archive/sprint-12.md); a click on a stuck title opens the section and scrolls
  * it into view under the headers above it, a click on one in its place toggles it (S12-8).
  */
 export function Section({

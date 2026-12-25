@@ -8,7 +8,7 @@ import { downloadBlob, savedAgo, saveSimDate, scenarioName } from './saveText';
 type Confirm = { id: string; kind: 'load' | 'delete' } | null;
 
 /**
- * The save list (S10-15 in planning/sprint-10.md): each save's name, sim date, ship count, how
+ * The save list (S10-15 in planning/archive/sprint-10.md): each save's name, sim date, ship count, how
  * long ago it was saved and its scenario, with Load (or a double-click; "Unsaved changes will be
  * lost" first when the world changed), Delete (confirmed) and Export. The autosave is first,
  * marked "auto". A save from another version is greyed, with Delete only (S10-7).

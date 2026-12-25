@@ -1,8 +1,8 @@
 # Sprint 6 — Fleets, the active ship and alarms: detailed plan
 
-This expands [sprint 6](milestone-1-sprints.md#sprint-6--fleets-the-active-ship-and-alarms) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../docs/architecture.md#units-precision-and-rendering-scale). It builds on the pointer model of [sprint 5b](sprint-5b.md#41-the-pointer-model): selection, focus, the reference frame and the active ship are separate, and only A or Fly activates a ship.
+This expands [sprint 6](milestone-1-sprints.md#sprint-6--fleets-the-active-ship-and-alarms) of milestone 1. Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../../docs/architecture.md#units-precision-and-rendering-scale). It builds on the pointer model of [sprint 5b](sprint-5b.md#41-the-pointer-model): selection, focus, the reference frame and the active ship are separate, and only A or Fly activates a ship.
 
-**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 184–223.
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../../docs/decisions.md) as 184–223.
 
 **Goal:** manage several ships, and let alarms run the clock. By the end of the sprint, the Fleets tab groups ships into named fleets that the player creates, renames, deletes and drags ships between, with an "Unassigned" group. Each ship row shows its SOI, a countdown to its next event, its Δv and status icons, and the list can be filtered to idle ships or ships in trouble. The active ship can be cycled with `[` `]`, `{` `}` and `I`. The ship inspector is complete for milestone 1, and a fleet can be selected and inspected. The timeline's **Show ▾** picks whose events the strip shows. Alarms (`sim/alarms.ts`) are sim state: set on a node, an event type or a time, for a ship, a fleet or everything, with a lead time, pausing or dropping warp. They are scheduled on the event queue from the ships' predictions, so they fire exactly, follow replanning, and cover ships added to a fleet later. A fired alarm leaves a notification with "Go to". Alarms are set from right-click context menus (strip events, trajectory markers, nodes, ships and fleets) and listed in a ⏰ popover. A default impact alarm pauses an hour before any predicted impact. The Filters panel toggles map layers and body and ship categories, and its search box narrows both the lists and the map.
 
@@ -60,7 +60,7 @@ This expands [sprint 6](milestone-1-sprints.md#sprint-6--fleets-the-active-ship-
 | S6-29 | Debug handle           | `window.__spaceGame` gains `fleets()` (each fleet and Unassigned with its ship IDs), `shipStatus(id)`, `alarms()`, `alarmSchedule()` (alarm, ship, fire time, occurrence), `notifications()`, `show()` (the resolved ship IDs), `filters()`, `visible()` (the drawn body and ship IDs this frame), `soiRings()` and `contextMenu()` (target and items, or null). |
 | S6-30 | Click anywhere on the strip | Added at the user's request during the sprint: a **click** anywhere on the strip (a press and release that moves less than 4 px) starts a **sticky** preview at that time, as clicking an event does (S5-9). A drag is still a transient preview that ends on release, and dragging a sticky preview's playhead keeps it sticky. |
 
-S6-30 was added during the sprint, at the user's request. These are copied into [decisions.md](../docs/decisions.md) as decisions 184 onward, with the implementation choices made during the sprint.
+S6-30 was added during the sprint, at the user's request. These are copied into [decisions.md](../../docs/decisions.md) as decisions 184 onward, with the implementation choices made during the sprint.
 
 ## Files to create and change
 
@@ -139,7 +139,7 @@ Also change:
 - Remove `ui/panels/FleetList.tsx` (+ css, test), replaced by `ui/fleet/`.
 - `package.json`: add `fleets.mjs` to the `smoke` script. Earlier smoke files change only where they read the Fleets list's markup (`[data-ship]` rows keep their attribute, so ideally not at all).
 - `test/lint/layers.test.ts`: the new cases (see [Lint rules](#lint-rules)).
-- Docs, at the end: [architecture.md](../docs/architecture.md) (source layout: `sim/fleet.ts`, `sim/alarms.ts`, `sim/shipStatus.ts`, `store/mapFilters.ts`, `store/shown.ts`, `ui/fleet/`, `ui/alarms/`, `ui/filters/`; Alarms: the final model, scheduling and ranks, `AlarmEventType`; Clock and event queue: the `alarm` event and `stop`; World: fleets, alarms, notifications); [interface.md](../docs/interface.md) (Fleet management: rows, filters, cycling keys; Alarms and alerts: context menus, the form, notifications, drop to ×1, no snooze yet; Map layers and Filters: the trajectories options, search hiding on the map; Timeline: Show ▾ and ⏰); [features.md](../docs/features.md) (Alarms: the default impact alarm's lead); [decisions.md](../docs/decisions.md): the S6 decisions, and open question 10 updated with S6-9; [guides/ui-and-render.md](../docs/guides/ui-and-render.md): visibility, context menus; [milestone-1-sprints.md](milestone-1-sprints.md): sprint 6's outcome; [CLAUDE.md](../CLAUDE.md): the current status.
+- Docs, at the end: [architecture.md](../../docs/architecture.md) (source layout: `sim/fleet.ts`, `sim/alarms.ts`, `sim/shipStatus.ts`, `store/mapFilters.ts`, `store/shown.ts`, `ui/fleet/`, `ui/alarms/`, `ui/filters/`; Alarms: the final model, scheduling and ranks, `AlarmEventType`; Clock and event queue: the `alarm` event and `stop`; World: fleets, alarms, notifications); [interface.md](../../docs/interface.md) (Fleet management: rows, filters, cycling keys; Alarms and alerts: context menus, the form, notifications, drop to ×1, no snooze yet; Map layers and Filters: the trajectories options, search hiding on the map; Timeline: Show ▾ and ⏰); [features.md](../../docs/features.md) (Alarms: the default impact alarm's lead); [decisions.md](../../docs/decisions.md): the S6 decisions, and open question 10 updated with S6-9; [guides/ui-and-render.md](../docs/guides/ui-and-render.md): visibility, context menus; [milestone-1-sprints.md](milestone-1-sprints.md): sprint 6's outcome; [CLAUDE.md](../../CLAUDE.md): the current status.
 
 ## Interfaces and data models
 
@@ -569,7 +569,7 @@ None.
 
 ## Implementation notes
 
-Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) as decisions 214–223; S6-1 to S6-30 are decisions 184–213.
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../../docs/decisions.md) as decisions 214–223; S6-1 to S6-30 are decisions 184–213.
 
 1. **No hooks between sim modules.** `sim/fleet.ts` calls `sim/alarms.ts` directly to re-schedule a moved ship and delete a fleet's alarms, rather than through registered hooks, which would have been shared module state. `sim/events.ts` schedules a ship's alarms from `refreshShipDerived`, and cleans up after a node executes and after an impact.
 2. **Ship events and alarm events.** `SimEvent` is now `ShipEvent | alarm`; the ship handlers take `ShipEvent`. An alarm event carries its event's name from when it was queued, because a lead-0 alarm fires when `upcomingEvents` no longer lists its event (its time is now).

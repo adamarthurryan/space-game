@@ -12,9 +12,9 @@ import { withUnits } from '../layout/Readout';
 import { useFormat } from '../useFormat';
 
 /**
- * The ship inspector's Target section (S7-6 in planning/sprint-7.md): the target's name (click
+ * The ship inspector's Target section (S7-6 in planning/archive/sprint-7.md): the target's name (click
  * selects, double-click focuses), distance, relative speed and phase angle, at time t. ✕ clears
- * it, for the active ship only. With a ship or minor-body target (S9-20 in sprint-9.md): the next
+ * it, for the active ship only. With a ship or minor-body target (S9-20 in planning/archive/sprint-9.md): the next
  * and the closest approach, In rendezvous with Dock, the Dock on rendezvous toggle, and Frame
  * pair within 1,000 km.
  */

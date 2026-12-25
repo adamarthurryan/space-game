@@ -1,5 +1,5 @@
 /**
- * What every tool needs at its burn (decisions S7-12 and S7-14 in planning/sprint-7.md): the
+ * What every tool needs at its burn (decisions S7-12 and S7-14 in planning/archive/sprint-7.md): the
  * ship's path after the plan, the burn time on it, the pre-burn state, and the parent's μ,
  * radius, SOI and equator pole.
  */

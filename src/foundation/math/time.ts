@@ -133,7 +133,7 @@ export function formatDate(d: CalendarDate): string {
 
 /**
  * A time until an event, to the two leading units, the lower one padded to two digits so the
- * text keeps its width (S12-12 in planning/sprint-12.md): `42 s`, `2 min 03 s`, `4 h 07 min`,
+ * text keeps its width (S12-12 in planning/archive/sprint-12.md): `42 s`, `2 min 03 s`, `4 h 07 min`,
  * `3 d 05 h`, `1.881 yr`. Each unit is truncated, so no band ever shows `60 s` or `24 h`.
  */
 export function formatCountdown(s: number): string {

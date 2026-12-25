@@ -1,5 +1,5 @@
 // Headless-browser checks of fleets, the active ship, alarms, Show ▾ and the Filters panel: the
-// acceptance criteria of sprint 6 (planning/sprint-6.md, "test/smoke/fleets.mjs").
+// acceptance criteria of sprint 6 (planning/archive/sprint-6.md, "test/smoke/fleets.mjs").
 //
 //   npm run smoke
 //

@@ -9,7 +9,7 @@ import { Rows } from './Rows';
 import { burnDetails, lateText, relativeText } from './planDetails';
 
 /**
- * The node's burn inside the node editor (S11-25 in planning/sprint-11.md): its start, end and
+ * The node's burn inside the node editor (S11-25 in planning/archive/sprint-11.md): its start, end and
  * duration from the inspector's time (the preview time while previewing), "Starts late" with its
  * reason (S11-11); while the burn is under way at that time, a progress bar and the Δv still to
  * come; and while the engines are lit, Stop burn (S11-14). Nothing for a node with no burn.

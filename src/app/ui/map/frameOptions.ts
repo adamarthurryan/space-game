@@ -9,7 +9,7 @@ function bodyOfRef(world: World, ref: MapObjectRef, t: number): BodyId {
 }
 
 /**
- * The active ship's target as a body for Frame ▾ (S12-18 in planning/sprint-12.md): a body target
+ * The active ship's target as a body for Frame ▾ (S12-18 in planning/archive/sprint-12.md): a body target
  * itself, a ship target's parent at t; null with no active ship or no target.
  */
 export function frameTargetBody(
@@ -25,7 +25,7 @@ export function frameTargetBody(
 }
 
 /**
- * The bodies Frame ▾ offers (S5b-4 in planning/sprint-5b.md): the focus body (a focused ship's
+ * The bodies Frame ▾ offers (S5b-4 in planning/archive/sprint-5b.md): the focus body (a focused ship's
  * parent) and each of its parents up to the root, then the selected body (a selected ship's or
  * node's parent), then the active ship's target body (S12-18), each if it isn't already listed.
  */

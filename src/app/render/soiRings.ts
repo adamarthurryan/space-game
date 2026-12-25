@@ -1,5 +1,5 @@
 /**
- * The SOI spheres layer's rule (decision S6-27 in planning/sprint-6.md): which bodies get a ring
+ * The SOI spheres layer's rule (decision S6-27 in planning/archive/sprint-6.md): which bodies get a ring
  * and how strongly it is drawn. Pure, so it is tested headlessly.
  */
 

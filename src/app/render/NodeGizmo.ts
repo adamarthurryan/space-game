@@ -1,5 +1,5 @@
 /**
- * The node gizmo (decision S4-14 in planning/sprint-4.md): six handles on the active ship's
+ * The node gizmo (decision S4-14 in planning/archive/sprint-4.md): six handles on the active ship's
  * selected node, along its local orbital frame, kept 60 px long on screen and drawn on top.
  * Handles are picked with a Raycaster against invisible hit spheres, from the pointer listeners.
  * A handle drag changes its Δv component with a cubic sensitivity (Shift fine, Alt coarse); a
@@ -7,9 +7,9 @@
  * Edits are queued and applied once per animation frame by `flush()` (S4-8).
  *
  * It sits on the drawn burn at the node's time, in the frame of the burn's reference state
- * (S11-3, S11-23 in planning/sprint-11.md).
+ * (S11-3, S11-23 in planning/archive/sprint-11.md).
  * Its size follows the planned path after the burn (decision 181, revising S5b-15 in
- * planning/sprint-5b.md): full size while that path is at least 150 px across on screen,
+ * planning/archive/sprint-5b.md): full size while that path is at least 150 px across on screen,
  * shrinking to 20 px arms at 37.5 px, and hidden below that, when only the node glyph is drawn
  * and the node can't be dragged.
  * A handle behind a nearer body's disc is dimmed and can't be picked (S5b-14).

@@ -2,7 +2,7 @@ import { activeKeymap, CONTEXT_NOTES, KEY_GROUPS, keyLabels } from '../keymap';
 import styles from './GameMenu.module.css';
 
 /**
- * The Keyboard shortcuts sheet (S10-24 in planning/sprint-10.md): every binding of the keymap,
+ * The Keyboard shortcuts sheet (S10-24 in planning/archive/sprint-10.md): every binding of the keymap,
  * by group, with its keys and when it works. A page of the game menu, opened from the menu and
  * with `?`. It lists the keymap itself, so it can't drift from what the keys do.
  */

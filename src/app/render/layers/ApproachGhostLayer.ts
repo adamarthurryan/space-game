@@ -16,7 +16,7 @@ export const RENDEZVOUS_RING_PX = 11;
 type GhostLine = Line<BufferGeometry, LineBasicMaterial>;
 
 /**
- * The closest approaches to the active ship's target (S9-10 in planning/sprint-9.md): fills
+ * The closest approaches to the active ship's target (S9-10 in planning/archive/sprint-9.md): fills
  * `frame.approaches` with the CA 1, CA 2 and CA min markers on its path and on the open tool's
  * draft path, and draws a thin line from the ship's point at the ghost's approach to the target's
  * point then (the ghost itself is a hollow marker in the trajectory marker overlay). Also the

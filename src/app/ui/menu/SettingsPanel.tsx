@@ -8,7 +8,7 @@ const ROWS: { key: keyof UnitPrefs; label: string; auto: string }[] = [
 ];
 
 /**
- * The game menu's Settings (S10-22 in planning/sprint-10.md): the units as three segmented
+ * The game menu's Settings (S10-22 in planning/archive/sprint-10.md): the units as three segmented
  * controls. They are kept in localStorage, not in saved games, and apply at once.
  */
 export function SettingsPanel() {

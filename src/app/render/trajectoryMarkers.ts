@@ -1,5 +1,5 @@
 /**
- * Trajectory markers (decision S3-19 in planning/sprint-3.md): SOI changes and impacts for
+ * Trajectory markers (decision S3-19 in planning/archive/sprint-3.md): SOI changes and impacts for
  * every drawn trajectory, and the next periapsis and apoapsis passages for the selected,
  * hovered and focused ships. Pure: positions are relative to the frame body.
  */

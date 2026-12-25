@@ -48,7 +48,7 @@ export function PlanSection({ shipId, readOnly = false }: { shipId: string; read
   const [atTime, setAtTime] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const expandedRef = useRef<HTMLLIElement>(null);
-  // N without a ghost opens Add node ▾ (S10-25 in planning/sprint-10.md): the request opens the
+  // N without a ghost opens Add node ▾ (S10-25 in planning/archive/sprint-10.md): the request opens the
   // popover, and is taken once seen, so a later remount doesn't open it again.
   const addNodeRequest = useView((s) => s.addNodeRequest);
   const addOpenSeq = !readOnly && addNodeRequest?.shipId === shipId ? addNodeRequest.seq : 0;

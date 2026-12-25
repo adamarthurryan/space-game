@@ -144,7 +144,7 @@ describe('fleet selection (S6-7)', () => {
   });
 });
 
-describe('the inspector tabs (S12-1 to S12-6 in planning/sprint-12.md)', () => {
+describe('the inspector tabs (S12-1 to S12-6 in planning/archive/sprint-12.md)', () => {
   const tab = () => effectiveInspectorTab(useView.getState(), useWorld.getState().world);
 
   beforeEach(() => useSettings.setState({ sections: {} }));
