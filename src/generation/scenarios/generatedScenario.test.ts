@@ -5,11 +5,13 @@ import { getBody } from '../../model/system/body';
 import { generateSystem } from '../systems/generate';
 import {
   isGiant,
+  neighbourTripDv,
   STAND_IN_DESIGN,
   STAND_IN_GIANT_SOI_FRACTION,
   STAND_IN_MAX_SOI_FRACTION,
   STAND_IN_MIN_ROCKY_MASS,
   STAND_IN_NAME,
+  STAND_IN_TRIP_DV,
   standInOrbit,
   standInPlanet,
   standInRadius,
@@ -41,6 +43,7 @@ describe('the generated scenario (S13-26)', () => {
     // S13-33: enough for a transfer and full capture between neighbours for most seeds.
     const stats = shipStats(ships[0]!);
     expect(stats.dv).toBeGreaterThan(20);
+    expect(stats.dv).toBeGreaterThanOrEqual(STAND_IN_TRIP_DV); // S13-35's budget
     expect(stats.thrust / stats.wetMass).toBeGreaterThan(4.5); // m/s²
     const { summary } = generateSystem({ seed: '42', epochJd: SANDBOX_EPOCH_JD });
     expect(ships[0]!.orbit.parentId).toBe(standInPlanet(w.system, summary));
@@ -60,6 +63,7 @@ describe('the generated scenario (S13-26)', () => {
   it(`over ${SEEDS} seeds, the stand-in has a planet, clears it and stays well inside its SOI`, () => {
     let rocky = 0;
     let wide = 0;
+    let stuck = 0;
     for (let k = 0; k < SEEDS; k++) {
       const { system, summary } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
       const id = standInPlanet(system, summary);
@@ -85,9 +89,34 @@ describe('the generated scenario (S13-26)', () => {
         : low;
       expect(r / expected, `seed ${k}: orbit radius`).toBeCloseTo(1, 9);
       if (r > 2 * low) wide++;
+      // S13-35: a trip to a neighbour fits the stand-in's Δv, if any planet with room has one.
+      const k0 = summary.planets.indexOf(facts);
+      if (neighbourTripDv(system, summary, k0) > STAND_IN_TRIP_DV) {
+        stuck++;
+        const other = summary.planets.some(
+          (p, k) =>
+            standInRadius(system, p.id) / getBody(system, p.id).soiRadius! <=
+              STAND_IN_MAX_SOI_FRACTION && neighbourTripDv(system, summary, k) <= STAND_IN_TRIP_DV,
+        );
+        expect(other, `seed ${k}: a planet with a trip in reach`).toBe(false);
+      }
     }
+    // Only systems with no pair of neighbours in reach (13 of the thousand) leave it stuck.
+    expect(stuck).toBeLessThan(SEEDS / 50);
     // Most systems have a rocky planet to start at; a few start far out around a giant.
     expect(rocky / SEEDS).toBeGreaterThan(0.6);
     expect(wide).toBeGreaterThan(SEEDS / 50);
+  });
+
+  it('starts away from a hot giant when another planet has a trip in reach (S13-35)', () => {
+    let hot = 0;
+    for (let k = 0; k < SEEDS; k++) {
+      const { system, summary } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
+      const id = standInPlanet(system, summary);
+      const facts = summary.planets.find((p) => p.id === id)!;
+      if (isGiant(summary, id) && facts.a < 0.2) hot++;
+    }
+    // Before S13-35, 80 of the thousand; now only where no planet has a trip in reach.
+    expect(hot).toBeLessThan(SEEDS / 50);
   });
 });

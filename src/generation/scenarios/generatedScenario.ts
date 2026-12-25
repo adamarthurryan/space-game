@@ -70,25 +70,66 @@ export function standInSoiFraction(sys: BodySystem, planetId: BodyId): number {
 }
 
 /**
- * The planet the stand-in orbits (S13-26): the innermost rocky planet of at least 0.3 Earth
- * masses, else the most massive planet; but only planets with room for its orbit, a quarter of
- * their sphere of influence (planets close to a red dwarf have small ones). If none has room,
- * the planet with the most.
+ * The Δv a trip from the stand-in's home must fit, km/s: the stand-in design's, rounded down
+ * (S13-33; the test checks it against the design).
+ */
+export const STAND_IN_TRIP_DV = 20.5;
+
+/** Whether the stand-in's orbit about the planet has room in its sphere of influence. */
+function hasRoom(sys: BodySystem, planetId: BodyId): boolean {
+  return standInSoiFraction(sys, planetId) <= STAND_IN_MAX_SOI_FRACTION;
+}
+
+/**
+ * An estimate of the cheapest trip from the stand-in's orbit about planet `k` (an index into
+ * `summary.planets`) to a neighbour, km/s (S13-35): a Hohmann transfer between circular orbits at
+ * the planets' semi-major axes, leaving from and captured into a circular `standInOrbitRadius`
+ * orbit, to the planet inside or outside, whichever is cheaper. Infinity with no neighbour.
+ */
+export function neighbourTripDv(sys: BodySystem, summary: SystemSummary, k: number): number {
+  const muStar = getBody(sys, sys.rootId).mu;
+  const leg = (id: BodyId, vInf: number) => {
+    const body = getBody(sys, id);
+    const r = standInOrbitRadius(sys, summary, id);
+    return Math.sqrt(vInf * vInf + (2 * body.mu) / r) - Math.sqrt(body.mu / r);
+  };
+  const from = summary.planets[k]!;
+  let best = Infinity;
+  for (const to of [summary.planets[k - 1], summary.planets[k + 1]]) {
+    if (!to) continue;
+    const a1 = getBody(sys, from.id).orbit!.a;
+    const a2 = getBody(sys, to.id).orbit!.a;
+    const at = (a1 + a2) / 2;
+    const vInf1 = Math.abs(Math.sqrt(muStar * (2 / a1 - 1 / at)) - Math.sqrt(muStar / a1));
+    const vInf2 = Math.abs(Math.sqrt(muStar / a2) - Math.sqrt(muStar * (2 / a2 - 1 / at)));
+    best = Math.min(best, leg(from.id, vInf1) + leg(to.id, vInf2));
+  }
+  return best;
+}
+
+/**
+ * The planet the stand-in orbits (S13-26, S13-35): among planets with room for its orbit (a
+ * quarter of their sphere of influence: planets close to a red dwarf have small ones) and from
+ * which `neighbourTripDv` fits `STAND_IN_TRIP_DV`, the innermost rocky planet of at least 0.3
+ * Earth masses, else the most massive. This leaves out hot giants, whose trips cost 18–50 km/s.
+ * If no planet has such a trip (1% of seeds), the same choice among all planets with room; if none
+ * has room, the planet with the most.
  */
 export function standInPlanet(sys: BodySystem, summary: SystemSummary): BodyId {
-  const fits = summary.planets.filter(
-    (p) => standInSoiFraction(sys, p.id) <= STAND_IN_MAX_SOI_FRACTION,
+  const fits = summary.planets.filter((p) => hasRoom(sys, p.id));
+  const reach = summary.planets.filter(
+    (p, k) => hasRoom(sys, p.id) && neighbourTripDv(sys, summary, k) <= STAND_IN_TRIP_DV,
   );
-  const rocky = fits.find((p) => p.kind === 'rocky' && totalMass(p) >= STAND_IN_MIN_ROCKY_MASS);
-  if (rocky) return rocky.id;
   const pick = (better: (p: PlanetFacts, q: PlanetFacts) => boolean, list: PlanetFacts[]) =>
     list.reduce<PlanetFacts | null>((best, p) => (!best || better(p, best) ? p : best), null);
-  const largest = pick((p, q) => totalMass(p) > totalMass(q), fits);
+  const choose = (list: PlanetFacts[]) =>
+    list.find((p) => p.kind === 'rocky' && totalMass(p) >= STAND_IN_MIN_ROCKY_MASS) ??
+    pick((p, q) => totalMass(p) > totalMass(q), list);
   const roomiest = pick(
     (p, q) => standInSoiFraction(sys, p.id) < standInSoiFraction(sys, q.id),
     summary.planets,
   );
-  const id = (largest ?? roomiest)?.id;
+  const id = (choose(reach) ?? choose(fits) ?? roomiest)?.id;
   if (id === undefined) throw new Error('standInPlanet: the system has no planets');
   return id;
 }
