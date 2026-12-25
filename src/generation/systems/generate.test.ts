@@ -97,14 +97,17 @@ describe('generateSystem (S13-1)', () => {
 
   it('stage 5 leaves every planet’s μ and orbit exactly as they were (S14-2)', () => {
     for (const seed of ['1', 'Tavira', 'sprint-13', '5', '42', '85']) {
+      // Before stage 5, and after it (stage 6 may strip an envelope, S15-16).
       let before = emptyWorkingSystem(seed);
+      let bombarded = before;
       for (const [name, stage] of STAGES) {
-        if (name === 'bombardment') break;
-        before = stage(before, stageRng(seed, name));
+        if (name === 'evolution') break;
+        if (name === 'bombardment') before = bombarded;
+        bombarded = stage(bombarded, stageRng(seed, name));
       }
       expect(before.bodies.length).toBeGreaterThan(0);
       const settled = convertSystem(before, J2000_JD).system;
-      const after = generateSystem({ seed, epochJd: J2000_JD }).system;
+      const after = convertSystem(bombarded, J2000_JD).system;
       for (const { id } of before.bodies) {
         expect(after.bodies[id]!.mu, `${seed} ${id}`).toBe(settled.bodies[id]!.mu);
         expect(after.bodies[id]!.orbit, `${seed} ${id}`).toEqual(settled.bodies[id]!.orbit);
@@ -149,8 +152,8 @@ describe('generateSystem (S13-1)', () => {
           "planets": [
             "Goka I (gen-p1) rocky 0.189 AU 1.08 M⊕, 1.04 R⊕ 511 K, locked day 763 h atm 100 km",
             "Goka II (gen-p2) rocky 0.323 AU 1.74 M⊕, 1.18 R⊕ 390 K, locked day 1710 h atm 100 km",
-            "Goka III (gen-p3) sub-neptune 0.573 AU 2.19 M⊕, 1.86 R⊕ 293 K, free day -29.5 h atm 1000 km",
-            "Goka IV (gen-p4) sub-neptune 0.914 AU 2.11 M⊕, 2.22 R⊕ 232 K, free day 31.8 h atm 1000 km",
+            "Goka III (gen-p3) sub-neptune 0.573 AU 2.19 M⊕, 1.8 R⊕ 293 K, free day -29.5 h atm 1000 km",
+            "Goka IV (gen-p4) sub-neptune 0.914 AU 2.11 M⊕, 2.19 R⊕ 232 K, free day 31.8 h atm 1000 km",
             "Goka V (gen-p7) gas-giant 3.84 AU 123 M⊕, 11.7 R⊕ 113 K, free day 27.7 h atm 1000 km",
             "Goka VI (gen-p8) ice-giant 13.8 AU 22.7 M⊕, 4.58 R⊕ 60 K, free day 16.1 h atm 1000 km",
             "Goka VII (gen-p9) ice-giant 22.6 AU 14.5 M⊕, 3.6 R⊕ 47 K, free day 16.4 h atm 1000 km",
@@ -177,7 +180,7 @@ describe('generateSystem (S13-1)', () => {
             "Feba IV (gen-p4) rocky 0.11 AU 0.652 M⊕, 0.89 R⊕ 758 K, locked day 321 h atm 100 km",
             "Feba V (gen-p5) rocky 0.144 AU 1.58 M⊕, 1.15 R⊕ 662 K, locked day 481 h atm 100 km",
             "Feba VI (gen-p6) rocky 0.174 AU 0.807 M⊕, 0.946 R⊕ 601 K, locked day 642 h atm 100 km",
-            "Feba VII (gen-p7) sub-neptune 0.228 AU 5.48 M⊕, 2.45 R⊕ 525 K, locked day 963 h atm 1000 km",
+            "Feba VII (gen-p7) sub-neptune 0.228 AU 5.47 M⊕, 2.31 R⊕ 525 K, locked day 963 h atm 1000 km",
             "Feba VIII (gen-p8) icy 0.363 AU 6.22 M⊕, 2.08 R⊕ 417 K, locked day 1930 h atm 100 km",
             "Feba IX (gen-p9) icy 10.1 AU 7.72 M⊕, 2.18 R⊕ 79 K, free day 22.5 h atm 0 km",
             "Feba X (gen-p10) icy 20.1 AU 3.99 M⊕, 1.95 R⊕ 56 K, free day 8.75 h atm 0 km",
@@ -199,8 +202,8 @@ describe('generateSystem (S13-1)', () => {
           "name": "Ibille",
           "planets": [
             "Ibille I (gen-p1) rocky 0.172 AU 1.46 M⊕, 1.1 R⊕ 605 K, locked day 630 h atm 100 km",
-            "Ibille II (gen-p2) sub-neptune 0.316 AU 3.59 M⊕, 2.33 R⊕ 446 K, locked day 1570 h atm 1000 km",
-            "Ibille III (gen-p3) sub-neptune 0.577 AU 3.63 M⊕, 1.76 R⊕ 330 K, free day 23.5 h atm 1000 km",
+            "Ibille II (gen-p2) sub-neptune 0.316 AU 3.59 M⊕, 2.23 R⊕ 446 K, locked day 1570 h atm 1000 km",
+            "Ibille III (gen-p3) sub-neptune 0.577 AU 3.63 M⊕, 1.74 R⊕ 330 K, free day 23.5 h atm 1000 km",
             "Ibille IV (gen-p4) sub-neptune 1.07 AU 7.29 M⊕, 2.11 R⊕ 242 K, free day 11.6 h atm 1000 km",
             "Ibille V (gen-p5) sub-neptune 1.45 AU 4.24 M⊕, 1.71 R⊕ 208 K, free day 26.2 h atm 1000 km",
             "Ibille VI (gen-p6) sub-neptune 2.21 AU 6.21 M⊕, 2 R⊕ 169 K, free day 10.2 h atm 1000 km",

@@ -19,11 +19,13 @@
 import { next, type Rng } from '../../../foundation/math/rng';
 import type { BodyId } from '../../../model/system/body';
 import { purposeRng } from '../seed';
-import type { HistoryEntry, StarFacts, WorkingSystem } from '../types';
+import type { HistoryEntry, StarFacts, WorkingBody, WorkingSystem } from '../types';
 import { PROCESSES, type Process } from './processes';
 import type { Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
+import { luminosityAt, xuvAt, xuvFluence } from './star';
 import {
+  ICY_SHARE,
   stateBodies,
   type BodyFixed,
   type BodyState,
@@ -56,10 +58,7 @@ export function joiningStep(times: readonly number[], formedTime: number): numbe
   return k < 0 ? times.length : k;
 }
 
-/**
- * The context at each step (S15-15's star comes in step 4: until then today's luminosity, and an
- * XUV in proportion).
- */
+/** The context at each step: the star's brightening, XUV and XUV received so far (S15-15). */
 export function stepContexts(star: StarFacts, ws: Pick<WorkingSystem, 'disk'>): StepContext[] {
   const { disk } = ws;
   if (!disk) throw new Error('stepContexts: the disk is not made yet');
@@ -67,8 +66,9 @@ export function stepContexts(star: StarFacts, ws: Pick<WorkingSystem, 'disk'>): 
   return times.map((time, k) => ({
     time,
     dt: time - (k > 0 ? times[k - 1]! : 0),
-    luminosity: star.luminosity,
-    xuv: star.luminosity,
+    luminosity: luminosityAt(star, time),
+    xuv: xuvAt(star, time),
+    fluence: xuvFluence(star, time),
     star,
     disk,
   }));
@@ -167,7 +167,7 @@ export function evolveBody(
     for (const process of processes) {
       const out = process(values, fixed, c);
       if (!out) continue;
-      if (out.set) apply(values, out.set);
+      if (out.set) Object.assign(values, out.set);
       for (const crossing of out.crossed ?? []) {
         log(crossing.id, c.time, apply(values, crossing.changes) ?? {});
       }
@@ -237,5 +237,23 @@ export function evolutionStage(
       history[id] = [...(history[id] ?? []), ...entries];
     }
   }
-  return { ...ws, history, states };
+  return { ...ws, history, states, bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])) };
+}
+
+/**
+ * A planet with the envelope stage 6 left it (S15-16): the only mass stage 6 changes. A sub-Neptune
+ * whose envelope is gone is its bare core, `'icy'` or `'rocky'` by its solids (`BodyFixed.icy`).
+ */
+export function withEnvelope(b: WorkingBody, values: BodyStateValues | undefined): WorkingBody {
+  if (b.kind !== 'sub-neptune' || !values) return b;
+  const solids = b.mass.iron + b.mass.rock + b.mass.water + b.mass.ices;
+  const share = values.envelope;
+  if (share === b.mass.gas / (solids + b.mass.gas)) return b;
+  const gas = share > 0 ? (solids * share) / (1 - share) : 0;
+  const icy = (b.mass.water + b.mass.ices) / solids >= ICY_SHARE;
+  return {
+    ...b,
+    mass: { ...b.mass, gas },
+    kind: share > 0 ? 'sub-neptune' : icy ? 'icy' : 'rocky',
+  };
 }

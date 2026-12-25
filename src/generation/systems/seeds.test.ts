@@ -156,12 +156,40 @@ describe('a thousand seeds', () => {
   });
 
   it('stage 5 never changes a planet’s mass or orbit, to the last bit (S14-2)', () => {
-    for (const { settled, ws } of runs) {
+    for (const { settled, evolving } of runs) {
       const orbits = (w: WorkingSystem) =>
         w.bodies.map(({ mass, ...b }) => ({ ...b, mass: totalOf(mass) }));
-      expect(orbits(ws), ws.seed).toEqual(orbits(settled));
-      expect(ws.removed).toEqual(settled.removed);
+      expect(orbits(evolving), evolving.seed).toEqual(orbits(settled));
+      expect(evolving.removed).toEqual(settled.removed);
     }
+  });
+
+  it('stage 6 changes no orbit, and no planet mass but a sub-Neptune’s gas (S15-16)', () => {
+    let stripped = 0;
+    for (const { evolving, ws } of runs) {
+      expect(ws.moons).toBe(evolving.moons);
+      expect(ws.removed).toBe(evolving.removed);
+      for (const [k, b] of ws.bodies.entries()) {
+        const { mass, kind, ...orbit } = b;
+        const { mass: was, kind: wasKind, ...wasOrbit } = evolving.bodies[k]!;
+        expect(orbit, `${ws.seed} ${b.id}`).toEqual(wasOrbit);
+        expect({ ...mass, gas: 0 }).toEqual({ ...was, gas: 0 });
+        if (wasKind !== 'sub-neptune') {
+          expect([kind, mass.gas]).toEqual([wasKind, was.gas]);
+          continue;
+        }
+        expect(mass.gas).toBeLessThanOrEqual(was.gas);
+        if (mass.gas === 0) {
+          stripped++;
+          expect(['rocky', 'icy']).toContain(kind);
+          expect(events(ws, b.id)).toContain('envelope-lost');
+        } else expect(kind).toBe('sub-neptune');
+      }
+      // A lighter planet needs less room: the spacing rule still holds (S15-16).
+      const spaced = ws.bodies.map((b) => ({ a: b.a, mass: totalOf(b.mass) }));
+      expect(spacingViolations(spaced, ws.star!.mass), ws.seed).toEqual([]);
+    }
+    expect(stripped).toBeGreaterThan(0);
   });
 
   it('replaying each body’s stage 6 entries over its starting state gives its last state (S15-10)', () => {
@@ -178,7 +206,7 @@ describe('a thousand seeds', () => {
   it('waters every rocky planet inside the water line, and strikes the solid ones (S14-7, S14-8)', () => {
     let hits = 0;
     let solid = 0;
-    for (const { settled, ws } of runs) {
+    for (const { settled, evolving: ws } of runs) {
       for (const [k, b] of ws.bodies.entries()) {
         const gained = b.mass.water - settled.bodies[k]!.mass.water;
         const before = settled.bodies[k]!;

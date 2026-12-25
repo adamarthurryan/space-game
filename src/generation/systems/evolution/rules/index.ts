@@ -14,9 +14,20 @@ export const RULES: readonly Rule[] = [];
  */
 export const DRIFT_EVENT = 'present-day';
 
-/** The log lines of the processes' thresholds (S15-9), by id. Filled in step 4. */
+/** The log lines of the processes' thresholds (S15-9), by id (`evolution/processes.ts`). */
 export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
   [DRIFT_EVENT]: 'Slow changes up to the present day',
+  'volcanism-began': 'Volcanoes became active',
+  'volcanism-ended': 'The volcanoes fell silent',
+  'envelope-lost': 'The young star stripped away the hydrogen envelope',
+  'runaway-greenhouse': 'The oceans boiled in a runaway greenhouse',
+  'water-froze': 'The surface water froze',
+  'water-thawed': 'The surface ice melted into seas',
+  'water-condensed': 'Steam condensed into seas',
+  'water-boiled': 'The surface water boiled',
+  'water-lost': 'The last of the water escaped to space',
+  'ocean-under-ice': 'An ocean formed under the ice',
+  'ocean-under-ice-froze': 'The ocean under the ice froze solid',
 };
 
 /** The log line of a stage 6 event (a rule's or a threshold's id); the id itself if unknown. */

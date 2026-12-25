@@ -5,7 +5,8 @@
  */
 
 import { J2000_JD } from '../../foundation/math/time';
-import { generateSystem } from './generate';
+import { convertSystem } from './convert';
+import { runStages, summaryOf } from './generate';
 import { normaliseSeed, seedProblem } from './seed';
 import type {
   BeltFacts,
@@ -141,8 +142,10 @@ export function rowOf(summary: SystemSummary): SystemRow {
 export function systemRows(seeds: readonly string[]): SystemRow[] {
   return seeds.map((seed) => {
     try {
-      // The epoch only dates the positions, which a row doesn't hold.
-      return rowOf(generateSystem({ seed, epochJd: J2000_JD }).summary);
+      // `generateSystem` without copying the history, which a row doesn't need. The epoch only
+      // dates the positions, which a row doesn't hold.
+      const ws = runStages(normaliseSeed(seed));
+      return rowOf(summaryOf(ws, convertSystem(ws, J2000_JD)));
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       throw new Error(`Seed "${seed}": ${reason}`, { cause: e });

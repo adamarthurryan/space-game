@@ -3,8 +3,8 @@
  * (planning/notes/deposit-rules.md), plus what is needed to work it out, and each body's starting
  * state (`stateBodies`). Private to `generation/systems/`.
  *
- * The starting values are placeholders until step 4 of sprint 15 makes them physical: the shape is
- * what the processes and rules will read.
+ * The starting values (S15-19, S15-23, S15-24) are a first guess at formation: the processes
+ * (`processes.ts`) refine them from the first step.
  */
 
 import { AU_KM, G } from '../../../foundation/math/units';
@@ -28,6 +28,7 @@ import {
 } from '../physical';
 import { bodyRng, stageRng } from '../seed';
 import { isLocked } from '../tides';
+import { luminosityAt } from './star';
 import type {
   DiskFacts,
   Impact,
@@ -41,15 +42,55 @@ import type {
   WorkingSystem,
 } from '../types';
 
-// ---- Placeholders until step 4 --------------------------------------------------------------------
+// ---- The starting state's constants (S15-19, S15-23, S15-24) ----------------------------------------
 
-/** A body this heavy (M⊕) or more starts with a magma ocean (S15-19). */
+/** A planet or moon this heavy (M⊕) or more starts with a magma ocean (S15-19). */
 export const FULL_MELT_MASS = 0.01;
-/** Starting interior heat per Earth radius, relative to Earth's today (S15-19's stand-in). */
-export const STARTING_HEAT_PER_RADIUS = 5;
+/** Aluminium-26's half-life, years (S15-19). */
+export const AL26_HALF_LIFE = 7.2e5;
+/**
+ * Below `FULL_MELT_MASS`: radius, km, above which a body formed at time 0 round a star of early heat
+ * 1 melted enough to form an iron core (the deposit rules: ~10 km at the Sun's aluminium-26, ~50 km
+ * at 0.38 of it, so the radius goes as the heat to `MELT_HEAT_EXPONENT`).
+ */
+export const PARTIAL_MELT_RADIUS = 10;
+export const MELT_HEAT_EXPONENT = -Math.log(5) / Math.log(1 / 0.38);
+/** …and melted through: this many times that radius (~100 km at the Sun's, the deposit rules). */
+export const FULL_MELT_FACTOR = 10;
+/**
+ * Starting interior heat per Earth radius, relative to Earth's today (S15-19): Earth starts at about
+ * 5 times its present heat flow and falls to 1 at 4.5 Gyr with `HEAT_TIME`.
+ */
+export const HEAT_START = 5;
+/** Years for heat to fall by e, per Earth radius (S15-19: slower for larger bodies). */
+export const HEAT_TIME = 2.8e9;
+/**
+ * Heat's size stops growing past this radius, R⊕, about 3 M⊕ of rock: so the volcanic lifetime
+ * levels off there (S15-20; the deposit rules, after arXiv:1802.09264).
+ */
+export const HEAT_RADIUS_CAP = 1.4;
 /** Earth's oceans, M⊕ (1.4e21 kg). */
 export const EARTH_OCEAN = 1.4e21 / (GM_EARTH / G);
-/** Water's freezing and boiling points at 1 bar, K (the stand-in for S15-23's by pressure). */
+/** A rocky body puts this share of its water at the surface; the rest stays in the mantle (S15-23). */
+export const SURFACE_WATER_SHARE = 0.3;
+/** Solids at least this much water and other ices make an icy body (all its water is at the surface). */
+export const ICY_SHARE = 0.01;
+/**
+ * Tidal heat (S15-24) of a moon at Io's distance from a Jupiter, with Io's radius, relative to Earth's
+ * heat today; it goes as M_p^2.5 R^3 a^−7.5 (the tidal heating rate per area, 21/2 (k₂/Q) G M_p² R⁵ n
+ * e² / a⁶ ÷ 4πR², with a resonance-forced e like Io's folded in). Tuned so an Io-like moon stays
+ * volcanic, a Europa-like one (≈ 0.1) keeps an ocean under ice and a Callisto-like one (≈ 2e-4)
+ * neither.
+ */
+export const TIDAL_IO = 5;
+/** The most tidal heat a moon gets: a moon this close would be molten anyway. */
+export const TIDAL_MAX = 100;
+const JUPITER_MASS = 317.8;
+const IO_RADIUS_KM = 1821.6;
+const IO_DISTANCE_KM = 421_700;
+/** Escape speed from Earth's surface, km/s. */
+const EARTH_ESCAPE_SPEED = 11.186;
+/** Water's freezing and boiling points at 1 bar, K: the starting state's first guess. */
 const FREEZING = 273.15;
 const BOILING = 373.15;
 
@@ -112,10 +153,16 @@ export interface BodyFixed {
   ingredients: Record<Ingredient, number>;
   /** Earth masses, in all. */
   mass: number;
+  /** Earth masses without the gas: what is under a sub-Neptune's envelope. */
+  solidMass: number;
   /** Earth radii: the solid surface's (a sub-Neptune's core), or a giant's at 1 bar. */
   radius: number;
-  /** Surface gravity at `radius`, relative to Earth's. */
+  /** Surface gravity at `radius`, relative to Earth's (a sub-Neptune's core's). */
   gravity: number;
+  /** Escape speed from `radius`, km/s (of the solids, for a sub-Neptune), for the shoreline (S15-22). */
+  escapeSpeed: number;
+  /** Solids at least `ICY_SHARE` water and ices: an icy body (S15-23). */
+  icy: boolean;
   /** AU from the star (a moon's planet's). */
   a: number;
   /** A moon's distance from its planet, planet radii. */
@@ -136,6 +183,8 @@ export interface BodyFixed {
   locked: boolean;
   /** Stage 5's large impacts, oldest first (S14-8), for S15-28. */
   impacts: readonly Impact[];
+  /** The star's early heat (aluminium-26), relative to the Sun's (S15-19). */
+  earlyHeat: number;
 }
 
 /** The context a rule sees at one step. */
@@ -148,6 +197,11 @@ export interface StepContext {
   luminosity: number;
   /** The star's XUV, relative to the Sun's today. */
   xuv: number;
+  /**
+   * The XUV received at 1 AU since the star formed, as a share of what the Sun has given Earth
+   * (`xuvFluence`; divide by a² for a body), for the shoreline (S15-22).
+   */
+  fluence: number;
   star: StarFacts;
   disk: DiskFacts;
 }
@@ -161,18 +215,38 @@ export function isSteppedMoon(m: WorkingMoon): boolean {
   return (totalMass(m.mass) * GM_EARTH) / G >= MAJOR_MASS_THRESHOLD_KG;
 }
 
+/** The solids' part of a composition, M⊕. */
+const solidsOf = (m: Readonly<Record<Ingredient, number>>) => m.iron + m.rock + m.water + m.ices;
+
+/** What doesn't depend on a body's role: masses, gravity, escape speed, icy. */
+function bodyBasics(
+  ingredients: Readonly<Record<Ingredient, number>>,
+  radius: number,
+  giant: boolean,
+) {
+  const mass = totalMass(ingredients);
+  const solidMass = solidsOf(ingredients);
+  const surfaceMass = giant ? mass : solidMass;
+  return {
+    ingredients: { ...ingredients },
+    mass,
+    solidMass,
+    radius,
+    gravity: surfaceGravityOf(surfaceMass, radius),
+    escapeSpeed: radius > 0 ? EARTH_ESCAPE_SPEED * Math.sqrt(surfaceMass / radius) : 0,
+    icy: solidMass > 0 && (ingredients.water + ingredients.ices) / solidMass >= ICY_SHARE,
+  };
+}
+
 /** What doesn't change in stage 6 for a planet. */
 export function planetFixed(ws: WorkingSystem, b: WorkingBody, star: StarFacts): BodyFixed {
-  const mass = totalMass(b.mass);
-  const radius = GIANTS.has(b.kind) ? radiusOf(b.mass, conditionsOf(b, star)) : coreRadius(b.mass);
+  const giant = GIANTS.has(b.kind);
+  const radius = giant ? radiusOf(b.mass, conditionsOf(b, star)) : coreRadius(b.mass);
   const locked = isLocked(b, star);
   return {
     role: 'planet',
     kind: b.kind,
-    ingredients: { ...b.mass },
-    mass,
-    radius,
-    gravity: surfaceGravityOf(mass, radius),
+    ...bodyBasics(b.mass, radius, giant),
     a: b.a,
     formedTime: b.formedTime,
     formedAt: b.formedAt,
@@ -180,7 +254,21 @@ export function planetFixed(ws: WorkingSystem, b: WorkingBody, star: StarFacts):
     tilt: locked ? 0 : drawConversion(bodyRng(stageRng(ws.seed, 'conversion'), b.id)).tilt,
     locked,
     impacts: ws.impacts[b.id] ?? [],
+    earlyHeat: star.earlyHeat,
   };
+}
+
+/**
+ * A disk moon's tidal heat (S15-24), relative to Earth's interior heat today: from the planet's mass
+ * (M⊕), the moon's radius (km) and its distance (km). Other moons get none.
+ */
+export function tidalHeatOf(planetMass: number, radiusKm: number, distanceKm: number): number {
+  const heat =
+    TIDAL_IO *
+    (planetMass / JUPITER_MASS) ** 2.5 *
+    (radiusKm / IO_RADIUS_KM) ** 3 *
+    (distanceKm / IO_DISTANCE_KM) ** -7.5;
+  return Math.min(TIDAL_MAX, heat);
 }
 
 /** What doesn't change in stage 6 for a moon above the major-body mass. */
@@ -190,38 +278,71 @@ export function moonFixed(
   planet: WorkingBody,
   star: StarFacts,
 ): BodyFixed {
-  const mass = totalMass(m.mass);
-  const radius = smallRadiusKm(m.mass) / EARTH_RADIUS_KM;
+  const radiusKm = smallRadiusKm(m.mass);
   const planetRadiusKm = radiusOf(planet.mass, conditionsOf(planet, star)) * EARTH_RADIUS_KM;
+  const planetMass = totalMass(planet.mass);
+  const distanceKm = m.a * AU_KM;
+  const tides = m.origin === 'disk' && GIANTS.has(planet.kind);
   return {
     role: 'moon',
     origin: m.origin,
-    planetMass: totalMass(planet.mass),
-    ingredients: { ...m.mass },
-    mass,
-    radius,
-    gravity: surfaceGravityOf(mass, radius),
+    planetMass,
+    ...bodyBasics(m.mass, radiusKm / EARTH_RADIUS_KM, false),
     a: planet.a,
-    planetDistance: (m.a * AU_KM) / planetRadiusKm,
+    planetDistance: distanceKm / planetRadiusKm,
     formedTime: m.formedTime,
     formedAt: m.formedAt,
-    tidalHeat: 0,
+    tidalHeat: tides ? tidalHeatOf(planetMass, radiusKm, distanceKm) : 0,
     tilt: 0,
     locked: isLockedMoon(m),
     impacts: ws.impacts[m.id] ?? [],
+    earlyHeat: star.earlyHeat,
   };
 }
 
-/** A body's values when it joins stage 6 (placeholders until step 4). */
+/** Aluminium-26's heat left at `formedTime`, relative to the Sun's at time 0 (S15-19). */
+export function aluminiumHeat(earlyHeat: number, formedTime: number): number {
+  return earlyHeat * 2 ** (-Math.max(0, formedTime) / AL26_HALF_LIFE);
+}
+
+/**
+ * How far a body melted (S15-19, S15-30): fully from `FULL_MELT_MASS` (M⊕) up, by the heat of
+ * accretion; below it by aluminium-26 and its radius (km), after the deposit rules' sizes.
+ */
+export function meltOf(mass: number, radiusKm: number, aluminium: number): Melt {
+  if (mass >= FULL_MELT_MASS) return 'full';
+  if (!(aluminium > 0)) return 'none';
+  const partial = PARTIAL_MELT_RADIUS * aluminium ** MELT_HEAT_EXPONENT;
+  if (radiusKm >= FULL_MELT_FACTOR * partial) return 'full';
+  return radiusKm >= partial ? 'partial' : 'none';
+}
+
+/** Interior heat from size alone at formation, relative to Earth's today (S15-19). */
+export function startingHeat(radius: number): number {
+  return HEAT_START * Math.min(radius, HEAT_RADIUS_CAP);
+}
+
+/** Whether a body is a giant (no surface, never stepped beyond its temperature). */
+export const isGiant = (f: Pick<BodyFixed, 'kind'>): boolean =>
+  f.kind !== undefined && GIANTS.has(f.kind);
+
+/** Earth oceans of water at or near a body's surface when it joins (S15-23). */
+export function surfaceWater(f: BodyFixed): number {
+  if (isGiant(f)) return 0;
+  const oceans = f.ingredients.water / EARTH_OCEAN;
+  return f.icy ? oceans : SURFACE_WATER_SHARE * oceans;
+}
+
+/** A body's values when it joins stage 6 (S15-19, S15-23): the processes refine them at once. */
 export function startingValues(f: BodyFixed, star: StarFacts): BodyStateValues {
-  const giant = f.kind !== undefined && GIANTS.has(f.kind);
-  const temperature = equilibriumTemperatureAt(star.luminosity / f.a ** 2);
-  const water = giant ? 0 : f.ingredients.water / EARTH_OCEAN;
-  const full = f.mass >= FULL_MELT_MASS;
+  const flux = luminosityAt(star, f.formedTime) / f.a ** 2;
+  const temperature = equilibriumTemperatureAt(flux);
+  const water = surfaceWater(f);
+  const melt = meltOf(f.mass, f.radius * EARTH_RADIUS_KM, aluminiumHeat(f.earlyHeat, f.formedTime));
   return {
-    melt: full ? 'full' : 'none',
-    ...(full ? { meltTime: f.formedTime } : {}),
-    heat: STARTING_HEAT_PER_RADIUS * f.radius,
+    melt,
+    ...(melt !== 'none' ? { meltTime: f.formedTime } : {}),
+    heat: startingHeat(f.radius) + f.tidalHeat,
     volcanic: false,
     tectonics: 'stagnant',
     water,
@@ -237,7 +358,7 @@ export function startingValues(f: BodyFixed, star: StarFacts): BodyStateValues {
     subsurfaceOcean: false,
     oxidising: false,
     air: {},
-    envelope: f.ingredients.gas / f.mass,
+    envelope: f.mass > 0 ? f.ingredients.gas / f.mass : 0,
     surfaceTemperature: temperature,
     runaway: false,
     life: 'none',

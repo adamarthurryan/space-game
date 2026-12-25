@@ -61,10 +61,10 @@ describe('stage 6, evolution (S15-1)', () => {
     expect(STAGES.at(-1)![1]).toBe(evolutionStage);
   });
 
-  it('leaves its input unchanged, and with no rules or processes yet adds no entries', () => {
+  it('leaves its input unchanged, and with no rules or processes adds no entries', () => {
     const ws = beforeEvolution('42');
     const before = structuredClone(ws);
-    const out = evolutionStage(ws, stageRng('42', 'evolution'));
+    const out = evolutionStage(ws, stageRng('42', 'evolution'), [], []);
     expect(out).not.toBe(ws);
     expect(ws).toEqual(before);
     expect(out.history).toEqual(before.history);
@@ -79,6 +79,7 @@ describe('stage 6, evolution (S15-1)', () => {
     const ws = beforeEvolution('42');
     const before = structuredClone(ws);
     const out = evolutionStage(ws, stageRng('42', 'evolution'), [counter('tick', 0.5)]);
+    expect(out.history).not.toEqual(before.history);
     expect(ws).toEqual(before);
     expect(Object.values(out.states).some((s) => s.impactsApplied > 0)).toBe(true);
   });
@@ -87,7 +88,7 @@ describe('stage 6, evolution (S15-1)', () => {
     const { summary, system } = generateSystem({ seed: '42', epochJd: J2000_JD });
     expect(summary.hidden).toEqual({});
     for (const p of summary.planets) {
-      // The envelope is stage 3's until stage 6 strips it (step 4).
+      // The envelope stage 6 left (S15-16), in the planet's mass too.
       expect(p.envelope).toBe(p.mass.gas / Object.values(p.mass).reduce((t, m) => t + m, 0));
       expect(p.world.temperature).toBe(p.temperature);
       expect(p.world.life).toBe('none');
@@ -149,7 +150,7 @@ describe('the engine (S15-11 to S15-13)', () => {
     let fired = 0;
     const runs = streams(400);
     for (const rng of runs) {
-      fired += evolveBody(body, contexts, rng, [counter('toy', 0.2)]).values.impactsApplied;
+      fired += evolveBody(body, contexts, rng, [counter('toy', 0.2)], []).values.impactsApplied;
     }
     expect(fired / (runs.length * STEP_COUNT)).toBeCloseTo(0.2, 1.5);
   });
@@ -160,7 +161,7 @@ describe('the engine (S15-11 to S15-13)', () => {
     let fired = 0;
     const runs = streams(1000);
     for (const rng of runs) {
-      fired += evolveBody(body, contexts, rng, [counter('toy', { perGyr: p }, true)]).values
+      fired += evolveBody(body, contexts, rng, [counter('toy', { perGyr: p }, true)], []).values
         .impactsApplied;
     }
     expect(fired / runs.length).toBeCloseTo(1 - (1 - p) ** span, 1);
@@ -180,9 +181,13 @@ describe('the engine (S15-11 to S15-13)', () => {
   });
 
   it('a once rule fires once, and is logged with the values it changed', () => {
-    const { values, entries } = evolveBody(body, contexts, createRng('once'), [
-      counter('toy', 1, true),
-    ]);
+    const { values, entries } = evolveBody(
+      body,
+      contexts,
+      createRng('once'),
+      [counter('toy', 1, true)],
+      [],
+    );
     expect(values.impactsApplied).toBe(1);
     expect(entries).toEqual([
       { stage: 'evolution', time: contexts[0]!.time, event: 'toy', changes: { impactsApplied: 1 } },
@@ -205,15 +210,15 @@ describe('the engine (S15-11 to S15-13)', () => {
       log: 'Other',
     };
     for (const rng of streams(20)) {
-      const alone = evolveBody(body, contexts, rng, [marks]);
-      const both = evolveBody(body, contexts, rng, [other, marks]);
+      const alone = evolveBody(body, contexts, rng, [marks], []);
+      const both = evolveBody(body, contexts, rng, [other, marks], []);
       const of = (h: typeof alone) => h.entries.filter((e) => e.event === 'marks');
       expect(of(both)).toEqual(of(alone));
       expect(both.values.wetYears).toBe(alone.values.wetYears);
     }
     // The stream is the body's, per rule.
     const rng = createRng('s');
-    const first = evolveBody(body, contexts, rng, [{ ...marks, odds: 1 }]).entries[0]!;
+    const first = evolveBody(body, contexts, rng, [{ ...marks, odds: 1 }], []).entries[0]!;
     const expected = purposeRng(rng, body.id, 'marks');
     next(expected); // the odds' draw
     expect(first.changes!.wetYears).toBe(contexts[0]!.time * next(expected));
