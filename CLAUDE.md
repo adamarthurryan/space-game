@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1, sprints 0 to 11 are complete. See `planning/milestone-1-sprints.md` for the next sprints.
+Milestone 1 (sprints 0 to 11) and sprint 12, the play-test polish sprint after it, are complete: sprints 0 to 12 are done. The next step is milestone 2 (Discovery; see `planning/milestones.md`), starting from `planning/notes/gameplay-ideas.md`.
 
 # Scripts
 

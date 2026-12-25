@@ -18,6 +18,8 @@ Trajectory segments carry a `kind` discriminant and are always handled with exha
 
 Sprint breakdown: [milestone-1-sprints.md](milestone-1-sprints.md). All its sprints, 0 to 11 with 5b and 8b, are done, and **milestone 1 is closed**; the review of what was planned and built is [notes/milestone-1-review.md](notes/milestone-1-review.md). Lagrange points were dropped from the design (decision 298), and React Three Fiber was replaced with plain three.js (decision 90).
 
+**Sprint 12** (between milestones 1 and 2, done): a polish sprint from the first play-tests ([notes/playtest-feedback.md](notes/playtest-feedback.md)): the right sidebar split into the active ship's ★ tab and a Selection tab, sticky section titles, steady numbers, steady dashes and clean burn ribbons, easier picking (ships beat bodies, click a path), the ghost's menu, menus that fit, and full screen. See [sprint-12.md](sprint-12.md) (decisions 528–578).
+
 ## 2. Discovery (gameplay phase 1)
 
 - The generation ship and survey probes.

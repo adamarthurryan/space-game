@@ -4,7 +4,9 @@ Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** in progress (step 7 of 7).
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 528–578, S12-n as 527 + n (S12-1 to S12-29 as 528–556, then the implementation notes S12-30 to S12-51 as 557–578). Plan decisions replaced during the build are logged with a pointer to their replacement: S12-16 (543) by S12-37 (564), S12-17 (544) built as S12-38 (565), S12-22 (549) by S12-30 (557); S12-6's mechanism changed by S12-44, S12-7's numbering by S12-48. The open questions were settled before the build (below).
+
+**Outcome:** every play-test item triaged into the sprint is built (F-001 to F-005, F-009 to F-011, F-101, F-102, F-104 to F-112); F-006, F-012 and F-103 went to later and F-007 was declined. The right sidebar has a ★ tab for the active ship's Plan, Burn and Target beside a Selection tab, and selecting never switches tabs by itself (V, Inspect and the actions that need the ★ tab do); section titles stick to the pane's edges, and a click on a stuck one shows its section. Readouts keep fixed decimals and durations pad their units. Both map glitches had other causes than the triage guessed: the dashes crawled because they were measured on screen, and are now fixed to the path in space at a stepped scale (S12-37); burn ribbons folded on sub-pixel steps and are decimated on screen (S12-38). Ships beat bodies under a click, with a chooser, and a click on a path selects its ship; the ghost has a menu; nodes have Delete in their menus; menus fit the screen; the browser's menu never shows; full screen is ⛶ or Z. A running rendezvous needed its own query (`runningRendezvous`), since adding it to `upcomingEvents` broke the reload identity (S12-32). `pathScreen` is projected lazily, so path picking costs nothing per frame (S12-40); `npm run perf` and `smoke:perf` match the commit before the sprint on the same machine.
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
@@ -261,9 +263,9 @@ Signatures unchanged; outputs change, so snapshot-like assertions in tests move 
 
 ## Open questions
 
-1. **S12-4, auto-switching:** settled by the user after the plan was written: keep S12-4 as written (selecting never switches tabs by itself).
-2. **F-105 fullscreen:** pulled into the sprint by the user (S12-29).
-3. **More play-test sessions:** the session 1 template is empty. If sessions are added before the build, their items are triaged into this plan with the same rule.
+1. **S12-4, auto-switching:** settled by the user after the plan was written: keep S12-4 as written (selecting never switches tabs by itself). *Built so (decision 531).*
+2. **F-105 fullscreen:** pulled into the sprint by the user (S12-29). *Built (decision 556).*
+3. **More play-test sessions:** the session 1 template is empty. If sessions are added before the build, their items are triaged into this plan with the same rule. *None were added; the triage stands as above, and is copied with its outcomes into [notes/playtest-feedback.md](notes/playtest-feedback.md#triage).*
 
 ## Implementation notes
 
@@ -387,3 +389,27 @@ Built F-010 (S12-7, S12-8), with unit tests (`stuck.test.ts`; `Section.test.tsx`
 | S12-51 | One line | The title, the PREVIEW chip (truncated with an ellipsis) and the badge don't wrap; the header actions (Plan ▾) keep normal wrapping so the menu inside them isn't widened, and a header with focus (an open Plan ▾) is raised over the headers stacked after it. |
 
 **Deviations:** S12-48 (DOM numbering instead of variables set by each tab); the plan's "`scrollIntoView` with the computed offset" is a `scrollTo` of the pane. The run-app skill's description of `sidebar.mjs` is updated.
+
+### Step 7: smoke, perf, docs, close
+
+**Checks:** `npm test` (180 files, 1593 tests), `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` (14 files, 303 checks, SwiftShader, 273 s) pass. `npm run perf` and `npm run smoke:perf` were run beside the commit before the sprint (`908bead`) on the same machine, which is about 30 % slower than sprint 11's: `advanceWorld` 2.55 / 5.6–5.9 / 22 ms against 2.54–2.58 / 6.0–6.1 / 22 before; Hohmann previews 16 ms against 16–17; the browser frame 15.1–15.4 / 26.7–27.5 ms (median / p95) against 16.3 / 28.3, `layer:trajectories` 5.7–5.9 against 6.0 median. No regression (criterion 10); recorded in [notes/performance.md](notes/performance.md#sprint-12-step-7). SwiftShader frame times are only indicative.
+
+**Acceptance criteria:**
+
+| # | Covered by |
+| - | ---------- |
+| 1 | `sidebar.mjs` (the Moon selected keeps the ★ tab's Plan and Target; V; the Selection tab's line back to ★; N and the ★ button), `useView`, `Inspector` and `inspectorTabs` tests. |
+| 2 | `sidebar.mjs` 7–9 (every title on screen at 0, 50 and 100 % scroll; stuck clicks at the top and bottom), `stuck` and `Section` tests. |
+| 3 | `format.test.ts` (every band edge in every unit setting, padded durations); readouts tabular since S10-26. Not checked in the browser while warping. |
+| 4 | `screenDash.test.ts` (the pattern fixed while the camera moves), `thrustRibbon.test.ts` (no reversed edge step for an 18-minute burn at system zoom); the burns smoke's ribbon checks. The plan's screenshot pair of steady dashes was not added: the strobe is easiest judged by eye at warp. |
+| 5 | `map.mjs` 9 (a ship behind the Moon by its marker and the chooser, Tern's path, the ghost's Add node here), `shell.mjs` (no browser menu outside the map), `picking`, `pathScreen` and `contextItems` tests (the ghost's other items, Delete node and its refusals). |
+| 6 | `FlyButton` test and `sidebar.mjs` (★ selects, shows the ★ tab); `frameOptions.test.ts` (the target body once). |
+| 7 | `menuFit` and `Popover` tests; `timeline.mjs` 3 (the strip's width unchanged during warp-to); `stripLayout` tests (bookends, fallback, a running rendezvous from now) and `dockFlow.test.ts` (`runningRendezvous`). No browser check of a bar during a real rendezvous. |
+| 8 | `alarmText` tests ("Node 2's burn start"). |
+| 9 | `shell.mjs` (⛶ entering full screen and following the browser's exit). Z shares the toggle; F11 and a real exit are to be tried by hand. |
+| 10 | As above. |
+
+**Docs:** `docs/interface.md` (top bar ⛶, the right sidebar's tabs, sticky titles, Frame ▾'s target, dashes, a new "Picking and context menus" part of the map section, the ★ button, the ghost menu, the floating warp-to readout, rendezvous bookends and the running rendezvous, the node alarm wording, fixed decimals and padded durations, V and Z); `docs/architecture.md` (picking with ships beating bodies, `pickPath` and `pathScreen`; dashes by arc length in space at a stepped scale; ribbon decimation; the view store's tab); `docs/decisions.md` (528–578, with "Revised by" notes on 110, 124, 361, 406 and 431); `docs/guides/ui.md`, `store.md` and `render.md`; `planning/notes/playtest-feedback.md` (the triage table with outcomes; the F-001 follow-up and the sidebar leanings resolved); `planning/notes/performance.md`; `milestone-1-build-log.md` (also the missing sprint 11 entry), `milestones.md`, `milestone-1-sprints.md` (a Sprint 12 section); the root `CLAUDE.md`'s status.
+
+**Left for a hand check:** the dashes at warp and a long burn's ribbon by eye on a GPU, 60 fps on a GPU, the strip during a real rendezvous, and full screen with F11.
+

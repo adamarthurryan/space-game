@@ -162,3 +162,15 @@ Every node is now a finite burn, integrated through gravity and mass loss (`orbi
 Burns cost the sim little: a chemical burn is 20–60 integrator steps, and execution reuses the integrated end state. The tankers' four long burns add 4 burn events each way and leave the frame numbers within the run-to-run spread. A tool's preview with its correction is a fifth of its budget.
 
 Browser report (`perf.mjs`, with the tankers, 20 s at ×10⁷): 218 frames; `frame` median / p95 / max 13.2 / 22.2 / 39.9 ms; `clock` 0.8 / 5.9; `layers` 5.4 / 9.8 (the trajectory layer 4.7 / 9.0, ribbons included); `labels` 1.4 / 5.1; `render` 3.4 / 5.7; React sidebar 8.6 / 26.6 ms a commit (dev). Against sprint 10's 12.4–13.7 / 23.9–26.5 / 34–35 the frame is unchanged; the worker decision (S10-21) stands.
+
+## Sprint 12 (step 7)
+
+Sprint 12 adds path picking (`frame.pathScreen`, projected only when a pick needs it, S12-40), dashes laid out by arc length (S12-37) and ribbon decimation (S12-38). Measured on one machine and day against the commit before the sprint (`908bead`), since this machine is slower than sprint 11's:
+
+| | Budget | Before sprint 12 | Sprint 12 |
+| --- | --- | --- | --- |
+| `advanceWorld` median / p95 / max | ≤ 4 / 12 / 50 ms | 2.54–2.58 / 5.96–6.13 / 21.7–21.9 | 2.55–2.57 / 5.64–5.89 / 21.8–22.3 |
+| node edit (drag), median | ≤ 4 ms | 1.59–1.61 ms | 1.59–1.62 ms |
+| Hohmann preview, Starship / Tanker, median | ≤ 50 ms | 16.3–17.1 / 15.8–16.6 ms | 16.1–16.4 / 15.6–15.8 ms |
+
+Browser report (`perf.mjs`, SwiftShader, 20 s at ×10⁷): before, 270 frames, `frame` 16.3 / 28.3 / 53.9 ms, `layer:trajectories` 6.0 / 12.0, `labels` 1.8 / 6.3; sprint 12, two runs, 307 frames, `frame` 15.1–15.4 / 26.7–27.5 / 51–58 ms, `layer:trajectories` 5.7–5.9 / 11.8–12.4, `labels` 1.7–1.8 / 5.5–5.9, `render` 3.8–4.0. No regression: the differences are within the run-to-run spread. SwiftShader frame times are only indicative; 60 fps on a GPU is still to be checked by hand.
