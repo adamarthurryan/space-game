@@ -178,6 +178,90 @@ describe('the strip menu (S8b-14)', () => {
   });
 });
 
+describe('the ghost menu (S12-19)', () => {
+  const setup = () => {
+    useView.getState().activate('ship-1');
+    const now = useWorld.getState().world.clock.t;
+    return { now, t: now + 3 * 3600 };
+  };
+
+  it('offers Add node here, Set alarm at this time ▸, Warp to and Preview this time', () => {
+    const { t } = setup();
+    const xs = items({ kind: 'path-time', shipId: 'ship-1', t });
+    expect(labels(xs)).toEqual([
+      'Add node here',
+      'Set alarm at this time',
+      'Warp to this time',
+      'Preview this time',
+    ]);
+    expect(labels(find(xs, 'Set alarm at this time').submenu!)).toEqual([
+      'At this time',
+      '1 min before',
+      '10 min before',
+      '1 h before',
+      'Custom…',
+    ]);
+    expect(xs.every((x) => !x.disabled)).toBe(true);
+  });
+
+  it('Add node here adds a node at the time and selects it', () => {
+    const { t } = setup();
+    find(items({ kind: 'path-time', shipId: 'ship-1', t }), 'Add node here').run!();
+    const node = useWorld.getState().world.ships['ship-1']!.plan.at(-1)!;
+    expect(node.t).toBeCloseTo(t, 6);
+    expect(useView.getState().selected).toEqual({ kind: 'node', shipId: 'ship-1', id: node.id });
+  });
+
+  it("refuses Add node here on a non-active ship's path", () => {
+    const { t } = setup();
+    useView.getState().activate('ship-2');
+    expect(find(items({ kind: 'path-time', shipId: 'ship-1', t }), 'Add node here').disabled).toBe(
+      'Fly this ship to edit its plan (A)',
+    );
+  });
+
+  it('sets a global time alarm with the lead, and refuses leads that have passed', () => {
+    const { now } = setup();
+    const t = now + 300;
+    const sub = find(
+      items({ kind: 'path-time', shipId: 'ship-1', t }),
+      'Set alarm at this time',
+    ).submenu!;
+    expect(find(sub, '10 min before').disabled).toBeDefined();
+    expect(find(sub, '1 min before').disabled).toBeUndefined();
+    find(sub, '1 min before').run!();
+    const alarm = Object.values(useWorld.getState().world.alarms).at(-1)!;
+    expect(alarm).toMatchObject({
+      scope: { kind: 'global' },
+      trigger: { kind: 'time', t },
+      leadTime: 60,
+    });
+  });
+
+  it('Warp to and Preview this time', () => {
+    const { t } = setup();
+    const xs = items({ kind: 'path-time', shipId: 'ship-1', t });
+    find(xs, 'Preview this time').run!();
+    expect(useView.getState().preview).toEqual({ t, sticky: true });
+    find(xs, 'Warp to this time').run!();
+    expect(useWorld.getState().world.clock.warpTo).toMatchObject({ t, kind: 'time' });
+  });
+});
+
+describe('the ship chooser (S12-14)', () => {
+  it('offers Select for each ship, the active one starred', () => {
+    useView.getState().activate('ship-1');
+    const w = useWorld.getState().world;
+    const xs = items({ kind: 'ships', ids: ['ship-1', 'ship-2', 'gone'] });
+    expect(labels(xs)).toEqual([
+      `Select ★ ${w.ships['ship-1']!.name}`,
+      `Select ${w.ships['ship-2']!.name}`,
+    ]);
+    xs[1]!.run!();
+    expect(useView.getState().selected).toEqual({ kind: 'ship', id: 'ship-2' });
+  });
+});
+
 describe('Dock from the context menus (S9-21)', () => {
   it('a ship in rendezvous with the active ship offers Dock with ★ Kestrel', () => {
     const id = spawnPartner();

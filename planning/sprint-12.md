@@ -4,7 +4,7 @@ Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** in progress (step 4 of 7).
+**Status:** in progress (step 5 of 7).
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
@@ -326,4 +326,25 @@ Diagnosed both in a headless Chrome (probing `activePath()` frame by frame) and 
 | S12-38 | Clean burns | The ribbon's points are merged on screen before it is built: a point closer than `RIBBON_MIN_STEP_PX` = 3 px to the last kept one is dropped, the first and last always kept, never across a point behind the camera (`decimateOnScreen` in `thrustRibbon.ts`, in `TrajectoryLayer` and `DraftLayer`). Times and arcs move with the points, so `frame.paths` (ghost, picking, `burn()`) gets the same polyline. A burn shorter than 3 px on screen is a two-point piece. |
 
 **Deviations:** S12-16's "phase from the start-time sample" was already true and did not fix the strobe (S12-37 replaces it). S12-17's node sample is not kept specially: with 3 px chords the node glyph is within a sagitta (a fraction of a px) of the ribbon, and the burns smoke's glyph-on-burn check (< 1 px) passes. The test of S12-17 uses an 18-minute burn (2.4 km/s). `docs/architecture.md`'s and decision 124's "dashed in screen space" are left for step 7; `docs/guides/render.md` is updated.
+
+### Step 4: picking and menus
+
+Built F-106 (S12-14, S12-15), F-108 (S12-19) and F-011 (S12-23), with unit tests (`picking`, `pathScreen`, `contextItems`, `menuFit`, `Popover`) and four checks in `map.mjs` (section 9): a ship behind the Moon's disc picked by its marker (through the chooser when Heron, in the same orbit, is under the click too), a click on Tern's path selecting Tern, and right-clicking the ghost then Add node here. Debug probes `pathScreen(id)` and `pickAt(x, y)`.
+
+| Item | What was built |
+| ---- | -------------- |
+| F-106 (S12-14) | `pick` takes a drawn ship marker within the radius even when it is dimmed behind a nearer disc. `pickShipsAt` (S12-39) lists the ships under a click; a left click on a ship with more than one there opens the chooser, a new `ContextTarget` `{ kind: 'ships', ids }` with "Select ★ Kestrel", "Select Tern", …. |
+| F-106 (S12-15) | `render/pathScreen.ts` (S12-40) and `pickPath` in `picking.ts`. Hovering a path away from the ghost hovers its ship (its trajectory highlights, pointer cursor); a click selects it. The active ship's coasting path keeps the ghost: a click there adds a node, as before; its last revolution, rest of orbit and burns, and any path in a preview, select it. |
+| F-108 (S12-19) | The `contextmenu` handler checks `frame.ghost` first (within `PATH_PICK_PX`, not in a preview) and opens `{ kind: 'path-time', shipId, t }`: Add node here (N; selects the node), Set alarm at this time ▸, Warp to this time, Preview this time. See S12-42. |
+| F-011 (S12-23) | `ui/layout/menuFit.ts`: `fitMenu` (below, or above when it doesn't fit below and above has more room; max height the room on that side less 8 px) and `clipBounds`. `Popover` and `ContextMenu` use it and scroll inside (`overflow-y: auto`). See S12-43. |
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-39 | The chooser | Only drawn markers count as "under the click" (dimmed ones included). A ship merged into its parent (within 6 px of its centre, no marker) is still picked by its part of the merged label (S5b-16), not counted at the parent's marker, so a click on Earth at system zoom still selects Earth. The merged label's "+N" part, which picked nothing before, is now a pick target (`PlacedLabel.ships`) that opens the chooser with every ship of the label. A right-click on a ship opens the nearest one's menu, as before, not the chooser. |
+| S12-40 | `pathScreen` | **Deviation from the plan's interface.** Since S12-37 only dashed, burn and the active ship's pieces are projected each frame, so filling `pathScreen` from that projection would miss most solid paths, and projecting every piece every frame cost about +1.6 ms of `layer:trajectories` in the stress scene. So the layer records each drawn piece by reference (its own float32 scene vertices, no copy; main, last revolution, rest of orbit and elapsed pieces), and `projectPathScreen` projects them into the plan's `shipIds`/`start`/`count`/`xy` layout only when the frame's first pick needs it (a hover or click away from everything else). A frame without a pick pays nothing; buffers are grown, never shrunk; pieces are joined by a NaN point. `smoke:perf` (SwiftShader, 100 ships): `layer:trajectories` median 6.3–7.6 ms against 5.9–7.4 ms before, within run-to-run noise. |
+| S12-41 | Path order | A path loses to everything else under the pointer: nodes, ship markers, discs, labels, body markers, approach markers, then the ghost. A path in front of a planet's disc picks the planet (paths don't know occlusion). A right-click on a path away from the ghost opens that ship's menu (an addition, consistent with the click). |
+| S12-42 | Ghost menu | Set alarm at this time ▸ makes a **global time alarm** (time triggers are global only, decision 195): At this time, 1 min, 10 min, 1 h before (a lead reaching back past now is disabled), and Custom… opening the alarm form with that trigger. Warp to this time uses the strip's `warpToTime` and its refusal; Preview this time starts a kept preview. Add node here is refused off the active ship ("Fly this ship to edit its plan (A)"), which the ghost never offers anyway. |
+| S12-43 | Menu bounds | A `Popover` fits the viewport **narrowed by every ancestor that clips its overflow**: its panel is absolutely positioned, so the inspector's scroll area, not the window, is what cut Plan ▾ off. `ContextMenu` (fixed) fits the window, flipping above the pointer; it re-fits when a submenu opens. Plan ▾ already grouped its tools under headings (`TOOL_GROUPS`, S7-21), so it is unchanged. |
+
+**Deviations:** S12-40 (lazy projection instead of filling `pathScreen` from the dash projection). Plan ▾'s grouping was already built. The smoke checks went in `map.mjs` as planned, using the sandbox ships and a spawned low lunar ship. `docs/` (interface.md's context menus and picking, decisions log) are left for step 7.
 

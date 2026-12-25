@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useView, type ContextMenuState } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { contextItems, type ContextItem } from './contextItems';
+import { fitMenu } from './menuFit';
 import styles from './ContextMenu.module.css';
 
 function Items({
@@ -56,7 +57,7 @@ function Items({
 
 /**
  * The context menu (S6-19 in planning/sprint-6.md), from `useView.contextMenu`: at the pointer,
- * kept inside the window, closed by Esc, a press outside, or choosing an item. An item's error
+ * kept inside the window (flipped above it and scrolling when tall, S12-23), closed by Esc, a press outside, or choosing an item. An item's error
  * keeps it open and is shown under the items.
  */
 export function ContextMenu() {
@@ -68,7 +69,7 @@ export function ContextMenu() {
 function MenuPanel({ menu }: { menu: ContextMenuState }) {
   const { closeContextMenu } = useView.getState();
   const ref = useRef<HTMLUListElement>(null);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number; maxHeight: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -89,15 +90,23 @@ function MenuPanel({ menu }: { menu: ContextMenuState }) {
     };
   }, [menu, closeContextMenu]);
 
-  // Kept inside the window, and again whenever its size changes (a submenu opening).
+  // Kept inside the window, and again whenever its size changes (a submenu opening): below the
+  // pointer, or above it when it doesn't fit below and there is more room above, no taller than
+  // the room there, scrolling inside (S12-23 in planning/sprint-12.md).
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const place = () => {
       const r = el.getBoundingClientRect();
+      const height = Math.max(r.height, el.scrollHeight);
+      const fit = fitMenu(menu.y, menu.y, 0, window.innerHeight, height);
       const x = Math.max(0, Math.min(menu.x, window.innerWidth - r.width - 4));
-      const y = Math.max(0, Math.min(menu.y, window.innerHeight - r.height - 4));
-      setPos((p) => (p && p.x === x && p.y === y ? p : { x, y }));
+      const shown = Math.min(height, fit.maxHeight);
+      const y = Math.max(0, fit.side === 'below' ? menu.y : menu.y - shown);
+      const maxHeight = fit.maxHeight;
+      setPos((p) =>
+        p && p.x === x && p.y === y && p.maxHeight === maxHeight ? p : { x, y, maxHeight },
+      );
     };
     place();
     if (typeof ResizeObserver === 'undefined') return;
@@ -120,7 +129,11 @@ function MenuPanel({ menu }: { menu: ContextMenuState }) {
       role="menu"
       aria-label="Context menu"
       className={styles['menu']}
-      style={{ left: pos?.x ?? menu.x, top: pos?.y ?? menu.y }}
+      style={{
+        left: pos?.x ?? menu.x,
+        top: pos?.y ?? menu.y,
+        ...(pos ? { maxHeight: pos.maxHeight } : {}),
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       <Items items={items} onDone={closeContextMenu} onError={setError} />

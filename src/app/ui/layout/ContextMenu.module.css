@@ -9,6 +9,8 @@
   background: var(--color-panel-raised);
   box-shadow: 0 4px 12px var(--color-shadow);
   list-style: none;
+  /* Its max-height is the room on its side of the pointer (S12-23). */
+  overflow-y: auto;
 }
 
 .sub {

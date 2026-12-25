@@ -35,7 +35,9 @@ about 13 minutes there against about 2 on the GPU, and its slow frames can fail 
   area with each side panel open and closed and after a window resize.
 - `map.mjs` checks the map (sprint 2's acceptance criteria): the System tab, selection and
   refocus, Jupiter's moons labelled and apart, the E and P snaps, zooming out 21 notches from low
-  Earth orbit, no jitter at ×10⁵, a year at ×10⁷, and picking Mars by its label.
+  Earth orbit, no jitter at ×10⁵, a year at ×10⁷, picking Mars by its label, and (sprint 12) a ship behind
+  the Moon picked by its marker, a click on Tern's path selecting it, and the ghost's right-click
+  menu's Add node here.
 - `ships.mjs` checks ships and trajectories (sprint 3's acceptance criteria): the sandbox ships
   in the Fleets tab, spawning Earth escape, To the Moon and Suborbital through the form, the
   re-base into the Sun's frame at ×10⁶, the lunar segment and its SOI marker at Moon focus, an

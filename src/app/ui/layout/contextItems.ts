@@ -211,6 +211,89 @@ function stripTimeItems(t: number, d: ContextDeps): ContextItem[] {
   return [warp];
 }
 
+/** The leads of Set alarm at this time ▸ (S12-19), as the event menu's (S6-19). */
+export const TIME_ALARM_LEADS: readonly [string, number][] = [
+  ['At this time', 0],
+  ...ALARM_LEADS.slice(1),
+];
+
+/**
+ * A right-click on the ghost (S12-19 in planning/sprint-12.md): a time on a ship's path. Add
+ * node here (as a click there or N), Set alarm at this time ▸ (a global time alarm), Warp to
+ * this time and Preview this time.
+ */
+function pathTimeItems(shipId: string, t: number, d: ContextDeps): ContextItem[] {
+  const now = d.world.clock.t;
+  const passed = t <= now ? 'The time has passed' : undefined;
+  const add: ContextItem = {
+    label: 'Add node here',
+    key: 'N',
+    run: () => {
+      const r = d.acts.addNode(shipId, { t });
+      if (!r.ok) return r.error;
+      d.view.select({ kind: 'node', shipId, id: r.value });
+    },
+  };
+  if (shipId !== d.view.activeShipId) add.disabled = 'Fly this ship to edit its plan (A)';
+  else if (passed) add.disabled = passed;
+  const alarm: ContextItem = {
+    label: 'Set alarm at this time',
+    submenu: [
+      ...TIME_ALARM_LEADS.map(([label, lead]): ContextItem => {
+        const item: ContextItem = {
+          label,
+          run: () =>
+            errorOf(
+              d.acts.addAlarm({
+                scope: { kind: 'global' },
+                trigger: { kind: 'time', t },
+                leadTime: lead,
+              }),
+            ),
+        };
+        if (lead > 0 && t - lead <= now) item.disabled = 'Less than that from now';
+        return item;
+      }),
+      {
+        label: 'Custom…',
+        run: () =>
+          d.view.openAlarmForm({
+            x: d.x,
+            y: d.y,
+            scope: { kind: 'global' },
+            trigger: { kind: 'time', t },
+            leadTime: 0,
+          }),
+      },
+    ],
+  };
+  if (passed) alarm.disabled = passed;
+  const warp: ContextItem = {
+    label: 'Warp to this time',
+    run: () => errorOf(d.acts.warpToTime(t)),
+  };
+  const refusal = warpToTimeRefusal(d.world, t);
+  if (refusal) warp.disabled = refusal;
+  const preview: ContextItem = {
+    label: 'Preview this time',
+    run: () => d.view.startPreview(t, true),
+  };
+  if (passed) preview.disabled = passed;
+  return [add, alarm, warp, preview];
+}
+
+/** The chooser of the ships under a click (S12-14): Select Kestrel, Select Tern, … */
+function shipChoiceItems(ids: readonly string[], d: ContextDeps): ContextItem[] {
+  return ids.flatMap((id): ContextItem[] => {
+    const ship = d.world.ships[id];
+    if (!ship) return [];
+    const star = d.view.activeShipId === id ? '★ ' : '';
+    return [
+      { label: `Select ${star}${ship.name}`, run: () => d.view.select({ kind: 'ship', id }) },
+    ];
+  });
+}
+
 /** The items for a target, in order. */
 export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem[] {
   const { world, view, acts } = d;
@@ -219,6 +302,10 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       return eventItems(target.event, d);
     case 'strip-time':
       return stripTimeItems(target.t, d);
+    case 'path-time':
+      return pathTimeItems(target.shipId, target.t, d);
+    case 'ships':
+      return shipChoiceItems(target.ids, d);
     case 'node': {
       // The burn's start, or the end of a running burn (S11-24).
       const events = upcomingEvents(world, target.shipId).events;

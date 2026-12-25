@@ -3,8 +3,8 @@ import { useWorld } from '../../store/useWorld';
 import { DRAG_THRESHOLD_PX } from '../camera/controller';
 import { resolveFrameBody, type Ghost, type MapFrame } from '../mapFrame';
 import type { NodeGizmo } from '../NodeGizmo';
-import { ghostOnPath } from '../pathPicking';
-import { pick, pickApproachMarker, pickTrajectoryMarker } from '../picking';
+import { ghostOnPath, PATH_PICK_PX } from '../pathPicking';
+import { pick, pickApproachMarker, pickPath, pickShipsAt, pickTrajectoryMarker } from '../picking';
 import type { PlacedMarker } from '../overlays/trajectoryMarkerLayout';
 import { upcomingEvents } from '../../../model/sim/upcoming';
 
@@ -73,6 +73,26 @@ export function attachPointerInput(
     const p = local(e);
     return pickApproachMarker(placedMarkers(), p.x, p.y);
   };
+  const pathShipAt = (e: MouseEvent) => {
+    const p = local(e);
+    return pickPath(frame, p.x, p.y);
+  };
+  /**
+   * Selects a click's object; on a ship (or a merged label's "+N") with more than one ship under
+   * the click, opens the chooser instead (S12-14).
+   */
+  const selectAt = (e: MouseEvent, hit: MapObjectRef) => {
+    const view = useView.getState();
+    if (hit.kind !== 'node') {
+      const p = local(e);
+      const ships = pickShipsAt(frame, p.x, p.y);
+      if (ships.length > 1) {
+        view.openContextMenu(e.clientX, e.clientY, { kind: 'ships', ids: ships });
+        return;
+      }
+    }
+    view.select(hit);
+  };
   /** Map editing is off in a preview (S5-11): no ghost, no node drags. */
   const previewing = () => useView.getState().preview !== null;
   /**
@@ -140,17 +160,21 @@ export function attachPointerInput(
       hit?.kind === 'node' && sameRef(mapSelection(view.selected), hit) && gizmo.tooSmall
         ? 'Zoom in to drag the node'
         : '';
-    if (!sameRef(view.hovered, hit)) view.setHovered(hit);
     // An approach marker shows the target's ghost there when clicked (S9-10).
     const approach = hit ? null : approachAt(e);
     if (approach) {
+      if (!sameRef(view.hovered, null)) view.setHovered(null);
       frame.ghost = null;
       el.style.cursor = 'pointer';
       el.title = 'Show the target at this approach';
       return;
     }
     updateGhost(e, hit);
-    el.style.cursor = hit ? 'pointer' : frame.ghost ? 'copy' : '';
+    // A drawn path away from the ghost selects its ship on a click: it hovers it (S12-15).
+    const onPath = hit || frame.ghost ? null : pathShipAt(e);
+    const hover: MapObjectRef | null = hit ?? (onPath ? { kind: 'ship', id: onPath } : null);
+    if (!sameRef(view.hovered, hover)) view.setHovered(hover);
+    el.style.cursor = hover ? 'pointer' : frame.ghost ? 'copy' : '';
   };
 
   const onDown = (e: PointerEvent) => {
@@ -191,7 +215,8 @@ export function attachPointerInput(
     if (!click) return;
     const hit = at(e);
     if (hit) {
-      useView.getState().select(hit);
+      selectAt(e, hit);
+      pressGhost = null;
       return;
     }
     // A click on an approach marker moves the target's ghost there, or back to CA 1 (S9-10).
@@ -210,7 +235,12 @@ export function attachPointerInput(
     if (!pressGhost) updateGhost(e, null);
     const g = pressGhost ?? frame.ghost;
     pressGhost = null;
-    if (!g) return;
+    if (!g) {
+      // A click on a drawn path, away from the ghost, selects its ship (S12-15).
+      const id = pathShipAt(e);
+      if (id) useView.getState().select({ kind: 'ship', id });
+      return;
+    }
     const r = useWorld.getState().addNode(g.shipId, { t: g.t });
     if (r.ok) useView.getState().select({ kind: 'node', shipId: g.shipId, id: r.value });
     frame.ghost = null;
@@ -233,13 +263,20 @@ export function attachPointerInput(
   };
 
   /**
-   * Right-click (S6-19 in planning/sprint-6.md): the context menu of the object under the
-   * pointer, or of an SOI or impact marker; the browser's own menu otherwise.
+   * Right-click (S6-19 in planning/sprint-6.md): the ghost's menu (S12-19 in
+   * planning/sprint-12.md), else the context menu of the object under the pointer, or of an SOI
+   * or impact marker, or of the ship whose path is under it (S12-15).
    */
   const onContext = (e: MouseEvent) => {
     const p = local(e);
-    const hit = at(e);
     const view = useView.getState();
+    const g = frame.ghost;
+    if (g && !previewing() && Math.hypot(p.x - g.x, p.y - g.y) <= PATH_PICK_PX) {
+      e.preventDefault();
+      view.openContextMenu(e.clientX, e.clientY, { kind: 'path-time', shipId: g.shipId, t: g.t });
+      return;
+    }
+    const hit = at(e);
     if (hit) {
       e.preventDefault();
       view.openContextMenu(e.clientX, e.clientY, hit);
@@ -247,7 +284,13 @@ export function attachPointerInput(
     }
     // CA 1 is the upcoming 'approach' event (S9-24); SOI and impact markers are theirs (S6-19).
     const m = pickTrajectoryMarker(placedMarkers(), p.x, p.y) ?? approachAt(e);
-    if (!m) return;
+    if (!m) {
+      const id = pathShipAt(e);
+      if (!id) return;
+      e.preventDefault();
+      view.openContextMenu(e.clientX, e.clientY, { kind: 'ship', id });
+      return;
+    }
     const event = upcomingEvents(useWorld.getState().world, m.shipId).events.find(
       (u) => u.t === m.t && u.kind === m.kind,
     );
