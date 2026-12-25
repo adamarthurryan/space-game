@@ -1,4 +1,4 @@
-// Proves that the layer and determinism lint rules fire (planning/sprint-0.md, "Lint rules").
+// Proves that the layer and determinism lint rules fire (planning/archive/sprint-0.md, "Lint rules").
 // The code is linted in memory with lintText, so the bad files never exist on disk.
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -94,7 +94,7 @@ const cases: Case[] = [
     code: 'export const x = Math.random();\n',
     expected: [],
   },
-  // Sprint 1: the layers below sim (planning/sprint-1.md, "Lint rules").
+  // Sprint 1: the layers below sim (planning/archive/sprint-1.md, "Lint rules").
   {
     file: 'src/foundation/orbital/bad.ts',
     code: "import { getBody } from '../../model/system/body';\nexport const x = getBody;\n",
@@ -130,7 +130,7 @@ const cases: Case[] = [
     target: '../math/roots',
     expected: [],
   },
-  // Sprint 2 (planning/sprint-2.md, "Lint rules").
+  // Sprint 2 (planning/archive/sprint-2.md, "Lint rules").
   {
     file: 'src/model/sim/bad.ts',
     code: "import { useWorld } from '../../app/store/useWorld';\nexport const x = useWorld;\n",
@@ -166,7 +166,7 @@ const cases: Case[] = [
     target: '../render/picking',
     expected: [],
   },
-  // Sprint 3 (planning/sprint-3.md, "Lint rules").
+  // Sprint 3 (planning/archive/sprint-3.md, "Lint rules").
   {
     file: 'src/foundation/content/bad.ts',
     code: "import { G0 } from '../math/units';\nexport const x = G0;\n",
@@ -202,7 +202,7 @@ const cases: Case[] = [
     target: '../../gameplay/game/actions',
     expected: [],
   },
-  // Sprint 4 (planning/sprint-4.md, "Lint rules").
+  // Sprint 4 (planning/archive/sprint-4.md, "Lint rules").
   {
     file: 'src/foundation/orbital/bad.ts',
     code: "import { applyNode } from '../../model/sim/maneuver';\nexport const x = applyNode;\n",
@@ -277,7 +277,7 @@ const cases: Case[] = [
     target: '../../app/store/useView',
     expected: [LAYER],
   },
-  // Sprint 6: alarms are sim state, the filters are view state (planning/sprint-6.md).
+  // Sprint 6: alarms are sim state, the filters are view state (planning/archive/sprint-6.md).
   {
     file: 'src/model/sim/bad.ts',
     code: "import { addAlarm } from '../../gameplay/game/actions';\nexport const x = addAlarm;\n",
@@ -302,7 +302,7 @@ const cases: Case[] = [
     target: '../../model/sim/shipStatus',
     expected: [],
   },
-  // Sprint 7: the planning layer sits between sim and game (planning/sprint-7.md).
+  // Sprint 7: the planning layer sits between sim and game (planning/archive/sprint-7.md).
   {
     file: 'src/gameplay/planning/ok.ts',
     code: "import { computeTrajectory } from '../../model/sim/trajectory';\nexport const x = computeTrajectory;\n",
@@ -338,7 +338,7 @@ const cases: Case[] = [
     code: 'export const x = Math.random();\n',
     expected: [RESTRICTED_PROPERTY],
   },
-  // Sprint 8: Lambert in orbital, the job worker in store (planning/sprint-8.md).
+  // Sprint 8: Lambert in orbital, the job worker in store (planning/archive/sprint-8.md).
   {
     file: 'src/foundation/orbital/ok.ts',
     code: "import { lambert } from './lambert';\nexport const x = lambert;\n",

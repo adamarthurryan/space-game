@@ -1,5 +1,5 @@
 /**
- * Player actions (decision S3-12 in planning/sprint-3.md). Every player action goes through
+ * Player actions (decision S3-12 in planning/archive/sprint-3.md). Every player action goes through
  * here: a function `(world, …args) → ActionResult` that checks the rules and changes the world.
  * The store calls them and bumps its version on success. `sim/` holds the mechanisms; actions
  * add the rules.
@@ -110,7 +110,7 @@ export type ActionResult<T = void> = { ok: true; value: T } | { ok: false; error
 
 const ok = (): ActionResult => ({ ok: true, value: undefined });
 
-/** Space and the timeline's ×1 button (S10-4 in planning/sprint-10.md): ×1 ↔ the last warp. */
+/** Space and the timeline's ×1 button (S10-4 in planning/archive/sprint-10.md): ×1 ↔ the last warp. */
 export function toggleX1(world: World): ActionResult {
   clockToggleX1(world.clock);
   return ok();
@@ -171,7 +171,7 @@ export function spawnShip(world: World, p: SpawnShipParams): ActionResult<ShipId
   return { ok: true, value: id };
 }
 
-// ---- Maneuver nodes (decisions S4-1 and S4-16 to S4-18 in planning/sprint-4.md) ------------
+// ---- Maneuver nodes (decisions S4-1 and S4-16 to S4-18 in planning/archive/sprint-4.md) ------------
 
 /** Largest Δv component a node may ask for, km/s (S4-18). */
 export const MAX_NODE_DV_COMPONENT = 50;
@@ -255,7 +255,7 @@ export function addNode(
   return { ok: true, value: id };
 }
 
-// ---- Burn rules (S11-13, S11-14 in planning/sprint-11.md) -----------------------------------
+// ---- Burn rules (S11-13, S11-14 in planning/archive/sprint-11.md) -----------------------------------
 
 /** The running burn's node, if the ship is burning. */
 const runningNodeId = (ship: Ship): NodeId | null => ship.burn?.nodeId ?? null;
@@ -513,7 +513,7 @@ export function setDropOn(world: World, type: DroppableEvent | 'all', on: boolea
   return ok();
 }
 
-// ---- Warp-to (decisions S5-3 to S5-5 in planning/sprint-5.md) ------------------------------
+// ---- Warp-to (decisions S5-3 to S5-5 in planning/archive/sprint-5.md) ------------------------------
 
 /**
  * Warps to WARP_TO_NODE_LEAD before the start of one of the ship's burns, arriving at ×1 (S5-4,
@@ -619,7 +619,7 @@ export function cancelWarpTo(world: World): ActionResult {
   return ok();
 }
 
-// ---- Fleets (decisions S6-1 and S6-2 in planning/sprint-6.md) ------------------------------
+// ---- Fleets (decisions S6-1 and S6-2 in planning/archive/sprint-6.md) ------------------------------
 
 /** Adds a fleet; with no name, "Fleet <n>". */
 export function createFleet(world: World, name?: string): ActionResult<FleetId> {
@@ -651,7 +651,7 @@ export function assignShip(world: World, shipId: ShipId, fleetId: FleetId | null
   return ok();
 }
 
-// ---- Alarms (decisions S6-12 to S6-21 in planning/sprint-6.md) -----------------------------
+// ---- Alarms (decisions S6-12 to S6-21 in planning/archive/sprint-6.md) -----------------------------
 
 export interface AlarmParams {
   scope: AlarmScope;
@@ -803,7 +803,7 @@ export function dismissAllNotifications(world: World): ActionResult {
   return ok();
 }
 
-// ---- Targets (S7-1 to S7-4 in planning/sprint-7.md) ----------------------------------------
+// ---- Targets (S7-1 to S7-4 in planning/archive/sprint-7.md) ----------------------------------------
 
 /** Sets the ship's target, or clears it with null (S7-3: the UI passes the active ship). */
 export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): ActionResult {
@@ -818,7 +818,7 @@ export function setTarget(world: World, shipId: ShipId, ref: TargetRef | null): 
   return ok();
 }
 
-// ---- Docking (S9-1, S9-6, S9-13, S9-14 in planning/sprint-9.md) -----------------------------
+// ---- Docking (S9-1, S9-6, S9-13, S9-14 in planning/archive/sprint-9.md) -----------------------------
 
 /** The refusal while either side of a docking or undocking burns (S11-14). */
 export const WAIT_FOR_BURN = 'Wait for the burn to end';
@@ -903,7 +903,7 @@ export function undockShip(world: World, shipId: ShipId): ActionResult {
   return ok();
 }
 
-// ---- Planning tools (S7-11, S7-20 in planning/sprint-7.md) ---------------------------------
+// ---- Planning tools (S7-11, S7-20 in planning/archive/sprint-7.md) ---------------------------------
 
 /**
  * Why the ship's target can't be planned for, or null (decision 33). In the milestone 1 sandbox

@@ -1,5 +1,5 @@
 /**
- * Lambert transfers (decisions S8-4 to S8-10 in planning/sprint-8.md): the one implementation
+ * Lambert transfers (decisions S8-4 to S8-10 in planning/archive/sprint-8.md): the one implementation
  * behind Intercept at time and the porkchop's chosen cell.
  *
  * As Hohmann (decision 238), the case is decided at the departure: the target orbits the body the

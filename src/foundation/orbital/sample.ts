@@ -1,5 +1,5 @@
 /**
- * Orbit polylines for the map (decision S2-8 in planning/sprint-2.md): points around a
+ * Orbit polylines for the map (decision S2-8 in planning/archive/sprint-2.md): points around a
  * mean-element orbit in float64, starting and ending at the body, denser near it.
  */
 

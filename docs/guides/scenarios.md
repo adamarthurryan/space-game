@@ -2,7 +2,7 @@
 
 `src/generation/scenarios/` builds the starting world. Today that means the real solar system at any epoch from 3000 BC to 3000 AD, from transcribed JPL data, the milestone 1 sandbox scenario with its three ships and the spawn presets, and the stress scene (sprint 10). Seeded fictional systems and scenario generation will come here in later milestones. It imports `math/`, `orbital/`, `sim/` and `content/`. `store/useWorld.ts` calls `createScenario(SANDBOX_PARAMS)` to make the initial world, and the game menu's New game ▾ calls it with the sandbox's or the stress scene's parameters.
 
-This guide describes the code as it stands after milestone 1, sprint 11. The data and frames are discussed in [architecture.md](../architecture.md) and [scenarios.md](../scenarios.md); the code cites decisions as `S<sprint>-<n>` (S1-3 is decision 3 of `planning/sprint-1.md`).
+This guide describes the code as it stands after milestone 1, sprint 11. The data and frames are discussed in [architecture.md](../architecture.md) and [gameplay-concept.md](../gameplay-concept.md); the code cites decisions as `S<sprint>-<n>` (S1-3 is decision 3 of `planning/archive/sprint-1.md`).
 
 ## 1. Architecture
 

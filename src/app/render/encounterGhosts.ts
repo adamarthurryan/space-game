@@ -1,5 +1,5 @@
 /**
- * Encounter ghosts (decision S5b-13 in planning/sprint-5b.md): where a body will be when a ship
+ * Encounter ghosts (decision S5b-13 in planning/archive/sprint-5b.md): where a body will be when a ship
  * enters its SOI. Placed in the reference frame like the trajectory points, so a trajectory that
  * ends at an SOI entry meets the ghost there. Pure.
  */
@@ -46,7 +46,7 @@ export function encounterGhosts(
 
 /**
  * Ghosts of the bodies a list of segments enters after `after` (S5b-13), for a ship's
- * trajectory or a tool's draft (S7-23 in planning/sprint-7.md), placed in the frame body as it
+ * trajectory or a tool's draft (S7-23 in planning/archive/sprint-7.md), placed in the frame body as it
  * is drawn at `viewTime`.
  */
 export function segmentGhosts(

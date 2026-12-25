@@ -1,5 +1,5 @@
 // Headless-browser checks of sprint 8: the asteroids, the porkchop planner in its worker,
-// Intercept at time, Bi-elliptic and Return from moon (planning/sprint-8.md,
+// Intercept at time, Bi-elliptic and Return from moon (planning/archive/sprint-8.md,
 // "test/smoke/transfers.mjs").
 //
 //   npm run smoke

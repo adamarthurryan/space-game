@@ -1,5 +1,5 @@
 /**
- * The open planning tool's draft (decision S7-19 in planning/sprint-7.md): its nodes and the
+ * The open planning tool's draft (decision S7-19 in planning/archive/sprint-7.md): its nodes and the
  * ship's path through them, computed from the parameters in `useView.toolDraft`, never written to
  * the world. Recomputed at once when the parameters or the ship's trajectory change, and at most
  * every DRAFT_REFRESH_S of wall time while only the clock moves (a tool starting from now moves
@@ -34,7 +34,7 @@ export interface DraftPreview {
   budget: PlanBudget | null;
   /**
    * The closest approaches to the ship's target on the draft path, after its first node (S9-10
-   * in planning/sprint-9.md); empty without a ship or minor-body target, or on an error.
+   * in planning/archive/sprint-9.md); empty without a ship or minor-body target, or on an error.
    */
   approaches: ApproachInfo[];
   /** What it was computed for: the clock's t, the ship's trajectory key, and the wall time. */

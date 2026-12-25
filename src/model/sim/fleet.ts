@@ -1,5 +1,5 @@
 /**
- * Fleets (decisions S6-1 and S6-2 in planning/sprint-6.md): named groups of ships, in the world
+ * Fleets (decisions S6-1 and S6-2 in planning/archive/sprint-6.md): named groups of ships, in the world
  * because alarms resolve fleet scope inside `sim/`. A ship names its fleet (`Ship.fleetId`), or
  * null for Unassigned. These functions assume valid input; `game/actions.ts` checks the rules.
  */

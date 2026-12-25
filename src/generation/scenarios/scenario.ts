@@ -1,7 +1,7 @@
 /**
  * Scenario setup: the milestone 1 sandbox, the real solar system at a fixed epoch (decision S2-1
- * in planning/sprint-2.md), so screenshots and smoke checks are reproducible; and the scenario
- * parameters a save keeps beside the world (S10-6 in planning/sprint-10.md).
+ * in planning/archive/sprint-2.md), so screenshots and smoke checks are reproducible; and the scenario
+ * parameters a save keeps beside the world (S10-6 in planning/archive/sprint-10.md).
  */
 
 import { registry } from '../../foundation/content/registry';
@@ -15,7 +15,7 @@ import { createStressWorld, STRESS_SHIPS } from './stressScenario';
 /** 2030-01-01 00:00 TDB (S2-1). */
 export const SANDBOX_EPOCH_JD = 2_462_502.5;
 
-/** The default impact alarm's lead time, s (S6-23 in planning/sprint-6.md). */
+/** The default impact alarm's lead time, s (S6-23 in planning/archive/sprint-6.md). */
 export const DEFAULT_IMPACT_LEAD = 3600;
 
 /**

@@ -1,6 +1,6 @@
 # Milestone 1 review: planned and built
 
-Written at the close of [sprint 10](../sprint-10.md) (S10-29), and completed at the close of [sprint 11](../sprint-11.md). It compares what [milestone 1](../milestones.md#1-orbital-sandbox) and its [sprint breakdown](../milestone-1-sprints.md) planned with what was built in sprints 0 to 11 (with 5b and 8b), lists the scope changes made on the way, the questions still open, the known limitations, and what carries into milestone 2.
+Written at the close of [sprint 10](../archive/sprint-10.md) (S10-29), and completed at the close of [sprint 11](../archive/sprint-11.md). It compares what [milestone 1](../milestones.md#1-orbital-sandbox) and its [sprint breakdown](../archive/milestone-1-sprints.md) planned with what was built in sprints 0 to 11 (with 5b and 8b), lists the scope changes made on the way, the questions still open, the known limitations, and what carries into milestone 2.
 
 **Milestone 1 is closed.** Sprint 11 (finite burns for nodes), added to the milestone during the build (decision 183b), was its last sprint. Everything the milestone planned is built, except Lagrange points, which were dropped (decision 298).
 
@@ -45,7 +45,7 @@ Every sprint's "done when" is met by tests or smoke checks (sprint 11's "within 
 
 ## Open questions left
 
-From [decisions.md](../../docs/decisions.md#open-questions), the ones raised in milestone 1:
+The ones raised in milestone 1. Questions 6, 10 and 12 are still in [decisions.md](../../docs/decisions.md#open-questions); 7, 8, 9, 11 and 13 have moved to the [archive](../archive/decisions-milestone-1.md):
 
 - **6. Content and units:** may `content/` import `math/units.ts`? Still open; nothing has needed it yet.
 - **7. Textbook test values:** the Vallado and Curtis cases were written from memory and should be checked against the books.

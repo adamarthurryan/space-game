@@ -5,7 +5,7 @@ import styles from './AlarmList.module.css';
 import { AlarmRow } from './AlarmRow';
 
 /**
- * The top bar's ⏰ n (S6-22 in planning/sprint-6.md): the count of enabled alarms, opening a
+ * The top bar's ⏰ n (S6-22 in planning/archive/sprint-6.md): the count of enabled alarms, opening a
  * list of every alarm, with who it covers and when it next fires, and an alarm at a time.
  */
 export function AlarmList({ buttonClassName }: { buttonClassName?: string | undefined }) {

@@ -1,5 +1,5 @@
 /**
- * The frame stages (decision S3-2 in planning/sprint-3.md). `MapRenderer` runs them in the order
+ * The frame stages (decision S3-2 in planning/archive/sprint-3.md). `MapRenderer` runs them in the order
  * of `STAGES` every frame, sharing one `MapFrame`, then renders. The stages that aren't layers
  * are thin functions here; the camera stage is `camera/CameraStage.ts` and the layers are in
  * `layers/`.
@@ -61,13 +61,13 @@ export interface ViewSnapshot {
   layers: MapLayers;
   /** The ships whose trajectories are drawn, from the Trajectories filter (S6-26). */
   trajectoryShips: ReadonlySet<ShipId> | 'all';
-  /** The open tool's draft, for the active ship (S7-23 in planning/sprint-7.md); null if none. */
+  /** The open tool's draft, for the active ship (S7-23 in planning/archive/sprint-7.md); null if none. */
   draft: MapDraft | null;
   /** The active ship's target, if it is a body (asteroid orbits on demand, S8-22). */
   targetBodyId: BodyId | null;
   /** The approach marker picked for the target's ghost (S9-10); null: CA 1. */
   approachPick: ApproachPickRef | null;
-  /** The unit settings, for the marker texts (S10-23 in planning/sprint-10.md). */
+  /** The unit settings, for the marker texts (S10-23 in planning/archive/sprint-10.md). */
   units: UnitPrefs;
 }
 
@@ -93,7 +93,7 @@ export interface MapLayer {
  * Clock stage: advances the world by a frame of wall time, stopping at every sim event on the
  * way (S3-9). Returns what the frame did, so the caller can bump the store version when an event
  * was handled or the warp dropped to ×1 (a warp-to's arrival, S5-14, S10-2); null when `held`:
- * the game menu is open (the true pause, S10-5 in planning/sprint-10.md) or the debug handle
+ * the game menu is open (the true pause, S10-5 in planning/archive/sprint-10.md) or the debug handle
  * froze the clock, and the world doesn't move.
  */
 export function clockStage(

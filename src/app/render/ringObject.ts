@@ -1,6 +1,6 @@
 /**
  * A thin ring facing the camera, drawn as a line loop: the encounter ghosts' SOI rings (S5b-13)
- * and the SOI spheres layer (S6-27 in planning/sprint-6.md) share it.
+ * and the SOI spheres layer (S6-27 in planning/archive/sprint-6.md) share it.
  */
 
 import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineLoop, type Scene } from 'three';

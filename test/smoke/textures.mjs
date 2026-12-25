@@ -1,4 +1,4 @@
-// Headless-browser checks of sprint 8b (planning/sprint-8b.md, "test/smoke/textures.mjs"): ship
+// Headless-browser checks of sprint 8b (planning/archive/sprint-8b.md, "test/smoke/textures.mjs"): ship
 // colours by fleet, Warp to this time on the strip, the arrow keys, and textured bodies.
 //
 //   npm run smoke

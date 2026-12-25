@@ -18,7 +18,7 @@ const FILTERS: { id: FleetsFilter; label: string }[] = [
 ];
 
 /**
- * The Fleets tab (S6-4 to S6-6 in planning/sprint-6.md): Spawn ship…, + New fleet and the status
+ * The Fleets tab (S6-4 to S6-6 in planning/archive/sprint-6.md): Spawn ship…, + New fleet and the status
  * filter, then each fleet and Unassigned with their ships. Ships are dragged between groups.
  * Up/Down move through the visible rows; Enter focuses.
  */

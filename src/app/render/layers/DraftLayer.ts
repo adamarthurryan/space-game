@@ -62,7 +62,7 @@ const tickScene = vec3(0, 0, 0);
 const tickEnds = new Float32Array(6);
 
 /**
- * The open tool's draft path (S7-23 in planning/sprint-7.md): the active ship's trajectory
+ * The open tool's draft path (S7-23 in planning/archive/sprint-7.md): the active ship's trajectory
  * through its plan and the draft nodes, from the first draft node on, dashed short, in the
  * ship's colour lightened towards white, at full alpha. Its geometry is rebuilt when the draft is
  * recomputed; the pieces are pooled. Not pickable. A draft is a finite path (S11-20): it is drawn

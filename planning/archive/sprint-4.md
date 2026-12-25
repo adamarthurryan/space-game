@@ -1,6 +1,6 @@
 # Sprint 4 — Maneuver nodes: detailed plan
 
-This expands [sprint 4](milestone-1-sprints.md#sprint-4--maneuver-nodes) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../docs/architecture.md#units-precision-and-rendering-scale).
+This expands [sprint 4](milestone-1-sprints.md#sprint-4--maneuver-nodes) of milestone 1. Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../../docs/architecture.md#units-precision-and-rendering-scale).
 
 **Goal:** fly to the Moon by hand. By the end of the sprint, the active ship can have a plan of impulsive maneuver nodes. Nodes are placed by clicking the ship's trajectory or from the inspector. They are edited with a six-handle gizmo on the map, or with typed and scroll-nudged fields. The trajectory is recomputed through the plan as nodes are edited, with the path after the first node dashed. The editor shows the Δv used and left, propellant, burn duration and the resulting orbit or encounter. When the clock reaches a node, the node is executed exactly at its time: the Δv is applied in the local orbital frame and the propellant is deducted. The clock can pause there, by a per-event "pause on" setting. The orbit that results matches the prediction.
 
@@ -10,7 +10,7 @@ This expands [sprint 4](milestone-1-sprints.md#sprint-4--maneuver-nodes) of mile
 
 | #     | Topic                     | Decision |
 | ----- | ------------------------- | -------- |
-| S4-1  | Node model                | `ManeuverNode` is as in [architecture.md](../docs/architecture.md#trajectories): `{ id, t, enabled, dv: { prograde, normal, radial }, execution: 'impulsive' }`, with Δv in km/s. Nodes live on the ship as **`ship.plan: ManeuverNode[]`**, sorted by `t` (plans are per ship, decision 3). The architecture's `shipId` field isn't stored, because the ship holds its plan. IDs are `node-<n>` from `world.nextNodeSeq`, so they are deterministic and unique across ships (alarms in sprint 6 key on them). At most **`MAX_NODES = 16`** per ship. A node executes once and is then **removed** from the plan. |
+| S4-1  | Node model                | `ManeuverNode` is as in [architecture.md](../../docs/architecture.md#trajectories): `{ id, t, enabled, dv: { prograde, normal, radial }, execution: 'impulsive' }`, with Δv in km/s. Nodes live on the ship as **`ship.plan: ManeuverNode[]`**, sorted by `t` (plans are per ship, decision 3). The architecture's `shipId` field isn't stored, because the ship holds its plan. IDs are `node-<n>` from `world.nextNodeSeq`, so they are deterministic and unique across ships (alarms in sprint 6 key on them). At most **`MAX_NODES = 16`** per ship. A node executes once and is then **removed** from the plan. |
 | S4-2  | Local orbital frame       | Δv is applied in the frame of the **pre-burn state** at `t`, relative to the parent of the segment that contains `t`. **Prograde** = `v̂`. **Normal** = `ĥ = (r × v)/|r × v|`. **Radial (out)** = `v̂ × ĥ`: in the orbit plane, perpendicular to the velocity, pointing away from the parent on a prograde orbit (KSP's convention). For a degenerate state (`|r × v|` < 1e-12 relative), the normal falls back to the parent's pole, or the ecliptic pole if it has none. `orbital/frames.ts` gains `localOrbitalBasis` and the conversions both ways. |
 | S4-3  | Trajectory through a plan | `computeTrajectory` takes the plan's **enabled** nodes and the Δv available. A coasting segment also ends at the next node with `t ∈ (tStart, tEnd]`, with `endEvent: 'maneuver'` and `endNodeId`. The next segment starts at the same `t`, in the same frame, with `v += Δv`. **Ties** (a node at the same time as an SOI change or impact) go to the node. Segments that end at `'maneuver'` **don't count towards `MAX_SEGMENTS`**, so up to five patches are computed after the last node. The 10-year cap still counts from the trajectory's start. A node after the trajectory ends (past an impact, the cap, or the segment limit) is **not reached**. It stays in the plan, flagged in the UI, isn't drawn on the path, and isn't executed. A disabled node is ignored by the trajectory, but drawn greyed at its time if it's reached. |
 | S4-4  | Δv budget                 | Every engine fires together at the combined Isp (S3-5), so Δv adds up along the plan. The trajectory gets `dvAvailable` (the ship's Δv now) and spends it node by node. A node asking for more than is left gets **what's left**, in its own direction (the player's choice: "burn what's left"). The segment that ends at a node records **`dvApplied`** (km/s, the magnitude really applied). The prediction therefore already shows the short burn, and execution matches it. `planBudget` (sim/maneuver.ts) gives each node its mass before the burn, propellant used per resource, Δv requested and applied, burn duration, and an over-budget flag. |
@@ -31,7 +31,7 @@ This expands [sprint 4](milestone-1-sprints.md#sprint-4--maneuver-nodes) of mile
 | S4-19 | Lunar test geometry       | The "done when" is proved by a real-system test and by the smoke test. They share a new spawn preset, **"LEO (lunar plane)"**: 200 km circular in the Moon's current orbital plane around Earth. A test helper scans the TLI time and prograde Δv for a lunar periapsis of 100–300 km. Its result at the sandbox epoch is written into the smoke test as constants (a node at T+X with Δv Y), and the unit test asserts that those constants still give a Moon encounter, so they don't silently rot. The scan is a test helper, not a planning tool: tools are sprint 7. |
 | S4-20 | Debug handle              | `window.__spaceGame` gains `plan(shipId)` (nodes, plus each node's reached flag and `dvApplied`), `nodeScreen(nodeId)` (glyph position), `gizmo()` (the selected node, and each handle's screen position and axis), `ghost()` (whether it's shown, and its screen position and `t`), `activeShip()`, and `trajectoryKey(shipId)` with a cache hit counter. |
 
-These are copied into [decisions.md](../docs/decisions.md) as decisions 114 onward, with the implementation choices made during the sprint.
+These are copied into [decisions.md](../../docs/decisions.md) as decisions 114 onward, with the implementation choices made during the sprint.
 
 ## Files to create
 
@@ -85,7 +85,7 @@ Also change:
 - `ui/layout/Inspector.tsx`: node, ship or body. `ui/panels/ShipInspector.tsx`: the Plan section. `ui/panels/shipDetails.ts`: `'maneuver'` events ("Burn 3.1 km/s in 20 min"). `ui/panels/FleetList.tsx`: ★ for the active ship. `ui/layout/Timeline.tsx`: the Pause on ▾ menu. `ui/useMapKeys.ts`: Delete removes the selected node; F on a node focuses its ship.
 - `package.json`: add `maneuvers.mjs` to the `smoke` script.
 - `test/lint/layers.test.ts`: the new cases (see [Lint rules](#lint-rules)).
-- [architecture.md](../docs/architecture.md): Trajectories (the `'maneuver'` end, the cap rule, `dvApplied`, plan representation stored on the ship), Caching (the key and per-ship cache), Clock and event queue (`node` events, `pauseOn`), rendering conventions (dashed planned paths, the gizmo, picking order). [decisions.md](../docs/decisions.md): the S4 decisions. [interface.md](../docs/interface.md): the "Pause on" control. [CLAUDE.md](../CLAUDE.md): the current status.
+- [architecture.md](../../docs/architecture.md): Trajectories (the `'maneuver'` end, the cap rule, `dvApplied`, plan representation stored on the ship), Caching (the key and per-ship cache), Clock and event queue (`node` events, `pauseOn`), rendering conventions (dashed planned paths, the gizmo, picking order). [decisions.md](../../docs/decisions.md): the S4 decisions. [interface.md](../../docs/interface.md): the "Pause on" control. [CLAUDE.md](../../CLAUDE.md): the current status.
 
 ## Interfaces and data models
 
@@ -409,7 +409,7 @@ Sprint 4 is done when all of these hold:
 
 ## Implementation notes
 
-Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) with decisions 114–135.
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../../docs/decisions.md) with decisions 114–135.
 
 1. **Radial sign.** The plan first wrote radial out as `ĥ × v̂`, which points inward (`(r × v) × v = −v²r + (r·v)v`). It is `v̂ × ĥ`, fixed in S4-2.
 2. **Execution equals prediction.** A `'maneuver'` segment stores the Δv vector it applied (`dvVector`) as well as its magnitude. The node handler moves the ship with `transitionState`, the same code the prediction used, so the executed orbit is bitwise the predicted one (the smoke test sees 0 km difference).

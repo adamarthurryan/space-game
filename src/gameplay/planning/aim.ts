@@ -1,5 +1,5 @@
 /**
- * Aiming an arrival (decision S8-7 in planning/sprint-8.md): a transfer to a body with an SOI is
+ * Aiming an arrival (decision S8-7 in planning/archive/sprint-8.md): a transfer to a body with an SOI is
  * aimed off its centre by the impact parameter that gives the chosen periapsis, on the side that
  * makes the arrival prograde in the transfer's plane. Pure math.
  */

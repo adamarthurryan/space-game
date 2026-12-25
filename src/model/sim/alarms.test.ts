@@ -146,7 +146,7 @@ describe('scheduling (S6-14)', () => {
       .map((e) => `${e.value.type}:${'shipId' in e.value ? e.value.shipId : null}`)
       .sort();
     // The two ships fly the same path until the node, but neither targets the other, so there is
-    // no pair and no proximity horizon (S10-30 in planning/sprint-10.md).
+    // no pair and no proximity horizon (S10-30 in planning/archive/sprint-10.md).
     expect(types).toEqual([
       'alarm:ship-1',
       'alarm:ship-2',

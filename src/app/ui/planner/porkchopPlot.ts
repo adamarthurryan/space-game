@@ -1,5 +1,5 @@
 /**
- * The porkchop plot's geometry and colours (decision S8-17 in planning/sprint-8.md). Pure, so it
+ * The porkchop plot's geometry and colours (decision S8-17 in planning/archive/sprint-8.md). Pure, so it
  * is tested in the node environment.
  *
  * Departure runs across, time of flight up. The colour is a single-hue sequential ramp on

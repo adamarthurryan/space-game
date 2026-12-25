@@ -1,7 +1,7 @@
 /**
- * Maneuver nodes (decisions S4-1 to S4-6 in planning/sprint-4.md): a Δv at a set time, in the
+ * Maneuver nodes (decisions S4-1 to S4-6 in planning/archive/sprint-4.md): a Δv at a set time, in the
  * local orbital frame of the coasting state there, flown as a finite burn that has delivered half
- * its Δv at that time (S11-1 to S11-3 in planning/sprint-11.md). A ship's plan is a list of nodes sorted by time. The
+ * its Δv at that time (S11-1 to S11-3 in planning/archive/sprint-11.md). A ship's plan is a list of nodes sorted by time. The
  * trajectory flies the enabled nodes it reaches, spending the ship's Δv node by node (a node
  * asking for more than is left gets what's left); `planBudget` gives the masses, propellant,
  * burn durations and burn windows of that spend, and `burnPropellant` deducts it at execution.
@@ -129,7 +129,7 @@ const exhaust = (isp: number) => isp * G0;
 
 /**
  * The ship's stats with `extraMass` kg more on board (the rest of its stack, S9-12 in
- * planning/sprint-9.md): the same engines and propellant, wetMass and Δv at the total mass.
+ * planning/archive/sprint-9.md): the same engines and propellant, wetMass and Δv at the total mass.
  */
 function statsWith(ship: Ship, extraMass: number, reg: Registry) {
   const stats = shipStats(ship, reg);
@@ -244,9 +244,9 @@ export interface BudgetAt {
 }
 
 /**
- * The ship's propellant, mass and Δv at tAt (S7-9 in planning/sprint-7.md), from the plan budget's
+ * The ship's propellant, mass and Δv at tAt (S7-9 in planning/archive/sprint-7.md), from the plan budget's
  * spend, for the inspector in preview: the burns ended by then, and the part of a burn under way
- * then (S11-25 in planning/sprint-11.md).
+ * then (S11-25 in planning/archive/sprint-11.md).
  * `extraMass` is the rest of the stack, as given to `planBudget`.
  */
 export function budgetAt(

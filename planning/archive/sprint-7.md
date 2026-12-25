@@ -1,8 +1,8 @@
 # Sprint 7 — Targets and the basic planning tools: detailed plan
 
-This expands [sprint 7](milestone-1-sprints.md#sprint-7--targets-and-the-basic-planning-tools) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../docs/architecture.md#units-precision-and-rendering-scale). It builds on the pointer model of [sprint 5b](sprint-5b.md#41-the-pointer-model) (the target is a separate pointer, S5b-9 / decision 161), on preview scrubbing from [sprint 5](sprint-5.md), and on the context menus and the full ship inspector of [sprint 6](sprint-6.md).
+This expands [sprint 7](milestone-1-sprints.md#sprint-7--targets-and-the-basic-planning-tools) of milestone 1. Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../../docs/architecture.md#units-precision-and-rendering-scale). It builds on the pointer model of [sprint 5b](sprint-5b.md#41-the-pointer-model) (the target is a separate pointer, S5b-9 / decision 161), on preview scrubbing from [sprint 5](sprint-5.md), and on the context menus and the full ship inspector of [sprint 6](sprint-6.md).
 
-**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 224–263.
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../../docs/decisions.md) as 224–263.
 
 **Goal:** the Plan ▾ menu, with tools that produce ordinary nodes. By the end of the sprint the active ship can **target** a body or another ship, from a context menu, the inspector or the T key; the inspector shows the target's distance and relative velocity, and the map marks the target. While the timeline is **previewing**, the inspector shows the selection at the preview time (orbit, SOI, Δv and mass after the nodes passed, target distance and relative velocity), marked as previewed. A new layer, `src/planning/`, holds pure tools: **Change Pe**, **Change Ap**, **Circularise** (at Pe / Ap / after a time), **Change inclination**, **Change LAN**, **Match planes with target** (at AN / DN), and **Hohmann to target** (phase angle, next window, ejection from a parking orbit, optional capture). The **Plan ▾** menu in the active ship's inspector opens a tool's panel: parameters → a live **draft** drawn on the map → **Apply**, which adds ordinary, editable nodes through `game/actions.ts`. The tools are never suggested.
 
@@ -68,7 +68,7 @@ The user's answers, asked before the plan was written:
 | S7-23 | The draft on the map   | `TrajectoryLayer` draws the draft path **from the first draft node on**, in the active ship's colour lightened towards white, **dashed** with a shorter dash than the planned path (decision 124's screen-space dash), at full alpha; the active ship's own planned path stays as it is underneath. The draft nodes are hollow ◇ glyphs, **not pickable** and with no gizmo. The draft path gets its **Pe/Ap and SOI markers** and **encounter ghosts** (S5b-13) like any path, styled as draft. During a preview it is drawn from the preview time like the rest (decision 151). The timeline strip shows the draft nodes as hollow ◆ in the ship's colour, not interactive. |
 | S7-24 | Debug handle           | `window.__spaceGame` gains `target(shipId?)` (the active ship's by default), `targetRelative(shipId?, t?)`, `toolDraft()` (params, result, draft node times and Δv, or null), `runTool(params)` (on the active ship, without applying), and `inspectorTime()` (the time the inspector shows). |
 
-These are copied into [decisions.md](../docs/decisions.md) as decisions 224–247, with the implementation choices made during the sprint as 248–263.
+These are copied into [decisions.md](../../docs/decisions.md) as decisions 224–247, with the implementation choices made during the sprint as 248–263.
 
 ## Files to create and change
 
@@ -142,7 +142,7 @@ Also change:
 - `ui/panels/ShipInspector.tsx` and `BodyInspector.tsx`: read `preview?.t ?? now`, add the chips, the Target section and the buttons.
 - `package.json`: add `planning.mjs` to the `smoke` script.
 - `test/lint/layers.test.ts`: the new cases.
-- Docs, at the end: [architecture.md](../docs/architecture.md) (source layout: `sim/target.ts`, `planning/` files as built, `store/toolDraft.ts`, `ui/planner/`; Planning tools: the `ToolResult` contract and where tools start; Ships: `Ship.target`); [interface.md](../docs/interface.md) (Maneuver planning tools: the panel, the draft, which tools exist; Rendezvous: setting a target, T, the reticle; Timeline: the inspector in preview, no longer "comes with targets"); [features.md](../docs/features.md) (Planning tools: Hohmann's ejection and capture); [decisions.md](../docs/decisions.md) (the S7 decisions; open question 10 updated: targets and tools need the active ship); [guides/](../docs/guides/README.md) (a new `planning.md`, and `sim.md`, `ui.md`, `render.md` touched; the README's "planning/ has no code yet" removed); [milestone-1-sprints.md](milestone-1-sprints.md) (sprint 7's outcome); [CLAUDE.md](../CLAUDE.md) (the current status).
+- Docs, at the end: [architecture.md](../../docs/architecture.md) (source layout: `sim/target.ts`, `planning/` files as built, `store/toolDraft.ts`, `ui/planner/`; Planning tools: the `ToolResult` contract and where tools start; Ships: `Ship.target`); [interface.md](../../docs/interface.md) (Maneuver planning tools: the panel, the draft, which tools exist; Rendezvous: setting a target, T, the reticle; Timeline: the inspector in preview, no longer "comes with targets"); [features.md](../../docs/features.md) (Planning tools: Hohmann's ejection and capture); [decisions.md](../../docs/decisions.md) (the S7 decisions; open question 10 updated: targets and tools need the active ship); [guides/](../../docs/guides/README.md) (a new `planning.md`, and `sim.md`, `ui.md`, `render.md` touched; the README's "planning/ has no code yet" removed); [milestone-1-sprints.md](milestone-1-sprints.md) (sprint 7's outcome); [CLAUDE.md](../../CLAUDE.md) (the current status).
 
 ## Interfaces and data models
 
@@ -502,7 +502,7 @@ None blocking. Two to watch during the build, to be raised if they bite:
 
 ## Implementation notes
 
-Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) as decisions 248–263; S7-1 to S7-24 are decisions 224–247.
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../../docs/decisions.md) as decisions 248–263; S7-1 to S7-24 are decisions 224–247.
 
 1. **The reticle is DOM, not three.js.** S7-7 put it in `MarkerLayer`; it is a `<div>` of four corner ticks in the label overlay instead, sized and placed each frame by the labels stage (`render/targetReticle.ts`), which made it a pure, tested placement. The target's label doesn't get the "◎ " prefix: merged labels (decision 168) rewrite the label text, and the reticle already marks the target.
 2. **Distances in the Target section** use `formatDistance`, which switches to AU at 10⁷ km (S2-18), not at 0.1 AU, so every distance in the inspector reads the same way.

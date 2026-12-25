@@ -1,5 +1,5 @@
 /**
- * Closest-approach markers and the target's ghost (decision S9-10 in planning/sprint-9.md): on
+ * Closest-approach markers and the target's ghost (decision S9-10 in planning/archive/sprint-9.md): on
  * the active ship's path (and on a tool's draft path), "CA 1" and "CA 2" for the next two
  * approaches to its target, and "CA min" for the closest if it is neither; each with the
  * distance (from the surface for a minor body, clamped at 0), the relative speed, the countdown

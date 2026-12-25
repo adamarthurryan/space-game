@@ -4,7 +4,7 @@ import { resolveActiveShip, useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 
 /**
- * The bodies and ships the Filters panel leaves visible (S6-28 in planning/sprint-6.md), for
+ * The bodies and ships the Filters panel leaves visible (S6-28 in planning/archive/sprint-6.md), for
  * the lists; null when nothing is filtered. The map uses the same rule.
  */
 export function useVisible(): VisibleSet | null {

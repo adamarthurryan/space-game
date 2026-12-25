@@ -1,5 +1,5 @@
 /**
- * The sprint 7 "done when" on the real system (planning/sprint-7.md, test 29): Hohmann to Mars
+ * The sprint 7 "done when" on the real system (planning/archive/sprint-7.md, test 29): Hohmann to Mars
  * from a 300 km circular Earth orbit finds the January 2031 window, Mars' 1.85° plane, and an
  * ejection of 3.3–3.7 km/s.
  */

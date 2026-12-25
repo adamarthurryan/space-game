@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { scrollTargetFor, stuckSide } from './stuck';
 
-/** Sticky section titles (S12-7, S12-8 in planning/sprint-12.md). */
+/** Sticky section titles (S12-7, S12-8 in planning/archive/sprint-12.md). */
 
 const H = 28;
 const pane = { top: 100, bottom: 700 };

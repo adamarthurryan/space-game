@@ -1,5 +1,5 @@
 /**
- * The marker material (decision S2-7 in planning/sprint-2.md): round points of a per-point size
+ * The marker material (decision S2-7 in planning/archive/sprint-2.md): round points of a per-point size
  * in px. Each point is pulled towards the camera by its body's radius, so a marker is never
  * hidden by its own sphere, but still by a nearer body. Includes three's logdepthbuf chunks, as
  * every custom shader must (S2-5). An optional `shape` attribute draws a triangle instead of a

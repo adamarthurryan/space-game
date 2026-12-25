@@ -8,7 +8,7 @@ import styles from '../layout/Timeline.module.css';
 import { shownWarpStep, warpNodeTarget } from './warpTo';
 
 /**
- * "Warp to next event" and "Warp to node" (decisions S5-3 to S5-5 in planning/sprint-5.md), and
+ * "Warp to next event" and "Warp to node" (decisions S5-3 to S5-5 in planning/archive/sprint-5.md), and
  * the ⏩ readout while a warp-to runs. A refused action's error is the button's title.
  */
 export function WarpToButtons() {

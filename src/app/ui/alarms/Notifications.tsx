@@ -7,7 +7,7 @@ import { isAliveId } from '../../../model/sim/stack';
 export const MAX_SHOWN = 4;
 
 /**
- * Fired alarms (S6-24 in planning/sprint-6.md), at the map's top right: the undismissed ones,
+ * Fired alarms (S6-24 in planning/archive/sprint-6.md), at the map's top right: the undismissed ones,
  * newest first, with Go to (activate, select and focus the ship) and ×, then "+n more" and
  * Dismiss all. They stay until dismissed.
  */

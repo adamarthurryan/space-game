@@ -1,5 +1,5 @@
 /**
- * The burn ribbon (S11-23 in planning/sprint-11.md): a thrust segment drawn as a screen-space
+ * The burn ribbon (S11-23 in planning/archive/sprint-11.md): a thrust segment drawn as a screen-space
  * quad strip, two vertices per path point pushed apart in the vertex shader, so its width is in
  * pixels at any distance. A bright core of RIBBON_CORE_PX in the ship's colour at full
  * brightness, with a glow fading out to RIBBON_WIDTH_PX, blended additively. Dashes for the

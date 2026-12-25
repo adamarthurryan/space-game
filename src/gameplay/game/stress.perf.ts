@@ -1,5 +1,5 @@
 /**
- * The performance budgets (S10-19 in planning/sprint-10.md, test 15): `npm run perf`, not part of
+ * The performance budgets (S10-19 in planning/archive/sprint-10.md, test 15): `npm run perf`, not part of
  * `npm test`. The stress scene (S10-17) runs headless at ×10⁷ for 2 sim years in 1/60 s frames,
  * going back to ×10⁷ after every drop to ×1, and must meet:
  *

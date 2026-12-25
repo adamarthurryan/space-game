@@ -1,6 +1,6 @@
 /**
- * Glyphs on the timeline strip (decision S5-7 in planning/sprint-5.md): one per upcoming event, at
- * its x, in its ship's colour; one per burn (S11-24 in planning/sprint-11.md), a bookended bar
+ * Glyphs on the timeline strip (decision S5-7 in planning/archive/sprint-5.md): one per upcoming event, at
+ * its x, in its ship's colour; one per burn (S11-24 in planning/archive/sprint-11.md), a bookended bar
  * when it fits; a rendezvous is a bar, bookended ⊂ ⊃ when it fits (S12-27). Glyphs closer than GLYPH_GAP_PX stack into a second row, and past that fold into
  * a "+n".
  */
@@ -50,7 +50,7 @@ export interface StripGlyph {
   color: string;
   selected: boolean;
   /**
-   * For a rendezvous (S9-24 in planning/sprint-9.md): the bar from its start to its end (cut at
+   * For a rendezvous (S9-24 in planning/archive/sprint-9.md): the bar from its start to its end (cut at
    * the strip's span), px, at least GLYPH_WIDTH_PX. Its left edge is at `x`.
    */
   barWidth?: number;
@@ -161,7 +161,7 @@ export function stripGlyphs(
       if (item) placed.push(item);
       continue;
     }
-    // A running rendezvous is laid out from now (S12-28 in planning/sprint-12.md).
+    // A running rendezvous is laid out from now (S12-28 in planning/archive/sprint-12.md).
     const running = e.kind === 'rendezvous' && e.tEnd !== undefined && e.t < now && e.tEnd > now;
     const dt = running ? 0 : e.t - now;
     if (dt < 0 || dt > s.span) continue;

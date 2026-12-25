@@ -1,6 +1,6 @@
 /**
  * The Plan ▾ menu's tools and their panel fields (decisions S7-21 and S7-22 in
- * planning/sprint-7.md). Pure: names, groups, the When choices each tool offers on the ship's
+ * planning/archive/sprint-7.md). Pure: names, groups, the When choices each tool offers on the ship's
  * path, and default parameters taken from the path at the plan start.
  */
 

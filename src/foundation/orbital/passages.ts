@@ -1,5 +1,5 @@
 /**
- * Passage times on a conic (decision S4-16 in planning/sprint-4.md): the next periapsis,
+ * Passage times on a conic (decision S4-16 in planning/archive/sprint-4.md): the next periapsis,
  * apoapsis, ascending node or descending node, in closed form from the true anomaly.
  */
 
@@ -12,7 +12,7 @@ export type PassageKind = 'periapsis' | 'apoapsis' | 'ascending-node' | 'descend
 
 /**
  * Below this eccentricity an orbit counts as circular for its apsides (S5b-20 in
- * planning/sprint-5b.md): it has no Pe or Ap marker, passage or snap. Much coarser than
+ * planning/archive/sprint-5b.md): it has no Pe or Ap marker, passage or snap. Much coarser than
  * elements.ts's CIRCULAR_E (1e-11), which only picks the conventions for ω and ν: at 1e-4 a low
  * orbit's apsides differ in altitude by about a kilometre, too little to aim a burn at.
  */

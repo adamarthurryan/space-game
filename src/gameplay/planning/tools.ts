@@ -1,7 +1,7 @@
 /**
- * The one entry point to the planning tools (decision S7-11 in planning/sprint-7.md): an
+ * The one entry point to the planning tools (decision S7-11 in planning/archive/sprint-7.md): an
  * exhaustive dispatch over ToolParams. The tools solve impulsively; `runTool` then corrects their
- * nodes for finite burns (S11-18 to S11-21 in planning/sprint-11.md). `game/actions.ts` calls it
+ * nodes for finite burns (S11-18 to S11-21 in planning/archive/sprint-11.md). `game/actions.ts` calls it
  * through `previewTool` and `applyTool`, which add the game rules.
  */
 

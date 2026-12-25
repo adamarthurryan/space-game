@@ -1,5 +1,5 @@
 /**
- * Sprint 10's saves "done when" (S10-10 in planning/sprint-10.md, test 9): a world saved
+ * Sprint 10's saves "done when" (S10-10 in planning/archive/sprint-10.md, test 9): a world saved
  * mid-flight and reloaded through the JSON export is identical to the world it was saved from.
  * The trajectories, the queue (time, rank, tie key and event, in order), the upcoming events, the
  * approach lists and the rendezvous are equal number by number; then both worlds advance 600

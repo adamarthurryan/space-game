@@ -42,14 +42,14 @@ function useWidth(el: HTMLElement | null): number {
 }
 
 /**
- * The timeline strip (decisions S5-6 to S5-9 in planning/sprint-5.md): the shown ships' upcoming
- * events (Show ▾, S6-25 in planning/sprint-6.md) on a logarithmic axis from now, in their
+ * The timeline strip (decisions S5-6 to S5-9 in planning/archive/sprint-5.md): the shown ships' upcoming
+ * events (Show ▾, S6-25 in planning/archive/sprint-6.md) on a logarithmic axis from now, in their
  * colours, each burn one item (a bookended bar to scale, or its node's ◆; S11-24 in
- * planning/sprint-11.md), with hover details, and ⏰ at each alarm's fire time. Dragging on the strip previews
+ * planning/archive/sprint-11.md), with hover details, and ⏰ at each alarm's fire time. Dragging on the strip previews
  * the time under the pointer until release; a click, on an event or anywhere else (S6-30),
  * keeps the preview there until Esc or Now. The axis spans a fixed 10 years, so its ticks never
  * move, and the time past the latest shown prediction is shaded (S5b-23, S5b-24 in
- * planning/sprint-5b.md).
+ * planning/archive/sprint-5b.md).
  */
 export function TimelineStrip() {
   useWorld((s) => s.version);

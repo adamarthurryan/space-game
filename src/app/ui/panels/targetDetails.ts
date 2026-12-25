@@ -1,5 +1,5 @@
 /**
- * The Target section's texts (decision S7-6 in planning/sprint-7.md). Pure, so it's tested in the
+ * The Target section's texts (decision S7-6 in planning/archive/sprint-7.md). Pure, so it's tested in the
  * node environment.
  */
 
@@ -24,7 +24,7 @@ import {
   type UnitPrefs,
 } from '../format';
 
-/** Frame pair is offered within this distance, km (S9-20 in planning/sprint-9.md). */
+/** Frame pair is offered within this distance, km (S9-20 in planning/archive/sprint-9.md). */
 export const FRAME_PAIR_RANGE = 1000;
 
 /** The range rate is shown as closing or separating only above this floor, km/s (1 mm/s). */
@@ -81,7 +81,7 @@ export interface TargetDetails {
 /** An approach as a line, from t (S9-20). */
 /**
  * The relative speed: two decimals of m/s up to 1 km/s (as the approach markers), so docking
- * speeds don't jump from `0.98 m/s` to `1 m/s` (S12-35 in planning/sprint-12.md); km/s from
+ * speeds don't jump from `0.98 m/s` to `1 m/s` (S12-35 in planning/archive/sprint-12.md); km/s from
  * there. With speeds fixed to km/s, m/s below 1 m/s only (S10-23). The band is checked on the
  * shown m/s.
  */

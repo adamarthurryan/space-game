@@ -7,7 +7,7 @@ import styles from './Inspector.module.css';
 const ORDER: readonly InspectorTab[] = ['active', 'selection'];
 
 /**
- * The right sidebar's tab bar (S12-1 in planning/sprint-12.md): ★ and the active ship's name
+ * The right sidebar's tab bar (S12-1 in planning/archive/sprint-12.md): ★ and the active ship's name
  * ("No active ship" and disabled with none), and the selection's name. The Selection tab's label
  * flashes once when the selection changes (S12-4); V toggles them (S12-5, in `useMapKeys`).
  */

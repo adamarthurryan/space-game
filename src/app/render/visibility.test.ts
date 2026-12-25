@@ -1,5 +1,5 @@
 /**
- * The Filters panel on the map (S6-26 to S6-28 in planning/sprint-6.md): hidden bodies and
+ * The Filters panel on the map (S6-26 to S6-28 in planning/archive/sprint-6.md): hidden bodies and
  * ships aren't drawn or picked, and SOI rings follow their toggle and size.
  */
 import { describe, expect, it } from 'vitest';

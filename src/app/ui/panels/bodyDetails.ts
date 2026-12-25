@@ -1,5 +1,5 @@
 /**
- * Derived values for the body inspector (decision S2-18 in planning/sprint-2.md). Pure, so it's
+ * Derived values for the body inspector (decision S2-18 in planning/archive/sprint-2.md). Pure, so it's
  * tested in the node environment.
  */
 

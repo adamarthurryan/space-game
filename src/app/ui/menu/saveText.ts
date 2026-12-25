@@ -1,5 +1,5 @@
 /**
- * Texts of the save list (S10-15 in planning/sprint-10.md): the sim date, the saved-at time
+ * Texts of the save list (S10-15 in planning/archive/sprint-10.md): the sim date, the saved-at time
  * relative to now, the scenario, and Save as's default name.
  */
 

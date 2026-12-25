@@ -39,7 +39,7 @@ const W = LEFT + PLOT_W;
 const H = PLOT_H + BOTTOM;
 
 /**
- * The porkchop planner's panel (S8-17 in planning/sprint-8.md), inline in the tool panel: the
+ * The porkchop planner's panel (S8-17 in planning/archive/sprint-8.md), inline in the tool panel: the
  * ranges and capture fields, the plot (computed as a job, with progress and Cancel), hover
  * details, click or arrow keys to pick a cell — the draft then becomes that transfer — and the
  * next Hohmann windows, each picking its nearest cell.

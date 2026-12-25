@@ -19,7 +19,7 @@ export type FocusRef = { kind: 'body'; id: BodyId } | { kind: 'ship'; id: ShipId
 /** Something on the map that can be selected or hovered: also a ship's node (S4-10). */
 export type MapObjectRef = FocusRef | { kind: 'node'; shipId: ShipId; id: NodeId };
 
-/** What can be selected: a map object, or a fleet (S6-7 in planning/sprint-6.md). */
+/** What can be selected: a map object, or a fleet (S6-7 in planning/archive/sprint-6.md). */
 export type SelectionRef = MapObjectRef | { kind: 'fleet'; id: FleetId };
 
 /** The selection as a map object: null for a fleet, which isn't on the map (S6-7). */
@@ -32,7 +32,7 @@ export type ShowRef =
 
 /**
  * What a context menu is for (S6-19): an object, an event, a time on the strip (S8b-14), a time
- * on a ship's path, from the ghost (S12-19 in planning/sprint-12.md), or the ships under a click,
+ * on a ship's path, from the ghost (S12-19 in planning/archive/sprint-12.md), or the ships under a click,
  * to choose one (S12-14).
  */
 export type ContextTarget =
@@ -85,7 +85,7 @@ export const shipOf = (ref: SelectionRef | null): ShipId | null =>
 
 /**
  * The active ship, if it still exists and isn't destroyed (S4-9). A docked member or an anchored
- * root can be active: it is the ship that undocks (S9-13, S9-22 in planning/sprint-9.md).
+ * root can be active: it is the ship that undocks (S9-13, S9-22 in planning/archive/sprint-9.md).
  */
 export function resolveActiveShip(
   world: { ships: Record<ShipId, { status: ShipStatus }> },
@@ -100,7 +100,7 @@ export const sameRef = (a: SelectionRef | null, b: SelectionRef | null): boolean
   a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
 
 /**
- * The reference frame (S5b-1 to S5b-3 in planning/sprint-5b.md): the body ship trajectories are
+ * The reference frame (S5b-1 to S5b-3 in planning/archive/sprint-5b.md): the body ship trajectories are
  * drawn relative to. A fixed body, or the active ship's parent, followed as it changes SOI.
  */
 export type FrameRef = { kind: 'body'; id: BodyId } | { kind: 'ship-parent'; shipId: ShipId };
@@ -109,7 +109,7 @@ export type FrameRef = { kind: 'body'; id: BodyId } | { kind: 'ship-parent'; shi
 export type SnapPlane = 'ecliptic' | 'selected-orbit';
 
 /**
- * A look at the future (S5-9 in planning/sprint-5.md): the map is drawn at `t`. A transient
+ * A look at the future (S5-9 in planning/archive/sprint-5.md): the map is drawn at `t`. A transient
  * preview follows a drag of the timeline and ends on release; a sticky one stays until Esc,
  * Now, or the clock catching up.
  */
@@ -127,7 +127,7 @@ export interface Flash {
   until: number;
 }
 
-/** An approach marker on the map (S9-10 in planning/sprint-9.md). */
+/** An approach marker on the map (S9-10 in planning/archive/sprint-9.md). */
 export interface ApproachPickRef {
   shipId: ShipId;
   key: 'ca-1' | 'ca-2' | 'ca-min';
@@ -141,7 +141,7 @@ export type LeftTab = 'system' | 'fleets';
 export type MenuPage = 'main' | 'shortcuts';
 
 /**
- * The right sidebar's tabs (S12-1 in planning/sprint-12.md): the active ship's (★) and the
+ * The right sidebar's tabs (S12-1 in planning/archive/sprint-12.md): the active ship's (★) and the
  * selection's.
  */
 export type InspectorTab = 'active' | 'selection';
@@ -208,12 +208,12 @@ interface ViewState {
   /** The Filters panel: map layers, categories and search (S6-26, S6-28). */
   filters: MapFilters;
   /**
-   * The open planning tool's draft (S7-19 in planning/sprint-7.md): only its parameters;
+   * The open planning tool's draft (S7-19 in planning/archive/sprint-7.md): only its parameters;
    * `store/toolDraft.ts` computes its nodes and path. Null when no tool is open.
    */
   toolDraft: ToolDraft | null;
   /**
-   * The approach marker clicked on the map (S9-10 in planning/sprint-9.md): the target's ghost
+   * The approach marker clicked on the map (S9-10 in planning/archive/sprint-9.md): the target's ghost
    * is drawn there instead of at CA 1. On the active ship's path, or its draft's.
    */
   approachPick: ApproachPickRef | null;
@@ -285,7 +285,7 @@ interface ViewState {
   /** Expands every listed body (no change, and no update, if all are expanded). */
   expand(ids: readonly BodyId[]): void;
   /**
-   * Whether the game menu is open (S10-5 in planning/sprint-10.md): the true pause. The clock
+   * Whether the game menu is open (S10-5 in planning/archive/sprint-10.md): the true pause. The clock
    * stage doesn't run, and the app root is inert, while it is.
    */
   menu: boolean;

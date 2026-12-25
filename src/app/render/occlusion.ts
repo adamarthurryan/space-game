@@ -1,5 +1,5 @@
 /**
- * Occlusion by body discs (decision S2-15 for labels; S5b-14 in planning/sprint-5b.md for every
+ * Occlusion by body discs (decision S2-15 for labels; S5b-14 in planning/archive/sprint-5b.md for every
  * overlay): whether a screen point at a distance from the camera is behind a nearer drawn disc.
  * Pure: reads the MapFrame's projection.
  */

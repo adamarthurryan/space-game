@@ -9,8 +9,8 @@ export type FlyState =
   | { kind: 'idle'; shipId: string | null; name: string | null };
 
 /**
- * The Fly button's state (S5b-7 in planning/sprint-5b.md): "Fly Kestrel (A)" with a ship
- * that isn't destroyed (a docked one too, S9-22 in planning/sprint-9.md) selected that isn't active; "★ Kestrel", pressed, with the active ship (or its node) selected;
+ * The Fly button's state (S5b-7 in planning/archive/sprint-5b.md): "Fly Kestrel (A)" with a ship
+ * that isn't destroyed (a docked one too, S9-22 in planning/archive/sprint-9.md) selected that isn't active; "★ Kestrel", pressed, with the active ship (or its node) selected;
  * otherwise the active ship's name, or "No active ship", disabled.
  */
 export function flyState(
@@ -31,7 +31,7 @@ export function flyState(
 }
 
 /**
- * What a click on the ★ button does (S12-13 in planning/sprint-12.md): selects the active ship,
+ * What a click on the ★ button does (S12-13 in planning/archive/sprint-12.md): selects the active ship,
  * or focuses it when it (the ship itself, not one of its nodes) is already selected; nothing with
  * no active ship.
  */

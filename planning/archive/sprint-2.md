@@ -1,6 +1,6 @@
 # Sprint 2 — The map: detailed plan
 
-This expands [sprint 2](milestone-1-sprints.md#sprint-2--the-map) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../docs/architecture.md#units-precision-and-rendering-scale) (decision 53).
+This expands [sprint 2](milestone-1-sprints.md#sprint-2--the-map) of milestone 1. Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure), and the rendering follows its [rendering conventions](../../docs/architecture.md#units-precision-and-rendering-scale) (decision 53).
 
 **Goal:** watch the solar system move. By the end of the sprint, the map shows the 31 bodies of sprint 1 at their positions for the sim time, with their orbits. The camera orbits a focus body, zooms logarithmically from low orbit to the whole system, refocuses smoothly and snaps to a plane. A simple clock runs time from ×1 to ×10⁷. The System tab lists the body tree, and the inspector shows the selected body.
 
@@ -32,7 +32,7 @@ This expands [sprint 2](milestone-1-sprints.md#sprint-2--the-map) of milestone 1
 | S2-20 | Keyboard                  | **Space** play/pause, **,** / **.** warp down/up, **F** focus the selection, **E** / **P** snap, **Esc** clear the selection. Ignored while a text field has focus. The rest of the shortcut set is sprint 10. |
 | S2-21 | Debug handle              | In dev builds only, `window.__spaceGame` exposes read-only probes for the smoke test: the camera state, a body's projected screen position and disc radius, the placed labels, and the view and world stores. It is not compiled into production builds. |
 
-These are copied into [decisions.md](../docs/decisions.md) as decisions 75–90, with the implementation choices below.
+These are copied into [decisions.md](../../docs/decisions.md) as decisions 75–90, with the implementation choices below.
 
 ## Files to create
 
@@ -91,7 +91,7 @@ Also change:
 - `ui/layout/AppShell.test.tsx`: the System tab is no longer empty.
 - `test/smoke/shell.mjs` (uses `lib.mjs`), and the `smoke` script in `package.json`, which runs both files.
 - `test/lint/layers.test.ts`: the new cases (see [Lint rules](#lint-rules)).
-- [architecture.md](../docs/architecture.md): the rendering section (scene origin, log depth, body orbit lines around the parent, frame stages) and the R3F review outcome. [CLAUDE.md](../CLAUDE.md): the current status.
+- [architecture.md](../../docs/architecture.md): the rendering section (scene origin, log depth, body orbit lines around the parent, frame stages) and the R3F review outcome. [CLAUDE.md](../../CLAUDE.md): the current status.
 
 ## Interfaces and data models
 

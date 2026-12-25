@@ -168,9 +168,9 @@ const tickScreen: ScreenPoint = { x: 0, y: 0, depth: 0 };
  * Trajectory lines (S3-16 to S3-18, S4-11): one THREE.Line per drawn piece of each segment, in
  * the ship's colour, relative to the frame body; the planned path after the first node dashed,
  * the dashes fixed to the path at a scale of about DASH_PX on screen (S12-37 in
- * planning/sprint-12.md). A burn's piece is a ribbon at full brightness, from points merged to a
+ * planning/archive/sprint-12.md). A burn's piece is a ribbon at full brightness, from points merged to a
  * few px apart on screen, with ticks across the path at the burn's start and end (S11-23 in
- * planning/sprint-11.md). Objects are rebuilt only when a ship's trajectory changes (its version), or the
+ * planning/archive/sprint-11.md). Objects are rebuilt only when a ship's trajectory changes (its version), or the
  * set of ships does. The active ship's main pieces are kept projected in `frame.paths`, for the
  * ghost node (S4-12), and every drawn piece is recorded in `frame.pathScreen`, for path picking
  * (S12-15). Paths are drawn from the frame's time, which is the preview time in a preview

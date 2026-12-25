@@ -1,6 +1,6 @@
 /**
- * Docking from the UI (decisions S9-20 and S9-21 in planning/sprint-9.md, narrowed by S10-30 in
- * planning/sprint-10.md): the Target section, the context menus, the inspectors and the D key
+ * Docking from the UI (decisions S9-20 and S9-21 in planning/archive/sprint-9.md, narrowed by S10-30 in
+ * planning/archive/sprint-10.md): the Target section, the context menus, the inspectors and the D key
  * share these rules. Docking needs the active ship (as targets do, decision 226), the object to
  * be its target, and a rendezvous with it in progress now.
  */

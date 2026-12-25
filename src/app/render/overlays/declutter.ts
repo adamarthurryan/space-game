@@ -1,5 +1,5 @@
 /**
- * Label placement (decision S2-15 in planning/sprint-2.md): greedy, highest priority first; a
+ * Label placement (decision S2-15 in planning/archive/sprint-2.md): greedy, highest priority first; a
  * label that overlaps one already placed is hidden. The focus and the selection are always
  * placed when on screen.
  */

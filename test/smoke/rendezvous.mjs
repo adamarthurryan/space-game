@@ -1,6 +1,6 @@
 // Headless-browser checks of sprint 9: Near target, the rendezvous tools, a rendezvous alarm and
 // its notification, Dock, the docked stack in the Fleets tab and on the map, and Undock
-// (planning/sprint-9.md, "test/smoke/rendezvous.mjs").
+// (planning/archive/sprint-9.md, "test/smoke/rendezvous.mjs").
 //
 //   npm run smoke
 //
@@ -205,7 +205,7 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'rendezvous-2-docked.png') });
 
   // 6. Undock from the Stack section (closed by default, S10-27): both still in rendezvous. It is
-  // in the Selection tab (S12-3 in planning/sprint-12.md).
+  // in the Selection tab (S12-3 in planning/archive/sprint-12.md).
   await store(page, (g) => g.view.getState().setInspectorTab('selection'));
   const stack = page.getByRole('region', { name: 'Stack' });
   const stackToggle = stack.getByRole('button', { name: 'Stack', exact: true });

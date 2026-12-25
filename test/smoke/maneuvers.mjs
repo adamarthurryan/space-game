@@ -1,5 +1,5 @@
 // Headless-browser checks of maneuver nodes: the acceptance criteria of sprint 4
-// (planning/sprint-4.md, "test/smoke/maneuvers.mjs"): fly to the Moon by hand.
+// (planning/archive/sprint-4.md, "test/smoke/maneuvers.mjs"): fly to the Moon by hand.
 //
 //   npm run smoke
 //

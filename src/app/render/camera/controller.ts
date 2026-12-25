@@ -1,5 +1,5 @@
 /**
- * The camera controller (decisions S2-10 to S2-12 in planning/sprint-2.md). Pure TypeScript, no
+ * The camera controller (decisions S2-10 to S2-12 in planning/archive/sprint-2.md). Pure TypeScript, no
  * three.js, so it's tested headlessly; `input/cameraInput.ts` feeds it input and
  * `CameraStage.ts` applies it each frame.
  *
@@ -259,7 +259,7 @@ export function controllerPose(c: CameraController): { offset: Vec3; forward: Ve
 }
 
 /**
- * The pose a save keeps (S10-9 in planning/sprint-10.md): the settled yaw, pitch and distance
+ * The pose a save keeps (S10-9 in planning/archive/sprint-10.md): the settled yaw, pitch and distance
  * (an animation's targets), about the ecliptic pole. After a snap to an orbit's plane, the view
  * direction is re-expressed about the ecliptic (its roll about the view axis is not kept).
  */

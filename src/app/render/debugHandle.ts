@@ -1,5 +1,5 @@
 /**
- * The dev-only debug handle (decision S2-21 in planning/sprint-2.md): `window.__spaceGame`
+ * The dev-only debug handle (decision S2-21 in planning/archive/sprint-2.md): `window.__spaceGame`
  * exposes read-only probes for the smoke test. In production builds `import.meta.env.DEV` is
  * false, `registerDebug` returns at once, and the probes are dropped as dead code.
  */
@@ -65,7 +65,7 @@ interface DebugSources {
 const sources: DebugSources = {};
 
 /**
- * The debug handle's freeze of the clock stage (dev builds only, S10-1 in planning/sprint-10.md):
+ * The debug handle's freeze of the clock stage (dev builds only, S10-1 in planning/archive/sprint-10.md):
  * off, on, or armed to come on at the next drop to ×1, so a smoke step reads the world at the
  * drop's time exactly while ×1 would otherwise move it on.
  */

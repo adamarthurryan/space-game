@@ -1,5 +1,5 @@
 /**
- * The save version's guard (S10-7 in planning/sprint-10.md, test 5): the kitchen-sink save's
+ * The save version's guard (S10-7 in planning/archive/sprint-10.md, test 5): the kitchen-sink save's
  * shape is the one recorded in save.schema.json for SAVE_VERSION, and the world is plain data.
  */
 

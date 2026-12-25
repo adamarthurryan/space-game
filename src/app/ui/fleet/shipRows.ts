@@ -1,5 +1,5 @@
 /**
- * The Fleets tab's rows and groups (decisions S6-4 and S6-5 in planning/sprint-6.md). Pure, so it
+ * The Fleets tab's rows and groups (decisions S6-4 and S6-5 in planning/archive/sprint-6.md). Pure, so it
  * is tested in the node environment.
  */
 
@@ -33,7 +33,7 @@ export interface ShipRowData {
   /** "impacted Moon", for a destroyed ship. */
   destroyed: string | null;
   active: boolean;
-  /** 1 for a stack member, nested under its root's row (S9-23 in planning/sprint-9.md). */
+  /** 1 for a stack member, nested under its root's row (S9-23 in planning/archive/sprint-9.md). */
   depth: 0 | 1;
 }
 

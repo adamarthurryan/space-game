@@ -1,5 +1,5 @@
 /**
- * The tool panel's texts (decision S7-22 in planning/sprint-7.md). Pure.
+ * The tool panel's texts (decision S7-22 in planning/archive/sprint-7.md). Pure.
  */
 
 import { calendarFromJd, jdFromSimTime } from '../../../foundation/math/time';

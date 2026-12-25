@@ -62,7 +62,7 @@ Answer the ones that apply, a line or two each, at the end of the session:
 
 Done once the sessions are in, before the sprint is planned. Every captured item gets a row; nothing is dropped silently.
 
-Triaged for [sprint 12](../sprint-12.md#triage) (sessions 0 of 2026-12-01) and built in it; the notes say what was done (S12-n are the sprint's decisions).
+Triaged for [sprint 12](../archive/sprint-12.md#triage) (sessions 0 of 2026-12-01) and built in it; the notes say what was done (S12-n are the sprint's decisions).
 
 | ID    | Area      | Kind     | Sev | Size | Decision  | Note |
 | ----- | --------- | -------- | --- | ---- | --------- | ---- |

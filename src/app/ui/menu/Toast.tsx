@@ -6,7 +6,7 @@ import styles from './GameMenu.module.css';
 export const TOAST_MS = 3000;
 
 /**
- * The save toast (S10-14 in planning/sprint-10.md): "Saved “Mars run”", or a storage failure in
+ * The save toast (S10-14 in planning/archive/sprint-10.md): "Saved “Mars run”", or a storage failure in
  * the warning colour, for a few seconds. Beside the app root, so it shows over the menu and the
  * map alike.
  */

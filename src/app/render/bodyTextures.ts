@@ -1,7 +1,7 @@
 import { SRGBColorSpace, TextureLoader, type Texture } from 'three';
 
 /**
- * Lazy texture loading for bodies (S8b-3 in planning/sprint-8b.md): a map is requested the first
+ * Lazy texture loading for bodies (S8b-3 in planning/archive/sprint-8b.md): a map is requested the first
  * time its body's disc is at least TEXTURE_LOAD_PX across, at most once, and never unloaded.
  */
 

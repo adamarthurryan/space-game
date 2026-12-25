@@ -1,6 +1,6 @@
 /**
  * The planning tools' finite-burn correction (decisions S11-18 to S11-21 in
- * planning/sprint-11.md, S11-18 revised in step 5). The tools solve on impulsive paths; before a
+ * planning/archive/sprint-11.md, S11-18 revised in step 5). The tools solve on impulsive paths; before a
  * tool's nodes are shown or applied, each is corrected so that its finite burn meets the tool's
  * own goal (an apsis, a circular orbit, a plane, an encounter's periapsis, a closest approach),
  * measured on the finite path: Newton on the node's Δv from the impulsive solution, with

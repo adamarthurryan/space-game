@@ -1,5 +1,5 @@
 /**
- * Hohmann to target (decisions S7-15 and S7-16 in planning/sprint-7.md).
+ * Hohmann to target (decisions S7-15 and S7-16 in planning/archive/sprint-7.md).
  *
  * Two cases, decided at the plan start: (a) the target orbits the body the ship orbits — one
  * burn along the velocity at the window; (b) ejection — the target orbits the ship's parent's

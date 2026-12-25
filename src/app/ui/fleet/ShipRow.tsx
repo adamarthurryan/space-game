@@ -12,7 +12,7 @@ export const SHIP_DRAG_TYPE = 'application/x-space-game-ship';
  * One ship in the Fleets tab (S6-5): ★, swatch, name, status icons and Δv, then the design and
  * engine, SOI and next-event countdown. Click selects, double-click focuses; draggable onto a
  * fleet header (S6-6). A stack member is indented under its root (S9-23). Memoised: a row whose
- * text didn't change isn't rendered again (S10-20 in planning/sprint-10.md).
+ * text didn't change isn't rendered again (S10-20 in planning/archive/sprint-10.md).
  */
 export const ShipRow = memo(
   ShipRowView,

@@ -1,5 +1,5 @@
 /**
- * The live feedback of a ship's plan (decision S4-17 in planning/sprint-4.md): per node, the Δv,
+ * The live feedback of a ship's plan (decision S4-17 in planning/archive/sprint-4.md): per node, the Δv,
  * propellant, burn duration (with the long-burn warning), over-budget flag and the resulting
  * orbit or encounter; and the plan's totals. Pure: computed from the world.
  */

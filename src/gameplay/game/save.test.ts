@@ -1,5 +1,5 @@
 /**
- * The save file (S10-6 to S10-8 in planning/sprint-10.md, test 6): `toSave` copies without
+ * The save file (S10-6 to S10-8 in planning/archive/sprint-10.md, test 6): `toSave` copies without
  * `derived`, `fromSave` refuses what it can't load and changes nothing, and the JSON encoding
  * keeps every number exactly.
  */

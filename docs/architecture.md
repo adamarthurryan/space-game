@@ -32,7 +32,7 @@ src/
   gameplay/     What the player does to the model
     planning/     Maneuver planning tools (impulsive & low-thrust)
     routes/ *     Logistics routes: route scripts, run with the planning tools
-    game/         Player actions & their rules, saves, progression & unlocks, win/lose
+    game/         Player actions & their rules, saves, progression, win/lose
   app/          The browser
     store/        View state (zustand), world access, job worker
     render/       three.js: bodies, orbits, trajectories, overlays
@@ -48,14 +48,14 @@ src/
 - **Rules that span layers live in `game/actions.ts`.** Every player action (`addNode`, `runTool`, `setAlarm`, `assignRoute`, `queueConstruction`, …) goes through it. It checks the rules that need knowledge of higher layers (for example, a transfer target's orbit must be known well enough), then calls into `planning/`, `sim/` or `economy/`. Lower layers never check those rules themselves.
 - **Content as data:** ship module types and other game content are typed data files, separate from code that uses them (see [Content files](#content-files)).
 
-Source layout:
+Source layout, as built and as planned (`station.ts`, `thrustArc.ts`, `environment/`, `lowThrust.ts`, `progression.ts`, `rules.ts`, `recipes.ts`, `structures.ts` and everything in the layers marked * don't exist yet):
 
 ```
 src/
   foundation/
-    math/       vec3.ts, units.ts, roots.ts, rng.ts, pqueue.ts
+    math/       vec3.ts, units.ts, time.ts, roots.ts, rng.ts, pqueue.ts
     orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
-                approach.ts, integrate.ts
+                approach.ts, integrate.ts, sample.ts
     content/    types.ts, registry.ts, resources.ts, designs.ts, recipes.ts, structures.ts,
                 modules/ (one file per module type)
   model/
@@ -78,10 +78,10 @@ src/
   app/
     store/      useWorld.ts, useView.ts, viewHint.ts, mapFilters.ts, shown.ts, toolDraft.ts, orbitKeys.ts, jobs.ts,
                 jobProtocol.ts, jobTable.ts, jobWorker.ts, porkchop.ts, saveDb.ts, saves.ts, settings.ts
-    render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, previewTime.ts, projection.ts,
+    render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, debugHandle.ts, previewTime.ts, projection.ts,
                 precision.ts, picking.ts, pathPicking.ts, pathScreen.ts, screenDash.ts, trajectoryGeometry.ts, thrustRibbon.ts, burnTicks.ts,
                 trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
-                soiRings.ts, ringObject.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
+                soiRings.ts, ringObject.ts, orbitLineObject.ts, orbitFade.ts, encounterGhosts.ts, markerMaterial.ts, viewFilters.ts, targetReticle.ts, draftPath.ts,
                 bodyStyle.ts, shipStyle.ts, bodyOrientation.ts, bodyTextures.ts, planetRings.ts,
                 earthMaterial.ts, atmosphereMaterial.ts, approachMarkers.ts, perfStats.ts,
                 layers/ (bodies, orbits, SOI spheres, trajectories, the tool draft, markers, minor bodies,
@@ -117,7 +117,7 @@ src/foundation/content/
   recipes.ts              # facility inputs → outputs
   structures.ts           # habitats and megastructures (Bernal sphere, O'Neill segment, …)
   modules/
-    backbones.ts          # structural backbones: mass and volume limits, capability flags
+    backbones.ts          # as built: mass and volume limits. Goes in milestone 2 (decision 605)
     engines.ts            # chemical, solid-core NTR, gas-core NTR, nuclear electric, …
     energy-sources.ts     # solar arrays, fission reactors, (fusion cores), batteries
     radiators.ts          # heat rejection capacity
@@ -150,9 +150,8 @@ interface ModuleBase {
   id: string; // unique across all module files
   name: string;
   mass: number; // kg, dry
-  volume: number; // m³, counted against the backbone's limit
+  volume: number; // m³; will feed the structural mass (decision 605)
   materials: Partial<Record<ResourceId, number>>; // build cost, kg
-  unlock?: UnlockCondition; // resource-gated unlock (see features.md)
   power?: number; // kW; negative = consumes (electric drives draw here)
   heat?: number; // kW of waste heat
   crewRequired?: number;
@@ -185,7 +184,6 @@ export const engines = [
     propellant: { hydrogen: 1.0 },
     heat: 1200,
     materials: { 'structural-metals': 1800, fissiles: 40, 'precious-metals': 5 },
-    unlock: { delivered: { fissiles: 2000 } },
   },
 ] as const satisfies readonly Engine[];
 ```
@@ -193,7 +191,7 @@ export const engines = [
 **Checks:**
 
 - Type checking covers field names and types, and resource-ID references.
-- A Vitest content test covers what types can't: IDs unique across all files, module-ID references in structures and unlocks, and sanity checks (positive mass and volume, non-empty propellant for engines that need it). It runs with the rest of the test suite.
+- A Vitest content test covers what types can't: IDs unique across all files, module-ID references in structures, and sanity checks (positive mass and volume, non-empty propellant for engines that need it). It runs with the rest of the test suite.
 - Content edits hot-reload in dev like any other module.
 - `registry.ts` builds the read-only lookups: `registry.engines`, `registry.byId(id)`, and so on.
 
@@ -240,10 +238,10 @@ export const engines = [
 
 ## Ships, stations and stacks
 
-- A ship or station is **one backbone plus a set of module instances**, each referencing a content definition by ID, plus stockpiles, crew and (for ships) a trajectory plan.
-- **Design validation:** total module mass and volume must fit within the backbone's limits. Later, capability flags (landing-rated backbone, landing gear, landing-incompatible modules, aerodynamic envelope) decide whether a design can land or fly in an atmosphere.
+- A ship or station is **a set of module instances** (as built, plus one backbone), each referencing a content definition by ID, plus stockpiles, crew and (for ships) a trajectory plan.
+- **No caps:** as built, a backbone carries a maximum mass and volume. In milestone 2 it is replaced by a structural mass derived from the ship's size and thrust (decision 605). Later, capability checks (thrust and structure for the gravity, landing gear, landing-incompatible modules, aerodynamic envelope) decide whether a design can land or fly in an atmosphere.
 - **Derived stats** are computed from the modules and the current stockpiles, and cached until either changes:
-  - mass and volume used vs. backbone limits, thrust and Isp per engine, Δv;
+  - dry, wet and structural mass, thrust and Isp per engine, Δv;
   - power and heat balance;
   - shielding factor.
 - **Targets** (`sim/target.ts`; decisions 224–231): `Ship.target: { kind: 'body' | 'ship'; id } | null` is sim state, saved with the world, set only for the active ship from the UI. `targetRelative(world, shipId, t)` gives distance, relative velocity and range rate in the frame of the common ancestor of the two parents, never from heliocentric magnitudes; a ship target is placed from its trajectory, so the values hold in a preview. A ship's destruction clears every target naming it.
@@ -414,7 +412,7 @@ Ship and station stockpiles, facilities, crew and construction are advanced in *
 
 ## Logistics routes
 
-`economy/routes.ts` runs a route as a **program of steps**. Planning steps ("Hohmann to B", "match velocity") call the planning tools, each evaluated against the predicted state at the end of the step before it. Economy steps ("unload volatiles") act on stockpiles. A step that fails (no window, too little propellant, destination full) stops the ship and raises an alarm.
+`routes/` runs a route as a **program of steps**, written as a short text script ([draft](../planning/notes/route-script-syntax.md), decision 589). Planning steps ("Hohmann to B", "match velocity") call the planning tools, each evaluated against the predicted state at the end of the step before it. Economy steps ("unload volatiles") act on stockpiles. A step that fails (no window, too little propellant, destination full) stops the ship and raises an alarm.
 
 ## Clock and event queue
 
@@ -473,16 +471,19 @@ type AlarmEventType =
 ## Generation pipeline
 
 - A seeded PRNG (e.g. `sfc32`) with **one sub-stream per subsystem** (`rng.fork('planets')`), so that adding a feature doesn't reshuffle existing seeds.
-- **Fictional system:**
-  1. Star → frost line.
-  2. Planets: count and spacing (stability check of ≥ ~10 mutual Hill radii), then mass and type by distance.
-  3. Moons inside each planet's Hill sphere.
-  4. Minor bodies (belts, comets).
-  5. Radiation belts.
-  6. Composition (`systems/composition.ts`).
-  7. A reachability check that guarantees a minimum reachable amount of each resource.
+- **Fictional system** (milestone 2; decisions 591 and 592): a staged history, whose rules are in [features.md](features.md#world-generation). Each stage takes the working bodies of the one before and changes them:
+  1. Cloud collapse → the star, the mix of elements.
+  2. Disk → temperature profile and ice lines.
+  3. Planet cores, by recipe for their part of the disk (stability check of ≥ ~10 mutual Hill radii).
+  4. Migration, scattering or removing smaller bodies.
+  5. Bombardment, moons inside each planet's Hill sphere, and the minor bodies left over (belts, comets).
+  6. Individual evolution, stepped forward in time, which places the deposits.
+  7. Conversion to the `system/` model, with composition and deposits per body.
+- **Composition starts at stage 1** and is carried through. It isn't added at the end.
+- **Each body keeps a log of its history,** for survey clues and for debugging the rules. How the rules are written (a data format with conditions, odds and effects) is proposed in [gameplay-ideas.md](gameplay-ideas.md#system-generation).
+- **The arrival** is checked when the scenario is built: the mothership's hyperbolic trajectory is drawn at random and kept only if its Δv covers a capture, with a margin (decision 610). This belongs in `scenarios/`, since `systems/` knows no ships.
+- **No difficulty rating for now** (decision 606). A tool to generate and compare many seeds comes first; the generator can already run without a game (decision 525).
 - **Real system:** a placeholder for play testing, built from catalog data in `scenarios/`. It is not a stage or an input of this pipeline (decision 526).
-- **Direction (not yet planned in detail):** [gameplay-ideas.md](../planning/notes/gameplay-ideas.md), section 4, replaces these steps with a staged history, from cloud collapse to individual evolution, whose events place the resources, and turns step 7 into a difficulty rating.
 
 ## State management and persistence
 
@@ -513,5 +514,5 @@ type AlarmEventType =
 
 ## Later features
 
-- **Landing and atmospheric flight:** an abstract action, not a flight simulation. A planning-tool-like function checks the ship's capability flags, then computes the resource and Δv cost from its mass and the body's gravity (and atmosphere). The result is executed as an event that moves the ship between orbit and a surface location. A surface location is a stockpile location attached to the body, so the economy needs no special case.
+- **Landing and atmospheric flight** (milestone 3: decision 608): a planned maneuver at a site on the body's surface map, not a flight simulation. A planning-tool-like function checks the ship's capability flags, then computes the resource and Δv cost from its mass and the body's gravity (and atmosphere). The result is executed as an event that moves the ship between orbit and a surface location. A surface location is a stockpile location attached to the body, so the economy needs no special case.
 - **VR:** three.js supports WebXR through `renderer.xr`. Map picking is screen-space today; VR would add ray-based picking from a controller, alongside the raycasting the node gizmo already uses. Keep map interactions in the 3D scene where practical, so that they can work with a controller ray.

@@ -29,12 +29,12 @@ export interface PopoverProps {
 type Side = { v: 'below' | 'above'; h: 'start' | 'end'; maxHeight?: number };
 
 /**
- * A button and the panel it opens (S5b-21 in planning/sprint-5b.md), shared by Drop to ×1 on ▾,
+ * A button and the panel it opens (S5b-21 in planning/archive/sprint-5b.md), shared by Drop to ×1 on ▾,
  * Add node ▾ and Frame ▾. The panel closes on a press outside it, on Esc (which is consumed,
  * so it doesn't also end a preview or clear the selection), and when its content calls
  * `close`. It opens below the button, or above it when it doesn't fit below and there is more
- * room above, no taller than the room there (it scrolls inside; S12-23 in planning/sprint-12.md).
- * A load or a new game closes it (S10-9 in planning/sprint-10.md): it is open only in the world
+ * room above, no taller than the room there (it scrolls inside; S12-23 in planning/archive/sprint-12.md).
+ * A load or a new game closes it (S10-9 in planning/archive/sprint-10.md): it is open only in the world
  * it was opened in.
  */
 export function Popover(props: PopoverProps) {

@@ -1,4 +1,4 @@
-/** Hover texts for the timeline strip (decision S5-8 in planning/sprint-5.md). */
+/** Hover texts for the timeline strip (decision S5-8 in planning/archive/sprint-5.md). */
 
 import { calendarFromJd, jdFromSimTime } from '../../../foundation/math/time';
 import type { BodySystem } from '../../../model/system/body';
@@ -6,7 +6,7 @@ import { eventLabel, isBurnEvent, type UpcomingEvent } from '../../../model/sim/
 import { AUTO_UNITS, formatCountdown, formatDate, formatSpeed, type UnitPrefs } from '../format';
 
 /**
- * A burn's end in an event list (S11-24 in planning/sprint-11.md): "Burn start · node 2 · 4 min"
+ * A burn's end in an event list (S11-24 in planning/archive/sprint-11.md): "Burn start · node 2 · 4 min"
  * (with its duration, when it has one), "Burn end · node 2".
  */
 export function burnLabel(

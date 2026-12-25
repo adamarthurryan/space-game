@@ -1,5 +1,5 @@
 /**
- * Save storage (decision S10-13 in planning/sprint-10.md): a `SaveBackend` over IndexedDB, and an
+ * Save storage (decision S10-13 in planning/archive/sprint-10.md): a `SaveBackend` over IndexedDB, and an
  * in-memory one for tests (jsdom has no IndexedDB). The database `space-game` has two object
  * stores keyed by save ID: `meta`, the small entries the save list shows, and `files`, the
  * `SaveFile`s, so listing never loads a world. Files are stored by structured clone, which keeps

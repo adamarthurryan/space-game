@@ -6,7 +6,7 @@ This sprint sits between [sprint 5](sprint-5.md) and sprint 6 of [milestone 1](m
 
 ## 1. Inventory: what the interface is today
 
-This lists the UI concepts, abstractions and decisions built in sprints 2 to 5. Decision numbers refer to [decisions.md](../docs/decisions.md). The developer's guide to the code is [ui-and-render.md](../docs/guides/ui-and-render.md). The target design is in [interface.md](../docs/interface.md); this section describes what was actually built, which is smaller.
+This lists the UI concepts, abstractions and decisions built in sprints 2 to 5. Decision numbers refer to [decisions.md](../../docs/decisions.md). The developer's guide to the code is [ui-and-render.md](../docs/guides/ui-and-render.md). The target design is in [interface.md](../../docs/interface.md); this section describes what was actually built, which is smaller.
 
 ### 1.1 Principles carried from interface.md
 
@@ -292,9 +292,9 @@ Each one was chosen by the user from the options for its finding (§2).
 
 ### 4.3 Docs these change
 
-- [interface.md](../docs/interface.md): Camera (focus keeps the view on screen), Reference frame (Frame ▾ in the map toolbar, not the inspector), Fleet management (selecting no longer activates; A and Fly), and "Only the active ship's nodes and arcs are shown as editable" (read-only plans).
-- [interface.md](../docs/interface.md), also: the label rule (S5b-16), the node editor in the inspector (S5b-17), and the strip's scale (S5b-23, S5b-24).
-- [decisions.md](../docs/decisions.md): S5b-1 to S5b-9 supersede parts of decisions 82, 105, 106, 122, 123 and 126 (clicking another ship's node makes it active). S5b-12 changes decision 105's ship framing, S5b-16 changes decision 83, S5b-17 changes decision 128, and S5b-23 changes decision 141.
+- [interface.md](../../docs/interface.md): Camera (focus keeps the view on screen), Reference frame (Frame ▾ in the map toolbar, not the inspector), Fleet management (selecting no longer activates; A and Fly), and "Only the active ship's nodes and arcs are shown as editable" (read-only plans).
+- [interface.md](../../docs/interface.md), also: the label rule (S5b-16), the node editor in the inspector (S5b-17), and the strip's scale (S5b-23, S5b-24).
+- [decisions.md](../../docs/decisions.md): S5b-1 to S5b-9 supersede parts of decisions 82, 105, 106, 122, 123 and 126 (clicking another ship's node makes it active). S5b-12 changes decision 105's ship framing, S5b-16 changes decision 83, S5b-17 changes decision 128, and S5b-23 changes decision 141.
 
 ## 5. Files to create and change
 
@@ -335,7 +335,7 @@ Also change:
 - `ui/useMapKeys.ts`: **A** activates the selected ship. Esc is left to an open popover first. `ui/map/MapToolbar.tsx`: Frame ▾ and Fly. `ui/layout/TopBar.tsx`, `LeftSidebar.tsx`: the hidden chrome (S5b-22). `ui/layout/Inspector.tsx`: a selected node shows the ship inspector. `ui/panels/ShipInspector.tsx`, `PlanSection.tsx`, `NodeEditor.tsx`: the inline editor and the read-only state. `NodeEditor` becomes the body of the expanded row, without the "← ship" link. `ui/fields/QuantityField.tsx` (+ css): the label above. `ui/layout/PauseOnMenu.tsx`: uses `Popover`. `ui/panels/SpawnShipForm.tsx`: select and flash, don't activate. `ui/timeline/WarpToButtons.tsx`: unchanged. It already uses the active ship, which is now set only by A or Fly.
 - `test/smoke/maneuvers.mjs`, `timeline.mjs`, `ships.mjs`, `map.mjs`: change only what relies on behaviour this sprint changes. That is: selecting or spawning a ship making it active (press A), the oblique start view, ship framing distances, and the strip's span.
 - `test/lint/layers.test.ts`: the new cases (§7).
-- Docs, at the end: §4.3. Also [architecture.md](../docs/architecture.md) (rendering conventions: trajectories in the reference frame, not the focus frame); [guides/ui-and-render.md](../docs/guides/ui-and-render.md) (the pointers, `Popover`, `formatDv`); [milestone-1-sprints.md](milestone-1-sprints.md) (the outcome); [CLAUDE.md](../CLAUDE.md) (the current status).
+- Docs, at the end: §4.3. Also [architecture.md](../../docs/architecture.md) (rendering conventions: trajectories in the reference frame, not the focus frame); [guides/ui-and-render.md](../docs/guides/ui-and-render.md) (the pointers, `Popover`, `formatDv`); [milestone-1-sprints.md](milestone-1-sprints.md) (the outcome); [CLAUDE.md](../../CLAUDE.md) (the current status).
 
 ## 6. Interfaces and data models
 
@@ -588,7 +588,7 @@ If open question 2 is settled before step 3 (F on the already-focused object ref
 
 ## Implementation notes
 
-Choices made while building, beyond the decisions above. They are logged in [decisions.md](../docs/decisions.md) as decisions 153–180; S5b-1 to S5b-24 are decisions 153–176.
+Choices made while building, beyond the decisions above. They are logged in [decisions.md](../../docs/decisions.md) as decisions 153–180; S5b-1 to S5b-24 are decisions 153–176.
 
 1. **The F17 cause.** `trajectoryMarkers` placed Pe and Ap on every conic: `conicGeometry` falls back to r₀ as the periapsis direction below e = 1e-10, so a circular orbit got an "Ap" opposite the ship. The passage search refused below `elements.ts`'s `CIRCULAR_E` (1e-11). Both now use `hasApsides`. The new threshold is named `APSIDES_MIN_E` rather than `CIRCULAR_E`, which `elements.ts` already exports with another meaning (the convention for ω and ν).
 2. **"Circular orbit" refusals.** `game/actions.ts` gained `addApsisRefusal` (the path is circular where "Add node ▾" searches from, and no passage is found) and `snapRefusal` (the segment the node sits on is circular, read from the current trajectory so the inspector needn't recompute the path without the node). The actions use them too, so the menu and the actions agree.

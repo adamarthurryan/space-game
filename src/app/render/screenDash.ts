@@ -1,7 +1,7 @@
 /**
- * Screen-space projection of scene vertices (decisions S4-11 and S4-12 in planning/sprint-4.md),
+ * Screen-space projection of scene vertices (decisions S4-11 and S4-12 in planning/archive/sprint-4.md),
  * for picking the active ship's path, and the scale of the dashes of planned paths (S12-37 in
- * planning/sprint-12.md: laid out along the path in space, at a scale fixed to an octave of the
+ * planning/archive/sprint-12.md: laid out along the path in space, at a scale fixed to an octave of the
  * zoom). Scene coordinates are relative to the origin, as the camera's position in the
  * `FrameCamera` is.
  */

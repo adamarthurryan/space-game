@@ -51,10 +51,10 @@ const FRAMING_SAMPLES = 64;
 const FRAMING_MARGIN = 1.1;
 
 /**
- * The distance to frame a ship (S5b-12 in planning/sprint-5b.md): far enough to show its drawn
+ * The distance to frame a ship (S5b-12 in planning/archive/sprint-5b.md): far enough to show its drawn
  * path, from t to the end of the segment it is on or one revolution, whichever is first, around
  * the ship at the centre; in a burn, the rest of the burn and the path after it (S11-23 in
- * planning/sprint-11.md). At least 3 × the parent's radius and at most the parent's framing.
+ * planning/archive/sprint-11.md). At least 3 × the parent's radius and at most the parent's framing.
  * A ship not drawn at t gets the framing of the body it is drawn around.
  */
 export function pathFramingDistance(world: World, shipId: ShipId, t: number): number {

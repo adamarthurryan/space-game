@@ -6,7 +6,7 @@ import {
   type SelectionRef,
 } from '../../store/useView';
 
-/** One tab of the right sidebar (S12-1 in planning/sprint-12.md). */
+/** One tab of the right sidebar (S12-1 in planning/archive/sprint-12.md). */
 export interface TabLabel {
   label: string;
   /** Why the tab can't be chosen, or null. */

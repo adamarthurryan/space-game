@@ -1,5 +1,5 @@
 // ESLint flat config. The layer and determinism rules here enforce the dependency rule in
-// docs/architecture.md (decisions S0-1 and S0-4 in planning/sprint-0.md).
+// docs/architecture.md (decisions S0-1 and S0-4 in planning/archive/sprint-0.md).
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import boundaries from 'eslint-plugin-boundaries';

@@ -1,5 +1,5 @@
 /**
- * The orbit tools (decision S7-17 in planning/sprint-7.md): Change Pe, Change Ap, Circularise,
+ * The orbit tools (decision S7-17 in planning/archive/sprint-7.md): Change Pe, Change Ap, Circularise,
  * Change inclination and Change LAN. Pure: `(world, shipId, params) → ToolSolution`, from the path
  * after the ship's plan.
  */

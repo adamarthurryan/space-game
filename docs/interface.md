@@ -8,7 +8,7 @@ Planets and solar system bodies follow simplified two-body orbital paths around 
 
 # Interface Design (draft)
 
-See [features.md](features.md) for the game systems, [architecture.md](architecture.md) for the simulation model, and [gameplay-outline.md](gameplay-outline.md) for the vision. Open questions and decisions are in [decisions.md](decisions.md). The interface targets desktop browsers with mouse and keyboard.
+See [features.md](features.md) for the game systems, [architecture.md](architecture.md) for the simulation model, and [gameplay-concept.md](gameplay-concept.md) for the vision. Open questions and decisions are in [decisions.md](decisions.md). The interface targets desktop browsers with mouse and keyboard.
 
 ## Principles
 
@@ -20,7 +20,7 @@ See [features.md](features.md) for the game systems, [architecture.md](architect
 
 ```
 ┌───────────────────────────────────────────────────────────────────────┐
-│ [≡] Phase 2: Exploitation  │ Gen-ship reserves ▓▓▓▓░░ 412 d │ Fe Vol U Pt ▾│ ⚠2 ⏰5 │
+│ [≡] Sandbox                │ Gen-ship reserves ▓▓▓▓░░ 412 d │ Fe Vol U Pt ▾│ ⚠2 ⏰5 │
 ├────────────┬──────────────────────────────────────────┬───────────────┤
 │[Sys][Flt]  │                                          │ INSPECTOR     │
 │[Stn][Rte]  │                                          │ ★ Barge-4 (ion)│
@@ -39,9 +39,9 @@ See [features.md](features.md) for the game systems, [architecture.md](architect
 
 - **Top bar:**
   - ≡, which opens the game menu (see [Screens](#screens));
-  - the current phase;
+  - the scenario;
   - the generation ship's remaining reserves, with time to depletion (this is the run's main clock early on);
-  - a summary of system-wide stockpiles by resource category, which opens the Economy screen;
+  - a summary of system-wide stockpiles of the main resources, which opens the Economy screen;
   - counts of warnings and alarms;
   - the panel toggles, and **⛶** at the right, which enters and leaves full screen (Z; sprint 12, S12-29). It follows the browser's own exit (Esc, F11): its title reads "Full screen (Z)" or "Leave full screen (Z)". Where the browser has no Fullscreen API or refuses it, the button is disabled with the reason as its title. In full screen the first Esc is the browser's and leaves it; the game's Esc chain runs from the next.
 - **Left sidebar tabs:**
@@ -62,9 +62,11 @@ The map is the main view. The other screens are **full-screen views where that s
 | ------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Map           | Navigation, planning, survey, the overview of everything                                                         |
 | Economy       | Stockpiles by location, production and consumption rates, time to depletion or capacity, flows between locations |
-| Construction  | Blueprints (locked and unlocked) and build queues per shipyard or site                                           |
+| Construction  | What can be built and what is missing for the rest, and build queues per shipyard or site                        |
 | Ship designer | Configure a new ship design (or refit a docked one) from modules, with live derived stats                        |
 | Survey        | Survey campaigns, the detection log, and assay results                                                           |
+| Surface       | A body's surface map: landing sites, their geology, and planning a landing (milestone 3; not designed yet)        |
+| Mothership    | The generation ship: proposed to cover ecology, crew, fabrication and construction (decision 596, not designed yet) |
 
 **The game menu** is the true pause (sprint 10, S10-5): a full-screen overlay that stops the sim and makes everything behind it inert, so nothing can be clicked, focused or reached by a key except the menu's own. The map keeps drawing the frozen world. It opens with ≡ in the top bar, with Esc once the Esc chain has nothing left to close (the open tool, then a preview, then the selection), and with `?` on its shortcuts page; Esc or Resume closes it. It holds:
 
@@ -128,7 +130,7 @@ The map is always 3D. There is no separate 2D planning view.
 **Filters**
 
 - Toggle by category: planets, moons, minor bodies (by composition or size), stations (by type), ships (by role or fleet).
-- A search box (by name, or by composition such as "fissile"). It narrows both the sidebar lists and the map: matches stay, with their parents and the bodies matched ships orbit; Enter focuses the first match.
+- A search box (by name, or by composition such as "uranium"). It narrows both the sidebar lists and the map: matches stay, with their parents and the bodies matched ships orbit; Enter focuses the first match.
 - The focus and its parents, the selection and the active ship are always shown, whatever the filters. Filters are view state and are not saved. The Filters panel sits at the bottom of the left sidebar, with a Reset link.
 
 ## Fleet management
@@ -223,7 +225,7 @@ The active ship has a **Plan ▾** menu in the inspector's Plan section, which w
 
 ## Logistics routes
 
-Routes are repeatable programs created from a manual plan (see [features.md](features.md#logistics-routes)).
+Routes are repeatable programs, stored as short text scripts, that can start from a manual plan (see [features.md](features.md#logistics-routes)). The text form comes first; the step editing described here is a later view of the same lines.
 
 - **Create a route** from a plan: with the active ship's plan going from A to B, choose "Save as route…". The plan becomes a list of planning-tool steps (for example: wait for window → Hohmann to B → match velocity → dock → unload → return). Steps can be reordered, edited, added or removed. Then set:
   - cargo rules, such as "load all volatiles above 20 t at A, unload everything at B";
@@ -243,17 +245,16 @@ Routes are repeatable programs created from a manual plan (see [features.md](fea
 
 ## Construction screen
 
-- **Blueprints**, grouped by category: backbones, ship modules, engines, shielding, station modules, habitats (work pods → Bernal sphere → O'Neill cylinder segments).
-  - Locked blueprints show their **unlock condition as a progress bar** (for example, "Fission drive: refined fissiles 1.2 / 2.0 t"). The resource gating is then visible, and is what the player plans toward.
-  - Unlocked blueprints show their material bill, build time and required facility.
+- **Blueprints**, grouped by category: ship modules, engines, shielding, station modules, habitats (work pods → Bernal sphere → O'Neill cylinder segments).
+  - Nothing is locked (decision 601). Each blueprint shows its bill of materials and high-tech parts, build time, and the facility and production level it needs, with **what is missing** marked (for example, "uranium 1.2 / 2.0 t"). That is what the player plans toward.
 - **Build queues** per shipyard or construction site: projects, the materials delivered so far against what is needed, the current build rate, and the estimated completion time. A project that is waiting for deliveries shows what is missing, and which routes are supplying it.
 
 ## Ship designer
 
 The designer is free-form, with no hull classes and no 3D layout (see [features.md](features.md#ships-and-ship-design)).
 
-- Choose a **backbone**, then add modules (engines, tanks, cargo, crew, power, radiators, shielding and tools), each with a count and settings. Start from scratch, or clone a saved design.
-- **Mass and volume bars** show what is used against the backbone's limits. A module that doesn't fit is flagged before it is added.
+- Add modules (engines, tanks, cargo, crew, power, radiators, shielding and tools), each with a count and settings. Start from scratch, or clone a saved design.
+- There are no caps (decision 605). The **structural mass** that the design's size and thrust require is shown, and how each module added changes it and the Δv.
 - **Live stats:**
   - dry and wet mass;
   - Δv when empty and when fully loaded;
@@ -262,7 +263,7 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
   - shielding factor and the expected dose per month;
   - the material bill.
 - Problems are flagged inline: "radiators insufficient for reactor", "no storm shelter for crew", and so on.
-- Later milestones: **capability badges** ("can land", "atmospheric flight"). Each one lists what is missing (for example, "needs landing gear" or "solar array not landing-compatible").
+- **Capability badges** ("can land", "atmospheric flight"). Each one lists what is missing (for example, "needs landing gear" or "solar array not landing-compatible").
 - Designs are saved to a design library, which shipyards then build from.
 
 ## Survey screen
@@ -311,7 +312,7 @@ The content depends on the selection:
   - knowledge state, composition (estimate or assay), radiation belts;
   - actions: "set as target", "plan transfer here".
 - **Ship:**
-  - modules, mass, propellant, Δv remaining, backbone (mass and volume used), engines (type, thrust, Isp);
+  - modules, mass, propellant, Δv remaining, structural mass, engines (type, thrust, Isp);
   - power and heat balance, cargo, crew and dose;
   - current orbit, fleet, route, target;
   - node and arc list, alarms; while burning, mass and propellant falling with the burn;
@@ -353,7 +354,7 @@ The porkchop planner is the most detailed of the transfer tools. It opens from t
 
 - A dark, low-clutter "mission control" style. Thin lines and monospaced numeric readouts. A restrained colour palette, with colour reserved for meaning:
   - ship identity;
-  - the four resource categories (each with a consistent colour and glyph everywhere it appears);
+  - resources (each with a consistent colour and glyph everywhere it appears);
   - warnings.
 - As built (sprint 10, S10-26): every colour comes from a meaning-named token in `ui/theme.css` (warning, active, preview, the player and other ship colours, the fleet palette), shared with the map's colours. Numeric readouts are monospaced with tabular figures, so countdowns and fields don't jitter, and the unit is in the dim text colour. One 1 px border colour, one corner radius, a 4 px spacing scale, two text sizes plus section titles, visible focus rings, and ⚠ always in the warning colour. Every disabled control says why in its tooltip.
 - Every number has units, and the units can be switched in the game menu's Settings (km / AU, m/s / km/s, kg / t). **Auto** picks as before: km below 10⁷ km and AU above, km/s from 1 km/s (plan Δv in m/s), t from 10 t. Body masses, close-range readouts (metres below 1 km, m/s below 1 m/s; the Target section's relative speed in m/s with two decimals up to 1 km/s), durations, dates and angles don't switch. A typed number without a unit is read in the unit the field shows.

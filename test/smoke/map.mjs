@@ -1,5 +1,5 @@
 // Headless-browser checks of the map: the acceptance criteria of sprint 2
-// (planning/sprint-2.md, "test/smoke/map.mjs").
+// (planning/archive/sprint-2.md, "test/smoke/map.mjs").
 //
 //   npm run smoke
 //
@@ -325,7 +325,7 @@ async function focusBody(page, id) {
 }
 
 /**
- * 9. Picking and menus (S12-14, S12-15, S12-19 in planning/sprint-12.md): a ship behind the Moon
+ * 9. Picking and menus (S12-14, S12-15, S12-19 in planning/archive/sprint-12.md): a ship behind the Moon
  * picked by its marker, a non-active ship's path selecting it, and the ghost's menu.
  */
 async function pickingChecks(page, check, canvasBox) {

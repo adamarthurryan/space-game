@@ -5,7 +5,7 @@ import styles from './GameMenu.module.css';
 import { defaultSaveName } from './saveText';
 
 /**
- * Save as… (S10-15 in planning/sprint-10.md): a name, by default the scenario and the sim date
+ * Save as… (S10-15 in planning/archive/sprint-10.md): a name, by default the scenario and the sim date
  * ("Sandbox 2030-03-14"), then a new save that becomes the current slot.
  */
 export function SaveAsForm() {

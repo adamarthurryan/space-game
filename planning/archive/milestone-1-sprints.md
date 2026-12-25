@@ -1,10 +1,10 @@
 # Milestone 1 — Orbital sandbox: sprints
 
-This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sprint ends with something that can be demonstrated in the browser or proven by tests, and each builds on the one before. Sprints are units of scope, not fixed lengths of time. Module paths refer to the source layout in [architecture.md](../docs/architecture.md).
+This breaks [milestone 1](../milestones.md#1-orbital-sandbox) into sprints. Each sprint ends with something that can be demonstrated in the browser or proven by tests, and each builds on the one before. Sprints are units of scope, not fixed lengths of time. Module paths refer to the source layout in [architecture.md](../../docs/architecture.md).
 
 ## Scope boundaries
 
-**In milestone 1:** the real solar system on rails, patched-conic coasting, maneuver nodes flown as finite burns, the planning tools (correcting their burns for finite thrust) and porkchop planner, fleets and the active ship, the timeline with preview scrubbing, alarms, targets, rendezvous with a target and intentional docking (decision 338; target-only rendezvous, decision 409), and saves. Sprint 11 added finite burns for nodes (decisions 183b, 443). Milestone 1 closed with sprint 11; the review is [notes/milestone-1-review.md](notes/milestone-1-review.md).
+**In milestone 1:** the real solar system on rails, patched-conic coasting, maneuver nodes flown as finite burns, the planning tools (correcting their burns for finite thrust) and porkchop planner, fleets and the active ship, the timeline with preview scrubbing, alarms, targets, rendezvous with a target and intentional docking (decision 338; target-only rendezvous, decision 409), and saves. Sprint 11 added finite burns for nodes (decisions 183b, 443). Milestone 1 closed with sprint 11; the review is [notes/milestone-1-review.md](../notes/milestone-1-review.md).
 
 **Not in milestone 1** (deferred to the milestone that owns it):
 
@@ -23,7 +23,7 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 - Vite + TypeScript + React + R3F + zustand. Vitest. ESLint with import rules enforcing the layer dependency rule (no React or Three.js below `store/`).
 - `math/`: `vec3.ts` (float64), `units.ts`, `roots.ts` (bisection, Brent), `rng.ts` (`sfc32` with `fork`), `pqueue.ts`.
-- Empty app shell: the layout from [interface.md](../docs/interface.md#screen-layout) as placeholder panels (top bar, left sidebar, map, inspector, timeline).
+- Empty app shell: the layout from [interface.md](../../docs/interface.md#screen-layout) as placeholder panels (top bar, left sidebar, map, inspector, timeline).
 
 **Done when:** `npm test` and `npm run lint` pass, a deliberate bad import fails lint, and the shell renders an empty 3D canvas.
 
@@ -45,7 +45,7 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 - `render/camera/`: orbit controls around a focus object, logarithmic zoom, animated refocus, snapping to the ecliptic or the selected body's plane.
 - A simple clock: pause, warp steps ×1 … ×10⁷, date readout. (It becomes `sim/clock.ts` with the event queue in sprint 3.)
 - The System tab (body tree), click to select, double-click to focus. A minimal body inspector (physical data, elements, SOI radius).
-- `render/picking.ts`: screen-space picking of bodies and labels. `render/overlays/`: the label overlay, decluttered by priority. Both follow the rendering conventions in [architecture.md](../docs/architecture.md#units-precision-and-rendering-scale).
+- `render/picking.ts`: screen-space picking of bodies and labels. `render/overlays/`: the label overlay, decluttered by priority. Both follow the rendering conventions in [architecture.md](../../docs/architecture.md#units-precision-and-rendering-scale).
 - **R3F review** (decision 53): at the end of the sprint, check how much of `render/` uses JSX for more than which objects exist. If it is mostly refs and imperative code, plan the switch to plain three.js for sprint 3.
   - **Outcome:** `render/` was mostly imperative, and the switch to plain three.js is decided for the start of sprint 3 (decision 90; the review is in [sprint-2.md](sprint-2.md#r3f-review)).
 
@@ -61,7 +61,7 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
   - `render/Scene.tsx` stays a React component: it creates the renderer in an effect, disposes it on unmount, and renders the DOM label overlay. The camera rig's and `useMapPointer`'s listeners move into the renderer (or stay as hooks on its canvas element).
   - The pure modules (`camera/controller.ts`, `camera/framing.ts`, `projection.ts`, `picking.ts`, `precision.ts`, `overlays/declutter.ts`, `overlays/labelLayout.ts`, `orbitFade.ts`, `bodyStyle.ts`, `markerMaterial.ts`, `orbitLineObject.ts`) and their tests carry over unchanged.
   - Remove `@react-three/fiber` from the dependencies, and lift the three.js pin (decision 48), which existed only because R3F 9.8 uses the deprecated `THREE.Clock`.
-- `sim/`: `events.ts` (priority queue of sim events, with handler registration), `ship.ts`, `trajectory.ts`, and the sprint 2 `clock.ts` and `world.ts` extended with next-event clamping and ships. World state is plain data (see [architecture.md](../docs/architecture.md#technical-constraints)). `Segment` is `ConicSegment` only, storing its starting state vector, with a `kind` discriminant and exhaustive switches.
+- `sim/`: `events.ts` (priority queue of sim events, with handler registration), `ship.ts`, `trajectory.ts`, and the sprint 2 `clock.ts` and `world.ts` extended with next-event clamping and ships. World state is plain data (see [architecture.md](../../docs/architecture.md#technical-constraints)). `Segment` is `ConicSegment` only, storing its starting state vector, with a `kind` discriminant and exhaustive switches.
 - Coasting propagation: find the earliest of SOI exit, SOI entry into a major child, impact, or horizon; transform to the new frame; stop at the segment cap.
 - `store/useWorld.ts` (from sprint 2: the world object and its version counter); `game/actions.ts` as the entry point for player actions, with the clock controls moved behind it.
 - **Minimal content:** `content/types.ts`, `resources.ts`, `registry.ts`, and `modules/backbones.ts`, `engines.ts` and `tanks.ts` only, with a few chemical entries. The content test (ID uniqueness, cross-references, sanity). Ship mass, propellant and Δv (rocket equation) derived from them. A handful of preset designs.
@@ -202,10 +202,10 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 - **Performance** with the stress scene (`gen/stressScenario.ts`: 100 ships, and 470 more real SBDB asteroids for 500 in all, also in normal play) at ×10⁷: stage timing and a dev overlay (`render/perfStats.ts`), `npm run perf` with sim budgets, and a browser frame report. The fixes were on the main thread, and nothing moved to the worker.
 - **Target-only rendezvous** (the user's decision during the build): rendezvous are searched only between a ship and its target, Dock is with the target only, and undocking targets what the ship left.
 - **Units** (km / AU, m/s / km/s, kg / t) in the game menu's Settings; **one keymap** (`ui/keymap.ts`) with a shortcuts sheet and new keys (N, `>`, G, 1, 2, L, O, `\`, Ctrl+S, `?`); and the **look-and-feel pass**: theme tokens checked by a test, monospaced readouts with dim units, and the **accordion inspector** (from `notes/todos.md`).
-- The **milestone review** ([notes/milestone-1-review.md](notes/milestone-1-review.md)), with [milestones.md](milestones.md), [decisions.md](../docs/decisions.md), the docs and the code guides brought up to date.
+- The **milestone review** ([notes/milestone-1-review.md](../notes/milestone-1-review.md)), with [milestones.md](../milestones.md), [decisions.md](../../docs/decisions.md), the docs and the code guides brought up to date.
 
 - **Detailed plan:** [sprint-10.md](sprint-10.md) (decisions S10-1 to S10-30).
-- **Outcome:** done; see the implementation notes in [sprint-10.md](sprint-10.md#implementation-notes) and decisions 380–442. The sprint's three open questions were taken as recommended; target-only rendezvous (S10-30) was added at the user's request, and took a load of the stress scene from 0.4 s to 0.07 s. The performance numbers and the worker decision are in [notes/performance.md](notes/performance.md). 60 fps in a real browser is to be checked by hand.
+- **Outcome:** done; see the implementation notes in [sprint-10.md](sprint-10.md#implementation-notes) and decisions 380–442. The sprint's three open questions were taken as recommended; target-only rendezvous (S10-30) was added at the user's request, and took a load of the stress scene from 0.4 s to 0.07 s. The performance numbers and the worker decision are in [notes/performance.md](../notes/performance.md). 60 fps in a real browser is to be checked by hand.
 
 **Done when:** a saved game reloads to an identical state (same trajectories and event times), and the stress scene holds frame rate at maximum warp.
 
@@ -213,7 +213,7 @@ This breaks [milestone 1](milestones.md#1-orbital-sandbox) into sprints. Each sp
 
 **Goal:** nodes are flown as real burns, and the path drawn is the path flown.
 
-Added after the assessment in [notes/non-impulsive-burns.md](notes/non-impulsive-burns.md) (decision 183b). This plan assumes open question 13 is answered "always finite": every node is executed as a finite burn and there is no toggle. The toggle variant is listed at the end.
+Added after the assessment in [notes/non-impulsive-burns.md](../notes/non-impulsive-burns.md) (decision 183b). This plan assumes open question 13 is answered "always finite": every node is executed as a finite burn and there is no toggle. The toggle variant is listed at the end.
 
 - **Decide first:** open question 13 (always finite, or a per-node toggle), and the steering of a finite burn. Proposed: thrust fixed in inertial space along the node's Δv direction, taken from the local orbital frame of the coasting state at the node's time (decision 115), so it is unchanged across an SOI boundary (decision 54).
 - `orbital/integrate.ts`: Dormand–Prince RK45 for two-body gravity plus thrust, with mass falling linearly at full thrust. Dense output between accepted steps, event functions checked at every step and refined with Brent. Deterministic: fixed tolerances, no wall clock.
@@ -237,14 +237,14 @@ Added after the assessment in [notes/non-impulsive-burns.md](notes/non-impulsive
 
 ## Sprint 12 — Play-test feedback and the sidebar
 
-Added after milestone 1 closed, as a polish sprint before milestone 2 (Discovery): fix what the first play-tests found ([notes/playtest-feedback.md](notes/playtest-feedback.md), F-001 to F-112) and restructure the right sidebar.
+Added after milestone 1 closed, as a polish sprint before milestone 2 (Discovery): fix what the first play-tests found ([notes/playtest-feedback.md](../notes/playtest-feedback.md), F-001 to F-112) and restructure the right sidebar.
 
 - **Detailed plan:** [sprint-12.md](sprint-12.md) (decisions S12-1 to S12-51).
 - **Outcome:** done; decisions 528–578. The right sidebar has a ★ tab for the active ship's Plan, Burn and Target and a Selection tab for the selection (selecting never switches tabs; V toggles); section titles stick to the pane's edges; numbers keep fixed decimals and durations pad their units; dashes stay fixed to the path and burn ribbons are clean at any zoom; ships can be picked behind planets and by their paths; the ghost has a menu, nodes a Delete, menus fit the screen and the browser's menu never shows; full screen with ⛶ and Z. F-006, F-012 and F-103 went to later, and F-007 was declined.
 
 ## Questions raised by this breakdown
 
-These belong in [decisions.md](../docs/decisions.md) if they aren't answered here.
+These belong in [decisions.md](../../docs/decisions.md) if they aren't answered here.
 
 1. **Where do milestone 1 ships come from?** This plan assumes preset designs from a minimal content pipeline (backbones, engines, tanks), plus a "spawn ship" sandbox action, with the designer arriving in milestone 2.
 2. **Is a minimal ship inspector enough for milestone 1?** Power, heat, shielding, cargo and crew are left out until their systems exist.

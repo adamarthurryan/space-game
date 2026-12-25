@@ -1,5 +1,5 @@
 /**
- * Fitting a menu to the screen (S12-23 in planning/sprint-12.md): `Popover` and `ContextMenu`
+ * Fitting a menu to the screen (S12-23 in planning/archive/sprint-12.md): `Popover` and `ContextMenu`
  * open below their anchor, or above it when it doesn't fit below and there is more room above,
  * and never grow past the room on that side: they scroll inside. Pure, tested apart from React.
  */

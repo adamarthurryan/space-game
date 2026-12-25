@@ -4,7 +4,7 @@ import styles from '../layout/Timeline.module.css';
 import { Popover } from '../layout/Popover';
 
 /**
- * Show ▾ (S6-25 in planning/sprint-6.md): whose events the timeline strip shows: the active ship,
+ * Show ▾ (S6-25 in planning/archive/sprint-6.md): whose events the timeline strip shows: the active ship,
  * the selection (a ship or a fleet), a fleet, or every ship.
  */
 export function ShowMenu() {

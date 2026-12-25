@@ -1,6 +1,6 @@
 /**
- * Patched-conic coasting (decisions S3-7 and S3-8 in planning/sprint-3.md) through finite burns
- * (sprint 11, S11-1 to S11-12 in planning/sprint-11.md).
+ * Patched-conic coasting (decisions S3-7 and S3-8 in planning/archive/sprint-3.md) through finite burns
+ * (sprint 11, S11-1 to S11-12 in planning/archive/sprint-11.md).
  *
  * A trajectory is a list of segments. A conic segment stores its start state in its parent's
  * frame and ends at the earliest of: impact, SOI exit, SOI entry into a major child, the start of

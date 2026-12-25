@@ -1,9 +1,9 @@
 /**
- * Placing the trajectory markers (decision S3-19 in planning/sprint-3.md): a pooled set of DOM
+ * Placing the trajectory markers (decision S3-19 in planning/archive/sprint-3.md): a pooled set of DOM
  * spans, positioned every frame. Glyphs are always shown; texts are placed after the body and
  * ship labels, and hidden where they would overlap a label or an earlier marker text. Markers
  * aren't clickable this sprint, so they aren't added to the picking labels. A marker behind a
- * nearer body's disc is dimmed, with no text (S5b-14 in planning/sprint-5b.md).
+ * nearer body's disc is dimmed, with no text (S5b-14 in planning/archive/sprint-5b.md).
  */
 
 import { sameRef, type MapObjectRef } from '../../store/useView';
@@ -47,7 +47,7 @@ export type MarkerKind =
   | 'encounter'
   /** A node of the open tool's draft (S7-23): hollow, not pickable. */
   | 'draft-node'
-  /** A closest approach to the target: CA 1, CA 2, CA min (S9-10 in planning/sprint-9.md). */
+  /** A closest approach to the target: CA 1, CA 2, CA min (S9-10 in planning/archive/sprint-9.md). */
   | 'approach'
   /** The target's ghost at an approach (S9-10): hollow, in the target's style. */
   | 'approach-ghost';

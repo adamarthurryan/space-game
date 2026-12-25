@@ -1,5 +1,5 @@
 /**
- * Sticky section titles (S12-7, S12-8 in planning/sprint-12.md): every section header of an
+ * Sticky section titles (S12-7, S12-8 in planning/archive/sprint-12.md): every section header of an
  * inspector tab sticks to the top of the scroll pane, stacked under the headers above it, or to
  * the bottom, stacked above those after it. Header `index` of `n` sticks `index × headerH` below
  * the pane's top and `(n − 1 − index) × headerH` above its bottom. These helpers read, at click

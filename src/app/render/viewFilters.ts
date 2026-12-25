@@ -1,5 +1,5 @@
 /**
- * The Filters panel's rules the layers share (decisions S6-26 and S6-28 in planning/sprint-6.md).
+ * The Filters panel's rules the layers share (decisions S6-26 and S6-28 in planning/archive/sprint-6.md).
  */
 
 import type { BodyClass, BodyId } from '../../model/system/body';

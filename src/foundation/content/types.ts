@@ -1,5 +1,5 @@
 /**
- * Content types (decision S3-3 in planning/sprint-3.md). Units inside `content/` are fixed by
+ * Content types (decision S3-3 in planning/archive/sprint-3.md). Units inside `content/` are fixed by
  * convention: mass in kg, volume in m³, thrust in N, Isp in s. `sim/` converts where needed.
  */
 

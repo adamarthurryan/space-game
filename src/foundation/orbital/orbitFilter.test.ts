@@ -12,7 +12,7 @@ function ellipseAt(r: number, e: number, i: number, lan: number, argp: number, n
   return { s, o: orbitEllipse(MU, s)! };
 }
 
-describe('the conic arcs of the belt filter (S10-20 in planning/sprint-10.md)', () => {
+describe('the conic arcs of the belt filter (S10-20 in planning/archive/sprint-10.md)', () => {
   it('has the shape of the orbit: periapsis and apoapsis distances', () => {
     const { o } = ellipseAt(7000, 0.2, 0.3, 1, 2);
     expect(o.a).toBeCloseTo(7000 / 0.8, 6);

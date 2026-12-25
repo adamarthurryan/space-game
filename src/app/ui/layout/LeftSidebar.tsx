@@ -12,7 +12,7 @@ const TABS: { id: LeftTab; label: string }[] = [
 
 /**
  * Tabs for the System and Fleets lists, and the Filters panel (S6-26). The Stations and Routes
- * tabs are hidden until they are built (S5b-22 in planning/sprint-5b.md).
+ * tabs are hidden until they are built (S5b-22 in planning/archive/sprint-5b.md).
  */
 export function LeftSidebar() {
   const leftTab = useView((s) => s.leftTab);

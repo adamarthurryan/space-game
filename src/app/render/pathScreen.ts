@@ -1,5 +1,5 @@
 /**
- * The drawn trajectories in screen space, per ship (S12-15 in planning/sprint-12.md), for
+ * The drawn trajectories in screen space, per ship (S12-15 in planning/archive/sprint-12.md), for
  * selecting a ship by clicking its path. The trajectory layer records each drawn piece's scene
  * vertices every frame (a reference, no copy); they are projected only when a pick first needs
  * them in a frame (`projectPathScreen`), so a frame without a pick pays nothing for it. A ship's

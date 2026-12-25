@@ -1,5 +1,5 @@
 /**
- * Picking a point on the active ship's drawn path (decision S4-12 in planning/sprint-4.md): the
+ * Picking a point on the active ship's drawn path (decision S4-12 in planning/archive/sprint-4.md): the
  * nearest point on the projected polylines within a radius, with its time interpolated linearly
  * between the two neighbouring vertices.
  */
@@ -72,7 +72,7 @@ export function nearestOnPath(
 
 /**
  * The ghost node under (x, y) on the active ship's path (S4-12), or null: none on a burn
- * (S11-23 in planning/sprint-11.md), where the nearest point is on a thrust piece, so a click
+ * (S11-23 in planning/archive/sprint-11.md), where the nearest point is on a thrust piece, so a click
  * there adds nothing, rather than a node on the coasting path next to it.
  */
 export function ghostOnPath(

@@ -1,4 +1,4 @@
-// The texture folder (decisions S8b-1 and S8b-2 in planning/sprint-8b.md, test S8b-T1): its size,
+// The texture folder (decisions S8b-1 and S8b-2 in planning/archive/sprint-8b.md, test S8b-T1): its size,
 // a credit for every file, and a map for every body of the real system.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

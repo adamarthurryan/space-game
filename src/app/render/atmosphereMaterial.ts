@@ -11,7 +11,7 @@ import {
 import type { AtmosphereStyle } from './bodyStyle';
 
 /**
- * An atmosphere shell (S8b-20 in planning/sprint-8b.md): a sphere a little larger than its body,
+ * An atmosphere shell (S8b-20 in planning/archive/sprint-8b.md): a sphere a little larger than its body,
  * as the body's child, drawn additively. Each fragment's view ray is measured by its closest
  * approach `b` to the body's centre: off the disc (b > R) the glow is brightest at the limb and
  * fades to nothing at the shell's edge; on the disc it is the haze, brightening towards the limb.

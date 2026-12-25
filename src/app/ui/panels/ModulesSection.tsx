@@ -37,7 +37,7 @@ function Bar({
 }
 
 /**
- * The ship's modules (S6-9 in planning/sprint-6.md): the backbone, each module × count with its
+ * The ship's modules (S6-9 in planning/archive/sprint-6.md): the backbone, each module × count with its
  * dry mass, then mass (wet, against the backbone's limit) and module volume, as bars.
  */
 export function ModulesSection({ ship, stats }: { ship: Ship; stats: ShipStats }) {

@@ -2,7 +2,7 @@
 
 `src/model/sim/` is the simulation: ships, maneuver nodes and their finite burns, patched-conic trajectories with integrated thrust segments, the sim clock, the event queue, and the `World` that holds them all. It turns the pure math of `orbital/` into things with IDs and a time line. It imports `math/`, `orbital/`, `content/` and `system/` (the body tree, see [system.md](system.md)), and nothing above. Player rules are not here: `game/actions.ts` checks them and then calls into `sim/`.
 
-This guide describes the code as it stands after milestone 1, sprint 11. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/sprint-3.md`).
+This guide describes the code as it stands after milestone 1, sprint 11. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/archive/sprint-3.md`).
 
 ## 1. Architecture
 

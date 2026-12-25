@@ -1,6 +1,6 @@
 # Non-impulsive burns: an assessment
 
-Written after sprint 5b. It assesses the difficulty and impact of adding non-impulsive burns, and whether the architecture as built blocks or hinders them. The work it leads to is [sprint 11](../milestone-1-sprints.md#sprint-11--finite-burns-for-nodes) (finite nodes); thrust arcs stay in milestone 3.
+Written after sprint 5b. It assesses the difficulty and impact of adding non-impulsive burns, and whether the architecture as built blocks or hinders them. The work it leads to is [sprint 11](../archive/milestone-1-sprints.md#sprint-11--finite-burns-for-nodes) (finite nodes); thrust arcs stay in milestone 3.
 
 ## Summary
 

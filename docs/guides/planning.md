@@ -1,6 +1,6 @@
 # The `planning/` layer
 
-The maneuver planning tools (milestone 1, sprints 7 to 9, corrected for finite burns in sprint 11). Pure TypeScript between `sim/` and `game/`: a tool reads the world and returns nodes, and never changes the world. `game/actions.ts` adds the rules and the nodes. The design is in [planning/sprint-7.md](../../planning/sprint-7.md) (S7-11 to S7-24), [planning/sprint-8.md](../../planning/sprint-8.md) (S8-2 to S8-19), [planning/sprint-9.md](../../planning/sprint-9.md) (S9-16 to S9-19), [planning/sprint-11.md](../../planning/sprint-11.md) (S11-18 to S11-22, S11-59 to S11-70, S11-87) and [architecture.md](../architecture.md#planning-tools).
+The maneuver planning tools (milestone 1, sprints 7 to 9, corrected for finite burns in sprint 11). Pure TypeScript between `sim/` and `game/`: a tool reads the world and returns nodes, and never changes the world. `game/actions.ts` adds the rules and the nodes. The design is in [planning/archive/sprint-7.md](../../planning/archive/sprint-7.md) (S7-11 to S7-24), [planning/archive/sprint-8.md](../../planning/archive/sprint-8.md) (S8-2 to S8-19), [planning/archive/sprint-9.md](../../planning/archive/sprint-9.md) (S9-16 to S9-19), [planning/archive/sprint-11.md](../../planning/archive/sprint-11.md) (S11-18 to S11-22, S11-59 to S11-70, S11-87) and [architecture.md](../architecture.md#planning-tools).
 
 ## The contract
 

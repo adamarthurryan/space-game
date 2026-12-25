@@ -1,8 +1,8 @@
 /**
- * The trajectory line material (decision S4-11 in planning/sprint-4.md): one colour and
+ * The trajectory line material (decision S4-11 in planning/archive/sprint-4.md): one colour and
  * opacity, and optional dashes of DASH_PX on and GAP_PX off, from a per-vertex `lineDistance`
  * attribute in px written each frame on the CPU: the path's arc length at a scale of about one px
- * per px on screen, fixed to the path (S12-37 in planning/sprint-12.md). Includes three's logdepthbuf
+ * per px on screen, fixed to the path (S12-37 in planning/archive/sprint-12.md). Includes three's logdepthbuf
  * chunks (S2-5), and tone mapping and colour space, as LineBasicMaterial had.
  */
 

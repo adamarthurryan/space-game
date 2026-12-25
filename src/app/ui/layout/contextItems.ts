@@ -1,5 +1,5 @@
 /**
- * What each context menu offers (decision S6-19 in planning/sprint-6.md). Pure: the stores'
+ * What each context menu offers (decision S6-19 in planning/archive/sprint-6.md). Pure: the stores'
  * actions are passed in, so the lists are tested without React.
  */
 
@@ -126,7 +126,7 @@ export function deleteNodeRefusal(
   return null;
 }
 
-/** Delete node (Del) for a node (S12-26 in planning/sprint-12.md), through the Del key's action. */
+/** Delete node (Del) for a node (S12-26 in planning/archive/sprint-12.md), through the Del key's action. */
 function deleteNodeItem(shipId: string, nodeId: string, d: ContextDeps): ContextItem {
   const item: ContextItem = {
     label: 'Delete node',
@@ -218,7 +218,7 @@ export const TIME_ALARM_LEADS: readonly [string, number][] = [
 ];
 
 /**
- * A right-click on the ghost (S12-19 in planning/sprint-12.md): a time on a ship's path. Add
+ * A right-click on the ghost (S12-19 in planning/archive/sprint-12.md): a time on a ship's path. Add
  * node here (as a click there or N), Set alarm at this time ▸ (a global time alarm), Warp to
  * this time and Preview this time.
  */
@@ -295,7 +295,7 @@ function shipChoiceItems(ids: readonly string[], d: ContextDeps): ContextItem[] 
 }
 
 /**
- * Inspect (S12-4 in planning/sprint-12.md): selects the object and shows the Selection tab, and
+ * Inspect (S12-4 in planning/archive/sprint-12.md): selects the object and shows the Selection tab, and
  * the right sidebar if it is hidden.
  */
 function inspectItem(target: SelectionRef, d: ContextDeps): ContextItem {
@@ -336,7 +336,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
     case 'ship': {
       const ship = world.ships[target.id];
       if (!ship) return [];
-      // A docked or anchored ship can be flown, and have alarms (S9-15 in planning/sprint-9.md).
+      // A docked or anchored ship can be flown, and have alarms (S9-15 in planning/archive/sprint-9.md).
       const coasting = isAlive(ship);
       const fly: ContextItem = { label: 'Fly', key: 'A', run: () => view.activate(target.id) };
       if (!coasting) fly.disabled = 'Destroyed';

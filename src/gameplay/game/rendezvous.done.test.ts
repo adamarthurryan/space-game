@@ -1,5 +1,5 @@
 /**
- * Sprint 9's "done when" (planning/sprint-9.md, tests 20 and 21, and the Bennu acceptance
+ * Sprint 9's "done when" (planning/archive/sprint-9.md, tests 20 and 21, and the Bennu acceptance
  * criterion): a rendezvous planned with the three rendezvous tools only, docked at ×10⁷ exactly
  * when predicted; and the proximity search's closest approaches between two ships at 1 AU against
  * the Hill–Clohessy–Wiltshire reference.

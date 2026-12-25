@@ -1,8 +1,8 @@
 # Sprint 9 — Rendezvous and docking: detailed plan
 
-This expands [sprint 9](milestone-1-sprints.md#sprint-9--rendezvous-and-docking) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure), and the closest-approach design follows [Closest approach and docking detection](../docs/architecture.md#closest-approach-and-docking-detection). It builds on the target model (decisions 224–231), the planning tool contract and the draft (decisions 234–263), Lambert transfers and the porkchop grid (sprint 8, decisions 264–337), the event queue and its ranks (decisions 99–101, 198), and alarms and notifications (decisions 195–201).
+This expands [sprint 9](milestone-1-sprints.md#sprint-9--rendezvous-and-docking) of milestone 1. Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure), and the closest-approach design follows [Closest approach and docking detection](../../docs/architecture.md#closest-approach-and-docking-detection). It builds on the target model (decisions 224–231), the planning tool contract and the draft (decisions 234–263), Lambert transfers and the porkchop grid (sprint 8, decisions 264–337), the event queue and its ranks (decisions 99–101, 198), and alarms and notifications (decisions 195–201).
 
-**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 338–379.
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../../docs/decisions.md) as 338–379.
 
 **Goal:** meet and dock with a ship or an asteroid. By the end of the sprint, `orbital/approach.ts` finds closest approaches between two objects in a frame local to the pair, to metre accuracy far from the Sun. The sim predicts **rendezvous**: the intervals when two objects in the same SOI are closer than 500 m with a relative speed under 2 m/s. Rendezvous appear as upcoming events, with alarms the player can set on them, and while one lasts the active ship can **Dock**. A ship can also be **armed to dock** with its target, so the docking happens exactly at the rendezvous's predicted start, even at ×10⁷. Docked ships form a **stack** that propagates as one object with summed mass, flown by the ship that docked. Docking with a minor body **anchors** the ship to it. **Undock** leaves both ships on the same path, still in rendezvous. The active ship's path shows **closest-approach markers** to its target (distance, relative speed, time, and whether it reaches rendezvous), with the target's ghost at the approach. Plan ▾ gains the Rendezvous group: **Match velocity at closest approach**, **Fine-tune closest approach** and **Intercept target**.
 
@@ -366,7 +366,7 @@ None at the time of writing.
 
 ## Implementation notes
 
-Choices made while building, beyond the decisions above. S9-1 to S9-25 are decisions 338–362 in [decisions.md](../docs/decisions.md); these are 363–379.
+Choices made while building, beyond the decisions above. S9-1 to S9-25 are decisions 338–362 in [decisions.md](../../docs/decisions.md); these are 363–379.
 
 1. **A curvilinear HCW reference.** The approach tests compare with HCW in curvilinear coordinates (radius, arc along, arc across). The Cartesian form puts a 2 km along-track offset ρ²/2R off the orbit (0.3 m in LEO) and drifts by metres an orbit, so it can't be the 0.1 m reference. At 1 AU and 5 AU the minima agree to micrometres and milliseconds over 20 days; in LEO to a few centimetres. The references are in `orbital/hcwTestKit.ts`, shared with test 21.
 2. **`separationIntervals`** finds the maximum between consecutive minima by golden sections, so each range crossing is one Brent solve, and samples the speed test 16 times per piece inside the range, refined by Brent.

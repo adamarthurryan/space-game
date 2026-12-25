@@ -2,7 +2,7 @@
 
 `src/gameplay/game/` holds the player's actions and the rules that govern them. **Every change a player makes to the world goes through `game/actions.ts`**: spawning a ship, adding, editing, snapping or deleting a maneuver node, stopping a burn, the ×1 toggle, changing warp, setting Drop to ×1 on, warping to a node, event or time, fleets, alarms, targets, the planning tools, and docking. `sim/` provides the mechanisms; `game/` decides what is allowed. It imports `math/`, `orbital/`, `sim/` and `content/` (the layer rules would also allow `scenarios/`). Actions that change the world are called only through `store/useWorld.ts`; the read-only queries (`addApsisRefusal`, `snapRefusal`, `pathWithout`) are also imported directly by `ui/panels/` and `render/NodeGizmo.ts`.
 
-This guide describes the code as it stands after milestone 1, sprint 11. The rule is set out in [architecture.md](../architecture.md) ("Rules that span layers live in `game/actions.ts`"); the rules themselves are in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-12 is decision 12 of `planning/sprint-3.md`).
+This guide describes the code as it stands after milestone 1, sprint 11. The rule is set out in [architecture.md](../architecture.md) ("Rules that span layers live in `game/actions.ts`"); the rules themselves are in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-12 is decision 12 of `planning/archive/sprint-3.md`).
 
 ## 1. Architecture
 

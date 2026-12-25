@@ -1,6 +1,6 @@
 /**
- * A trans-lunar injection found by scanning (decision S4-19 in planning/sprint-4.md), flown as a
- * finite burn (S11-26 in planning/sprint-11.md). Test-only, like system/testSystem.ts: the
+ * A trans-lunar injection found by scanning (decision S4-19 in planning/archive/sprint-4.md), flown as a
+ * finite burn (S11-26 in planning/archive/sprint-11.md). Test-only, like system/testSystem.ts: the
  * real-system test and the smoke test fly to the Moon by hand with it. It is not a planning tool
  * (those are sprint 7).
  */

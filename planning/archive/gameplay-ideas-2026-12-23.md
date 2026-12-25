@@ -59,7 +59,7 @@ This tracks the planning conversations of 23 December 2026. It comes after sprin
 - Travel time is a deliberate bottleneck: either transports fly out and back, or the mothership moves.
 - Repeated supply routes between the mothership, depots and extraction sites are a main mechanic.
 - Routes are easy to set up and scripted from the existing planning tools, with transfer windows and delta-v limits.
-- A very simple text language comes first, with only `repeat` and `wait until`. See [Route script syntax draft](route-script-syntax.md).
+- A very simple text language comes first, with only `repeat` and `wait until`. See [Route script syntax draft](../notes/route-script-syntax.md).
 
 **Ideas**
 

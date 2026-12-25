@@ -1,5 +1,5 @@
 // Headless-browser checks of the timeline, warp-to and preview: the acceptance criteria of
-// sprint 5 (planning/sprint-5.md, "test/smoke/timeline.mjs").
+// sprint 5 (planning/archive/sprint-5.md, "test/smoke/timeline.mjs").
 //
 //   npm run smoke
 //

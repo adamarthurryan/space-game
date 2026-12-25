@@ -1,5 +1,5 @@
 /**
- * Node markers (decisions S4-9 and S4-10 in planning/sprint-4.md): where each reached node sits
+ * Node markers (decisions S4-9 and S4-10 in planning/archive/sprint-4.md): where each reached node sits
  * on its ship's trajectory, relative to the frame body at the node's time. An enabled node sits
  * on its burn's drawn path at its time (S11-23); a disabled one on the segment that contains it.
  * Unreached nodes have no marker. Pure.

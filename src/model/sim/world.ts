@@ -1,6 +1,6 @@
 /**
- * The world: everything the sim owns, as plain data (decision S2-2 in planning/sprint-2.md),
- * with ships and their derived data (S3-9 to S3-11 in planning/sprint-3.md).
+ * The world: everything the sim owns, as plain data (decision S2-2 in planning/archive/sprint-2.md),
+ * with ships and their derived data (S3-9 to S3-11 in planning/archive/sprint-3.md).
  */
 
 import { peek, pop, type PQueue } from '../../foundation/math/pqueue';
@@ -35,7 +35,7 @@ export interface World {
   nextShipSeq: number;
   /** The next node's number: IDs are `node-<n>`, unique across ships (S4-1). */
   nextNodeSeq: number;
-  /** Fleets by ID, in seq order (S6-1 in planning/sprint-6.md). */
+  /** Fleets by ID, in seq order (S6-1 in planning/archive/sprint-6.md). */
   fleets: Record<FleetId, Fleet>;
   nextFleetSeq: number;
   /** Alarms by ID (S6-12). */
@@ -56,7 +56,7 @@ export interface Derived {
   cacheStats: { hits: number; misses: number };
   /** Ship alarm schedules rebuilt, counted for the performance stats (S10-18). */
   alarmStats: { schedules: number };
-  /** Pairs, their rendezvous and the span horizon (S9-4, S9-5 in planning/sprint-9.md). */
+  /** Pairs, their rendezvous and the span horizon (S9-4, S9-5 in planning/archive/sprint-9.md). */
   proximity: ProximityState;
   /** Closest approaches of ships targeting a ship or a minor body (S9-9). */
   approaches: Record<ShipId, ApproachInfo[]>;
@@ -113,10 +113,10 @@ export function rebuildDerived(world: World): void {
 }
 
 /**
- * A ship's state at t (S5-10 in planning/sprint-5.md): for a coasting ship, from its trajectory,
+ * A ship's state at t (S5-10 in planning/archive/sprint-5.md): for a coasting ship, from its trajectory,
  * the right conic and parent after nodes and SOI changes. A docked member is at its root's point,
  * and an anchored root at its minor body's state in the body's parent frame, with segmentIndex −1
- * (S9-14, S9-15 in planning/sprint-9.md). Null if the ship is destroyed, or its trajectory doesn't
+ * (S9-14, S9-15 in planning/archive/sprint-9.md). Null if the ship is destroyed, or its trajectory doesn't
  * reach t (it ends at an impact or a cap before then).
  */
 export function shipPointAt(
@@ -169,7 +169,7 @@ export interface AdvanceResult {
   /** Events handled. */
   events: number;
   /**
-   * Why the warp dropped to ×1 this frame, if it did (S10-2 in planning/sprint-10.md): a Drop to
+   * Why the warp dropped to ×1 this frame, if it did (S10-2 in planning/archive/sprint-10.md): a Drop to
    * ×1 on event, a firing alarm, or a warp-to reaching its stop.
    */
   dropped: 'event' | 'alarm' | 'arrival' | null;

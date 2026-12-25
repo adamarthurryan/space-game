@@ -1,16 +1,16 @@
 # Sprint 12 — Play-test feedback and the sidebar: detailed plan
 
-Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 1 closed with sprint 11. It is the sprint named in [notes/playtest-feedback.md](notes/playtest-feedback.md): fix what the first play-tests found, and restructure the right sidebar, before milestone 2 (Discovery) starts. [notes/gameplay-ideas.md](notes/gameplay-ideas.md) comes after it.
+Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 1 closed with sprint 11. It is the sprint named in [notes/playtest-feedback.md](../notes/playtest-feedback.md): fix what the first play-tests found, and restructure the right sidebar, before milestone 2 (Discovery) starts. [notes/gameplay-ideas.md](gameplay-ideas-2026-12-23.md) comes after it.
 
-Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
+Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../docs/decisions.md) as 528–578, S12-n as 527 + n (S12-1 to S12-29 as 528–556, then the implementation notes S12-30 to S12-51 as 557–578). Plan decisions replaced during the build are logged with a pointer to their replacement: S12-16 (543) by S12-37 (564), S12-17 (544) built as S12-38 (565), S12-22 (549) by S12-30 (557); S12-6's mechanism changed by S12-44, S12-7's numbering by S12-48. The open questions were settled before the build (below).
+**Status:** done. See the [implementation notes](#implementation-notes); the decisions are logged in [decisions.md](../../docs/decisions.md) as 528–578, S12-n as 527 + n (S12-1 to S12-29 as 528–556, then the implementation notes S12-30 to S12-51 as 557–578). Plan decisions replaced during the build are logged with a pointer to their replacement: S12-16 (543) by S12-37 (564), S12-17 (544) built as S12-38 (565), S12-22 (549) by S12-30 (557); S12-6's mechanism changed by S12-44, S12-7's numbering by S12-48. The open questions were settled before the build (below).
 
 **Outcome:** every play-test item triaged into the sprint is built (F-001 to F-005, F-009 to F-011, F-101, F-102, F-104 to F-112); F-006, F-012 and F-103 went to later and F-007 was declined. The right sidebar has a ★ tab for the active ship's Plan, Burn and Target beside a Selection tab, and selecting never switches tabs by itself (V, Inspect and the actions that need the ★ tab do); section titles stick to the pane's edges, and a click on a stuck one shows its section. Readouts keep fixed decimals and durations pad their units. Both map glitches had other causes than the triage guessed: the dashes crawled because they were measured on screen, and are now fixed to the path in space at a stepped scale (S12-37); burn ribbons folded on sub-pixel steps and are decimated on screen (S12-38). Ships beat bodies under a click, with a chooser, and a click on a path selects its ship; the ghost has a menu; nodes have Delete in their menus; menus fit the screen; the browser's menu never shows; full screen is ⛶ or Z. A running rendezvous needed its own query (`runningRendezvous`), since adding it to `upcomingEvents` broke the reload identity (S12-32). `pathScreen` is projected lazily, so path picking costs nothing per frame (S12-40); `npm run perf` and `smoke:perf` match the commit before the sprint on the same machine.
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
-**Out of scope:** new game systems; anything from [gameplay-ideas.md](notes/gameplay-ideas.md); the feature ideas F-006, F-012 and F-103 (deferred, see the triage); markers drawn in front of planets (F-106's third option, not chosen).
+**Out of scope:** new game systems; anything from [gameplay-ideas.md](gameplay-ideas-2026-12-23.md); the feature ideas F-006, F-012 and F-103 (deferred, see the triage); markers drawn in front of planets (F-106's third option, not chosen).
 
 ## Questions settled before the sprint
 
@@ -265,7 +265,7 @@ Signatures unchanged; outputs change, so snapshot-like assertions in tests move 
 
 1. **S12-4, auto-switching:** settled by the user after the plan was written: keep S12-4 as written (selecting never switches tabs by itself). *Built so (decision 531).*
 2. **F-105 fullscreen:** pulled into the sprint by the user (S12-29). *Built (decision 556).*
-3. **More play-test sessions:** the session 1 template is empty. If sessions are added before the build, their items are triaged into this plan with the same rule. *None were added; the triage stands as above, and is copied with its outcomes into [notes/playtest-feedback.md](notes/playtest-feedback.md#triage).*
+3. **More play-test sessions:** the session 1 template is empty. If sessions are added before the build, their items are triaged into this plan with the same rule. *None were added; the triage stands as above, and is copied with its outcomes into [notes/playtest-feedback.md](../notes/playtest-feedback.md#triage).*
 
 ## Implementation notes
 
@@ -392,7 +392,7 @@ Built F-010 (S12-7, S12-8), with unit tests (`stuck.test.ts`; `Section.test.tsx`
 
 ### Step 7: smoke, perf, docs, close
 
-**Checks:** `npm test` (180 files, 1593 tests), `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` (14 files, 303 checks, SwiftShader, 273 s) pass. `npm run perf` and `npm run smoke:perf` were run beside the commit before the sprint (`908bead`) on the same machine, which is about 30 % slower than sprint 11's: `advanceWorld` 2.55 / 5.6–5.9 / 22 ms against 2.54–2.58 / 6.0–6.1 / 22 before; Hohmann previews 16 ms against 16–17; the browser frame 15.1–15.4 / 26.7–27.5 ms (median / p95) against 16.3 / 28.3, `layer:trajectories` 5.7–5.9 against 6.0 median. No regression (criterion 10); recorded in [notes/performance.md](notes/performance.md#sprint-12-step-7). SwiftShader frame times are only indicative.
+**Checks:** `npm test` (180 files, 1593 tests), `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` (14 files, 303 checks, SwiftShader, 273 s) pass. `npm run perf` and `npm run smoke:perf` were run beside the commit before the sprint (`908bead`) on the same machine, which is about 30 % slower than sprint 11's: `advanceWorld` 2.55 / 5.6–5.9 / 22 ms against 2.54–2.58 / 6.0–6.1 / 22 before; Hohmann previews 16 ms against 16–17; the browser frame 15.1–15.4 / 26.7–27.5 ms (median / p95) against 16.3 / 28.3, `layer:trajectories` 5.7–5.9 against 6.0 median. No regression (criterion 10); recorded in [notes/performance.md](../notes/performance.md#sprint-12-step-7). SwiftShader frame times are only indicative.
 
 **Acceptance criteria:**
 

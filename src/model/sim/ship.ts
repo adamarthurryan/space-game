@@ -1,5 +1,5 @@
 /**
- * Ships (decisions S3-4 to S3-6 in planning/sprint-3.md). A ship is plain data: its identity,
+ * Ships (decisions S3-4 to S3-6 in planning/archive/sprint-3.md). A ship is plain data: its identity,
  * the modules copied from its design, a propellant stock, a status, and its orbit as the state
  * at the start of its current trajectory segment. Mass, propellant and Δv are derived on demand
  * from the content, and never stored.
@@ -34,7 +34,7 @@ export interface OrbitState {
 }
 
 /**
- * S9-15 in planning/sprint-9.md: a coasting ship has a trajectory; a docked one is a stack member
+ * S9-15 in planning/archive/sprint-9.md: a coasting ship has a trajectory; a docked one is a stack member
  * (placed at its root); an anchored one is a stack root on a minor body's rails. Use the helpers in
  * sim/stack.ts (`isFlying`, `isAlive`) rather than comparing.
  */
@@ -59,11 +59,11 @@ export interface Ship {
   orbit: OrbitState;
   /** Maneuver nodes, sorted by t (S4-1). */
   plan: ManeuverNode[];
-  /** The ship's fleet, or null for Unassigned (S6-1 in planning/sprint-6.md). */
+  /** The ship's fleet, or null for Unassigned (S6-1 in planning/archive/sprint-6.md). */
   fleetId: FleetId | null;
-  /** The ship's target, or null (S7-1 in planning/sprint-7.md). */
+  /** The ship's target, or null (S7-1 in planning/archive/sprint-7.md). */
   target: TargetRef | null;
-  /** The stack root this ship is docked to, or null (S9-11 in planning/sprint-9.md). */
+  /** The stack root this ship is docked to, or null (S9-11 in planning/archive/sprint-9.md). */
   dockedTo: ShipId | null;
   /** Its place in the stack's docking order; 0 for a root. */
   dockOrder: number;
@@ -72,7 +72,7 @@ export interface Ship {
   /** Dock with the target at the next rendezvous (S9-6). */
   dockArmed: boolean;
   /**
-   * The running burn, frozen at ignition, or null (S11-6 in planning/sprint-11.md). While it is
+   * The running burn, frozen at ignition, or null (S11-6 in planning/archive/sprint-11.md). While it is
    * set, `orbit` and `propellant` are the state and the root's stock at `orbit.t`, inside it.
    */
   burn: ActiveBurn | null;

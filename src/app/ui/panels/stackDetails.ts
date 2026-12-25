@@ -1,5 +1,5 @@
 /**
- * The Stack section's texts (decision S9-22 in planning/sprint-9.md). Pure, so it's tested in the
+ * The Stack section's texts (decision S9-22 in planning/archive/sprint-9.md). Pure, so it's tested in the
  * node environment.
  */
 

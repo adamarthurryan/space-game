@@ -1,6 +1,6 @@
 # Sprint 0 — Foundations: detailed plan
 
-This expands [sprint 0](milestone-1-sprints.md#sprint-0--foundations) of milestone 1. Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure).
+This expands [sprint 0](milestone-1-sprints.md#sprint-0--foundations) of milestone 1. Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure).
 
 **Goal:** an empty but correctly structured project. The toolchain works, the layer rule is enforced by lint, the `math/` layer is complete and tested, and the app shell shows the screen layout with an empty 3D canvas.
 
@@ -15,14 +15,14 @@ This expands [sprint 0](milestone-1-sprints.md#sprint-0--foundations) of milesto
 | S0-3  | Styling                                 | CSS Modules (built into Vite), with theme values as CSS custom properties in one global `theme.css`.                                                                                                                                                                                                                                                                                                                               |
 | S0-4  | Determinism lint                        | Below `store/` (and in `content/`), `Math.random`, `Date.now`, `performance.now`, `new Date()`, `Date()` and `crypto.getRandomValues` are lint errors.                                                                                                                                                                                                                                                                             |
 | S0-5  | Formatting                              | Prettier, with `format` and `format:check` scripts.                                                                                                                                                                                                                                                                                                                                                                                |
-| S0-6  | Plain-data state for `rng` and `pqueue` | Both keep their state in plain, JSON-serialisable objects, operated on by free functions (the same pattern as the world, see [architecture.md](../docs/architecture.md#technical-constraints)). So an RNG stream or an event queue can live inside the world and survive a save.                                                                                                                                                   |
+| S0-6  | Plain-data state for `rng` and `pqueue` | Both keep their state in plain, JSON-serialisable objects, operated on by free functions (the same pattern as the world, see [architecture.md](../../docs/architecture.md#technical-constraints)). So an RNG stream or an event queue can live inside the world and survive a save.                                                                                                                                                   |
 | S0-7  | `fork` independence                     | `fork(rng, label)` depends only on the parent's identity (its seed path) and the label, not on how many numbers the parent has drawn. Adding draws to one subsystem never changes another subsystem's stream.                                                                                                                                                                                                                      |
 | S0-8  | Imports                                 | Relative imports only, no path alias. One less piece of config for Vite, TypeScript, Vitest and ESLint to agree on.                                                                                                                                                                                                                                                                                                                |
 | S0-9  | Unit types                              | No branded unit types. Units are fixed by convention (`km`, `s`, `kg`, `km/s`, rad) and documented in JSDoc.                                                                                                                                                                                                                                                                                                                       |
 | S0-10 | TypeScript strictness                   | `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride` and `noPropertyAccessFromIndexSignature` on from the start (see [TypeScript](#typescript)).                                                                                                                                                                                                                                                         |
 | S0-11 | Event queue on load                     | The sim event queue is **not saved**. It is rebuilt from the world on load (plans, trajectories, alarms, scheduled dockings). `pqueue` stays plain data anyway, in case this changes. Sprint 3 must provide the rebuild function, and the sprint 10 save test checks that a rebuilt queue gives the same event times.                                                                                                              |
 
-These should be copied into [decisions.md](../docs/decisions.md) at the end of the sprint.
+These should be copied into [decisions.md](../../docs/decisions.md) at the end of the sprint.
 
 ## Files to create
 
@@ -75,7 +75,7 @@ test/
 
 Layer folders with no files yet (`orbital/`, `sim/`, …) are not created: git doesn't track empty folders. The ESLint config defines every layer from the start, so the rule is already in force when each folder gets its first file.
 
-Also update [CLAUDE.md](../CLAUDE.md): the current status (implementation has started) and a short list of the npm scripts.
+Also update [CLAUDE.md](../../CLAUDE.md): the current status (implementation has started) and a short list of the npm scripts.
 
 ## Tooling
 
@@ -370,7 +370,7 @@ export const useView: UseBoundStore<StoreApi<ViewState>>; // zustand create()
 
 ## App shell
 
-The layout from [interface.md](../docs/interface.md#screen-layout), as placeholder panels.
+The layout from [interface.md](../../docs/interface.md#screen-layout), as placeholder panels.
 
 - **`AppShell`:** a CSS grid filling the viewport, with rows `top bar / main / timeline` and columns `left sidebar / map / inspector`. Each region uses a landmark element: `<header>` (top bar), `<nav aria-label="Sidebar">` (left), `<main>` (map), `<aside aria-label="Inspector">` (right), `<footer>` (timeline). When a side panel is closed, its grid column becomes `0` and the map takes the space.
 - **`TopBar`:** a "Sandbox" title, a menu button (no menu yet), a panel toggle for each side, and placeholder warning and alarm counts (`⚠ 0`, `⏰ 0`). The phase, reserves and stockpile summary from the mock-up are milestone 3+ and are left out.

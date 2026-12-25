@@ -17,7 +17,7 @@ import { ShortcutsSheet } from './ShortcutsSheet';
 type Page = 'main' | 'settings' | 'about' | 'shortcuts';
 
 /**
- * The game menu (S10-5 in planning/sprint-10.md): the true pause. A full-screen overlay beside the
+ * The game menu (S10-5 in planning/archive/sprint-10.md): the true pause. A full-screen overlay beside the
  * app root, which is inert while it is open, so nothing behind it can be clicked, focused or
  * reached by key handlers; the clock stage doesn't run (S10-1), and the map keeps drawing the
  * frozen world. Opened by Esc at the end of the Esc chain and by the top bar's ≡; closed by Esc

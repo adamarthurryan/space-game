@@ -1,6 +1,6 @@
 /**
  * The sprint 5 "done when" for the clock (S5-1): at ×10⁶ and ×10⁷ the clock stops exactly at a
- * node's burn start instead of passing it, dropping to ×1 there (S10-2 in planning/sprint-10.md,
+ * node's burn start instead of passing it, dropping to ×1 there (S10-2 in planning/archive/sprint-10.md,
  * S11-16); the node leaves the plan at the burn's end.
  */
 import { describe, expect, it } from 'vitest';

@@ -2,7 +2,7 @@
 
 `src/foundation/orbital/` is the pure orbital mechanics: state vectors and elements, Kepler's equation, two-body propagation, orbits on rails, reference frames, spheres of influence, passage times, Lambert's problem, closest approaches and the burn integrator. It works on numbers and `Vec3`s only. It knows nothing about bodies by ID, ships or the world, which live in `sim/`. It imports only `math/`.
 
-This guide describes the code as it stands after milestone 1, sprint 11 (it was first written after sprint 5b; `lambert.ts`, `approach.ts` and `integrate.ts` came in sprints 8, 9 and 11). The physics and conventions are set out in [architecture.md](../architecture.md); the code cites decisions as `S<sprint>-<n>` (S1-12 is decision 12 of `planning/sprint-1.md`).
+This guide describes the code as it stands after milestone 1, sprint 11 (it was first written after sprint 5b; `lambert.ts`, `approach.ts` and `integrate.ts` came in sprints 8, 9 and 11). The physics and conventions are set out in [architecture.md](../architecture.md); the code cites decisions as `S<sprint>-<n>` (S1-12 is decision 12 of `planning/archive/sprint-1.md`).
 
 ## 1. Architecture
 

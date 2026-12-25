@@ -3,7 +3,7 @@ import type { Body, BodyClass } from '../../model/system/body';
 
 /**
  * How a body is drawn. Its markers, orbit line, label and SOI ring take one colour per class
- * (S8b-9 in planning/sprint-8b.md); its sphere takes its own surface colour (S8b-10).
+ * (S8b-9 in planning/archive/sprint-8b.md); its sphere takes its own surface colour (S8b-10).
  */
 export interface BodyStyle {
   /** CSS colour of the marker, orbit line, label and SOI ring: one per class (S8b-9). */

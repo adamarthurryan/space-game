@@ -1,13 +1,13 @@
 /**
- * The sim clock (decisions S2-2 and S2-3 in planning/sprint-2.md).
+ * The sim clock (decisions S2-2 and S2-3 in planning/archive/sprint-2.md).
  *
  * Plain data, mutated in place once per frame by `advanceClock`. Warp steps are powers of ten,
  * ×1 … ×10⁷. Wall time per frame is clamped to `MAX_FRAME_DT`, so a frame after a stall jumps at
  * most `MAX_FRAME_DT × warp`. Clamping at sim events is `advanceWorld`'s (sim/world.ts), which
  * aims for `clockTarget` and stops at each event on the way. A warp-to (S5-3 in
- * planning/sprint-5.md) overrides the rate, easing into its stop.
+ * planning/archive/sprint-5.md) overrides the rate, easing into its stop.
  *
- * There is no pause in the sim (S10-1 in planning/sprint-10.md): the clock always runs at a warp
+ * There is no pause in the sim (S10-1 in planning/archive/sprint-10.md): the clock always runs at a warp
  * step. Automatic stops drop the warp to ×1 (`dropToX1`, S10-2), and Space switches between ×1
  * and the last warp (`toggleX1`, S10-4). The only true pause is the game menu, which is app state
  * outside the sim: the clock stage doesn't run while it is open.
@@ -18,8 +18,8 @@ export const WARP_STEPS = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7] as const;
 export const MAX_FRAME_DT = 0.25;
 
 /**
- * Events that can drop the warp to ×1 when handled (S4-7, S10-2 in planning/sprint-10.md):
- * 'node' is a burn's start (S11-16 in planning/sprint-11.md).
+ * Events that can drop the warp to ×1 when handled (S4-7, S10-2 in planning/archive/sprint-10.md):
+ * 'node' is a burn's start (S11-16 in planning/archive/sprint-11.md).
  */
 export type DroppableEvent = 'node' | 'soi-change' | 'impact';
 export const DROPPABLE_EVENTS: readonly DroppableEvent[] = ['node', 'soi-change', 'impact'];
@@ -35,7 +35,7 @@ export const DEFAULT_DROP_ON: Readonly<Record<DroppableEvent, boolean>> = Object
 /** A node, another event, or a time chosen on the strip (S8b-15). */
 export type WarpToKind = 'node' | 'event' | 'time';
 
-/** A warp-to in progress (decision S5-3 in planning/sprint-5.md). */
+/** A warp-to in progress (decision S5-3 in planning/archive/sprint-5.md). */
 export interface WarpTo {
   /** Where the warp-to ends, dropping the clock to ×1 exactly there (S10-2). */
   t: number;

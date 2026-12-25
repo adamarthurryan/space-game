@@ -1,5 +1,5 @@
 /**
- * Shared set-up for the save tests (S10-7, S10-10 in planning/sprint-10.md): the kitchen-sink
+ * Shared set-up for the save tests (S10-7, S10-10 in planning/archive/sprint-10.md): the kitchen-sink
  * world, which has every kind of saved state, and the number-by-number world comparison the
  * reload test uses. Test-only.
  */

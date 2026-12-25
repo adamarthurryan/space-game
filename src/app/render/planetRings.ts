@@ -1,7 +1,7 @@
 import { DoubleSide, Mesh, MeshLambertMaterial, RingGeometry, Vector3 } from 'three';
 
 /**
- * A planet's rings (S8b-6 in planning/sprint-8b.md): a flat annulus in the planet's equatorial
+ * A planet's rings (S8b-6 in planning/archive/sprint-8b.md): a flat annulus in the planet's equatorial
  * plane, built in units of the planet's radius so it can be a child of the planet's sphere (it
  * then moves, turns, hides and dims with it). Its UVs are remapped so u runs from the inner to the
  * outer edge, sampling a 1D radial strip with alpha.

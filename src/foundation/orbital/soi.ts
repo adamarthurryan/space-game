@@ -21,7 +21,7 @@ export function laplaceSoiRadius(a: number, muBody: number, muParent: number): n
 
 /**
  * Time from state s until |r| first equals `radius` while moving outward ('outbound') or inward
- * ('inbound'), from the conic in closed form (decision S3-8 in planning/sprint-3.md); null if the
+ * ('inbound'), from the conic in closed form (decision S3-8 in planning/archive/sprint-3.md); null if the
  * conic never does (for example, an ellipse with apoapsis < radius, or 'inbound' on an escape
  * past its periapsis). The result is ≥ 0; on an ellipse it is less than one period.
  */

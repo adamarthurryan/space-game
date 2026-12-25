@@ -2,8 +2,8 @@ import { TEXTURE_CREDITS } from './credits';
 import styles from './About.module.css';
 
 /**
- * About and the texture credits (S8b-1 in planning/sprint-8b.md), shown in the game menu (S10-5
- * in planning/sprint-10.md).
+ * About and the texture credits (S8b-1 in planning/archive/sprint-8b.md), shown in the game menu (S10-5
+ * in planning/archive/sprint-10.md).
  */
 export function About() {
   return (

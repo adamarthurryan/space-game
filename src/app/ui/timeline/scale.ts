@@ -1,9 +1,9 @@
 /**
- * The timeline strip's time axis (decision S5-6 in planning/sprint-5.md): logarithmic from now at
+ * The timeline strip's time axis (decision S5-6 in planning/archive/sprint-5.md): logarithmic from now at
  * the left edge to the span's end at the right, so a node in 20 min and an arrival in 200 days
  * both fit. x(Δt) = width · log(1 + Δt/T0) / log(1 + span/T0).
  *
- * The span is fixed at 10 years, with T0 = 10 min (S5b-23 in planning/sprint-5b.md), so the
+ * The span is fixed at 10 years, with T0 = 10 min (S5b-23 in planning/archive/sprint-5b.md), so the
  * ticks never move: 1 h sits at 15%, 1 d at 38%, 1 mo at 64% and 1 yr at 83%.
  */
 

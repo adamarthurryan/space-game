@@ -1,5 +1,5 @@
 /**
- * Status flags for the Fleets tab and cycling (decision S6-3 in planning/sprint-6.md): idle, low
+ * Status flags for the Fleets tab and cycling (decision S6-3 in planning/archive/sprint-6.md): idle, low
  * propellant, impact predicted, over budget, alarmed and in trouble, plus the next event for the
  * row's countdown. Pure.
  */
@@ -18,7 +18,7 @@ export const LOW_PROPELLANT_FRACTION = 0.1;
 export interface ShipStatusFlags {
   /** Coasting with no enabled, reached node ahead. */
   idle: boolean;
-  /** The stack's engines are lit on a node's burn (S11-5, S11-25 in planning/sprint-11.md). */
+  /** The stack's engines are lit on a node's burn (S11-5, S11-25 in planning/archive/sprint-11.md). */
   burning: boolean;
   lowPropellant: boolean;
   /** The trajectory ends at an impact. */

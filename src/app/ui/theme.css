@@ -1,6 +1,6 @@
 /*
  * Theme values (decision S0-3) and a minimal reset. The look-and-feel pass (S10-26 in
- * planning/sprint-10.md): every colour in the CSS modules is one of these meaning-named
+ * planning/archive/sprint-10.md): every colour in the CSS modules is one of these meaning-named
  * variables (ui/theme.test.ts fails on a colour literal anywhere else, and checks the shared
  * meanings against render/bodyStyle.ts and render/shipStyle.ts). One border colour and 1 px
  * lines, one radius, a 4 px spacing scale, two text sizes plus headings, and numeric readouts in

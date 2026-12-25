@@ -75,7 +75,7 @@ export function subState(s: StateVector, origin: StateVector): StateVector {
   return { r: sub(s.r, origin.r), v: sub(s.v, origin.v) };
 }
 
-/** Unit vectors of a state's local orbital frame (decision S4-2 in planning/sprint-4.md). */
+/** Unit vectors of a state's local orbital frame (decision S4-2 in planning/archive/sprint-4.md). */
 export interface OrbitalBasis {
   prograde: Vec3;
   normal: Vec3;

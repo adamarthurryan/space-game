@@ -3,8 +3,8 @@
  * (decision S0-6). The basis of the sim event queue (sprint 3).
  *
  * Entries with equal keys come out by rank (default 0; lower first, S6-15 in
- * planning/sprint-6.md), then by tie key (default ''; string order, S10-12 in
- * planning/sprint-10.md), then in insertion order. The tie key lets the order at a tie be fixed
+ * planning/archive/sprint-6.md), then by tie key (default ''; string order, S10-12 in
+ * planning/archive/sprint-10.md), then in insertion order. The tie key lets the order at a tie be fixed
  * by the world rather than by the history of pushes, so a rebuilt queue pops the same way. The
  * queue is plain data if its values are.
  */

@@ -10,7 +10,7 @@ import styles from './BodyInspector.module.css';
 import { Section } from '../layout/Section';
 
 /**
- * The selected fleet (S6-10 in planning/sprint-6.md): its name (renamed in place), its ships,
+ * The selected fleet (S6-10 in planning/archive/sprint-6.md): its name (renamed in place), its ships,
  * Show on timeline, and Delete fleet… with a confirmation when it has ships or alarms, in the
  * header; then its Ships and its Alarms (S6-21) as collapsible sections (S10-27), open by default.
  */

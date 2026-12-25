@@ -1,5 +1,5 @@
 /**
- * Burn helpers for the planning tools (decision S7-13 in planning/sprint-7.md): a tool computes
+ * Burn helpers for the planning tools (decision S7-13 in planning/archive/sprint-7.md): a tool computes
  * its Δv as a vector in the pre-burn state's parent frame, and `toPlannedNode` turns it into the
  * node's local orbital frame with the same basis execution uses (decision 115), so the executed
  * burn is the computed one.

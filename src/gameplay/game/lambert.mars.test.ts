@@ -1,5 +1,5 @@
 /**
- * The sprint 8 "done when" (planning/sprint-8.md, tests 29 and 30): a porkchop plot for
+ * The sprint 8 "done when" (planning/archive/sprint-8.md, tests 29 and 30): a porkchop plot for
  * Earth → Mars shows the known launch windows in the right years, and applying a cell produces a
  * Mars encounter.
  *

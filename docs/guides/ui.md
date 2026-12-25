@@ -6,7 +6,7 @@
 - uses pure helpers and types from the layers below: `sim/` (ship stats, plan budgets, upcoming events, the clock's constants), `orbital/` (elements, frames and propagation, for the orbit readouts), `math/` (units, calendar dates), `game/` (the refusal queries), `scenarios/` (the spawn presets and `orbitFromInput`) and `content/` (design and module names);
 - imports `render/` to mount the map (`MapView.tsx`), and for three small pure helpers it shares with the map: `shipColor`, `fleetColor` and `PLAYER_SHIP_COLOR` (`render/shipStyle.ts`, in the fleet list, its group swatches, the fleet inspector and the strip), and `resolveFrameBody` and `viewTime` (in `FrameMenu`). It is styled with CSS modules and the custom properties in `theme.css`.
 
-This guide describes the code as it stands after milestone 1, sprint 11 (sections 1 to 6 were written after sprint 5b; the later sprints' additions are listed at the end). The UI design is in [interface.md](../interface.md), the reasons in [decisions.md](../decisions.md) and the sprint plans, which the code cites as `S<sprint>-<n>` (S4-10 is decision 10 of `planning/sprint-4.md`). The stores are described in [store.md](store.md), and the map in [render.md](render.md).
+This guide describes the code as it stands after milestone 1, sprint 11 (sections 1 to 6 were written after sprint 5b; the later sprints' additions are listed at the end). The UI design is in [interface.md](../interface.md), the reasons in [decisions.md](../decisions.md) and the sprint plans, which the code cites as `S<sprint>-<n>` (S4-10 is decision 10 of `planning/archive/sprint-4.md`). The stores are described in [store.md](store.md), and the map in [render.md](render.md).
 
 ## 1. Architecture
 

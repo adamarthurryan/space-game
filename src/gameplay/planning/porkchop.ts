@@ -1,5 +1,5 @@
 /**
- * The porkchop planner (decisions S8-15 and S8-16 in planning/sprint-8.md): total Δv by departure
+ * The porkchop planner (decisions S8-15 and S8-16 in planning/archive/sprint-8.md): total Δv by departure
  * date and time of flight, one Lambert solve per cell (M = 0, prograde).
  *
  * `porkchopSpec` reduces the world, on the main thread, to the plain data a cell needs: the body

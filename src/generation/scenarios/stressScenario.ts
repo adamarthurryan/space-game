@@ -1,5 +1,5 @@
 /**
- * The stress scene (decision S10-17 in planning/sprint-10.md): the sandbox's real solar system
+ * The stress scene (decision S10-17 in planning/archive/sprint-10.md): the sandbox's real solar system
  * with every asteroid of the sample, and 100 ships in a fixed mix, for the performance budgets
  * (S10-19) and New game ▾ → Stress test. Seeded through `rng.fork('stress')`, so a seed always
  * gives the same world.
@@ -71,7 +71,7 @@ export const STRESS_STACKS = 3;
 
 /**
  * Heavy Tankers among the free Earth orbiters (the last ones), each with one long burn of
- * 1–2.5 km/s (about 10 to 20 minutes, S11-26 in planning/sprint-11.md) in its first hours.
+ * 1–2.5 km/s (about 10 to 20 minutes, S11-26 in planning/archive/sprint-11.md) in its first hours.
  */
 export const STRESS_TANKERS = 4;
 

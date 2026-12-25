@@ -36,7 +36,7 @@ export function spawnPartner(name = 'Wren', targeted = true): string {
     },
   });
   if (!r.ok) throw new Error(r.error);
-  // Only target pairs are searched (S10-30 in planning/sprint-10.md): Kestrel targets it.
+  // Only target pairs are searched (S10-30 in planning/archive/sprint-10.md): Kestrel targets it.
   if (targeted) s.setTarget('ship-1', { kind: 'ship', id: r.value });
   return r.value;
 }
