@@ -193,36 +193,42 @@ describe('the saves in the game menu (S10-13 to S10-15)', () => {
     await screen.findByText('No saved games yet.');
   });
 
-  it('lists a save of another version greyed, with Delete only', async () => {
-    const file = {
-      ...toSave(createSandboxWorld(), { seed: 0, params: SANDBOX_PARAMS }, null),
-      version: SAVE_VERSION + 1,
-    };
-    await backend.put(
-      {
-        id: 'x',
-        name: 'Future',
-        version: SAVE_VERSION + 1,
-        savedAt: new Date().toISOString(),
-        simT: 0,
-        epochJd: file.world.system.epochJd,
-        ships: 3,
-        scenario: 'sandbox',
-        auto: false,
-      },
-      file,
-    );
-    render(<AppShell />);
-    act(() => useView.getState().openMenu());
-    await screen.findByText('Future');
-    const row = rowByText('Future');
-    expect(row.dataset['stale']).toBe('true');
-    expect(row.title).toMatch(/newer version of the game/);
-    const buttons = within(row)
-      .getAllByRole('button')
-      .map((b) => b.textContent);
-    expect(buttons).toEqual(['Delete']);
-  });
+  // A newer save, and an older one: version 3 saves (before `world`, S15-4) among them.
+  for (const [version, name, which] of [
+    [SAVE_VERSION + 1, 'Future', 'newer'],
+    [SAVE_VERSION - 1, 'Past', 'older'],
+  ] as const) {
+    it(`lists a save of ${which === 'newer' ? 'a newer' : 'an older'} version greyed, with Delete only`, async () => {
+      const file = {
+        ...toSave(createSandboxWorld(), { seed: 0, params: SANDBOX_PARAMS }, null),
+        version,
+      };
+      await backend.put(
+        {
+          id: 'x',
+          name,
+          version,
+          savedAt: new Date().toISOString(),
+          simT: 0,
+          epochJd: file.world.system.epochJd,
+          ships: 3,
+          scenario: 'sandbox',
+          auto: false,
+        },
+        file,
+      );
+      render(<AppShell />);
+      act(() => useView.getState().openMenu());
+      await screen.findByText(name);
+      const row = rowByText(name);
+      expect(row.dataset['stale']).toBe('true');
+      expect(row.title).toMatch(new RegExp(`${which} version of the game`));
+      const buttons = within(row)
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+      expect(buttons).toEqual(['Delete']);
+    });
+  }
 
   it('Export downloads <name>.space-save.json', async () => {
     const user = userEvent.setup();

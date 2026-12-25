@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
+import type { WorldFacts } from '../../model/system/body';
 import { generateSystem } from './generate';
 import {
   aggregateRows,
@@ -18,6 +19,19 @@ import type { MoonFacts, PlanetFacts, SmallBodyFacts, SystemSummary } from './ty
 
 const noMass = { iron: 0, rock: 0, water: 0, ices: 0, gas: 0 };
 
+/** A hand-made world: airless cratered rock, but for `facts`. */
+const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
+  surface: 'cratered',
+  temperature: 300,
+  atmosphere: { pressure: 0, main: 'none', oxygen: false },
+  ice: { polar: false, subsurface: false, global: false },
+  ocean: 'none',
+  volcanic: false,
+  life: 'none',
+  ...facts,
+});
+const seas: Partial<WorldFacts> = { surface: 'continental', ocean: 'surface' };
+
 const planet = (n: number, facts: Partial<PlanetFacts>): PlanetFacts => ({
   id: `gen-p${n}`,
   name: `Test ${n}`,
@@ -27,10 +41,18 @@ const planet = (n: number, facts: Partial<PlanetFacts>): PlanetFacts => ({
   a: n,
   temperature: 500,
   locked: false,
+  envelope: 0,
+  world: world(),
+  runaway: false,
   ...facts,
 });
 
-const moon = (n: number, planetId: string, origin: MoonFacts['origin']): MoonFacts => ({
+const moon = (
+  n: number,
+  planetId: string,
+  origin: MoonFacts['origin'],
+  facts: Partial<MoonFacts> = {},
+): MoonFacts => ({
   id: `${planetId}-m${n}`,
   name: `Moon ${n}`,
   planetId,
@@ -38,6 +60,7 @@ const moon = (n: number, planetId: string, origin: MoonFacts['origin']): MoonFac
   mass: { ...noMass, rock: 0.01 },
   radius: 1000,
   a: 10 * n,
+  ...facts,
 });
 
 const small = (id: string, cls: SmallBodyFacts['class']): SmallBodyFacts => ({
@@ -49,6 +72,8 @@ const small = (id: string, cls: SmallBodyFacts['class']): SmallBodyFacts => ({
   radius: 50,
   a: 40,
   e: 0.1,
+  melt: 'none',
+  brokenCore: false,
 });
 
 /** Not a system the generator could make: every number is different, to catch a mix-up. */
@@ -76,7 +101,7 @@ const summary: SystemSummary = {
   migration: 'grand-tack',
   migrationGiant: 'gen-p3',
   counts: {
-    planets: 4,
+    planets: 5,
     gasGiants: 1,
     iceGiants: 1,
     removed: 7,
@@ -86,15 +111,23 @@ const summary: SystemSummary = {
     comets: 2,
   },
   planets: [
-    planet(1, { a: 0.3 }),
-    planet(2, { a: 0.7, temperature: 260 }),
+    planet(1, { a: 0.3, runaway: true, world: world({ surface: 'desert' }) }),
+    planet(2, { a: 0.7, temperature: 260, world: world({ ...seas, life: 'simple' }) }),
+    planet(5, {
+      a: 1.5,
+      kind: 'sub-neptune',
+      radius: 2.2,
+      temperature: 220,
+      envelope: 0.01,
+      world: world({ surface: 'hycean', ocean: 'under-hydrogen' }),
+    }),
     planet(3, { a: 4, kind: 'gas-giant', radius: 11, temperature: 250 }),
     planet(4, { a: 15, kind: 'ice-giant', radius: 4, temperature: 60 }),
   ],
   moons: [
-    moon(1, 'gen-p2', 'impact'),
-    moon(1, 'gen-p3', 'disk'),
-    moon(2, 'gen-p3', 'disk'),
+    moon(1, 'gen-p2', 'impact', { world: world(seas) }),
+    moon(1, 'gen-p3', 'disk', { world: world({ ...seas, surface: 'ocean' }) }),
+    moon(2, 'gen-p3', 'disk', { world: world({ surface: 'icy', ocean: 'under-ice' }) }),
     moon(3, 'gen-p3', 'disk'),
     moon(4, 'gen-p3', 'capture'),
     moon(1, 'gen-p4', 'capture'),
@@ -108,6 +141,7 @@ const summary: SystemSummary = {
     small('gen-c1', 'comet'),
     small('gen-c2', 'comet'),
   ],
+  hidden: {},
 };
 const row = rowOf(summary);
 
@@ -122,7 +156,7 @@ describe('rowOf (S14-39)', () => {
       age: 6e9,
       metallicity: 1.3,
       migration: 'grand-tack',
-      planets: 4,
+      planets: 5,
       gasGiants: 1,
       iceGiants: 1,
       temperate: 1,
@@ -136,10 +170,16 @@ describe('rowOf (S14-39)', () => {
       innermost: 0.3,
       outermost: 15,
       waterLine: 1.7,
+      oceans: 3,
+      subNeptunes: 1,
+      hycean: 1,
+      living: 1,
+      runaway: 1,
       diagram: {
         planets: [
           { a: 0.3, radius: 1, kind: 'rocky', moons: 0 },
           { a: 0.7, radius: 1, kind: 'rocky', moons: 1 },
+          { a: 1.5, radius: 2.2, kind: 'sub-neptune', moons: 0 },
           { a: 4, radius: 11, kind: 'gas-giant', moons: 4 },
           { a: 15, radius: 4, kind: 'ice-giant', moons: 1 },
         ],
@@ -284,10 +324,11 @@ describe('statistics over rows', () => {
     expect(header).toBe(
       'seed,name,starType,starMass,luminosity,age,metallicity,migration,planets,gasGiants,' +
         'iceGiants,temperate,moons,diskMoons,capturedMoons,impactMoons,asteroids,dwarfPlanets,' +
-        'comets,innermost,outermost,waterLine,innerBelt,outerBelt',
+        'comets,innermost,outermost,waterLine,oceans,subNeptunes,hycean,living,runaway,' +
+        'innerBelt,outerBelt',
     );
     expect(first).toBe(
-      'hand-1,Test,K,0.8,0.4,6000000000,1.3,grand-tack,4,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,0,1',
+      'hand-1,Test,K,0.8,0.4,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,0,1',
     );
     expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0$/);
   });

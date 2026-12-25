@@ -42,6 +42,76 @@ export interface StarInfo {
 
 export const STAR_TYPES: readonly StarInfo['type'][] = ['M', 'K', 'G', 'F'];
 
+/**
+ * A body's present-day surface and air, as the generator left them (S15-3 in
+ * planning/sprint-15.md, decision 636). Optional: the real system and moons under the major-body
+ * mass have none. Plain data; never changes during play (decision 524).
+ */
+export interface WorldFacts {
+  surface: SurfaceType;
+  /** K, mean, at the surface (or at 1 bar for a giant). */
+  temperature: number;
+  atmosphere: {
+    /** bar at the surface; 0 for none. Giants and envelopes: undefined (no surface). */
+    pressure?: number;
+    /** 'none' for airless bodies. */
+    main: AtmosphereGas;
+    /** Oxygen present (made by life). */
+    oxygen: boolean;
+  };
+  ice: { polar: boolean; subsurface: boolean; global: boolean };
+  ocean: 'none' | 'surface' | 'under-ice' | 'under-hydrogen';
+  /** Volcanoes active today. */
+  volcanic: boolean;
+  /** Surface life today; life under ice is hidden and recorded only in the summary (S15-27). */
+  life: 'none' | 'simple' | 'oxygen-making';
+}
+
+export type SurfaceType =
+  /** A giant, or a sub-Neptune's envelope: no surface to see. */
+  | 'gaseous'
+  /** A lava world. */
+  | 'molten'
+  /** Young plains, active or recent volcanism. */
+  | 'volcanic'
+  /** Old, airless rock. */
+  | 'cratered'
+  /** Rock under air, dry. */
+  | 'desert'
+  /** Mostly liquid water at the surface. */
+  | 'ocean'
+  /** Oceans and land. */
+  | 'continental'
+  /** A frozen surface, perhaps over an ocean. */
+  | 'icy'
+  /** An ocean under a hydrogen atmosphere. */
+  | 'hycean';
+
+export const SURFACE_TYPES: readonly SurfaceType[] = [
+  'gaseous',
+  'molten',
+  'volcanic',
+  'cratered',
+  'desert',
+  'ocean',
+  'continental',
+  'icy',
+  'hycean',
+];
+
+export type AtmosphereGas =
+  'none' | 'hydrogen' | 'carbon-dioxide' | 'nitrogen' | 'methane' | 'water' | 'rock-vapour';
+
+export const ATMOSPHERE_GASES: readonly AtmosphereGas[] = [
+  'none',
+  'hydrogen',
+  'carbon-dioxide',
+  'nitrogen',
+  'methane',
+  'water',
+  'rock-vapour',
+];
+
 /** The inputs a generator supplies. */
 export interface BodyInput {
   id: BodyId;
@@ -61,6 +131,8 @@ export interface BodyInput {
   rotation?: BodyRotation;
   /** Stars only; absent for other bodies. */
   star?: StarInfo;
+  /** Generated planets and large moons only (S15-3); absent for the real system. */
+  world?: WorldFacts;
 }
 
 /** A body in the system. Plain data. */
@@ -86,11 +158,23 @@ export const MAJOR_MASS_THRESHOLD_KG = 1e19;
 
 // ---- Building and validation ----------------------------------------------------------------
 
+/**
+ * A deep copy of plain data (objects, arrays and primitives, as a body's inputs are): what
+ * `structuredClone` gives for it, several times faster for small objects.
+ */
+function copyPlain<T>(x: T): T {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) return x.map(copyPlain) as T;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(x)) out[key] = copyPlain((x as Record<string, unknown>)[key]);
+  return out as T;
+}
+
 /** Derives `major`, `soiRadius` and `childIds`, then validates. Throws listing every error. */
 export function buildBodySystem(epochJd: number, inputs: readonly BodyInput[]): BodySystem {
   const bodies: Record<BodyId, Body> = {};
   for (const input of inputs) {
-    const body: Body = { ...structuredClone(input), major: false, childIds: [] };
+    const body: Body = { ...copyPlain(input), major: false, childIds: [] };
     body.major = input.parentId === null || input.mu / G >= MAJOR_MASS_THRESHOLD_KG;
     bodies[input.id] = body;
   }
@@ -158,6 +242,8 @@ export function validateBodySystem(sys: BodySystem): string[] {
       }
     }
 
+    if (b.world) errors.push(...worldProblems(name, b));
+
     const isRoot = b.parentId === null;
     if (isRoot && b.orbit) errors.push(`${name}: the root has an orbit`);
     if (!isRoot && !b.orbit) errors.push(`${name}: has no orbit`);
@@ -219,6 +305,26 @@ export function validateBodySystem(sys: BodySystem): string[] {
     if (expected.length !== actual.length || expected.some((id, k) => id !== actual[k])) {
       errors.push(`${name}: childIds [${actual.join(', ')}] ≠ children [${expected.join(', ')}]`);
     }
+  }
+  return errors;
+}
+
+/** What is wrong with a body's `world` (S15-3); [] if nothing. */
+function worldProblems(name: string, b: Body): string[] {
+  const w = b.world!;
+  const errors: string[] = [];
+  if (b.class === 'star') errors.push(`${name}: a star has no world`);
+  if (!SURFACE_TYPES.includes(w.surface)) errors.push(`${name}: unknown surface ${w.surface}`);
+  if (!(w.temperature > 0 && Number.isFinite(w.temperature))) {
+    errors.push(`${name}: world temperature must be positive and finite, got ${w.temperature}`);
+  }
+  const { pressure, main } = w.atmosphere;
+  if (pressure !== undefined && !(pressure >= 0 && Number.isFinite(pressure))) {
+    errors.push(`${name}: surface pressure must be ≥ 0 and finite, got ${pressure}`);
+  }
+  if (!ATMOSPHERE_GASES.includes(main)) errors.push(`${name}: unknown atmosphere gas ${main}`);
+  if (main === 'none' && b.atmosphereHeight !== 0) {
+    errors.push(`${name}: has no air but an atmosphereHeight of ${b.atmosphereHeight} km`);
   }
   return errors;
 }

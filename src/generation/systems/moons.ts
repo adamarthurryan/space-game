@@ -9,8 +9,8 @@
  * - **By capture**: small ones far out on stretched, tilted or backward orbits, made as asteroids
  *   are (S14-11), or a single large one close in, round and backward, like Triton (S14-12).
  *
- * A planet locked to its star has none (S14-14). Round a giant, no moon enters the band from 7 to
- * 15% of the sphere of influence, where the stand-in orbits (S14-13).
+ * A planet locked to its star has none (S14-14). Round a giant, disk moons stay inside 7% of the
+ * sphere of influence and captured ones outside it (S14-13's empty band to 15% was dropped).
  *
  * Every limit on distance holds for the whole orbit, closest or farthest point, not only for a.
  * A planet's draws come from its own stream, all up front, and each moon's from the moon's. Moons
@@ -23,7 +23,15 @@ import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import type { BodyId } from '../../model/system/body';
 import { drawMakeUp, ICE_SPREAD, iceRatios, IRON_SHARE, solidMakeUp } from './cores';
 import { settledTime, withEntries } from './history';
-import { EARTH_RADIUS_KM, radiusOf, scaleMass, smallMassOf, totalMass } from './physical';
+import {
+  conditionsOf,
+  EARTH_RADIUS_KM,
+  radiusOf,
+  REFERENCE_CONDITIONS,
+  scaleMass,
+  smallMassOf,
+  totalMass,
+} from './physical';
 import { purposeRng } from './seed';
 import { EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
 import { isLocked } from './tides';
@@ -38,8 +46,12 @@ import type {
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 
-/** Round a giant, moons stay inside the first share of its sphere of influence or outside the second (S14-13). */
-export const EMPTY_BAND = [0.07, 0.15] as const;
+/**
+ * Round a giant, disk moons and the large captured one stay inside this share of its sphere of
+ * influence (S14-9, S14-12), and small captured ones come no closer (S14-11). Step 7b of sprint 15
+ * dropped S14-13's empty band, from here to 15%, kept for the stand-in: it now finds a gap.
+ */
+export const INNER_REGION = 0.07;
 
 /** Disk moons start this far out, in planet radii (S14-9). The giant needs room for all of it. */
 export const DISK_MOON_START = [5, 8] as const;
@@ -102,8 +114,16 @@ export const LARGE_CAPTURE_MASS = [5e-4, 5e-3] as const;
 
 /** A captured moon formed this far from the star, relative to the planet's final distance. */
 const CAPTURED_FROM = [0.7, 1.5] as const;
-/** Years after the planet formed that its disk's moons are made: log-uniform. */
-const DISK_MOON_DELAY = [1e4, 1e6] as const;
+/**
+ * When a giant's disk moons are made, as shares of the time from the planet's forming to the end of
+ * the gas disk: the moons we see are the last ones its disk made, as the gas waned (Canup & Ward
+ * 2006), so they formed a few million years after the first solids, with little aluminium-26 left
+ * (Callisto never melted through). Uniform. Step 7 of sprint 15; before, 10⁴ to 10⁶ years after the
+ * planet, which melted them all.
+ */
+export const DISK_MOON_TIME = [0.5, 1] as const;
+/** …but at least this many years after the planet (one that formed as the gas went). */
+export const DISK_MOON_MIN_DELAY = 1e5;
 /** Years after the planet settles for a capture or a giant impact: log-uniform. */
 const LATE_DELAY = [1e7, 1e8] as const;
 /** The first asteroids form this many years after the collapse; the last when the gas is gone. */
@@ -123,10 +143,14 @@ export interface PlanetReach {
   hill: number;
 }
 
-export function reachOf(planet: WorkingBody, starMass: number): PlanetReach {
+export function reachOf(
+  planet: WorkingBody,
+  starMass: number,
+  conditions = REFERENCE_CONDITIONS,
+): PlanetReach {
   const ratio = totalMass(planet.mass) / (starMass * EARTH_MASSES_PER_SUN);
   return {
-    radius: (radiusOf(planet.mass) * EARTH_RADIUS_KM) / AU_KM,
+    radius: (radiusOf(planet.mass, conditions) * EARTH_RADIUS_KM) / AU_KM,
     soi: laplaceSoiRadius(planet.a, ratio, 1),
     hill: planet.a * (1 - planet.e) * Math.cbrt(ratio / 3),
   };
@@ -136,11 +160,11 @@ const isGiant = (planet: WorkingBody) => planet.kind === 'gas-giant' || planet.k
 
 /** Whether a giant has room for moons (S14-9): its inner region reaches past where they start. */
 export const giantHasRoom = ({ soi, radius }: PlanetReach) =>
-  EMPTY_BAND[0] * soi >= DISK_MOON_START[1] * radius;
+  INNER_REGION * soi >= DISK_MOON_START[1] * radius;
 
 /** Where a small captured moon may go: the closest and farthest it may come, and the largest e that fits. */
 function captureZone({ radius, soi, hill }: PlanetReach, backward: boolean) {
-  const inner = Math.max(EMPTY_BAND[1] * soi, CAPTURED_MIN_RADII * radius);
+  const inner = Math.max(INNER_REGION * soi, CAPTURED_MIN_RADII * radius);
   const outer = Math.min(CAPTURED_MAX_SOI * soi, (backward ? BACKWARD_HILL : FORWARD_HILL) * hill);
   return { inner, outer, maxE: Math.min(CAPTURED_E[1], (outer - inner) / (outer + inner)) };
 }
@@ -176,7 +200,7 @@ function drawDiskMoon(rng: Rng) {
     iceSpread: range(rng, ...ICE_SPREAD),
     e: range(rng, 0, ROUND_E),
     i: range(rng, 0, DISK_MOON_TILT),
-    delay: logUniform(rng, ...DISK_MOON_DELAY),
+    when: range(rng, ...DISK_MOON_TIME),
   };
 }
 
@@ -188,7 +212,7 @@ function diskMoons(host: Host, massShare: number, moonRng: (n: number) => Rng): 
   const { planet, disk, reach } = host;
   const planetMass = totalMass(planet.mass);
   const all = massShare * planetMass;
-  const limit = Math.min(EMPTY_BAND[0] * reach.soi, DISK_MOON_REACH * reach.radius);
+  const limit = Math.min(INNER_REGION * reach.soi, DISK_MOON_REACH * reach.radius);
 
   const placed: (ReturnType<typeof drawDiskMoon> & { a: number })[] = [];
   while (placed.length < MAX_DISK_MOONS) {
@@ -212,11 +236,12 @@ function diskMoons(host: Host, massShare: number, moonRng: (n: number) => Rng): 
 
   const weights = placed.reduce((sum, d) => sum + d.weight, 0);
   const ices = iceRatios(disk, planet.formedAt);
+  const gasLeft = Math.max(0, disk.lifetime - planet.formedTime);
   return placed.map((d) => {
     const depth = Math.log(d.a / reach.radius / ICE_RAMP[0]) / Math.log(ICE_RAMP[1] / ICE_RAMP[0]);
     const icy = Math.max(0, Math.min(1, depth)) * d.iceSpread;
     const makeUp = solidMakeUp({ water: ices.water * icy, ices: ices.ices * icy }, d.ironShare);
-    const time = planet.formedTime + d.delay;
+    const time = planet.formedTime + Math.max(DISK_MOON_MIN_DELAY, gasLeft * d.when);
     return {
       origin: 'disk',
       mass: scaleMass(makeUp, (all * d.weight) / weights),
@@ -251,7 +276,7 @@ function largeCaptured(host: Host, rng: Rng): Made | null {
   const i = range(rng, ...BACKWARD_TILT);
   const { radius, soi } = host.reach;
   const inner = LARGE_CAPTURE_RADII[0] * radius;
-  const outer = Math.min(LARGE_CAPTURE_RADII[1] * radius, (EMPTY_BAND[0] * soi) / (1 + e));
+  const outer = Math.min(LARGE_CAPTURE_RADII[1] * radius, (INNER_REGION * soi) / (1 + e));
   if (outer < inner) return null;
   const a = range(rng, inner, outer);
   return {
@@ -371,7 +396,7 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
     const host = {
       planet,
       disk,
-      reach: reachOf(planet, star.mass),
+      reach: reachOf(planet, star.mass, conditionsOf(planet, star)),
       settled: settledTime(ws, planet),
     };
     const made = moonsOf(host, purposeRng(rng, planet.id, 'moons'), (n) =>

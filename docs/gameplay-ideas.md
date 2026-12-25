@@ -81,6 +81,11 @@ rule "hydrothermal ore"
 - _Idea:_ tell the story. The history log could become a text or cinematic account of the system's evolution, unlocked piece by piece through survey and research.
 - _Later:_ a difficulty rating, with a minimum and maximum set by the player (decision 606). It could measure Δv to key resources, travel time, how hidden they are, or several of these. Unwinnable systems could be a hardcore mode.
 - _Examples to reproduce:_ Mercury cooled early, Mars lost most of its air, Venus had a runaway greenhouse, and Earth kept its oceans.
+- **Other kinds of star** (discussed during sprint 15; today every star is single and on the main sequence, decision 625):
+  - _Scheduled for sprint 16b:_ **wide binaries** (a companion at about 100 to 1 000 AU: cuts the disk short, stirs outer orbits, a landmark rather than a destination) and **red giants** as a rare variety (inner planets swallowed, orbits widened by the star's loss of mass, icy moons thawed). See [sprint 16b](../planning/milestone-2-sprints.md#sprint-16b--wide-binaries-and-red-giants).
+  - _Idea, not scheduled:_ **white dwarfs**. The remains of stars of about 1 to 8 solar masses, beyond today's range, so the history needs a parent star that lived and died: a main-sequence stage, a giant stage that clears everything to a few AU and widens the survivors' orbits about twofold, then a dim, Earth-sized star (1/100 to 1/10 000 of the Sun's light). Shattered asteroids falling onto the star are observed, so broken metal cores would be plentiful: a "graveyard" system rich for deposits. The warm zone is at about 0.01 AU, so warm planets are tidally locked and heated, and sunlight is nearly useless for power. Large: it needs a stellar-death stage.
+  - _Idea, not scheduled:_ **close binaries**, with planets round both stars or round one. Patched conics handle neither well.
+  - _Parked:_ **neutron stars**. A supernova and the star's kick destroy or eject most planets; the few known pulsar planets probably formed from debris afterwards. Deadly radiation (milestone 3) and almost no light: an exotic scenario rather than a variety of system.
 
 ## Exploration and discovery
 

@@ -5,7 +5,8 @@ import { totalOf } from './cores';
 import { convertSystem } from './convert';
 import { emptyWorkingSystem, generateSystem, STAGES } from './generate';
 import { stageRng } from './seed';
-import { STAR_ID } from './types';
+import { evolutionStage } from './evolution/evolve';
+import { STAR_ID, type WorkingSystem } from './types';
 
 const round = (x: number, digits = 4) => Number(x.toPrecision(digits));
 
@@ -97,14 +98,21 @@ describe('generateSystem (S13-1)', () => {
 
   it('stage 5 leaves every planet’s μ and orbit exactly as they were (S14-2)', () => {
     for (const seed of ['1', 'Tavira', 'sprint-13', '5', '42', '85']) {
+      // Before stage 5, and after it (stage 6 may strip an envelope, S15-16).
       let before = emptyWorkingSystem(seed);
+      let bombarded = before;
       for (const [name, stage] of STAGES) {
-        if (name === 'bombardment') break;
-        before = stage(before, stageRng(seed, name));
+        if (name === 'evolution') break;
+        if (name === 'bombardment') before = bombarded;
+        bombarded = stage(bombarded, stageRng(seed, name));
       }
       expect(before.bodies.length).toBeGreaterThan(0);
-      const settled = convertSystem(before, J2000_JD).system;
-      const after = generateSystem({ seed, epochJd: J2000_JD }).system;
+      // The conversion needs each planet's present day: stage 6 with no processes or rules makes
+      // it from the starting values, changing no mass.
+      const converted = (ws: WorkingSystem) =>
+        convertSystem(evolutionStage(ws, stageRng(seed, 'evolution'), [], []), J2000_JD).system;
+      const settled = converted(before);
+      const after = converted(bombarded);
       for (const { id } of before.bodies) {
         expect(after.bodies[id]!.mu, `${seed} ${id}`).toBe(settled.bodies[id]!.mu);
         expect(after.bodies[id]!.orbit, `${seed} ${id}`).toEqual(settled.bodies[id]!.orbit);
@@ -126,7 +134,7 @@ describe('generateSystem (S13-1)', () => {
           return [
             `${p.name} (${p.id}) ${p.kind} ${round(p.a, 3)} AU ${round(totalOf(p.mass), 3)} M⊕`,
             `${round(p.radius, 3)} R⊕ ${Math.round(p.temperature)} K`,
-            `${p.locked ? 'locked' : 'free'} day ${round(day, 3)} h atm ${b.atmosphereHeight} km`,
+            `${p.locked ? 'locked' : 'free'} day ${round(day, 3)} h atm ${round(b.atmosphereHeight, 3)} km ${b.world!.surface}`,
           ].join(', ');
         }),
       };
@@ -135,25 +143,27 @@ describe('generateSystem (S13-1)', () => {
       [
         {
           "counts": {
-            "asteroids": 27,
-            "comets": 7,
-            "dwarfPlanets": 2,
+            "asteroids": 5,
+            "comets": 8,
+            "dwarfPlanets": 1,
             "gasGiants": 1,
             "iceGiants": 2,
-            "moons": 18,
-            "planets": 7,
-            "removed": 2,
+            "moons": 19,
+            "planets": 9,
+            "removed": 0,
           },
-          "migration": "grand-tack",
+          "migration": "none",
           "name": "Goka",
           "planets": [
-            "Goka I (gen-p1) rocky 0.189 AU 1.08 M⊕, 1.04 R⊕ 511 K, locked day 763 h atm 100 km",
-            "Goka II (gen-p2) rocky 0.323 AU 1.74 M⊕, 1.18 R⊕ 390 K, locked day 1710 h atm 100 km",
-            "Goka III (gen-p3) rocky 0.573 AU 2.18 M⊕, 1.22 R⊕ 293 K, free day -29.5 h atm 100 km",
-            "Goka IV (gen-p4) rocky 0.914 AU 2.07 M⊕, 1.21 R⊕ 232 K, free day 31.8 h atm 100 km",
-            "Goka V (gen-p7) gas-giant 3.84 AU 123 M⊕, 11.7 R⊕ 113 K, free day 27.7 h atm 1000 km",
-            "Goka VI (gen-p8) ice-giant 13.8 AU 22.7 M⊕, 4.58 R⊕ 60 K, free day 16.1 h atm 1000 km",
-            "Goka VII (gen-p9) ice-giant 22.6 AU 14.5 M⊕, 3.51 R⊕ 47 K, free day 16.4 h atm 1000 km",
+            "Goka I (gen-p1) rocky 0.189 AU 1.08 M⊕, 1.04 R⊕ 511 K, locked day 763 h atm 0 km volcanic",
+            "Goka II (gen-p2) rocky 0.323 AU 1.74 M⊕, 1.18 R⊕ 390 K, locked day 1710 h atm 389 km volcanic",
+            "Goka III (gen-p3) sub-neptune 0.573 AU 2.19 M⊕, 1.8 R⊕ 293 K, free day -29.5 h atm 1000 km gaseous",
+            "Goka IV (gen-p4) sub-neptune 0.914 AU 2.11 M⊕, 2.19 R⊕ 232 K, free day 31.8 h atm 1000 km gaseous",
+            "Goka V (gen-p5) sub-neptune 1.7 AU 5.81 M⊕, 1.8 R⊕ 170 K, free day 9.71 h atm 1000 km gaseous",
+            "Goka VI (gen-p6) sub-neptune 2.43 AU 8.54 M⊕, 2.82 R⊕ 142 K, free day 10.9 h atm 1000 km gaseous",
+            "Goka VII (gen-p7) gas-giant 4.71 AU 123 M⊕, 11.7 R⊕ 102 K, free day 27.7 h atm 1000 km gaseous",
+            "Goka VIII (gen-p8) ice-giant 13.8 AU 22.7 M⊕, 4.58 R⊕ 60 K, free day 16.1 h atm 1000 km gaseous",
+            "Goka IX (gen-p9) ice-giant 22.6 AU 14.5 M⊕, 3.6 R⊕ 47 K, free day 16.4 h atm 1000 km gaseous",
           ],
           "seed": "1",
         },
@@ -171,16 +181,16 @@ describe('generateSystem (S13-1)', () => {
           "migration": "compact-chain",
           "name": "Feba",
           "planets": [
-            "Feba I (gen-p1) rocky 0.0703 AU 0.574 M⊕, 0.868 R⊕ 947 K, locked day 164 h atm 100 km",
-            "Feba II (gen-p2) rocky 0.0815 AU 0.204 M⊕, 0.657 R⊕ 879 K, locked day 205 h atm 0 km",
-            "Feba III (gen-p3) rocky 0.0946 AU 1.07 M⊕, 1.02 R⊕ 816 K, locked day 257 h atm 100 km",
-            "Feba IV (gen-p4) rocky 0.11 AU 0.652 M⊕, 0.89 R⊕ 758 K, locked day 321 h atm 100 km",
-            "Feba V (gen-p5) rocky 0.144 AU 1.58 M⊕, 1.15 R⊕ 662 K, locked day 481 h atm 100 km",
-            "Feba VI (gen-p6) rocky 0.174 AU 0.807 M⊕, 0.946 R⊕ 601 K, locked day 642 h atm 100 km",
-            "Feba VII (gen-p7) icy 0.228 AU 5.47 M⊕, 2 R⊕ 525 K, locked day 963 h atm 100 km",
-            "Feba VIII (gen-p8) icy 0.363 AU 6.22 M⊕, 2.08 R⊕ 417 K, locked day 1930 h atm 100 km",
-            "Feba IX (gen-p9) icy 10.1 AU 7.72 M⊕, 2.18 R⊕ 79 K, free day 22.5 h atm 0 km",
-            "Feba X (gen-p10) icy 20.1 AU 3.99 M⊕, 1.95 R⊕ 56 K, free day 8.75 h atm 0 km",
+            "Feba I (gen-p1) rocky 0.0703 AU 0.574 M⊕, 0.868 R⊕ 947 K, locked day 164 h atm 0 km cratered",
+            "Feba II (gen-p2) rocky 0.0815 AU 0.204 M⊕, 0.657 R⊕ 879 K, locked day 205 h atm 0 km cratered",
+            "Feba III (gen-p3) rocky 0.0946 AU 1.07 M⊕, 1.02 R⊕ 816 K, locked day 257 h atm 0 km volcanic",
+            "Feba IV (gen-p4) rocky 0.11 AU 0.652 M⊕, 0.89 R⊕ 758 K, locked day 321 h atm 0 km cratered",
+            "Feba V (gen-p5) rocky 0.144 AU 1.58 M⊕, 1.15 R⊕ 662 K, locked day 481 h atm 0 km volcanic",
+            "Feba VI (gen-p6) rocky 0.174 AU 0.807 M⊕, 0.946 R⊕ 601 K, locked day 642 h atm 0 km volcanic",
+            "Feba VII (gen-p7) sub-neptune 0.228 AU 5.47 M⊕, 2.31 R⊕ 525 K, locked day 963 h atm 1000 km gaseous",
+            "Feba VIII (gen-p8) icy 0.363 AU 6.22 M⊕, 2.08 R⊕ 417 K, locked day 1930 h atm 275 km volcanic",
+            "Feba IX (gen-p9) icy 10.1 AU 7.72 M⊕, 2.18 R⊕ 79 K, free day 22.5 h atm 19.2 km icy",
+            "Feba X (gen-p10) icy 20.1 AU 3.99 M⊕, 1.95 R⊕ 56 K, free day 8.75 h atm 15.3 km icy",
           ],
           "seed": "Tavira",
         },
@@ -198,15 +208,15 @@ describe('generateSystem (S13-1)', () => {
           "migration": "none",
           "name": "Ibille",
           "planets": [
-            "Ibille I (gen-p1) rocky 0.172 AU 1.46 M⊕, 1.1 R⊕ 605 K, locked day 630 h atm 100 km",
-            "Ibille II (gen-p2) rocky 0.316 AU 3.55 M⊕, 1.41 R⊕ 446 K, locked day 1570 h atm 100 km",
-            "Ibille III (gen-p3) rocky 0.577 AU 3.62 M⊕, 1.41 R⊕ 330 K, free day 23.5 h atm 100 km",
-            "Ibille IV (gen-p4) rocky 1.07 AU 7.25 M⊕, 1.73 R⊕ 242 K, free day 11.6 h atm 100 km",
-            "Ibille V (gen-p5) rocky 1.45 AU 4.23 M⊕, 1.46 R⊕ 208 K, free day 26.2 h atm 100 km",
-            "Ibille VI (gen-p6) rocky 2.21 AU 6.19 M⊕, 1.66 R⊕ 169 K, free day 10.2 h atm 100 km",
-            "Ibille VII (gen-p7) gas-giant 4.75 AU 214 M⊕, 11.4 R⊕ 115 K, free day 17.8 h atm 1000 km",
-            "Ibille VIII (gen-p8) gas-giant 13.7 AU 282 M⊕, 11.3 R⊕ 68 K, free day 21.8 h atm 1000 km",
-            "Ibille IX (gen-p9) icy 32.4 AU 4.76 M⊕, 2.02 R⊕ 44 K, free day 38 h atm 0 km",
+            "Ibille I (gen-p1) rocky 0.172 AU 1.46 M⊕, 1.1 R⊕ 605 K, locked day 630 h atm 0 km volcanic",
+            "Ibille II (gen-p2) sub-neptune 0.316 AU 3.59 M⊕, 2.23 R⊕ 446 K, locked day 1570 h atm 1000 km gaseous",
+            "Ibille III (gen-p3) sub-neptune 0.577 AU 3.63 M⊕, 1.74 R⊕ 330 K, free day 23.5 h atm 1000 km gaseous",
+            "Ibille IV (gen-p4) sub-neptune 1.07 AU 7.29 M⊕, 2.11 R⊕ 242 K, free day 11.6 h atm 1000 km gaseous",
+            "Ibille V (gen-p5) sub-neptune 1.45 AU 4.24 M⊕, 1.71 R⊕ 208 K, free day 26.2 h atm 1000 km gaseous",
+            "Ibille VI (gen-p6) sub-neptune 2.21 AU 6.21 M⊕, 2 R⊕ 169 K, free day 10.2 h atm 1000 km gaseous",
+            "Ibille VII (gen-p7) gas-giant 4.75 AU 214 M⊕, 11.4 R⊕ 115 K, free day 17.8 h atm 1000 km gaseous",
+            "Ibille VIII (gen-p8) gas-giant 13.7 AU 282 M⊕, 11.3 R⊕ 68 K, free day 21.8 h atm 1000 km gaseous",
+            "Ibille IX (gen-p9) icy 32.4 AU 4.75 M⊕, 2.02 R⊕ 44 K, free day 38 h atm 7.08 km icy",
           ],
           "seed": "sprint-13",
         },

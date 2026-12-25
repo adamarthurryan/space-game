@@ -6,6 +6,9 @@ import {
   mutualHillRadius,
   spacedEnough,
   spacingViolations,
+  eccentricityDamping,
+  MIN_ORBIT_GAP_HILL,
+  orbitGap,
 } from './spacing';
 
 describe('the spacing rule (S13-16)', () => {
@@ -56,5 +59,27 @@ describe('the spacing rule (S13-16)', () => {
     expect(v.map(({ inner, outer }) => [inner, outer])).toEqual([[0, 2]]);
     expect(v[0]!.separation).toBeLessThan(MIN_HILL_SEPARATION);
     expect(spacingViolations([], 1)).toEqual([]);
+  });
+});
+
+describe('the gap between whole orbits (step 7b of sprint 15)', () => {
+  const inner = { a: 1, e: 0.1, mass: 1 };
+  const outer = { a: 1.3, e: 0.1, mass: 1 };
+
+  it('measures the outer periapsis beyond the inner apoapsis, in mutual Hill radii', () => {
+    const h = mutualHillRadius(1, 1, 1.3, 1, 1);
+    expect(orbitGap(inner, outer, 1)).toBeCloseTo((1.3 * 0.9 - 1.1) / h, 12);
+    expect(orbitGap({ ...inner, e: 0 }, { ...outer, e: 0 }, 1)).toBeCloseTo(0.3 / h, 12);
+  });
+
+  it('damps both eccentricities by the one factor that leaves the least gap', () => {
+    expect(eccentricityDamping({ ...inner, e: 0 }, { ...outer, e: 0 }, 1)).toBe(1);
+    const f = eccentricityDamping(inner, outer, 1);
+    expect(f).toBeGreaterThan(0);
+    expect(f).toBeLessThan(1);
+    const damped = orbitGap({ ...inner, e: 0.1 * f }, { ...outer, e: 0.1 * f }, 1);
+    expect(damped).toBeCloseTo(MIN_ORBIT_GAP_HILL, 9);
+    // Round orbits too close even so: nothing is left.
+    expect(eccentricityDamping(inner, { ...outer, a: 1.01 }, 1)).toBe(0);
   });
 });

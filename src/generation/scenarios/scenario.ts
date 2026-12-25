@@ -6,6 +6,7 @@
 
 import { registry } from '../../foundation/content/registry';
 import { addAlarm } from '../../model/sim/alarms';
+import { GENERATOR_VERSION } from '../systems/types';
 import { createShip } from '../../model/sim/ship';
 import { addShip, createWorld, type World } from '../../model/sim/world';
 import { createGeneratedWorld } from './generatedScenario';
@@ -26,8 +27,12 @@ export const DEFAULT_IMPACT_LEAD = 3600;
 export type ScenarioParams =
   | { kind: 'sandbox'; epochJd: number }
   | { kind: 'stress'; ships: number; seed: number }
-  /** A generated system (S13-26 in planning/sprint-13.md); `seed` is its text seed (S13-2). */
-  | { kind: 'generated'; seed: string; epochJd: number };
+  /**
+   * A generated system (S13-26 in planning/sprint-13.md); `seed` is its text seed (S13-2), and
+   * `generator` the `GENERATOR_VERSION` that made it (S15-5 in planning/sprint-15.md), so what is
+   * made again from the seed is used only while it still matches.
+   */
+  | { kind: 'generated'; seed: string; epochJd: number; generator: number };
 
 /** The sandbox's parameters. */
 export const SANDBOX_PARAMS: ScenarioParams = Object.freeze({
@@ -42,9 +47,9 @@ export const STRESS_PARAMS: ScenarioParams = Object.freeze({
   seed: 1,
 });
 
-/** A generated system's parameters at the sandbox's epoch (S13-26). */
+/** A generated system's parameters at the sandbox's epoch (S13-26), by today's generator (S15-5). */
 export function generatedParams(seed: string): ScenarioParams {
-  return { kind: 'generated', seed, epochJd: SANDBOX_EPOCH_JD };
+  return { kind: 'generated', seed, epochJd: SANDBOX_EPOCH_JD, generator: GENERATOR_VERSION };
 }
 
 /**

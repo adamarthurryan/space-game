@@ -1,6 +1,6 @@
 /**
  * The conversion: the working system → an ordinary `BodySystem` at `epochJd` (S13-1), with the
- * names (decision 627), orbits, spins and placeholder atmospheres.
+ * names (decision 627), orbits, spins, present-day worlds and atmospheres.
  *
  * - **Orbits.** a, e and i come from the stages (S13-21); the node, periapsis and mean anomaly at
  *   t = 0 are drawn from each body's stream in the `conversion` stream. The disk's plane is the
@@ -10,13 +10,16 @@
  *   usually small. Poles are converted to RA and Dec in ICRF, which `BodyRotation` expects; a
  *   spin whose axis points below the map plane takes the opposite pole and a negative rate, as
  *   the IAU does for retrograde rotators.
+ * - **The star** spins every 10 to 40 days about a pole a few degrees from the disk's (Rayleigh 5°),
+ *   widely after a hot giant's migration (step 7b of sprint 15). The disk stays the reference plane.
  * - **Moons** (S14-22, S14-23). A disk moon's orbit has its planet's equator as reference plane,
  *   and goes round with the planet's spin; other moons' orbits are in the map plane. Moons made in
  *   place and large captured ones are locked to their planet, spinning about their orbit's pole.
  * - **Small captured moons, asteroids and comets** spin every 4 to 20 hours about a random axis
- *   (S14-23). Neither they nor any moon has an atmosphere.
+ *   (S14-23). They have no atmosphere.
  * - **Radii** of moons and small bodies come from their ingredients' densities (S14-21).
- * - **Atmospheres** are placeholders until sprint 15 (S13-24).
+ * - **The present day** (S15-31, S15-32): each planet and moon above the major-body mass carries
+ *   the `world` stage 6 made, and its atmosphere height comes from that world's air.
  *
  * All of a body's draws are made up front, from its own stream, so the lock rule never shifts
  * another draw and no body changes another's.
@@ -31,12 +34,24 @@ import {
   buildBodySystem,
   type BodyInput,
   type BodyRotation,
+  type AtmosphereGas,
   type BodySystem,
+  type WorldFacts,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
 import { isLockedMoon } from './moons';
 import { asteroidName, cometName, moonName, planetName, starName } from './names';
-import { EARTH_RADIUS_KM, GM_EARTH, GM_SUN, radiusOf, smallRadiusKm, totalMass } from './physical';
+import {
+  AIR_TOP,
+  ALBEDO,
+  conditionsOf,
+  EARTH_RADIUS_KM,
+  GM_EARTH,
+  GM_SUN,
+  radiusOf,
+  smallRadiusKm,
+  totalMass,
+} from './physical';
 import { bodyRng, stageRng } from './seed';
 import { smallBodyClass } from './smallBodies';
 import { isLocked } from './tides';
@@ -45,7 +60,6 @@ import {
   type MoonFacts,
   type PlanetFacts,
   type SmallBodyFacts,
-  type WorkingBody,
   type WorkingMoon,
   type WorkingSmallBody,
   type WorkingSystem,
@@ -57,6 +71,16 @@ import {
 export const DAY_HOURS = [8, 40] as const;
 /** A star's rotation period, days: log-uniform. */
 const STAR_DAY_DAYS = [10, 40] as const;
+/**
+ * The star's pole is tilted from the disk's (the map's) by a Rayleigh draw of this scale (step 7b of
+ * sprint 15; the Sun's is 7°)…
+ */
+export const STAR_TILT_SCALE = 5 * DEG;
+/**
+ * …or of this one after a hot giant's migration, capped at 180°: hot Jupiters' stars are often
+ * misaligned, some retrograde (about 8% of them past 90° at this scale).
+ */
+export const HOT_GIANT_STAR_TILT_SCALE = 40 * DEG;
 /** Most tilts are |normal(0, this)|… */
 const TILT_SD = 12 * DEG;
 /** …and this share point anywhere (isotropic), retrograde included. */
@@ -64,16 +88,27 @@ const WILD_TILT_CHANCE = 0.1;
 /** The day of a small captured moon, asteroid or comet, hours: log-uniform (S14-23). */
 export const SMALL_BODY_DAY_HOURS = [4, 20] as const;
 
-/** Atmosphere heights until sprint 15 (S13-24), km. */
+/**
+ * Atmosphere heights (S15-32), km: giants and sub-Neptunes, which have no surface, keep this; a
+ * scale height of hydrogen there is 100 to 700 km.
+ */
 export const GIANT_ATMOSPHERE_KM = 1000;
-export const ROCKY_ATMOSPHERE_KM = 100;
-/** A rocky or icy planet gets an atmosphere above this mass (M⊕)… */
-export const ROCKY_ATMOSPHERE_MIN_MASS = 0.5;
-/** …if it is at least this warm (equilibrium temperature, K). */
-export const WARM_TEMPERATURE = 150;
+/** No solid body's air reaches higher than this, km: a thin air on a small moon would. */
+export const MAX_ATMOSPHERE_KM = GIANT_ATMOSPHERE_KM;
+/** The gas constant, J/(mol K). */
+const GAS_CONSTANT = 8.314;
+/** Molar masses, kg/mol: the main gas stands for the whole air. */
+export const MOLAR_MASS: Readonly<Record<Exclude<AtmosphereGas, 'none'>, number>> = {
+  hydrogen: 0.002016,
+  'carbon-dioxide': 0.04401,
+  nitrogen: 0.028014,
+  methane: 0.016043,
+  water: 0.018015,
+  'rock-vapour': 0.04408,
+};
 
-/** Bond albedo assumed for equilibrium temperatures. */
-export const ALBEDO = 0.3;
+/** Bond albedo assumed for equilibrium temperatures (in `physical.ts`, for thin envelopes too). */
+export { ALBEDO };
 
 // ---- Rules --------------------------------------------------------------------------------------
 
@@ -82,21 +117,19 @@ export function equilibriumTemperature(luminosity: number, a: number): number {
   return (278.6 * ((1 - ALBEDO) * luminosity) ** 0.25) / Math.sqrt(a);
 }
 
-/** Placeholder atmosphere height, km (S13-24). */
-export function atmosphereHeightOf(
-  kind: WorkingBody['kind'],
-  mass: number,
-  temperature: number,
-): number {
-  if (kind === 'gas-giant' || kind === 'ice-giant') return GIANT_ATMOSPHERE_KM;
-  if (
-    (kind === 'rocky' || kind === 'icy') &&
-    mass > ROCKY_ATMOSPHERE_MIN_MASS &&
-    temperature >= WARM_TEMPERATURE
-  ) {
-    return ROCKY_ATMOSPHERE_KM;
-  }
-  return 0;
+/**
+ * A body's atmosphere height, km, from its present-day air (S15-32): the scale height RT/(μg) at
+ * the surface, times ln(P / `AIR_TOP`), the e-foldings down to the top: about 120 km for Earth,
+ * 90 for Mars, 290 for Venus and Titan. Giants and envelopes keep `GIANT_ATMOSPHERE_KM`; an airless
+ * body has none. `mu` in km³/s², `radiusKm` the surface's.
+ */
+export function atmosphereHeightOf(world: WorldFacts, mu: number, radiusKm: number): number {
+  const { main, pressure } = world.atmosphere;
+  if (pressure === undefined) return GIANT_ATMOSPHERE_KM;
+  if (main === 'none' || !(pressure > AIR_TOP)) return 0;
+  const gravity = (mu / radiusKm ** 2) * 1000;
+  const scaleKm = (GAS_CONSTANT * world.temperature) / (MOLAR_MASS[main] * gravity) / 1000;
+  return Math.min(MAX_ATMOSPHERE_KM, scaleKm * Math.log(pressure / AIR_TOP));
 }
 
 /** A unit vector in ecliptic axes as a pole's RA and Dec in ICRF. */
@@ -245,6 +278,11 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
 
   const starRng = bodyRng(conversion, STAR_ID);
   const starDay = logUniform(starRng, STAR_DAY_DAYS) * SECONDS_PER_DAY;
+  const starW0 = range(starRng, 0, TWO_PI);
+  // After the day and w0, so they are what they were before the tilt (step 7b).
+  const tiltScale = ws.migration === 'hot-giant' ? HOT_GIANT_STAR_TILT_SCALE : STAR_TILT_SCALE;
+  const starTilt = Math.min(Math.PI, tiltScale * Math.sqrt(-2 * Math.log(1 - next(starRng))));
+  const starAxis = tiltedAxis({ x: 0, y: 0, z: 1 }, starTilt, range(starRng, 0, TWO_PI));
   const inputs: BodyInput[] = [
     {
       id: STAR_ID,
@@ -254,7 +292,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       mu: muStar,
       radius: star.radius * SUN_RADIUS_KM,
       atmosphereHeight: 0,
-      rotation: rotationAbout({ x: 0, y: 0, z: 1 }, TWO_PI / starDay, range(starRng, 0, TWO_PI)),
+      rotation: rotationAbout(starAxis, TWO_PI / starDay, starW0),
       star: { type: star.type, luminosity: star.luminosity, temperature: star.temperature },
     },
   ];
@@ -264,7 +302,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
   outward.forEach((b, k) => {
     const d = drawConversion(bodyRng(conversion, b.id));
     const mass = totalMass(b.mass);
-    const radius = radiusOf(b.mass);
+    // At the present day: a thin envelope's size depends on its flux and age (S15-17).
+    const radius = radiusOf(b.mass, conditionsOf(b, star));
     const temperature = equilibriumTemperature(star.luminosity, b.a);
     const mu = mass * GM_EARTH;
     const orbit = orbitOf(b, d, muStar + mu);
@@ -278,6 +317,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
           d.w0,
         );
     const planet = planetName(name, k + 1);
+    const world = ws.worlds[b.id];
+    if (!world) throw new Error(`convertSystem: ${b.id} has no present day (stage 6)`);
     inputs.push({
       id: b.id,
       name: planet,
@@ -285,9 +326,11 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       parentId: STAR_ID,
       mu,
       radius: radius * EARTH_RADIUS_KM,
-      atmosphereHeight: atmosphereHeightOf(b.kind, mass, temperature),
+      atmosphereHeight: atmosphereHeightOf(world, mu, radius * EARTH_RADIUS_KM),
       orbit,
       rotation,
+      // buildBodySystem copies its inputs, and summaryOf the facts.
+      world,
     });
     planets.push({
       id: b.id,
@@ -298,6 +341,9 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       a: b.a,
       temperature,
       locked,
+      envelope: b.mass.gas / mass,
+      world,
+      runaway: ws.states[b.id]?.runaway ?? false,
     });
   });
 
@@ -310,6 +356,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       const mu = totalMass(m.mass) * GM_EARTH;
       const radius = smallRadiusKm(m.mass);
       const name = moonName(planet.name, k + 1);
+      // Moons above the major-body mass only (S15-2).
+      const world = ws.worlds[m.id];
       inputs.push({
         id: m.id,
         name,
@@ -317,8 +365,9 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         parentId: planet.id,
         mu,
         radius,
-        atmosphereHeight: 0,
+        atmosphereHeight: world ? atmosphereHeightOf(world, mu, radius) : 0,
         ...moonMotion(m, host.rotation!, d, host.mu + mu),
+        ...(world ? { world } : {}),
       });
       moons.push({
         id: m.id,
@@ -328,6 +377,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         mass: { ...m.mass },
         radius,
         a: (m.a * AU_KM) / host.radius,
+        ...(world ? { world } : {}),
       });
     });
   }
@@ -354,7 +404,16 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         orbit: orbitOf(b, d, muStar + mu),
         rotation: freeSpin(d),
       });
-      smallBodies.push({ ...common, group: b.group, mass: { ...b.mass }, radius, a: b.a, e: b.e });
+      smallBodies.push({
+        ...common,
+        group: b.group,
+        mass: { ...b.mass },
+        radius,
+        a: b.a,
+        e: b.e,
+        melt: b.melt ?? 'none',
+        brokenCore: b.brokenCore ?? false,
+      });
     });
   };
   addAll(

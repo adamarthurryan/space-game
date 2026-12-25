@@ -16,7 +16,7 @@ import {
   DISK_MOON_REACH,
   DISK_MOON_START,
   DISK_MOON_TILT,
-  EMPTY_BAND,
+  INNER_REGION,
   FORWARD_HILL,
   FORWARD_TILT,
   IMPACT_IRON,
@@ -101,7 +101,7 @@ function checkSmallCaptured(p: WorkingBody, moons: WorkingMoon[]) {
     const [low, high] = backward ? BACKWARD_TILT : FORWARD_TILT;
     expect(m.i).toBeGreaterThanOrEqual(low);
     expect(m.i).toBeLessThanOrEqual(high);
-    expect(peri(m)).toBeGreaterThan(EMPTY_BAND[1] * soi * (1 - 1e-9));
+    expect(peri(m)).toBeGreaterThan(INNER_REGION * soi * (1 - 1e-9));
     expect(peri(m)).toBeGreaterThan(CAPTURED_MIN_RADII * radius * (1 - 1e-9));
     expect(apo(m)).toBeLessThan(CAPTURED_MAX_SOI * soi * (1 + 1e-9));
     expect(apo(m)).toBeLessThan((backward ? BACKWARD_HILL : FORWARD_HILL) * hill * (1 + 1e-9));
@@ -160,7 +160,7 @@ describe.each([
         expect(m.e).toBeLessThanOrEqual(ROUND_E);
         expect(m.i).toBeLessThanOrEqual(DISK_MOON_TILT);
         expect(apo(m)).toBeLessThan(DISK_MOON_REACH * radius * (1 + 1e-9));
-        expect(apo(m)).toBeLessThan(EMPTY_BAND[0] * soi * (1 + 1e-9));
+        expect(apo(m)).toBeLessThan(INNER_REGION * soi * (1 + 1e-9));
       }
     }
     expect(Math.max(...counts)).toBeLessThanOrEqual(MAX_DISK_MOONS);
@@ -185,7 +185,7 @@ describe.each([
     for (const m of large) {
       expect(m.a / radius).toBeGreaterThanOrEqual(LARGE_CAPTURE_RADII[0]);
       expect(m.a / radius).toBeLessThanOrEqual(LARGE_CAPTURE_RADII[1]);
-      expect(apo(m)).toBeLessThan(EMPTY_BAND[0] * soi);
+      expect(apo(m)).toBeLessThan(INNER_REGION * soi);
       expect(m.i).toBeGreaterThanOrEqual(BACKWARD_TILT[0]);
       expect(m.i).toBeLessThanOrEqual(BACKWARD_TILT[1]);
       expect(m.plane).toBe('map');

@@ -348,6 +348,12 @@ const PLANET_TINTS: Readonly<Record<PlanetLook['kind'], readonly [number, string
     [95, '#a6dbe0'],
     [150, '#bfe2cf'],
   ],
+  // A sub-Neptune (from sprint 15): the ice giant's colours, greyer (S15-34).
+  'sub-neptune': [
+    [35, '#6f80a8'],
+    [95, '#93a9bd'],
+    [400, '#a9b6c0'],
+  ],
   // Saturn's pale gold when cold, Jupiter's tan, then darker and duller when hot.
   'gas-giant': [
     [70, '#e3cf9b'],
@@ -423,6 +429,7 @@ const CRATERED_EARTH_MASSES = 0.2;
 
 /** A generated planet's generic look (S13-29): its kind, and small airless rocks cratered. */
 export function planetGeneric(look: PlanetLook, body: Body): GenericLook {
+  if (look.kind === 'sub-neptune') return 'ice-giant';
   if (look.kind !== 'rocky') return look.kind;
   const small = body.mu / G < CRATERED_EARTH_MASSES * EARTH_MASS_KG;
   return small && body.atmosphereHeight === 0 ? 'cratered' : 'rocky';

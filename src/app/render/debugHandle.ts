@@ -28,7 +28,7 @@ import { useSaves } from '../store/saves';
 import { indexedDbBackend, type SaveMeta } from '../store/saveDb';
 import type { SaveFile } from '../../gameplay/game/save';
 import { cellTimes } from '../../gameplay/planning/porkchop';
-import { STRESS_PARAMS } from '../../generation/scenarios/scenario';
+import { generatedParams, STRESS_PARAMS } from '../../generation/scenarios/scenario';
 import { mapPerf } from './perfStats';
 import { lambert } from '../../foundation/orbital/lambert';
 import type { Vec3 } from '../../foundation/math/vec3';
@@ -702,6 +702,10 @@ function createProbes() {
     /** Starts the stress scene (S10-17), as New game ▾ → Stress test does, without asking. */
     stress() {
       return useSaves.getState().newGame(STRESS_PARAMS);
+    },
+    /** Starts a generated system from `seed`, with today's generator (S15-5), without asking. */
+    generated(seed: string) {
+      return useSaves.getState().newGame(generatedParams(seed));
     },
     saves: useSaves,
     view: useView,

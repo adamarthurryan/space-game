@@ -20,7 +20,7 @@ import { G } from '../../foundation/math/units';
 import { MAJOR_MASS_THRESHOLD_KG, type BodyId } from '../../model/system/body';
 import { settledTime, withEntries } from './history';
 import { addMoons } from './moons';
-import { EARTH_RADIUS_KM, GM_EARTH, radiusOf, smallRadiusKm, totalMass } from './physical';
+import { coreRadius, EARTH_RADIUS_KM, GM_EARTH, smallRadiusKm, totalMass } from './physical';
 import { purposeRng } from './seed';
 import { addSmallBodies } from './smallBodies';
 import type { Impact, WorkingBody, WorkingSystem } from './types';
@@ -76,7 +76,9 @@ export function deliverWater(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const boost = waterBoost(ws);
   let { history } = ws;
   const bodies = ws.bodies.map((b) => {
-    if (b.kind !== 'rocky' || b.a >= disk.iceLines.water) return b;
+    // A sub-Neptune whose core formed dry counts as rocky here (S15-14).
+    const rocky = b.kind === 'rocky' || (b.kind === 'sub-neptune' && b.mass.water === 0);
+    if (!rocky || b.a >= disk.iceLines.water) return b;
     const own = purposeRng(rng, b.id, 'water');
     const share = Math.min(logUniform(own, ...WATER_SHARE) * boost, MAX_WATER_SHARE);
     const time = settledTime(ws, b) + logUniform(own, ...WATER_DELAY);
@@ -134,13 +136,18 @@ function strike(
   return { ...ws, impacts, history };
 }
 
-/** The solid planets' large impacts. */
+/**
+ * The solid planets' large impacts, sub-Neptunes' cores among them (stage 6 may strip their
+ * envelopes), at the size of their solids.
+ */
 export function strikePlanets(ws: WorkingSystem, rng: Rng): WorkingSystem {
-  const solid = ws.bodies.filter((b) => b.kind === 'rocky' || b.kind === 'icy');
+  const solid = ws.bodies.filter(
+    (b) => b.kind === 'rocky' || b.kind === 'icy' || b.kind === 'sub-neptune',
+  );
   return strike(
     ws,
     rng,
-    solid.map((b) => ({ ...b, radiusKm: radiusOf(b.mass) * EARTH_RADIUS_KM })),
+    solid.map((b) => ({ ...b, radiusKm: coreRadius(b.mass) * EARTH_RADIUS_KM })),
   );
 }
 

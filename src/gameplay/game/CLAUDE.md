@@ -3,7 +3,7 @@
 Player actions and their rules, and the save format. Imports everything below `app/`.
 
 - `actions.ts`: **every** change a player makes goes through here. It checks the rules and then calls `sim/` or `planning/`. The app calls it through `store/useWorld.ts`.
-- `save.ts`: `toSave`, `fromSave`, `SAVE_VERSION`. `fromSave` accepts the scenario kinds in `SCENARIO_KINDS`; add a new kind there. Changing the shape of the saved world means bumping the version; `save.schema.test.ts` compares it with `save.schema.json`.
+- `save.ts`: `toSave`, `fromSave`, `SAVE_VERSION`. `fromSave` accepts the scenario kinds in `SCENARIO_KINDS`; add a new kind there. Changing the shape of the saved world means bumping the version; `save.schema.test.ts` compares it with `save.schema.json`. A generator change doesn't bump it (decision 636): the generated params' `generator` records that. Version 4 (sprint 15) added bodies' `world` and the params' `generator`; other versions are listed greyed with Delete only (`store/saves.ts`' `loadable`).
 - `saveKit.ts` is test support.
 - `*.done.test.ts` are whole-game acceptance tests of the sprints. `stress.perf.ts` (`npm run perf`) holds the performance budgets.
 

@@ -24,6 +24,7 @@ import {
   validateBodySystem,
   type BodyInput,
   type BodySystem,
+  type WorldFacts,
 } from './body';
 
 const J2000 = 2_451_545;
@@ -195,6 +196,18 @@ describe('build', () => {
   });
 });
 
+function earthlikeWorld(): WorldFacts {
+  return {
+    surface: 'continental',
+    temperature: 288,
+    atmosphere: { pressure: 1, main: 'nitrogen', oxygen: true },
+    ice: { polar: true, subsurface: false, global: false },
+    ocean: 'surface',
+    volcanic: true,
+    life: 'oxygen-making',
+  };
+}
+
 describe('validation', () => {
   it('accepts the hand-built system', () => {
     expect(validateBodySystem(build())).toEqual([]);
@@ -254,12 +267,61 @@ describe('validation', () => {
         ),
       /unknown star type O[\s\S]*luminosity must be positive[\s\S]*temperature must be positive/,
     ],
+    [
+      'a world with a bad temperature or pressure',
+      () =>
+        withChanges((l) => {
+          const w = earthlikeWorld();
+          w.temperature = 0;
+          w.atmosphere.pressure = -1;
+          input(l, 'terra').world = w;
+        }),
+      /terra: world temperature must be positive[\s\S]*terra: surface pressure must be ≥ 0/,
+    ],
+    [
+      'a world with an infinite temperature',
+      () =>
+        withChanges(
+          (l) => (input(l, 'terra').world = { ...earthlikeWorld(), temperature: Infinity }),
+        ),
+      /terra: world temperature must be positive and finite/,
+    ],
+    [
+      'an airless world with an atmosphere height',
+      () =>
+        withChanges((l) => {
+          const w = earthlikeWorld();
+          w.atmosphere = { pressure: 0, main: 'none', oxygen: false };
+          input(l, 'terra').world = w; // Terra's atmosphereHeight is 100 km
+        }),
+      /terra: has no air but an atmosphereHeight of 100 km/,
+    ],
   ];
   for (const [name, make, pattern] of cases) {
     it(`rejects ${name}`, () => {
       expect(() => buildBodySystem(J2000, make())).toThrow(pattern);
     });
   }
+
+  it('accepts a world, and keeps it', () => {
+    const list = withChanges((l) => {
+      input(l, 'terra').world = earthlikeWorld();
+      const airless = earthlikeWorld();
+      airless.surface = 'cratered';
+      airless.atmosphere = { pressure: 0, main: 'none', oxygen: false };
+      input(l, 'luna').world = airless;
+      // A giant has no surface pressure.
+      input(l, 'jove').world = {
+        ...earthlikeWorld(),
+        surface: 'gaseous',
+        atmosphere: { main: 'hydrogen', oxygen: false },
+      };
+    });
+    const sys = buildBodySystem(J2000, list);
+    expect(sys.bodies['terra']!.world).toEqual(earthlikeWorld());
+    expect(sys.bodies['jove']!.world?.atmosphere.pressure).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(sys))).toEqual(sys);
+  });
 
   it('accepts star info on the star', () => {
     const list = withChanges(

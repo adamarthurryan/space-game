@@ -3,7 +3,8 @@
  * function of its parameters.
  *
  * The stages run in order, each a pure function of the working system and its own random stream
- * (S13-3, S13-4): 1 (cloud), 2 (disk), 3 (cores), 4 (migration) and 5 (bombardment, sprint 14).
+ * (S13-3, S13-4): 1 (cloud), 2 (disk), 3 (cores), 4 (migration), 5 (bombardment, sprint 14) and
+ * 6 (evolution, sprint 15).
  * Then `convertSystem` makes the `BodySystem`, with names, orbits and spins (`convert.ts`).
  */
 
@@ -13,6 +14,7 @@ import { cloudStage } from './cloud';
 import { convertSystem, type Converted } from './convert';
 import { coresStage } from './cores';
 import { diskStage } from './disk';
+import { evolutionStage } from './evolution/evolve';
 import { migrationStage } from './migration';
 import { normaliseSeed, stageRng, type StageName } from './seed';
 import {
@@ -34,6 +36,7 @@ export const STAGES: readonly (readonly [StageName, Stage])[] = [
   ['cores', coresStage],
   ['migration', migrationStage],
   ['bombardment', bombardmentStage],
+  ['evolution', evolutionStage],
 ];
 
 /** An empty working system for a (normalised) seed. */
@@ -48,6 +51,8 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     removed: [],
     migration: 'none',
     history: {},
+    states: {},
+    worlds: {},
   };
 }
 
@@ -58,8 +63,13 @@ export function runStages(seed: string): WorkingSystem {
   return ws;
 }
 
-/** The summary (S13-1), from the working system after the last stage and its conversion. */
-export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummary {
+/**
+ * The summary (S13-1), from the working system after the last stage and its conversion. Its lists
+ * are copies, so it shares nothing with them; `copy: false` skips that for a caller that only reads
+ * it at once (`systemRows`).
+ */
+export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true): SystemSummary {
+  const copied = <T>(x: T): T => (copy ? structuredClone(x) : x);
   const { star, disk } = ws;
   if (!star || !disk) throw new Error('summaryOf: the star and disk are not made yet');
   const count = (kind: WorkingBody['kind']) => ws.bodies.filter((b) => b.kind === kind).length;
@@ -83,11 +93,21 @@ export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummar
       dwarfPlanets: countClass('dwarf-planet'),
       comets: countClass('comet'),
     },
-    planets: structuredClone(converted.planets),
-    moons: structuredClone(moons),
-    belts: structuredClone(ws.belts),
-    smallBodies: structuredClone(smallBodies),
+    planets: copied(converted.planets),
+    moons: copied(moons),
+    belts: copied(ws.belts),
+    smallBodies: copied(smallBodies),
+    hidden: hiddenOf(ws),
   };
+}
+
+/** Stage 6's results that aren't on a `Body`: life under ice, by body (S15-27). */
+export function hiddenOf(ws: WorkingSystem): SystemSummary['hidden'] {
+  const hidden: SystemSummary['hidden'] = {};
+  for (const [id, values] of Object.entries(ws.states)) {
+    if (values.lifeUnderIce) hidden[id] = { lifeUnderIce: true };
+  }
+  return hidden;
 }
 
 /** S13-1. Throws RangeError for an invalid seed (S13-2) or epoch. */
