@@ -4,9 +4,9 @@ This expands [sprint 13](milestone-2-sprints.md#sprint-13--star-disk-and-planets
 
 **Status:** planned, not started.
 
-**Goal:** a seed becomes a star with believable planets, seen on the map. By the end, **New game ▾ → Generated system…** takes a seed and opens a new system: a red dwarf with a tight chain of planets, or a Sun-like star with giants. A ship can be spawned there and flown with the existing tools. A thousand seeds pass every check.
+**Goal:** a seed becomes a star with believable planets, seen on the map. By the end, **New game ▾ → Generated system…** takes a seed and opens a new system: a red dwarf with a tight chain of planets, or a Sun-like star with giants. A stand-in for the mothership is already in orbit there, and flies with the existing tools. A thousand seeds pass every check.
 
-**Out of scope:** moons, belts and comets, and comparing seeds (sprint 14); the evolution of bodies, and so real atmospheres, oceans and surfaces (15); deposits (16); the mothership (18); double stars.
+**Out of scope:** moons, belts and comets, and comparing seeds (sprint 14); the evolution of bodies, and so real atmospheres, oceans and surfaces (15); deposits (16); the real mothership and its arrival (18); double stars.
 
 ## Settled before the sprint
 
@@ -74,9 +74,9 @@ The type boundaries come out close to where they should (M to K near 3 900 K, K 
 
 | # | Decision |
 | --- | --- |
-| S13-26 | `ScenarioParams` gains `{ kind: 'generated', seed, epochJd }`. It starts with no ships and with the default impact alarm. |
+| S13-26 | `ScenarioParams` gains `{ kind: 'generated', seed, epochJd }`. It starts with one ship, a **stand-in mothership**, and the default impact alarm. The stand-in is an existing preset design in a low circular orbit around a planet: the first rocky one of at least ~ 0.3 Earth masses, else the largest planet. Sprint 18 replaces it with the real mothership and its hyperbolic arrival. |
 | S13-27 | **New game ▾ → Generated system…** opens a small form: a seed field, a dice button and Create. A random seed is drawn in `app/`, where randomness is allowed. The seed is shown in the menu, to copy. |
-| S13-28 | The first view is the whole system from above, centred on the star. The spawn form starts at the first major planet if there is no Earth. |
+| S13-28 | The first view is the stand-in's planet, with the stand-in as the active ship; zooming out shows the system. The spawn form starts at the same planet if there is no Earth. |
 | S13-29 | The star is coloured by its temperature. Planets use the five generic looks, tinted by type and temperature, with a small variation per body. |
 | S13-30 | The body inspector shows a star's type, luminosity, temperature and mass. The history isn't shown until sprint 15. |
 
@@ -133,7 +133,7 @@ Each step ends with the usual checks passing and a commit. Steps 1 to 4 need onl
 2. **Cores.** Stage 3, spacing, masses, radii.
 3. **Migration.** Stage 4, and resolving pairs that end up too close.
 4. **Conversion.** Orbits, spins, names, `BodySystem`, and the thousand-seed test.
-5. **Playing it.** The scenario, the menu form, the first view and the spawn form.
+5. **Playing it.** The scenario, the stand-in mothership, the menu form, the first view and the spawn form.
 6. **Looks.** Star colours, planet tints, the star's inspector, and the smoke check.
 7. **Capture experiment**, half a day at most. In a throwaway test, give a heavy ship a fast hyperbolic approach to a few generated stars, and see whether the existing burns can capture it. Write what was learned into sprint 18's entry in the sprint list. It decides whether that sprint needs more room.
 
@@ -145,21 +145,22 @@ Each step ends with the usual checks passing and a commit. Steps 1 to 4 need onl
 - **A thousand seeds:** each passes `validateBodySystem` and the spacing rule, has 2 to 14 planets, and contains no `NaN`. The test should finish in a few seconds.
 - **The mix, over the same seeds:** star types within 5 points of their targets, 40 to 60% of systems with a gas giant, and every migration event present.
 - **Saves:** a generated world survives a save and a load, and carries on identically.
-- **App:** the form refuses a bad seed with a reason; the map, spawn form, timeline and fleets work in a world with no Earth and no ships.
-- **Smoke:** create a system from a fixed seed, look at a planet, spawn a ship and plan a burn.
+- **The stand-in:** over the same seeds, it always has a planet to orbit, and its orbit clears the planet and stays inside its sphere of influence.
+- **App:** the form refuses a bad seed with a reason; the map, spawn form, timeline and fleets work in a world with no Earth.
+- **Smoke:** create a system from a fixed seed, look at a planet, and plan a burn for the stand-in.
 
 ## Done when
 
 1. The same seed always gives the same system.
 2. A thousand seeds pass validation, spacing and the mix targets.
 3. Several systems can be opened on the map, and look different from one another.
-4. A ship spawned at a generated planet can plan and fly a transfer to another.
+4. The stand-in can plan and fly a transfer from its planet to another.
 5. `npm test`, `npm run lint`, `npm run build`, `npm run format:check` and `npm run smoke` pass.
 6. `docs/architecture.md`, the `CLAUDE.md` files and the decision log are up to date.
 
 ## Risks
 
-- **Hidden assumptions about the Earth and the Sun.** The known ones are the default view and the spawn form. A world with no ships has never been tried, so step 5 starts by opening one and seeing what breaks.
+- **Hidden assumptions about the Earth and the Sun.** The known ones are the default view and the spawn form, so step 5 starts by opening a system without an Earth and seeing what breaks.
 - **Tuning can swallow the sprint.** Only the targets in the tests must be met here. Taste waits for sprint 14's browser, where many systems can be seen at once.
 - **Tight systems around red dwarfs.** Planets there have years of a few days and small spheres of influence. The planning tools were tested on the real solar system, so "done when" 4 should include one such system.
 - **The same seed on another machine.** Browsers may differ in the last digits of functions such as `Math.pow`. Saves hold the whole system, so they are safe; a shared seed could differ very slightly. Accepted for now.

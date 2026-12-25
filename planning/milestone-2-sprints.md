@@ -53,7 +53,7 @@ The sandbox and the real solar system stay as they are, for testing.
 - `generation/systems/`: the pipeline of stages, with private working bodies, one random sub-stream per stage, and a history log per body from the first stage.
 - Stages 1 to 4: cloud collapse (star mass, luminosity, element mix, early radioactive heat), disk (temperature and ice lines, scaled with the star), planet cores by recipe, and migration as an event.
 - Orbits that stay plausible (spacing by Hill radius), and radii, spins and atmosphere heights derived from mass and make-up.
-- Conversion to the `system/` model, and a `generated` scenario: **New game ▾ → Generated system**, with a seed field. It has no ships yet.
+- Conversion to the `system/` model, and a `generated` scenario: **New game ▾ → Generated system**, with a seed field. A stand-in mothership, one of the existing designs, starts in orbit around a planet.
 - Looks for generated bodies, by type, from the generic surfaces of sprint 8b.
 
 **Done when:** the same seed always gives the same system; a thousand seeds all pass the model's validation and the spacing check; and several can be opened on the map.
@@ -114,7 +114,7 @@ The sandbox and the real solar system stay as they are, for testing.
 **Goal:** the run begins: coming in fast, with little fuel.
 
 - **Structural mass replaces the backbone** (decision 605). It comes first, because it sets the mothership's Δv, and so which arrivals can be captured.
-- The mothership as a ship design, and a random hyperbolic arrival, kept only if a capture is possible with a margin (decision 610).
+- The mothership as a ship design, replacing sprint 13's stand-in, and a random hyperbolic arrival, kept only if a capture is possible with a margin (decision 610).
 - Planning from an open orbit: extend the tools that assume a closed one, and add a **capture tool** if they aren't enough. Long burns are the known weak point (decision 502).
 - Leaving the system, or hitting something, ends the run. The player then starts a **new system** (decision 622).
 - The start view: on the mothership (open question 12).
