@@ -1,0 +1,389 @@
+/**
+ * Stage 4, migration: at most one event in the system's early history (S13-19), then the pairs
+ * left too close are resolved (S13-20). A rule with odds, not a simulation (decision 592).
+ *
+ * The events:
+ * - `none`: the planets stay where they formed.
+ * - `compact-chain`: the planets inside the first giant (gas or ice) that formed within
+ *   `CHAIN_REACH` times the water line drift inward
+ *   and lock into a chain, each at the tightest of a few period ratios that the spacing rule
+ *   allows. Commoner round M dwarfs.
+ * - `hot-giant`: the innermost gas giant settles close to the star, and the planets it passes
+ *   are thrown out or swallowed.
+ * - `grand-tack`: the innermost gas giant moves in and out again, and thins the planets near its
+ *   path.
+ *
+ * After a giant has moved, the survivors' orbits are stirred (S13-21; the baseline e and i come
+ * from stage 3). Whether a body is thrown out or swallowed follows the Safronov number of the
+ * larger body: Θ = v_esc² / 2v_orb² = (M / M*) (a / R); above 1 it ejects, below it collides,
+ * and a collision adds the smaller's ingredients to the larger's.
+ *
+ * Every system keeps at least `MIN_PLANETS`: an event that would leave fewer is not chosen, the
+ * thinning spares the heaviest, and a pair too close in a system of two is pushed apart instead.
+ */
+
+import { range, type Rng } from '../../foundation/math/rng';
+import { AU_KM, DEG } from '../../foundation/math/units';
+import type { BodyId } from '../../model/system/body';
+import { EARTH_RADIUS_KM, radiusOf } from './physical';
+import { bodyRng } from './seed';
+import { EARTH_MASSES_PER_SUN, minOuterDistance, spacingViolations } from './spacing';
+import type {
+  DiskFacts,
+  HistoryEntry,
+  MigrationKind,
+  StarType,
+  WorkingBody,
+  WorkingSystem,
+} from './types';
+
+// ---- Tunable draws ----------------------------------------------------------------------------
+
+/**
+ * The odds of each event (the rest is `none`), by whether the system has a gas giant. Only a
+ * system with one can have a giant event, so it gets about twice the overall 10% of each; the
+ * overall mix comes out near 60 / 20 / 10 / 10 (S13-19).
+ */
+export const MIGRATION_ODDS: Readonly<
+  Record<'withGiant' | 'withoutGiant', Readonly<Partial<Record<MigrationKind, number>>>>
+> = {
+  withGiant: { 'compact-chain': 0.06, 'hot-giant': 0.22, 'grand-tack': 0.22 },
+  withoutGiant: { 'compact-chain': 0.3 },
+};
+/** Chains are this much commoner round M dwarfs (S13-19). */
+export const M_DWARF_CHAIN_BOOST = 1.5;
+
+/** The fewest planets a system keeps (sprint 13 aims at 2 to 14). */
+export const MIN_PLANETS = 2;
+
+/** A chain's innermost planet stops this many times the disk's inner edge out. */
+const CHAIN_START = [1.1, 1.8] as const;
+/** Period ratios of a chain, tightest first; a planet takes the first the spacing rule allows. */
+const CHAIN_RESONANCES = [5 / 4, 4 / 3, 3 / 2, 5 / 3, 2] as const;
+/** Chance that a planet skips the tightest allowed ratio for the next. */
+const CHAIN_SKIP = 0.3;
+/** Only planets that formed within this many times the water line join a chain. */
+const CHAIN_REACH = 3;
+
+/** A hot giant settles between these distances, AU, and never inside the disk's inner edge. */
+const HOT_GIANT_A = [0.03, 0.1] as const;
+/** A hot giant's eccentricity is damped by the star's tides to this share. */
+const HOT_GIANT_DAMPING = 0.2;
+
+/** A tacking giant turns round at this share of where it formed… */
+const TACK_TURN = [0.25, 0.45] as const;
+/** …and ends at this share of it. */
+const TACK_FINAL = [0.8, 1.3] as const;
+/** Planets between this share of the turning point and the giant's start are near its path… */
+const TACK_PATH_INNER = 0.7;
+/** …and each is lost with this chance. */
+const TACK_THIN_CHANCE = 0.6;
+
+/** Rayleigh scales of the kick to e and i after a giant has moved (S13-21). */
+const STIR_E = 0.06;
+const STIR_I = 3 * DEG;
+/** Eccentricities stay below this. */
+const MAX_E = 0.25;
+
+// ---- Draws ------------------------------------------------------------------------------------
+
+const logUniform = (rng: Rng, lo: number, hi: number) =>
+  Math.exp(range(rng, Math.log(lo), Math.log(hi)));
+const rayleigh = (rng: Rng, scale: number) =>
+  scale * Math.sqrt(-2 * Math.log(1 - range(rng, 0, 1)));
+
+/** The stage's own draws, all made up front, whatever the event. */
+export interface MigrationDraws {
+  /** Picks the event. */
+  u: number;
+  chainStart: number;
+  hotA: number;
+  tackTurn: number;
+  tackFinal: number;
+}
+
+export function drawMigration(rng: Rng): MigrationDraws {
+  return {
+    u: range(rng, 0, 1),
+    chainStart: range(rng, ...CHAIN_START),
+    hotA: logUniform(rng, ...HOT_GIANT_A),
+    tackTurn: range(rng, ...TACK_TURN),
+    tackFinal: range(rng, ...TACK_FINAL),
+  };
+}
+
+/** One body's draws, from its own stream (S13-3), all made up front. */
+export interface BodyMigrationDraws {
+  chainSkip: number;
+  thin: number;
+  eKick: number;
+  iKick: number;
+}
+
+export function drawBodyMigration(rng: Rng): BodyMigrationDraws {
+  return {
+    chainSkip: range(rng, 0, 1),
+    thin: range(rng, 0, 1),
+    eKick: rayleigh(rng, STIR_E),
+    iKick: rayleigh(rng, STIR_I),
+  };
+}
+
+// ---- The rules --------------------------------------------------------------------------------
+
+const totalOf = (b: WorkingBody) =>
+  b.mass.iron + b.mass.rock + b.mass.water + b.mass.ices + b.mass.gas;
+const byDistance = (bodies: readonly WorkingBody[]) => [...bodies].sort((p, q) => p.a - q.a);
+
+/** The Safronov number of `body` at `a` AU round a star of `starMass` M☉. */
+export function safronov(body: WorkingBody, a: number, starMass: number): number {
+  const radiusAu = (radiusOf(body.mass) * EARTH_RADIUS_KM) / AU_KM;
+  return (totalOf(body) / (starMass * EARTH_MASSES_PER_SUN)) * (a / radiusAu);
+}
+
+/** Whether `larger` throws out (true) or swallows (false) a body it meets at `a`. */
+export function ejects(larger: WorkingBody, a: number, starMass: number): boolean {
+  return safronov(larger, a, starMass) > 1;
+}
+
+/** The index of the innermost gas giant in a list sorted by distance; −1 if there is none. */
+function innermostGiant(sorted: readonly WorkingBody[]): number {
+  return sorted.findIndex((b) => b.kind === 'gas-giant');
+}
+
+/**
+ * The planets that would join a compact chain: from the innermost, up to the first giant, that
+ * formed within `CHAIN_REACH` times the water line. `sorted` is by distance.
+ */
+function chainOf(sorted: readonly WorkingBody[], disk: DiskFacts): WorkingBody[] {
+  const out: WorkingBody[] = [];
+  for (const b of sorted) {
+    if (b.kind === 'gas-giant' || b.kind === 'ice-giant') break;
+    if (b.formedAt > CHAIN_REACH * disk.iceLines.water) break;
+    out.push(b);
+  }
+  return out;
+}
+
+/** Whether `kind` can happen in this system (without leaving fewer than `MIN_PLANETS`). */
+export function migrationPossible(
+  bodies: readonly WorkingBody[],
+  disk: DiskFacts,
+  kind: MigrationKind,
+): boolean {
+  const sorted = byDistance(bodies);
+  const g = innermostGiant(sorted);
+  switch (kind) {
+    case 'none':
+      return true;
+    case 'compact-chain':
+      return chainOf(sorted, disk).length >= 2;
+    case 'hot-giant':
+      // It clears everything inside it, so something must lie beyond it.
+      return g >= 0 && g < sorted.length - 1;
+    case 'grand-tack':
+      return g >= 1;
+  }
+}
+
+/**
+ * The event for a system, from the stage's draw `u`: by the odds, falling back to `none` when
+ * the event can't happen there.
+ */
+export function chooseMigration(
+  type: StarType,
+  disk: DiskFacts,
+  bodies: readonly WorkingBody[],
+  u: number,
+): MigrationKind {
+  const hasGiant = bodies.some((b) => b.kind === 'gas-giant');
+  const odds = MIGRATION_ODDS[hasGiant ? 'withGiant' : 'withoutGiant'];
+  const order: MigrationKind[] = ['compact-chain', 'hot-giant', 'grand-tack'];
+  let acc = 0;
+  for (const kind of order) {
+    let p = odds[kind] ?? 0;
+    if (kind === 'compact-chain' && type === 'M') p *= M_DWARF_CHAIN_BOOST;
+    acc += p;
+    if (u < acc) return migrationPossible(bodies, disk, kind) ? kind : 'none';
+  }
+  return 'none';
+}
+
+/** A mutable copy of the working system's bodies and history, for one stage's edits. */
+interface Edit {
+  bodies: WorkingBody[];
+  removed: WorkingBody[];
+  history: Record<BodyId, HistoryEntry[]>;
+}
+
+function log(edit: Edit, id: BodyId, entry: HistoryEntry): void {
+  edit.history[id] = [...(edit.history[id] ?? []), entry];
+}
+
+const entry = (time: number, event: string, data?: HistoryEntry['data']): HistoryEntry =>
+  data ? { stage: 'migration', time, event, data } : { stage: 'migration', time, event };
+
+/** `smaller` leaves: thrown out or swallowed by `larger`, whose ingredients gain its mass. */
+function lose(
+  edit: Edit,
+  smaller: WorkingBody,
+  larger: WorkingBody,
+  time: number,
+  starMass: number,
+) {
+  const ejected = ejects(larger, smaller.a, starMass);
+  edit.bodies = edit.bodies.filter((b) => b !== smaller);
+  edit.removed.push(smaller);
+  log(edit, smaller.id, entry(time, ejected ? 'ejected' : 'collided', { by: larger.id }));
+  if (!ejected) {
+    for (const k of Object.keys(larger.mass) as (keyof WorkingBody['mass'])[]) {
+      larger.mass[k] += smaller.mass[k];
+    }
+    log(edit, larger.id, entry(time, 'absorbed', { body: smaller.id, mass: totalOf(smaller) }));
+  }
+}
+
+function move(edit: Edit, body: WorkingBody, to: number, time: number, event = 'migrated') {
+  log(edit, body.id, entry(time, event, { from: body.a, to }));
+  body.a = to;
+}
+
+/** Stirs the orbits of all bodies but `except`, after a giant has moved (S13-21). */
+function stir(
+  edit: Edit,
+  draws: (id: BodyId) => BodyMigrationDraws,
+  except: WorkingBody,
+  time: number,
+) {
+  for (const b of edit.bodies) {
+    if (b === except) continue;
+    const d = draws(b.id);
+    b.e = Math.min(MAX_E, Math.hypot(b.e, d.eKick));
+    b.i = Math.hypot(b.i, d.iKick);
+    log(edit, b.id, entry(time, 'stirred', { e: b.e, i: b.i }));
+  }
+}
+
+/**
+ * Applies `kind` to the system, without resolving the pairs. `rng` is the stage's stream; the
+ * bodies' draws come from streams forked from it.
+ */
+export function applyMigration(
+  ws: WorkingSystem,
+  kind: MigrationKind,
+  d: MigrationDraws,
+  rng: Rng,
+): WorkingSystem {
+  const { star, disk } = ws;
+  if (!star || !disk) throw new Error('applyMigration: the star and disk are not made yet');
+  if (!migrationPossible(ws.bodies, disk, kind)) {
+    throw new Error(`applyMigration: '${kind}' can't happen in this system`);
+  }
+  const edit: Edit = {
+    bodies: byDistance(ws.bodies).map((b) => ({ ...b, mass: { ...b.mass } })),
+    removed: ws.removed.map((b) => ({ ...b, mass: { ...b.mass } })),
+    history: { ...ws.history },
+  };
+  const draws = (id: BodyId) => drawBodyMigration(bodyRng(rng, id));
+  const time = disk.lifetime;
+  const g = innermostGiant(edit.bodies);
+  const giant = g >= 0 ? edit.bodies[g]! : undefined;
+
+  if (kind === 'compact-chain') {
+    const chain = chainOf(edit.bodies, disk);
+    let prev: WorkingBody | undefined;
+    for (const b of chain) {
+      let target = disk.innerEdge * d.chainStart;
+      if (prev) {
+        const need = minOuterDistance({ a: prev.a, mass: totalOf(prev) }, totalOf(b), star.mass);
+        const allowed = CHAIN_RESONANCES.map((p) => prev!.a * p ** (2 / 3)).filter((x) => x > need);
+        const skip = draws(b.id).chainSkip < CHAIN_SKIP ? 1 : 0;
+        target = allowed[Math.min(skip, allowed.length - 1)] ?? need * (1 + 1e-9);
+      }
+      // A chain only drifts inward.
+      if (target < b.a) move(edit, b, target, time);
+      prev = b;
+    }
+  } else if (kind === 'hot-giant' && giant) {
+    for (const b of edit.bodies.slice(0, g)) lose(edit, b, giant, time, star.mass);
+    const to = Math.min(Math.max(d.hotA, disk.innerEdge), 0.5 * giant.a);
+    move(edit, giant, to, time);
+    giant.e *= HOT_GIANT_DAMPING;
+    stir(edit, draws, giant, time);
+  } else if (kind === 'grand-tack' && giant) {
+    const turn = giant.formedAt * d.tackTurn;
+    const near = edit.bodies.filter(
+      (b) => b !== giant && b.a >= TACK_PATH_INNER * turn && b.a < giant.a,
+    );
+    let lost = near.filter((b) => draws(b.id).thin < TACK_THIN_CHANCE);
+    // Spare the heaviest until enough planets remain.
+    const spare = edit.bodies.length - lost.length - MIN_PLANETS;
+    if (spare < 0) {
+      const heaviestFirst = [...lost].sort((p, q) => totalOf(q) - totalOf(p));
+      const kept = new Set(heaviestFirst.slice(0, -spare));
+      lost = lost.filter((b) => !kept.has(b));
+    }
+    for (const b of lost) lose(edit, b, giant, time, star.mass);
+    log(edit, giant.id, entry(time, 'tacked', { turn }));
+    move(edit, giant, giant.formedAt * d.tackFinal, time);
+    stir(edit, draws, giant, time);
+  }
+
+  return {
+    ...ws,
+    bodies: byDistance(edit.bodies),
+    removed: edit.removed,
+    history: edit.history,
+    migration: kind,
+    ...(giant && (kind === 'hot-giant' || kind === 'grand-tack')
+      ? { migrationGiant: giant.id }
+      : {}),
+  };
+}
+
+/**
+ * Resolves every pair closer than the spacing rule (S13-20), the closest first: the smaller is
+ * thrown out or swallowed by the larger. In a system of `MIN_PLANETS`, the outer one is pushed
+ * out to the nearest spaced orbit instead ('scattered'). Never retries with another seed.
+ */
+export function resolvePairs(ws: WorkingSystem): WorkingSystem {
+  const { star, disk } = ws;
+  if (!star || !disk) throw new Error('resolvePairs: the star and disk are not made yet');
+  const edit: Edit = {
+    bodies: byDistance(ws.bodies).map((b) => ({ ...b, mass: { ...b.mass } })),
+    removed: [...ws.removed],
+    history: { ...ws.history },
+  };
+  // Each round removes or moves a body out of reach, so this ends; the bound is a guard.
+  for (let round = 0; round <= 2 * ws.bodies.length; round++) {
+    const spaced = edit.bodies.map((b) => ({ a: b.a, mass: totalOf(b) }));
+    const worst = spacingViolations(spaced, star.mass).sort(
+      (p, q) => p.separation - q.separation,
+    )[0];
+    if (!worst) break;
+    const inner = edit.bodies[worst.inner]!;
+    const outer = edit.bodies[worst.outer]!;
+    const time = Math.max(disk.lifetime, inner.formedTime, outer.formedTime);
+    if (edit.bodies.length <= MIN_PLANETS) {
+      const to = minOuterDistance({ a: inner.a, mass: totalOf(inner) }, totalOf(outer), star.mass);
+      if (Number.isFinite(to)) {
+        move(edit, outer, to * (1 + 1e-9), time, 'scattered');
+        continue;
+      }
+    }
+    const [smaller, larger] = totalOf(inner) < totalOf(outer) ? [inner, outer] : [outer, inner];
+    lose(edit, smaller, larger, time, star.mass);
+  }
+  return { ...ws, bodies: edit.bodies, removed: edit.removed, history: edit.history };
+}
+
+/** Stage 4. Needs `star`, `disk` and the cores. */
+export function migrationStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
+  const { star, disk } = ws;
+  if (!star || !disk) {
+    throw new Error('migrationStage: the star and disk are not made yet (stages 1, 2)');
+  }
+  const d = drawMigration(rng);
+  const kind = chooseMigration(star.type, disk, ws.bodies, d.u);
+  return resolvePairs(applyMigration(ws, kind, d, rng));
+}

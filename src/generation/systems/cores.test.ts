@@ -135,7 +135,7 @@ describe('stage 3, the cores (S13-16 to S13-18)', () => {
         if (b.kind === 'gas-giant') expect(events).toContain('became-gas-giant');
         if (b.kind === 'ice-giant') expect(events).toContain('became-ice-giant');
         for (const h of ws.history[b.id]!) {
-          expect(h.stage).toBe('cores');
+          expect(['cores', 'migration']).toContain(h.stage);
           expect(JSON.parse(JSON.stringify(h))).toEqual(h);
         }
       }

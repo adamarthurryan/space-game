@@ -3,7 +3,7 @@
  * function of its parameters.
  *
  * The stages run in order, each a pure function of the working system and its own random stream
- * (S13-3, S13-4). Built so far: 1 (cloud), 2 (disk) and 3 (cores). Migration slots into `STAGES`;
+ * (S13-3, S13-4). Built so far: 1 (cloud), 2 (disk), 3 (cores) and 4 (migration). The
  * conversion to a `BodySystem` (with names, orbits and spins) replaces `toBodySystem`.
  */
 
@@ -12,6 +12,7 @@ import { buildBodySystem, type BodyInput, type BodySystem } from '../../model/sy
 import { cloudStage } from './cloud';
 import { coresStage } from './cores';
 import { diskStage, SUN_RADIUS_KM } from './disk';
+import { migrationStage } from './migration';
 import { normaliseSeed, stageRng, type StageName } from './seed';
 import {
   STAR_ID,
@@ -32,6 +33,7 @@ export const STAGES: readonly (readonly [StageName, Stage])[] = [
   ['cloud', cloudStage],
   ['disk', diskStage],
   ['cores', coresStage],
+  ['migration', migrationStage],
 ];
 
 /** An empty working system for a (normalised) seed. */
@@ -55,6 +57,7 @@ export function summaryOf(ws: WorkingSystem): SystemSummary {
     star: { ...star },
     disk: { ...disk, iceLines: { ...disk.iceLines } },
     migration: ws.migration,
+    ...(ws.migrationGiant !== undefined ? { migrationGiant: ws.migrationGiant } : {}),
     counts: {
       planets: ws.bodies.length,
       gasGiants: count('gas-giant'),

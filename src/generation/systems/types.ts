@@ -84,8 +84,10 @@ export interface SystemSummary {
   seed: string;
   star: StarFacts;
   disk: DiskFacts;
-  /** 'none' until stage 4 is built. */
+  /** The migration event, at most one (S13-19). */
   migration: MigrationKind;
+  /** The giant that moved, for 'hot-giant' and 'grand-tack'. */
+  migrationGiant?: BodyId;
   counts: { planets: number; gasGiants: number; iceGiants: number; removed: number };
 }
 
@@ -121,6 +123,8 @@ export interface WorkingSystem {
   /** Removed bodies are kept here with their history. */
   removed: WorkingBody[];
   migration: MigrationKind;
+  /** The giant that moved, for 'hot-giant' and 'grand-tack'. */
+  migrationGiant?: BodyId;
   history: Record<BodyId, HistoryEntry[]>;
 }
 
