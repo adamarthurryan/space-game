@@ -88,6 +88,21 @@ describe('the small bodies’ pass (S15-30)', () => {
     }
   });
 
+  it('never melts a comet, however large and early: comets form late and far out', () => {
+    for (const radiusKm of [5, 30, 200, 600]) {
+      const { body: out, entries } = evolveSmallBody(
+        body(radiusKm, 1e4, 'comet'),
+        { earlyHeat: 5, age: 4.6e9 },
+        createRng(`comet${radiusKm}`),
+      );
+      expect([out.melt, out.brokenCore, entries]).toEqual(['none', false, []]);
+    }
+    // A stray of the same size and date does melt.
+    expect(evolveSmallBody(body(200, 1e4, 'stray'), SUN_HEAT, createRng('s')).body.melt).toBe(
+      'full',
+    );
+  });
+
   it('logs nothing for a body that never melted, and has a line for each event', () => {
     const { body: out, entries } = evolveSmallBody(body(5, 1e7), SUN_HEAT, createRng('x'));
     expect(entries).toEqual([]);

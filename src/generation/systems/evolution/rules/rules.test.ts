@@ -6,7 +6,7 @@ import type { Rule } from '../rule';
 import { startingValues, type BodyFixed, type BodyStateValues, type StepContext } from '../state';
 import { DISK, evolveMade, fixedOf, rockyWater, SUN, type Made } from '../testBodies';
 import { RULES } from '.';
-import { HOT_WATER_CRATER_KM, IMPACT_RULES } from './impacts';
+import { HOT_WATER_CRATER_KM, IMPACT_RULES, startsHotWater } from './impacts';
 import { INTERIOR_RULES, LAVA_PLAINS_CHANCE, PLATES_HEAT } from './interior';
 import {
   LIFE_RULES,
@@ -16,6 +16,8 @@ import {
   UNDER_ICE_YEARS,
 } from './life';
 import { OXIDISING_CHANCE, OXIDISING_WET_YEARS, WATER_RULES } from './water';
+import { DEG } from '../../../../foundation/math/units';
+import { GROUND_ICE_CHANCE, ICE_RULES, POLAR_ICE_CHANCE, POLAR_ICE_TEMPERATURE } from './ice';
 
 const rule = (id: string): Rule => RULES.find((r) => r.id === id)!;
 
@@ -41,8 +43,14 @@ function holds(r: Rule, made: Made, s: Partial<BodyStateValues>, c = at(2e9)): b
 const wet: Partial<BodyStateValues> = { waterState: 'liquid', heat: 3, wetYears: 5e8 };
 
 describe('the rule tables (S15-11)', () => {
-  it('have unique ids, each with a line, in the order impacts, interior, life, water', () => {
-    expect(RULES).toEqual([...IMPACT_RULES, ...INTERIOR_RULES, ...LIFE_RULES, ...WATER_RULES]);
+  it('have unique ids, each with a line, in the order impacts, interior, life, water, ice', () => {
+    expect(RULES).toEqual([
+      ...IMPACT_RULES,
+      ...INTERIOR_RULES,
+      ...LIFE_RULES,
+      ...WATER_RULES,
+      ...ICE_RULES,
+    ]);
     expect(new Set(RULES.map((r) => r.id)).size).toBe(RULES.length);
     for (const r of RULES) expect(r.log.length).toBeGreaterThan(10);
   });
@@ -226,10 +234,12 @@ describe('large impacts (S15-28)', () => {
     const { values, entries } = evolveMade({ ...EARTH, impacts }, { rules: IMPACT_RULES });
     const hits = entries.filter((e) => e.event === 'large-impact');
     expect(hits.map((e) => e.time)).toEqual(impacts.map((i) => i.time));
+    // Without plate tectonics (no rules but these) its seas boil away before the last one.
+    expect(values.water).toBe(0);
     expect(hits.map((e) => e.data)).toEqual([
       { craterKm: 150, hotWater: 1 },
       { craterKm: 60 },
-      { craterKm: 400, hotWater: 1 },
+      { craterKm: 400 },
     ]);
     expect(hits.map((e) => e.changes)).toEqual([1, 2, 3].map((n) => ({ impactsApplied: n })));
     expect(values.impactsApplied).toBe(3);
@@ -246,6 +256,47 @@ describe('large impacts (S15-28)', () => {
     expect(holds(rule('large-impact'), dry, { impactsApplied: 1 }, at(6e8))).toBe(false);
   });
 
+  it('start no hot water once the water is gone, though the mantle still holds some', () => {
+    const [values, f] = stateOf(EARTH);
+    expect(f.ingredients.water).toBeGreaterThan(0);
+    expect(startsHotWater(values, f, 300)).toBe(true);
+    const lost = { ...values, water: 0, waterState: 'none' as const, driedAt: 2.8e8 };
+    expect(startsHotWater(lost, f, 300)).toBe(false);
+    // An ocean under ice counts, as does ice at the surface.
+    const [europa, fe] = stateOf(EUROPA, { waterState: 'ice' });
+    expect(startsHotWater(europa, fe, 150)).toBe(true);
+    expect(startsHotWater({ ...europa, water: 0, subsurfaceOcean: true }, fe, 150)).toBe(true);
+    // A body that lost its water before its impacts logs none at them.
+    const impacts = [{ time: 2e9, craterKm: 300 }];
+    const { entries } = evolveMade(
+      { ...EARTH, impacts },
+      { rules: IMPACT_RULES, start: { water: 0, waterState: 'none' } },
+    );
+    expect(entries.find((e) => e.event === 'large-impact')!.data).toEqual({ craterKm: 300 });
+  });
+
+  it('decide hot water by the body at the impact’s date, and are logged in time order', () => {
+    // Without plate tectonics an Earth's seas boil: find the step they do.
+    const dry = evolveMade(EARTH, { rules: IMPACT_RULES });
+    const boiled = dry.entries.find(
+      (e) => e.event === 'runaway-greenhouse' || e.event === 'water-boiled',
+    )!;
+    const k = dry.contexts.findIndex((c) => c.time === boiled.time);
+    const before = dry.contexts[k - 1]!.time;
+    // Dated inside that step, before the seas boiled: hot water, and logged before the boiling.
+    const early = [{ time: before + 1e6, craterKm: 300 }];
+    const a = evolveMade({ ...EARTH, impacts: early }, { rules: IMPACT_RULES });
+    const hit = a.entries.findIndex((e) => e.event === 'large-impact');
+    expect(a.entries[hit]!.data).toEqual({ craterKm: 300, hotWater: 1 });
+    expect(hit).toBeLessThan(a.entries.findIndex((e) => e.event === boiled.event));
+    const times = a.entries.map((e) => e.time);
+    expect(times).toEqual([...times].sort((p, q) => p - q));
+    // Dated in the next step, after it: steam is no sea, so none.
+    const late = [{ time: boiled.time + 1e6, craterKm: 300 }];
+    const b = evolveMade({ ...EARTH, impacts: late }, { rules: IMPACT_RULES });
+    expect(b.entries.find((e) => e.event === 'large-impact')!.data).toEqual({ craterKm: 300 });
+  });
+
   it('melt a small enough body through, but not a large one', () => {
     const impacts = [{ time: 5e8, craterKm: 200 }];
     const small: Made = { mass: 1e-4, radius: 300 / 6371, a: 5, water: 0.3, role: 'moon', impacts };
@@ -254,6 +305,62 @@ describe('large impacts (S15-28)', () => {
     expect(s.values).toMatchObject({ melt: 'full', meltTime: 5e8 });
     const big = evolveMade({ ...small, radius: 2500 / 6371 }, { rules: IMPACT_RULES });
     expect(big.values.melt).toBe(big.start.melt);
+  });
+});
+
+describe('ice at the present day (S15-31)', () => {
+  const MOON: Made = { mass: 0.0123, radius: 0.273, a: 1, role: 'moon' };
+  const MARS: Made = { mass: 0.107, radius: 0.532, a: 1.52, water: rockyWater(0.2, 0.107) };
+  const today = at(SUN.age);
+  const cold = { surfaceTemperature: 220 };
+
+  it('rolls polar ice once, at the star’s age, on an airless rocky body with a small tilt', () => {
+    const polar = rule('polar-ice');
+    expect(holds(polar, MOON, cold, today)).toBe(true);
+    expect(holds(polar, MOON, cold, at(2e9))).toBe(false);
+    expect(holds(polar, MOON, { ...cold, airless: false }, today)).toBe(false);
+    expect(holds(polar, MOON, { surfaceTemperature: POLAR_ICE_TEMPERATURE + 1 }, today)).toBe(
+      false,
+    );
+    expect(holds(polar, EUROPA, cold, today)).toBe(false);
+    const [, f] = stateOf(MOON);
+    expect(polar.applies!({ ...f, tilt: 30 * DEG })).toBe(false);
+  });
+
+  it('rolls ice under the soil once, at the star’s age, on a once-wet now-cold rocky body', () => {
+    const ground = rule('ground-ice');
+    const dry = { surfaceTemperature: 210, waterState: 'ice' as const, wetYears: 3e8 };
+    expect(holds(ground, MARS, dry, today)).toBe(true);
+    expect(holds(ground, MARS, dry, at(2e9))).toBe(false);
+    expect(holds(ground, MARS, { ...dry, wetYears: 0 }, today)).toBe(false);
+    expect(holds(ground, MARS, { ...dry, surfaceTemperature: 290 }, today)).toBe(false);
+    expect(holds(ground, MARS, { ...dry, runaway: true }, today)).toBe(false);
+  });
+
+  it('fire at about their odds, and are logged with what they set', () => {
+    let polar = 0;
+    let ground = 0;
+    const n = 400;
+    for (let k = 0; k < n; k++) {
+      const moon = evolveMade(MOON, { rules: ICE_RULES, seed: `ice${k}` });
+      const mars = evolveMade(MARS, {
+        rules: ICE_RULES,
+        seed: `ice${k}`,
+        start: { wetYears: 3e8 },
+      });
+      if (moon.values.polarIce) {
+        polar++;
+        expect(moon.entries.find((e) => e.event === 'polar-ice')!.changes).toEqual({
+          polarIce: true,
+        });
+      }
+      if (mars.values.groundIce) ground++;
+      expect(moon.events.filter((e) => e === 'polar-ice').length).toBeLessThanOrEqual(1);
+    }
+    expect(polar / n).toBeGreaterThan(POLAR_ICE_CHANCE - 0.08);
+    expect(polar / n).toBeLessThan(POLAR_ICE_CHANCE + 0.08);
+    expect(ground / n).toBeGreaterThan(GROUND_ICE_CHANCE - 0.08);
+    expect(ground / n).toBeLessThan(GROUND_ICE_CHANCE + 0.08);
   });
 });
 

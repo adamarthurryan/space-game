@@ -13,16 +13,17 @@
  * - **The log** (S15-9, S15-10): an entry for each rule that fires and each threshold crossed,
  *   listing exactly the values it changed. What the processes changed silently since is logged
  *   once more at the star's age (`DRIFT_EVENT`), so replaying a body's entries over its starting
- *   state gives its last state exactly (`replay.ts`).
+ *   state gives its last state exactly (`replay.ts`). A body's entries are kept oldest first.
  */
 
-import { next, type Rng } from '../../../foundation/math/rng';
+import { fork, next, type Rng } from '../../../foundation/math/rng';
 import type { BodyId } from '../../../model/system/body';
-import { purposeRng } from '../seed';
+import { bodyRng } from '../seed';
 import type { HistoryEntry, StarFacts, WorkingBody, WorkingSystem } from '../types';
 import { PROCESSES, type Process } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
+import { presentDay } from './presentDay';
 import { evolveSmallBodies } from './smallBodies';
 import { luminosityAt, xuvAt, xuvFluence } from './star';
 import {
@@ -156,7 +157,11 @@ export function evolveBody(
   const applicable = rules.filter((r) => !r.applies || r.applies(fixed));
   const streams: (Rng | undefined)[] = applicable.map(() => undefined);
   const fired: boolean[] = applicable.map(() => false);
-  const streamOf = (k: number): Rng => (streams[k] ??= purposeRng(stage, id, applicable[k]!.id));
+  const withData = applicable.some((r) => r.data);
+  // `purposeRng(stage, id, rule.id)`, with the body's stream made once for all its rules.
+  let own: Rng | undefined;
+  const streamOf = (k: number): Rng =>
+    (streams[k] ??= fork((own ??= bodyRng(stage, id)), applicable[k]!.id));
 
   const times = contexts.map((c) => c.time);
   const first = joiningStep(times, fixed.formedTime);
@@ -167,6 +172,9 @@ export function evolveBody(
       const since = Math.max(k > 0 ? contexts[k - 1]!.time : 0, fixed.formedTime);
       if (since !== c.time - c.dt) c = { ...c, dt: c.time - since };
     }
+    // The values before this step's processes, for entries dated inside the step (`Rule.data`).
+    // Processes replace `air`, never change it in place, so a shallow copy holds.
+    const start: BodyStateValues = withData ? { ...values } : values;
     for (const process of processes) {
       const out = process(values, fixed, c);
       if (!out) continue;
@@ -185,7 +193,7 @@ export function evolveBody(
         if (!(next(rng) < ruleOdds(rule, values, fixed, c))) break;
         fired[r] = true;
         const time = rule.time ? rule.time(values, fixed, c) : c.time;
-        const data = rule.data?.(values, fixed, c);
+        const data = rule.data?.(values, fixed, c, start);
         log(rule.id, time, apply(values, rule.effect(values, fixed, c, rng)) ?? {}, data);
       }
     }
@@ -201,6 +209,10 @@ export function evolveBody(
   if (Object.keys(drift).length > 0) {
     log(DRIFT_EVENT, contexts.at(-1)!.time, drift as Partial<BodyStateValues>);
   }
+  // Oldest first: a rule with its own date (an impact) is logged after the step's processes, at an
+  // earlier time. The sort is stable, and no entry dated inside a step sets a value that one logged
+  // before it in the same step also sets, so the entries still replay to the last state (S15-10).
+  entries.sort((p, q) => p.time - q.time);
   return { values, entries };
 }
 
@@ -213,13 +225,13 @@ export function evolveAll(
   rng: Rng,
   rules: readonly Rule[] = RULES,
   processes: readonly Process[] = PROCESSES,
-): Map<BodyId, BodyHistory> {
+): Map<BodyId, BodyHistory & { fixed: BodyFixed }> {
   const { star } = ws;
   if (!star) throw new Error('evolutionStage: the star is not made yet');
   const contexts = stepContexts(star, ws);
-  const out = new Map<BodyId, BodyHistory>();
+  const out = new Map<BodyId, BodyHistory & { fixed: BodyFixed }>();
   for (const body of stateBodies(ws)) {
-    out.set(body.id, evolveBody(body, contexts, rng, rules, processes));
+    out.set(body.id, { ...evolveBody(body, contexts, rng, rules, processes), fixed: body.fixed });
   }
   return out;
 }
@@ -227,8 +239,8 @@ export function evolveAll(
 /**
  * Stage 6 (its stream is `stageRng(seed, 'evolution')`): every planet and moon above the
  * major-body mass, stepped, then the small bodies' one pass (S15-30). Returns a new working system
- * with `states` (each stepped body's last values), the small bodies' melt and broken cores, and
- * the bodies' stage 6 entries; leaves its input unchanged.
+ * with `states` (each stepped body's last values), `worlds` (each one's present day, S15-31), the
+ * small bodies' melt and broken cores, and the bodies' stage 6 entries; leaves its input unchanged.
  */
 export function evolutionStage(
   ws: WorkingSystem,
@@ -237,14 +249,16 @@ export function evolutionStage(
   processes: readonly Process[] = PROCESSES,
 ): WorkingSystem {
   const states: WorkingSystem['states'] = {};
+  const worlds: WorkingSystem['worlds'] = {};
   let history = ws.history;
   const addEntries = (id: BodyId, entries: readonly HistoryEntry[]) => {
     if (entries.length === 0) return;
     if (history === ws.history) history = { ...ws.history };
     history[id] = [...(history[id] ?? []), ...entries];
   };
-  for (const [id, { values, entries }] of evolveAll(ws, rng, rules, processes)) {
+  for (const [id, { values, entries, fixed }] of evolveAll(ws, rng, rules, processes)) {
     states[id] = values;
+    worlds[id] = presentDay(values, fixed);
     addEntries(id, entries);
   }
   // The small bodies' one pass (S15-30).
@@ -256,6 +270,7 @@ export function evolutionStage(
     ...ws,
     history,
     states,
+    worlds,
     bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
     smallBodies,
   };

@@ -52,6 +52,7 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     migration: 'none',
     history: {},
     states: {},
+    worlds: {},
   };
 }
 

@@ -118,6 +118,8 @@ export interface BodyStateValues {
   oxidising: boolean;
   /** bar, by gas. */
   air: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
+  /** No air to speak of (under `AIR_TOP` bar in all): a threshold, so its changes are logged. */
+  airless: boolean;
   /** The hydrogen envelope, as a share of the mass (sub-Neptunes). */
   envelope: number;
   /** K. */
@@ -128,6 +130,9 @@ export interface BodyStateValues {
   lifeEnded?: number;
   /** Large impacts already applied (from `ws.impacts`). */
   impactsApplied: number;
+  /** Water ice in polar craters, and under the soil: rolled at the present day (S15-31). */
+  polarIce: boolean;
+  groundIce: boolean;
 }
 
 /** One body in stage 6: its changing values and what doesn't change. */
@@ -358,12 +363,15 @@ export function startingValues(f: BodyFixed, star: StarFacts): BodyStateValues {
     subsurfaceOcean: false,
     oxidising: false,
     air: {},
+    airless: true,
     envelope: f.mass > 0 ? f.ingredients.gas / f.mass : 0,
     surfaceTemperature: temperature,
     runaway: false,
     life: 'none',
     lifeUnderIce: false,
     impactsApplied: 0,
+    polarIce: false,
+    groundIce: false,
   };
 }
 

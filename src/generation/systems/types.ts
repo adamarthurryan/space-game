@@ -19,7 +19,7 @@ export { ruleText } from './evolution/rules';
  * again from the seed (the history) is shown only when it still matches. Not the save version: a
  * save holds its whole system.
  */
-export const GENERATOR_VERSION = 4;
+export const GENERATOR_VERSION = 5;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -127,6 +127,8 @@ export interface PlanetFacts {
   envelope: number;
   /** The present-day world, as on the body (S15-31). */
   world: WorldFacts;
+  /** A runaway greenhouse boiled its seas at some time (S15-21), for the statistics (S15-39). */
+  runaway: boolean;
 }
 
 /** How a moon came to its planet (S14-9 to S14-12): from the planet's disk, or by capture or a giant impact. */
@@ -304,6 +306,8 @@ export interface WorkingSystem {
   history: Record<BodyId, HistoryEntry[]>;
   /** Stage 6's last values by body (S15-1); empty before it runs. */
   states: Record<BodyId, BodyStateValues>;
+  /** Stage 6's present day by body (S15-31): every planet and moon above the major-body mass. */
+  worlds: Record<BodyId, WorldFacts>;
 }
 
 /** The star's body ID (S13-9). */

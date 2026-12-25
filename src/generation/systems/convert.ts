@@ -1,6 +1,6 @@
 /**
  * The conversion: the working system → an ordinary `BodySystem` at `epochJd` (S13-1), with the
- * names (decision 627), orbits, spins and placeholder atmospheres.
+ * names (decision 627), orbits, spins, present-day worlds and atmospheres.
  *
  * - **Orbits.** a, e and i come from the stages (S13-21); the node, periapsis and mean anomaly at
  *   t = 0 are drawn from each body's stream in the `conversion` stream. The disk's plane is the
@@ -14,9 +14,10 @@
  *   and goes round with the planet's spin; other moons' orbits are in the map plane. Moons made in
  *   place and large captured ones are locked to their planet, spinning about their orbit's pole.
  * - **Small captured moons, asteroids and comets** spin every 4 to 20 hours about a random axis
- *   (S14-23). Neither they nor any moon has an atmosphere.
+ *   (S14-23). They have no atmosphere.
  * - **Radii** of moons and small bodies come from their ingredients' densities (S14-21).
- * - **Atmospheres** are placeholders until sprint 15 (S13-24).
+ * - **The present day** (S15-31, S15-32): each planet and moon above the major-body mass carries
+ *   the `world` stage 6 made, and its atmosphere height comes from that world's air.
  *
  * All of a body's draws are made up front, from its own stream, so the lock rule never shifts
  * another draw and no body changes another's.
@@ -31,6 +32,7 @@ import {
   buildBodySystem,
   type BodyInput,
   type BodyRotation,
+  type AtmosphereGas,
   type BodySystem,
   type WorldFacts,
 } from '../../model/system/body';
@@ -38,6 +40,7 @@ import { SUN_RADIUS_KM } from './disk';
 import { isLockedMoon } from './moons';
 import { asteroidName, cometName, moonName, planetName, starName } from './names';
 import {
+  AIR_TOP,
   ALBEDO,
   conditionsOf,
   EARTH_RADIUS_KM,
@@ -55,7 +58,6 @@ import {
   type MoonFacts,
   type PlanetFacts,
   type SmallBodyFacts,
-  type WorkingBody,
   type WorkingMoon,
   type WorkingSmallBody,
   type WorkingSystem,
@@ -75,15 +77,23 @@ const WILD_TILT_CHANCE = 0.1;
 export const SMALL_BODY_DAY_HOURS = [4, 20] as const;
 
 /**
- * Atmosphere heights until stage 6 makes them (S13-24, S15-32), km. Sub-Neptunes have no surface
- * either, and take the giants' height: a scale height of hydrogen there is 100 to 700 km.
+ * Atmosphere heights (S15-32), km: giants and sub-Neptunes, which have no surface, keep this; a
+ * scale height of hydrogen there is 100 to 700 km.
  */
 export const GIANT_ATMOSPHERE_KM = 1000;
-export const ROCKY_ATMOSPHERE_KM = 100;
-/** A rocky or icy planet gets an atmosphere above this mass (M⊕)… */
-export const ROCKY_ATMOSPHERE_MIN_MASS = 0.5;
-/** …if it is at least this warm (equilibrium temperature, K). */
-export const WARM_TEMPERATURE = 150;
+/** No solid body's air reaches higher than this, km: a thin air on a small moon would. */
+export const MAX_ATMOSPHERE_KM = GIANT_ATMOSPHERE_KM;
+/** The gas constant, J/(mol K). */
+const GAS_CONSTANT = 8.314;
+/** Molar masses, kg/mol: the main gas stands for the whole air. */
+export const MOLAR_MASS: Readonly<Record<Exclude<AtmosphereGas, 'none'>, number>> = {
+  hydrogen: 0.002016,
+  'carbon-dioxide': 0.04401,
+  nitrogen: 0.028014,
+  methane: 0.016043,
+  water: 0.018015,
+  'rock-vapour': 0.04408,
+};
 
 /** Bond albedo assumed for equilibrium temperatures (in `physical.ts`, for thin envelopes too). */
 export { ALBEDO };
@@ -95,48 +105,19 @@ export function equilibriumTemperature(luminosity: number, a: number): number {
   return (278.6 * ((1 - ALBEDO) * luminosity) ** 0.25) / Math.sqrt(a);
 }
 
-/** Placeholder atmosphere height, km (S13-24). */
-export function atmosphereHeightOf(
-  kind: WorkingBody['kind'],
-  mass: number,
-  temperature: number,
-): number {
-  if (kind === 'gas-giant' || kind === 'ice-giant' || kind === 'sub-neptune') {
-    return GIANT_ATMOSPHERE_KM;
-  }
-  if (
-    (kind === 'rocky' || kind === 'icy') &&
-    mass > ROCKY_ATMOSPHERE_MIN_MASS &&
-    temperature >= WARM_TEMPERATURE
-  ) {
-    return ROCKY_ATMOSPHERE_KM;
-  }
-  return 0;
-}
-
 /**
- * A planet's world until stage 6 makes it (sprint 15, step 1): a stand-in from its kind and its
- * placeholder atmosphere alone, for the summary only (it isn't put on the body yet).
+ * A body's atmosphere height, km, from its present-day air (S15-32): the scale height RT/(μg) at
+ * the surface, times ln(P / `AIR_TOP`), the e-foldings down to the top: about 120 km for Earth,
+ * 90 for Mars, 290 for Venus and Titan. Giants and envelopes keep `GIANT_ATMOSPHERE_KM`; an airless
+ * body has none. `mu` in km³/s², `radiusKm` the surface's.
  */
-export function placeholderWorld(
-  kind: WorkingBody['kind'],
-  atmosphereHeight: number,
-  temperature: number,
-): WorldFacts {
-  const giant = kind === 'gas-giant' || kind === 'ice-giant' || kind === 'sub-neptune';
-  const air = atmosphereHeight > 0;
-  const surface = giant ? 'gaseous' : kind === 'icy' ? 'icy' : air ? 'desert' : 'cratered';
-  return {
-    surface,
-    temperature,
-    atmosphere: giant
-      ? { main: 'hydrogen', oxygen: false }
-      : { pressure: air ? 1 : 0, main: air ? 'nitrogen' : 'none', oxygen: false },
-    ice: { polar: false, subsurface: false, global: kind === 'icy' },
-    ocean: 'none',
-    volcanic: false,
-    life: 'none',
-  };
+export function atmosphereHeightOf(world: WorldFacts, mu: number, radiusKm: number): number {
+  const { main, pressure } = world.atmosphere;
+  if (pressure === undefined) return GIANT_ATMOSPHERE_KM;
+  if (main === 'none' || !(pressure > AIR_TOP)) return 0;
+  const gravity = (mu / radiusKm ** 2) * 1000;
+  const scaleKm = (GAS_CONSTANT * world.temperature) / (MOLAR_MASS[main] * gravity) / 1000;
+  return Math.min(MAX_ATMOSPHERE_KM, scaleKm * Math.log(pressure / AIR_TOP));
 }
 
 /** A unit vector in ecliptic axes as a pole's RA and Dec in ICRF. */
@@ -319,7 +300,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
           d.w0,
         );
     const planet = planetName(name, k + 1);
-    const atmosphereHeight = atmosphereHeightOf(b.kind, mass, temperature);
+    const world = ws.worlds[b.id];
+    if (!world) throw new Error(`convertSystem: ${b.id} has no present day (stage 6)`);
     inputs.push({
       id: b.id,
       name: planet,
@@ -327,9 +309,11 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       parentId: STAR_ID,
       mu,
       radius: radius * EARTH_RADIUS_KM,
-      atmosphereHeight,
+      atmosphereHeight: atmosphereHeightOf(world, mu, radius * EARTH_RADIUS_KM),
       orbit,
       rotation,
+      // buildBodySystem copies its inputs, and summaryOf the facts.
+      world,
     });
     planets.push({
       id: b.id,
@@ -341,7 +325,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       temperature,
       locked,
       envelope: b.mass.gas / mass,
-      world: placeholderWorld(b.kind, atmosphereHeight, temperature),
+      world,
+      runaway: ws.states[b.id]?.runaway ?? false,
     });
   });
 
@@ -354,6 +339,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       const mu = totalMass(m.mass) * GM_EARTH;
       const radius = smallRadiusKm(m.mass);
       const name = moonName(planet.name, k + 1);
+      // Moons above the major-body mass only (S15-2).
+      const world = ws.worlds[m.id];
       inputs.push({
         id: m.id,
         name,
@@ -361,8 +348,9 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         parentId: planet.id,
         mu,
         radius,
-        atmosphereHeight: 0,
+        atmosphereHeight: world ? atmosphereHeightOf(world, mu, radius) : 0,
         ...moonMotion(m, host.rotation!, d, host.mu + mu),
+        ...(world ? { world } : {}),
       });
       moons.push({
         id: m.id,
@@ -372,6 +360,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         mass: { ...m.mass },
         radius,
         a: (m.a * AU_KM) / host.radius,
+        ...(world ? { world } : {}),
       });
     });
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../../foundation/math/time';
-import { emptyWorkingSystem, generateSystem, STAGES } from '../generate';
+import { emptyWorkingSystem, generateSystem, runStages, STAGES } from '../generate';
 import { stageRng } from '../seed';
 import { ruleText } from '../types';
 import { createRng, next } from '../../../foundation/math/rng';
@@ -88,16 +88,22 @@ describe('stage 6, evolution (S15-1)', () => {
     expect(Object.values(out.states).some((s) => s.impactsApplied > 0)).toBe(true);
   });
 
-  it('fills the summary’s new fields with neutral values until it does more', () => {
+  it('fills the summary’s new fields, and puts each world on its body (S15-31)', () => {
+    const ws = runStages('42');
     const { summary, system } = generateSystem({ seed: '42', epochJd: J2000_JD });
     for (const h of Object.values(summary.hidden)) expect(h).toEqual({ lifeUnderIce: true });
     for (const p of summary.planets) {
       // The envelope stage 6 left (S15-16), in the planet's mass too.
       expect(p.envelope).toBe(p.mass.gas / Object.values(p.mass).reduce((t, m) => t + m, 0));
-      expect(p.world.temperature).toBe(p.temperature);
-      expect(p.world.life).toBe('none');
-      // Not on the body yet: that comes with the conversion in step 6.
-      expect(system.bodies[p.id]!.world).toBeUndefined();
+      expect(p.world.temperature).toBe(ws.states[p.id]!.surfaceTemperature);
+      expect(system.bodies[p.id]!.world).toEqual(p.world);
+      expect(p.world).toEqual(ws.worlds[p.id]);
+    }
+    // Moons above the major-body mass have a world; the others none (S15-2).
+    for (const m of summary.moons) {
+      expect(m.world, m.id).toEqual(ws.worlds[m.id]);
+      expect(system.bodies[m.id]!.world).toEqual(m.world);
+      expect(m.world !== undefined).toBe(ws.states[m.id] !== undefined);
     }
     // The small bodies' pass (S15-30): a broken core is always fully melted.
     for (const b of summary.smallBodies) if (b.brokenCore) expect(b.melt).toBe('full');

@@ -6,7 +6,7 @@
  * In order: heat (S15-19, with tides, S15-24), volcanism (S15-20), escape of hydrogen envelopes
  * (S15-16), air: escape past the cosmic shoreline, carbonates and freezing out (S15-22), then the
  * surface temperature from the air that is left (S15-21), and water and the runaway greenhouse by
- * that temperature (S15-21, S15-23). The star's brightening
+ * that temperature (S15-21, S15-23), and last whether any air is left (S15-31). The star's brightening
  * and XUV (S15-15) are in the step's context (`star.ts`).
  *
  * What moves steadily is returned in `set` (logged once, at the present day); each threshold crossed
@@ -15,7 +15,13 @@
 
 import { G as G_KM, SECONDS_PER_JULIAN_YEAR } from '../../../foundation/math/units';
 import type { AtmosphereGas } from '../../../model/system/body';
-import { EARTH_RADIUS_KM, equilibriumTemperatureAt, GM_EARTH, radiusOf } from '../physical';
+import {
+  AIR_TOP,
+  EARTH_RADIUS_KM,
+  equilibriumTemperatureAt,
+  GM_EARTH,
+  radiusOf,
+} from '../physical';
 import { SUN_XUV_FLUX, xuvDose } from './star';
 import { isGiant, startingHeat, HEAT_RADIUS_CAP, HEAT_TIME } from './state';
 import type { BodyFixed, BodyStateValues, StepContext } from './state';
@@ -198,7 +204,7 @@ export function pressureOf(air: Readonly<Air>): number {
 }
 
 /** Global layer of a body's water, km. */
-const depthOf = (water: number, f: BodyFixed) => (water * KM_PER_OCEAN) / f.radius ** 2;
+export const depthOf = (water: number, f: BodyFixed) => (water * KM_PER_OCEAN) / f.radius ** 2;
 
 /** The Bond albedo of a surface (S15-21). */
 export function albedoOf(s: Readonly<BodyStateValues>, f: BodyFixed, pressure: number): number {
@@ -251,14 +257,30 @@ export function surfaceTemperatureOf(
   return t;
 }
 
-/** The surface temperature, from the brightening star (S15-15) and the greenhouse (S15-21). */
+/**
+ * A solid surface at least this hot, K, is molten: a lava world (S15-31), with no crust for an
+ * impact's hot water (S15-28). Silicate rock melts from about 1 400 K.
+ */
+export const MOLTEN_SURFACE = 1400;
+
+/**
+ * The surface temperature, from the brightening star (S15-15) and the greenhouse (S15-21). A solid
+ * surface that becomes hot enough to melt, or cool enough to set, is a threshold (S15-31's `molten`
+ * surface is then traced to a line of the log).
+ */
 const temperature: Process = (s, f, c) => {
   const flux = c.luminosity / f.a ** 2;
-  const t =
-    isGiant(f) || s.envelope > 0
-      ? GIANT_1BAR * equilibriumTemperatureAt(flux)
-      : surfaceTemperatureOf(s, f, flux);
-  return t === s.surfaceTemperature ? undefined : { set: { surfaceTemperature: t } };
+  const gaseous = isGiant(f) || s.envelope > 0;
+  const t = gaseous
+    ? GIANT_1BAR * equilibriumTemperatureAt(flux)
+    : surfaceTemperatureOf(s, f, flux);
+  if (t === s.surfaceTemperature) return undefined;
+  const molten = t >= MOLTEN_SURFACE;
+  if (!gaseous && molten !== s.surfaceTemperature >= MOLTEN_SURFACE) {
+    const id = molten ? 'surface-melted' : 'surface-set';
+    return { crossed: [{ id, changes: { surfaceTemperature: t } }] };
+  }
+  return { set: { surfaceTemperature: t } };
 };
 
 // ---- Water and the runaway greenhouse (S15-21, S15-23) ----------------------------------------------
@@ -496,6 +518,19 @@ const keepingAir: Process = (s, f, c) => {
   return changed ? { set: { air } } : undefined;
 };
 
+/**
+ * Whether a body with a surface has air at the end of the step (S15-31): a threshold, at `AIR_TOP`
+ * bar, so gaining air (from volcanoes or boiled seas) and losing all of it are lines of the log.
+ * Run last, once the other processes have changed the air for this step.
+ */
+const airCover: Process = (s, f) => {
+  if (!hasSurface(s, f)) return undefined;
+  const airless = pressureOf(s.air) < AIR_TOP;
+  if (airless === s.airless) return undefined;
+  const changes: Partial<BodyStateValues> = { airless, air: { ...s.air } };
+  return { crossed: [{ id: airless ? 'air-lost' : 'air-gathered', changes }] };
+};
+
 /** Every process, in the order they run at each step. */
 export const PROCESSES: readonly Process[] = [
   heat,
@@ -504,4 +539,5 @@ export const PROCESSES: readonly Process[] = [
   keepingAir,
   temperature,
   water,
+  airCover,
 ];

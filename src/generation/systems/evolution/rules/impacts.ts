@@ -5,14 +5,14 @@
  */
 
 import { EARTH_RADIUS_KM } from '../../physical';
-import { hasSurface } from '../processes';
+import { hasSurface, MOLTEN_SURFACE } from '../processes';
 import type { Rule } from '../rule';
 import type { BodyFixed, BodyStateValues } from '../state';
 
 /** A crater at least this wide (km) on a body with a crust and water starts hot water in it. */
 export const HOT_WATER_CRATER_KM = 100;
 /** A crust: a solid surface cooler than this, K. */
-export const CRUST_TEMPERATURE = 1400;
+export const CRUST_TEMPERATURE = MOLTEN_SURFACE;
 /** A body under this radius (km)… */
 export const IMPACT_MELT_RADIUS_KM = 1000;
 /** …is melted through by a crater at least this share of its radius wide. */
@@ -24,13 +24,16 @@ const due = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number) => {
   return impact && impact.time <= time ? impact : undefined;
 };
 
-/** Whether an impact of this crater starts hot water: a crust, and water in the body (S15-28). */
+/**
+ * Whether an impact of this crater starts hot water (S15-28): a crust, and seas, ice or an ocean
+ * under the ice at the impact's date (not steam, water lost to space, or what stays in the mantle).
+ */
 export function startsHotWater(s: Readonly<BodyStateValues>, f: BodyFixed, craterKm: number) {
   return (
     craterKm >= HOT_WATER_CRATER_KM &&
     hasSurface(s, f) &&
     s.surfaceTemperature < CRUST_TEMPERATURE &&
-    (f.ingredients.water > 0 || s.water > 0)
+    ((s.water > 0 && (s.waterState === 'liquid' || s.waterState === 'ice')) || s.subsurfaceOcean)
   );
 }
 
@@ -48,9 +51,11 @@ export const IMPACT_RULES: readonly Rule[] = [
     odds: 1,
     again: true,
     time: (s, f) => f.impacts[s.impactsApplied]!.time,
-    data: (s, f) => {
+    // Hot water by the body as it was before the impact's date: the start of its step, not the end
+    // (whose processes may have boiled the seas since).
+    data: (s, f, _c, start) => {
       const { craterKm } = f.impacts[s.impactsApplied]!;
-      return startsHotWater(s, f, craterKm) ? { craterKm, hotWater: 1 } : { craterKm };
+      return startsHotWater(start, f, craterKm) ? { craterKm, hotWater: 1 } : { craterKm };
     },
     effect: (s, f) => {
       const impact = f.impacts[s.impactsApplied]!;

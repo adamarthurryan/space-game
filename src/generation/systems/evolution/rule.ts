@@ -31,11 +31,16 @@ export interface Rule {
   ) => Partial<BodyStateValues>;
   /** The entry's date, years after collapse, from the values before the effect; the step's time if absent. */
   time?: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => number;
-  /** The entry's `data`, from the values before the effect (e.g. a crater's width). */
+  /**
+   * The entry's `data`, from the values before the effect (e.g. a crater's width). `start` holds the
+   * values at the start of the step, before its processes: the last known before an entry dated
+   * earlier than the step's time (`time`), so what was true at that date is read from it.
+   */
   data?: (
     s: Readonly<BodyStateValues>,
     f: BodyFixed,
     c: StepContext,
+    start: Readonly<BodyStateValues>,
   ) => Record<string, number | string>;
   /** The line the developer view shows, e.g. 'Oceans boiled away in a runaway greenhouse'. */
   log: string;

@@ -1,7 +1,8 @@
 /**
  * Stage 6's pass over the small bodies (S15-30 in planning/sprint-15.md): one pass, no steps. Each
- * belt body, stray and comet melts by its size and the aluminium-26 left when it formed (the deposit
- * rules' sizes, `meltOf`), and a fully melted belt body may be a broken core: its rocky mantle
+ * belt body and stray melts by its size and the aluminium-26 left when it formed (the deposit rules'
+ * sizes, `meltOf`); comets, which formed late and far out, never melt. A fully melted belt body may
+ * be a broken core: its rocky mantle
  * knocked off in a collision, leaving an iron-rich asteroid (the metal asteroids S14-20 left to this
  * sprint). Its make-up changes, so its density and radius do too: the only small-body mass stage 6
  * changes. Small bodies have no large impacts of their own (S14-8 strikes planets and large moons),
@@ -58,11 +59,15 @@ export function evolveSmallBody(
   const broken = next(rng) < BROKEN_CORE_CHANCE;
   const [from, to] = BROKEN_AT;
   const brokenAt = Math.min(star.age, Math.max(b.formedTime, from * (to / from) ** next(rng)));
-  const melt = meltOf(
-    totalMass(b.mass),
-    smallRadiusKm(b.mass),
-    aluminiumHeat(star.earlyHeat, b.formedTime),
-  );
+  // Comets formed late and far out, beyond the reach of the early heat: they never melt.
+  const melt =
+    b.group === 'comet'
+      ? 'none'
+      : meltOf(
+          totalMass(b.mass),
+          smallRadiusKm(b.mass),
+          aluminiumHeat(star.earlyHeat, b.formedTime),
+        );
   const entries: HistoryEntry[] = [];
   if (melt === 'none') return { body: { ...b, melt, brokenCore: false }, entries };
   entries.push({

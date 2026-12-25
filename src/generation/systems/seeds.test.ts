@@ -10,11 +10,14 @@ import {
   validateBodySystem,
   type Body,
   type BodySystem,
+  type WorldFacts,
 } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
+import { MOLTEN_SURFACE } from './evolution/processes';
 import { replay } from './evolution/replay';
-import { stateBodies } from './evolution/state';
-import { convertSystem } from './convert';
+import { DRIFT_EVENT } from './evolution/rules';
+import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
+import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
 import { MAX_PLANETS, MIN_PLANETS, totalOf } from './cores';
 import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
 import { SUN_RADIUS_KM } from './disk';
@@ -48,7 +51,7 @@ import {
 import { EARTH_MASSES_PER_SUN, spacingViolations } from './spacing';
 import { aggregateRows, rowOf, type SystemStatistics } from './stats';
 import { isLocked } from './tides';
-import type { GeneratedSystem, MoonOrigin, WorkingSystem } from './types';
+import type { GeneratedSystem, HistoryEntry, MoonOrigin, WorkingSystem } from './types';
 
 /**
  * A thousand seeds, run once through every stage and the conversion, for every check that needs
@@ -126,6 +129,53 @@ function guessOrigin(sys: BodySystem, moon: Body): MoonOrigin {
   if (moon.mu / planet.mu > 0.001 && densityOfBody(moon) < densityOfBody(planet)) return 'impact';
   if (toEquator < 2 * DEG) return 'disk';
   return toMap > 90 * DEG ? 'capture' : 'impact';
+}
+
+/**
+ * The categorical `world` fields of one body that no line of its log explains (S15-10, S15-31).
+ * A state value is traced when an entry other than the present-day catch-all set it, or when it
+ * still holds its starting value (what the earlier stages made). Continuous values (temperature,
+ * pressure, the main gas) may come from the catch-all, so they aren't checked here.
+ */
+function untraced(body: BodyState, last: BodyStateValues, world: WorldFacts, log: HistoryEntry[]) {
+  const entries = log.filter((e) => e.stage === 'evolution' && e.event !== DRIFT_EVENT);
+  const start = body.values;
+  const traced = (key: keyof BodyStateValues) =>
+    entries.some((e) => e.changes && key in e.changes) ||
+    JSON.stringify(last[key]) === JSON.stringify(start[key]);
+  const logged = (...events: string[]) => entries.some((e) => events.includes(e.event));
+  // An envelope's share drifts; that it is still there is stage 3's `kept-envelope`, never lost.
+  const gaseous =
+    isGiant(body.fixed) || (start.envelope > 0 && last.envelope > 0 && !logged('envelope-lost'));
+  const surface: Record<WorldFacts['surface'], () => boolean> = {
+    gaseous: () => gaseous,
+    hycean: () => gaseous && traced('waterState'),
+    molten: () => logged('surface-melted') || start.surfaceTemperature >= MOLTEN_SURFACE,
+    ocean: () => traced('waterState'),
+    continental: () => traced('waterState'),
+    icy: () => traced('waterState'),
+    volcanic: () => traced('volcanic'),
+    // Air gathered (from volcanoes or boiled seas) is a threshold of its own.
+    desert: () => !last.airless && traced('airless'),
+    cratered: () => true,
+  };
+  const problems = [
+    !surface[world.surface]() && `surface ${world.surface}`,
+    world.ocean === 'surface' && !traced('waterState') && 'ocean',
+    world.ocean === 'under-ice' && !traced('subsurfaceOcean') && 'ocean under ice',
+    world.ocean === 'under-hydrogen' && !surface.hycean() && 'ocean under hydrogen',
+    world.ice.polar && !logged('polar-ice') && 'polar ice',
+    world.ice.subsurface && !logged('ground-ice') && 'ground ice',
+    world.ice.global && !traced('waterState') && 'global ice',
+    world.volcanic && !traced('volcanic') && 'volcanic',
+    world.life !== 'none' && !logged('simple-life', 'oxygen-life') && 'life',
+    world.atmosphere.oxygen && !logged('oxygen-life') && 'oxygen',
+    world.atmosphere.pressure !== undefined &&
+      (world.atmosphere.main === 'none') !== last.airless &&
+      'airless',
+    world.atmosphere.pressure !== undefined && !traced('airless') && 'air',
+  ];
+  return problems.filter(Boolean);
 }
 
 describe('a thousand seeds', () => {
@@ -226,15 +276,55 @@ describe('a thousand seeds', () => {
     }
   });
 
-  it('replaying each body’s stage 6 entries over its starting state gives its last state (S15-10)', () => {
+  it('each body’s stage 6 entries are oldest first, and replay to its last state (S15-10)', () => {
     for (const { evolving, ws } of runs) {
       const bodies = stateBodies(evolving);
       expect(Object.keys(ws.states).sort(), ws.seed).toEqual(bodies.map((b) => b.id).sort());
       for (const b of bodies) {
         const entries = (ws.history[b.id] ?? []).filter((h) => h.stage === 'evolution');
         expect(replay(b.values, entries), `${ws.seed} ${b.id}`).toEqual(ws.states[b.id]);
+        // Oldest first, within the stage.
+        for (let k = 1; k < entries.length; k++) {
+          if (entries[k]!.time < entries[k - 1]!.time) expect.fail(`${ws.seed} ${b.id} order`);
+        }
       }
     }
+  });
+
+  it('every present-day feature has a line of the log that set it (S15-10, S15-31)', () => {
+    const seen = new Set<string>();
+    for (const { evolving, ws } of runs) {
+      for (const b of stateBodies(evolving)) {
+        const world = ws.worlds[b.id]!;
+        seen.add(world.surface);
+        const problems = untraced(b, ws.states[b.id]!, world, ws.history[b.id] ?? []);
+        if (problems.length > 0) expect.fail(`${ws.seed} ${b.id}: ${problems.join(', ')}`);
+      }
+    }
+    // Every surface the order of tests can give, but Hycean (rare, S15-18), appears somewhere.
+    for (const s of ['gaseous', 'molten', 'ocean', 'continental', 'icy', 'volcanic', 'desert']) {
+      expect(seen, s).toContain(s);
+    }
+    expect(seen).toContain('cratered');
+  });
+
+  it('every planet and moon above the major-body mass has a world; the rest none (S15-2)', () => {
+    for (const { ws, g } of runs) {
+      for (const b of Object.values(g.system.bodies)) {
+        const stepped = b.class === 'planet' || (b.class === 'moon' && b.major);
+        if (stepped !== (b.world !== undefined)) expect.fail(`${ws.seed} ${b.id}`);
+        // An airless body has no atmosphere; giants and envelopes keep theirs (S15-32).
+        if (b.world?.atmosphere.main === 'none') expect(b.atmosphereHeight).toBe(0);
+        if (b.world && b.world.atmosphere.pressure === undefined) {
+          expect(b.atmosphereHeight).toBe(GIANT_ATMOSPHERE_KM);
+        }
+      }
+    }
+  });
+
+  it('a sub-Neptune in at least 20% of systems, and a Hycean world in under 2% (S15-14, S15-18)', () => {
+    expect(stats.having.subNeptune).toBeGreaterThanOrEqual(0.2);
+    expect(stats.having.hycean).toBeLessThan(0.02);
   });
 
   it('waters every rocky planet inside the water line, and strikes the solid ones (S14-7, S14-8)', () => {
@@ -353,13 +443,16 @@ describe('a thousand seeds', () => {
         const last = moons[k - 1];
         const outward =
           !last || order[k - 1]! < order[k]! || (order[k - 1] === order[k] && last.a <= m.a);
+        // Moons above the major-body mass have a world (S15-2), and air from it (S15-32).
         const ok =
           outward &&
           b.name === m.name &&
           b.parentId === m.planetId &&
           b.radius === m.radius &&
-          b.atmosphereHeight === 0;
+          (m.world !== undefined) === b.major &&
+          b.atmosphereHeight === (m.world ? atmosphereHeightOf(m.world, b.mu, b.radius) : 0);
         if (!ok) expect.fail(`${ws.seed} ${m.id}`);
+        if (m.world) expect(b.world, m.id).toEqual(m.world);
       }
       const isComet = (b: { class: string }) => b.class === 'comet';
       for (const [k, f] of smallBodies.entries()) {

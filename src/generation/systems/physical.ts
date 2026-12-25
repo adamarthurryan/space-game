@@ -81,6 +81,9 @@ const EARTH_GRAVITY = 9.807;
 
 /** Bond albedo assumed for equilibrium temperatures. */
 export const ALBEDO = 0.3;
+
+/** The top of an atmosphere, bar (S15-32): air thinner than this at the surface is none. */
+export const AIR_TOP = 1e-6;
 /** Equilibrium temperature at Earth's flux with no albedo, K. */
 const EQUILIBRIUM_1AU = 278.6;
 
