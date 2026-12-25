@@ -1,0 +1,308 @@
+# Sprint 15 — Histories: detailed plan
+
+This expands [sprint 15](milestone-2-sprints.md#sprint-15--histories) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and the values the [deposit rules](notes/deposit-rules.md#what-the-generator-must-track) need.
+
+**Status:** planned, not started.
+
+**Goal:** each body lives through its past, and the past can be read. By the end, stage 6 steps every planet and large moon from its formation to the star's present age, through rules kept in data tables. Each body ends with a present-day surface, atmosphere, ice and temperature, which set its look on the map. Sub-Neptunes and Hycean worlds exist. A developer can read any body's history in the inspector and in the system browser.
+
+**Out of scope:** deposits and the 15 materials, and tuning life to 1 system in 20 (sprint 16); hiding what the player shouldn't know (17); radiation belts and magnetic fields (milestone 3); new surface textures (see S15-34); the history as a story for the player (gameplay-ideas, "tell the story").
+
+## Settled before the sprint
+
+| Question | Answer |
+| --- | --- |
+| How long are the time steps? | Spaced evenly in log(time): about 30 steps from 10 million years to the star's present age, so short early and about 0.5 billion years apart late (S15-7) |
+| How detailed must a history be? | The values in the deposit rules' table, tracked at every step. The log records only rules that fire and thresholds that are crossed, not every step (S15-9) |
+| Where do present-day results live? | On `Body`, in an optional `world` field of `model/system/`, so they are saved with the system. The log is not saved (S15-3) |
+| Should a change to the generator bump the save version? | No. `SAVE_VERSION` is about the shape of a save. A save holds its whole system, `world` included, so it stays true to itself whatever the generator later does. What can drift is only what the app makes again from the seed: the history (S15-5) |
+| How literal are "rules in data files"? | Typed TypeScript tables: id, condition, odds, effect and log line, with the odds as named numbers (S15-11) |
+| Who sees the history during play? | Only with a developer setting on. The browser keeps showing everything, as decision 632 allows (S15-38) |
+
+Once agreed, these go in `docs/decisions.md` as 635 (time steps and detail), 636 (`world` on `Body`; generator changes don't bump the save version) and 637 (the history behind a developer setting).
+
+## The layers it touches
+
+| Area | Work | Needs |
+| --- | --- | --- |
+| **Interface** (step 1) | `WorldFacts` on `Body`, the new types of `generation/systems/`, `GENERATOR_VERSION`, the save | |
+| **A. Envelopes**, `generation/systems/` stage 3 and `physical.ts` | Sub-Neptunes' thin hydrogen envelopes, and their radius | stage 3 as built |
+| **B. Stage 6**, `generation/systems/` | The engine, the processes, the rule tables, the present day, the conversion | `math/`, `orbital/`, `content/`, `model/system/` |
+| **C. Looks**, `app/render/` | Surfaces and atmospheres from `world` | `Body.world` only |
+| **D. Developer view**, `app/store/`, `app/ui/` | The setting, the inspector's History, the browser's detail and filters | `GeneratedSystem.history`, `ruleText`, `SystemRow` |
+
+C and D need only the interface, and can start from a hand-made `world` and log. A comes first in B's order, because stage 6 strips the envelopes stage 3 makes.
+
+## Interface
+
+```ts
+// model/system/body.ts
+/** A body's present-day surface and air, as the generator left them (S15-3). Optional: the real
+ *  system and older saves have none. Plain data; never changes during play (decision 524). */
+export interface WorldFacts {
+  surface: SurfaceType;
+  /** K, mean, at the surface (or at 1 bar for a giant). */
+  temperature: number;
+  atmosphere: {
+    /** bar at the surface; 0 for none. Giants and envelopes: undefined (no surface). */
+    pressure?: number;
+    main: AtmosphereGas;            // 'none' for airless bodies
+    /** Oxygen present (made by life). */
+    oxygen: boolean;
+  };
+  ice: { polar: boolean; subsurface: boolean; global: boolean };
+  ocean: 'none' | 'surface' | 'under-ice' | 'under-hydrogen';
+  /** Volcanoes active today. */
+  volcanic: boolean;
+  /** Surface life today; life under ice is hidden and recorded only in the summary (S15-27). */
+  life: 'none' | 'simple' | 'oxygen-making';
+}
+export type SurfaceType =
+  | 'gaseous'      // a giant, or a sub-Neptune's envelope: no surface to see
+  | 'molten'       // a lava world
+  | 'volcanic'     // young plains, active or recent volcanism
+  | 'cratered'     // old, airless rock
+  | 'desert'       // rock under air, dry
+  | 'ocean'        // mostly liquid water at the surface
+  | 'continental'  // oceans and land
+  | 'icy'          // a frozen surface, perhaps over an ocean
+  | 'hycean';      // an ocean under a hydrogen atmosphere
+export type AtmosphereGas = 'none' | 'hydrogen' | 'carbon-dioxide' | 'nitrogen' | 'methane' | 'water' | 'rock-vapour';
+
+export interface BodyInput { /* …as built, plus */ world?: WorldFacts }
+// validation: temperature > 0 and finite, pressure ≥ 0; a body with world.atmosphere.main 'none'
+// has atmosphereHeight 0.
+
+// generation/systems/types.ts: public
+export const GENERATOR_VERSION: number;      // raised on any change that alters a seed's system (S15-5)
+export interface HistoryEntry {
+  stage: … | 'evolution';                    // one new stage name
+  // …as built. For stage 6, `event` is a rule's or a threshold's id (S15-10).
+  changes?: Partial<BodyStateValues>;        // stage 6 only: the values this entry set
+}
+export type PlanetKind = 'rocky' | 'icy' | 'sub-neptune' | 'ice-giant' | 'gas-giant';
+export interface PlanetFacts {
+  // …as built; kind is now the present-day kind (a stripped sub-Neptune is 'rocky' or 'icy'), plus:
+  /** Hydrogen held at the end, as a share of the mass (S15-14). */
+  envelope: number;
+  world: WorldFacts;
+}
+export interface MoonFacts { /* …as built, plus */ world?: WorldFacts }   // moons above the major-body mass
+export interface SmallBodyFacts { /* …as built, plus */ melt: Melt; brokenCore: boolean }
+export interface SystemSummary {
+  // …as built, plus:
+  /** Stage 6's results that aren't on a Body: hidden life under ice, by body (S15-27). */
+  hidden: Record<BodyId, { lifeUnderIce: boolean }>;
+}
+export type Melt = 'none' | 'partial' | 'full';
+
+/** The log line of a stage 6 event, for the developer view (S15-11). */
+export function ruleText(event: string): string;
+
+// private to generation/systems/: evolution/state.ts
+/** What stage 6 tracks for one body (the deposit rules' table, S15-8). */
+export interface BodyStateValues {
+  melt: Melt; meltTime?: number;
+  /** Interior heat, relative to Earth's today. */
+  heat: number;
+  volcanic: boolean; volcanicStart?: number; volcanicEnd?: number;
+  tectonics: 'stagnant' | 'plate';
+  /** Earth oceans (1.4e21 kg) of water at or near the surface, and in what state. */
+  water: number; waterState: 'none' | 'ice' | 'liquid' | 'vapour';
+  /** Years of liquid surface water so far, and whether it was lost. */
+  wetYears: number; driedAt?: number;
+  subsurfaceOcean: boolean; oceanSince?: number;
+  oxidising: boolean;
+  /** bar, by gas; the hydrogen envelope as a share of mass for sub-Neptunes. */
+  air: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
+  envelope: number;
+  surfaceTemperature: number;               // K
+  runaway: boolean;
+  life: 'none' | 'simple' | 'oxygen-making'; lifeUnderIce: boolean; lifeEnded?: number;
+  /** Large impacts already applied (from `ws.impacts`). */
+  impactsApplied: number;
+}
+export interface BodyState { id: BodyId; values: BodyStateValues; fixed: BodyFixed }
+/** What doesn't change during stage 6: mass, radius, gravity, distance from the star (or the
+ *  planet), formation time and place, ingredients, tidal heating, axial tilt, locked. */
+export interface BodyFixed { /* … */ }
+/** The context a rule sees at one step. */
+export interface StepContext {
+  time: number;                             // years after collapse
+  dt: number;                               // years since the last step
+  luminosity: number;                       // the star's, at `time` (S15-15)
+  xuv: number;                              // relative to the Sun's today
+  star: StarFacts; disk: DiskFacts;
+}
+
+// evolution/rules.ts: the rule tables' shape
+export interface Rule {
+  id: string;                               // also the history entry's `event`
+  /** Who the rule applies to at all, checked once. */
+  applies?: (f: BodyFixed) => boolean;
+  when: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => boolean;
+  /** Per step: a chance, or the chance for this step from dt (`perGyr`). 'once' rules stop after firing. */
+  odds: number | { perGyr: number } | ((s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => number);
+  once?: boolean;
+  effect: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext, rng: Rng) => Partial<BodyStateValues>;
+  /** The line the developer view shows, e.g. 'Oceans boiled away in a runaway greenhouse'. */
+  log: string;
+}
+```
+
+**The working system** gains `states: Record<BodyId, BodyStateValues>` (stage 6's last values) and `envelopes` stay in the body's `mass.gas`. Stage 6 never changes a planet's or moon's orbit, nor any mass except a sub-Neptune's gas (S15-16) and a broken small body's make-up (S15-30).
+
+## Decisions made for this sprint
+
+### Saves and versions
+
+| # | Decision |
+| --- | --- |
+| S15-1 | Stage 6 is one stage, `evolution`, with its own stream, after `bombardment`. Its code is in a folder of its own, `generation/systems/evolution/`, because it is larger than the other stages together. |
+| S15-2 | It runs for every planet, every moon above the major-body mass, and, in one short pass, every small body (S15-29). Moons below it get no `world`. |
+| S15-3 | Present-day results go on `Body` as an optional `world` (decision 636). The map, the inspector, sprint 16's deposits and sprint 17's knowledge all read the body, not the summary. The log stays unsaved, as S13-7 decided. |
+| S15-4 | `SAVE_VERSION` goes from 3 to 4, because a save gains a field it must keep. Version 3 saves are listed greyed with Delete only, as S10-7 does for any other version. (They could load with no `world`; the plan is to grey them, since a generated version 3 world would have old atmospheres and no surfaces. Easy to change if you'd rather keep them.) |
+| S15-5 | **A generator change doesn't bump `SAVE_VERSION`.** A save holds its whole system, so it stays true to itself. Instead `GENERATOR_VERSION` (in `types.ts`) is raised whenever a seed's system would change, and the generated scenario's params record it (`{ kind: 'generated', seed, epochJd, generator }`). Whatever is made again from the seed, today only the history, is shown only when the versions match. Otherwise the developer view says "The generator has changed since this save, so its history can't be shown". `planetLooks`' re-generation and its fallback by mass and density go away, since the kind and the look now come from `world` (S15-33). |
+| S15-6 | The recorded seeds in `generate.test.ts`, and sprint 13's stand-in checks, change on purpose in this sprint, twice: once for envelopes (step 2), once for atmosphere heights (step 6). |
+
+### Time and detail
+
+| # | Decision |
+| --- | --- |
+| S15-7 | **Steps:** the step times are fixed for a system: 30 steps evenly in log(time) from 10 million years to the star's age (`STEP_COUNT`, `FIRST_STEP`). A body joins at the first step after it formed. The last step ends exactly at the star's age. For a 4.6 billion year old star, steps are about 2 million years long at the start and 0.9 billion at the end; for a young star, closer together. |
+| S15-8 | **The state** is the deposit rules' table, plus what is needed to work it out: heat, melt, volcanism, tectonics, water and its state, years wet, ocean under ice, oxidising water, air by gas, the hydrogen envelope, surface temperature, runaway greenhouse, life and large impacts (`BodyStateValues`). No magnetic field: nothing in milestone 2 reads it. |
+| S15-9 | **What is logged:** every rule that fires, and every crossing of a threshold by a process (the surface water freezes, the volcanoes stop, the envelope is gone). Not every step. Most bodies get 3 to 12 entries. |
+| S15-10 | **Every entry lists what it changed** (`changes`). So replaying a body's stage 6 entries over its starting state gives exactly its last state. This is how "every present-day feature can be traced to a line in the log" is tested, rather than by matching words. |
+
+### The engine
+
+| # | Decision |
+| --- | --- |
+| S15-11 | **Rules** are typed tables in `evolution/rules/`, in the spirit of "content as data": id, who it applies to, condition, odds, effect and log line. Odds and thresholds are named constants at the top of each file. `ruleText(event)` gives the log line for the developer view, so the line lives beside its rule while the entry stays plain data (S13-6). |
+| S15-12 | **Processes** are what changes steadily, not by chance: the star's brightening, cooling, the surface temperature, escape of air and the hydrogen envelope, water freezing or boiling. They are pure functions of the state and the step, run before the rules at each step, in a fixed order. Rules are for events that may or may not happen: plate tectonics starting, life, oxidising water, a magma ocean's lava plains. |
+| S15-13 | **Streams:** each rule draws from its own stream per body (`purposeRng(stage, body, rule.id)`), and processes draw nothing. Adding a rule, or a draw to one, changes no other rule's draws. Its effects can still change what later rules see; that is the point. |
+
+### Envelopes, sub-Neptunes and Hycean worlds
+
+| # | Decision |
+| --- | --- |
+| S15-14 | **Stage 3:** a core of 2 to 10 Earth masses (`ENVELOPE_MIN_CORE` to `CRITICAL_CORE_MASS`) that finishes growing while the disk still has gas keeps a hydrogen envelope: log-uniform from 0.1 to 5% of its mass (`ENVELOPE_MIN`, `ENVELOPE_MAX`), less the later it finishes (scaled by the gas left, 1 − t/lifetime). One more draw, made last in `drawCore`, so a body's other draws don't move. The kind is `'sub-neptune'` while its envelope is over 0.1%. |
+| S15-15 | **The star brightens:** L(t) = L_now / (1 + 0.4 (1 − t/age)), the faint young Sun's rule, so a star was about 70% as bright at the start. Its XUV is saturated for its first 100 million years (a G star) to 1 billion (an M dwarf), then falls as t^−1.2. The constants follow the usual fits; they are to be checked against a source during step 4 and given in the code. |
+| S15-16 | **Escape strips envelopes:** energy-limited loss, the rate ∝ XUV / (density), with an efficiency of 0.1, applied at each step. Planets close to the star lose their envelope in the first few hundred million years and become bare rocky or watery cores. An envelope's mass is the only planet mass stage 6 changes. The spacing rule holds, since a lighter planet needs less room (a test checks it). |
+| S15-17 | **Radius with a thin envelope:** the core's solid radius plus the envelope's thickness, after Lopez and Fortney (2014): ΔR ≈ 2.06 R⊕ (M/M⊕)^−0.21 (f/5%)^0.59 (F/F⊕)^0.044 (age/5 Gyr)^−0.11. `radiusOf` uses it for gas shares from 0.1% up to `ENVELOPE_GAS_FRACTION`, which moves to 10%, and joins the Neptunian curve smoothly there (a test checks it doesn't jump). The radius is taken at the present day, in the conversion. |
+| S15-18 | **A Hycean world** is a sub-Neptune that keeps its envelope, whose solids are at least 10% water, and whose surface under the hydrogen is between 273 and 400 K. Its surface is `'hycean'`, its ocean `'under-hydrogen'`. They will be rare (the sprint list's estimate: 18 watery temperate planets in 5 000 systems); nothing forces them (decision 620's rule, applied here too). |
+
+### Processes
+
+| # | Decision |
+| --- | --- |
+| S15-19 | **Heat and melting.** A body's starting heat comes from its size, and for bodies that formed early from aluminium-26 (`earlyHeat` of the star, and formation time: half-life 0.72 Myr). Planets and moons over about 0.01 Earth masses melt fully (a magma ocean); smaller ones by the deposit rules' sizes. Heat then falls with time, slower for larger bodies (∝ radius), and tidal heating adds a constant floor for close moons (S15-24). |
+| S15-20 | **Volcanism** lasts while heat is over a threshold. Its lifetime rises with mass up to about 3 Earth masses and then levels off (the deposit rules), so Mercury and the Moon stop within 1 to 3 billion years, Mars by about 3 to 4, and Earth and Venus go on. While active, it adds carbon dioxide and nitrogen to the air. |
+| S15-21 | **Surface temperature:** equilibrium temperature from the brightening star and an albedo by surface, plus a greenhouse term from the air's pressure and gases (a simple fit through Mars, Earth, Venus and Titan). **Runaway greenhouse:** past the threshold flux for a wet planet (about 1.1 times Earth's today, scaled a little with gravity), water goes to vapour and is lost over a few hundred million years by escape, leaving the carbon dioxide. Because stars brighten, this can happen late. |
+| S15-22 | **Keeping air:** the "cosmic shoreline" of Zahnle and Catling (2017): a body keeps air while its escape speed to the fourth power is above a constant times the XUV it has received. Below it, air is lost over a few steps. So Mars's thin air, Titan's thick one and the Moon's none come from the same rule. Air is also locked into rock where there is liquid water and plate tectonics (the carbonate cycle, which holds Earth's carbon dioxide down), and freezes out where it is cold enough (nitrogen and methane on the coldest bodies). |
+| S15-23 | **Water:** a body starts with its `water` ingredient. Rocky planets put a share of it at the surface (most stays in the mantle). It is liquid between the freezing and boiling point at the surface pressure, ice below, vapour above. Years wet are counted while it is liquid. Icy bodies with enough heat inside keep an **ocean under ice**. |
+| S15-24 | **Tides:** disk moons of giants get a tidal heat from the planet's mass, the moon's radius and its distance in planet radii, tuned so an Io-like moon stays volcanic, a Europa-like one keeps an ocean under ice and a Callisto-like one does neither. Small captured moons get none. |
+
+### Rules
+
+| # | Decision |
+| --- | --- |
+| S15-25 | **Plate tectonics** may start on a rocky planet of 0.5 to 5 Earth masses with liquid surface water and enough heat (~ 30% per billion years), and stops when the water or the heat goes. Venus-like and Mars-like starts should rarely get it. |
+| S15-26 | **Oxidising water:** with oxygen-making life, always; otherwise ~ 10% for a planet wet for over a billion years (the deposit rules). |
+| S15-27 | **Life**, by the deposit rules' table, with its odds as placeholders: simple life after a surface ocean of a billion years (~ 20%), life under ice (~ 5%, hidden), oxygen-making life after two billion more (~ 50%), and life dying out when the ocean goes. Hidden life under ice is not on `Body` (it would show on the map's data); it is in the summary's `hidden`, for sprint 20's geyser samples. Tuning to 1 system in 20 is sprint 16's; this sprint only reports the share. |
+| S15-28 | **Large impacts** from stage 5 are applied at their dates: a crater over ~ 100 km on a body with a crust may start hot water there for a while, and a large enough one on a small body melts or breaks it. They are logged with the crater's width, for sprint 16's impact ores. |
+| S15-29 | **Lava plains:** a body that had a full magma ocean and then volcanism gets later lava plains (~ 40%, the deposit rules' light-metal line), logged for sprint 16. |
+| S15-30 | **Small bodies:** one pass, no steps. They melt by the deposit rules' sizes and early heat (none, partial, full). A fully melted one that took a large impact, or is in a belt, may be a **broken core** (~ 20% of melted belt bodies), which becomes iron-rich; this is the metal asteroid S14-20 left to this sprint. Its make-up changes, so its density and radius do too. It lists `melt` and `brokenCore` in `SmallBodyFacts`, and gets a short log. |
+
+### The present day and the conversion
+
+| # | Decision |
+| --- | --- |
+| S15-31 | **`world`** is made from the last state by `presentDay(state, fixed)`: the surface by a fixed order of tests (gaseous, molten, hycean, ocean, continental, icy, volcanic, desert, cratered), the main gas by the largest pressure, and the ice flags by the deposit rules' water-ice lines (polar ice on an airless rocky body with a small tilt, ~ 60%; ice under the soil on a once-wet, now-cold one, ~ 80%). |
+| S15-32 | **Atmosphere heights** come from the present air, replacing sprint 13's placeholders (S13-24): the scale height times ln(P / 10⁻⁶ bar), which gives about 120 km for Earth, 100 km for Mars, 290 km for Venus and 570 km for Titan. Giants keep 1 000 km. The stand-in's home height follows (sprint 13's 200 km above it), so its checks are run again. |
+| S15-33 | **The kind** in `PlanetFacts` is the present-day one, and `world.surface` carries what the map needs. `planetLooks` is removed; `bodyStyle` reads `body.world` when it is there and falls back on `genericLook` when it isn't (the real system). |
+
+### The map
+
+| # | Decision |
+| --- | --- |
+| S15-34 | **Looks from `world`:** the five generic maps stay (rocky, cratered, icy, gas giant, ice giant) and the surface picks one with a tint: ocean and continental use rocky tinted blue, desert rocky tinted ochre, molten and volcanic rocky dark with red, Hycean the ice giant's map in a pale teal, a sub-Neptune the ice giant's in grey-blue. New maps for oceans and lava are left for later (they need `scripts/textures/`). |
+| S15-35 | **Atmosphere shells** take their colour from the main gas (carbon dioxide pale yellow, nitrogen blue, methane orange haze, hydrogen pale), with a haze for thick air. A body with no air has none. |
+
+### The developer view
+
+| # | Decision |
+| --- | --- |
+| S15-36 | A developer setting, **Settings → Developer → Show generator history** (off by default), kept with the other settings. |
+| S15-37 | With it on, a generated body's inspector gains a **History** section, collapsed at first, after its facts: one line per entry, oldest first, with the time ("1.2 Gyr") and the rule's line, and the values it changed in small text. The star's history appears too (S13-30 left a note for this). The present-day `world` rows (surface, air and pressure, temperature, ice, ocean, volcanism, life) show for everyone, since they are what anyone could see on arrival; sprint 17 decides what is known. |
+| S15-38 | The history comes from running the generator again on the scenario's seed, once per game, kept beside the world, only when the setting is on and `GENERATOR_VERSION` matches (S15-5). |
+| S15-39 | **The browser** (everyone, decision 632): the detail pane shows each planet's and large moon's surface, air and temperature, and a History expander per body with the same lines. The table gains columns for **surface oceans**, **sub-Neptunes** and **life**, and filters for "has a surface ocean", "has a Hycean world" and "has life". `SystemRow` gains `oceans`, `subNeptunes`, `hycean`, `living`, `runaway`, and the diagram colours planets by surface. |
+
+## Files
+
+| Area | Create | Change |
+| --- | --- | --- |
+| `model/system/` | | `body.ts` (`WorldFacts`, validation), `CLAUDE.md` |
+| `generation/systems/` | `evolution/evolve.ts` (the stage, the steps, the runner), `evolution/state.ts` (the state, `BodyFixed`, the starting state), `evolution/star.ts` (brightening, XUV), `evolution/processes.ts` (heat, volcanism, temperature, escape, water, tides), `evolution/rules/` (`interior.ts`, `water.ts`, `life.ts`, `impacts.ts`, `index.ts` with `RULES` and `ruleText`), `evolution/presentDay.ts`, `evolution/smallBodies.ts`, `evolution/replay.ts` (test support: replay a log), and tests beside them; `analogues.test.ts` | `types.ts`, `generate.ts`, `cores.ts`, `physical.ts`, `convert.ts`, `stats.ts`, `seeds.test.ts`, `generate.test.ts`, `CLAUDE.md` |
+| `generation/scenarios/` | | `scenario.ts` (params carry `generator`), `generatedScenario.ts`, its tests |
+| `gameplay/game/` | | `save.ts` (`SAVE_VERSION` 4), `generated.done.test.ts` |
+| `app/store/` | `generatedHistory.ts` (the history for the current game, when wanted) | `settings.ts`, `systemBrowser.ts`, `CLAUDE.md` |
+| `app/render/` | | `bodyStyle.ts`; remove `planetLooks.ts` and its uses |
+| `app/ui/` | `panels/HistoryList.tsx`, `historyText.ts` (pure: times and changes in words) | `panels/BodyInspector.tsx`, `panels/bodyDetails.ts`, `systems/SystemDetail.tsx`, `systems/SystemTable.tsx`, `systems/SystemDiagram.tsx`, the settings panel, `CLAUDE.md` |
+| Repository | | `scripts/systems/report.mjs` if new columns need it, `test/smoke/generated.mjs`, `test/smoke/systems.mjs`, `docs/` (features, architecture, interface, decisions), the `run-app` skill if a check moves |
+
+## Steps
+
+Each step ends with the usual checks passing and a commit.
+
+1. **Interface.** `WorldFacts` on `Body` with validation, the save at version 4, `GENERATOR_VERSION` in params, the new types, and an `evolution` stage that does nothing yet.
+2. **Envelopes.** Stage 3's thin envelopes, the `'sub-neptune'` kind and the radius rule. Then check the known transfers (seeds 5, 42 and 85), the stand-in's home, and the mix of systems with `npm run systems`, before and after. Record what moved.
+3. **The engine.** Steps, the state, the starting state from each body, the runner with processes and rules, per-rule streams, the log with `changes`, and `replay`. Tested with two toy rules.
+4. **Processes.** The star's brightening and XUV, heat and melting, volcanism, temperature and the runaway greenhouse, escape of air and envelopes, water, tides.
+5. **Rules.** Tectonics, oxidising water, life, impacts, lava plains; the small bodies' pass and broken cores.
+6. **Present day and conversion.** `presentDay`, `world` on each body, atmosphere heights, present kinds, the summary. The thousand-seed checks. The stand-in's checks again.
+7. **Analogues and tuning.** The five analogues (below) until they pass; `stats.ts`' new features and `npm run systems`; record the measurements.
+8. **On the map.** Looks and atmosphere shells from `world`; remove `planetLooks`. Open several systems and look.
+9. **The developer view.** The setting, the inspector's History and world rows, the browser's detail, columns and filters.
+10. **Close.** Smoke checks, documents, decisions, and screenshots of three systems and the history view.
+
+## Tests
+
+- **Stage 3:** a 5 Earth-mass core finished early holds an envelope in range, a late one less or none, one under 2 Earth masses none; a body's other draws are the same as before the envelope draw was added.
+- **Radius:** the envelope radius joins the Neptunian curve without a jump at `ENVELOPE_GAS_FRACTION`; a 5 M⊕ planet with 1% hydrogen comes out near 2 to 2.5 R⊕.
+- **Steps:** 30 steps, increasing, from 10 Myr to exactly the star's age; a body joins after it formed.
+- **Engine:** a toy rule fires at its odds over many streams; a `once` rule fires once; adding a second rule leaves the first's draws unchanged; stage 6 leaves its input unchanged.
+- **Traceability:** for every body of every system in the thousand seeds, replaying its log over its starting state gives its last state exactly, and every `world` field that isn't its default has an entry that set it.
+- **Processes alone:** brightening gives 70% at the start and 100% at the star's age; an envelope close to a G star is gone within a billion years and one at 1 AU round it survives if over ~ 1%; the shoreline keeps air on a Titan-like body and none on a Moon-like one; tidal heat makes an Io-like moon volcanic and a Callisto-like one not.
+- **The analogues** (`analogues.test.ts`): hand-made starting states for Mercury, Venus, Earth, Mars and the Moon around a 4.6 billion year old Sun, each evolved over 200 streams. "Usually like them" means at least 70% of runs give:
+  - **Mercury:** airless, dry, cratered or volcanic, volcanism over before 3 Gyr.
+  - **Venus:** a runaway greenhouse, thick carbon dioxide (over 30 bar), no surface water, over 500 K.
+  - **Earth:** surface water liquid today and for over 3.5 billion years, nitrogen air near 1 bar, temperate, plate tectonics. (Life isn't required: its odds are sprint 16's.)
+  - **Mars:** air under 0.1 bar, once wet and now dry or frozen, ice under the soil, volcanism over.
+  - **The Moon:** a magma ocean, lava plains, airless, volcanism over before 3 Gyr.
+- **Hycean:** a hand-made watery 5 M⊕ planet with 1% hydrogen at a temperate distance from a K star becomes Hycean; the same at 0.1 AU is stripped.
+- **A thousand seeds:** validation passes (including `world`); no `NaN`; the spacing rule still holds after stage 6; stage 6 changes no orbit, and no mass except envelopes and broken cores; at least one sub-Neptune in 20% of systems; Hycean worlds appear at least once in the run of `npm run systems -- --count 5000`, and in under 2% of systems. The run stays within its time limit.
+- **Saves:** a generated world with `world` survives a save and a load; a version 3 save is listed greyed; a save made with another `GENERATOR_VERSION` loads, and its history view says why it is empty.
+- **Rows:** the new row fields against a hand-made summary.
+- **App** (jsdom): the History section shows only with the setting on; the world rows show; the browser's new filters and the count.
+- **Performance** (`npm run perf`): 500 rows still under 3 seconds and 3 ms per system on average. Stage 6 is the risk here (S15-7: 30 steps × ~ 15 bodies × the rules), so the perf check runs at the end of step 6, not step 10.
+- **Smoke:** open a generated system and check an atmosphere and a surface look; turn on the setting and read a history; in the browser, filter by "has a surface ocean" and open one.
+
+## Done when
+
+1. Starting conditions like Mercury's, Venus's, Earth's, Mars's and the Moon's evolve into something like them in at least 70% of runs.
+2. Every present-day feature can be traced to a line in the log: the replay test passes for a thousand seeds.
+3. Sub-Neptunes exist, close ones are stripped, and Hycean worlds appear, rarely.
+4. A body's look on the map comes from its present-day surface and air.
+5. A developer can read any generated body's history in the inspector and the browser.
+6. The known transfers still fly, and the stand-in still has a home in a thousand seeds.
+7. `npm test`, `npm run lint`, `npm run build`, `npm run format:check`, `npm run perf` and `npm run smoke` pass.
+8. `features.md`, `architecture.md`, `interface.md`, the `CLAUDE.md` files and the decision log are up to date, and `gameplay-ideas.md`'s two questions under "Generation" are moved out.
+
+## Risks
+
+- **The sprint is large.** Two new kinds of planet, a stage bigger than the others together, and a developer view. If it runs long, cut in this order: the browser's new columns and filters, the atmosphere colours by gas, the small bodies' pass (back to sprint 16, which needs it for metal asteroids).
+- **Analogues can be tuned to pass without the rules being sound.** Keep the five analogues as checks, but judge the spread in `npm run systems` too: if every temperate planet becomes an Earth, the rules are too narrow.
+- **Envelopes move planets.** Adding mass to cores changes spacing, so many seeds change, as decision 633 did. Step 2 measures it before anything is built on top.
+- **Rules read each other's results.** Order matters, and a change to one rule can shift another's outcomes even though its draws stay the same. The replay test and the analogues catch the worst of it.
+- **The physics fits are from memory.** The brightening, XUV, shoreline and Lopez–Fortney constants are to be checked against sources in step 4 (arxiv.org is reachable here), and cited in the code.
