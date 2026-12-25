@@ -60,9 +60,9 @@ const AMMONIA_PER_ROCK = 0.15;
 const CO2_PER_ROCK = 0.15;
 const METHANE_PER_ROCK = 0.3;
 /** Each core's ice share varies by this factor either way. */
-const ICE_SPREAD = [0.7, 1.3] as const;
+export const ICE_SPREAD = [0.7, 1.3] as const;
 /** Iron's share of the rock and iron. Earth's is about a third. */
-const IRON_SHARE = [0.25, 0.4] as const;
+export const IRON_SHARE = [0.25, 0.4] as const;
 
 /** Years for a core at 1 AU round a solar-mass star in the reference disk to finish growing. */
 export const GROWTH_TIME_1AU = 1e4;
@@ -82,6 +82,11 @@ export const MIN_PLANET_MASS = 0.08;
 
 /** Earth masses: a core this heavy while gas remains pulls in an envelope (S13-18). */
 export const CRITICAL_CORE_MASS = 10;
+/**
+ * Earth masses: past `CRITICAL_CORE_MASS` a core opens a gap in the disk that cuts off its solids, so
+ * however much is in reach it gains less than this much more. Uranus and Neptune are 14.5 and 17.
+ */
+export const LATE_SOLIDS_MAX = 20;
 /** A gas giant's total mass: log-normal around this many M⊕ per solar mass of star… */
 const GIANT_MASS_MEDIAN = 250;
 const GIANT_MASS_LN_SD = 0.8;
@@ -146,6 +151,35 @@ export function iceRatios(disk: DiskFacts, a: number): { water: number; ices: nu
   return { water: WATER_PER_ROCK, ices };
 }
 
+/**
+ * What solids are made of, as shares that add up to 1, from their ices per unit of rock and iron
+ * and iron's share of the rock and iron.
+ */
+export function solidMakeUp(
+  ratios: { water: number; ices: number },
+  ironShare: number,
+): Record<Ingredient, number> {
+  const total = 1 + ratios.water + ratios.ices;
+  return {
+    iron: ironShare / total,
+    rock: (1 - ironShare) / total,
+    water: ratios.water / total,
+    ices: ratios.ices / total,
+    gas: 0,
+  };
+}
+
+/**
+ * The make-up of an asteroid or comet that formed at `a` AU, as shares that add up to 1: the same
+ * ice lines and spreads as a core there (S14-20). For small bodies and captured moons.
+ */
+export function drawMakeUp(rng: Rng, disk: DiskFacts, a: number): Record<Ingredient, number> {
+  const ironShare = range(rng, ...IRON_SHARE);
+  const iceSpread = range(rng, ...ICE_SPREAD);
+  const { water, ices } = iceRatios(disk, a);
+  return solidMakeUp({ water: water * iceSpread, ices: ices * iceSpread }, ironShare);
+}
+
 /** Rock and iron surface density at 1 AU, M⊕/AU², for Σ ∝ a^−1.5 out to the outer edge. */
 export function solidsDensity1AU(star: StarFacts, disk: DiskFacts): number {
   const gas1AU = (disk.mass * EARTH_MASSES_PER_SUN) / (4 * Math.PI * Math.sqrt(disk.outerEdge));
@@ -153,6 +187,12 @@ export function solidsDensity1AU(star: StarFacts, disk: DiskFacts): number {
 }
 
 export type CoreKind = WorkingBody['kind'];
+
+/** The solids a core ends with, M⊕, of those it would gather if nothing stopped it. Smooth, rising. */
+export function limitedSolids(solids: number): number {
+  const late = solids - CRITICAL_CORE_MASS;
+  return late <= 0 ? solids : CRITICAL_CORE_MASS + late / (1 + late / LATE_SOLIDS_MAX);
+}
 
 /** What a core becomes at a given distance, from its draws. Pure. */
 export interface CoreOutcome {
@@ -187,8 +227,9 @@ export function coreOutcome(
     (GROWTH_TIME_1AU * d.growth * a ** 1.5 * (REFERENCE_SOLIDS_1AU / surface)) /
     star.mass ** GROWTH_STAR_EXPONENT;
   // Mass grows as time³; slow cores stop part-grown at the growth limit.
-  const solids =
-    fullTime <= GROWTH_LIMIT ? fullSolids : fullSolids * (GROWTH_LIMIT / fullTime) ** 3;
+  const solids = limitedSolids(
+    fullTime <= GROWTH_LIMIT ? fullSolids : fullSolids * (GROWTH_LIMIT / fullTime) ** 3,
+  );
   const formedTime = Math.min(fullTime, GROWTH_LIMIT);
 
   const rock = solids / solidsPerRock;
@@ -232,6 +273,14 @@ export const planetId = (n: number): BodyId => `gen-p${n}`;
  * 2 to 14 planets).
  */
 export const MAX_PLANETS = 14;
+/** The fewest planets a system has: migration keeps this many too. */
+export const MIN_PLANETS = 2;
+/**
+ * Where nearly every core stays debris (a light star, or few metals), the least mass of a planet is
+ * lowered by this factor, again and again, until there are `MIN_PLANETS`. About 1 seed in 4 000.
+ */
+const RELAXED_MASS_FACTOR = 0.5;
+const MAX_RELAXATIONS = 20;
 /** Most placement attempts, a guard: the outer edge stops it long before. */
 const MAX_CANDIDATES = 64;
 /** Rounds of pushing a core out until it satisfies the spacing rule with its inner neighbour. */
@@ -243,6 +292,23 @@ export function coresStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   if (!star || !disk)
     throw new Error('coresStage: the star and disk are not made yet (stages 1, 2)');
 
+  let minMass = MIN_PLANET_MASS * Math.sqrt(star.mass);
+  let out = placeCores(ws, star, disk, minMass, rng);
+  for (let k = 0; k < MAX_RELAXATIONS && out.bodies.length < MIN_PLANETS; k++) {
+    minMass *= RELAXED_MASS_FACTOR;
+    out = placeCores(ws, star, disk, minMass, rng);
+  }
+  return out;
+}
+
+/** Places the cores outward; those lighter than `minMass` (M⊕) stay debris. */
+function placeCores(
+  ws: WorkingSystem,
+  star: StarFacts,
+  disk: DiskFacts,
+  minMass: number,
+  rng: Rng,
+): WorkingSystem {
   const bodies: WorkingBody[] = [];
   const history: Record<BodyId, HistoryEntry[]> = { ...ws.history };
   // The last planet placed, for the spacing rule, and the last core tried, for the gap.
@@ -268,7 +334,7 @@ export function coresStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
     lastA = a;
     const total = totalOf(out.mass);
     // Debris, not a planet: the next core starts beyond it, and takes no ID.
-    if (total < MIN_PLANET_MASS * Math.sqrt(star.mass)) continue;
+    if (total < minMass) continue;
 
     bodies.push({
       id,

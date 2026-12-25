@@ -4,8 +4,9 @@ Joins the model to the presentation. The lowest layer that may use a framework.
 
 - `useWorld.ts`: owns the `World` and a version counter, and wraps every action of `game/actions.ts`. `useSimTime` gives panels the time at 10 Hz.
 - `useView.ts`: view state (selection, focus, active ship, preview, open screens, the inspector tab: `effectiveInspectorTab`, `revealActive`). It isn't saved, except for the hint in `viewHint.ts`. A new game (no hint) looks at Earth; with no Earth, at the first ship's planet with that ship active (`startShip`, `defaultBody`, S13-28). Don't assume an Earth or a body called `sun`: use `system.rootId`.
-- `mapFilters.ts` (`visibleSet`, shared by the map and the lists), `toolDraft.ts` (the open planning tool), `settings.ts` (localStorage).
+- `mapFilters.ts` (`visibleSet`, shared by the map and the lists; the layer key `asteroidOrbits` covers comets too), `toolDraft.ts` (the open planning tool), `settings.ts` (localStorage).
 - `saves.ts` and `saveDb.ts`: saves in IndexedDB. Failures are results, never throws into the frame loop.
-- `jobs.ts`, `jobTable.ts`, `jobWorker.ts`: heavy pure computations in a Web Worker.
+- `jobs.ts`, `jobTable.ts`, `jobWorker.ts`: heavy pure computations in a Web Worker: `porkchop`, and `systemRows` (a `SeedRange` → `SystemRow[]`, 20 seeds to a chunk). A load or a new game cancels every job.
+- `systemBrowser.ts`: the system browser's state (S14-28 to S14-37 in planning/sprint-14.md): the range as typed, the rows, the running job's progress, the sort, the filters and the selected seed. Kept until the page is reloaded, not saved. `visibleRows(rows, filters, sort)` is the pure rule for what the table lists. To add a sortable column, add it to `SORT_VALUES` and to `COLUMNS` in `ui/systems/systemText.ts`.
 
 Tests: `npx vitest run src/app/store`. Background: "Threads" and "State management and persistence" in docs/architecture.md.

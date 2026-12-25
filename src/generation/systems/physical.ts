@@ -9,10 +9,21 @@
  * M^(1/3.7), so Earth comes out at 1 R⊕ and an iron-rich world smaller; ice puffs it up, to
  * about 1.25× at half ice and 1.5× all ice.
  *
+ * Moons and small bodies take their radius from a density instead (S14-21): the planets' curve is
+ * fitted to worlds of around an Earth mass, and would make a 10¹⁹ kg body about 450 kg/m³.
+ *
  * Rotation and atmospheres come with the conversion (S13-23, S13-24).
  */
 
+import { G } from '../../foundation/math/units';
+import { MAJOR_MASS_THRESHOLD_KG } from '../../model/system/body';
+import { EARTH_MASSES_PER_SUN } from './spacing';
 import type { Ingredient } from './types';
+
+/** The Sun's GM, km³/s². */
+export const GM_SUN = 1.327_124_400_18e11;
+/** Earth's GM, km³/s², consistent with `EARTH_MASSES_PER_SUN`. */
+export const GM_EARTH = GM_SUN / EARTH_MASSES_PER_SUN;
 
 /** Earth's mean radius, km. */
 export const EARTH_RADIUS_KM = 6371;
@@ -59,13 +70,64 @@ export function radiusOf(m: Composition): number {
   const total = totalMass(m);
   if (!(total > 0)) return 0;
   if (m.gas / total >= ENVELOPE_GAS_FRACTION) {
-    // A thin envelope (an ice giant) follows Neptune; a thick one the giant curve.
-    return m.gas / total >= 0.5 ? giantRadius(total) : neptunianRadius(total);
+    // Neptune's curve, until it meets the giants'.
+    return giantRadius(total);
   }
   const metal = m.iron + m.rock;
   const coreFraction = metal > 0 ? m.iron / metal : 0;
   const iceFraction = (m.water + m.ices) / total;
   return solidRadius(total, coreFraction, iceFraction);
+}
+
+// ---- Moons and small bodies (S14-21) ------------------------------------------------------------
+
+/** The density of each solid ingredient, g/cm³. Moons and small bodies hold no gas. */
+export const INGREDIENT_DENSITY: Readonly<Record<Exclude<Ingredient, 'gas'>, number>> = {
+  iron: 7.8,
+  rock: 3.3,
+  water: 0.95,
+  ices: 1.0,
+};
+/** Bodies under the major-body mass (10¹⁹ kg) are rubble, with this share of empty space. */
+export const RUBBLE_POROSITY = 0.2;
+
+const KG_PER_EARTH_MASS = GM_EARTH / G;
+const KG_PER_KM3 = 1e12; // of 1 g/cm³
+
+/** The solid volume of `m`, km³, without any empty space. */
+function solidVolumeKm3(m: Composition): number {
+  const d = INGREDIENT_DENSITY;
+  const parts = m.iron / d.iron + m.rock / d.rock + m.water / d.water + m.ices / d.ices;
+  return (parts * KG_PER_EARTH_MASS) / KG_PER_KM3;
+}
+
+/** A moon's or small body's radius, km, from its mass by ingredient in M⊕ (S14-21). */
+export function smallRadiusKm(m: Composition): number {
+  const rubble = totalMass(m) * KG_PER_EARTH_MASS < MAJOR_MASS_THRESHOLD_KG;
+  const volume = solidVolumeKm3(m) / (rubble ? 1 - RUBBLE_POROSITY : 1);
+  return Math.cbrt((3 * volume) / (4 * Math.PI));
+}
+
+/**
+ * The inverse of `smallRadiusKm`: the mass by ingredient, M⊕, of a body of this radius and make-up
+ * (`makeUp` in any unit; only its proportions count). A body too light to be solid is rubble.
+ */
+export function smallMassOf(makeUp: Composition, radiusKm: number): Record<Ingredient, number> {
+  const volume = (4 / 3) * Math.PI * radiusKm ** 3;
+  const solid = volume / solidVolumeKm3(makeUp);
+  const rubble = totalMass(makeUp) * solid * KG_PER_EARTH_MASS < MAJOR_MASS_THRESHOLD_KG;
+  return scaleMass(makeUp, solid * (rubble ? 1 - RUBBLE_POROSITY : 1));
+}
+
+/** Every ingredient times `factor`. */
+export function scaleMass(m: Composition, factor: number): Record<Ingredient, number> {
+  return {
+    iron: m.iron * factor,
+    rock: m.rock * factor,
+    water: m.water * factor,
+    ices: m.ices * factor,
+    gas: m.gas * factor,
+  };
 }
 
 /** Bulk density in g/cm³, from mass in M⊕ and radius in R⊕. */

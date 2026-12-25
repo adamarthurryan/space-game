@@ -9,7 +9,7 @@ import type { ShipId } from '../../../model/sim/ship';
 import type { World } from '../../../model/sim/world';
 import { stackMembers } from '../../../model/sim/stack';
 import { sameRef, type FocusRef, type MapObjectRef } from '../../store/useView';
-import { bodyStyle } from '../bodyStyle';
+import { markerPx } from '../bodyStyle';
 import type { MapFrame, PlacedLabel, Rect } from '../mapFrame';
 import { occludedAt } from '../occlusion';
 import { SHIP_MARKER_PX } from '../shipStyle';
@@ -143,10 +143,7 @@ export function updateLabelCandidates(
       !labelKept(view, c.ref) ||
       occluded(frame, i);
     if (c.hidden) continue;
-    const reach = Math.max(
-      frame.discPx[i]!,
-      frame.markerShown[i] ? bodyStyle(body).markerPx / 2 : 0,
-    );
+    const reach = Math.max(frame.discPx[i]!, frame.markerShown[i] ? markerPx(body) / 2 : 0);
     c.anchorX = frame.screenX[i]! + reach + LABEL_GAP_PX;
     c.anchorY = frame.screenY[i]!;
     c.width = reg.widths[i]!;

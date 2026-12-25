@@ -77,6 +77,14 @@ describe('labelPriority', () => {
     for (let k = 1; k < order.length; k++) expect(order[k - 1]).toBeGreaterThan(order[k]!);
   });
 
+  it('gives comets the lowest tier, with the asteroids, below any moon (S14-25)', () => {
+    const vesta = getBody(sys, 'vesta');
+    const comet = { ...vesta, id: 'gen-c1', class: 'comet' as const };
+    const c = labelPriority(comet, ref('gen-c1'), none);
+    expect(c).toBe(p('vesta'));
+    expect(c).toBeLessThan(p('phobos'));
+  });
+
   it('breaks ties by radius', () => {
     expect(p('jupiter')).toBeGreaterThan(p('earth'));
     expect(p('ganymede')).toBeGreaterThan(p('moon'));

@@ -5,6 +5,7 @@ import type { MeanElements, StateVector } from '../../foundation/orbital/element
 import { addState } from '../../foundation/orbital/frames';
 import {
   ancestors,
+  bodyDensity,
   bodyLocalState,
   bodyMass,
   bodyOrder,
@@ -454,5 +455,13 @@ describe('rotation', () => {
     // A pole at the ICRF pole is the obliquity from the ecliptic pole.
     const pole = bodyPole(getBody(sys, 'terra'))!;
     expect(Math.acos(pole.z) / DEG).toBeCloseTo(23.4393, 4);
+  });
+});
+
+describe('bodyDensity', () => {
+  it('is mass over volume, in kg/m³', () => {
+    // 5.9722e24 kg in a sphere of 6371 km: Earth's 5 513 kg/m³.
+    const earth = { ...getBody(build(), 'terra'), mu: G * 5.9722e24, radius: 6371 };
+    expect(bodyDensity(earth)).toBeCloseTo(5513, -1);
   });
 });

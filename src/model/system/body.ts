@@ -19,7 +19,7 @@ import { meanPositionInto, stateFromMeanElements } from '../../foundation/orbita
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 
 export type BodyId = string; // 'sun', 'earth', 'moon', …
-export type BodyClass = 'star' | 'planet' | 'dwarf-planet' | 'moon' | 'asteroid';
+export type BodyClass = 'star' | 'planet' | 'dwarf-planet' | 'moon' | 'asteroid' | 'comet';
 
 /** Spin axis and prime meridian (S1-16). Plain data. */
 export interface BodyRotation {
@@ -235,6 +235,11 @@ export function getBody(sys: BodySystem, id: BodyId): Body {
 /** kg, derived from GM (S1-9). */
 export function bodyMass(b: Body): number {
   return b.mu / G;
+}
+
+/** Mean density, kg/m³ (kg per km³, times 1e-9). */
+export function bodyDensity(b: Body): number {
+  return (bodyMass(b) / ((4 / 3) * Math.PI * b.radius ** 3)) * 1e-9;
 }
 
 /** Infinity for the root, 0 for a minor body. */

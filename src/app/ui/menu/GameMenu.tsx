@@ -6,18 +6,17 @@ import {
   type ScenarioParams,
 } from '../../../generation/scenarios/scenario';
 import { hasUnsavedChanges, useSaves } from '../../store/saves';
-import { useView } from '../../store/useView';
+import { useView, type MenuPage } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { About } from '../about/About';
 import { Popover } from '../layout/Popover';
+import { SystemBrowser } from '../systems/SystemBrowser';
 import styles from './GameMenu.module.css';
 import { GeneratedForm } from './GeneratedForm';
 import { SaveAsForm } from './SaveAsForm';
 import { SaveList } from './SaveList';
 import { SettingsPanel } from './SettingsPanel';
 import { ShortcutsSheet } from './ShortcutsSheet';
-
-type Page = 'main' | 'settings' | 'about' | 'shortcuts';
 
 /**
  * The game menu (S10-5 in planning/archive/sprint-10.md): the true pause. A full-screen overlay beside the
@@ -29,7 +28,9 @@ type Page = 'main' | 'settings' | 'about' | 'shortcuts';
  * It holds the saves (S10-13 to S10-15): Save (the current slot), Save as…, the save list,
  * Import… and New game ▾, whose Generated system… opens a seed form (S13-27 in
  * planning/sprint-13.md); a generated game's seed is shown under the title, to copy. Loading or starting a game leaves the menu open. Settings (the units,
- * S10-22), Keyboard shortcuts (S10-24) and About are pages with a Back button. `?` opens the menu
+ * S10-22), Keyboard shortcuts (S10-24), About and the System browser (S14-28 in
+ * planning/sprint-14.md, a wide page) are pages with a Back button, which gives the focus back to
+ * the page's button. `?` opens the menu
  * on the shortcuts page, and Esc there closes it.
  */
 export function GameMenu() {
@@ -46,9 +47,9 @@ function GameMenuPanel() {
   const current = useSaves((s) => s.list.find((m) => m.id === s.currentId) ?? null);
   // `?` opens the menu on the shortcuts sheet (S10-24); Esc there closes the menu, Back goes to
   // the main page.
-  const [page, setPageState] = useState<Page>(() => useView.getState().menuPage);
+  const [page, setPageState] = useState<MenuPage>(() => useView.getState().menuPage);
   const [direct, setDirect] = useState(() => useView.getState().menuPage !== 'main');
-  const setPage = (p: Page) => {
+  const setPage = (p: MenuPage) => {
     setDirect(false);
     setPageState(p);
   };
@@ -56,6 +57,7 @@ function GameMenuPanel() {
   const [generating, setGenerating] = useState(false);
   const scenario = useWorld((s) => s.scenario.params);
   const panel = useRef<HTMLDivElement>(null);
+  const lastPage = useRef<MenuPage | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -76,7 +78,11 @@ function GameMenuPanel() {
   }, [page, direct, closeMenu, generating]);
 
   useEffect(() => {
-    panel.current?.querySelector<HTMLElement>('button')?.focus();
+    // Back from a page, its button on the main page; otherwise the first button.
+    const from = page === 'main' ? lastPage.current : null;
+    lastPage.current = page;
+    const opener = from && panel.current?.querySelector<HTMLElement>(`[data-opens="${from}"]`);
+    (opener || panel.current?.querySelector<HTMLElement>('button'))?.focus();
   }, [page]);
 
   // Closing the menu drops a Save as form left open.
@@ -101,12 +107,13 @@ function GameMenuPanel() {
       <div
         ref={panel}
         className={styles['panel']}
+        data-wide={page === 'systems' ? 'true' : undefined}
         role="dialog"
         aria-modal="true"
         aria-label="Game menu"
       >
-        <h2 className={styles['title']}>Paused</h2>
-        {scenario.kind === 'generated' && (
+        <h2 className={styles['title']}>{page === 'systems' ? 'System browser' : 'Paused'}</h2>
+        {scenario.kind === 'generated' && page !== 'systems' && (
           <p className={styles['seed']}>
             Generated system, seed{' '}
             <span className={styles['seedText']} title="The seed, to copy">
@@ -229,18 +236,38 @@ function GameMenuPanel() {
             <h3 className={styles['subtitle']}>Saved games</h3>
             <SaveList />
             <nav className={styles['items']} aria-label="More">
-              <button type="button" className={styles['item']} onClick={() => setPage('settings')}>
+              <button
+                type="button"
+                className={styles['item']}
+                data-opens="systems"
+                title="Make many systems from seeds, compare them and open one"
+                onClick={() => setPage('systems')}
+              >
+                System browser…
+              </button>
+              <button
+                type="button"
+                className={styles['item']}
+                data-opens="settings"
+                onClick={() => setPage('settings')}
+              >
                 Settings
               </button>
               <button
                 type="button"
                 className={styles['item']}
+                data-opens="shortcuts"
                 title="Keyboard shortcuts (?)"
                 onClick={() => setPage('shortcuts')}
               >
                 Keyboard shortcuts
               </button>
-              <button type="button" className={styles['item']} onClick={() => setPage('about')}>
+              <button
+                type="button"
+                className={styles['item']}
+                data-opens="about"
+                onClick={() => setPage('about')}
+              >
                 About and credits
               </button>
             </nav>
@@ -254,6 +281,8 @@ function GameMenuPanel() {
               <SettingsPanel />
             ) : page === 'shortcuts' ? (
               <ShortcutsSheet />
+            ) : page === 'systems' ? (
+              <SystemBrowser />
             ) : (
               <About />
             )}

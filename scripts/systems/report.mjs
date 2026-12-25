@@ -1,0 +1,88 @@
+// Statistics over many generated systems (S14-38), by the generator's own TypeScript, which
+// Vite's module runner loads: `npm run systems -- --help`. The rows and numbers are the system
+// browser's (S14-39).
+
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { runnerImport } from 'vite';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+/** More than the browser's limit, but still minutes at most. */
+const MAX_COUNT = 100_000;
+
+const HELP = `Statistics over many generated systems, or one CSV line for each.
+
+  npm run systems -- [options]
+
+  --count <n>      how many systems, 1 to ${MAX_COUNT} (default 1000)
+  --from <n>       the first seed's number (default 1)
+  --prefix <text>  what comes before the number in each seed (default "seed-")
+  --csv            one line per system instead of the statistics; use "npm run -s systems"
+                   to keep npm's own lines out of a file
+  --help           this text`;
+
+function readArguments() {
+  const { values } = parseArgs({
+    options: {
+      count: { type: 'string', default: '1000' },
+      from: { type: 'string', default: '1' },
+      prefix: { type: 'string', default: 'seed-' },
+      csv: { type: 'boolean', default: false },
+      help: { type: 'boolean', default: false },
+    },
+  });
+  const whole = (name) => {
+    if (!/^\d+$/.test(values[name])) {
+      throw new Error(`--${name} must be a whole number, got "${values[name]}"`);
+    }
+    return Number(values[name]);
+  };
+  return values.help
+    ? { help: true }
+    : {
+        csv: values.csv,
+        range: { prefix: values.prefix, from: whole('from'), count: whole('count') },
+      };
+}
+
+function fail(message) {
+  console.error(message);
+  process.exitCode = 1;
+}
+
+async function run({ csv, range }) {
+  const { module: stats } = await runnerImport(resolve(root, 'src/generation/systems/stats.ts'), {
+    root,
+    logLevel: 'error',
+    configFile: false,
+  });
+  const problem = stats.seedRangeProblem(range, MAX_COUNT);
+  if (problem !== null) return fail(`${problem}\nSee "npm run systems -- --help".`);
+  const seeds = stats.seedsOf(range);
+  let rows;
+  try {
+    rows = stats.systemRows(seeds);
+  } catch (e) {
+    // A system the generator can't make: the message names the seed.
+    return fail(e.message);
+  }
+  if (csv) return console.log(stats.csvText(rows));
+  console.log(`Seeds ${seeds[0]} to ${seeds.at(-1)}\n`);
+  console.log(stats.reportText(stats.aggregateRows(rows)));
+}
+
+// A reader that stops early, such as `head`, is not an error.
+process.stdout.on('error', (e) => {
+  if (e.code !== 'EPIPE') throw e;
+});
+
+let args;
+try {
+  args = readArguments();
+} catch (e) {
+  fail(`${e.message}\nSee "npm run systems -- --help".`);
+}
+if (args?.help) console.log(HELP);
+else if (args) await run(args);

@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprint 13 (star, disk and planets; `planning/sprint-13.md`) is complete. The next step is to plan sprint 14; open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`) and 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) are complete. Sprint 15 (histories) is next: it has no detailed plan yet, so planning it is the next step. Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
 
 # Scripts
 
@@ -10,8 +10,9 @@ Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Miles
 - `npm test` — Vitest, once (`npm run test:watch` to watch)
 - `npm run lint` — ESLint, including the layer and determinism rules
 - `npm run format` / `npm run format:check` — Prettier (code only; Markdown is excluded)
-- `npm run smoke` — headless-browser checks of the running app shell, map, ships, maneuver nodes, the timeline, the usability review, fleets, alarms and filters, targets and the planning tools, and textures and the porkchop planner, the sprint 8b changes, rendezvous and docking, finite burns (`burns.mjs`), the inspector tabs (`sidebar.mjs`), a generated system (`generated.mjs`), and saves (needs Google Chrome; see `.claude/skills/run-app`). One Vite server, files four at a time, the GPU if there is one (`SMOKE_GPU=0` for SwiftShader); `node test/smoke/run.mjs map ships` runs some. `npm run smoke:perf` — the stress scene's browser frame-time report (`perf.mjs`), not in `smoke`. `node test/smoke/screens.mjs <dir>` (manual, not in `smoke`) writes screenshots of the main screens at 1440 × 900
-- `npm run perf` — wall-clock timing checks: the stress scene's headless sim budgets, the tool-preview benchmark, and the asteroids' trajectory cost (`src/**/*.perf.ts`, separate from `npm test`)
+- `npm run smoke` — headless-browser checks of the running app shell, map, ships, maneuver nodes, the timeline, the usability review, fleets, alarms and filters, targets and the planning tools, and textures and the porkchop planner, the sprint 8b changes, rendezvous and docking, finite burns (`burns.mjs`), the inspector tabs (`sidebar.mjs`), a generated system (`generated.mjs`), the system browser and a system's moons and comets (`systems.mjs`), and saves (needs Google Chrome; see `.claude/skills/run-app`). One Vite server, files four at a time, the GPU if there is one (`SMOKE_GPU=0` for SwiftShader); `node test/smoke/run.mjs map ships` runs some. `npm run smoke:perf` — the stress scene's browser frame-time report (`perf.mjs`), not in `smoke`. `node test/smoke/screens.mjs <dir>` (manual, not in `smoke`) writes screenshots of the main screens and three generated systems at 1440 × 900
+- `npm run perf` — wall-clock timing checks: the stress scene's headless sim budgets, the tool-preview benchmark, the asteroids' trajectory cost, and the cost of generated systems' rows (`src/**/*.perf.ts`, separate from `npm test`)
+- `npm run systems` — statistics over many generated systems, by star type (`npm run systems -- --count 1000 --from 1 --prefix seed-`; `--csv` for one line per system, `--help` for the rest)
 
 Before finishing a change, `npm test`, `npm run lint`, `npm run build` and `npm run format:check` should pass, and `npm run smoke` too for visible changes.
 

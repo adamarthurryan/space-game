@@ -170,9 +170,10 @@ async function run(page, check) {
 
   // 4. The whole system: zoomed out from the star until the outer planet is near its centre.
   await zoomTo(page, 'gen-star', 0.5);
-  const outer = await store(page, (g) =>
-    g.world.getState().world.system.bodies['gen-star'].childIds.at(-1),
-  );
+  const outer = await store(page, (g) => {
+    const { bodies } = g.world.getState().world.system;
+    return bodies['gen-star'].childIds.filter((id) => bodies[id].class === 'planet').at(-1);
+  });
   for (let i = 0; i < 30; i++) {
     const s = await probe(page, 'body', outer);
     const c = await page.locator('main canvas').boundingBox();
@@ -181,9 +182,10 @@ async function run(page, check) {
     await sleep(200);
   }
   const labels = (await probe(page, 'labels')).map((l) => l.id);
+  const planets = labels.filter((l) => /^gen-p\d+$/.test(l)).length;
   check(
-    labels.includes('gen-star') && labels.filter((l) => l.startsWith('gen-p')).length >= 3,
-    `4. zoomed out, the star and ${labels.filter((l) => l.startsWith('gen-p')).length} planets are labelled`,
+    labels.includes('gen-star') && planets >= 3,
+    `4. zoomed out, the star and ${planets} planets are labelled`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-3-system.png') });
 

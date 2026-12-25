@@ -3,8 +3,9 @@
  *
  * A seed is text: trimmed, 1 to 40 characters, no "/". 42 and "42" are the same seed. Each
  * stage draws from its own stream, `<seed>/system/<stage>` (the conversion and the names too),
- * and a body's draws within a stage from `<seed>/system/<stage>/<bodyId>`. Forks depend only on
- * the path, so an extra draw in one stage or body never changes another's.
+ * and a body's draws within a stage from `<seed>/system/<stage>/<bodyId>`, with a stream for each
+ * purpose below that in stage 5. Forks depend only on the path, so an extra draw in one stage or
+ * body never changes another's.
  */
 
 import { createRng, fork, type Rng } from '../../foundation/math/rng';
@@ -47,4 +48,9 @@ export function stageRng(seed: string | number, stage: StreamName): Rng {
 /** One body's stream within a stage (S13-3). */
 export function bodyRng(stage: Rng, id: BodyId): Rng {
   return fork(stage, id);
+}
+
+/** One body's stream for one purpose within a stage, `<stage>/<bodyId>/<purpose>` (stage 5). */
+export function purposeRng(stage: Rng, id: BodyId, purpose: string): Rng {
+  return fork(bodyRng(stage, id), purpose);
 }

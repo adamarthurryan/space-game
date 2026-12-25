@@ -1,5 +1,5 @@
 import { G } from '../../foundation/math/units';
-import type { Body, BodyClass } from '../../model/system/body';
+import { bodyDensity, type Body, type BodyClass } from '../../model/system/body';
 import type { PlanetLook } from './planetLooks';
 
 /**
@@ -55,9 +55,7 @@ export function genericLook(body: Body): GenericLook {
   const mass = body.mu / G;
   if (body.class === 'planet' && mass > GAS_GIANT_EARTH_MASSES * EARTH_MASS_KG) return 'gas-giant';
   if (body.class === 'planet' && mass >= ICE_GIANT_EARTH_MASSES * EARTH_MASS_KG) return 'ice-giant';
-  // kg per km³ to kg per m³.
-  const density = (mass / ((4 / 3) * Math.PI * body.radius ** 3)) * 1e-9;
-  if (density < ICY_DENSITY) return 'icy';
+  if (bodyDensity(body) < ICY_DENSITY) return 'icy';
   return body.class === 'planet' ? 'rocky' : 'cratered';
 }
 
@@ -174,6 +172,9 @@ const TEXTURED_IDS: ReadonlySet<string> = new Set([
 /** Marker diameters (S2-7). */
 export const MARKER_PX = { major: 6, minor: 4 } as const;
 
+/** A body's marker diameter alone, for the per-frame paths (`bodyStyle` allocates). */
+export const markerPx = (body: Body): number => (body.major ? MARKER_PX.major : MARKER_PX.minor);
+
 /** One colour per class (S8b-9): muted, so ships' vivid colours stand out. */
 export const CLASS_COLORS: Readonly<Record<BodyClass, string>> = {
   star: '#fff4d6',
@@ -181,6 +182,7 @@ export const CLASS_COLORS: Readonly<Record<BodyClass, string>> = {
   'dwarf-planet': '#8e9aa8',
   moon: '#8e9aa8',
   asteroid: '#8e9aa8',
+  comet: '#8e9aa8',
 };
 
 /** The real system's bodies' surface colours, by ID. */
@@ -212,25 +214,29 @@ const TINTS_BY_CLASS: Readonly<Record<BodyClass, string>> = {
   'dwarf-planet': '#bba996',
   moon: '#a8a39c',
   asteroid: '#8f8a80',
+  comet: '#b4bcc2',
 };
 
 /**
  * A body's style. A star is coloured by its temperature (S13-29 in planning/sprint-13.md), and
  * one without a map of its own borrows the Sun's, tinted. A generated planet's `planet` look
- * (`planetLooks`) gives its generic look and tint.
+ * (`planetLooks`) gives its generic look and tint; a generated moon's or small body's tint is
+ * from its density (S14-26 in planning/sprint-14.md).
  */
 export function bodyStyle(body: Body, planet?: PlanetLook): BodyStyle {
   const star = body.star ? starColor(body.star.temperature) : undefined;
   const own = TEXTURED_IDS.has(body.id);
   return {
     color: star ?? CLASS_COLORS[body.class],
-    markerPx: body.major ? MARKER_PX.major : MARKER_PX.minor,
+    markerPx: markerPx(body),
     surface: {
       tint:
         star ??
         (planet
           ? planetTint(planet, body.id)
-          : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
+          : isGeneratedSmall(body)
+            ? smallBodyTint(bodyDensity(body), body.id)
+            : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
       generic: planet ? planetGeneric(planet, body) : genericLook(body),
       ...(own ? { texture: `textures/bodies/${body.id}.webp` } : {}),
       ...(!own && body.star ? { texture: SUN_TEXTURE, ...starMap(body.star.temperature) } : {}),
@@ -362,17 +368,47 @@ const TINT_LIGHTNESS_SPREAD = 0.08;
  * then varied a little by a hash of its ID, so neighbours of one kind differ.
  */
 export function planetTint(look: PlanetLook, id: string): string {
-  const stops = PLANET_TINTS[look.kind];
+  return varied(blendStops(PLANET_TINTS[look.kind], look.temperature), id);
+}
+
+/**
+ * A generated moon's, asteroid's, dwarf planet's or comet's surface colours by density, kg/m³
+ * (S14-26): pale for ice, dark for rock. Dirty ice (half rock) is about 1 500; a minor body is a
+ * fifth hollow (S14-21), so its rock is about 2 600.
+ */
+const SMALL_BODY_TINTS: readonly (readonly [number, string])[] = [
+  [1000, '#e4eaee'],
+  [1500, '#c3c4c2'],
+  [2000, '#a39c92'],
+  [2700, '#8b8177'],
+  [3500, '#7c736b'],
+];
+
+/** Whether a body is a generated moon or small body: not a planet, whose tint is by kind. */
+const isGeneratedSmall = (body: Body) =>
+  body.class !== 'star' && body.class !== 'planet' && body.id.startsWith('gen-');
+
+/** A generated moon's or small body's surface tint (S14-26), varied a little by its ID. */
+export const smallBodyTint = (density: number, id: string): string =>
+  varied(blendStops(SMALL_BODY_TINTS, density), id);
+
+/** The colour at `x` between the stops (ascending); the end stops' beyond them. */
+function blendStops(stops: readonly (readonly [number, string])[], x: number): Rgb {
   let rgb = hexToRgb(stops[0]![1]);
   for (let k = 1; k < stops.length; k++) {
     const [t0, c0] = stops[k - 1]!;
     const [t1, c1] = stops[k]!;
-    if (look.temperature <= t0) break;
-    const f = Math.min((look.temperature - t0) / (t1 - t0), 1);
+    if (x <= t0) break;
+    const f = Math.min((x - t0) / (t1 - t0), 1);
     const a = hexToRgb(c0);
     const b = hexToRgb(c1);
     rgb = a.map((x, i) => x + (b[i]! - x) * f) as Rgb;
   }
+  return rgb;
+}
+
+/** A colour varied a little in hue and lightness by a hash of the body's ID. */
+function varied(rgb: Rgb, id: string): string {
   const h = hashId(id);
   const [hue, sat, light] = rgbToHsl(rgb);
   const dh = ((h & 0xffff) / 0xffff - 0.5) * 2 * TINT_HUE_SPREAD;
@@ -392,13 +428,19 @@ export function planetGeneric(look: PlanetLook, body: Body): GenericLook {
   return small && body.atmosphereHeight === 0 ? 'cratered' : 'rocky';
 }
 
-/** FNV-1a, 32 bits. */
+/**
+ * FNV-1a, 32 bits, then mixed (MurmurHash3's finaliser): alone, FNV gives IDs that differ in
+ * their last character almost the same high bits, so `gen-a1` and `gen-a2` would look alike.
+ */
 function hashId(id: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < id.length; i++) {
     h ^= id.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
   return h >>> 0;
 }
 

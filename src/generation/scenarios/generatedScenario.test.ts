@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { elementsFromState } from '../../foundation/orbital/elements';
 import { shipStats } from '../../model/sim/ship';
-import { getBody } from '../../model/system/body';
+import { getBody, soiRadiusOf } from '../../model/system/body';
 import { generateSystem } from '../systems/generate';
 import {
   isGiant,
@@ -60,7 +60,8 @@ describe('the generated scenario (S13-26)', () => {
     expect(() => createScenario(generatedParams('a/b'))).toThrow(RangeError);
   });
 
-  it(`over ${SEEDS} seeds, the stand-in has a planet, clears it and stays well inside its SOI`, () => {
+  it(`over ${SEEDS} seeds, the stand-in has a planet, clears it and its moons, and stays well inside its SOI`, () => {
+    let withMoons = 0;
     let rocky = 0;
     let wide = 0;
     let stuck = 0;
@@ -89,6 +90,14 @@ describe('the generated scenario (S13-26)', () => {
         : low;
       expect(r / expected, `seed ${k}: orbit radius`).toBeCloseTo(1, 9);
       if (r > 2 * low) wide++;
+      // Its circle is out of reach of every moon and its sphere of influence, all the way round.
+      if (planet.childIds.length > 0) withMoons++;
+      for (const moon of planet.childIds.map((c) => getBody(system, c))) {
+        const { a, e } = moon.orbit!;
+        const reach = Math.max(moon.radius, soiRadiusOf(moon));
+        const clear = a * (1 - e) - reach > r || a * (1 + e) + reach < r;
+        expect(clear, `seed ${k}: clear of ${moon.id}`).toBe(true);
+      }
       // S13-35: a trip to a neighbour fits the stand-in's Δv, if any planet with room has one.
       const k0 = summary.planets.indexOf(facts);
       if (neighbourTripDv(system, summary, k0) > STAND_IN_TRIP_DV) {
@@ -106,6 +115,7 @@ describe('the generated scenario (S13-26)', () => {
     // Most systems have a rocky planet to start at; a few start far out around a giant.
     expect(rocky / SEEDS).toBeGreaterThan(0.6);
     expect(wide).toBeGreaterThan(SEEDS / 50);
+    expect(withMoons).toBeGreaterThan(SEEDS / 20);
   });
 
   it('starts away from a hot giant when another planet has a trip in reach (S13-35)', () => {

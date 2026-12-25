@@ -1,0 +1,202 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedsOf, systemRows, type SystemRow } from '../../generation/systems/stats';
+import { abortAllJobs, runJob, runningJobs } from './jobs';
+import {
+  DEFAULT_RANGE,
+  filtering,
+  NO_FILTERS,
+  rangeOf,
+  useSystemBrowser,
+  visibleRows,
+  type BrowserFilters,
+} from './systemBrowser';
+
+const initial = useSystemBrowser.getState();
+const state = () => useSystemBrowser.getState();
+const finished = () => vi.waitFor(() => expect(state().progress).toBeNull());
+
+beforeEach(() => useSystemBrowser.setState(initial, true));
+afterEach(() => {
+  state().cancel();
+  abortAllJobs();
+});
+
+/** A made-up row: only what a test names differs. */
+const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
+  seed,
+  name: 'Tavira',
+  starType: 'G',
+  starMass: 1,
+  luminosity: 1,
+  age: 4e9,
+  metallicity: 1,
+  migration: 'none',
+  planets: 5,
+  gasGiants: 0,
+  iceGiants: 0,
+  temperate: 0,
+  moons: 0,
+  diskMoons: 0,
+  capturedMoons: 0,
+  impactMoons: 0,
+  asteroids: 0,
+  dwarfPlanets: 0,
+  comets: 0,
+  innermost: 0.1,
+  outermost: 10,
+  waterLine: 2.7,
+  diagram: { planets: [], belts: [] },
+  ...patch,
+});
+const seeds = (rows: readonly SystemRow[]) => rows.map((r) => r.seed).join(' ');
+
+describe('the job for a range of rows (S14-30)', () => {
+  it('gives the rows of `systemRows`, in order, 20 to a chunk', async () => {
+    const range = { prefix: 'job-', from: 7, count: 45 };
+    const progress: string[] = [];
+    const rows = await runJob('systemRows', range, {
+      onProgress: (done, total) => progress.push(`${done}/${total}`),
+    });
+    expect(progress).toEqual(['1/3', '2/3', '3/3']);
+    expect(rows).toEqual(systemRows(seedsOf(range)));
+  });
+
+  it('refuses a bad range with the reason', async () => {
+    await expect(runJob('systemRows', { prefix: 'x', from: 1, count: 1001 })).rejects.toThrow(
+      'The count must be a whole number from 1 to 1000',
+    );
+  });
+});
+
+describe('making systems (S14-29, S14-30)', () => {
+  it('starts from 200 seeds and reads the typed range', () => {
+    expect(rangeOf(DEFAULT_RANGE)).toEqual({ prefix: 'seed-', from: 1, count: 200 });
+    expect(rangeOf({ prefix: 'a', from: '', count: '1e2' })).toEqual({
+      prefix: 'a',
+      from: NaN,
+      count: NaN,
+    });
+  });
+
+  it('refuses a bad range in words, and starts nothing', () => {
+    state().setForm({ count: '0' });
+    state().generate();
+    expect(state().error).toBe('The count must be a whole number from 1 to 1000');
+    expect(state().progress).toBeNull();
+    state().setForm({ prefix: 'a/b', count: '3' });
+    expect(state().error).toBeNull();
+    state().generate();
+    expect(state().error).toBe('A seed must not contain "/"');
+  });
+
+  it('counts the systems made, then lists them; a selection still in the range stays', async () => {
+    state().setForm({ count: '30' });
+    const seen = new Set<number>();
+    const stop = useSystemBrowser.subscribe((s) => s.progress && seen.add(s.progress.done));
+    state().generate();
+    await finished();
+    stop();
+    expect([...seen]).toEqual([0, 20, 30]);
+    expect(state().rows).toHaveLength(30);
+    state().select('seed-3');
+    state().setForm({ count: '5' });
+    state().generate();
+    await finished();
+    expect(state().selected).toBe('seed-3');
+    state().setForm({ from: '4' });
+    state().generate();
+    await finished();
+    expect(seeds(state().rows!)).toBe('seed-4 seed-5 seed-6 seed-7 seed-8');
+    expect(state().selected).toBeNull();
+  });
+
+  it('Cancel stops the job and keeps the rows from before', async () => {
+    state().setForm({ count: '2' });
+    state().generate();
+    await finished();
+    const before = state().rows;
+    state().setForm({ count: '1000' });
+    state().generate();
+    state().cancel();
+    expect(state().progress).toBeNull();
+    expect(runningJobs()).toEqual([]);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(state()).toMatchObject({ rows: before, error: null, progress: null });
+  });
+
+  it('a new job replaces one still running, whose end is not reported', async () => {
+    state().setForm({ count: '1000' });
+    state().generate();
+    state().setForm({ count: '3' });
+    state().generate();
+    expect(state().progress).toEqual({ done: 0, total: 3 });
+    await finished();
+    expect(state().rows).toHaveLength(3);
+  });
+
+  it('a new game, which stops every job, leaves no progress behind and no error', async () => {
+    state().setForm({ count: '1000' });
+    state().generate();
+    abortAllJobs();
+    await finished();
+    expect(state().error).toBeNull();
+    expect(state().rows).toBeNull();
+  });
+});
+
+describe('sorting (S14-32)', () => {
+  const rows = [
+    row('a', { moons: 3, starType: 'F', migration: 'grand-tack' }),
+    row('b', { moons: 7, starType: 'M' }),
+    row('c', { moons: 3, starType: 'K', migration: 'hot-giant' }),
+  ];
+  const sorted = (key: 'seed' | 'moons' | 'starType' | 'migration', descending = false) =>
+    seeds(visibleRows(rows, NO_FILTERS, { key, descending }));
+
+  it('sorts both ways, with ties in the order of seeds both ways', () => {
+    expect(sorted('seed')).toBe('a b c');
+    expect(sorted('seed', true)).toBe('c b a');
+    expect(sorted('moons')).toBe('a c b');
+    expect(sorted('moons', true)).toBe('b a c');
+    expect(seeds(rows)).toBe('a b c');
+  });
+
+  it('sorts star types from the coolest, and migrations from none', () => {
+    expect(sorted('starType')).toBe('b c a');
+    expect(sorted('migration')).toBe('b c a');
+  });
+
+  it('a column again reverses; another starts upward', () => {
+    state().sortBy('moons');
+    expect(state().sort).toEqual({ key: 'moons', descending: false });
+    state().sortBy('moons');
+    expect(state().sort).toEqual({ key: 'moons', descending: true });
+    state().sortBy('age');
+    expect(state().sort).toEqual({ key: 'age', descending: false });
+  });
+});
+
+describe('filters (S14-33)', () => {
+  const rows = [
+    row('one', { starType: 'M', planets: 3, name: 'Goka' }),
+    row('two', { gasGiants: 1, iceGiants: 1, moons: 9, impactMoons: 1 }),
+    row('three', { migration: 'compact-chain', temperate: 1, iceGiants: 1 }),
+  ];
+  it.each<[string, Partial<BrowserFilters>, string]>([
+    ['nothing', {}, 'one two three'],
+    ['star types', { hiddenStarTypes: ['M'] }, 'two three'],
+    ['migration', { hiddenMigrations: ['none'] }, 'three'],
+    ['planets', { minPlanets: 5 }, 'two three'],
+    ['giants, of both kinds', { minGiants: 2 }, 'two'],
+    ['moons', { minMoons: 1 }, 'two'],
+    ['an impact moon', { impactMoon: true }, 'two'],
+    ['a temperate planet', { temperate: true }, 'three'],
+    ['part of a seed', { search: ' THR' }, 'three'],
+    ["part of a star's name", { search: 'gok' }, 'one'],
+    ['several at once', { minGiants: 1, temperate: true }, 'three'],
+  ])('%s', (_, patch, expected) => {
+    const filters = { ...NO_FILTERS, ...patch };
+    expect(seeds(visibleRows(rows, filters, { key: 'seed', descending: false }))).toBe(expected);
+    expect(filtering(filters)).toBe(Object.keys(patch).length > 0);
+  });
+});

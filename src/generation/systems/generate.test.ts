@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
 import { validateBodySystem } from '../../model/system/body';
 import { totalOf } from './cores';
-import { generateSystem } from './generate';
+import { convertSystem } from './convert';
+import { emptyWorkingSystem, generateSystem, STAGES } from './generate';
+import { stageRng } from './seed';
 import { STAR_ID } from './types';
 
 const round = (x: number, digits = 4) => Number(x.toPrecision(digits));
@@ -20,7 +22,10 @@ describe('generateSystem (S13-1)', () => {
   it('gives a valid system with a star, and survives a JSON round trip', () => {
     const g = generateSystem({ seed: 'abc', epochJd: J2000_JD });
     expect(validateBodySystem(g.system)).toEqual([]);
-    expect(Object.keys(g.system.bodies)).toHaveLength(g.summary.planets.length + 1);
+    const { planets, moons, smallBodies } = g.summary;
+    const made = [...planets, ...moons, ...smallBodies].map((b) => b.id);
+    expect(moons.length).toBeGreaterThan(0);
+    expect(Object.keys(g.system.bodies)).toEqual([STAR_ID, ...made]);
     const star = g.system.bodies[STAR_ID]!;
     expect(star.star?.type).toBe(g.summary.star.type);
     expect(g.history[STAR_ID]!.length).toBeGreaterThan(0);
@@ -90,6 +95,23 @@ describe('generateSystem (S13-1)', () => {
     `);
   });
 
+  it('stage 5 leaves every planet’s μ and orbit exactly as they were (S14-2)', () => {
+    for (const seed of ['1', 'Tavira', 'sprint-13', '5', '42', '85']) {
+      let before = emptyWorkingSystem(seed);
+      for (const [name, stage] of STAGES) {
+        if (name === 'bombardment') break;
+        before = stage(before, stageRng(seed, name));
+      }
+      expect(before.bodies.length).toBeGreaterThan(0);
+      const settled = convertSystem(before, J2000_JD).system;
+      const after = generateSystem({ seed, epochJd: J2000_JD }).system;
+      for (const { id } of before.bodies) {
+        expect(after.bodies[id]!.mu, `${seed} ${id}`).toBe(settled.bodies[id]!.mu);
+        expect(after.bodies[id]!.orbit, `${seed} ${id}`).toEqual(settled.bodies[id]!.orbit);
+      }
+    }
+  });
+
   it('records the planets of a few seeds, rounded', () => {
     const planets = ['1', 'Tavira', 'sprint-13'].map((seed) => {
       const { system, summary } = generateSystem({ seed, epochJd: J2000_JD });
@@ -113,8 +135,12 @@ describe('generateSystem (S13-1)', () => {
       [
         {
           "counts": {
+            "asteroids": 27,
+            "comets": 7,
+            "dwarfPlanets": 2,
             "gasGiants": 1,
             "iceGiants": 2,
+            "moons": 18,
             "planets": 7,
             "removed": 2,
           },
@@ -126,15 +152,19 @@ describe('generateSystem (S13-1)', () => {
             "Goka III (gen-p3) rocky 0.573 AU 2.18 M⊕, 1.22 R⊕ 293 K, free day -29.5 h atm 100 km",
             "Goka IV (gen-p4) rocky 0.914 AU 2.07 M⊕, 1.21 R⊕ 232 K, free day 31.8 h atm 100 km",
             "Goka V (gen-p7) gas-giant 3.84 AU 123 M⊕, 11.7 R⊕ 113 K, free day 27.7 h atm 1000 km",
-            "Goka VI (gen-p8) ice-giant 13.8 AU 34.5 M⊕, 5.85 R⊕ 60 K, free day 16.1 h atm 1000 km",
-            "Goka VII (gen-p9) ice-giant 22.6 AU 15.4 M⊕, 3.64 R⊕ 47 K, free day 16.4 h atm 1000 km",
+            "Goka VI (gen-p8) ice-giant 13.8 AU 22.7 M⊕, 4.58 R⊕ 60 K, free day 16.1 h atm 1000 km",
+            "Goka VII (gen-p9) ice-giant 22.6 AU 14.5 M⊕, 3.51 R⊕ 47 K, free day 16.4 h atm 1000 km",
           ],
           "seed": "1",
         },
         {
           "counts": {
+            "asteroids": 38,
+            "comets": 7,
+            "dwarfPlanets": 2,
             "gasGiants": 0,
             "iceGiants": 0,
+            "moons": 0,
             "planets": 10,
             "removed": 0,
           },
@@ -156,8 +186,12 @@ describe('generateSystem (S13-1)', () => {
         },
         {
           "counts": {
+            "asteroids": 42,
+            "comets": 13,
+            "dwarfPlanets": 1,
             "gasGiants": 2,
             "iceGiants": 0,
+            "moons": 12,
             "planets": 9,
             "removed": 0,
           },
@@ -172,7 +206,7 @@ describe('generateSystem (S13-1)', () => {
             "Ibille VI (gen-p6) rocky 2.21 AU 6.19 M⊕, 1.66 R⊕ 169 K, free day 10.2 h atm 100 km",
             "Ibille VII (gen-p7) gas-giant 4.75 AU 214 M⊕, 11.4 R⊕ 115 K, free day 17.8 h atm 1000 km",
             "Ibille VIII (gen-p8) gas-giant 13.7 AU 282 M⊕, 11.3 R⊕ 68 K, free day 21.8 h atm 1000 km",
-            "Ibille IX (gen-p9) icy 32.7 AU 4.4 M⊕, 1.98 R⊕ 44 K, free day 38 h atm 0 km",
+            "Ibille IX (gen-p9) icy 32.4 AU 4.76 M⊕, 2.02 R⊕ 44 K, free day 38 h atm 0 km",
           ],
           "seed": "sprint-13",
         },

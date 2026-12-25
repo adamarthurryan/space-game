@@ -3,7 +3,7 @@ import type { ScenarioParams } from '../../generation/scenarios/scenario';
 import { equilibriumTemperature } from '../../generation/systems/convert';
 import { generateSystem } from '../../generation/systems/generate';
 import type { PlanetFacts } from '../../generation/systems/types';
-import type { Body, BodyId, BodySystem } from '../../model/system/body';
+import { bodyDensity, type Body, type BodyId, type BodySystem } from '../../model/system/body';
 
 /**
  * What a generated planet's look depends on (S13-29 in planning/sprint-13.md): its kind and
@@ -72,10 +72,8 @@ export function planetLooks(system: BodySystem, params: ScenarioParams): PlanetL
 
 /** A planet's kind from its mass, density and temperature alone: a rough guess. */
 export function fallbackKind(body: Body, temperature: number): PlanetKind {
-  const mass = body.mu / G;
-  const earths = mass / EARTH_MASS_KG;
-  // kg per km³ to kg per m³.
-  const density = (mass / ((4 / 3) * Math.PI * body.radius ** 3)) * 1e-9;
+  const earths = body.mu / G / EARTH_MASS_KG;
+  const density = bodyDensity(body);
   if (earths >= GIANT_MASS && density < GIANT_DENSITY) {
     return earths >= GAS_GIANT_MASS ? 'gas-giant' : 'ice-giant';
   }

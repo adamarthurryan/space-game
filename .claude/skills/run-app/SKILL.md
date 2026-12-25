@@ -14,7 +14,7 @@ npm run smoke
 `test/smoke/run.mjs` starts one Vite server on port 5199 (with `--bypass-lock`, so it runs beside
 `npm run dev`; `SMOKE_PORT` to change it) and runs the smoke files against it as child
 processes, four at a time (`SMOKE_JOBS`): `shell`, `map`, `ships`, `maneuvers`, `timeline`,
-`usability`, `fleets`, `planning`, `textures`, `burns`, `rendezvous`, `sidebar` and `generated`; then `transfers` and `saves`
+`usability`, `fleets`, `planning`, `textures`, `burns`, `rendezvous`, `sidebar`, `generated` and `systems`; then `transfers` and `saves`
 alone, because they check wall-clock timings that fail under load. Each file's output is printed
 when it finishes. `node test/smoke/run.mjs map ships` runs only those files; `node
 test/smoke/map.mjs` runs one file with its own server. Each file drives the installed Google
@@ -58,14 +58,16 @@ about 13 minutes there against about 2 on the GPU, and its slow frames can fail 
 - `burns.mjs` checks sprint 11's finite burns (test 27): a Heavy Tanker's long burn as a ribbon with start and end ticks (`burn(nodeId)`), the strip's bookended bar near and single ◆ far, the drop to ×1 at the burn's start, the Fleets row's 🔥 Burning, Stop burn mid-burn leaving the ignition stock less ṁ·t, Change Ap's live burn row and its corrected node flown to the goal, and a burn leaving the Moon's SOI continuing in Earth's frame, with screenshots `burns-1-ribbon.png` to `burns-4-soi.png`.
 - `sidebar.mjs` checks sprint 12's inspector tabs: selecting the Moon keeping the ★ tab's Plan and Target, V toggling, the active ship's Selection tab without Plan or Target and its line back to ★, N from the Selection tab opening Add node ▾ in the ★ tab, Inspect and a double-click in the System tab showing the Selection tab, the toolbar's ★ showing the ★ tab, and the sticky section titles of a long ship inspector (every title on screen at the top, middle and bottom of the scroll, clicks on titles stuck at the top and bottom showing their sections, an unstuck click toggling), with screenshots `sidebar-1-active-tab.png` to `sidebar-4-sticky-click.png`.
 - `generated.mjs` checks sprint 13's generated system: New game ▾ → Generated system… with seed 42 (a red dwarf, eleven planets), the seed in the menu, no Earth and the stand-in "Mothership" flown at its planet, the star's inspector (type, luminosity, temperature, mass) and its colour on the borrowed Sun map (`bodySphere(id).color`, `.light`), a planet up close in its tinted generic map, the system zoomed out with its labels, and the stand-in's porkchop transfer to the next planet meeting it and applied, with screenshots `generated-1-start.png` to `generated-4-transfer.png`. Flying the transfer is in `src/gameplay/game/generated.done.test.ts`.
+- `systems.mjs` checks sprint 14: the game menu's System browser making 300 systems while a button answers, its rows against `npm run systems -- --csv` for the same seeds, sorting, filtering, the detail pane from the keyboard, Cancel, the unsaved-changes question, Open on the map with the row's numbers of planets, moons and small bodies, a comet and a moon in the System tab and the inspector, the browser as it was on coming back, and 1 000 rows scrolled (time to the rows in view, with the map's drawing held), with screenshots `systems-1-table.png` to `systems-5-moon.png`.
 - `perf.mjs` (`npm run smoke:perf`, not in `npm run smoke`) is sprint 10's browser frame-time report (S10-19): it loads the stress scene (100 ships, `stress()`), runs 20 s of wall time at ×10⁷ with the Fleets tab open, and prints the median, p95 and max of the frame, each stage and layer, the sim counters and the React commits, from `perf()` (`PERF_RUN_MS` to change the run). It fails only on page errors, never on the numbers, and writes `perf-1-stress.png`. In a dev build the backquote key shows the same numbers in the performance overlay.
 - All of them fail on any console error, warning or failed request, except SwiftShader's "GPU stall due
   to ReadPixels" message, which the screenshots themselves cause.
 
 Screenshots are written to `test/smoke/out/` (git-ignored): read them to look at the result.
 
-`test/smoke/screens.mjs` is not part of `npm run smoke`: it screenshots the main screens at
-1440 × 900 for a look-and-feel review (S10-28), into the folder given as its argument or in
+`test/smoke/screens.mjs` is not part of `npm run smoke`: it screenshots the main screens, the
+system browser and three generated systems (sprint 14) at 1440 × 900 for a look-and-feel review
+(S10-28), into the folder given as its argument or in
 `SCREENS_DIR` (default `test/smoke/out/screens`): `node test/smoke/screens.mjs <dir>`. Run it
 before and after a visual change and compare the pictures. It checks nothing.
 

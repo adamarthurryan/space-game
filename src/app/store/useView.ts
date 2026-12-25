@@ -137,8 +137,11 @@ export interface ApproachPickRef {
 /** Tabs of the left sidebar. */
 export type LeftTab = 'system' | 'fleets';
 
-/** The game menu's pages (S10-5): the main page, or one opened straight away (`?`, S10-24). */
-export type MenuPage = 'main' | 'shortcuts';
+/**
+ * The game menu's pages (S10-5): the main page, or one with a Back button, which the menu can also
+ * open on straight away (`?` opens the shortcuts, S10-24).
+ */
+export type MenuPage = 'main' | 'settings' | 'about' | 'shortcuts' | 'systems';
 
 /**
  * The right sidebar's tabs (S12-1 in planning/archive/sprint-12.md): the active ship's (★) and the

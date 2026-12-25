@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, next } from '../../foundation/math/rng';
 import { starFor } from './cloud';
-import { totalOf } from './cores';
+import { MIN_PLANETS, totalOf } from './cores';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem } from './generate';
 import {
@@ -12,7 +12,6 @@ import {
   ejects,
   migrationPossible,
   migrationStage,
-  MIN_PLANETS,
   resolvePairs,
   type MigrationDraws,
 } from './migration';

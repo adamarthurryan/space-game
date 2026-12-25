@@ -6,6 +6,9 @@ import {
   coresStage,
   CRITICAL_CORE_MASS,
   drawCore,
+  drawMakeUp,
+  LATE_SOLIDS_MAX,
+  limitedSolids,
   planetId,
   totalOf,
   type CoreDraws,
@@ -16,6 +19,23 @@ import { emptyWorkingSystem, runStages } from './generate';
 import { bodyRng, stageRng } from './seed';
 import { spacingViolations } from './spacing';
 import type { DiskFacts, WorkingSystem } from './types';
+
+describe('limitedSolids', () => {
+  it('leaves a light core alone, and holds a heavy one below the ceiling, still rising', () => {
+    expect(limitedSolids(3)).toBe(3);
+    expect(limitedSolids(CRITICAL_CORE_MASS)).toBe(CRITICAL_CORE_MASS);
+    expect(limitedSolids(CRITICAL_CORE_MASS + 0.01)).toBeCloseTo(CRITICAL_CORE_MASS + 0.01, 4);
+    expect(limitedSolids(100)).toBeGreaterThan(limitedSolids(50));
+    expect(limitedSolids(1e4)).toBeLessThan(CRITICAL_CORE_MASS + LATE_SOLIDS_MAX);
+  });
+
+  it('keeps ice giants the size of ice giants in the heaviest disks (seed-1864 made 1,763 M⊕)', () => {
+    for (const seed of ['seed-1864', 'seed-1516', 'seed-2877', 'seed-4393']) {
+      const giants = runStages(seed).bodies.filter((b) => b.kind === 'ice-giant');
+      for (const b of giants) expect(totalOf(b.mass), `${seed} ${b.id}`).toBeLessThan(75);
+    }
+  });
+});
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
 const disk = (over: Partial<DiskFacts> = {}): DiskFacts => ({
@@ -133,7 +153,7 @@ describe('stage 3, the cores (S13-16 to S13-18)', () => {
         if (b.kind === 'gas-giant') expect(events).toContain('became-gas-giant');
         if (b.kind === 'ice-giant') expect(events).toContain('became-ice-giant');
         for (const h of ws.history[b.id]!) {
-          expect(['cores', 'migration']).toContain(h.stage);
+          expect(['cores', 'migration', 'bombardment']).toContain(h.stage);
           expect(JSON.parse(JSON.stringify(h))).toEqual(h);
         }
       }
@@ -161,5 +181,21 @@ describe('stage 3, the cores (S13-16 to S13-18)', () => {
     expect(drawCore(bodyRng(used, 'gen-p2'))).toEqual(
       drawCore(bodyRng(stageRng('s', 'cores'), 'gen-p2')),
     );
+  });
+});
+
+describe('an asteroid’s make-up (S14-20)', () => {
+  it('adds up to 1, dry inside the water line and half ice or more beyond', () => {
+    for (let k = 0; k < 200; k++) {
+      const at = (a: number) => drawMakeUp(createRng(k), disk(), a);
+      for (const a of [1, 5, 40]) expect(totalOf(at(a))).toBeCloseTo(1, 12);
+      const dry = at(1);
+      expect(dry.water + dry.ices + dry.gas).toBe(0);
+      expect(dry.iron).toBeGreaterThanOrEqual(0.25);
+      expect(dry.iron).toBeLessThanOrEqual(0.4);
+      expect(at(5).water).toBeGreaterThan(0.5);
+      expect(at(5).ices).toBe(0);
+      expect(at(40).ices).toBeGreaterThan(0);
+    }
   });
 });

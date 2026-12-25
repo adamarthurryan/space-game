@@ -18,9 +18,15 @@ function apoapsisOf(sys: BodySystem, id: BodyId): number {
   return o ? o.a * (1 + o.e) : 0;
 }
 
+/** A moon more than this many times farther out than the one inside it doesn't set the framing. */
+const FRAMING_MAX_GAP = 3;
+
 /**
  * The distance a refocus moves to (S2-11): 3 × the apoapsis of the body's outermost major moon,
- * or 8 × its radius if it has none. For the root, 2 × the largest planet apoapsis (Neptune's
+ * or 8 × its radius if it has none. A generated giant may also have caught a heavy moon ten or
+ * twenty times farther out than its own (S14-11 in planning/sprint-14.md): the framing stops at
+ * such a gap, so its other moons aren't lost in the middle. (Iapetus, 2.9 × Titan's distance, is
+ * the real system's widest.) For the root, 2 × the largest planet apoapsis (Neptune's
  * in the real system), so that dwarf planets don't set the scale.
  */
 export function framingDistance(sys: BodySystem, id: BodyId): number {
@@ -31,8 +37,13 @@ export function framingDistance(sys: BodySystem, id: BodyId): number {
     const apo = Math.max(0, ...candidates.map((c) => apoapsisOf(sys, c.id)));
     return apo > 0 ? Math.min(2 * apo, MAX_DISTANCE) : 8 * body.radius;
   }
-  const moons = majorChildren(sys, id);
-  const apo = Math.max(0, ...moons.map((c) => apoapsisOf(sys, c.id)));
+  let apo = 0;
+  for (const a of majorChildren(sys, id)
+    .map((c) => apoapsisOf(sys, c.id))
+    .sort((a, b) => a - b)) {
+    if (apo > 0 && a > FRAMING_MAX_GAP * apo) break;
+    apo = a;
+  }
   return apo > 0 ? 3 * apo : 8 * body.radius;
 }
 

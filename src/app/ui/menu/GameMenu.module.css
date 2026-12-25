@@ -18,6 +18,21 @@
   border-radius: var(--radius);
 }
 
+/* The system browser's page (S14-28): as wide as fits, and scrolling inside itself. */
+.panel[data-wide='true'] {
+  display: flex;
+  flex-direction: column;
+  width: min(1480px, calc(100% - 40px));
+  height: calc(100% - 40px);
+  overflow: hidden;
+}
+
+/* Back beside the title, to leave the height to the table. */
+.panel[data-wide='true'] .back {
+  position: absolute;
+  align-self: flex-end;
+}
+
 .title {
   margin: 0 0 12px;
   font-size: var(--font-size-title);

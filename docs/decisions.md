@@ -2,7 +2,7 @@
 
 This is the single place for unresolved questions and settled decisions, for all the design docs. Answer open questions inline. When one is settled, move it to the decision log and update the doc it affects.
 
-- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 628.
+- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 635.
 - **Gameplay ideas and questions** are in [gameplay-ideas.md](gameplay-ideas.md), and are not repeated here. When one is answered, log it here, update [features.md](features.md), and delete it there.
 
 ## Open questions
@@ -155,3 +155,8 @@ This is the single place for unresolved questions and settled decisions, for all
 | 627 | Generation | Names | The star gets an invented name, and its planets are numbered outward from it (Tavira I, Tavira II). |
 | 628 | Propulsion | Nuclear engine early (S13-33) | Approved by the user: sprint 13's stand-in mothership flies milestone 4's gas-core nuclear engine (`Engine.kind` `'ntr-gas'`, a `hydrogen` resource), so a transfer and capture between neighbouring planets fit. Only that design uses it; the player's own engines keep their milestones. |
 | 629 | Planning | Sprint 18's room | After sprint 13's capture experiment, sprint 18 gains a first step of open-orbit fixes (the porkchop's lead and axes, tolerances scaled with radius, the prediction horizon for open orbits) rather than being split in two. |
+| 630 | Generation | How many small bodies | About 40 per generated system, at most 60, counting asteroids, dwarf planets and comets, so that each can matter as a find. A choice about play, not a performance limit. |
+| 631 | Generation | Names of moons and small bodies | Letters and numbers, extending 627: Tavira III a for a moon, Tavira A-1 for an asteroid, Tavira C-1 for a comet. |
+| 632 | Interface | Who the system browser is for | Everyone for now, from the game menu. It shows everything about a system, so sprint 17 decides whether to hide or limit it. |
+| 633 | Generation | Ice giants stay near Neptune's size | Asked for during sprint 14, where the browser and the report showed ice giants of hundreds of Earth masses (up to 1 763). Past 10 Earth masses a core's solids level off, below 30 (`limitedSolids`). Changes S13-18. It changed at least one planet in 6 of 10 seeds, so a seed may give a different system than it did in sprint 13; saves hold their whole system and don't change. |
+| 634 | Generation | Every system has at least two planets, each with a usable sphere of influence | A scan of 80 000 seeds found rare ones that failed validation or had one planet. The least mass of a planet is lowered where nearly every core would stay debris, migration spares the last two, and a chain drifting inward stops where a planet's sphere of influence is still 1.1 times its radius. So later sprints can count on a home and a neighbour. |

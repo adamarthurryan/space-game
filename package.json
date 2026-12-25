@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "systems": "node scripts/systems/report.mjs",
     "smoke": "node test/smoke/run.mjs",
     "smoke:perf": "node test/smoke/perf.mjs"
   },

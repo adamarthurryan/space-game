@@ -1,5 +1,5 @@
 /**
- * The system generator's types (sprint 13's "Interfaces"). The public ones (`GenParams`,
+ * The system generator's types (the "Interface" sections of sprints 13 and 14). The public ones (`GenParams`,
  * `GeneratedSystem`, `HistoryEntry`, `SystemSummary`) are what other layers see; the working
  * types are private to `generation/systems/` (S13-5) and converted to the `system/` model by
  * the last stage.
@@ -26,7 +26,7 @@ export interface GeneratedSystem {
 
 /** One event in a body's history, in plain data: the words are made where it is shown (S13-6). */
 export interface HistoryEntry {
-  stage: 'cloud' | 'disk' | 'cores' | 'migration';
+  stage: 'cloud' | 'disk' | 'cores' | 'migration' | 'bombardment';
   /** Years after the cloud's collapse. */
   time: number;
   /** e.g. 'formed', 'became-gas-giant', 'ejected'. */
@@ -101,6 +101,52 @@ export interface PlanetFacts {
   locked: boolean;
 }
 
+/** How a moon came to its planet (S14-9 to S14-12): from the planet's disk, or by capture or a giant impact. */
+export type MoonOrigin = 'disk' | 'capture' | 'impact';
+
+/** Where a small body belongs (S14-15 to S14-17). A stray left the inner belt. */
+export type SmallBodyGroup = 'inner-belt' | 'outer-belt' | 'stray' | 'comet';
+
+/** A moon as the generator made it. */
+export interface MoonFacts {
+  id: BodyId;
+  /** "Tavira III a" (S14-24). */
+  name: string;
+  planetId: BodyId;
+  origin: MoonOrigin;
+  /** Earth masses, by ingredient. */
+  mass: Record<Ingredient, number>;
+  /** km. */
+  radius: number;
+  /** Planet radii. */
+  a: number;
+}
+
+/** A belt body, stray or comet as the generator made it. */
+export interface SmallBodyFacts {
+  id: BodyId;
+  /** "Tavira A-1", or "Tavira C-1" for a comet (S14-24). */
+  name: string;
+  group: SmallBodyGroup;
+  class: 'asteroid' | 'dwarf-planet' | 'comet';
+  /** Earth masses, by ingredient. */
+  mass: Record<Ingredient, number>;
+  /** km. */
+  radius: number;
+  /** AU. */
+  a: number;
+  e: number;
+}
+
+/** A belt's edges (S14-15, S14-16). */
+export interface BeltFacts {
+  group: 'inner-belt' | 'outer-belt';
+  /** AU. */
+  inner: number;
+  /** AU. */
+  outer: number;
+}
+
 /** The facts sprint 14's browser will list (S13-1). */
 export interface SystemSummary {
   seed: string;
@@ -112,9 +158,23 @@ export interface SystemSummary {
   migration: MigrationKind;
   /** The giant that moved, for 'hot-giant' and 'grand-tack'. */
   migrationGiant?: BodyId;
-  counts: { planets: number; gasGiants: number; iceGiants: number; removed: number };
+  counts: {
+    planets: number;
+    gasGiants: number;
+    iceGiants: number;
+    removed: number;
+    moons: number;
+    asteroids: number;
+    dwarfPlanets: number;
+    comets: number;
+  };
   /** Outward from the star, so `planets[k]` is numeral k + 1. */
   planets: PlanetFacts[];
+  /** By planet, then outward. */
+  moons: MoonFacts[];
+  belts: BeltFacts[];
+  /** The A numbers in order, then the C numbers (S14-24). */
+  smallBodies: SmallBodyFacts[];
 }
 
 // ---- Private to generation/systems/ (S13-5) ----------------------------------------------------
@@ -137,6 +197,51 @@ export interface WorkingBody {
   formedTime: number;
 }
 
+/** A moon in the making (S14-3). */
+export interface WorkingMoon {
+  id: BodyId;
+  planetId: BodyId;
+  origin: MoonOrigin;
+  /** Earth masses, by ingredient. */
+  mass: Record<Ingredient, number>;
+  /** AU, from the planet. */
+  a: number;
+  e: number;
+  /** rad, from `plane`. */
+  i: number;
+  /** The plane `i` is measured from: the planet's equator or the map's. */
+  plane: 'equator' | 'map';
+  /** AU, from the star. */
+  formedAt: number;
+  /** Years. */
+  formedTime: number;
+}
+
+/** A belt body, stray or comet in the making (S14-3). */
+export interface WorkingSmallBody {
+  id: BodyId;
+  group: SmallBodyGroup;
+  /** Earth masses, by ingredient. */
+  mass: Record<Ingredient, number>;
+  /** AU. */
+  a: number;
+  e: number;
+  /** rad. */
+  i: number;
+  /** AU, from the star. */
+  formedAt: number;
+  /** Years. */
+  formedTime: number;
+}
+
+/** A large impact on a planet or moon (S14-8). */
+export interface Impact {
+  /** Years after the cloud's collapse. */
+  time: number;
+  /** The crater's width, km. */
+  craterKm: number;
+}
+
 /**
  * The state passed from stage to stage (S13-4). Each stage returns a new one and leaves its
  * input unchanged. `star` and `disk` are filled by stages 1 and 2.
@@ -146,6 +251,12 @@ export interface WorkingSystem {
   star?: StarFacts;
   disk?: DiskFacts;
   bodies: WorkingBody[];
+  /** Stage 5's bodies are lists of their own (S14-3), so `bodies` holds planets only. */
+  moons: WorkingMoon[];
+  belts: BeltFacts[];
+  smallBodies: WorkingSmallBody[];
+  /** Large impacts by body, oldest first; a body without any has no entry (S14-8). For sprint 15. */
+  impacts: Record<BodyId, Impact[]>;
   /** Removed bodies are kept here with their history. */
   removed: WorkingBody[];
   migration: MigrationKind;

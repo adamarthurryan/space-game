@@ -5,7 +5,7 @@
 //   SCREENS_DIR=<out-dir> node test/smoke/screens.mjs
 //
 // The pictures go to the folder given (default test/smoke/out/screens, git-ignored), named
-// 01-start.png to 15-shortcuts.png, so a before and an after run can be compared side by side.
+// 01-start.png to 19-moons-hot-giant.png, so a before and an after run can be compared side by side.
 // It fails only if the app can't be driven; it checks nothing else.
 
 import { mkdirSync } from 'node:fs';
@@ -58,6 +58,44 @@ const fly = (page, id) =>
     },
     id,
   );
+
+/** Turns the wheel until a body is about `share` of the map's height from its centre, the focus. */
+async function zoomUntil(page, id, share) {
+  const c = await page.locator('main canvas').boundingBox();
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  const reach = async () => {
+    const s = await page.evaluate((id) => window.__spaceGame.body(id), id);
+    return Math.hypot(s.x - c.width / 2, s.y - c.height / 2) / c.height;
+  };
+  const out = (await reach()) > share;
+  for (let i = 0; i < 60 && (await reach()) > share === out; i++) {
+    await page.mouse.wheel(0, out ? 100 : -100);
+    await sleep(200);
+  }
+}
+
+const focus = async (page, id) => {
+  await store(
+    page,
+    (g, id) => {
+      g.view.getState().select({ kind: 'body', id });
+      g.view.getState().focusOn({ kind: 'body', id });
+    },
+    id,
+  );
+  await store(page, (g) => g.view.getState().setInspectorTab('selection'));
+  await sleep(1500);
+};
+
+/**
+ * Three systems with different histories (sprint 14): each whole, with its belts' and comets'
+ * orbits, and the planet with the most large moons, if it has any.
+ */
+const SYSTEMS = [
+  ['17', 'chain', 'Tavira'],
+  ['18', 'grand-tack', '1'],
+  ['19', 'hot-giant', 'seed-143'],
+];
 
 async function run(page) {
   await page.goto(url, { waitUntil: 'networkidle' });
@@ -171,6 +209,49 @@ async function run(page) {
   await page.getByRole('button', { name: /Back/ }).click();
   await page.getByRole('button', { name: /^Keyboard shortcuts/ }).click();
   await shot(page, '15-shortcuts');
+
+  // The system browser, with a system in the detail pane.
+  await page.getByRole('button', { name: /Back/ }).click();
+  await page.getByRole('button', { name: 'System browser…' }).click();
+  await page.getByRole('button', { name: 'Make systems' }).click();
+  await page.getByRole('grid').focus({ timeout: 60_000 });
+  await page.keyboard.press('Home');
+  await shot(page, '16-system-browser');
+  await store(page, (g) => g.view.getState().closeMenu());
+
+  for (const [number, name, seed] of SYSTEMS) {
+    await store(
+      page,
+      (g, seed) => g.saves.getState().newGame({ kind: 'generated', epochJd: 2462502.5, seed }),
+      seed,
+    );
+    const { star, last, most, moon } = await until(
+      () =>
+        store(
+          page,
+          (g, seed) => {
+            const w = g.world.getState();
+            if (w.scenario.params.seed !== seed) return null;
+            const { bodies, rootId } = w.world.system;
+            const planets = bodies[rootId].childIds.filter((id) => bodies[id].class === 'planet');
+            const moons = (id) => bodies[id].childIds.filter((m) => bodies[m].major);
+            const most = [...planets].sort((a, b) => moons(b).length - moons(a).length)[0];
+            return { star: rootId, last: planets.at(-1), most, moon: moons(most).at(-1) ?? null };
+          },
+          seed,
+        ),
+      15_000,
+    );
+    await store(page, (g) => g.view.getState().resetFilters());
+    await store(page, (g) => g.view.getState().setLayer('asteroidOrbits', true));
+    await focus(page, star);
+    await zoomUntil(page, last, 0.35);
+    await shot(page, `${number}-system-${name}`);
+    if (moon === null) continue;
+    await focus(page, most);
+    await zoomUntil(page, moon, 0.3);
+    await shot(page, `${number}-moons-${name}`);
+  }
 }
 
 const server = await startServer();

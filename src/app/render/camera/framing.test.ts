@@ -40,6 +40,31 @@ describe('framing', () => {
     expect(framingDistance(sys, 'moon')).toBe(8 * getBody(sys, 'moon').radius);
   });
 
+  it('Saturn still frames Iapetus, 2.9 × as far out as Titan', () => {
+    expect(framingDistance(sys, 'saturn')).toBeCloseTo(3 * apo('iapetus'), 0);
+  });
+
+  it('a heavy moon far beyond the others doesn’t set the framing, unless it is alone (S14-11)', () => {
+    const io = getBody(sys, 'io');
+    const callisto = getBody(sys, 'callisto');
+    const far = {
+      ...callisto,
+      id: 'far',
+      orbit: { ...callisto.orbit!, a: 12 * callisto.orbit!.a },
+    };
+    const bodies = { ...sys.bodies, far };
+    const jupiter = getBody(sys, 'jupiter');
+    const withMoons = (childIds: string[]) => ({
+      ...sys,
+      bodies: { ...bodies, jupiter: { ...jupiter, childIds } },
+    });
+    expect(framingDistance(withMoons([...jupiter.childIds, 'far']), 'jupiter')).toBe(
+      framingDistance(sys, 'jupiter'),
+    );
+    expect(framingDistance(withMoons([io.id, 'far']), 'jupiter')).toBeCloseTo(3 * apo('io'), 0);
+    expect(framingDistance(withMoons(['far']), 'jupiter')).toBeCloseTo(36 * apo('callisto'), -3);
+  });
+
   it("the Sun gives 2 × Neptune's apoapsis", () => {
     expect(framingDistance(sys, 'sun')).toBeCloseTo(2 * apo('neptune'), 0);
     expect(framingDistance(sys, 'sun')).toBeLessThan(MAX_DISTANCE);

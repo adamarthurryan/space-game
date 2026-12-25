@@ -60,11 +60,12 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 14 — Moons, small bodies and comparing seeds
 
-**Goal:** complete systems, and a way to look at many of them.
+**Built.** **Goal:** complete systems, and a way to look at many of them. Detailed plan: [sprint-14.md](sprint-14.md).
 
 - Stage 5: bombardment; moons by their three origins (disk, capture, giant impact), each with its fingerprint; belts and comets, with a limit on numbers that keeps the frame rate.
 - **The system browser:** a screen that generates a range of seeds in the job worker and lists them, with sorting and filtering, small diagrams of each, and Open on the map.
-- A command-line report of the same statistics, for tuning and for tests.
+- A command-line report of the same statistics, for tuning and for tests: `npm run systems`.
+- As built, two changes to sprint 13's generator: ice giants stay near Neptune's size (decision 633), and every system has at least two planets (634).
 
 **Done when:** a few hundred seeds can be compared in the browser without freezing it, and the three kinds of moon can be told apart by their orbits and make-up.
 
@@ -75,6 +76,11 @@ The sandbox and the real solar system stay as they are, for testing.
 - Stage 6, as rules in data files: condition, odds, effect and log line. Time steps are uneven: short early, long later.
 - The body state from [deposit-rules.md](notes/deposit-rules.md#what-the-generator-must-track): melting, volcanic lifetime, water, oxidising water, air, tectonics, large impacts, and life.
 - Present-day results: surface type, atmosphere, ice and temperature, which also choose the body's look on the map.
+- **Sub-Neptunes and Hycean worlds** (asked for during sprint 14). Today a core under 10 Earth masses gets no gas at all, so nothing falls between a bare solid planet and an ice giant.
+  - Stage 3 lets cores of roughly 2 to 10 Earth masses that finish while the disk still has gas keep a thin hydrogen envelope, perhaps 0.1 to 5% of their mass. A thin envelope also widens the planet, so the radius rule changes (`ENVELOPE_GAS_FRACTION`).
+  - Escape then strips it from planets close to the star, which leaves bare rocky or watery cores.
+  - A watery planet at a temperate distance that keeps its hydrogen is a Hycean world: an ocean under a hydrogen atmosphere. They will be rare: in 5,000 systems, 18 planets of 1 to 10 Earth masses were watery and temperate.
+  - Many existing planets change size, so check the known transfers and the mix of systems again.
 - The history shown in the body inspector and the browser, as a developer's view. The player's view comes with surveys.
 
 **Done when:** starting conditions like those of Mercury, Venus, Earth, Mars and the Moon usually evolve into something like them, and every present-day feature can be traced to a line in the log.
@@ -117,6 +123,12 @@ The sandbox and the real solar system stay as they are, for testing.
 - **Structural mass replaces the backbone** (decision 605). It comes right after the fixes, because it sets the mothership's Δv, and so which arrivals can be captured.
 - The mothership as a ship design, replacing sprint 13's stand-in, and a random hyperbolic arrival, kept only if a capture is possible with a margin (decision 610).
 - Planning from an open orbit: extend the tools that assume a closed one, and add a **capture tool** if they aren't enough. Long burns are the known weak point (decision 502).
+- **To consider: moons in the way.** Generated systems have a median of 7 to 8 moons, and the tools don't allow for them: the porkchop's estimate ignores moons, and a refined plan that meets one only says, for example, "No encounter". Two ideas, not yet decided:
+  - Warn by name: "This path passes through Tavira III b".
+  - Have the tools try nearby times or arrival heights that miss the moon.
+
+  Evidence so far (sprint 14 step 4): over 200 seeds, a default transfer succeeded or failed the same with and without moons, but only 8 of the 81 successful inward trips had moons at either end. So measure more flights near moons first.
+- **To consider: raise both prediction limits**, five coasting segments (`MAX_SEGMENTS`) and ten years (`HORIZON_CAP`), for every orbit and not only open ones. Each pass by a moon uses up segments. The ten years already cut off many transfers between outer planets: about two thirds of the 29 far-planet failures below. Measure the cost first (`npm run perf`, and tool previews), since every ship's path is predicted this far. A longer limit for the active ship or an open tool only is an option.
 - Leaving the system, or hitting something, ends the run. The player then starts a **new system** (decision 622).
 - The start view: on the mothership (open question 12).
 

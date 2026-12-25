@@ -17,7 +17,7 @@ const LAYERS: { key: Exclude<keyof MapLayers, 'trajectories'>; label: string }[]
   { key: 'nodes', label: 'Nodes' },
   { key: 'labels', label: 'Labels' },
   { key: 'soiSpheres', label: 'SOI spheres' },
-  { key: 'asteroidOrbits', label: 'Asteroid orbits' },
+  { key: 'asteroidOrbits', label: 'Asteroid and comet orbits' },
 ];
 
 const TRAJECTORIES: { id: TrajectoryFilter; label: string }[] = [
@@ -32,6 +32,7 @@ const CLASSES: { key: CategoryKey; label: string }[] = [
   { key: 'dwarf-planet', label: 'Dwarf planets' },
   { key: 'moon', label: 'Moons' },
   { key: 'asteroid', label: 'Asteroids' },
+  { key: 'comet', label: 'Comets' },
 ];
 
 /**
