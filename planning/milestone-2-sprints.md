@@ -113,7 +113,8 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Goal:** the run begins: coming in fast, with little fuel.
 
-- **Structural mass replaces the backbone** (decision 605). It comes first, because it sets the mothership's Δv, and so which arrivals can be captured.
+- **First, fixes for open orbits**, from the capture experiment below: the porkchop's first column leaves room for the finite burn's lead, and its default axes stay inside the prediction horizon; apsis tolerances in the finite correction scale with the radius; the prediction horizon covers an open orbit through to periapsis (or the arrival starts within a few years of it). Each with a test from the experiment's failing cases.
+- **Structural mass replaces the backbone** (decision 605). It comes right after the fixes, because it sets the mothership's Δv, and so which arrivals can be captured.
 - The mothership as a ship design, replacing sprint 13's stand-in, and a random hyperbolic arrival, kept only if a capture is possible with a margin (decision 610).
 - Planning from an open orbit: extend the tools that assume a closed one, and add a **capture tool** if they aren't enough. Long burns are the known weak point (decision 502).
 - Leaving the system, or hitting something, ends the run. The player then starts a **new system** (decision 622).
@@ -135,7 +136,7 @@ The sandbox and the real solar system stay as they are, for testing.
   5. **Intercept at a fixed arrival time** near periapsis often fails with "A Δv component may be at most 50 km/s". The player has to search by hand for times that work, which is what a capture tool should do.
   6. **Capture burns at small planets** lost 1–1.8 km/s (about 10%) to the finite correction over 25–36 min. Near the margin they are refused with "Not enough Δv for the finite burn".
 - **Step 6's failures on far planets** (30 seeds, the stand-in from its planet to each planet further out, counting only cases where the Δv sufficed): 29 failures. About two thirds were arrivals past the 10-year prediction (break 3), which give "No encounter" or "loses the aim point". The rest were ejection burns of 11–19 km/s, 25–40 min long, from a low parking orbit. Such a burn takes a large share of the orbit, so the correction loses the aim point (decision 502). The arrival itself doesn't need these ejections, but every departure from a captured orbit will.
-- **Judgement: the sprint needs more room.** Add a first step that fixes the porkchop's lead and axes, the scaled tolerances and the horizon for open orbits. The capture tool then has to search (aim the periapsis with an early correction, choose bind or circularise, star or planet, and Oberth at a giant), because a fixed-time Intercept isn't enough. Better still, split the sprint: 18a for structural mass, the mothership, the arrival and the open-orbit fixes; 18b for the capture tool, the scripted pilot over many seeds, and the margin rule of decision 610, tuned to the Δv figures above. Long ejection burns (decision 502) stay a risk for sprint 20's probes and for leaving a captured orbit.
+- **Judgement: the sprint needs more room.** Decided: add a first step (the first bullet above) rather than split the sprint. That step fixes the porkchop's lead and axes, the scaled tolerances and the horizon for open orbits. The capture tool then has to search (aim the periapsis with an early correction, choose bind or circularise, star or planet, and Oberth at a giant), because a fixed-time Intercept isn't enough. Long ejection burns (decision 502) stay a risk for sprint 20's probes and for leaving a captured orbit.
 
 ### Sprint 19 — Observing
 
