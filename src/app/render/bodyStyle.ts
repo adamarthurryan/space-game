@@ -1,5 +1,6 @@
 import { G } from '../../foundation/math/units';
 import type { Body, BodyClass } from '../../model/system/body';
+import type { PlanetLook } from './planetLooks';
 
 /**
  * How a body is drawn. Its markers, orbit line, label and SOI ring take one colour per class
@@ -19,6 +20,12 @@ export interface BodySurface {
   tint: string;
   /** The body's own map, relative to the app's base URL (S8b-2), if it has one. */
   texture?: string;
+  /**
+   * A borrowed `texture` (a generated star's, S13-29) is drawn `desaturate` (0–1) of the way to
+   * grey, then multiplied by `mapColor`. A body's own map is drawn as it is.
+   */
+  mapColor?: readonly [number, number, number];
+  desaturate?: number;
   /** The generic look used when it has no map of its own, tinted with `tint` (S8b-8). */
   generic: GenericLook;
   /** City lights on the night side, an emissive map (S8b-7). */
@@ -112,12 +119,12 @@ const ATMOSPHERES_BY_ID: Readonly<Record<string, AtmosphereLook>> = {
  * `atmosphereHeight` above the surface, clamped to ATMO_MIN_FRACTION and ATMO_MAX_FRACTION of the
  * radius, so a giant's shows and Titan's stays a halo.
  */
-export function atmosphereStyle(body: Body): AtmosphereStyle | null {
+export function atmosphereStyle(body: Body, planet?: PlanetLook): AtmosphereStyle | null {
   if (!(body.atmosphereHeight > 0) || body.class === 'star') return null;
   // Without an entry (a fictional body): a giant's rim in its own colour, else a pale blue one.
-  const giant = ['gas-giant', 'ice-giant'].includes(genericLook(body));
+  const giant = ['gas-giant', 'ice-giant'].includes(planet?.kind ?? genericLook(body));
   const look = ATMOSPHERES_BY_ID[body.id] ?? {
-    color: giant ? (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class]) : '#bcd4ff',
+    color: giant ? bodyStyle(body, planet).surface.tint : '#bcd4ff',
     rim: 0.4,
     power: 3,
     haze: 0,
@@ -207,17 +214,229 @@ const TINTS_BY_CLASS: Readonly<Record<BodyClass, string>> = {
   asteroid: '#8f8a80',
 };
 
-export function bodyStyle(body: Body): BodyStyle {
+/**
+ * A body's style. A star is coloured by its temperature (S13-29 in planning/sprint-13.md), and
+ * one without a map of its own borrows the Sun's, tinted. A generated planet's `planet` look
+ * (`planetLooks`) gives its generic look and tint.
+ */
+export function bodyStyle(body: Body, planet?: PlanetLook): BodyStyle {
+  const star = body.star ? starColor(body.star.temperature) : undefined;
+  const own = TEXTURED_IDS.has(body.id);
   return {
-    color: CLASS_COLORS[body.class],
+    color: star ?? CLASS_COLORS[body.class],
     markerPx: body.major ? MARKER_PX.major : MARKER_PX.minor,
     surface: {
-      tint: TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class],
-      generic: genericLook(body),
-      ...(TEXTURED_IDS.has(body.id) ? { texture: `textures/bodies/${body.id}.webp` } : {}),
+      tint:
+        star ??
+        (planet
+          ? planetTint(planet, body.id)
+          : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
+      generic: planet ? planetGeneric(planet, body) : genericLook(body),
+      ...(own ? { texture: `textures/bodies/${body.id}.webp` } : {}),
+      ...(!own && body.star ? { texture: SUN_TEXTURE, ...starMap(body.star.temperature) } : {}),
       ...(body.id === 'earth'
         ? { night: 'textures/bodies/earth-night.webp', clouds: 'textures/bodies/earth-clouds.webp' }
         : {}),
     },
   };
+}
+
+// ---- Stars and generated planets (S13-29 in planning/sprint-13.md) ------------------------------
+
+/** The Sun's map, which other stars borrow, tinted. */
+const SUN_TEXTURE = 'textures/bodies/sun.webp';
+/** The temperature at which a star takes the Sun's colour, K. */
+export const SUN_TEMPERATURE = 5772;
+/**
+ * The star's colour is the Sun's, times its blackbody colour over the Sun's raised to this power:
+ * above 1 the differences are stronger than true, so a red dwarf reads as red on the map.
+ */
+const STAR_CONTRAST = 1.4;
+/** The Sun's map borrowed by another star is multiplied by this power of `starRatio`… */
+const STAR_MAP_CONTRAST = 2.5;
+/** …and for a hotter star, turned grey (whiter) by this much per kelvin, up to the maximum. */
+const STAR_MAP_WHITENING = 0.6 / 1000;
+export const STAR_MAP_MAX_WHITENING = 0.6;
+
+/**
+ * How a generated star draws the Sun's map (S13-29): as the Sun at the Sun's temperature, redder
+ * by its colour below, whiter above (the map is orange throughout, so a tint alone can't whiten).
+ */
+export function starMap(temperature: number): { mapColor: Rgb; desaturate: number } {
+  const desaturate = Math.min(
+    Math.max((temperature - SUN_TEMPERATURE) * STAR_MAP_WHITENING, 0),
+    STAR_MAP_MAX_WHITENING,
+  );
+  return { mapColor: starRatio(temperature, STAR_MAP_CONTRAST), desaturate };
+}
+/** The star's light on its planets mixes this much of its colour (over the Sun's) with white. */
+const STAR_LIGHT_MIX = 0.5;
+
+type Rgb = [number, number, number];
+
+/** A blackbody's colour at this temperature, 0–1 per channel (after Tanner Helland's fit). */
+export function blackbody(temperature: number): Rgb {
+  const t = Math.min(Math.max(temperature, 1000), 40000) / 100;
+  const clamp = (x: number) => Math.min(Math.max(x / 255, 0), 1);
+  const r = t <= 66 ? 255 : 329.698727446 * (t - 60) ** -0.1332047592;
+  const g =
+    t <= 66
+      ? 99.4708025861 * Math.log(t) - 161.1195681661
+      : 288.1221695283 * (t - 60) ** -0.0755148492;
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return [clamp(r), clamp(g), clamp(b)];
+}
+
+/** The ratio of a star's blackbody colour to the Sun's, raised to `power`, red channel 1. */
+function starRatio(temperature: number, power: number): Rgb {
+  const bb = blackbody(temperature);
+  const sun = blackbody(SUN_TEMPERATURE);
+  const ratio = bb.map((c, i) => (c / sun[i]!) ** power);
+  return ratio.map((c) => c / ratio[0]!) as Rgb;
+}
+
+const normalise = (c: Rgb): Rgb => {
+  const max = Math.max(...c);
+  return c.map((x) => x / max) as Rgb;
+};
+
+/** A star's colour by its temperature: the Sun's own `#fff4d6` at the Sun's temperature. */
+export function starColor(temperature: number): string {
+  const sun = hexToRgb(TINTS_BY_ID['sun']!);
+  const ratio = starRatio(temperature, STAR_CONTRAST);
+  return rgbToHex(normalise(sun.map((c, i) => c * ratio[i]!) as Rgb));
+}
+
+/** The colour of a star's light on its planets: white for the Sun, warmer for cooler stars. */
+export function starLight(temperature: number): string {
+  const ratio = normalise(starRatio(temperature, 1));
+  return rgbToHex(ratio.map((c) => 1 - STAR_LIGHT_MIX + STAR_LIGHT_MIX * c) as Rgb);
+}
+
+/** Surface colours by kind, at equilibrium temperatures (K) between which they are blended. */
+const PLANET_TINTS: Readonly<Record<PlanetLook['kind'], readonly [number, string][]>> = {
+  // Grey when cold, tan when temperate, rust then dark and scorched when hot.
+  rocky: [
+    [120, '#8f8a86'],
+    [250, '#9c9389'],
+    [320, '#a8916f'],
+    [550, '#b0754f'],
+    [900, '#8a5a46'],
+    [1300, '#6e4a40'],
+  ],
+  // Frost white when cold; when warm the ice has thawed into a blue ocean, and when hot it is a
+  // pale steam haze.
+  icy: [
+    [50, '#e6edf2'],
+    [130, '#cfd9df'],
+    [175, '#b9c6c6'],
+    [240, '#7ea9c6'],
+    [320, '#4f84b6'],
+    [500, '#b9c3cc'],
+    [900, '#d4c9b2'],
+  ],
+  // Neptune blue when cold, Uranus cyan, then paler.
+  'ice-giant': [
+    [35, '#5b7fde'],
+    [65, '#7ea9e3'],
+    [95, '#a6dbe0'],
+    [150, '#bfe2cf'],
+  ],
+  // Saturn's pale gold when cold, Jupiter's tan, then darker and duller when hot.
+  'gas-giant': [
+    [70, '#e3cf9b'],
+    [130, '#d4b08c'],
+    [350, '#c79c74'],
+    [800, '#a98a72'],
+    [1300, '#74625e'],
+  ],
+};
+
+/** The largest change of hue between two bodies of a kind and temperature, degrees. */
+const TINT_HUE_SPREAD = 10;
+/** And of lightness, as a fraction. */
+const TINT_LIGHTNESS_SPREAD = 0.08;
+
+/**
+ * A generated planet's surface tint (S13-29): blended from its kind's colours by temperature,
+ * then varied a little by a hash of its ID, so neighbours of one kind differ.
+ */
+export function planetTint(look: PlanetLook, id: string): string {
+  const stops = PLANET_TINTS[look.kind];
+  let rgb = hexToRgb(stops[0]![1]);
+  for (let k = 1; k < stops.length; k++) {
+    const [t0, c0] = stops[k - 1]!;
+    const [t1, c1] = stops[k]!;
+    if (look.temperature <= t0) break;
+    const f = Math.min((look.temperature - t0) / (t1 - t0), 1);
+    const a = hexToRgb(c0);
+    const b = hexToRgb(c1);
+    rgb = a.map((x, i) => x + (b[i]! - x) * f) as Rgb;
+  }
+  const h = hashId(id);
+  const [hue, sat, light] = rgbToHsl(rgb);
+  const dh = ((h & 0xffff) / 0xffff - 0.5) * 2 * TINT_HUE_SPREAD;
+  const dl = (((h >>> 16) & 0xffff) / 0xffff - 0.5) * 2 * TINT_LIGHTNESS_SPREAD;
+  return rgbToHex(
+    hslToRgb((hue + dh / 360 + 1) % 1, sat, Math.min(Math.max(light * (1 + dl), 0), 1)),
+  );
+}
+
+/** Rocky planets below this many Earth masses without an atmosphere look cratered. */
+const CRATERED_EARTH_MASSES = 0.2;
+
+/** A generated planet's generic look (S13-29): its kind, and small airless rocks cratered. */
+export function planetGeneric(look: PlanetLook, body: Body): GenericLook {
+  if (look.kind !== 'rocky') return look.kind;
+  const small = body.mu / G < CRATERED_EARTH_MASSES * EARTH_MASS_KG;
+  return small && body.atmosphereHeight === 0 ? 'cratered' : 'rocky';
+}
+
+/** FNV-1a, 32 bits. */
+function hashId(id: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+function hexToRgb(hex: string): Rgb {
+  const n = parseInt(hex.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+function rgbToHex(c: Rgb): string {
+  const byte = (x: number) =>
+    Math.round(Math.min(Math.max(x, 0), 1) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${c.map(byte).join('')}`;
+}
+
+function rgbToHsl([r, g, b]: Rgb): Rgb {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h =
+    max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): Rgb {
+  if (s === 0) return [l, l, l];
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const channel = (t: number) => {
+    const u = (t + 1) % 1;
+    if (u < 1 / 6) return p + (q - p) * 6 * u;
+    if (u < 1 / 2) return q;
+    if (u < 2 / 3) return p + (q - p) * (2 / 3 - u) * 6;
+    return p;
+  };
+  return [channel(h + 1 / 3), channel(h), channel(h - 1 / 3)];
 }

@@ -27,6 +27,17 @@
   color: var(--color-text-dim);
 }
 
+.seed {
+  margin: -8px 0 12px;
+  color: var(--color-text-dim);
+}
+
+.seedText {
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  user-select: all;
+}
+
 .items {
   display: grid;
   gap: 8px;

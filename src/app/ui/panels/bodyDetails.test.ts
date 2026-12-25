@@ -1,11 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { createSandboxWorld } from '../../../generation/scenarios/scenario';
+import {
+  createSandboxWorld,
+  createScenario,
+  generatedParams,
+} from '../../../generation/scenarios/scenario';
 import { DEG, SECONDS_PER_DAY } from '../../../foundation/math/units';
 import { bodyDetails } from './bodyDetails';
 
 const sys = createSandboxWorld().system;
 
 describe('bodyDetails', () => {
+  it('a star: its type, luminosity, temperature and mass (S13-30)', () => {
+    const sun = bodyDetails(sys, 'sun', 0).star!;
+    expect(sun.type).toBe('G');
+    expect(sun.luminosity).toBe(1);
+    expect(sun.temperature).toBe(5772);
+    expect(sun.solarMasses).toBeCloseTo(1, 4);
+    expect(bodyDetails(sys, 'earth', 0).star).toBeUndefined();
+    const gen = createScenario(generatedParams('Tavira')).system;
+    const star = bodyDetails(gen, gen.rootId, 0).star!;
+    expect(['M', 'K', 'G', 'F']).toContain(star.type);
+    expect(star.solarMasses).toBeGreaterThan(0.1);
+    expect(star.solarMasses).toBeLessThan(1.3);
+  });
+
   it('Earth', () => {
     const d = bodyDetails(sys, 'earth', 0);
     expect(d.physical.surfaceGravity * 1000).toBeCloseTo(9.8, 1);

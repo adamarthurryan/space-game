@@ -532,6 +532,8 @@ export const useView = create<ViewState>()((set) => ({
   applyViewHint: (hint) =>
     set((s) => ({
       ...resolveViewHint(useWorld.getState().world, hint, s.leftTab),
+      // The System tab opens at the root's children, whatever the star is called (S13-28).
+      expanded: { ...s.expanded, [useWorld.getState().world.system.rootId]: true },
       cameraRequest: { pose: validPose(hint?.camera), seq: (s.cameraRequest?.seq ?? 0) + 1 },
       preview: null,
       toolDraft: null,

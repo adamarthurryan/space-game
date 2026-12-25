@@ -18,7 +18,7 @@ src/foundation/content/
   registry.ts        Registry (lookups), createRegistry, the game's `registry`, validateContent
 ```
 
-The content is Starship-shaped for now (S3-23): one backbone (`starship-v3-structure`), two engines (`raptor-3` and `raptor-3-vac`, methalox), two tanks (LOX and CH₄) and two designs: `starship` (three of each Raptor, both tanks, 100 t of payload) and, since sprint 11, `heavy-tanker` (the same backbone and tanks with one `raptor-3-vac` and no payload, about 1 690 t at 1.6 m/s², so a 3 km/s burn lasts about 22 minutes: for trying long finite burns, S11-26). The values are round estimates, not a specification. There are three resources: `oxygen`, `methane` and `structural-metals`.
+The content is Starship-shaped for now (S3-23): one backbone (`starship-v3-structure`), two engines (`raptor-3` and `raptor-3-vac`, methalox), two tanks (LOX and CH₄) and two designs: `starship` (three of each Raptor, both tanks, 100 t of payload) and, since sprint 11, `heavy-tanker` (the same backbone and tanks with one `raptor-3-vac` and no payload, about 1 690 t at 1.6 m/s², so a 3 km/s burn lasts about 22 minutes: for trying long finite burns, S11-26). The values are round estimates, not a specification. Since sprint 13 there is also `stand-in-mothership`, the generated scenario's ship until sprint 18 (S13-33): its own structure, six `ntr-gas-closed` engines (closed-cycle gas-core, Isp 1 800 s, 5 MN each) and seventeen `lh2-tank`s, about 6 185 t and 20.5 km/s. There are four resources: `oxygen`, `methane`, `hydrogen` and `structural-metals`.
 
 ### Who reads it
 
@@ -32,7 +32,7 @@ The content is Starship-shaped for now (S3-23): one backbone (`starship-v3-struc
 
 - **Data as typed arrays.** Each module file exports `[...] as const satisfies readonly Backbone[]` (or `Engine[]`, `Tank[]`). `as const` keeps the literal types, and `satisfies` checks every field without widening. There is no parser and no runtime schema library.
 - **IDs are types where it pays.** `ResourceId` is `keyof typeof resources`, so a misspelt resource anywhere in content (an engine's `propellant`, a tank's `resource`, a module's `materials`) fails the type check. `content.test.ts` has a `@ts-expect-error` case that proves it, so `npm run build` fails if the check ever stops working. Module and design IDs are plain strings, checked at test time.
-- **A discriminated union.** `Module` is `Backbone | Engine | Tank`, discriminated by `category`. `Engine.kind` (`'chemical'` so far) is the engine technology, separate from the category. Code switches on `category`, as `shipStats` and `validateContent` do.
+- **A discriminated union.** `Module` is `Backbone | Engine | Tank`, discriminated by `category`. `Engine.kind` (`'chemical'`, and `'ntr-gas'` for the stand-in's engine) is the engine technology, separate from the category. Code switches on `category`, as `shipStats` and `validateContent` do.
 - **Fixed units inside content (S3-3):** mass in kg, volume in m³, thrust in N, Isp in s. `sim/` converts to its own units where needed (thrust to km/s² of acceleration, for example).
 - **Ships copy, saves reference.** A ship copies its design's module list when it is created (S3-4), so changing a design never changes existing ships. A ship stores module IDs, not copies of the module definitions, so a balance change to a module applies to existing ships.
 - **Injectable registry.** Code that reads content takes a `Registry` parameter that defaults to the game's `registry`. Tests pass `createRegistry(...)` over a small synthetic set.

@@ -3,7 +3,13 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAVE_VERSION, toSave } from '../../../gameplay/game/save';
-import { createSandboxWorld, SANDBOX_PARAMS } from '../../../generation/scenarios/scenario';
+import {
+  createSandboxWorld,
+  generatedParams,
+  SANDBOX_EPOCH_JD,
+  SANDBOX_PARAMS,
+} from '../../../generation/scenarios/scenario';
+import { seedProblem } from '../../../generation/systems/seed';
 import { memoryBackend, type SaveBackend } from '../../store/saveDb';
 import { setSaveBackend, useSaves } from '../../store/saves';
 import { clockStage } from '../../render/stages';
@@ -11,6 +17,7 @@ import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { AppShell } from '../layout/AppShell';
+import { defaultSaveName, randomSeed, scenarioName } from './saveText';
 
 // jsdom has no WebGL, so the map canvas is replaced with a stub.
 vi.mock('../../render/Scene', () => ({
@@ -22,7 +29,11 @@ let backend: SaveBackend;
 
 beforeEach(() => {
   useView.setState(initialView, true);
-  useWorld.setState({ world: createSandboxWorld(), version: 0 });
+  useWorld.setState({
+    world: createSandboxWorld(),
+    version: 0,
+    scenario: { seed: 0, params: SANDBOX_PARAMS },
+  });
   backend = memoryBackend();
   setSaveBackend(backend);
 });
@@ -285,6 +296,61 @@ describe('the saves in the game menu (S10-13 to S10-15)', () => {
     await user.click(within(ask).getByRole('button', { name: 'New game' }));
     await vi.waitFor(() => expect(useWorld.getState().world).not.toBe(before));
     expect(menu()).not.toBeNull();
+  });
+
+  it('New game ▾ → Generated system…: refuses a bad seed with a reason, then creates (S13-27)', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    expect(screen.queryByText(/Generated system, seed/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'New game ▾' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Generated system…' }));
+    const form = within(screen.getByRole('form', { name: 'Generated system' }));
+    const seed = form.getByLabelText('Seed') as HTMLInputElement;
+    // A random seed to start with; the dice draws another.
+    expect(seedProblem(seed.value)).toBeNull();
+    const create = form.getByRole('button', { name: 'Create' }) as HTMLButtonElement;
+    await user.clear(seed);
+    expect(form.getByRole('alert').textContent).toBe('A seed must not be empty');
+    expect(create.disabled).toBe(true);
+    await user.type(seed, 'a/b');
+    expect(form.getByRole('alert').textContent).toBe('A seed must not contain "/"');
+    expect(create.disabled).toBe(true);
+    await user.click(form.getByRole('button', { name: 'Random seed' }));
+    expect(seedProblem(seed.value)).toBeNull();
+    await user.clear(seed);
+    await user.type(seed, ' Tavira ');
+    const before = useWorld.getState().world;
+    await user.click(create);
+    await vi.waitFor(() => expect(useWorld.getState().world).not.toBe(before));
+    expect(useWorld.getState().scenario.params).toEqual(generatedParams('Tavira'));
+    expect(useWorld.getState().world.system.bodies['earth']).toBeUndefined();
+    expect(useView.getState().activeShipId).toBe('ship-1');
+    expect(menu()).not.toBeNull();
+    // The seed is shown, to copy.
+    expect(screen.getByText('Tavira').closest('p')!.textContent).toBe(
+      'Generated system, seed Tavira',
+    );
+    expect(screen.queryByRole('form', { name: 'Generated system' })).toBeNull();
+  });
+
+  it('Esc closes the generated-system form before the menu', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'New game ▾' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Generated system…' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('form', { name: 'Generated system' })).toBeNull();
+    expect(menu()).not.toBeNull();
+  });
+
+  it('names saves and draws seeds for generated systems', () => {
+    expect(scenarioName('generated')).toBe('Generated');
+    expect(defaultSaveName('generated', SANDBOX_EPOCH_JD, 0, 'Tavira')).toBe('Tavira 2030-01-01');
+    expect(defaultSaveName('sandbox', SANDBOX_EPOCH_JD, 0, 'Sun')).toBe('Sandbox 2030-01-01');
+    expect(randomSeed(() => 0.123456789)).toBe('123456789');
+    expect(randomSeed(() => 0)).toBe('0');
   });
 
   it('Esc closes the Save as form before the menu', async () => {

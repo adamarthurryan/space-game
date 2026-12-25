@@ -6,13 +6,17 @@
  * frames at ×10⁷ with the same registry, fire the same events in the same order at the same
  * times, and stay equal number by number. This is the guard for hidden time dependence.
  *
- * Scenes: the sandbox, the kitchen sink and the stress scene (S10-17).
+ * Scenes: the sandbox, the kitchen sink, the stress scene (S10-17) and a generated system, which
+ * has no Earth and carries on from the saved system alone (S13-7 in planning/sprint-13.md).
  */
 
 import { describe, expect, it } from 'vitest';
 import {
   createSandboxWorld,
+  createScenario,
+  generatedParams,
   SANDBOX_PARAMS,
+  scenarioSeed,
   STRESS_PARAMS,
   type ScenarioParams,
 } from '../../generation/scenarios/scenario';
@@ -98,18 +102,41 @@ function stressMidFlight(): World {
   return w;
 }
 
+const GENERATED_PARAMS = generatedParams('reload-42');
+
+/** A generated system a few minutes in: the stand-in with a node, an alarm on it, a warp-to. */
+function generatedMidFlight(): World {
+  const w = createScenario(GENERATED_PARAMS);
+  runFrames(w, simRegistry(), 60, 2);
+  const node = addNode(w, 'ship-1', {
+    t: w.clock.t + 1800,
+    dv: { prograde: 0.05, normal: 0.01, radial: 0 },
+  });
+  if (!node.ok) throw new Error(node.error);
+  addAlarm(w, {
+    scope: { kind: 'ship', shipId: 'ship-1' },
+    trigger: { kind: 'plan-item', itemId: node.value },
+    leadTime: 600,
+  });
+  setWarpIndex(w.clock, 0);
+  const warp = warpToNode(w, 'ship-1', node.value);
+  if (!warp.ok) throw new Error(warp.error);
+  return w;
+}
+
 const SCENES: [string, () => World, ScenarioParams][] = [
   ['the sandbox', sandboxMidFlight, SANDBOX_PARAMS],
   ['the kitchen sink', () => kitchenSinkWorld(), SANDBOX_PARAMS],
   ['the stress scene', stressMidFlight, STRESS_PARAMS],
+  ['a generated system', generatedMidFlight, GENERATED_PARAMS],
 ];
 
 /** Saved, exported as JSON, imported and loaded. */
 function reload(w: World, params: ScenarioParams = SANDBOX_PARAMS): World {
-  const seed = params.kind === 'stress' ? params.seed : 0;
-  const text = encodeSaveJson(toSave(w, { seed, params }, KITCHEN_SINK_VIEW));
+  const text = encodeSaveJson(toSave(w, { seed: scenarioSeed(params), params }, KITCHEN_SINK_VIEW));
   const r = fromSave(decodeSaveJson(text));
   if (!r.ok) throw new Error(r.reason);
+  expect(r.scenarioParams).toEqual(params);
   return r.world;
 }
 
@@ -124,7 +151,8 @@ describe('a reload is identical (test 9)', () => {
       // At once: trajectories, the queue, upcoming events, approaches and rendezvous.
       expect(worldsEqual(a, b)).toBeNull();
       const queue = queueView(a);
-      expect(queue.length).toBeGreaterThan(3);
+      // The generated system has one ship: its node and horizon events.
+      expect(queue.length).toBeGreaterThan(name === 'a generated system' ? 1 : 3);
       expect(queue.every((e) => e.tieKey !== '')).toBe(true);
       const view = worldView(a);
       expect(Object.keys(view['trajectories'] as object).length).toBeGreaterThan(0);

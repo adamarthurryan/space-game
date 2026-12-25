@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "shape": {
     "object": {
       "scenarioParams": {
@@ -301,7 +301,14 @@
                         "wRate": "number"
                       }
                     },
-                    "soiRadius?": "number"
+                    "soiRadius?": "number",
+                    "star?": {
+                      "object": {
+                        "luminosity": "number",
+                        "temperature": "number",
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               },

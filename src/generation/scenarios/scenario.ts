@@ -8,6 +8,7 @@ import { registry } from '../../foundation/content/registry';
 import { addAlarm } from '../../model/sim/alarms';
 import { createShip } from '../../model/sim/ship';
 import { addShip, createWorld, type World } from '../../model/sim/world';
+import { createGeneratedWorld } from './generatedScenario';
 import { generateRealSystem } from './realSystem';
 import { sandboxShips } from './sandboxShips';
 import { createStressWorld, STRESS_SHIPS } from './stressScenario';
@@ -23,7 +24,10 @@ export const DEFAULT_IMPACT_LEAD = 3600;
  * save, because the sim doesn't need it. Plain data.
  */
 export type ScenarioParams =
-  { kind: 'sandbox'; epochJd: number } | { kind: 'stress'; ships: number; seed: number };
+  | { kind: 'sandbox'; epochJd: number }
+  | { kind: 'stress'; ships: number; seed: number }
+  /** A generated system (S13-26 in planning/sprint-13.md); `seed` is its text seed (S13-2). */
+  | { kind: 'generated'; seed: string; epochJd: number };
 
 /** The sandbox's parameters. */
 export const SANDBOX_PARAMS: ScenarioParams = Object.freeze({
@@ -38,7 +42,15 @@ export const STRESS_PARAMS: ScenarioParams = Object.freeze({
   seed: 1,
 });
 
-/** A scenario's seed: 0 for the sandbox, which has no randomness (S10-6). */
+/** A generated system's parameters at the sandbox's epoch (S13-26). */
+export function generatedParams(seed: string): ScenarioParams {
+  return { kind: 'generated', seed, epochJd: SANDBOX_EPOCH_JD };
+}
+
+/**
+ * A scenario's numeric seed: 0 for the sandbox, which has no randomness (S10-6), and for a
+ * generated system, whose seed is text and kept in its params (S13-2).
+ */
 export function scenarioSeed(params: ScenarioParams): number {
   return params.kind === 'stress' ? params.seed : 0;
 }
@@ -50,6 +62,8 @@ export function createScenario(params: ScenarioParams): World {
       return createSandboxWorld(params.epochJd);
     case 'stress':
       return createStressWorld(params.seed, { ships: params.ships });
+    case 'generated':
+      return createGeneratedWorld(params.seed, params.epochJd, DEFAULT_IMPACT_LEAD);
     default: {
       const never: never = params;
       return never;

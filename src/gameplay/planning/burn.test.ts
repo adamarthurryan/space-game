@@ -44,4 +44,14 @@ describe('burn helpers (S7-13)', () => {
     // An apoapsis below the current radius can't be reached along v̂.
     expect(alongVelocityFor(MU_PLANET, pre, 'apoapsis', 5000)).toBeNull();
   });
+
+  it('alongVelocityFor lowers an apoapsis from an ellipse or a hyperbola at periapsis', () => {
+    const r = 7000;
+    const vc = Math.sqrt(MU_PLANET / r);
+    for (const f of [1.05, 1.3, 1.5, 2]) {
+      const at = { r: vec3(r, 0, 0), v: vec3(0, f * vc, 0) };
+      const k = alongVelocityFor(MU_PLANET, at, 'apoapsis', 1.02 * r)!;
+      expect(k).toBeCloseTo(vc * Math.sqrt((2 * 1.02) / 2.02) - f * vc, 9);
+    }
+  });
 });

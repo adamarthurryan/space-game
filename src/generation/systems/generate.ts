@@ -1,0 +1,82 @@
+/**
+ * The system generator's entry point (S13-1): `generateSystem({ seed, epochJd })`, a pure
+ * function of its parameters.
+ *
+ * The stages run in order, each a pure function of the working system and its own random stream
+ * (S13-3, S13-4): 1 (cloud), 2 (disk), 3 (cores) and 4 (migration). Then `convertSystem`
+ * makes the `BodySystem`, with names, orbits and spins (`convert.ts`).
+ */
+
+import type { Rng } from '../../foundation/math/rng';
+import { cloudStage } from './cloud';
+import { convertSystem, type Converted } from './convert';
+import { coresStage } from './cores';
+import { diskStage } from './disk';
+import { migrationStage } from './migration';
+import { normaliseSeed, stageRng, type StageName } from './seed';
+import {
+  type GeneratedSystem,
+  type GenParams,
+  type SystemSummary,
+  type WorkingSystem,
+} from './types';
+
+/** A stage: takes the working system and returns a new one (S13-4). */
+export type Stage = (ws: WorkingSystem, rng: Rng) => WorkingSystem;
+
+/** The stages in order, each with the name of its stream. */
+export const STAGES: readonly (readonly [StageName, Stage])[] = [
+  ['cloud', cloudStage],
+  ['disk', diskStage],
+  ['cores', coresStage],
+  ['migration', migrationStage],
+];
+
+/** An empty working system for a (normalised) seed. */
+export function emptyWorkingSystem(seed: string): WorkingSystem {
+  return { seed, bodies: [], removed: [], migration: 'none', history: {} };
+}
+
+/** Runs every stage, each with its own stream. */
+export function runStages(seed: string): WorkingSystem {
+  let ws = emptyWorkingSystem(seed);
+  for (const [name, stage] of STAGES) ws = stage(ws, stageRng(seed, name));
+  return ws;
+}
+
+/** The summary (S13-1), from the working system after stage 4 and its conversion. */
+export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummary {
+  const { star, disk } = ws;
+  if (!star || !disk) throw new Error('summaryOf: the star and disk are not made yet');
+  const count = (kind: string) => ws.bodies.filter((b) => b.kind === kind).length;
+  return {
+    seed: ws.seed,
+    name: converted.name,
+    star: { ...star },
+    disk: { ...disk, iceLines: { ...disk.iceLines } },
+    migration: ws.migration,
+    ...(ws.migrationGiant !== undefined ? { migrationGiant: ws.migrationGiant } : {}),
+    counts: {
+      planets: ws.bodies.length,
+      gasGiants: count('gas-giant'),
+      iceGiants: count('ice-giant'),
+      removed: ws.removed.length,
+    },
+    planets: structuredClone(converted.planets),
+  };
+}
+
+/** S13-1. Throws RangeError for an invalid seed (S13-2) or epoch. */
+export function generateSystem(params: GenParams): GeneratedSystem {
+  const seed = normaliseSeed(params.seed);
+  if (!Number.isFinite(params.epochJd)) {
+    throw new RangeError(`generateSystem: epochJd must be finite, got ${params.epochJd}`);
+  }
+  const ws = runStages(seed);
+  const converted = convertSystem(ws, params.epochJd);
+  return {
+    system: converted.system,
+    summary: summaryOf(ws, converted),
+    history: structuredClone(ws.history),
+  };
+}

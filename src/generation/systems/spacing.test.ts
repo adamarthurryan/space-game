@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import {
+  hillSeparation,
+  minOuterDistance,
+  MIN_HILL_SEPARATION,
+  mutualHillRadius,
+  spacedEnough,
+  spacingViolations,
+} from './spacing';
+
+describe('the spacing rule (S13-16)', () => {
+  it('the mutual Hill radius of two Earths at 1 AU round the Sun', () => {
+    // ((1 + 1) / (3 × 332 946))^⅓ × 1 AU.
+    expect(mutualHillRadius(1, 1, 1, 1, 1)).toBeCloseTo(0.012_605, 5);
+    // It grows with the masses as the cube root, and with the mean distance.
+    expect(mutualHillRadius(1, 4, 1, 4, 1) / mutualHillRadius(1, 1, 1, 1, 1)).toBeCloseTo(
+      Math.cbrt(4),
+      9,
+    );
+    expect(mutualHillRadius(2, 1, 4, 1, 1) / mutualHillRadius(1, 1, 2, 1, 1)).toBeCloseTo(2, 9);
+    // A lighter star has wider Hill spheres.
+    expect(mutualHillRadius(1, 1, 1, 1, 0.125)).toBeCloseTo(2 * mutualHillRadius(1, 1, 1, 1, 1), 9);
+  });
+
+  it('Earth and Venus are about 26 mutual Hill radii apart', () => {
+    const sep = hillSeparation({ a: 0.723, mass: 0.815 }, { a: 1, mass: 1 }, 1);
+    expect(sep).toBeGreaterThan(25);
+    expect(sep).toBeLessThan(27);
+    expect(spacedEnough({ a: 0.723, mass: 0.815 }, { a: 1, mass: 1 }, 1)).toBe(true);
+  });
+
+  it('the least outer distance sits exactly on the rule', () => {
+    for (const [a, m1, m2, star] of [
+      [1, 1, 1, 1],
+      [0.05, 3, 0.5, 0.2],
+      [5, 318, 95, 1],
+    ] as const) {
+      const inner = { a, mass: m1 };
+      const outer = { a: minOuterDistance(inner, m2, star), mass: m2 };
+      expect(hillSeparation(inner, outer, star)).toBeCloseTo(MIN_HILL_SEPARATION, 9);
+    }
+  });
+
+  it('no distance will do for two very heavy planets round a light star', () => {
+    expect(minOuterDistance({ a: 1, mass: 2000 }, 2000, 0.15)).toBe(Infinity);
+  });
+
+  it('lists the neighbouring pairs that are too close, whatever the order', () => {
+    const bodies = [
+      { a: 1.0, mass: 1 },
+      { a: 0.4, mass: 0.1 },
+      { a: 1.05, mass: 1 }, // too close to the one at 1.0
+      { a: 5, mass: 300 },
+    ];
+    const v = spacingViolations(bodies, 1);
+    expect(v.map(({ inner, outer }) => [inner, outer])).toEqual([[0, 2]]);
+    expect(v[0]!.separation).toBeLessThan(MIN_HILL_SEPARATION);
+    expect(spacingViolations([], 1)).toEqual([]);
+  });
+});

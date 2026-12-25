@@ -1,5 +1,5 @@
 import { ASTEROIDS } from '../../../generation/scenarios/data/asteroids';
-import { getBody, type BodyClass } from '../../../model/system/body';
+import { getBody, type BodyClass, type StarInfo } from '../../../model/system/body';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { formatAngle, formatDuration, formatMass, formatScientific } from '../format';
@@ -22,8 +22,18 @@ const CLASS_NAME: Record<BodyClass, string> = {
   asteroid: 'Asteroid',
 };
 
+const STAR_TYPE_NAME: Record<StarInfo['type'], string> = {
+  M: 'red dwarf',
+  K: 'orange dwarf',
+  G: 'yellow dwarf',
+  F: 'yellow-white dwarf',
+};
+
+/** A luminosity in solar units, to three significant figures. */
+const formatLuminosity = (l: number) => (l >= 100 ? l.toFixed(0) : l.toPrecision(3));
+
 /**
- * The selected body's physical data, orbit and SOI (S2-18), updated at 10 Hz, as collapsible
+ * The selected body's star facts (S13-30, stars only), physical data, orbit and SOI (S2-18), updated at 10 Hz, as collapsible
  * sections (S10-27), all open by default, under a header with Focus, Target and Dock with.
  */
 export function BodyInspector() {
@@ -78,6 +88,16 @@ export function BodyInspector() {
     );
   }
 
+  // A star's own facts (S13-30 in planning/sprint-13.md); its history waits for sprint 15.
+  const star: [string, string][] | null = d.star
+    ? [
+        ['Spectral type', `${d.star.type} (${STAR_TYPE_NAME[d.star.type]})`],
+        ['Luminosity', `${formatLuminosity(d.star.luminosity)} L☉`],
+        ['Temperature', `${Math.round(d.star.temperature).toLocaleString('en-GB')} K`],
+        ['Mass', `${d.star.solarMasses.toFixed(3)} M☉`],
+      ]
+    : null;
+
   const soi =
     d.soi.kind === 'radius'
       ? f.distance(d.soi.radius)
@@ -89,7 +109,7 @@ export function BodyInspector() {
     <section aria-label={`${body.name} details`}>
       <h3 className={styles['name']}>{body.name}</h3>
       <p className={styles['subtitle']}>
-        {CLASS_NAME[body.class]}
+        {body.star ? `${body.star.type}-type star` : CLASS_NAME[body.class]}
         {body.major ? '' : ' · minor'}
       </p>
       <div className={styles['header']}>
@@ -104,6 +124,11 @@ export function BodyInspector() {
         <TargetButton target={{ kind: 'body', id: body.id }} />
         {!body.major && <DockWithButton target={{ kind: 'body', id: body.id }} />}
       </div>
+      {star && (
+        <Section id="body.star" title="Star" defaultOpen>
+          <Rows rows={star} />
+        </Section>
+      )}
       <Section id="body.physical" title="Physical" defaultOpen>
         <Rows rows={physical} />
       </Section>

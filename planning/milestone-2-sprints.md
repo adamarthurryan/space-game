@@ -48,12 +48,12 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 13 — Star, disk and planets
 
-**Goal:** a seed becomes a star with believable planets, seen on the map. Detailed plan: [sprint-13.md](sprint-13.md).
+**Built.** **Goal:** a seed becomes a star with believable planets, seen on the map. Detailed plan: [sprint-13.md](sprint-13.md).
 
 - `generation/systems/`: the pipeline of stages, with private working bodies, one random sub-stream per stage, and a history log per body from the first stage.
 - Stages 1 to 4: cloud collapse (star mass, luminosity, element mix, early radioactive heat), disk (temperature and ice lines, scaled with the star), planet cores by recipe, and migration as an event.
 - Orbits that stay plausible (spacing by Hill radius), and radii, spins and atmosphere heights derived from mass and make-up.
-- Conversion to the `system/` model, and a `generated` scenario: **New game ▾ → Generated system**, with a seed field. A stand-in mothership, one of the existing designs, starts in orbit around a planet.
+- Conversion to the `system/` model, and a `generated` scenario: **New game ▾ → Generated system**, with a seed field. A stand-in mothership starts in orbit around a planet (as built: its own gas-core design with 20.5 km/s, decision 628).
 - Looks for generated bodies, by type, from the generic surfaces of sprint 8b.
 
 **Done when:** the same seed always gives the same system; a thousand seeds all pass the model's validation and the spacing check; and several can be opened on the map.
@@ -113,13 +113,30 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Goal:** the run begins: coming in fast, with little fuel.
 
-- **Structural mass replaces the backbone** (decision 605). It comes first, because it sets the mothership's Δv, and so which arrivals can be captured.
+- **First, fixes for open orbits**, from the capture experiment below: the porkchop's first column leaves room for the finite burn's lead, and its default axes stay inside the prediction horizon; apsis tolerances in the finite correction scale with the radius; the prediction horizon covers an open orbit through to periapsis (or the arrival starts within a few years of it). Each with a test from the experiment's failing cases.
+- **Structural mass replaces the backbone** (decision 605). It comes right after the fixes, because it sets the mothership's Δv, and so which arrivals can be captured.
 - The mothership as a ship design, replacing sprint 13's stand-in, and a random hyperbolic arrival, kept only if a capture is possible with a margin (decision 610).
 - Planning from an open orbit: extend the tools that assume a closed one, and add a **capture tool** if they aren't enough. Long burns are the known weak point (decision 502).
 - Leaving the system, or hitting something, ends the run. The player then starts a **new system** (decision 622).
 - The start view: on the mothership (open question 12).
 
 **Done when:** across many seeds every arrival can be captured by a scripted pilot on finite burns, and a person can do it by hand with the tools.
+
+**What the capture experiment found** (sprint 13 step 7, a throwaway test). The stand-in (20.5 km/s, 4.9 m/s²) and a variant 2 000 t heavier (12.9 km/s, 3.7 m/s²) flew hyperbolic arrivals at v∞ 5, 20 and 50 km/s, aimed past or through a planet, around seeds 5 (G), 2 (F), 42 (0.33 M☉) and 9 (0.20 M☉).
+
+- **The model copes.** A heliocentric hyperbola computes, flies, enters and leaves SOIs, and takes finite burns. Tools preview in 1–40 ms. The stand-in empties its tanks in 42 min, which is short next to a passage of the star, so the burns barely needed correcting there.
+- **Δv against v∞.** Just binding at a periapsis r costs √(v∞² + v_esc²) − v_esc. Near 0.6 AU of a G or F star that is 0.2, 3.6 and 20 km/s for v∞ 5, 20 and 50; circularising costs 16, 19 and 35. Near 0.09 AU of the 0.33 M☉ dwarf: 0.2, 2.5 and 15 to bind. At 1.2 AU of the 0.20 M☉ dwarf: 0.7, 9 and 36. A low orbit of an inner planet, reached by Intercept from the open orbit, costs about as much as circularising around the star: 13–16 km/s at v∞ 5–20 for a G/F star, 20–21 km/s for the dwarf's inner planet. Small planets give little Oberth effect. Outer giants and ice planets at 4–35 AU are cheap: 3–7 km/s into a low orbit at v∞ 5. So for the stand-in, v∞ ≤ 20 km/s can always be bound to the star; an inner planet is within reach only at v∞ 5–20 around G/F stars, with 0.3–7 km/s left; v∞ 50 is never captured. The heavy variant binds at 20 km/s but reaches no planet.
+- **What works.** Circularise and Change Ap at the next Pe capture to the star. Intercept with capture, from the open orbit to a planet, ended in a circular orbit at the planned height every time the Δv was there. Its first burn, days out, is a small aiming correction of 0.01–0.6 km/s. The porkchop works when its cheapest cell isn't the first column.
+- **Fixed during the experiment:** `alongVelocityFor` scanned slower speeds from the bottom, and found a false root near zero speed. So Change Ap or Change Pe that lowered the apsis, and the bi-elliptic, could plan a burn that all but stopped the ship. This happened on ordinary ellipses too: 42 of 72 cases in a sweep.
+- **What breaks:**
+  1. **Absolute tolerances at AU scale.** The finite correction asks for an apsis to 1 m (`APSIS_TOL`), so a star capture into an ellipse is refused with "too long for the tool to correct (the Ap is 0.001 km off)". This happened in 4 of 20 Change Ap captures. Tolerances need to scale with the radius.
+  2. **The porkchop's first column.** It starts at now + `MIN_NODE_LEAD`, with no room for the finite burn's lead. An arriving ship's cheapest departure is nearly always now, so applying the cheapest cell fails with "The burn would start in the past" (12 of 52 runs, most of those aimed through a planet). Starting the grid an hour later fixed it.
+  3. **The porkchop's default axes** come from a Hohmann between the ship's current radius and the target's. On a hyperbola from 4–35 AU that gives flight times of 4–170 years, past the 10-year prediction. The cheapest cell then misses ("No encounter: capture not added"), and its burn is applied anyway.
+  4. **The prediction horizon** (`HORIZON_CAP`, 10 years). An arrival from 110–140 AU at 5 km/s has no periapsis on the path. The Pe tools refuse ("No periapsis ahead on the path"), and no encounter is found. So the arrival should start within a few years of periapsis, or open orbits need a longer horizon.
+  5. **Intercept at a fixed arrival time** near periapsis often fails with "A Δv component may be at most 50 km/s". The player has to search by hand for times that work, which is what a capture tool should do.
+  6. **Capture burns at small planets** lost 1–1.8 km/s (about 10%) to the finite correction over 25–36 min. Near the margin they are refused with "Not enough Δv for the finite burn".
+- **Step 6's failures on far planets** (30 seeds, the stand-in from its planet to each planet further out, counting only cases where the Δv sufficed): 29 failures. About two thirds were arrivals past the 10-year prediction (break 3), which give "No encounter" or "loses the aim point". The rest were ejection burns of 11–19 km/s, 25–40 min long, from a low parking orbit. Such a burn takes a large share of the orbit, so the correction loses the aim point (decision 502). The arrival itself doesn't need these ejections, but every departure from a captured orbit will.
+- **Judgement: the sprint needs more room.** Decided: add a first step (the first bullet above) rather than split the sprint. That step fixes the porkchop's lead and axes, the scaled tolerances and the horizon for open orbits. The capture tool then has to search (aim the periapsis with an early correction, choose bind or circularise, star or planet, and Oberth at a giant), because a fixed-time Intercept isn't enough. Long ejection burns (decision 502) stay a risk for sprint 20's probes and for leaving a captured orbit.
 
 ### Sprint 19 — Observing
 

@@ -7,6 +7,7 @@ The map, in plain three.js (not React Three Fiber). Imports `store/` and below, 
 - Projection, picking, decluttering, fades and `camera/` are pure modules, tested without three.js.
 - Positions are float64 and relative to a moving origin before they reach the GPU (`precision.ts`).
 - Avoid allocating per frame. `perfStats.ts` times the stages.
+- `bodyStyle.ts` gives each body's colours and maps. A star is coloured by `StarInfo.temperature`; generated planets are tinted by kind and temperature from `planetLooks.ts`, which runs the generator again on the scenario's seed (the kind isn't saved, S13-7) and falls back on mass and density (S13-29). Real bodies keep their own maps and tints.
 - `debugHandle.ts` is the dev-only `window.__spaceGame` that the smoke tests drive.
 
-Tests: `npx vitest run src/app/render`, and `npm run smoke`. Background: "Units, precision and rendering scale" in docs/architecture.md, and the map sections of docs/interface.md.
+Tests: `npx vitest run src/app/render` (`noEarth.test.ts` runs the stages on a generated system), and `npm run smoke`. Background: "Units, precision and rendering scale" in docs/architecture.md, and the map sections of docs/interface.md.

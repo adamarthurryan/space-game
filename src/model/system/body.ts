@@ -31,6 +31,17 @@ export interface BodyRotation {
   wRate: number;
 }
 
+/** What a star is like, for the map, the inspector and later solar power (S13-8). Plain data. */
+export interface StarInfo {
+  type: 'M' | 'K' | 'G' | 'F';
+  /** Relative to the Sun's. */
+  luminosity: number;
+  /** Surface temperature, K. */
+  temperature: number;
+}
+
+export const STAR_TYPES: readonly StarInfo['type'][] = ['M', 'K', 'G', 'F'];
+
 /** The inputs a generator supplies. */
 export interface BodyInput {
   id: BodyId;
@@ -48,6 +59,8 @@ export interface BodyInput {
   orbit?: MeanElements;
   /** Absent if the IAU gives no rotation elements. */
   rotation?: BodyRotation;
+  /** Stars only; absent for other bodies. */
+  star?: StarInfo;
 }
 
 /** A body in the system. Plain data. */
@@ -131,6 +144,18 @@ export function validateBodySystem(sys: BodySystem): string[] {
     if (!(b.radius > 0)) errors.push(`${name}: radius must be positive, got ${b.radius}`);
     if (!(b.atmosphereHeight >= 0)) {
       errors.push(`${name}: atmosphereHeight must be ≥ 0, got ${b.atmosphereHeight}`);
+    }
+
+    if (b.star) {
+      const { type, luminosity, temperature } = b.star;
+      if (b.class !== 'star') errors.push(`${name}: has star info but is a ${b.class}`);
+      if (!STAR_TYPES.includes(type)) errors.push(`${name}: unknown star type ${type}`);
+      if (!(luminosity > 0 && Number.isFinite(luminosity))) {
+        errors.push(`${name}: star luminosity must be positive and finite, got ${luminosity}`);
+      }
+      if (!(temperature > 0 && Number.isFinite(temperature))) {
+        errors.push(`${name}: star temperature must be positive and finite, got ${temperature}`);
+      }
     }
 
     const isRoot = b.parentId === null;

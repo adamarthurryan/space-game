@@ -32,8 +32,11 @@ export interface Backbone extends ModuleBase {
 
 export interface Engine extends ModuleBase {
   category: 'engine';
-  /** The engine type. Milestones 3–4 add the others. */
-  kind: 'chemical';
+  /**
+   * The engine type. `ntr-gas` is only the stand-in mothership's engine for now (S13-33);
+   * milestones 3–4 add the others.
+   */
+  kind: 'chemical' | 'ntr-gas';
   /** N. */
   thrust: number;
   /** s. */

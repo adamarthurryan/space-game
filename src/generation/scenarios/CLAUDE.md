@@ -1,12 +1,13 @@
 # scenarios/
 
-Starting worlds. Imports `foundation/` and `model/`.
+Starting worlds. Imports `foundation/`, `model/` and `generation/systems/`.
 
-- `scenario.ts`: `ScenarioParams` (kept in saves), `createScenario(params)`, `createSandboxWorld()`.
-- `sandboxShips.ts` (the ships, spawn presets, `presetOrbit`, `orbitFromInput`), `stressScenario.ts` (100 ships, for performance).
+- `scenario.ts`: `ScenarioParams` (kept in saves: `sandbox`, `stress`, `generated`), `createScenario(params)`, `createSandboxWorld()`, `generatedParams(seed)`.
+- `generatedScenario.ts`: a generated system (S13-26 in planning/sprint-13.md) with the stand-in mothership (its own design, `stand-in-mothership`, ~ 20.5 km/s: S13-33) and the default impact alarm. `standInPlanet(system, summary)` (innermost rocky planet ≥ 0.3 M⊕, else the most massive, among planets whose SOI has room and from which `neighbourTripDv`, an estimated Hohmann trip and capture to a neighbour, fits `STAND_IN_TRIP_DV`; so no hot giants unless nothing else fits: S13-35), `standInRadius` (a low orbit), `standInOrbitRadius` (the low orbit, or a tenth of a giant's SOI: S13-34), `standInOrbit(sys, summary, id)` (circular, in the map plane, so transfers leave in plane). The spawn form reuses `standInRadius` for its default altitude with no Earth.
+- `sandboxShips.ts` (the ships, spawn presets, `presetOrbit`, `orbitFromInput`, `presetRefusal`: presets need Earth and the Moon), `stressScenario.ts` (100 ships, for performance).
 - `realSystem.ts` and `data/`: the real solar system. It is a **placeholder for play testing**: don't design other layers around it, and don't copy its structure into the generator.
 - `data/asteroids.ts` is 7,000 lines of data: don't read it whole. Data files are verbatim transcriptions in the source's units; convert in `realSystem.ts`.
 - `lunarMission.ts` is test support. The smoke tests type its `SMOKE_TLI`.
 - Rules that run *during* a scenario belong in `gameplay/game/`.
 
-Tests: `npx vitest run src/generation/scenarios`. Many tests in other layers build `createSandboxWorld()`, so run them all after changing it.
+Tests: `npx vitest run src/generation/scenarios`. `generatedScenario.test.ts` checks the stand-in over a thousand seeds (well under a second). Many tests in other layers build `createSandboxWorld()`, so run them all after changing it.

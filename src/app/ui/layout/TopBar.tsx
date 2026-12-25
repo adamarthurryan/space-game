@@ -2,11 +2,13 @@ import { shipStatus } from '../../../model/sim/shipStatus';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { AlarmList } from '../alarms/AlarmList';
+import { scenarioTitle } from '../menu/saveText';
 import { FullscreenButton } from './FullscreenButton';
 import styles from './TopBar.module.css';
 
 /**
- * ≡, which opens the game menu (S10-5 in planning/archive/sprint-10.md), the title, the
+ * ≡, which opens the game menu (S10-5 in planning/archive/sprint-10.md), the title
+ * (the scenario's, or a generated system's star, S13-27 in planning/sprint-13.md), the
  * alarm list (⏰ n, S6-22), the count of ships in trouble (⚠ n, S6-24), the panel toggles, and
  * full screen (⛶, S12-29).
  * The phase, reserves and stockpile summary from the interface.md mock-up are hidden until they
@@ -19,6 +21,7 @@ export function TopBar() {
   const toggleRightPanel = useView((s) => s.toggleRightPanel);
   const openMenu = useView((s) => s.openMenu);
   const world = useWorld((s) => s.world);
+  const kind = useWorld((s) => s.scenario.params.kind);
   useWorld((s) => s.version);
   const trouble = Object.keys(world.ships).filter((id) => shipStatus(world, id).inTrouble).length;
   const showTrouble = () => {
@@ -39,7 +42,9 @@ export function TopBar() {
       >
         ≡
       </button>
-      <h1 className={styles['title']}>Sandbox</h1>
+      <h1 className={styles['title']}>
+        {scenarioTitle(kind, world.system.bodies[world.system.rootId]?.name)}
+      </h1>
       <div className={styles['spacer']} />
       <AlarmList buttonClassName={styles['button']} />
       <button

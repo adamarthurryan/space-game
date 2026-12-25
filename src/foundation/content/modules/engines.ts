@@ -29,4 +29,20 @@ export const engines = [
     propellant: METHALOX,
     materials: { 'structural-metals': 2_000 },
   },
+  {
+    // S13-33: a closed-cycle ("light bulb") gas-core engine, for the stand-in mothership only,
+    // ahead of milestone 4's nuclear engines. Round guesses at the low end of the type's Isp
+    // (docs/features.md), with about three times the thrust per tonne of the 1970s studies, so
+    // burns stay short enough for the planning tools to aim.
+    id: 'ntr-gas-closed',
+    name: 'Closed-cycle gas-core NTR',
+    category: 'engine',
+    kind: 'ntr-gas',
+    mass: 160_000,
+    volume: 40,
+    thrust: 5_000_000,
+    isp: 1_800,
+    propellant: { hydrogen: 1 },
+    materials: { 'structural-metals': 160_000 },
+  },
 ] as const satisfies readonly Engine[];

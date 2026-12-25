@@ -12,7 +12,7 @@ import { emptyDerived } from '../../model/sim/events';
 import { rebuildDerived, type World } from '../../model/sim/world';
 
 /** Bumped by hand whenever the saved shape changes (S10-7); `save.schema.test.ts` checks it. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** The world as saved: everything but `derived` (S10-6). */
 export type SavedWorld = Omit<World, 'derived'>;
@@ -93,6 +93,9 @@ export function toSave(
   };
 }
 
+/** The scenario kinds a save may hold (S10-6; 'generated', S13-26 in planning/sprint-13.md). */
+const SCENARIO_KINDS: readonly ScenarioParams['kind'][] = ['sandbox', 'stress', 'generated'];
+
 export type LoadResult =
   | { ok: true; world: World; seed: number; scenarioParams: ScenarioParams; view: ViewHint | null }
   | { ok: false; reason: string };
@@ -136,10 +139,7 @@ export function fromSave(file: unknown): LoadResult {
   if (top) return { ok: false, reason: top };
   const { seed, scenarioParams, world, view } = file;
   if (typeof seed !== 'number') return { ok: false, reason: 'Not a valid save: bad seed' };
-  if (
-    !isPlainObject(scenarioParams) ||
-    (scenarioParams['kind'] !== 'sandbox' && scenarioParams['kind'] !== 'stress')
-  ) {
+  if (!isPlainObject(scenarioParams) || !SCENARIO_KINDS.includes(scenarioParams['kind'] as never)) {
     return { ok: false, reason: 'Not a valid save: bad scenario' };
   }
   if (!isPlainObject(world)) return { ok: false, reason: 'Not a valid save: no world' };

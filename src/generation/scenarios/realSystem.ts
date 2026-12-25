@@ -27,7 +27,12 @@ import {
 } from '../../foundation/math/units';
 import type { MeanElements, ReferencePlane } from '../../foundation/orbital/elements';
 import { meanElementsAt } from '../../foundation/orbital/propagate';
-import { buildBodySystem, type BodyInput, type BodySystem } from '../../model/system/body';
+import {
+  buildBodySystem,
+  type BodyInput,
+  type BodySystem,
+  type StarInfo,
+} from '../../model/system/body';
 import { JPL_PLANETS, type PlanetRow } from './data/jplPlanets';
 import { PHYSICAL, type PhysicalRow } from './data/physical';
 import { JPL_SATELLITES, type SatelliteRow } from './data/satellites';
@@ -208,6 +213,9 @@ export function asteroidInput(
   };
 }
 
+/** The Sun as a star (S13-8): type G, luminosity 1, the IAU's nominal 5 772 K. */
+export const SUN_STAR: StarInfo = { type: 'G', luminosity: 1, temperature: 5772 };
+
 /** Throws RangeError outside REAL_SYSTEM_RANGE_JD. Deterministic: same epoch → deep-equal result. */
 export function generateRealSystem(epochJd: number): BodySystem {
   const [min, max] = REAL_SYSTEM_RANGE_JD;
@@ -217,7 +225,7 @@ export function generateRealSystem(epochJd: number): BodySystem {
     );
   }
 
-  const inputs: BodyInput[] = [bodyInput(physicalOf('sun'), null, epochJd)];
+  const inputs: BodyInput[] = [{ ...bodyInput(physicalOf('sun'), null, epochJd), star: SUN_STAR }];
   for (const row of JPL_PLANETS) {
     inputs.push({
       ...bodyInput(physicalOf(row.id), 'sun', epochJd),

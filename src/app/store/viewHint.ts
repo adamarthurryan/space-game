@@ -50,9 +50,28 @@ export function viewHintOf(v: HintedView, camera: CameraPose | null): ViewHint {
   });
 }
 
-/** The default body to look at: Earth, or the system's root. */
-function defaultBody(world: World): BodyId {
-  return world.system.bodies['earth'] ? 'earth' : world.system.rootId;
+/**
+ * The ship a new game starts flying: none where there is an Earth (the milestone 1 sandbox and
+ * the stress scene), else the first ship alive, the stand-in mothership of a generated system
+ * (S13-28 in planning/sprint-13.md).
+ */
+export function startShip(world: World): ShipId | null {
+  if (world.system.bodies['earth']) return null;
+  const alive = Object.values(world.ships)
+    .filter((s) => isAlive(s))
+    .sort((a, b) => a.seq - b.seq);
+  return alive[0]?.id ?? null;
+}
+
+/**
+ * The default body to look at (S13-28): Earth; else the body the start ship is around, if it
+ * isn't the star; else the system's root.
+ */
+export function defaultBody(world: World): BodyId {
+  if (world.system.bodies['earth']) return 'earth';
+  const ship = startShip(world);
+  const body = ship ? shipBodyAt(world, ship, world.clock.t) : null;
+  return body && hasBody(world, body) ? body : world.system.rootId;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -89,16 +108,18 @@ function resolveSelection(w: World, s: unknown): Selection | null {
 
 /**
  * The view state a hint gives in `world` (S10-9). IDs that don't resolve are dropped: the
- * active ship and the selection to none, the focus to Earth, a frame to the focus's body (a ship
- * focus: its parent now), Show ▾ to the active ship, and a camera pose that isn't finite to the
- * start view. Null (a new game) gives the defaults, keeping `leftTab`.
+ * active ship and the selection to none, the focus to the default body (Earth, else the start
+ * ship's), a frame to the focus's body (a ship focus: its parent now), Show ▾ to the active
+ * ship, and a camera pose that isn't finite to the start view. Null (a new game) gives the
+ * defaults, keeping `leftTab`: with no Earth, the start ship is active and its planet in view
+ * (S13-28).
  */
 export function resolveViewHint(
   world: World,
   hint: ViewHint | null,
   leftTab: HintedView['leftTab'],
 ): HintedView {
-  const activeId = hint?.activeShipId;
+  const activeId = hint === null ? startShip(world) : hint.activeShipId;
   const activeShipId =
     hasShip(world, activeId) && isAlive(world.ships[activeId]!) ? activeId : null;
   const focus = resolveFocus(world, hint?.focus) ?? { kind: 'body', id: defaultBody(world) };
