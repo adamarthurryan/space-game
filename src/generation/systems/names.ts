@@ -4,6 +4,10 @@
  * Body IDs are not names: they stay `gen-p1`, `gen-p2`… in order of creation (S13-9), so an ID
  * and a numeral can differ.
  *
+ * A planet's moons are lettered outward, "Tavira III a", and small bodies are numbered from the
+ * largest: "Tavira A-1" for asteroids and dwarf planets, "Tavira C-1" for comets (S14-24,
+ * decision 631).
+ *
  * The star's name is built from syllables drawn from the seed's `names` stream, so it never
  * changes when another stage gains a draw.
  */
@@ -57,3 +61,15 @@ export function romanNumeral(n: number): string {
 export function planetName(star: string, n: number): string {
   return `${star} ${romanNumeral(n)}`;
 }
+
+/** The name of a planet's n-th moon outward (n from 1, at most 26). */
+export function moonName(planet: string, n: number): string {
+  if (!Number.isInteger(n) || n < 1 || n > 26) throw new RangeError(`moonName: bad number ${n}`);
+  return `${planet} ${String.fromCharCode(96 + n)}`;
+}
+
+/** The name of the n-th largest asteroid or dwarf planet (n from 1). */
+export const asteroidName = (star: string, n: number): string => `${star} A-${n}`;
+
+/** The name of the n-th largest comet (n from 1). */
+export const cometName = (star: string, n: number): string => `${star} C-${n}`;

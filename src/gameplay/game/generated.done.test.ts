@@ -58,7 +58,10 @@ describe('a transfer in a generated system (S13 done when 4)', () => {
         const soi = getBody(w.system, home).soiRadius!;
         expect(Math.hypot(o.r.x, o.r.y, o.r.z) / soi).toBeCloseTo(0.1, 6); // S13-34
       }
-      const planets = getBody(w.system, w.system.rootId).childIds;
+      // The star's children outward, without the asteroids and comets (sprint 14).
+      const planets = getBody(w.system, w.system.rootId).childIds.filter(
+        (c) => getBody(w.system, c).class === 'planet',
+      );
       const target = planets[planets.indexOf(home) + step]!;
       setTarget(w, id, { kind: 'body', id: target });
       // The porkchop's opening grid, and its cheapest cell, as the planner shows it (S8-16).

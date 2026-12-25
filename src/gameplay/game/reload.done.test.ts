@@ -7,7 +7,8 @@
  * times, and stay equal number by number. This is the guard for hidden time dependence.
  *
  * Scenes: the sandbox, the kitchen sink, the stress scene (S10-17) and a generated system, which
- * has no Earth and carries on from the saved system alone (S13-7 in planning/sprint-13.md).
+ * has no Earth and carries on from the saved system alone (S13-7 in planning/sprint-13.md), its
+ * moons, asteroids and comets included.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -130,6 +131,11 @@ const SCENES: [string, () => World, ScenarioParams][] = [
   ['the stress scene', stressMidFlight, STRESS_PARAMS],
   ['a generated system', generatedMidFlight, GENERATED_PARAMS],
 ];
+
+it('the generated system saved has moons, belt bodies and comets (sprint 14)', () => {
+  const classes = Object.values(generatedMidFlight().system.bodies).map((b) => b.class);
+  for (const cls of ['moon', 'asteroid', 'comet']) expect(classes).toContain(cls);
+});
 
 /** Saved, exported as JSON, imported and loaded. */
 function reload(w: World, params: ScenarioParams = SANDBOX_PARAMS): World {

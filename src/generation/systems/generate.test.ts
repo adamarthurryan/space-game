@@ -22,7 +22,10 @@ describe('generateSystem (S13-1)', () => {
   it('gives a valid system with a star, and survives a JSON round trip', () => {
     const g = generateSystem({ seed: 'abc', epochJd: J2000_JD });
     expect(validateBodySystem(g.system)).toEqual([]);
-    expect(Object.keys(g.system.bodies)).toHaveLength(g.summary.planets.length + 1);
+    const { planets, moons, smallBodies } = g.summary;
+    const made = [...planets, ...moons, ...smallBodies].map((b) => b.id);
+    expect(moons.length).toBeGreaterThan(0);
+    expect(Object.keys(g.system.bodies)).toEqual([STAR_ID, ...made]);
     const star = g.system.bodies[STAR_ID]!;
     expect(star.star?.type).toBe(g.summary.star.type);
     expect(g.history[STAR_ID]!.length).toBeGreaterThan(0);
@@ -132,12 +135,12 @@ describe('generateSystem (S13-1)', () => {
       [
         {
           "counts": {
-            "asteroids": 0,
-            "comets": 0,
-            "dwarfPlanets": 0,
+            "asteroids": 27,
+            "comets": 7,
+            "dwarfPlanets": 2,
             "gasGiants": 1,
             "iceGiants": 2,
-            "moons": 0,
+            "moons": 18,
             "planets": 7,
             "removed": 2,
           },
@@ -156,9 +159,9 @@ describe('generateSystem (S13-1)', () => {
         },
         {
           "counts": {
-            "asteroids": 0,
-            "comets": 0,
-            "dwarfPlanets": 0,
+            "asteroids": 38,
+            "comets": 7,
+            "dwarfPlanets": 2,
             "gasGiants": 0,
             "iceGiants": 0,
             "moons": 0,
@@ -183,12 +186,12 @@ describe('generateSystem (S13-1)', () => {
         },
         {
           "counts": {
-            "asteroids": 0,
-            "comets": 0,
-            "dwarfPlanets": 0,
+            "asteroids": 42,
+            "comets": 13,
+            "dwarfPlanets": 1,
             "gasGiants": 2,
             "iceGiants": 0,
-            "moons": 0,
+            "moons": 12,
             "planets": 9,
             "removed": 0,
           },

@@ -349,6 +349,12 @@ function moonsOf(host: Host, planetRng: Rng, moonRng: (n: number) => Rng): Made[
   return [];
 }
 
+/**
+ * Whether a moon is tidally locked to its planet (S14-23): those made in place, and the large
+ * captured one, whose orbit the tides have made round; not the small captured ones.
+ */
+export const isLockedMoon = (m: WorkingMoon) => m.origin !== 'capture' || m.e <= ROUND_E;
+
 // ---- The step -----------------------------------------------------------------------------------
 
 /** The ID of a planet's n-th moon made (S14-4), from 1. */

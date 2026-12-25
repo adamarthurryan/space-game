@@ -1,8 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
-import { AU_KM, G } from '../../foundation/math/units';
+import { AU_KM, DEG, G } from '../../foundation/math/units';
+import { angleBetween, cross, scale } from '../../foundation/math/vec3';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
-import { MAJOR_MASS_THRESHOLD_KG, validateBodySystem } from '../../model/system/body';
+import {
+  bodyLocalState,
+  bodyPole,
+  MAJOR_MASS_THRESHOLD_KG,
+  validateBodySystem,
+  type Body,
+  type BodySystem,
+} from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
 import { convertSystem } from './convert';
 import { MAX_PLANETS, totalOf } from './cores';
@@ -78,6 +86,35 @@ function numbers(x: unknown, path = ''): [string, number][] {
     return Object.entries(x).flatMap(([k, v]) => numbers(v, `${path}.${k}`));
   }
   return [];
+}
+
+/** Bulk density, g/cm³. */
+const densityOfBody = (b: Body) => b.mu / G / ((4 / 3) * Math.PI * b.radius ** 3) / 1e12;
+
+/** What the map shows of a moon's motion: how far its orbit's pole is from the spin's and the map's. */
+function tilts(sys: BodySystem, moon: Body) {
+  const { r, v } = bodyLocalState(sys, moon.id, 0);
+  const momentum = cross(r, v);
+  const planet = sys.bodies[moon.parentId!]!;
+  const spin = scale(bodyPole(planet)!, Math.sign(planet.rotation!.wRate));
+  return {
+    toEquator: angleBetween(momentum, spin),
+    toMap: angleBetween(momentum, { x: 0, y: 0, z: 1 }),
+  };
+}
+
+/**
+ * How a moon came to its planet, as a player could tell it from the `BodySystem` alone (done when
+ * 2): a captured moon is on a stretched orbit, or goes backward however round; a giant impact's is
+ * heavy for its planet, and lighter per volume; one from the planet's disk lies in its equator.
+ */
+function guessOrigin(sys: BodySystem, moon: Body): MoonOrigin {
+  const { toEquator, toMap } = tilts(sys, moon);
+  const planet = sys.bodies[moon.parentId!]!;
+  if (moon.orbit!.e > 0.08) return 'capture';
+  if (moon.mu / planet.mu > 0.001 && densityOfBody(moon) < densityOfBody(planet)) return 'impact';
+  if (toEquator < 2 * DEG) return 'disk';
+  return toMap > 90 * DEG ? 'capture' : 'impact';
 }
 
 describe('a thousand seeds', () => {
@@ -202,6 +239,86 @@ describe('a thousand seeds', () => {
         }
       }
     }
+  });
+
+  it('converted moons and small bodies are all there, with names of their own (S14-21 to S14-24)', () => {
+    for (const { ws, g } of runs) {
+      const { system, summary } = g;
+      const bodies = Object.values(system.bodies);
+      const made = [...ws.bodies, ...ws.moons, ...ws.smallBodies];
+      expect(bodies.length, ws.seed).toBe(1 + made.length);
+      expect(new Set(bodies.map((b) => b.name)).size, ws.seed).toBe(bodies.length);
+      expect(new Set(bodies.map((b) => b.id)).size, ws.seed).toBe(bodies.length);
+
+      const { counts, planets, moons, smallBodies, belts } = summary;
+      expect(moons.length).toBe(ws.moons.length);
+      expect(smallBodies.length).toBe(ws.smallBodies.length);
+      expect(belts).toEqual(ws.belts);
+      const ofClass = (cls: Body['class']) => bodies.filter((b) => b.class === cls).length;
+      expect([counts.moons, counts.asteroids, counts.dwarfPlanets, counts.comets], ws.seed).toEqual(
+        [ofClass('moon'), ofClass('asteroid'), ofClass('dwarf-planet'), ofClass('comet')],
+      );
+      // The summary's facts are the system's, in the order it promises.
+      const order = moons.map((m) => planets.findIndex((p) => p.id === m.planetId));
+      for (const [k, m] of moons.entries()) {
+        const b = system.bodies[m.id]!;
+        const last = moons[k - 1];
+        const outward =
+          !last || order[k - 1]! < order[k]! || (order[k - 1] === order[k] && last.a <= m.a);
+        const ok =
+          outward &&
+          b.name === m.name &&
+          b.parentId === m.planetId &&
+          b.radius === m.radius &&
+          b.atmosphereHeight === 0;
+        if (!ok) expect.fail(`${ws.seed} ${m.id}`);
+      }
+      const isComet = (b: { class: string }) => b.class === 'comet';
+      for (const [k, f] of smallBodies.entries()) {
+        const b = system.bodies[f.id]!;
+        const last = smallBodies[k - 1];
+        const inOrder =
+          !last || (isComet(last) === isComet(f) ? last.radius >= f.radius : isComet(f));
+        const ok =
+          inOrder && b.name === f.name && b.class === f.class && b.parentId === system.rootId;
+        if (!ok) expect.fail(`${ws.seed} ${f.id}`);
+      }
+    }
+  });
+
+  it('round a giant, no converted moon’s orbit enters the band the stand-in uses (S14-13)', () => {
+    for (const { ws, g } of runs) {
+      for (const { id, kind } of g.summary.planets) {
+        if (kind !== 'gas-giant' && kind !== 'ice-giant') continue;
+        const { soiRadius, childIds } = g.system.bodies[id]!;
+        for (const { a, e } of childIds.map((c) => g.system.bodies[c]!.orbit!)) {
+          const inside = a * (1 + e) <= EMPTY_BAND[0] * soiRadius! * (1 + 1e-9);
+          const outside = a * (1 - e) >= EMPTY_BAND[1] * soiRadius! * (1 - 1e-9);
+          if (!inside && !outside) expect.fail(`${ws.seed} ${id}`);
+        }
+      }
+    }
+  });
+
+  it('a moon’s orbit and make-up tell its origin, from the system alone (done when 2)', () => {
+    const all: Record<MoonOrigin, number> = { disk: 0, capture: 0, impact: 0 };
+    const right: Record<MoonOrigin, number> = { disk: 0, capture: 0, impact: 0 };
+    let backwardSpins = 0;
+    for (const { ws, g } of runs) {
+      for (const { id, origin } of g.summary.moons) {
+        const moon = g.system.bodies[id]!;
+        all[origin]++;
+        if (guessOrigin(g.system, moon) === origin) right[origin]++;
+        // S14-22: with the planet's spin, whichever way that goes.
+        if (origin !== 'disk') continue;
+        expect(tilts(g.system, moon).toEquator, `${ws.seed} ${id}`).toBeLessThan(1.001 * DEG);
+        if (g.system.bodies[moon.parentId!]!.rotation!.wRate < 0) backwardSpins++;
+      }
+    }
+    for (const origin of ['disk', 'capture', 'impact'] as const) {
+      expect(right[origin] / all[origin], origin).toBeGreaterThanOrEqual(0.95);
+    }
+    expect(backwardSpins).toBeGreaterThan(0);
   });
 
   it('every giant with room has a moon, and moons of every origin appear in about the planned mix', () => {

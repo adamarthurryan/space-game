@@ -10,16 +10,23 @@
  *   usually small. Poles are converted to RA and Dec in ICRF, which `BodyRotation` expects; a
  *   spin whose axis points below the map plane takes the opposite pole and a negative rate, as
  *   the IAU does for retrograde rotators.
+ * - **Moons** (S14-22, S14-23). A disk moon's orbit has its planet's equator as reference plane,
+ *   and goes round with the planet's spin; other moons' orbits are in the map plane. Moons made in
+ *   place and large captured ones are locked to their planet, spinning about their orbit's pole.
+ * - **Small captured moons, asteroids and comets** spin every 4 to 20 hours about a random axis
+ *   (S14-23). Neither they nor any moon has an atmosphere.
+ * - **Radii** of moons and small bodies come from their ingredients' densities (S14-21).
  * - **Atmospheres** are placeholders until sprint 15 (S13-24).
  *
- * All of a body's draws are made up front, so the lock rule never shifts another draw.
+ * All of a body's draws are made up front, from its own stream, so the lock rule never shifts
+ * another draw and no body changes another's.
  */
 
 import { next, normal, range, type Rng } from '../../foundation/math/rng';
 import { AU_KM, DEG, SECONDS_PER_DAY, SECONDS_PER_HOUR, TWO_PI } from '../../foundation/math/units';
 import { cross, normalize, type Vec3 } from '../../foundation/math/vec3';
 import type { MeanElements, ReferencePlane } from '../../foundation/orbital/elements';
-import { eclipticToEquatorial } from '../../foundation/orbital/frames';
+import { eclipticToEquatorial, planeToEcliptic } from '../../foundation/orbital/frames';
 import {
   buildBodySystem,
   type BodyInput,
@@ -27,9 +34,11 @@ import {
   type BodySystem,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
-import { planetName, starName } from './names';
-import { EARTH_RADIUS_KM, GM_EARTH, GM_SUN, radiusOf, totalMass } from './physical';
+import { isLockedMoon } from './moons';
+import { asteroidName, cometName, moonName, planetName, starName } from './names';
+import { EARTH_RADIUS_KM, GM_EARTH, GM_SUN, radiusOf, smallRadiusKm, totalMass } from './physical';
 import { bodyRng, stageRng } from './seed';
+import { smallBodyClass } from './smallBodies';
 import { isLocked } from './tides';
 import {
   STAR_ID,
@@ -37,6 +46,8 @@ import {
   type PlanetFacts,
   type SmallBodyFacts,
   type WorkingBody,
+  type WorkingMoon,
+  type WorkingSmallBody,
   type WorkingSystem,
 } from './types';
 
@@ -50,6 +61,8 @@ const STAR_DAY_DAYS = [10, 40] as const;
 const TILT_SD = 12 * DEG;
 /** …and this share point anywhere (isotropic), retrograde included. */
 const WILD_TILT_CHANCE = 0.1;
+/** The day of a small captured moon, asteroid or comet, hours: log-uniform (S14-23). */
+export const SMALL_BODY_DAY_HOURS = [4, 20] as const;
 
 /** Atmosphere heights until sprint 15 (S13-24), km. */
 export const GIANT_ATMOSPHERE_KM = 1000;
@@ -148,6 +161,63 @@ export function drawConversion(rng: Rng): ConversionDraws {
   return { lan, argp, meanAnomaly, day, tilt: wild ? isotropic : small, tiltAzimuth, w0 };
 }
 
+/** All of a moon's or small body's conversion draws. The spin is only for one that isn't locked. */
+interface SmallDraws {
+  lan: number;
+  argp: number;
+  meanAnomaly: number;
+  /** Hours. */
+  day: number;
+  /** The spin's axis, a unit vector from any direction, in ecliptic axes. */
+  axis: Vec3;
+  w0: number;
+}
+
+function drawSmall(rng: Rng): SmallDraws {
+  const lan = range(rng, 0, TWO_PI);
+  const argp = range(rng, 0, TWO_PI);
+  const meanAnomaly = range(rng, 0, TWO_PI);
+  const day = logUniform(rng, SMALL_BODY_DAY_HOURS);
+  const axis = orbitPole(Math.acos(range(rng, -1, 1)), range(rng, 0, TWO_PI));
+  const w0 = range(rng, 0, TWO_PI);
+  return { lan, argp, meanAnomaly, day, axis, w0 };
+}
+
+// ---- One body's orbit and spin ------------------------------------------------------------------
+
+/** A body's orbit: its shape from the stages (a in AU), its angles drawn; `mu` is both bodies'. */
+function orbitOf(
+  { a, e, i }: { a: number; e: number; i: number },
+  { lan, argp, meanAnomaly }: Pick<SmallDraws, 'lan' | 'argp' | 'meanAnomaly'>,
+  mu: number,
+): MeanElements {
+  const aKm = a * AU_KM;
+  return { a: aKm, e, i, lan, argp, meanAnomaly, meanMotion: Math.sqrt(mu / aKm ** 3) };
+}
+
+/** A free small body's spin (S14-23). */
+const freeSpin = (d: SmallDraws) =>
+  rotationAbout(d.axis, TWO_PI / (d.day * SECONDS_PER_HOUR), d.w0);
+
+/** A moon round its planet, whose spin is `spin` (S14-22, S14-23). `mu` is both bodies'. */
+function moonMotion(
+  moon: WorkingMoon,
+  spin: BodyRotation,
+  d: SmallDraws,
+  mu: number,
+): { orbit: MeanElements; rotation: BodyRotation } {
+  let orbit = orbitOf(moon, d, mu);
+  if (moon.plane === 'equator') {
+    // `pole` is always the northern one: round a planet that spins backward about it, so does the moon.
+    const i = spin.wRate < 0 ? Math.PI - moon.i : moon.i;
+    orbit = { ...orbit, i, plane: { ...spin.pole } };
+  }
+  if (!isLockedMoon(moon)) return { orbit, rotation: freeSpin(d) };
+  const normal = orbitPole(orbit.i, orbit.lan);
+  const axis = orbit.plane ? planeToEcliptic(orbit.plane, normal) : normal;
+  return { orbit, rotation: rotationAbout(axis, orbit.meanMotion, d.w0) };
+}
+
 // ---- The conversion -----------------------------------------------------------------------------
 
 export interface Converted {
@@ -162,7 +232,10 @@ export interface Converted {
   smallBodies: SmallBodyFacts[];
 }
 
-/** S13-1, S13-23 to S13-25. Needs the star; planets are numbered by their final distance. */
+/**
+ * S13-1, S13-23 to S13-25, S14-21 to S14-24. Needs the star; planets are numbered by their final
+ * distance.
+ */
 export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
   const { star } = ws;
   if (!star) throw new Error('convertSystem: the star is not made yet');
@@ -194,16 +267,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     const radius = radiusOf(b.mass);
     const temperature = equilibriumTemperature(star.luminosity, b.a);
     const mu = mass * GM_EARTH;
-    const aKm = b.a * AU_KM;
-    const orbit: MeanElements = {
-      a: aKm,
-      e: b.e,
-      i: b.i,
-      lan: d.lan,
-      argp: d.argp,
-      meanAnomaly: d.meanAnomaly,
-      meanMotion: Math.sqrt((muStar + mu) / aKm ** 3),
-    };
+    const orbit = orbitOf(b, d, muStar + mu);
     const locked = isLocked(b, star);
     const n = orbitPole(b.i, d.lan);
     const rotation = locked
@@ -237,12 +301,70 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     });
   });
 
-  // Moons and small bodies are not converted yet: sprint 14, step 4.
-  return {
-    system: buildBodySystem(epochJd, inputs),
-    name,
-    planets,
-    moons: [],
-    smallBodies: [],
+  const moons: MoonFacts[] = [];
+  for (const planet of planets) {
+    const host = inputs.find((b) => b.id === planet.id)!;
+    const own = ws.moons.filter((m) => m.planetId === planet.id).sort((p, q) => p.a - q.a);
+    own.forEach((m, k) => {
+      const d = drawSmall(bodyRng(conversion, m.id));
+      const mu = totalMass(m.mass) * GM_EARTH;
+      const radius = smallRadiusKm(m.mass);
+      const name = moonName(planet.name, k + 1);
+      inputs.push({
+        id: m.id,
+        name,
+        class: 'moon',
+        parentId: planet.id,
+        mu,
+        radius,
+        atmosphereHeight: 0,
+        ...moonMotion(m, host.rotation!, d, host.mu + mu),
+      });
+      moons.push({
+        id: m.id,
+        name,
+        planetId: planet.id,
+        origin: m.origin,
+        mass: { ...m.mass },
+        radius,
+        a: (m.a * AU_KM) / host.radius,
+      });
+    });
+  }
+
+  const smallBodies: SmallBodyFacts[] = [];
+  const addAll = (list: WorkingSmallBody[], nameOf: (star: string, n: number) => string) => {
+    // Largest first (S14-24); the sort keeps ties in the order of their IDs.
+    const sized = list.map((body) => ({ body, radius: smallRadiusKm(body.mass) }));
+    sized.sort((p, q) => q.radius - p.radius);
+    sized.forEach(({ body: b, radius }, k) => {
+      const d = drawSmall(bodyRng(conversion, b.id));
+      const mu = totalMass(b.mass) * GM_EARTH;
+      const common = {
+        id: b.id,
+        name: nameOf(name, k + 1),
+        class: smallBodyClass(b.group, radius),
+      };
+      inputs.push({
+        ...common,
+        parentId: STAR_ID,
+        mu,
+        radius,
+        atmosphereHeight: 0,
+        orbit: orbitOf(b, d, muStar + mu),
+        rotation: freeSpin(d),
+      });
+      smallBodies.push({ ...common, group: b.group, mass: { ...b.mass }, radius, a: b.a, e: b.e });
+    });
   };
+  addAll(
+    ws.smallBodies.filter((b) => b.group !== 'comet'),
+    asteroidName,
+  );
+  addAll(
+    ws.smallBodies.filter((b) => b.group === 'comet'),
+    cometName,
+  );
+
+  return { system: buildBodySystem(epochJd, inputs), name, planets, moons, smallBodies };
 }

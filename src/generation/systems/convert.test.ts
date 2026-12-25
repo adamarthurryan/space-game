@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
 import { AU_KM, DEG, SECONDS_PER_HOUR, TWO_PI } from '../../foundation/math/units';
-import { angleBetween, negate } from '../../foundation/math/vec3';
+import { angleBetween, cross, dot, negate, norm, scale } from '../../foundation/math/vec3';
 import { planePole } from '../../foundation/orbital/frames';
-import { bodyPole, validateBodySystem } from '../../model/system/body';
+import { stateFromMeanElements } from '../../foundation/orbital/propagate';
+import {
+  bodyLocalState,
+  bodyPole,
+  getBody,
+  soiRadiusOf,
+  validateBodySystem,
+  type BodyId,
+  type BodySystem,
+} from '../../model/system/body';
 import { starFor } from './cloud';
 import {
   atmosphereHeightOf,
@@ -14,10 +23,19 @@ import {
   orbitPole,
   poleOf,
   ROCKY_ATMOSPHERE_KM,
+  SMALL_BODY_DAY_HOURS,
 } from './convert';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem, runStages } from './generate';
-import type { Ingredient, StarFacts, WorkingBody, WorkingSystem } from './types';
+import { GM_EARTH, GM_SUN, smallMassOf, smallRadiusKm } from './physical';
+import type {
+  Ingredient,
+  StarFacts,
+  WorkingBody,
+  WorkingMoon,
+  WorkingSmallBody,
+  WorkingSystem,
+} from './types';
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
 
@@ -129,6 +147,216 @@ describe('convertSystem (S13-1, S13-23 to S13-25)', () => {
     const fewer = convertSystem({ ...ws, bodies: ws.bodies.slice(0, 2) }, J2000_JD).system;
     expect(fewer.bodies['gen-p2']!.orbit).toEqual(system.bodies['gen-p2']!.orbit);
     expect(fewer.bodies['gen-p2']!.rotation).toEqual(system.bodies['gen-p2']!.rotation);
+  });
+});
+
+// ---- Moons and small bodies (sprint 14, step 4) --------------------------------------------------
+
+const ROCK: Record<Ingredient, number> = { iron: 0.2, rock: 0.8, water: 0, ices: 0, gas: 0 };
+const formed = { formedAt: 5, formedTime: 1e6 };
+
+const moon = (
+  n: number,
+  planet: number,
+  of: Partial<WorkingMoon>,
+  radiusKm = 500,
+): WorkingMoon => ({
+  id: `gen-p${planet}-m${n}`,
+  planetId: `gen-p${planet}`,
+  origin: 'disk',
+  mass: smallMassOf(ROCK, radiusKm),
+  a: 0.004,
+  e: 0.005,
+  i: 0.5 * DEG,
+  plane: 'equator',
+  ...formed,
+  ...of,
+});
+
+const small = (
+  id: BodyId,
+  group: WorkingSmallBody['group'],
+  radiusKm: number,
+  of: Partial<WorkingSmallBody> = {},
+): WorkingSmallBody => ({
+  id,
+  group,
+  mass: smallMassOf(ROCK, radiusKm),
+  a: 2.5,
+  e: 0.1,
+  i: 0.1,
+  ...formed,
+  ...of,
+});
+
+/** The spin's direction, and the orbit's angular momentum's, both unit vectors. */
+const spinAxis = (sys: BodySystem, id: BodyId) => {
+  const b = getBody(sys, id);
+  return scale(bodyPole(b)!, Math.sign(b.rotation!.wRate));
+};
+const orbitAxis = (sys: BodySystem, id: BodyId, t = 0) => {
+  const { r, v } = bodyLocalState(sys, id, t);
+  const h = cross(r, v);
+  return scale(h, 1 / norm(h));
+};
+
+describe('moons (S14-21 to S14-24)', () => {
+  // Out of order, so that the letters can't come from the list's.
+  const ws: WorkingSystem = {
+    ...handMade(sun, [body(1, 'rocky', 1, 1), body(2, 'gas-giant', 5, 10, 300)]),
+    moons: [
+      moon(4, 2, { origin: 'capture', plane: 'map', a: 0.1, e: 0.3, i: 150 * DEG }, 40),
+      moon(2, 2, { a: 0.006 }),
+      moon(1, 2, {}),
+      moon(1, 1, { origin: 'impact', plane: 'map', a: 0.002, e: 0.03, i: 10 * DEG }, 1500),
+    ],
+  };
+  const { system, name, moons, planets } = convertSystem(ws, J2000_JD);
+
+  it('are lettered outward, planet by planet, with radii from their make-up', () => {
+    expect(validateBodySystem(system)).toEqual([]);
+    expect(moons.map((m) => [m.id, m.name])).toEqual([
+      ['gen-p1-m1', `${name} I a`],
+      ['gen-p2-m1', `${name} II a`],
+      ['gen-p2-m2', `${name} II b`],
+      ['gen-p2-m4', `${name} II c`],
+    ]);
+    for (const m of ws.moons) {
+      const b = getBody(system, m.id);
+      const facts = moons.find((f) => f.id === m.id)!;
+      const planet = getBody(system, m.planetId);
+      expect(b).toMatchObject({ class: 'moon', parentId: m.planetId, atmosphereHeight: 0 });
+      expect(b.radius).toBe(smallRadiusKm(m.mass));
+      expect(facts.a * planet.radius).toBeCloseTo(m.a * AU_KM, 3);
+      expect(facts).toMatchObject({ origin: m.origin, mass: m.mass, radius: b.radius });
+      expect(b.orbit!.meanMotion ** 2 * b.orbit!.a ** 3).toBeCloseTo(planet.mu + b.mu, 2);
+    }
+  });
+
+  it('disk moons lie in the equator; the others’ orbits are in the map plane', () => {
+    for (const m of ws.moons) {
+      const { orbit } = getBody(system, m.id);
+      if (m.plane === 'equator') {
+        expect(orbit!.plane).toEqual(getBody(system, m.planetId).rotation!.pole);
+      } else {
+        expect(orbit!.plane).toBeUndefined();
+        expect(angleBetween(orbitAxis(system, m.id), { x: 0, y: 0, z: 1 })).toBeCloseTo(m.i, 9);
+      }
+    }
+  });
+
+  it('disk moons go round with the planet’s spin, backward ones included (S14-22)', () => {
+    let backward = 0;
+    // Each seed tilts the planet its own way; about 5% end up spinning backward.
+    for (let k = 0; k < 200; k++) {
+      const { system: sys } = convertSystem({ ...ws, seed: `spin-${k}` }, J2000_JD);
+      if (getBody(sys, 'gen-p2').rotation!.wRate < 0) backward++;
+      for (const id of ['gen-p2-m1', 'gen-p2-m2']) {
+        const angle = angleBetween(orbitAxis(sys, id, 1e7), spinAxis(sys, 'gen-p2'));
+        expect(angle, `spin-${k} ${id}`).toBeCloseTo(0.5 * DEG, 9);
+      }
+    }
+    expect(backward).toBeGreaterThan(0);
+  });
+
+  it('moons made in place and large captured ones are locked; small captured ones spin freely', () => {
+    const triton = moon(1, 2, { origin: 'capture', plane: 'map', i: 157 * DEG }, 1300);
+    const large = convertSystem({ ...ws, moons: [triton] }, J2000_JD).system;
+    const locked = ws.moons.filter((m) => m.origin !== 'capture').map((m) => [system, m.id]);
+    for (const [sys, id] of [...locked, [large, triton.id]] as [BodySystem, BodyId][]) {
+      const { rotation, orbit } = getBody(sys, id);
+      expect(Math.abs(rotation!.wRate)).toBeCloseTo(orbit!.meanMotion, 15);
+      expect(angleBetween(spinAxis(sys, id), orbitAxis(sys, id)), id).toBeLessThan(1e-7);
+    }
+    const day = TWO_PI / Math.abs(getBody(system, 'gen-p2-m4').rotation!.wRate) / SECONDS_PER_HOUR;
+    expect(day).toBeGreaterThanOrEqual(SMALL_BODY_DAY_HOURS[0]);
+    expect(day).toBeLessThanOrEqual(SMALL_BODY_DAY_HOURS[1]);
+  });
+
+  it('change no planet, and nor do small bodies (S14-2, S13-3)', () => {
+    const bare = convertSystem({ ...ws, moons: [] }, J2000_JD);
+    expect(bare.planets).toEqual(planets);
+    for (const { id } of ws.bodies) {
+      expect({ ...getBody(system, id), childIds: [] }).toEqual(getBody(bare.system, id));
+    }
+    // Nor does a moon change another.
+    const fewer = convertSystem({ ...ws, moons: ws.moons.slice(1) }, J2000_JD).system;
+    expect(fewer.bodies['gen-p2-m1']).toEqual(system.bodies['gen-p2-m1']);
+  });
+});
+
+describe('small bodies (S14-21, S14-23, S14-24)', () => {
+  const ws: WorkingSystem = {
+    ...handMade(sun, [body(1, 'rocky', 1, 1), body(2, 'gas-giant', 5, 10, 300)]),
+    smallBodies: [
+      small('gen-a1', 'inner-belt', 30),
+      small('gen-a2', 'stray', 450),
+      small('gen-a3', 'outer-belt', 80),
+      small('gen-a4', 'inner-belt', 30),
+      small('gen-c1', 'comet', 2, { a: 20, e: 0.97, i: 160 * DEG }),
+      small('gen-c2', 'comet', 9, { a: 12, e: 0.9 }),
+    ],
+  };
+  const { system, name, smallBodies } = convertSystem(ws, J2000_JD);
+
+  it('are numbered from the largest, comets apart, equal ones in the order of their IDs', () => {
+    expect(validateBodySystem(system)).toEqual([]);
+    expect(smallBodies.map((b) => [b.id, b.name, b.class])).toEqual([
+      ['gen-a2', `${name} A-1`, 'dwarf-planet'],
+      ['gen-a3', `${name} A-2`, 'asteroid'],
+      ['gen-a1', `${name} A-3`, 'asteroid'],
+      ['gen-a4', `${name} A-4`, 'asteroid'],
+      ['gen-c2', `${name} C-1`, 'comet'],
+      ['gen-c1', `${name} C-2`, 'comet'],
+    ]);
+    for (const f of smallBodies) {
+      const b = getBody(system, f.id);
+      expect(b).toMatchObject({ name: f.name, class: f.class, atmosphereHeight: 0 });
+      expect(b.radius).toBe(f.radius);
+      const day = TWO_PI / Math.abs(b.rotation!.wRate) / SECONDS_PER_HOUR;
+      expect(day).toBeGreaterThanOrEqual(SMALL_BODY_DAY_HOURS[0]);
+      expect(day).toBeLessThanOrEqual(SMALL_BODY_DAY_HOURS[1]);
+    }
+    expect(soiRadiusOf(getBody(system, 'gen-a2'))).toBeGreaterThan(450);
+  });
+
+  it('spin about axes from every direction', () => {
+    const many = Array.from({ length: 400 }, (_, k) => small(`gen-a${k + 1}`, 'inner-belt', 20));
+    const { system: sys } = convertSystem({ ...ws, smallBodies: many }, J2000_JD);
+    const z = many.map((b) => spinAxis(sys, b.id).z);
+    expect(Math.abs(z.reduce((s, x) => s + x, 0) / z.length)).toBeLessThan(0.1);
+    expect(z.filter((x) => Math.abs(x) < 0.5).length / z.length).toBeCloseTo(0.5, 1);
+  });
+
+  it('a comet at e = 0.97 stays on its ellipse, at the right time, all the way round', () => {
+    const { orbit: o, mu } = getBody(system, 'gen-c1');
+    const { a, e, meanMotion, meanAnomaly } = o!;
+    expect(e).toBe(0.97);
+    const both = sun.mass * GM_SUN + mu;
+    expect(mu).toBeLessThan(GM_EARTH * 1e-8);
+    const period = TWO_PI / meanMotion;
+    const toPeriapsis = (TWO_PI - meanAnomaly) / meanMotion;
+    // Round the whole orbit, close about periapsis, and centuries on.
+    const times = [
+      ...Array.from({ length: 361 }, (_, k) => (k * period) / 360),
+      ...Array.from({ length: 201 }, (_, k) => toPeriapsis + ((k - 100) * period) / 1e5),
+      toPeriapsis + 50 * period,
+    ];
+    for (const t of times) {
+      const { r, v } = stateFromMeanElements(o!, t);
+      const distance = norm(r);
+      expect(distance).toBeGreaterThanOrEqual(a * (1 - e) * (1 - 1e-12));
+      expect(distance).toBeLessThanOrEqual(a * (1 + e) * (1 + 1e-12));
+      // Vis-viva, and the angular momentum of the ellipse.
+      expect(dot(v, v) / (both * (2 / distance - 1 / a))).toBeCloseTo(1, 9);
+      expect(norm(cross(r, v)) / Math.sqrt(both * a * (1 - e * e))).toBeCloseTo(1, 9);
+      // Kepler's equation, with E worked back from the position and velocity: the time is right.
+      const E = Math.atan2(dot(r, v) / Math.sqrt(both * a), 1 - distance / a);
+      const M = E - e * Math.sin(E) - (meanAnomaly + meanMotion * t);
+      expect(Math.abs(M - TWO_PI * Math.round(M / TWO_PI)), `t = ${t}`).toBeLessThan(1e-9);
+    }
+    const at = norm(stateFromMeanElements(o!, toPeriapsis).r);
+    expect(at / (a * (1 - e))).toBeCloseTo(1, 9);
   });
 });
 
