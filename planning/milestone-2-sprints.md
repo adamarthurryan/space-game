@@ -75,6 +75,11 @@ The sandbox and the real solar system stay as they are, for testing.
 - Stage 6, as rules in data files: condition, odds, effect and log line. Time steps are uneven: short early, long later.
 - The body state from [deposit-rules.md](notes/deposit-rules.md#what-the-generator-must-track): melting, volcanic lifetime, water, oxidising water, air, tectonics, large impacts, and life.
 - Present-day results: surface type, atmosphere, ice and temperature, which also choose the body's look on the map.
+- **Sub-Neptunes and Hycean worlds** (asked for during sprint 14). Today a core under 10 Earth masses gets no gas at all, so nothing falls between a bare solid planet and an ice giant.
+  - Stage 3 lets cores of roughly 2 to 10 Earth masses that finish while the disk still has gas keep a thin hydrogen envelope, perhaps 0.1 to 5% of their mass. A thin envelope also widens the planet, so the radius rule changes (`ENVELOPE_GAS_FRACTION`).
+  - Escape then strips it from planets close to the star, which leaves bare rocky or watery cores.
+  - A watery planet at a temperate distance that keeps its hydrogen is a Hycean world: an ocean under a hydrogen atmosphere. They will be rare: in 5,000 systems, 18 planets of 1 to 10 Earth masses were watery and temperate.
+  - Many existing planets change size, so check the known transfers and the mix of systems again.
 - The history shown in the body inspector and the browser, as a developer's view. The player's view comes with surveys.
 
 **Done when:** starting conditions like those of Mercury, Venus, Earth, Mars and the Moon usually evolve into something like them, and every present-day feature can be traced to a line in the log.
