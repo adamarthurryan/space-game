@@ -13,11 +13,10 @@ import {
 } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
 import { convertSystem } from './convert';
-import { MAX_PLANETS, totalOf } from './cores';
+import { MAX_PLANETS, MIN_PLANETS, totalOf } from './cores';
 import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
 import { SUN_RADIUS_KM } from './disk';
-import { emptyWorkingSystem, STAGES, summaryOf } from './generate';
-import { MIN_PLANETS } from './migration';
+import { generateSystem, emptyWorkingSystem, STAGES, summaryOf } from './generate';
 import {
   BACKWARD_HILL,
   CAPTURED_E,
@@ -431,6 +430,23 @@ describe('a thousand seeds', () => {
       const giantEvent =
         g.summary.migration === 'hot-giant' || g.summary.migration === 'grand-tack';
       expect(g.summary.migrationGiant !== undefined).toBe(giantEvent);
+    }
+  });
+});
+
+describe('rare seeds, found by a scan of 80 000', () => {
+  const planetsOf = (seed: string) =>
+    generateSystem({ seed, epochJd: J2000_JD }).summary.planets.length;
+
+  it('keeps a chain round a light red dwarf out where its planets have a sphere of influence', () => {
+    for (const seed of ['perf-113', 'perf-16219', 'seed-17612', 'Tavira10334', 'x4740']) {
+      expect(planetsOf(seed), seed).toBeGreaterThanOrEqual(MIN_PLANETS);
+    }
+  });
+
+  it('makes at least two planets where nearly every core would stay debris', () => {
+    for (const seed of ['seed-5981', 'seed-13780', 'perf-2298', 'Tavira7537', 'x1945']) {
+      expect(planetsOf(seed), seed).toBeGreaterThanOrEqual(MIN_PLANETS);
     }
   });
 });

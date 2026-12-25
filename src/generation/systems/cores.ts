@@ -261,6 +261,14 @@ export const planetId = (n: number): BodyId => `gen-p${n}`;
  * 2 to 14 planets).
  */
 export const MAX_PLANETS = 14;
+/** The fewest planets a system has: migration keeps this many too. */
+export const MIN_PLANETS = 2;
+/**
+ * Where nearly every core stays debris (a light star, or few metals), the least mass of a planet is
+ * lowered by this factor, again and again, until there are `MIN_PLANETS`. About 1 seed in 4 000.
+ */
+const RELAXED_MASS_FACTOR = 0.5;
+const MAX_RELAXATIONS = 20;
 /** Most placement attempts, a guard: the outer edge stops it long before. */
 const MAX_CANDIDATES = 64;
 /** Rounds of pushing a core out until it satisfies the spacing rule with its inner neighbour. */
@@ -272,6 +280,23 @@ export function coresStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   if (!star || !disk)
     throw new Error('coresStage: the star and disk are not made yet (stages 1, 2)');
 
+  let minMass = MIN_PLANET_MASS * Math.sqrt(star.mass);
+  let out = placeCores(ws, star, disk, minMass, rng);
+  for (let k = 0; k < MAX_RELAXATIONS && out.bodies.length < MIN_PLANETS; k++) {
+    minMass *= RELAXED_MASS_FACTOR;
+    out = placeCores(ws, star, disk, minMass, rng);
+  }
+  return out;
+}
+
+/** Places the cores outward; those lighter than `minMass` (M⊕) stay debris. */
+function placeCores(
+  ws: WorkingSystem,
+  star: StarFacts,
+  disk: DiskFacts,
+  minMass: number,
+  rng: Rng,
+): WorkingSystem {
   const bodies: WorkingBody[] = [];
   const history: Record<BodyId, HistoryEntry[]> = { ...ws.history };
   // The last planet placed, for the spacing rule, and the last core tried, for the gap.
@@ -297,7 +322,7 @@ export function coresStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
     lastA = a;
     const total = totalOf(out.mass);
     // Debris, not a planet: the next core starts beyond it, and takes no ID.
-    if (total < MIN_PLANET_MASS * Math.sqrt(star.mass)) continue;
+    if (total < minMass) continue;
 
     bodies.push({
       id,

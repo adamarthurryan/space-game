@@ -24,7 +24,9 @@
 
 import { range, type Rng } from '../../foundation/math/rng';
 import { AU_KM, DEG } from '../../foundation/math/units';
+import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import type { BodyId } from '../../model/system/body';
+import { MIN_PLANETS } from './cores';
 import { EARTH_RADIUS_KM, radiusOf } from './physical';
 import { bodyRng } from './seed';
 import { EARTH_MASSES_PER_SUN, minOuterDistance, spacingViolations } from './spacing';
@@ -53,15 +55,17 @@ export const MIGRATION_ODDS: Readonly<
 /** Chains are this much commoner round M dwarfs (S13-19). */
 export const M_DWARF_CHAIN_BOOST = 1.5;
 
-/** The fewest planets a system keeps (sprint 13 aims at 2 to 14). */
-export const MIN_PLANETS = 2;
-
 /** A chain's innermost planet stops this many times the disk's inner edge out. */
 const CHAIN_START = [1.1, 1.8] as const;
 /** Period ratios of a chain, tightest first; a planet takes the first the spacing rule allows. */
 const CHAIN_RESONANCES = [5 / 4, 4 / 3, 3 / 2, 5 / 3, 2] as const;
 /** Chance that a planet skips the tightest allowed ratio for the next. */
 const CHAIN_SKIP = 0.3;
+/**
+ * A chain's planet stops where its sphere of influence is still this many times its radius. Closer
+ * in, a light planet round a light star would have one smaller than itself, which the model refuses.
+ */
+export const CHAIN_MIN_SOI_RADII = 1.1;
 /** Only planets that formed within this many times the water line join a chain. */
 const CHAIN_REACH = 3;
 
@@ -144,6 +148,13 @@ export function safronov(body: WorkingBody, a: number, starMass: number): number
 /** Whether `larger` throws out (true) or swallows (false) a body it meets at `a`. */
 export function ejects(larger: WorkingBody, a: number, starMass: number): boolean {
   return safronov(larger, a, starMass) > 1;
+}
+
+/** The closest to the star, AU, that a planet keeps a sphere of influence of `CHAIN_MIN_SOI_RADII`. */
+export function closestWithSoi(body: WorkingBody, starMass: number): number {
+  const radiusAu = (radiusOf(body.mass) * EARTH_RADIUS_KM) / AU_KM;
+  const soiPerAu = laplaceSoiRadius(1, totalOf(body), starMass * EARTH_MASSES_PER_SUN);
+  return (CHAIN_MIN_SOI_RADII * radiusAu) / soiPerAu;
 }
 
 /** The index of the innermost gas giant in a list sorted by distance; −1 if there is none. */
@@ -300,6 +311,7 @@ export function applyMigration(
         const skip = draws(b.id).chainSkip < CHAIN_SKIP ? 1 : 0;
         target = allowed[Math.min(skip, allowed.length - 1)] ?? need * (1 + 1e-9);
       }
+      target = Math.max(target, closestWithSoi(b, star.mass));
       // A chain only drifts inward.
       if (target < b.a) move(edit, b, target, time);
       prev = b;
