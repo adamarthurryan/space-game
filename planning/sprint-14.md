@@ -142,7 +142,7 @@ Distances use the planet's radius R, its sphere of influence, and its Hill radiu
 
 | # | Decision |
 | --- | --- |
-| S14-15 | **Inner belt.** It fills a gap between two planets, kept 5 Hill radii clear of each, where the outer end is at least 1.5 times as far out as the inner. The gap just inside the innermost giant beyond the water line is used in 80% of cases. With no such giant, the widest gap is used in 40%. A very wide gap keeps only its outer part, a factor of 2.5. |
+| S14-15 | **Inner belt.** It fills a gap between two planets, kept 5 Hill radii clear of each, where the outer end is at least 1.5 times as far out as the inner. The gap just inside the innermost giant beyond the water line is used in 80% of cases. With no such giant, or too little room inside it, the widest gap is used in 40%. A very wide gap keeps only its outer part, a factor of 2.5. |
 | S14-16 | **Outer belt.** From 5 Hill radii beyond the last planet to twice that distance or the disk's edge, whichever is nearer. It needs a factor of 1.2 of room, and appears in 70% of cases. |
 | S14-17 | **Numbers.** One total per system: log-normal around 40, from 10 to 60 (`SMALL_BODY_MEDIAN`, `SMALL_BODY_MAX`). Of these, 10 to 25% are comets, and about 10% of the inner belt's share are **strays** on orbits that cross the inner planets. The belts share the rest. With no belt, the total is at most 15, all comets and strays. |
 | S14-18 | **Sizes.** Radius from 5 to 700 km, with the number larger than r falling as r^−0.7. That is much flatter than reality, because only the notable bodies are made. From 400 km up, a body is a dwarf planet. Comets are 1 to 20 km. |

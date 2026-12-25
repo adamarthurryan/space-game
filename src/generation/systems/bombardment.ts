@@ -9,6 +9,7 @@
  * - **Large impacts** (S14-8) on solid planets and on moons above the major-body mass. They are
  *   recorded in `impacts` and the history, and change nothing until sprint 15 reads them.
  * - **Moons** (S14-9 to S14-14), in `moons.ts`.
+ * - **Small bodies**: belts, strays and comets (S14-15 to S14-20), in `smallBodies.ts`.
  *
  * Every body draws from streams of its own, one per purpose (`purposeRng`), so adding a step, a
  * body or a draw never changes another body's numbers.
@@ -21,6 +22,7 @@ import { settledTime, withEntries } from './history';
 import { addMoons } from './moons';
 import { EARTH_RADIUS_KM, GM_EARTH, radiusOf, smallRadiusKm, totalMass } from './physical';
 import { purposeRng } from './seed';
+import { addSmallBodies } from './smallBodies';
 import type { Impact, WorkingBody, WorkingSystem } from './types';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
@@ -158,13 +160,14 @@ export function strikeMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
 
 /**
  * The steps in order (S14-1), each given the stage's stream and forking its bodies' from it. The
- * moons go before `strikeMoons`, and the small bodies last (sprint 14, step 3).
+ * moons go before `strikeMoons`, and the small bodies last.
  */
 const STEPS: readonly ((ws: WorkingSystem, rng: Rng) => WorkingSystem)[] = [
   deliverWater,
   strikePlanets,
   addMoons,
   strikeMoons,
+  addSmallBodies,
 ];
 
 /** Stage 5. Needs `star`, `disk` and the planets as migration left them. */

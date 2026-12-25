@@ -7,6 +7,7 @@ import { STAR_TYPE_MIX } from './cloud';
 import { convertSystem } from './convert';
 import { MAX_PLANETS, totalOf } from './cores';
 import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
+import { SUN_RADIUS_KM } from './disk';
 import { emptyWorkingSystem, STAGES, summaryOf } from './generate';
 import { MIN_PLANETS } from './migration';
 import {
@@ -27,6 +28,15 @@ import {
 } from './moons';
 import { GM_EARTH, smallRadiusKm } from './physical';
 import { stageRng } from './seed';
+import {
+  COMET_MAX_E,
+  DWARF_PLANET_RADIUS,
+  MIN_SOI_RADII,
+  MIN_STAR_RADII,
+  SMALL_BODY_MAX,
+  SMALL_BODY_MIN,
+  smallBodyClass,
+} from './smallBodies';
 import { EARTH_MASSES_PER_SUN, spacingViolations } from './spacing';
 import { isLocked } from './tides';
 import type { GeneratedSystem, MigrationKind, MoonOrigin, StarType, WorkingSystem } from './types';
@@ -85,7 +95,8 @@ describe('a thousand seeds', () => {
         expect(g.system.bodies[p.id]!.orbit!.a / AU_KM).toBeCloseTo(p.a, 9);
       }
       for (const [path, x] of [...numbers(g), ...numbers(ws.removed)]) {
-        expect(Number.isFinite(x), `${ws.seed} ${path}`).toBe(true);
+        // Not an assertion each: there are about a million numbers.
+        if (!Number.isFinite(x)) expect.fail(`${ws.seed} ${path}`);
       }
       for (const b of ws.bodies) expect(b.e).toBeLessThan(0.3);
       // Removed bodies keep their history, ending with how they left.
@@ -214,6 +225,62 @@ describe('a thousand seeds', () => {
     expect(having.disk / N).toBeGreaterThan(0.4);
     expect(having.capture / N).toBeGreaterThan(0.4);
     expect(large).toBeGreaterThan(0);
+  });
+
+  it('every small body has a valid orbit, and belts are clear of the planets (S14-15 to S14-19)', () => {
+    for (const { ws } of runs) {
+      const ids = ws.smallBodies.map((b) => b.id);
+      expect(new Set(ids).size, ws.seed).toBe(ids.length);
+      expect(ids.length, ws.seed).toBeGreaterThanOrEqual(SMALL_BODY_MIN);
+      expect(ids.length, ws.seed).toBeLessThanOrEqual(SMALL_BODY_MAX);
+      for (const [path, x] of numbers({ belts: ws.belts, bodies: ws.smallBodies })) {
+        if (!Number.isFinite(x)) expect.fail(`${ws.seed} ${path}`);
+      }
+      const orbits = ws.bodies.map((b) => [b.a * (1 - b.e), b.a * (1 + b.e)] as const);
+      for (const { inner, outer } of ws.belts) {
+        expect(outer / inner, ws.seed).toBeGreaterThanOrEqual(1.2);
+        for (const [near, far] of orbits) expect(far < inner || near > outer, ws.seed).toBe(true);
+      }
+      const starAU = (ws.star!.radius * SUN_RADIUS_KM) / AU_KM;
+      const starMass = ws.star!.mass * EARTH_MASSES_PER_SUN;
+      for (const b of ws.smallBodies) {
+        // Few assertions a body, as there are tens of thousands.
+        const near = b.a * (1 - b.e);
+        const far = b.a * (1 + b.e);
+        const belted = b.group === 'inner-belt' || b.group === 'outer-belt';
+        const mass = totalOf(b.mass);
+        const radius = smallRadiusKm(b.mass);
+        const major = (mass * GM_EARTH) / G >= MAJOR_MASS_THRESHOLD_KG;
+        const soi = laplaceSoiRadius(b.a, mass, starMass) * AU_KM;
+        const problem = [
+          !(b.e >= 0 && b.e <= COMET_MAX_E) && 'e',
+          !(near >= MIN_STAR_RADII * starAU * (1 - 1e-9)) && 'too close to the star',
+          !(mass > 0) && 'no mass',
+          major && !(soi >= MIN_SOI_RADII * radius * (1 - 1e-9)) && 'sphere of influence',
+          belted && !orbits.every(([pn, pf]) => pf < near || pn > far) && 'crosses a planet',
+          !(ws.history[b.id]!.at(-1)!.time <= ws.star!.age) && 'dates',
+        ].filter(Boolean);
+        if (problem.length > 0) expect.fail(`${ws.seed} ${b.id}: ${problem.join(', ')}`);
+      }
+    }
+  });
+
+  it('a median of 30 to 45 small bodies, with both belts, dwarf planets, strays and comets', () => {
+    const totals = runs.map(({ ws }) => ws.smallBodies.length).sort((p, q) => p - q);
+    expect(totals[N / 2]).toBeGreaterThanOrEqual(30);
+    expect(totals[N / 2]).toBeLessThanOrEqual(45);
+    const having = (test: (ws: WorkingSystem) => boolean) =>
+      runs.filter(({ ws }) => test(ws)).length / N;
+    const belt = (group: string) => (ws: WorkingSystem) => ws.belts.some((b) => b.group === group);
+    expect(having(belt('inner-belt'))).toBeGreaterThan(0.25);
+    expect(having(belt('outer-belt'))).toBeGreaterThan(0.45);
+    expect(having((ws) => ws.belts.length === 2)).toBeGreaterThan(0.1);
+    expect(having((ws) => ws.smallBodies.some((b) => b.group === 'stray'))).toBeGreaterThan(0.4);
+    expect(having((ws) => ws.smallBodies.some((b) => b.group === 'comet'))).toBe(1);
+    const isDwarf = (b: WorkingSystem['smallBodies'][number]) =>
+      smallBodyClass(b.group, smallRadiusKm(b.mass)) === 'dwarf-planet';
+    expect(DWARF_PLANET_RADIUS).toBe(400);
+    expect(having((ws) => ws.smallBodies.some(isDwarf))).toBeGreaterThan(0.2);
   });
 
   it('star types are within 5 points of their targets', () => {
