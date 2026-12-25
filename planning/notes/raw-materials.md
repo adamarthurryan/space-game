@@ -1,6 +1,6 @@
-# Raw materials and processing: draft
+# Raw materials and processing
 
-**Status:** a draft to react to. Nothing here is decided. It follows decision 603: about 10 to 15 raw materials, with several paths to some of them.
+**Status:** the 14 raw and 12 refined materials are agreed (decisions 612 to 614). Still open: whether to add any of the [candidates](#candidates-to-add). The yields marked ~ are placeholders.
 
 A **raw material** is what a deposit holds and a rig digs up. A **refined material** is what plants make from it, and what ships and the ecology use. The generator places only raw materials.
 
@@ -56,6 +56,8 @@ Amounts are per tonne of the main input. Those marked = follow from the chemistr
 
 Metal refining and the electrolysis steps need little but power. The separation steps would need a higher production level.
 
+**Reactor fuel** is made from uranium by processing, not supplied as a vitamin, but the plant is substantial infrastructure: large, power-hungry and slow (decision 614). Finding uranium is the start of a project, not the end of one.
+
 ## More than one way to get it
 
 | Refined material | Best source | Fallbacks, and their price |
@@ -80,13 +82,17 @@ Metal refining and the electrolysis steps need little but power. The separation 
 - **By-products reward scale.** A large iron or phosphate operation slowly yields what a player couldn't find directly.
 - **Clues point at deposits.** Signs of old volcanism suggest sulfides, dried lake beds suggest phosphate, a slowly cooled crust suggests rare earths and uranium.
 
-## Questions to react to
+## Candidates to add
 
-1. **Phosphate:** keep it as the one material with no fallback, which makes it the ecology's bottleneck? Or drop it for simplicity?
-2. **Are 14 raw and 12 refined too many** to track? The easiest cuts are methane (merge into carbon dioxide as "carbon ices") and platinum-group ore (by-product only).
-3. **Light metals** merges aluminium, magnesium and titanium, and **iron** includes nickel. Is that the right level of detail?
-4. **Uranium** stands for all fissile fuel, thorium included. Is turning it into reactor fuel a processing step, or a vitamin?
-5. **Left out:** lithium, sulfur, salts, and helium-3 or deuterium for fusion. Should any come back?
+| Candidate | The case for | The case against | Recommendation |
+| --- | --- | --- | --- |
+| **Salts** (sodium, potassium, chlorine) | Potassium is a nutrient the ecology needs, like phosphorus. Chlorine is used to separate metals. Thick salt beds are a clear sign of a vanished sea, so they are a good clue to read from orbit. | Found in the same places as lake-bed phosphate, so it may not send the player anywhere new. | **Add**, as the 15th raw material |
+| **Sulfur** | Its acid is the usual way to leach uranium and rare earths out of ore, so it would link the copper chain to the high-tech ones. Volcanic moons like Io are covered in it. | Sulfide smelting already yields it, so it rarely has to be looked for. | **Add as a refined material**, a by-product with no deposit of its own |
+| **Lithium** | Batteries, and breeding tritium for the easiest kind of fusion. Concentrated in brines and in the last melt of granite-like crust, so it is hard to find. | One use, batteries, until fusion exists. | **Wait for fusion.** Until then, batteries count as vitamins |
+| **Deuterium** | Fusion fuel present in all water, at about 1 part in 6 000 on Earth, so every water source gains a late use. | It is a very slow, power-hungry process, not a deposit. | **Wait for fusion**, then add it as a process on water |
+| **Helium-3** | Fusion fuel with few neutrons. Giant planets hold it in bulk, which would give them a purpose late in a run. | Needs flight in a giant's atmosphere and climbing out of its gravity. Airless soils hold only parts per billion. | **Wait for fusion** and atmospheric flight |
+
+With both additions there would be 15 raw materials and 13 refined.
 
 ## To check before the generator relies on it
 

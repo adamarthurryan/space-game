@@ -181,7 +181,9 @@ _Milestone 2: power and heat in ship design. Milestone 3: radiation, storms and 
 _Milestone 2: the resources, as placed by the generator. Milestone 3: extraction, production and stockpiles. Milestone 4: population._
 
 - **Scarcity comes from access, not existence.** The limits are Δv, travel time, concentration and processing. Traces of most elements are found almost everywhere, but geology concentrates rich deposits on particular bodies.
-- **Resources:** at first about **10 to 15 named raw materials**, such as water, ammonia, carbon, iron, aluminium, copper, rare earths, platinum-group metals and uranium. **[Open]** The exact list.
+- **Resources:** **14 raw materials**, which the generator places as deposits, and 12 refined materials made from them. The raw ones are water ice, carbon dioxide, methane, ammonia, nitrogen, carbonaceous rock, silicate rock, iron-nickel, light-metal ore, sulfide ore, rare-earth ore, uranium ore, platinum-group ore and phosphate. Where each is found, and the processing paths, are in [raw-materials.md](../planning/notes/raw-materials.md). **[Open]** Whether to add salts or others.
+- **Phosphorus has no substitute,** so phosphate is the bottleneck of the ecology.
+- **Reactor fuel** is processed from uranium, in a plant that is substantial infrastructure.
 - **There can be several ways to get a material.** Processing connects them: water gives hydrogen and oxygen, ammonia gives nitrogen and hydrogen. So a system without one source may still have another, at a different cost.
 - **Production:** advanced 3D printing turns raw materials into technology, at different tech levels.
 - **Vitamins:** growth is limited by high-tech parts, such as chips and precision components, that can't be made on site at first. Bulk production can multiply quickly, but only as fast as vitamins are supplied.

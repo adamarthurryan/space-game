@@ -2,7 +2,7 @@
 
 This is the single place for unresolved questions and settled decisions, for all the design docs. Answer open questions inline. When one is settled, move it to the decision log and update the doc it affects.
 
-- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 612.
+- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 615.
 - **Gameplay ideas and questions** are in [gameplay-ideas.md](gameplay-ideas.md), and are not repeated here. When one is answered, log it here, update [features.md](features.md), and delete it there.
 
 ## Open questions
@@ -128,7 +128,7 @@ This is the single place for unresolved questions and settled decisions, for all
 | 600 | Milestones | What milestone 2 is for | The system generator and exploration, in depth. Extraction and building wait for milestone 3. It includes the generation ship and basic ship design. Its goal for the player: find and prove deposits, with a limited stock of probes and Δv, scored against what the system really holds. |
 | 601 | Progression | Vitamins replace unlocks | Nothing is locked: the player can build whatever they have the materials, high-tech parts and production level for. The four phases describe a typical run and are not a mechanic. Supersedes the resource-gated blueprints of the earlier docs. |
 | 602 | Settlement | Surface or orbit | Both. The system decides which suits, and either can satisfy the settle ending. |
-| 603 | Economy | How many resources | About 10 to 15 named raw materials at first. There may be several paths to a material, such as ammonia to nitrogen, or water to hydrogen. The list is open. |
+| 603 | Economy | How many resources | About 10 to 15 named raw materials at first. There may be several paths to a material, such as ammonia to nitrogen, or water to hydrogen. The list is set by 612. |
 | 604 | Survey | What is known on arrival | The star, planets and large moons, with rough sizes and orbits, atmospheres and surface ice. Small bodies, geology and deposits are hidden. |
 | 605 | Ships | No backbone (supersedes 22) | Physics is the only limit: no caps on mass or volume. Structural mass grows with the ship's size and thrust, and the backbone is no longer a part to choose. The code still has backbones until milestone 2 changes it. |
 | 606 | Generation | Difficulty rating deferred | Not for now: first explore the kinds of system the generator can make, and think about what each means for play as we go. Systems still don't have to be winnable. |
@@ -137,3 +137,6 @@ This is the single place for unresolved questions and settled decisions, for all
 | 609 | Survey | Proving a deposit without landing | A confidence raised from orbit, by better instruments, lower orbits and more passes. The player decides when it is good enough; landing later settles it. Small bodies are sampled exactly by docking. |
 | 610 | Generation | Every arrival can be captured | The generator only gives the mothership trajectories it has the Δv to capture from, with a margin. Flown badly it can still leave the system, and then the run ends. This is about the arrival only: systems still don't have to be winnable (593). |
 | 611 | Gameplay | When probes can be launched | Any time, including the approach. They inherit the mothership's speed: quick flybys, costly captures. |
+| 612 | Economy | The raw materials | 14 raw and 12 refined, as listed in [raw-materials.md](../planning/notes/raw-materials.md). Aluminium, magnesium and titanium are one material (light metals), and nickel counts as iron. Additions are still being considered. |
+| 613 | Ecology | Phosphorus | The one refined material with no fallback, which makes phosphate the ecology's bottleneck and a reason to explore. |
+| 614 | Economy | Reactor fuel | Processed from uranium on site, not a vitamin, but it requires substantial infrastructure. |
