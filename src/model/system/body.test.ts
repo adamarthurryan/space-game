@@ -232,12 +232,40 @@ describe('validation', () => {
       () => withChanges((l) => (input(l, 'luna').radius = 1_737_400)), // metres, not km
       /luna: SOI radius/,
     ],
+    [
+      'star info on a planet',
+      () =>
+        withChanges(
+          (l) => (input(l, 'terra').star = { type: 'G', luminosity: 1, temperature: 5772 }),
+        ),
+      /terra: has star info but is a planet/,
+    ],
+    [
+      'a bad star type, luminosity or temperature',
+      () =>
+        withChanges(
+          (l) =>
+            (input(l, 'star').star = {
+              type: 'O' as 'G',
+              luminosity: 0,
+              temperature: NaN,
+            }),
+        ),
+      /unknown star type O[\s\S]*luminosity must be positive[\s\S]*temperature must be positive/,
+    ],
   ];
   for (const [name, make, pattern] of cases) {
     it(`rejects ${name}`, () => {
       expect(() => buildBodySystem(J2000, make())).toThrow(pattern);
     });
   }
+
+  it('accepts star info on the star', () => {
+    const list = withChanges(
+      (l) => (input(l, 'star').star = { type: 'K', luminosity: 0.3, temperature: 4500 }),
+    );
+    expect(buildBodySystem(J2000, list).bodies['star']!.star?.type).toBe('K');
+  });
 
   it('rejects a cycle', () => {
     const sys = build();

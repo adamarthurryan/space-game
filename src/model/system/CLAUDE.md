@@ -3,6 +3,7 @@
 The model of the solar system, and what the system generator produces. Imports only `math/` and `orbital/` (and may import `content/`). It must be usable without a world: no ships, clock or events.
 
 - `body.ts`: `buildBodySystem(epochJd, inputs)` derives and validates a `BodySystem`; `getBody`; positions (`bodyLocalState`, `bodyWorldState`, `bodyStateIn`, `bodyWorldPositionsInto`); `changeFrame`.
+- `Body.star` (`StarInfo`: type, luminosity, temperature) is set on stars only, the real Sun included (S13-8); validation checks it.
 - Read-only during play. Never store discovery, extraction or other changing state here.
 - Plain data that survives a JSON round trip. It is saved whole, so a new field means bumping `SAVE_VERSION` (`gameplay/game/save.ts`).
 - States move between frames through the lowest common ancestor, to keep precision at docking scale.

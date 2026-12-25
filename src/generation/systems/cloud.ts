@@ -1,0 +1,126 @@
+/**
+ * Stage 1, the cloud's collapse: the star and its mix of elements (S13-10 to S13-13).
+ *
+ * The type is drawn first by the mix of decision 625, then a mass within its range. Luminosity,
+ * radius and temperature follow from the mass by power laws (S13-11); the age is drawn within
+ * the star's life (S13-12); the metal content and the early radioactive heat are one number
+ * each (S13-13).
+ */
+
+import { next, normal, range, type Rng } from '../../foundation/math/rng';
+import { STAR_ID, type StarFacts, type StarType, type WorkingSystem } from './types';
+
+/** The mix of star types (decision 625), in drawing order. */
+export const STAR_TYPE_MIX: readonly (readonly [StarType, number])[] = [
+  ['M', 0.3],
+  ['K', 0.35],
+  ['G', 0.25],
+  ['F', 0.1],
+];
+
+/** Mass ranges in solar masses (S13-10): [min, max). */
+export const STAR_MASS_RANGE: Readonly<Record<StarType, readonly [number, number]>> = {
+  M: [0.15, 0.6],
+  K: [0.6, 0.9],
+  G: [0.9, 1.06],
+  F: [1.06, 1.2],
+};
+
+/** The Sun's surface temperature, K. */
+export const SUN_TEMPERATURE = 5772;
+/** The formulas run cold for the smallest stars (S13-11). */
+export const MIN_STAR_TEMPERATURE = 2900;
+/** The Sun's main-sequence lifetime, years. */
+export const SUN_LIFETIME = 10e9;
+
+const MIN_AGE = 1e9;
+const MAX_AGE = 10e9;
+
+/** Relative to the Sun's: mass^4.5 above half a solar mass, mass^2.6 below, joined at 0.5. */
+export function luminosityOf(mass: number): number {
+  if (mass >= 0.5) return mass ** 4.5;
+  return 0.5 ** 4.5 * (mass / 0.5) ** 2.6;
+}
+
+/** Solar radii: mass^0.8 up to the Sun, mass^0.57 above. */
+export function radiusOf(mass: number): number {
+  return mass <= 1 ? mass ** 0.8 : mass ** 0.57;
+}
+
+/** K, from L = R²T⁴ in solar units, with a floor of 2 900 K. */
+export function temperatureOf(luminosity: number, radius: number): number {
+  return Math.max(MIN_STAR_TEMPERATURE, (SUN_TEMPERATURE * luminosity ** 0.25) / Math.sqrt(radius));
+}
+
+/** Main-sequence lifetime in years: the Sun's, scaled by fuel over burn rate. */
+export function lifetimeOf(mass: number, luminosity: number): number {
+  return (SUN_LIFETIME * mass) / luminosity;
+}
+
+/** The type for a uniform draw u in [0, 1). */
+export function starTypeFor(u: number): StarType {
+  let acc = 0;
+  for (const [type, share] of STAR_TYPE_MIX) {
+    acc += share;
+    if (u < acc) return type;
+  }
+  return STAR_TYPE_MIX[STAR_TYPE_MIX.length - 1]![0];
+}
+
+/** The star's facts for a given mass, age and element mix. Pure: no draws. */
+export function starFor(
+  type: StarType,
+  mass: number,
+  age: number,
+  metallicity: number,
+  earlyHeat: number,
+): StarFacts {
+  const luminosity = luminosityOf(mass);
+  const radius = radiusOf(mass);
+  return {
+    type,
+    mass,
+    luminosity,
+    radius,
+    temperature: temperatureOf(luminosity, radius),
+    age,
+    lifetime: lifetimeOf(mass, luminosity),
+    metallicity,
+    earlyHeat,
+  };
+}
+
+/**
+ * Metal content: [Fe/H] drawn around the Sun's with a spread of 0.2 dex, kept within ±0.5 dex,
+ * as a ratio. Early heat: log-uniform from 0.3 to 3 times the Sun's (deposit rules: "roll the
+ * early heat once per system"; 0.38 of the Sun's is a studied case).
+ */
+const FE_H_SD = 0.2;
+const FE_H_LIMIT = 0.5;
+const EARLY_HEAT_RANGE = [0.3, 3] as const;
+
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/** Stage 1. Returns a new working system with `star` set and the star's first history entry. */
+export function cloudStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
+  const type = starTypeFor(next(rng));
+  const [mMin, mMax] = STAR_MASS_RANGE[type];
+  const mass = range(rng, mMin, mMax);
+  const life = lifetimeOf(mass, luminosityOf(mass));
+  const age = range(rng, MIN_AGE, Math.min(MAX_AGE, 0.9 * life));
+  const feH = clamp(normal(rng, 0, FE_H_SD), -FE_H_LIMIT, FE_H_LIMIT);
+  const [hMin, hMax] = EARLY_HEAT_RANGE;
+  const earlyHeat = Math.exp(range(rng, Math.log(hMin), Math.log(hMax)));
+  const star = starFor(type, mass, age, 10 ** feH, earlyHeat);
+  return {
+    ...ws,
+    star,
+    history: {
+      ...ws.history,
+      [STAR_ID]: [
+        ...(ws.history[STAR_ID] ?? []),
+        { stage: 'cloud', time: 0, event: 'collapsed', data: { type, mass } },
+      ],
+    },
+  };
+}

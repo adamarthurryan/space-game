@@ -12,7 +12,7 @@ import { emptyDerived } from '../../model/sim/events';
 import { rebuildDerived, type World } from '../../model/sim/world';
 
 /** Bumped by hand whenever the saved shape changes (S10-7); `save.schema.test.ts` checks it. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** The world as saved: everything but `derived` (S10-6). */
 export type SavedWorld = Omit<World, 'derived'>;
