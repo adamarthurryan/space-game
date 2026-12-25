@@ -32,6 +32,7 @@ const CLASSES: { key: CategoryKey; label: string }[] = [
   { key: 'dwarf-planet', label: 'Dwarf planets' },
   { key: 'moon', label: 'Moons' },
   { key: 'asteroid', label: 'Asteroids' },
+  { key: 'comet', label: 'Comets' },
 ];
 
 /**

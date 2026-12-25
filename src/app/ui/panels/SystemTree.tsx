@@ -50,6 +50,7 @@ const GLYPH: Record<BodyClass, string> = {
   'dwarf-planet': '◐',
   moon: '○',
   asteroid: '·',
+  comet: '☄',
 };
 
 /**

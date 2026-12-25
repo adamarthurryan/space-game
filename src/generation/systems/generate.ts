@@ -3,11 +3,12 @@
  * function of its parameters.
  *
  * The stages run in order, each a pure function of the working system and its own random stream
- * (S13-3, S13-4): 1 (cloud), 2 (disk), 3 (cores) and 4 (migration). Then `convertSystem`
- * makes the `BodySystem`, with names, orbits and spins (`convert.ts`).
+ * (S13-3, S13-4): 1 (cloud), 2 (disk), 3 (cores), 4 (migration) and 5 (bombardment, sprint 14).
+ * Then `convertSystem` makes the `BodySystem`, with names, orbits and spins (`convert.ts`).
  */
 
 import type { Rng } from '../../foundation/math/rng';
+import { bombardmentStage } from './bombardment';
 import { cloudStage } from './cloud';
 import { convertSystem, type Converted } from './convert';
 import { coresStage } from './cores';
@@ -17,7 +18,9 @@ import { normaliseSeed, stageRng, type StageName } from './seed';
 import {
   type GeneratedSystem,
   type GenParams,
+  type SmallBodyFacts,
   type SystemSummary,
+  type WorkingBody,
   type WorkingSystem,
 } from './types';
 
@@ -30,11 +33,22 @@ export const STAGES: readonly (readonly [StageName, Stage])[] = [
   ['disk', diskStage],
   ['cores', coresStage],
   ['migration', migrationStage],
+  ['bombardment', bombardmentStage],
 ];
 
 /** An empty working system for a (normalised) seed. */
 export function emptyWorkingSystem(seed: string): WorkingSystem {
-  return { seed, bodies: [], removed: [], migration: 'none', history: {} };
+  return {
+    seed,
+    bodies: [],
+    moons: [],
+    belts: [],
+    smallBodies: [],
+    impacts: {},
+    removed: [],
+    migration: 'none',
+    history: {},
+  };
 }
 
 /** Runs every stage, each with its own stream. */
@@ -44,11 +58,14 @@ export function runStages(seed: string): WorkingSystem {
   return ws;
 }
 
-/** The summary (S13-1), from the working system after stage 4 and its conversion. */
+/** The summary (S13-1), from the working system after the last stage and its conversion. */
 export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummary {
   const { star, disk } = ws;
   if (!star || !disk) throw new Error('summaryOf: the star and disk are not made yet');
-  const count = (kind: string) => ws.bodies.filter((b) => b.kind === kind).length;
+  const count = (kind: WorkingBody['kind']) => ws.bodies.filter((b) => b.kind === kind).length;
+  const { moons, smallBodies } = converted;
+  const countClass = (cls: SmallBodyFacts['class']) =>
+    smallBodies.filter((b) => b.class === cls).length;
   return {
     seed: ws.seed,
     name: converted.name,
@@ -61,8 +78,15 @@ export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummar
       gasGiants: count('gas-giant'),
       iceGiants: count('ice-giant'),
       removed: ws.removed.length,
+      moons: moons.length,
+      asteroids: countClass('asteroid'),
+      dwarfPlanets: countClass('dwarf-planet'),
+      comets: countClass('comet'),
     },
     planets: structuredClone(converted.planets),
+    moons: structuredClone(moons),
+    belts: structuredClone(ws.belts),
+    smallBodies: structuredClone(smallBodies),
   };
 }
 

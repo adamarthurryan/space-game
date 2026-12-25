@@ -5,8 +5,10 @@ import { validateBodySystem } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
 import { convertSystem } from './convert';
 import { MAX_PLANETS, totalOf } from './cores';
-import { runStages, summaryOf } from './generate';
+import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
+import { emptyWorkingSystem, STAGES, summaryOf } from './generate';
 import { MIN_PLANETS } from './migration';
+import { stageRng } from './seed';
 import { spacingViolations } from './spacing';
 import type { GeneratedSystem, MigrationKind, StarType, WorkingSystem } from './types';
 
@@ -16,17 +18,25 @@ import type { GeneratedSystem, MigrationKind, StarType, WorkingSystem } from './
  * Making them must take a few seconds at most: the `beforeAll` times out after 5.
  */
 const N = 1000;
-let runs: { ws: WorkingSystem; g: GeneratedSystem }[] = [];
+/** `settled` is the working system before stage 5. */
+let runs: { settled: WorkingSystem; ws: WorkingSystem; g: GeneratedSystem }[] = [];
 beforeAll(() => {
   runs = Array.from({ length: N }, (_, k) => {
-    const ws = runStages(`seed-${k}`);
+    // `runStages`, keeping the system before the last stage.
+    const seed = `seed-${k}`;
+    let ws = emptyWorkingSystem(seed);
+    let settled = ws;
+    for (const [name, stage] of STAGES) {
+      if (name === 'bombardment') settled = ws;
+      ws = stage(ws, stageRng(seed, name));
+    }
     const converted = convertSystem(ws, J2000_JD);
     const g: GeneratedSystem = {
       system: converted.system,
       summary: summaryOf(ws, converted),
       history: ws.history,
     };
-    return { ws, g };
+    return { settled, ws, g };
   });
 }, 5000);
 
@@ -65,6 +75,38 @@ describe('a thousand seeds', () => {
       }
       expect(g.summary.counts.removed).toBe(ws.removed.length);
     }
+  });
+
+  it('stage 5 never changes a planet’s mass or orbit, to the last bit (S14-2)', () => {
+    for (const { settled, ws } of runs) {
+      const orbits = (w: WorkingSystem) =>
+        w.bodies.map(({ mass, ...b }) => ({ ...b, mass: totalOf(mass) }));
+      expect(orbits(ws), ws.seed).toEqual(orbits(settled));
+      expect(ws.removed).toEqual(settled.removed);
+    }
+  });
+
+  it('waters every rocky planet inside the water line, and strikes the solid ones (S14-7, S14-8)', () => {
+    let hits = 0;
+    let solid = 0;
+    for (const { settled, ws } of runs) {
+      for (const [k, b] of ws.bodies.entries()) {
+        const gained = b.mass.water - settled.bodies[k]!.mass.water;
+        const dry = b.kind === 'rocky' && b.a < ws.disk!.iceLines.water;
+        expect(gained > 0, `${ws.seed} ${b.id}`).toBe(dry);
+        expect(gained / totalOf(b.mass)).toBeLessThanOrEqual(MAX_WATER_SHARE * (1 + 1e-9));
+        const impacts = ws.impacts[b.id] ?? [];
+        expect(impacts.length).toBeLessThanOrEqual(MAX_IMPACTS);
+        if (b.kind === 'gas-giant' || b.kind === 'ice-giant') expect(impacts).toEqual([]);
+        else {
+          solid++;
+          hits += impacts.length;
+        }
+        for (const i of impacts) expect(i.time).toBeLessThanOrEqual(ws.star!.age);
+        expect(events(ws, b.id).includes('water-delivered')).toBe(dry);
+      }
+    }
+    expect(hits / solid).toBeCloseTo(MAX_IMPACTS / 2, 0);
   });
 
   it('star types are within 5 points of their targets', () => {

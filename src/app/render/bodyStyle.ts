@@ -181,6 +181,7 @@ export const CLASS_COLORS: Readonly<Record<BodyClass, string>> = {
   'dwarf-planet': '#8e9aa8',
   moon: '#8e9aa8',
   asteroid: '#8e9aa8',
+  comet: '#8e9aa8',
 };
 
 /** The real system's bodies' surface colours, by ID. */
@@ -212,6 +213,7 @@ const TINTS_BY_CLASS: Readonly<Record<BodyClass, string>> = {
   'dwarf-planet': '#bba996',
   moon: '#a8a39c',
   asteroid: '#8f8a80',
+  comet: '#b4bcc2',
 };
 
 /**

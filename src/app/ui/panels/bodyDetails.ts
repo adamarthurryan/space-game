@@ -10,7 +10,7 @@ import {
   meanOrbitNormal,
   stateFromMeanElements,
 } from '../../../foundation/orbital/propagate';
-import { GM_SUN } from '../../../generation/systems/convert';
+import { GM_SUN } from '../../../generation/systems/physical';
 import {
   bodyPole,
   getBody,

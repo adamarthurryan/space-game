@@ -5,26 +5,18 @@
  * - **Orbits.** a, e and i come from the stages (S13-21); the node, periapsis and mean anomaly at
  *   t = 0 are drawn from each body's stream in the `conversion` stream. The disk's plane is the
  *   map's (ecliptic) plane, so orbits carry no reference plane (S13-25). n = √(μ★ + μ) / a³.
- * - **Spins** (S13-23). A planet is tidally locked when its locking time (Gladman et al. 1996:
- *   ω a⁶ I Q / (3 G M★² k₂ R⁵), from a 12-hour day) is shorter than the star's age: its pole is
- *   its orbit's and its day its year. Others get a day of 8 to 40 hours (log-uniform) and a tilt
- *   from their orbit's pole, usually small. Poles are converted to RA and Dec in ICRF, which
- *   `BodyRotation` expects; a spin whose axis points below the map plane takes the opposite
- *   pole and a negative rate, as the IAU does for retrograde rotators.
+ * - **Spins** (S13-23). A tidally locked planet (`tides.ts`) has its orbit's pole, and its day is
+ *   its year. Others get a day of 8 to 40 hours (log-uniform) and a tilt from their orbit's pole,
+ *   usually small. Poles are converted to RA and Dec in ICRF, which `BodyRotation` expects; a
+ *   spin whose axis points below the map plane takes the opposite pole and a negative rate, as
+ *   the IAU does for retrograde rotators.
  * - **Atmospheres** are placeholders until sprint 15 (S13-24).
  *
  * All of a body's draws are made up front, so the lock rule never shifts another draw.
  */
 
 import { next, normal, range, type Rng } from '../../foundation/math/rng';
-import {
-  AU_KM,
-  DEG,
-  G,
-  SECONDS_PER_DAY,
-  SECONDS_PER_HOUR,
-  TWO_PI,
-} from '../../foundation/math/units';
+import { AU_KM, DEG, SECONDS_PER_DAY, SECONDS_PER_HOUR, TWO_PI } from '../../foundation/math/units';
 import { cross, normalize, type Vec3 } from '../../foundation/math/vec3';
 import type { MeanElements, ReferencePlane } from '../../foundation/orbital/elements';
 import { eclipticToEquatorial } from '../../foundation/orbital/frames';
@@ -36,21 +28,17 @@ import {
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
 import { planetName, starName } from './names';
-import { EARTH_RADIUS_KM, ENVELOPE_GAS_FRACTION, radiusOf, totalMass } from './physical';
+import { EARTH_RADIUS_KM, GM_EARTH, GM_SUN, radiusOf, totalMass } from './physical';
 import { bodyRng, stageRng } from './seed';
-import { EARTH_MASSES_PER_SUN } from './spacing';
+import { isLocked } from './tides';
 import {
   STAR_ID,
+  type MoonFacts,
   type PlanetFacts,
-  type StarFacts,
+  type SmallBodyFacts,
   type WorkingBody,
   type WorkingSystem,
 } from './types';
-
-/** The Sun's GM, km³/s². */
-export const GM_SUN = 1.327_124_400_18e11;
-/** Earth's GM, km³/s², consistent with `EARTH_MASSES_PER_SUN`. */
-export const GM_EARTH = GM_SUN / EARTH_MASSES_PER_SUN;
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 
@@ -62,14 +50,6 @@ const STAR_DAY_DAYS = [10, 40] as const;
 const TILT_SD = 12 * DEG;
 /** …and this share point anywhere (isotropic), retrograde included. */
 const WILD_TILT_CHANCE = 0.1;
-
-/** The day a planet's spin is assumed to start with, for the locking time, s. */
-const INITIAL_DAY = 12 * SECONDS_PER_HOUR;
-/** Moment of inertia factor, tidal Q and Love number k₂: solid worlds and those with envelopes. */
-const TIDES = {
-  solid: { inertia: 0.33, q: 100, k2: 0.3 },
-  gaseous: { inertia: 0.25, q: 1e5, k2: 0.4 },
-} as const;
 
 /** Atmosphere heights until sprint 15 (S13-24), km. */
 export const GIANT_ATMOSPHERE_KM = 1000;
@@ -87,30 +67,6 @@ export const ALBEDO = 0.3;
 /** Equilibrium temperature, K, at distance a (AU) from a star of this luminosity (L☉). */
 export function equilibriumTemperature(luminosity: number, a: number): number {
   return (278.6 * ((1 - ALBEDO) * luminosity) ** 0.25) / Math.sqrt(a);
-}
-
-/** Years for a planet to lock to its star (S13-23). Masses in M⊕ and M☉, a in AU, R in R⊕. */
-export function lockingTime(
-  planet: WorkingBody,
-  a: number,
-  radiusEarths: number,
-  starMass: number,
-): number {
-  const mass = totalMass(planet.mass);
-  const tides = planet.mass.gas / mass >= ENVELOPE_GAS_FRACTION ? TIDES.gaseous : TIDES.solid;
-  const m = (mass * GM_EARTH) / G; // kg
-  const mStar = (starMass * GM_SUN) / G;
-  const aKm = a * AU_KM;
-  const r = radiusEarths * EARTH_RADIUS_KM;
-  const omega = TWO_PI / INITIAL_DAY;
-  const seconds =
-    (omega * aKm ** 6 * tides.inertia * m * tides.q) / (3 * G * mStar ** 2 * tides.k2 * r ** 3);
-  return seconds / (SECONDS_PER_DAY * 365.25);
-}
-
-/** Whether a planet is tidally locked to its star (S13-23). */
-export function isLocked(planet: WorkingBody, star: StarFacts): boolean {
-  return lockingTime(planet, planet.a, radiusOf(planet.mass), star.mass) < star.age;
 }
 
 /** Placeholder atmosphere height, km (S13-24). */
@@ -200,6 +156,10 @@ export interface Converted {
   name: string;
   /** Outward from the star. */
   planets: PlanetFacts[];
+  /** By planet, then outward. */
+  moons: MoonFacts[];
+  /** The A numbers in order, then the C numbers. */
+  smallBodies: SmallBodyFacts[];
 }
 
 /** S13-1, S13-23 to S13-25. Needs the star; planets are numbered by their final distance. */
@@ -277,5 +237,12 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     });
   });
 
-  return { system: buildBodySystem(epochJd, inputs), name, planets };
+  // Moons and small bodies are not converted yet: sprint 14, step 4.
+  return {
+    system: buildBodySystem(epochJd, inputs),
+    name,
+    planets,
+    moons: [],
+    smallBodies: [],
+  };
 }

@@ -20,6 +20,7 @@ const CLASS_NAME: Record<BodyClass, string> = {
   'dwarf-planet': 'Dwarf planet',
   moon: 'Moon',
   asteroid: 'Asteroid',
+  comet: 'Comet',
 };
 
 const STAR_TYPE_NAME: Record<StarInfo['type'], string> = {

@@ -19,7 +19,7 @@ import { meanPositionInto, stateFromMeanElements } from '../../foundation/orbita
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 
 export type BodyId = string; // 'sun', 'earth', 'moon', …
-export type BodyClass = 'star' | 'planet' | 'dwarf-planet' | 'moon' | 'asteroid';
+export type BodyClass = 'star' | 'planet' | 'dwarf-planet' | 'moon' | 'asteroid' | 'comet';
 
 /** Spin axis and prime meridian (S1-16). Plain data. */
 export interface BodyRotation {

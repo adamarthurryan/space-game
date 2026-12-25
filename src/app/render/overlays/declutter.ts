@@ -36,6 +36,7 @@ const TIER = {
   ship: 2,
   moon: 1,
   asteroid: 0,
+  comet: 0,
 };
 const TIER_SCALE = 1e7;
 /** Priorities at or above this are always placed. */

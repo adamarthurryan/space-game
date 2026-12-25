@@ -11,7 +11,6 @@ import {
   DAY_HOURS,
   equilibriumTemperature,
   GIANT_ATMOSPHERE_KM,
-  isLocked,
   orbitPole,
   poleOf,
   ROCKY_ATMOSPHERE_KM,
@@ -21,7 +20,6 @@ import { emptyWorkingSystem, runStages } from './generate';
 import type { Ingredient, StarFacts, WorkingBody, WorkingSystem } from './types';
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
-const redDwarf = starFor('M', 0.3, 5e9, 1, 1);
 
 const body = (
   n: number,
@@ -51,15 +49,6 @@ describe('the rules', () => {
   it('equilibrium temperature: about 255 K for the Earth, falling as 1/√a', () => {
     expect(equilibriumTemperature(1, 1)).toBeCloseTo(255, 0);
     expect(equilibriumTemperature(1, 4)).toBeCloseTo(255 / 2, 0);
-  });
-
-  it('locks planets close to the star (S13-23)', () => {
-    expect(isLocked(body(1, 'rocky', 1, 1), sun)).toBe(false);
-    expect(isLocked(body(1, 'rocky', 0.1, 1), sun)).toBe(true);
-    expect(isLocked(body(1, 'gas-giant', 0.05, 10, 300), sun)).toBe(true); // a hot Jupiter
-    expect(isLocked(body(1, 'gas-giant', 5, 10, 300), sun)).toBe(false);
-    // Round a red dwarf, its temperate zone is locked.
-    expect(isLocked(body(1, 'rocky', 0.1, 1), redDwarf)).toBe(true);
   });
 
   it('gives placeholder atmospheres (S13-24)', () => {

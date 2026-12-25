@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
 import { validateBodySystem } from '../../model/system/body';
 import { totalOf } from './cores';
-import { generateSystem } from './generate';
+import { convertSystem } from './convert';
+import { emptyWorkingSystem, generateSystem, STAGES } from './generate';
+import { stageRng } from './seed';
 import { STAR_ID } from './types';
 
 const round = (x: number, digits = 4) => Number(x.toPrecision(digits));
@@ -90,6 +92,23 @@ describe('generateSystem (S13-1)', () => {
     `);
   });
 
+  it('stage 5 leaves every planet’s μ and orbit exactly as they were (S14-2)', () => {
+    for (const seed of ['1', 'Tavira', 'sprint-13', '5', '42', '85']) {
+      let before = emptyWorkingSystem(seed);
+      for (const [name, stage] of STAGES) {
+        if (name === 'bombardment') break;
+        before = stage(before, stageRng(seed, name));
+      }
+      expect(before.bodies.length).toBeGreaterThan(0);
+      const settled = convertSystem(before, J2000_JD).system;
+      const after = generateSystem({ seed, epochJd: J2000_JD }).system;
+      for (const { id } of before.bodies) {
+        expect(after.bodies[id]!.mu, `${seed} ${id}`).toBe(settled.bodies[id]!.mu);
+        expect(after.bodies[id]!.orbit, `${seed} ${id}`).toEqual(settled.bodies[id]!.orbit);
+      }
+    }
+  });
+
   it('records the planets of a few seeds, rounded', () => {
     const planets = ['1', 'Tavira', 'sprint-13'].map((seed) => {
       const { system, summary } = generateSystem({ seed, epochJd: J2000_JD });
@@ -113,8 +132,12 @@ describe('generateSystem (S13-1)', () => {
       [
         {
           "counts": {
+            "asteroids": 0,
+            "comets": 0,
+            "dwarfPlanets": 0,
             "gasGiants": 1,
             "iceGiants": 2,
+            "moons": 0,
             "planets": 7,
             "removed": 2,
           },
@@ -133,8 +156,12 @@ describe('generateSystem (S13-1)', () => {
         },
         {
           "counts": {
+            "asteroids": 0,
+            "comets": 0,
+            "dwarfPlanets": 0,
             "gasGiants": 0,
             "iceGiants": 0,
+            "moons": 0,
             "planets": 10,
             "removed": 0,
           },
@@ -156,8 +183,12 @@ describe('generateSystem (S13-1)', () => {
         },
         {
           "counts": {
+            "asteroids": 0,
+            "comets": 0,
+            "dwarfPlanets": 0,
             "gasGiants": 2,
             "iceGiants": 0,
+            "moons": 0,
             "planets": 9,
             "removed": 0,
           },
