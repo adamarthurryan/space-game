@@ -60,7 +60,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 14 — Moons, small bodies and comparing seeds
 
-**Goal:** complete systems, and a way to look at many of them.
+**Planned.** **Goal:** complete systems, and a way to look at many of them. Detailed plan: [sprint-14.md](sprint-14.md).
 
 - Stage 5: bombardment; moons by their three origins (disk, capture, giant impact), each with its fingerprint; belts and comets, with a limit on numbers that keeps the frame rate.
 - **The system browser:** a screen that generates a range of seeds in the job worker and lists them, with sorting and filtering, small diagrams of each, and Open on the map.
