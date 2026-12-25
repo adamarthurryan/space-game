@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
+  generatedParams,
   SANDBOX_PARAMS,
   STRESS_PARAMS,
   type ScenarioParams,
 } from '../../../generation/scenarios/scenario';
 import { hasUnsavedChanges, useSaves } from '../../store/saves';
 import { useView } from '../../store/useView';
+import { useWorld } from '../../store/useWorld';
 import { About } from '../about/About';
 import { Popover } from '../layout/Popover';
 import styles from './GameMenu.module.css';
+import { GeneratedForm } from './GeneratedForm';
 import { SaveAsForm } from './SaveAsForm';
 import { SaveList } from './SaveList';
 import { SettingsPanel } from './SettingsPanel';
@@ -24,7 +27,8 @@ type Page = 'main' | 'settings' | 'about' | 'shortcuts';
  * (from a page or the Save as form, Esc goes back first) and Resume.
  *
  * It holds the saves (S10-13 to S10-15): Save (the current slot), Save as…, the save list,
- * Import… and New game ▾. Loading or starting a game leaves the menu open. Settings (the units,
+ * Import… and New game ▾, whose Generated system… opens a seed form (S13-27 in
+ * planning/sprint-13.md); a generated game's seed is shown under the title, to copy. Loading or starting a game leaves the menu open. Settings (the units,
  * S10-22), Keyboard shortcuts (S10-24) and About are pages with a Back button. `?` opens the menu
  * on the shortcuts page, and Esc there closes it.
  */
@@ -49,6 +53,8 @@ function GameMenuPanel() {
     setPageState(p);
   };
   const [newGame, setNewGame] = useState<ScenarioParams | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const scenario = useWorld((s) => s.scenario.params);
   const panel = useRef<HTMLDivElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
 
@@ -62,11 +68,12 @@ function GameMenuPanel() {
       if (page !== 'main' && !direct) setPageState('main');
       else if (page !== 'main') closeMenu();
       else if (useSaves.getState().naming) useSaves.getState().setNaming(false);
+      else if (generating) setGenerating(false);
       else closeMenu();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [page, direct, closeMenu]);
+  }, [page, direct, closeMenu, generating]);
 
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>('button')?.focus();
@@ -99,6 +106,14 @@ function GameMenuPanel() {
         aria-label="Game menu"
       >
         <h2 className={styles['title']}>Paused</h2>
+        {scenario.kind === 'generated' && (
+          <p className={styles['seed']}>
+            Generated system, seed{' '}
+            <span className={styles['seedText']} title="The seed, to copy">
+              {scenario.seed}
+            </span>
+          </p>
+        )}
         {page === 'main' ? (
           <>
             <nav className={styles['items']} aria-label="Game menu">
@@ -160,6 +175,18 @@ function GameMenuPanel() {
                       >
                         Stress test (100 ships)
                       </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={styles['item']}
+                        title="A new star and planets from a seed"
+                        onClick={() => {
+                          close();
+                          setGenerating(true);
+                        }}
+                      >
+                        Generated system…
+                      </button>
                     </div>
                   )}
                 </Popover>
@@ -183,6 +210,15 @@ function GameMenuPanel() {
                   Cancel
                 </button>
               </div>
+            )}
+            {generating && (
+              <GeneratedForm
+                onCreate={(seed) => {
+                  setGenerating(false);
+                  startNew(generatedParams(seed));
+                }}
+                onCancel={() => setGenerating(false)}
+              />
             )}
             {naming && <SaveAsForm key={currentId ?? 'new'} />}
             {error && (

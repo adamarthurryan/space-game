@@ -24,12 +24,33 @@ export function savedAgo(iso: string, nowMs: number): string {
 
 /** The scenario's name in the list. */
 export function scenarioName(kind: ScenarioParams['kind']): string {
-  return kind === 'sandbox' ? 'Sandbox' : 'Stress test';
+  return kind === 'sandbox' ? 'Sandbox' : kind === 'stress' ? 'Stress test' : 'Generated';
 }
 
-/** Save as's default name: the scenario and the sim date, "Sandbox 2030-03-14" (S10-15). */
-export function defaultSaveName(kind: ScenarioParams['kind'], epochJd: number, t: number): string {
-  return `${scenarioName(kind)} ${saveSimDate(epochJd, t).slice(0, 10)}`;
+/** The top bar's title: the scenario, or a generated system's star (S13-27). */
+export function scenarioTitle(kind: ScenarioParams['kind'], starName?: string): string {
+  return kind === 'generated' && starName ? starName : scenarioName(kind);
+}
+
+/**
+ * Save as's default name: the scenario, or a generated system's star, and the sim date,
+ * "Sandbox 2030-03-14" (S10-15), "Tavira 2030-03-14".
+ */
+export function defaultSaveName(
+  kind: ScenarioParams['kind'],
+  epochJd: number,
+  t: number,
+  starName?: string,
+): string {
+  return `${scenarioTitle(kind, starName)} ${saveSimDate(epochJd, t).slice(0, 10)}`;
+}
+
+/**
+ * A random seed for the generated-system form (S13-27): up to nine digits, from `random` (in
+ * app/, where randomness is allowed; `Math.random` in the form).
+ */
+export function randomSeed(random: () => number): string {
+  return String(Math.floor(random() * 1e9));
 }
 
 /** Downloads a blob under a file name. */

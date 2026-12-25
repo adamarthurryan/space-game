@@ -7,6 +7,7 @@ import {
   isComputedPreset,
   presetInput,
   presetOrbit,
+  presetRefusal,
   SPAWN_PRESETS,
   type OrbitInput,
   type SpawnPreset,
@@ -16,8 +17,11 @@ import { elementsFromState, periapsis } from '../../../foundation/orbital/elemen
 import { eclipticToPlane } from '../../../foundation/orbital/frames';
 import { bodyOrder, getBody } from '../../../model/system/body';
 import type { OrbitState } from '../../../model/sim/ship';
+import type { World } from '../../../model/sim/world';
+import { standInRadius } from '../../../generation/scenarios/generatedScenario';
 import { targetObject } from '../../../model/sim/proximity';
 import { resolveActiveShip, useView } from '../../store/useView';
+import { defaultBody } from '../../store/viewHint';
 import { NO_ACTIVE_SHIP } from '../targeting';
 import { useWorld } from '../../store/useWorld';
 import styles from './SpawnShipForm.module.css';
@@ -39,6 +43,8 @@ interface Fields {
   plane: 'equator' | 'ecliptic';
 }
 
+const round = (x: number, digits: number) => String(Number(x.toFixed(digits)));
+
 const DEFAULTS: Fields = {
   designId: 'starship',
   name: '',
@@ -52,8 +58,18 @@ const DEFAULTS: Fields = {
   plane: 'equator',
 };
 
+/**
+ * The form's first fields: a 400 km orbit of Earth; with no Earth, the stand-in's orbit about
+ * the planet the game started at (S13-28 in planning/sprint-13.md), clear of its atmosphere.
+ */
+function startFields(world: World): Fields {
+  const parentId = defaultBody(world);
+  if (parentId === DEFAULTS.parentId) return DEFAULTS;
+  const altitude = standInRadius(world.system, parentId) - getBody(world.system, parentId).radius;
+  return { ...DEFAULTS, parentId, periapsisAltitude: round(altitude, 0) };
+}
+
 const ANGLES = ['i', 'lan', 'argp', 'nu'] as const;
-const round = (x: number, digits: number) => String(Number(x.toFixed(digits)));
 
 function fieldsFromInput(f: Fields, input: OrbitInput): Fields {
   return {
@@ -78,7 +94,8 @@ function fieldsFromInput(f: Fields, input: OrbitInput): Fields {
 export function SpawnShipForm() {
   const system = useWorld((s) => s.world.system);
   const { setSpawnFormOpen, select, flashObject } = useView.getState();
-  const [fields, setFields] = useState<Fields>(DEFAULTS);
+  // Earth, or with no Earth the planet the game started at (S13-28).
+  const [fields, setFields] = useState<Fields>(() => startFields(useWorld.getState().world));
   /** A computed state from the "To the Moon" preset, used until a field is edited. */
   const [override, setOverride] = useState<OrbitState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -240,11 +257,14 @@ export function SpawnShipForm() {
         }
       >
         <option value="">Choose…</option>
-        {SPAWN_PRESETS.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
+        {SPAWN_PRESETS.map((p) => {
+          const refusal = presetRefusal(system, p.id);
+          return (
+            <option key={p.id} value={p.id} disabled={refusal !== null} title={refusal ?? ''}>
+              {p.name}
+            </option>
+          );
+        })}
         <option value={NEAR_TARGET} disabled={nearRefusal !== null} title={nearRefusal ?? ''}>
           Near target (5 km behind)
         </option>

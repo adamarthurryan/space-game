@@ -1,0 +1,109 @@
+/**
+ * The generated scenario (S13-26 in planning/sprint-13.md): a system from `generateSystem`, with
+ * one ship, a stand-in for the mothership, in a low circular orbit around a planet, and the
+ * default impact alarm. Sprint 18 replaces the stand-in with the real mothership and its arrival.
+ */
+
+import { registry } from '../../foundation/content/registry';
+import { addAlarm } from '../../model/sim/alarms';
+import { createShip, type OrbitState } from '../../model/sim/ship';
+import { addShip, createWorld, type World } from '../../model/sim/world';
+import { getBody, type BodyId, type BodySystem } from '../../model/system/body';
+import { generateSystem } from '../systems/generate';
+import type { PlanetFacts, SystemSummary } from '../systems/types';
+import { orbitFromInput } from './sandboxShips';
+
+/** The stand-in's design: an existing preset (S13-26). */
+export const STAND_IN_DESIGN = 'starship';
+export const STAND_IN_NAME = 'Mothership';
+/** The lightest rocky planet the stand-in orbits by preference, Earth masses (S13-26). */
+export const STAND_IN_MIN_ROCKY_MASS = 0.3;
+/** The stand-in's height above the planet's atmosphere: at least this, km… */
+const STAND_IN_MARGIN = 200;
+/** …or this fraction of the planet's radius, if larger (giants). */
+const STAND_IN_MARGIN_RADII = 0.05;
+/** The orbit's radius stays below this fraction of the planet's sphere of influence. */
+export const STAND_IN_MAX_SOI_FRACTION = 0.25;
+
+const totalMass = (p: PlanetFacts) => Object.values(p.mass).reduce((s, m) => s + m, 0);
+
+/**
+ * The stand-in's orbit radius about a planet, km: above the atmosphere by 200 km or 5% of the
+ * radius, whichever is more.
+ */
+export function standInRadius(sys: BodySystem, planetId: BodyId): number {
+  const body = getBody(sys, planetId);
+  const top = body.radius + body.atmosphereHeight;
+  return top + Math.max(STAND_IN_MARGIN, STAND_IN_MARGIN_RADII * body.radius);
+}
+
+/** The stand-in's orbit radius over the planet's sphere of influence. */
+export function standInSoiFraction(sys: BodySystem, planetId: BodyId): number {
+  const soi = getBody(sys, planetId).soiRadius;
+  return soi ? standInRadius(sys, planetId) / soi : Infinity;
+}
+
+/**
+ * The planet the stand-in orbits (S13-26): the innermost rocky planet of at least 0.3 Earth
+ * masses, else the most massive planet; but only planets with room for its orbit, a quarter of
+ * their sphere of influence (planets close to a red dwarf have small ones). If none has room,
+ * the planet with the most.
+ */
+export function standInPlanet(sys: BodySystem, summary: SystemSummary): BodyId {
+  const fits = summary.planets.filter(
+    (p) => standInSoiFraction(sys, p.id) <= STAND_IN_MAX_SOI_FRACTION,
+  );
+  const rocky = fits.find((p) => p.kind === 'rocky' && totalMass(p) >= STAND_IN_MIN_ROCKY_MASS);
+  if (rocky) return rocky.id;
+  const pick = (better: (p: PlanetFacts, q: PlanetFacts) => boolean, list: PlanetFacts[]) =>
+    list.reduce<PlanetFacts | null>((best, p) => (!best || better(p, best) ? p : best), null);
+  const largest = pick((p, q) => totalMass(p) > totalMass(q), fits);
+  const roomiest = pick(
+    (p, q) => standInSoiFraction(sys, p.id) < standInSoiFraction(sys, q.id),
+    summary.planets,
+  );
+  const id = (largest ?? roomiest)?.id;
+  if (id === undefined) throw new Error('standInPlanet: the system has no planets');
+  return id;
+}
+
+/** The stand-in's circular orbit at t = 0, in the planet's equator (if it has a pole). */
+export function standInOrbit(sys: BodySystem, planetId: BodyId): OrbitState {
+  const body = getBody(sys, planetId);
+  return orbitFromInput(
+    sys,
+    {
+      parentId: planetId,
+      periapsisAltitude: standInRadius(sys, planetId) - body.radius,
+      e: 0,
+      i: 0,
+      lan: 0,
+      argp: 0,
+      nu: 0,
+      plane: 'equator',
+    },
+    0,
+  );
+}
+
+/**
+ * A generated system from `seed` at `epochJd`, with the clock at 0, the stand-in mothership and
+ * the default impact alarm. Deterministic. Throws RangeError for an invalid seed (S13-2).
+ */
+export function createGeneratedWorld(seed: string, epochJd: number, impactLead: number): World {
+  const { system, summary } = generateSystem({ seed, epochJd });
+  const world = createWorld(system, 0);
+  const design = registry.design(STAND_IN_DESIGN);
+  if (!design) throw new Error(`Unknown design: ${STAND_IN_DESIGN}`);
+  const seq = world.nextShipSeq;
+  const orbit = standInOrbit(system, standInPlanet(system, summary));
+  addShip(world, createShip(`ship-${seq}`, seq, STAND_IN_NAME, design, orbit));
+  addAlarm(world, {
+    scope: { kind: 'global' },
+    trigger: { kind: 'event-type', type: 'impact' },
+    leadTime: impactLead,
+    enabled: true,
+    isDefault: true,
+  });
+  return world;
+}

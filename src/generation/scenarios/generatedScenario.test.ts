@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { elementsFromState } from '../../foundation/orbital/elements';
+import { getBody } from '../../model/system/body';
+import { generateSystem } from '../systems/generate';
+import {
+  STAND_IN_DESIGN,
+  STAND_IN_MAX_SOI_FRACTION,
+  STAND_IN_MIN_ROCKY_MASS,
+  STAND_IN_NAME,
+  standInOrbit,
+  standInPlanet,
+} from './generatedScenario';
+import {
+  createScenario,
+  DEFAULT_IMPACT_LEAD,
+  generatedParams,
+  SANDBOX_EPOCH_JD,
+  scenarioSeed,
+} from './scenario';
+
+const SEEDS = 1000;
+const mass = (m: Record<string, number>) => Object.values(m).reduce((s, x) => s + x, 0);
+
+describe('the generated scenario (S13-26)', () => {
+  it('starts with the stand-in mothership and the default impact alarm', () => {
+    const params = generatedParams('42');
+    expect(params).toEqual({ kind: 'generated', seed: '42', epochJd: SANDBOX_EPOCH_JD });
+    expect(scenarioSeed(params)).toBe(0);
+    const w = createScenario(params);
+    expect(w.clock.t).toBe(0);
+    expect(w.system.epochJd).toBe(SANDBOX_EPOCH_JD);
+    expect(w.system.bodies['earth']).toBeUndefined();
+    const ships = Object.values(w.ships);
+    expect(ships).toHaveLength(1);
+    expect(ships[0]!.name).toBe(STAND_IN_NAME);
+    expect(ships[0]!.designId).toBe(STAND_IN_DESIGN);
+    const { summary } = generateSystem({ seed: '42', epochJd: SANDBOX_EPOCH_JD });
+    expect(ships[0]!.orbit.parentId).toBe(standInPlanet(w.system, summary));
+    expect(Object.values(w.alarms)).toMatchObject([
+      { trigger: { kind: 'event-type', type: 'impact' }, leadTime: DEFAULT_IMPACT_LEAD },
+    ]);
+    expect(w.derived.trajectories['ship-1']?.segments.length).toBeGreaterThan(0);
+  });
+
+  it('is deterministic, and refuses a bad seed', () => {
+    expect(createScenario(generatedParams('Tavira'))).toEqual(
+      createScenario(generatedParams('Tavira')),
+    );
+    expect(() => createScenario(generatedParams('a/b'))).toThrow(RangeError);
+  });
+
+  it(`over ${SEEDS} seeds, the stand-in has a planet, clears it and stays well inside its SOI`, () => {
+    let rocky = 0;
+    for (let k = 0; k < SEEDS; k++) {
+      const { system, summary } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
+      const id = standInPlanet(system, summary);
+      const planet = getBody(system, id);
+      expect(planet.class, `seed ${k}`).toBe('planet');
+      const facts = summary.planets.find((p) => p.id === id)!;
+      if (facts.kind === 'rocky' && mass(facts.mass) >= STAND_IN_MIN_ROCKY_MASS) rocky++;
+      const orbit = standInOrbit(system, id);
+      expect(orbit.parentId).toBe(id);
+      const r = Math.hypot(orbit.r.x, orbit.r.y, orbit.r.z);
+      const el = elementsFromState(planet.mu, orbit);
+      expect(el.e, `seed ${k}`).toBeLessThan(1e-9);
+      expect(r, `seed ${k}: clears the planet`).toBeGreaterThan(
+        planet.radius + planet.atmosphereHeight + 100,
+      );
+      expect(r / planet.soiRadius!, `seed ${k}: inside the SOI`).toBeLessThanOrEqual(
+        STAND_IN_MAX_SOI_FRACTION,
+      );
+    }
+    // Most systems have a rocky planet to start at.
+    expect(rocky / SEEDS).toBeGreaterThan(0.6);
+  });
+});

@@ -44,6 +44,30 @@ export const SPAWN_PRESETS: readonly { id: SpawnPreset; name: string; designId?:
   { id: 'heavy-tanker', name: 'Heavy Tanker (2200 km, lunar plane)', designId: 'heavy-tanker' },
 ];
 
+/** The bodies a spawn preset is built on: the real Earth and Moon. */
+export function presetBodies(preset: SpawnPreset): BodyId[] {
+  switch (preset) {
+    case 'leo':
+    case 'earth-escape':
+    case 'suborbital':
+      return ['earth'];
+    case 'low-lunar':
+      return ['moon'];
+    default:
+      return ['earth', 'moon'];
+  }
+}
+
+/**
+ * Why a spawn preset can't be used in a system, or null: a generated system has no Earth or
+ * Moon (S13-28 in planning/sprint-13.md).
+ */
+export function presetRefusal(sys: BodySystem, preset: SpawnPreset): string | null {
+  const needs = presetBodies(preset);
+  if (needs.every((id) => sys.bodies[id])) return null;
+  return `Needs ${needs.map((id) => (id === 'earth' ? 'Earth' : 'the Moon')).join(' and ')}`;
+}
+
 /** The Heavy Tanker preset's altitude, km (S11-26): high enough for its tools' long burns. */
 export const HEAVY_TANKER_ALTITUDE = 2200;
 

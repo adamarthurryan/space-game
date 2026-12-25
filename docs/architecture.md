@@ -28,7 +28,7 @@ src/
     economy/ *    Stockpiles, facilities, production, construction, crew, ecosystem & population
   generation/   What builds a starting state
     systems/ *    The procedural system generator: seed and parameters in, a `system/` model out
-    scenarios/    Starting worlds: the sandbox (on the real solar system), the stress scene, ships
+    scenarios/    Starting worlds: the sandbox (on the real solar system), the stress scene, generated systems, ships
   gameplay/     What the player does to the model
     planning/     Maneuver planning tools (impulsive & low-thrust)
     routes/ *     Logistics routes: route scripts, run with the planning tools
@@ -67,7 +67,7 @@ src/
     economy/    stockpile.ts, facility.ts, rates.ts, construction.ts, crew.ts
   generation/
     systems/    the staged generator (planned)
-    scenarios/  scenario.ts, stressScenario.ts, sandboxShips.ts, lunarMission.ts (test support), realSystem.ts,
+    scenarios/  scenario.ts, generatedScenario.ts, stressScenario.ts, sandboxShips.ts, lunarMission.ts (test support), realSystem.ts,
                 data/ (JPL tables, SBDB asteroids)
   gameplay/
     planning/   types.ts, path.ts, context.ts, burn.ts, basic.ts, plane.ts, hohmann.ts, transfer.ts,
@@ -465,7 +465,7 @@ type AlarmEventType =
 - Setting an alarm "on this event" from the timeline or a trajectory marker creates a `plan-item` trigger for a node, and otherwise a once `event-type` trigger for that ship narrowed to the event's body ("next SOI entry into the Moon").
 - An alarm on a deleted or executed node is deleted with it; a ship's alarms go when it is destroyed, and a fleet's when it is deleted.
 - **Fleets** (`sim/fleet.ts`) are sim state too, because alarms resolve fleet scope in `sim/`: `world.fleets` and `Ship.fleetId` (null = Unassigned).
-- The sandbox scenario adds a default alarm: global, impact, 1 h before.
+- The sandbox and generated scenarios add a default alarm: global, impact, 1 h before.
 - **Rendezvous alarms** (S9-8, S10-30): `approach` (the target's next closest approach), `rendezvous` (the start of a rendezvous of one of the ship's target pairs: with its target, or with a ship targeting it; or only with the object in `withRef`) and `dock` (an armed docking) take their occurrences from `upcomingEvents` like the others. Both ships of a pair get the rendezvous, so when either's trajectory or target changes the proximity refresh re-schedules the alarms of both. There is no default rendezvous or dock alarm, and no drop on rendezvous: without an alarm, a rendezvous neither drops the warp nor notifies.
 
 ## Generation pipeline
@@ -481,7 +481,8 @@ type AlarmEventType =
   7. Conversion to the `system/` model, with composition and deposits per body.
 
   Built (sprint 13, `generation/systems/`): stages 1 to 4 and the conversion. `generateSystem({ seed, epochJd })` returns `{ system, summary, history }`: an ordinary `BodySystem` (the star, with `StarInfo`, and its planets, named "Tavira I", "Tavira II"… outward; IDs `gen-star`, `gen-p1`… in order of creation), a summary of the star, disk, migration and each planet's kind, ingredients and temperature, and each body's log. Each stage, the conversion and the names draw from their own stream, and each body from a stream forked from it. The disk's plane is the map's; inner planets are tidally locked when their locking time is shorter than the star's age. Atmosphere heights are placeholders until stage 6.
-- **Composition starts at stage 1** and is carried through. It isn't added at the end.
+
+  Played (sprint 13, S13-26): `ScenarioParams` `{ kind: 'generated', seed, epochJd }` builds the system and one ship, a **stand-in mothership** (`scenarios/generatedScenario.ts`): the Starship design in a circular equatorial orbit 200 km (or 5% of the radius, if more) above the atmosphere of the innermost rocky planet of at least 0.3 Earth masses, else the most massive planet, choosing only planets where that orbit is within a quarter of the sphere of influence (close to a red dwarf, many inner planets have too small a one). Sprint 18 replaces it with the real mothership and its arrival. A save holds the whole system, so a generated world carries on identically after a load; the history isn't saved (S13-7).- **Composition starts at stage 1** and is carried through. It isn't added at the end.
 - **Each body keeps a log of its history,** for survey clues and for debugging the rules. How the rules are written (a data format with conditions, odds and effects) is proposed in [gameplay-ideas.md](gameplay-ideas.md#system-generation).
 - **The arrival** is checked when the scenario is built: the mothership's hyperbolic trajectory is drawn at random and kept only if its Δv covers a capture, with a margin (decision 610). This belongs in `scenarios/`, since `systems/` knows no ships.
 - **No difficulty rating for now** (decision 606). A tool to generate and compare many seeds comes first; the generator can already run without a game (decision 525).
@@ -495,7 +496,7 @@ type AlarmEventType =
 - The renderer reads positions from the world every frame, not through React state. Panels that show changing values use `useSimTime` (10 Hz).
 - **`view`** also holds the **game menu** (`useView.menu`, S10-5), the true pause: while it is open the clock stage skips `advanceWorld` and the app root is `inert`.
 - **Settings** (`store/settings.ts`, S10-22): the units and the inspector's open sections, in localStorage (`space-game.settings`), read defensively (a missing, throwing or corrupt storage falls back to the defaults). They are never part of a save. `render/` reads the units for its labels through `ViewSnapshot.units`.
-- **Saves** (S10-6 to S10-15): a `SaveFile` is `{ version, seed, scenarioParams, world, view }` (`game/save.ts`). `world` is the `World` without `derived`: the full true world, including the bodies. Nothing is regenerated from the seed on load, so changes to the generators don't break saves. `scenarioParams` is what the scenario was made from (`scenarios/scenario.ts`), kept by `useWorld` beside the world. `view` is a **view hint** (active ship, selection, focus, frame, Show ▾, the left tab and the camera pose); on a load any ID that no longer resolves falls back to a default, and the preview, the tool draft, popovers and running jobs are cleared.
+- **Saves** (S10-6 to S10-15): a `SaveFile` is `{ version, seed, scenarioParams, world, view }` (`game/save.ts`). `world` is the `World` without `derived`: the full true world, including the bodies. Nothing is regenerated from the seed on load, so changes to the generators don't break saves. `scenarioParams` is what the scenario was made from (`scenarios/scenario.ts`), kept by `useWorld` beside the world; a generated system's text seed is there, and the file's numeric `seed` is 0 for it. A new game has no hint: it looks at Earth, or in a system with no Earth at the first ship's planet, with that ship active (`store/viewHint.ts`, S13-28). `view` is a **view hint** (active ship, selection, focus, frame, Show ▾, the left tab and the camera pose); on a load any ID that no longer resolves falls back to a default, and the preview, the tool draft, popovers and running jobs are cleared.
   - **The version** (`SAVE_VERSION`) is bumped by hand when the saved shape changes. A schema test walks a kitchen-sink world into a shape description and compares it with `game/save.schema.json`, and also checks the world is plain data. While the game is in development, a save with another version is refused with a message, not migrated, and the current game is untouched.
   - **Encoding:** IndexedDB (`store/saveDb.ts`: object stores `meta` and `files`, so listing never loads a world) keeps the file by structured clone, which keeps −0, ±Infinity and NaN. Export writes JSON with those values tagged, and import revives them, so a round trip is bitwise exact. `fromSave` checks, copies, attaches an empty `derived` and calls `rebuildDerived`.
   - **Identical state** (S10-10): a reloaded world has the same trajectories number by number, the same queue order, upcoming events, approaches and rendezvous, and stays equal over 600 frames at ×10⁷. This needed the queue's tie keys and grid-anchored proximity searches (S10-11: sieve samples and span blocks anchored at each window's start, never at now), so a search's results don't depend on when it ran.

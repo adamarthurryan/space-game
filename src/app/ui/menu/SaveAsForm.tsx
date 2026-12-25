@@ -12,7 +12,9 @@ export function SaveAsForm() {
   const setNaming = useSaves((s) => s.setNaming);
   const [name, setName] = useState(() => {
     const { world, scenario } = useWorld.getState();
-    return defaultSaveName(scenario.params.kind, world.system.epochJd, world.clock.t);
+    const { system } = world;
+    const star = system.bodies[system.rootId]?.name;
+    return defaultSaveName(scenario.params.kind, system.epochJd, world.clock.t, star);
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

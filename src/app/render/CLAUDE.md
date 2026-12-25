@@ -9,4 +9,4 @@ The map, in plain three.js (not React Three Fiber). Imports `store/` and below, 
 - Avoid allocating per frame. `perfStats.ts` times the stages.
 - `debugHandle.ts` is the dev-only `window.__spaceGame` that the smoke tests drive.
 
-Tests: `npx vitest run src/app/render`, and `npm run smoke`. Background: "Units, precision and rendering scale" in docs/architecture.md, and the map sections of docs/interface.md.
+Tests: `npx vitest run src/app/render` (`noEarth.test.ts` runs the stages on a generated system), and `npm run smoke`. Background: "Units, precision and rendering scale" in docs/architecture.md, and the map sections of docs/interface.md.
