@@ -25,6 +25,7 @@ describe('BodyInspector', () => {
       expect(screen.getByRole('heading', { name: h })).toBeTruthy();
     }
     expect(screen.getByText('Mass').nextElementSibling?.textContent).toBe('1.898 × 10²⁷ kg');
+    expect(screen.getByText('Density').nextElementSibling?.textContent).toBe('1.33 g/cm³');
     expect(screen.getByText('Parent').nextElementSibling?.textContent).toBe('Sun');
     expect(screen.getByText('SOI radius').nextElementSibling?.textContent).toMatch(/AU$/);
   });
@@ -34,6 +35,7 @@ describe('BodyInspector', () => {
     select('io');
     expect(screen.getByText("Inclination (Jupiter's equator)")).toBeTruthy();
     expect(screen.getByText('Ω (Laplace plane)')).toBeTruthy();
+    expect(screen.getByText('Direction').nextElementSibling?.textContent).toBe('With the spin');
   });
 
   it('shows an asteroid: its class, minor tag and the SBDB source of its orbit (S8-22)', () => {

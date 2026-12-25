@@ -18,7 +18,10 @@ export interface MapLayers {
   /** Body and ship labels, except the focus, the selection and the hovered object. */
   labels: boolean;
   soiSpheres: boolean;
-  /** Every asteroid's orbit; without it, only the focus's, the selection's and the target's (S8-22). */
+  /**
+   * Every asteroid's and comet's orbit (S14-25); without it, only the focus's, the selection's and
+   * the target's (S8-22). The key is older than the comets.
+   */
   asteroidOrbits: boolean;
 }
 

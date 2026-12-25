@@ -12,37 +12,52 @@ import { useVisible } from '../filters/useVisible';
 import styles from './SystemTree.module.css';
 import { openContextMenuAt } from '../layout/contextItems';
 
-/** The row grouping the Sun's asteroids (S8-22); keyed in `expanded` like a body. */
-export const ASTEROID_GROUP = '@asteroids';
+/**
+ * The rows grouping the star's asteroids (S8-22) and comets (S14-25 in planning/sprint-14.md), in
+ * display order. Their IDs are keyed in `expanded` like a body's.
+ */
+interface TreeGroup {
+  id: string;
+  class: BodyClass;
+  label: string;
+}
+const GROUPS: readonly TreeGroup[] = [
+  { id: '@asteroids', class: 'asteroid', label: 'Asteroids' },
+  { id: '@comets', class: 'comet', label: 'Comets' },
+];
 
-const isGroupedAsteroid = (sys: BodySystem, id: BodyId) => {
+/** The group a row is, if it is one. */
+const groupById = (id: string) => GROUPS.find((g) => g.id === id);
+
+/** The group a body's row is in: only bodies orbiting the root are grouped. */
+const groupOf = (sys: BodySystem, id: BodyId) => {
   const b = sys.bodies[id];
-  return !!b && b.class === 'asteroid' && b.parentId === sys.rootId;
+  return b && b.parentId === sys.rootId ? GROUPS.find((g) => g.class === b.class) : undefined;
 };
 
 /**
- * A row's children that the Filters panel leaves visible. The root's asteroids sit under the
- * Asteroids group row, sorted by semi-major axis (the order of childIds), after its other
- * children.
+ * A row's children that the Filters panel leaves visible. The root's asteroids and comets sit
+ * under their group rows, sorted by semi-major axis (the order of childIds), after its other
+ * children; a group with no body to show has no row.
  */
 function shownChildren(sys: BodySystem, id: BodyId, visible: ReadonlySet<BodyId> | null): BodyId[] {
   const shown = (c: BodyId) => !visible || visible.has(c);
-  if (id === ASTEROID_GROUP) {
-    return getBody(sys, sys.rootId).childIds.filter((c) => isGroupedAsteroid(sys, c) && shown(c));
+  const group = groupById(id);
+  if (group) {
+    return getBody(sys, sys.rootId).childIds.filter((c) => groupOf(sys, c) === group && shown(c));
   }
   const kids = getBody(sys, id).childIds.filter((c) => shown(c));
   if (id !== sys.rootId) return kids;
-  const rest = kids.filter((c) => !isGroupedAsteroid(sys, c));
-  return rest.length < kids.length ? [...rest, ASTEROID_GROUP] : rest;
+  const used = new Set(kids.map((c) => groupOf(sys, c)));
+  return [
+    ...kids.filter((c) => !groupOf(sys, c)),
+    ...GROUPS.filter((g) => used.has(g)).map((g) => g.id),
+  ];
 }
 
 /** The row above a row in the tree. */
 const parentRow = (sys: BodySystem, id: BodyId): BodyId | null =>
-  id === ASTEROID_GROUP
-    ? sys.rootId
-    : isGroupedAsteroid(sys, id)
-      ? ASTEROID_GROUP
-      : getBody(sys, id).parentId;
+  groupById(id) ? sys.rootId : (groupOf(sys, id)?.id ?? getBody(sys, id).parentId);
 
 const GLYPH: Record<BodyClass, string> = {
   star: '☉',
@@ -103,7 +118,8 @@ export function SystemTree() {
   useEffect(() => {
     if (selectedId && system.bodies[selectedId]) {
       expand(ancestors(system, selectedId));
-      if (isGroupedAsteroid(system, selectedId)) expand([ASTEROID_GROUP]);
+      const group = groupOf(system, selectedId);
+      if (group) expand([group.id]);
     }
   }, [selectedId, system, expand]);
   useEffect(() => {
@@ -112,7 +128,7 @@ export function SystemTree() {
 
   const moveTo = (id: BodyId) => {
     setActive(id);
-    if (id !== ASTEROID_GROUP) select({ kind: 'body', id });
+    if (!groupById(id)) select({ kind: 'body', id });
     items.current.get(id)?.focus();
   };
 
@@ -137,7 +153,7 @@ export function SystemTree() {
         else if (parent !== null) moveTo(parent);
         break;
       case 'Enter':
-        if (current === ASTEROID_GROUP) toggleExpanded(current);
+        if (groupById(current)) toggleExpanded(current);
         else focusOn({ kind: 'body', id: current });
         break;
       default:
@@ -155,18 +171,19 @@ export function SystemTree() {
       if (el) items.current.set(id, el);
       else items.current.delete(id);
     };
-    if (id === ASTEROID_GROUP) {
+    const group = groupById(id);
+    if (group) {
       return (
         <li
           key={id}
           ref={ref}
           role="treeitem"
-          aria-label={`Asteroids (${children.length})`}
+          aria-label={`${group.label} (${children.length})`}
           aria-level={level}
           aria-expanded={isExpanded}
           tabIndex={id === current ? 0 : -1}
           className={styles['item']}
-          data-group="asteroids"
+          data-group={group.label.toLowerCase()}
         >
           <div
             className={styles['row']}
@@ -179,9 +196,9 @@ export function SystemTree() {
               {isExpanded ? '▾' : '▸'}
             </span>
             <span className={styles['glyph']} aria-hidden="true">
-              {GLYPH.asteroid}
+              {GLYPH[group.class]}
             </span>
-            <span className={styles['name']}>Asteroids</span>
+            <span className={styles['name']}>{group.label}</span>
             <span className={styles['minor']}>{children.length}</span>
           </div>
           {isExpanded && (

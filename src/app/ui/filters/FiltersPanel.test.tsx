@@ -24,10 +24,16 @@ describe('FiltersPanel (S6-26, S6-28)', () => {
     render(<LeftSidebar />);
     await open(user);
     await user.click(screen.getByLabelText('SOI spheres'));
+    // The comets' orbits share the asteroids' layer, under its old key (S14-25).
+    await user.click(screen.getByLabelText('Asteroid and comet orbits'));
     await user.click(screen.getByLabelText('Moons'));
     await user.selectOptions(screen.getByLabelText('Trajectories'), 'Active ship');
     const f = useView.getState().filters;
-    expect(f.layers).toMatchObject({ soiSpheres: true, trajectories: 'active' });
+    expect(f.layers).toMatchObject({
+      soiSpheres: true,
+      asteroidOrbits: true,
+      trajectories: 'active',
+    });
     expect(f.hidden).toEqual({ moon: true });
     await user.click(screen.getByRole('button', { name: 'Reset' }));
     expect(useView.getState().filters).toEqual(DEFAULT_FILTERS);

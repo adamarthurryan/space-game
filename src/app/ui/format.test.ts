@@ -13,6 +13,7 @@ import {
   formatDistance,
   formatDuration,
   formatDv,
+  formatDensity,
   formatMass,
   formatScientific,
   formatSpeed,
@@ -112,6 +113,11 @@ describe('formatAngle and formatMass', () => {
     expect(formatMass(1.0659e16)).toBe('1.066 × 10¹⁶ kg');
     expect(formatMass(9.9996e19)).toBe('1.000 × 10²⁰ kg');
     expect(formatScientific(2.5e-3, 'm')).toBe('2.500 × 10⁻³ m');
+  });
+
+  it('formats a density in g/cm³ with two decimals (S14-27)', () => {
+    expect(formatDensity(5513.4)).toBe('5.51 g/cm³');
+    expect(formatDensity(760)).toBe('0.76 g/cm³');
   });
 });
 

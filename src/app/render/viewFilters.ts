@@ -15,12 +15,12 @@ export const nodesDrawn = (view: ViewSnapshot, id: ShipId): boolean =>
   view.layers.nodes || view.activeShipId === id;
 
 /**
- * Whether a body's orbit line may be drawn (S8-22): always, except an asteroid's, which is drawn
- * only for the focus, the selection, the hovered body, the active ship's target, or with the
- * Asteroid orbits layer on.
+ * Whether a body's orbit line may be drawn (S8-22): always, except an asteroid's or a comet's
+ * (S14-25 in planning/sprint-14.md), which is drawn only for the focus, the selection, the hovered
+ * body, the active ship's target, or with the Asteroid and comet orbits layer on.
  */
 export function orbitOnDemand(cls: BodyClass, id: BodyId, view: OrbitView): boolean {
-  if (cls !== 'asteroid' || view.layers.asteroidOrbits) return true;
+  if ((cls !== 'asteroid' && cls !== 'comet') || view.layers.asteroidOrbits) return true;
   return (
     isBody(view.focus, id) ||
     isBody(view.selected, id) ||

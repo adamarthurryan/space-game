@@ -17,7 +17,7 @@ const LAYERS: { key: Exclude<keyof MapLayers, 'trajectories'>; label: string }[]
   { key: 'nodes', label: 'Nodes' },
   { key: 'labels', label: 'Labels' },
   { key: 'soiSpheres', label: 'SOI spheres' },
-  { key: 'asteroidOrbits', label: 'Asteroid orbits' },
+  { key: 'asteroidOrbits', label: 'Asteroid and comet orbits' },
 ];
 
 const TRAJECTORIES: { id: TrajectoryFilter; label: string }[] = [

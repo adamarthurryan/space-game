@@ -2,7 +2,7 @@
 
 The model of the solar system, and what the system generator produces. Imports only `math/` and `orbital/` (and may import `content/`). It must be usable without a world: no ships, clock or events.
 
-- `body.ts`: `buildBodySystem(epochJd, inputs)` derives and validates a `BodySystem`; `getBody`; positions (`bodyLocalState`, `bodyWorldState`, `bodyStateIn`, `bodyWorldPositionsInto`); `changeFrame`.
+- `body.ts`: `buildBodySystem(epochJd, inputs)` derives and validates a `BodySystem`; `getBody`; positions (`bodyLocalState`, `bodyWorldState`, `bodyStateIn`, `bodyWorldPositionsInto`); `changeFrame`; `bodyMass` and `bodyDensity`.
 - `Body.star` (`StarInfo`: type, luminosity, temperature) is set on stars only, the real Sun included (S13-8); validation checks it.
 - `BodyClass` includes `'comet'` (S14-5), which only generated systems use. The classes don't change the physics: a body is major or minor by its mass.
 - Read-only during play. Never store discovery, extraction or other changing state here.

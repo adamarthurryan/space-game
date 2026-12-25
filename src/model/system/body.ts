@@ -237,6 +237,11 @@ export function bodyMass(b: Body): number {
   return b.mu / G;
 }
 
+/** Mean density, kg/m³ (kg per km³, times 1e-9). */
+export function bodyDensity(b: Body): number {
+  return (bodyMass(b) / ((4 / 3) * Math.PI * b.radius ** 3)) * 1e-9;
+}
+
 /** Infinity for the root, 0 for a minor body. */
 export function soiRadiusOf(b: Body): number {
   if (b.parentId === null) return Infinity;

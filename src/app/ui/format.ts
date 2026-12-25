@@ -200,3 +200,8 @@ export function formatScientific(x: number, unit: string): string {
 export function formatMass(kg: number): string {
   return formatScientific(kg, 'kg');
 }
+
+/** A mean density, from kg/m³ (S14-27 in planning/sprint-14.md): `5.51 g/cm³`, always two decimals. */
+export function formatDensity(kgPerM3: number): string {
+  return `${fixed(kgPerM3 / 1000, 2)} g/cm³`;
+}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { G } from '../../foundation/math/units';
 import { ASTEROIDS } from '../../generation/scenarios/data/asteroids';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
@@ -13,6 +14,7 @@ import {
   genericTexture,
   MARKER_PX,
   planetTint,
+  smallBodyTint,
   RINGS_BY_ID,
   starColor,
   starLight,
@@ -189,5 +191,38 @@ describe('stars and generated planets (S13-29)', () => {
     const giant: Body = { ...getBody(sys, 'jupiter'), id: 'gen-p4' };
     const look: PlanetLook = { kind: 'gas-giant', temperature: 120 };
     expect(atmosphereStyle(giant, look)!.color).toBe(bodyStyle(giant, look).surface.tint);
+  });
+});
+
+describe('generated moons and small bodies (S14-26)', () => {
+  const KG_PER_KM3 = 1e12; // of 1 g/cm³
+  /** A body of this class and density, g/cm³, with the generator's kind of ID. */
+  const small = (cls: Body['class'], density: number, id = 'gen-p1-m1'): Body => {
+    const radius = 500;
+    const mu = G * density * KG_PER_KM3 * (4 / 3) * Math.PI * radius ** 3;
+    return { ...getBody(sys, 'rhea'), id, class: cls, radius, mu };
+  };
+  const light = (hex: string) => rgb(hex).reduce((a, b) => a + b, 0) / 3;
+
+  it('looks icy and pale when light, cratered and dark when dense', () => {
+    for (const cls of ['moon', 'dwarf-planet', 'asteroid', 'comet'] as const) {
+      const ice = bodyStyle(small(cls, 1)).surface;
+      const rock = bodyStyle(small(cls, 3.3)).surface;
+      expect(ice.generic).toBe('icy');
+      expect(rock.generic).toBe('cratered');
+      expect(light(ice.tint)).toBeGreaterThan(200);
+      expect(light(rock.tint)).toBeLessThan(130);
+      expect(light(bodyStyle(small(cls, 1.8)).surface.tint)).toBeGreaterThan(light(rock.tint));
+      expect(ice.texture).toBeUndefined();
+    }
+    // Neighbours differ a little.
+    expect(smallBodyTint(3300, 'gen-a1')).not.toBe(smallBodyTint(3300, 'gen-a2'));
+  });
+
+  it('leaves the real moons and asteroids as they were', () => {
+    expect(bodyStyle(getBody(sys, 'vesta')).surface.tint).toBe('#8f8a80');
+    expect(bodyStyle(getBody(sys, 'enceladus')).surface.tint).toBe('#a8a39c');
+    expect(bodyStyle(getBody(sys, 'ceres')).surface.tint).toBe('#bba996');
+    expect(bodyStyle(getBody(sys, 'titan')).surface.tint).toBe('#d9a65a');
   });
 });

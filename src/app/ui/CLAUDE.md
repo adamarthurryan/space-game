@@ -10,7 +10,8 @@ The React panels around the map. The top layer.
 - Display units: format with `useFormat()`, parse with `parse.ts`. Internal units never reach the screen.
 - Colours and spacing come from the tokens in `theme.css` (`theme.test.ts` checks every CSS file). Shortcuts are listed in `keymap.ts`.
 - Component tests start with `// @vitest-environment jsdom`.
-- The body inspector shows a star's type, luminosity, temperature and mass (S13-30), from `panels/bodyDetails.ts`.
+- The body inspector shows a star's type, luminosity, temperature and mass (S13-30), and every body's density (S14-27), from `panels/bodyDetails.ts`.
+- `panels/SystemTree.tsx` puts the star's asteroids and comets under group rows (`GROUPS`, collapsed; S8-22, S14-25). A new grouped class is one entry there.
 - A world may have no Earth (generated systems, sprint 13): `layout/noEarth.test.tsx` checks the shell, lists and spawn form in one.
 
 Tests: `npx vitest run src/app/ui`, and `npm run smoke`. The design is docs/interface.md: read the section for your panel.

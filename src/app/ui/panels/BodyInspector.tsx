@@ -2,7 +2,13 @@ import { ASTEROIDS } from '../../../generation/scenarios/data/asteroids';
 import { getBody, type BodyClass, type StarInfo } from '../../../model/system/body';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
-import { formatAngle, formatDuration, formatMass, formatScientific } from '../format';
+import {
+  formatAngle,
+  formatDensity,
+  formatDuration,
+  formatMass,
+  formatScientific,
+} from '../format';
 import { useFormat } from '../useFormat';
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
@@ -56,6 +62,8 @@ export function BodyInspector() {
     ['Mass', formatMass(p.mass)],
     ['GM', formatScientific(p.mu, 'km³/s²')],
     ['Radius', f.distance(p.radius)],
+    // With the inclinations, it tells the kinds of moon apart (S14-27 in planning/sprint-14.md).
+    ['Density', formatDensity(p.density)],
     ['Surface gravity', `${(p.surfaceGravity * 1000).toFixed(2)} m/s²`],
     ['Escape speed', f.speed(p.escapeSpeed)],
   ];
@@ -77,6 +85,9 @@ export function BodyInspector() {
         `Inclination (${getBody(system, o.parentId).name}'s equator)`,
         formatAngle(o.inclinationParentEquator),
       ]);
+    }
+    if (o.withSpin !== undefined) {
+      orbit.push(['Direction', o.withSpin ? 'With the spin' : 'Against the spin']);
     }
     orbit.push(
       [`Ω (${plane})`, formatAngle(o.lan)],

@@ -58,7 +58,8 @@ export class OrbitLayer implements MapLayer {
     const id = e.bodyId;
     const highlighted =
       isBody(view.focus, id) || isBody(view.selected, id) || isBody(view.hovered, id);
-    // The Filters panel: the Orbits layer, and hidden bodies (S6-26, S6-28); asteroids' on demand.
+    // The Filters panel: the Orbits layer, and hidden bodies (S6-26, S6-28); asteroids' and comets'
+    // on demand (S8-22, S14-25).
     const shown =
       view.layers.orbits &&
       !frame.bodyHidden[frame.indexOf[id] ?? -1] &&

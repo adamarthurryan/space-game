@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createScenario, generatedParams } from '../../../generation/scenarios/scenario';
+import type { BodyClass } from '../../../model/system/body';
 import { useView } from '../../store/useView';
+import { useWorld } from '../../store/useWorld';
 import { SystemTree } from './SystemTree';
+import { resetStores } from './testStores';
 
 const initialView = useView.getState();
 beforeEach(() => useView.setState(initialView, true));
@@ -140,5 +144,76 @@ describe('SystemTree', () => {
     const rows = screen.getAllByRole('treeitem').map((el) => el.getAttribute('aria-label'));
     expect(rows).toContain('Patroclus');
     expect(rows.length).toBeLessThan(5);
+  });
+});
+
+describe('SystemTree in a generated system (S14-25)', () => {
+  const PARAMS = generatedParams('Tavira1');
+  beforeEach(() => {
+    resetStores();
+    useWorld.getState().replaceWorld(createScenario(PARAMS), { seed: 0, params: PARAMS }, null);
+  });
+  afterEach(resetStores);
+
+  /** The star's children of a class, by distance. */
+  const ofClass = (cls: BodyClass) => {
+    const { bodies, rootId } = useWorld.getState().world.system;
+    return bodies[rootId]!.childIds.map((id) => bodies[id]!).filter((b) => b.class === cls);
+  };
+  const star = () => useWorld.getState().world.system.bodies['gen-star']!.name;
+
+  it('groups the comets beside the asteroids, both collapsed, after the planets', () => {
+    render(<SystemTree />);
+    const comets = ofClass('comet').length;
+    const asteroids = ofClass('asteroid').length;
+    expect(Math.min(comets, asteroids)).toBeGreaterThan(1);
+    const names = childNames(star());
+    expect(names.slice(-2)).toEqual([`Asteroids (${asteroids})`, `Comets (${comets})`]);
+    expect(names).toHaveLength(2 + ofClass('planet').length + ofClass('dwarf-planet').length);
+    expect(item(`Comets (${comets})`).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('moves through the Comets group with the keyboard, selecting comets but not the group', async () => {
+    const user = userEvent.setup();
+    render(<SystemTree />);
+    const comets = ofClass('comet');
+    const group = `Comets (${comets.length})`;
+    item(star()).focus();
+    await user.click(within(item(group)).getByText('Comets'));
+    expect(item(group).getAttribute('aria-expanded')).toBe('true');
+    expect(childNames(group)).toEqual(comets.map((b) => b.name));
+    item(group).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(useView.getState().selected?.id).toBe(comets[0]!.id);
+    await user.keyboard('{ArrowLeft}');
+    expect(document.activeElement).toBe(item(group));
+    expect(useView.getState().selected?.id).toBe(comets[0]!.id);
+    await user.keyboard('{Enter}');
+    expect(item(group).getAttribute('aria-expanded')).toBe('false');
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(item(`Asteroids (${ofClass('asteroid').length})`));
+  });
+
+  it('reveals a comet selected from the map, and only its group', async () => {
+    render(<SystemTree />);
+    const comet = ofClass('comet').at(-1)!;
+    act(() => useView.getState().select({ kind: 'body', id: comet.id }));
+    expect(item(comet.name).getAttribute('aria-selected')).toBe('true');
+    expect(item(`Asteroids (${ofClass('asteroid').length})`).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
+  it('search finds comets, and the Comets filter removes the group', () => {
+    useView.getState().setSearch('C-1');
+    const { unmount } = render(<SystemTree />);
+    expect(item(`${star()} C-1`)).toBeTruthy();
+    expect(document.querySelector('[data-group="asteroids"]')).toBeNull();
+    unmount();
+    useView.getState().setSearch('');
+    useView.getState().setCategory('comet', false);
+    render(<SystemTree />);
+    expect(document.querySelector('[data-group="comets"]')).toBeNull();
+    expect(document.querySelector('[data-group="asteroids"]')).toBeTruthy();
   });
 });

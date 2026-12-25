@@ -12,6 +12,7 @@ import {
 } from '../../../foundation/orbital/propagate';
 import { GM_SUN } from '../../../generation/systems/physical';
 import {
+  bodyDensity,
   bodyPole,
   getBody,
   type BodyId,
@@ -24,6 +25,8 @@ export interface BodyDetails {
     mass: number;
     mu: number;
     radius: number;
+    /** kg/m³ (S14-27 in planning/sprint-14.md). */
+    density: number;
     /** km/s². */
     surfaceGravity: number;
     /** km/s. */
@@ -40,6 +43,12 @@ export interface BodyDetails {
     inclinationEcliptic: number;
     /** Absent when the parent has no rotation data. */
     inclinationParentEquator?: number;
+    /**
+     * Moons only: whether it goes round the way its planet spins (S14-27). The inclination alone
+     * can't say: it is measured from the northern pole, so round a planet that spins backward a
+     * moon going with the spin reads near 180°.
+     */
+    withSpin?: boolean;
     /** Ω and ω, measured in the reference plane. */
     lan: number;
     argp: number;
@@ -75,6 +84,7 @@ export function bodyDetails(sys: BodySystem, id: BodyId, t: number): BodyDetails
     mass: b.mu / G,
     mu: b.mu,
     radius: b.radius,
+    density: bodyDensity(b),
     surfaceGravity: b.mu / (b.radius * b.radius),
     escapeSpeed: Math.sqrt((2 * b.mu) / b.radius),
   };
@@ -114,6 +124,8 @@ export function bodyDetails(sys: BodySystem, id: BodyId, t: number): BodyDetails
       speed: norm(s.v),
     };
     if (parentPole) details.orbit.inclinationParentEquator = angleBetween(normal, parentPole);
+    const parentSpin = b.class === 'moon' ? spinAxis(sys, b.parentId) : undefined;
+    if (parentSpin) details.orbit.withSpin = angleBetween(normal, parentSpin) < Math.PI / 2;
   }
   return details;
 }

@@ -29,6 +29,10 @@ describe('bodyDetails', () => {
     expect(d.physical.surfaceGravity * 1000).toBeCloseTo(9.8, 1);
     expect(Math.abs(d.physical.surfaceGravity * 1000 - 9.8)).toBeLessThan(0.05);
     expect(Math.abs(d.physical.escapeSpeed - 11.19)).toBeLessThan(0.02);
+    // S14-27: 5.51 g/cm³; the Moon's 3.34, and Saturn's under water's.
+    expect(d.physical.density / 1000).toBeCloseTo(5.51, 2);
+    expect(bodyDetails(sys, 'moon', 0).physical.density / 1000).toBeCloseTo(3.34, 1);
+    expect(bodyDetails(sys, 'saturn', 0).physical.density).toBeLessThan(1000);
     // 23 h 56 min.
     expect(Math.floor(d.physical.siderealDay! / 60)).toBe(23 * 60 + 56);
     expect(Math.abs(d.physical.axialTilt! / DEG - 23.44)).toBeLessThan(0.1);
@@ -53,6 +57,16 @@ describe('bodyDetails', () => {
     const o = bodyDetails(sys, 'io', 0).orbit!;
     expect(o.referencePlane).toBe('laplace');
     expect(o.inclinationParentEquator! / DEG).toBeLessThan(0.1);
+  });
+
+  it('says whether a moon goes with its planet’s spin (S14-27)', () => {
+    const withSpin = (id: string) => bodyDetails(sys, id, 0).orbit!.withSpin;
+    expect(withSpin('io')).toBe(true);
+    expect(withSpin('triton')).toBe(false);
+    // Uranus spins backward about its northern pole, and its moons go round with it.
+    expect(sys.bodies['uranus']!.rotation!.wRate).toBeLessThan(0);
+    expect(withSpin('titania')).toBe(true);
+    expect(withSpin('earth')).toBeUndefined();
   });
 
   it('Venus and Uranus spin retrograde or sideways', () => {

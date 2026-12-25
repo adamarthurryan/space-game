@@ -164,7 +164,7 @@ Distances use the planet's radius R, its sphere of influence, and its Hill radiu
 | --- | --- |
 | S14-25 | Comets behave like asteroids everywhere: a Comets group in the System tab, a Comets filter, orbit lines on demand (the existing layer becomes "Asteroid and comet orbits"), and the lowest label priority. No tails. |
 | S14-26 | Generated moons and small bodies take their generic look from density, as `genericLook` does now, with a paler tint for ice and a darker one for rock. Nothing needs the generator run again. |
-| S14-27 | The body inspector gains a **Density** row. With the inclination to the parent's equator, already shown, it lets a person tell the three kinds of moon apart. The origin itself appears only in the browser. |
+| S14-27 | The body inspector gains a **Density** row. With the inclination to the parent's equator, already shown, it lets a person tell the three kinds of moon apart. Moons also get a **Direction** row (with or against the planet's spin), because the angle alone misleads round a planet that spins backward. The origin itself appears only in the browser. |
 
 ### The browser
 
