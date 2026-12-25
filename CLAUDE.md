@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. The next step is to plan milestone 2 (Discovery; see `planning/milestones.md`), starting from the priorities there and "Needed for milestone 2" in `docs/gameplay-ideas.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. The next step is the detailed plan for sprint 13; open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
 
 # Scripts
 
@@ -39,6 +39,7 @@ The concept and architecture of the game are documented in the `docs` folder:
 Development planning is in the `planning` folder:
 
 - `milestones.md` — the high-level development milestones
+- `milestone-2-sprints.md` — the current milestone's sprint list
 - `notes/` — assessments and studies written for planning
 - `archive/` — milestone 1's sprint plans, sprint list, build log and decisions. **Don't read it for new work**; open it only to look up a decision the code cites
 - new sprint plans go in `planning/` itself, and are archived when their milestone closes

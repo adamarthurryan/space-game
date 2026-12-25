@@ -10,7 +10,7 @@ The 3D map of the real solar system on rails, finite-burn maneuver nodes on patc
 
 ## 2. Discovery: generated systems and exploration
 
-**Next.** Not yet broken into sprints. The aim is to go deep on two things: systems worth exploring, and the exploring. The player's goal is to **find and prove deposits** with a limited stock of probes and Δv (decision 600). There is no extraction, landing or building yet.
+**Next.** Broken into sprints 13 to 23 in [milestone-2-sprints.md](milestone-2-sprints.md). The aim is to go deep on two things: systems worth exploring, and the exploring. The player's goal is to **find and prove deposits** with a limited stock of probes and Δv (decision 600). There is no extraction or landing yet, and ships are built only from the mothership's fixed starting resources (decision 621).
 
 In order of priority:
 
@@ -18,7 +18,7 @@ In order of priority:
 2. **A way to look at many systems:** generate seeds and compare them, to learn what kinds of system come out and what they mean for play. This takes the place of a difficulty rating for now (decision 606).
 3. **The true/known world split:** what is known on arrival, detection of small bodies, orbit determination, and composition by vantage point.
 4. **The arrival:** the generation ship as a flyable ship with little Δv, entering on a fast hyperbolic trajectory that the player must turn into an orbit (decision 607).
-5. **Probes and surveys:** instruments, flybys and orbital surveys, the Survey screen, and the score at the end.
+5. **Probes and surveys:** instruments, flybys and orbital surveys, the Survey screen, and a final report, filed when the player chooses, that is scored (decision 623).
 6. **Basic ship design:** probes and survey ships from modules, limited by mass, power and heat. Structural mass replaces the backbone (decision 605).
 
 Settle first the questions under "Needed for milestone 2" in [gameplay-ideas.md](../docs/gameplay-ideas.md#needed-for-milestone-2).

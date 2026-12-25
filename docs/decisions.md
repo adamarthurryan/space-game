@@ -2,7 +2,7 @@
 
 This is the single place for unresolved questions and settled decisions, for all the design docs. Answer open questions inline. When one is settled, move it to the decision log and update the doc it affects.
 
-- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 621.
+- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 625.
 - **Gameplay ideas and questions** are in [gameplay-ideas.md](gameplay-ideas.md), and are not repeated here. When one is answered, log it here, update [features.md](features.md), and delete it there.
 
 ## Open questions
@@ -104,7 +104,7 @@ This is the single place for unresolved questions and settled decisions, for all
 | 525 | Generation | The system generator | `generation/systems/` may import only `foundation/` and `model/system/`, so systems can be generated and rated without a game. Its evolving bodies are private types, converted to the `system/` model by its last step. |
 | 526 | Generation | The real solar system | The user's choice: a placeholder for play testing. It stays scenario data in `scenarios/`, and the architecture doesn't accommodate it further. |
 | 527 | Tooling | Agent notes | Each group and layer folder has a short `CLAUDE.md`: purpose, entry points, rules, tests, and what not to read. They are loaded only when an agent works in that folder, so each stays short and doesn't list every file. |
-| 579 | Milestones | Ship construction and stations (open question 3) | Basic ship design and construction is introduced in milestone 2; stations and habitats in milestone 4. |
+| 579 | Milestones | Ship construction and stations (open question 3) | Basic ship design and construction is introduced in milestone 2; stations and habitats in milestone 4. Construction in milestone 2 is as 621 describes. |
 | 580 | Propulsion | Solar electric and fusion (open question 2) | Both can be added to the engine types; fusion only as realistic low thrust (decision 8). |
 | 581 | Design | What sets the trade-offs | Realistic physics and science. When a rule or a number is unclear, fall back on how the real system would behave. |
 | 582 | Gameplay | The core loop | Explore, reach and extract resources, build new capabilities, then explore further. One session takes place within one solar system. |
@@ -146,3 +146,7 @@ This is the single place for unresolved questions and settled decisions, for all
 | 618 | Economy | Ore grades | Two, lean and rich, with a hidden exact number behind each. |
 | 619 | Generation | Living worlds | The generator can create them, from milestone 2. Life changes the air and leaves deposits: oxygen, and through it rich uranium, and phosphate. It is never the only route to a material. How common they are, and where, is in 620. |
 | 620 | Generation | How life appears | Surface life is rare, about 1 system in 20, reached by tuning the odds and never by forcing it. Life can also exist in oceans under ice, hidden until a survey such as sampling a geyser reveals it. Milestone 2 only generates and detects life; what it means for settling and mining waits for landing and settlement. |
+| 621 | Economy | Building in milestone 2 | The mothership arrives with a fixed amount of resources, which can be spent on building probes and ships. Nothing adds to it until extraction arrives in milestone 3. Refines 600, which left building to milestone 3. |
+| 622 | Gameplay | After a lost ship | The next run is a new system only. The lost system isn't offered again. |
+| 623 | Survey | Ending the survey | The player decides when, by filing a final report that names the deposits they believe in. The score weighs correct claims, wrong claims and what was missed. No deadline. |
+| 624 | Planning | Sprint numbers | Milestone 2's sprints continue from 13, so that `S<sprint>-<n>` citations in the code stay unique. |

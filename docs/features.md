@@ -23,15 +23,15 @@ _Built, except the core loop._
 
 _Milestone 2: arrival and flight. Milestones 3 and 4: ecology and population._
 
-- **Arrival:** the generation ship (the mothership) enters the system on a **hyperbolic trajectory**, chosen at random from the seed, and it is coming in fast. It is a flyable ship like any other, with a smallish remaining Δv. The player must slow it down to capture. **Every arrival can be captured:** the generator only gives trajectories the ship has the Δv to capture from, with a margin. It can still be flown badly, and a ship that leaves the system ends the run.
+- **Arrival:** the generation ship (the mothership) enters the system on a **hyperbolic trajectory**, chosen at random from the seed, and it is coming in fast. It is a flyable ship like any other, with a smallish remaining Δv. The player must slow it down to capture. **Every arrival can be captured:** the generator only gives trajectories the ship has the Δv to capture from, with a margin. It can still be flown badly, and a ship that leaves the system ends the run. The next run is a new system: the lost one isn't offered again.
 - **Probes can be launched at any time,** including during the approach. They inherit the ship's speed, which allows quick flybys but makes capture costly for them.
 - **Parking orbit:** where it ends up follows from how the player flies the arrival, so the parking orbit is a strategic choice: it decides which resources are cheap to reach. **[Open]** How wide the Δv margin is.
-- **Base:** in orbit it is the hub, with large but finite reserves and a limited stock of probes. It can move again, but that is expensive.
+- **Base:** in orbit it is the hub. It arrives with a **fixed stock of resources**, which can be spent on building probes and ships. Until extraction (milestone 3) nothing adds to it. It can move again, but that is expensive.
 - **Ecology:** its closed-loop ecosystem degrades through slow material loss, during the voyage and after arrival, which puts the player under time pressure. It is restored by supplying raw materials, not managed in detail. **[Open]** The model.
 
 ## Ships and ship design
 
-_Built: ships from preset designs. Milestone 2: basic design, without resource costs. Milestone 3: building costs resources._
+_Built: ships from preset designs. Milestone 2: basic design, built from the mothership's starting resources. Milestone 3: resources can be extracted, too._
 
 - **Free-form modular design.** A ship design is a selection of modules and their settings. There are no hull classes, and no 3D arrangement or connection of the modules. Designs can be saved and cloned, and shipyards build from them.
 - **Physics is the only limit.** There are no caps on mass or volume. Every part adds mass, and mass costs Δv; power use makes heat, which needs radiators, which add more mass. **Structural mass** is worked out from the ship's size and thrust, not chosen as a part, so a large or hard-accelerating ship pays for its own strength. A ship that does everything is possible, but large, slow and expensive.
@@ -114,7 +114,7 @@ _Built, except cargo transfer (milestone 3) and towing stations (milestone 4)._
 
 _Milestone 2._
 
-- **The goal of milestone 2 is to find and prove deposits:** use a limited stock of probes and Δv to locate the resources the ship needs. The survey ends with a score against what the system really holds.
+- **The goal of milestone 2 is to find and prove deposits:** use a limited stock of probes and Δv to locate the resources the ship needs. The player ends the survey when they choose, by filing a **final report** that names the deposits they believe in. The score weighs correct claims, wrong claims and what was missed.
 - **What can be known, and from where, follows real science.** Basic facts about a planet don't need an orbit or a landing, but surface detail can't be seen from an AU away, and much can only be learned by approaching and orbiting.
 - **Known on arrival:** the star, the planets and the large moons, with rough sizes and orbits, and any atmospheres and surface ice. Small bodies, geology and deposits are hidden.
 - **Small bodies** are undetected until a survey finds them. Optical surveys from the generation ship or from probes sweep regions of sky. Detection depends on the body's size and albedo and its distance from the star and the observer.

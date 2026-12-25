@@ -12,23 +12,25 @@ These block planning or building the next milestone.
 
 - Every arrival can be captured (decision 610), but how wide is the Δv margin? Too narrow is unforgiving; too wide makes the arrival a formality.
 - Does the guarantee count only a burn at the star, or also captures at a giant planet?
-- After a lost ship, is the same system offered again?
+- A lost ship means a new system (decision 622). Should loading a save be able to undo the loss?
 - Can the player use a giant planet to help the capture, by a close burn or a gravity assist? Patched conics allow both. Aerobraking would need atmospheric flight.
 - The planning tools assume a closed starting orbit in most cases, and refuse burns too long to correct (decision 502). Does the arrival need a capture tool of its own?
 
 **Discovery**
 
-- How is the survey scored: deposits found, their quality, Δv or probes spent, or time? With confidence instead of certainty (decision 609), it could also reward claims that turn out right.
+- The final report is scored on correct claims, wrong claims and what was missed (decision 623). How are they weighed, and do deposit quality, resources spent or time count too?
 - _Idea:_ impactor probes: crash an expendable probe at a chosen spot for one exact sample.
 - What are the rewards of research beyond finding resources?
 
 **Generation**
 
+- Which kinds of star can a system have, and can it have two?
 - How long is each time step? The disk stage lasts only millions of years, while later evolution takes billions, so equal steps won't work.
 - How detailed must the history be to give believable deposits? The values the rules need are listed in [deposit-rules.md](../planning/notes/deposit-rules.md#what-the-generator-must-track).
 
 **Ship design**
 
+- What is in the mothership's starting stock: refined materials, high-tech parts, or both? How much?
 - How is structural mass worked out from size and thrust?
 - Is physics alone enough to stop one design being best at everything?
 - How much engineering detail should the player see?
