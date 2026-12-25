@@ -69,6 +69,8 @@ describe('the rules', () => {
     expect(atmosphereHeightOf('rocky', 0.3, 255)).toBe(0);
     expect(atmosphereHeightOf('rocky', 1, 100)).toBe(0);
     expect(atmosphereHeightOf('icy', 2, 100)).toBe(0);
+    expect(atmosphereHeightOf('icy', 2, 200)).toBe(ROCKY_ATMOSPHERE_KM);
+    expect(atmosphereHeightOf('icy', 0.3, 200)).toBe(0);
   });
 
   it('converts a pole to RA and Dec, which `BodyRotation` reads back', () => {

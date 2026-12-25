@@ -74,7 +74,7 @@ const TIDES = {
 /** Atmosphere heights until sprint 15 (S13-24), km. */
 export const GIANT_ATMOSPHERE_KM = 1000;
 export const ROCKY_ATMOSPHERE_KM = 100;
-/** A rocky planet gets an atmosphere above this mass (M⊕)… */
+/** A rocky or icy planet gets an atmosphere above this mass (M⊕)… */
 export const ROCKY_ATMOSPHERE_MIN_MASS = 0.5;
 /** …if it is at least this warm (equilibrium temperature, K). */
 export const WARM_TEMPERATURE = 150;
@@ -120,7 +120,11 @@ export function atmosphereHeightOf(
   temperature: number,
 ): number {
   if (kind === 'gas-giant' || kind === 'ice-giant') return GIANT_ATMOSPHERE_KM;
-  if (kind === 'rocky' && mass > ROCKY_ATMOSPHERE_MIN_MASS && temperature >= WARM_TEMPERATURE) {
+  if (
+    (kind === 'rocky' || kind === 'icy') &&
+    mass > ROCKY_ATMOSPHERE_MIN_MASS &&
+    temperature >= WARM_TEMPERATURE
+  ) {
     return ROCKY_ATMOSPHERE_KM;
   }
   return 0;
