@@ -28,7 +28,7 @@ import {
   CAPTURED_MAX_SOI,
   DISK_MOON_REACH,
   DISK_MOON_START,
-  EMPTY_BAND,
+  INNER_REGION,
   FORWARD_HILL,
   giantHasRoom,
   IMPACT_MOON_RADII,
@@ -48,7 +48,13 @@ import {
   SMALL_BODY_MAX,
   SMALL_BODY_MIN,
 } from './smallBodies';
-import { EARTH_MASSES_PER_SUN, spacingViolations } from './spacing';
+import {
+  EARTH_MASSES_PER_SUN,
+  MIN_ORBIT_GAP_HILL,
+  mutualHillRadius,
+  spacingViolations,
+} from './spacing';
+import { FEW_PLANETS, MAX_E } from './migration';
 import { aggregateRows, rowOf, type SystemStatistics } from './stats';
 import { isLocked } from './tides';
 import type { GeneratedSystem, HistoryEntry, MoonOrigin, WorkingSystem } from './types';
@@ -196,13 +202,60 @@ describe('a thousand seeds', () => {
         // Not an assertion each: there are about a million numbers.
         if (!Number.isFinite(x)) expect.fail(`${ws.seed} ${path}`);
       }
-      for (const b of ws.bodies) expect(b.e).toBeLessThan(0.3);
+      for (const b of ws.bodies) expect(b.e).toBeLessThanOrEqual(MAX_E);
       // Removed bodies keep their history, ending with how they left.
       for (const b of ws.removed) {
         expect(['ejected', 'collided']).toContain(events(ws, b.id).at(-1));
       }
       expect(g.summary.counts.removed).toBe(ws.removed.length);
     }
+  });
+
+  it('neighbours’ whole orbits stay 8 mutual Hill radii apart, e is spread, and i too (step 7b)', () => {
+    const es: number[] = [];
+    const few: number[] = [];
+    const is: number[] = [];
+    for (const { ws } of runs) {
+      const sorted = [...ws.bodies].sort((p, q) => p.a - q.a);
+      for (let k = 1; k < sorted.length; k++) {
+        const p = sorted[k - 1]!;
+        const q = sorted[k]!;
+        const hill = mutualHillRadius(p.a, totalOf(p.mass), q.a, totalOf(q.mass), ws.star!.mass);
+        const gap = q.a * (1 - q.e) - p.a * (1 + p.e);
+        if (gap < MIN_ORBIT_GAP_HILL * hill * (1 - 1e-9)) expect.fail(`${ws.seed} ${q.id}`);
+      }
+      for (const b of ws.bodies) {
+        es.push(b.e);
+        is.push(b.i / DEG);
+        if (ws.migration === 'none' && ws.bodies.length <= FEW_PLANETS) few.push(b.e);
+      }
+    }
+    const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)]!;
+    // Rayleigh medians are 1.18 times the scale, less what damping takes.
+    expect(median(es)).toBeGreaterThan(0.03);
+    expect(median(es)).toBeLessThan(0.07);
+    expect(few.length).toBeGreaterThan(0);
+    expect(median(few)).toBeGreaterThan(median(es));
+    expect(median(is)).toBeGreaterThan(1.8);
+    expect(median(is)).toBeLessThan(3);
+    expect(is.filter((i) => i > 6).length / is.length).toBeGreaterThan(0.01);
+  });
+
+  it('the star spins a few degrees off the disk’s pole, widely after a hot giant (step 7b)', () => {
+    const quiet: number[] = [];
+    const hot: number[] = [];
+    for (const { g } of runs) {
+      const star = g.system.bodies[g.system.rootId]!;
+      const spin = scale(bodyPole(star)!, Math.sign(star.rotation!.wRate));
+      const tilt = angleBetween(spin, { x: 0, y: 0, z: 1 }) / DEG;
+      (g.summary.migration === 'hot-giant' ? hot : quiet).push(tilt);
+    }
+    const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)]!;
+    expect(median(quiet)).toBeGreaterThan(4);
+    expect(median(quiet)).toBeLessThan(8);
+    expect(Math.max(...quiet)).toBeLessThan(30);
+    expect(hot.length).toBeGreaterThan(0);
+    expect(median(hot)).toBeGreaterThan(20);
   });
 
   it('stage 5 never changes a planet’s mass or orbit, to the last bit (S14-2)', () => {
@@ -397,8 +450,8 @@ describe('a thousand seeds', () => {
             expect(own, what).toBeGreaterThan(smallRadiusKm(m.mass));
           }
           if (giant) {
-            const clear = far <= EMPTY_BAND[0] * soi * (1 + 1e-9);
-            expect(clear || near >= EMPTY_BAND[1] * soi * (1 - 1e-9), what).toBe(true);
+            const clear = far <= INNER_REGION * soi * (1 + 1e-9);
+            expect(clear || near >= INNER_REGION * soi * (1 - 1e-9), what).toBe(true);
           }
           if (m.origin === 'disk')
             within(m.a, DISK_MOON_START[0] * radius, DISK_MOON_REACH * radius, what);
@@ -410,7 +463,7 @@ describe('a thousand seeds', () => {
             within(m.a, LARGE_CAPTURE_RADII[0] * radius, LARGE_CAPTURE_RADII[1] * radius, what);
           } else {
             within(m.e, ...CAPTURED_E, what);
-            within(near, EMPTY_BAND[1] * soi, CAPTURED_MAX_SOI * soi, what);
+            within(near, INNER_REGION * soi, CAPTURED_MAX_SOI * soi, what);
             within(far, 0, CAPTURED_MAX_SOI * soi, what);
             within(far, 0, (m.i > Math.PI / 2 ? BACKWARD_HILL : FORWARD_HILL) * hill, what);
           }
@@ -467,14 +520,14 @@ describe('a thousand seeds', () => {
     }
   });
 
-  it('round a giant, no converted moon’s orbit enters the band the stand-in uses (S14-13)', () => {
+  it('round a giant, converted moons stay inside 7% of the SOI or outside it (S14-9, S14-11)', () => {
     for (const { ws, g } of runs) {
       for (const { id, kind } of g.summary.planets) {
         if (kind !== 'gas-giant' && kind !== 'ice-giant') continue;
         const { soiRadius, childIds } = g.system.bodies[id]!;
         for (const { a, e } of childIds.map((c) => g.system.bodies[c]!.orbit!)) {
-          const inside = a * (1 + e) <= EMPTY_BAND[0] * soiRadius! * (1 + 1e-9);
-          const outside = a * (1 - e) >= EMPTY_BAND[1] * soiRadius! * (1 - 1e-9);
+          const inside = a * (1 + e) <= INNER_REGION * soiRadius! * (1 + 1e-9);
+          const outside = a * (1 - e) >= INNER_REGION * soiRadius! * (1 - 1e-9);
           if (!inside && !outside) expect.fail(`${ws.seed} ${id}`);
         }
       }
@@ -599,10 +652,11 @@ describe('a thousand seeds', () => {
     expect(migration.none).toBeLessThan(0.7);
     expect(migration['compact-chain']).toBeGreaterThan(0.15);
     expect(migration['compact-chain']).toBeLessThan(0.25);
-    for (const kind of ['hot-giant', 'grand-tack'] as const) {
-      expect(migration[kind]).toBeGreaterThan(0.06);
-      expect(migration[kind]).toBeLessThan(0.14);
-    }
+    // Hot giants in about 3% of systems (step 7b of sprint 15).
+    expect(migration['hot-giant']).toBeGreaterThan(0.015);
+    expect(migration['hot-giant']).toBeLessThan(0.05);
+    expect(migration['grand-tack']).toBeGreaterThan(0.06);
+    expect(migration['grand-tack']).toBeLessThan(0.16);
     // Above the share over all systems, so above the others' too.
     expect(byStarType.M.migration['compact-chain']).toBeGreaterThan(migration['compact-chain']);
     for (const { g } of runs) {

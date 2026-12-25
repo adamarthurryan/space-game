@@ -10,6 +10,8 @@
  *   usually small. Poles are converted to RA and Dec in ICRF, which `BodyRotation` expects; a
  *   spin whose axis points below the map plane takes the opposite pole and a negative rate, as
  *   the IAU does for retrograde rotators.
+ * - **The star** spins every 10 to 40 days about a pole a few degrees from the disk's (Rayleigh 5°),
+ *   widely after a hot giant's migration (step 7b of sprint 15). The disk stays the reference plane.
  * - **Moons** (S14-22, S14-23). A disk moon's orbit has its planet's equator as reference plane,
  *   and goes round with the planet's spin; other moons' orbits are in the map plane. Moons made in
  *   place and large captured ones are locked to their planet, spinning about their orbit's pole.
@@ -69,6 +71,16 @@ import {
 export const DAY_HOURS = [8, 40] as const;
 /** A star's rotation period, days: log-uniform. */
 const STAR_DAY_DAYS = [10, 40] as const;
+/**
+ * The star's pole is tilted from the disk's (the map's) by a Rayleigh draw of this scale (step 7b of
+ * sprint 15; the Sun's is 7°)…
+ */
+export const STAR_TILT_SCALE = 5 * DEG;
+/**
+ * …or of this one after a hot giant's migration, capped at 180°: hot Jupiters' stars are often
+ * misaligned, some retrograde (about 8% of them past 90° at this scale).
+ */
+export const HOT_GIANT_STAR_TILT_SCALE = 40 * DEG;
 /** Most tilts are |normal(0, this)|… */
 const TILT_SD = 12 * DEG;
 /** …and this share point anywhere (isotropic), retrograde included. */
@@ -266,6 +278,11 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
 
   const starRng = bodyRng(conversion, STAR_ID);
   const starDay = logUniform(starRng, STAR_DAY_DAYS) * SECONDS_PER_DAY;
+  const starW0 = range(starRng, 0, TWO_PI);
+  // After the day and w0, so they are what they were before the tilt (step 7b).
+  const tiltScale = ws.migration === 'hot-giant' ? HOT_GIANT_STAR_TILT_SCALE : STAR_TILT_SCALE;
+  const starTilt = Math.min(Math.PI, tiltScale * Math.sqrt(-2 * Math.log(1 - next(starRng))));
+  const starAxis = tiltedAxis({ x: 0, y: 0, z: 1 }, starTilt, range(starRng, 0, TWO_PI));
   const inputs: BodyInput[] = [
     {
       id: STAR_ID,
@@ -275,7 +292,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       mu: muStar,
       radius: star.radius * SUN_RADIUS_KM,
       atmosphereHeight: 0,
-      rotation: rotationAbout({ x: 0, y: 0, z: 1 }, TWO_PI / starDay, range(starRng, 0, TWO_PI)),
+      rotation: rotationAbout(starAxis, TWO_PI / starDay, starW0),
       star: { type: star.type, luminosity: star.luminosity, temperature: star.temperature },
     },
   ];

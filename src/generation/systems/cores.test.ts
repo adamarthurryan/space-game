@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, next } from '../../foundation/math/rng';
+import { DEG } from '../../foundation/math/units';
 import { starFor } from './cloud';
 import {
   coreOutcome,
@@ -8,7 +9,9 @@ import {
   drawCore,
   drawMakeUp,
   ENVELOPE_MAX,
+  ECCENTRICITY_SCALE,
   ENVELOPE_MIN,
+  INCLINATION_SCALE,
   ENVELOPE_MIN_CORE,
   LATE_SOLIDS_MAX,
   limitedSolids,
@@ -181,10 +184,15 @@ describe('thin envelopes (S15-14)', () => {
     expect(icy.mass.water).toBeGreaterThan(0);
   });
 
-  it('the envelope is drawn last: a body’s other draws are what they were before it', () => {
-    // Recorded before the envelope draw was added (sprint 15, step 1).
+  it('the envelope and the wide tilt are drawn last: a body’s other draws are what they were', () => {
+    // Recorded before the envelope draw was added (sprint 15, step 1), at e and i scales of 0.025
+    // and 1° (doubled in step 7b; a Rayleigh draw scales with its scale; this body's i isn't wide).
     const { envelope, ...rest } = drawCore(bodyRng(stageRng('s', 'cores'), 'gen-p2'));
-    expect(rest).toEqual({
+    expect({
+      ...rest,
+      e: (rest.e * 0.025) / ECCENTRICITY_SCALE,
+      i: (rest.i * DEG) / INCLINATION_SCALE,
+    }).toEqual({
       gapRatio: 1.6957983840909647,
       firstOffset: 6.290385198410957,
       efficiency: 1.4404159244475065,

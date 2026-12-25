@@ -1,7 +1,7 @@
 /**
  * Stage 6's pass over the small bodies (S15-30 in planning/sprint-15.md): one pass, no steps. Each
  * belt body and stray melts by its size and the aluminium-26 left when it formed (the deposit rules'
- * sizes, `meltOf`); comets, which formed late and far out, never melt. A fully melted belt body may
+ * sizes, `meltOf`), an icy one at most partly, as the stepped bodies (step 7b); comets, which formed late and far out, never melt. A fully melted belt body may
  * be a broken core: its rocky mantle
  * knocked off in a collision, leaving an iron-rich asteroid (the metal asteroids S14-20 left to this
  * sprint). Its make-up changes, so its density and radius do too: the only small-body mass stage 6
@@ -19,7 +19,7 @@ import type {
   StarFacts,
   WorkingSmallBody,
 } from '../types';
-import { aluminiumHeat, meltOf } from './state';
+import { aluminiumHeat, ICY_SHARE, meltOf } from './state';
 
 /** A fully melted body in one of these groups has this one chance of being a broken core. */
 export const BROKEN_CORE_CHANCE = 0.2;
@@ -38,6 +38,15 @@ export const SMALL_BODY_TEXT: Readonly<Record<string, string>> = {
   'melted-through': 'Early radioactive heat melted it through, forming an iron core',
   'broken-core': 'A collision stripped its rocky mantle, leaving the iron core',
 };
+
+/**
+ * Whether a small body is icy by the stepped bodies' rule (S15-23: solids at least `ICY_SHARE` water
+ * and ices), so its rock never melts through below `ICY_FULL_MELT_MASS` (step 7b of sprint 15).
+ */
+export function isIcy(mass: Readonly<Record<Ingredient, number>>): boolean {
+  const solids = totalMass(mass) - mass.gas;
+  return solids > 0 && (mass.water + mass.ices) / solids >= ICY_SHARE;
+}
 
 /** A broken core's make-up, M⊕: its iron, with rock to `BROKEN_IRON_SHARE`; no ices or gas. */
 export function brokenCoreMass(
@@ -67,6 +76,7 @@ export function evolveSmallBody(
           totalMass(b.mass),
           smallRadiusKm(b.mass),
           aluminiumHeat(star.earlyHeat, b.formedTime),
+          isIcy(b.mass),
         );
   const entries: HistoryEntry[] = [];
   if (melt === 'none') return { body: { ...b, melt, brokenCore: false }, entries };

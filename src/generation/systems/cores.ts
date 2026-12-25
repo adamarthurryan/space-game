@@ -108,9 +108,16 @@ export const ENVELOPE_MIN_CORE = 2;
 export const ENVELOPE_MIN = THIN_ENVELOPE_MIN;
 export const ENVELOPE_MAX = 0.05;
 
-/** Rayleigh scales of eccentricity and inclination (S13-21). */
-const ECCENTRICITY_SCALE = 0.025;
-const INCLINATION_SCALE = 1 * DEG;
+/**
+ * Rayleigh scales of eccentricity and inclination (S13-21, revised in step 7b of sprint 15: 0.025
+ * and 1° before). Stage 4 widens e in systems of few planets and damps it where neighbours' orbits
+ * would come too close (`settleEccentricities`).
+ */
+export const ECCENTRICITY_SCALE = 0.05;
+export const INCLINATION_SCALE = 2 * DEG;
+/** This share of planets draw their inclination from the wider scale (S13-25, step 7b). */
+export const WIDE_INCLINATION_CHANCE = 0.1;
+export const WIDE_INCLINATION_SCALE = 5 * DEG;
 
 // ---- The rules --------------------------------------------------------------------------------
 
@@ -130,6 +137,11 @@ export interface CoreDraws {
   envelope: number;
 }
 
+/** The raw draws, in stream order: `i` is at `INCLINATION_SCALE` and `wide` picks the wider scale. */
+interface RawCoreDraws extends CoreDraws {
+  wide: number;
+}
+
 const logUniform = (rng: Rng, lo: number, hi: number) =>
   Math.exp(range(rng, Math.log(lo), Math.log(hi)));
 const rayleigh = (rng: Rng, scale: number) =>
@@ -137,7 +149,7 @@ const rayleigh = (rng: Rng, scale: number) =>
 
 /** Draws a body's numbers from its own stream (S13-3). The order is part of the seed's meaning. */
 export function drawCore(rng: Rng): CoreDraws {
-  return {
+  const raw: RawCoreDraws = {
     gapRatio: Math.max(
       GAP_RATIO_MIN,
       Math.exp(normal(rng, Math.log(GAP_RATIO_MEDIAN), GAP_RATIO_LN_SD)),
@@ -151,9 +163,14 @@ export function drawCore(rng: Rng): CoreDraws {
     iceGiantGas: range(rng, ...ICE_GIANT_GAS),
     e: rayleigh(rng, ECCENTRICITY_SCALE),
     i: rayleigh(rng, INCLINATION_SCALE),
-    // Last, so the draws before it are what they were before envelopes (S15-14).
+    // After e and i, so the draws before it are what they were before envelopes (S15-14).
     envelope: logUniform(rng, ENVELOPE_MIN, ENVELOPE_MAX),
+    // Last (step 7b): which scale i is drawn at; a Rayleigh draw scales with its scale.
+    wide: range(rng, 0, 1),
   };
+  const { wide, ...draws } = raw;
+  if (wide >= WIDE_INCLINATION_CHANCE) return draws;
+  return { ...draws, i: (draws.i * WIDE_INCLINATION_SCALE) / INCLINATION_SCALE };
 }
 
 /** Ices per unit of rock and iron at `a` AU (S13-17): none inside the water line. */

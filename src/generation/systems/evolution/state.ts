@@ -349,7 +349,7 @@ export function aluminiumHeat(earlyHeat: number, formedTime: number): number {
 /**
  * How far a body melted (S15-19, S15-30): fully from `FULL_MELT_MASS` (M⊕) up, by the heat of
  * accretion (`ICY_FULL_MELT_MASS` for an icy body); below it by aluminium-26 and its radius (km),
- * after the deposit rules' sizes, an icy body at most partly. Small bodies (S15-30) pass no `icy`.
+ * after the deposit rules' sizes, an icy body at most partly. Small bodies (S15-30) pass theirs too (step 7b).
  */
 export function meltOf(mass: number, radiusKm: number, aluminium: number, icy = false): Melt {
   if (mass >= (icy ? ICY_FULL_MELT_MASS : FULL_MELT_MASS)) return 'full';

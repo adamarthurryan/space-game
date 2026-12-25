@@ -8,6 +8,7 @@ import {
   BROKEN_IRON_SHARE,
   evolveSmallBodies,
   evolveSmallBody,
+  isIcy,
 } from './smallBodies';
 
 const MAKE_UP = { iron: 0.3, rock: 0.7, water: 0, ices: 0, gas: 0 };
@@ -101,6 +102,17 @@ describe('the small bodies’ pass (S15-30)', () => {
     expect(evolveSmallBody(body(200, 1e4, 'stray'), SUN_HEAT, createRng('s')).body.melt).toBe(
       'full',
     );
+  });
+
+  it('melts an icy belt body only partly, so it never becomes a broken core (step 7b)', () => {
+    const icy = { iron: 0.15, rock: 0.35, water: 0.5, ices: 0, gas: 0 };
+    for (let k = 0; k < 50; k++) {
+      const b = { ...body(200, 1e4), mass: smallMassOf(icy, 200) };
+      expect(isIcy(b.mass)).toBe(true);
+      const { body: out } = evolveSmallBody(b, { earlyHeat: 5, age: 4.6e9 }, createRng(`i${k}`));
+      expect([out.melt, out.brokenCore]).toEqual(['partial', false]);
+    }
+    expect(isIcy(MAKE_UP)).toBe(false);
   });
 
   it('logs nothing for a body that never melted, and has a line for each event', () => {

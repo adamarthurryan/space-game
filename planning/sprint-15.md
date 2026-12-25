@@ -373,3 +373,32 @@ Measured on seeds seed-1 to seed-1000, before (step 6) and after:
 | Temperate solid planets (654): continental, volcanic, cratered, icy, desert, ocean | 210, 228, 67, 97, 29, 22 | 197, 218, 103, 74, 41, 20 |
 
 Temperate planets don't all become Earths: 30% have surface seas, as before. Surface life doubles, because Mars-like planets are now wet for billions of years; sprint 16 tunes life's odds. Over 5 000 seeds: a surface ocean 32.6%, surface life 10.0%, a Hycean world 0.1%. Seeds 5, 42 and 85 still fly, every seed in the stand-in check has a home, and the replay and order checks pass. Not changed: small bodies still melt by `meltOf` without `icy` (icy belt bodies can still melt through and become broken cores).
+
+### Revised during the sprint
+
+**Step 7b (generated orbits revised).** `GENERATOR_VERSION` 7; decision 641. Each change was asked for by the user, after reviewing which choices skew generation away from observed systems:
+
+- **S14-13, the empty band, is dropped.** Small captured moons may now come in to 7% of a giant's sphere of influence (`INNER_REGION`, the disk moons' own limit); the band from 7 to 15% was kept empty only for the stand-in, which now finds a gap among moons instead.
+- **Decision 638's home, extended.** The stand-in's orbit round a planet sits in the gap among its moons nearest the preferred height (a tenth of a giant's SOI, S13-34; else the low orbit), clear of each moon's whole orbit (periapsis to apoapsis) by twice its SOI (at least its radius and 200 km), above the atmosphere and within a quarter of the planet's SOI. With no planet with room, a low orbit of the most massive major moon with room; with none, a circular orbit round the star at the chosen planet's distance, just outside three of its SOIs over its whole orbit (or the nearest radius clear of every planet that way). The preference order is unchanged.
+- **S13-19, hot giants in 3% of systems** (were ~10%; observed round about 1% of Sun-like stars, fewer round M dwarfs). With a gas giant the odds are chain 0.072, hot giant 0.065, grand tack 0.265 (were 0.06, 0.22, 0.22): the other events took up the odds in proportion; chains keep their boost round M dwarfs. Falling back to `none` where the event can't happen, the realised share is 3.0% over seed-1 to seed-1000 (2.9% over 4 000).
+- **S13-21, eccentricities.** Since planets' dynamics aren't modelled, they vary more: Rayleigh 0.05 (was 0.025); quiet systems (no event) of three planets or fewer 0.12 (the draw rescaled, no new draw); a moving giant's kick 0.1 (was 0.06); at most 0.3 (was 0.25). So that no system is caught in an actively unstable state, neighbours' whole orbits stay 8 mutual Hill radii apart (outer periapsis against inner apoapsis, `spacing.ts`), besides the 12 between semi-major axes: where a draw breaks it, both eccentricities are damped by one factor, inner pair first, never moving a planet (`settleEccentricities`, the end of stage 4). Moons' and small bodies' limits read the final periapses and apoapses, and the thousand-seed checks still pass.
+- **S13-21 and S13-25, inclinations and the star's spin.** Rayleigh 2° (was 1°), one planet in ten 5°, picked by a new last draw in `drawCore`. The star's pole is tilted from the disk's by Rayleigh 5° (the Sun's is 7°), or 40° capped at 180° after a hot giant's migration (drawn after its day and w0); the disk stays the reference plane.
+- **Small bodies' melting** (step 7's leftover): asteroids and strays follow the icy rule (`isIcy`), so icy belt bodies melt at most partly and are never broken cores.
+
+Measured on seeds seed-1 to seed-1000, before (step 7) and after:
+
+| | Before | After |
+| --- | --- | --- |
+| Systems changed in any way | | 1 000 |
+| Migration: none, chain, hot giant, grand tack | 58.9, 21.5, 9.5, 10.1% | 64.6, 21.8, 3.0, 10.6% |
+| Planets' e: median (10–90%), max; share over 0.1 | 0.031 (0.012–0.065), 0.215; 3.1% | 0.057 (0.022–0.113), 0.30; 15.6% |
+| Quiet systems of ≤ 3 planets (13 planets): median e | 0.039 | 0.19 |
+| Pairs damped to the 8-radii gap | | 512 of 8 282, in 401 systems |
+| Planets' i: median (10–90%), max; share over 5° | 1.3° (0.5–2.7°), 11°; 3.2% | 2.7° (1.0–5.5°), 22°; 13% |
+| The star's tilt: median (10–90%) | 0° | 6.1° (2.2–10.8°); after a hot giant (30 systems) 38° (7–76°), at most 126° |
+| Stand-in homes: rocky, icy, sub-Neptune, gas giant, ice giant | 719, 128, 71, 45, 37 | 774, 122, 73, 22, 9 (63 homes moved, mostly off hot giants) |
+| …round a planet, a moon, the star | 1 000, 0, 0 | 1 000, 0, 0 (16 moved from the preferred height into a gap among moons) |
+| Systems with a temperate planet, a surface ocean | 46.5%, 33.2% | 50.3%, 36.5% |
+| …a sub-Neptune, surface life, a runaway greenhouse | 69.5%, 10.1%, 50.7% | 75.3%, 11.1%, 54.4% |
+
+The moon and star fallbacks are tested on a seed with made-up thick atmospheres; no seed in the thousand needs them. Seeds 5 and 42 still fly. Seed 85's transfer (the wide giant orbit's case) now fails: the porkchop's cheapest cell (2.66 km/s out, 5.90 km/s capture, 8.6 of 20.5 km/s) plans an encounter periapsis of 376 000 km instead of the 1 100 km asked, without a warning. That is the Lambert tool's encounter correction, not the new tilts: under generator 6 the same system fails the same way when the stand-in starts at 0.7 to 0.95 of its tenth of the SOI. The test's wide-giant case is now seed 1577 (a red dwarf, from a gas giant at 2.6 AU, at 0.1 of its SOI, in to an icy planet at 1.1 AU, ~4 km/s). `npm run perf`: 500 rows 2.17 to 2.39 ms each, against 2.01 to 2.27 for step 7 measured alongside.

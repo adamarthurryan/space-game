@@ -26,10 +26,15 @@ import { range, type Rng } from '../../foundation/math/rng';
 import { AU_KM, DEG } from '../../foundation/math/units';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import type { BodyId } from '../../model/system/body';
-import { MIN_PLANETS } from './cores';
+import { ECCENTRICITY_SCALE, MIN_PLANETS } from './cores';
 import { EARTH_RADIUS_KM, radiusOf } from './physical';
 import { bodyRng } from './seed';
-import { EARTH_MASSES_PER_SUN, minOuterDistance, spacingViolations } from './spacing';
+import {
+  EARTH_MASSES_PER_SUN,
+  eccentricityDamping,
+  minOuterDistance,
+  spacingViolations,
+} from './spacing';
 import type {
   DiskFacts,
   HistoryEntry,
@@ -43,13 +48,14 @@ import type {
 
 /**
  * The odds of each event (the rest is `none`), by whether the system has a gas giant. Only a
- * system with one can have a giant event, so it gets about twice the overall 10% of each; the
- * overall mix comes out near 60 / 20 / 10 / 10 (S13-19).
+ * system with one can have a giant event. Hot giants come out in about 3% of all systems (step 7b
+ * of sprint 15, the user's choice: observed round ~1% of Sun-like stars; ~10% before, at 0.22), and
+ * the other events with a giant took up the odds it gave back, in proportion (S13-19).
  */
 export const MIGRATION_ODDS: Readonly<
   Record<'withGiant' | 'withoutGiant', Readonly<Partial<Record<MigrationKind, number>>>>
 > = {
-  withGiant: { 'compact-chain': 0.06, 'hot-giant': 0.22, 'grand-tack': 0.22 },
+  withGiant: { 'compact-chain': 0.072, 'hot-giant': 0.065, 'grand-tack': 0.265 },
   withoutGiant: { 'compact-chain': 0.3 },
 };
 /** Chains are this much commoner round M dwarfs (S13-19). */
@@ -83,11 +89,18 @@ const TACK_PATH_INNER = 0.7;
 /** …and each is lost with this chance. */
 const TACK_THIN_CHANCE = 0.6;
 
-/** Rayleigh scales of the kick to e and i after a giant has moved (S13-21). */
-const STIR_E = 0.06;
+/** Rayleigh scales of the kick to e and i after a giant has moved (S13-21; e 0.06 before step 7b). */
+const STIR_E = 0.1;
 const STIR_I = 3 * DEG;
-/** Eccentricities stay below this. */
-const MAX_E = 0.25;
+/** Eccentricities stay below this (0.25 before step 7b of sprint 15). */
+export const MAX_E = 0.3;
+/**
+ * A system of this many planets or fewer, which no event disturbed, has its stage 3 eccentricities
+ * widened to `FEW_PLANETS_E_SCALE` (step 7b): known systems of few planets are more eccentric than
+ * crowded ones. The Rayleigh draw is rescaled, so no new draw is made.
+ */
+export const FEW_PLANETS = 3;
+export const FEW_PLANETS_E_SCALE = 0.12;
 
 // ---- Draws ------------------------------------------------------------------------------------
 
@@ -389,6 +402,37 @@ export function resolvePairs(ws: WorkingSystem): WorkingSystem {
   return { ...ws, bodies: edit.bodies, removed: edit.removed, history: edit.history };
 }
 
+/**
+ * The eccentricities after the event and the pairs (S13-21, step 7b of sprint 15). In a system of
+ * `FEW_PLANETS` or fewer that no event disturbed, stage 3's eccentricities are widened from
+ * `ECCENTRICITY_SCALE` to `FEW_PLANETS_E_SCALE` (at most `MAX_E`). Then, inner pair first, each
+ * pair whose orbits come within `MIN_ORBIT_GAP_HILL` mutual Hill radii (`spacing.ts`: the outer's
+ * periapsis against the inner's apoapsis) has both eccentricities scaled down by the one factor that leaves
+ * exactly that gap. Damping only lowers e, so a later pair never undoes an earlier one: one pass
+ * settles them all. Deterministic, without draws; no planet moves. Bodies sorted by distance.
+ */
+export function settleEccentricities(ws: WorkingSystem): WorkingSystem {
+  const { star } = ws;
+  if (!star) throw new Error('settleEccentricities: the star is not made yet');
+  const widen = ws.migration === 'none' && ws.bodies.length <= FEW_PLANETS;
+  const bodies = byDistance(ws.bodies).map((b) =>
+    widen ? { ...b, e: Math.min(MAX_E, (b.e * FEW_PLANETS_E_SCALE) / ECCENTRICITY_SCALE) } : b,
+  );
+  for (let k = 1; k < bodies.length; k++) {
+    const p = bodies[k - 1]!;
+    const q = bodies[k]!;
+    const f = eccentricityDamping(
+      { a: p.a, e: p.e, mass: totalOf(p) },
+      { a: q.a, e: q.e, mass: totalOf(q) },
+      star.mass,
+    );
+    if (f === 1) continue;
+    bodies[k - 1] = { ...p, e: p.e * f };
+    bodies[k] = { ...q, e: q.e * f };
+  }
+  return { ...ws, bodies };
+}
+
 /** Stage 4. Needs `star`, `disk` and the cores. */
 export function migrationStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const { star, disk } = ws;
@@ -397,5 +441,5 @@ export function migrationStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   }
   const d = drawMigration(rng);
   const kind = chooseMigration(star.type, disk, ws.bodies, d.u);
-  return resolvePairs(applyMigration(ws, kind, d, rng));
+  return settleEccentricities(resolvePairs(applyMigration(ws, kind, d, rng)));
 }

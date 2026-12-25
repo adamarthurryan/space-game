@@ -1,6 +1,7 @@
 /**
  * The spacing rule (S13-16): neighbouring planets must be at least 12 mutual Hill radii apart.
- * Known systems average about 22; closer than about 8 to 12 they tend not to last.
+ * Known systems average about 22; closer than about 8 to 12 they tend not to last. And their whole
+ * orbits (step 7b of sprint 15): the outer's periapsis at least 8 beyond the inner's apoapsis.
  *
  * Used by stage 3 to place cores, by stage 4 to find pairs that ended up too close (S13-20), and
  * by the tests. Distances in AU, planet masses in Earth masses, the star's in solar masses.
@@ -91,4 +92,38 @@ export function spacingViolations(
     if (separation < minSeparation) out.push({ inner, outer, separation });
   }
   return out;
+}
+
+/**
+ * The least gap between neighbours' whole orbits, the outer's periapsis beyond the inner's apoapsis,
+ * in mutual Hill radii (step 7b of sprint 15): orbits that came closer would be in an actively
+ * unstable configuration, which a generated system shouldn't be caught in.
+ */
+export const MIN_ORBIT_GAP_HILL = 8;
+
+/** A body with its eccentricity, for the gap between whole orbits. */
+export interface EccentricBody extends SpacedBody {
+  e: number;
+}
+
+/** How many mutual Hill radii the outer body's periapsis lies beyond the inner's apoapsis. */
+export function orbitGap(inner: EccentricBody, outer: EccentricBody, starMass: number): number {
+  const gap = outer.a * (1 - outer.e) - inner.a * (1 + inner.e);
+  return gap / mutualHillRadius(inner.a, inner.mass, outer.a, outer.mass, starMass);
+}
+
+/**
+ * The factor, at most 1, by which both eccentricities of a neighbouring pair are scaled so that
+ * their orbits keep `minGap` mutual Hill radii apart: 1 if they already do, 0 if even round orbits
+ * would not.
+ */
+export function eccentricityDamping(
+  inner: EccentricBody,
+  outer: EccentricBody,
+  starMass: number,
+  minGap = MIN_ORBIT_GAP_HILL,
+): number {
+  if (orbitGap(inner, outer, starMass) >= minGap) return 1;
+  const need = minGap * mutualHillRadius(inner.a, inner.mass, outer.a, outer.mass, starMass);
+  return Math.max(0, (outer.a - inner.a - need) / (outer.a * outer.e + inner.a * inner.e));
 }
