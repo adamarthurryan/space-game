@@ -11,8 +11,12 @@ import type { ScenarioParams } from '../../generation/scenarios/scenario';
 import { emptyDerived } from '../../model/sim/events';
 import { rebuildDerived, type World } from '../../model/sim/world';
 
-/** Bumped by hand whenever the saved shape changes (S10-7); `save.schema.test.ts` checks it. */
-export const SAVE_VERSION = 3;
+/**
+ * Bumped by hand whenever the saved shape changes (S10-7); `save.schema.test.ts` checks it. Not
+ * for generator changes, which `GENERATOR_VERSION` in the generated params records (S15-5 in
+ * planning/sprint-15.md, decision 636). 4: bodies' `world` and the params' `generator`.
+ */
+export const SAVE_VERSION = 4;
 
 /** The world as saved: everything but `derived` (S10-6). */
 export type SavedWorld = Omit<World, 'derived'>;
@@ -140,6 +144,9 @@ export function fromSave(file: unknown): LoadResult {
   const { seed, scenarioParams, world, view } = file;
   if (typeof seed !== 'number') return { ok: false, reason: 'Not a valid save: bad seed' };
   if (!isPlainObject(scenarioParams) || !SCENARIO_KINDS.includes(scenarioParams['kind'] as never)) {
+    return { ok: false, reason: 'Not a valid save: bad scenario' };
+  }
+  if (scenarioParams['kind'] === 'generated' && typeof scenarioParams['generator'] !== 'number') {
     return { ok: false, reason: 'Not a valid save: bad scenario' };
   }
   if (!isPlainObject(world)) return { ok: false, reason: 'Not a valid save: no world' };

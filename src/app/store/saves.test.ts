@@ -16,6 +16,7 @@ import {
   exportFileName,
   hasUnsavedChanges,
   importName,
+  loadable,
   setSaveBackend,
   startAutosaveTimer,
   useSaves,
@@ -195,6 +196,18 @@ describe('load (test 10)', () => {
     expect(world()).toBe(before);
     expect(useWorld.getState().version).toBe(version);
     expect(saves().toast).toMatchObject({ error: true });
+  });
+
+  it('refuses a version 3 save, from before present-day worlds (S15-4)', async () => {
+    expect(SAVE_VERSION).toBe(4);
+    const file = { ...toSave(kitchenSinkWorld(), sandbox, null), version: 3 };
+    await backend.put({ ...meta('old'), version: 3 }, file);
+    expect(loadable({ ...meta('old'), version: 3 })).toBe(false);
+    const before = world();
+    const r = await saves().load('old');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/^Saved by an older version of the game/);
+    expect(world()).toBe(before);
   });
 
   it('refuses a save that is gone', async () => {

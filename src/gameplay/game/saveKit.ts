@@ -94,10 +94,30 @@ export function runFrames(
  * an anchored root (Mole on Bennu), a rendezvous in progress (Gull beside Tern), an armed ship
  * with a plan on an intercept of the stack (Finch), targets (a ship and a major body), two fleets
  * (one empty), alarms with every scope and trigger kind (and a disabled one), Drop to ×1 on SOI
- * changes, a remembered warp, and a warp-to in progress to Finch's first node.
+ * changes, a remembered warp, a warp-to in progress to Finch's first node, and present-day worlds
+ * on Mars and Jupiter (S15-3 in planning/sprint-15.md).
  */
 export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   const w = createSandboxWorld();
+  // Present-day worlds (S15-3), as a generated system has: one with a surface, one without.
+  getBody(w.system, 'mars').world = {
+    surface: 'desert',
+    temperature: 210,
+    atmosphere: { pressure: 0.006, main: 'carbon-dioxide', oxygen: false },
+    ice: { polar: true, subsurface: true, global: false },
+    ocean: 'none',
+    volcanic: false,
+    life: 'none',
+  };
+  getBody(w.system, 'jupiter').world = {
+    surface: 'gaseous',
+    temperature: 165,
+    atmosphere: { main: 'hydrogen', oxygen: false },
+    ice: { polar: false, subsurface: false, global: false },
+    ocean: 'none',
+    volcanic: false,
+    life: 'none',
+  };
   const [kestrel, tern, heron] = ['ship-1', 'ship-2', 'ship-3'] as const;
 
   // A destroyed ship, and notifications: the default impact alarm and a time alarm fire.

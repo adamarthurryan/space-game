@@ -3,6 +3,7 @@ import { elementsFromState } from '../../foundation/orbital/elements';
 import { shipStats } from '../../model/sim/ship';
 import { getBody, soiRadiusOf } from '../../model/system/body';
 import { generateSystem } from '../systems/generate';
+import { GENERATOR_VERSION } from '../systems/types';
 import {
   isGiant,
   neighbourTripDv,
@@ -30,7 +31,12 @@ const mass = (m: Record<string, number>) => Object.values(m).reduce((s, x) => s 
 describe('the generated scenario (S13-26)', () => {
   it('starts with the stand-in mothership and the default impact alarm', () => {
     const params = generatedParams('42');
-    expect(params).toEqual({ kind: 'generated', seed: '42', epochJd: SANDBOX_EPOCH_JD });
+    expect(params).toEqual({
+      kind: 'generated',
+      seed: '42',
+      epochJd: SANDBOX_EPOCH_JD,
+      generator: GENERATOR_VERSION,
+    });
     expect(scenarioSeed(params)).toBe(0);
     const w = createScenario(params);
     expect(w.clock.t).toBe(0);

@@ -32,6 +32,7 @@ import {
   type BodyInput,
   type BodyRotation,
   type BodySystem,
+  type WorldFacts,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
 import { isLockedMoon } from './moons';
@@ -97,6 +98,31 @@ export function atmosphereHeightOf(
     return ROCKY_ATMOSPHERE_KM;
   }
   return 0;
+}
+
+/**
+ * A planet's world until stage 6 makes it (sprint 15, step 1): a stand-in from its kind and its
+ * placeholder atmosphere alone, for the summary only (it isn't put on the body yet).
+ */
+export function placeholderWorld(
+  kind: WorkingBody['kind'],
+  atmosphereHeight: number,
+  temperature: number,
+): WorldFacts {
+  const giant = kind === 'gas-giant' || kind === 'ice-giant' || kind === 'sub-neptune';
+  const air = atmosphereHeight > 0;
+  const surface = giant ? 'gaseous' : kind === 'icy' ? 'icy' : air ? 'desert' : 'cratered';
+  return {
+    surface,
+    temperature,
+    atmosphere: giant
+      ? { main: 'hydrogen', oxygen: false }
+      : { pressure: air ? 1 : 0, main: air ? 'nitrogen' : 'none', oxygen: false },
+    ice: { polar: false, subsurface: false, global: kind === 'icy' },
+    ocean: 'none',
+    volcanic: false,
+    life: 'none',
+  };
 }
 
 /** A unit vector in ecliptic axes as a pole's RA and Dec in ICRF. */
@@ -278,6 +304,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
           d.w0,
         );
     const planet = planetName(name, k + 1);
+    const atmosphereHeight = atmosphereHeightOf(b.kind, mass, temperature);
     inputs.push({
       id: b.id,
       name: planet,
@@ -285,7 +312,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       parentId: STAR_ID,
       mu,
       radius: radius * EARTH_RADIUS_KM,
-      atmosphereHeight: atmosphereHeightOf(b.kind, mass, temperature),
+      atmosphereHeight,
       orbit,
       rotation,
     });
@@ -298,6 +325,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       a: b.a,
       temperature,
       locked,
+      envelope: 0,
+      world: placeholderWorld(b.kind, atmosphereHeight, temperature),
     });
   });
 
@@ -354,7 +383,17 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         orbit: orbitOf(b, d, muStar + mu),
         rotation: freeSpin(d),
       });
-      smallBodies.push({ ...common, group: b.group, mass: { ...b.mass }, radius, a: b.a, e: b.e });
+      smallBodies.push({
+        ...common,
+        group: b.group,
+        mass: { ...b.mass },
+        radius,
+        a: b.a,
+        e: b.e,
+        // Stage 6's small-body pass comes in step 5 of sprint 15.
+        melt: 'none',
+        brokenCore: false,
+      });
     });
   };
   addAll(

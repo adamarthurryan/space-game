@@ -5,9 +5,21 @@
  * the last stage.
  */
 
-import type { BodyId, BodySystem, StarInfo } from '../../model/system/body';
+import type { BodyId, BodySystem, StarInfo, WorldFacts } from '../../model/system/body';
+import type { BodyStateValues } from './evolution/state';
+
+/** The log line of a stage 6 event, for the developer view (S15-11). */
+export { ruleText } from './evolution/rules';
 
 // ---- Public ----------------------------------------------------------------------------------
+
+/**
+ * Raised by hand on any change that alters the system a seed makes (S15-5 in
+ * planning/sprint-15.md, decision 636). A generated scenario's params record it, so what is made
+ * again from the seed (the history) is shown only when it still matches. Not the save version: a
+ * save holds its whole system.
+ */
+export const GENERATOR_VERSION = 1;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -26,13 +38,24 @@ export interface GeneratedSystem {
 
 /** One event in a body's history, in plain data: the words are made where it is shown (S13-6). */
 export interface HistoryEntry {
-  stage: 'cloud' | 'disk' | 'cores' | 'migration' | 'bombardment';
+  stage: 'cloud' | 'disk' | 'cores' | 'migration' | 'bombardment' | 'evolution';
   /** Years after the cloud's collapse. */
   time: number;
-  /** e.g. 'formed', 'became-gas-giant', 'ejected'. */
+  /**
+   * e.g. 'formed', 'became-gas-giant', 'ejected'. For stage 6 (`evolution`), a rule's or a
+   * threshold's id, whose line `ruleText` gives (S15-10, S15-11).
+   */
   event: string;
   data?: Record<string, number | string>;
+  /** Stage 6 only: the values this entry set (S15-10). */
+  changes?: Partial<BodyStateValues>;
 }
+
+/** A planet's kind. `'sub-neptune'` (a core with a thin hydrogen envelope, S15-14) from step 2. */
+export type PlanetKind = 'rocky' | 'icy' | 'sub-neptune' | 'ice-giant' | 'gas-giant';
+
+/** How far a small body melted (S15-30). */
+export type Melt = 'none' | 'partial' | 'full';
 
 export type StarType = StarInfo['type'];
 
@@ -88,7 +111,8 @@ export interface PlanetFacts {
   id: BodyId;
   /** "Tavira III" (decision 627). */
   name: string;
-  kind: WorkingBody['kind'];
+  /** The present-day kind (a stripped sub-Neptune is 'rocky' or 'icy'; S15-33). */
+  kind: PlanetKind;
   /** Earth masses, by ingredient. */
   mass: Record<Ingredient, number>;
   /** Earth radii. */
@@ -99,6 +123,10 @@ export interface PlanetFacts {
   temperature: number;
   /** Tidally locked to the star (S13-23). */
   locked: boolean;
+  /** Hydrogen held at the end, as a share of the mass (S15-14). */
+  envelope: number;
+  /** The present-day world, as on the body (S15-31). */
+  world: WorldFacts;
 }
 
 /** How a moon came to its planet (S14-9 to S14-12): from the planet's disk, or by capture or a giant impact. */
@@ -120,6 +148,8 @@ export interface MoonFacts {
   radius: number;
   /** Planet radii. */
   a: number;
+  /** Moons above the major-body mass only (S15-2), as on the body. */
+  world?: WorldFacts;
 }
 
 /** A belt body, stray or comet as the generator made it. */
@@ -136,6 +166,10 @@ export interface SmallBodyFacts {
   /** AU. */
   a: number;
   e: number;
+  /** How far it melted (S15-30). */
+  melt: Melt;
+  /** A melted body's iron core, its mantle knocked off: an iron-rich asteroid (S15-30). */
+  brokenCore: boolean;
 }
 
 /** A belt's edges (S14-15, S14-16). */
@@ -175,6 +209,8 @@ export interface SystemSummary {
   belts: BeltFacts[];
   /** The A numbers in order, then the C numbers (S14-24). */
   smallBodies: SmallBodyFacts[];
+  /** Stage 6's results that aren't on a Body: hidden life under ice, by body (S15-27). */
+  hidden: Record<BodyId, { lifeUnderIce: boolean }>;
 }
 
 // ---- Private to generation/systems/ (S13-5) ----------------------------------------------------
@@ -183,7 +219,7 @@ export type Ingredient = 'iron' | 'rock' | 'water' | 'ices' | 'gas';
 
 export interface WorkingBody {
   id: BodyId;
-  kind: 'rocky' | 'icy' | 'ice-giant' | 'gas-giant';
+  kind: PlanetKind;
   /** Earth masses, by ingredient. */
   mass: Record<Ingredient, number>;
   /** AU. */
@@ -263,6 +299,8 @@ export interface WorkingSystem {
   /** The giant that moved, for 'hot-giant' and 'grand-tack'. */
   migrationGiant?: BodyId;
   history: Record<BodyId, HistoryEntry[]>;
+  /** Stage 6's last values by body (S15-1); empty before it runs. */
+  states: Record<BodyId, BodyStateValues>;
 }
 
 /** The star's body ID (S13-9). */

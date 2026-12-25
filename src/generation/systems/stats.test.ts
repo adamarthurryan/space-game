@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
+import { placeholderWorld } from './convert';
 import { generateSystem } from './generate';
 import {
   aggregateRows,
@@ -27,6 +28,8 @@ const planet = (n: number, facts: Partial<PlanetFacts>): PlanetFacts => ({
   a: n,
   temperature: 500,
   locked: false,
+  envelope: 0,
+  world: placeholderWorld('rocky', 0, 500),
   ...facts,
 });
 
@@ -49,6 +52,8 @@ const small = (id: string, cls: SmallBodyFacts['class']): SmallBodyFacts => ({
   radius: 50,
   a: 40,
   e: 0.1,
+  melt: 'none',
+  brokenCore: false,
 });
 
 /** Not a system the generator could make: every number is different, to catch a mix-up. */
@@ -108,6 +113,7 @@ const summary: SystemSummary = {
     small('gen-c1', 'comet'),
     small('gen-c2', 'comet'),
   ],
+  hidden: {},
 };
 const row = rowOf(summary);
 

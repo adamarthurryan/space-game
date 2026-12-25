@@ -3,7 +3,8 @@
  * function of its parameters.
  *
  * The stages run in order, each a pure function of the working system and its own random stream
- * (S13-3, S13-4): 1 (cloud), 2 (disk), 3 (cores), 4 (migration) and 5 (bombardment, sprint 14).
+ * (S13-3, S13-4): 1 (cloud), 2 (disk), 3 (cores), 4 (migration), 5 (bombardment, sprint 14) and
+ * 6 (evolution, sprint 15).
  * Then `convertSystem` makes the `BodySystem`, with names, orbits and spins (`convert.ts`).
  */
 
@@ -13,6 +14,7 @@ import { cloudStage } from './cloud';
 import { convertSystem, type Converted } from './convert';
 import { coresStage } from './cores';
 import { diskStage } from './disk';
+import { evolutionStage } from './evolution/evolve';
 import { migrationStage } from './migration';
 import { normaliseSeed, stageRng, type StageName } from './seed';
 import {
@@ -34,6 +36,7 @@ export const STAGES: readonly (readonly [StageName, Stage])[] = [
   ['cores', coresStage],
   ['migration', migrationStage],
   ['bombardment', bombardmentStage],
+  ['evolution', evolutionStage],
 ];
 
 /** An empty working system for a (normalised) seed. */
@@ -48,6 +51,7 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     removed: [],
     migration: 'none',
     history: {},
+    states: {},
   };
 }
 
@@ -87,6 +91,8 @@ export function summaryOf(ws: WorkingSystem, converted: Converted): SystemSummar
     moons: structuredClone(moons),
     belts: structuredClone(ws.belts),
     smallBodies: structuredClone(smallBodies),
+    // Stage 6's hidden results come in step 6 of sprint 15.
+    hidden: {},
   };
 }
 

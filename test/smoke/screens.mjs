@@ -220,11 +220,7 @@ async function run(page) {
   await store(page, (g) => g.view.getState().closeMenu());
 
   for (const [number, name, seed] of SYSTEMS) {
-    await store(
-      page,
-      (g, seed) => g.saves.getState().newGame({ kind: 'generated', epochJd: 2462502.5, seed }),
-      seed,
-    );
+    await store(page, (g, seed) => g.generated(seed), seed);
     const { star, last, most, moon } = await until(
       () =>
         store(
