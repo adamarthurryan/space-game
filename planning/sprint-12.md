@@ -4,7 +4,7 @@ Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 
 
 Module paths follow the source layout in [architecture.md](../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
-**Status:** in progress (step 6 of 7).
+**Status:** in progress (step 7 of 7).
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
@@ -369,3 +369,21 @@ Built F-009 (S12-1 to S12-6, and the ★ tab half of S12-13), with unit tests (`
 | S12-47 | Flash | The Selection tab's label fades from the accent once (1.2 s, CSS, re-keyed per change), for any change to a different object, a clear included; reselecting the same object doesn't flash. N still selects the active ship as before (S10-25), which flashes the label; harmless, so unchanged. |
 
 **Deviations:** S12-44's store additions. Smoke: the tab-name checks of `shell.mjs` and `usability.mjs` (1) look in the left sidebar only, since the inspector's tabs are tabs too; `usability.mjs` (14, 16), `planning.mjs` (3) and `rendezvous.mjs` (6) read Orbit, Details or Stack of the active ship, so they switch to the Selection tab first.
+
+### Step 6: sticky titles
+
+Built F-010 (S12-7, S12-8), with unit tests (`stuck.test.ts`; `Section.test.tsx`: numbering, renumbering, stuck clicks at the top and bottom with mocked rects, an unstuck toggle) and `sidebar.mjs` sections 7 to 9 (Tern's inspector, all open: every title on screen and uncovered at 0, 50 and 100 % scroll; stacked at the top; a click on the stuck, closed Orbit opening and showing it; a click on Details stuck at the bottom scrolling down to it; an unstuck click toggling), screenshots `sidebar-3-sticky-top.png` and `sidebar-4-sticky-click.png`.
+
+| Item | What was built |
+| ---- | -------------- |
+| Sticky (S12-7) | `Section`'s header is `position: sticky`, `top: index × --section-header-height`, `bottom: (count − 1 − index) × …`, opaque, one line, 28 px (the new theme token). Works in both tabs and in the ship, body and fleet inspectors. |
+| Click (S12-8) | Pure `layout/stuck.ts`: `stuckSide(header, pane, index, n, headerH)` and `scrollTargetFor(scrollTop, anchorTop, paneTop, index, headerH)`. A stuck click opens the section and, in a layout effect once it is open, scrolls the pane (`scrollTo`, instant) so the header sits in its own place under the headers above. |
+
+| #      | Topic | Decision |
+| ------ | ----- | -------- |
+| S12-48 | Numbering | The sections are numbered from the DOM, not by each tab: `useStickySections` (on the `Inspector`'s pane, `data-sticky-pane`) sets `--section-index` / `--section-count` and matching data attributes on every `section[data-section-id]`, renumbering from a `MutationObserver`, since Stack, Burn and Alarms come and go from the children's own renders. |
+| S12-49 | Sticky range | A sticky header only sticks inside its parent box, so `Section`'s `<section>` is `display: contents` (its border and gap move to the header and a zero-height anchor before it) and every `Section` must be a direct child of its inspector's root element, as all are. The anchor marks the header's unstuck place, the scroll target. |
+| S12-50 | Flush stack | Sticky offsets count from inside the pane's padding, so the inspector's vertical padding moved to its heading and tab panel: stuck titles sit flush with the pane's edges, with no strip of content above them. `stuckSide` reads the pane less its padding. |
+| S12-51 | One line | The title, the PREVIEW chip (truncated with an ellipsis) and the badge don't wrap; the header actions (Plan ▾) keep normal wrapping so the menu inside them isn't widened, and a header with focus (an open Plan ▾) is raised over the headers stacked after it. |
+
+**Deviations:** S12-48 (DOM numbering instead of variables set by each tab); the plan's "`scrollIntoView` with the computed offset" is a `scrollTo` of the pane. The run-app skill's description of `sidebar.mjs` is updated.

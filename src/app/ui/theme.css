@@ -47,6 +47,7 @@
   --right-width: 300px;
   --topbar-height: 40px;
   --timeline-height: 44px;
+  --section-header-height: 28px; /* one inspector section title, the sticky stack's step (S12-7) */
 
   /* Lines and spacing: one radius, and a 4 px scale (2 px and 1 px only for hairline nudges) */
   --radius: 3px;
