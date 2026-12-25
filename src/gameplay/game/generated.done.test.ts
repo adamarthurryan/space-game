@@ -2,7 +2,8 @@
  * Sprint 13's "done when" 4 (planning/sprint-13.md): in a generated system, the stand-in
  * mothership plans and flies a transfer from its planet to another, around a Sun-like star and
  * in a red dwarf's tight chain. The porkchop's cheapest cell, with capture, flown through, ends
- * bound to the target (the capture burn may run out of propellant and end on an ellipse).
+ * in a low, nearly circular orbit of the target, with propellant left (S13-33: seed 5 spends
+ * about 13 of the stand-in's 20.5 km/s, seed 42 about 9).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -12,6 +13,7 @@ import { registerAlarmHandlers } from '../../model/sim/alarms';
 import { setWarpIndex } from '../../model/sim/clock';
 import { createEventRegistry, registerShipHandlers } from '../../model/sim/events';
 import { advanceWorld, type World } from '../../model/sim/world';
+import { shipStats } from '../../model/sim/ship';
 import { getBody } from '../../model/system/body';
 import { cellTimes, defaultPorkchopParams, porkchopRows, porkchopSpec } from '../planning/porkchop';
 import { applyTool, setDropOn, setTarget } from './actions';
@@ -64,11 +66,15 @@ describe('a transfer in a generated system (S13 done when 4)', () => {
       expect(o.parentId).toBe(target);
       const body = getBody(w.system, target);
       const el = elementsFromState(body.mu, o);
-      // Bound to it: the stand-in's 7.8 km/s doesn't always cover the whole capture (12.3 km/s for
-      // seed 5, 8.5 for seed 42), so the capture burn ends early on an ellipse.
-      expect(el.e).toBeLessThan(1);
+      // A full capture (S13-33): a nearly circular orbit at the planned height, well inside the
+      // sphere of influence, with propellant to spare.
       const pe = el.p / (1 + el.e) - body.radius;
+      const ap = el.p / (1 - el.e);
+      const left = shipStats(w.ships[id]!).dv;
+      expect(el.e).toBeLessThan(0.05);
       expect(Math.abs(pe - periapsis) / periapsis).toBeLessThan(0.25);
+      expect(ap).toBeLessThan(0.5 * body.soiRadius!);
+      expect(left).toBeGreaterThan(1); // km/s
     }, 60_000);
   }
 });

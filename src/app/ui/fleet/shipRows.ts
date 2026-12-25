@@ -4,6 +4,7 @@
  */
 
 import { registry } from '../../../foundation/content/registry';
+import type { Engine } from '../../../foundation/content/types';
 import { shipColor } from '../../render/shipStyle';
 import { getBody } from '../../../model/system/body';
 import { fleetShips, groupOrder, type FleetId } from '../../../model/sim/fleet';
@@ -70,12 +71,18 @@ export function nextText(world: World, e: UpcomingEvent, now: number): string {
   return `${what} in ${formatCountdown(e.t - now)}`;
 }
 
+/** How the fleet table names each engine kind. */
+const ENGINE_KIND_LABEL: Record<Engine['kind'], string> = {
+  chemical: 'chemical',
+  'ntr-gas': 'gas-core nuclear',
+};
+
 /** The engines' kinds, joined: "chemical". */
 function engineKind(ship: Ship): string {
   const kinds = new Set<string>();
   for (const inst of ship.modules) {
     const m = registry.byId(inst.moduleId);
-    if (m?.category === 'engine') kinds.add(m.kind);
+    if (m?.category === 'engine') kinds.add(ENGINE_KIND_LABEL[m.kind]);
   }
   return [...kinds].join(', ') || 'no engine';
 }

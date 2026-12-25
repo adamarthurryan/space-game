@@ -50,7 +50,7 @@ _Built: ships from preset designs. Milestone 2: basic design, built from the mot
 
 ## Propulsion
 
-_Built: chemical. Milestone 3: electric. Milestone 4: nuclear thermal._
+_Built: chemical, and one gas-core nuclear engine for sprint 13's stand-in mothership only (S13-33). Milestone 3: electric. Milestone 4: nuclear thermal._
 The engine types are listed below. Values are placeholders for balancing. Each type is defined as a part in a content file, so variants (for example, different chemical propellant pairs) are data, not new code. **[Open]** Which materials and high-tech parts each type needs.
 
 | Engine                              | Isp (s)      | Thrust                   | Burn model                     | Power/heat                                        | Notes                                                                                    |

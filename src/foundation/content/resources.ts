@@ -11,6 +11,7 @@ export interface Resource {
 export const resources = {
   oxygen: { name: 'Oxygen', kind: 'refined' },
   methane: { name: 'Methane', kind: 'refined' },
+  hydrogen: { name: 'Hydrogen', kind: 'refined' },
   'structural-metals': { name: 'Structural metals', kind: 'raw' },
 } as const satisfies Record<string, Resource>;
 

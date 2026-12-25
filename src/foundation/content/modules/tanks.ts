@@ -22,4 +22,15 @@ export const tanks = [
     capacity: 347_000,
     materials: { 'structural-metals': 6_000 },
   },
+  {
+    // S13-33: liquid hydrogen (~71 kg/m³) for the stand-in mothership; tank mass 10% of the load.
+    id: 'lh2-tank',
+    name: 'Liquid hydrogen tank',
+    category: 'tank',
+    resource: 'hydrogen',
+    mass: 25_000,
+    volume: 3_600,
+    capacity: 250_000,
+    materials: { 'structural-metals': 25_000 },
+  },
 ] as const satisfies readonly Tank[];

@@ -13,8 +13,8 @@ import { generateSystem } from '../systems/generate';
 import type { PlanetFacts, SystemSummary } from '../systems/types';
 import { orbitFromInput } from './sandboxShips';
 
-/** The stand-in's design: an existing preset (S13-26). */
-export const STAND_IN_DESIGN = 'starship';
+/** The stand-in's design: a content design of its own, ~20 km/s (S13-26, S13-33). */
+export const STAND_IN_DESIGN = 'stand-in-mothership';
 export const STAND_IN_NAME = 'Mothership';
 /** The lightest rocky planet the stand-in orbits by preference, Earth masses (S13-26). */
 export const STAND_IN_MIN_ROCKY_MASS = 0.3;

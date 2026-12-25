@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { elementsFromState } from '../../foundation/orbital/elements';
+import { shipStats } from '../../model/sim/ship';
 import { getBody } from '../../model/system/body';
 import { generateSystem } from '../systems/generate';
 import {
@@ -34,6 +35,10 @@ describe('the generated scenario (S13-26)', () => {
     expect(ships).toHaveLength(1);
     expect(ships[0]!.name).toBe(STAND_IN_NAME);
     expect(ships[0]!.designId).toBe(STAND_IN_DESIGN);
+    // S13-33: enough for a transfer and full capture between neighbours for most seeds.
+    const stats = shipStats(ships[0]!);
+    expect(stats.dv).toBeGreaterThan(20);
+    expect(stats.thrust / stats.wetMass).toBeGreaterThan(4.5); // m/s²
     const { summary } = generateSystem({ seed: '42', epochJd: SANDBOX_EPOCH_JD });
     expect(ships[0]!.orbit.parentId).toBe(standInPlanet(w.system, summary));
     expect(Object.values(w.alarms)).toMatchObject([

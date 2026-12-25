@@ -29,4 +29,16 @@ export const designs = [
     ],
     payload: 0,
   },
+  {
+    // S13-33: the generated scenario's stand-in mothership until sprint 18: heavy, ~20 km/s, so
+    // a transfer and full capture between neighbouring planets fits for most seeds.
+    id: 'stand-in-mothership',
+    name: 'Stand-in mothership',
+    backboneId: 'stand-in-mothership-structure',
+    modules: [
+      { moduleId: 'ntr-gas-closed', count: 6 },
+      { moduleId: 'lh2-tank', count: 17 },
+    ],
+    payload: 300_000,
+  },
 ] as const satisfies readonly ShipDesign[];
