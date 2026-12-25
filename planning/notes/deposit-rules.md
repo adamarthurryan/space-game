@@ -1,6 +1,6 @@
 # Deposit rules
 
-**Status:** the working basis for the generator. Platinum, uranium, the two grades and living worlds are decided (616 to 619). The other rules can change as the generator is built, and every ~ number is there to be tuned.
+**Status:** the working basis for the generator. Platinum, uranium, the two grades and living worlds are decided (616 to 620). The other rules can change as the generator is built, and every ~ number is there to be tuned.
 
 Which histories should produce which deposits, for the system generator (stage 6 in [architecture.md](../../docs/architecture.md)). The materials are listed in [raw-materials.md](raw-materials.md).
 
@@ -57,10 +57,13 @@ The rules need these values, most of them already in the proposed body state (se
 | Step | Condition | Effect | Basis |
 | --- | --- | --- | --- |
 | Simple life | Surface ocean lasting over ~ 1 billion years | ~ 20% | Game choice: nobody knows the real odds |
-| Oxygen-making life | Simple life, and an ocean lasting ~ 2 billion years more | ~ 50%: oxygen in the air, oxidising water | Inferred, from Earth alone |
+| Life under ice | Ocean under ice, touching a rocky core, lasting over ~ 1 billion years | ~ 5%: hidden, no effect on the air or on deposits | Game choice |
+| Oxygen-making life | Simple life on the surface, and an ocean lasting ~ 2 billion years more | ~ 50%: oxygen in the air, oxidising water | Inferred, from Earth alone |
 | Life dies out | The ocean boils away, freezes through or is lost | Always, on the surface; its deposits stay | Inferred |
 
 A dead world can therefore hold the ores of a living past.
+
+Living worlds are **rare**: about 1 system in 20 should have life on a surface (decision 620). Tune the odds above until many generated systems average that; never force life into a system to reach it. Life under ice is counted separately, and its odds are a placeholder.
 
 ## The rules
 
@@ -148,7 +151,7 @@ The first draft's 15% phosphorus would need ore at 34% phosphorus oxide, better 
 | Oxygen in the air, seen on arrival | Oxygen-making life; rich phosphate, and perhaps rich uranium |
 | Long-lived volcanoes of unusual chemistry | Rich rare earths and phosphate |
 | Hot-water minerals around volcanoes or large craters | Sulfides, perhaps copper |
-| Geysers through ice | Brine: salts, phosphate, ammonia |
+| Geysers through ice | Brine: salts, phosphate, ammonia; sampling one can reveal life |
 
 ## A test against the solar system
 

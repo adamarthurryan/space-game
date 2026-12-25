@@ -2,7 +2,7 @@
 
 This is the single place for unresolved questions and settled decisions, for all the design docs. Answer open questions inline. When one is settled, move it to the decision log and update the doc it affects.
 
-- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 620.
+- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 621.
 - **Gameplay ideas and questions** are in [gameplay-ideas.md](gameplay-ideas.md), and are not repeated here. When one is answered, log it here, update [features.md](features.md), and delete it there.
 
 ## Open questions
@@ -144,4 +144,5 @@ This is the single place for unresolved questions and settled decisions, for all
 | 616 | Economy | Platinum from asteroids | Iron-nickel asteroids are a main source of the platinum group, about half of them rich. Many iron meteorites match Earth's best mines. Platinum-group ore on planets stays, as a second source. |
 | 617 | Generation | Lean uranium | Rich uranium ore needs oxidising water in the body's past, so some systems have only lean uranium, as a by-product. Nuclear engines are slow and costly there. Follows from 593: systems needn't be winnable. |
 | 618 | Economy | Ore grades | Two, lean and rich, with a hidden exact number behind each. |
-| 619 | Generation | Living worlds | The generator can create them, from milestone 2. Life changes the air and leaves deposits: oxygen, and through it rich uranium, and phosphate. It is never the only route to a material. How common they are, and what life means for settling, are open. |
+| 619 | Generation | Living worlds | The generator can create them, from milestone 2. Life changes the air and leaves deposits: oxygen, and through it rich uranium, and phosphate. It is never the only route to a material. How common they are, and where, is in 620. |
+| 620 | Generation | How life appears | Surface life is rare, about 1 system in 20, reached by tuning the odds and never by forcing it. Life can also exist in oceans under ice, hidden until a survey such as sampling a geyser reveals it. Milestone 2 only generates and detects life; what it means for settling and mining waits for landing and settlement. |

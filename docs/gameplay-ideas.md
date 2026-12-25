@@ -26,7 +26,6 @@ These block planning or building the next milestone.
 
 - How long is each time step? The disk stage lasts only millions of years, while later evolution takes billions, so equal steps won't work.
 - How detailed must the history be to give believable deposits? The values the rules need are listed in [deposit-rules.md](../planning/notes/deposit-rules.md#what-the-generator-must-track).
-- How common are living worlds? The odds in the rules are placeholders.
 
 **Ship design**
 
@@ -143,8 +142,7 @@ A possible pregame step, not a firm decision: the player studies nearby generate
 - _Idea:_ a hot Jupiter is a warning sign, since its migration may have cleared out rocky planets in the habitable zone.
 - How many candidates should be offered? A few well-described ones may work better than a full catalogue.
 - Can the player spend time or resources to observe a candidate more closely?
-- The generator creates living worlds (decision 619). What does life mean for settling and mining there?
-- Can there be life in oceans under ice, and could the player tell?
+- The generator creates living worlds (decision 619). What does life mean for settling and mining there? To be decided with milestones 3 and 4 (decision 620). Options: a dilemma, since using the world harms its life and divides the crew; a prize; or a hazard.
 
 ## Science to check
 

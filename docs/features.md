@@ -153,7 +153,7 @@ _Built: the real solar system, as a placeholder for play testing. Milestone 2: t
   - **Water:** heat and water together can form hydrothermal ores. Heat without water gives volcanism.
   - **Atmosphere:** a running balance. Volcanoes and comets add gas; escape to space, chemical locking in rock, and freezing remove it.
   - **Sunlight:** past a threshold, oceans boil away and a runaway greenhouse follows. Stars brighten with age, so this can happen late.
-  - **Life:** a world whose oceans last long enough may come alive, and later fill its air with oxygen. Life leaves its own deposits, which can outlast it.
+  - **Life:** a world whose oceans last long enough may come alive, and later fill its air with oxygen. Life leaves its own deposits, which can outlast it. Living worlds are rare, about 1 system in 20. Oceans under ice can hold life too, but only a survey can reveal it. **[Open]** What life means for settling and mining, to be decided with landing and settlement.
 - **Which history gives which deposits** is set out in [deposit-rules.md](../planning/notes/deposit-rules.md). Concentrated ores are **lean** or **rich**, with a hidden exact number behind each.
 - **Systems don't have to be winnable.** Some have only lean uranium, for instance, which makes nuclear engines slow and costly to reach. A difficulty rating was planned to classify them, but it waits: first explore what kinds of system the generator makes, and what each means for play (decision 606).
 
