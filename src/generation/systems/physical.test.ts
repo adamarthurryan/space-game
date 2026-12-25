@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  coreRadius,
   densityOf,
   EARTH_RADIUS_KM,
+  ENVELOPE_GAS_FRACTION,
+  envelopeThickness,
   giantRadius,
+  neptunianRadius,
+  REFERENCE_CONDITIONS,
+  THIN_ENVELOPE_MIN,
   radiusOf,
   smallMassOf,
   smallRadiusKm,
@@ -69,6 +75,69 @@ describe('radius from mass and ingredients (S13-22)', () => {
     expect(densityOf(317.8, 11.21)).toBeCloseTo(1.24, 1);
     expect(surfaceGravityOf(1, 1)).toBe(1);
     expect(surfaceGravityOf(317.8, 11.21)).toBeCloseTo(2.53, 1);
+  });
+});
+
+describe('radius with a thin envelope (S15-17, Lopez & Fortney 2014)', () => {
+  /** `mass` M⊕ with `share` of it hydrogen, on a core of Earth's make-up or half ice. */
+  const withGas = (mass: number, share: number, ice = 0) => {
+    const solids = mass * (1 - share);
+    return {
+      iron: solids * (1 - ice) * 0.32,
+      rock: solids * (1 - ice) * 0.68,
+      water: solids * ice,
+      ices: 0,
+      gas: mass * share,
+    };
+  };
+  const cold = { flux: 0.01, age: 5e9 };
+  const hot = { flux: 300, age: 1e9 };
+
+  it('follows their equation 3: 2.06 R⊕ at 1 M⊕, 5%, Earth’s flux and 5 Gyr', () => {
+    expect(envelopeThickness(1, 0.05, REFERENCE_CONDITIONS)).toBeCloseTo(2.06, 9);
+    expect(envelopeThickness(5, 0.05, REFERENCE_CONDITIONS)).toBeCloseTo(2.06 * 5 ** -0.21, 9);
+    const at = (over: object) => envelopeThickness(5, 0.01, { ...REFERENCE_CONDITIONS, ...over });
+    expect(at({ flux: 100 }) / at({})).toBeCloseTo(100 ** 0.044, 9);
+    expect(at({ age: 2.5e9 }) / at({})).toBeCloseTo(0.5 ** -0.11, 9);
+  });
+
+  it('a 5 M⊕ planet with 1% hydrogen is near 2 to 2.5 R⊕', () => {
+    for (const conditions of [REFERENCE_CONDITIONS, cold, { flux: 100, age: 5e9 }]) {
+      const r = radiusOf(withGas(5, 0.01), conditions);
+      expect(r).toBeGreaterThan(2);
+      expect(r).toBeLessThan(2.5);
+    }
+    // More gas, more flux and youth make it larger; the bare core is smaller.
+    expect(radiusOf(withGas(5, 0.03))).toBeGreaterThan(radiusOf(withGas(5, 0.01)));
+    expect(radiusOf(withGas(5, 0.01), hot)).toBeGreaterThan(radiusOf(withGas(5, 0.01)));
+    expect(coreRadius(withGas(5, 0.01))).toBeLessThan(1.6);
+  });
+
+  it('joins the Neptunian curve without a jump at ENVELOPE_GAS_FRACTION', () => {
+    for (const mass of [3, 11, 15, 25]) {
+      for (const conditions of [REFERENCE_CONDITIONS, cold, hot]) {
+        const at = (share: number) => radiusOf(withGas(mass, share, 0.5), conditions);
+        const top = ENVELOPE_GAS_FRACTION;
+        expect(at(top)).toBeCloseTo(neptunianRadius(mass), 9);
+        expect(Math.abs(at(top * (1 - 1e-9)) - at(top))).toBeLessThan(1e-6);
+        // Steps of 1% in the share move it by under 0.1 R⊕, from the least envelope to past the top.
+        let last = at(THIN_ENVELOPE_MIN * 1.0001);
+        for (let share = THIN_ENVELOPE_MIN * 1.01; share < 0.2; share *= 1.01) {
+          const r = at(share);
+          expect(Math.abs(r - last), `${mass} M⊕ at ${share}`).toBeLessThan(0.1);
+          last = r;
+        }
+      }
+    }
+  });
+
+  it('is the solid radius with no envelope, and nearly so at the least envelope', () => {
+    const bare = withGas(5, 0);
+    expect(radiusOf(bare, hot)).toBe(radiusOf(bare));
+    expect(radiusOf(bare)).toBeCloseTo(coreRadius(bare), 12);
+    const least = radiusOf(withGas(5, THIN_ENVELOPE_MIN * 1.0001));
+    expect(least - radiusOf(bare)).toBeGreaterThan(0);
+    expect(least - radiusOf(bare)).toBeLessThan(0.3);
   });
 });
 

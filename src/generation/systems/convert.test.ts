@@ -72,6 +72,8 @@ describe('the rules', () => {
   it('gives placeholder atmospheres (S13-24)', () => {
     expect(atmosphereHeightOf('gas-giant', 300, 100)).toBe(GIANT_ATMOSPHERE_KM);
     expect(atmosphereHeightOf('ice-giant', 15, 50)).toBe(GIANT_ATMOSPHERE_KM);
+    // A sub-Neptune has no surface either (sprint 15, step 2).
+    expect(atmosphereHeightOf('sub-neptune', 3, 100)).toBe(GIANT_ATMOSPHERE_KM);
     expect(atmosphereHeightOf('rocky', 1, 255)).toBe(ROCKY_ATMOSPHERE_KM);
     expect(atmosphereHeightOf('rocky', 0.3, 255)).toBe(0);
     expect(atmosphereHeightOf('rocky', 1, 100)).toBe(0);

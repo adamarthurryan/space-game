@@ -15,7 +15,8 @@
  * (oligarchic growth).
  * Cores that would take longer than `GROWTH_LIMIT` stop part-grown. A core that passes
  * `CRITICAL_CORE_MASS` before the gas is gone becomes a gas giant; one that gets there late and
- * holds ice becomes an ice giant (S13-18).
+ * holds ice becomes an ice giant (S13-18). A lighter core, of `ENVELOPE_MIN_CORE` or more, that
+ * finishes while gas remains keeps a thin hydrogen envelope: a sub-Neptune (S15-14).
  *
  * Every draw for a body comes from a stream named after it (S13-3), all drawn before the body
  * is placed, so its outcome is a pure function of its draws and position.
@@ -24,6 +25,7 @@
 import { normal, range, type Rng } from '../../foundation/math/rng';
 import { DEG } from '../../foundation/math/units';
 import type { BodyId } from '../../model/system/body';
+import { THIN_ENVELOPE_MIN } from './physical';
 import { bodyRng } from './seed';
 import { EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
 import type {
@@ -96,6 +98,16 @@ const GIANT_MAX_DISK_SHARE = 0.3;
 /** An ice giant's gas, as a share of its solids. */
 const ICE_GIANT_GAS = [0.05, 0.2] as const;
 
+/** Earth masses: a core this heavy that finishes while gas remains keeps a thin envelope (S15-14). */
+export const ENVELOPE_MIN_CORE = 2;
+/**
+ * A thin envelope, as a share of the planet's mass: log-uniform between these for a core that
+ * finished at once, scaled by the share of the disk's life left (1 − t/lifetime). Under
+ * `ENVELOPE_MIN` (the sub-Neptunes' least, `THIN_ENVELOPE_MIN`) it keeps none.
+ */
+export const ENVELOPE_MIN = THIN_ENVELOPE_MIN;
+export const ENVELOPE_MAX = 0.05;
+
 /** Rayleigh scales of eccentricity and inclination (S13-21). */
 const ECCENTRICITY_SCALE = 0.025;
 const INCLINATION_SCALE = 1 * DEG;
@@ -114,6 +126,8 @@ export interface CoreDraws {
   iceGiantGas: number;
   e: number;
   i: number;
+  /** A thin envelope's share of the mass, before the disk's age scales it (S15-14). */
+  envelope: number;
 }
 
 const logUniform = (rng: Rng, lo: number, hi: number) =>
@@ -137,6 +151,8 @@ export function drawCore(rng: Rng): CoreDraws {
     iceGiantGas: range(rng, ...ICE_GIANT_GAS),
     e: rayleigh(rng, ECCENTRICITY_SCALE),
     i: rayleigh(rng, INCLINATION_SCALE),
+    // Last, so the draws before it are what they were before envelopes (S15-14).
+    envelope: logUniform(rng, ENVELOPE_MIN, ENVELOPE_MAX),
   };
 }
 
@@ -242,7 +258,12 @@ export function coreOutcome(
   };
   const icy = water > 0;
 
-  if (solids < CRITICAL_CORE_MASS) return { kind: icy ? 'icy' : 'rocky', mass, formedTime };
+  if (solids < CRITICAL_CORE_MASS) {
+    const share = envelopeShare(solids, formedTime, disk, d);
+    if (share === 0) return { kind: icy ? 'icy' : 'rocky', mass, formedTime };
+    mass.gas = (solids * share) / (1 - share);
+    return { kind: 'sub-neptune', mass, formedTime };
+  }
 
   const criticalTime = fullTime * (CRITICAL_CORE_MASS / fullSolids) ** (1 / 3);
   if (criticalTime < disk.lifetime) {
@@ -259,6 +280,23 @@ export function coreOutcome(
   if (!icy) return { kind: 'rocky', mass, formedTime };
   mass.gas = solids * d.iceGiantGas;
   return { kind: 'ice-giant', mass, formedTime: criticalTime, criticalTime };
+}
+
+/**
+ * The thin envelope a core of `solids` M⊕ under the critical mass keeps, as a share of the planet's
+ * mass (S15-14): its drawn share scaled by the gas left when it finished, or 0 if that leaves it
+ * at `ENVELOPE_MIN` or less, it is too light, or the gas was gone.
+ */
+export function envelopeShare(
+  solids: number,
+  formedTime: number,
+  disk: DiskFacts,
+  d: CoreDraws,
+): number {
+  if (solids < ENVELOPE_MIN_CORE || solids >= CRITICAL_CORE_MASS) return 0;
+  const left = 1 - formedTime / disk.lifetime;
+  const share = d.envelope * left;
+  return share > ENVELOPE_MIN ? share : 0;
 }
 
 export const totalOf = (m: Record<Ingredient, number>) =>
@@ -351,6 +389,14 @@ function placeCores(
     const entries: HistoryEntry[] = [
       { stage: 'cores', time: out.formedTime, event: 'formed', data: { a, mass: solids } },
     ];
+    if (out.kind === 'sub-neptune') {
+      entries.push({
+        stage: 'cores',
+        time: out.formedTime,
+        event: 'kept-envelope',
+        data: { envelope: out.mass.gas / total },
+      });
+    }
     if (out.kind === 'gas-giant' || out.kind === 'ice-giant') {
       entries.push({
         stage: 'cores',

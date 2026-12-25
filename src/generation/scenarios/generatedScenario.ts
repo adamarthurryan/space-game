@@ -43,7 +43,10 @@ export function standInRadius(sys: BodySystem, planetId: BodyId): number {
   return top + Math.max(STAND_IN_MARGIN, STAND_IN_MARGIN_RADII * body.radius);
 }
 
-/** Whether the generator made the planet a gas or ice giant. */
+/**
+ * Whether the generator made the planet a gas or ice giant. A sub-Neptune isn't one: a few Earth
+ * masses, so its low orbit is as cheap to leave as a super-Earth's.
+ */
 export function isGiant(summary: SystemSummary, planetId: BodyId): boolean {
   const kind = summary.planets.find((p) => p.id === planetId)?.kind;
   return kind === 'gas-giant' || kind === 'ice-giant';
@@ -111,7 +114,8 @@ export function neighbourTripDv(sys: BodySystem, summary: SystemSummary, k: numb
  * The planet the stand-in orbits (S13-26, S13-35): among planets with room for its orbit (a
  * quarter of their sphere of influence: planets close to a red dwarf have small ones) and from
  * which `neighbourTripDv` fits `STAND_IN_TRIP_DV`, the innermost rocky planet of at least 0.3
- * Earth masses, else the most massive. This leaves out hot giants, whose trips cost 18–50 km/s.
+ * Earth masses, else the innermost sub-Neptune (no surface, but a super-Earth's orbits; sprint 15
+ * made many rocky planets sub-Neptunes), else the most massive. This leaves out hot giants, whose trips cost 18–50 km/s.
  * If no planet has such a trip (1% of seeds), the same choice among all planets with room; if none
  * has room, the planet with the most.
  */
@@ -124,6 +128,7 @@ export function standInPlanet(sys: BodySystem, summary: SystemSummary): BodyId {
     list.reduce<PlanetFacts | null>((best, p) => (!best || better(p, best) ? p : best), null);
   const choose = (list: PlanetFacts[]) =>
     list.find((p) => p.kind === 'rocky' && totalMass(p) >= STAND_IN_MIN_ROCKY_MASS) ??
+    list.find((p) => p.kind === 'sub-neptune') ??
     pick((p, q) => totalMass(p) > totalMass(q), list);
   const roomiest = pick(
     (p, q) => standInSoiFraction(sys, p.id) < standInSoiFraction(sys, q.id),

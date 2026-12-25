@@ -33,7 +33,8 @@ describe('stage 6, evolution (sprint 15, step 1)', () => {
     const { summary, system } = generateSystem({ seed: '42', epochJd: J2000_JD });
     expect(summary.hidden).toEqual({});
     for (const p of summary.planets) {
-      expect(p.envelope).toBe(0);
+      // The envelope is stage 3's until stage 6 strips it (step 4).
+      expect(p.envelope).toBe(p.mass.gas / Object.values(p.mass).reduce((t, m) => t + m, 0));
       expect(p.world.temperature).toBe(p.temperature);
       expect(p.world.life).toBe('none');
       // Not on the body yet: that comes with the conversion in step 6.

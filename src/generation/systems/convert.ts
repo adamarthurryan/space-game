@@ -37,7 +37,16 @@ import {
 import { SUN_RADIUS_KM } from './disk';
 import { isLockedMoon } from './moons';
 import { asteroidName, cometName, moonName, planetName, starName } from './names';
-import { EARTH_RADIUS_KM, GM_EARTH, GM_SUN, radiusOf, smallRadiusKm, totalMass } from './physical';
+import {
+  ALBEDO,
+  conditionsOf,
+  EARTH_RADIUS_KM,
+  GM_EARTH,
+  GM_SUN,
+  radiusOf,
+  smallRadiusKm,
+  totalMass,
+} from './physical';
 import { bodyRng, stageRng } from './seed';
 import { smallBodyClass } from './smallBodies';
 import { isLocked } from './tides';
@@ -65,7 +74,10 @@ const WILD_TILT_CHANCE = 0.1;
 /** The day of a small captured moon, asteroid or comet, hours: log-uniform (S14-23). */
 export const SMALL_BODY_DAY_HOURS = [4, 20] as const;
 
-/** Atmosphere heights until sprint 15 (S13-24), km. */
+/**
+ * Atmosphere heights until stage 6 makes them (S13-24, S15-32), km. Sub-Neptunes have no surface
+ * either, and take the giants' height: a scale height of hydrogen there is 100 to 700 km.
+ */
 export const GIANT_ATMOSPHERE_KM = 1000;
 export const ROCKY_ATMOSPHERE_KM = 100;
 /** A rocky or icy planet gets an atmosphere above this mass (M⊕)… */
@@ -73,8 +85,8 @@ export const ROCKY_ATMOSPHERE_MIN_MASS = 0.5;
 /** …if it is at least this warm (equilibrium temperature, K). */
 export const WARM_TEMPERATURE = 150;
 
-/** Bond albedo assumed for equilibrium temperatures. */
-export const ALBEDO = 0.3;
+/** Bond albedo assumed for equilibrium temperatures (in `physical.ts`, for thin envelopes too). */
+export { ALBEDO };
 
 // ---- Rules --------------------------------------------------------------------------------------
 
@@ -89,7 +101,9 @@ export function atmosphereHeightOf(
   mass: number,
   temperature: number,
 ): number {
-  if (kind === 'gas-giant' || kind === 'ice-giant') return GIANT_ATMOSPHERE_KM;
+  if (kind === 'gas-giant' || kind === 'ice-giant' || kind === 'sub-neptune') {
+    return GIANT_ATMOSPHERE_KM;
+  }
   if (
     (kind === 'rocky' || kind === 'icy') &&
     mass > ROCKY_ATMOSPHERE_MIN_MASS &&
@@ -290,7 +304,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
   outward.forEach((b, k) => {
     const d = drawConversion(bodyRng(conversion, b.id));
     const mass = totalMass(b.mass);
-    const radius = radiusOf(b.mass);
+    // At the present day: a thin envelope's size depends on its flux and age (S15-17).
+    const radius = radiusOf(b.mass, conditionsOf(b, star));
     const temperature = equilibriumTemperature(star.luminosity, b.a);
     const mu = mass * GM_EARTH;
     const orbit = orbitOf(b, d, muStar + mu);
@@ -325,7 +340,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       a: b.a,
       temperature,
       locked,
-      envelope: 0,
+      envelope: b.mass.gas / mass,
       world: placeholderWorld(b.kind, atmosphereHeight, temperature),
     });
   });

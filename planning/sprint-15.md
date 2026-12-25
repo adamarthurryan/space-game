@@ -307,3 +307,23 @@ Each step ends with the usual checks passing and a commit.
 - **Envelopes move planets.** Adding mass to cores changes spacing, so many seeds change, as decision 633 did. Step 2 measures it before anything is built on top.
 - **Rules read each other's results.** Order matters, and a change to one rule can shift another's outcomes even though its draws stay the same. The replay test and the analogues catch the worst of it.
 - **The physics fits are from memory.** The brightening, XUV, shoreline and Lopez–Fortney constants are to be checked against sources in step 4 (arXiv papers download from `export.arxiv.org`; `arxiv.org` itself and Wikipedia are blocked here), and cited in the code.
+
+## As built
+
+**Step 2 (envelopes).** `GENERATOR_VERSION` 2. Lopez & Fortney's equation 3 checked against arXiv:1311.0329: 2.06 R⊕, M^−0.21, (f/5%)^0.59, F^0.044; the printed age exponent (−0.18) is for enhanced opacity, and −0.11 (solar metallicity, their text) is used. Their equation 2's radiative atmosphere is added to 1 bar (ln 100 ≈ 4.6 scale heights). From 5% of gas the radius moves to the Neptunian curve, met at 10%: with no blend, L&F gives about 3.8 R⊕ for 5 M⊕ at 10% against the curve's 1.9. Tides keep sprint 13's 2% line, and a sub-Neptune locks as its bare core, so no planet's locking changed. Water delivery and large impacts treat a sub-Neptune as its core. The stand-in's home: innermost rocky ≥ 0.3 M⊕, then the innermost sub-Neptune, then the most massive.
+
+Measured on seeds seed-1 to seed-1000, before and after:
+
+| | Before | After |
+| --- | --- | --- |
+| Systems changed in any way | | 828 |
+| Planets (all systems) | 8 920 | 8 920 (no system's count changed) |
+| Gas giants, ice giants | 754, 729 | 754, 729 |
+| Rocky, icy | 4 061, 3 376 | 3 145, 2 447 |
+| Sub-Neptunes | | 1 845 (20.7% of planets; in 72% of systems) |
+| Sub-Neptunes' envelope, median (10–90%) | | 0.66% (0.15–3.1%) |
+| Sub-Neptunes' radius, median (10–90%) | | 2.3 R⊕ (1.8–3.0) |
+| Systems with a temperate planet | 62.6% | 45.7% (sub-Neptunes aren't solid) |
+| Stand-in's home: rocky, icy, sub-Neptune, giant | 745, 165, 0, 90 | 693, 128, 97, 82 (94 homes moved) |
+
+Seeds 5, 42 and 85 still fly (seed 5's two inner planets are now sub-Neptunes; it starts at the innermost). Stage 6 will strip the close envelopes (step 4).

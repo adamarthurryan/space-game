@@ -33,7 +33,7 @@ import {
   reachOf,
   ROUND_E,
 } from './moons';
-import { GM_EARTH, smallRadiusKm } from './physical';
+import { conditionsOf, GM_EARTH, smallRadiusKm } from './physical';
 import { stageRng } from './seed';
 import {
   COMET_MAX_E,
@@ -161,7 +161,11 @@ describe('a thousand seeds', () => {
     for (const { settled, ws } of runs) {
       for (const [k, b] of ws.bodies.entries()) {
         const gained = b.mass.water - settled.bodies[k]!.mass.water;
-        const dry = b.kind === 'rocky' && b.a < ws.disk!.iceLines.water;
+        const before = settled.bodies[k]!;
+        // A sub-Neptune on a dry core is watered as a rocky planet is (S15-14).
+        const rockyCore =
+          b.kind === 'rocky' || (b.kind === 'sub-neptune' && before.mass.water === 0);
+        const dry = rockyCore && b.a < ws.disk!.iceLines.water;
         expect(gained > 0, `${ws.seed} ${b.id}`).toBe(dry);
         expect(gained / totalOf(b.mass)).toBeLessThanOrEqual(MAX_WATER_SHARE * (1 + 1e-9));
         const impacts = ws.impacts[b.id] ?? [];
@@ -195,7 +199,7 @@ describe('a thousand seeds', () => {
         if (moons.length === 0) continue;
         expect(isLocked(b, ws.star!), `${ws.seed} ${b.id}`).toBe(false);
         const mass = totalOf(b.mass);
-        const { radius, soi, hill } = reachOf(b, ws.star!.mass);
+        const { radius, soi, hill } = reachOf(b, ws.star!.mass, conditionsOf(b, ws.star!));
         const { radius: floorKm, atmosphereHeight, soiRadius } = g.system.bodies[b.id]!;
         // The map's sphere of influence is the one the limits use.
         expect(soiRadius! / AU_KM / soi).toBeCloseTo(1, 9);

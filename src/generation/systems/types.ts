@@ -19,7 +19,7 @@ export { ruleText } from './evolution/rules';
  * again from the seed (the history) is shown only when it still matches. Not the save version: a
  * save holds its whole system.
  */
-export const GENERATOR_VERSION = 1;
+export const GENERATOR_VERSION = 2;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -51,7 +51,7 @@ export interface HistoryEntry {
   changes?: Partial<BodyStateValues>;
 }
 
-/** A planet's kind. `'sub-neptune'` (a core with a thin hydrogen envelope, S15-14) from step 2. */
+/** A planet's kind. `'sub-neptune'`: a core with a thin hydrogen envelope, over 0.1% of its mass (S15-14). */
 export type PlanetKind = 'rocky' | 'icy' | 'sub-neptune' | 'ice-giant' | 'gas-giant';
 
 /** How far a small body melted (S15-30). */
@@ -123,7 +123,7 @@ export interface PlanetFacts {
   temperature: number;
   /** Tidally locked to the star (S13-23). */
   locked: boolean;
-  /** Hydrogen held at the end, as a share of the mass (S15-14). */
+  /** Hydrogen held at the end, as a share of the mass (S15-14): a giant's gas share too. */
   envelope: number;
   /** The present-day world, as on the body (S15-31). */
   world: WorldFacts;

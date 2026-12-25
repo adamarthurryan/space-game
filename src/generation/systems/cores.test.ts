@@ -7,6 +7,9 @@ import {
   CRITICAL_CORE_MASS,
   drawCore,
   drawMakeUp,
+  ENVELOPE_MAX,
+  ENVELOPE_MIN,
+  ENVELOPE_MIN_CORE,
   LATE_SOLIDS_MAX,
   limitedSolids,
   planetId,
@@ -64,6 +67,7 @@ const draws = (over: Partial<CoreDraws> = {}): CoreDraws => ({
   iceGiantGas: 0.1,
   e: 0.03,
   i: 0.01,
+  envelope: 0,
   ...over,
 });
 
@@ -128,6 +132,75 @@ describe('a core at a place (S13-17, S13-18)', () => {
   });
 });
 
+describe('thin envelopes (S15-14)', () => {
+  // At 1 AU in the reference disk, efficiency 1 makes 1.88 M⊕ of solids: this makes 5.
+  const five = (over: Partial<CoreDraws> = {}) => draws({ efficiency: 5 / 1.8794, ...over });
+  const solidsOf = (o: CoreOutcome) => totalOf(o.mass) - o.mass.gas;
+  const share = (o: CoreOutcome) => o.mass.gas / totalOf(o.mass);
+
+  it('a 5 M⊕ core finished early keeps an envelope in range, and is a sub-Neptune', () => {
+    for (const envelope of [ENVELOPE_MIN * 1.01, 0.01, ENVELOPE_MAX]) {
+      const early = coreOutcome(sun, disk(), 1, five({ envelope }));
+      expect(solidsOf(early)).toBeCloseTo(5, 3);
+      expect(early.kind).toBe('sub-neptune');
+      expect(share(early)).toBeGreaterThan(ENVELOPE_MIN);
+      expect(share(early)).toBeLessThanOrEqual(ENVELOPE_MAX);
+      // Scaled by the gas left when it finished.
+      expect(share(early)).toBeCloseTo(envelope * (1 - early.formedTime / 5e6), 12);
+    }
+  });
+
+  it('a late one keeps less, or none once the gas is gone', () => {
+    const early = coreOutcome(sun, disk(), 1, five({ envelope: 0.02 }));
+    const late = coreOutcome(sun, disk(), 1, five({ envelope: 0.02, growth: 300 }));
+    expect(late.formedTime).toBeGreaterThan(early.formedTime);
+    expect(share(late)).toBeLessThan(share(early));
+    const afterGas = coreOutcome(
+      sun,
+      disk({ lifetime: 1e5 }),
+      1,
+      five({ envelope: 0.02, growth: 300 }),
+    );
+    expect(afterGas.kind).toBe('rocky');
+    expect(afterGas.mass.gas).toBe(0);
+    // Scaled down to the least share or under: none.
+    const tiny = coreOutcome(sun, disk(), 1, five({ envelope: ENVELOPE_MIN, growth: 300 }));
+    expect(tiny.kind).toBe('rocky');
+    expect(tiny.mass.gas).toBe(0);
+  });
+
+  it('a core under 2 M⊕ keeps none; icy cores keep envelopes too', () => {
+    const light = coreOutcome(sun, disk(), 1, draws({ envelope: ENVELOPE_MAX }));
+    expect(solidsOf(light)).toBeLessThan(ENVELOPE_MIN_CORE);
+    expect(light.kind).toBe('rocky');
+    expect(light.mass.gas).toBe(0);
+    const icy = coreOutcome(sun, disk(), 4, draws({ efficiency: 0.5, envelope: 0.02 }));
+    expect(solidsOf(icy)).toBeGreaterThan(ENVELOPE_MIN_CORE);
+    expect(solidsOf(icy)).toBeLessThan(CRITICAL_CORE_MASS);
+    expect(icy.kind).toBe('sub-neptune');
+    expect(icy.mass.water).toBeGreaterThan(0);
+  });
+
+  it('the envelope is drawn last: a body’s other draws are what they were before it', () => {
+    // Recorded before the envelope draw was added (sprint 15, step 1).
+    const { envelope, ...rest } = drawCore(bodyRng(stageRng('s', 'cores'), 'gen-p2'));
+    expect(rest).toEqual({
+      gapRatio: 1.6957983840909647,
+      firstOffset: 6.290385198410957,
+      efficiency: 1.4404159244475065,
+      growth: 0.7061247722747237,
+      ironShare: 0.3578934548655525,
+      iceSpread: 0.9269502498209476,
+      giantMass: 1.291813817070289,
+      iceGiantGas: 0.16589300215709957,
+      e: 0.004303783445579409,
+      i: 0.036100711710433345,
+    });
+    expect(envelope).toBeGreaterThanOrEqual(ENVELOPE_MIN);
+    expect(envelope).toBeLessThanOrEqual(ENVELOPE_MAX);
+  });
+});
+
 describe('stage 3, the cores (S13-16 to S13-18)', () => {
   it('places cores outward from the inner edge, spaced by the rule, with IDs in order', () => {
     const ws = coresStage(solarWs(), createRng('c'));
@@ -152,6 +225,7 @@ describe('stage 3, the cores (S13-16 to S13-18)', () => {
         expect(events[0]).toBe('formed');
         if (b.kind === 'gas-giant') expect(events).toContain('became-gas-giant');
         if (b.kind === 'ice-giant') expect(events).toContain('became-ice-giant');
+        if (b.kind === 'sub-neptune') expect(events).toContain('kept-envelope');
         for (const h of ws.history[b.id]!) {
           expect(['cores', 'migration', 'bombardment']).toContain(h.stage);
           expect(JSON.parse(JSON.stringify(h))).toEqual(h);

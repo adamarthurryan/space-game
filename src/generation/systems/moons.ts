@@ -23,7 +23,15 @@ import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import type { BodyId } from '../../model/system/body';
 import { drawMakeUp, ICE_SPREAD, iceRatios, IRON_SHARE, solidMakeUp } from './cores';
 import { settledTime, withEntries } from './history';
-import { EARTH_RADIUS_KM, radiusOf, scaleMass, smallMassOf, totalMass } from './physical';
+import {
+  conditionsOf,
+  EARTH_RADIUS_KM,
+  radiusOf,
+  REFERENCE_CONDITIONS,
+  scaleMass,
+  smallMassOf,
+  totalMass,
+} from './physical';
 import { purposeRng } from './seed';
 import { EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
 import { isLocked } from './tides';
@@ -123,10 +131,14 @@ export interface PlanetReach {
   hill: number;
 }
 
-export function reachOf(planet: WorkingBody, starMass: number): PlanetReach {
+export function reachOf(
+  planet: WorkingBody,
+  starMass: number,
+  conditions = REFERENCE_CONDITIONS,
+): PlanetReach {
   const ratio = totalMass(planet.mass) / (starMass * EARTH_MASSES_PER_SUN);
   return {
-    radius: (radiusOf(planet.mass) * EARTH_RADIUS_KM) / AU_KM,
+    radius: (radiusOf(planet.mass, conditions) * EARTH_RADIUS_KM) / AU_KM,
     soi: laplaceSoiRadius(planet.a, ratio, 1),
     hill: planet.a * (1 - planet.e) * Math.cbrt(ratio / 3),
   };
@@ -371,7 +383,7 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
     const host = {
       planet,
       disk,
-      reach: reachOf(planet, star.mass),
+      reach: reachOf(planet, star.mass, conditionsOf(planet, star)),
       settled: settledTime(ws, planet),
     };
     const made = moonsOf(host, purposeRng(rng, planet.id, 'moons'), (n) =>
