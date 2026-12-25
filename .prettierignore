@@ -6,3 +6,6 @@ package-lock.json
 *.md
 test/smoke/out
 .claude/settings.json
+
+# Editor settings, rewritten by VS Code.
+*.code-workspace
