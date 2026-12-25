@@ -5,8 +5,10 @@
  */
 
 import { J2000_JD } from '../../foundation/math/time';
-import { generateSystem } from './generate';
+import { convertSystem } from './convert';
+import { runStages, summaryOf } from './generate';
 import { normaliseSeed, seedProblem } from './seed';
+import type { WorldFacts } from '../../model/system/body';
 import type {
   BeltFacts,
   MigrationKind,
@@ -82,6 +84,16 @@ export interface SystemRow {
   outermost: number;
   /** AU. */
   waterLine: number;
+  /** Planets and large moons with a surface ocean today (S15-39). */
+  oceans: number;
+  /** Planets that kept a hydrogen envelope (S15-14). */
+  subNeptunes: number;
+  /** Hycean worlds (S15-18). */
+  hycean: number;
+  /** Planets and large moons with surface life today (life under ice is hidden, S15-27). */
+  living: number;
+  /** Planets whose seas boiled in a runaway greenhouse at some time (S15-21). */
+  runaway: number;
   /** What the browser's diagram draws (S14-35). */
   diagram: {
     /** Outward; a in AU, radius in Earth radii. */
@@ -102,6 +114,8 @@ export const isTemperate = ({ kind, temperature }: Pick<PlanetFacts, 'kind' | 't
 export function rowOf(summary: SystemSummary): SystemRow {
   const { star, counts, planets, moons, belts } = summary;
   const ofOrigin = (origin: MoonOrigin) => moons.filter((m) => m.origin === origin).length;
+  const worlds = [...planets.map((p) => p.world), ...moons.flatMap((m) => m.world ?? [])];
+  const countWorlds = (test: (w: WorldFacts) => boolean) => worlds.filter(test).length;
   return {
     seed: summary.seed,
     name: summary.name,
@@ -125,6 +139,11 @@ export function rowOf(summary: SystemSummary): SystemRow {
     innermost: planets[0]?.a ?? 0,
     outermost: planets.at(-1)?.a ?? 0,
     waterLine: summary.disk.iceLines.water,
+    oceans: countWorlds((w) => w.ocean === 'surface'),
+    subNeptunes: planets.filter((p) => p.kind === 'sub-neptune').length,
+    hycean: countWorlds((w) => w.surface === 'hycean'),
+    living: countWorlds((w) => w.life !== 'none'),
+    runaway: planets.filter((p) => p.runaway).length,
     diagram: {
       planets: planets.map(({ id, a, radius, kind }) => ({
         a,
@@ -141,8 +160,10 @@ export function rowOf(summary: SystemSummary): SystemRow {
 export function systemRows(seeds: readonly string[]): SystemRow[] {
   return seeds.map((seed) => {
     try {
-      // The epoch only dates the positions, which a row doesn't hold.
-      return rowOf(generateSystem({ seed, epochJd: J2000_JD }).summary);
+      // `generateSystem` without copying the history or the summary's lists, which a row only
+      // reads. The epoch only dates the positions, which a row doesn't hold.
+      const ws = runStages(normaliseSeed(seed));
+      return rowOf(summaryOf(ws, convertSystem(ws, J2000_JD), false));
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       throw new Error(`Seed "${seed}": ${reason}`, { cause: e });
@@ -172,6 +193,11 @@ const FEATURES = {
   bothBelts: ['both belts', (r) => r.diagram.belts.length === 2],
   noBelt: ['no belt', (r) => r.diagram.belts.length === 0],
   dwarfPlanet: ['a dwarf planet', (r) => r.dwarfPlanets > 0],
+  surfaceOcean: ['a surface ocean', (r) => r.oceans > 0],
+  subNeptune: ['a sub-Neptune', (r) => r.subNeptunes > 0],
+  hycean: ['a Hycean world', (r) => r.hycean > 0],
+  life: ['surface life', (r) => r.living > 0],
+  runaway: ['a runaway greenhouse', (r) => r.runaway > 0],
 } as const satisfies Record<string, readonly [string, (r: SystemRow) => boolean]>;
 
 /** The numbers worth comparing, with the report's label and digits after the point. */
@@ -195,6 +221,11 @@ const NUMBERS = {
   innermost: ['innermost planet, AU', 3, (r) => r.innermost],
   outermost: ['outermost planet, AU', 1, (r) => r.outermost],
   waterLine: ['water line, AU', 2, (r) => r.waterLine],
+  oceans: ['surface oceans', 2, (r) => r.oceans],
+  subNeptunes: ['sub-Neptunes', 1, (r) => r.subNeptunes],
+  hycean: ['Hycean worlds', 3, (r) => r.hycean],
+  living: ['living worlds', 2, (r) => r.living],
+  runaway: ['runaway greenhouses', 1, (r) => r.runaway],
 } as const satisfies Record<string, readonly [string, number, (r: SystemRow) => number]>;
 
 export type SystemFeature = keyof typeof FEATURES;
@@ -336,6 +367,11 @@ const CSV_FIELDS = [
   'innermost',
   'outermost',
   'waterLine',
+  'oceans',
+  'subNeptunes',
+  'hycean',
+  'living',
+  'runaway',
 ] as const satisfies readonly (keyof SystemRow)[];
 
 const csvCell = (x: string | number) => {

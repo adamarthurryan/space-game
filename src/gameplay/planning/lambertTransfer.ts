@@ -23,7 +23,7 @@ import { targetName, targetPoint, targetStateIn, type TargetRef } from '../../mo
 import { burnSegment, segmentStart, type Segment } from '../../model/sim/trajectory';
 import type { World } from '../../model/sim/world';
 import { aimOffset, bVector, wantedB } from './aim';
-import { toPlannedNode, unit } from './burn';
+import { apsisRadius, toPlannedNode, unit } from './burn';
 import {
   afterNode,
   draftNodeId,
@@ -40,8 +40,17 @@ import { stateOnPath } from './path';
 import { captureNode, matchVelocityNode } from './transfer';
 import { emptyInfo, toolError, type BurnGoal, type PlannedNode, type ToolSolution } from './types';
 
-/** Newton passes of the differential correction (S8-9). */
-export const LAMBERT_PASSES = 8;
+/**
+ * Newton passes of the differential correction (S8-9); it stops sooner once within tolerance. The
+ * trust region (MAX_STEP) makes a far first guess take several: from a tenth of a giant's SOI the
+ * ejection's guess can miss by AU, and seed 85's cell needs 10 passes to reach the aim point.
+ */
+export const LAMBERT_PASSES = 16;
+/**
+ * The encounter's largest accepted miss, km of B (about the periapsis's own error): past it the
+ * tool refuses rather than plan an encounter far from the one asked. As Hohmann's warning.
+ */
+const ENCOUNTER_MISS = 10;
 /** The finite-difference step of the correction's Jacobian, km/s (1 mm/s). */
 const FD_STEP = 1e-6;
 /** The largest change of the burn in one correction pass, km/s (S8-9). */
@@ -142,12 +151,13 @@ function refine(
   first: PlannedNode,
   residual: Residual,
   tol: number,
+  passes: number,
 ): { node: PlannedNode; miss: number | null } {
   let node = first;
   let f = residual(node);
   if (!f) return { node, miss: null };
   const keys = ['prograde', 'normal', 'radial'] as const;
-  for (let pass = 0; pass < LAMBERT_PASSES && norm(f) > tol; pass++) {
+  for (let pass = 0; pass < passes && norm(f) > tol; pass++) {
     const J: number[][] = [[], [], []];
     let ok = true;
     for (const [j, k] of keys.entries()) {
@@ -272,11 +282,12 @@ function encounterGoal(
   };
 }
 
-/** The S8-4 tool. */
+/** The S8-4 tool. `passes` limits each correction (S8-9); fewer only in tests. */
 export function lambertTransfer(
   world: World,
   shipId: ShipId,
   p: LambertTransferParams,
+  passes = LAMBERT_PASSES,
 ): ToolSolution {
   const ref = world.ships[shipId]?.target;
   if (!ref) return toolError('Needs a target');
@@ -345,7 +356,7 @@ export function lambertTransfer(
   const tol = Math.max(1, 1e-6 * norm(aim));
   const unrefined = departure;
   const aimAt = aimResidual(world, C, tArr, aim);
-  const fit = refine(departure, onPathOf(world, shipId, aimAt), tol);
+  const fit = refine(departure, onPathOf(world, shipId, aimAt), tol, passes);
   let goal: BurnGoal | null = vectorGoal('the aim point', aimAt, tol / Math.sqrt(3), tArr);
   departure = fit.node;
   let encountered = false;
@@ -354,7 +365,19 @@ export function lambertTransfer(
     const hT = unit(cross(mover.r, sol.v1));
     const rp = body.radius + p.periapsis;
     const residual = encounterResidual(world, ref.id, rp, hT);
-    const enc = refine(departure, onPathOf(world, shipId, residual), 1);
+    const enc = refine(departure, onPathOf(world, shipId, residual), 1, passes);
+    // An encounter far from the one asked is refused, not kept: its periapsis would be planned
+    // silently, and the capture made there (seed 85 once got 376 000 km for 1 100 km).
+    if (enc.miss !== null && enc.miss > ENCOUNTER_MISS) {
+      const inside = encounterSegment(pathWith(world, shipId, [enc.node]), ref.id);
+      const pe = inside ? apsisRadius(body.mu, segmentStart(inside), 'periapsis') : NaN;
+      const km = (x: number) => Math.round(x).toLocaleString('en-US');
+      return toolError(
+        Number.isFinite(pe)
+          ? `The correction misses the arrival periapsis (${km(pe - body.radius)} km, not ${km(p.periapsis)} km): change the departure or the time of flight a little`
+          : 'The correction misses the arrival periapsis: change the departure or the time of flight a little',
+      );
+    }
     if (enc.miss !== null) {
       departure = enc.node;
       encountered = true;

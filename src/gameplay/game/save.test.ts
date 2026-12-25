@@ -5,7 +5,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { createSandboxWorld, SANDBOX_PARAMS } from '../../generation/scenarios/scenario';
+import {
+  createSandboxWorld,
+  createScenario,
+  generatedParams,
+  SANDBOX_PARAMS,
+} from '../../generation/scenarios/scenario';
+import { GENERATOR_VERSION } from '../../generation/systems/types';
 import {
   decodeSaveJson,
   encodeSaveJson,
@@ -101,6 +107,11 @@ describe('fromSave (test 6)', () => {
       ['a string', 'save', /not an object/],
       ['no version', { ...good(), version: '1' }, /no version/],
       ['a bad scenario', { ...good(), scenarioParams: { kind: 'other' } }, /bad scenario/],
+      [
+        'a generated scenario without its generator version (S15-5)',
+        { ...good(), scenarioParams: { kind: 'generated', seed: '7', epochJd: 0 } },
+        /bad scenario/,
+      ],
       ['a world that is not one', { ...good(), world: [] }, /no world/],
     ];
     for (const [what, file, reason] of cases) {
@@ -118,6 +129,37 @@ describe('fromSave (test 6)', () => {
     const r = fromSave(f);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toMatch(/^Not a valid save: /);
+  });
+
+  it("keeps a generated world's present-day worlds and its generator version (S15-3, S15-5)", () => {
+    const params = generatedParams('7');
+    const w = createScenario(params);
+    const planet = Object.values(w.system.bodies).find((b) => b.class === 'planet')!;
+    planet.world = {
+      surface: 'icy',
+      temperature: 120,
+      atmosphere: { pressure: 0, main: 'none', oxygen: false },
+      ice: { polar: false, subsurface: true, global: true },
+      ocean: 'under-ice',
+      volcanic: false,
+      life: 'none',
+    };
+    planet.atmosphereHeight = 0;
+    const file = decodeSaveJson(encodeSaveJson(toSave(w, { seed: 0, params }, null)));
+    const r = fromSave(file);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.world.system.bodies[planet.id]!.world).toEqual(planet.world);
+    expect(r.scenarioParams).toEqual(params);
+    expect(r.scenarioParams).toMatchObject({ generator: GENERATOR_VERSION });
+  });
+
+  it('loads a save made by another generator version: the save holds its whole system (S15-5)', () => {
+    const params = { ...generatedParams('7'), generator: GENERATOR_VERSION + 1 };
+    const w = createScenario(params);
+    const r = fromSave(toSave(w, { seed: 0, params }, null));
+    if (!r.ok) throw new Error(r.reason);
+    expect(worldsEqual(r.world, w)).toBeNull();
+    expect(r.scenarioParams).toEqual(params);
   });
 
   it('copies: the loaded world shares nothing with the file', () => {

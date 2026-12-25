@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`) and 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) are complete. Sprint 15 (histories) is next: it has no detailed plan yet, so planning it is the next step. Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`) and 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) are complete. Sprint 15 (histories) is next, planned in `planning/sprint-15.md`. Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
 
 # Scripts
 

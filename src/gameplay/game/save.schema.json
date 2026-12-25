@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "shape": {
     "object": {
       "scenarioParams": {
@@ -307,6 +307,29 @@
                         "luminosity": "number",
                         "temperature": "number",
                         "type": "string"
+                      }
+                    },
+                    "world?": {
+                      "object": {
+                        "atmosphere": {
+                          "object": {
+                            "main": "string",
+                            "oxygen": "boolean",
+                            "pressure?": "number"
+                          }
+                        },
+                        "ice": {
+                          "object": {
+                            "global": "boolean",
+                            "polar": "boolean",
+                            "subsurface": "boolean"
+                          }
+                        },
+                        "life": "string",
+                        "ocean": "string",
+                        "surface": "string",
+                        "temperature": "number",
+                        "volcanic": "boolean"
                       }
                     }
                   }

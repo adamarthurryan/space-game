@@ -1,0 +1,111 @@
+/**
+ * The present day (S15-31 in planning/sprint-15.md): a body's `WorldFacts`, made from its last
+ * stage 6 values. Pure, and drawing nothing: the two chances the deposit rules give the ice (polar
+ * craters, ice under the soil) are rules of their own, rolled at the star's age and logged
+ * (`rules/ice.ts`), and arrive here as `polarIce` and `groundIce`.
+ *
+ * - **Surface**, by a fixed order of tests: gaseous (a giant, or an envelope that isn't Hycean),
+ *   molten, hycean, ocean, continental, icy, volcanic, desert, cratered.
+ * - **Air:** the main gas is the one with the largest pressure; under `AIRLESS` bar a body is
+ *   airless. Giants and envelopes are hydrogen, with no surface pressure.
+ * - **Ocean:** at the surface (liquid water deep enough to cover it), under ice (S15-23), or under
+ *   hydrogen (Hycean, S15-18).
+ */
+
+import type { AtmosphereGas, SurfaceType, WorldFacts } from '../../../model/system/body';
+import { AIR_TOP } from '../physical';
+import { COVERING_DEPTH, depthOf, HYCEAN_MAX, MOLTEN_SURFACE, pressureOf } from './processes';
+import { isGiant, type BodyFixed, type BodyStateValues } from './state';
+
+/** Air under this, bar, is none: the top of an atmosphere (S15-32), so an airless body. */
+export const AIRLESS = AIR_TOP;
+/** Air at least this, bar, makes bare rock a desert rather than cratered (Mars has 0.006). */
+export const DESERT_AIR = 0.001;
+/** Liquid water at least this deep, km of global layer, is an ocean world (Earth has 2.7). */
+export const OCEAN_WORLD_DEPTH = 5;
+/** A Hycean world's solids are at least this share water (S15-18)… */
+export const HYCEAN_WATER = 0.1;
+/** …and the surface under its hydrogen is from this to `HYCEAN_MAX` K. */
+export const HYCEAN_MIN = 273;
+
+type Gas = Exclude<AtmosphereGas, 'none'>;
+
+/** The gas with the largest pressure (none for no air). */
+export function mainGas(air: Readonly<BodyStateValues['air']>): AtmosphereGas {
+  let main: AtmosphereGas = 'none';
+  let most = 0;
+  for (const gas in air) {
+    const p = air[gas as Gas] ?? 0;
+    if (p > most) {
+      most = p;
+      main = gas as Gas;
+    }
+  }
+  return main;
+}
+
+/** S15-18: a sub-Neptune that kept its envelope over a watery core, its ocean between 273 and 400 K. */
+export function isHycean(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
+  return (
+    !isGiant(f) &&
+    s.envelope > 0 &&
+    f.solidMass > 0 &&
+    f.ingredients.water / f.solidMass >= HYCEAN_WATER &&
+    s.waterState === 'liquid' &&
+    s.surfaceTemperature >= HYCEAN_MIN &&
+    s.surfaceTemperature <= HYCEAN_MAX
+  );
+}
+
+/** The surface, by S15-31's order of tests, for a body with a solid surface. */
+function solidSurface(s: Readonly<BodyStateValues>, f: BodyFixed): SurfaceType {
+  const depth = depthOf(s.water, f);
+  const covered = depth >= COVERING_DEPTH;
+  if (s.surfaceTemperature >= MOLTEN_SURFACE) return 'molten';
+  if (covered && s.waterState === 'liquid') {
+    return depth >= OCEAN_WORLD_DEPTH ? 'ocean' : 'continental';
+  }
+  if (covered && s.waterState === 'ice') return 'icy';
+  if (s.volcanic) return 'volcanic';
+  return pressureOf(s.air) >= DESERT_AIR ? 'desert' : 'cratered';
+}
+
+const NO_ICE = { polar: false, subsurface: false, global: false } as const;
+
+/** A body's present-day world from its last stage 6 values (S15-31). Pure. */
+export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed): WorldFacts {
+  const temperature = s.surfaceTemperature;
+  if (isGiant(f) || s.envelope > 0) {
+    const hycean = isHycean(s, f);
+    return {
+      surface: hycean ? 'hycean' : 'gaseous',
+      temperature,
+      atmosphere: { main: 'hydrogen', oxygen: false },
+      ice: { ...NO_ICE },
+      ocean: hycean ? 'under-hydrogen' : 'none',
+      volcanic: false,
+      life: 'none',
+    };
+  }
+  // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
+  const main = s.airless ? 'none' : mainGas(s.air);
+  const surface = solidSurface(s, f);
+  return {
+    surface,
+    temperature,
+    atmosphere: {
+      pressure: main === 'none' ? 0 : pressureOf(s.air),
+      main,
+      oxygen: s.life === 'oxygen-making',
+    },
+    ice: { polar: s.polarIce, subsurface: s.groundIce, global: surface === 'icy' },
+    ocean:
+      surface === 'ocean' || surface === 'continental'
+        ? 'surface'
+        : s.subsurfaceOcean
+          ? 'under-ice'
+          : 'none',
+    volcanic: s.volcanic,
+    life: s.life,
+  };
+}

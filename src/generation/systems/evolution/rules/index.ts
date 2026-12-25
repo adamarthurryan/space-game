@@ -1,0 +1,63 @@
+/**
+ * Stage 6's rules (S15-11 in planning/sprint-15.md), and `ruleText`, the log line of an event for
+ * the developer view. One table per file, each with its odds and thresholds as named constants:
+ * `impacts.ts` (S15-28), `interior.ts` (S15-25, S15-29), `life.ts` (S15-27), `water.ts`
+ * (S15-26) and `ice.ts` (S15-31). The small bodies' one-shot pass (S15-30) is `../smallBodies.ts`.
+ */
+
+import type { Rule } from '../rule';
+import { SMALL_BODY_TEXT } from '../smallBodies';
+import { ICE_RULES } from './ice';
+import { IMPACT_RULES } from './impacts';
+import { INTERIOR_RULES } from './interior';
+import { LIFE_RULES } from './life';
+import { WATER_RULES } from './water';
+
+/**
+ * Every rule, in the order they are tried at each step: impacts first (they may melt a body), then
+ * the interior, life, the water (oxidised by the life just made), and last the ice the present
+ * day leaves (S15-31), which reads what the others did at the last step.
+ */
+export const RULES: readonly Rule[] = [
+  ...IMPACT_RULES,
+  ...INTERIOR_RULES,
+  ...LIFE_RULES,
+  ...WATER_RULES,
+  ...ICE_RULES,
+];
+
+/**
+ * The entry that logs, at the star's age, what the processes changed steadily without crossing a
+ * threshold, so that a body's entries replay to its last state (S15-10).
+ */
+export const DRIFT_EVENT = 'present-day';
+
+/** The log lines of the processes' thresholds (S15-9), by id (`evolution/processes.ts`). */
+export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
+  [DRIFT_EVENT]: 'Slow changes up to the present day',
+  'volcanism-began': 'Volcanoes became active',
+  'volcanism-ended': 'The volcanoes fell silent',
+  'envelope-lost': 'The young star stripped away the hydrogen envelope',
+  'runaway-greenhouse': 'The oceans boiled in a runaway greenhouse',
+  'water-froze': 'The surface water froze',
+  'water-thawed': 'The surface ice melted into seas',
+  'water-condensed': 'Steam condensed into seas',
+  'water-boiled': 'The surface water boiled',
+  'water-lost': 'The last of the water escaped to space',
+  'ocean-under-ice': 'An ocean formed under the ice',
+  'ocean-under-ice-froze': 'The ocean under the ice froze solid',
+  'air-gathered': 'An atmosphere gathered',
+  'air-lost': 'The last of the atmosphere was lost',
+  'surface-melted': 'The surface grew hot enough to melt into lava',
+  'surface-set': 'The lava surface cooled and set into rock',
+};
+
+/** The log line of a stage 6 event (a rule's or a threshold's id); the id itself if unknown. */
+export function ruleText(event: string): string {
+  return (
+    RULES.find((r) => r.id === event)?.log ??
+    THRESHOLD_TEXT[event] ??
+    SMALL_BODY_TEXT[event] ??
+    event
+  );
+}

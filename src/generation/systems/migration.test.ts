@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, next } from '../../foundation/math/rng';
 import { starFor } from './cloud';
-import { MIN_PLANETS, totalOf } from './cores';
+import { ECCENTRICITY_SCALE, MIN_PLANETS, totalOf } from './cores';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem } from './generate';
 import {
@@ -12,11 +12,14 @@ import {
   ejects,
   migrationPossible,
   migrationStage,
+  FEW_PLANETS_E_SCALE,
+  MAX_E,
   resolvePairs,
+  settleEccentricities,
   type MigrationDraws,
 } from './migration';
 import { bodyRng, stageRng } from './seed';
-import { spacingViolations } from './spacing';
+import { MIN_ORBIT_GAP_HILL, mutualHillRadius, spacingViolations } from './spacing';
 import type { Ingredient, MigrationKind, WorkingBody, WorkingSystem } from './types';
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
@@ -93,13 +96,13 @@ describe('choosing the event (S13-19)', () => {
   it('follows the odds, and falls back to none where the event cannot happen', () => {
     const ws = handMade();
     expect(chooseMigration('G', D, ws.bodies, 0.01)).toBe('compact-chain');
-    expect(chooseMigration('G', D, ws.bodies, 0.15)).toBe('hot-giant');
+    expect(chooseMigration('G', D, ws.bodies, 0.1)).toBe('hot-giant');
     expect(chooseMigration('G', D, ws.bodies, 0.4)).toBe('grand-tack');
     expect(chooseMigration('G', D, ws.bodies, 0.9)).toBe('none');
     // A giant with nothing beyond it can't clear the inner system: that would leave one planet.
     const outerGiant = handMade().bodies.slice(0, 4);
     expect(migrationPossible(outerGiant, D, 'hot-giant')).toBe(false);
-    expect(chooseMigration('G', D, outerGiant, 0.15)).toBe('none');
+    expect(chooseMigration('G', D, outerGiant, 0.1)).toBe('none');
     // Without a giant only a chain can happen, and it is commoner round M dwarfs.
     const rocky = handMade().bodies.slice(0, 3);
     expect(chooseMigration('K', D, rocky, 0.4)).toBe('none');
@@ -259,5 +262,46 @@ describe('stage 4 (S13-19, S13-20)', () => {
     expect(drawMigration(stageRng('s', 'migration'))).toEqual(
       drawMigration(stageRng('s', 'migration')),
     );
+  });
+});
+
+describe('settling the eccentricities (step 7b of sprint 15)', () => {
+  const gapInHill = (p: WorkingBody, q: WorkingBody) =>
+    (q.a * (1 - q.e) - p.a * (1 + p.e)) /
+    mutualHillRadius(p.a, totalOf(p.mass), q.a, totalOf(q.mass), 1);
+
+  it('damps both eccentricities of a pair whose orbits come too close, by one factor, moving nothing', () => {
+    const p = { ...body(1, 'rocky', 1, 1), e: 0.2 };
+    const q = { ...body(2, 'rocky', 1.2, 1), e: 0.2 };
+    const near = mutualHillRadius(1, 1, 1.2, 1, 1);
+    expect(0.2 / near).toBeGreaterThan(12); // the spacing rule holds between the a
+    const ws = settleEccentricities({ ...handMade([p, q]), migration: 'compact-chain' });
+    const [p2, q2] = ws.bodies;
+    expect([p2!.a, q2!.a]).toEqual([1, 1.2]);
+    expect(gapInHill(p2!, q2!)).toBeCloseTo(MIN_ORBIT_GAP_HILL, 9);
+    expect(p2!.e / q2!.e).toBeCloseTo(1, 12);
+    expect(p2!.e).toBeLessThan(0.2);
+  });
+
+  it('leaves well-separated orbits alone, and one pass settles a row', () => {
+    const ws0 = { ...handMade(), migration: 'grand-tack' as const };
+    expect(settleEccentricities(ws0).bodies).toEqual(ws0.bodies);
+    const row = [0.5, 0.62, 0.76, 0.93].map((a, k) => ({ ...body(k + 1, 'rocky', a, 1), e: 0.25 }));
+    const ws = settleEccentricities({ ...handMade(row), migration: 'compact-chain' });
+    for (let k = 1; k < ws.bodies.length; k++) {
+      expect(gapInHill(ws.bodies[k - 1]!, ws.bodies[k]!)).toBeGreaterThanOrEqual(
+        MIN_ORBIT_GAP_HILL * (1 - 1e-9),
+      );
+    }
+  });
+
+  it('widens a quiet system of few planets, not one an event disturbed', () => {
+    const few = [body(1, 'rocky', 0.5, 1), body(2, 'gas-giant', 5, 10, 290)];
+    const quiet = settleEccentricities({ ...handMade(few), migration: 'none' });
+    expect(quiet.bodies[0]!.e).toBeCloseTo((0.02 * FEW_PLANETS_E_SCALE) / ECCENTRICITY_SCALE, 12);
+    const wild = [{ ...few[0]!, e: 0.2 }, few[1]!];
+    expect(settleEccentricities({ ...handMade(wild), migration: 'none' }).bodies[0]!.e).toBe(MAX_E);
+    const chain = settleEccentricities({ ...handMade(few), migration: 'compact-chain' });
+    expect(chain.bodies[0]!.e).toBe(0.02);
   });
 });

@@ -9,6 +9,17 @@
  * M^(1/3.7), so Earth comes out at 1 R⊕ and an iron-rich world smaller; ice puffs it up, to
  * about 1.25× at half ice and 1.5× all ice.
  *
+ * Between bare cores and Neptunes, a core with a thin hydrogen envelope (a sub-Neptune, S15-17) is
+ * its solid core plus the envelope's thickness, after Lopez & Fortney (2014, ApJ 792, 1,
+ * arXiv:1311.0329): their equation 3, R_env = 2.06 R⊕ (M/M⊕)^−0.21 (f_env/5%)^0.59 (F/F⊕)^0.044
+ * (age/5 Gyr)^−0.11, with the age exponent of their solar-metallicity models (the text by equation
+ * 3; the equation as printed is for enhanced opacity, −0.18). R_env is measured from the core to
+ * the radiative-convective boundary (~100 bar); their equation 2 adds the radiative atmosphere
+ * above it, ln(P/P') scale heights at the equilibrium temperature. They take it to the transit
+ * radius (20 mbar, ~9 H); here it goes to 1 bar (ln 100 ≈ 4.6 H), the level the giants' radii are
+ * given at. From an envelope of `ENVELOPE_BLEND_FROM` the radius moves over to the Neptunian curve,
+ * which it meets at `ENVELOPE_GAS_FRACTION`, so it doesn't jump there.
+ *
  * Moons and small bodies take their radius from a density instead (S14-21): the planets' curve is
  * fitted to worlds of around an Earth mass, and would make a 10¹⁹ kg body about 450 kg/m³.
  *
@@ -18,7 +29,7 @@
 import { G } from '../../foundation/math/units';
 import { MAJOR_MASS_THRESHOLD_KG } from '../../model/system/body';
 import { EARTH_MASSES_PER_SUN } from './spacing';
-import type { Ingredient } from './types';
+import type { Ingredient, StarFacts } from './types';
 
 /** The Sun's GM, km³/s². */
 export const GM_SUN = 1.327_124_400_18e11;
@@ -41,8 +52,65 @@ const NEPTUNE = { mass: 17.15, radius: 3.88 } as const;
 export const JOVIAN_EXPONENT = -0.044;
 const JUPITER = { mass: 317.8, radius: 11.21 } as const;
 
-/** Above this share of gas, a body has a thick envelope and follows the gaseous curves. */
-export const ENVELOPE_GAS_FRACTION = 0.02;
+/** Above this share of gas, a body has a thick envelope and follows the gaseous curves (S15-17). */
+export const ENVELOPE_GAS_FRACTION = 0.1;
+/**
+ * Above this share of gas a body has an envelope at all: a sub-Neptune (S15-14). Below it, it is
+ * a solid world.
+ */
+export const THIN_ENVELOPE_MIN = 0.001;
+/** From this share of gas the thin envelope's radius moves over to the Neptunian curve. */
+export const ENVELOPE_BLEND_FROM = 0.05;
+
+/** Lopez & Fortney (2014), equation 3: R⊕ at 1 M⊕, 5% H/He, Earth's flux and 5 Gyr. */
+const LF_RADIUS = 2.06;
+const LF_MASS_EXPONENT = -0.21;
+const LF_ENVELOPE_EXPONENT = 0.59;
+const LF_FLUX_EXPONENT = 0.044;
+/** Solar metallicity (their text by equation 3). */
+const LF_AGE_EXPONENT = -0.11;
+/** Their fit holds after 100 million years; younger envelopes are taken at that age. */
+const LF_MIN_AGE = 1e8;
+/** Scale heights from the envelope's top (~100 bar) to 1 bar: ln(100). */
+const ATMOSPHERE_SCALE_HEIGHTS = Math.log(100);
+/** Mean molecular weight of hydrogen and helium, kg (2.35 u). */
+const H_HE_MOLECULE_KG = 2.35 * 1.660_539e-27;
+const BOLTZMANN = 1.380_649e-23;
+/** Earth's surface gravity, m/s². */
+const EARTH_GRAVITY = 9.807;
+
+/** Bond albedo assumed for equilibrium temperatures. */
+export const ALBEDO = 0.3;
+
+/** The top of an atmosphere, bar (S15-32): air thinner than this at the surface is none. */
+export const AIR_TOP = 1e-6;
+/** Equilibrium temperature at Earth's flux with no albedo, K. */
+const EQUILIBRIUM_1AU = 278.6;
+
+/** Equilibrium temperature, K, at a flux (F⊕), with albedo `ALBEDO`. */
+export function equilibriumTemperatureAt(flux: number): number {
+  return EQUILIBRIUM_1AU * ((1 - ALBEDO) * flux) ** 0.25;
+}
+
+/**
+ * What a thin envelope's size depends on besides the planet (S15-17): the flux it receives, F⊕,
+ * and its age, years.
+ */
+export interface RadiusConditions {
+  flux: number;
+  age: number;
+}
+
+/** Earth's flux at 5 Gyr: where Lopez & Fortney's terms for flux and age are 1. */
+export const REFERENCE_CONDITIONS: RadiusConditions = { flux: 1, age: 5e9 };
+
+/** The conditions of a planet at `a` AU round `star` today. */
+export function conditionsOf(
+  planet: { a: number },
+  star: Pick<StarFacts, 'luminosity' | 'age'>,
+): RadiusConditions {
+  return { flux: star.luminosity / planet.a ** 2, age: star.age };
+}
 
 export type Composition = Readonly<Record<Ingredient, number>>;
 
@@ -65,13 +133,71 @@ export function giantRadius(mass: number): number {
   return Math.min(neptunianRadius(mass), JUPITER.radius * (mass / JUPITER.mass) ** JOVIAN_EXPONENT);
 }
 
-/** Radius in Earth radii from mass by ingredient (S13-22). */
-export function radiusOf(m: Composition): number {
+/** The radius of a body's solids alone, R⊕, without any gas: the solid curve. */
+export function coreRadius(m: Composition): number {
+  const solids = m.iron + m.rock + m.water + m.ices;
+  if (!(solids > 0)) return 0;
+  const metal = m.iron + m.rock;
+  const coreFraction = metal > 0 ? m.iron / metal : 0;
+  return solidRadius(solids, coreFraction, (m.water + m.ices) / solids);
+}
+
+/**
+ * A thin hydrogen envelope's thickness above the core, R⊕ (Lopez & Fortney 2014, equation 3, solar
+ * metallicity): for a planet of `mass` M⊕ whose envelope is `share` of it.
+ */
+export function envelopeThickness(
+  mass: number,
+  share: number,
+  { flux, age }: RadiusConditions,
+): number {
+  return (
+    LF_RADIUS *
+    mass ** LF_MASS_EXPONENT *
+    (share / 0.05) ** LF_ENVELOPE_EXPONENT *
+    flux ** LF_FLUX_EXPONENT *
+    (Math.max(age, LF_MIN_AGE) / 5e9) ** LF_AGE_EXPONENT
+  );
+}
+
+/**
+ * The radiative atmosphere above the envelope, to 1 bar, R⊕ (Lopez & Fortney 2014, equation 2):
+ * ln(100) scale heights of hydrogen and helium at the equilibrium temperature, with the gravity at
+ * radius `below` (R⊕) of a planet of `mass` (M⊕).
+ */
+export function radiativeAtmosphere(mass: number, below: number, flux: number): number {
+  const gravity = (EARTH_GRAVITY * mass) / below ** 2;
+  const scaleHeightKm =
+    (BOLTZMANN * equilibriumTemperatureAt(flux)) / (H_HE_MOLECULE_KG * gravity) / 1000;
+  return (ATMOSPHERE_SCALE_HEIGHTS * scaleHeightKm) / EARTH_RADIUS_KM;
+}
+
+/** A thin envelope's planet: core, envelope and radiative atmosphere, R⊕ (S15-17). */
+export function thinEnvelopeRadius(m: Composition, conditions: RadiusConditions): number {
+  const total = totalMass(m);
+  const below = coreRadius(m) + envelopeThickness(total, m.gas / total, conditions);
+  return below + radiativeAtmosphere(total, below, conditions.flux);
+}
+
+/**
+ * Radius in Earth radii from mass by ingredient (S13-22, S15-17). Solid below
+ * `THIN_ENVELOPE_MIN` of gas, a core and thin envelope up to `ENVELOPE_GAS_FRACTION`, moving over
+ * to the Neptunian curve from `ENVELOPE_BLEND_FROM`, and the giants' curves above. `conditions`
+ * (the planet's flux and age) matter only to thin envelopes.
+ */
+export function radiusOf(m: Composition, conditions = REFERENCE_CONDITIONS): number {
   const total = totalMass(m);
   if (!(total > 0)) return 0;
-  if (m.gas / total >= ENVELOPE_GAS_FRACTION) {
-    // Neptune's curve, until it meets the giants'.
-    return giantRadius(total);
+  const share = m.gas / total;
+  // Neptune's curve, until it meets the giants'.
+  if (share >= ENVELOPE_GAS_FRACTION) return giantRadius(total);
+  if (share > THIN_ENVELOPE_MIN) {
+    const thin = thinEnvelopeRadius(m, conditions);
+    if (share <= ENVELOPE_BLEND_FROM) return thin;
+    // Linear in log(share), from the thin envelope's radius to the Neptunian one at the top.
+    const w =
+      Math.log(share / ENVELOPE_BLEND_FROM) / Math.log(ENVELOPE_GAS_FRACTION / ENVELOPE_BLEND_FROM);
+    return (1 - w) * thin + w * giantRadius(total);
   }
   const metal = m.iron + m.rock;
   const coreFraction = metal > 0 ? m.iron / metal : 0;

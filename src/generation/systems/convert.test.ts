@@ -10,8 +10,10 @@ import {
   getBody,
   soiRadiusOf,
   validateBodySystem,
+  type AtmosphereGas,
   type BodyId,
   type BodySystem,
+  type WorldFacts,
 } from '../../model/system/body';
 import { starFor } from './cloud';
 import {
@@ -20,14 +22,16 @@ import {
   DAY_HOURS,
   equilibriumTemperature,
   GIANT_ATMOSPHERE_KM,
+  MAX_ATMOSPHERE_KM,
   orbitPole,
   poleOf,
-  ROCKY_ATMOSPHERE_KM,
   SMALL_BODY_DAY_HOURS,
 } from './convert';
+import { evolutionStage } from './evolution/evolve';
+import { stageRng } from './seed';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem, runStages } from './generate';
-import { GM_EARTH, GM_SUN, smallMassOf, smallRadiusKm } from './physical';
+import { AIR_TOP, GM_EARTH, GM_SUN, smallMassOf, smallRadiusKm } from './physical';
 import type {
   Ingredient,
   StarFacts,
@@ -56,11 +60,27 @@ const body = (
   return { id: `gen-p${n}`, kind, mass, a, e: 0.02, i: 0.01, formedAt: a, formedTime: 1e5 };
 };
 
-const handMade = (star: StarFacts, bodies: WorkingBody[]): WorkingSystem => ({
-  ...emptyWorkingSystem('conv'),
-  star,
-  disk: { mass: 0.01, lifetime: 5e6, innerEdge: 0.03, outerEdge: 50, iceLines: iceLinesFor(1) },
-  bodies,
+/** A hand-made system, through stage 6 so that its planets have their present day. */
+const handMade = (star: StarFacts, bodies: WorkingBody[]): WorkingSystem =>
+  evolutionStage(
+    {
+      ...emptyWorkingSystem('conv'),
+      star,
+      disk: { mass: 0.01, lifetime: 5e6, innerEdge: 0.03, outerEdge: 50, iceLines: iceLinesFor(1) },
+      bodies,
+    },
+    stageRng('conv', 'evolution'),
+  );
+
+/** A world with this air (one gas) at this temperature. */
+const airWorld = (main: AtmosphereGas, pressure: number, temperature: number): WorldFacts => ({
+  surface: 'desert',
+  temperature,
+  atmosphere: { pressure, main, oxygen: false },
+  ice: { polar: false, subsurface: false, global: false },
+  ocean: 'none',
+  volcanic: false,
+  life: 'none',
 });
 
 describe('the rules', () => {
@@ -69,15 +89,32 @@ describe('the rules', () => {
     expect(equilibriumTemperature(1, 4)).toBeCloseTo(255 / 2, 0);
   });
 
-  it('gives placeholder atmospheres (S13-24)', () => {
-    expect(atmosphereHeightOf('gas-giant', 300, 100)).toBe(GIANT_ATMOSPHERE_KM);
-    expect(atmosphereHeightOf('ice-giant', 15, 50)).toBe(GIANT_ATMOSPHERE_KM);
-    expect(atmosphereHeightOf('rocky', 1, 255)).toBe(ROCKY_ATMOSPHERE_KM);
-    expect(atmosphereHeightOf('rocky', 0.3, 255)).toBe(0);
-    expect(atmosphereHeightOf('rocky', 1, 100)).toBe(0);
-    expect(atmosphereHeightOf('icy', 2, 100)).toBe(0);
-    expect(atmosphereHeightOf('icy', 2, 200)).toBe(ROCKY_ATMOSPHERE_KM);
-    expect(atmosphereHeightOf('icy', 0.3, 200)).toBe(0);
+  it('makes atmosphere heights from the air (S15-32)', () => {
+    // μ in km³/s², radius in km.
+    const height = (w: WorldFacts, mu: number, r: number) => atmosphereHeightOf(w, mu, r);
+    const earth = height(airWorld('nitrogen', 1, 288), 398_600, 6371);
+    const mars = height(airWorld('carbon-dioxide', 0.006, 210), 42_828, 3390);
+    const venus = height(airWorld('carbon-dioxide', 92, 737), 324_859, 6052);
+    const titan = height(airWorld('nitrogen', 1.45, 94), 8978, 2575);
+    expect(earth).toBeGreaterThan(110);
+    expect(earth).toBeLessThan(130);
+    expect(mars).toBeGreaterThan(80);
+    expect(mars).toBeLessThan(110);
+    expect(venus).toBeGreaterThan(270);
+    expect(venus).toBeLessThan(310);
+    expect(titan).toBeGreaterThan(250);
+    expect(titan).toBeLessThan(350);
+    // Airless, or air at the top's pressure: none. Giants and envelopes: the giants' height.
+    expect(height(airWorld('none', 0, 300), 4903, 1737)).toBe(0);
+    expect(height(airWorld('nitrogen', AIR_TOP, 300), 4903, 1737)).toBe(0);
+    const giant: WorldFacts = {
+      ...airWorld('hydrogen', 0, 150),
+      surface: 'gaseous',
+      atmosphere: { main: 'hydrogen', oxygen: false },
+    };
+    expect(height(giant, 1.27e8, 69_911)).toBe(GIANT_ATMOSPHERE_KM);
+    // Thin air on a tiny moon would reach far out: it is capped.
+    expect(height(airWorld('methane', 1, 300), 1, 200)).toBe(MAX_ATMOSPHERE_KM);
   });
 
   it('converts a pole to RA and Dec, which `BodyRotation` reads back', () => {
@@ -141,6 +178,20 @@ describe('convertSystem (S13-1, S13-23 to S13-25)', () => {
     convertSystem(ws, J2000_JD);
     expect(ws).toEqual(before);
     expect(() => convertSystem(emptyWorkingSystem('x'), J2000_JD)).toThrow(/star/);
+  });
+
+  it('puts stage 6’s present day on each planet, with its atmosphere height (S15-31, S15-32)', () => {
+    for (const p of planets) {
+      const b = system.bodies[p.id]!;
+      expect(b.world).toEqual(ws.worlds[p.id]);
+      expect(p.world).toEqual(b.world);
+      expect(p.runaway).toBe(ws.states[p.id]!.runaway);
+      expect(b.atmosphereHeight).toBe(atmosphereHeightOf(b.world!, b.mu, b.radius));
+    }
+    expect(system.bodies['gen-p3']!.world!.surface).toBe('gaseous');
+    expect(system.bodies['gen-p3']!.atmosphereHeight).toBe(GIANT_ATMOSPHERE_KM);
+    // A planet without a present day can't be converted.
+    expect(() => convertSystem({ ...ws, worlds: {} }, J2000_JD)).toThrow(/present day/);
   });
 
   it("a body's draws come from its own stream (S13-3)", () => {

@@ -23,6 +23,7 @@ type MakeUp = PlanetFacts['mass'];
 export const KIND_NAME: Readonly<Record<PlanetKind, string>> = {
   rocky: 'rocky',
   icy: 'icy',
+  'sub-neptune': 'sub-Neptune',
   'ice-giant': 'ice giant',
   'gas-giant': 'gas giant',
 };

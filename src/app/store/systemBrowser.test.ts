@@ -45,6 +45,11 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   innermost: 0.1,
   outermost: 10,
   waterLine: 2.7,
+  oceans: 0,
+  subNeptunes: 0,
+  hycean: 0,
+  living: 0,
+  runaway: 0,
   diagram: { planets: [], belts: [] },
   ...patch,
 });
