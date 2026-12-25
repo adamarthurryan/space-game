@@ -70,8 +70,8 @@ export function radiusOf(m: Composition): number {
   const total = totalMass(m);
   if (!(total > 0)) return 0;
   if (m.gas / total >= ENVELOPE_GAS_FRACTION) {
-    // A thin envelope (an ice giant) follows Neptune; a thick one the giant curve.
-    return m.gas / total >= 0.5 ? giantRadius(total) : neptunianRadius(total);
+    // Neptune's curve, until it meets the giants'.
+    return giantRadius(total);
   }
   const metal = m.iron + m.rock;
   const coreFraction = metal > 0 ? m.iron / metal : 0;

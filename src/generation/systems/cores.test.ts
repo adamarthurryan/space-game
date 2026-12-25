@@ -7,6 +7,8 @@ import {
   CRITICAL_CORE_MASS,
   drawCore,
   drawMakeUp,
+  LATE_SOLIDS_MAX,
+  limitedSolids,
   planetId,
   totalOf,
   type CoreDraws,
@@ -17,6 +19,23 @@ import { emptyWorkingSystem, runStages } from './generate';
 import { bodyRng, stageRng } from './seed';
 import { spacingViolations } from './spacing';
 import type { DiskFacts, WorkingSystem } from './types';
+
+describe('limitedSolids', () => {
+  it('leaves a light core alone, and holds a heavy one below the ceiling, still rising', () => {
+    expect(limitedSolids(3)).toBe(3);
+    expect(limitedSolids(CRITICAL_CORE_MASS)).toBe(CRITICAL_CORE_MASS);
+    expect(limitedSolids(CRITICAL_CORE_MASS + 0.01)).toBeCloseTo(CRITICAL_CORE_MASS + 0.01, 4);
+    expect(limitedSolids(100)).toBeGreaterThan(limitedSolids(50));
+    expect(limitedSolids(1e4)).toBeLessThan(CRITICAL_CORE_MASS + LATE_SOLIDS_MAX);
+  });
+
+  it('keeps ice giants the size of ice giants in the heaviest disks (seed-1864 made 1,763 M⊕)', () => {
+    for (const seed of ['seed-1864', 'seed-1516', 'seed-2877', 'seed-4393']) {
+      const giants = runStages(seed).bodies.filter((b) => b.kind === 'ice-giant');
+      for (const b of giants) expect(totalOf(b.mass), `${seed} ${b.id}`).toBeLessThan(75);
+    }
+  });
+});
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
 const disk = (over: Partial<DiskFacts> = {}): DiskFacts => ({

@@ -82,6 +82,11 @@ export const MIN_PLANET_MASS = 0.08;
 
 /** Earth masses: a core this heavy while gas remains pulls in an envelope (S13-18). */
 export const CRITICAL_CORE_MASS = 10;
+/**
+ * Earth masses: past `CRITICAL_CORE_MASS` a core opens a gap in the disk that cuts off its solids, so
+ * however much is in reach it gains less than this much more. Uranus and Neptune are 14.5 and 17.
+ */
+export const LATE_SOLIDS_MAX = 20;
 /** A gas giant's total mass: log-normal around this many M⊕ per solar mass of star… */
 const GIANT_MASS_MEDIAN = 250;
 const GIANT_MASS_LN_SD = 0.8;
@@ -183,6 +188,12 @@ export function solidsDensity1AU(star: StarFacts, disk: DiskFacts): number {
 
 export type CoreKind = WorkingBody['kind'];
 
+/** The solids a core ends with, M⊕, of those it would gather if nothing stopped it. Smooth, rising. */
+export function limitedSolids(solids: number): number {
+  const late = solids - CRITICAL_CORE_MASS;
+  return late <= 0 ? solids : CRITICAL_CORE_MASS + late / (1 + late / LATE_SOLIDS_MAX);
+}
+
 /** What a core becomes at a given distance, from its draws. Pure. */
 export interface CoreOutcome {
   kind: CoreKind;
@@ -216,8 +227,9 @@ export function coreOutcome(
     (GROWTH_TIME_1AU * d.growth * a ** 1.5 * (REFERENCE_SOLIDS_1AU / surface)) /
     star.mass ** GROWTH_STAR_EXPONENT;
   // Mass grows as time³; slow cores stop part-grown at the growth limit.
-  const solids =
-    fullTime <= GROWTH_LIMIT ? fullSolids : fullSolids * (GROWTH_LIMIT / fullTime) ** 3;
+  const solids = limitedSolids(
+    fullTime <= GROWTH_LIMIT ? fullSolids : fullSolids * (GROWTH_LIMIT / fullTime) ** 3,
+  );
   const formedTime = Math.min(fullTime, GROWTH_LIMIT);
 
   const rock = solids / solidsPerRock;

@@ -40,6 +40,11 @@ describe('radius from mass and ingredients (S13-22)', () => {
     expect(radiusOf(neptune)).toBeLessThan(4.1);
   });
 
+  it('no planet with a thin envelope outgrows the giants, however heavy', () => {
+    const thin = { iron: 100, rock: 300, water: 800, ices: 300, gas: 200 };
+    expect(radiusOf(thin)).toBeLessThan(12);
+  });
+
   it('gas giants are nearly flat: about 11 R⊕ from Saturn to many Jupiters', () => {
     const giant = (mass: number) => ({ iron: 3, rock: 7, water: 0, ices: 0, gas: mass - 10 });
     expect(radiusOf(giant(317.8))).toBeCloseTo(11.21, 1);
