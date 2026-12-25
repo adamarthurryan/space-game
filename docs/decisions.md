@@ -2,7 +2,7 @@
 
 This is the single place for unresolved questions and settled decisions, for all the design docs. Answer open questions inline. When one is settled, move it to the decision log and update the doc it affects.
 
-- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 615.
+- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 616.
 - **Gameplay ideas and questions** are in [gameplay-ideas.md](gameplay-ideas.md), and are not repeated here. When one is answered, log it here, update [features.md](features.md), and delete it there.
 
 ## Open questions
@@ -137,6 +137,7 @@ This is the single place for unresolved questions and settled decisions, for all
 | 609 | Survey | Proving a deposit without landing | A confidence raised from orbit, by better instruments, lower orbits and more passes. The player decides when it is good enough; landing later settles it. Small bodies are sampled exactly by docking. |
 | 610 | Generation | Every arrival can be captured | The generator only gives the mothership trajectories it has the Δv to capture from, with a margin. Flown badly it can still leave the system, and then the run ends. This is about the arrival only: systems still don't have to be winnable (593). |
 | 611 | Gameplay | When probes can be launched | Any time, including the approach. They inherit the mothership's speed: quick flybys, costly captures. |
-| 612 | Economy | The raw materials | 14 raw and 12 refined, as listed in [raw-materials.md](../planning/notes/raw-materials.md). Aluminium, magnesium and titanium are one material (light metals), and nickel counts as iron. Additions are still being considered. |
+| 612 | Economy | The raw materials | 14 raw and 12 refined, as listed in [raw-materials.md](../planning/notes/raw-materials.md). Aluminium, magnesium and titanium are one material (light metals), and nickel counts as iron. Extended by 615: 15 raw and 13 refined. |
 | 613 | Ecology | Phosphorus | The one refined material with no fallback, which makes phosphate the ecology's bottleneck and a reason to explore. |
 | 614 | Economy | Reactor fuel | Processed from uranium on site, not a vitamin, but it requires substantial infrastructure. |
+| 615 | Economy | Additions to the materials | Salts join as a raw material (potassium for the ecology, chlorine for separating metals), and sulfur as a refined by-product with no deposit of its own. Lithium, deuterium and helium-3 wait until fusion is decided. |

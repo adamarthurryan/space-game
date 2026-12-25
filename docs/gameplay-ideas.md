@@ -24,7 +24,6 @@ These block planning or building the next milestone.
 
 **Generation**
 
-- Should salts, sulfur, lithium, deuterium or helium-3 join the raw or refined materials? The case for each is in [raw-materials.md](../planning/notes/raw-materials.md#candidates-to-add).
 - How long is each time step? The disk stage lasts only millions of years, while later evolution takes billions, so equal steps won't work.
 - How detailed must the history be to give believable deposits?
 
@@ -57,6 +56,7 @@ These block planning or building the next milestone.
 - Which materials does the ecology need that aren't all available on one body?
 - Should crew numbers firmly limit extraction, or only slow it?
 - Which vitamins exist, and what does making each one locally require?
+- _Later:_ lithium, deuterium and helium-3 join the materials if fusion is added (decision 615).
 - _Parked:_ conditionals in route scripts, until a concrete use comes up; a block editor, until the text language has settled. The draft language is [route-script-syntax.md](../planning/notes/route-script-syntax.md).
 
 ## Ships

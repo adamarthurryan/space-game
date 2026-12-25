@@ -1,10 +1,10 @@
 # Raw materials and processing
 
-**Status:** the 14 raw and 12 refined materials are agreed (decisions 612 to 614). Still open: whether to add any of the [candidates](#candidates-to-add). The yields marked ~ are placeholders.
+**Status:** the 15 raw and 13 refined materials are agreed (decisions 612 to 615). Fusion materials [wait for fusion](#waiting-for-fusion). The yields marked ~ are placeholders.
 
 A **raw material** is what a deposit holds and a rig digs up. A **refined material** is what plants make from it, and what ships and the ecology use. The generator places only raw materials.
 
-## The 14 raw materials
+## The 15 raw materials
 
 | Raw material | Where geology puts it | Main use |
 | --- | --- | --- |
@@ -25,12 +25,13 @@ A **raw material** is what a deposit holds and a rig digs up. A **refined materi
 | Uranium ore | With rare earths; richer where water moved through the crust | Reactors, nuclear engines |
 | Platinum-group ore | Sulfide-rich layers in large old magma bodies | Catalysts, electronics |
 | Phosphate | With rare earths; dried-up lakes and seas | Ecology |
+| Salts | Beds left by vanished seas and lakes; brines under icy crusts | Potassium for the ecology, chlorine for separating metals |
 
-## The 12 refined materials
+## The 13 refined materials
 
-Hydrogen, oxygen, nitrogen, carbon, silicon, iron, light metals, copper, rare earths, uranium, platinum group, phosphorus.
+Hydrogen, oxygen, nitrogen, carbon, silicon, iron, light metals, copper, rare earths, uranium, platinum group, phosphorus, sulfur.
 
-Water, methane and ammonia are used as they are too, and can also be made.
+Water, methane, ammonia and salts are used as they are too; the first three can also be made. Sulfur is only a by-product: it has no deposit of its own.
 
 ## Processing paths
 
@@ -48,13 +49,13 @@ Amounts are per tonne of the main input. Those marked = follow from the chemistr
 | Molten electrolysis | Silicate rock | ~ 0.3 t oxygen, 0.2 t silicon, 0.1 t iron, 0.05 t light metals |
 | Metal refining | Iron-nickel | ~ 0.95 t iron, a trace of platinum group |
 | Light-metal smelting | Light-metal ore | ~ 0.2 t light metals, 0.3 t oxygen |
-| Sulfide smelting | Sulfide ore | ~ 0.05 t copper, 0.2 t iron, a trace of platinum group |
+| Sulfide smelting | Sulfide ore | ~ 0.05 t copper, 0.2 t iron, 0.3 t sulfur, a trace of platinum group |
 | Rare-earth separation | Rare-earth ore | ~ 0.03 t rare earths, a trace of uranium |
 | Uranium milling | Uranium ore | ~ 0.002 t uranium |
 | Platinum separation | Platinum-group ore | ~ 5 g platinum group, 0.005 t copper |
 | Phosphate processing | Phosphate | ~ 0.15 t phosphorus, a trace of rare earths and uranium |
 
-Metal refining and the electrolysis steps need little but power. The separation steps would need a higher production level.
+Metal refining and the electrolysis steps need little but power. The separation steps would need a higher production level. Rare-earth separation and uranium milling also use up some sulfur, as acid, and rare-earth separation some salts, for chlorine.
 
 **Reactor fuel** is made from uranium by processing, not supplied as a vitamin, but the plant is substantial infrastructure: large, power-hungry and slow (decision 614). Finding uranium is the start of a project, not the end of one.
 
@@ -73,26 +74,27 @@ Metal refining and the electrolysis steps need little but power. The separation 
 | Rare earths | Their own ore | By-product of phosphate |
 | Uranium | Its own ore | By-product of rare earths or phosphate |
 | Phosphorus | Phosphate | **None** |
+| Sulfur | By-product of sulfide smelting | None |
 | Silicon | Silicate rock | None needed |
 
 ## What this does for play
 
 - **Bulk needs are flexible, high-tech needs are not.** A ship can find propellant and iron in many places. Copper, rare earths, uranium and the platinum group each send the player looking for a body with a particular past.
-- **The ecology can't be fed from one place.** It needs water, carbon, nitrogen and phosphorus. The first three are icy or in atmospheres; phosphorus comes from rocky bodies with a long geological history.
+- **The ecology can't be fed from one place.** It needs water, carbon, nitrogen, phosphorus and salts. The first three are icy or in atmospheres; phosphorus and salts come mostly from bodies with a long geological history.
 - **By-products reward scale.** A large iron or phosphate operation slowly yields what a player couldn't find directly.
-- **Clues point at deposits.** Signs of old volcanism suggest sulfides, dried lake beds suggest phosphate, a slowly cooled crust suggests rare earths and uranium.
+- **Clues point at deposits.** Signs of old volcanism suggest sulfides, salt beds mark a vanished sea and suggest phosphate nearby, a slowly cooled crust suggests rare earths and uranium.
 
-## Candidates to add
+## Waiting for fusion
 
-| Candidate | The case for | The case against | Recommendation |
-| --- | --- | --- | --- |
-| **Salts** (sodium, potassium, chlorine) | Potassium is a nutrient the ecology needs, like phosphorus. Chlorine is used to separate metals. Thick salt beds are a clear sign of a vanished sea, so they are a good clue to read from orbit. | Found in the same places as lake-bed phosphate, so it may not send the player anywhere new. | **Add**, as the 15th raw material |
-| **Sulfur** | Its acid is the usual way to leach uranium and rare earths out of ore, so it would link the copper chain to the high-tech ones. Volcanic moons like Io are covered in it. | Sulfide smelting already yields it, so it rarely has to be looked for. | **Add as a refined material**, a by-product with no deposit of its own |
-| **Lithium** | Batteries, and breeding tritium for the easiest kind of fusion. Concentrated in brines and in the last melt of granite-like crust, so it is hard to find. | One use, batteries, until fusion exists. | **Wait for fusion.** Until then, batteries count as vitamins |
-| **Deuterium** | Fusion fuel present in all water, at about 1 part in 6 000 on Earth, so every water source gains a late use. | It is a very slow, power-hungry process, not a deposit. | **Wait for fusion**, then add it as a process on water |
-| **Helium-3** | Fusion fuel with few neutrons. Giant planets hold it in bulk, which would give them a purpose late in a run. | Needs flight in a giant's atmosphere and climbing out of its gravity. Airless soils hold only parts per billion. | **Wait for fusion** and atmospheric flight |
+These only matter if fusion is added, and adding them later wouldn't change the rest of the list (decision 615).
 
-With both additions there would be 15 raw materials and 13 refined.
+| Material | The case for | What stands in the way |
+| --- | --- | --- |
+| **Lithium** | Batteries, and breeding tritium for the easiest kind of fusion. Concentrated in brines and in the last melt of granite-like crust, so it is hard to find. | One use, batteries, until fusion exists. |
+| **Deuterium** | Fusion fuel present in all water, at about 1 part in 6 000 on Earth, so every water source gains a late use. | It is a very slow, power-hungry process, not a deposit. |
+| **Helium-3** | Fusion fuel with few neutrons. Giant planets hold it in bulk, which would give them a purpose late in a run. | Needs flight in a giant's atmosphere and climbing out of its gravity. Airless soils hold only parts per billion. |
+
+Until then, batteries count as vitamins. Deuterium would be a process on water, not a deposit.
 
 ## To check before the generator relies on it
 
