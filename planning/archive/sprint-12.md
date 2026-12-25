@@ -1,6 +1,6 @@
 # Sprint 12 — Play-test feedback and the sidebar: detailed plan
 
-Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 1 closed with sprint 11. It is the sprint named in [notes/playtest-feedback.md](../notes/playtest-feedback.md): fix what the first play-tests found, and restructure the right sidebar, before milestone 2 (Discovery) starts. [notes/gameplay-ideas.md](../notes/gameplay-ideas.md) comes after it.
+Sprint 12 is not in [milestone-1-sprints.md](milestone-1-sprints.md): milestone 1 closed with sprint 11. It is the sprint named in [notes/playtest-feedback.md](../notes/playtest-feedback.md): fix what the first play-tests found, and restructure the right sidebar, before milestone 2 (Discovery) starts. [notes/gameplay-ideas.md](gameplay-ideas-2026-12-23.md) comes after it.
 
 Module paths follow the source layout in [architecture.md](../../docs/architecture.md#layered-structure). Almost everything is in `app/` (`store/`, `render/`, `ui/`); one fix may reach `model/sim/upcoming.ts`. Nothing changes the world's saved shape, so `SAVE_VERSION` is unchanged.
 
@@ -10,7 +10,7 @@ Module paths follow the source layout in [architecture.md](../../docs/architectu
 
 **Goal:** the active ship's controls are always one click away, whatever is selected; inspector sections can always be found; numbers stop jumping about; the map, strip and menus do what a player expects on a click or a right-click; and the visual glitches found in play (dash strobing, burn squiggles, the strip resizing) are gone.
 
-**Out of scope:** new game systems; anything from [gameplay-ideas.md](../notes/gameplay-ideas.md); the feature ideas F-006, F-012 and F-103 (deferred, see the triage); markers drawn in front of planets (F-106's third option, not chosen).
+**Out of scope:** new game systems; anything from [gameplay-ideas.md](gameplay-ideas-2026-12-23.md); the feature ideas F-006, F-012 and F-103 (deferred, see the triage); markers drawn in front of planets (F-106's third option, not chosen).
 
 ## Questions settled before the sprint
 

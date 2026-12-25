@@ -1,0 +1,153 @@
+# Gameplay Ideas
+
+The inbox: **ideas that aren't confirmed, and gameplay questions that need an answer.** Nothing here is a rule. What is built or decided is in [features.md](features.md), and the vision is in [gameplay-concept.md](gameplay-concept.md).
+
+**How it is used:** add ideas and questions freely. When one is confirmed or answered, move it to features.md, log it in [decisions.md](decisions.md), and delete it here. The first version, from the planning conversations of 23 December 2026, is [archived](../planning/archive/gameplay-ideas-2026-12-23.md).
+
+## Needed for milestone 2
+
+These block planning or building the next milestone.
+
+**Arrival**
+
+- How much Δv does the generation ship have left, compared with what a capture needs? Too little and most seeds are lost at the start; too much and the arrival is a formality.
+- What happens after a failed capture: the run ends, or a restart with the same system?
+- Can the player use a giant planet to help the capture, by a close burn or a gravity assist? Patched conics allow both. Aerobraking would need atmospheric flight.
+- When can probes be launched: during the approach, or only once in orbit?
+- The planning tools assume a closed starting orbit in most cases, and refuse burns too long to correct (decision 502). Does the arrival need a capture tool of its own?
+
+**Discovery**
+
+- What counts as proving a deposit on a large body, when nothing can land until milestone 3? Orbital surveys could give a confidence rather than a certainty, or impactor probes could give one exact sample.
+- How is the survey scored: deposits found, their quality, Δv or probes spent, or time?
+- What are the rewards of research beyond finding resources?
+
+**Generation**
+
+- Which 10 to 15 raw materials, and which processing steps connect them?
+- How long is each time step? The disk stage lasts only millions of years, while later evolution takes billions, so equal steps won't work.
+- How detailed must the history be to give believable deposits?
+
+**Ship design**
+
+- How is structural mass worked out from size and thrust?
+- Is physics alone enough to stop one design being best at everything?
+- How much engineering detail should the player see?
+
+## Overall shape and goals
+
+- _Idea:_ doing both, leaving a colony behind and launching the ship, is the hardest and best ending.
+- How do the ways to lose a run fit together: ecology failure, loss of control, or one leading to the other?
+- How long should a run last in game years?
+
+## Resources, ecology and logistics
+
+- _Idea:_ production has three tiers:
+
+| Tier | What it does | Where it happens |
+| --- | --- | --- |
+| Bulk | Collects ice, rock and regolith | Almost anywhere |
+| Processing | Splits water, smelts metal, refines chemicals | Plants that need real power |
+| Fabrication | Makes chips, precision parts and other vitamins | Only on the mothership at first |
+
+- _Idea:_ crew are a second, softer limit on growth: units run alone but break down and need people to fix them.
+- _Idea:_ late-game abundance is acceptable as the reward for doing well.
+- _Idea:_ deliveries arrive in bursts as windows open, which rewards stockpiles and halfway depots.
+- _Idea:_ a preview runs a route a few laps ahead before it goes live.
+- Which materials does the ecology need that aren't all available on one body?
+- Should crew numbers firmly limit extraction, or only slow it?
+- Which vitamins exist, and what does making each one locally require?
+- _Parked:_ conditionals in route scripts, until a concrete use comes up; a block editor, until the text language has settled. The draft language is [route-script-syntax.md](../planning/notes/route-script-syntax.md).
+
+## Ships
+
+- _Idea:_ survey instruments need mass and power, so better science takes a bigger or more specialised ship.
+- _Idea:_ different environments favour specialised designs over one general-purpose ship.
+
+## System generation
+
+- _Proposal, how the rules are written:_ each body carries a small state (mass, heat, water, air, magnetic field and composition). Each rule has a condition, an effect and odds, and writes an entry in the body's history. Rules live in data files, so they can be tuned and extended without changing the engine.
+
+```text
+rule "hydrothermal ore"
+  when   hot and has water
+  odds   30% per step
+  effect add ore deposit
+  log    "Hot water concentrated metals in the crust"
+```
+
+- _Idea:_ never steer a system towards a target. Generate many seeds and keep those that suit, rather than, say, adding comets to raise the water.
+- _Idea:_ tell the story. The history log could become a text or cinematic account of the system's evolution, unlocked piece by piece through survey and research.
+- _Later:_ a difficulty rating, with a minimum and maximum set by the player (decision 606). It could measure Δv to key resources, travel time, how hidden they are, or several of these. Unwinnable systems could be a hardcore mode.
+- _Examples to reproduce:_ Mercury cooled early, Mars lost most of its air, Venus had a runaway greenhouse, and Earth kept its oceans.
+
+## Exploration and discovery
+
+- _Idea:_ knowledge comes in tiers:
+
+| Vantage point | What it reveals |
+| --- | --- |
+| Mothership telescopes | Orbits, rough sizes, some masses, atmospheres, surface ice |
+| Flyby | Close images, magnetic field, rough terrain |
+| Orbit | Full maps, mineral surveys, gravity maps |
+| Landing | Confirmed composition at one site |
+
+- _Idea:_ a body's history leaves clues, such as old river channels, an odd density or a magnetic field. Players bet on where deposits are, then find out by going there.
+- _Idea:_ higher tech needs more specific elements, so it demands deeper exploration.
+- _Idea:_ finding a rich deposit can allow local vitamin production and change the whole supply chain.
+- _Idea:_ cheap, expendable probes do the scouting.
+
+## Landing and surface operations
+
+- _Idea:_ each site has its own geology and resources.
+- _Idea:_ heat shields or parachutes matter where there is an atmosphere.
+- _Idea:_ route scripts gain `land` and `launch` steps.
+- How does a landing site line up with the ship's orbit and the body's rotation?
+- How many sites does a body have, and are they fixed or found by survey?
+
+## Events and failures
+
+Nothing is decided yet. The kinds to consider: equipment failures, astrophysical events, ecological and environmental events, and social and political events.
+
+- How often should events happen, and can the player prevent or prepare for them?
+- Which social and political events grow out of morale and cohesion, and which are random?
+- How do events behave at high time warp?
+
+## Screens
+
+- _Idea:_ going from orbit to surface feels like zooming in, not switching apps.
+- _Idea:_ the mothership screen covers ecology, crew, fabrication and construction.
+- Are ship design and logistics full screens, or tools opened from the others?
+
+## People, morale and politics
+
+- _Idea:_ failure comes in stages, with warning: morale dips, factions form, then the player loses control of some of the crew's choices.
+- _Idea:_ a habitable planet nearby raises both hope and impatience.
+- What restores morale: progress, discoveries, settlement, or living conditions?
+- How does pressure to settle interact with a player who wants to launch?
+- How deep should the political model go: one cohesion score, or named factions?
+
+## Choosing the target system
+
+A possible pregame step, not a firm decision: the player studies nearby generated systems through telescopes and picks where to send the generation ship. The choice is a bet on incomplete data, and arrival reveals the rest.
+
+| Likely visible from 10–15 parsecs | Hidden until arrival |
+| --- | --- |
+| Star type, age, metal content and flare activity | Moons |
+| Large planets, with hot Jupiters the easiest | Small bodies |
+| Atmospheres of some Earth-sized planets: water, oxygen, possible signs of life | Geology |
+| Dust disks that hint at asteroid or comet belts | Ore deposits |
+
+- _Idea:_ the seeds the generator makes can supply the list of candidates.
+- _Idea:_ a hot Jupiter is a warning sign, since its migration may have cleared out rocky planets in the habitable zone.
+- How many candidates should be offered? A few well-described ones may work better than a full catalogue.
+- Can the player spend time or resources to observe a candidate more closely?
+- If a system has signs of life, what does that mean for settling there?
+
+## Science to check
+
+- **Psyche may not be mostly metal.** It came up as a rich metal source, but a [2020 assessment](https://pmc.ncbi.nlm.nih.gov/articles/PMC7375145) estimates roughly 30–60% metal by volume, with the rest probably rock.
+- **Nitrogen may not be scarce enough.** Titan is a rich source, but ammonia in comets and icy bodies could undercut the need to go there.
+- **Which ores need which history.** The link between water, heat, tectonics and particular deposits needs proper research before the generator relies on it.
+- **A magnetic field may not protect an atmosphere.** Mars losing its air because its field died is the familiar story, but [measured escape rates](https://www.aanda.org/articles/aa/abs/2018/06/aa32934-18/aa32934-18.html) for Venus, Earth and Mars are similar. Gravity may be the safer main factor in the rules.
+- **Number of nearby systems.** A [2023 census](https://arxiv.org/abs/2302.02810v2) lists 336 systems within 10 parsecs. At the same density, 15 parsecs would hold about 1,100.

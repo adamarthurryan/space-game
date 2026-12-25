@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. The next step is to plan milestone 2 (Discovery; see `planning/milestones.md`), starting from `planning/notes/gameplay-ideas.md` and open question 14 in `docs/decisions.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. The next step is to plan milestone 2 (Discovery; see `planning/milestones.md`), starting from the priorities there and "Needed for milestone 2" in `docs/gameplay-ideas.md`.
 
 # Scripts
 
@@ -27,8 +27,9 @@ The principle view of the game is a map of a solar system, with the position, tr
 
 The concept and architecture of the game are documented in the `docs` folder:
 
-- `gameplay-concept.md`, `scenarios.md`, `worldbuilding.md` — vision and setting
-- `features.md` — game systems and rules (what the game does)
+- `gameplay-concept.md` — vision and setting, in brief
+- `features.md` — game systems and rules, built or decided, each with its milestone (what the game does)
+- `gameplay-ideas.md` — the inbox: unconfirmed ideas and open gameplay questions. Not rules; when one is settled, move it to `features.md` and log it in `decisions.md`
 - `architecture.md` — technical design (how it is built)
 - `interface.md` — UI design
 - `guides/` — entries in this folder are only for use use of human coders and reviewers - they are not a source of architectural truth 
@@ -38,7 +39,7 @@ The concept and architecture of the game are documented in the `docs` folder:
 Development planning is in the `planning` folder:
 
 - `milestones.md` — the high-level development milestones
-- `notes/` — assessments and studies written for planning; `gameplay-ideas.md` is the direction for milestone 2 onwards
+- `notes/` — assessments and studies written for planning
 - `archive/` — milestone 1's sprint plans, sprint list, build log and decisions. **Don't read it for new work**; open it only to look up a decision the code cites
 - new sprint plans go in `planning/` itself, and are archived when their milestone closes
 
