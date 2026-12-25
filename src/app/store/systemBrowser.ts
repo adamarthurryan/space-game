@@ -57,6 +57,9 @@ const SORT_VALUES = {
   moons: (r) => r.moons,
   smallBodies: smallBodiesIn,
   temperate: (r) => r.temperate,
+  oceans: (r) => r.oceans,
+  subNeptunes: (r) => r.subNeptunes,
+  living: (r) => r.living,
   migration: (r) => MIGRATIONS.indexOf(r.migration),
 } as const satisfies Record<string, (r: SystemRow) => number | string>;
 
@@ -68,7 +71,7 @@ export interface SortOrder {
 
 export const giantsIn = (r: SystemRow) => r.gasGiants + r.iceGiants;
 
-/** S14-33, and a search. A star type or migration is listed unless it is in `hidden`. */
+/** S14-33 and S15-39, and a search. A star type or migration is listed unless it is in `hidden`. */
 export interface BrowserFilters {
   /** Part of a seed or a star's name, in any case. */
   search: string;
@@ -79,6 +82,11 @@ export interface BrowserFilters {
   minMoons: number;
   impactMoon: boolean;
   temperate: boolean;
+  /** A planet or large moon with a surface ocean today (S15-39). */
+  ocean: boolean;
+  hycean: boolean;
+  /** Surface life today. */
+  life: boolean;
 }
 
 export const NO_FILTERS: BrowserFilters = {
@@ -90,6 +98,9 @@ export const NO_FILTERS: BrowserFilters = {
   minMoons: 0,
   impactMoon: false,
   temperate: false,
+  ocean: false,
+  hycean: false,
+  life: false,
 };
 
 export const filtering = (f: BrowserFilters): boolean =>
@@ -100,7 +111,10 @@ export const filtering = (f: BrowserFilters): boolean =>
   f.minGiants > 0 ||
   f.minMoons > 0 ||
   f.impactMoon ||
-  f.temperate;
+  f.temperate ||
+  f.ocean ||
+  f.hycean ||
+  f.life;
 
 function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
   return (
@@ -111,6 +125,9 @@ function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
     r.moons >= f.minMoons &&
     (!f.impactMoon || r.impactMoons > 0) &&
     (!f.temperate || r.temperate > 0) &&
+    (!f.ocean || r.oceans > 0) &&
+    (!f.hycean || r.hycean > 0) &&
+    (!f.life || r.living > 0) &&
     (search === '' ||
       r.seed.toLowerCase().includes(search) ||
       r.name.toLowerCase().includes(search))

@@ -6,7 +6,7 @@ import styles from './Readout.module.css';
  * `km/s` isn't read as `km`; `°` follows the number with no space.
  */
 const UNIT =
-  /(\d) ?(km³\/s²|m\/s²|km\/s|m\/s|m³|km|AU|kg|MN|yr|mo|min|t|m|s|h|d|°)(?![\p{L}\p{N}/²³])/gu;
+  /(\d) ?(km³\/s²|m\/s²|km\/s|m\/s|m³|km|AU|kg|MN|mbar|bar|yr|mo|min|t|m|s|h|d|K|°)(?![\p{L}\p{N}/²³])/gu;
 
 /**
  * A readout's text with each unit after a number wrapped in the unit class, so units read in the

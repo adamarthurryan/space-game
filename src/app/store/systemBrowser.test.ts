@@ -183,9 +183,9 @@ describe('sorting (S14-32)', () => {
 
 describe('filters (S14-33)', () => {
   const rows = [
-    row('one', { starType: 'M', planets: 3, name: 'Goka' }),
-    row('two', { gasGiants: 1, iceGiants: 1, moons: 9, impactMoons: 1 }),
-    row('three', { migration: 'compact-chain', temperate: 1, iceGiants: 1 }),
+    row('one', { starType: 'M', planets: 3, name: 'Goka', oceans: 1, living: 1 }),
+    row('two', { gasGiants: 1, iceGiants: 1, moons: 9, impactMoons: 1, oceans: 2 }),
+    row('three', { migration: 'compact-chain', temperate: 1, iceGiants: 1, hycean: 1 }),
   ];
   it.each<[string, Partial<BrowserFilters>, string]>([
     ['nothing', {}, 'one two three'],
@@ -199,6 +199,9 @@ describe('filters (S14-33)', () => {
     ['part of a seed', { search: ' THR' }, 'three'],
     ["part of a star's name", { search: 'gok' }, 'one'],
     ['several at once', { minGiants: 1, temperate: true }, 'three'],
+    ['a surface ocean (S15-39)', { ocean: true }, 'one two'],
+    ['a Hycean world', { hycean: true }, 'three'],
+    ['life', { life: true }, 'one'],
   ])('%s', (_, patch, expected) => {
     const filters = { ...NO_FILTERS, ...patch };
     expect(seeds(visibleRows(rows, filters, { key: 'seed', descending: false }))).toBe(expected);

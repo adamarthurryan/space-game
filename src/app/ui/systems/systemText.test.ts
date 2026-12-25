@@ -36,14 +36,14 @@ describe('the words of the system browser (S14-32 to S14-36)', () => {
       waterLine: 2.7,
       diagram: {
         planets: [
-          { a: 0.05, radius: 1, kind: 'rocky' as const, moons: 0 },
-          { a: 5.2, radius: 11, kind: 'gas-giant' as const, moons: 1 },
+          { a: 0.05, radius: 1, kind: 'rocky' as const, surface: 'molten' as const, moons: 0 },
+          { a: 5.2, radius: 11, kind: 'gas-giant' as const, surface: 'gaseous' as const, moons: 1 },
         ],
         belts: [{ group: 'inner-belt' as const, inner: 2.1, outer: 3.3 }],
       },
     };
     expect(diagramText(r)).toBe(
-      'Planets: rocky 0.050 AU, gas giant 5.20 AU with 1 moon. Inner belt 2.10 to 3.30 AU. Water line 2.70 AU',
+      'Planets: lava world 0.050 AU, gas giant 5.20 AU with 1 moon. Inner belt 2.10 to 3.30 AU. Water line 2.70 AU',
     );
     expect(diagramText({ ...r, diagram: { planets: [], belts: [] } })).toBe(
       'No planets. Water line 2.70 AU',

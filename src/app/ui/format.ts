@@ -220,3 +220,21 @@ export function formatGravity(kmPerS2: number): string {
 export function formatLuminosity(suns: number): string {
   return suns >= 100 ? suns.toFixed(0) : suns.toPrecision(3);
 }
+
+/** A temperature in kelvin, whole: `288 K` (S15-37 in planning/sprint-15.md). */
+export function formatTemperature(kelvin: number): string {
+  return `${Math.round(kelvin)} K`;
+}
+
+/**
+ * A pressure, from bar (S15-37): three significant figures in bar from 0.1 bar (`1.01 bar`,
+ * `92.3 bar`, whole from 1 000), in mbar below (`6.36 mbar`, `0.0012 mbar`: two significant
+ * figures under 1 mbar).
+ */
+export function formatPressure(bar: number): string {
+  if (bar === 0) return '0 bar';
+  if (shown(bar, 3) >= 0.1) return `${bar >= 1000 ? fixed(bar, 0) : bar.toPrecision(3)} bar`;
+  const mbar = bar * 1000;
+  if (mbar < 0.001) return '< 0.001 mbar';
+  return `${mbar >= 1 ? mbar.toPrecision(3) : Number(mbar.toPrecision(2)).toString()} mbar`;
+}

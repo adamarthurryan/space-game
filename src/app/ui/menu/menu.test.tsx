@@ -13,7 +13,7 @@ import { seedProblem } from '../../../generation/systems/seed';
 import { memoryBackend, type SaveBackend } from '../../store/saveDb';
 import { setSaveBackend, useSaves } from '../../store/saves';
 import { clockStage } from '../../render/stages';
-import { useSettings } from '../../store/settings';
+import { SETTINGS_KEY, useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { AppShell } from '../layout/AppShell';
@@ -408,6 +408,25 @@ describe('Settings: units (S10-22, S10-23)', () => {
     expect(row('Escape speed')).toMatch(/^50\d\d m\/s$/);
     act(() => useSettings.getState().setUnit('distance', 'AU'));
     expect(row('Radius')).toBe('0.00002266 AU');
+  });
+});
+
+describe('Settings: developer (S15-36)', () => {
+  afterEach(() => {
+    useSettings.getState().reset();
+    localStorage.clear();
+  });
+
+  it('Show generator history is off by default, and is kept with the other settings', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    const box = screen.getByRole('checkbox', { name: 'Show generator history' });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await user.click(box);
+    expect(useSettings.getState().developer.generatorHistory).toBe(true);
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).developer.generatorHistory).toBe(true);
   });
 });
 

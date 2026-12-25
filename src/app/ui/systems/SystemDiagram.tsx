@@ -1,7 +1,7 @@
 import type { SystemRow } from '../../../generation/systems/stats';
 import { DIAGRAM_MARKS, diagramX, dotRadius } from './browserLayout';
 import styles from './SystemBrowser.module.css';
-import { diagramText, KIND_NAME } from './systemText';
+import { diagramText, LOOK_NAME, lookOf, type PlanetLook } from './systemText';
 
 /** px, inside a row. */
 const HEIGHT = 20;
@@ -9,7 +9,8 @@ const MIDDLE = HEIGHT / 2;
 
 /**
  * One system as a line (S14-35 in planning/sprint-14.md): the planets on a logarithmic scale from
- * 0.01 to 100 AU, the same for every row, sized by radius and coloured by kind, over the belts as
+ * 0.01 to 100 AU, the same for every row, sized by radius and coloured by surface (S15-39; by
+ * kind where there is none), over the belts as
  * bands, with a tick at the water line. Its text alternative says the same in words.
  */
 export function SystemDiagram({ row }: { row: SystemRow }) {
@@ -42,7 +43,7 @@ export function SystemDiagram({ row }: { row: SystemRow }) {
         <circle
           key={k}
           className={styles['planet']}
-          data-kind={p.kind}
+          data-look={lookOf(p)}
           cx={`${diagramX(p.a)}%`}
           cy={MIDDLE}
           r={dotRadius(p.radius)}
@@ -65,24 +66,36 @@ export function DiagramScale() {
   );
 }
 
-const KINDS = ['rocky', 'icy', 'ice-giant', 'gas-giant'] as const;
+const LOOKS: readonly PlanetLook[] = [
+  'molten',
+  'volcanic',
+  'cratered',
+  'desert',
+  'continental',
+  'ocean',
+  'icy',
+  'hycean',
+  'sub-neptune',
+  'ice-giant',
+  'gas-giant',
+];
 
 /** What the diagram's colours and marks mean. */
 export function DiagramLegend() {
   return (
     <ul className={styles['legend']} aria-label="Diagram key">
-      {KINDS.map((kind) => (
-        <li key={kind}>
+      {LOOKS.map((look) => (
+        <li key={look}>
           <svg width={12} height={12} aria-hidden="true">
             <circle
               className={styles['planet']}
-              data-kind={kind}
+              data-look={look}
               cx={6}
               cy={6}
-              r={kind.endsWith('giant') ? 5 : 3}
+              r={look.endsWith('giant') ? 5 : 3}
             />
           </svg>
-          {KIND_NAME[kind]}
+          {LOOK_NAME[look]}
         </li>
       ))}
       <li>

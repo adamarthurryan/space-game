@@ -2,18 +2,27 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { J2000_JD } from '../../../foundation/math/time';
 import { generatedParams } from '../../../generation/scenarios/scenario';
 import { generateSystem } from '../../../generation/systems/generate';
-import type { GeneratedSystem, MoonFacts, PlanetFacts } from '../../../generation/systems/types';
+import type {
+  GeneratedSystem,
+  HistoryEntry,
+  MoonFacts,
+  PlanetFacts,
+} from '../../../generation/systems/types';
+import type { NameOf } from '../historyText';
 import { hasUnsavedChanges, useSaves } from '../../store/saves';
 import { useView } from '../../store/useView';
 import { withUnits } from '../layout/Readout';
 import { bodyDetails } from '../panels/bodyDetails';
+import { HistoryList } from '../panels/HistoryList';
 import { Rows } from '../panels/Rows';
+import { worldLine } from '../panels/worldText';
 import { useFormat } from '../useFormat';
 import styles from './SystemBrowser.module.css';
 import {
   beltText,
   KIND_NAME,
   largestSmallBodies,
+  lookOf,
   makeUpText,
   MIGRATION_NOTE,
   moonLetter,
@@ -29,6 +38,8 @@ import {
  * One system in full (S14-36 in planning/sprint-14.md): the star, each planet with its moons and
  * where they came from, the belts and the largest small bodies. The rows are small, so the system
  * is generated again here from its seed. **Open on the map** starts a new game in it (S14-37).
+ * Each planet and large moon has its present-day surface, air and temperature, and each body a
+ * History expander with the generator's log (S15-39, for everyone, decision 632).
  */
 export function SystemDetail({ seed }: { seed: string }) {
   // As in `rowOf`, the epoch only dates the positions, which aren't shown.
@@ -41,6 +52,8 @@ export function SystemDetail({ seed }: { seed: string }) {
   }, [seed]);
 
   const largest = largestSmallBodies(summary);
+  const { history, system } = generated;
+  const nameOf: NameOf = (id) => system.bodies[id]?.name;
   return (
     <section ref={pane} className={styles['detail']} aria-label={`System ${summary.name}`}>
       <h4 className={styles['name']}>{summary.name}</h4>
@@ -50,6 +63,7 @@ export function SystemDetail({ seed }: { seed: string }) {
       <Actions key={seed} seed={seed} />
       <Rows rows={starRows(summary)} label="Star" />
       <p className={styles['note']}>{MIGRATION_NOTE[summary.migration]}.</p>
+      <HistoryExpander name={summary.name} entries={history[system.rootId]} nameOf={nameOf} />
 
       <h5 className={styles['subtitle']}>Planets ({summary.planets.length})</h5>
       <ul className={styles['planets']} aria-label="Planets">
@@ -58,7 +72,9 @@ export function SystemDetail({ seed }: { seed: string }) {
             key={p.id}
             planet={p}
             moons={summary.moons.filter((m) => m.planetId === p.id)}
-            system={generated.system}
+            system={system}
+            history={history}
+            nameOf={nameOf}
           />
         ))}
       </ul>
@@ -92,20 +108,48 @@ export function SystemDetail({ seed }: { seed: string }) {
   );
 }
 
+/** A body's history, closed at first (S15-39): the inspector's lines (`HistoryList`). */
+function HistoryExpander({
+  name,
+  entries,
+  nameOf,
+}: {
+  name: string;
+  entries: readonly HistoryEntry[] | undefined;
+  nameOf: NameOf;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className={styles['history']} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>History</summary>
+      {/* Drawn only while open: a system has a few hundred entries. */}
+      {open && <HistoryList entries={entries ?? []} nameOf={nameOf} label={`History of ${name}`} />}
+    </details>
+  );
+}
+
 function Planet({
   planet,
   moons,
   system,
+  history,
+  nameOf,
 }: {
   planet: PlanetFacts;
   moons: readonly MoonFacts[];
   system: GeneratedSystem['system'];
+  history: GeneratedSystem['history'];
+  nameOf: NameOf;
 }) {
   const f = useFormat();
   return (
     <li>
       <span className={styles['planetHead']}>
-        <span className={styles['dot']} data-kind={planet.kind} aria-hidden="true" />
+        <span
+          className={styles['dot']}
+          data-look={lookOf({ kind: planet.kind, surface: planet.world.surface })}
+          aria-hidden="true"
+        />
         <strong>{planet.name}</strong>
         <span className={styles['kind']}>
           {KIND_NAME[planet.kind]}
@@ -113,6 +157,8 @@ function Planet({
         </span>
       </span>
       <span className={styles['facts']}>{planetText(planet)}</span>
+      <span className={styles['facts']}>{withUnits(worldLine(planet.world))}</span>
+      <HistoryExpander name={planet.name} entries={history[planet.id]} nameOf={nameOf} />
       {moons.length > 0 && (
         <ul className={styles['moons']} aria-label={`Moons of ${planet.name}`}>
           {moons.map((m) => {
@@ -127,6 +173,10 @@ function Planet({
                   {moonOrbitText(m, orbit?.e ?? 0, orbit?.withSpin === false)}
                 </span>
                 <span className={styles['facts']}>{makeUpText(m.mass)}</span>
+                {m.world && (
+                  <span className={styles['facts']}>{withUnits(worldLine(m.world))}</span>
+                )}
+                <HistoryExpander name={m.name} entries={history[m.id]} nameOf={nameOf} />
               </li>
             );
           })}

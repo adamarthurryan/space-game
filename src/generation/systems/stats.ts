@@ -8,7 +8,7 @@ import { J2000_JD } from '../../foundation/math/time';
 import { convertSystem } from './convert';
 import { runStages, summaryOf } from './generate';
 import { normaliseSeed, seedProblem } from './seed';
-import type { WorldFacts } from '../../model/system/body';
+import type { SurfaceType, WorldFacts } from '../../model/system/body';
 import type {
   BeltFacts,
   MigrationKind,
@@ -96,8 +96,14 @@ export interface SystemRow {
   runaway: number;
   /** What the browser's diagram draws (S14-35). */
   diagram: {
-    /** Outward; a in AU, radius in Earth radii. */
-    planets: { a: number; radius: number; kind: PlanetFacts['kind']; moons: number }[];
+    /** Outward; a in AU, radius in Earth radii; the present-day surface colours it (S15-39). */
+    planets: {
+      a: number;
+      radius: number;
+      kind: PlanetFacts['kind'];
+      surface: SurfaceType;
+      moons: number;
+    }[];
     belts: BeltFacts[];
   };
 }
@@ -145,10 +151,11 @@ export function rowOf(summary: SystemSummary): SystemRow {
     living: countWorlds((w) => w.life !== 'none'),
     runaway: planets.filter((p) => p.runaway).length,
     diagram: {
-      planets: planets.map(({ id, a, radius, kind }) => ({
+      planets: planets.map(({ id, a, radius, kind, world }) => ({
         a,
         radius,
         kind,
+        surface: world.surface,
         moons: moons.filter((m) => m.planetId === id).length,
       })),
       belts: belts.map((b) => ({ ...b })),

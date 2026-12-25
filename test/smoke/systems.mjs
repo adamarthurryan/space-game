@@ -324,6 +324,36 @@ async function run(page, check) {
   );
   await page.screenshot({ path: resolve(outDir, 'systems-5-moon.png') });
 
+  // 8b. Settings → Developer → Show generator history (S15-36, S15-37): the planet's World rows,
+  // which everyone sees, and its History, closed at first, oldest first.
+  await store(page, (g) => g.view.getState().openMenu());
+  await menu.getByRole('button', { name: 'Settings' }).click();
+  await menu.getByRole('checkbox', { name: 'Show generator history' }).check();
+  await store(page, (g) => g.view.getState().closeMenu());
+  await store(
+    page,
+    (g, id) => g.view.getState().select({ kind: 'body', id }),
+    opened.moon.parentId,
+  );
+  const historyToggle = inspector.getByRole('button', { name: 'History', exact: true });
+  await historyToggle.waitFor();
+  const closedAtFirst = (await historyToggle.getAttribute('aria-expanded')) === 'false';
+  await historyToggle.click();
+  const historyList = inspector.getByRole('list', { name: /^History of / });
+  await historyList.waitFor();
+  await historyList.scrollIntoViewIfNeeded();
+  const lines = await historyList.getByRole('listitem').allTextContents();
+  const worldText = (await inspector.getByRole('region', { name: 'World' }).textContent()) ?? '';
+  check(
+    closedAtFirst &&
+      lines.length >= 3 &&
+      /^\d.*A core formed at/.test(lines[0]) &&
+      /Slow changes up to the present day/.test(lines.at(-1)) &&
+      /Surface.*Air.*Temperature\d+ K/.test(worldText),
+    `8b. with the setting on, the planet's History reads ${lines.length} lines ("${lines[0]}" … "${lines.at(-1)?.slice(0, 60)}"), under its World rows`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'systems-6-history.png') });
+
   // 9. Back in the browser, everything is as it was left.
   await openBrowser();
   const back = {
@@ -394,6 +424,40 @@ async function run(page, check) {
     scroll.steps > 200 && scroll.most < 60 && scroll.late === 0 && scroll.median < 16,
     `10. 1000 rows scrolled in ${scroll.steps} steps, ms to the rows in view: median ${scroll.median}, p95 ${scroll.p95}, max ${scroll.max}; at most ${scroll.most} drawn, ${scroll.late} views left with a gap`,
   );
+
+  // 11. Has a surface ocean (S15-39): as many as the report has; one opened, with a History.
+  const all = report(1000);
+  await browser.getByLabel('Has a surface ocean').check();
+  const withOceans = all.filter((r) => Number(r.oceans) > 0);
+  const oceanCount = await count();
+  check(
+    withOceans.length > 0 && oceanCount === `${withOceans.length} of 1000`,
+    `11. "Has a surface ocean" leaves "${oceanCount}" (the report has ${withOceans.length})`,
+  );
+  await browser.getByRole('grid').focus();
+  await page.keyboard.press('Home');
+  const oceanSeed = await page
+    .locator('[role="row"][aria-selected="true"] [role="gridcell"]')
+    .first()
+    .textContent();
+  const oceanRow = all.find((r) => r.seed === oceanSeed);
+  const oceanPane = browser.getByRole('region', { name: `System ${oceanRow?.name}` });
+  const planetList = oceanPane.getByRole('list', { name: 'Planets' });
+  const surfaces = (await planetList.textContent()) ?? '';
+  const expander = planetList.locator('summary', { hasText: 'History' }).first();
+  await expander.click();
+  const planetHistory = oceanPane.getByRole('list', { name: /^History of / }).first();
+  await planetHistory.waitFor();
+  await planetHistory.scrollIntoViewIfNeeded();
+  const planetLines = await planetHistory.getByRole('listitem').allTextContents();
+  check(
+    Number(oceanRow?.oceans) > 0 &&
+      /(ocean world|continental) · /.test(surfaces) &&
+      planetLines.length >= 3 &&
+      /A core formed at/.test(planetLines[0]),
+    `11. ${oceanSeed} has an ocean in its detail pane, and its first planet's History reads ${planetLines.length} lines`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'systems-7-browser-history.png') });
 }
 
 smoke('Systems', run);
