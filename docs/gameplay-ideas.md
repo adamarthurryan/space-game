@@ -24,7 +24,7 @@ These block planning or building the next milestone.
 
 **Generation**
 
-- Which 10 to 15 raw materials, and which processing steps connect them?
+- Which 10 to 15 raw materials, and which processing steps connect them? A draft, with its own questions, is [raw-materials.md](../planning/notes/raw-materials.md).
 - How long is each time step? The disk stage lasts only millions of years, while later evolution takes billions, so equal steps won't work.
 - How detailed must the history be to give believable deposits?
 
