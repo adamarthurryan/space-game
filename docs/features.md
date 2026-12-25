@@ -4,8 +4,9 @@ This document covers what the game does: its systems and rules. The vision behin
 
 ## Scope
 
-- **Orbital gameplay** in the main milestones: ships don't land, and there is no atmospheric flight.
-- **Later milestones** add an abstract landing mechanism, and atmospheric flight (see [Landing and atmospheric flight](#landing-and-atmospheric-flight)).
+- **The core loop:** explore, reach and extract resources, build new capabilities, then explore further. One session takes place within one solar system.
+- **Orbital gameplay** comes first, and is what is built so far. **Landing** is part of the game too, as a planned maneuver, not a piloted descent (see [Landing and atmospheric flight](#landing-and-atmospheric-flight)).
+- **Realistic physics and science set the trade-offs.** When a rule or a number is unclear, fall back on how the real system would behave.
 - **Real time**, with time warp up to ×10⁷; ×1 takes the place of a pause, and the game menu is the only true pause. There are no turns.
 - **Saves:** a game can be saved, loaded, exported and imported at any time, with an autosave; a loaded game continues exactly as it would have (the same trajectories and event times). A save from another version of the game is refused while the game is in development.
 - The player manages a **fleet**, but controls **one ship at a time** (the active ship). Plans are per ship.
@@ -14,7 +15,8 @@ This document covers what the game does: its systems and rules. The vision behin
 ## Ships and ship design
 
 - **Free-form modular design.** A ship design is a **structural backbone** plus a selection of modules and their settings. There are no hull classes, and no 3D arrangement or connection of the modules. Designs can be saved and cloned, and shipyards build from them.
-- **Backbone:** every design has exactly one. It sets the maximum total **mass** and **volume** of the modules it carries. (Later, it also decides whether the ship can land.)
+- **Physics limits a design,** rather than arbitrary caps. Every part adds mass, and mass costs Δv; power use makes heat, which needs radiators, which add more mass. A ship that does everything is possible, but large, slow and expensive. Building one costs resources.
+- **Backbone:** every design has exactly one. It sets the maximum total **mass** and **volume** of the modules it carries, and whether the ship can land. **[Open]** Whether the maximums stay, now that physics is the limit.
 - **Module categories:**
   - engines, propellant tanks, cargo holds, crew compartments;
   - power (solar arrays, fission reactor, fusion core), radiators, shielding;
@@ -29,7 +31,7 @@ This document covers what the game does: its systems and rules. The vision behin
 
 ## Propulsion
 
-The engine types are listed below. Values are placeholders for balancing. Each type is defined as a part in a content file, so variants (for example, different chemical propellant pairs) are data, not new code. **[Open]** Which resources gate each type, and whether solar-electric and fusion drives are included.
+The engine types are listed below. Values are placeholders for balancing. Each type is defined as a part in a content file, so variants (for example, different chemical propellant pairs) are data, not new code. **[Open]** Which resources gate each type.
 
 | Engine                              | Isp (s)      | Thrust                   | Burn model                     | Power/heat                                        | Notes                                                                                    |
 | ----------------------------------- | ------------ | ------------------------ | ------------------------------ | ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -101,6 +103,7 @@ Intercept at time and the porkchop planner solve Lambert's problem for the same 
 
 ## Survey and discovery
 
+- **What can be known, and from where, follows real science.** Basic facts about a planet don't need an orbit or a landing, but surface detail can't be seen from an AU away, and much can only be learned by approaching and orbiting. The tiers of knowledge by vantage point (telescopes, flyby, orbit, landing) are proposed in [gameplay-ideas.md](../planning/notes/gameplay-ideas.md), section 5.
 - Bodies are **undetected** until a survey finds them. Optical surveys from the generation ship or from probes sweep regions of sky. Detection depends on the body's size and albedo and its distance from the star and the observer.
 - **Orbit knowledge** improves with each observation, and short-range radar improves it sharply. Transfer planning needs the orbit's uncertainty to be below a threshold.
 - **Composition:** unknown → a spectral estimate (ranges) from survey data → exact, after a probe flyby, an orbit, or docking.
@@ -108,21 +111,26 @@ Intercept at time and the porkchop planner solve Lambert's problem for the same 
 
 ## Economy
 
-- **Resources:**
+- **Scarcity comes from access, not existence.** The limits are Δv, travel time, concentration and processing. Traces of most elements are found almost everywhere, but geology concentrates rich deposits on particular bodies.
+- **Production:** advanced 3D printing turns elemental resources into technology, at different tech levels. Growth is limited by **"vitamins"**: high-tech parts, such as chips and precision components, that can't be made on site at first.
+- **Extraction and processing have a natural rate,** so a slow fuel plant limits the size of ship it can usefully refuel.
+- **Resources** are elements, concentrated by geology. **[Open]** How many the game tracks: individual elements, or a few groups such as these:
   - raw: structural metals, volatiles, fissiles, precious metals;
   - refined: propellants, O₂, water, trusses, reactor fuel, electronics, superconductors, HDP, ….
 - **Stockpiles** belong to locations: ship holds, stations, depots, and the generation ship. Goods only move by ship, or by transfer while docked.
 - **Facilities** (mining rigs, harvesters, refineries, factories, shipyards, life support) turn inputs into outputs. They need power and crew, and follow recipes.
 - **Extraction:**
   - minor bodies (asteroids, comets, small moonlets) are mined by a ship or rig docked to them;
-  - large moons and planets are exploited through the landing mechanism, in later milestones.
+  - large moons and planets are mined at landing sites.
 - **Crew and life support:** crew consume O₂, water and food, and accumulate dose. Habitats set the population capacity.
-- **Ecosystem health and population [Open]:** the generation ship's closed-loop ecosystem, and later each habitat's, has a health state. Population dynamics depend on it, and ecosystem failure on the generation ship is a failure state. The model is still to be designed.
+- **Ecology:** the generation ship's closed-loop ecosystem degrades through slow material loss, during the voyage and after arrival, which puts the player under time pressure. It is restored by supplying raw materials, not managed in detail. Its failure is a failure state. **[Open]** The model, which materials it needs, and how habitats' ecosystems work.
+- **Population:** people have their own social, political and psychological dynamics, a second time pressure beside the ecology. They may want a permanent planetary settlement: if the system makes that impossible, morale and cohesion suffer, and if it is possible, they press for it to happen soon. A breakdown of cohesion can end the run. **[Open]** The model.
 - **Construction:** a project at a shipyard or construction site consumes delivered materials at a build rate, then completes as a new ship, station or module.
 
-## Landing and atmospheric flight (later milestones)
+## Landing and atmospheric flight
 
-- Landing is an **abstract action**, not a piloted descent. The player picks a landing site, and the game checks the ship's capability, then shows the cost.
+- Landing on bodies with substantial gravity serves exploration, extraction and possibly settlement.
+- Landing is a **planned maneuver**, not a piloted descent. The player picks a specific site on the body's **surface map**, and the game checks the ship's capability, then shows the cost.
 - **Landing capability requires:**
   - a backbone rated for landing;
   - landing gear;
@@ -133,8 +141,9 @@ Intercept at time and the porkchop planner solve Lambert's problem for the same 
 
 ## Logistics routes
 
-- **A route is created from a manual plan:** the player plans a trip once, then saves it as a route.
-- A route is a **program: a sequence of planning-tool steps**, for example:
+- **Repeated supply routes** between the mothership, depots and extraction sites are a main mechanic. Travel time is a deliberate bottleneck.
+- **A route is a short text script** over the planning tools, with transfer windows and Δv limits. The first version has only `repeat` and `wait until` for control: no conditionals. The draft is [route-script-syntax.md](../planning/notes/route-script-syntax.md).
+- A route can start from a manual plan, saved as a script. Its steps are planning-tool steps, for example:
   1. wait for the window to B;
   2. Hohmann to B;
   3. match velocity;
@@ -161,17 +170,20 @@ Intercept at time and the porkchop planner solve Lambert's problem for the same 
   2. Exploitation
   3. Expansion
   4. Advanced manufacturing
-- **The generation ship** is the starting hub, with large but finite reserves.
-- **Scenario goals:** build a colony (ending in an O'Neill cylinder) or continue the voyage (launch a new generation ship).
-- **Failure:** the generation ship's ecosystem fails, or the colony collapses.
+- **The generation ship** (the mothership) is the starting hub, with large but finite reserves. It takes up a stable parking orbit and acts as the base; moving it within the system is possible but expensive.
+- **End goals:**
+  - **Launch:** gather bulk and rare resources, reset the ship's ecology to baseline, and leave for the next star.
+  - **Settle:** establish a self-sustaining colony, with local production of high-tech parts as a key milestone.
+- **Failure:** the generation ship's ecology fails, the player loses control through a breakdown of cohesion, or the colony collapses. **[Open]** How these fit together.
 - **No meta-progression** between runs.
 
 ## World generation
 
 - A real solar system, or a seeded fictional system.
-- **Composition by abundance:**
+- **Fictional systems are generated by following their history** in stages, from cloud collapse to each body's own evolution, with staged rules and dice rolls. The aim is an interesting and varied system, not an accurate simulation. The history determines where resources end up. The stages are in [gameplay-ideas.md](../planning/notes/gameplay-ideas.md), section 4.
+- **Composition by abundance,** as a starting point that each body's geology then concentrates:
   - structural metals: common, especially in inner and metallic bodies;
   - volatiles: plentiful beyond the frost line, and in comets and icy moons;
   - fissiles: rare and clustered;
   - precious metals: very rare, in metallic asteroids.
-- Every seed guarantees a reachable minimum of each resource, so every run can be won.
+- **Difficulty:** each system gets a rating, and the player can set a minimum and maximum. Systems don't have to be winnable: very difficult or unwinnable ones are allowed, as long as they are classified. **[Open]** What the rating measures.

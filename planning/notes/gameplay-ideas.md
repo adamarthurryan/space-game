@@ -4,7 +4,7 @@
 
 The next iteration turns the orbital sandbox into an exploration game. A worn-down generation ship arrives in a solar system. The player explores it, finds where resources are concentrated, and builds capability until the ship can leave or a colony can stand on its own.
 
-This tracks the planning conversations of 23 December 2026. It comes after sprint 12, which is still the next development step. In each category:
+This tracks the planning conversations of 23 December 2026. Milestone 1 and sprint 12 are done, so this is the starting point for milestone 2. The decisions below are logged in [decisions.md](../../docs/decisions.md) (581 to 597), and the design docs are updated to match; the ideas and open questions are kept only here. In each category:
 
 - **Decisions** are what Adam proposed or agreed to.
 - **Ideas** were raised but not confirmed.
@@ -124,7 +124,7 @@ This tracks the planning conversations of 23 December 2026. It comes after sprin
 - The history determines where resources end up.
 - Planet migration is a plausible event, not a gravitational simulation. For example, a giant can form near the ice line and move inward to become a hot Jupiter.
 - Each system gets a difficulty rating, and players can set a minimum and maximum.
-- Systems don't have to be winnable. Very difficult or unwinnable ones are allowed, as long as they are classified. This overrides the rule in features.md that every run can be won.
+- Systems don't have to be winnable. Very difficult or unwinnable ones are allowed, as long as they are classified. This overrides the earlier rule that every run can be won.
 
 ### Stages
 
@@ -310,11 +310,13 @@ This is a possible pregame step that Adam proposed and likes; it isn't a firm de
 - Can the player spend time or resources to observe a candidate more closely?
 - If a system has signs of life, what does that mean for settling there?
 
-## What this changes in the existing docs
+## What this changed in the existing docs
 
-| Topic | Existing docs | New direction |
+Applied on 25 December 2026, except how the milestones share the core loop, which is open question 14 in [decisions.md](../../docs/decisions.md). "Existing docs" in the sections above means the docs before this.
+
+| Topic | Before | New direction |
 | --- | --- | --- |
-| Winnable seeds | Every seed guarantees a reachable minimum of each resource | Overridden: hard or unwinnable systems allowed, with a rating. Update features.md, and turn the reachability check in architecture.md (generation step 7) into the difficulty rating |
+| Winnable seeds | Every seed guarantees a reachable minimum of each resource | Overridden: hard or unwinnable systems allowed, with a rating. |
 | Landing | An abstract action in later milestones | Same approach, but needed much earlier |
 | Resources | Four raw categories | Elements, concentrated by geology |
 | Milestones | Discovery in 2; mining and routes in 3 | The core loop needs a small piece of each |
@@ -323,7 +325,7 @@ This is a possible pregame step that Adam proposed and likes; it isn't a firm de
 
 The existing ship design section already fits: modules on a backbone, with mass, power and heat limits and no hull classes.
 
-The generation steps in `architecture.md` would be reordered. They currently place planets, moons and belts first and add composition near the end. The staged history starts with composition and carries it through.
+The generation steps in `architecture.md` are still to be reordered, when the generator is planned. They place planets, moons and belts first and add composition near the end. The staged history starts with composition and carries it through.
 
 ## Science to check
 

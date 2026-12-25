@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (sprints 0 to 11) and sprint 12, the play-test polish sprint after it, are complete: sprints 0 to 12 are done. The next step is milestone 2 (Discovery; see `planning/milestones.md`), starting from `planning/notes/gameplay-ideas.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. The next step is to plan milestone 2 (Discovery; see `planning/milestones.md`), starting from `planning/notes/gameplay-ideas.md` and open question 14 in `docs/decisions.md`.
 
 # Scripts
 
@@ -33,16 +33,14 @@ The concept and architecture of the game are documented in the `docs` folder:
 - `interface.md` — UI design
 - `guides/` — entries in this folder are only for use use of human coders and reviewers - they are not a source of architectural truth 
 - `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`
-- `decisions.md` — open questions and the decision log for all docs
+- `decisions.md` — open questions, and the decisions that later milestones build on
 
 Development planning is in the `planning` folder:
 
 - `milestones.md` — the high-level development milestones
-- `milestone-1-sprints.md` — the sprints of milestone 1
-- `milestone-1-build-log.md` — quick build log of milestone 1 sprints
-- `sprint-0.md` — the detailed plan of sprint 0
-- other sprints and milestones have similar files
-- `notes/` — assessments and studies written for planning 
+- `notes/` — assessments and studies written for planning; `gameplay-ideas.md` is the direction for milestone 2 onwards
+- `archive/` — milestone 1's sprint plans, sprint list, build log and decisions. **Don't read it for new work**; open it only to look up a decision the code cites
+- new sprint plans go in `planning/` itself, and are archived when their milestone closes
 
 Source code is in `src/`, in five groups of layers, lowest first (see "Layered structure" in `docs/architecture.md`):
 
@@ -56,7 +54,7 @@ A layer may import only the layers below it; `npm run lint` enforces this.
 
 # Working on one area
 
-Each group and layer folder has a short `CLAUDE.md` with its entry points, rules and tests. Start there, and read only the layers it depends on, through their exports. In `docs/architecture.md` and `docs/interface.md`, read the sections for your area, not the whole file; search `docs/decisions.md` for a decision's number or topic rather than reading it through. When a change alters a layer's entry points or rules, update its `CLAUDE.md`.
+Each group and layer folder has a short `CLAUDE.md` with its entry points, rules and tests. Start there, and read only the layers it depends on, through their exports. In `docs/architecture.md` and `docs/interface.md`, read the sections for your area, not the whole file; search `docs/decisions.md` for a decision's number or topic rather than reading it through. A number that isn't there is in `planning/archive/decisions-milestone-1.md`, and `S<sprint>-<n>` in the code is decision n of `planning/archive/sprint-<sprint>.md`. When a change alters a layer's entry points or rules, update its `CLAUDE.md`.
 
 # Tech Stack
 

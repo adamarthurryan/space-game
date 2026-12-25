@@ -414,7 +414,7 @@ Ship and station stockpiles, facilities, crew and construction are advanced in *
 
 ## Logistics routes
 
-`economy/routes.ts` runs a route as a **program of steps**. Planning steps ("Hohmann to B", "match velocity") call the planning tools, each evaluated against the predicted state at the end of the step before it. Economy steps ("unload volatiles") act on stockpiles. A step that fails (no window, too little propellant, destination full) stops the ship and raises an alarm.
+`routes/` runs a route as a **program of steps**, written as a short text script ([draft](../planning/notes/route-script-syntax.md), decision 589). Planning steps ("Hohmann to B", "match velocity") call the planning tools, each evaluated against the predicted state at the end of the step before it. Economy steps ("unload volatiles") act on stockpiles. A step that fails (no window, too little propellant, destination full) stops the ship and raises an alarm.
 
 ## Clock and event queue
 
@@ -480,9 +480,9 @@ type AlarmEventType =
   4. Minor bodies (belts, comets).
   5. Radiation belts.
   6. Composition (`systems/composition.ts`).
-  7. A reachability check that guarantees a minimum reachable amount of each resource.
+  7. A difficulty rating. It classifies the system and guarantees nothing: systems don't have to be winnable (decision 593).
 - **Real system:** a placeholder for play testing, built from catalog data in `scenarios/`. It is not a stage or an input of this pipeline (decision 526).
-- **Direction (not yet planned in detail):** [gameplay-ideas.md](../planning/notes/gameplay-ideas.md), section 4, replaces these steps with a staged history, from cloud collapse to individual evolution, whose events place the resources, and turns step 7 into a difficulty rating.
+- **Direction (not yet planned in detail):** [gameplay-ideas.md](../planning/notes/gameplay-ideas.md), section 4, replaces these steps with a staged history, from cloud collapse to individual evolution, whose events place the resources (decision 591). Composition then comes first and is carried through, not added near the end.
 
 ## State management and persistence
 
@@ -513,5 +513,5 @@ type AlarmEventType =
 
 ## Later features
 
-- **Landing and atmospheric flight:** an abstract action, not a flight simulation. A planning-tool-like function checks the ship's capability flags, then computes the resource and Δv cost from its mass and the body's gravity (and atmosphere). The result is executed as an event that moves the ship between orbit and a surface location. A surface location is a stockpile location attached to the body, so the economy needs no special case.
+- **Landing and atmospheric flight** (needed early: decision 595): a planned maneuver at a site on the body's surface map, not a flight simulation. A planning-tool-like function checks the ship's capability flags, then computes the resource and Δv cost from its mass and the body's gravity (and atmosphere). The result is executed as an event that moves the ship between orbit and a surface location. A surface location is a stockpile location attached to the body, so the economy needs no special case.
 - **VR:** three.js supports WebXR through `renderer.xr`. Map picking is screen-space today; VR would add ray-based picking from a controller, alongside the raycasting the node gizmo already uses. Keep map interactions in the 3D scene where practical, so that they can work with a controller ray.

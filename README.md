@@ -2,9 +2,9 @@
 
 A space exploration game and orbital mechanics simulator that runs in the browser. It is a roguelike: each run is a randomly generated scenario, set in the real solar system or a fictional one. The core of the game is planning orbits and maneuvers on a 3D map of the system.
 
-The project is in early development. The toolchain, the core math library and an empty app shell are in place; the simulation and gameplay are still to come. The design is documented in [`docs/`](docs/) and the development plan in [`planning/`](planning/).
+The first milestone, an orbital sandbox, is done: a 3D map of the real solar system, ships flown with finite-burn maneuver nodes, planning tools and a porkchop planner, fleets, alarms, a timeline with preview, rendezvous and docking, and saves. Exploration, resources and the generated systems come next. The design is documented in [`docs/`](docs) and the development plan in [`planning/`](planning).
 
-Built with TypeScript, React, Three.js and React Three Fiber. Everything runs client-side.
+Built with TypeScript, React, Three.js and zustand. Everything runs client-side.
 
 ## Running in dev mode
 

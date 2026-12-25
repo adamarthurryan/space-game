@@ -3,17 +3,20 @@
 ## 1. High-Concept & Setting
 
 - **Core Premise**: A hard-science-leaning space exploration and colonization game set aboard a **generation ship** arriving in an uncharted star system.
-- **Orbital Focus**: Core gameplay takes place in vacuum and orbital space, keeping the engineering focus on delta-v budgets, orbital mechanics, thermal management, and mass efficiency. Later additions bring an **abstract** landing and atmospheric-flight mechanism: there are no piloted descents, and a ship qualifies by its design (a landing-rated backbone, landing gear, an aerodynamic envelope for atmospheres). It opens large moons and planets to resource extraction.
+- **Orbital Focus**: Core gameplay takes place in vacuum and orbital space, keeping the engineering focus on delta-v budgets, orbital mechanics, thermal management, and mass efficiency. **Landing** on large moons and planets is part of the game, for exploration, extraction and possibly settlement, but as a planned maneuver at a chosen site: there are no piloted descents, and a ship qualifies by its design (a landing-rated backbone, landing gear, an aerodynamic envelope for atmospheres).
+- **Core Loop**: Explore, reach and extract resources, build new capabilities, then explore further. The geology that concentrates resources is the link between exploration, resources and ships.
+- **The Mothership as Base**: The worn-down generation ship takes up a stable parking orbit. Its ecology keeps degrading, and its people grow impatient, so waiting is never free.
+- **Two Endings**: **Launch** (gather resources, reset the ship's ecology and leave for the next star) or **settle** (a colony that can stand on its own, making its own high-tech parts).
 - **From Ship to System**: Players transition from maintaining a closed-loop generation ship upon arrival to building a self-sustaining, system-wide orbital civilization.
-- **Real-Time Fleet Command**: Play runs in real time with pause and time warp. The player manages a growing fleet but flies one ship at a time, planning its maneuvers on the system map. Repetitive hauls can be automated as logistics routes once they have been planned by hand.
-- **Roguelike Runs**: Each run is a randomly generated scenario, in the real solar system or a fictional one. A run fails if the generation ship's ecosystem fails or the colony collapses. There is no meta-progression between runs.
+- **Real-Time Fleet Command**: Play runs in real time with time warp; the game menu is the only true pause. The player manages a growing fleet but flies one ship at a time, planning its maneuvers on the system map. Repetitive hauls can be automated as logistics routes once they have been planned by hand.
+- **Roguelike Runs**: Each run is a randomly generated scenario, in the real solar system or a fictional one. Each system has a difficulty rating, and hard or unwinnable systems are allowed. A run fails if the generation ship's ecology fails, if a breakdown of cohesion costs the player control, or if the colony collapses. There is no meta-progression between runs.
 - **Resource-Gated Progression**: Rather than an abstract "research" or tech-tree system, technological capability is **strictly resource-gated**. Acquiring, refining, and delivering specific materials (e.g., fissiles, precious metals, hydrogen-rich feedstocks) in sufficient quantities directly unlocks higher-tier structures, shielding, and propulsion.
 
 ---
 
 ## 2. Orbital Infrastructure Focus
 
-Instead of surface bases, population growth, agriculture, and heavy industry are anchored in rotating orbital habitats and modular megastructures. (Surface operations, when added, serve resource extraction, not settlement.)
+Population growth, agriculture, and heavy industry are anchored in rotating orbital habitats and modular megastructures. Surface operations serve exploration and extraction. **[Open]** Whether settlements can also be on the surface: people may want a permanent planetary one.
 
 - **O'Neill Cylinders**: Large-scale, twin counter-rotating cylindrical habitats providing Earth-like spin gravity, expansive agricultural zones, and high population capacity for late-game expansion. These would be the end goal of a colonization-focused scenario.
 - **Bernal Spheres**: Compact, spherical rotating habitats suited for late-game colonization hubs, research/industrial outposts, and high-efficiency shielding geometries.
@@ -26,7 +29,9 @@ Instead of surface bases, population growth, agriculture, and heavy industry are
 
 ## 3. Resource Classification (Abundance & Function)
 
-Resources are categorized by their **cosmic abundance** and **functional role** in the orbital economy, creating natural logistical bottlenecks and strategic trade-offs:
+Scarcity comes from **access, not existence**: traces of most elements are found almost everywhere, but geology concentrates rich deposits on particular planets and moons. The limits are delta-v, travel time, concentration and processing. Growth is further limited by **"vitamins"**: high-tech parts, such as chips and precision components, that can't be made on site at first.
+
+The game tracks elements; how many, or in what groups, is still open. The groups below are categorized by their **cosmic abundance** and **functional role** in the orbital economy, creating natural logistical bottlenecks and strategic trade-offs:
 
 | Category              | Examples                            | Cosmic Abundance | Primary Functions                                                                                    | Strategic Role                                                              |
 | :-------------------- | :---------------------------------- | :--------------- | :--------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
@@ -88,7 +93,7 @@ Progression is structured into four sequential yet overlapping phases, each gate
 
 - **Objective**: Break dependence on the generation ship's finite starting reserves, and relieve its closed-loop ecosystem, by establishing raw extraction and basic refining.
 - **Core Activities**:
-  - Dock mining rigs and volatile harvesters to near-system asteroids, comets, and moonlets.
+  - Dock mining rigs and volatile harvesters to near-system asteroids, comets, and moonlets, and land at rich sites on larger bodies.
   - Set up chemical shuttles for rapid local hops and electric barges for slow, mass-efficient bulk hauling, and automate repeat hauls as logistics routes.
   - Stabilize water, oxygen, and propellant stockpiles; establish basic radiation storm cellars and water-jacketed work pods.
 - **Gate to Phase 3**: Surplus structural metals and volatiles sufficient to fabricate rotating habitat frames and sustain larger workforces.

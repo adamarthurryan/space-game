@@ -8,7 +8,7 @@ Planets and solar system bodies follow simplified two-body orbital paths around 
 
 # Interface Design (draft)
 
-See [features.md](features.md) for the game systems, [architecture.md](architecture.md) for the simulation model, and [gameplay-outline.md](gameplay-outline.md) for the vision. Open questions and decisions are in [decisions.md](decisions.md). The interface targets desktop browsers with mouse and keyboard.
+See [features.md](features.md) for the game systems, [architecture.md](architecture.md) for the simulation model, and [gameplay-concept.md](gameplay-concept.md) for the vision. Open questions and decisions are in [decisions.md](decisions.md). The interface targets desktop browsers with mouse and keyboard.
 
 ## Principles
 
@@ -65,6 +65,8 @@ The map is the main view. The other screens are **full-screen views where that s
 | Construction  | Blueprints (locked and unlocked) and build queues per shipyard or site                                           |
 | Ship designer | Configure a new ship design (or refit a docked one) from modules, with live derived stats                        |
 | Survey        | Survey campaigns, the detection log, and assay results                                                           |
+| Surface       | A body's surface map: landing sites, their geology, and planning a landing (decision 596, not designed yet)       |
+| Mothership    | The generation ship: proposed to cover ecology, crew, fabrication and construction (decision 596, not designed yet) |
 
 **The game menu** is the true pause (sprint 10, S10-5): a full-screen overlay that stops the sim and makes everything behind it inert, so nothing can be clicked, focused or reached by a key except the menu's own. The map keeps drawing the frozen world. It opens with ≡ in the top bar, with Esc once the Esc chain has nothing left to close (the open tool, then a preview, then the selection), and with `?` on its shortcuts page; Esc or Resume closes it. It holds:
 
@@ -223,7 +225,7 @@ The active ship has a **Plan ▾** menu in the inspector's Plan section, which w
 
 ## Logistics routes
 
-Routes are repeatable programs created from a manual plan (see [features.md](features.md#logistics-routes)).
+Routes are repeatable programs, stored as short text scripts, that can start from a manual plan (see [features.md](features.md#logistics-routes)). The text form comes first; the step editing described here is a later view of the same lines.
 
 - **Create a route** from a plan: with the active ship's plan going from A to B, choose "Save as route…". The plan becomes a list of planning-tool steps (for example: wait for window → Hohmann to B → match velocity → dock → unload → return). Steps can be reordered, edited, added or removed. Then set:
   - cargo rules, such as "load all volatiles above 20 t at A, unload everything at B";
@@ -262,7 +264,7 @@ The designer is free-form, with no hull classes and no 3D layout (see [features.
   - shielding factor and the expected dose per month;
   - the material bill.
 - Problems are flagged inline: "radiators insufficient for reactor", "no storm shelter for crew", and so on.
-- Later milestones: **capability badges** ("can land", "atmospheric flight"). Each one lists what is missing (for example, "needs landing gear" or "solar array not landing-compatible").
+- **Capability badges** ("can land", "atmospheric flight"). Each one lists what is missing (for example, "needs landing gear" or "solar array not landing-compatible").
 - Designs are saved to a design library, which shipyards then build from.
 
 ## Survey screen

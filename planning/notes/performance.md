@@ -1,6 +1,6 @@
 # Performance at scale (sprint 10, steps 5 and 6b)
 
-The measurements and fixes of [sprint 10](../sprint-10.md)'s performance step (S10-16 to S10-21), and the worker decision (S10-21).
+The measurements and fixes of [sprint 10](../archive/sprint-10.md)'s performance step (S10-16 to S10-21), and the worker decision (S10-21).
 
 ## What was measured
 

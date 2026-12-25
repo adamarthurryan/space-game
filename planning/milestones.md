@@ -1,49 +1,47 @@
 # Milestones
 
-Open questions about milestones are tracked in [decisions.md](../docs/decisions.md). Each milestone builds on the one before and is playable on its own. Features are described in [features.md](../docs/features.md).
+Open questions about milestones are tracked in [decisions.md](../docs/decisions.md). Each milestone builds on the one before and is playable on its own. Features are described in [features.md](../docs/features.md), and the direction for milestones 2 onwards, with its open questions, in [notes/gameplay-ideas.md](notes/gameplay-ideas.md).
 
 ## 1. Orbital sandbox
 
-**Done** (sprints 0 to 11, with 5b and 8b).
+**Done and closed** (sprints 0 to 11, with 5b and 8b, and the polish sprint 12).
 
-- The 3D map, bodies on rails (real solar system).
-- Maneuver nodes, patched-conic trajectories.
-- Every node flown as a finite burn: integrated thrust segments, with the planning tools correcting their burns (sprint 11, decisions 183b, 443).
-- Planning tools (orbit, plane, transfer, rendezvous), and the porkchop planner.
-- Fleets, the active ship, alarms, timeline and preview scrubbing; ×1 in place of a pause, with the game menu as the only true pause.
-- Rendezvous with a target, and intentional docking (decisions 338, 409).
-- Saves (with an autosave, export and import), unit switching, one keymap, and a stress scene of 100 ships and 500 asteroids that holds up at ×10⁷.
-
-Trajectory segments carry a `kind` discriminant and are always handled with exhaustive switches, so adding thrust segments in sprint 11 didn't mean reworking trajectories, and milestone 3's thrust arcs can reuse them.
-
-Sprint breakdown: [milestone-1-sprints.md](milestone-1-sprints.md). All its sprints, 0 to 11 with 5b and 8b, are done, and **milestone 1 is closed**; the review of what was planned and built is [notes/milestone-1-review.md](notes/milestone-1-review.md). Lagrange points were dropped from the design (decision 298), and React Three Fiber was replaced with plain three.js (decision 90).
-
-**Sprint 12** (between milestones 1 and 2, done): a polish sprint from the first play-tests ([notes/playtest-feedback.md](notes/playtest-feedback.md)): the right sidebar split into the active ship's ★ tab and a Selection tab, sticky section titles, steady numbers, steady dashes and clean burn ribbons, easier picking (ships beat bodies, click a path), the ghost's menu, menus that fit, and full screen. See [sprint-12.md](sprint-12.md) (decisions 528–578).
+The 3D map of the real solar system on rails, finite-burn maneuver nodes on patched-conic trajectories, the planning tools and porkchop planner, fleets, alarms, the timeline with preview, rendezvous and docking, and saves. The review of what was planned and built, with its known limitations, is [notes/milestone-1-review.md](notes/milestone-1-review.md). The sprint plans, the build log and the decisions that only concerned this milestone are in [archive/](archive/), and aren't needed for later work.
 
 ## 2. Discovery (gameplay phase 1)
 
-- The generation ship and survey probes.
-- The true/known world split: detection, orbit determination, assays.
-- Minor bodies, composition, the fictional system generator.
+**Next.** Not yet broken into sprints. The core loop (explore, extract, build, explore further) needs a small piece of milestones 3 and 4 as well, so the first thing to settle is how much of mining, landing, routes and construction to bring forward (open question 14).
+
+- The generation ship, in a parking orbit as the base, and survey probes.
+- The true/known world split: detection, orbit determination, assays, with what can be known from each vantage point following real science.
+- The fictional system generator: the staged history, the geology that places the resources, and the difficulty rating.
+- Minor bodies and composition: elements, concentrated by geology.
+- Landing as a planned maneuver, and the surface map: needed much earlier than first planned (decision 595).
 - The radiation environment and crew dose.
-- Ship design and construction.
+- Basic ship design and construction, limited by physics and paid for in resources.
+- The mothership screen.
 
 ## 3. Exploitation (gameplay phase 2)
 
-- Thrust arcs: electric drives (nuclear electric, or solar electric if it is included), on the thrust segments of milestone 1, with steering modes (milestone 1's burns are fixed in inertial space).
-- Stockpiles, facilities, and the event-driven economy solver.
-- Mining by docking with minor bodies, and cargo transfer.
-- Depots, logistics routes (route programs), life support.
+- Thrust arcs: electric drives (nuclear electric and solar electric), on the thrust segments of milestone 1, with steering modes (milestone 1's burns are fixed in inertial space).
+- Stockpiles, facilities, and the event-driven economy solver, with natural extraction and processing rates.
+- Mining by docking with minor bodies and at landing sites, and cargo transfer.
+- Production at tech levels, and "vitamins".
+- Depots, and logistics routes as text scripts ([notes/route-script-syntax.md](notes/route-script-syntax.md)).
+- The ship's ecology, restored by raw materials, and life support.
 
 ## 4. Expansion and advanced manufacturing (gameplay phases 3–4)
 
-- Construction, stations and habitats, towing.
-- Nuclear engines (solid-core, gas-core, nuclear electric) and any candidate drives, shielding strategies.
-- Resource-gated unlocks, ecosystem health and population, scenario goals and failure states.
+- Construction of stations and habitats, towing.
+- Nuclear engines (solid-core, gas-core) and any candidate drives, shielding strategies.
+- Resource-gated unlocks, and local production of vitamins.
+- Population, morale and politics.
+- The two end goals, launch and settle, and the failure states.
 
-## Other Features
+## Other features
 
-- Equipment failure, irrational crew actions, ecosystem issues, and other random issues.
-- Landing mechanism for large moons and planets, and atmospheric flight (abstract, gated by ship capability).
+- Events and failures: equipment, astrophysical, ecological, social and political.
+- Choosing the target system before a run, from what telescopes would show (an idea, not decided).
+- Atmospheric flight (abstract, gated by ship capability).
 - 3D models for ship designs.
 - VR (WebXR).
