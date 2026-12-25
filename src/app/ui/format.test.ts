@@ -14,6 +14,7 @@ import {
   formatDuration,
   formatDv,
   formatDensity,
+  formatGravity,
   formatMass,
   formatScientific,
   formatSpeed,
@@ -118,6 +119,13 @@ describe('formatAngle and formatMass', () => {
   it('formats a density in g/cm³ with two decimals (S14-27)', () => {
     expect(formatDensity(5513.4)).toBe('5.51 g/cm³');
     expect(formatDensity(760)).toBe('0.76 g/cm³');
+  });
+
+  it('formats a surface gravity, never as zero', () => {
+    expect(formatGravity(0.009806)).toBe('9.81 m/s²');
+    expect(formatGravity(0.0001)).toBe('0.10 m/s²');
+    expect(formatGravity(0.0000283)).toBe('0.028 m/s²');
+    expect(formatGravity(2.8e-7)).toBe('0.00028 m/s²');
   });
 });
 

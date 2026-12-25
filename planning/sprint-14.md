@@ -2,7 +2,7 @@
 
 This expands [sprint 14](milestone-2-sprints.md#sprint-14--moons-small-bodies-and-comparing-seeds) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation) and [Generation pipeline](../docs/architecture.md#generation-pipeline).
 
-**Status:** planned.
+**Status:** complete. Steps 1 to 8 are built; how it differs from the plan, and the measurements, are under [As built](#as-built).
 
 **Goal:** complete systems, and a way to look at many of them. By the end, a generated system has moons, belts and comets on the map, and the game menu has a **system browser** that lists hundreds of seeds with a small diagram of each, to sort, filter and open.
 
@@ -246,3 +246,32 @@ Each step ends with the usual checks passing and a commit.
 - **Odds are guesses.** The shares of moons and belts are chosen for play, not taken from a survey. Only the targets above must be met here; the browser and sprint 16's checkpoint are where taste comes in.
 - **The browser could swallow the sprint.** If it runs long, cut in this order: the detail pane's small bodies, the filters beyond star type and counts, the dice button.
 - **Spoilers.** The browser shows everything. That is accepted until sprint 17 (decision 632).
+
+## As built
+
+**Deviations from the plan**
+
+- **Planets are not all where sprint 13 put them (done when 4).** Stage 5 itself moves none: over the same 1 003 seeds, no planet differed until two later fixes to stages 3 and 4, both asked for or needed during the sprint. Decision 633 (ice giants stay near Neptune's size) changed a planet's mass or orbit in 591 of the seeds, and which planets there are in 81. Decision 634 (at least two planets, each with a usable sphere of influence) changed one, which threw before. Of the seeds whose transfers are flown, 5 and 85 changed and 42 did not; all three still fly.
+- **The browser** also has a search in seeds and stars' names, keyboard control of the table, and Copy seed. "Has a moon by impact" and "temperate" are the only yes-or-no filters, as planned.
+- **The inspector** has a Direction row for moons (S14-27), and a surface gravity under 0.1 m/s² keeps two significant figures.
+- **A planet's framing** stops at a wide gap between moons, so a far captured one doesn't shrink the view.
+- Nothing from the "could swallow the sprint" list was cut.
+
+**Measurements** (a cloud machine without a GPU)
+
+| What | Result |
+| --- | --- |
+| 1 000 seeds: small bodies | median 36, from 10 to 60 (target 30 to 45) |
+| 1 000 seeds: moons | median 8; a disk moon in 61% of systems, a captured one in 81%, one from an impact in 33% (target 20 to 45%) |
+| 1 000 seeds: belts | inner 44%, outer 58%, both 25%, none 23% |
+| 500 rows (`npm run perf`) | 725 ms, 1.45 ms each (limits 3 s and 3 ms) |
+| 1 000 systems made in the browser | about 1.5 to 2 s |
+| While 300 are made, the longest gap between the page's tasks | 55 to 70 ms, with the map drawn in software behind the menu |
+| Scrolling 1 000 rows a wheel notch at a time, production build | median 3.4 ms, at most 13 ms to the rows in view, with the map's drawing held; median 18 ms, at most 36 ms with it, in software rendering |
+
+**Known and left**
+
+- Loading a save or starting a game stops a job the browser is running, without a message (by design: they stop every job).
+- In a window around 1 400 px wide, setting the first filter shows Reset, which pushes the count onto a line of its own and the table down by it.
+- The inspector's Direction value wraps onto two lines where a planet's name is long.
+- The planning tools don't yet allow for moons in the way, and the prediction limits may be low for systems with many: see [sprint 18](milestone-2-sprints.md#sprint-18--the-arrival).

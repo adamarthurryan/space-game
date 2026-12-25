@@ -1,6 +1,6 @@
 # systems/
 
-The procedural system generator (built in sprint 13, `planning/sprint-13.md`; stage 5 is being added in sprint 14, `planning/sprint-14.md`). Imports only `math/`, `orbital/`, `content/` and `model/system/` (lint): no ships, clock or world, so systems can be generated and rated without a game.
+The procedural system generator (stages 1 to 4 built in sprint 13, `planning/sprint-13.md`; stage 5 and `stats.ts` in sprint 14, `planning/sprint-14.md`). Imports only `math/`, `orbital/`, `content/` and `model/system/` (lint): no ships, clock or world, so systems can be generated and rated without a game.
 
 - `generate.ts`: `generateSystem({ seed, epochJd })` → `{ system, summary, history }` (S13-1), pure. `STAGES` lists the stages in order; `runStages(seed)` runs them: 1 (cloud), 2 (disk), 3 (cores), 4 (migration) and 5 (bombardment). Then `convertSystem` makes the `BodySystem`, and `summaryOf(ws, converted)` the summary.
 - `types.ts`: the public types (`GenParams`, `GeneratedSystem`, `HistoryEntry`, `SystemSummary` with `PlanetFacts` per planet: kind, ingredients, radius, equilibrium temperature, locked; what the `BodySystem` doesn't say, for the map's tints and the browser; `MoonFacts` with each moon's origin, `SmallBodyFacts` with each body's group, and `BeltFacts`) and the private working ones (`WorkingSystem`, `WorkingBody`, `WorkingMoon`, `WorkingSmallBody`, `Impact`; S13-5). Moons and small bodies are lists of their own, so `bodies` holds planets only (S14-3). Working types never leave this folder.

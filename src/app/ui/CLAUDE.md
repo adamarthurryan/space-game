@@ -10,7 +10,7 @@ The React panels around the map. The top layer.
 - Display units: format with `useFormat()`, parse with `parse.ts`. Internal units never reach the screen.
 - Colours and spacing come from the tokens in `theme.css` (`theme.test.ts` checks every CSS file). Shortcuts are listed in `keymap.ts`.
 - Component tests start with `// @vitest-environment jsdom`.
-- The body inspector shows a star's type, luminosity, temperature and mass (S13-30), and every body's density (S14-27), from `panels/bodyDetails.ts`.
+- The body inspector shows a star's type, luminosity, temperature and mass (S13-30), every body's density and a moon's direction, with or against its planet's spin (S14-27), from `panels/bodyDetails.ts`.
 - `panels/SystemTree.tsx` puts the star's asteroids and comets under group rows (`GROUPS`, collapsed; S8-22, S14-25). A new grouped class is one entry there.
 - `systems/` (S14-28 to S14-37 in planning/sprint-14.md): `SystemBrowser.tsx` (range, filters, layout), `SystemTable.tsx` (draws only the rows in view, from the fixed `ROW_HEIGHT`; one tab stop, arrow keys select), `SystemDiagram.tsx` and `SystemDetail.tsx` (runs `generateSystem` again for the selected seed). Columns and words are in the pure `systemText.ts`; the row window and the diagram's scale in the pure `browserLayout.ts`. System distances there are always in AU, to match the diagram; radii follow the unit settings.
 - A menu page's button carries `data-opens="<page>"`, so Back gives it the focus.

@@ -243,7 +243,9 @@
   position: absolute;
   left: 0;
   right: 0;
-  align-items: center;
+  /* On one baseline: the numbers' font sits differently from the names'. */
+  align-content: center;
+  align-items: baseline;
   border-bottom: 1px solid var(--color-border);
   cursor: pointer;
 }
@@ -259,9 +261,16 @@
 
 .cell {
   padding: 0 4px;
+  /* The diagram's height, so that the baseline is where centred text has it. */
+  line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The diagram has no text to line up. */
+.cell:last-child {
+  align-self: center;
 }
 
 .heading:first-child,

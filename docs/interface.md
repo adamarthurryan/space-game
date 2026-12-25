@@ -85,12 +85,12 @@ Loading or starting a game from the menu's main page leaves the menu open, so no
 
 As built in sprint 14 (S14-28 to S14-37): a wide page of the game menu, so the game is truly paused behind it. It is for everyone for now (decision 632).
 
-- **The range:** what the seeds start with, the first number and how many (200 to start with, at most 1 000). "Tavira" from 1 makes Tavira1, Tavira2… 🎲 picks a random start. **Make systems** runs in the background with a progress bar and **Cancel**; until it is done, the systems from before stay and can be used. A range the generator refuses shows the reason in words.
+- **The range:** what the seeds start with, the first number and how many (200 to start with, at most 1 000). "Tavira" from 1 makes Tavira1, Tavira2… 🎲 picks a random start. **Make systems** runs in the background with a progress bar and **Cancel**; until it is done, the systems from before stay and can be used. Loading a save or starting a game stops it. A range the generator refuses shows the reason in words.
 - **The table:** seed, star's name, type, mass, age, metals, planets, giants, moons, small bodies, temperate planets, migration and the diagram. A click on a header sorts, another reverses; ties keep the order of the seeds. The table is one Tab stop: the arrows, Page Up, Page Down, Home and End move the selection.
 - **The diagram:** the planets on a logarithmic scale from 0.01 to 100 AU, the same for every row, sized by radius and coloured by kind, with the belts as bands and the water line as a tick. A key is under the table, and each diagram has a text alternative.
 - **Filters:** a search in the seeds and stars' names (Esc empties it), star types, migration, at least so many planets, giants and moons, an impact moon, a temperate planet; **Reset** clears them. The count reads "37 of 200".
 - **The detail pane** shows the selected system: the star, each planet with its kind, distance, mass and temperature, its moons with their origin, orbit ("backward" is against the planet's spin) and make-up, then the belts and the five largest small bodies. It is beside the table, or under it in a window up to 1 200 px wide. System distances are always in AU, as in the diagram.
-- **Open on the map** starts a new game in the selected system, asking first if there are unsaved changes, and closes the menu. **Copy seed** copies it. The range, systems, sort, filters and selection stay until the page is reloaded.
+- **Open on the map** starts a new game in the selected system, asking first if there are unsaved changes, and closes the menu. The new game holds the same planets, moons and small bodies the browser listed. **Copy seed** copies it. The range, systems, sort, filters and selection stay until the page is reloaded.
 
 ## 3D system map
 

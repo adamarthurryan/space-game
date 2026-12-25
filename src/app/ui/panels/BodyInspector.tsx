@@ -6,6 +6,7 @@ import {
   formatAngle,
   formatDensity,
   formatDuration,
+  formatGravity,
   formatLuminosity,
   formatMass,
   formatScientific,
@@ -55,7 +56,7 @@ export function BodyInspector() {
     ['Radius', f.distance(p.radius)],
     // With the inclinations, it tells the kinds of moon apart (S14-27 in planning/sprint-14.md).
     ['Density', formatDensity(p.density)],
-    ['Surface gravity', `${(p.surfaceGravity * 1000).toFixed(2)} m/s²`],
+    ['Surface gravity', formatGravity(p.surfaceGravity)],
     ['Escape speed', f.speed(p.escapeSpeed)],
   ];
   if (p.siderealDay !== undefined) physical.push(['Sidereal day', formatDuration(p.siderealDay)]);

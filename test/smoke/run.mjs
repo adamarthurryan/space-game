@@ -33,6 +33,7 @@ const FILES = [
   'burns',
   'sidebar',
   'generated',
+  'systems',
   'saves',
 ];
 

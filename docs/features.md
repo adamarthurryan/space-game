@@ -126,7 +126,7 @@ _Milestone 2._
 
 ## World generation
 
-_Built: the real solar system, as a placeholder for play testing. Milestone 2: the generator._
+_Built: the real solar system, as a placeholder for play testing; the generator's stages 1 to 5, and a [browser](interface.md#system-browser) to compare systems (sprints 13 and 14). Still to come in milestone 2: how bodies evolve (stage 6), deposits and life._
 
 - **The goal is an interesting and varied system for play,** not an accurate simulation. Physics gives a plausible shape, and dice rolls add surprises. The same seed always gives the same system.
 - **Generation follows the system's history in order,** using staged rules rather than a full physical simulation. The history determines where resources end up.
@@ -136,20 +136,28 @@ _Built: the real solar system, as a placeholder for play testing. Milestone 2: t
 | 1. Cloud collapse | Sets the star's mass, the mix of elements and the angular momentum |
 | 2. Disk | Sets its mass, lifetime, temperature and ice lines |
 | 3. Planet cores | Form by recipe for their part of the disk; one that grows large before the gas runs out becomes a gas giant |
-| 4. Migration | Giants may move, scattering or removing smaller bodies: a plausible event, not a gravitational simulation |
-| 5. Bombardment | Impacts reshape bodies and deliver water |
+| 4. Migration | Giants may move, scattering or removing smaller bodies, or a chain of planets may drift in close to the star: a plausible event, not a gravitational simulation |
+| 5. Bombardment | Impacts deliver water, and leave large craters whose effects come with stage 6; moons, belts and comets are added |
 | 6. Individual evolution | Each body cools, and gains or loses water and air, up to the present |
 
 - **Stars** are single: M, K, G and the cooler F types, in an even mix rather than the realistic one, in which most would be red dwarfs.
-- **Giant planets** are more common than in reality: about half of systems have a gas giant, because giants bring moons, gravity assists and ways to capture.
-- **Names:** the star's is invented, and its planets are numbered from it (Tavira I, Tavira II).
+- **Giant planets** are more common than in reality: about half of systems have a gas giant, because giants bring moons, gravity assists and ways to capture. The solid part of a giant stays under 30 Earth masses, so ice giants stay near Neptune's size (decision 633).
+- **Every system has 2 to 14 planets** (decision 634).
+- **Names:** the star's is invented, and its planets are numbered from it (Tavira I, Tavira II). Moons are lettered outward from their planet (Tavira III a). Asteroids and dwarf planets share the A numbers and comets have the C numbers, largest first (Tavira A-1, Tavira C-1).
 - **Moons** form in three ways, each with a fingerprint the player can read:
 
 | Origin | Where | Fingerprint |
 | --- | --- | --- |
-| Disk around the planet | Giant planets | Orderly orbits in one plane, icier further out |
-| Capture | Anywhere | Tilted or backward orbits, asteroid-like make-up |
-| Giant impact | Rare | Made largely of rocky outer-layer material |
+| Disk around the planet | Giant planets | Orderly orbits in the planet's equator, icier further out |
+| Capture | Anywhere | Small, on stretched, tilted or backward orbits, with an asteroid-like make-up. Rarely a large one, on a round backward orbit, like Triton |
+| Giant impact | Solid planets, about one system in three | One large moon, less dense than its planet: made largely of rocky outer-layer material |
+
+  Planets locked to their star, and giants close to it, have no moons.
+- **Small bodies** are few enough to matter one by one: about 40 per system, 10 to 60 (decision 630).
+  - An **inner belt** in a gap between planets, usually just inside the innermost cold giant, and an **outer belt** beyond the last planet. Either or both can be missing.
+  - **Strays** cross the inner planets' orbits.
+  - **Comets** come in from beyond the last planet on long, narrow orbits, one in five from any direction.
+  - The largest, from 400 km in radius, are dwarf planets.
 
 - **How a body evolves:**
   - **Heat:** large bodies stay hot longer and small ones cool early. Tides can keep a moon warm.

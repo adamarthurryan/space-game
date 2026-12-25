@@ -1,4 +1,6 @@
-/* A readout's unit (S10-26): in the dim text colour, after the number. */
+/* A readout's unit (S10-26): in the dim text colour, after the number, never on the next line
+   (the space before it is in the span). */
 .unit {
+  white-space: nowrap;
   color: var(--color-text-dim);
 }

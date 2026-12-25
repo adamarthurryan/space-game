@@ -206,6 +206,16 @@ export function formatDensity(kgPerM3: number): string {
   return `${fixed(kgPerM3 / 1000, 2)} g/cm³`;
 }
 
+/**
+ * A surface gravity, `9.81 m/s²`: two decimals from 0.1 m/s² as shown, two significant figures
+ * below, so that a comet's isn't `0.00 m/s²` (`0.00028 m/s²`).
+ */
+export function formatGravity(kmPerS2: number): string {
+  const x = kmPerS2 * 1000;
+  const small = x > 0 && shown(x, 2) < 0.1;
+  return `${fixed(x, small ? 1 - Math.floor(Math.log10(x)) : 2)} m/s²`;
+}
+
 /** A luminosity in solar units, to three significant figures, without its unit. */
 export function formatLuminosity(suns: number): string {
   return suns >= 100 ? suns.toFixed(0) : suns.toPrecision(3);

@@ -139,7 +139,7 @@ A possible pregame step, not a firm decision: the player studies nearby generate
 | Atmospheres of some Earth-sized planets: water, oxygen, possible signs of life | Geology |
 | Dust disks that hint at asteroid or comet belts | Ore deposits |
 
-- _Idea:_ the seeds the generator makes can supply the list of candidates.
+- _Idea:_ the seeds the generator makes can supply the list of candidates. The system browser (sprint 14) already lists and filters them, but shows everything about each.
 - _Idea:_ a hot Jupiter is a warning sign, since its migration may have cleared out rocky planets in the habitable zone.
 - How many candidates should be offered? A few well-described ones may work better than a full catalogue.
 - Can the player spend time or resources to observe a candidate more closely?
