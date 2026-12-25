@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. The next step is to build sprint 13, planned in `planning/sprint-13.md`; open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprint 13 (star, disk and planets; `planning/sprint-13.md`) is complete. The next step is to plan sprint 14; open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
 
 # Scripts
 
@@ -48,7 +48,7 @@ Source code is in `src/`, in five groups of layers, lowest first (see "Layered s
 
 - `foundation/` — `math/`, `orbital/`, `content/`: pure tools and game data
 - `model/` — `system/` (the solar system, read-only during play), `sim/` (ships, trajectories, clock, events)
-- `generation/` — `scenarios/` (starting worlds); `systems/` (the procedural system generator, planned)
+- `generation/` — `scenarios/` (starting worlds); `systems/` (the procedural system generator)
 - `gameplay/` — `planning/` (maneuver tools), `game/` (player actions, saves)
 - `app/` — `store/`, `render/`, `ui/`
 

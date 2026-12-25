@@ -2,7 +2,7 @@
 
 This expands [sprint 13](milestone-2-sprints.md#sprint-13--star-disk-and-planets) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation) and [Generation pipeline](../docs/architecture.md#generation-pipeline).
 
-**Status:** steps 1 to 7 built; the sprint is not yet closed. Step 7 (the capture experiment) is written up in [sprint 18](milestone-2-sprints.md#sprint-18--the-arrival).
+**Status:** complete. Steps 1 to 7 are built and every "done when" item is met. Step 7 (the capture experiment) is written up in [sprint 18](milestone-2-sprints.md#sprint-18--the-arrival), which gained a first step of open-orbit fixes (decision 629). Beyond the plan, the stand-in got its own gas-core design (S13-33, decision 628), a wide orbit at giants (S13-34) and a home with an affordable trip to a neighbour (S13-35).
 
 **Goal:** a seed becomes a star with believable planets, seen on the map. By the end, **New game ▾ → Generated system…** takes a seed and opens a new system: a red dwarf with a tight chain of planets, or a Sun-like star with giants. A stand-in for the mothership is already in orbit there, and flies with the existing tools. A thousand seeds pass every check.
 

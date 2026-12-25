@@ -66,7 +66,7 @@ src/
     knowledge/  detection.ts, orbitDetermination.ts, assay.ts, display.ts
     economy/    stockpile.ts, facility.ts, rates.ts, construction.ts, crew.ts
   generation/
-    systems/    the staged generator (planned)
+    systems/    the staged generator (sprint 13)
     scenarios/  scenario.ts, generatedScenario.ts, stressScenario.ts, sandboxShips.ts, lunarMission.ts (test support), realSystem.ts,
                 data/ (JPL tables, SBDB asteroids)
   gameplay/

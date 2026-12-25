@@ -48,12 +48,12 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 13 — Star, disk and planets
 
-**Goal:** a seed becomes a star with believable planets, seen on the map. Detailed plan: [sprint-13.md](sprint-13.md).
+**Built.** **Goal:** a seed becomes a star with believable planets, seen on the map. Detailed plan: [sprint-13.md](sprint-13.md).
 
 - `generation/systems/`: the pipeline of stages, with private working bodies, one random sub-stream per stage, and a history log per body from the first stage.
 - Stages 1 to 4: cloud collapse (star mass, luminosity, element mix, early radioactive heat), disk (temperature and ice lines, scaled with the star), planet cores by recipe, and migration as an event.
 - Orbits that stay plausible (spacing by Hill radius), and radii, spins and atmosphere heights derived from mass and make-up.
-- Conversion to the `system/` model, and a `generated` scenario: **New game ▾ → Generated system**, with a seed field. A stand-in mothership, one of the existing designs, starts in orbit around a planet.
+- Conversion to the `system/` model, and a `generated` scenario: **New game ▾ → Generated system**, with a seed field. A stand-in mothership starts in orbit around a planet (as built: its own gas-core design with 20.5 km/s, decision 628).
 - Looks for generated bodies, by type, from the generic surfaces of sprint 8b.
 
 **Done when:** the same seed always gives the same system; a thousand seeds all pass the model's validation and the spacing check; and several can be opened on the map.

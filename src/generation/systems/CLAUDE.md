@@ -1,6 +1,6 @@
 # systems/
 
-The procedural system generator (sprint 13, planned in `planning/sprint-13.md`). Imports only `math/`, `orbital/`, `content/` and `model/system/` (lint): no ships, clock or world, so systems can be generated and rated without a game.
+The procedural system generator (built in sprint 13, `planning/sprint-13.md`). Imports only `math/`, `orbital/`, `content/` and `model/system/` (lint): no ships, clock or world, so systems can be generated and rated without a game.
 
 - `generate.ts`: `generateSystem({ seed, epochJd })` → `{ system, summary, history }` (S13-1), pure. `STAGES` lists the stages in order; `runStages(seed)` runs them: 1 (cloud), 2 (disk), 3 (cores) and 4 (migration). Then `convertSystem` makes the `BodySystem`, and `summaryOf(ws, converted)` the summary.
 - `types.ts`: the public types (`GenParams`, `GeneratedSystem`, `HistoryEntry`, `SystemSummary` with `PlanetFacts` per planet: kind, ingredients, radius, equilibrium temperature, locked; what the `BodySystem` doesn't say, for the map's tints and the browser) and the private working ones (`WorkingSystem`, `WorkingBody`, S13-5). Working types never leave this folder.
