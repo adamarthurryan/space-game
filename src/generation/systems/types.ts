@@ -79,9 +79,33 @@ export interface DiskFacts {
 
 export type MigrationKind = 'none' | 'compact-chain' | 'hot-giant' | 'grand-tack';
 
+/**
+ * A planet as the generator made it: what the `BodySystem` doesn't say (its kind, equilibrium
+ * temperature, ingredients and whether it is tidally locked), for the map's tints and the
+ * browser.
+ */
+export interface PlanetFacts {
+  id: BodyId;
+  /** "Tavira III" (decision 627). */
+  name: string;
+  kind: WorkingBody['kind'];
+  /** Earth masses, by ingredient. */
+  mass: Record<Ingredient, number>;
+  /** Earth radii. */
+  radius: number;
+  /** AU. */
+  a: number;
+  /** Equilibrium temperature, K, at a Bond albedo of 0.3 (`equilibriumTemperature`). */
+  temperature: number;
+  /** Tidally locked to the star (S13-23). */
+  locked: boolean;
+}
+
 /** The facts sprint 14's browser will list (S13-1). */
 export interface SystemSummary {
   seed: string;
+  /** The star's invented name (decision 627). */
+  name: string;
   star: StarFacts;
   disk: DiskFacts;
   /** The migration event, at most one (S13-19). */
@@ -89,6 +113,8 @@ export interface SystemSummary {
   /** The giant that moved, for 'hot-giant' and 'grand-tack'. */
   migrationGiant?: BodyId;
   counts: { planets: number; gasGiants: number; iceGiants: number; removed: number };
+  /** Outward from the star, so `planets[k]` is numeral k + 1. */
+  planets: PlanetFacts[];
 }
 
 // ---- Private to generation/systems/ (S13-5) ----------------------------------------------------

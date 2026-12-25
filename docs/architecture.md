@@ -479,6 +479,8 @@ type AlarmEventType =
   5. Bombardment, moons inside each planet's Hill sphere, and the minor bodies left over (belts, comets).
   6. Individual evolution, stepped forward in time, which places the deposits.
   7. Conversion to the `system/` model, with composition and deposits per body.
+
+  Built (sprint 13, `generation/systems/`): stages 1 to 4 and the conversion. `generateSystem({ seed, epochJd })` returns `{ system, summary, history }`: an ordinary `BodySystem` (the star, with `StarInfo`, and its planets, named "Tavira I", "Tavira II"… outward; IDs `gen-star`, `gen-p1`… in order of creation), a summary of the star, disk, migration and each planet's kind, ingredients and temperature, and each body's log. Each stage, the conversion and the names draw from their own stream, and each body from a stream forked from it. The disk's plane is the map's; inner planets are tidally locked when their locking time is shorter than the star's age. Atmosphere heights are placeholders until stage 6.
 - **Composition starts at stage 1** and is carried through. It isn't added at the end.
 - **Each body keeps a log of its history,** for survey clues and for debugging the rules. How the rules are written (a data format with conditions, odds and effects) is proposed in [gameplay-ideas.md](gameplay-ideas.md#system-generation).
 - **The arrival** is checked when the scenario is built: the mothership's hyperbolic trajectory is drawn at random and kept only if its Δv covers a capture, with a margin (decision 610). This belongs in `scenarios/`, since `systems/` knows no ships.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
 import { validateBodySystem } from '../../model/system/body';
-import { generateSystem, runStages } from './generate';
+import { totalOf } from './cores';
+import { generateSystem } from './generate';
 import { STAR_ID } from './types';
 
 const round = (x: number, digits = 4) => Number(x.toPrecision(digits));
@@ -19,6 +20,7 @@ describe('generateSystem (S13-1)', () => {
   it('gives a valid system with a star, and survives a JSON round trip', () => {
     const g = generateSystem({ seed: 'abc', epochJd: J2000_JD });
     expect(validateBodySystem(g.system)).toEqual([]);
+    expect(Object.keys(g.system.bodies)).toHaveLength(g.summary.planets.length + 1);
     const star = g.system.bodies[STAR_ID]!;
     expect(star.star?.type).toBe(g.summary.star.type);
     expect(g.history[STAR_ID]!.length).toBeGreaterThan(0);
@@ -90,18 +92,21 @@ describe('generateSystem (S13-1)', () => {
 
   it('records the planets of a few seeds, rounded', () => {
     const planets = ['1', 'Tavira', 'sprint-13'].map((seed) => {
-      const { summary } = generateSystem({ seed, epochJd: J2000_JD });
-      const ws = runStages(seed);
+      const { system, summary } = generateSystem({ seed, epochJd: J2000_JD });
       return {
         seed,
+        name: summary.name,
+        migration: summary.migration,
         counts: summary.counts,
-        planets: ws.bodies.map(
-          (b) =>
-            `${b.kind} ${round(b.a, 3)} AU ${round(
-              Object.values(b.mass).reduce((x, y) => x + y),
-              3,
-            )} M⊕`,
-        ),
+        planets: summary.planets.map((p) => {
+          const b = system.bodies[p.id]!;
+          const day = (2 * Math.PI) / b.rotation!.wRate / 3600;
+          return [
+            `${p.name} (${p.id}) ${p.kind} ${round(p.a, 3)} AU ${round(totalOf(p.mass), 3)} M⊕`,
+            `${round(p.radius, 3)} R⊕ ${Math.round(p.temperature)} K`,
+            `${p.locked ? 'locked' : 'free'} day ${round(day, 3)} h atm ${b.atmosphereHeight} km`,
+          ].join(', ');
+        }),
       };
     });
     expect(planets).toMatchInlineSnapshot(`
@@ -113,14 +118,16 @@ describe('generateSystem (S13-1)', () => {
             "planets": 7,
             "removed": 2,
           },
+          "migration": "grand-tack",
+          "name": "Goka",
           "planets": [
-            "rocky 0.189 AU 1.08 M⊕",
-            "rocky 0.323 AU 1.74 M⊕",
-            "rocky 0.573 AU 2.18 M⊕",
-            "rocky 0.914 AU 2.07 M⊕",
-            "gas-giant 3.84 AU 123 M⊕",
-            "ice-giant 13.8 AU 34.5 M⊕",
-            "ice-giant 22.6 AU 15.4 M⊕",
+            "Goka I (gen-p1) rocky 0.189 AU 1.08 M⊕, 1.04 R⊕ 511 K, locked day 763 h atm 100 km",
+            "Goka II (gen-p2) rocky 0.323 AU 1.74 M⊕, 1.18 R⊕ 390 K, locked day 1710 h atm 100 km",
+            "Goka III (gen-p3) rocky 0.573 AU 2.18 M⊕, 1.22 R⊕ 293 K, free day -29.5 h atm 100 km",
+            "Goka IV (gen-p4) rocky 0.914 AU 2.07 M⊕, 1.21 R⊕ 232 K, free day 31.8 h atm 100 km",
+            "Goka V (gen-p7) gas-giant 3.84 AU 123 M⊕, 11.7 R⊕ 113 K, free day 27.7 h atm 1000 km",
+            "Goka VI (gen-p8) ice-giant 13.8 AU 34.5 M⊕, 5.85 R⊕ 60 K, free day 16.1 h atm 1000 km",
+            "Goka VII (gen-p9) ice-giant 22.6 AU 15.4 M⊕, 3.64 R⊕ 47 K, free day 16.4 h atm 1000 km",
           ],
           "seed": "1",
         },
@@ -131,17 +138,19 @@ describe('generateSystem (S13-1)', () => {
             "planets": 10,
             "removed": 0,
           },
+          "migration": "compact-chain",
+          "name": "Feba",
           "planets": [
-            "rocky 0.0703 AU 0.574 M⊕",
-            "rocky 0.0815 AU 0.204 M⊕",
-            "rocky 0.0946 AU 1.07 M⊕",
-            "rocky 0.11 AU 0.652 M⊕",
-            "rocky 0.144 AU 1.58 M⊕",
-            "rocky 0.174 AU 0.807 M⊕",
-            "icy 0.228 AU 5.47 M⊕",
-            "icy 0.363 AU 6.22 M⊕",
-            "icy 10.1 AU 7.72 M⊕",
-            "icy 20.1 AU 3.99 M⊕",
+            "Feba I (gen-p1) rocky 0.0703 AU 0.574 M⊕, 0.868 R⊕ 947 K, locked day 164 h atm 100 km",
+            "Feba II (gen-p2) rocky 0.0815 AU 0.204 M⊕, 0.657 R⊕ 879 K, locked day 205 h atm 0 km",
+            "Feba III (gen-p3) rocky 0.0946 AU 1.07 M⊕, 1.02 R⊕ 816 K, locked day 257 h atm 100 km",
+            "Feba IV (gen-p4) rocky 0.11 AU 0.652 M⊕, 0.89 R⊕ 758 K, locked day 321 h atm 100 km",
+            "Feba V (gen-p5) rocky 0.144 AU 1.58 M⊕, 1.15 R⊕ 662 K, locked day 481 h atm 100 km",
+            "Feba VI (gen-p6) rocky 0.174 AU 0.807 M⊕, 0.946 R⊕ 601 K, locked day 642 h atm 100 km",
+            "Feba VII (gen-p7) icy 0.228 AU 5.47 M⊕, 2 R⊕ 525 K, locked day 963 h atm 0 km",
+            "Feba VIII (gen-p8) icy 0.363 AU 6.22 M⊕, 2.08 R⊕ 417 K, locked day 1930 h atm 0 km",
+            "Feba IX (gen-p9) icy 10.1 AU 7.72 M⊕, 2.18 R⊕ 79 K, free day 22.5 h atm 0 km",
+            "Feba X (gen-p10) icy 20.1 AU 3.99 M⊕, 1.95 R⊕ 56 K, free day 8.75 h atm 0 km",
           ],
           "seed": "Tavira",
         },
@@ -152,16 +161,18 @@ describe('generateSystem (S13-1)', () => {
             "planets": 9,
             "removed": 0,
           },
+          "migration": "none",
+          "name": "Ibille",
           "planets": [
-            "rocky 0.172 AU 1.46 M⊕",
-            "rocky 0.316 AU 3.55 M⊕",
-            "rocky 0.577 AU 3.62 M⊕",
-            "rocky 1.07 AU 7.25 M⊕",
-            "rocky 1.45 AU 4.23 M⊕",
-            "rocky 2.21 AU 6.19 M⊕",
-            "gas-giant 4.75 AU 214 M⊕",
-            "gas-giant 13.7 AU 282 M⊕",
-            "icy 32.7 AU 4.4 M⊕",
+            "Ibille I (gen-p1) rocky 0.172 AU 1.46 M⊕, 1.1 R⊕ 605 K, locked day 630 h atm 100 km",
+            "Ibille II (gen-p2) rocky 0.316 AU 3.55 M⊕, 1.41 R⊕ 446 K, locked day 1570 h atm 100 km",
+            "Ibille III (gen-p3) rocky 0.577 AU 3.62 M⊕, 1.41 R⊕ 330 K, free day 23.5 h atm 100 km",
+            "Ibille IV (gen-p4) rocky 1.07 AU 7.25 M⊕, 1.73 R⊕ 242 K, free day 11.6 h atm 100 km",
+            "Ibille V (gen-p5) rocky 1.45 AU 4.23 M⊕, 1.46 R⊕ 208 K, free day 26.2 h atm 100 km",
+            "Ibille VI (gen-p6) rocky 2.21 AU 6.19 M⊕, 1.66 R⊕ 169 K, free day 10.2 h atm 100 km",
+            "Ibille VII (gen-p7) gas-giant 4.75 AU 214 M⊕, 11.4 R⊕ 115 K, free day 17.8 h atm 1000 km",
+            "Ibille VIII (gen-p8) gas-giant 13.7 AU 282 M⊕, 11.3 R⊕ 68 K, free day 21.8 h atm 1000 km",
+            "Ibille IX (gen-p9) icy 32.7 AU 4.4 M⊕, 1.98 R⊕ 44 K, free day 38 h atm 0 km",
           ],
           "seed": "sprint-13",
         },

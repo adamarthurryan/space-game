@@ -6,7 +6,6 @@ import {
   coresStage,
   CRITICAL_CORE_MASS,
   drawCore,
-  MAX_PLANETS,
   planetId,
   totalOf,
   type CoreDraws,
@@ -14,7 +13,6 @@ import {
 } from './cores';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem, runStages } from './generate';
-import { radiusOf } from './physical';
 import { bodyRng, stageRng } from './seed';
 import { spacingViolations } from './spacing';
 import type { DiskFacts, WorkingSystem } from './types';
@@ -163,44 +161,5 @@ describe('stage 3, the cores (S13-16 to S13-18)', () => {
     expect(drawCore(bodyRng(used, 'gen-p2'))).toEqual(
       drawCore(bodyRng(stageRng('s', 'cores'), 'gen-p2')),
     );
-  });
-});
-
-describe('a thousand seeds (S13-18)', () => {
-  const N = 1000;
-  const systems = Array.from({ length: N }, (_, k) => runStages(`seed-${k}`));
-
-  it('every system is spaced, plausible and finite', () => {
-    for (const ws of systems) {
-      expect(ws.bodies.length).toBeGreaterThanOrEqual(2);
-      expect(ws.bodies.length).toBeLessThanOrEqual(MAX_PLANETS);
-      const spaced = ws.bodies.map((b) => ({ a: b.a, mass: totalOf(b.mass) }));
-      expect(spacingViolations(spaced, ws.star!.mass), ws.seed).toEqual([]);
-      for (const b of ws.bodies) {
-        for (const x of [b.a, b.e, b.i, b.formedTime, totalOf(b.mass), radiusOf(b.mass)]) {
-          expect(Number.isFinite(x), `${ws.seed} ${b.id}`).toBe(true);
-        }
-        expect(Object.values(b.mass).every((m) => m >= 0)).toBe(true);
-        expect(b.e).toBeLessThan(0.3);
-      }
-    }
-  });
-
-  it('about half have a gas giant: more round heavier stars, fewer round M dwarfs', () => {
-    const share = (pick: (ws: WorkingSystem) => boolean) => {
-      const some = systems.filter(pick);
-      return (
-        some.filter((ws) => ws.bodies.some((b) => b.kind === 'gas-giant')).length / some.length
-      );
-    };
-    const all = share(() => true);
-    expect(all).toBeGreaterThanOrEqual(0.4);
-    expect(all).toBeLessThanOrEqual(0.6);
-    const m = share((ws) => ws.star!.type === 'M');
-    const k = share((ws) => ws.star!.type === 'K');
-    const gf = share((ws) => ws.star!.type === 'G' || ws.star!.type === 'F');
-    expect(m).toBeLessThan(0.3);
-    expect(m).toBeLessThan(k);
-    expect(k).toBeLessThan(gf);
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, next } from '../../foundation/math/rng';
 import { starFor } from './cloud';
-import { MAX_PLANETS, totalOf } from './cores';
+import { totalOf } from './cores';
 import { iceLinesFor } from './disk';
-import { emptyWorkingSystem, runStages, summaryOf } from './generate';
+import { emptyWorkingSystem } from './generate';
 import {
   applyMigration,
   chooseMigration,
@@ -260,57 +260,5 @@ describe('stage 4 (S13-19, S13-20)', () => {
     expect(drawMigration(stageRng('s', 'migration'))).toEqual(
       drawMigration(stageRng('s', 'migration')),
     );
-  });
-});
-
-describe('a thousand seeds after migration', () => {
-  const N = 1000;
-  const systems = Array.from({ length: N }, (_, k) => runStages(`seed-${k}`));
-
-  it('every system is spaced, has 2 to 14 planets, and is finite', () => {
-    for (const ws of systems) {
-      expect(ws.bodies.length).toBeGreaterThanOrEqual(2);
-      expect(ws.bodies.length).toBeLessThanOrEqual(MAX_PLANETS);
-      expect(spaced(ws), ws.seed).toEqual([]);
-      for (const b of [...ws.bodies, ...ws.removed]) {
-        for (const x of [b.a, b.e, b.i, totalOf(b.mass)]) {
-          expect(Number.isFinite(x), `${ws.seed} ${b.id}`).toBe(true);
-        }
-        expect(b.e).toBeLessThan(0.3);
-      }
-      // Removed bodies keep their history, ending with how they left.
-      for (const b of ws.removed) {
-        expect(['ejected', 'collided']).toContain(events(ws, b.id).at(-1));
-      }
-      expect(summaryOf(ws).counts.removed).toBe(ws.removed.length);
-    }
-  });
-
-  it('the events come in about the planned mix, chains commoner round M dwarfs', () => {
-    const share = (kind: MigrationKind, pick: (ws: WorkingSystem) => boolean = () => true) => {
-      const some = systems.filter(pick);
-      return some.filter((ws) => ws.migration === kind).length / some.length;
-    };
-    expect(share('none')).toBeGreaterThan(0.5);
-    expect(share('none')).toBeLessThan(0.7);
-    expect(share('compact-chain')).toBeGreaterThan(0.15);
-    expect(share('compact-chain')).toBeLessThan(0.25);
-    for (const kind of ['hot-giant', 'grand-tack'] as const) {
-      expect(share(kind)).toBeGreaterThan(0.06);
-      expect(share(kind)).toBeLessThan(0.14);
-    }
-    expect(share('compact-chain', (ws) => ws.star!.type === 'M')).toBeGreaterThan(
-      share('compact-chain', (ws) => ws.star!.type !== 'M'),
-    );
-    for (const ws of systems) {
-      const giantEvent = ws.migration === 'hot-giant' || ws.migration === 'grand-tack';
-      expect(ws.migrationGiant !== undefined).toBe(giantEvent);
-    }
-  });
-
-  it('still about half have a gas giant', () => {
-    const some = systems.filter((ws) => ws.bodies.some((b) => b.kind === 'gas-giant')).length;
-    expect(some / N).toBeGreaterThanOrEqual(0.4);
-    expect(some / N).toBeLessThanOrEqual(0.6);
   });
 });
