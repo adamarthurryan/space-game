@@ -24,7 +24,6 @@ These block planning or building the next milestone.
 
 **Generation**
 
-- Which kinds of star can a system have, and can it have two?
 - How long is each time step? The disk stage lasts only millions of years, while later evolution takes billions, so equal steps won't work.
 - How detailed must the history be to give believable deposits? The values the rules need are listed in [deposit-rules.md](../planning/notes/deposit-rules.md#what-the-generator-must-track).
 

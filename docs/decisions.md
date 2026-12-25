@@ -2,7 +2,7 @@
 
 This is the single place for unresolved questions and settled decisions, for all the design docs. Answer open questions inline. When one is settled, move it to the decision log and update the doc it affects.
 
-- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 625.
+- **Only decisions that later milestones build on are here.** The ones that only concerned milestone 1 (interface, rendering, base physics, tooling) are in [decisions-milestone-1.md](../planning/archive/decisions-milestone-1.md), under the same numbers. Look there only when a cited number isn't here. Numbers are never reused: the next is 628.
 - **Gameplay ideas and questions** are in [gameplay-ideas.md](gameplay-ideas.md), and are not repeated here. When one is answered, log it here, update [features.md](features.md), and delete it there.
 
 ## Open questions
@@ -150,3 +150,6 @@ This is the single place for unresolved questions and settled decisions, for all
 | 622 | Gameplay | After a lost ship | The next run is a new system only. The lost system isn't offered again. |
 | 623 | Survey | Ending the survey | The player decides when, by filing a final report that names the deposits they believe in. The score weighs correct claims, wrong claims and what was missed. No deadline. |
 | 624 | Planning | Sprint numbers | Milestone 2's sprints continue from 13, so that `S<sprint>-<n>` citations in the code stay unique. |
+| 625 | Generation | Kinds of star | Single stars only, of types M, K, G and the cooler F. An even mix (about 30, 35, 25 and 10%), not the realistic one, in which about three quarters are M. |
+| 626 | Generation | Giant planets | Boosted: about half of systems have at least one gas giant, against roughly 5 to 15% with a cold one in reality. They bring moons, gravity assists and capture options. |
+| 627 | Generation | Names | The star gets an invented name, and its planets are numbered outward from it (Tavira I, Tavira II). |

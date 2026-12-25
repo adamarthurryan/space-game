@@ -140,6 +140,9 @@ _Built: the real solar system, as a placeholder for play testing. Milestone 2: t
 | 5. Bombardment | Impacts reshape bodies and deliver water |
 | 6. Individual evolution | Each body cools, and gains or loses water and air, up to the present |
 
+- **Stars** are single: M, K, G and the cooler F types, in an even mix rather than the realistic one, in which most would be red dwarfs.
+- **Giant planets** are more common than in reality: about half of systems have a gas giant, because giants bring moons, gravity assists and ways to capture.
+- **Names:** the star's is invented, and its planets are numbered from it (Tavira I, Tavira II).
 - **Moons** form in three ways, each with a fingerprint the player can read:
 
 | Origin | Where | Fingerprint |

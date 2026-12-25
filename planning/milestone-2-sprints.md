@@ -48,7 +48,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 13 — Star, disk and planets
 
-**Goal:** a seed becomes a star with believable planets, seen on the map.
+**Goal:** a seed becomes a star with believable planets, seen on the map. Detailed plan: [sprint-13.md](sprint-13.md).
 
 - `generation/systems/`: the pipeline of stages, with private working bodies, one random sub-stream per stage, and a history log per body from the first stage.
 - Stages 1 to 4: cloud collapse (star mass, luminosity, element mix, early radioactive heat), disk (temperature and ice lines, scaled with the star), planet cores by recipe, and migration as an event.
@@ -183,7 +183,6 @@ The questions are in [gameplay-ideas.md](../docs/gameplay-ideas.md#needed-for-mi
 
 | Before sprint | Question |
 | --- | --- |
-| 13 | Which kinds of star to allow, and whether double stars are out (new) |
 | 15 | How long the time steps are, and how detailed a history must be |
 | 18 | The structural mass formula; how wide the Δv margin is; whether captures at a giant planet count; whether loading a save may undo a lost ship (new) |
 | 20 | What the starting stock holds: refined materials, high-tech parts, or both (new) |
@@ -193,5 +192,5 @@ The questions are in [gameplay-ideas.md](../docs/gameplay-ideas.md#needed-for-mi
 ## Main risks
 
 - **The generator may make dull systems.** The browser arrives in sprint 14, early enough to notice, and sprint 16 ends with a checkpoint before anything is built on top.
-- **Capture on long finite burns.** The tools already refuse some long burns. A quick experiment during sprint 13 or 14, with a trial mothership in the sandbox, would show early whether sprint 18 needs more room.
+- **Capture on long finite burns.** The tools already refuse some long burns. A quick experiment at the end of sprint 13 will show early whether sprint 18 needs more room.
 - **There is no game to play until sprint 20.** That follows from putting the generator first. If it drags, sprint 18 can move ahead of 15, since it needs only planets.
