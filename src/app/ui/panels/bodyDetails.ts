@@ -20,6 +20,14 @@ import {
   type StarInfo,
 } from '../../../model/system/body';
 
+/** The usual name for each type of star, for the inspector and the system browser. */
+export const STAR_TYPE_NAME: Readonly<Record<StarInfo['type'], string>> = {
+  M: 'red dwarf',
+  K: 'orange dwarf',
+  G: 'yellow dwarf',
+  F: 'yellow-white dwarf',
+};
+
 export interface BodyDetails {
   physical: {
     mass: number;

@@ -1,16 +1,17 @@
 import { ASTEROIDS } from '../../../generation/scenarios/data/asteroids';
-import { getBody, type BodyClass, type StarInfo } from '../../../model/system/body';
+import { getBody, type BodyClass } from '../../../model/system/body';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import {
   formatAngle,
   formatDensity,
   formatDuration,
+  formatLuminosity,
   formatMass,
   formatScientific,
 } from '../format';
 import { useFormat } from '../useFormat';
-import { bodyDetails } from './bodyDetails';
+import { bodyDetails, STAR_TYPE_NAME } from './bodyDetails';
 import styles from './BodyInspector.module.css';
 import { DockWithButton, TargetButton } from './TargetSection';
 import { Section } from '../layout/Section';
@@ -28,16 +29,6 @@ const CLASS_NAME: Record<BodyClass, string> = {
   asteroid: 'Asteroid',
   comet: 'Comet',
 };
-
-const STAR_TYPE_NAME: Record<StarInfo['type'], string> = {
-  M: 'red dwarf',
-  K: 'orange dwarf',
-  G: 'yellow dwarf',
-  F: 'yellow-white dwarf',
-};
-
-/** A luminosity in solar units, to three significant figures. */
-const formatLuminosity = (l: number) => (l >= 100 ? l.toFixed(0) : l.toPrecision(3));
 
 /**
  * The selected body's star facts (S13-30, stars only), physical data, orbit and SOI (S2-18), updated at 10 Hz, as collapsible

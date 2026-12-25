@@ -1,0 +1,231 @@
+/**
+ * The system browser's state (S14-28 to S14-37 in planning/sprint-14.md): the range of seeds, the
+ * job that makes a row per seed, and the sort, the filters and the selection. It is kept until the
+ * page is reloaded, so closing the menu or opening a system on the map loses nothing (S14-37).
+ * `visibleRows` is the pure rule for what the table lists.
+ */
+
+import { create } from 'zustand';
+import {
+  seedRangeProblem,
+  smallBodiesIn,
+  type SeedRange,
+  type SystemRow,
+} from '../../generation/systems/stats';
+import type { MigrationKind, StarType } from '../../generation/systems/types';
+import { runJob } from './jobs';
+import { ROWS_PER_CHUNK } from './jobTable';
+
+/** The range as typed: the numbers are text, so a field can be empty while it is edited. */
+export interface RangeForm {
+  prefix: string;
+  from: string;
+  count: string;
+}
+
+/** What `npm run systems` starts from too, so the two show the same systems (S14-29, S14-38). */
+export const DEFAULT_RANGE: RangeForm = { prefix: 'seed-', from: '1', count: '200' };
+
+const wholeNumber = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : NaN);
+
+/** The typed range as numbers; anything but digits is NaN, which `seedRangeProblem` refuses. */
+export const rangeOf = (f: RangeForm): SeedRange => ({
+  prefix: f.prefix,
+  from: wholeNumber(f.from),
+  count: wholeNumber(f.count),
+});
+
+/** Star types from the coolest, and migrations from the quietest: the order they sort in. */
+export const STAR_TYPES: readonly StarType[] = ['M', 'K', 'G', 'F'];
+export const MIGRATIONS: readonly MigrationKind[] = [
+  'none',
+  'compact-chain',
+  'hot-giant',
+  'grand-tack',
+];
+
+/** What each sortable column sorts by (S14-32). `seed` is the order of the range. */
+const SORT_VALUES = {
+  seed: () => 0,
+  name: (r) => r.name,
+  starType: (r) => STAR_TYPES.indexOf(r.starType),
+  starMass: (r) => r.starMass,
+  age: (r) => r.age,
+  metallicity: (r) => r.metallicity,
+  planets: (r) => r.planets,
+  giants: (r) => giantsIn(r),
+  moons: (r) => r.moons,
+  smallBodies: smallBodiesIn,
+  temperate: (r) => r.temperate,
+  migration: (r) => MIGRATIONS.indexOf(r.migration),
+} as const satisfies Record<string, (r: SystemRow) => number | string>;
+
+export type SortKey = keyof typeof SORT_VALUES;
+export interface SortOrder {
+  key: SortKey;
+  descending: boolean;
+}
+
+export const giantsIn = (r: SystemRow) => r.gasGiants + r.iceGiants;
+
+/** S14-33, and a search. A star type or migration is listed unless it is in `hidden`. */
+export interface BrowserFilters {
+  /** Part of a seed or a star's name, in any case. */
+  search: string;
+  hiddenStarTypes: readonly StarType[];
+  hiddenMigrations: readonly MigrationKind[];
+  minPlanets: number;
+  minGiants: number;
+  minMoons: number;
+  impactMoon: boolean;
+  temperate: boolean;
+}
+
+export const NO_FILTERS: BrowserFilters = {
+  search: '',
+  hiddenStarTypes: [],
+  hiddenMigrations: [],
+  minPlanets: 0,
+  minGiants: 0,
+  minMoons: 0,
+  impactMoon: false,
+  temperate: false,
+};
+
+export const filtering = (f: BrowserFilters): boolean =>
+  f.search.trim() !== '' ||
+  f.hiddenStarTypes.length > 0 ||
+  f.hiddenMigrations.length > 0 ||
+  f.minPlanets > 0 ||
+  f.minGiants > 0 ||
+  f.minMoons > 0 ||
+  f.impactMoon ||
+  f.temperate;
+
+function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
+  return (
+    !f.hiddenStarTypes.includes(r.starType) &&
+    !f.hiddenMigrations.includes(r.migration) &&
+    r.planets >= f.minPlanets &&
+    giantsIn(r) >= f.minGiants &&
+    r.moons >= f.minMoons &&
+    (!f.impactMoon || r.impactMoons > 0) &&
+    (!f.temperate || r.temperate > 0) &&
+    (search === '' ||
+      r.seed.toLowerCase().includes(search) ||
+      r.name.toLowerCase().includes(search))
+  );
+}
+
+/** The rows the table lists, in order. `rows` is in the order of seeds, which breaks ties. */
+export function visibleRows(
+  rows: readonly SystemRow[],
+  filters: BrowserFilters,
+  sort: SortOrder,
+): SystemRow[] {
+  const search = filters.search.trim().toLowerCase();
+  const kept = rows.filter((r) => passes(r, filters, search));
+  if (sort.key === 'seed') return sort.descending ? kept.reverse() : kept;
+  const value = SORT_VALUES[sort.key];
+  const sign = sort.descending ? -1 : 1;
+  // A stable sort, so equal rows keep the order of seeds both ways (S14-32).
+  return kept.sort((p, q) => {
+    const a = value(p);
+    const b = value(q);
+    return a === b ? 0 : a < b ? -sign : sign;
+  });
+}
+
+interface SystemBrowserState {
+  form: RangeForm;
+  /** The last finished job's rows, in the order of seeds; null before the first. */
+  rows: readonly SystemRow[] | null;
+  /** Systems made so far, while a job runs. */
+  progress: { done: number; total: number } | null;
+  /** Why the last job was refused or failed, in words. */
+  error: string | null;
+  sort: SortOrder;
+  filters: BrowserFilters;
+  /** The seed of the system in the detail pane. */
+  selected: string | null;
+  setForm(patch: Partial<RangeForm>): void;
+  /** Makes the form's range in the job worker, replacing a job already running (S14-30). */
+  generate(): void;
+  /** Stops the job; the rows from before it stay. */
+  cancel(): void;
+  /** Sorts by a column, or reverses it if it is the one sorted by (S14-32). */
+  sortBy(key: SortKey): void;
+  setFilters(patch: Partial<BrowserFilters>): void;
+  resetFilters(): void;
+  select(seed: string | null): void;
+}
+
+let abort: AbortController | null = null;
+
+export const useSystemBrowser = create<SystemBrowserState>()((set, get) => ({
+  form: DEFAULT_RANGE,
+  rows: null,
+  progress: null,
+  error: null,
+  sort: { key: 'seed', descending: false },
+  filters: NO_FILTERS,
+  selected: null,
+
+  setForm: (patch) => set((s) => ({ form: { ...s.form, ...patch }, error: null })),
+
+  generate: () => {
+    const range = rangeOf(get().form);
+    const problem = seedRangeProblem(range);
+    if (problem !== null) {
+      set({ error: problem });
+      return;
+    }
+    abort?.abort();
+    const ctl = new AbortController();
+    abort = ctl;
+    // Only the latest job reports: an aborted one rejects after its successor has started.
+    const report = (patch: Partial<SystemBrowserState>) => {
+      if (abort === ctl) set(patch);
+    };
+    set({ progress: { done: 0, total: range.count }, error: null });
+    runJob('systemRows', range, {
+      signal: ctl.signal,
+      onProgress: (chunks) =>
+        report({
+          progress: {
+            done: Math.min(chunks * ROWS_PER_CHUNK, range.count),
+            total: range.count,
+          },
+        }),
+    }).then(
+      (rows) => {
+        const { selected } = get();
+        const kept = rows.some((r) => r.seed === selected);
+        report({ rows, progress: null, selected: kept ? selected : null });
+      },
+      (e: unknown) => {
+        // Cancelled here, or by a load or a new game, which stops every job (S10-9).
+        const cancelled = e instanceof DOMException && e.name === 'AbortError';
+        const reason = e instanceof Error ? e.message : String(e);
+        report({
+          progress: null,
+          error: cancelled ? null : `Couldn't make the systems. ${reason}`,
+        });
+      },
+    );
+  },
+
+  cancel: () => {
+    abort?.abort();
+    abort = null;
+    set({ progress: null });
+  },
+
+  sortBy: (key) =>
+    set(({ sort }) => ({
+      sort: { key, descending: sort.key === key ? !sort.descending : false },
+    })),
+  setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
+  resetFilters: () => set({ filters: NO_FILTERS }),
+  select: (selected) => set({ selected }),
+}));

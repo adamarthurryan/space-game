@@ -77,7 +77,7 @@ src/
     game/       actions.ts, save.ts (and saveKit.ts, test support), progression.ts, scenario.ts, rules.ts
   app/
     store/      useWorld.ts, useView.ts, viewHint.ts, mapFilters.ts, shown.ts, toolDraft.ts, orbitKeys.ts, jobs.ts,
-                jobProtocol.ts, jobTable.ts, jobWorker.ts, porkchop.ts, saveDb.ts, saves.ts, settings.ts
+                jobProtocol.ts, jobTable.ts, jobWorker.ts, porkchop.ts, systemBrowser.ts, saveDb.ts, saves.ts, settings.ts
     render/     Scene.tsx (React host), MapRenderer.ts, stages.ts, mapFrame.ts, debugHandle.ts, previewTime.ts, projection.ts,
                 precision.ts, picking.ts, pathPicking.ts, pathScreen.ts, screenDash.ts, trajectoryGeometry.ts, thrustRibbon.ts, burnTicks.ts,
                 trajectoryMarkers.ts, trajectoryMaterial.ts, nodeMarkers.ts, NodeGizmo.ts, nodeGizmoMath.ts,
@@ -89,7 +89,7 @@ src/
                 pointer), overlays/ (labels, declutter, trajectory markers), camera/ (controller,
                 framing, camera stage)
     ui/         layout/, panels/, fields/, fleet/, alarms/, filters/, map/, timeline/, planner/, about/,
-                menu/ (the game menu), dev/ (the performance overlay), keymap.ts, useMapKeys.ts, format.ts,
+                menu/ (the game menu), systems/ (the system browser), dev/ (the performance overlay), keymap.ts, useMapKeys.ts, format.ts,
                 useFormat.ts, parse.ts, theme.css, economy/, construction/, designer/
 public/textures/  bodies/ and generic/ surface maps (WebP), CREDITS.md; made by scripts/textures/
 ```
@@ -99,8 +99,9 @@ public/textures/  bodies/ and generic/ surface maps (WebP), CREDITS.md; made by 
 ## Threads
 
 - **The sim runs on the main thread.** The world is a single plain object. The clock advances it once per frame, before rendering. The renderer's frame stages read positions from it directly; React panels re-render from a world version counter (see [State management and persistence](#state-management-and-persistence)). Interactive work, such as recomputing the active ship's trajectory while a node is dragged, is a direct function call with no thread round trip.
-- **Heavy, pure computations run as jobs in a Web Worker** (decision S8-19). `store/jobs.ts` `runJob(name, args, { onProgress, signal })` sends a named job and its plain-data arguments to the module worker `store/jobWorker.ts`, and resolves with the result. A job in `store/jobTable.ts` is three pure functions from `orbital/` or `planning/`: how many chunks, one chunk, and the merge (`store/jobProtocol.ts`). The worker posts each chunk's result (typed arrays transferred, not copied), so the caller sees progress, and an aborted signal stops the job between chunks. One worker runs one job at a time. Where there is no `Worker` (tests), the same handler runs in process. Jobs:
+- **Heavy, pure computations run as jobs in a Web Worker** (decision S8-19). `store/jobs.ts` `runJob(name, args, { onProgress, signal })` sends a named job and its plain-data arguments to the module worker `store/jobWorker.ts`, and resolves with the result. A job in `store/jobTable.ts` is three pure functions from `orbital/`, `planning/` or `generation/systems/`: how many chunks, one chunk, and the merge (`store/jobProtocol.ts`). The worker posts each chunk's result (typed arrays transferred, not copied), so the caller sees progress, and an aborted signal stops the job between chunks. One worker runs one job at a time. Where there is no `Worker` (tests), the same handler runs in process. Jobs:
   - the porkchop grid (one Lambert solve per cell, 8 departure rows per chunk);
+  - the system browser's rows (one generated system per seed, 20 per chunk; `store/systemBrowser.ts`, S14-30);
   - later, if profiling shows the need: batch Lambert sweeps, batch trajectory recomputation and closest-approach searches.
 - **The sprint 10 measurement** (S10-16 to S10-21, [planning/notes/performance.md](../planning/notes/performance.md)): **nothing moved to the worker.** The stress scene (100 ships, 500 asteroids) runs headless at ×10⁷ with `advanceWorld` at a median of about 2.5 ms, a p95 of about 6 ms and a maximum under 30 ms per frame, against budgets of 4, 12 and 50 ms, and a load (`rebuildDerived`) in under 0.1 s. The cost that was there was algorithmic (proximity searches between pairs that could never meet), and was fixed on the main thread: worker jobs would only have hidden it and made results arrive a frame late. Target-only rendezvous (S10-30) then removed most of the rest. `render/perfStats.ts` times each frame stage and layer, with counters from the sim, shown by the dev-only performance overlay; `npm run perf` checks the budgets.
 - **Moving the whole sim to a worker** stays possible, because world state is plain data and the sim has no rendering dependencies. Sprint 10's numbers don't call for it; look again with the economy in milestone 3.

@@ -42,6 +42,14 @@
   --color-fleet-5: #9a6bff;
   --color-fleet-6: #1de9b6;
 
+  /* Colours: the system browser's diagram (S14-35 in planning/sprint-14.md) */
+  --color-planet-rocky: #d9854f;
+  --color-planet-icy: #d5ecf4;
+  --color-planet-ice-giant: #4f7fe8;
+  --color-planet-gas-giant: #e8c85a;
+  --color-belt: #6d7587;
+  --color-water-line: #35c4d8;
+
   /* Layout */
   --left-width: 260px;
   --right-width: 300px;

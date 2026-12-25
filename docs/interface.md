@@ -74,11 +74,23 @@ The map is the main view. The other screens are **full-screen views where that s
 - **Save** (the current slot: the save last saved or loaded, never the autosave; Ctrl+S does the same from the map), **Save as…** (a name, by default "Sandbox 2030-03-14", or a generated system's star, "Tavira 2030-03-14"), and **Import…** (an exported `.json` file, added to the list without loading it);
 - the **save list**: the Autosave first (overwritten every 5 minutes of play when the world changed, and before a load or a new game replaces unsaved changes), then the newest first, each with its name, sim date, ship count, when it was saved ("3 min ago") and the scenario; **Load** (double-click or the button, warning "Unsaved changes will be lost"), **Delete** (asks first) and **Export** (downloads `<name>.space-save.json`). A save from another version of the game is greyed, with Delete only. A save restores the world exactly and the view roughly (active ship, selection, focus, frame, Show ▾, the left tab and the camera);
 - **New game ▾**: Sandbox, Stress test (100 ships), and **Generated system…** (sprint 13, S13-27): a small form with a seed field (filled with a random seed), a 🎲 button for another, and Create. A seed the generator refuses (empty, over 40 characters, or with a `/`) shows the reason and Create is disabled. While a generated game is open, the menu shows "Generated system, seed Tavira" under its title, the seed selectable to copy, and the top bar's title is the star's name;
+- **System browser…** (sprint 14): a page that compares many generated systems, see [below](#system-browser);
 - **Settings**: the units of distances (Auto, km, AU), speeds (Auto, m/s, km/s) and ship masses (Auto, kg, t). Settings are kept by the browser, not in saves;
 - **Keyboard shortcuts**: the sheet of every key, by group (see [Look and feel](#look-and-feel));
 - **About and credits**: the texture credits.
 
-Loading or starting a game leaves the menu open, so nothing moves until Resume. A toast confirms a save ("Saved “Mars run”") or reports a storage failure, over the map or the menu.
+Loading or starting a game from the menu's main page leaves the menu open, so nothing moves until Resume. Back (or Esc) from a page returns the focus to the button that opened it. A toast confirms a save ("Saved “Mars run”") or reports a storage failure, over the map or the menu.
+
+### System browser
+
+As built in sprint 14 (S14-28 to S14-37): a wide page of the game menu, so the game is truly paused behind it. It is for everyone for now (decision 632).
+
+- **The range:** what the seeds start with, the first number and how many (200 to start with, at most 1 000). "Tavira" from 1 makes Tavira1, Tavira2… 🎲 picks a random start. **Make systems** runs in the background with a progress bar and **Cancel**; until it is done, the systems from before stay and can be used. A range the generator refuses shows the reason in words.
+- **The table:** seed, star's name, type, mass, age, metals, planets, giants, moons, small bodies, temperate planets, migration and the diagram. A click on a header sorts, another reverses; ties keep the order of the seeds. The table is one Tab stop: the arrows, Page Up, Page Down, Home and End move the selection.
+- **The diagram:** the planets on a logarithmic scale from 0.01 to 100 AU, the same for every row, sized by radius and coloured by kind, with the belts as bands and the water line as a tick. A key is under the table, and each diagram has a text alternative.
+- **Filters:** a search in the seeds and stars' names (Esc empties it), star types, migration, at least so many planets, giants and moons, an impact moon, a temperate planet; **Reset** clears them. The count reads "37 of 200".
+- **The detail pane** shows the selected system: the star, each planet with its kind, distance, mass and temperature, its moons with their origin, orbit ("backward" is against the planet's spin) and make-up, then the belts and the five largest small bodies. It is beside the table, or under it in a window up to 1 200 px wide. System distances are always in AU, as in the diagram.
+- **Open on the map** starts a new game in the selected system, asking first if there are unsaved changes, and closes the menu. **Copy seed** copies it. The range, systems, sort, filters and selection stay until the page is reloaded.
 
 ## 3D system map
 

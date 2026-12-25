@@ -205,3 +205,8 @@ export function formatMass(kg: number): string {
 export function formatDensity(kgPerM3: number): string {
   return `${fixed(kgPerM3 / 1000, 2)} g/cm³`;
 }
+
+/** A luminosity in solar units, to three significant figures, without its unit. */
+export function formatLuminosity(suns: number): string {
+  return suns >= 100 ? suns.toFixed(0) : suns.toPrecision(3);
+}

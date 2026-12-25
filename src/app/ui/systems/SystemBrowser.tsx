@@ -1,0 +1,266 @@
+import { useEffect, useMemo, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { MAX_RANGE_COUNT, seedRangeProblem } from '../../../generation/systems/stats';
+import {
+  filtering,
+  MIGRATIONS,
+  rangeOf,
+  STAR_TYPES,
+  useSystemBrowser,
+  visibleRows,
+  type BrowserFilters,
+} from '../../store/systemBrowser';
+import { randomSeed } from '../menu/saveText';
+import { STAR_TYPE_NAME } from '../panels/bodyDetails';
+import styles from './SystemBrowser.module.css';
+import { SystemDetail } from './SystemDetail';
+import { DiagramLegend } from './SystemDiagram';
+import { SystemTable } from './SystemTable';
+import { countText, MIGRATION_NAME, MIGRATION_NOTE } from './systemText';
+
+/**
+ * The game menu's System browser page (S14-28 to S14-37 in planning/sprint-14.md): makes a range
+ * of seeds in the job worker, lists them in a table with a diagram each, to sort and filter, and
+ * shows the selected one in full. Its state is in `store/systemBrowser.ts`, so it is as it was
+ * when the page is opened again. For everyone for now (decision 632).
+ */
+export function SystemBrowser() {
+  const rows = useSystemBrowser((s) => s.rows);
+  const filters = useSystemBrowser((s) => s.filters);
+  const sort = useSystemBrowser((s) => s.sort);
+  const selected = useSystemBrowser((s) => s.selected);
+  const visible = useMemo(
+    () => (rows === null ? [] : visibleRows(rows, filters, sort)),
+    [rows, filters, sort],
+  );
+
+  return (
+    <section className={styles['browser']} aria-label="System browser">
+      <RangeFormRow />
+      {rows === null ? (
+        <p className={styles['empty']}>
+          Each seed makes one star system, always the same one. Choose how many to make, then
+          compare them here and open one on the map.
+        </p>
+      ) : (
+        <>
+          <Filters shown={visible.length} all={rows.length} />
+          <div className={styles['main']} data-selected={selected !== null}>
+            <div className={styles['list']}>
+              {visible.length > 0 ? (
+                <SystemTable rows={visible} />
+              ) : (
+                <p className={styles['empty']}>
+                  None of the {rows.length} systems passes the filters.
+                </p>
+              )}
+              <DiagramLegend />
+            </div>
+            {selected !== null ? (
+              <SystemDetail seed={selected} />
+            ) : (
+              <p className={styles['noDetail']}>Select a system to see it in full.</p>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The range of seeds and the job that makes them, with its progress and Cancel (S14-29, S14-30). */
+function RangeFormRow() {
+  const form = useSystemBrowser((s) => s.form);
+  const progress = useSystemBrowser((s) => s.progress);
+  const error = useSystemBrowser((s) => s.error);
+  const { setForm, generate, cancel } = useSystemBrowser.getState();
+  const problem = seedRangeProblem(rangeOf(form));
+  const running = progress !== null;
+  const reason = problem ?? (running ? 'The systems are being made' : undefined);
+  const submitButton = useRef<HTMLButtonElement>(null);
+
+  // Cancel goes away with the job; if it had the focus, the button that started the job gets it.
+  useEffect(() => {
+    if (!running && document.activeElement === document.body) submitButton.current?.focus();
+  }, [running]);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (reason === undefined) generate();
+  };
+
+  return (
+    <form className={styles['range']} aria-label="Range of seeds" onSubmit={submit}>
+      <label>
+        Seeds start with
+        <input
+          type="text"
+          className={styles['prefix']}
+          value={form.prefix}
+          spellCheck={false}
+          title="“Tavira” from 1 gives Tavira1, Tavira2…"
+          aria-invalid={problem !== null}
+          onChange={(e) => setForm({ prefix: e.target.value })}
+        />
+      </label>
+      <button
+        type="button"
+        className={styles['button']}
+        title="A random start"
+        aria-label="Random start"
+        onClick={() => setForm({ prefix: `${randomSeed(Math.random)}-` })}
+      >
+        🎲
+      </button>
+      <label>
+        From number
+        <input
+          type="text"
+          inputMode="numeric"
+          className={styles['number']}
+          value={form.from}
+          aria-invalid={problem !== null}
+          onChange={(e) => setForm({ from: e.target.value })}
+        />
+      </label>
+      <label>
+        How many
+        <input
+          type="text"
+          inputMode="numeric"
+          className={styles['number']}
+          value={form.count}
+          title={`At most ${MAX_RANGE_COUNT}`}
+          aria-invalid={problem !== null}
+          onChange={(e) => setForm({ count: e.target.value })}
+        />
+      </label>
+      {/* Not `disabled` while the job runs: that would drop the focus. */}
+      <button
+        ref={submitButton}
+        type="submit"
+        className={styles['button']}
+        data-primary="true"
+        aria-disabled={reason !== undefined}
+        title={reason}
+      >
+        Make systems
+      </button>
+      {progress && (
+        <span className={styles['progress']}>
+          <progress aria-label="Making systems" value={progress.done} max={progress.total} />
+          <span className={styles['progressText']}>{countText(progress.done, progress.total)}</span>
+          <button type="button" className={styles['button']} onClick={cancel}>
+            Cancel
+          </button>
+        </span>
+      )}
+      {(problem ?? error) !== null && (
+        <p className={styles['error']} role="alert">
+          {problem ?? error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+const MINIMUMS = [
+  ['minPlanets', 'Planets'],
+  ['minGiants', 'Giants'],
+  ['minMoons', 'Moons'],
+] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
+
+const without = <T,>(list: readonly T[], x: T) => list.filter((y) => y !== x);
+const toggled = <T,>(hidden: readonly T[], x: T) =>
+  hidden.includes(x) ? without(hidden, x) : [...hidden, x];
+
+/** S14-33: which systems the table lists, and how many of them that is. */
+function Filters({ shown, all }: { shown: number; all: number }) {
+  const f = useSystemBrowser((s) => s.filters);
+  const { setFilters, resetFilters } = useSystemBrowser.getState();
+  const onSearchKey = (e: KeyboardEvent) => {
+    // Esc empties the search before it leaves the page.
+    if (e.key !== 'Escape' || f.search === '') return;
+    e.preventDefault();
+    e.stopPropagation();
+    setFilters({ search: '' });
+  };
+  return (
+    <div className={styles['filters']} role="group" aria-label="Filters">
+      <input
+        type="search"
+        aria-label="Search"
+        placeholder="Seed or star"
+        className={styles['search']}
+        value={f.search}
+        onChange={(e) => setFilters({ search: e.target.value })}
+        onKeyDown={onSearchKey}
+      />
+      <span role="group" aria-label="Star types" className={styles['chips']}>
+        {STAR_TYPES.map((type) => (
+          <button
+            key={type}
+            type="button"
+            title={`Show ${type} stars (${STAR_TYPE_NAME[type]}s)`}
+            aria-pressed={!f.hiddenStarTypes.includes(type)}
+            onClick={() => setFilters({ hiddenStarTypes: toggled(f.hiddenStarTypes, type) })}
+          >
+            {type}
+          </button>
+        ))}
+      </span>
+      <span role="group" aria-label="Migration" className={styles['chips']}>
+        {MIGRATIONS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            title={`${MIGRATION_NOTE[kind]}`}
+            aria-pressed={!f.hiddenMigrations.includes(kind)}
+            onClick={() => setFilters({ hiddenMigrations: toggled(f.hiddenMigrations, kind) })}
+          >
+            {kind === 'none' ? 'No migration' : MIGRATION_NAME[kind]}
+          </button>
+        ))}
+      </span>
+      {MINIMUMS.map(([key, label]) => (
+        <label key={key}>
+          {label} ≥
+          <input
+            type="number"
+            min={0}
+            className={styles['minimum']}
+            aria-label={`At least this many ${label.toLowerCase()}`}
+            placeholder="0"
+            value={f[key] === 0 ? '' : f[key]}
+            onChange={(e) =>
+              setFilters({ [key]: Math.max(Math.floor(Number(e.target.value)) || 0, 0) })
+            }
+          />
+        </label>
+      ))}
+      <label>
+        <input
+          type="checkbox"
+          checked={f.impactMoon}
+          onChange={(e) => setFilters({ impactMoon: e.target.checked })}
+        />
+        Impact moon
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={f.temperate}
+          onChange={(e) => setFilters({ temperate: e.target.checked })}
+        />
+        Temperate planet
+      </label>
+      {filtering(f) && (
+        <button type="button" className={styles['reset']} onClick={resetFilters}>
+          Reset
+        </button>
+      )}
+      <span className={styles['count']} role="status">
+        {countText(shown, all)}
+      </span>
+    </div>
+  );
+}
