@@ -4,9 +4,11 @@ import {
   EARTH_RADIUS_KM,
   giantRadius,
   radiusOf,
+  smallMassOf,
   smallRadiusKm,
   solidRadius,
   surfaceGravityOf,
+  totalMass,
 } from './physical';
 
 const rocky = (mass: number, iron = 0.32) => ({
@@ -100,5 +102,21 @@ describe('radius of moons and small bodies, from a density (S14-21)', () => {
     expect(density(rocky(0.99e19 * KG, 0)) / density(rocky(1.01e19 * KG, 0))).toBeCloseTo(0.8, 6);
     // 5 km of rubble weighs about 1.4 × 10¹⁵ kg.
     expect(smallRadiusKm(rocky(1.38e15 * KG, 0))).toBeCloseTo(5, 1);
+  });
+
+  it('the mass from a radius is the inverse, on both sides of 10¹⁹ kg', () => {
+    const icy = pure({ iron: 1, rock: 2, water: 4, ices: 0.5 });
+    let hollow = 0;
+    let solid = 0;
+    for (const makeUp of [rocky(1), icy, pure({ water: 3 })]) {
+      for (let radius = 1; radius < 3000; radius *= 1.07) {
+        const m = smallMassOf(makeUp, radius);
+        expect(smallRadiusKm(m) / radius).toBeCloseTo(1, 9);
+        expect(m.iron / totalMass(m)).toBeCloseTo(makeUp.iron / totalMass(makeUp), 12);
+        if (totalMass(m) < 1e19 * KG) hollow++;
+        else solid++;
+      }
+    }
+    expect(Math.min(hollow, solid)).toBeGreaterThan(50);
   });
 });

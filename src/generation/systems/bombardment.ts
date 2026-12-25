@@ -8,17 +8,20 @@
  *   planet's mass stays and only its radius grows, by a fraction of a percent.
  * - **Large impacts** (S14-8) on solid planets and on moons above the major-body mass. They are
  *   recorded in `impacts` and the history, and change nothing until sprint 15 reads them.
+ * - **Moons** (S14-9 to S14-14), in `moons.ts`.
  *
  * Every body draws from streams of its own, one per purpose (`purposeRng`), so adding a step, a
  * body or a draw never changes another body's numbers.
  */
 
-import { fork, next, range, type Rng } from '../../foundation/math/rng';
+import { next, range, type Rng } from '../../foundation/math/rng';
 import { G } from '../../foundation/math/units';
 import { MAJOR_MASS_THRESHOLD_KG, type BodyId } from '../../model/system/body';
+import { settledTime, withEntries } from './history';
+import { addMoons } from './moons';
 import { EARTH_RADIUS_KM, GM_EARTH, radiusOf, smallRadiusKm, totalMass } from './physical';
-import { bodyRng } from './seed';
-import type { HistoryEntry, Impact, WorkingBody, WorkingSystem } from './types';
+import { purposeRng } from './seed';
+import type { Impact, WorkingBody, WorkingSystem } from './types';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 
@@ -40,33 +43,7 @@ const IMPACT_DECAY = 4e8;
 /** Crater widths, km: log-uniform, never wider than the body's radius. */
 export const CRATER_KM = [100, 2000] as const;
 
-// ---- Draws and history --------------------------------------------------------------------------
-
 const logUniform = (rng: Rng, lo: number, hi: number) => lo * (hi / lo) ** next(rng);
-
-/** One body's stream for one purpose within the stage, `<stage>/<bodyId>/<purpose>`. */
-const purposeRng = (rng: Rng, id: BodyId, purpose: string): Rng => fork(bodyRng(rng, id), purpose);
-
-/**
- * Years: when the body is in place, after the gas is gone and its last event before this stage.
- * This stage's own events don't count, so that one step's dates never move another's.
- */
-function settledTime(ws: WorkingSystem, body: { id: BodyId; formedTime: number }): number {
-  const last = ws.history[body.id]?.filter((h) => h.stage !== 'bombardment').at(-1)?.time ?? 0;
-  return Math.max(ws.disk?.lifetime ?? 0, body.formedTime, last);
-}
-
-/** `history` with this stage's `entries` added to a body's, this stage's kept oldest first. */
-function withEntries(
-  history: WorkingSystem['history'],
-  id: BodyId,
-  entries: readonly HistoryEntry[],
-): WorkingSystem['history'] {
-  const all = [...(history[id] ?? []), ...entries];
-  const before = all.filter((h) => h.stage !== 'bombardment');
-  const during = all.filter((h) => h.stage === 'bombardment').sort((p, q) => p.time - q.time);
-  return { ...history, [id]: [...before, ...during] };
-}
 
 // ---- Water delivery (S14-7) ---------------------------------------------------------------------
 
@@ -181,11 +158,12 @@ export function strikeMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
 
 /**
  * The steps in order (S14-1), each given the stage's stream and forking its bodies' from it. The
- * moons go before `strikeMoons`, and the small bodies last (sprint 14, steps 2 and 3).
+ * moons go before `strikeMoons`, and the small bodies last (sprint 14, step 3).
  */
 const STEPS: readonly ((ws: WorkingSystem, rng: Rng) => WorkingSystem)[] = [
   deliverWater,
   strikePlanets,
+  addMoons,
   strikeMoons,
 ];
 

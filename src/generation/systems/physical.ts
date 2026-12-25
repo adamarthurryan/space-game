@@ -108,6 +108,28 @@ export function smallRadiusKm(m: Composition): number {
   return Math.cbrt((3 * volume) / (4 * Math.PI));
 }
 
+/**
+ * The inverse of `smallRadiusKm`: the mass by ingredient, M⊕, of a body of this radius and make-up
+ * (`makeUp` in any unit; only its proportions count). A body too light to be solid is rubble.
+ */
+export function smallMassOf(makeUp: Composition, radiusKm: number): Record<Ingredient, number> {
+  const volume = (4 / 3) * Math.PI * radiusKm ** 3;
+  const solid = volume / solidVolumeKm3(makeUp);
+  const rubble = totalMass(makeUp) * solid * KG_PER_EARTH_MASS < MAJOR_MASS_THRESHOLD_KG;
+  return scaleMass(makeUp, solid * (rubble ? 1 - RUBBLE_POROSITY : 1));
+}
+
+/** Every ingredient times `factor`. */
+export function scaleMass(m: Composition, factor: number): Record<Ingredient, number> {
+  return {
+    iron: m.iron * factor,
+    rock: m.rock * factor,
+    water: m.water * factor,
+    ices: m.ices * factor,
+    gas: m.gas * factor,
+  };
+}
+
 /** Bulk density in g/cm³, from mass in M⊕ and radius in R⊕. */
 export function densityOf(mass: number, radius: number): number {
   return (EARTH_DENSITY * mass) / radius ** 3;

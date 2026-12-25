@@ -60,9 +60,9 @@ const AMMONIA_PER_ROCK = 0.15;
 const CO2_PER_ROCK = 0.15;
 const METHANE_PER_ROCK = 0.3;
 /** Each core's ice share varies by this factor either way. */
-const ICE_SPREAD = [0.7, 1.3] as const;
+export const ICE_SPREAD = [0.7, 1.3] as const;
 /** Iron's share of the rock and iron. Earth's is about a third. */
-const IRON_SHARE = [0.25, 0.4] as const;
+export const IRON_SHARE = [0.25, 0.4] as const;
 
 /** Years for a core at 1 AU round a solar-mass star in the reference disk to finish growing. */
 export const GROWTH_TIME_1AU = 1e4;
@@ -144,6 +144,35 @@ export function iceRatios(disk: DiskFacts, a: number): { water: number; ices: nu
   if (a >= iceLines.carbonDioxide) ices += CO2_PER_ROCK;
   if (a >= iceLines.methane) ices += METHANE_PER_ROCK;
   return { water: WATER_PER_ROCK, ices };
+}
+
+/**
+ * What solids are made of, as shares that add up to 1, from their ices per unit of rock and iron
+ * and iron's share of the rock and iron.
+ */
+export function solidMakeUp(
+  ratios: { water: number; ices: number },
+  ironShare: number,
+): Record<Ingredient, number> {
+  const total = 1 + ratios.water + ratios.ices;
+  return {
+    iron: ironShare / total,
+    rock: (1 - ironShare) / total,
+    water: ratios.water / total,
+    ices: ratios.ices / total,
+    gas: 0,
+  };
+}
+
+/**
+ * The make-up of an asteroid or comet that formed at `a` AU, as shares that add up to 1: the same
+ * ice lines and spreads as a core there (S14-20). For small bodies and captured moons.
+ */
+export function drawMakeUp(rng: Rng, disk: DiskFacts, a: number): Record<Ingredient, number> {
+  const ironShare = range(rng, ...IRON_SHARE);
+  const iceSpread = range(rng, ...ICE_SPREAD);
+  const { water, ices } = iceRatios(disk, a);
+  return solidMakeUp({ water: water * iceSpread, ices: ices * iceSpread }, ironShare);
 }
 
 /** Rock and iron surface density at 1 AU, M⊕/AU², for Σ ∝ a^−1.5 out to the outer edge. */

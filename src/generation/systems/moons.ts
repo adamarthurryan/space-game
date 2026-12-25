@@ -1,0 +1,388 @@
+/**
+ * The moons (S14-9 to S14-14), a step of stage 5. A moon comes to its planet in one of three ways,
+ * which its orbit and make-up give away:
+ *
+ * - **From the giant's own disk** (S14-9): a row of round orbits in the planet's equator, spaced by
+ *   the planets' rule (`spacing.ts`), icier outward.
+ * - **From a giant impact** on a solid planet (S14-10): one heavy moon of the planet's outer layers,
+ *   so with little iron, near the map plane.
+ * - **By capture**: small ones far out on stretched, tilted or backward orbits, made as asteroids
+ *   are (S14-11), or a single large one close in, round and backward, like Triton (S14-12).
+ *
+ * A planet locked to its star has none (S14-14). Round a giant, no moon enters the band from 7 to
+ * 15% of the sphere of influence, where the stand-in orbits (S14-13).
+ *
+ * Every limit on distance holds for the whole orbit, closest or farthest point, not only for a.
+ * A planet's draws come from its own stream, all up front, and each moon's from the moon's. Moons
+ * stay in working units here, in AU from the planet; the conversion makes their orbits.
+ */
+
+import { chance, int, next, normal, range, type Rng } from '../../foundation/math/rng';
+import { AU_KM, DEG } from '../../foundation/math/units';
+import { laplaceSoiRadius } from '../../foundation/orbital/soi';
+import type { BodyId } from '../../model/system/body';
+import { drawMakeUp, ICE_SPREAD, iceRatios, IRON_SHARE, solidMakeUp } from './cores';
+import { settledTime, withEntries } from './history';
+import { EARTH_RADIUS_KM, radiusOf, scaleMass, smallMassOf, totalMass } from './physical';
+import { purposeRng } from './seed';
+import { EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
+import { isLocked } from './tides';
+import type {
+  DiskFacts,
+  HistoryEntry,
+  Ingredient,
+  WorkingBody,
+  WorkingMoon,
+  WorkingSystem,
+} from './types';
+
+// ---- Tunable draws ----------------------------------------------------------------------------
+
+/** Round a giant, moons stay inside the first share of its sphere of influence or outside the second (S14-13). */
+export const EMPTY_BAND = [0.07, 0.15] as const;
+
+/** Disk moons start this far out, in planet radii (S14-9). The giant needs room for all of it. */
+export const DISK_MOON_START = [5, 8] as const;
+/** …and reach this far, in planet radii, if the sphere of influence lets them. */
+export const DISK_MOON_REACH = 40;
+export const MAX_DISK_MOONS = 6;
+/** The gap between neighbours as a ratio of distances: log-normal, and never closer than the spacing rule. */
+const DISK_GAP_RATIO_MEDIAN = 1.6;
+const DISK_GAP_RATIO_LN_SD = 0.12;
+/** A giant's disk moons together, as a share of its mass: log-normal, within the range. */
+const DISK_MASS_MEDIAN = 1e-4;
+const DISK_MASS_LN_SD = 0.4;
+export const DISK_MASS_RANGE = [3e-5, 2.5e-4] as const;
+/** Each moon's part of that varies by this much (log-normal). */
+const DISK_MOON_LN_SD = 0.6;
+/** Ice starts at the first distance and is at its full share from the second, in planet radii. */
+const ICE_RAMP = [6, 15] as const;
+/** Moons made in place, and the large captured one, are nearly round: e up to this… */
+export const ROUND_E = 0.01;
+/** …and disk moons lie this close to the planet's equator. */
+export const DISK_MOON_TILT = 1 * DEG;
+
+/** The share of solid planets with room, not locked, that a giant impact gave a moon (S14-10). */
+export const IMPACT_MOON_CHANCE = 0.1;
+/** Its share of the planet's mass: log-uniform. */
+export const IMPACT_MOON_MASS = [0.003, 0.03] as const;
+/** Its distance, in planet radii (log-uniform), kept within `FORWARD_HILL` too. */
+export const IMPACT_MOON_RADII = [10, 60] as const;
+export const IMPACT_MOON_E = 0.06;
+export const IMPACT_MOON_TILT = 15 * DEG;
+/** Its iron share, relative to the planet's. */
+export const IMPACT_IRON = 0.2;
+
+/** A giant with room gets 0 to this many small captured moons, each number as likely (S14-11). */
+export const MAX_CAPTURED = 4;
+/** The share of solid planets with no other moon, not locked, that captured one or two. */
+export const SOLID_CAPTURE_CHANCE = 0.15;
+const MAX_SOLID_CAPTURED = 2;
+/** km: log-uniform. */
+export const CAPTURED_RADIUS = [5, 120] as const;
+export const CAPTURED_E = [0.1, 0.5] as const;
+const BACKWARD_CHANCE = 0.5;
+/** Tilts from the map plane. */
+export const BACKWARD_TILT = [120 * DEG, 175 * DEG] as const;
+export const FORWARD_TILT = [25 * DEG, 60 * DEG] as const;
+/** Captured moons stay at least this many planet radii out… */
+export const CAPTURED_MIN_RADII = 8;
+/** …and within this share of the sphere of influence… */
+export const CAPTURED_MAX_SOI = 0.85;
+/** …and of the Hill radius: orbits stay bound this far out, farther if they go backward. */
+export const FORWARD_HILL = 0.4;
+export const BACKWARD_HILL = 0.6;
+
+/** The share of giants with room that captured one large moon instead of making their own (S14-12). */
+export const LARGE_CAPTURE_CHANCE = { 'ice-giant': 0.1, 'gas-giant': 0.05 } as const;
+/** Its distance, in planet radii. */
+export const LARGE_CAPTURE_RADII = [10, 20] as const;
+/** Its mass, M⊕: log-uniform. Triton's is 0.0036. */
+export const LARGE_CAPTURE_MASS = [5e-4, 5e-3] as const;
+
+/** A captured moon formed this far from the star, relative to the planet's final distance. */
+const CAPTURED_FROM = [0.7, 1.5] as const;
+/** Years after the planet formed that its disk's moons are made: log-uniform. */
+const DISK_MOON_DELAY = [1e4, 1e6] as const;
+/** Years after the planet settles for a capture or a giant impact: log-uniform. */
+const LATE_DELAY = [1e7, 1e8] as const;
+/** The first asteroids form this many years after the collapse; the last when the gas is gone. */
+const ASTEROID_FORMED_FROM = 1e5;
+
+const logUniform = (rng: Rng, lo: number, hi: number) => lo * (hi / lo) ** next(rng);
+
+// ---- Room ---------------------------------------------------------------------------------------
+
+/** The lengths a planet's moons are measured by, AU. */
+export interface PlanetReach {
+  /** The planet's radius. */
+  radius: number;
+  /** Its sphere of influence, as the map has it. */
+  soi: number;
+  /** Its Hill radius at its closest approach to the star. */
+  hill: number;
+}
+
+export function reachOf(planet: WorkingBody, starMass: number): PlanetReach {
+  const ratio = totalMass(planet.mass) / (starMass * EARTH_MASSES_PER_SUN);
+  return {
+    radius: (radiusOf(planet.mass) * EARTH_RADIUS_KM) / AU_KM,
+    soi: laplaceSoiRadius(planet.a, ratio, 1),
+    hill: planet.a * (1 - planet.e) * Math.cbrt(ratio / 3),
+  };
+}
+
+const isGiant = (planet: WorkingBody) => planet.kind === 'gas-giant' || planet.kind === 'ice-giant';
+
+/** Whether a giant has room for moons (S14-9): its inner region reaches past where they start. */
+export const giantHasRoom = ({ soi, radius }: PlanetReach) =>
+  EMPTY_BAND[0] * soi >= DISK_MOON_START[1] * radius;
+
+/** Where a small captured moon may go: the closest and farthest it may come, and the largest e that fits. */
+function captureZone({ radius, soi, hill }: PlanetReach, backward: boolean) {
+  const inner = Math.max(EMPTY_BAND[1] * soi, CAPTURED_MIN_RADII * radius);
+  const outer = Math.min(CAPTURED_MAX_SOI * soi, (backward ? BACKWARD_HILL : FORWARD_HILL) * hill);
+  return { inner, outer, maxE: Math.min(CAPTURED_E[1], (outer - inner) / (outer + inner)) };
+}
+
+/** Whether a small captured moon fits, whichever way it goes. */
+const captureHasRoom = (reach: PlanetReach) => captureZone(reach, false).maxE >= CAPTURED_E[0];
+
+/** The farthest an impact moon may be, AU, so that its whole orbit is inside the Hill limit. */
+const impactLimit = ({ radius, hill }: PlanetReach) =>
+  Math.min(IMPACT_MOON_RADII[1] * radius, (FORWARD_HILL * hill) / (1 + IMPACT_MOON_E));
+
+// ---- One planet's moons -------------------------------------------------------------------------
+
+/** What a planet's moons are drawn from. */
+interface Host {
+  planet: WorkingBody;
+  disk: DiskFacts;
+  reach: PlanetReach;
+  /** Years: when the planet is in place. */
+  settled: number;
+}
+
+/** A moon before it has its ID, and its history's entry. */
+type Made = Omit<WorkingMoon, 'id' | 'planetId'> & { event: string; time: number };
+
+/** A disk moon's own draws, apart from where it goes. */
+function drawDiskMoon(rng: Rng) {
+  return {
+    start: range(rng, ...DISK_MOON_START),
+    gap: Math.exp(normal(rng, Math.log(DISK_GAP_RATIO_MEDIAN), DISK_GAP_RATIO_LN_SD)),
+    weight: Math.exp(normal(rng, 0, DISK_MOON_LN_SD)),
+    ironShare: range(rng, ...IRON_SHARE),
+    iceSpread: range(rng, ...ICE_SPREAD),
+    e: range(rng, 0, ROUND_E),
+    i: range(rng, 0, DISK_MOON_TILT),
+    delay: logUniform(rng, ...DISK_MOON_DELAY),
+  };
+}
+
+/**
+ * The moons a giant's own disk made (S14-9), outward; `massShare` is theirs together, of the
+ * planet's mass. `moonRng(n)` is the stream of the planet's n-th moon.
+ */
+function diskMoons(host: Host, massShare: number, moonRng: (n: number) => Rng): Made[] {
+  const { planet, disk, reach } = host;
+  const planetMass = totalMass(planet.mass);
+  const all = massShare * planetMass;
+  const limit = Math.min(EMPTY_BAND[0] * reach.soi, DISK_MOON_REACH * reach.radius);
+
+  const placed: (ReturnType<typeof drawDiskMoon> & { a: number })[] = [];
+  while (placed.length < MAX_DISK_MOONS) {
+    const d = drawDiskMoon(moonRng(placed.length + 1));
+    const last = placed.at(-1);
+    let a: number;
+    if (last) {
+      // Their masses aren't shared out yet, but no pair is heavier than all of them together.
+      const spaced = minOuterDistance(
+        { a: last.a, mass: all },
+        0,
+        planetMass / EARTH_MASSES_PER_SUN,
+      );
+      a = Math.max(last.a * d.gap, spaced * (1 + 1e-9));
+      if (a * (1 + d.e) > limit) break;
+    } else {
+      a = Math.min(d.start * reach.radius, limit / (1 + d.e));
+    }
+    placed.push({ ...d, a });
+  }
+
+  const weights = placed.reduce((sum, d) => sum + d.weight, 0);
+  const ices = iceRatios(disk, planet.formedAt);
+  return placed.map((d) => {
+    const depth = Math.log(d.a / reach.radius / ICE_RAMP[0]) / Math.log(ICE_RAMP[1] / ICE_RAMP[0]);
+    const icy = Math.max(0, Math.min(1, depth)) * d.iceSpread;
+    const makeUp = solidMakeUp({ water: ices.water * icy, ices: ices.ices * icy }, d.ironShare);
+    const time = planet.formedTime + d.delay;
+    return {
+      origin: 'disk',
+      mass: scaleMass(makeUp, (all * d.weight) / weights),
+      a: d.a,
+      e: d.e,
+      i: d.i,
+      plane: 'equator',
+      formedAt: planet.a,
+      formedTime: time,
+      event: 'formed',
+      time,
+    };
+  });
+}
+
+/** Where, when and of what a captured moon formed, and when it was captured. */
+function drawCaptured({ planet, disk, settled }: Host, rng: Rng) {
+  const formedAt = planet.a * logUniform(rng, ...CAPTURED_FROM);
+  return {
+    formedAt,
+    formedTime: logUniform(rng, ASTEROID_FORMED_FROM, disk.lifetime),
+    makeUp: drawMakeUp(rng, disk, formedAt),
+    time: settled + logUniform(rng, ...LATE_DELAY),
+  };
+}
+
+/** A large captured moon (S14-12), or null if the giant's inner region is too small for its orbit. */
+function largeCaptured(host: Host, rng: Rng): Made | null {
+  const { makeUp, ...from } = drawCaptured(host, rng);
+  const mass = logUniform(rng, ...LARGE_CAPTURE_MASS);
+  const e = range(rng, 0, ROUND_E);
+  const i = range(rng, ...BACKWARD_TILT);
+  const { radius, soi } = host.reach;
+  const inner = LARGE_CAPTURE_RADII[0] * radius;
+  const outer = Math.min(LARGE_CAPTURE_RADII[1] * radius, (EMPTY_BAND[0] * soi) / (1 + e));
+  if (outer < inner) return null;
+  const a = range(rng, inner, outer);
+  return {
+    ...from,
+    origin: 'capture',
+    mass: scaleMass(makeUp, mass),
+    a,
+    e,
+    i,
+    plane: 'map',
+    event: 'captured',
+  };
+}
+
+/** A small captured moon (S14-11). Needs `captureHasRoom`. */
+function smallCaptured(host: Host, rng: Rng): Made {
+  const { makeUp, ...from } = drawCaptured(host, rng);
+  const radius = logUniform(rng, ...CAPTURED_RADIUS);
+  const backward = chance(rng, BACKWARD_CHANCE);
+  const i = range(rng, ...(backward ? BACKWARD_TILT : FORWARD_TILT));
+  const { inner, outer, maxE } = captureZone(host.reach, backward);
+  const e = range(rng, CAPTURED_E[0], maxE);
+  const a = logUniform(rng, inner / (1 - e), outer / (1 + e));
+  return {
+    ...from,
+    origin: 'capture',
+    mass: smallMassOf(makeUp, radius),
+    a,
+    e,
+    i,
+    plane: 'map',
+    event: 'captured',
+  };
+}
+
+/** What a giant impact throws off a planet: its make-up with a fifth of the iron (S14-10). */
+export function impactMakeUp(planet: WorkingBody['mass']): Record<Ingredient, number> {
+  const solid = scaleMass({ ...planet, gas: 0 }, 1 / (totalMass(planet) - planet.gas));
+  const iron = solid.iron * IMPACT_IRON;
+  return { ...scaleMass(solid, (1 - iron) / (1 - solid.iron)), iron };
+}
+
+/** The moon a giant impact made (S14-10). Needs `impactLimit` to be past the nearest distance. */
+function impactMoon({ planet, reach, settled }: Host, rng: Rng): Made {
+  const share = logUniform(rng, ...IMPACT_MOON_MASS);
+  const a = logUniform(rng, IMPACT_MOON_RADII[0] * reach.radius, impactLimit(reach));
+  const e = range(rng, 0, IMPACT_MOON_E);
+  const i = range(rng, 0, IMPACT_MOON_TILT);
+  const time = settled + logUniform(rng, ...LATE_DELAY);
+  return {
+    origin: 'impact',
+    mass: scaleMass(impactMakeUp(planet.mass), share * totalMass(planet.mass)),
+    a,
+    e,
+    i,
+    plane: 'map',
+    formedAt: planet.a,
+    formedTime: time,
+    event: 'giant-impact',
+    time,
+  };
+}
+
+/** A planet's own draws, all made whatever it turns out to have. */
+function drawPlanet(rng: Rng) {
+  const diskMass = Math.exp(normal(rng, Math.log(DISK_MASS_MEDIAN), DISK_MASS_LN_SD));
+  return {
+    diskMass: Math.min(DISK_MASS_RANGE[1], Math.max(DISK_MASS_RANGE[0], diskMass)),
+    large: next(rng),
+    captured: int(rng, 0, MAX_CAPTURED),
+    impact: next(rng),
+    solidCapture: next(rng),
+    solidCaptured: int(rng, 1, MAX_SOLID_CAPTURED),
+  };
+}
+
+function moonsOf(host: Host, planetRng: Rng, moonRng: (n: number) => Rng): Made[] {
+  const { planet, reach } = host;
+  const d = drawPlanet(planetRng);
+  const small = (count: number, after: number) =>
+    Array.from({ length: count }, (_, k) => smallCaptured(host, moonRng(after + k + 1)));
+
+  if (isGiant(planet)) {
+    if (!giantHasRoom(reach)) return [];
+    const chanceOfLarge = LARGE_CAPTURE_CHANCE[planet.kind as keyof typeof LARGE_CAPTURE_CHANCE];
+    const large = d.large < chanceOfLarge ? largeCaptured(host, moonRng(1)) : null;
+    const inner = large ? [large] : diskMoons(host, d.diskMass, moonRng);
+    return [...inner, ...(captureHasRoom(reach) ? small(d.captured, inner.length) : [])];
+  }
+  const impactRoom = impactLimit(reach) >= IMPACT_MOON_RADII[0] * reach.radius;
+  if (d.impact < IMPACT_MOON_CHANCE && impactRoom) return [impactMoon(host, moonRng(1))];
+  if (d.solidCapture < SOLID_CAPTURE_CHANCE && captureHasRoom(reach)) {
+    return small(d.solidCaptured, 0);
+  }
+  return [];
+}
+
+// ---- The step -----------------------------------------------------------------------------------
+
+/** The ID of a planet's n-th moon made (S14-4), from 1. */
+export const moonId = (planet: BodyId, n: number): BodyId => `${planet}-m${n}`;
+
+/** Gives the planets their moons. Changes no planet; a giant impact is in its history too. */
+export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
+  const { star, disk } = ws;
+  if (!star || !disk) throw new Error('addMoons: the star and disk are not made yet (stages 1, 2)');
+  const moons = [...ws.moons];
+  let { history } = ws;
+  for (const planet of ws.bodies) {
+    if (isLocked(planet, star)) continue;
+    const host = {
+      planet,
+      disk,
+      reach: reachOf(planet, star.mass),
+      settled: settledTime(ws, planet),
+    };
+    const made = moonsOf(host, purposeRng(rng, planet.id, 'moons'), (n) =>
+      purposeRng(rng, moonId(planet.id, n), 'moon'),
+    );
+    made.forEach(({ event, time, ...moon }, k) => {
+      const id = moonId(planet.id, k + 1);
+      moons.push({ id, planetId: planet.id, ...moon });
+      const entry = (data: HistoryEntry['data']): HistoryEntry[] => [
+        { stage: 'bombardment', time, event, data: { ...data, mass: totalMass(moon.mass) } },
+      ];
+      // `a` is in AU from the planet.
+      history = withEntries(history, id, entry({ planet: planet.id, a: moon.a }));
+      if (moon.origin === 'impact') {
+        history = withEntries(history, planet.id, entry({ moon: id }));
+      }
+    });
+  }
+  return { ...ws, moons, history };
+}

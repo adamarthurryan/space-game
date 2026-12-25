@@ -6,6 +6,7 @@ import {
   coresStage,
   CRITICAL_CORE_MASS,
   drawCore,
+  drawMakeUp,
   planetId,
   totalOf,
   type CoreDraws,
@@ -161,5 +162,21 @@ describe('stage 3, the cores (S13-16 to S13-18)', () => {
     expect(drawCore(bodyRng(used, 'gen-p2'))).toEqual(
       drawCore(bodyRng(stageRng('s', 'cores'), 'gen-p2')),
     );
+  });
+});
+
+describe('an asteroid’s make-up (S14-20)', () => {
+  it('adds up to 1, dry inside the water line and half ice or more beyond', () => {
+    for (let k = 0; k < 200; k++) {
+      const at = (a: number) => drawMakeUp(createRng(k), disk(), a);
+      for (const a of [1, 5, 40]) expect(totalOf(at(a))).toBeCloseTo(1, 12);
+      const dry = at(1);
+      expect(dry.water + dry.ices + dry.gas).toBe(0);
+      expect(dry.iron).toBeGreaterThanOrEqual(0.25);
+      expect(dry.iron).toBeLessThanOrEqual(0.4);
+      expect(at(5).water).toBeGreaterThan(0.5);
+      expect(at(5).ices).toBe(0);
+      expect(at(40).ices).toBeGreaterThan(0);
+    }
   });
 });

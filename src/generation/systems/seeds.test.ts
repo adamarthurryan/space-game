@@ -1,16 +1,35 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
-import { AU_KM } from '../../foundation/math/units';
-import { validateBodySystem } from '../../model/system/body';
+import { AU_KM, G } from '../../foundation/math/units';
+import { laplaceSoiRadius } from '../../foundation/orbital/soi';
+import { MAJOR_MASS_THRESHOLD_KG, validateBodySystem } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
 import { convertSystem } from './convert';
 import { MAX_PLANETS, totalOf } from './cores';
 import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
 import { emptyWorkingSystem, STAGES, summaryOf } from './generate';
 import { MIN_PLANETS } from './migration';
+import {
+  BACKWARD_HILL,
+  CAPTURED_E,
+  CAPTURED_MAX_SOI,
+  DISK_MOON_REACH,
+  DISK_MOON_START,
+  EMPTY_BAND,
+  FORWARD_HILL,
+  giantHasRoom,
+  IMPACT_MOON_RADII,
+  LARGE_CAPTURE_RADII,
+  MAX_CAPTURED,
+  MAX_DISK_MOONS,
+  reachOf,
+  ROUND_E,
+} from './moons';
+import { GM_EARTH, smallRadiusKm } from './physical';
 import { stageRng } from './seed';
-import { spacingViolations } from './spacing';
-import type { GeneratedSystem, MigrationKind, StarType, WorkingSystem } from './types';
+import { EARTH_MASSES_PER_SUN, spacingViolations } from './spacing';
+import { isLocked } from './tides';
+import type { GeneratedSystem, MigrationKind, MoonOrigin, StarType, WorkingSystem } from './types';
 
 /**
  * A thousand seeds, run once through every stage and the conversion, for every check that needs
@@ -107,6 +126,94 @@ describe('a thousand seeds', () => {
       }
     }
     expect(hits / solid).toBeCloseTo(MAX_IMPACTS / 2, 0);
+  });
+
+  it('every moon keeps its origin’s limits, and the band the stand-in uses is empty (S14-9 to S14-14)', () => {
+    // A little slack for rounding.
+    const within = (x: number, lo: number, hi: number, what: string) => {
+      expect(x, what).toBeGreaterThanOrEqual(lo * (1 - 1e-9));
+      expect(x, what).toBeLessThanOrEqual(hi * (1 + 1e-9));
+    };
+    for (const { ws, g } of runs) {
+      const ids = ws.moons.map((m) => m.id);
+      expect(new Set(ids).size, ws.seed).toBe(ids.length);
+      for (const [path, x] of numbers(ws.moons)) {
+        expect(Number.isFinite(x), `${ws.seed} moons${path}`).toBe(true);
+      }
+      for (const b of ws.bodies) {
+        const moons = ws.moons.filter((m) => m.planetId === b.id);
+        if (moons.length === 0) continue;
+        expect(isLocked(b, ws.star!), `${ws.seed} ${b.id}`).toBe(false);
+        const mass = totalOf(b.mass);
+        const { radius, soi, hill } = reachOf(b, ws.star!.mass);
+        const { radius: floorKm, atmosphereHeight, soiRadius } = g.system.bodies[b.id]!;
+        // The map's sphere of influence is the one the limits use.
+        expect(soiRadius! / AU_KM / soi).toBeCloseTo(1, 9);
+        const giant = b.kind === 'gas-giant' || b.kind === 'ice-giant';
+        const count = (origin: MoonOrigin) => moons.filter((m) => m.origin === origin).length;
+        expect(count('disk')).toBeLessThanOrEqual(giant ? MAX_DISK_MOONS : 0);
+        expect(count('capture')).toBeLessThanOrEqual(giant ? MAX_CAPTURED + 1 : 2);
+        expect(count('impact')).toBeLessThanOrEqual(giant ? 0 : 1);
+        const disk = moons.filter((m) => m.origin === 'disk');
+        const spaced = disk.map((m) => ({ a: m.a, mass: totalOf(m.mass) }));
+        expect(spacingViolations(spaced, mass / EARTH_MASSES_PER_SUN), ws.seed).toEqual([]);
+
+        for (const m of moons) {
+          const what = `${ws.seed} ${m.id}`;
+          const near = m.a * (1 - m.e);
+          const far = m.a * (1 + m.e);
+          // What validation will ask of the converted moon.
+          expect(near * AU_KM, what).toBeGreaterThan(floorKm + atmosphereHeight);
+          expect(far, what).toBeLessThan(soi);
+          const moonMass = totalOf(m.mass);
+          if ((moonMass * GM_EARTH) / G >= MAJOR_MASS_THRESHOLD_KG) {
+            const own = laplaceSoiRadius(m.a, moonMass, mass) * AU_KM;
+            expect(own, what).toBeGreaterThan(smallRadiusKm(m.mass));
+          }
+          if (giant) {
+            const clear = far <= EMPTY_BAND[0] * soi * (1 + 1e-9);
+            expect(clear || near >= EMPTY_BAND[1] * soi * (1 - 1e-9), what).toBe(true);
+          }
+          if (m.origin === 'disk')
+            within(m.a, DISK_MOON_START[0] * radius, DISK_MOON_REACH * radius, what);
+          else if (m.origin === 'impact') {
+            within(m.a, IMPACT_MOON_RADII[0] * radius, IMPACT_MOON_RADII[1] * radius, what);
+            within(far, 0, FORWARD_HILL * hill, what);
+          } else if (m.e <= ROUND_E) {
+            expect(giant && disk.length === 0, what).toBe(true);
+            within(m.a, LARGE_CAPTURE_RADII[0] * radius, LARGE_CAPTURE_RADII[1] * radius, what);
+          } else {
+            within(m.e, ...CAPTURED_E, what);
+            within(near, EMPTY_BAND[1] * soi, CAPTURED_MAX_SOI * soi, what);
+            within(far, 0, CAPTURED_MAX_SOI * soi, what);
+            within(far, 0, (m.i > Math.PI / 2 ? BACKWARD_HILL : FORWARD_HILL) * hill, what);
+          }
+        }
+      }
+    }
+  });
+
+  it('every giant with room has a moon, and moons of every origin appear in about the planned mix', () => {
+    const having: Record<MoonOrigin, number> = { disk: 0, capture: 0, impact: 0 };
+    let large = 0;
+    for (const { ws } of runs) {
+      const origins = new Set(ws.moons.map((m) => m.origin));
+      for (const origin of origins) having[origin]++;
+      large += ws.moons.filter((m) => m.origin === 'capture' && m.e <= ROUND_E).length;
+      for (const b of ws.bodies) {
+        if (b.kind !== 'gas-giant' && b.kind !== 'ice-giant') continue;
+        if (!giantHasRoom(reachOf(b, ws.star!.mass)) || isLocked(b, ws.star!)) continue;
+        expect(
+          ws.moons.some((m) => m.planetId === b.id),
+          `${ws.seed} ${b.id}`,
+        ).toBe(true);
+      }
+    }
+    expect(having.impact / N).toBeGreaterThanOrEqual(0.2);
+    expect(having.impact / N).toBeLessThanOrEqual(0.45);
+    expect(having.disk / N).toBeGreaterThan(0.4);
+    expect(having.capture / N).toBeGreaterThan(0.4);
+    expect(large).toBeGreaterThan(0);
   });
 
   it('star types are within 5 points of their targets', () => {
