@@ -121,7 +121,8 @@ The sandbox and the real solar system stay as they are, for testing.
   - Warn by name: "This path passes through Tavira III b".
   - Have the tools try nearby times or arrival heights that miss the moon.
 
-  Evidence so far (sprint 14 step 4): over 200 seeds, a default transfer succeeded or failed the same with and without moons, but only 8 of the 81 successful inward trips had moons at either end. So measure more flights near moons first, including whether the limit of five coasting segments (`MAX_SEGMENTS`) cuts any short.
+  Evidence so far (sprint 14 step 4): over 200 seeds, a default transfer succeeded or failed the same with and without moons, but only 8 of the 81 successful inward trips had moons at either end. So measure more flights near moons first.
+- **To consider: raise both prediction limits**, five coasting segments (`MAX_SEGMENTS`) and ten years (`HORIZON_CAP`), for every orbit and not only open ones. Each pass by a moon uses up segments. The ten years already cut off many transfers between outer planets: about two thirds of the 29 far-planet failures below. Measure the cost first (`npm run perf`, and tool previews), since every ship's path is predicted this far. A longer limit for the active ship or an open tool only is an option.
 - Leaving the system, or hitting something, ends the run. The player then starts a **new system** (decision 622).
 - The start view: on the mothership (open question 12).
 
