@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16 are firm: they depend only on rules already written. Sprint 16b (generated surfaces, added during sprint 15) is likely: its method is still to be chosen. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16 are firm: they depend only on rules already written. Sprints 16b (wide binaries and red giants) and 16c (generated surfaces), both added during sprint 15, are likely: 16b's model of a second star and 16c's method are still to be chosen. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -15,7 +15,8 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | 14 | Moons, small bodies and comparing seeds | Browse hundreds of systems side by side |
 | 15 | Histories | Read how each world became what it is |
 | 16 | Deposits and life | See where the riches are, and judge whether systems are worth playing |
-| 16b | Generated surfaces | See each world's history on its face |
+| 16b | Wide binaries and red giants | Meet systems with a distant second star, or round a swollen old one |
+| 16c | Generated surfaces | See each world's history on its face |
 | **Part B: exploring them** | | |
 | 17 | The known world | Start a system in partial ignorance |
 | 18 | The arrival | Fly the mothership in, and capture or be lost |
@@ -40,7 +41,8 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | Nuclear thermal engines, population, endings | 4 |
 | What life means for settling and mining (decision 620) | 3 and 4 |
 | Difficulty rating (606), choosing the target system before the run | Not scheduled |
-| Landing-site surface maps (the Surface tab), though 16b's surfaces are their base | 3 |
+| White dwarfs, close binaries, neutron stars | Not scheduled (see gameplay-ideas) |
+| Landing-site surface maps (the Surface tab), though 16c's surfaces are their base | 3 |
 
 The sandbox and the real solar system stay as they are, for testing.
 
@@ -99,9 +101,27 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Done when:** every material turns up somewhere across many seeds, no system has everything on one body, and the checkpoint is written up.
 
-### Sprint 16b — Generated surfaces
+### Sprint 16b — Wide binaries and red giants
 
-**Goal:** each generated body looks like its own history, not a tinted copy of one of a few shared maps. Added during sprint 15 (decision 639). Lettered like milestone 1's 5b and 8b, because code and plans already cite sprints 16 to 23 by number.
+**Goal:** two kinds of system the generator can't make yet, both common in reality. Added during sprint 15 (decision 642). Lettered like milestone 1's 5b and 8b, because code and plans already cite sprints 16 to 23 by number.
+
+- **Wide binaries.** A share of systems (to tune; about half of Sun-like stars have a companion, many at hundreds of AU or more) get a second star, drawn by mass and by an orbit of roughly 100 to 1 000 AU.
+  - In the history: the companion cuts the disk short (planets stay well inside about a quarter to a third of its closest approach; Holman and Wiegert 1999), which trims the outer belt and the comets, and it can slowly stretch and tilt the outer planets' orbits (the Kozai effect), logged as an event.
+  - In the model: the companion is a massive body orbiting the main star. Its period is thousands of years, so it barely moves during a run. **First decision:** how far patched conics can carry it. Its sphere of influence is huge (about 230 AU for half a solar mass at 300 AU), and the main star stops being a fixed centre when the two are of similar mass. Planets of its own are out of scope: at 20 km/s it is about 70 years away.
+  - On the map and in the browser: a second star, as a landmark and a second light. In the arrival (sprint 18), a direction and a pull to allow for.
+- **Red giants, as a rare variety.** G and F stars old enough to have left the main sequence (S13-12 caps their age at 90% of their life today), as subgiants or on the red giant branch: perhaps 5 to 10% of G and F systems, to tune.
+  - Stage 1 gains a simple evolutionary track; stage 6's brightening gains its late climb, with the star's loss of mass widening the planets' orbits.
+  - Planets inside the swollen star, or close to it, are swallowed or dragged in by tides (a new history event). Inner survivors are roasted bare. The warm zone moves out to 5 to 30 AU, so icy moons of giants thaw and comets lose their ice: a late second chance for seas and life.
+  - A star of up to ~100 solar radii needs care in validation (minimum distances in star radii), in the map's look and in sprint 21's solar power.
+- Both show in the browser, its filters and `npm run systems`.
+
+**Done when:** across many seeds both kinds appear at their tuned shares; a binary's planets and belts stay inside its stable zone; a red giant's history logs what it swallowed and what thawed; and a binary system and a red giant system can be opened and played on the map.
+
+**Why here:** after sprint 16, whose checkpoint is where "what does the generator lack" is asked, so these join as answers to it. Before 16c, so that surfaces can show thawed moons and roasted worlds. Before 17 and 18, so that one knowledge refactor covers a second star, and the arrival can allow for its pull.
+
+### Sprint 16c — Generated surfaces
+
+**Goal:** each generated body looks like its own history, not a tinted copy of one of a few shared maps. Added during sprint 15 (decision 639; it was first planned as 16b, and moved to 16c when 16b took wide binaries and red giants).
 
 - **Surfaces made from the body's facts:** its seed, its present-day `world` and its history. Seas and coastlines from its water; crater density from its age, its air and its large impacts, with the logged craters at their sizes; dark lava plains where the log has them; ice caps from its ice flags; bands and storms on giants from their temperature; and a haze for thick air.
 - **Clues drawn where sprint 16 placed them,** such as salt flats and pale ancient crust, so that sprint 20's surveys have something to point at. What can be seen from where is still sprint 17's.
@@ -113,7 +133,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Done when:** across many seeds, worlds of the same kind can be told apart and each matches its history (an ocean world has seas where its log says water stayed; a cratered world's large impacts can be found), and the frame rate holds in the stress scene and a full generated system on a laptop's integrated graphics.
 
-**Why here:** after sprint 16, every fact a surface shows (history, deposits and their clues) exists, and the checkpoint has looked at many systems. Before sprint 17, so that one knowledge refactor can decide what of a surface is known.
+**Why here:** after sprints 16 and 16b, every fact a surface shows (history, deposits and their clues, and the new kinds of star) exists, and the checkpoint has looked at many systems. Before sprint 17, so that one knowledge refactor can decide what of a surface is known.
 
 ---
 
