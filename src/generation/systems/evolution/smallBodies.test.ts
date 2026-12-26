@@ -45,7 +45,7 @@ describe('the small bodies’ pass (S15-30)', () => {
     expect(meltOfBody(200, 1e5, 5)).toBe('full');
   });
 
-  it('makes a fifth of fully melted belt bodies broken cores: iron-rich, smaller and denser', () => {
+  it('makes half of melted belt bodies broken cores: iron-rich, smaller and denser', () => {
     let broken = 0;
     const n = 1000;
     for (let k = 0; k < n; k++) {
@@ -79,10 +79,25 @@ describe('the small bodies’ pass (S15-30)', () => {
     expect(broken / n).toBeLessThan(BROKEN_CORE_CHANCE + 0.04);
   });
 
-  it('breaks no partly melted body, stray or comet', () => {
+  it('breaks a partly melted belt body too (it has an iron core; step 7 of sprint 16)', () => {
+    let broken = 0;
+    for (let k = 0; k < 400; k++) {
+      const { body: out } = evolveSmallBody(body(30, 1e5), SUN_HEAT, createRng(`p${k}`));
+      expect(out.melt).toBe('partial');
+      if (out.brokenCore) broken++;
+    }
+    expect(broken / 400).toBeCloseTo(BROKEN_CORE_CHANCE, 1);
+    // An unmelted one never.
+    for (let k = 0; k < 100; k++) {
+      expect(evolveSmallBody(body(5, 1e7), SUN_HEAT, createRng(`u${k}`)).body.brokenCore).toBe(
+        false,
+      );
+    }
+  });
+
+  it('breaks no stray or comet', () => {
     for (let k = 0; k < 200; k++) {
       const rng = () => createRng(`c${k}`);
-      expect(evolveSmallBody(body(30, 1e5), SUN_HEAT, rng()).body.brokenCore).toBe(false);
       for (const group of ['stray', 'comet'] as const) {
         expect(evolveSmallBody(body(200, 1e5, group), SUN_HEAT, rng()).body.brokenCore).toBe(false);
       }

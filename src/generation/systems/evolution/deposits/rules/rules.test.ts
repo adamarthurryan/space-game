@@ -242,9 +242,10 @@ const CASES: readonly [string, DepositInput, DepositInput][] = [
   ],
   [
     'layered-platinum',
-    withPast({ melt: 'full', magmaOceanSlow: true }, { mass: LAYERED_MASS }),
-    withPast({ melt: 'full', magmaOceanSlow: true }, { mass: LAYERED_MASS * 0.99 }),
+    withPast({ everPlates: true, volcanicYears: 1e9 }, { mass: LAYERED_MASS }),
+    withPast({ everPlates: true, volcanicYears: 1e9 }, { mass: LAYERED_MASS * 0.99 }),
   ],
+
   [
     'lean-rare-earths',
     withPast({ melt: 'full', magmaOceanSlow: true }),
@@ -369,6 +370,24 @@ describe('the deposit tables', () => {
       expect(Number.isFinite(d.tonnes) && d.tonnes > 0, `${id} tonnes ${d.tonnes}`).toBe(true);
       expect(DEPOSIT_BANDS[d.material][d.grade], id).toBeDefined();
     }
+  });
+
+  it('give layered platinum to an evolved crust, not to any slowly frozen magma ocean (step 7)', () => {
+    const ocean = { melt: 'full', magmaOceanSlow: true, volcanicYears: 1e9 } as const;
+    expect(fires('layered-platinum', withPast(ocean, { mass: 1 }))).toBe(false);
+    expect(fires('layered-platinum', withPast({ ...ocean, everPlates: true }, { mass: 1 }))).toBe(
+      true,
+    );
+    expect(fires('layered-platinum', withPast({ everPlates: true }, { mass: 1 }))).toBe(false);
+  });
+
+  it('make hydrothermal sulfides lean only (step 7)', () => {
+    const input = withPast({ volcanicYears: 1e9, wetYears: 1e9 });
+    const placed = Array.from({ length: 200 }, (_, k) =>
+      alone('hydrothermal-sulfides', { ...input, id: `gen-b${k}` }),
+    ).flat();
+    expect(placed.length).toBeGreaterThan(20);
+    expect(placed.every((d) => d.grade === 'lean')).toBe(true);
   });
 
   it('draw nothing for the odds where the table says "always"', () => {

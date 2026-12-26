@@ -24,8 +24,8 @@ import { gasShare, iceTotalShare, isSmall, keepsAir, rockySurface } from './fact
 
 /** A crater at least this wide, km, can hold impact sulfides (Sudbury's is about 130 to 250). */
 export const IMPACT_ORE_CRATER_KM = 100;
-/** A body at least this massive, M⊕, can grow a layered intrusion from a slowly frozen magma ocean
- *  (Earth's Bushveld; Mars, not the Moon). */
+/** A body at least this massive, M⊕, can hold a layered intrusion: a very large magma body that
+ *  cooled slowly in an evolved crust (Earth's Bushveld and Stillwater, in old continents). */
 export const LAYERED_MASS = 0.1;
 /** Years of volcanism for carbonatites, and so rich rare earths (the deposit rules' ~2 Gyr). */
 export const REE_VOLCANIC_YEARS = 2e9;
@@ -34,8 +34,6 @@ export const URANIUM_WATER_YEARS = 5e8;
 
 export const NICKEL_SULFIDE_ODDS = 0.4;
 export const HYDROTHERMAL_SULFIDE_ODDS = 0.4;
-/** Hydrothermal sulfides are rich this often, else lean. */
-export const HYDROTHERMAL_RICH = 0.25;
 export const PLATE_SULFIDE_ODDS = 0.8;
 /** Each large crater's chance of sulfide ore… */
 export const IMPACT_SULFIDE_ODDS = 0.15;
@@ -117,7 +115,8 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     applies: stepped,
     when: (input) => rockySurface(input) && volcanicAndWet(input),
     odds: (input) => scaled(HYDROTHERMAL_SULFIDE_ODDS, sulfur(input)),
-    grade: richOr(HYDROTHERMAL_RICH),
+    // Lean only (step 7): copper-rich sulfides need plates (`plate-sulfides`) or an impact's melt.
+    grade: 'lean',
     setting: 'crust',
     tonnes: crustTonnes,
     rests: ['volcanicYears', 'wetYears'],
@@ -173,16 +172,22 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     rests: ['brokenCore'],
   },
   {
+    // Step 7: an intrusion in an evolved crust (plates ever, as rich uranium's), not any slowly
+    // frozen magma ocean, which every rocky planet over `LAYERED_MASS` had (2 990 bodies in
+    // seed-1 to seed-1000): asteroids are platinum's main source, planets a second (decision 616).
     id: 'layered-platinum',
     material: 'platinum-ore',
     applies: stepped,
     when: (input) =>
-      rockySurface(input) && input.past.magmaOceanSlow && input.fixed.mass >= LAYERED_MASS,
+      rockySurface(input) &&
+      input.past.everPlates &&
+      input.past.volcanicYears > 0 &&
+      input.fixed.mass >= LAYERED_MASS,
     odds: LAYERED_PLATINUM_ODDS,
     grade: 'rich',
     setting: 'crust',
     tonnes: crustTonnes,
-    rests: ['magmaOceanSlow'],
+    rests: ['everPlates', 'volcanicYears'],
   },
   {
     id: 'lean-rare-earths',

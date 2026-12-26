@@ -22,6 +22,9 @@ import {
   DWARF_PLANET_RADIUS,
   GIANT_BELT_CHANCE,
   IMPLANTED_CHANCE,
+  INNER_ORIGIN_BY,
+  INNER_ORIGIN_FROM,
+  INNER_ORIGIN_SHARE,
   innerBeltZone,
   massAt,
   MIN_SOI_RADII,
@@ -92,6 +95,11 @@ const beltOf = (ws: WorkingSystem, group: 'inner-belt' | 'outer-belt') =>
 const inGroup = (systems: WorkingSystem[], group: SmallBodyGroup) =>
   systems.flatMap((ws) => ws.smallBodies.filter((b) => b.group === group));
 const share = <T>(xs: readonly T[], test: (x: T) => boolean) => xs.filter(test).length / xs.length;
+/** Whether a belt body came from the dry inner disk (step 7 of sprint 16). */
+const fromInside = (ws: WorkingSystem, b: { id: string }) =>
+  ws.history[b.id]!.some((h) => h.event === 'scattered-out');
+const native = (ws: WorkingSystem, group: SmallBodyGroup) =>
+  ws.smallBodies.filter((b) => b.group === group && !fromInside(ws, b));
 const near = (b: { a: number; e: number }) => b.a * (1 - b.e);
 const far = (b: { a: number; e: number }) => b.a * (1 + b.e);
 /** A planet's Hill radius at `r` AU, round the Sun. */
@@ -291,21 +299,42 @@ describe('make-up (S14-20)', () => {
       for (const b of ws.smallBodies) {
         expect(icy(b), b.id).toBe(b.formedAt >= line);
         expect(b.mass.gas).toBe(0);
+        if (fromInside(ws, b)) continue;
         if (b.group === 'inner-belt' || b.group === 'outer-belt') expect(b.formedAt).toBe(b.a);
       }
     }
     expect(inGroup(runs, 'comet').every(icy)).toBe(true);
-    expect(inGroup(runs, 'outer-belt').every(icy)).toBe(true);
+    expect(runs.flatMap((ws) => native(ws, 'outer-belt')).every(icy)).toBe(true);
+  });
+
+  it('brings a tenth of belt bodies from the dry inner disk, formed early (step 7 of sprint 16)', () => {
+    let belt = 0;
+    let inside = 0;
+    for (const ws of runs) {
+      for (const b of ws.smallBodies) {
+        const scattered = fromInside(ws, b);
+        if (b.group === 'inner-belt' || b.group === 'outer-belt') belt++;
+        else expect(scattered, b.id).toBe(false);
+        if (!scattered) continue;
+        inside++;
+        expect(icy(b), b.id).toBe(false);
+        expect(b.formedAt).toBeGreaterThanOrEqual(INNER_ORIGIN_FROM[0] * line);
+        expect(b.formedAt).toBeLessThanOrEqual(INNER_ORIGIN_FROM[1] * line);
+        expect(b.formedTime).toBeLessThanOrEqual(INNER_ORIGIN_BY);
+        expect(ws.history[b.id]!.map((h) => h.event)).toEqual(['formed', 'scattered-out']);
+      }
+    }
+    expect(inside / belt).toBeCloseTo(INNER_ORIGIN_SHARE, 1);
   });
 
   it('after a grand tack, half of the inner belt formed beyond the water line, wherever it is now', () => {
     const tacked = many({ ...solar, migration: 'grand-tack', migrationGiant: jupiter.id });
-    const belt = inGroup(tacked, 'inner-belt');
+    const belt = tacked.flatMap((ws) => native(ws, 'inner-belt'));
     expect(share(belt, icy)).toBeCloseTo(IMPLANTED_CHANCE, 1);
     const close = belt.filter((b) => b.a < line);
     expect(share(close, icy)).toBeCloseTo(IMPLANTED_CHANCE, 1);
     for (const ws of tacked.slice(0, 50)) {
-      for (const b of inGroup([ws], 'inner-belt')) {
+      for (const b of native(ws, 'inner-belt')) {
         const events = ws.history[b.id]!.map((h) => h.event);
         expect(events).toEqual(icy(b) ? ['formed', 'implanted'] : ['formed']);
       }
@@ -338,7 +367,8 @@ describe('the step', () => {
         expect(times.at(-1)!).toBeLessThanOrEqual(ws.star!.age);
         expect(history[0]).toMatchObject({ event: 'formed', time: b.formedTime });
         const scattered = b.group === 'stray' || b.group === 'comet';
-        expect(history.at(-1)!.event).toBe(scattered ? 'scattered' : 'formed');
+        const last = scattered ? 'scattered' : fromInside(ws, b) ? 'scattered-out' : 'formed';
+        expect(history.at(-1)!.event).toBe(last);
       }
     }
   });
