@@ -54,6 +54,7 @@ These block planning or building the next milestone.
 - Which vitamins exist, and what does making each one locally require?
 - _Later:_ lithium, deuterium and helium-3 join the materials if fusion is added (decision 615).
 - _Parked:_ conditionals in route scripts, until a concrete use comes up; a block editor, until the text language has settled. The draft language is [route-script-syntax.md](../planning/notes/route-script-syntax.md).
+- **Phosphate from living seas** (the user's idea, sprint 16b; not scheduled). A deep ocean world with life has no rock in reach, so today it holds no phosphate (e.g. Nukende VII, seed `seed-72`). But plankton and algae gather the little phosphorus dissolved in seawater: dry, they are roughly 1% phosphorus, the bottom of the lean band. Floating mats could be skimmed as a harvest that renews itself slowly, unlike an ore body that runs out. Questions: how fast it grows (a world without land weathers little rock, so its seas are likely starved of phosphorus, and what sinks is lost to the deep); whether it also yields nitrogen and carbon; and what harvesting does to the life, which joins the dilemma of decision 620. The life side fits sprint 16c, the harvesting milestone 3.
 
 ## Ships
 
