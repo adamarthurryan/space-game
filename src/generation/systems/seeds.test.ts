@@ -13,6 +13,7 @@ import {
   bodyPole,
   MAJOR_MASS_THRESHOLD_KG,
   validateBodySystem,
+  type BeltKind,
   type Body,
   type BodySystem,
   type WorldFacts,
@@ -1118,6 +1119,64 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
         expect(kept.has(b.id) !== gone.has(b.id), `${ws.seed} ${b.id}`).toBe(true);
       }
     }
+  });
+});
+
+describe('belts over a thousand seeds (S16b-16 to S16b-19)', () => {
+  const EARTH_MASS_KG = 5.9722e24;
+  const all = (kind: BeltKind) =>
+    runs.flatMap(({ g }) => (g.system.belts ?? []).filter((b) => b.kind === kind));
+  const median = (values: number[]) =>
+    [...values].sort((p, q) => p - q)[Math.floor(values.length / 2)]!;
+
+  it('gives every belt a population, and a Belt on the system', () => {
+    for (const { ws, g } of runs) {
+      const belts = g.system.belts ?? [];
+      expect(belts.length, ws.seed).toBe(ws.belts.length);
+      for (const [k, belt] of belts.entries()) {
+        const facts = ws.belts.find(
+          (b) => (b.group === 'inner-belt') === (belt.kind === 'asteroid'),
+        )!;
+        const own = g.summary.smallBodies.filter((b) => b.group === facts.group);
+        const at = `${ws.seed} ${belt.id}`;
+        expect(belt, at).toMatchObject(facts.population!);
+        expect(belt.inner).toBeCloseTo(facts.inner * AU_KM, 0);
+        expect(belt.outer).toBeCloseTo(facts.outer * AU_KM, 0);
+        if (k > 0) expect(belt.inner, at).toBeGreaterThan(belts[k - 1]!.outer);
+        // The named bodies are among the belt's: its largest, its counts and its mass.
+        expect(belt.largestRadius, at).toBe(Math.max(...own.map((b) => b.radius)));
+        const over = (r: number) => own.filter((b) => b.radius > r).length;
+        expect(belt.counts.over1km, at).toBeGreaterThanOrEqual(over(1));
+        expect(belt.counts.over10km, at).toBeGreaterThanOrEqual(over(10));
+        expect(belt.counts.over100km, at).toBeGreaterThanOrEqual(over(100));
+        const named = own.reduce((sum, b) => sum + g.system.bodies[b.id]!.mu / G, 0);
+        expect(belt.mass, at).toBeGreaterThan(named);
+      }
+    }
+  });
+
+  it('asteroid belts like the main belt: a median of 10⁻⁵ to 10⁻² M⊕, 10³ to 10⁸ over 1 km', () => {
+    const belts = all('asteroid');
+    const mass = median(belts.map((b) => b.mass / EARTH_MASS_KG));
+    expect(mass).toBeGreaterThan(1e-5);
+    expect(mass).toBeLessThan(1e-2);
+    // A few remnants whose largest body is a couple of dozen km across hold fewer than 10³.
+    const few = belts.filter((b) => b.counts.over1km < 1e3);
+    expect(few.length / belts.length).toBeLessThan(0.02);
+    for (const b of few) expect(b.largestRadius).toBeLessThan(1e3 ** (1 / 2));
+    for (const b of belts) expect(b.counts.over1km).toBeLessThan(1e8);
+  });
+
+  it('Kuiper belts like the Sun’s: a median of 10⁻³ to 1 M⊕, and within 10 times its 4 × 10⁸ over 1 km', () => {
+    const belts = all('kuiper');
+    const mass = median(belts.map((b) => b.mass / EARTH_MASS_KG));
+    expect(mass).toBeGreaterThan(1e-3);
+    expect(mass).toBeLessThan(1);
+    const over1km = median(belts.map((b) => b.counts.over1km));
+    expect(over1km).toBeGreaterThan(3.7e7);
+    expect(over1km).toBeLessThan(3.7e9);
+    // The most the draws allow: 10⁶ over 50 km, and a slope of 2.2 below that.
+    for (const b of belts) expect(b.counts.over1km).toBeLessThan(1e6 * 50 ** 2.2);
   });
 });
 

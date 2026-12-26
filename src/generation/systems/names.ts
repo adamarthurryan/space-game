@@ -73,3 +73,7 @@ export const asteroidName = (star: string, n: number): string => `${star} A-${n}
 
 /** The name of the n-th largest comet (n from 1). */
 export const cometName = (star: string, n: number): string => `${star} C-${n}`;
+
+/** The name of a star's inner belt ("Tavira Belt") or outer belt ("Tavira Outer Belt"; S16b-16). */
+export const beltName = (star: string, group: 'inner-belt' | 'outer-belt'): string =>
+  group === 'inner-belt' ? `${star} Belt` : `${star} Outer Belt`;

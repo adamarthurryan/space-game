@@ -38,14 +38,16 @@ import {
   type BodyInput,
   type BodyRotation,
   type AtmosphereGas,
+  type Belt,
   type BodySystem,
   type WorldFacts,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
+import { beltId } from './evolution/belts';
 import { companionName } from './companion';
 import { lateOrbitScale, todayStar } from './lateStar';
 import { isLockedMoon } from './moons';
-import { asteroidName, cometName, moonName, planetName, starName } from './names';
+import { asteroidName, beltName, cometName, moonName, planetName, starName } from './names';
 import {
   AIR_TOP,
   ALBEDO,
@@ -484,5 +486,23 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     cometName,
   );
 
-  return { system: buildBodySystem(epochJd, inputs), name, planets, moons, smallBodies };
+  // Each belt with a population (S16b-16), outward; no list without any.
+  const belts = ws.belts
+    .flatMap(({ group, inner, outer, population }): Belt[] =>
+      population
+        ? [
+            {
+              id: beltId(group),
+              name: beltName(name, group),
+              parentId: STAR_ID,
+              inner: inner * AU_KM,
+              outer: outer * AU_KM,
+              ...population,
+            },
+          ]
+        : [],
+    )
+    .sort((p, q) => p.inner - q.inner);
+  const system = buildBodySystem(epochJd, inputs, belts.length > 0 ? belts : undefined);
+  return { system, name, planets, moons, smallBodies };
 }

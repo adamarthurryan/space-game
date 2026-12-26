@@ -112,7 +112,7 @@ export const COMET_MAX_TILT = 40 * DEG;
 /** After a grand tack, this share of the inner belt formed beyond the water line (S14-20)… */
 export const IMPLANTED_CHANCE = 0.5;
 /** …this many water lines out, log-uniform, and the rest inside it. */
-const IMPLANTED_FROM = [1, 3] as const;
+export const IMPLANTED_FROM = [1, 3] as const;
 const NATIVE_FROM = [0.5, 1] as const;
 
 /** The first asteroids form this many years after the collapse; the last when the gas is gone. */

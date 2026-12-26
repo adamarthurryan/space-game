@@ -34,6 +34,7 @@ import type {
 import { PROCESSES, type Process } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
+import { beltStep } from './belts';
 import { depositStep } from './deposits/place';
 import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
@@ -430,7 +431,7 @@ export function evolutionStage(
       addEntries(body.id, entries);
       return body;
     });
-    const evolved: WorkingSystem = {
+    const settled: WorkingSystem = {
       ...ws,
       history,
       states,
@@ -438,6 +439,8 @@ export function evolutionStage(
       bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
       smallBodies,
     };
+    // The belts' populations (S16b-16), which change nothing but `belts`.
+    const evolved = beltStep(settled, rng);
     // Last, the deposits (S16-7): they read the evolved system and change nothing but `deposits`.
     return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
   }
@@ -491,7 +494,7 @@ export function evolutionStage(
   const reach = star.late.radius * SOLAR_RADIUS_AU * TIDAL_REACH_SMALL;
   const gone = new Set(swallowed.map((b) => b.id));
   const companion = star.companion;
-  const evolved: WorkingSystem = {
+  const widened: WorkingSystem = {
     ...ws,
     star: companion
       ? {
@@ -523,6 +526,7 @@ export function evolutionStage(
     ...(swallowed.length > 0 ? { swallowed } : {}),
     ...(thawed.length > 0 ? { thawed } : {}),
   };
+  const evolved = beltStep(widened, rng);
   return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
 }
 

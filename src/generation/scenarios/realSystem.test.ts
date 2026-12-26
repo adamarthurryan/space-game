@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
-import { DEG, SECONDS_PER_DAY, TWO_PI } from '../../foundation/math/units';
+import { AU_KM, DEG, SECONDS_PER_DAY, TWO_PI } from '../../foundation/math/units';
 import { angleBetween, norm, scale, sub, vec3, type Vec3 } from '../../foundation/math/vec3';
 import { equatorialToEcliptic } from '../../foundation/orbital/frames';
 import { meanOrbitNormal, stateFromMeanElements } from '../../foundation/orbital/propagate';
@@ -8,6 +8,7 @@ import { sampleMeanOrbitInto } from '../../foundation/orbital/sample';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import {
   bodyLocalState,
+  bodyMass,
   bodyOrder,
   bodyPole,
   bodyWorldPositionsInto,
@@ -73,6 +74,36 @@ describe('spheres of influence (S16b-1)', () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(20);
+  });
+});
+
+describe('belts (S16b-22)', () => {
+  it('has the main belt and the Kuiper belt, in km and kg, round the Sun', () => {
+    const [main, kuiper] = AT_J2000.belts!;
+    expect(AT_J2000.belts).toHaveLength(2);
+    expect([main!.id, kuiper!.id]).toEqual(['main-belt', 'kuiper-belt']);
+    expect(main!.parentId).toBe('sun');
+    expect(main!.inner / AU_KM).toBeCloseTo(2.1, 9);
+    expect(main!.mass / 2.394e21).toBeCloseTo(1, 3);
+    expect(kuiper!.mass / 1.177e23).toBeCloseTo(1, 3);
+    expect(kuiper!.outer / AU_KM).toBeCloseTo(50, 9);
+  });
+
+  it('names bodies of the system as the largest, and holds more than their mass', () => {
+    const [main, kuiper] = AT_J2000.belts!;
+    const ceres = getBody(AT_J2000, 'ceres');
+    const pluto = getBody(AT_J2000, 'pluto');
+    expect(main!.largestRadius).toBeCloseTo(ceres.radius, 6);
+    expect(kuiper!.largestRadius).toBeCloseTo(pluto.radius, 6);
+    expect(main!.mass).toBeGreaterThan(bodyMass(ceres));
+    expect(kuiper!.mass).toBeGreaterThan(bodyMass(pluto));
+    // The named asteroids are part of the belt: no more over each size than it counts.
+    const named = Object.values(AT_J2000.bodies).filter(
+      (b) => b.orbit && b.parentId === 'sun' && b.orbit.a > main!.inner && b.orbit.a < main!.outer,
+    );
+    const over = (r: number) => named.filter((b) => b.radius > r).length;
+    expect(over(100)).toBe(main!.counts.over100km);
+    expect(over(10)).toBeLessThanOrEqual(main!.counts.over10km);
   });
 });
 

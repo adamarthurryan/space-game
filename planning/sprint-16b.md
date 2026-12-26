@@ -2,7 +2,7 @@
 
 This expands [sprint 16b](milestone-2-sprints.md#sprint-16b--wide-binaries-and-red-giants) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies). At the user's request it also takes two items from the 16c candidates raised at the [sprint 16 checkpoint](notes/checkpoint-16.md#rings-belts-and-clouds): **belts as regions with a population**, beyond their named bodies, and **planetary rings**.
 
-**Status:** in progress: steps 1 (interface), 2 (the companion) and 3 (red giants) built.
+**Status:** in progress: steps 1 (interface), 2 (the companion), 3 (red giants) and 4 (belts) built.
 
 **Goal:** four things the generator can't make yet, each common in reality:
 
@@ -259,7 +259,7 @@ export const GENERATOR_VERSION = 10;
 ### Belts
 
 - **S16b-16 What a belt is.** Each `BeltFacts` gains a `population`, made by a new last step of stage 6, `beltStep`. It runs after the orbits widen and before `depositStep`, and draws only from `purposeRng(stage, 'gen-belt-<group>', 'population')`. The conversion makes a `Belt` per `BeltFacts` (km, named "<star> Belt" and "<star> Outer Belt") and puts the list on `BodySystem.belts`. The named small bodies stay as they are; the belt describes the whole population they belong to.
-- **S16b-17 Sizes.** The cumulative size distribution is a power law anchored on the belt's **largest named body**: `N(>R) = (R/R_largest)^−q`, with q drawn uniform in `BELT_SLOPE`. It is [2.0, 2.5] for asteroid belts (the main belt is about 2.2 over a few km; Bottke et al. 2005) and [2.5, 3.0] for Kuiper belts (Fraser et al. 2014, for the small end).
+- **S16b-17 Sizes.** *(Kuiper belts and the mass amended in step 4: S16b-39, S16b-40.)* The cumulative size distribution is a power law anchored on the belt's **largest named body**: `N(>R) = (R/R_largest)^−q`, with q drawn uniform in `BELT_SLOPE`. It is [2.0, 2.5] for asteroid belts (the main belt is about 2.2 over a few km; Bottke et al. 2005) and [2.5, 3.0] for Kuiper belts (Fraser et al. 2014, for the small end).
   - **Counts** over 1, 10 and 100 km follow, never fewer than the named bodies above each size.
   - **Mass** is the integral of the distribution from `BELT_MIN_RADIUS` (0.1 km) to R_largest, plus the named bodies' own masses at the top end, using the belt's mean density from its mix. With q < 3 the mass is dominated by the largest bodies, as in the main belt, where Ceres holds about a third.
   - A belt with no named bodies (possible when its share rounds to none) has no `Belt`.
@@ -294,7 +294,7 @@ export const GENERATOR_VERSION = 10;
     - ice if the planet formed beyond the water line and its equilibrium temperature today is under `ICE_RING_TEMPERATURE` (150 K);
     - otherwise rock for bright rings and debris, and dust for faint rings.
     - A bright ring that would be ice but is too warm today (a red giant's thaw) is kept as a faint rock ring, logged `ring-ice-lost`.
-- **S16b-22 The real system.** In `scenarios/realSystem.ts` (data in `scenarios/data/`, cited):
+- **S16b-22 The real system.** *(Belt figures corrected in step 4; see its note.)* In `scenarios/realSystem.ts` (data in `scenarios/data/`, cited):
   - **Saturn:** bright, ice, 74 500 to 140 220 km (the C ring to the A ring), 1.5 × 10¹⁹ kg, τ about 1;
   - **Jupiter:** faint, dust, 92 000 to 226 000 km;
   - **Uranus:** faint, dust, 41 800 to 51 150 km; its narrow dark rings are optically thick, but this sprint has only two kinds, as noted in the source;
@@ -567,3 +567,23 @@ export const GENERATOR_VERSION = 10;
 - **S16b-38 What stays at the formed orbit.** The cosmic shoreline's XUV fluence stays at `a` (nearly all of it came on the main sequence, and dividing by a widening orbit would let a cumulative dose fall), and whether a planet is locked is judged at its orbit before widening (as stage 6 stepped it, so its tilt agrees).
 - The conversion keeps a dried comet's group and C number with class `'asteroid'`. `reload.done.test.ts`'s seed `reload-42` became a red giant whose comets all dried out; its check now accepts C-numbered bodies and also checks the phase survives a reload.
 - **Perf:** `systemRows` 500 rows 4.1 to 4.6 ms each against 4.0 to 4.1 before the step, both over the 3 ms budget on this machine (it fails before the step too); about 5% slower. The other perf checks pass. The generator 9 fixture passes, and `npm run smoke` for `generated` and `systems` passes.
+
+**Step 4 (belts).**
+- `systems/evolution/belts.ts`: `beltStep` (after widening, before `depositStep`, on both the main-sequence and red giant paths), `beltPopulation`, `beltMix`, `drawBelt` (three draws always, from `purposeRng(stage, 'gen-belt-inner' | 'gen-belt-outer', 'population')`). `convert.ts` puts a `Belt` per populated belt on the system (no `belts` key without any); `names.ts` has `beltName`. Real belts: `scenarios/data/belts.ts`, wired in `realSystem.ts`. No history entry and no other draw or value changes: the generator 9 fixture passes. `GENERATOR_VERSION` stays 10.
+- **Measured over seed-0 to seed-999** (every belt has named bodies, so a population):
+
+  | | Asteroid belts (362) | Kuiper belts (565) |
+  | --- | --- | --- |
+  | Mass, M⊕: median (5 to 95%) | 7.4 × 10⁻⁵ (7 × 10⁻⁷ to 1.2 × 10⁻³) | 0.013 (2 × 10⁻⁶ to 0.21) |
+  | Over 1 km: median (5 to 95%) | 2.1 × 10⁵ (6 × 10³ to 2.8 × 10⁶) | 8 × 10⁷ (2 × 10⁴ to 1.4 × 10⁹) |
+  | Over 100 km: median (95%) | 7 (58) | 640 (10 700) |
+  | Mean mix: stony, carbonaceous, metal, icy | 33, 54, 5, 8% | 0, 0, 5, 95% |
+
+  The Sun's: 4 × 10⁻⁴ and 0.020 M⊕, 6 × 10⁵ and 4 × 10⁸ over 1 km. Given Ceres and a slope of 2.15, `beltPopulation` gives the main belt's mass within a third and its counts within a factor of 2.5; given Pluto and 10⁵ over 50 km it gives the Kuiper belt's counts within 1.5, and 0.066 M⊕, over the dynamical 0.020 but inside the 0.01 to 0.2 of estimates made from counts.
+- **S16b-39 Kuiper belts have a broken power law.** The plan's single slope of 2.5 to 3 was a mistake: 2.9 is Fraser et al.'s *differential* slope for small bodies (1.9 cumulative), and from Pluto it gives about 6 000 bodies over 50 km where there are about 10⁵. Now the count over `KUIPER_BREAK` (50 km) is drawn log-uniform in `KUIPER_BREAK_COUNT` (10⁴ to 10⁶); the steep slope above is the one that joins it to the largest named body, at most `KUIPER_MAX_SLOPE` (7.2); below, `KUIPER_SMALL_SLOPE` (1.8 to 2.2). For a largest body of 1 190, 700 and 250 km at 10⁵ that slope is 3.6, 4.4 and 7.2, near what is measured for the whole belt, the hot and the cold population. A belt whose largest body is under about 100 km comes out sparse.
+- **S16b-40 The mass counts each body once.** The plan's integral up to the largest body, plus the named bodies, counted them twice. The unnamed part starts halfway to the second body and has the other named bodies' volume taken off. Checked against adding a belt up body by body.
+- **S16b-41 The mix is a partition.** Stony, carbonaceous and icy split the belt at the ice lines instead of overlapping and being rescaled; metal is 5% (0.1 × 0.5). A Kuiper belt inside the water line (1 in 565) isn't icy; a grand tack's inner belt is half stony, half from beyond the water line, as its named bodies are; icy bodies inside a giant's 180 K line today count as carbonaceous, as `dryOut` does to the named ones.
+- **Deviation, the test ranges.** The plan's 10³ to 10⁸ over 1 km leaves out the Sun's own Kuiper belt (4 × 10⁸), so it is kept for asteroid belts and Kuiper belts are checked against the Sun's (median within a factor of 10) and the draws' limit (5.5 × 10⁹). One asteroid belt in 362 falls under 10³ (442; its largest body is 16 km in radius); the test allows 2%, all with a largest body under 32 km. The mass medians are checked in the plan's ranges.
+- **The real belts' figures** (counts by radius, so the sources' above 2, 20 and 200 km across). *Checked:* the main belt's mass (4.008 × 10⁻⁴ M⊕) and the Kuiper belt's (1.97 × 10⁻²), Pitjeva and Pitjev 2018; 22 and 1 884 asteroids over 100 and 10 km, and both belts' e and i, counted in JPL's Small-Body Database; about 200 over 50 km (189); NASA's 1.1 to 1.9 million over 1 km across; 75% C and 17% S (NSSDC). *Corrected:* over 1 km in radius about 600 000, not 200 000 (the slope there is only 1.3). *Estimates:* that 600 000, and the Kuiper belt's 10⁴, 2.9 × 10⁶ and 3.7 × 10⁸, from Morbidelli et al. 2021's ratios; the plan's 100 000 over 50 km agrees with 75 000 (theirs) and 130 000 (Petit et al. 2011). *Not verified:* Bottke et al. 2005 and Carry 2012's own tables (their values were read in later papers); 8% metal is what is left of 100%; "all icy", and the density of icy bodies, 1 g/cm³, are assumptions.
+- The rows' `diagram.belts` now carry each population, since they copy `BeltFacts`; step 7 chooses what to keep.
+- **Perf:** `systemRows` 3.75 ms a row, over the 3 ms budget as before the step; the other checks pass. Nothing visible changed, so no smoke run.

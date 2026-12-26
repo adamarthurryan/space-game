@@ -282,8 +282,8 @@ export interface BeltFacts {
   outer: number;
   /**
    * The `Belt` the conversion puts on the system, distances in km there (S16b-16 in
-   * planning/sprint-16b.md). Absent until stage 6's `beltStep` fills it, and for a belt with no
-   * named bodies, which has no `Belt`.
+   * planning/sprint-16b.md). Filled by stage 6's `beltStep`; absent before it, and for a belt
+   * with no named bodies, which has no `Belt`.
    */
   population?: Omit<Belt, 'id' | 'name' | 'parentId' | 'inner' | 'outer'>;
 }
