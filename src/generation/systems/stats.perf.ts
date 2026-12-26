@@ -10,7 +10,8 @@ import { seedsOf, systemRows } from './stats';
 
 const ROWS = 500;
 const MAX_TOTAL_MS = 3000;
-const MAX_MEAN_MS = 3;
+/** Loosened from 3 ms in sprint 16b, at the user's request: this speed is not critical. */
+const MAX_MEAN_MS = 5;
 
 describe('rows for the system browser (S14-30)', () => {
   it(`makes ${ROWS} in under ${MAX_TOTAL_MS / 1000} s, and under ${MAX_MEAN_MS} ms each on average`, () => {
