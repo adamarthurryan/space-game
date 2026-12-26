@@ -25,6 +25,7 @@ import {
   placeTrajectoryMarkers,
   type TrajectoryMarkerRegistry,
 } from './overlays/trajectoryMarkerLayout';
+import { updateBeltCandidates } from './overlays/beltLabels';
 import { projectFrame } from './projection';
 import { placeReticle, reticlePlacement } from './targetReticle';
 import type { UnitPrefs } from '../store/settings';
@@ -146,6 +147,7 @@ export function labelsStage(
   measureLabels(reg);
   updateLabelCandidates(reg, frame, world.system, view);
   updateShipLabelCandidates(reg, frame, world, view);
+  updateBeltCandidates(reg, frame, world.system, view.layers.labels);
   placeLabels(reg, frame, world, view);
   placeReticle(reg.reticle, reticlePlacement(frame, world, view.activeShipId));
   placeTrajectoryMarkers(markers, frame, world, view);

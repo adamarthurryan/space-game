@@ -11,8 +11,9 @@
 // transfer planned from the stand-in's planet to the next one out. Flying the transfer
 // is in gameplay/game/generated.done.test.ts. Then sprint 16b's play (planning/sprint-16b.md, step
 // 6): the same system's companion star framed, zoomed out from and targeted, and seed 24's red
-// giant up close with a transfer planned round it, each run at ×10⁷. Screenshots
-// generated-1-start.png to generated-8-giant-transfer.png.
+// giant up close with a transfer planned round it, each run at ×10⁷. Then its step 8: the companion's
+// light, the giant's inspector, seed 46's ringed giant lit and from behind, and the real system's
+// belts. Screenshots generated-1-start.png to generated-11-belts.png.
 
 import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url } from './lib.mjs';
@@ -25,6 +26,8 @@ import { freeze, outDir, smoke, url } from './lib.mjs';
 const SEED = '42';
 /** A red giant of 0.13 AU, once an F star, with no companion; the stand-in orbits gen-p4. */
 const GIANT_SEED = '24';
+/** Its gas giant gen-p7 has bright ice rings. */
+const RINGED_SEED = '46';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -274,6 +277,8 @@ async function run(page, check) {
 
   await binary(page, check);
   await redGiant(page, check);
+  await ringedGiant(page, check);
+  await realBelts(page, check);
 }
 
 /**
@@ -312,6 +317,22 @@ async function binary(page, check) {
   await sleep(500);
   await page.screenshot({ path: resolve(outDir, 'generated-5-companion.png') });
   await store(page, (g) => g.view.getState().setLayer('soiSpheres', false));
+
+  // Its own dim light, in its colour, where it is (S16b-4).
+  const [light, main0] = [
+    await probe(page, 'bodySphere', 'gen-companion'),
+    await probe(page, 'bodySphere', 'gen-star'),
+  ];
+  const fill = light?.fills[0];
+  check(
+    light?.fills.length === 1 &&
+      fill.id === 'gen-companion' &&
+      fill.intensity > 0.05 &&
+      fill.intensity <= 0.75 &&
+      Math.hypot(...fill.position) < 1e-3 * orbit.a &&
+      main0?.textured,
+    `6. the companion casts a second light, ${fill?.color}, of ${fill?.intensity.toFixed(2)} against the main star's 3`,
+  );
 
   // All the way out: the companion's whole orbit fits, from the main star.
   await store(page, (g) => g.view.getState().focusOn({ kind: 'body', id: 'gen-star' }));
@@ -392,6 +413,18 @@ async function redGiant(page, check) {
     star?.textured && r === 255 && b < g && g < 220,
     `7. up close it is drawn at its size, tinted ${star?.color}`,
   );
+  await store(page, (g) => g.view.getState().select({ kind: 'body', id: 'gen-star' }));
+  await page.locator('#inspector [role="tab"][data-tab="selection"]').click();
+  await sleep(300);
+  const { text } = await panel(page);
+  check(
+    /F-type star · red giant/.test(text) &&
+      /Spectral typeF \(red giant\)/.test(text) &&
+      /Radius28\.8 R☉ \(0\.13 AU\)/.test(text) &&
+      /Mass lost0\.010 M☉/.test(text) &&
+      !/dwarf/.test(text),
+    `7. its inspector gives the phase, size and lost mass (${text.match(/Spectral type.*?Mass lost.*?M☉/)?.[0]})`,
+  );
   await page.screenshot({ path: resolve(outDir, 'generated-7-giant.png') });
   // With no companion, the farthest zoom is as it was.
   await zoomOut(page);
@@ -411,6 +444,98 @@ async function redGiant(page, check) {
     for (const n of [...w.world.ships['ship-1'].plan]) w.deleteNode('ship-1', n.id);
   });
   await fastWarp(page, check, '7');
+}
+
+/** 8. A giant with bright rings (S16b-27), lit and from behind, and its inspector's lines. */
+async function ringedGiant(page, check) {
+  await probe(page, 'generated', RINGED_SEED);
+  await until(
+    () => store(page, (g, s) => g.world.getState().scenario.params.seed === s, RINGED_SEED),
+    15_000,
+  );
+  await sleep(1000);
+  const id = 'gen-p7';
+  await store(
+    page,
+    (g, id) => {
+      g.view.getState().select({ kind: 'body', id });
+      g.view.getState().focusOn({ kind: 'body', id });
+    },
+    id,
+  );
+  await cameraStill(page);
+  await page.locator('#inspector [role="tab"][data-tab="selection"]').click();
+  const { radius, rings } = await store(
+    page,
+    (g, id) => g.world.getState().world.system.bodies[id],
+    id,
+  );
+  const [x, y] = (await probe(page, 'body', id)).world;
+  const sunward = Math.atan2(-y, -x);
+  await probe(page, 'setCamera', { yaw: sunward + 0.5, pitch: 0.4, distance: 7 * radius });
+  const drawn = await until(
+    async () => (await probe(page, 'bodySphere', id))?.rings && probe(page, 'bodySphere', id),
+    10_000,
+  );
+  const { text } = await panel(page);
+  check(
+    rings.kind === 'bright' && drawn?.rings === true,
+    `8. seed ${RINGED_SEED}'s ${id} is drawn with its ${rings.kind} ${rings.composition} rings`,
+  );
+  check(
+    /RingsBright, ice/.test(text) &&
+      /Rings span1\.2 to 2\.3 radii/.test(text) &&
+      /Rings mass/.test(text),
+    `8. its inspector describes them (${text.match(/RingsBright.*?radii/)?.[0]})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-9-rings.png') });
+  await probe(page, 'setCamera', { yaw: sunward + 2.8, pitch: 0.3 });
+  await sleep(500);
+  await page.screenshot({ path: resolve(outDir, 'generated-10-rings-behind.png') });
+}
+
+/** 9. The real system's belts (S16b-26): drawn, named, not picked, off with their layer. */
+async function realBelts(page, check) {
+  await page.reload();
+  await page.waitForFunction(() => window.__spaceGame?.frame);
+  await freeze(page, true);
+  await store(page, (g) => {
+    g.view.getState().select({ kind: 'body', id: 'sun' });
+    g.view.getState().focusOn({ kind: 'body', id: 'sun' });
+  });
+  await cameraStill(page);
+  const belts = async () => Object.fromEntries((await probe(page, 'belts')).map((b) => [b.id, b]));
+  // The framing shows out to Neptune: the Kuiper belt.
+  await probe(page, 'setCamera', { pitch: 0.8, distance: 1.6e10 });
+  await sleep(1000);
+  const far = await belts();
+  await probe(page, 'setCamera', { distance: 1.3e9 });
+  await sleep(1000);
+  const near = await belts();
+  check(
+    far['kuiper-belt'].drawn &&
+      far['kuiper-belt'].label === 'visible' &&
+      near['main-belt'].drawn &&
+      near['main-belt'].label === 'visible' &&
+      near['main-belt'].alpha < 0.2,
+    `9. the Kuiper belt is drawn and named from far out, the main belt closer in (opacity ${near['main-belt'].alpha.toFixed(2)})`,
+  );
+  const picked = (await probe(page, 'labels')).filter((l) => /belt/.test(l.id));
+  check(picked.length === 0, "9. a belt's name is not a label to click");
+  const { text, sections } = await panel(page);
+  check(
+    sections.includes('body.belts') && /Main BeltInner edge2\.100 AU/.test(text),
+    `9. the Sun's inspector lists its belts`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-11-belts.png') });
+  await page.getByText(/^Filters/).click();
+  await page.getByRole('checkbox', { name: 'Belts' }).uncheck();
+  await sleep(1000);
+  const off = await belts();
+  check(
+    !off['main-belt'].drawn && off['main-belt'].label === 'hidden',
+    '9. the Belts layer turns them off, names and all',
+  );
 }
 
 /** Waits until the camera has stopped moving and zooming. */

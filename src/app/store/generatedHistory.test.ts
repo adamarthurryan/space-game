@@ -6,7 +6,7 @@ import {
 } from '../../generation/scenarios/scenario';
 import * as generate from '../../generation/systems/generate';
 import { GENERATOR_VERSION } from '../../generation/systems/types';
-import { forgetHistory, historyOf } from './generatedHistory';
+import { forgetHistory, historyOf, massLostOf } from './generatedHistory';
 
 afterEach(() => {
   forgetHistory();
@@ -45,5 +45,16 @@ describe('the generated history (S15-38)', () => {
       current: GENERATOR_VERSION,
     });
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("gives an evolved star's lost mass, from the same run (S16b-53)", () => {
+    const spy = vi.spyOn(generate, 'generateSystem');
+    const giant = generatedParams('24');
+    historyOf(giant);
+    expect(massLostOf(giant)).toBeCloseTo(0.01, 2);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(massLostOf(generatedParams('42'))).toBeNull();
+    expect(massLostOf(SANDBOX_PARAMS)).toBeNull();
+    expect(massLostOf({ ...giant, generator: GENERATOR_VERSION - 1 } as typeof giant)).toBeNull();
   });
 });

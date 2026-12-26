@@ -2,7 +2,7 @@
 
 This expands [sprint 16b](milestone-2-sprints.md#sprint-16b--wide-binaries-and-red-giants) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies). At the user's request it also takes two items from the 16c candidates raised at the [sprint 16 checkpoint](notes/checkpoint-16.md#rings-belts-and-clouds): **belts as regions with a population**, beyond their named bodies, and **planetary rings**.
 
-**Status:** in progress: steps 1 (interface), 2 (the companion), 3 (red giants), 4 (belts), 5 (rings), 6 (play) and 7 (statistics and the browser) built.
+**Status:** in progress: steps 1 (interface), 2 (the companion), 3 (red giants), 4 (belts), 5 (rings), 6 (play), 7 (statistics and the browser) and 8 (the map and the inspector) built.
 
 **Goal:** four things the generator can't make yet, each common in reality:
 
@@ -630,3 +630,19 @@ export const GENERATOR_VERSION = 10;
 - **S16b-51 The diagram draws bright rings only.** Four giants in five have faint ones, so a bar on each would say little and hide the bright. The detail tells of both.
 - **S16b-52 The companion's type and distance stand beside the diagram, not in it.** Written at the diagram's right edge they covered the outer planets and belts, and repeated the Companion column. That column is now the last, and the arrow points at it, so `diagram` holds no companion distance. The star's phase is in the old Type column, now headed Star, and the name's column is headed Name. To fit a 1 400 px window the diagram's least width went from 160 to 124 px and the detail pane from 330 to 316 px.
 - **Perf:** no slower: 4.4 to 4.7 ms a row, against 4.7 to 5.2 for the commit before, run alternately (three runs each).
+
+**Step 8 (the map and the inspector).**
+- **Companion:** one `PointLight` per star that isn't the root, as S16b-4, with its share capped at 0.25 of the main star's. On seeds 42 and 38 it gives a planet a faint second day side; night sides stay dark.
+- **Belts, rings, inspector** as S16b-25 to S16b-27, with the points below. The Sun's inspector has the real belts, Saturn's and the other giants' their rings.
+- **S16b-53 Mass lost comes from the seed's generator run** (`massLostOf` in `store/generatedHistory.ts`, the run the History section already keeps), so the save format doesn't change. A save of another generator version leaves the line out.
+- **S16b-54 Belts are drawn first, additively, with no depth test.** Everything else then draws over them, so they hide nothing. They fade out within a fraction of their radius (near a planet they would tint the whole view) and beyond 30 times it. Opacity 0.05 to 0.14 by mass. The band brightens, to twice at most, when seen at a slant.
+- **S16b-55 A belt's name** is decluttered after ships' and before moons' and small bodies', or the main belt's is lost among its asteroids. It sits right of the star at the outer edge, else above, left or below, where there is room.
+- **S16b-56 A companion's far marker is a four-pointed star.** As a dot it looked like another planet.
+- **S16b-57 Faint rings are unlit, and rings are drawn in one pass.** Most giants have faint rings, which cover much of the view up close.
+- **Star types:** "yellow dwarf" is now said only of main-sequence stars. The inspector, the browser's detail and its table take the phase; the G and F filters' tooltips add "and any now subgiants or red giants".
+- **Also changed:** densities under 0.01 g/cm³ show two significant figures (a red giant read "0.00"); debug probes `belts()`, `setCamera()`, `body().world` and `bodySphere().fills`.
+- **Saturn** looks the same beside the commit before, but isn't pixel-identical: 0.2% of the map's pixels differ, along fine ring texture and thin lines. The cause wasn't found; its map and edges are unchanged.
+- **Not done:** planets cast no shadow on rings, as before for Saturn.
+- **Seeds looked at:** 42 (binary), 38 (K companion, rock rings), 24 (red giant), 46 (ice rings), and the real Sun, Jupiter, Saturn, Uranus and both belts. `generated.mjs` checks 42, 24, 46 and the real belts.
+- **Perf** (no GPU here: SwiftShader, which exaggerates the cost of filled pixels). `smoke:perf`, two runs each, alternating with the commit before: frame median 28.5 and 29.5 ms before, 29.9 and 27.8 after; render 6.5 and 6.2 against 6.7 and 6.6; draw calls 410 and 395 against 407 and 408. That scene has no belt or ring in view. Views that do cost more there: the main belt filling the map 17 ms a frame before, 22 to 29 after (one pair of runs on a busier machine gave 46); Jupiter filling it 33 to 52 before, 64 to 105 after, for one more draw call; a generated bright-ringed giant 35 to 44 before, 101 to 117 after, about what Saturn costs (102 to 118 before and after). **Not measured on a laptop's integrated graphics.**
+- **Smoke:** all pass but one timing check in `systems.mjs` (1 000 rows scrolled), which fails on and off here, and did so in both runs of the commit before.

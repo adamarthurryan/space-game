@@ -18,6 +18,12 @@
   will-change: transform;
 }
 
+/* A belt's name (S16b-26): set apart from the bodies', as it can't be picked. */
+.belt {
+  font-style: italic;
+  opacity: 0.8;
+}
+
 /* The names of a merged label (S5b-16): "Earth · Kestrel, Tern +2". The separators sit in the
    gap before each name, outside its measured width. */
 .partFirst::before,

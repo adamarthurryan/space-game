@@ -138,6 +138,13 @@
   min-width: 0;
 }
 
+/* Each belt's name in a star's Belts section (S16b-26). */
+.belt {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: inherit;
+  font-weight: 600;
+}
+
 /* A long value on a line of its own under its label (the Target section's approaches). */
 .list .wideLabel {
   grid-column: 1 / -1;

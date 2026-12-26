@@ -201,9 +201,14 @@ export function formatMass(kg: number): string {
   return formatScientific(kg, 'kg');
 }
 
-/** A mean density, from kg/m³ (S14-27 in planning/sprint-14.md): `5.51 g/cm³`, always two decimals. */
+/**
+ * A mean density, from kg/m³ (S14-27 in planning/sprint-14.md): `5.51 g/cm³`. Two decimals,
+ * and two significant figures under 0.01, so that a red giant's isn't `0.00` (`0.000067 g/cm³`).
+ */
 export function formatDensity(kgPerM3: number): string {
-  return `${fixed(kgPerM3 / 1000, 2)} g/cm³`;
+  const x = kgPerM3 / 1000;
+  const small = x > 0 && shown(x, 2) < 0.01;
+  return `${fixed(x, small ? 1 - Math.floor(Math.log10(x)) : 2)} g/cm³`;
 }
 
 /**

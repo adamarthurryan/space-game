@@ -54,6 +54,18 @@ export function LabelOverlay({ registry, order }: { registry: LabelRegistry; ord
           {getBody(system, id).name}
         </span>
       ))}
+      {(system.belts ?? []).map((b, i) => (
+        <span
+          key={b.id}
+          className={`${styles['label']} ${styles['belt']}`}
+          data-belt={b.id}
+          ref={(el) => {
+            registry.beltSpans[i] = el;
+          }}
+        >
+          {b.name}
+        </span>
+      ))}
       {ships.map((s) => (
         <span
           // A new name ("Kestrel +2", S9-23) is a new span, measured again.

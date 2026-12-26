@@ -10,6 +10,7 @@ import {
   meanOrbitNormal,
   stateFromMeanElements,
 } from '../../../foundation/orbital/propagate';
+import { SUN_RADIUS_KM } from '../../../generation/systems/disk';
 import { GM_SUN } from '../../../generation/systems/physical';
 import {
   bodyDensity,
@@ -20,7 +21,10 @@ import {
   type StarInfo,
 } from '../../../model/system/body';
 
-/** The usual name for each type of star, for the inspector and the system browser. */
+/**
+ * The usual name for each type of star on the main sequence. An evolved one is no dwarf: use
+ * `starTypeText`, which takes the phase.
+ */
 export const STAR_TYPE_NAME: Readonly<Record<StarInfo['type'], string>> = {
   M: 'red dwarf',
   K: 'orange dwarf',
@@ -69,8 +73,8 @@ export interface BodyDetails {
     speed: number;
   };
   soi: { kind: 'radius'; radius: number } | { kind: 'minor' } | { kind: 'root' };
-  /** Stars only (S13-30 in planning/sprint-13.md): `StarInfo`, and the mass in solar masses. */
-  star?: StarInfo & { solarMasses: number };
+  /** Stars only (S13-30 in planning/sprint-13.md): `StarInfo`, and the mass and radius in the Sun's. */
+  star?: StarInfo & { solarMasses: number; solarRadii: number };
 }
 
 const ECLIPTIC_POLE: Vec3 = vec3(0, 0, 1);
@@ -110,7 +114,8 @@ export function bodyDetails(sys: BodySystem, id: BodyId, t: number): BodyDetails
           : { kind: 'minor' },
   };
 
-  if (b.star) details.star = { ...b.star, solarMasses: b.mu / GM_SUN };
+  if (b.star)
+    details.star = { ...b.star, solarMasses: b.mu / GM_SUN, solarRadii: b.radius / SUN_RADIUS_KM };
 
   if (b.orbit && b.parentId !== null) {
     const el = meanElementsAt(b.orbit, t);

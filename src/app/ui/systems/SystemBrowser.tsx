@@ -15,7 +15,7 @@ import {
   type BrowserFilters,
 } from '../../store/systemBrowser';
 import { randomSeed } from '../menu/saveText';
-import { STAR_TYPE_NAME } from '../panels/bodyDetails';
+import { showStarsText } from '../panels/starText';
 import { MATERIAL_SHORT } from '../panels/depositText';
 import styles from './SystemBrowser.module.css';
 import { SystemDetail } from './SystemDetail';
@@ -255,7 +255,7 @@ function Filters({ shown, all }: { shown: number; all: number }) {
           <button
             key={type}
             type="button"
-            title={`Show ${type} stars (${STAR_TYPE_NAME[type]}s)`}
+            title={showStarsText(type)}
             aria-pressed={!f.hiddenStarTypes.includes(type)}
             onClick={() => setFilters({ hiddenStarTypes: toggled(f.hiddenStarTypes, type) })}
           >

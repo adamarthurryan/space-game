@@ -8,12 +8,10 @@ import {
   rawMaterials,
   type RawMaterialId,
 } from '../../../foundation/content/materials';
-import { AU_KM } from '../../../foundation/math/units';
-import { SUN_RADIUS_KM } from '../../../generation/systems/disk';
 import { todayStar } from '../../../generation/systems/lateStar';
-import { EARTH_RADIUS_KM, KG_PER_EARTH_MASS } from '../../../generation/systems/physical';
+import { EARTH_RADIUS_KM } from '../../../generation/systems/physical';
 import { smallBodiesIn, type SystemRow } from '../../../generation/systems/stats';
-import type { BeltClass, StarPhase, SurfaceType } from '../../../model/system/body';
+import type { StarPhase, SurfaceType } from '../../../model/system/body';
 import type {
   BeltFacts,
   MigrationKind,
@@ -22,12 +20,13 @@ import type {
   PlanetFacts,
   RingFacts,
   SmallBodyFacts,
-  StarType,
   SystemSummary,
 } from '../../../generation/systems/types';
 import { giantsIn, type SortKey } from '../../store/systemBrowser';
-import { formatLuminosity, formatScientific } from '../format';
+import { formatLuminosity } from '../format';
+import { beltKindsText, beltMassText, ringsLine, roughCount } from '../panels/beltText';
 import { STAR_TYPE_NAME } from '../panels/bodyDetails';
+import { PHASE_NAME, starRadiusText, starTypeText } from '../panels/starText';
 import { SURFACE_SHORT } from '../panels/worldText';
 
 type PlanetKind = PlanetFacts['kind'];
@@ -68,12 +67,6 @@ export const ORIGIN_NAME: Readonly<Record<MoonOrigin, string>> = {
   disk: 'Formed in a disk',
   capture: 'Captured',
   impact: 'Giant impact',
-};
-
-/** A star past the main sequence (S16b-29). */
-export const PHASE_NAME: Readonly<Record<StarPhase, string>> = {
-  subgiant: 'subgiant',
-  'red-giant': 'red giant',
 };
 
 /** A word for the table's narrow column, after the type. */
@@ -344,22 +337,6 @@ export function earthMassText(mass: MakeUp): string {
   return `${total >= 100 ? total.toFixed(0) : total.toPrecision(3)} M⊕`;
 }
 
-/** Two figures, in words from a million: "5 900", "820 000", "2.8 million", "1.4 billion". */
-export function roughCount(n: number): string {
-  // Rounded first, so that 999 999 is a million.
-  const x = Number(n.toPrecision(2));
-  if (x >= 1e9) return `${Number((x / 1e9).toPrecision(2))} billion`;
-  if (x >= 1e6) return `${Number((x / 1e6).toPrecision(2))} million`;
-  return x.toLocaleString('en-GB');
-}
-
-const BELT_CLASS_NAME: Readonly<Record<BeltClass, string>> = {
-  stony: 'stony',
-  carbonaceous: 'carbon-rich',
-  metal: 'metal',
-  icy: 'icy',
-};
-
 /**
  * What a belt holds beyond its named bodies (S16b-29), a line each: its mass and largest body, how
  * many there are by size, and their kinds by number. Nothing for a belt with no population.
@@ -367,36 +344,18 @@ const BELT_CLASS_NAME: Readonly<Record<BeltClass, string>> = {
 export function beltLines(b: BeltFacts, distance: (km: number) => string): string[] {
   const p = b.population;
   if (!p) return [];
-  const mass = p.mass / KG_PER_EARTH_MASS;
-  const massText =
-    mass >= 1e-3 ? `${Number(mass.toPrecision(2))} M⊕` : formatScientific(mass, 'M⊕', 1);
-  const kinds = (Object.entries(p.composition) as [BeltClass, number][])
-    .filter(([, share]) => share >= 0.005)
-    .sort(([, x], [, y]) => y - x)
-    .map(([kind, share]) => `${(100 * share).toFixed(0)}% ${BELT_CLASS_NAME[kind]}`);
   const { over1km, over100km } = p.counts;
   return [
-    `${massText} · largest radius ${distance(p.largestRadius)}`,
+    `${beltMassText(p.mass)} · largest radius ${distance(p.largestRadius)}`,
     `> 1 km radius: ${roughCount(over1km)} · > 100 km: ${roughCount(over100km)}`,
-    kinds.join(', '),
+    beltKindsText(p.composition),
   ];
 }
 
 /** "Bright ice rings, 1.3 to 2.4 planet radii" (S16b-29). */
 export function ringsText(r: RingFacts, planet: Pick<PlanetFacts, 'radius'>): string {
-  const radii = (km: number) => (km / (planet.radius * EARTH_RADIUS_KM)).toFixed(1);
-  const kind = r.kind === 'bright' ? 'Bright' : 'Faint';
-  return `${kind} ${r.composition} rings, ${radii(r.inner)} to ${radii(r.outer)} planet radii`;
+  return ringsLine(r, planet.radius * EARTH_RADIUS_KM);
 }
-
-const starTypeText = (type: StarType, phase?: StarPhase) =>
-  `${type} (${phase ? PHASE_NAME[phase] : STAR_TYPE_NAME[type]})`;
-
-/** Solar radii, and AU too once it is a fair part of a planet's orbit. */
-const starRadiusText = (suns: number) => {
-  const au = (suns * SUN_RADIUS_KM) / AU_KM;
-  return `${suns >= 100 ? suns.toFixed(0) : suns.toPrecision(3)} R☉${au >= 0.05 ? ` (${auText(au)})` : ''}`;
-};
 
 /** The companion's rows (S16b-29), or null without one. */
 export function companionRows({ star }: SystemSummary): [string, string][] | null {

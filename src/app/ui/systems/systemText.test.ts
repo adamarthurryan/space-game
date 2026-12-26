@@ -32,10 +32,10 @@ import {
   moonLetter,
   moonOrbitText,
   ringsText,
-  roughCount,
   smallBodyCounts,
   starRows,
 } from './systemText';
+import { roughCount } from '../panels/beltText';
 
 const { summary } = generateSystem({ seed: 'seed-1', epochJd: J2000_JD });
 const none = { iron: 0, rock: 0, water: 0, ices: 0, gas: 0 };

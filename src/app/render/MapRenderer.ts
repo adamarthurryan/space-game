@@ -20,6 +20,7 @@ import { clockFrozen, noteDrop, registerDebug } from './debugHandle';
 import { mapPerf } from './perfStats';
 import { attachCameraInput } from './input/cameraInput';
 import { attachPointerInput } from './input/pointerInput';
+import { BeltLayer } from './layers/BeltLayer';
 import { BodyLayer } from './layers/BodyLayer';
 import { BodyTextures, browserLoader } from './bodyTextures';
 import { EncounterGhostLayer } from './layers/EncounterGhostLayer';
@@ -114,7 +115,9 @@ export class MapRenderer {
     const bodies = new BodyLayer(this.scene, frame, world.system, this.textures);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
+    const belts = new BeltLayer(this.scene, world.system);
     const named: [string, MapLayer][] = [
+      ['belts', belts],
       ['bodies', bodies],
       ['orbits', new OrbitLayer(this.scene, frame, world.system)],
       ['soi', soi],
@@ -155,6 +158,7 @@ export class MapRenderer {
     registerDebug('controller', this.cameraStage.controller);
     registerDebug('trajectories', trajectories);
     registerDebug('soi', soi);
+    registerDebug('belts', belts);
     registerDebug('draft', draft);
     registerDebug('approachLayer', approaches);
     registerDebug('bodies', bodies);

@@ -34,6 +34,7 @@ import { lambert } from '../../foundation/orbital/lambert';
 import type { Vec3 } from '../../foundation/math/vec3';
 import { controllerPose, type CameraController } from './camera/controller';
 import type { DraftLayer } from './layers/DraftLayer';
+import type { BeltLayer } from './layers/BeltLayer';
 import type { SoiLayer } from './layers/SoiLayer';
 import type { TrajectoryLayer } from './layers/TrajectoryLayer';
 import { resolveFrameBody, type MapFrame } from './mapFrame';
@@ -53,6 +54,8 @@ interface DebugSources {
   gizmo?: () => unknown;
   /** The SOI spheres layer (S6-27). */
   soi?: SoiLayer;
+  /** The belts' bands (S16b-26). */
+  belts?: BeltLayer;
   /** The draft path layer (S7-23). */
   draft?: DraftLayer;
   /** The body spheres and their textures (S8b-3 to S8b-5). */
@@ -95,6 +98,10 @@ function createProbes() {
     bodySphere(id: string) {
       return sources.bodies?.debug(id) ?? null;
     },
+    /** Each belt's band and name on screen: whether drawn, its opacity, its label (S16b-26). */
+    belts() {
+      return sources.belts?.debug(frame()) ?? [];
+    },
     /** Every body texture URL and its state: pending, loaded or failed (S8b-3). */
     bodyTextures() {
       return sources.textures?.states() ?? {};
@@ -117,6 +124,18 @@ function createProbes() {
         animating: c.refocus !== null || c.snap !== null,
       };
     },
+    /** Jumps the camera to a pose about the focus: yaw and pitch, rad, and distance, km. */
+    setCamera(pose: { yaw?: number; pitch?: number; distance?: number }) {
+      const c = sources.controller;
+      if (!c) throw new Error('no camera yet');
+      c.refocus = null;
+      c.snap = null;
+      if (pose.yaw !== undefined) c.yaw = c.target.yaw = pose.yaw;
+      if (pose.pitch !== undefined) c.pitch = c.target.pitch = pose.pitch;
+      if (pose.distance !== undefined) {
+        c.logDistance = c.target.logDistance = Math.log10(pose.distance);
+      }
+    },
     /** A body's projection: CSS px from the canvas's top left, disc radius px, depth km. */
     body(id: string) {
       const f = frame();
@@ -130,6 +149,8 @@ function createProbes() {
         marker: f.markerShown[i] === 1,
         sphere: f.sphereShown[i] === 1,
         merged: f.merged[i] === 1,
+        /** World position, km. */
+        world: [f.world[3 * i]!, f.world[3 * i + 1]!, f.world[3 * i + 2]!],
       };
     },
     /** The labels placed this frame. */

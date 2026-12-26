@@ -13,8 +13,8 @@ import {
   MATERIAL_GROUPS,
   MATERIALS_COLUMN,
   MIGRATION_NAME,
-  PHASE_NAME,
 } from './systemText';
+import { PHASE_NAME } from '../panels/starText';
 
 /** px: the header's height, stuck over the rows. */
 const HEADER_HEIGHT = 40;

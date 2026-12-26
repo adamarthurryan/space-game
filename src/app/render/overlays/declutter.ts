@@ -20,6 +20,8 @@ export interface LabelCandidate {
   priority: number;
   /** Behind the camera, occluded, or merged into its parent. */
   hidden: boolean;
+  /** A belt's name (S16b-26): its index in `system.belts`; `ref` is its star. Never picked. */
+  belt?: number;
 }
 
 /**
@@ -39,6 +41,8 @@ const TIER = {
   comet: 0,
 };
 const TIER_SCALE = 1e7;
+/** A belt's name comes after the ships' and before the moons' and small bodies' (S16b-26). */
+export const BELT_PRIORITY = 1.5 * TIER_SCALE;
 /** Priorities at or above this are always placed. */
 export const FORCED = TIER.selected * TIER_SCALE;
 
@@ -95,7 +99,7 @@ export function declutter(cands: readonly LabelCandidate[], viewport: Rect): Pla
     const rect = labelRect(c);
     if (!overlaps(rect, viewport)) continue;
     if (c.priority < FORCED && placed.some((p) => overlaps(p.rect, rect))) continue;
-    placed.push({ ref: c.ref, rect });
+    placed.push(c.belt === undefined ? { ref: c.ref, rect } : { ref: c.ref, rect, belt: c.belt });
   }
   return placed;
 }

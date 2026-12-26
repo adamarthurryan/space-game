@@ -1,6 +1,16 @@
 import { ASTEROIDS } from '../../../generation/scenarios/data/asteroids';
-import { getBody, type BodyClass, type BodyId, type BodySystem } from '../../../model/system/body';
-import { useGeneratedHistory, type GeneratedHistory } from '../../store/generatedHistory';
+import {
+  getBody,
+  type BodyClass,
+  type BodyId,
+  type BodySystem,
+  type StarInfo,
+} from '../../../model/system/body';
+import {
+  massLostOf,
+  useGeneratedHistory,
+  type GeneratedHistory,
+} from '../../store/generatedHistory';
 import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
@@ -14,13 +24,15 @@ import {
   formatScientific,
 } from '../format';
 import { useFormat } from '../useFormat';
-import { bodyDetails, STAR_TYPE_NAME } from './bodyDetails';
+import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
+import { beltRows, ringRows } from './beltText';
 import { DepositList } from './DepositList';
 import { DockWithButton, TargetButton } from './TargetSection';
 import { Section } from '../layout/Section';
 import { GENERATOR_CHANGED, HistoryList } from './HistoryList';
 import { Rows } from './Rows';
+import { massLostText, PHASE_NAME, starRadiusText, starTypeText } from './starText';
 import { useInspectorTime } from './useInspectorTime';
 import { worldRows } from './worldText';
 
@@ -46,6 +58,7 @@ const CLASS_NAME: Record<BodyClass, string> = {
 export function BodyInspector() {
   const selected = useView((s) => s.selected);
   const system = useWorld((s) => s.world.system);
+  const params = useWorld((s) => s.scenario.params);
   const now = useSimTime();
   // The orbit is shown at the preview time while previewing (S7-9).
   const { t, previewing } = useInspectorTime(now);
@@ -71,6 +84,7 @@ export function BodyInspector() {
   ];
   if (p.siderealDay !== undefined) physical.push(['Sidereal day', formatDuration(p.siderealDay)]);
   if (p.axialTilt !== undefined) physical.push(['Axial tilt', formatAngle(p.axialTilt)]);
+  if (body.rings) physical.push(...ringRows(body.rings, body.radius));
 
   let orbit: [string, string][] | null = null;
   if (d.orbit) {
@@ -105,12 +119,20 @@ export function BodyInspector() {
   // A star's own facts (S13-30 in planning/sprint-13.md); its history is under History (S15-37).
   const star: [string, string][] | null = d.star
     ? [
-        ['Spectral type', `${d.star.type} (${STAR_TYPE_NAME[d.star.type]})`],
+        ['Spectral type', starTypeText(d.star.type, d.star.phase)],
         ['Luminosity', `${formatLuminosity(d.star.luminosity)} L☉`],
         ['Temperature', `${Math.round(d.star.temperature).toLocaleString('en-GB')} K`],
         ['Mass', `${d.star.solarMasses.toFixed(3)} M☉`],
       ]
     : null;
+  // An evolved star's size and what it has shed (S16b-25). The body holds only today's mass, so the
+  // loss is worked out from the seed, and left out for another generator's save (S16b-53).
+  if (star && d.star?.phase) {
+    star.push(['Radius', starRadiusText(d.star.solarRadii)]);
+    const lost = body.id === system.rootId ? massLostOf(params) : null;
+    if (lost !== null) star.push(['Mass lost', massLostText(lost)]);
+  }
+  const belts = (system.belts ?? []).filter((b) => b.parentId === body.id);
 
   const soi =
     d.soi.kind === 'radius'
@@ -123,7 +145,7 @@ export function BodyInspector() {
     <section aria-label={`${body.name} details`}>
       <h3 className={styles['name']}>{body.name}</h3>
       <p className={styles['subtitle']}>
-        {body.star ? `${body.star.type}-type star` : CLASS_NAME[body.class]}
+        {body.star ? starSubtitle(body.star) : CLASS_NAME[body.class]}
         {body.major ? '' : ' · minor'}
       </p>
       <div className={styles['header']}>
@@ -146,6 +168,16 @@ export function BodyInspector() {
       <Section id="body.physical" title="Physical" defaultOpen>
         <Rows rows={physical} />
       </Section>
+      {belts.length > 0 && (
+        <Section id="body.belts" title="Belts" defaultOpen>
+          {belts.map((b) => (
+            <div key={b.id}>
+              <h5 className={styles['belt']}>{b.name}</h5>
+              <Rows rows={beltRows(b, f.distance)} label={b.name} />
+            </div>
+          ))}
+        </Section>
+      )}
       {body.world && (
         <Section id="body.world" title="World" defaultOpen>
           <Rows rows={worldRows(body.world)} label="World" />
@@ -188,6 +220,10 @@ export function BodyInspector() {
     </section>
   );
 }
+
+/** "G-type star", or "G-type star · red giant" (S16b-25). */
+const starSubtitle = ({ type, phase }: StarInfo) =>
+  `${type}-type star${phase ? ` · ${PHASE_NAME[phase]}` : ''}`;
 
 /** A generated body's history (S15-37), or why it can't be shown (S15-5). */
 function BodyHistory({

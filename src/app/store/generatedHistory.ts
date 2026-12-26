@@ -23,8 +23,8 @@ export type GeneratedHistory =
 
 const NONE: GeneratedHistory = Object.freeze({ status: 'none' });
 
-/** The one system's history kept: the last game's, by its seed and epoch. */
-let kept: { key: string; history: GeneratedHistory } | null = null;
+/** The one system's history kept, and its star's lost mass: the last game's, by seed and epoch. */
+let kept: { key: string; history: GeneratedHistory; massLost: number | null } | null = null;
 
 /**
  * The history of the system `params` makes. The generator runs only for a generated scenario of
@@ -38,10 +38,24 @@ export function historyOf(params: ScenarioParams): GeneratedHistory {
   }
   const key = `${params.seed}\n${params.epochJd}`;
   if (kept?.key !== key) {
-    const { history } = generateSystem({ seed: params.seed, epochJd: params.epochJd });
-    kept = { key, history: { status: 'ready', history } };
+    const { history, summary } = generateSystem({ seed: params.seed, epochJd: params.epochJd });
+    const { mass, late } = summary.star;
+    kept = {
+      key,
+      history: { status: 'ready', history },
+      massLost: late ? mass - late.mass : null,
+    };
   }
   return kept.history;
+}
+
+/**
+ * Solar masses the main star has shed since it left the main sequence (S16b-53 in
+ * planning/sprint-16b.md), for everyone. A save keeps only today's mass, so it comes from the same
+ * run of the generator as the history; null for a star that hasn't, and where none can be run.
+ */
+export function massLostOf(params: ScenarioParams): number | null {
+  return historyOf(params).status === 'ready' ? (kept?.massLost ?? null) : null;
 }
 
 /** Forgets the kept history (tests). */

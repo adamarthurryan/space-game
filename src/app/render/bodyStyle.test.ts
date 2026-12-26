@@ -4,6 +4,7 @@ import { ASTEROIDS } from '../../generation/scenarios/data/asteroids';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
 import { bodyDensity, getBody, type Body, type WorldFacts } from '../../model/system/body';
+import { binarySystem } from '../../model/system/testSystem';
 import {
   ATMO_MAX_FRACTION,
   ATMO_MIN_FRACTION,
@@ -114,6 +115,7 @@ describe('bodyStyle', () => {
   it('gives minor bodies the smaller marker', () => {
     expect(bodyStyle(getBody(sys, 'phobos')).markerPx).toBe(4);
     expect(bodyStyle(getBody(sys, 'earth')).markerPx).toBe(6);
+    expect(bodyStyle(getBody(binarySystem(), 'companion')).markerPx).toBe(MARKER_PX.companion);
   });
 });
 

@@ -119,6 +119,8 @@ describe('formatAngle and formatMass', () => {
   it('formats a density in g/cm³ with two decimals (S14-27)', () => {
     expect(formatDensity(5513.4)).toBe('5.51 g/cm³');
     expect(formatDensity(760)).toBe('0.76 g/cm³');
+    // A red giant's.
+    expect(formatDensity(0.0668)).toBe('0.000067 g/cm³');
   });
 
   it('formats a surface gravity, never as zero', () => {

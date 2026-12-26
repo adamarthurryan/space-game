@@ -57,6 +57,8 @@ export interface PlacedLabel {
   parts?: FocusRef[];
   /** On a merged label's "+N" part: every ship of the label, for the chooser (S12-14). */
   ships?: ShipId[];
+  /** A belt's name (S16b-26), by its index: kept apart, in `beltLabels`, as it isn't picked. */
+  belt?: number;
 }
 
 export interface MapFrame {
@@ -110,6 +112,10 @@ export interface MapFrame {
   bodyHidden: Uint8Array;
   /** Ships hidden by the Filters panel: not drawn at all (S6-28). */
   shipHidden: ReadonlySet<ShipId>;
+  /** Each belt's band strength this frame, 0 to 1, in `system.belts` order (layers stage). */
+  beltShown: Float32Array;
+  /** Where the belts' names were placed (labels stage); other texts keep clear of them. */
+  beltLabels: Rect[];
 }
 
 /** A node glyph on screen. */
@@ -201,6 +207,8 @@ export function createMapFrame(system: BodySystem): MapFrame {
     approaches: [],
     bodyHidden: new Uint8Array(n),
     shipHidden: new Set(),
+    beltShown: new Float32Array(system.belts?.length ?? 0),
+    beltLabels: [],
   };
 }
 
