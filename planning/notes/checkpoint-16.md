@@ -19,48 +19,72 @@
 Picked to cover the spread. "Rich" lists the graded materials with a rich deposit somewhere in the system. Giants are gas + ice; small bodies are asteroids and dwarf planets + comets.
 
 | Seed | Star | Type | Planets | Giants | Moons | Small bodies | Rich | Rich in | Life | Migration | Why picked | Verdict |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| seed-60 | Zunake | K | 11 | 0+1 | 10 | 36+4 | 6 | iron-nickel, sulfide, rare earths, platinum, phosphate, ammonia | | none | the richest | |
-| seed-5 | Stakul | F | 5 | 3+1 | 21 | 2+10 | 0 | | | none | poorest, with giants | |
-| seed-8 | Cirindei | M | 7 | 0+0 | 0 | 36+7 | 0 | | | chain | poorest, no giants | |
-| seed-19 | Hekati | M | 11 | 0+0 | 0 | 37+12 | 3 | iron-nickel, light metals, platinum | | none | M, rich | |
-| seed-3 | Motiala | M | 7 | 0+0 | 0 | 3+8 | 1 | light metals | | none | M, poor | |
-| seed-7 | Sasu | K | 10 | 0+0 | 0 | 26+5 | 3 | sulfide, rare earths, phosphate | life | none | K, rich | |
-| seed-6 | Mialu | K | 3 | 1+0 | 1 | 3+8 | 1 | ammonia | | hot giant | K, poor | |
-| seed-1 | Kiliakas | G | 9 | 2+2 | 30 | 28+5 | 3 | iron-nickel, sulfide, platinum | | none | G, rich | |
-| seed-15 | Lurrodis | G | 8 | 0+2 | 13 | 34+4 | 1 | sulfide | | none | G, poor | |
-| seed-106 | Bello | F | 10 | 1+2 | 21 | 42+7 | 5 | iron-nickel, sulfide, rare earths, phosphate, ammonia | life | none | F, rich | |
-| seed-22 | Thilalli | F | 9 | 0+0 | 0 | 5+5 | 0 | | | chain | F, poor | |
-| seed-12 | Giandin | G | 8 | 1+1 | 12 | 22+3 | 4 | iron-nickel, sulfide, platinum, phosphate | life | none | life, with a giant | |
-| seed-77 | Lenendal | K | 7 | 1+1 | 11 | 3+11 | 4 | sulfide, rare earths, phosphate, ammonia | past life | none | a dead world with a living past | |
-| seed-30 | Shaveille | F | 8 | 1+0 | 7 | 5+8 | 2 | phosphate, ammonia | life | grand tack | life under ice | |
-| seed-58 | Peimuvia | K | 3 | 2+0 | 6 | 24+6 | 1 | sulfide | | hot giant | hot giant | |
-| seed-25 | Toben | G | 5 | 1+1 | 17 | 33+4 | 1 | sulfide | | grand tack | grand tack | |
-| seed-35 | Gilomel | F | 8 | 0+0 | 2 | 33+6 | 2 | iron-nickel, platinum | | chain | compact chain | |
-| seed-23 | Shiave | F | 11 | 2+3 | 31 | 38+6 | 2 | iron-nickel, platinum | | none | most moons | |
-| seed-9 | Abiar | K | 7 | 5+0 | 23 | 5+8 | 1 | ammonia | | none | few small bodies | |
-| seed-10 | Vukaka | K | 12 | 1+1 | 14 | 38+11 | 4 | iron-nickel, light metals, sulfide, platinum | | none | light metals and platinum | |
-| seed-18 | Lollale | K | 11 | 0+0 | 2 | 34+5 | 3 | sulfide, uranium, ammonia | | none | rich uranium | |
+|------|------|------|------|------|------|------|------|------|------|------|------|------|
+| seed-60 | Zunake | K | 11 | 0+1 | 10 | 36+4 | 6 | iron-nickel, sulfide, rare earths, platinum, phosphate, ammonia |  | none | the richest |  |
+| seed-5 | Stakul | F | 5 | 3+1 | 21 | 2+10 | 0 |  |  | none | poorest, with giants |  |
+| seed-8 | Cirindei | M | 7 | 0+0 | 0 | 36+7 | 0 |  |  | chain | poorest, no giants |  |
+| seed-19 | Hekati | M | 11 | 0+0 | 0 | 37+12 | 3 | iron-nickel, light metals, platinum |  | none | M, rich |  |
+| seed-3 | Motiala | M | 7 | 0+0 | 0 | 3+8 | 1 | light metals |  | none | M, poor |  |
+| seed-7 | Sasu | K | 10 | 0+0 | 0 | 26+5 | 3 | sulfide, rare earths, phosphate | life | none | K, rich |  |
+| seed-6 | Mialu | K | 3 | 1+0 | 1 | 3+8 | 1 | ammonia |  | hot giant | K, poor |  |
+| seed-1 | Kiliakas | G | 9 | 2+2 | 30 | 28+5 | 3 | iron-nickel, sulfide, platinum |  | none | G, rich |  |
+| seed-15 | Lurrodis | G | 8 | 0+2 | 13 | 34+4 | 1 | sulfide |  | none | G, poor |  |
+| seed-106 | Bello | F | 10 | 1+2 | 21 | 42+7 | 5 | iron-nickel, sulfide, rare earths, phosphate, ammonia | life | none | F, rich |  |
+| seed-22 | Thilalli | F | 9 | 0+0 | 0 | 5+5 | 0 |  |  | chain | F, poor |  |
+| seed-12 | Giandin | G | 8 | 1+1 | 12 | 22+3 | 4 | iron-nickel, sulfide, platinum, phosphate | life | none | life, with a giant |  |
+| seed-77 | Lenendal | K | 7 | 1+1 | 11 | 3+11 | 4 | sulfide, rare earths, phosphate, ammonia | past life | none | a dead world with a living past |  |
+| seed-30 | Shaveille | F | 8 | 1+0 | 7 | 5+8 | 2 | phosphate, ammonia | life | grand tack | life under ice |  |
+| seed-58 | Peimuvia | K | 3 | 2+0 | 6 | 24+6 | 1 | sulfide |  | hot giant | hot giant |  |
+| seed-25 | Toben | G | 5 | 1+1 | 17 | 33+4 | 1 | sulfide |  | grand tack | grand tack |  |
+| seed-35 | Gilomel | F | 8 | 0+0 | 2 | 33+6 | 2 | iron-nickel, platinum |  | chain | compact chain |  |
+| seed-23 | Shiave | F | 11 | 2+3 | 31 | 38+6 | 2 | iron-nickel, platinum |  | none | most moons |  |
+| seed-9 | Abiar | K | 7 | 5+0 | 23 | 5+8 | 1 | ammonia |  | none | few small bodies |  |
+| seed-10 | Vukaka | K | 12 | 1+1 | 14 | 38+11 | 4 | iron-nickel, light metals, sulfide, platinum |  | none | light metals and platinum |  |
+| seed-18 | Lollale | K | 11 | 0+0 | 2 | 34+5 | 3 | sulfide, uranium, ammonia |  | none | rich uranium |  |
 
 No Hycean world turned up in these 300 seeds.
 
 ## A first reading, from the numbers (to check against the browser)
 
-1. **A fifth of systems hold nothing rich.** They are mostly compact chains round M and F stars with no giants, and giant-heavy systems with few asteroids. Whether that is a hard system or a dull one is the main question for the verdicts.
-2. **Life makes a system rich.** Through rich phosphate (and rich uranium, when there is any), living worlds are the best prizes, as the deposit rules intended. But with life in about one system in eight, most systems' phosphate is lean, and phosphate has no fallback (decision 613).
-3. **Rich uranium is almost never there** (2%). The deposit rules wanted it to be "a real find"; at this rate it is mostly absent. It needs long-lasting oxidising water, which mostly comes with oxygen-making life.
-4. **Light metals and platinum are each missing in about two thirds of systems.** Platinum now comes with metal asteroids (step 7), so it follows the belts. Light metals need a small or medium body that had a full magma ocean.
-5. **The bulk materials are everywhere,** so the Materials column tells systems apart only by the graded ones.
-6. **What the generator can't make yet:** a Titan-like moon never gets thick nitrogen air (stage 6 makes air only from melted or volcanic rock), so `nitrogen-air` never fires on a generated moon; and a Mars-like planet that keeps more than about 100 m of water hides its rock under ice from the rock rules.
+1.  **A fifth of systems hold nothing rich.** They are mostly compact chains round M and F stars with no giants, and giant-heavy systems with few asteroids. Whether that is a hard system or a dull one is the main question for the verdicts.
+2.  **Life makes a system rich.** Through rich phosphate (and rich uranium, when there is any), living worlds are the best prizes, as the deposit rules intended. But with life in about one system in eight, most systems' phosphate is lean, and phosphate has no fallback (decision 613).
+3.  **Rich uranium is almost never there** (2%). The deposit rules wanted it to be "a real find"; at this rate it is mostly absent. It needs long-lasting oxidising water, which mostly comes with oxygen-making life.
+4.  **Light metals and platinum are each missing in about two thirds of systems.** Platinum now comes with metal asteroids (step 7), so it follows the belts. Light metals need a small or medium body that had a full magma ocean.
+5.  **The bulk materials are everywhere,** so the Materials column tells systems apart only by the graded ones.
+6.  **What the generator can't make yet:** a Titan-like moon never gets thick nitrogen air (stage 6 makes air only from melted or volcanic rock), so `nitrogen-air` never fires on a generated moon; and a Mars-like planet that keeps more than about 100 m of water hides its rock under ice from the rock rules.
 
 ## Verdicts
 
-_To be filled in together: for each system in the sample, what would draw a player there, what is missing, and whether it looks dull, unfair or interesting._
+I am not able to make a meaningful determination of play difficulty at this point. Some general comments:
+
+- seed-8 — Cirindei - inconsistent as you already flagged, due to hot icy planets
+
+- seed-6 — Mialu - looks challenging - I suppose asteroid mining will supply some metals.
+
+- seed-1 — Kiliakas - the gas and ice giant disk moons seem all pretty same-y, vs the variety we see in the disk moons of giant planets in the Solar System. Is this a matter of granularity of description? Ie. at the granularity tracked in this generator, would the disk moons of our solar system all look the same? Or is it that the generator needs more inputs - eg. a tidal heating factor for moons in a jovian-type system.
+
+It's okay that ammonia is abundant.
+
+#### Diversity and Variety in Planets
+
+A general question related to the comment about Kiliakas. The systems show a lot of diversity in terms of the structure and composition of the system as a whole, but the planets themselves are somewhat lacking in diversity and individuality. In our solar system, we see tremendous variation and we could even say individual personalities among the planets and moons. (Of course it's difficult to imagine what variety might exist extra-solar - historically earth scientists tended to assume that the other solar system moons were all the same, until space exploration revealed their variety.)
+
+Would more granular modeling of individual bodies create more interesting diversity? Perhaps planetary bodies need more random inputs? What kinds of processes could produce variety that haven't yet been considered? Would a shorter time-step allow more divergent evolution?
+
+We could consider a second level of generator refinement. The existing level models the system: collapse from disk, evolution of orbits, bombardment, changing solar flux, etc. The second level could model planetary geology, climate, atmosphere and biology more closely - in essence refining the system with more granularity.
+
+#### More Life?
+
+One way to inject greater diversity would be to increase the probability of life - both existing and extinct. Then we could imagine a broad variety of different ecologically-mediated variations in atmosphere, surface geology, climate, etc. What are the factors currently determining whether life emerges? Is it weighted directly by a random factor, or is it just a mater of whether a suitable environment emerges?
+
+#### Rings, Belts and Clouds
+
+I think rings (eg. Saturn), belts (eg. asteroid, Kuiper) and maybe clouds (Oort) should be modeled more explicitly. But i'm not sure what that involves yet.
 
 ## Patterns
 
-_After the verdicts._
+*After the verdicts.*
 
 ## Proposed changes
 
-_After the verdicts: each marked as a change to the rules (in sprint 16 or a new sprint), to 16b or 16c, or to sprints 17 to 23._
+*After the verdicts: each marked as a change to the rules (in sprint 16 or a new sprint), to 16b or 16c, or to sprints 17 to 23.*
