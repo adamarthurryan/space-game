@@ -116,7 +116,7 @@ The sandbox and the real solar system stay as they are, for testing.
   - On the map and in the browser: a second star, as a landmark and a second light. In the arrival (sprint 18), a direction and a pull to allow for.
 - **Red giants, as a rare variety.** G and F stars old enough to have left the main sequence (S13-12 caps their age at 90% of their life today), as subgiants or on the red giant branch: perhaps 5 to 10% of G and F systems, to tune.
   - Stage 1 gains a simple evolutionary track; stage 6's brightening gains its late climb, with the star's loss of mass widening the planets' orbits.
-  - Planets inside the swollen star, or close to it, are swallowed or dragged in by tides (a new history event). Inner survivors are roasted bare. The warm zone moves out to 5 to 30 AU, so icy moons of giants thaw and comets lose their ice: a late second chance for seas and life.
+  - Planets inside the swollen star, or close to it, are swallowed or dragged in by tides (a new history event). Inner survivors are roasted bare. The warm zone moves out to 5 to 30 AU, so comets and airless icy moons lose their ice, and water under a hydrogen envelope can melt. Icy moons that thaw into seas moved to 16c, which has the missing process (air from ices).
   - A star of up to ~100 solar radii needs care in validation (minimum distances in star radii), in the map's look and in sprint 21's solar power.
 - Both show in the browser, its filters and `npm run systems`.
 
@@ -131,7 +131,7 @@ The sandbox and the real solar system stay as they are, for testing.
 - **First, research and discussion, together with you.** A study note (`planning/notes/body-diversity.md`) of the processes and outcomes that make bodies differ, with sources, and what each would mean for play. Then we choose which to build. The sprint's detailed plan is written after that phase, not before.
 - **Candidates raised at the checkpoint, to research:**
   - Orbital resonances among a giant's moons, whose forced eccentricities drive tidal heating (Io, Europa, Enceladus). Today every moon is heated as if it had Io's forcing, so only the innermost warms.
-  - Air made from ices, as Titan's nitrogen came from ammonia; today stage 6 makes air only from melted or volcanic rock, so no generated moon gets thick nitrogen air.
+  - Air made from ices, as Titan's nitrogen came from ammonia; today stage 6 makes air only from melted or volcanic rock, so no generated moon gets thick nitrogen air. The same process would let an icy moon near a red giant build a steam atmosphere and thaw into seas, moved here from 16b; today its ice is simply lost.
   - How far a body separated into layers (Ganymede against Callisto), surface age and resurfacing, and coatings from outside (Iapetus).
   - Branching events with large effects: giant impacts that strip or melt a planet (Mercury, the Moon, Mars's two hemispheres), a magnetic field dying and the air going with it, a chaotic axial tilt, snowball episodes, the end of plate tectonics.
   - More state per body, and a richer present-day description than nine surface types.
