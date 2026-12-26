@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { RULES } from './evolution/rules';
 import { tidalHeatOf, type BodyStateValues } from './evolution/state';
-import { evolveMade, rockyWater, type Made } from './evolution/testBodies';
+import { EARTH, evolveMade, MARS, MOON, rockyWater, type Made } from './evolution/testBodies';
 import { presentDay } from './evolution/presentDay';
 import type { HistoryEntry } from './types';
 import type { WorldFacts } from '../../model/system/body';
@@ -49,10 +49,6 @@ const MERCURY: Made = {
   water: rockyWater(0.001, 0.0553),
 };
 const VENUS: Made = { mass: 0.815, radius: 0.949, a: 0.723, water: rockyWater(1, 0.815) };
-const EARTH: Made = { mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) };
-/** Mars with water for a global layer of about 500 m at its surface early on. */
-const MARS: Made = { mass: 0.107, radius: 0.532, a: 1.524, water: rockyWater(0.05, 0.107) };
-const MOON: Made = { mass: 0.0123, radius: 0.273, a: 1, iron: 0.08, role: 'moon' };
 /** A Galilean moon of a Jupiter: formed a few million years in, as a giant's disk moons now do. */
 const galilean = (radiusKm: number, distanceKm: number, mass: number, water: number): Made => ({
   mass,

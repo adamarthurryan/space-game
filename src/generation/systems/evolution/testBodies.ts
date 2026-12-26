@@ -47,6 +47,8 @@ export interface Made {
   impacts?: Impact[];
   /** Years after collapse (5 Myr by default). */
   formedTime?: number;
+  /** AU from the star where it formed (`a` by default): a captured moon's differs. */
+  formedAt?: number;
 }
 
 /** A hand-made body: what doesn't change, as `stateBodies` would make it. */
@@ -61,6 +63,7 @@ export function fixedOf({
   tidalHeat = 0,
   impacts = [],
   formedTime = 5e6,
+  formedAt = a,
 }: Made): BodyFixed {
   const solids = mass * (1 - envelope);
   const icy = water >= 0.01;
@@ -82,7 +85,7 @@ export function fixedOf({
     icy,
     a,
     formedTime,
-    formedAt: a,
+    formedAt,
     tidalHeat,
     tilt: 0,
     locked: false,
@@ -94,6 +97,16 @@ export function fixedOf({
 /** Water as a share of solids for `oceans` at the surface of a rocky body (30% surfaces). */
 export const rockyWater = (oceans: number, mass: number): number =>
   (oceans * EARTH_OCEAN) / 0.3 / mass;
+
+/** Bodies of the solar system shared by the analogues and the deposit analogues. */
+export const EARTH: Made = { mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) };
+/**
+ * Mars with water for a global layer of about 50 m at its surface. Stage 6 keeps frozen water, so
+ * this is also today's ice (Mars's caps and buried ice hold some 20 to 35 m); with 500 m, its ice
+ * would cover the surface and hide its rock from the deposit rules (sprint 16, step 6).
+ */
+export const MARS: Made = { mass: 0.107, radius: 0.532, a: 1.524, water: rockyWater(0.005, 0.107) };
+export const MOON: Made = { mass: 0.0123, radius: 0.273, a: 1, iron: 0.08, role: 'moon' };
 
 /** Evolves a hand-made body round `star` (the processes, and `rules`: none by default). */
 export function evolveMade(

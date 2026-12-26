@@ -30,6 +30,14 @@ export const METHANE_SHARE = 0.1;
 export const NITROGEN_SHARE = 0.1;
 /** Carbon ices (methane, carbon dioxide) scale as (C/O)^CO_SHIFT, taken from the water. */
 export const CO_SHIFT = 2;
+/**
+ * Water is at least this share of any body's ice: the other ices are scaled down to leave it. In
+ * comets it is most of the ice (67P's and Halley's about 80%); without a floor a body whose own C/O
+ * scattered high (about 2 times the Sun's, 3σ) had carbon ices filling all of it and no water ice
+ * (step 6 of sprint 16: Triton and Pluto lost their water ice in 1 run of 200). Low enough that a
+ * system at the C/O limit, with no scatter, is untouched (its other ices are about 0.68).
+ */
+export const MIN_WATER_ICE = 0.25;
 
 export type IceShares = Chemistry['ices'];
 
@@ -61,9 +69,10 @@ export function iceMix(iceLines: IceLines, formedAt: number, carbonToOxygen: num
   const methane = METHANE_SHARE * shift * presence(iceLines.methane, formedAt, nextLine);
   const nitrogen = NITROGEN_SHARE * (ammonia + methane);
   const others = carbonDioxide + ammonia + methane + nitrogen;
-  // With every constant at its value and C/O within its limits the others stay well under 1;
-  // scale them down if a body's scatter ever pushes them past it.
-  const scale = others > 1 ? 1 / others : 1;
+  // With every constant at its value and C/O within its limits the others stay under 0.7; scale
+  // them down if a body's scatter pushes them past `1 − MIN_WATER_ICE`.
+  const room = 1 - MIN_WATER_ICE;
+  const scale = others > room ? room / others : 1;
   return {
     water: 1 - others * scale,
     carbonDioxide: carbonDioxide * scale,

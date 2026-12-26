@@ -30,10 +30,16 @@ export const TITANIUM_LAVA_ODDS = 0.4;
  */
 export const CARBON_BAND = [0.01, 0.08] as const;
 
-/** Small, never melted, formed near or beyond the water line, and not a broken core. */
+/**
+ * Small, formed near or beyond the water line, not a broken core, and its rock never melted: never
+ * melted at all, or an icy body melted only partly, whose heat went into melting its ice (the
+ * water-altered CM and CI chondrites, where salts form; S15-30's icy bodies melt at most partly).
+ * Step 6 of sprint 16: with "never melted" alone, no carbonaceous asteroid could hold salts, which
+ * the deposit rules' solar system test expects "sometimes".
+ */
 const carbonaceous = (input: DepositInput) =>
   isSmall(input) &&
-  input.past.melt === 'none' &&
+  (input.past.melt === 'none' || (input.past.melt === 'partial' && input.fixed.icy)) &&
   !input.past.brokenCore &&
   input.fixed.formedAt >= NEAR_WATER_LINE * input.fixed.iceLines.water;
 
@@ -62,7 +68,7 @@ export const ROCK_RULES: readonly DepositRule[] = [
     rests: [],
   },
   {
-    // "Formed late" is its never melting: aluminium-26 was gone before it formed.
+    // "Formed late" is its rock never melting: little aluminium-26 was left when it formed.
     id: 'carbonaceous-rock',
     material: 'carbonaceous-rock',
     applies: isSmall,

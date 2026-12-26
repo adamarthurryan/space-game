@@ -18,7 +18,7 @@ import {
 } from '../../../../foundation/content/materials';
 import { fork, next, type Rng } from '../../../../foundation/math/rng';
 import { G } from '../../../../foundation/math/units';
-import type { BodyId, Deposit, DepositGrade } from '../../../../model/system/body';
+import type { BodyId, Deposit, DepositGrade, WorldFacts } from '../../../../model/system/body';
 import {
   EARTH_RADIUS_KM,
   equilibriumTemperatureAt,
@@ -27,9 +27,16 @@ import {
   totalMass,
 } from '../../physical';
 import { purposeRng } from '../../seed';
-import type { HistoryEntry, IceLines, Ingredient, WorkingSystem } from '../../types';
+import type {
+  HistoryEntry,
+  IceLines,
+  Ingredient,
+  StarFacts,
+  WorkingSmallBody,
+  WorkingSystem,
+} from '../../types';
 import { isIcy } from '../smallBodies';
-import { isSteppedMoon, stateBodies, type BodyFixed } from '../state';
+import { isSteppedMoon, stateBodies, type BodyFixed, type BodyStateValues } from '../state';
 import { chemistryOf, drawScatter } from './chemistry';
 import { pastOf, smallPastOf, type PastFacts } from './past';
 import type { DepositFixed, DepositInput, DepositRole, DepositRule } from './rule';
@@ -189,6 +196,71 @@ function smallMoonPast(origin: string, icy: boolean): PastFacts {
   return smallPastOf(origin === 'impact' ? 'full' : icy ? 'partial' : 'none', false, []);
 }
 
+/** A body's chemistry (S16-4): the system's mix, its scatter from `<stage>/<body>/chemistry`. */
+function chemistryFor(
+  id: BodyId,
+  formedAt: number,
+  star: Pick<StarFacts, 'elements'>,
+  iceLines: Readonly<IceLines>,
+  stage: Rng,
+) {
+  return chemistryOf(
+    star.elements,
+    iceLines,
+    formedAt,
+    drawScatter(purposeRng(stage, id, 'chemistry')),
+  );
+}
+
+/**
+ * A stepped body's deposit input (S16-14): a planet or moon above the major-body mass, from what
+ * stage 6 stepped it with (`fixed`), its last values, its present day and its log. `stage` is stage
+ * 6's stream. Exported for the solar system test, which builds inputs for hand-made bodies.
+ */
+export function steppedInput(
+  id: BodyId,
+  fixed: BodyFixed,
+  values: Readonly<BodyStateValues>,
+  world: WorldFacts,
+  entries: readonly HistoryEntry[],
+  star: Pick<StarFacts, 'elements' | 'age'>,
+  iceLines: Readonly<IceLines>,
+  stage: Rng,
+): DepositInput {
+  return {
+    id,
+    role: fixed.role,
+    fixed: steppedFixed(fixed, world.temperature, star.age, iceLines),
+    world,
+    values,
+    chemistry: chemistryFor(id, fixed.formedAt, star, iceLines, stage),
+    past: pastOf(values, entries, fixed, star.age),
+  };
+}
+
+/**
+ * A small body's deposit input (S16-14), after stage 6's small-body pass (its melt and broken
+ * core, and the entries that say so). Exported for the solar system test.
+ */
+export function smallBodyInput(
+  b: WorkingSmallBody,
+  entries: readonly HistoryEntry[],
+  star: Pick<StarFacts, 'elements' | 'age' | 'luminosity'>,
+  iceLines: Readonly<IceLines>,
+  stage: Rng,
+): DepositInput {
+  return {
+    id: b.id,
+    role: 'small-body',
+    fixed: {
+      ...smallFixed(b.mass, b.formedAt, b.formedTime, b.a, star.luminosity, star.age, iceLines),
+      group: b.group,
+    },
+    chemistry: chemistryFor(b.id, b.formedAt, star, iceLines, stage),
+    past: smallPastOf(b.melt ?? 'none', b.brokenCore ?? false, entries),
+  };
+}
+
 /**
  * The deposit inputs of every body that may hold deposits (S16-14), in the working system's order:
  * planets and stepped moons with a surface (not gaseous or Hycean: nothing is in reach under the
@@ -202,13 +274,6 @@ export function depositInputs(
 ): DepositInput[] {
   const { star, disk } = ws;
   if (!star || !disk) throw new Error('depositInputs: the star and disk are not made yet');
-  const chemistry = (id: BodyId, formedAt: number) =>
-    chemistryOf(
-      star.elements,
-      disk.iceLines,
-      formedAt,
-      drawScatter(purposeRng(stage, id, 'chemistry')),
-    );
   const entriesOf = (id: BodyId): readonly HistoryEntry[] => ws.history[id] ?? [];
   const out: DepositInput[] = [];
 
@@ -219,15 +284,7 @@ export function depositInputs(
     const world = ws.worlds[id];
     const values = ws.states[id];
     if (!world || !values || world.surface === 'gaseous' || world.surface === 'hycean') continue;
-    out.push({
-      id,
-      role: fixed.role,
-      fixed: steppedFixed(fixed, world.temperature, star.age, disk.iceLines),
-      world,
-      values,
-      chemistry: chemistry(id, fixed.formedAt),
-      past: pastOf(values, entriesOf(id), fixed, star.age),
-    });
+    out.push(steppedInput(id, fixed, values, world, entriesOf(id), star, disk.iceLines, stage));
   }
   for (const m of ws.moons) {
     if (isSteppedMoon(m)) continue;
@@ -249,29 +306,12 @@ export function depositInputs(
       id: m.id,
       role: 'small-moon' satisfies DepositRole,
       fixed,
-      chemistry: chemistry(m.id, m.formedAt),
+      chemistry: chemistryFor(m.id, m.formedAt, star, disk.iceLines, stage),
       past: smallMoonPast(m.origin, fixed.icy),
     });
   }
   for (const b of ws.smallBodies) {
-    out.push({
-      id: b.id,
-      role: 'small-body',
-      fixed: {
-        ...smallFixed(
-          b.mass,
-          b.formedAt,
-          b.formedTime,
-          b.a,
-          star.luminosity,
-          star.age,
-          disk.iceLines,
-        ),
-        group: b.group,
-      },
-      chemistry: chemistry(b.id, b.formedAt),
-      past: smallPastOf(b.melt ?? 'none', b.brokenCore ?? false, entriesOf(b.id)),
-    });
+    out.push(smallBodyInput(b, entriesOf(b.id), star, disk.iceLines, stage));
   }
   return out;
 }

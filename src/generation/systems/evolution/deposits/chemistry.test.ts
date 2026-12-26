@@ -11,6 +11,7 @@ import {
   ICE_MIXING,
   iceMix,
   METHANE_SHARE,
+  MIN_WATER_ICE,
   NITROGEN_SHARE,
 } from './chemistry';
 
@@ -74,6 +75,13 @@ describe('ices by ice line (S16-5)', () => {
     expect(rich.water).toBeLessThan(solar.water);
     expect(poor.water).toBeGreaterThan(solar.water);
     expect(rich.ammonia).toBe(solar.ammonia);
+  });
+
+  it("water stays at least MIN_WATER_ICE of the ice, however high a body's C/O", () => {
+    const extreme = iceMix(LINES, 45, 3);
+    expect(extreme.water).toBeCloseTo(MIN_WATER_ICE, 12);
+    const sum = Object.values(extreme).reduce((a, b) => a + b, 0);
+    expect(sum).toBeCloseTo(1, 12);
   });
 });
 
