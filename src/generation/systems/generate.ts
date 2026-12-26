@@ -53,6 +53,7 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     history: {},
     states: {},
     worlds: {},
+    deposits: {},
   };
 }
 

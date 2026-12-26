@@ -44,6 +44,7 @@ const planet = (n: number, facts: Partial<PlanetFacts>): PlanetFacts => ({
   envelope: 0,
   world: world(),
   runaway: false,
+  deposits: [],
   ...facts,
 });
 
@@ -60,6 +61,7 @@ const moon = (
   mass: { ...noMass, rock: 0.01 },
   radius: 1000,
   a: 10 * n,
+  deposits: [],
   ...facts,
 });
 
@@ -74,6 +76,7 @@ const small = (id: string, cls: SmallBodyFacts['class']): SmallBodyFacts => ({
   e: 0.1,
   melt: 'none',
   brokenCore: false,
+  deposits: [],
 });
 
 /** Not a system the generator could make: every number is different, to catch a mix-up. */

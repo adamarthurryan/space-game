@@ -198,8 +198,19 @@ describe('load (test 10)', () => {
     expect(saves().toast).toMatchObject({ error: true });
   });
 
+  it('refuses a version 4 save, from before deposits (S16-9), as version 3 (S15-4)', async () => {
+    expect(SAVE_VERSION).toBe(5);
+    const file = { ...toSave(kitchenSinkWorld(), sandbox, null), version: 4 };
+    await backend.put({ ...meta('old'), version: 4 }, file);
+    expect(loadable({ ...meta('old'), version: 4 })).toBe(false);
+    const before = world();
+    const r = await saves().load('old');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/^Saved by an older version of the game/);
+    expect(world()).toBe(before);
+  });
+
   it('refuses a version 3 save, from before present-day worlds (S15-4)', async () => {
-    expect(SAVE_VERSION).toBe(4);
     const file = { ...toSave(kitchenSinkWorld(), sandbox, null), version: 3 };
     await backend.put({ ...meta('old'), version: 3 }, file);
     expect(loadable({ ...meta('old'), version: 3 })).toBe(false);

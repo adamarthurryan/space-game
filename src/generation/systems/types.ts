@@ -5,7 +5,7 @@
  * the last stage.
  */
 
-import type { BodyId, BodySystem, StarInfo, WorldFacts } from '../../model/system/body';
+import type { BodyId, BodySystem, Deposit, StarInfo, WorldFacts } from '../../model/system/body';
 import type { BodyStateValues } from './evolution/state';
 
 /** The log line of a stage 6 event, for the developer view (S15-11). */
@@ -17,9 +17,9 @@ export { ruleText } from './evolution/rules';
  * Raised by hand on any change that alters the system a seed makes (S15-5 in
  * planning/sprint-15.md, decision 636). A generated scenario's params record it, so what is made
  * again from the seed (the history) is shown only when it still matches. Not the save version: a
- * save holds its whole system.
+ * save holds its whole system. 9: bodies' deposits (S16-7 in planning/sprint-16.md).
  */
-export const GENERATOR_VERSION = 8;
+export const GENERATOR_VERSION = 9;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -58,6 +58,32 @@ export type PlanetKind = 'rocky' | 'icy' | 'sub-neptune' | 'ice-giant' | 'gas-gi
 export type Melt = 'none' | 'partial' | 'full';
 
 export type StarType = StarInfo['type'];
+
+/** System-wide element ratios against the Sun's (1 = solar), drawn in stage 1 (S16-3). */
+export interface ElementMix {
+  phosphorus: number;
+  sulfur: number;
+  /** C/O by number against the Sun's 0.55. */
+  carbonToOxygen: number;
+  /** Uranium and thorium together. */
+  uranium: number;
+}
+
+/**
+ * A body's chemistry: the system's mix with its own scatter, and the make-up of its ices by where
+ * it formed (S16-4, S16-5). Pure, from stage 1, stage 2 and the body's formation.
+ */
+export interface Chemistry {
+  elements: ElementMix;
+  /** Shares of the body's `ices` ingredient (and of a comet's ice), adding up to 1. */
+  ices: {
+    water: number;
+    carbonDioxide: number;
+    ammonia: number;
+    methane: number;
+    nitrogen: number;
+  };
+}
 
 /** The star, as the generator made it. */
 export interface StarFacts {
@@ -129,6 +155,8 @@ export interface PlanetFacts {
   world: WorldFacts;
   /** A runaway greenhouse boiled its seas at some time (S15-21), for the statistics (S15-39). */
   runaway: boolean;
+  /** Its deposits, as on the body (S16-9); empty for a giant. */
+  deposits: Deposit[];
 }
 
 /** How a moon came to its planet (S14-9 to S14-12): from the planet's disk, or by capture or a giant impact. */
@@ -152,6 +180,8 @@ export interface MoonFacts {
   a: number;
   /** Moons above the major-body mass only (S15-2), as on the body. */
   world?: WorldFacts;
+  /** Its deposits, as on the body (S16-9). */
+  deposits: Deposit[];
 }
 
 /** A belt body, stray or comet as the generator made it. */
@@ -172,6 +202,8 @@ export interface SmallBodyFacts {
   melt: Melt;
   /** A melted body's iron core, its mantle knocked off: an iron-rich asteroid (S15-30). */
   brokenCore: boolean;
+  /** Its deposits, as on the body (S16-9). */
+  deposits: Deposit[];
 }
 
 /** A belt's edges (S14-15, S14-16). */
@@ -308,6 +340,8 @@ export interface WorkingSystem {
   states: Record<BodyId, BodyStateValues>;
   /** Stage 6's present day by body (S15-31): every planet and moon above the major-body mass. */
   worlds: Record<BodyId, WorldFacts>;
+  /** Deposits by body, placed last in stage 6 (S16-7); a body without any has no entry. */
+  deposits: Record<BodyId, Deposit[]>;
 }
 
 /** The star's body ID (S13-9). */

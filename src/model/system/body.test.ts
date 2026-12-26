@@ -24,8 +24,22 @@ import {
   validateBodySystem,
   type BodyInput,
   type BodySystem,
+  type Deposit,
   type WorldFacts,
 } from './body';
+
+/** A valid deposit: lean phosphate in the crust. */
+function phosphate(changes: Partial<Deposit> = {}): Deposit {
+  return {
+    material: 'phosphate',
+    grade: 'lean',
+    concentration: 0.02,
+    tonnes: 3e9,
+    setting: 'crust',
+    rule: 'volcanic-phosphate',
+    ...changes,
+  };
+}
 
 const J2000 = 2_451_545;
 const MU_STAR = 1.327_124_400_18e11;
@@ -296,6 +310,53 @@ describe('validation', () => {
         }),
       /terra: has no air but an atmosphereHeight of 100 km/,
     ],
+    [
+      'a deposit of an unknown material',
+      () =>
+        withChanges(
+          (l) => (input(l, 'terra').deposits = [phosphate({ material: 'gold' as 'phosphate' })]),
+        ),
+      /terra: deposit 0: unknown material gold/,
+    ],
+    [
+      'a grade the material lacks (S16-12)',
+      () =>
+        withChanges((l) => {
+          input(l, 'terra').deposits = [
+            phosphate({ grade: 'bulk' }),
+            phosphate({ material: 'salts', grade: 'rich' }),
+          ];
+        }),
+      /terra: deposit 0: phosphate has no bulk grade[\s\S]*deposit 1: salts has no rich grade/,
+    ],
+    [
+      'a concentration outside (0, 1]',
+      () =>
+        withChanges((l) => {
+          input(l, 'terra').deposits = [
+            phosphate({ concentration: 0 }),
+            phosphate({ concentration: 1.5 }),
+            phosphate({ concentration: NaN }),
+          ];
+        }),
+      /deposit 0: concentration must be in \(0, 1\][\s\S]*deposit 1: concentration[\s\S]*deposit 2: concentration/,
+    ],
+    [
+      'a tonnage that is not positive and finite',
+      () =>
+        withChanges((l) => {
+          input(l, 'luna').deposits = [phosphate({ tonnes: 0 }), phosphate({ tonnes: Infinity })];
+        }),
+      /luna: deposit 0: tonnes must be positive[\s\S]*luna: deposit 1: tonnes must be positive/,
+    ],
+    [
+      'an unknown setting or no rule',
+      () =>
+        withChanges((l) => {
+          input(l, 'terra').deposits = [phosphate({ setting: 'mantle' as 'crust', rule: '' })];
+        }),
+      /unknown setting mantle[\s\S]*has no rule/,
+    ],
   ];
   for (const [name, make, pattern] of cases) {
     it(`rejects ${name}`, () => {
@@ -320,6 +381,24 @@ describe('validation', () => {
     const sys = buildBodySystem(J2000, list);
     expect(sys.bodies['terra']!.world).toEqual(earthlikeWorld());
     expect(sys.bodies['jove']!.world?.atmosphere.pressure).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(sys))).toEqual(sys);
+  });
+
+  it('accepts deposits, and keeps them (S16-9)', () => {
+    const deposits: Deposit[] = [
+      { ...phosphate(), material: 'water-ice', grade: 'bulk', concentration: 1, setting: 'polar' },
+      phosphate({ grade: 'rich', concentration: 0.1, setting: 'basin', rule: 'life-phosphate' }),
+      phosphate(),
+    ];
+    const list = withChanges((l) => {
+      input(l, 'terra').deposits = deposits;
+      input(l, 'pebble').deposits = [];
+    });
+    const sys = buildBodySystem(J2000, list);
+    expect(sys.bodies['terra']!.deposits).toEqual(deposits);
+    expect(sys.bodies['terra']!.deposits).not.toBe(deposits);
+    expect(sys.bodies['pebble']!.deposits).toEqual([]);
+    expect(sys.bodies['luna']!.deposits).toBeUndefined();
     expect(JSON.parse(JSON.stringify(sys))).toEqual(sys);
   });
 

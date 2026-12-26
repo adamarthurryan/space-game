@@ -14,9 +14,10 @@ import { rebuildDerived, type World } from '../../model/sim/world';
 /**
  * Bumped by hand whenever the saved shape changes (S10-7); `save.schema.test.ts` checks it. Not
  * for generator changes, which `GENERATOR_VERSION` in the generated params records (S15-5 in
- * planning/sprint-15.md, decision 636). 4: bodies' `world` and the params' `generator`.
+ * planning/sprint-15.md, decision 636). 4: bodies' `world` and the params' `generator`. 5: bodies'
+ * `deposits` (S16-9 in planning/sprint-16.md, decision 645).
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** The world as saved: everything but `derived` (S10-6). */
 export type SavedWorld = Omit<World, 'derived'>;
