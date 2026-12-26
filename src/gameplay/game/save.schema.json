@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "shape": {
     "object": {
       "scenarioParams": {
@@ -257,6 +257,18 @@
                       "array": "string"
                     },
                     "class": "string",
+                    "deposits?": {
+                      "array": {
+                        "object": {
+                          "concentration": "number",
+                          "grade": "string",
+                          "material": "string",
+                          "rule": "string",
+                          "setting": "string",
+                          "tonnes": "number"
+                        }
+                      }
+                    },
                     "id": "string",
                     "major": "boolean",
                     "mu": "number",

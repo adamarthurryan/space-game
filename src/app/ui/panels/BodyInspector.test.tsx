@@ -133,6 +133,36 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
   });
 
+  it('shows Deposits after History, closed at first, only with the setting on (S16-31)', async () => {
+    const user = userEvent.setup();
+    open();
+    render(<BodyInspector />);
+    const body = Object.values(useWorld.getState().world.system.bodies).find(
+      (b) => b.class === 'planet' && (b.deposits?.length ?? 0) > 1,
+    )!;
+    select(body.id);
+    expect(screen.queryByRole('heading', { name: 'Deposits' })).toBeNull();
+    act(() => useSettings.getState().setDeveloper('generatorHistory', true));
+    const toggle = screen.getByRole('button', { name: 'Deposits' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const sections = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+    expect(sections.indexOf('Deposits')).toBe(sections.indexOf('History') + 1);
+    await user.click(toggle);
+    const lines = within(
+      screen.getByRole('list', { name: `Deposits of ${body.name}` }),
+    ).getAllByRole('listitem');
+    expect(lines).toHaveLength(body.deposits!.length);
+    expect(lines[0]!.textContent).toMatch(/ · .+ · .+ · .+ × 10.+ t, (small|medium|large|huge) · /);
+    // A giant has none, so no section.
+    const giant = Object.values(useWorld.getState().world.system.bodies).find(
+      (b) => b.class === 'planet' && (b.deposits?.length ?? 0) === 0,
+    );
+    if (giant) {
+      select(giant.id);
+      expect(screen.queryByRole('heading', { name: 'Deposits' })).toBeNull();
+    }
+  });
+
   it('says why when the save was made by another generator', async () => {
     const user = userEvent.setup();
     open(GENERATOR_VERSION - 1);

@@ -1,4 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  RAW_MATERIAL_IDS,
+  rawMaterials,
+  type RawMaterialId,
+} from '../../foundation/content/materials';
 import { J2000_JD } from '../../foundation/math/time';
 import { AU_KM, DEG, G } from '../../foundation/math/units';
 import { angleBetween, cross, scale } from '../../foundation/math/vec3';
@@ -16,6 +21,10 @@ import { STAR_TYPE_MIX } from './cloud';
 import { MOLTEN_SURFACE } from './evolution/processes';
 import { replay } from './evolution/replay';
 import { DRIFT_EVENT } from './evolution/rules';
+import type { PastFacts } from './evolution/deposits/past';
+import { depositInputs } from './evolution/deposits/place';
+import { DEPOSIT_RULES } from './evolution/deposits/rules';
+import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
 import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
 import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
 import { MAX_PLANETS, MIN_PLANETS, totalOf } from './cores';
@@ -95,7 +104,9 @@ beforeAll(() => {
     return { settled, evolving, ws, g };
   });
   stats = aggregateRows(runs.map(({ g }) => rowOf(g.summary)));
-}, 5000);
+  // A thousand systems take a few seconds alone, more beside the rest of `npm test`; the deposit
+  // step (S16-7) adds about a seventh to stage 6.
+}, 15_000);
 
 const events = (ws: WorkingSystem, id: string) => ws.history[id]!.map((h) => h.event);
 
@@ -320,7 +331,8 @@ describe('a thousand seeds', () => {
           continue;
         }
         broken++;
-        expect(melt, what).toBe('full');
+        // Melted at least partly, so it had an iron core (step 7 of sprint 16).
+        expect(melt, what).not.toBe('none');
         expect(['inner-belt', 'outer-belt'], what).toContain(b.group);
         expect(mass.iron, what).toBe(was.mass.iron);
         expect(mass.iron / totalOf(mass), what).toBeGreaterThan(was.mass.iron / totalOf(was.mass));
@@ -674,6 +686,177 @@ describe('a thousand seeds', () => {
         g.summary.migration === 'hot-giant' || g.summary.migration === 'grand-tack';
       expect(g.summary.migrationGiant !== undefined).toBe(giantEvent);
     }
+  });
+});
+
+/** The five materials concentrated by a body's history (S16-11's third table, salts aside). */
+const CONCENTRATED: readonly RawMaterialId[] = [
+  'sulfide-ore',
+  'rare-earth-ore',
+  'uranium-ore',
+  'platinum-ore',
+  'phosphate',
+];
+
+/**
+ * Each material's share of the thousand systems, [lowest, highest]: anywhere, and rich (graded
+ * materials only). Measured at step 7 of sprint 16 (planning/sprint-16.md, "As built"), and again
+ * after its checkpoint (ices kept only below their limits today, life's rolls at even odds), with
+ * margins wide enough for noise, as sprint 15's mixes have.
+ */
+const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [number, number] }> = {
+  'water-ice': { any: [0.99, 1] },
+  'carbon-dioxide': { any: [0.99, 1] },
+  methane: { any: [0.75, 0.88] },
+  ammonia: { any: [0.99, 1], rich: [0.15, 0.32] },
+  nitrogen: { any: [0.58, 0.76] },
+  'carbonaceous-rock': { any: [0.99, 1] },
+  'silicate-rock': { any: [0.95, 1] },
+  'iron-nickel': { any: [0.74, 0.9], rich: [0.33, 0.49] },
+  'light-metal-ore': { any: [0.22, 0.36], rich: [0.08, 0.17] },
+  'sulfide-ore': { any: [0.77, 0.9], rich: [0.35, 0.5] },
+  'rare-earth-ore': { any: [0.79, 0.93], rich: [0.12, 0.24] },
+  'uranium-ore': { any: [0.79, 0.93], rich: [0.02, 0.06] },
+  'platinum-ore': { any: [0.35, 0.51], rich: [0.24, 0.38] },
+  phosphate: { any: [0.83, 0.96], rich: [0.22, 0.35] },
+  salts: { any: [0.95, 1] },
+};
+
+describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
+  /** Every body's deposits in each system, from the summary (as on its `Body`). */
+  const bodiesOf = (g: GeneratedSystem) => [
+    ...g.summary.planets.map((p) => ({ id: p.id, deposits: p.deposits, world: p.world })),
+    ...g.summary.moons.map((m) => ({ id: m.id, deposits: m.deposits, world: m.world })),
+    ...g.summary.smallBodies.map((b) => ({ id: b.id, deposits: b.deposits, world: undefined })),
+  ];
+
+  it('every material in some system, each graded one rich in 1%; shares as measured', () => {
+    const any = new Map<RawMaterialId, number>();
+    const rich = new Map<RawMaterialId, number>();
+    for (const { g } of runs) {
+      const all = bodiesOf(g).flatMap((b) => b.deposits);
+      for (const m of new Set(all.map((d) => d.material))) any.set(m, (any.get(m) ?? 0) + 1);
+      const r = new Set(all.filter((d) => d.grade === 'rich').map((d) => d.material));
+      for (const m of r) rich.set(m, (rich.get(m) ?? 0) + 1);
+    }
+    for (const m of RAW_MATERIAL_IDS) {
+      const a = (any.get(m) ?? 0) / N;
+      const r = (rich.get(m) ?? 0) / N;
+      expect(a, m).toBeGreaterThan(0);
+      if (rawMaterials[m].graded) expect(r, `rich ${m}`).toBeGreaterThanOrEqual(0.01);
+      else expect(r, `rich ${m}`).toBe(0);
+      const want = MATERIAL_SHARES[m];
+      expect(a, m).toBeGreaterThanOrEqual(want.any[0]);
+      expect(a, m).toBeLessThanOrEqual(want.any[1]);
+      if (want.rich) {
+        expect(r, `rich ${m}`).toBeGreaterThanOrEqual(want.rich[0]);
+        expect(r, `rich ${m}`).toBeLessThanOrEqual(want.rich[1]);
+      }
+    }
+  });
+
+  it('life as its even odds give it (the checkpoint of sprint 16)', () => {
+    // Measured: surface life ever 27.6%, today 25.0%, life under ice 36.3% of systems.
+    expect(stats.having.lifeEver).toBeGreaterThan(0.22);
+    expect(stats.having.lifeEver).toBeLessThan(0.33);
+    expect(stats.having.lifeUnderIce).toBeGreaterThan(0.3);
+    expect(stats.having.lifeUnderIce).toBeLessThan(0.43);
+  });
+
+  it('no surface or body ice on a body warmer today than that ice stays at', () => {
+    /** The ice each rule's deposit is, for the rules that read a body's ices. */
+    const ICE_OF: Record<string, keyof typeof AIRLESS_ICE_LIMIT> = {
+      'bulk-water-ice': 'water',
+      'co2-ices': 'carbonDioxide',
+      methane: 'methane',
+      'lean-ammonia': 'ammonia',
+      'brine-ammonia': 'ammonia',
+      'nitrogen-ice': 'nitrogen',
+    };
+    let checked = 0;
+    for (const { ws } of runs) {
+      const inputs = new Map(
+        depositInputs(ws, stageRng(ws.seed, 'evolution')).map((i) => [i.id, i]),
+      );
+      for (const [id, deposits] of Object.entries(ws.deposits)) {
+        const input = inputs.get(id)!;
+        for (const d of deposits) {
+          const ice = ICE_OF[d.rule];
+          if (!ice) continue;
+          const what = `${ws.seed} ${id} ${d.rule} at ${input.fixed.temperature.toFixed(0)} K`;
+          expect(input.fixed.temperature, what).toBeLessThanOrEqual(iceLimit(input, ice));
+          expect(input.fixed.temperature, what).toBeLessThanOrEqual(UNDER_AIR_ICE_LIMIT[ice]);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(50_000);
+  });
+
+  it('no body holds all 15, nor rich grades of all five concentrated materials', () => {
+    for (const { g } of runs) {
+      for (const b of bodiesOf(g)) {
+        const what = `${g.summary.name} ${b.id}`;
+        expect(new Set(b.deposits.map((d) => d.material)).size, what).toBeLessThan(15);
+        const rich = b.deposits.filter(
+          (d) => d.grade === 'rich' && CONCENTRATED.includes(d.material),
+        );
+        expect(new Set(rich.map((d) => d.material)).size, what).toBeLessThan(5);
+      }
+    }
+  });
+
+  it('nothing on a gaseous or Hycean body, something on every small body, as on its Body', () => {
+    for (const { g } of runs) {
+      for (const b of bodiesOf(g)) {
+        const what = `${g.summary.name} ${b.id}`;
+        if (b.world?.surface === 'gaseous' || b.world?.surface === 'hycean') {
+          expect(b.deposits, what).toEqual([]);
+        }
+        expect(g.system.bodies[b.id]!.deposits, what).toEqual(b.deposits);
+      }
+      for (const b of g.summary.smallBodies) expect(b.deposits.length, b.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('every deposit names its rule, and each fact the rule rests on is in the log (S16-16)', () => {
+    /** Facts a body can start with, cited without an entry: its melt at the start, and a magma
+     *  ocean from the start, slowly frozen. */
+    const STARTING: readonly (keyof PastFacts)[] = ['melt', 'magmaOceanSlow'];
+    const holds = (past: PastFacts, fact: keyof PastFacts): boolean => {
+      const v = past[fact];
+      if (fact === 'melt') return true;
+      if (fact === 'dried' || fact === 'life') return v !== 'no' && v !== 'none';
+      if (Array.isArray(v)) return v.length > 0;
+      return typeof v === 'number' ? v > 0 : v === true;
+    };
+    let cited = 0;
+    for (const { ws } of runs) {
+      const inputs = new Map(
+        depositInputs(ws, stageRng(ws.seed, 'evolution')).map((i) => [i.id, i]),
+      );
+      for (const [id, deposits] of Object.entries(ws.deposits)) {
+        const input = inputs.get(id)!;
+        const log = new Set((ws.history[id] ?? []).map((e) => `${e.event}@${e.time}`));
+        for (const d of deposits) {
+          const what = `${ws.seed} ${id} ${d.rule}`;
+          const rule = DEPOSIT_RULES.find((r) => r.id === d.rule);
+          expect(rule, what).toBeDefined();
+          expect(rule!.material, what).toBe(d.material);
+          for (const fact of rule!.rests) {
+            expect(holds(input.past, fact), `${what}: ${fact}`).toBe(true);
+            const basis = input.past.basis[fact] ?? [];
+            if (basis.length === 0) {
+              expect(STARTING, `${what}: ${fact} has no entry`).toContain(fact);
+              continue;
+            }
+            cited++;
+            for (const b of basis) expect(log.has(`${b.event}@${b.time}`), what).toBe(true);
+          }
+        }
+      }
+    }
+    expect(cited).toBeGreaterThan(10_000);
   });
 });
 

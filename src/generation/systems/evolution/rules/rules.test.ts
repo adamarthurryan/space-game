@@ -208,9 +208,17 @@ describe('life (S15-27)', () => {
     const [s] = stateOf(EUROPA);
     const ws = {
       ...emptyWorkingSystem('x'),
-      states: { 'gen-p1': s, 'gen-p1-m1': { ...s, lifeUnderIce: true } },
+      states: {
+        'gen-p1': s,
+        'gen-p1-m1': { ...s, lifeUnderIce: true },
+        'gen-p2': { ...s, lifeEnded: 3e9 },
+      },
     };
-    expect(hiddenOf(ws)).toEqual({ 'gen-p1-m1': { lifeUnderIce: true } });
+    // And when surface life ended, for the rows' `livedOnce` (S16-1).
+    expect(hiddenOf(ws)).toEqual({
+      'gen-p1-m1': { lifeUnderIce: true },
+      'gen-p2': { lifeUnderIce: false, lifeEnded: 3e9 },
+    });
   });
 
   it('arises at its odds on Earth-like planets that stay wet', () => {

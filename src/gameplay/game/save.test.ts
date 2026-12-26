@@ -153,6 +153,35 @@ describe('fromSave (test 6)', () => {
     expect(r.scenarioParams).toMatchObject({ generator: GENERATOR_VERSION });
   });
 
+  it("keeps bodies' deposits through the JSON round trip, every number exactly (S16-9)", () => {
+    const params = generatedParams('7');
+    const w = createScenario(params);
+    const planet = Object.values(w.system.bodies).find((b) => b.class === 'planet')!;
+    planet.deposits = [
+      {
+        material: 'sulfide-ore',
+        grade: 'rich',
+        concentration: 0.0312345678901234,
+        tonnes: 1.234567890123e11,
+        setting: 'crust',
+        rule: 'plate-sulfides',
+      },
+      {
+        material: 'salts',
+        grade: 'bulk',
+        concentration: 0.3,
+        tonnes: 7e9,
+        setting: 'basin',
+        rule: 'dry-basin-salts',
+      },
+    ];
+    const file = decodeSaveJson(encodeSaveJson(toSave(w, { seed: 0, params }, null)));
+    const r = fromSave(file);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.world.system.bodies[planet.id]!.deposits).toEqual(planet.deposits);
+    expect(worldsEqual(r.world, w)).toBeNull();
+  });
+
   it('loads a save made by another generator version: the save holds its whole system (S15-5)', () => {
     const params = { ...generatedParams('7'), generator: GENERATOR_VERSION + 1 };
     const w = createScenario(params);

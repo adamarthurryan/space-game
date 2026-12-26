@@ -10,6 +10,7 @@ import { useSystemBrowser } from '../../store/systemBrowser';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { GameMenu } from '../menu/GameMenu';
+import { holdsLacks, materialsText } from '../panels/depositText';
 import { Toast } from '../menu/Toast';
 
 const initialView = useView.getState();
@@ -171,6 +172,72 @@ describe('the system browser (S14-28 to S14-37)', () => {
     for (const name of [/^Ocean/, /^Sub-N\./, /^Life/]) {
       expect(screen.getByRole('columnheader', { name })).toBeTruthy();
     }
+  });
+
+  it('names each row’s materials, sorts by rich, and filters by them (S16-28, S16-29)', async () => {
+    const user = await openBrowser();
+    const first = within(rowOfSeed('seed-1')).getByRole('img', { name: /^rich: |^lean: |^bulk: / });
+    expect(first.getAttribute('aria-label')).toBe(materialsText(ROWS[0]!.materials));
+    // Every cell outlined, and one filled per rich material.
+    const paths = [...first.querySelectorAll('path')].map((p) => p.getAttribute('d') ?? '');
+    expect(paths[0]!.match(/M/g)).toHaveLength(15);
+    const richCells = Object.values(ROWS[0]!.materials).filter((g) => g === 'rich').length;
+    expect(paths.at(-1)!.match(/M/g)).toHaveLength(richCells);
+    // The key under the table says what the cells mean.
+    const key = screen.getByRole('list', { name: 'Materials key' });
+    expect(key.textContent).toBe('Materials:nonelean or bulkrich');
+    await user.click(
+      within(screen.getByRole('columnheader', { name: /^Materials/ })).getByRole('button'),
+    );
+    await user.click(
+      within(screen.getByRole('columnheader', { name: /^Materials/ })).getByRole('button'),
+    );
+    const most = Math.max(...ROWS.map((r) => r.rich));
+    expect(ROWS.find((r) => r.seed === listed()[0])!.rich).toBe(most);
+
+    const rich = ROWS.filter((r) => r.materials['platinum-ore'] === 'rich');
+    expect(rich.length).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Has rich' }), 'platinum-ore');
+    expect(count()).toBe(`${rich.length} of 60`);
+    // Bulk materials never come rich, so they aren't offered.
+    expect(
+      within(screen.getByRole('combobox', { name: 'Has rich' })).queryByRole('option', {
+        name: 'salts',
+      }),
+    ).toBeNull();
+    await user.click(button('Reset'));
+    const noUranium = ROWS.filter((r) => r.materials['uranium-ore'] === 'none');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Lacks' }), 'uranium-ore');
+    expect(count()).toBe(`${noUranium.length} of 60`);
+    await user.click(button('Reset'));
+    expect((screen.getByRole('combobox', { name: 'Lacks' }) as HTMLSelectElement).value).toBe('');
+    await user.click(screen.getByLabelText('Life ever'));
+    expect(count()).toBe(`${ROWS.filter((r) => r.livedOnce > 0).length} of 60`);
+  });
+
+  it('shows what the system holds and lacks, deposits per body, and the rest folded (S16-30)', async () => {
+    const user = await openBrowser();
+    await user.click(rowOfSeed('seed-1'));
+    const row = ROWS[0]!;
+    const pane = screen.getByRole('region', { name: `System ${row.name}` });
+    const holds = holdsLacks(row.materials);
+    expect(within(pane).getByText(holds.holds)).toBeTruthy();
+    expect(within(pane).getByText(holds.lacks)).toBeTruthy();
+    expect(
+      within(pane).getByText(`${row.mostOnOneBody.body}, ${row.mostOnOneBody.count} materials`),
+    ).toBeTruthy();
+    const lists = within(pane).getAllByRole('list', { name: /^Deposits of / });
+    expect(lists.length).toBeGreaterThan(0);
+    expect(within(lists[0]!).getAllByRole('listitem')[0]!.textContent).toMatch(
+      /^(Rich |Lean )?[A-Z].* · .* · .* t, (small|medium|large|huge) · /,
+    );
+    const folded = within(pane).getByText("Small bodies' deposits", { selector: 'summary' });
+    await user.click(folded);
+    expect(
+      within(within(pane).getByRole('list', { name: "Small bodies' deposits" })).getAllByRole(
+        'listitem',
+      ).length,
+    ).toBeGreaterThan(0);
   });
 
   it("shows each planet's surface, air and temperature, and a History per body (S15-39)", async () => {

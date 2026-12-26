@@ -116,6 +116,15 @@ const NATIVE_FROM = [0.5, 1] as const;
 
 /** The first asteroids form this many years after the collapse; the last when the gas is gone. */
 const FORMED_FROM = 1e5;
+/**
+ * This share of belt bodies are first-generation planetesimals of the dry inner disk, scattered out
+ * into the belt while the planets formed, as iron meteorites' parent bodies were (Bottke et al. 2006,
+ * Nature 439, 821; step 7 of sprint 16). They formed this many water lines out, uniform…
+ */
+export const INNER_ORIGIN_SHARE = 0.1;
+export const INNER_ORIGIN_FROM = [0.3, 0.7] as const;
+/** …and early, log-uniform from `FORMED_FROM` to this many years (within ~1 Myr: Kruijer et al. 2017). */
+export const INNER_ORIGIN_BY = 1e6;
 /** Strays and comets don't last: they were scattered onto their orbits this many years ago, log-uniform. */
 const SCATTERED_AGO = [1e5, 1e7] as const;
 
@@ -348,6 +357,22 @@ function comet(rng: Rng, { disk, last }: Host): Placed {
   return { a: near / (1 - e), e, i: anyDirection ? isotropic : tilt, formedAt, scattered: true };
 }
 
+/**
+ * Whether a belt body came from the dry inner disk (`INNER_ORIGIN_SHARE`), and if so where, when and
+ * of what it formed. Drawn after the body's other draws, always the same four, so a body that didn't
+ * keeps every value it had before step 7 of sprint 16.
+ */
+function fromInside(
+  rng: Rng,
+  { disk }: Host,
+): { formedAt: number; formedTime: number; makeUp: Record<Ingredient, number> } | null {
+  const inside = chance(rng, INNER_ORIGIN_SHARE);
+  const formedAt = disk.iceLines.water * range(rng, ...INNER_ORIGIN_FROM);
+  const formedTime = logUniform(rng, FORMED_FROM, Math.min(INNER_ORIGIN_BY, disk.lifetime));
+  const makeUp = drawMakeUp(rng, disk, formedAt);
+  return inside ? { formedAt, formedTime, makeUp } : null;
+}
+
 /** One small body with its history; `place` draws its orbit and origin. */
 function makeBody(
   rng: Rng,
@@ -370,6 +395,16 @@ function makeBody(
     event,
     data,
   });
+  const inside = group === 'inner-belt' || group === 'outer-belt' ? fromInside(rng, host) : null;
+  if (inside) {
+    const early = { ...orbit, formedAt: inside.formedAt };
+    const made = massAt(inside.makeUp, radius, orbit.a, star.mass);
+    const history = [
+      entry(inside.formedTime, 'formed', { a: inside.formedAt, mass: totalMass(made) }),
+      entry(disk.lifetime, 'scattered-out', { from: inside.formedAt }),
+    ];
+    return { body: { id, group, mass: made, ...early, formedTime: inside.formedTime }, history };
+  }
   const { formedAt, a } = orbit;
   const history = [entry(formedTime, 'formed', { a: formedAt, mass: totalMass(mass) })];
   if (host.grandTack && group !== 'comet' && formedAt !== a && formedAt >= disk.iceLines.water) {

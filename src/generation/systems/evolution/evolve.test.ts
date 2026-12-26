@@ -91,7 +91,11 @@ describe('stage 6, evolution (S15-1)', () => {
   it('fills the summary’s new fields, and puts each world on its body (S15-31)', () => {
     const ws = runStages('42');
     const { summary, system } = generateSystem({ seed: '42', epochJd: J2000_JD });
-    for (const h of Object.values(summary.hidden)) expect(h).toEqual({ lifeUnderIce: true });
+    for (const [id, h] of Object.entries(summary.hidden)) {
+      const { lifeUnderIce, lifeEnded } = ws.states[id]!;
+      expect(h).toEqual(lifeEnded === undefined ? { lifeUnderIce } : { lifeUnderIce, lifeEnded });
+      expect(lifeUnderIce || lifeEnded !== undefined).toBe(true);
+    }
     for (const p of summary.planets) {
       // The envelope stage 6 left (S15-16), in the planet's mass too.
       expect(p.envelope).toBe(p.mass.gas / Object.values(p.mass).reduce((t, m) => t + m, 0));
@@ -105,8 +109,10 @@ describe('stage 6, evolution (S15-1)', () => {
       expect(system.bodies[m.id]!.world).toEqual(m.world);
       expect(m.world !== undefined).toBe(ws.states[m.id] !== undefined);
     }
-    // The small bodies' pass (S15-30): a broken core is always fully melted.
-    for (const b of summary.smallBodies) if (b.brokenCore) expect(b.melt).toBe('full');
+    // The small bodies' pass (S15-30): a broken core melted at least partly, and isn't icy.
+    for (const b of summary.smallBodies) {
+      if (b.brokenCore) expect(b.melt).not.toBe('none');
+    }
   });
 });
 

@@ -1,10 +1,10 @@
 /**
  * Stage 6's pass over the small bodies (S15-30 in planning/sprint-15.md): one pass, no steps. Each
  * belt body and stray melts by its size and the aluminium-26 left when it formed (the deposit rules'
- * sizes, `meltOf`), an icy one at most partly, as the stepped bodies (step 7b); comets, which formed late and far out, never melt. A fully melted belt body may
- * be a broken core: its rocky mantle
- * knocked off in a collision, leaving an iron-rich asteroid (the metal asteroids S14-20 left to this
- * sprint). Its make-up changes, so its density and radius do too: the only small-body mass stage 6
+ * sizes, `meltOf`), an icy one at most partly, as the stepped bodies (step 7b); comets, which formed
+ * late and far out, never melt. A belt body that formed an iron core (melted, not icy) may be a broken
+ * core (step 7 of sprint 16): its rocky mantle knocked off in a collision, leaving an iron-rich
+ * asteroid (the metal asteroids S14-20 left to this sprint). Its make-up changes, so its density and radius do too: the only small-body mass stage 6
  * changes. Small bodies have no large impacts of their own (S14-8 strikes planets and large moons),
  * so belt collisions are the way to a broken core.
  */
@@ -21,8 +21,14 @@ import type {
 } from '../types';
 import { aluminiumHeat, ICY_SHARE, meltOf } from './state';
 
-/** A fully melted body in one of these groups has this one chance of being a broken core. */
-export const BROKEN_CORE_CHANCE = 0.2;
+/**
+ * A belt body that formed an iron core (melted at least partly, and not icy: the deposit rules' iron
+ * cores from ~10 km at the Sun's aluminium-26) has this one chance of being a broken core. Step 7 of
+ * sprint 16 raised it from 0.2, and let a partly melted body break, so that metal asteroids are a
+ * main source of platinum (decision 616): cores outlast the mantles ground off them (the belt's
+ * "missing mantle", Burbine et al. 1996).
+ */
+export const BROKEN_CORE_CHANCE = 0.5;
 export const BROKEN_CORE_GROUPS: ReadonlySet<SmallBodyGroup> = new Set([
   'inner-belt',
   'outer-belt',
@@ -69,6 +75,7 @@ export function evolveSmallBody(
   const [from, to] = BROKEN_AT;
   const brokenAt = Math.min(star.age, Math.max(b.formedTime, from * (to / from) ** next(rng)));
   // Comets formed late and far out, beyond the reach of the early heat: they never melt.
+  const icy = isIcy(b.mass);
   const melt =
     b.group === 'comet'
       ? 'none'
@@ -76,7 +83,7 @@ export function evolveSmallBody(
           totalMass(b.mass),
           smallRadiusKm(b.mass),
           aluminiumHeat(star.earlyHeat, b.formedTime),
-          isIcy(b.mass),
+          icy,
         );
   const entries: HistoryEntry[] = [];
   if (melt === 'none') return { body: { ...b, melt, brokenCore: false }, entries };
@@ -86,7 +93,7 @@ export function evolveSmallBody(
     event: melt === 'full' ? 'melted-through' : 'melted-partly',
     changes: { melt },
   });
-  if (!(melt === 'full' && broken && BROKEN_CORE_GROUPS.has(b.group) && b.mass.iron > 0)) {
+  if (!(!icy && broken && BROKEN_CORE_GROUPS.has(b.group) && b.mass.iron > 0)) {
     return { body: { ...b, melt, brokenCore: false }, entries };
   }
   const mass = brokenCoreMass(b.mass);

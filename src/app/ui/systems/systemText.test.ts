@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../../foundation/math/time';
 import { generateSystem } from '../../../generation/systems/generate';
 import { rowOf } from '../../../generation/systems/stats';
+import { RAW_MATERIAL_IDS } from '../../../foundation/content/materials';
 import { diagramX, dotRadius, OVERSCAN, ROW_HEIGHT, rowWindow, scrollToRow } from './browserLayout';
 import {
   auText,
@@ -12,6 +13,8 @@ import {
   LARGEST_COUNT,
   largestSmallBodies,
   makeUpText,
+  MATERIAL_GROUPS,
+  MIGRATION_SHORT,
   moonLetter,
   moonOrbitText,
   smallBodyCounts,
@@ -104,5 +107,16 @@ describe('the layout of the table and the diagram (S14-31, S14-35)', () => {
     expect(diagramX(0)).toBeGreaterThan(0);
     expect(dotRadius(11)).toBeGreaterThan(dotRadius(1));
     expect(dotRadius(100)).toBe(7);
+  });
+});
+
+describe('the Materials column (S16-28)', () => {
+  it('groups the 15 materials ices, rock, concentrated, in their order', () => {
+    expect(MATERIAL_GROUPS.map((g) => g.length)).toEqual([5, 4, 6]);
+    expect(MATERIAL_GROUPS.flat()).toEqual(RAW_MATERIAL_IDS);
+  });
+
+  it('gives the migration a word, so the column fits', () => {
+    expect(Object.values(MIGRATION_SHORT).every((w) => w.length <= 5)).toBe(true);
   });
 });

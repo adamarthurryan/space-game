@@ -20,6 +20,8 @@
  * - **Radii** of moons and small bodies come from their ingredients' densities (S14-21).
  * - **The present day** (S15-31, S15-32): each planet and moon above the major-body mass carries
  *   the `world` stage 6 made, and its atmosphere height comes from that world's air.
+ * - **Deposits** (S16-9): every planet, moon and small body carries the list stage 6 placed
+ *   (`ws.deposits`), on its `Body` and in its facts; empty where there are none. The star has none.
  *
  * All of a body's draws are made up front, from its own stream, so the lock rule never shifts
  * another draw and no body changes another's.
@@ -297,6 +299,9 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     },
   ];
 
+  // Every planet, moon and small body carries its list, empty if it has none (S16-9).
+  const depositsOf = (id: string) => ws.deposits[id] ?? [];
+
   const planets: PlanetFacts[] = [];
   const outward = [...ws.bodies].sort((p, q) => p.a - q.a);
   outward.forEach((b, k) => {
@@ -331,6 +336,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       rotation,
       // buildBodySystem copies its inputs, and summaryOf the facts.
       world,
+      deposits: depositsOf(b.id),
     });
     planets.push({
       id: b.id,
@@ -344,6 +350,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       envelope: b.mass.gas / mass,
       world,
       runaway: ws.states[b.id]?.runaway ?? false,
+      deposits: depositsOf(b.id),
     });
   });
 
@@ -368,6 +375,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         atmosphereHeight: world ? atmosphereHeightOf(world, mu, radius) : 0,
         ...moonMotion(m, host.rotation!, d, host.mu + mu),
         ...(world ? { world } : {}),
+        deposits: depositsOf(m.id),
       });
       moons.push({
         id: m.id,
@@ -378,6 +386,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         radius,
         a: (m.a * AU_KM) / host.radius,
         ...(world ? { world } : {}),
+        deposits: depositsOf(m.id),
       });
     });
   }
@@ -403,6 +412,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         atmosphereHeight: 0,
         orbit: orbitOf(b, d, muStar + mu),
         rotation: freeSpin(d),
+        deposits: depositsOf(b.id),
       });
       smallBodies.push({
         ...common,
@@ -413,6 +423,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         e: b.e,
         melt: b.melt ?? 'none',
         brokenCore: b.brokenCore ?? false,
+        deposits: depositsOf(b.id),
       });
     });
   };

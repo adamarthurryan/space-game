@@ -6,7 +6,8 @@
 // New game ▾ → Generated system… from a fixed seed (42: a red dwarf with a tight chain of eleven
 // planets), the stand-in mothership flown at its planet, the star's colour and its inspector
 // (S13-29, S13-30), a planet's generic look up close from its present-day surface (S15-34), an
-// atmosphere shell coloured by its main gas (S15-35), the whole system zoomed out, and a porkchop
+// atmosphere shell coloured by its main gas (S15-35), its deposits with the developer setting on
+// (S16-31), the whole system zoomed out, and a porkchop
 // transfer planned from the stand-in's planet to the next one out. Flying the transfer
 // is in gameplay/game/generated.done.test.ts. Screenshots generated-1-start.png to
 // generated-4-transfer.png.
@@ -181,6 +182,43 @@ async function run(page, check) {
     `3. its inspector: "${p.heading}", with no Star section`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-2-planet.png') });
+
+  // 3a. Settings → Developer → Show generator history (decision 646): the planet's Deposits, after
+  // its History, closed at first, a line per deposit.
+  const deposits = await store(
+    page,
+    (g) => g.world.getState().world.system.bodies['gen-p2'].deposits ?? [],
+  );
+  const hadNone = !p.sections.includes('body.deposits');
+  await store(page, (g) => g.view.getState().openMenu());
+  await menu.getByRole('button', { name: 'Settings' }).click();
+  await menu.getByRole('checkbox', { name: 'Show generator history' }).check();
+  await store(page, (g) => g.view.getState().closeMenu());
+  const inspector = page.locator('#inspector');
+  const depositToggle = inspector.getByRole('button', { name: 'Deposits', exact: true });
+  await depositToggle.waitFor();
+  p = await panel(page);
+  const closed = (await depositToggle.getAttribute('aria-expanded')) === 'false';
+  await depositToggle.click();
+  const depositList = inspector.getByRole('list', { name: 'Deposits of Amiar II' });
+  await depositList.waitFor();
+  await depositList.scrollIntoViewIfNeeded();
+  const depositLines = await depositList.getByRole('listitem').allTextContents();
+  check(
+    hadNone &&
+      closed &&
+      p.sections.at(-1) === 'body.deposits' &&
+      p.sections.at(-2) === 'body.history' &&
+      deposits.length > 0 &&
+      depositLines.length === deposits.length &&
+      depositLines.every((l) => / · .+ · .+ · .+ t, (small|medium|large|huge) · ./.test(l)),
+    `3a. with the developer setting on, gen-p2's Deposits section follows History, closed at first, with ${depositLines.length} lines ("${depositLines[0]}")`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-2b-deposits.png') });
+  await store(page, (g) => g.view.getState().openMenu());
+  await menu.getByRole('button', { name: 'Settings' }).click();
+  await menu.getByRole('checkbox', { name: 'Show generator history' }).uncheck();
+  await store(page, (g) => g.view.getState().closeMenu());
 
   // 3b. A planet with air: its shell is coloured by its main gas (nitrogen: blue).
   await zoomTo(page, 'gen-p4', 200);

@@ -11,6 +11,11 @@
  * data (S1-10). A `BodySystem` is plain data: it survives a JSON round trip.
  */
 
+import {
+  DEPOSIT_BANDS,
+  rawMaterials,
+  type RawMaterialId,
+} from '../../foundation/content/materials';
 import { G, wrapTwoPi } from '../../foundation/math/units';
 import type { Vec3 } from '../../foundation/math/vec3';
 import type { MeanElements, ReferencePlane, StateVector } from '../../foundation/orbital/elements';
@@ -112,6 +117,67 @@ export const ATMOSPHERE_GASES: readonly AtmosphereGas[] = [
   'rock-vapour',
 ];
 
+export type DepositGrade = 'bulk' | 'lean' | 'rich';
+
+/**
+ * What kind of geological setting holds a deposit, not where it is (S16-10 in
+ * planning/sprint-16.md).
+ */
+export type DepositSetting =
+  /** The whole small body is the ore: a metal asteroid, a comet's ice. */
+  | 'body'
+  /** In the surface rock, regional. */
+  | 'crust'
+  /** In later lava plains (light metals, nickel sulfides). */
+  | 'lava-plains'
+  /** In or round a large impact crater. */
+  | 'crater'
+  /** In cold polar craters. */
+  | 'polar'
+  /** Under the soil of a once-wet, now cold body. */
+  | 'subsoil'
+  /** In the beds of vanished seas and lakes. */
+  | 'basin'
+  /** Frozen on the surface. */
+  | 'surface-ice'
+  /** As air. */
+  | 'atmosphere'
+  /** In an ocean under ice. */
+  | 'brine';
+
+export const DEPOSIT_SETTINGS: readonly DepositSetting[] = [
+  'body',
+  'crust',
+  'lava-plains',
+  'crater',
+  'polar',
+  'subsoil',
+  'basin',
+  'surface-ice',
+  'atmosphere',
+  'brine',
+];
+
+/**
+ * One deposit, as the generator placed it (S16-9): a kind of deposit in one setting on one body,
+ * not a single ore body (S16-18). Plain data; never changes during play (decision 524): the
+ * economy will record what is mined, keyed by body.
+ */
+export interface Deposit {
+  material: RawMaterialId;
+  grade: DepositGrade;
+  /**
+   * The hidden exact number behind the grade (decision 618): a mass share in (0, 1], inside the
+   * grade's band in `DEPOSIT_BANDS` (or its rule's narrower one). Surveys narrow it down (sprint 20).
+   */
+  concentration: number;
+  /** Tonnes of ore within reach: a whole small body, or a regional estimate (S16-13). */
+  tonnes: number;
+  setting: DepositSetting;
+  /** The deposit rule that placed it, e.g. 'rich-uranium' (S16-11). */
+  rule: string;
+}
+
 /** The inputs a generator supplies. */
 export interface BodyInput {
   id: BodyId;
@@ -133,6 +199,11 @@ export interface BodyInput {
   star?: StarInfo;
   /** Generated planets and large moons only (S15-3); absent for the real system. */
   world?: WorldFacts;
+  /**
+   * Generated bodies only; the real system has none (S16-9). Ordered as `RAW_MATERIAL_IDS`, then
+   * by grade (rich first), then size.
+   */
+  deposits?: Deposit[];
 }
 
 /** A body in the system. Plain data. */
@@ -243,6 +314,7 @@ export function validateBodySystem(sys: BodySystem): string[] {
     }
 
     if (b.world) errors.push(...worldProblems(name, b));
+    if (b.deposits) errors.push(...depositProblems(name, b.deposits));
 
     const isRoot = b.parentId === null;
     if (isRoot && b.orbit) errors.push(`${name}: the root has an orbit`);
@@ -326,6 +398,28 @@ function worldProblems(name: string, b: Body): string[] {
   if (main === 'none' && b.atmosphereHeight !== 0) {
     errors.push(`${name}: has no air but an atmosphereHeight of ${b.atmosphereHeight} km`);
   }
+  return errors;
+}
+
+/** What is wrong with a body's deposits (S16-9); [] if nothing. */
+function depositProblems(name: string, deposits: readonly Deposit[]): string[] {
+  const errors: string[] = [];
+  deposits.forEach((d, k) => {
+    const at = `${name}: deposit ${k}`;
+    if (!Object.hasOwn(rawMaterials, d.material)) {
+      errors.push(`${at}: unknown material ${d.material}`);
+    } else if (!DEPOSIT_BANDS[d.material][d.grade]) {
+      errors.push(`${at}: ${d.material} has no ${d.grade} grade`);
+    }
+    if (!(d.concentration > 0 && d.concentration <= 1)) {
+      errors.push(`${at}: concentration must be in (0, 1], got ${d.concentration}`);
+    }
+    if (!(d.tonnes > 0 && Number.isFinite(d.tonnes))) {
+      errors.push(`${at}: tonnes must be positive and finite, got ${d.tonnes}`);
+    }
+    if (!DEPOSIT_SETTINGS.includes(d.setting)) errors.push(`${at}: unknown setting ${d.setting}`);
+    if (!(typeof d.rule === 'string' && d.rule.length > 0)) errors.push(`${at}: has no rule`);
+  });
   return errors;
 }
 

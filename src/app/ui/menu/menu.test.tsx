@@ -193,7 +193,8 @@ describe('the saves in the game menu (S10-13 to S10-15)', () => {
     await screen.findByText('No saved games yet.');
   });
 
-  // A newer save, and an older one: version 3 saves (before `world`, S15-4) among them.
+  // A newer save, and an older one: version 4 saves (before `deposits`, S16-9) among them, as
+  // version 3 saves (before `world`, S15-4) were.
   for (const [version, name, which] of [
     [SAVE_VERSION + 1, 'Future', 'newer'],
     [SAVE_VERSION - 1, 'Past', 'older'],

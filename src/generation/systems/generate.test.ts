@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { next } from '../../foundation/math/rng';
 import { J2000_JD } from '../../foundation/math/time';
 import { validateBodySystem } from '../../model/system/body';
 import { totalOf } from './cores';
 import { convertSystem } from './convert';
-import { emptyWorkingSystem, generateSystem, STAGES } from './generate';
+import { emptyWorkingSystem, generateSystem, STAGES, summaryOf } from './generate';
 import { stageRng } from './seed';
 import { evolutionStage } from './evolution/evolve';
+import type { DepositRule } from './evolution/deposits/rule';
+import { BULK_CRUST, bodyTonnes, regionalTonnes, SETTING_SHAPE } from './evolution/deposits/size';
+import { RULES } from './evolution/rules';
+import { PROCESSES } from './evolution/processes';
 import { STAR_ID, type WorkingSystem } from './types';
 
 const round = (x: number, digits = 4) => Number(x.toPrecision(digits));
@@ -222,5 +227,81 @@ describe('generateSystem (S13-1)', () => {
         },
       ]
     `);
+  });
+});
+
+/** A hand-made deposit table that places something on nearly every body, reading every part of
+ *  the input, for the generator 8 equality test (S16-7). */
+const BUSY: readonly DepositRule[] = [
+  {
+    id: 'busy-rock',
+    material: 'silicate-rock',
+    applies: () => true,
+    when: (input) => input.past.melt !== 'none' || input.fixed.mass > 0,
+    odds: 1,
+    grade: 'bulk',
+    setting: (input) => (input.world ? 'crust' : 'body'),
+    tonnes: (input, rng) =>
+      input.world ? regionalTonnes(input, BULK_CRUST, rng) : bodyTonnes(input.fixed, 0.5),
+    rests: ['melt'],
+  },
+  {
+    id: 'busy-metal',
+    material: 'iron-nickel',
+    applies: (input) => input.role === 'small-body',
+    when: () => true,
+    odds: (input) => Math.min(0.9, 0.5 * input.chemistry.elements.sulfur),
+    grade: (input, rng) => (input.past.brokenCore || next(rng) < 0.5 ? 'rich' : 'lean'),
+    setting: 'body',
+    tonnes: (input) => bodyTonnes(input.fixed, 0.1),
+    rests: ['brokenCore'],
+  },
+  {
+    id: 'busy-craters',
+    material: 'sulfide-ore',
+    applies: (input) => input.world !== undefined,
+    when: (input) => input.past.impacts.length > 0,
+    each: (input) => input.past.impacts.map((i, k) => ({ key: `c${k}`, craterKm: i.craterKm })),
+    odds: 0.5,
+    grade: 'lean',
+    setting: 'crater',
+    tonnes: (input, rng, instance) =>
+      regionalTonnes(input, SETTING_SHAPE.crater, rng, instance?.craterKm),
+    rests: ['impacts'],
+  },
+];
+
+/** Removes every `deposits` key in place, and returns `x`. */
+function withoutDeposits<T>(x: T): T {
+  if (Array.isArray(x)) for (const y of x) withoutDeposits(y);
+  else if (typeof x === 'object' && x !== null) {
+    const o = x as Record<string, unknown>;
+    delete o['deposits'];
+    for (const v of Object.values(o)) withoutDeposits(v);
+  }
+  return x;
+}
+
+describe('the deposit step (S16-7)', () => {
+  it('changes nothing but the deposits: generator 8 equality over 200 seeds', () => {
+    let placed = 0;
+    for (let k = 0; k < 200; k++) {
+      const seed = `equal-${k}`;
+      let before = emptyWorkingSystem(seed);
+      for (const [name, stage] of STAGES.slice(0, -1)) before = stage(before, stageRng(seed, name));
+      const made = (deposits: readonly DepositRule[] | null) => {
+        const ws = evolutionStage(before, stageRng(seed, 'evolution'), RULES, PROCESSES, deposits);
+        const converted = convertSystem(ws, J2000_JD);
+        return { ws, system: converted.system, summary: summaryOf(ws, converted) };
+      };
+      const skipped = made(null);
+      const busy = made(BUSY);
+      placed += Object.keys(busy.ws.deposits).length;
+      expect(skipped.ws.deposits).toEqual({});
+      // With today's empty table, the step changes nothing at all.
+      if (k < 20) expect(made([])).toEqual(skipped);
+      expect(withoutDeposits(busy), seed).toEqual(withoutDeposits(skipped));
+    }
+    expect(placed).toBeGreaterThan(200 * 20);
   });
 });

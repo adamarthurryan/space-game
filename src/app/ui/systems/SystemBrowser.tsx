@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  RAW_MATERIAL_IDS,
+  rawMaterials,
+  type RawMaterialId,
+} from '../../../foundation/content/materials';
 import { MAX_RANGE_COUNT, seedRangeProblem } from '../../../generation/systems/stats';
 import {
   filtering,
@@ -11,10 +16,11 @@ import {
 } from '../../store/systemBrowser';
 import { randomSeed } from '../menu/saveText';
 import { STAR_TYPE_NAME } from '../panels/bodyDetails';
+import { MATERIAL_SHORT } from '../panels/depositText';
 import styles from './SystemBrowser.module.css';
 import { SystemDetail } from './SystemDetail';
 import { DiagramLegend } from './SystemDiagram';
-import { SystemTable } from './SystemTable';
+import { MaterialsLegend, SystemTable } from './SystemTable';
 import { countText, MIGRATION_NAME, MIGRATION_NOTE } from './systemText';
 
 /**
@@ -54,6 +60,7 @@ export function SystemBrowser() {
                 </p>
               )}
               <DiagramLegend />
+              <MaterialsLegend />
             </div>
             {selected !== null ? (
               <SystemDetail seed={selected} />
@@ -169,16 +176,54 @@ const MINIMUMS = [
   ['minMoons', 'Moons'],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
 
-/** S15-39: what a system must have today. */
+/** S15-39: what a system must have today; S16-29: or ever had. */
 const CHECKS = [
   ['ocean', 'Has a surface ocean'],
   ['hycean', 'Has a Hycean world'],
   ['life', 'Has life'],
+  ['lifeEver', 'Life ever'],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
 
 const without = <T,>(list: readonly T[], x: T) => list.filter((y) => y !== x);
 const toggled = <T,>(hidden: readonly T[], x: T) =>
   hidden.includes(x) ? without(hidden, x) : [...hidden, x];
+
+/** The materials that come rich (S16-29): a bulk one never does. */
+const GRADED = RAW_MATERIAL_IDS.filter((id) => rawMaterials[id].graded);
+
+/** A material, or any (S16-29). */
+function MaterialPicker({
+  label,
+  title,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  title: string;
+  value: RawMaterialId | null;
+  options: readonly RawMaterialId[];
+  onChange: (id: RawMaterialId | null) => void;
+}) {
+  return (
+    <label title={title}>
+      {label}
+      <select
+        className={styles['picker']}
+        aria-label={label}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value === '' ? null : (e.target.value as RawMaterialId))}
+      >
+        <option value="">any</option>
+        {options.map((id) => (
+          <option key={id} value={id}>
+            {MATERIAL_SHORT[id]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 /** S14-33: which systems the table lists, and how many of them that is. */
 function Filters({ shown, all }: { shown: number; all: number }) {
@@ -270,6 +315,20 @@ function Filters({ shown, all }: { shown: number; all: number }) {
           {label}
         </label>
       ))}
+      <MaterialPicker
+        label="Has rich"
+        title="Only systems with a rich deposit of this material somewhere"
+        value={f.hasRich}
+        options={GRADED}
+        onChange={(hasRich) => setFilters({ hasRich })}
+      />
+      <MaterialPicker
+        label="Lacks"
+        title="Only systems with no deposit of this material anywhere"
+        value={f.lacks}
+        options={RAW_MATERIAL_IDS}
+        onChange={(lacks) => setFilters({ lacks })}
+      />
       {filtering(f) && (
         <button type="button" className={styles['reset']} onClick={resetFilters}>
           Reset

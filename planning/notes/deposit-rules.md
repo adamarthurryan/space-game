@@ -2,6 +2,8 @@
 
 **Status:** the working basis for the generator. Platinum, uranium, the two grades and living worlds are decided (616 to 620). The other rules can change as the generator is built, and every ~ number is there to be tuned.
 
+**As built (sprint 16):** the rules are typed tables in `src/generation/systems/evolution/deposits/rules/` (`ices.ts`, `rock.ts`, `history.ts`), one row per row of the tables below, with the values chosen in [sprint-16.md](../sprint-16.md) ("The rules, as tables" and "As built"). They differ from this note in a few places: hot-water sulfides are lean only; layered platinum needs an evolved crust (plates ever, with volcanism) as well as a slowly frozen magma ocean; carbonaceous rock also forms on an icy small body that melted only partly; salts from dried seas also form on a still-wet world whose seas leave land; and metal asteroids are more common (decision 648).
+
 Which histories should produce which deposits, for the system generator (stage 6 in [architecture.md](../../docs/architecture.md)). The materials are listed in [raw-materials.md](raw-materials.md).
 
 **How far to trust this.** The evidence comes from searches made in December 2026. The hosts of most papers were blocked, so the figures come from search extracts and abstracts, not from reading the papers. Three kinds of statement are kept apart:
@@ -64,6 +66,8 @@ The rules need these values, most of them already in the proposed body state (se
 A dead world can therefore hold the ores of a living past.
 
 Living worlds are **rare**: about 1 system in 20 should have life on a surface (decision 620). Tune the odds above until many generated systems average that; never force life into a system to reach it. Life under ice is counted separately, and its odds are a placeholder.
+
+**Note (sprint 16, decision 644):** the user dropped the 1-in-20 target. Life stays where the rules put it: over a thousand systems, surface life in about 11% today and 12% ever, life under ice in 4.6%. No odds were tuned for it. Life's abundance and the rules behind it are open question 13 in [decisions.md](../../docs/decisions.md#open-questions). **Then, at the checkpoint (decision 649):** each life roll is 50% (simple life was ~20%, life under ice ~5%), on the thesis that life is near-inevitable given the right circumstances: surface life in about 25% of systems today, 28% ever, life under ice in 36%.
 
 ## The rules
 

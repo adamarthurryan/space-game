@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RAW_MATERIAL_IDS } from '../../foundation/content/materials';
 import { seedsOf, systemRows, type SystemRow } from '../../generation/systems/stats';
 import { abortAllJobs, runJob, runningJobs } from './jobs';
 import {
@@ -50,6 +51,14 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   hycean: 0,
   living: 0,
   runaway: 0,
+  materials: Object.fromEntries(
+    RAW_MATERIAL_IDS.map((id) => [id, 'none']),
+  ) as SystemRow['materials'],
+  rich: 0,
+  mostOnOneBody: { count: 0, body: '' },
+  livedOnce: 0,
+  lifeUnderIce: 0,
+  bodyMaterials: [],
   diagram: { planets: [], belts: [] },
   ...patch,
 });
@@ -166,6 +175,11 @@ describe('sorting (S14-32)', () => {
     expect(seeds(rows)).toBe('a b c');
   });
 
+  it('sorts by rich materials (S16-28)', () => {
+    const byRich = [row('a', { rich: 2 }), row('b', { rich: 0 }), row('c', { rich: 5 })];
+    expect(seeds(visibleRows(byRich, NO_FILTERS, { key: 'rich', descending: true }))).toBe('c a b');
+  });
+
   it('sorts star types from the coolest, and migrations from none', () => {
     expect(sorted('starType')).toBe('b c a');
     expect(sorted('migration')).toBe('b c a');
@@ -183,9 +197,23 @@ describe('sorting (S14-32)', () => {
 
 describe('filters (S14-33)', () => {
   const rows = [
-    row('one', { starType: 'M', planets: 3, name: 'Goka', oceans: 1, living: 1 }),
-    row('two', { gasGiants: 1, iceGiants: 1, moons: 9, impactMoons: 1, oceans: 2 }),
-    row('three', { migration: 'compact-chain', temperate: 1, iceGiants: 1, hycean: 1 }),
+    row('one', { starType: 'M', planets: 3, name: 'Goka', oceans: 1, living: 1, livedOnce: 1 }),
+    row('two', {
+      gasGiants: 1,
+      iceGiants: 1,
+      moons: 9,
+      impactMoons: 1,
+      oceans: 2,
+      materials: { ...row('').materials, phosphate: 'rich', salts: 'bulk' },
+    }),
+    row('three', {
+      migration: 'compact-chain',
+      temperate: 1,
+      iceGiants: 1,
+      hycean: 1,
+      livedOnce: 1,
+      materials: { ...row('').materials, phosphate: 'lean' },
+    }),
   ];
   it.each<[string, Partial<BrowserFilters>, string]>([
     ['nothing', {}, 'one two three'],
@@ -202,6 +230,9 @@ describe('filters (S14-33)', () => {
     ['a surface ocean (S15-39)', { ocean: true }, 'one two'],
     ['a Hycean world', { hycean: true }, 'three'],
     ['life', { life: true }, 'one'],
+    ['a rich material (S16-29)', { hasRich: 'phosphate' }, 'two'],
+    ['lacking a material', { lacks: 'salts' }, 'one three'],
+    ['life ever', { lifeEver: true }, 'one three'],
   ])('%s', (_, patch, expected) => {
     const filters = { ...NO_FILTERS, ...patch };
     expect(seeds(visibleRows(rows, filters, { key: 'seed', descending: false }))).toBe(expected);

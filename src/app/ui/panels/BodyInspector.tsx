@@ -1,6 +1,7 @@
 import { ASTEROIDS } from '../../../generation/scenarios/data/asteroids';
 import { getBody, type BodyClass, type BodyId, type BodySystem } from '../../../model/system/body';
 import { useGeneratedHistory, type GeneratedHistory } from '../../store/generatedHistory';
+import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import {
@@ -15,6 +16,7 @@ import {
 import { useFormat } from '../useFormat';
 import { bodyDetails, STAR_TYPE_NAME } from './bodyDetails';
 import styles from './BodyInspector.module.css';
+import { DepositList } from './DepositList';
 import { DockWithButton, TargetButton } from './TargetSection';
 import { Section } from '../layout/Section';
 import { GENERATOR_CHANGED, HistoryList } from './HistoryList';
@@ -39,7 +41,7 @@ const CLASS_NAME: Record<BodyClass, string> = {
  * generated planets and large moons), orbit and SOI (S2-18), updated at 10 Hz, as collapsible
  * sections (S10-27), all open by default, under a header with Focus, Target and Dock with. With
  * Settings → Developer → Show generator history on, a generated body's History follows, closed at
- * first (S15-37, decision 637).
+ * first (S15-37, decision 637), and a body's Deposits after it, closed too (S16-31, decision 646).
  */
 export function BodyInspector() {
   const selected = useView((s) => s.selected);
@@ -49,6 +51,7 @@ export function BodyInspector() {
   const { t, previewing } = useInspectorTime(now);
   const f = useFormat();
   const history = useGeneratedHistory();
+  const developer = useSettings((s) => s.developer.generatorHistory);
   if (!selected || selected.kind !== 'body' || !system.bodies[selected.id]) {
     return <p className={styles['empty']}>Nothing selected</p>;
   }
@@ -170,6 +173,16 @@ export function BodyInspector() {
       {history && history.status !== 'none' && (
         <Section id="body.history" title="History">
           <BodyHistory history={history} system={system} id={body.id} />
+        </Section>
+      )}
+      {/* Until sprint 17 hides what isn't known, deposits are a developer view (decision 646). */}
+      {developer && body.deposits && body.deposits.length > 0 && (
+        <Section id="body.deposits" title="Deposits" badge={{ count: body.deposits.length }}>
+          <DepositList deposits={body.deposits} label={`Deposits of ${body.name}`} />
+          <p className={styles['hint']}>
+            Grade, setting, hidden number, estimated tonnes within reach and the rule that placed
+            each
+          </p>
         </Section>
       )}
     </section>

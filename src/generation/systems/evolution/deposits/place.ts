@@ -1,0 +1,337 @@
+/**
+ * The deposit engine (S16-7, S16-14, S16-17 in planning/sprint-16.md): each rule of a table tried
+ * on one body (`placeDeposits`), and the last step of stage 6, which does so for every body that
+ * may hold deposits (`depositStep`). It reads the working system, draws only from its own streams,
+ * and changes nothing but `ws.deposits`.
+ *
+ * Streams (S16-17): a rule draws from `<stage>/<body>/deposit/<rule.id>`, made the first time its
+ * `when` holds: one number for the odds (none for odds of exactly 1), then the grade (if drawn),
+ * the hidden number and the size, in that order. A rule that places several deposits (`each`)
+ * forks that stream once per instance, by its key. So adding a rule moves no other's draws, and a
+ * body's deposits don't depend on any other body's.
+ */
+
+import {
+  DEPOSIT_BANDS,
+  RAW_MATERIAL_IDS,
+  type RawMaterialId,
+} from '../../../../foundation/content/materials';
+import { fork, next, type Rng } from '../../../../foundation/math/rng';
+import { G } from '../../../../foundation/math/units';
+import type { BodyId, Deposit, DepositGrade, WorldFacts } from '../../../../model/system/body';
+import {
+  EARTH_RADIUS_KM,
+  equilibriumTemperatureAt,
+  GM_EARTH,
+  smallRadiusKm,
+  totalMass,
+} from '../../physical';
+import { purposeRng } from '../../seed';
+import type {
+  HistoryEntry,
+  IceLines,
+  Ingredient,
+  StarFacts,
+  WorkingSmallBody,
+  WorkingSystem,
+} from '../../types';
+import { isIcy } from '../smallBodies';
+import { isSteppedMoon, stateBodies, type BodyFixed, type BodyStateValues } from '../state';
+import { chemistryOf, drawScatter } from './chemistry';
+import { pastOf, smallPastOf, type PastFacts } from './past';
+import type { DepositFixed, DepositInput, DepositRole, DepositRule } from './rule';
+import { DEPOSIT_RULES } from './rules';
+import { hiddenNumber } from './size';
+
+/** Earth's surface gravity, m/s² (`BodyFixed.gravity` is relative to it). */
+const EARTH_G = 9.80665;
+
+/** Rich first, then lean, then bulk (S16-9's order within a material). */
+const GRADE_ORDER: Readonly<Record<DepositGrade, number>> = { rich: 0, lean: 1, bulk: 2 };
+const MATERIAL_ORDER = new Map<RawMaterialId, number>(RAW_MATERIAL_IDS.map((id, k) => [id, k]));
+
+/** A body's deposits in S16-9's order: by `RAW_MATERIAL_IDS`, then rich first, then largest first. */
+export function orderDeposits(deposits: readonly Deposit[]): Deposit[] {
+  return [...deposits].sort(
+    (p, q) =>
+      MATERIAL_ORDER.get(p.material)! - MATERIAL_ORDER.get(q.material)! ||
+      GRADE_ORDER[p.grade] - GRADE_ORDER[q.grade] ||
+      q.tonnes - p.tonnes,
+  );
+}
+
+/** Rule ids by place in each table, for checking `reads` (built once per table). */
+const TABLE_INDEX = new WeakMap<readonly DepositRule[], ReadonlyMap<string, number>>();
+
+/** Throws unless every rule a rule `reads` comes before it in `rules` (or isn't in it). */
+function checkReads(rules: readonly DepositRule[]): void {
+  if (TABLE_INDEX.has(rules)) return;
+  const index = new Map(rules.map((r, k) => [r.id, k]));
+  rules.forEach((r, k) => {
+    for (const id of r.reads ?? []) {
+      if ((index.get(id) ?? -1) >= k) {
+        throw new Error(`deposit rule ${r.id} reads ${id}, which does not come before it`);
+      }
+    }
+  });
+  TABLE_INDEX.set(rules, index);
+}
+
+/**
+ * Every deposit `rules` place on one body (S16-17), ordered (`orderDeposits`). `stage` is stage
+ * 6's stream; each rule forks its own from it. A rule with `reads` sees the deposits the rules it
+ * names placed on this body before it.
+ */
+export function placeDeposits(
+  input: DepositInput,
+  rules: readonly DepositRule[],
+  stage: Rng,
+): Deposit[] {
+  checkReads(rules);
+  const out: Deposit[] = [];
+  let own: Rng | undefined;
+  for (const rule of rules) {
+    const reads = rule.reads;
+    const placed = reads ? out.filter((d) => reads.includes(d.rule)) : [];
+    if (!rule.applies(input) || !rule.when(input, placed)) continue;
+    const stream = fork((own ??= purposeRng(stage, input.id, 'deposit')), rule.id);
+    const instances = rule.each ? rule.each(input) : [undefined];
+    for (const instance of instances) {
+      const rng = instance ? fork(stream, instance.key) : stream;
+      if (rule.odds !== 1) {
+        const odds = typeof rule.odds === 'function' ? rule.odds(input) : rule.odds;
+        if (!(next(rng) < odds)) continue;
+      }
+      const grade = typeof rule.grade === 'function' ? rule.grade(input, rng) : rule.grade;
+      const band =
+        (typeof rule.band === 'function' ? rule.band(input) : rule.band) ??
+        DEPOSIT_BANDS[rule.material][grade];
+      if (!band) throw new Error(`deposit rule ${rule.id}: ${rule.material} has no ${grade} grade`);
+      const concentration = hiddenNumber(band, rule.scale ? rule.scale(input, grade) : 1, rng);
+      const tonnes = rule.tonnes(input, rng, instance);
+      out.push({
+        material: rule.material,
+        grade,
+        concentration,
+        tonnes,
+        setting: typeof rule.setting === 'function' ? rule.setting(input) : rule.setting,
+        rule: rule.id,
+      });
+    }
+  }
+  return orderDeposits(out);
+}
+
+/** The radius and gravity, m/s², of a small body or small moon (no `BodyFixed`). */
+function smallFixed(
+  mass: Readonly<Record<Ingredient, number>>,
+  formedAt: number,
+  formedTime: number,
+  a: number,
+  luminosity: number,
+  age: number,
+  iceLines: Readonly<IceLines>,
+): DepositFixed {
+  const m = totalMass(mass);
+  const radiusKm = smallRadiusKm(mass);
+  const gm = m * GM_EARTH;
+  return {
+    mass: m,
+    ingredients: { ...mass },
+    massKg: gm / G,
+    radiusKm,
+    areaKm2: 4 * Math.PI * radiusKm ** 2,
+    gravity: radiusKm > 0 ? (gm / radiusKm ** 2) * 1000 : 0,
+    icy: isIcy(mass),
+    formedAt,
+    formedTime,
+    iceLines,
+    temperature: equilibriumTemperatureAt(luminosity / a ** 2),
+    age,
+  };
+}
+
+/** A stepped body's fixed facts, as the deposit rules read them. */
+function steppedFixed(
+  f: BodyFixed,
+  temperature: number,
+  age: number,
+  iceLines: Readonly<IceLines>,
+): DepositFixed {
+  const radiusKm = f.radius * EARTH_RADIUS_KM;
+  return {
+    mass: f.mass,
+    ingredients: { ...f.ingredients },
+    massKg: (f.mass * GM_EARTH) / G,
+    radiusKm,
+    areaKm2: 4 * Math.PI * radiusKm ** 2,
+    gravity: f.gravity * EARTH_G,
+    icy: f.icy,
+    ...(f.kind !== undefined ? { kind: f.kind } : {}),
+    ...(f.origin !== undefined ? { origin: f.origin } : {}),
+    formedAt: f.formedAt,
+    formedTime: f.formedTime,
+    iceLines,
+    temperature,
+    tilt: f.tilt,
+    age,
+  };
+}
+
+/**
+ * A stepped body's fixed facts with a planet's mass and kind as stage 6 left them (S15-16: a lost
+ * envelope is gone), as `stateBodies` would make them from the evolved system.
+ */
+function withPlanetToday(ws: WorkingSystem, id: BodyId, fixed: BodyFixed): BodyFixed {
+  const b = fixed.role === 'planet' ? ws.bodies.find((p) => p.id === id) : undefined;
+  if (!b || b.kind === fixed.kind) return fixed;
+  return { ...fixed, kind: b.kind, ingredients: { ...b.mass }, mass: totalMass(b.mass) };
+}
+
+/**
+ * A small moon's past (S16-14): it has no stage 6 state, so it reads as a small body: a giant
+ * impact's debris melted (and dry), an icy one separated into rock and ice, the rest primitive.
+ */
+function smallMoonPast(origin: string, icy: boolean): PastFacts {
+  return smallPastOf(origin === 'impact' ? 'full' : icy ? 'partial' : 'none', false, []);
+}
+
+/** A body's chemistry (S16-4): the system's mix, its scatter from `<stage>/<body>/chemistry`. */
+function chemistryFor(
+  id: BodyId,
+  formedAt: number,
+  star: Pick<StarFacts, 'elements'>,
+  iceLines: Readonly<IceLines>,
+  stage: Rng,
+) {
+  return chemistryOf(
+    star.elements,
+    iceLines,
+    formedAt,
+    drawScatter(purposeRng(stage, id, 'chemistry')),
+  );
+}
+
+/**
+ * A stepped body's deposit input (S16-14): a planet or moon above the major-body mass, from what
+ * stage 6 stepped it with (`fixed`), its last values, its present day and its log. `stage` is stage
+ * 6's stream. Exported for the solar system test, which builds inputs for hand-made bodies.
+ */
+export function steppedInput(
+  id: BodyId,
+  fixed: BodyFixed,
+  values: Readonly<BodyStateValues>,
+  world: WorldFacts,
+  entries: readonly HistoryEntry[],
+  star: Pick<StarFacts, 'elements' | 'age'>,
+  iceLines: Readonly<IceLines>,
+  stage: Rng,
+): DepositInput {
+  return {
+    id,
+    role: fixed.role,
+    fixed: steppedFixed(fixed, world.temperature, star.age, iceLines),
+    world,
+    values,
+    chemistry: chemistryFor(id, fixed.formedAt, star, iceLines, stage),
+    past: pastOf(values, entries, fixed, star.age),
+  };
+}
+
+/**
+ * A small body's deposit input (S16-14), after stage 6's small-body pass (its melt and broken
+ * core, and the entries that say so). Exported for the solar system test.
+ */
+export function smallBodyInput(
+  b: WorkingSmallBody,
+  entries: readonly HistoryEntry[],
+  star: Pick<StarFacts, 'elements' | 'age' | 'luminosity'>,
+  iceLines: Readonly<IceLines>,
+  stage: Rng,
+): DepositInput {
+  return {
+    id: b.id,
+    role: 'small-body',
+    fixed: {
+      ...smallFixed(b.mass, b.formedAt, b.formedTime, b.a, star.luminosity, star.age, iceLines),
+      group: b.group,
+    },
+    chemistry: chemistryFor(b.id, b.formedAt, star, iceLines, stage),
+    past: smallPastOf(b.melt ?? 'none', b.brokenCore ?? false, entries),
+  };
+}
+
+/**
+ * The deposit inputs of every body that may hold deposits (S16-14), in the working system's order:
+ * planets and stepped moons with a surface (not gaseous or Hycean: nothing is in reach under the
+ * hydrogen), small moons as small bodies, and every small body. `stage` is stage 6's stream, from
+ * which each body's chemistry scatter is drawn (`<body>/chemistry`).
+ */
+export function depositInputs(
+  ws: WorkingSystem,
+  stage: Rng,
+  fixedById?: ReadonlyMap<BodyId, BodyFixed>,
+): DepositInput[] {
+  const { star, disk } = ws;
+  if (!star || !disk) throw new Error('depositInputs: the star and disk are not made yet');
+  const entriesOf = (id: BodyId): readonly HistoryEntry[] => ws.history[id] ?? [];
+  const out: DepositInput[] = [];
+
+  const stepped = fixedById
+    ? [...fixedById].map(([id, fixed]) => ({ id, fixed: withPlanetToday(ws, id, fixed) }))
+    : stateBodies(ws);
+  for (const { id, fixed } of stepped) {
+    const world = ws.worlds[id];
+    const values = ws.states[id];
+    if (!world || !values || world.surface === 'gaseous' || world.surface === 'hycean') continue;
+    out.push(steppedInput(id, fixed, values, world, entriesOf(id), star, disk.iceLines, stage));
+  }
+  for (const m of ws.moons) {
+    if (isSteppedMoon(m)) continue;
+    const planet = ws.bodies.find((b) => b.id === m.planetId);
+    if (!planet) continue;
+    const fixed = {
+      ...smallFixed(
+        m.mass,
+        m.formedAt,
+        m.formedTime,
+        planet.a,
+        star.luminosity,
+        star.age,
+        disk.iceLines,
+      ),
+      origin: m.origin,
+    };
+    out.push({
+      id: m.id,
+      role: 'small-moon' satisfies DepositRole,
+      fixed,
+      chemistry: chemistryFor(m.id, m.formedAt, star, disk.iceLines, stage),
+      past: smallMoonPast(m.origin, fixed.icy),
+    });
+  }
+  for (const b of ws.smallBodies) {
+    out.push(smallBodyInput(b, entriesOf(b.id), star, disk.iceLines, stage));
+  }
+  return out;
+}
+
+/**
+ * The last step of stage 6 (S16-7): every body's deposits by `rules`, in `ws.deposits` (a body
+ * with none has no entry). Returns a new working system that differs from `ws` only there.
+ * `fixedById` is what stage 6 stepped each body with (`evolveAll`), to save making it again; the
+ * same as `stateBodies(ws)` gives but for a sub-Neptune's lost envelope, which is put right.
+ */
+export function depositStep(
+  ws: WorkingSystem,
+  stage: Rng,
+  rules: readonly DepositRule[] = DEPOSIT_RULES,
+  fixedById?: ReadonlyMap<BodyId, BodyFixed>,
+): WorkingSystem {
+  const deposits: WorkingSystem['deposits'] = {};
+  for (const input of depositInputs(ws, stage, fixedById)) {
+    const placed = placeDeposits(input, rules, stage);
+    if (placed.length > 0) deposits[input.id] = placed;
+  }
+  return { ...ws, deposits };
+}

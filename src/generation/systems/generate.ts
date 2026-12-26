@@ -53,6 +53,7 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     history: {},
     states: {},
     worlds: {},
+    deposits: {},
   };
 }
 
@@ -101,11 +102,15 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
   };
 }
 
-/** Stage 6's results that aren't on a `Body`: life under ice, by body (S15-27). */
+/**
+ * Stage 6's results that aren't on a `Body`: life under ice (S15-27), and when surface life ended
+ * (S16-1), by body.
+ */
 export function hiddenOf(ws: WorkingSystem): SystemSummary['hidden'] {
   const hidden: SystemSummary['hidden'] = {};
-  for (const [id, values] of Object.entries(ws.states)) {
-    if (values.lifeUnderIce) hidden[id] = { lifeUnderIce: true };
+  for (const [id, { lifeUnderIce, lifeEnded }] of Object.entries(ws.states)) {
+    if (!lifeUnderIce && lifeEnded === undefined) continue;
+    hidden[id] = { lifeUnderIce, ...(lifeEnded !== undefined ? { lifeEnded } : {}) };
   }
   return hidden;
 }

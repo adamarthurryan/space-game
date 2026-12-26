@@ -3,6 +3,11 @@
  * they are tested apart from the components.
  */
 
+import {
+  RAW_MATERIAL_IDS,
+  rawMaterials,
+  type RawMaterialId,
+} from '../../../foundation/content/materials';
 import { smallBodiesIn, type SystemRow } from '../../../generation/systems/stats';
 import type { SurfaceType } from '../../../model/system/body';
 import type {
@@ -35,6 +40,14 @@ export const MIGRATION_NAME: Readonly<Record<MigrationKind, string>> = {
   'compact-chain': 'Compact chain',
   'hot-giant': 'Hot giant',
   'grand-tack': 'Grand tack',
+};
+
+/** A word for the table's narrow column (S16-28). */
+export const MIGRATION_SHORT: Readonly<Record<MigrationKind, string>> = {
+  none: 'None',
+  'compact-chain': 'Chain',
+  'hot-giant': 'Hot',
+  'grand-tack': 'Tack',
 };
 
 /** What each migration did, for tooltips and the detail pane. */
@@ -179,13 +192,30 @@ export const COLUMNS: readonly Column[] = [
   },
   {
     key: 'migration',
-    label: 'Migration',
+    label: 'Migr.',
     title: 'Whether the planets moved after they formed',
     numeric: false,
-    // "Chain" for a compact chain, to keep the column narrow (its tooltip and the pane say it whole).
-    text: (r) => (r.migration === 'compact-chain' ? 'Chain' : MIGRATION_NAME[r.migration]),
+    // A word each, so that the column gives the Materials column its width (S16-28); the cell's
+    // tooltip and the pane say it whole.
+    text: (r) => MIGRATION_SHORT[r.migration],
   },
 ];
+
+/**
+ * The Materials column (S16-28), after the migration: a cell per raw material, grouped ices, rock,
+ * concentrated; sorted by the graded materials rich somewhere. Drawn by `MaterialCells`.
+ */
+export const MATERIALS_COLUMN = {
+  key: 'rich',
+  label: 'Materials',
+  title:
+    'The 15 raw materials: ices, rock, then concentrated ores. Filled: rich somewhere; a dot: lean or bulk; empty: none. Sorted by how many are rich',
+} as const satisfies Pick<Column, 'key' | 'label' | 'title'>;
+
+/** The raw materials by group, in the order of `RAW_MATERIAL_IDS`, for the column's cells. */
+export const MATERIAL_GROUPS: readonly (readonly RawMaterialId[])[] = (
+  ['ices', 'rock', 'concentrated'] as const
+).map((group) => RAW_MATERIAL_IDS.filter((id) => rawMaterials[id].group === group));
 
 /** Billions of years, one decimal; two below a billion, so a young star isn't 0.0. */
 const ageText = (years: number) => (years / 1e9).toFixed(years < 1e9 ? 2 : 1);

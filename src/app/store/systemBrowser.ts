@@ -6,6 +6,7 @@
  */
 
 import { create } from 'zustand';
+import type { RawMaterialId } from '../../foundation/content/materials';
 import {
   seedRangeProblem,
   smallBodiesIn,
@@ -61,6 +62,8 @@ const SORT_VALUES = {
   subNeptunes: (r) => r.subNeptunes,
   living: (r) => r.living,
   migration: (r) => MIGRATIONS.indexOf(r.migration),
+  /** Graded materials with a rich deposit somewhere (S16-28). */
+  rich: (r) => r.rich,
 } as const satisfies Record<string, (r: SystemRow) => number | string>;
 
 export type SortKey = keyof typeof SORT_VALUES;
@@ -71,7 +74,7 @@ export interface SortOrder {
 
 export const giantsIn = (r: SystemRow) => r.gasGiants + r.iceGiants;
 
-/** S14-33 and S15-39, and a search. A star type or migration is listed unless it is in `hidden`. */
+/** S14-33, S15-39 and S16-29, and a search. A star type or migration is listed unless it is in `hidden`. */
 export interface BrowserFilters {
   /** Part of a seed or a star's name, in any case. */
   search: string;
@@ -87,6 +90,12 @@ export interface BrowserFilters {
   hycean: boolean;
   /** Surface life today. */
   life: boolean;
+  /** S16-29: a rich deposit of this material somewhere, or null for any. */
+  hasRich: RawMaterialId | null;
+  /** No deposit of this material anywhere, or null for any. */
+  lacks: RawMaterialId | null;
+  /** A planet or large moon that ever had surface life, living or dead today. */
+  lifeEver: boolean;
 }
 
 export const NO_FILTERS: BrowserFilters = {
@@ -101,6 +110,9 @@ export const NO_FILTERS: BrowserFilters = {
   ocean: false,
   hycean: false,
   life: false,
+  hasRich: null,
+  lacks: null,
+  lifeEver: false,
 };
 
 export const filtering = (f: BrowserFilters): boolean =>
@@ -114,7 +126,10 @@ export const filtering = (f: BrowserFilters): boolean =>
   f.temperate ||
   f.ocean ||
   f.hycean ||
-  f.life;
+  f.life ||
+  f.hasRich !== null ||
+  f.lacks !== null ||
+  f.lifeEver;
 
 function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
   return (
@@ -128,6 +143,9 @@ function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
     (!f.ocean || r.oceans > 0) &&
     (!f.hycean || r.hycean > 0) &&
     (!f.life || r.living > 0) &&
+    (f.hasRich === null || r.materials[f.hasRich] === 'rich') &&
+    (f.lacks === null || r.materials[f.lacks] === 'none') &&
+    (!f.lifeEver || r.livedOnce > 0) &&
     (search === '' ||
       r.seed.toLowerCase().includes(search) ||
       r.name.toLowerCase().includes(search))

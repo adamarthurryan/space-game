@@ -37,6 +37,7 @@ export const STAGE_EVENTS = {
     'captured',
     'giant-impact',
     'implanted',
+    'scattered-out',
     'scattered',
   ],
 } as const satisfies Record<Exclude<Stage, 'evolution'>, readonly string[]>;
@@ -130,6 +131,8 @@ function stageLine(
         : `A giant impact threw it off ${name('planet')}`;
     case 'bombardment/implanted':
       return `A giant's migration carried it in from ${au(num(d, 'from'))}`;
+    case 'bombardment/scattered-out':
+      return `It was scattered out to the belt from ${au(num(d, 'from'))}`;
     case 'bombardment/scattered':
       return `It was scattered onto its present orbit, ${au(num(d, 'a'))}`;
     default:

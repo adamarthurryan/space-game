@@ -95,7 +95,8 @@ export function runFrames(
  * with a plan on an intercept of the stack (Finch), targets (a ship and a major body), two fleets
  * (one empty), alarms with every scope and trigger kind (and a disabled one), Drop to ×1 on SOI
  * changes, a remembered warp, a warp-to in progress to Finch's first node, and present-day worlds
- * on Mars and Jupiter (S15-3 in planning/sprint-15.md).
+ * on Mars and Jupiter (S15-3 in planning/sprint-15.md), and deposits on Mars (S16-9 in
+ * planning/sprint-16.md).
  */
 export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   const w = createSandboxWorld();
@@ -109,6 +110,25 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
     volcanic: false,
     life: 'none',
   };
+  // Deposits (S16-9), as a generated body has.
+  getBody(w.system, 'mars').deposits = [
+    {
+      material: 'water-ice',
+      grade: 'bulk',
+      concentration: 0.4,
+      tonnes: 2.5e12,
+      setting: 'subsoil',
+      rule: 'ground-ice',
+    },
+    {
+      material: 'phosphate',
+      grade: 'lean',
+      concentration: 0.021,
+      tonnes: 4.2e10,
+      setting: 'crust',
+      rule: 'volcanic-phosphate',
+    },
+  ];
   getBody(w.system, 'jupiter').world = {
     surface: 'gaseous',
     temperature: 165,
