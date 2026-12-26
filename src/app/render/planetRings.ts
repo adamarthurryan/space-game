@@ -1,21 +1,28 @@
 import {
+  Color,
   DataTexture,
   DoubleSide,
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   RingGeometry,
   SRGBColorSpace,
   Vector3,
+  type Quaternion,
   type Texture,
+  type Vector3Like,
 } from 'three';
 import { createRng, range, type Rng } from '../../foundation/math/rng';
 import type { RingComposition, Rings } from '../../model/system/body';
 
-type RingMaterial = MeshLambertMaterial | MeshBasicMaterial;
-export type RingMesh = Mesh<RingGeometry, RingMaterial>;
+export type RingMesh = Mesh<RingGeometry, MeshBasicMaterial>;
+
+/**
+ * Rings scatter light, so they stay bright at low Sun angles and seen from the far side: this much
+ * of their colour shows whatever the light.
+ */
+const OWN_LIGHT = new Color(0x8c8c8c);
 
 /**
  * A planet's rings (S8b-6 in planning/archive/sprint-8b.md): a flat annulus in the planet's equatorial
@@ -35,45 +42,63 @@ export function createRingMesh(innerRatio: number, outerRatio: number): RingMesh
     uv.setXY(i, (Math.hypot(v.x, v.z) - innerRatio) / (outerRatio - innerRatio), 0.5);
   }
   uv.needsUpdate = true;
-  // Rings scatter light, so they stay bright at low Sun angles and seen from the far side: an
-  // emissive copy of the strip (set with the map) under the Lambert term.
-  const material = new MeshLambertMaterial({
-    emissive: 0x8c8c8c,
+  // Unlit: a flat sheet lit from far off has one brightness all over (`lightRings`), so working it
+  // out for every pixel would only cost time.
+  const material = new MeshBasicMaterial({
     transparent: true,
     side: DoubleSide,
     depthWrite: false,
     // It is flat, so one pass shows the same as three's back and front passes, for half the cost.
     forceSinglePass: true,
   });
-  const mesh = new Mesh<RingGeometry, RingMaterial>(geometry, material);
+  const mesh: RingMesh = new Mesh(geometry, material);
   mesh.name = 'rings';
   // Hidden until its strip has loaded.
   mesh.visible = false;
   return mesh;
 }
 
-/** Draws the rings with this strip: its colour, its alpha and its own faint light. */
+/** Draws the rings with this strip: its colour and its alpha. */
 export function showRingStrip(mesh: RingMesh, strip: Texture): void {
   mesh.material.map = strip;
-  if (mesh.material instanceof MeshLambertMaterial) mesh.material.emissiveMap = strip;
   mesh.material.needsUpdate = true;
   mesh.visible = true;
 }
 
+/** A light as `lightRings` reads it: its place, relative to the scene's origin, and its colour. */
+export interface RingLight {
+  position: Vector3;
+  color: Color;
+  intensity: number;
+}
+
+const pole = new Vector3();
+const toward = new Vector3();
+
 /**
- * Faint rings (S16b-27): the same mesh, unlit. Most giants have them and up close they cover much of
- * the view, so they are kept cheap; dust this thin glows about alike from every side.
+ * Lights bright rings as three's Lambert term would, once for the whole sheet (S16b-65 in
+ * planning/sprint-16b.md): the side the camera is on, by each light's angle to it, plus the ambient
+ * light and the rings' own. `planet` is the sphere the rings are a child of, placed and turned.
  */
-export function createFaintRingMesh(innerRatio: number, outerRatio: number): RingMesh {
-  const mesh = createRingMesh(innerRatio, outerRatio);
-  mesh.material.dispose();
-  mesh.material = new MeshBasicMaterial({
-    transparent: true,
-    side: DoubleSide,
-    depthWrite: false,
-    forceSinglePass: true,
-  });
-  return mesh;
+export function lightRings(
+  mesh: RingMesh,
+  planet: { position: Vector3; quaternion: Quaternion },
+  camera: Vector3Like,
+  ambient: number,
+  lights: readonly RingLight[],
+): void {
+  pole.set(0, 1, 0).applyQuaternion(planet.quaternion);
+  if (toward.copy(camera).sub(planet.position).dot(pole) < 0) pole.negate();
+  const { color } = mesh.material;
+  color.setRGB(ambient, ambient, ambient);
+  for (const light of lights) {
+    const facing = toward.copy(light.position).sub(planet.position).normalize().dot(pole);
+    const share = Math.max(facing, 0) * light.intensity;
+    color.r += light.color.r * share;
+    color.g += light.color.g * share;
+    color.b += light.color.b * share;
+  }
+  color.multiplyScalar(1 / Math.PI).add(OWN_LIGHT);
 }
 
 /** Texels across a strip made here. */
@@ -148,10 +173,13 @@ export function createRingStrip(id: string, rings: Rings): DataTexture {
   const texture = new DataTexture(ringStripPixels(id, rings), STRIP_TEXELS, 1);
   texture.colorSpace = SRGBColorSpace;
   texture.magFilter = LinearFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  // A faint sheet has nothing fine to keep sharp.
-  if (rings.kind === 'bright') texture.anisotropy = 4;
+  // A faint sheet has nothing fine to keep sharp or to shimmer: one plain sample does.
+  texture.minFilter = LinearFilter;
+  if (rings.kind === 'bright') {
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 4;
+  }
   texture.needsUpdate = true;
   return texture;
 }

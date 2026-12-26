@@ -20,10 +20,11 @@ import { createAtmosphereShell } from '../atmosphereMaterial';
 import { desaturateMap } from '../starMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
 import {
-  createFaintRingMesh,
   createRingMesh,
   createRingStrip,
+  lightRings,
   showRingStrip,
+  type RingMesh,
 } from '../planetRings';
 import { wantsTexture, type BodyTextures } from '../bodyTextures';
 import type { MapFrame } from '../mapFrame';
@@ -54,6 +55,8 @@ interface BodyMesh {
   requested: boolean;
   /** Earth's cloud shell (S8b-7), a child of the sphere, made with the texture request. */
   clouds?: Mesh;
+  /** Its bright rings, lit each frame (S16b-65); faint ones glow alike from every side. */
+  litRings?: RingMesh;
   /** The strip its rings are drawn with, when made here (S16b-27). */
   ringStrip?: Texture;
 }
@@ -80,6 +83,8 @@ export class BodyLayer implements MapLayer {
   private readonly sunIndex: number;
   /** A light per companion star, at body `index`, moving with it (S16b-4). */
   private readonly fills: { index: number; light: PointLight }[] = [];
+  /** The main star's light and the companions'. */
+  private readonly lights: PointLight[];
   private readonly textures: BodyTextures;
 
   private readonly scene: Scene;
@@ -113,6 +118,7 @@ export class BodyLayer implements MapLayer {
       this.group.add(light);
       this.fills.push({ index: frame.indexOf[body.id]!, light });
     }
+    this.lights = [this.light, ...this.fills.map((f) => f.light)];
     // The Sun is nearly always seen close up at some point, and its map is small (S8b-3).
     const sun = this.bodies[this.sunIndex];
     if (sun) this.requestTexture(sun);
@@ -172,18 +178,21 @@ export class BodyLayer implements MapLayer {
     if (own) {
       const mesh = createRingMesh(own.inner / radius, own.outer / radius);
       b.mesh.add(mesh);
+      b.litRings = mesh;
       this.textures.request(own.texture, (t) => showRingStrip(mesh, t));
       return;
     }
-    const create = rings.kind === 'faint' ? createFaintRingMesh : createRingMesh;
-    const mesh = create(rings.inner / radius, rings.outer / radius);
+    const mesh = createRingMesh(rings.inner / radius, rings.outer / radius);
     b.mesh.add(mesh);
+    if (rings.kind === 'bright') b.litRings = mesh;
     b.ringStrip = createRingStrip(id, rings);
     showRingStrip(mesh, b.ringStrip);
   }
 
   update(frame: MapFrame): void {
     const { world, origin } = frame;
+    setObjectPositionAt(this.light, world, this.sunIndex, origin);
+    for (const f of this.fills) setObjectPositionAt(f.light, world, f.index, origin);
     for (let i = 0; i < this.bodies.length; i++) {
       const b = this.bodies[i]!;
       const mesh = b.mesh;
@@ -199,9 +208,9 @@ export class BodyLayer implements MapLayer {
       );
       mesh.quaternion.setFromRotationMatrix(basis);
       b.clouds?.rotation.set(0, cloudDrift(frame.t), 0);
+      if (b.litRings)
+        lightRings(b.litRings, mesh, frame.camera.position, AMBIENT_INTENSITY, this.lights);
     }
-    setObjectPositionAt(this.light, world, this.sunIndex, origin);
-    for (const f of this.fills) setObjectPositionAt(f.light, world, f.index, origin);
   }
 
   /** For the debug handle: each body's texture state and the orientation drawn (S8b smoke). */

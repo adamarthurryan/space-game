@@ -789,7 +789,8 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   'carbon-dioxide': { any: [0.99, 1] },
   methane: { any: [0.75, 0.88] },
   ammonia: { any: [0.99, 1], rich: [0.15, 0.32] },
-  // 0.652 before rocky planets' volcanic air counted (S16b-60), 0.885 with it.
+  // 0.652 before rocky planets' volcanic air counted (S16b-60), 0.885 with it, 0.913 with all icy
+  // worlds' (S16b-64).
   nitrogen: { any: [0.82, 0.94] },
   'carbonaceous-rock': { any: [0.99, 1] },
   'silicate-rock': { any: [0.95, 1] },

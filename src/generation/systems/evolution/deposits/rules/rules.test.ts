@@ -26,7 +26,6 @@ import {
   LARGE_ICY_RADIUS,
   NITROGEN_AIR,
   NITROGEN_FROST,
-  THICK_AIR,
   UNDER_AIR_ICE_LIMIT,
 } from './ices';
 import { LIGHT_METAL_MAX_MASS, NEAR_WATER_LINE } from './rock';
@@ -199,8 +198,8 @@ const CASES: readonly [string, DepositInput, DepositInput][] = [
   ],
   [
     'nitrogen-air',
-    icyMoon({ values: { air: { nitrogen: THICK_AIR, methane: 0.01 }, airless: false } }),
-    icyMoon({ values: { air: { nitrogen: THICK_AIR * 0.98 }, airless: false } }),
+    icyMoon({ values: { air: { nitrogen: NITROGEN_AIR, methane: 0.01 }, airless: false } }),
+    icyMoon({ values: { air: { nitrogen: NITROGEN_AIR * 0.99, methane: 1 }, airless: false } }),
   ],
   [
     'nitrogen-ice',
@@ -345,6 +344,7 @@ const ALWAYS = [
   'co2-ice',
   'co2-ices',
   'lean-ammonia',
+  'nitrogen-air',
   'silicate-rock',
   'carbonaceous-rock',
   'metal-core',
@@ -363,7 +363,7 @@ describe('the deposit tables', () => {
     expect(CASES.map(([id]) => id).sort()).toEqual([...ids].sort());
   });
 
-  it('place nitrogen for a rocky body by its own pressure, always, as its carbon dioxide (S16b-60)', () => {
+  it('place nitrogen by its own pressure in the air, always, on rocky and icy bodies (S16b-60, S16b-64)', () => {
     const world = (nitrogen: number, more: Made = {}) =>
       rockyPlanet({
         past: { volcanicYears: 1e9 },
@@ -382,10 +382,20 @@ describe('the deposit tables', () => {
         9,
       );
     }
-    // Not a trace in thick air, nor air no volcano made (as `co2-air`).
+    // Not a trace in thick air.
     expect(fires('nitrogen-air', world(NITROGEN_AIR * 0.99))).toBe(false);
-    expect(fires('nitrogen-air', world(2.5, { past: { volcanicYears: 0 } }))).toBe(false);
-    expect(fires('co2-air', world(2.5, { past: { volcanicYears: 0 } }))).toBe(false);
+    // Titan's, and wherever the air came from; it rests on volcanoes only if there were any.
+    const titan = icyMoon({ values: { air: { nitrogen: 1.4, methane: 0.08 }, airless: false } });
+    const quiet = world(2.5, { past: { volcanicYears: 0 } });
+    expect(fires('nitrogen-air', titan)).toBe(true);
+    expect(fires('nitrogen-air', quiet)).toBe(true);
+    const { rests } = ruleOf('nitrogen-air');
+    if (typeof rests !== 'function') throw new Error('nitrogen-air rests on the input');
+    expect(rests(venus)).toEqual(['volcanicYears']);
+    expect(rests(quiet)).toEqual([]);
+    // Nor on a body that doesn't keep its air.
+    expect(fires('nitrogen-air', world(2.5, { values: { airless: true } }))).toBe(false);
+    expect(fires('co2-air', quiet)).toBe(false);
   });
 
   it('place no surface or body ice on a body warmer today than the ice stays at', () => {

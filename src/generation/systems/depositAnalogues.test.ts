@@ -24,7 +24,7 @@
  * - Metallic asteroid: iron-nickel and platinum 1, rich platinum 0.475; water ice and salts 0.
  * - Carbonaceous asteroid: carbonaceous rock 1, salts 0.535; rich metal ores 0.
  * - Enceladus: water ice 1, salts 0.595, phosphate in brine 0.695; metal ores 0.
- * - Titan: water ice and methane 0.705, nitrogen 0.475; metal ores 0.
+ * - Titan: water ice and methane 0.705, nitrogen, from its air, 1 (S16b-64); metal ores 0.
  * - Triton: water ice 1, nitrogen ice 0.595, methane 0.690; metal ores 0.
  * - Pluto: water ice 1, nitrogen ice 0.605, methane 0.705; metal ores 0.
  */
@@ -314,7 +314,7 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
   it('Titan: water ice and methane, nitrogen; no metal ores', () => {
     expectShares('titan', steppedRuns('titan', TITAN, { start: TITAN_AIR }), [
       ['water ice and methane', bothOf(has('water-ice'), has('methane')), { min: 0.6 }],
-      ['nitrogen', has('nitrogen'), { min: 0.4 }],
+      ['nitrogen', byRule('nitrogen-air'), { exactly: ALL }],
       ['metal ores', anyMetalOre, { exactly: NONE }],
     ]);
   });

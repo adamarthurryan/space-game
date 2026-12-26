@@ -1,6 +1,14 @@
+import { Color, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Rings } from '../../model/system/body';
-import { FAINT_ALPHA, ringStripPixels, STRIP_TEXELS } from './planetRings';
+import {
+  createRingMesh,
+  FAINT_ALPHA,
+  lightRings,
+  ringStripPixels,
+  STRIP_TEXELS,
+  type RingLight,
+} from './planetRings';
 
 const bright: Rings = {
   inner: 1.3,
@@ -40,5 +48,37 @@ describe('ring strips (S16b-27)', () => {
     expect(red({ ...bright, composition: 'dust' })).toBeGreaterThan(
       red({ ...bright, composition: 'rock' }),
     );
+  });
+});
+
+describe("bright rings' light (S16b-65)", () => {
+  // The planet 100 km along x, its pole along +y; a star 30° over its equator, a companion under it.
+  const planet = { position: new Vector3(100, 0, 0), quaternion: new Quaternion() };
+  const star: RingLight = {
+    position: new Vector3(100 + 1e6 * Math.cos(Math.PI / 6), 5e5, 0),
+    color: new Color(1, 0.5, 0.25),
+    intensity: 3,
+  };
+  const companion: RingLight = {
+    position: new Vector3(100, -1e9, 0),
+    color: new Color(1, 1, 1),
+    intensity: 0.6,
+  };
+  const colour = (y: number, lights: RingLight[]) => {
+    const mesh = createRingMesh(1.2, 2.4);
+    lightRings(mesh, planet, { x: 100, y, z: 50 }, 0.12, lights);
+    return mesh.material.color;
+  };
+  const own = new Color(0x8c8c8c).r;
+
+  it('is the Lambert term of the side the camera sees, over their own', () => {
+    const lit = colour(200, [star, companion]);
+    expect(lit.r).toBeCloseTo(own + (0.12 + 3 * 0.5) / Math.PI, 5);
+    expect(lit.g).toBeCloseTo(own + (0.12 + 3 * 0.5 * 0.5) / Math.PI, 5);
+    // From below, only the companion lights them.
+    const under = colour(-200, [star, companion]);
+    expect(under.r).toBeCloseTo(own + (0.12 + 0.6) / Math.PI, 5);
+    expect(under.b).toBeCloseTo(under.r, 6);
+    expect(colour(-200, [star]).r).toBeCloseTo(own + 0.12 / Math.PI, 5);
   });
 });

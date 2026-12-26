@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16 are firm: they depend only on rules already written. Sprints 16b (wide binaries and red giants) and 16d (generated surfaces), both added during sprint 15, are likely: 16b's model of a second star and 16d's method are still to be chosen. Sprint 16c (body-level diversity), added at sprint 16's checkpoint, starts with research and discussion, so its scope is open. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16 are complete, and 16b (wide binaries and red giants) is built, awaiting a last look with the user. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is likely: its method is still to be chosen. Sprint 16c (body-level diversity), added at sprint 16's checkpoint, starts with research and discussion, so its scope is open. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -122,6 +122,13 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Done when:** across many seeds both kinds appear at their tuned shares; a binary's planets and belts stay inside its stable zone; a red giant's history logs what it swallowed and what thawed; and a binary system and a red giant system can be opened and played on the map.
 
+**As built** (awaiting its last look with the user, [look-16b.md](notes/look-16b.md)): four things, not two, as rings and belts joined at the user's request.
+- **The companion** is an ordinary major body with a capped sphere of influence, and the main star stays fixed (decision 651), which answers the first decision above. About 20% of systems have one, and their planets, belts and comets stay inside the stable zone (652).
+- **Subgiants and red giants** are about 7% of G and F systems, half and half; they swallow planets, widen orbits and dry out comets (653). The only thaws are of water under a hydrogen envelope, in about a fifth of these systems.
+- **Belts have populations and planets have rings,** on the model and saved, `SAVE_VERSION` 6, for the real system too (654).
+- **On the map** a companion gives a second, faint light (655); belts are bands and rings are drawn from the model. The browser and `npm run systems` have filters, columns and statistics for all four.
+- **From the user's look at two systems:** nitrogen is a certain deposit wherever a body's air holds enough (656), impacts are no longer misdated, and a red giant's swelling is in its planets' histories.
+
 **Why here:** after sprint 16, whose checkpoint is where "what does the generator lack" is asked, so these join as answers to it. Before 16d, so that surfaces can show thawed moons and roasted worlds. Before 17 and 18, so that one knowledge refactor covers a second star, and the arrival can allow for its pull.
 
 ### Sprint 16c — Body-level diversity
@@ -136,7 +143,11 @@ The sandbox and the real solar system stay as they are, for testing.
   - Branching events with large effects: giant impacts that strip or melt a planet (Mercury, the Moon, Mars's two hemispheres), a magnetic field dying and the air going with it, a chaotic axial tilt, snowball episodes, the end of plate tectonics.
   - More state per body, and a richer present-day description than nine surface types.
   - Life that does more than make oxygen: ecologically shaped air, climate and surfaces. With life more common since sprint 16 (decision 649), this is where it gains variety; it overlaps open question 13, the life review.
-  - Rings on giants, belts as regions with an unseen population beyond their named bodies, and an Oort cloud as the source of long-period comets.
+  - An Oort cloud as the source of long-period comets, and belts stirred by a giant that swept through or by a companion star (rings, and belts as populations, were built in 16b).
+- **Candidates found during sprint 16b:**
+  - An upper temperature limit for life. It has none today: Nukende VII (seed-72) has oxygen-making life at 381 K.
+  - Phosphate gathered from living seas, by skimming algae: the user's idea, in [gameplay-ideas.md](../docs/gameplay-ideas.md#resources-ecology-and-logistics). The life side belongs here, the harvesting to milestone 3.
+  - More kinds of air as deposits, such as methane in Titan's: the user's idea, in the same place.
 - Whether a shorter time step would let bodies diverge more is one of the questions; sprint 16's view is that divergence comes from branching events and more state, not finer steps alone.
 
 **Done when:** to be set by the detailed plan. At least: the study note is written and discussed, and the chosen processes make bodies of the same kind distinguishable across many seeds, in the browser and the inspector.
