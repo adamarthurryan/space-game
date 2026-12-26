@@ -12,6 +12,10 @@ import { hohmannToTarget } from './transfer';
 import { applyResult, circular, orbitAfter, planningWorld } from './testKit';
 import type { PlannedNode } from './types';
 import { segmentStart, trajectoryStateAt } from '../../model/sim/trajectory';
+import { registry } from '../../foundation/content/registry';
+import { createShip } from '../../model/sim/ship';
+import { addShip, createWorld } from '../../model/sim/world';
+import { buildBodySystem } from '../../model/system/body';
 
 const DAY = 86_400;
 const params = (p: Partial<LambertTransferParams>): LambertTransferParams => ({
@@ -184,6 +188,98 @@ describe('Lambert transfers, ejection (S8-6, S8-9)', () => {
     setTarget(polar, 'ship-1', { kind: 'body', id: 'outer' });
     const far = lambertTransfer(polar, 'ship-1', params({ tDep, tArr: tDep + win.tof * 0.95 }));
     if (!far.ok) expect(far.error).toMatch(/out of your orbit's plane/);
+  });
+});
+
+/**
+ * Seed 85's star, gas giant and inner giant under generator version 6 (sprint 15), copied as fixed
+ * elements without their moons, and the stand-in at 0.08 of the outer giant's SOI. Escaping from
+ * there, the giant's pull at its SOI's edge (about 2.2 km/s of escape speed) is near the v∞ asked
+ * (3.2 km/s), so the ejection's first guess misses the Lambert arc by 1.8 AU.
+ */
+function wideGiantWorld(): World {
+  const sys = buildBodySystem(2_462_502.5, [
+    {
+      id: 'star',
+      name: 'Star',
+      class: 'star',
+      parentId: null,
+      mu: 126_827_462_087.95337,
+      radius: 670_908.5672410849,
+      atmosphereHeight: 0,
+    },
+    {
+      id: 'outer',
+      name: 'Outer',
+      class: 'planet',
+      parentId: 'star',
+      mu: 85_538_953.81387717,
+      radius: 72_663.5213634055,
+      atmosphereHeight: 1000,
+      orbit: {
+        a: 661_514_696.8662919,
+        e: 0.16120320173508568,
+        i: 0.07704061404782073,
+        lan: 2.5256099346827683,
+        argp: 2.699083367633271,
+        meanAnomaly: 1.0475421361861361,
+        meanMotion: 2.0938415365076135e-8,
+      },
+    },
+    {
+      id: 'inner',
+      name: 'Inner',
+      class: 'planet',
+      parentId: 'star',
+      mu: 39_780_959.76903926,
+      radius: 69_750.88212469612,
+      atmosphereHeight: 1000,
+      orbit: {
+        a: 201_318_895.46946967,
+        e: 0.11946013811284116,
+        i: 0.04604091951660028,
+        lan: 5.014546869879335,
+        argp: 3.7036038143762138,
+        meanAnomaly: 4.331394273214431,
+        meanMotion: 1.2469468506310304e-7,
+      },
+    },
+  ]);
+  const w = createWorld(sys, 0);
+  const orbit = {
+    parentId: 'outer',
+    t: 0,
+    r: vec3(2_832_022.279053567, 0, 0),
+    v: vec3(0, 5.495834352541647, 0),
+  };
+  addShip(w, createShip('ship-1', 1, 'S1', registry.design('stand-in-mothership')!, orbit));
+  setTarget(w, 'ship-1', { kind: 'body', id: 'inner' });
+  return w;
+}
+
+describe('Lambert transfers, ejection from a wide orbit (seed 85)', () => {
+  // The porkchop's cheapest cell for that case: 2.66 km/s out, 5.90 km/s capture.
+  const cell = { tDep: 83_450_542.59230056, tArr: 189_561_522.10026717 };
+
+  it('the correction reaches the asked encounter periapsis', () => {
+    const w = wideGiantWorld();
+    const r = lambertTransfer(w, 'ship-1', params({ ...cell, periapsis: 1100 }));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.info.warnings).toEqual([]);
+    expect(Math.abs(encounter(w, r.nodes[0]!, 'inner')!.pe - 1100)).toBeLessThan(5);
+    const pe = r.info.readouts.find((x) => x.key === 'Encounter Pe')!.value;
+    expect(Math.abs(pe - 1100)).toBeLessThan(5);
+  });
+
+  it('a correction that cannot reach the periapsis is refused, not kept', () => {
+    // With the old 8 passes, the aim point is still 2 million km off and the encounter crawls
+    // from there: the tool says so, instead of planning a periapsis 376 000 km up.
+    const w = wideGiantWorld();
+    const r = lambertTransfer(w, 'ship-1', params({ ...cell, periapsis: 1100 }), 8);
+    expect(r).toMatchObject({
+      ok: false,
+      error: /^The correction misses the arrival periapsis \([\d,]+ km, not 1,100 km\)/,
+    });
   });
 });
 
