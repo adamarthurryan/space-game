@@ -107,6 +107,22 @@ describe('belts (S16b-22)', () => {
   });
 });
 
+describe('rings (S16b-22)', () => {
+  it('the four giants have them, clear of their moons; Saturn’s alone are bright ice', () => {
+    const ringed = Object.values(AT_J2000.bodies).filter((b) => b.rings);
+    expect(ringed.map((b) => b.id).sort()).toEqual(['jupiter', 'neptune', 'saturn', 'uranus']);
+    for (const b of ringed) {
+      expect(b.rings!.kind, b.id).toBe(b.id === 'saturn' ? 'bright' : 'faint');
+      expect(b.rings!.inner, b.id).toBeGreaterThan(b.radius + b.atmosphereHeight);
+    }
+    const saturn = getBody(AT_J2000, 'saturn').rings!;
+    expect(saturn).toMatchObject({ inner: 74_658, outer: 136_780, composition: 'ice' });
+    // 0.4 Mimas masses.
+    expect(saturn.mass / bodyMass(getBody(AT_J2000, 'mimas'))).toBeCloseTo(0.4, 2);
+    expect(validateBodySystem(AT_J2000)).toEqual([]);
+  });
+});
+
 describe('contents', () => {
   it('has the 31 bodies of the plan, with the right parents and classes', () => {
     const expected: Record<string, [parent: string | null, cls: Body['class']]> = {

@@ -165,6 +165,19 @@ describe('historyText (S15-37)', () => {
     );
   });
 
+  it('tells a torn moon’s rings from debris (S16b-21)', () => {
+    const formed = (origin: string): HistoryEntry => ({
+      stage: 'evolution',
+      time: 1e9,
+      event: 'rings-formed',
+      data: { origin, composition: 'ice' },
+    });
+    const nobody = () => undefined;
+    expect(entryLine(formed('torn-moon'), nobody)).toMatch(/moon .* torn apart/);
+    expect(entryLine(formed('debris'), nobody)).toMatch(/^Debris/);
+    expect(changesText(formed('debris'))).toBe('of ice');
+  });
+
   it('shows a large impact once, as applied, with its crater (stage 5 drew it)', () => {
     const drawn: HistoryEntry = {
       stage: 'bombardment',

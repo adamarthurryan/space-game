@@ -56,6 +56,7 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     states: {},
     worlds: {},
     deposits: {},
+    rings: [],
   };
 }
 
@@ -105,8 +106,7 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
     belts: copied(ws.belts),
     smallBodies: copied(smallBodies),
     hidden: hiddenOf(ws),
-    // Filled by sprint 16b's step 5 (rings).
-    rings: [],
+    rings: copied(ws.rings),
     swallowed: swallowedOf(ws, converted.name),
     thawed: [...(ws.thawed ?? [])],
   };

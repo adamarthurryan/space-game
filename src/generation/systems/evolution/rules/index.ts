@@ -52,18 +52,25 @@ export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
   'surface-set': 'The lava surface cooled and set into rock',
 };
 
-/** The log line of a stage 6 event (a rule's or a threshold's id); the id itself if unknown. */
 /** A red giant's events (S16b-13, S16b-14 in planning/sprint-16b.md), logged by `evolve.ts`. */
 export const LATE_TEXT: Readonly<Record<string, string>> = {
   swallowed: 'The swelling red giant drew it in and swallowed it',
   'swallowed-with-planet': 'Swallowed by the red giant with its planet',
 };
 
+/** Rings' events (S16b-21), logged by `rings.ts`. */
+export const RING_TEXT: Readonly<Record<string, string>> = {
+  'rings-formed': 'A moon that came too close was torn apart into rings',
+  'ring-ice-lost': 'Its rings grew too warm to keep their ice',
+};
+
+/** The log line of a stage 6 event (a rule's or a threshold's id); the id itself if unknown. */
 export function ruleText(event: string): string {
   return (
     RULES.find((r) => r.id === event)?.log ??
     THRESHOLD_TEXT[event] ??
     LATE_TEXT[event] ??
+    RING_TEXT[event] ??
     SMALL_BODY_TEXT[event] ??
     event
   );

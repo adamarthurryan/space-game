@@ -35,6 +35,7 @@ import { PROCESSES, type Process } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
 import { beltStep } from './belts';
+import { ringStep } from './rings';
 import { depositStep } from './deposits/place';
 import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
@@ -439,8 +440,9 @@ export function evolutionStage(
       bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
       smallBodies,
     };
-    // The belts' populations (S16b-16), which change nothing but `belts`.
-    const evolved = beltStep(settled, rng);
+    // The belts' populations (S16b-16), which change nothing but `belts`, and the planets' rings
+    // (S16b-20), nothing but `rings` and the planets' logs.
+    const evolved = ringStep(beltStep(settled, rng), rng, stepTimes(star));
     // Last, the deposits (S16-7): they read the evolved system and change nothing but `deposits`.
     return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
   }
@@ -526,7 +528,11 @@ export function evolutionStage(
     ...(swallowed.length > 0 ? { swallowed } : {}),
     ...(thawed.length > 0 ? { thawed } : {}),
   };
-  const evolved = beltStep(widened, rng);
+  const evolved = ringStep(
+    beltStep(widened, rng),
+    rng,
+    contexts.map((c) => c.time),
+  );
   return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
 }
 

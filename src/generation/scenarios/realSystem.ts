@@ -7,6 +7,7 @@
  * - Moons come from JPL's satellite mean elements, read as given (S1-18), and are propagated
  *   from their epoch (J2000) to the scenario epoch with their mean motion and precession.
  * - The main and Kuiper belts, as whole populations, come from `data/belts.ts` (S16b-22).
+ * - The four giants' rings come from `data/rings.ts` (S16b-22).
  * - Physical data and spin come from `data/physical.ts` (S1-9, S1-16).
  *
  * The data files are in the sources' units; every conversion happens here (S1-15).
@@ -39,6 +40,7 @@ import { JPL_PLANETS, type PlanetRow } from './data/jplPlanets';
 import { PHYSICAL, type PhysicalRow } from './data/physical';
 import { JPL_SATELLITES, type SatelliteRow } from './data/satellites';
 import { BELTS, type BeltRow } from './data/belts';
+import { RINGS } from './data/rings';
 import { ASTEROIDS, type AsteroidRow } from './data/asteroids';
 
 /** 3000 BC Jan 1 – 3000 AD Dec 31, 0h TDB: the validity of Tables 2a and 2b. */
@@ -246,9 +248,11 @@ export function generateRealSystem(epochJd: number): BodySystem {
 
   const inputs: BodyInput[] = [{ ...bodyInput(physicalOf('sun'), null, epochJd), star: SUN_STAR }];
   for (const row of JPL_PLANETS) {
+    const rings = RINGS[row.id];
     inputs.push({
       ...bodyInput(physicalOf(row.id), 'sun', epochJd),
       orbit: planetMeanElements(row, epochJd),
+      ...(rings ? { rings: { ...rings } } : {}),
     });
   }
   for (const row of JPL_SATELLITES) {

@@ -28,6 +28,7 @@ import { depositInputs } from './evolution/deposits/place';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
 import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
 import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
+import { ICE_RING_TEMPERATURE, RING_DENSITY, RING_MIN_WIDTH, rocheLimit } from './evolution/rings';
 import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
 import {
   COMPANION_A,
@@ -1177,6 +1178,72 @@ describe('belts over a thousand seeds (S16b-16 to S16b-19)', () => {
     expect(over1km).toBeLessThan(3.7e9);
     // The most the draws allow: 10⁶ over 50 km, and a slope of 2.2 below that.
     for (const b of belts) expect(b.counts.over1km).toBeLessThan(1e6 * 50 ** 2.2);
+  });
+});
+
+describe('rings over a thousand seeds (S16b-20, S16b-21)', () => {
+  const planets = () =>
+    runs.flatMap(({ ws, g }) =>
+      g.summary.planets.map((facts) => ({ ws, g, facts, body: g.system.bodies[facts.id]! })),
+    );
+  const giant = (kind: string) => kind === 'gas-giant' || kind === 'ice-giant';
+
+  it('bright on 8 to 25% of giants, faint on 70 to 90%; under 5% of solid planets', () => {
+    const share = (of: (kind: string) => boolean, kind: string) => {
+      const all = planets().filter(({ facts }) => of(facts.kind));
+      return all.filter(({ body }) => body.rings?.kind === kind).length / all.length;
+    };
+    expect(share(giant, 'bright')).toBeGreaterThan(0.08);
+    expect(share(giant, 'bright')).toBeLessThan(0.25);
+    expect(share(giant, 'faint')).toBeGreaterThan(0.7);
+    expect(share(giant, 'faint')).toBeLessThan(0.9);
+    const solid = (kind: string) => kind === 'rocky' || kind === 'icy';
+    expect(share(solid, 'faint')).toBeGreaterThan(0);
+    expect(share(solid, 'faint')).toBeLessThan(0.05);
+    expect(share(solid, 'bright')).toBe(0);
+  });
+
+  it('every ring fits its planet: above its air, inside the Roche limit, clear of moons', () => {
+    for (const { ws, g, facts, body } of planets()) {
+      const made = g.summary.rings.find((r) => r.planetId === facts.id);
+      const at = `${ws.seed} ${facts.id}`;
+      expect(made !== undefined, at).toBe(body.rings !== undefined);
+      if (!made || !body.rings) continue;
+      expect(made, at).toMatchObject(body.rings);
+      const { inner, outer, kind, composition, mass } = body.rings;
+      expect(inner, at).toBeGreaterThanOrEqual(body.radius + body.atmosphereHeight);
+      expect(inner / outer, at).toBeLessThanOrEqual(1 - RING_MIN_WIDTH + 1e-9);
+      if (made.origin !== 'dust') {
+        const density = body.mu / G / ((4 / 3) * Math.PI * body.radius ** 3 * 1e9);
+        const roche = rocheLimit(body.radius, density, RING_DENSITY[composition]);
+        expect(outer, at).toBeLessThanOrEqual(roche * (1 + 1e-9));
+      }
+      for (const id of body.childIds) {
+        const { orbit, major } = g.system.bodies[id]!;
+        if (major) expect(outer, at).toBeLessThan(0.91 * orbit!.a * (1 - orbit!.e));
+      }
+      // Far lighter than its planet, and a bright one within ten times Saturn's or so.
+      if (kind === 'bright') expect(mass, at).toBeLessThan(1e21);
+      expect(mass / (body.mu / G), at).toBeLessThan(1e-5);
+      expect(facts.locked, at).toBe(false);
+      if (composition === 'ice') {
+        expect(facts.temperature, at).toBeLessThan(ICE_RING_TEMPERATURE);
+      }
+    }
+  });
+
+  it('logs torn moons and debris, and the ice lost', () => {
+    let lost = 0;
+    for (const { ws } of runs) {
+      for (const r of ws.rings) {
+        const log = events(ws, r.planetId);
+        expect(log.includes('rings-formed'), `${ws.seed} ${r.planetId}`).toBe(r.origin !== 'dust');
+        if (!log.includes('ring-ice-lost')) continue;
+        lost++;
+        expect(r).toMatchObject({ kind: 'faint', composition: 'rock' });
+      }
+    }
+    expect(lost).toBeGreaterThan(0);
   });
 });
 

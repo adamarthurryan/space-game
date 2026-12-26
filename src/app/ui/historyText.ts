@@ -171,6 +171,10 @@ export function entryLine(entry: HistoryEntry, nameOf: NameOf): string {
     if (entry.event === 'large-impact' && Number.isFinite(crater)) {
       return `${ruleText(entry.event)} ${crater.toFixed(0)} km across`;
     }
+    // Rings are a torn moon's (the rule's line) or debris (S16b-21).
+    if (entry.event === 'rings-formed' && str(entry.data, 'origin') === 'debris') {
+      return 'Debris thrown up round it settled into rings';
+    }
     return ruleText(entry.event);
   }
   return stageLine(entry.stage, entry.event, entry.data, nameOf) ?? entry.event;
@@ -236,6 +240,8 @@ const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
   craterKm: (v) => `crater ${Number(v).toFixed(0)} km`,
   hotWater: () => 'hot water',
   mass: (v) => `mass ${earthMasses(Number(v))}`,
+  temperature: (v) => formatTemperature(Number(v)),
+  composition: (v) => `of ${v}`,
 };
 
 /**
@@ -268,6 +274,7 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'oxidising-by-life': ['oxidising'],
   'oxidising-water': ['oxidising'],
   'envelope-lost': ['envelope'],
+  'rings-formed': ['origin'],
 };
 
 /**

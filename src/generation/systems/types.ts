@@ -450,6 +450,8 @@ export interface WorkingSystem {
   worlds: Record<BodyId, WorldFacts>;
   /** Deposits by body, placed last in stage 6 (S16-7); a body without any has no entry. */
   deposits: Record<BodyId, Deposit[]>;
+  /** Planets' rings, outward (S16b-20), made after the belts in stage 6; empty before. */
+  rings: RingFacts[];
   /**
    * What a red giant swallowed in stage 6 (S16b-13), in the order swallowed; absent when nothing
    * was. A swallowed planet is also in `removed`; moons and small bodies leave their lists.

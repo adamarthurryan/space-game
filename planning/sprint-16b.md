@@ -274,7 +274,7 @@ export const GENERATOR_VERSION = 10;
 
 ### Rings
 
-- **S16b-20 Who has rings.** A new last step of stage 6, `ringStep`, after `beltStep`, from `purposeRng(stage, planet, 'rings')`, reading today's planet, its moons and today's temperature (so a red giant's heat is allowed for).
+- **S16b-20 Who has rings.** *(This and the next two amended in step 5: S16b-42 to S16b-46.)* A new last step of stage 6, `ringStep`, after `beltStep`, from `purposeRng(stage, planet, 'rings')`, reading today's planet, its moons and today's temperature (so a red giant's heat is allowed for).
   - **Gas giants, ice giants and sub-Neptunes:** faint rings at `FAINT_RING_CHANCE` (0.8; all four of the Sun's giants have them); bright rings at `BRIGHT_RING_CHANCE` (0.15 giants, 0.05 sub-Neptunes), drawn first.
   - **Rocky and icy planets:** faint rock rings at `ROCKY_RING_CHANCE` (0.02), as from a torn moon or impact debris.
   - **None** round a planet without room: `outer` must stay under `RING_MOON_CLEARANCE` (0.9) × the innermost major moon's periapsis, and over `inner`.
@@ -294,7 +294,7 @@ export const GENERATOR_VERSION = 10;
     - ice if the planet formed beyond the water line and its equilibrium temperature today is under `ICE_RING_TEMPERATURE` (150 K);
     - otherwise rock for bright rings and debris, and dust for faint rings.
     - A bright ring that would be ice but is too warm today (a red giant's thaw) is kept as a faint rock ring, logged `ring-ice-lost`.
-- **S16b-22 The real system.** *(Belt figures corrected in step 4; see its note.)* In `scenarios/realSystem.ts` (data in `scenarios/data/`, cited):
+- **S16b-22 The real system.** *(Belt figures corrected in step 4, ring figures in step 5; see their notes.)* In `scenarios/realSystem.ts` (data in `scenarios/data/`, cited):
   - **Saturn:** bright, ice, 74 500 to 140 220 km (the C ring to the A ring), 1.5 × 10¹⁹ kg, τ about 1;
   - **Jupiter:** faint, dust, 92 000 to 226 000 km;
   - **Uranus:** faint, dust, 41 800 to 51 150 km; its narrow dark rings are optically thick, but this sprint has only two kinds, as noted in the source;
@@ -500,7 +500,7 @@ export const GENERATOR_VERSION = 10;
 - **A ringed giant:** the rings mesh is visible.
 - **The real system:** the Belts layer draws the main belt.
 
-**Perf** (`npm run perf`): generating a system, and `systemRows` over the browser's range, stay within 10% of their budgets before the sprint.
+**Perf** (`npm run perf`): generating a system, and `systemRows` over the browser's range, stay within their budgets. The rows' budget is 5 ms each, loosened from 3 by the user during the sprint: their speed is not critical.
 
 ## Done when
 
@@ -587,3 +587,24 @@ export const GENERATOR_VERSION = 10;
 - **The real belts' figures** (counts by radius, so the sources' above 2, 20 and 200 km across). *Checked:* the main belt's mass (4.008 × 10⁻⁴ M⊕) and the Kuiper belt's (1.97 × 10⁻²), Pitjeva and Pitjev 2018; 22 and 1 884 asteroids over 100 and 10 km, and both belts' e and i, counted in JPL's Small-Body Database; about 200 over 50 km (189); NASA's 1.1 to 1.9 million over 1 km across; 75% C and 17% S (NSSDC). *Corrected:* over 1 km in radius about 600 000, not 200 000 (the slope there is only 1.3). *Estimates:* that 600 000, and the Kuiper belt's 10⁴, 2.9 × 10⁶ and 3.7 × 10⁸, from Morbidelli et al. 2021's ratios; the plan's 100 000 over 50 km agrees with 75 000 (theirs) and 130 000 (Petit et al. 2011). *Not verified:* Bottke et al. 2005 and Carry 2012's own tables (their values were read in later papers); 8% metal is what is left of 100%; "all icy", and the density of icy bodies, 1 g/cm³, are assumptions.
 - The rows' `diagram.belts` now carry each population, since they copy `BeltFacts`; step 7 chooses what to keep.
 - **Perf:** `systemRows` 3.75 ms a row, over the 3 ms budget as before the step; the other checks pass. Nothing visible changed, so no smoke run.
+
+**Step 5 (rings).**
+- `systems/evolution/rings.ts`: `ringStep(ws, stage, times)` (after `beltStep`, before `depositStep`, on both paths, so only on planets a red giant left), `ringsFor`, `rocheLimit`, `ringMass`, `drawRings` (six draws always, from `purposeRng(stage, planet, 'rings')`). New `WorkingSystem.rings`, which fills `summary.rings` and, through `convert.ts`, `Body.rings`. Entries `rings-formed` (torn moons, and debris with its own line) and `ring-ice-lost`, merged into stage 6's by time, with no `changes`, so the replay holds. Lines in `RING_TEXT` (`rules/index.ts`) and `historyText.ts`. Real rings: `scenarios/data/rings.ts`, wired in `realSystem.ts`. Rendering is unchanged: the map still draws Saturn's from `RINGS_BY_ID`. The generator 9 fixture passes; `GENERATOR_VERSION` stays 10.
+- **Measured over seed-0 to seed-999** (and seed-1000 to seed-3999):
+
+  | | Bright | Faint |
+  | --- | --- | --- |
+  | Giants (1 499; 4 492) | 13.6% (14.0%) | 79.6% (79.1%) |
+  | Sub-Neptunes (1 777; 5 378) | 3.3% (3.7%) | 62% (63%) |
+  | Rocky and icy (5 964; 17 666) | none | 0.9% (0.9%) |
+
+  A giant's bright rings run from 1.29 to 2.5 radii (medians; the outer edge's 5 to 95% is 1.7 to 3.2) and weigh 8 × 10¹⁸ kg (1.5 × 10¹⁸ to 7 × 10¹⁹); 187 of 204 are ice. Faint ones weigh 2.5 × 10¹¹ kg (4 × 10⁹ to 2 × 10¹³). 232 systems in the thousand have bright rings, 11 planets lost their rings' ice.
+- **S16b-42 One draw for who has rings.** Drawing bright first and then faint at 0.8 of the rest gives 68% faint, under the plan's own 70 to 90%. One draw now decides: 15% bright, 80% faint, 5% none.
+- **S16b-43 Mass follows from the optical depth.** The plan drew them apart, which would put 10²⁰ kg at a depth of 1 round a small sub-Neptune, over 100 times Saturn's surface density. The draws are now the depth (the plan's) and a particle size, 0.1 to 1 m for bright rings (Saturn's figures give 0.35 m) and 10 µm to 1 mm for faint; mass = (4/3) × density × size × depth × area. Giants' bright rings stay near the plan's 10¹⁸ to 10²⁰ kg; sub-Neptunes' are lighter (2 × 10¹⁸), and faint ones reach below its 10¹⁰.
+- **S16b-44 None round a planet locked to its star.** It has no moons to make or feed rings (S14-14). It leaves out 2% of giants, 21% of sub-Neptunes and 54% of solid planets. Rings also stay within a third of the Hill radius (Schlichting and Chang 2011).
+- **S16b-45 Ice under 120 K, not 150 K.** At 150 K ice sublimates at 9 × 10⁻⁹ kg/m²/s, so Saturn's rings (400 kg/m²) would be gone in about 1 400 years. They last a billion years at 112 K, which is a planet's equilibrium temperature (albedo 0.3) of 122 K, since bright ice stays cooler (albedo 0.5). A cold Jupiter (112 K) can still have ice rings. It is judged when the rings formed; later warming, under a red giant or just the star's brightening, logs `ring-ice-lost`.
+- **S16b-46 The Roche limit and room.** Ice is 800 kg/m³ (porous), not 900: Saturn's limit is then 135 900 km, against the A ring's 136 780; 900 gives 130 700, inside the A ring. Bright rings and debris end inside their material's limit; dust may pass it, as Jupiter's does. A ring is at least 20% of its outer edge wide. Where a light planet's limit leaves no such room, it has dust rings at the giants' odds instead of bright ones. After losing ice, the rock left is cut to its own nearer limit; where that leaves no room (2 of 47 planets, light ones), the log says the ice went and there are no rings.
+- **Deviations:** giants' faint rings are always dust, as the plan's own data for Jupiter and Neptune, not ice when cold; debris rings can be ice.
+- **The real rings.** *Corrected:* Saturn's A ring ends at 136 780 km (140 220 is about the F ring); Jupiter's run from 89 400 to 221 900 km, not 92 000 to 226 000; Uranus's are rock, being dark centimetre to metre particles with little dust. *Checked:* all edges and optical depths in NASA's ring fact sheets; Saturn's mass, 0.4 Mimas masses (Iess et al. 2019, read as quoted in arXiv:2305.13578); the 800 kg/m³ and Uranus's mass, about 10¹⁶ kg (Charnoz et al. 2018, arXiv:1703.09741); the Roche formula and rock rings on warm planets (Schlichting and Chang 2011, arXiv:1104.3863). *Estimates:* Uranus's depth of 0.01 is its narrow rings averaged over the span; Jupiter's 10¹¹ kg is worked out from its depth and 1 mm particles; Neptune's 10¹³ kg is a guess (its mass is unknown even to an order of magnitude: de Pater et al. 2018, arXiv:1906.11728). *Not verified:* Canup 2010 and Iess et al. 2019 themselves; the ice's vapour pressure formula (Murphy and Koop 2005) was used from memory; the ring chances outside the Solar System are guesses, since no exoplanet's rings are confirmed.
+- **Model Saturns are light.** The radius curve (S13-22) makes a planet of Saturn's mass about 430 kg/m³, not 687. The Roche limit in km depends only on mass, so the rings' edges are right, but they look narrower against the planet (2.0 radii, not 2.3).
+- **Perf:** `systemRows` 4.1 to 4.4 ms a row, the same as without the step. Nothing visible changed, so no smoke run.

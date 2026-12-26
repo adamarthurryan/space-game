@@ -21,6 +21,7 @@
  * - **The present day** (S15-31, S15-32): each planet and moon above the major-body mass carries
  *   the `world` stage 6 made, and its atmosphere height comes from that world's air.
  * - **A companion** (S16b-9) is a `'star'` body round the main one, `gen-companion`, "<star> B".
+ * - **Rings** (S16b-20): a planet's come from `ws.rings`; one without has no `rings` key.
  * - **Deposits** (S16-9): every planet, moon and small body carries the list stage 6 placed
  *   (`ws.deposits`), on its `Body` and in its facts; empty where there are none. The star has none.
  *
@@ -40,6 +41,7 @@ import {
   type AtmosphereGas,
   type Belt,
   type BodySystem,
+  type Rings,
   type WorldFacts,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
@@ -345,6 +347,14 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     });
   }
 
+  /** A planet's rings (S16b-20), without what only the facts say. */
+  const ringsOf = (id: string): Rings | undefined => {
+    const made = ws.rings.find((r) => r.planetId === id);
+    if (!made) return undefined;
+    const { inner, outer, kind, composition, mass, opticalDepth } = made;
+    return { inner, outer, kind, composition, mass, opticalDepth };
+  };
+
   // Every planet, moon and small body carries its list, empty if it has none (S16-9).
   const depositsOf = (id: string) => ws.deposits[id] ?? [];
 
@@ -371,6 +381,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
           d.w0,
         );
     const planet = planetName(name, k + 1);
+    const rings = ringsOf(b.id);
     const world = ws.worlds[b.id];
     if (!world) throw new Error(`convertSystem: ${b.id} has no present day (stage 6)`);
     inputs.push({
@@ -386,6 +397,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       // buildBodySystem copies its inputs, and summaryOf the facts.
       world,
       deposits: depositsOf(b.id),
+      ...(rings ? { rings } : {}),
     });
     planets.push({
       id: b.id,

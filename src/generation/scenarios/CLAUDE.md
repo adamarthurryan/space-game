@@ -7,6 +7,7 @@ Starting worlds. Imports `foundation/`, `model/` and `generation/systems/`.
 - `sandboxShips.ts` (the ships, spawn presets, `presetOrbit`, `orbitFromInput`, `presetRefusal`: presets need Earth and the Moon), `stressScenario.ts` (100 ships, for performance).
 - `realSystem.ts` and `data/`: the real solar system. It is a **placeholder for play testing**: don't design other layers around it, and don't copy its structure into the generator.
 - `data/belts.ts`: the main and Kuiper belts as whole populations (S16b-22 in planning/sprint-16b.md), which `realSystem.ts` puts on `BodySystem.belts`. Counts are by radius; the sources count by diameter.
+- `data/rings.ts`: the four giants' rings, by body ID, which `realSystem.ts` puts on `Body.rings` (S16b-22). Edges and optical depths are NASA's; the masses of all but Saturn's are estimates. The map still draws Saturn's from `render/bodyStyle.ts`'s `RINGS_BY_ID` until sprint 16b's step 8.
 - `data/asteroids.ts` is 7,000 lines of data: don't read it whole. Data files are verbatim transcriptions in the source's units; convert in `realSystem.ts`.
 - `lunarMission.ts` is test support. The smoke tests type its `SMOKE_TLI`.
 - Rules that run *during* a scenario belong in `gameplay/game/`.
