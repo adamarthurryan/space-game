@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RAW_MATERIAL_IDS } from '../../foundation/content/materials';
 import { seedsOf, systemRows, type SystemRow } from '../../generation/systems/stats';
 import { abortAllJobs, runJob, runningJobs } from './jobs';
 import {
@@ -50,6 +51,14 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   hycean: 0,
   living: 0,
   runaway: 0,
+  materials: Object.fromEntries(
+    RAW_MATERIAL_IDS.map((id) => [id, 'none']),
+  ) as SystemRow['materials'],
+  rich: 0,
+  mostOnOneBody: { count: 0, body: '' },
+  livedOnce: 0,
+  lifeUnderIce: 0,
+  bodyMaterials: [],
   diagram: { planets: [], belts: [] },
   ...patch,
 });

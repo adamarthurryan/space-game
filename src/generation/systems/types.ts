@@ -245,8 +245,12 @@ export interface SystemSummary {
   belts: BeltFacts[];
   /** The A numbers in order, then the C numbers (S14-24). */
   smallBodies: SmallBodyFacts[];
-  /** Stage 6's results that aren't on a Body: hidden life under ice, by body (S15-27). */
-  hidden: Record<BodyId, { lifeUnderIce: boolean }>;
+  /**
+   * Stage 6's results that aren't on a Body, by body: life under ice today (S15-27), and when
+   * surface life ended on a world that had it (for the rows' `livedOnce`, S16-1). Only bodies with
+   * either are listed.
+   */
+  hidden: Record<BodyId, { lifeUnderIce: boolean; lifeEnded?: number }>;
 }
 
 // ---- Private to generation/systems/ (S13-5) ----------------------------------------------------

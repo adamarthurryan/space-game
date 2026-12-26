@@ -21,6 +21,8 @@ const HELP = `Statistics over many generated systems, or one CSV line for each.
   --prefix <text>  what comes before the number in each seed (default "seed-")
   --csv            one line per system instead of the statistics; use "npm run -s systems"
                    to keep npm's own lines out of a file
+  --together       the table of what is found together for all 15 materials, not only the
+                   five graded concentrated ones, iron-nickel and light metals
   --help           this text`;
 
 function readArguments() {
@@ -30,6 +32,7 @@ function readArguments() {
       from: { type: 'string', default: '1' },
       prefix: { type: 'string', default: 'seed-' },
       csv: { type: 'boolean', default: false },
+      together: { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
     },
   });
@@ -43,6 +46,7 @@ function readArguments() {
     ? { help: true }
     : {
         csv: values.csv,
+        together: values.together,
         range: { prefix: values.prefix, from: whole('from'), count: whole('count') },
       };
 }
@@ -52,7 +56,7 @@ function fail(message) {
   process.exitCode = 1;
 }
 
-async function run({ csv, range }) {
+async function run({ csv, together, range }) {
   const { module: stats } = await runnerImport(resolve(root, 'src/generation/systems/stats.ts'), {
     root,
     logLevel: 'error',
@@ -70,7 +74,7 @@ async function run({ csv, range }) {
   }
   if (csv) return console.log(stats.csvText(rows));
   console.log(`Seeds ${seeds[0]} to ${seeds.at(-1)}\n`);
-  console.log(stats.reportText(stats.aggregateRows(rows)));
+  console.log(stats.reportText(stats.aggregateRows(rows), { allTogether: together }));
 }
 
 // A reader that stops early, such as `head`, is not an error.

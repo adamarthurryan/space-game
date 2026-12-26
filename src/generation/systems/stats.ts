@@ -4,11 +4,13 @@
  * the thousand-seed tests share `rowOf`, so a number means the same in all three.
  */
 
+import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materials';
+import type { RawMaterialId } from '../../foundation/content/materials';
 import { J2000_JD } from '../../foundation/math/time';
 import { convertSystem } from './convert';
 import { runStages, summaryOf } from './generate';
 import { normaliseSeed, seedProblem } from './seed';
-import type { SurfaceType, WorldFacts } from '../../model/system/body';
+import type { Deposit, DepositGrade, SurfaceType, WorldFacts } from '../../model/system/body';
 import type {
   BeltFacts,
   MigrationKind,
@@ -94,6 +96,21 @@ export interface SystemRow {
   living: number;
   /** Planets whose seas boiled in a runaway greenhouse at some time (S15-21). */
   runaway: number;
+  /** The best grade of each material anywhere in the system (S16-25). */
+  materials: Record<RawMaterialId, MaterialGrade>;
+  /** Graded materials with a rich deposit somewhere. */
+  rich: number;
+  /** The most materials one body holds, and its name ('' when no body holds any). */
+  mostOnOneBody: { count: number; body: string };
+  /** Planets and large moons that ever had surface life, living or dead today (S16-1). */
+  livedOnce: number;
+  /** Bodies with life under their ice today (hidden from the player, S15-27). */
+  lifeUnderIce: number;
+  /**
+   * The materials of each body with deposits, a bit per material in the order of
+   * `RAW_MATERIAL_IDS` (bit k for the k-th), for what is found together (S16-26).
+   */
+  bodyMaterials: number[];
   /** What the browser's diagram draws (S14-35). */
   diagram: {
     /** Outward; a in AU, radius in Earth radii; the present-day surface colours it (S15-39). */
@@ -117,8 +134,58 @@ export const isTemperate = ({ kind, temperature }: Pick<PlanetFacts, 'kind' | 't
   temperature >= TEMPERATE_RANGE[0] &&
   temperature <= TEMPERATE_RANGE[1];
 
+/** A material's best grade in a system, or 'none' (S16-25). */
+export type MaterialGrade = DepositGrade | 'none';
+
+/** Best first. A material is graded (lean, rich) or bulk only, so one order serves for all. */
+const GRADE_RANK: Record<MaterialGrade, number> = { none: 0, bulk: 1, lean: 2, rich: 3 };
+
+/** Each material's place in `RAW_MATERIAL_IDS`, and its bit in `bodyMaterials`. */
+const INDEX = Object.fromEntries(RAW_MATERIAL_IDS.map((id, k) => [id, k])) as Record<
+  RawMaterialId,
+  number
+>;
+const GRADES: readonly MaterialGrade[] = ['none', 'bulk', 'lean', 'rich'];
+
+/** The bits set in a mask. */
+const bitCount = (mask: number) => {
+  let n = 0;
+  for (let m = mask; m !== 0; m &= m - 1) n++;
+  return n;
+};
+
+/** What the deposits of every body in a summary come to (S16-25, S16-26). */
+function depositsOf(
+  summary: SystemSummary,
+): Pick<SystemRow, 'materials' | 'rich' | 'mostOnOneBody' | 'bodyMaterials'> {
+  const rank = RAW_MATERIAL_IDS.map(() => 0);
+  const mostOnOneBody = { count: 0, body: '' };
+  const bodyMaterials: number[] = [];
+  const read = ({ name, deposits }: { name: string; deposits: readonly Deposit[] }) => {
+    if (deposits.length === 0) return;
+    let mask = 0;
+    for (const { material, grade } of deposits) {
+      const k = INDEX[material];
+      mask |= 1 << k;
+      rank[k] = Math.max(rank[k]!, GRADE_RANK[grade]);
+    }
+    bodyMaterials.push(mask);
+    const count = bitCount(mask);
+    if (count > mostOnOneBody.count) Object.assign(mostOnOneBody, { count, body: name });
+  };
+  summary.planets.forEach(read);
+  summary.moons.forEach(read);
+  summary.smallBodies.forEach(read);
+  return {
+    materials: recordOf(RAW_MATERIAL_IDS, (id) => GRADES[rank[INDEX[id]]!]!),
+    rich: rank.filter((r) => r === GRADE_RANK.rich).length,
+    mostOnOneBody,
+    bodyMaterials,
+  };
+}
+
 export function rowOf(summary: SystemSummary): SystemRow {
-  const { star, counts, planets, moons, belts } = summary;
+  const { star, counts, planets, moons, belts, hidden } = summary;
   const ofOrigin = (origin: MoonOrigin) => moons.filter((m) => m.origin === origin).length;
   const worlds = [...planets.map((p) => p.world), ...moons.flatMap((m) => m.world ?? [])];
   const countWorlds = (test: (w: WorldFacts) => boolean) => worlds.filter(test).length;
@@ -150,6 +217,11 @@ export function rowOf(summary: SystemSummary): SystemRow {
     hycean: countWorlds((w) => w.surface === 'hycean'),
     living: countWorlds((w) => w.life !== 'none'),
     runaway: planets.filter((p) => p.runaway).length,
+    ...depositsOf(summary),
+    livedOnce: [...planets, ...moons].filter(
+      ({ id, world }) => (world && world.life !== 'none') || hidden[id]?.lifeEnded !== undefined,
+    ).length,
+    lifeUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce).length,
     diagram: {
       planets: planets.map(({ id, a, radius, kind, world }) => ({
         a,
@@ -187,7 +259,7 @@ const hasBelt = (r: SystemRow, group: BeltFacts['group']) =>
 // ---- Statistics ------------------------------------------------------------------------------
 
 /** What a system can have, with the report's label for it. */
-const FEATURES = {
+const BASE_FEATURES = {
   gasGiant: ['a gas giant', (r) => r.gasGiants > 0],
   iceGiant: ['an ice giant', (r) => r.iceGiants > 0],
   temperate: ['a temperate planet', (r) => r.temperate > 0],
@@ -204,8 +276,36 @@ const FEATURES = {
   subNeptune: ['a sub-Neptune', (r) => r.subNeptunes > 0],
   hycean: ['a Hycean world', (r) => r.hycean > 0],
   life: ['surface life', (r) => r.living > 0],
+  lifeEver: ['surface life ever', (r) => r.livedOnce > 0],
+  lifeUnderIce: ['life under ice', (r) => r.lifeUnderIce > 0],
   runaway: ['a runaway greenhouse', (r) => r.runaway > 0],
 } as const satisfies Record<string, readonly [string, (r: SystemRow) => boolean]>;
+
+type Feature = readonly [string, (r: SystemRow) => boolean];
+
+/** The materials that come lean or rich. */
+type GradedMaterial = {
+  [K in RawMaterialId]: (typeof rawMaterials)[K]['graded'] extends true ? K : never;
+}[RawMaterialId];
+
+const GRADED = RAW_MATERIAL_IDS.filter((id) => rawMaterials[id].graded) as GradedMaterial[];
+
+/** "any …" for each material, then "a rich …" for each graded one (S16-25). */
+const MATERIAL_FEATURES = Object.fromEntries([
+  ...RAW_MATERIAL_IDS.map((id): [string, Feature] => [
+    `any-${id}`,
+    [`any ${rawMaterials[id].name.toLowerCase()}`, (r) => r.materials[id] !== 'none'],
+  ]),
+  ...GRADED.map((id): [string, Feature] => [
+    `rich-${id}`,
+    [`a rich ${rawMaterials[id].name.toLowerCase()}`, (r) => r.materials[id] === 'rich'],
+  ]),
+]) as Record<`any-${RawMaterialId}` | `rich-${GradedMaterial}`, Feature>;
+
+const FEATURES: Record<keyof typeof BASE_FEATURES | keyof typeof MATERIAL_FEATURES, Feature> = {
+  ...BASE_FEATURES,
+  ...MATERIAL_FEATURES,
+};
 
 /** The numbers worth comparing, with the report's label and digits after the point. */
 const NUMBERS = {
@@ -233,6 +333,8 @@ const NUMBERS = {
   hycean: ['Hycean worlds', 3, (r) => r.hycean],
   living: ['living worlds', 2, (r) => r.living],
   runaway: ['runaway greenhouses', 1, (r) => r.runaway],
+  rich: ['rich materials', 1, (r) => r.rich],
+  mostOnOneBody: ['most on one body', 1, (r) => r.mostOnOneBody.count],
 } as const satisfies Record<string, readonly [string, number, (r: SystemRow) => number]>;
 
 export type SystemFeature = keyof typeof FEATURES;
@@ -265,6 +367,11 @@ export interface GroupStatistics {
 /** Over all the systems, and by type of star. */
 export interface SystemStatistics extends GroupStatistics {
   byStarType: Record<StarType, GroupStatistics>;
+  /**
+   * What is found together (S16-26): over every body with deposits, `together[a][b]` is the share
+   * of the bodies holding a that also hold b (1 on the diagonal; 0 where no body holds a).
+   */
+  together: Record<RawMaterialId, Record<RawMaterialId, number>>;
 }
 
 function spreadOf(values: readonly number[]): Spread {
@@ -298,18 +405,40 @@ function groupStatistics(rows: readonly SystemRow[]): GroupStatistics {
   };
 }
 
+/** S16-26, from the rows' `bodyMaterials`. */
+export function togetherOf(
+  masks: Iterable<number>,
+): Record<RawMaterialId, Record<RawMaterialId, number>> {
+  const n = RAW_MATERIAL_IDS.length;
+  // pairs[a * n + b]: bodies holding both a and b; the diagonal, those holding a.
+  const pairs = new Array<number>(n * n).fill(0);
+  for (const mask of masks) {
+    for (let a = 0; a < n; a++) {
+      if ((mask & (1 << a)) === 0) continue;
+      for (let b = 0; b < n; b++) if ((mask & (1 << b)) !== 0) pairs[a * n + b]!++;
+    }
+  }
+  return recordOf(RAW_MATERIAL_IDS, (a) => {
+    const holding = pairs[INDEX[a] * n + INDEX[a]]!;
+    return recordOf(RAW_MATERIAL_IDS, (b) =>
+      holding === 0 ? 0 : pairs[INDEX[a] * n + INDEX[b]]! / holding,
+    );
+  });
+}
+
 export function aggregateRows(rows: readonly SystemRow[]): SystemStatistics {
   return {
     ...groupStatistics(rows),
     byStarType: recordOf(STAR_TYPES, (type) =>
       groupStatistics(rows.filter((r) => r.starType === type)),
     ),
+    together: togetherOf(rows.flatMap((r) => r.bodyMaterials)),
   };
 }
 
 // ---- Text ------------------------------------------------------------------------------------
 
-const LABEL_WIDTH = 24;
+const LABEL_WIDTH = 26;
 const CELL_WIDTH = 9;
 
 const line = (label: string, cells: readonly string[]) =>
@@ -317,8 +446,44 @@ const line = (label: string, cells: readonly string[]) =>
 
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 
+/** Short names for the columns of what is found together (S16-26): at most 7 letters, to keep two spaces between them. */
+const SHORT_NAMES: Record<RawMaterialId, string> = {
+  'water-ice': 'water',
+  'carbon-dioxide': 'CO2',
+  methane: 'methane',
+  ammonia: 'ammonia',
+  nitrogen: 'N2',
+  'carbonaceous-rock': 'carbon.',
+  'silicate-rock': 'silic.',
+  'iron-nickel': 'Fe-Ni',
+  'light-metal-ore': 'light',
+  'sulfide-ore': 'sulfide',
+  'rare-earth-ore': 'REE',
+  'uranium-ore': 'uranium',
+  'platinum-ore': 'PGM',
+  phosphate: 'phosph.',
+  salts: 'salts',
+};
+
+/** The report's table of what is found together, unless all are asked for: the five concentrated
+ *  materials with a grade, iron-nickel and light metals (S16-26). */
+const TOGETHER_SHORT: readonly RawMaterialId[] = [
+  'iron-nickel',
+  'light-metal-ore',
+  'sulfide-ore',
+  'rare-earth-ore',
+  'uranium-ore',
+  'platinum-ore',
+  'phosphate',
+];
+
+export interface ReportOptions {
+  /** The table of what is found together for all 15 materials (`--together`). */
+  allTogether?: boolean;
+}
+
 /** The statistics as plain text tables, for the command line (S14-38). */
-export function reportText(s: SystemStatistics): string {
+export function reportText(s: SystemStatistics, options: ReportOptions = {}): string {
   if (s.systems === 0) return 'No systems.';
   const types = STAR_TYPES.filter((type) => s.byStarType[type].systems > 0);
   const groups: GroupStatistics[] = [s, ...types.map((type) => s.byStarType[type])];
@@ -331,7 +496,14 @@ export function reportText(s: SystemStatistics): string {
     byGroup('share', (g) => percent(g.systems / s.systems)),
     '',
     heading('Systems with'),
-    ...keysOf(FEATURES).map((key) => byGroup(FEATURES[key][0], (g) => percent(g.having[key]))),
+    ...keysOf(BASE_FEATURES).map((key) =>
+      byGroup(BASE_FEATURES[key][0], (g) => percent(g.having[key])),
+    ),
+    '',
+    heading('Materials'),
+    ...keysOf(MATERIAL_FEATURES).map((key) =>
+      byGroup(MATERIAL_FEATURES[key][0], (g) => percent(g.having[key])),
+    ),
     '',
     heading('Migration'),
     ...MIGRATIONS.map((kind) => byGroup(kind, (g) => percent(g.migration[kind]))),
@@ -347,10 +519,34 @@ export function reportText(s: SystemStatistics): string {
       const cells = [min, p5, median, mean, p95, max].map((x) => x.toFixed(NUMBERS[key][1]));
       return line(NUMBERS[key][0], cells);
     }),
+    '',
+    ...togetherText(s.together, options.allTogether ? RAW_MATERIAL_IDS : TOGETHER_SHORT),
   ].join('\n');
 }
 
-/** The CSV's columns: a row's fields in order, then the diagram's belts as 1 or 0. */
+function togetherText(
+  together: SystemStatistics['together'],
+  materials: readonly RawMaterialId[],
+): string[] {
+  return [
+    'Bodies with (row) that also hold (column)',
+    line(
+      '',
+      materials.map((b) => SHORT_NAMES[b]),
+    ),
+    ...materials.map((a) =>
+      line(
+        rawMaterials[a].name.toLowerCase(),
+        materials.map((b) => percent(together[a][b])),
+      ),
+    ),
+  ];
+}
+
+/**
+ * The CSV's columns: a row's fields in order, then the diagram's belts as 1 or 0, then each
+ * material's best grade, headed by its ID (S16-25).
+ */
 const CSV_FIELDS = [
   'seed',
   'name',
@@ -379,6 +575,9 @@ const CSV_FIELDS = [
   'hycean',
   'living',
   'runaway',
+  'livedOnce',
+  'lifeUnderIce',
+  'rich',
 ] as const satisfies readonly (keyof SystemRow)[];
 
 const csvCell = (x: string | number) => {
@@ -392,8 +591,9 @@ export function csvText(rows: readonly SystemRow[]): string {
     ...CSV_FIELDS.map((field) => r[field]),
     Number(hasBelt(r, 'inner-belt')),
     Number(hasBelt(r, 'outer-belt')),
+    ...RAW_MATERIAL_IDS.map((id) => r.materials[id]),
   ]);
-  return [[...CSV_FIELDS, 'innerBelt', 'outerBelt'], ...lines]
+  return [[...CSV_FIELDS, 'innerBelt', 'outerBelt', ...RAW_MATERIAL_IDS], ...lines]
     .map((cells) => cells.map(csvCell).join(','))
     .join('\n');
 }

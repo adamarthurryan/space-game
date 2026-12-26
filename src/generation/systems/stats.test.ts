@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
-import type { WorldFacts } from '../../model/system/body';
+import type { RawMaterialId } from '../../foundation/content/materials';
+import type { Deposit, DepositGrade, WorldFacts } from '../../model/system/body';
 import { SOLAR_ELEMENTS } from './cloud';
 import { generateSystem } from './generate';
 import {
@@ -14,11 +15,22 @@ import {
   seedsOf,
   smallBodiesIn,
   systemRows,
+  togetherOf,
   type SystemRow,
 } from './stats';
 import type { MoonFacts, PlanetFacts, SmallBodyFacts, SystemSummary } from './types';
 
 const noMass = { iron: 0, rock: 0, water: 0, ices: 0, gas: 0 };
+
+/** A hand-made deposit; only the material and grade matter to the rows. */
+const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
+  material,
+  grade,
+  concentration: 0.05,
+  tonnes: 1e9,
+  setting: 'crust',
+  rule: 'test',
+});
 
 /** A hand-made world: airless cratered rock, but for `facts`. */
 const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
@@ -116,8 +128,25 @@ const summary: SystemSummary = {
     comets: 2,
   },
   planets: [
-    planet(1, { a: 0.3, runaway: true, world: world({ surface: 'desert' }) }),
-    planet(2, { a: 0.7, temperature: 260, world: world({ ...seas, life: 'simple' }) }),
+    planet(1, {
+      a: 0.3,
+      runaway: true,
+      world: world({ surface: 'desert' }),
+      deposits: [dep('silicate-rock', 'bulk'), dep('salts', 'bulk')],
+    }),
+    planet(2, {
+      a: 0.7,
+      temperature: 260,
+      world: world({ ...seas, life: 'simple' }),
+      // Two of one material: counted once, at its best grade (S16-18).
+      deposits: [
+        dep('silicate-rock', 'bulk'),
+        dep('sulfide-ore', 'rich'),
+        dep('sulfide-ore', 'lean'),
+        dep('phosphate', 'rich'),
+        dep('salts', 'bulk'),
+      ],
+    }),
     planet(5, {
       a: 1.5,
       kind: 'sub-neptune',
@@ -132,7 +161,10 @@ const summary: SystemSummary = {
   moons: [
     moon(1, 'gen-p2', 'impact', { world: world(seas) }),
     moon(1, 'gen-p3', 'disk', { world: world({ ...seas, surface: 'ocean' }) }),
-    moon(2, 'gen-p3', 'disk', { world: world({ surface: 'icy', ocean: 'under-ice' }) }),
+    moon(2, 'gen-p3', 'disk', {
+      world: world({ surface: 'icy', ocean: 'under-ice' }),
+      deposits: [dep('water-ice', 'bulk'), dep('ammonia', 'lean')],
+    }),
     moon(3, 'gen-p3', 'disk'),
     moon(4, 'gen-p3', 'capture'),
     moon(1, 'gen-p4', 'capture'),
@@ -140,14 +172,44 @@ const summary: SystemSummary = {
   belts: [{ group: 'outer-belt', inner: 20, outer: 40 }],
   smallBodies: [
     small('gen-a1', 'dwarf-planet'),
-    small('gen-a2', 'asteroid'),
+    {
+      ...small('gen-a2', 'asteroid'),
+      deposits: [
+        dep('silicate-rock', 'bulk'),
+        dep('iron-nickel', 'rich'),
+        dep('platinum-ore', 'lean'),
+      ],
+    },
     small('gen-a3', 'asteroid'),
     small('gen-a4', 'asteroid'),
     small('gen-c1', 'comet'),
     small('gen-c2', 'comet'),
   ],
-  hidden: {},
+  // Surface life ended on the first planet; life under the second disk moon's ice.
+  hidden: {
+    'gen-p1': { lifeUnderIce: false, lifeEnded: 2e9 },
+    'gen-p3-m2': { lifeUnderIce: true },
+  },
 };
+
+/** No material anywhere. */
+const NONE = {
+  'water-ice': 'none',
+  'carbon-dioxide': 'none',
+  methane: 'none',
+  ammonia: 'none',
+  nitrogen: 'none',
+  'carbonaceous-rock': 'none',
+  'silicate-rock': 'none',
+  'iron-nickel': 'none',
+  'light-metal-ore': 'none',
+  'sulfide-ore': 'none',
+  'rare-earth-ore': 'none',
+  'uranium-ore': 'none',
+  'platinum-ore': 'none',
+  phosphate: 'none',
+  salts: 'none',
+} as const satisfies SystemRow['materials'];
 const row = rowOf(summary);
 
 describe('rowOf (S14-39)', () => {
@@ -180,6 +242,29 @@ describe('rowOf (S14-39)', () => {
       hycean: 1,
       living: 1,
       runaway: 1,
+      materials: {
+        ...NONE,
+        'water-ice': 'bulk',
+        ammonia: 'lean',
+        'silicate-rock': 'bulk',
+        'iron-nickel': 'rich',
+        'sulfide-ore': 'rich',
+        'platinum-ore': 'lean',
+        phosphate: 'rich',
+        salts: 'bulk',
+      },
+      rich: 3,
+      mostOnOneBody: { count: 4, body: 'Test 2' },
+      livedOnce: 2,
+      lifeUnderIce: 1,
+      // Bits by `RAW_MATERIAL_IDS`: water 0, ammonia 3, silicate 6, iron-nickel 7, sulfide 9,
+      // platinum 12, phosphate 13, salts 14; planets, then moons, then small bodies.
+      bodyMaterials: [
+        (1 << 6) | (1 << 14),
+        (1 << 6) | (1 << 9) | (1 << 13) | (1 << 14),
+        (1 << 0) | (1 << 3),
+        (1 << 6) | (1 << 7) | (1 << 12),
+      ],
       diagram: {
         planets: [
           { a: 0.3, radius: 1, kind: 'rocky', surface: 'desert', moons: 0 },
@@ -201,6 +286,24 @@ describe('rowOf (S14-39)', () => {
     const bare = rowOf({ ...summary, planets: [], moons: [] });
     expect(bare).toMatchObject({ innermost: 0, outermost: 0, temperate: 0 });
     expect(bare.diagram.planets).toEqual([]);
+  });
+
+  it('copes with a system without deposits or life (S16-25)', () => {
+    const empty = rowOf({
+      ...summary,
+      planets: summary.planets.map((p) => ({ ...p, deposits: [], world: world() })),
+      moons: summary.moons.map((m) => ({ ...m, deposits: [] })),
+      smallBodies: summary.smallBodies.map((b) => ({ ...b, deposits: [] })),
+      hidden: {},
+    });
+    expect(empty).toMatchObject({
+      materials: NONE,
+      rich: 0,
+      mostOnOneBody: { count: 0, body: '' },
+      livedOnce: 0,
+      lifeUnderIce: 0,
+      bodyMaterials: [],
+    });
   });
 
   it('counts solid planets from 200 to 300 K as temperate (S14-34)', () => {
@@ -298,6 +401,44 @@ describe('statistics over rows', () => {
     expect(s.byStarType.M).toMatchObject({ systems: 1, having: { moon: 0, noBelt: 1 } });
     expect(s.byStarType.K).toMatchObject({ systems: 3, numbers: { comets: { mean: 2 } } });
     expect(s.byStarType.F.systems).toBe(0);
+    // Materials and life (S16-25): every row is the hand-made one's.
+    expect(s.having).toMatchObject({
+      'any-water-ice': 1,
+      'any-methane': 0,
+      'rich-sulfide-ore': 1,
+      'rich-platinum-ore': 0,
+      'any-platinum-ore': 1,
+      life: 1,
+      lifeEver: 1,
+      lifeUnderIce: 1,
+    });
+    expect(s.having).not.toHaveProperty('rich-salts');
+    expect(s.numbers.rich.mean).toBe(3);
+    expect(s.numbers.mostOnOneBody.max).toBe(4);
+    expect(s.together['phosphate']['sulfide-ore']).toBe(1);
+  });
+
+  it('works out what is found together from the bodies’ materials (S16-26)', () => {
+    const bit = { water: 1 << 0, ironNickel: 1 << 7, platinum: 1 << 12, salts: 1 << 14 };
+    const t = togetherOf([
+      bit.ironNickel | bit.platinum,
+      bit.ironNickel | bit.platinum,
+      bit.ironNickel,
+      bit.water | bit.salts,
+      bit.water,
+      0,
+    ]);
+    expect(t['iron-nickel']['platinum-ore']).toBeCloseTo(2 / 3);
+    expect(t['platinum-ore']['iron-nickel']).toBe(1);
+    expect(t['iron-nickel']['iron-nickel']).toBe(1);
+    expect(t['water-ice']['salts']).toBe(0.5);
+    expect(t['salts']['water-ice']).toBe(1);
+    expect(t['water-ice']['iron-nickel']).toBe(0);
+    // No body holds methane: 0, not NaN.
+    expect(t['methane']['methane']).toBe(0);
+    expect(t['methane']['water-ice']).toBe(0);
+    // Over the rows, from every row's bodies.
+    expect(aggregateRows([row, row]).together).toEqual(togetherOf(row.bodyMaterials));
   });
 
   it('holds no NaN for no systems', () => {
@@ -318,6 +459,64 @@ describe('statistics over rows', () => {
       ['comets', '2.5', '4.0', '2.0'],
       ['comets', '1.0', '1.0', '2.0', '2.5', '4.0', '4.0'],
     ]);
+    // Life's three shares (S16-1), and the materials (S16-25).
+    expect(words('surface life')).toEqual([
+      ['surface life', '100.0%', '100.0%', '100.0%'],
+      ['surface life ever', '100.0%', '100.0%', '100.0%'],
+    ]);
+    expect(words('life under ice')).toEqual([['life under ice', '100.0%', '100.0%', '100.0%']]);
+    expect(words('Materials')).toEqual([['Materials', 'All', 'M', 'K']]);
+    expect(words('any methane')).toEqual([['any methane', '0.0%', '0.0%', '0.0%']]);
+    expect(words('a rich platinum-group ore')).toEqual([
+      ['a rich platinum-group ore', '0.0%', '0.0%', '0.0%'],
+    ]);
+    expect(words('a rich salts')).toEqual([]);
+    expect(words('most on one body')[1]).toEqual([
+      'most on one body',
+      '4.0',
+      '4.0',
+      '4.0',
+      '4.0',
+      '4.0',
+      '4.0',
+    ]);
+  });
+
+  it('prints what is found together, for seven materials or all 15 (S16-26)', () => {
+    const s = aggregateRows(rows);
+    const table = (text: string) => {
+      const lines = text.split('\n');
+      const start = lines.indexOf('Bodies with (row) that also hold (column)');
+      return lines.slice(start + 1).map((l) => l.trim().split(/\s{2,}/));
+    };
+    const short = table(reportText(s));
+    expect(short[0]).toEqual(['Fe-Ni', 'light', 'sulfide', 'REE', 'uranium', 'PGM', 'phosph.']);
+    expect(short).toHaveLength(8);
+    expect(short[1]).toEqual([
+      'iron-nickel',
+      '100.0%',
+      '0.0%',
+      '0.0%',
+      '0.0%',
+      '0.0%',
+      '100.0%',
+      '0.0%',
+    ]);
+    expect(short[7]).toEqual([
+      'phosphate',
+      '0.0%',
+      '0.0%',
+      '100.0%',
+      '0.0%',
+      '0.0%',
+      '0.0%',
+      '100.0%',
+    ]);
+    const all = table(reportText(s, { allTogether: true }));
+    expect(all).toHaveLength(16);
+    expect(all[0]).toHaveLength(15);
+    expect(all[1]![0]).toBe('water ice');
+    expect(all[15]![0]).toBe('salts');
   });
 
   it('makes a CSV line per system, quoting what needs it (S14-38)', () => {
@@ -330,11 +529,16 @@ describe('statistics over rows', () => {
       'seed,name,starType,starMass,luminosity,age,metallicity,migration,planets,gasGiants,' +
         'iceGiants,temperate,moons,diskMoons,capturedMoons,impactMoons,asteroids,dwarfPlanets,' +
         'comets,innermost,outermost,waterLine,oceans,subNeptunes,hycean,living,runaway,' +
-        'innerBelt,outerBelt',
+        'livedOnce,lifeUnderIce,rich,innerBelt,outerBelt,' +
+        'water-ice,carbon-dioxide,methane,ammonia,nitrogen,carbonaceous-rock,silicate-rock,' +
+        'iron-nickel,light-metal-ore,sulfide-ore,rare-earth-ore,uranium-ore,platinum-ore,' +
+        'phosphate,salts',
     );
     expect(first).toBe(
-      'hand-1,Test,K,0.8,0.4,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,0,1',
+      'hand-1,Test,K,0.8,0.4,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,' +
+        '2,1,3,0,1,' +
+        'bulk,none,none,lean,none,none,bulk,rich,none,rich,none,none,lean,rich,bulk',
     );
-    expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0$/);
+    expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,bulk,.*,bulk$/);
   });
 });
