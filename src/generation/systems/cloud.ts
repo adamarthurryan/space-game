@@ -4,11 +4,59 @@
  * The type is drawn first by the mix of decision 625, then a mass within its range. Luminosity,
  * radius and temperature follow from the mass by power laws (S13-11); the age is drawn within
  * the star's life (S13-12); the metal content and the early radioactive heat are one number
- * each (S13-13).
+ * each (S13-13). The element ratios (phosphorus, sulfur, C/O, uranium) come from a stream of their
+ * own, so adding them changed none of the star's draws (S16-3).
  */
 
 import { next, normal, range, type Rng } from '../../foundation/math/rng';
-import { STAR_ID, type StarFacts, type StarType, type WorkingSystem } from './types';
+import { purposeRng } from './seed';
+import {
+  STAR_ID,
+  type ElementMix,
+  type StarFacts,
+  type StarType,
+  type WorkingSystem,
+} from './types';
+
+/** The element ratios, in drawing order. */
+export const ELEMENT_KEYS: readonly (keyof ElementMix)[] = [
+  'phosphorus',
+  'sulfur',
+  'carbonToOxygen',
+  'uranium',
+];
+
+/** σ of each ratio's log-normal scatter round the metallicity's influence (S16-3). */
+export const ELEMENT_SPREAD: Readonly<ElementMix> = {
+  phosphorus: 0.3,
+  sulfur: 0.3,
+  carbonToOxygen: 0.15,
+  uranium: 0.4,
+};
+
+/** k in ratio = metallicity^k × exp(normal(0, σ)) (S16-3). */
+export const ELEMENT_METAL_POWER: Readonly<ElementMix> = {
+  phosphorus: 1,
+  sulfur: 1,
+  carbonToOxygen: 0.5,
+  uranium: 1,
+};
+
+/** Each ratio is kept within [min, max]; C/O narrowly, so no system turns to carbon worlds. */
+export const ELEMENT_LIMITS: Readonly<Record<keyof ElementMix, readonly [number, number]>> = {
+  phosphorus: [0.3, 3],
+  sulfur: [0.3, 3],
+  carbonToOxygen: [0.6, 1.6],
+  uranium: [0.3, 3],
+};
+
+/** The Sun's mix, for hand-made stars. */
+export const SOLAR_ELEMENTS: Readonly<ElementMix> = {
+  phosphorus: 1,
+  sulfur: 1,
+  carbonToOxygen: 1,
+  uranium: 1,
+};
 
 /** The mix of star types (decision 625), in drawing order. */
 export const STAR_TYPE_MIX: readonly (readonly [StarType, number])[] = [
@@ -74,6 +122,7 @@ export function starFor(
   age: number,
   metallicity: number,
   earlyHeat: number,
+  elements: ElementMix = SOLAR_ELEMENTS,
 ): StarFacts {
   const luminosity = luminosityOf(mass);
   const radius = radiusOf(mass);
@@ -87,6 +136,7 @@ export function starFor(
     lifetime: lifetimeOf(mass, luminosity),
     metallicity,
     earlyHeat,
+    elements: { ...elements },
   };
 }
 
@@ -101,6 +151,18 @@ const EARLY_HEAT_RANGE = [0.3, 3] as const;
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
+/** The system's element ratios for a metallicity, from the stream `rng` (S16-3). */
+export function drawElements(metallicity: number, rng: Rng): ElementMix {
+  const out = { ...SOLAR_ELEMENTS };
+  for (const key of ELEMENT_KEYS) {
+    const [lo, hi] = ELEMENT_LIMITS[key];
+    const ratio =
+      metallicity ** ELEMENT_METAL_POWER[key] * Math.exp(normal(rng, 0, ELEMENT_SPREAD[key]));
+    out[key] = clamp(ratio, lo, hi);
+  }
+  return out;
+}
+
 /** Stage 1. Returns a new working system with `star` set and the star's first history entry. */
 export function cloudStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const type = starTypeFor(next(rng));
@@ -111,7 +173,9 @@ export function cloudStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const feH = clamp(normal(rng, 0, FE_H_SD), -FE_H_LIMIT, FE_H_LIMIT);
   const [hMin, hMax] = EARLY_HEAT_RANGE;
   const earlyHeat = Math.exp(range(rng, Math.log(hMin), Math.log(hMax)));
-  const star = starFor(type, mass, age, 10 ** feH, earlyHeat);
+  const metallicity = 10 ** feH;
+  const elements = drawElements(metallicity, purposeRng(rng, STAR_ID, 'elements'));
+  const star = starFor(type, mass, age, metallicity, earlyHeat, elements);
   return {
     ...ws,
     star,

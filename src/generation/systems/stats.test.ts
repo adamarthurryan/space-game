@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
 import type { WorldFacts } from '../../model/system/body';
+import { SOLAR_ELEMENTS } from './cloud';
 import { generateSystem } from './generate';
 import {
   aggregateRows,
@@ -93,6 +94,7 @@ const summary: SystemSummary = {
     lifetime: 2e10,
     metallicity: 1.3,
     earlyHeat: 0.9,
+    elements: SOLAR_ELEMENTS,
   },
   disk: {
     mass: 0.02,

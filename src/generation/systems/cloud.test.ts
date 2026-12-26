@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../foundation/math/rng';
 import {
   cloudStage,
+  drawElements,
+  ELEMENT_KEYS,
+  ELEMENT_LIMITS,
+  ELEMENT_METAL_POWER,
+  ELEMENT_SPREAD,
   lifetimeOf,
   luminosityOf,
   MIN_STAR_TEMPERATURE,
@@ -12,7 +17,7 @@ import {
   starTypeFor,
 } from './cloud';
 import { emptyWorkingSystem } from './generate';
-import { stageRng } from './seed';
+import { purposeRng, stageRng } from './seed';
 import { STAR_ID, type StarType } from './types';
 
 describe('the star from its mass (S13-11)', () => {
@@ -87,5 +92,57 @@ describe('stage 1, the cloud', () => {
     const out = cloudStage(input, createRng('x'));
     expect(input).toEqual(copy);
     expect(out.history[STAR_ID]![0]).toMatchObject({ stage: 'cloud', event: 'collapsed' });
+  });
+});
+
+describe('the element mix (S16-3)', () => {
+  const n = 1000;
+  const stars = Array.from(
+    { length: n },
+    (_, k) => cloudStage(emptyWorkingSystem(`e${k}`), stageRng(`e${k}`, 'cloud')).star!,
+  );
+
+  it('keeps every ratio within its limits', () => {
+    for (const star of stars) {
+      for (const key of ELEMENT_KEYS) {
+        const [lo, hi] = ELEMENT_LIMITS[key];
+        expect(star.elements[key], key).toBeGreaterThanOrEqual(lo);
+        expect(star.elements[key], key).toBeLessThanOrEqual(hi);
+      }
+    }
+  });
+
+  it('spreads each ratio round metallicity^k by about σ', () => {
+    for (const key of ELEMENT_KEYS) {
+      const logs = stars.map(
+        (s) => Math.log(s.elements[key]) - ELEMENT_METAL_POWER[key] * Math.log(s.metallicity),
+      );
+      const mean = logs.reduce((a, b) => a + b, 0) / n;
+      const sd = Math.sqrt(logs.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
+      expect(Math.abs(mean), key).toBeLessThan(0.05);
+      // The clamp trims the tails a little, most for uranium.
+      expect(sd / ELEMENT_SPREAD[key], key).toBeGreaterThan(0.85);
+      expect(sd / ELEMENT_SPREAD[key], key).toBeLessThan(1.1);
+    }
+  });
+
+  it('follows the metallicity', () => {
+    const rich = stars.filter((s) => s.metallicity > 1.5);
+    const poor = stars.filter((s) => s.metallicity < 0.67);
+    const meanP = (xs: typeof stars) =>
+      xs.reduce((a, s) => a + s.elements.phosphorus, 0) / xs.length;
+    expect(meanP(rich)).toBeGreaterThan(meanP(poor));
+  });
+
+  it("comes from its own stream, so the star's other draws are unchanged", () => {
+    const ws = cloudStage(emptyWorkingSystem('own'), stageRng('own', 'cloud'));
+    const star = ws.star!;
+    const again = drawElements(
+      star.metallicity,
+      purposeRng(stageRng('own', 'cloud'), STAR_ID, 'elements'),
+    );
+    expect(star.elements).toEqual(again);
+    const plain = starFor(star.type, star.mass, star.age, star.metallicity, star.earlyHeat);
+    expect({ ...star, elements: plain.elements }).toEqual(plain);
   });
 });

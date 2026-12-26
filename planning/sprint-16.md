@@ -425,3 +425,10 @@ With the browser and the report built, we look through many systems together and
 - **Sizes are guesses.** Tonnes within reach mean little until extraction (milestone 3); the risk is only that numbers shown in the developer view mislead. They are marked as estimates.
 - **The browser's width.** A 15-cell column must fit beside the detail pane at 1 400 px (S14-37's check). If it doesn't, the column shrinks to the five concentrated materials, with the rest in the detail.
 - **The past from the log** depends on stage 6 logging what deposits need. Where a fact isn't logged (e.g. the most life reached, if it ended), `pastOf` reads it from the entries' `changes`; if a fact can't be read at all, stage 6 gains a log entry, which changes no value and so keeps generator 8 equality apart from the history.
+
+## As built
+
+### Step notes
+
+- **Step 1 (interface).** As planned. Bulk-only materials have a bulk band of 0.01 to 1 (1e-4 to 1 for the gases and carbon dioxide); phosphate in brine keeps its band on the rule, not in `DEPOSIT_BANDS`; giants carry an empty list, so every planet has the same shape; validation also checks the setting is known and the rule isn't empty.
+- **Step 2 (element mix and chemistry).** As planned; generator 8's systems are unchanged but for `summary.star.elements` (1 000 seeds hashed before and after). Over 1 000 seeds (5th / median / 95th percentile): phosphorus 0.39 / 1.01 / 2.58, sulfur 0.41 / 1.00 / 2.45, C/O 0.64 / 1.00 / 1.55, uranium 0.35 / 1.01 / 2.86 (4 to 7% clamped). Values the plan left open: `CARBON_DIOXIDE_SHARE` 0.15 and `METHANE_SHARE` 0.1 of the ice beyond their lines, `NITROGEN_SHARE` 0.1, `CO_SHIFT` 2 (applied as (C/O)²), loosely from comet ices. The ice split uses the body's own C/O after its scatter; a body's ratios aren't clamped after the scatter. `starFor` takes the mix as an optional last argument (solar by default).

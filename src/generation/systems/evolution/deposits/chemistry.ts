@@ -1,0 +1,86 @@
+/**
+ * A body's chemistry (S16-4, S16-5): the system's element ratios times the body's own scatter,
+ * and the make-up of its ices by where it formed against the ice lines. Pure; the scatter is
+ * drawn by the caller from the body's own stream. Read by the deposit rules only: the five
+ * ingredients, and so every mass, radius and world, are unchanged.
+ */
+
+import { normal, type Rng } from '../../../../foundation/math/rng';
+import { ELEMENT_KEYS } from '../../cloud';
+import type { Chemistry, ElementMix, IceLines } from '../../types';
+
+/** σ of a body's own log-normal scatter round the system's ratios (S16-4). Phosphorus is wider:
+ *  Mars holds about ten times Earth's. */
+export const BODY_SCATTER: Readonly<ElementMix> = {
+  phosphorus: 0.5,
+  sulfur: 0.25,
+  carbonToOxygen: 0.25,
+  uranium: 0.25,
+};
+
+/** The share of the next ice line out that a body still gets, for mixing (S16-5). */
+export const ICE_MIXING = 0.1;
+/** Carbon dioxide's share of the ice beyond its line, at the Sun's C/O. */
+export const CARBON_DIOXIDE_SHARE = 0.15;
+/** Ammonia's share of the ice beyond its line: about 1% (deposit rules, from comets 67P and Halley). */
+export const AMMONIA_SHARE = 0.01;
+/** Methane's share of the ice beyond the methane line, at the Sun's C/O. */
+export const METHANE_SHARE = 0.1;
+/** Nitrogen as a share of the ammonia's and methane's: scarce far out (deposit rules). */
+export const NITROGEN_SHARE = 0.1;
+/** Carbon ices (methane, carbon dioxide) scale as (C/O)^CO_SHIFT, taken from the water. */
+export const CO_SHIFT = 2;
+
+export type IceShares = Chemistry['ices'];
+
+/** A body's scatter: one normal per element, in log terms (S16-4). Draws four numbers. */
+export function drawScatter(rng: Rng): ElementMix {
+  const out = { phosphorus: 0, sulfur: 0, carbonToOxygen: 0, uranium: 0 };
+  for (const key of ELEMENT_KEYS) out[key] = normal(rng, 0, BODY_SCATTER[key]);
+  return out;
+}
+
+/** How much of an ice a body formed at `formedAt` has: 1 beyond the line, `ICE_MIXING` if the
+ *  line is the next one out, else 0. */
+function presence(line: number, formedAt: number, nextLine: number): number {
+  if (line <= formedAt) return 1;
+  return line === nextLine ? ICE_MIXING : 0;
+}
+
+/**
+ * Shares of the `ices` ingredient by formation distance (S16-5), adding up to 1. Water is the
+ * rest. `carbonToOxygen` is the body's ratio against the Sun's.
+ */
+export function iceMix(iceLines: IceLines, formedAt: number, carbonToOxygen: number): IceShares {
+  const lines = [iceLines.water, iceLines.ammonia, iceLines.carbonDioxide, iceLines.methane];
+  const nextLine = Math.min(...lines.filter((l) => l > formedAt));
+  const shift = carbonToOxygen ** CO_SHIFT;
+  const carbonDioxide =
+    CARBON_DIOXIDE_SHARE * shift * presence(iceLines.carbonDioxide, formedAt, nextLine);
+  const ammonia = AMMONIA_SHARE * presence(iceLines.ammonia, formedAt, nextLine);
+  const methane = METHANE_SHARE * shift * presence(iceLines.methane, formedAt, nextLine);
+  const nitrogen = NITROGEN_SHARE * (ammonia + methane);
+  const others = carbonDioxide + ammonia + methane + nitrogen;
+  // With every constant at its value and C/O within its limits the others stay well under 1;
+  // scale them down if a body's scatter ever pushes them past it.
+  const scale = others > 1 ? 1 / others : 1;
+  return {
+    water: 1 - others * scale,
+    carbonDioxide: carbonDioxide * scale,
+    ammonia: ammonia * scale,
+    methane: methane * scale,
+    nitrogen: nitrogen * scale,
+  };
+}
+
+/** A body's chemistry from the system's mix, the ice lines, where it formed and its scatter (S16-4). */
+export function chemistryOf(
+  elements: ElementMix,
+  iceLines: IceLines,
+  formedAt: number,
+  scatter: ElementMix,
+): Chemistry {
+  const own = { ...elements };
+  for (const key of ELEMENT_KEYS) own[key] = elements[key] * Math.exp(scatter[key]);
+  return { elements: own, ices: iceMix(iceLines, formedAt, own.carbonToOxygen) };
+}

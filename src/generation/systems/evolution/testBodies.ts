@@ -4,6 +4,7 @@
  */
 
 import { createRng } from '../../../foundation/math/rng';
+import { SOLAR_ELEMENTS } from '../cloud';
 import type { DiskFacts, Impact, StarFacts } from '../types';
 import { evolveBody, stepContexts } from './evolve';
 import type { Process } from './processes';
@@ -21,6 +22,7 @@ export const SUN: StarFacts = {
   lifetime: 1e10,
   metallicity: 1,
   earlyHeat: 1,
+  elements: SOLAR_ELEMENTS,
 };
 export const DISK: DiskFacts = {
   mass: 0.01,

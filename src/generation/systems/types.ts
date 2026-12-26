@@ -104,6 +104,8 @@ export interface StarFacts {
   metallicity: number;
   /** Early radioactive heat (aluminium-26), relative to the Sun's (S13-13). First used in sprint 15. */
   earlyHeat: number;
+  /** System-wide element ratios against the Sun's, drawn in stage 1 (S16-3). */
+  elements: ElementMix;
 }
 
 /** Distances in AU at which the disk's temperature falls to each ice's line (S13-15). */
