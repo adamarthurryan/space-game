@@ -83,15 +83,17 @@ export const START_PITCH = HALF_PI;
 
 /**
  * A controller about the ecliptic pole, at `framing` from the focus, at `pitch` above the
- * ecliptic (by default 30°, an oblique look).
+ * ecliptic (by default 30°, an oblique look). `maxDist` is the system's (`maxDistance`), and holds
+ * for the controller's life: a new system gets a new one.
  */
 export function createController(
   focus: FocusRef,
   framing: number,
   minDist: number,
   pitch = Math.PI / 6,
+  maxDist = MAX_DISTANCE,
 ): CameraController {
-  const limits = { minLogDistance: Math.log10(minDist), maxLogDistance: Math.log10(MAX_DISTANCE) };
+  const limits = { minLogDistance: Math.log10(minDist), maxLogDistance: Math.log10(maxDist) };
   const logDistance = clamp(Math.log10(framing), limits.minLogDistance, limits.maxLogDistance);
   const yaw = -HALF_PI;
   return {

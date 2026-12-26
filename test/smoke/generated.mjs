@@ -9,17 +9,22 @@
 // atmosphere shell coloured by its main gas (S15-35), its deposits with the developer setting on
 // (S16-31), the whole system zoomed out, and a porkchop
 // transfer planned from the stand-in's planet to the next one out. Flying the transfer
-// is in gameplay/game/generated.done.test.ts. Screenshots generated-1-start.png to
-// generated-4-transfer.png.
+// is in gameplay/game/generated.done.test.ts. Then sprint 16b's play (planning/sprint-16b.md, step
+// 6): the same system's companion star framed, zoomed out from and targeted, and seed 24's red
+// giant up close with a transfer planned round it, each run at ×10⁷. Screenshots
+// generated-1-start.png to generated-8-giant-transfer.png.
 
 import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url } from './lib.mjs';
 
 /**
  * A red dwarf, 0.33 M☉; the stand-in orbits gen-p1 at 0.09 AU, gen-p2 is at 0.14 AU. gen-p2's
- * surface is icy and airless; gen-p4 is icy under thin nitrogen.
+ * surface is icy and airless; gen-p4 is icy under thin nitrogen. Since generator 10 it has a
+ * companion star, Amiar B, an M dwarf at 150 AU.
  */
 const SEED = '42';
+/** A red giant of 0.13 AU, once an F star, with no companion; the stand-in orbits gen-p4. */
+const GIANT_SEED = '24';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -256,12 +261,207 @@ async function run(page, check) {
 
   // 5. The stand-in plans a transfer to the next planet out: the porkchop's cheapest cell meets
   // it, and Apply adds the departure and the capture.
+  const t5 = await planTransfer(page, 'gen-p2');
+  check(
+    t5.ok,
+    `5. the porkchop's cheapest cell (${t5.min?.toFixed(2)} km/s) leaves gen-p1 and meets gen-p2 (${t5.nodes})`,
+  );
+  check(
+    t5.plan === 2,
+    `5. Apply adds the departure and the capture to the stand-in's plan (${t5.plan})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-4-transfer.png') });
+
+  await binary(page, check);
+  await redGiant(page, check);
+}
+
+/**
+ * 6. Sprint 16b's companion star (S16b-24, S16b-48), in the same system: seed 42's star is one of a
+ * wide binary. Its row in the tree, its framing with the main star in view, the farthest zoom with
+ * its whole orbit on screen, its sphere of influence, a tool aimed at it, and a year or so at ×10⁷.
+ */
+async function binary(page, check) {
+  const row = page.getByRole('treeitem', { name: /^Amiar B/ });
+  // Off screen from the ship's close view, so focusing it moves to its framing.
+  await store(page, (g) => g.view.getState().focusOn({ kind: 'ship', id: 'ship-1' }));
+  await cameraStill(page);
+  await page.getByRole('tab', { name: 'System' }).click();
+  const rows = await row.count();
+  await row.dblclick();
+  await cameraStill(page);
+  const c = await page.locator('main canvas').boundingBox();
+  const inView = (p) => p.x > 0 && p.x < c.width && p.y > 0 && p.y < c.height;
+  const orbit = await store(page, (g) => {
+    const b = g.world.getState().world.system.bodies['gen-companion'];
+    return { ...b.orbit, soi: b.soiRadius };
+  });
+  let cam = await probe(page, 'camera');
+  let main = await probe(page, 'body', 'gen-star');
+  let labels = (await probe(page, 'labels')).map((l) => l.id);
+  check(
+    rows === 1 &&
+      cam.focusId === 'gen-companion' &&
+      Math.abs(cam.distance / (3 * orbit.a * (1 + orbit.e)) - 1) < 1e-3 &&
+      inView(main) &&
+      labels.includes('gen-companion') &&
+      labels.includes('gen-star'),
+    `6. the companion star, focused from the tree, is framed with the main star in view (${(cam.distance / 1.496e8).toFixed(0)} AU out; labels ${labels.slice(0, 3).join(', ')})`,
+  );
+  await store(page, (g) => g.view.getState().setLayer('soiSpheres', true));
+  await sleep(500);
+  await page.screenshot({ path: resolve(outDir, 'generated-5-companion.png') });
+  await store(page, (g) => g.view.getState().setLayer('soiSpheres', false));
+
+  // All the way out: the companion's whole orbit fits, from the main star.
+  await store(page, (g) => g.view.getState().focusOn({ kind: 'body', id: 'gen-star' }));
+  await zoomOut(page);
+  cam = await probe(page, 'camera');
+  main = await probe(page, 'body', 'gen-star');
+  const comp = await probe(page, 'body', 'gen-companion');
+  labels = (await probe(page, 'labels')).map((l) => l.id);
+  const halfHeight = cam.distance * Math.tan((25 * Math.PI) / 180);
+  check(
+    Math.abs(cam.distance / (5.2 * orbit.a) - 1) < 1e-3 &&
+      halfHeight > orbit.a * (1 + orbit.e) &&
+      inView(main) &&
+      inView(comp) &&
+      comp.marker &&
+      !comp.merged &&
+      labels.includes('gen-companion'),
+    `6. zoomed all the way out (${(cam.distance / 1.496e8).toFixed(0)} AU), the companion's whole orbit fits, both stars marked`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-6-binary.png') });
+
+  // The companion as a target: the porkchop runs and opens with values in it.
   await store(page, (g) => {
     const w = g.world.getState();
-    w.setTarget('ship-1', { kind: 'body', id: 'gen-p2' });
-    g.view.getState().focusOn({ kind: 'ship', id: 'ship-1' });
+    for (const n of [...w.world.ships['ship-1'].plan]) w.deleteNode('ship-1', n.id);
+    w.setTarget('ship-1', { kind: 'body', id: 'gen-companion' });
     g.view.getState().setInspectorTab('active');
   });
+  const tool = await openTool(page, 'Porkchop planner');
+  await until(async () => (await probe(page, 'porkchop'))?.progress === 1, 30_000);
+  const pc = await probe(page, 'porkchop');
+  check(
+    pc?.case === 'ejection' && pc.min?.dv > 0,
+    `6. the companion can be a target: its porkchop's cheapest cell is ${pc?.min?.dv.toFixed(0)} km/s`,
+  );
+  await tool.press('Escape');
+  await store(page, (g) => g.world.getState().setTarget('ship-1', null));
+  await fastWarp(page, check, '6');
+}
+
+/**
+ * 7. A red giant (S16b-25's size and tint, as far as step 6 goes): seed 24's star, 0.13 AU in
+ * radius. The stand-in starts clear of it, the star fills the view up close, and the stand-in plans
+ * a transfer to the next planet out.
+ */
+async function redGiant(page, check) {
+  await probe(page, 'generated', GIANT_SEED);
+  await until(
+    () => store(page, (g, s) => g.world.getState().scenario.params.seed === s, GIANT_SEED),
+    15_000,
+  );
+  await sleep(1000);
+  await cameraStill(page);
+  const s = await store(page, (g) => {
+    const { system, ships } = g.world.getState().world;
+    const star = system.bodies['gen-star'];
+    const home = system.bodies[ships['ship-1'].orbit.parentId];
+    const planets = star.childIds
+      .map((id) => system.bodies[id])
+      .filter((b) => b.class === 'planet')
+      .sort((a, b) => a.orbit.a - b.orbit.a);
+    return {
+      phase: star.star.phase,
+      radius: star.radius,
+      home: home.id,
+      periapsis: home.orbit.a * (1 - home.orbit.e),
+      next: planets[planets.indexOf(home) + 1]?.id,
+    };
+  });
+  check(
+    s.phase === 'red-giant' && s.radius > 1.5e7 && s.periapsis > 2 * s.radius,
+    `7. seed ${GIANT_SEED}'s star is a ${s.phase} of ${(s.radius / 1.496e8).toFixed(2)} AU, and the stand-in's planet ${s.home} keeps ${(s.periapsis / s.radius).toFixed(1)} of its radii away`,
+  );
+  await zoomTo(page, 'gen-star', 150);
+  const star = await probe(page, 'bodySphere', 'gen-star');
+  const [r, g, b] = rgb(star?.color ?? '#000000');
+  check(
+    star?.textured && r === 255 && b < g && g < 220,
+    `7. up close it is drawn at its size, tinted ${star?.color}`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-7-giant.png') });
+  // With no companion, the farthest zoom is as it was.
+  await zoomOut(page);
+  const cam = await probe(page, 'camera');
+  check(
+    Math.abs(cam.distance / 5e10 - 1) < 1e-3,
+    `7. with no companion, the farthest zoom is ${cam.distance.toExponential(1)} km`,
+  );
+  const t = await planTransfer(page, s.next);
+  check(
+    t.ok && t.plan === 2,
+    `7. the stand-in plans a transfer from ${s.home} to ${s.next} (${t.min?.toFixed(2)} km/s; ${t.nodes})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-8-giant-transfer.png') });
+  await store(page, (g) => {
+    const w = g.world.getState();
+    for (const n of [...w.world.ships['ship-1'].plan]) w.deleteNode('ship-1', n.id);
+  });
+  await fastWarp(page, check, '7');
+}
+
+/** Waits until the camera has stopped moving and zooming. */
+async function cameraStill(page) {
+  await until(async () => {
+    const c = await probe(page, 'camera');
+    return !c.animating && Math.abs(Math.log10(c.distance / c.targetDistance)) < 1e-5;
+  }, 10_000);
+  await sleep(200);
+}
+
+/** Turns the wheel to the farthest zoom. */
+async function zoomOut(page) {
+  await cameraStill(page);
+  const c = await page.locator('main canvas').boundingBox();
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 100);
+  await cameraStill(page);
+}
+
+/** Runs at ×10⁷ for a while: the time moves on by months, and the ship still flies. */
+async function fastWarp(page, check, step) {
+  const t0 = await probe(page, 'simTime');
+  await freeze(page, false);
+  await store(page, (g) => g.world.getState().setWarpIndex(7));
+  await until(async () => (await probe(page, 'simTime')) > t0 + 1.5e7, 20_000);
+  await freeze(page, true);
+  await store(page, (g) => g.world.getState().setWarpIndex(0));
+  const days = ((await probe(page, 'simTime')) - t0) / 86_400;
+  const status = (await probe(page, 'trajectory', 'ship-1')).status;
+  check(
+    days > 170 && status === 'coasting',
+    `${step}. ×10⁷ runs (${days.toFixed(0)} days), the stand-in still ${status}`,
+  );
+}
+
+/**
+ * Targets a planet, opens the porkchop planner, picks its cheapest cell and applies it. `ok`: the
+ * draft leaves with an ejection, meets the target and is a departure and a capture.
+ */
+async function planTransfer(page, targetId) {
+  await store(
+    page,
+    (g, id) => {
+      const w = g.world.getState();
+      w.setTarget('ship-1', { kind: 'body', id });
+      g.view.getState().focusOn({ kind: 'ship', id: 'ship-1' });
+      g.view.getState().setInspectorTab('active');
+    },
+    targetId,
+  );
   await openTool(page, 'Porkchop planner');
   await until(async () => (await probe(page, 'porkchop'))?.progress === 1, 30_000);
   const pc = await probe(page, 'porkchop');
@@ -271,22 +471,22 @@ async function run(page, check) {
     return d?.nodes.length ? d : null;
   }, 15_000);
   const meets = draft?.segments.some(
-    (s) => s.endEvent === 'soi-enter' && s.endTargetId === 'gen-p2',
-  );
-  check(
-    pc?.case === 'ejection' &&
-      draft?.nodes.map((n) => n.label).join() === 'Departure,Capture' &&
-      meets,
-    `5. the porkchop's cheapest cell (${pc?.min?.dv.toFixed(2)} km/s) leaves gen-p1 and meets gen-p2 (${draft?.nodes.map((n) => `${n.label} ${n.dv.toFixed(2)}`).join(', ')})`,
+    (s) => s.endEvent === 'soi-enter' && s.endTargetId === targetId,
   );
   await page
     .getByRole('region', { name: 'Porkchop planner tool' })
     .getByRole('button', { name: 'Apply' })
     .click();
   await sleep(300);
-  const plan = await store(page, (g) => g.world.getState().world.ships['ship-1'].plan.length);
-  check(plan === 2, `5. Apply adds the departure and the capture to the stand-in's plan (${plan})`);
-  await page.screenshot({ path: resolve(outDir, 'generated-4-transfer.png') });
+  return {
+    ok:
+      pc?.case === 'ejection' &&
+      draft?.nodes.map((n) => n.label).join() === 'Departure,Capture' &&
+      !!meets,
+    min: pc?.min?.dv,
+    nodes: draft?.nodes.map((n) => `${n.label} ${n.dv.toFixed(2)}`).join(', '),
+    plan: await store(page, (g) => g.world.getState().world.ships['ship-1'].plan.length),
+  };
 }
 
 smoke('Generated', run);

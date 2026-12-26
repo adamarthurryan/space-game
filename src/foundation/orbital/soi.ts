@@ -10,6 +10,7 @@ import {
   conicKind,
   elementsFromState,
   type ConicElements,
+  type MeanElements,
   type StateVector,
 } from './elements';
 import { meanFromTrue } from './kepler';
@@ -73,6 +74,16 @@ function anomalyFromPeriapsis(s: StateVector, el: ConicElements): number {
   const cosNu = Math.max(-1, Math.min(1, (el.p / r - 1) / el.e));
   const nu = Math.acos(cosNu);
   return dot(s.r, s.v) >= 0 ? nu : -nu;
+}
+
+/**
+ * The fastest a body on rails moves about its parent, at periapsis: |n|·a·√((1+e)/(1−e)), km/s.
+ * From its mean motion, not the parent's μ alone: a companion star as heavy as the main one moves
+ * √2 faster than that gives (S16b-47 in planning/sprint-16b.md). Its slow rates are left out.
+ */
+export function peakOrbitSpeed(orbit: Pick<MeanElements, 'a' | 'e' | 'meanMotion'>): number {
+  const { a, e, meanMotion } = orbit;
+  return Math.abs(meanMotion) * a * Math.sqrt((1 + e) / (1 - e));
 }
 
 /**

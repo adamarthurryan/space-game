@@ -199,7 +199,9 @@ function moonOrbitRadius(sys: BodySystem, moonId: BodyId): number | null {
  * the same choice among all planets with room. If no planet has room, a low orbit of the most
  * massive major moon with room; if none, a circular orbit round the star near the planet the same
  * choice makes among all planets, just clear of `STAND_IN_STAR_CLEARANCE` of its SOI over its whole
- * orbit (outside it if that is clear of the other planets too, else the nearest clear radius).
+ * orbit (outside it if that is clear of the other planets too, else the nearest clear radius). A
+ * companion star is never a home. Round a red giant, "round the star" is `STAND_IN_STAR_RADII` of
+ * its radius today.
  */
 export function standInHome(sys: BodySystem, summary: SystemSummary): StandInHome {
   if (summary.planets.length === 0) throw new Error('standInHome: the system has no planets');
@@ -235,6 +237,14 @@ export function standInHome(sys: BodySystem, summary: SystemSummary): StandInHom
     const reachKm = STAND_IN_STAR_CLEARANCE * soiRadiusOf(getBody(sys, p.id));
     return [a * (1 - e) - reachKm, a * (1 + e) + reachKm];
   });
+  // A companion star is no home, and its own sphere of influence is out of bounds (S16b-49 in
+  // planning/sprint-16b.md); it is too wide for a margin of several.
+  for (const id of star.childIds) {
+    const b = getBody(sys, id);
+    if (b.class !== 'star' || !b.orbit) continue;
+    const { a, e } = b.orbit;
+    bands.push([a * (1 - e) - soiRadiusOf(b), a * (1 + e) + soiRadiusOf(b)]);
+  }
   const at = getBody(sys, near.id).orbit!.a;
   const radius = nearestClear(at, STAND_IN_STAR_RADII * star.radius, Infinity, bands);
   if (radius === null) throw new Error('standInHome: no clear orbit round the star');

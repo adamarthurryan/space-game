@@ -3,12 +3,18 @@ import { SMOKE_TLI } from '../../../generation/scenarios/lunarMission';
 import { presetOrbit } from '../../../generation/scenarios/sandboxShips';
 import { createSandboxWorld } from '../../../generation/scenarios/scenario';
 import { addNode, spawnShip } from '../../../gameplay/game/actions';
+import { AU_KM } from '../../../foundation/math/units';
+import { COMPANION_A, MAX_COMPANION_E } from '../../../generation/systems/companion';
+import { MASS_LOSS_MAX_SHARE } from '../../../generation/systems/lateStar';
 import { getBody } from '../../../model/system/body';
+import { binarySystem } from '../../../model/system/testSystem';
 import { burnSegment } from '../../../model/sim/trajectory';
 import {
+  FAR,
   framingDistance,
   framingDistanceOf,
   MAX_DISTANCE,
+  maxDistance,
   minDistance,
   minDistanceOf,
   pathFramingDistance,
@@ -21,6 +27,8 @@ const apo = (id: string) => {
 };
 /** Whether a radius r around the focus fits a 50° field of view from distance d. */
 const fits = (r: number, d: number) => Math.atan(r / d) < (25 * Math.PI) / 180;
+/** Whether the whole sphere of radius r does, so a point at r from the focus in any direction. */
+const fitsAnyTilt = (r: number, d: number) => Math.asin(r / d) < (25 * Math.PI) / 180;
 
 describe('framing', () => {
   it("Jupiter's framing shows Callisto's orbit", () => {
@@ -68,6 +76,54 @@ describe('framing', () => {
   it("the Sun gives 2 × Neptune's apoapsis", () => {
     expect(framingDistance(sys, 'sun')).toBeCloseTo(2 * apo('neptune'), 0);
     expect(framingDistance(sys, 'sun')).toBeLessThan(MAX_DISTANCE);
+  });
+
+  it('the star’s framing ignores a companion star, with planets or without (S16b-24)', () => {
+    const binary = binarySystem();
+    const planet = getBody(binary, 'planet').orbit!;
+    expect(framingDistance(binary, 'star')).toBeCloseTo(2 * planet.a * (1 + planet.e), 0);
+    const star = getBody(binary, 'star');
+    const bare = {
+      ...binary,
+      bodies: { ...binary.bodies, star: { ...star, childIds: ['companion'] } },
+    };
+    expect(framingDistance(bare, 'star')).toBe(8 * star.radius);
+  });
+
+  it('a companion’s framing shows the main star wherever it is on its orbit (S16b-24)', () => {
+    const binary = binarySystem();
+    const o = getBody(binary, 'companion').orbit!;
+    const d = framingDistance(binary, 'companion');
+    expect(d).toBe(3 * o.a * (1 + o.e));
+    expect(fitsAnyTilt(o.a * (1 + o.e), d)).toBe(true);
+  });
+
+  it('the camera goes out far enough for the companion’s whole orbit, from either star (S16b-48)', () => {
+    // With no companion, as before.
+    expect(maxDistance(sys)).toBe(MAX_DISTANCE);
+    const binary = binarySystem();
+    const c = getBody(binary, 'companion');
+    const withOrbit = (a: number, e: number) => ({
+      ...binary,
+      bodies: { ...binary.bodies, companion: { ...c, orbit: { ...c.orbit!, a, e } } },
+    });
+    // The widest a generated one can be: stretched by the most mass a red giant can lose.
+    const widest = (COMPANION_A[1] * AU_KM) / (1 - MASS_LOSS_MAX_SHARE);
+    for (const a of [COMPANION_A[0] * AU_KM, widest]) {
+      for (const e of [0, MAX_COMPANION_E]) {
+        const s = withOrbit(a, e);
+        // From the companion at an apsis, the far end of its orbit is 2a away.
+        expect(fitsAnyTilt(2 * a, maxDistance(s))).toBe(true);
+        // Its framing isn't cut short, so the main star shows.
+        expect(framingDistance(s, 'companion')).toBe(3 * (a * (1 + e)));
+        expect(framingDistance(s, 'companion')).toBeLessThanOrEqual(maxDistance(s));
+      }
+    }
+    // The far clip plane is behind all of it, and float32 still places it to a small part of a pixel.
+    const far = maxDistance(withOrbit(widest, MAX_COMPANION_E));
+    expect(FAR).toBeGreaterThan(2 * (far + 2 * widest));
+    const pixel = (2 * far * Math.tan((25 * Math.PI) / 180)) / 2160;
+    expect(Math.abs(Math.fround(far) - far)).toBeLessThan(1e-3 * pixel);
   });
 
   it('the minimum distance is 1.05 × the radius', () => {

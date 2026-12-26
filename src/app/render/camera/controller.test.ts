@@ -79,6 +79,10 @@ describe('zoom', () => {
     expect(10 ** c.target.logDistance).toBeCloseTo(minDistance(sys, 'earth'), 6);
     zoomBy(c, 1000);
     expect(10 ** c.target.logDistance).toBeCloseTo(MAX_DISTANCE, -3);
+    // A system with a companion star passes its own farthest distance (S16b-48).
+    const wide = createController(body('earth'), 1e6, 1e4, undefined, 1e12);
+    zoomBy(wide, 1000);
+    expect(10 ** wide.target.logDistance).toBeCloseTo(1e12, -3);
   });
 
   it("21 notches out from Earth's minimum distance fit Neptune's orbit in 50°", () => {
