@@ -1,6 +1,7 @@
-// Writes the generator 9 fixture (step 1 of sprint 16b): hashes of 300 seeds' systems, from the
-// generator's own TypeScript, which Vite's module runner loads. Run once, before any generator
-// change: `node scripts/systems/fixture.mjs`. See src/generation/systems/fixtureKit.ts.
+// Writes the generator's baseline fixture (S16b-63): hashes of 300 seeds' whole systems, from the
+// generator's own TypeScript, which Vite's module runner loads: `node scripts/systems/fixture.mjs`.
+// Only for a change meant to alter systems, once its differences are known. See
+// src/generation/systems/fixtureKit.ts.
 
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

@@ -52,10 +52,19 @@ export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
   'surface-set': 'The lava surface cooled and set into rock',
 };
 
-/** A red giant's events (S16b-13, S16b-14 in planning/sprint-16b.md), logged by `evolve.ts`. */
+/**
+ * An evolved star's events (S16b-13, S16b-14, S16b-62 in planning/sprint-16b.md), logged by
+ * `evolve.ts`: what it swallowed, its own track, and what its swelling did to each planet and large
+ * moon. `historyText.ts` adds their numbers.
+ */
 export const LATE_TEXT: Readonly<Record<string, string>> = {
   swallowed: 'The swelling red giant drew it in and swallowed it',
   'swallowed-with-planet': 'Swallowed by the red giant with its planet',
+  'left-main-sequence':
+    'It ran out of hydrogen in its core and left the main sequence, swelling into a subgiant',
+  'giant-branch': 'It began to climb the giant branch as a red giant',
+  'star-swollen': 'It has swollen and brightened',
+  'star-swelling': "The swelling star's light on it grew",
 };
 
 /** Rings' events (S16b-21), logged by `rings.ts`. */

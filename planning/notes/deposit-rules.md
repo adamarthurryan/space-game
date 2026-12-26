@@ -2,7 +2,7 @@
 
 **Status:** the working basis for the generator. Platinum, uranium, the two grades and living worlds are decided (616 to 620). The other rules can change as the generator is built, and every ~ number is there to be tuned.
 
-**As built (sprint 16):** the rules are typed tables in `src/generation/systems/evolution/deposits/rules/` (`ices.ts`, `rock.ts`, `history.ts`), one row per row of the tables below, with the values chosen in [sprint-16.md](../sprint-16.md) ("The rules, as tables" and "As built"). They differ from this note in a few places: hot-water sulfides are lean only; layered platinum needs an evolved crust (plates ever, with volcanism) as well as a slowly frozen magma ocean; carbonaceous rock also forms on an icy small body that melted only partly; salts from dried seas also form on a still-wet world whose seas leave land; and metal asteroids are more common (decision 648).
+**As built (sprint 16):** the rules are typed tables in `src/generation/systems/evolution/deposits/rules/` (`ices.ts`, `rock.ts`, `history.ts`), one row per row of the tables below, with the values chosen in [sprint-16.md](../sprint-16.md) ("The rules, as tables" and "As built"). They differ from this note in a few places: hot-water sulfides are lean only; layered platinum needs an evolved crust (plates ever, with volcanism) as well as a slowly frozen magma ocean; carbonaceous rock also forms on an icy small body that melted only partly; salts from dried seas also form on a still-wet world whose seas leave land; and metal asteroids are more common (decision 648). Since sprint 16b, rocky planets' air is a source of nitrogen (S16b-60).
 
 Which histories should produce which deposits, for the system generator (stage 6 in [architecture.md](../../docs/architecture.md)). The materials are listed in [raw-materials.md](raw-materials.md).
 
@@ -85,9 +85,12 @@ Odds are for a body that meets the condition. **Lean** and **rich** are the two 
 | Ammonia | Formed beyond the ammonia line | Always, lean: ~ 1% of the ice | Found |
 | Ammonia | As above, with an ocean that has nearly frozen | ~ 40%: richer, in the last brine | Inferred |
 | Nitrogen | Large icy body with a thick atmosphere | ~ 50% | Found for Titan |
+| Nitrogen | Rocky, volcanic, keeps an atmosphere with at least ~ 0.1 bar of nitrogen | Always, as air (sprint 16b) | Found for Earth and Venus |
 | Nitrogen | Large, very cold body | ~ 60%: surface ice | Found for Triton and Pluto |
 
 **Ammonia and nitrogen.** Ammonia is about [0.67% of the water](https://arxiv.org/pdf/1911.13005) in comet 67P, by number of molecules, and about 1.5% in Halley. At those levels a tonne of nitrogen takes roughly 90 to 190 tonnes of ice. More may be held in ammonium salts, which that paper detects but whose total is uncertain. Titan's nitrogen [probably began as ammonia](https://www.nature.com/ngeo/journal/v4/n6/pdf/ngeo1147.pdf); Triton and Pluto may have received nitrogen directly.
+
+**Nitrogen in rocky planets' air** (added in sprint 16b). Earth holds 0.78 bar, and Venus 3.2 bar in 93, more in all than Earth. Volcanoes give it out with the carbon dioxide, about a hundredth as much, so where the air is mostly carbon dioxide it is a small share of a huge column. The rule goes by nitrogen's own pressure, not the air's, and is certain, as carbon dioxide's is: the air is a fact, while the 50% for icy bodies stands for whether one made air like Titan's. Mars, with 0.0002 bar, has none worth listing.
 
 So the best nitrogen is in thick atmospheres and on very cold large bodies. Elsewhere it is a slow by-product of propellant ice.
 
@@ -164,7 +167,7 @@ Run on our own system's history, the rules should give roughly this. These are e
 | Body | Should have | Should not have |
 | --- | --- | --- |
 | Moon | Light metals, lean rare earths with lean uranium, polar ice | Rich uranium, salts |
-| Earth | A living world with oxygen; rich phosphate, uranium, copper and rare earths; salts | Exposed iron-nickel |
+| Earth | A living world with oxygen; rich phosphate, uranium, copper and rare earths; salts; nitrogen | Exposed iron-nickel |
 | Mars | Salts, lean phosphate, under-soil ice, perhaps nickel sulfides | Copper-rich sulfides, light-metal crust |
 | Metallic asteroids | Iron-nickel, often platinum | Volatiles |
 | Carbonaceous asteroids | Carbonaceous rock, sometimes salts | Any rich metal ore |

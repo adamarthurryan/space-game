@@ -7,12 +7,23 @@ import type { BodyId } from '../../model/system/body';
 import type { HistoryEntry, WorkingSystem } from './types';
 
 /**
- * Years: when the body is in place, after the gas is gone and its last event before this stage.
- * This stage's own events don't count, so that one step's dates never move another's.
+ * Stage 4's slow drifts (S16b-61): they reshape an orbit over up to the star's whole age, dated
+ * when they had done most of their work, while the body has long been in place.
+ */
+const SLOW_DRIFTS: ReadonlySet<string> = new Set(['rounded', 'kozai']);
+
+/**
+ * Years: when the body is in place, after the gas is gone and the last event that put it there
+ * (not a slow drift). Stage 5's own events don't count, so that one step's dates never move
+ * another's.
  */
 export function settledTime(ws: WorkingSystem, body: { id: BodyId; formedTime: number }): number {
-  const last = ws.history[body.id]?.filter((h) => h.stage !== 'bombardment').at(-1)?.time ?? 0;
-  return Math.max(ws.disk?.lifetime ?? 0, body.formedTime, last);
+  let settled = Math.max(ws.disk?.lifetime ?? 0, body.formedTime);
+  for (const h of ws.history[body.id] ?? []) {
+    if (h.stage === 'bombardment' || SLOW_DRIFTS.has(h.event)) continue;
+    settled = Math.max(settled, h.time);
+  }
+  return settled;
 }
 
 /** `history` with this stage's `entries` added to a body's, this stage's kept oldest first. */

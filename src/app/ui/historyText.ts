@@ -163,6 +163,37 @@ function stageLine(
   }
 }
 
+/** L☉ and R☉ to three figures ("0.98", "42.1", "1520"). */
+const three = (x: number) => (x >= 100 ? x.toFixed(0) : x.toPrecision(3));
+
+/** An evolved star's lines with their numbers (S16b-62), or null for any other event. */
+function lateLine(entry: HistoryEntry): string | null {
+  const d = entry.data;
+  if (!d) return null;
+  const has = (key: string) => typeof d[key] === 'number';
+  switch (entry.event) {
+    case 'left-main-sequence':
+    case 'giant-branch':
+      return `${ruleText(entry.event)}, at ${three(num(d, 'luminosity'))} L☉ and ${three(num(d, 'radius'))} R☉`;
+    case 'star-swollen': {
+      const lost = has('massLost') ? `, and lost ${percent(num(d, 'massLost'))} of its mass` : '';
+      return `It has swollen from ${three(num(d, 'radiusFrom'))} to ${three(num(d, 'radiusTo'))} R☉, brightened from ${three(num(d, 'luminosityFrom'))} to ${three(num(d, 'luminosityTo'))} L☉${lost}`;
+    }
+    case 'star-swelling': {
+      const [from, to] = [num(d, 'temperatureFrom'), num(d, 'temperatureTo')];
+      const [was, is] = [formatTemperature(from), formatTemperature(to)];
+      const heat =
+        was === is ? '' : `, ${to > from ? 'and it warmed' : 'yet it cooled'} from ${was} to ${is}`;
+      const orbit = has('aFrom')
+        ? `; as the star lost mass, its orbit widened from ${au(num(d, 'aFrom'))} to ${au(num(d, 'aTo'))}`
+        : '';
+      return `The swelling star's light on it grew from ${three(num(d, 'lightFrom'))} to ${three(num(d, 'lightTo'))} times Earth's${heat}${orbit}`;
+    }
+    default:
+      return null;
+  }
+}
+
 /** An entry's line: stage 6's from its rule (`ruleText`), the others' from their data. */
 export function entryLine(entry: HistoryEntry, nameOf: NameOf): string {
   if (entry.stage === 'evolution') {
@@ -175,7 +206,7 @@ export function entryLine(entry: HistoryEntry, nameOf: NameOf): string {
     if (entry.event === 'rings-formed' && str(entry.data, 'origin') === 'debris') {
       return 'Debris thrown up round it settled into rings';
     }
-    return ruleText(entry.event);
+    return lateLine(entry) ?? ruleText(entry.event);
   }
   return stageLine(entry.stage, entry.event, entry.data, nameOf) ?? entry.event;
 }
@@ -275,6 +306,10 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'oxidising-water': ['oxidising'],
   'envelope-lost': ['envelope'],
   'rings-formed': ['origin'],
+  'left-main-sequence': ['luminosity', 'radius'],
+  'giant-branch': ['luminosity', 'radius'],
+  'star-swollen': ['luminosityFrom', 'luminosityTo', 'radiusFrom', 'radiusTo', 'massLost'],
+  'star-swelling': ['lightFrom', 'lightTo', 'temperatureFrom', 'temperatureTo', 'aFrom', 'aTo'],
 };
 
 /**

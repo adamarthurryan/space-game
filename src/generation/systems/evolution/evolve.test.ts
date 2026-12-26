@@ -16,11 +16,13 @@ import {
   evolveBody,
   FIRST_STEP,
   joiningStep,
+  lateStarEntries,
   LATE_STEPS,
   ruleOdds,
   STEP_COUNT,
   stepContexts,
   stepTimes,
+  swellingEntry,
 } from './evolve';
 import type { Process } from './processes';
 import { replay } from './replay';
@@ -418,6 +420,47 @@ describe('a red giant’s late steps (S16b-13)', () => {
     // Every survivor stays outside the star's reach.
     const radiusAU = (star.late!.radius * SUN_RADIUS_KM) / AU_KM;
     expect(p2.a * (1 - p2.e)).toBeGreaterThan(MIN_STAR_RADII * radiusAU);
+  });
+
+  it('tells of the star’s swelling once the light has grown by half (S16b-62)', () => {
+    const at = (tau: number) => ({
+      ...SUN,
+      age: SUN.lifetime * (1 + tau),
+      late: lateTrack(SUN, tau),
+    });
+    const names = (tau: number) => lateStarEntries(at(tau)).map((e) => e.event);
+    expect(lateStarEntries(SUN)).toEqual([]);
+    expect(names(0.01)).toEqual(['left-main-sequence']);
+    expect(names(0.06)).toEqual(['left-main-sequence', 'star-swollen']);
+    expect(names(0.11)).toEqual(['left-main-sequence', 'giant-branch', 'star-swollen']);
+
+    const tell = (tau: number, role: 'planet' | 'moon') =>
+      swellingEntry(
+        at(tau),
+        { role, a: 2 },
+        { surfaceTemperature: 200 },
+        { surfaceTemperature: 300 },
+      );
+    expect(
+      swellingEntry(
+        SUN,
+        { role: 'planet', a: 2 },
+        { surfaceTemperature: 1 },
+        { surfaceTemperature: 2 },
+      ),
+    ).toBeUndefined();
+    expect(tell(0.01, 'planet')).toBeUndefined();
+    // A subgiant has lost no mass, so no orbit widened.
+    expect(tell(0.06, 'planet')!.data).not.toHaveProperty('aTo');
+    const tip = at(RGB_END);
+    const { time, data, changes } = tell(RGB_END, 'planet')!;
+    expect([time, changes]).toEqual([tip.age, undefined]);
+    expect(data!['aTo']).toBeCloseTo((2 * tip.mass) / tip.late.mass, 12);
+    expect(data!['lightFrom']).toBe(SUN.luminosity / 4);
+    expect(data!['lightTo']).toBeCloseTo(tip.late.luminosity / Number(data!['aTo']) ** 2, 9);
+    expect(data).toMatchObject({ temperatureFrom: 200, temperatureTo: 300 });
+    // A moon's own orbit doesn't widen.
+    expect(tell(RGB_END, 'moon')!.data).not.toHaveProperty('aTo');
   });
 
   it('replays every stepped body’s entries to its last state, late steps included (S15-10)', () => {

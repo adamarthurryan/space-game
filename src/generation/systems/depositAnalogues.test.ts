@@ -17,7 +17,7 @@
  * - Moon: light metals 0.855, lean rare earths with lean uranium 0.575, polar ice 0.590; rich
  *   uranium and salts 0.
  * - Earth: rich phosphate 0.915, rich sulfides 0.825, salts 0.835, rich uranium 0.330, rich rare
- *   earths 0.180; iron-nickel 0 (re-measured after the checkpoint's even odds for life and ice
+ *   earths 0.180; iron-nickel 0; nitrogen, from its air, 1 (S16b-60) (re-measured after the checkpoint's even odds for life and ice
  *   limits; the other bodies' shares are unchanged).
  * - Mars: salts 0.795, lean phosphate 0.485, ground ice 0.765, nickel sulfides 0.405; plate
  *   sulfides and light metals 0.
@@ -264,6 +264,7 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
       ['salts', has('salts'), { min: 0.7 }],
       ['rich uranium', has('uranium-ore', 'rich'), { min: 0.1 }],
       ['rich rare earths', has('rare-earth-ore', 'rich'), { min: 0.1 }],
+      ['nitrogen', byRule('nitrogen-air'), { exactly: ALL }],
       ['iron-nickel', has('iron-nickel'), { exactly: NONE }],
     ]);
   });
@@ -274,6 +275,7 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
       ['lean phosphate', has('phosphate', 'lean'), { min: 0.4 }],
       ['ground ice', byRule('ground-ice'), { min: 0.7 }],
       ['nickel sulfides', byRule('nickel-sulfides'), { min: 0.01 }],
+      ['nitrogen', has('nitrogen'), { exactly: NONE }],
       ['plate sulfides', byRule('plate-sulfides'), { exactly: NONE }],
       ['light metals', has('light-metal-ore'), { exactly: NONE }],
     ]);

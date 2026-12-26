@@ -1,12 +1,17 @@
 /**
- * Test support: the generator 9 fixture (step 1 of sprint 16b, planning/sprint-16b.md). For a fixed
- * list of seeds, hashes of each system's body inputs and of its summary's planets, moons, belts and
- * small bodies, as generator 9 made them, so that later changes can show they moved nothing else
- * in a system without a companion or an evolved star. Rings, belts' populations, a star's phase
- * and the companion are set aside: they are what sprint 16b adds.
+ * Test support: the generator 10 baseline (S16b-63 in planning/sprint-16b.md). For a fixed list of
+ * seeds, hashes of each system as generator 10 makes it, whole: every body's inputs, the belts and
+ * rings, the summary's lists, the star (companion and late life with it) and the history. It holds
+ * systems with a companion or an evolved star as well as ordinary ones, and sets nothing aside.
  *
- * `fixtures/generator9.json` is written by `node scripts/systems/fixture.mjs` and checked by
- * `generator9.test.ts`. Never rewrite it after the generator changes: it records generator 9.
+ * It replaced the generator 9 fixture, which showed that sprint 16b's companions, red giants, belts
+ * and rings moved nothing else in an ordinary system, until S16b-60 and S16b-61 changed ordinary
+ * systems on purpose.
+ *
+ * `fixtures/generator10.json` is written by `node scripts/systems/fixture.mjs` and checked by
+ * `generator10.test.ts`. Write it again only for a change meant to alter systems, after comparing
+ * the two versions and saying in the sprint's notes what moved. For a change meant to move only
+ * some systems, or some facts, compare the rest with this file first.
  */
 
 import type { BodySystem } from '../../model/system/body';
@@ -16,13 +21,16 @@ import type { GeneratedSystem } from './types';
 /** The fixture's seeds: seed-1 to seed-300. */
 export const FIXTURE_SEEDS: readonly string[] = seedsOf({ prefix: 'seed-', from: 1, count: 300 });
 
-/** One seed's hashes. */
+/** One seed's hashes, by part, so that a failure says what moved. */
 export interface FixtureEntry {
+  star: string;
   bodies: string;
   planets: string;
   moons: string;
   belts: string;
+  rings: string;
   smallBodies: string;
+  history: string;
 }
 
 export interface Fixture {
@@ -33,25 +41,17 @@ export interface Fixture {
 /** What `buildBodySystem` derives: not inputs. */
 const DERIVED = new Set(['major', 'soiRadius', 'childIds']);
 
-/** Keys set aside at any depth: what sprint 16b adds (rings, belts' populations, a star's phase). */
-const ADDED = new Set(['rings', 'population', 'phase']);
-
-/** The companion star's id, set aside (S16b-9). */
-const COMPANION_ID = 'gen-companion';
-
-/** JSON with every object's keys sorted and the set-aside keys dropped. */
-export function canonicalJson(value: unknown, drop: ReadonlySet<string> = ADDED): string {
-  return JSON.stringify(sorted(value, drop));
+/** JSON with every object's keys sorted, and undefined ones left out. */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(sorted(value));
 }
 
-function sorted(value: unknown, drop: ReadonlySet<string>): unknown {
-  if (Array.isArray(value)) return value.map((v) => sorted(v, drop));
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted);
   if (typeof value !== 'object' || value === null) return value;
   const out: Record<string, unknown> = {};
-  for (const key of Object.keys(value).sort()) {
-    if (drop.has(key)) continue;
-    out[key] = sorted((value as Record<string, unknown>)[key], drop);
-  }
+  for (const key of Object.keys(value).sort())
+    out[key] = sorted((value as Record<string, unknown>)[key]);
   return out;
 }
 
@@ -71,32 +71,29 @@ export function hashText(text: string): string {
   return hex(fnv1a(text, 0x811c9dc5)) + hex(fnv1a(text, 0x01234567));
 }
 
-/** Each body's inputs, by id, without the companion. */
+/** Each body's inputs, by id. */
 function bodyInputs(system: BodySystem): unknown {
-  const ids = Object.keys(system.bodies)
-    .filter((id) => id !== COMPANION_ID)
-    .sort();
-  return ids.map((id) => {
-    const body = system.bodies[id]!;
-    const input: Record<string, unknown> = {};
-    for (const [key, v] of Object.entries(body)) if (!DERIVED.has(key)) input[key] = v;
-    return input;
-  });
+  return Object.keys(system.bodies)
+    .sort()
+    .map((id) => {
+      const input: Record<string, unknown> = {};
+      for (const [key, v] of Object.entries(system.bodies[id]!))
+        if (!DERIVED.has(key)) input[key] = v;
+      return input;
+    });
 }
 
 /** A generated system's hashes. */
-export function fixtureEntry(g: GeneratedSystem): FixtureEntry {
-  const { summary } = g;
+export function fixtureEntry({ system, summary, history }: GeneratedSystem): FixtureEntry {
+  const hash = (value: unknown) => hashText(canonicalJson(value));
   return {
-    bodies: hashText(canonicalJson(bodyInputs(g.system))),
-    planets: hashText(canonicalJson(summary.planets)),
-    moons: hashText(canonicalJson(summary.moons)),
-    belts: hashText(canonicalJson(summary.belts)),
-    smallBodies: hashText(canonicalJson(summary.smallBodies)),
+    star: hash(summary.star),
+    bodies: hash(bodyInputs(system)),
+    planets: hash(summary.planets),
+    moons: hash(summary.moons),
+    belts: hash([summary.belts, system.belts ?? []]),
+    rings: hash(summary.rings),
+    smallBodies: hash(summary.smallBodies),
+    history: hash(history),
   };
-}
-
-/** Whether a seed is one the fixture still speaks for: no companion and a main-sequence star. */
-export function fixtureApplies(g: GeneratedSystem): boolean {
-  return g.summary.star.companion === undefined && g.summary.star.late === undefined;
 }

@@ -20,6 +20,7 @@ import {
 } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
 import { lateOrbitScale, todayStar } from './lateStar';
+import { SWELLING_GAIN } from './evolution/evolve';
 import { MOLTEN_SURFACE } from './evolution/processes';
 import { replay } from './evolution/replay';
 import { DRIFT_EVENT } from './evolution/rules';
@@ -396,6 +397,35 @@ describe('a thousand seeds', () => {
     }
   });
 
+  it('dates every entry between the star’s birth and today, each stage’s in order (S16b-61)', () => {
+    let drifts = 0;
+    for (const { ws } of runs) {
+      const { age } = ws.star!;
+      const planets = new Map([...ws.bodies, ...ws.removed].map((b) => [b.id, b]));
+      for (const [id, log] of Object.entries(ws.history)) {
+        const at = `${ws.seed} ${id}`;
+        for (const [k, e] of log.entries()) {
+          if (!(e.time >= 0 && e.time <= age)) expect.fail(`${at} ${e.event} at ${e.time}`);
+          if (k > 0 && log[k - 1]!.stage === e.stage && e.time < log[k - 1]!.time) {
+            expect.fail(`${at} ${e.event} before ${log[k - 1]!.event}`);
+          }
+        }
+        const planet = planets.get(id);
+        if (!planet) continue;
+        // Nothing happens to a planet before its core forms.
+        expect(log[0]!.event, at).toBe('formed');
+        expect(Math.min(...log.map((e) => e.time)), at).toBe(log[0]!.time);
+        if (log.some((e) => e.event === 'rounded' || e.event === 'kozai')) drifts++;
+        // Water comes within 10⁸ years of the planet's being in place, however slowly the star's
+        // tides or the companion reshape its orbit.
+        const water = log.find((e) => e.event === 'water-delivered');
+        const settled = Math.max(ws.disk!.lifetime, ...ws.bodies.map((b) => b.formedTime));
+        if (water && water.time > settled + 1e8) expect.fail(`${at} water at ${water.time}`);
+      }
+    }
+    expect(drifts).toBeGreaterThan(500);
+  });
+
   it('every present-day feature has a line of the log that set it (S15-10, S15-31)', () => {
     const seen = new Set<string>();
     for (const { evolving, ws } of runs) {
@@ -759,7 +789,8 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   'carbon-dioxide': { any: [0.99, 1] },
   methane: { any: [0.75, 0.88] },
   ammonia: { any: [0.99, 1], rich: [0.15, 0.32] },
-  nitrogen: { any: [0.58, 0.76] },
+  // 0.652 before rocky planets' volcanic air counted (S16b-60), 0.885 with it.
+  nitrogen: { any: [0.82, 0.94] },
   'carbonaceous-rock': { any: [0.99, 1] },
   'silicate-rock': { any: [0.95, 1] },
   'iron-nickel': { any: [0.74, 0.9], rich: [0.33, 0.49] },
@@ -893,7 +924,8 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
           const rule = DEPOSIT_RULES.find((r) => r.id === d.rule);
           expect(rule, what).toBeDefined();
           expect(rule!.material, what).toBe(d.material);
-          for (const fact of rule!.rests) {
+          const { rests } = rule!;
+          for (const fact of typeof rests === 'function' ? rests(input) : rests) {
             expect(holds(input.past, fact), `${what}: ${fact}`).toBe(true);
             const basis = input.past.basis[fact] ?? [];
             if (basis.length === 0) {
@@ -1085,6 +1117,39 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
     }
     expect(swallowing).toBeGreaterThan(0);
     expect(thawing).toBeGreaterThan(0);
+  });
+
+  it('logs the star’s late track, and what its swelling did to each survivor (S16b-62)', () => {
+    const LATE = ['left-main-sequence', 'giant-branch', 'star-swollen', 'star-swelling'];
+    let told = 0;
+    for (const { ws } of runs) {
+      const star = ws.star!;
+      const { late } = star;
+      if (!late) {
+        for (const log of Object.values(ws.history)) {
+          if (log.some((e) => LATE.includes(e.event))) expect.fail(ws.seed);
+        }
+        continue;
+      }
+      const own = events(ws, STAR_ID).filter((e) => LATE.includes(e));
+      const swollen = late.luminosity >= SWELLING_GAIN * star.luminosity;
+      expect(own, ws.seed).toEqual([
+        'left-main-sequence',
+        ...(late.phase === 'red-giant' ? ['giant-branch'] : []),
+        ...(swollen ? ['star-swollen'] : []),
+      ]);
+      // Every planet and large moon still there, or none: the light grew alike on all.
+      const with_ = Object.keys(ws.states).filter((id) => events(ws, id).includes('star-swelling'));
+      if (with_.length === 0) continue;
+      told++;
+      expect(with_, ws.seed).toEqual(Object.keys(ws.states));
+      for (const b of ws.bodies) {
+        const { data } = ws.history[b.id]!.find((e) => e.event === 'star-swelling')!;
+        expect(data!['temperatureTo']).toBe(ws.states[b.id]!.surfaceTemperature);
+        if (data!['aTo'] !== undefined) expect(data!['aTo']).toBe(b.a);
+      }
+    }
+    expect(told).toBeGreaterThan(0);
   });
 
   it('widens every orbit round the star by the mass it lost, and only dries or breaks small bodies', () => {
