@@ -1,0 +1,525 @@
+# Sprint 16b — Wide binaries, red giants, belts and rings: detailed plan
+
+This expands [sprint 16b](milestone-2-sprints.md#sprint-16b--wide-binaries-and-red-giants) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies). At the user's request it also takes two items from the 16c candidates raised at the [sprint 16 checkpoint](notes/checkpoint-16.md#rings-belts-and-clouds): **belts as regions with a population**, beyond their named bodies, and **planetary rings**.
+
+**Status:** planned, not started.
+
+**Goal:** four things the generator can't make yet, each common in reality:
+
+- **Wide binaries:** a second star at 100 to 1 000 AU in about a fifth of systems. It cuts the disk short and may stretch an outer planet's orbit. It is on the map as a real body with its own sphere of influence, a landmark and a faint second light.
+- **Red giants:** a rare variety of G and F system whose star has left the main sequence. Inner planets are swallowed, orbits widen as the star loses mass, and the warm zone moves out, thawing icy moons.
+- **Belts as populations:** each belt has a mass, counts of bodies by size, its largest body, a mix of kinds (stony, carbonaceous, metal, icy) and how stirred its orbits are. It is drawn on the map as a band.
+- **Planetary rings:** whether a planet has rings, how far they reach, whether they are bright and massive or faint and dusty, and what they are made of. They are drawn on the map, the real Saturn's included.
+
+**Out of scope:**
+- planets of the companion (at 20 km/s it is about 70 years away), close binaries, white dwarfs, and stars past the red giant branch's tip (helium burning, the asymptotic giant branch);
+- an Oort cloud, and the companion's effect on long-period comets (left to 16c or later; noted in gameplay-ideas);
+- rings round moons, dwarf planets or small bodies (Haumea, Chariklo and Quaoar have them, but minor bodies are markers on the map);
+- any physics for rings or belts: ships pass through both, as through Saturn's rings today (S8b-6);
+- what is known of any of this (sprint 17), and finding belt bodies (sprint 19);
+- the companion's pull during the arrival (sprint 18 uses what this sprint provides);
+- solar power near a red giant (sprint 21).
+
+## Settled before the sprint
+
+| Question | Answer |
+| --- | --- |
+| **How does patched conics carry the companion?** (the sprint list's first decision) | The companion is an ordinary **major body**, class `'star'`, orbiting the main star on rails, with `star` info. Its **sphere of influence is capped at its Hill radius at periapsis**, `a(1−e)·(m/3M)^(1/3)`, because Laplace's formula fails when the masses are alike: for equal masses it reaches the main star. The cap applies only to non-root stars, so no existing body's SOI changes. The main star stays fixed at the origin. Its drift about the barycentre (about 1 km/s) is uniform over a run, and the companion's tidal pull on the inner system (about GM_c·r/d³) is ignored, as all n-body terms are (decision 64). A ship that flies out there enters the companion's SOI as it would a planet's (S16b-1) |
+| What share of systems have a companion? | **About 20%**, near the real share of Sun-like stars with a companion between 100 and 1 000 AU. More round F stars, fewer round M dwarfs (S16b-2) |
+| Where do belt populations and rings live? | **On the system model**, saved: `BodySystem.belts` and `Body.rings`, `SAVE_VERSION` 6. The map draws both from the model, and sprints 17 and 19 can use them. The real Sun's system gets its main belt, its Kuiper belt and the four giants' rings as data (S16b-3) |
+| How does the companion light the map? | **A faint visible fill:** a second, dim light in the companion's colour, much brighter than physics gives (in reality about a millionth of the main star's light), so that bodies show a faint second terminator. The companion is also drawn as a bright, labelled star (S16b-4) |
+
+Once agreed, these go in `docs/decisions.md`:
+- **651:** the companion in the model, with an SOI capped at its periapsis Hill radius for non-root stars only, and the main star fixed;
+- **652:** wide binaries, about 20% of systems: Öpik separations, a flat mass ratio, an isotropic tilt, and Holman and Wiegert's stable limit;
+- **653:** red giants. An evolutionary track, about 7% of G and F systems, mass loss, swallowing. Stage 6 may widen orbits by the star's lost mass, which amends S15's "stage 6 changes no orbit";
+- **654:** belts and rings on the system model, `SAVE_VERSION` 6;
+- **655:** the companion's faint fill light.
+
+Decision 650's list of 16c candidates loses "rings, belts as regions with an unseen population"; the Oort cloud stays there.
+
+## The layers it touches
+
+| Area | Work | Needs |
+| --- | --- | --- |
+| **Interface** (step 1) | `StarInfo.phase`, non-root stars and their SOI cap, `Belt` and `Rings` in `model/system/`. The generator's new public types. `SAVE_VERSION` 6. A fixture of generator 9's systems | |
+| **A. Companion**, `generation/systems/` stages 1 to 5 and the conversion | Drawing it, the stable zone, truncating the disk, belts and comets, the Kozai effect, the companion `Body` | Interface |
+| **B. Red giants**, `generation/systems/` stage 1 and `evolution/` | The track, the late steps, swallowing, orbits widening, drying, today's star in the conversion | Interface |
+| **C. Belts and rings**, `generation/systems/evolution/` (new last steps) and `generation/scenarios/` | Belt populations, ring rules, the real system's belts and rings | Interface; best after A and B, because both change belts and temperatures, but can start without them |
+| **D. Play**, `model/sim/` (tests only), `generation/scenarios/`, `app/render/camera/` | The companion's SOI in flight, camera reach and framing, the stand-in's home | Interface, A |
+| **E. Statistics and browser**, `stats.ts`, `scripts/systems/`, `app/store/systemBrowser.ts`, `app/ui/systems/` | Rows, the report, filters, columns, the diagram and the detail | Interface types of `SystemRow` |
+| **F. Map and inspector**, `app/render/`, `app/ui/panels/` | The companion's light and look, a giant star's look, belt bands, model rings, the inspector's star, belt and ring sections | Interface |
+
+A, B and C are independent after step 1 except where noted. D, E and F need only the interface and can start from hand-made systems (`model/system/testSystem.ts` gains a binary and a ringed giant).
+
+## Interface
+
+```ts
+// model/system/body.ts
+
+export interface StarInfo {
+  type: 'M' | 'K' | 'G' | 'F';
+  luminosity: number;
+  temperature: number;
+  /** Absent on the main sequence (S16b-12). */
+  phase?: 'subgiant' | 'red-giant';
+}
+
+/**
+ * A planet's rings, as the generator placed them, or the real giants' (S16b-20). Plain data;
+ * render-only in play: nothing in the sim collides with them (S8b-6).
+ */
+export interface Rings {
+  /** km from the planet's centre, in its equatorial plane. inner > radius, outer > inner. */
+  inner: number;
+  outer: number;
+  /** Bright: massive and optically thick (Saturn). Faint: tenuous dust (Jupiter, Neptune). */
+  kind: 'bright' | 'faint';
+  composition: RingComposition;
+  /** kg, an estimate. */
+  mass: number;
+  /** Typical normal optical depth: ~1 for bright rings, 10⁻⁶ to 10⁻³ for faint ones. */
+  opticalDepth: number;
+}
+export type RingComposition = 'ice' | 'rock' | 'dust';
+
+/** A belt: a region of small bodies round a star, beyond its named ones (S16b-16). Plain data. */
+export interface Belt {
+  /** 'gen-belt-inner', 'gen-belt-outer'; 'main-belt', 'kuiper-belt' in the real system. */
+  id: string;
+  /** "Tavira Belt", "Tavira Outer Belt". */
+  name: string;
+  kind: 'asteroid' | 'kuiper';
+  /** The star it circles. */
+  parentId: BodyId;
+  /** km: the semi-major axes its bodies span. */
+  inner: number;
+  outer: number;
+  /** The bodies' typical eccentricity and inclination (rad, to the parent's reference plane). */
+  eccentricity: number;
+  inclination: number;
+  /** kg, all bodies together. */
+  mass: number;
+  /** Bodies larger than 1, 10 and 100 km in radius, the named ones included. */
+  counts: { over1km: number; over10km: number; over100km: number };
+  /** km: its largest body's radius (a named body, when it has any). */
+  largestRadius: number;
+  /** Shares of its bodies by number, adding up to 1. */
+  composition: Record<BeltClass, number>;
+}
+export type BeltClass = 'stony' | 'carbonaceous' | 'metal' | 'icy';
+
+export interface BodyInput {
+  // … as now, plus:
+  /** Planets only, generated or real (S16b-20). */
+  rings?: Rings;
+}
+
+export interface BodySystem {
+  epochJd: number;
+  rootId: BodyId;
+  bodies: Record<BodyId, Body>;
+  /** Absent or [] when there are none (S16b-16). Ordered outward. */
+  belts?: Belt[];
+}
+```
+
+`buildBodySystem` (S16b-1): a **non-root star** must be a child of the root and have `star` info. Its `soiRadius` is `min(laplaceSoiRadius(a, μ, μ_parent), hillAtPeriapsis(a, e, μ, μ_parent))`. Every other body keeps its Laplace SOI, unchanged to the last bit. `hillAtPeriapsis` goes in `foundation/orbital/soi.ts`.
+
+Validation, new:
+- **rings:** only on `'planet'`; radius < inner < outer; finite positive mass; optical depth in (0, 10]; a known kind and composition; outer below the innermost major moon's periapsis;
+- **belts:** a unique id; a parent that exists and is a star; 0 < inner < outer; mass > 0; counts that are whole and fall (≥ 1 over 100 km only if the largest is over 100 km); composition shares ≥ 0 adding up to 1 within 10⁻⁹; e in [0, 1); i in [0, π];
+- **`StarInfo.phase`:** a known phase.
+
+```ts
+// foundation/orbital/soi.ts
+/** The Hill radius at periapsis: a(1−e)·(μ/3μ_parent)^(1/3) (S16b-1). */
+export function hillAtPeriapsis(a: number, e: number, mu: number, parentMu: number): number;
+
+// gameplay/game/save.ts
+export const SAVE_VERSION = 6; // 6: rings, belts, a star's phase, non-root stars (S16b-3)
+```
+
+```ts
+// generation/systems/types.ts
+
+export interface CompanionFacts {
+  /** 'gen-companion'. */
+  id: BodyId;
+  name: string;           // "<star> B"
+  type: StarType;
+  mass: number;           // M☉
+  luminosity: number;     // L☉
+  radius: number;         // R☉
+  temperature: number;    // K
+  /** Orbit about the main star, AU and rad, relative to the disk's (the map's) plane. */
+  a: number; e: number; i: number; node: number; periapsis: number; meanAnomaly: number;
+  /** AU: Holman & Wiegert's critical semi-major axis round the main star (S16b-6). */
+  stableLimit: number;
+}
+
+export interface LateStar {
+  phase: 'subgiant' | 'red-giant';
+  /** Years after collapse when it left the main sequence. */
+  turnoff: number;
+  /** Today's values; StarFacts' own stay the main-sequence star's (S16b-11). */
+  luminosity: number;
+  radius: number;
+  temperature: number;
+  mass: number;
+}
+
+export interface StarFacts {
+  // … as now: mass, luminosity, radius and temperature stay the main-sequence star's, which is
+  // what stages 2 to 5 read (S16b-11), plus:
+  late?: LateStar;
+  companion?: CompanionFacts;
+}
+
+export interface RingFacts extends Rings {
+  planetId: BodyId;
+  /** How the rings came to be (S16b-21). */
+  origin: 'torn-moon' | 'debris' | 'dust';
+}
+
+export interface BeltFacts {
+  group: 'inner-belt' | 'outer-belt';
+  inner: number;     // AU, as now
+  outer: number;
+  /** The `Belt` the conversion puts on the system, distances in km there (S16b-16). */
+  population: Omit<Belt, 'id' | 'name' | 'parentId' | 'inner' | 'outer'>;
+}
+
+export interface SystemSummary {
+  // … as now, plus:
+  rings: RingFacts[];
+  /** Planets (and their moons) swallowed by a red giant, with the time (S16b-13). */
+  swallowed: { id: BodyId; name: string; time: number }[];
+  /** Bodies frozen at turnoff with liquid water today: a red giant's thaw (S16b-15). */
+  thawed: BodyId[];
+  /** The planet whose orbit the companion stretched, if any (S16b-8). */
+  kozai?: BodyId;
+}
+
+export const GENERATOR_VERSION = 10;
+```
+
+`SystemRow` (`stats.ts`) gains:
+- `companion: { type: StarType; a: number; e: number; massRatio: number; stableLimit: number } | null`;
+- `starPhase: 'main-sequence' | 'subgiant' | 'red-giant'`;
+- `starRadius` (R☉, today), `swallowed`, `thawed`, `kozai` (boolean);
+- `rings` and `brightRings` (counts);
+- `belts: { kind; mass; over1km; largestRadius }[]`;
+- in `diagram`: each planet's `rings` (`'bright' | 'faint' | null`) and the companion's distance.
+
+## Decisions made for this sprint
+
+### The companion
+
+- **S16b-2 Drawing it.** Stage 1, from its own stream `purposeRng(stage, STAR_ID, 'companion')`, after every other draw of the stage, so a system without a companion is unchanged.
+  - **Chance by the main star's type**, `COMPANION_CHANCE`: F 0.30, G 0.22, K 0.18, M 0.12, tuned so that about 20% of all systems have one (Raghavan et al. 2010; Moe and Di Stefano 2017).
+  - **Mass ratio** q uniform in [0.1, 1] (flat for wide pairs, Raghavan 2010). The companion's facts come from `starFor` by mass, at the same age: it is on the main sequence, being lighter.
+  - **Separation** log-uniform from 100 to 1 000 AU (Öpik's law).
+  - **Eccentricity** uniform in [0, min(0.7, 1 − `MIN_COMPANION_PERIAPSIS`/a)], with `MIN_COMPANION_PERIAPSIS` 60 AU, so the stable zone is never under about 10 AU.
+  - **Orientation** isotropic to the disk's plane (cos i uniform); node, periapsis and mean anomaly uniform.
+- **S16b-6 The stable zone.** Holman and Wiegert (1999, AJ 117, 621) eq. 1 for S-type orbits: `a_c/a_b = 0.464 − 0.380μ − 0.631e + 0.586μe + 0.150e² − 0.198μe²`, with μ = m_c/(m★ + m_c), in `stableLimit(a, e, μ)` (pure, in `companion.ts`). Everything round the main star keeps its **whole orbit** (apoapsis) under `STABLE_SHARE` (0.9) × a_c.
+- **S16b-7 What it cuts short.**
+  - **Stage 2:** the disk's outer edge is `min(drawn, a_c)`. No draw changes, so a system whose drawn edge is already inside is unchanged up to stage 4's Kozai step.
+  - **Stage 3:** cores stop at the edge, as now.
+  - **Stage 5:** `outerBeltZone` and the comets' orbits take an outer limit, `STABLE_SHARE` × a_c, for apoapsis. A belt or comet that can't fit isn't made: it falls back on the existing "no room" paths.
+  - Each truncation logs `truncated` on the star, with a_c and the edge it removed.
+- **S16b-8 The Kozai effect** (Kozai 1962; Lidov 1962; Takeda and Rasio 2005 for planets in binaries). A new last step of stage 4, `kozaiStep`, after `settleEccentricities` and before `roundCloseOrbits`, so a planet driven close to the star can be rounded into a hot planet (Fabrycky and Tremaine 2007). It applies to the **outermost planet only**, when:
+  - the mutual inclination i_m lies between 39.2° and 140.8°;
+  - it is decoupled from its neighbour: period ratio ≥ `KOZAI_DECOUPLED_RATIO` (4), or it is the only planet;
+  - the Kozai time `(2/3π)·(P_b²/P_p)·(M_tot/m_c)·(1−e_b²)^(3/2)` is under the star's age;
+  - and a draw at `KOZAI_CHANCE` (0.5, standing for the suppressions not modelled: relativity, the star's oblateness, a massive disk) succeeds, from `purposeRng(stage, planet, 'kozai')`.
+
+  Its eccentricity is then drawn as a phase of the cycle, `e = e_max·|sin φ|`, with `e_max = √(1 − (5/3)cos² i_m)` and capped at `MAX_E_KOZAI` (0.9). Its inclination follows from `√(1−e²)·cos i` being kept, measured to the binary's plane and turned back into the map's frame. If its whole orbit then comes within `MIN_ORBIT_GAP_HILL` of its neighbour's, it is **ejected** (logged `kozai-ejected`, into `removed`). Otherwise it is logged `kozai`, with e and i before and after. Target: a few percent of binary systems; the share is reported.
+- **S16b-9 The conversion.** The companion is `Body` `gen-companion`, named "<star> B", class `'star'`, with `star` info, `parentId: 'gen-star'`, μ = G·m_c, and its orbit with `n = √((μ★+μ_c)/a³)`. Its spin is drawn like the main star's from its own conversion stream. Planets' orbits keep `n = √((μ★+μ)/a³)`. The companion's history has its own entry, `formed`, with type, mass and orbit.
+
+### Red giants
+
+- **S16b-10 Who.** In stage 1, from `purposeRng(stage, STAR_ID, 'late-life')`: a G or F star is **evolved** at `EVOLVED_CHANCE` (tuned so that about 7% of G and F systems are, the sprint list's 5 to 10%), when its lifetime × (1 + `RGB_END`) ≤ `MAX_EVOLVED_AGE` (12 Gyr). Most low-mass G stars can't be. Its age becomes `lifetime × (1 + τ)`, with τ uniform in [0, `RGB_END`]. The main stream's age draw still happens, and is unused, so no other draw moves. Sampling τ evenly in time is what nature does: most evolved stars are subgiants or low on the giant branch, and few are near its tip.
+- **S16b-11 Main-sequence facts stay put.** `StarFacts.mass`, `luminosity`, `radius` and `temperature` keep the main-sequence star's values, taken as those at turnoff, because the disk, the cores and the moons (stages 2 to 5) saw that star. Today's values are in `late`. Every reader of `star.luminosity`, `star.mass` and `star.radius` (43 today) is checked, and those that mean "today" go through one helper, `todayStar(star)`. That covers the conversion's `StarInfo`, its radius and μ, `conditionsOf`, present-day temperatures, small bodies' temperatures and the deposits' `fixed.temperature`.
+- **S16b-12 The track** (`lateStar.ts`, pure: `lateTrack(star, τ)` → `LateStar`). It is anchored on Sackmann, Boothroyd and Kraemer (1993, ApJ 418, 457) for the Sun, scaled by lifetime:
+  - **Subgiant**, τ in [0, `SUBGIANT_END` 0.07]: L rises from 1 to `RGB_BASE_GAIN` (2.5) times the turnoff luminosity, and T falls to `RGB_BASE_TEMPERATURE` (4 900 K).
+  - **Red giant branch**, τ in [0.07, `RGB_END` 0.12]: with s the share of the way along, `log L = log L_base + (log L_tip − log L_base)·s^RGB_SHAPE`, with `L_TIP` 2 350 L☉ (nearly the same for every star under 2 M☉, since the helium flash comes at the same core mass) and `RGB_SHAPE` 3. T falls to `T_TIP` 3 100 K.
+  - **Radius** from `R = √L·(5 772/T)²`: about 4 R☉ at the giant branch's base and 168 R☉ at the tip.
+  - **Mass lost:** none as a subgiant. On the branch, `MASS_LOSS_TIP` (0.25 M☉, capped at 30% of the mass) × (L/L_tip)^`MASS_LOSS_POWER` (1.2), a stand-in for Reimers' law integrated.
+
+  Since radius and lost mass only grow along the track, today's values are also the largest the star has had.
+- **S16b-13 Stage 6's late steps.**
+  - **Step times:** `stepTimes(age)` becomes `stepTimes(star)`. A main-sequence star keeps its 30 log-spaced steps to its age, unchanged. An evolved one has the 30 steps up to turnoff, then `LATE_STEPS` (8) evenly from turnoff to its age.
+  - **Contexts:** `stepContexts` gains the star's radius and an `orbitScale`, M_turnoff/M(t), at each step. `luminosityAt` keeps Gough's brightening up to turnoff and follows the track after it. Every process that uses a body's `a` reads `a × orbitScale`.
+  - **Swallowing:** before the processes of each step, a planet whose periapsis × `orbitScale` is under the star's radius × `tidalReach(mass)` is swallowed. `tidalReach` grows from `MIN_STAR_RADII` + 1 for small planets to 3 for a Jupiter mass and above (Villaver and Livio 2009, ApJ 705, L81). The planet's evolution ends, logged `swallowed`, and its moons go with it (`swallowed-with-planet`). They move to `ws.removed`, keep their history, and appear in `summary.swallowed`. Small bodies whose periapsis is inside the reach are removed the same way at the end of the stage.
+  - **Orbits widen:** at the end of stage 6, before deposits and before the new steps, every planet's and small body's `a`, the belts' edges and the companion's orbit are multiplied by the last `orbitScale` (adiabatic mass loss). Moons keep their orbits about their planets. This is the one change of orbit stage 6 makes (decision 653).
+- **S16b-14 Small bodies dry out.** `evolution/smallBodies.ts` gains a check after its melt pass. A comet or icy small body whose temperature at periapsis today is over `ICE_LOSS_TEMPERATURE` (180 K) loses `ICE_LOSS_SHARE` (0.9) of its ices and water, is logged `dried-out`, and a comet becomes class `'asteroid'` (an extinct comet). It is deterministic, with no draw. On a main-sequence star it changes nothing; this is asserted for generator 9's fixture.
+- **S16b-15 Thawing** needs no new rule. The existing processes melt ice and form seas under the giant's light, and their threshold entries are logged as now. `summary.thawed` lists bodies whose water was frozen at turnoff and liquid today. Life's rules already run at their per-Gyr odds over the late steps: a short second chance, reported in the statistics, not tuned.
+
+### Belts
+
+- **S16b-16 What a belt is.** Each `BeltFacts` gains a `population`, made by a new last step of stage 6, `beltStep`. It runs after the orbits widen and before `depositStep`, and draws only from `purposeRng(stage, 'gen-belt-<group>', 'population')`. The conversion makes a `Belt` per `BeltFacts` (km, named "<star> Belt" and "<star> Outer Belt") and puts the list on `BodySystem.belts`. The named small bodies stay as they are; the belt describes the whole population they belong to.
+- **S16b-17 Sizes.** The cumulative size distribution is a power law anchored on the belt's **largest named body**: `N(>R) = (R/R_largest)^−q`, with q drawn uniform in `BELT_SLOPE`. It is [2.0, 2.5] for asteroid belts (the main belt is about 2.2 over a few km; Bottke et al. 2005) and [2.5, 3.0] for Kuiper belts (Fraser et al. 2014, for the small end).
+  - **Counts** over 1, 10 and 100 km follow, never fewer than the named bodies above each size.
+  - **Mass** is the integral of the distribution from `BELT_MIN_RADIUS` (0.1 km) to R_largest, plus the named bodies' own masses at the top end, using the belt's mean density from its mix. With q < 3 the mass is dominated by the largest bodies, as in the main belt, where Ceres holds about a third.
+  - A belt with no named bodies (possible when its share rounds to none) has no `Belt`.
+- **S16b-18 The mix of kinds**, by number, from the same rules that give its named bodies their make-up (`drawMakeUp`, S14-20), integrated over the belt rather than taken from its sample of 10 to 60:
+  - **stony:** the share of the belt's span inside the water line;
+  - **carbonaceous:** the share beyond it;
+  - **metal:** `INNER_ORIGIN_SHARE` × the odds of a broken core (S16-7);
+  - **icy:** the share beyond the carbon-dioxide line, and all of a Kuiper belt but its metal share.
+
+  The four are renormalised to add up to 1.
+- **S16b-19 Stirring.** The eccentricity and inclination are the root mean square of its named bodies'. A Kuiper belt's are those of its named bodies as now. A belt whose neighbouring giant migrated in a grand tack, or whose star has a companion, gets no extra stirring this sprint; that is noted as a 16c candidate.
+
+### Rings
+
+- **S16b-20 Who has rings.** A new last step of stage 6, `ringStep`, after `beltStep`, from `purposeRng(stage, planet, 'rings')`, reading today's planet, its moons and today's temperature (so a red giant's heat is allowed for).
+  - **Gas giants, ice giants and sub-Neptunes:** faint rings at `FAINT_RING_CHANCE` (0.8; all four of the Sun's giants have them); bright rings at `BRIGHT_RING_CHANCE` (0.15 giants, 0.05 sub-Neptunes), drawn first.
+  - **Rocky and icy planets:** faint rock rings at `ROCKY_RING_CHANCE` (0.02), as from a torn moon or impact debris.
+  - **None** round a planet without room: `outer` must stay under `RING_MOON_CLEARANCE` (0.9) × the innermost major moon's periapsis, and over `inner`.
+- **S16b-21 Extent and make-up.**
+  - **Roche limit** for the particles: `d = 2.456·R_p·(ρ_p/ρ_r)^(1/3)`, with ρ_r 900 kg/m³ for ice and 2 500 for rock.
+  - **Bright rings:**
+    - inner edge 1.1 to 1.5 planet radii, and above the atmosphere's height;
+    - outer edge 0.8 to 1.0 × the Roche limit for their material;
+    - mass log-uniform 10¹⁸ to 10²⁰ kg (Saturn's about 1.5 × 10¹⁹; Iess et al. 2019);
+    - optical depth 0.5 to 2;
+    - origin `'torn-moon'` (Canup 2010), logged `rings-formed` on the planet at a time drawn after its moons formed.
+  - **Faint rings:**
+    - from 1.3 R to 2 to 3.2 R (Jupiter's gossamer rings reach 3.2), capped by the moons;
+    - mass 10¹⁰ to 10¹⁴ kg; optical depth 10⁻⁶ to 10⁻³;
+    - origin `'dust'`, from small inner moons; or `'debris'` round rocky planets.
+  - **Composition:**
+    - ice if the planet formed beyond the water line and its equilibrium temperature today is under `ICE_RING_TEMPERATURE` (150 K);
+    - otherwise rock for bright rings and debris, and dust for faint rings.
+    - A bright ring that would be ice but is too warm today (a red giant's thaw) is kept as a faint rock ring, logged `ring-ice-lost`.
+- **S16b-22 The real system.** In `scenarios/realSystem.ts` (data in `scenarios/data/`, cited):
+  - **Saturn:** bright, ice, 74 500 to 140 220 km (the C ring to the A ring), 1.5 × 10¹⁹ kg, τ about 1;
+  - **Jupiter:** faint, dust, 92 000 to 226 000 km;
+  - **Uranus:** faint, dust, 41 800 to 51 150 km; its narrow dark rings are optically thick, but this sprint has only two kinds, as noted in the source;
+  - **Neptune:** faint, dust, 41 900 to 62 930 km;
+  - **the main belt:** 2.1 to 3.3 AU, 2.4 × 10²¹ kg (Pitjeva and Pitjev 2018), about 1.1 million over 1 km in diameter (so about 200 000 over 1 km in radius), about 200 over 50 km radius, Ceres 470 km; mix about 75% carbonaceous, 17% stony, 8% metal by number;
+  - **the Kuiper belt:** 30 to 50 AU, about 0.02 M⊕, about 100 000 over 50 km radius, Pluto 1 188 km, icy.
+
+  `RINGS_BY_ID` in `render/bodyStyle.ts` keeps only Saturn's texture and its calibrated edges for drawing.
+
+### Play and the map
+
+- **S16b-23 Flight.** The sim needs no new code: the companion is a major child of the root, and SOI changes already handle any. A sim test flies a ship from a heliocentric orbit into a test companion's SOI and out again.
+- **S16b-24 Camera.**
+  - `MAX_DISTANCE` (5 × 10¹⁰ km, about 330 AU) rises to 4 × 10¹¹ km (about 2 700 AU), so the companion's whole orbit fits; precision at that zoom is checked by the existing precision tests.
+  - Framing the main star ignores child stars, so "frame the system" still frames the planets.
+  - Framing the companion shows the companion and the main star.
+- **S16b-4 The companion's look.**
+  - The companion is drawn as a star (`MeshBasicMaterial`, its temperature's tint).
+  - `BodyLayer` adds a second `PointLight` for each non-root star, in its colour, at intensity `COMPANION_FILL` (0.25 of `SUN_INTENSITY`) × its luminosity relative to the main star's, raised to the power 0.25, so a dim M-dwarf companion still shows.
+  - The light moves with the body each frame.
+  - Its label and orbit line are those of any body; the system tree lists it under the star.
+- **S16b-25 A giant star's look:** the sphere at its radius (up to about 0.8 AU), its tint from its temperature, as now. The inspector's star section shows the phase, today's radius in R☉ and AU, and the mass it has lost.
+- **S16b-26 Belts on the map:** a **Belts** layer (on by default, in the map filters).
+  - Each belt is drawn as a faint flat annulus from inner to outer, in the parent star's plane: a ring mesh, its alpha falling towards the edges and scaled by log(mass).
+  - It is labelled with its name at its outer edge.
+  - It is not pickable. Its facts are in the star's inspector, under a **Belts** section: span, mass, counts, largest, mix, e and i.
+- **S16b-27 Rings on the map** are drawn from `Body.rings` by `createRingMesh`:
+  - Saturn keeps its texture.
+  - Other bright rings get a radial strip made in `planetRings.ts` from the planet's id: a few gaps and bands, tinted by composition.
+  - Faint rings are a uniform strip at low alpha.
+
+  The planet's inspector shows a **Rings** line: kind, composition, span in planet radii, mass.
+
+### Statistics and the browser
+
+- **S16b-28 Report.** `npm run systems` gains a **Stars** block:
+  - the share with a companion, by type;
+  - the companion's median separation and stable limit;
+  - the Kozai share;
+  - the shares of subgiants and red giants among G and F;
+  - mean swallowed, and the share with a thaw.
+
+  A **Rings and belts** block adds:
+  - the share of giants with bright and with faint rings;
+  - rocky ring share;
+  - the median belt mass and number over 1 km, by kind.
+
+  `csvText` gains the matching columns.
+- **S16b-29 Browser.**
+  - **Filters:** "Binary", "Evolved star" and "Bright rings".
+  - **Columns:** "Companion" (type and separation, or —) and "Star" (its phase, after the type).
+  - **The diagram:**
+    - an arrow at its right edge with the companion's type and distance;
+    - the main star drawn larger when evolved;
+    - swallowed planets as hollow ghosts at their old distances;
+    - rings as a short bar through a planet;
+    - belts shaded by log(mass), as bands already are.
+  - **The detail** lists the companion, the star's phase and what it swallowed and thawed, the rings, and each belt's population.
+
+## Files
+
+| File | Change |
+| --- | --- |
+| `foundation/orbital/soi.ts` | `hillAtPeriapsis` |
+| `model/system/body.ts` | `StarInfo.phase`, `Rings`, `Belt`, `BeltClass`, `RingComposition`; `BodyInput.rings`, `BodySystem.belts`; the non-root star's SOI cap; validation |
+| `model/system/testSystem.ts` | a binary test system and a ringed giant |
+| `model/system/CLAUDE.md` | the new fields and rules |
+| `gameplay/game/save.ts` | `SAVE_VERSION` 6 and its comment |
+| `generation/systems/types.ts` | `CompanionFacts`, `LateStar`, `RingFacts`, `BeltFacts.population`, summary fields, `GENERATOR_VERSION` 10 |
+| `generation/systems/companion.ts` (new) | `drawCompanion`, `stableLimit`, `kozaiStep`, `kozaiTime`, `kozaiMaxEccentricity` |
+| `generation/systems/lateStar.ts` (new) | `drawLateLife`, `lateTrack`, `tidalReach`, `todayStar` |
+| `generation/systems/cloud.ts` | calls both draws last, on their own streams |
+| `generation/systems/disk.ts` | the outer edge truncated at a_c, logged |
+| `generation/systems/migration.ts` | `kozaiStep` in stage 4's order |
+| `generation/systems/smallBodies.ts` | the apoapsis limit for the outer belt and comets |
+| `generation/systems/evolution/star.ts` | `luminosityAt` with the late track; `starMassAt`, `starRadiusAt`, `orbitScaleAt` |
+| `generation/systems/evolution/evolve.ts` | `stepTimes(star)`, the late contexts, swallowing, widening, then `beltStep`, `ringStep`, `depositStep` |
+| `generation/systems/evolution/processes.ts` | `a × orbitScale` wherever flux is computed |
+| `generation/systems/evolution/smallBodies.ts` | drying out |
+| `generation/systems/evolution/belts.ts` (new) | `beltStep`, `beltPopulation` (pure), `beltMix` |
+| `generation/systems/evolution/rings.ts` (new) | `ringStep`, `rocheLimit`, `ringsFor` (pure, from the draws) |
+| `generation/systems/convert.ts` | the companion `Body`, today's star, `rings`, `belts`, `phase` |
+| `generation/systems/stats.ts` | the row's new fields, the report's blocks, csv columns |
+| `generation/systems/CLAUDE.md` | the new files and rules |
+| `generation/systems/fixtures/generator9.json` (new, test data) | per-seed hashes of 300 systems under generator 9, made in step 1 |
+| `generation/scenarios/realSystem.ts`, `data/rings.ts`, `data/belts.ts` (new) | the real belts and rings |
+| `generation/scenarios/generatedScenario.ts` | the stand-in's star fallback ignores child stars |
+| `app/render/camera/framing.ts` | `MAX_DISTANCE`; the star's framing ignores child stars |
+| `app/render/layers/BodyLayer.ts` | the companion's light; rings from the model |
+| `app/render/planetRings.ts` | strips by kind and composition |
+| `app/render/bodyStyle.ts` | `RINGS_BY_ID` texture only |
+| `app/render/layers/BeltLayer.ts` (new) | the belt bands and labels |
+| `app/store/mapFilters.ts`, `app/ui/filters/` | the Belts layer |
+| `app/ui/panels/bodyDetails.ts`, `BodyInspector.tsx` | the star's phase, Belts and Rings sections |
+| `app/store/systemBrowser.ts`, `app/ui/systems/*` | filters, columns, the diagram, the detail |
+| `scripts/systems/report.mjs` | the new blocks (through `reportText`) |
+| `test/smoke/generated.mjs` | a binary seed and a red giant seed |
+
+## Steps
+
+1. **Interface.**
+   - The model types, validation and SOI cap, with their tests.
+   - `SAVE_VERSION` 6.
+   - The generator's public types, with empty values where the stages don't yet fill them.
+   - The **generator 9 fixture**, recorded before any generator change: for 300 seeds, a hash of each body's inputs and of the summary's planets, moons and small bodies.
+2. **The companion** (A): drawing it, the stable limit, truncating the disk, the belt and comet limits, the Kozai step, the conversion. Tests and a first tune of its share.
+3. **Red giants** (B): the track, the late-life draw, `todayStar` and the audit of the 43 readers, the late steps, swallowing, widening, drying. Tests and a first tune.
+4. **Belts** (C): `beltStep`, the population, the conversion, the real belts.
+5. **Rings** (C): `ringStep`, the conversion, the real rings.
+6. **Play** (D): the SOI flight test, the camera's reach and framing, the stand-in's fallback, a binary and a giant system opened and flown in the app.
+7. **Statistics and the browser** (E).
+8. **The map and the inspector** (F): the companion's look and light, the giant's look, belt bands and their filter, model rings, the inspector sections.
+9. **Tuning** over a thousand seeds to the shares below. Docs:
+   - `features.md` (World generation), `architecture.md` (Celestial bodies; Generation pipeline), `interface.md` (map layers, inspector);
+   - `decisions.md` 651 to 655;
+   - `gameplay-ideas.md` (the Oort cloud and belt stirring kept as ideas);
+   - the layer `CLAUDE.md`s, the root `CLAUDE.md`'s status and `milestone-2-sprints.md`.
+10. **A short look together** at a dozen systems (four binaries, four giants, four ringed), using `node test/smoke/screens.mjs`, before closing. Anything it finds becomes a fix here or a 16c candidate.
+
+## Tests
+
+**Model** (`model/system/body.test.ts`, `foundation/orbital/soi.test.ts`):
+- `hillAtPeriapsis` by hand;
+- a non-root star's SOI is the smaller of the two: equal masses at 300 AU give about 0.69 × 300 AU, not 300;
+- every body of the real system and of 50 generated systems has exactly its Laplace SOI;
+- validation rejects:
+  - rings on a moon;
+  - rings inside the radius or reaching a major moon;
+  - a belt whose shares don't add up;
+  - a star orbiting a planet;
+  - an unknown phase;
+- a system with rings and belts survives a JSON round trip.
+
+**Save** (`save.schema.test.ts`): version 6. A saved binary system with rings and belts loads identically.
+
+**Sim** (`model/sim/`): a ship on a heliocentric ellipse reaching the test companion's SOI changes frame to it, and back out, with position continuous to the usual tolerance.
+
+**Generator, unit:**
+- `stableLimit` against Holman and Wiegert's table 3 (μ = 0.1 and 0.5, e = 0 to 0.7) within their quoted error.
+- `drawCompanion` alone: its ranges, and its share by type over 10⁵ draws.
+- `kozaiStep` from hand-made systems:
+  - nothing under 39.2°;
+  - nothing for a coupled outer planet;
+  - e within e_max;
+  - √(1−e²)·cos i kept;
+  - a crossing orbit ejected.
+- `lateTrack`:
+  - continuous in L, R and T across the phases;
+  - the Sun's track gives R ≈ 168 R☉ and L ≈ 2 350 at the tip and loses 0.25 M☉;
+  - radius and lost mass never fall.
+- `stepTimes`: a main-sequence star's are unchanged to the bit; an evolved star's have 30 + 8, the 30th at turnoff.
+- **Swallowing:** a hand-made giant swallows a 0.5 AU planet and its moon, keeps a 5 AU one, and logs both outcomes.
+- **Widening:** every planet's a × M(today) is unchanged by the stage, and moons' orbits are untouched.
+- **Drying:** a comet in a hot zone becomes an asteroid with its ices cut; on a main-sequence star nothing changes.
+- **`beltPopulation`:**
+  - counts fall with size;
+  - none under the named bodies above that size;
+  - mass ≥ the named bodies' mass;
+  - the mix adds up to 1;
+  - a belt with no named bodies gives none.
+- **`rocheLimit` and `ringsFor`:**
+  - Saturn's values give a Roche limit for ice near 140 000 km;
+  - rings stay clear of moons;
+  - warm ice rings become rock;
+  - no rings without room.
+
+**Generator, a thousand seeds** (`seeds.test.ts`):
+- **Companions:**
+  - in 17 to 23% of systems;
+  - by type in order F > G > K > M;
+  - a in [100, 1000] AU, and periapsis ≥ 60 AU;
+  - every planet's, belt's and small body's apoapsis under 0.9 a_c;
+  - the companion never inside any planet's SOI, and no planet inside its SOI.
+- **Kozai** in 1 to 10% of binary systems, each logged.
+- **Evolved stars** in 4 to 10% of G and F systems, none round K or M stars; subgiants outnumber red giants.
+- **Swallowing:**
+  - every surviving planet and small body keeps periapsis ≥ `MIN_STAR_RADII` × today's radius;
+  - every swallowed body is in `summary.swallowed` with a log entry;
+  - at least one red giant system in the thousand has swallowed a planet and one has a thaw.
+- **Replay** (S15-10) still holds, the late steps included.
+- **Rings:**
+  - bright on 8 to 25% of giants, faint on 70 to 90%;
+  - rocky rings under 5%;
+  - every ring valid against its planet's moons.
+- **Belts:**
+  - every belt has a population;
+  - median mass of asteroid belts within 10⁻⁵ to 10⁻² M⊕, of Kuiper belts 10⁻³ to 1 M⊕;
+  - counts over 1 km between 10³ and 10⁸.
+- **The generator 9 fixture:** every fixture seed with no companion and a main-sequence star has, once rings and belts are set aside, the same body inputs and facts as under generator 9. This shows that the new streams moved nothing else.
+
+**Statistics** (`stats.test.ts`): the new row fields from hand-made summaries; `reportText` shows both blocks; `csvText` has the columns.
+
+**UI and render:**
+- `bodyDetails` gives the phase, belts and rings lines;
+- `BodyLayer.test` adds one light per non-root star;
+- `planetRings` strips are deterministic per id;
+- `framing` ignores child stars;
+- the browser's filters keep and drop the right rows.
+
+**Smoke** (`generated.mjs`):
+- **A binary seed:** the companion's label is on the map; focusing it frames it; a second light exists.
+- **A red giant seed:** the inspector shows the phase.
+- **A ringed giant:** the rings mesh is visible.
+- **The real system:** the Belts layer draws the main belt.
+
+**Perf** (`npm run perf`): generating a system, and `systemRows` over the browser's range, stay within 10% of their budgets before the sprint.
+
+## Done when
+
+- Across a thousand seeds:
+  - about 20% of systems have a companion and about 7% of G and F systems an evolved star, within the tested ranges;
+  - a binary's planets, belts and comets all lie inside its stable zone;
+  - a red giant's history logs what it swallowed and what thawed;
+  - giants carry rings at the tested shares;
+  - every belt has a population.
+- A binary system and a red giant system can be opened from the browser and played on the map. The stand-in flies, the companion can be focused, and a ship can reach its SOI.
+- The real system shows its main belt, Kuiper belt and the four giants' rings from model data.
+- The browser and `npm run systems` show all four (binaries, evolved stars, rings, belts) with their filters and columns.
+- Systems with no companion and a main-sequence star are unchanged apart from their rings and belts (the fixture test).
+- `npm test`, `npm run lint`, `npm run build`, `npm run format:check`, `npm run smoke` and `npm run perf` pass.
+
+## Risks
+
+- **The 43 readers of the star's values.** Mistaking a main-sequence value for today's, or the reverse, would give giants with frozen-in disks, or ordinary systems that change. The fixture test catches the second; the giant tests catch the first.
+- **Camera range at 2 700 AU.** Raising `MAX_DISTANCE` could expose depth or float precision problems at the far end. The precision tests and a smoke check at full zoom-out cover it; framing keeps the default view on the planets.
+- **Kozai's geometry.** Turning the conserved quantity back into the map frame is fiddly. The unit tests pin the conservation law, and a wrong frame would show in the thousand-seed tilt spreads.
+- **Ring and belt numbers are estimates.** They are meant to be plausible and comparable between systems, not precise; sources are cited at each constant.
+- **Scope.** Four features in one sprint. If it runs long, rings (step 5) and the belt bands (part of step 8) are the parts that can move to 16c without breaking the rest.

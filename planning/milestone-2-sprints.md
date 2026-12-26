@@ -108,7 +108,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 16b — Wide binaries and red giants
 
-**Goal:** two kinds of system the generator can't make yet, both common in reality. Added during sprint 15 (decision 642). Lettered like milestone 1's 5b and 8b, because code and plans already cite sprints 16 to 23 by number.
+**Goal:** two kinds of system the generator can't make yet, both common in reality. Added during sprint 15 (decision 642). Detailed plan: [sprint-16b.md](sprint-16b.md), which also takes belts as populations and planetary rings from 16c's candidates, at the user's request. Lettered like milestone 1's 5b and 8b, because code and plans already cite sprints 16 to 23 by number.
 
 - **Wide binaries.** A share of systems (to tune; about half of Sun-like stars have a companion, many at hundreds of AU or more) get a second star, drawn by mass and by an orbit of roughly 100 to 1 000 AU.
   - In the history: the companion cuts the disk short (planets stay well inside about a quarter to a third of its closest approach; Holman and Wiegert 1999), which trims the outer belt and the comets, and it can slowly stretch and tilt the outer planets' orbits (the Kozai effect), logged as an event.
