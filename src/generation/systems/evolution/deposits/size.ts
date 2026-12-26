@@ -1,0 +1,100 @@
+/**
+ * A deposit's hidden number and its size (S16-12, S16-13 in planning/sprint-16.md). Each function
+ * draws what it needs from the stream it is given: the rule's, so no other rule's draws move.
+ * Every number here is a placeholder, to tune at the checkpoint.
+ */
+
+import { next, type Rng } from '../../../../foundation/math/rng';
+import type { DepositSetting } from '../../../../model/system/body';
+import type { DepositFixed, DepositInput } from './rule';
+
+/** A range, low to high. */
+export type Range = readonly [number, number];
+
+/** A number log-uniform in `[lo, hi]` from one draw. */
+export function logUniform([lo, hi]: Range, rng: Rng): number {
+  if (lo === hi) return lo;
+  return lo * (hi / lo) ** next(rng);
+}
+
+/**
+ * The hidden number (S16-12): log-uniform inside the band, times `scale` (the body's element
+ * ratio, where S16-6 says so), clamped to the band. One draw.
+ */
+export function hiddenNumber(band: Range, scale: number, rng: Rng): number {
+  const [lo, hi] = band;
+  return Math.min(hi, Math.max(lo, logUniform(band, rng) * scale));
+}
+
+/** Tonnes of a material that is `share` of a whole small body (a metal asteroid is its own ore). */
+export function bodyTonnes(fixed: Pick<DepositFixed, 'massKg'>, share: number): number {
+  return (fixed.massKg / 1000) * share;
+}
+
+/** How a regional deposit lies: how deep, over what share of the area, and its density. */
+export interface SettingShape {
+  /** km. */
+  depthKm: number;
+  /** The share of the body's surface (or of a crater's floor) it covers, log-uniform. */
+  area: Range;
+  /** t/m³. */
+  density: number;
+}
+
+/** Rock and ore, t/m³. */
+const ROCK = 3;
+/** Ice, t/m³. */
+const ICE = 0.93;
+
+/**
+ * The shape of a deposit by setting (S16-13), for planets and moons. A crater's area share is of
+ * its own floor; the rest are of the whole surface. 'body' is a small body's whole mass
+ * (`bodyTonnes`) and 'atmosphere' its whole column (`airTonnes`), so neither is here.
+ */
+export const SETTING_SHAPE: Readonly<
+  Record<Exclude<DepositSetting, 'body' | 'atmosphere'>, SettingShape>
+> = {
+  // Concentrated ores in the crust: 30 m over 1 to 10% of it. Bulk rock is `BULK_CRUST`.
+  crust: { depthKm: 0.03, area: [0.01, 0.1], density: ROCK },
+  'lava-plains': { depthKm: 0.03, area: [0.01, 0.1], density: ROCK },
+  crater: { depthKm: 0.03, area: [0.01, 0.1], density: ROCK },
+  polar: { depthKm: 0.005, area: [1e-4, 1e-3], density: ICE },
+  subsoil: { depthKm: 0.01, area: [0.1, 0.3], density: ICE },
+  basin: { depthKm: 0.01, area: [1e-3, 0.01], density: ROCK },
+  'surface-ice': { depthKm: 1, area: [1, 1], density: ICE },
+  brine: { depthKm: 10, area: [1, 1], density: 1 },
+};
+
+/** Bulk rock in the crust: 1 km over all of it. */
+export const BULK_CRUST: SettingShape = { depthKm: 1, area: [1, 1], density: ROCK };
+
+const M3_PER_KM3 = 1e9;
+
+/**
+ * Tonnes within reach of a regional deposit on a planet or moon (S16-13): the surface area (or a
+ * crater's, for `craterKm`) times a share drawn log-uniformly in the shape's range (one draw where
+ * the range is wide; none where it is a single value), times its depth and density.
+ */
+export function regionalTonnes(
+  input: Pick<DepositInput, 'fixed'>,
+  shape: SettingShape,
+  rng: Rng,
+  craterKm?: number,
+): number {
+  const area = craterKm !== undefined ? Math.PI * (craterKm / 2) ** 2 : input.fixed.areaKm2;
+  return area * logUniform(shape.area, rng) * shape.depthKm * M3_PER_KM3 * shape.density;
+}
+
+/**
+ * Tonnes of a gas that is `share` of the air: the whole column, P × area / g. `pressure` is bar.
+ * Draws nothing.
+ */
+export function airTonnes(
+  fixed: Pick<DepositFixed, 'areaKm2' | 'gravity'>,
+  pressure: number,
+  share: number,
+): number {
+  if (!(fixed.gravity > 0)) return 0;
+  const kg = (pressure * 1e5 * fixed.areaKm2 * 1e6) / fixed.gravity;
+  return (kg / 1000) * share;
+}

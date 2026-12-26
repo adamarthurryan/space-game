@@ -23,6 +23,9 @@ import type { HistoryEntry, StarFacts, WorkingBody, WorkingSystem } from '../typ
 import { PROCESSES, type Process } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
+import { depositStep } from './deposits/place';
+import type { DepositRule } from './deposits/rule';
+import { DEPOSIT_RULES } from './deposits/rules';
 import { presentDay } from './presentDay';
 import { evolveSmallBodies } from './smallBodies';
 import { luminosityAt, xuvAt, xuvFluence } from './star';
@@ -269,15 +272,18 @@ export function evolveAll(
 
 /**
  * Stage 6 (its stream is `stageRng(seed, 'evolution')`): every planet and moon above the
- * major-body mass, stepped, then the small bodies' one pass (S15-30). Returns a new working system
- * with `states` (each stepped body's last values), `worlds` (each one's present day, S15-31), the
- * small bodies' melt and broken cores, and the bodies' stage 6 entries; leaves its input unchanged.
+ * major-body mass, stepped, then the small bodies' one pass (S15-30), then the deposits (S16-7).
+ * Returns a new working system with `states` (each stepped body's last values), `worlds` (each
+ * one's present day, S15-31), the small bodies' melt and broken cores, the bodies' stage 6 entries
+ * and `deposits`; leaves its input unchanged. `deposits` is the deposit rules' table, or null to
+ * skip the deposit step (so the tests can check it changes nothing else).
  */
 export function evolutionStage(
   ws: WorkingSystem,
   rng: Rng,
   rules: readonly Rule[] = RULES,
   processes: readonly Process[] = PROCESSES,
+  deposits: readonly DepositRule[] | null = DEPOSIT_RULES,
 ): WorkingSystem {
   const states: WorkingSystem['states'] = {};
   const worlds: WorkingSystem['worlds'] = {};
@@ -287,7 +293,9 @@ export function evolutionStage(
     if (history === ws.history) history = { ...ws.history };
     history[id] = [...(history[id] ?? []), ...entries];
   };
+  const fixedById = new Map<BodyId, BodyFixed>();
   for (const [id, { values, entries, fixed }] of evolveAll(ws, rng, rules, processes)) {
+    fixedById.set(id, fixed);
     states[id] = values;
     worlds[id] = presentDay(values, fixed);
     addEntries(id, entries);
@@ -297,7 +305,7 @@ export function evolutionStage(
     addEntries(body.id, entries);
     return body;
   });
-  return {
+  const evolved: WorkingSystem = {
     ...ws,
     history,
     states,
@@ -305,6 +313,8 @@ export function evolutionStage(
     bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
     smallBodies,
   };
+  // Last, the deposits (S16-7): they read the evolved system and change nothing but `deposits`.
+  return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
 }
 
 /**

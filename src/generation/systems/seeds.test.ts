@@ -95,7 +95,9 @@ beforeAll(() => {
     return { settled, evolving, ws, g };
   });
   stats = aggregateRows(runs.map(({ g }) => rowOf(g.summary)));
-}, 5000);
+  // A thousand systems take a few seconds alone, more beside the rest of `npm test`; the deposit
+  // step (S16-7) adds about a seventh to stage 6.
+}, 15_000);
 
 const events = (ws: WorkingSystem, id: string) => ws.history[id]!.map((h) => h.event);
 
