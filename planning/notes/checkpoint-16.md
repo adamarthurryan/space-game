@@ -1,6 +1,6 @@
 # Sprint 16 checkpoint: which systems would be good to play
 
-**Status:** draft. The sample, the statistics and a first reading are written; the user's verdicts are still to come. It replaces the difficulty rating for now (decision 606). Findings may change the sprints after 16, and may add one to rework the rules. Changes are proposed, not made.
+**Status:** complete. The sample, the statistics, the user's verdicts, the patterns and the proposed changes are written. It replaced the difficulty rating for now (decision 606). The numbers and the sample were taken before the checkpoint's two fixes (ices need a cold surface; life rolls at 50%, decision 649), so they show sprint 16 as built in steps 1 to 10.
 
 **How to look:** System browser… (game menu), seeds starting `seed-`, from 1, 300 systems. Select a seed to see its Holds / Lacks line and each body's deposits; **Open on the map** to fly round it. `npm run systems -- --count 300 --from 1 --prefix seed-` gives the same numbers (`--together` for which materials share a body).
 
@@ -83,8 +83,33 @@ I think rings (eg. Saturn), belts (eg. asteroid, Kuiper) and maybe clouds (Oort)
 
 ## Patterns
 
-*After the verdicts.*
+- **Difficulty can't be judged yet.** Without probes, surveys or ship design, nothing yet says what a system costs to play. The verdicts turned instead to what makes a system interesting.
+- **Systems vary, bodies don't.** The systems differ well in structure and make-up (star, giants, chains, belts, migration). But their bodies are alike: a giant's disk moons all read "icy" at one temperature (Kiliakas), and rocky planets differ little beyond their distance. The Solar System's bodies each have a character of their own. Part of it is the description (nine surface types; every frozen body is "icy"), but mostly the generator lacks the processes that make bodies diverge:
+  - resonances that heat moons;
+  - air made from ices (no generated Titan);
+  - how far a body separated into layers;
+  - resurfacing;
+  - branching events (stripping impacts, a dying magnetic field, chaotic tilts, snowballs);
+  - life that does more than make oxygen.
+- **Sparse systems are hard, not broken.** Mialu (one hot giant, three planets, few small bodies) looks challenging; asteroid mining would supply some metal. Systems with nothing rich are acceptable as long as they are interesting.
+- **Abundant ammonia is fine.**
+- **One bug:** icy planets pulled in to 600 to 700 K by a compact chain still held surface ice (Cirindei).
 
 ## Proposed changes
 
-*After the verdicts: each marked as a change to the rules (in sprint 16 or a new sprint), to 16b or 16c, or to sprints 17 to 23.*
+Decided with the user at the checkpoint:
+
+1. **Fixed in sprint 16:** ice deposits need a surface cold enough today (Cirindei).
+2. **Changed in sprint 16:** each life roll is 50%, on the thesis that life is near-inevitable given the right circumstances, the half standing for necessary conditions the model doesn't track (decision 649). Surface life is now in about a quarter of systems, life under ice in a third.
+3. **A new sprint, 16c: body-level diversity** (decision 650), before generated surfaces (now 16d). It is a second level of the generator, refining each body's geology, climate, air and biology. It begins with research and discussion together with the user, to find interesting processes and outcomes; its plan follows. Candidates from this checkpoint:
+   - resonances among a giant's moons and the tidal heat they force;
+   - air from ices (Titan);
+   - differentiation, surface age and coatings;
+   - branching events;
+   - more state per body, and a richer present-day description;
+   - life's wider effects on air, climate and surfaces (open question 13);
+   - rings, belts as regions with an unseen population, and an Oort cloud;
+   - whether finer time steps add divergence (expected: less than events and state do);
+   - rock exposed on icy bodies that lost their ice (Cirindei's hot planets now hold nothing at all).
+
+Left open, for 16c or later: rich uranium stays rare (3.5% of systems even with more life), and salts are nearly everywhere through wet small bodies.

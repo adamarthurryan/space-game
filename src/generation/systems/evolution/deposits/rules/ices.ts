@@ -10,6 +10,7 @@
 
 import { OCEAN_HEAT } from '../../processes';
 import { AMMONIA_SHARE } from '../chemistry';
+import type { Chemistry } from '../../../types';
 import type { DepositInput, DepositRule } from '../rule';
 import { airTonnes, bodyTonnes, regionalTonnes, SETTING_SHAPE, type SettingShape } from '../size';
 import {
@@ -55,6 +56,55 @@ export const NITROGEN_ICE_BAND = [0.3, 0.95] as const;
 /** Nitrogen ice in plains: 500 m over 1 to 10% of the surface. */
 export const NITROGEN_ICE_SHAPE: SettingShape = { depthKm: 0.5, area: [0.01, 0.1], density: 1 };
 
+/** One of the five ices of a body's chemistry (S16-5). */
+type Ice = keyof Chemistry['ices'];
+
+/**
+ * The warmest mean surface temperature today, K, at which each ice stays within reach over billions
+ * of years on an airless body: on its surface under a lag of dust a metre or so thick, or inside a
+ * small body (the same, as its ice lies under the same lag). A body that formed icy and later moved
+ * in (a compact chain, a hot giant's push) keeps only the ices that are below their limit today.
+ * - Water: buried ice survives the age of the solar system in asteroids from about 2.5 AU out, and
+ *   in Ceres's crust (mean about 155 K at this generator's albedo), under metres of regolith
+ *   (Schorghofer 2008, ApJ 682; Prettyman et al. 2017); exposed ice needs under about 110 K.
+ * - Ammonia (as hydrates in the water ice): seen on Charon, Miranda and Enceladus (50 to 75 K), not
+ *   on Europa, Ganymede or Callisto (over 100 K).
+ * - Carbon dioxide: pure CO2 ice on Uranus's moons (60 to 80 K; Grundy et al. 2006), only bound in
+ *   other material on Jupiter's.
+ * - Methane: kept by Pluto, Eris, Makemake and Triton (35 to 50 K), lost by smaller or warmer
+ *   bodies (Schaller and Brown 2007).
+ * - Nitrogen: `NITROGEN_FROST`.
+ */
+export const AIRLESS_ICE_LIMIT: Readonly<Record<Ice, number>> = {
+  water: 165,
+  ammonia: 100,
+  carbonDioxide: 80,
+  methane: 60,
+  nitrogen: NITROGEN_FROST,
+};
+
+/**
+ * The same under a thick atmosphere (at least `THICK_AIR`), which holds the vapour back: water ice
+ * until it melts, the others until they boil at about 1 bar (Titan's methane lakes are at 94 K).
+ */
+export const UNDER_AIR_ICE_LIMIT: Readonly<Record<Ice, number>> = {
+  water: 273,
+  ammonia: 240,
+  carbonDioxide: 195,
+  methane: 112,
+  nitrogen: 77,
+};
+
+/** Which of the two limits a body reads: a thick atmosphere's, or the airless one. */
+export function iceLimit(input: DepositInput, ice: Ice): number {
+  const thick = keepsAir(input) && pressureOf(input) >= THICK_AIR;
+  return (thick ? UNDER_AIR_ICE_LIMIT : AIRLESS_ICE_LIMIT)[ice];
+}
+
+/** The ice stays on (or in) the body today: its mean surface temperature is at most the limit. */
+export const iceStays = (input: DepositInput, ice: Ice): boolean =>
+  input.fixed.temperature <= iceLimit(input, ice);
+
 /** The body itself for a small body, the frozen surface for a planet or moon. */
 const iceSetting = (input: DepositInput) => (isSmall(input) ? 'body' : 'surface-ice');
 
@@ -67,11 +117,15 @@ function iceTonnes(input: DepositInput, rng: Parameters<DepositRule['tonnes']>[1
 }
 
 /**
- * Icy, formed beyond the ammonia line (the deposit rules' condition). The ice lines' mixing gives a
- * trace to bodies just inside it (S16-5), which moves the hidden number but places nothing.
+ * Icy, formed beyond the ammonia line (the deposit rules' condition), and cold enough today to keep
+ * it (which also keeps the water ice over a brine: ammonia's limits are the lower). The ice lines'
+ * mixing gives a trace to bodies just inside it (S16-5), which moves the hidden number but places
+ * nothing.
  */
 const ammoniaIce = (input: DepositInput) =>
-  input.fixed.icy && input.fixed.formedAt >= input.fixed.iceLines.ammonia;
+  input.fixed.icy &&
+  input.fixed.formedAt >= input.fixed.iceLines.ammonia &&
+  iceStays(input, 'ammonia');
 /** Rocky, volcanic in its past, and keeping an atmosphere with carbon dioxide in it. */
 const volcanicCo2Air = (input: DepositInput) =>
   !input.fixed.icy &&
@@ -84,8 +138,9 @@ export const ICE_RULES: readonly DepositRule[] = [
     id: 'bulk-water-ice',
     material: 'water-ice',
     applies: () => true,
-    // Formed beyond the water line: an icy body (solids at least `ICY_SHARE` ice) or a comet.
-    when: (input) => input.fixed.icy && iceShare(input, 'water') > 0,
+    // Formed beyond the water line: an icy body (solids at least `ICY_SHARE` ice) or a comet, and
+    // cold enough today to keep it.
+    when: (input) => input.fixed.icy && iceShare(input, 'water') > 0 && iceStays(input, 'water'),
     odds: 1,
     grade: 'bulk',
     setting: iceSetting,
@@ -149,7 +204,8 @@ export const ICE_RULES: readonly DepositRule[] = [
     id: 'co2-ices',
     material: 'carbon-dioxide',
     applies: () => true,
-    when: (input) => input.fixed.icy && hasIce(input, 'carbonDioxide'),
+    when: (input) =>
+      input.fixed.icy && hasIce(input, 'carbonDioxide') && iceStays(input, 'carbonDioxide'),
     odds: 1,
     grade: 'bulk',
     setting: iceSetting,
@@ -164,6 +220,7 @@ export const ICE_RULES: readonly DepositRule[] = [
     // A large icy body, or methane in its ices: beyond the methane line (its mixing excluded).
     when: (input) =>
       input.fixed.icy &&
+      iceStays(input, 'methane') &&
       (input.fixed.radiusKm >= LARGE_ICY_RADIUS ||
         input.fixed.formedAt >= input.fixed.iceLines.methane),
     odds: (input) => Math.min(MAX_ODDS, METHANE_ODDS * input.chemistry.elements.carbonToOxygen),
@@ -226,6 +283,7 @@ export const ICE_RULES: readonly DepositRule[] = [
       input.fixed.icy &&
       input.fixed.radiusKm >= LARGE_ICY_RADIUS &&
       input.fixed.temperature <= NITROGEN_FROST &&
+      iceStays(input, 'nitrogen') &&
       hasIce(input, 'nitrogen'),
     odds: NITROGEN_ICE_ODDS,
     grade: 'bulk',

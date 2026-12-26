@@ -24,6 +24,7 @@ import { DRIFT_EVENT } from './evolution/rules';
 import type { PastFacts } from './evolution/deposits/past';
 import { depositInputs } from './evolution/deposits/place';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
+import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
 import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
 import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
 import { MAX_PLANETS, MIN_PLANETS, totalOf } from './cores';
@@ -699,13 +700,14 @@ const CONCENTRATED: readonly RawMaterialId[] = [
 
 /**
  * Each material's share of the thousand systems, [lowest, highest]: anywhere, and rich (graded
- * materials only). Measured at step 7 of sprint 16 (planning/sprint-16.md, "As built"), with margins
- * wide enough for noise, as sprint 15's mixes have.
+ * materials only). Measured at step 7 of sprint 16 (planning/sprint-16.md, "As built"), and again
+ * after its checkpoint (ices kept only below their limits today, life's rolls at even odds), with
+ * margins wide enough for noise, as sprint 15's mixes have.
  */
 const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [number, number] }> = {
   'water-ice': { any: [0.99, 1] },
   'carbon-dioxide': { any: [0.99, 1] },
-  methane: { any: [0.9, 1] },
+  methane: { any: [0.75, 0.88] },
   ammonia: { any: [0.99, 1], rich: [0.15, 0.32] },
   nitrogen: { any: [0.58, 0.76] },
   'carbonaceous-rock': { any: [0.99, 1] },
@@ -714,9 +716,9 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   'light-metal-ore': { any: [0.22, 0.36], rich: [0.08, 0.17] },
   'sulfide-ore': { any: [0.77, 0.9], rich: [0.35, 0.5] },
   'rare-earth-ore': { any: [0.79, 0.93], rich: [0.12, 0.24] },
-  'uranium-ore': { any: [0.79, 0.93], rich: [0.01, 0.04] },
+  'uranium-ore': { any: [0.79, 0.93], rich: [0.02, 0.06] },
   'platinum-ore': { any: [0.35, 0.51], rich: [0.24, 0.38] },
-  phosphate: { any: [0.83, 0.96], rich: [0.13, 0.25] },
+  phosphate: { any: [0.83, 0.96], rich: [0.22, 0.35] },
   salts: { any: [0.95, 1] },
 };
 
@@ -751,6 +753,44 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         expect(r, `rich ${m}`).toBeLessThanOrEqual(want.rich[1]);
       }
     }
+  });
+
+  it('life as its even odds give it (the checkpoint of sprint 16)', () => {
+    // Measured: surface life ever 27.6%, today 25.0%, life under ice 36.3% of systems.
+    expect(stats.having.lifeEver).toBeGreaterThan(0.22);
+    expect(stats.having.lifeEver).toBeLessThan(0.33);
+    expect(stats.having.lifeUnderIce).toBeGreaterThan(0.3);
+    expect(stats.having.lifeUnderIce).toBeLessThan(0.43);
+  });
+
+  it('no surface or body ice on a body warmer today than that ice stays at', () => {
+    /** The ice each rule's deposit is, for the rules that read a body's ices. */
+    const ICE_OF: Record<string, keyof typeof AIRLESS_ICE_LIMIT> = {
+      'bulk-water-ice': 'water',
+      'co2-ices': 'carbonDioxide',
+      methane: 'methane',
+      'lean-ammonia': 'ammonia',
+      'brine-ammonia': 'ammonia',
+      'nitrogen-ice': 'nitrogen',
+    };
+    let checked = 0;
+    for (const { ws } of runs) {
+      const inputs = new Map(
+        depositInputs(ws, stageRng(ws.seed, 'evolution')).map((i) => [i.id, i]),
+      );
+      for (const [id, deposits] of Object.entries(ws.deposits)) {
+        const input = inputs.get(id)!;
+        for (const d of deposits) {
+          const ice = ICE_OF[d.rule];
+          if (!ice) continue;
+          const what = `${ws.seed} ${id} ${d.rule} at ${input.fixed.temperature.toFixed(0)} K`;
+          expect(input.fixed.temperature, what).toBeLessThanOrEqual(iceLimit(input, ice));
+          expect(input.fixed.temperature, what).toBeLessThanOrEqual(UNDER_AIR_ICE_LIMIT[ice]);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(50_000);
   });
 
   it('no body holds all 15, nor rich grades of all five concentrated materials', () => {

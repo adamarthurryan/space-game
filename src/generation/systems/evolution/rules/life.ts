@@ -1,8 +1,11 @@
 /**
  * Stage 6's rules for life (S15-27 in planning/sprint-15.md), by the deposit rules' table
- * (planning/notes/deposit-rules.md). The odds are placeholders: tuning them to about 1 system in 20
- * with surface life is sprint 16's (decision 620). Each step's chance is rolled once, when its
- * condition is first met. Life under ice is hidden: it is kept in the state for the summary's
+ * (planning/notes/deposit-rules.md). Each step's chance is rolled once, when its condition is first
+ * met. The odds (sprint 16's checkpoint): life is taken to be near-inevitable where the conditions
+ * the model tracks are met (an ocean that lasts, or one under ice on rock), so each roll is an even
+ * chance, the half standing for the conditions it doesn't track (chemistry, energy sources,
+ * stability over the ages). Over seed-1 to seed-1000 that gives surface life ever in about 27% of
+ * systems and life under ice in about 36%. Life under ice is hidden: it is kept in the state for the summary's
  * `hidden`, never put on a `Body`.
  */
 
@@ -13,11 +16,11 @@ import { isGiant, type BodyFixed } from '../state';
 /** Simple life: a surface ocean that has lasted this many years… */
 export const SIMPLE_LIFE_YEARS = 1e9;
 /** …gives it this one chance. */
-export const SIMPLE_LIFE_CHANCE = 0.2;
+export const SIMPLE_LIFE_CHANCE = 0.5;
 /** Life under ice: an ocean under ice that has lasted this many years… */
 export const UNDER_ICE_YEARS = 1e9;
 /** …gives it this one chance (hidden: no effect on the air or the deposits). */
-export const UNDER_ICE_CHANCE = 0.05;
+export const UNDER_ICE_CHANCE = 0.5;
 /** Oxygen-making life: simple life, and a surface ocean lasting this many years more… */
 export const OXYGEN_LIFE_YEARS = 2e9;
 /** …gives it this one chance. */

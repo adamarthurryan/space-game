@@ -8,7 +8,7 @@
  * Some hand-made bodies differ from sprint 15's, or from a plain starting state, so that stage 6
  * reaches the deposit rules' description of them (the plan: fix the body, not the rule):
  * - Earth counts only the runs whose life reached oxygen-making (the table's "a living world with
- *   oxygen"): S15-27's odds give that in about 1 run in 11, and life's rules are not tuned (S16-1).
+ *   oxygen"): life's even odds (since sprint 16's checkpoint) give that in about 1 run in 4.
  * - Mars holds about 50 m of water (`testBodies.ts`), so its ice doesn't cover its rock.
  * - Titan starts with its air: stage 6 makes air only from melted or volcanic rock.
  * - The metallic asteroid starts as a broken core (the small-body pass makes one 1 time in 5).
@@ -16,8 +16,9 @@
  * Measured shares of the runs (step 6 of sprint 16):
  * - Moon: light metals 0.855, lean rare earths with lean uranium 0.575, polar ice 0.590; rich
  *   uranium and salts 0.
- * - Earth: rich phosphate 0.925, rich sulfides 0.835, salts 0.815, rich uranium 0.300, rich rare
- *   earths 0.175; iron-nickel 0.
+ * - Earth: rich phosphate 0.915, rich sulfides 0.825, salts 0.835, rich uranium 0.330, rich rare
+ *   earths 0.180; iron-nickel 0 (re-measured after the checkpoint's even odds for life and ice
+ *   limits; the other bodies' shares are unchanged).
  * - Mars: salts 0.795, lean phosphate 0.485, ground ice 0.765, nickel sulfides 0.405; plate
  *   sulfides and light metals 0.
  * - Metallic asteroid: iron-nickel and platinum 1, rich platinum 0.475; water ice and salts 0.

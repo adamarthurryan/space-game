@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16 are firm: they depend only on rules already written. Sprints 16b (wide binaries and red giants) and 16c (generated surfaces), both added during sprint 15, are likely: 16b's model of a second star and 16c's method are still to be chosen. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16 are firm: they depend only on rules already written. Sprints 16b (wide binaries and red giants) and 16d (generated surfaces), both added during sprint 15, are likely: 16b's model of a second star and 16d's method are still to be chosen. Sprint 16c (body-level diversity), added at sprint 16's checkpoint, starts with research and discussion, so its scope is open. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -16,7 +16,8 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | 15 | Histories | Read how each world became what it is |
 | 16 | Deposits and life | See where the riches are, and judge whether systems are worth playing |
 | 16b | Wide binaries and red giants | Meet systems with a distant second star, or round a swollen old one |
-| 16c | Generated surfaces | See each world's history on its face |
+| 16c | Body-level diversity | Find worlds and moons with characters of their own |
+| 16d | Generated surfaces | See each world's history on its face |
 | **Part B: exploring them** | | |
 | 17 | The known world | Start a system in partial ignorance |
 | 18 | The arrival | Fly the mothership in, and capture or be lost |
@@ -42,7 +43,7 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | What life means for settling and mining (decision 620) | 3 and 4 |
 | Difficulty rating (606), choosing the target system before the run | Not scheduled |
 | White dwarfs, close binaries, neutron stars | Not scheduled (see gameplay-ideas) |
-| Landing-site surface maps (the Surface tab), though 16c's surfaces are their base | 3 |
+| Landing-site surface maps (the Surface tab), though 16d's surfaces are their base | 3 |
 
 The sandbox and the real solar system stay as they are, for testing.
 
@@ -89,21 +90,21 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Done when:** starting conditions like those of Mercury, Venus, Earth, Mars and the Moon usually evolve into something like them, and every present-day feature can be traced to a line in the log.
 
-**As built:** the stand-in may start round a sub-Neptune (decision 638); generated orbits were revised at the user's request: no empty band round giants, hot giants in 3% of systems, wider eccentricities and tilts, a tilted star (641), and tides rounding close-in orbits (643); two sprints were added, 16b (wide binaries and red giants, 642) and 16c (generated surfaces, 639); the Lambert tool's silent miss, found during the sprint, was fixed alongside it (pull request 19).
+**As built:** the stand-in may start round a sub-Neptune (decision 638); generated orbits were revised at the user's request: no empty band round giants, hot giants in 3% of systems, wider eccentricities and tilts, a tilted star (641), and tides rounding close-in orbits (643); two sprints were added, 16b (wide binaries and red giants, 642) and 16c (generated surfaces, 639; now 16d, decision 650); the Lambert tool's silent miss, found during the sprint, was fixed alongside it (pull request 19).
 
 ### Sprint 16 — Deposits and life
 
 **Goal:** the 15 raw materials, placed by history. Detailed plan: [sprint-16.md](sprint-16.md).
 
 - Composition carried from stage 1, and deposits by the [deposit rules](notes/deposit-rules.md): material, lean or rich, the hidden exact number, and size.
-- ~~Living worlds tuned to about 1 system in 20 (decision 620).~~ Dropped by the user while planning: life stays where the rules put it (about 1 system in 10), with a review of its abundance and rules pinned for later (decision 644).
+- ~~Living worlds tuned to about 1 system in 20 (decision 620).~~ Dropped by the user while planning (decision 644); at the checkpoint each life roll became 50%, so surface life is in about a quarter of systems (649), with a review of its abundance and rules pinned (open question 13).
 - Resources and deposits in the browser: what each system holds, what it lacks, and what is found together.
 - The solar system test from the deposit rules, and distribution tests that catch a rule drifting.
 - **Checkpoint, together with you:** look through many systems and ask which would be good to play. This replaces the difficulty rating for now (decision 606). Its findings may change the sprints after it, and may add one to rework the rules.
 
 **Done when:** every material turns up somewhere across many seeds, no system has everything on one body, and the checkpoint is written up.
 
-**As built:** built, apart from the checkpoint (step 11, still to come with the user). Deposits are on `Body` and saved, `SAVE_VERSION` 5 (decision 645), and show during play only with the developer setting (646); stage 1 rolls a mix of elements (647); at the user's request a tenth of belt bodies come from the inner disk, so metal asteroids are in about half of belt systems (648); life was left as it is, about 11% of systems (644).
+**Built.** Deposits are on `Body` and saved, `SAVE_VERSION` 5 (decision 645), and show during play only with the developer setting (646); stage 1 rolls a mix of elements (647); at the user's request a tenth of belt bodies come from the inner disk, so metal asteroids are in about half of belt systems (648). Life was first left as it was (644), then at the checkpoint each life roll became 50% (649): surface life in about a quarter of systems. The checkpoint ([checkpoint-16.md](notes/checkpoint-16.md)) found systems varied but their bodies alike, and added sprint 16c, body-level diversity, before generated surfaces, now 16d (650).
 
 ### Sprint 16b — Wide binaries and red giants
 
@@ -121,11 +122,30 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Done when:** across many seeds both kinds appear at their tuned shares; a binary's planets and belts stay inside its stable zone; a red giant's history logs what it swallowed and what thawed; and a binary system and a red giant system can be opened and played on the map.
 
-**Why here:** after sprint 16, whose checkpoint is where "what does the generator lack" is asked, so these join as answers to it. Before 16c, so that surfaces can show thawed moons and roasted worlds. Before 17 and 18, so that one knowledge refactor covers a second star, and the arrival can allow for its pull.
+**Why here:** after sprint 16, whose checkpoint is where "what does the generator lack" is asked, so these join as answers to it. Before 16d, so that surfaces can show thawed moons and roasted worlds. Before 17 and 18, so that one knowledge refactor covers a second star, and the arrival can allow for its pull.
 
-### Sprint 16c — Generated surfaces
+### Sprint 16c — Body-level diversity
 
-**Goal:** each generated body looks like its own history, not a tinted copy of one of a few shared maps. Added during sprint 15 (decision 639; it was first planned as 16b, and moved to 16c when 16b took wide binaries and red giants).
+**Goal:** each planet and moon has a character of its own, as the Solar System's bodies do, not only the system as a whole. Added at sprint 16's checkpoint (decision 650), where the user found the systems varied in structure but their bodies alike: a giant's disk moons all read "icy", and rocky planets differ little beyond their distance. The generator so far models the system (collapse, disk, orbits, bombardment, the star's brightening); this sprint adds a second level that refines each body's geology, climate, air and biology.
+
+- **First, research and discussion, together with you.** A study note (`planning/notes/body-diversity.md`) of the processes and outcomes that make bodies differ, with sources, and what each would mean for play. Then we choose which to build. The sprint's detailed plan is written after that phase, not before.
+- **Candidates raised at the checkpoint, to research:**
+  - Orbital resonances among a giant's moons, whose forced eccentricities drive tidal heating (Io, Europa, Enceladus). Today every moon is heated as if it had Io's forcing, so only the innermost warms.
+  - Air made from ices, as Titan's nitrogen came from ammonia; today stage 6 makes air only from melted or volcanic rock, so no generated moon gets thick nitrogen air.
+  - How far a body separated into layers (Ganymede against Callisto), surface age and resurfacing, and coatings from outside (Iapetus).
+  - Branching events with large effects: giant impacts that strip or melt a planet (Mercury, the Moon, Mars's two hemispheres), a magnetic field dying and the air going with it, a chaotic axial tilt, snowball episodes, the end of plate tectonics.
+  - More state per body, and a richer present-day description than nine surface types.
+  - Life that does more than make oxygen: ecologically shaped air, climate and surfaces. With life more common since sprint 16 (decision 649), this is where it gains variety; it overlaps open question 13, the life review.
+  - Rings on giants, belts as regions with an unseen population beyond their named bodies, and an Oort cloud as the source of long-period comets.
+- Whether a shorter time step would let bodies diverge more is one of the questions; sprint 16's view is that divergence comes from branching events and more state, not finer steps alone.
+
+**Done when:** to be set by the detailed plan. At least: the study note is written and discussed, and the chosen processes make bodies of the same kind distinguishable across many seeds, in the browser and the inspector.
+
+**Why here:** after 16b, so that a second star and red giants are among the causes of variety; before 16d, so that generated surfaces have the facts that make each world its own to draw; before 17, so that one knowledge refactor covers them.
+
+### Sprint 16d — Generated surfaces
+
+**Goal:** each generated body looks like its own history, not a tinted copy of one of a few shared maps. Added during sprint 15 (decision 639; it was first planned as 16b, moved to 16c when 16b took wide binaries and red giants, and to 16d when 16c took body-level diversity, decision 650).
 
 - **Surfaces made from the body's facts:** its seed, its present-day `world` and its history. Seas and coastlines from its water; crater density from its age, its air and its large impacts, with the logged craters at their sizes; dark lava plains where the log has them; ice caps from its ice flags; bands and storms on giants from their temperature; and a haze for thick air.
 - **Clues drawn where sprint 16 placed them,** such as salt flats and pale ancient crust, so that sprint 20's surveys have something to point at. What can be seen from where is still sprint 17's.
@@ -137,7 +157,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Done when:** across many seeds, worlds of the same kind can be told apart and each matches its history (an ocean world has seas where its log says water stayed; a cratered world's large impacts can be found), and the frame rate holds in the stress scene and a full generated system on a laptop's integrated graphics.
 
-**Why here:** after sprints 16 and 16b, every fact a surface shows (history, deposits and their clues, and the new kinds of star) exists, and the checkpoint has looked at many systems. Before sprint 17, so that one knowledge refactor can decide what of a surface is known.
+**Why here:** after sprints 16, 16b and 16c, every fact a surface shows (history, deposits and their clues, the new kinds of star, and each body's own character) exists, and the checkpoint has looked at many systems. Before sprint 17, so that one knowledge refactor can decide what of a surface is known.
 
 ---
 

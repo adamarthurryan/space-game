@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`), 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) and 15 (histories; `planning/sprint-15.md`) are complete. Sprint 16 (deposits and life; `planning/sprint-16.md`) is built, apart from its checkpoint (step 11, with the user). Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`), 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) and 15 (histories; `planning/sprint-15.md`) are complete. Sprint 16 (deposits and life; `planning/sprint-16.md`) is complete. Sprint 16b (wide binaries and red giants) is next, then 16c (body-level diversity, added at sprint 16's checkpoint) and 16d (generated surfaces); none has a detailed plan yet. Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
 
 # Scripts
 

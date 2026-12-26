@@ -20,7 +20,14 @@ import {
   URANIUM_WATER_YEARS,
 } from './history';
 import { DEPOSIT_RULES } from './index';
-import { COLD_POLES, LARGE_ICY_RADIUS, NITROGEN_FROST, THICK_AIR } from './ices';
+import {
+  AIRLESS_ICE_LIMIT,
+  COLD_POLES,
+  LARGE_ICY_RADIUS,
+  NITROGEN_FROST,
+  THICK_AIR,
+  UNDER_AIR_ICE_LIMIT,
+} from './ices';
 import { LIGHT_METAL_MAX_MASS, NEAR_WATER_LINE } from './rock';
 
 const STAGE = createRng('rules');
@@ -109,8 +116,9 @@ function made(m: Made = {}, id = 'gen-b1'): DepositInput {
 }
 
 const ICY = { iron: 0.1, rock: 0.3, water: 0.45, ices: 0.15, gas: 0 };
+/** A comet far out (40 K), cold enough for every ice. */
 const comet = (formedAt: number, more: Made = {}) =>
-  made({ ingredients: ICY, icy: true, formedAt, radiusKm: 5, ...more });
+  made({ ingredients: ICY, icy: true, formedAt, radiusKm: 5, temperature: 40, ...more });
 const icyMoon = (more: Made = {}) =>
   made({
     role: 'moon',
@@ -119,6 +127,7 @@ const icyMoon = (more: Made = {}) =>
     formedAt: 6,
     radiusKm: 1300,
     mass: 0.02,
+    temperature: 80,
     world: { surface: 'icy' },
     ...more,
   });
@@ -351,6 +360,39 @@ describe('the deposit tables', () => {
     for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     // Every rule has a case below.
     expect(CASES.map(([id]) => id).sort()).toEqual([...ids].sort());
+  });
+
+  it('place no surface or body ice on a body warmer today than the ice stays at', () => {
+    // [rule, its case's body, the ice whose limit it reads]: one degree over it, it misses.
+    const ICE_OF: readonly [string, keyof typeof AIRLESS_ICE_LIMIT][] = [
+      ['bulk-water-ice', 'water'],
+      ['co2-ices', 'carbonDioxide'],
+      ['methane', 'methane'],
+      ['lean-ammonia', 'ammonia'],
+      ['brine-ammonia', 'ammonia'],
+      ['nitrogen-ice', 'nitrogen'],
+    ];
+    for (const [id, ice] of ICE_OF) {
+      const yes = CASES.find(([c]) => c === id)![1];
+      const at = (t: number) => ({ ...yes, fixed: { ...yes.fixed, temperature: t } });
+      expect(fires(id, at(AIRLESS_ICE_LIMIT[ice])), id).toBe(true);
+      expect(fires(id, at(AIRLESS_ICE_LIMIT[ice] + 1)), id).toBe(false);
+    }
+    // A thick atmosphere holds the vapour back: Titan's methane at 94 K, not on an airless body.
+    const titan = (air: boolean) =>
+      icyMoon({
+        temperature: 94,
+        formedAt: LINES.methane,
+        values: air ? { air: { nitrogen: 1.45, methane: 0.08 }, airless: false } : {},
+      });
+    expect(fires('methane', titan(true))).toBe(true);
+    expect(fires('methane', titan(false))).toBe(false);
+    expect(UNDER_AIR_ICE_LIMIT.methane).toBeGreaterThan(94);
+    // Water ice under air until it melts; a hot icy planet keeps none.
+    const hot = (t: number) =>
+      icyMoon({ temperature: t, values: { air: { 'carbon-dioxide': 1 }, airless: false } });
+    expect(fires('bulk-water-ice', hot(UNDER_AIR_ICE_LIMIT.water))).toBe(true);
+    expect(fires('bulk-water-ice', hot(650))).toBe(false);
   });
 
   it.each(CASES)('%s: fires when its condition holds, not when it just misses', (id, yes, no) => {
