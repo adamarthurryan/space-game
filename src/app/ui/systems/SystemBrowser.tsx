@@ -169,6 +169,13 @@ const MINIMUMS = [
   ['minMoons', 'Moons'],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
 
+/** S15-39: what a system must have today. */
+const CHECKS = [
+  ['ocean', 'Has a surface ocean'],
+  ['hycean', 'Has a Hycean world'],
+  ['life', 'Has life'],
+] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
+
 const without = <T,>(list: readonly T[], x: T) => list.filter((y) => y !== x);
 const toggled = <T,>(hidden: readonly T[], x: T) =>
   hidden.includes(x) ? without(hidden, x) : [...hidden, x];
@@ -253,6 +260,16 @@ function Filters({ shown, all }: { shown: number; all: number }) {
         />
         Temperate planet
       </label>
+      {CHECKS.map(([key, label]) => (
+        <label key={key}>
+          <input
+            type="checkbox"
+            checked={f[key]}
+            onChange={(e) => setFilters({ [key]: e.target.checked })}
+          />
+          {label}
+        </label>
+      ))}
       {filtering(f) && (
         <button type="button" className={styles['reset']} onClick={resetFilters}>
           Reset

@@ -152,6 +152,47 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(screen.getByRole('region', { name: 'System browser' })).toBeTruthy();
   });
 
+  it('filters by a surface ocean, a Hycean world and life, with the count (S15-39)', async () => {
+    const user = await openBrowser();
+    const oceans = ROWS.filter((r) => r.oceans > 0);
+    const living = oceans.filter((r) => r.living > 0);
+    expect(oceans.length).toBeGreaterThan(0);
+    expect(oceans.length).toBeLessThan(60);
+    await user.click(screen.getByLabelText('Has a surface ocean'));
+    expect(count()).toBe(`${oceans.length} of 60`);
+    expect(listed()).toEqual(oceans.slice(0, listed().length).map((r) => r.seed));
+    await user.click(screen.getByLabelText('Has life'));
+    expect(count()).toBe(`${living.length} of 60`);
+    await user.click(button('Reset'));
+    await user.click(screen.getByLabelText('Has a Hycean world'));
+    expect(count()).toBe(`${ROWS.filter((r) => r.hycean > 0).length} of 60`);
+    await user.click(button('Reset'));
+    // The new columns: oceans, sub-Neptunes and life.
+    for (const name of [/^Ocean/, /^Sub-N\./, /^Life/]) {
+      expect(screen.getByRole('columnheader', { name })).toBeTruthy();
+    }
+  });
+
+  it("shows each planet's surface, air and temperature, and a History per body (S15-39)", async () => {
+    const user = await openBrowser();
+    await user.click(rowOfSeed('seed-1'));
+    const row = ROWS[0]!;
+    const pane = screen.getByRole('region', { name: `System ${row.name}` });
+    const planets = within(pane).getByRole('list', { name: 'Planets' });
+    expect(within(planets).getAllByText(/ K( at 1 bar)?( · .*)?$/).length).toBeGreaterThanOrEqual(
+      row.planets,
+    );
+    const expanders = within(pane).getAllByText('History', { selector: 'summary' });
+    // The star, each planet and each moon.
+    expect(expanders).toHaveLength(1 + row.planets + row.moons);
+    expect(within(pane).queryByRole('list', { name: `History of ${row.name}` })).toBeNull();
+    await user.click(expanders[0]!);
+    const star = within(pane).getByRole('list', { name: `History of ${row.name}` });
+    expect(within(star).getByText(/^The cloud collapsed into a [MKGF] star/)).toBeTruthy();
+    await user.click(expanders[1]!);
+    expect(within(pane).getByText(/^A core formed at /)).toBeTruthy();
+  });
+
   it('selects by click and by the keyboard, and shows the system in full', async () => {
     const user = await openBrowser();
     await user.click(rowOfSeed('seed-1'));

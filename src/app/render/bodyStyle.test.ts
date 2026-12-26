@@ -3,17 +3,19 @@ import { G } from '../../foundation/math/units';
 import { ASTEROIDS } from '../../generation/scenarios/data/asteroids';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
-import { getBody, type Body } from '../../model/system/body';
+import { bodyDensity, getBody, type Body, type WorldFacts } from '../../model/system/body';
 import {
   ATMO_MAX_FRACTION,
   ATMO_MIN_FRACTION,
   atmosphereStyle,
+  bodyColor,
   bodyStyle,
   CLASS_COLORS,
+  COLOUR_LOOKS,
+  GAS_COLORS,
   genericLook,
   genericTexture,
   MARKER_PX,
-  planetTint,
   smallBodyTint,
   RINGS_BY_ID,
   starColor,
@@ -22,7 +24,6 @@ import {
   starMap,
   SUN_TEMPERATURE,
 } from './bodyStyle';
-import type { PlanetLook } from './planetLooks';
 
 const sys = generateRealSystem(SANDBOX_EPOCH_JD);
 const HEX = /^#[0-9a-f]{6}$/;
@@ -165,32 +166,122 @@ describe('stars and generated planets (S13-29)', () => {
     expect(lb).toBeLessThan(lg!);
     expect(lb).toBeGreaterThan(150);
   });
+});
 
-  it('tints a generated planet by kind and temperature, varied a little by its ID', () => {
-    const mars = getBody(sys, 'mars');
-    const planet: Body = { ...mars, id: 'gen-p1', atmosphereHeight: 100 };
-    const style = (kind: PlanetLook['kind'], temperature: number, id = 'gen-p1') =>
-      bodyStyle({ ...planet, id }, { kind, temperature }).surface;
-    expect(style('rocky', 280).tint).toMatch(HEX);
-    expect(style('rocky', 280).tint).toBe(style('rocky', 280).tint);
-    expect(style('rocky', 280, 'gen-p2').tint).not.toBe(style('rocky', 280).tint);
-    expect(style('rocky', 280).texture).toBeUndefined();
-    expect(style('gas-giant', 100).generic).toBe('gas-giant');
-    expect(style('ice-giant', 50).generic).toBe('ice-giant');
-    expect(style('icy', 60).generic).toBe('icy');
-    expect(style('rocky', 280).generic).toBe('rocky');
-    // A small airless rock is cratered.
-    const rock: Body = { ...getBody(sys, 'mercury'), id: 'gen-p3' };
-    expect(bodyStyle(rock, { kind: 'rocky', temperature: 400 }).surface.generic).toBe('cratered');
-    // Cold ice is white, a warm icy planet an ocean blue.
-    const [r, g, b] = rgb(planetTint({ kind: 'icy', temperature: 60 }, 'x'));
-    expect(Math.min(r!, g!, b!)).toBeGreaterThan(200);
-    const [or, , ob] = rgb(planetTint({ kind: 'icy', temperature: 320 }, 'x'));
-    expect(ob! - or!).toBeGreaterThan(60);
-    // A giant's atmosphere glows in its own tint.
-    const giant: Body = { ...getBody(sys, 'jupiter'), id: 'gen-p4' };
-    const look: PlanetLook = { kind: 'gas-giant', temperature: 120 };
-    expect(atmosphereStyle(giant, look)!.color).toBe(bodyStyle(giant, look).surface.tint);
+describe('looks from world (S15-33 to S15-35)', () => {
+  const world = (over: Partial<WorldFacts> = {}, air: Partial<WorldFacts['atmosphere']> = {}) =>
+    ({
+      surface: 'cratered',
+      temperature: 280,
+      atmosphere: { pressure: 0, main: 'none', oxygen: false, ...air },
+      ice: { polar: false, subsurface: false, global: false },
+      ocean: 'none',
+      volcanic: false,
+      life: 'none',
+      ...over,
+    }) as WorldFacts;
+  /** A Mars-sized generated planet with this world. */
+  const planet = (w: WorldFacts, id = 'gen-p1', base = 'mars'): Body => ({
+    ...getBody(sys, base),
+    id,
+    atmosphereHeight: w.atmosphere.main === 'none' ? 0 : 100,
+    world: w,
+  });
+  const surface = (w: WorldFacts, id?: string, base?: string) =>
+    bodyStyle(planet(w, id, base)).surface;
+
+  it('picks a generic map by surface', () => {
+    const cases: [WorldFacts['surface'], string, string][] = [
+      ['ocean', 'mars', 'ocean'],
+      ['continental', 'mars', 'continental'],
+      ['desert', 'mars', 'desert'],
+      ['volcanic', 'mars', 'volcanic'],
+      ['molten', 'mars', 'lava'],
+      ['cratered', 'mars', 'cratered'],
+      ['icy', 'mars', 'icy'],
+      ['hycean', 'neptune', 'banded'],
+      ['gaseous', 'jupiter', 'gas-giant'],
+      ['gaseous', 'neptune', 'ice-giant'],
+    ];
+    for (const [kind, base, generic] of cases) {
+      const s = surface(world({ surface: kind }), 'gen-p1', base);
+      expect(s.generic, kind).toBe(generic);
+      expect(s.tint).toMatch(HEX);
+      expect(s.texture).toBeUndefined();
+    }
+    // A sub-Neptune: gaseous, under 10.5 Earth masses (Earth's mass here).
+    expect(surface(world({ surface: 'gaseous' }), 'gen-p1', 'earth').generic).toBe('banded');
+  });
+
+  it('draws the maps in colour under a near-white, and the others under the tint', () => {
+    const ocean = surface(world({ surface: 'ocean' }));
+    expect(COLOUR_LOOKS.has(ocean.generic)).toBe(true);
+    expect(Math.min(...ocean.mapColor!)).toBeGreaterThan(0.8);
+    // Before the map loads, the flat sphere is ocean blue.
+    const [r, , b] = rgb(ocean.tint);
+    expect(b! - r!).toBeGreaterThan(60);
+    expect(surface(world({ surface: 'desert' })).mapColor).toBeUndefined();
+  });
+
+  it('tints by temperature, varied a little by ID', () => {
+    const desert = (t: number, id = 'gen-p1') =>
+      surface(world({ surface: 'desert', temperature: t }), id);
+    expect(desert(280).tint).toBe(desert(280).tint);
+    expect(desert(280, 'gen-p2').tint).not.toBe(desert(280).tint);
+    expect(desert(280).tint).not.toBe(desert(900).tint);
+    const ocean = (id: string) => surface(world({ surface: 'ocean' }), id).mapColor;
+    expect(ocean('gen-p1')).not.toEqual(ocean('gen-p2'));
+    // Cold ice is frost white.
+    const [ir, ig, ib] = rgb(surface(world({ surface: 'icy', temperature: 60 })).tint);
+    expect(Math.min(ir!, ig!, ib!)).toBeGreaterThan(200);
+    // A moon's ice keeps its tint by density (S14-26).
+    const moon: Body = {
+      ...getBody(sys, 'ganymede'),
+      id: 'gen-p1-m1',
+      world: world({ surface: 'icy' }),
+    };
+    expect(bodyStyle(moon).surface.tint).toBe(smallBodyTint(bodyDensity(moon), moon.id));
+  });
+
+  it('colours the shell by main gas, hazy in thick air, and none without air', () => {
+    expect(atmosphereStyle(planet(world()))).toBeNull();
+    // Even with a height, 'none' has no shell.
+    expect(atmosphereStyle({ ...planet(world()), atmosphereHeight: 50 })).toBeNull();
+    const venus = atmosphereStyle(
+      planet(
+        world({ surface: 'desert', temperature: 730 }, { pressure: 90, main: 'carbon-dioxide' }),
+      ),
+    )!;
+    expect(venus.color).toBe(GAS_COLORS['carbon-dioxide']);
+    expect(venus.haze).toBeGreaterThan(0.5);
+    const earth = atmosphereStyle(
+      planet(world({ surface: 'continental' }, { pressure: 1, main: 'nitrogen' })),
+    )!;
+    expect(earth.color).toBe(GAS_COLORS.nitrogen);
+    expect(earth.haze).toBe(0);
+    const titan = atmosphereStyle(
+      planet(world({ surface: 'icy', temperature: 94 }, { pressure: 1.5, main: 'methane' })),
+    )!;
+    expect(titan.haze).toBeGreaterThanOrEqual(0.5);
+    const mars = atmosphereStyle(planet(world({}, { pressure: 0.006, main: 'carbon-dioxide' })))!;
+    expect(mars.rim).toBeLessThan(earth.rim);
+    // A giant's glows in its own tint.
+    const giant: Body = {
+      ...getBody(sys, 'jupiter'),
+      id: 'gen-p4',
+      world: world({
+        surface: 'gaseous',
+        temperature: 160,
+        atmosphere: { main: 'hydrogen', oxygen: false },
+      }),
+    };
+    expect(atmosphereStyle(giant)!.color).toBe(bodyStyle(giant).surface.tint);
+  });
+
+  it("keeps a marker's colour by class, cheaply", () => {
+    const p = planet(world({ surface: 'ocean' }));
+    expect(bodyColor(p)).toBe(CLASS_COLORS.planet);
+    expect(bodyColor(p)).toBe(bodyStyle(p).color);
   });
 });
 

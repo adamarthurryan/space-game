@@ -1,5 +1,6 @@
 import { ASTEROIDS } from '../../../generation/scenarios/data/asteroids';
-import { getBody, type BodyClass } from '../../../model/system/body';
+import { getBody, type BodyClass, type BodyId, type BodySystem } from '../../../model/system/body';
+import { useGeneratedHistory, type GeneratedHistory } from '../../store/generatedHistory';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import {
@@ -16,8 +17,10 @@ import { bodyDetails, STAR_TYPE_NAME } from './bodyDetails';
 import styles from './BodyInspector.module.css';
 import { DockWithButton, TargetButton } from './TargetSection';
 import { Section } from '../layout/Section';
+import { GENERATOR_CHANGED, HistoryList } from './HistoryList';
 import { Rows } from './Rows';
 import { useInspectorTime } from './useInspectorTime';
+import { worldRows } from './worldText';
 
 /** Bodies whose orbit comes from the asteroid sample (S8-22). */
 const SBDB_IDS = new Set(ASTEROIDS.map((a) => a.id));
@@ -32,8 +35,11 @@ const CLASS_NAME: Record<BodyClass, string> = {
 };
 
 /**
- * The selected body's star facts (S13-30, stars only), physical data, orbit and SOI (S2-18), updated at 10 Hz, as collapsible
- * sections (S10-27), all open by default, under a header with Focus, Target and Dock with.
+ * The selected body's star facts (S13-30, stars only), physical data, present-day world (S15-37,
+ * generated planets and large moons), orbit and SOI (S2-18), updated at 10 Hz, as collapsible
+ * sections (S10-27), all open by default, under a header with Focus, Target and Dock with. With
+ * Settings → Developer → Show generator history on, a generated body's History follows, closed at
+ * first (S15-37, decision 637).
  */
 export function BodyInspector() {
   const selected = useView((s) => s.selected);
@@ -42,6 +48,7 @@ export function BodyInspector() {
   // The orbit is shown at the preview time while previewing (S7-9).
   const { t, previewing } = useInspectorTime(now);
   const f = useFormat();
+  const history = useGeneratedHistory();
   if (!selected || selected.kind !== 'body' || !system.bodies[selected.id]) {
     return <p className={styles['empty']}>Nothing selected</p>;
   }
@@ -92,7 +99,7 @@ export function BodyInspector() {
     );
   }
 
-  // A star's own facts (S13-30 in planning/sprint-13.md); its history waits for sprint 15.
+  // A star's own facts (S13-30 in planning/sprint-13.md); its history is under History (S15-37).
   const star: [string, string][] | null = d.star
     ? [
         ['Spectral type', `${d.star.type} (${STAR_TYPE_NAME[d.star.type]})`],
@@ -136,6 +143,11 @@ export function BodyInspector() {
       <Section id="body.physical" title="Physical" defaultOpen>
         <Rows rows={physical} />
       </Section>
+      {body.world && (
+        <Section id="body.world" title="World" defaultOpen>
+          <Rows rows={worldRows(body.world)} label="World" />
+        </Section>
+      )}
       {orbit && (
         <Section
           id="body.orbit"
@@ -155,6 +167,31 @@ export function BodyInspector() {
       <Section id="body.soi" title="Sphere of influence" defaultOpen>
         <Rows rows={[['SOI radius', soi]]} />
       </Section>
+      {history && history.status !== 'none' && (
+        <Section id="body.history" title="History">
+          <BodyHistory history={history} system={system} id={body.id} />
+        </Section>
+      )}
     </section>
+  );
+}
+
+/** A generated body's history (S15-37), or why it can't be shown (S15-5). */
+function BodyHistory({
+  history,
+  system,
+  id,
+}: {
+  history: Exclude<GeneratedHistory, { status: 'none' }>;
+  system: BodySystem;
+  id: BodyId;
+}) {
+  if (history.status === 'changed') return <p className={styles['hint']}>{GENERATOR_CHANGED}</p>;
+  return (
+    <HistoryList
+      entries={history.history[id] ?? []}
+      nameOf={(other) => system.bodies[other]?.name}
+      label={`History of ${getBody(system, id).name}`}
+    />
   );
 }

@@ -75,7 +75,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 15 — Histories
 
-**Goal:** each body lives through its past, and the past can be read.
+**Built.** **Goal:** each body lives through its past, and the past can be read. Detailed plan: [sprint-15.md](sprint-15.md).
 
 - Stage 6, as rules in data files: condition, odds, effect and log line. Time steps are uneven: short early, long later.
 - The body state from [deposit-rules.md](notes/deposit-rules.md#what-the-generator-must-track): melting, volcanic lifetime, water, oxidising water, air, tectonics, large impacts, and life.
@@ -88,6 +88,8 @@ The sandbox and the real solar system stay as they are, for testing.
 - The history shown in the body inspector and the browser, as a developer's view. The player's view comes with surveys.
 
 **Done when:** starting conditions like those of Mercury, Venus, Earth, Mars and the Moon usually evolve into something like them, and every present-day feature can be traced to a line in the log.
+
+**As built:** the stand-in may start round a sub-Neptune (decision 638); generated orbits were revised at the user's request: no empty band round giants, hot giants in 3% of systems, wider eccentricities and tilts, a tilted star (641), and tides rounding close-in orbits (643); two sprints were added, 16b (wide binaries and red giants, 642) and 16c (generated surfaces, 639); the Lambert tool's silent miss, found during the sprint, was fixed alongside it (pull request 19).
 
 ### Sprint 16 — Deposits and life
 
@@ -158,7 +160,7 @@ The sandbox and the real solar system stay as they are, for testing.
 **Goal:** the run begins: coming in fast, with little fuel.
 
 - **First, fixes for open orbits**, from the capture experiment below: the porkchop's first column leaves room for the finite burn's lead, and its default axes stay inside the prediction horizon; apsis tolerances in the finite correction scale with the radius; the prediction horizon covers an open orbit through to periapsis (or the arrival starts within a few years of it). Each with a test from the experiment's failing cases.
-- **The Lambert tool's arrival correction can miss without a warning** (found in sprint 15, step 7b). In the generated scenario with seed 85, from the stand-in round a G star's gas giant at 4.4 AU, the porkchop's cheapest cell (2.66 km/s out, 5.90 km/s capture) planned an encounter periapsis of about 376 000 km instead of the 1 100 km asked, with no refusal. It reproduces under generator version 6 with the stand-in at 0.7 to 0.95 of its tenth of the SOI, and under version 7 as built. The fault is in the encounter correction (`planning/lambertTransfer.ts`, perhaps `aim.ts` or `finite.ts`). Fix: reach the asked periapsis within tolerance or refuse with a reason. Add a regression test from a hand-built start, and restore seed 85's case in `generated.done.test.ts` if it then flies (sprint 15 swapped it for seed 1577).
+- **Done early: the Lambert tool's arrival correction could miss without a warning** (found in sprint 15, step 7b, with seed 85). Fixed in `planning/lambertTransfer.ts` before sprint 18 (merged with pull request 19): the correction finishes from a wide orbit, and refuses an encounter it misses. Its test has a copy of seed 85's system, and `generated.done.test.ts` flies seed 85 again beside seed 1577.
 - **Structural mass replaces the backbone** (decision 605). It comes right after the fixes, because it sets the mothership's Δv, and so which arrivals can be captured.
 - The mothership as a ship design, replacing sprint 13's stand-in, and a random hyperbolic arrival, kept only if a capture is possible with a margin (decision 610).
 - Planning from an open orbit: extend the tools that assume a closed one, and add a **capture tool** if they aren't enough. Long burns are the known weak point (decision 502).
@@ -251,7 +253,6 @@ The questions are in [gameplay-ideas.md](../docs/gameplay-ideas.md#needed-for-mi
 
 | Before sprint | Question |
 | --- | --- |
-| 15 | How long the time steps are, and how detailed a history must be |
 | 18 | The structural mass formula; how wide the Δv margin is; whether captures at a giant planet count; whether loading a save may undo a lost ship (new) |
 | 20 | What the starting stock holds: refined materials, high-tech parts, or both (new) |
 | 21 | How much engineering detail the player sees; what stops one design being best |

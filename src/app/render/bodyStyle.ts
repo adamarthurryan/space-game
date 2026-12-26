@@ -1,6 +1,11 @@
 import { G } from '../../foundation/math/units';
-import { bodyDensity, type Body, type BodyClass } from '../../model/system/body';
-import type { PlanetLook } from './planetLooks';
+import {
+  bodyDensity,
+  type AtmosphereGas,
+  type Body,
+  type BodyClass,
+  type WorldFacts,
+} from '../../model/system/body';
 
 /**
  * How a body is drawn. Its markers, orbit line, label and SOI ring take one colour per class
@@ -22,7 +27,9 @@ export interface BodySurface {
   texture?: string;
   /**
    * A borrowed `texture` (a generated star's, S13-29) is drawn `desaturate` (0–1) of the way to
-   * grey, then multiplied by `mapColor`. A body's own map is drawn as it is.
+   * grey, then multiplied by `mapColor`. A body's own map is drawn as it is. A generic map in
+   * colour (`COLOUR_LOOKS`, S15-34) is multiplied by `mapColor` instead of `tint`, which is then
+   * only the flat sphere's colour before the map loads.
    */
   mapColor?: readonly [number, number, number];
   desaturate?: number;
@@ -37,8 +44,25 @@ export interface BodySurface {
 /** The map's background, behind every body (`--color-map-bg` in ui/theme.css, S10-26). */
 export const MAP_BACKGROUND = '#05060a';
 
-/** The five generic maps, in public/textures/generic (S8b-8). */
-export type GenericLook = 'rocky' | 'cratered' | 'icy' | 'gas-giant' | 'ice-giant';
+/**
+ * The generic maps, in public/textures/generic: sprint 8b's five (S8b-8), and sprint 15's six made
+ * by scripts/textures/generic.py for generated surfaces (S15-34).
+ */
+export type GenericLook =
+  | 'rocky'
+  | 'cratered'
+  | 'icy'
+  | 'gas-giant'
+  | 'ice-giant'
+  | 'ocean'
+  | 'continental'
+  | 'desert'
+  | 'volcanic'
+  | 'lava'
+  | 'banded';
+
+/** The generic maps drawn in their own colours, under a near-white `mapColor` (S15-34). */
+export const COLOUR_LOOKS: ReadonlySet<GenericLook> = new Set(['ocean', 'continental', 'lava']);
 
 const EARTH_MASS_KG = 5.972e24;
 /** Planets above this many Earth masses are gas giants, and from 5 up to it ice giants. */
@@ -113,26 +137,71 @@ const ATMOSPHERES_BY_ID: Readonly<Record<string, AtmosphereLook>> = {
 };
 
 /**
- * A body's atmosphere shell, or null if it has none (`atmosphereHeight` 0) (S8b-20). The shell is
- * `atmosphereHeight` above the surface, clamped to ATMO_MIN_FRACTION and ATMO_MAX_FRACTION of the
- * radius, so a giant's shows and Titan's stays a halo.
+ * A body's atmosphere shell, or null if it has none (`atmosphereHeight` 0, or a `world` whose
+ * main gas is 'none') (S8b-20, S15-35). The shell is `atmosphereHeight` above the surface, clamped
+ * to ATMO_MIN_FRACTION and ATMO_MAX_FRACTION of the radius, so a giant's shows and Titan's stays a
+ * halo. A real body has its own look; one with a `world` takes it from its air (`worldAtmosphere`);
+ * any other (a fictional body) a giant's rim in its own colour, else a pale blue one.
  */
-export function atmosphereStyle(body: Body, planet?: PlanetLook): AtmosphereStyle | null {
+export function atmosphereStyle(body: Body): AtmosphereStyle | null {
   if (!(body.atmosphereHeight > 0) || body.class === 'star') return null;
-  // Without an entry (a fictional body): a giant's rim in its own colour, else a pale blue one.
-  const giant = ['gas-giant', 'ice-giant'].includes(planet?.kind ?? genericLook(body));
-  const look = ATMOSPHERES_BY_ID[body.id] ?? {
-    color: giant ? bodyStyle(body, planet).surface.tint : '#bcd4ff',
-    rim: 0.4,
-    power: 3,
-    haze: 0,
-  };
+  if (body.world?.atmosphere.main === 'none') return null;
+  const giant = (look: GenericLook) => look === 'gas-giant' || look === 'ice-giant';
+  const look = ATMOSPHERES_BY_ID[body.id] ??
+    (body.world ? worldAtmosphere(body, body.world) : undefined) ?? {
+      color: giant(genericLook(body)) ? bodyStyle(body).surface.tint : '#bcd4ff',
+      rim: 0.4,
+      power: 3,
+      haze: 0,
+    };
   const height = Math.min(
     Math.max(body.atmosphereHeight, ATMO_MIN_FRACTION * body.radius),
     ATMO_MAX_FRACTION * body.radius,
   );
   return { ...look, scale: 1 + height / body.radius };
 }
+
+/** The shell's colour by main gas (S15-35). A hydrogen envelope's is its body's own tint. */
+export const GAS_COLORS: Readonly<Record<Exclude<AtmosphereGas, 'none'>, string>> = {
+  'carbon-dioxide': '#f4e4b4', // pale yellow, Venus's
+  nitrogen: '#7fb2ff', // Earth's blue
+  methane: '#d98f35', // Titan's orange haze
+  hydrogen: '#d8e4ec', // pale
+  water: '#e8eef4', // white steam
+  'rock-vapour': '#ffb070', // a lava world's glow
+};
+/** Surface pressures (bar) at which the haze starts, and at which it is thickest. */
+const HAZE_FROM_BAR = 10;
+const HAZE_FULL_BAR = 100;
+/** The haze over the disc in the thickest air: the surface still shows a little. */
+const HAZE_MAX = 0.6;
+/** A methane atmosphere's haze at any pressure (Titan's smog). */
+const METHANE_HAZE = 0.5;
+
+/**
+ * The atmosphere's look from its present-day air (S15-35): the main gas's colour, a stronger,
+ * softer rim in thicker air, and a haze over the disc from `HAZE_FROM_BAR`, rising with log P
+ * to `HAZE_MAX`. A giant or an envelope (no surface pressure) keeps sprint 13's rim in its tint.
+ */
+export function worldAtmosphere(body: Body, world: WorldFacts): AtmosphereLook | null {
+  const { main, pressure } = world.atmosphere;
+  if (main === 'none') return null;
+  if (pressure === undefined) {
+    return { color: bodyStyle(body).surface.tint, rim: 0.4, power: 3, haze: 0 };
+  }
+  const log = Math.log10(Math.max(pressure, 1e-6));
+  const thick = clamp01(
+    (log - Math.log10(HAZE_FROM_BAR)) / Math.log10(HAZE_FULL_BAR / HAZE_FROM_BAR),
+  );
+  return {
+    color: GAS_COLORS[main],
+    rim: Math.min(Math.max(0.8 + 0.2 * log, 0.35), 1),
+    power: pressure < 0.1 ? 4 : pressure < 10 ? 3 : 2.5,
+    haze: Math.max(thick * HAZE_MAX, main === 'methane' ? METHANE_HAZE : 0),
+  };
+}
+
+const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
 
 /** Bodies with a map of their own in public/textures/bodies (S8b-1). */
 const TEXTURED_IDS: ReadonlySet<string> = new Set([
@@ -218,26 +287,35 @@ const TINTS_BY_CLASS: Readonly<Record<BodyClass, string>> = {
 };
 
 /**
- * A body's style. A star is coloured by its temperature (S13-29 in planning/sprint-13.md), and
- * one without a map of its own borrows the Sun's, tinted. A generated planet's `planet` look
- * (`planetLooks`) gives its generic look and tint; a generated moon's or small body's tint is
- * from its density (S14-26 in planning/sprint-14.md).
+ * The colour of a body's marker, orbit line, label and SOI ring alone (S8b-9), for the paths that
+ * don't need its surface: a star's by its temperature, else its class's.
  */
-export function bodyStyle(body: Body, planet?: PlanetLook): BodyStyle {
+export const bodyColor = (body: Body): string =>
+  body.star ? starColor(body.star.temperature) : CLASS_COLORS[body.class];
+
+/**
+ * A body's style. A star is coloured by its temperature (S13-29 in planning/sprint-13.md), and
+ * one without a map of its own borrows the Sun's, tinted. A body with a `world` (a generated
+ * planet or large moon) takes its generic map and tint from its present-day surface
+ * (`worldSurface`, S15-33, S15-34); a generated small body's or small moon's tint is from its
+ * density (S14-26 in planning/sprint-14.md); anything else (the real system) from `genericLook`.
+ */
+export function bodyStyle(body: Body): BodyStyle {
   const star = body.star ? starColor(body.star.temperature) : undefined;
   const own = TEXTURED_IDS.has(body.id);
+  const world = !star && !own && body.world ? worldSurface(body, body.world) : undefined;
   return {
-    color: star ?? CLASS_COLORS[body.class],
+    color: bodyColor(body),
     markerPx: markerPx(body),
     surface: {
       tint:
         star ??
-        (planet
-          ? planetTint(planet, body.id)
-          : isGeneratedSmall(body)
-            ? smallBodyTint(bodyDensity(body), body.id)
-            : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
-      generic: planet ? planetGeneric(planet, body) : genericLook(body),
+        world?.tint ??
+        (isGeneratedSmall(body)
+          ? smallBodyTint(bodyDensity(body), body.id)
+          : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
+      generic: world?.generic ?? genericLook(body),
+      ...(world?.mapColor ? { mapColor: world.mapColor } : {}),
       ...(own ? { texture: `textures/bodies/${body.id}.webp` } : {}),
       ...(!own && body.star ? { texture: SUN_TEXTURE, ...starMap(body.star.temperature) } : {}),
       ...(body.id === 'earth'
@@ -319,10 +397,43 @@ export function starLight(temperature: number): string {
   return rgbToHex(ratio.map((c) => 1 - STAR_LIGHT_MIX + STAR_LIGHT_MIX * c) as Rgb);
 }
 
-/** Surface colours by kind, at equilibrium temperatures (K) between which they are blended. */
-const PLANET_TINTS: Readonly<Record<PlanetLook['kind'], readonly [number, string][]>> = {
+type Stops = readonly (readonly [number, string])[];
+
+/**
+ * Surface colours of a body with a `world`, by its present-day temperature (K, `world.temperature`:
+ * at the surface, or at 1 bar for a giant or an envelope), between which they are blended
+ * (S15-34). The giants' stops are sprint 13's by equilibrium temperature (S13-29), times the
+ * generator's 1.5 from equilibrium to 1 bar.
+ */
+const SURFACE_TINTS = {
+  // Saturn's pale gold when cold, Jupiter's tan, then darker and duller when hot.
+  'gas-giant': [
+    [105, '#e3cf9b'],
+    [195, '#d4b08c'],
+    [525, '#c79c74'],
+    [1200, '#a98a72'],
+    [1950, '#74625e'],
+  ],
+  // Neptune blue when cold, Uranus cyan, then paler.
+  'ice-giant': [
+    [52, '#5b7fde'],
+    [98, '#7ea9e3'],
+    [142, '#a6dbe0'],
+    [225, '#bfe2cf'],
+  ],
+  // A sub-Neptune: the ice giant's colours, greyer.
+  'sub-neptune': [
+    [52, '#6f80a8'],
+    [142, '#93a9bd'],
+    [600, '#a9b6c0'],
+  ],
+  // A Hycean world: pale teal.
+  hycean: [
+    [273, '#9fd3c7'],
+    [400, '#b8d8cf'],
+  ],
   // Grey when cold, tan when temperate, rust then dark and scorched when hot.
-  rocky: [
+  cratered: [
     [120, '#8f8a86'],
     [250, '#9c9389'],
     [320, '#a8916f'],
@@ -330,39 +441,36 @@ const PLANET_TINTS: Readonly<Record<PlanetLook['kind'], readonly [number, string
     [900, '#8a5a46'],
     [1300, '#6e4a40'],
   ],
-  // Frost white when cold; when warm the ice has thawed into a blue ocean, and when hot it is a
-  // pale steam haze.
+  // Pale sand when cold, ochre, then rust and dark when hot (a Venus under its haze).
+  desert: [
+    [150, '#a89a84'],
+    [250, '#b8986e'],
+    [400, '#c08c5a'],
+    [700, '#a8704e'],
+    [1200, '#7a5040'],
+  ],
+  // Sulphur yellow on a cold, tidally heated moon (Io), dark basalt with red when hot.
+  volcanic: [
+    [100, '#c2ab5e'],
+    [200, '#8a7a66'],
+    [400, '#7a6656'],
+    [800, '#6e4a3c'],
+    [1300, '#5e3a32'],
+  ],
+  // Frost white.
   icy: [
     [50, '#e6edf2'],
     [130, '#cfd9df'],
-    [175, '#b9c6c6'],
-    [240, '#7ea9c6'],
-    [320, '#4f84b6'],
-    [500, '#b9c3cc'],
-    [900, '#d4c9b2'],
+    [273, '#bfc8cc'],
   ],
-  // Neptune blue when cold, Uranus cyan, then paler.
-  'ice-giant': [
-    [35, '#5b7fde'],
-    [65, '#7ea9e3'],
-    [95, '#a6dbe0'],
-    [150, '#bfe2cf'],
-  ],
-  // A sub-Neptune (from sprint 15): the ice giant's colours, greyer (S15-34).
-  'sub-neptune': [
-    [35, '#6f80a8'],
-    [95, '#93a9bd'],
-    [400, '#a9b6c0'],
-  ],
-  // Saturn's pale gold when cold, Jupiter's tan, then darker and duller when hot.
-  'gas-giant': [
-    [70, '#e3cf9b'],
-    [130, '#d4b08c'],
-    [350, '#c79c74'],
-    [800, '#a98a72'],
-    [1300, '#74625e'],
-  ],
-};
+  // The flat sphere's colour before a map in colour loads: its map's mean.
+  ocean: [[0, '#1d4a85']],
+  continental: [[0, '#3b6488']],
+  molten: [[0, '#5a2a1a']],
+} satisfies Record<string, Stops>;
+
+/** The near-white that a generic map in colour is multiplied by, varied per body (S15-34). */
+const COLOUR_MAP_WHITE = '#ebe7df';
 
 /** The largest change of hue between two bodies of a kind and temperature, degrees. */
 const TINT_HUE_SPREAD = 10;
@@ -370,19 +478,11 @@ const TINT_HUE_SPREAD = 10;
 const TINT_LIGHTNESS_SPREAD = 0.08;
 
 /**
- * A generated planet's surface tint (S13-29): blended from its kind's colours by temperature,
- * then varied a little by a hash of its ID, so neighbours of one kind differ.
- */
-export function planetTint(look: PlanetLook, id: string): string {
-  return varied(blendStops(PLANET_TINTS[look.kind], look.temperature), id);
-}
-
-/**
  * A generated moon's, asteroid's, dwarf planet's or comet's surface colours by density, kg/m³
  * (S14-26): pale for ice, dark for rock. Dirty ice (half rock) is about 1 500; a minor body is a
  * fifth hollow (S14-21), so its rock is about 2 600.
  */
-const SMALL_BODY_TINTS: readonly (readonly [number, string])[] = [
+const SMALL_BODY_TINTS: Stops = [
   [1000, '#e4eaee'],
   [1500, '#c3c4c2'],
   [2000, '#a39c92'],
@@ -390,7 +490,7 @@ const SMALL_BODY_TINTS: readonly (readonly [number, string])[] = [
   [3500, '#7c736b'],
 ];
 
-/** Whether a body is a generated moon or small body: not a planet, whose tint is by kind. */
+/** Whether a body is a generated moon or small body: not a planet, which has a `world`. */
 const isGeneratedSmall = (body: Body) =>
   body.class !== 'star' && body.class !== 'planet' && body.id.startsWith('gen-');
 
@@ -399,7 +499,7 @@ export const smallBodyTint = (density: number, id: string): string =>
   varied(blendStops(SMALL_BODY_TINTS, density), id);
 
 /** The colour at `x` between the stops (ascending); the end stops' beyond them. */
-function blendStops(stops: readonly (readonly [number, string])[], x: number): Rgb {
+function blendStops(stops: Stops, x: number): Rgb {
   let rgb = hexToRgb(stops[0]![1]);
   for (let k = 1; k < stops.length; k++) {
     const [t0, c0] = stops[k - 1]!;
@@ -424,15 +524,74 @@ function varied(rgb: Rgb, id: string): string {
   );
 }
 
-/** Rocky planets below this many Earth masses without an atmosphere look cratered. */
-const CRATERED_EARTH_MASSES = 0.2;
+const earthsOf = (body: Body) => body.mu / G / EARTH_MASS_KG;
+/**
+ * A gaseous planet under this many Earth masses is a sub-Neptune: its core is under the
+ * generator's critical mass (10 M⊕) with at most 5% of hydrogen, so at most 10.53 M⊕, and an ice
+ * giant's core is at least 10 M⊕ with at least 5% more in gas, 10.5 M⊕ (`cores.ts`). `world` has
+ * no kind (S15-33), so the mass tells them apart; the few in between may take the other's tint.
+ */
+export const SUB_NEPTUNE_MAX_EARTH_MASSES = 10.5;
 
-/** A generated planet's generic look (S13-29): its kind, and small airless rocks cratered. */
-export function planetGeneric(look: PlanetLook, body: Body): GenericLook {
-  if (look.kind === 'sub-neptune') return 'ice-giant';
-  if (look.kind !== 'rocky') return look.kind;
-  const small = body.mu / G < CRATERED_EARTH_MASSES * EARTH_MASS_KG;
-  return small && body.atmosphereHeight === 0 ? 'cratered' : 'rocky';
+/** What a body's present-day surface gives its sphere (S15-34). */
+export interface WorldSurface {
+  generic: GenericLook;
+  tint: string;
+  /** For a map in colour (`COLOUR_LOOKS`): the near-white it is multiplied by. */
+  mapColor?: Rgb;
+}
+
+/**
+ * The generic map and tint of a body with a `world` (S15-33, S15-34), by its surface: a giant's
+ * or sub-Neptune's by mass (`GAS_GIANT_EARTH_MASSES`, `SUB_NEPTUNE_MAX_EARTH_MASSES`), Hycean
+ * worlds and sub-Neptunes banded, oceans and continents on their own maps in colour, a lava world
+ * on the lava map, volcanic plains, deserts, old craters and ice on theirs, tinted by temperature.
+ * A moon's ice and craters keep its tint by density (S14-26). Each tint, and a colour map's
+ * near-white, is varied a little by the body's ID.
+ */
+export function worldSurface(body: Body, world: WorldFacts): WorldSurface {
+  const t = world.temperature;
+  const tint = (stops: Stops) => varied(blendStops(stops, t), body.id);
+  const moon = body.class !== 'planet';
+  const colourMap = (generic: GenericLook, stops: Stops): WorldSurface => ({
+    generic,
+    tint: tint(stops),
+    mapColor: hexToRgb(varied(hexToRgb(COLOUR_MAP_WHITE), body.id)),
+  });
+  switch (world.surface) {
+    case 'gaseous': {
+      const earths = earthsOf(body);
+      if (earths > GAS_GIANT_EARTH_MASSES) {
+        return { generic: 'gas-giant', tint: tint(SURFACE_TINTS['gas-giant']) };
+      }
+      if (earths >= SUB_NEPTUNE_MAX_EARTH_MASSES) {
+        return { generic: 'ice-giant', tint: tint(SURFACE_TINTS['ice-giant']) };
+      }
+      return { generic: 'banded', tint: tint(SURFACE_TINTS['sub-neptune']) };
+    }
+    case 'hycean':
+      return { generic: 'banded', tint: tint(SURFACE_TINTS.hycean) };
+    case 'ocean':
+      return colourMap('ocean', SURFACE_TINTS.ocean);
+    case 'continental':
+      return colourMap('continental', SURFACE_TINTS.continental);
+    case 'molten':
+      return colourMap('lava', SURFACE_TINTS.molten);
+    case 'volcanic':
+      return { generic: 'volcanic', tint: tint(SURFACE_TINTS.volcanic) };
+    case 'desert':
+      return { generic: 'desert', tint: tint(SURFACE_TINTS.desert) };
+    case 'icy':
+      return {
+        generic: 'icy',
+        tint: moon ? smallBodyTint(bodyDensity(body), body.id) : tint(SURFACE_TINTS.icy),
+      };
+    case 'cratered':
+      return {
+        generic: 'cratered',
+        tint: moon ? smallBodyTint(bodyDensity(body), body.id) : tint(SURFACE_TINTS.cratered),
+      };
+  }
 }
 
 /**

@@ -2,7 +2,7 @@ import { Color, type Scene } from 'three';
 import type { BodySystem } from '../../../model/system/body';
 import { getBody } from '../../../model/system/body';
 import type { World } from '../../../model/sim/world';
-import { bodyStyle } from '../bodyStyle';
+import { bodyColor } from '../bodyStyle';
 import { frameWorldInto, type MapFrame } from '../mapFrame';
 import { createRing, disposeRing, placeRing, type Ring } from '../ringObject';
 import { soiRings } from '../soiRings';
@@ -37,7 +37,7 @@ export class SoiLayer implements MapLayer {
     rings.forEach((r, k) => {
       const ring = this.ringAt(k);
       const body = getBody(this.system, frame.order[r.index]!);
-      ring.material.color.copy(new Color(bodyStyle(body).color));
+      ring.material.color.copy(new Color(bodyColor(body)));
       ring.material.opacity = r.alpha;
       placeRing(ring, frame, frameWorldInto(frame, r.index, scratch), r.radius);
     });

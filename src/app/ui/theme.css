@@ -42,9 +42,17 @@
   --color-fleet-5: #9a6bff;
   --color-fleet-6: #1de9b6;
 
-  /* Colours: the system browser's diagram (S14-35 in planning/sprint-14.md) */
-  --color-planet-rocky: #d9854f;
-  --color-planet-icy: #d5ecf4;
+  /* Colours: the system browser's diagram (S14-35 in planning/sprint-14.md), planets by their
+     present-day surface, or by kind where there is none (S15-39 in planning/sprint-15.md) */
+  --color-surface-molten: #ff6a2b;
+  --color-surface-volcanic: #b0503c;
+  --color-surface-cratered: #9c9389;
+  --color-surface-desert: #d9a35f;
+  --color-surface-continental: #4fae7a;
+  --color-surface-ocean: #2b6cb0;
+  --color-surface-icy: #d5ecf4;
+  --color-surface-hycean: #6fd0bf;
+  --color-planet-sub-neptune: #93a9bd;
   --color-planet-ice-giant: #4f7fe8;
   --color-planet-gas-giant: #e8c85a;
   --color-belt: #6d7587;

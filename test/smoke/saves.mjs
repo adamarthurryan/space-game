@@ -174,7 +174,7 @@ async function run(page, check) {
   const path = resolve(outDir, 'saves-export.space-save.json');
   await download.saveAs(path);
   const text = readFileSync(path, 'utf8');
-  check(JSON.parse(text).version === 3, '6. the exported file is a version 3 save');
+  check(JSON.parse(text).version === 4, '6. the exported file is a version 4 save');
   await page.getByLabel('Import a save file').setInputFiles({
     name: 'Imported smoke.space-save.json',
     mimeType: 'application/json',

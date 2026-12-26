@@ -21,6 +21,7 @@ describe('settings (S10-22)', () => {
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toEqual({
       units: { distance: 'AU', speed: 'auto', mass: 't' },
       sections: {},
+      developer: { generatorHistory: false },
     });
     expect(loadSettings().units).toEqual({ distance: 'AU', speed: 'auto', mass: 't' });
   });
@@ -63,6 +64,7 @@ describe('settings (S10-22)', () => {
     expect(loadSettings()).toEqual({
       units: { distance: 'auto', speed: 'auto', mass: 'kg' },
       sections: { 'ship.details': true, 'ship.plan': false },
+      developer: { generatorHistory: false },
     });
     // Setting the same value again writes nothing new.
     const before = useSettings.getState().sections;
@@ -82,5 +84,18 @@ describe('settings (S10-22)', () => {
       }).sections,
     ).toEqual({ 'ship.plan': true, 'fleet.alarms': false });
     expect(sanitizeSettings({ sections: [true] }).sections).toEqual({});
+  });
+
+  it('keeps the developer setting, off by default, and sanitises it (S15-36)', () => {
+    expect(useSettings.getState().developer.generatorHistory).toBe(false);
+    useSettings.getState().setDeveloper('generatorHistory', true);
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).developer).toEqual({
+      generatorHistory: true,
+    });
+    expect(loadSettings().developer.generatorHistory).toBe(true);
+    expect(sanitizeSettings({ developer: { generatorHistory: 'yes' } }).developer).toEqual({
+      generatorHistory: false,
+    });
+    expect(sanitizeSettings({ developer: [true] }).developer.generatorHistory).toBe(false);
   });
 });

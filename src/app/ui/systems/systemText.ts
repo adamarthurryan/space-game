@@ -4,6 +4,7 @@
  */
 
 import { smallBodiesIn, type SystemRow } from '../../../generation/systems/stats';
+import type { SurfaceType } from '../../../model/system/body';
 import type {
   BeltFacts,
   MigrationKind,
@@ -16,6 +17,7 @@ import type {
 import { giantsIn, type SortKey } from '../../store/systemBrowser';
 import { formatLuminosity } from '../format';
 import { STAR_TYPE_NAME } from '../panels/bodyDetails';
+import { SURFACE_SHORT } from '../panels/worldText';
 
 type PlanetKind = PlanetFacts['kind'];
 type MakeUp = PlanetFacts['mass'];
@@ -155,11 +157,33 @@ export const COLUMNS: readonly Column[] = [
     text: (r) => String(r.temperate),
   },
   {
+    key: 'oceans',
+    label: 'Ocean',
+    title: 'Planets and large moons with a surface ocean today',
+    numeric: true,
+    text: (r) => String(r.oceans),
+  },
+  {
+    key: 'subNeptunes',
+    label: 'Sub-N.',
+    title: 'Sub-Neptunes: planets that kept a thin hydrogen envelope',
+    numeric: true,
+    text: (r) => String(r.subNeptunes),
+  },
+  {
+    key: 'living',
+    label: 'Life',
+    title: 'Planets and large moons with life on the surface today',
+    numeric: true,
+    text: (r) => String(r.living),
+  },
+  {
     key: 'migration',
     label: 'Migration',
     title: 'Whether the planets moved after they formed',
     numeric: false,
-    text: (r) => MIGRATION_NAME[r.migration],
+    // "Chain" for a compact chain, to keep the column narrow (its tooltip and the pane say it whole).
+    text: (r) => (r.migration === 'compact-chain' ? 'Chain' : MIGRATION_NAME[r.migration]),
   },
 ];
 
@@ -172,11 +196,34 @@ export const countText = (shown: number, all: number) => `${shown} of ${all}`;
 /** AU, to about three figures, whatever the distance. */
 export const auText = (au: number) => `${au < 0.1 ? au.toFixed(3) : au.toFixed(2)} AU`;
 
+type DiagramPlanet = SystemRow['diagram']['planets'][number];
+
+/**
+ * What colours a planet in the diagram and the detail pane (S15-39): its present-day surface, or
+ * for one with no surface (a giant, a sub-Neptune) its kind.
+ */
+export type PlanetLook =
+  Exclude<SurfaceType, 'gaseous'> | 'sub-neptune' | 'ice-giant' | 'gas-giant';
+
+export const lookOf = ({ kind, surface }: Pick<DiagramPlanet, 'kind' | 'surface'>): PlanetLook =>
+  surface !== 'gaseous'
+    ? surface
+    : kind === 'gas-giant' || kind === 'ice-giant' || kind === 'sub-neptune'
+      ? kind
+      : 'sub-neptune';
+
+export const LOOK_NAME: Readonly<Record<PlanetLook, string>> = {
+  ...SURFACE_SHORT,
+  'sub-neptune': 'sub-Neptune',
+  'ice-giant': 'ice giant',
+  'gas-giant': 'gas giant',
+};
+
 /** The diagram in words (S14-35): each planet outward, then the belts and the water line. */
 export function diagramText({ diagram, waterLine }: SystemRow): string {
   const planets = diagram.planets.map(
     (p) =>
-      `${KIND_NAME[p.kind]} ${auText(p.a)}${p.moons > 0 ? ` with ${plural(p.moons, 'moon')}` : ''}`,
+      `${LOOK_NAME[lookOf(p)]} ${auText(p.a)}${p.moons > 0 ? ` with ${plural(p.moons, 'moon')}` : ''}`,
   );
   return [
     planets.length > 0 ? `Planets: ${planets.join(', ')}` : 'No planets',

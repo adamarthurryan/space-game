@@ -1,12 +1,30 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createGeneratedWorld } from '../../../generation/scenarios/generatedScenario';
+import {
+  createSandboxWorld,
+  DEFAULT_IMPACT_LEAD,
+  SANDBOX_EPOCH_JD,
+  SANDBOX_PARAMS,
+} from '../../../generation/scenarios/scenario';
+import { GENERATOR_VERSION } from '../../../generation/systems/types';
+import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
+import { useWorld } from '../../store/useWorld';
 import { BodyInspector } from './BodyInspector';
 
 const initialView = useView.getState();
 beforeEach(() => useView.setState(initialView, true));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useSettings.getState().reset();
+  useWorld.setState({
+    world: createSandboxWorld(),
+    scenario: { seed: 0, params: SANDBOX_PARAMS },
+  });
+});
 
 const select = (id: string) => act(() => useView.getState().select({ kind: 'body', id }));
 
@@ -62,5 +80,76 @@ describe('BodyInspector', () => {
     expect(screen.getByText('SOI radius').nextElementSibling?.textContent).toBe(
       'none (minor body)',
     );
+  });
+});
+
+describe('BodyInspector: a generated body (S15-37)', () => {
+  const SEED = 'seed-12';
+  const params = { kind: 'generated' as const, seed: SEED, epochJd: SANDBOX_EPOCH_JD };
+  const open = (generator = GENERATOR_VERSION) =>
+    act(() =>
+      useWorld.setState({
+        world: createGeneratedWorld(SEED, SANDBOX_EPOCH_JD, DEFAULT_IMPACT_LEAD),
+        scenario: { seed: 0, params: { ...params, generator } },
+      }),
+    );
+  const planetWithWorld = () =>
+    Object.values(useWorld.getState().world.system.bodies).find(
+      (b) => b.class === 'planet' && b.world && b.world.atmosphere.main !== 'none',
+    )!;
+
+  it("shows a planet's present-day world to everyone, in words", () => {
+    open();
+    render(<BodyInspector />);
+    const planet = planetWithWorld();
+    select(planet.id);
+    const rows = within(screen.getByRole('region', { name: 'World' }));
+    for (const label of ['Surface', 'Air', 'Temperature', 'Ice', 'Ocean', 'Volcanism', 'Life']) {
+      expect(rows.getByText(label)).toBeTruthy();
+    }
+    expect(rows.getByText('Temperature').nextElementSibling?.textContent).toMatch(/^\d+ K/);
+    expect(rows.getByText('Air').nextElementSibling?.textContent).toMatch(/ bar$|no surface/);
+    // No history without the developer setting.
+    expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
+  });
+
+  it('shows the History, closed at first, only with the setting on; the star too', async () => {
+    const user = userEvent.setup();
+    open();
+    render(<BodyInspector />);
+    const planet = planetWithWorld();
+    select(planet.id);
+    act(() => useSettings.getState().setDeveloper('generatorHistory', true));
+    const toggle = screen.getByRole('button', { name: 'History' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await user.click(toggle);
+    const list = screen.getByRole('list', { name: `History of ${planet.name}` });
+    const lines = within(list).getAllByRole('listitem');
+    expect(lines[0]!.textContent).toMatch(/A core formed at/);
+    expect(lines.at(-1)!.textContent).toMatch(/Slow changes up to the present day/);
+    select('gen-star');
+    expect(screen.getByText(/^The cloud collapsed into a [MKGF] star/)).toBeTruthy();
+    act(() => useSettings.getState().setDeveloper('generatorHistory', false));
+    expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
+  });
+
+  it('says why when the save was made by another generator', async () => {
+    const user = userEvent.setup();
+    open(GENERATOR_VERSION - 1);
+    useSettings.getState().setDeveloper('generatorHistory', true);
+    render(<BodyInspector />);
+    select(planetWithWorld().id);
+    await user.click(screen.getByRole('button', { name: 'History' }));
+    expect(
+      screen.getByText("The generator has changed since this save, so its history can't be shown"),
+    ).toBeTruthy();
+  });
+
+  it('has no World or History for a real body', () => {
+    useSettings.getState().setDeveloper('generatorHistory', true);
+    render(<BodyInspector />);
+    select('earth');
+    expect(screen.queryByRole('heading', { name: 'World' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
   });
 });

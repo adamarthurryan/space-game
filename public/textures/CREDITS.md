@@ -2,7 +2,7 @@
 
 ## Solar System Scope — CC BY 4.0
 
-Textures by Solar System Scope (https://www.solarsystemscope.com/textures/), licensed under the Creative Commons Attribution 4.0 International licence (https://creativecommons.org/licenses/by/4.0/). Resized and converted to WebP; the generic looks are greyscale versions.
+Textures by Solar System Scope (https://www.solarsystemscope.com/textures/), licensed under the Creative Commons Attribution 4.0 International licence (https://creativecommons.org/licenses/by/4.0/). Resized and converted to WebP; the five generic looks below are greyscale versions.
 
 - bodies/sun.webp — 2k_sun
 - bodies/mercury.webp — 2k_mercury
@@ -48,3 +48,14 @@ Maps from NASA's 3D Resources (https://github.com/nasa/NASA-3D-Resources), "free
 - bodies/triton.webp — Neptune - Triton
 - bodies/pluto.webp — Pluto
 - bodies/charon.webp — Pluto - Charon
+
+## Made for this game — no third-party source
+
+Procedural maps made by `scripts/textures/generic.py` (sprint 15, S15-34) from seeded noise, with no source image.
+
+- generic/ocean.webp — procedural
+- generic/continental.webp — procedural
+- generic/desert.webp — procedural
+- generic/volcanic.webp — procedural
+- generic/lava.webp — procedural
+- generic/banded.webp — procedural

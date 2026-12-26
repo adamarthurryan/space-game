@@ -1,7 +1,8 @@
 /**
  * The player's settings (S10-22 in planning/archive/sprint-10.md): a zustand store persisted to
- * localStorage under `space-game.settings`, apart from saved games. It holds the units and which
- * of the inspector's sections are open (S10-27).
+ * localStorage under `space-game.settings`, apart from saved games. It holds the units, which
+ * of the inspector's sections are open (S10-27), and the developer settings (S15-36 in
+ * planning/sprint-15.md).
  *
  * Reading tolerates a missing or broken localStorage (private mode, quota, corrupt JSON): each
  * key falls back to its default, and a failed write is ignored.
@@ -29,6 +30,16 @@ export const UNIT_CHOICES: { readonly [K in keyof UnitPrefs]: readonly UnitPrefs
   mass: ['auto', 'kg', 't'],
 };
 
+/** Settings → Developer (S15-36 in planning/sprint-15.md): views for whoever builds the game. */
+export interface DeveloperPrefs {
+  /** A generated body's history in the inspector (S15-37, decision 637). Off by default. */
+  generatorHistory: boolean;
+}
+
+export const DEFAULT_DEVELOPER: Readonly<DeveloperPrefs> = Object.freeze({
+  generatorHistory: false,
+});
+
 /** What is persisted. New keys get a default and a sanitiser in `sanitizeSettings`. */
 export interface Settings {
   units: UnitPrefs;
@@ -37,11 +48,13 @@ export interface Settings {
    * (`ship.plan`, `body.orbit`, …; S10-27). A section not listed takes its own default.
    */
   sections: Readonly<Record<string, boolean>>;
+  developer: DeveloperPrefs;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   units: AUTO_UNITS,
   sections: Object.freeze({}),
+  developer: DEFAULT_DEVELOPER,
 });
 
 /** A section ID: lower-case words joined by dots, as `ship.plan`. */
@@ -60,6 +73,7 @@ function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
 export function sanitizeSettings(raw: unknown): Settings {
   const u = isRecord(raw) && isRecord(raw['units']) ? raw['units'] : {};
   const sec = isRecord(raw) && isRecord(raw['sections']) ? raw['sections'] : {};
+  const dev = isRecord(raw) && isRecord(raw['developer']) ? raw['developer'] : {};
   const sections: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(sec)) {
     if (SECTION_ID.test(k) && typeof v === 'boolean') sections[k] = v;
@@ -71,6 +85,12 @@ export function sanitizeSettings(raw: unknown): Settings {
       mass: pick(u['mass'], UNIT_CHOICES.mass, AUTO_UNITS.mass),
     },
     sections,
+    developer: {
+      generatorHistory:
+        typeof dev['generatorHistory'] === 'boolean'
+          ? dev['generatorHistory']
+          : DEFAULT_DEVELOPER.generatorHistory,
+    },
   };
 }
 
@@ -104,6 +124,8 @@ export interface SettingsState extends Settings {
   setUnit<K extends keyof UnitPrefs>(key: K, value: UnitPrefs[K]): void;
   /** Opens or closes an inspector section (S10-27), remembered across sessions. */
   setSectionOpen(id: string, open: boolean): void;
+  /** Changes a developer setting (S15-36). */
+  setDeveloper<K extends keyof DeveloperPrefs>(key: K, value: DeveloperPrefs[K]): void;
   /** Back to the defaults (tests). */
   reset(): void;
 }
@@ -111,8 +133,8 @@ export interface SettingsState extends Settings {
 export const useSettings = create<SettingsState>()((set, get) => {
   const commit = (s: Partial<Settings>) => {
     set(s);
-    const { units, sections } = get();
-    saveSettings({ units, sections });
+    const { units, sections, developer } = get();
+    saveSettings({ units, sections, developer });
   };
   return {
     ...loadSettings(),
@@ -121,6 +143,7 @@ export const useSettings = create<SettingsState>()((set, get) => {
       if (get().sections[id] === open) return;
       commit({ sections: { ...get().sections, [id]: open } });
     },
+    setDeveloper: (key, value) => commit({ developer: { ...get().developer, [key]: value } }),
     reset: () => commit({ ...DEFAULT_SETTINGS }),
   };
 });

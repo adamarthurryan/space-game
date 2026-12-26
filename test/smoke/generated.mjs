@@ -5,15 +5,19 @@
 //
 // New game ▾ → Generated system… from a fixed seed (42: a red dwarf with a tight chain of eleven
 // planets), the stand-in mothership flown at its planet, the star's colour and its inspector
-// (S13-29, S13-30), a planet's tinted generic look up close, the whole system zoomed out, and a
-// porkchop transfer planned from the stand-in's planet to the next one out. Flying the transfer
+// (S13-29, S13-30), a planet's generic look up close from its present-day surface (S15-34), an
+// atmosphere shell coloured by its main gas (S15-35), the whole system zoomed out, and a porkchop
+// transfer planned from the stand-in's planet to the next one out. Flying the transfer
 // is in gameplay/game/generated.done.test.ts. Screenshots generated-1-start.png to
 // generated-4-transfer.png.
 
 import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url } from './lib.mjs';
 
-/** A red dwarf, 0.33 M☉; the stand-in orbits gen-p1 at 0.09 AU, gen-p2 is at 0.14 AU. */
+/**
+ * A red dwarf, 0.33 M☉; the stand-in orbits gen-p1 at 0.09 AU, gen-p2 is at 0.14 AU. gen-p2's
+ * surface is icy and airless; gen-p4 is icy under thin nitrogen.
+ */
 const SEED = '42';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -149,24 +153,47 @@ async function run(page, check) {
     `2. the star borrows the Sun's map, tinted ${star?.color}; its light ${star?.light}`,
   );
 
-  // 3. A planet up close: its generic look, tinted, and its inspector.
+  // 3. A planet up close: the generic look of its present-day surface, tinted, no shell for no
+  // air, and its inspector.
+  const worldOf = (id) =>
+    store(page, (g, id) => g.world.getState().world.system.bodies[id].world, id);
   await store(page, (g) => g.view.getState().select({ kind: 'body', id: 'gen-p2' }));
   await zoomTo(page, 'gen-p2', 200);
   await until(async () => (await probe(page, 'bodySphere', 'gen-p2'))?.textured, 10_000);
   const planet = await probe(page, 'bodySphere', 'gen-p2');
   const textures = await probe(page, 'bodyTextures');
+  const icy = await worldOf('gen-p2');
   p = await panel(page);
   check(
     planet?.textured &&
       planet.color !== '#ffffff' &&
-      Object.keys(textures).some((t) => /generic\/(rocky|cratered)/.test(t)),
-    `3. gen-p2 (${p.heading}) wears a generic map tinted ${planet?.color}`,
+      icy?.surface === 'icy' &&
+      planet.generic === 'icy' &&
+      Object.keys(textures).some((t) => /generic\/icy/.test(t)),
+    `3. gen-p2 (${p.heading}), ${icy?.surface}, wears the generic ${planet?.generic} map tinted ${planet?.color}`,
+  );
+  check(
+    icy?.atmosphere.main === 'none' && planet.atmosphere === null,
+    `3. with no air (${icy?.atmosphere.main}) it has no atmosphere shell (${planet?.atmosphere})`,
   );
   check(
     p.heading === 'Amiar II' && !p.sections.includes('body.star'),
     `3. its inspector: "${p.heading}", with no Star section`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-2-planet.png') });
+
+  // 3b. A planet with air: its shell is coloured by its main gas (nitrogen: blue).
+  await zoomTo(page, 'gen-p4', 200);
+  await until(async () => (await probe(page, 'bodySphere', 'gen-p4'))?.atmosphere, 10_000);
+  const airy = await probe(page, 'bodySphere', 'gen-p4');
+  const air = (await worldOf('gen-p4'))?.atmosphere;
+  check(
+    air?.main === 'nitrogen' &&
+      airy?.atmosphere === true &&
+      airy.atmosphereStyle?.color === '#7fb2ff' &&
+      airy.generic === 'icy',
+    `3. gen-p4, under ${air?.pressure?.toFixed(2)} bar of ${air?.main}, has a shell coloured ${airy?.atmosphereStyle?.color}`,
+  );
 
   // 4. The whole system: zoomed out from the star until the outer planet is near its centre.
   await zoomTo(page, 'gen-star', 0.5);

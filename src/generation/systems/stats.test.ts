@@ -177,11 +177,11 @@ describe('rowOf (S14-39)', () => {
       runaway: 1,
       diagram: {
         planets: [
-          { a: 0.3, radius: 1, kind: 'rocky', moons: 0 },
-          { a: 0.7, radius: 1, kind: 'rocky', moons: 1 },
-          { a: 1.5, radius: 2.2, kind: 'sub-neptune', moons: 0 },
-          { a: 4, radius: 11, kind: 'gas-giant', moons: 4 },
-          { a: 15, radius: 4, kind: 'ice-giant', moons: 1 },
+          { a: 0.3, radius: 1, kind: 'rocky', surface: 'desert', moons: 0 },
+          { a: 0.7, radius: 1, kind: 'rocky', surface: 'continental', moons: 1 },
+          { a: 1.5, radius: 2.2, kind: 'sub-neptune', surface: 'hycean', moons: 0 },
+          { a: 4, radius: 11, kind: 'gas-giant', surface: 'cratered', moons: 4 },
+          { a: 15, radius: 4, kind: 'ice-giant', surface: 'cratered', moons: 1 },
         ],
         belts: [{ group: 'outer-belt', inner: 20, outer: 40 }],
       },
