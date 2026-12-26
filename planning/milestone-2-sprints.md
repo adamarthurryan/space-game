@@ -96,7 +96,6 @@ The sandbox and the real solar system stay as they are, for testing.
 **Goal:** the 15 raw materials, placed by history.
 
 - Composition carried from stage 1, and deposits by the [deposit rules](notes/deposit-rules.md): material, lean or rich, the hidden exact number, and size.
-- Living worlds tuned to about 1 system in 20 (decision 620).
 - Resources and deposits in the browser: what each system holds, what it lacks, and what is found together.
 - The solar system test from the deposit rules, and distribution tests that catch a rule drifting.
 - **Checkpoint, together with you:** look through many systems and ask which would be good to play. This replaces the difficulty rating for now (decision 606). Its findings may change the sprints after it, and may add one to rework the rules.
