@@ -20,7 +20,7 @@ import { MATERIAL_SHORT } from '../panels/depositText';
 import styles from './SystemBrowser.module.css';
 import { SystemDetail } from './SystemDetail';
 import { DiagramLegend } from './SystemDiagram';
-import { SystemTable } from './SystemTable';
+import { MaterialsLegend, SystemTable } from './SystemTable';
 import { countText, MIGRATION_NAME, MIGRATION_NOTE } from './systemText';
 
 /**
@@ -60,6 +60,7 @@ export function SystemBrowser() {
                 </p>
               )}
               <DiagramLegend />
+              <MaterialsLegend />
             </div>
             {selected !== null ? (
               <SystemDetail seed={selected} />

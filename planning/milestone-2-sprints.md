@@ -103,6 +103,8 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Done when:** every material turns up somewhere across many seeds, no system has everything on one body, and the checkpoint is written up.
 
+**As built:** built, apart from the checkpoint (step 11, still to come with the user). Deposits are on `Body` and saved, `SAVE_VERSION` 5 (decision 645), and show during play only with the developer setting (646); stage 1 rolls a mix of elements (647); at the user's request a tenth of belt bodies come from the inner disk, so metal asteroids are in about half of belt systems (648); life was left as it is, about 11% of systems (644).
+
 ### Sprint 16b — Wide binaries and red giants
 
 **Goal:** two kinds of system the generator can't make yet, both common in reality. Added during sprint 15 (decision 642). Lettered like milestone 1's 5b and 8b, because code and plans already cite sprints 16 to 23 by number.

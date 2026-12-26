@@ -183,6 +183,9 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(paths[0]!.match(/M/g)).toHaveLength(15);
     const richCells = Object.values(ROWS[0]!.materials).filter((g) => g === 'rich').length;
     expect(paths.at(-1)!.match(/M/g)).toHaveLength(richCells);
+    // The key under the table says what the cells mean.
+    const key = screen.getByRole('list', { name: 'Materials key' });
+    expect(key.textContent).toBe('Materials:nonelean or bulkrich');
     await user.click(
       within(screen.getByRole('columnheader', { name: /^Materials/ })).getByRole('button'),
     );

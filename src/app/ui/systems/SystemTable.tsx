@@ -156,6 +156,40 @@ function MaterialCells({ materials, text }: { materials: SystemRow['materials'];
   );
 }
 
+/** One cell of the Materials key: empty, a dot or filled. */
+function KeyCell({ grade }: { grade: 'none' | 'lean' | 'rich' }) {
+  const w = CELL.width;
+  const h = CELL.height;
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      <path className={styles['materialOutline']} d={`M0.5 0.5h${w - 1}v${h - 1}h-${w - 1}z`} />
+      {grade === 'lean' && <path className={styles['materialLean']} d="M1 3h3v3h-3z" />}
+      {grade === 'rich' && <path className={styles['materialRich']} d={`M0 0h${w}v${h}h-${w}z`} />}
+    </svg>
+  );
+}
+
+/** What the Materials column's cells mean, under the table with the diagram's key. */
+export function MaterialsLegend() {
+  return (
+    <ul className={styles['legend']} aria-label="Materials key">
+      <li>Materials:</li>
+      <li>
+        <KeyCell grade="none" />
+        none
+      </li>
+      <li>
+        <KeyCell grade="lean" />
+        lean or bulk
+      </li>
+      <li>
+        <KeyCell grade="rich" />
+        rich
+      </li>
+    </ul>
+  );
+}
+
 /**
  * The table of systems (S14-31, S14-32 in planning/sprint-14.md). Only the rows in view are drawn,
  * plus a few, placed by a fixed row height. A header sorts, and again reverses. The table is one
