@@ -13,7 +13,8 @@
  *   follows the star's present light, not the brightening: it is tied to the star's activity.
  */
 
-import type { StarFacts, StarType } from '../types';
+import { lateTrack } from '../lateStar';
+import type { LateStar, StarFacts, StarType } from '../types';
 
 /** The brightening's strength: L was 1/(1 + this) of today's at the start (Gough 1981). */
 export const BRIGHTENING = 0.4;
@@ -37,9 +38,63 @@ export const SUN_XUV_FLUX = 4.6e-3;
 /** How many times today's XUV the Sun gave while saturated: (age / t_sat)^β ≈ 111. */
 const SATURATED_GAIN = (SUN_AGE / SATURATION_TIME.G) ** XUV_DECAY;
 
-/** The star's light at `time` years after collapse, relative to the Sun's today (S15-15). */
-export function luminosityAt(star: Pick<StarFacts, 'luminosity' | 'age'>, time: number): number {
-  return star.luminosity / (1 + BRIGHTENING * (1 - Math.min(time, star.age) / star.age));
+/** What the late track needs of the star (S16b-12). */
+type LateFacts = Pick<StarFacts, 'luminosity' | 'age'> &
+  Partial<Pick<StarFacts, 'late' | 'temperature' | 'mass' | 'lifetime'>>;
+
+/**
+ * An evolved star at `time` (S16b-12): undefined before turnoff and on the main sequence; `late`
+ * itself from the star's age on, so the last step's star is today's to the bit.
+ */
+export function lateAt(star: LateFacts, time: number): LateStar | undefined {
+  const { late } = star;
+  if (!late || time <= late.turnoff) return undefined;
+  if (time >= star.age) return late;
+  return lateTrack(
+    {
+      luminosity: star.luminosity,
+      temperature: star.temperature!,
+      mass: star.mass!,
+      lifetime: star.lifetime!,
+    },
+    (time - late.turnoff) / star.lifetime!,
+  );
+}
+
+/**
+ * The star's light at `time` years after collapse, relative to the Sun's today (S15-15). Gough's
+ * brightening runs to the star's age, or to turnoff for an evolved star (whose `luminosity` is the
+ * turnoff's), which then follows its late track (S16b-13).
+ */
+export function luminosityAt(star: LateFacts, time: number): number {
+  const late = lateAt(star, time);
+  if (late) return late.luminosity;
+  const end = star.late ? star.late.turnoff : star.age;
+  return star.luminosity / (1 + BRIGHTENING * (1 - Math.min(time, end) / end));
+}
+
+/** The star's mass at `time`, M☉: the main-sequence mass until it starts losing it (S16b-12). */
+export function starMassAt(star: StarFacts, time: number): number {
+  return lateAt(star, time)?.mass ?? star.mass;
+}
+
+/** The star's radius at `time`, R☉ (S16b-12). */
+export function starRadiusAt(star: StarFacts, time: number): number {
+  return lateAt(star, time)?.radius ?? star.radius;
+}
+
+/** The star's surface temperature at `time`, K (S16b-12). */
+export function starTemperatureAt(star: StarFacts, time: number): number {
+  return lateAt(star, time)?.temperature ?? star.temperature;
+}
+
+/**
+ * How much wider orbits round the star are at `time` than when it formed: M_turnoff/M(t), as the
+ * star loses mass slowly (adiabatically) on the giant branch (S16b-13). Exactly 1 before.
+ */
+export function orbitScaleAt(star: StarFacts, time: number): number {
+  const late = lateAt(star, time);
+  return late ? star.mass / late.mass : 1;
 }
 
 /** The star's XUV at `time`, relative to the Sun's today. */

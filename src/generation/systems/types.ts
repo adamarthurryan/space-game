@@ -395,6 +395,22 @@ export interface WorkingSmallBody {
   /** Stage 6's small-body pass (S15-30): how far it melted, and whether it is a broken core. */
   melt?: Melt;
   brokenCore?: boolean;
+  /** A red giant drove off most of its ices (S16b-14): a comet is then an extinct one, an asteroid. */
+  dried?: boolean;
+}
+
+/** A body a red giant swallowed (S16b-13): a planet, one of its moons, or a small body. */
+export interface SwallowedBody {
+  id: BodyId;
+  role: 'planet' | 'moon' | 'small-body';
+  /** A moon's planet. */
+  planetId?: BodyId;
+  /** A small body's group. */
+  group?: SmallBodyGroup;
+  /** AU from the star, before the orbits widened (a moon's planet's). */
+  a: number;
+  /** Years after collapse. */
+  time: number;
 }
 
 /** A large impact on a planet or moon (S14-8). */
@@ -434,6 +450,13 @@ export interface WorkingSystem {
   worlds: Record<BodyId, WorldFacts>;
   /** Deposits by body, placed last in stage 6 (S16-7); a body without any has no entry. */
   deposits: Record<BodyId, Deposit[]>;
+  /**
+   * What a red giant swallowed in stage 6 (S16b-13), in the order swallowed; absent when nothing
+   * was. A swallowed planet is also in `removed`; moons and small bodies leave their lists.
+   */
+  swallowed?: SwallowedBody[];
+  /** Stepped bodies frozen at turnoff with liquid water today (S16b-15); absent when none. */
+  thawed?: BodyId[];
 }
 
 /** The star's body ID (S13-9). */

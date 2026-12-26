@@ -4,6 +4,7 @@
  * the thousand-seed tests share `rowOf`, so a number means the same in all three.
  */
 
+import { todayStar } from './lateStar';
 import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materials';
 import type { RawMaterialId } from '../../foundation/content/materials';
 import { J2000_JD } from '../../foundation/math/time';
@@ -193,8 +194,9 @@ export function rowOf(summary: SystemSummary): SystemRow {
     seed: summary.seed,
     name: summary.name,
     starType: star.type,
-    starMass: star.mass,
-    luminosity: star.luminosity,
+    // Today's (S16b-11): a red giant's, not its turnoff's.
+    starMass: todayStar(star).mass,
+    luminosity: todayStar(star).luminosity,
     age: star.age,
     metallicity: star.metallicity,
     migration: summary.migration,

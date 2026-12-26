@@ -43,6 +43,7 @@ import {
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
 import { companionName } from './companion';
+import { lateOrbitScale, todayStar } from './lateStar';
 import { isLockedMoon } from './moons';
 import { asteroidName, cometName, moonName, planetName, starName } from './names';
 import {
@@ -278,7 +279,10 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
   if (!star) throw new Error('convertSystem: the star is not made yet');
   const name = starName(stageRng(ws.seed, 'names'));
   const conversion = stageRng(ws.seed, 'conversion');
-  const muStar = star.mass * GM_SUN;
+  // Today's star (S16b-11): a red giant's mass, radius, light and temperature, not its turnoff's.
+  const today = todayStar(star);
+  const scale = lateOrbitScale(star);
+  const muStar = today.mass * GM_SUN;
 
   const starRng = bodyRng(conversion, STAR_ID);
   const starDay = logUniform(starRng, STAR_DAY_DAYS) * SECONDS_PER_DAY;
@@ -294,10 +298,15 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       class: 'star',
       parentId: null,
       mu: muStar,
-      radius: star.radius * SUN_RADIUS_KM,
+      radius: today.radius * SUN_RADIUS_KM,
       atmosphereHeight: 0,
       rotation: rotationAbout(starAxis, TWO_PI / starDay, starW0),
-      star: { type: star.type, luminosity: star.luminosity, temperature: star.temperature },
+      star: {
+        type: star.type,
+        luminosity: today.luminosity,
+        temperature: today.temperature,
+        ...(star.late ? { phase: star.late.phase } : {}),
+      },
     },
   ];
 
@@ -343,13 +352,14 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     const d = drawConversion(bodyRng(conversion, b.id));
     const mass = totalMass(b.mass);
     // At the present day: a thin envelope's size depends on its flux and age (S15-17).
-    const radius = radiusOf(b.mass, conditionsOf(b, star));
-    const temperature = equilibriumTemperature(star.luminosity, b.a);
+    const radius = radiusOf(b.mass, conditionsOf(b, today));
+    const temperature = equilibriumTemperature(today.luminosity, b.a);
     const mu = mass * GM_EARTH;
     // A node a stage fixed (the Kozai step, S16b-31) stands; the draw is made all the same.
     const lan = b.lan ?? d.lan;
     const orbit = orbitOf(b, { ...d, lan }, muStar + mu);
-    const locked = isLocked(b, star);
+    // Locked by the tides it had before its orbit widened (S16b-13), as stage 6 stepped it.
+    const locked = isLocked(scale === 1 ? b : { ...b, a: b.a / scale }, star);
     const n = orbitPole(b.i, lan);
     const rotation = locked
       ? rotationAbout(n, orbit.meanMotion, d.w0)
@@ -439,7 +449,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       const common = {
         id: b.id,
         name: nameOf(name, k + 1),
-        class: smallBodyClass(b.group, radius),
+        // A comet a red giant dried out is an extinct one, an asteroid (S16b-14); it keeps its name.
+        class: b.dried && b.group === 'comet' ? 'asteroid' : smallBodyClass(b.group, radius),
       };
       inputs.push({
         ...common,

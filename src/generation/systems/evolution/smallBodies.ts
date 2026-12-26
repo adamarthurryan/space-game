@@ -10,7 +10,7 @@
  */
 
 import { next, type Rng } from '../../../foundation/math/rng';
-import { smallRadiusKm, totalMass } from '../physical';
+import { equilibriumTemperatureAt, smallRadiusKm, totalMass } from '../physical';
 import { purposeRng } from '../seed';
 import type {
   HistoryEntry,
@@ -19,7 +19,7 @@ import type {
   StarFacts,
   WorkingSmallBody,
 } from '../types';
-import { aluminiumHeat, ICY_SHARE, meltOf } from './state';
+import { aluminiumHeat, ICY_SHARE, meltOf, type StepContext } from './state';
 
 /**
  * A belt body that formed an iron core (melted at least partly, and not icy: the deposit rules' iron
@@ -43,7 +43,17 @@ export const SMALL_BODY_TEXT: Readonly<Record<string, string>> = {
   'melted-partly': 'Early radioactive heat melted its interior partly, sinking some iron',
   'melted-through': 'Early radioactive heat melted it through, forming an iron core',
   'broken-core': 'A collision stripped its rocky mantle, leaving the iron core',
+  'dried-out': "The red giant's heat drove off most of its ice",
 };
+
+/**
+ * A comet or icy small body whose equilibrium temperature at periapsis passes this, K, round a star
+ * past turnoff, loses most of its ices (S16b-14): water ice sublimates fast above about 180 K, which
+ * is why comets become active inside about 3 AU of the Sun.
+ */
+export const ICE_LOSS_TEMPERATURE = 180;
+/** The share of its water and other ices it loses. */
+export const ICE_LOSS_SHARE = 0.9;
 
 /**
  * Whether a small body is icy by the stepped bodies' rule (S15-23: solids at least `ICY_SHARE` water
@@ -113,4 +123,37 @@ export function evolveSmallBodies(
   stage: Rng,
 ): { body: WorkingSmallBody; entries: HistoryEntry[] }[] {
   return smallBodies.map((b) => evolveSmallBody(b, star, purposeRng(stage, b.id, 'small-body')));
+}
+
+/**
+ * Drying out (S16b-14): a comet or icy small body (`isIcy`) whose equilibrium temperature at
+ * periapsis today, at its widened orbit, is over `ICE_LOSS_TEMPERATURE` loses `ICE_LOSS_SHARE` of its
+ * water and ices, logged `dried-out` at the first step after `turnoff` it was that hot; a comet is
+ * then an extinct one, an asteroid (`dried`). Deterministic, no draw. Only the late steps are
+ * looked at, so on the main sequence it changes nothing (S16b-35).
+ */
+export function dryOut(
+  b: WorkingSmallBody,
+  contexts: readonly Pick<StepContext, 'time' | 'luminosity' | 'orbitScale'>[],
+  turnoff: number,
+): { body: WorkingSmallBody; entries: HistoryEntry[] } {
+  const today = contexts.at(-1);
+  if (!today || !(today.time > turnoff) || !(b.group === 'comet' || isIcy(b.mass))) {
+    return { body: b, entries: [] };
+  }
+  const periapsis = b.a * (1 - b.e);
+  const heat = (c: Pick<StepContext, 'luminosity' | 'orbitScale'>) =>
+    equilibriumTemperatureAt(c.luminosity / (periapsis * c.orbitScale) ** 2);
+  const temperature = heat(today);
+  if (!(temperature > ICE_LOSS_TEMPERATURE)) return { body: b, entries: [] };
+  const when = contexts.find((c) => c.time > turnoff && heat(c) > ICE_LOSS_TEMPERATURE) ?? today;
+  const keep = 1 - ICE_LOSS_SHARE;
+  return {
+    body: {
+      ...b,
+      mass: { ...b.mass, water: b.mass.water * keep, ices: b.mass.ices * keep },
+      dried: true,
+    },
+    entries: [{ stage: 'evolution', time: when.time, event: 'dried-out', data: { temperature } }],
+  };
 }

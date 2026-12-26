@@ -5,11 +5,13 @@
  * radius and temperature follow from the mass by power laws (S13-11); the age is drawn within
  * the star's life (S13-12); the metal content and the early radioactive heat are one number
  * each (S13-13). The element ratios (phosphorus, sulfur, C/O, uranium) come from a stream of their
- * own, so adding them changed none of the star's draws (S16-3).
+ * own, so adding them changed none of the star's draws (S16-3). So do a red giant's late life
+ * (S16b-10, `lateStar.ts`) and a wide companion (S16b-2, `companion.ts`).
  */
 
 import { next, normal, range, type Rng } from '../../foundation/math/rng';
 import { COMPANION_ID, companionName, drawCompanion } from './companion';
+import { drawLateLife } from './lateStar';
 import { starName } from './names';
 import { purposeRng, stageRng } from './seed';
 import {
@@ -177,7 +179,13 @@ export function cloudStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const earlyHeat = Math.exp(range(rng, Math.log(hMin), Math.log(hMax)));
   const metallicity = 10 ** feH;
   const elements = drawElements(metallicity, purposeRng(rng, STAR_ID, 'elements'));
-  const main = starFor(type, mass, age, metallicity, earlyHeat, elements);
+  // A rare G or F star has left the main sequence (S16b-10): from its own stream, so no other draw
+  // moves; the age drawn above is then unused. Its facts stay the main-sequence star's, with today's
+  // in `late` (S16b-11).
+  const main = drawLateLife(
+    purposeRng(rng, STAR_ID, 'late-life'),
+    starFor(type, mass, age, metallicity, earlyHeat, elements),
+  );
   // Last, from its own stream, so a system without a companion is unchanged (S16b-2). Its name
   // is the main star's, from the names stream, which this reads but doesn't move.
   const companion = drawCompanion(purposeRng(rng, STAR_ID, 'companion'), main);

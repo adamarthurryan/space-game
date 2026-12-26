@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../../foundation/math/time';
-import { emptyWorkingSystem, generateSystem, runStages, STAGES } from '../generate';
+import { AU_KM } from '../../../foundation/math/units';
+import { convertSystem } from '../convert';
+import { SUN_RADIUS_KM } from '../disk';
+import { emptyWorkingSystem, generateSystem, runStages, STAGES, summaryOf } from '../generate';
+import { lateTrack, RGB_END } from '../lateStar';
+import { MIN_STAR_RADII } from '../smallBodies';
 import { stageRng } from '../seed';
 import { ruleText } from '../types';
 import { createRng, next } from '../../../foundation/math/rng';
 import { purposeRng } from '../seed';
-import type { WorkingSystem } from '../types';
+import type { WorkingBody, WorkingMoon, WorkingSmallBody, WorkingSystem } from '../types';
 import {
   evolutionStage,
   evolveBody,
   FIRST_STEP,
   joiningStep,
+  LATE_STEPS,
   ruleOdds,
   STEP_COUNT,
   stepContexts,
@@ -21,6 +27,7 @@ import { replay } from './replay';
 import type { Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
 import { stateBodies, type BodyState } from './state';
+import { DISK, SUN } from './testBodies';
 
 /** The working system as stage 6 gets it. */
 function beforeEvolution(seed: string): WorkingSystem {
@@ -129,7 +136,7 @@ describe('ruleText (S15-11)', () => {
 describe('the steps (S15-7)', () => {
   it('are 30, increasing, from 10 Myr to exactly the star’s age, evenly in log(time)', () => {
     for (const age of [1e9, 4.6e9, 9.87654321e9]) {
-      const t = stepTimes(age);
+      const t = stepTimes({ age });
       expect(t).toHaveLength(STEP_COUNT);
       expect(t[0]).toBe(FIRST_STEP);
       expect(t.at(-1)).toBe(age);
@@ -139,13 +146,13 @@ describe('the steps (S15-7)', () => {
       }
     }
     // A 4.6 Gyr old star: about 2 Myr at first and 0.9 Gyr at the end.
-    const t = stepTimes(4.6e9);
+    const t = stepTimes({ age: 4.6e9 });
     expect((t[1]! - t[0]!) / 1e6).toBeCloseTo(2.4, 0);
     expect((t[29]! - t[28]!) / 1e9).toBeCloseTo(0.85, 1);
   });
 
   it('a body joins at the first step after it formed', () => {
-    const t = stepTimes(4.6e9);
+    const t = stepTimes({ age: 4.6e9 });
     expect(joiningStep(t, 3e6)).toBe(0);
     expect(joiningStep(t, FIRST_STEP)).toBe(1);
     expect(joiningStep(t, 1e8)).toBe(t.findIndex((x) => x > 1e8));
@@ -160,7 +167,7 @@ describe('the steps (S15-7)', () => {
     const late = { ...body, fixed: { ...body.fixed, formedTime: 1e8 } };
     evolveBody(late, contexts, createRng('x'), [], [watch]);
     expect(seen[0]).toBe(1e8);
-    expect(seen).toHaveLength(STEP_COUNT - joiningStep(stepTimes(ws42.star!.age), 1e8));
+    expect(seen).toHaveLength(STEP_COUNT - joiningStep(stepTimes(ws42.star!), 1e8));
   });
 });
 
@@ -282,3 +289,152 @@ describe('the engine (S15-11 to S15-13)', () => {
     }
   });
 });
+
+describe('a red giant’s late steps (S16b-13)', () => {
+  it('keeps a main-sequence star’s steps to the bit; an evolved one has 30 to turnoff, then 8', () => {
+    for (const age of [1e9, 4.6e9, 9.87654321e9]) {
+      // The rule of S15-7, as it was before sprint 16b.
+      const ratio = age / FIRST_STEP;
+      const old = Array.from({ length: STEP_COUNT }, (_, k) => FIRST_STEP * ratio ** (k / 29));
+      old[STEP_COUNT - 1] = age;
+      expect(stepTimes({ age })).toEqual(old);
+    }
+    const star = { ...SUN, age: SUN.lifetime * 1.1, late: lateTrack(SUN, 0.1) };
+    const t = stepTimes(star);
+    expect(t).toHaveLength(STEP_COUNT + LATE_STEPS);
+    expect(t[STEP_COUNT - 1]).toBe(star.late.turnoff);
+    expect(t.slice(0, STEP_COUNT)).toEqual(stepTimes({ age: star.late.turnoff }));
+    expect(t.at(-1)).toBe(star.age);
+    for (let k = STEP_COUNT; k < t.length; k++) {
+      expect(t[k]! - t[k - 1]!).toBeCloseTo((star.age - star.late.turnoff) / LATE_STEPS, 0);
+    }
+    // The contexts: the main-sequence star to turnoff, today's star at the last step.
+    const c = stepContexts(star, { disk: DISK });
+    expect(c[STEP_COUNT - 1]!).toMatchObject({ radius: SUN.radius, orbitScale: 1 });
+    expect(c[STEP_COUNT - 1]!.luminosity).toBeCloseTo(SUN.luminosity, 12);
+    expect(c.at(-1)!).toMatchObject({
+      luminosity: star.late.luminosity,
+      radius: star.late.radius,
+      temperature: star.late.temperature,
+      orbitScale: SUN.mass / star.late.mass,
+    });
+    // Main sequence: radius, temperature and scale fixed.
+    for (const x of stepContexts(SUN, { disk: DISK })) {
+      expect([x.radius, x.temperature, x.orbitScale]).toEqual([1, SUN.temperature, 1]);
+    }
+  });
+
+  /** A system round a star at the giant branch's tip, with a planet at 0.5 AU with a moon and one at 5 AU. */
+  function giantSystem(): WorkingSystem {
+    const base = beforeEvolution('42');
+    const sun = { ...SUN, elements: base.star!.elements };
+    const star = { ...sun, age: sun.lifetime * (1 + RGB_END), late: lateTrack(sun, RGB_END) };
+    const rocky = { iron: 0.3, rock: 0.7, water: 0.001, ices: 0, gas: 0 };
+    const planet = (id: string, a: number): WorkingBody => ({
+      id,
+      kind: 'rocky',
+      mass: { ...rocky },
+      a,
+      e: 0.02,
+      i: 0.01,
+      formedAt: a,
+      formedTime: 5e6,
+    });
+    const moon: WorkingMoon = {
+      id: 'gen-p1-m1',
+      planetId: 'gen-p1',
+      origin: 'impact',
+      mass: { iron: 0.001, rock: 0.01, water: 0, ices: 0, gas: 0 },
+      a: 0.001,
+      e: 0,
+      i: 0,
+      plane: 'map',
+      formedAt: 0.5,
+      formedTime: 5e7,
+    };
+    const icy = { iron: 0, rock: 1e-9, water: 1e-9, ices: 5e-10, gas: 0 };
+    const comet: WorkingSmallBody = {
+      id: 'gen-c1',
+      group: 'comet',
+      mass: icy,
+      a: 20,
+      e: 0.9,
+      i: 0.2,
+      formedAt: 30,
+      formedTime: 1e8,
+    };
+    return {
+      ...base,
+      star,
+      bodies: [planet('gen-p1', 0.5), planet('gen-p2', 5)],
+      moons: [moon],
+      belts: [{ group: 'inner-belt', inner: 0.3, outer: 0.6 }],
+      smallBodies: [comet],
+      impacts: {},
+      removed: [],
+      history: {},
+    };
+  }
+
+  it('swallows a 0.5 AU planet with its moon, keeps a 5 AU one, and logs both', () => {
+    const before = giantSystem();
+    const ws = evolutionStage(before, stageRng('giant', 'evolution'));
+    expect(ws.bodies.map((b) => b.id)).toEqual(['gen-p2']);
+    expect(ws.removed.map((b) => b.id)).toEqual(['gen-p1']);
+    expect(ws.moons).toEqual([]);
+    expect(ws.swallowed!.map((b) => [b.id, b.role])).toEqual([
+      ['gen-p1', 'planet'],
+      ['gen-p1-m1', 'moon'],
+    ]);
+    expect(ws.history['gen-p1']!.at(-1)!.event).toBe('swallowed');
+    expect(ws.history['gen-p1-m1']!.at(-1)!.event).toBe('swallowed-with-planet');
+    expect(ruleText('swallowed')).not.toBe('swallowed');
+    // The swallowed keep their history, up to then; the survivor has a state and a world.
+    expect(ws.history['gen-p1']!.length).toBeGreaterThan(1);
+    expect(ws.states['gen-p1']).toBeUndefined();
+    expect(ws.worlds['gen-p2']).toBeDefined();
+    expect(ws.history['gen-p2']!.some((h) => h.event.startsWith('swallowed'))).toBe(false);
+    // Its belt was inside the reach too; the comet dried out.
+    expect(ws.belts).toEqual([]);
+    expect(ws.smallBodies[0]!.dried).toBe(true);
+    expect(ws.history['gen-c1']!.map((h) => h.event)).toContain('dried-out');
+    // The summary names them.
+    const g = generateFrom(ws);
+    expect(g.swallowed.map((b) => b.name)).toEqual([`${g.name} lost I`, `${g.name} lost I a`]);
+  });
+
+  it('widens orbits by the mass lost: a × M is kept, and moons’ orbits are untouched', () => {
+    const before = giantSystem();
+    const star = before.star!;
+    const ws = evolutionStage(
+      { ...before, moons: [{ ...before.moons[0]!, planetId: 'gen-p2', formedAt: 5 }] },
+      stageRng('giant', 'evolution'),
+    );
+    const p2 = ws.bodies.find((b) => b.id === 'gen-p2')!;
+    expect(p2.a * star.late!.mass).toBeCloseTo(5 * star.mass, 12);
+    expect(p2.e).toBe(0.02);
+    expect(ws.moons[0]!.a).toBe(0.001);
+    expect(ws.smallBodies[0]!.a * star.late!.mass).toBeCloseTo(20 * star.mass, 12);
+    // Every survivor stays outside the star's reach.
+    const radiusAU = (star.late!.radius * SUN_RADIUS_KM) / AU_KM;
+    expect(p2.a * (1 - p2.e)).toBeGreaterThan(MIN_STAR_RADII * radiusAU);
+  });
+
+  it('replays every stepped body’s entries to its last state, late steps included (S15-10)', () => {
+    for (const seed of ['seed-178', 'seed-313', 'seed-681', 'seed-219']) {
+      const before = beforeEvolution(seed);
+      expect(before.star!.late, seed).toBeDefined();
+      const ws = evolutionStage(before, stageRng(seed, 'evolution'));
+      for (const b of stateBodies(before)) {
+        if (!ws.states[b.id]) continue;
+        const entries = (ws.history[b.id] ?? []).filter((h) => h.stage === 'evolution');
+        expect(replay(b.values, entries), `${seed} ${b.id}`).toEqual(ws.states[b.id]);
+      }
+    }
+  });
+});
+
+/** The summary of a working system after stage 6. */
+function generateFrom(ws: WorkingSystem) {
+  return summaryOf(ws, convertSystem(ws, J2000_JD));
+}

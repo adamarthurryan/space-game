@@ -19,7 +19,18 @@
 import { fork, next, type Rng } from '../../../foundation/math/rng';
 import type { BodyId } from '../../../model/system/body';
 import { bodyRng } from '../seed';
-import type { HistoryEntry, StarFacts, WorkingBody, WorkingSystem } from '../types';
+import { AU_KM } from '../../../foundation/math/units';
+import { SUN_RADIUS_KM } from '../disk';
+import { lateOrbitScale, TIDAL_REACH_SMALL, tidalReach } from '../lateStar';
+import { totalMass } from '../physical';
+import type {
+  HistoryEntry,
+  StarFacts,
+  SwallowedBody,
+  WorkingBody,
+  WorkingSmallBody,
+  WorkingSystem,
+} from '../types';
 import { PROCESSES, type Process } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
@@ -27,8 +38,15 @@ import { depositStep } from './deposits/place';
 import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
 import { presentDay } from './presentDay';
-import { evolveSmallBodies } from './smallBodies';
-import { luminosityAt, xuvAt, xuvFluence } from './star';
+import { dryOut, evolveSmallBodies } from './smallBodies';
+import {
+  luminosityAt,
+  orbitScaleAt,
+  starRadiusAt,
+  starTemperatureAt,
+  xuvAt,
+  xuvFluence,
+} from './star';
 import {
   ICY_SHARE,
   stateBodies,
@@ -43,8 +61,26 @@ export const STEP_COUNT = 30;
 /** Years after collapse: the first step. */
 export const FIRST_STEP = 1e7;
 
-/** The step times, years after collapse, increasing, the last exactly `age` (S15-7). */
-export function stepTimes(age: number): number[] {
+/** After turnoff, an evolved star has this many more steps, evenly in time, to its age (S16b-13). */
+export const LATE_STEPS = 8;
+
+/**
+ * The step times, years after collapse, increasing, the last exactly the star's age (S15-7). An
+ * evolved star (S16b-13) has the `STEP_COUNT` up to turnoff, the last exactly there, then
+ * `LATE_STEPS` evenly to its age.
+ */
+export function stepTimes(star: Pick<StarFacts, 'age' | 'late'>): number[] {
+  const { late } = star;
+  if (!late) return logSteps(star.age);
+  const times = logSteps(late.turnoff);
+  const span = star.age - late.turnoff;
+  for (let j = 1; j < LATE_STEPS; j++) times.push(late.turnoff + (span * j) / LATE_STEPS);
+  times.push(star.age);
+  return times;
+}
+
+/** `STEP_COUNT` times evenly in log(time) from `FIRST_STEP` to exactly `age`. */
+function logSteps(age: number): number[] {
   if (!(age > FIRST_STEP)) return [age];
   const ratio = age / FIRST_STEP;
   const times = Array.from(
@@ -61,17 +97,23 @@ export function joiningStep(times: readonly number[], formedTime: number): numbe
   return k < 0 ? times.length : k;
 }
 
-/** The context at each step: the star's brightening, XUV and XUV received so far (S15-15). */
+/**
+ * The context at each step: the star's brightening, XUV and XUV received so far (S15-15), and its
+ * radius, temperature and how far orbits have widened (S16b-13).
+ */
 export function stepContexts(star: StarFacts, ws: Pick<WorkingSystem, 'disk'>): StepContext[] {
   const { disk } = ws;
   if (!disk) throw new Error('stepContexts: the disk is not made yet');
-  const times = stepTimes(star.age);
+  const times = stepTimes(star);
   return times.map((time, k) => ({
     time,
     dt: time - (k > 0 ? times[k - 1]! : 0),
     luminosity: luminosityAt(star, time),
     xuv: xuvAt(star, time),
     fluence: xuvFluence(star, time),
+    radius: starRadiusAt(star, time),
+    temperature: starTemperatureAt(star, time),
+    orbitScale: orbitScaleAt(star, time),
     star,
     disk,
   }));
@@ -135,10 +177,14 @@ function apply(
   return changed as Partial<BodyStateValues> | undefined;
 }
 
-/** What `evolveBody` returns: the last values and the body's stage 6 entries, oldest first. */
+/**
+ * What `evolveBody` returns: the last values and the body's stage 6 entries, oldest first, and the
+ * values after the step `snapshot` asked for (the turnoff's, S16b-15), if it reached it.
+ */
 export interface BodyHistory {
   values: BodyStateValues;
   entries: HistoryEntry[];
+  at?: BodyStateValues;
 }
 
 /**
@@ -152,8 +198,10 @@ export function evolveBody(
   stage: Rng,
   rules: readonly Rule[] = RULES,
   processes: readonly Process[] = PROCESSES,
+  snapshot?: number,
 ): BodyHistory {
   const { id, fixed } = body;
+  let at: BodyStateValues | undefined;
   // Every optional value present from the start (undefined until set), so the object keeps one
   // shape through the steps.
   const values: BodyStateValues = {
@@ -231,6 +279,7 @@ export function evolveBody(
         log(rule.id, time, apply(values, rule.effect(values, fixed, c, rng!)) ?? {}, data);
       }
     }
+    if (k === snapshot) at = { ...values, air: { ...values.air } };
   }
 
   // What the processes changed without a threshold, logged once at the end (S15-10).
@@ -247,25 +296,81 @@ export function evolveBody(
   // earlier time. The sort is stable, and no entry dated inside a step sets a value that one logged
   // before it in the same step also sets, so the entries still replay to the last state (S15-10).
   entries.sort((p, q) => p.time - q.time);
-  return { values, entries };
+  return at ? { values, entries, at } : { values, entries };
+}
+
+/** What `evolveAll` gives for each stepped body: its history, fixed facts, and when it was swallowed. */
+export interface EvolvedBody extends BodyHistory {
+  fixed: BodyFixed;
+  /** Years after collapse: when a red giant swallowed it, or its planet (S16b-13). */
+  swallowed?: number;
+}
+
+/** The star's radius in AU per solar radius. */
+const SOLAR_RADIUS_AU = SUN_RADIUS_KM / AU_KM;
+
+/**
+ * The first step after turnoff at which a body at `a` AU with eccentricity `e` and `mass` M⊕ comes
+ * within the star's reach (S16b-13): periapsis × `orbitScale` under the star's radius ×
+ * `tidalReach(mass)`. Undefined if it never does, and always on the main sequence.
+ */
+export function swallowStep(
+  contexts: readonly StepContext[],
+  a: number,
+  e: number,
+  mass: number,
+): number | undefined {
+  const late = contexts[0]?.star.late;
+  if (!late) return undefined;
+  const periapsis = a * (1 - e);
+  const reach = tidalReach(mass) * SOLAR_RADIUS_AU;
+  for (let k = 0; k < contexts.length; k++) {
+    const c = contexts[k]!;
+    if (c.time <= late.turnoff) continue;
+    if (periapsis * c.orbitScale < c.radius * reach) return k;
+  }
+  return undefined;
 }
 
 /**
  * Every stepped body's history (S15-2), by id: planets, then moons above the major-body mass.
- * `rules` and `processes` are there for the tests' toy tables.
+ * `rules` and `processes` are there for the tests' toy tables. Round an evolved star, a planet the
+ * star swallows (`swallowStep`) and its moons stop at the step before (S16b-13), and each body's
+ * values at turnoff are kept in `at` (S16b-15).
  */
 export function evolveAll(
   ws: WorkingSystem,
   rng: Rng,
   rules: readonly Rule[] = RULES,
   processes: readonly Process[] = PROCESSES,
-): Map<BodyId, BodyHistory & { fixed: BodyFixed }> {
+): Map<BodyId, EvolvedBody> {
   const { star } = ws;
   if (!star) throw new Error('evolutionStage: the star is not made yet');
   const contexts = stepContexts(star, ws);
-  const out = new Map<BodyId, BodyHistory & { fixed: BodyFixed }>();
+  const ends = new Map<BodyId, number>();
+  if (star.late) {
+    for (const b of ws.bodies) {
+      const k = swallowStep(contexts, b.a, b.e, totalMass(b.mass));
+      if (k !== undefined) ends.set(b.id, k);
+    }
+  }
+  const snapshot = star.late ? STEP_COUNT - 1 : undefined;
+  const out = new Map<BodyId, EvolvedBody>();
   for (const body of stateBodies(ws)) {
-    out.set(body.id, { ...evolveBody(body, contexts, rng, rules, processes), fixed: body.fixed });
+    const planetId =
+      ends.size === 0
+        ? undefined
+        : body.fixed.role === 'planet'
+          ? body.id
+          : ws.moons.find((m) => m.id === body.id)?.planetId;
+    const end = planetId !== undefined ? ends.get(planetId) : undefined;
+    const steps = end === undefined ? contexts : contexts.slice(0, end);
+    const history = evolveBody(body, steps, rng, rules, processes, snapshot);
+    out.set(body.id, {
+      ...history,
+      fixed: body.fixed,
+      ...(end !== undefined ? { swallowed: contexts[end]!.time } : {}),
+    });
   }
   return out;
 }
@@ -277,6 +382,12 @@ export function evolveAll(
  * one's present day, S15-31), the small bodies' melt and broken cores, the bodies' stage 6 entries
  * and `deposits`; leaves its input unchanged. `deposits` is the deposit rules' table, or null to
  * skip the deposit step (so the tests can check it changes nothing else).
+ *
+ * Round an evolved star (S16b-13 to S16b-15): planets it swallowed, with their moons, and small
+ * bodies inside its reach leave their lists (a planet into `removed`), logged and listed in
+ * `swallowed`; comets and icy small bodies its heat reached dry out; then every orbit round the star
+ * widens by the mass it lost (planets, small bodies, belts' edges, the companion), before the
+ * deposits. `thawed` lists bodies frozen at turnoff with liquid water today.
  */
 export function evolutionStage(
   ws: WorkingSystem,
@@ -285,6 +396,7 @@ export function evolutionStage(
   processes: readonly Process[] = PROCESSES,
   deposits: readonly DepositRule[] | null = DEPOSIT_RULES,
 ): WorkingSystem {
+  const star = ws.star!;
   const states: WorkingSystem['states'] = {};
   const worlds: WorkingSystem['worlds'] = {};
   let history = ws.history;
@@ -294,26 +406,123 @@ export function evolutionStage(
     history[id] = [...(history[id] ?? []), ...entries];
   };
   const fixedById = new Map<BodyId, BodyFixed>();
-  for (const [id, { values, entries, fixed }] of evolveAll(ws, rng, rules, processes)) {
+  const swallowedAt = new Map<BodyId, number>();
+  const thawed: BodyId[] = [];
+  for (const [id, { values, entries, fixed, at, swallowed }] of evolveAll(
+    ws,
+    rng,
+    rules,
+    processes,
+  )) {
+    addEntries(id, entries);
+    if (swallowed !== undefined) {
+      if (fixed.role === 'planet') swallowedAt.set(id, swallowed);
+      continue;
+    }
     fixedById.set(id, fixed);
     states[id] = values;
     worlds[id] = presentDay(values, fixed);
-    addEntries(id, entries);
+    if (at?.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);
   }
-  // The small bodies' one pass (S15-30).
-  const smallBodies = evolveSmallBodies(ws.smallBodies, ws.star!, rng).map(({ body, entries }) => {
-    addEntries(body.id, entries);
-    return body;
+  if (!star.late) {
+    // The main sequence: nothing swallowed, dried or widened.
+    const smallBodies = evolveSmallBodies(ws.smallBodies, star, rng).map(({ body, entries }) => {
+      addEntries(body.id, entries);
+      return body;
+    });
+    const evolved: WorkingSystem = {
+      ...ws,
+      history,
+      states,
+      worlds,
+      bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
+      smallBodies,
+    };
+    // Last, the deposits (S16-7): they read the evolved system and change nothing but `deposits`.
+    return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
+  }
+
+  const contexts = stepContexts(star, ws);
+  const swallowed: SwallowedBody[] = [];
+  const swallow = (body: SwallowedBody, event: string, data: Record<string, number | string>) => {
+    swallowed.push(body);
+    addEntries(body.id, [{ stage: 'evolution', time: body.time, event, data }]);
+  };
+  const radiusAt = (time: number) => contexts.find((c) => c.time === time)!.radius;
+  for (const b of ws.bodies) {
+    const time = swallowedAt.get(b.id);
+    if (time === undefined) continue;
+    swallow({ id: b.id, role: 'planet', a: b.a, time }, 'swallowed', {
+      starRadius: radiusAt(time),
+      reach: tidalReach(totalMass(b.mass)),
+    });
+    for (const m of ws.moons) {
+      if (m.planetId !== b.id) continue;
+      swallow({ id: m.id, role: 'moon', planetId: b.id, a: b.a, time }, 'swallowed-with-planet', {
+        planet: b.id,
+      });
+    }
+  }
+  // Small bodies inside the reach, at the end of the stage (S16b-13).
+  const kept: WorkingSmallBody[] = [];
+  for (const b of ws.smallBodies) {
+    const k = swallowStep(contexts, b.a, b.e, totalMass(b.mass));
+    if (k === undefined) {
+      kept.push(b);
+      continue;
+    }
+    const c = contexts[k]!;
+    swallow({ id: b.id, role: 'small-body', group: b.group, a: b.a, time: c.time }, 'swallowed', {
+      starRadius: c.radius,
+      reach: tidalReach(totalMass(b.mass)),
+    });
+  }
+  // The small bodies' one pass (S15-30), then drying out (S16b-14).
+  const turnoff = star.late.turnoff;
+  const smallBodies = evolveSmallBodies(kept, star, rng).map(({ body, entries }) => {
+    const dried = dryOut(body, contexts, turnoff);
+    addEntries(body.id, [...entries, ...dried.entries]);
+    return dried.body;
   });
+
+  // Orbits widen by the mass the star lost (S16b-13, decision 653): the one orbit change stage 6
+  // makes. Moons keep their orbits about their planets.
+  const scale = lateOrbitScale(star);
+  const reach = star.late.radius * SOLAR_RADIUS_AU * TIDAL_REACH_SMALL;
+  const gone = new Set(swallowed.map((b) => b.id));
+  const companion = star.companion;
   const evolved: WorkingSystem = {
     ...ws,
+    star: companion
+      ? {
+          ...star,
+          companion: {
+            ...companion,
+            a: companion.a * scale,
+            stableLimit: companion.stableLimit * scale,
+          },
+        }
+      : star,
     history,
     states,
     worlds,
-    bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
-    smallBodies,
+    bodies: ws.bodies
+      .filter((b) => !gone.has(b.id))
+      .map((b) => ({ ...withEnvelope(b, states[b.id]), a: b.a * scale })),
+    removed: [...ws.removed, ...ws.bodies.filter((b) => gone.has(b.id))],
+    moons: ws.moons.filter((m) => !gone.has(m.id)),
+    smallBodies: smallBodies.map((b) => ({ ...b, a: b.a * scale })),
+    // A belt keeps only what lies outside the star's reach (S16b-36).
+    belts: ws.belts
+      .filter((belt) => belt.outer * scale > reach)
+      .map((belt) => ({
+        ...belt,
+        inner: Math.max(belt.inner * scale, reach),
+        outer: belt.outer * scale,
+      })),
+    ...(swallowed.length > 0 ? { swallowed } : {}),
+    ...(thawed.length > 0 ? { thawed } : {}),
   };
-  // Last, the deposits (S16-7): they read the evolved system and change nothing but `deposits`.
   return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
 }
 

@@ -18,6 +18,7 @@ import {
   type WorldFacts,
 } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
+import { lateOrbitScale, todayStar } from './lateStar';
 import { MOLTEN_SURFACE } from './evolution/processes';
 import { replay } from './evolution/replay';
 import { DRIFT_EVENT } from './evolution/rules';
@@ -231,9 +232,13 @@ describe('a thousand seeds', () => {
       for (const b of ws.bodies) if (b.id !== ws.kozai) expect(b.e).toBeLessThanOrEqual(MAX_E);
       // Removed bodies keep their history, ending with how they left.
       for (const b of ws.removed) {
-        expect(['ejected', 'collided', 'kozai-ejected', 'companion-ejected']).toContain(
-          events(ws, b.id).at(-1),
-        );
+        expect([
+          'ejected',
+          'collided',
+          'kozai-ejected',
+          'companion-ejected',
+          'swallowed',
+        ]).toContain(events(ws, b.id).at(-1));
       }
       expect(g.summary.counts.removed).toBe(ws.removed.length);
     }
@@ -308,6 +313,8 @@ describe('a thousand seeds', () => {
   it('stage 6 changes no orbit, and no planet mass but a sub-Neptune’s gas (S15-16)', () => {
     let stripped = 0;
     for (const { evolving, ws } of runs) {
+      // A red giant swallows and widens orbits (S16b-13): checked in its own describe.
+      if (ws.star!.late) continue;
       expect(ws.moons).toBe(evolving.moons);
       expect(ws.removed).toBe(evolving.removed);
       for (const [k, b] of ws.bodies.entries()) {
@@ -336,6 +343,8 @@ describe('a thousand seeds', () => {
   it('stage 6 changes no small body’s orbit, and only a broken core’s make-up (S15-30)', () => {
     let broken = 0;
     for (const { evolving, ws } of runs) {
+      // A red giant swallows, dries out and widens (S16b-13, S16b-14): checked in its own describe.
+      if (ws.star!.late) continue;
       expect(ws.smallBodies).toHaveLength(evolving.smallBodies.length);
       for (const [k, b] of ws.smallBodies.entries()) {
         const { mass, melt, brokenCore, ...orbit } = b;
@@ -370,7 +379,9 @@ describe('a thousand seeds', () => {
 
   it('each body’s stage 6 entries are oldest first, and replay to its last state (S15-10)', () => {
     for (const { evolving, ws } of runs) {
-      const bodies = stateBodies(evolving);
+      // A swallowed body has no last state, only its entries up to the end (S16b-13).
+      const gone = new Set((ws.swallowed ?? []).map((b) => b.id));
+      const bodies = stateBodies(evolving).filter((b) => !gone.has(b.id));
       expect(Object.keys(ws.states).sort(), ws.seed).toEqual(bodies.map((b) => b.id).sort());
       for (const b of bodies) {
         const entries = (ws.history[b.id] ?? []).filter((h) => h.stage === 'evolution');
@@ -387,6 +398,7 @@ describe('a thousand seeds', () => {
     const seen = new Set<string>();
     for (const { evolving, ws } of runs) {
       for (const b of stateBodies(evolving)) {
+        if (!ws.states[b.id]) continue; // swallowed (S16b-13)
         const world = ws.worlds[b.id]!;
         seen.add(world.surface);
         const problems = untraced(b, ws.states[b.id]!, world, ws.history[b.id] ?? []);
@@ -463,10 +475,21 @@ describe('a thousand seeds', () => {
         if (moons.length === 0) continue;
         expect(isLocked(b, ws.star!), `${ws.seed} ${b.id}`).toBe(false);
         const mass = totalOf(b.mass);
-        const { radius, soi, hill } = reachOf(b, ws.star!.mass, conditionsOf(b, ws.star!));
+        // The limits are those stage 5 placed the moons by; round a red giant the planet's orbit
+        // has widened since, and the star lost mass, so its sphere of influence has grown (S16b-13).
+        const scale = lateOrbitScale(ws.star!);
+        const formed = scale === 1 ? b : { ...b, a: b.a / scale };
+        const { radius, soi, hill } = reachOf(
+          formed,
+          ws.star!.mass,
+          conditionsOf(formed, ws.star!),
+        );
         const { radius: floorKm, atmosphereHeight, soiRadius } = g.system.bodies[b.id]!;
-        // The map's sphere of influence is the one the limits use.
-        expect(soiRadius! / AU_KM / soi).toBeCloseTo(1, 9);
+        // The map's sphere of influence is today's: the one the limits use, on the main sequence.
+        const today = todayStar(ws.star!);
+        const mapSoi = scale === 1 ? soi : reachOf(b, today.mass, conditionsOf(b, today)).soi;
+        expect(soiRadius! / AU_KM / mapSoi).toBeCloseTo(1, 9);
+        expect(mapSoi).toBeGreaterThanOrEqual(soi);
         const giant = b.kind === 'gas-giant' || b.kind === 'ice-giant';
         const count = (origin: MoonOrigin) => moons.filter((m) => m.origin === origin).length;
         expect(count('disk')).toBeLessThanOrEqual(giant ? MAX_DISK_MOONS : 0);
@@ -548,7 +571,8 @@ describe('a thousand seeds', () => {
         if (!ok) expect.fail(`${ws.seed} ${m.id}`);
         if (m.world) expect(b.world, m.id).toEqual(m.world);
       }
-      const isComet = (b: { class: string }) => b.class === 'comet';
+      // A comet a red giant dried out is an asteroid, still among the comets' C numbers (S16b-14).
+      const isComet = (b: { group: string }) => b.group === 'comet';
       for (const [k, f] of smallBodies.entries()) {
         const b = system.bodies[f.id]!;
         const last = smallBodies[k - 1];
@@ -621,7 +645,8 @@ describe('a thousand seeds', () => {
     for (const { ws } of runs) {
       const ids = ws.smallBodies.map((b) => b.id);
       expect(new Set(ids).size, ws.seed).toBe(ids.length);
-      expect(ids.length, ws.seed).toBeGreaterThanOrEqual(SMALL_BODY_MIN);
+      // A red giant may have swallowed some (S16b-13).
+      if (!ws.star!.late) expect(ids.length, ws.seed).toBeGreaterThanOrEqual(SMALL_BODY_MIN);
       expect(ids.length, ws.seed).toBeLessThanOrEqual(SMALL_BODY_MAX);
       for (const [path, x] of numbers({ belts: ws.belts, bodies: ws.smallBodies })) {
         if (!Number.isFinite(x)) expect.fail(`${ws.seed} ${path}`);
@@ -631,8 +656,9 @@ describe('a thousand seeds', () => {
         expect(outer / inner, ws.seed).toBeGreaterThanOrEqual(1.2);
         for (const [near, far] of orbits) expect(far < inner || near > outer, ws.seed).toBe(true);
       }
-      const starAU = (ws.star!.radius * SUN_RADIUS_KM) / AU_KM;
-      const starMass = ws.star!.mass * EARTH_MASSES_PER_SUN;
+      const today = todayStar(ws.star!);
+      const starAU = (today.radius * SUN_RADIUS_KM) / AU_KM;
+      const starMass = today.mass * EARTH_MASSES_PER_SUN;
       for (const b of ws.smallBodies) {
         // Few assertions a body, as there are tens of thousands.
         const near = b.a * (1 - b.e);
@@ -663,7 +689,10 @@ describe('a thousand seeds', () => {
     expect(stats.having.bothBelts).toBeGreaterThan(0.1);
     const strays = runs.filter(({ ws }) => ws.smallBodies.some((b) => b.group === 'stray'));
     expect(strays.length / N).toBeGreaterThan(0.4);
-    expect(stats.numbers.comets.min).toBeGreaterThan(0);
+    // A red giant may dry its comets out into asteroids (S16b-14).
+    for (const { ws, g } of runs) {
+      if (!ws.star!.late) expect(g.summary.counts.comets, ws.seed).toBeGreaterThan(0);
+    }
     expect(DWARF_PLANET_RADIUS).toBe(400);
     expect(stats.having.dwarfPlanet).toBeGreaterThan(0.2);
   });
@@ -922,8 +951,10 @@ describe('wide binaries over a thousand seeds (S16b-2, S16b-6 to S16b-8)', () =>
       const cut = (ws.history[STAR_ID] ?? []).some(
         (h) => h.event === 'truncated' && h.data?.['what'] === 'disk',
       );
-      expect(cut, ws.seed).toBe(ws.disk!.outerEdge === STABLE_SHARE * c.stableLimit);
-      expect(ws.disk!.outerEdge).toBeLessThanOrEqual(STABLE_SHARE * c.stableLimit);
+      // A red giant has widened the companion's orbit since (S16b-13).
+      const formed = c.stableLimit / lateOrbitScale(ws.star!);
+      expect(cut, ws.seed).toBe(ws.disk!.outerEdge === STABLE_SHARE * formed);
+      expect(ws.disk!.outerEdge).toBeLessThanOrEqual(STABLE_SHARE * formed * (1 + 1e-12));
     }
     for (const { ws } of runs) {
       if (!ws.star!.companion) expect(ws.history[COMPANION_ID]).toBeUndefined();
@@ -989,6 +1020,104 @@ describe('wide binaries over a thousand seeds (S16b-2, S16b-6 to S16b-8)', () =>
     const share = (stretched + ejected) / binaries().length;
     expect(share).toBeGreaterThanOrEqual(0.01);
     expect(share).toBeLessThanOrEqual(0.1);
+  });
+});
+
+describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
+  const evolved = () => runs.filter(({ ws }) => ws.star!.late !== undefined);
+
+  it('evolves 4 to 10% of G and F stars, never a K or M star; subgiants at least as many', () => {
+    const gf = runs.filter(({ ws }) => ws.star!.type === 'G' || ws.star!.type === 'F');
+    const share = evolved().length / gf.length;
+    expect(share).toBeGreaterThanOrEqual(0.04);
+    expect(share).toBeLessThanOrEqual(0.1);
+    for (const { ws } of evolved()) expect(['G', 'F']).toContain(ws.star!.type);
+    // Subgiants outnumber red giants about 7 to 5 over 10⁵ draws (lateStar.test.ts); a thousand
+    // seeds hold only a couple of dozen evolved stars, so only "not fewer" is checked here.
+    const phases = evolved().map(({ ws }) => ws.star!.late!.phase);
+    const subgiants = phases.filter((p) => p === 'subgiant').length;
+    expect(subgiants).toBeGreaterThanOrEqual(phases.length - subgiants);
+    for (const { ws, g } of evolved()) {
+      const star = g.system.bodies[g.system.rootId]!;
+      expect(star.star!.phase).toBe(ws.star!.late!.phase);
+      expect(star.radius).toBeCloseTo(ws.star!.late!.radius * SUN_RADIUS_KM, 3);
+      expect(star.star!.luminosity).toBe(ws.star!.late!.luminosity);
+    }
+    for (const { ws, g } of runs) {
+      if (!ws.star!.late) expect(g.system.bodies[g.system.rootId]!.star!.phase).toBeUndefined();
+    }
+  });
+
+  it('keeps every survivor outside 2 of today’s radii, and logs and lists every swallowed body', () => {
+    let swallowing = 0;
+    let thawing = 0;
+    for (const { ws, g } of runs) {
+      const radiusKm = g.system.bodies[g.system.rootId]!.radius;
+      for (const b of Object.values(g.system.bodies)) {
+        if (b.parentId !== g.system.rootId || b.class === 'star') continue;
+        const near = b.orbit!.a * (1 - b.orbit!.e);
+        if (!(near >= MIN_STAR_RADII * radiusKm)) expect.fail(`${ws.seed} ${b.id}`);
+      }
+      const listed = g.summary.swallowed.map((b) => b.id);
+      expect(listed, ws.seed).toEqual((ws.swallowed ?? []).map((b) => b.id));
+      expect(new Set(g.summary.swallowed.map((b) => b.name)).size).toBe(listed.length);
+      for (const { id, time } of g.summary.swallowed) {
+        const last = ws.history[id]!.at(-1)!;
+        expect(['swallowed', 'swallowed-with-planet'], `${ws.seed} ${id}`).toContain(last.event);
+        expect(last.time).toBe(time);
+        expect(time).toBeGreaterThan(ws.star!.late!.turnoff);
+        expect(g.system.bodies[id]).toBeUndefined();
+      }
+      if (listed.length > 0) swallowing++;
+      // A thaw: frozen at turnoff, liquid today, and the log says when it melted.
+      for (const id of g.summary.thawed) {
+        expect(ws.star!.late, ws.seed).toBeDefined();
+        expect(ws.states[id]!.waterState).toBe('liquid');
+        const melted = ws.history[id]!.filter(
+          (h) =>
+            h.stage === 'evolution' && h.time > ws.star!.late!.turnoff && h.changes?.waterState,
+        );
+        expect(melted.at(-1)?.changes?.waterState, `${ws.seed} ${id}`).toBe('liquid');
+      }
+      if (g.summary.thawed.length > 0) thawing++;
+    }
+    expect(swallowing).toBeGreaterThan(0);
+    expect(thawing).toBeGreaterThan(0);
+  });
+
+  it('widens every orbit round the star by the mass it lost, and only dries or breaks small bodies', () => {
+    for (const { evolving, ws } of evolved()) {
+      const star = ws.star!;
+      const scale = lateOrbitScale(star);
+      expect(scale).toBeGreaterThanOrEqual(1);
+      const gone = new Set((ws.swallowed ?? []).map((b) => b.id));
+      for (const was of evolving.bodies) {
+        const b = ws.bodies.find((x) => x.id === was.id);
+        if (!b) {
+          expect(gone.has(was.id), `${ws.seed} ${was.id}`).toBe(true);
+          continue;
+        }
+        // a × M is kept (adiabatic mass loss); nothing else of the orbit moves.
+        expect(b.a * star.late!.mass).toBeCloseTo(was.a * star.mass, 9);
+        expect([b.e, b.i]).toEqual([was.e, was.i]);
+      }
+      for (const m of ws.moons) {
+        expect(m).toEqual(evolving.moons.find((x) => x.id === m.id));
+      }
+      for (const b of ws.smallBodies) {
+        const was = evolving.smallBodies.find((x) => x.id === b.id)!;
+        expect(b.a).toBeCloseTo(was.a * scale, 9);
+        if (b.dried) {
+          expect(b.mass.water).toBeLessThan(was.mass.water + 1e-30);
+          expect(events(ws, b.id)).toContain('dried-out');
+        } else if (!b.brokenCore) expect(b.mass).toEqual(was.mass);
+      }
+      // Every small body is still there, or was swallowed.
+      const kept = new Set(ws.smallBodies.map((b) => b.id));
+      for (const b of evolving.smallBodies) {
+        expect(kept.has(b.id) !== gone.has(b.id), `${ws.seed} ${b.id}`).toBe(true);
+      }
+    }
   });
 });
 

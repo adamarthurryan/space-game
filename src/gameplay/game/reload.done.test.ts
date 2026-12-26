@@ -133,8 +133,13 @@ const SCENES: [string, () => World, ScenarioParams][] = [
 ];
 
 it('the generated system saved has moons, belt bodies and comets (sprint 14)', () => {
-  const classes = Object.values(generatedMidFlight().system.bodies).map((b) => b.class);
-  for (const cls of ['moon', 'asteroid', 'comet']) expect(classes).toContain(cls);
+  const bodies = Object.values(generatedMidFlight().system.bodies);
+  const classes = bodies.map((b) => b.class);
+  for (const cls of ['moon', 'asteroid']) expect(classes).toContain(cls);
+  // reload-42's star is a red giant (sprint 16b), whose heat has dried its comets out into extinct
+  // ones, asteroids that keep their C numbers (S16b-14).
+  expect(bodies.some((b) => b.class === 'comet' || / C-\d+$/.test(b.name))).toBe(true);
+  expect(bodies.find((b) => b.class === 'star')!.star!.phase).toBe('red-giant');
 });
 
 /** Saved, exported as JSON, imported and loaded. */

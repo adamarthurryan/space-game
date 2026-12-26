@@ -238,6 +238,14 @@ export interface StepContext {
    * (`xuvFluence`; divide by a² for a body), for the shoreline (S15-22).
    */
   fluence: number;
+  /** The star's radius, R☉, and surface temperature, K, at `time` (S16b-13). */
+  radius: number;
+  temperature: number;
+  /**
+   * How much wider orbits round the star are at `time` than at formation, M_turnoff/M(t) (S16b-13):
+   * exactly 1 but on a red giant's branch. Every flux is at `a × orbitScale`.
+   */
+  orbitScale: number;
   star: StarFacts;
   disk: DiskFacts;
 }
