@@ -53,19 +53,40 @@ export function orderDeposits(deposits: readonly Deposit[]): Deposit[] {
   );
 }
 
+/** Rule ids by place in each table, for checking `reads` (built once per table). */
+const TABLE_INDEX = new WeakMap<readonly DepositRule[], ReadonlyMap<string, number>>();
+
+/** Throws unless every rule a rule `reads` comes before it in `rules` (or isn't in it). */
+function checkReads(rules: readonly DepositRule[]): void {
+  if (TABLE_INDEX.has(rules)) return;
+  const index = new Map(rules.map((r, k) => [r.id, k]));
+  rules.forEach((r, k) => {
+    for (const id of r.reads ?? []) {
+      if ((index.get(id) ?? -1) >= k) {
+        throw new Error(`deposit rule ${r.id} reads ${id}, which does not come before it`);
+      }
+    }
+  });
+  TABLE_INDEX.set(rules, index);
+}
+
 /**
  * Every deposit `rules` place on one body (S16-17), ordered (`orderDeposits`). `stage` is stage
- * 6's stream; each rule forks its own from it.
+ * 6's stream; each rule forks its own from it. A rule with `reads` sees the deposits the rules it
+ * names placed on this body before it.
  */
 export function placeDeposits(
   input: DepositInput,
   rules: readonly DepositRule[],
   stage: Rng,
 ): Deposit[] {
+  checkReads(rules);
   const out: Deposit[] = [];
   let own: Rng | undefined;
   for (const rule of rules) {
-    if (!rule.applies(input) || !rule.when(input)) continue;
+    const reads = rule.reads;
+    const placed = reads ? out.filter((d) => reads.includes(d.rule)) : [];
+    if (!rule.applies(input) || !rule.when(input, placed)) continue;
     const stream = fork((own ??= purposeRng(stage, input.id, 'deposit')), rule.id);
     const instances = rule.each ? rule.each(input) : [undefined];
     for (const instance of instances) {

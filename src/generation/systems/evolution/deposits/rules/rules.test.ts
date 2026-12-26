@@ -12,6 +12,13 @@ import { emptyPast, type PastFacts } from '../past';
 import { placeDeposits } from '../place';
 import type { DepositInput, DepositRule } from '../rule';
 import { hiddenNumber } from '../size';
+import {
+  BRINE_PHOSPHATE_BAND,
+  IMPACT_ORE_CRATER_KM,
+  LAYERED_MASS,
+  REE_VOLCANIC_YEARS,
+  URANIUM_WATER_YEARS,
+} from './history';
 import { DEPOSIT_RULES } from './index';
 import { COLD_POLES, LARGE_ICY_RADIUS, NITROGEN_FROST, THICK_AIR } from './ices';
 import { LIGHT_METAL_MAX_MASS, NEAR_WATER_LINE } from './rock';
@@ -127,10 +134,35 @@ const co2World = (more: Made = {}) =>
 const moonlike = (more: Made = {}) =>
   rockyPlanet({ mass: 0.012, radiusKm: 1737, past: { melt: 'full' }, ...more });
 
+/** The rules `id` reads, and theirs, in table order, made certain (odds 1). */
+const certainReads = (id: string): DepositRule[] => {
+  const need = new Set<string>();
+  const add = (x: string) => {
+    for (const r of ruleOf(x).reads ?? []) {
+      if (need.has(r)) continue;
+      need.add(r);
+      add(r);
+    }
+  };
+  add(id);
+  return DEPOSIT_RULES.filter((r) => need.has(r.id)).map((r) => ({ ...r, odds: 1 }));
+};
+/**
+ * A rule tried alone, after the rules it reads made certain, so a rule that depends on another's
+ * deposit is tested on its own condition. Only its own deposits are returned.
+ */
+const alone = (id: string, input: DepositInput) =>
+  placeDeposits(input, [...certainReads(id), ruleOf(id)], STAGE).filter((d) => d.rule === id);
 const fires = (id: string, input: DepositInput) => {
   const r = ruleOf(id);
-  return r.applies(input) && r.when(input);
+  const reads = r.reads ?? [];
+  const placed = placeDeposits(input, certainReads(id), STAGE).filter((d) =>
+    reads.includes(d.rule),
+  );
+  return r.applies(input) && r.when(input, placed);
 };
+const withPast = (past: Partial<PastFacts>, more: Made = {}) => rockyPlanet({ past, ...more });
+const icyOcean = (past: Partial<PastFacts>) => icyMoon({ past });
 
 /** Each rule: a body that meets its condition, and one that just misses it. */
 const CASES: readonly [string, DepositInput, DepositInput][] = [
@@ -187,9 +219,78 @@ const CASES: readonly [string, DepositInput, DepositInput][] = [
     moonlike({ past: { melt: 'full', lavaPlains: true } }),
     moonlike({ past: { melt: 'full', lavaPlains: false } }),
   ],
+  ['nickel-sulfides', withPast({ hotLavas: true }), withPast({ hotLavas: false })],
+  [
+    'hydrothermal-sulfides',
+    withPast({ volcanicYears: 1e9, wetYears: 1e9 }),
+    withPast({ volcanicYears: 1e9, wetYears: 0 }),
+  ],
+  [
+    'plate-sulfides',
+    withPast({ everPlates: true, wetYears: 1e9 }),
+    withPast({ everPlates: false, wetYears: 1e9 }),
+  ],
+  [
+    'impact-sulfides',
+    withPast({ impacts: [{ craterKm: IMPACT_ORE_CRATER_KM, time: 1e9, hotWater: false }] }),
+    withPast({ impacts: [{ craterKm: IMPACT_ORE_CRATER_KM - 1, time: 1e9, hotWater: true }] }),
+  ],
+  [
+    'core-platinum',
+    made({ past: { melt: 'full', brokenCore: true } }),
+    made({ past: { melt: 'full' } }),
+  ],
+  [
+    'layered-platinum',
+    withPast({ melt: 'full', magmaOceanSlow: true }, { mass: LAYERED_MASS }),
+    withPast({ melt: 'full', magmaOceanSlow: true }, { mass: LAYERED_MASS * 0.99 }),
+  ],
+  [
+    'lean-rare-earths',
+    withPast({ melt: 'full', magmaOceanSlow: true }),
+    withPast({ melt: 'full', magmaOceanSlow: false }),
+  ],
+  [
+    'rich-rare-earths',
+    co2World({ past: { volcanicYears: REE_VOLCANIC_YEARS } }),
+    co2World({ past: { volcanicYears: REE_VOLCANIC_YEARS * 0.99 } }),
+  ],
+  [
+    'lean-uranium',
+    withPast({ melt: 'full', magmaOceanSlow: true }),
+    withPast({ melt: 'full', magmaOceanSlow: false }),
+  ],
+  [
+    'rich-uranium',
+    withPast({ everPlates: true, oxidisingYears: URANIUM_WATER_YEARS }),
+    withPast({ everPlates: true, oxidisingYears: URANIUM_WATER_YEARS * 0.99 }),
+  ],
+  ['volcanic-phosphate', withPast({ volcanicYears: 1e6 }), withPast({ volcanicYears: 0 })],
+  [
+    'carbonatite-phosphate',
+    co2World({ past: { volcanicYears: REE_VOLCANIC_YEARS } }),
+    co2World({ past: { volcanicYears: REE_VOLCANIC_YEARS * 0.99 } }),
+  ],
+  [
+    'brine-phosphate',
+    icyOcean({ oceanUnderIce: true, oceanOnRock: true }),
+    icyOcean({ oceanUnderIce: true, oceanOnRock: false }),
+  ],
+  [
+    'life-phosphate',
+    withPast({ life: 'simple', shallowSeas: true }, { world: { surface: 'continental' } }),
+    withPast({ life: 'simple', shallowSeas: false }, { world: { surface: 'continental' } }),
+  ],
+  [
+    'dry-basin-salts',
+    withPast({ wetYears: 1e9, dried: 'lost' }, { world: { surface: 'desert' } }),
+    withPast({ wetYears: 1e9, dried: 'no' }, { world: { surface: 'desert' } }),
+  ],
+  ['brine-salts', icyOcean({ oceanUnderIce: true }), icyOcean({ oceanUnderIce: false })],
 ];
 
-/** Every row of the deposit rules' "Ices and gases" and "Rock and metal" tables (S16-11). */
+/** Every row of the deposit rules' three tables (S16-11), the last "Concentrated by a body's
+ *  history". */
 const TABLE_ROWS = [
   'bulk-water-ice',
   'polar-ice',
@@ -207,6 +308,22 @@ const TABLE_ROWS = [
   'metal-grains',
   'highland-crust',
   'titanium-lava',
+  'nickel-sulfides',
+  'hydrothermal-sulfides',
+  'plate-sulfides',
+  'impact-sulfides',
+  'core-platinum',
+  'layered-platinum',
+  'lean-rare-earths',
+  'rich-rare-earths',
+  'lean-uranium',
+  'rich-uranium',
+  'volcanic-phosphate',
+  'carbonatite-phosphate',
+  'brine-phosphate',
+  'life-phosphate',
+  'dry-basin-salts',
+  'brine-salts',
 ];
 /** Rows the tables give as "always": they draw nothing for the odds (S16-19). */
 const ALWAYS = [
@@ -221,6 +338,8 @@ const ALWAYS = [
   'carbonaceous-rock',
   'metal-core',
   'metal-grains',
+  'core-platinum',
+  'lean-uranium',
 ];
 
 describe('the deposit tables', () => {
@@ -237,9 +356,7 @@ describe('the deposit tables', () => {
     expect(fires(id, yes)).toBe(true);
     expect(fires(id, no)).toBe(false);
     const placed = (input: DepositInput) =>
-      Array.from({ length: 50 }, (_, k) =>
-        placeDeposits({ ...input, id: `gen-b${k}` }, [ruleOf(id)], STAGE),
-      ).flat();
+      Array.from({ length: 50 }, (_, k) => alone(id, { ...input, id: `gen-b${k}` })).flat();
     expect(placed(no)).toEqual([]);
     const yesPlaced = placed(yes);
     expect(yesPlaced.length).toBeGreaterThan(0);
@@ -268,8 +385,7 @@ describe('the deposit tables', () => {
     for (const [id, yes] of CASES) {
       if (!ALWAYS.includes(id)) continue;
       for (let k = 0; k < 20; k++) {
-        const out = placeDeposits({ ...yes, id: `gen-b${k}` }, [ruleOf(id)], STAGE);
-        expect(out, id).toHaveLength(1);
+        expect(alone(id, { ...yes, id: `gen-b${k}` }), id).toHaveLength(1);
       }
     }
   });
@@ -304,7 +420,7 @@ describe('the deposit tables', () => {
     expect(kinds(made())).toEqual(new Set(['silicate-rock', 'metal-grains']));
     expect(kinds(made({ formedAt: 2.5 }))).toEqual(new Set(['carbonaceous-rock']));
     expect(kinds(made({ past: { melt: 'full', brokenCore: true } }))).toEqual(
-      new Set(['metal-core']),
+      new Set(['metal-core', 'core-platinum']),
     );
     expect(kinds(made({ past: { melt: 'full' } }))).toEqual(new Set(['silicate-rock']));
     // A small moon reads as a small body.
@@ -320,5 +436,157 @@ describe('the deposit tables', () => {
       STAGE,
     );
     expect(without).toEqual(all.filter((d) => d.rule !== 'methane'));
+  });
+});
+
+describe('the concentrated deposits (S16-11, step 5)', () => {
+  const ratio = (
+    input: DepositInput,
+    element: keyof DepositInput['chemistry']['elements'],
+    value: number,
+  ): DepositInput => ({
+    ...input,
+    chemistry: {
+      ...input.chemistry,
+      elements: { ...input.chemistry.elements, [element]: value },
+    },
+  });
+  const oddsOf = (id: string, input: DepositInput) =>
+    (ruleOf(id).odds as (i: DepositInput) => number)(input);
+  const many = (id: string, input: DepositInput, n = 400) =>
+    Array.from({ length: n }, (_, k) => alone(id, { ...input, id: `gen-b${k}` })).flat();
+
+  it('see only the deposits of the rules they read, placed before them on the body', () => {
+    const slow = withPast({ melt: 'full', magmaOceanSlow: true });
+    // With every rule, lean uranium follows rare earths, never comes without them.
+    for (let k = 0; k < 200; k++) {
+      const rules = placeDeposits({ ...slow, id: `gen-b${k}` }, DEPOSIT_RULES, STAGE).map(
+        (d) => d.rule,
+      );
+      expect(rules.includes('lean-uranium'), `gen-b${k}`).toBe(rules.includes('lean-rare-earths'));
+    }
+    // The table puts every rule after those it reads; a table that doesn't is refused.
+    const uranium = ruleOf('lean-uranium');
+    expect(() => placeDeposits(slow, [uranium, ruleOf('lean-rare-earths')], STAGE)).toThrow(
+      /reads lean-rare-earths/,
+    );
+    // A rule it doesn't read is not shown to it, even if placed before it.
+    const seen: string[][] = [];
+    const spy: DepositRule = {
+      ...uranium,
+      id: 'spy',
+      when: (_i, placed) => {
+        seen.push(placed.map((d) => d.rule));
+        return false;
+      },
+    };
+    placeDeposits(
+      slow,
+      [ruleOf('silicate-rock'), { ...ruleOf('lean-rare-earths'), odds: 1 }, spy],
+      STAGE,
+    );
+    expect(seen).toEqual([['lean-rare-earths']]);
+  });
+
+  it('keep a dependent rule’s draws when an unrelated rule is removed (S16-17)', () => {
+    const input = co2World({
+      past: { volcanicYears: REE_VOLCANIC_YEARS, everPlates: true, wetYears: 3e9 },
+    });
+    for (let k = 0; k < 100; k++) {
+      const body = { ...input, id: `gen-b${k}` };
+      const all = placeDeposits(body, DEPOSIT_RULES, STAGE);
+      const without = placeDeposits(
+        body,
+        DEPOSIT_RULES.filter((r) => r.id !== 'plate-sulfides'),
+        STAGE,
+      );
+      expect(without).toEqual(all.filter((d) => d.rule !== 'plate-sulfides'));
+    }
+  });
+
+  it('give rich uranium by lean uranium too, then oxidising water', () => {
+    const slow = { melt: 'full', magmaOceanSlow: true } as const;
+    const yes = withPast({ ...slow, oxidisingYears: URANIUM_WATER_YEARS });
+    expect(fires('rich-uranium', yes)).toBe(true);
+    expect(fires('rich-uranium', withPast({ oxidisingYears: URANIUM_WATER_YEARS }))).toBe(false);
+    // In the beds of vanished seas once the water has gone.
+    const dried = withPast({ ...slow, oxidisingYears: URANIUM_WATER_YEARS, dried: 'lost' });
+    expect(new Set(many('rich-uranium', dried).map((d) => d.setting))).toEqual(new Set(['basin']));
+    expect(new Set(many('rich-uranium', yes).map((d) => d.setting))).toEqual(new Set(['crust']));
+  });
+
+  it('keep phosphorus in brine inside its own band', () => {
+    const placed = many('brine-phosphate', icyOcean({ oceanUnderIce: true, oceanOnRock: true }));
+    expect(placed.length).toBeGreaterThan(200);
+    for (const d of placed) {
+      expect(d.concentration).toBeGreaterThanOrEqual(BRINE_PHOSPHATE_BAND[0]);
+      expect(d.concentration).toBeLessThanOrEqual(BRINE_PHOSPHATE_BAND[1]);
+      expect(d.concentration).toBeLessThan(DEPOSIT_BANDS.phosphate.lean![0]);
+    }
+  });
+
+  it('scale sulfide, uranium and phosphate by the body’s ratios, odds at most 0.95 (S16-6)', () => {
+    const lavas = withPast({ hotLavas: true });
+    expect(oddsOf('nickel-sulfides', lavas)).toBeCloseTo(0.4, 12);
+    expect(oddsOf('nickel-sulfides', ratio(lavas, 'sulfur', 2))).toBeCloseTo(0.8, 12);
+    expect(oddsOf('hydrothermal-sulfides', ratio(lavas, 'sulfur', 9))).toBe(0.95);
+    const wet = withPast({ everPlates: true, oxidisingYears: URANIUM_WATER_YEARS });
+    expect(oddsOf('rich-uranium', ratio(wet, 'uranium', 2))).toBeCloseTo(0.6, 12);
+    expect(oddsOf('rich-uranium', ratio(wet, 'uranium', 5))).toBe(0.95);
+    const volcanic = withPast({ volcanicYears: 1e9 });
+    expect(oddsOf('volcanic-phosphate', ratio(volcanic, 'phosphorus', 3))).toBe(0.95);
+    expect(ruleOf('lean-uranium').scale!(ratio(wet, 'uranium', 2), 'lean')).toBe(2);
+    for (const id of ['volcanic-phosphate', 'carbonatite-phosphate', 'brine-phosphate']) {
+      expect(ruleOf(id).scale!(ratio(volcanic, 'phosphorus', 1.7), 'lean'), id).toBe(1.7);
+    }
+    expect(ruleOf('life-phosphate').scale!(ratio(volcanic, 'phosphorus', 0.5), 'rich')).toBe(0.5);
+    // Rows the table gives without a ratio keep their odds.
+    expect(ruleOf('plate-sulfides').odds).toBe(0.8);
+    expect(ruleOf('impact-sulfides').odds).toBe(0.15);
+  });
+
+  it('try impact sulfides once per large crater, each on its own stream', () => {
+    const crater = (craterKm: number, time: number) => ({ craterKm, time, hotWater: false });
+    const three = withPast({ impacts: [crater(150, 1e9), crater(50, 2e9), crater(300, 3e9)] });
+    expect(ruleOf('impact-sulfides').each!(three).map((i) => i.craterKm)).toEqual([150, 300]);
+    // Tonnes as the crater's width, to tell the deposits apart (the size is drawn last).
+    const marked: DepositRule = {
+      ...ruleOf('impact-sulfides'),
+      tonnes: (_i, _rng, instance) => instance!.craterKm!,
+    };
+    const run = (input: DepositInput) => placeDeposits(input, [marked], STAGE);
+    let most = 0;
+    for (let k = 0; k < 400; k++) most = Math.max(most, run({ ...three, id: `gen-b${k}` }).length);
+    expect(most).toBe(2);
+    // The first crater's deposit is the same whether or not the others are there.
+    const one = withPast({ impacts: [crater(150, 1e9)] });
+    for (let k = 0; k < 200; k++) {
+      const a = run({ ...one, id: `gen-b${k}` });
+      const b = run({ ...three, id: `gen-b${k}` }).filter((d) => d.tonnes === 150);
+      expect(b).toEqual(a);
+    }
+  });
+
+  it('read life at its most: a dead world keeps its phosphate (S16-2)', () => {
+    const dead = withPast(
+      { life: 'oxygen-making', shallowSeas: true, wetYears: 3e9, dried: 'lost' },
+      { world: { surface: 'desert', life: 'none' } },
+    );
+    expect(fires('life-phosphate', dead)).toBe(true);
+    expect(fires('dry-basin-salts', dead)).toBe(true);
+    // A sea that leaves land dries in some basins even while the world is wet.
+    const wet = withPast({ wetYears: 3e9 }, { world: { surface: 'continental' } });
+    expect(fires('dry-basin-salts', wet)).toBe(true);
+    expect(
+      fires('dry-basin-salts', withPast({ wetYears: 3e9 }, { world: { surface: 'desert' } })),
+    ).toBe(false);
+  });
+
+  it('give salts to a small body once warm and wet inside, not a dry one', () => {
+    const wetInside = comet(LINES.water + 0.5, { past: { melt: 'partial' } });
+    expect(fires('brine-salts', wetInside)).toBe(true);
+    expect(fires('brine-salts', comet(LINES.water + 0.5))).toBe(false);
+    expect(fires('brine-salts', made({ past: { melt: 'partial' } }))).toBe(false);
+    for (const d of many('brine-salts', wetInside, 50)) expect(d.setting).toBe('body');
   });
 });

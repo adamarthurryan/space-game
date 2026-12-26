@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryEntry } from '../../types';
 import { PROCESSES } from '../processes';
-import { startingValues, type BodyStateValues } from '../state';
+import { OCEAN_WORLD_DEPTH } from '../presentDay';
+import { depthOf } from '../processes';
+import { startingValues, surfaceWater, type BodyStateValues } from '../state';
 import { evolveMade, fixedOf, SUN } from '../testBodies';
 import { emptyPast, heatAt, HOT_LAVA_HEAT, pastOf, smallPastOf } from './past';
 
@@ -66,6 +68,28 @@ describe('pastOf (S16-15)', () => {
     const simple = pastOf(valuesOf({ life: 'none' }), log.slice(0, 1), EARTH, AGE);
     expect(simple.life).toBe('simple');
     expect(pastOf(valuesOf({}), [], EARTH, AGE).life).toBe('none');
+  });
+
+  it('reads shallow seas with life: water under the ocean-world depth while life lived', () => {
+    const log = [entry(1.5e9, 'simple-life', { life: 'simple' })];
+    const oceans = (km: number) => (km * 1) / depthOf(1, EARTH);
+    const living = (water: number) =>
+      pastOf(valuesOf({ life: 'simple', waterState: 'liquid', water }), log, EARTH, AGE);
+    const shallow = living(oceans(OCEAN_WORLD_DEPTH * 0.99));
+    expect(shallow.shallowSeas).toBe(true);
+    expect(shallow.basis.shallowSeas).toEqual([{ event: 'simple-life', time: 1.5e9 }]);
+    expect(living(oceans(OCEAN_WORLD_DEPTH)).shallowSeas).toBe(false);
+    // No life, no shallow seas.
+    const dead = valuesOf({ waterState: 'liquid', water: 1 });
+    expect(pastOf(dead, [], EARTH, AGE).shallowSeas).toBe(false);
+    // Boiled away since: the starting water is what it had at most.
+    const boiled = pastOf(
+      valuesOf({ life: 'none', waterState: 'none', water: 0 }),
+      log,
+      EARTH,
+      AGE,
+    );
+    expect(boiled.shallowSeas).toBe(depthOf(surfaceWater(EARTH), EARTH) < OCEAN_WORLD_DEPTH);
   });
 
   it('counts the years of oxidising water, while it stays liquid', () => {

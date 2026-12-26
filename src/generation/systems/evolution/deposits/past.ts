@@ -10,11 +10,13 @@ import {
   HEAT_RADIUS_CAP,
   HEAT_TIME,
   startingHeat,
+  surfaceWater,
   type BodyFixed,
   type BodyStateValues,
 } from '../state';
 import { oceanOnRock } from '../rules/life';
-import { VOLCANIC_HEAT } from '../processes';
+import { OCEAN_WORLD_DEPTH } from '../presentDay';
+import { depthOf, VOLCANIC_HEAT } from '../processes';
 import type { BasisEntry } from './rule';
 
 /**
@@ -64,6 +66,14 @@ export interface PastFacts {
   oxidisingYears: number;
   /** The most life it ever reached, living or dead today (S16-2). */
   life: 'none' | 'simple' | 'oxygen-making';
+  /**
+   * Surface life lived in shallow seas: its water was under `OCEAN_WORLD_DEPTH` while it lived, so
+   * it had land and shores (an ocean world throughout has none). Stage 6 logs the water only when
+   * it changes state, but water only shrinks while it is steam, and life needs it liquid: so the
+   * water while life lived is today's if it is liquid or ice now, and at most the starting water
+   * if it boiled or was lost since (an upper bound, so a world in doubt counts as deep).
+   */
+  shallowSeas: boolean;
   /** Life ever began under its ice (hidden from the player, S15-27). */
   lifeUnderIce: boolean;
   impacts: PastImpact[];
@@ -88,6 +98,7 @@ export function emptyPast(melt: Melt = 'none'): PastFacts {
     oceanOnRock: false,
     oxidisingYears: 0,
     life: 'none',
+    shallowSeas: false,
     lifeUnderIce: false,
     impacts: [],
     brokenCore: false,
@@ -205,6 +216,14 @@ export function pastOf(
   }
   past.life = lifeRank === 2 ? 'oxygen-making' : lifeRank === 1 ? 'simple' : 'none';
   past.lifeUnderIce ||= values.lifeUnderIce;
+  if (past.life !== 'none') {
+    const kept = values.waterState === 'liquid' || values.waterState === 'ice';
+    const water = kept ? values.water : surfaceWater(fixed);
+    if (depthOf(water, fixed) < OCEAN_WORLD_DEPTH) {
+      past.shallowSeas = true;
+      for (const b of basis.life ?? []) (basis.shallowSeas ??= []).push(b);
+    }
+  }
 
   // Water: its wet years, and how it dried.
   past.wetYears = values.wetYears;

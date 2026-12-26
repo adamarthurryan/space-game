@@ -8,6 +8,7 @@ import type { RawMaterialId } from '../../../../foundation/content/materials';
 import type { Rng } from '../../../../foundation/math/rng';
 import type {
   BodyId,
+  Deposit,
   DepositGrade,
   DepositSetting,
   WorldFacts,
@@ -98,8 +99,17 @@ export interface DepositRule {
   material: RawMaterialId;
   /** Which bodies it is tried on. */
   applies: (input: DepositInput) => boolean;
-  /** Its condition; a rule whose `when` fails draws nothing (its stream isn't even made). */
-  when: (input: DepositInput) => boolean;
+  /**
+   * Its condition; a rule whose `when` fails draws nothing (its stream isn't even made). `placed`
+   * holds the deposits already placed on this body by the rules named in `reads`, and only those.
+   */
+  when: (input: DepositInput, placed: readonly Deposit[]) => boolean;
+  /**
+   * The rules whose deposits on the same body its condition reads ("wherever there is rare-earth
+   * ore"). Each must come earlier in the table (`placeDeposits` throws otherwise). Its own stream
+   * is unchanged, so only the rules it names can change what it places.
+   */
+  reads?: readonly string[];
   /**
    * For a rule that places more than one deposit on a body (S16-18): its instances, each tried
    * alone (odds, grade, hidden number, size) from its own stream. Absent: one deposit at most.
