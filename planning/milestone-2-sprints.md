@@ -93,10 +93,10 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 16 — Deposits and life
 
-**Goal:** the 15 raw materials, placed by history.
+**Goal:** the 15 raw materials, placed by history. Detailed plan: [sprint-16.md](sprint-16.md).
 
 - Composition carried from stage 1, and deposits by the [deposit rules](notes/deposit-rules.md): material, lean or rich, the hidden exact number, and size.
-- Living worlds tuned to about 1 system in 20 (decision 620).
+- ~~Living worlds tuned to about 1 system in 20 (decision 620).~~ Dropped by the user while planning: life stays where the rules put it (about 1 system in 10), with a review of its abundance and rules pinned for later (decision 644).
 - Resources and deposits in the browser: what each system holds, what it lacks, and what is found together.
 - The solar system test from the deposit rules, and distribution tests that catch a rule drifting.
 - **Checkpoint, together with you:** look through many systems and ask which would be good to play. This replaces the difficulty rating for now (decision 606). Its findings may change the sprints after it, and may add one to rework the rules.
