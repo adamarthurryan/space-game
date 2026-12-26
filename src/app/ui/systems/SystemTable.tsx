@@ -6,7 +6,15 @@ import { ROW_HEIGHT, rowWindow, scrollToRow } from './browserLayout';
 import styles from './SystemBrowser.module.css';
 import { DiagramScale, SystemDiagram } from './SystemDiagram';
 import { materialsText } from '../panels/depositText';
-import { COLUMNS, MATERIAL_GROUPS, MATERIALS_COLUMN, MIGRATION_NAME } from './systemText';
+import {
+  COLUMNS,
+  COMPANION_COLUMN,
+  companionText,
+  MATERIAL_GROUPS,
+  MATERIALS_COLUMN,
+  MIGRATION_NAME,
+  PHASE_NAME,
+} from './systemText';
 
 /** px: the header's height, stuck over the rows. */
 const HEADER_HEIGHT = 40;
@@ -48,7 +56,9 @@ const Row = memo(function Row({
               ? c.text(row)
               : c.key === 'migration'
                 ? MIGRATION_NAME[row.migration]
-                : undefined
+                : c.key === 'starType' && row.starPhase !== 'main-sequence'
+                  ? `${row.starType} star, now a ${PHASE_NAME[row.starPhase]}`
+                  : undefined
           }
         >
           {c.text(row)}
@@ -57,8 +67,16 @@ const Row = memo(function Row({
       <span role="gridcell" className={styles['cell']} data-column="materials" title={materials}>
         <MaterialCells materials={row.materials} text={materials} />
       </span>
-      <span role="gridcell" className={styles['cell']}>
+      <span role="gridcell" className={styles['cell']} data-column="diagram">
         <SystemDiagram row={row} />
+      </span>
+      <span
+        role="gridcell"
+        className={styles['cell']}
+        data-column="companion"
+        title={companionText(row)}
+      >
+        {COMPANION_COLUMN.text(row)}
       </span>
     </div>
   );
@@ -314,6 +332,13 @@ export function SystemTable({ rows }: { rows: readonly SystemRow[] }) {
           <span title="Distance from the star, on a logarithmic scale">Diagram, AU</span>
           <DiagramScale />
         </span>
+        <SortHeading
+          sortKey={COMPANION_COLUMN.key}
+          label={COMPANION_COLUMN.label}
+          unit={COMPANION_COLUMN.unit}
+          title={COMPANION_COLUMN.title}
+          column="companion"
+        />
       </div>
       <div role="rowgroup" className={styles['rows']} style={{ height: rows.length * ROW_HEIGHT }}>
         {/* Keyed by place, so sorting rewrites the rows in view instead of making them anew. */}

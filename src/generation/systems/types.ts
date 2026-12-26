@@ -324,8 +324,11 @@ export interface SystemSummary {
   hidden: Record<BodyId, { lifeUnderIce: boolean; lifeEnded?: number }>;
   /** Planets' rings, outward (S16b-20 in planning/sprint-16b.md). */
   rings: RingFacts[];
-  /** Planets (and their moons) swallowed by a red giant, with the time (S16b-13). */
-  swallowed: { id: BodyId; name: string; time: number }[];
+  /**
+   * Planets, their moons and small bodies swallowed by a red giant, with the time (S16b-13) and the
+   * orbit each had before, AU from the star (a moon's is its planet's).
+   */
+  swallowed: { id: BodyId; name: string; role: SwallowedBody['role']; a: number; time: number }[];
   /** Bodies frozen at turnoff with liquid water today: a red giant's thaw (S16b-15). */
   thawed: BodyId[];
   /** The planet whose orbit the companion stretched, if any (S16b-8). */

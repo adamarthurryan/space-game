@@ -136,7 +136,13 @@ export function swallowedOf(ws: WorkingSystem, star: string): SystemSummary['swa
     const comet = b.group === 'comet';
     names.set(b.id, comet ? cometName(lost, ++comets) : asteroidName(lost, ++asteroids));
   }
-  return list.map((b) => ({ id: b.id, name: names.get(b.id) ?? b.id, time: b.time }));
+  return list.map(({ id, role, a, time }) => ({
+    id,
+    name: names.get(id) ?? id,
+    role,
+    a,
+    time,
+  }));
 }
 
 /**

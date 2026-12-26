@@ -176,13 +176,16 @@ const MINIMUMS = [
   ['minMoons', 'Moons'],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
 
-/** S15-39: what a system must have today; S16-29: or ever had. */
+/** S15-39: what a system must have today; S16-29: or ever had; S16b-29: its stars and rings. */
 const CHECKS = [
   ['ocean', 'Has a surface ocean'],
   ['hycean', 'Has a Hycean world'],
   ['life', 'Has life'],
   ['lifeEver', 'Life ever'],
-] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
+  ['binary', 'Binary', 'A second star, far out'],
+  ['evolved', 'Evolved star', 'A star past its prime: a subgiant or a red giant'],
+  ['brightRings', 'Bright rings', "A planet with bright rings, like Saturn's"],
+] as const satisfies readonly (readonly [keyof BrowserFilters, string, string?])[];
 
 const without = <T,>(list: readonly T[], x: T) => list.filter((y) => y !== x);
 const toggled = <T,>(hidden: readonly T[], x: T) =>
@@ -305,8 +308,8 @@ function Filters({ shown, all }: { shown: number; all: number }) {
         />
         Temperate planet
       </label>
-      {CHECKS.map(([key, label]) => (
-        <label key={key}>
+      {CHECKS.map(([key, label, title]) => (
+        <label key={key} title={title}>
           <input
             type="checkbox"
             checked={f[key]}

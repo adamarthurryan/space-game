@@ -182,18 +182,18 @@ export function formatAngle(rad: number): string {
   return `${deg < 0 ? MINUS : ''}${Math.abs(deg).toFixed(2)}°`;
 }
 
-/** Scientific notation with 4 significant figures and a superscript exponent. */
-export function formatScientific(x: number, unit: string): string {
+/** Scientific notation with `digits` after the point (4 figures) and a superscript exponent. */
+export function formatScientific(x: number, unit: string, digits = 3): string {
   if (x === 0) return `0 ${unit}`;
   const exp = Math.floor(Math.log10(Math.abs(x)));
   let mantissa = x / 10 ** exp;
   let e = exp;
-  if (Math.abs(Number(mantissa.toFixed(3))) >= 10) {
+  if (Math.abs(Number(mantissa.toFixed(digits))) >= 10) {
     mantissa /= 10;
     e += 1;
   }
   const sup = [...String(Math.abs(e))].map((c) => SUPERSCRIPT[Number(c)]).join('');
-  return `${mantissa.toFixed(3)} × 10${e < 0 ? '⁻' : ''}${sup} ${unit}`;
+  return `${mantissa.toFixed(digits)} × 10${e < 0 ? '⁻' : ''}${sup} ${unit}`;
 }
 
 /** `5.972 × 10²⁴ kg`. */

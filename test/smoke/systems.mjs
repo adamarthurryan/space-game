@@ -8,7 +8,9 @@
 // filtering, the detail pane, the unsaved-changes question, Open on the map, the moons, asteroids
 // and comets of the system opened, and the browser as it was on coming back; sprint 16's
 // Materials column, its width beside the detail pane, the "has rich" filter and the detail's
-// deposit lines. Screenshots systems-1-table.png to systems-8-deposits.png.
+// deposit lines; sprint 16b's Star and Companion columns, its three filters, and the detail pane of a
+// binary, a red giant that swallowed planets and a ringed system. Screenshots systems-1-table.png to
+// systems-11-rings.png.
 
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -75,12 +77,19 @@ const materialsShown = (r) =>
     .filter((part) => part !== '')
     .join('; ');
 
-/** A CSV line as the table's row shows it, up to the migration column. */
+/** The star's column (S16b-29): its type, then its phase once it has left the main sequence. */
+const PHASES = { 'main-sequence': '', subgiant: ' subg.', 'red-giant': ' giant' };
+
+/** The Companion column, the last: its type and distance. */
+const companionShown = (r) =>
+  r.companionType === '' ? '—' : `${r.companionType} ${Number(r.companionDistance).toFixed(0)}`;
+
+/** A CSV line as the table's row shows it, up to the temperate planets, then the companion. */
 const asShown = (r) =>
   [
     r.seed,
     r.name,
-    r.starType,
+    r.starType + PHASES[r.starPhase],
     Number(r.starMass).toFixed(2),
     (Number(r.age) / 1e9).toFixed(1),
     Number(r.metallicity).toFixed(2),
@@ -89,18 +98,21 @@ const asShown = (r) =>
     r.moons,
     Number(r.asteroids) + Number(r.dwarfPlanets) + Number(r.comets),
     r.temperate,
-  ].join(' ');
+    companionShown(r),
+  ].join(' | ');
 
-/** The rows drawn, top to bottom: their cells' texts up to the migration column. */
+/** The rows drawn, top to bottom: their cells' texts up to the temperate planets, then the companion's. */
 const drawnRows = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('[role="grid"] [role="row"][aria-selected]')]
       .sort((a, b) => a.getAttribute('aria-rowindex') - b.getAttribute('aria-rowindex'))
       .map((r) =>
-        [...r.querySelectorAll('[role="gridcell"]')]
-          .slice(0, 11)
+        [
+          ...[...r.querySelectorAll('[role="gridcell"]')].slice(0, 11),
+          r.querySelector('[data-column="companion"]'),
+        ]
           .map((c) => c.textContent)
-          .join(' '),
+          .join(' | '),
       ),
   );
 
@@ -191,7 +203,7 @@ async function run(page, check) {
   await byPlanets.click();
   await byPlanets.click();
   const most = Math.max(...expected.map((r) => Number(r.planets)));
-  const sorted = (await drawnRows(page)).map((r) => Number(r.split(' ')[6]));
+  const sorted = (await drawnRows(page)).map((r) => Number(r.split(' | ')[6]));
   check(
     sorted[0] === most && sorted.every((n, i) => i === 0 || n <= sorted[i - 1]),
     `3. sorted by planets, most first: ${sorted.slice(0, 8).join(', ')}… (the most is ${most})`,
@@ -544,6 +556,58 @@ async function run(page, check) {
     `12. ${richSeed} holds "${holds.slice(0, 60)}…", with ${depositLines.length} deposit lines ("${depositLines[0]}")`,
   );
   await page.screenshot({ path: resolve(outDir, 'systems-8-deposits.png') });
+
+  // 13. Sprint 16b's filters (S16b-29): each leaves as many as the report has, and the first system
+  // left, selected, tells of it in its diagram's words and its detail pane.
+  const FILTERS = [
+    {
+      name: 'Binary',
+      test: (r) => r.companionType !== '',
+      diagram: /Companion star [MKGF] \(.+\), \d+ AU away$/,
+      pane: /Companion star.* B.*Distance\d+ AU, e 0\.\d\d.*Stable orbitsout to [\d.]+ AU/,
+      picture: 'systems-9-binary.png',
+    },
+    {
+      name: 'Evolved star',
+      test: (r) => r.starPhase !== 'main-sequence',
+      // The one that swallowed the most, shown from the search below.
+      pick: (rows) => rows.toSorted((p, q) => q.swallowed - p.swallowed)[0],
+      diagram: /^The star is a red giant\..*Swallowed planets: [\d.]+ AU/,
+      pane: /\(red giant\).*swollen into a red giant.*It swallowed \d+ planets/,
+      picture: 'systems-10-red-giant.png',
+    },
+    {
+      name: 'Bright rings',
+      test: (r) => Number(r.brightRings) > 0,
+      diagram: /bright rings/,
+      pane: /Bright (ice|rock) rings, [\d.]+ to [\d.]+ planet radii/,
+      picture: 'systems-11-rings.png',
+    },
+  ];
+  for (const f of FILTERS) {
+    await browser.getByRole('button', { name: 'Reset' }).click();
+    await browser.getByRole('checkbox', { name: f.name }).check();
+    const passing = all.filter(f.test);
+    const left = await count();
+    check(
+      passing.length > 0 && left === `${passing.length} of 1000`,
+      `13. "${f.name}" leaves "${left}" (the report has ${passing.length})`,
+    );
+    const picked = f.pick?.(passing) ?? passing[0];
+    await browser.getByLabel('Search').fill(picked.seed);
+    const found = page.locator('[role="row"][aria-selected]', {
+      has: page.getByText(picked.seed, { exact: true }),
+    });
+    await found.click();
+    const words = await found.locator('[role="img"]').last().getAttribute('aria-label');
+    const text =
+      (await browser.getByRole('region', { name: `System ${picked.name}` }).textContent()) ?? '';
+    check(
+      f.diagram.test(words ?? '') && f.pane.test(text),
+      `13. ${picked.seed} (${picked.name}) shows it in its diagram ("${words}") and in full`,
+    );
+    await page.screenshot({ path: resolve(outDir, f.picture) });
+  }
 }
 
 smoke('Systems', run);

@@ -7,6 +7,7 @@ import type {
   HistoryEntry,
   MoonFacts,
   PlanetFacts,
+  RingFacts,
   SystemSummary,
 } from '../../../generation/systems/types';
 import type { Deposit } from '../../../model/system/body';
@@ -29,8 +30,12 @@ import { worldLine } from '../panels/worldText';
 import { useFormat } from '../useFormat';
 import styles from './SystemBrowser.module.css';
 import {
+  beltLines,
   beltText,
+  companionRows,
+  evolvedNotes,
   KIND_NAME,
+  kozaiText,
   largestSmallBodies,
   lookOf,
   makeUpText,
@@ -39,6 +44,7 @@ import {
   moonOrbitText,
   ORIGIN_NAME,
   planetText,
+  ringsText,
   smallBodyCounts,
   smallBodyText,
   starRows,
@@ -51,7 +57,8 @@ import {
  * Each planet and large moon has its present-day surface, air and temperature, and each body a
  * History expander with the generator's log (S15-39, for everyone, decision 632). What the system
  * holds and lacks heads it, and each planet, moon and large small body lists its deposits, the
- * other small bodies' folded into counts (S16-30).
+ * other small bodies' folded into counts (S16-30). Sprint 16b adds the companion star, what an evolved
+ * star did, each planet's rings and each belt's population (S16b-29).
  */
 export function SystemDetail({ seed }: { seed: string }) {
   // As in `rowOf`, the epoch only dates the positions, which aren't shown.
@@ -64,6 +71,8 @@ export function SystemDetail({ seed }: { seed: string }) {
   }, [seed]);
 
   const largest = largestSmallBodies(summary);
+  const companion = companionRows(summary);
+  const stretched = kozaiText(summary);
   const { history, system } = generated;
   const nameOf: NameOf = (id) => system.bodies[id]?.name;
   const largestIds = new Set(largest.map((b) => b.id));
@@ -76,9 +85,22 @@ export function SystemDetail({ seed }: { seed: string }) {
       </p>
       <Actions key={seed} seed={seed} />
       <Rows rows={starRows(summary)} label="Star" />
+      {evolvedNotes(summary).map((note) => (
+        <p key={note} className={styles['note']}>
+          {note}.
+        </p>
+      ))}
       <p className={styles['note']}>{MIGRATION_NOTE[summary.migration]}.</p>
       <HistoryExpander name={summary.name} entries={history[system.rootId]} nameOf={nameOf} />
       <Materials summary={summary} />
+
+      {companion && (
+        <>
+          <h5 className={styles['subtitle']}>Companion star</h5>
+          <Rows rows={companion} label="Companion star" />
+          {stretched !== null && <p className={styles['note']}>{stretched}.</p>}
+        </>
+      )}
 
       <h5 className={styles['subtitle']}>Planets ({summary.planets.length})</h5>
       <ul className={styles['planets']} aria-label="Planets">
@@ -86,6 +108,7 @@ export function SystemDetail({ seed }: { seed: string }) {
           <Planet
             key={p.id}
             planet={p}
+            rings={summary.rings.find((r) => r.planetId === p.id)}
             moons={summary.moons.filter((m) => m.planetId === p.id)}
             system={system}
             history={history}
@@ -98,7 +121,14 @@ export function SystemDetail({ seed }: { seed: string }) {
       <ul className={styles['bodies']} aria-label="Belts">
         {summary.belts.length === 0 && <li>No belts</li>}
         {summary.belts.map((b) => (
-          <li key={b.group}>{withUnits(beltText(b))}</li>
+          <li key={b.group}>
+            <span>{withUnits(beltText(b))}</span>
+            {beltLines(b, f.distance).map((text) => (
+              <span key={text} className={styles['facts']}>
+                {withUnits(text)}
+              </span>
+            ))}
+          </li>
         ))}
         <li>{smallBodyCounts(summary)}</li>
       </ul>
@@ -212,12 +242,14 @@ function HistoryExpander({
 
 function Planet({
   planet,
+  rings,
   moons,
   system,
   history,
   nameOf,
 }: {
   planet: PlanetFacts;
+  rings: RingFacts | undefined;
   moons: readonly MoonFacts[];
   system: GeneratedSystem['system'];
   history: GeneratedSystem['history'];
@@ -240,6 +272,7 @@ function Planet({
       </span>
       <span className={styles['facts']}>{planetText(planet)}</span>
       <span className={styles['facts']}>{withUnits(worldLine(planet.world))}</span>
+      {rings && <span className={styles['facts']}>{ringsText(rings, planet)}</span>}
       <Deposits name={planet.name} deposits={planet.deposits} />
       <HistoryExpander name={planet.name} entries={history[planet.id]} nameOf={nameOf} />
       {moons.length > 0 && (

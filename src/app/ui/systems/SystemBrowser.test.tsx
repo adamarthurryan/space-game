@@ -215,6 +215,42 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(count()).toBe(`${ROWS.filter((r) => r.livedOnce > 0).length} of 60`);
   });
 
+  it('filters by a companion, an evolved star and bright rings, and draws them (S16b-29)', async () => {
+    const user = await openBrowser();
+    const checks = [
+      ['Binary', (r: (typeof ROWS)[number]) => r.companion !== null],
+      ['Evolved star', (r: (typeof ROWS)[number]) => r.starPhase !== 'main-sequence'],
+      ['Bright rings', (r: (typeof ROWS)[number]) => r.brightRings > 0],
+    ] as const;
+    for (const [name, test] of checks) {
+      const passing = ROWS.filter(test);
+      expect(passing.length).toBeGreaterThan(0);
+      await user.click(screen.getByRole('checkbox', { name }));
+      expect(count()).toBe(`${passing.length} of 60`);
+      const row = rowOfSeed(passing[0]!.seed);
+      const text = within(row)
+        .getByRole('img', { name: /planets/i })
+        .getAttribute('aria-label');
+      expect(text).toMatch(
+        {
+          Binary: /Companion star/,
+          'Evolved star': /^The star is a/,
+          'Bright rings': /bright rings/,
+        }[name],
+      );
+      await user.click(button('Reset'));
+    }
+    // seed-20: a binary with bright rings and both belts, in full.
+    const binary = ROWS.find((r) => r.seed === 'seed-20')!;
+    await user.click(rowOfSeed('seed-20'));
+    const pane = screen.getByRole('region', { name: `System ${binary.name}` });
+    expect(within(pane).getByText(`${binary.name} B`)).toBeTruthy();
+    expect(within(pane).getByText(/^Bright \w+ rings, /)).toBeTruthy();
+    expect(
+      within(within(pane).getByRole('list', { name: 'Belts' })).getAllByText(/> 1/),
+    ).toHaveLength(binary.belts.length);
+  });
+
   it('shows what the system holds and lacks, deposits per body, and the rest folded (S16-30)', async () => {
     const user = await openBrowser();
     await user.click(rowOfSeed('seed-1'));

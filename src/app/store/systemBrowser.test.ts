@@ -59,7 +59,16 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   livedOnce: 0,
   lifeUnderIce: 0,
   bodyMaterials: [],
-  diagram: { planets: [], belts: [] },
+  companion: null,
+  starPhase: 'main-sequence',
+  starRadius: 1,
+  swallowed: 0,
+  thawed: 0,
+  kozai: false,
+  rings: 0,
+  brightRings: 0,
+  belts: [],
+  diagram: { planets: [], belts: [], swallowed: [] },
   ...patch,
 });
 const seeds = (rows: readonly SystemRow[]) => rows.map((r) => r.seed).join(' ');
@@ -185,6 +194,26 @@ describe('sorting (S14-32)', () => {
     expect(sorted('migration')).toBe('b c a');
   });
 
+  it('sorts a star by type then phase, and companions from the nearest (S16b-29)', () => {
+    const companion = (a: number) => ({
+      type: 'M' as const,
+      a,
+      e: 0,
+      massRatio: 1,
+      stableLimit: 9,
+    });
+    const some = [
+      row('a', { starType: 'F' }),
+      row('b', { starPhase: 'red-giant', companion: companion(900) }),
+      row('c', { companion: companion(200) }),
+      row('d', { starPhase: 'subgiant' }),
+    ];
+    const by = (key: 'starType' | 'companion', descending: boolean) =>
+      seeds(visibleRows(some, NO_FILTERS, { key, descending }));
+    expect(by('starType', false)).toBe('c d b a');
+    expect(by('companion', false)).toBe('c b a d');
+  });
+
   it('a column again reverses; another starts upward', () => {
     state().sortBy('moons');
     expect(state().sort).toEqual({ key: 'moons', descending: false });
@@ -197,12 +226,22 @@ describe('sorting (S14-32)', () => {
 
 describe('filters (S14-33)', () => {
   const rows = [
-    row('one', { starType: 'M', planets: 3, name: 'Goka', oceans: 1, living: 1, livedOnce: 1 }),
+    row('one', {
+      companion: { type: 'M', a: 300, e: 0, massRatio: 1, stableLimit: 60 },
+      starType: 'M',
+      planets: 3,
+      name: 'Goka',
+      oceans: 1,
+      living: 1,
+      livedOnce: 1,
+    }),
     row('two', {
       gasGiants: 1,
       iceGiants: 1,
       moons: 9,
       impactMoons: 1,
+      rings: 2,
+      brightRings: 1,
       oceans: 2,
       materials: { ...row('').materials, phosphate: 'rich', salts: 'bulk' },
     }),
@@ -211,6 +250,7 @@ describe('filters (S14-33)', () => {
       temperate: 1,
       iceGiants: 1,
       hycean: 1,
+      starPhase: 'subgiant',
       livedOnce: 1,
       materials: { ...row('').materials, phosphate: 'lean' },
     }),
@@ -233,6 +273,9 @@ describe('filters (S14-33)', () => {
     ['a rich material (S16-29)', { hasRich: 'phosphate' }, 'two'],
     ['lacking a material', { lacks: 'salts' }, 'one three'],
     ['life ever', { lifeEver: true }, 'one three'],
+    ['a companion star (S16b-29)', { binary: true }, 'one'],
+    ['a star past the main sequence', { evolved: true }, 'three'],
+    ['bright rings', { brightRings: true }, 'two'],
   ])('%s', (_, patch, expected) => {
     const filters = { ...NO_FILTERS, ...patch };
     expect(seeds(visibleRows(rows, filters, { key: 'seed', descending: false }))).toBe(expected);

@@ -57,6 +57,8 @@
   --color-planet-gas-giant: #e8c85a;
   --color-belt: #6d7587;
   --color-water-line: #35c4d8;
+  --color-star: #ffe9b8; /* S16b-29 in planning/sprint-16b.md */
+  --color-star-evolved: #ff9a4d;
 
   /* Layout */
   --left-width: 260px;

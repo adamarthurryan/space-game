@@ -8,19 +8,25 @@ import {
   rawMaterials,
   type RawMaterialId,
 } from '../../../foundation/content/materials';
+import { AU_KM } from '../../../foundation/math/units';
+import { SUN_RADIUS_KM } from '../../../generation/systems/disk';
+import { todayStar } from '../../../generation/systems/lateStar';
+import { EARTH_RADIUS_KM, KG_PER_EARTH_MASS } from '../../../generation/systems/physical';
 import { smallBodiesIn, type SystemRow } from '../../../generation/systems/stats';
-import type { SurfaceType } from '../../../model/system/body';
+import type { BeltClass, StarPhase, SurfaceType } from '../../../model/system/body';
 import type {
   BeltFacts,
   MigrationKind,
   MoonFacts,
   MoonOrigin,
   PlanetFacts,
+  RingFacts,
   SmallBodyFacts,
+  StarType,
   SystemSummary,
 } from '../../../generation/systems/types';
 import { giantsIn, type SortKey } from '../../store/systemBrowser';
-import { formatLuminosity } from '../format';
+import { formatLuminosity, formatScientific } from '../format';
 import { STAR_TYPE_NAME } from '../panels/bodyDetails';
 import { SURFACE_SHORT } from '../panels/worldText';
 
@@ -64,6 +70,18 @@ export const ORIGIN_NAME: Readonly<Record<MoonOrigin, string>> = {
   impact: 'Giant impact',
 };
 
+/** A star past the main sequence (S16b-29). */
+export const PHASE_NAME: Readonly<Record<StarPhase, string>> = {
+  subgiant: 'subgiant',
+  'red-giant': 'red giant',
+};
+
+/** A word for the table's narrow column, after the type. */
+export const PHASE_SHORT: Readonly<Record<StarPhase, string>> = {
+  subgiant: 'subg.',
+  'red-giant': 'giant',
+};
+
 const BELT_NAME: Readonly<Record<BeltFacts['group'], string>> = {
   'inner-belt': 'Inner belt',
   'outer-belt': 'Outer belt',
@@ -100,19 +118,22 @@ export const COLUMNS: readonly Column[] = [
     numeric: false,
     text: (r) => r.seed,
   },
-  { key: 'name', label: 'Star', title: "The star's name", numeric: false, text: (r) => r.name },
+  { key: 'name', label: 'Name', title: "The star's name", numeric: false, text: (r) => r.name },
   {
     key: 'starType',
-    label: 'Type',
-    title: 'The type of star, from M (small and red) to F (large and white)',
+    label: 'Star',
+    title:
+      'The type of star, from M (small and red) to F (large and white), and whether it has grown into a subgiant or a red giant',
     numeric: false,
-    text: (r) => r.starType,
+    text: (r) =>
+      r.starPhase === 'main-sequence' ? r.starType : `${r.starType} ${PHASE_SHORT[r.starPhase]}`,
   },
+
   {
     key: 'starMass',
     label: 'Mass',
     unit: 'M☉',
-    title: "The star's mass, in solar masses",
+    title: "The star's mass today, in solar masses",
     numeric: true,
     text: (r) => r.starMass.toFixed(2),
   },
@@ -212,6 +233,19 @@ export const MATERIALS_COLUMN = {
     'The 15 raw materials: ices, rock, then concentrated ores. Filled: rich somewhere; a dot: lean or bulk; empty: none. Sorted by how many are rich',
 } as const satisfies Pick<Column, 'key' | 'label' | 'title'>;
 
+/**
+ * The Companion column (S16b-29), the last: right of the diagram, so that the arrow at the diagram's
+ * edge points at it (S16b-52).
+ */
+export const COMPANION_COLUMN = {
+  key: 'companion',
+  label: 'Companion',
+  unit: 'AU',
+  title: 'A second star, far out: its type and distance',
+  numeric: false,
+  text: (r) => (r.companion ? `${r.companion.type} ${r.companion.a.toFixed(0)}` : '—'),
+} as const satisfies Column;
+
 /** The raw materials by group, in the order of `RAW_MATERIAL_IDS`, for the column's cells. */
 export const MATERIAL_GROUPS: readonly (readonly RawMaterialId[])[] = (
   ['ices', 'rock', 'concentrated'] as const
@@ -249,23 +283,41 @@ export const LOOK_NAME: Readonly<Record<PlanetLook, string>> = {
   'gas-giant': 'gas giant',
 };
 
-/** The diagram in words (S14-35): each planet outward, then the belts and the water line. */
-export function diagramText({ diagram, waterLine }: SystemRow): string {
-  const planets = diagram.planets.map(
-    (p) =>
-      `${LOOK_NAME[lookOf(p)]} ${auText(p.a)}${p.moons > 0 ? ` with ${plural(p.moons, 'moon')}` : ''}`,
-  );
+/** "Companion star M (red dwarf), 281 AU away", or "No companion star". */
+export const companionText = ({ companion: c }: SystemRow) =>
+  c
+    ? `Companion star ${c.type} (${STAR_TYPE_NAME[c.type]}), ${c.a.toFixed(0)} AU away`
+    : 'No companion star';
+
+/**
+ * The diagram in words (S14-35, S16b-29): an evolved star, each planet outward, what the star
+ * swallowed, then the belts, the water line and the companion.
+ */
+export function diagramText(row: SystemRow): string {
+  const { diagram, waterLine, starPhase } = row;
+  const planets = diagram.planets.map((p) => {
+    const has = [
+      ...(p.moons > 0 ? [plural(p.moons, 'moon')] : []),
+      ...(p.rings === 'bright' ? ['bright rings'] : []),
+    ];
+    return `${LOOK_NAME[lookOf(p)]} ${auText(p.a)}${has.length > 0 ? ` with ${has.join(' and ')}` : ''}`;
+  });
   return [
+    ...(starPhase === 'main-sequence' ? [] : [`The star is a ${PHASE_NAME[starPhase]}`]),
     planets.length > 0 ? `Planets: ${planets.join(', ')}` : 'No planets',
+    ...(diagram.swallowed.length > 0
+      ? [`Swallowed planets: ${diagram.swallowed.map(auText).join(', ')}`]
+      : []),
     ...diagram.belts.map(beltText),
     `Water line ${auText(waterLine)}`,
+    ...(row.companion ? [companionText(row)] : []),
   ].join('. ');
 }
 
 // ---- The detail pane -------------------------------------------------------------------------
 
 /** "Inner belt 2.10 to 3.30 AU". */
-export const beltText = (b: BeltFacts) =>
+export const beltText = (b: Pick<BeltFacts, 'group' | 'inner' | 'outer'>) =>
   `${BELT_NAME[b.group]} ${b.inner.toFixed(2)} to ${auText(b.outer)}`;
 
 const INGREDIENTS: readonly (readonly [keyof MakeUp, string])[] = [
@@ -292,11 +344,123 @@ export function earthMassText(mass: MakeUp): string {
   return `${total >= 100 ? total.toFixed(0) : total.toPrecision(3)} M⊕`;
 }
 
-/** The star's rows, and what the disk and the migration say about the whole system. */
-export function starRows({ star, disk, migration }: SystemSummary): [string, string][] {
+/** Two figures, in words from a million: "5 900", "820 000", "2.8 million", "1.4 billion". */
+export function roughCount(n: number): string {
+  // Rounded first, so that 999 999 is a million.
+  const x = Number(n.toPrecision(2));
+  if (x >= 1e9) return `${Number((x / 1e9).toPrecision(2))} billion`;
+  if (x >= 1e6) return `${Number((x / 1e6).toPrecision(2))} million`;
+  return x.toLocaleString('en-GB');
+}
+
+const BELT_CLASS_NAME: Readonly<Record<BeltClass, string>> = {
+  stony: 'stony',
+  carbonaceous: 'carbon-rich',
+  metal: 'metal',
+  icy: 'icy',
+};
+
+/**
+ * What a belt holds beyond its named bodies (S16b-29), a line each: its mass and largest body, how
+ * many there are by size, and their kinds by number. Nothing for a belt with no population.
+ */
+export function beltLines(b: BeltFacts, distance: (km: number) => string): string[] {
+  const p = b.population;
+  if (!p) return [];
+  const mass = p.mass / KG_PER_EARTH_MASS;
+  const massText =
+    mass >= 1e-3 ? `${Number(mass.toPrecision(2))} M⊕` : formatScientific(mass, 'M⊕', 1);
+  const kinds = (Object.entries(p.composition) as [BeltClass, number][])
+    .filter(([, share]) => share >= 0.005)
+    .sort(([, x], [, y]) => y - x)
+    .map(([kind, share]) => `${(100 * share).toFixed(0)}% ${BELT_CLASS_NAME[kind]}`);
+  const { over1km, over100km } = p.counts;
   return [
-    ['Spectral type', `${star.type} (${STAR_TYPE_NAME[star.type]})`],
+    `${massText} · largest radius ${distance(p.largestRadius)}`,
+    `> 1 km radius: ${roughCount(over1km)} · > 100 km: ${roughCount(over100km)}`,
+    kinds.join(', '),
+  ];
+}
+
+/** "Bright ice rings, 1.3 to 2.4 planet radii" (S16b-29). */
+export function ringsText(r: RingFacts, planet: Pick<PlanetFacts, 'radius'>): string {
+  const radii = (km: number) => (km / (planet.radius * EARTH_RADIUS_KM)).toFixed(1);
+  const kind = r.kind === 'bright' ? 'Bright' : 'Faint';
+  return `${kind} ${r.composition} rings, ${radii(r.inner)} to ${radii(r.outer)} planet radii`;
+}
+
+const starTypeText = (type: StarType, phase?: StarPhase) =>
+  `${type} (${phase ? PHASE_NAME[phase] : STAR_TYPE_NAME[type]})`;
+
+/** Solar radii, and AU too once it is a fair part of a planet's orbit. */
+const starRadiusText = (suns: number) => {
+  const au = (suns * SUN_RADIUS_KM) / AU_KM;
+  return `${suns >= 100 ? suns.toFixed(0) : suns.toPrecision(3)} R☉${au >= 0.05 ? ` (${auText(au)})` : ''}`;
+};
+
+/** The companion's rows (S16b-29), or null without one. */
+export function companionRows({ star }: SystemSummary): [string, string][] | null {
+  const c = star.companion;
+  if (!c) return null;
+  return [
+    ['Name', c.name],
+    ['Spectral type', starTypeText(c.type)],
+    ['Mass', `${c.mass.toFixed(3)} M☉`],
+    ['Distance', `${c.a.toFixed(0)} AU, e ${c.e.toFixed(2)}`],
+    ['Stable orbits', `out to ${auText(c.stableLimit)}`],
+  ];
+}
+
+/** "Golla B stretched the orbit of Golla VIII", or null (S16b-8). */
+export function kozaiText({ star, kozai, planets }: SystemSummary): string | null {
+  const planet = planets.find((p) => p.id === kozai);
+  return star.companion && planet
+    ? `${star.companion.name} stretched the orbit of ${planet.name}`
+    : null;
+}
+
+/** "a", "a and b", "a, b and c". */
+const listText = (items: readonly string[]) =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+/**
+ * What became of a system whose star left the main sequence (S16b-29), a sentence each: its phase,
+ * what it swallowed, and where water thawed. So far that is only ever water under a planet's
+ * hydrogen (S16b-15): icy moons don't thaw, so the words say where.
+ */
+export function evolvedNotes({ star, swallowed, thawed, planets, moons }: SystemSummary): string[] {
+  if (!star.late) return [];
+  const count = (role: SystemSummary['swallowed'][number]['role']) =>
+    swallowed.filter((b) => b.role === role).length;
+  const lost = [
+    [count('planet'), 'planet', 'planets'] as const,
+    [count('moon'), 'moon', 'moons'] as const,
+    [count('small-body'), 'small body', 'small bodies'] as const,
+  ].flatMap(([n, one, many]) => (n > 0 ? [plural(n, one, many)] : []));
+  const thaws = [...planets, ...moons].filter((b) => thawed.includes(b.id));
+  // A sub-Neptune is what keeps a hydrogen envelope (S15-14), Hycean or not.
+  const hydrogen = (b: PlanetFacts | MoonFacts) => 'kind' in b && b.kind === 'sub-neptune';
+  const under = thaws.filter(hydrogen).map((b) => b.name);
+  const others = thaws.filter((b) => !hydrogen(b)).map((b) => b.name);
+  return [
+    star.late.phase === 'subgiant'
+      ? 'The star is past its prime and has begun to swell'
+      : 'The star is past its prime and has swollen into a red giant',
+    ...(lost.length > 0 ? [`It swallowed ${listText(lost)}`] : []),
+    ...(under.length > 0
+      ? [`Its heat thawed the water under the hydrogen of ${listText(under)}`]
+      : []),
+    ...(others.length > 0 ? [`Its heat thawed the ice of ${listText(others)}`] : []),
+  ];
+}
+
+/** The star's rows as it is today (S16b-11), and what the disk and the migration say about the whole system. */
+export function starRows({ star: made, disk, migration }: SystemSummary): [string, string][] {
+  const star = todayStar(made);
+  return [
+    ['Spectral type', starTypeText(star.type, star.late?.phase)],
     ['Mass', `${star.mass.toFixed(3)} M☉`],
+    ['Radius', starRadiusText(star.radius)],
     ['Luminosity', `${formatLuminosity(star.luminosity)} L☉`],
     ['Temperature', `${star.temperature.toFixed(0)} K`],
     ['Age', `${ageText(star.age)} Gyr`],
