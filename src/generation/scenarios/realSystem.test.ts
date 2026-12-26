@@ -5,6 +5,7 @@ import { angleBetween, norm, scale, sub, vec3, type Vec3 } from '../../foundatio
 import { equatorialToEcliptic } from '../../foundation/orbital/frames';
 import { meanOrbitNormal, stateFromMeanElements } from '../../foundation/orbital/propagate';
 import { sampleMeanOrbitInto } from '../../foundation/orbital/sample';
+import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import {
   bodyLocalState,
   bodyOrder,
@@ -60,6 +61,20 @@ function sys(jd: number): BodySystem {
 }
 
 const AT_J2000 = sys(J2000_JD);
+
+describe('spheres of influence (S16b-1)', () => {
+  it("every major body has exactly its Laplace SOI: the non-root star's cap changes none", () => {
+    const system = sys(J2000_JD);
+    let checked = 0;
+    for (const b of Object.values(system.bodies)) {
+      if (!b.major || b.parentId === null) continue;
+      const parent = getBody(system, b.parentId);
+      expect(b.soiRadius, b.id).toBe(laplaceSoiRadius(b.orbit!.a, b.mu, parent.mu));
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+});
 
 describe('contents', () => {
   it('has the 31 bodies of the plan, with the right parents and classes', () => {

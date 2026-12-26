@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "shape": {
     "object": {
       "scenarioParams": {
@@ -249,6 +249,37 @@
           },
           "system": {
             "object": {
+              "belts": {
+                "array": {
+                  "object": {
+                    "composition": {
+                      "object": {
+                        "carbonaceous": "number",
+                        "icy": "number",
+                        "metal": "number",
+                        "stony": "number"
+                      }
+                    },
+                    "counts": {
+                      "object": {
+                        "over100km": "number",
+                        "over10km": "number",
+                        "over1km": "number"
+                      }
+                    },
+                    "eccentricity": "number",
+                    "id": "string",
+                    "inclination": "number",
+                    "inner": "number",
+                    "kind": "string",
+                    "largestRadius": "number",
+                    "mass": "number",
+                    "name": "string",
+                    "outer": "number",
+                    "parentId": "string"
+                  }
+                }
+              },
               "bodies": {
                 "record": {
                   "object": {
@@ -301,6 +332,16 @@
                     },
                     "parentId": "null | string",
                     "radius": "number",
+                    "rings?": {
+                      "object": {
+                        "composition": "string",
+                        "inner": "number",
+                        "kind": "string",
+                        "mass": "number",
+                        "opticalDepth": "number",
+                        "outer": "number"
+                      }
+                    },
                     "rotation?": {
                       "object": {
                         "pole": {
@@ -317,6 +358,7 @@
                     "star?": {
                       "object": {
                         "luminosity": "number",
+                        "phase": "string",
                         "temperature": "number",
                         "type": "string"
                       }

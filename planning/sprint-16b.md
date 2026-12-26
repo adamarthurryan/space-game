@@ -2,7 +2,7 @@
 
 This expands [sprint 16b](milestone-2-sprints.md#sprint-16b--wide-binaries-and-red-giants) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies). At the user's request it also takes two items from the 16c candidates raised at the [sprint 16 checkpoint](notes/checkpoint-16.md#rings-belts-and-clouds): **belts as regions with a population**, beyond their named bodies, and **planetary rings**.
 
-**Status:** planned, not started.
+**Status:** in progress: step 1 (interface) built.
 
 **Goal:** four things the generator can't make yet, each common in reality:
 
@@ -523,3 +523,18 @@ export const GENERATOR_VERSION = 10;
 - **Kozai's geometry.** Turning the conserved quantity back into the map frame is fiddly. The unit tests pin the conservation law, and a wrong frame would show in the thousand-seed tilt spreads.
 - **Ring and belt numbers are estimates.** They are meant to be plausible and comparable between systems, not precise; sources are cited at each constant.
 - **Scope.** Four features in one sprint. If it runs long, rings (step 5) and the belt bands (part of step 8) are the parts that can move to 16c without breaking the rest.
+
+## As built
+
+### Step notes
+
+**Step 1 (interface).**
+- `orbital/soi.ts`: `hillAtPeriapsis`, tested by hand (equal masses on a circle give 0.693 of the separation).
+- `system/body.ts`: `StarInfo.phase` (`StarPhase`, `STAR_PHASES`), `Rings` (`RingKind`, `RingComposition`), `Belt` (`BeltKind`, `BeltClass`), `BodyInput.rings`, `BodySystem.belts`; the non-root star's rules and SOI cap (only bodies of class `'star'` get the `min`, so every other SOI is computed exactly as before); validation of rings, belts and the phase as listed. The real system's and 50 generated systems' SOIs are checked against Laplace's in `scenarios/realSystem.test.ts` and `systems/convert.test.ts`, not in `body.test.ts`, since `model/` may not import `generation/`.
+- **Belts reach the system through a third argument**, `buildBodySystem(epochJd, inputs, belts?)`, copied like the inputs. Without it the system has no `belts` key, so existing callers and every saved or compared system are unchanged.
+- Ring validation measures the clearance against every **major** child (minor moons, like Pan, may orbit inside rings).
+- `testSystem.ts`: `binarySystem` (the synthetic system plus an M-dwarf companion of 0.4 M☉ at 300 AU, e 0.2, tilted 30°) and `ringedSystem` (a Saturn-like giant with bright ice rings, a Titan-like moon and an asteroid belt).
+- `SAVE_VERSION` 6. The kitchen sink gains Saturn's rings, a belt and a `phase` on the Sun, so the schema records all three; `save.test.ts` round-trips a binary system with rings and belts; `store/saves.test.ts` refuses a version 5 save.
+- `systems/types.ts`: `CompanionFacts`, `LateStar`, `StarFacts.late?` and `companion?`, `RingFacts`, `BeltFacts.population`, `SystemSummary.rings`, `swallowed`, `thawed` and `kozai?`. The summary's three lists are always `[]` until steps 3 and 5. **`BeltFacts.population` is optional** (absent until `beltStep` fills it in step 4); it may stay optional, since a belt with no named bodies has no population (S16b-17).
+- `GENERATOR_VERSION` stays 9: nothing in step 1 changes a seed's system (the summary's new empty lists aside). It goes to 10 with step 2.
+- **The generator 9 fixture**, `systems/fixtures/generator9.json` (64 KB): for `seed-1` to `seed-300`, 64-bit hashes (two FNV-1a runs over canonical JSON with sorted keys) of the body inputs (derived fields, `rings`, `phase`, belts' `population` and `gen-companion` set aside) and of the summary's planets, moons, belts and small bodies. `fixtureKit.ts` holds the hashing and `fixtureApplies` (no companion, no `late`); `scripts/systems/fixture.mjs` wrote it, and a check against a clean checkout of the previous commit gave the same file. `generator9.test.ts` regenerates every applicable seed and compares, needing more than 180 compared; it passes now with all 300.

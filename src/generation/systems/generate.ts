@@ -99,6 +99,10 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
     belts: copied(ws.belts),
     smallBodies: copied(smallBodies),
     hidden: hiddenOf(ws),
+    // Filled by sprint 16b's later steps (rings, red giants).
+    rings: [],
+    swallowed: [],
+    thawed: [],
   };
 }
 

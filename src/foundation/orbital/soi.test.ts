@@ -4,7 +4,7 @@ import { norm, vec3 } from '../math/vec3';
 import { stateFromElements, type StateVector } from './elements';
 import { meanFromTrue } from './kepler';
 import { propagate } from './propagate';
-import { findSphereEntry, laplaceSoiRadius, timeToRadius } from './soi';
+import { findSphereEntry, hillAtPeriapsis, laplaceSoiRadius, timeToRadius } from './soi';
 
 // GM in km³/s² (JPL DE440: the bodies' own GM, not their systems') and semi-major axes in km.
 const MU_SUN = 1.327_124_400_18e11;
@@ -30,6 +30,20 @@ describe('laplaceSoiRadius', () => {
 
   it('puts Phobos’s SOI inside its 11 km radius', () => {
     expect(laplaceSoiRadius(9376, MU_PHOBOS, MU_MARS)).toBeLessThan(11.08);
+  });
+});
+
+describe('hillAtPeriapsis (S16b-1)', () => {
+  it('is a(1−e)·(μ/3μ_parent)^(1/3), by hand', () => {
+    // Earth: 1 AU, e = 0.0167, (3.0035e-6 / 3)^(1/3) = 0.010003…
+    const a = 1.496e8;
+    const expected = a * (1 - 0.0167) * Math.cbrt(MU_EARTH / (3 * MU_SUN));
+    expect(hillAtPeriapsis(a, 0.0167, MU_EARTH, MU_SUN)).toBe(expected);
+    expectWithin(hillAtPeriapsis(a, 0, MU_EARTH, MU_SUN), 1.4966e6, 1e-3);
+    // Equal masses on a circle: (1/3)^(1/3) ≈ 0.693 of the separation.
+    expect(hillAtPeriapsis(1000, 0, 5, 5)).toBeCloseTo(693.361, 3);
+    // Eccentricity scales by the periapsis distance.
+    expect(hillAtPeriapsis(1000, 0.5, 5, 5)).toBeCloseTo(346.681, 3);
   });
 });
 

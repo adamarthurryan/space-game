@@ -2,8 +2,11 @@
 
 The model of the solar system, and what the system generator produces. Imports only `math/` and `orbital/` (and may import `content/`). It must be usable without a world: no ships, clock or events.
 
-- `body.ts`: `buildBodySystem(epochJd, inputs)` derives and validates a `BodySystem`; `getBody`; positions (`bodyLocalState`, `bodyWorldState`, `bodyStateIn`, `bodyWorldPositionsInto`); `changeFrame`; `bodyMass` and `bodyDensity`.
-- `Body.star` (`StarInfo`: type, luminosity, temperature) is set on stars only, the real Sun included (S13-8); validation checks it.
+- `body.ts`: `buildBodySystem(epochJd, inputs, belts?)` derives and validates a `BodySystem`; `getBody`; positions (`bodyLocalState`, `bodyWorldState`, `bodyStateIn`, `bodyWorldPositionsInto`); `changeFrame`; `bodyMass` and `bodyDensity`.
+- `Body.star` (`StarInfo`: type, luminosity, temperature, and `phase`, `'subgiant'` or `'red-giant'`, absent on the main sequence, S16b-12 in planning/sprint-16b.md) is set on stars only, the real Sun included (S13-8); validation checks it and the phase.
+- **Non-root stars** (a wide companion, S16b-1, decision 651): a body of class `'star'` other than the root must be a child of the root and have `star` info. Its SOI is `min(laplaceSoiRadius, hillAtPeriapsis)` (`orbital/soi.ts`), since Laplace's formula fails for masses alike. Only non-root stars are capped: every other body's SOI is Laplace's to the last bit. The root stays fixed at the origin.
+- `Body.rings` (`Rings`: inner and outer edge in km from the centre, `kind` bright or faint, `composition` ice, rock or dust, mass, optical depth; S16b-20, decision 654): planets only, generated or real; render-only, nothing collides with them (S8b-6). Validation: a planet; radius < inner < outer; positive finite mass; optical depth in (0, `MAX_RING_OPTICAL_DEPTH` 10]; a known kind and composition; outer below every major child's periapsis (minor moons may sit inside).
+- `BodySystem.belts` (`Belt`: id, name, `kind` asteroid or kuiper, `parentId` a star, inner and outer in km, typical e and i, mass, `counts` over 1, 10 and 100 km, `largestRadius`, `composition` shares by `BeltClass`; S16b-16, decision 654): absent or [] when there are none, ordered outward; passed to `buildBodySystem` as its third argument, which copies them. Validation: unique ids, a parent that is a star, 0 < inner < outer, mass > 0, whole counts that fall with size (any over 100 km only if the largest is), e in [0, 1), i in [0, π], shares ≥ 0 adding up to 1 within `BELT_SHARE_TOLERANCE` (10⁻⁹).
 - `Body.world` (`WorldFacts`: surface, temperature, air and pressure, ice, ocean, volcanism, life) is a generated planet's or large moon's present day (S15-3 in planning/sprint-15.md, decision 636); the real system has none. Validation checks a positive, finite temperature, a pressure ≥ 0 when given, and an `atmosphereHeight` of 0 for an airless world.
 - `Body.deposits` (`Deposit`: material, grade, hidden `concentration`, `tonnes`, `setting`, `rule`; S16-9 in planning/sprint-16.md, decision 645) is a generated body's true geology; the real system has none. Validation checks a known material (`content/materials.ts`), a grade its `DEPOSIT_BANDS` has, a concentration in (0, 1], positive finite tonnes, a known `DepositSetting` and a rule.
 - `BodyClass` includes `'comet'` (S14-5), which only generated systems use. The classes don't change the physics: a body is major or minor by its mass.
@@ -11,6 +14,6 @@ The model of the solar system, and what the system generator produces. Imports o
 - Plain data that survives a JSON round trip. It is saved whole, so a new field means bumping `SAVE_VERSION` (`gameplay/game/save.ts`).
 - States move between frames through the lowest common ancestor, to keep precision at docking scale.
 - Bodies under 10¹⁹ kg are minor and have no SOI.
-- `testSystem.ts` (test support) has small synthetic systems. Prefer it to the real solar system.
+- `testSystem.ts` (test support) has small synthetic systems: `syntheticSystem`, `circularSystem`, `binarySystem` (a companion M dwarf `companion` at 300 AU, sprint 16b) and `ringedSystem` (a Saturn-like `giant` with bright ice rings, a major moon beyond them, and a belt). Prefer it to the real solar system.
 
 Tests: `npx vitest run src/model/system`. Background: "Celestial bodies" in docs/architecture.md.

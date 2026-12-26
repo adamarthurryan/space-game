@@ -5,7 +5,16 @@
  * the last stage.
  */
 
-import type { BodyId, BodySystem, Deposit, StarInfo, WorldFacts } from '../../model/system/body';
+import type {
+  Belt,
+  BodyId,
+  BodySystem,
+  Deposit,
+  Rings,
+  StarInfo,
+  StarPhase,
+  WorldFacts,
+} from '../../model/system/body';
 import type { BodyStateValues } from './evolution/state';
 
 /** The log line of a stage 6 event, for the developer view (S15-11). */
@@ -106,6 +115,61 @@ export interface StarFacts {
   earlyHeat: number;
   /** System-wide element ratios against the Sun's, drawn in stage 1 (S16-3). */
   elements: ElementMix;
+  /**
+   * A star that has left the main sequence: today's values (S16b-10, S16b-11 in
+   * planning/sprint-16b.md). Mass, luminosity, radius and temperature above stay the
+   * main-sequence star's, which is what stages 2 to 5 read.
+   */
+  late?: LateStar;
+  /** A wide companion star (S16b-2). */
+  companion?: CompanionFacts;
+}
+
+/** A wide binary's second star, as stage 1 drew it (S16b-2 in planning/sprint-16b.md). */
+export interface CompanionFacts {
+  /** 'gen-companion'. */
+  id: BodyId;
+  /** "<star> B". */
+  name: string;
+  type: StarType;
+  /** Solar masses. */
+  mass: number;
+  /** Relative to the Sun's. */
+  luminosity: number;
+  /** Solar radii. */
+  radius: number;
+  /** K. */
+  temperature: number;
+  /** Orbit about the main star, AU and rad, relative to the disk's (the map's) plane. */
+  a: number;
+  e: number;
+  i: number;
+  node: number;
+  periapsis: number;
+  meanAnomaly: number;
+  /** AU: Holman & Wiegert's critical semi-major axis round the main star (S16b-6). */
+  stableLimit: number;
+}
+
+/** A star past the main sequence, today (S16b-12 in planning/sprint-16b.md). */
+export interface LateStar {
+  phase: StarPhase;
+  /** Years after collapse when it left the main sequence. */
+  turnoff: number;
+  /** Today's values; `StarFacts`' own stay the main-sequence star's (S16b-11). */
+  luminosity: number;
+  /** Solar radii. */
+  radius: number;
+  /** K. */
+  temperature: number;
+  /** Solar masses. */
+  mass: number;
+}
+
+/** A planet's rings and how they came to be (S16b-20, S16b-21 in planning/sprint-16b.md). */
+export interface RingFacts extends Rings {
+  planetId: BodyId;
+  origin: 'torn-moon' | 'debris' | 'dust';
 }
 
 /** Distances in AU at which the disk's temperature falls to each ice's line (S13-15). */
@@ -215,6 +279,12 @@ export interface BeltFacts {
   inner: number;
   /** AU. */
   outer: number;
+  /**
+   * The `Belt` the conversion puts on the system, distances in km there (S16b-16 in
+   * planning/sprint-16b.md). Absent until stage 6's `beltStep` fills it, and for a belt with no
+   * named bodies, which has no `Belt`.
+   */
+  population?: Omit<Belt, 'id' | 'name' | 'parentId' | 'inner' | 'outer'>;
 }
 
 /** The facts sprint 14's browser will list (S13-1). */
@@ -251,6 +321,14 @@ export interface SystemSummary {
    * either are listed.
    */
   hidden: Record<BodyId, { lifeUnderIce: boolean; lifeEnded?: number }>;
+  /** Planets' rings, outward (S16b-20 in planning/sprint-16b.md). */
+  rings: RingFacts[];
+  /** Planets (and their moons) swallowed by a red giant, with the time (S16b-13). */
+  swallowed: { id: BodyId; name: string; time: number }[];
+  /** Bodies frozen at turnoff with liquid water today: a red giant's thaw (S16b-15). */
+  thawed: BodyId[];
+  /** The planet whose orbit the companion stretched, if any (S16b-8). */
+  kozai?: BodyId;
 }
 
 // ---- Private to generation/systems/ (S13-5) ----------------------------------------------------

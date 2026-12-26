@@ -190,6 +190,9 @@ const summary: SystemSummary = {
     'gen-p1': { lifeUnderIce: false, lifeEnded: 2e9 },
     'gen-p3-m2': { lifeUnderIce: true },
   },
+  rings: [],
+  swallowed: [],
+  thawed: [],
 };
 
 /** No material anywhere. */

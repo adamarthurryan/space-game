@@ -3,6 +3,7 @@ import { DEG, G, SECONDS_PER_DAY } from '../../foundation/math/units';
 import { norm, scale, sub, vec3 } from '../../foundation/math/vec3';
 import type { MeanElements, StateVector } from '../../foundation/orbital/elements';
 import { addState } from '../../foundation/orbital/frames';
+import { hillAtPeriapsis, laplaceSoiRadius } from '../../foundation/orbital/soi';
 import {
   ancestors,
   bodyDensity,
@@ -22,11 +23,14 @@ import {
   rotationAngle,
   soiRadiusOf,
   validateBodySystem,
+  type Belt,
   type BodyInput,
   type BodySystem,
   type Deposit,
+  type Rings,
   type WorldFacts,
 } from './body';
+import { binarySystem, COMPANION_A, COMPANION_E, MU_COMPANION, ringedSystem } from './testSystem';
 
 /** A valid deposit: lean phosphate in the crust. */
 function phosphate(changes: Partial<Deposit> = {}): Deposit {
@@ -604,5 +608,310 @@ describe('bodyDensity', () => {
     // 5.9722e24 kg in a sphere of 6371 km: Earth's 5 513 kg/m³.
     const earth = { ...getBody(build(), 'terra'), mu: G * 5.9722e24, radius: 6371 };
     expect(bodyDensity(earth)).toBeCloseTo(5513, -1);
+  });
+});
+
+// ---- Sprint 16b: non-root stars, rings, belts and a star's phase -----------------------------
+
+const AU = 149_597_870.7;
+
+/** Jove's rings: faint dust inside Io's orbit. */
+function faintRings(changes: Partial<Rings> = {}): Rings {
+  return {
+    inner: 92_000,
+    outer: 226_000,
+    kind: 'faint',
+    composition: 'dust',
+    mass: 1e13,
+    opticalDepth: 1e-6,
+    ...changes,
+  };
+}
+
+/** An asteroid belt round the star. */
+function belt(changes: Partial<Belt> = {}): Belt {
+  return {
+    id: 'belt',
+    name: 'Star Belt',
+    kind: 'asteroid',
+    parentId: 'star',
+    inner: 2.1 * AU,
+    outer: 3.3 * AU,
+    eccentricity: 0.15,
+    inclination: 0.17,
+    mass: 2.4e21,
+    counts: { over1km: 200_000, over10km: 5000, over100km: 30 },
+    largestRadius: 470,
+    composition: { stony: 0.17, carbonaceous: 0.75, metal: 0.08, icy: 0 },
+    ...changes,
+  };
+}
+
+/** A companion star of mass ratio `ratio` to the root, at `a` km and eccentricity `e`. */
+function companion(a: number, e: number, ratio = 1): BodyInput {
+  const mu = ratio * MU_STAR;
+  return {
+    id: 'companion',
+    name: 'Star B',
+    class: 'star',
+    parentId: 'star',
+    mu,
+    radius: 695_700,
+    atmosphereHeight: 0,
+    star: { type: 'G', luminosity: 1, temperature: 5772 },
+    orbit: orbit(MU_STAR + mu, a, e),
+  };
+}
+
+describe('non-root stars (S16b-1)', () => {
+  it('caps a companion star’s SOI at its Hill radius at periapsis: equal masses at 300 AU', () => {
+    const a = 300 * AU;
+    const sys = buildBodySystem(J2000, [...inputs(), companion(a, 0)]);
+    const soi = sys.bodies['companion']!.soiRadius!;
+    expect(laplaceSoiRadius(a, MU_STAR, MU_STAR)).toBe(a);
+    expect(soi).toBe(hillAtPeriapsis(a, 0, MU_STAR, MU_STAR));
+    expect(soi / a).toBeCloseTo(0.693, 3);
+  });
+
+  it('takes the smaller of the two: Laplace for a light star, the Hill cap for an eccentric one', () => {
+    const light = buildBodySystem(J2000, [...inputs(), companion(300 * AU, 0, 1e-4)]);
+    const lightSoi = light.bodies['companion']!.soiRadius!;
+    expect(lightSoi).toBe(laplaceSoiRadius(300 * AU, 1e-4 * MU_STAR, MU_STAR));
+    expect(lightSoi).toBeLessThan(hillAtPeriapsis(300 * AU, 0, 1e-4 * MU_STAR, MU_STAR));
+
+    const eccentric = buildBodySystem(J2000, [...inputs(), companion(300 * AU, 0.6, 0.3)]);
+    const mu = 0.3 * MU_STAR;
+    expect(eccentric.bodies['companion']!.soiRadius).toBe(
+      Math.min(
+        laplaceSoiRadius(300 * AU, mu, MU_STAR),
+        hillAtPeriapsis(300 * AU, 0.6, mu, MU_STAR),
+      ),
+    );
+    expect(eccentric.bodies['companion']!.soiRadius).toBeLessThan(
+      laplaceSoiRadius(300 * AU, mu, MU_STAR),
+    );
+  });
+
+  it('leaves every other body with exactly its Laplace SOI', () => {
+    const plain = build();
+    const binary = buildBodySystem(J2000, [...inputs(), companion(300 * AU, 0.3)]);
+    for (const [id, b] of Object.entries(plain.bodies)) {
+      expect(binary.bodies[id]!.soiRadius).toBe(b.soiRadius);
+      const parent = b.parentId === null ? undefined : plain.bodies[b.parentId];
+      if (b.major && b.orbit && parent) {
+        expect(b.soiRadius).toBe(laplaceSoiRadius(b.orbit.a, b.mu, parent.mu));
+      }
+    }
+  });
+
+  it('rejects a star orbiting a planet, and a non-root star without star info', () => {
+    const onPlanet = { ...companion(5e6, 0, 1e-6), parentId: 'jove' };
+    onPlanet.orbit = orbit(126_686_534, 5e6, 0);
+    expect(() => buildBodySystem(J2000, [...inputs(), onPlanet])).toThrow(
+      /companion: a star must orbit the root star, not jove/,
+    );
+    const bare = companion(300 * AU, 0);
+    delete bare.star;
+    expect(() => buildBodySystem(J2000, [...inputs(), bare])).toThrow(
+      /companion: a non-root star has no star info/,
+    );
+  });
+
+  it('accepts a known phase and rejects an unknown one', () => {
+    const giant = withChanges(
+      (l) =>
+        (input(l, 'star').star = {
+          type: 'G',
+          luminosity: 40,
+          temperature: 4700,
+          phase: 'red-giant',
+        }),
+    );
+    expect(buildBodySystem(J2000, giant).bodies['star']!.star?.phase).toBe('red-giant');
+    const bad = withChanges(
+      (l) =>
+        (input(l, 'star').star = {
+          type: 'G',
+          luminosity: 1,
+          temperature: 5772,
+          phase: 'white-dwarf' as 'subgiant',
+        }),
+    );
+    expect(() => buildBodySystem(J2000, bad)).toThrow(/star: unknown star phase white-dwarf/);
+  });
+});
+
+describe('rings (S16b-20)', () => {
+  it('accepts rings on a planet inside its major moons, and keeps them', () => {
+    const sys = buildBodySystem(
+      J2000,
+      withChanges((l) => (input(l, 'jove').rings = faintRings())),
+    );
+    expect(sys.bodies['jove']!.rings).toEqual(faintRings());
+  });
+
+  it('ignores minor moons inside the rings', () => {
+    // Pebble (minor) circles at 181 000 km, inside the rings' outer edge.
+    expect(() =>
+      buildBodySystem(
+        J2000,
+        withChanges((l) => (input(l, 'jove').rings = faintRings())),
+      ),
+    ).not.toThrow();
+  });
+
+  const cases: [string, (l: BodyInput[]) => void, RegExp][] = [
+    [
+      'rings on a moon',
+      (l) => (input(l, 'io').rings = faintRings({ inner: 2000, outer: 3000 })),
+      /io: only a planet has rings, not a moon/,
+    ],
+    [
+      'rings inside the radius',
+      (l) => (input(l, 'jove').rings = faintRings({ inner: 60_000 })),
+      /jove: rings' inner edge 60000 km must be above its radius/,
+    ],
+    [
+      'an outer edge inside the inner',
+      (l) => (input(l, 'jove').rings = faintRings({ outer: 90_000 })),
+      /must be beyond the inner/,
+    ],
+    [
+      'rings reaching a major moon',
+      (l) => (input(l, 'jove').rings = faintRings({ outer: 430_000 })),
+      /jove: rings reach 430000 km, past io's periapsis/,
+    ],
+    [
+      'a mass that is not positive',
+      (l) => (input(l, 'jove').rings = faintRings({ mass: 0 })),
+      /rings' mass must be positive/,
+    ],
+    [
+      'an optical depth out of range',
+      (l) => (input(l, 'jove').rings = faintRings({ opticalDepth: 11 })),
+      /optical depth must be in \(0, 10\]/,
+    ],
+    [
+      'an unknown kind and composition',
+      (l) =>
+        (input(l, 'jove').rings = faintRings({
+          kind: 'dark' as 'faint',
+          composition: 'metal' as 'ice',
+        })),
+      /unknown ring kind dark[\s\S]*unknown ring composition metal/,
+    ],
+  ];
+  for (const [name, change, pattern] of cases) {
+    it(`rejects ${name}`, () => {
+      expect(() => buildBodySystem(J2000, withChanges(change))).toThrow(pattern);
+    });
+  }
+});
+
+describe('belts (S16b-16)', () => {
+  it('copies the belts onto the system, sharing nothing', () => {
+    const belts = [belt()];
+    const sys = buildBodySystem(J2000, inputs(), belts);
+    expect(sys.belts).toEqual(belts);
+    expect(sys.belts![0]).not.toBe(belts[0]);
+    expect(sys.belts![0]!.counts).not.toBe(belts[0]!.counts);
+  });
+
+  it('has no belts when none are given, and accepts an empty list', () => {
+    expect('belts' in build()).toBe(false);
+    expect(buildBodySystem(J2000, inputs(), []).belts).toEqual([]);
+  });
+
+  const cases: [string, Belt[], RegExp][] = [
+    [
+      'shares that do not add up',
+      [belt({ composition: { stony: 0.2, carbonaceous: 0.75, metal: 0.08, icy: 0 } })],
+      /belt belt: composition shares add up to 1.03/,
+    ],
+    [
+      'a negative share',
+      [belt({ composition: { stony: 0.25, carbonaceous: 0.75, metal: 0.08, icy: -0.08 } })],
+      /composition shares must be ≥ 0/,
+    ],
+    [
+      'a repeated id',
+      [belt(), belt({ inner: 4 * AU, outer: 5 * AU })],
+      /belt belt: the id is used twice/,
+    ],
+    ['a parent that is not a star', [belt({ parentId: 'jove' })], /parent jove is not a star/],
+    [
+      'a parent that does not exist',
+      [belt({ parentId: 'nowhere' })],
+      /parent nowhere does not exist/,
+    ],
+    ['edges out of order', [belt({ inner: 3 * AU, outer: 2 * AU })], /needs 0 < inner < outer/],
+    ['no mass', [belt({ mass: 0 })], /mass must be positive/],
+    [
+      'counts that rise with size',
+      [belt({ counts: { over1km: 10, over10km: 20, over100km: 1 } })],
+      /counts must fall with size/,
+    ],
+    [
+      'counts that are not whole',
+      [belt({ counts: { over1km: 10.5, over10km: 2, over100km: 0 } })],
+      /counts must be whole/,
+    ],
+    [
+      'bodies over 100 km with a smaller largest',
+      [belt({ largestRadius: 90 })],
+      /30 bodies over 100 km, but its largest is 90 km/,
+    ],
+    [
+      'e and i out of range',
+      [belt({ eccentricity: 1, inclination: 4 })],
+      /eccentricity must be in \[0, 1\)[\s\S]*inclination must be in \[0, π\]/,
+    ],
+    ['an unknown kind', [belt({ kind: 'oort' as 'kuiper' })], /unknown kind oort/],
+  ];
+  for (const [name, belts, pattern] of cases) {
+    it(`rejects ${name}`, () => {
+      expect(() => buildBodySystem(J2000, inputs(), belts)).toThrow(pattern);
+    });
+  }
+
+  it('a system with a companion, rings and belts survives a JSON round trip', () => {
+    const list = withChanges((l) => {
+      input(l, 'jove').rings = faintRings();
+      input(l, 'star').star = { type: 'G', luminosity: 3, temperature: 5200, phase: 'subgiant' };
+      l.push(companion(300 * AU, 0.2, 0.5));
+    });
+    const sys = buildBodySystem(J2000, list, [
+      belt(),
+      belt({
+        id: 'outer',
+        name: 'Star Outer Belt',
+        kind: 'kuiper',
+        inner: 30 * AU,
+        outer: 50 * AU,
+        counts: { over1km: 1e8, over10km: 1e6, over100km: 1e4 },
+        largestRadius: 1188,
+        composition: { stony: 0, carbonaceous: 0, metal: 0.02, icy: 0.98 },
+      }),
+    ]);
+    const copy = JSON.parse(JSON.stringify(sys)) as BodySystem;
+    expect(copy).toEqual(sys);
+    expect(validateBodySystem(copy)).toEqual([]);
+  });
+});
+
+describe('the sprint 16b test systems', () => {
+  it('builds the binary, its companion’s SOI capped, and the ringed giant with its belt', () => {
+    const binary = binarySystem();
+    const c = binary.bodies['companion']!;
+    expect(c.soiRadius).toBe(
+      Math.min(
+        laplaceSoiRadius(COMPANION_A, MU_COMPANION, MU_STAR),
+        hillAtPeriapsis(COMPANION_A, COMPANION_E, MU_COMPANION, MU_STAR),
+      ),
+    );
+    expect(binary.bodies['star']!.childIds).toEqual(['planet', 'companion']);
+    const ringed = ringedSystem();
+    expect(ringed.bodies['giant']!.rings?.kind).toBe('bright');
+    expect(ringed.belts?.map((b) => b.id)).toEqual(['belt']);
   });
 });

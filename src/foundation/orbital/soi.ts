@@ -20,6 +20,14 @@ export function laplaceSoiRadius(a: number, muBody: number, muParent: number): n
 }
 
 /**
+ * The Hill radius at periapsis, a(1−e)·(μ/3μ_parent)^(1/3) (km; S16b-1 in planning/sprint-16b.md).
+ * The cap on a non-root star's SOI, where Laplace's formula fails for masses alike.
+ */
+export function hillAtPeriapsis(a: number, e: number, mu: number, parentMu: number): number {
+  return a * (1 - e) * Math.cbrt(mu / (3 * parentMu));
+}
+
+/**
  * Time from state s until |r| first equals `radius` while moving outward ('outbound') or inward
  * ('inbound'), from the conic in closed form (decision S3-8 in planning/archive/sprint-3.md); null if the
  * conic never does (for example, an ellipse with apoapsis < radius, or 'inbound' on an escape

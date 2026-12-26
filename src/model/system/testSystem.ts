@@ -4,7 +4,8 @@
  * so tests can aim at it in closed form. Test-only.
  */
 
-import { buildBodySystem, type BodyInput, type BodySystem } from './body';
+import { AU_KM } from '../../foundation/math/units';
+import { buildBodySystem, type Body, type BodyInput, type BodySystem } from './body';
 
 export const MU_STAR = 1.327_124_400_18e11;
 export const MU_PLANET = 398_600.4418;
@@ -105,4 +106,141 @@ export function circularSystem(moonPhase = 0, outerPhase = 0): BodySystem {
     },
   });
   return buildBodySystem(2_451_545, inputs);
+}
+
+/** The companion of `binarySystem`: an M dwarf of 0.4 solar masses at 300 AU (S16b-1). */
+export const COMPANION_A = 300 * AU_KM;
+export const COMPANION_E = 0.2;
+export const MU_COMPANION = 0.4 * MU_STAR;
+export const COMPANION_RADIUS = 0.4 * 695_700;
+
+/**
+ * A wide binary (sprint 16b): `syntheticSystem` with star info on the star, and a companion star
+ * `companion` orbiting it at `COMPANION_A`, e `COMPANION_E`, tilted 30°, with its own SOI capped
+ * at its Hill radius at periapsis. Test-only.
+ */
+export function binarySystem(moonPhase = 0): BodySystem {
+  const inputs = Object.values(syntheticSystem(moonPhase).bodies).map(inputOf);
+  inputs[0] = { ...inputs[0]!, star: { type: 'G', luminosity: 1, temperature: 5772 } };
+  inputs.push({
+    id: 'companion',
+    name: 'Star B',
+    class: 'star',
+    parentId: 'star',
+    mu: MU_COMPANION,
+    radius: COMPANION_RADIUS,
+    atmosphereHeight: 0,
+    star: { type: 'M', luminosity: 0.03, temperature: 3500 },
+    orbit: {
+      a: COMPANION_A,
+      e: COMPANION_E,
+      i: 0.5236,
+      lan: 0.4,
+      argp: 1.1,
+      meanAnomaly: 2,
+      meanMotion: Math.sqrt((MU_STAR + MU_COMPANION) / COMPANION_A ** 3),
+    },
+  });
+  return buildBodySystem(2_451_545, inputs);
+}
+
+/** The giant of `ringedSystem`: Saturn-like, at 9.5 AU. */
+export const GIANT_A = 9.5 * AU_KM;
+export const MU_GIANT = 37_931_207.7;
+export const GIANT_RADIUS = 58_232;
+/** Its one major moon, Titan-like. */
+export const GIANT_MOON_A = 1_221_870;
+export const MU_GIANT_MOON = 8978.14;
+
+/**
+ * A ringed giant (sprint 16b): a star with a Saturn-like planet `giant` carrying bright ice rings
+ * from 74 500 to 140 220 km, a major moon `giant-moon` beyond them, and an asteroid belt round the
+ * star from 2.1 to 3.3 AU. Test-only.
+ */
+export function ringedSystem(): BodySystem {
+  const muStarGiant = MU_STAR + MU_GIANT;
+  return buildBodySystem(
+    2_451_545,
+    [
+      {
+        id: 'star',
+        name: 'Star',
+        class: 'star',
+        parentId: null,
+        mu: MU_STAR,
+        radius: 695_700,
+        atmosphereHeight: 0,
+        star: { type: 'G', luminosity: 1, temperature: 5772 },
+      },
+      {
+        id: 'giant',
+        name: 'Giant',
+        class: 'planet',
+        parentId: 'star',
+        mu: MU_GIANT,
+        radius: GIANT_RADIUS,
+        atmosphereHeight: 1000,
+        orbit: {
+          a: GIANT_A,
+          e: 0.05,
+          i: 0.04,
+          lan: 1.98,
+          argp: 1.6,
+          meanAnomaly: 0.9,
+          meanMotion: Math.sqrt(muStarGiant / GIANT_A ** 3),
+        },
+        rings: {
+          inner: 74_500,
+          outer: 140_220,
+          kind: 'bright',
+          composition: 'ice',
+          mass: 1.5e19,
+          opticalDepth: 1,
+        },
+      },
+      {
+        id: 'giant-moon',
+        name: 'Giant a',
+        class: 'moon',
+        parentId: 'giant',
+        mu: MU_GIANT_MOON,
+        radius: 2574.7,
+        atmosphereHeight: 600,
+        orbit: {
+          a: GIANT_MOON_A,
+          e: 0.0288,
+          i: 0,
+          lan: 0,
+          argp: 0,
+          meanAnomaly: 0,
+          meanMotion: Math.sqrt(MU_GIANT / GIANT_MOON_A ** 3),
+        },
+      },
+    ],
+    [
+      {
+        id: 'belt',
+        name: 'Star Belt',
+        kind: 'asteroid',
+        parentId: 'star',
+        inner: 2.1 * AU_KM,
+        outer: 3.3 * AU_KM,
+        eccentricity: 0.15,
+        inclination: 0.17,
+        mass: 2.4e21,
+        counts: { over1km: 200_000, over10km: 5000, over100km: 30 },
+        largestRadius: 470,
+        composition: { stony: 0.17, carbonaceous: 0.75, metal: 0.08, icy: 0 },
+      },
+    ],
+  );
+}
+
+/** A body's inputs: the body without what `buildBodySystem` derives. */
+function inputOf(b: Body): BodyInput {
+  const input: Partial<Body> = { ...b };
+  delete input.major;
+  delete input.soiRadius;
+  delete input.childIds;
+  return input as BodyInput;
 }
