@@ -1,0 +1,237 @@
+/**
+ * The deposit rules' "Ices and gases" table (S16-11 in planning/sprint-16.md; "Ices and gases" in
+ * planning/notes/deposit-rules.md): one rule per row, in its order. Odds and thresholds are named
+ * constants here, placeholders for step 7 and the checkpoint to tune (S16-19).
+ *
+ * Sizes (S16-13): a small body's ice is the whole body times the ice's share; a planet's or moon's
+ * is regional, by setting (`SETTING_SHAPE`), or the whole column of air. Bulk ices keep their
+ * share of the body (or of the air) as their hidden number (S16-12).
+ */
+
+import { OCEAN_HEAT } from '../../processes';
+import { AMMONIA_SHARE } from '../chemistry';
+import type { DepositInput, DepositRule } from '../rule';
+import { airTonnes, bodyTonnes, regionalTonnes, SETTING_SHAPE, type SettingShape } from '../size';
+import {
+  gasShare,
+  hasIce,
+  iceShare,
+  iceTotalShare,
+  isSmall,
+  keepsAir,
+  pressureOf,
+  shareBand,
+} from './facts';
+
+/** A thick atmosphere, bar (Titan's is 1.5). */
+export const THICK_AIR = 0.5;
+/** A large icy body, km of radius: Triton (1 353), Pluto (1 188) and Eris (1 163), not Charon (606). */
+export const LARGE_ICY_RADIUS = 1000;
+/** Cold enough for nitrogen ice to stay on the surface, K: Triton is 38, Pluto about 44. */
+export const NITROGEN_FROST = 50;
+/** Cold enough for a carbon dioxide cap at the poles, K of mean temperature (Mars is about 210). */
+export const COLD_POLES = 230;
+/** An ocean under ice is nearly frozen while its heat is under this many times `OCEAN_HEAT`. */
+export const BRINE_MARGIN = 3;
+
+/** Methane's odds at the Sun's C/O, times the body's C/O (S16-6), capped at `MAX_ODDS`. */
+export const METHANE_ODDS = 0.7;
+export const BRINE_AMMONIA_ODDS = 0.4;
+export const NITROGEN_AIR_ODDS = 0.5;
+export const NITROGEN_ICE_ODDS = 0.6;
+/** No odds moved by an element ratio pass this (S16-6). */
+export const MAX_ODDS = 0.95;
+
+/** A methane share for a large icy body with no methane in its ices (it outgasses from within). */
+export const LARGE_ICY_METHANE = 0.001;
+/** Ice in cold polar craters: a few per cent of the regolith (LCROSS found 5.6%) to nearly pure. */
+export const POLAR_ICE_BAND = [0.02, 0.3] as const;
+/** Ice under the soil of a once-wet body: Mars's is often more than half the ground. */
+export const GROUND_ICE_BAND = [0.1, 0.8] as const;
+/** A polar cap of carbon dioxide (Mars's are nearly pure). */
+export const POLAR_CO2_BAND = [0.5, 1] as const;
+/** Nitrogen ice on a large cold body: the plains of Sputnik Planitia are mostly nitrogen. */
+export const NITROGEN_ICE_BAND = [0.3, 0.95] as const;
+/** Nitrogen ice in plains: 500 m over 1 to 10% of the surface. */
+export const NITROGEN_ICE_SHAPE: SettingShape = { depthKm: 0.5, area: [0.01, 0.1], density: 1 };
+
+/** The body itself for a small body, the frozen surface for a planet or moon. */
+const iceSetting = (input: DepositInput) => (isSmall(input) ? 'body' : 'surface-ice');
+
+/** Tonnes of an ice that is `share` of the solids: of the whole small body, or of a planet's or
+ *  moon's frozen surface (1 km over all of it). One draw for a planet or moon, none else. */
+function iceTonnes(input: DepositInput, rng: Parameters<DepositRule['tonnes']>[1], share: number) {
+  return isSmall(input)
+    ? bodyTonnes(input.fixed, share)
+    : regionalTonnes(input, SETTING_SHAPE['surface-ice'], rng) * share;
+}
+
+/**
+ * Icy, formed beyond the ammonia line (the deposit rules' condition). The ice lines' mixing gives a
+ * trace to bodies just inside it (S16-5), which moves the hidden number but places nothing.
+ */
+const ammoniaIce = (input: DepositInput) =>
+  input.fixed.icy && input.fixed.formedAt >= input.fixed.iceLines.ammonia;
+/** Rocky, volcanic in its past, and keeping an atmosphere with carbon dioxide in it. */
+const volcanicCo2Air = (input: DepositInput) =>
+  !input.fixed.icy &&
+  input.past.volcanicYears > 0 &&
+  keepsAir(input) &&
+  gasShare(input, 'carbon-dioxide') > 0;
+
+export const ICE_RULES: readonly DepositRule[] = [
+  {
+    id: 'bulk-water-ice',
+    material: 'water-ice',
+    applies: () => true,
+    // Formed beyond the water line: an icy body (solids at least `ICY_SHARE` ice) or a comet.
+    when: (input) => input.fixed.icy && iceShare(input, 'water') > 0,
+    odds: 1,
+    grade: 'bulk',
+    setting: iceSetting,
+    band: (input) => shareBand('water-ice', iceShare(input, 'water')),
+    tonnes: (input, rng) => iceTonnes(input, rng, iceShare(input, 'water')),
+    rests: [],
+  },
+  {
+    id: 'polar-ice',
+    material: 'water-ice',
+    applies: (input) => input.world !== undefined,
+    // Stage 6's roll (S15-31): rocky, airless, small axial tilt, at 60%.
+    when: (input) => input.world!.ice.polar,
+    odds: 1,
+    grade: 'bulk',
+    setting: 'polar',
+    band: POLAR_ICE_BAND,
+    tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.polar, rng),
+    rests: [],
+  },
+  {
+    id: 'ground-ice',
+    material: 'water-ice',
+    applies: (input) => input.world !== undefined && !input.fixed.icy,
+    // Stage 6's roll (S15-31): once wet, now cold, at 80%.
+    when: (input) => input.world!.ice.subsurface,
+    odds: 1,
+    grade: 'bulk',
+    setting: 'subsoil',
+    band: GROUND_ICE_BAND,
+    tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.subsoil, rng),
+    rests: ['wetYears'],
+  },
+  {
+    id: 'co2-air',
+    material: 'carbon-dioxide',
+    applies: (input) => input.world !== undefined,
+    when: volcanicCo2Air,
+    odds: 1,
+    grade: 'bulk',
+    setting: 'atmosphere',
+    band: (input) => shareBand('carbon-dioxide', gasShare(input, 'carbon-dioxide')),
+    tonnes: (input) => airTonnes(input.fixed, pressureOf(input), gasShare(input, 'carbon-dioxide')),
+    rests: ['volcanicYears'],
+  },
+  {
+    // The table's "as above with cold poles" (its other half, icy bodies, is `co2-ices`).
+    id: 'co2-ice',
+    material: 'carbon-dioxide',
+    applies: (input) => input.world !== undefined,
+    when: (input) => volcanicCo2Air(input) && input.fixed.temperature <= COLD_POLES,
+    odds: 1,
+    grade: 'bulk',
+    setting: 'polar',
+    band: POLAR_CO2_BAND,
+    tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.polar, rng),
+    rests: ['volcanicYears'],
+  },
+  {
+    // The table's "or icy with CO2 in its ices": a starting fact, so it rests on no past.
+    id: 'co2-ices',
+    material: 'carbon-dioxide',
+    applies: () => true,
+    when: (input) => input.fixed.icy && hasIce(input, 'carbonDioxide'),
+    odds: 1,
+    grade: 'bulk',
+    setting: iceSetting,
+    band: (input) => shareBand('carbon-dioxide', iceShare(input, 'carbonDioxide')),
+    tonnes: (input, rng) => iceTonnes(input, rng, iceShare(input, 'carbonDioxide')),
+    rests: [],
+  },
+  {
+    id: 'methane',
+    material: 'methane',
+    applies: () => true,
+    // A large icy body, or methane in its ices: beyond the methane line (its mixing excluded).
+    when: (input) =>
+      input.fixed.icy &&
+      (input.fixed.radiusKm >= LARGE_ICY_RADIUS ||
+        input.fixed.formedAt >= input.fixed.iceLines.methane),
+    odds: (input) => Math.min(MAX_ODDS, METHANE_ODDS * input.chemistry.elements.carbonToOxygen),
+    grade: 'bulk',
+    setting: iceSetting,
+    band: (input) => shareBand('methane', Math.max(LARGE_ICY_METHANE, iceShare(input, 'methane'))),
+    tonnes: (input, rng) =>
+      iceTonnes(input, rng, Math.max(LARGE_ICY_METHANE, iceShare(input, 'methane'))),
+    rests: [],
+  },
+  {
+    id: 'lean-ammonia',
+    material: 'ammonia',
+    applies: () => true,
+    when: ammoniaIce,
+    odds: 1,
+    grade: 'lean',
+    setting: iceSetting,
+    // The hidden number is ammonia's share of the ice: its own, against the usual `AMMONIA_SHARE`.
+    scale: (input) => input.chemistry.ices.ammonia / AMMONIA_SHARE,
+    // The ore is the body's ice.
+    tonnes: (input, rng) => iceTonnes(input, rng, iceTotalShare(input)),
+    rests: [],
+  },
+  {
+    id: 'brine-ammonia',
+    material: 'ammonia',
+    applies: (input) => input.values !== undefined,
+    when: (input) =>
+      ammoniaIce(input) &&
+      input.past.oceanUnderIce &&
+      input.values!.heat < BRINE_MARGIN * OCEAN_HEAT,
+    odds: BRINE_AMMONIA_ODDS,
+    grade: 'rich',
+    setting: 'brine',
+    tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.brine, rng),
+    rests: ['oceanUnderIce'],
+  },
+  {
+    id: 'nitrogen-air',
+    material: 'nitrogen',
+    applies: (input) => input.values !== undefined,
+    when: (input) =>
+      input.fixed.icy &&
+      keepsAir(input) &&
+      pressureOf(input) >= THICK_AIR &&
+      gasShare(input, 'nitrogen') > 0,
+    odds: NITROGEN_AIR_ODDS,
+    grade: 'bulk',
+    setting: 'atmosphere',
+    band: (input) => shareBand('nitrogen', gasShare(input, 'nitrogen')),
+    tonnes: (input) => airTonnes(input.fixed, pressureOf(input), gasShare(input, 'nitrogen')),
+    rests: [],
+  },
+  {
+    id: 'nitrogen-ice',
+    material: 'nitrogen',
+    applies: () => true,
+    when: (input) =>
+      input.fixed.icy &&
+      input.fixed.radiusKm >= LARGE_ICY_RADIUS &&
+      input.fixed.temperature <= NITROGEN_FROST &&
+      hasIce(input, 'nitrogen'),
+    odds: NITROGEN_ICE_ODDS,
+    grade: 'bulk',
+    setting: 'surface-ice',
+    band: NITROGEN_ICE_BAND,
+    tonnes: (input, rng) => regionalTonnes(input, NITROGEN_ICE_SHAPE, rng),
+    rests: [],
+  },
+];

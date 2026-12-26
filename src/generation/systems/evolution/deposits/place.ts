@@ -27,7 +27,7 @@ import {
   totalMass,
 } from '../../physical';
 import { purposeRng } from '../../seed';
-import type { HistoryEntry, Ingredient, WorkingSystem } from '../../types';
+import type { HistoryEntry, IceLines, Ingredient, WorkingSystem } from '../../types';
 import { isIcy } from '../smallBodies';
 import { isSteppedMoon, stateBodies, type BodyFixed } from '../state';
 import { chemistryOf, drawScatter } from './chemistry';
@@ -75,7 +75,9 @@ export function placeDeposits(
         if (!(next(rng) < odds)) continue;
       }
       const grade = typeof rule.grade === 'function' ? rule.grade(input, rng) : rule.grade;
-      const band = rule.band ?? DEPOSIT_BANDS[rule.material][grade];
+      const band =
+        (typeof rule.band === 'function' ? rule.band(input) : rule.band) ??
+        DEPOSIT_BANDS[rule.material][grade];
       if (!band) throw new Error(`deposit rule ${rule.id}: ${rule.material} has no ${grade} grade`);
       const concentration = hiddenNumber(band, rule.scale ? rule.scale(input, grade) : 1, rng);
       const tonnes = rule.tonnes(input, rng, instance);
@@ -100,6 +102,7 @@ function smallFixed(
   a: number,
   luminosity: number,
   age: number,
+  iceLines: Readonly<IceLines>,
 ): DepositFixed {
   const m = totalMass(mass);
   const radiusKm = smallRadiusKm(mass);
@@ -114,13 +117,19 @@ function smallFixed(
     icy: isIcy(mass),
     formedAt,
     formedTime,
+    iceLines,
     temperature: equilibriumTemperatureAt(luminosity / a ** 2),
     age,
   };
 }
 
 /** A stepped body's fixed facts, as the deposit rules read them. */
-function steppedFixed(f: BodyFixed, temperature: number, age: number): DepositFixed {
+function steppedFixed(
+  f: BodyFixed,
+  temperature: number,
+  age: number,
+  iceLines: Readonly<IceLines>,
+): DepositFixed {
   const radiusKm = f.radius * EARTH_RADIUS_KM;
   return {
     mass: f.mass,
@@ -134,6 +143,7 @@ function steppedFixed(f: BodyFixed, temperature: number, age: number): DepositFi
     ...(f.origin !== undefined ? { origin: f.origin } : {}),
     formedAt: f.formedAt,
     formedTime: f.formedTime,
+    iceLines,
     temperature,
     tilt: f.tilt,
     age,
@@ -191,7 +201,7 @@ export function depositInputs(
     out.push({
       id,
       role: fixed.role,
-      fixed: steppedFixed(fixed, world.temperature, star.age),
+      fixed: steppedFixed(fixed, world.temperature, star.age, disk.iceLines),
       world,
       values,
       chemistry: chemistry(id, fixed.formedAt),
@@ -203,7 +213,15 @@ export function depositInputs(
     const planet = ws.bodies.find((b) => b.id === m.planetId);
     if (!planet) continue;
     const fixed = {
-      ...smallFixed(m.mass, m.formedAt, m.formedTime, planet.a, star.luminosity, star.age),
+      ...smallFixed(
+        m.mass,
+        m.formedAt,
+        m.formedTime,
+        planet.a,
+        star.luminosity,
+        star.age,
+        disk.iceLines,
+      ),
       origin: m.origin,
     };
     out.push({
@@ -219,7 +237,15 @@ export function depositInputs(
       id: b.id,
       role: 'small-body',
       fixed: {
-        ...smallFixed(b.mass, b.formedAt, b.formedTime, b.a, star.luminosity, star.age),
+        ...smallFixed(
+          b.mass,
+          b.formedAt,
+          b.formedTime,
+          b.a,
+          star.luminosity,
+          star.age,
+          disk.iceLines,
+        ),
         group: b.group,
       },
       chemistry: chemistry(b.id, b.formedAt),

@@ -28,6 +28,7 @@ const inputOf = (id: string, over: Partial<DepositInput> = {}): DepositInput => 
     group: 'inner-belt',
     formedAt: 2,
     formedTime: 2e6,
+    iceLines: { water: 2.7, ammonia: 5, carbonDioxide: 9, methane: 25 },
     temperature: 170,
     age: 4.6e9,
   },
@@ -264,9 +265,19 @@ describe('depositStep (S16-7, S16-14)', () => {
 
   it('fills ws.deposits and changes nothing else; empty tables give empty lists', () => {
     const seed = 'step';
-    const ws = evolutionStage(beforeEvolution(seed), stageRng(seed, 'evolution'));
-    expect(DEPOSIT_RULES).toEqual([]);
+    const ws = evolutionStage(
+      beforeEvolution(seed),
+      stageRng(seed, 'evolution'),
+      undefined,
+      undefined,
+      null,
+    );
     expect(ws.deposits).toEqual({});
+    // The default table (`DEPOSIT_RULES`) differs from no step only in the deposits.
+    const full = evolutionStage(beforeEvolution(seed), stageRng(seed, 'evolution'));
+    expect(Object.keys(full.deposits).length).toBeGreaterThan(0);
+    expect({ ...full, deposits: {} }).toEqual(ws);
+    expect(depositStep(ws, stageRng(seed, 'evolution'), DEPOSIT_RULES)).toEqual(full);
     const frozen = structuredClone(ws);
     const out = depositStep(ws, stageRng(seed, 'evolution'), ROLE_RULES);
     expect(ws).toEqual(frozen);

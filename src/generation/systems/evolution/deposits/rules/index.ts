@@ -1,10 +1,12 @@
 /**
  * The deposit rules' tables (S16-11 in planning/sprint-16.md), in the order they are tried: one
- * file per table, odds and bands as named constants at the top. Empty until steps 4 and 5 add the
- * ices, rock and history tables; the engine runs end to end with empty lists meanwhile.
+ * file per table, odds and bands as named constants at the top. The ices and rock tables are
+ * built (step 4); the history table comes with step 5.
  */
 
 import type { DepositRule } from '../rule';
+import { ICE_RULES } from './ices';
+import { ROCK_RULES } from './rock';
 
-/** Every deposit rule, in table order. */
-export const DEPOSIT_RULES: readonly DepositRule[] = [];
+/** Every deposit rule, in table order: ices and gases, then rock and metal. */
+export const DEPOSIT_RULES: readonly DepositRule[] = [...ICE_RULES, ...ROCK_RULES];

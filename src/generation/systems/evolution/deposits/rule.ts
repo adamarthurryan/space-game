@@ -12,7 +12,14 @@ import type {
   DepositSetting,
   WorldFacts,
 } from '../../../../model/system/body';
-import type { Chemistry, Ingredient, MoonOrigin, PlanetKind, SmallBodyGroup } from '../../types';
+import type {
+  Chemistry,
+  IceLines,
+  Ingredient,
+  MoonOrigin,
+  PlanetKind,
+  SmallBodyGroup,
+} from '../../types';
 import type { BodyStateValues } from '../state';
 import type { PastFacts } from './past';
 
@@ -42,6 +49,8 @@ export interface DepositFixed {
   formedAt: number;
   /** Years after collapse. */
   formedTime: number;
+  /** The disk's ice lines, AU, to read `formedAt` against (S16-5). */
+  iceLines: Readonly<IceLines>;
   /** Mean surface temperature today, K: the world's for stepped bodies, else the equilibrium. */
   temperature: number;
   /** Axial tilt, rad: stepped bodies only. */
@@ -111,8 +120,11 @@ export interface DepositRule {
   scale?: (input: DepositInput, grade: DepositGrade) => number;
   /** Tonnes of ore within reach (S16-13), drawn last. */
   tonnes: (input: DepositInput, rng: Rng, instance?: DepositInstance) => number;
-  /** A narrower band for the hidden number than the grade's, e.g. phosphate in brine. */
-  band?: readonly [number, number];
+  /**
+   * A narrower band for the hidden number than the grade's, e.g. phosphate in brine; or a function
+   * of the input, e.g. a bulk material's own share of the body (a single value draws nothing).
+   */
+  band?: readonly [number, number] | ((input: DepositInput) => readonly [number, number]);
   /** The facts of the past it rests on, for its basis (S16-16). */
   rests: readonly (keyof PastFacts)[];
 }
