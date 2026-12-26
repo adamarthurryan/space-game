@@ -6,8 +6,9 @@
 // Game menu → System browser…: a range made in the background while the page answers clicks,
 // Cancel, the numbers against `npm run systems -- --csv`, a scroll through 1 000 rows, sorting,
 // filtering, the detail pane, the unsaved-changes question, Open on the map, the moons, asteroids
-// and comets of the system opened, and the browser as it was on coming back. Screenshots
-// systems-1-table.png to systems-5-moon.png.
+// and comets of the system opened, and the browser as it was on coming back; sprint 16's
+// Materials column, its width beside the detail pane, the "has rich" filter and the detail's
+// deposit lines. Screenshots systems-1-table.png to systems-8-deposits.png.
 
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -44,6 +45,35 @@ function report(count) {
   const names = head.split(',');
   return lines.map((l) => Object.fromEntries(l.split(',').map((v, i) => [names[i], v])));
 }
+
+/** The raw materials in the CSV's order (`RAW_MATERIAL_IDS`), by the words the column uses. */
+const MATERIALS = {
+  'water-ice': 'water ice',
+  'carbon-dioxide': 'carbon dioxide',
+  methane: 'methane',
+  ammonia: 'ammonia',
+  nitrogen: 'nitrogen',
+  'carbonaceous-rock': 'carbonaceous rock',
+  'silicate-rock': 'silicate rock',
+  'iron-nickel': 'iron-nickel',
+  'light-metal-ore': 'light metals',
+  'sulfide-ore': 'sulfide',
+  'rare-earth-ore': 'rare earths',
+  'uranium-ore': 'uranium',
+  'platinum-ore': 'platinum',
+  phosphate: 'phosphate',
+  salts: 'salts',
+};
+
+/** The Materials column's text alternative for a CSV line (S16-28): by grade, rich first. */
+const materialsShown = (r) =>
+  ['rich', 'lean', 'bulk', 'none']
+    .map((grade) => {
+      const names = Object.keys(MATERIALS).filter((id) => r[id] === grade);
+      return names.length > 0 ? `${grade}: ${names.map((id) => MATERIALS[id]).join(', ')}` : '';
+    })
+    .filter((part) => part !== '')
+    .join('; ');
 
 /** A CSV line as the table's row shows it, up to the migration column. */
 const asShown = (r) =>
@@ -142,6 +172,20 @@ async function run(page, check) {
     `2. the ${drawn.length} rows drawn are \`npm run systems\`'s (first: "${drawn[0]}", report: "${top[0]}")`,
   );
 
+  // 2b. The Materials column (S16-28): each drawn row's text alternative names the report's grades.
+  const alternatives = await page.evaluate(() =>
+    [...document.querySelectorAll('[role="grid"] [role="row"][aria-selected]')]
+      .sort((a, b) => a.getAttribute('aria-rowindex') - b.getAttribute('aria-rowindex'))
+      .map((r) =>
+        r.querySelector('[data-column="materials"] [role="img"]')?.getAttribute('aria-label'),
+      ),
+  );
+  const wanted = expected.slice(0, alternatives.length).map(materialsShown);
+  check(
+    alternatives.length > 10 && alternatives.join('\n') === wanted.join('\n'),
+    `2b. the Materials column names each row's materials as the report has them ("${alternatives[0]}")`,
+  );
+
   // 3. Sorting: by planets, then reversed.
   const byPlanets = browser.getByRole('columnheader', { name: /^Planets/ }).getByRole('button');
   await byPlanets.click();
@@ -189,6 +233,16 @@ async function run(page, check) {
       detail.includes('Giant impact') &&
       detail.includes('Formed in a disk'),
     `5. ${seed} (${row?.name}) in full: its planets, and moons with their origins`,
+  );
+  // 5b. With the detail pane open, the table, its Materials column included, fits a 1 400 px
+  // window without a sideways scroll (S14-37, S16-28).
+  const width = await page.evaluate(() => {
+    const grid = document.querySelector('[role="grid"]');
+    return { window: window.innerWidth, client: grid.clientWidth, scroll: grid.scrollWidth };
+  });
+  check(
+    width.window === 1400 && width.scroll <= width.client,
+    `5b. beside the detail pane the table fits without a sideways scroll (${JSON.stringify(width)})`,
   );
   await page.screenshot({ path: resolve(outDir, 'systems-1-table.png') });
 
@@ -458,6 +512,38 @@ async function run(page, check) {
     `11. ${oceanSeed} has an ocean in its detail pane, and its first planet's History reads ${planetLines.length} lines`,
   );
   await page.screenshot({ path: resolve(outDir, 'systems-7-browser-history.png') });
+
+  // 12. Has rich platinum (S16-29): as many as the report has; the first opened shows what it
+  // holds and lacks, and its bodies' deposits a line each (S16-30).
+  await browser.getByRole('button', { name: 'Reset' }).click();
+  await browser.getByRole('combobox', { name: 'Has rich' }).selectOption('platinum-ore');
+  const richPlatinum = all.filter((r) => r['platinum-ore'] === 'rich');
+  const richCount = await count();
+  check(
+    richPlatinum.length > 0 && richCount === `${richPlatinum.length} of 1000`,
+    `12. "Has rich platinum" leaves "${richCount}" (the report has ${richPlatinum.length})`,
+  );
+  await browser.getByRole('grid').focus();
+  await page.keyboard.press('Home');
+  const richSeed = await page
+    .locator('[role="row"][aria-selected="true"] [role="gridcell"]')
+    .first()
+    .textContent();
+  const richRow = all.find((r) => r.seed === richSeed);
+  const richPane = browser.getByRole('region', { name: `System ${richRow?.name}` });
+  const holds =
+    (await richPane.locator('dl[aria-label="Materials"] dd').first().textContent()) ?? '';
+  const depositLines = await richPane
+    .getByRole('list', { name: /^Deposits of / })
+    .getByRole('listitem')
+    .allTextContents();
+  check(
+    /^rich .*platinum/.test(holds) &&
+      depositLines.length > 0 &&
+      depositLines.every((l) => / · .+ · .+ · .+ t, (small|medium|large|huge) · ./.test(l)),
+    `12. ${richSeed} holds "${holds.slice(0, 60)}…", with ${depositLines.length} deposit lines ("${depositLines[0]}")`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'systems-8-deposits.png') });
 }
 
 smoke('Systems', run);

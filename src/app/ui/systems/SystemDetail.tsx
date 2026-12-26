@@ -7,12 +7,22 @@ import type {
   HistoryEntry,
   MoonFacts,
   PlanetFacts,
+  SystemSummary,
 } from '../../../generation/systems/types';
+import type { Deposit } from '../../../model/system/body';
 import type { NameOf } from '../historyText';
 import { hasUnsavedChanges, useSaves } from '../../store/saves';
 import { useView } from '../../store/useView';
 import { withUnits } from '../layout/Readout';
 import { bodyDetails } from '../panels/bodyDetails';
+import { DepositList } from '../panels/DepositList';
+import {
+  bestGrades,
+  depositCounts,
+  holdsLacks,
+  MATERIAL_SHORT,
+  materialCount,
+} from '../panels/depositText';
 import { HistoryList } from '../panels/HistoryList';
 import { Rows } from '../panels/Rows';
 import { worldLine } from '../panels/worldText';
@@ -39,7 +49,9 @@ import {
  * where they came from, the belts and the largest small bodies. The rows are small, so the system
  * is generated again here from its seed. **Open on the map** starts a new game in it (S14-37).
  * Each planet and large moon has its present-day surface, air and temperature, and each body a
- * History expander with the generator's log (S15-39, for everyone, decision 632).
+ * History expander with the generator's log (S15-39, for everyone, decision 632). What the system
+ * holds and lacks heads it, and each planet, moon and large small body lists its deposits, the
+ * other small bodies' folded into counts (S16-30).
  */
 export function SystemDetail({ seed }: { seed: string }) {
   // As in `rowOf`, the epoch only dates the positions, which aren't shown.
@@ -54,6 +66,8 @@ export function SystemDetail({ seed }: { seed: string }) {
   const largest = largestSmallBodies(summary);
   const { history, system } = generated;
   const nameOf: NameOf = (id) => system.bodies[id]?.name;
+  const largestIds = new Set(largest.map((b) => b.id));
+  const others = summary.smallBodies.filter((b) => !largestIds.has(b.id));
   return (
     <section ref={pane} className={styles['detail']} aria-label={`System ${summary.name}`}>
       <h4 className={styles['name']}>{summary.name}</h4>
@@ -64,6 +78,7 @@ export function SystemDetail({ seed }: { seed: string }) {
       <Rows rows={starRows(summary)} label="Star" />
       <p className={styles['note']}>{MIGRATION_NOTE[summary.migration]}.</p>
       <HistoryExpander name={summary.name} entries={history[system.rootId]} nameOf={nameOf} />
+      <Materials summary={summary} />
 
       <h5 className={styles['subtitle']}>Planets ({summary.planets.length})</h5>
       <ul className={styles['planets']} aria-label="Planets">
@@ -99,12 +114,79 @@ export function SystemDetail({ seed }: { seed: string }) {
                 <span className={styles['facts']}>
                   {smallBodyText(b)} · {makeUpText(b.mass)}
                 </span>
+                <Deposits name={b.name} deposits={b.deposits} />
               </li>
             ))}
           </ul>
         </>
       )}
+      <SmallBodyDeposits lists={others.map((b) => b.deposits)} />
     </section>
+  );
+}
+
+/**
+ * What the system holds, at each material's best grade, and lacks, and the body holding the most
+ * materials (S16-30).
+ */
+function Materials({ summary }: { summary: SystemSummary }) {
+  const bodies = [...summary.planets, ...summary.moons, ...summary.smallBodies];
+  const { holds, lacks } = holdsLacks(bestGrades(bodies.flatMap((b) => b.deposits)));
+  // Ties go to the first, planets before moons before small bodies, as `SystemRow.mostOnOneBody`.
+  let most: { name: string; count: number } = { name: '', count: 0 };
+  for (const b of bodies) {
+    const count = materialCount(b.deposits);
+    if (count > most.count) most = { name: b.name, count };
+  }
+  return (
+    <dl className={styles['holds']} aria-label="Materials">
+      <dt>Holds</dt>
+      <dd>{holds}</dd>
+      <dt>Lacks</dt>
+      <dd>{lacks}</dd>
+      {most.count > 0 && (
+        <>
+          <dt>Most</dt>
+          <dd>
+            {most.name}, {most.count} materials
+          </dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+/** A body's deposits, a line each (S16-30), or nothing for none (a giant). */
+function Deposits({ name, deposits }: { name: string; deposits: readonly Deposit[] }) {
+  if (deposits.length === 0) return null;
+  return (
+    <div className={styles['deposits']}>
+      <DepositList deposits={deposits} label={`Deposits of ${name}`} />
+    </div>
+  );
+}
+
+/**
+ * The deposits of the small bodies not listed, folded (S16-30): how many bodies hold each material,
+ * and how many of them rich, as listing forty of them would swamp the pane.
+ */
+function SmallBodyDeposits({ lists }: { lists: readonly (readonly Deposit[])[] }) {
+  const counts = depositCounts(lists);
+  if (counts.length === 0) return null;
+  const bodies = lists.filter((l) => l.length > 0).length;
+  return (
+    <details className={styles['history']}>
+      <summary>Small bodies' deposits</summary>
+      <p className={styles['note']}>Of the other {bodies} small bodies, how many hold each:</p>
+      <ul className={styles['bodies']} aria-label="Small bodies' deposits">
+        {counts.map((c) => (
+          <li key={c.material} className={styles['facts']}>
+            {MATERIAL_SHORT[c.material]}: {c.bodies}
+            {c.rich > 0 && `, ${c.rich} rich`}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -158,6 +240,7 @@ function Planet({
       </span>
       <span className={styles['facts']}>{planetText(planet)}</span>
       <span className={styles['facts']}>{withUnits(worldLine(planet.world))}</span>
+      <Deposits name={planet.name} deposits={planet.deposits} />
       <HistoryExpander name={planet.name} entries={history[planet.id]} nameOf={nameOf} />
       {moons.length > 0 && (
         <ul className={styles['moons']} aria-label={`Moons of ${planet.name}`}>
@@ -176,6 +259,7 @@ function Planet({
                 {m.world && (
                   <span className={styles['facts']}>{withUnits(worldLine(m.world))}</span>
                 )}
+                <Deposits name={m.name} deposits={m.deposits} />
                 <HistoryExpander name={m.name} entries={history[m.id]} nameOf={nameOf} />
               </li>
             );

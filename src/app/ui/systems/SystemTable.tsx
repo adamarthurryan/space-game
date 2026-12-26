@@ -1,11 +1,12 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { SystemRow } from '../../../generation/systems/stats';
-import { useSystemBrowser } from '../../store/systemBrowser';
+import { useSystemBrowser, type SortKey } from '../../store/systemBrowser';
 import { ROW_HEIGHT, rowWindow, scrollToRow } from './browserLayout';
 import styles from './SystemBrowser.module.css';
 import { DiagramScale, SystemDiagram } from './SystemDiagram';
-import { COLUMNS } from './systemText';
+import { materialsText } from '../panels/depositText';
+import { COLUMNS, MATERIAL_GROUPS, MATERIALS_COLUMN, MIGRATION_NAME } from './systemText';
 
 /** px: the header's height, stuck over the rows. */
 const HEADER_HEIGHT = 40;
@@ -23,6 +24,7 @@ const Row = memo(function Row({
   index: number;
   selected: boolean;
 }) {
+  const materials = materialsText(row.materials);
   return (
     <div
       id={rowId(row.seed)}
@@ -41,17 +43,118 @@ const Row = memo(function Row({
           className={styles['cell']}
           data-column={c.key}
           data-numeric={c.numeric ? 'true' : undefined}
-          title={c.key === 'seed' || c.key === 'name' ? c.text(row) : undefined}
+          title={
+            c.key === 'seed' || c.key === 'name'
+              ? c.text(row)
+              : c.key === 'migration'
+                ? MIGRATION_NAME[row.migration]
+                : undefined
+          }
         >
           {c.text(row)}
         </span>
       ))}
+      <span role="gridcell" className={styles['cell']} data-column="materials" title={materials}>
+        <MaterialCells materials={row.materials} text={materials} />
+      </span>
       <span role="gridcell" className={styles['cell']}>
         <SystemDiagram row={row} />
       </span>
     </div>
   );
 });
+
+/** A header that sorts by its column, and again the other way (S14-32). */
+function SortHeading({
+  sortKey,
+  label,
+  unit,
+  title,
+  column,
+  numeric = false,
+}: {
+  sortKey: SortKey;
+  label: string;
+  unit?: string | undefined;
+  title: string;
+  column: string;
+  numeric?: boolean;
+}) {
+  const sort = useSystemBrowser((s) => s.sort);
+  const on = sort.key === sortKey;
+  return (
+    <span
+      role="columnheader"
+      className={styles['heading']}
+      data-column={column}
+      data-numeric={numeric ? 'true' : undefined}
+      aria-sort={on ? (sort.descending ? 'descending' : 'ascending') : undefined}
+    >
+      <button
+        type="button"
+        title={`${title}. Click to sort${on ? ' the other way' : ''}`}
+        onClick={() => useSystemBrowser.getState().sortBy(sortKey)}
+      >
+        <span>{label}</span>
+        <span className={styles['unit']}>
+          {unit}
+          {on && (
+            <span className={styles['arrow']} aria-hidden="true">
+              {sort.descending ? ' ▼' : ' ▲'}
+            </span>
+          )}
+        </span>
+      </button>
+    </span>
+  );
+}
+
+/** px: a material's cell, the cells of a group sharing their borders, and the gap between groups. */
+const CELL = { width: 5, height: 9, pitch: 4, gap: 3 };
+const GROUP_WIDTH = (n: number) => (n - 1) * CELL.pitch + CELL.width;
+/** Each material's cell's left edge, in the order of `MATERIAL_GROUPS`. */
+const CELL_X = MATERIAL_GROUPS.flatMap((ids, g) => {
+  const left = MATERIAL_GROUPS.slice(0, g).reduce(
+    (x, prev) => x + GROUP_WIDTH(prev.length) + CELL.gap,
+    0,
+  );
+  return ids.map((id, k) => ({ id, x: left + k * CELL.pitch }));
+});
+const CELLS_WIDTH = CELL_X.at(-1)!.x + CELL.width;
+/** Every cell's outline, the same for each row. */
+const OUTLINES = CELL_X.map(
+  ({ x }) => `M${x + 0.5} 0.5h${CELL.width - 1}v${CELL.height - 1}h-${CELL.width - 1}z`,
+).join('');
+
+/**
+ * A system's raw materials (S16-28): a small cell each, grouped ices, rock, concentrated; filled for
+ * rich, a dot for lean or bulk, empty for none. Its text alternative (`materialsText`) names them
+ * by grade. One SVG of
+ * three paths, not 15 elements, so that a scroll through the table stays quick.
+ */
+function MaterialCells({ materials, text }: { materials: SystemRow['materials']; text: string }) {
+  let rich = '';
+  let dots = '';
+  for (const { id, x } of CELL_X) {
+    const grade = materials[id];
+    if (grade === 'rich') rich += `M${x} 0h${CELL.width}v${CELL.height}h-${CELL.width}z`;
+    else if (grade !== 'none') dots += `M${x + 1} 3h3v3h-3z`;
+  }
+  return (
+    <svg
+      className={styles['materialCells']}
+      width={CELLS_WIDTH}
+      height={CELL.height}
+      viewBox={`0 0 ${CELLS_WIDTH} ${CELL.height}`}
+      role="img"
+      aria-label={text}
+    >
+      <path className={styles['materialOutline']} d={OUTLINES} />
+      {dots !== '' && <path className={styles['materialLean']} d={dots} />}
+      {rich !== '' && <path className={styles['materialRich']} d={rich} />}
+    </svg>
+  );
+}
 
 /**
  * The table of systems (S14-31, S14-32 in planning/sprint-14.md). Only the rows in view are drawn,
@@ -60,7 +163,6 @@ const Row = memo(function Row({
  * follows.
  */
 export function SystemTable({ rows }: { rows: readonly SystemRow[] }) {
-  const sort = useSystemBrowser((s) => s.sort);
   const selected = useSystemBrowser((s) => s.selected);
   const scroller = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState(() => rowWindow(0, FALLBACK_HEIGHT, rows.length));
@@ -157,35 +259,23 @@ export function SystemTable({ rows }: { rows: readonly SystemRow[] }) {
         className={styles['header']}
         style={{ height: HEADER_HEIGHT }}
       >
-        {COLUMNS.map((c) => {
-          const on = sort.key === c.key;
-          return (
-            <span
-              key={c.key}
-              role="columnheader"
-              className={styles['heading']}
-              data-column={c.key}
-              data-numeric={c.numeric ? 'true' : undefined}
-              aria-sort={on ? (sort.descending ? 'descending' : 'ascending') : undefined}
-            >
-              <button
-                type="button"
-                title={`${c.title}. Click to sort${on ? ' the other way' : ''}`}
-                onClick={() => useSystemBrowser.getState().sortBy(c.key)}
-              >
-                <span>{c.label}</span>
-                <span className={styles['unit']}>
-                  {c.unit}
-                  {on && (
-                    <span className={styles['arrow']} aria-hidden="true">
-                      {sort.descending ? ' ▼' : ' ▲'}
-                    </span>
-                  )}
-                </span>
-              </button>
-            </span>
-          );
-        })}
+        {COLUMNS.map((c) => (
+          <SortHeading
+            key={c.key}
+            sortKey={c.key}
+            label={c.label}
+            unit={c.unit}
+            title={c.title}
+            column={c.key}
+            numeric={c.numeric}
+          />
+        ))}
+        <SortHeading
+          sortKey={MATERIALS_COLUMN.key}
+          label={MATERIALS_COLUMN.label}
+          title={MATERIALS_COLUMN.title}
+          column="materials"
+        />
         <span role="columnheader" className={styles['heading']}>
           <span title="Distance from the star, on a logarithmic scale">Diagram, AU</span>
           <DiagramScale />
