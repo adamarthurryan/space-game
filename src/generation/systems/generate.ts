@@ -80,10 +80,14 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
   return {
     seed: ws.seed,
     name: converted.name,
-    star: { ...star },
+    star: {
+      ...star,
+      ...(star.companion ? { companion: { ...star.companion } } : {}),
+    },
     disk: { ...disk, iceLines: { ...disk.iceLines } },
     migration: ws.migration,
     ...(ws.migrationGiant !== undefined ? { migrationGiant: ws.migrationGiant } : {}),
+    ...(ws.kozai !== undefined ? { kozai: ws.kozai } : {}),
     counts: {
       planets: ws.bodies.length,
       gasGiants: count('gas-giant'),

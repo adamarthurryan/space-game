@@ -20,6 +20,7 @@
  * - **Radii** of moons and small bodies come from their ingredients' densities (S14-21).
  * - **The present day** (S15-31, S15-32): each planet and moon above the major-body mass carries
  *   the `world` stage 6 made, and its atmosphere height comes from that world's air.
+ * - **A companion** (S16b-9) is a `'star'` body round the main one, `gen-companion`, "<star> B".
  * - **Deposits** (S16-9): every planet, moon and small body carries the list stage 6 placed
  *   (`ws.deposits`), on its `Body` and in its facts; empty where there are none. The star has none.
  *
@@ -41,6 +42,7 @@ import {
   type WorldFacts,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
+import { companionName } from './companion';
 import { isLockedMoon } from './moons';
 import { asteroidName, cometName, moonName, planetName, starName } from './names';
 import {
@@ -299,6 +301,39 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     },
   ];
 
+  // A wide companion (S16b-9): a star on rails round the main one, its spin drawn like the main
+  // star's from its own stream, about its orbit's pole.
+  const { companion } = star;
+  if (companion) {
+    const rng = bodyRng(conversion, companion.id);
+    const day = logUniform(rng, STAR_DAY_DAYS) * SECONDS_PER_DAY;
+    const w0 = range(rng, 0, TWO_PI);
+    const tilt = Math.min(Math.PI, STAR_TILT_SCALE * Math.sqrt(-2 * Math.log(1 - next(rng))));
+    const pole = orbitPole(companion.i, companion.node);
+    const axis = tiltedAxis(pole, tilt, range(rng, 0, TWO_PI));
+    const mu = companion.mass * GM_SUN;
+    inputs.push({
+      id: companion.id,
+      name: companionName(name),
+      class: 'star',
+      parentId: STAR_ID,
+      mu,
+      radius: companion.radius * SUN_RADIUS_KM,
+      atmosphereHeight: 0,
+      orbit: orbitOf(
+        companion,
+        { lan: companion.node, argp: companion.periapsis, meanAnomaly: companion.meanAnomaly },
+        muStar + mu,
+      ),
+      rotation: rotationAbout(axis, TWO_PI / day, w0),
+      star: {
+        type: companion.type,
+        luminosity: companion.luminosity,
+        temperature: companion.temperature,
+      },
+    });
+  }
+
   // Every planet, moon and small body carries its list, empty if it has none (S16-9).
   const depositsOf = (id: string) => ws.deposits[id] ?? [];
 
@@ -311,9 +346,11 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     const radius = radiusOf(b.mass, conditionsOf(b, star));
     const temperature = equilibriumTemperature(star.luminosity, b.a);
     const mu = mass * GM_EARTH;
-    const orbit = orbitOf(b, d, muStar + mu);
+    // A node a stage fixed (the Kozai step, S16b-31) stands; the draw is made all the same.
+    const lan = b.lan ?? d.lan;
+    const orbit = orbitOf(b, { ...d, lan }, muStar + mu);
     const locked = isLocked(b, star);
-    const n = orbitPole(b.i, d.lan);
+    const n = orbitPole(b.i, lan);
     const rotation = locked
       ? rotationAbout(n, orbit.meanMotion, d.w0)
       : rotationAbout(

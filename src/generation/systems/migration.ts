@@ -14,7 +14,9 @@
  *   path.
  *
  * After a giant has moved, the survivors' orbits are stirred (S13-21; the baseline e and i come
- * from stage 3). Last, the tides round close-in orbits (`roundCloseOrbits`, decision 643). Whether a body is thrown out or swallowed follows the Safronov number of the
+ * from stage 3). In a binary, every orbit is held inside the companion's stable zone and the outermost
+ * planet may be stretched by the Kozai effect (`companion.ts`, S16b-8). Last, the tides round
+ * close-in orbits (`roundCloseOrbits`, decision 643). Whether a body is thrown out or swallowed follows the Safronov number of the
  * larger body: Θ = v_esc² / 2v_orb² = (M / M*) (a / R); above 1 it ejects, below it collides,
  * and a collision adds the smaller's ingredients to the larger's.
  *
@@ -26,6 +28,7 @@ import { range, type Rng } from '../../foundation/math/rng';
 import { AU_KM, DEG } from '../../foundation/math/units';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import type { BodyId } from '../../model/system/body';
+import { holdInStableZone, kozaiStep } from './companion';
 import { ECCENTRICITY_SCALE, MIN_PLANETS } from './cores';
 import { EARTH_RADIUS_KM, radiusOf } from './physical';
 import { bodyRng } from './seed';
@@ -477,5 +480,7 @@ export function migrationStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   }
   const d = drawMigration(rng);
   const kind = chooseMigration(star.type, disk, ws.bodies, d.u);
-  return roundCloseOrbits(settleEccentricities(resolvePairs(applyMigration(ws, kind, d, rng))));
+  const settled = settleEccentricities(resolvePairs(applyMigration(ws, kind, d, rng)));
+  // Before the tides, so a planet driven close in can be rounded (S16b-8).
+  return roundCloseOrbits(kozaiStep(holdInStableZone(settled, MIN_PLANETS), rng, MIN_PLANETS));
 }

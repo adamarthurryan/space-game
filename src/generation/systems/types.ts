@@ -26,9 +26,10 @@ export { ruleText } from './evolution/rules';
  * Raised by hand on any change that alters the system a seed makes (S15-5 in
  * planning/sprint-15.md, decision 636). A generated scenario's params record it, so what is made
  * again from the seed (the history) is shown only when it still matches. Not the save version: a
- * save holds its whole system. 9: bodies' deposits (S16-7 in planning/sprint-16.md).
+ * save holds its whole system. 9: bodies' deposits (S16-7 in planning/sprint-16.md). 10: wide
+ * binaries, red giants, belts' populations and rings (planning/sprint-16b.md).
  */
-export const GENERATOR_VERSION = 9;
+export const GENERATOR_VERSION = 10;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -349,6 +350,11 @@ export interface WorkingBody {
   formedAt: number;
   /** Years. */
   formedTime: number;
+  /**
+   * rad: the node, for a planet whose node a stage fixed (the Kozai step, S16b-31); the conversion
+   * draws the rest.
+   */
+  lan?: number;
 }
 
 /** A moon in the making (S14-3). */
@@ -419,6 +425,8 @@ export interface WorkingSystem {
   migration: MigrationKind;
   /** The giant that moved, for 'hot-giant' and 'grand-tack'. */
   migrationGiant?: BodyId;
+  /** The planet whose orbit the companion stretched (S16b-8). */
+  kozai?: BodyId;
   history: Record<BodyId, HistoryEntry[]>;
   /** Stage 6's last values by body (S15-1); empty before it runs. */
   states: Record<BodyId, BodyStateValues>;

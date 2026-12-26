@@ -17,8 +17,8 @@ export type NameOf = (id: BodyId) => string | undefined;
 
 /** The event ids stages 1 to 5 log, by stage: `historyText.test.ts` checks the generator's source against it. */
 export const STAGE_EVENTS = {
-  cloud: ['collapsed'],
-  disk: ['disk-formed', 'gas-dispersed'],
+  cloud: ['collapsed', 'formed'],
+  disk: ['disk-formed', 'truncated', 'gas-dispersed'],
   cores: ['formed', 'kept-envelope', 'became-gas-giant', 'became-ice-giant'],
   migration: [
     'ejected',
@@ -29,6 +29,10 @@ export const STAGE_EVENTS = {
     'stirred',
     'tacked',
     'rounded',
+    'held',
+    'companion-ejected',
+    'kozai',
+    'kozai-ejected',
   ],
   bombardment: [
     'water-delivered',
@@ -39,6 +43,7 @@ export const STAGE_EVENTS = {
     'implanted',
     'scattered-out',
     'scattered',
+    'truncated',
   ],
 } as const satisfies Record<Exclude<Stage, 'evolution'>, readonly string[]>;
 
@@ -86,6 +91,14 @@ function stageLine(
   switch (`${stage}/${event}`) {
     case 'cloud/collapsed':
       return `The cloud collapsed into a ${str(d, 'type')} star of ${num(d, 'mass').toFixed(3)} M☉`;
+    case 'cloud/formed':
+      return `A companion star formed with it, a ${str(d, 'type')} star of ${num(d, 'mass').toFixed(3)} M☉ at ${au(num(d, 'a'))}`;
+    case 'disk/truncated':
+      return `The companion's pull cut the disk short at ${au(num(d, 'limit'))}, not ${au(num(d, 'removed'))}`;
+    case 'bombardment/truncated':
+      return str(d, 'what') === 'comets'
+        ? `The companion's pull kept comets within ${au(num(d, 'limit'))}`
+        : `The companion's pull cut the outer belt short at ${au(num(d, 'limit'))}`;
     case 'disk/disk-formed':
       return `A disk of gas and dust formed round the star, ${num(d, 'mass').toPrecision(2)} M☉`;
     case 'disk/gas-dispersed':
@@ -114,6 +127,16 @@ function stageLine(
       return `It turned back outward at ${au(num(d, 'turn'))} (the grand tack)`;
     case 'migration/rounded':
       return `The star's tides rounded its orbit from e ${num(d, 'from').toFixed(3)} to ${num(d, 'to').toFixed(3)}`;
+    case 'migration/held':
+      return d?.['aFrom'] !== undefined
+        ? `The companion's pull held it in from ${au(num(d, 'aFrom'))} to ${au(num(d, 'aTo'))}`
+        : `The companion's pull calmed its orbit from e ${num(d, 'eFrom').toFixed(3)} to ${num(d, 'eTo').toFixed(3)}`;
+    case 'migration/companion-ejected':
+      return `The companion threw it out of the system from ${au(num(d, 'a'))}`;
+    case 'migration/kozai':
+      return `The companion stretched its orbit (the Kozai effect) from e ${num(d, 'eFrom').toFixed(3)} to ${num(d, 'eTo').toFixed(3)}, i ${degrees(num(d, 'iFrom'))} to ${degrees(num(d, 'iTo'))}`;
+    case 'migration/kozai-ejected':
+      return `The companion stretched its orbit (the Kozai effect) until it was thrown out of the system`;
     case 'bombardment/water-delivered':
       return `Asteroids and comets brought water, ${earthMasses(num(d, 'mass'))}`;
     case 'bombardment/large-impact':

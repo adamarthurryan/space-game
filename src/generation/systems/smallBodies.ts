@@ -20,6 +20,7 @@ import { chance, next, normal, range, type Rng } from '../../foundation/math/rng
 import { AU_KM, DEG, G } from '../../foundation/math/units';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import { MAJOR_MASS_THRESHOLD_KG, type BodyId } from '../../model/system/body';
+import { stableReach } from './companion';
 import { drawMakeUp } from './cores';
 import { SUN_RADIUS_KM } from './disk';
 import { GM_EARTH, scaleMass, smallMassOf, totalMass } from './physical';
@@ -197,7 +198,10 @@ export function innerBeltZone(
   return zone && { zone, chance: WIDEST_GAP_CHANCE };
 }
 
-/** Where an outer belt would be, or null without room before the disk's edge (S14-16). */
+/**
+ * Where an outer belt would be, or null without room before the disk's edge (S14-16). In a binary
+ * its bodies' whole orbits stay within the stable zone (`stableReach`, S16b-7).
+ */
 export function outerBeltZone(
   planets: readonly WorkingBody[],
   star: StarFacts,
@@ -205,11 +209,12 @@ export function outerBeltZone(
 ): Zone | null {
   const last = planets.at(-1);
   if (!last) return null;
+  const reach = stableReach(star);
   const inner = clearOf(last, 1, BELT_CLEARANCE, star.mass);
-  const outer = Math.min(inner * OUTER_BELT_RATIO[1], disk.outerEdge);
+  const outer = Math.min(inner * OUTER_BELT_RATIO[1], disk.outerEdge, reach);
   if (outer < inner * OUTER_BELT_RATIO[0]) return null;
   const closest = clearOf(last, 1, ORBIT_CLEARANCE, star.mass);
-  return { inner, outer, closest, farthest: Infinity, inside: last };
+  return { inner, outer, closest, farthest: reach, inside: last };
 }
 
 /** Where strays come from without a belt: beyond the last planet inside the water line, or the first. */
@@ -343,9 +348,10 @@ function stray(rng: Rng, host: Host, zone: Zone): Placed {
   return { a: (near + far) / 2, e: (far - near) / (far + near), i, formedAt, scattered: true };
 }
 
-function comet(rng: Rng, { disk, last }: Host): Placed {
+function comet(rng: Rng, { star, disk, last }: Host): Placed {
   const near = disk.iceLines.water * logUniform(rng, ...COMET_PERIAPSIS);
-  const farthest = (near * (1 + COMET_MAX_E)) / (1 - COMET_MAX_E);
+  // In a binary, within the stable zone (S16b-7).
+  const farthest = Math.min((near * (1 + COMET_MAX_E)) / (1 - COMET_MAX_E), stableReach(star));
   const lo = Math.max(apoapsis(last) * COMET_APOAPSIS[0], near * COMET_MIN_STRETCH);
   const hi = Math.max(apoapsis(last) * COMET_APOAPSIS[1], lo);
   const far = logUniform(rng, Math.min(lo, farthest), Math.min(hi, farthest));
@@ -438,6 +444,7 @@ export function addSmallBodies(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const innerRoom = innerBeltZone(planets, star, disk);
   const innerZone = innerRoom && d.innerBelt < innerRoom.chance ? innerRoom.zone : null;
   const outerZone = d.outerBelt < OUTER_BELT_CHANCE ? outerBeltZone(planets, star, disk) : null;
+  // A belt the stable zone leaves no room for isn't made (S16b-7): `outerBeltZone` is null.
   const counts = shareOut(d, innerZone !== null, outerZone !== null);
 
   const smallBodies = [...ws.smallBodies];
@@ -452,6 +459,26 @@ export function addSmallBodies(ws: WorkingSystem, rng: Rng): WorkingSystem {
       history[id] = made.history;
     }
   };
+  // What the companion cut short (S16b-7): the outer belt, and the comets' farthest reach.
+  const reach = stableReach(star);
+  const cut: HistoryEntry[] = [];
+  const truncated = (what: string, removed: number) =>
+    cut.push({
+      stage: 'bombardment',
+      time: disk.lifetime,
+      event: 'truncated',
+      data: { what, limit: reach, removed },
+    });
+  if (outerZone) {
+    const uncut = Math.min(
+      clearOf(last, 1, BELT_CLEARANCE, star.mass) * OUTER_BELT_RATIO[1],
+      disk.outerEdge,
+    );
+    if (uncut > reach) truncated('outer-belt', uncut);
+  }
+  const cometReach = apoapsis(last) * COMET_APOAPSIS[1];
+  if (counts.comet > 0 && cometReach > reach) truncated('comets', cometReach);
+  if (cut.length > 0) history[STAR_ID] = [...(history[STAR_ID] ?? []), ...cut];
   const belts: BeltFacts[] = [...ws.belts];
   if (innerZone) {
     belts.push({ group: 'inner-belt', inner: innerZone.inner, outer: innerZone.outer });

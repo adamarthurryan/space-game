@@ -27,6 +27,14 @@ import { DEPOSIT_RULES } from './evolution/deposits/rules';
 import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
 import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
 import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
+import {
+  COMPANION_A,
+  COMPANION_ID,
+  MAX_E_KOZAI,
+  MIN_COMPANION_MASS,
+  MIN_COMPANION_PERIAPSIS,
+  STABLE_SHARE,
+} from './companion';
 import { MAX_PLANETS, MIN_PLANETS, totalOf } from './cores';
 import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
 import { SUN_RADIUS_KM } from './disk';
@@ -66,7 +74,13 @@ import {
 import { FEW_PLANETS, MAX_E } from './migration';
 import { aggregateRows, rowOf, type SystemStatistics } from './stats';
 import { isLocked } from './tides';
-import type { GeneratedSystem, HistoryEntry, MoonOrigin, WorkingSystem } from './types';
+import {
+  STAR_ID,
+  type GeneratedSystem,
+  type HistoryEntry,
+  type MoonOrigin,
+  type WorkingSystem,
+} from './types';
 
 /**
  * A thousand seeds, run once through every stage and the conversion, for every check that needs
@@ -213,10 +227,13 @@ describe('a thousand seeds', () => {
         // Not an assertion each: there are about a million numbers.
         if (!Number.isFinite(x)) expect.fail(`${ws.seed} ${path}`);
       }
-      for (const b of ws.bodies) expect(b.e).toBeLessThanOrEqual(MAX_E);
+      // A planet the companion stretched may pass `MAX_E` (S16b-8).
+      for (const b of ws.bodies) if (b.id !== ws.kozai) expect(b.e).toBeLessThanOrEqual(MAX_E);
       // Removed bodies keep their history, ending with how they left.
       for (const b of ws.removed) {
-        expect(['ejected', 'collided']).toContain(events(ws, b.id).at(-1));
+        expect(['ejected', 'collided', 'kozai-ejected', 'companion-ejected']).toContain(
+          events(ws, b.id).at(-1),
+        );
       }
       expect(g.summary.counts.removed).toBe(ws.removed.length);
     }
@@ -499,7 +516,9 @@ describe('a thousand seeds', () => {
       const { system, summary } = g;
       const bodies = Object.values(system.bodies);
       const made = [...ws.bodies, ...ws.moons, ...ws.smallBodies];
-      expect(bodies.length, ws.seed).toBe(1 + made.length);
+      // The star, and its companion if it has one (S16b-9).
+      const stars = ws.star!.companion ? 2 : 1;
+      expect(bodies.length, ws.seed).toBe(stars + made.length);
       expect(new Set(bodies.map((b) => b.name)).size, ws.seed).toBe(bodies.length);
       expect(new Set(bodies.map((b) => b.id)).size, ws.seed).toBe(bodies.length);
 
@@ -857,6 +876,119 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
       }
     }
     expect(cited).toBeGreaterThan(10_000);
+  });
+});
+
+describe('wide binaries over a thousand seeds (S16b-2, S16b-6 to S16b-8)', () => {
+  const binaries = () => runs.filter(({ ws }) => ws.star!.companion !== undefined);
+  const apo = (b: { a: number; e: number }) => b.a * (1 + b.e);
+
+  it('gives about a fifth of systems a companion, more round heavier stars', () => {
+    const share = binaries().length / runs.length;
+    const byType = (type: string) => {
+      const of = runs.filter(({ ws }) => ws.star!.type === type);
+      return of.filter(({ ws }) => ws.star!.companion).length / of.length;
+    };
+    expect(share).toBeGreaterThanOrEqual(0.17);
+    expect(share).toBeLessThanOrEqual(0.23);
+    // A few hundred of each type are too few to order four chances 4 to 10 points apart (G drew
+    // 15% here at 24%): `companion.test.ts` orders them over 10⁵ draws. Here, heavier against
+    // lighter.
+    const share2 = (types: string[]) => {
+      const of = runs.filter(({ ws }) => types.includes(ws.star!.type));
+      return of.filter(({ ws }) => ws.star!.companion).length / of.length;
+    };
+    expect(share2(['F', 'G'])).toBeGreaterThan(share2(['K', 'M']));
+    expect(byType('F')).toBeGreaterThan(byType('M'));
+  });
+
+  it('places it at 100 to 1 000 AU, never closer than 60 AU, and logs it and what it cut', () => {
+    for (const { ws, g } of binaries()) {
+      const c = ws.star!.companion!;
+      expect(c.a, ws.seed).toBeGreaterThanOrEqual(COMPANION_A[0]);
+      expect(c.a, ws.seed).toBeLessThanOrEqual(COMPANION_A[1]);
+      expect(c.a * (1 - c.e), ws.seed).toBeGreaterThanOrEqual(MIN_COMPANION_PERIAPSIS);
+      expect(c.mass).toBeLessThanOrEqual(ws.star!.mass);
+      expect(c.mass).toBeGreaterThanOrEqual(MIN_COMPANION_MASS);
+      expect(events(ws, COMPANION_ID)).toEqual(['formed']);
+      expect(g.summary.star.companion).toEqual(c);
+      const body = g.system.bodies[COMPANION_ID]!;
+      expect([body.class, body.parentId, body.name]).toEqual([
+        'star',
+        g.system.rootId,
+        `${g.summary.name} B`,
+      ]);
+      // The disk is cut at 0.9 of the stable limit, and that is logged (S16b-7, S16b-33).
+      const cut = (ws.history[STAR_ID] ?? []).some(
+        (h) => h.event === 'truncated' && h.data?.['what'] === 'disk',
+      );
+      expect(cut, ws.seed).toBe(ws.disk!.outerEdge === STABLE_SHARE * c.stableLimit);
+      expect(ws.disk!.outerEdge).toBeLessThanOrEqual(STABLE_SHARE * c.stableLimit);
+    }
+    for (const { ws } of runs) {
+      if (!ws.star!.companion) expect(ws.history[COMPANION_ID]).toBeUndefined();
+    }
+  });
+
+  it('keeps every planet, belt and small body within 0.9 of the stable limit', () => {
+    let cut = 0;
+    for (const { ws } of binaries()) {
+      const reach = STABLE_SHARE * ws.star!.companion!.stableLimit;
+      const over = (what: string, r: number) => {
+        if (!(r <= reach * (1 + 1e-12))) expect.fail(`${ws.seed} ${what}: ${r} > ${reach}`);
+      };
+      for (const b of ws.bodies) over(b.id, apo(b));
+      for (const b of ws.belts) over(b.group, b.outer);
+      for (const b of ws.smallBodies) over(b.id, apo(b));
+      if ((ws.history[STAR_ID] ?? []).some((h) => h.event === 'truncated')) cut++;
+    }
+    expect(cut).toBeGreaterThan(0);
+  });
+
+  it('never puts the companion inside a planet’s sphere of influence, nor a planet inside its', () => {
+    for (const { ws, g } of binaries()) {
+      const c = g.system.bodies[COMPANION_ID]!;
+      const closest = c.orbit!.a * (1 - c.orbit!.e);
+      for (const p of Object.values(g.system.bodies)) {
+        if (p.class !== 'planet') continue;
+        const far = p.orbit!.a * (1 + p.orbit!.e);
+        const gap = closest - far;
+        expect(gap, `${ws.seed} ${p.id}`).toBeGreaterThan(c.soiRadius!);
+        expect(gap, `${ws.seed} ${p.id}`).toBeGreaterThan(p.soiRadius!);
+      }
+    }
+  });
+
+  it('stretches the outermost planet’s orbit in a few percent of binaries, each logged (S16b-8)', () => {
+    let stretched = 0;
+    let ejected = 0;
+    for (const { ws, g } of binaries()) {
+      const logged = Object.entries(ws.history).filter(([, h]) =>
+        h.some((e) => e.event === 'kozai'),
+      );
+      const thrown = ws.removed.filter((b) => events(ws, b.id).at(-1) === 'kozai-ejected');
+      expect(logged.length + thrown.length, ws.seed).toBeLessThanOrEqual(1);
+      if (logged.length === 1) {
+        stretched++;
+        const [id, h] = logged[0]!;
+        expect(g.summary.kozai, ws.seed).toBe(id);
+        const k = h.find((e) => e.event === 'kozai')!.data!;
+        const planet = ws.bodies.find((b) => b.id === id)!;
+        expect(Number(k['eTo'])).toBeGreaterThan(Number(k['eFrom']));
+        expect(Number(k['eTo'])).toBeLessThanOrEqual(MAX_E_KOZAI);
+        // The tides may round it afterwards, never raise it.
+        expect(planet.e).toBeLessThanOrEqual(Number(k['eTo']));
+        expect(planet.i).toBe(Number(k['iTo']));
+        expect(g.system.bodies[id]!.orbit!.i).toBe(planet.i);
+      } else expect(g.summary.kozai, ws.seed).toBeUndefined();
+      if (thrown.length === 1) ejected++;
+    }
+    for (const { ws, g } of runs) {
+      if (!ws.star!.companion) expect(g.summary.kozai).toBeUndefined();
+    }
+    const share = (stretched + ejected) / binaries().length;
+    expect(share).toBeGreaterThanOrEqual(0.01);
+    expect(share).toBeLessThanOrEqual(0.1);
   });
 });
 

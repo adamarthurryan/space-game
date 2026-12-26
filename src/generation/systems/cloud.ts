@@ -9,7 +9,9 @@
  */
 
 import { next, normal, range, type Rng } from '../../foundation/math/rng';
-import { purposeRng } from './seed';
+import { COMPANION_ID, companionName, drawCompanion } from './companion';
+import { starName } from './names';
+import { purposeRng, stageRng } from './seed';
 import {
   STAR_ID,
   type ElementMix,
@@ -175,7 +177,16 @@ export function cloudStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const earlyHeat = Math.exp(range(rng, Math.log(hMin), Math.log(hMax)));
   const metallicity = 10 ** feH;
   const elements = drawElements(metallicity, purposeRng(rng, STAR_ID, 'elements'));
-  const star = starFor(type, mass, age, metallicity, earlyHeat, elements);
+  const main = starFor(type, mass, age, metallicity, earlyHeat, elements);
+  // Last, from its own stream, so a system without a companion is unchanged (S16b-2). Its name
+  // is the main star's, from the names stream, which this reads but doesn't move.
+  const companion = drawCompanion(purposeRng(rng, STAR_ID, 'companion'), main);
+  const star: StarFacts = companion
+    ? {
+        ...main,
+        companion: { ...companion, name: companionName(starName(stageRng(ws.seed, 'names'))) },
+      }
+    : main;
   return {
     ...ws,
     star,
@@ -185,6 +196,24 @@ export function cloudStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
         ...(ws.history[STAR_ID] ?? []),
         { stage: 'cloud', time: 0, event: 'collapsed', data: { type, mass } },
       ],
+      ...(companion
+        ? {
+            [COMPANION_ID]: [
+              {
+                stage: 'cloud' as const,
+                time: 0,
+                event: 'formed',
+                data: {
+                  type: companion.type,
+                  mass: companion.mass,
+                  a: companion.a,
+                  e: companion.e,
+                  i: companion.i,
+                },
+              },
+            ],
+          }
+        : {}),
     },
   };
 }
