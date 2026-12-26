@@ -21,15 +21,22 @@ import type { BodyId } from '../../../model/system/body';
 import { bodyRng } from '../seed';
 import { AU_KM } from '../../../foundation/math/units';
 import { SUN_RADIUS_KM } from '../disk';
-import { lateOrbitScale, TIDAL_REACH_SMALL, tidalReach } from '../lateStar';
+import {
+  lateOrbitScale,
+  lateTrack,
+  SUBGIANT_END,
+  TIDAL_REACH_SMALL,
+  tidalReach,
+} from '../lateStar';
 import { totalMass } from '../physical';
-import type {
-  HistoryEntry,
-  StarFacts,
-  SwallowedBody,
-  WorkingBody,
-  WorkingSmallBody,
-  WorkingSystem,
+import {
+  STAR_ID,
+  type HistoryEntry,
+  type StarFacts,
+  type SwallowedBody,
+  type WorkingBody,
+  type WorkingSmallBody,
+  type WorkingSystem,
 } from '../types';
 import { PROCESSES, type Process } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
@@ -335,6 +342,88 @@ export function swallowStep(
 }
 
 /**
+ * An evolved star's light has "grown" once a planet gets at least this many times its light at
+ * turnoff (S16b-62): more than the 1.4 times of the whole main sequence (`BRIGHTENING`), which the
+ * log doesn't mention either. Below it neither the star's last entry nor its planets' is logged.
+ */
+export const SWELLING_GAIN = 1.5;
+/** Mass lost by the star, and the orbits it widened, are told from this share (S16b-62). */
+export const MASS_LOSS_TOLD = 0.01;
+
+/**
+ * The evolved star's own entries (S16b-62), oldest first: leaving the main sequence, the start of
+ * the giant branch, and at its age how far it has swollen. Changes nothing, draws nothing.
+ */
+export function lateStarEntries(star: StarFacts): HistoryEntry[] {
+  const { late } = star;
+  if (!late) return [];
+  const entry = (time: number, event: string, data: Record<string, number>): HistoryEntry => ({
+    stage: 'evolution',
+    time,
+    event,
+    data,
+  });
+  const out = [
+    entry(late.turnoff, 'left-main-sequence', { luminosity: star.luminosity, radius: star.radius }),
+  ];
+  if (late.phase === 'red-giant') {
+    const base = lateTrack(star, SUBGIANT_END);
+    out.push(
+      entry(late.turnoff + SUBGIANT_END * star.lifetime, 'giant-branch', {
+        luminosity: base.luminosity,
+        radius: base.radius,
+      }),
+    );
+  }
+  if (late.luminosity >= SWELLING_GAIN * star.luminosity) {
+    const lost = 1 - late.mass / star.mass;
+    out.push(
+      entry(star.age, 'star-swollen', {
+        luminosityFrom: star.luminosity,
+        luminosityTo: late.luminosity,
+        radiusFrom: star.radius,
+        radiusTo: late.radius,
+        ...(lost >= MASS_LOSS_TOLD ? { massLost: lost } : {}),
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * What the star's swelling did to a surviving planet or large moon (S16b-62), at the star's age: the
+ * light on it (relative to Earth's today) and its temperature at turnoff and today, and a planet's
+ * orbit if it widened by `MASS_LOSS_TOLD`. `turnoff` and `today` are its last values at each.
+ * Undefined while the light grew less than `SWELLING_GAIN`. Changes nothing, draws nothing.
+ */
+export function swellingEntry(
+  star: StarFacts,
+  fixed: Pick<BodyFixed, 'role' | 'a'>,
+  turnoff: Pick<BodyStateValues, 'surfaceTemperature'>,
+  today: Pick<BodyStateValues, 'surfaceTemperature'>,
+): HistoryEntry | undefined {
+  const { late } = star;
+  if (!late) return undefined;
+  const scale = lateOrbitScale(star);
+  const lightFrom = star.luminosity / fixed.a ** 2;
+  const lightTo = late.luminosity / (fixed.a * scale) ** 2;
+  if (lightTo < SWELLING_GAIN * lightFrom) return undefined;
+  const widened = fixed.role === 'planet' && scale >= 1 + MASS_LOSS_TOLD;
+  return {
+    stage: 'evolution',
+    time: star.age,
+    event: 'star-swelling',
+    data: {
+      lightFrom,
+      lightTo,
+      temperatureFrom: turnoff.surfaceTemperature,
+      temperatureTo: today.surfaceTemperature,
+      ...(widened ? { aFrom: fixed.a, aTo: fixed.a * scale } : {}),
+    },
+  };
+}
+
+/**
  * Every stepped body's history (S15-2), by id: planets, then moons above the major-body mass.
  * `rules` and `processes` are there for the tests' toy tables. Round an evolved star, a planet the
  * star swallows (`swallowStep`) and its moons stop at the step before (S16b-13), and each body's
@@ -389,7 +478,8 @@ export function evolveAll(
  * bodies inside its reach leave their lists (a planet into `removed`), logged and listed in
  * `swallowed`; comets and icy small bodies its heat reached dry out; then every orbit round the star
  * widens by the mass it lost (planets, small bodies, belts' edges, the companion), before the
- * deposits. `thawed` lists bodies frozen at turnoff with liquid water today.
+ * deposits. The star's log tells its late track (`lateStarEntries`), and each surviving stepped
+ * body's what it did there (`swellingEntry`, S16b-62). `thawed` lists bodies frozen at turnoff with liquid water today.
  */
 export function evolutionStage(
   ws: WorkingSystem,
@@ -424,7 +514,10 @@ export function evolutionStage(
     fixedById.set(id, fixed);
     states[id] = values;
     worlds[id] = presentDay(values, fixed);
-    if (at?.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);
+    if (!at) continue;
+    if (at.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);
+    const swelling = swellingEntry(star, fixed, at, values);
+    if (swelling) addEntries(id, [swelling]);
   }
   if (!star.late) {
     // The main sequence: nothing swallowed, dried or widened.
@@ -447,6 +540,7 @@ export function evolutionStage(
     return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
   }
 
+  addEntries(STAR_ID, lateStarEntries(star));
   const contexts = stepContexts(star, ws);
   const swallowed: SwallowedBody[] = [];
   const swallow = (body: SwallowedBody, event: string, data: Record<string, number | string>) => {

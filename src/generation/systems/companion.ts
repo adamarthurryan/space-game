@@ -227,7 +227,6 @@ export function holdInStableZone(ws: WorkingSystem, minPlanets = 2): WorkingSyst
   const reach = stableReach(star);
   if (!ws.bodies.some((b) => b.a * (1 + b.e) > reach)) return ws;
   const fit = 1 - 1e-9;
-  const time = disk.lifetime;
   const history = { ...ws.history };
   const log = (id: BodyId, e: HistoryEntry) => {
     history[id] = [...(history[id] ?? []), e];
@@ -237,6 +236,7 @@ export function holdInStableZone(ws: WorkingSystem, minPlanets = 2): WorkingSyst
   // Outermost first, so a throw-out counts against the planets that remain.
   for (const b of [...bodies].reverse()) {
     if (b.a * (1 + b.e) <= reach) continue;
+    const time = Math.max(disk.lifetime, b.formedTime);
     let next: WorkingBody | null;
     if (b.a * fit < reach) {
       const e = (reach / b.a - 1) * fit;
@@ -336,7 +336,8 @@ export function applyKozai(ws: WorkingSystem, d: KozaiDraws, minPlanets = 2): Wo
     const hill = mutualHillRadius(inner.a, totalOf(inner), outer.a, totalOf(outer), star.mass);
     return outer.a * (1 - x) - inner.a * (1 + inner.e) >= MIN_ORBIT_GAP_HILL * hill;
   };
-  const time = disk.lifetime + tau;
+  // A slow drift, which doesn't put off stage 5 (`settledTime`, S16b-61).
+  const time = Math.min(star.age, Math.max(disk.lifetime, outer.formedTime) + tau);
   const history = { ...ws.history };
   if (!fits(e)) {
     if (ws.bodies.length > minPlanets) {

@@ -24,6 +24,7 @@ import {
   AIRLESS_ICE_LIMIT,
   COLD_POLES,
   LARGE_ICY_RADIUS,
+  NITROGEN_AIR,
   NITROGEN_FROST,
   THICK_AIR,
   UNDER_AIR_ICE_LIMIT,
@@ -360,6 +361,31 @@ describe('the deposit tables', () => {
     for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     // Every rule has a case below.
     expect(CASES.map(([id]) => id).sort()).toEqual([...ids].sort());
+  });
+
+  it('place nitrogen for a rocky body by its own pressure, always, as its carbon dioxide (S16b-60)', () => {
+    const world = (nitrogen: number, more: Made = {}) =>
+      rockyPlanet({
+        past: { volcanicYears: 1e9 },
+        values: { air: { 'carbon-dioxide': 17, nitrogen }, airless: false },
+        ...more,
+      });
+    const venus = world(3.2, { temperature: 1500, world: { surface: 'molten' } });
+    for (const input of [world(NITROGEN_AIR), world(2.5), venus]) {
+      const [n, ...rest] = alone('nitrogen-air', input);
+      expect(rest).toEqual([]);
+      const share = input.values!.air.nitrogen! / (17 + input.values!.air.nitrogen!);
+      // Its true share of the air, not cut to the band, and its own part of the column.
+      expect(n!.concentration).toBeCloseTo(share, 12);
+      expect(n!.tonnes / alone('co2-air', input)[0]!.tonnes).toBeCloseTo(
+        input.values!.air.nitrogen! / 17,
+        9,
+      );
+    }
+    // Not a trace in thick air, nor air no volcano made (as `co2-air`).
+    expect(fires('nitrogen-air', world(NITROGEN_AIR * 0.99))).toBe(false);
+    expect(fires('nitrogen-air', world(2.5, { past: { volcanicYears: 0 } }))).toBe(false);
+    expect(fires('co2-air', world(2.5, { past: { volcanicYears: 0 } }))).toBe(false);
   });
 
   it('place no surface or body ice on a body warmer today than the ice stays at', () => {
