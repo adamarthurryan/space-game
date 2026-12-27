@@ -156,6 +156,8 @@ The sandbox and the real solar system stay as they are, for testing.
   - More kinds of air as deposits, such as methane in Titan's: the user's idea, in the same place.
 - Whether a shorter time step would let bodies diverge more is one of the questions; sprint 16's view is that divergence comes from branching events and more state, not finer steps alone.
 
+**Scope agreed with the user** (the study note is [body-diversity.md](notes/body-diversity.md)): two halves with a look at systems between them. First half: moon systems (resonances, layering, air from ices, coatings, surface age), ice physics (loss from airless bodies, steam, thaws near a red giant), the climate fixes (eccentric orbits, volcanoes under deep water, steam over hot seas), traits on `WorldFacts`, and methane air as a deposit. Second half: branching events (giant impacts, snowballs, magnetic fields, chaotic tilts, the end of plates) and life (extinction resets, life shaping air and climate, phosphate from living seas, the odds again). The time step stays as it is. Not in 16c: the Oort cloud and stirred belts (gameplay-ideas), and the two map faults (a separate small task).
+
 **Done when:** to be set by the detailed plan. At least: the study note is written and discussed, and the chosen processes make bodies of the same kind distinguishable across many seeds, in the browser and the inspector.
 
 **Why here:** after 16b, so that a second star and red giants are among the causes of variety; before 16d, so that generated surfaces have the facts that make each world its own to draw; before 17, so that one knowledge refactor covers them.
