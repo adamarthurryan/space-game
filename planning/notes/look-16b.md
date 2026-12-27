@@ -1,6 +1,8 @@
 # Sprint 16b: a last look
 
-Twelve systems to look at together before the sprint closes (step 10 of [sprint-16b.md](../sprint-16b.md)). Open one with New game ▾ → Generated system… and its seed, or find it in the system browser (seeds starting with `seed-`). Histories need Settings → Developer → Show generator history. Anything found becomes a fix now or a candidate for 16c.
+**Closed by the user**, with the findings below fixed or passed to 16c.
+
+Twelve systems to look at together before the sprint closed (step 10 of [sprint-16b.md](../sprint-16b.md)). Open one with New game ▾ → Generated system… and its seed, or find it in the system browser (seeds starting with `seed-`). Histories need Settings → Developer → Show generator history. Anything found becomes a fix now or a candidate for 16c.
 
 ## Binaries
 

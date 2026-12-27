@@ -2,7 +2,7 @@
 
 This expands [sprint 16b](milestone-2-sprints.md#sprint-16b--wide-binaries-and-red-giants) of milestone 2. It follows "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies). At the user's request it also takes two items from the 16c candidates raised at the [sprint 16 checkpoint](notes/checkpoint-16.md#rings-belts-and-clouds): **belts as regions with a population**, beyond their named bodies, and **planetary rings**.
 
-**Status:** in progress: steps 1 (interface), 2 (the companion), 3 (red giants), 4 (belts), 5 (rings), 6 (play), 7 (statistics and the browser), 8 (the map and the inspector) and 9 (tuning and docs) built. Step 10, the last look with the user, is prepared in [look-16b.md](notes/look-16b.md); the sprint closes after it.
+**Status:** complete. Steps 1 to 10 are built, the last look with the user included ([look-16b.md](notes/look-16b.md)); how it differs from the plan is under [As built](#as-built).
 
 **Goal:** four things the generator can't make yet, each common in reality:
 
@@ -701,10 +701,10 @@ export const GENERATOR_VERSION = 10;
   - *The browser and `npm run systems` show all four:* met. The browser has no filter or column for belts beyond the diagram and the detail.
   - *Ordinary systems unchanged apart from rings and belts:* met up to step 8 and shown by the generator 9 fixture; no longer true, on purpose, since S16b-60, S16b-61 and S16b-64, each compared with the version before it.
   - *All the checks pass:* met: `npm test` (2 283 tests), lint, build, `format:check`, the whole smoke run (all 16 files, the scroll check included) and `perf` (3.6 ms a row, against 5).
-- **Twelve systems for step 10** are in [look-16b.md](notes/look-16b.md), each opened in the app. Faults noted there: focusing a star from close to a planet can fill the view (an older rule), and markers pile up over the main star when a companion is framed. Neither was changed.
+- **Twelve systems for step 10** are in [look-16b.md](notes/look-16b.md), each opened in the app. Faults noted there: focusing a star from close to a planet can fill the view (an older rule), and markers pile up over the main star when a companion is framed. The second was fixed in step 10 (S16b-69).
 - **Docs:** as the plan lists, with decision 656 added. `interface.md` was already up to date from steps 7 and 8.
 
-**Step 10 (the look together), so far.** Findings are in [look-16b.md](notes/look-16b.md). Fixed from the user's look at Fadarrir (seed-957):
+**Step 10 (the look together).** Findings are in [look-16b.md](notes/look-16b.md). Fixed from the user's look at Fadarrir (seed-957):
 - **S16b-66 Ice without air doesn't boil.** Ice going straight to vapour under water's triple-point pressure logs `ice-to-vapour` ("With too little air for liquid water, the ice turned straight to vapour"), not `water-boiled`. Only the entry's name changes: over seed-1 to seed-1000, 47 entries in 25 systems, and nothing else to the last byte. The fixture was rewritten for it.
 - **S16b-67 Life under ice is shown.** The inspector's Life row says "Under the ice" where there is life in an ocean under the ice, and "None" where there is an ocean without it, at the user's request; a first version said "None seen" for both, to keep it hidden (S15-27). It is read from the generator's run, like the interior heat (S16b-68), so another generator's save says "Unknown". Sprint 20's surveys may hide it again; 16c may revise life under ice.
 - **S16b-68 Interior heat in the inspector** (the user's request, from Golla VIII, seed-193). `SystemSummary.heat` holds each stepped planet's and moon's interior heat flow, relative to Earth's, and its tidal part. The World section shows it as "Interior heat: 0.61 × Earth’s, radioactive" (or partly or mostly tidal). Giants have none. It isn't saved: like the star's lost mass (S16b-53) it comes from running the generator on the seed, so `SAVE_VERSION` stays 6, earlier saves show it too, and another generator's saves leave it out. No system changed (the fixture passes as it was).
