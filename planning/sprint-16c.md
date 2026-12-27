@@ -253,7 +253,7 @@ The look's answers are added to this plan before step 9.
 
 From the user's review notes ([`notes/look-16c-review-notes.md`](notes/look-16c-review-notes.md)). Settled so far:
 
-- **Life is deterministic:** certain once its conditions hold, no roll. Simple life after 500 Myr, oxygen-making 1 Gyr after that, and a new **complex life** stage 1 Gyr after that. Replaces decision 649's 0.5 rolls and S16c-32.
+- **Life is deterministic:** certain once its conditions hold, no roll. Simple life after 500 Myr, oxygen-making 1 Gyr after that, and a new **complex life** stage 1 Gyr after that. Replaces decision 649's 0.5 rolls and S16c-32. The clocks run one after another: simple at 0.5 Gyr of liquid water, oxygen-making at 1.5, complex at 2.5. Proposed with it: life under ice reaches simple life only, at 500 Myr of an ocean on rock, and no life above about 395 K (122 °C).
 - **Deposits are deterministic:** a deposit exists whenever its rule's conditions hold. Its odds become a hidden rarity (how widespread or hard to find it is), which the element mix still scales. Being worked out.
 - **Bombardment** as an intensity per epoch starts in this sprint, not in 16d.
 - **The gas-giant tuning is dropped:** growth and efficiency go back to their physical scaling, and the result is compared with surveys, not tuned to a share.
