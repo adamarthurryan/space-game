@@ -221,7 +221,12 @@ function earthlikeWorld(): WorldFacts {
   return {
     surface: 'continental',
     temperature: 288,
-    atmosphere: { pressure: 1, main: 'nitrogen', oxygen: true },
+    atmosphere: {
+      pressure: 1,
+      main: 'nitrogen',
+      gases: { nitrogen: 0.78, 'carbon-dioxide': 0.0004, water: 0.01 },
+      oxygen: true,
+    },
     ice: { polar: true, subsurface: false, global: false },
     ocean: 'surface',
     volcanic: true,
@@ -333,10 +338,43 @@ describe('validation', () => {
       () =>
         withChanges((l) => {
           const w = earthlikeWorld();
-          w.atmosphere = { pressure: 0, main: 'none', oxygen: false };
+          w.atmosphere = { pressure: 0, main: 'none', gases: {}, oxygen: false };
           input(l, 'terra').world = w; // Terra's atmosphereHeight is 100 km
         }),
       /terra: has no air but an atmosphereHeight of 100 km/,
+    ],
+    [
+      'a world with an unknown, negative or missing gas (step 8b)',
+      () =>
+        withChanges((l) => {
+          const w = earthlikeWorld();
+          w.atmosphere.gases = { nitrogen: 0.78, oxygen: 0.21, water: -1 } as never;
+          input(l, 'terra').world = w;
+        }),
+      /terra: unknown gas oxygen[\s\S]*terra: gas water must be ≥ 0/,
+    ],
+    [
+      'gases past the pressure, or a main gas that is not the largest',
+      () =>
+        withChanges((l) => {
+          const w = earthlikeWorld();
+          w.atmosphere.gases = { nitrogen: 0.5, 'carbon-dioxide': 0.6 };
+          input(l, 'terra').world = w;
+        }),
+      /terra: gases add up to 1.1 bar, past the pressure 1[\s\S]*terra: main gas nitrogen isn't the largest/,
+    ],
+    [
+      'gases with no air, or on a giant',
+      () =>
+        withChanges((l) => {
+          const w = earthlikeWorld();
+          w.atmosphere = { pressure: 0, main: 'none', gases: { nitrogen: 0 }, oxygen: false };
+          input(l, 'terra').world = w;
+          const g = earthlikeWorld();
+          g.atmosphere = { main: 'hydrogen', gases: { hydrogen: 1 }, oxygen: false };
+          input(l, 'jove').world = g;
+        }),
+      /jove: lists gases with no surface[\s\S]*terra: lists gases with no air/,
     ],
     [
       'a negative or infinite surface age (S16c-18)',
@@ -450,13 +488,13 @@ describe('validation', () => {
       input(l, 'terra').world = earthlikeWorld();
       const airless = earthlikeWorld();
       airless.surface = 'cratered';
-      airless.atmosphere = { pressure: 0, main: 'none', oxygen: false };
+      airless.atmosphere = { pressure: 0, main: 'none', gases: {}, oxygen: false };
       input(l, 'luna').world = airless;
       // A giant has no surface pressure.
       input(l, 'jove').world = {
         ...earthlikeWorld(),
         surface: 'gaseous',
-        atmosphere: { main: 'hydrogen', oxygen: false },
+        atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       };
     });
     const sys = buildBodySystem(J2000, list);
@@ -471,7 +509,7 @@ describe('validation', () => {
       input(l, 'luna').world = {
         ...earthlikeWorld(),
         surface: 'icy',
-        atmosphere: { pressure: 0, main: 'none', oxygen: false },
+        atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
         surfaceAge: 4.5e9,
         traits: ['unlayered', 'dead-field'],
         ongoing: [],

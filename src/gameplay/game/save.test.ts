@@ -141,7 +141,7 @@ describe('fromSave (test 6)', () => {
     planet.world = {
       surface: 'icy',
       temperature: 120,
-      atmosphere: { pressure: 0, main: 'none', oxygen: false },
+      atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
       ice: { polar: false, subsurface: true, global: true },
       ocean: 'under-ice',
       volcanic: false,

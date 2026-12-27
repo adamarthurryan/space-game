@@ -175,7 +175,7 @@ describe('looks from world (S15-33 to S15-35)', () => {
     ({
       surface: 'cratered',
       temperature: 280,
-      atmosphere: { pressure: 0, main: 'none', oxygen: false, ...air },
+      atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false, ...air },
       ice: { polar: false, subsurface: false, global: false },
       ocean: 'none',
       volcanic: false,
@@ -294,7 +294,7 @@ describe('looks from world (S15-33 to S15-35)', () => {
       world: world({
         surface: 'gaseous',
         temperature: 160,
-        atmosphere: { main: 'hydrogen', oxygen: false },
+        atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       }),
     };
     expect(atmosphereStyle(giant)!.color).toBe(bodyStyle(giant).surface.tint);

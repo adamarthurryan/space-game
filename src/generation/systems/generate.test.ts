@@ -161,7 +161,7 @@ describe('generateSystem (S13-1)', () => {
           "name": "Goka",
           "planets": [
             "Goka I (gen-p1) rocky 0.189 AU e 0.018 1.08 M⊕, 1.04 R⊕ 511 K, locked day 763 h atm 0 km volcanic",
-            "Goka II (gen-p2) rocky 0.323 AU e 0.084 1.74 M⊕, 1.18 R⊕ 391 K, locked day 1710 h atm 390 km volcanic",
+            "Goka II (gen-p2) rocky 0.323 AU e 0.084 1.74 M⊕, 1.18 R⊕ 391 K, locked day 1710 h atm 391 km volcanic",
             "Goka III (gen-p3) sub-neptune 0.573 AU e 0.024 2.19 M⊕, 1.8 R⊕ 293 K, free day -29.5 h atm 1000 km gaseous",
             "Goka IV (gen-p4) sub-neptune 0.914 AU e 0.12 2.11 M⊕, 2.19 R⊕ 233 K, free day 31.8 h atm 1000 km gaseous",
             "Goka V (gen-p5) sub-neptune 1.7 AU e 0.011 5.81 M⊕, 1.8 R⊕ 170 K, free day 9.71 h atm 1000 km gaseous",
@@ -193,7 +193,7 @@ describe('generateSystem (S13-1)', () => {
             "Feba V (gen-p5) rocky 0.144 AU e 0.011 1.58 M⊕, 1.15 R⊕ 662 K, locked day 481 h atm 0 km volcanic",
             "Feba VI (gen-p6) rocky 0.174 AU e 0.042 0.807 M⊕, 0.946 R⊕ 602 K, locked day 642 h atm 0 km volcanic",
             "Feba VII (gen-p7) sub-neptune 0.228 AU e 0.071 5.47 M⊕, 2.31 R⊕ 526 K, locked day 963 h atm 1000 km gaseous",
-            "Feba VIII (gen-p8) rocky 0.363 AU e 0.053 3.01 M⊕, 1.36 R⊕ 417 K, locked day 1930 h atm 294 km volcanic",
+            "Feba VIII (gen-p8) rocky 0.363 AU e 0.053 3.01 M⊕, 1.36 R⊕ 417 K, locked day 1930 h atm 295 km volcanic",
             "Feba IX (gen-p9) icy 10.1 AU e 0.1 7.72 M⊕, 2.18 R⊕ 79 K, free day 22.5 h atm 20 km icy",
             "Feba X (gen-p10) icy 20.1 AU e 0.049 3.99 M⊕, 1.95 R⊕ 56 K, free day 8.75 h atm 14.6 km icy",
           ],

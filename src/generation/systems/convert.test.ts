@@ -19,6 +19,7 @@ import {
 import { starFor } from './cloud';
 import {
   atmosphereHeightOf,
+  molarMassOf,
   convertSystem,
   DAY_HOURS,
   equilibriumTemperature,
@@ -78,7 +79,7 @@ const handMade = (star: StarFacts, bodies: WorkingBody[]): WorkingSystem =>
 const airWorld = (main: AtmosphereGas, pressure: number, temperature: number): WorldFacts => ({
   surface: 'desert',
   temperature,
-  atmosphere: { pressure, main, oxygen: false },
+  atmosphere: { pressure, main, gases: main === 'none' ? {} : { [main]: pressure }, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
   ocean: 'none',
   volcanic: false,
@@ -115,9 +116,16 @@ describe('the rules', () => {
     const giant: WorldFacts = {
       ...airWorld('hydrogen', 0, 150),
       surface: 'gaseous',
-      atmosphere: { main: 'hydrogen', oxygen: false },
+      atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
     };
     expect(height(giant, 1.27e8, 69_911)).toBe(GIANT_ATMOSPHERE_KM);
+    // The mean molar mass of the listed gases: 5% methane lifts a Titan a little.
+    const mixed = airWorld('nitrogen', 1.5, 94);
+    mixed.atmosphere.gases = { nitrogen: 1.425, methane: 0.075 };
+    expect(molarMassOf(mixed)).toBeCloseTo(0.95 * 0.028014 + 0.05 * 0.016043, 9);
+    expect(height(mixed, 8978, 2575)).toBeGreaterThan(
+      height(airWorld('nitrogen', 1.5, 94), 8978, 2575),
+    );
     // Thin air on a tiny moon would reach far out: it is capped.
     expect(height(airWorld('methane', 1, 300), 1, 200)).toBe(MAX_ATMOSPHERE_KM);
   });

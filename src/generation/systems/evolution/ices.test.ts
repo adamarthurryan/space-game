@@ -493,6 +493,8 @@ describe('methane today, by duty cycle (S16c-7, S16c-16)', () => {
         seen++;
         expect(r.values.air.methane).toBeGreaterThanOrEqual(HAZE_METHANE);
         expect(world.atmosphere.main).toBe('nitrogen');
+        // Today's methane is in the world's air (step 8b), its 5%.
+        expect(world.atmosphere.gases.methane).toBe(r.values.air.methane);
       }
     }
     expect(seen).toBeGreaterThan(0);

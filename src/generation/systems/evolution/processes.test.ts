@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StarFacts } from '../types';
 import { stepContexts } from './evolve';
 import { fluxFactor } from '../physical';
-import { presentDay } from './presentDay';
+import { notableGases, presentDay } from './presentDay';
 import { TIDAL_TRAIT, worldAlone } from './traits';
 import { RULES } from './rules';
 import {
@@ -318,12 +318,28 @@ describe('climate fixes (S16c-9 to S16c-11)', () => {
     expect(warm.surface).toBe('continental');
     expect(warm.atmosphere.pressure).toBeCloseTo(2 + saturationPressure(381), 9);
     expect(warm.atmosphere.main).toBe('nitrogen');
+    // The steam is among the listed gases (step 8b), which add up to the whole.
+    expect(warm.atmosphere.gases).toEqual({ nitrogen: 2, water: saturationPressure(381) });
     // Liquid under 1.6 bar, its steam is the largest gas.
     const steamy = presentDay(sea(381, { nitrogen: 0.8, 'carbon-dioxide': 0.8 }), f, SUN.age);
     expect(steamy.atmosphere.main).toBe('water');
     // Ice adds none.
     const frozen = { ...sea(250, { nitrogen: 1 }), waterState: 'ice' as const };
     expect(presentDay(frozen, f, SUN.age).atmosphere.pressure).toBe(1);
+  });
+
+  it('lists the notable gases only, the main one always (step 8b)', () => {
+    expect(
+      notableGases({ nitrogen: 1, methane: 0.05, 'carbon-dioxide': 0.005 }, 'nitrogen'),
+    ).toEqual({ nitrogen: 1, methane: 0.05 });
+    // Under a µbar is no gas, whatever its share; nothing at all with no air.
+    expect(notableGases({ nitrogen: 5e-6, 'carbon-dioxide': 5e-7 }, 'nitrogen')).toEqual({
+      nitrogen: 5e-6,
+    });
+    expect(notableGases({ nitrogen: 1e-7 }, 'none')).toEqual({});
+    const f = fixedOf({ mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) });
+    const airless = { ...startingValues(f, SUN), air: { nitrogen: 1e-7 }, airless: true };
+    expect(presentDay(airless, f, SUN.age).atmosphere.gases).toEqual({});
   });
 });
 

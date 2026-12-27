@@ -221,7 +221,7 @@ const bitCount = (mask: number) => {
   return n;
 };
 
-/** Air of at least this, bar, mostly nitrogen, makes a moon a Titan (sprint 16c's statistics). */
+/** Nitrogen of at least this, bar, its own partial pressure, makes a moon a Titan (sprint 16c's statistics, step 8b). */
 export const TITAN_NITROGEN = 0.1;
 
 /** S16c-8: a stepped moon that is icy or old ice, airless, oceanless and quiet. */
@@ -230,6 +230,9 @@ export const isPlainMoon = (w: WorldFacts) =>
   w.atmosphere.main === 'none' &&
   w.ocean === 'none' &&
   !w.volcanic;
+
+/** A moon under at least `TITAN_NITROGEN` bar of nitrogen, whatever else its air holds. */
+export const isTitan = (w: WorldFacts) => (w.atmosphere.gases.nitrogen ?? 0) >= TITAN_NITROGEN;
 
 /** Sprint 16c's statistics: a moon with an ocean under the ice, tidally heated today. */
 export const isEuropa = (w: WorldFacts) =>
@@ -271,9 +274,7 @@ function bodiesOf(
     plainMoons: moonWorlds.filter(isPlainMoon).length,
     steppedMoons: moonWorlds.length,
     chains: summary.chains.length,
-    titans: moonWorlds.filter(
-      ({ atmosphere: a }) => a.main === 'nitrogen' && (a.pressure ?? 0) >= TITAN_NITROGEN,
-    ).length,
+    titans: moonWorlds.filter(isTitan).length,
     europas: moonWorlds.filter(isEuropa).length,
     ios: moonWorlds.filter(isIo).length,
     callistos: moonWorlds.filter(isCallisto).length,

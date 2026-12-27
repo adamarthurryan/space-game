@@ -23,7 +23,12 @@ import {
 const earth: WorldFacts = {
   surface: 'continental',
   temperature: 288.2,
-  atmosphere: { pressure: 1.013, main: 'nitrogen', oxygen: true },
+  atmosphere: {
+    pressure: 1.013,
+    main: 'nitrogen',
+    gases: { nitrogen: 1, water: 0.013 },
+    oxygen: true,
+  },
   ice: { polar: true, subsurface: false, global: false },
   ocean: 'surface',
   volcanic: true,
@@ -38,7 +43,7 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(worldRows(earth)).toEqual([
       ['Surface', 'Oceans and continents'],
       ['Surface age', 'Renewed today'],
-      ['Air', 'Nitrogen with oxygen, 1.01 bar'],
+      ['Air', 'Nitrogen, 1.01 bar, with 1.3% steam and oxygen'],
       ['Temperature', '288 K'],
       ['Ice', 'Polar caps'],
       ['Ocean', 'On the surface'],
@@ -61,7 +66,7 @@ describe('worldText (S15-37, S15-39)', () => {
       ...earth,
       surface: 'gaseous',
       temperature: 165,
-      atmosphere: { main: 'hydrogen', oxygen: false },
+      atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       ice: { polar: false, subsurface: false, global: false },
       ocean: 'none',
       volcanic: false,
@@ -77,7 +82,7 @@ describe('worldText (S15-37, S15-39)', () => {
       ...giant,
       surface: 'icy',
       temperature: 102,
-      atmosphere: { pressure: 0, main: 'none', oxygen: false },
+      atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
       ice: { polar: false, subsurface: true, global: true },
     };
     expect(worldRows(moon)[2]).toEqual(['Air', 'None']);
@@ -90,6 +95,42 @@ describe('worldText (S15-37, S15-39)', () => {
     expect([life(true), life(false), life(null)]).toEqual(['Under the ice', 'None', 'Unknown']);
     expect(worldLine(earth)).toBe(
       'continental · nitrogen and oxygen 1.01 bar · 288 K · oxygen-making life',
+    );
+  });
+
+  it("words the air's mix (step 8b): the whole pressure, the others by share", () => {
+    const venus: WorldFacts = {
+      ...earth,
+      surface: 'desert',
+      atmosphere: {
+        pressure: 92.3,
+        main: 'carbon-dioxide',
+        gases: { 'carbon-dioxide': 89.07, nitrogen: 3.23 },
+        oxygen: false,
+      },
+      life: 'none',
+    };
+    const air = (w: WorldFacts) => worldRows(w)[2]![1];
+    expect(air(venus)).toBe('Carbon dioxide, 92.3 bar, with 3.5% nitrogen');
+    expect(air(testWorlds().titan)).toBe('Nitrogen, 1.50 bar, with 5% methane');
+    expect(air({ ...earth, atmosphere: { ...earth.atmosphere, gases: { nitrogen: 1.013 } } })).toBe(
+      'Nitrogen, 1.01 bar, with oxygen',
+    );
+    // A short line names only gases of a tenth or more.
+    expect(worldLine(venus)).toBe('desert · carbon dioxide 92.3 bar · 288 K');
+    const mixed: WorldFacts = {
+      ...venus,
+      atmosphere: {
+        pressure: 2,
+        main: 'carbon-dioxide',
+        gases: { 'carbon-dioxide': 1.2, nitrogen: 0.7, water: 0.1 },
+        oxygen: false,
+      },
+    };
+    expect(air(mixed)).toBe('Carbon dioxide, 2.00 bar, with 35% nitrogen and 5% steam');
+    expect(worldLine(mixed)).toBe('desert · carbon dioxide and nitrogen 2.00 bar · 288 K');
+    expect(characterLine(mixed, 'medium', 'planet')).toBe(
+      'A desert planet under 2.00 bar of carbon dioxide and nitrogen',
     );
   });
 
@@ -157,7 +198,7 @@ describe('worldText (S15-37, S15-39)', () => {
     const giant: WorldFacts = {
       ...earth,
       surface: 'gaseous',
-      atmosphere: { main: 'hydrogen', oxygen: false },
+      atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       ocean: 'none',
       volcanic: false,
     };
@@ -216,7 +257,12 @@ describe('worldText (S15-37, S15-39)', () => {
         {
           ...earth,
           surface: 'desert',
-          atmosphere: { pressure: 92.3, main: 'carbon-dioxide', oxygen: false },
+          atmosphere: {
+            pressure: 92.3,
+            main: 'carbon-dioxide',
+            gases: { 'carbon-dioxide': 89, nitrogen: 3.3 },
+            oxygen: false,
+          },
           ocean: 'none',
           volcanic: false,
         },
@@ -228,7 +274,7 @@ describe('worldText (S15-37, S15-39)', () => {
         {
           ...earth,
           surface: 'molten',
-          atmosphere: { pressure: 0, main: 'none', oxygen: false },
+          atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
           traits: ['extreme-seasons'],
         },
         'small',
@@ -240,7 +286,7 @@ describe('worldText (S15-37, S15-39)', () => {
           ...w.callisto,
           surface: 'icy',
           traits: ['heated-once', 'dark-trailing'],
-          atmosphere: { pressure: 5e-4, main: 'water', oxygen: false },
+          atmosphere: { pressure: 5e-4, main: 'water', gases: { water: 5e-4 }, oxygen: false },
         },
         'medium',
         'moon',

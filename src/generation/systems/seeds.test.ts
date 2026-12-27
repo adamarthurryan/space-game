@@ -9,6 +9,7 @@ import { AU_KM, DEG, G, TWO_PI } from '../../foundation/math/units';
 import { angleBetween, cross, scale } from '../../foundation/math/vec3';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import {
+  AIR_TOP_BAR,
   bodyLocalState,
   bodyPole,
   MAJOR_MASS_THRESHOLD_KG,
@@ -515,6 +516,14 @@ describe('a thousand seeds', () => {
         if (b.world?.atmosphere.main === 'none') expect(b.atmosphereHeight).toBe(0);
         if (b.world && b.world.atmosphere.pressure === undefined) {
           expect(b.atmosphereHeight).toBe(GIANT_ATMOSPHERE_KM);
+        }
+        // The listed gases (step 8b) leave out at most a few hundredths of the air, or of a
+        // thin air a few µbar (gases under `AIR_TOP_BAR` aren't listed).
+        const { gases, pressure } = b.world?.atmosphere ?? {};
+        if (pressure && b.world?.atmosphere.main !== 'none') {
+          const listed = Object.values(gases!).reduce((t, p) => t + p, 0);
+          if (!(pressure - listed <= Math.max(0.05 * pressure, 5 * AIR_TOP_BAR)))
+            expect.fail(`${ws.seed} ${b.id}: ${listed} of ${pressure}`);
         }
       }
     }

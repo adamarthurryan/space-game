@@ -106,16 +106,61 @@ const LIFE_NAME: Readonly<Record<WorldFacts['life'], string>> = {
 
 const capitalised = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** The other gases of a world's air, largest first, each with its share of the whole. */
+function otherGases({ atmosphere }: WorldFacts): [Exclude<AtmosphereGas, 'none'>, number][] {
+  const { gases, main, pressure } = atmosphere;
+  if (main === 'none' || !pressure) return [];
+  return (Object.entries(gases) as [Exclude<AtmosphereGas, 'none'>, number][])
+    .filter(([gas]) => gas !== main)
+    .sort((a, b) => b[1] - a[1])
+    .map(([gas, p]) => [gas, p / pressure]);
+}
+
+/** A share as a percentage to two figures: "5%", "3.5%", "23%". */
+const percentText = (share: number) => `${twoFigures(share * 100)}%`;
+
+/** "a", "a and b", "a, b and c". */
+function andList(items: readonly string[]): string {
+  return items.length < 2
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
 /**
- * The air: "Nitrogen, 1.01 bar", "Carbon dioxide with oxygen, 92.3 bar", "Hydrogen (no surface)"
- * for a giant or an envelope, "None".
+ * The air (step 8b of planning/sprint-16c.md): the main gas and the whole pressure, then the other
+ * listed gases by their share and any oxygen: "Nitrogen, 1.50 bar, with 5% methane", "Carbon
+ * dioxide, 92.3 bar, with 3.5% nitrogen", "Nitrogen, 1.01 bar, with oxygen"; "Hydrogen (no
+ * surface)" for a giant or an envelope, "None".
  */
-export function airText({ atmosphere }: WorldFacts): string {
+export function airText(w: WorldFacts): string {
+  const { atmosphere } = w;
   if (atmosphere.main === 'none') return 'None';
-  const gas = `${capitalised(GAS_NAME[atmosphere.main])}${atmosphere.oxygen ? ' with oxygen' : ''}`;
-  return atmosphere.pressure === undefined
-    ? `${gas} (no surface)`
-    : `${gas}, ${formatPressure(atmosphere.pressure)}`;
+  const gas = capitalised(GAS_NAME[atmosphere.main]);
+  if (atmosphere.pressure === undefined) return `${gas} (no surface)`;
+  const others = [
+    ...otherGases(w).map(([g, share]) => `${percentText(share)} ${GAS_NAME[g]}`),
+    ...(atmosphere.oxygen ? ['oxygen'] : []),
+  ];
+  const tail = others.length > 0 ? `, with ${andList(others)}` : '';
+  return `${gas}, ${formatPressure(atmosphere.pressure)}${tail}`;
+}
+
+/** A gas named in a short line, beside the main one, from this share of the air. */
+const LEADING_SHARE = 0.1;
+
+/**
+ * The air's gases in a few words, for a short line: the main gas, any other of at least
+ * `LEADING_SHARE`, and oxygen: "nitrogen", "carbon dioxide and nitrogen", "nitrogen and oxygen".
+ */
+export function gasWords(w: WorldFacts): string {
+  const leading = otherGases(w)
+    .filter(([, share]) => share >= LEADING_SHARE)
+    .map(([g]) => GAS_NAME[g]);
+  return andList([
+    GAS_NAME[w.atmosphere.main],
+    ...leading,
+    ...(w.atmosphere.oxygen ? ['oxygen'] : []),
+  ]);
 }
 
 /** The temperature: at the surface, or at 1 bar where there is none. */
@@ -211,14 +256,14 @@ export function worldRows(
 
 /**
  * The browser's line (S15-39): surface, air and temperature, "continental · nitrogen 1.01 bar ·
- * 288 K", and life when there is some.
+ * 288 K", and life when there is some. The air is `gasWords`' (step 8b).
  */
 export function worldLine(w: WorldFacts): string {
   const { main, pressure } = w.atmosphere;
   const air =
     main === 'none'
       ? 'airless'
-      : `${GAS_NAME[main]}${w.atmosphere.oxygen ? ' and oxygen' : ''}${pressure === undefined ? '' : ` ${formatPressure(pressure)}`}`;
+      : `${gasWords(w)}${pressure === undefined ? '' : ` ${formatPressure(pressure)}`}`;
   const life =
     w.life === 'none' ? [] : [w.life === 'simple' ? 'simple life' : 'oxygen-making life'];
   return [SURFACE_SHORT[w.surface], air, temperatureText(w), ...life].join(' · ');
@@ -437,8 +482,8 @@ export function characterLine(w: WorldFacts, kind: CharacterKind, role: Characte
 
   const of = underIce ? undefined : darkened ? surface.dark : surface.of;
   const withPhrase = underIce ?? surface.with;
-  const { main, pressure, oxygen } = w.atmosphere;
-  const gas = `${GAS_NAME[main]}${oxygen ? ' and oxygen' : ''}`;
+  const { main, pressure } = w.atmosphere;
+  const gas = gasWords(w);
   // A giant's or an envelope's hydrogen has no surface pressure, and goes without saying.
   const hasAir = main !== 'none' && pressure !== undefined;
   const air =

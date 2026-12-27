@@ -7,10 +7,12 @@
  * - **Surface**, by a fixed order of tests: gaseous (a giant, or an envelope that isn't Hycean),
  *   molten, hycean, ocean, continental, icy or cratered-ice, volcanic, desert, cratered.
  * - **Air:** the main gas is the one with the largest pressure; under `AIRLESS` bar a body is
- *   airless. Giants and envelopes are hydrogen, with no surface pressure. Over a surface ocean the
- *   air also holds water's saturation vapour pressure at the surface temperature (S16c-11), so steam
- *   may be its main gas; stage 6's air leaves it out, as its greenhouse counts it (`vapourTau`), and
- *   so do the deposits, which read stage 6's air.
+ *   airless. Giants and envelopes are hydrogen, with no surface pressure and no `gases`. Over a
+ *   surface ocean the air also holds water's saturation vapour pressure at the surface temperature
+ *   (S16c-11), so steam may be its main gas; stage 6's air leaves it out, as its greenhouse counts
+ *   it (`vapourTau`), and so do the deposits, which read stage 6's air. `gases` lists the notable
+ *   gases of that air (`notableGases`, step 8b), the steam and today's methane (S16c-16, already in
+ *   the last values) included; `pressure` is the whole air's.
  * - **Volcanism** is at the surface only while the volcanoes outgas at least `SURFACE_VOLCANISM` of
  *   the bare-rock rate (S16c-10): under deep water a body is volcanic only inside.
  * - **Ocean:** at the surface (liquid water deep enough to cover it), under ice (S15-23), or under
@@ -24,7 +26,13 @@
  * `f` is the body as stage 6 left it (`bulkOf`, S16c-5).
  */
 
-import type { AtmosphereGas, SurfaceType, WorldFacts } from '../../../model/system/body';
+import {
+  ATMOSPHERE_GASES,
+  NOTABLE_GAS_SHARE,
+  type AtmosphereGas,
+  type SurfaceType,
+  type WorldFacts,
+} from '../../../model/system/body';
 import { AIR_TOP } from '../physical';
 import {
   COVERING_DEPTH,
@@ -64,6 +72,28 @@ export function mainGas(air: Readonly<BodyStateValues['air']>): AtmosphereGas {
     }
   }
   return main;
+}
+
+/**
+ * The air's notable gases (step 8b of planning/sprint-16c.md), bar, in `ATMOSPHERE_GASES` order:
+ * each at least `NOTABLE_GAS_SHARE` of the whole and `AIR_TOP`, and `main` always. `{}` when `main`
+ * is none.
+ */
+export function notableGases(
+  air: Readonly<BodyStateValues['air']>,
+  main: AtmosphereGas,
+): WorldFacts['atmosphere']['gases'] {
+  if (main === 'none') return {};
+  const total = pressureOf(air);
+  const gases: WorldFacts['atmosphere']['gases'] = {};
+  for (const gas of ATMOSPHERE_GASES) {
+    if (gas === 'none') continue;
+    const p = air[gas] ?? 0;
+    if (gas === main || (p > 0 && p >= NOTABLE_GAS_SHARE * total && p >= AIR_TOP)) {
+      gases[gas] = p;
+    }
+  }
+  return gases;
 }
 
 /** S15-18: a sub-Neptune that kept its envelope over a watery core, its ocean between 273 and 400 K. */
@@ -129,7 +159,8 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
     return {
       surface: hycean ? 'hycean' : 'gaseous',
       temperature,
-      atmosphere: { main: 'hydrogen', oxygen: false },
+      // No surface, so no partial pressures (step 8b): the hydrogen is `main` alone.
+      atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       ice: { ...NO_ICE },
       ocean: hycean ? 'under-hydrogen' : 'none',
       volcanic: false,
@@ -147,6 +178,7 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
     atmosphere: {
       pressure: main === 'none' ? 0 : pressureOf(air),
       main,
+      gases: notableGases(air, main),
       oxygen: s.life === 'oxygen-making',
     },
     ice: {

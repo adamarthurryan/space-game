@@ -105,7 +105,12 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   getBody(w.system, 'mars').world = {
     surface: 'desert',
     temperature: 210,
-    atmosphere: { pressure: 0.006, main: 'carbon-dioxide', oxygen: false },
+    atmosphere: {
+      pressure: 0.006,
+      main: 'carbon-dioxide',
+      gases: { 'carbon-dioxide': 0.0057, nitrogen: 0.00017 },
+      oxygen: false,
+    },
     ice: { polar: true, subsurface: true, global: false },
     ocean: 'none',
     volcanic: false,
@@ -137,7 +142,7 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   getBody(w.system, 'jupiter').world = {
     surface: 'gaseous',
     temperature: 165,
-    atmosphere: { main: 'hydrogen', oxygen: false },
+    atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
     ice: { polar: false, subsurface: false, global: false },
     ocean: 'none',
     volcanic: false,

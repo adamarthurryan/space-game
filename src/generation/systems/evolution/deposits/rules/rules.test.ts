@@ -81,7 +81,7 @@ const VALUES: BodyStateValues = {
 const WORLD: WorldFacts = {
   surface: 'cratered',
   temperature: 250,
-  atmosphere: { pressure: 0, main: 'none', oxygen: false },
+  atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
   ocean: 'none',
   volcanic: false,

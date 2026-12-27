@@ -36,7 +36,7 @@ const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
 const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
   surface: 'cratered',
   temperature: 300,
-  atmosphere: { pressure: 0, main: 'none', oxygen: false },
+  atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
   ocean: 'none',
   volcanic: false,
@@ -213,7 +213,12 @@ const summary: SystemSummary = {
     moon(1, 'gen-p4', 'capture', {
       world: world({
         surface: 'icy',
-        atmosphere: { pressure: 1.5, main: 'nitrogen', oxygen: false },
+        atmosphere: {
+          pressure: 1.5,
+          main: 'nitrogen',
+          gases: { nitrogen: 1.425, methane: 0.075 },
+          oxygen: false,
+        },
         traits: ['hazy'],
         ongoing: ['methane-outgassing'],
       }),

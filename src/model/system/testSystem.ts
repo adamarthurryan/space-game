@@ -255,7 +255,7 @@ function inputOf(b: Body): BodyInput {
 const AIRLESS_ICE: WorldFacts = {
   surface: 'icy',
   temperature: 110,
-  atmosphere: { pressure: 0, main: 'none', oxygen: false },
+  atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: true },
   ocean: 'none',
   volcanic: false,
@@ -306,7 +306,12 @@ export function testWorlds() {
     titan: world({
       surface: 'icy',
       temperature: 94,
-      atmosphere: { pressure: 1.5, main: 'nitrogen', oxygen: false },
+      atmosphere: {
+        pressure: 1.5,
+        main: 'nitrogen',
+        gases: { nitrogen: 1.425, methane: 0.075 },
+        oxygen: false,
+      },
       surfaceAge: 4e8,
       traits: ['partly-layered', 'hazy'],
       ongoing: ['methane-outgassing'],

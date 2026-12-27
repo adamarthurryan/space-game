@@ -110,7 +110,7 @@ export const GIANT_ATMOSPHERE_KM = 1000;
 export const MAX_ATMOSPHERE_KM = GIANT_ATMOSPHERE_KM;
 /** The gas constant, J/(mol K). */
 const GAS_CONSTANT = 8.314;
-/** Molar masses, kg/mol: the main gas stands for the whole air. */
+/** Molar masses, kg/mol, weighted by `molarMassOf` over the air's listed gases. */
 export const MOLAR_MASS: Readonly<Record<Exclude<AtmosphereGas, 'none'>, number>> = {
   hydrogen: 0.002016,
   'carbon-dioxide': 0.04401,
@@ -135,7 +135,7 @@ export function equilibriumTemperature(luminosity: number, a: number, e: number)
 
 /**
  * A body's atmosphere height, km, from its present-day air (S15-32): the scale height RT/(μg) at
- * the surface, times ln(P / `AIR_TOP`), the e-foldings down to the top: about 120 km for Earth,
+ * the surface (μ the air's mean, `molarMassOf`), times ln(P / `AIR_TOP`), the e-foldings down to the top: about 120 km for Earth,
  * 90 for Mars, 290 for Venus and Titan. Giants and envelopes keep `GIANT_ATMOSPHERE_KM`; an airless
  * body has none. `mu` in km³/s², `radiusKm` the surface's.
  */
@@ -144,8 +144,24 @@ export function atmosphereHeightOf(world: WorldFacts, mu: number, radiusKm: numb
   if (pressure === undefined) return GIANT_ATMOSPHERE_KM;
   if (main === 'none' || !(pressure > AIR_TOP)) return 0;
   const gravity = (mu / radiusKm ** 2) * 1000;
-  const scaleKm = (GAS_CONSTANT * world.temperature) / (MOLAR_MASS[main] * gravity) / 1000;
+  const scaleKm = (GAS_CONSTANT * world.temperature) / (molarMassOf(world) * gravity) / 1000;
   return Math.min(MAX_ATMOSPHERE_KM, scaleKm * Math.log(pressure / AIR_TOP));
+}
+
+/**
+ * kg/mol: the mean molar mass of a world's air, its listed gases weighted by their pressures (step
+ * 8b of planning/sprint-16c.md); the main gas's where none are listed.
+ */
+export function molarMassOf({ atmosphere: { gases, main } }: WorldFacts): number {
+  let sum = 0;
+  let weighted = 0;
+  for (const [gas, p] of Object.entries(gases) as [keyof typeof MOLAR_MASS, number][]) {
+    sum += p;
+    weighted += p * MOLAR_MASS[gas];
+  }
+  if (sum > 0) return weighted / sum;
+  if (main === 'none') throw new Error('An airless world has no molar mass');
+  return MOLAR_MASS[main];
 }
 
 /** A unit vector in ecliptic axes as a pole's RA and Dec in ICRF. */

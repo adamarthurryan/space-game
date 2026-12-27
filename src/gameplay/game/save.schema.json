@@ -367,6 +367,9 @@
                       "object": {
                         "atmosphere": {
                           "object": {
+                            "gases": {
+                              "record": "number"
+                            },
                             "main": "string",
                             "oxygen": "boolean",
                             "pressure?": "number"

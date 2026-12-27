@@ -130,9 +130,17 @@ export interface WorldFacts {
   atmosphere: {
     /** bar at the surface; 0 for none. Giants and envelopes: undefined (no surface). */
     pressure?: number;
-    /** 'none' for airless bodies. */
+    /** 'none' for airless bodies; else the largest of `gases`. */
     main: AtmosphereGas;
-    /** Oxygen present (made by life). */
+    /**
+     * bar, the notable gases' partial pressures (step 8b of planning/sprint-16c.md): each at least
+     * `NOTABLE_GAS_SHARE` of the total and `AIR_TOP_BAR`, the main gas always. They add up to
+     * `pressure` but for the gases left out, never past it (`GAS_SUM_TOLERANCE`). Empty for an
+     * airless body, and for giants and envelopes, which have no surface pressure to share (their
+     * `main` is hydrogen). Oxygen isn't among them: it is `oxygen`.
+     */
+    gases: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
+    /** Oxygen present (made by life); its amount isn't modelled. */
     oxygen: boolean;
   };
   ice: { polar: boolean; subsurface: boolean; global: boolean };
@@ -311,6 +319,13 @@ export const ATMOSPHERE_GASES: readonly AtmosphereGas[] = [
   'water',
   'rock-vapour',
 ];
+
+/** A gas under this share of a world's air isn't listed in its `gases` (the main gas always is). */
+export const NOTABLE_GAS_SHARE = 0.01;
+/** bar: nor is one under this, the top of an atmosphere (the generator's `AIR_TOP`). */
+export const AIR_TOP_BAR = 1e-6;
+/** How far, relative, a world's `gases` may add up past its `pressure`. */
+export const GAS_SUM_TOLERANCE = 1e-9;
 
 export type DepositGrade = 'bulk' | 'lean' | 'rich';
 
@@ -720,6 +735,7 @@ function worldProblems(name: string, b: Body): string[] {
     errors.push(`${name}: surface pressure must be ≥ 0 and finite, got ${pressure}`);
   }
   if (!ATMOSPHERE_GASES.includes(main)) errors.push(`${name}: unknown atmosphere gas ${main}`);
+  errors.push(...gasProblems(name, w.atmosphere));
   if (main === 'none' && b.atmosphereHeight !== 0) {
     errors.push(`${name}: has no air but an atmosphereHeight of ${b.atmosphereHeight} km`);
   }
@@ -731,6 +747,41 @@ function worldProblems(name: string, b: Body): string[] {
   for (const group of EXCLUSIVE_TRAITS) {
     const held = group.filter((t) => w.traits?.includes(t));
     if (held.length > 1) errors.push(`${name}: traits ${held.join(' and ')} exclude each other`);
+  }
+  return errors;
+}
+
+/**
+ * What is wrong with a world's `gases` (step 8b of sprint 16c): an unknown gas, a pressure not ≥ 0
+ * and finite, a sum past `pressure`, a main gas that isn't the largest, or gases where there is no
+ * air or no surface.
+ */
+function gasProblems(name: string, atmosphere: WorldFacts['atmosphere']): string[] {
+  const { gases, main, pressure } = atmosphere;
+  if (typeof gases !== 'object' || gases === null) return [`${name}: gases missing`];
+  const errors: string[] = [];
+  const entries = Object.entries(gases);
+  for (const [gas, p] of entries) {
+    if (gas === 'none' || !ATMOSPHERE_GASES.includes(gas as AtmosphereGas)) {
+      errors.push(`${name}: unknown gas ${gas}`);
+    }
+    if (!(typeof p === 'number' && p >= 0 && Number.isFinite(p))) {
+      errors.push(`${name}: gas ${gas} must be ≥ 0 and finite, got ${p}`);
+    }
+  }
+  if (main === 'none' || pressure === undefined) {
+    if (entries.length > 0) {
+      errors.push(`${name}: lists gases with ${main === 'none' ? 'no air' : 'no surface'}`);
+    }
+    return errors;
+  }
+  const sum = entries.reduce((t, [, p]) => t + (p ?? 0), 0);
+  if (!(sum <= pressure * (1 + GAS_SUM_TOLERANCE))) {
+    errors.push(`${name}: gases add up to ${sum} bar, past the pressure ${pressure}`);
+  }
+  const most = Math.max(...entries.map(([, p]) => p ?? 0));
+  if (!(main in gases) || (gases[main] ?? 0) < most) {
+    errors.push(`${name}: main gas ${main} isn't the largest of its gases`);
   }
   return errors;
 }
