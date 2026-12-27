@@ -59,6 +59,7 @@ import {
 import {
   ICY_SHARE,
   stateBodies,
+  tidalHeatAt,
   type BodyFixed,
   type BodyState,
   type BodyStateValues,
@@ -152,6 +153,7 @@ const OPTIONAL_VALUES: Readonly<Record<string, undefined>> = {
   driedAt: undefined,
   oceanSince: undefined,
   lifeEnded: undefined,
+  layering: undefined,
 };
 
 /** Whether two values of the state are the same (`air` by gas). */
@@ -449,7 +451,7 @@ export function evolveAll(
   }
   const snapshot = star.late ? STEP_COUNT - 1 : undefined;
   const out = new Map<BodyId, EvolvedBody>();
-  for (const body of stateBodies(ws)) {
+  for (const body of stateBodies(ws, rng)) {
     const planetId =
       ends.size === 0
         ? undefined
@@ -516,7 +518,7 @@ export function evolutionStage(
     }
     fixedById.set(id, fixed);
     states[id] = values;
-    if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: fixed.tidalHeat };
+    if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: tidalHeatAt(fixed, star.age) };
     worlds[id] = presentDay(values, fixed, star.age);
     if (!at) continue;
     if (at.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);

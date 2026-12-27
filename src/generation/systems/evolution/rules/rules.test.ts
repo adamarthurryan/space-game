@@ -18,6 +18,7 @@ import {
 } from './life';
 import { OXIDISING_CHANCE, OXIDISING_WET_YEARS, WATER_RULES } from './water';
 import { DEG } from '../../../../foundation/math/units';
+import { TIDE_RULES } from './tides';
 import { GROUND_ICE_CHANCE, ICE_RULES, POLAR_ICE_CHANCE, POLAR_ICE_TEMPERATURE } from './ice';
 
 const rule = (id: string): Rule => RULES.find((r) => r.id === id)!;
@@ -44,9 +45,10 @@ function holds(r: Rule, made: Made, s: Partial<BodyStateValues>, c = at(2e9)): b
 const wet: Partial<BodyStateValues> = { waterState: 'liquid', heat: 3, wetYears: 5e8 };
 
 describe('the rule tables (S15-11)', () => {
-  it('have unique ids, each with a line, in the order impacts, interior, life, water, ice', () => {
+  it('have unique ids, each with a line, in the order impacts, tides, interior, life, water, ice', () => {
     expect(RULES).toEqual([
       ...IMPACT_RULES,
+      ...TIDE_RULES,
       ...INTERIOR_RULES,
       ...LIFE_RULES,
       ...WATER_RULES,

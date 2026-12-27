@@ -37,6 +37,16 @@ describe('heatAt', () => {
       { mass: 1, radius: 1, a: 1 },
       { mass: 0.1, radius: 0.53, a: 1.5 },
       { mass: 0.02, radius: 0.4, a: 5, water: 0.4, role: 'moon' as const, tidalHeat: 0.2 },
+      // Tides that vary: a chain that broke 200 Myr ago (S16c-6).
+      {
+        mass: 0.02,
+        radius: 0.4,
+        a: 5,
+        water: 0.4,
+        role: 'moon' as const,
+        tidalHeat: 0.2,
+        chain: { brokenAt: AGE - 2e8, freeHeat: 1e-4 },
+      },
     ]) {
       const { values, fixed } = evolveMade(made, { processes: PROCESSES });
       expect(heatAt(fixed, AGE)).toBeCloseTo(values.heat, 12);

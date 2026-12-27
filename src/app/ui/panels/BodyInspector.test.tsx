@@ -155,11 +155,11 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   });
 
   it('says when there is life under the ice (S16b-67)', () => {
-    open(GENERATOR_VERSION, 'seed-957');
+    open(GENERATOR_VERSION, 'seed-973');
     render(<BodyInspector />);
     select('gen-p10-m1');
     expect(valueOf('World', 'Life')).toBe('Under the ice');
-    open(GENERATOR_VERSION - 1, 'seed-957');
+    open(GENERATOR_VERSION - 1, 'seed-973');
     expect(valueOf('World', 'Life')).toBe('Unknown');
   });
 

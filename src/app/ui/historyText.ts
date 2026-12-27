@@ -264,6 +264,7 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   impactsApplied: (v) => `impacts ${String(v)}`,
   polarIce: (v) => `polar ice ${yesNo(v)}`,
   groundIce: (v) => `ground ice ${yesNo(v)}`,
+  layering: (v) => (v === 'mixed' ? 'rock and ice mixed' : `${String(v)} layering`),
 };
 
 /** Stage 6 entries' data (S15-28, S15-30). */
@@ -273,6 +274,7 @@ const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
   mass: (v) => `mass ${earthMasses(Number(v))}`,
   temperature: (v) => formatTemperature(Number(v)),
   composition: (v) => `of ${v}`,
+  tidalHeat: (v) => `tidal heat ${Number(v).toPrecision(2)} × Earth`,
 };
 
 /**
@@ -298,6 +300,8 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'melted-through': ['melt'],
   'polar-ice': ['polarIce'],
   'ground-ice': ['groundIce'],
+  separated: ['layering'],
+  'partly-separated': ['layering'],
   'plates-began': ['tectonics'],
   'plates-stopped': ['tectonics'],
   'simple-life': ['life'],

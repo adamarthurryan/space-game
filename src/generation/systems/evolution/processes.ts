@@ -3,7 +3,7 @@
  * is a pure function of a body's values, what doesn't change and the step, run before the rules at
  * every step, in the order of `PROCESSES`. They draw nothing (S15-13).
  *
- * In order: heat (S15-19, with tides, S15-24), volcanism (S15-20), escape of hydrogen envelopes
+ * In order: heat (S15-19, with tides, S15-24, S16c-6), an icy body's layering (S16c-13), volcanism (S15-20), escape of hydrogen envelopes
  * (S15-16), air: escape past the cosmic shoreline, carbonates and freezing out (S15-22), then the
  * surface temperature from the air that is left (S15-21), and water and the runaway greenhouse by
  * that temperature (S15-21, S15-23), and last whether any air is left (S15-31). The star's brightening
@@ -28,7 +28,15 @@ import {
   radiusOf,
 } from '../physical';
 import { SUN_XUV_FLUX, xuvDose } from './star';
-import { EARTH_OCEAN, isGiant, startingHeat, HEAT_RADIUS_CAP, HEAT_TIME, OUTGAS_N2 } from './state';
+import {
+  EARTH_OCEAN,
+  isGiant,
+  startingHeat,
+  HEAT_RADIUS_CAP,
+  HEAT_TIME,
+  OUTGAS_N2,
+  tidalHeatAt,
+} from './state';
 import type { BodyFixed, BodyStateValues, StepContext } from './state';
 
 /** A threshold a process crossed (S15-9): logged, with exactly the values it changed. */
@@ -85,13 +93,52 @@ export const OUTGAS_CO2 = 6;
 
 const YEARS_PER_GYR = 1e9;
 
-/** Heat falls with time, slower for larger bodies, over a floor of tidal heat (S15-19, S15-24). */
+/**
+ * Interior heat at `time`, relative to Earth's today: it falls with time, slower for larger bodies,
+ * over a floor of tidal heat (S15-19, S15-24), which dies away after a chain breaks (S16c-6). It never
+ * rises.
+ */
+export function interiorHeat(f: BodyFixed, time: number): number {
+  const size = Math.min(f.radius, HEAT_RADIUS_CAP);
+  const age = Math.max(0, time - f.formedTime);
+  return startingHeat(f) * Math.exp(-age / (HEAT_TIME * size)) + tidalHeatAt(f, time);
+}
+
+/** Heat (S15-19, S15-24, S16c-6), by `interiorHeat`. */
 const heat: Process = (s, f, c) => {
   if (isGiant(f)) return undefined;
-  const size = Math.min(f.radius, HEAT_RADIUS_CAP);
-  const age = Math.max(0, c.time - f.formedTime);
-  const h = startingHeat(f) * Math.exp(-age / (HEAT_TIME * size)) + f.tidalHeat;
+  const h = interiorHeat(f, c.time);
   return h === s.heat ? undefined : { set: { heat: h } };
+};
+
+/**
+ * An icy body becomes layered once its tidal heat has held at least this (relative to Earth's
+ * interior heat today) for `LAYERING_YEARS` (S16c-13): enough to melt its ice and let the rock sink.
+ * Tides only: the heat of its rock is already in its starting melt (aluminium-26, accretion), and
+ * on its own it would separate every icy moon early, Callisto too. To tune.
+ */
+export const LAYERING_HEAT = 0.1;
+export const LAYERING_YEARS = 1e8;
+
+/**
+ * Layering (S16c-13): an icy body separates fully (`separated`) once its tidal heat has held at
+ * least `LAYERING_HEAT` for `LAYERING_YEARS`, or once it has melted through; a mixed one whose ice an
+ * impact melted (`melt` partial) separates partly (`partly-separated`). Never back. Tidal heat never
+ * rises, so it held that long exactly when it still had it `LAYERING_YEARS` after the body formed:
+ * read inside the step (S16c-2), so a step longer than that misses nothing.
+ */
+const layering: Process = (s, f, c) => {
+  const now = s.layering;
+  if (now === undefined || now === 'layered') return undefined;
+  const heldAt = f.formedTime + LAYERING_YEARS;
+  const heated = c.time >= heldAt && tidalHeatAt(f, heldAt) >= LAYERING_HEAT;
+  if (heated || s.melt === 'full') {
+    return { crossed: [{ id: 'separated', changes: { layering: 'layered' } }] };
+  }
+  if (now === 'mixed' && s.melt === 'partial') {
+    return { crossed: [{ id: 'partly-separated', changes: { layering: 'partial' } }] };
+  }
+  return undefined;
 };
 
 /** A surface to erupt onto and keep air over: not a giant, and no envelope left. */
@@ -234,15 +281,33 @@ const shape = (p: number) => (p ** LOW + p ** HIGH) / 2;
 export const VAPOUR_TAU = 0.558;
 /** K over which the vapour's τ grows by its own value: a gain of about 0.3, so it settles. */
 const VAPOUR_SPAN = 60;
-/** Bond albedos by surface: bare rock, rock under air, open water, ice, and thick cloudy air. */
+/**
+ * Bond albedos by surface: bare rock, rock under air, open water, ice, and thick cloudy air. An icy
+ * body's ice goes by its layering (S16c-13): rock and ice mixed to the surface (Callisto 0.22), or
+ * separated (Ganymede 0.43); fresh ice (Europa 0.67) waits for the surface age (step 6 of sprint 16c).
+ * `ice` is the frozen sea of a body that isn't icy.
+ */
 export const ALBEDO_BY_SURFACE = {
   bareRock: 0.12,
   rockUnderAir: 0.25,
   haze: 0.27,
   ocean: 0.3,
   ice: 0.55,
+  mixedIce: 0.25,
+  layeredIce: 0.45,
+  freshIce: 0.65,
   clouds: 0.75,
 } as const;
+
+/**
+ * The albedo of a body's ice (S16c-13): an icy body's by its layering, mixed dark and partly or fully
+ * layered brighter; a frozen sea's `ice`. Step 6 of sprint 16c adds fresh ice (`freshIce`) for a
+ * surface renewed lately.
+ */
+export function iceAlbedo(s: Readonly<BodyStateValues>): number {
+  if (s.layering === undefined) return ALBEDO_BY_SURFACE.ice;
+  return s.layering === 'mixed' ? ALBEDO_BY_SURFACE.mixedIce : ALBEDO_BY_SURFACE.layeredIce;
+}
 /** Methane over this, bar, makes an orange haze that hides the ground (Titan's albedo). */
 const HAZE_METHANE = 0.01;
 /** Air under this (bar) leaves rock bare; from 1 bar to `CLOUDS_FULL` clouds take over. */
@@ -281,7 +346,7 @@ export function albedoOf(s: Readonly<BodyStateValues>, f: BodyFixed, pressure: n
   let base: number = land;
   if ((s.air.methane ?? 0) >= HAZE_METHANE) base = ALBEDO_BY_SURFACE.haze;
   else if (s.waterState === 'ice' || s.waterState === 'liquid') {
-    const water = s.waterState === 'ice' ? ALBEDO_BY_SURFACE.ice : ALBEDO_BY_SURFACE.ocean;
+    const water = s.waterState === 'ice' ? iceAlbedo(s) : ALBEDO_BY_SURFACE.ocean;
     const share = Math.min(1, depthOf(s.water, f) / COVER_FULL_DEPTH);
     base = land + (water - land) * share;
   }
@@ -364,8 +429,13 @@ export const HYCEAN_MAX = 400;
 export const WATER_LOSS_TIME = 5e7;
 /** Less water than this (Earth oceans) is gone. */
 export const WATER_GONE = 1e-4;
-/** An ocean under ice lasts while the heat is at least this, relative to Earth's today (S15-23). */
-export const OCEAN_HEAT = 0.05;
+/**
+ * An ocean under ice lasts while the heat is at least this, relative to Earth's today (S15-23), and
+ * the body is at least partly layered (S16c-13). Low enough for a layered Enceladus's tides (≈ 0.025),
+ * high enough that a Ganymede at 4.6 Gyr (≈ 0.01, mostly its rock's) has none (S16c-12; 0.05 before
+ * sprint 16c, when every disk moon had Io's forced e).
+ */
+export const OCEAN_HEAT = 0.015;
 /** bar of steam per Earth ocean, at Earth's g/R² (1.4e21 kg × g over 4πR²). */
 const STEAM_BAR_PER_OCEAN = 269;
 
@@ -496,7 +566,8 @@ const water: Process = (s, f, c) => {
   }
   if (state === 'liquid') set.wetYears = s.wetYears + c.dt;
 
-  const ocean = f.icy && state === 'ice' && s.heat >= OCEAN_HEAT;
+  // An ocean needs the ice above the rock, at least partly separated (S16c-13).
+  const ocean = f.icy && state === 'ice' && s.heat >= OCEAN_HEAT && s.layering !== 'mixed';
   if (ocean && !s.subsurfaceOcean) {
     crossed.push({ id: 'ocean-under-ice', changes: { subsurfaceOcean: true, oceanSince: c.time } });
   } else if (!ocean && s.subsurfaceOcean) {
@@ -668,6 +739,7 @@ const airCover: Process = (s, f) => {
 /** Every process, in the order they run at each step. */
 export const PROCESSES: readonly Process[] = [
   heat,
+  layering,
   volcanism,
   envelopeEscape,
   keepingAir,

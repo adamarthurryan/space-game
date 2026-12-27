@@ -80,6 +80,17 @@ export const rockySurface = (input: DepositInput): boolean =>
   input.world !== undefined && !input.fixed.icy && ROCKY_SURFACES.has(input.world.surface);
 
 /**
+ * A stepped icy body whose rock and ice never separated (S16c-13), its frozen surface dirty ice:
+ * rock within reach, for the bulk rock rules (`silicate-rock`, `carbonaceous-rock`), as Callisto's
+ * dark, rock-laden surface is.
+ */
+export const dirtyIce = (input: DepositInput): boolean =>
+  input.world !== undefined &&
+  input.fixed.icy &&
+  input.values?.layering === 'mixed' &&
+  (input.world.surface === 'icy' || input.world.surface === 'cratered-ice');
+
+/**
  * A single value for a bulk material's hidden number (S16-12: a bulk material keeps its share of
  * the body or the air), clamped to its bulk band. Draws nothing.
  */

@@ -7,7 +7,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { RULES } from './evolution/rules';
-import { tidalHeatOf, type BodyStateValues } from './evolution/state';
+import { FREE_E, IO_E, tidalHeatOf, type BodyStateValues } from './evolution/state';
+import { OCEAN_HEAT } from './evolution/processes';
 import { EARTH, evolveMade, MARS, MOON, rockyWater, SUN, type Made } from './evolution/testBodies';
 import { presentDay } from './evolution/presentDay';
 import type { HistoryEntry } from './types';
@@ -49,8 +50,18 @@ const MERCURY: Made = {
   water: rockyWater(0.001, 0.0553),
 };
 const VENUS: Made = { mass: 0.815, radius: 0.949, a: 0.723, water: rockyWater(1, 0.815) };
-/** A Galilean moon of a Jupiter: formed a few million years in, as a giant's disk moons now do. */
-const galilean = (radiusKm: number, distanceKm: number, mass: number, water: number): Made => ({
+/**
+ * A Galilean moon of a Jupiter, the hand-made Jovian system of S16c-12: formed a few million years in,
+ * as a giant's disk moons now do, its tides from its own eccentricity: Io's, Europa's and Ganymede's
+ * forced by their chain, Callisto's free (`FREE_E`).
+ */
+const galilean = (
+  radiusKm: number,
+  distanceKm: number,
+  mass: number,
+  water: number,
+  e: number,
+): Made => ({
   mass,
   radius: km(radiusKm),
   a: 5.2,
@@ -58,11 +69,15 @@ const galilean = (radiusKm: number, distanceKm: number, mass: number, water: num
   iron: 0.2,
   role: 'moon',
   formedTime: 4e6,
-  tidalHeat: tidalHeatOf(JUPITER, radiusKm, distanceKm),
+  tidalHeat: tidalHeatOf(JUPITER, radiusKm, distanceKm, e),
+  ...(e > FREE_E
+    ? { chain: { freeHeat: tidalHeatOf(JUPITER, radiusKm, distanceKm, FREE_E) } }
+    : {}),
 });
-const IO = galilean(1821.6, 421_700, 0.015, 0);
-const EUROPA = galilean(1560.8, 671_034, 0.008, 0.08);
-const CALLISTO = galilean(2410.3, 1_882_709, 0.018, 0.45);
+const IO = galilean(1821.6, 421_700, 0.015, 0, IO_E);
+const EUROPA = galilean(1560.8, 671_034, 0.008, 0.08, 0.009);
+const GANYMEDE = galilean(2634.1, 1_070_412, 0.0248, 0.46, 0.0013);
+const CALLISTO = galilean(2410.3, 1_882_709, 0.018, 0.45, FREE_E);
 
 describe(`the analogues (at least ${PASS_SHARE * 100}% of ${RUNS} runs each)`, () => {
   it('Mercury: airless, dry, cratered or volcanic, its volcanoes silent before 3 Gyr', () => {
@@ -148,6 +163,19 @@ describe(`the analogues (at least ${PASS_SHARE * 100}% of ${RUNS} runs each)`, (
       'europa',
       EUROPA,
       (r) => r.world.ocean === 'under-ice' && r.world.surface === 'icy' && !r.world.volcanic,
+    );
+    expect(share).toBe(1);
+  });
+
+  it('Ganymede: under `OCEAN_HEAT` today, so no ocean under its ice and not volcanic (S16c-12)', () => {
+    const share = passShare(
+      'ganymede',
+      GANYMEDE,
+      (r) =>
+        r.values.heat < OCEAN_HEAT &&
+        !r.world.volcanic &&
+        r.world.ocean === 'none' &&
+        r.world.surface === 'icy',
     );
     expect(share).toBe(1);
   });

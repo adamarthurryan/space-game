@@ -9,7 +9,7 @@
 
 import type { DepositInput, DepositRule } from '../rule';
 import { BULK_CRUST, bodyTonnes, regionalTonnes, SETTING_SHAPE } from '../size';
-import { isSmall, rockShare, rockySurface, shareBand, stonyShare } from './facts';
+import { dirtyIce, isSmall, rockShare, rockySurface, shareBand, stonyShare } from './facts';
 
 /**
  * A body formed at least this share of the way to the water line is "near" it (carbonaceous rock):
@@ -41,7 +41,16 @@ const carbonaceous = (input: DepositInput) =>
   isSmall(input) &&
   (input.past.melt === 'none' || (input.past.melt === 'partial' && input.fixed.icy)) &&
   !input.past.brokenCore &&
+  nearWaterLine(input);
+
+const nearWaterLine = (input: DepositInput) =>
   input.fixed.formedAt >= NEAR_WATER_LINE * input.fixed.iceLines.water;
+
+/**
+ * A stepped icy body's dirty ice (S16c-13, `dirtyIce`) is carbonaceous rock if it formed near or
+ * beyond the water line, as small bodies' is, and silicate rock if not: one or the other, regional.
+ */
+const dirtyCarbon = (input: DepositInput) => dirtyIce(input) && nearWaterLine(input);
 
 /** A stepped rocky body whose magma ocean floated a light crust: full melt, small or medium. */
 const lightCrust = (input: DepositInput) =>
@@ -52,11 +61,12 @@ export const ROCK_RULES: readonly DepositRule[] = [
     id: 'silicate-rock',
     material: 'silicate-rock',
     applies: () => true,
-    // A planet's or moon's bare rock, or a stony small body's (not icy, carbonaceous or metal).
+    // A planet's or moon's bare rock (or an unlayered icy body's dirty ice, S16c-13, formed inside
+    // the water line), or a stony small body's (not icy, carbonaceous or metal).
     when: (input) =>
       isSmall(input)
         ? !input.fixed.icy && !input.past.brokenCore && !carbonaceous(input)
-        : rockySurface(input),
+        : rockySurface(input) || (dirtyIce(input) && !dirtyCarbon(input)),
     odds: 1,
     grade: 'bulk',
     setting: (input) => (isSmall(input) ? 'body' : 'crust'),
@@ -71,14 +81,18 @@ export const ROCK_RULES: readonly DepositRule[] = [
     // "Formed late" is its rock never melting: little aluminium-26 was left when it formed.
     id: 'carbonaceous-rock',
     material: 'carbonaceous-rock',
-    applies: isSmall,
-    when: carbonaceous,
+    // A small body, its whole rock; or a stepped icy body's dirty ice, regionally (S16c-13).
+    applies: (input) => isSmall(input) || input.fixed.icy,
+    when: (input) => carbonaceous(input) || dirtyCarbon(input),
     odds: 1,
     grade: 'bulk',
-    setting: 'body',
+    setting: (input) => (isSmall(input) ? 'body' : 'crust'),
     band: CARBON_BAND,
     scale: (input) => input.chemistry.elements.carbonToOxygen,
-    tonnes: (input) => bodyTonnes(input.fixed, stonyShare(input)),
+    tonnes: (input, rng) =>
+      isSmall(input)
+        ? bodyTonnes(input.fixed, stonyShare(input))
+        : regionalTonnes(input, BULK_CRUST, rng),
     rests: [],
   },
   {

@@ -2,8 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { StarFacts } from '../types';
 import { stepContexts } from './evolve';
 import { fluxFactor } from '../physical';
-import { presentDay } from './presentDay';
+import { presentDay, TIDAL_TRAIT } from './presentDay';
+import { RULES } from './rules';
 import {
+  ALBEDO_BY_SURFACE,
+  albedoOf,
+  interiorHeat,
+  LAYERING_HEAT,
+  LAYERING_YEARS,
+  OCEAN_HEAT,
+  PROCESSES,
   boilingPoint,
   floorPressure,
   outgassingShare,
@@ -23,6 +31,11 @@ import {
   startingValues,
   TIDAL_IO,
   tidalHeatOf,
+  FREE_E,
+  IO_E,
+  E_DAMP_TIME,
+  startingLayering,
+  tidalHeatAt,
   type BodyStateValues,
 } from './state';
 import { DISK, evolveMade, fixedOf, rockyWater, SUN, type Made } from './testBodies';
@@ -115,7 +128,7 @@ describe('processes alone (S15-12)', () => {
   });
 
   it('makes an Io-like moon volcanic and a Callisto-like one not, and keeps Europa’s ocean (S15-24)', () => {
-    const moon = (km: number, distance: number, mass: number, water: number) =>
+    const moon = (km: number, distance: number, mass: number, water: number, e: number) =>
       evolve({
         mass,
         radius: toEarthRadii(km),
@@ -123,19 +136,21 @@ describe('processes alone (S15-12)', () => {
         water,
         iron: 0.2,
         role: 'moon',
-        tidalHeat: tidalHeatOf(JUPITER, km, distance),
+        tidalHeat: tidalHeatOf(JUPITER, km, distance, e),
       }).values;
-    const io = moon(1821.6, 421_700, 0.015, 0);
-    const europa = moon(1560.8, 671_034, 0.008, 0.08);
-    const callisto = moon(2410.3, 1_882_709, 0.018, 0.45);
+    const io = moon(1821.6, 421_700, 0.015, 0, IO_E);
+    const europa = moon(1560.8, 671_034, 0.008, 0.08, 0.009);
+    const callisto = moon(2410.3, 1_882_709, 0.018, 0.45, FREE_E);
     expect(io.volcanic).toBe(true);
-    expect(io.heat).toBeGreaterThan(10 * VOLCANIC_HEAT);
+    expect(io.heat).toBeGreaterThan(3 * VOLCANIC_HEAT);
     expect(europa.volcanic).toBe(false);
     expect([europa.waterState, europa.subsurfaceOcean]).toEqual(['ice', true]);
     expect(callisto.volcanic).toBe(false);
     expect([callisto.waterState, callisto.subsurfaceOcean]).toEqual(['ice', false]);
     // Small captured moons and moons of solid planets get no tides: that is `moonFixed`'s.
-    expect(tidalHeatOf(JUPITER, 1821.6, 421_700)).toBeCloseTo(TIDAL_IO, 6);
+    expect(tidalHeatOf(JUPITER, 1821.6, 421_700, IO_E)).toBeCloseTo(TIDAL_IO, 6);
+    // Heat goes as e² (S16c-12).
+    expect(tidalHeatOf(JUPITER, 1821.6, 421_700, 2 * IO_E)).toBeCloseTo(4 * TIDAL_IO, 6);
   });
 
   it('ends volcanism on small bodies early and keeps it on Earth-sized ones (S15-19, S15-20)', () => {
@@ -302,5 +317,130 @@ describe('climate fixes (S16c-9 to S16c-11)', () => {
     // Ice adds none.
     const frozen = { ...sea(250, { nitrogen: 1 }), waterState: 'ice' as const };
     expect(presentDay(frozen, f, SUN.age).atmosphere.pressure).toBe(1);
+  });
+});
+
+describe('tides of a resonant chain (S16c-6, S16c-12)', () => {
+  it('falls by e every `E_DAMP_TIME` after the chain breaks, to the free e’s heat', () => {
+    const f = fixedOf({ mass: 0.008, radius: 0.245, a: 5.2, role: 'moon', tidalHeat: 0.2 });
+    const broken = { ...f, chain: { brokenAt: 2e9, freeHeat: 0 } };
+    expect(tidalHeatAt(broken, 1e9)).toBe(0.2);
+    expect(tidalHeatAt(broken, 2e9)).toBe(0.2);
+    expect(tidalHeatAt(broken, 2e9 + E_DAMP_TIME)).toBeCloseTo(0.2 / Math.E, 12);
+    expect(tidalHeatAt(broken, 2e9 + 2 * E_DAMP_TIME)).toBeCloseTo(0.2 / Math.E ** 2, 12);
+    const floor = { ...f, chain: { brokenAt: 2e9, freeHeat: 0.01 } };
+    expect(tidalHeatAt(floor, 4e9)).toBeCloseTo(0.01, 6);
+    // A chain that holds, and a moon in none, keep theirs.
+    expect(tidalHeatAt({ ...f, chain: { freeHeat: 0 } }, 4e9)).toBe(0.2);
+    expect(tidalHeatAt(f, 4e9)).toBe(0.2);
+  });
+
+  it('logs the break at its date, and the heat process follows the dying tides', () => {
+    const made: Made = {
+      mass: 0.008,
+      radius: 0.245,
+      a: 5.2,
+      water: 0.08,
+      iron: 0.2,
+      role: 'moon',
+      formedTime: 4e6,
+      tidalHeat: 0.2,
+      chain: { brokenAt: 3e9, freeHeat: 0 },
+    };
+    const out = evolveMade(made, { rules: RULES, processes: PROCESSES });
+    const entry = out.entries.find((e) => e.event === 'resonance-broken')!;
+    expect(entry.time).toBe(3e9);
+    expect(entry.changes).toEqual({});
+    expect(entry.data!['tidalHeat']).toBeCloseTo(0.2, 12);
+    expect(out.values.heat).toBeCloseTo(interiorHeat(out.fixed, SUN.age), 12);
+    // Its ocean froze once the tides had died away, and it was tidally heated once.
+    expect(out.values.subsurfaceOcean).toBe(false);
+    expect(out.events).toContain('ocean-under-ice-froze');
+    const world = presentDay(out.values, out.fixed, SUN.age);
+    expect(world.traits).toEqual(['heated-once', 'layered']);
+  });
+});
+
+describe('layering (S16c-13)', () => {
+  /** A Callisto-sized icy moon with `tidalHeat`. */
+  const icy = (tidalHeat: number, more: Partial<Made> = {}): Made => ({
+    mass: 0.018,
+    radius: 0.378,
+    a: 5.2,
+    water: 0.45,
+    iron: 0.2,
+    role: 'moon',
+    formedTime: 4e6,
+    tidalHeat,
+    ...more,
+  });
+
+  it('starts by the melt, one layer further with the spread draw; only icy bodies have one', () => {
+    expect(startingLayering('none', false)).toBe('mixed');
+    expect(startingLayering('none', true)).toBe('partial');
+    expect(startingLayering('partial', false)).toBe('partial');
+    expect(startingLayering('partial', true)).toBe('layered');
+    expect(startingLayering('full', false)).toBe('layered');
+    expect(startingLayering('full', true)).toBe('layered');
+    expect(startingValues(fixedOf(icy(0)), SUN).layering).toBe('mixed');
+    expect(startingValues(fixedOf(icy(0)), SUN, true).layering).toBe('partial');
+    expect(startingValues(fixedOf({ mass: 1, radius: 1, a: 1 }), SUN).layering).toBeUndefined();
+  });
+
+  it('becomes layered after `LAYERING_YEARS` of tides above `LAYERING_HEAT`, never back, and logs it', () => {
+    const heated = evolve(icy(LAYERING_HEAT * 1.5));
+    expect(heated.start.layering).toBe('mixed');
+    expect(heated.values.layering).toBe('layered');
+    const entry = heated.entries.find((e) => e.event === 'separated')!;
+    expect(entry.changes).toEqual({ layering: 'layered' });
+    // At the first step at least `LAYERING_YEARS` after it formed.
+    const first = heated.contexts.find((c) => c.time >= 4e6 + LAYERING_YEARS)!;
+    expect(entry.time).toBe(first.time);
+    // Heat that dies away before `LAYERING_YEARS` leaves it mixed; one that dies after, layered.
+    const early = { brokenAt: 4e6 + 0.2 * LAYERING_YEARS, freeHeat: 0 };
+    expect(evolve(icy(LAYERING_HEAT * 1.5, { chain: early })).values.layering).toBe('mixed');
+    const late = { brokenAt: 4e6 + 3 * LAYERING_YEARS, freeHeat: 0 };
+    const kept = evolve(icy(LAYERING_HEAT * 1.5, { chain: late }));
+    expect(kept.values.layering).toBe('layered');
+    expect(kept.events.filter((e) => e === 'separated')).toHaveLength(1);
+    // Too little tidal heat (its rock's, early, is more than `LAYERING_HEAT`): it stays as it began.
+    expect(evolve(icy(LAYERING_HEAT / 2)).values.layering).toBe('mixed');
+    expect(evolve(icy(LAYERING_HEAT / 2), SUN, { layering: 'partial' }).values.layering).toBe(
+      'partial',
+    );
+  });
+
+  it('keeps no ocean under the ice of a mixed body, however warm inside', () => {
+    const warm = icy(LAYERING_HEAT / 2);
+    const mixed = evolve(warm);
+    expect(mixed.values.heat).toBeGreaterThan(OCEAN_HEAT);
+    expect(mixed.values.subsurfaceOcean).toBe(false);
+    const partial = evolve(warm, SUN, { layering: 'partial' });
+    expect(partial.values.subsurfaceOcean).toBe(true);
+  });
+
+  it('darkens mixed ice, and gives the layering’s trait', () => {
+    const f = fixedOf(icy(0));
+    const ice = (layering: BodyStateValues['layering']): BodyStateValues => ({
+      ...startingValues(f, SUN),
+      water: 100,
+      waterState: 'ice',
+      ...(layering ? { layering } : {}),
+    });
+    expect(albedoOf(ice('mixed'), f, 0)).toBe(ALBEDO_BY_SURFACE.mixedIce);
+    expect(albedoOf(ice('partial'), f, 0)).toBe(ALBEDO_BY_SURFACE.layeredIce);
+    expect(albedoOf(ice('layered'), f, 0)).toBe(ALBEDO_BY_SURFACE.layeredIce);
+    const unlayered: BodyStateValues = { ...ice('mixed') };
+    delete unlayered.layering;
+    expect(albedoOf(unlayered, f, 0)).toBe(ALBEDO_BY_SURFACE.ice);
+    expect(presentDay(ice('mixed'), f, SUN.age).traits).toEqual(['unlayered']);
+    expect(presentDay(ice('partial'), f, SUN.age).traits).toEqual(['partly-layered']);
+    // A moon in a chain that holds, heated past `TIDAL_TRAIT`.
+    const io = fixedOf(icy(2 * TIDAL_TRAIT, { chain: { freeHeat: 0 } }));
+    expect(presentDay(ice('layered'), io, SUN.age).traits).toEqual([
+      'resonant',
+      'tidally-heated',
+      'layered',
+    ]);
   });
 });

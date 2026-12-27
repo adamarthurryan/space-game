@@ -527,6 +527,27 @@ describe('the deposit tables', () => {
     expect(kinds(made({ role: 'small-moon' }))).toEqual(new Set(['silicate-rock', 'metal-grains']));
   });
 
+  it('read an unlayered icy body’s dirty ice as rock within reach (S16c-13)', () => {
+    const kinds = (input: DepositInput) =>
+      new Set(placeDeposits(input, DEPOSIT_RULES, STAGE).map((d) => d.rule));
+    const mixed = icyMoon({ values: { layering: 'mixed' } });
+    expect(kinds(mixed)).toContain('carbonaceous-rock');
+    expect(kinds(mixed)).not.toContain('silicate-rock');
+    const [carbon] = placeDeposits(mixed, [ruleOf('carbonaceous-rock')], STAGE);
+    expect([carbon!.grade, carbon!.setting]).toEqual(['bulk', 'crust']);
+    // Formed inside the water line: silicate rock instead.
+    const inner = icyMoon({ formedAt: 2, values: { layering: 'mixed' } });
+    expect(kinds(inner)).toContain('silicate-rock');
+    expect(kinds(inner)).not.toContain('carbonaceous-rock');
+    // A separated one's rock is under its ice; and dirty ice under an ocean is out of reach.
+    for (const layering of ['partial', 'layered'] as const) {
+      const k = kinds(icyMoon({ values: { layering } }));
+      expect(k.has('carbonaceous-rock') || k.has('silicate-rock'), layering).toBe(false);
+    }
+    const sea = icyMoon({ values: { layering: 'mixed' }, world: { surface: 'ocean' } });
+    expect(kinds(sea).has('carbonaceous-rock')).toBe(false);
+  });
+
   it('keep each rule’s draws when another rule is removed (S16-17)', () => {
     const input = comet(30, { radiusKm: 1200, temperature: 40 });
     const all = placeDeposits(input, DEPOSIT_RULES, STAGE);

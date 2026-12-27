@@ -22,6 +22,7 @@ import type { BodyId } from '../../model/system/body';
 import {
   type GeneratedSystem,
   type GenParams,
+  type MoonFacts,
   type SmallBodyFacts,
   type SystemSummary,
   type WorkingBody,
@@ -111,10 +112,26 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
     rings: copied(ws.rings),
     swallowed: swallowedOf(ws, converted.name),
     thawed: [...(ws.thawed ?? [])],
-    // Sprint 16c's chains and episodes: none until its steps 3 and 9.
-    chains: [],
+    chains: chainsOf(moons),
+    // Sprint 16c's dated episodes: none until its step 9.
     episodes: [],
   };
+}
+
+/**
+ * Each giant's resonant chain (S16c-6), its moons inside out, broken ones too, from the converted
+ * moons (by planet outward, then outward).
+ */
+export function chainsOf(moons: readonly MoonFacts[]): SystemSummary['chains'] {
+  const chains: SystemSummary['chains'] = [];
+  for (const m of moons) {
+    if (!m.chain) continue;
+    let chain = chains.at(-1);
+    if (chain?.planetId !== m.planetId)
+      chains.push((chain = { planetId: m.planetId, moonIds: [] }));
+    chain.moonIds[m.chain.place] = m.id;
+  }
+  return chains;
 }
 
 /**

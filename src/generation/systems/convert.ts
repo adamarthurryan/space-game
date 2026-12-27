@@ -15,6 +15,8 @@
  * - **Moons** (S14-22, S14-23). A disk moon's orbit has its planet's equator as reference plane,
  *   and goes round with the planet's spin; other moons' orbits are in the map plane. Moons made in
  *   place and large captured ones are locked to their planet, spinning about their orbit's pole.
+ *   An unbroken resonant chain's members take angles that put them in resonance (S16c-6,
+ *   `chainPhases`), from the same draws.
  * - **Small captured moons, asteroids and comets** spin every 4 to 20 hours about a random axis
  *   (S14-23). They have no atmosphere.
  * - **Radii** of moons and small bodies come from their ingredients' densities (S14-21).
@@ -49,6 +51,7 @@ import { beltId } from './evolution/belts';
 import { companionName } from './companion';
 import { lateOrbitScale, todayStar } from './lateStar';
 import { isLockedMoon } from './moons';
+import { chainPhases } from './resonance';
 import { asteroidName, beltName, cometName, moonName, planetName, starName } from './names';
 import {
   AIR_TOP,
@@ -264,6 +267,26 @@ function moonMotion(
   return { orbit, rotation: rotationAbout(axis, orbit.meanMotion, d.w0) };
 }
 
+/**
+ * A planet's moons' draws (in `moons`' order) with an unbroken resonant chain's angles set by
+ * `chainPhases` (S16c-6): each pair's resonant angle 0, each three's Laplace angle 180°. The same
+ * draws, transformed; a broken chain drifts, so its members keep theirs.
+ */
+function withChainPhases(moons: readonly WorkingMoon[], draws: SmallDraws[]): SmallDraws[] {
+  const members = moons
+    .map((m, k) => ({ m, k }))
+    .filter(({ m }) => m.chain && m.chain.brokenAt === undefined)
+    .sort((p, q) => p.m.chain!.place - q.m.chain!.place);
+  if (members.length < 2) return draws;
+  const phased = chainPhases(
+    members.map(({ k }) => draws[k]!),
+    members.map(({ m }) => m.chain!.ratio),
+  );
+  const out = [...draws];
+  members.forEach(({ k }, j) => (out[k] = { ...draws[k]!, ...phased[j]! }));
+  return out;
+}
+
 // ---- The conversion -----------------------------------------------------------------------------
 
 export interface Converted {
@@ -423,8 +446,12 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
   for (const planet of planets) {
     const host = inputs.find((b) => b.id === planet.id)!;
     const own = ws.moons.filter((m) => m.planetId === planet.id).sort((p, q) => p.a - q.a);
+    const draws = withChainPhases(
+      own,
+      own.map((m) => drawSmall(bodyRng(conversion, m.id))),
+    );
     own.forEach((m, k) => {
-      const d = drawSmall(bodyRng(conversion, m.id));
+      const d = draws[k]!;
       const mu = totalMass(m.mass) * GM_EARTH;
       const radius = smallRadiusKm(m.mass);
       const name = moonName(planet.name, k + 1);
@@ -452,6 +479,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         a: (m.a * AU_KM) / host.radius,
         ...(world ? { world } : {}),
         deposits: depositsOf(m.id),
+        ...(m.chain ? { chain: { ...m.chain, ratio: [...m.chain.ratio] } } : {}),
+        ...(m.forcedE !== undefined ? { forcedE: m.forcedE } : {}),
       });
     });
   }

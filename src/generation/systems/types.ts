@@ -413,6 +413,10 @@ export interface WorkingMoon {
   formedAt: number;
   /** Years. */
   formedTime: number;
+  /** A disk moon's place in its giant's resonant chain (S16c-6, `resonance.ts`), as `MoonFacts.chain`. */
+  chain?: { place: number; ratio: [number, number]; brokenAt?: number };
+  /** The forced eccentricity its chain kept up (S16c-12): its orbit's `e` while the chain holds. */
+  forcedE?: number;
 }
 
 /** A belt body, stray or comet in the making (S14-3). */

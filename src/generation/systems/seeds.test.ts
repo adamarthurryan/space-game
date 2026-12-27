@@ -5,7 +5,7 @@ import {
   type RawMaterialId,
 } from '../../foundation/content/materials';
 import { J2000_JD } from '../../foundation/math/time';
-import { AU_KM, DEG, G } from '../../foundation/math/units';
+import { AU_KM, DEG, G, TWO_PI } from '../../foundation/math/units';
 import { angleBetween, cross, scale } from '../../foundation/math/vec3';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import {
@@ -23,6 +23,7 @@ import { lateOrbitScale, todayStar } from './lateStar';
 import { SWELLING_GAIN } from './evolution/evolve';
 import { MOLTEN_SURFACE } from './evolution/processes';
 import { replay } from './evolution/replay';
+import { FORCED_E, MAX_CHAIN } from './resonance';
 import { DRIFT_EVENT } from './evolution/rules';
 import type { PastFacts } from './evolution/deposits/past';
 import { depositInputs } from './evolution/deposits/place';
@@ -567,6 +568,86 @@ describe('a thousand seeds', () => {
     }
   });
 
+  it('resonant chains on about half of gas giants and fewer ice giants, at exact ratios (S16c-6)', () => {
+    /** Giants with two disk moons or more, and of them those with a chain. */
+    const giants: Record<'gas-giant' | 'ice-giant', [number, number]> = {
+      'gas-giant': [0, 0],
+      'ice-giant': [0, 0],
+    };
+    const wrapped = (x: number) => {
+      const w = ((x % TWO_PI) + TWO_PI) % TWO_PI;
+      return Math.min(w, TWO_PI - w);
+    };
+    let unbroken = 0;
+    const within = (x: number, lo: number, hi: number, what: string) => {
+      expect(x, what).toBeGreaterThanOrEqual(lo);
+      expect(x, what).toBeLessThanOrEqual(hi);
+    };
+    for (const { ws, g } of runs) {
+      for (const b of ws.bodies) {
+        if (b.kind !== 'gas-giant' && b.kind !== 'ice-giant') continue;
+        const disk = ws.moons.filter((m) => m.planetId === b.id && m.origin === 'disk');
+        const chain = g.summary.chains.find((c) => c.planetId === b.id);
+        if (disk.length >= 2) {
+          giants[b.kind][0]++;
+          if (chain) giants[b.kind][1]++;
+        }
+        if (!chain) {
+          expect(
+            disk.some((m) => m.chain),
+            `${ws.seed} ${b.id}`,
+          ).toBe(false);
+          continue;
+        }
+        // The inner two to four disk moons, inside out, as the facts give them.
+        const members = chain.moonIds.map((id) => g.summary.moons.find((m) => m.id === id)!);
+        expect(members.length).toBeGreaterThanOrEqual(2);
+        expect(members.length).toBeLessThanOrEqual(MAX_CHAIN);
+        const byA = [...disk].sort((p, q) => p.a - q.a).slice(0, members.length);
+        expect(byA.map((m) => m.id)).toEqual(chain.moonIds);
+        const brokenAt = members[0]!.chain!.brokenAt;
+        const orbits = members.map((m) => g.system.bodies[m.id]!.orbit!);
+        members.forEach((m, k) => {
+          const what = `${ws.seed} ${m.id}`;
+          expect(m.chain!.place, what).toBe(k);
+          expect(m.chain!.brokenAt, what).toBe(brokenAt);
+          within(m.forcedE!, ...FORCED_E, what);
+          if (k === 0) return;
+          const [p, q] = m.chain!.ratio;
+          const ratio = orbits[k - 1]!.meanMotion / orbits[k]!.meanMotion;
+          if (brokenAt === undefined) {
+            // Exact, and the forced e is the orbit's.
+            expect(Math.abs(ratio / (p / q) - 1), what).toBeLessThan(1e-12);
+            expect(orbits[k]!.e, what).toBe(m.forcedE);
+          } else {
+            // Drifted off by 1 to 3% of a: 1.5 to 4.5% of n.
+            expect(ratio / (p / q), what).toBeGreaterThan(1.014);
+            expect(ratio / (p / q), what).toBeLessThan(1.046);
+          }
+        });
+        if (brokenAt !== undefined) continue;
+        unbroken++;
+        // Resonant angles 0 and Laplace angles 180° in the converted orbits.
+        const lambda = orbits.map((o) => o.lan + o.argp + o.meanAnomaly);
+        for (let k = 1; k < orbits.length; k++) {
+          const [p, q] = members[k]!.chain!.ratio;
+          const varpi = orbits[k - 1]!.lan + orbits[k - 1]!.argp;
+          expect(wrapped(p * lambda[k]! - q * lambda[k - 1]! - varpi), ws.seed).toBeLessThan(1e-9);
+        }
+        for (let k = 2; k < orbits.length; k++) {
+          const laplace = lambda[k - 2]! - 3 * lambda[k - 1]! + 2 * lambda[k]!;
+          expect(wrapped(laplace - Math.PI), ws.seed).toBeLessThan(1e-9);
+        }
+      }
+    }
+    const share = (kind: keyof typeof giants) => giants[kind][1] / giants[kind][0];
+    expect(share('gas-giant')).toBeGreaterThan(0.35);
+    expect(share('gas-giant')).toBeLessThan(0.65);
+    expect(share('ice-giant')).toBeGreaterThan(0.1);
+    expect(share('ice-giant')).toBeLessThan(0.3);
+    expect(unbroken).toBeGreaterThan(50);
+  });
+
   it('converted moons and small bodies are all there, with names of their own (S14-21 to S14-24)', () => {
     for (const { ws, g } of runs) {
       const { system, summary } = g;
@@ -789,7 +870,9 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   'water-ice': { any: [0.99, 1] },
   'carbon-dioxide': { any: [0.99, 1] },
   methane: { any: [0.75, 0.88] },
-  ammonia: { any: [0.99, 1], rich: [0.15, 0.32] },
+  // Rich (brine under ice) 0.085 since tides heat only resonant chains (S16c-12): fewer oceans under
+  // ice; 0.15 to 0.32 before. Step 8 of sprint 16c (the look) revisits it.
+  ammonia: { any: [0.99, 1], rich: [0.05, 0.14] },
   // 0.652 before rocky planets' volcanic air counted (S16b-60), 0.885 with it, 0.913 with all icy
   // worlds' (S16b-64).
   nitrogen: { any: [0.82, 0.94] },
@@ -839,11 +922,13 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
   });
 
   it('life as its even odds give it (the checkpoint of sprint 16)', () => {
-    // Measured: surface life ever 27.6%, today 25.0%, life under ice 36.3% of systems.
+    // Measured: surface life ever 27.6%, today 25.0%, life under ice 36.3% of systems; life under
+    // ice 9.3% since tides heat only resonant chains (S16c-12), so fewer moons keep an ocean. The
+    // look (step 8 of sprint 16c) and its step 11 (life's odds, with the user) revisit it.
     expect(stats.having.lifeEver).toBeGreaterThan(0.22);
     expect(stats.having.lifeEver).toBeLessThan(0.33);
-    expect(stats.having.lifeUnderIce).toBeGreaterThan(0.3);
-    expect(stats.having.lifeUnderIce).toBeLessThan(0.43);
+    expect(stats.having.lifeUnderIce).toBeGreaterThan(0.05);
+    expect(stats.having.lifeUnderIce).toBeLessThan(0.15);
   });
 
   it('no surface or body ice on a body warmer today than that ice stays at', () => {

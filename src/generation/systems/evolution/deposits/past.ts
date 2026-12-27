@@ -11,6 +11,7 @@ import {
   HEAT_TIME,
   startingHeat,
   surfaceWater,
+  tidalHeatAt,
   type BodyFixed,
   type BodyStateValues,
 } from '../state';
@@ -108,16 +109,17 @@ export function emptyPast(melt: Melt = 'none'): PastFacts {
 
 /**
  * A stepped body's interior heat at `time`, relative to Earth's today: the `heat` process's law
- * (S15-19, S15-24), which depends only on what doesn't change. `past.test.ts` checks it against
+ * (S15-19, S15-24), with a broken chain's tides dying away (`tidalHeatAt`, S16c-6), which depends
+ * only on what doesn't change. `past.test.ts` checks it against
  * stage 6's last value.
  */
 export function heatAt(
-  f: Pick<BodyFixed, 'ingredients' | 'radius' | 'formedTime' | 'tidalHeat'>,
+  f: Pick<BodyFixed, 'ingredients' | 'radius' | 'formedTime' | 'tidalHeat' | 'chain'>,
   time: number,
 ): number {
   const size = Math.min(f.radius, HEAT_RADIUS_CAP);
   const age = Math.max(0, time - f.formedTime);
-  return startingHeat(f) * Math.exp(-age / (HEAT_TIME * size)) + f.tidalHeat;
+  return startingHeat(f) * Math.exp(-age / (HEAT_TIME * size)) + tidalHeatAt(f, time);
 }
 
 const LIFE_RANK = { none: 0, simple: 1, 'oxygen-making': 2 } as const;

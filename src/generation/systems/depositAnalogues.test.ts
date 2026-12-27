@@ -148,7 +148,7 @@ function smallBody(
   };
 }
 
-/** Enceladus: a disk moon of a Saturn, about 40% ice, heated by the tides. */
+/** Enceladus: a disk moon of a Saturn, about 40% ice, heated by the tides of its forced e (Dione's 2 : 1). */
 const ENCELADUS: Made = {
   mass: 1.08e20 / KG_PER_EARTH_MASS,
   radius: km(252.1),
@@ -157,9 +157,9 @@ const ENCELADUS: Made = {
   iron: 0.2,
   role: 'moon',
   formedTime: 4e6,
-  tidalHeat: tidalHeatOf(SATURN, 252.1, 237_948),
+  tidalHeat: tidalHeatOf(SATURN, 252.1, 237_948, 0.0047),
 };
-/** Titan: a disk moon of a Saturn, about 45% ice. */
+/** Titan: a disk moon of a Saturn, about 45% ice, its own e (no chain). */
 const TITAN: Made = {
   mass: 0.0225,
   radius: km(2574.7),
@@ -168,7 +168,7 @@ const TITAN: Made = {
   iron: 0.2,
   role: 'moon',
   formedTime: 4e6,
-  tidalHeat: tidalHeatOf(SATURN, 2574.7, 1_221_870),
+  tidalHeat: tidalHeatOf(SATURN, 2574.7, 1_221_870, 0.0288),
 };
 /**
  * Titan's air: 1.45 bar of nitrogen and 0.08 of methane, given at the start. Stage 6 gives air only
@@ -303,7 +303,10 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
   });
 
   it('Enceladus: water ice, salts, lean phosphate in its brine; no metal ores', () => {
-    expectShares('enceladus', steppedRuns('enceladus', ENCELADUS), [
+    // Layered (Iess et al. 2014: a rocky core), by hand: a body this small separates in stage 6 only
+    // by its layering draw (S16c-13).
+    const runs = steppedRuns('enceladus', ENCELADUS, { start: { layering: 'layered' } });
+    expectShares('enceladus', runs, [
       ['water ice', has('water-ice'), { exactly: ALL }],
       ['salts', has('salts'), { min: 0.5 }],
       ['phosphate in brine', byRule('brine-phosphate'), { min: 0.5 }],

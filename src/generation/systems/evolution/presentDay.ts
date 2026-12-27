@@ -17,10 +17,16 @@
  *   hydrogen (Hycean, S15-18).
  * - **Surface age, traits, processes going on today** (sprint 16c, planning/sprint-16c.md): until
  *   step 6 makes them, every surface is as old as the body (the star's age less its formation
- *   time), with no traits and nothing going on.
+ *   time), with nothing going on. Its step 3 gives the traits of tides and layering (`traitsOf`),
+ *   which step 6's `traitStep` takes over.
  */
 
-import type { AtmosphereGas, SurfaceType, WorldFacts } from '../../../model/system/body';
+import type {
+  AtmosphereGas,
+  SurfaceType,
+  WorldFacts,
+  WorldTrait,
+} from '../../../model/system/body';
 import { AIR_TOP } from '../physical';
 import {
   COVERING_DEPTH,
@@ -32,7 +38,7 @@ import {
   steamOf,
   surfaceVolcanic,
 } from './processes';
-import { isGiant, type BodyFixed, type BodyStateValues } from './state';
+import { isGiant, tidalHeatAt, type BodyFixed, type BodyStateValues } from './state';
 
 /** Air under this, bar, is none: the top of an atmosphere (S15-32), so an airless body. */
 export const AIRLESS = AIR_TOP;
@@ -45,7 +51,35 @@ export const HYCEAN_WATER = 0.1;
 /** …and the surface under its hydrogen is from this to `HYCEAN_MAX` K. */
 export const HYCEAN_MIN = 273;
 
+/** Tidal heat today at least this, relative to Earth's interior heat, makes a body `tidally-heated`. */
+export const TIDAL_TRAIT = 0.1;
+
 type Gas = Exclude<AtmosphereGas, 'none'>;
+
+const LAYERING_TRAIT = {
+  mixed: 'unlayered',
+  partial: 'partly-layered',
+  layered: 'layered',
+} as const satisfies Record<NonNullable<BodyStateValues['layering']>, WorldTrait>;
+
+/**
+ * The traits of a body's tides and layering (S16c-6, S16c-12, S16c-13), in `WORLD_TRAITS` order:
+ * `resonant` in a chain that holds today; `tidally-heated` with tidal heat today of at least
+ * `TIDAL_TRAIT`; `heated-once` if it had that much until its chain broke, and has no longer; and an
+ * icy body's layering. `age` is the star's. Step 6 of sprint 16c moves this into `traitStep`.
+ */
+export function traitsOf(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldTrait[] {
+  const traits: WorldTrait[] = [];
+  const brokenAt = f.chain?.brokenAt;
+  if (f.chain && brokenAt === undefined) traits.push('resonant');
+  const heated = tidalHeatAt(f, age) >= TIDAL_TRAIT;
+  if (heated) traits.push('tidally-heated');
+  if (!heated && brokenAt !== undefined && tidalHeatAt(f, brokenAt) >= TIDAL_TRAIT) {
+    traits.push('heated-once');
+  }
+  if (s.layering !== undefined) traits.push(LAYERING_TRAIT[s.layering]);
+  return traits;
+}
 
 /** The gas with the largest pressure (none for no air). */
 export function mainGas(air: Readonly<BodyStateValues['air']>): AtmosphereGas {
@@ -108,7 +142,11 @@ export function withSteam(
 export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldFacts {
   const temperature = s.surfaceTemperature;
   // S16c-18, until step 6: never renewed, so as old as the body.
-  const story = { surfaceAge: Math.max(0, age - f.formedTime), traits: [], ongoing: [] };
+  const story = {
+    surfaceAge: Math.max(0, age - f.formedTime),
+    traits: traitsOf(s, f, age),
+    ongoing: [],
+  };
   if (isGiant(f) || s.envelope > 0) {
     const hycean = isHycean(s, f);
     return {

@@ -3,7 +3,8 @@
  * which its orbit and make-up give away:
  *
  * - **From the giant's own disk** (S14-9): a row of round orbits in the planet's equator, spaced by
- *   the planets' rule (`spacing.ts`), icier outward.
+ *   the planets' rule (`spacing.ts`), icier outward; the inner ones may lock into a resonant chain
+ *   at exact period ratios (S16c-6, `resonance.ts`).
  * - **From a giant impact** on a solid planet (S14-10): one heavy moon of the planet's outer layers,
  *   so with little iron, near the map plane.
  * - **By capture**: small ones far out on stretched, tilted or backward orbits, made as asteroids
@@ -32,6 +33,7 @@ import {
   smallMassOf,
   totalMass,
 } from './physical';
+import { drawChain, placeChain } from './resonance';
 import { purposeRng } from './seed';
 import { EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
 import { isLocked } from './tides';
@@ -185,7 +187,13 @@ interface Host {
   reach: PlanetReach;
   /** Years: when the planet is in place. */
   settled: number;
+  /** The star's age, years: a resonant chain breaks before it (S16c-6). */
+  age: number;
 }
+
+/** The farthest a disk moon's apoapsis may lie from its giant, AU (S14-9). */
+export const diskMoonLimit = ({ soi, radius }: PlanetReach): number =>
+  Math.min(INNER_REGION * soi, DISK_MOON_REACH * radius);
 
 /** A moon before it has its ID, and its history's entry. */
 type Made = Omit<WorkingMoon, 'id' | 'planetId'> & { event: string; time: number };
@@ -212,7 +220,7 @@ function diskMoons(host: Host, massShare: number, moonRng: (n: number) => Rng): 
   const { planet, disk, reach } = host;
   const planetMass = totalMass(planet.mass);
   const all = massShare * planetMass;
-  const limit = Math.min(INNER_REGION * reach.soi, DISK_MOON_REACH * reach.radius);
+  const limit = diskMoonLimit(reach);
 
   const placed: (ReturnType<typeof drawDiskMoon> & { a: number })[] = [];
   while (placed.length < MAX_DISK_MOONS) {
@@ -353,7 +361,16 @@ function drawPlanet(rng: Rng) {
   };
 }
 
-function moonsOf(host: Host, planetRng: Rng, moonRng: (n: number) => Rng): Made[] {
+/**
+ * A planet's moons, inner first. `moonRng(n)` is the stream of its n-th moon, and `chainRng` its
+ * resonance stream (S16c-6), read only once its disk moons are made.
+ */
+function moonsOf(
+  host: Host,
+  planetRng: Rng,
+  moonRng: (n: number) => Rng,
+  chainRng: () => Rng,
+): Made[] {
   const { planet, reach } = host;
   const d = drawPlanet(planetRng);
   const small = (count: number, after: number) =>
@@ -363,7 +380,7 @@ function moonsOf(host: Host, planetRng: Rng, moonRng: (n: number) => Rng): Made[
     if (!giantHasRoom(reach)) return [];
     const chanceOfLarge = LARGE_CAPTURE_CHANCE[planet.kind as keyof typeof LARGE_CAPTURE_CHANCE];
     const large = d.large < chanceOfLarge ? largeCaptured(host, moonRng(1)) : null;
-    const inner = large ? [large] : diskMoons(host, d.diskMass, moonRng);
+    const inner = large ? [large] : withChain(host, diskMoons(host, d.diskMass, moonRng), chainRng);
     return [...inner, ...(captureHasRoom(reach) ? small(d.captured, inner.length) : [])];
   }
   const impactRoom = impactLimit(reach) >= IMPACT_MOON_RADII[0] * reach.radius;
@@ -372,6 +389,22 @@ function moonsOf(host: Host, planetRng: Rng, moonRng: (n: number) => Rng): Made[
     return small(d.solidCaptured, 0);
   }
   return [];
+}
+
+/**
+ * A giant's disk moons with its resonant chain placed (S16c-6, `resonance.ts`), from its own stream,
+ * drawn after the moons' own draws. Without a chain they come back exactly as they were. A moon the
+ * chain pushed past the limit is dropped, so the captured moons after it take the next IDs and their
+ * streams (S14-4).
+ */
+function withChain(host: Host, made: Made[], chainRng: () => Rng): Made[] {
+  if (made.length < 2) return made;
+  const { planet, reach, age } = host;
+  return placeChain(
+    made,
+    { kind: planet.kind, mass: totalMass(planet.mass), limit: diskMoonLimit(reach), age },
+    drawChain(chainRng()),
+  );
 }
 
 /**
@@ -398,9 +431,13 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
       disk,
       reach: reachOf(planet, star.mass, conditionsOf(planet, star)),
       settled: settledTime(ws, planet),
+      age: star.age,
     };
-    const made = moonsOf(host, purposeRng(rng, planet.id, 'moons'), (n) =>
-      purposeRng(rng, moonId(planet.id, n), 'moon'),
+    const made = moonsOf(
+      host,
+      purposeRng(rng, planet.id, 'moons'),
+      (n) => purposeRng(rng, moonId(planet.id, n), 'moon'),
+      () => purposeRng(rng, planet.id, 'resonance'),
     );
     made.forEach(({ event, time, ...moon }, k) => {
       const id = moonId(planet.id, k + 1);

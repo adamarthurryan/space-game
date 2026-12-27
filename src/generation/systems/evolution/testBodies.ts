@@ -44,6 +44,8 @@ export interface Made {
   envelope?: number;
   role?: 'planet' | 'moon';
   tidalHeat?: number;
+  /** A moon in a resonant chain (S16c-6), as `BodyFixed.chain`. */
+  chain?: BodyFixed['chain'];
   impacts?: Impact[];
   /** Years after collapse (5 Myr by default). */
   formedTime?: number;
@@ -63,6 +65,7 @@ export function fixedOf({
   envelope = 0,
   role = 'planet',
   tidalHeat = 0,
+  chain,
   impacts = [],
   formedTime = 5e6,
   formedAt = a,
@@ -91,6 +94,7 @@ export function fixedOf({
     formedTime,
     formedAt,
     tidalHeat,
+    ...(chain ? { chain } : {}),
     tilt: 0,
     locked: false,
     impacts,
