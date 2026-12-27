@@ -28,7 +28,7 @@ Twelve systems to look at together before the sprint closes (step 10 of [sprint-
 All twelve were opened, on software rendering, with no errors in the console and nothing broken in the new kinds of system. Faults noted:
 
 - **Focusing a star from close to a small planet can fill the view with it.** A body already on screen keeps the camera's distance (S5b), and from low over a planet that is right at the star's surface. Zoom out to see it whole. The rule is older than this sprint, and applies to the main star too, but a companion in a planet's sky invites it.
-- **With a companion framed, the planets' and small bodies' markers pile up in a white smudge** over the main star and its name.
+- ~~With a companion framed, markers pile up in a white smudge over the main star and its name.~~ Fixed (S16b-69).
 - **Planets cast no shadow on their rings** (known, as before for Saturn).
 
 ## Found while looking

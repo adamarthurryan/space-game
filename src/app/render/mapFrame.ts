@@ -87,7 +87,7 @@ export interface MapFrame {
   sphereShown: Uint8Array;
   /** 1 if the body's marker is drawn (disc < 3 px, on screen, not merged). */
   markerShown: Uint8Array;
-  /** 1 if the body is within 6 px of its parent's centre on screen: no marker, no label. */
+  /** 1 if the body is within 6 px of its parent, or a small body whose orbit is tiny (S16b-69): no marker, no label. */
   merged: Uint8Array;
   /** Labels stage, kept for picking. */
   labels: PlacedLabel[];

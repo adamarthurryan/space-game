@@ -27,6 +27,8 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   gl_PointSize = size;
   #include <logdepthbuf_vertex>
+  // A hidden marker (size 0) goes outside the clip volume: drivers draw it as a pixel otherwise.
+  if (size <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 
