@@ -34,7 +34,7 @@ From the discussion of the study note:
 | Magnetic fields | Recorded and shown as a trait. They don't change air loss (S16c-27) |
 | Life shaping air and climate (E2) | Decided at the look |
 | Processes caught in the act | Short processes that started at a random time inside a step have a real date and duration. One still going at the star's age is **ongoing**, so the chance is its duration over the step's length, as the user proposed. Frequent minor ones are drawn once at the present day with that chance. Rate-based processes are ongoing when they would finish soon (S16c-7) |
-| Ages | Today 1 to 10 Gyr, capped at 90% of the star's life. Lowering the minimum to **0.3 Gyr** is decided at the look and, if agreed, made in the second half (S16c-33) |
+| Ages | Today 1 to 10 Gyr, capped at 90% of the star's life, with a separate roll making about 11% of eligible G and F stars evolved. **Answered by the user after step 8b:** the age is drawn evenly from 0.3 Gyr to the smaller of 11 Gyr and the star's life × (1 + `RGB_END`); a star whose age is past its turnoff is evolved. Built in the second half (S16c-33) |
 | Target for the look | Moons that are icy, airless, oceanless and quiet fall from 68% to **under about 40%** (S16c-8) |
 
 Once agreed, these go in `docs/decisions.md` (step 12):
@@ -44,7 +44,7 @@ Once agreed, these go in `docs/decisions.md` (step 12):
 - **660:** processes going on today: dated episodes, draws by duty cycle, and rate-based processes;
 - **661:** nothing hidden until a later sprint. This amends S15-27 for the facts added here;
 - **662** (second half): extinction resets of complex life;
-- **663** (second half, if agreed): systems from 0.3 Gyr old.
+- **663** (second half): ages drawn evenly from 0.3 Gyr to the smaller of 11 Gyr and the end of the star's red giant branch, with evolved stars following from the age. This amends S13-12 (ages 1 to 10 Gyr, at most 90% of the life) and S16b-10 (the separate evolved roll).
 
 ## The layers it touches
 
@@ -244,7 +244,7 @@ With part 1 built and tuned, [`planning/notes/look-16c.md`](notes/look-16c.md) i
 The look decides:
 - whether part 1 is enough or needs a fix;
 - **E2** (life shaping air and climate): in this sprint's second half, or later;
-- **the youngest age** (S16c-33);
+- **the youngest age** (S16c-33; answered before the look, below);
 - any change to part 2 below.
 
 The look's answers are added to this plan before step 9.
@@ -281,7 +281,7 @@ Planned in less detail; the look may change it.
   - **What doesn't change:** heat alone never ends life, and a boiled sea ends all life as today.
 - **S16c-31, phosphate from living seas (E3).** `biomass-phosphate` (`rules/history.ts`), lean, setting `ocean`: on a world with surface life and no land (ocean, not continental). The hidden number is `BIOMASS_P_BAND` × the star's phosphorus, scaled down for a world without land (`NO_LAND_FACTOR`). Harvesting it is milestone 3's.
 - **S16c-32, the odds again.** With resets in, the report gives life's shares (surface life, oxygen-making, under ice, reset at least once) over a thousand seeds. With the user, decide whether decision 649's 50% rolls change, and close open question 13 or carry it on.
-- **S16c-33, the youngest age** (if agreed at the look). `MIN_AGE` 0.3 Gyr in `cloud.ts`. This moves every seed's age, and so every system.
+- **S16c-33, ages and evolved stars** (the user's decision, after step 8b). The age is drawn evenly from `MIN_AGE` 0.3 Gyr to the smaller of `MAX_AGE` 11 Gyr and the star's life × (1 + `RGB_END`), in `cloud.ts`, still after the type and the mass. A G or F star whose age is past its turnoff is evolved, with τ = age / life − 1 into `lateTrack`; `EVOLVED_CHANCE`, the cap at 90% of the life and `MAX_EVOLVED_AGE` go, and `drawLateLife` keeps only the track (its stream may stay, drawing nothing, or go: say which). The shares of evolved stars should come out near today's (about 9 to 11% of the stars that can evolve); the seeds test's ranges are set again. Young systems need a check: every planet, giant impact and impact moon must form before the age (stage 5's dates, `LATE_DELAY`), and `stepTimes` still has 30 steps from 10 Myr. This moves every seed's age, and so every system; re-record the fixture.
 - **E2** (life shaping the climate), if agreed at the look: simple life adds methane, oxygen-making life removes it, and life speeds weathering. It is planned at the look.
 
 ## Files
@@ -335,7 +335,7 @@ Planned in less detail; the look may change it.
    - add the look's answers to this plan.
 9. **Episodes and branching events:** the episode mechanism, snowballs, overturns, flood basalts, magnetic fields, chaotic tilts (C2 to C5).
 10. **Giant impacts with lasting results** (C1), with `lost` extended to rock.
-11. **Life:** extinction resets, phosphate from living seas, and the odds checked with the user (E1, E3, S16c-32). Also the youngest age and E2, if agreed at the look.
+11. **Life:** extinction resets, phosphate from living seas, and the odds checked with the user (E1, E3, S16c-32). Also ages and evolved stars (S16c-33), and E2 if agreed at the look.
 12. **Tuning and docs:**
     - re-record the fixture;
     - `features.md` (World generation), `architecture.md` (Generation pipeline; Celestial bodies), `interface.md` (inspector, browser);
