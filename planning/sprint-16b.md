@@ -703,3 +703,7 @@ export const GENERATOR_VERSION = 10;
   - *All the checks pass:* met: `npm test` (2 283 tests), lint, build, `format:check`, the whole smoke run (all 16 files, the scroll check included) and `perf` (3.6 ms a row, against 5).
 - **Twelve systems for step 10** are in [look-16b.md](notes/look-16b.md), each opened in the app. Faults noted there: focusing a star from close to a planet can fill the view (an older rule), and markers pile up over the main star when a companion is framed. Neither was changed.
 - **Docs:** as the plan lists, with decision 656 added. `interface.md` was already up to date from steps 7 and 8.
+
+**Step 10 (the look together), so far.** Findings are in [look-16b.md](notes/look-16b.md). Fixed from the user's look at Fadarrir (seed-957):
+- **S16b-66 Ice without air doesn't boil.** Ice going straight to vapour under water's triple-point pressure logs `ice-to-vapour` ("With too little air for liquid water, the ice turned straight to vapour"), not `water-boiled`. Only the entry's name changes: over seed-1 to seed-1000, 47 entries in 25 systems, and nothing else to the last byte. The fixture was rewritten for it.
+- **S16b-67 "None seen".** The inspector's Life row says "None seen" on any world with an ocean under its ice, whether life is there or not, since life there is hidden (S15-27).

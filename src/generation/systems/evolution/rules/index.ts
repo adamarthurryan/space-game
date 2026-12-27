@@ -43,6 +43,7 @@ export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
   'water-thawed': 'The surface ice melted into seas',
   'water-condensed': 'Steam condensed into seas',
   'water-boiled': 'The surface water boiled',
+  'ice-to-vapour': 'With too little air for liquid water, the ice turned straight to vapour',
   'water-lost': 'The last of the water escaped to space',
   'ocean-under-ice': 'An ocean formed under the ice',
   'ocean-under-ice-froze': 'The ocean under the ice froze solid',

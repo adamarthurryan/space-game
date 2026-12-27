@@ -82,6 +82,13 @@ export function iceText({ ice }: WorldFacts): string {
   return parts.length > 0 ? capitalised(parts.join(', ')) : 'None';
 }
 
+/**
+ * The life anyone could see. Life under ice is hidden from the player (S15-27), so a world with an
+ * ocean under its ice says "None seen", with life there or not (S16b-67).
+ */
+const lifeText = (w: WorldFacts) =>
+  w.life === 'none' && w.ocean === 'under-ice' ? 'None seen' : LIFE_NAME[w.life];
+
 /** The inspector's World rows (S15-37): what anyone could see on arrival. */
 export function worldRows(w: WorldFacts): [string, string][] {
   return [
@@ -91,7 +98,7 @@ export function worldRows(w: WorldFacts): [string, string][] {
     ['Ice', iceText(w)],
     ['Ocean', OCEAN_NAME[w.ocean]],
     ['Volcanism', w.volcanic ? 'Active' : 'None'],
-    ['Life', LIFE_NAME[w.life]],
+    ['Life', lifeText(w)],
   ];
 }
 

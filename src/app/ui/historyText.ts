@@ -285,6 +285,7 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'volcanism-ended': ['volcanic'],
   'water-lost': ['water', 'waterState'],
   'water-boiled': ['waterState'],
+  'ice-to-vapour': ['waterState'],
   'water-thawed': ['waterState'],
   'water-froze': ['waterState'],
   'water-condensed': ['waterState'],

@@ -217,6 +217,19 @@ describe('processes alone (S15-12)', () => {
     expect(aluminiumHeat(2, 7.2e5)).toBeCloseTo(1, 12);
   });
 
+  it('turns ice to vapour, not boiling water, without the air for liquid (S16b-66)', () => {
+    const moon: Made = { mass: 3e-4, radius: toEarthRadii(700), a: 0.5, water: 0.5, role: 'moon' };
+    const events = (made: Made, start: Partial<BodyStateValues>) =>
+      evolve(made, SUN, { waterState: 'ice', ...start }).entries.map((e) => e.event);
+    expect(events(moon, { air: {} })).toContain('ice-to-vapour');
+    expect(events(moon, { air: {} })).not.toContain('water-boiled');
+    // Close in, under thick air: past the boiling point, so it does boil.
+    const venus: Made = { mass: 1, radius: 1, a: 0.3, water: 0.001 };
+    const thick = events(venus, { air: { 'carbon-dioxide': 1 } });
+    expect(thick).toContain('water-boiled');
+    expect(thick).not.toContain('ice-to-vapour');
+  });
+
   it('logs only thresholds, and its entries replay to the last state (S15-9, S15-10)', () => {
     const earth = evolve({ mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) });
     expect(earth.entries.at(-1)!.event).toBe('present-day');

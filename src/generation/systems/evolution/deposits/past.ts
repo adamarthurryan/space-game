@@ -232,7 +232,7 @@ export function pastOf(
     const runaway = log.find((e) => e.event === 'runaway-greenhouse');
     const lost = lastOf(log, 'water-lost');
     const froze = lastOf(log, 'water-froze');
-    const boiled = lastOf(log, 'water-boiled');
+    const boiled = lastOf(log, 'water-boiled') ?? lastOf(log, 'ice-to-vapour');
     if (runaway) {
       past.dried = 'boiled';
       add('dried', runaway);

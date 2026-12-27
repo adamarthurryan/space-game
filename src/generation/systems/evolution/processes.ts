@@ -352,9 +352,20 @@ export function waterStateOf(
   return t < boilingPoint(p) ? 'liquid' : 'vapour';
 }
 
-/** What a change of the water's state is called in the log. */
-function stateChange(from: BodyStateValues['waterState'], to: BodyStateValues['waterState']) {
+/**
+ * What a change of the water's state is called in the log. Ice with too little air over it for
+ * liquid water turns straight to vapour (S16b-66).
+ */
+function stateChange(
+  s: Readonly<BodyStateValues>,
+  from: BodyStateValues['waterState'],
+  to: BodyStateValues['waterState'],
+) {
   if (to === 'ice') return 'water-froze';
+  const pressure = pressureOf(s.air) - (s.air.water ?? 0);
+  if (from === 'ice' && to === 'vapour' && s.envelope <= 0 && pressure < TRIPLE_PRESSURE) {
+    return 'ice-to-vapour';
+  }
   if (to === 'vapour') return 'water-boiled';
   return from === 'ice' ? 'water-thawed' : 'water-condensed';
 }
@@ -384,7 +395,7 @@ const water: Process = (s, f, c) => {
   }
   const next = waterStateOf(s, s.surfaceTemperature);
   if (next !== state && w > 0) {
-    crossed.push({ id: stateChange(state, next), changes: { waterState: next } });
+    crossed.push({ id: stateChange(s, state, next), changes: { waterState: next } });
     state = next;
   }
 

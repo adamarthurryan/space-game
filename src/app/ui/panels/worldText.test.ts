@@ -53,6 +53,9 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(worldRows(moon)[1]).toEqual(['Air', 'None']);
     expect(worldRows(moon)[3]).toEqual(['Ice', 'Global, under the soil']);
     expect(worldLine(moon)).toBe('icy · airless · 102 K');
+    // Life under ice is hidden, so an ocean there never says there is none (S16b-67).
+    expect(worldRows(moon)[6]).toEqual(['Life', 'None']);
+    expect(worldRows({ ...moon, ocean: 'under-ice' })[6]).toEqual(['Life', 'None seen']);
     expect(worldLine(earth)).toBe(
       'continental · nitrogen and oxygen 1.01 bar · 288 K · oxygen-making life',
     );
