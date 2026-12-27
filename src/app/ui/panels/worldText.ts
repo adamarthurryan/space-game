@@ -84,11 +84,13 @@ export function iceText({ ice }: WorldFacts): string {
 }
 
 /**
- * The life anyone could see. Life under ice is hidden from the player (S15-27), so a world with an
- * ocean under its ice says "None seen", with life there or not (S16b-67).
+ * Life at the surface, or under the ice (S16b-67). `underIce` is null when it can't be told (a save
+ * of another generator), which matters only where there is an ocean under the ice.
  */
-const lifeText = (w: WorldFacts) =>
-  w.life === 'none' && w.ocean === 'under-ice' ? 'None seen' : LIFE_NAME[w.life];
+function lifeText(w: WorldFacts, underIce: boolean | null): string {
+  if (w.life !== 'none' || w.ocean !== 'under-ice') return LIFE_NAME[w.life];
+  return underIce === null ? 'Unknown' : underIce ? 'Under the ice' : LIFE_NAME.none;
+}
 
 /** The least interior heat given as a number, relative to Earth's. */
 const HEAT_SHOWN = 0.01;
@@ -105,7 +107,11 @@ export function heatText({ total, tidal }: InteriorHeat): string {
 }
 
 /** The inspector's World rows (S15-37): what anyone could see on arrival, and the heat if known. */
-export function worldRows(w: WorldFacts, heat: InteriorHeat | null = null): [string, string][] {
+export function worldRows(
+  w: WorldFacts,
+  heat: InteriorHeat | null = null,
+  lifeUnderIce: boolean | null = null,
+): [string, string][] {
   return [
     ['Surface', SURFACE_NAME[w.surface]],
     ['Air', airText(w)],
@@ -114,7 +120,7 @@ export function worldRows(w: WorldFacts, heat: InteriorHeat | null = null): [str
     ['Ocean', OCEAN_NAME[w.ocean]],
     ...(heat ? [['Interior heat', heatText(heat)] as [string, string]] : []),
     ['Volcanism', w.volcanic ? 'Active' : 'None'],
-    ['Life', lifeText(w)],
+    ['Life', lifeText(w, lifeUnderIce)],
   ];
 }
 
