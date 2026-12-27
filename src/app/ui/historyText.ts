@@ -282,7 +282,7 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   craters: (v) => `${((v as number) * 1e6).toPrecision(2)} craters of 1 km or more per million km²`,
   shownCraters: (v) => `${(v as number).toPrecision(2)} craters per km² not buried`,
   bareCraters: (v) => `${(v as number).toPrecision(2)} craters per km² clear of lava`,
-  clearedAt: (v) => `craters since ${timeText(v as number)}`,
+  clearedAt: (v) => `basins since ${timeText(v as number)}`,
   polarIce: (v) => `polar ice ${yesNo(v)}`,
   groundIce: (v) => `ground ice ${yesNo(v)}`,
   layering: (v) => (v === 'mixed' ? 'rock and ice mixed' : `${String(v)} layering`),

@@ -87,6 +87,39 @@ describe('analogues (S16c-37 to S16c-39)', () => {
     }
   });
 
+  it('a Mars worn by water keeps its basins and few small craters, and a deep sea hides them', () => {
+    for (const k of SEEDS.slice(0, 10)) {
+      const { values, fixed, world } = today(struck(MARS, 5e6 + CRUST_DELAY, k), k);
+      expect(values.wetYears).toBeGreaterThan(1e8);
+      expect(world.cratering!.level).toBe('light');
+      expect(world.cratering!.basins).toBeGreaterThan(20);
+      // Hellas is 2 300 km wide; its date is from before the water went.
+      expect(world.cratering!.largestBasin!).toBeGreaterThan(1000);
+      expect(values.clearedAt).toBe(fixed.formedTime);
+      const drowned = { ...values, waterState: 'liquid' as const, water: 5 };
+      expect(crateringOf(drowned, fixed, SUN.age)!.basins).toBe(0);
+    }
+  });
+
+  it('a Callisto keeps the few basins that fell since its ice came to rest, a Europa none', () => {
+    const icy = (mass: number, radius: number, water: number, tidalHeat: number): Made => ({
+      mass,
+      radius,
+      a: 5.2,
+      water,
+      iron: 0.2,
+      role: 'moon',
+      formedTime: 4e6,
+      orbitSpeed: 8.2,
+      tidalHeat,
+    });
+    const callisto = today(struck(icy(0.018, 0.378, 0.45, 0), 4e6, 1), 1).world.cratering!;
+    expect(callisto.basins).toBeGreaterThanOrEqual(1);
+    expect(callisto.basins).toBeLessThan(10);
+    const europa = today(struck(icy(0.008, 0.245, 0.08, 0.19), 4e6, 1), 1).world.cratering!;
+    expect(europa.basins).toBe(0);
+  });
+
   it('heavy bombardment is going on in a system of 0.3 Gyr, and not in one of 4.6', () => {
     const young: StarFacts = { ...SUN, age: 3e8 };
     for (const [star, on] of [

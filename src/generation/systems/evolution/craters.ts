@@ -5,8 +5,10 @@
  * `BodyFixed.bombarded`).
  *
  * **How a surface loses its craters.**
- * - **At once**, everywhere: a molten surface, plates, flowing ice, seas, weather and an Io's lava
- *   (`wholeRenewal` in `processes.ts`), and an impact that melts the body. `clearedAt` is the date.
+ * - **At once**, everywhere, basins and all: a molten surface, plates, flowing ice and an Io's lava
+ *   (`basinRenewal` in `processes.ts`), and an impact that melts the body. `clearedAt` is the date.
+ * - **At once, but for the basins**: seas and weather (`wholeRenewal`), which wear down craters a few
+ *   km wide and not Hellas. A sea deeper than the basins hides them while it lasts (`crateringOf`).
  * - **Little by little**, under lava, on a rocky body with one plate: volcanoes flood it bit by bit
  *   (`LAVA_COVER`), faster on a hot, large one. So the Moon keeps its battered highlands though lava
  *   ran until long after them, a Venus loses its craters in half a billion years, and
@@ -27,9 +29,12 @@ import {
 } from '../impactRate';
 import { EARTH_RADIUS_KM } from '../physical';
 import {
+  basinRenewal,
+  depthOf,
   hasSurface,
   heatFallsUnder,
   interiorHeat,
+  OCEAN_WORLD_DEPTH,
   pressureOf,
   surfaceVolcanic,
   VOLCANIC_HEAT,
@@ -108,7 +113,7 @@ export function bombardment(
 ): ProcessResult | undefined {
   const b = f.bombarded;
   if (!b || isGiant(f)) return undefined;
-  if (!hasSurface(s, f) || wholeRenewal(s, f, c.time)) {
+  if (!hasSurface(s, f) || basinRenewal(s, f, c.time)) {
     return { set: { craters: 0, shownCraters: 0, bareCraters: 0, clearedAt: c.time } };
   }
   let { craters, shownCraters, bareCraters, clearedAt } = s;
@@ -135,7 +140,9 @@ export function bombardment(
     bareCraters = 0;
     clearedAt = from;
   }
-  const shield = airShield(pressureOf(s.air), f.gravity);
+  // Weather leaves no crater but the basins (`wholeRenewal`).
+  const shield = wholeRenewal(s, f, c.time) ? 0 : airShield(pressureOf(s.air), f.gravity);
+  if (shield === 0) craters = 0;
   // Lava, to the step's end or to when the volcanoes stopped inside it (`renewedAt`).
   const lavaEnd = f.icy ? from : surfaceVolcanic(s, f) ? c.time : Math.max(from, s.renewedAt);
   const span = lavaEnd - from;
@@ -229,7 +236,7 @@ export const crateringLevel = (craters: number): CrateringLevel =>
 
 /**
  * The craters on a surface today (S16c-37 to S16c-39): undefined with no surface. The basins are those
- * since it was last cleared, no more than `BASIN_CAP` allows, and the largest of them: a dated one, or
+ * since the ground was last made anew, no more than `BASIN_CAP` allows, and the largest of them: a dated one, or
  * the law's likely largest where the dated ones are gone.
  */
 export function crateringOf(
@@ -240,8 +247,10 @@ export function crateringOf(
   if (!f.bombarded || !hasSurface(s, f)) return undefined;
   const level = crateringLevel(s.craters);
   const area = 4 * Math.PI * (f.radius * EARTH_RADIUS_KM) ** 2;
-  const formed = basinsOn(s, f, age, age);
-  const kept = f.impacts.filter((i) => i.time > s.clearedAt);
+  // Under a sea deeper than they are, they don't show.
+  const drowned = s.waterState === 'liquid' && depthOf(s.water, f) >= OCEAN_WORLD_DEPTH;
+  const formed = drowned ? 0 : basinsOn(s, f, age, age);
+  const kept = drowned ? [] : f.impacts.filter((i) => i.time > s.clearedAt);
   const basins = Math.max(Math.min(formed, Math.floor(BASIN_CAP * area)), kept.length);
   if (basins === 0) return { level, density: s.craters, basins: 0, flooded: 0 };
   const smallest = Math.min(...f.impacts.map((i) => i.craterKm));

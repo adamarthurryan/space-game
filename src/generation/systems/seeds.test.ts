@@ -637,7 +637,9 @@ describe('a thousand seeds', () => {
         expect(c.flooded, what).toBeLessThanOrEqual(c.basins);
         // A surface renewed now is bare; one still there keeps its dated basins, the largest named.
         if (w.surfaceAge === 0 && !w.volcanic) expect(c.density, what).toBe(0);
-        const left = dated.filter((i) => i.time > s.clearedAt);
+        // Under an ocean world's sea none shows (sprint 16c's step 12).
+        if (w.surface === 'ocean') expect(c.basins, what).toBe(0);
+        const left = w.surface === 'ocean' ? [] : dated.filter((i) => i.time > s.clearedAt);
         expect(c.basins, what).toBeGreaterThanOrEqual(left.length);
         if (left.length)
           expect(c.largestBasin, what).toBe(Math.max(...left.map((i) => i.craterKm)));

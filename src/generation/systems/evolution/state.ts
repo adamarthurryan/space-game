@@ -216,7 +216,7 @@ export interface BodyStateValues {
   renewedAt: number;
   /** Craters of 1 km or more per km² on the surface, no more than `CRATER_CAP` (S16c-37). */
   craters: number;
-  /** Years after collapse: when something last made the whole surface anew, craters and all… */
+  /** Years after collapse: when something last made the ground anew, basins and all… */
   clearedAt: number;
   /**
    * …and the craters gathered since that basins are counted by, as `craters` but whatever the air

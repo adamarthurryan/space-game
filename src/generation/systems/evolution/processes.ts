@@ -1113,23 +1113,44 @@ export const renewedNow = (s: Readonly<BodyStateValues>, f: BodyFixed, time: num
 /**
  * Whether what renews the surface (`renewedNow`) does so everywhere at once and leaves no crater
  * (S16c-37): all of it but the lava of a rocky body with one plate, which covers it bit by bit
- * (`LAVA_COVER` in `craters.ts`). An icy body's ice flows long before its rock is hot enough for
- * volcanoes. Where tides alone keep the volcanoes going the heat comes out as lava, everywhere: Io's
- * covers it with about 1 cm a year, and not one crater is known there (Johnson et al. 1979, Nature 280,
- * 746).
+ * (`LAVA_COVER` in `craters.ts`). Its basins may outlast it (`basinRenewal`).
  */
-export function wholeRenewal(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
-  return (
-    s.surfaceTemperature >= MOLTEN_SURFACE ||
-    s.tectonics === 'plate' ||
-    (surfaceVolcanic(s, f) && tidalHeatAt(f, time) >= VOLCANIC_HEAT) ||
-    (f.icy && s.heat >= ICE_RENEW_HEAT) ||
-    (f.icy && s.subsurfaceOcean && tidalHeatAt(f, time) >= OCEAN_HEAT) ||
-    (s.waterState === 'liquid' &&
-      s.water > 0 &&
-      (pressureOf(s.air) >= WEATHERING_AIR || depthOf(s.water, f) >= OCEAN_WORLD_DEPTH))
-  );
-}
+export const wholeRenewal = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean =>
+  basinRenewal(s, f, time) || weathered(s, f);
+
+/**
+ * Seas under air, whose weather wears down everything smaller than a basin (S16c-37), or a sea that
+ * covers it all, whatever the air (S16c-47).
+ */
+const weathered = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
+  s.waterState === 'liquid' &&
+  s.water > 0 &&
+  (pressureOf(s.air) >= WEATHERING_AIR || depthOf(s.water, f) >= OCEAN_WORLD_DEPTH);
+
+/**
+ * Whether the renewal takes the basins too (sprint 16c's step 12): the ground itself is made anew.
+ * - Molten rock, plates, and an Io's lava: where tides alone keep the volcanoes going the heat comes
+ *   out as lava everywhere, covering Io with about 1 cm a year, and not one crater is known there
+ *   (Johnson et al. 1979, Nature 280, 746).
+ * - An icy body's seas, which are its melted surface.
+ * - Flowing ice, by the rock's heat or by tides over an ocean. Ice that has only softened keeps a
+ *   basin as a flat ring (Ganymede's palimpsests; Callisto's Valhalla), but ice moving over the whole
+ *   body doesn't: Europa has no basin, and Ganymede and Callisto have far fewer than fell on them
+ *   (Passey & Shoemaker 1982; Zahnle et al. 2003, Icarus 163, 263). `ICE_RENEW_HEAT` stands between
+ *   the two, so a Callisto keeps the few that fell after its ice came to rest.
+ *
+ * Weather doesn't: it has worn Mars's oldest ground down by a few hundred metres to kilometres
+ * (Robbins & Hynek 2012), against basins 3 to 9 km deep, and Hellas, Argyre and Isidis are older than
+ * its rivers.
+ */
+export const basinRenewal = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean =>
+  s.surfaceTemperature >= MOLTEN_SURFACE ||
+  s.tectonics === 'plate' ||
+  (surfaceVolcanic(s, f) && tidalHeatAt(f, time) >= VOLCANIC_HEAT) ||
+  (f.icy &&
+    ((s.waterState === 'liquid' && s.water > 0) ||
+      s.heat >= ICE_RENEW_HEAT ||
+      (s.subsurfaceOcean && tidalHeatAt(f, time) >= OCEAN_HEAT)));
 
 /** When, between `from` and `to`, `heatAt` (which only falls) passes under `level`. */
 export function heatFallsUnder(
