@@ -14,6 +14,7 @@ import {
   type SystemRow,
 } from '../../generation/systems/stats';
 import type { MigrationKind, StarType } from '../../generation/systems/types';
+import type { WorldTrait } from '../../model/system/body';
 import { runJob } from './jobs';
 import { ROWS_PER_CHUNK } from './jobTable';
 
@@ -80,7 +81,7 @@ export interface SortOrder {
 
 export const giantsIn = (r: SystemRow) => r.gasGiants + r.iceGiants;
 
-/** S14-33, S15-39, S16-29 and S16b-29, and a search. A star type or migration is listed unless it is in `hidden`. */
+/** S14-33, S15-39, S16-29, S16b-29 and sprint 16c, and a search. A star type or migration is listed unless it is in `hidden`. */
 export interface BrowserFilters {
   /** Part of a seed or a star's name, in any case. */
   search: string;
@@ -108,6 +109,10 @@ export interface BrowserFilters {
   evolved: boolean;
   /** A planet with bright rings. */
   brightRings: boolean;
+  /** Sprint 16c: a planet or large moon with this trait, or null for any. */
+  hasTrait: WorldTrait | null;
+  /** A planet or large moon with something going on today (S16c-7). */
+  ongoing: boolean;
 }
 
 export const NO_FILTERS: BrowserFilters = {
@@ -128,6 +133,8 @@ export const NO_FILTERS: BrowserFilters = {
   binary: false,
   evolved: false,
   brightRings: false,
+  hasTrait: null,
+  ongoing: false,
 };
 
 export const filtering = (f: BrowserFilters): boolean =>
@@ -147,7 +154,9 @@ export const filtering = (f: BrowserFilters): boolean =>
   f.lifeEver ||
   f.binary ||
   f.evolved ||
-  f.brightRings;
+  f.brightRings ||
+  f.hasTrait !== null ||
+  f.ongoing;
 
 function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
   return (
@@ -167,6 +176,8 @@ function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
     (!f.binary || r.companion !== null) &&
     (!f.evolved || r.starPhase !== 'main-sequence') &&
     (!f.brightRings || r.brightRings > 0) &&
+    (f.hasTrait === null || (r.traits[f.hasTrait] ?? 0) > 0) &&
+    (!f.ongoing || Object.values(r.ongoing).some((n) => n > 0)) &&
     (search === '' ||
       r.seed.toLowerCase().includes(search) ||
       r.name.toLowerCase().includes(search))

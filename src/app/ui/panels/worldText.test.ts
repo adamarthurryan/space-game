@@ -8,6 +8,8 @@ import {
 import { testWorlds } from '../../../model/system/testSystem';
 import { formatPressure, formatTemperature } from '../format';
 import {
+  characterKind,
+  characterLine,
   heatText,
   ONGOING_NAME,
   SURFACE_NAME,
@@ -148,5 +150,148 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(formatPressure(1.2e-8)).toBe('< 0.001 mbar');
     expect(formatPressure(2345.6)).toBe('2346 bar');
     expect(formatPressure(0)).toBe('0 bar');
+  });
+
+  it('puts a world in one sentence (S16c-22)', () => {
+    const w = testWorlds();
+    const giant: WorldFacts = {
+      ...earth,
+      surface: 'gaseous',
+      atmosphere: { main: 'hydrogen', oxygen: false },
+      ocean: 'none',
+      volcanic: false,
+    };
+    const lines: [WorldFacts, Parameters<typeof characterLine>[1], 'planet' | 'moon', string][] = [
+      [
+        w.callisto,
+        'small',
+        'moon',
+        'A small moon of old, dark ice, never separated into rock and ice',
+      ],
+      [
+        w.callisto,
+        'large',
+        'moon',
+        'A large moon of old, dark ice, never separated into rock and ice',
+      ],
+      [
+        w.europa,
+        'medium',
+        'moon',
+        'A tidally heated moon in a resonant chain, with an ocean under young ice',
+      ],
+      [w.io, 'medium', 'moon', 'A volcanic, tidally heated moon in a resonant chain'],
+      [
+        w.titan,
+        'large',
+        'moon',
+        'A large, hazy moon of young ice under 1.50 bar of nitrogen, methane rising from below now',
+      ],
+      [
+        w.vaporising,
+        'small',
+        'moon',
+        'A small moon of cratered rock, its ice turning to vapour and its water escaping now',
+      ],
+      [
+        earth,
+        'medium',
+        'planet',
+        'A volcanic planet under 1.01 bar of nitrogen and oxygen, with oceans and continents',
+      ],
+      [giant, 'gas-giant', 'planet', 'A gas giant'],
+      [
+        { ...giant, ongoing: ['envelope-escaping'] },
+        'sub-neptune',
+        'planet',
+        'A sub-Neptune, its hydrogen escaping now',
+      ],
+      [
+        { ...giant, surface: 'hycean', ocean: 'under-hydrogen' },
+        'sub-neptune',
+        'planet',
+        'A sub-Neptune with an ocean under hydrogen',
+      ],
+      [
+        {
+          ...earth,
+          surface: 'desert',
+          atmosphere: { pressure: 92.3, main: 'carbon-dioxide', oxygen: false },
+          ocean: 'none',
+          volcanic: false,
+        },
+        'medium',
+        'planet',
+        'A desert planet under 92.3 bar of carbon dioxide',
+      ],
+      [
+        {
+          ...earth,
+          surface: 'molten',
+          atmosphere: { pressure: 0, main: 'none', oxygen: false },
+          traits: ['extreme-seasons'],
+        },
+        'small',
+        'planet',
+        'A small, molten planet, with extreme seasons',
+      ],
+      [
+        {
+          ...w.callisto,
+          surface: 'icy',
+          traits: ['heated-once', 'dark-trailing'],
+          atmosphere: { pressure: 5e-4, main: 'water', oxygen: false },
+        },
+        'medium',
+        'moon',
+        'A once tidally heated moon of young ice, dark on its trailing side, with a trace of steam',
+      ],
+      [
+        { ...w.europa, surface: 'ocean', ocean: 'surface', traits: ['thawed', 'layered'] },
+        'large',
+        'moon',
+        'A large, thawed moon with a global ocean, separated into rock and ice',
+      ],
+      [
+        { ...w.europa, traits: ['dark-leading'] },
+        'medium',
+        'moon',
+        'A moon with an ocean under young ice, dark on its leading side',
+      ],
+    ];
+    // One coating at most; no layering under a giant's or sub-Neptune's air.
+    lines.push(
+      [
+        {
+          ...w.callisto,
+          surface: 'cratered',
+          traits: ['dark-leading', 'dark-trailing', 'layered'],
+        },
+        'medium',
+        'moon',
+        'A moon of cratered rock, dark on its leading side, separated into rock and ice',
+      ],
+      [{ ...giant, traits: ['layered'] }, 'sub-neptune', 'planet', 'A sub-Neptune'],
+    );
+    for (const [world, kind, role, line] of lines)
+      expect(characterLine(world, kind, role)).toBe(line);
+    // An article before a vowel.
+    expect(characterLine(giant, 'ice-giant', 'planet')).toBe('An ice giant');
+  });
+
+  it('sizes a body for the sentence', () => {
+    const w = testWorlds();
+    expect(characterKind(2410, w.callisto, 'moon')).toBe('large');
+    expect(characterKind(1561, w.europa, 'moon')).toBe('medium');
+    expect(characterKind(252, w.europa, 'moon')).toBe('small');
+    expect(characterKind(2440, earth, 'planet')).toBe('small');
+    expect(characterKind(6371, earth, 'planet')).toBe('medium');
+    const giant: WorldFacts = { ...earth, surface: 'gaseous' };
+    expect(characterKind(69_911, giant, 'planet')).toBe('gas-giant');
+    expect(characterKind(24_622, giant, 'planet')).toBe('ice-giant');
+    expect(characterKind(15_000, giant, 'planet')).toBe('sub-neptune');
+    // The generator's own kind wins where it is known.
+    expect(characterKind(24_622, giant, 'planet', 'gas-giant')).toBe('gas-giant');
+    expect(characterKind(6371, { ...earth, surface: 'hycean' }, 'planet')).toBe('sub-neptune');
   });
 });

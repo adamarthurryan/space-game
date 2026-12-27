@@ -72,6 +72,9 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   steppedMoons: 0,
   chains: 0,
   titans: 0,
+  europas: 0,
+  ios: 0,
+  callistos: 0,
   traits: {},
   ongoing: {},
   surfaces: {},
@@ -241,6 +244,7 @@ describe('filters (S14-33)', () => {
       oceans: 1,
       living: 1,
       livedOnce: 1,
+      traits: { resonant: 2, unlayered: 1 },
     }),
     row('two', {
       gasGiants: 1,
@@ -259,6 +263,8 @@ describe('filters (S14-33)', () => {
       hycean: 1,
       starPhase: 'subgiant',
       livedOnce: 1,
+      traits: { unlayered: 3 },
+      ongoing: { 'methane-outgassing': 1 },
       materials: { ...row('').materials, phosphate: 'lean' },
     }),
   ];
@@ -283,6 +289,10 @@ describe('filters (S14-33)', () => {
     ['a companion star (S16b-29)', { binary: true }, 'one'],
     ['a star past the main sequence', { evolved: true }, 'three'],
     ['bright rings', { brightRings: true }, 'two'],
+    ['a body with a trait (sprint 16c)', { hasTrait: 'resonant' as const }, 'one'],
+    ['a body with another trait', { hasTrait: 'unlayered' as const }, 'one three'],
+    ['a trait nobody has', { hasTrait: 'hazy' as const }, ''],
+    ['something going on now', { ongoing: true }, 'three'],
   ])('%s', (_, patch, expected) => {
     const filters = { ...NO_FILTERS, ...patch };
     expect(seeds(visibleRows(rows, filters, { key: 'seed', descending: false }))).toBe(expected);

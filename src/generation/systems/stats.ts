@@ -162,6 +162,12 @@ export interface SystemRow {
   chains: number;
   /** Moons with at least `TITAN_NITROGEN` bar of air, mostly nitrogen (sprint 16c). */
   titans: number;
+  /** Moons with an ocean under the ice and tidally heated today (`isEuropa`). */
+  europas: number;
+  /** Volcanic moons (`isIo`). */
+  ios: number;
+  /** Moons of old, cratered ice never separated into rock and ice (`isCallisto`). */
+  callistos: number;
   /** Planets and stepped moons with each trait (S16c-19); traits nobody has are left out. */
   traits: Partial<Record<WorldTrait, number>>;
   /** Planets and stepped moons with each process going on today (S16c-7); likewise. */
@@ -225,6 +231,17 @@ export const isPlainMoon = (w: WorldFacts) =>
   w.ocean === 'none' &&
   !w.volcanic;
 
+/** Sprint 16c's statistics: a moon with an ocean under the ice, tidally heated today. */
+export const isEuropa = (w: WorldFacts) =>
+  w.ocean === 'under-ice' && w.traits.includes('tidally-heated');
+
+/** A volcanic moon. */
+export const isIo = (w: WorldFacts) => w.volcanic;
+
+/** A moon of old, cratered ice, never separated into rock and ice. */
+export const isCallisto = (w: WorldFacts) =>
+  w.surface === 'cratered-ice' && w.traits.includes('unlayered');
+
 /** How many of `items` there are of each kind, leaving out kinds with none. */
 function tally<K extends string>(items: Iterable<K>): Partial<Record<K, number>> {
   const counts: Partial<Record<K, number>> = {};
@@ -238,7 +255,16 @@ function bodiesOf(
   worlds: readonly WorldFacts[],
 ): Pick<
   SystemRow,
-  'plainMoons' | 'steppedMoons' | 'chains' | 'titans' | 'traits' | 'ongoing' | 'surfaces'
+  | 'plainMoons'
+  | 'steppedMoons'
+  | 'chains'
+  | 'titans'
+  | 'europas'
+  | 'ios'
+  | 'callistos'
+  | 'traits'
+  | 'ongoing'
+  | 'surfaces'
 > {
   const moonWorlds = summary.moons.flatMap((m) => m.world ?? []);
   return {
@@ -248,6 +274,9 @@ function bodiesOf(
     titans: moonWorlds.filter(
       ({ atmosphere: a }) => a.main === 'nitrogen' && (a.pressure ?? 0) >= TITAN_NITROGEN,
     ).length,
+    europas: moonWorlds.filter(isEuropa).length,
+    ios: moonWorlds.filter(isIo).length,
+    callistos: moonWorlds.filter(isCallisto).length,
     traits: tally(worlds.flatMap((w) => w.traits)),
     ongoing: tally(worlds.flatMap((w) => w.ongoing)),
     surfaces: tally(worlds.map((w) => w.surface)),
@@ -613,8 +642,8 @@ const hundredths = (x: number) => x.toFixed(1);
 
 /**
  * The report's Bodies block (sprint 16c): planets' and stepped moons' surfaces, the plain moons'
- * share (S16c-8), chains and Titans per hundred giants, and each trait and process per hundred
- * bodies. `reportText` leaves out the surface, trait and process lines that are 0 over all.
+ * share (S16c-8), chains, Titans, Europas, Ios and Callistos per hundred giants, and each trait
+ * and process per hundred bodies. `reportText` leaves out the surface, trait and process lines that are 0 over all.
  */
 const BODY_DETAILS = {
   plainMoons: [
@@ -634,6 +663,17 @@ const BODY_DETAILS = {
     'Titans per 100 giants',
     hundredths,
     (rows) => perHundred(rows, (r) => r.titans, giantsOf),
+  ],
+  europas: [
+    'Europas per 100 giants',
+    hundredths,
+    (rows) => perHundred(rows, (r) => r.europas, giantsOf),
+  ],
+  ios: ['Ios per 100 giants', hundredths, (rows) => perHundred(rows, (r) => r.ios, giantsOf)],
+  callistos: [
+    'Callistos per 100 giants',
+    hundredths,
+    (rows) => perHundred(rows, (r) => r.callistos, giantsOf),
   ],
   ...(Object.fromEntries(
     SURFACE_TYPES.flatMap((surface): [string, Detail][] => [
@@ -698,7 +738,14 @@ function shareOfCounts(
 }
 
 /** The Bodies block's lines that are shown even when 0. */
-const ALWAYS_SHOWN: ReadonlySet<string> = new Set(['plainMoons', 'chains', 'titans']);
+const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
+  'plainMoons',
+  'chains',
+  'titans',
+  'europas',
+  'ios',
+  'callistos',
+]);
 
 const DETAILS = { ...STAR_DETAILS, ...RING_AND_BELT_DETAILS, ...BODY_DETAILS } as const;
 export type SystemDetailKey = keyof typeof DETAILS;
@@ -979,6 +1026,9 @@ const CSV_FIELDS = [
   'plainMoons',
   'chains',
   'titans',
+  'europas',
+  'ios',
+  'callistos',
 ] as const satisfies readonly (keyof SystemRow)[];
 
 type Cell = string | number;

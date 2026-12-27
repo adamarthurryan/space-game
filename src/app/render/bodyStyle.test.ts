@@ -204,7 +204,7 @@ describe('looks from world (S15-33 to S15-35)', () => {
       ['molten', 'mars', 'lava'],
       ['cratered', 'mars', 'cratered'],
       ['icy', 'mars', 'icy'],
-      ['cratered-ice', 'mars', 'icy'],
+      ['cratered-ice', 'mars', 'old-ice'],
       ['hycean', 'neptune', 'banded'],
       ['gaseous', 'jupiter', 'gas-giant'],
       ['gaseous', 'neptune', 'ice-giant'],
@@ -252,8 +252,17 @@ describe('looks from world (S15-33 to S15-35)', () => {
     expect(Math.max(...old.map((c) => c!))).toBeLessThan(170);
     expect(old[0]!).toBeGreaterThan(old[2]!);
     const oldMoon = bodyStyle({ ...moon, world: world({ surface: 'cratered-ice' }) }).surface;
-    expect(oldMoon.generic).toBe('icy');
+    expect(oldMoon.generic).toBe('old-ice');
     expect(oldMoon.tint).not.toBe(smallBodyTint(bodyDensity(moon), moon.id));
+    // Dark on its leading side: darker still (S16c-17), and so are ice and craters.
+    const lightness = (hex: string) => Math.max(...rgb(hex).map((c) => c!));
+    for (const kind of ['cratered-ice', 'icy', 'cratered'] as const) {
+      const plain = surface(world({ surface: kind, temperature: 60 })).tint;
+      const dark = surface(
+        world({ surface: kind, temperature: 60, traits: ['dark-leading'] }),
+      ).tint;
+      expect(lightness(dark), kind).toBeLessThan(0.85 * lightness(plain));
+    }
   });
 
   it('colours the shell by main gas, hazy in thick air, and none without air', () => {

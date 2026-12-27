@@ -223,3 +223,236 @@ export function worldLine(w: WorldFacts): string {
     w.life === 'none' ? [] : [w.life === 'simple' ? 'simple life' : 'oxygen-making life'];
   return [SURFACE_SHORT[w.surface], air, temperatureText(w), ...life].join(' · ');
 }
+
+/**
+ * What a body is, for the character line (S16c-22): a solid body's size, or, for one with no
+ * surface, what kind of planet it is.
+ */
+export type CharacterKind =
+  'small' | 'medium' | 'large' | 'sub-neptune' | 'ice-giant' | 'gas-giant';
+
+export type CharacterRole = 'planet' | 'moon';
+
+/** km: solid bodies under the first are small, from the second large (Mercury small, Mars not). */
+const SIZE_LIMITS: Readonly<Record<CharacterRole, readonly [number, number]>> = {
+  moon: [800, 2000],
+  planet: [3000, 10_200],
+};
+
+/** km: a body with no surface under the first is a sub-Neptune, from the second a gas giant. */
+const GIANT_LIMITS: readonly [number, number] = [21_000, 38_000];
+
+/**
+ * A body's kind for the character line, from its radius in km. Where the generator's own kind is
+ * known (the browser) a planet with no surface takes it; the inspector, which has only the body,
+ * goes by the radius.
+ */
+export function characterKind(
+  radius: number,
+  w: WorldFacts,
+  role: CharacterRole,
+  known?: 'sub-neptune' | 'ice-giant' | 'gas-giant' | 'rocky' | 'icy',
+): CharacterKind {
+  if (w.surface === 'hycean') return 'sub-neptune';
+  if (w.surface === 'gaseous') {
+    if (known && known !== 'rocky' && known !== 'icy') return known;
+    return radius < GIANT_LIMITS[0]
+      ? 'sub-neptune'
+      : radius < GIANT_LIMITS[1]
+        ? 'ice-giant'
+        : 'gas-giant';
+  }
+  const [small, large] = SIZE_LIMITS[role];
+  return radius < small ? 'small' : radius >= large ? 'large' : 'medium';
+}
+
+/** The size before the noun, or for a body with no surface the noun itself. */
+const KIND_WORDS: Readonly<Record<CharacterKind, { size?: string; noun?: string }>> = {
+  small: { size: 'small' },
+  medium: {},
+  large: { size: 'large' },
+  'sub-neptune': { noun: 'sub-Neptune' },
+  'ice-giant': { noun: 'ice giant' },
+  'gas-giant': { noun: 'gas giant' },
+};
+
+/**
+ * Each surface in the line: a word before the noun, a phrase straight after it ("of old ice"), or a
+ * phrase after the rest, behind a comma ("with an ocean under young ice"). `dark` is the phrase on a
+ * body dark on its leading side.
+ */
+interface SurfaceWords {
+  adjective?: string;
+  of?: string;
+  dark?: string;
+  with?: string;
+}
+
+const SURFACE_WORDS: Readonly<Record<SurfaceType, SurfaceWords>> = {
+  gaseous: {},
+  molten: { adjective: 'molten' },
+  volcanic: { adjective: 'volcanic' },
+  cratered: { of: 'of cratered rock' },
+  desert: { adjective: 'desert' },
+  ocean: { with: 'with a global ocean' },
+  continental: { with: 'with oceans and continents' },
+  icy: { of: 'of young ice', dark: 'of young, dark ice' },
+  'cratered-ice': { of: 'of old ice', dark: 'of old, dark ice' },
+  hycean: { with: 'with an ocean under hydrogen' },
+};
+
+/** An ocean under the ice takes the place of the surface's own words. */
+const UNDER_ICE_WORDS: Readonly<Partial<Record<SurfaceType, string>>> = {
+  icy: 'with an ocean under young ice',
+  'cratered-ice': 'with an ocean under old ice',
+};
+
+/**
+ * What a trait adds: a word before the noun, a phrase straight after the noun ("in a resonant
+ * chain"), or a clause behind a comma. `dark-leading` darkens an icy surface's words instead,
+ * where it can.
+ */
+interface TraitWords {
+  adjective?: string;
+  after?: string;
+  clause?: string;
+}
+
+const TRAIT_WORDS: Readonly<Record<WorldTrait, TraitWords>> = {
+  resonant: { after: 'in a resonant chain' },
+  'tidally-heated': { adjective: 'tidally heated' },
+  'heated-once': { adjective: 'once tidally heated' },
+  layered: { clause: 'separated into rock and ice' },
+  'partly-layered': { clause: 'partly separated into rock and ice' },
+  unlayered: { clause: 'never separated into rock and ice' },
+  'dark-leading': { clause: 'dark on its leading side' },
+  'dark-trailing': { clause: 'dark on its trailing side' },
+  'sulfur-stained': { clause: 'stained by sulfur' },
+  hazy: { adjective: 'hazy' },
+  'extreme-seasons': { clause: 'with extreme seasons' },
+  thawed: { adjective: 'thawed' },
+  'ice-stripped': { clause: 'stripped of most of its ice' },
+  'stripped-mantle': { clause: 'its mantle stripped away' },
+  'two-faced': { adjective: 'two-faced' },
+  'knocked-over': { clause: 'knocked onto its side' },
+  'chaotic-tilt': { clause: 'its tilt wandering' },
+  'snowball-past': { clause: 'once frozen over' },
+  overturned: { clause: 'its surface once overturned' },
+  'magnetic-field': { clause: 'with a magnetic field' },
+  'dead-field': { clause: 'its magnetic field dead' },
+  'life-reset': { clause: 'its life once set back' },
+};
+
+/** Each process going on today, as part of a clause ending "now". */
+const ONGOING_WORDS: Readonly<Record<OngoingProcess, string>> = {
+  'ice-vaporising': 'its ice turning to vapour',
+  'water-escaping': 'its water escaping',
+  'envelope-escaping': 'its hydrogen escaping',
+  'methane-outgassing': 'methane rising from below',
+  snowball: 'frozen over',
+  overturn: 'its surface overturning',
+  'flood-basalt': 'flood lavas erupting',
+  'oxygen-fading': 'its oxygen fading',
+};
+
+/**
+ * S16c-22: the traits by how telling they are, after what is going on now: the haze, a thaw or lost
+ * ice, then heat, coatings, layering and seasons, then the rest.
+ */
+const TRAIT_PRIORITY: readonly WorldTrait[] = [
+  'hazy',
+  'thawed',
+  'ice-stripped',
+  'tidally-heated',
+  'resonant',
+  'heated-once',
+  'dark-leading',
+  'sulfur-stained',
+  'dark-trailing',
+  'unlayered',
+  'partly-layered',
+  'layered',
+  'extreme-seasons',
+  'stripped-mantle',
+  'two-faced',
+  'knocked-over',
+  'chaotic-tilt',
+  'snowball-past',
+  'overturned',
+  'dead-field',
+  'magnetic-field',
+  'life-reset',
+];
+
+const COATINGS: ReadonlySet<WorldTrait> = new Set([
+  'dark-leading',
+  'sulfur-stained',
+  'dark-trailing',
+]);
+const LAYERING: ReadonlySet<WorldTrait> = new Set(['unlayered', 'partly-layered', 'layered']);
+
+/** How many processes and traits the line names at most. */
+const TELLING = 2;
+
+/** Air under this, bar, is only "a trace". */
+const AIR_TRACE = 0.01;
+
+/** "an" before a vowel sound: "an ice giant", but "a once tidally heated moon". */
+const article = (next: string) => (/^(?!once)[aeiou]/i.test(next) ? 'An' : 'A');
+
+/**
+ * S16c-22: the world in one sentence, for the inspector's World section and the browser's detail.
+ * It names the surface, the one or two most telling processes and traits (`TRAIT_PRIORITY`, what
+ * is going on now first) and the air: "A small moon of old, dark ice, never separated into rock and
+ * ice", "A tidally heated moon in a resonant chain, with an ocean under young ice". Built from the
+ * tables above; not stored.
+ */
+export function characterLine(w: WorldFacts, kind: CharacterKind, role: CharacterRole): string {
+  const ongoing = w.ongoing.slice(0, TELLING);
+  const solid = w.surface !== 'gaseous' && w.surface !== 'hycean';
+  // One coating at most, and layering only where there is a surface to show it.
+  const coating = TRAIT_PRIORITY.find((t) => COATINGS.has(t) && w.traits.includes(t));
+  const traits = TRAIT_PRIORITY.filter(
+    (t) =>
+      w.traits.includes(t) && (!COATINGS.has(t) || t === coating) && (solid || !LAYERING.has(t)),
+  ).slice(0, TELLING - ongoing.length);
+  const surface = SURFACE_WORDS[w.surface];
+  const underIce = w.ocean === 'under-ice' ? UNDER_ICE_WORDS[w.surface] : undefined;
+  const darkened = traits.includes('dark-leading') && surface.dark !== undefined && !underIce;
+
+  const adjectives: string[] = [];
+  const after: string[] = [];
+  const clauses: string[] = [];
+  const { size, noun = role } = KIND_WORDS[kind];
+  if (size) adjectives.push(size);
+  if (surface.adjective) adjectives.push(surface.adjective);
+  else if (w.volcanic) adjectives.push('volcanic');
+  for (const t of traits) {
+    if (t === 'dark-leading' && darkened) continue;
+    const words = TRAIT_WORDS[t];
+    if (words.adjective) adjectives.push(words.adjective);
+    if (words.after) after.push(words.after);
+    if (words.clause) clauses.push(words.clause);
+  }
+
+  const of = underIce ? undefined : darkened ? surface.dark : surface.of;
+  const withPhrase = underIce ?? surface.with;
+  const { main, pressure, oxygen } = w.atmosphere;
+  const gas = `${GAS_NAME[main]}${oxygen ? ' and oxygen' : ''}`;
+  // A giant's or an envelope's hydrogen has no surface pressure, and goes without saying.
+  const hasAir = main !== 'none' && pressure !== undefined;
+  const air =
+    hasAir && pressure >= AIR_TRACE ? `under ${formatPressure(pressure)} of ${gas}` : undefined;
+  if (hasAir && pressure < AIR_TRACE) clauses.push(`with a trace of ${gas}`);
+  if (ongoing.length > 0)
+    clauses.unshift(`${ongoing.map((p) => ONGOING_WORDS[p]).join(' and ')} now`);
+
+  const head = [adjectives.join(', '), noun].filter((s) => s !== '').join(' ');
+  const rest = [of, ...after, air].filter((s) => s !== undefined);
+  // "with …" follows the noun alone directly, and anything longer behind a comma.
+  const body = [head, ...rest, ...(rest.length === 0 && withPhrase ? [withPhrase] : [])].join(' ');
+  const tail = [rest.length > 0 ? withPhrase : undefined, ...clauses].filter(
+    (s) => s !== undefined,
+  );
+  return `${article(head)} ${[body, ...tail].join(', ')}`;
+}

@@ -46,7 +46,8 @@ export const MAP_BACKGROUND = '#05060a';
 
 /**
  * The generic maps, in public/textures/generic: sprint 8b's five (S8b-8), and sprint 15's six made
- * by scripts/textures/generic.py for generated surfaces (S15-34).
+ * by scripts/textures/generic.py for generated surfaces (S15-34), with sprint 16c's old ice (dark,
+ * cratered ice, darker than the others; 16d's surfaces replace it).
  */
 export type GenericLook =
   | 'rocky'
@@ -59,7 +60,8 @@ export type GenericLook =
   | 'desert'
   | 'volcanic'
   | 'lava'
-  | 'banded';
+  | 'banded'
+  | 'old-ice';
 
 /** The generic maps drawn in their own colours, under a near-white `mapColor` (S15-34). */
 export const COLOUR_LOOKS: ReadonlySet<GenericLook> = new Set(['ocean', 'continental', 'lava']);
@@ -469,18 +471,24 @@ const SURFACE_TINTS = {
     [130, '#cfd9df'],
     [273, '#bfc8cc'],
   ],
-  // Old, cratered ice (S16c-4 in planning/sprint-16c.md): dark grey-brown, dirtier when warmer
-  // (Callisto). On the fresh-ice map until sprint 16c's step 7 gives it an `old-ice` map.
+  // Old, cratered ice (S16c-4 in planning/sprint-16c.md): grey-brown, dirtier when warmer
+  // (Callisto), on the `old-ice` map, which is itself darker than the others.
   'cratered-ice': [
-    [50, '#8a8178'],
-    [130, '#7a7066'],
-    [273, '#6e6358'],
+    [50, '#a39a90'],
+    [130, '#958a7f'],
+    [273, '#887c70'],
   ],
   // The flat sphere's colour before a map in colour loads: its map's mean.
   ocean: [[0, '#1d4a85']],
   continental: [[0, '#3b6488']],
   molten: [[0, '#5a2a1a']],
 } satisfies Record<string, Stops>;
+
+/**
+ * A world dark on its leading side (S16c-17) takes its tint this much darker: the sphere has one
+ * tint, so the whole of it.
+ */
+const DARK_LEADING_SHADE = 0.75;
 
 /** The near-white that a generic map in colour is multiplied by, varied per body (S15-34). */
 const COLOUR_MAP_WHITE = '#ebe7df';
@@ -526,6 +534,12 @@ function blendStops(stops: Stops, x: number): Rgb {
   return rgb;
 }
 
+/** A colour with its lightness times `factor`. */
+function shaded(hex: string, factor: number): string {
+  const [hue, sat, light] = rgbToHsl(hexToRgb(hex));
+  return rgbToHex(hslToRgb(hue, sat, light * factor));
+}
+
 /** A colour varied a little in hue and lightness by a hash of the body's ID. */
 function varied(rgb: Rgb, id: string): string {
   const h = hashId(id);
@@ -558,14 +572,17 @@ export interface WorldSurface {
  * The generic map and tint of a body with a `world` (S15-33, S15-34), by its surface: a giant's
  * or sub-Neptune's by mass (`GAS_GIANT_EARTH_MASSES`, `SUB_NEPTUNE_MAX_EARTH_MASSES`), Hycean
  * worlds and sub-Neptunes banded, oceans and continents on their own maps in colour, a lava world
- * on the lava map, volcanic plains, deserts, old craters and ice on theirs, tinted by temperature.
- * A moon's ice and craters keep its tint by density (S14-26). Each tint, and a colour map's
+ * on the lava map, volcanic plains, deserts, old craters and ice on theirs, tinted by temperature,
+ * and old ice on the `old-ice` map, grey-brown. A moon's ice and craters keep its tint by density
+ * (S14-26). An icy or cratered world dark on its leading side is darker (`DARK_LEADING_SHADE`). Each tint, and a colour map's
  * near-white, is varied a little by the body's ID.
  */
 export function worldSurface(body: Body, world: WorldFacts): WorldSurface {
   const t = world.temperature;
   const tint = (stops: Stops) => varied(blendStops(stops, t), body.id);
   const moon = body.class !== 'planet';
+  const darkened = (hex: string) =>
+    world.traits.includes('dark-leading') ? shaded(hex, DARK_LEADING_SHADE) : hex;
   const colourMap = (generic: GenericLook, stops: Stops): WorldSurface => ({
     generic,
     tint: tint(stops),
@@ -597,15 +614,17 @@ export function worldSurface(body: Body, world: WorldFacts): WorldSurface {
     case 'icy':
       return {
         generic: 'icy',
-        tint: moon ? smallBodyTint(bodyDensity(body), body.id) : tint(SURFACE_TINTS.icy),
+        tint: darkened(moon ? smallBodyTint(bodyDensity(body), body.id) : tint(SURFACE_TINTS.icy)),
       };
     case 'cratered-ice':
       // Grey-brown for moons too: dark old ice is the point, whatever the density.
-      return { generic: 'icy', tint: tint(SURFACE_TINTS['cratered-ice']) };
+      return { generic: 'old-ice', tint: darkened(tint(SURFACE_TINTS['cratered-ice'])) };
     case 'cratered':
       return {
         generic: 'cratered',
-        tint: moon ? smallBodyTint(bodyDensity(body), body.id) : tint(SURFACE_TINTS.cratered),
+        tint: darkened(
+          moon ? smallBodyTint(bodyDensity(body), body.id) : tint(SURFACE_TINTS.cratered),
+        ),
       };
   }
 }

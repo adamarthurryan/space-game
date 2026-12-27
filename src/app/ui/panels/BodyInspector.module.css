@@ -160,6 +160,11 @@
   margin-bottom: var(--space-2);
 }
 
+/* The World section's character line (S16c-22), above its rows. */
+.character {
+  margin: 0 0 var(--space-2);
+}
+
 .hint {
   color: var(--color-text-dim);
   font-size: var(--font-size-small);

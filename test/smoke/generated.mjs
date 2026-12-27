@@ -13,7 +13,9 @@
 // 6): the same system's companion star framed, zoomed out from and targeted, and seed 24's red
 // giant up close with a transfer planned round it, each run at ×10⁷. Then its step 8: the companion's
 // light, the giant's inspector, seed 46's ringed giant lit and from behind, and the real system's
-// belts. Screenshots generated-1-start.png to generated-11-belts.png.
+// belts. Then sprint 16c's moons (planning/sprint-16c.md, step 7): a resonant chain's moon, its
+// traits and character line, old ice on its own map, and a hazy Titan. Screenshots
+// generated-1-start.png to generated-14-titan.png.
 
 import { resolve } from 'node:path';
 import { freeze, outDir, smoke, url } from './lib.mjs';
@@ -28,6 +30,15 @@ const SEED = '42';
 const GIANT_SEED = '24';
 /** Its gas giant gen-p7 has bright ice rings. */
 const RINGED_SEED = '46';
+/**
+ * Sprint 16c: gen-p8-m1 is an Io in a resonant chain (volcanic, tidally heated), gen-p8-m2 its
+ * neighbour, stained by its sulfur.
+ */
+const CHAIN_SEED = 'seed-33';
+/** Kiliakas: gen-p9-m4 is old, dark, cratered ice, never separated. */
+const OLD_ICE_SEED = 'seed-1';
+/** gen-p9-m1 is a hazy Titan under nitrogen, with methane rising now. */
+const TITAN_SEED = 'seed-673';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -281,6 +292,7 @@ async function run(page, check) {
   await redGiant(page, check);
   await ringedGiant(page, check);
   await realBelts(page, check);
+  await moons(page, check);
 }
 
 /**
@@ -538,6 +550,75 @@ async function realBelts(page, check) {
     !off['main-belt'].drawn && off['main-belt'].label === 'hidden',
     '9. the Belts layer turns them off, names and all',
   );
+}
+
+/** Starts a game in a generated system by its seed, and selects and frames one of its bodies. */
+async function openBody(page, seed, id) {
+  await probe(page, 'generated', seed);
+  await until(
+    () => store(page, (g, s) => g.world.getState().scenario.params.seed === s, seed),
+    15_000,
+  );
+  await sleep(1000);
+  await store(
+    page,
+    (g, id) => {
+      g.view.getState().select({ kind: 'body', id });
+      g.view.getState().focusOn({ kind: 'body', id });
+    },
+    id,
+  );
+  await cameraStill(page);
+  await page.locator('#inspector [role="tab"][data-tab="selection"]').click();
+  await sleep(300);
+  const world = await store(page, (g, id) => g.world.getState().world.system.bodies[id].world, id);
+  return { world, ...(await panel(page)) };
+}
+
+/**
+ * 10. Sprint 16c's moons (S16c-19, S16c-22): a resonant chain's moon shows its traits and its
+ * character line in the inspector; old ice wears its own map; a Titan shows its nitrogen and haze.
+ * Trait rows capitalise only their first word, so they are matched in any case.
+ */
+async function moons(page, check) {
+  const io = await openBody(page, CHAIN_SEED, 'gen-p8-m1');
+  const traits = io.text.match(/Traits(.*?)(Going on now|Orbit)/)?.[1] ?? '';
+  check(
+    io.world?.traits.includes('resonant') && /resonant/i.test(traits),
+    `10. ${CHAIN_SEED}'s ${io.heading} is in a resonant chain (Traits: ${traits})`,
+  );
+  const line = await page
+    .locator('#inspector [data-section-id="body.world"] p')
+    .first()
+    .textContent();
+  check(
+    /^An? .*moon.* in a resonant chain/.test(line ?? ''),
+    `10. its World section opens with its character line ("${line}")`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-12-chain.png') });
+
+  const old = await openBody(page, OLD_ICE_SEED, 'gen-p9-m4');
+  await zoomTo(page, 'gen-p9-m4', 200);
+  await until(async () => (await probe(page, 'bodySphere', 'gen-p9-m4'))?.textured, 10_000);
+  const sphere = await probe(page, 'bodySphere', 'gen-p9-m4');
+  const textures = await probe(page, 'bodyTextures');
+  check(
+    old.world?.surface === 'cratered-ice' &&
+      sphere?.generic === 'old-ice' &&
+      sphere.textured &&
+      textures['textures/generic/old-ice.webp'] === 'loaded',
+    `10. ${OLD_ICE_SEED}'s ${old.heading}, ${old.world?.surface}, wears the ${sphere?.generic} map tinted ${sphere?.color}`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-13-old-ice.png') });
+
+  const titan = await openBody(page, TITAN_SEED, 'gen-p9-m1');
+  const air = titan.text.match(/Air(Nitrogen, [\d.]+ m?bar)/)?.[1];
+  const titanTraits = titan.text.match(/Traits(.*?)(Going on now|Orbit)/)?.[1] ?? '';
+  check(
+    titan.world?.atmosphere.main === 'nitrogen' && !!air && /hazy/i.test(titanTraits),
+    `10. ${TITAN_SEED}'s ${titan.heading} is under ${air} and hazy (Traits: ${titanTraits})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-14-titan.png') });
 }
 
 /** Waits until the camera has stopped moving and zooming. */

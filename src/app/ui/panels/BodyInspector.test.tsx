@@ -125,6 +125,8 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     }
     expect(rows.getByText('Temperature').nextElementSibling?.textContent).toMatch(/^\d+ K/);
     expect(rows.getByText('Air').nextElementSibling?.textContent).toMatch(/ bar$|no surface/);
+    // The character line above the rows (S16c-22).
+    expect(rows.getByText(/^An? [a-z ,-]*(planet|giant|sub-Neptune)\b/)).toBeTruthy();
     // No history without the developer setting.
     expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
   });

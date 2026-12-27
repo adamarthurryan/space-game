@@ -59,3 +59,4 @@ Procedural maps made by `scripts/textures/generic.py` (sprint 15, S15-34) from s
 - generic/volcanic.webp — procedural
 - generic/lava.webp — procedural
 - generic/banded.webp — procedural
+- generic/old-ice.webp — procedural (sprint 16c)

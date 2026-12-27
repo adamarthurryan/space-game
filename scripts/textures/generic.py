@@ -6,6 +6,7 @@ noise is sampled on the unit sphere (3D value noise), so every map is seamless i
 unpinched at the poles. Fixed seeds: the same output on every run.
 
 - greyscale, mean 190 (like convert.py's `generic`), tinted by the body: desert, volcanic, banded;
+  old ice (sprint 16c), darker, mean 160;
 - in colour, drawn under a near-white tint: ocean, continental, lava.
 """
 import os
@@ -80,9 +81,9 @@ def norm01(x):
     return np.clip((x - lo) / (hi - lo), 0, 1)
 
 
-def grey(x, spread):
+def grey(x, spread, mean=190):
     """Greyscale with mean 190 and standard deviation `spread`, as convert.py's `generic`."""
-    g = 190 + (x - x.mean()) * spread / max(x.std(), 1e-6)
+    g = mean + (x - x.mean()) * spread / max(x.std(), 1e-6)
     return Image.fromarray(np.clip(g, 0, 255).astype(np.uint8), 'L')
 
 
@@ -166,3 +167,20 @@ latq = np.arcsin(np.clip(q[..., 2], -1, 1))
 bands = np.sin(latq * 9 + 1.3 * np.sin(latq * 3.7)) + 0.5 * np.sin(latq * 23 + 0.7)
 x = bands + 0.8 * fbm(warp(P, 0.15, 6, 52), 5.0, 4, 53)
 save(grey(x, 18), 'banded')
+
+# Old ice (sprint 16c, S16c-4): dark, dirty ice saturated with craters, as on Callisto, with bright
+# clean ice thrown out of the few young ones, and one old ringed basin. Darker than the others.
+rng = np.random.default_rng(66)
+pits = np.tanh(1.5 * craters(62, 500, 0.01, 0.08)) + 0.8 * np.tanh(2 * craters(63, 1500, 0.003, 0.012))
+x = 0.6 * fbm(P, 2.0, 6, 61) + 0.12 * pits
+for _ in range(24):
+    c = rng.normal(size=3)
+    c /= np.linalg.norm(c)
+    r = 0.003 * (0.015 / 0.003) ** rng.random()
+    d = np.arccos(np.clip(P @ c, -1, 1)) / r
+    x += 0.35 * np.exp(-(d / 1.2) ** 2) + 0.08 * np.exp(-d / 3)
+c = np.array([0.3, -0.8, 0.5])
+d = np.arccos(np.clip(P @ (c / np.linalg.norm(c)), -1, 1))
+x += 0.04 * np.cos(d * 60) * np.exp(-d / 0.25) * (d < 0.5)
+x += 0.08 * fbm(P, 30, 3, 64)
+save(grey(x, 30, 160), 'old-ice')

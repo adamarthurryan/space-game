@@ -215,6 +215,18 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(count()).toBe(`${ROWS.filter((r) => r.livedOnce > 0).length} of 60`);
   });
 
+  it('filters by a body’s trait and by something going on now (sprint 16c)', async () => {
+    const user = await openBrowser();
+    const resonant = ROWS.filter((r) => (r.traits.resonant ?? 0) > 0);
+    expect(resonant.length).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Has a body with' }), 'resonant');
+    expect(count()).toBe(`${resonant.length} of 60`);
+    await user.click(button('Reset'));
+    const going = ROWS.filter((r) => Object.keys(r.ongoing).length > 0);
+    await user.click(screen.getByRole('checkbox', { name: 'Something going on now' }));
+    expect(count()).toBe(`${going.length} of 60`);
+  });
+
   it('filters by a companion, an evolved star and bright rings, and draws them (S16b-29)', async () => {
     const user = await openBrowser();
     const checks = [
@@ -285,6 +297,10 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(within(planets).getAllByText(/ K( at 1 bar)?( · .*)?$/).length).toBeGreaterThanOrEqual(
       row.planets,
     );
+    // Each planet's and large moon's character line (S16c-22).
+    expect(
+      within(planets).getAllByText(/^An? .*\b(planet|giant|sub-Neptune|moon)\b/).length,
+    ).toBeGreaterThanOrEqual(row.planets + row.steppedMoons);
     const expanders = within(pane).getAllByText('History', { selector: 'summary' });
     // The star, each planet and each moon.
     expect(expanders).toHaveLength(1 + row.planets + row.moons);

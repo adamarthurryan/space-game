@@ -26,7 +26,7 @@ import {
 } from '../panels/depositText';
 import { HistoryList } from '../panels/HistoryList';
 import { Rows } from '../panels/Rows';
-import { worldLine } from '../panels/worldText';
+import { characterKind, characterLine, worldLine } from '../panels/worldText';
 import { useFormat } from '../useFormat';
 import styles from './SystemBrowser.module.css';
 import {
@@ -54,8 +54,9 @@ import {
  * One system in full (S14-36 in planning/sprint-14.md): the star, each planet with its moons and
  * where they came from, the belts and the largest small bodies. The rows are small, so the system
  * is generated again here from its seed. **Open on the map** starts a new game in it (S14-37).
- * Each planet and large moon has its present-day surface, air and temperature, and each body a
- * History expander with the generator's log (S15-39, for everyone, decision 632). What the system
+ * Each planet and large moon has its present-day surface, air and temperature and its character
+ * line (S16c-22), and each body a History expander with the generator's log (S15-39, for everyone,
+ * decision 632). What the system
  * holds and lacks heads it, and each planet, moon and large small body lists its deposits, the
  * other small bodies' folded into counts (S16-30). Sprint 16b adds the companion star, what an evolved
  * star did, each planet's rings and each belt's population (S16b-29).
@@ -272,6 +273,13 @@ function Planet({
       </span>
       <span className={styles['facts']}>{planetText(planet)}</span>
       <span className={styles['facts']}>{withUnits(worldLine(planet.world))}</span>
+      <span className={styles['facts']}>
+        {characterLine(
+          planet.world,
+          characterKind(system.bodies[planet.id]!.radius, planet.world, 'planet', planet.kind),
+          'planet',
+        )}
+      </span>
       {rings && <span className={styles['facts']}>{ringsText(rings, planet)}</span>}
       <Deposits name={planet.name} deposits={planet.deposits} />
       <HistoryExpander name={planet.name} entries={history[planet.id]} nameOf={nameOf} />
@@ -290,7 +298,12 @@ function Planet({
                 </span>
                 <span className={styles['facts']}>{makeUpText(m.mass)}</span>
                 {m.world && (
-                  <span className={styles['facts']}>{withUnits(worldLine(m.world))}</span>
+                  <>
+                    <span className={styles['facts']}>{withUnits(worldLine(m.world))}</span>
+                    <span className={styles['facts']}>
+                      {characterLine(m.world, characterKind(m.radius, m.world, 'moon'), 'moon')}
+                    </span>
+                  </>
                 )}
                 <Deposits name={m.name} deposits={m.deposits} />
                 <HistoryExpander name={m.name} entries={history[m.id]} nameOf={nameOf} />

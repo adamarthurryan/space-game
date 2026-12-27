@@ -5,6 +5,7 @@ import {
   type RawMaterialId,
 } from '../../../foundation/content/materials';
 import { MAX_RANGE_COUNT, seedRangeProblem } from '../../../generation/systems/stats';
+import { WORLD_TRAITS, type WorldTrait } from '../../../model/system/body';
 import {
   filtering,
   MIGRATIONS,
@@ -17,6 +18,7 @@ import {
 import { randomSeed } from '../menu/saveText';
 import { showStarsText } from '../panels/starText';
 import { MATERIAL_SHORT } from '../panels/depositText';
+import { TRAIT_NAME } from '../panels/worldText';
 import styles from './SystemBrowser.module.css';
 import { SystemDetail } from './SystemDetail';
 import { DiagramLegend } from './SystemDiagram';
@@ -176,7 +178,10 @@ const MINIMUMS = [
   ['minMoons', 'Moons'],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
 
-/** S15-39: what a system must have today; S16-29: or ever had; S16b-29: its stars and rings. */
+/**
+ * S15-39: what a system must have today; S16-29: or ever had; S16b-29: its stars and rings; sprint
+ * 16c: a body with something going on now.
+ */
 const CHECKS = [
   ['ocean', 'Has a surface ocean'],
   ['hycean', 'Has a Hycean world'],
@@ -185,6 +190,11 @@ const CHECKS = [
   ['binary', 'Binary', 'A second star, far out'],
   ['evolved', 'Evolved star', 'A star past its prime: a subgiant or a red giant'],
   ['brightRings', 'Bright rings', "A planet with bright rings, like Saturn's"],
+  [
+    'ongoing',
+    'Something going on now',
+    'A planet or large moon losing its ice, water or hydrogen, or with methane rising, today',
+  ],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string, string?])[];
 
 const without = <T,>(list: readonly T[], x: T) => list.filter((y) => y !== x);
@@ -221,6 +231,34 @@ function MaterialPicker({
         {options.map((id) => (
           <option key={id} value={id}>
             {MATERIAL_SHORT[id]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Sprint 16c: a trait some planet or large moon must have, or any. */
+function TraitPicker({
+  value,
+  onChange,
+}: {
+  value: WorldTrait | null;
+  onChange: (trait: WorldTrait | null) => void;
+}) {
+  return (
+    <label title="Only systems with a planet or large moon with this trait">
+      Has a body with
+      <select
+        className={styles['picker']}
+        aria-label="Has a body with"
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value === '' ? null : (e.target.value as WorldTrait))}
+      >
+        <option value="">any trait</option>
+        {WORLD_TRAITS.map((t) => (
+          <option key={t} value={t}>
+            {TRAIT_NAME[t]}
           </option>
         ))}
       </select>
@@ -332,6 +370,7 @@ function Filters({ shown, all }: { shown: number; all: number }) {
         options={RAW_MATERIAL_IDS}
         onChange={(lacks) => setFilters({ lacks })}
       />
+      <TraitPicker value={f.hasTrait} onChange={(hasTrait) => setFilters({ hasTrait })} />
       {filtering(f) && (
         <button type="button" className={styles['reset']} onClick={resetFilters}>
           Reset
