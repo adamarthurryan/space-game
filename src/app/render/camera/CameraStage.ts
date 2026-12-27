@@ -29,7 +29,7 @@ import {
   stepController,
   type CameraController,
 } from './controller';
-import { framingDistanceOf, minDistanceOf } from './framing';
+import { framingDistanceOf, maxDistance, minDistanceOf } from './framing';
 
 /**
  * The orbit pole of a body or ship at t (now, or the preview time): a body's mean orbit normal,
@@ -126,6 +126,7 @@ export class CameraStage {
       framingDistanceOf(world, focus, t),
       minDistanceOf(world, focus, t),
       START_PITCH,
+      maxDistance(world.system),
     );
     // A load's camera pose (S10-9): the renderer is made anew for the loaded system.
     const request = useView.getState().cameraRequest;

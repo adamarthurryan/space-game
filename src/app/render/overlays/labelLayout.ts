@@ -49,6 +49,9 @@ export interface LabelRegistry {
   moreWidths: Map<string, number>;
   /** The target reticle (S7-7 in planning/archive/sprint-7.md), registered by the overlay. */
   reticle: HTMLElement | null;
+  /** The belts' name spans and candidates, in `system.belts` order (S16b-26). */
+  beltSpans: (HTMLElement | null)[];
+  beltCandidates: LabelCandidate[];
 }
 
 export function createLabelRegistry(frame: MapFrame): LabelRegistry {
@@ -75,6 +78,8 @@ export function createLabelRegistry(frame: MapFrame): LabelRegistry {
     moreSpans: [],
     moreWidths: new Map(),
     reticle: null,
+    beltSpans: [],
+    beltCandidates: [],
   };
 }
 
@@ -330,7 +335,7 @@ export function placeLabels(
     ships[flashK] = { ...ships[flashK], priority: Math.max(ships[flashK].priority, FORCED) };
   }
 
-  const placed = declutter(cands.concat(ships), {
+  const placed = declutter(cands.concat(ships, reg.beltCandidates), {
     x: 0,
     y: 0,
     w: frame.camera.width,
@@ -341,7 +346,12 @@ export function placeLabels(
   const labels: PlacedLabel[] = [];
   const moreAt: { rect: Rect; text: string }[] = [];
   mergedPart.clear();
+  const belts = new Map<number, Rect>();
   for (const l of placed) {
+    if (l.belt !== undefined) {
+      belts.set(l.belt, l.rect);
+      continue;
+    }
     const i = l.ref.kind === 'body' ? frame.indexOf[l.ref.id] : undefined;
     const layout = i === undefined ? undefined : layouts.get(i);
     if (!layout || i === undefined) {
@@ -372,6 +382,13 @@ export function placeLabels(
     }
   }
   frame.labels = labels;
+  frame.beltLabels = [...belts.values()];
+  reg.beltSpans.forEach((span, k) => {
+    if (!span) return;
+    const rect = belts.get(k);
+    if (rect) span.style.transform = `translate(${rect.x.toFixed(1)}px, ${rect.y.toFixed(1)}px)`;
+    span.style.visibility = rect ? 'visible' : 'hidden';
+  });
 
   reg.placed.fill(0);
   placedShips.clear();

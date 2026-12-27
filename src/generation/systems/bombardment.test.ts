@@ -18,6 +18,7 @@ import {
 import { starFor } from './cloud';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem } from './generate';
+import { settledTime } from './history';
 import { radiusOf, smallRadiusKm, totalMass } from './physical';
 import type { Ingredient, WorkingBody, WorkingMoon, WorkingSystem } from './types';
 
@@ -88,6 +89,31 @@ const handMade = (more: WorkingBody[] = [], over: Partial<WorkingSystem> = {}): 
 const rng = (k: number | string = 'bombardment') => createRng(k);
 const waterShare = (b: WorkingBody) => b.mass.water / totalMass(b.mass);
 const seeds = Array.from({ length: 300 }, (_, k) => k);
+
+describe('when a body is in place', () => {
+  it('is after its last event of stages 1 to 4, but for slow drifts (S16b-61)', () => {
+    const base = handMade();
+    const p = base.bodies[0]!;
+    const log = (
+      event: string,
+      time: number,
+      stage: 'migration' | 'bombardment' = 'migration',
+    ) => ({
+      ...base,
+      history: { ...base.history, [p.id]: [...base.history[p.id]!, { stage, time, event }] },
+    });
+    expect(settledTime(base, p)).toBe(LIFETIME);
+    expect(settledTime(log('absorbed', 2e7), p)).toBe(2e7);
+    expect(settledTime(log('water-delivered', 2e7, 'bombardment'), p)).toBe(LIFETIME);
+    // The star's tides and a companion's Kozai cycles take up to the star's age.
+    for (const drift of ['rounded', 'kozai']) {
+      const drifted = log(drift, sun.age);
+      expect(settledTime(drifted, p)).toBe(LIFETIME);
+      expect(deliverWater(drifted, rng()).bodies).toEqual(deliverWater(base, rng()).bodies);
+      expect(strikePlanets(drifted, rng()).impacts).toEqual(strikePlanets(base, rng()).impacts);
+    }
+  });
+});
 
 describe('water delivery (S14-7)', () => {
   it('swaps rock for water: the mass stays exactly, the radius grows by under a percent', () => {

@@ -4,7 +4,7 @@
  * reads and writes the MapFrame only.
  */
 
-import { getBody, type BodySystem } from '../../model/system/body';
+import { getBody, type Body, type BodySystem } from '../../model/system/body';
 import { sameRef, type MapObjectRef } from '../store/useView';
 import type { MapFrame } from './mapFrame';
 
@@ -14,11 +14,34 @@ export const MARKER_BELOW_DISC_PX = 3;
 export const SPHERE_MIN_DISC_PX = 0.5;
 /** A body this close to its parent's centre on screen, px, merges into it. */
 export const MERGE_PX = 6;
+/**
+ * An asteroid or comet merges into its star while its whole orbit reaches less than this from the
+ * star on screen, px (S16b-69): a system's dozens of them would only pile up in a smudge.
+ */
+export const SMALL_ORBIT_PX = 16;
 /** What the projection needs of the view: the objects that never merge into their parent. */
 export interface ProjectionView {
   focus: MapObjectRef;
   selected: MapObjectRef | null;
   flash?: { ref: MapObjectRef } | null;
+}
+
+const isKept = (view: ProjectionView | undefined, ref: MapObjectRef): boolean =>
+  !!view &&
+  (sameRef(view.focus, ref) ||
+    sameRef(view.selected, ref) ||
+    sameRef(view.flash?.ref ?? null, ref));
+
+/**
+ * Whether a small body's orbit is too small to make out round its star, `depth` km away (S16b-69).
+ * It goes by the orbit's size and not the body's place, so that a belt seen edge-on keeps the bodies
+ * passing its star, and none come and go as they move.
+ */
+function orbitTooSmall(body: Body, parent: Body, depth: number, pxPerRad: number): boolean {
+  if ((body.class !== 'asteroid' && body.class !== 'comet') || parent.class !== 'star')
+    return false;
+  const apoapsis = body.orbit ? body.orbit.a * (1 + body.orbit.e) : Infinity;
+  return (apoapsis / depth) * pxPerRad < SMALL_ORBIT_PX;
 }
 
 /** Points closer to the camera plane than this (km) count as behind it. */
@@ -65,7 +88,8 @@ export function projectFrame(frame: MapFrame, system: BodySystem, view?: Project
 
   // Parents come before children in the order, so a merged parent is already known.
   for (let i = 0; i < order.length; i++) {
-    const parentId = getBody(system, order[i]!).parentId;
+    const body = getBody(system, order[i]!);
+    const parentId = body.parentId;
     const p = parentId === null ? -1 : (frame.indexOf[parentId] ?? -1);
     let merged = 0;
     if (
@@ -78,7 +102,12 @@ export function projectFrame(frame: MapFrame, system: BodySystem, view?: Project
         frame.screenX[i]! - frame.screenX[p]!,
         frame.screenY[i]! - frame.screenY[p]!,
       );
-      merged = d < MERGE_PX ? 1 : 0;
+      merged =
+        d < MERGE_PX ||
+        (orbitTooSmall(body, getBody(system, parentId!), frame.depth[p]!, halfH / tanHalf) &&
+          !isKept(view, { kind: 'body', id: body.id }))
+          ? 1
+          : 0;
     }
     frame.merged[i] = merged;
     frame.markerShown[i] =
@@ -132,11 +161,7 @@ function projectShips(frame: MapFrame, view?: ProjectionView): void {
     fs.depth[k] = scratch.depth;
     const p = fs.parentIndex[k]!;
     const ref: MapObjectRef = { kind: 'ship', id: fs.ids[k]! };
-    const kept =
-      !!view &&
-      (sameRef(view.focus, ref) ||
-        sameRef(view.selected, ref) ||
-        sameRef(view.flash?.ref ?? null, ref));
+    const kept = isKept(view, ref);
     let merged = 0;
     if (!kept && !frame.bodyHidden[p] && scratch.depth < Infinity && frame.depth[p]! < Infinity) {
       const d = Math.hypot(scratch.x - frame.screenX[p]!, scratch.y - frame.screenY[p]!);

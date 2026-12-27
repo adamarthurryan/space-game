@@ -26,6 +26,11 @@ import {
 
 /** A thick atmosphere, bar (Titan's is 1.5). */
 export const THICK_AIR = 0.5;
+/**
+ * Enough nitrogen in a body's air to be worth taking, bar of its own (S16b-60): Titan has 1.4,
+ * Earth 0.78, Venus 3.2, Mars 2 × 10⁻⁴.
+ */
+export const NITROGEN_AIR = 0.1;
 /** A large icy body, km of radius: Triton (1 353), Pluto (1 188) and Eris (1 163), not Charon (606). */
 export const LARGE_ICY_RADIUS = 1000;
 /** Cold enough for nitrogen ice to stay on the surface, K: Triton is 38, Pluto about 44. */
@@ -38,7 +43,6 @@ export const BRINE_MARGIN = 3;
 /** Methane's odds at the Sun's C/O, times the body's C/O (S16-6), capped at `MAX_ODDS`. */
 export const METHANE_ODDS = 0.7;
 export const BRINE_AMMONIA_ODDS = 0.4;
-export const NITROGEN_AIR_ODDS = 0.5;
 export const NITROGEN_ICE_ODDS = 0.6;
 /** No odds moved by an element ratio pass this (S16-6). */
 export const MAX_ODDS = 0.95;
@@ -126,7 +130,7 @@ const ammoniaIce = (input: DepositInput) =>
   input.fixed.icy &&
   input.fixed.formedAt >= input.fixed.iceLines.ammonia &&
   iceStays(input, 'ammonia');
-/** Rocky, volcanic in its past, and keeping an atmosphere with carbon dioxide in it. */
+/** Rocky, volcanic in its past, and keeping an atmosphere: the carbon dioxide its volcanoes made. */
 const volcanicCo2Air = (input: DepositInput) =>
   !input.fixed.icy &&
   input.past.volcanicYears > 0 &&
@@ -260,20 +264,19 @@ export const ICE_RULES: readonly DepositRule[] = [
     rests: ['oceanUnderIce'],
   },
   {
+    // The air is a fact, so always, on icy and rocky bodies alike (S16b-60, S16b-64), wherever
+    // nitrogen's own pressure is worth taking. In volcanoes' air it is about a hundredth of the
+    // carbon dioxide's; Titan's is nearly all nitrogen.
     id: 'nitrogen-air',
     material: 'nitrogen',
     applies: (input) => input.values !== undefined,
-    when: (input) =>
-      input.fixed.icy &&
-      keepsAir(input) &&
-      pressureOf(input) >= THICK_AIR &&
-      gasShare(input, 'nitrogen') > 0,
-    odds: NITROGEN_AIR_ODDS,
+    when: (input) => keepsAir(input) && (input.values!.air.nitrogen ?? 0) >= NITROGEN_AIR,
+    odds: 1,
     grade: 'bulk',
     setting: 'atmosphere',
     band: (input) => shareBand('nitrogen', gasShare(input, 'nitrogen')),
     tonnes: (input) => airTonnes(input.fixed, pressureOf(input), gasShare(input, 'nitrogen')),
-    rests: [],
+    rests: (input) => (input.past.volcanicYears > 0 ? ['volcanicYears'] : []),
   },
   {
     id: 'nitrogen-ice',

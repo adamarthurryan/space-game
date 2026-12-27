@@ -18,7 +18,7 @@ import {
   togetherOf,
   type SystemRow,
 } from './stats';
-import type { MoonFacts, PlanetFacts, SmallBodyFacts, SystemSummary } from './types';
+import type { MoonFacts, PlanetFacts, RingFacts, SmallBodyFacts, SystemSummary } from './types';
 
 const noMass = { iron: 0, rock: 0, water: 0, ices: 0, gas: 0 };
 
@@ -92,6 +92,17 @@ const small = (id: string, cls: SmallBodyFacts['class']): SmallBodyFacts => ({
   deposits: [],
 });
 
+const ring = (planetId: string, kind: RingFacts['kind']): RingFacts => ({
+  planetId,
+  kind,
+  origin: kind === 'bright' ? 'torn-moon' : 'dust',
+  composition: kind === 'bright' ? 'ice' : 'dust',
+  inner: 90_000,
+  outer: 140_000,
+  mass: 1e19,
+  opticalDepth: 1,
+});
+
 /** Not a system the generator could make: every number is different, to catch a mix-up. */
 const summary: SystemSummary = {
   seed: 'hand-1',
@@ -107,6 +118,30 @@ const summary: SystemSummary = {
     metallicity: 1.3,
     earlyHeat: 0.9,
     elements: SOLAR_ELEMENTS,
+    late: {
+      phase: 'red-giant',
+      turnoff: 5.5e9,
+      luminosity: 40,
+      radius: 9,
+      temperature: 4700,
+      mass: 0.75,
+    },
+    companion: {
+      id: 'gen-companion',
+      name: 'Test B',
+      type: 'M',
+      mass: 0.4,
+      luminosity: 0.02,
+      radius: 0.4,
+      temperature: 3500,
+      a: 300,
+      e: 0.25,
+      i: 1,
+      node: 2,
+      periapsis: 3,
+      meanAnomaly: 4,
+      stableLimit: 65,
+    },
   },
   disk: {
     mass: 0.02,
@@ -169,7 +204,23 @@ const summary: SystemSummary = {
     moon(4, 'gen-p3', 'capture'),
     moon(1, 'gen-p4', 'capture'),
   ],
-  belts: [{ group: 'outer-belt', inner: 20, outer: 40 }],
+  belts: [
+    { group: 'inner-belt', inner: 2, outer: 3 },
+    {
+      group: 'outer-belt',
+      inner: 20,
+      outer: 40,
+      population: {
+        kind: 'kuiper',
+        eccentricity: 0.1,
+        inclination: 0.2,
+        mass: 6e22,
+        counts: { over1km: 5e7, over10km: 1e5, over100km: 300 },
+        largestRadius: 700,
+        composition: { stony: 0, carbonaceous: 0, metal: 0.05, icy: 0.95 },
+      },
+    },
+  ],
   smallBodies: [
     small('gen-a1', 'dwarf-planet'),
     {
@@ -186,10 +237,21 @@ const summary: SystemSummary = {
     small('gen-c2', 'comet'),
   ],
   // Surface life ended on the first planet; life under the second disk moon's ice.
+  heat: {},
   hidden: {
     'gen-p1': { lifeUnderIce: false, lifeEnded: 2e9 },
     'gen-p3-m2': { lifeUnderIce: true },
   },
+  rings: [ring('gen-p3', 'bright'), ring('gen-p4', 'faint'), ring('gen-p1', 'faint')],
+  // Outer first, to see them put in order; a moon and an asteroid aren't counted (S16b-50).
+  swallowed: [
+    { id: 'gen-p8', name: 'Test lost II', role: 'planet', a: 0.2, time: 5.9e9 },
+    { id: 'gen-p8-m1', name: 'Test lost II a', role: 'moon', a: 0.2, time: 5.9e9 },
+    { id: 'gen-p7', name: 'Test lost I', role: 'planet', a: 0.1, time: 5.8e9 },
+    { id: 'gen-a9', name: 'Test lost A-1', role: 'small-body', a: 0.3, time: 5.9e9 },
+  ],
+  thawed: ['gen-p5'],
+  kozai: 'gen-p4',
 };
 
 /** No material anywhere. */
@@ -218,8 +280,9 @@ describe('rowOf (S14-39)', () => {
       seed: 'hand-1',
       name: 'Test',
       starType: 'K',
-      starMass: 0.8,
-      luminosity: 0.4,
+      // The giant's today, not its turnoff's (S16b-11).
+      starMass: 0.75,
+      luminosity: 40,
       age: 6e9,
       metallicity: 1.3,
       migration: 'grand-tack',
@@ -265,21 +328,52 @@ describe('rowOf (S14-39)', () => {
         (1 << 0) | (1 << 3),
         (1 << 6) | (1 << 7) | (1 << 12),
       ],
+      // The mass ratio is the one they formed with.
+      companion: { type: 'M', a: 300, e: 0.25, massRatio: 0.5, stableLimit: 65 },
+      starPhase: 'red-giant',
+      starRadius: 9,
+      swallowed: 2,
+      thawed: 1,
+      kozai: true,
+      rings: 3,
+      brightRings: 1,
+      belts: [{ kind: 'kuiper', mass: 6e22, over1km: 5e7, largestRadius: 700 }],
       diagram: {
         planets: [
-          { a: 0.3, radius: 1, kind: 'rocky', surface: 'desert', moons: 0 },
-          { a: 0.7, radius: 1, kind: 'rocky', surface: 'continental', moons: 1 },
-          { a: 1.5, radius: 2.2, kind: 'sub-neptune', surface: 'hycean', moons: 0 },
-          { a: 4, radius: 11, kind: 'gas-giant', surface: 'cratered', moons: 4 },
-          { a: 15, radius: 4, kind: 'ice-giant', surface: 'cratered', moons: 1 },
+          { a: 0.3, radius: 1, kind: 'rocky', surface: 'desert', moons: 0, rings: 'faint' },
+          { a: 0.7, radius: 1, kind: 'rocky', surface: 'continental', moons: 1, rings: null },
+          { a: 1.5, radius: 2.2, kind: 'sub-neptune', surface: 'hycean', moons: 0, rings: null },
+          { a: 4, radius: 11, kind: 'gas-giant', surface: 'cratered', moons: 4, rings: 'bright' },
+          { a: 15, radius: 4, kind: 'ice-giant', surface: 'cratered', moons: 1, rings: 'faint' },
         ],
-        belts: [{ group: 'outer-belt', inner: 20, outer: 40 }],
+        belts: [
+          { group: 'inner-belt', inner: 2, outer: 3, mass: null },
+          { group: 'outer-belt', inner: 20, outer: 40, mass: 6e22 },
+        ],
+        swallowed: [0.1, 0.2],
       },
     });
     expect(smallBodiesIn(row)).toBe(6);
     // Its own copy, and plain data for the worker.
     expect(row.diagram.belts[0]).not.toBe(summary.belts[0]);
     expect(structuredClone(row)).toEqual(row);
+  });
+
+  it('gives a lone main-sequence star no companion, and its own mass (S16b-28)', () => {
+    const star = { ...summary.star };
+    delete star.late;
+    delete star.companion;
+    const plain = rowOf({ ...summary, star, rings: [], swallowed: [], thawed: [] });
+    expect(plain).toMatchObject({
+      starMass: 0.8,
+      luminosity: 0.4,
+      starRadius: 0.75,
+      starPhase: 'main-sequence',
+      companion: null,
+      swallowed: 0,
+      rings: 0,
+      brightRings: 0,
+    });
   });
 
   it('copes with a star without planets', () => {
@@ -372,7 +466,10 @@ describe('statistics over rows', () => {
     gasGiants: 0,
     moons: 0,
     impactMoons: 0,
-    diagram: { planets: [], belts: [] },
+    companion: null,
+    starPhase: 'main-sequence',
+    belts: [],
+    diagram: { planets: [], belts: [], swallowed: [] },
   };
 
   it('gives shares and spreads, over all systems and by star type', () => {
@@ -390,9 +487,9 @@ describe('statistics over rows', () => {
       moon: 0.75,
       impactMoon: 0.75,
       temperate: 1,
-      innerBelt: 0,
+      innerBelt: 0.75,
       outerBelt: 0.75,
-      bothBelts: 0,
+      bothBelts: 0.75,
       noBelt: 0.25,
     });
     expect(s.numbers.comets).toEqual({ min: 1, p5: 1, median: 2, mean: 2.5, p95: 4, max: 4 });
@@ -416,6 +513,55 @@ describe('statistics over rows', () => {
     expect(s.numbers.rich.mean).toBe(3);
     expect(s.numbers.mostOnOneBody.max).toBe(4);
     expect(s.together['phosphate']['sulfide-ore']).toBe(1);
+  });
+
+  it('measures companions, evolved stars, rings and belts, each over its own kind (S16b-28)', () => {
+    const g = { ...rows[0]!, starType: 'G' as const };
+    const s = aggregateRows([
+      ...rows,
+      g,
+      { ...g, starPhase: 'subgiant', swallowed: 0, thawed: 0, kozai: false },
+      { ...g, starPhase: 'main-sequence', companion: null },
+    ]);
+    expect(s.details).toMatchObject({
+      companion: 5 / 7,
+      companionDistance: 300,
+      stableLimit: 65,
+      kozai: 4 / 5,
+      // Of the three G stars.
+      subgiant: 1 / 3,
+      redGiant: 1 / 3,
+      // Six systems have a gas giant with bright rings and an ice giant with faint ones.
+      brightGiants: 1 / 2,
+      faintGiants: 1 / 2,
+      ringedSolid: 1 / 2,
+      kuiperCount: 5e7,
+    });
+    expect(s.details.swallowed).toBe(2);
+    expect(s.details.kuiperMass).toBeCloseTo(0.01, 3);
+    expect(s.byStarType.K.details).toMatchObject({ thaw: 1 });
+    // Absent where there is nothing to measure: no G or F stars, no companions, no such belts.
+    expect(s.byStarType.K.details).not.toHaveProperty('subgiant');
+    expect(s.byStarType.K.details).not.toHaveProperty('redGiant');
+    expect(s.byStarType.M.details).not.toHaveProperty('companionDistance');
+    expect(s.details).not.toHaveProperty('asteroidMass');
+    expect(s.byStarType.M.details).toMatchObject({ companion: 0 });
+
+    const lines = reportText(s).split('\n');
+    const words = (start: string) => lines.find((l) => l.startsWith(start))?.split(/\s{2,}/);
+    expect(words('Stars')).toEqual(['Stars', 'All', 'M', 'K', 'G']);
+    expect(words('a companion star')).toEqual([
+      'a companion star',
+      '71.4%',
+      '0.0%',
+      '100.0%',
+      '66.7%',
+    ]);
+    expect(words('red giants, of G and F')?.slice(1)).toEqual(['33.3%', '-', '-', '33.3%']);
+    expect(words('Rings and belts')).toBeTruthy();
+    expect(words('giants with bright rings')?.[1]).toBe('50.0%');
+    expect(words('Kuiper belt, median M⊕')?.[1]).toBe('1.0e-2');
+    expect(words('asteroid belt, median M⊕')?.[1]).toBe('-');
   });
 
   it('works out what is found together from the bodies’ materials (S16-26)', () => {
@@ -522,23 +668,33 @@ describe('statistics over rows', () => {
   it('makes a CSV line per system, quoting what needs it (S14-38)', () => {
     const [header, first, second, ...rest] = csvText([
       row,
-      { ...row, seed: 'a, "b" 1', diagram: { planets: [], belts: [] } },
+      {
+        ...row,
+        seed: 'a, "b" 1',
+        companion: null,
+        kozai: false,
+        belts: [],
+        diagram: { planets: [], belts: [], swallowed: [] },
+      },
     ]).split('\n');
     expect(rest).toEqual([]);
     expect(header).toBe(
       'seed,name,starType,starMass,luminosity,age,metallicity,migration,planets,gasGiants,' +
         'iceGiants,temperate,moons,diskMoons,capturedMoons,impactMoons,asteroids,dwarfPlanets,' +
         'comets,innermost,outermost,waterLine,oceans,subNeptunes,hycean,living,runaway,' +
-        'livedOnce,lifeUnderIce,rich,innerBelt,outerBelt,' +
+        'livedOnce,lifeUnderIce,rich,starPhase,starRadius,swallowed,thawed,rings,brightRings,' +
+        'kozai,innerBelt,outerBelt,companionType,companionDistance,companionEccentricity,' +
+        'companionMassRatio,stableLimit,asteroidBeltMass,asteroidBeltOver1km,' +
+        'asteroidBeltLargest,kuiperBeltMass,kuiperBeltOver1km,kuiperBeltLargest,' +
         'water-ice,carbon-dioxide,methane,ammonia,nitrogen,carbonaceous-rock,silicate-rock,' +
         'iron-nickel,light-metal-ore,sulfide-ore,rare-earth-ore,uranium-ore,platinum-ore,' +
         'phosphate,salts',
     );
     expect(first).toBe(
-      'hand-1,Test,K,0.8,0.4,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,' +
-        '2,1,3,0,1,' +
+      'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,' +
+        '2,1,3,red-giant,9,2,1,3,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
         'bulk,none,none,lean,none,none,bulk,rich,none,rich,none,none,lean,rich,bulk',
     );
-    expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,bulk,.*,bulk$/);
+    expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,bulk,.*,bulk$/);
   });
 });

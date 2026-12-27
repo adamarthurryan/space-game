@@ -14,7 +14,7 @@ import { createMapFrame, type MapFrame } from '../mapFrame';
 import { bodiesStage, shipsStage } from '../stages';
 import { CameraStage, onScreen } from './CameraStage';
 import { START_PITCH, zoomBy } from './controller';
-import { framingDistance, FOV_DEG, minDistance } from './framing';
+import { FAR, framingDistance, FOV_DEG, minDistance, NEAR } from './framing';
 
 const initialView = useView.getState();
 let stage: CameraStage;
@@ -36,7 +36,7 @@ beforeEach(() => {
   useWorld.setState({ world: createSandboxWorld(), version: 0 });
   const world = useWorld.getState().world;
   frame = createMapFrame(world.system);
-  stage = new CameraStage(new PerspectiveCamera(FOV_DEG, 1000 / 800, 1e-3, 1e12), frame);
+  stage = new CameraStage(new PerspectiveCamera(FOV_DEG, 1000 / 800, NEAR, FAR), frame);
   step(0);
 });
 afterEach(() => stage.dispose());

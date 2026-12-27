@@ -6,6 +6,7 @@
 
 import { AU_KM } from '../../foundation/math/units';
 import { normal, range, type Rng } from '../../foundation/math/rng';
+import { stableReach } from './companion';
 import { STAR_ID, type DiskFacts, type IceLines, type WorkingSystem } from './types';
 
 /** K at 1 AU from a star of the Sun's luminosity (S13-14). */
@@ -68,7 +69,11 @@ export function diskStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
     distanceAtTemperature(luminosity, range(rng, ...INNER_EDGE_T_RANGE)),
     INNER_EDGE_MIN_STAR_RADII * star.radius * SOLAR_RADIUS_AU,
   );
-  const outerEdge = range(rng, ...OUTER_EDGE_RANGE) * Math.sqrt(star.mass);
+  const drawnEdge = range(rng, ...OUTER_EDGE_RANGE) * Math.sqrt(star.mass);
+  // A companion cuts the disk at `STABLE_SHARE` of its stable limit (S16b-7, S16b-33); no draw
+  // changes.
+  const limit = stableReach(star);
+  const outerEdge = Math.min(drawnEdge, limit);
 
   const disk: DiskFacts = {
     mass: share * star.mass,
@@ -85,6 +90,16 @@ export function diskStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
       [STAR_ID]: [
         ...(ws.history[STAR_ID] ?? []),
         { stage: 'disk', time: 0, event: 'disk-formed', data: { mass: disk.mass } },
+        ...(drawnEdge > limit
+          ? [
+              {
+                stage: 'disk' as const,
+                time: 0,
+                event: 'truncated',
+                data: { what: 'disk', limit, removed: drawnEdge },
+              },
+            ]
+          : []),
         { stage: 'disk', time: lifetime, event: 'gas-dispersed' },
       ],
     },

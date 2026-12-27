@@ -17,8 +17,8 @@ export type NameOf = (id: BodyId) => string | undefined;
 
 /** The event ids stages 1 to 5 log, by stage: `historyText.test.ts` checks the generator's source against it. */
 export const STAGE_EVENTS = {
-  cloud: ['collapsed'],
-  disk: ['disk-formed', 'gas-dispersed'],
+  cloud: ['collapsed', 'formed'],
+  disk: ['disk-formed', 'truncated', 'gas-dispersed'],
   cores: ['formed', 'kept-envelope', 'became-gas-giant', 'became-ice-giant'],
   migration: [
     'ejected',
@@ -29,6 +29,10 @@ export const STAGE_EVENTS = {
     'stirred',
     'tacked',
     'rounded',
+    'held',
+    'companion-ejected',
+    'kozai',
+    'kozai-ejected',
   ],
   bombardment: [
     'water-delivered',
@@ -39,6 +43,7 @@ export const STAGE_EVENTS = {
     'implanted',
     'scattered-out',
     'scattered',
+    'truncated',
   ],
 } as const satisfies Record<Exclude<Stage, 'evolution'>, readonly string[]>;
 
@@ -86,6 +91,14 @@ function stageLine(
   switch (`${stage}/${event}`) {
     case 'cloud/collapsed':
       return `The cloud collapsed into a ${str(d, 'type')} star of ${num(d, 'mass').toFixed(3)} M☉`;
+    case 'cloud/formed':
+      return `A companion star formed with it, a ${str(d, 'type')} star of ${num(d, 'mass').toFixed(3)} M☉ at ${au(num(d, 'a'))}`;
+    case 'disk/truncated':
+      return `The companion's pull cut the disk short at ${au(num(d, 'limit'))}, not ${au(num(d, 'removed'))}`;
+    case 'bombardment/truncated':
+      return str(d, 'what') === 'comets'
+        ? `The companion's pull kept comets within ${au(num(d, 'limit'))}`
+        : `The companion's pull cut the outer belt short at ${au(num(d, 'limit'))}`;
     case 'disk/disk-formed':
       return `A disk of gas and dust formed round the star, ${num(d, 'mass').toPrecision(2)} M☉`;
     case 'disk/gas-dispersed':
@@ -114,6 +127,16 @@ function stageLine(
       return `It turned back outward at ${au(num(d, 'turn'))} (the grand tack)`;
     case 'migration/rounded':
       return `The star's tides rounded its orbit from e ${num(d, 'from').toFixed(3)} to ${num(d, 'to').toFixed(3)}`;
+    case 'migration/held':
+      return d?.['aFrom'] !== undefined
+        ? `The companion's pull held it in from ${au(num(d, 'aFrom'))} to ${au(num(d, 'aTo'))}`
+        : `The companion's pull calmed its orbit from e ${num(d, 'eFrom').toFixed(3)} to ${num(d, 'eTo').toFixed(3)}`;
+    case 'migration/companion-ejected':
+      return `The companion threw it out of the system from ${au(num(d, 'a'))}`;
+    case 'migration/kozai':
+      return `The companion stretched its orbit (the Kozai effect) from e ${num(d, 'eFrom').toFixed(3)} to ${num(d, 'eTo').toFixed(3)}, i ${degrees(num(d, 'iFrom'))} to ${degrees(num(d, 'iTo'))}`;
+    case 'migration/kozai-ejected':
+      return `The companion stretched its orbit (the Kozai effect) until it was thrown out of the system`;
     case 'bombardment/water-delivered':
       return `Asteroids and comets brought water, ${earthMasses(num(d, 'mass'))}`;
     case 'bombardment/large-impact':
@@ -140,6 +163,37 @@ function stageLine(
   }
 }
 
+/** L☉ and R☉ to three figures ("0.98", "42.1", "1520"). */
+const three = (x: number) => (x >= 100 ? x.toFixed(0) : x.toPrecision(3));
+
+/** An evolved star's lines with their numbers (S16b-62), or null for any other event. */
+function lateLine(entry: HistoryEntry): string | null {
+  const d = entry.data;
+  if (!d) return null;
+  const has = (key: string) => typeof d[key] === 'number';
+  switch (entry.event) {
+    case 'left-main-sequence':
+    case 'giant-branch':
+      return `${ruleText(entry.event)}, at ${three(num(d, 'luminosity'))} L☉ and ${three(num(d, 'radius'))} R☉`;
+    case 'star-swollen': {
+      const lost = has('massLost') ? `, and lost ${percent(num(d, 'massLost'))} of its mass` : '';
+      return `It has swollen from ${three(num(d, 'radiusFrom'))} to ${three(num(d, 'radiusTo'))} R☉, brightened from ${three(num(d, 'luminosityFrom'))} to ${three(num(d, 'luminosityTo'))} L☉${lost}`;
+    }
+    case 'star-swelling': {
+      const [from, to] = [num(d, 'temperatureFrom'), num(d, 'temperatureTo')];
+      const [was, is] = [formatTemperature(from), formatTemperature(to)];
+      const heat =
+        was === is ? '' : `, ${to > from ? 'and it warmed' : 'yet it cooled'} from ${was} to ${is}`;
+      const orbit = has('aFrom')
+        ? `; as the star lost mass, its orbit widened from ${au(num(d, 'aFrom'))} to ${au(num(d, 'aTo'))}`
+        : '';
+      return `The swelling star's light on it grew from ${three(num(d, 'lightFrom'))} to ${three(num(d, 'lightTo'))} times Earth's${heat}${orbit}`;
+    }
+    default:
+      return null;
+  }
+}
+
 /** An entry's line: stage 6's from its rule (`ruleText`), the others' from their data. */
 export function entryLine(entry: HistoryEntry, nameOf: NameOf): string {
   if (entry.stage === 'evolution') {
@@ -148,7 +202,11 @@ export function entryLine(entry: HistoryEntry, nameOf: NameOf): string {
     if (entry.event === 'large-impact' && Number.isFinite(crater)) {
       return `${ruleText(entry.event)} ${crater.toFixed(0)} km across`;
     }
-    return ruleText(entry.event);
+    // Rings are a torn moon's (the rule's line) or debris (S16b-21).
+    if (entry.event === 'rings-formed' && str(entry.data, 'origin') === 'debris') {
+      return 'Debris thrown up round it settled into rings';
+    }
+    return lateLine(entry) ?? ruleText(entry.event);
   }
   return stageLine(entry.stage, entry.event, entry.data, nameOf) ?? entry.event;
 }
@@ -213,6 +271,8 @@ const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
   craterKm: (v) => `crater ${Number(v).toFixed(0)} km`,
   hotWater: () => 'hot water',
   mass: (v) => `mass ${earthMasses(Number(v))}`,
+  temperature: (v) => formatTemperature(Number(v)),
+  composition: (v) => `of ${v}`,
 };
 
 /**
@@ -225,6 +285,7 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'volcanism-ended': ['volcanic'],
   'water-lost': ['water', 'waterState'],
   'water-boiled': ['waterState'],
+  'ice-to-vapour': ['waterState'],
   'water-thawed': ['waterState'],
   'water-froze': ['waterState'],
   'water-condensed': ['waterState'],
@@ -245,6 +306,11 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'oxidising-by-life': ['oxidising'],
   'oxidising-water': ['oxidising'],
   'envelope-lost': ['envelope'],
+  'rings-formed': ['origin'],
+  'left-main-sequence': ['luminosity', 'radius'],
+  'giant-branch': ['luminosity', 'radius'],
+  'star-swollen': ['luminosityFrom', 'luminosityTo', 'radiusFrom', 'radiusTo', 'massLost'],
+  'star-swelling': ['lightFrom', 'lightTo', 'temperatureFrom', 'temperatureTo', 'aFrom', 'aTo'],
 };
 
 /**

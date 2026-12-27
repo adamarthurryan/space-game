@@ -23,6 +23,8 @@ export interface MapLayers {
    * the target's (S8-22). The key is older than the comets.
    */
   asteroidOrbits: boolean;
+  /** The belts' bands and names (S16b-26 in planning/sprint-16b.md). */
+  belts: boolean;
 }
 
 /** A body class, 'ships', a FleetId, or 'unassigned'. */
@@ -42,6 +44,7 @@ export const DEFAULT_LAYERS: Readonly<MapLayers> = Object.freeze({
   labels: true,
   soiSpheres: false,
   asteroidOrbits: false,
+  belts: true,
 });
 
 export const DEFAULT_FILTERS: Readonly<MapFilters> = Object.freeze({

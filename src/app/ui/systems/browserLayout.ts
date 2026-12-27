@@ -41,6 +41,23 @@ export function diagramX(au: number): number {
   return MARGIN + (100 - 2 * MARGIN) * Math.min(Math.max(share, 0), 1);
 }
 
+/** Earth masses: the belts drawn faintest and strongest (S16b-29). */
+const BELT_MASSES = [1e-7, 1] as const;
+
+/**
+ * How opaque a belt's band is, by the logarithm of its mass in Earth masses: 0.25 to 0.85. A belt
+ * with no population is the faintest.
+ */
+export function beltOpacity(earthMasses: number | null): number {
+  const [least, most] = BELT_MASSES.map(Math.log10) as [number, number];
+  const share =
+    earthMasses === null ? 0 : (Math.log10(Math.max(earthMasses, 1e-99)) - least) / (most - least);
+  return 0.25 + 0.6 * Math.min(Math.max(share, 0), 1);
+}
+
+/** The main star's half disc at the diagram's left edge, px (S16b-29): larger when evolved. */
+export const STAR_RADIUS = { 'main-sequence': 3, subgiant: 5, 'red-giant': 8 } as const;
+
 /** A planet's dot, px, from its radius in Earth radii: 2 for Earth, 6.6 for Jupiter. */
 export const dotRadius = (earthRadii: number) =>
   Math.min(Math.max(2 * Math.sqrt(earthRadii), 1.25), 7);

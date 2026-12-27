@@ -9,7 +9,7 @@ import {
   updateFrameShips,
   type MapFrame,
 } from './mapFrame';
-import { projectFrame, setFrameCamera } from './projection';
+import { MERGE_PX, projectFrame, setFrameCamera } from './projection';
 
 const { system } = createSandboxWorld();
 const FOV = (50 * Math.PI) / 180;
@@ -64,6 +64,34 @@ describe('projectFrame', () => {
     expect(f.markerShown[jupiter]).toBe(1);
     expect(f.merged[io]).toBe(1);
     expect(f.markerShown[io]).toBe(0);
+  });
+
+  it('merges asteroids into the Sun once their orbits are too small to read (S16b-69)', () => {
+    const asteroids = (f: MapFrame) =>
+      f.order.filter((id) => system.bodies[id]!.class === 'asteroid');
+    const shown = (f: MapFrame) =>
+      asteroids(f).filter((id) => f.markerShown[f.indexOf[id]!]).length;
+    // The whole system in view: nearly every asteroid is drawn, as before.
+    const near = frameLookingDown('sun', 9e9);
+    expect(shown(near)).toBeGreaterThan(0.95 * asteroids(near).length);
+    // From ~800 AU they are under 16 px from the Sun; Neptune still has its marker.
+    const far = frameLookingDown('sun', 1.2e11);
+    expect(shown(far)).toBe(0);
+    expect(far.markerShown[far.indexOf['neptune']!]).toBe(1);
+    // A selected one keeps its marker, if it isn't on the Sun's own.
+    const f = frameLookingDown('sun', 1.5e10);
+    const i = f.order.findIndex(
+      (id, k) =>
+        system.bodies[id]!.class === 'asteroid' &&
+        !f.markerShown[k] &&
+        Math.hypot(f.screenX[k]! - W / 2, f.screenY[k]! - H / 2) > MERGE_PX,
+    );
+    expect(i).toBeGreaterThan(0);
+    projectFrame(f, system, {
+      focus: { kind: 'body', id: 'sun' },
+      selected: { kind: 'body', id: f.order[i]! },
+    });
+    expect(f.markerShown[i]).toBe(1);
   });
 
   it("separates Jupiter's moons when Jupiter is framed", () => {

@@ -20,6 +20,8 @@
  * - **Radii** of moons and small bodies come from their ingredients' densities (S14-21).
  * - **The present day** (S15-31, S15-32): each planet and moon above the major-body mass carries
  *   the `world` stage 6 made, and its atmosphere height comes from that world's air.
+ * - **A companion** (S16b-9) is a `'star'` body round the main one, `gen-companion`, "<star> B".
+ * - **Rings** (S16b-20): a planet's come from `ws.rings`; one without has no `rings` key.
  * - **Deposits** (S16-9): every planet, moon and small body carries the list stage 6 placed
  *   (`ws.deposits`), on its `Body` and in its facts; empty where there are none. The star has none.
  *
@@ -37,12 +39,17 @@ import {
   type BodyInput,
   type BodyRotation,
   type AtmosphereGas,
+  type Belt,
   type BodySystem,
+  type Rings,
   type WorldFacts,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
+import { beltId } from './evolution/belts';
+import { companionName } from './companion';
+import { lateOrbitScale, todayStar } from './lateStar';
 import { isLockedMoon } from './moons';
-import { asteroidName, cometName, moonName, planetName, starName } from './names';
+import { asteroidName, beltName, cometName, moonName, planetName, starName } from './names';
 import {
   AIR_TOP,
   ALBEDO,
@@ -276,7 +283,10 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
   if (!star) throw new Error('convertSystem: the star is not made yet');
   const name = starName(stageRng(ws.seed, 'names'));
   const conversion = stageRng(ws.seed, 'conversion');
-  const muStar = star.mass * GM_SUN;
+  // Today's star (S16b-11): a red giant's mass, radius, light and temperature, not its turnoff's.
+  const today = todayStar(star);
+  const scale = lateOrbitScale(star);
+  const muStar = today.mass * GM_SUN;
 
   const starRng = bodyRng(conversion, STAR_ID);
   const starDay = logUniform(starRng, STAR_DAY_DAYS) * SECONDS_PER_DAY;
@@ -292,12 +302,58 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       class: 'star',
       parentId: null,
       mu: muStar,
-      radius: star.radius * SUN_RADIUS_KM,
+      radius: today.radius * SUN_RADIUS_KM,
       atmosphereHeight: 0,
       rotation: rotationAbout(starAxis, TWO_PI / starDay, starW0),
-      star: { type: star.type, luminosity: star.luminosity, temperature: star.temperature },
+      star: {
+        type: star.type,
+        luminosity: today.luminosity,
+        temperature: today.temperature,
+        ...(star.late ? { phase: star.late.phase } : {}),
+      },
     },
   ];
+
+  // A wide companion (S16b-9): a star on rails round the main one, its spin drawn like the main
+  // star's from its own stream, about its orbit's pole.
+  const { companion } = star;
+  if (companion) {
+    const rng = bodyRng(conversion, companion.id);
+    const day = logUniform(rng, STAR_DAY_DAYS) * SECONDS_PER_DAY;
+    const w0 = range(rng, 0, TWO_PI);
+    const tilt = Math.min(Math.PI, STAR_TILT_SCALE * Math.sqrt(-2 * Math.log(1 - next(rng))));
+    const pole = orbitPole(companion.i, companion.node);
+    const axis = tiltedAxis(pole, tilt, range(rng, 0, TWO_PI));
+    const mu = companion.mass * GM_SUN;
+    inputs.push({
+      id: companion.id,
+      name: companionName(name),
+      class: 'star',
+      parentId: STAR_ID,
+      mu,
+      radius: companion.radius * SUN_RADIUS_KM,
+      atmosphereHeight: 0,
+      orbit: orbitOf(
+        companion,
+        { lan: companion.node, argp: companion.periapsis, meanAnomaly: companion.meanAnomaly },
+        muStar + mu,
+      ),
+      rotation: rotationAbout(axis, TWO_PI / day, w0),
+      star: {
+        type: companion.type,
+        luminosity: companion.luminosity,
+        temperature: companion.temperature,
+      },
+    });
+  }
+
+  /** A planet's rings (S16b-20), without what only the facts say. */
+  const ringsOf = (id: string): Rings | undefined => {
+    const made = ws.rings.find((r) => r.planetId === id);
+    if (!made) return undefined;
+    const { inner, outer, kind, composition, mass, opticalDepth } = made;
+    return { inner, outer, kind, composition, mass, opticalDepth };
+  };
 
   // Every planet, moon and small body carries its list, empty if it has none (S16-9).
   const depositsOf = (id: string) => ws.deposits[id] ?? [];
@@ -308,12 +364,15 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     const d = drawConversion(bodyRng(conversion, b.id));
     const mass = totalMass(b.mass);
     // At the present day: a thin envelope's size depends on its flux and age (S15-17).
-    const radius = radiusOf(b.mass, conditionsOf(b, star));
-    const temperature = equilibriumTemperature(star.luminosity, b.a);
+    const radius = radiusOf(b.mass, conditionsOf(b, today));
+    const temperature = equilibriumTemperature(today.luminosity, b.a);
     const mu = mass * GM_EARTH;
-    const orbit = orbitOf(b, d, muStar + mu);
-    const locked = isLocked(b, star);
-    const n = orbitPole(b.i, d.lan);
+    // A node a stage fixed (the Kozai step, S16b-31) stands; the draw is made all the same.
+    const lan = b.lan ?? d.lan;
+    const orbit = orbitOf(b, { ...d, lan }, muStar + mu);
+    // Locked by the tides it had before its orbit widened (S16b-13), as stage 6 stepped it.
+    const locked = isLocked(scale === 1 ? b : { ...b, a: b.a / scale }, star);
+    const n = orbitPole(b.i, lan);
     const rotation = locked
       ? rotationAbout(n, orbit.meanMotion, d.w0)
       : rotationAbout(
@@ -322,6 +381,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
           d.w0,
         );
     const planet = planetName(name, k + 1);
+    const rings = ringsOf(b.id);
     const world = ws.worlds[b.id];
     if (!world) throw new Error(`convertSystem: ${b.id} has no present day (stage 6)`);
     inputs.push({
@@ -337,6 +397,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       // buildBodySystem copies its inputs, and summaryOf the facts.
       world,
       deposits: depositsOf(b.id),
+      ...(rings ? { rings } : {}),
     });
     planets.push({
       id: b.id,
@@ -402,7 +463,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
       const common = {
         id: b.id,
         name: nameOf(name, k + 1),
-        class: smallBodyClass(b.group, radius),
+        // A comet a red giant dried out is an extinct one, an asteroid (S16b-14); it keeps its name.
+        class: b.dried && b.group === 'comet' ? 'asteroid' : smallBodyClass(b.group, radius),
       };
       inputs.push({
         ...common,
@@ -436,5 +498,23 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     cometName,
   );
 
-  return { system: buildBodySystem(epochJd, inputs), name, planets, moons, smallBodies };
+  // Each belt with a population (S16b-16), outward; no list without any.
+  const belts = ws.belts
+    .flatMap(({ group, inner, outer, population }): Belt[] =>
+      population
+        ? [
+            {
+              id: beltId(group),
+              name: beltName(name, group),
+              parentId: STAR_ID,
+              inner: inner * AU_KM,
+              outer: outer * AU_KM,
+              ...population,
+            },
+          ]
+        : [],
+    )
+    .sort((p, q) => p.inner - q.inner);
+  const system = buildBodySystem(epochJd, inputs, belts.length > 0 ? belts : undefined);
+  return { system, name, planets, moons, smallBodies };
 }

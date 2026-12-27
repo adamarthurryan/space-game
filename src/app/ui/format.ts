@@ -182,18 +182,18 @@ export function formatAngle(rad: number): string {
   return `${deg < 0 ? MINUS : ''}${Math.abs(deg).toFixed(2)}°`;
 }
 
-/** Scientific notation with 4 significant figures and a superscript exponent. */
-export function formatScientific(x: number, unit: string): string {
+/** Scientific notation with `digits` after the point (4 figures) and a superscript exponent. */
+export function formatScientific(x: number, unit: string, digits = 3): string {
   if (x === 0) return `0 ${unit}`;
   const exp = Math.floor(Math.log10(Math.abs(x)));
   let mantissa = x / 10 ** exp;
   let e = exp;
-  if (Math.abs(Number(mantissa.toFixed(3))) >= 10) {
+  if (Math.abs(Number(mantissa.toFixed(digits))) >= 10) {
     mantissa /= 10;
     e += 1;
   }
   const sup = [...String(Math.abs(e))].map((c) => SUPERSCRIPT[Number(c)]).join('');
-  return `${mantissa.toFixed(3)} × 10${e < 0 ? '⁻' : ''}${sup} ${unit}`;
+  return `${mantissa.toFixed(digits)} × 10${e < 0 ? '⁻' : ''}${sup} ${unit}`;
 }
 
 /** `5.972 × 10²⁴ kg`. */
@@ -201,9 +201,14 @@ export function formatMass(kg: number): string {
   return formatScientific(kg, 'kg');
 }
 
-/** A mean density, from kg/m³ (S14-27 in planning/sprint-14.md): `5.51 g/cm³`, always two decimals. */
+/**
+ * A mean density, from kg/m³ (S14-27 in planning/sprint-14.md): `5.51 g/cm³`. Two decimals,
+ * and two significant figures under 0.01, so that a red giant's isn't `0.00` (`0.000067 g/cm³`).
+ */
 export function formatDensity(kgPerM3: number): string {
-  return `${fixed(kgPerM3 / 1000, 2)} g/cm³`;
+  const x = kgPerM3 / 1000;
+  const small = x > 0 && shown(x, 2) < 0.01;
+  return `${fixed(x, small ? 1 - Math.floor(Math.log10(x)) : 2)} g/cm³`;
 }
 
 /**

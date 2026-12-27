@@ -165,6 +165,55 @@ describe('historyText (S15-37)', () => {
     );
   });
 
+  it('tells of the star’s swelling with its numbers (S16b-62)', () => {
+    const line = (event: string, data: Record<string, number>) => {
+      const entry: HistoryEntry = { stage: 'evolution', time: 1e10, event, data };
+      expect(changesText(entry), event).toBe('');
+      return entryLine(entry, () => undefined);
+    };
+    expect(line('left-main-sequence', { luminosity: 1.047, radius: 1.006 })).toBe(
+      'It ran out of hydrogen in its core and left the main sequence, swelling into a subgiant, at 1.05 L☉ and 1.01 R☉',
+    );
+    expect(line('giant-branch', { luminosity: 2.6166, radius: 2.244 })).toBe(
+      'It began to climb the giant branch as a red giant, at 2.62 L☉ and 2.24 R☉',
+    );
+    const swollen = { radiusFrom: 1.06, radiusTo: 97.1, luminosityFrom: 1.62, luminosityTo: 1044 };
+    expect(line('star-swollen', swollen)).toBe(
+      'It has swollen from 1.06 to 97.1 R☉, brightened from 1.62 to 1044 L☉',
+    );
+    expect(line('star-swollen', { ...swollen, massLost: 0.0846 })).toMatch(
+      /, and lost 8\.5% of its mass$/,
+    );
+    const light = { lightFrom: 0.2286, lightTo: 0.668 };
+    expect(line('star-swelling', { ...light, temperatureFrom: 289, temperatureTo: 381 })).toBe(
+      "The swelling star's light on it grew from 0.229 to 0.668 times Earth's, and it warmed from 289 K to 381 K",
+    );
+    expect(
+      line('star-swelling', {
+        ...light,
+        temperatureFrom: 300,
+        temperatureTo: 290,
+        aFrom: 5.7,
+        aTo: 6.23,
+      }),
+    ).toBe(
+      "The swelling star's light on it grew from 0.229 to 0.668 times Earth's, yet it cooled from 300 K to 290 K; as the star lost mass, its orbit widened from 5.70 AU to 6.23 AU",
+    );
+  });
+
+  it('tells a torn moon’s rings from debris (S16b-21)', () => {
+    const formed = (origin: string): HistoryEntry => ({
+      stage: 'evolution',
+      time: 1e9,
+      event: 'rings-formed',
+      data: { origin, composition: 'ice' },
+    });
+    const nobody = () => undefined;
+    expect(entryLine(formed('torn-moon'), nobody)).toMatch(/moon .* torn apart/);
+    expect(entryLine(formed('debris'), nobody)).toMatch(/^Debris/);
+    expect(changesText(formed('debris'))).toBe('of ice');
+  });
+
   it('shows a large impact once, as applied, with its crater (stage 5 drew it)', () => {
     const drawn: HistoryEntry = {
       stage: 'bombardment',

@@ -4,6 +4,7 @@ import { AU_KM, DEG, SECONDS_PER_HOUR, TWO_PI } from '../../foundation/math/unit
 import { angleBetween, cross, dot, negate, norm, scale } from '../../foundation/math/vec3';
 import { planePole } from '../../foundation/orbital/frames';
 import { stateFromMeanElements } from '../../foundation/orbital/propagate';
+import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import {
   bodyLocalState,
   bodyPole,
@@ -30,7 +31,8 @@ import {
 import { evolutionStage } from './evolution/evolve';
 import { stageRng } from './seed';
 import { iceLinesFor } from './disk';
-import { emptyWorkingSystem, runStages } from './generate';
+import { emptyWorkingSystem, generateSystem, runStages } from './generate';
+import { seedsOf } from './stats';
 import { AIR_TOP, GM_EARTH, GM_SUN, smallMassOf, smallRadiusKm } from './physical';
 import type {
   Ingredient,
@@ -442,5 +444,18 @@ describe('spins over many seeds (S13-23)', () => {
       if (firstFree >= 0) expect(flags.lastIndexOf(true)).toBeLessThan(firstFree);
     }
     expect(locked).toBeGreaterThan(0);
+  });
+});
+
+describe('spheres of influence (S16b-1)', () => {
+  it('every major body of 50 generated systems has exactly its Laplace SOI', () => {
+    for (const seed of seedsOf({ prefix: 'soi-', from: 1, count: 50 })) {
+      const { system } = generateSystem({ seed, epochJd: J2000_JD });
+      for (const b of Object.values(system.bodies)) {
+        if (!b.major || b.parentId === null || b.class === 'star') continue;
+        const parent = getBody(system, b.parentId);
+        expect(b.soiRadius, `${seed} ${b.id}`).toBe(laplaceSoiRadius(b.orbit!.a, b.mu, parent.mu));
+      }
+    }
   });
 });

@@ -3,8 +3,14 @@ import { AU_KM } from '../math/units';
 import { norm, vec3 } from '../math/vec3';
 import { stateFromElements, type StateVector } from './elements';
 import { meanFromTrue } from './kepler';
-import { propagate } from './propagate';
-import { findSphereEntry, laplaceSoiRadius, timeToRadius } from './soi';
+import { propagate, stateFromMeanElements } from './propagate';
+import {
+  findSphereEntry,
+  hillAtPeriapsis,
+  laplaceSoiRadius,
+  peakOrbitSpeed,
+  timeToRadius,
+} from './soi';
 
 // GM in km³/s² (JPL DE440: the bodies' own GM, not their systems') and semi-major axes in km.
 const MU_SUN = 1.327_124_400_18e11;
@@ -30,6 +36,46 @@ describe('laplaceSoiRadius', () => {
 
   it('puts Phobos’s SOI inside its 11 km radius', () => {
     expect(laplaceSoiRadius(9376, MU_PHOBOS, MU_MARS)).toBeLessThan(11.08);
+  });
+});
+
+describe('hillAtPeriapsis (S16b-1)', () => {
+  it('is a(1−e)·(μ/3μ_parent)^(1/3), by hand', () => {
+    // Earth: 1 AU, e = 0.0167, (3.0035e-6 / 3)^(1/3) = 0.010003…
+    const a = 1.496e8;
+    const expected = a * (1 - 0.0167) * Math.cbrt(MU_EARTH / (3 * MU_SUN));
+    expect(hillAtPeriapsis(a, 0.0167, MU_EARTH, MU_SUN)).toBe(expected);
+    expectWithin(hillAtPeriapsis(a, 0, MU_EARTH, MU_SUN), 1.4966e6, 1e-3);
+    // Equal masses on a circle: (1/3)^(1/3) ≈ 0.693 of the separation.
+    expect(hillAtPeriapsis(1000, 0, 5, 5)).toBeCloseTo(693.361, 3);
+    // Eccentricity scales by the periapsis distance.
+    expect(hillAtPeriapsis(1000, 0.5, 5, 5)).toBeCloseTo(346.681, 3);
+  });
+});
+
+describe('peakOrbitSpeed (S16b-47)', () => {
+  it('bounds the speed of a companion as heavy as the main star, which the parent’s μ alone does not', () => {
+    const a = 100 * AU_KM;
+    const e = 0.4;
+    const orbit = {
+      a,
+      e,
+      i: 0.6,
+      lan: 1,
+      argp: 2,
+      meanAnomaly: 0,
+      meanMotion: Math.sqrt((2 * MU_SUN) / a ** 3),
+    };
+    const peak = peakOrbitSpeed(orbit);
+    // At t = 0 it is at periapsis.
+    expectWithin(norm(stateFromMeanElements(orbit, 0).v), peak, 1e-12);
+    const period = (2 * Math.PI) / orbit.meanMotion;
+    for (let k = 0; k < 64; k++) {
+      const v = norm(stateFromMeanElements(orbit, (k / 64) * period).v);
+      expect(v).toBeLessThanOrEqual(peak * (1 + 1e-12));
+    }
+    expectWithin(peak, Math.SQRT2 * Math.sqrt((MU_SUN * (1 + e)) / (a * (1 - e))), 1e-12);
+    expect(peakOrbitSpeed({ ...orbit, meanMotion: -orbit.meanMotion })).toBe(peak);
   });
 });
 

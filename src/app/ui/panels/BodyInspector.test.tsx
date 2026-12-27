@@ -73,6 +73,19 @@ describe('BodyInspector', () => {
     expect(screen.getByText('SOI radius').nextElementSibling?.textContent).toBe('—');
   });
 
+  it("shows the Sun's belts and Saturn's rings (S16b-26, S16b-27)", () => {
+    render(<BodyInspector />);
+    select('sun');
+    const belts = within(screen.getByRole('region', { name: 'Belts' }));
+    for (const name of ['Main Belt', 'Kuiper Belt'])
+      expect(belts.getByRole('heading', { name })).toBeTruthy();
+    expect(screen.getByText('G (yellow dwarf)')).toBeTruthy();
+    expect(screen.queryByText('Mass lost')).toBeNull();
+    select('saturn');
+    expect(screen.queryByRole('heading', { name: 'Belts' })).toBeNull();
+    expect(screen.getByText('Rings').nextElementSibling?.textContent).toBe('Bright, ice');
+  });
+
   it('marks a minor body', () => {
     render(<BodyInspector />);
     select('phobos');
@@ -86,13 +99,16 @@ describe('BodyInspector', () => {
 describe('BodyInspector: a generated body (S15-37)', () => {
   const SEED = 'seed-12';
   const params = { kind: 'generated' as const, seed: SEED, epochJd: SANDBOX_EPOCH_JD };
-  const open = (generator = GENERATOR_VERSION) =>
+  const open = (generator = GENERATOR_VERSION, seed = SEED) =>
     act(() =>
       useWorld.setState({
-        world: createGeneratedWorld(SEED, SANDBOX_EPOCH_JD, DEFAULT_IMPACT_LEAD),
-        scenario: { seed: 0, params: { ...params, generator } },
+        world: createGeneratedWorld(seed, SANDBOX_EPOCH_JD, DEFAULT_IMPACT_LEAD),
+        scenario: { seed: 0, params: { ...params, seed, generator } },
       }),
     );
+  const valueOf = (region: string, label: string) =>
+    within(screen.getByRole('region', { name: region })).getByText(label).nextElementSibling
+      ?.textContent;
   const planetWithWorld = () =>
     Object.values(useWorld.getState().world.system.bodies).find(
       (b) => b.class === 'planet' && b.world && b.world.atmosphere.main !== 'none',
@@ -111,6 +127,40 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     expect(rows.getByText('Air').nextElementSibling?.textContent).toMatch(/ bar$|no surface/);
     // No history without the developer setting.
     expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
+  });
+
+  it('calls an evolved star by its phase, with its radius and lost mass (S16b-25)', () => {
+    open(GENERATOR_VERSION, '24');
+    render(<BodyInspector />);
+    select('gen-star');
+    expect(screen.getByText('F-type star · red giant')).toBeTruthy();
+    expect(screen.queryByText(/dwarf/)).toBeNull();
+    expect(valueOf('Star', 'Spectral type')).toBe('F (red giant)');
+    expect(valueOf('Star', 'Radius')).toBe('28.8 R☉ (0.13 AU)');
+    expect(valueOf('Star', 'Mass lost')).toBe('0.010 M☉');
+    // Another generator's save can't say how much it had.
+    open(GENERATOR_VERSION - 1, '24');
+    expect(valueOf('Star', 'Spectral type')).toBe('F (red giant)');
+    expect(screen.queryByText('Mass lost')).toBeNull();
+  });
+
+  it('says how warm a body’s interior is, but not from another generator’s save (S16b-68)', () => {
+    open(GENERATOR_VERSION, 'seed-193');
+    render(<BodyInspector />);
+    select('gen-p8');
+    expect(valueOf('World', 'Interior heat')).toBe('0.61 × Earth’s, radioactive');
+    open(GENERATOR_VERSION - 1, 'seed-193');
+    expect(valueOf('World', 'Ocean')).toBe('Under the ice');
+    expect(screen.queryByText('Interior heat')).toBeNull();
+  });
+
+  it('says when there is life under the ice (S16b-67)', () => {
+    open(GENERATOR_VERSION, 'seed-957');
+    render(<BodyInspector />);
+    select('gen-p10-m1');
+    expect(valueOf('World', 'Life')).toBe('Under the ice');
+    open(GENERATOR_VERSION - 1, 'seed-957');
+    expect(valueOf('World', 'Life')).toBe('Unknown');
   });
 
   it('shows the History, closed at first, only with the setting on; the star too', async () => {

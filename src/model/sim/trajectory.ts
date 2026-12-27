@@ -19,7 +19,7 @@ import { dot, norm, vec3, type Vec3 } from '../../foundation/math/vec3';
 import { elementsFromState, periapsis, type StateVector } from '../../foundation/orbital/elements';
 import { hermite5 } from '../../foundation/orbital/integrate';
 import { meanPositionInto, propagateInto } from '../../foundation/orbital/propagate';
-import { findSphereEntry, timeToRadius } from '../../foundation/orbital/soi';
+import { findSphereEntry, peakOrbitSpeed, timeToRadius } from '../../foundation/orbital/soi';
 import {
   arcMayReachBelt,
   beltOf,
@@ -422,8 +422,7 @@ function findSegmentEnd(
     const belt = beltOfOrbit(orbit);
     const path = belt ? shipArc() : null;
     if (belt && path && !arcMayReachBelt(path, belt, R + BELT_MARGIN * (Q + R))) continue;
-    const vChild = Math.sqrt((mu * (1 + orbit.e)) / q);
-    const vMax = vp + vChild;
+    const vMax = vp + peakOrbitSpeed(orbit);
     const f = (t: number) => {
       propagateInto(ship, mu, s0, t - t0);
       meanPositionInto(orbit, t, childPos);

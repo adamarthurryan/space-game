@@ -19,7 +19,13 @@ import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID, starLight } fr
 import { createAtmosphereShell } from '../atmosphereMaterial';
 import { desaturateMap } from '../starMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
-import { createRingMesh } from '../planetRings';
+import {
+  createRingMesh,
+  createRingStrip,
+  lightRings,
+  showRingStrip,
+  type RingMesh,
+} from '../planetRings';
 import { wantsTexture, type BodyTextures } from '../bodyTextures';
 import type { MapFrame } from '../mapFrame';
 import { setObjectPositionAt } from '../precision';
@@ -29,6 +35,17 @@ import type { MapLayer } from '../stages';
 const SUN_INTENSITY = 3;
 /** A faint ambient, so night sides are visible. */
 const AMBIENT_INTENSITY = 0.12;
+/**
+ * A companion star's light (S16b-4 in planning/sprint-16b.md), as a share of the main star's: this,
+ * times its luminosity over the main star's to `COMPANION_FILL_POWER`. In truth it would be about a
+ * millionth; this is just enough to show a second, faint day side.
+ */
+export const COMPANION_FILL = 0.25;
+export const COMPANION_FILL_POWER = 0.25;
+
+/** The intensity of a companion's light (S16b-4): never over `COMPANION_FILL` of the main star's. */
+export const companionIntensity = (luminosity: number, mainLuminosity: number): number =>
+  SUN_INTENSITY * COMPANION_FILL * Math.min(luminosity / mainLuminosity, 1) ** COMPANION_FILL_POWER;
 
 /** One body's sphere. */
 interface BodyMesh {
@@ -38,6 +55,10 @@ interface BodyMesh {
   requested: boolean;
   /** Earth's cloud shell (S8b-7), a child of the sphere, made with the texture request. */
   clouds?: Mesh;
+  /** Its bright rings, lit each frame (S16b-65); faint ones glow alike from every side. */
+  litRings?: RingMesh;
+  /** The strip its rings are drawn with, when made here (S16b-27). */
+  ringStrip?: Texture;
 }
 
 const basis = new Matrix4();
@@ -60,6 +81,10 @@ export class BodyLayer implements MapLayer {
   private readonly bodies: BodyMesh[];
   private readonly light = new PointLight(0xffffff, SUN_INTENSITY, 0, 0);
   private readonly sunIndex: number;
+  /** A light per companion star, at body `index`, moving with it (S16b-4). */
+  private readonly fills: { index: number; light: PointLight }[] = [];
+  /** The main star's light and the companions'. */
+  private readonly lights: PointLight[];
   private readonly textures: BodyTextures;
 
   private readonly scene: Scene;
@@ -86,6 +111,14 @@ export class BodyLayer implements MapLayer {
     // A cooler star's light is warmer (S13-29); the Sun's is white.
     const star = system.bodies[system.rootId]?.star;
     if (star) this.light.color = new Color(starLight(star.temperature));
+    for (const { body } of this.bodies) {
+      if (!body.star || body.parentId === null) continue;
+      const intensity = companionIntensity(body.star.luminosity, star?.luminosity ?? 1);
+      const light = new PointLight(starLight(body.star.temperature), intensity, 0, 0);
+      this.group.add(light);
+      this.fills.push({ index: frame.indexOf[body.id]!, light });
+    }
+    this.lights = [this.light, ...this.fills.map((f) => f.light)];
     // The Sun is nearly always seen close up at some point, and its map is small (S8b-3).
     const sun = this.bodies[this.sunIndex];
     if (sun) this.requestTexture(sun);
@@ -130,25 +163,36 @@ export class BodyLayer implements MapLayer {
         shell.visible = true;
       });
     }
-    const ring = RINGS_BY_ID[b.body.id];
-    if (ring) {
-      const mesh = createRingMesh(ring.inner / b.body.radius, ring.outer / b.body.radius);
-      b.mesh.add(mesh);
-      this.textures.request(ring.texture, (t) => {
-        mesh.material.map = t;
-        mesh.material.emissiveMap = t;
-        mesh.material.needsUpdate = true;
-        mesh.visible = true;
-      });
-    }
+    this.addRings(b);
     const atmosphere = atmosphereStyle(b.body);
     if (atmosphere) {
       b.mesh.add(createAtmosphereShell(this.geometry, atmosphere, () => this.light.position));
     }
   }
 
+  /** The planet's rings (S16b-27): Saturn's on their own map, any others on a strip made here. */
+  private addRings(b: BodyMesh): void {
+    const { rings, radius, id } = b.body;
+    if (!rings) return;
+    const own = RINGS_BY_ID[id];
+    if (own) {
+      const mesh = createRingMesh(own.inner / radius, own.outer / radius);
+      b.mesh.add(mesh);
+      b.litRings = mesh;
+      this.textures.request(own.texture, (t) => showRingStrip(mesh, t));
+      return;
+    }
+    const mesh = createRingMesh(rings.inner / radius, rings.outer / radius);
+    b.mesh.add(mesh);
+    if (rings.kind === 'bright') b.litRings = mesh;
+    b.ringStrip = createRingStrip(id, rings);
+    showRingStrip(mesh, b.ringStrip);
+  }
+
   update(frame: MapFrame): void {
     const { world, origin } = frame;
+    setObjectPositionAt(this.light, world, this.sunIndex, origin);
+    for (const f of this.fills) setObjectPositionAt(f.light, world, f.index, origin);
     for (let i = 0; i < this.bodies.length; i++) {
       const b = this.bodies[i]!;
       const mesh = b.mesh;
@@ -164,8 +208,9 @@ export class BodyLayer implements MapLayer {
       );
       mesh.quaternion.setFromRotationMatrix(basis);
       b.clouds?.rotation.set(0, cloudDrift(frame.t), 0);
+      if (b.litRings)
+        lightRings(b.litRings, mesh, frame.camera.position, AMBIENT_INTENSITY, this.lights);
     }
-    setObjectPositionAt(this.light, world, this.sunIndex, origin);
   }
 
   /** For the debug handle: each body's texture state and the orientation drawn (S8b smoke). */
@@ -181,6 +226,13 @@ export class BodyLayer implements MapLayer {
       color: `#${b.mesh.material.color.getHexString()}`,
       /** The light's colour, the star's (S13-29). */
       light: `#${this.light.color.getHexString()}`,
+      /** The companion stars' lights (S16b-4). */
+      fills: this.fills.map(({ index, light }) => ({
+        id: this.bodies[index]!.body.id,
+        color: `#${light.color.getHexString()}`,
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
       quaternion: b.mesh.quaternion.toArray(),
       /** Each extra: absent, made, or shown (its map loaded). */
       rings: child('rings')?.visible ?? null,
@@ -200,6 +252,7 @@ export class BodyLayer implements MapLayer {
     this.geometry.dispose();
     for (const b of this.bodies) {
       b.mesh.material.dispose();
+      b.ringStrip?.dispose();
       for (const c of b.mesh.children) {
         if (c instanceof Mesh) {
           (c.material as Material).dispose();

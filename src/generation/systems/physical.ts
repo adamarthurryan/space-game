@@ -217,7 +217,7 @@ export const INGREDIENT_DENSITY: Readonly<Record<Exclude<Ingredient, 'gas'>, num
 /** Bodies under the major-body mass (10¹⁹ kg) are rubble, with this share of empty space. */
 export const RUBBLE_POROSITY = 0.2;
 
-const KG_PER_EARTH_MASS = GM_EARTH / G;
+export const KG_PER_EARTH_MASS = GM_EARTH / G;
 const KG_PER_KM3 = 1e12; // of 1 g/cm³
 
 /** The solid volume of `m`, km³, without any empty space. */

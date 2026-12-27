@@ -15,11 +15,12 @@ import { shownShips } from '../store/shown';
 import { FLASH_MS, mapSelection, resolveActiveShip, useView } from '../store/useView';
 import { useWorld } from '../store/useWorld';
 import { CameraStage } from './camera/CameraStage';
-import { FOV_DEG } from './camera/framing';
+import { FAR, FOV_DEG, NEAR } from './camera/framing';
 import { clockFrozen, noteDrop, registerDebug } from './debugHandle';
 import { mapPerf } from './perfStats';
 import { attachCameraInput } from './input/cameraInput';
 import { attachPointerInput } from './input/pointerInput';
+import { BeltLayer } from './layers/BeltLayer';
 import { BodyLayer } from './layers/BodyLayer';
 import { BodyTextures, browserLoader } from './bodyTextures';
 import { EncounterGhostLayer } from './layers/EncounterGhostLayer';
@@ -51,9 +52,6 @@ import {
 import { useSettings } from '../store/settings';
 import { MAP_BACKGROUND } from './bodyStyle';
 
-/** Fixed clip planes, km, with a logarithmic depth buffer (S2-5). */
-const NEAR = 1e-3;
-const FAR = 1e12;
 /** The drawing buffer's pixel ratio is capped, as R3F's default was. */
 const MAX_PIXEL_RATIO = 2;
 
@@ -117,7 +115,9 @@ export class MapRenderer {
     const bodies = new BodyLayer(this.scene, frame, world.system, this.textures);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
+    const belts = new BeltLayer(this.scene, world.system);
     const named: [string, MapLayer][] = [
+      ['belts', belts],
       ['bodies', bodies],
       ['orbits', new OrbitLayer(this.scene, frame, world.system)],
       ['soi', soi],
@@ -158,6 +158,7 @@ export class MapRenderer {
     registerDebug('controller', this.cameraStage.controller);
     registerDebug('trajectories', trajectories);
     registerDebug('soi', soi);
+    registerDebug('belts', belts);
     registerDebug('draft', draft);
     registerDebug('approachLayer', approaches);
     registerDebug('bodies', bodies);

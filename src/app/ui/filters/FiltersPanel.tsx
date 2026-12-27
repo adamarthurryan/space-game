@@ -16,6 +16,7 @@ const LAYERS: { key: Exclude<keyof MapLayers, 'trajectories'>; label: string }[]
   { key: 'orbits', label: 'Orbits' },
   { key: 'nodes', label: 'Nodes' },
   { key: 'labels', label: 'Labels' },
+  { key: 'belts', label: 'Belts' },
   { key: 'soiSpheres', label: 'SOI spheres' },
   { key: 'asteroidOrbits', label: 'Asteroid and comet orbits' },
 ];

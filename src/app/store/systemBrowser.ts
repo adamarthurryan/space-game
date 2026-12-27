@@ -45,11 +45,17 @@ export const MIGRATIONS: readonly MigrationKind[] = [
   'grand-tack',
 ];
 
+/** A star's life so far, the order it sorts in within its type (S16b-29). */
+const PHASES: readonly SystemRow['starPhase'][] = ['main-sequence', 'subgiant', 'red-giant'];
+
 /** What each sortable column sorts by (S14-32). `seed` is the order of the range. */
 const SORT_VALUES = {
   seed: () => 0,
   name: (r) => r.name,
-  starType: (r) => STAR_TYPES.indexOf(r.starType),
+  /** By type, then by phase (S16b-29). */
+  starType: (r) => STAR_TYPES.indexOf(r.starType) * PHASES.length + PHASES.indexOf(r.starPhase),
+  /** The nearest first; those without one last (S16b-29). */
+  companion: (r) => r.companion?.a ?? Infinity,
   starMass: (r) => r.starMass,
   age: (r) => r.age,
   metallicity: (r) => r.metallicity,
@@ -74,7 +80,7 @@ export interface SortOrder {
 
 export const giantsIn = (r: SystemRow) => r.gasGiants + r.iceGiants;
 
-/** S14-33, S15-39 and S16-29, and a search. A star type or migration is listed unless it is in `hidden`. */
+/** S14-33, S15-39, S16-29 and S16b-29, and a search. A star type or migration is listed unless it is in `hidden`. */
 export interface BrowserFilters {
   /** Part of a seed or a star's name, in any case. */
   search: string;
@@ -96,6 +102,12 @@ export interface BrowserFilters {
   lacks: RawMaterialId | null;
   /** A planet or large moon that ever had surface life, living or dead today. */
   lifeEver: boolean;
+  /** S16b-29: a companion star. */
+  binary: boolean;
+  /** A subgiant or red giant. */
+  evolved: boolean;
+  /** A planet with bright rings. */
+  brightRings: boolean;
 }
 
 export const NO_FILTERS: BrowserFilters = {
@@ -113,6 +125,9 @@ export const NO_FILTERS: BrowserFilters = {
   hasRich: null,
   lacks: null,
   lifeEver: false,
+  binary: false,
+  evolved: false,
+  brightRings: false,
 };
 
 export const filtering = (f: BrowserFilters): boolean =>
@@ -129,7 +144,10 @@ export const filtering = (f: BrowserFilters): boolean =>
   f.life ||
   f.hasRich !== null ||
   f.lacks !== null ||
-  f.lifeEver;
+  f.lifeEver ||
+  f.binary ||
+  f.evolved ||
+  f.brightRings;
 
 function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
   return (
@@ -146,6 +164,9 @@ function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
     (f.hasRich === null || r.materials[f.hasRich] === 'rich') &&
     (f.lacks === null || r.materials[f.lacks] === 'none') &&
     (!f.lifeEver || r.livedOnce > 0) &&
+    (!f.binary || r.companion !== null) &&
+    (!f.evolved || r.starPhase !== 'main-sequence') &&
+    (!f.brightRings || r.brightRings > 0) &&
     (search === '' ||
       r.seed.toLowerCase().includes(search) ||
       r.name.toLowerCase().includes(search))

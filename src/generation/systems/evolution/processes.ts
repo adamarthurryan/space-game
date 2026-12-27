@@ -7,7 +7,9 @@
  * (S15-16), air: escape past the cosmic shoreline, carbonates and freezing out (S15-22), then the
  * surface temperature from the air that is left (S15-21), and water and the runaway greenhouse by
  * that temperature (S15-21, S15-23), and last whether any air is left (S15-31). The star's brightening
- * and XUV (S15-15) are in the step's context (`star.ts`).
+ * and XUV (S15-15) are in the step's context (`star.ts`), and so are an evolved star's radius,
+ * temperature and `orbitScale` (S16b-13): every flux is at `a × orbitScale`. The shoreline's XUV
+ * fluence stays at `a`, since nearly all of it came on the main sequence.
  *
  * What moves steadily is returned in `set` (logged once, at the present day); each threshold crossed
  * is a `Crossing`, logged with exactly what it changed. Their lines are in `rules/index.ts`.
@@ -129,11 +131,12 @@ const envelopeEscape: Process = (s, f, c) => {
   const core = f.solidMass;
   const gas = (core * s.envelope) / (1 - s.envelope);
   const mass = core + gas;
-  const flux = c.luminosity / f.a ** 2;
+  const flux = c.luminosity / (f.a * c.orbitScale) ** 2;
   const radiusM =
     radiusOf({ ...f.ingredients, gas }, { flux, age: c.time }) * EARTH_RADIUS_KM * 1000;
   const fluenceSI =
-    (xuvDose(c.star, c.time - c.dt, c.time) * SUN_XUV_FLUX * SECONDS_PER_JULIAN_YEAR) / f.a ** 2;
+    (xuvDose(c.star, c.time - c.dt, c.time) * SUN_XUV_FLUX * SECONDS_PER_JULIAN_YEAR) /
+    (f.a * c.orbitScale) ** 2;
   const lostKg =
     (ESCAPE_EFFICIENCY * Math.PI * radiusM ** 3 * fluenceSI) / (G_SI * mass * KG_PER_EARTH_MASS);
   const left = gas - lostKg / KG_PER_EARTH_MASS;
@@ -271,7 +274,7 @@ export const MOLTEN_SURFACE = 1400;
  * surface is then traced to a line of the log).
  */
 const temperature: Process = (s, f, c) => {
-  const flux = c.luminosity / f.a ** 2;
+  const flux = c.luminosity / (f.a * c.orbitScale) ** 2;
   const gaseous = isGiant(f) || s.envelope > 0;
   const t = gaseous
     ? GIANT_1BAR * equilibriumTemperatureAt(flux)
@@ -349,9 +352,20 @@ export function waterStateOf(
   return t < boilingPoint(p) ? 'liquid' : 'vapour';
 }
 
-/** What a change of the water's state is called in the log. */
-function stateChange(from: BodyStateValues['waterState'], to: BodyStateValues['waterState']) {
+/**
+ * What a change of the water's state is called in the log. Ice with too little air over it for
+ * liquid water turns straight to vapour (S16b-66).
+ */
+function stateChange(
+  s: Readonly<BodyStateValues>,
+  from: BodyStateValues['waterState'],
+  to: BodyStateValues['waterState'],
+) {
   if (to === 'ice') return 'water-froze';
+  const pressure = pressureOf(s.air) - (s.air.water ?? 0);
+  if (from === 'ice' && to === 'vapour' && s.envelope <= 0 && pressure < TRIPLE_PRESSURE) {
+    return 'ice-to-vapour';
+  }
   if (to === 'vapour') return 'water-boiled';
   return from === 'ice' ? 'water-thawed' : 'water-condensed';
 }
@@ -371,8 +385,8 @@ const water: Process = (s, f, c) => {
   let state = s.waterState;
 
   if (!s.runaway && w > 0 && state === 'liquid' && s.envelope <= 0) {
-    const flux = c.luminosity / f.a ** 2;
-    if (flux >= runawayFlux(f.mass, c.star.temperature)) {
+    const flux = c.luminosity / (f.a * c.orbitScale) ** 2;
+    if (flux >= runawayFlux(f.mass, c.temperature)) {
       const air = { ...s.air, water: steamOf(w, f) };
       const changes: Partial<BodyStateValues> = { runaway: true, waterState: 'vapour', air };
       if (s.subsurfaceOcean) changes.subsurfaceOcean = false;
@@ -381,7 +395,7 @@ const water: Process = (s, f, c) => {
   }
   const next = waterStateOf(s, s.surfaceTemperature);
   if (next !== state && w > 0) {
-    crossed.push({ id: stateChange(state, next), changes: { waterState: next } });
+    crossed.push({ id: stateChange(s, state, next), changes: { waterState: next } });
     state = next;
   }
 
@@ -545,7 +559,7 @@ const keepingAir: Process = (s, f, c) => {
         // the gas to its vapour pressure at the temperature the present air gives, if warmer.
         warmed ??= Math.max(
           s.surfaceTemperature,
-          surfaceTemperatureOf(s, f, c.luminosity / f.a ** 2),
+          surfaceTemperatureOf(s, f, c.luminosity / (f.a * c.orbitScale) ** 2),
         );
         p = Math.min(p, vapourPressure(ice, warmed));
       }
@@ -553,7 +567,7 @@ const keepingAir: Process = (s, f, c) => {
         const floor = weatheredCo2(
           { ...s, air: { ...s.air, [gas]: p } },
           f,
-          c.luminosity / f.a ** 2,
+          c.luminosity / (f.a * c.orbitScale) ** 2,
         );
         if (p > floor) p = floor + (p - floor) * Math.exp(-c.dt / LOCKING_TIME);
       }

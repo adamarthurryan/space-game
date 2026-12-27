@@ -14,7 +14,9 @@
  *   path.
  *
  * After a giant has moved, the survivors' orbits are stirred (S13-21; the baseline e and i come
- * from stage 3). Last, the tides round close-in orbits (`roundCloseOrbits`, decision 643). Whether a body is thrown out or swallowed follows the Safronov number of the
+ * from stage 3). In a binary, every orbit is held inside the companion's stable zone and the outermost
+ * planet may be stretched by the Kozai effect (`companion.ts`, S16b-8). Last, the tides round
+ * close-in orbits (`roundCloseOrbits`, decision 643). Whether a body is thrown out or swallowed follows the Safronov number of the
  * larger body: Θ = v_esc² / 2v_orb² = (M / M*) (a / R); above 1 it ejects, below it collides,
  * and a collision adds the smaller's ingredients to the larger's.
  *
@@ -26,6 +28,7 @@ import { range, type Rng } from '../../foundation/math/rng';
 import { AU_KM, DEG } from '../../foundation/math/units';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import type { BodyId } from '../../model/system/body';
+import { holdInStableZone, kozaiStep } from './companion';
 import { ECCENTRICITY_SCALE, MIN_PLANETS } from './cores';
 import { EARTH_RADIUS_KM, radiusOf } from './physical';
 import { bodyRng } from './seed';
@@ -254,6 +257,9 @@ function log(edit: Edit, id: BodyId, entry: HistoryEntry): void {
 const entry = (time: number, event: string, data?: HistoryEntry['data']): HistoryEntry =>
   data ? { stage: 'migration', time, event, data } : { stage: 'migration', time, event };
 
+/** A core may finish after the gas has gone: nothing happens to it before (S16b-61). */
+const onceFormed = (time: number, b: WorkingBody) => Math.max(time, b.formedTime);
+
 /** `smaller` leaves: thrown out or swallowed by `larger`, whose ingredients gain its mass. */
 function lose(
   edit: Edit,
@@ -274,7 +280,8 @@ function lose(
   }
 }
 
-function move(edit: Edit, body: WorkingBody, to: number, time: number, event = 'migrated') {
+function move(edit: Edit, body: WorkingBody, to: number, from: number, event = 'migrated') {
+  const time = onceFormed(from, body);
   log(edit, body.id, entry(time, event, { from: body.a, to }));
   body.a = to;
 }
@@ -284,13 +291,14 @@ function stir(
   edit: Edit,
   draws: (id: BodyId) => BodyMigrationDraws,
   except: WorkingBody,
-  time: number,
+  from: number,
 ) {
   for (const b of edit.bodies) {
     if (b === except) continue;
     const d = draws(b.id);
     b.e = Math.min(MAX_E, Math.hypot(b.e, d.eKick));
     b.i = Math.hypot(b.i, d.iKick);
+    const time = onceFormed(from, b);
     log(edit, b.id, entry(time, 'stirred', { e: b.e, i: b.i }));
   }
 }
@@ -446,7 +454,8 @@ export function settleEccentricities(ws: WorkingSystem): WorkingSystem {
  * sub-Neptune's core, as for locking). Where that keeps at least `TIDES_FROM` of e nothing changes;
  * an e left under `ROUND_E` becomes 0. a stays (no planet moves, so the spacing holds; strictly the
  * orbit would shrink to a(1 − e²)). A planet whose e changed is logged `rounded`, with e before and
- * after and τₑ, dated when e had fallen by a factor e (at most the star's age). Deterministic,
+ * after and τₑ, dated when e had fallen by a factor e since its last event (at most the star's age).
+ * That is a slow drift, which doesn't put off stage 5 (`settledTime`, S16b-61). Deterministic,
  * without draws. Last in stage 4, after every rule that sets e.
  */
 export function roundCloseOrbits(ws: WorkingSystem): WorkingSystem {
@@ -459,11 +468,10 @@ export function roundCloseOrbits(ws: WorkingSystem): WorkingSystem {
     const keep = Math.exp(-star.age / tau);
     if (keep >= TIDES_FROM) return b;
     const e = b.e * keep < ROUND_E ? 0 : b.e * keep;
-    const time = Math.min(star.age, disk.lifetime + tau);
-    history[b.id] = [
-      ...(history[b.id] ?? []),
-      entry(time, 'rounded', { from: b.e, to: e, timescale: tau }),
-    ];
+    const before = history[b.id] ?? [];
+    const from = Math.max(disk.lifetime, b.formedTime, before.at(-1)?.time ?? 0);
+    const time = Math.min(star.age, from + tau);
+    history[b.id] = [...before, entry(time, 'rounded', { from: b.e, to: e, timescale: tau })];
     return { ...b, e };
   });
   return { ...ws, bodies, history };
@@ -477,5 +485,7 @@ export function migrationStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   }
   const d = drawMigration(rng);
   const kind = chooseMigration(star.type, disk, ws.bodies, d.u);
-  return roundCloseOrbits(settleEccentricities(resolvePairs(applyMigration(ws, kind, d, rng))));
+  const settled = settleEccentricities(resolvePairs(applyMigration(ws, kind, d, rng)));
+  // Before the tides, so a planet driven close in can be rounded (S16b-8).
+  return roundCloseOrbits(kozaiStep(holdInStableZone(settled, MIN_PLANETS), rng, MIN_PLANETS));
 }

@@ -60,7 +60,7 @@ export const RULE_LABEL: Readonly<Record<string, string>> = {
   methane: 'methane in its ices',
   'lean-ammonia': 'ammonia in its ices',
   'brine-ammonia': 'ammonia in a freezing ocean',
-  'nitrogen-air': 'thick nitrogen air',
+  'nitrogen-air': 'nitrogen in the air',
   'nitrogen-ice': 'nitrogen frost',
   // Rock and metal
   'silicate-rock': 'rocky surface',

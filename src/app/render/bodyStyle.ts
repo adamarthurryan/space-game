@@ -96,7 +96,8 @@ export interface RingStyle {
 }
 
 /**
- * Rings, by body ID: render-only, since nothing in the sim uses them (S8b-6). Saturn's strip is
+ * Ring strips of their own, by body ID, drawn instead of one made from `Body.rings` (S16b-27); the
+ * edges are the strip's ends, not the rings' (which are the model's). Saturn's (S8b-6) is
  * calibrated on the Cassini Division and the A and B rings' edges (scripts/textures/README.md).
  */
 export const RINGS_BY_ID: Readonly<Record<string, RingStyle>> = {
@@ -238,11 +239,16 @@ const TEXTURED_IDS: ReadonlySet<string> = new Set([
   'charon',
 ]);
 
-/** Marker diameters (S2-7). */
-export const MARKER_PX = { major: 6, minor: 4 } as const;
+/** Marker diameters (S2-7); a companion star's is a larger, four-pointed star, a landmark (S16b-4). */
+export const MARKER_PX = { major: 6, minor: 4, companion: 16 } as const;
 
 /** A body's marker diameter alone, for the per-frame paths (`bodyStyle` allocates). */
-export const markerPx = (body: Body): number => (body.major ? MARKER_PX.major : MARKER_PX.minor);
+export const markerPx = (body: Body): number =>
+  body.star && body.parentId !== null
+    ? MARKER_PX.companion
+    : body.major
+      ? MARKER_PX.major
+      : MARKER_PX.minor;
 
 /** One colour per class (S8b-9): muted, so ships' vivid colours stand out. */
 export const CLASS_COLORS: Readonly<Record<BodyClass, string>> = {

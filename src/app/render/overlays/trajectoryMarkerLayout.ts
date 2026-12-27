@@ -390,7 +390,7 @@ export function placeTrajectoryMarkers(
 
   const base = frameWorldInto(frame, fb ?? 0, { x: 0, y: 0, z: 0 });
   const { camera: cam, origin } = frame;
-  const taken: Rect[] = frame.labels.map((l) => l.rect);
+  const taken: Rect[] = frame.labels.map((l) => l.rect).concat(frame.beltLabels);
   reg.placed = [];
   frame.nodes = [];
   const sp: ScreenPoint = { x: 0, y: 0, depth: 0 };

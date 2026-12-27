@@ -3,6 +3,7 @@
  * World rows, for every player, and the system browser's line per planet and large moon. Pure.
  */
 
+import type { InteriorHeat } from '../../../generation/systems/types';
 import type { AtmosphereGas, SurfaceType, WorldFacts } from '../../../model/system/body';
 import { formatPressure, formatTemperature } from '../format';
 
@@ -82,16 +83,44 @@ export function iceText({ ice }: WorldFacts): string {
   return parts.length > 0 ? capitalised(parts.join(', ')) : 'None';
 }
 
-/** The inspector's World rows (S15-37): what anyone could see on arrival. */
-export function worldRows(w: WorldFacts): [string, string][] {
+/**
+ * Life at the surface, or under the ice (S16b-67). `underIce` is null when it can't be told (a save
+ * of another generator), which matters only where there is an ocean under the ice.
+ */
+function lifeText(w: WorldFacts, underIce: boolean | null): string {
+  if (w.life !== 'none' || w.ocean !== 'under-ice') return LIFE_NAME[w.life];
+  return underIce === null ? 'Unknown' : underIce ? 'Under the ice' : LIFE_NAME.none;
+}
+
+/** The least interior heat given as a number, relative to Earth's. */
+const HEAT_SHOWN = 0.01;
+
+/**
+ * The interior's heat and where it comes from (S16b-68): "0.61 × Earth's, radioactive". It is what
+ * drives volcanoes and keeps oceans under ice liquid.
+ */
+export function heatText({ total, tidal }: InteriorHeat): string {
+  if (total < HEAT_SHOWN) return `Under ${HEAT_SHOWN} × Earth’s`;
+  const share = tidal / total;
+  const source = share >= 0.5 ? 'mostly tidal' : share >= 0.1 ? 'partly tidal' : 'radioactive';
+  return `${total.toFixed(2)} × Earth’s, ${source}`;
+}
+
+/** The inspector's World rows (S15-37): what anyone could see on arrival, and the heat if known. */
+export function worldRows(
+  w: WorldFacts,
+  heat: InteriorHeat | null = null,
+  lifeUnderIce: boolean | null = null,
+): [string, string][] {
   return [
     ['Surface', SURFACE_NAME[w.surface]],
     ['Air', airText(w)],
     ['Temperature', temperatureText(w)],
     ['Ice', iceText(w)],
     ['Ocean', OCEAN_NAME[w.ocean]],
+    ...(heat ? [['Interior heat', heatText(heat)] as [string, string]] : []),
     ['Volcanism', w.volcanic ? 'Active' : 'None'],
-    ['Life', LIFE_NAME[w.life]],
+    ['Life', lifeText(w, lifeUnderIce)],
   ];
 }
 

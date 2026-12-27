@@ -4,13 +4,23 @@
  * the thousand-seed tests share `rowOf`, so a number means the same in all three.
  */
 
+import { todayStar } from './lateStar';
 import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materials';
 import type { RawMaterialId } from '../../foundation/content/materials';
 import { J2000_JD } from '../../foundation/math/time';
 import { convertSystem } from './convert';
 import { runStages, summaryOf } from './generate';
+import { KG_PER_EARTH_MASS } from './physical';
 import { normaliseSeed, seedProblem } from './seed';
-import type { Deposit, DepositGrade, SurfaceType, WorldFacts } from '../../model/system/body';
+import type {
+  BeltKind,
+  Deposit,
+  DepositGrade,
+  RingKind,
+  StarPhase,
+  SurfaceType,
+  WorldFacts,
+} from '../../model/system/body';
 import type {
   BeltFacts,
   MigrationKind,
@@ -111,6 +121,31 @@ export interface SystemRow {
    * `RAW_MATERIAL_IDS` (bit k for the k-th), for what is found together (S16-26).
    */
   bodyMaterials: number[];
+  /**
+   * The wide companion star, or null (S16b-2): its orbit in AU, its mass over the main star's (when
+   * they formed), and how far out orbits round the main star are stable, AU (S16b-6).
+   */
+  companion: {
+    type: StarType;
+    a: number;
+    e: number;
+    massRatio: number;
+    stableLimit: number;
+  } | null;
+  starPhase: 'main-sequence' | StarPhase;
+  /** Today's, solar radii. */
+  starRadius: number;
+  /** Planets a red giant swallowed; their moons and small bodies aren't counted (S16b-50). */
+  swallowed: number;
+  /** Bodies whose water a star past its prime thawed: so far, all under hydrogen (S16b-15). */
+  thawed: number;
+  /** The companion stretched the outer planet's orbit (S16b-8). */
+  kozai: boolean;
+  /** Planets with rings, of any kind and bright ones (S16b-20). */
+  rings: number;
+  brightRings: number;
+  /** Each belt's population (S16b-16): kg, bodies over 1 km in radius, and the largest's radius, km. */
+  belts: { kind: BeltKind; mass: number; over1km: number; largestRadius: number }[];
   /** What the browser's diagram draws (S14-35). */
   diagram: {
     /** Outward; a in AU, radius in Earth radii; the present-day surface colours it (S15-39). */
@@ -120,8 +155,12 @@ export interface SystemRow {
       kind: PlanetFacts['kind'];
       surface: SurfaceType;
       moons: number;
+      rings: RingKind | null;
     }[];
-    belts: BeltFacts[];
+    /** AU, and the mass in kg that shades it; null for a belt with no population. */
+    belts: { group: BeltFacts['group']; inner: number; outer: number; mass: number | null }[];
+    /** AU, outward: the orbits of the planets a red giant swallowed. */
+    swallowed: number[];
   };
 }
 
@@ -185,7 +224,12 @@ function depositsOf(
 }
 
 export function rowOf(summary: SystemSummary): SystemRow {
-  const { star, counts, planets, moons, belts, hidden } = summary;
+  const { counts, planets, moons, belts, hidden, rings } = summary;
+  // Today's (S16b-11): a red giant's, not its turnoff's.
+  const star = todayStar(summary.star);
+  const { companion } = star;
+  const ringsOf = new Map(rings.map((r) => [r.planetId, r.kind]));
+  const lost = summary.swallowed.filter((b) => b.role === 'planet').map((b) => b.a);
   const ofOrigin = (origin: MoonOrigin) => moons.filter((m) => m.origin === origin).length;
   const worlds = [...planets.map((p) => p.world), ...moons.flatMap((m) => m.world ?? [])];
   const countWorlds = (test: (w: WorldFacts) => boolean) => worlds.filter(test).length;
@@ -222,6 +266,34 @@ export function rowOf(summary: SystemSummary): SystemRow {
       ({ id, world }) => (world && world.life !== 'none') || hidden[id]?.lifeEnded !== undefined,
     ).length,
     lifeUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce).length,
+    companion: companion
+      ? {
+          type: companion.type,
+          a: companion.a,
+          e: companion.e,
+          massRatio: companion.mass / summary.star.mass,
+          stableLimit: companion.stableLimit,
+        }
+      : null,
+    starPhase: star.late?.phase ?? 'main-sequence',
+    starRadius: star.radius,
+    swallowed: lost.length,
+    thawed: summary.thawed.length,
+    kozai: summary.kozai !== undefined,
+    rings: rings.length,
+    brightRings: rings.filter((r) => r.kind === 'bright').length,
+    belts: belts.flatMap(({ population: p }) =>
+      p
+        ? [
+            {
+              kind: p.kind,
+              mass: p.mass,
+              over1km: p.counts.over1km,
+              largestRadius: p.largestRadius,
+            },
+          ]
+        : [],
+    ),
     diagram: {
       planets: planets.map(({ id, a, radius, kind, world }) => ({
         a,
@@ -229,8 +301,15 @@ export function rowOf(summary: SystemSummary): SystemRow {
         kind,
         surface: world.surface,
         moons: moons.filter((m) => m.planetId === id).length,
+        rings: ringsOf.get(id) ?? null,
       })),
-      belts: belts.map((b) => ({ ...b })),
+      belts: belts.map(({ group, inner, outer, population }) => ({
+        group,
+        inner,
+        outer,
+        mass: population?.mass ?? null,
+      })),
+      swallowed: lost.sort((p, q) => p - q),
     },
   };
 }
@@ -337,6 +416,125 @@ const NUMBERS = {
   mostOnOneBody: ['most on one body', 1, (r) => r.mostOnOneBody.count],
 } as const satisfies Record<string, readonly [string, number, (r: SystemRow) => number]>;
 
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+
+type DiagramPlanet = SystemRow['diagram']['planets'][number];
+const isGiant = ({ kind }: DiagramPlanet) => kind === 'gas-giant' || kind === 'ice-giant';
+const isSolid = ({ kind }: DiagramPlanet) => kind === 'rocky' || kind === 'icy';
+const isEvolved = (r: SystemRow) => r.starPhase !== 'main-sequence';
+/** Only these can have left the main sequence (S16b-10). */
+const canHaveEvolved = (r: SystemRow) => r.starType === 'G' || r.starType === 'F';
+
+/** `matching` over `all`, or null for a share of nothing. */
+const shareOf = <T>(all: readonly T[], matching: (x: T) => boolean): number | null =>
+  all.length === 0 ? null : all.filter(matching).length / all.length;
+const medianOf = (values: readonly number[]): number | null =>
+  values.length === 0 ? null : spreadOf(values).median;
+
+type Detail = readonly [
+  label: string,
+  text: (x: number) => string,
+  value: (rows: readonly SystemRow[]) => number | null,
+];
+const fewDigits = (x: number) => x.toExponential(1);
+
+/** The report's Stars block (S16b-28): shares, medians and means, each over what its label names. */
+const STAR_DETAILS = {
+  companion: ['a companion star', percent, (rows) => shareOf(rows, (r) => r.companion !== null)],
+  companionDistance: [
+    'its distance, median AU',
+    (x) => x.toFixed(0),
+    (rows) => medianOf(rows.flatMap((r) => r.companion?.a ?? [])),
+  ],
+  stableLimit: [
+    'stable out to, median AU',
+    (x) => x.toFixed(1),
+    (rows) => medianOf(rows.flatMap((r) => r.companion?.stableLimit ?? [])),
+  ],
+  kozai: [
+    'stretched orbit, of pairs',
+    percent,
+    (rows) =>
+      shareOf(
+        rows.filter((r) => r.companion !== null),
+        (r) => r.kozai,
+      ),
+  ],
+  subgiant: [
+    'subgiants, of G and F',
+    percent,
+    (rows) => shareOf(rows.filter(canHaveEvolved), (r) => r.starPhase === 'subgiant'),
+  ],
+  redGiant: [
+    'red giants, of G and F',
+    percent,
+    (rows) => shareOf(rows.filter(canHaveEvolved), (r) => r.starPhase === 'red-giant'),
+  ],
+  swallowed: [
+    'planets lost per red giant',
+    (x) => x.toFixed(2),
+    (rows) => {
+      const giants = rows.filter((r) => r.starPhase === 'red-giant');
+      return giants.length === 0
+        ? null
+        : giants.reduce((sum, r) => sum + r.swallowed, 0) / giants.length;
+    },
+  ],
+  // Every thaw so far is water under a hydrogen envelope; icy moons don't thaw (sprint 16c).
+  thaw: [
+    'a thaw, of evolved stars',
+    percent,
+    (rows) => shareOf(rows.filter(isEvolved), (r) => r.thawed > 0),
+  ],
+} as const satisfies Record<string, Detail>;
+
+const planetsIn = (rows: readonly SystemRow[], test: (p: DiagramPlanet) => boolean) =>
+  rows.flatMap((r) => r.diagram.planets.filter(test));
+const beltsIn = (rows: readonly SystemRow[], kind: BeltKind) =>
+  rows.flatMap((r) => r.belts.filter((b) => b.kind === kind));
+
+/** The report's Rings and belts block (S16b-28). */
+const RING_AND_BELT_DETAILS = {
+  brightGiants: [
+    'giants with bright rings',
+    percent,
+    (rows) => shareOf(planetsIn(rows, isGiant), (p) => p.rings === 'bright'),
+  ],
+  faintGiants: [
+    'giants with faint rings',
+    percent,
+    (rows) => shareOf(planetsIn(rows, isGiant), (p) => p.rings === 'faint'),
+  ],
+  ringedSolid: [
+    'rocky and icy with rings',
+    percent,
+    (rows) => shareOf(planetsIn(rows, isSolid), (p) => p.rings !== null),
+  ],
+  asteroidMass: [
+    'asteroid belt, median M⊕',
+    fewDigits,
+    (rows) => medianOf(beltsIn(rows, 'asteroid').map((b) => b.mass / KG_PER_EARTH_MASS)),
+  ],
+  asteroidCount: [
+    '  bodies over 1 km, median',
+    fewDigits,
+    (rows) => medianOf(beltsIn(rows, 'asteroid').map((b) => b.over1km)),
+  ],
+  kuiperMass: [
+    'Kuiper belt, median M⊕',
+    fewDigits,
+    (rows) => medianOf(beltsIn(rows, 'kuiper').map((b) => b.mass / KG_PER_EARTH_MASS)),
+  ],
+  kuiperCount: [
+    '  bodies over 1 km, median',
+    fewDigits,
+    (rows) => medianOf(beltsIn(rows, 'kuiper').map((b) => b.over1km)),
+  ],
+} as const satisfies Record<string, Detail>;
+
+const DETAILS = { ...STAR_DETAILS, ...RING_AND_BELT_DETAILS } as const;
+export type SystemDetailKey = keyof typeof DETAILS;
+
 export type SystemFeature = keyof typeof FEATURES;
 export type SystemNumber = keyof typeof NUMBERS;
 
@@ -360,6 +558,8 @@ export interface GroupStatistics {
   migration: Record<MigrationKind, number>;
   /** The share of systems with at least one. */
   having: Record<SystemFeature, number>;
+  /** Companions, evolved stars, rings and belts (S16b-28); absent where there is nothing to measure. */
+  details: Partial<Record<SystemDetailKey, number>>;
   /** Per system; `age` in billions of years, the others in the row's units. */
   numbers: Record<SystemNumber, Spread>;
 }
@@ -401,6 +601,12 @@ function groupStatistics(rows: readonly SystemRow[]): GroupStatistics {
     starTypes: recordOf(STAR_TYPES, (type) => share((r) => r.starType === type)),
     migration: recordOf(MIGRATIONS, (kind) => share((r) => r.migration === kind)),
     having: recordOf(keysOf(FEATURES), (key) => share(FEATURES[key][1])),
+    details: Object.fromEntries(
+      keysOf(DETAILS).flatMap((key) => {
+        const x = DETAILS[key][2](rows);
+        return x === null ? [] : [[key, x]];
+      }),
+    ),
     numbers: recordOf(keysOf(NUMBERS), (key) => spreadOf(rows.map(NUMBERS[key][2]))),
   };
 }
@@ -443,8 +649,6 @@ const CELL_WIDTH = 9;
 
 const line = (label: string, cells: readonly string[]) =>
   label.padEnd(LABEL_WIDTH) + cells.map((c) => c.padStart(CELL_WIDTH)).join('');
-
-const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 /** Short names for the columns of what is found together (S16-26): at most 7 letters, to keep two spaces between them. */
 const SHORT_NAMES: Record<RawMaterialId, string> = {
@@ -490,6 +694,13 @@ export function reportText(s: SystemStatistics, options: ReportOptions = {}): st
   const byGroup = (label: string, cell: (g: GroupStatistics) => string) =>
     line(label, groups.map(cell));
   const heading = (label: string) => line(label, ['All', ...types]);
+  const detailLines = (keys: readonly SystemDetailKey[]) =>
+    keys.map((key) =>
+      byGroup(DETAILS[key][0], ({ details }) => {
+        const x = details[key];
+        return x === undefined ? '-' : DETAILS[key][1](x);
+      }),
+    );
   return [
     heading('Star type'),
     byGroup('systems', (g) => String(g.systems)),
@@ -499,6 +710,12 @@ export function reportText(s: SystemStatistics, options: ReportOptions = {}): st
     ...keysOf(BASE_FEATURES).map((key) =>
       byGroup(BASE_FEATURES[key][0], (g) => percent(g.having[key])),
     ),
+    '',
+    heading('Stars'),
+    ...detailLines(keysOf(STAR_DETAILS)),
+    '',
+    heading('Rings and belts'),
+    ...detailLines(keysOf(RING_AND_BELT_DETAILS)),
     '',
     heading('Materials'),
     ...keysOf(MATERIAL_FEATURES).map((key) =>
@@ -544,8 +761,9 @@ function togetherText(
 }
 
 /**
- * The CSV's columns: a row's fields in order, then the diagram's belts as 1 or 0, then each
- * material's best grade, headed by its ID (S16-25).
+ * The CSV's columns: a row's fields in order, then the diagram's belts as 1 or 0, the companion and
+ * the belts' populations (empty where there is none, S16b-28), then each material's best grade,
+ * headed by its ID (S16-25).
  */
 const CSV_FIELDS = [
   'seed',
@@ -578,9 +796,40 @@ const CSV_FIELDS = [
   'livedOnce',
   'lifeUnderIce',
   'rich',
+  'starPhase',
+  'starRadius',
+  'swallowed',
+  'thawed',
+  'rings',
+  'brightRings',
 ] as const satisfies readonly (keyof SystemRow)[];
 
-const csvCell = (x: string | number) => {
+type Cell = string | number;
+
+/** The columns worked out from a row, in order, with their headings. */
+const CSV_WORKED_OUT: Readonly<Record<string, (r: SystemRow) => Cell>> = {
+  kozai: (r) => Number(r.kozai),
+  innerBelt: (r) => Number(hasBelt(r, 'inner-belt')),
+  outerBelt: (r) => Number(hasBelt(r, 'outer-belt')),
+  companionType: (r) => r.companion?.type ?? '',
+  companionDistance: (r) => r.companion?.a ?? '',
+  companionEccentricity: (r) => r.companion?.e ?? '',
+  companionMassRatio: (r) => r.companion?.massRatio ?? '',
+  stableLimit: (r) => r.companion?.stableLimit ?? '',
+  ...beltColumns('asteroid'),
+  ...beltColumns('kuiper'),
+};
+
+function beltColumns(kind: BeltKind): Record<string, (r: SystemRow) => Cell> {
+  const of = (r: SystemRow) => r.belts.find((b) => b.kind === kind);
+  return {
+    [`${kind}BeltMass`]: (r) => of(r)?.mass ?? '',
+    [`${kind}BeltOver1km`]: (r) => of(r)?.over1km ?? '',
+    [`${kind}BeltLargest`]: (r) => of(r)?.largestRadius ?? '',
+  };
+}
+
+const csvCell = (x: Cell) => {
   const text = String(x);
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
@@ -589,11 +838,10 @@ const csvCell = (x: string | number) => {
 export function csvText(rows: readonly SystemRow[]): string {
   const lines = rows.map((r) => [
     ...CSV_FIELDS.map((field) => r[field]),
-    Number(hasBelt(r, 'inner-belt')),
-    Number(hasBelt(r, 'outer-belt')),
+    ...Object.values(CSV_WORKED_OUT).map((cell) => cell(r)),
     ...RAW_MATERIAL_IDS.map((id) => r.materials[id]),
   ]);
-  return [[...CSV_FIELDS, 'innerBelt', 'outerBelt', ...RAW_MATERIAL_IDS], ...lines]
+  return [[...CSV_FIELDS, ...Object.keys(CSV_WORKED_OUT), ...RAW_MATERIAL_IDS], ...lines]
     .map((cells) => cells.map(csvCell).join(','))
     .join('\n');
 }

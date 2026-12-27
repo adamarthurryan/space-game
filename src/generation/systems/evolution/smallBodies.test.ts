@@ -6,10 +6,16 @@ import type { SmallBodyGroup, WorkingSmallBody } from '../types';
 import {
   BROKEN_CORE_CHANCE,
   BROKEN_IRON_SHARE,
+  dryOut,
   evolveSmallBodies,
   evolveSmallBody,
+  ICE_LOSS_SHARE,
+  ICE_LOSS_TEMPERATURE,
   isIcy,
 } from './smallBodies';
+import { lateTrack } from '../lateStar';
+import { stepContexts } from './evolve';
+import { DISK, SUN } from './testBodies';
 
 const MAKE_UP = { iron: 0.3, rock: 0.7, water: 0, ices: 0, gas: 0 };
 const SUN_HEAT = { earlyHeat: 1, age: 4.6e9 };
@@ -145,5 +151,43 @@ describe('the small bodies’ pass (S15-30)', () => {
     const both = evolveSmallBodies([a, b], SUN_HEAT, createRng('s'));
     const alone = evolveSmallBodies([b], SUN_HEAT, createRng('s'));
     expect(both[1]).toEqual(alone[0]);
+  });
+});
+
+describe('drying out round a red giant (S16b-14)', () => {
+  const icyComet: WorkingSmallBody = {
+    ...body(5, 1e8, 'comet'),
+    mass: { iron: 0, rock: 1e-9, water: 2e-9, ices: 1e-9, gas: 0 },
+    a: 10,
+    e: 0.5,
+  };
+  const sun = { ...SUN, age: SUN.lifetime * 1.1, late: lateTrack(SUN, 0.1) };
+
+  it('turns a comet in a hot zone into an asteroid, its ices cut', () => {
+    const contexts = stepContexts(sun, { disk: DISK });
+    const { body: dried, entries } = dryOut(icyComet, contexts, sun.late.turnoff);
+    expect(dried.dried).toBe(true);
+    expect(dried.mass.water).toBeCloseTo(icyComet.mass.water * (1 - ICE_LOSS_SHARE), 20);
+    expect(dried.mass.ices).toBeCloseTo(icyComet.mass.ices * (1 - ICE_LOSS_SHARE), 20);
+    expect(dried.mass.rock).toBe(icyComet.mass.rock);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.event).toBe('dried-out');
+    expect(entries[0]!.time).toBeGreaterThan(sun.late.turnoff);
+    expect(Number(entries[0]!.data!['temperature'])).toBeGreaterThan(ICE_LOSS_TEMPERATURE);
+    expect(ruleText('dried-out')).not.toBe('dried-out');
+    // The conversion makes it an asteroid that keeps its C number.
+    expect(dried.group).toBe('comet');
+  });
+
+  it('leaves far or dry bodies alone, and changes nothing on the main sequence', () => {
+    const contexts = stepContexts(sun, { disk: DISK });
+    const far = { ...icyComet, a: 400, e: 0.1 };
+    expect(dryOut(far, contexts, sun.late.turnoff).body).toBe(far);
+    const rocky = body(5, 1e8);
+    expect(dryOut(rocky, contexts, sun.late.turnoff).body).toBe(rocky);
+    // A sungrazer on the main sequence is hot, but only a star past turnoff dries it.
+    const grazer = { ...icyComet, a: 1, e: 0.9 };
+    const main = stepContexts(SUN, { disk: DISK });
+    expect(dryOut(grazer, main, SUN.age)).toEqual({ body: grazer, entries: [] });
   });
 });

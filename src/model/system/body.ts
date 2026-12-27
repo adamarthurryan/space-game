@@ -21,7 +21,7 @@ import type { Vec3 } from '../../foundation/math/vec3';
 import type { MeanElements, ReferencePlane, StateVector } from '../../foundation/orbital/elements';
 import { addState, planePole, subState } from '../../foundation/orbital/frames';
 import { meanPositionInto, stateFromMeanElements } from '../../foundation/orbital/propagate';
-import { laplaceSoiRadius } from '../../foundation/orbital/soi';
+import { hillAtPeriapsis, laplaceSoiRadius } from '../../foundation/orbital/soi';
 
 export type BodyId = string; // 'sun', 'earth', 'moon', …
 export type BodyClass = 'star' | 'planet' | 'dwarf-planet' | 'moon' | 'asteroid' | 'comet';
@@ -43,9 +43,80 @@ export interface StarInfo {
   luminosity: number;
   /** Surface temperature, K. */
   temperature: number;
+  /** Absent on the main sequence (S16b-12 in planning/sprint-16b.md). */
+  phase?: StarPhase;
 }
 
 export const STAR_TYPES: readonly StarInfo['type'][] = ['M', 'K', 'G', 'F'];
+
+/** A star that has left the main sequence (S16b-12). */
+export type StarPhase = 'subgiant' | 'red-giant';
+
+export const STAR_PHASES: readonly StarPhase[] = ['subgiant', 'red-giant'];
+
+/**
+ * A planet's rings, as the generator placed them, or the real giants' (S16b-20 in
+ * planning/sprint-16b.md, decision 654). Plain data; render-only in play: nothing in the sim
+ * collides with them (S8b-6).
+ */
+export interface Rings {
+  /** km from the planet's centre, in its equatorial plane. inner > radius, outer > inner. */
+  inner: number;
+  outer: number;
+  /** Bright: massive and optically thick (Saturn). Faint: tenuous dust (Jupiter, Neptune). */
+  kind: RingKind;
+  composition: RingComposition;
+  /** kg, an estimate. */
+  mass: number;
+  /** Typical normal optical depth: ~1 for bright rings, 10⁻⁶ to 10⁻³ for faint ones. */
+  opticalDepth: number;
+}
+
+export type RingKind = 'bright' | 'faint';
+export type RingComposition = 'ice' | 'rock' | 'dust';
+
+export const RING_KINDS: readonly RingKind[] = ['bright', 'faint'];
+export const RING_COMPOSITIONS: readonly RingComposition[] = ['ice', 'rock', 'dust'];
+
+/** The largest optical depth validation accepts. */
+export const MAX_RING_OPTICAL_DEPTH = 10;
+
+/**
+ * A belt: a region of small bodies round a star, beyond its named ones (S16b-16 in
+ * planning/sprint-16b.md, decision 654). Plain data.
+ */
+export interface Belt {
+  /** 'gen-belt-inner', 'gen-belt-outer'; 'main-belt', 'kuiper-belt' in the real system. */
+  id: string;
+  /** "Tavira Belt", "Tavira Outer Belt". */
+  name: string;
+  kind: BeltKind;
+  /** The star it circles. */
+  parentId: BodyId;
+  /** km: the semi-major axes its bodies span. */
+  inner: number;
+  outer: number;
+  /** The bodies' typical eccentricity and inclination (rad, to the parent's reference plane). */
+  eccentricity: number;
+  inclination: number;
+  /** kg, all bodies together. */
+  mass: number;
+  /** Bodies larger than 1, 10 and 100 km in radius, the named ones included. */
+  counts: { over1km: number; over10km: number; over100km: number };
+  /** km: its largest body's radius (a named body, when it has any). */
+  largestRadius: number;
+  /** Shares of its bodies by number, adding up to 1. */
+  composition: Record<BeltClass, number>;
+}
+
+export type BeltKind = 'asteroid' | 'kuiper';
+export type BeltClass = 'stony' | 'carbonaceous' | 'metal' | 'icy';
+
+export const BELT_KINDS: readonly BeltKind[] = ['asteroid', 'kuiper'];
+export const BELT_CLASSES: readonly BeltClass[] = ['stony', 'carbonaceous', 'metal', 'icy'];
+
+/** How far a belt's composition shares may add up away from 1. */
+export const BELT_SHARE_TOLERANCE = 1e-9;
 
 /**
  * A body's present-day surface and air, as the generator left them (S15-3 in
@@ -204,6 +275,8 @@ export interface BodyInput {
    * by grade (rich first), then size.
    */
   deposits?: Deposit[];
+  /** Planets only, generated or real (S16b-20). */
+  rings?: Rings;
 }
 
 /** A body in the system. Plain data. */
@@ -222,6 +295,8 @@ export interface BodySystem {
   epochJd: number;
   rootId: BodyId;
   bodies: Record<BodyId, Body>;
+  /** Absent or [] when there are none (S16b-16). Ordered outward. */
+  belts?: Belt[];
 }
 
 /** Bodies at least this massive are major and have an SOI (S1-8). */
@@ -241,8 +316,19 @@ function copyPlain<T>(x: T): T {
   return out as T;
 }
 
-/** Derives `major`, `soiRadius` and `childIds`, then validates. Throws listing every error. */
-export function buildBodySystem(epochJd: number, inputs: readonly BodyInput[]): BodySystem {
+/**
+ * Derives `major`, `soiRadius` and `childIds`, then validates. Throws listing every error.
+ * `belts`, when given, are copied onto the system (S16b-16); without them it has no `belts`.
+ *
+ * A body's SOI is Laplace's, but a non-root star's is capped at its Hill radius at periapsis,
+ * where Laplace's formula fails for masses alike (S16b-1 in planning/sprint-16b.md, decision 651).
+ * Only non-root stars are capped, so every other body's SOI is Laplace's to the last bit.
+ */
+export function buildBodySystem(
+  epochJd: number,
+  inputs: readonly BodyInput[],
+  belts?: readonly Belt[],
+): BodySystem {
   const bodies: Record<BodyId, Body> = {};
   for (const input of inputs) {
     const body: Body = { ...copyPlain(input), major: false, childIds: [] };
@@ -255,7 +341,12 @@ export function buildBodySystem(epochJd: number, inputs: readonly BodyInput[]): 
     if (!parent) continue;
     parent.childIds.push(body.id);
     if (body.major && body.orbit) {
-      body.soiRadius = laplaceSoiRadius(body.orbit.a, body.mu, parent.mu);
+      const { a, e } = body.orbit;
+      const laplace = laplaceSoiRadius(a, body.mu, parent.mu);
+      body.soiRadius =
+        body.class === 'star'
+          ? Math.min(laplace, hillAtPeriapsis(a, e, body.mu, parent.mu))
+          : laplace;
     }
   }
 
@@ -266,6 +357,7 @@ export function buildBodySystem(epochJd: number, inputs: readonly BodyInput[]): 
 
   const roots = inputs.filter((b) => b.parentId === null);
   const sys: BodySystem = { epochJd, rootId: roots[0]?.id ?? '', bodies };
+  if (belts) sys.belts = belts.map(copyPlain);
   const errors = validateBodySystem(sys);
   if (errors.length > 0) {
     throw new Error(`Invalid body system:\n- ${errors.join('\n- ')}`);
@@ -311,10 +403,23 @@ export function validateBodySystem(sys: BodySystem): string[] {
       if (!(temperature > 0 && Number.isFinite(temperature))) {
         errors.push(`${name}: star temperature must be positive and finite, got ${temperature}`);
       }
+      const { phase } = b.star;
+      if (phase !== undefined && !STAR_PHASES.includes(phase)) {
+        errors.push(`${name}: unknown star phase ${phase}`);
+      }
+    }
+
+    // A non-root star (a wide companion) circles the root and says what it is (S16b-1).
+    if (b.class === 'star' && b.parentId !== null) {
+      if (b.parentId !== sys.rootId) {
+        errors.push(`${name}: a star must orbit the root ${sys.rootId}, not ${b.parentId}`);
+      }
+      if (!b.star) errors.push(`${name}: a non-root star has no star info`);
     }
 
     if (b.world) errors.push(...worldProblems(name, b));
     if (b.deposits) errors.push(...depositProblems(name, b.deposits));
+    if (b.rings) errors.push(...ringProblems(name, b, bodies));
 
     const isRoot = b.parentId === null;
     if (isRoot && b.orbit) errors.push(`${name}: the root has an orbit`);
@@ -378,6 +483,102 @@ export function validateBodySystem(sys: BodySystem): string[] {
       errors.push(`${name}: childIds [${actual.join(', ')}] ≠ children [${expected.join(', ')}]`);
     }
   }
+  if (sys.belts !== undefined) errors.push(...beltProblems(sys));
+  return errors;
+}
+
+/** What is wrong with a body's rings (S16b-20); [] if nothing. */
+function ringProblems(name: string, b: Body, bodies: Record<BodyId, Body>): string[] {
+  const r = b.rings!;
+  const errors: string[] = [];
+  if (b.class !== 'planet') errors.push(`${name}: only a planet has rings, not a ${b.class}`);
+  if (!(r.inner > b.radius && Number.isFinite(r.inner))) {
+    errors.push(`${name}: rings' inner edge ${r.inner} km must be above its radius ${b.radius} km`);
+  }
+  if (!(r.outer > r.inner && Number.isFinite(r.outer))) {
+    errors.push(`${name}: rings' outer edge ${r.outer} km must be beyond the inner ${r.inner} km`);
+  }
+  if (!(r.mass > 0 && Number.isFinite(r.mass))) {
+    errors.push(`${name}: rings' mass must be positive and finite, got ${r.mass}`);
+  }
+  if (!(r.opticalDepth > 0 && r.opticalDepth <= MAX_RING_OPTICAL_DEPTH)) {
+    errors.push(
+      `${name}: rings' optical depth must be in (0, ${MAX_RING_OPTICAL_DEPTH}], got ${r.opticalDepth}`,
+    );
+  }
+  if (!RING_KINDS.includes(r.kind)) errors.push(`${name}: unknown ring kind ${r.kind}`);
+  if (!RING_COMPOSITIONS.includes(r.composition)) {
+    errors.push(`${name}: unknown ring composition ${r.composition}`);
+  }
+  for (const id of b.childIds) {
+    const moon = bodies[id];
+    if (!moon?.major || !moon.orbit) continue;
+    const pe = moon.orbit.a * (1 - moon.orbit.e);
+    if (!(r.outer < pe)) {
+      errors.push(`${name}: rings reach ${r.outer} km, past ${id}'s periapsis ${pe} km`);
+    }
+  }
+  return errors;
+}
+
+/** What is wrong with a system's belts (S16b-16); [] if nothing. */
+function beltProblems(sys: BodySystem): string[] {
+  const errors: string[] = [];
+  if (!Array.isArray(sys.belts)) return ['belts must be a list'];
+  const seen = new Set<string>();
+  sys.belts.forEach((belt, k) => {
+    const at = `belt ${typeof belt.id === 'string' && belt.id ? belt.id : k}`;
+    if (!(typeof belt.id === 'string' && belt.id.length > 0)) errors.push(`${at}: has no id`);
+    else if (seen.has(belt.id)) errors.push(`${at}: the id is used twice`);
+    seen.add(belt.id);
+    if (!(typeof belt.name === 'string' && belt.name.length > 0)) errors.push(`${at}: has no name`);
+    if (!BELT_KINDS.includes(belt.kind)) errors.push(`${at}: unknown kind ${belt.kind}`);
+    const parent = sys.bodies[belt.parentId];
+    if (!parent) errors.push(`${at}: parent ${belt.parentId} does not exist`);
+    else if (parent.class !== 'star') errors.push(`${at}: parent ${belt.parentId} is not a star`);
+    if (!(belt.inner > 0 && belt.outer > belt.inner && Number.isFinite(belt.outer))) {
+      errors.push(`${at}: needs 0 < inner < outer, got ${belt.inner} and ${belt.outer} km`);
+    }
+    if (!(belt.mass > 0 && Number.isFinite(belt.mass))) {
+      errors.push(`${at}: mass must be positive and finite, got ${belt.mass}`);
+    }
+    if (!(belt.eccentricity >= 0 && belt.eccentricity < 1)) {
+      errors.push(`${at}: eccentricity must be in [0, 1), got ${belt.eccentricity}`);
+    }
+    if (!(belt.inclination >= 0 && belt.inclination <= Math.PI)) {
+      errors.push(`${at}: inclination must be in [0, π], got ${belt.inclination}`);
+    }
+    if (!(belt.largestRadius > 0 && Number.isFinite(belt.largestRadius))) {
+      errors.push(`${at}: largest radius must be positive and finite, got ${belt.largestRadius}`);
+    }
+    const c = belt.counts ?? {};
+    const counts = [c.over1km, c.over10km, c.over100km];
+    if (!counts.every((n) => Number.isInteger(n) && n >= 0)) {
+      errors.push(`${at}: counts must be whole and ≥ 0, got ${counts.join(', ')}`);
+    } else {
+      if (!(c.over1km >= c.over10km && c.over10km >= c.over100km)) {
+        errors.push(`${at}: counts must fall with size, got ${counts.join(', ')}`);
+      }
+      if (c.over100km >= 1 && !(belt.largestRadius > 100)) {
+        errors.push(
+          `${at}: ${c.over100km} bodies over 100 km, but its largest is ${belt.largestRadius} km`,
+        );
+      }
+    }
+    const shares = BELT_CLASSES.map((cls) => belt.composition?.[cls]);
+    const extra = Object.keys(belt.composition ?? {}).filter(
+      (cls) => !BELT_CLASSES.includes(cls as BeltClass),
+    );
+    if (extra.length > 0) errors.push(`${at}: unknown classes ${extra.join(', ')}`);
+    if (!shares.every((x) => typeof x === 'number' && x >= 0 && Number.isFinite(x))) {
+      errors.push(`${at}: composition shares must be ≥ 0, got ${shares.join(', ')}`);
+    } else {
+      const sum = (shares as number[]).reduce((t, x) => t + x, 0);
+      if (!(Math.abs(sum - 1) <= BELT_SHARE_TOLERANCE)) {
+        errors.push(`${at}: composition shares add up to ${sum}, not 1`);
+      }
+    }
+  });
   return errors;
 }
 

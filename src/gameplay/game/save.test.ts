@@ -12,6 +12,9 @@ import {
   SANDBOX_PARAMS,
 } from '../../generation/scenarios/scenario';
 import { GENERATOR_VERSION } from '../../generation/systems/types';
+import { createWorld } from '../../model/sim/world';
+import { getBody, validateBodySystem } from '../../model/system/body';
+import { binarySystem, ringedSystem } from '../../model/system/testSystem';
 import {
   decodeSaveJson,
   encodeSaveJson,
@@ -179,6 +182,30 @@ describe('fromSave (test 6)', () => {
     const r = fromSave(file);
     if (!r.ok) throw new Error(r.reason);
     expect(r.world.system.bodies[planet.id]!.deposits).toEqual(planet.deposits);
+    expect(worldsEqual(r.world, w)).toBeNull();
+  });
+
+  it('a saved binary system with rings and belts loads identically (S16b-3)', () => {
+    const system = binarySystem();
+    getBody(system, 'planet').rings = {
+      inner: 9000,
+      outer: 20_000.123456789,
+      kind: 'faint',
+      composition: 'rock',
+      mass: 3.3e12,
+      opticalDepth: 2.5e-5,
+    };
+    getBody(system, 'star').star!.phase = 'red-giant';
+    system.belts = ringedSystem().belts!;
+    expect(validateBodySystem(system)).toEqual([]);
+    const w = createWorld(system, 0);
+    const file = decodeSaveJson(encodeSaveJson(toSave(w, scenario, null)));
+    const r = fromSave(file);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.world.system).toEqual(system);
+    expect(r.world.system.bodies['companion']!.soiRadius).toBe(
+      system.bodies['companion']!.soiRadius,
+    );
     expect(worldsEqual(r.world, w)).toBeNull();
   });
 

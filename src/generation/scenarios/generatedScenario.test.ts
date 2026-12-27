@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { elementsFromState } from '../../foundation/orbital/elements';
 import { shipStats } from '../../model/sim/ship';
-import { getBody, soiRadiusOf } from '../../model/system/body';
+import { getBody, soiRadiusOf, type BodyId, type BodySystem } from '../../model/system/body';
 import { generateSystem } from '../systems/generate';
 import { GENERATOR_VERSION } from '../systems/types';
 import {
@@ -31,6 +31,20 @@ import {
 
 const SEEDS = 1000;
 const mass = (m: Record<string, number>) => Object.values(m).reduce((s, x) => s + x, 0);
+
+/** The nearest and farthest a circle of radius r about a body can come to the root, km. */
+function distancesFromStar(system: BodySystem, id: BodyId, r: number): [number, number] {
+  if (id === system.rootId) return [r, r];
+  let near = -r;
+  let far = r;
+  for (let b = getBody(system, id); b.parentId !== null; b = getBody(system, b.parentId)) {
+    // A moon's orbit counts against the planet's nearest, and for its farthest.
+    const { a, e } = b.orbit!;
+    near += b.parentId === system.rootId ? a * (1 - e) : -a * (1 + e);
+    far += a * (1 + e);
+  }
+  return [near, far];
+}
 
 describe('the generated scenario (S13-26)', () => {
   it('starts with the stand-in mothership and the default impact alarm', () => {
@@ -85,6 +99,8 @@ describe('the generated scenario (S13-26)', () => {
     let stuck = 0;
     let moved = 0;
     const kinds = { planet: 0, moon: 0, star: 0 };
+    let binaries = 0;
+    let evolved = 0;
     for (let k = 0; k < SEEDS; k++) {
       const { system, summary } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
       const home = standInHome(system, summary);
@@ -99,6 +115,20 @@ describe('the generated scenario (S13-26)', () => {
       expect(r, `seed ${k}: clears its home`).toBeGreaterThan(
         parent.radius + parent.atmosphereHeight + 100,
       );
+      // The home's whole orbit is clear of the star at its size today, and of the companion's SOI
+      // (S16b-23, S16b-49).
+      const [near, reachOut] = distancesFromStar(system, home.parentId, r);
+      const star = getBody(system, system.rootId);
+      expect(near / star.radius, `seed ${k}: clear of the star`).toBeGreaterThan(2);
+      if (star.star?.phase === 'subgiant' || star.star?.phase === 'red-giant') evolved++;
+      const companion = star.childIds.map((c) => getBody(system, c)).find((b) => b.star);
+      if (companion) {
+        binaries++;
+        const q = companion.orbit!.a * (1 - companion.orbit!.e);
+        expect(reachOut, `seed ${k}: clear of the companion`).toBeLessThan(
+          q - companion.soiRadius!,
+        );
+      }
       if (home.kind === 'star') {
         // Clear of every planet's whole orbit and its SOI.
         for (const id of summary.planets.map((p) => p.id)) {
@@ -159,6 +189,27 @@ describe('the generated scenario (S13-26)', () => {
     // Nearly every home is round a planet; a few move into a gap among moons (decision 641).
     expect(kinds.planet / SEEDS).toBeGreaterThan(0.95);
     expect(moved).toBeGreaterThan(0);
+    expect(binaries).toBeGreaterThan(SEEDS / 10);
+    expect(evolved).toBeGreaterThan(SEEDS / 100);
+  });
+
+  it('round the star, stays clear of a companion and of a swollen star (S16b-49)', () => {
+    // 53: a subgiant with a companion; 24: a red giant of 0.13 AU; 761: both, the companion at e 0.7.
+    for (const seed of ['53', '24', '761']) {
+      const { system, summary } = generateSystem({ seed, epochJd: SANDBOX_EPOCH_JD });
+      const crowded = structuredClone(system);
+      for (const b of Object.values(crowded.bodies)) {
+        if (b.class !== 'star') b.atmosphereHeight = 1e9;
+      }
+      const home = standInHome(crowded, summary);
+      expect(home, `seed ${seed}`).toMatchObject({ kind: 'star', parentId: crowded.rootId });
+      const star = getBody(crowded, crowded.rootId);
+      expect(home.radius / star.radius).toBeGreaterThanOrEqual(10);
+      for (const c of star.childIds.map((id) => getBody(crowded, id))) {
+        if (c.class !== 'star') continue;
+        expect(home.radius).toBeLessThan(c.orbit!.a * (1 - c.orbit!.e) - c.soiRadius!);
+      }
+    }
   });
 
   it('with no planet with room, starts round a large moon, else round the star (decision 641)', () => {

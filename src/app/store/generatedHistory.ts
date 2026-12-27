@@ -8,7 +8,12 @@
 
 import type { ScenarioParams } from '../../generation/scenarios/scenario';
 import { generateSystem } from '../../generation/systems/generate';
-import { GENERATOR_VERSION, type HistoryEntry } from '../../generation/systems/types';
+import {
+  GENERATOR_VERSION,
+  type HistoryEntry,
+  type InteriorHeat,
+  type SystemSummary,
+} from '../../generation/systems/types';
 import type { BodyId } from '../../model/system/body';
 import { useSettings } from './settings';
 import { useWorld } from './useWorld';
@@ -23,8 +28,17 @@ export type GeneratedHistory =
 
 const NONE: GeneratedHistory = Object.freeze({ status: 'none' });
 
-/** The one system's history kept: the last game's, by its seed and epoch. */
-let kept: { key: string; history: GeneratedHistory } | null = null;
+/**
+ * The one system's history kept, with its star's lost mass and its bodies' interior heat: the last
+ * game's, by seed and epoch.
+ */
+let kept: {
+  key: string;
+  history: GeneratedHistory;
+  massLost: number | null;
+  heat: Readonly<Record<BodyId, InteriorHeat>>;
+  hidden: SystemSummary['hidden'];
+} | null = null;
 
 /**
  * The history of the system `params` makes. The generator runs only for a generated scenario of
@@ -38,10 +52,40 @@ export function historyOf(params: ScenarioParams): GeneratedHistory {
   }
   const key = `${params.seed}\n${params.epochJd}`;
   if (kept?.key !== key) {
-    const { history } = generateSystem({ seed: params.seed, epochJd: params.epochJd });
-    kept = { key, history: { status: 'ready', history } };
+    const { history, summary } = generateSystem({ seed: params.seed, epochJd: params.epochJd });
+    const { mass, late } = summary.star;
+    kept = {
+      key,
+      history: { status: 'ready', history },
+      massLost: late ? mass - late.mass : null,
+      heat: summary.heat,
+      hidden: summary.hidden,
+    };
   }
   return kept.history;
+}
+
+/**
+ * Solar masses the main star has shed since it left the main sequence (S16b-53 in
+ * planning/sprint-16b.md), for everyone. A save keeps only today's mass, so it comes from the same
+ * run of the generator as the history; null for a star that hasn't, and where none can be run.
+ */
+export function massLostOf(params: ScenarioParams): number | null {
+  return historyOf(params).status === 'ready' ? (kept?.massLost ?? null) : null;
+}
+
+/**
+ * A body's interior heat today (S16b-68), for everyone. A save doesn't keep it, so it comes from the
+ * same run; null for a giant or small body, and where no run can be made.
+ */
+export function interiorHeatOf(params: ScenarioParams, id: BodyId): InteriorHeat | null {
+  return historyOf(params).status === 'ready' ? (kept?.heat[id] ?? null) : null;
+}
+
+/** Whether a body has life under its ice today (S16b-67), from the same run; null if none can be made. */
+export function lifeUnderIceOf(params: ScenarioParams, id: BodyId): boolean | null {
+  if (historyOf(params).status !== 'ready') return null;
+  return kept?.hidden[id]?.lifeUnderIce ?? false;
 }
 
 /** Forgets the kept history (tests). */

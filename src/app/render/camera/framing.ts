@@ -9,8 +9,32 @@ import { anomalyAt, conicGeometry, positionAtAnomaly, segmentIndexAt } from '../
 /** The map camera's vertical field of view, degrees. */
 export const FOV_DEG = 50;
 
-/** The farthest the camera goes from its focus, km (S2-10). */
+/** The farthest the camera goes from its focus, km (S2-10), unless a companion star needs more. */
 export const MAX_DISTANCE = 5e10;
+/**
+ * With a companion star, it goes out to this many times the companion's semi-major axis if that is
+ * farther (S16b-48 in planning/sprint-16b.md). The whole orbit then fits half the field of view
+ * from either star, at any tilt: its far end is 2a from the companion at an apsis, which needs
+ * 2a / sin 25° = 4.73a, and the companion's framing is up to 3a(1 + e) = 5.1a at e 0.7.
+ */
+export const COMPANION_MAX_DISTANCE_A = 5.2;
+
+/**
+ * The clip planes, km, fixed, with a logarithmic depth buffer (S2-5). The far one is beyond
+ * anything drawn: the widest companion orbit a generated system can have, 1 000 AU stretched by a
+ * third or so as a red giant loses mass, puts the camera about 1.1e12 km out.
+ */
+export const NEAR = 1e-3;
+export const FAR = 1e13;
+
+/** The farthest the camera goes from its focus in this system, km (S2-10, S16b-48). */
+export function maxDistance(sys: BodySystem): number {
+  let max = MAX_DISTANCE;
+  for (const c of majorChildren(sys, sys.rootId)) {
+    if (c.class === 'star' && c.orbit) max = Math.max(max, COMPANION_MAX_DISTANCE_A * c.orbit.a);
+  }
+  return max;
+}
 
 /** Apoapsis of a body's orbit at t = 0, km; 0 for the root. */
 function apoapsisOf(sys: BodySystem, id: BodyId): number {
@@ -27,16 +51,20 @@ const FRAMING_MAX_GAP = 3;
  * twenty times farther out than its own (S14-11 in planning/sprint-14.md): the framing stops at
  * such a gap, so its other moons aren't lost in the middle. (Iapetus, 2.9 × Titan's distance, is
  * the real system's widest.) For the root, 2 × the largest planet apoapsis (Neptune's
- * in the real system), so that dwarf planets don't set the scale.
+ * in the real system), so that dwarf planets don't set the scale; nor does a companion star, tens
+ * of times farther out (S16b-24). A companion is framed by 3 × its own apoapsis, which shows the
+ * main star, wherever it is on its orbit.
  */
 export function framingDistance(sys: BodySystem, id: BodyId): number {
   const body = getBody(sys, id);
   if (body.parentId === null) {
-    const planets = majorChildren(sys, id).filter((c) => c.class === 'planet');
-    const candidates = planets.length ? planets : majorChildren(sys, id);
+    const major = majorChildren(sys, id).filter((c) => c.class !== 'star');
+    const planets = major.filter((c) => c.class === 'planet');
+    const candidates = planets.length ? planets : major;
     const apo = Math.max(0, ...candidates.map((c) => apoapsisOf(sys, c.id)));
     return apo > 0 ? Math.min(2 * apo, MAX_DISTANCE) : 8 * body.radius;
   }
+  if (body.class === 'star') return Math.min(3 * apoapsisOf(sys, id), maxDistance(sys));
   let apo = 0;
   for (const a of majorChildren(sys, id)
     .map((c) => apoapsisOf(sys, c.id))

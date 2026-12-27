@@ -11,6 +11,7 @@
  * body's deposits don't depend on any other body's.
  */
 
+import { todayStar } from '../../lateStar';
 import {
   DEPOSIT_BANDS,
   RAW_MATERIAL_IDS,
@@ -272,8 +273,10 @@ export function depositInputs(
   stage: Rng,
   fixedById?: ReadonlyMap<BodyId, BodyFixed>,
 ): DepositInput[] {
-  const { star, disk } = ws;
-  if (!star || !disk) throw new Error('depositInputs: the star and disk are not made yet');
+  const { disk } = ws;
+  if (!ws.star || !disk) throw new Error('depositInputs: the star and disk are not made yet');
+  // Today's star (S16b-11): small bodies' temperatures are a red giant's, at their widened orbits.
+  const star = todayStar(ws.star);
   const entriesOf = (id: BodyId): readonly HistoryEntry[] => ws.history[id] ?? [];
   const out: DepositInput[] = [];
 

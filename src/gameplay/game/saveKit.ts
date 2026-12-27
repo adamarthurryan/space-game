@@ -95,8 +95,9 @@ export function runFrames(
  * with a plan on an intercept of the stack (Finch), targets (a ship and a major body), two fleets
  * (one empty), alarms with every scope and trigger kind (and a disabled one), Drop to ×1 on SOI
  * changes, a remembered warp, a warp-to in progress to Finch's first node, and present-day worlds
- * on Mars and Jupiter (S15-3 in planning/sprint-15.md), and deposits on Mars (S16-9 in
- * planning/sprint-16.md).
+ * on Mars and Jupiter (S15-3 in planning/sprint-15.md), deposits on Mars (S16-9 in
+ * planning/sprint-16.md), and Saturn's rings, two belts and a star's phase on the Sun (S16b-3 in
+ * planning/sprint-16b.md).
  */
 export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   const w = createSandboxWorld();
@@ -138,6 +139,32 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
     volcanic: false,
     life: 'none',
   };
+  // Rings, belts and a star's phase (S16b-3), as a generated system can have.
+  getBody(w.system, 'saturn').rings = {
+    inner: 74_500,
+    outer: 140_220,
+    kind: 'bright',
+    composition: 'ice',
+    mass: 1.5e19,
+    opticalDepth: 1,
+  };
+  getBody(w.system, 'sun').star!.phase = 'subgiant';
+  w.system.belts = [
+    {
+      id: 'main-belt',
+      name: 'Main Belt',
+      kind: 'asteroid',
+      parentId: 'sun',
+      inner: 3.14e8,
+      outer: 4.94e8,
+      eccentricity: 0.15,
+      inclination: 0.17,
+      mass: 2.4e21,
+      counts: { over1km: 200_000, over10km: 5000, over100km: 30 },
+      largestRadius: 470,
+      composition: { stony: 0.17, carbonaceous: 0.75, metal: 0.08, icy: 0 },
+    },
+  ];
   const [kestrel, tern, heron] = ['ship-1', 'ship-2', 'ship-3'] as const;
 
   // A destroyed ship, and notifications: the default impact alarm and a time alarm fire.

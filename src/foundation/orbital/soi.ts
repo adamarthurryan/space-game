@@ -10,6 +10,7 @@ import {
   conicKind,
   elementsFromState,
   type ConicElements,
+  type MeanElements,
   type StateVector,
 } from './elements';
 import { meanFromTrue } from './kepler';
@@ -17,6 +18,14 @@ import { meanFromTrue } from './kepler';
 /** Laplace SOI radius a·(m/M)^(2/5), with the mass ratio taken as the GM ratio (km). */
 export function laplaceSoiRadius(a: number, muBody: number, muParent: number): number {
   return a * Math.pow(muBody / muParent, 0.4);
+}
+
+/**
+ * The Hill radius at periapsis, a(1−e)·(μ/3μ_parent)^(1/3) (km; S16b-1 in planning/sprint-16b.md).
+ * The cap on a non-root star's SOI, where Laplace's formula fails for masses alike.
+ */
+export function hillAtPeriapsis(a: number, e: number, mu: number, parentMu: number): number {
+  return a * (1 - e) * Math.cbrt(mu / (3 * parentMu));
 }
 
 /**
@@ -65,6 +74,16 @@ function anomalyFromPeriapsis(s: StateVector, el: ConicElements): number {
   const cosNu = Math.max(-1, Math.min(1, (el.p / r - 1) / el.e));
   const nu = Math.acos(cosNu);
   return dot(s.r, s.v) >= 0 ? nu : -nu;
+}
+
+/**
+ * The fastest a body on rails moves about its parent, at periapsis: |n|·a·√((1+e)/(1−e)), km/s.
+ * From its mean motion, not the parent's μ alone: a companion star as heavy as the main one moves
+ * √2 faster than that gives (S16b-47 in planning/sprint-16b.md). Its slow rates are left out.
+ */
+export function peakOrbitSpeed(orbit: Pick<MeanElements, 'a' | 'e' | 'meanMotion'>): number {
+  const { a, e, meanMotion } = orbit;
+  return Math.abs(meanMotion) * a * Math.sqrt((1 + e) / (1 - e));
 }
 
 /**

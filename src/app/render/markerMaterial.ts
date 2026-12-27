@@ -3,7 +3,8 @@
  * in px. Each point is pulled towards the camera by its body's radius, so a marker is never
  * hidden by its own sphere, but still by a nearer body. Includes three's logdepthbuf chunks, as
  * every custom shader must (S2-5). An optional `shape` attribute draws a triangle instead of a
- * disc where it is 1 (ships, S3-20); without it, every point is round.
+ * disc where it is 1 (ships, S3-20), and a four-pointed star where it is 2 (a companion star,
+ * S16b-4); without it, every point is round.
  */
 
 import { ShaderMaterial } from 'three';
@@ -26,6 +27,8 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   gl_PointSize = size;
   #include <logdepthbuf_vertex>
+  // A hidden marker (size 0) goes outside the clip volume: drivers draw it as a pixel otherwise.
+  if (size <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 
@@ -35,6 +38,16 @@ const fragmentShader = /* glsl */ `
 varying vec3 vColor;
 varying float vShape;
 void main() {
+  if (vShape > 1.5) {
+    // A four-pointed star, whitening to its middle.
+    vec2 p = 2.0 * abs(gl_PointCoord - 0.5);
+    float r = length(p);
+    if (r > 0.42 && sqrt(p.x) + sqrt(p.y) > 1.0) discard;
+    gl_FragColor = vec4(mix(vec3(1.0), vColor, smoothstep(0.0, 0.6, r)), 1.0);
+    #include <logdepthbuf_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
   if (vShape > 0.5) {
     // A triangle pointing up: apex at (0.5, 0.08), base at y = 0.92 (gl_PointCoord y is down).
     vec2 p = gl_PointCoord;

@@ -51,6 +51,8 @@ export class MarkerLayer implements MapLayer {
     this.markerPx = new Float32Array(n);
     const colors = new Float32Array(3 * n);
     const radii = new Float32Array(n);
+    // A companion star's marker is a four-pointed star (S16b-4).
+    const shapes = new Float32Array(n);
     frame.order.forEach((id, i) => {
       const body = getBody(system, id);
       const style = bodyStyle(body);
@@ -58,13 +60,14 @@ export class MarkerLayer implements MapLayer {
       colors.set([c.r, c.g, c.b], 3 * i);
       radii[i] = body.radius;
       this.markerPx[i] = style.markerPx;
+      if (body.star && body.parentId !== null) shapes[i] = 2;
     });
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(this.positions, 3));
     geometry.setAttribute('size', new BufferAttribute(this.sizes, 1));
     geometry.setAttribute('markerColor', new BufferAttribute(colors, 3));
     geometry.setAttribute('radius', new BufferAttribute(radii, 1));
-    geometry.setAttribute('shape', new BufferAttribute(new Float32Array(n), 1));
+    geometry.setAttribute('shape', new BufferAttribute(shapes, 1));
     this.points = new Points(geometry, createMarkerMaterial());
     this.points.frustumCulled = false;
     this.points.name = 'markers';

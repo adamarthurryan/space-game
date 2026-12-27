@@ -16,7 +16,9 @@ import { coresStage } from './cores';
 import { diskStage } from './disk';
 import { evolutionStage } from './evolution/evolve';
 import { migrationStage } from './migration';
+import { asteroidName, cometName, moonName, planetName } from './names';
 import { normaliseSeed, stageRng, type StageName } from './seed';
+import type { BodyId } from '../../model/system/body';
 import {
   type GeneratedSystem,
   type GenParams,
@@ -52,8 +54,10 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     migration: 'none',
     history: {},
     states: {},
+    heat: {},
     worlds: {},
     deposits: {},
+    rings: [],
   };
 }
 
@@ -80,10 +84,14 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
   return {
     seed: ws.seed,
     name: converted.name,
-    star: { ...star },
+    star: {
+      ...star,
+      ...(star.companion ? { companion: { ...star.companion } } : {}),
+    },
     disk: { ...disk, iceLines: { ...disk.iceLines } },
     migration: ws.migration,
     ...(ws.migrationGiant !== undefined ? { migrationGiant: ws.migrationGiant } : {}),
+    ...(ws.kozai !== undefined ? { kozai: ws.kozai } : {}),
     counts: {
       planets: ws.bodies.length,
       gasGiants: count('gas-giant'),
@@ -99,7 +107,44 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
     belts: copied(ws.belts),
     smallBodies: copied(smallBodies),
     hidden: hiddenOf(ws),
+    heat: copied(ws.heat),
+    rings: copied(ws.rings),
+    swallowed: swallowedOf(ws, converted.name),
+    thawed: [...(ws.thawed ?? [])],
   };
+}
+
+/**
+ * What a red giant swallowed (S16b-13), in the order swallowed, named as lost bodies (S16b-37):
+ * planets "<star> lost I", "<star> lost II"… outward, their moons lettered in the working order,
+ * small bodies "<star> lost A-1" (comets "lost C-1") in the order swallowed.
+ */
+export function swallowedOf(ws: WorkingSystem, star: string): SystemSummary['swallowed'] {
+  const list = ws.swallowed ?? [];
+  if (list.length === 0) return [];
+  const lost = `${star} lost`;
+  const names = new Map<BodyId, string>();
+  const planets = list.filter((b) => b.role === 'planet').sort((p, q) => p.a - q.a);
+  planets.forEach((p, k) => {
+    const name = planetName(lost, k + 1);
+    names.set(p.id, name);
+    const moons = list.filter((m) => m.planetId === p.id);
+    moons.forEach((m, j) => names.set(m.id, moonName(name, j + 1)));
+  });
+  let asteroids = 0;
+  let comets = 0;
+  for (const b of list) {
+    if (b.role !== 'small-body') continue;
+    const comet = b.group === 'comet';
+    names.set(b.id, comet ? cometName(lost, ++comets) : asteroidName(lost, ++asteroids));
+  }
+  return list.map(({ id, role, a, time }) => ({
+    id,
+    name: names.get(id) ?? id,
+    role,
+    a,
+    time,
+  }));
 }
 
 /**

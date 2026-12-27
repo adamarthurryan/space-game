@@ -1,3 +1,4 @@
+import { MAX_EVOLVED_AGE, RGB_END } from './lateStar';
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../foundation/math/rng';
 import {
@@ -66,7 +67,12 @@ describe('stage 1, the cloud', () => {
       expect(star.mass).toBeGreaterThanOrEqual(lo);
       expect(star.mass).toBeLessThan(hi);
       expect(star.age).toBeGreaterThanOrEqual(1e9);
-      expect(star.age).toBeLessThanOrEqual(Math.min(10e9, 0.9 * star.lifetime));
+      // An evolved star is past its lifetime, up to the giant branch's tip (S16b-10).
+      if (star.late) {
+        expect(star.age).toBeGreaterThanOrEqual(star.lifetime);
+        expect(star.age).toBeLessThanOrEqual(star.lifetime * (1 + RGB_END));
+        expect(star.age).toBeLessThanOrEqual(MAX_EVOLVED_AGE);
+      } else expect(star.age).toBeLessThanOrEqual(Math.min(10e9, 0.9 * star.lifetime));
       expect(star.metallicity).toBeGreaterThanOrEqual(10 ** -0.5);
       expect(star.metallicity).toBeLessThanOrEqual(10 ** 0.5);
       expect(star.earlyHeat).toBeGreaterThanOrEqual(0.3);

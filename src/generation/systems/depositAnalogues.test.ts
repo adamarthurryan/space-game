@@ -17,14 +17,14 @@
  * - Moon: light metals 0.855, lean rare earths with lean uranium 0.575, polar ice 0.590; rich
  *   uranium and salts 0.
  * - Earth: rich phosphate 0.915, rich sulfides 0.825, salts 0.835, rich uranium 0.330, rich rare
- *   earths 0.180; iron-nickel 0 (re-measured after the checkpoint's even odds for life and ice
+ *   earths 0.180; iron-nickel 0; nitrogen, from its air, 1 (S16b-60) (re-measured after the checkpoint's even odds for life and ice
  *   limits; the other bodies' shares are unchanged).
  * - Mars: salts 0.795, lean phosphate 0.485, ground ice 0.765, nickel sulfides 0.405; plate
  *   sulfides and light metals 0.
  * - Metallic asteroid: iron-nickel and platinum 1, rich platinum 0.475; water ice and salts 0.
  * - Carbonaceous asteroid: carbonaceous rock 1, salts 0.535; rich metal ores 0.
  * - Enceladus: water ice 1, salts 0.595, phosphate in brine 0.695; metal ores 0.
- * - Titan: water ice and methane 0.705, nitrogen 0.475; metal ores 0.
+ * - Titan: water ice and methane 0.705, nitrogen, from its air, 1 (S16b-64); metal ores 0.
  * - Triton: water ice 1, nitrogen ice 0.595, methane 0.690; metal ores 0.
  * - Pluto: water ice 1, nitrogen ice 0.605, methane 0.705; metal ores 0.
  */
@@ -264,6 +264,7 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
       ['salts', has('salts'), { min: 0.7 }],
       ['rich uranium', has('uranium-ore', 'rich'), { min: 0.1 }],
       ['rich rare earths', has('rare-earth-ore', 'rich'), { min: 0.1 }],
+      ['nitrogen', byRule('nitrogen-air'), { exactly: ALL }],
       ['iron-nickel', has('iron-nickel'), { exactly: NONE }],
     ]);
   });
@@ -274,6 +275,7 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
       ['lean phosphate', has('phosphate', 'lean'), { min: 0.4 }],
       ['ground ice', byRule('ground-ice'), { min: 0.7 }],
       ['nickel sulfides', byRule('nickel-sulfides'), { min: 0.01 }],
+      ['nitrogen', has('nitrogen'), { exactly: NONE }],
       ['plate sulfides', byRule('plate-sulfides'), { exactly: NONE }],
       ['light metals', has('light-metal-ore'), { exactly: NONE }],
     ]);
@@ -312,7 +314,7 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
   it('Titan: water ice and methane, nitrogen; no metal ores', () => {
     expectShares('titan', steppedRuns('titan', TITAN, { start: TITAN_AIR }), [
       ['water ice and methane', bothOf(has('water-ice'), has('methane')), { min: 0.6 }],
-      ['nitrogen', has('nitrogen'), { min: 0.4 }],
+      ['nitrogen', byRule('nitrogen-air'), { exactly: ALL }],
       ['metal ores', anyMetalOre, { exactly: NONE }],
     ]);
   });

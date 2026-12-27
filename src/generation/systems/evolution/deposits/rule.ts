@@ -135,6 +135,6 @@ export interface DepositRule {
    * of the input, e.g. a bulk material's own share of the body (a single value draws nothing).
    */
   band?: readonly [number, number] | ((input: DepositInput) => readonly [number, number]);
-  /** The facts of the past it rests on, for its basis (S16-16). */
-  rests: readonly (keyof PastFacts)[];
+  /** The facts of the past it rests on, for its basis (S16-16), or a function of the input. */
+  rests: readonly (keyof PastFacts)[] | ((input: DepositInput) => readonly (keyof PastFacts)[]);
 }

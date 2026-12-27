@@ -19,6 +19,7 @@ import {
   type IntegrateEvent,
 } from '../../foundation/orbital/integrate';
 import { meanPositionInto } from '../../foundation/orbital/propagate';
+import { peakOrbitSpeed } from '../../foundation/orbital/soi';
 import {
   changeFrame,
   getBody,
@@ -301,7 +302,7 @@ export function integrateBurn(
       const q = orbit.a * (1 - orbit.e);
       const Q = orbit.a * (1 + orbit.e);
       if (q - R > r0 + reach || Q + R < r0 - reach) continue;
-      const vMax = Math.sqrt((mu * (1 + orbit.e)) / q);
+      const vMax = peakOrbitSpeed(orbit);
       children.push({ body: child, R, vMax });
       const pos = { x: 0, y: 0, z: 0 };
       const id = `enter:${child.id}`;
