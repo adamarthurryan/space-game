@@ -55,6 +55,7 @@ import {
   ALBEDO,
   conditionsOf,
   EARTH_RADIUS_KM,
+  fluxFactor,
   GM_EARTH,
   GM_SUN,
   radiusOf,
@@ -121,9 +122,12 @@ export { ALBEDO };
 
 // ---- Rules --------------------------------------------------------------------------------------
 
-/** Equilibrium temperature, K, at distance a (AU) from a star of this luminosity (L☉). */
-export function equilibriumTemperature(luminosity: number, a: number): number {
-  return (278.6 * ((1 - ALBEDO) * luminosity) ** 0.25) / Math.sqrt(a);
+/**
+ * Equilibrium temperature, K, on an orbit of semi-major axis a (AU) and eccentricity e round a star
+ * of this luminosity (L☉): the light averaged over the orbit (`fluxFactor`, S16c-9).
+ */
+export function equilibriumTemperature(luminosity: number, a: number, e: number): number {
+  return (278.6 * ((1 - ALBEDO) * luminosity * fluxFactor(e)) ** 0.25) / Math.sqrt(a);
 }
 
 /**
@@ -365,7 +369,7 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
     const mass = totalMass(b.mass);
     // At the present day: a thin envelope's size depends on its flux and age (S15-17).
     const radius = radiusOf(b.mass, conditionsOf(b, today));
-    const temperature = equilibriumTemperature(today.luminosity, b.a);
+    const temperature = equilibriumTemperature(today.luminosity, b.a, b.e);
     const mu = mass * GM_EARTH;
     // A node a stage fixed (the Kozai step, S16b-31) stands; the draw is made all the same.
     const lan = b.lan ?? d.lan;

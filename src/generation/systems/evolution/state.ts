@@ -21,6 +21,7 @@ import {
   coreRadius,
   EARTH_RADIUS_KM,
   equilibriumTemperatureAt,
+  fluxFactor,
   GM_EARTH,
   radiusOf,
   smallRadiusKm,
@@ -201,6 +202,11 @@ export interface BodyFixed {
   icy: boolean;
   /** AU from the star (a moon's planet's). */
   a: number;
+  /**
+   * Eccentricity of the orbit round the star (a moon's planet's): every flux is times its
+   * `fluxFactor` (S16c-9).
+   */
+  e: number;
   /** A moon's distance from its planet, planet radii. */
   planetDistance?: number;
   /** Years after collapse. */
@@ -243,7 +249,8 @@ export interface StepContext {
   temperature: number;
   /**
    * How much wider orbits round the star are at `time` than at formation, M_turnoff/M(t) (S16b-13):
-   * exactly 1 but on a red giant's branch. Every flux is at `a × orbitScale`.
+   * exactly 1 but on a red giant's branch. Every flux is at `a × orbitScale`, times the body's
+   * `fluxFactor` (S16c-9).
    */
   orbitScale: number;
   star: StarFacts;
@@ -297,6 +304,7 @@ export function planetFixed(
     kind: b.kind,
     ...bodyBasics(b.mass, radius, giant),
     a: b.a,
+    e: b.e,
     formedTime: b.formedTime,
     formedAt: b.formedAt,
     tidalHeat: 0,
@@ -338,6 +346,7 @@ export function moonFixed(
     planetMass,
     ...bodyBasics(m.mass, radiusKm / EARTH_RADIUS_KM, false),
     a: planet.a,
+    e: planet.e,
     planetDistance: distanceKm / planetRadiusKm,
     formedTime: m.formedTime,
     formedAt: m.formedAt,
@@ -405,7 +414,7 @@ export function magmaOceanAir(f: BodyFixed): BodyStateValues['air'] {
 
 /** A body's values when it joins stage 6 (S15-19, S15-23): the processes refine them at once. */
 export function startingValues(f: BodyFixed, star: StarFacts): BodyStateValues {
-  const flux = luminosityAt(star, f.formedTime) / f.a ** 2;
+  const flux = (luminosityAt(star, f.formedTime) / f.a ** 2) * fluxFactor(f.e);
   const temperature = equilibriumTemperatureAt(flux);
   const water = surfaceWater(f);
   const melt = meltOf(

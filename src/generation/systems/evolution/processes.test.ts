@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { StarFacts } from '../types';
 import { stepContexts } from './evolve';
+import { fluxFactor } from '../physical';
+import { presentDay } from './presentDay';
 import {
   boilingPoint,
+  floorPressure,
+  outgassingShare,
+  ROCK_FLOOR_PRESSURE,
   runawayFlux,
+  saturationPressure,
   shorelineRatio,
   surfaceTemperatureOf,
+  surfaceVolcanic,
   VOLCANIC_HEAT,
 } from './processes';
 import { luminosityAt, xuvAt, xuvFluence } from './star';
 import {
   aluminiumHeat,
+  EARTH_OCEAN,
   meltOf,
   startingValues,
   TIDAL_IO,
@@ -234,5 +242,65 @@ describe('processes alone (S15-12)', () => {
     const earth = evolve({ mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) });
     expect(earth.entries.at(-1)!.event).toBe('present-day');
     expect(earth.entries.length).toBeLessThan(10);
+  });
+});
+
+describe('climate fixes (S16c-9 to S16c-11)', () => {
+  it('averages the light over an eccentric orbit (S16c-9)', () => {
+    expect(fluxFactor(0)).toBe(1);
+    expect(fluxFactor(0.9)).toBeCloseTo(2.294, 3);
+    // An airless rock answers as the fourth root of the light.
+    const rock: Made = { mass: 0.0123, radius: 0.273, a: 1, iron: 0.08 };
+    const round = evolve(rock).values.surfaceTemperature;
+    const stretched = evolve({ ...rock, e: 0.6 }).values.surfaceTemperature;
+    expect(stretched / round).toBeCloseTo(fluxFactor(0.6) ** 0.25, 6);
+  });
+
+  it('outgasses fully on bare rock and not at all under the rock floor’s weight of water (S16c-10)', () => {
+    const made: Made = { mass: 1, radius: 1.2, a: 5, water: 0.5, tidalHeat: 1 };
+    const f = fixedOf(made);
+    const floor = ROCK_FLOOR_PRESSURE / floorPressure(EARTH_OCEAN, f);
+    const at = (water: number) => ({ ...startingValues(f, SUN), water, volcanic: true });
+    expect(outgassingShare(at(0), f)).toBe(1);
+    expect(outgassingShare(at(floor / 2), f)).toBeCloseTo(0.5, 12);
+    expect(outgassingShare(at(floor), f)).toBeCloseTo(0, 12);
+    expect(outgassingShare(at(2 * floor), f)).toBe(0);
+    expect(surfaceVolcanic(at(0.4 * floor), f)).toBe(true);
+    expect(surfaceVolcanic(at(0.6 * floor), f)).toBe(false);
+    // Golla VIII's case: half water, hot inside, volcanic only inside; a dry twin is volcanic.
+    const deep = evolve(made);
+    expect(deep.values.volcanic).toBe(true);
+    expect(presentDay(deep.values, deep.fixed, SUN.age).volcanic).toBe(false);
+    const dry = evolve({ ...made, water: 0 });
+    expect(presentDay(dry.values, dry.fixed, SUN.age).volcanic).toBe(true);
+  });
+
+  it('gives water’s saturation pressure over liquid (Murphy & Koop 2005; S16c-11)', () => {
+    // 0.0317 bar at 298 K and 1.334 at 381 K (IAPWS-95).
+    expect(Math.abs(saturationPressure(298) / 0.032 - 1)).toBeLessThan(0.03);
+    expect(Math.abs(saturationPressure(381) / 1.33 - 1)).toBeLessThan(0.03);
+    expect(saturationPressure(273.16)).toBeCloseTo(0.00612, 4);
+  });
+
+  it('adds the steam over a surface ocean to the air it reports, not to stage 6’s (S16c-11)', () => {
+    const f = fixedOf({ mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) });
+    const sea = (t: number, air: BodyStateValues['air']): BodyStateValues => ({
+      ...startingValues(f, SUN),
+      water: 1,
+      waterState: 'liquid',
+      surfaceTemperature: t,
+      air,
+      airless: false,
+    });
+    const warm = presentDay(sea(381, { nitrogen: 2 }), f, SUN.age);
+    expect(warm.surface).toBe('continental');
+    expect(warm.atmosphere.pressure).toBeCloseTo(2 + saturationPressure(381), 9);
+    expect(warm.atmosphere.main).toBe('nitrogen');
+    // Liquid under 1.6 bar, its steam is the largest gas.
+    const steamy = presentDay(sea(381, { nitrogen: 0.8, 'carbon-dioxide': 0.8 }), f, SUN.age);
+    expect(steamy.atmosphere.main).toBe('water');
+    // Ice adds none.
+    const frozen = { ...sea(250, { nitrogen: 1 }), waterState: 'ice' as const };
+    expect(presentDay(frozen, f, SUN.age).atmosphere.pressure).toBe(1);
   });
 });

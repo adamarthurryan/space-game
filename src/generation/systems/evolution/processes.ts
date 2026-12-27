@@ -9,7 +9,9 @@
  * that temperature (S15-21, S15-23), and last whether any air is left (S15-31). The star's brightening
  * and XUV (S15-15) are in the step's context (`star.ts`), and so are an evolved star's radius,
  * temperature and `orbitScale` (S16b-13): every flux is at `a × orbitScale`. The shoreline's XUV
- * fluence stays at `a`, since nearly all of it came on the main sequence.
+ * fluence stays at `a`, since nearly all of it came on the main sequence. Every flux, the XUV
+ * included, is averaged over the body's orbit round the star, `fluxFactor(e)` (S16c-9), but for a
+ * thin envelope's radius, which keeps `conditionsOf`'s plain flux as the other stages do.
  *
  * What moves steadily is returned in `set` (logged once, at the present day); each threshold crossed
  * is a `Crossing`, logged with exactly what it changed. Their lines are in `rules/index.ts`.
@@ -21,11 +23,12 @@ import {
   AIR_TOP,
   EARTH_RADIUS_KM,
   equilibriumTemperatureAt,
+  fluxFactor,
   GM_EARTH,
   radiusOf,
 } from '../physical';
 import { SUN_XUV_FLUX, xuvDose } from './star';
-import { isGiant, startingHeat, HEAT_RADIUS_CAP, HEAT_TIME, OUTGAS_N2 } from './state';
+import { EARTH_OCEAN, isGiant, startingHeat, HEAT_RADIUS_CAP, HEAT_TIME, OUTGAS_N2 } from './state';
 import type { BodyFixed, BodyStateValues, StepContext } from './state';
 
 /** A threshold a process crossed (S15-9): logged, with exactly the values it changed. */
@@ -53,6 +56,15 @@ export type Process = (
 
 type Air = BodyStateValues['air'];
 type Gas = Exclude<AtmosphereGas, 'none'>;
+
+/**
+ * The light on a body at a step, F⊕: at `a × orbitScale` (S16b-13), averaged over its orbit round the
+ * star (S16c-9; a moon's is its planet's).
+ */
+export const fluxOf = (
+  f: Pick<BodyFixed, 'a' | 'e'>,
+  c: Pick<StepContext, 'luminosity' | 'orbitScale'>,
+): number => (c.luminosity / (f.a * c.orbitScale) ** 2) * fluxFactor(f.e);
 
 // ---- Heat and volcanism (S15-19, S15-20) ------------------------------------------------------------
 
@@ -86,7 +98,51 @@ const heat: Process = (s, f, c) => {
 export const hasSurface = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
   !isGiant(f) && s.envelope <= 0;
 
-/** Volcanoes while the heat lasts (S15-20); while active they add carbon dioxide and nitrogen. */
+/**
+ * Water's weight on the rock under it, Pa, at which nothing erupts or reaches the air (S16c-10).
+ * Under more water than this, high-pressure ices (ice V and VI, from ~0.35 GPa near 0 °C) lie between
+ * the ocean and the rock, as in Ganymede, Titan and Callisto but not Europa or Enceladus (Vance et
+ * al. 2018, "Geophysical investigations of habitability in ice-covered ocean worlds"), and the weight
+ * of the water above holds the melt down (Noack et al. 2016, "Can the interior structure influence
+ * the habitability of a rocky planet?"). Life under ice also needs its ocean under it (`oceanOnRock`).
+ */
+export const ROCK_FLOOR_PRESSURE = 3.5e8;
+/**
+ * Volcanoes count at the surface (`WorldFacts.volcanic`, the volcanic surface) while they outgas at
+ * least this share of what they would on bare rock (S16c-10).
+ */
+export const SURFACE_VOLCANISM = 0.5;
+const EARTH_G = 9.80665;
+const KG_PER_EARTH_MASS_LIFE = 5.9722e24;
+const M_PER_EARTH_RADIUS = 6.371e6;
+
+/** The weight of `water` M⊕ of water spread over a body's surface, Pa (Infinity with no area). */
+export function floorPressure(water: number, f: Pick<BodyFixed, 'gravity' | 'radius'>): number {
+  const weight = water * KG_PER_EARTH_MASS_LIFE * f.gravity * EARTH_G;
+  const area = 4 * Math.PI * (f.radius * M_PER_EARTH_RADIUS) ** 2;
+  return area > 0 ? weight / area : Infinity;
+}
+
+/**
+ * The share of its outgassing a volcanic body's air receives (S16c-10): all of it on bare rock,
+ * falling as the weight of its surface water (in any state) nears `ROCK_FLOOR_PRESSURE`, none past it.
+ */
+export function outgassingShare(s: Readonly<BodyStateValues>, f: BodyFixed): number {
+  if (!(s.water > 0)) return 1;
+  return Math.max(0, 1 - floorPressure(s.water * EARTH_OCEAN, f) / ROCK_FLOOR_PRESSURE);
+}
+
+/**
+ * Volcanoes the surface shows (S16c-10): active, and outgassing at least `SURFACE_VOLCANISM` of the
+ * bare-rock rate. A body whose volcanoes are under deep water is volcanic only inside.
+ */
+export const surfaceVolcanic = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
+  s.volcanic && outgassingShare(s, f) >= SURFACE_VOLCANISM;
+
+/**
+ * Volcanoes while the heat lasts (S15-20); while active they add carbon dioxide and nitrogen, less
+ * under deep water (`outgassingShare`, S16c-10).
+ */
 const volcanism: Process = (s, f, c) => {
   if (!hasSurface(s, f)) return undefined;
   const active = s.heat >= VOLCANIC_HEAT;
@@ -98,7 +154,10 @@ const volcanism: Process = (s, f, c) => {
   }
   if (!active) return crossed.length > 0 ? { crossed } : undefined;
   const column = f.gravity / f.radius ** 2;
+  const share = outgassingShare(s, f);
+  if (!(share > 0)) return crossed.length > 0 ? { crossed } : undefined;
   const co2 =
+    share *
     OUTGAS_CO2 *
     s.heat *
     (f.ingredients.iron + f.ingredients.rock) *
@@ -131,12 +190,14 @@ const envelopeEscape: Process = (s, f, c) => {
   const core = f.solidMass;
   const gas = (core * s.envelope) / (1 - s.envelope);
   const mass = core + gas;
+  // The radius at the plain flux, as `conditionsOf` gives it to the other stages (S16c-9).
   const flux = c.luminosity / (f.a * c.orbitScale) ** 2;
   const radiusM =
     radiusOf({ ...f.ingredients, gas }, { flux, age: c.time }) * EARTH_RADIUS_KM * 1000;
   const fluenceSI =
-    (xuvDose(c.star, c.time - c.dt, c.time) * SUN_XUV_FLUX * SECONDS_PER_JULIAN_YEAR) /
-    (f.a * c.orbitScale) ** 2;
+    ((xuvDose(c.star, c.time - c.dt, c.time) * SUN_XUV_FLUX * SECONDS_PER_JULIAN_YEAR) /
+      (f.a * c.orbitScale) ** 2) *
+    fluxFactor(f.e);
   const lostKg =
     (ESCAPE_EFFICIENCY * Math.PI * radiusM ** 3 * fluenceSI) / (G_SI * mass * KG_PER_EARTH_MASS);
   const left = gas - lostKg / KG_PER_EARTH_MASS;
@@ -274,7 +335,7 @@ export const MOLTEN_SURFACE = 1400;
  * surface is then traced to a line of the log).
  */
 const temperature: Process = (s, f, c) => {
-  const flux = c.luminosity / (f.a * c.orbitScale) ** 2;
+  const flux = fluxOf(f, c);
   const gaseous = isGiant(f) || s.envelope > 0;
   const t = gaseous
     ? GIANT_1BAR * equilibriumTemperatureAt(flux)
@@ -370,8 +431,25 @@ function stateChange(
   return from === 'ice' ? 'water-thawed' : 'water-condensed';
 }
 
-const steamOf = (water: number, f: BodyFixed) =>
+/** bar of steam all of a body's `water` (Earth oceans) makes. */
+export const steamOf = (water: number, f: BodyFixed) =>
   (STEAM_BAR_PER_OCEAN * water * f.gravity) / f.radius ** 2;
+
+/**
+ * Water's saturation vapour pressure over liquid water at `t` K, bar (Murphy & Koop 2005, "Review of
+ * the vapour pressures of ice and supercooled water for atmospheric applications", eq. 10; fitted
+ * from 123 to 332 K, within about 1.5% of IAPWS-95 to 400 K). Held at the critical point above it.
+ */
+export function saturationPressure(t: number): number {
+  const T = Math.min(t, CRITICAL_TEMPERATURE);
+  const ln =
+    54.842763 -
+    6763.22 / T -
+    4.21 * Math.log(T) +
+    0.000367 * T +
+    Math.tanh(0.0415 * (T - 218.8)) * (53.878 - 1331.22 / T - 9.44523 * Math.log(T) + 0.014025 * T);
+  return Math.min(CRITICAL_PRESSURE, Math.exp(ln) / 1e5);
+}
 
 /**
  * Water (S15-21, S15-23): the runaway greenhouse past its threshold flux; liquid, ice or vapour by
@@ -385,8 +463,7 @@ const water: Process = (s, f, c) => {
   let state = s.waterState;
 
   if (!s.runaway && w > 0 && state === 'liquid' && s.envelope <= 0) {
-    const flux = c.luminosity / (f.a * c.orbitScale) ** 2;
-    if (flux >= runawayFlux(f.mass, c.temperature)) {
+    if (fluxOf(f, c) >= runawayFlux(f.mass, c.temperature)) {
       const air = { ...s.air, water: steamOf(w, f) };
       const changes: Partial<BodyStateValues> = { runaway: true, waterState: 'vapour', air };
       if (s.subsurfaceOcean) changes.subsurfaceOcean = false;
@@ -470,7 +547,7 @@ const vapourPressure = (ice: { at: number; lOverR: number }, t: number) =>
 /** How far past the cosmic shoreline a body is: its XUV received over the line's (< 1 keeps air). */
 export function shorelineRatio(f: BodyFixed, fluence: number): number {
   const line = (f.escapeSpeed / SHORELINE_SPEED) ** 4;
-  return line > 0 ? fluence / f.a ** 2 / line : Infinity;
+  return line > 0 ? ((fluence / f.a ** 2) * fluxFactor(f.e)) / line : Infinity;
 }
 
 /** Log₁₀ of the pressure whose `shape` is `y`, by Newton's method: a guide for `shapeInverse`. */
@@ -557,18 +634,11 @@ const keepingAir: Process = (s, f, c) => {
       if (ice && p > vapourPressure(ice, s.surfaceTemperature)) {
         // The last step's temperature may predate this air (a magma ocean's, at the start): hold
         // the gas to its vapour pressure at the temperature the present air gives, if warmer.
-        warmed ??= Math.max(
-          s.surfaceTemperature,
-          surfaceTemperatureOf(s, f, c.luminosity / (f.a * c.orbitScale) ** 2),
-        );
+        warmed ??= Math.max(s.surfaceTemperature, surfaceTemperatureOf(s, f, fluxOf(f, c)));
         p = Math.min(p, vapourPressure(ice, warmed));
       }
       if (gas === 'carbon-dioxide' && locking) {
-        const floor = weatheredCo2(
-          { ...s, air: { ...s.air, [gas]: p } },
-          f,
-          c.luminosity / (f.a * c.orbitScale) ** 2,
-        );
+        const floor = weatheredCo2({ ...s, air: { ...s.air, [gas]: p } }, f, fluxOf(f, c));
         if (p > floor) p = floor + (p - floor) * Math.exp(-c.dt / LOCKING_TIME);
       }
       if (!(p >= GAS_GONE)) {

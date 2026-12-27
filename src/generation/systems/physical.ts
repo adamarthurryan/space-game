@@ -93,6 +93,17 @@ export function equilibriumTemperatureAt(flux: number): number {
 }
 
 /**
+ * The light a body on an orbit of eccentricity `e` receives over a whole orbit, relative to a round
+ * orbit of the same semi-major axis: 1/√(1 − e²), since the flux goes as 1/r² and the time spent at
+ * r as r² (S16c-9; Williams & Pollard 2002, "Earth-like worlds on eccentric orbits"). Every flux
+ * stage 6 computes, the conversion's equilibrium temperatures and small bodies' deposit temperatures
+ * take it, so one temperature holds everywhere. A thin envelope's radius (`conditionsOf`) doesn't.
+ */
+export function fluxFactor(e: number): number {
+  return 1 / Math.sqrt(1 - e * e);
+}
+
+/**
  * What a thin envelope's size depends on besides the planet (S15-17): the flux it receives, F⊕,
  * and its age, years.
  */

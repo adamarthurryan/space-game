@@ -7,7 +7,12 @@
  * - **Surface**, by a fixed order of tests: gaseous (a giant, or an envelope that isn't Hycean),
  *   molten, hycean, ocean, continental, icy, volcanic, desert, cratered.
  * - **Air:** the main gas is the one with the largest pressure; under `AIRLESS` bar a body is
- *   airless. Giants and envelopes are hydrogen, with no surface pressure.
+ *   airless. Giants and envelopes are hydrogen, with no surface pressure. Over a surface ocean the
+ *   air also holds water's saturation vapour pressure at the surface temperature (S16c-11), so steam
+ *   may be its main gas; stage 6's air leaves it out, as its greenhouse counts it (`vapourTau`), and
+ *   so do the deposits, which read stage 6's air.
+ * - **Volcanism** is at the surface only while the volcanoes outgas at least `SURFACE_VOLCANISM` of
+ *   the bare-rock rate (S16c-10): under deep water a body is volcanic only inside.
  * - **Ocean:** at the surface (liquid water deep enough to cover it), under ice (S15-23), or under
  *   hydrogen (Hycean, S15-18).
  * - **Surface age, traits, processes going on today** (sprint 16c, planning/sprint-16c.md): until
@@ -17,7 +22,16 @@
 
 import type { AtmosphereGas, SurfaceType, WorldFacts } from '../../../model/system/body';
 import { AIR_TOP } from '../physical';
-import { COVERING_DEPTH, depthOf, HYCEAN_MAX, MOLTEN_SURFACE, pressureOf } from './processes';
+import {
+  COVERING_DEPTH,
+  depthOf,
+  HYCEAN_MAX,
+  MOLTEN_SURFACE,
+  pressureOf,
+  saturationPressure,
+  steamOf,
+  surfaceVolcanic,
+} from './processes';
 import { isGiant, type BodyFixed, type BodyStateValues } from './state';
 
 /** Air under this, bar, is none: the top of an atmosphere (S15-32), so an airless body. */
@@ -69,11 +83,23 @@ function solidSurface(s: Readonly<BodyStateValues>, f: BodyFixed): SurfaceType {
     return depth >= OCEAN_WORLD_DEPTH ? 'ocean' : 'continental';
   }
   if (covered && s.waterState === 'ice') return 'icy';
-  if (s.volcanic) return 'volcanic';
+  if (surfaceVolcanic(s, f)) return 'volcanic';
   return pressureOf(s.air) >= DESERT_AIR ? 'desert' : 'cratered';
 }
 
 const NO_ICE = { polar: false, subsurface: false, global: false } as const;
+
+/**
+ * The air over a surface ocean (S16c-11): stage 6's, plus water's saturation vapour pressure at the
+ * surface temperature (no more than all its water would make).
+ */
+export function withSteam(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+): Readonly<BodyStateValues['air']> {
+  const steam = Math.min(saturationPressure(s.surfaceTemperature), steamOf(s.water, f));
+  return steam > 0 ? { ...s.air, water: (s.air.water ?? 0) + steam } : s.air;
+}
 
 /**
  * A body's present-day world from its last stage 6 values (S15-31), with `age` the star's age,
@@ -96,14 +122,15 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
       ...story,
     };
   }
-  // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
-  const main = s.airless ? 'none' : mainGas(s.air);
   const surface = solidSurface(s, f);
+  const air = surface === 'ocean' || surface === 'continental' ? withSteam(s, f) : s.air;
+  // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
+  const main = s.airless ? 'none' : mainGas(air);
   return {
     surface,
     temperature,
     atmosphere: {
-      pressure: main === 'none' ? 0 : pressureOf(s.air),
+      pressure: main === 'none' ? 0 : pressureOf(air),
       main,
       oxygen: s.life === 'oxygen-making',
     },
@@ -114,7 +141,7 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
         : s.subsurfaceOcean
           ? 'under-ice'
           : 'none',
-    volcanic: s.volcanic,
+    volcanic: surfaceVolcanic(s, f),
     life: s.life,
     ...story,
   };

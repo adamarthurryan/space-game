@@ -437,14 +437,14 @@ describe('a red giant’s late steps (S16b-13)', () => {
     const tell = (tau: number, role: 'planet' | 'moon') =>
       swellingEntry(
         at(tau),
-        { role, a: 2 },
+        { role, a: 2, e: 0 },
         { surfaceTemperature: 200 },
         { surfaceTemperature: 300 },
       );
     expect(
       swellingEntry(
         SUN,
-        { role: 'planet', a: 2 },
+        { role: 'planet', a: 2, e: 0 },
         { surfaceTemperature: 1 },
         { surfaceTemperature: 2 },
       ),

@@ -28,7 +28,7 @@ import {
   TIDAL_REACH_SMALL,
   tidalReach,
 } from '../lateStar';
-import { totalMass } from '../physical';
+import { fluxFactor, totalMass } from '../physical';
 import {
   STAR_ID,
   type HistoryEntry,
@@ -399,15 +399,16 @@ export function lateStarEntries(star: StarFacts): HistoryEntry[] {
  */
 export function swellingEntry(
   star: StarFacts,
-  fixed: Pick<BodyFixed, 'role' | 'a'>,
+  fixed: Pick<BodyFixed, 'role' | 'a' | 'e'>,
   turnoff: Pick<BodyStateValues, 'surfaceTemperature'>,
   today: Pick<BodyStateValues, 'surfaceTemperature'>,
 ): HistoryEntry | undefined {
   const { late } = star;
   if (!late) return undefined;
   const scale = lateOrbitScale(star);
-  const lightFrom = star.luminosity / fixed.a ** 2;
-  const lightTo = late.luminosity / (fixed.a * scale) ** 2;
+  // Averaged over the orbit (S16c-9), as stage 6 stepped it.
+  const lightFrom = (star.luminosity / fixed.a ** 2) * fluxFactor(fixed.e);
+  const lightTo = (late.luminosity / (fixed.a * scale) ** 2) * fluxFactor(fixed.e);
   if (lightTo < SWELLING_GAIN * lightFrom) return undefined;
   const widened = fixed.role === 'planet' && scale >= 1 + MASS_LOSS_TOLD;
   return {

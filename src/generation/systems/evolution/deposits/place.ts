@@ -23,6 +23,7 @@ import type { BodyId, Deposit, DepositGrade, WorldFacts } from '../../../../mode
 import {
   EARTH_RADIUS_KM,
   equilibriumTemperatureAt,
+  fluxFactor,
   GM_EARTH,
   smallRadiusKm,
   totalMass,
@@ -129,6 +130,7 @@ function smallFixed(
   formedAt: number,
   formedTime: number,
   a: number,
+  e: number,
   luminosity: number,
   age: number,
   iceLines: Readonly<IceLines>,
@@ -147,7 +149,8 @@ function smallFixed(
     formedAt,
     formedTime,
     iceLines,
-    temperature: equilibriumTemperatureAt(luminosity / a ** 2),
+    // Averaged over its orbit round the star (S16c-9; a small moon's is its planet's).
+    temperature: equilibriumTemperatureAt((luminosity / a ** 2) * fluxFactor(e)),
     age,
   };
 }
@@ -254,7 +257,16 @@ export function smallBodyInput(
     id: b.id,
     role: 'small-body',
     fixed: {
-      ...smallFixed(b.mass, b.formedAt, b.formedTime, b.a, star.luminosity, star.age, iceLines),
+      ...smallFixed(
+        b.mass,
+        b.formedAt,
+        b.formedTime,
+        b.a,
+        b.e,
+        star.luminosity,
+        star.age,
+        iceLines,
+      ),
       group: b.group,
     },
     chemistry: chemistryFor(b.id, b.formedAt, star, iceLines, stage),
@@ -299,6 +311,7 @@ export function depositInputs(
         m.formedAt,
         m.formedTime,
         planet.a,
+        planet.e,
         star.luminosity,
         star.age,
         disk.iceLines,

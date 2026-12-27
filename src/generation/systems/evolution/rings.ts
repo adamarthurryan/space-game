@@ -26,6 +26,7 @@ import {
   conditionsOf,
   EARTH_RADIUS_KM,
   equilibriumTemperatureAt,
+  fluxFactor,
   GM_EARTH,
   GM_SUN,
   KG_PER_EARTH_MASS,
@@ -326,7 +327,9 @@ export function ringStep(ws: WorkingSystem, stage: Rng, times: readonly number[]
       settled: settledAt(ws, b, moons),
       times,
       temperatureAt: (time) =>
-        equilibriumTemperatureAt(luminosityAt(star, time) / (a * orbitScaleAt(star, time)) ** 2),
+        equilibriumTemperatureAt(
+          (luminosityAt(star, time) / (a * orbitScaleAt(star, time)) ** 2) * fluxFactor(b.e),
+        ),
     };
     const made = ringsFor(place, drawRings(purposeRng(stage, b.id, 'rings')));
     if (made.rings) rings.push({ planetId: b.id, ...made.rings });

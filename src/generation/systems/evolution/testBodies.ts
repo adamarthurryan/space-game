@@ -49,6 +49,8 @@ export interface Made {
   formedTime?: number;
   /** AU from the star where it formed (`a` by default): a captured moon's differs. */
   formedAt?: number;
+  /** Eccentricity round the star (0 by default). */
+  e?: number;
 }
 
 /** A hand-made body: what doesn't change, as `stateBodies` would make it. */
@@ -64,6 +66,7 @@ export function fixedOf({
   impacts = [],
   formedTime = 5e6,
   formedAt = a,
+  e = 0,
 }: Made): BodyFixed {
   const solids = mass * (1 - envelope);
   const icy = water >= 0.01;
@@ -84,6 +87,7 @@ export function fixedOf({
     escapeSpeed: 11.186 * Math.sqrt(solids / radius),
     icy,
     a,
+    e,
     formedTime,
     formedAt,
     tidalHeat,

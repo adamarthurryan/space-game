@@ -90,8 +90,8 @@ const airWorld = (main: AtmosphereGas, pressure: number, temperature: number): W
 
 describe('the rules', () => {
   it('equilibrium temperature: about 255 K for the Earth, falling as 1/√a', () => {
-    expect(equilibriumTemperature(1, 1)).toBeCloseTo(255, 0);
-    expect(equilibriumTemperature(1, 4)).toBeCloseTo(255 / 2, 0);
+    expect(equilibriumTemperature(1, 1, 0)).toBeCloseTo(255, 0);
+    expect(equilibriumTemperature(1, 4, 0)).toBeCloseTo(255 / 2, 0);
   });
 
   it('makes atmosphere heights from the air (S15-32)', () => {

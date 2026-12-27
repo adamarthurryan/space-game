@@ -3,6 +3,10 @@
  * companions and evolved stars included, gives the same system, summary and history as recorded.
  * A failure names the parts that moved. If the change was meant to move them, compare the versions
  * first, then write the fixture again (`node scripts/systems/fixture.mjs`).
+ *
+ * Retired by sprint 16c's step 2 (planning/sprint-16c.md: the climate fixes, S16c-9 to S16c-11, move
+ * every seed; generator 11): the comparisons with the recording are skipped until step 8 records
+ * `generator11.json`. The hashing itself is still checked.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -15,7 +19,8 @@ import { GENERATOR_VERSION } from './types';
 const recorded = fixture as Fixture;
 
 describe('the generator 10 baseline', () => {
-  it('records this generator over the fixture seeds', () => {
+  // Retired with generator 10 (S16c, step 2).
+  it.skip('records this generator over the fixture seeds', () => {
     expect(recorded.generator).toBe(GENERATOR_VERSION);
     expect(Object.keys(recorded.seeds)).toEqual([...FIXTURE_SEEDS]);
   });
@@ -29,7 +34,8 @@ describe('the generator 10 baseline', () => {
     expect(hashText('')).toMatch(/^[0-9a-f]{16}$/);
   });
 
-  it('every seed is as recorded, whole', () => {
+  // Retired with generator 10 (S16c, step 2).
+  it.skip('every seed is as recorded, whole', () => {
     let companions = 0;
     let evolved = 0;
     for (const seed of FIXTURE_SEEDS) {
