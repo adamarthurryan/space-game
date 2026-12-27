@@ -63,6 +63,7 @@ import {
   type BodyState,
   type BodyStateValues,
   type StepContext,
+  isGiant,
 } from './state';
 
 /** Steps from the first to the star's age (S15-7). */
@@ -490,6 +491,7 @@ export function evolutionStage(
 ): WorkingSystem {
   const star = ws.star!;
   const states: WorkingSystem['states'] = {};
+  const heat: WorkingSystem['heat'] = {};
   const worlds: WorkingSystem['worlds'] = {};
   let history = ws.history;
   const addEntries = (id: BodyId, entries: readonly HistoryEntry[]) => {
@@ -513,6 +515,7 @@ export function evolutionStage(
     }
     fixedById.set(id, fixed);
     states[id] = values;
+    if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: fixed.tidalHeat };
     worlds[id] = presentDay(values, fixed);
     if (!at) continue;
     if (at.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);
@@ -529,6 +532,7 @@ export function evolutionStage(
       ...ws,
       history,
       states,
+      heat,
       worlds,
       bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
       smallBodies,
@@ -604,6 +608,7 @@ export function evolutionStage(
       : star,
     history,
     states,
+    heat,
     worlds,
     bodies: ws.bodies
       .filter((b) => !gone.has(b.id))

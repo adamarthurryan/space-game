@@ -7,6 +7,7 @@ import {
   type StarInfo,
 } from '../../../model/system/body';
 import {
+  interiorHeatOf,
   massLostOf,
   useGeneratedHistory,
   type GeneratedHistory,
@@ -180,7 +181,7 @@ export function BodyInspector() {
       )}
       {body.world && (
         <Section id="body.world" title="World" defaultOpen>
-          <Rows rows={worldRows(body.world)} label="World" />
+          <Rows rows={worldRows(body.world, interiorHeatOf(params, body.id))} label="World" />
         </Section>
       )}
       {orbit && (

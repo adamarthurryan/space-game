@@ -144,6 +144,16 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     expect(screen.queryByText('Mass lost')).toBeNull();
   });
 
+  it('says how warm a body’s interior is, but not from another generator’s save (S16b-68)', () => {
+    open(GENERATOR_VERSION, 'seed-193');
+    render(<BodyInspector />);
+    select('gen-p8');
+    expect(valueOf('World', 'Interior heat')).toBe('0.61 × Earth’s, radioactive');
+    open(GENERATOR_VERSION - 1, 'seed-193');
+    expect(valueOf('World', 'Ocean')).toBe('Under the ice');
+    expect(screen.queryByText('Interior heat')).toBeNull();
+  });
+
   it('shows the History, closed at first, only with the setting on; the star too', async () => {
     const user = userEvent.setup();
     open();

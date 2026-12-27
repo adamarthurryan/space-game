@@ -289,6 +289,15 @@ export interface BeltFacts {
 }
 
 /** The facts sprint 14's browser will list (S13-1). */
+/**
+ * Heat flowing out of a body's interior today, per area, relative to Earth's (S16b-68): `total`, and
+ * the part of it from tides.
+ */
+export interface InteriorHeat {
+  total: number;
+  tidal: number;
+}
+
 export interface SystemSummary {
   seed: string;
   /** The star's invented name (decision 627). */
@@ -322,6 +331,8 @@ export interface SystemSummary {
    * either are listed.
    */
   hidden: Record<BodyId, { lifeUnderIce: boolean; lifeEnded?: number }>;
+  /** Interior heat by body, for each stepped planet and moon but the giants (S16b-68). */
+  heat: Record<BodyId, InteriorHeat>;
   /** Planets' rings, outward (S16b-20 in planning/sprint-16b.md). */
   rings: RingFacts[];
   /**
@@ -449,6 +460,8 @@ export interface WorkingSystem {
   history: Record<BodyId, HistoryEntry[]>;
   /** Stage 6's last values by body (S15-1); empty before it runs. */
   states: Record<BodyId, BodyStateValues>;
+  /** Stage 6's interior heat by body, giants left out (S16b-68). */
+  heat: Record<BodyId, InteriorHeat>;
   /** Stage 6's present day by body (S15-31): every planet and moon above the major-body mass. */
   worlds: Record<BodyId, WorldFacts>;
   /** Deposits by body, placed last in stage 6 (S16-7); a body without any has no entry. */

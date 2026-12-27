@@ -40,3 +40,8 @@ All twelve were opened, on software rendering, with no errors in the console and
 - **Ice on airless bodies is lost at the wrong temperature and pace.** It is safe up to 273 K, so IV a to d keep their ice at 213 K, though in a vacuum it should go well below that (small bodies use 180 K, rings 120 K). Past 273 K it goes with an e-folding time of 50 million years, meant for a steam atmosphere, and for the whole last step of 136 million years, though III c passed 273 K only about 6 million years ago. Without air, on so small a moon, it should be gone in far less.
 - **What is left doesn't add up.** II d and III c still hold about 5% of an Earth ocean as vapour with no air to be in, and keep their radius and mass, though ice was over half of them.
 - **Steam worlds.** II d (escape speed 0.67 km/s, water vapour at 368 K moving at about 0.58) can't hold steam at all. A moon the size of Ganymede (2.7 km/s) could for a while. With the thawing already moved to 16c.
+**`seed-193`, Golla VIII** (e 0.9, 6.29 AU, so 0.63 to 11.96 AU every 18 years).
+
+- **One temperature for the whole orbit.** Stage 6 uses the light at the semi-major axis: 69 K. Averaged over the orbit the light is 2.3 times that (1/√(1 − e²)), about 85 K; with the same air and ice it would swing from about 50 K to 220 K if it answered at once. The user is content to leave it; a candidate for 16c.
+- **Interior heat** is now in the inspector (S16b-68).
+- **Volcanoes under a deep ocean.** Volcanism looks only at heat, so VIII, over half water, counts as volcanic and its rock feeds its air, though its volcanoes would be under a deep ocean and high-pressure ice. For 16c.

@@ -8,7 +8,11 @@
 
 import type { ScenarioParams } from '../../generation/scenarios/scenario';
 import { generateSystem } from '../../generation/systems/generate';
-import { GENERATOR_VERSION, type HistoryEntry } from '../../generation/systems/types';
+import {
+  GENERATOR_VERSION,
+  type HistoryEntry,
+  type InteriorHeat,
+} from '../../generation/systems/types';
 import type { BodyId } from '../../model/system/body';
 import { useSettings } from './settings';
 import { useWorld } from './useWorld';
@@ -23,8 +27,16 @@ export type GeneratedHistory =
 
 const NONE: GeneratedHistory = Object.freeze({ status: 'none' });
 
-/** The one system's history kept, and its star's lost mass: the last game's, by seed and epoch. */
-let kept: { key: string; history: GeneratedHistory; massLost: number | null } | null = null;
+/**
+ * The one system's history kept, with its star's lost mass and its bodies' interior heat: the last
+ * game's, by seed and epoch.
+ */
+let kept: {
+  key: string;
+  history: GeneratedHistory;
+  massLost: number | null;
+  heat: Readonly<Record<BodyId, InteriorHeat>>;
+} | null = null;
 
 /**
  * The history of the system `params` makes. The generator runs only for a generated scenario of
@@ -44,6 +56,7 @@ export function historyOf(params: ScenarioParams): GeneratedHistory {
       key,
       history: { status: 'ready', history },
       massLost: late ? mass - late.mass : null,
+      heat: summary.heat,
     };
   }
   return kept.history;
@@ -56,6 +69,14 @@ export function historyOf(params: ScenarioParams): GeneratedHistory {
  */
 export function massLostOf(params: ScenarioParams): number | null {
   return historyOf(params).status === 'ready' ? (kept?.massLost ?? null) : null;
+}
+
+/**
+ * A body's interior heat today (S16b-68), for everyone. A save doesn't keep it, so it comes from the
+ * same run; null for a giant or small body, and where no run can be made.
+ */
+export function interiorHeatOf(params: ScenarioParams, id: BodyId): InteriorHeat | null {
+  return historyOf(params).status === 'ready' ? (kept?.heat[id] ?? null) : null;
 }
 
 /** Forgets the kept history (tests). */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorldFacts } from '../../../model/system/body';
 import { formatPressure, formatTemperature } from '../format';
-import { worldLine, worldRows } from './worldText';
+import { heatText, worldLine, worldRows } from './worldText';
 
 const earth: WorldFacts = {
   surface: 'continental',
@@ -24,6 +24,15 @@ describe('worldText (S15-37, S15-39)', () => {
       ['Volcanism', 'Active'],
       ['Life', 'Oxygen-making'],
     ]);
+  });
+
+  it('says how warm the interior is, and why (S16b-68)', () => {
+    expect(heatText({ total: 0.607, tidal: 0 })).toBe('0.61 × Earth’s, radioactive');
+    expect(heatText({ total: 0.2, tidal: 0.05 })).toBe('0.20 × Earth’s, partly tidal');
+    expect(heatText({ total: 20, tidal: 19.9 })).toBe('20.00 × Earth’s, mostly tidal');
+    expect(heatText({ total: 2e-6, tidal: 0 })).toBe('Under 0.01 × Earth’s');
+    const rows = worldRows(earth, { total: 1, tidal: 0 });
+    expect(rows[5]).toEqual(['Interior heat', '1.00 × Earth’s, radioactive']);
   });
 
   it('words a giant, an airless body, and the browser line', () => {

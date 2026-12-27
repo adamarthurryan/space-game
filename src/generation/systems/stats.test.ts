@@ -237,6 +237,7 @@ const summary: SystemSummary = {
     small('gen-c2', 'comet'),
   ],
   // Surface life ended on the first planet; life under the second disk moon's ice.
+  heat: {},
   hidden: {
     'gen-p1': { lifeUnderIce: false, lifeEnded: 2e9 },
     'gen-p3-m2': { lifeUnderIce: true },
