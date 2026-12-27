@@ -502,7 +502,7 @@ type AlarmEventType =
   - **The companion** (`companion.ts`) is drawn last in stage 1 and is on `star.companion`. Stages 2, 4 and 5 read only `stableReach`, 0.9 of Holman and Wiegert's stable limit: the disk ends there, and no planet, belt or comet may reach past it. The last steps of stage 4 but the tidal rounding hold planets inside it and apply the Kozai effect to the outermost.
   - **An evolved star** (`lateStar.ts`) is also drawn in stage 1. `StarFacts` keeps the main-sequence star, which the disk, cores and moons saw; `star.late` has today's, read only through `todayStar`, `lateOrbitScale` and stage 6's step contexts. Stage 6 then has 8 more steps from turnoff to today, in which the star swallows what it reaches (`ws.swallowed`). At its end, orbits, belts and the companion's orbit widen by the mass the star lost, and icy small bodies dry out.
   - **Belts and rings** (`evolution/belts.ts`, `evolution/rings.ts`) are two steps between that and the deposits, which change nothing else.
-  - **The baseline fixture** (`fixtures/generator10.json`) holds hashes of 300 whole systems, so a change that moves a seed's system by accident fails a test (S16b-63). Sprint 16c's climate fixes (generator 11) retired it until `generator11.json` is recorded.
+  - **The baseline fixture** (`fixtures/generator11.json`) holds hashes of 300 whole systems, so a change that moves a seed's system by accident fails a test (S16b-63). Recorded at sprint 16c's step 8, after part 1's tuning; it replaced `generator10.json`.
 
   `GENERATOR_VERSION` is 11 since sprint 16c's climate fixes (light averaged over eccentric orbits, volcanoes under deep water, steam over hot seas; S16c-9 to S16c-11).
 

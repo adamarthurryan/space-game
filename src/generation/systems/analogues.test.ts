@@ -167,7 +167,9 @@ describe(`the analogues (at least ${PASS_SHARE * 100}% of ${RUNS} runs each)`, (
     expect(share).toBe(1);
   });
 
-  it('Ganymede: under `OCEAN_HEAT` today, so no ocean under its ice, not volcanic, and old ice (S16c-12, S16c-18)', () => {
+  // Made here without its layering draw, so unseparated: no ocean. Separated, as the real one is,
+  // its rock's heat keeps one (`insulatedOcean`, sprint 16c's step 8; `processes.test.ts`).
+  it('Ganymede: under `OCEAN_HEAT` today, unseparated, so no ocean under its ice, not volcanic, and old ice (S16c-12, S16c-18)', () => {
     const share = passShare(
       'ganymede',
       GANYMEDE,

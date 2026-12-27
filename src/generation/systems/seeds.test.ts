@@ -736,9 +736,30 @@ describe('a thousand seeds', () => {
         if (on) hazy++;
       }
     }
-    // Measured: 41 Titans over the thousand seeds, and 273 hazy bodies, 3 of them moons.
+    // Measured: 41 Titans over the thousand seeds, and 273 hazy bodies, 3 of them moons; since step
+    // 8 (methane kept from 0.2 bar), about 36 Titans and 300 hazy bodies, 11 of them moons.
     expect(titans).toBeGreaterThanOrEqual(N / 200);
     expect(hazy).toBeGreaterThan(0);
+  });
+
+  it('the bodies as tuned at sprint 16c’s step 8, the look’s numbers (S16c-8)', () => {
+    // Measured over seed-0 to seed-999: plain moons 75.0% of stepped moons (68.5% before sprint
+    // 16c; the look sets the target), chains 31.7, Titans 2.4, Europas 5.5, Ios 3.5 and Callistos
+    // 86.5 per 100 giants; per 100 bodies dark-trailing 12.4 and hazy 2.0; moons of young ice 7.0%.
+    const d = stats.details;
+    const within = (key: keyof typeof d, low: number, high: number) => {
+      expect(d[key], key).toBeGreaterThanOrEqual(low);
+      expect(d[key], key).toBeLessThanOrEqual(high);
+    };
+    within('plainMoons', 0.7, 0.8);
+    within('chains', 25, 40);
+    within('titans', 1, 5);
+    within('europas', 3, 9);
+    within('ios', 1.5, 6);
+    within('callistos', 70, 105);
+    within('trait-dark-trailing', 9, 16);
+    within('trait-hazy', 1.2, 3);
+    within('moons-icy', 0.05, 0.09);
   });
 
   it('every world’s traits and processes are known, in order, and its surface no older than it (S16c-18, S16c-19)', () => {
@@ -1042,12 +1063,13 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
 
   it('life as its even odds give it (the checkpoint of sprint 16)', () => {
     // Measured: surface life ever 27.6%, today 25.0%, life under ice 36.3% of systems; life under
-    // ice 9.3% since tides heat only resonant chains (S16c-12), so fewer moons keep an ocean. The
-    // look (step 8 of sprint 16c) and its step 11 (life's odds, with the user) revisit it.
+    // ice 9.3% since tides heat only resonant chains (S16c-12), so fewer moons keep an ocean, and
+    // 13.8% since the rock's heat keeps the oceans of large separated moons (sprint 16c's step 8).
+    // Its step 11 (life's odds, with the user) revisits it.
     expect(stats.having.lifeEver).toBeGreaterThan(0.22);
     expect(stats.having.lifeEver).toBeLessThan(0.33);
-    expect(stats.having.lifeUnderIce).toBeGreaterThan(0.05);
-    expect(stats.having.lifeUnderIce).toBeLessThan(0.15);
+    expect(stats.having.lifeUnderIce).toBeGreaterThan(0.1);
+    expect(stats.having.lifeUnderIce).toBeLessThan(0.18);
   });
 
   it('a stepped body holds water ice exactly where stage 6 left ice at its surface (S16c-14)', () => {

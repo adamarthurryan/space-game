@@ -142,9 +142,11 @@ const IO_DISTANCE_KM = 421_700;
 /**
  * An icy body is one layer further separated than its melt alone gives this often (S16c-13): how fast
  * it formed, which isn't modelled, decides how much of its heat of accretion it kept (Barr & Canup
- * 2008, Callisto's slow growth).
+ * 2008, Callisto's slow growth). 0.3 until sprint 16c's step 8, when most of the generator's large
+ * moons came out unseparated (Callistos 122 per 100 giants); among the Solar System's icy moons over
+ * 400 km only Callisto, and perhaps Rhea, are thought unseparated, so as likely as not.
  */
-export const LAYERING_SPREAD = 0.3;
+export const LAYERING_SPREAD = 0.5;
 /** Escape speed from Earth's surface, km/s. */
 const EARTH_ESCAPE_SPEED = 11.186;
 /** Water's freezing and boiling points at 1 bar, K: the starting state's first guess. */
@@ -440,10 +442,13 @@ export function tidalHeatAt(f: Pick<BodyFixed, 'tidalHeat' | 'chain'>, time: num
 
 /**
  * A gas giant's magnetosphere darkens the trailing side of a locked moon inside this many of its
- * radii (S16c-17): Jupiter's reaches Callisto at 26 radii and beyond (Khurana et al. 2004, in
- * Jupiter, Bagenal and others, eds.); Saturn's darkens Dione and Rhea's trailing sides.
+ * radii (S16c-17), where its plasma is dense: Europa and Ganymede (15 radii) have dark trailing
+ * sides, Callisto (26) not, its leading side being the darker (Bottke et al. 2013, Icarus 223, 775);
+ * Saturn's, whose magnetopause lies about 20 to 25 radii out with Titan at its edge, darkens Tethys,
+ * Dione and Rhea's (Schenk et al. 2011, Icarus 211, 740). 50 until sprint 16c's step 8, when most
+ * of a gas giant's disk moons had it.
  */
-export const MAGNETOSPHERE_RADII = 50;
+export const MAGNETOSPHERE_RADII = 20;
 
 /**
  * A locked moon's coatings (S16c-17): `leading` with a captured moon farther out round the same

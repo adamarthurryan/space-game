@@ -471,6 +471,14 @@ export function iceOutgassing(
 /** A thick atmosphere, bar (Titan's is 1.5): the deposits' too (`rules/ices.ts`). */
 export const THICK_AIR = 0.5;
 /**
+ * Air, bar, a body needs to keep the methane it resupplies (S16c-16): enough that its
+ * `METHANE_SHARE_TODAY` reaches `HAZE_METHANE` and the `methane-air` deposit's 0.01 bar, so hazy,
+ * outgassing and the deposit stay one fact. Haze itself needs no thick air: Pluto's forms under
+ * 10 µbar (Gladstone et al. 2016, Science 351, aad8866). `THICK_AIR` until sprint 16c's step 8,
+ * which left most generated Titans (0.1 to 0.4 bar) without methane.
+ */
+export const METHANE_AIR_MIN = 0.2;
+/**
  * The chance that a body able to resupply its methane is doing so today (S16c-7, S16c-16): methane is
  * broken up by sunlight in 10 to 100 Myr (Atreya et al. 2006, Planet. Space Sci. 54, 1177), so
  * Titan's must be resupplied from inside, perhaps in episodes (Tobie, Lunine and Sotin 2006) whose
@@ -490,13 +498,13 @@ export const LARGE_ICY_RADIUS = 1000;
 /**
  * Whether a body could be resupplying methane today (S16c-16): icy and frozen, with methane in its ices as the
  * deposits count it (any share in `iceMix`, or a large icy body, `LARGE_ICY_RADIUS`), its `ices`
- * not all lost, under at least `THICK_AIR` of air.
+ * not all lost, under at least `METHANE_AIR_MIN` of air.
  */
 export function canOutgasMethane(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
   if (!hasSurface(s, f) || !f.icy || !f.iceMix || s.airless || s.waterState !== 'ice') return false;
   const methane = f.iceMix.methane > 0 || f.radius * EARTH_RADIUS_KM >= LARGE_ICY_RADIUS;
   const icesGone = (s.lost.ices ?? 0) > 0 && !(f.ingredients.ices > 0);
-  return methane && !icesGone && pressureOf(s.air) >= THICK_AIR;
+  return methane && !icesGone && pressureOf(s.air) >= METHANE_AIR_MIN;
 }
 
 /**

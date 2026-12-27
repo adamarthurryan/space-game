@@ -8,7 +8,13 @@ import { RULES } from './rules';
 import {
   ALBEDO_BY_SURFACE,
   albedoOf,
+  EARTH_HEAT_FLOW,
+  insulatedOcean,
   interiorHeat,
+  oceanMeltingPoint,
+  RADIOGENIC_SHARE,
+  radiogenicHeat,
+  thickestShell,
   LAYERING_HEAT,
   LAYERING_YEARS,
   OCEAN_HEAT,
@@ -39,7 +45,7 @@ import {
   tidalHeatAt,
   type BodyStateValues,
 } from './state';
-import { DISK, evolveMade, fixedOf, rockyWater, SUN, type Made } from './testBodies';
+import { DISK, evolveMade, fixedOf, OUTER_ICES, rockyWater, SUN, type Made } from './testBodies';
 
 /** Evolves a hand-made body round `star` with the processes alone (no rules). */
 function evolve(made: Made, star = SUN, start: Partial<BodyStateValues> = {}) {
@@ -354,9 +360,11 @@ describe('tides of a resonant chain (S16c-6, S16c-12)', () => {
     expect(entry.changes).toEqual({});
     expect(entry.data!['tidalHeat']).toBeCloseTo(0.2, 12);
     expect(out.values.heat).toBeCloseTo(interiorHeat(out.fixed, SUN.age), 12);
-    // Its ocean froze once the tides had died away, and it was tidally heated once.
-    expect(out.values.subsurfaceOcean).toBe(false);
-    expect(out.events).toContain('ocean-under-ice-froze');
+    // Once the tides had died away its rock's heat alone keeps its ocean under its shell (step 8),
+    // and it was tidally heated once.
+    expect(out.values.subsurfaceOcean).toBe(true);
+    expect(insulatedOcean(out.values, out.fixed, SUN.age)).toBe(true);
+    expect(out.events).not.toContain('ocean-under-ice-froze');
     const world = worldAlone(out.values, out.fixed, SUN.age);
     expect(world.traits).toEqual(['heated-once', 'layered']);
   });
@@ -443,5 +451,87 @@ describe('layering (S16c-13)', () => {
       'tidally-heated',
       'layered',
     ]);
+  });
+});
+
+describe('the ocean kept by the rock’s heat, and the shell flexed by tides (sprint 16c, step 8)', () => {
+  /** An icy moon round a Jupiter at 5.2 AU (by default), `water` the share of its mass. */
+  const moon = (mass: number, radiusKm: number, water: number, more: Partial<Made> = {}): Made => ({
+    mass,
+    radius: toEarthRadii(radiusKm),
+    a: 5.2,
+    water,
+    iron: 0.2,
+    role: 'moon',
+    formedTime: 4e6,
+    ...more,
+  });
+  const GANYMEDE = moon(0.0248, 2634.1, 0.46);
+  const CALLISTO = moon(0.018, 2410.3, 0.45);
+  /** Titan with 1% ammonia in its ice (`OUTER_ICES`), round a Saturn at 9.5 AU. */
+  const TITAN_ICES = moon(0.0225, 2574.7, 0.42, { a: 9.5, ices: 0.08, iceMix: OUTER_ICES });
+  /** Rhea and Titania: mid-sized, about half ice. */
+  const RHEA = moon(0.000387, 763.8, 0.55, { a: 9.5 });
+  const TITANIA = moon(0.00057, 788.9, 0.5, { a: 19.2, ices: 0.05, iceMix: OUTER_ICES });
+
+  it('radiogenic heat: half of Earth’s per area of rock today, four times that 4.5 Gyr ago', () => {
+    const earth = fixedOf({ mass: 1, radius: 1, a: 1 });
+    // Earth's rock share is 0.7 here, not `EARTH_ROCK`'s 0.675.
+    expect(radiogenicHeat(earth, 4.5e9)).toBeCloseTo((RADIOGENIC_SHARE * 0.7) / 0.675, 6);
+    expect(radiogenicHeat(earth, 0) / radiogenicHeat(earth, 4.5e9)).toBeCloseTo(4, 1);
+    // Ganymede's, about 4 mW/m² (Bland et al. 2009 take 3 to 4).
+    const q = radiogenicHeat(fixedOf(GANYMEDE), 4.6e9) * EARTH_HEAT_FLOW;
+    expect(q).toBeGreaterThan(0.003);
+    expect(q).toBeLessThan(0.0045);
+  });
+
+  it('melts at 273 K without ammonia, at the eutectic with a 1% share', () => {
+    expect(oceanMeltingPoint(fixedOf(GANYMEDE))).toBeCloseTo(273.15, 6);
+    expect(oceanMeltingPoint(fixedOf(TITAN_ICES))).toBeLessThan(200);
+    expect(oceanMeltingPoint(fixedOf(TITAN_ICES))).toBeGreaterThanOrEqual(176);
+  });
+
+  it('a Ganymede’s ice I shell reaches about 160 km before ice III', () => {
+    const shell = thickestShell(fixedOf(GANYMEDE));
+    expect(shell).toBeGreaterThan(150e3);
+    expect(shell).toBeLessThan(170e3);
+  });
+
+  it('keeps oceans under the ice of a separated Ganymede, Callisto and Titan, not of a Rhea or Titania', () => {
+    const layered = { layering: 'layered' as const };
+    for (const made of [GANYMEDE, CALLISTO, TITAN_ICES]) {
+      const out = evolve(made, SUN, layered);
+      // Not by tides or the rock's falling `heat`: by what the isotopes still make.
+      expect(out.values.heat).toBeLessThan(OCEAN_HEAT);
+      expect(insulatedOcean(out.values, out.fixed, SUN.age)).toBe(true);
+      expect(out.values.subsurfaceOcean).toBe(true);
+    }
+    // Unseparated (Callisto as it is thought to be), none.
+    expect(evolve(CALLISTO).values.subsurfaceOcean).toBe(false);
+    for (const made of [RHEA, TITANIA]) {
+      const out = evolve(made, SUN, layered);
+      expect(insulatedOcean(out.values, out.fixed, SUN.age)).toBe(false);
+      expect(out.values.subsurfaceOcean).toBe(false);
+    }
+  });
+
+  it('renews an icy shell flexed over an ocean by tides of `OCEAN_HEAT` (Enceladus), not without them', () => {
+    // An Enceladus: 252 km, tides ≈ 0.025 forced by its chain, layered.
+    const enceladus = moon(1.8e-5, 252.1, 0.4, {
+      a: 9.5,
+      tidalHeat: 0.025,
+      chain: { freeHeat: 0 },
+    });
+    const flexed = evolve(enceladus, SUN, { layering: 'layered' });
+    expect(flexed.values.subsurfaceOcean).toBe(true);
+    expect(flexed.values.renewedAt).toBe(SUN.age);
+    expect(worldAlone(flexed.values, flexed.fixed, SUN.age).surface).toBe('icy');
+    // Its chain broke 2 Gyr ago: the tides faded, the ocean froze and the surface aged from then.
+    const broken = { ...enceladus, chain: { brokenAt: 2.6e9, freeHeat: 0 } };
+    const old = evolve(broken, SUN, { layering: 'layered' });
+    expect(old.values.subsurfaceOcean).toBe(false);
+    const faded = 2.6e9 + E_DAMP_TIME * Math.log(0.025 / OCEAN_HEAT);
+    expect(old.values.renewedAt).toBeCloseTo(faded, -6);
+    expect(worldAlone(old.values, old.fixed, SUN.age).surface).toBe('cratered-ice');
   });
 });

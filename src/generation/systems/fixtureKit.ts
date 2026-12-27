@@ -1,15 +1,16 @@
 /**
- * Test support: the generator 10 baseline (S16b-63 in planning/sprint-16b.md). For a fixed list of
- * seeds, hashes of each system as generator 10 makes it, whole: every body's inputs, the belts and
- * rings, the summary's lists, the star (companion and late life with it) and the history. It holds
- * systems with a companion or an evolved star as well as ordinary ones, and sets nothing aside.
+ * Test support: the generator 11 baseline (S16b-63 in planning/sprint-16b.md; recorded at sprint
+ * 16c's step 8, planning/sprint-16c.md). For a fixed list of seeds, hashes of each system as
+ * generator 11 makes it, whole: every body's inputs (worlds with their traits, surface age and
+ * processes going on today), the belts and rings, the summary's lists (its chains with the moons,
+ * its dated episodes with the history), the star (companion and late life with it) and the history. It holds systems with a
+ * companion or an evolved star as well as ordinary ones, and sets nothing aside.
  *
- * It replaced the generator 9 fixture, which showed that sprint 16b's companions, red giants, belts
- * and rings moved nothing else in an ordinary system, until S16b-60 and S16b-61 changed ordinary
- * systems on purpose.
+ * It replaced the generator 10 fixture, which sprint 16c's climate fixes (step 2) retired; that one
+ * left out the world fields step 1 added, which this one includes.
  *
- * `fixtures/generator10.json` is written by `node scripts/systems/fixture.mjs` and checked by
- * `generator10.test.ts`. Write it again only for a change meant to alter systems, after comparing
+ * `fixtures/generator11.json` is written by `node scripts/systems/fixture.mjs` and checked by
+ * `generator11.test.ts`. Write it again only for a change meant to alter systems, after comparing
  * the two versions and saying in the sprint's notes what moved. For a change meant to move only
  * some systems, or some facts, compare the rest with this file first.
  */
@@ -40,28 +41,6 @@ export interface Fixture {
 
 /** What `buildBodySystem` derives: not inputs. */
 const DERIVED = new Set(['major', 'soiRadius', 'childIds']);
-
-/**
- * The world facts sprint 16c's step 1 added (the surface age, traits and processes going on today),
- * left out of the hashes so that generator 10's recorded systems still match: step 1 adds the
- * fields without changing what the generator makes. Retired with `generator10.json` in step 2.
- */
-const STEP_1_WORLD_FIELDS = new Set(['surfaceAge', 'traits', 'ongoing']);
-
-/** `value` with each `world` object's step 1 fields left out. */
-function withoutNewWorldFields(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutNewWorldFields);
-  if (typeof value !== 'object' || value === null) return value;
-  const out: Record<string, unknown> = {};
-  for (const [key, v] of Object.entries(value)) {
-    if (key === 'world' && typeof v === 'object' && v !== null) {
-      out[key] = Object.fromEntries(
-        Object.entries(v).filter(([field]) => !STEP_1_WORLD_FIELDS.has(field)),
-      );
-    } else out[key] = withoutNewWorldFields(v);
-  }
-  return out;
-}
 
 /** JSON with every object's keys sorted, and undefined ones left out. */
 export function canonicalJson(value: unknown): string {
@@ -107,15 +86,15 @@ function bodyInputs(system: BodySystem): unknown {
 
 /** A generated system's hashes. */
 export function fixtureEntry({ system, summary, history }: GeneratedSystem): FixtureEntry {
-  const hash = (value: unknown) => hashText(canonicalJson(withoutNewWorldFields(value)));
+  const hash = (value: unknown) => hashText(canonicalJson(value));
   return {
     star: hash(summary.star),
     bodies: hash(bodyInputs(system)),
     planets: hash(summary.planets),
-    moons: hash(summary.moons),
+    moons: hash([summary.moons, summary.chains]),
     belts: hash([summary.belts, system.belts ?? []]),
     rings: hash(summary.rings),
     smallBodies: hash(summary.smallBodies),
-    history: hash(history),
+    history: hash([history, summary.episodes]),
   };
 }

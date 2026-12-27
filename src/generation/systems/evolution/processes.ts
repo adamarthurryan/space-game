@@ -47,6 +47,7 @@ import {
   isGiant,
   startOf,
   startingHeat,
+  heatSize,
   HEAT_RADIUS_CAP,
   HEAT_TIME,
   OUTGAS_N2,
@@ -496,6 +497,107 @@ export const WATER_GONE = 1e-4;
  * sprint 16c, when every disk moon had Io's forced e).
  */
 export const OCEAN_HEAT = 0.015;
+/**
+ * Heat the rock's long-lived isotopes (uranium, thorium, potassium-40) make today, per area by
+ * `heatSize`, as a share of Earth's heat flow (S16c, step 8): Earth's are about 20 of its 44 TW
+ * (KamLAND Collaboration 2011, Nature Geoscience 4, 647), 0.45; the chondritic rock of an icy body
+ * kept the potassium Earth's mantle lost, about 15% more heat per kg (Lodders 2003's CI abundances).
+ * `insulatedOcean` reads it.
+ */
+export const RADIOGENIC_SHARE = 0.5;
+/**
+ * Years for that heat to fall by e: about four times today's 4.5 Gyr ago (Turcotte and Schubert
+ * 2014, Geodynamics, 3rd ed., §4.6), so 4.5 Gyr / ln 4.
+ */
+export const RADIOGENIC_TIME = 3.25e9;
+/** Years after collapse at which `RADIOGENIC_SHARE` holds: Earth's age. */
+const RADIOGENIC_AT = 4.5e9;
+/**
+ * Heat from the rock's long-lived isotopes alone, relative to Earth's heat flow today (S16c, step
+ * 8). Stage 6's `heat` falls faster in a small body (`HEAT_TIME` per radius, set by how long its
+ * volcanoes last, S15-20), but what the isotopes make still passes up through an ice shell, which is
+ * what keeps an ocean under it (`insulatedOcean`). By the rock the body joined with.
+ */
+export function radiogenicHeat(f: BodyFixed, time: number): number {
+  return (
+    RADIOGENIC_SHARE * heatSize(startOf(f)) * Math.exp((RADIOGENIC_AT - time) / RADIOGENIC_TIME)
+  );
+}
+/** Ice's conductivity is this over its temperature, W/m (Klinger 1980; Petrenko and Whitworth 1999). */
+export const ICE_CONDUCTIVITY = 651;
+/** Earth's heat flow today, W/m² (Pollack, Hurter and Johnson 1993: 44 TW over 5.1 × 10¹⁴ m²). */
+export const EARTH_HEAT_FLOW = 0.087;
+/**
+ * Ice I gives way to ice III under 209.9 MPa (the ice I, ice III and water triple point, at 251 K),
+ * so an ice I shell is never thicker than the column weighing this; an ocean lies above it or not at
+ * all (Vance et al. 2018). Ganymede's limit is about 160 km down.
+ */
+export const ICE_I_PRESSURE = 2.1e8;
+/** Ice I's density, kg/m³. */
+const SHELL_DENSITY = 920;
+/**
+ * Where water with ammonia freezes, K, by its ammonia's share of the liquid: the liquidus of the
+ * ammonia–water system down to its eutectic, 176 K at 32.1% (Kargel 1992, Icarus 100, 556).
+ */
+export const AMMONIA_LIQUIDUS: readonly (readonly [number, number])[] = [
+  [0, 273.15],
+  [0.1, 259],
+  [0.2, 238],
+  [0.3, 189],
+  [0.321, 176],
+];
+/**
+ * An ocean left under ice holds the ammonia of the water that froze above it, so as it thins its
+ * melting point falls, and a thin ammonia-rich ocean lasts nearly to the eutectic (Grasset and Sotin
+ * 1996, Icarus 123, 101; Hussmann, Sohl and Spohn 2006). The thinnest counted is a thirtieth of the
+ * water, holding thirty times the ice's share: 1% of ammonia in the ice reaches the eutectic.
+ */
+export const OCEAN_AMMONIA_GAIN = 30;
+
+/** Where the ocean under an icy body's shell freezes, K (`AMMONIA_LIQUIDUS`). */
+export function oceanMeltingPoint(f: BodyFixed): number {
+  const c = Math.min(0.321, (f.iceMix?.ammonia ?? 0) * OCEAN_AMMONIA_GAIN);
+  for (let k = 1; k < AMMONIA_LIQUIDUS.length; k++) {
+    const [c1, t1] = AMMONIA_LIQUIDUS[k]!;
+    if (c <= c1) {
+      const [c0, t0] = AMMONIA_LIQUIDUS[k - 1]!;
+      return t0 + ((t1 - t0) * (c - c0)) / (c1 - c0);
+    }
+  }
+  return AMMONIA_LIQUIDUS[AMMONIA_LIQUIDUS.length - 1]![1];
+}
+
+/**
+ * The thickest ice I shell an icy body can have, m: its ice spread over it as a shell over the rest
+ * (the ice at `SHELL_DENSITY`), but no deeper than `ICE_I_PRESSURE` weighs.
+ */
+export function thickestShell(f: BodyFixed): number {
+  const radiusM = f.radius * M_PER_EARTH_RADIUS;
+  if (!(radiusM > 0) || !(f.gravity > 0)) return 0;
+  const iceM3 =
+    ((f.ingredients.water + f.ingredients.ices) * KG_PER_EARTH_MASS_LIFE) / SHELL_DENSITY;
+  const share = Math.min(1, iceM3 / ((4 / 3) * Math.PI * radiusM ** 3));
+  const ice = radiusM * (1 - Math.cbrt(1 - share));
+  return Math.min(ice, ICE_I_PRESSURE / (SHELL_DENSITY * f.gravity * EARTH_G));
+}
+
+/**
+ * Whether the rock's own heat keeps an ocean under an icy body's ice (S16c, step 8): a conducting
+ * shell over an ocean is ICE_CONDUCTIVITY × ln(T_melt / T_surface) / q thick for a heat flow q
+ * (Ojakangas and Stevenson 1989; Hussmann, Sohl and Spohn 2006, Icarus 185, 258), so the ocean holds
+ * while that fits within `thickestShell`. Ganymede's, Titan's and probably Callisto's oceans are kept
+ * this way, not by tides; ammonia lowers the melting point (`oceanMeltingPoint`). Mid-sized moons
+ * (Rhea, Titania) have too little rock for it.
+ */
+export function insulatedOcean(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
+  const melt = oceanMeltingPoint(f);
+  if (!(s.surfaceTemperature > 0) || s.surfaceTemperature >= melt) return false;
+  const q = radiogenicHeat(f, time) * EARTH_HEAT_FLOW;
+  if (!(q > 0)) return false;
+  const needed = (ICE_CONDUCTIVITY * Math.log(melt / s.surfaceTemperature)) / q;
+  return needed <= thickestShell(f);
+}
+
 /** bar of steam per Earth ocean, at Earth's g/R² (1.4e21 kg × g over 4πR²). */
 const STEAM_BAR_PER_OCEAN = 269;
 
@@ -650,7 +752,11 @@ const water: Process = (s, f, c) => {
   if (state === 'liquid') set.wetYears = s.wetYears + c.dt;
 
   // An ocean needs the ice above the rock, at least partly separated (S16c-13).
-  const ocean = f.icy && state === 'ice' && s.heat >= OCEAN_HEAT && s.layering !== 'mixed';
+  const ocean =
+    f.icy &&
+    state === 'ice' &&
+    s.layering !== 'mixed' &&
+    (s.heat >= OCEAN_HEAT || insulatedOcean(s, f, c.time));
   if (ocean && !s.subsurfaceOcean) {
     crossed.push({ id: 'ocean-under-ice', changes: { subsurfaceOcean: true, oceanSince: c.time } });
   } else if (!ocean && s.subsurfaceOcean) {
@@ -905,26 +1011,33 @@ export const WEATHERING_AIR = 0.1;
  * Whether a body's surface is being renewed at the end of a step (S16c-18): molten, volcanic at the
  * surface (`surfaceVolcanic`), with plates, icy with heat of at least `ICE_RENEW_HEAT`, or with
  * liquid water under at least `WEATHERING_AIR`. A large impact that melts the body renews it too,
- * at its own date (`rules/impacts.ts`).
+ * at its own date (`rules/impacts.ts`). Since sprint 16c's step 8 also an icy shell over an ocean
+ * flexed by tides of at least `OCEAN_HEAT` (`flexedShell`), as Enceladus's south is (tides ≈ 0.025).
  */
-export function renewedNow(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
+export function renewedNow(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
   if (!hasSurface(s, f)) return false;
   return (
     s.surfaceTemperature >= MOLTEN_SURFACE ||
     surfaceVolcanic(s, f) ||
     s.tectonics === 'plate' ||
     (f.icy && s.heat >= ICE_RENEW_HEAT) ||
+    (f.icy && s.subsurfaceOcean && tidalHeatAt(f, time) >= OCEAN_HEAT) ||
     (s.waterState === 'liquid' && s.water > 0 && pressureOf(s.air) >= WEATHERING_AIR)
   );
 }
 
-/** When, between `from` and `to`, `interiorHeat` (which only falls) passes under `level`. */
-function heatFallsUnder(f: BodyFixed, level: number, from: number, to: number): number {
+/** When, between `from` and `to`, `heatAt` (which only falls) passes under `level`. */
+function heatFallsUnder(
+  heatAt: (time: number) => number,
+  level: number,
+  from: number,
+  to: number,
+): number {
   let lo = from;
   let hi = to;
   for (let k = 0; k < 40; k++) {
     const mid = (lo + hi) / 2;
-    if (interiorHeat(f, mid) >= level) lo = mid;
+    if (heatAt(mid) >= level) lo = mid;
     else hi = mid;
   }
   return lo;
@@ -938,18 +1051,28 @@ function heatFallsUnder(f: BodyFixed, level: number, from: number, to: number): 
  * `OLD_ICE_AGE`. Run last, on the step's final state.
  */
 export const resurfacing: Process = (s, f, c) => {
-  if (renewedNow(s, f)) return s.renewedAt === c.time ? undefined : { set: { renewedAt: c.time } };
+  if (renewedNow(s, f, c.time)) {
+    return s.renewedAt === c.time ? undefined : { set: { renewedAt: c.time } };
+  }
   const start = c.time - c.dt;
   // Renewed at the step's start (the last step's end, or the body's forming), to rounding.
   if (Math.abs(s.renewedAt - start) > 1e-9 * c.time || !hasSurface(s, f)) return undefined;
   let renewedAt = s.renewedAt;
-  const passed = (level: number) => {
-    if (interiorHeat(f, start) >= level && s.heat < level) {
-      renewedAt = Math.max(renewedAt, heatFallsUnder(f, level, start, c.time));
+  const passed = (heatAt: (time: number) => number, level: number) => {
+    if (heatAt(start) >= level && heatAt(c.time) < level) {
+      renewedAt = Math.max(renewedAt, heatFallsUnder(heatAt, level, start, c.time));
     }
   };
-  if (f.icy) passed(ICE_RENEW_HEAT);
-  if (s.volcanicEnd === c.time && outgassingShare(s, f) >= SURFACE_VOLCANISM) passed(VOLCANIC_HEAT);
+  const interior = (time: number) => interiorHeat(f, time);
+  if (f.icy) passed(interior, ICE_RENEW_HEAT);
+  // A broken chain's tides fading under the flexing level within the step (the ocean then went too,
+  // or the body is renewed no more by them).
+  if (f.icy && f.chain?.brokenAt !== undefined && s.layering !== 'mixed') {
+    passed((time) => tidalHeatAt(f, time), OCEAN_HEAT);
+  }
+  if (s.volcanicEnd === c.time && outgassingShare(s, f) >= SURFACE_VOLCANISM) {
+    passed(interior, VOLCANIC_HEAT);
+  }
   return renewedAt === s.renewedAt ? undefined : { set: { renewedAt } };
 };
 

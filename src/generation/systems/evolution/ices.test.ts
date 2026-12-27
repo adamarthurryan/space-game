@@ -21,7 +21,7 @@ import {
   METHANE_DUTY,
   METHANE_SHARE_TODAY,
   N2_PER_AMMONIA,
-  THICK_AIR,
+  METHANE_AIR_MIN,
   ICES_SCALE,
   iceLoss,
   JEANS_SAFE_LAMBDA,
@@ -498,11 +498,13 @@ describe('methane today, by duty cycle (S16c-7, S16c-16)', () => {
     expect(seen).toBeGreaterThan(0);
   });
 
-  it('needs an icy, frozen body with methane in its ices (or a large one) under thick air', () => {
+  it('needs an icy, frozen body with methane in its ices (or a large one) under `METHANE_AIR_MIN` of air', () => {
     const fixed = fixedOf(TITAN);
-    const s = { ...startingValues(fixed, SUN), air: { nitrogen: THICK_AIR }, airless: false };
+    const s = { ...startingValues(fixed, SUN), air: { nitrogen: METHANE_AIR_MIN }, airless: false };
     expect(canOutgasMethane(s, fixed)).toBe(true);
-    expect(canOutgasMethane({ ...s, air: { nitrogen: THICK_AIR * 0.99 } }, fixed)).toBe(false);
+    expect(canOutgasMethane({ ...s, air: { nitrogen: METHANE_AIR_MIN * 0.99 } }, fixed)).toBe(
+      false,
+    );
     expect(canOutgasMethane({ ...s, waterState: 'liquid' }, fixed)).toBe(false);
     // A small one needs methane in its ices; a large one makes its own.
     const small = fixedOf({ ...TITAN, radius: km(900) });
