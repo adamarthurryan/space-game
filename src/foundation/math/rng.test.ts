@@ -3,6 +3,7 @@ import {
   chance,
   createRng,
   fork,
+  forkTwice,
   int,
   next,
   nextUint32,
@@ -76,6 +77,15 @@ describe('determinism', () => {
     draw(rng, 500);
     const restored = JSON.parse(JSON.stringify(rng)) as Rng;
     expect(draw(restored, 500)).toEqual(draw(rng, 500));
+  });
+});
+
+describe('forkTwice', () => {
+  it('is the fork of a fork, and checks both labels', () => {
+    const r = createRng(42);
+    expect(forkTwice(r, 'planets', 'moons')).toEqual(fork(fork(r, 'planets'), 'moons'));
+    expect(() => forkTwice(r, 'a/b', 'c')).toThrow(RangeError);
+    expect(() => forkTwice(r, 'a', '')).toThrow(RangeError);
   });
 });
 

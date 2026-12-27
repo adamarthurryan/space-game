@@ -39,7 +39,7 @@ import {
   type WorkingSmallBody,
   type WorkingSystem,
 } from '../types';
-import { PROCESSES, type Process } from './processes';
+import { GIANT_PROCESSES, PROCESSES, type Process } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
 import { beltStep } from './belts';
@@ -171,6 +171,12 @@ function same(p: unknown, q: unknown): boolean {
   return ka.every((k) => a[k] === b[k]);
 }
 
+/** `Object.assign` for a few values, faster for being plain code. */
+function assign(values: BodyStateValues, set: Partial<BodyStateValues>): void {
+  const target = values as unknown as Record<string, unknown>;
+  for (const key in set) target[key] = set[key as Key];
+}
+
 /** Copies a value of the state, so an entry never shares an object with it. */
 const copied = <T>(x: T): T => (typeof x === 'object' && x !== null ? { ...x } : x);
 
@@ -258,7 +264,7 @@ export function evolveBody(
     data?: Record<string, number | string>,
   ) => {
     entries.push({ stage: 'evolution', time, event, ...(data ? { data } : {}), changes });
-    Object.assign(logged, changes);
+    assign(logged, changes);
   };
 
   const applicable = rules.filter((r) => !r.applies || r.applies(fixed));
@@ -273,6 +279,8 @@ export function evolveBody(
   const streamOf = (k: number): Rng =>
     (streams[k] ??= fork((own ??= bodyRng(stage, id)), applicable[k]!.id));
 
+  // A giant has no surface, interior or water to follow: only its temperature.
+  const steps = processes === PROCESSES && isGiant(fixed) ? GIANT_PROCESSES : processes;
   const times = contexts.map((c) => c.time);
   const first = joiningStep(times, fixed.formedTime);
   for (let k = first; k < contexts.length; k++) {
@@ -293,10 +301,10 @@ export function evolveBody(
         break;
       }
     }
-    for (const process of processes) {
+    for (const process of steps) {
       const out = process(values, now(), c);
       if (!out) continue;
-      if (out.set) Object.assign(values, out.set);
+      if (out.set) assign(values, out.set);
       if (out.crossed) {
         for (const crossing of out.crossed) {
           log(crossing.id, c.time, apply(values, crossing.changes) ?? {});
@@ -339,14 +347,15 @@ export function evolveBody(
     const changes = dutyCycleDraws(values, now(), (process) =>
       fork((ongoing ??= fork((own ??= bodyRng(stage, id)), 'ongoing')), process),
     );
-    if (changes) Object.assign(values, changes);
+    if (changes) assign(values, changes);
   }
 
   // What the processes changed without a threshold, logged once at the end (S15-10).
   const drift: Record<string, unknown> = {};
   const v = values as unknown as Record<string, unknown>;
   const l = logged as unknown as Record<string, unknown>;
-  for (const key of new Set([...Object.keys(v), ...Object.keys(l)])) {
+  // `values` has every key `logged` has.
+  for (const key in v) {
     if (!same(v[key], l[key])) drift[key] = copied(v[key]);
   }
   if (Object.keys(drift).length > 0) {

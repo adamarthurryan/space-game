@@ -25,7 +25,7 @@ import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import type { BodyId } from '../../model/system/body';
 import { drawMakeUp, ICE_SPREAD, iceRatios, IRON_SHARE, solidMakeUp } from './cores';
 import { giantDiskTemperature, moonIces, quietDiskTemperature } from './giantDisk';
-import { settledTime, withEntries } from './history';
+import { addEntries, settledTime } from './history';
 import {
   conditionsOf,
   EARTH_RADIUS_KM,
@@ -456,7 +456,7 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const { star, disk } = ws;
   if (!star || !disk) throw new Error('addMoons: the star and disk are not made yet (stages 1, 2)');
   const moons = [...ws.moons];
-  let { history } = ws;
+  const history = { ...ws.history };
   for (const planet of ws.bodies) {
     if (isLocked(planet, star)) continue;
     const host = {
@@ -479,9 +479,9 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
         { stage: 'bombardment', time, event, data: { ...data, mass: totalMass(moon.mass) } },
       ];
       // `a` is in AU from the planet.
-      history = withEntries(history, id, entry({ planet: planet.id, a: moon.a }));
+      addEntries(history, id, entry({ planet: planet.id, a: moon.a }));
       if (moon.origin === 'impact') {
-        history = withEntries(history, planet.id, entry({ moon: id }));
+        addEntries(history, planet.id, entry({ moon: id }));
       }
     });
   }

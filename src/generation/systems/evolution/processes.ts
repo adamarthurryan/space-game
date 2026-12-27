@@ -1196,3 +1196,6 @@ export const PROCESSES: readonly Process[] = [
   airCover,
   resurfacing,
 ];
+
+/** Those that do anything to a giant: the rest leave it alone. */
+export const GIANT_PROCESSES: readonly Process[] = [temperature];

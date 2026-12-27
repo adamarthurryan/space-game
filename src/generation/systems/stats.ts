@@ -7,8 +7,7 @@
 import { todayStar } from './lateStar';
 import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materials';
 import type { RawMaterialId } from '../../foundation/content/materials';
-import { J2000_JD } from '../../foundation/math/time';
-import { convertSystem } from './convert';
+import { convertFacts } from './convert';
 import { runStages, summaryOf } from './generate';
 import { KG_PER_EARTH_MASS } from './physical';
 import { normaliseSeed, seedProblem } from './seed';
@@ -415,10 +414,10 @@ export function rowOf(summary: SystemSummary): SystemRow {
 export function systemRows(seeds: readonly string[]): SystemRow[] {
   return seeds.map((seed) => {
     try {
-      // `generateSystem` without copying the history or the summary's lists, which a row only
-      // reads. The epoch only dates the positions, which a row doesn't hold.
+      // `generateSystem` without the `BodySystem`, whose positions a row doesn't hold, and without
+      // copying the history or the summary's lists, which a row only reads.
       const ws = runStages(normaliseSeed(seed));
-      return rowOf(summaryOf(ws, convertSystem(ws, J2000_JD), false));
+      return rowOf(summaryOf(ws, convertFacts(ws), false));
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       throw new Error(`Seed "${seed}": ${reason}`, { cause: e });

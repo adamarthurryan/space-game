@@ -18,7 +18,7 @@
 import { next, range, type Rng } from '../../foundation/math/rng';
 import { G } from '../../foundation/math/units';
 import { MAJOR_MASS_THRESHOLD_KG, type BodyId } from '../../model/system/body';
-import { settledTime, withEntries } from './history';
+import { addEntries, settledTime } from './history';
 import { addMoons } from './moons';
 import { coreRadius, EARTH_RADIUS_KM, GM_EARTH, smallRadiusKm, totalMass } from './physical';
 import { purposeRng } from './seed';
@@ -74,7 +74,7 @@ export function deliverWater(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const { disk } = ws;
   if (!disk) throw new Error('deliverWater: the disk is not made yet (stage 2)');
   const boost = waterBoost(ws);
-  let { history } = ws;
+  const history = { ...ws.history };
   const bodies = ws.bodies.map((b) => {
     // A sub-Neptune whose core formed dry counts as rocky here (S15-14).
     const rocky = b.kind === 'rocky' || (b.kind === 'sub-neptune' && b.mass.water === 0);
@@ -83,7 +83,7 @@ export function deliverWater(ws: WorkingSystem, rng: Rng): WorkingSystem {
     const share = Math.min(logUniform(own, ...WATER_SHARE) * boost, MAX_WATER_SHARE);
     const time = settledTime(ws, b) + logUniform(own, ...WATER_DELAY);
     const amount = share * totalMass(b.mass);
-    history = withEntries(history, b.id, [
+    addEntries(history, b.id, [
       { stage: 'bombardment', time, event: 'water-delivered', data: { mass: amount } },
     ]);
     return { ...b, mass: swapRockForWater(b.mass, amount) };
@@ -115,14 +115,14 @@ function strike(
   const { star } = ws;
   if (!star) throw new Error('bombardment: the star is not made yet (stage 1)');
   const impacts = { ...ws.impacts };
-  let { history } = ws;
+  const history = { ...ws.history };
   for (const target of targets) {
     const from = settledTime(ws, target);
     const own = purposeRng(rng, target.id, 'impacts');
     const hits = drawImpacts(own, target.radiusKm, from, star.age);
     if (hits.length === 0) continue;
     impacts[target.id] = hits;
-    history = withEntries(
+    addEntries(
       history,
       target.id,
       hits.map(({ time, craterKm }) => ({

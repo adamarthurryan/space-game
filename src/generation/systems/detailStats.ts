@@ -9,7 +9,6 @@
 
 import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materials';
 import type { RawMaterialId } from '../../foundation/content/materials';
-import { J2000_JD } from '../../foundation/math/time';
 import {
   ATMOSPHERE_GASES,
   ONGOING_PROCESSES,
@@ -22,7 +21,7 @@ import {
   type WorldFacts,
   type WorldTrait,
 } from '../../model/system/body';
-import { convertSystem } from './convert';
+import { convertFacts } from './convert';
 import { runStages, summaryOf } from './generate';
 import { normaliseSeed } from './seed';
 import type { MaterialGrade } from './stats';
@@ -170,7 +169,7 @@ export function systemRecords(seeds: readonly string[]): SystemRecord[] {
   return seeds.map((seed) => {
     try {
       const ws = runStages(normaliseSeed(seed));
-      return systemRecordOf(summaryOf(ws, convertSystem(ws, J2000_JD), false));
+      return systemRecordOf(summaryOf(ws, convertFacts(ws), false));
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       throw new Error(`Seed "${seed}": ${reason}`, { cause: e });

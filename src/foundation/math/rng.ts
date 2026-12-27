@@ -50,10 +50,16 @@ function cyrb128(str: string): [number, number, number, number] {
 }
 
 function fromPath(path: string): Rng {
-  const [a, b, c, d] = cyrb128(path);
-  const rng: Rng = { path, a, b, c, d };
-  for (let i = 0; i < 15; i++) nextUint32(rng);
-  return rng;
+  let [a, b, c, d] = cyrb128(path);
+  // Fifteen of `nextUint32`'s steps, on 32-bit integers in local variables: the same state, faster.
+  for (let i = 0; i < 15; i++) {
+    const t = (((a + b) | 0) + d) | 0;
+    d = (d + 1) | 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) | 0;
+    c = (((c << 21) | (c >>> 11)) + t) | 0;
+  }
+  return { path, a: a >>> 0, b: b >>> 0, c: c >>> 0, d: d >>> 0 };
 }
 
 function checkSegment(kind: string, s: string): void {
@@ -77,6 +83,16 @@ export function createRng(seed: string | number): Rng {
 export function fork(rng: Rng, label: string): Rng {
   checkSegment('label', label);
   return fromPath(`${rng.path}/${label}`);
+}
+
+/**
+ * `fork(fork(rng, first), second)`, without making the stream between: a stream depends only on its
+ * path.
+ */
+export function forkTwice(rng: Rng, first: string, second: string): Rng {
+  checkSegment('label', first);
+  checkSegment('label', second);
+  return fromPath(`${rng.path}/${first}/${second}`);
 }
 
 /** A uniform integer in [0, 2³²). */

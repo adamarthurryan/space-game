@@ -8,7 +8,7 @@
  * body never changes another's.
  */
 
-import { createRng, fork, type Rng } from '../../foundation/math/rng';
+import { createRng, fork, forkTwice, type Rng } from '../../foundation/math/rng';
 import type { BodyId } from '../../model/system/body';
 import type { HistoryEntry } from './types';
 
@@ -52,5 +52,5 @@ export function bodyRng(stage: Rng, id: BodyId): Rng {
 
 /** One body's stream for one purpose within a stage, `<stage>/<bodyId>/<purpose>` (stage 5). */
 export function purposeRng(stage: Rng, id: BodyId, purpose: string): Rng {
-  return fork(bodyRng(stage, id), purpose);
+  return forkTwice(stage, id, purpose);
 }

@@ -11,7 +11,7 @@
 import type { Rng } from '../../foundation/math/rng';
 import { bombardmentStage } from './bombardment';
 import { cloudStage } from './cloud';
-import { convertSystem, type Converted } from './convert';
+import { convertSystem, type ConvertedFacts } from './convert';
 import { coresStage } from './cores';
 import { diskStage } from './disk';
 import { evolutionStage } from './evolution/evolve';
@@ -74,7 +74,11 @@ export function runStages(seed: string): WorkingSystem {
  * are copies, so it shares nothing with them; `copy: false` skips that for a caller that only reads
  * it at once (`systemRows`).
  */
-export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true): SystemSummary {
+export function summaryOf(
+  ws: WorkingSystem,
+  converted: ConvertedFacts,
+  copy = true,
+): SystemSummary {
   const copied = <T>(x: T): T => (copy ? structuredClone(x) : x);
   const { star, disk } = ws;
   if (!star || !disk) throw new Error('summaryOf: the star and disk are not made yet');

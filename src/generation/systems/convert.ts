@@ -305,8 +305,12 @@ function withChainPhases(moons: readonly WorkingMoon[], draws: SmallDraws[]): Sm
 
 // ---- The conversion -----------------------------------------------------------------------------
 
-export interface Converted {
+export interface Converted extends ConvertedFacts {
   system: BodySystem;
+}
+
+/** The conversion's facts, for the summary. */
+export interface ConvertedFacts {
   /** The star's invented name. */
   name: string;
   /** Outward from the star. */
@@ -322,6 +326,23 @@ export interface Converted {
  * distance.
  */
 export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
+  const { inputs, belts, facts } = convertBodies(ws);
+  const system = buildBodySystem(epochJd, inputs, belts.length > 0 ? belts : undefined);
+  return { system, ...facts };
+}
+
+/**
+ * The conversion without building and validating the `BodySystem`, for a caller that only wants the
+ * summary (`systemRows`). A system that fails validation is found by `convertSystem`.
+ */
+export const convertFacts = (ws: WorkingSystem): ConvertedFacts => convertBodies(ws).facts;
+
+/** The bodies and belts to build the system from, and the facts beside them. */
+function convertBodies(ws: WorkingSystem): {
+  inputs: BodyInput[];
+  belts: Belt[];
+  facts: ConvertedFacts;
+} {
   const { star } = ws;
   if (!star) throw new Error('convertSystem: the star is not made yet');
   const name = starName(stageRng(ws.seed, 'names'));
@@ -564,6 +585,5 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         : [],
     )
     .sort((p, q) => p.inner - q.inner);
-  const system = buildBodySystem(epochJd, inputs, belts.length > 0 ? belts : undefined);
-  return { system, name, planets, moons, smallBodies };
+  return { inputs, belts, facts: { name, planets, moons, smallBodies } };
 }

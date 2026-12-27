@@ -26,14 +26,17 @@ export function settledTime(ws: WorkingSystem, body: { id: BodyId; formedTime: n
   return settled;
 }
 
-/** `history` with this stage's `entries` added to a body's, this stage's kept oldest first. */
-export function withEntries(
+/**
+ * Adds this stage's `entries` to a body's in place, this stage's kept oldest first: for a step that
+ * holds its own copy of the history, so that it copies it once, not for every body.
+ */
+export function addEntries(
   history: WorkingSystem['history'],
   id: BodyId,
   entries: readonly HistoryEntry[],
-): WorkingSystem['history'] {
+): void {
   const all = [...(history[id] ?? []), ...entries];
   const before = all.filter((h) => h.stage !== 'bombardment');
   const during = all.filter((h) => h.stage === 'bombardment').sort((p, q) => p.time - q.time);
-  return { ...history, [id]: [...before, ...during] };
+  history[id] = [...before, ...during];
 }
