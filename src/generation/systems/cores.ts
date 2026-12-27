@@ -10,9 +10,9 @@
  * that ice too (S13-17).
  *
  * Growth is slower farther out (orbits are longer and the solids thinner): a core's growth time
- * scales as its orbital period over the surface density, with a stronger dependence on the
- * star's mass than the period's (tuned, see `GROWTH_STAR_EXPONENT`), and mass grows as time³
- * (oligarchic growth).
+ * scales as its orbital period over the surface density, so as 1/√M★ from the orbits alone
+ * (`GROWTH_STAR_EXPONENT`; S16c-41, decision 667: no tuning toward a share of giants), and mass
+ * grows as time³ (oligarchic growth).
  * Cores that would take longer than `GROWTH_LIMIT` stop part-grown. A core that passes
  * `CRITICAL_CORE_MASS` before the gas is gone becomes a gas giant; one that gets there late and
  * holds ice becomes an ice giant (S13-18). A lighter core, of `ENVELOPE_MIN_CORE` or more, that
@@ -49,13 +49,20 @@ const FIRST_CORE_RANGE = [1.5, 10] as const;
 /** Rock and iron as a share of the disk's gas, at the Sun's metal content. */
 const DUST_TO_GAS = 0.01;
 /**
- * A core's solids relative to its feeding zone's: log-normal. Above 1 on average, as cores also
- * sweep up solids drifting in from farther out.
+ * A core's solids relative to its feeding zone's: log-normal around 2 (S16c-41, reconsidered and
+ * kept). A core keeps its own zone's solids and also catches some of the pebbles drifting in
+ * through its orbit from farther out. A core catches a few to about ten per cent of the pebbles
+ * that pass it (Lambrechts & Johansen 2014, A&A 572, A107; Ormel & Liu 2018, A&A 615, A178), and
+ * the disk outside a typical core holds 10 to 20 times its zone's solids, shared with the cores
+ * outside it. So about as much again as its own zone. The same factor is what core-accretion
+ * models of Jupiter need over the minimum-mass nebula (Pollack et al. 1996, about 4 × at 5 AU, for
+ * a disk the size of ours with a narrower zone). The spread covers how much a core catches.
  */
 const EFFICIENCY_MEDIAN = 2;
 const EFFICIENCY_LN_SD = 0.5;
-/** Heavier stars make heavier cores, beyond their heavier disks: giants are commoner round them. */
-const EFFICIENCY_STAR_EXPONENT = 0.7;
+// The star's mass enters a core's solids only through its disk, whose mass is a share of the
+// star's (S16c-41: `EFFICIENCY_STAR_EXPONENT`, 0.7, tuned so giants came out commoner round heavier
+// stars, is gone).
 /** Ices per unit of rock and iron, added past each line (S13-17). */
 const WATER_PER_ROCK = 1.5;
 const AMMONIA_PER_ROCK = 0.15;
@@ -73,10 +80,11 @@ const REFERENCE_SOLIDS_1AU =
   (DUST_TO_GAS * 0.01 * EARTH_MASSES_PER_SUN) / (4 * Math.PI * Math.sqrt(50));
 const GROWTH_LN_SD = 0.5;
 /**
- * Growth is faster round heavier stars: √M* from the orbits, and more, tuned so that giants are
- * commoner round heavier stars (decision 626) even though their ice lines lie farther out.
+ * Growth is faster round heavier stars as the orbits are (the period goes as 1/√M★): 0.5, from
+ * the orbits alone (S16c-41, decision 667; was 2, tuned so giants came out commoner round heavier
+ * stars, decision 626).
  */
-const GROWTH_STAR_EXPONENT = 2;
+export const GROWTH_STAR_EXPONENT = 0.5;
 /** Years after which cores stop growing, part-grown if slow. */
 export const GROWTH_LIMIT = 3e7;
 /** Cores lighter than this × √(star mass) are left as debris (belts come in sprint 14). */
@@ -252,8 +260,7 @@ export function coreOutcome(
   const sigma1 = solidsDensity1AU(star, disk);
   const r = d.gapRatio;
   const zoneRock = 4 * Math.PI * sigma1 * Math.sqrt(a) * (r ** 0.25 - r ** -0.25);
-  const fullSolids =
-    zoneRock * solidsPerRock * d.efficiency * star.mass ** EFFICIENCY_STAR_EXPONENT;
+  const fullSolids = zoneRock * solidsPerRock * d.efficiency;
 
   const surface = sigma1 * solidsPerRock * a ** -1.5;
   const fullTime =

@@ -49,9 +49,9 @@ describe('the generated history (S15-38)', () => {
 
   it("gives an evolved star's lost mass, from the same run (S16b-53)", () => {
     const spy = vi.spyOn(generate, 'generateSystem');
-    const giant = generatedParams('24');
+    const giant = generatedParams('167');
     historyOf(giant);
-    expect(massLostOf(giant)).toBeCloseTo(0.01, 2);
+    expect(massLostOf(giant)).toBeCloseTo(0.011, 3);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(massLostOf(generatedParams('42'))).toBeNull();
     expect(massLostOf(SANDBOX_PARAMS)).toBeNull();

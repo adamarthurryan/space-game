@@ -6,6 +6,10 @@
  * change was meant to move them, compare the versions first, then write the fixture again
  * (`node scripts/systems/fixture.mjs`) and say in the sprint's notes what moved (part 2's steps
  * will, by their events).
+ *
+ * Skipped since sprint 16c's step 9: part 2 moves every seed (giants without the tuning, ages from
+ * 0.3 Gyr) and raised `GENERATOR_VERSION` to 12. `fixtures/generator12.json` is recorded at step 15,
+ * after part 2's tuning, and this file is replaced then. The hashing test still runs.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -18,7 +22,7 @@ import { GENERATOR_VERSION } from './types';
 const recorded = fixture as Fixture;
 
 describe('the generator 11 baseline', () => {
-  it('records this generator over the fixture seeds', () => {
+  it.skip('records this generator over the fixture seeds (until step 15)', () => {
     expect(recorded.generator).toBe(GENERATOR_VERSION);
     expect(Object.keys(recorded.seeds)).toEqual([...FIXTURE_SEEDS]);
   });
@@ -32,7 +36,7 @@ describe('the generator 11 baseline', () => {
     expect(hashText('')).toMatch(/^[0-9a-f]{16}$/);
   });
 
-  it('every seed is as recorded, whole', () => {
+  it.skip('every seed is as recorded, whole (until step 15)', () => {
     let companions = 0;
     let evolved = 0;
     for (const seed of FIXTURE_SEEDS) {

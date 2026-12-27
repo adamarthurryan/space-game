@@ -76,10 +76,16 @@ describe('stage 6, evolution (S15-1)', () => {
     const out = evolutionStage(ws, stageRng('42', 'evolution'), [], []);
     expect(out).not.toBe(ws);
     expect(ws).toEqual(before);
-    // Only the small bodies' pass (S15-30) logs anything.
+    // Only the small bodies' pass (S15-30) and the rings (S16b-20, which need no rule) log anything.
     const small = new Set(ws.smallBodies.map((b) => b.id));
+    const ring = (h: { event: string }) =>
+      h.event === 'rings-formed' || h.event === 'ring-ice-lost';
     for (const [id, entries] of Object.entries(out.history)) {
-      if (!small.has(id)) expect(entries, id).toEqual(before.history[id]);
+      if (!small.has(id))
+        expect(
+          entries.filter((h) => !ring(h)),
+          id,
+        ).toEqual(before.history[id]);
     }
     // Every planet and moon above the major-body mass has its last values, here its first.
     const bodies = stateBodies(ws);
@@ -464,7 +470,7 @@ describe('a red giant’s late steps (S16b-13)', () => {
   });
 
   it('replays every stepped body’s entries to its last state, late steps included (S15-10)', () => {
-    for (const seed of ['seed-178', 'seed-313', 'seed-681', 'seed-219']) {
+    for (const seed of ['seed-201', 'seed-958', 'seed-93', 'seed-103']) {
       const before = beforeEvolution(seed);
       expect(before.star!.late, seed).toBeDefined();
       const ws = evolutionStage(before, stageRng(seed, 'evolution'));

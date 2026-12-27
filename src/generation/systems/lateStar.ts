@@ -1,7 +1,7 @@
 /**
- * Red giants (S16b-10 to S16b-13 in planning/sprint-16b.md): a rare G or F star that has left the
- * main sequence, drawn in stage 1 from a stream of its own, and its track up the subgiant and red
- * giant branches.
+ * Red giants (S16b-10 to S16b-13 in planning/sprint-16b.md): a G or F star whose age is past its
+ * main-sequence lifetime (S16c-33, decision 663: the age decides, as drawn in stage 1), and its
+ * track up the subgiant and red giant branches.
  *
  * `StarFacts`' own mass, luminosity, radius and temperature stay the main-sequence star's (taken as
  * those at turnoff), because stages 2 to 5 saw that star; today's values are in `StarFacts.late`
@@ -21,18 +21,7 @@
  * L, R and lost mass only grow along the track, so today's values are the largest the star has had.
  */
 
-import { next, range, type Rng } from '../../foundation/math/rng';
 import type { LateStar, StarFacts } from './types';
-
-// ---- Tunable draws ----------------------------------------------------------------------------
-
-/**
- * The chance a G or F star that can be evolved is (S16b-10). About 64% of G and F stars can (all F
- * stars and the heavier half of G stars); 0.11 makes about 7% of all G and F systems evolved.
- */
-export const EVOLVED_CHANCE = 0.11;
-/** No star is evolved whose lifetime × (1 + `RGB_END`) is above this, years. */
-export const MAX_EVOLVED_AGE = 12e9;
 
 // ---- The track (S16b-12) ----------------------------------------------------------------------
 
@@ -114,22 +103,16 @@ export function lateTrack(star: TrackStar, tau: number): LateStar {
 }
 
 /**
- * Stage 1's late-life draw (S16b-10), from its own stream `purposeRng(stage, STAR_ID,
- * 'late-life')`: two numbers always, so the chance can change without moving anything. Returns the
- * star unchanged, or evolved: its age `lifetime × (1 + τ)`, τ uniform in [0, `RGB_END`], and `late`.
+ * The star with its late life (S16c-33, decision 663): a G or F star whose age is past its
+ * lifetime is evolved, τ = age / lifetime − 1 along the track, with `late`; any other star is
+ * returned unchanged, the same object. Pure: nothing is drawn (the age was, in stage 1). An M or K
+ * star's lifetime is longer than the oldest age, so it is never evolved; the type check only keeps
+ * it so.
  */
-export function drawLateLife(rng: Rng, star: StarFacts): StarFacts {
-  const evolved = next(rng) < EVOLVED_CHANCE;
-  const tau = range(rng, 0, RGB_END);
-  if (!evolved || !canEvolve(star)) return star;
-  return { ...star, age: star.lifetime * (1 + tau), late: lateTrack(star, tau) };
-}
-
-/** Whether a star can be evolved (S16b-10): G or F, and old enough within `MAX_EVOLVED_AGE`. */
-export function canEvolve(star: Pick<StarFacts, 'type' | 'lifetime'>): boolean {
-  return (
-    (star.type === 'G' || star.type === 'F') && star.lifetime * (1 + RGB_END) <= MAX_EVOLVED_AGE
-  );
+export function withLateLife(star: StarFacts): StarFacts {
+  const canEvolve = star.type === 'G' || star.type === 'F';
+  if (!canEvolve || !(star.age > star.lifetime)) return star;
+  return { ...star, late: lateTrack(star, star.age / star.lifetime - 1) };
 }
 
 /**

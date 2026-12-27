@@ -28,9 +28,10 @@ export { ruleText } from './evolution/rules';
  * again from the seed (the history) is shown only when it still matches. Not the save version: a
  * save holds its whole system. 9: bodies' deposits (S16-7 in planning/sprint-16.md). 10: wide
  * binaries, red giants, belts' populations and rings (planning/sprint-16b.md). 11: body-level
- * diversity (planning/sprint-16c.md), from its climate fixes on (S16c-9 to S16c-11).
+ * diversity (planning/sprint-16c.md), from its climate fixes on (S16c-9 to S16c-11). 12: its part
+ * 2, from giants without the tuning and the new ages on (S16c-41, S16c-33).
  */
-export const GENERATOR_VERSION = 11;
+export const GENERATOR_VERSION = 12;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */

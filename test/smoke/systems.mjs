@@ -91,7 +91,8 @@ const asShown = (r) =>
     r.name,
     r.starType + PHASES[r.starPhase],
     Number(r.starMass).toFixed(2),
-    (Number(r.age) / 1e9).toFixed(1),
+    // Two decimals under 1 Gyr, as the table (`ageText`; ages start at 0.3 Gyr since S16c-33).
+    (Number(r.age) / 1e9).toFixed(Number(r.age) < 1e9 ? 2 : 1),
     Number(r.metallicity).toFixed(2),
     r.planets,
     Number(r.gasGiants) + Number(r.iceGiants),

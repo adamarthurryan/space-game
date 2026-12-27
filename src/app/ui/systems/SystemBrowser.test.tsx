@@ -228,17 +228,21 @@ describe('the system browser (S14-28 to S14-37)', () => {
   });
 
   it('filters by a companion, an evolved star and bright rings, and draws them (S16b-29)', async () => {
-    const user = await openBrowser();
+    // seed-1 to seed-60 have no evolved star since generator 12's ages (S16c-33): seed-93's red
+    // giant is added.
+    const rows = [...ROWS, ...systemRows(seedsOf({ prefix: 'seed-', from: 93, count: 1 }))];
+    useSystemBrowser.setState({ rows });
+    const user = await openBrowser(false);
     const checks = [
       ['Binary', (r: (typeof ROWS)[number]) => r.companion !== null],
       ['Evolved star', (r: (typeof ROWS)[number]) => r.starPhase !== 'main-sequence'],
       ['Bright rings', (r: (typeof ROWS)[number]) => r.brightRings > 0],
     ] as const;
     for (const [name, test] of checks) {
-      const passing = ROWS.filter(test);
+      const passing = rows.filter(test);
       expect(passing.length).toBeGreaterThan(0);
       await user.click(screen.getByRole('checkbox', { name }));
-      expect(count()).toBe(`${passing.length} of 60`);
+      expect(count()).toBe(`${passing.length} of 61`);
       const row = rowOfSeed(passing[0]!.seed);
       const text = within(row)
         .getByRole('img', { name: /planets/i })

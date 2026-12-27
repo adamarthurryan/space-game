@@ -13,6 +13,7 @@ import {
   ENVELOPE_MIN,
   INCLINATION_SCALE,
   ENVELOPE_MIN_CORE,
+  GROWTH_STAR_EXPONENT,
   LATE_SOLIDS_MAX,
   limitedSolids,
   planetId,
@@ -126,6 +127,24 @@ describe('a core at a place (S13-17, S13-18)', () => {
     );
     expect(totalOf(dry.mass)).toBeGreaterThan(CRITICAL_CORE_MASS);
     expect(dry.kind).toBe('rocky');
+  });
+
+  it('grows as √M★ predicts, from the orbits alone: same solids, time × 1/√M★ (S16c-41)', () => {
+    // The same disk round a star of half and twice the Sun's mass.
+    for (const [type, mass] of [
+      ['M', 0.5],
+      ['F', 1.2],
+    ] as const) {
+      const star = starFor(type, mass, 4.6e9, 1, 1);
+      for (const a of [0.3, 1, 3]) {
+        const here = coreOutcome(sun, disk(), a, draws());
+        const there = coreOutcome(star, disk(), a, draws());
+        expect(here.formedTime).toBeLessThan(3e7);
+        expect(there.formedTime / here.formedTime).toBeCloseTo(1 / Math.sqrt(mass), 9);
+        expect(totalOf(there.mass)).toBeCloseTo(totalOf(here.mass), 9);
+      }
+    }
+    expect(GROWTH_STAR_EXPONENT).toBe(0.5);
   });
 
   it('cores far out stop part-grown', () => {

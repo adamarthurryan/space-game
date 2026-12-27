@@ -94,7 +94,7 @@ const focus = async (page, id) => {
 const SYSTEMS = [
   ['17', 'chain', 'Tavira'],
   ['18', 'grand-tack', '1'],
-  ['19', 'hot-giant', 'seed-143'],
+  ['19', 'hot-giant', 'seed-209'],
 ];
 
 async function run(page) {

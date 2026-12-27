@@ -134,16 +134,16 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   });
 
   it('calls an evolved star by its phase, with its radius and lost mass (S16b-25)', () => {
-    open(GENERATOR_VERSION, '24');
+    open(GENERATOR_VERSION, '167');
     render(<BodyInspector />);
     select('gen-star');
     expect(screen.getByText('F-type star · red giant')).toBeTruthy();
     expect(screen.queryByText(/dwarf/)).toBeNull();
     expect(valueOf('Star', 'Spectral type')).toBe('F (red giant)');
-    expect(valueOf('Star', 'Radius')).toBe('28.8 R☉ (0.13 AU)');
-    expect(valueOf('Star', 'Mass lost')).toBe('0.010 M☉');
+    expect(valueOf('Star', 'Radius')).toBe('29.8 R☉ (0.14 AU)');
+    expect(valueOf('Star', 'Mass lost')).toBe('0.011 M☉');
     // Another generator's save can't say how much it had.
-    open(GENERATOR_VERSION - 1, '24');
+    open(GENERATOR_VERSION - 1, '167');
     expect(valueOf('Star', 'Spectral type')).toBe('F (red giant)');
     expect(screen.queryByText('Mass lost')).toBeNull();
   });
@@ -151,19 +151,19 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   it('says how warm a body’s interior is, but not from another generator’s save (S16b-68)', () => {
     open(GENERATOR_VERSION, 'seed-193');
     render(<BodyInspector />);
-    select('gen-p8');
-    expect(valueOf('World', 'Interior heat')).toBe('0.61 × Earth’s, radioactive');
+    select('gen-p9');
+    expect(valueOf('World', 'Interior heat')).toBe('0.84 × Earth’s, radioactive');
     open(GENERATOR_VERSION - 1, 'seed-193');
     expect(valueOf('World', 'Ocean')).toBe('Under the ice');
     expect(screen.queryByText('Interior heat')).toBeNull();
   });
 
   it('says when there is life under the ice (S16b-67)', () => {
-    open(GENERATOR_VERSION, 'seed-973');
+    open(GENERATOR_VERSION, 'seed-974');
     render(<BodyInspector />);
-    select('gen-p10-m1');
+    select('gen-p7-m2');
     expect(valueOf('World', 'Life')).toBe('Under the ice');
-    open(GENERATOR_VERSION - 1, 'seed-973');
+    open(GENERATOR_VERSION - 1, 'seed-974');
     expect(valueOf('World', 'Life')).toBe('Unknown');
   });
 

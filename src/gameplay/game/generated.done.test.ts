@@ -35,8 +35,9 @@ function flyPlan(w: World, id: string) {
 /**
  * Seed 5: a G star with gas giants, the stand-in on its innermost planet. Seed 42: a 0.33 M☉ red
  * dwarf with eleven planets inside 14 AU, the stand-in on one at 0.09 AU, the next at 0.14 AU.
- * Seed 1577: a 0.18 M☉ red dwarf, the stand-in at a tenth of the SOI of a gas giant at 2.6 AU
- * (S13-34), flying in to an icy planet at 1.1 AU. Seed 85: a G star with only giants, the stand-in
+ * Seed 3528: a 0.22 M☉ red dwarf, the stand-in at a tenth of the SOI of a gas giant at 2.5 AU
+ * (S13-34), flying in to a gas giant at 0.72 AU (seed 1577 until generator 12, whose stand-in now
+ * starts on its innermost planet). Seed 85: a G star with only giants, the stand-in
  * in the gap among the moons of the one at 4.4 AU, flying in to the one at 1.3 AU (the next out,
  * at 16 AU, arrives past the 10-year prediction). Under generator version 7 seed 85's cheapest cell
  * planned an encounter periapsis of 376 000 km, not the 1 100 km asked, without a warning: the
@@ -46,7 +47,7 @@ function flyPlan(w: World, id: string) {
 const CASES = [
   { seed: '5', star: 'G', step: 1 },
   { seed: '42', star: 'M', step: 1 },
-  { seed: '1577', star: 'M', step: -1, wide: true },
+  { seed: '3528', star: 'M', step: -1, wide: true },
   { seed: '85', star: 'G', step: -1, wide: true },
 ];
 
