@@ -12,6 +12,7 @@ import {
   GENERATOR_VERSION,
   type HistoryEntry,
   type InteriorHeat,
+  type SystemSummary,
 } from '../../generation/systems/types';
 import type { BodyId } from '../../model/system/body';
 import { useSettings } from './settings';
@@ -36,6 +37,7 @@ let kept: {
   history: GeneratedHistory;
   massLost: number | null;
   heat: Readonly<Record<BodyId, InteriorHeat>>;
+  hidden: SystemSummary['hidden'];
 } | null = null;
 
 /**
@@ -57,6 +59,7 @@ export function historyOf(params: ScenarioParams): GeneratedHistory {
       history: { status: 'ready', history },
       massLost: late ? mass - late.mass : null,
       heat: summary.heat,
+      hidden: summary.hidden,
     };
   }
   return kept.history;
@@ -77,6 +80,12 @@ export function massLostOf(params: ScenarioParams): number | null {
  */
 export function interiorHeatOf(params: ScenarioParams, id: BodyId): InteriorHeat | null {
   return historyOf(params).status === 'ready' ? (kept?.heat[id] ?? null) : null;
+}
+
+/** Whether a body has life under its ice today (S16b-67), from the same run; null if none can be made. */
+export function lifeUnderIceOf(params: ScenarioParams, id: BodyId): boolean | null {
+  if (historyOf(params).status !== 'ready') return null;
+  return kept?.hidden[id]?.lifeUnderIce ?? false;
 }
 
 /** Forgets the kept history (tests). */

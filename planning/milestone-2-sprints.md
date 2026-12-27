@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16 are complete, and 16b (wide binaries and red giants) is built, awaiting a last look with the user. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is likely: its method is still to be chosen. Sprint 16c (body-level diversity), added at sprint 16's checkpoint, starts with research and discussion, so its scope is open. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16b are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is likely: its method is still to be chosen. Sprint 16c (body-level diversity), added at sprint 16's checkpoint, starts with research and discussion, so its scope is open. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -122,7 +122,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Done when:** across many seeds both kinds appear at their tuned shares; a binary's planets and belts stay inside its stable zone; a red giant's history logs what it swallowed and what thawed; and a binary system and a red giant system can be opened and played on the map.
 
-**As built** (awaiting its last look with the user, [look-16b.md](notes/look-16b.md)): four things, not two, as rings and belts joined at the user's request.
+**As built** (complete; the last look with the user is in [look-16b.md](notes/look-16b.md)): four things, not two, as rings and belts joined at the user's request.
 - **The companion** is an ordinary major body with a capped sphere of influence, and the main star stays fixed (decision 651), which answers the first decision above. About 20% of systems have one, and their planets, belts and comets stay inside the stable zone (652).
 - **Subgiants and red giants** are about 7% of G and F systems, half and half; they swallow planets, widen orbits and dry out comets (653). The only thaws are of water under a hydrogen envelope, in about a fifth of these systems.
 - **Belts have populations and planets have rings,** on the model and saved, `SAVE_VERSION` 6, for the real system too (654).
@@ -145,8 +145,10 @@ The sandbox and the real solar system stay as they are, for testing.
   - Life that does more than make oxygen: ecologically shaped air, climate and surfaces. With life more common since sprint 16 (decision 649), this is where it gains variety; it overlaps open question 13, the life review.
   - An Oort cloud as the source of long-period comets, and belts stirred by a giant that swept through or by a companion star (rings, and belts as populations, were built in 16b).
 - **Candidates found during sprint 16b:**
+  - Two faults on the map, left open: focusing a star from close to a small planet can fill the view with it, and planets cast no shadow on their rings ([look-16b.md](notes/look-16b.md)). Neither is generation work, so they may go elsewhere.
   - Eccentric orbits: the average light over the orbit, and perhaps the seasons it brings (see `seed-193` in [look-16b.md](notes/look-16b.md)).
   - Volcanoes on water-rich worlds: under a deep ocean they should show, and feed the air, less than on bare rock.
+  - Life under ice, perhaps revised: the inspector shows it for now (S16b-67), where sprint 20 meant a survey to reveal it.
   - How ice leaves airless bodies: the temperature and pace of its loss, the mass and radius that go with it, and which moons are heavy enough to hold the steam (see `seed-957` in [look-16b.md](notes/look-16b.md)).
   - **Climate change as an extinction event** (the user's idea, from Nukende VII, seed-72: oxygen-making life at 381 K under a swelling star). Life ends today only when its sea does; heat never harms it. Over seed-1 to seed-3000, 110 of 823 living worlds (13%) are above 347 K, about the limit of photosynthesis on Earth, and 58 (7%) above 395 K, the hottest known life grows at; all but one of the 110 circle ordinary stars, under thick carbon dioxide. **The user's direction:** no heat limit apart from liquid water, which stays the condition for life; instead an extreme change of conditions resets complex life. Freezing over, or a change of about 50 degrees, ends oxygen-making life but leaves simple life, and complex life needs about another billion years to come back. To design: over what time the change counts (a slow drift lets life adapt; steps are up to 2 billion years long, so a late one needs care); whether several resets can happen; oxygen that fades from the air while nothing makes it; lines in the log; and what the dead leave behind (rich phosphate, uranium). It will make oxygen-making life rarer, so the odds of decision 649 need another look.
   - Steam over hot seas: the air leaves out the vapour over liquid water (about 1.3 bar at 381 K), though its warming is counted.
