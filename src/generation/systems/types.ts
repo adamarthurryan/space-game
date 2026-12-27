@@ -360,7 +360,7 @@ export interface SystemSummary {
   bombardment: SystemRate;
   /** Embryos' blows to planets that are still there (S16c-38), by planet outward. */
   giantImpacts: (GiantImpact & { id: BodyId })[];
-  /** Every dated episode of stage 6, oldest first (S16c-23): empty until sprint 16c's part 2. */
+  /** Every dated episode of stage 6, oldest first (S16c-23). */
   episodes: EpisodeFacts[];
 }
 
@@ -508,7 +508,14 @@ export interface GiantImpact {
   time: number;
   /** The impactor's mass, as a share of the planet's. */
   share: number;
+  /** What it left (S16c-29, `giantImpacts.ts`). */
+  outcome?: ImpactOutcome;
+  /** With `stripped-mantle`: the share of its rock and water the planet lost. */
+  stripped?: number;
 }
+
+/** What a giant impact left on its planet (S16c-29), the trait of the same name. */
+export type ImpactOutcome = 'stripped-mantle' | 'two-faced' | 'knocked-over';
 
 /** A dated basin on a planet or moon (S16c-38). */
 export interface Impact {
@@ -539,6 +546,8 @@ export interface WorkingSystem {
   impacts: Record<BodyId, Impact[]>;
   /** Embryos' blows by planet, at most one each (S16c-38). */
   giantImpacts: Record<BodyId, GiantImpact>;
+  /** Planets whose tilt wanders (S16c-28), from stage 5: `tiltIsFree` in `giantImpacts.ts`. */
+  chaoticTilt: Record<BodyId, true>;
   /** Removed bodies are kept here with their history. */
   removed: WorkingBody[];
   migration: MigrationKind;

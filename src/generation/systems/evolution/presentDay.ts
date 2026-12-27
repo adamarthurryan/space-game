@@ -39,6 +39,7 @@ import {
   COVERING_DEPTH,
   depthOf,
   HYCEAN_MAX,
+  isSnowball,
   MOLTEN_SURFACE,
   OLD_ICE_AGE,
   pressureOf,
@@ -192,7 +193,7 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
     ocean:
       surface === 'ocean' || surface === 'continental'
         ? 'surface'
-        : s.subsurfaceOcean
+        : s.subsurfaceOcean || isSnowball(s, age)
           ? 'under-ice'
           : 'none',
     volcanic: surfaceVolcanic(s, f),

@@ -108,6 +108,19 @@ export const ROCK_RULES: readonly DepositRule[] = [
     rests: ['brokenCore'],
   },
   {
+    // Its giant impact stripped the mantle (S16c-29) and threw up metal of the core, which fell back
+    // in patches: not a whole core laid bare, as an asteroid's.
+    id: 'stripped-core',
+    material: 'iron-nickel',
+    applies: (input) => !isSmall(input) && input.role !== 'moon',
+    when: (input) => input.past.strippedMantle && rockySurface(input),
+    odds: 1,
+    grade: 'rich',
+    setting: 'crust',
+    tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.crust, rng),
+    rests: ['strippedMantle'],
+  },
+  {
     id: 'metal-grains',
     material: 'iron-nickel',
     applies: isSmall,

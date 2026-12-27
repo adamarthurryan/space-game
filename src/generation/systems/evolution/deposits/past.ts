@@ -18,7 +18,7 @@ import {
 } from '../state';
 import { oceanOnRock } from '../rules/life';
 import { OCEAN_WORLD_DEPTH } from '../presentDay';
-import { depthOf, VOLCANIC_HEAT } from '../processes';
+import { depthOf, hasSeas, VOLCANIC_HEAT } from '../processes';
 import type { BasisEntry } from './rule';
 
 /**
@@ -81,6 +81,8 @@ export interface PastFacts {
   impacts: PastImpact[];
   /** Small bodies: its rocky mantle was knocked off (S15-30). */
   brokenCore: boolean;
+  /** Planets: a giant impact stripped much of its mantle (S16c-29). */
+  strippedMantle: boolean;
   /** The log entries each fact rests on, by fact name. */
   basis: Partial<Record<keyof PastFacts, BasisEntry[]>>;
 }
@@ -104,6 +106,7 @@ export function emptyPast(melt: Melt = 'none'): PastFacts {
     lifeUnderIce: false,
     impacts: [],
     brokenCore: false,
+    strippedMantle: false,
     basis: {},
   };
 }
@@ -212,6 +215,10 @@ export function pastOf(
         past.lifeUnderIce = true;
         add('lifeUnderIce', e);
         break;
+      case 'mantle-stripped':
+        past.strippedMantle = true;
+        add('strippedMantle', e);
+        break;
       case 'large-impact': {
         const craterKm = Number(e.data?.['craterKm'] ?? 0);
         past.impacts.push({ craterKm, time: e.time, hotWater: e.data?.['hotWater'] === 1 });
@@ -234,10 +241,10 @@ export function pastOf(
   // Water: its wet years, and how it dried.
   past.wetYears = values.wetYears;
   for (const e of log) if (e.changes?.waterState === 'liquid') add('wetYears', e);
-  if (values.wetYears > 0 && values.waterState !== 'liquid') {
+  if (values.wetYears > 0 && !hasSeas(values, age)) {
     const runaway = log.find((e) => e.event === 'runaway-greenhouse');
     const lost = lastOf(log, 'water-lost');
-    const froze = lastOf(log, 'water-froze');
+    const froze = lastOf(log, 'water-froze') ?? lastOf(log, 'froze-over');
     const boiled = lastOf(log, 'water-boiled') ?? lastOf(log, 'ice-to-vapour');
     if (runaway) {
       past.dried = 'boiled';

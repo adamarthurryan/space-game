@@ -7,6 +7,7 @@ import { createRng } from '../../../foundation/math/rng';
 import { SOLAR_ELEMENTS } from '../cloud';
 import { iceMix } from './deposits/chemistry';
 import type { Bombarded, DiskFacts, Impact, StarFacts } from '../types';
+import type { EpisodeRule } from './episodes';
 import { evolveBody, stepContexts } from './evolve';
 import type { Process } from './processes';
 import type { Rule } from './rule';
@@ -174,15 +175,21 @@ export function evolveMade(
     rules = [],
     processes,
     seed = 'test',
+    episodes,
+    fixed: more = {},
   }: {
     star?: StarFacts;
     start?: Partial<BodyStateValues>;
     rules?: readonly Rule[];
     processes?: readonly Process[];
     seed?: string;
+    /** Dated episodes: every one with `RULES`, none with another table, by default. */
+    episodes?: readonly EpisodeRule[];
+    /** Facts `Made` has no word for (a giant impact, a lock). */
+    fixed?: Partial<BodyFixed>;
   } = {},
 ) {
-  const fixed = fixedOf(made);
+  const fixed = { ...fixedOf(made), ...more };
   const values = { ...startingValues(fixed, star), ...start };
   const contexts = stepContexts(star, { disk: DISK });
   const out = evolveBody(
@@ -191,6 +198,8 @@ export function evolveMade(
     createRng(seed),
     rules,
     processes,
+    undefined,
+    episodes,
   );
   return { ...out, events: out.entries.map((e) => e.event), fixed, contexts, start: values };
 }

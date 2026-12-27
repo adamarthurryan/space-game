@@ -80,6 +80,14 @@ const VALUES: BodyStateValues = {
   clearedAt: 0,
   shownCraters: 0,
   bareCraters: 0,
+  field: false,
+  snowballSince: 0,
+  snowballUntil: 0,
+  snowballs: 0,
+  overturnUntil: 0,
+  overturns: 0,
+  floodBasalt: false,
+  plumes: false,
 };
 
 const WORLD: WorldFacts = {
@@ -238,6 +246,11 @@ const CASES: readonly [string, DepositInput, DepositInput][] = [
     made({ past: { melt: 'full', brokenCore: true } }),
     made({ past: { melt: 'full' } }),
   ],
+  [
+    'stripped-core',
+    made({ world: {}, past: { melt: 'full', strippedMantle: true } }),
+    made({ world: {}, past: { melt: 'full' } }),
+  ],
   ['metal-grains', made(), made({ past: { melt: 'partial' } })],
   ['highland-crust', moonlike(), moonlike({ mass: LIGHT_METAL_MAX_MASS * 1.01 })],
   [
@@ -333,6 +346,7 @@ const TABLE_ROWS = [
   'silicate-rock',
   'carbonaceous-rock',
   'metal-core',
+  'stripped-core',
   'metal-grains',
   'highland-crust',
   'titanium-lava',
@@ -367,6 +381,7 @@ const ALWAYS = [
   'silicate-rock',
   'carbonaceous-rock',
   'metal-core',
+  'stripped-core',
   'metal-grains',
   'core-platinum',
   'lean-uranium',

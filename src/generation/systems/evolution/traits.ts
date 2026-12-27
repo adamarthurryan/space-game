@@ -10,7 +10,8 @@
  * - **Traits** (`traitsOf`), in `WORLD_TRAITS` order: tides (`resonant`, `tidally-heated`,
  *   `heated-once`), layering, coatings (S16c-17: `dark-leading` and `dark-trailing` from
  *   `BodyFixed.coating`, `sulfur-stained` beside a volcanic inner neighbour), `hazy`,
- *   `extreme-seasons` (S16c-21), `thawed` (S16c-15) and `ice-stripped` (S16c-14).
+ *   `extreme-seasons` (S16c-21), `thawed` (S16c-15), `ice-stripped` (S16c-14), and the branching
+ *   events' (`storyTraits`).
  * - **Processes going on today** (`ongoingOf`), in `ONGOING_PROCESSES` order: the rate-based ones,
  *   from how the last step changed the values, and those drawn by duty cycle (`DUTY_CYCLES`).
  * - **Duty-cycle draws** (S16c-7, S16c-20) are defined here, each on its own stream,
@@ -29,10 +30,19 @@ import {
   type WorldFacts,
   type WorldTrait,
 } from '../../../model/system/body';
-import type { Rng } from '../../../foundation/math/rng';
+import { next, type Rng } from '../../../foundation/math/rng';
 import type { WorkingSystem } from '../types';
-import { isHeavilyBombarded } from './craters';
-import { HAZE_METHANE, hasSurface } from './processes';
+import { basinsOn, floodedShare, isHeavilyBombarded } from './craters';
+import {
+  HAZE_METHANE,
+  hasSeas,
+  hasSurface,
+  isCryovolcanic,
+  isOverturning,
+  isSnowball,
+  MOLTEN_SURFACE,
+  surfaceVolcanic,
+} from './processes';
 import { methaneToday, ownVapour, THICK_AIR } from './ices';
 import { presentDay } from './presentDay';
 import {
@@ -97,6 +107,8 @@ export const isHazy = (s: Readonly<BodyStateValues>): boolean =>
  * (S16c-14). `f` may be the body now (`bulkOf`) or as it joined.
  */
 export function isIceStripped(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
+  // A stripped mantle's water went with its rock (S16c-29).
+  if ((s.lost.rock ?? 0) > 0) return false;
   const { water, ices } = startOf(f).ingredients;
   const lost = (s.lost.water ?? 0) + (s.lost.ices ?? 0);
   return water + ices > 0 && lost >= STRIPPED_SHARE * (water + ices);
@@ -152,7 +164,51 @@ export function traitsOf(
   if (hasExtremeSeasons(world, f)) has.add('extreme-seasons');
   if (around.thawed && s.envelope <= 0) has.add('thawed');
   if (stripped) has.add('ice-stripped');
+  for (const t of storyTraits(s, f, age)) has.add(t);
   return WORLD_TRAITS.filter((t) => has.has(t));
+}
+
+/**
+ * A planet knocked over by its giant impact shows it from this tilt, rad: more than a planet spinning
+ * up quietly gets (its tilts are normal with a spread of 12°, so 1% of them are past this).
+ */
+export const KNOCKED_TILT = 30 * DEG;
+/** This many years of seas, and none today, make a body `once-wet` (S16c-46). */
+export const ONCE_WET_YEARS = 1e8;
+/**
+ * A locked moon whose basins are mostly on one side is `two-faced` (S16c-39): the ground facing its
+ * planet stayed hot under the young planet's glow and kept a thinner crust, so lava filled its basins
+ * and not the far side's (Roy, Wright & Sigurdsson 2014, ApJ 788, L42, on the Moon). So a moon a giant
+ * impact threw off, melted through, with at least this many basins flooded; fewer may lie anywhere.
+ */
+export const TWO_FACED_BASINS = 3;
+
+/**
+ * The traits of sprint 16c's branching events (S16c-25 to S16c-29, S16c-45, S16c-46): what a giant
+ * impact left, while the ground it left is still there; tilts; snowballs and overturns that ended;
+ * fields; cryovolcanoes; and a wet past.
+ */
+function storyTraits(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldTrait[] {
+  const out: WorldTrait[] = [];
+  if (isGiant(f)) return out;
+  const left = f.giantImpact?.outcome;
+  if (left === 'stripped-mantle') out.push('stripped-mantle');
+  if (left === 'knocked-over' && !f.locked && f.tilt >= KNOCKED_TILT) out.push('knocked-over');
+  if (f.chaoticTilt) out.push('chaotic-tilt');
+  if (!hasSurface(s, f)) return out;
+  if (left === 'two-faced' && s.clearedAt <= f.giantImpact!.time) out.push('two-faced');
+  const nearSide = f.role === 'moon' && f.origin === 'impact' && f.locked && s.melt === 'full';
+  if (nearSide && !f.icy && basinsOn(s, f, age, age) * floodedShare(s) >= TWO_FACED_BASINS) {
+    out.push('two-faced');
+  }
+  const frozen = isSnowball(s, age);
+  if (s.snowballs > (frozen ? 1 : 0)) out.push('snowball-past');
+  if (s.overturns > (isOverturning(s, age) ? 1 : 0)) out.push('overturned');
+  if (s.field) out.push('magnetic-field');
+  else if (s.fieldEnded !== undefined) out.push('dead-field');
+  if (isCryovolcanic(s, f, age)) out.push('cryovolcanic');
+  if (s.wetYears >= ONCE_WET_YEARS && !hasSeas(s, age)) out.push('once-wet');
+  return out;
 }
 
 // ---- Processes going on today (S16c-7, S16c-20) -----------------------------------------------------
@@ -168,9 +224,23 @@ export interface DutyCycle {
     s: Readonly<BodyStateValues>,
     f: BodyFixed,
     rng: () => Rng,
+    age: number,
   ): Partial<BodyStateValues> | undefined;
   on(s: Readonly<BodyStateValues>): boolean;
 }
+
+/**
+ * Flood basalts (S16c-26): the share of the time one is erupting on a rocky body whose volcanoes reach
+ * its surface. Earth has had one every 25 million years or so, most of its lava out within a million
+ * (Courtillot & Renne 2003, C. R. Geoscience 335, 113).
+ */
+export const FLOOD_BASALT_DUTY = 1 / 25;
+/**
+ * Plumes (S16c-45): the share of the time a cryovolcanic body has one, from the only count there is:
+ * Hubble saw signs of one on Europa in 3 of 10 transits (Sparks et al. 2016, ApJ 829, 121; doubted
+ * since). Enceladus's have been there at every look since 2005, so they may be commoner. To tune.
+ */
+export const PLUME_DUTY = 0.3;
 
 /** The duty-cycle processes, in `ONGOING_PROCESSES` order. */
 export const DUTY_CYCLES: readonly DutyCycle[] = [
@@ -183,6 +253,22 @@ export const DUTY_CYCLES: readonly DutyCycle[] = [
     },
     on: (s) => (s.air.methane ?? 0) > 0,
   },
+  {
+    process: 'flood-basalt',
+    draw: (s, f, rng) =>
+      !f.icy && surfaceVolcanic(s, f) && s.surfaceTemperature < MOLTEN_SURFACE
+        ? next(rng()) < FLOOD_BASALT_DUTY
+          ? { floodBasalt: true }
+          : undefined
+        : undefined,
+    on: (s) => s.floodBasalt,
+  },
+  {
+    process: 'plumes',
+    draw: (s, f, rng, age) =>
+      isCryovolcanic(s, f, age) && next(rng()) < PLUME_DUTY ? { plumes: true } : undefined,
+    on: (s) => s.plumes,
+  },
 ];
 
 /**
@@ -194,10 +280,11 @@ export function dutyCycleDraws(
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
   streamOf: (process: OngoingProcess) => Rng,
+  age: number,
 ): Partial<BodyStateValues> | undefined {
   let changes: Partial<BodyStateValues> | undefined;
   for (const duty of DUTY_CYCLES) {
-    const out = duty.draw({ ...s, ...changes }, f, () => streamOf(duty.process));
+    const out = duty.draw({ ...s, ...changes }, f, () => streamOf(duty.process), age);
     if (out) changes = { ...changes, ...out };
   }
   return changes;
@@ -218,7 +305,8 @@ function goingSoon(before: number, now: number, dt: number): boolean {
  * - `water-escaping`: water as vapour or seas, falling (steam escaping, an ocean boiling away);
  * - `envelope-escaping`: a hydrogen envelope, falling.
  * `heavy-bombardment` (S16c-40) while the rain where the body is at `age`, the star's, is over
- * `HEAVY_NOW` times the Moon's today (`isHeavilyBombarded`). And each of `DUTY_CYCLES` that is on.
+ * `HEAVY_NOW` times the Moon's today (`isHeavilyBombarded`). `snowball` and `overturn` (S16c-23) while
+ * the episode that began last has not ended at `age`. And each of `DUTY_CYCLES` that is on.
  */
 export function ongoingOf(
   s: Readonly<BodyStateValues>,
@@ -242,6 +330,8 @@ export function ongoingOf(
     if (wet && goingSoon(b.water, s.water, dt)) has.add('water-escaping');
     if (goingSoon(b.envelope, s.envelope, dt)) has.add('envelope-escaping');
   }
+  if (age !== undefined && isSnowball(s, age)) has.add('snowball');
+  if (age !== undefined && isOverturning(s, age)) has.add('overturn');
   for (const duty of DUTY_CYCLES) if (duty.on(s)) has.add(duty.process);
   return ONGOING_PROCESSES.filter((p) => has.has(p));
 }

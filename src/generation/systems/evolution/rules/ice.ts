@@ -7,7 +7,7 @@
  */
 
 import { DEG } from '../../../../foundation/math/units';
-import { hasSurface } from '../processes';
+import { hasSeas, hasSurface } from '../processes';
 import type { Rule } from '../rule';
 import { isGiant, type StepContext } from '../state';
 
@@ -47,7 +47,7 @@ export const ICE_RULES: readonly Rule[] = [
       hasSurface(s, f) &&
       s.wetYears > 0 &&
       !s.runaway &&
-      s.waterState !== 'liquid' &&
+      !hasSeas(s, c.time) &&
       s.surfaceTemperature < GROUND_ICE_TEMPERATURE,
     odds: GROUND_ICE_CHANCE,
     once: true,

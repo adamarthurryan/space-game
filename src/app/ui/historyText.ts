@@ -82,6 +82,13 @@ const earthMasses = (m: number) =>
 const degrees = (rad: number) => `${((rad * 180) / Math.PI).toFixed(1)}°`;
 const percent = (share: number) => `${(100 * share).toPrecision(2)}%`;
 
+/** What a giant impact left (S16c-29), at the end of its line. */
+const OUTCOME_TEXT: Readonly<Record<string, string>> = {
+  'stripped-mantle': ', stripping away much of its mantle',
+  'two-faced': ', leaving one side with a thinner crust',
+  'knocked-over': ', leaving it spinning about a new axis',
+};
+
 /** A line for an entry of stages 1 to 5, or null for an event this module doesn't know. */
 function stageLine(
   stage: Stage,
@@ -153,7 +160,8 @@ function stageLine(
     case 'bombardment/giant-impact': {
       if (d?.['planet'] !== undefined) return `A giant impact threw it off ${name('planet')}`;
       const by = `A body with ${percent(num(d, 'share'))} of its mass struck it`;
-      return d?.['moon'] !== undefined ? `${by} and threw off ${name('moon')}` : by;
+      const moon = d?.['moon'] !== undefined ? ` and threw off ${name('moon')}` : '';
+      return `${by}${moon}${OUTCOME_TEXT[str(d, 'outcome')] ?? ''}`;
     }
     case 'bombardment/instability':
       return `The giants' orbits went unstable and sent in a late rain of comets, ${bombarded(num(d, 'basins'))}`;
@@ -283,6 +291,12 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   shownCraters: (v) => `${(v as number).toPrecision(2)} craters per km² not buried`,
   bareCraters: (v) => `${(v as number).toPrecision(2)} craters per km² clear of lava`,
   clearedAt: (v) => `basins since ${timeText(v as number)}`,
+  field: (v) => `magnetic field ${yesNo(v)}`,
+  fieldEnded: (v) => `field died ${timeText(v as number)}`,
+  snowballs: (v) => `snowball ${String(v)}`,
+  overturns: (v) => `overturn ${String(v)}`,
+  floodBasalt: (v) => `flood lavas erupting ${yesNo(v)}`,
+  plumes: (v) => `plumes ${yesNo(v)}`,
   polarIce: (v) => `polar ice ${yesNo(v)}`,
   groundIce: (v) => `ground ice ${yesNo(v)}`,
   layering: (v) => (v === 'mixed' ? 'rock and ice mixed' : `${String(v)} layering`),
@@ -300,6 +314,8 @@ const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
   mass: (v) => `mass ${earthMasses(Number(v))}`,
   temperature: (v) => formatTemperature(Number(v)),
   composition: (v) => `of ${v}`,
+  years: (v) => `after ${timeText(Number(v))}`,
+  stripped: (v) => `${percent(Number(v))} of its rock and water lost`,
   tidalHeat: (v) => `tidal heat ${Number(v).toPrecision(2)} × Earth`,
 };
 
@@ -327,6 +343,15 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'air-lost': ['airless'],
   'melted-partly': ['melt'],
   'melted-through': ['melt'],
+  // When each will end is the generator's own, and what is new ground says nothing more here.
+  'snowball-began': ['waterState', 'snowballSince', 'snowballUntil'],
+  'snowball-ended': ['waterState', 'snowballSince', 'snowballUntil'],
+  'froze-over': ['waterState'],
+  'overturn-began': ['overturnUntil'],
+  'overturn-ended': ['overturnUntil'],
+  'mantle-stripped': ['clearedAt', 'renewedAt', 'craters', 'shownCraters', 'bareCraters', 'lost'],
+  'field-began': ['field'],
+  'field-died': ['field', 'fieldEnded'],
   'polar-ice': ['polarIce'],
   'ground-ice': ['groundIce'],
   separated: ['layering'],

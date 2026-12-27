@@ -79,6 +79,8 @@ export const TRAIT_NAME: Readonly<Record<WorldTrait, string>> = {
   overturned: 'surface overturned',
   'magnetic-field': 'magnetic field',
   'dead-field': 'dead magnetic field',
+  cryovolcanic: 'ice volcanoes',
+  'once-wet': 'once wet',
   'life-reset': 'life set back',
 };
 
@@ -92,6 +94,7 @@ export const ONGOING_NAME: Readonly<Record<OngoingProcess, string>> = {
   snowball: 'frozen over',
   overturn: 'surface overturning',
   'flood-basalt': 'flood lavas erupting',
+  plumes: 'water plumes erupting',
   'oxygen-fading': 'oxygen fading',
 };
 
@@ -434,12 +437,14 @@ const TRAIT_WORDS: Readonly<Record<WorldTrait, TraitWords>> = {
   'ice-stripped': { clause: 'stripped of most of its ice' },
   'stripped-mantle': { clause: 'its mantle stripped away' },
   'two-faced': { adjective: 'two-faced' },
-  'knocked-over': { clause: 'knocked onto its side' },
+  'knocked-over': { clause: 'knocked over by a giant impact' },
   'chaotic-tilt': { clause: 'its tilt wandering' },
   'snowball-past': { clause: 'once frozen over' },
   overturned: { clause: 'its surface once overturned' },
   'magnetic-field': { clause: 'with a magnetic field' },
   'dead-field': { clause: 'its magnetic field dead' },
+  cryovolcanic: { adjective: 'cryovolcanic' },
+  'once-wet': { clause: 'once wet' },
   'life-reset': { clause: 'its life once set back' },
 };
 
@@ -453,35 +458,39 @@ const ONGOING_WORDS: Readonly<Record<OngoingProcess, string>> = {
   snowball: 'frozen over',
   overturn: 'its surface overturning',
   'flood-basalt': 'flood lavas erupting',
+  plumes: 'plumes of water erupting',
   'oxygen-fading': 'its oxygen fading',
 };
 
 /**
- * S16c-22: the traits by how telling they are, after what is going on now: the haze, a thaw or lost
- * ice, then heat, coatings, layering and seasons, then the rest.
+ * S16c-22: the traits by how telling they are, after what is going on now: the haze, a thaw, lost
+ * ice or a stripped mantle, then heat, what a giant impact left, coatings, a snowball or seas in the
+ * past, layering and seasons, then the rest.
  */
 const TRAIT_PRIORITY: readonly WorldTrait[] = [
   'hazy',
   'thawed',
   'ice-stripped',
+  'stripped-mantle',
+  'cryovolcanic',
   'tidally-heated',
   'resonant',
   'heated-once',
+  'two-faced',
+  'knocked-over',
   'dark-leading',
   'sulfur-stained',
   'dark-trailing',
+  'snowball-past',
+  'once-wet',
   'unlayered',
   'partly-layered',
   'layered',
   'extreme-seasons',
-  'stripped-mantle',
-  'two-faced',
-  'knocked-over',
   'chaotic-tilt',
-  'snowball-past',
+  'magnetic-field',
   'overturned',
   'dead-field',
-  'magnetic-field',
   'life-reset',
 ];
 
@@ -491,6 +500,12 @@ const COATINGS: ReadonlySet<WorldTrait> = new Set([
   'dark-trailing',
 ]);
 const LAYERING: ReadonlySet<WorldTrait> = new Set(['unlayered', 'partly-layered', 'layered']);
+
+/** A past one of these goes without saying while another is going on. */
+const AGAIN: Partial<Record<OngoingProcess, WorldTrait>> = {
+  snowball: 'snowball-past',
+  overturn: 'overturned',
+};
 
 /** How many processes and traits the line names at most. */
 const TELLING = 2;
@@ -515,7 +530,10 @@ export function characterLine(w: WorldFacts, kind: CharacterKind, role: Characte
   const coating = TRAIT_PRIORITY.find((t) => COATINGS.has(t) && w.traits.includes(t));
   const traits = TRAIT_PRIORITY.filter(
     (t) =>
-      w.traits.includes(t) && (!COATINGS.has(t) || t === coating) && (solid || !LAYERING.has(t)),
+      w.traits.includes(t) &&
+      (!COATINGS.has(t) || t === coating) &&
+      (solid || !LAYERING.has(t)) &&
+      !ongoing.some((p) => AGAIN[p] === t),
   ).slice(0, TELLING - ongoing.length);
   const surface = SURFACE_WORDS[w.surface];
   const underIce = w.ocean === 'under-ice' ? UNDER_ICE_WORDS[w.surface] : undefined;

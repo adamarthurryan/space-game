@@ -298,6 +298,8 @@ describe('filters (S14-33)', () => {
     ['a body with another trait', { hasTrait: 'unlayered' as const }, 'one three'],
     ['a trait nobody has', { hasTrait: 'hazy' as const }, ''],
     ['something going on now', { ongoing: true }, 'three'],
+    ['one process going on now', { process: 'methane-outgassing' as const }, 'three'],
+    ['a process going on nowhere', { process: 'snowball' as const }, ''],
   ])('%s', (_, patch, expected) => {
     const filters = { ...NO_FILTERS, ...patch };
     expect(seeds(visibleRows(rows, filters, { key: 'seed', descending: false }))).toBe(expected);

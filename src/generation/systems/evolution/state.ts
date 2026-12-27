@@ -30,6 +30,7 @@ import {
 } from '../physical';
 import { next, type Rng } from '../../../foundation/math/rng';
 import { bodyRng, purposeRng, stageRng } from '../seed';
+import { afterImpact, tiltIsFree } from '../giantImpacts';
 import { isLocked } from '../tides';
 import { luminosityAt } from './star';
 import { iceMix } from './deposits/chemistry';
@@ -37,6 +38,7 @@ import type {
   Bombarded,
   Chemistry,
   DiskFacts,
+  GiantImpact,
   Impact,
   Ingredient,
   Melt,
@@ -203,7 +205,7 @@ export interface BodyStateValues {
   layering?: Layering;
   /**
    * Earth masses lost to space, by ingredient (S16c-5): an icy body's water and ices (S16c-14,
-   * S16c-15). Empty for most bodies. Read the body's mass, radius, gravity, escape speed, ingredients
+   * S16c-15), and the rock and water of a mantle a giant impact stripped (S16c-29). Empty for most bodies. Read the body's mass, radius, gravity, escape speed, ingredients
    * and `icy` through `bulkOf`, which takes it off. It only grows.
    */
   lost: Partial<Record<Ingredient, number>>;
@@ -226,6 +228,23 @@ export interface BodyStateValues {
    */
   shownCraters: number;
   bareCraters: number;
+  /** A magnetic field made in its core (S16c-27)… */
+  field: boolean;
+  /** …and when the last one died, years after collapse. */
+  fieldEnded?: number;
+  /**
+   * The snowball going on (S16c-25), years after collapse: its start and its drawn end, both 0 when
+   * none is; and how many there have been, it included. Read whether one holds by `isSnowball`.
+   */
+  snowballSince: number;
+  snowballUntil: number;
+  snowballs: number;
+  /** The end of the overturn going on (S16c-26; 0 when none is), and how many there have been. */
+  overturnUntil: number;
+  overturns: number;
+  /** Drawn by duty cycle at the star's age (S16c-24): flood lavas erupting, plumes venting. */
+  floodBasalt: boolean;
+  plumes: boolean;
 }
 
 /** One body in stage 6: its changing values and what doesn't change. */
@@ -301,6 +320,10 @@ export interface BodyFixed {
   locked: boolean;
   /** The body's largest basins, oldest first, from stage 5 (S16c-38). */
   impacts: readonly Impact[];
+  /** A planet's giant impact and what it left (S16c-29), from stage 5. */
+  giantImpact?: GiantImpact;
+  /** A planet's tilt wanders (S16c-28), from stage 5. */
+  chaoticTilt?: true;
   /** Its bombardment (S16c-36, S16c-38), from stage 5; absent on giants. */
   bombarded?: Bombarded;
   /** The star's early heat (aluminium-26), relative to the Sun's (S15-19). */
@@ -396,7 +419,8 @@ export function planetFixed(
 ): BodyFixed {
   const giant = GIANTS.has(b.kind);
   const radius = giant ? radiusOf(b.mass, conditionsOf(b, star)) : coreRadius(b.mass);
-  const locked = isLocked(b, star);
+  const locked = isLocked(afterImpact(ws, b), star);
+  const giantImpact = ws.giantImpacts[b.id];
   const basics = bodyBasics(b.mass, radius, giant);
   return {
     role: 'planet',
@@ -407,9 +431,11 @@ export function planetFixed(
     formedTime: b.formedTime,
     formedAt: b.formedAt,
     tidalHeat: 0,
-    tilt: locked ? 0 : drawConversion(bodyRng(conversion, b.id)).tilt,
+    tilt: locked ? 0 : drawConversion(bodyRng(conversion, b.id), tiltIsFree(ws, b.id)).tilt,
     locked,
     impacts: ws.impacts[b.id] ?? [],
+    ...(giantImpact ? { giantImpact } : {}),
+    ...(ws.chaoticTilt[b.id] ? { chaoticTilt: true } : {}),
     ...(ws.bombarded[b.id] ? { bombarded: ws.bombarded[b.id]! } : {}),
     earlyHeat: star.earlyHeat,
     ...iceMixOf(ws, basics.icy && !giant, b.formedAt, star),
@@ -656,6 +682,14 @@ export function startingValues(f: BodyFixed, star: StarFacts, spread = false): B
     clearedAt: f.formedTime,
     shownCraters: 0,
     bareCraters: 0,
+    field: false,
+    snowballSince: 0,
+    snowballUntil: 0,
+    snowballs: 0,
+    overturnUntil: 0,
+    overturns: 0,
+    floodBasalt: false,
+    plumes: false,
     ...(isLayered(f) ? { layering: startingLayering(melt, spread) } : {}),
     lost: {},
   };
@@ -699,10 +733,19 @@ export function bulkOf(fixed: BodyFixed, values: Pick<BodyStateValues, 'lost'>):
   }
   const from = solidRadiusOf(fixed.role, start);
   const radius = from > 0 ? (fixed.radius * solidRadiusOf(fixed.role, ingredients)) / from : 0;
-  return { ...fixed, ...bodyBasics(ingredients, radius, false), joined: fixed };
+  return {
+    ...fixed,
+    ...bodyBasics(ingredients, radius, false),
+    // Rock knocked off (S16c-29) makes no more heat, and the water with it was never this body's to
+    // keep: it starts again as what is left.
+    joined: (lost.rock ?? 0) > 0 ? { ...fixed, ...bodyBasics(ingredients, radius, false) } : fixed,
+  };
 }
 
-/** The body as it joined stage 6 (S16c-5): `bulkOf`'s starting facts, or `f` itself. */
+/**
+ * The body as it joined stage 6 (S16c-5): `bulkOf`'s starting facts, or `f` itself. Of a planet whose
+ * mantle was stripped (S16c-29), what the blow left.
+ */
 export const startOf = (f: BodyFixed): BodyFixed => f.joined ?? f;
 
 /**
@@ -729,7 +772,7 @@ export function stateBodies(
     if (!isSteppedMoon(m) && ws.states[m.id] === undefined) continue;
     const planet = ws.bodies.find((b) => b.id === m.planetId);
     if (!planet) continue;
-    add(m.id, moonFixed(ws, m, planet, star));
+    add(m.id, moonFixed(ws, m, afterImpact(ws, planet), star));
   }
   return out;
 }

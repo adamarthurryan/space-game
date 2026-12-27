@@ -208,6 +208,15 @@ export function outgassingShare(s: Readonly<BodyStateValues>, f: BodyFixed): num
 export const surfaceVolcanic = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
   s.volcanic && outgassingShare(s, f) >= SURFACE_VOLCANISM;
 
+/** The carbon dioxide, bar, volcanoes add in `years` at the body's heat now (S15-20, S16c-10). */
+const outgassedCo2 = (s: Readonly<BodyStateValues>, f: BodyFixed, years: number): number =>
+  outgassingShare(s, f) *
+  OUTGAS_CO2 *
+  s.heat *
+  (f.ingredients.iron + f.ingredients.rock) *
+  (f.gravity / f.radius ** 2) *
+  (years / YEARS_PER_GYR);
+
 /**
  * Volcanoes while the heat lasts (S15-20); while active they add carbon dioxide and nitrogen, less
  * under deep water (`outgassingShare`, S16c-10).
@@ -222,20 +231,79 @@ const volcanism: Process = (s, f, c) => {
     crossed.push({ id: 'volcanism-ended', changes: { volcanic: false, volcanicEnd: c.time } });
   }
   if (!active) return crossed.length > 0 ? { crossed } : undefined;
-  const column = f.gravity / f.radius ** 2;
-  const share = outgassingShare(s, f);
-  if (!(share > 0)) return crossed.length > 0 ? { crossed } : undefined;
-  const co2 =
-    share *
-    OUTGAS_CO2 *
-    s.heat *
-    (f.ingredients.iron + f.ingredients.rock) *
-    column *
-    (c.dt / YEARS_PER_GYR);
+  const co2 = outgassedCo2(s, f, c.dt);
+  if (!(co2 > 0)) return crossed.length > 0 ? { crossed } : undefined;
   const air: Air = { ...s.air };
   air['carbon-dioxide'] = (air['carbon-dioxide'] ?? 0) + co2;
   air.nitrogen = (air.nitrogen ?? 0) + OUTGAS_N2 * co2;
   return crossed.length > 0 ? { set: { air }, crossed } : { set: { air } };
+};
+
+// ---- Magnetic fields (S16c-27) ----------------------------------------------------------------------
+
+/**
+ * A dynamo needs a metal core that separated (`melt` full): iron at least this share of the rock and
+ * iron (the Moon's core is 1 to 2% of it, and made a field while it was young: Weiss & Tikoo 2014,
+ * Science 346, 1246753)…
+ */
+export const DYNAMO_IRON = 0.01;
+/** …and a core large enough to stir: a body of at least this radius, R⊕ (the Moon's is 0.273). */
+export const DYNAMO_RADIUS = 0.25;
+/**
+ * The core stirs while the mantle draws off more heat than it can conduct, which goes as the gravity
+ * (the adiabat's slope: Stevenson 2003, Earth Planet. Sci. Lett. 208, 1). Under one plate the mantle
+ * stays hot and draws off little (Nimmo 2002, Geology 30, 987, on why Venus has no field), so this
+ * much interior heat is needed for each Earth gravity: fixed by the Moon's strong field ending by
+ * 3.56 billion years ago (Weiss & Tikoo 2014). Mars's then ends at about 1.4 Gyr (it was alive
+ * between 0.1 and 0.9: Mittelholz et al. 2020, Science Advances 6, eaba0513), and a Venus's before today.
+ */
+export const DYNAMO_HEAT_LID = 2;
+/**
+ * …and with plates, which cool it from the top down to its core, this much: Earth's has lasted at
+ * least 3.4 billion years and goes on at a heat of 1 (Tarduno et al. 2010, Science 327, 1238), and no
+ * plates run under `PLATES_HEAT`, so while they do the core stirs. To tune.
+ */
+export const DYNAMO_HEAT_PLATES = 0.5;
+/**
+ * A body this much iron keeps its field, by its core freezing from the inside, long after its rock has
+ * cooled: Mercury (70%), whose crust also held one 3.7 billion years ago (Johnson et al. 2015, Science
+ * 348, 892).
+ */
+export const DYNAMO_IRON_RICH = 0.5;
+/**
+ * An icy moon's core, once separated, stirs while its chain forces tides of at least this much heat:
+ * Ganymede (5e-4 here), the one moon with a field, where Titan and Callisto, as large but in no
+ * chain, have none (Schubert et al. 1996, Nature 384, 544; Bland, Showman & Tobie 2008, Icarus 198,
+ * 384, on what its resonance may have done). Europa, whose rock is hotter, is under `DYNAMO_RADIUS`.
+ */
+export const DYNAMO_TIDES = 1e-4;
+
+/**
+ * Whether a body's core makes a magnetic field (S16c-27). By the heat of its rock alone: tides warm
+ * the mantle, which stops the core cooling, so a hotter Io has none (Wienbruch & Spohn 1995, Planet.
+ * Space Sci. 43, 1045).
+ */
+export function makesField(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
+  if (!hasSurface(s, f) || f.radius < DYNAMO_RADIUS) return false;
+  const { iron, rock } = f.ingredients;
+  const share = iron / (iron + rock);
+  if (!(share >= DYNAMO_IRON)) return false;
+  const tides = tidalHeatAt(f, time);
+  if (f.icy && s.layering === 'layered' && f.chain && tides >= DYNAMO_TIDES) return true;
+  if (s.melt !== 'full' || (f.icy && s.layering !== 'layered')) return false;
+  if (share >= DYNAMO_IRON_RICH) return true;
+  const plates = s.tectonics === 'plate';
+  const needed = (plates ? DYNAMO_HEAT_PLATES : DYNAMO_HEAT_LID) * f.gravity;
+  return tides < VOLCANIC_HEAT && s.heat - tides >= needed;
+}
+
+/** Magnetic fields starting and dying (S16c-27): two thresholds. Air loss doesn't read them. */
+const dynamo: Process = (s, f, c) => {
+  const on = makesField(s, f, c.time);
+  if (on === s.field) return undefined;
+  return on
+    ? { crossed: [{ id: 'field-began', changes: { field: true } }] }
+    : { crossed: [{ id: 'field-died', changes: { field: false, fieldEnded: c.time } }] };
 };
 
 // ---- Escape of hydrogen envelopes (S15-16) ----------------------------------------------------------
@@ -488,6 +556,21 @@ const temperature: Process = (s, f, c) => {
   return { set: { surfaceTemperature: t } };
 };
 
+// ---- Episodes going on at the end of a step (S16c-23; `episodes.ts`) ---------------------------------
+
+/** Whether the body is frozen over in a snowball at `time` (S16c-25). */
+export const isSnowball = (s: Readonly<BodyStateValues>, time: number): boolean =>
+  s.snowballUntil > time;
+/** Whether its surface is being overturned at `time` (S16c-26). */
+export const isOverturning = (s: Readonly<BodyStateValues>, time: number): boolean =>
+  s.overturnUntil > time;
+/**
+ * Whether it has seas at `time`: liquid at the surface, or under a snowball's ice, which is a km or
+ * so thick over an ocean that never froze (S16c-25), so its plates, its life and its wet years go on.
+ */
+export const hasSeas = (s: Readonly<BodyStateValues>, time: number): boolean =>
+  s.waterState === 'liquid' || isSnowball(s, time);
+
 // ---- Water and the runaway greenhouse (S15-21, S15-23) ----------------------------------------------
 
 /** Water's triple point, bar and K; critical pressure, bar, and temperature, K. */
@@ -600,14 +683,33 @@ export function thickestShell(f: BodyFixed): number {
  * this way, not by tides; ammonia lowers the melting point (`oceanMeltingPoint`). Mid-sized moons
  * (Rhea, Titania) have too little rock for it.
  */
-export function insulatedOcean(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
+export const insulatedOcean = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean =>
+  conductingShell(s, f, time) <= thickestShell(f);
+
+/** That shell's thickness, m: Infinity where the surface is as warm as the ocean, or nothing heats it. */
+export function conductingShell(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): number {
   const melt = oceanMeltingPoint(f);
-  if (!(s.surfaceTemperature > 0) || s.surfaceTemperature >= melt) return false;
+  if (!(s.surfaceTemperature > 0) || s.surfaceTemperature >= melt) return Infinity;
   const q = radiogenicHeat(f, time) * EARTH_HEAT_FLOW;
-  if (!(q > 0)) return false;
-  const needed = (ICE_CONDUCTIVITY * Math.log(melt / s.surfaceTemperature)) / q;
-  return needed <= thickestShell(f);
+  return q > 0 ? (ICE_CONDUCTIVITY * Math.log(melt / s.surfaceTemperature)) / q : Infinity;
 }
+
+/**
+ * Water from an ocean breaks out through a shell no thicker than this, m, even with no tides to crack
+ * it (S16c-45): about Europa's, most likely 24 km thick (Howell 2021, Planet. Sci. J. 2, 129), the thickest with
+ * signs of it. To tune.
+ */
+export const CRYO_SHELL = 3e4;
+
+/**
+ * Whether an icy body's ocean breaks out through its ice, as cryovolcanoes (S16c-45): its shell
+ * flexed by tides of at least `OCEAN_HEAT` (Enceladus, Europa), or thin (`CRYO_SHELL`).
+ */
+export const isCryovolcanic = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean =>
+  f.icy &&
+  s.subsurfaceOcean &&
+  hasSurface(s, f) &&
+  (tidalHeatAt(f, time) >= OCEAN_HEAT || conductingShell(s, f, time) <= CRYO_SHELL);
 
 /** bar of steam per Earth ocean, at Earth's g/R² (1.4e21 kg × g over 4πR²). */
 const STEAM_BAR_PER_OCEAN = 269;
@@ -820,7 +922,9 @@ const water: Process = (s, f, c) => {
     delete dry.water;
     t = surfaceTemperatureOf({ ...s, air: dry }, f, fluxOf(f, c), c.time);
   }
-  const next = waterStateOf(s, t, f);
+  // A snowball holds its ice whatever its rising carbon dioxide, until it ends (S16c-25).
+  const frozen = isSnowball(s, c.time);
+  const next = frozen ? 'ice' : waterStateOf(s, t, f);
   if (next !== state && w > 0) {
     const changes: Partial<BodyStateValues> = { waterState: next };
     if (steamy && !ownVapour(s, f)) {
@@ -854,7 +958,7 @@ const water: Process = (s, f, c) => {
     if (icy) set.lost = { ...s.lost, water: (s.lost.water ?? 0) + (s.water - w) * EARTH_OCEAN };
     set.air = { ...s.air, water: steamOf(w, f) };
   }
-  if (state === 'liquid') set.wetYears = s.wetYears + c.dt;
+  if (state === 'liquid' || frozen) set.wetYears = s.wetYears + c.dt;
 
   // An ocean needs the ice above the rock, at least partly separated (S16c-13).
   const ocean =
@@ -1027,7 +1131,12 @@ const keepingAir: Process = (s, f, c) => {
   const y = impactRatio(f, c.star.mass);
   const past = (r: number) => (r > 1 ? Math.min(ESCAPE_MAX, r - 1) : 0);
   const kept = x > 1 || y > 1 ? Math.exp((-c.dt * (past(x) + past(y))) / ESCAPE_TIME) : 1;
-  const locking = s.waterState === 'liquid' && s.tectonics === 'plate';
+  const locking = hasSeas(s, c.time) && s.tectonics === 'plate';
+  // Under a snowball's ice no rain weathers the rock (S16c-25), so what the volcanoes breathed out
+  // since it began stays in the air: the greenhouse that ends it (Hoffman et al. 1998).
+  const iced = isSnowball(s, c.time)
+    ? Math.min(c.dt, c.time - Math.max(s.snowballSince, c.time - c.dt))
+    : 0;
   const air: Air = {};
   let changed = false;
   let warmed: number | undefined;
@@ -1057,8 +1166,12 @@ const keepingAir: Process = (s, f, c) => {
         p = Math.min(p, vapourPressure(ice, warmed));
       }
       if (gas === 'carbon-dioxide' && locking) {
-        const floor = weatheredCo2({ ...s, air: { ...s.air, [gas]: p } }, f, fluxOf(f, c));
-        if (p > floor) p = floor + (p - floor) * Math.exp(-c.dt / LOCKING_TIME);
+        const sealed = iced > 0 && s.volcanic ? Math.min(p, outgassedCo2(s, f, iced)) : 0;
+        p -= sealed;
+        const wet = iced > 0 ? ({ ...s, waterState: 'liquid' } as const) : s;
+        const floor = weatheredCo2({ ...wet, air: { ...s.air, [gas]: p } }, f, fluxOf(f, c));
+        if (p > floor) p = floor + (p - floor) * Math.exp(-(c.dt - iced) / LOCKING_TIME);
+        p += sealed;
       }
       if (!(p >= GAS_GONE)) {
         changed = true;
@@ -1133,6 +1246,8 @@ const weathered = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
  *   out as lava everywhere, covering Io with about 1 cm a year, and not one crater is known there
  *   (Johnson et al. 1979, Nature 280, 746).
  * - An icy body's seas, which are its melted surface.
+ * - An overturn (S16c-26): the crust itself sinks or is buried, everywhere, while it lasts.
+ * - Water from a shallow ocean breaking out over the ice (`isCryovolcanic`, S16c-45).
  * - Flowing ice, by the rock's heat or by tides over an ocean. Ice that has only softened keeps a
  *   basin as a flat ring (Ganymede's palimpsests; Callisto's Valhalla), but ice moving over the whole
  *   body doesn't: Europa has no basin, and Ganymede and Callisto have far fewer than fell on them
@@ -1146,11 +1261,12 @@ const weathered = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
 export const basinRenewal = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean =>
   s.surfaceTemperature >= MOLTEN_SURFACE ||
   s.tectonics === 'plate' ||
+  isOverturning(s, time) ||
   (surfaceVolcanic(s, f) && tidalHeatAt(f, time) >= VOLCANIC_HEAT) ||
   (f.icy &&
     ((s.waterState === 'liquid' && s.water > 0) ||
       s.heat >= ICE_RENEW_HEAT ||
-      (s.subsurfaceOcean && tidalHeatAt(f, time) >= OCEAN_HEAT)));
+      isCryovolcanic(s, f, time)));
 
 /** When, between `from` and `to`, `heatAt` (which only falls) passes under `level`. */
 export function heatFallsUnder(
@@ -1182,8 +1298,9 @@ export const resurfacing: Process = (s, f, c) => {
     return s.renewedAt === c.time ? undefined : { set: { renewedAt: c.time } };
   }
   const start = c.time - c.dt;
-  // Renewed at the step's start (the last step's end, or the body's forming), to rounding.
-  if (Math.abs(s.renewedAt - start) > 1e-9 * c.time || !hasSurface(s, f)) return undefined;
+  // Renewed at the step's start (the last step's end, or the body's forming), to rounding, or since,
+  // by an overturn that ended inside it.
+  if (s.renewedAt < start - 1e-9 * c.time || !hasSurface(s, f)) return undefined;
   let renewedAt = s.renewedAt;
   const passed = (heatAt: (time: number) => number, level: number) => {
     if (heatAt(start) >= level && heatAt(c.time) < level) {
@@ -1208,6 +1325,7 @@ export const PROCESSES: readonly Process[] = [
   heat,
   layering,
   volcanism,
+  dynamo,
   iceOutgassing,
   envelopeEscape,
   keepingAir,

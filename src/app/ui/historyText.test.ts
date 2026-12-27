@@ -169,6 +169,25 @@ describe('historyText (S15-37)', () => {
         changes: { waterState: 'ice' },
       }),
     ).toBe('');
+    // Sprint 16c's episodes and fields: the line says it, but for how long one lasted.
+    const evolved = (event: string, changes: HistoryEntry['changes'], data?: { years: number }) =>
+      changesText({
+        stage: 'evolution',
+        time: 1e9,
+        event,
+        changes: changes!,
+        ...(data && { data }),
+      });
+    expect(
+      evolved(
+        'snowball-ended',
+        { waterState: 'liquid', snowballSince: 0, snowballUntil: 0 },
+        { years: 3.5e7 },
+      ),
+    ).toBe('after 35 Myr');
+    expect(evolved('overturn-ended', { overturnUntil: 0 })).toBe('');
+    expect(evolved('field-died', { field: false, fieldEnded: 1e9 })).toBe('');
+    expect(evolved('present-day', { plumes: true })).toBe('plumes yes');
     expect(changesText({ stage: 'cores', time: 0, event: 'formed', data: { a: 1, mass: 1 } })).toBe(
       '',
     );
@@ -227,6 +246,13 @@ describe('historyText (S15-37)', () => {
     expect(line('giant-impact', { share: 0.112 })).toBe('A body with 11% of its mass struck it');
     expect(line('giant-impact', { share: 0.112, moon: 'gen-p2-m1' })).toBe(
       'A body with 11% of its mass struck it and threw off Tavira IIa',
+    );
+    // What it left (S16c-29).
+    expect(line('giant-impact', { share: 0.3, outcome: 'stripped-mantle', stripped: 0.6 })).toBe(
+      'A body with 30% of its mass struck it, stripping away much of its mantle',
+    );
+    expect(line('giant-impact', { share: 0.04, outcome: 'two-faced' })).toMatch(
+      /struck it, leaving one side with a thinner crust$/,
     );
     expect(line('giant-impact', { planet: 'gen-p2', a: 0.001, mass: 0.01 })).toBe(
       'A giant impact threw it off Tavira II',

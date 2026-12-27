@@ -5,7 +5,8 @@
  * - **Steps** (S15-7): `STEP_COUNT` times, evenly in log(time) from `FIRST_STEP` to exactly the
  *   star's age, the same for every body of a system. A body joins at the first step after it
  *   formed.
- * - **Processes** (S15-12) run first at each step, in order: pure, and drawing nothing. What they
+ * - **Episodes** (S16c-23, `episodes.ts`) begin and end at their own dates, first in each step.
+ * - **Processes** (S15-12) run next, in order: pure, and drawing nothing. What they
  *   change steadily is set silently; a threshold they cross is logged.
  * - **Rules** (S15-11, S15-13) then run in table order. Each has its own stream per body,
  *   `purposeRng(stage, body, rule.id)`, made the first time its condition holds; one number is
@@ -31,6 +32,7 @@ import {
 import { fluxFactor, totalMass } from '../physical';
 import {
   STAR_ID,
+  type EpisodeKind,
   type HistoryEntry,
   type StarFacts,
   type SwallowedBody,
@@ -49,6 +51,13 @@ import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
 import { presentDay } from './presentDay';
 import { iceOutgassing } from './ices';
+import {
+  EPISODE_RULES,
+  runEpisodes,
+  stripMantle,
+  type EpisodeRule,
+  type EpisodeTools,
+} from './episodes';
 import { dutyCycleDraws, traitStep, type SteppedFacts } from './traits';
 import { dryOut, evolveSmallBodies } from './smallBodies';
 import {
@@ -158,6 +167,7 @@ const OPTIONAL_VALUES: Readonly<Record<string, undefined>> = {
   oceanSince: undefined,
   lifeEnded: undefined,
   layering: undefined,
+  fieldEnded: undefined,
 };
 
 /** Whether two values of the state are the same (`air` by gas). */
@@ -214,12 +224,18 @@ export interface BodyHistory {
    * place, so a shallow copy holds.
    */
   last?: { values: BodyStateValues; dt: number };
+  /**
+   * The surface temperature, K, at the end of each step the body took, the last ones of `contexts`
+   * (S16c-30's resets, sprint 16c's step 13, measure the changes from them).
+   */
+  temperatures: number[];
 }
 
 /**
  * One body through stage 6: its starting state stepped through `contexts` from the first after it
  * formed, with the processes and then the rules at each step. Pure: `body` is left unchanged, and
- * every draw comes from `stage` forked per rule.
+ * every draw comes from `stage` forked per rule. The dated `episodes` (S16c-23) and a mantle's
+ * stripping (S16c-29) come first in each step; a hand-made table of rules has no episodes by default.
  */
 export function evolveBody(
   body: BodyState,
@@ -228,6 +244,7 @@ export function evolveBody(
   rules: readonly Rule[] = RULES,
   processes: readonly Process[] = PROCESSES,
   snapshot?: number,
+  episodes: readonly EpisodeRule[] = rules === RULES ? EPISODE_RULES : [],
 ): BodyHistory {
   const { id, fixed } = body;
   let at: BodyStateValues | undefined;
@@ -279,10 +296,21 @@ export function evolveBody(
   const streamOf = (k: number): Rng =>
     (streams[k] ??= fork((own ??= bodyRng(stage, id)), applicable[k]!.id));
 
+  const dated = episodes.filter((r) => r.applies(fixed));
+  const stripped = episodes.length > 0 && fixed.giantImpact?.stripped !== undefined;
+  const tools: EpisodeTools = {
+    now,
+    log: (event, time, changes, data) => log(event, time, apply(values, changes) ?? {}, data),
+    set: (changes) => assign(values, changes),
+    rng: (kind) => (episodeStreams[kind] ??= fork((own ??= bodyRng(stage, id)), kind)),
+  };
+  const episodeStreams: Partial<Record<EpisodeKind, Rng>> = {};
+
   // A giant has no surface, interior or water to follow: only its temperature.
   const steps = processes === PROCESSES && isGiant(fixed) ? GIANT_PROCESSES : processes;
   const times = contexts.map((c) => c.time);
   const first = joiningStep(times, fixed.formedTime);
+  const temperatures: number[] = [];
   for (let k = first; k < contexts.length; k++) {
     let c = contexts[k]!;
     // The first step is from the body's formation.
@@ -301,6 +329,8 @@ export function evolveBody(
         break;
       }
     }
+    if (stripped) stripMantle(values, now(), c, tools);
+    if (dated.length > 0) runEpisodes(dated, values, c, tools);
     for (const process of steps) {
       const out = process(values, now(), c);
       if (!out) continue;
@@ -329,6 +359,7 @@ export function evolveBody(
         log(rule.id, time, apply(values, rule.effect(values, f, c, rng!)) ?? {}, data);
       }
     }
+    temperatures.push(values.surfaceTemperature);
     if (k === snapshot) at = { ...values, air: { ...values.air } };
   }
 
@@ -344,8 +375,11 @@ export function evolveBody(
     processes.includes(iceOutgassing)
   ) {
     let ongoing: Rng | undefined;
-    const changes = dutyCycleDraws(values, now(), (process) =>
-      fork((ongoing ??= fork((own ??= bodyRng(stage, id)), 'ongoing')), process),
+    const changes = dutyCycleDraws(
+      values,
+      now(),
+      (process) => fork((ongoing ??= fork((own ??= bodyRng(stage, id)), 'ongoing')), process),
+      end.time,
     );
     if (changes) assign(values, changes);
   }
@@ -365,7 +399,7 @@ export function evolveBody(
   // earlier time. The sort is stable, and no entry dated inside a step sets a value that one logged
   // before it in the same step also sets, so the entries still replay to the last state (S15-10).
   entries.sort((p, q) => p.time - q.time);
-  return { values, entries, ...(at ? { at } : {}), ...(last ? { last } : {}) };
+  return { values, entries, temperatures, ...(at ? { at } : {}), ...(last ? { last } : {}) };
 }
 
 /** What `evolveAll` gives for each stepped body: its history, fixed facts, and when it was swallowed. */

@@ -14,6 +14,7 @@ import { cloudStage } from './cloud';
 import { convertSystem, type ConvertedFacts } from './convert';
 import { coresStage } from './cores';
 import { diskStage } from './disk';
+import { episodesOf } from './evolution/episodes';
 import { evolutionStage } from './evolution/evolve';
 import { migrationStage } from './migration';
 import { asteroidName, cometName, moonName, planetName } from './names';
@@ -53,6 +54,7 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     bombarded: {},
     impacts: {},
     giantImpacts: {},
+    chaoticTilt: {},
     removed: [],
     migration: 'none',
     history: {},
@@ -123,8 +125,10 @@ export function summaryOf(
     giantImpacts: ws.bodies.flatMap(({ id }) =>
       ws.giantImpacts[id] ? [{ id, ...ws.giantImpacts[id] }] : [],
     ),
-    // Sprint 16c's dated episodes: none until its step 9.
-    episodes: [],
+    // Of the bodies still there, oldest first (S16c-23).
+    episodes: Object.keys(ws.worlds)
+      .flatMap((id) => episodesOf(id, ws.history[id] ?? []))
+      .sort((p, q) => p.start - q.start),
   };
 }
 

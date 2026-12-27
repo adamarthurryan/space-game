@@ -56,6 +56,18 @@ export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
   'surface-set': 'The lava surface cooled and set into rock',
   separated: 'Its rock sank through its melted ice, leaving a rocky core under a mantle of ice',
   'partly-separated': 'Some of its rock sank through its melted ice',
+  'field-began': 'Its stirring core made a magnetic field',
+  'field-died': 'Its core stopped stirring, and its magnetic field died',
+};
+
+/** The dated episodes and a stripped mantle (S16c-23, S16c-29), logged by `episodes.ts`. */
+export const EPISODE_TEXT: Readonly<Record<string, string>> = {
+  'snowball-began': 'Its seas froze over from pole to pole in a snowball',
+  'snowball-ended': "The volcanoes' carbon dioxide thawed the snowball",
+  'froze-over': 'Its seas froze over for good, with no volcanoes to thaw them',
+  'overturn-began': 'Its whole surface began to founder and turn over',
+  'overturn-ended': 'The overturn ended, leaving new ground everywhere',
+  'mantle-stripped': 'Bare new ground set over what was left of its mantle',
 };
 
 /**
@@ -84,6 +96,7 @@ export function ruleText(event: string): string {
   return (
     RULES.find((r) => r.id === event)?.log ??
     THRESHOLD_TEXT[event] ??
+    EPISODE_TEXT[event] ??
     LATE_TEXT[event] ??
     RING_TEXT[event] ??
     SMALL_BODY_TEXT[event] ??

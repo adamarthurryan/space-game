@@ -26,7 +26,9 @@ import { STAR_TYPE_MIX } from './cloud';
 import { lateOrbitScale, todayStar } from './lateStar';
 import { FIRST_STEP, LATE_STEPS, STEP_COUNT, stepTimes, SWELLING_GAIN } from './evolution/evolve';
 import { MOLTEN_SURFACE } from './evolution/processes';
+import { episodesOf, SNOWBALL_YEARS, OVERTURN_YEARS } from './evolution/episodes';
 import { replay } from './evolution/replay';
+import { afterImpact, STRIP_CHANCE, STRIP_SHARE } from './giantImpacts';
 import { FORCED_E, MAX_CHAIN } from './resonance';
 import { DRIFT_EVENT } from './evolution/rules';
 import type { PastFacts } from './evolution/deposits/past';
@@ -650,6 +652,81 @@ describe('a thousand seeds', () => {
     expect(flooded).toBeGreaterThan(0);
   });
 
+  it('episodes lie in the bodies’ lives, one going on at most today, and traits and processes agree (S16c-23 to S16c-27)', () => {
+    const ongoing = { snowball: 0, overturn: 0 };
+    const ever = { snowball: 0, overturn: 0 };
+    for (const { ws, g } of runs) {
+      const { age } = ws.star!;
+      const listed = g.summary.episodes;
+      expect(listed.every((e, k) => k === 0 || e.start >= listed[k - 1]!.start)).toBe(true);
+      for (const [id, w] of Object.entries(ws.worlds)) {
+        const s = ws.states[id]!;
+        const what = `${ws.seed} ${id}`;
+        const own = episodesOf(id, ws.history[id]!);
+        expect(own.length, what).toBe(s.snowballs + s.overturns);
+        for (const kind of ['snowball', 'overturn'] as const) {
+          const [least, most] = kind === 'snowball' ? SNOWBALL_YEARS : OVERTURN_YEARS;
+          const mine = own.filter((e) => e.kind === kind);
+          const open = mine.filter((e) => e.end === undefined);
+          mine.forEach((e, k) => {
+            expect(e.start, what).toBeLessThanOrEqual(age);
+            if (k > 0) expect(e.start, what).toBeGreaterThanOrEqual(mine[k - 1]!.end!);
+            if (e.end === undefined) {
+              expect(age - e.start, what).toBeLessThan(most);
+              return;
+            }
+            expect(e.end, what).toBeLessThanOrEqual(age);
+            expect(e.end - e.start, what).toBeLessThanOrEqual(most * (1 + 1e-9));
+            // One the star's light cut short is over by the step's end.
+            if (!ws.star!.late) expect(e.end - e.start, what).toBeGreaterThan(least * (1 - 1e-6));
+          });
+          expect(open.length, what).toBe(w.ongoing.includes(kind) ? 1 : 0);
+          const trait = kind === 'snowball' ? 'snowball-past' : 'overturned';
+          if (w.surface !== 'gaseous' && w.surface !== 'hycean') {
+            expect(w.traits.includes(trait), what).toBe(mine.length > open.length);
+          }
+          ongoing[kind] += open.length;
+          ever[kind] += mine.length;
+        }
+        if (w.ongoing.includes('snowball')) expect(w.ocean, what).toBe('under-ice');
+        if (w.ongoing.includes('plumes')) expect(w.traits, what).toContain('cryovolcanic');
+        if (w.ongoing.includes('flood-basalt')) expect(w.volcanic, what).toBe(true);
+        expect(w.traits.includes('magnetic-field'), what).toBe(s.field);
+      }
+    }
+    expect(ever.snowball).toBeGreaterThan(0);
+    expect(ever.overturn).toBeGreaterThan(ongoing.overturn);
+    expect(ongoing.overturn).toBeGreaterThan(0);
+  });
+
+  it('giant impacts strip a few mantles, and the summary, the map and stage 6 agree on what is left (S16c-29)', () => {
+    let blows = 0;
+    let stripped = 0;
+    for (const { ws, g, evolving } of runs) {
+      for (const b of ws.bodies) {
+        const blow = ws.giantImpacts[b.id];
+        if (!blow) continue;
+        blows++;
+        expect(blow.outcome).toBeDefined();
+        const before = evolving.bodies.find((x) => x.id === b.id)!;
+        const w = ws.worlds[b.id]!;
+        expect(w.traits.includes('stripped-mantle')).toBe(blow.outcome === 'stripped-mantle');
+        if (blow.stripped === undefined) continue;
+        stripped++;
+        const what = `${ws.seed} ${b.id}`;
+        expect(blow.stripped, what).toBeGreaterThanOrEqual(STRIP_SHARE[0]);
+        expect(blow.stripped, what).toBeLessThanOrEqual(STRIP_SHARE[1]);
+        expect(b.mass, what).toEqual(afterImpact(ws, before).mass);
+        expect(b.mass.rock, what).toBeCloseTo(before.mass.rock * (1 - blow.stripped), 9);
+        expect(b.mass.iron, what).toBe(before.mass.iron);
+        expect(ws.moons.some((m) => m.planetId === b.id && m.origin === 'impact')).toBe(false);
+        expect(g.summary.planets.find((p) => p.id === b.id)!.mass).toEqual(b.mass);
+      }
+    }
+    expect(stripped).toBeGreaterThan(0);
+    expect(stripped / blows).toBeLessThan(STRIP_CHANCE);
+  });
+
   it('every moon keeps its origin’s limits, and the band the stand-in uses is empty (S14-9 to S14-14)', () => {
     // A little slack for rounding.
     const within = (x: number, lo: number, hi: number, what: string) => {
@@ -672,7 +749,9 @@ describe('a thousand seeds', () => {
         // Stage 5 also saw the planet's mass before stage 6 took off its envelope or the ice it
         // lost (S15-16, S16c-5): seed-958's icy gen-p9 lost half its mass round a red giant.
         const scale = lateOrbitScale(ws.star!);
-        const placed = evolving.bodies.find((x) => x.id === b.id)!;
+        const before = evolving.bodies.find((x) => x.id === b.id)!;
+        // …but after a giant impact had stripped its mantle (S16c-29).
+        const placed = afterImpact(ws, before);
         const formed = { ...b, mass: placed.mass, a: b.a / scale };
         const { radius, soi, hill } = reachOf(
           formed,

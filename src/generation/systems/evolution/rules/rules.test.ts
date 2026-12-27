@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, next } from '../../../../foundation/math/rng';
 import { emptyWorkingSystem, hiddenOf } from '../../generate';
+import { EPISODE_RULES } from '../episodes';
 import { evolveBody, ruleOdds, stepContexts } from '../evolve';
 import type { Rule } from '../rule';
 import { startingValues, type BodyFixed, type BodyStateValues, type StepContext } from '../state';
@@ -412,7 +413,7 @@ describe('streams (S15-13)', () => {
     const withoutOxidising = RULES.filter((r) => r.id !== 'oxidising-water');
     for (let k = 0; k < 40; k++) {
       const run = (rules: readonly Rule[]) =>
-        evolveBody(body, contexts, createRng(`s${k}`), rules)
+        evolveBody(body, contexts, createRng(`s${k}`), rules, undefined, undefined, EPISODE_RULES)
           .entries.filter((e) => e.event !== 'noisy' && e.event !== 'oxidising-water')
           .map((e) => [e.event, e.time]);
       const base = run(RULES);

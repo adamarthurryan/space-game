@@ -433,6 +433,10 @@ Both move every seed; the fixture is re-recorded once, at step 15.
     - `docs/guides/generator.md`, brought up to date (it is kept up to date at the end of each sprint and at each look for the rest of milestone 2).
 16. **A short closing look** at a dozen systems with the second half's events, the planet shares, life's shares and the deposits' shares, before closing.
 
+**Smoke tests** (decided during step 12):
+- steps 12 to 14 run only `node test/smoke/run.mjs generated systems saves`, and only when a step changes the interface, the map or the save format;
+- step 15 runs the full suite, and moves tests off fixed seeds where it can, so that they search for a system with the feature they need.
+
 ## Tests
 
 **Model and save:**
@@ -805,3 +809,76 @@ Medians are of cores that became gas giants. Planetesimals alone bring the share
 - **Side effects checked:** `IMPACT_N2` still counts each dated basin, now nearly always 3 where it was 1.5 on average; Titans didn't rise.
 - **Tests:** new `impactRate.test.ts` and `craters.test.ts`; `bombardment.test.ts` and `moons.test.ts` follow the new steps. `seeds.test.ts` has two new checks (spikes, cratering), and two ranges were reset from the new results: Callistos (50 to 90, now 80 to 115) and sulfides (any 0.68 to 0.82, now 0.74 to 0.88; rich 0.28 to 0.42, now 0.38 to 0.53). `generate.test.ts`'s recorded seeds were updated. The smoke tests' Titan moved from seed-673 to seed-360, and `generated.mjs` checks the Cratering row.
 - **Speed:** a commit before this one ("Generator: faster rows, same systems") made rows cheaper without changing a system. `npm run perf` alone, three times: 4.50, 4.78 and 4.22 ms a row, all under the 5 ms budget, against 4.84, 4.73 and 5.15 before both commits and 4.17, 4.20 and 4.00 after the first. `npm run smoke` passes.
+
+### Step 12 (branching events)
+
+**First, basins outlast weathering** (a commit of its own, "Generator: basins outlast weathering"). `basinRenewal` (melting, plates, an Io's lava, an icy body's seas or flowing ice) clears basins; weather and seas now clear only craters. Flowing ice still clears them: Europa has none, and Ganymede and Callisto have far fewer than fell on them (Passey and Shoemaker 1982; Zahnle and others 2003). An ocean 1 km deep or more only hides them.
+
+| Basins showing, 5 / 50 / 95% of 40 runs | Before | After |
+|---|---|---|
+| Mars (its density is unchanged) | 0 | 89 / 97 / 102, 63 to 72 flooded, the largest 1 870 to 4 510 km |
+| Earth | 0 / 0 / 1 | 0 / 0 / 3 (runs without plates) |
+| Venus; Europa; Callisto; Ganymede; Titan (median) | 3; 0; 3; 7; 2 | the same |
+
+Planets with any basin went from 46.8 to 50.7%, and basins flooded from 34.7 to 35.7%.
+
+**What was built**
+
+- **Episodes** (S16c-23), `evolution/episodes.ts`: they run before a step's processes. Snowballs (S16c-25), with volcanoes' carbon dioxide gathering under the ice, permanent freezes (`froze-over`), and overturns (S16c-26). `summary.episodes` lists them.
+- **Duty cycles** (S16c-24): flood basalts and plumes, drawn at the present day.
+- **Magnetic fields** (S16c-27), a `dynamo` process. **Tilts** (S16c-28) and **giant impacts' outcomes** (S16c-29), `giantImpacts.ts`; `lost` holds rock.
+- **Cryovolcanism** and **`once-wet`** (S16c-45, S16c-46), new traits, and the process `plumes`.
+- **The app:** names, character words and history lines, and a browser filter by one process going on now. The report counts each trait and process.
+- **For step 13:** episodes with dates in the log and the summary, and each step's end temperature (`BodyHistory.temperatures`).
+
+**Sources and values**
+
+| Constant | Value | From |
+|---|---|---|
+| `SNOWBALL_NEAR` | 292 K (plan: 285) | the model's own Earth at its snowballs' dates; at 285 no world with plates could freeze, as weathering holds them at 288 to 291 |
+| `SNOWBALL_PER_GYR`, `SNOWBALL_YEARS` | 0.5; 10 to 60 Myr | Hoffman and others 1998; Kopp and others 2005; Rooney and others 2015 |
+| `OVERTURN_PER_GYR`, `OVERTURN_YEARS` | 1; 10 to 100 Myr | Schaber and others 1992; Strom and others 1994 |
+| `OVERTURN_CO2` | 0.57 bar × g | 2 km of lava with 0.1% carbon dioxide (Strom and others 1994; Lourenço and others 2016) |
+| `FLOOD_BASALT_DUTY` | 1/25 | Courtillot and Renne 2003 |
+| `PLUME_DUTY` | 0.3 | Sparks and others 2016: signs in 3 of 10 looks at Europa; uncertain |
+| `DYNAMO_*` | see `processes.ts` | set by the Moon's field ending by 3.56 Gyr ago (Weiss and Tikoo 2014), then checked on Mars, Venus and Earth |
+| `CHAOTIC_TILT_CHANCE` | 0.3 | the plan's (Laskar and Robutel 1993 give no share) |
+| `STRIP_CHANCE`, `STRIP_SHARE` | 0.05; 0.3 to 0.8 | Stewart and Leinhardt 2012; Benz and others 2007 |
+| `TWO_FACED_MOST`, `TWO_FACED_CHANCE` | 0.053; 0.5 | Marinova and others 2008 |
+
+**Deviations from the plan**
+
+- **An episode starts after a drawn waiting time** (a Poisson process), not on one roll a step with a uniform start: several fit in a 2 Gyr step, and the share going on now doesn't depend on the step.
+- **A snowball also needs that its ice would keep it frozen** under the air it has, and not to be locked to its star (Checlair and others 2017). A world without plates may freeze if no volcano breathes into its air; the plan's "with plates" ruled out nearly every permanent freeze.
+- **Every giant impact has an outcome:** the tilt is set by the last one, so what isn't stripped or two-faced is `knocked-over`, with a tilt drawn evenly over the sphere. The trait shows only past 30°.
+- **A stripped planet gets no impact moon** (its debris was thrown out) but may capture one. A blow's moon and its outcome are the same impact, as a planet has at most one.
+- **Its deposit is a rule of its own, `stripped-core`** (rich iron-nickel in the crust), not the asteroids' `metal-core`, whose tonnes are the whole body.
+- **`two-faced`** also goes to a locked impact moon, melted through, with 3 or more flooded basins (S16c-39; Roy and others 2014 on the Moon).
+- **Ganymede's field** needs tides in a chain that holds, of at least a fifth of its own; Titan and Callisto have none.
+
+**The analogues** (200 runs each): Mercury and Ganymede have a field in every run, Earth in 85% (those with plates), and Venus, Mars (until about 1.6 Gyr) and the Moon (1.05 Gyr) had one; Io, Europa and Callisto never. Venus was overturned in every run, and is being so now in 4%. Earth froze over 1.65 times a run, 74% of runs at least once, and is frozen now in 1%. Mars is `once-wet` in every run. Enceladus and Europa are cryovolcanic, with plumes in 26%.
+
+**Results** (seed-1 to seed-1000: 8 782 planets, 6 963 of them solid, and 6 981 large moons)
+
+| Trait or process | Bodies | Of those that could | Systems |
+|---|---|---|---|
+| `knocked-over` (shown; 1 567 blows) | 770 | 11.1% of solid planets | 51.0% |
+| `two-faced` | 186 (91 by blows, the rest moons) | | 16.1% |
+| `stripped-mantle` | 31 | 1.8% of blows | 3.0% |
+| `chaotic-tilt` | 809 | 11.6% of solid planets | 51.6% |
+| `snowball-past` | 30 | about 14% of the 212 worlds with plates now | 2.9% |
+| `overturned` | 1 218 | | 55.6% |
+| `magnetic-field`; `dead-field` | 810; 3 459 | 5.1; 21.9% of large bodies | 34.8; 87.6% |
+| `cryovolcanic` | 415 | | 27.8% |
+| `once-wet` | 265 | about 25% of those ever wet for 100 Myr | 23.8% |
+| Now: a snowball | 1 | 0.5% of worlds with plates | 0.1% |
+| Now: an overturn | 45 | 3.7% of those with any | 4.4% |
+| Now: flood basalts | 65 | 3.5% of volcanic bodies | 6.4% |
+| Now: plumes | 124 | 30% of cryovolcanic ones | 11.0% |
+| Frozen over for good | 1 | | 0.1% |
+
+- **Why so few snowballs:** most worlds with plates orbit farther out than Earth, warm under 2 to 30 bar of carbon dioxide and with little sea, where ice would change the climate too little. Of the 176 free ones round main-sequence stars, 30 could stay frozen.
+- **What moved** (step 11's report to now, the basin change included): surface oceans 25.6 to 25.7% of systems, surface life 20.0 to 19.9%, ever 22.2 to 22.1%; extreme seasons 0.9 to 4.1 per 100 bodies, from the free tilts; basins flooded 34.7 to 32.8%; rich iron-nickel 40.4 to 42.2% of systems, any 77.4 to 78.1%; light metals 26.4 to 26.2%; every other material by 0.1 points or less. Titans, Europas, Callistos and layering by 0.1 or less.
+- **Tests:** new `episodes.test.ts` and `giantImpacts.test.ts`, the analogues' traits, and two checks over the thousand seeds (episodes; stripped planets). Two ranges in `convert.test.ts` were reset for the free tilts: the median tilt (under 15°, now 20°; 15.3°) and retrograde spins (under 10%, now 25%; 19%). `seeds.test.ts`'s moon limits read a stripped planet's own mass.
+- **Smoke:** `generated`, `systems` and `saves` pass; the full suite waits for step 15 (see "Steps").
+

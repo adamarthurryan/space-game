@@ -440,10 +440,13 @@ describe('spins over many seeds (S13-23)', () => {
       return angleBetween(axis, orbitPole(b.orbit!.i, b.orbit!.lan));
     });
     const sorted = [...tilts].sort((a, b) => a - b);
-    expect(sorted[Math.floor(sorted.length / 2)]! / DEG).toBeLessThan(15);
+    // Under 15 until sprint 16c's step 12 knocked planets over and set tilts wandering.
+    expect(sorted[Math.floor(sorted.length / 2)]! / DEG).toBeLessThan(20);
     const retrograde = free.filter((b) => b.rotation!.wRate < 0).length / free.length;
     expect(retrograde).toBeGreaterThan(0.01);
-    expect(retrograde).toBeLessThan(0.1);
+    // Isotropic tilts, half of them retrograde, are a tenth of the spins drawn here, all a knock
+    // leaves, and `CHAOTIC_TILT_CHANCE` of the solid planets without a moon: some 0.17 in all.
+    expect(retrograde).toBeLessThan(0.25);
   });
 
   it('locked planets lie inside the free ones', () => {

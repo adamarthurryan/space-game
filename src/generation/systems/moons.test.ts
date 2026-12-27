@@ -231,6 +231,7 @@ describe.each([
 
   it('a giant impact makes one heavy moon with little iron, one time in four (S14-10, S16c-44)', () => {
     const impacts = sets.filter((s) => s.some((m) => m.origin === 'impact'));
+    // But the few whose debris a stripping blow carried off (S16c-29).
     expect(Math.abs(impacts.length / sets.length - EMBRYO_CHANCE)).toBeLessThan(0.03);
     for (const moons of impacts) {
       expect(moons.length).toBe(1);
@@ -254,7 +255,14 @@ describe.each([
     expect(Math.abs(captured.length / alone - SOLID_CAPTURE_CHANCE)).toBeLessThan(0.04);
     expect(new Set(captured.map((s) => s.length))).toEqual(new Set([1, 2]));
     expect(captured.flat().every(isSmall)).toBe(true);
-    checkSmallCaptured(solid, captured.flat());
+    // A stripped planet (S16c-29) is lighter, so its limits are its own.
+    const whole = SEEDS.filter((k) => {
+      const { giantImpacts } = strikePlanets(settled([solid]), createRng(k));
+      return giantImpacts[solid.id]?.stripped === undefined;
+    });
+    expect(whole.length).toBeGreaterThan(900);
+    const kept = whole.flatMap((k) => sets[k]!).filter((m) => m.origin === 'capture');
+    checkSmallCaptured(solid, kept);
     // From nearby, so inside the water line, and dry.
     expect(captured.flat().every((m) => iceShare(m) === 0)).toBe(true);
   });
@@ -298,7 +306,7 @@ describe('giant impacts (S16c-38)', () => {
       const ws = settled([earth, jupiter, locked, light]);
       const out = strikePlanets(ws, createRng(k));
       expect(out.bodies).toBe(ws.bodies);
-      for (const [id, { time, share }] of Object.entries(out.giantImpacts)) {
+      for (const [id, { time, share, ...left }] of Object.entries(out.giantImpacts)) {
         hit.set(id, (hit.get(id) ?? 0) + 1);
         expect(time).toBeGreaterThanOrEqual(5e6 + EMBRYO_TIME[0]);
         expect(time).toBeLessThanOrEqual(5e6 + EMBRYO_TIME[1]);
@@ -308,7 +316,7 @@ describe('giant impacts (S16c-38)', () => {
           stage: 'bombardment',
           time,
           event: 'giant-impact',
-          data: { share },
+          data: { share, ...left },
         });
       }
     }

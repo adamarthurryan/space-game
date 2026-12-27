@@ -231,6 +231,10 @@ export type WorldTrait =
   /** A magnetic field today, or one that has died (S16c-27). At most one of the two. */
   | 'magnetic-field'
   | 'dead-field'
+  /** Its ocean breaks out through its ice (S16c-45). */
+  | 'cryovolcanic'
+  /** Seas for at least 100 million years, and none on its surface today (S16c-46). */
+  | 'once-wet'
   /** Complex life was set back to simple by an extinction (S16c-30). */
   | 'life-reset';
 
@@ -256,6 +260,8 @@ export const WORLD_TRAITS: readonly WorldTrait[] = [
   'overturned',
   'magnetic-field',
   'dead-field',
+  'cryovolcanic',
+  'once-wet',
   'life-reset',
 ];
 
@@ -281,6 +287,8 @@ export type OngoingProcess =
   | 'overturn'
   /** By duty cycle (S16c-24). */
   | 'flood-basalt'
+  /** Water jets from an ocean under the ice (S16c-45). */
+  | 'plumes'
   /** After an extinction reset, oxygen that nothing makes any more (S16c-30). */
   | 'oxygen-fading';
 
@@ -293,6 +301,7 @@ export const ONGOING_PROCESSES: readonly OngoingProcess[] = [
   'snowball',
   'overturn',
   'flood-basalt',
+  'plumes',
   'oxygen-fading',
 ];
 

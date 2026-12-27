@@ -7,8 +7,10 @@ import {
 import { MAX_RANGE_COUNT, seedRangeProblem } from '../../../generation/systems/stats';
 import {
   CRATERING_LEVELS,
+  ONGOING_PROCESSES,
   WORLD_TRAITS,
   type CrateringLevel,
+  type OngoingProcess,
   type WorldTrait,
 } from '../../../model/system/body';
 import {
@@ -23,7 +25,7 @@ import {
 import { randomSeed } from '../menu/saveText';
 import { showStarsText } from '../panels/starText';
 import { MATERIAL_SHORT } from '../panels/depositText';
-import { CRATERING_NAME, TRAIT_NAME } from '../panels/worldText';
+import { CRATERING_NAME, ONGOING_NAME, TRAIT_NAME } from '../panels/worldText';
 import styles from './SystemBrowser.module.css';
 import { SystemDetail } from './SystemDetail';
 import { DiagramLegend } from './SystemDiagram';
@@ -198,7 +200,7 @@ const CHECKS = [
   [
     'ongoing',
     'Something going on now',
-    'A planet or large moon losing its ice, water or hydrogen, with methane rising, or under heavy bombardment, today',
+    'A planet or large moon losing its ice, water or hydrogen, with methane rising, under heavy bombardment, frozen over, overturning or erupting, today',
   ],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string, string?])[];
 
@@ -264,6 +266,36 @@ function TraitPicker({
         {WORLD_TRAITS.map((t) => (
           <option key={t} value={t}>
             {TRAIT_NAME[t]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** What must be going on today on some planet or large moon, or anything (S16c-23, S16c-24). */
+function ProcessPicker({
+  value,
+  onChange,
+}: {
+  value: OngoingProcess | null;
+  onChange: (process: OngoingProcess | null) => void;
+}) {
+  return (
+    <label title="Only systems with a planet or large moon where this is going on today">
+      Going on now
+      <select
+        className={styles['picker']}
+        aria-label="Going on now"
+        value={value ?? ''}
+        onChange={(e) =>
+          onChange(e.target.value === '' ? null : (e.target.value as OngoingProcess))
+        }
+      >
+        <option value="">any or nothing</option>
+        {ONGOING_PROCESSES.map((p) => (
+          <option key={p} value={p}>
+            {ONGOING_NAME[p]}
           </option>
         ))}
       </select>
@@ -406,6 +438,7 @@ function Filters({ shown, all }: { shown: number; all: number }) {
         onChange={(lacks) => setFilters({ lacks })}
       />
       <TraitPicker value={f.hasTrait} onChange={(hasTrait) => setFilters({ hasTrait })} />
+      <ProcessPicker value={f.process} onChange={(process) => setFilters({ process })} />
       <CrateringPicker value={f.cratering} onChange={(cratering) => setFilters({ cratering })} />
       {filtering(f) && (
         <button type="button" className={styles['reset']} onClick={resetFilters}>

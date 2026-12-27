@@ -1,6 +1,6 @@
 /** Stage 6's rules for water (planning/sprint-15.md): oxidising water (S15-26). */
 
-import { hasSurface } from '../processes';
+import { hasSeas, hasSurface } from '../processes';
 import { reachedThisStep, type Rule } from '../rule';
 import { isGiant } from '../state';
 
@@ -27,7 +27,7 @@ export const WATER_RULES: readonly Rule[] = [
     when: (s, f, c) =>
       !s.oxidising &&
       hasSurface(s, f) &&
-      s.waterState === 'liquid' &&
+      hasSeas(s, c.time) &&
       reachedThisStep(s.wetYears, c.dt, OXIDISING_WET_YEARS),
     odds: OXIDISING_CHANCE,
     once: true,

@@ -354,6 +354,20 @@ describe('worldText (S15-37, S15-39)', () => {
     );
     for (const [world, kind, role, line] of lines)
       expect(characterLine(world, kind, role)).toBe(line);
+    // Sprint 16c's branching events (step 12).
+    const rocky: WorldFacts = { ...w.callisto, surface: 'cratered', traits: [], ongoing: [] };
+    const events = (traits: WorldFacts['traits'], ongoing: WorldFacts['ongoing'] = []) =>
+      characterLine({ ...rocky, traits, ongoing }, 'medium', 'planet');
+    expect(events(['stripped-mantle', 'chaotic-tilt', 'dead-field'])).toMatch(
+      /^A planet of cratered rock, its mantle stripped away, /,
+    );
+    expect(events(['once-wet', 'dead-field'])).toBe(
+      'A planet of cratered rock, once wet, its magnetic field dead',
+    );
+    // One going on says enough of those before it.
+    expect(events(['snowball-past'], ['snowball'])).toBe(
+      'A planet of cratered rock, frozen over now',
+    );
     // An article before a vowel.
     expect(characterLine(giant, 'ice-giant', 'planet')).toBe('An ice giant');
   });

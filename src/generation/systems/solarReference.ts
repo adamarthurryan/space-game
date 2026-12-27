@@ -9,8 +9,11 @@
  * - **Confirmed facts only.** Probable oceans (Callisto, Dione, Mimas, the four large Uranian
  *   moons, Triton) and probable volcanism (Venus) are left out and noted where they apply, as in
  *   `planning/notes/look-16c.md`.
- * - **Only traits the generator makes so far** (sprint 16c's first half). Second-half traits that
- *   real bodies have are noted, not set: magnetic fields (Mercury, Earth, Ganymede).
+ * - **Only traits the generator makes.** Those of sprint 16c's branching events (step 12) that are
+ *   well attested: magnetic fields (Mercury, Earth, Ganymede) and dead ones (Mars, the Moon), Earth's
+ *   snowballs, Mars's and the Moon's two faces, Mars's wandering tilt and wet past, water from the
+ *   oceans of Enceladus and Europa. Left out as unproven: a Mercury stripped of its mantle, a Venus
+ *   overturned or once wet, with a field once, and Europa's plumes.
  * - **The generator's words, not the planetary scientist's:** `volcanic` is rock volcanism (the
  *   plumes of Enceladus and Triton's geysers are not); `icy` is ice renewed within `OLD_ICE_AGE`
  *   (1 Gyr), `cratered-ice` older; air under `AIR_TOP` (1 µbar) is none, so Io's SO₂ and the
@@ -56,12 +59,12 @@ const giant = {
 } as const;
 
 export const SOLAR_PLANETS: readonly SolarPlanet[] = [
-  // A magnetic field (second half). Polar ice isn't part of a profile. e 0.21 < `SEASONS_E`.
+  // Polar ice isn't part of a profile. e 0.21 < `SEASONS_E`.
   {
     name: 'Mercury',
     kind: 'rocky',
     surface: 'cratered',
-    traits: [],
+    traits: ['magnetic-field'],
     ongoing: [],
     ...airless,
     moons: { disk: 0, impact: 0, capture: 0 },
@@ -79,12 +82,11 @@ export const SOLAR_PLANETS: readonly SolarPlanet[] = [
     volcanic: false,
     moons: { disk: 0, impact: 0, capture: 0 },
   },
-  // A magnetic field (second half).
   {
     name: 'Earth',
     kind: 'rocky',
     surface: 'continental',
-    traits: [],
+    traits: ['snowball-past', 'magnetic-field'],
     ongoing: [],
     air: 'thick',
     mainGas: 'nitrogen',
@@ -98,7 +100,7 @@ export const SOLAR_PLANETS: readonly SolarPlanet[] = [
     name: 'Mars',
     kind: 'rocky',
     surface: 'desert',
-    traits: [],
+    traits: ['two-faced', 'chaotic-tilt', 'dead-field', 'once-wet'],
     ongoing: [],
     air: 'thin',
     mainGas: 'carbon-dioxide',
@@ -130,7 +132,7 @@ export const SOLAR_MOONS: readonly SolarMoon[] = [
     radius: 1737.4,
     mass: 7.346e22,
     surface: 'cratered',
-    traits: [],
+    traits: ['two-faced', 'dead-field'],
     ongoing: [],
     ...airless,
   },
@@ -157,14 +159,21 @@ export const SOLAR_MOONS: readonly SolarMoon[] = [
     radius: 1560.8,
     mass: 4.8e22,
     surface: 'icy',
-    traits: ['resonant', 'tidally-heated', 'layered', 'dark-trailing', 'sulfur-stained'],
+    traits: [
+      'resonant',
+      'tidally-heated',
+      'layered',
+      'dark-trailing',
+      'sulfur-stained',
+      'cryovolcanic',
+    ],
     ongoing: [],
     air: 'none',
     mainGas: 'none',
     ocean: 'under-ice',
     volcanic: false,
   },
-  // Grooved terrain about 2 Gyr old: old ice. Tides today are small. A magnetic field (second half).
+  // Grooved terrain about 2 Gyr old: old ice. Tides today are small.
   {
     name: 'Ganymede',
     planet: 'Jupiter',
@@ -172,7 +181,7 @@ export const SOLAR_MOONS: readonly SolarMoon[] = [
     radius: 2631.2,
     mass: 1.4819e23,
     surface: 'cratered-ice',
-    traits: ['resonant', 'layered', 'dark-trailing'],
+    traits: ['resonant', 'layered', 'dark-trailing', 'magnetic-field'],
     ongoing: [],
     air: 'none',
     mainGas: 'none',
@@ -213,8 +222,8 @@ export const SOLAR_MOONS: readonly SolarMoon[] = [
     radius: 252.1,
     mass: 1.08e20,
     surface: 'icy',
-    traits: ['resonant', 'tidally-heated', 'layered'],
-    ongoing: [],
+    traits: ['resonant', 'tidally-heated', 'layered', 'cryovolcanic'],
+    ongoing: ['plumes'],
     air: 'none',
     mainGas: 'none',
     ocean: 'under-ice',

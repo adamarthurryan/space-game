@@ -806,9 +806,10 @@ describe('statistics over rows', () => {
         'trait-sulfur-stained,trait-hazy,trait-extreme-seasons,trait-thawed,trait-ice-stripped,' +
         'trait-stripped-mantle,trait-two-faced,trait-knocked-over,trait-chaotic-tilt,' +
         'trait-snowball-past,trait-overturned,trait-magnetic-field,trait-dead-field,' +
-        'trait-life-reset,ongoing-ice-vaporising,ongoing-water-escaping,' +
+        'trait-cryovolcanic,trait-once-wet,trait-life-reset,ongoing-ice-vaporising,ongoing-water-escaping,' +
         'ongoing-envelope-escaping,ongoing-methane-outgassing,ongoing-heavy-bombardment,' +
-        'ongoing-snowball,ongoing-overturn,ongoing-flood-basalt,ongoing-oxygen-fading,' +
+        'ongoing-snowball,ongoing-overturn,ongoing-flood-basalt,ongoing-plumes,' +
+        'ongoing-oxygen-fading,' +
         'cratering-light,cratering-moderate,cratering-heavy,cratering-saturated,' +
         'basins,floodedBasins,spike,giantImpacts,' +
         'water-ice,carbon-dioxide,methane,ammonia,nitrogen,carbonaceous-rock,silicate-rock,' +
@@ -819,8 +820,8 @@ describe('statistics over rows', () => {
       'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,' +
         '2,1,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
         '0,0,0,2,1,1,2,2,1,1,' +
-        '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,' +
-        '0,0,0,1,0,0,0,0,0,0,0,0,1,8,2,400000000,1,' +
+        '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,' +
+        '0,0,0,1,0,0,0,0,0,0,0,0,0,1,8,2,400000000,1,' +
         'bulk,none,none,lean,none,none,bulk,rich,none,rich,none,none,lean,rich,bulk',
     );
     expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,0,0,0,2,.*,bulk$/);

@@ -19,6 +19,7 @@
  * stay in working units here, in AU from the planet; the conversion makes their orbits.
  */
 
+import { afterImpact } from './giantImpacts';
 import { chance, int, next, normal, range, type Rng } from '../../foundation/math/rng';
 import { AU_KM, DEG } from '../../foundation/math/units';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
@@ -442,7 +443,10 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
   if (!star || !disk) throw new Error('addMoons: the star and disk are not made yet (stages 1, 2)');
   const moons = [...ws.moons];
   const history = { ...ws.history };
-  for (const planet of ws.bodies) {
+  for (const body of ws.bodies) {
+    // A mantle stripped by the blow is gone, and the debris with it (S16c-29): no moon forms of it.
+    const planet = afterImpact(ws, body);
+    const stripped = planet !== body;
     if (isLocked(planet, star)) continue;
     const host = {
       planet,
@@ -450,7 +454,7 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
       disk,
       reach: reachOf(planet, star.mass, conditionsOf(planet, star)),
       settled: settledTime(ws, planet),
-      struck: ws.giantImpacts[planet.id]?.time,
+      struck: stripped ? undefined : ws.giantImpacts[planet.id]?.time,
     };
     const made = moonsOf(
       host,

@@ -67,6 +67,7 @@ import {
 } from './physical';
 import { bodyRng, stageRng } from './seed';
 import { smallBodyClass } from './smallBodies';
+import { tiltIsFree } from './giantImpacts';
 import { isLocked } from './tides';
 import {
   STAR_ID,
@@ -213,7 +214,7 @@ export interface ConversionDraws {
   w0: number;
 }
 
-export function drawConversion(rng: Rng): ConversionDraws {
+export function drawConversion(rng: Rng, free = false): ConversionDraws {
   const lan = range(rng, 0, TWO_PI);
   const argp = range(rng, 0, TWO_PI);
   const meanAnomaly = range(rng, 0, TWO_PI);
@@ -223,7 +224,7 @@ export function drawConversion(rng: Rng): ConversionDraws {
   const isotropic = Math.acos(range(rng, -1, 1));
   const tiltAzimuth = range(rng, 0, TWO_PI);
   const w0 = range(rng, 0, TWO_PI);
-  return { lan, argp, meanAnomaly, day, tilt: wild ? isotropic : small, tiltAzimuth, w0 };
+  return { lan, argp, meanAnomaly, day, tilt: wild || free ? isotropic : small, tiltAzimuth, w0 };
 }
 
 /** All of a moon's or small body's conversion draws. The spin is only for one that isn't locked. */
@@ -425,7 +426,7 @@ function convertBodies(ws: WorkingSystem): {
   const planets: PlanetFacts[] = [];
   const outward = [...ws.bodies].sort((p, q) => p.a - q.a);
   outward.forEach((b, k) => {
-    const d = drawConversion(bodyRng(conversion, b.id));
+    const d = drawConversion(bodyRng(conversion, b.id), tiltIsFree(ws, b.id));
     const mass = totalMass(b.mass);
     // At the present day: a thin envelope's size depends on its flux and age (S15-17).
     const radius = radiusOf(b.mass, conditionsOf(b, today));

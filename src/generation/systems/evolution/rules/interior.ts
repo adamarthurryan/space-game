@@ -4,7 +4,7 @@
  */
 
 import { basinsOn, floodedShare } from '../craters';
-import { hasSurface, surfaceVolcanic } from '../processes';
+import { hasSeas, hasSurface, surfaceVolcanic } from '../processes';
 import { chancePerGyr, type Rule } from '../rule';
 import { isGiant } from '../state';
 
@@ -40,7 +40,7 @@ export const INTERIOR_RULES: readonly Rule[] = [
   {
     id: 'plates-stopped',
     applies: platesAllowed,
-    when: (s) => s.tectonics === 'plate' && (s.waterState !== 'liquid' || s.heat < PLATES_HEAT),
+    when: (s, _f, c) => s.tectonics === 'plate' && (!hasSeas(s, c.time) || s.heat < PLATES_HEAT),
     odds: 1,
     effect: () => ({ tectonics: 'stagnant' }),
     log: 'Plate tectonics stopped',
@@ -48,11 +48,8 @@ export const INTERIOR_RULES: readonly Rule[] = [
   {
     id: 'plates-began',
     applies: platesAllowed,
-    when: (s, f) =>
-      s.tectonics === 'stagnant' &&
-      hasSurface(s, f) &&
-      s.waterState === 'liquid' &&
-      s.heat >= PLATES_HEAT,
+    when: (s, f, c) =>
+      s.tectonics === 'stagnant' && hasSurface(s, f) && hasSeas(s, c.time) && s.heat >= PLATES_HEAT,
     odds: (s, _f, c) =>
       chancePerGyr(Math.min(PLATES_MAX_PER_GYR, PLATES_PER_GYR_PER_HEAT * s.heat), c.dt),
     effect: () => ({ tectonics: 'plate' }),

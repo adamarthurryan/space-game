@@ -9,7 +9,7 @@
  * `hidden`, never put on a `Body`.
  */
 
-import { floorPressure, hasSurface, ROCK_FLOOR_PRESSURE } from '../processes';
+import { floorPressure, hasSeas, hasSurface, ROCK_FLOOR_PRESSURE } from '../processes';
 import { reachedThisStep, type Rule } from '../rule';
 import { isGiant, type BodyFixed } from '../state';
 
@@ -41,7 +41,7 @@ export const LIFE_RULES: readonly Rule[] = [
   {
     id: 'life-ended',
     applies: solid,
-    when: (s, f) => s.life !== 'none' && (s.waterState !== 'liquid' || !hasSurface(s, f)),
+    when: (s, f, c) => s.life !== 'none' && (!hasSeas(s, c.time) || !hasSurface(s, f)),
     odds: 1,
     effect: (_s, _f, c) => ({ life: 'none', lifeEnded: c.time }),
     log: 'Life on the surface died out with its seas',
@@ -60,7 +60,7 @@ export const LIFE_RULES: readonly Rule[] = [
     when: (s, f, c) =>
       s.life === 'none' &&
       hasSurface(s, f) &&
-      s.waterState === 'liquid' &&
+      hasSeas(s, c.time) &&
       reachedThisStep(s.wetYears, c.dt, SIMPLE_LIFE_YEARS),
     odds: SIMPLE_LIFE_CHANCE,
     once: true,
@@ -73,7 +73,7 @@ export const LIFE_RULES: readonly Rule[] = [
     when: (s, f, c) =>
       s.life === 'simple' &&
       hasSurface(s, f) &&
-      s.waterState === 'liquid' &&
+      hasSeas(s, c.time) &&
       reachedThisStep(s.wetYears, c.dt, SIMPLE_LIFE_YEARS + OXYGEN_LIFE_YEARS),
     odds: OXYGEN_LIFE_CHANCE,
     once: true,

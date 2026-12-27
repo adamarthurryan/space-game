@@ -67,6 +67,7 @@ export const RULE_LABEL: Readonly<Record<string, string>> = {
   'silicate-rock': 'rocky surface',
   'carbonaceous-rock': 'unmelted primitive rock',
   'metal-core': 'a broken metal core',
+  'stripped-core': 'metal thrown up from a stripped core',
   'metal-grains': 'metal grains in unmelted stone',
   'highland-crust': 'highland crust of a magma ocean',
   'titanium-lava': 'titanium-rich lava plains',

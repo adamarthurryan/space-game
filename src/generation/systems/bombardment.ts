@@ -21,6 +21,7 @@ import { AU_KM, G } from '../../foundation/math/units';
 import { MAJOR_MASS_THRESHOLD_KG } from '../../model/system/body';
 import { iceRatios, REFERENCE_SOLIDS_1AU, solidsDensity1AU } from './cores';
 import { aluminiumHeat, EARTH_ESCAPE_SPEED, ICY_SHARE, meltOf } from './evolution/state';
+import { afterImpact, drawOutcome, unsteadyTilts } from './giantImpacts';
 import { addEntries, settledTime } from './history';
 import {
   bodyRate,
@@ -199,7 +200,8 @@ export function setRate(ws: WorkingSystem, rng: Rng): WorkingSystem {
 
 /**
  * The embryos that struck planets after they settled, at most one each (`<planet>/giant-impact`),
- * before the moons, which one of them may make. Recorded in `giantImpacts` and the planet's history.
+ * before the moons, which one of them may make. Recorded in `giantImpacts` and the planet's history,
+ * with what each left (S16c-29, `drawOutcome`).
  */
 export function strikePlanets(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const giantImpacts = { ...ws.giantImpacts };
@@ -211,9 +213,10 @@ export function strikePlanets(ws: WorkingSystem, rng: Rng): WorkingSystem {
     const time = settledTime(ws, b) + logUniform(own, ...EMBRYO_TIME);
     const share = logUniform(own, ...EMBRYO_SHARE);
     if (!struck || time >= ws.star!.age) continue;
-    giantImpacts[b.id] = { time, share };
+    const left = drawOutcome(b, share, purposeRng(rng, b.id, 'impact-outcome'));
+    giantImpacts[b.id] = { time, share, ...left };
     addEntries(history, b.id, [
-      { stage: 'bombardment', time, event: 'giant-impact', data: { share } },
+      { stage: 'bombardment', time, event: 'giant-impact', data: { share, ...left } },
     ]);
   }
   return { ...ws, giantImpacts, history };
@@ -284,9 +287,10 @@ export function strikeBodies(ws: WorkingSystem, rng: Rng): WorkingSystem {
   for (const b of ws.bodies) {
     if (!isSolid(b)) continue;
     const settled = Math.max(settledTime(ws, b), ws.giantImpacts[b.id]?.time ?? 0);
-    strike(b, b.a, coreRadius(b.mass), undefined, settled);
+    const now = afterImpact(ws, b);
+    strike(now, b.a, coreRadius(now.mass), undefined, settled);
   }
-  const planets = new Map(ws.bodies.map((b) => [b.id, b]));
+  const planets = new Map(ws.bodies.map((b) => [b.id, afterImpact(ws, b)]));
   for (const m of ws.moons) {
     if ((totalMass(m.mass) * GM_EARTH) / G < MAJOR_MASS_THRESHOLD_KG) continue;
     const planet = planets.get(m.planetId)!;
@@ -300,13 +304,14 @@ export function strikeBodies(ws: WorkingSystem, rng: Rng): WorkingSystem {
 
 /**
  * The steps in order (S14-1), each given the stage's stream and forking its bodies' from it: the
- * embryos before the moons they may make, and the basins last, once the moons and belts are made.
+ * embryos before the moons they may make, tilts once a planet has or lacks a large moon (S16c-28), and the basins last, once the moons and belts are made.
  */
 const STEPS: readonly ((ws: WorkingSystem, rng: Rng) => WorkingSystem)[] = [
   setRate,
   deliverWater,
   strikePlanets,
   addMoons,
+  (ws, rng) => unsteadyTilts(ws, rng, ws.star!),
   addSmallBodies,
   strikeBodies,
 ];

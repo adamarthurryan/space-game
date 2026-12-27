@@ -118,6 +118,8 @@ export function bombardment(
   }
   let { craters, shownCraters, bareCraters, clearedAt } = s;
   let from = c.time - c.dt;
+  // An overturn ended inside the step (S16c-26): it left the ground bare then (`episodes.ts`).
+  if (clearedAt > from) from = clearedAt;
   // An icy body's ice stopped flowing inside the step: it starts bare then.
   if (f.icy && s.renewedAt > Math.max(from, clearedAt)) {
     from = s.renewedAt;

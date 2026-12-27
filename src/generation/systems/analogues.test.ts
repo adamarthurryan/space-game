@@ -12,7 +12,8 @@ import { OCEAN_HEAT } from './evolution/processes';
 import { EARTH, evolveMade, MARS, MOON, rockyWater, SUN, type Made } from './evolution/testBodies';
 import { presentDay } from './evolution/presentDay';
 import type { HistoryEntry } from './types';
-import type { WorldFacts } from '../../model/system/body';
+import { PLUME_DUTY, worldAlone } from './evolution/traits';
+import type { OngoingProcess, WorldFacts, WorldTrait } from '../../model/system/body';
 
 const RUNS = 200;
 const PASS_SHARE = 0.7;
@@ -78,6 +79,69 @@ const IO = galilean(1821.6, 421_700, 0.015, 0, IO_E);
 const EUROPA = galilean(1560.8, 671_034, 0.008, 0.08, 0.009);
 const GANYMEDE = galilean(2634.1, 1_070_412, 0.0248, 0.46, 0.0013);
 const CALLISTO = galilean(2410.3, 1_882_709, 0.018, 0.45, FREE_E);
+
+describe("the analogues' branching events (sprint 16c's step 12)", () => {
+  /** How often each trait and process comes out, over `RUNS` streams. */
+  const shares = (name: string, made: Made, start: Partial<BodyStateValues> = {}) => {
+    const n = new Map<string, number>();
+    for (let k = 0; k < RUNS; k++) {
+      const out = evolveMade(made, { rules: RULES, seed: `analogue-${name}-${k}`, start });
+      const w = worldAlone(out.values, out.fixed, SUN.age, out.last);
+      for (const x of [...w.traits, ...w.ongoing]) n.set(x, (n.get(x) ?? 0) + 1 / RUNS);
+    }
+    return (x: WorldTrait | OngoingProcess) => n.get(x) ?? 0;
+  };
+  const near = (x: number, y: number) => expect(x).toBeCloseTo(y, 9);
+
+  it('fields: Mercury, a Ganymede and an Earth with plates have one; Venus, Mars and the Moon had', () => {
+    near(shares('mercury', MERCURY)('magnetic-field'), 1);
+    expect(shares('earth', EARTH)('magnetic-field')).toBeGreaterThan(PASS_SHARE);
+    near(shares('ganymede', GANYMEDE, { layering: 'layered' })('magnetic-field'), 1);
+    for (const [name, made] of [
+      ['venus', VENUS],
+      ['mars', MARS],
+      ['moon', MOON],
+    ] as const) {
+      near(shares(name, made)('dead-field'), 1);
+    }
+    for (const [name, made] of [
+      ['io', IO],
+      ['europa', EUROPA],
+      ['callisto', CALLISTO],
+    ] as const) {
+      const of = shares(name, made, made === IO ? {} : { layering: 'layered' });
+      near(of('magnetic-field') + of('dead-field'), 0);
+    }
+  });
+
+  it('Venus was overturned, Earth froze over at times, and Mars was once wet', () => {
+    expect(shares('venus', VENUS)('overturned')).toBeGreaterThan(0.95);
+    const earth = shares('earth', EARTH);
+    expect(earth('snowball-past')).toBeGreaterThan(0.5);
+    // Going on now: about 0.5 a Gyr × 35 Myr.
+    expect(earth('snowball')).toBeLessThan(0.06);
+    near(shares('mars', MARS)('once-wet'), 1);
+    near(shares('moon', MOON)('once-wet'), 0);
+  });
+
+  it('Enceladus and Europa are cryovolcanic, with plumes at times; Ganymede and Callisto not', () => {
+    const enceladus: Made = {
+      ...galilean(252.1, 238_000, 1.8e-5, 0.4, 0.0047),
+      a: 9.5,
+      tidalHeat: tidalHeatOf(95.2, 252.1, 238_000, 0.0047),
+    };
+    for (const [name, made, on] of [
+      ['enceladus', enceladus, 1],
+      ['europa', EUROPA, 1],
+      ['ganymede', GANYMEDE, 0],
+      ['callisto', CALLISTO, 0],
+    ] as const) {
+      const of = shares(name, made, { layering: 'layered' });
+      near(of('cryovolcanic'), on);
+      expect(Math.abs(of('plumes') - on * PLUME_DUTY)).toBeLessThan(0.1);
+    }
+  });
+});
 
 describe(`the analogues (at least ${PASS_SHARE * 100}% of ${RUNS} runs each)`, () => {
   it('Mercury: airless, dry, cratered or volcanic, its volcanoes silent before 3 Gyr', () => {

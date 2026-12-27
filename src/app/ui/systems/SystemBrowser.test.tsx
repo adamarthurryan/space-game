@@ -225,6 +225,11 @@ describe('the system browser (S14-28 to S14-37)', () => {
     const going = ROWS.filter((r) => Object.keys(r.ongoing).length > 0);
     await user.click(screen.getByRole('checkbox', { name: 'Something going on now' }));
     expect(count()).toBe(`${going.length} of 60`);
+    await user.click(button('Reset'));
+    const plumes = ROWS.filter((r) => (r.ongoing.plumes ?? 0) > 0);
+    expect(plumes.length).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Going on now' }), 'plumes');
+    expect(count()).toBe(`${plumes.length} of 60`);
   });
 
   it('filters by a companion, an evolved star and bright rings, and draws them (S16b-29)', async () => {

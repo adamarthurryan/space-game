@@ -26,7 +26,7 @@ import {
   type BodyFixed,
   type BodyStateValues,
 } from './state';
-import { DISK, evolveMade, fixedOf, SUN, TITAN, type Made } from './testBodies';
+import { DISK, EARTH, evolveMade, fixedOf, SUN, TITAN, type Made } from './testBodies';
 import {
   dutyCycleDraws,
   SEASONS_E,
@@ -310,10 +310,46 @@ describe('traits and processes going on today (S16c-19 to S16c-21)', () => {
     const titan = fixedOf(TITAN);
     const air = { nitrogen: 1.4 };
     const s = { ...frozen(titan, 0), air, airless: false };
-    dutyCycleDraws(s, titan, streamOf);
+    dutyCycleDraws(s, titan, streamOf, 4.6e9);
     expect(asked).toEqual(['methane-outgassing']);
     asked.length = 0;
-    dutyCycleDraws({ ...s, air: {} }, titan, streamOf);
+    dutyCycleDraws({ ...s, air: {} }, titan, streamOf, 4.6e9);
     expect(asked).toEqual([]);
+  });
+});
+
+describe("the branching events' traits (sprint 16c's step 12)", () => {
+  const now = 4.6e9;
+  const facts = fixedOf(EARTH);
+  const traits = (s: Partial<BodyStateValues>, over: Partial<typeof facts> = {}) => {
+    const fixed = { ...facts, ...over };
+    const values: BodyStateValues = { ...startingValues(facts, SUN), ...s };
+    return worldAlone(values, fixed, now).traits;
+  };
+
+  it('once wet: 100 million years of seas, and none now, not even under a snowball', () => {
+    const dry = { waterState: 'none', water: 0, wetYears: 2e8 } as const;
+    expect(traits(dry)).toContain('once-wet');
+    expect(traits({ ...dry, wetYears: 5e7 })).not.toContain('once-wet');
+    expect(traits({ ...dry, waterState: 'liquid', water: 1 })).not.toContain('once-wet');
+    const frozen = { waterState: 'ice', water: 1, wetYears: 2e9, snowballs: 1 } as const;
+    expect(traits({ ...frozen, snowballUntil: now + 1 })).not.toContain('once-wet');
+    expect(traits(frozen)).toEqual(expect.arrayContaining(['snowball-past', 'once-wet']));
+  });
+
+  it('a knocked-over planet shows it past 30°, and a two-faced one until its ground is made anew', () => {
+    const knocked = { time: 5e7, share: 0.2, outcome: 'knocked-over' } as const;
+    expect(traits({}, { giantImpact: knocked, tilt: 1 })).toContain('knocked-over');
+    expect(traits({}, { giantImpact: knocked, tilt: 0.3 })).not.toContain('knocked-over');
+    const split = { ...knocked, outcome: 'two-faced' } as const;
+    expect(traits({ clearedAt: 5e7 }, { giantImpact: split })).toContain('two-faced');
+    expect(traits({ clearedAt: 1e9 }, { giantImpact: split })).not.toContain('two-faced');
+  });
+
+  it('a field, or one that died, never both', () => {
+    expect(traits({ field: true })).toContain('magnetic-field');
+    expect(traits({ field: true })).not.toContain('dead-field');
+    expect(traits({ field: false, fieldEnded: 1e9 })).toContain('dead-field');
+    expect(traits({ field: true, fieldEnded: 1e9 })).not.toContain('dead-field');
   });
 });
