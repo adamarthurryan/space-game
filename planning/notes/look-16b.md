@@ -30,3 +30,13 @@ All twelve were opened, on software rendering, with no errors in the console and
 - **Focusing a star from close to a small planet can fill the view with it.** A body already on screen keeps the camera's distance (S5b), and from low over a planet that is right at the star's surface. Zoom out to see it whole. The rule is older than this sprint, and applies to the main star too, but a companion in a planet's sky invites it.
 - **With a companion framed, the planets' and small bodies' markers pile up in a white smudge** over the main star and its name.
 - **Planets cast no shadow on their rings** (known, as before for Saturn).
+
+## Found while looking
+
+**`seed-957`, Fadarrir** (the user's questions). None of these is fixed yet.
+
+- **"The surface water boiled" is the wrong line for an airless moon** (III c at 291 K, II d at 368 K). Under water's triple-point pressure ice can't become liquid: it turns straight to vapour, at any temperature warm enough. Needs its own log line.
+- **"Life: None" on IV a, which has life under its ice.** The life is alive (began at 1.1 Gyr, never ended). It is hidden from the player on purpose (S15-27), but "None" states something false, and the developer history gives it away. "None seen" would be true, on any body with an ocean under ice.
+- **Ice on airless bodies is lost at the wrong temperature and pace.** It is safe up to 273 K, so IV a to d keep their ice at 213 K, though in a vacuum it should go well below that (small bodies use 180 K, rings 120 K). Past 273 K it goes with an e-folding time of 50 million years, meant for a steam atmosphere, and for the whole last step of 136 million years, though III c passed 273 K only about 6 million years ago. Without air, on so small a moon, it should be gone in far less.
+- **What is left doesn't add up.** II d and III c still hold about 5% of an Earth ocean as vapour with no air to be in, and keep their radius and mass, though ice was over half of them.
+- **Steam worlds.** II d (escape speed 0.67 km/s, water vapour at 368 K moving at about 0.58) can't hold steam at all. A moon the size of Ganymede (2.7 km/s) could for a while. With the thawing already moved to 16c.

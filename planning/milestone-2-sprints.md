@@ -145,6 +145,7 @@ The sandbox and the real solar system stay as they are, for testing.
   - Life that does more than make oxygen: ecologically shaped air, climate and surfaces. With life more common since sprint 16 (decision 649), this is where it gains variety; it overlaps open question 13, the life review.
   - An Oort cloud as the source of long-period comets, and belts stirred by a giant that swept through or by a companion star (rings, and belts as populations, were built in 16b).
 - **Candidates found during sprint 16b:**
+  - How ice leaves airless bodies: the temperature and pace of its loss, the mass and radius that go with it, and which moons are heavy enough to hold the steam (see `seed-957` in [look-16b.md](notes/look-16b.md)).
   - An upper temperature limit for life. It has none today: Nukende VII (seed-72) has oxygen-making life at 381 K.
   - Phosphate gathered from living seas, by skimming algae: the user's idea, in [gameplay-ideas.md](../docs/gameplay-ideas.md#resources-ecology-and-logistics). The life side belongs here, the harvesting to milestone 3.
   - More kinds of air as deposits, such as methane in Titan's: the user's idea, in the same place.
