@@ -33,6 +33,8 @@ The procedural system generator (stages 1 to 4 built in sprint 13, `planning/spr
 
 Rules:
 
+- **Keep `docs/guides/generator.md` up to date** (for the rest of milestone 2): at the end of each sprint, and at each look checkpoint, bring the guide up to date with what changed here and what was decided or planned, and update its "last brought up to date" line. Not after each step.
+
 - **A stage is `(ws, rng) => ws`**: a pure function of the working system and its own stream, returning a new working system and leaving its input unchanged (S13-4). Test a stage alone from a hand-made input.
 - **Every draw comes from the stage's stream, or a body's stream forked from it**, never from another stage's. Adding a draw must not change other stages or bodies. In stage 5 a body has a stream for each purpose (`<body>/water`, `<body>/impacts`, `<planet>/moons`, `<moon>/moon`, `<body>/small-body`, and `gen-star/small-bodies` for which belts there are and how many bodies), so its steps don't shift each other either, and a step's dates don't depend on another step's.
 - **The companion is drawn last in stage 1, on its own stream**, and the stages read it only through `star.companion` and `stableReach`, so a system without one is unchanged.

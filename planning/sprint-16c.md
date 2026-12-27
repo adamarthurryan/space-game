@@ -332,7 +332,8 @@ Planned in less detail; the look may change it.
 8. **Tuning and the look** over a thousand seeds:
    - record `generator11.json`;
    - write `look-16c.md`, and look with the user;
-   - add the look's answers to this plan.
+   - add the look's answers to this plan;
+   - bring `docs/guides/generator.md` up to date with the look's answers.
 9. **Episodes and branching events:** the episode mechanism, snowballs, overturns, flood basalts, magnetic fields, chaotic tilts (C2 to C5).
 10. **Giant impacts with lasting results** (C1), with `lost` extended to rock.
 11. **Life:** extinction resets, phosphate from living seas, and the odds checked with the user (E1, E3, S16c-32). Also ages and evolved stars (S16c-33), and E2 if agreed at the look.
@@ -341,7 +342,8 @@ Planned in less detail; the look may change it.
     - `features.md` (World generation), `architecture.md` (Generation pipeline; Celestial bodies), `interface.md` (inspector, browser);
     - decisions 657 to 663;
     - `gameplay-ideas.md`: remove what was built (the thaw, methane air, phosphate from seas); keep the Oort cloud, stirred belts, moons spiralling in, and E2 if left;
-    - the layers' `CLAUDE.md`s, the root `CLAUDE.md`'s status, and `milestone-2-sprints.md`.
+    - the layers' `CLAUDE.md`s, the root `CLAUDE.md`'s status, and `milestone-2-sprints.md`;
+    - `docs/guides/generator.md`, brought up to date (it is kept up to date at the end of each sprint and at each look for the rest of milestone 2).
 13. **A short closing look** at a dozen systems with the second half's events, before closing.
 
 ## Tests

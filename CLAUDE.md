@@ -15,6 +15,8 @@ Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Miles
 - `npm run systems` — statistics over many generated systems, by star type, with companions, evolved stars, rings and belts (`npm run systems -- --count 1000 --from 1 --prefix seed-`; `--csv` for one line per system, `--detail` for detailed body statistics beside the hand-classified Solar System, `--help` for the rest)
 - `npm run describe -- <seed …> [--real] --out <dir>` — readable markdown tables of whole systems at the present day, one file each (star, companion, planets and their moons, deposits, belts, small bodies, history digest); `--real` for the Solar System, `--list` and `--omnibus` for a list with notes gathered in one file (`--help`)
 
+For the rest of milestone 2, `docs/guides/generator.md` is a living guide to the system generator: at the end of each sprint, and at each look checkpoint, bring it up to date with what changed in `src/generation/systems/` (and with what was decided or planned for it), and update the "last brought up to date" line at its top.
+
 Before finishing a change, `npm test`, `npm run lint`, `npm run build` and `npm run format:check` should pass, and `npm run smoke` too for visible changes.
 
 # Project Description
@@ -35,7 +37,7 @@ The concept and architecture of the game are documented in the `docs` folder:
 - `architecture.md` — technical design (how it is built)
 - `interface.md` — UI design
 - `guides/` — entries in this folder are only for use use of human coders and reviewers - they are not a source of architectural truth 
-- `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`
+- `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`, and `generator.md` for `systems/` (a living guide, kept up to date at the end of each sprint and at each look)
 - `decisions.md` — open questions, and the decisions that later milestones build on
 
 Development planning is in the `planning` folder:
