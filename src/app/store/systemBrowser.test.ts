@@ -68,6 +68,13 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   rings: 0,
   brightRings: 0,
   belts: [],
+  plainMoons: 0,
+  steppedMoons: 0,
+  chains: 0,
+  titans: 0,
+  traits: {},
+  ongoing: {},
+  surfaces: {},
   diagram: { planets: [], belts: [], swallowed: [] },
   ...patch,
 });

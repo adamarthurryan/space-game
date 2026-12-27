@@ -16,9 +16,11 @@ import { rebuildDerived, type World } from '../../model/sim/world';
  * for generator changes, which `GENERATOR_VERSION` in the generated params records (S15-5 in
  * planning/sprint-15.md, decision 636). 4: bodies' `world` and the params' `generator`. 5: bodies'
  * `deposits` (S16-9 in planning/sprint-16.md, decision 645). 6: rings, belts, a star's phase,
- * non-root stars (S16b-3 in planning/sprint-16b.md, decision 654).
+ * non-root stars (S16b-3 in planning/sprint-16b.md, decision 654). 7: worlds' traits, surface age
+ * and processes going on today, and `cratered-ice` (S16c-4, S16c-18 to S16c-20 in
+ * planning/sprint-16c.md).
  */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** The world as saved: everything but `derived` (S10-6). */
 export type SavedWorld = Omit<World, 'derived'>;

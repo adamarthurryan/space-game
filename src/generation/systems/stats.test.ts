@@ -41,6 +41,9 @@ const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
   ocean: 'none',
   volcanic: false,
   life: 'none',
+  surfaceAge: 0,
+  traits: [],
+  ongoing: [],
   ...facts,
 });
 const seas: Partial<WorldFacts> = { surface: 'continental', ocean: 'surface' };
@@ -197,12 +200,23 @@ const summary: SystemSummary = {
     moon(1, 'gen-p2', 'impact', { world: world(seas) }),
     moon(1, 'gen-p3', 'disk', { world: world({ ...seas, surface: 'ocean' }) }),
     moon(2, 'gen-p3', 'disk', {
-      world: world({ surface: 'icy', ocean: 'under-ice' }),
+      world: world({ surface: 'icy', ocean: 'under-ice', traits: ['resonant', 'tidally-heated'] }),
       deposits: [dep('water-ice', 'bulk'), dep('ammonia', 'lean')],
     }),
-    moon(3, 'gen-p3', 'disk'),
+    // A plain moon (S16c-8): old ice, airless, no ocean, quiet.
+    moon(3, 'gen-p3', 'disk', {
+      world: world({ surface: 'cratered-ice', traits: ['resonant', 'unlayered'] }),
+    }),
     moon(4, 'gen-p3', 'capture'),
-    moon(1, 'gen-p4', 'capture'),
+    // A Titan: icy under nitrogen, methane rising now.
+    moon(1, 'gen-p4', 'capture', {
+      world: world({
+        surface: 'icy',
+        atmosphere: { pressure: 1.5, main: 'nitrogen', oxygen: false },
+        traits: ['hazy'],
+        ongoing: ['methane-outgassing'],
+      }),
+    }),
   ],
   belts: [
     { group: 'inner-belt', inner: 2, outer: 3 },
@@ -252,6 +266,8 @@ const summary: SystemSummary = {
   ],
   thawed: ['gen-p5'],
   kozai: 'gen-p4',
+  chains: [{ planetId: 'gen-p3', moonIds: ['gen-p3-m1', 'gen-p3-m2', 'gen-p3-m3'] }],
+  episodes: [],
 };
 
 /** No material anywhere. */
@@ -338,6 +354,22 @@ describe('rowOf (S14-39)', () => {
       rings: 3,
       brightRings: 1,
       belts: [{ kind: 'kuiper', mass: 6e22, over1km: 5e7, largestRadius: 700 }],
+      // Sprint 16c: five stepped moons, one plain; the Titan round the ice giant.
+      plainMoons: 1,
+      steppedMoons: 5,
+      chains: 1,
+      titans: 1,
+      traits: { resonant: 2, 'tidally-heated': 1, unlayered: 1, hazy: 1 },
+      ongoing: { 'methane-outgassing': 1 },
+      surfaces: {
+        desert: 1,
+        continental: 2,
+        hycean: 1,
+        cratered: 2,
+        ocean: 1,
+        icy: 2,
+        'cratered-ice': 1,
+      },
       diagram: {
         planets: [
           { a: 0.3, radius: 1, kind: 'rocky', surface: 'desert', moons: 0, rings: 'faint' },
@@ -587,6 +619,37 @@ describe('statistics over rows', () => {
     expect(aggregateRows([row, row]).together).toEqual(togetherOf(row.bodyMaterials));
   });
 
+  it('reports the bodies: surfaces, plain moons, chains, Titans, traits and processes (sprint 16c)', () => {
+    const plain = { ...row, chains: 0, titans: 0, traits: {}, ongoing: {} };
+    const s = aggregateRows([row, plain]);
+    expect(s.details).toMatchObject({
+      plainMoons: 0.2,
+      chains: 25,
+      titans: 25,
+      'planets-cratered': 0.4,
+      'moons-cratered': 0,
+      'moons-icy': 0.4,
+      'moons-cratered-ice': 0.2,
+      'trait-resonant': 10,
+      'trait-dead-field': 0,
+      'ongoing-methane-outgassing': 5,
+    });
+    const lines = reportText(s).split('\n');
+    const words = (start: string) => lines.find((l) => l.startsWith(start))?.split(/\s{2,}/);
+    expect(words('Bodies')).toEqual(['Bodies', 'All', 'K']);
+    expect(words('plain moons, of stepped')).toEqual(['plain moons, of stepped', '20.0%', '20.0%']);
+    expect(words('chains per 100 giants')?.[1]).toBe('25.0');
+    expect(words('moons cratered-ice')?.[1]).toBe('20.0%');
+    expect(words('resonant per 100')?.[1]).toBe('10.0');
+    expect(words('methane-outgassing per 100')?.[1]).toBe('5.0');
+    // Lines that are 0 over all are left out; the plain moons, chains and Titans never are.
+    expect(words('dead-field per 100')).toBeUndefined();
+    expect(words('moons molten')).toBeUndefined();
+    const none = reportText(aggregateRows([plain])).split('\n');
+    expect(none.some((l) => l.startsWith('chains per 100 giants'))).toBe(true);
+    expect(none.some((l) => l.includes(' per 100') && !l.includes('giants'))).toBe(false);
+  });
+
   it('holds no NaN for no systems', () => {
     const s = aggregateRows([]);
     expect(JSON.stringify(s)).not.toContain('null');
@@ -683,18 +746,32 @@ describe('statistics over rows', () => {
         'iceGiants,temperate,moons,diskMoons,capturedMoons,impactMoons,asteroids,dwarfPlanets,' +
         'comets,innermost,outermost,waterLine,oceans,subNeptunes,hycean,living,runaway,' +
         'livedOnce,lifeUnderIce,rich,starPhase,starRadius,swallowed,thawed,rings,brightRings,' +
+        'steppedMoons,plainMoons,chains,titans,' +
         'kozai,innerBelt,outerBelt,companionType,companionDistance,companionEccentricity,' +
         'companionMassRatio,stableLimit,asteroidBeltMass,asteroidBeltOver1km,' +
         'asteroidBeltLargest,kuiperBeltMass,kuiperBeltOver1km,kuiperBeltLargest,' +
+        'surface-gaseous,surface-molten,surface-volcanic,surface-cratered,surface-desert,' +
+        'surface-ocean,surface-continental,surface-icy,surface-cratered-ice,surface-hycean,' +
+        'trait-resonant,trait-tidally-heated,trait-heated-once,trait-layered,' +
+        'trait-partly-layered,trait-unlayered,trait-dark-leading,trait-dark-trailing,' +
+        'trait-sulfur-stained,trait-hazy,trait-extreme-seasons,trait-thawed,trait-ice-stripped,' +
+        'trait-stripped-mantle,trait-two-faced,trait-knocked-over,trait-chaotic-tilt,' +
+        'trait-snowball-past,trait-overturned,trait-magnetic-field,trait-dead-field,' +
+        'trait-life-reset,ongoing-ice-vaporising,ongoing-water-escaping,' +
+        'ongoing-envelope-escaping,ongoing-methane-outgassing,ongoing-snowball,ongoing-overturn,' +
+        'ongoing-flood-basalt,ongoing-oxygen-fading,' +
         'water-ice,carbon-dioxide,methane,ammonia,nitrogen,carbonaceous-rock,silicate-rock,' +
         'iron-nickel,light-metal-ore,sulfide-ore,rare-earth-ore,uranium-ore,platinum-ore,' +
         'phosphate,salts',
     );
     expect(first).toBe(
       'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,' +
-        '2,1,3,red-giant,9,2,1,3,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
+        '2,1,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
+        '0,0,0,2,1,1,2,2,1,1,' +
+        '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,' +
+        '0,0,0,1,0,0,0,0,' +
         'bulk,none,none,lean,none,none,bulk,rich,none,rich,none,none,lean,rich,bulk',
     );
-    expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,bulk,.*,bulk$/);
+    expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,0,0,0,2,.*,bulk$/);
   });
 });

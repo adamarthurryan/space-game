@@ -12,14 +12,19 @@ import { convertSystem } from './convert';
 import { runStages, summaryOf } from './generate';
 import { KG_PER_EARTH_MASS } from './physical';
 import { normaliseSeed, seedProblem } from './seed';
-import type {
-  BeltKind,
-  Deposit,
-  DepositGrade,
-  RingKind,
-  StarPhase,
-  SurfaceType,
-  WorldFacts,
+import {
+  ONGOING_PROCESSES,
+  SURFACE_TYPES,
+  WORLD_TRAITS,
+  type BeltKind,
+  type Deposit,
+  type DepositGrade,
+  type OngoingProcess,
+  type RingKind,
+  type StarPhase,
+  type SurfaceType,
+  type WorldFacts,
+  type WorldTrait,
 } from '../../model/system/body';
 import type {
   BeltFacts,
@@ -146,6 +151,23 @@ export interface SystemRow {
   brightRings: number;
   /** Each belt's population (S16b-16): kg, bodies over 1 km in radius, and the largest's radius, km. */
   belts: { kind: BeltKind; mass: number; over1km: number; largestRadius: number }[];
+  /**
+   * Plain moons (S16c-8 in planning/sprint-16c.md, the look's measure): stepped moons that are icy
+   * or old ice, airless, with no ocean and no volcanoes.
+   */
+  plainMoons: number;
+  /** Moons with a `world`: those above the major-body mass, which stage 6 steps (S15-2). */
+  steppedMoons: number;
+  /** Giants with a resonant chain of moons (S16c-6). */
+  chains: number;
+  /** Moons with at least `TITAN_NITROGEN` bar of air, mostly nitrogen (sprint 16c). */
+  titans: number;
+  /** Planets and stepped moons with each trait (S16c-19); traits nobody has are left out. */
+  traits: Partial<Record<WorldTrait, number>>;
+  /** Planets and stepped moons with each process going on today (S16c-7); likewise. */
+  ongoing: Partial<Record<OngoingProcess, number>>;
+  /** Planets and stepped moons by surface; the diagram's planets give the planets' share. */
+  surfaces: Partial<Record<SurfaceType, number>>;
   /** What the browser's diagram draws (S14-35). */
   diagram: {
     /** Outward; a in AU, radius in Earth radii; the present-day surface colours it (S15-39). */
@@ -192,6 +214,45 @@ const bitCount = (mask: number) => {
   for (let m = mask; m !== 0; m &= m - 1) n++;
   return n;
 };
+
+/** Air of at least this, bar, mostly nitrogen, makes a moon a Titan (sprint 16c's statistics). */
+export const TITAN_NITROGEN = 0.1;
+
+/** S16c-8: a stepped moon that is icy or old ice, airless, oceanless and quiet. */
+export const isPlainMoon = (w: WorldFacts) =>
+  (w.surface === 'icy' || w.surface === 'cratered-ice') &&
+  w.atmosphere.main === 'none' &&
+  w.ocean === 'none' &&
+  !w.volcanic;
+
+/** How many of `items` there are of each kind, leaving out kinds with none. */
+function tally<K extends string>(items: Iterable<K>): Partial<Record<K, number>> {
+  const counts: Partial<Record<K, number>> = {};
+  for (const k of items) counts[k] = (counts[k] ?? 0) + 1;
+  return counts;
+}
+
+/** What sprint 16c's row fields come to, from the planets' and stepped moons' worlds. */
+function bodiesOf(
+  summary: SystemSummary,
+  worlds: readonly WorldFacts[],
+): Pick<
+  SystemRow,
+  'plainMoons' | 'steppedMoons' | 'chains' | 'titans' | 'traits' | 'ongoing' | 'surfaces'
+> {
+  const moonWorlds = summary.moons.flatMap((m) => m.world ?? []);
+  return {
+    plainMoons: moonWorlds.filter(isPlainMoon).length,
+    steppedMoons: moonWorlds.length,
+    chains: summary.chains.length,
+    titans: moonWorlds.filter(
+      ({ atmosphere: a }) => a.main === 'nitrogen' && (a.pressure ?? 0) >= TITAN_NITROGEN,
+    ).length,
+    traits: tally(worlds.flatMap((w) => w.traits)),
+    ongoing: tally(worlds.flatMap((w) => w.ongoing)),
+    surfaces: tally(worlds.map((w) => w.surface)),
+  };
+}
 
 /** What the deposits of every body in a summary come to (S16-25, S16-26). */
 function depositsOf(
@@ -294,6 +355,7 @@ export function rowOf(summary: SystemSummary): SystemRow {
           ]
         : [],
     ),
+    ...bodiesOf(summary, worlds),
     diagram: {
       planets: planets.map(({ id, a, radius, kind, world }) => ({
         a,
@@ -532,7 +594,113 @@ const RING_AND_BELT_DETAILS = {
   ],
 } as const satisfies Record<string, Detail>;
 
-const DETAILS = { ...STAR_DETAILS, ...RING_AND_BELT_DETAILS } as const;
+const stepped = (r: SystemRow) => r.planets + r.steppedMoons;
+const sumOf = (rows: readonly SystemRow[], value: (r: SystemRow) => number) =>
+  rows.reduce((sum, r) => sum + value(r), 0);
+/** `count` per hundred of `of` over the rows, or null for none of `of`. */
+const perHundred = (
+  rows: readonly SystemRow[],
+  count: (r: SystemRow) => number,
+  of: (r: SystemRow) => number,
+) => {
+  const all = sumOf(rows, of);
+  return all === 0 ? null : (100 * sumOf(rows, count)) / all;
+};
+const giantsOf = (r: SystemRow) => r.gasGiants + r.iceGiants;
+const planetsOf = (r: SystemRow, surface: SurfaceType) =>
+  r.diagram.planets.filter((p) => p.surface === surface).length;
+const hundredths = (x: number) => x.toFixed(1);
+
+/**
+ * The report's Bodies block (sprint 16c): planets' and stepped moons' surfaces, the plain moons'
+ * share (S16c-8), chains and Titans per hundred giants, and each trait and process per hundred
+ * bodies. `reportText` leaves out the surface, trait and process lines that are 0 over all.
+ */
+const BODY_DETAILS = {
+  plainMoons: [
+    'plain moons, of stepped',
+    percent,
+    (rows) => {
+      const moons = sumOf(rows, (r) => r.steppedMoons);
+      return moons === 0 ? null : sumOf(rows, (r) => r.plainMoons) / moons;
+    },
+  ],
+  chains: [
+    'chains per 100 giants',
+    hundredths,
+    (rows) => perHundred(rows, (r) => r.chains, giantsOf),
+  ],
+  titans: [
+    'Titans per 100 giants',
+    hundredths,
+    (rows) => perHundred(rows, (r) => r.titans, giantsOf),
+  ],
+  ...(Object.fromEntries(
+    SURFACE_TYPES.flatMap((surface): [string, Detail][] => [
+      [
+        `planets-${surface}`,
+        [
+          `planets ${surface}`,
+          percent,
+          (rows) =>
+            shareOfCounts(
+              rows,
+              (r) => planetsOf(r, surface),
+              (r) => r.planets,
+            ),
+        ],
+      ],
+      [
+        `moons-${surface}`,
+        [
+          `moons ${surface}`,
+          percent,
+          (rows) =>
+            shareOfCounts(
+              rows,
+              (r) => (r.surfaces[surface] ?? 0) - planetsOf(r, surface),
+              (r) => r.steppedMoons,
+            ),
+        ],
+      ],
+    ]),
+  ) as Record<`${'planets' | 'moons'}-${SurfaceType}`, Detail>),
+  ...(Object.fromEntries(
+    WORLD_TRAITS.map((trait): [string, Detail] => [
+      `trait-${trait}`,
+      [
+        `${trait} per 100`,
+        hundredths,
+        (rows) => perHundred(rows, (r) => r.traits[trait] ?? 0, stepped),
+      ],
+    ]),
+  ) as Record<`trait-${WorldTrait}`, Detail>),
+  ...(Object.fromEntries(
+    ONGOING_PROCESSES.map((process): [string, Detail] => [
+      `ongoing-${process}`,
+      [
+        `${process} per 100`,
+        hundredths,
+        (rows) => perHundred(rows, (r) => r.ongoing[process] ?? 0, stepped),
+      ],
+    ]),
+  ) as Record<`ongoing-${OngoingProcess}`, Detail>),
+} as const satisfies Record<string, Detail>;
+
+/** `count` over `of`, summed over the rows, or null for none of `of`. */
+function shareOfCounts(
+  rows: readonly SystemRow[],
+  count: (r: SystemRow) => number,
+  of: (r: SystemRow) => number,
+): number | null {
+  const all = sumOf(rows, of);
+  return all === 0 ? null : sumOf(rows, count) / all;
+}
+
+/** The Bodies block's lines that are shown even when 0. */
+const ALWAYS_SHOWN: ReadonlySet<string> = new Set(['plainMoons', 'chains', 'titans']);
+
+const DETAILS = { ...STAR_DETAILS, ...RING_AND_BELT_DETAILS, ...BODY_DETAILS } as const;
 export type SystemDetailKey = keyof typeof DETAILS;
 
 export type SystemFeature = keyof typeof FEATURES;
@@ -717,6 +885,11 @@ export function reportText(s: SystemStatistics, options: ReportOptions = {}): st
     heading('Rings and belts'),
     ...detailLines(keysOf(RING_AND_BELT_DETAILS)),
     '',
+    heading('Bodies'),
+    ...detailLines(
+      keysOf(BODY_DETAILS).filter((key) => ALWAYS_SHOWN.has(key) || (s.details[key] ?? 0) > 0),
+    ),
+    '',
     heading('Materials'),
     ...keysOf(MATERIAL_FEATURES).map((key) =>
       byGroup(MATERIAL_FEATURES[key][0], (g) => percent(g.having[key])),
@@ -802,6 +975,10 @@ const CSV_FIELDS = [
   'thawed',
   'rings',
   'brightRings',
+  'steppedMoons',
+  'plainMoons',
+  'chains',
+  'titans',
 ] as const satisfies readonly (keyof SystemRow)[];
 
 type Cell = string | number;
@@ -818,6 +995,16 @@ const CSV_WORKED_OUT: Readonly<Record<string, (r: SystemRow) => Cell>> = {
   stableLimit: (r) => r.companion?.stableLimit ?? '',
   ...beltColumns('asteroid'),
   ...beltColumns('kuiper'),
+  // Sprint 16c: bodies by surface, trait and process, headed by its ID after a prefix.
+  ...Object.fromEntries(
+    SURFACE_TYPES.map((k) => [`surface-${k}`, (r: SystemRow) => r.surfaces[k] ?? 0]),
+  ),
+  ...Object.fromEntries(
+    WORLD_TRAITS.map((k) => [`trait-${k}`, (r: SystemRow) => r.traits[k] ?? 0]),
+  ),
+  ...Object.fromEntries(
+    ONGOING_PROCESSES.map((k) => [`ongoing-${k}`, (r: SystemRow) => r.ongoing[k] ?? 0]),
+  ),
 };
 
 function beltColumns(kind: BeltKind): Record<string, (r: SystemRow) => Cell> {

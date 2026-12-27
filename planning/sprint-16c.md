@@ -440,4 +440,9 @@ Planned in less detail; the look may change it.
 
 ## As built
 
-_To be written as the sprint is built._
+### Step 1 (interface)
+
+- `model/system/body.ts`: `cratered-ice`, `WorldFacts.surfaceAge`, `traits` and `ongoing`, the whole `WorldTrait` and `OngoingProcess` lists. Validation also rejects a trait or process out of its list's order and a missing list, beside what the plan names; at most one of `layered`, `partly-layered` and `unlayered`. `testWorlds()` in `testSystem.ts` (a Callisto, Europa, Io, Titan and a moon losing its ice). `SAVE_VERSION` 7; the kitchen sink's Mars has a trait and a process.
+- The generator: `presentDay(values, fixed, age)` gives every world `surfaceAge` = the star's age less the body's formation time, and empty traits and processes. `MoonFacts.chain?`, `forcedE?`, `SystemSummary.chains` and `episodes` (`EpisodeFacts`: body, kind, start, `end` absent while going on), always empty. `GENERATOR_VERSION` stays 10. The generator 10 fixture hashes now leave out the three new world fields (`STEP_1_WORLD_FIELDS` in `fixtureKit.ts`), so `generator10.json` was not re-recorded.
+- `stats.ts`: the row's fields; a Titan is a moon whose main gas is nitrogen at ≥ `TITAN_NITROGEN` (0.1 bar), since a world records only its main gas. The Bodies block leaves out surface, trait and process lines that are 0 over all, so today it shows the plain-moon share (about the look's measure), chains and Titans, and the surfaces.
+- UI: the World section's rows Surface age (capitalised, "About 4.4 billion years", "Renewed today"; none for a giant), Traits and Going on now (only when non-empty). The browser's `cratered-ice` colour has a legend entry. The map draws `cratered-ice` on the icy map with a grey-brown tint by temperature, moons included (not by density).

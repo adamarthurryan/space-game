@@ -83,6 +83,9 @@ const airWorld = (main: AtmosphereGas, pressure: number, temperature: number): W
   ocean: 'none',
   volcanic: false,
   life: 'none',
+  surfaceAge: 0,
+  traits: [],
+  ongoing: [],
 });
 
 describe('the rules', () => {

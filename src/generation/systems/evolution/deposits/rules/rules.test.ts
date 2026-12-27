@@ -83,6 +83,9 @@ const WORLD: WorldFacts = {
   ocean: 'none',
   volcanic: false,
   life: 'none',
+  surfaceAge: 0,
+  traits: [],
+  ongoing: [],
 };
 
 /** A hand-made body: a stony asteroid unless told otherwise; stepped when `world` is given. */

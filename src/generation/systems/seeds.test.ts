@@ -189,6 +189,7 @@ function untraced(body: BodyState, last: BodyStateValues, world: WorldFacts, log
     ocean: () => traced('waterState'),
     continental: () => traced('waterState'),
     icy: () => traced('waterState'),
+    'cratered-ice': () => traced('waterState'),
     volcanic: () => traced('volcanic'),
     // Air gathered (from volcanoes or boiled seas) is a threshold of its own.
     desert: () => !last.airless && traced('airless'),

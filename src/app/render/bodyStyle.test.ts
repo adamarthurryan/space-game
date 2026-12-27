@@ -180,6 +180,9 @@ describe('looks from world (S15-33 to S15-35)', () => {
       ocean: 'none',
       volcanic: false,
       life: 'none',
+      surfaceAge: 4e9,
+      traits: [],
+      ongoing: [],
       ...over,
     }) as WorldFacts;
   /** A Mars-sized generated planet with this world. */
@@ -201,6 +204,7 @@ describe('looks from world (S15-33 to S15-35)', () => {
       ['molten', 'mars', 'lava'],
       ['cratered', 'mars', 'cratered'],
       ['icy', 'mars', 'icy'],
+      ['cratered-ice', 'mars', 'icy'],
       ['hycean', 'neptune', 'banded'],
       ['gaseous', 'jupiter', 'gas-giant'],
       ['gaseous', 'neptune', 'ice-giant'],
@@ -243,6 +247,13 @@ describe('looks from world (S15-33 to S15-35)', () => {
       world: world({ surface: 'icy' }),
     };
     expect(bodyStyle(moon).surface.tint).toBe(smallBodyTint(bodyDensity(moon), moon.id));
+    // Old, cratered ice is grey-brown and darker than fresh ice, on a moon too (S16c-4).
+    const old = rgb(surface(world({ surface: 'cratered-ice', temperature: 60 })).tint);
+    expect(Math.max(...old.map((c) => c!))).toBeLessThan(170);
+    expect(old[0]!).toBeGreaterThan(old[2]!);
+    const oldMoon = bodyStyle({ ...moon, world: world({ surface: 'cratered-ice' }) }).surface;
+    expect(oldMoon.generic).toBe('icy');
+    expect(oldMoon.tint).not.toBe(smallBodyTint(bodyDensity(moon), moon.id));
   });
 
   it('colours the shell by main gas, hazy in thick air, and none without air', () => {

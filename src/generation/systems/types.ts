@@ -249,6 +249,14 @@ export interface MoonFacts {
   world?: WorldFacts;
   /** Its deposits, as on the body (S16-9). */
   deposits: Deposit[];
+  /**
+   * A resonant chain (S16c-6 in planning/sprint-16c.md): its place in the planet's chain (0 for the
+   * innermost member), its period ratio to the moon inside it (`[2, 1]` for 2 : 1; `[1, 1]` for the
+   * innermost), and, for a chain that broke, when (years after collapse). Absent for a moon in none.
+   */
+  chain?: { place: number; ratio: [number, number]; brokenAt?: number };
+  /** The forced eccentricity a chain keeps up (S16c-12); absent outside a chain. */
+  forcedE?: number;
 }
 
 /** A belt body, stray or comet as the generator made it. */
@@ -344,6 +352,21 @@ export interface SystemSummary {
   thawed: BodyId[];
   /** The planet whose orbit the companion stretched, if any (S16b-8). */
   kozai?: BodyId;
+  /** Each giant's resonant chain of moons, inside out (S16c-6 in planning/sprint-16c.md). */
+  chains: { planetId: BodyId; moonIds: BodyId[] }[];
+  /** Every dated episode of stage 6, oldest first (S16c-23): empty until sprint 16c's part 2. */
+  episodes: EpisodeFacts[];
+}
+
+/** The kinds of dated episode (S16c-25, S16c-26). */
+export type EpisodeKind = 'snowball' | 'overturn';
+
+/** One dated episode on a body (S16c-23): years after collapse; no `end` while still going on. */
+export interface EpisodeFacts {
+  bodyId: BodyId;
+  kind: EpisodeKind;
+  start: number;
+  end?: number;
 }
 
 // ---- Private to generation/systems/ (S13-5) ----------------------------------------------------

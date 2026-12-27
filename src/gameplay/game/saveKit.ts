@@ -110,6 +110,10 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
     ocean: 'none',
     volcanic: false,
     life: 'none',
+    // Sprint 16c's surface age, traits and processes going on today (S16c-18 to S16c-20).
+    surfaceAge: 3.5e9,
+    traits: ['dead-field'],
+    ongoing: ['water-escaping'],
   };
   // Deposits (S16-9), as a generated body has.
   getBody(w.system, 'mars').deposits = [
@@ -138,6 +142,9 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
     ocean: 'none',
     volcanic: false,
     life: 'none',
+    surfaceAge: 0,
+    traits: [],
+    ongoing: [],
   };
   // Rings, belts and a star's phase (S16b-3), as a generated system can have.
   getBody(w.system, 'saturn').rings = {

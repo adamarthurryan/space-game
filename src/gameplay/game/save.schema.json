@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "shape": {
     "object": {
       "scenarioParams": {
@@ -381,8 +381,15 @@
                         },
                         "life": "string",
                         "ocean": "string",
+                        "ongoing": {
+                          "array": "string"
+                        },
                         "surface": "string",
+                        "surfaceAge": "number",
                         "temperature": "number",
+                        "traits": {
+                          "array": "string"
+                        },
                         "volcanic": "boolean"
                       }
                     }

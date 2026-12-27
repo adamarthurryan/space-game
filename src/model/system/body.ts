@@ -141,7 +141,125 @@ export interface WorldFacts {
   volcanic: boolean;
   /** Surface life today; life under ice is hidden and recorded only in the summary (S15-27). */
   life: 'none' | 'simple' | 'oxygen-making';
+  /**
+   * Years since the surface was last renewed (S16c-18 in planning/sprint-16c.md): 0 for one
+   * renewed today, the body's age for an untouched one.
+   */
+  surfaceAge: number;
+  /** Facts from the history that the surface type doesn't give, in `WORLD_TRAITS` order (S16c-19). */
+  traits: WorldTrait[];
+  /** Short processes going on today (S16c-7), in `ONGOING_PROCESSES` order. */
+  ongoing: OngoingProcess[];
 }
+
+/**
+ * What a world's history left that its surface type doesn't say (S16c-19 in
+ * planning/sprint-16c.md). The whole list exists from sprint 16c's step 1; values the generator
+ * doesn't yet make simply don't appear.
+ */
+export type WorldTrait =
+  // First half of sprint 16c
+  /** In a resonant chain of moons today (S16c-6). */
+  | 'resonant'
+  /** Tidal heat today at least `TIDAL_TRAIT` of Earth's heat flow. */
+  | 'tidally-heated'
+  /** Was tidally heated, until its chain broke. */
+  | 'heated-once'
+  /** Icy bodies only: how far rock and ice separated (S16c-13). At most one of the three. */
+  | 'layered'
+  | 'partly-layered'
+  | 'unlayered'
+  /** Coatings (S16c-17): dust on the leading side. */
+  | 'dark-leading'
+  /** The planet's magnetosphere darkening the trailing side. */
+  | 'dark-trailing'
+  /** Sulfur from a volcanic neighbour. */
+  | 'sulfur-stained'
+  /** Methane haze (S16c-16). */
+  | 'hazy'
+  /** An eccentric orbit or a large tilt without thick air (S16c-21). */
+  | 'extreme-seasons'
+  /** Ice that melted under a swollen star (S16c-15). */
+  | 'thawed'
+  /** Lost at least half its ice: rock showing (S16c-14). */
+  | 'ice-stripped'
+  // Second half
+  /** A giant impact stripped much of its rock (S16c-29). */
+  | 'stripped-mantle'
+  /** A giant impact left one hemisphere's crust thinner. */
+  | 'two-faced'
+  /** A giant impact re-drew its tilt. */
+  | 'knocked-over'
+  /** A tilt that wanders, with no large moon to steady it (S16c-28). */
+  | 'chaotic-tilt'
+  /** Froze over once and thawed again (S16c-25). */
+  | 'snowball-past'
+  /** Its whole surface was overturned once (S16c-26). */
+  | 'overturned'
+  /** A magnetic field today, or one that has died (S16c-27). At most one of the two. */
+  | 'magnetic-field'
+  | 'dead-field'
+  /** Complex life was set back to simple by an extinction (S16c-30). */
+  | 'life-reset';
+
+export const WORLD_TRAITS: readonly WorldTrait[] = [
+  'resonant',
+  'tidally-heated',
+  'heated-once',
+  'layered',
+  'partly-layered',
+  'unlayered',
+  'dark-leading',
+  'dark-trailing',
+  'sulfur-stained',
+  'hazy',
+  'extreme-seasons',
+  'thawed',
+  'ice-stripped',
+  'stripped-mantle',
+  'two-faced',
+  'knocked-over',
+  'chaotic-tilt',
+  'snowball-past',
+  'overturned',
+  'magnetic-field',
+  'dead-field',
+  'life-reset',
+];
+
+/**
+ * A short process going on today (S16c-7 in planning/sprint-16c.md): a fixed fact of the present
+ * day, since a run lasts years and these take millions of years (decision 524).
+ */
+export type OngoingProcess =
+  // First half of sprint 16c
+  /** Ice turning to vapour in a vacuum (S16c-14), rate-based. */
+  | 'ice-vaporising'
+  /** An ocean boiling away, or steam escaping (S16c-15), rate-based. */
+  | 'water-escaping'
+  /** A sub-Neptune losing its hydrogen, rate-based. */
+  | 'envelope-escaping'
+  /** Methane being resupplied from the interior (S16c-16), by duty cycle. */
+  | 'methane-outgassing'
+  // Second half
+  /** Dated episodes (S16c-25, S16c-26). */
+  | 'snowball'
+  | 'overturn'
+  /** By duty cycle (S16c-24). */
+  | 'flood-basalt'
+  /** After an extinction reset, oxygen that nothing makes any more (S16c-30). */
+  | 'oxygen-fading';
+
+export const ONGOING_PROCESSES: readonly OngoingProcess[] = [
+  'ice-vaporising',
+  'water-escaping',
+  'envelope-escaping',
+  'methane-outgassing',
+  'snowball',
+  'overturn',
+  'flood-basalt',
+  'oxygen-fading',
+];
 
 export type SurfaceType =
   /** A giant, or a sub-Neptune's envelope: no surface to see. */
@@ -158,8 +276,13 @@ export type SurfaceType =
   | 'ocean'
   /** Oceans and land. */
   | 'continental'
-  /** A frozen surface, perhaps over an ocean. */
+  /**
+   * A frozen surface, perhaps over an ocean: young, renewed in the last `OLD_ICE_AGE` (heated ice,
+   * geysers, fresh frost).
+   */
   | 'icy'
+  /** Frozen and old: dark, cratered ice (Callisto). New in sprint 16c (S16c-4). */
+  | 'cratered-ice'
   /** An ocean under a hydrogen atmosphere. */
   | 'hycean';
 
@@ -172,6 +295,7 @@ export const SURFACE_TYPES: readonly SurfaceType[] = [
   'ocean',
   'continental',
   'icy',
+  'cratered-ice',
   'hycean',
 ];
 
@@ -599,7 +723,43 @@ function worldProblems(name: string, b: Body): string[] {
   if (main === 'none' && b.atmosphereHeight !== 0) {
     errors.push(`${name}: has no air but an atmosphereHeight of ${b.atmosphereHeight} km`);
   }
+  if (!(w.surfaceAge >= 0 && Number.isFinite(w.surfaceAge))) {
+    errors.push(`${name}: surface age must be ≥ 0 and finite, got ${w.surfaceAge}`);
+  }
+  errors.push(...listProblems(name, 'trait', w.traits, WORLD_TRAITS));
+  errors.push(...listProblems(name, 'process', w.ongoing, ONGOING_PROCESSES));
+  for (const group of EXCLUSIVE_TRAITS) {
+    const held = group.filter((t) => w.traits?.includes(t));
+    if (held.length > 1) errors.push(`${name}: traits ${held.join(' and ')} exclude each other`);
+  }
   return errors;
+}
+
+/** Traits of which a world holds at most one (S16c-13, S16c-27). */
+const EXCLUSIVE_TRAITS: readonly (readonly WorldTrait[])[] = [
+  ['layered', 'partly-layered', 'unlayered'],
+  ['magnetic-field', 'dead-field'],
+];
+
+/** What is wrong with a world's list of traits or processes: unknown, repeated or out of order. */
+function listProblems<T extends string>(
+  name: string,
+  what: string,
+  list: readonly T[] | undefined,
+  known: readonly T[],
+): string[] {
+  if (!Array.isArray(list)) return [`${name}: ${what} list missing`];
+  const errors: string[] = [];
+  let last = -1;
+  for (const item of list) {
+    const at = known.indexOf(item);
+    if (at < 0) errors.push(`${name}: unknown ${what} ${item}`);
+    else if (list.indexOf(item) !== list.lastIndexOf(item))
+      errors.push(`${name}: repeated ${what} ${item}`);
+    else if (at < last) errors.push(`${name}: ${what} ${item} out of order`);
+    if (at >= 0) last = Math.max(last, at);
+  }
+  return [...new Set(errors)];
 }
 
 /** What is wrong with a body's deposits (S16-9); [] if nothing. */

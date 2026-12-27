@@ -516,7 +516,7 @@ export function evolutionStage(
     fixedById.set(id, fixed);
     states[id] = values;
     if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: fixed.tidalHeat };
-    worlds[id] = presentDay(values, fixed);
+    worlds[id] = presentDay(values, fixed, star.age);
     if (!at) continue;
     if (at.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);
     const swelling = swellingEntry(star, fixed, at, values);

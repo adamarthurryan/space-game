@@ -417,6 +417,12 @@
   background: var(--color-surface-icy);
 }
 
+.planet[data-look='cratered-ice'],
+.dot[data-look='cratered-ice'] {
+  fill: var(--color-surface-cratered-ice);
+  background: var(--color-surface-cratered-ice);
+}
+
 .planet[data-look='hycean'],
 .dot[data-look='hycean'] {
   fill: var(--color-surface-hycean);

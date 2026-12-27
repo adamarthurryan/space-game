@@ -146,6 +146,9 @@ describe('fromSave (test 6)', () => {
       ocean: 'under-ice',
       volcanic: false,
       life: 'none',
+      surfaceAge: 0,
+      traits: [],
+      ongoing: [],
     };
     planet.atmosphereHeight = 0;
     const file = decodeSaveJson(encodeSaveJson(toSave(w, { seed: 0, params }, null)));

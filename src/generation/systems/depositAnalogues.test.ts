@@ -78,7 +78,7 @@ function steppedRuns(
     if (k >= MAX_TRIES) throw new Error(`${name}: too few runs kept`);
     const seed = `deposit-analogue-${name}-${k}`;
     const out = evolveMade(made, { rules: RULES, seed, start });
-    const world = presentDay(out.values, out.fixed);
+    const world = presentDay(out.values, out.fixed, SUN.age);
     const input = steppedInput(
       'test',
       out.fixed,

@@ -111,6 +111,9 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
     rings: copied(ws.rings),
     swallowed: swallowedOf(ws, converted.name),
     thawed: [...(ws.thawed ?? [])],
+    // Sprint 16c's chains and episodes: none until its steps 3 and 9.
+    chains: [],
+    episodes: [],
   };
 }
 

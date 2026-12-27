@@ -116,6 +116,7 @@ const LOOKS: readonly PlanetLook[] = [
   'continental',
   'ocean',
   'icy',
+  'cratered-ice',
   'hycean',
   'sub-neptune',
   'ice-giant',

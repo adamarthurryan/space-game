@@ -41,6 +41,28 @@ export interface Fixture {
 /** What `buildBodySystem` derives: not inputs. */
 const DERIVED = new Set(['major', 'soiRadius', 'childIds']);
 
+/**
+ * The world facts sprint 16c's step 1 added (the surface age, traits and processes going on today),
+ * left out of the hashes so that generator 10's recorded systems still match: step 1 adds the
+ * fields without changing what the generator makes. Retired with `generator10.json` in step 2.
+ */
+const STEP_1_WORLD_FIELDS = new Set(['surfaceAge', 'traits', 'ongoing']);
+
+/** `value` with each `world` object's step 1 fields left out. */
+function withoutNewWorldFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNewWorldFields);
+  if (typeof value !== 'object' || value === null) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, v] of Object.entries(value)) {
+    if (key === 'world' && typeof v === 'object' && v !== null) {
+      out[key] = Object.fromEntries(
+        Object.entries(v).filter(([field]) => !STEP_1_WORLD_FIELDS.has(field)),
+      );
+    } else out[key] = withoutNewWorldFields(v);
+  }
+  return out;
+}
+
 /** JSON with every object's keys sorted, and undefined ones left out. */
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(sorted(value));
@@ -85,7 +107,7 @@ function bodyInputs(system: BodySystem): unknown {
 
 /** A generated system's hashes. */
 export function fixtureEntry({ system, summary, history }: GeneratedSystem): FixtureEntry {
-  const hash = (value: unknown) => hashText(canonicalJson(value));
+  const hash = (value: unknown) => hashText(canonicalJson(withoutNewWorldFields(value)));
   return {
     star: hash(summary.star),
     bodies: hash(bodyInputs(system)),

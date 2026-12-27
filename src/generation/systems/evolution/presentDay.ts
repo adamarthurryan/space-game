@@ -10,6 +10,9 @@
  *   airless. Giants and envelopes are hydrogen, with no surface pressure.
  * - **Ocean:** at the surface (liquid water deep enough to cover it), under ice (S15-23), or under
  *   hydrogen (Hycean, S15-18).
+ * - **Surface age, traits, processes going on today** (sprint 16c, planning/sprint-16c.md): until
+ *   step 6 makes them, every surface is as old as the body (the star's age less its formation
+ *   time), with no traits and nothing going on.
  */
 
 import type { AtmosphereGas, SurfaceType, WorldFacts } from '../../../model/system/body';
@@ -72,9 +75,14 @@ function solidSurface(s: Readonly<BodyStateValues>, f: BodyFixed): SurfaceType {
 
 const NO_ICE = { polar: false, subsurface: false, global: false } as const;
 
-/** A body's present-day world from its last stage 6 values (S15-31). Pure. */
-export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed): WorldFacts {
+/**
+ * A body's present-day world from its last stage 6 values (S15-31), with `age` the star's age,
+ * years. Pure.
+ */
+export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldFacts {
   const temperature = s.surfaceTemperature;
+  // S16c-18, until step 6: never renewed, so as old as the body.
+  const story = { surfaceAge: Math.max(0, age - f.formedTime), traits: [], ongoing: [] };
   if (isGiant(f) || s.envelope > 0) {
     const hycean = isHycean(s, f);
     return {
@@ -85,6 +93,7 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed): WorldFac
       ocean: hycean ? 'under-hydrogen' : 'none',
       volcanic: false,
       life: 'none',
+      ...story,
     };
   }
   // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
@@ -107,5 +116,6 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed): WorldFac
           : 'none',
     volcanic: s.volcanic,
     life: s.life,
+    ...story,
   };
 }

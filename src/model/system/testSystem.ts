@@ -5,7 +5,13 @@
  */
 
 import { AU_KM } from '../../foundation/math/units';
-import { buildBodySystem, type Body, type BodyInput, type BodySystem } from './body';
+import {
+  buildBodySystem,
+  type Body,
+  type BodyInput,
+  type BodySystem,
+  type WorldFacts,
+} from './body';
 
 export const MU_STAR = 1.327_124_400_18e11;
 export const MU_PLANET = 398_600.4418;
@@ -243,4 +249,76 @@ function inputOf(b: Body): BodyInput {
   delete input.soiRadius;
   delete input.childIds;
   return input as BodyInput;
+}
+
+/** The airless, quiet base of the hand-made moons' worlds below. */
+const AIRLESS_ICE: WorldFacts = {
+  surface: 'icy',
+  temperature: 110,
+  atmosphere: { pressure: 0, main: 'none', oxygen: false },
+  ice: { polar: false, subsurface: false, global: true },
+  ocean: 'none',
+  volcanic: false,
+  life: 'none',
+  surfaceAge: 0,
+  traits: [],
+  ongoing: [],
+};
+
+/**
+ * Hand-made present-day worlds (sprint 16c) with traits, a surface age and processes going on
+ * today, for UI and statistics tests while the generator learns to make them. Each call gives
+ * fresh objects. Put one on a body's `world`; an airless one needs `atmosphereHeight` 0. Test-only.
+ */
+export function testWorlds() {
+  const world = (change: Partial<WorldFacts>): WorldFacts => ({
+    ...AIRLESS_ICE,
+    ...change,
+    atmosphere: { ...AIRLESS_ICE.atmosphere, ...change.atmosphere },
+    ice: { ...AIRLESS_ICE.ice, ...change.ice },
+  });
+  return {
+    /** Old, dark, never separated: a Callisto. */
+    callisto: world({
+      surface: 'cratered-ice',
+      temperature: 134,
+      surfaceAge: 4.4e9,
+      traits: ['unlayered', 'dark-leading'],
+    }),
+    /** Young ice over an ocean, heated in a chain: a Europa. */
+    europa: world({
+      surface: 'icy',
+      temperature: 102,
+      ocean: 'under-ice',
+      surfaceAge: 6e7,
+      traits: ['resonant', 'tidally-heated', 'layered', 'sulfur-stained'],
+    }),
+    /** Volcanic and renewed today: an Io (no ice). */
+    io: world({
+      surface: 'volcanic',
+      temperature: 130,
+      ice: { polar: false, subsurface: false, global: false },
+      volcanic: true,
+      surfaceAge: 0,
+      traits: ['resonant', 'tidally-heated', 'dark-trailing'],
+    }),
+    /** Hazy, under nitrogen, with methane rising now: a Titan (atmosphere height about 600 km). */
+    titan: world({
+      surface: 'icy',
+      temperature: 94,
+      atmosphere: { pressure: 1.5, main: 'nitrogen', oxygen: false },
+      surfaceAge: 4e8,
+      traits: ['partly-layered', 'hazy'],
+      ongoing: ['methane-outgassing'],
+    }),
+    /** Ice boiling off a moon too warm for it: lost most of it already. */
+    vaporising: world({
+      surface: 'cratered',
+      temperature: 230,
+      ice: { polar: false, subsurface: false, global: false },
+      surfaceAge: 2.5e9,
+      traits: ['ice-stripped', 'extreme-seasons'],
+      ongoing: ['ice-vaporising', 'water-escaping'],
+    }),
+  };
 }

@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { RULES } from './evolution/rules';
 import { tidalHeatOf, type BodyStateValues } from './evolution/state';
-import { EARTH, evolveMade, MARS, MOON, rockyWater, type Made } from './evolution/testBodies';
+import { EARTH, evolveMade, MARS, MOON, rockyWater, SUN, type Made } from './evolution/testBodies';
 import { presentDay } from './evolution/presentDay';
 import type { HistoryEntry } from './types';
 import type { WorldFacts } from '../../model/system/body';
@@ -31,7 +31,7 @@ function passShare(name: string, made: Made, test: (r: Run) => boolean): number 
   let passed = 0;
   for (let k = 0; k < RUNS; k++) {
     const out = evolveMade(made, { rules: RULES, seed: `analogue-${name}-${k}` });
-    const world = presentDay(out.values, out.fixed);
+    const world = presentDay(out.values, out.fixed, SUN.age);
     if (test({ ...out, world })) passed++;
   }
   return passed / RUNS;

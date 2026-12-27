@@ -469,6 +469,13 @@ const SURFACE_TINTS = {
     [130, '#cfd9df'],
     [273, '#bfc8cc'],
   ],
+  // Old, cratered ice (S16c-4 in planning/sprint-16c.md): dark grey-brown, dirtier when warmer
+  // (Callisto). On the fresh-ice map until sprint 16c's step 7 gives it an `old-ice` map.
+  'cratered-ice': [
+    [50, '#8a8178'],
+    [130, '#7a7066'],
+    [273, '#6e6358'],
+  ],
   // The flat sphere's colour before a map in colour loads: its map's mean.
   ocean: [[0, '#1d4a85']],
   continental: [[0, '#3b6488']],
@@ -592,6 +599,9 @@ export function worldSurface(body: Body, world: WorldFacts): WorldSurface {
         generic: 'icy',
         tint: moon ? smallBodyTint(bodyDensity(body), body.id) : tint(SURFACE_TINTS.icy),
       };
+    case 'cratered-ice':
+      // Grey-brown for moons too: dark old ice is the point, whatever the density.
+      return { generic: 'icy', tint: tint(SURFACE_TINTS['cratered-ice']) };
     case 'cratered':
       return {
         generic: 'cratered',

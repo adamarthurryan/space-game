@@ -4,7 +4,13 @@
  */
 
 import type { InteriorHeat } from '../../../generation/systems/types';
-import type { AtmosphereGas, SurfaceType, WorldFacts } from '../../../model/system/body';
+import type {
+  AtmosphereGas,
+  OngoingProcess,
+  SurfaceType,
+  WorldFacts,
+  WorldTrait,
+} from '../../../model/system/body';
 import { formatPressure, formatTemperature } from '../format';
 
 export const SURFACE_NAME: Readonly<Record<SurfaceType, string>> = {
@@ -16,6 +22,7 @@ export const SURFACE_NAME: Readonly<Record<SurfaceType, string>> = {
   ocean: 'Ocean',
   continental: 'Oceans and continents',
   icy: 'Ice',
+  'cratered-ice': 'Old, cratered ice',
   hycean: 'Ocean under hydrogen (Hycean)',
 };
 
@@ -29,6 +36,7 @@ export const SURFACE_SHORT: Readonly<Record<SurfaceType, string>> = {
   ocean: 'ocean world',
   continental: 'continental',
   icy: 'icy',
+  'cratered-ice': 'old ice',
   hycean: 'Hycean',
 };
 
@@ -40,6 +48,47 @@ export const GAS_NAME: Readonly<Record<AtmosphereGas, string>> = {
   methane: 'methane',
   water: 'steam',
   'rock-vapour': 'rock vapour',
+};
+
+/**
+ * Each trait in a few plain words, for a comma list (S16c-19 in planning/sprint-16c.md). Every
+ * trait has one from sprint 16c's step 1, though the generator makes them only from its step 3.
+ */
+export const TRAIT_NAME: Readonly<Record<WorldTrait, string>> = {
+  resonant: 'resonant chain',
+  'tidally-heated': 'tidally heated',
+  'heated-once': 'once tidally heated',
+  layered: 'separated into rock and ice',
+  'partly-layered': 'partly separated',
+  unlayered: 'never separated',
+  'dark-leading': 'dark leading side',
+  'dark-trailing': 'dark trailing side',
+  'sulfur-stained': 'stained by sulfur',
+  hazy: 'hazy',
+  'extreme-seasons': 'extreme seasons',
+  thawed: 'thawed',
+  'ice-stripped': 'stripped of ice',
+  'stripped-mantle': 'mantle stripped',
+  'two-faced': 'two-faced',
+  'knocked-over': 'knocked over',
+  'chaotic-tilt': 'wandering tilt',
+  'snowball-past': 'once frozen over',
+  overturned: 'surface overturned',
+  'magnetic-field': 'magnetic field',
+  'dead-field': 'dead magnetic field',
+  'life-reset': 'life set back',
+};
+
+/** Each process going on today in a few plain words (S16c-7), for a comma list. */
+export const ONGOING_NAME: Readonly<Record<OngoingProcess, string>> = {
+  'ice-vaporising': 'ice turning to vapour',
+  'water-escaping': 'water escaping',
+  'envelope-escaping': 'hydrogen escaping',
+  'methane-outgassing': 'methane rising from below',
+  snowball: 'frozen over',
+  overturn: 'surface overturning',
+  'flood-basalt': 'flood lavas erupting',
+  'oxygen-fading': 'oxygen fading',
 };
 
 const OCEAN_NAME: Readonly<Record<WorldFacts['ocean'], string>> = {
@@ -92,6 +141,33 @@ function lifeText(w: WorldFacts, underIce: boolean | null): string {
   return underIce === null ? 'Unknown' : underIce ? 'Under the ice' : LIFE_NAME.none;
 }
 
+/** Ages from a billion years are given in billions, below in millions. */
+const BILLION = 1e9;
+const MILLION = 1e6;
+
+/** `x` to two significant figures, without trailing zeros: 4.4, 60, 1. */
+const twoFigures = (x: number) => String(Number(x.toPrecision(2)));
+
+/**
+ * How long ago the surface was last renewed (S16c-18): "renewed today" for 0, "under a million
+ * years", "about 60 million years", "about 4.4 billion years".
+ */
+export function surfaceAgeText(years: number): string {
+  if (years <= 0) return 'renewed today';
+  if (years < MILLION) return 'under a million years';
+  if (years < BILLION) {
+    const millions = twoFigures(years / MILLION);
+    // 999.6 Myr rounds to 1 000: say a billion.
+    if (Number(millions) < 1000) return `about ${millions} million years`;
+  }
+  return `about ${twoFigures(Math.max(years, BILLION) / BILLION)} billion years`;
+}
+
+/** A comma list of names, capitalised: "Resonant chain, tidally heated". Empty for none. */
+function nameList<T extends string>(items: readonly T[], names: Readonly<Record<T, string>>) {
+  return capitalised(items.map((t) => names[t]).join(', '));
+}
+
 /** The least interior heat given as a number, relative to Earth's. */
 const HEAT_SHOWN = 0.01;
 
@@ -106,14 +182,21 @@ export function heatText({ total, tidal }: InteriorHeat): string {
   return `${total.toFixed(2)} × Earth’s, ${source}`;
 }
 
-/** The inspector's World rows (S15-37): what anyone could see on arrival, and the heat if known. */
+/**
+ * The inspector's World rows (S15-37): what anyone could see on arrival, and the heat if known.
+ * Sprint 16c adds the surface's age (not for a giant, which has none), its traits and what is going
+ * on now, the last two only when there are any.
+ */
 export function worldRows(
   w: WorldFacts,
   heat: InteriorHeat | null = null,
   lifeUnderIce: boolean | null = null,
 ): [string, string][] {
+  const row = (label: string, text: string): [string, string][] =>
+    text === '' ? [] : [[label, text]];
   return [
     ['Surface', SURFACE_NAME[w.surface]],
+    ...row('Surface age', w.surface === 'gaseous' ? '' : capitalised(surfaceAgeText(w.surfaceAge))),
     ['Air', airText(w)],
     ['Temperature', temperatureText(w)],
     ['Ice', iceText(w)],
@@ -121,6 +204,8 @@ export function worldRows(
     ...(heat ? [['Interior heat', heatText(heat)] as [string, string]] : []),
     ['Volcanism', w.volcanic ? 'Active' : 'None'],
     ['Life', lifeText(w, lifeUnderIce)],
+    ...row('Traits', nameList(w.traits, TRAIT_NAME)),
+    ...row('Going on now', nameList(w.ongoing, ONGOING_NAME)),
   ];
 }
 

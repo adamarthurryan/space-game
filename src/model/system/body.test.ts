@@ -22,7 +22,10 @@ import {
   MAJOR_MASS_THRESHOLD_KG,
   rotationAngle,
   soiRadiusOf,
+  ONGOING_PROCESSES,
+  SURFACE_TYPES,
   validateBodySystem,
+  WORLD_TRAITS,
   type Belt,
   type BodyInput,
   type BodySystem,
@@ -223,7 +226,28 @@ function earthlikeWorld(): WorldFacts {
     ocean: 'surface',
     volcanic: true,
     life: 'oxygen-making',
+    surfaceAge: 0,
+    traits: ['magnetic-field'],
+    ongoing: [],
   };
+}
+
+/** A world with every trait it may hold together, and every process (sprint 16c). */
+function busyWorld(): WorldFacts {
+  return {
+    ...earthlikeWorld(),
+    surface: 'cratered-ice',
+    surfaceAge: 3.2e9,
+    traits: WORLD_TRAITS.filter(
+      (t) => t !== 'partly-layered' && t !== 'unlayered' && t !== 'dead-field',
+    ),
+    ongoing: [...ONGOING_PROCESSES],
+  };
+}
+
+/** Terra with `change` made to its world. */
+function terraWorld(change: Partial<WorldFacts>): BodyInput[] {
+  return withChanges((l) => (input(l, 'terra').world = { ...earthlikeWorld(), ...change }));
 }
 
 describe('validation', () => {
@@ -315,6 +339,59 @@ describe('validation', () => {
       /terra: has no air but an atmosphereHeight of 100 km/,
     ],
     [
+      'a negative or infinite surface age (S16c-18)',
+      () => terraWorld({ surfaceAge: -1 }),
+      /terra: surface age must be ≥ 0 and finite, got -1/,
+    ],
+    [
+      'an undefined surface age',
+      () => terraWorld({ surfaceAge: undefined as unknown as number }),
+      /terra: surface age must be ≥ 0/,
+    ],
+    [
+      'an unknown trait or process (S16c-19)',
+      () =>
+        terraWorld({
+          traits: ['glowing' as 'hazy'],
+          ongoing: ['erupting' as 'snowball'],
+        }),
+      /terra: unknown trait glowing[\s\S]*terra: unknown process erupting/,
+    ],
+    [
+      'a repeated trait or process',
+      () => terraWorld({ traits: ['hazy', 'hazy'], ongoing: ['snowball', 'snowball'] }),
+      /terra: repeated trait hazy[\s\S]*terra: repeated process snowball/,
+    ],
+    [
+      'traits out of their list order',
+      () => terraWorld({ traits: ['hazy', 'resonant'] }),
+      /terra: trait resonant out of order/,
+    ],
+    [
+      'missing lists',
+      () =>
+        terraWorld({
+          traits: undefined as unknown as [],
+          ongoing: undefined as unknown as [],
+        }),
+      /terra: trait list missing[\s\S]*terra: process list missing/,
+    ],
+    [
+      'layered with unlayered (S16c-13)',
+      () => terraWorld({ traits: ['layered', 'unlayered'] }),
+      /terra: traits layered and unlayered exclude each other/,
+    ],
+    [
+      'layered with partly layered',
+      () => terraWorld({ traits: ['layered', 'partly-layered'] }),
+      /terra: traits layered and partly-layered exclude each other/,
+    ],
+    [
+      'a magnetic field with a dead one (S16c-27)',
+      () => terraWorld({ traits: ['magnetic-field', 'dead-field'] }),
+      /terra: traits magnetic-field and dead-field exclude each other/,
+    ],
+    [
       'a deposit of an unknown material',
       () =>
         withChanges(
@@ -386,6 +463,31 @@ describe('validation', () => {
     expect(sys.bodies['terra']!.world).toEqual(earthlikeWorld());
     expect(sys.bodies['jove']!.world?.atmosphere.pressure).toBeUndefined();
     expect(JSON.parse(JSON.stringify(sys))).toEqual(sys);
+  });
+
+  it('accepts traits, a surface age and processes, through a JSON round trip (sprint 16c)', () => {
+    const list = withChanges((l) => {
+      input(l, 'terra').world = busyWorld();
+      input(l, 'luna').world = {
+        ...earthlikeWorld(),
+        surface: 'icy',
+        atmosphere: { pressure: 0, main: 'none', oxygen: false },
+        surfaceAge: 4.5e9,
+        traits: ['unlayered', 'dead-field'],
+        ongoing: [],
+      };
+    });
+    const sys = buildBodySystem(J2000, list);
+    expect(sys.bodies['terra']!.world).toEqual(busyWorld());
+    const back = JSON.parse(JSON.stringify(sys)) as typeof sys;
+    expect(back).toEqual(sys);
+    expect(validateBodySystem(back)).toEqual([]);
+  });
+
+  it('lists each trait and process once, and cratered ice among the surfaces', () => {
+    expect(new Set(WORLD_TRAITS).size).toBe(WORLD_TRAITS.length);
+    expect(new Set(ONGOING_PROCESSES).size).toBe(ONGOING_PROCESSES.length);
+    expect(SURFACE_TYPES).toContain('cratered-ice');
   });
 
   it('accepts deposits, and keeps them (S16-9)', () => {
