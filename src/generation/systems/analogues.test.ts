@@ -167,7 +167,7 @@ describe(`the analogues (at least ${PASS_SHARE * 100}% of ${RUNS} runs each)`, (
     expect(share).toBe(1);
   });
 
-  it('Ganymede: under `OCEAN_HEAT` today, so no ocean under its ice and not volcanic (S16c-12)', () => {
+  it('Ganymede: under `OCEAN_HEAT` today, so no ocean under its ice, not volcanic, and old ice (S16c-12, S16c-18)', () => {
     const share = passShare(
       'ganymede',
       GANYMEDE,
@@ -175,19 +175,19 @@ describe(`the analogues (at least ${PASS_SHARE * 100}% of ${RUNS} runs each)`, (
         r.values.heat < OCEAN_HEAT &&
         !r.world.volcanic &&
         r.world.ocean === 'none' &&
-        r.world.surface === 'icy',
+        r.world.surface === 'cratered-ice',
     );
     expect(share).toBe(1);
   });
 
-  it('Callisto: neither volcanic nor an ocean under ice, never melted through, no lava plains', () => {
+  it('Callisto: neither volcanic nor an ocean under ice, never melted through, no lava plains, old ice', () => {
     const share = passShare(
       'callisto',
       CALLISTO,
       (r) =>
         !r.world.volcanic &&
         r.world.ocean === 'none' &&
-        r.world.surface === 'icy' &&
+        r.world.surface === 'cratered-ice' &&
         r.start.melt !== 'full' &&
         !r.events.includes('lava-plains'),
     );

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { StarFacts } from '../types';
 import { stepContexts } from './evolve';
 import { fluxFactor } from '../physical';
-import { presentDay, TIDAL_TRAIT } from './presentDay';
+import { presentDay } from './presentDay';
+import { TIDAL_TRAIT, worldAlone } from './traits';
 import { RULES } from './rules';
 import {
   ALBEDO_BY_SURFACE,
@@ -356,7 +357,7 @@ describe('tides of a resonant chain (S16c-6, S16c-12)', () => {
     // Its ocean froze once the tides had died away, and it was tidally heated once.
     expect(out.values.subsurfaceOcean).toBe(false);
     expect(out.events).toContain('ocean-under-ice-froze');
-    const world = presentDay(out.values, out.fixed, SUN.age);
+    const world = worldAlone(out.values, out.fixed, SUN.age);
     expect(world.traits).toEqual(['heated-once', 'layered']);
   });
 });
@@ -433,11 +434,11 @@ describe('layering (S16c-13)', () => {
     const unlayered: BodyStateValues = { ...ice('mixed') };
     delete unlayered.layering;
     expect(albedoOf(unlayered, f, 0)).toBe(ALBEDO_BY_SURFACE.ice);
-    expect(presentDay(ice('mixed'), f, SUN.age).traits).toEqual(['unlayered']);
-    expect(presentDay(ice('partial'), f, SUN.age).traits).toEqual(['partly-layered']);
+    expect(worldAlone(ice('mixed'), f, SUN.age).traits).toEqual(['unlayered']);
+    expect(worldAlone(ice('partial'), f, SUN.age).traits).toEqual(['partly-layered']);
     // A moon in a chain that holds, heated past `TIDAL_TRAIT`.
     const io = fixedOf(icy(2 * TIDAL_TRAIT, { chain: { freeHeat: 0 } }));
-    expect(presentDay(ice('layered'), io, SUN.age).traits).toEqual([
+    expect(worldAlone(ice('layered'), io, SUN.age).traits).toEqual([
       'resonant',
       'tidally-heated',
       'layered',

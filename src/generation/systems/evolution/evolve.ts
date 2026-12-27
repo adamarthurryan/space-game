@@ -47,8 +47,9 @@ import { ringStep } from './rings';
 import { depositStep } from './deposits/place';
 import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
-import { presentDay, withTrait } from './presentDay';
-import { iceOutgassing, methaneToday } from './ices';
+import { presentDay } from './presentDay';
+import { iceOutgassing } from './ices';
+import { dutyCycleDraws, traitStep, type SteppedFacts } from './traits';
 import { dryOut, evolveSmallBodies } from './smallBodies';
 import {
   luminosityAt,
@@ -323,10 +324,10 @@ export function evolveBody(
     if (k === snapshot) at = { ...values, air: { ...values.air } };
   }
 
-  // Methane resupplied today, by duty cycle (S16c-7, S16c-16): one draw at the star's age from
-  // `<body>/ongoing/methane-outgassing`, after the last step, so it changes nothing that came before;
-  // its air is logged with the rest of the drift. It goes with air from ices (`iceOutgassing`):
-  // without that process nothing comes up from inside.
+  // The duty-cycle draws at the star's age (S16c-7, S16c-20; `DUTY_CYCLES` in `traits.ts`), each
+  // from `<body>/ongoing/<process>`, after the last step, so they change nothing that came before;
+  // what they change (methane in the air, S16c-16) is logged with the rest of the drift. They go
+  // with air from ices (`iceOutgassing`): without that process nothing comes up from inside.
   const end = contexts.at(-1);
   if (
     end &&
@@ -334,10 +335,11 @@ export function evolveBody(
     first < contexts.length &&
     processes.includes(iceOutgassing)
   ) {
-    const air = methaneToday(values, now(), () =>
-      fork(fork((own ??= bodyRng(stage, id)), 'ongoing'), 'methane-outgassing'),
+    let ongoing: Rng | undefined;
+    const changes = dutyCycleDraws(values, now(), (process) =>
+      fork((ongoing ??= fork((own ??= bodyRng(stage, id)), 'ongoing')), process),
     );
-    if (air) values.air = air;
+    if (changes) Object.assign(values, changes);
   }
 
   // What the processes changed without a threshold, logged once at the end (S15-10).
@@ -520,7 +522,8 @@ export function evolveAll(
  * Stage 6 (its stream is `stageRng(seed, 'evolution')`): every planet and moon above the
  * major-body mass, stepped, then the small bodies' one pass (S15-30), then the deposits (S16-7).
  * Returns a new working system with `states` (each stepped body's last values), `worlds` (each
- * one's present day, S15-31), the small bodies' melt and broken cores, the bodies' stage 6 entries
+ * one's present day, S15-31, with its traits and processes going on today from `traitStep`,
+ * S16c-19), the small bodies' melt and broken cores, the bodies' stage 6 entries
  * and `deposits`; leaves its input unchanged. `deposits` is the deposit rules' table, or null to
  * skip the deposit step (so the tests can check it changes nothing else).
  *
@@ -541,7 +544,7 @@ export function evolutionStage(
   const star = ws.star!;
   const states: WorkingSystem['states'] = {};
   const heat: WorkingSystem['heat'] = {};
-  const worlds: WorkingSystem['worlds'] = {};
+  let worlds: WorkingSystem['worlds'] = {};
   let history = ws.history;
   const addEntries = (id: BodyId, entries: readonly HistoryEntry[]) => {
     if (entries.length === 0) return;
@@ -551,6 +554,7 @@ export function evolutionStage(
   const fixedById = new Map<BodyId, BodyFixed>();
   const swallowedAt = new Map<BodyId, number>();
   const thawed: BodyId[] = [];
+  const stepped = new Map<BodyId, SteppedFacts>();
   for (const [id, { values, entries, fixed, at, last, swallowed }] of evolveAll(
     ws,
     rng,
@@ -567,16 +571,20 @@ export function evolutionStage(
     fixedById.set(id, bulk);
     states[id] = values;
     if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: tidalHeatAt(fixed, star.age) };
-    worlds[id] = presentDay(values, bulk, star.age, last);
+    worlds[id] = presentDay(values, bulk, star.age);
+    stepped.set(id, { fixed: bulk, ...(last ? { last } : {}) });
     if (!at) continue;
-    if (at.waterState === 'ice' && values.waterState === 'liquid') {
-      // A thaw (S16c-15): ice at turnoff, seas today; a trait where it shows, not under hydrogen.
-      thawed.push(id);
-      if (values.envelope <= 0) worlds[id] = withTrait(worlds[id], 'thawed');
-    }
+    // A thaw (S16c-15): ice at turnoff, seas today (the trait `thawed` where it shows).
+    if (at.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);
     const swelling = swellingEntry(star, fixed, at, values);
     if (swelling) addEntries(id, [swelling]);
   }
+  // Every world's traits and processes going on today (S16c-19), once all have their world: they
+  // read the neighbours. Before the planets' masses change, so `ws.moons` still holds every moon.
+  ({ worlds } = traitStep(
+    { ...ws, states, worlds, ...(thawed.length > 0 ? { thawed } : {}) },
+    stepped,
+  ));
   if (!star.late) {
     // The main sequence: nothing swallowed, dried or widened.
     const smallBodies = evolveSmallBodies(ws.smallBodies, star, rng).map(({ body, entries }) => {

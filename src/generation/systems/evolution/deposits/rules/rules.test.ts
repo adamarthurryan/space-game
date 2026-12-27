@@ -75,6 +75,7 @@ const VALUES: BodyStateValues = {
   polarIce: false,
   groundIce: false,
   lost: {},
+  renewedAt: 0,
 };
 
 const WORLD: WorldFacts = {

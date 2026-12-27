@@ -204,6 +204,13 @@ export interface BodyStateValues {
    * and `icy` through `bulkOf`, which takes it off. It only grows.
    */
   lost: Partial<Record<Ingredient, number>>;
+  /**
+   * Years after collapse: when the surface was last renewed (S16c-18), by volcanoes, plates, heated
+   * ice, an impact that melted it or weather under air (`resurfacing` in `processes.ts`). The body's
+   * formation time until then; the present day's `surfaceAge` is the star's age less this. It only
+   * rises.
+   */
+  renewedAt: number;
 }
 
 /** One body in stage 6: its changing values and what doesn't change. */
@@ -286,6 +293,14 @@ export interface BodyFixed {
    * Absent on bodies that aren't icy.
    */
   iceMix?: Chemistry['ices'];
+  /**
+   * A locked moon's coatings from outside (S16c-17), known from stage 5: dust from a captured moon
+   * farther out round the same planet, swept up by its leading side (Iapetus and Phoebe), which
+   * darkens it by `DARK_LEADING_ALBEDO`; and the trailing side darkened by a gas giant's
+   * magnetosphere, inside `MAGNETOSPHERE_RADII` (the Galilean moons), which changes only the
+   * description. Absent on other bodies.
+   */
+  coating?: { leading?: true; trailing?: true };
   /**
    * Only on what `bulkOf` returns for a body that lost something (S16c-5): the body as it joined
    * stage 6, for what was settled then (its rock's starting heat, `startOf`).
@@ -423,6 +438,36 @@ export function tidalHeatAt(f: Pick<BodyFixed, 'tidalHeat' | 'chain'>, time: num
   return free + (f.tidalHeat - free) * Math.exp(-(time - brokenAt) / E_DAMP_TIME);
 }
 
+/**
+ * A gas giant's magnetosphere darkens the trailing side of a locked moon inside this many of its
+ * radii (S16c-17): Jupiter's reaches Callisto at 26 radii and beyond (Khurana et al. 2004, in
+ * Jupiter, Bagenal and others, eds.); Saturn's darkens Dione and Rhea's trailing sides.
+ */
+export const MAGNETOSPHERE_RADII = 50;
+
+/**
+ * A locked moon's coatings (S16c-17): `leading` with a captured moon farther out round the same
+ * planet, whose dust it sweeps up (Phoebe's ring on Iapetus: Verbiscer, Skrutskie & Hamilton 2009),
+ * unless another locked moon lies between and takes it first;
+ * `trailing` inside `MAGNETOSPHERE_RADII` of a gas giant. Stage 5's moons decide both; draws nothing.
+ */
+export function coatingOf(
+  ws: Pick<WorkingSystem, 'moons'>,
+  m: WorkingMoon,
+  planet: Pick<WorkingBody, 'kind'>,
+  planetDistance: number,
+): BodyFixed['coating'] {
+  if (!isLockedMoon(m)) return undefined;
+  const around = ws.moons.filter((o) => o.planetId === m.planetId && o.a > m.a);
+  // The dust spirals in and the first locked moon it meets sweeps up most of it (Tamayo et al.
+  // 2011: Iapetus takes Phoebe's, and shields Titan), so a locked moon nearer the source shields it.
+  const source = Math.min(...around.filter((o) => o.origin === 'capture').map((o) => o.a));
+  const leading = around.every((o) => !(o.a < source) || !isLockedMoon(o)) && source < Infinity;
+  const trailing = planet.kind === 'gas-giant' && planetDistance < MAGNETOSPHERE_RADII;
+  if (!leading && !trailing) return undefined;
+  return { ...(leading ? { leading: true } : {}), ...(trailing ? { trailing: true } : {}) };
+}
+
 /** What doesn't change in stage 6 for a moon above the major-body mass. */
 export function moonFixed(
   ws: WorkingSystem,
@@ -438,6 +483,8 @@ export function moonFixed(
   // In a chain its forced e heats it; outside one, its free e, which tides have damped (S16c-12).
   const heatOf = (e: number) => (tides ? tidalHeatOf(planetMass, radiusKm, distanceKm, e) : 0);
   const basics = bodyBasics(m.mass, radiusKm / EARTH_RADIUS_KM, false);
+  const planetDistance = distanceKm / planetRadiusKm;
+  const coating = coatingOf(ws, m, planet, planetDistance);
   return {
     role: 'moon',
     origin: m.origin,
@@ -445,7 +492,7 @@ export function moonFixed(
     ...basics,
     a: planet.a,
     e: planet.e,
-    planetDistance: distanceKm / planetRadiusKm,
+    planetDistance,
     orbitSpeed: Math.sqrt((GM_EARTH * planetMass) / distanceKm),
     formedTime: m.formedTime,
     formedAt: m.formedAt,
@@ -463,6 +510,7 @@ export function moonFixed(
     impacts: ws.impacts[m.id] ?? [],
     earlyHeat: star.earlyHeat,
     ...iceMixOf(ws, basics.icy, m.formedAt, star),
+    ...(coating ? { coating } : {}),
   };
 }
 
@@ -578,6 +626,7 @@ export function startingValues(f: BodyFixed, star: StarFacts, spread = false): B
     impactsApplied: 0,
     polarIce: false,
     groundIce: false,
+    renewedAt: f.formedTime,
     ...(isLayered(f) ? { layering: startingLayering(melt, spread) } : {}),
     lost: {},
   };

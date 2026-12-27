@@ -12,7 +12,9 @@ import {
   bodyLocalState,
   bodyPole,
   MAJOR_MASS_THRESHOLD_KG,
+  ONGOING_PROCESSES,
   validateBodySystem,
+  WORLD_TRAITS,
   type BeltKind,
   type Body,
   type BodySystem,
@@ -489,7 +491,16 @@ describe('a thousand seeds', () => {
       }
     }
     // Every surface the order of tests can give, but Hycean (rare, S15-18), appears somewhere.
-    for (const s of ['gaseous', 'molten', 'ocean', 'continental', 'icy', 'volcanic', 'desert']) {
+    for (const s of [
+      'gaseous',
+      'molten',
+      'ocean',
+      'continental',
+      'icy',
+      'cratered-ice',
+      'volcanic',
+      'desert',
+    ]) {
       expect(seen, s).toContain(s);
     }
     expect(seen).toContain('cratered');
@@ -728,6 +739,32 @@ describe('a thousand seeds', () => {
     // Measured: 41 Titans over the thousand seeds, and 273 hazy bodies, 3 of them moons.
     expect(titans).toBeGreaterThanOrEqual(N / 200);
     expect(hazy).toBeGreaterThan(0);
+  });
+
+  it('every world’s traits and processes are known, in order, and its surface no older than it (S16c-18, S16c-19)', () => {
+    const traits = new Set<string>();
+    for (const { evolving, ws } of runs) {
+      const age = ws.star!.age;
+      for (const b of stateBodies(evolving)) {
+        const w = ws.worlds[b.id];
+        if (!w) continue; // swallowed (S16b-13)
+        const what = `${ws.seed} ${b.id}`;
+        const t = w.traits.map((x) => WORLD_TRAITS.indexOf(x));
+        const o = w.ongoing.map((x) => ONGOING_PROCESSES.indexOf(x));
+        for (const list of [t, o]) {
+          expect(
+            list.every((k, j) => k >= 0 && (j === 0 || k > list[j - 1]!)),
+            what,
+          ).toBe(true);
+        }
+        expect(w.surfaceAge, what).toBeGreaterThanOrEqual(0);
+        expect(w.surfaceAge, what).toBeLessThanOrEqual(age - b.fixed.formedTime);
+        for (const x of w.traits) traits.add(x);
+      }
+    }
+    for (const x of ['dark-leading', 'dark-trailing', 'sulfur-stained', 'extreme-seasons']) {
+      expect(traits, x).toContain(x);
+    }
   });
 
   it('converted moons and small bodies are all there, with names of their own (S14-21 to S14-24)', () => {

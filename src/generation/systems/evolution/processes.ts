@@ -9,9 +9,9 @@
  * escape (S16c-15), carbonates and freezing out (S15-22), then the surface temperature from the air
  * that is left (S15-21), water and the runaway greenhouse by that temperature (S15-21, S15-23), ice
  * and steam lost where the water's own vapour decides (S16c-14, `ices.ts`: after `water`, so at the
- * step's own temperature and state), and last whether any air is left (S15-31). The star's brightening
- * and XUV (S15-15) are in the step's context (`star.ts`), and so are an evolved star's radius,
- * temperature and `orbitScale` (S16b-13): every flux is at `a × orbitScale`. The shoreline's XUV
+ * step's own temperature and state), whether any air is left (S15-31), and last whether the surface
+ * was renewed (S16c-18). The star's brightening and XUV (S15-15) are in the step's context
+ * (`star.ts`), and so are an evolved star's radius, temperature and `orbitScale` (S16b-13): every flux is at `a × orbitScale`. The shoreline's XUV
  * fluence stays at `a`, since nearly all of it came on the main sequence. Every flux, the XUV
  * included, is averaged over the body's orbit round the star, `fluxFactor(e)` (S16c-9), but for a
  * thin envelope's radius, which keeps `conditionsOf`'s plain flux as the other stages do.
@@ -303,8 +303,8 @@ const VAPOUR_SPAN = 60;
 /**
  * Bond albedos by surface: bare rock, rock under air, open water, ice, and thick cloudy air. An icy
  * body's ice goes by its layering (S16c-13): rock and ice mixed to the surface (Callisto 0.22), or
- * separated (Ganymede 0.43); fresh ice (Europa 0.67) waits for the surface age (step 6 of sprint 16c).
- * `ice` is the frozen sea of a body that isn't icy.
+ * separated (Ganymede 0.43), and separated ice renewed within `OLD_ICE_AGE` is fresh (Europa 0.67,
+ * S16c-18). `ice` is the frozen sea of a body that isn't icy.
  */
 export const ALBEDO_BY_SURFACE = {
   bareRock: 0.12,
@@ -319,13 +319,34 @@ export const ALBEDO_BY_SURFACE = {
 } as const;
 
 /**
- * The albedo of a body's ice (S16c-13): an icy body's by its layering, mixed dark and partly or fully
- * layered brighter; a frozen sea's `ice`. Step 6 of sprint 16c adds fresh ice (`freshIce`) for a
- * surface renewed lately.
+ * A frozen surface renewed less than this many years ago is young, smooth ice (`icy`); older, it is
+ * `cratered-ice` (S16c-4, S16c-18). Europa's surface is 40 to 90 Myr old and Ganymede's grooved
+ * terrain about 2 Gyr, Callisto's 4 Gyr (Zahnle et al. 2003, Icarus 163, 263).
  */
-export function iceAlbedo(s: Readonly<BodyStateValues>): number {
+export const OLD_ICE_AGE = 1e9;
+
+/**
+ * Dust swept up on a locked moon's leading side (S16c-17, `BodyFixed.coating`) takes this off its
+ * Bond albedo: Iapetus's dark side (0.03 to 0.05) covers about half its surface, against 0.5 to 0.6
+ * on the other (Spencer & Denk 2010, Science 327, 432), about 0.25 over the whole; a source smaller
+ * than Phoebe's ring darkens less. To tune.
+ */
+export const DARK_LEADING_ALBEDO = 0.1;
+/** No surface is darker than this, whatever coats it. */
+const DARKEST = 0.04;
+
+/**
+ * The albedo of a body's ice (S16c-13, S16c-18): an icy body's by its layering, mixed dark and
+ * partly or fully layered brighter, and fresh (`freshIce`) when separated and renewed less than
+ * `OLD_ICE_AGE` before `time`; a frozen sea's `ice`. A mixed body's renewed ice is as dirty as
+ * before: what comes up is the same mix of rock and ice. Without `time` the ice is old.
+ */
+export function iceAlbedo(s: Readonly<BodyStateValues>, time?: number): number {
   if (s.layering === undefined) return ALBEDO_BY_SURFACE.ice;
-  return s.layering === 'mixed' ? ALBEDO_BY_SURFACE.mixedIce : ALBEDO_BY_SURFACE.layeredIce;
+  if (s.layering === 'mixed') return ALBEDO_BY_SURFACE.mixedIce;
+  return time !== undefined && time - s.renewedAt < OLD_ICE_AGE
+    ? ALBEDO_BY_SURFACE.freshIce
+    : ALBEDO_BY_SURFACE.layeredIce;
 }
 /**
  * Methane over this, bar, makes an orange haze that hides the ground (Titan's albedo), and the trait
@@ -362,15 +383,26 @@ export const depthOf = (water: number, f: BodyFixed) => (water * KM_PER_OCEAN) /
  */
 export const COVER_FULL_DEPTH = 3.8;
 
-/** The Bond albedo of a surface (S15-21). */
-export function albedoOf(s: Readonly<BodyStateValues>, f: BodyFixed, pressure: number): number {
+/**
+ * The Bond albedo of a surface (S15-21) at `time` (years after collapse; for fresh ice, S16c-18,
+ * none without it), with a leading side's dust (S16c-17) where the ground shows through the haze.
+ */
+export function albedoOf(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  pressure: number,
+  time?: number,
+): number {
   const land = pressure < THIN_AIR ? ALBEDO_BY_SURFACE.bareRock : ALBEDO_BY_SURFACE.rockUnderAir;
   let base: number = land;
   if ((s.air.methane ?? 0) >= HAZE_METHANE) base = ALBEDO_BY_SURFACE.haze;
-  else if (s.waterState === 'ice' || s.waterState === 'liquid') {
-    const water = s.waterState === 'ice' ? iceAlbedo(s) : ALBEDO_BY_SURFACE.ocean;
-    const share = Math.min(1, depthOf(s.water, f) / COVER_FULL_DEPTH);
-    base = land + (water - land) * share;
+  else {
+    if (s.waterState === 'ice' || s.waterState === 'liquid') {
+      const water = s.waterState === 'ice' ? iceAlbedo(s, time) : ALBEDO_BY_SURFACE.ocean;
+      const share = Math.min(1, depthOf(s.water, f) / COVER_FULL_DEPTH);
+      base = land + (water - land) * share;
+    }
+    if (f.coating?.leading) base = Math.max(DARKEST, base - DARK_LEADING_ALBEDO);
   }
   if (pressure <= 1) return base;
   const w = Math.min(1, Math.log(pressure) / Math.log(CLOUDS_FULL));
@@ -398,9 +430,10 @@ export function surfaceTemperatureOf(
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
   flux: number,
+  time?: number,
 ): number {
   const pressure = pressureOf(s.air);
-  const albedo = albedoOf(s, f, pressure);
+  const albedo = albedoOf(s, f, pressure, time);
   const tEq = 278.6 * ((1 - albedo) * flux) ** 0.25;
   const liquid = s.waterState === 'liquid';
   const dry = dryTau(s.air, liquid);
@@ -431,7 +464,7 @@ const temperature: Process = (s, f, c) => {
   const gaseous = isGiant(f) || s.envelope > 0;
   const t = gaseous
     ? GIANT_1BAR * equilibriumTemperatureAt(flux)
-    : surfaceTemperatureOf(s, f, flux);
+    : surfaceTemperatureOf(s, f, flux, c.time);
   if (t === s.surfaceTemperature) return undefined;
   const molten = t >= MOLTEN_SURFACE;
   if (!gaseous && molten !== s.surfaceTemperature >= MOLTEN_SURFACE) {
@@ -822,7 +855,7 @@ const keepingAir: Process = (s, f, c) => {
       if (ice && p > vapourPressure(ice, s.surfaceTemperature)) {
         // The last step's temperature may predate this air (a magma ocean's, at the start): hold
         // the gas to its vapour pressure at the temperature the present air gives, if warmer.
-        warmed ??= Math.max(s.surfaceTemperature, surfaceTemperatureOf(s, f, fluxOf(f, c)));
+        warmed ??= Math.max(s.surfaceTemperature, surfaceTemperatureOf(s, f, fluxOf(f, c), c.time));
         p = Math.min(p, vapourPressure(ice, warmed));
       }
       if (gas === 'carbon-dioxide' && locking) {
@@ -853,6 +886,73 @@ const airCover: Process = (s, f) => {
   return { crossed: [{ id: airless ? 'air-lost' : 'air-gathered', changes }] };
 };
 
+// ---- Resurfacing (S16c-18) ---------------------------------------------------------------------------
+
+/**
+ * An icy body's ice moves and erases its craters while its heat is at least this, relative to Earth's
+ * interior heat today (S16c-18): a Europa (tides ≈ 0.19, S16c-12) stays young, while a Callisto's or
+ * Ganymede's rock falls under it within its first one to two Gyr. The same level as `LAYERING_HEAT`
+ * and the trait `tidally-heated`. To tune.
+ */
+export const ICE_RENEW_HEAT = 0.1;
+/**
+ * Liquid water under at least this much air, bar, has weather that erases craters within a step
+ * (S16c-18): Earth's and early Mars's, not a near-vacuum's.
+ */
+export const WEATHERING_AIR = 0.1;
+
+/**
+ * Whether a body's surface is being renewed at the end of a step (S16c-18): molten, volcanic at the
+ * surface (`surfaceVolcanic`), with plates, icy with heat of at least `ICE_RENEW_HEAT`, or with
+ * liquid water under at least `WEATHERING_AIR`. A large impact that melts the body renews it too,
+ * at its own date (`rules/impacts.ts`).
+ */
+export function renewedNow(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
+  if (!hasSurface(s, f)) return false;
+  return (
+    s.surfaceTemperature >= MOLTEN_SURFACE ||
+    surfaceVolcanic(s, f) ||
+    s.tectonics === 'plate' ||
+    (f.icy && s.heat >= ICE_RENEW_HEAT) ||
+    (s.waterState === 'liquid' && s.water > 0 && pressureOf(s.air) >= WEATHERING_AIR)
+  );
+}
+
+/** When, between `from` and `to`, `interiorHeat` (which only falls) passes under `level`. */
+function heatFallsUnder(f: BodyFixed, level: number, from: number, to: number): number {
+  let lo = from;
+  let hi = to;
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2;
+    if (interiorHeat(f, mid) >= level) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * Resurfacing (S16c-18): `renewedAt` set to the step's time while the surface is renewed
+ * (`renewedNow`), silently, so it drifts into the present day. A renewal by heat that ended inside
+ * the step, the ice's (`ICE_RENEW_HEAT`) or the volcanoes' (`VOLCANIC_HEAT`), is dated where the heat
+ * passed under its level (S16c-2): the last steps are a fifth of the age long, too coarse for
+ * `OLD_ICE_AGE`. Run last, on the step's final state.
+ */
+export const resurfacing: Process = (s, f, c) => {
+  if (renewedNow(s, f)) return s.renewedAt === c.time ? undefined : { set: { renewedAt: c.time } };
+  const start = c.time - c.dt;
+  // Renewed at the step's start (the last step's end, or the body's forming), to rounding.
+  if (Math.abs(s.renewedAt - start) > 1e-9 * c.time || !hasSurface(s, f)) return undefined;
+  let renewedAt = s.renewedAt;
+  const passed = (level: number) => {
+    if (interiorHeat(f, start) >= level && s.heat < level) {
+      renewedAt = Math.max(renewedAt, heatFallsUnder(f, level, start, c.time));
+    }
+  };
+  if (f.icy) passed(ICE_RENEW_HEAT);
+  if (s.volcanicEnd === c.time && outgassingShare(s, f) >= SURFACE_VOLCANISM) passed(VOLCANIC_HEAT);
+  return renewedAt === s.renewedAt ? undefined : { set: { renewedAt } };
+};
+
 /** Every process, in the order they run at each step. */
 export const PROCESSES: readonly Process[] = [
   heat,
@@ -865,4 +965,5 @@ export const PROCESSES: readonly Process[] = [
   water,
   iceLoss,
   airCover,
+  resurfacing,
 ];

@@ -31,7 +31,8 @@ import {
   vapourPressureIce,
   WATER_MOLECULE,
 } from './ices';
-import { ongoingOf, presentDay } from './presentDay';
+import { presentDay } from './presentDay';
+import { ongoingOf, worldAlone } from './traits';
 import {
   CRITICAL_TEMPERATURE,
   HAZE_METHANE,
@@ -237,7 +238,7 @@ describe('ice in a vacuum (S16c-14)', () => {
     expect(r.values.waterState).toBe('ice');
     expect(lostOf(r.values)).toBe(0);
     expect(r.values.water).toBe(r.start.water);
-    expect(presentDay(r.values, bulkOf(r.fixed, r.values), SUN.age).surface).toBe('icy');
+    expect(presentDay(r.values, bulkOf(r.fixed, r.values), SUN.age).surface).toBe('cratered-ice');
   });
 
   it('a Ceres of mixed rock and ice at 2.8 AU keeps nearly all of it under its lag', () => {
@@ -256,7 +257,7 @@ describe('ice in a vacuum (S16c-14)', () => {
     expect(f.mass).toBeCloseTo(r.fixed.ingredients.iron + r.fixed.ingredients.rock, 12);
     expect(f.radius).toBeLessThan(r.fixed.radius);
     expect(f.icy).toBe(false);
-    const world = presentDay(r.values, f, r.contexts.at(-1)!.time);
+    const world = worldAlone(r.values, f, r.contexts.at(-1)!.time);
     expect(world.surface).toBe('cratered');
     expect(world.traits).toContain('ice-stripped');
     // The log replays to the last state, `lost` with it (S15-10).
@@ -484,7 +485,7 @@ describe('methane today, by duty cycle (S16c-7, S16c-16)', () => {
     let seen = 0;
     for (let k = 0; k < 20; k++) {
       const r = evolveMade(TITAN, { rules: RULES, seed: `methane-${k}` });
-      const world = presentDay(r.values, r.fixed, SUN.age, r.last);
+      const world = worldAlone(r.values, r.fixed, SUN.age, r.last);
       const on = (r.values.air.methane ?? 0) > 0;
       expect(world.traits.includes('hazy')).toBe(on);
       expect(world.ongoing.includes('methane-outgassing')).toBe(on);

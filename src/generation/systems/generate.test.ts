@@ -221,7 +221,7 @@ describe('generateSystem (S13-1)', () => {
             "Ibille VI (gen-p6) sub-neptune 2.21 AU e 0.032 6.21 M⊕, 2 R⊕ 169 K, free day 10.2 h atm 1000 km gaseous",
             "Ibille VII (gen-p7) gas-giant 4.75 AU e 0.077 214 M⊕, 11.4 R⊕ 115 K, free day 17.8 h atm 1000 km gaseous",
             "Ibille VIII (gen-p8) gas-giant 13.7 AU e 0.065 282 M⊕, 11.3 R⊕ 68 K, free day 21.8 h atm 1000 km gaseous",
-            "Ibille IX (gen-p9) icy 32.4 AU e 0.017 4.75 M⊕, 2.02 R⊕ 44 K, free day 38 h atm 6.09 km icy",
+            "Ibille IX (gen-p9) icy 32.4 AU e 0.017 4.75 M⊕, 2.02 R⊕ 44 K, free day 38 h atm 3.79 km icy",
           ],
           "seed": "sprint-13",
         },

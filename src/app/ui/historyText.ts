@@ -265,6 +265,7 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   polarIce: (v) => `polar ice ${yesNo(v)}`,
   groundIce: (v) => `ground ice ${yesNo(v)}`,
   layering: (v) => (v === 'mixed' ? 'rock and ice mixed' : `${String(v)} layering`),
+  renewedAt: (v) => `surface renewed ${timeText(v as number)}`,
   lost: (v) => {
     const lost = Object.values(v as Record<string, number>).reduce((a, b) => a + b, 0);
     return `lost to space ${earthMasses(lost)} in all`;
