@@ -13,6 +13,7 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `system/` | [system.md](system.md) | The solar system model: the body tree, orbits on rails, frames, SOIs |
 | `sim/` | [sim.md](sim.md) | The world: ships, stacks, maneuver nodes and their finite burns, patched-conic trajectories with thrust segments, clock, events, alarms, proximity and docking |
 | `scenarios/` | [scenarios.md](scenarios.md) | The real solar system from JPL data with 500 SBDB asteroids, the sandbox and stress scenarios, spawn presets |
+| `systems/` | [generator.md](generator.md) | The procedural system generator: the six stages, each body's history, worlds, traits, deposits, the statistics tools, and what is planned |
 | `planning/` | [planning.md](planning.md) | The maneuver planning tools: pure functions from the world to nodes, corrected for finite burns |
 | `game/` | [game.md](game.md) | Player actions and their rules, and the save format |
 | `store/` | [store.md](store.md) | The zustand stores: the world and its version, view state, saves and settings; the job worker |
@@ -20,7 +21,7 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `ui/` | [ui.md](ui.md) | The React panels: shell, sidebar, inspectors, toolbar, timeline, the game menu, the keymap |
 | `content/` | [content.md](content.md) | Game data as typed TypeScript, importable from any layer |
 
-They are grouped into `foundation/`, `model/`, `generation/`, `gameplay/` and `app/`: see "Layered structure" in [architecture.md](../architecture.md). `knowledge/`, `economy/`, `systems/` (the system generator) and `routes/` are in the lint's layer list but have no code yet.
+They are grouped into `foundation/`, `model/`, `generation/`, `gameplay/` and `app/`: see "Layered structure" in [architecture.md](../architecture.md). `knowledge/`, `economy/` and `routes/` are in the lint's layer list but have no code yet.
 
 ## Rules that hold across layers
 
