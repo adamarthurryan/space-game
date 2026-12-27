@@ -1,6 +1,6 @@
 # Body-level diversity: a study for sprint 16c
 
-**Status:** draft for discussion with the user. Written at the start of sprint 16c (decision 650), before its plan. The sprint's scope was agreed first (below); this note covers, for each process in scope, what it is, where it comes from, how this generator could model it, and what it would mean for play. Then we choose what to build, and the plan follows (`planning/sprint-16c.md`).
+**Status:** discussed with the user; the plan is [sprint-16c.md](../sprint-16c.md). Written at the start of sprint 16c (decision 650), before its plan. The sprint's scope was agreed first (below); this note covers, for each process in scope, what it is, where it comes from, how this generator could model it, and what it would mean for play. Then we choose what to build, and the plan follows (`planning/sprint-16c.md`).
 
 ## Why: how alike the bodies are today
 
@@ -247,10 +247,10 @@ The inspector shows life under ice for now (S16b-67) where sprint 20 meant a sur
 
 1. **Resonant chains:** about half of gas giants, fewer ice giants; chains sometimes break (a Ganymede, heated once). _Agreed._
 2. **Hidden facts:** none in 16c. Everything the generator knows is shown; hiding facts until surveyed waits for a later sprint (17 or 20). So `layered` and the rest are plain traits. _Agreed._
-3. **Fresh and old ice:** a new surface type or a trait only. _Open: the trade-offs are being discussed._
-4. **Mass and radius changing** when a body loses its ice: during the history, the user's preference. _Open: the implications are being discussed._
+3. **Fresh and old ice:** a new surface type or a trait only. _Answered: a new surface type, `cratered-ice`, as the surface type picks the map's look; traits for the rest._
+4. **Mass and radius changing** when a body loses its ice: during the history, the user's preference. _Answered: during the history, for icy bodies losing ice (and in the second half, stripped mantles), through `bulkOf`._
 5. **The look's target:** icy, airless, oceanless and quiet moons from 68% to under about 40%. _Agreed._
 6. **Magnetic fields:** state and trait only, without changing air loss. _Agreed._
 7. **E2, life shaping the climate:** left until after the look. _Agreed._
-8. **Processes caught in the act** (the user's idea): a body found today in the middle of a short process (a snowball, an overturn, a thaw, an ocean boiling away), with the chance of it being its duration over the time it could have started in. _Open._
-9. **The range of ages** (1 to 10 Gyr today, capped at 90% of the star's life): whether to allow younger systems. _Open._
+8. **Processes caught in the act** (the user's idea): a body found today in the middle of a short process (a snowball, an overturn, a thaw, an ocean boiling away), with the chance of it being its duration over the time it could have started in. _Answered: dated episodes, duty-cycle draws and rate-based processes (S16c-7 in the plan)._
+9. **The range of ages** (1 to 10 Gyr today, capped at 90% of the star's life): whether to allow younger systems. _Answered: a minimum of 0.3 Gyr, decided at the look._

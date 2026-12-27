@@ -1,0 +1,443 @@
+# Sprint 16c — Body-level diversity: detailed plan
+
+This expands [sprint 16c](milestone-2-sprints.md#sprint-16c--body-level-diversity) of milestone 2. It follows the study note [body-diversity.md](notes/body-diversity.md), whose questions were answered by the user before this plan, "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies).
+
+**Status:** planned; nothing built.
+
+**Goal:** each planet and moon has a character of its own, not only the system as a whole. At sprint 16's checkpoint 68% of large moons came out identical (icy, airless, no ocean, quiet). This sprint adds a second level to the generator that refines each body. There are two halves, with a look at systems between them:
+
+- **First half:** moon systems (resonant chains and the tidal heat they force, how far a body separated into layers, air made from ices, coatings, surface age); ice physics (ice lost from airless bodies at the right pace, with the mass and radius it takes; steam; thaws near a red giant); three climate fixes (eccentric orbits, volcanoes under deep water, steam over hot seas). Also the description: a new surface type for old ice, a list of **traits**, the **surface age**, processes **going on today**, and a character line.
+- **The look**, together with the user: are bodies now distinct? It also decides life shaping the climate (E2), the youngest age, and the second half's details.
+- **Second half:** branching events (giant impacts with lasting results, snowball episodes, magnetic fields, chaotic tilts, overturns of the whole surface, flood basalts) and life (extinction resets, phosphate from living seas, the odds of life checked again).
+
+**Out of scope:**
+- hiding anything from the player: everything the generator knows is shown (the user's answer; sprint 17 or 20 hides facts until surveyed);
+- an Oort cloud and belts stirred from outside (kept in gameplay-ideas);
+- the two map faults from 16b, focusing a star from close to a small planet and planets' shadows on their rings (a separate small task);
+- anything changing during play: a process "going on today" is a fixed fact of the present day, since a run lasts years and these processes take millions of years (decision 524 stands);
+- finer time steps (the study note gives the reason);
+- moons spiralling in toward their planet (Phobos), left as an idea;
+- what the new facts mean for surveys (sprint 20), landing (milestone 3) or radiation (milestone 3: magnetic fields are recorded here for it).
+
+## Settled before the sprint
+
+From the discussion of the study note:
+
+| Question | Answer |
+| --- | --- |
+| Scope and order | Two halves with a look between them, as above (S16c-1) |
+| Time step | Unchanged: 30 steps in log time, plus 8 for an evolved star. Divergence comes from state and chance events. A process that needs to know what happened inside a long step interpolates within it (S16c-2) |
+| Hidden facts | None in 16c. Every trait and every process going on today is shown (S16c-3) |
+| Old and young ice | A **new surface type, `cratered-ice`**, beside `icy` (now fresh ice), because the surface type picks a world's texture, tint and colour in the browser. The rest of the character goes in **traits** (S16c-4) |
+| Mass and radius | **They change during the history**, but in the first half only for icy bodies losing ice. Mass, radius, gravity, escape speed and make-up are worked out again each step, so a shrinking moon holds its steam less well. The lost mass is written back to the working body at the end, as sub-Neptunes' envelopes already are (S16c-5). The second half extends this to impacts that strip a mantle (S16c-29) |
+| Resonant chains | About half of gas giants and fewer ice giants have one. Moons sit at **exact period ratios**, so the chain shows on the map. A chain can break, leaving a moon heated once and cold now (S16c-6) |
+| Magnetic fields | Recorded and shown as a trait. They don't change air loss (S16c-27) |
+| Life shaping air and climate (E2) | Decided at the look |
+| Processes caught in the act | Short processes that started at a random time inside a step have a real date and duration. One still going at the star's age is **ongoing**, so the chance is its duration over the step's length, as the user proposed. Frequent minor ones are drawn once at the present day with that chance. Rate-based processes are ongoing when they would finish soon (S16c-7) |
+| Ages | Today 1 to 10 Gyr, capped at 90% of the star's life. Lowering the minimum to **0.3 Gyr** is decided at the look and, if agreed, made in the second half (S16c-33) |
+| Target for the look | Moons that are icy, airless, oceanless and quiet fall from 68% to **under about 40%** (S16c-8) |
+
+Once agreed, these go in `docs/decisions.md` (step 12):
+- **657:** a second level of the generator: the present-day world gains traits, the surface age, processes going on today and `cratered-ice`, at `SAVE_VERSION` 7;
+- **658:** resonant chains of moons at exact period ratios, and tidal heat from each moon's forced eccentricity;
+- **659:** a body's mass and radius may change in stage 6 (ice lost; in the second half, a stripped mantle). This amends S15-16 (only an envelope changes mass) and the "fixed during stage 6" of `BodyFixed`;
+- **660:** processes going on today: dated episodes, draws by duty cycle, and rate-based processes;
+- **661:** nothing hidden until a later sprint. This amends S15-27 for the facts added here;
+- **662** (second half): extinction resets of complex life;
+- **663** (second half, if agreed): systems from 0.3 Gyr old.
+
+## The layers it touches
+
+| Area | Work | Needs |
+| --- | --- | --- |
+| **Interface** (step 1) | `SurfaceType` `cratered-ice`; `WorldFacts.traits`, `surfaceAge`, `ongoing`; `WorldTrait`, `OngoingProcess` in `model/system/`. `SAVE_VERSION` 7. The generator's new public facts. Stats rows' new fields | |
+| **G. Generator**, `generation/systems/` (stage 5's moons; stage 6's state, processes, rules, present day; the conversion; deposits) | Everything in parts 1 and 2 below | Interface |
+| **S. Statistics**, `stats.ts`, `scripts/systems/` | Counts of surfaces, traits and ongoing processes; the plain-moon share; chains, Titans and the rest per hundred giants | Interface |
+| **U. UI**, `app/ui/panels/`, `app/ui/systems/`, `app/store/systemBrowser.ts` | Names of traits and processes, the surface age, the character line, inspector rows, browser detail and filters | Interface |
+| **R. Render**, `app/render/bodyStyle.ts`, `public/textures/generic/`, `scripts/textures/generic.py` | The `cratered-ice` look | Interface |
+
+S, U and R need only the interface, and can be built from hand-made `WorldFacts` in `model/system/testSystem.ts` while G is built.
+
+## Interface
+
+```ts
+// model/system/body.ts
+
+export type SurfaceType =
+  | 'gaseous' | 'molten' | 'volcanic' | 'cratered' | 'desert' | 'ocean' | 'continental'
+  /** Frozen, young: renewed in the last `OLD_ICE_AGE` (heated ice, geysers, fresh frost). */
+  | 'icy'
+  /** Frozen and old: dark, cratered ice (Callisto). New in 16c (S16c-4). */
+  | 'cratered-ice'
+  | 'hycean';
+
+export interface WorldFacts {
+  // … as today: surface, temperature, atmosphere, ice, ocean, volcanic, life
+  /** Years since the surface was last renewed (S16c-18): 0 for one renewed today, the body's age for an untouched one. */
+  surfaceAge: number;
+  /** Facts from the history that the surface type doesn't give, in `WORLD_TRAITS` order (S16c-19). */
+  traits: WorldTrait[];
+  /** Short processes going on today (S16c-7), in `ONGOING_PROCESSES` order. */
+  ongoing: OngoingProcess[];
+}
+
+export type WorldTrait =
+  // First half
+  /** In a resonant chain of moons today (S16c-6). */
+  | 'resonant'
+  /** Tidal heat today at least `TIDAL_TRAIT` of Earth's heat flow. */
+  | 'tidally-heated'
+  /** Was tidally heated, until its chain broke. */
+  | 'heated-once'
+  /** Icy bodies only: how far rock and ice separated (S16c-13). */
+  | 'layered' | 'partly-layered' | 'unlayered'
+  /** Coatings (S16c-17): dust on the leading side; the planet's magnetosphere on the trailing side; sulfur from a volcanic neighbour. */
+  | 'dark-leading' | 'dark-trailing' | 'sulfur-stained'
+  /** Methane haze (S16c-16). */
+  | 'hazy'
+  /** An eccentric orbit or a large tilt without thick air (S16c-21). */
+  | 'extreme-seasons'
+  /** Ice that melted under a swollen star (S16c-15). */
+  | 'thawed'
+  /** Lost at least half its ice: rock showing (S16c-14). */
+  | 'ice-stripped'
+  // Second half
+  | 'stripped-mantle' | 'two-faced' | 'knocked-over' | 'chaotic-tilt'
+  | 'snowball-past' | 'overturned' | 'magnetic-field' | 'dead-field' | 'life-reset';
+
+export type OngoingProcess =
+  // First half
+  /** Ice turning to vapour in a vacuum (S16c-14), rate-based. */
+  | 'ice-vaporising'
+  /** An ocean boiling away, or steam escaping (S16c-15), rate-based. */
+  | 'water-escaping'
+  /** A sub-Neptune losing its hydrogen, rate-based. */
+  | 'envelope-escaping'
+  /** Methane being resupplied from the interior (S16c-16), by duty cycle. */
+  | 'methane-outgassing'
+  // Second half
+  /** Dated episodes (S16c-25, S16c-26). */
+  | 'snowball' | 'overturn'
+  /** By duty cycle (S16c-24). */
+  | 'flood-basalt'
+  /** After an extinction reset, oxygen that nothing makes any more (S16c-30). */
+  | 'oxygen-fading';
+
+export const WORLD_TRAITS: readonly WorldTrait[];
+export const ONGOING_PROCESSES: readonly OngoingProcess[];
+```
+
+Validation rejects unknown traits and processes, repeated ones, a negative surface age, `layered` together with `unlayered`, and `magnetic-field` together with `dead-field`. Every type has its whole list from step 1; values the generator doesn't yet make simply don't appear.
+
+```ts
+// generation/systems/types.ts
+
+export const GENERATOR_VERSION = 11; // raised in step 2, then by hand on each change, as before
+
+export interface MoonFacts {
+  // … as today
+  /** A resonant chain: the chain's index among the planet's moons, its place in it, and its period ratio to the moon inside it (S16c-6). */
+  chain?: { place: number; ratio: [number, number]; brokenAt?: number };
+  /** The forced eccentricity, kept up by the chain. */
+  forcedE?: number;
+}
+// PlanetFacts and MoonFacts carry `world`, and so the new fields, as today.
+// SystemSummary gains `chains` (per giant: moon ids in order) and `episodes` (each dated episode: body, kind, start, end).
+
+// generation/systems/stats.ts — SystemRow gains:
+plainMoons: number;   // stepped moons that are icy or cratered-ice, airless, with no ocean and no volcanoes (S16c-8)
+steppedMoons: number;
+chains: number;       // giants with a resonant chain
+titans: number;       // moons with at least 0.1 bar of nitrogen
+traits: Partial<Record<WorldTrait, number>>;            // bodies with each trait
+ongoing: Partial<Record<OngoingProcess, number>>;       // bodies with each process
+surfaces: Partial<Record<SurfaceType, number>>;          // planets and stepped moons by surface
+```
+
+`gameplay/game/save.ts`: `SAVE_VERSION` 7 ("7: worlds' traits, surface age and processes going on today, and `cratered-ice`"), and `save.schema.json` with it. Saves of version 6 are refused, as before on every bump.
+
+## Part 1: moons, ices and the description (generator)
+
+### Climate fixes (D)
+
+- **S16c-9, eccentric orbits (D1).** Every flux stage 6 computes is multiplied by 1/√(1 − e²) of the body's orbit round the star (a moon takes its planet's). So are the conversion's `equilibriumTemperature` and small bodies' deposit temperatures, so that one temperature holds everywhere. `fluxFactor(e)` lives in `physical.ts`.
+- **S16c-10, volcanoes under deep water (D2).** Volcanic outgassing of CO₂ and N₂ is scaled by `1 − P_floor / ROCK_FLOOR_PRESSURE` (clamped at 0), where `P_floor` is the water's weight on the rock (as life under ice already uses: Noack et al. 2016). Such a body can be volcanic inside, but `WorldFacts.volcanic` is true only when the outgassing is above `SURFACE_VOLCANISM` (half the unscaled rate). Golla VIII stops counting as volcanic.
+- **S16c-11, steam over hot seas (D3).** `presentDay` adds water's saturation pressure at the surface temperature (Murphy and Koop 2005, over liquid) to the air of a body with a surface ocean. Water may then be the main gas. Stage 6's air is unchanged, because its greenhouse already counts the vapour (`vapourTau`).
+
+### Resonant chains and forced heat (A1)
+
+- **S16c-6, the chain** (stage 5, `moons.ts` and the new `resonance.ts`). After a giant's disk moons are placed, one draw on the giant's own stream `purposeRng(stage, planet, 'resonance')` decides whether they form a chain: `CHAIN_CHANCE` 0.5 for gas giants, 0.2 for ice giants, and only with at least two disk moons. A chain has its inner two to four moons (drawn). Each pair's ratio is 2 : 1, or 3 : 2 at `THREE_TWO_SHARE` (0.3) when the spacing rule allows it. The inner moon stays where it was, and each outer one moves to the semi-major axis that makes its mean motion exactly the ratio of its inner neighbour's, using each moon's own μ_p + μ_m as the conversion does. Moons beyond the chain keep their gaps outward from the last member, and any that no longer fit inside the limit are dropped (logged as today). Moons' other draws are unchanged, so a giant without a chain has exactly its generator 10 moons.
+- **Phases.** The conversion places chain members so that each pair's resonant angle is 0 (conjunctions at the inner moon's periapsis), and for a chain of three or more the Laplace angle λ₁ − 3λ₂ + 2λ₃ is 180°. The angles come from the same conversion draws, transformed, so the number of draws is unchanged. Patched conics keep moons on rails, so the resonance shows exactly forever.
+- **S16c-12, forced eccentricity.** Chain members get `forcedE`, log-uniform in `FORCED_E` [0.001, 0.01] (Io 0.004, Europa 0.009, Enceladus 0.005), as their orbit's e. Other disk moons keep their drawn e on the map, but tides damp their free eccentricity: for heat they use `FREE_E` (1e-4, to tune).
+- **Tidal heat.** `tidalHeatOf(planetMass, radiusKm, distanceKm, e)` gains the factor (e / `IO_E`)², with `IO_E` 0.0041. `TIDAL_IO` is recalibrated so that, in a hand-made Jovian system, the Io analogue is volcanic, the Europa analogue (e 0.009) has an ocean under its ice but no volcanoes, the Ganymede analogue (e 0.0013) is under `OCEAN_HEAT` today, and the Callisto analogue gets nothing. Captured and impact moons are unchanged.
+- **A broken chain.** A chain breaks at `CHAIN_BREAK_CHANCE` (0.3, drawn on the resonance stream), at a time uniform between the moons' formation and the age. The break is logged as `resonance-broken`. From then on the heat falls by e over `E_DAMP_TIME` (100 Myr), and the outer members' a moves off the exact ratio by a drawn 1 to 3%, so the map shows a near-resonance. `BodyFixed.tidalHeat` becomes `tidalHeatAt(fixed, time)`, read by the `heat` process and, for the deposits, by `heatAt` in `past.ts`. A test keeps the two the same, as today.
+
+### Layering (A2)
+
+- **S16c-13.** Icy bodies (planets and stepped moons) gain `layering: 'mixed' | 'partial' | 'layered'` in `BodyStateValues`. It starts from the existing melt (`partial` → `partial`, `none` → `mixed`) and is moved up one level at the start by a draw on `purposeRng(stage6, body, 'layering')`, at chance `LAYERING_SPREAD` (0.3). That stands for how fast it formed, which isn't modelled (Barr and Canup 2008). It becomes `layered` when heat ≥ `LAYERING_HEAT` (0.1) holds for `LAYERING_YEARS` (100 Myr) (logged `separated`; it never goes back).
+- **Read by:**
+  - the ocean under the ice, which needs `partial` or `layered`;
+  - the albedo, through `ALBEDO_BY_SURFACE`: mixed ice 0.25, layered 0.45, fresh ice 0.65 (Callisto 0.22, Ganymede 0.43, Europa 0.67);
+  - ice loss (S16c-14: a mixed body's lag of rock throttles it);
+  - the deposits: an unlayered body's dirty ice counts as a rocky surface for `silicate-rock` and `carbonaceous-rock` (bulk).
+- **Traits:** `layered`, `partly-layered` or `unlayered` for every icy body.
+
+### Ices: loss, steam and thaws (B1 to B3)
+
+- **S16c-5, mass that changes.** `BodyStateValues` gains `lost: Partial<Record<Ingredient, number>>` (Earth masses), empty for most bodies. Stage 6 reads mass, solid mass, radius, gravity, escape speed, ingredients and `icy` only through `bulkOf(fixed, values)`, never from `BodyFixed` directly. With nothing lost, `bulkOf` returns the starting values exactly, so a body that loses nothing is unchanged to the bit. It uses the same radius functions as `planetFixed` and `moonFixed`. `lost` is `set` by the process, so it drifts into `present-day` like any other value, and the replay holds. `ice-gone` (all ices lost) is a threshold, so it is logged. After the bodies, `withLost` (beside `withEnvelope`) takes the lost ingredients off the working planet's or moon's mass. The conversion, the summary, the spacing check and the deposits then see the smaller body. A body whose ices fall under `ICY_SHARE` stops being icy.
+- **S16c-14, ice in a vacuum** (the new `evolution/ices.ts`, process `iceLoss`, before `keepingAir`). This applies to airless bodies (under `AIR_TOP`) with water ice at the surface, and to the `ices` ingredient at its own lower limits. The vapour made is the Hertz–Knudsen flux at the surface temperature, p_vap(T)·√(m / 2πkT) (Murphy and Koop 2005 for ice), over the whole surface. It is throttled by `LAG_FACTOR` (to tune; much smaller for a `mixed` body, whose rock collects at the surface) once `LAG_DEPTH` of ice has gone. What leaves the body is the smaller of that vapour and what can escape (S16c-15). The rest stays as air. It replaces today's airless branch of `water` ("safe to 273 K, then 50 Myr"). Under air, `water` works as today.
+- **S16c-15, which bodies hold steam.** `keepingAir` gains, for each gas, Jeans's escape parameter λ = v_esc²·m / 2kT at the surface temperature. Under `BLOWOFF_LAMBDA` (3) the gas is lost within the step. Between that and `JEANS_SAFE_LAMBDA` (30) it is lost at the Jeans rate. Above that, the shoreline rules as today. A Fadarrir II d (0.67 km/s) loses its vapour at once and keeps only rock. A Ganymede-sized moon builds a steam atmosphere, and above water's triple point (611 Pa) at over 273 K the existing liquid branch takes over: a thaw. `ws.thawed` lists it, and it gets the trait `thawed`.
+- **Ongoing, rate-based:** `ice-vaporising` while ice is being lost and would be gone within `ONGOING_HORIZON` (500 Myr) at today's rate; likewise `water-escaping` (vapour, or a boiling ocean) and `envelope-escaping`.
+- **The deposits.** `iceStays` reads stage 6's ice for stepped bodies (any water left at the surface as ice), instead of its temperature limits, so the two can't disagree. Small bodies keep the limits.
+- **Trait** `ice-stripped`: lost at least half of its starting water and ices.
+
+### Air from ices, and methane (A3, G1)
+
+- **S16c-16.** `BodyFixed` gains `iceMix` (the shares of the `ices` ingredient from `iceMix(iceLines, formedAt, C/O)`, sprint 16's pure function: no draws). The new process `iceOutgassing`, after `volcanism`, applies to icy bodies:
+  - nitrogen at `AMMONIA_TO_N2` × ammonia mass × max(0, heat − `ICE_OUTGAS_HEAT`) per Gyr, plus `IMPACT_N2` per large impact applied (McKay et al. 1988);
+  - the shoreline and the Jeans test (S16c-15) decide what stays.
+  - Calibration: a hand-made Titan keeps about 1 to 2 bar, and a Ganymede and a Callisto keep none (Zahnle, Korycansky and Nixon 2014).
+- **Methane** is resupplied by **duty cycle** (S16c-7). At the present day, an icy body with methane in its ices and at least `THICK_AIR` of air draws `methane-outgassing` at `METHANE_DUTY` (0.5, to tune: the episode length is unknown). If it is outgassing, the air gets `METHANE_SHARE_TODAY` (5%) methane, and the body the trait `hazy` (the existing `HAZE_METHANE`). Otherwise its methane is gone, since sunlight breaks it up in tens of Myr. This is a present-day draw only: methane's warming of a Titan is left out of the history.
+- **`methane-air` deposit** (`rules/ices.ts`): certain where methane in the air reaches `METHANE_AIR` (0.01 bar), sized by `airTonnes`, setting `atmosphere`, like `nitrogen-air` (decision 656).
+
+### Coatings and surface age (A4, A5)
+
+- **S16c-17, coatings** (the new `evolution/traits.ts`, `traitStep(ws)`, after `presentDay`, reading every body; draws nothing):
+  - `dark-leading`: a locked moon with a captured moon or dust rings farther out round the same planet (Phoebe's ring). From the start this also takes `DARK_LEADING_ALBEDO` off its albedo in stage 6, as `BodyFixed.coating`, known from stage 5.
+  - `dark-trailing`: a locked moon inside `MAGNETOSPHERE_RADII` (50) of a gas giant.
+  - `sulfur-stained`: a moon whose inner neighbour is volcanic today. This is description only.
+- **S16c-18, surface age.** `BodyStateValues.renewedAt` (years) is set to the step's time whenever the surface is renewed:
+  - volcanic at the surface;
+  - plates;
+  - an icy body with heat ≥ `ICE_RENEW_HEAT`;
+  - a large impact that melts it;
+  - liquid water under at least `WEATHERING_AIR` (0.1 bar), whose weather erases craters;
+  - in the second half, an overturn.
+  
+  `surfaceAge` = age − renewedAt. A frozen surface is `icy` when younger than `OLD_ICE_AGE` (1 Gyr) and otherwise `cratered-ice` (S16c-4, in `solidSurface`'s order).
+
+### The description (F)
+
+- **S16c-19, traits.** `traitStep` gathers each stepped body's traits from its values, its log and its neighbours, in `WORLD_TRAITS` order, onto `ws.worlds`. `tidally-heated` takes heat from tides today ≥ `TIDAL_TRAIT` (0.1). `heated-once` takes a broken chain with heat that once passed that level.
+- **S16c-20, ongoing.** `presentDay` gathers the rate-based processes. `traitStep` adds the duty-cycle draws, each from `purposeRng(stage6, body, 'ongoing/<process>')`, so a draw added later moves nothing else.
+- **S16c-21, extreme seasons:** e ≥ `SEASONS_E` (0.3) or a tilt between 40° and 140°, with air under `THICK_AIR`.
+- **The character line** (UI, below) is text made from the world. It is not stored.
+
+## Part 1: statistics, UI and render
+
+- **Statistics** (`stats.ts`): the row's new fields. `reportText` gains a "Bodies" block: surfaces by planets and moons, the plain-moon share (the look's measure), traits and processes per hundred bodies, chains per hundred giants, and Titans, Europas (moons with an ocean under the ice and `tidally-heated`), Ios (volcanic moons) and Callistos (`cratered-ice`, `unlayered`) per hundred giants. `csvText` gains the columns.
+- **Inspector** (`app/ui/panels/worldText.ts`, `bodyDetails.ts`):
+  - `SURFACE_NAME['cratered-ice']` "Old, cratered ice";
+  - `TRAIT_NAME` and `ONGOING_NAME`;
+  - rows: "Surface age" ("about 3 billion years", "renewed today"), "Traits" (a short comma list) and "Going on now" (shown only when non-empty).
+- **S16c-22, the character line** (`characterLine(world, kind, role)` in `worldText.ts`). One sentence, in the inspector's World section and the browser's detail. It names the surface, the most telling one or two traits by a fixed priority (ongoing first, then heated, coatings, layering, seasons), and the air when there is some: "A small moon of old, dark ice, never separated into rock and ice", "A hazy moon under 1.4 bar of nitrogen, methane rising from below now", "A tidally heated moon in a resonant chain, with an ocean under young ice". Built from parts in tables, tested against a dozen hand-made worlds.
+- **Browser** (`app/store/systemBrowser.ts`, `app/ui/systems/`): filters "Has a body with…" over the traits, and "Something going on now"; the detail's planet and moon rows show the character line; `cratered-ice` has its own colour in the diagram (`systemText.ts`, `lookOf`).
+- **Render** (`bodyStyle.ts`): `GenericLook` gains `old-ice`, a dark, cratered ice map made by `scripts/textures/generic.py` into `public/textures/generic/`. `worldSurface` maps `cratered-ice` to it with a grey-brown tint; `dark-leading` worlds take a darker tint. 16d replaces generic maps, so this one need not last.
+
+## The look (step 8)
+
+With part 1 built and tuned, `planning/notes/look-16c.md` is written for a look together, with `node test/smoke/screens.mjs` and the browser. It contains:
+
+- the numbers over seed-1 to seed-1000 (the plain-moon share against 40%, the counts above);
+- a dozen systems: the old problem seeds (seed-1 Kiliakas's moons, seed-8, seed-72, seed-193, seed-957), plus a Jovian chain, a broken chain, a Titan, a thaw and a dark-leading moon found in the run.
+
+The look decides:
+- whether part 1 is enough or needs a fix;
+- **E2** (life shaping air and climate): in this sprint's second half, or later;
+- **the youngest age** (S16c-33);
+- any change to part 2 below.
+
+The look's answers are added to this plan before step 9.
+
+## Part 2: branching events and life (generator)
+
+Planned in less detail; the look may change it.
+
+### Episodes
+
+- **S16c-23, dated episodes** (`evolution/episodes.ts`). An `EpisodeRule` is a `Rule` with `again` and its own dates. When its `when` holds it rolls a chance per Gyr, then draws a start uniform within the step and a duration from its range. It logs `<kind>-began` at the start, and `<kind>-ended` at the end if that comes before the age (in a later step if need be). `BodyStateValues.episodes` holds the current ones. While one is active at a step's end, its effect holds in that step. Lasting effects (a reset, a renewed surface) apply at its start or end, even when it begins and ends inside one step. One still active at the age is **ongoing**, so the user's ratio (duration over the time it could have started in) comes out by itself. The summary lists every episode.
+- **S16c-24, duty cycle.** Frequent short events are not logged one by one. At the present day one draw, chance = rate × duration, says whether one is going on now (as methane does in part 1).
+
+### Branching events (C)
+
+- **S16c-25, snowballs (C2).** A dated episode on a body with liquid surface water, plates and a surface temperature under `SNOWBALL_NEAR` (285 K): `SNOWBALL_PER_GYR` (0.5, to tune), lasting 10 to 60 Myr (Hoffman et al. 1998). While active, the water is ice and the albedo is ice's. A body without volcanism when it begins can't escape, so the freeze is permanent and logged `froze-over`, not as an episode. Trait `snowball-past`; ongoing `snowball`. It always counts as an extinction reset (E1).
+- **S16c-26, overturns and flood basalts (C5).** An overturn is a dated episode on a stagnant-lid rocky planet of at least `PLATES_MASS` with heat ≥ `OVERTURN_HEAT`: about one per Gyr, lasting 10 to 100 Myr (Strom, Schaber and Dawson 1994). It renews the surface, makes the body volcanic and outgasses `OVERTURN_CO2`. Trait `overturned`; ongoing `overturn`. Flood basalts are by duty cycle on volcanic rocky bodies: about 1 Myr every 25 Myr, so about 4% are erupting now. Ongoing `flood-basalt`, description only.
+- **S16c-27, magnetic fields (C3).** The new value `field`. On for a body with an iron core (melt `full`, iron share ≥ `DYNAMO_IRON`), radius ≥ `DYNAMO_RADIUS`, and heat ≥ `DYNAMO_HEAT`, or for a layered icy moon with an iron core and tidal heat (Ganymede). It ends when the heat falls (logged `field-died`). Traits `magnetic-field` and `dead-field`. Air loss is unchanged.
+- **S16c-28, chaotic tilt (C4).** A planet without a large moon, at `CHAOTIC_TILT_CHANCE` (0.3, on its own stream in stage 5), gets `chaotic-tilt`. Its tilt is then drawn isotropic, from the conversion's same draw, through the branch that today takes 10% of planets. `BodyFixed.tilt`, which re-derives the tilt, reads the same flag.
+- **S16c-29, giant impacts with lasting results (C1).** Stage 6 already applies stage 5's dated large impacts. Each impact on a planet above `OUTCOME_MASS`, if the impactor is at least `OUTCOME_SHARE` of the planet's mass, draws an outcome (Asphaug and Reufer 2014; Marinova and others 2008):
+  - `stripped-mantle`: `STRIP_SHARE` of the rock is lost, through `lost` (S16c-5, now for any ingredient), so the iron share rises. The planet loses mass, which only makes its sphere of influence smaller, so the spacing holds;
+  - `two-faced`: one hemisphere's crust is thinner (a trait for 16d);
+  - `knocked-over`: the tilt is re-drawn isotropic, read by the conversion as for chaotic tilts.
+  
+  The impact's log entry records the outcome. The deposits read `stripped-mantle` (metal core in reach: `metal-core` applies as for broken cores).
+
+### Life (E)
+
+- **S16c-30, extinction resets (E1), the user's rule** (`rules/life.ts`, `life-reset`):
+  - **What counts:**
+    - a change of surface temperature of at least `RESET_CHANGE` (50 K) within `RESET_WINDOW` (300 Myr), measured on temperatures interpolated linearly in log time between step ends (`BodyHistory` keeps each step's end temperature for the rule);
+    - a freeze of the surface water (a snowball or a permanent freeze).
+  - **What happens:** oxygen-making life becomes simple life, logged `life-reset`, with the trait `life-reset`. Oxygen stays in the air for `OXYGEN_FADE` (100 Myr; ongoing `oxygen-fading` until then). `oxygen-life` may roll again once `RECOVERY_YEARS` (1 Gyr) of liquid water have passed since the reset. A body may be reset more than once.
+  - **What doesn't change:** heat alone never ends life, and a boiled sea ends all life as today.
+- **S16c-31, phosphate from living seas (E3).** `biomass-phosphate` (`rules/history.ts`), lean, setting `ocean`: on a world with surface life and no land (ocean, not continental). The hidden number is `BIOMASS_P_BAND` × the star's phosphorus, scaled down for a world without land (`NO_LAND_FACTOR`). Harvesting it is milestone 3's.
+- **S16c-32, the odds again.** With resets in, the report gives life's shares (surface life, oxygen-making, under ice, reset at least once) over a thousand seeds. With the user, decide whether decision 649's 50% rolls change, and close open question 13 or carry it on.
+- **S16c-33, the youngest age** (if agreed at the look). `MIN_AGE` 0.3 Gyr in `cloud.ts`. This moves every seed's age, and so every system.
+- **E2** (life shaping the climate), if agreed at the look: simple life adds methane, oxygen-making life removes it, and life speeds weathering. It is planned at the look.
+
+## Files
+
+| File | Change |
+| --- | --- |
+| `model/system/body.ts` | `cratered-ice`, `WorldFacts.surfaceAge`, `traits`, `ongoing`; `WorldTrait`, `OngoingProcess` and their lists; validation |
+| `model/system/testSystem.ts` | hand-made worlds with traits, a surface age and ongoing processes |
+| `model/system/CLAUDE.md` | the new fields and rules |
+| `gameplay/game/save.ts`, `save.schema.json` | `SAVE_VERSION` 7 |
+| `generation/systems/types.ts` | `GENERATOR_VERSION` 11; `MoonFacts.chain`, `forcedE`; `SystemSummary.chains`, `episodes`; working types' `chain`, `forcedE`, `chaoticTilt` |
+| `generation/systems/resonance.ts` (new) | `drawChain`, `placeChain` (exact ratios, pure), `chainPhases`, `breakChain` |
+| `generation/systems/moons.ts` | calls the chain after the disk moons; drops what no longer fits |
+| `generation/systems/physical.ts` | `fluxFactor(e)`; `equilibriumTemperature` with it |
+| `generation/systems/convert.ts` | chain phases; chaotic and knocked-over tilts; mass after `withLost` |
+| `generation/systems/evolution/state.ts` | `lost`, `layering`, `renewedAt`, `field`, `episodes` in values; `bulkOf`; `tidalHeatAt`; `iceMix` and `coating` in `BodyFixed`; `tidalHeatOf` with e |
+| `generation/systems/evolution/processes.ts` | flux factor; outgassing under water; Jeans escape in `keepingAir`; the airless branch of `water` moved out; `renewedAt`; layering |
+| `generation/systems/evolution/ices.ts` (new) | `iceLoss`, `vapourPressureIce`, `vapourPressureWater`, `jeansLambda`, `iceOutgassing` |
+| `generation/systems/evolution/episodes.ts` (new; part 2) | `EpisodeRule`, starting and ending episodes, `ongoingEpisodes` |
+| `generation/systems/evolution/traits.ts` (new) | `traitStep`: traits, coatings, duty-cycle draws |
+| `generation/systems/evolution/presentDay.ts` | `cratered-ice`; steam over seas; rate-based ongoing; surface age |
+| `generation/systems/evolution/evolve.ts` | `withLost`; `traitStep`; the step-end temperatures for resets |
+| `generation/systems/evolution/rules/*.ts` | `resonance-broken`, `separated`; part 2: `rules/episodes.ts` (new: snowball, overturn), impact outcomes in `impacts.ts`, `field-died` in `interior.ts`, `life-reset` in `life.ts` |
+| `generation/systems/evolution/deposits/past.ts` | `heatAt` with the time-varying tides |
+| `generation/systems/evolution/deposits/rules/*.ts` | `methane-air`; `iceStays` from stage 6; dirty ice as rock; part 2: `biomass-phosphate`, metal core of a stripped planet |
+| `generation/systems/historyText.ts` (or the rules' text tables) | lines for every new event |
+| `generation/systems/stats.ts` | the row's new fields, the Bodies block, CSV columns |
+| `generation/systems/fixtures/generator11.json` (new, test data) | hashes of 300 systems at the end of part 1, re-recorded at the end of the sprint |
+| `generation/systems/CLAUDE.md` | the new files and rules |
+| `scripts/systems/report.mjs` | the Bodies block (through `reportText`) |
+| `app/ui/panels/worldText.ts`, `bodyDetails.ts`, `BodyInspector.tsx` | names, rows, `characterLine` |
+| `app/ui/systems/*`, `app/store/systemBrowser.ts` | filters, the character line, the `cratered-ice` colour |
+| `app/render/bodyStyle.ts`; `scripts/textures/generic.py`; `public/textures/generic/old-ice.*` | the `old-ice` look |
+| `test/smoke/generated.mjs` | a chain seed and a Titan seed |
+
+## Steps
+
+1. **Interface:**
+   - the model types and validation, `SAVE_VERSION` 7, the generator's public types and row fields (all empty or zero);
+   - UI, statistics and render can start from hand-made worlds;
+   - the generator 10 fixture test stays green.
+2. **Climate fixes** (D1 to D3). They shift temperatures that everything after is tuned against. `GENERATOR_VERSION` 11; the generator 10 fixture test is retired with a note.
+3. **Resonant chains, forced heat and layering** (A1, A2), with the hand-made Jovian test.
+4. **Ices:** `bulkOf` and `lost`, ice loss, Jeans escape, thaws, `withLost`, `iceStays` from stage 6 (B1 to B3).
+5. **Air from ices and methane** (A3, G1), with the hand-made Titan test.
+6. **Coatings, surface age, `cratered-ice`, traits and the ongoing processes** of part 1 (A4, A5, F).
+7. **Statistics, inspector, browser and map** for part 1 (the character line, filters, `old-ice`).
+8. **Tuning and the look** over a thousand seeds:
+   - record `generator11.json`;
+   - write `look-16c.md`, and look with the user;
+   - add the look's answers to this plan.
+9. **Episodes and branching events:** the episode mechanism, snowballs, overturns, flood basalts, magnetic fields, chaotic tilts (C2 to C5).
+10. **Giant impacts with lasting results** (C1), with `lost` extended to rock.
+11. **Life:** extinction resets, phosphate from living seas, and the odds checked with the user (E1, E3, S16c-32). Also the youngest age and E2, if agreed at the look.
+12. **Tuning and docs:**
+    - re-record the fixture;
+    - `features.md` (World generation), `architecture.md` (Generation pipeline; Celestial bodies), `interface.md` (inspector, browser);
+    - decisions 657 to 663;
+    - `gameplay-ideas.md`: remove what was built (the thaw, methane air, phosphate from seas); keep the Oort cloud, stirred belts, moons spiralling in, and E2 if left;
+    - the layers' `CLAUDE.md`s, the root `CLAUDE.md`'s status, and `milestone-2-sprints.md`.
+13. **A short closing look** at a dozen systems with the second half's events, before closing.
+
+## Tests
+
+**Model and save:**
+- validation accepts the hand-made worlds;
+- it rejects an unknown trait or process, a repeated one, a negative surface age, `layered` with `unlayered`, and `magnetic-field` with `dead-field`;
+- a system with all of them survives a JSON round trip;
+- `save.schema.test.ts` at version 7.
+
+**Generator, unit:**
+- `fluxFactor`: 1 at e 0, 2.29 at e 0.9.
+- **Outgassing under water:** full on bare rock, none at `ROCK_FLOOR_PRESSURE`.
+- **Steam over seas:** 0.032 bar at 298 K and about 1.3 bar at 381 K, within 3%.
+- **`placeChain`:**
+  - each pair's mean motions in exactly the drawn ratio (to 1e-12), with each moon's own μ;
+  - the spacing rule holds;
+  - moons beyond the chain keep their gaps;
+  - a giant without a chain has its generator 10 moons to the bit.
+- **Chain phases:** resonant angles 0 and the Laplace angle 180° in the converted orbits.
+- **Tidal heat:**
+  - in the hand-made Jovian system, the Io analogue is volcanic, the Europa analogue has an ocean under the ice and no volcanoes, and the Ganymede and Callisto analogues neither;
+  - a broken chain's heat falls by e over `E_DAMP_TIME`;
+  - `heatAt` matches the `heat` process with tides that vary.
+- **Layering:** starts by the melt and the spread draw; becomes `layered` after `LAYERING_YEARS` above `LAYERING_HEAT`, never back; no ocean under the ice when mixed.
+- **`bulkOf`:**
+  - with nothing lost it returns `BodyFixed`'s values exactly;
+  - losing half the water of a hand-made icy moon lowers its mass, radius, gravity and escape speed as the radius functions say;
+  - a body under `ICY_SHARE` stops being icy.
+- **Vapour pressures** against Murphy and Koop's tables at 150, 200 and 273 K.
+- **Ice loss:**
+  - a Callisto analogue at 5.2 AU keeps its ice for 4.5 Gyr;
+  - Fadarrir's II d and III c analogues lose theirs within a few Myr of passing their temperature, then hold no vapour, and their mass falls.
+- **Jeans escape:** λ for water on a 0.67 km/s moon at 368 K is under 3, and on a Ganymede at 273 K above 30. A hand-made Ganymede near a red giant thaws into a sea.
+- **Air from ices:** a hand-made Titan keeps 1 to 2 bar of nitrogen; Ganymede and Callisto analogues keep none.
+- **Methane:** the duty draw is on its own stream; an outgassing Titan is `hazy` and holds `methane-air`.
+- **Coatings:** a locked moon inside a captured moon's orbit is `dark-leading`; one beyond `MAGNETOSPHERE_RADII` is not `dark-trailing`; the neighbour of a volcanic moon is `sulfur-stained`.
+- **Surface age:**
+  - each renewal resets it;
+  - an untouched body's age is its own;
+  - `icy` against `cratered-ice` at `OLD_ICE_AGE`.
+- **Ongoing, rate-based:** a hand-made moon mid-loss is `ice-vaporising`; one whose ice would last 2 Gyr is not.
+- **Replay** (S15-10) holds with the new values, `lost` included.
+- **Part 2:**
+  - an episode wholly inside one step logs both lines and applies its lasting effect, but leaves the state at the step's end unchanged;
+  - an episode running past the age is ongoing;
+  - over 10⁵ hand-made draws, the share ongoing matches duration over step length within 10%;
+  - a snowball on a body without volcanism is a permanent freeze;
+  - a reset after a 60 K jump within 200 Myr, none after 60 K over 2 Gyr;
+  - oxygen fades after `OXYGEN_FADE`;
+  - a second roll for oxygen-making life after `RECOVERY_YEARS`;
+  - a stripped planet's iron share rises and its mass falls;
+  - the chaotic tilt uses the conversion's isotropic branch.
+
+**Generator, a thousand seeds** (`seeds.test.ts`; ranges are first guesses, set in step 8):
+- plain moons under 45% of stepped moons (the look sets the target);
+- chains on 35 to 65% of gas giants with two or more disk moons, and 10 to 30% of ice giants;
+- at least one Titan per 200 systems, and at least one thaw among the red giants;
+- no body gains mass in stage 6; every body's mass in the summary matches `withLost`;
+- every world's traits and processes are valid, and the surface age is ≤ the body's age;
+- every stepped body holding an ice deposit has ice left in stage 6, and none without;
+- part 2: snowballs ongoing in 0.5 to 5% of bodies that can have one, and resets logged with each one;
+- **the fixture** (`generator11.json`) after step 8: seeds unchanged by later steps except where a step means to change them; each step's changes are noted, as S16b-63 did.
+
+**Statistics:** the new row fields from hand-made summaries; `reportText` shows the Bodies block; `csvText` has the columns.
+
+**UI and render:**
+- `characterLine` for a dozen hand-made worlds;
+- `TRAIT_NAME` and `ONGOING_NAME` cover their lists;
+- `bodyDetails` shows the surface age, traits and processes, and hides an empty "Going on now";
+- the browser's filters keep and drop the right rows;
+- `bodyStyle` gives `cratered-ice` the `old-ice` look.
+
+**Smoke** (`generated.mjs`): a chain seed shows "Resonant" in a moon's inspector; a Titan seed shows nitrogen air and "Hazy".
+
+**Perf** (`npm run perf`): generating a system and `systemRows` stay within their budgets (5 ms a row).
+
+## Done when
+
+- **Part 1:**
+  - over a thousand seeds, plain moons are under the target agreed at the look (about 40%);
+  - resonant chains, Titans, Europas, Ios, Callistos and thaws all appear;
+  - every stepped body has a surface age, traits and any processes going on today, saved and shown in the inspector and the browser, with a character line;
+  - ice leaves airless bodies at the right pace, and they lose mass with it;
+  - the look is written up.
+- **Part 2:** snowballs, overturns, flood basalts, magnetic fields, chaotic tilts and giant-impact outcomes appear across the seeds, some going on today; extinction resets work by the user's rule; phosphate from living seas is placed; life's odds are checked with the user.
+- `npm test`, `npm run lint`, `npm run build`, `npm run format:check`, `npm run smoke` and `npm run perf` pass.
+
+## Risks
+
+- **Tuning many interacting constants.** Tidal heat, layering, ice loss, outgassing and the Jeans test all move the same moons. Hand-made Solar System analogues (the Galilean moons, Titan, Callisto) pin the physics; the thousand seeds set only the shares.
+- **Mass changing in stage 6.** About 20 readers of `BodyFixed` move to `bulkOf`. A missed one gives a quietly stale value. The test that `bulkOf` is exact with nothing lost keeps unaffected bodies unchanged; a lint-style test greps `evolution/` for direct reads of the changing fields.
+- **Hertz–Knudsen is steep.** Between 150 and 200 K the rate grows by about 10⁴. Without the lag factor, every icy moon inside 5 AU would lose its ice. The Callisto test is the guard.
+- **Episodes inside long steps.** Effects that start and end inside one step must not leak into the step's end state. The unit tests pin this.
+- **Scope.** The sprint is large. Part 2 is planned so that any of its parts can move to a later sprint without breaking part 1, and the look is where that is decided.
+
+## As built
+
+_To be written as the sprint is built._
