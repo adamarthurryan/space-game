@@ -48,6 +48,7 @@ import { depositStep } from './deposits/place';
 import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
 import { presentDay, withTrait } from './presentDay';
+import { iceOutgassing, methaneToday } from './ices';
 import { dryOut, evolveSmallBodies } from './smallBodies';
 import {
   luminosityAt,
@@ -320,6 +321,23 @@ export function evolveBody(
       }
     }
     if (k === snapshot) at = { ...values, air: { ...values.air } };
+  }
+
+  // Methane resupplied today, by duty cycle (S16c-7, S16c-16): one draw at the star's age from
+  // `<body>/ongoing/methane-outgassing`, after the last step, so it changes nothing that came before;
+  // its air is logged with the rest of the drift. It goes with air from ices (`iceOutgassing`):
+  // without that process nothing comes up from inside.
+  const end = contexts.at(-1);
+  if (
+    end &&
+    end.time === end.star.age &&
+    first < contexts.length &&
+    processes.includes(iceOutgassing)
+  ) {
+    const air = methaneToday(values, now(), () =>
+      fork(fork((own ??= bodyRng(stage, id)), 'ongoing'), 'methane-outgassing'),
+    );
+    if (air) values.air = air;
   }
 
   // What the processes changed without a threshold, logged once at the end (S15-10).

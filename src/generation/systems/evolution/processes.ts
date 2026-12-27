@@ -4,7 +4,8 @@
  * every step, in the order of `PROCESSES`. They draw nothing (S15-13).
  *
  * In order: heat (S15-19, with tides, S15-24, S16c-6), an icy body's layering (S16c-13), volcanism
- * (S15-20), escape of hydrogen envelopes (S15-16), air: escape past the cosmic shoreline and Jeans
+ * (S15-20), nitrogen from an icy body's ammonia (S16c-16, `iceOutgassing` in `ices.ts`), escape of
+ * hydrogen envelopes (S15-16), air: escape past the cosmic shoreline and Jeans
  * escape (S16c-15), carbonates and freezing out (S15-22), then the surface temperature from the air
  * that is left (S15-21), water and the runaway greenhouse by that temperature (S15-21, S15-23), ice
  * and steam lost where the water's own vapour decides (S16c-14, `ices.ts`: after `water`, so at the
@@ -33,6 +34,7 @@ import { SUN_XUV_FLUX, xuvDose } from './star';
 import {
   holdsSteam,
   iceLoss,
+  iceOutgassing,
   jeansLambda,
   jeansLeft,
   JEANS_SAFE_LAMBDA,
@@ -325,8 +327,11 @@ export function iceAlbedo(s: Readonly<BodyStateValues>): number {
   if (s.layering === undefined) return ALBEDO_BY_SURFACE.ice;
   return s.layering === 'mixed' ? ALBEDO_BY_SURFACE.mixedIce : ALBEDO_BY_SURFACE.layeredIce;
 }
-/** Methane over this, bar, makes an orange haze that hides the ground (Titan's albedo). */
-const HAZE_METHANE = 0.01;
+/**
+ * Methane over this, bar, makes an orange haze that hides the ground (Titan's albedo), and the trait
+ * `hazy` (S16c-16).
+ */
+export const HAZE_METHANE = 0.01;
 /** Air under this (bar) leaves rock bare; from 1 bar to `CLOUDS_FULL` clouds take over. */
 const THIN_AIR = 0.001;
 const CLOUDS_FULL = 30;
@@ -666,6 +671,54 @@ export function shorelineRatio(f: BodyFixed, fluence: number): number {
   return line > 0 ? ((fluence / f.a ** 2) * fluxFactor(f.e)) / line : Infinity;
 }
 
+/**
+ * The impact shoreline (S16c-16; Zahnle & Catling 2017, arXiv:1702.03386, their impact-erosion
+ * line): a moon keeps air while the typical speed of impacts on it is under this many times its
+ * escape speed. Titan (about 10.5 km/s of impacts on 2.64 km/s of escape) keeps its air; Ganymede
+ * (about 20 on 2.74) and Callisto (about 15 on 2.44) don't, which is why they have none (Zahnle,
+ * Korycansky and Nixon 2014, "Transient climate effects of large impacts on Titan", Icarus 229, 378:
+ * impact erosion against delivery). Moons only: round the star, the XUV shoreline is the one
+ * planets are fitted to. To tune.
+ */
+export const IMPACT_SHORELINE = 5.5;
+/**
+ * Impactors meet a planet at this share of its orbital speed round the star (S16c-16): ecliptic
+ * comets' encounter speeds, about 5 km/s at Jupiter and 3 at Saturn (Zahnle, Schenk, Levison and
+ * Dones 2003, "Cratering rates in the outer Solar System", Icarus 163, 263).
+ */
+export const ENCOUNTER_SHARE = 0.4;
+/** Earth's orbital speed, km/s: a planet's round a star of mass M at a AU is this times √(M/a). */
+const EARTH_ORBIT_SPEED = 29.78;
+
+/**
+ * The typical speed of impacts on a moon, km/s (S16c-16; Zahnle et al. 2003): an impactor meets
+ * the planet at its encounter speed v∞, falls to the moon's orbit (gaining 2 v_orb²) and meets the
+ * moon moving at v_orb in any direction (one v_orb² more on average), then falls onto the moon:
+ * v² = v∞² + 3 v_orb² + v_esc². It gives about 20 km/s for Ganymede, 15 for Callisto, 10.5 for Titan.
+ * Undefined for a planet.
+ */
+export function impactSpeed(
+  f: Pick<BodyFixed, 'orbitSpeed' | 'a' | 'escapeSpeed'>,
+  starMass: number,
+): number | undefined {
+  if (f.orbitSpeed === undefined || !(f.a > 0)) return undefined;
+  const encounter = ENCOUNTER_SHARE * EARTH_ORBIT_SPEED * Math.sqrt(starMass / f.a);
+  return Math.sqrt(encounter ** 2 + 3 * f.orbitSpeed ** 2 + f.escapeSpeed ** 2);
+}
+
+/**
+ * How far past the impact shoreline a moon is (S16c-16): (v_imp / `IMPACT_SHORELINE` v_esc)⁴, on the
+ * XUV shoreline's scale (< 1 keeps air); 0 for a planet.
+ */
+export function impactRatio(
+  f: Pick<BodyFixed, 'orbitSpeed' | 'a' | 'escapeSpeed'>,
+  starMass: number,
+): number {
+  const v = impactSpeed(f, starMass);
+  if (v === undefined) return 0;
+  return f.escapeSpeed > 0 ? (v / (IMPACT_SHORELINE * f.escapeSpeed)) ** 4 : Infinity;
+}
+
 /** Log₁₀ of the pressure whose `shape` is `y`, by Newton's method: a guide for `shapeInverse`. */
 function shapeRoot(y: number): number {
   let x = Math.log10(2 * y) / (y >= 1 ? HIGH : LOW);
@@ -730,13 +783,19 @@ function weatheredCo2(s: Readonly<BodyStateValues>, f: BodyFixed, flux: number):
   return co2;
 }
 
-/** Air lost past the shoreline, locked as carbonates, and frozen out (S15-22). */
+/**
+ * Air lost past the shoreline (and, for a moon, past the impact shoreline, S16c-16), locked as
+ * carbonates, and frozen out (S15-22).
+ */
 const keepingAir: Process = (s, f, c) => {
   if (!hasSurface(s, f)) return undefined;
   const gases = Object.keys(s.air) as Gas[];
   if (gases.length === 0) return undefined;
+  // Past either shoreline, the XUV's or a moon's impacts' (S16c-16), air falls at its pace.
   const x = shorelineRatio(f, c.fluence);
-  const kept = x > 1 ? Math.exp((-c.dt * Math.min(ESCAPE_MAX, x - 1)) / ESCAPE_TIME) : 1;
+  const y = impactRatio(f, c.star.mass);
+  const past = (r: number) => (r > 1 ? Math.min(ESCAPE_MAX, r - 1) : 0);
+  const kept = x > 1 || y > 1 ? Math.exp((-c.dt * (past(x) + past(y))) / ESCAPE_TIME) : 1;
   const locking = s.waterState === 'liquid' && s.tectonics === 'plate';
   const air: Air = {};
   let changed = false;
@@ -799,6 +858,7 @@ export const PROCESSES: readonly Process[] = [
   heat,
   layering,
   volcanism,
+  iceOutgassing,
   envelopeEscape,
   keepingAir,
   temperature,

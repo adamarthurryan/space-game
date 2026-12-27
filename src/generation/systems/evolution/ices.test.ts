@@ -2,13 +2,26 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { createRng, fork, next } from '../../../foundation/math/rng';
+import { bodyRng } from '../seed';
 import { lateTrack } from '../lateStar';
 import { EARTH_RADIUS_KM, smallRadiusKm, surfaceGravityOf } from '../physical';
+import { iceMix as iceMixOfLines } from './deposits/chemistry';
 import { AIRLESS_ICE_LIMIT } from './deposits/rules/ices';
 import { stepContexts } from './evolve';
 import {
+  AMMONIA_TO_N2,
+  ammoniaOf,
   BLOWOFF_LAMBDA,
+  canOutgasMethane,
   hertzKnudsen,
+  ICE_OUTGAS_HEAT,
+  iceOutgassing,
+  IMPACT_N2,
+  METHANE_DUTY,
+  METHANE_SHARE_TODAY,
+  N2_PER_AMMONIA,
+  THICK_AIR,
   ICES_SCALE,
   iceLoss,
   JEANS_SAFE_LAMBDA,
@@ -21,6 +34,11 @@ import {
 import { ongoingOf, presentDay } from './presentDay';
 import {
   CRITICAL_TEMPERATURE,
+  HAZE_METHANE,
+  IMPACT_SHORELINE,
+  impactRatio,
+  impactSpeed,
+  PROCESSES,
   saturationPressure,
   STEAM_MAX,
   steamOf,
@@ -36,7 +54,17 @@ import {
   type BodyFixed,
   type BodyStateValues,
 } from './state';
-import { DISK, evolveMade, fixedOf, SUN, type Made } from './testBodies';
+import { RULES } from './rules';
+import {
+  DISK,
+  evolveMade,
+  fixedOf,
+  icyMoon,
+  OUTER_ICES,
+  SUN,
+  TITAN,
+  type Made,
+} from './testBodies';
 
 const km = (radiusKm: number) => radiusKm / EARTH_RADIUS_KM;
 const GYR = 1e9;
@@ -330,5 +358,158 @@ describe('steam and thaws (S16c-15)', () => {
       jeansLambda(fixedOf({ mass: 1, radius: 1, a: 1 }).escapeSpeed, 0.028 / 6.022e23, 288),
     ).toBeGreaterThan(JEANS_SAFE_LAMBDA);
     expect(EARTH_OCEAN).toBeGreaterThan(0);
+  });
+});
+
+/** Ganymede and Callisto round a Jupiter at 5.2 AU (10.88 and 8.2 km/s), with Titan's ices. */
+const ICY_GANYMEDE = icyMoon(0.0248, 2634.1, 5.2, 10.88);
+const ICY_CALLISTO = icyMoon(0.018, 2410.3, 5.2, 8.2);
+/** Triton: captured, round a Neptune at 30 AU (4.39 km/s), formed beyond the methane line. */
+const TRITON = icyMoon(0.0036, 1353.4, 30, 4.39, {
+  water: 0.25,
+  ices: 0.05,
+  formedTime: 5e6,
+  iceMix: iceMixAt(DISK.iceLines.methane),
+});
+
+function iceMixAt(at: number) {
+  return iceMixOfLines(DISK.iceLines, at, 1);
+}
+
+describe('air from ices (S16c-16)', () => {
+  const air = (made: Made, seed = 'air') => evolveMade(made, { rules: RULES, seed });
+
+  it('a Titan round a Saturn at 9.5 AU keeps 1 to 2 bar of nitrogen at 4.6 Gyr, made early', () => {
+    const r = air(TITAN);
+    const n2 = r.values.air.nitrogen ?? 0;
+    expect(n2).toBeGreaterThanOrEqual(1);
+    expect(n2).toBeLessThanOrEqual(2);
+    expect(r.values.airless).toBe(false);
+    // Its rock's heat has long fallen under `ICE_OUTGAS_HEAT`: the nitrogen is old.
+    expect(r.values.heat).toBeLessThan(ICE_OUTGAS_HEAT);
+    expect(impactRatio(r.fixed, SUN.mass)).toBeLessThan(1);
+  });
+
+  it('Ganymede and Callisto with the same ices keep none: past the impact shoreline', () => {
+    for (const made of [ICY_GANYMEDE, ICY_CALLISTO]) {
+      const r = air(made);
+      expect(r.values.airless).toBe(true);
+      expect(r.values.air.nitrogen ?? 0).toBeLessThan(1e-6);
+      expect(r.events).toContain('air-lost');
+      expect(impactRatio(r.fixed, SUN.mass)).toBeGreaterThan(1);
+    }
+  });
+
+  it('impacts on a moon at about the speeds Zahnle et al. (2003) give', () => {
+    const speed = (made: Made) => impactSpeed(fixedOf(made), SUN.mass)!;
+    expect(speed(ICY_GANYMEDE)).toBeCloseTo(20, -0.5);
+    expect(speed(ICY_CALLISTO)).toBeCloseTo(15, -0.5);
+    expect(speed(TITAN)).toBeCloseTo(10.5, -0.5);
+    // Titan inside the line, Ganymede and Callisto outside it.
+    expect(speed(TITAN) / fixedOf(TITAN).escapeSpeed).toBeLessThan(IMPACT_SHORELINE);
+    expect(speed(ICY_CALLISTO) / fixedOf(ICY_CALLISTO).escapeSpeed).toBeGreaterThan(
+      IMPACT_SHORELINE,
+    );
+    // A planet has none of it.
+    expect(impactSpeed(fixedOf({ mass: 1, radius: 1, a: 1 }), 1)).toBeUndefined();
+    expect(impactRatio(fixedOf({ mass: 1, radius: 1, a: 1 }), 1)).toBe(0);
+  });
+
+  it('a Triton at 30 AU keeps only a trace, on the impact shoreline and its nitrogen frozen out', () => {
+    // Measured: about 14 µbar (Triton's is about 14 µbar, held by its frost at 38 K).
+    const r = air(TRITON);
+    expect(r.values.air.nitrogen ?? 0).toBeLessThan(1e-3);
+  });
+
+  it('no ammonia, no nitrogen; none at or under `ICE_OUTGAS_HEAT`; more with heat and impacts', () => {
+    const fixed = fixedOf(TITAN);
+    const s = startingValues(fixed, SUN);
+    const c = { ...stepContexts(SUN, { disk: DISK })[10]!, dt: 1e8 };
+    const n2 = (heat: number, f: BodyFixed = fixed, more: Partial<BodyStateValues> = {}) =>
+      iceOutgassing({ ...s, heat, air: {}, ...more }, f, c)?.set?.air?.nitrogen ?? 0;
+    expect(n2(1, fixedOf({ ...TITAN, iceMix: undefined }))).toBe(0);
+    expect(n2(1, fixedOf({ ...TITAN, iceMix: { ...OUTER_ICES, ammonia: 0 } }))).toBe(0);
+    expect(n2(ICE_OUTGAS_HEAT)).toBe(0);
+    // In proportion to the heat over the threshold.
+    expect(n2(ICE_OUTGAS_HEAT + 0.2) / n2(ICE_OUTGAS_HEAT + 0.1)).toBeCloseTo(2, 9);
+    // Each large impact due this step adds `IMPACT_N2` of the ammonia.
+    const impacts = [
+      { time: c.time - 1, craterKm: 100 },
+      { time: c.time + 1, craterKm: 100 },
+    ];
+    const struck = fixedOf({ ...TITAN, impacts });
+    const kg = (bar: number) =>
+      (bar * 1e5 * 4 * Math.PI * (fixed.radius * 6.371e6) ** 2) / (fixed.gravity * 9.80665);
+    expect(kg(n2(0, struck)) / ammoniaOf(struck)).toBeCloseTo(IMPACT_N2, 9);
+    expect(n2(0, struck, { impactsApplied: 1 })).toBe(0);
+    const rate = kg(n2(ICE_OUTGAS_HEAT + 1)) / ammoniaOf(fixed);
+    expect(rate).toBeCloseTo(AMMONIA_TO_N2 * 0.1, 9);
+    // Never past all the ammonia's nitrogen.
+    const most = n2(1e6);
+    expect(kg(most) / ammoniaOf(fixed)).toBeCloseTo(N2_PER_AMMONIA, 9);
+    expect(n2(1e6, fixed, { air: { nitrogen: 2 * most } })).toBe(0);
+  });
+});
+
+describe('methane today, by duty cycle (S16c-7, S16c-16)', () => {
+  /** The draw `evolveBody` makes for a body `test` evolved on stream `seed`. */
+  const drawOf = (seed: string) =>
+    next(fork(fork(bodyRng(createRng(seed), 'test'), 'ongoing'), 'methane-outgassing'));
+
+  it('a Titan draws on its own stream: outgassing at `METHANE_DUTY`, nothing else changed', () => {
+    // `iceOutgassing` wrapped, so `evolveBody` doesn't know it: no draw, the same history.
+    const without = PROCESSES.map((p) => (p === iceOutgassing ? iceOutgassing.bind(null) : p));
+    let outgassing = 0;
+    const RUNS = 40;
+    for (let k = 0; k < RUNS; k++) {
+      const seed = `methane-${k}`;
+      const r = evolveMade(TITAN, { rules: RULES, seed });
+      const quiet = evolveMade(TITAN, { rules: RULES, seed, processes: without });
+      const on = drawOf(seed) < METHANE_DUTY;
+      expect((r.values.air.methane ?? 0) > 0, seed).toBe(on);
+      if (on) outgassing++;
+      // Only the present day's air differs, by its methane.
+      const { methane, ...rest } = r.values.air;
+      expect({ ...r.values, air: rest }).toEqual(quiet.values);
+      expect(r.entries.slice(0, -1)).toEqual(quiet.entries.slice(0, -1));
+      if (methane !== undefined) {
+        expect(methane / (methane + (rest.nitrogen ?? 0))).toBeCloseTo(METHANE_SHARE_TODAY, 9);
+      }
+    }
+    expect(outgassing / RUNS).toBeGreaterThan(0.25);
+    expect(outgassing / RUNS).toBeLessThan(0.75);
+  });
+
+  it('an outgassing Titan is hazy and going on today; one that isn’t has no methane and no haze', () => {
+    let seen = 0;
+    for (let k = 0; k < 20; k++) {
+      const r = evolveMade(TITAN, { rules: RULES, seed: `methane-${k}` });
+      const world = presentDay(r.values, r.fixed, SUN.age, r.last);
+      const on = (r.values.air.methane ?? 0) > 0;
+      expect(world.traits.includes('hazy')).toBe(on);
+      expect(world.ongoing.includes('methane-outgassing')).toBe(on);
+      if (on) {
+        seen++;
+        expect(r.values.air.methane).toBeGreaterThanOrEqual(HAZE_METHANE);
+        expect(world.atmosphere.main).toBe('nitrogen');
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('needs an icy, frozen body with methane in its ices (or a large one) under thick air', () => {
+    const fixed = fixedOf(TITAN);
+    const s = { ...startingValues(fixed, SUN), air: { nitrogen: THICK_AIR }, airless: false };
+    expect(canOutgasMethane(s, fixed)).toBe(true);
+    expect(canOutgasMethane({ ...s, air: { nitrogen: THICK_AIR * 0.99 } }, fixed)).toBe(false);
+    expect(canOutgasMethane({ ...s, waterState: 'liquid' }, fixed)).toBe(false);
+    // A small one needs methane in its ices; a large one makes its own.
+    const small = fixedOf({ ...TITAN, radius: km(900) });
+    const none = { ...OUTER_ICES, methane: 0 };
+    expect(canOutgasMethane(s, small)).toBe(true);
+    expect(canOutgasMethane(s, fixedOf({ ...TITAN, radius: km(900), iceMix: none }))).toBe(false);
+    expect(canOutgasMethane(s, fixedOf({ ...TITAN, iceMix: none }))).toBe(true);
+    // Not on a rocky body.
+    expect(canOutgasMethane(s, fixedOf({ mass: 0.0225, radius: km(2574.7), a: 9.5 }))).toBe(false);
   });
 });

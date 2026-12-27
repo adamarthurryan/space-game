@@ -10,7 +10,8 @@
  * - Earth counts only the runs whose life reached oxygen-making (the table's "a living world with
  *   oxygen"): life's even odds (since sprint 16's checkpoint) give that in about 1 run in 4.
  * - Mars holds about 50 m of water (`testBodies.ts`), so its ice doesn't cover its rock.
- * - Titan starts with its air: stage 6 makes air only from melted or volcanic rock.
+ * - Titan makes its own air from its ices (S16c-16), and its methane only while its present-day
+ *   draw says it is resupplied (`METHANE_DUTY`).
  * - The metallic asteroid starts as a broken core (the small-body pass makes one 1 time in 5).
  *
  * Measured shares of the runs (step 6 of sprint 16):
@@ -24,7 +25,8 @@
  * - Metallic asteroid: iron-nickel and platinum 1, rich platinum 0.475; water ice and salts 0.
  * - Carbonaceous asteroid: carbonaceous rock 1, salts 0.535; rich metal ores 0.
  * - Enceladus: water ice 1, salts 0.595, phosphate in brine 0.695; metal ores 0.
- * - Titan: water ice and methane 0.705, nitrogen, from its air, 1 (S16b-64); metal ores 0.
+ * - Titan: water ice and methane 0.705, nitrogen, from its air, 1 (S16b-64); metal ores 0. Since
+ *   its air comes from its ices (S16c-16): water ice and methane 0.845, methane in its air 0.485.
  * - Triton: water ice 1, nitrogen ice 0.595, methane 0.690; metal ores 0.
  * - Pluto: water ice 1, nitrogen ice 0.605, methane 0.705; metal ores 0.
  */
@@ -40,7 +42,16 @@ import { presentDay } from './evolution/presentDay';
 import { RULES } from './evolution/rules';
 import { brokenCoreMass, evolveSmallBody } from './evolution/smallBodies';
 import { tidalHeatOf, type BodyStateValues } from './evolution/state';
-import { DISK, EARTH, evolveMade, MARS, MOON, SUN, type Made } from './evolution/testBodies';
+import {
+  DISK,
+  EARTH,
+  evolveMade,
+  MARS,
+  MOON,
+  SUN,
+  TITAN as ICY_TITAN,
+  type Made,
+} from './evolution/testBodies';
 import { smallMassOf } from './physical';
 import type { HistoryEntry, WorkingSmallBody } from './types';
 
@@ -159,23 +170,14 @@ const ENCELADUS: Made = {
   formedTime: 4e6,
   tidalHeat: tidalHeatOf(SATURN, 252.1, 237_948, 0.0047),
 };
-/** Titan: a disk moon of a Saturn, about 45% ice, its own e (no chain). */
+/**
+ * Titan: a disk moon of a Saturn, about half ice with ammonia and some methane, its own e (no
+ * chain). Since sprint 16c it makes its air from its ammonia (S16c-16), not by hand.
+ */
 const TITAN: Made = {
-  mass: 0.0225,
-  radius: km(2574.7),
-  a: 9.5,
-  water: 0.45,
-  iron: 0.2,
-  role: 'moon',
-  formedTime: 4e6,
+  ...ICY_TITAN,
   tidalHeat: tidalHeatOf(SATURN, 2574.7, 1_221_870, 0.0288),
 };
-/**
- * Titan's air: 1.45 bar of nitrogen and 0.08 of methane, given at the start. Stage 6 gives air only
- * from a magma ocean or volcanoes in rock, and an icy moon of Titan's mass never melts through
- * (`ICY_FULL_MELT_MASS`), so a hand-made Titan gets its air by hand (the plan: fix the body).
- */
-const TITAN_AIR: Partial<BodyStateValues> = { air: { nitrogen: 1.45, methane: 0.08 } };
 /** Triton: a captured moon of a Neptune at 30 AU, formed in the Kuiper belt beyond it. */
 const TRITON: Made = {
   mass: 2.14e22 / KG_PER_EARTH_MASS,
@@ -314,12 +316,17 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
     ]);
   });
 
-  it('Titan: water ice and methane, nitrogen; no metal ores', () => {
-    expectShares('titan', steppedRuns('titan', TITAN, { start: TITAN_AIR }), [
+  it('Titan: water ice and methane, nitrogen, methane in its air while outgassing; no metal ores', () => {
+    const runs = steppedRuns('titan', TITAN);
+    expectShares('titan', runs, [
       ['water ice and methane', bothOf(has('water-ice'), has('methane')), { min: 0.6 }],
       ['nitrogen', byRule('nitrogen-air'), { exactly: ALL }],
       ['metal ores', anyMetalOre, { exactly: NONE }],
     ]);
+    // Methane in its air in the runs whose draw says it is resupplied today (S16c-16).
+    const air = share(runs, byRule('methane-air'));
+    expect(air).toBeGreaterThan(0.35);
+    expect(air).toBeLessThan(0.65);
   });
 
   for (const [name, runs] of [

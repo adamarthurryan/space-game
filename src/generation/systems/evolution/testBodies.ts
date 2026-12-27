@@ -5,6 +5,7 @@
 
 import { createRng } from '../../../foundation/math/rng';
 import { SOLAR_ELEMENTS } from '../cloud';
+import { iceMix } from './deposits/chemistry';
 import type { DiskFacts, Impact, StarFacts } from '../types';
 import { evolveBody, stepContexts } from './evolve';
 import type { Process } from './processes';
@@ -37,8 +38,10 @@ export interface Made {
   /** R⊕. */
   radius: number;
   a: number;
-  /** Shares of the solids. */
+  /** Shares of the solids: water, and the other ices (the `ices` ingredient). */
   water?: number;
+  ices?: number;
+  /** Share of the rock and iron. */
   iron?: number;
   /** Share of the whole mass. */
   envelope?: number;
@@ -53,6 +56,10 @@ export interface Made {
   formedAt?: number;
   /** Eccentricity round the star (0 by default). */
   e?: number;
+  /** An icy body's ices (S16c-16), as `BodyFixed.iceMix`: none by default. */
+  iceMix?: BodyFixed['iceMix'];
+  /** A moon's orbital speed round its planet, km/s (S16c-16): none by default. */
+  orbitSpeed?: number;
 }
 
 /** A hand-made body: what doesn't change, as `stateBodies` would make it. */
@@ -61,6 +68,7 @@ export function fixedOf({
   radius,
   a,
   water = 0,
+  ices = 0,
   iron = 0.3,
   envelope = 0,
   role = 'planet',
@@ -70,17 +78,20 @@ export function fixedOf({
   formedTime = 5e6,
   formedAt = a,
   e = 0,
+  iceMix,
+  orbitSpeed,
 }: Made): BodyFixed {
   const solids = mass * (1 - envelope);
-  const icy = water >= 0.01;
+  const icy = water + ices >= 0.01;
+  const stony = 1 - water - ices;
   return {
     role,
     ...(role === 'planet' ? { kind: envelope > 0 ? 'sub-neptune' : icy ? 'icy' : 'rocky' } : {}),
     ingredients: {
-      iron: solids * (1 - water) * iron,
-      rock: solids * (1 - water) * (1 - iron),
+      iron: solids * stony * iron,
+      rock: solids * stony * (1 - iron),
       water: solids * water,
-      ices: 0,
+      ices: solids * ices,
       gas: mass * envelope,
     },
     mass,
@@ -99,6 +110,8 @@ export function fixedOf({
     locked: false,
     impacts,
     earlyHeat: 1,
+    ...(iceMix ? { iceMix } : {}),
+    ...(orbitSpeed !== undefined ? { orbitSpeed } : {}),
   };
 }
 
@@ -115,6 +128,38 @@ export const EARTH: Made = { mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) }
  */
 export const MARS: Made = { mass: 0.107, radius: 0.532, a: 1.524, water: rockyWater(0.005, 0.107) };
 export const MOON: Made = { mass: 0.0123, radius: 0.273, a: 1, iron: 0.08, role: 'moon' };
+
+/**
+ * Ices like Titan's (S16c-16): formed beyond a Sun's carbon dioxide line (12 AU in `DISK`), so with
+ * ammonia (1% of its ice) and a little methane from the next line out.
+ */
+export const OUTER_ICES = iceMix(DISK.iceLines, DISK.iceLines.carbonDioxide, 1);
+/**
+ * A large icy moon of `OUTER_ICES` (S16c-16): about half ice, as Titan, Ganymede and Callisto are,
+ * the water and other ices in the disk's ratio past the carbon dioxide line (`iceRatios`: 1.5 to
+ * 0.3), formed a few million years in. `orbitSpeed` is round its planet, km/s.
+ */
+export const icyMoon = (
+  mass: number,
+  radiusKm: number,
+  a: number,
+  orbitSpeed: number,
+  more: Partial<Made> = {},
+): Made => ({
+  mass,
+  radius: radiusKm / 6371,
+  a,
+  water: 0.42,
+  ices: 0.08,
+  iron: 0.2,
+  role: 'moon',
+  formedTime: 4e6,
+  iceMix: OUTER_ICES,
+  orbitSpeed,
+  ...more,
+});
+/** Titan round a Saturn at 9.5 AU (1 221 870 km, 5.57 km/s), with Titan's ices (S16c-16). */
+export const TITAN = icyMoon(0.0225, 2574.7, 9.5, 5.57);
 
 /** Evolves a hand-made body round `star` (the processes, and `rules`: none by default). */
 export function evolveMade(

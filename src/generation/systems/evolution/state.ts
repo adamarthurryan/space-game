@@ -32,7 +32,9 @@ import { next, type Rng } from '../../../foundation/math/rng';
 import { bodyRng, purposeRng, stageRng } from '../seed';
 import { isLocked } from '../tides';
 import { luminosityAt } from './star';
+import { iceMix } from './deposits/chemistry';
 import type {
+  Chemistry,
   DiskFacts,
   Impact,
   Ingredient,
@@ -248,6 +250,8 @@ export interface BodyFixed {
   e: number;
   /** A moon's distance from its planet, planet radii. */
   planetDistance?: number;
+  /** A moon's orbital speed round its planet, km/s, for the speed of impacts on it (S16c-16). */
+  orbitSpeed?: number;
   /** Years after collapse. */
   formedTime: number;
   /** AU from the star, before migration. */
@@ -275,6 +279,13 @@ export interface BodyFixed {
   impacts: readonly Impact[];
   /** The star's early heat (aluminium-26), relative to the Sun's (S15-19). */
   earlyHeat: number;
+  /**
+   * An icy body's ices (S16c-16): the shares of its ice that are water, carbon dioxide, ammonia,
+   * methane and nitrogen, by where it formed against the ice lines at the system's C/O (`iceMix`,
+   * sprint 16's pure function; the deposits add the body's own scatter, which stage 6 leaves out).
+   * Absent on bodies that aren't icy.
+   */
+  iceMix?: Chemistry['ices'];
   /**
    * Only on what `bulkOf` returns for a body that lost something (S16c-5): the body as it joined
    * stage 6, for what was settled then (its rock's starting heat, `startOf`).
@@ -352,10 +363,11 @@ export function planetFixed(
   const giant = GIANTS.has(b.kind);
   const radius = giant ? radiusOf(b.mass, conditionsOf(b, star)) : coreRadius(b.mass);
   const locked = isLocked(b, star);
+  const basics = bodyBasics(b.mass, radius, giant);
   return {
     role: 'planet',
     kind: b.kind,
-    ...bodyBasics(b.mass, radius, giant),
+    ...basics,
     a: b.a,
     e: b.e,
     formedTime: b.formedTime,
@@ -365,7 +377,19 @@ export function planetFixed(
     locked,
     impacts: ws.impacts[b.id] ?? [],
     earlyHeat: star.earlyHeat,
+    ...iceMixOf(ws, basics.icy && !giant, b.formedAt, star),
   };
+}
+
+/** `iceMix` for an icy body (S16c-16), from the disk's ice lines and the system's C/O; none else. */
+function iceMixOf(
+  ws: WorkingSystem,
+  icy: boolean,
+  formedAt: number,
+  star: StarFacts,
+): { iceMix?: Chemistry['ices'] } {
+  if (!icy || !ws.disk) return {};
+  return { iceMix: iceMix(ws.disk.iceLines, formedAt, star.elements.carbonToOxygen) };
 }
 
 /**
@@ -413,14 +437,16 @@ export function moonFixed(
   const tides = m.origin === 'disk' && GIANTS.has(planet.kind);
   // In a chain its forced e heats it; outside one, its free e, which tides have damped (S16c-12).
   const heatOf = (e: number) => (tides ? tidalHeatOf(planetMass, radiusKm, distanceKm, e) : 0);
+  const basics = bodyBasics(m.mass, radiusKm / EARTH_RADIUS_KM, false);
   return {
     role: 'moon',
     origin: m.origin,
     planetMass,
-    ...bodyBasics(m.mass, radiusKm / EARTH_RADIUS_KM, false),
+    ...basics,
     a: planet.a,
     e: planet.e,
     planetDistance: distanceKm / planetRadiusKm,
+    orbitSpeed: Math.sqrt((GM_EARTH * planetMass) / distanceKm),
     formedTime: m.formedTime,
     formedAt: m.formedAt,
     tidalHeat: heatOf(m.forcedE ?? FREE_E),
@@ -436,6 +462,7 @@ export function moonFixed(
     locked: isLockedMoon(m),
     impacts: ws.impacts[m.id] ?? [],
     earlyHeat: star.earlyHeat,
+    ...iceMixOf(ws, basics.icy, m.formedAt, star),
   };
 }
 

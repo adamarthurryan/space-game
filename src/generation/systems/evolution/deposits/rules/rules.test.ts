@@ -24,6 +24,7 @@ import {
   AIRLESS_ICE_LIMIT,
   COLD_POLES,
   LARGE_ICY_RADIUS,
+  METHANE_AIR,
   NITROGEN_AIR,
   NITROGEN_FROST,
   UNDER_AIR_ICE_LIMIT,
@@ -208,6 +209,11 @@ const CASES: readonly [string, DepositInput, DepositInput][] = [
     icyMoon({ values: { air: { nitrogen: NITROGEN_AIR * 0.99, methane: 1 }, airless: false } }),
   ],
   [
+    'methane-air',
+    icyMoon({ values: { air: { nitrogen: 1.4, methane: METHANE_AIR }, airless: false } }),
+    icyMoon({ values: { air: { nitrogen: 1.4, methane: METHANE_AIR * 0.99 }, airless: false } }),
+  ],
+  [
     'nitrogen-ice',
     comet(30, { radiusKm: LARGE_ICY_RADIUS, temperature: NITROGEN_FROST }),
     comet(30, { radiusKm: LARGE_ICY_RADIUS - 1, temperature: NITROGEN_FROST }),
@@ -317,6 +323,7 @@ const TABLE_ROWS = [
   'lean-ammonia',
   'brine-ammonia',
   'nitrogen-air',
+  'methane-air',
   'nitrogen-ice',
   'silicate-rock',
   'carbonaceous-rock',
@@ -351,6 +358,7 @@ const ALWAYS = [
   'co2-ices',
   'lean-ammonia',
   'nitrogen-air',
+  'methane-air',
   'silicate-rock',
   'carbonaceous-rock',
   'metal-core',
@@ -402,6 +410,20 @@ describe('the deposit tables', () => {
     // Nor on a body that doesn't keep its air.
     expect(fires('nitrogen-air', world(2.5, { values: { airless: true } }))).toBe(false);
     expect(fires('co2-air', quiet)).toBe(false);
+  });
+
+  it('place methane by its own pressure in the air, always, like nitrogen (S16c-16)', () => {
+    const titan = (methane: number, more: Partial<BodyStateValues> = {}) =>
+      icyMoon({ values: { air: { nitrogen: 1.4, methane }, airless: false, ...more } });
+    const [m, ...rest] = alone('methane-air', titan(0.07));
+    expect(rest).toEqual([]);
+    expect(m!.material).toBe('methane');
+    expect(m!.setting).toBe('atmosphere');
+    expect(m!.concentration).toBeCloseTo(0.07 / 1.47, 12);
+    // Its own part of the column: the nitrogen's tonnes times their pressures' ratio.
+    expect(m!.tonnes / alone('nitrogen-air', titan(0.07))[0]!.tonnes).toBeCloseTo(0.07 / 1.4, 9);
+    expect(fires('methane-air', titan(METHANE_AIR * 0.99))).toBe(false);
+    expect(fires('methane-air', titan(0.07, { airless: true }))).toBe(false);
   });
 
   it('place no surface or body ice on a body warmer today than the ice stays at', () => {

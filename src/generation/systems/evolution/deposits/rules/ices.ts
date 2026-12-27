@@ -8,6 +8,7 @@
  * share of the body (or of the air) as their hidden number (S16-12).
  */
 
+import { LARGE_ICY_RADIUS, THICK_AIR } from '../../ices';
 import { OCEAN_HEAT } from '../../processes';
 import { AMMONIA_SHARE } from '../chemistry';
 import type { Chemistry } from '../../../types';
@@ -24,15 +25,20 @@ import {
   shareBand,
 } from './facts';
 
-/** A thick atmosphere, bar (Titan's is 1.5). */
-export const THICK_AIR = 0.5;
+/** A thick atmosphere, bar (Titan's is 1.5): stage 6's, which its methane draw reads too (S16c-16). */
+export { THICK_AIR };
 /**
  * Enough nitrogen in a body's air to be worth taking, bar of its own (S16b-60): Titan has 1.4,
  * Earth 0.78, Venus 3.2, Mars 2 × 10⁻⁴.
  */
 export const NITROGEN_AIR = 0.1;
+/**
+ * Enough methane in a body's air to be worth taking, bar of its own (S16c-16, the study note's G1):
+ * Titan has about 0.07 at the surface.
+ */
+export const METHANE_AIR = 0.01;
 /** A large icy body, km of radius: Triton (1 353), Pluto (1 188) and Eris (1 163), not Charon (606). */
-export const LARGE_ICY_RADIUS = 1000;
+export { LARGE_ICY_RADIUS };
 /** Cold enough for nitrogen ice to stay on the surface, K: Triton is 38, Pluto about 44. */
 export const NITROGEN_FROST = 50;
 /** Cold enough for a carbon dioxide cap at the poles, K of mean temperature (Mars is about 210). */
@@ -289,6 +295,20 @@ export const ICE_RULES: readonly DepositRule[] = [
     band: (input) => shareBand('nitrogen', gasShare(input, 'nitrogen')),
     tonnes: (input) => airTonnes(input.fixed, pressureOf(input), gasShare(input, 'nitrogen')),
     rests: (input) => (input.past.volcanicYears > 0 ? ['volcanicYears'] : []),
+  },
+  {
+    // Like `nitrogen-air` (S16c-16): the air is a fact, so always, wherever methane's own pressure
+    // is worth taking. Stage 6 puts methane in the air only while an icy body resupplies it today.
+    id: 'methane-air',
+    material: 'methane',
+    applies: (input) => input.values !== undefined,
+    when: (input) => keepsAir(input) && (input.values!.air.methane ?? 0) >= METHANE_AIR,
+    odds: 1,
+    grade: 'bulk',
+    setting: 'atmosphere',
+    band: (input) => shareBand('methane', gasShare(input, 'methane')),
+    tonnes: (input) => airTonnes(input.fixed, pressureOf(input), gasShare(input, 'methane')),
+    rests: [],
   },
   {
     id: 'nitrogen-ice',

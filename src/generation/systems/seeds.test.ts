@@ -77,7 +77,7 @@ import {
   spacingViolations,
 } from './spacing';
 import { FEW_PLANETS, MAX_E } from './migration';
-import { aggregateRows, rowOf, type SystemStatistics } from './stats';
+import { aggregateRows, rowOf, TITAN_NITROGEN, type SystemStatistics } from './stats';
 import { isLocked } from './tides';
 import {
   STAR_ID,
@@ -699,6 +699,35 @@ describe('a thousand seeds', () => {
     expect(share('ice-giant')).toBeGreaterThan(0.1);
     expect(share('ice-giant')).toBeLessThan(0.3);
     expect(unbroken).toBeGreaterThan(50);
+  });
+
+  it('Titans from ices, at least one per 200 systems; methane only with its haze and its air (S16c-16)', () => {
+    let titans = 0;
+    let hazy = 0;
+    for (const { ws, g } of runs) {
+      const bodies = [
+        ...g.summary.planets.map((b) => ({ ...b, moon: false })),
+        ...g.summary.moons.map((b) => ({ ...b, moon: true })),
+      ];
+      for (const b of bodies) {
+        const w = b.world;
+        if (!w) continue;
+        const what = `${ws.seed} ${b.id}`;
+        const { main, pressure = 0 } = w.atmosphere;
+        if (b.moon && main === 'nitrogen' && pressure >= TITAN_NITROGEN) titans++;
+        // Methane in the air is resupplied today: hazy, going on, and a deposit of its own.
+        const on = w.ongoing.includes('methane-outgassing');
+        expect(w.traits.includes('hazy'), what).toBe(on);
+        expect(
+          b.deposits.some((d) => d.rule === 'methane-air'),
+          what,
+        ).toBe(on);
+        if (on) hazy++;
+      }
+    }
+    // Measured: 41 Titans over the thousand seeds, and 273 hazy bodies, 3 of them moons.
+    expect(titans).toBeGreaterThanOrEqual(N / 200);
+    expect(hazy).toBeGreaterThan(0);
   });
 
   it('converted moons and small bodies are all there, with names of their own (S14-21 to S14-24)', () => {

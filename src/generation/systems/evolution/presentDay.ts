@@ -17,9 +17,10 @@
  *   hydrogen (Hycean, S15-18).
  * - **Surface age, traits, processes going on today** (sprint 16c, planning/sprint-16c.md): until
  *   step 6 makes it, every surface is as old as the body (the star's age less its formation time).
- *   Its step 3 gives the traits of tides and layering, step 4 `ice-stripped` (`traitsOf`; `thawed`
- *   is added by `evolve.ts`, which knows the turnoff), and step 4 the rate-based processes going on
- *   today (`ongoingOf`, from the last step's change, S16c-20). Step 6's `traitStep` takes them over.
+ *   Its step 3 gives the traits of tides and layering, step 4 `ice-stripped`, step 5 `hazy`
+ *   (`traitsOf`; `thawed` is added by `evolve.ts`, which knows the turnoff), and step 4 the
+ *   rate-based processes going on today (`ongoingOf`, from the last step's change, S16c-20), step 5
+ *   `methane-outgassing`, drawn by `evolveBody` at the present day. Step 6's `traitStep` takes them over.
  *
  * `f` is the body as stage 6 left it (`bulkOf`, S16c-5).
  */
@@ -36,6 +37,7 @@ import { AIR_TOP } from '../physical';
 import {
   COVERING_DEPTH,
   depthOf,
+  HAZE_METHANE,
   HYCEAN_MAX,
   MOLTEN_SURFACE,
   pressureOf,
@@ -101,9 +103,17 @@ export function traitsOf(s: Readonly<BodyStateValues>, f: BodyFixed, age: number
     traits.push('heated-once');
   }
   if (s.layering !== undefined) traits.push(LAYERING_TRAIT[s.layering]);
+  if (isHazy(s)) traits.push('hazy');
   if (isIceStripped(s, f)) traits.push('ice-stripped');
   return traits;
 }
+
+/**
+ * Whether a body's air holds a methane haze today (S16c-16): methane of at least `HAZE_METHANE`, the
+ * same haze that darkens its albedo, over a surface that keeps air.
+ */
+export const isHazy = (s: Readonly<BodyStateValues>): boolean =>
+  !s.airless && s.envelope <= 0 && (s.air.methane ?? 0) >= HAZE_METHANE;
 
 /**
  * Whether a body lost at least `STRIPPED_SHARE` of the water and ices it started with to space
@@ -135,14 +145,17 @@ function goingSoon(before: number, now: number, dt: number): boolean {
  *   fate (`ownVapour`), falling;
  * - `water-escaping`: water as vapour or seas, falling (steam escaping, an ocean boiling away);
  * - `envelope-escaping`: a hydrogen envelope, falling.
- * Each only while it would be gone within `ONGOING_HORIZON` at that rate.
+ * Each only while it would be gone within `ONGOING_HORIZON` at that rate. And by duty cycle:
+ * - `methane-outgassing` (S16c-16): methane in the air, which stage 6 puts there only at the present
+ *   day, when the body's draw says it is being resupplied (`methaneToday` in `ices.ts`).
  */
 export function ongoingOf(
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
   last: { values: Readonly<BodyStateValues>; dt: number } | undefined,
 ): OngoingProcess[] {
-  if (!last) return [];
+  const methane = (s.air.methane ?? 0) > 0;
+  if (!last) return methane ? ['methane-outgassing'] : [];
   const out: OngoingProcess[] = [];
   const { values: b, dt } = last;
   const { ices } = startOf(f).ingredients;
@@ -154,6 +167,7 @@ export function ongoingOf(
   const wet = s.waterState === 'vapour' || s.waterState === 'liquid';
   if (wet && goingSoon(b.water, s.water, dt)) out.push('water-escaping');
   if (goingSoon(b.envelope, s.envelope, dt)) out.push('envelope-escaping');
+  if (methane) out.push('methane-outgassing');
   return out;
 }
 
