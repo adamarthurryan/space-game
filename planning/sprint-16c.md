@@ -249,6 +249,19 @@ The look decides:
 
 The look's answers are added to this plan before step 9.
 
+### The look's answers (in discussion)
+
+From the user's review notes ([`notes/look-16c-review-notes.md`](notes/look-16c-review-notes.md)). Settled so far:
+
+- **Life is deterministic:** certain once its conditions hold, no roll. Simple life after 500 Myr, oxygen-making 1 Gyr after that, and a new **complex life** stage 1 Gyr after that. Replaces decision 649's 0.5 rolls and S16c-32.
+- **Deposits are deterministic:** a deposit exists whenever its rule's conditions hold. Its odds become a hidden rarity (how widespread or hard to find it is), which the element mix still scales. Being worked out.
+- **Bombardment** as an intensity per epoch starts in this sprint, not in 16d.
+- **The gas-giant tuning is dropped:** growth and efficiency go back to their physical scaling, and the result is compared with surveys, not tuned to a share.
+- **The star mix stays** as it is for now.
+- **Surface temperature** is shown in the inspector's Physical section.
+- **Deferred:** the wider deposits revisit (a trace tier, biomass, deposits under the ice), before sprints 19 and 20. Gaian steering, other surface liquids, weird rain, space weather beyond the XUV and a "cool" score go to `gameplay-ideas.md`.
+- **Fixes:** the swelling star's entry before what it caused.
+
 ## Part 2: branching events and life (generator)
 
 Planned in less detail; the look may change it.
