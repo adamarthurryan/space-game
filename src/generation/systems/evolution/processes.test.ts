@@ -25,6 +25,7 @@ import {
   ROCK_FLOOR_PRESSURE,
   runawayFlux,
   saturationPressure,
+  steamLeft,
   shorelineRatio,
   surfaceTemperatureOf,
   surfaceVolcanic,
@@ -186,6 +187,61 @@ describe('processes alone (S15-12)', () => {
     expect(venus.values.air.water).toBeUndefined();
     expect(venus.values.air['carbon-dioxide']).toBeGreaterThan(30);
     expect(venus.values.surfaceTemperature).toBeGreaterThan(500);
+  });
+
+  it('dries a Venus within its first Gyr, and keeps an Earth’s seas (S16c-42)', () => {
+    const venus = evolve({ mass: 0.815, radius: 0.949, a: 0.723, water: rockyWater(1, 0.815) });
+    const dry = venus.entries.find((e) => e.event === 'water-lost')!;
+    expect(dry.time).toBeLessThan(1e9);
+    const earth = evolve({ mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) }, SUN, {
+      tectonics: 'plate',
+    });
+    expect(earth.values.water).toBeCloseTo(earth.start.water, 6);
+  });
+
+  it('loses steam at the energy limit, held back by diffusion (S16c-42)', () => {
+    const f = fixedOf({ mass: 1, radius: 1, a: 1 });
+    const context = (age: number, dt: number, a = 1) => {
+      const c = stepContexts(SUN, { disk: DISK }).at(-1)!;
+      return { c: { ...c, time: age, dt }, f: { ...f, a } };
+    };
+    const s = { ...startingValues(f, SUN), air: {} };
+
+    // Today's Sun at 1 AU, pure steam: η π R³ F / (G M) of hydrogen, by hand. F_XUV 4.6 mW/m²
+    // (Ribas et al. 2005) gives 0.1 × π × (6.371e6)³ × 4.6e-3 / (6.674e-11 × 5.972e24) = 938 kg/s,
+    // nine times that in water: 2.65e20 kg a Gyr, 0.19 of an Earth ocean (1.4e21 kg).
+    const now = context(4.6e9, 1e6);
+    const perGyr = (10 - steamLeft(10, s, now.f, now.c)) * 1000;
+    expect(perGyr).toBeGreaterThan(0.17);
+    expect(perGyr).toBeLessThan(0.21);
+
+    // Under strong XUV diffusion holds: the same whatever the XUV, some 20 oceans a Gyr.
+    const young = context(5e7, 1e6, 0.3);
+    const closer = context(5e7, 1e6, 0.1);
+    const lost = 100 - steamLeft(100, s, young.f, young.c);
+    expect(100 - steamLeft(100, s, closer.f, closer.c)).toBeCloseTo(lost, 9);
+    expect(lost * 1000).toBeGreaterThan(10);
+    expect(lost * 1000).toBeLessThan(30);
+    // Other air slows it, more as the steam thins.
+    const under = { ...s, air: { 'carbon-dioxide': 90 } };
+    expect(1 - steamLeft(1, under, young.f, young.c)).toBeLessThan(
+      1 - steamLeft(1, s, young.f, young.c),
+    );
+
+    // One long step is many short ones, across the change from one limit to the other.
+    const long = context(3e7, 2e7, 0.7);
+    const once = steamLeft(0.5, under, long.f, long.c);
+    let many = 0.5;
+    for (let k = 1; k <= 20; k++) {
+      const part = context(1e7 + k * 1e6, 1e6, 0.7);
+      many = steamLeft(many, under, part.f, part.c);
+    }
+    expect(once).toBeGreaterThan(0);
+    expect(once).toBeLessThan(0.5);
+    expect(many).toBeCloseTo(once, 6);
+    // And a long enough one leaves none.
+    const all = context(1e9, 9e8, 0.7);
+    expect(steamLeft(0.5, under, all.f, all.c)).toBe(0);
   });
 
   it('holds Earth temperate with plate tectonics, by locking carbon dioxide in rock (S15-22)', () => {

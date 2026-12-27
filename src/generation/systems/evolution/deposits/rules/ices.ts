@@ -17,6 +17,7 @@ import { airTonnes, bodyTonnes, regionalTonnes, SETTING_SHAPE, type SettingShape
 import {
   gasShare,
   hasIce,
+  iceOrigin,
   iceShare,
   iceTotalShare,
   isSmall,
@@ -145,9 +146,7 @@ function iceTonnes(input: DepositInput, rng: Parameters<DepositRule['tonnes']>[1
  * nothing.
  */
 const ammoniaIce = (input: DepositInput) =>
-  input.fixed.icy &&
-  input.fixed.formedAt >= input.fixed.iceLines.ammonia &&
-  iceStays(input, 'ammonia');
+  input.fixed.icy && iceOrigin(input) >= input.fixed.iceLines.ammonia && iceStays(input, 'ammonia');
 /** Rocky, volcanic in its past, and keeping an atmosphere: the carbon dioxide its volcanoes made. */
 const volcanicCo2Air = (input: DepositInput) =>
   !input.fixed.icy &&
@@ -244,7 +243,7 @@ export const ICE_RULES: readonly DepositRule[] = [
       input.fixed.icy &&
       iceStays(input, 'methane') &&
       (input.fixed.radiusKm >= LARGE_ICY_RADIUS ||
-        input.fixed.formedAt >= input.fixed.iceLines.methane),
+        iceOrigin(input) >= input.fixed.iceLines.methane),
     odds: (input) => Math.min(MAX_ODDS, METHANE_ODDS * input.chemistry.elements.carbonToOxygen),
     grade: 'bulk',
     setting: iceSetting,

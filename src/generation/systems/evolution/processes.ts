@@ -248,9 +248,24 @@ const G_SI = G_KM * 1e9;
 
 /**
  * Energy-limited escape (Zahnle & Catling 2017, arXiv:1702.03386, eq. 28; Owen & Wu 2017):
- * Ṁ = η π R³ F_xuv / (G M), applied to the hydrogen envelope over the step with the planet's radius
- * at its start (`radiusOf`, Lopez & Fortney 2014, at the step's flux and age). The only planet mass
- * stage 6 changes.
+ * Ṁ = η π R³ F_xuv / (G M), kg of hydrogen over the step (the XUV integrated over it, `xuvDose`), from
+ * a body of `mass` M⊕ and `radiusKm` that takes in XUV over its own disk.
+ */
+function energyLimitedKg(f: BodyFixed, c: StepContext, mass: number, radiusKm: number): number {
+  const fluenceSI =
+    ((xuvDose(c.star, c.time - c.dt, c.time) * SUN_XUV_FLUX * SECONDS_PER_JULIAN_YEAR) /
+      (f.a * c.orbitScale) ** 2) *
+    fluxFactor(f.e);
+  const radiusM = radiusKm * 1000;
+  return (
+    (ESCAPE_EFFICIENCY * Math.PI * radiusM ** 3 * fluenceSI) / (G_SI * mass * KG_PER_EARTH_MASS)
+  );
+}
+
+/**
+ * Escape of a hydrogen envelope (S15-16), at the energy limit over the step with the planet's radius
+ * at its start (`radiusOf`, Lopez & Fortney 2014, at the step's flux and age). With water and ices
+ * lost to space (`lost`), the only planet mass stage 6 changes.
  */
 const envelopeEscape: Process = (s, f, c) => {
   if (isGiant(f) || !(s.envelope > 0)) return undefined;
@@ -259,14 +274,8 @@ const envelopeEscape: Process = (s, f, c) => {
   const mass = core + gas;
   // The radius at the plain flux, as `conditionsOf` gives it to the other stages (S16c-9).
   const flux = c.luminosity / (f.a * c.orbitScale) ** 2;
-  const radiusM =
-    radiusOf({ ...f.ingredients, gas }, { flux, age: c.time }) * EARTH_RADIUS_KM * 1000;
-  const fluenceSI =
-    ((xuvDose(c.star, c.time - c.dt, c.time) * SUN_XUV_FLUX * SECONDS_PER_JULIAN_YEAR) /
-      (f.a * c.orbitScale) ** 2) *
-    fluxFactor(f.e);
-  const lostKg =
-    (ESCAPE_EFFICIENCY * Math.PI * radiusM ** 3 * fluenceSI) / (G_SI * mass * KG_PER_EARTH_MASS);
+  const radiusKm = radiusOf({ ...f.ingredients, gas }, { flux, age: c.time }) * EARTH_RADIUS_KM;
+  const lostKg = energyLimitedKg(f, c, mass, radiusKm);
   const left = gas - lostKg / KG_PER_EARTH_MASS;
   const envelope = left > 0 ? left / (core + left) : 0;
   if (envelope <= ENVELOPE_GONE)
@@ -359,6 +368,8 @@ const THIN_AIR = 0.001;
 const CLOUDS_FULL = 30;
 /** Water deep enough to cover the surface, km of global layer. */
 export const COVERING_DEPTH = 0.1;
+/** Liquid water at least this deep, km of global layer, is an ocean world (Earth has 2.7). */
+export const OCEAN_WORLD_DEPTH = 5;
 /** Km of global layer per Earth ocean on an Earth-sized body (1.4e21 kg over 5.1e14 m²). */
 const KM_PER_OCEAN = 2.745;
 /**
@@ -486,8 +497,6 @@ export const CRITICAL_TEMPERATURE = 647.1;
 const WATER_L_OVER_R = 4889;
 /** Under a hydrogen envelope, water is liquid up to this, K (S15-18's Hycean range). */
 export const HYCEAN_MAX = 400;
-/** Vapour escapes with this e-folding time, years: an Earth ocean in a few hundred Myr (S15-21). */
-export const WATER_LOSS_TIME = 5e7;
 /** Less water than this (Earth oceans) is gone. */
 export const WATER_GONE = 1e-4;
 /**
@@ -701,6 +710,86 @@ export function saturationPressure(t: number): number {
   return Math.min(CRITICAL_PRESSURE, Math.exp(ln) / 1e5);
 }
 
+/** Hydrogen's share of water's mass: what escapes when sunlight splits steam (S16c-42). */
+const HYDROGEN_IN_WATER = 2.016 / 18.015;
+/**
+ * Hydrogen's binary diffusion through oxygen, b = 4.8 × 10¹⁹ T^0.75 per m per s (Zahnle, Kasting and
+ * Pollack 1986, as Luger & Barnes 2015, Astrobiology 15, 119, eq. 13), at the 400 K they take for the
+ * thermosphere's base. The limit goes as T^−0.25, so the temperature hardly matters.
+ */
+const ESCAPE_LAYER_T = 400;
+const HYDROGEN_DIFFUSION = 4.8e19 * ESCAPE_LAYER_T ** 0.75;
+const BOLTZMANN_SI = 1.380649e-23;
+const HYDROGEN_ATOM = 1.674e-27;
+/** An oxygen atom's mass less a hydrogen atom's, kg. */
+const OXYGEN_EXCESS = 2.49e-26;
+
+/**
+ * Earth oceans of water left of `oceans` of steam after a step (S16c-42): sunlight splits the steam,
+ * its hydrogen escapes, and its oxygen stays behind, drawn down into the rock (not followed: `oxidising`
+ * is the rules'). Two limits, the smaller holding:
+ * - **energy**: hydrogen at `energyLimitedKg`, from the solid radius (steam's own depth, which would
+ *   raise it a little, is left out), so nine times its mass in water;
+ * - **diffusion**: hydrogen has to rise through the heavier gas (Hunten 1973; Luger & Barnes 2015),
+ *   b g (m_O − m_H) / kT × x, with x hydrogen's share of the upper air: 2/3 in pure steam, falling as
+ *   the steam thins out in the rest of the air (each water molecule split into three atoms, the other
+ *   gases whole): x = 2w / (d + 3w), with d the rest of the air in oceans of water of as many
+ *   molecules.
+ *
+ * So dw/dt = −min(E, D x(w)). x only falls with w, so once diffusion holds it holds to the end: the
+ * step is a straight line down to w* where D x = E, then d/2 ln(w₀/w) + 3/2 (w₀ − w) = D t, solved by
+ * Newton's method. Exact over a step of any length, so 30 steps are as good as many. Under
+ * `WATER_GONE` it is gone (0). With the XUV saturated an Earth at Venus's distance loses about 20 oceans
+ * a Gyr at most (diffusion), and its last tenth in tens of Myr.
+ */
+export function steamLeft(
+  oceans: number,
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  c: StepContext,
+): number {
+  if (!(oceans > 0) || !(f.radius > 0) || !(c.dt > 0)) return oceans;
+  const perOcean = EARTH_OCEAN * KG_PER_EARTH_MASS * HYDROGEN_IN_WATER;
+  // Oceans a step at the energy limit, and at the diffusion limit with x = 1.
+  const energy = energyLimitedKg(f, c, f.mass, f.radius * EARTH_RADIUS_KM) / perOcean;
+  const area = 4 * Math.PI * (f.radius * M_PER_EARTH_RADIUS) ** 2;
+  const flux =
+    (HYDROGEN_DIFFUSION * f.gravity * EARTH_G * OXYGEN_EXCESS) / (BOLTZMANN_SI * ESCAPE_LAYER_T);
+  const diffusion = (flux * HYDROGEN_ATOM * area * c.dt * SECONDS_PER_JULIAN_YEAR) / perOcean;
+  if (!(energy > 0) || !(diffusion > 0)) return oceans;
+  let moles = 0;
+  for (const gas in s.air) {
+    if (gas !== 'water') moles += (s.air[gas as Gas] ?? 0) / MOLAR_MASS[gas as Gas];
+  }
+  const d = (moles * MOLAR_MASS.water * f.radius ** 2) / (STEAM_BAR_PER_OCEAN * f.gravity);
+
+  // At the energy limit down to `turn`, where D x(w) falls to E.
+  const x = energy / diffusion;
+  const turn = x < 2 / 3 ? (d * x) / (2 - 3 * x) : Infinity;
+  let w = oceans;
+  let part = 1;
+  if (w > turn) {
+    const share = (w - turn) / energy;
+    if (share >= 1) return w - energy >= WATER_GONE ? w - energy : 0;
+    part = 1 - share;
+    w = turn;
+  }
+  if (!(w >= WATER_GONE)) return 0;
+  // Then at the diffusion limit for the rest of the step.
+  const passed = (left: number) => (d / 2) * Math.log(w / left) + 1.5 * (w - left);
+  const total = diffusion * part;
+  if (passed(WATER_GONE) <= total) return 0;
+  // In ln(left) `passed` is concave, so Newton's steps from the top never overshoot.
+  let y = Math.log(w);
+  for (let k = 0; k < 50; k++) {
+    const left = Math.exp(y);
+    const step = (total - passed(left)) / (d / 2 + 1.5 * left);
+    y -= step;
+    if (Math.abs(step) < 1e-12) break;
+  }
+  return Math.min(w, Math.max(WATER_GONE, Math.exp(y)));
+}
+
 /**
  * Water (S15-21, S15-23): the runaway greenhouse past its threshold flux; liquid, ice or vapour by
  * temperature and pressure; vapour lost to space; years wet; an ocean under the ice of an icy body
@@ -720,18 +809,32 @@ const water: Process = (s, f, c) => {
       return { crossed: [{ id: 'runaway-greenhouse', changes }] };
     }
   }
-  const next = waterStateOf(s, s.surfaceTemperature, f);
+  // Under the runaway's flux a thick steam can't last (that is what the limit means), so steam under
+  // other air condenses once the air without it would be cool enough (S16c-42).
+  let t = s.surfaceTemperature;
+  const steamy = !s.runaway && state === 'vapour' && s.air.water !== undefined;
+  if (steamy && !ownVapour(s, f) && fluxOf(f, c) < runawayFlux(f.mass, c.temperature)) {
+    const dry = { ...s.air };
+    delete dry.water;
+    t = surfaceTemperatureOf({ ...s, air: dry }, f, fluxOf(f, c), c.time);
+  }
+  const next = waterStateOf(s, t, f);
   if (next !== state && w > 0) {
-    crossed.push({ id: stateChange(s, state, next), changes: { waterState: next } });
+    const changes: Partial<BodyStateValues> = { waterState: next };
+    if (steamy && !ownVapour(s, f)) {
+      changes.air = { ...s.air };
+      delete changes.air.water;
+    }
+    crossed.push({ id: stateChange(s, state, next), changes });
     state = next;
   }
 
   const set: Partial<BodyStateValues> = {};
-  // Vapour escapes (on a body with a surface; an envelope keeps it), under air: where its own vapour
-  // decides, `iceLoss` takes it (S16c-14). An icy body's water is all at its surface, so what it
-  // loses is lost from its mass (S16c-5).
+  // Vapour escapes (on a body with a surface; an envelope keeps it), under air (S16c-42), and is part
+  // of the air while it lasts: where its own vapour decides, `iceLoss` takes it (S16c-14). An icy
+  // body's water is all at its surface, so what it loses is lost from its mass (S16c-5).
   if (state === 'vapour' && s.envelope <= 0 && w > 0 && !ownVapour(s, f)) {
-    w *= Math.exp(-c.dt / WATER_LOSS_TIME);
+    w = steamLeft(w, s, f, c);
     const icy = startOf(f).icy;
     if (w < WATER_GONE) {
       const changes: Partial<BodyStateValues> = { water: 0, waterState: 'none' };
@@ -747,7 +850,7 @@ const water: Process = (s, f, c) => {
     }
     set.water = w;
     if (icy) set.lost = { ...s.lost, water: (s.lost.water ?? 0) + (s.water - w) * EARTH_OCEAN };
-    if (s.runaway) set.air = { ...s.air, water: steamOf(w, f) };
+    set.air = { ...s.air, water: steamOf(w, f) };
   }
   if (state === 'liquid') set.wetYears = s.wetYears + c.dt;
 
@@ -1013,6 +1116,7 @@ export const WEATHERING_AIR = 0.1;
  * liquid water under at least `WEATHERING_AIR`. A large impact that melts the body renews it too,
  * at its own date (`rules/impacts.ts`). Since sprint 16c's step 8 also an icy shell over an ocean
  * flexed by tides of at least `OCEAN_HEAT` (`flexedShell`), as Enceladus's south is (tides ≈ 0.025).
+ * And an ocean world whatever its air (S16c-47): its surface is its sea.
  */
 export function renewedNow(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
   if (!hasSurface(s, f)) return false;
@@ -1022,7 +1126,9 @@ export function renewedNow(s: Readonly<BodyStateValues>, f: BodyFixed, time: num
     s.tectonics === 'plate' ||
     (f.icy && s.heat >= ICE_RENEW_HEAT) ||
     (f.icy && s.subsurfaceOcean && tidalHeatAt(f, time) >= OCEAN_HEAT) ||
-    (s.waterState === 'liquid' && s.water > 0 && pressureOf(s.air) >= WEATHERING_AIR)
+    (s.waterState === 'liquid' &&
+      s.water > 0 &&
+      (pressureOf(s.air) >= WEATHERING_AIR || depthOf(s.water, f) >= OCEAN_WORLD_DEPTH))
   );
 }
 

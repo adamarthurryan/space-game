@@ -532,7 +532,8 @@ export function evolveAll(
  * `swallowed`; comets and icy small bodies its heat reached dry out; then every orbit round the star
  * widens by the mass it lost (planets, small bodies, belts' edges, the companion), before the
  * deposits. The star's log tells its late track (`lateStarEntries`), and each surviving stepped
- * body's what it did there (`swellingEntry`, S16b-62). `thawed` lists bodies frozen at turnoff with liquid water today.
+ * body's what it did there (`swellingEntry`, S16b-62). `thawed` lists bodies frozen at turnoff that have had liquid
+ * water since.
  */
 export function evolutionStage(
   ws: WorkingSystem,
@@ -561,8 +562,8 @@ export function evolutionStage(
     rules,
     processes,
   )) {
-    addEntries(id, entries);
     if (swallowed !== undefined) {
+      addEntries(id, entries);
       if (fixed.role === 'planet') swallowedAt.set(id, swallowed);
       continue;
     }
@@ -573,11 +574,25 @@ export function evolutionStage(
     if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: tidalHeatAt(fixed, star.age) };
     worlds[id] = presentDay(values, bulk, star.age);
     stepped.set(id, { fixed: bulk, ...(last ? { last } : {}) });
-    if (!at) continue;
-    // A thaw (S16c-15): ice at turnoff, seas today (the trait `thawed` where it shows).
-    if (at.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);
-    const swelling = swellingEntry(star, fixed, at, values);
-    if (swelling) addEntries(id, [swelling]);
+    // A thaw (S16c-15): ice at turnoff, seas since, even if they boiled later (S16c-47; the trait
+    // `thawed` where it shows).
+    if (at?.waterState === 'ice') {
+      const { turnoff } = star.late!;
+      const melted = entries.some((e) => e.time > turnoff && e.changes?.waterState === 'liquid');
+      if (melted) thawed.push(id);
+    }
+    // The swelling before what it caused at the same date (S16c-47); it changes nothing itself, so
+    // the entries replay as they did.
+    const swelling = at && swellingEntry(star, fixed, at, values);
+    const from = swelling ? entries.findIndex((e) => e.time >= swelling.time) : -1;
+    addEntries(
+      id,
+      !swelling
+        ? entries
+        : from < 0
+          ? [...entries, swelling]
+          : [...entries.slice(0, from), swelling, ...entries.slice(from)],
+    );
   }
   // Every world's traits and processes going on today (S16c-19), once all have their world: they
   // read the neighbours. Before the planets' masses change, so `ws.moons` still holds every moon.

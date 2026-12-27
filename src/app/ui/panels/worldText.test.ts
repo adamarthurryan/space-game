@@ -16,6 +16,7 @@ import {
   SURFACE_SHORT,
   surfaceAgeText,
   TRAIT_NAME,
+  temperatureRows,
   worldLine,
   worldRows,
 } from './worldText';
@@ -44,12 +45,23 @@ describe('worldText (S15-37, S15-39)', () => {
       ['Surface', 'Oceans and continents'],
       ['Surface age', 'Renewed today'],
       ['Air', 'Nitrogen, 1.01 bar, with 1.3% steam and oxygen'],
-      ['Temperature', '288 K'],
       ['Ice', 'Polar caps'],
       ['Ocean', 'On the surface'],
       ['Volcanism', 'Active'],
       ['Life', 'Oxygen-making'],
     ]);
+  });
+
+  it('gives Physical its temperatures, only those known (S16c-47)', () => {
+    expect(temperatureRows(earth, 254.4)).toEqual([
+      ['Surface temperature', '288 K'],
+      ['Equilibrium temperature', '254 K (at albedo 0.3)'],
+    ]);
+    const gas = { main: 'hydrogen' as const, gases: {}, oxygen: false };
+    const giant: WorldFacts = { ...earth, temperature: 165, atmosphere: gas };
+    expect(temperatureRows(giant, 110)[0]).toEqual(['Temperature at 1 bar', '165 K']);
+    expect(temperatureRows(undefined, 254)).toHaveLength(1);
+    expect(temperatureRows(undefined)).toEqual([]);
   });
 
   it('says how warm the interior is, and why (S16b-68)', () => {
@@ -58,7 +70,7 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(heatText({ total: 20, tidal: 19.9 })).toBe('20.00 × Earth’s, mostly tidal');
     expect(heatText({ total: 2e-6, tidal: 0 })).toBe('Under 0.01 × Earth’s');
     const rows = worldRows(earth, { total: 1, tidal: 0 });
-    expect(rows[6]).toEqual(['Interior heat', '1.00 × Earth’s, radioactive']);
+    expect(rows[5]).toEqual(['Interior heat', '1.00 × Earth’s, radioactive']);
   });
 
   it('words a giant, an airless body, and the browser line', () => {
@@ -72,10 +84,9 @@ describe('worldText (S15-37, S15-39)', () => {
       volcanic: false,
       life: 'none',
     };
-    expect(worldRows(giant).slice(0, 4)).toEqual([
+    expect(worldRows(giant).slice(0, 3)).toEqual([
       ['Surface', 'None (gas)'],
       ['Air', 'Hydrogen (no surface)'],
-      ['Temperature', '165 K at 1 bar'],
       ['Ice', 'None'],
     ]);
     const moon: WorldFacts = {
@@ -86,12 +97,12 @@ describe('worldText (S15-37, S15-39)', () => {
       ice: { polar: false, subsurface: true, global: true },
     };
     expect(worldRows(moon)[2]).toEqual(['Air', 'None']);
-    expect(worldRows(moon)[4]).toEqual(['Ice', 'Global, under the soil']);
+    expect(worldRows(moon)[3]).toEqual(['Ice', 'Global, under the soil']);
     expect(worldLine(moon)).toBe('icy · airless · 102 K');
-    expect(worldRows(moon)[7]).toEqual(['Life', 'None']);
+    expect(worldRows(moon)[6]).toEqual(['Life', 'None']);
     // An ocean under the ice: life there, none, or not known (S16b-67).
     const life = (underIce: boolean | null) =>
-      worldRows({ ...moon, ocean: 'under-ice' }, null, underIce)[7]![1];
+      worldRows({ ...moon, ocean: 'under-ice' }, null, underIce)[6]![1];
     expect([life(true), life(false), life(null)]).toEqual(['Under the ice', 'None', 'Unknown']);
     expect(worldLine(earth)).toBe(
       'continental · nitrogen and oxygen 1.01 bar · 288 K · oxygen-making life',

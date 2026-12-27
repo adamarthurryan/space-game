@@ -42,6 +42,7 @@ import {
   OLD_ICE_AGE,
   pressureOf,
   saturationPressure,
+  OCEAN_WORLD_DEPTH,
   steamOf,
   surfaceVolcanic,
 } from './processes';
@@ -51,8 +52,8 @@ import { isGiant, type BodyFixed, type BodyStateValues } from './state';
 export const AIRLESS = AIR_TOP;
 /** Air at least this, bar, makes bare rock a desert rather than cratered (Mars has 0.006). */
 export const DESERT_AIR = 0.001;
-/** Liquid water at least this deep, km of global layer, is an ocean world (Earth has 2.7). */
-export const OCEAN_WORLD_DEPTH = 5;
+/** An ocean world's depth (S15-31), in `processes.ts` since its sea renews its surface (S16c-47). */
+export { OCEAN_WORLD_DEPTH };
 /** A Hycean world's solids are at least this share water (S15-18)… */
 export const HYCEAN_WATER = 0.1;
 /** …and the surface under its hydrogen is from this to `HYCEAN_MAX` K. */

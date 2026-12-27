@@ -3,13 +3,14 @@
  * tested in the node environment.
  */
 
-import { G, TWO_PI } from '../../../foundation/math/units';
+import { AU_KM, G, TWO_PI } from '../../../foundation/math/units';
 import { angleBetween, norm, vec3, type Vec3 } from '../../../foundation/math/vec3';
 import {
   meanElementsAt,
   meanOrbitNormal,
   stateFromMeanElements,
 } from '../../../foundation/orbital/propagate';
+import { equilibriumTemperature } from '../../../generation/systems/convert';
 import { SUN_RADIUS_KM } from '../../../generation/systems/disk';
 import { GM_SUN } from '../../../generation/systems/physical';
 import {
@@ -47,6 +48,11 @@ export interface BodyDetails {
     siderealDay?: number;
     /** Spin axis vs. orbit normal (vs. the ecliptic pole for the root), rad; > 90° is retrograde. */
     axialTilt?: number;
+    /**
+     * K, by the light of the star it goes round (a moon's planet does), averaged over the orbit, at
+     * the generator's albedo (S16c-47). Absent for stars, and where the star's light isn't known.
+     */
+    equilibriumTemperature?: number;
   };
   orbit?: {
     parentId: BodyId;
@@ -87,6 +93,21 @@ function spinAxis(sys: BodySystem, id: BodyId): Vec3 | undefined {
   return b.rotation.wRate < 0 ? vec3(-pole.x, -pole.y, -pole.z) : pole;
 }
 
+/** `BodyDetails.physical.equilibriumTemperature` of a body at `t`. */
+function equilibriumOf(sys: BodySystem, id: BodyId, t: number): number | undefined {
+  let b = getBody(sys, id);
+  if (b.star) return undefined;
+  while (b.orbit && b.parentId !== null) {
+    const parent = getBody(sys, b.parentId);
+    if (parent.star) {
+      const { a, e } = meanElementsAt(b.orbit, t);
+      return equilibriumTemperature(parent.star.luminosity, a / AU_KM, e);
+    }
+    b = parent;
+  }
+  return undefined;
+}
+
 export function bodyDetails(sys: BodySystem, id: BodyId, t: number): BodyDetails {
   const b = getBody(sys, id);
   const spin = spinAxis(sys, id);
@@ -103,6 +124,9 @@ export function bodyDetails(sys: BodySystem, id: BodyId, t: number): BodyDetails
   if (b.rotation && b.rotation.wRate !== 0)
     physical.siderealDay = TWO_PI / Math.abs(b.rotation.wRate);
   if (spin) physical.axialTilt = angleBetween(spin, normal);
+
+  const equilibrium = equilibriumOf(sys, id, t);
+  if (equilibrium !== undefined) physical.equilibriumTemperature = equilibrium;
 
   const details: BodyDetails = {
     physical,

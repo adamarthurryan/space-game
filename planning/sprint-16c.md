@@ -704,3 +704,45 @@ The user asked to see what a physical core growth rate does. `GROWTH_TIME_1AU` (
 | 1.5–10 M⊕ planets per system | 2.8 | 2.2 | 2.8 |
 
 Medians are of cores that became gas giants. Planetesimals alone bring the share near the surveys for Sun-like stars but leave almost no gas giant beyond 5 AU (14 of 402, against 322 of 954), so hardly any Saturn; disk moons fall from 6.0 to 2.7 a system and life under ice from 10.8% to 5.9% of systems. With pebbles, cold giants are plentiful but ice giants vanish, as nothing stops a core at its isolation mass. A sound model would need pebbles with an isolation mass, seeds that take time to form, and migration through the gas: a rebuild of stage 3, not a constant. **The user's decision:** keep step 9b; the rebuild is in `gameplay-ideas.md`.
+
+### Step 10 (physics fixes)
+
+- **S16c-42, water escape** (`steamLeft` in `processes.ts`). Steam goes at the smaller of two limits: **energy**, η π R³ F_XUV / (G M) of hydrogen (`energyLimitedKg`, now shared with `envelopeEscape`), so nine times that in water; and **diffusion** of hydrogen through the rest of the air (Hunten 1973; b = 4.8 × 10¹⁹ T^0.75 /m/s at 400 K, Zahnle et al. 1986, Luger and Barnes 2015), about 20 oceans a Gyr at most for an Earth. Both are solved in closed form over a step, so the 30 log-spaced steps are as good as many (tested). Oxygen isn't followed. `iceLoss` uses it too, in place of the same fixed time, where a body's own vapour is all its water; the shoreline's rate, itself a measure of XUV loss, then no longer adds to it. The hand-made Venus dries well within a Gyr and Earth keeps its seas.
+  - **Beyond the plan:** steam that lasts must count as air. Steam not made by a runaway (hot from the start, under carbon dioxide) was never put in `air.water`, which didn't matter while it went in 50 Myr; now it is, and condenses once the flux is under the runaway's and the air without it is cool enough.
+  - **What came out:** the main effect isn't faint stars but water-rich planets that migrated inward. They hold hundreds to thousands of oceans, so they now keep them: 300 planets in a thousand systems that had been stripped to rock stay icy, under up to 1 000 bar of steam (`STEAM_MAX`) over a molten surface. So `ice-stripped` nearly goes, and `water-escaping`, which asks for the water to be gone within 500 Myr, is rarer.
+- **S16c-43, giants' disks** (`giantDisk.ts`, new). T = `GIANT_DISK_T` × (M²/R³)^¼ × (r/R)^−¾ in Jupiter's units, the law of a disk heated by inflow (Canup and Ward 2002, 2006), plus, in T⁴, its surroundings, 150 K × a^−3/7 for a quiet flared disk (Chiang and Goldreich 1997). `GIANT_DISK_T` 1 000 K is set by Jupiter's ice line lying between Europa and Ganymede, which bounds it to 920 to 1 300 K. Check: Io 260 K, dry; Europa 185 K, about 8% water; Ganymede 133 K and Callisto 95 K, icy with a trace of ammonia; Titan 72 K, with ammonia and carbon dioxide and a trace of methane. Enceladus (219 K) comes out dry; it is thought to be younger, from Saturn's rings.
+  - **The moons' water share is affected:** `ICE_RAMP` (6 to 15 radii) is gone; water follows the temperature, by water ice's vapour pressure inside 170 K. Moons with over 25% ice rise from 78% to 89% of disk moons, since light and cold giants' disks are cold nearly down to the planet. A giant that formed inside the star's water line still has dry moons.
+  - **Impact moons** read their ices from where their planet formed (`iceFrom`), as their mass already did; that changes only migrated planets. **Captured moons** are unaffected.
+  - **Titans from giants' disks stay rare (2 → 4), and not for want of ammonia:** 2 630 of 5 951 disk moons formed past the ammonia line, but only 11 of those are near Titan's mass (0.015 M⊕ or more); 4 of the 11 orbit where impacts strip their air, and most of the others keep under 0.1 bar of nitrogen. The limit is the disk moons' masses, not changed here.
+- **S16c-44, impact moons.** `IMPACT_MOON_CHANCE` 0.1 → 0.25, for planets of at least `IMPACT_MOON_MIN_MASS` 0.05 M⊕ (Mercury, the lightest of the four the rate counts), `EMBRYO_TIME` 10 to 100 Myr after the planet is in place. The same draws, so only planets drawn between 0.1 and 0.25 change (an impact moon in place of a captured one, or of none). `embryoStrikes` decides it, for step 11 to take over.
+  - **Rocky planets with a moon rise from 4.3% to 7.4%, not to 20 to 30%.** The rate holds where a moon is possible: 25% of rocky planets not locked to their star have an impact moon, and 36% any moon. But 79% of rocky planets are locked, close-in ones, which have none. Not tuned toward the figure.
+- **S16c-47**, all six:
+  - an ocean at least `OCEAN_WORLD_DEPTH` deep renews the surface whatever the air;
+  - no layering trait on an `ice-stripped` body that is no longer icy, nor under an envelope;
+  - `thawed` means liquid at any time since turnoff;
+  - `star-swelling` goes before the body's entries of the same date;
+  - Physical has the surface temperature (at 1 bar for giants) and the equilibrium temperature, which says its albedo, 0.3, since a real body's differs. Real bodies show only the equilibrium one, stars neither; the World section shows no temperature.
+- **Numbers** (seed-1 to seed-1000; each column adds a fix):
+
+| | Before | + S16c-42 | + S16c-43 | + S16c-44 | + S16c-47 |
+| --- | --- | --- | --- | --- | --- |
+| Systems with a runaway greenhouse | 65.0% | 58.0% | 58.0% | 58.0% | 58.0% |
+| Runaway planets (still wet) | 970 (48) | 836 (88) | same | same | same |
+| Planets with mostly steam for air | 155 | 454 | same | same | same |
+| Molten / desert / ocean + continental planets | 109 / 143 / 404 | 403 / 142 / 404 | same | same | same |
+| Surface ocean, of systems | 31.4% | 31.4% | 31.4% | 31.5% | 31.5% |
+| Surface life, of systems | 20.0% | 20.0% | 20.0% | 20.2% | 20.2% |
+| Life under ice | 10.8% | 10.8% | 11.2% | 11.3% | 11.3% |
+| Titans per 100 giants | 1.5 | 1.5 | 1.6 | 4.2 | 4.2 |
+| Titans: from disks / impacts / captured | 2 / 26 / 0 | 2 / 26 / 0 | 4 / 26 / 0 | 4 / 72 / 0 | 4 / 72 / 0 |
+| Hazy moons | 6 | 6 | 7 | 22 | 22 |
+| Moons with methane / nitrogen deposits | 1 072 / 427 | same | 999 / 488 | 1 136 / 611 | same |
+| Ios per 100 giants | 4.1 | 4.1 | 6.5 | 7.6 | 7.6 |
+| Plain moons | 73.2% | 73.2% | 78.4% | 75.4% | 75.4% |
+| Rocky planets with a moon (impact) | 4.3% (2.0%) | 4.7% (2.1%) | same | 7.4% (5.1%) | same |
+| Layered per 100 | 27.7 | 27.7 | 27.8 | 27.0 | 22.8 |
+| Thaws, of evolved stars | 25.0% | 25.0% | 25.0% | 25.0% | 29.2% |
+
+  "Titans per 100 giants" divides all Titans by the giants, though 72 of the 76 go round icy planets and sub-Neptunes.
+- **Tests:** new `giantDisk.test.ts`; the escape rate against a hand computation, the diffusion cap, one step against twenty, Venus and Earth in `processes.test.ts`; the fixes in `traits.test.ts`; impact moons' least mass, dates and ices in `moons.test.ts`; temperatures in `bodyDetails.test.ts`, `worldText.test.ts` and `BodyInspector.test.tsx`. `seeds.test.ts` ranges reset from the new results: Titans by origin, Ios (4 to 11), systems with an impact moon (45 to 68%), and any or rich light metals, sulfides, phosphate and nitrogen; it also checks that the swelling comes first and that a thaw survives a boil. `generate.test.ts`'s recorded seeds were updated. The life-under-ice inspector test moved to seed-1's gen-p7-m4. The smoke seeds still show their features; `systems.mjs` step 8b looks for the temperatures in Physical.
+- **Smoke and perf:** `npm run smoke` passes (an earlier full run missed `systems.mjs`'s 16 ms scrolling limit once, at 19 ms, under load). `npm run perf` is no slower than before the step, measured side by side: 500 rows at 4.3 to 5.1 ms a row against 4.6 to 4.9 for step 9b's code on the same machine that day (3.65 when step 9b recorded it). So near the 5 ms budget it passes some runs and fails others (2 of 4 full runs failed, at 5.12 and 5.39); the budget is unchanged.

@@ -48,6 +48,11 @@ export interface DepositFixed {
   group?: SmallBodyGroup;
   /** AU from the star, before migration (a moon's own). */
   formedAt: number;
+  /**
+   * A moon that took its ices from its planet, or from its planet's disk (S16c-43): where in the
+   * star's disk they are found, AU. Read ices by `iceOrigin` (`rules/facts.ts`).
+   */
+  iceFrom?: number;
   /** Years after collapse. */
   formedTime: number;
   /** The disk's ice lines, AU, to read `formedAt` against (S16-5). */

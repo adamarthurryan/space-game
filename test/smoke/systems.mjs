@@ -411,13 +411,19 @@ async function run(page, check) {
   await historyList.scrollIntoViewIfNeeded();
   const lines = await historyList.getByRole('listitem').allTextContents();
   const worldText = (await inspector.getByRole('region', { name: 'World' }).textContent()) ?? '';
+  const physicalText =
+    (await inspector.getByRole('region', { name: 'Physical' }).textContent()) ?? '';
   check(
     closedAtFirst &&
       lines.length >= 3 &&
       /^\d.*A core formed at/.test(lines[0]) &&
       /Slow changes up to the present day/.test(lines.at(-1)) &&
-      /Surface.*Air.*Temperature\d+ K/.test(worldText),
-    `8b. with the setting on, the planet's History reads ${lines.length} lines ("${lines[0]}" … "${lines.at(-1)?.slice(0, 60)}"), under its World rows`,
+      /Surface.*Air.*Ocean/.test(worldText) &&
+      // Its temperatures are Physical's since sprint 16c's step 10 (S16c-47).
+      !/temperature/i.test(worldText) &&
+      /(Surface temperature|Temperature at 1 bar)\d+ K/.test(physicalText) &&
+      /Equilibrium temperature\d+ K/.test(physicalText),
+    `8b. with the setting on, the planet's History reads ${lines.length} lines ("${lines[0]}" … "${lines.at(-1)?.slice(0, 60)}"), under its World rows, with its temperatures in Physical`,
   );
   await page.screenshot({ path: resolve(outDir, 'systems-6-history.png') });
 

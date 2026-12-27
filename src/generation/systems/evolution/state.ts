@@ -265,6 +265,8 @@ export interface BodyFixed {
   formedTime: number;
   /** AU from the star, before migration. */
   formedAt: number;
+  /** A moon's `WorkingMoon.iceFrom` (S16c-43): read its ices by `iceFrom ?? formedAt`. */
+  iceFrom?: number;
   /**
    * Tidal heat, relative to Earth's interior heat today (S15-24), from the moon's forced e in a chain
    * or its free e outside one (S16c-12); 0 for most bodies. Read it through `tidalHeatAt`: a broken
@@ -290,7 +292,7 @@ export interface BodyFixed {
   earlyHeat: number;
   /**
    * An icy body's ices (S16c-16): the shares of its ice that are water, carbon dioxide, ammonia,
-   * methane and nitrogen, by where it formed against the ice lines at the system's C/O (`iceMix`,
+   * methane and nitrogen, by where it formed (`iceFrom ?? formedAt`) against the ice lines at the system's C/O (`iceMix`,
    * sprint 16's pure function; the deposits add the body's own scatter, which stage 6 leaves out).
    * Absent on bodies that aren't icy.
    */
@@ -501,6 +503,7 @@ export function moonFixed(
     orbitSpeed: Math.sqrt((GM_EARTH * planetMass) / distanceKm),
     formedTime: m.formedTime,
     formedAt: m.formedAt,
+    ...(m.iceFrom !== undefined ? { iceFrom: m.iceFrom } : {}),
     tidalHeat: heatOf(m.forcedE ?? FREE_E),
     ...(m.chain
       ? {
@@ -514,7 +517,7 @@ export function moonFixed(
     locked: isLockedMoon(m),
     impacts: ws.impacts[m.id] ?? [],
     earlyHeat: star.earlyHeat,
-    ...iceMixOf(ws, basics.icy, m.formedAt, star),
+    ...iceMixOf(ws, basics.icy, m.iceFrom ?? m.formedAt, star),
     ...(coating ? { coating } : {}),
   };
 }

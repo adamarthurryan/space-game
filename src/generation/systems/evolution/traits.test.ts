@@ -13,6 +13,7 @@ import {
   iceAlbedo,
   ICE_RENEW_HEAT,
   interiorHeat,
+  OCEAN_WORLD_DEPTH,
   OLD_ICE_AGE,
   resurfacing,
   WEATHERING_AIR,
@@ -26,7 +27,14 @@ import {
   type BodyStateValues,
 } from './state';
 import { DISK, evolveMade, fixedOf, SUN, TITAN, type Made } from './testBodies';
-import { dutyCycleDraws, SEASONS_E, traitStep, worldAlone, type SteppedFacts } from './traits';
+import {
+  dutyCycleDraws,
+  SEASONS_E,
+  traitsOf,
+  traitStep,
+  worldAlone,
+  type SteppedFacts,
+} from './traits';
 
 const contexts = stepContexts(SUN, { disk: DISK });
 const last = contexts.at(-1)!;
@@ -129,6 +137,37 @@ describe('coatings (S16c-17)', () => {
   });
 });
 
+describe('layering traits (S16c-47)', () => {
+  const f = fixedOf(ICY);
+  const s = frozen(f, 0);
+
+  it('none on a body stripped to rock, though it keeps `ice-stripped`', () => {
+    const bare = { ...f.ingredients, water: 0, ices: 0 };
+    const rock: BodyFixed = { ...f, ingredients: bare, icy: false, joined: f };
+    const stripped = {
+      ...s,
+      water: 0,
+      waterState: 'none' as const,
+      lost: { water: f.ingredients.water },
+    };
+    expect(traitsOf(stripped, rock, presentDay(stripped, rock, SUN.age), SUN.age)).toEqual([
+      'ice-stripped',
+    ]);
+    // Still icy, it keeps both.
+    const half = { ...s, lost: { water: f.ingredients.water * 0.6 } };
+    expect(traitsOf(half, f, presentDay(half, f, SUN.age), SUN.age)).toEqual([
+      'layered',
+      'ice-stripped',
+    ]);
+  });
+
+  it('none under an envelope', () => {
+    const under = { ...s, envelope: 0.01 };
+    const traits = traitsOf(under, f, presentDay(under, f, SUN.age), SUN.age);
+    expect(traits.filter((t) => t.includes('layered'))).toEqual([]);
+  });
+});
+
 describe('surface age (S16c-18)', () => {
   const f = fixedOf({ ...ICY, water: 0 });
   const icy = fixedOf(ICY);
@@ -142,7 +181,14 @@ describe('surface age (S16c-18)', () => {
     expect(renewed({ ...start, surfaceTemperature: 2000 })).toBe(last.time);
     const sea = { ...start, water: 1, waterState: 'liquid' as const, airless: false };
     expect(renewed({ ...sea, air: { nitrogen: WEATHERING_AIR } })).toBe(last.time);
-    expect(renewed({ ...sea, air: { nitrogen: WEATHERING_AIR / 2 } })).toBeUndefined();
+    // A shallow sea needs air to weather the land; an ocean world's surface is its sea (S16c-47).
+    const thin = { ...sea, air: { nitrogen: WEATHERING_AIR / 2 } };
+    const oceans = (km: number) => (km / 2.745) * f.radius ** 2;
+    expect(renewed({ ...thin, water: oceans(OCEAN_WORLD_DEPTH * 0.99) })).toBeUndefined();
+    const deep = { ...thin, water: oceans(OCEAN_WORLD_DEPTH * 1.01) };
+    expect(renewed(deep)).toBe(last.time);
+    const world = presentDay({ ...deep, renewedAt: last.time }, f, SUN.age);
+    expect(world).toMatchObject({ surface: 'ocean', surfaceAge: 0 });
     const ice = frozen(icy, 0);
     expect(renewed({ ...ice, heat: ICE_RENEW_HEAT }, icy)).toBe(last.time);
     expect(renewed({ ...ice, heat: ICE_RENEW_HEAT / 2 }, icy)).toBeUndefined();

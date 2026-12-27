@@ -142,7 +142,7 @@ export interface SystemRow {
   starRadius: number;
   /** Planets a red giant swallowed; their moons and small bodies aren't counted (S16b-50). */
   swallowed: number;
-  /** Bodies whose water a star past its prime thawed: so far, all under hydrogen (S16b-15). */
+  /** Bodies whose ice a star past its prime melted, even if the water has since boiled (S16b-15, S16c-47). */
   thawed: number;
   /** The companion stretched the outer planet's orbit (S16b-8). */
   kozai: boolean;
@@ -160,7 +160,7 @@ export interface SystemRow {
   steppedMoons: number;
   /** Giants with a resonant chain of moons (S16c-6). */
   chains: number;
-  /** Moons with at least `TITAN_NITROGEN` bar of air, mostly nitrogen (sprint 16c). */
+  /** Frozen moons with at least `TITAN_NITROGEN` bar of nitrogen (`isTitan`, S16c-43). */
   titans: number;
   /** Moons with an ocean under the ice and tidally heated today (`isEuropa`). */
   europas: number;
@@ -231,8 +231,13 @@ export const isPlainMoon = (w: WorldFacts) =>
   w.ocean === 'none' &&
   !w.volcanic;
 
-/** A moon under at least `TITAN_NITROGEN` bar of nitrogen, whatever else its air holds. */
-export const isTitan = (w: WorldFacts) => (w.atmosphere.gases.nitrogen ?? 0) >= TITAN_NITROGEN;
+/**
+ * A frozen moon under at least `TITAN_NITROGEN` bar of nitrogen, whatever else its air holds: a warm
+ * one, dry or with seas, is another kind of world (S16c-43).
+ */
+export const isTitan = (w: WorldFacts) =>
+  (w.surface === 'icy' || w.surface === 'cratered-ice') &&
+  (w.atmosphere.gases.nitrogen ?? 0) >= TITAN_NITROGEN;
 
 /** Sprint 16c's statistics: a moon with an ocean under the ice, tidally heated today. */
 export const isEuropa = (w: WorldFacts) =>

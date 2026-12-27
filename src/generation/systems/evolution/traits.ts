@@ -74,7 +74,7 @@ export type LastStep = { values: Readonly<BodyStateValues>; dt: number };
 export interface Surroundings {
   /** Its nearest stepped inner neighbour round the same planet is volcanic today (S16c-17). */
   sulfurStained?: boolean;
-  /** Frozen at turnoff, liquid today (`ws.thawed`, S16c-15). */
+  /** Frozen at turnoff, liquid at some time since (`ws.thawed`, S16c-15, S16c-47). */
   thawed?: boolean;
 }
 
@@ -117,7 +117,8 @@ export function hasExtremeSeasons(world: WorldFacts, f: BodyFixed): boolean {
  * A body's traits today (S16c-19), in `WORLD_TRAITS` order, from its last values, its facts (`f`,
  * the body now), its world and `around`: `resonant` in a chain that holds; `tidally-heated` with
  * tidal heat today of at least `TIDAL_TRAIT`; `heated-once` if it had that much until its chain
- * broke, and has no longer; an icy body's layering; its coatings (S16c-17), but under a haze, which
+ * broke, and has no longer; an icy body's layering, but not under an envelope, nor on a body stripped
+ * to rock (S16c-47); its coatings (S16c-17), but under a haze, which
  * hides the ground; `hazy`; `extreme-seasons`; `thawed` without an envelope; `ice-stripped`. `age`
  * is the star's. Pure.
  */
@@ -136,7 +137,11 @@ export function traitsOf(
   if (!heated && brokenAt !== undefined && tidalHeatAt(f, brokenAt) >= TIDAL_TRAIT) {
     has.add('heated-once');
   }
-  if (s.layering !== undefined) has.add(LAYERING_TRAIT[s.layering]);
+  const stripped = isIceStripped(s, f);
+  // Rock left by itself has no layers of rock and ice, and nobody sees those under an envelope.
+  if (s.layering !== undefined && s.envelope <= 0 && !(stripped && !f.icy)) {
+    has.add(LAYERING_TRAIT[s.layering]);
+  }
   const hazy = isHazy(s);
   const ground = !isGiant(f) && s.envelope <= 0 && !hazy;
   if (ground && f.coating?.leading) has.add('dark-leading');
@@ -145,7 +150,7 @@ export function traitsOf(
   if (hazy) has.add('hazy');
   if (hasExtremeSeasons(world, f)) has.add('extreme-seasons');
   if (around.thawed && s.envelope <= 0) has.add('thawed');
-  if (isIceStripped(s, f)) has.add('ice-stripped');
+  if (stripped) has.add('ice-stripped');
   return WORLD_TRAITS.filter((t) => has.has(t));
 }
 

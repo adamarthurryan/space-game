@@ -20,8 +20,10 @@ import {
   FORWARD_HILL,
   FORWARD_TILT,
   IMPACT_IRON,
+  EMBRYO_TIME,
   IMPACT_MOON_CHANCE,
   IMPACT_MOON_MASS,
+  IMPACT_MOON_MIN_MASS,
   IMPACT_MOON_RADII,
   IMPACT_MOON_TILT,
   LARGE_CAPTURE_CHANCE,
@@ -174,10 +176,21 @@ describe.each([
       if (m.a < 6 * radius) near.push(iceShare(m));
       if (m.a > 15 * radius) far.push(iceShare(m));
     }
-    expect(Math.max(...near)).toBe(0);
+    // By the temperature of the giant's own disk (S16c-43): Io's place is dry round a Jupiter; a
+    // Neptune's disk, far lighter, is cold enough for ice nearly down to the planet.
+    if (_name === 'Jupiter') expect(Math.max(...near)).toBeLessThan(1e-3);
+    else expect(Math.max(...near)).toBeGreaterThan(0.4);
     expect(Math.min(...far)).toBeGreaterThan(0.4);
     const dry = many({ ...giant, formedAt: 1 }).flat();
     for (const m of dry.filter((s) => s.origin === 'disk')) expect(iceShare(m)).toBe(0);
+    // Read against the ice lines at a place as cold: never inside the water line, colder outward.
+    for (const s of sets) {
+      const from = s.filter((m) => m.origin === 'disk').map((m) => m.iceFrom!);
+      for (const [k, x] of from.entries()) {
+        expect(x).toBeGreaterThanOrEqual(iceLinesFor(1).water);
+        if (k > 0) expect(x).toBeGreaterThanOrEqual(from[k - 1]!);
+      }
+    }
   });
 
   it('a large captured moon is round, backward and close in (S14-12)', () => {
@@ -209,7 +222,7 @@ describe.each([
   const { radius, hill } = reachOf(solid, 1);
   const mass = totalMass(solid.mass);
 
-  it('a giant impact makes one heavy moon with little iron, one time in ten (S14-10)', () => {
+  it('a giant impact makes one heavy moon with little iron, one time in four (S14-10, S16c-44)', () => {
     const impacts = sets.filter((s) => s.some((m) => m.origin === 'impact'));
     expect(Math.abs(impacts.length / sets.length - IMPACT_MOON_CHANCE)).toBeLessThan(0.03);
     for (const moons of impacts) {
@@ -237,6 +250,35 @@ describe.each([
     checkSmallCaptured(solid, captured.flat());
     // From nearby, so inside the water line, and dry.
     expect(captured.flat().every((m) => iceShare(m) === 0)).toBe(true);
+  });
+});
+
+describe('impact moons (S16c-44)', () => {
+  const scaled = (k: number): WorkingBody => ({
+    ...mars,
+    mass: {
+      iron: mars.mass.iron * k,
+      rock: mars.mass.rock * k,
+      water: mars.mass.water * k,
+      ices: mars.mass.ices * k,
+      gas: 0,
+    },
+  });
+  const impacts = (p: WorkingBody) => many(p).filter((s) => s.some((m) => m.origin === 'impact'));
+
+  it('none round a planet lighter than `IMPACT_MOON_MIN_MASS`', () => {
+    const k = IMPACT_MOON_MIN_MASS / totalMass(mars.mass);
+    expect(impacts(scaled(k * 0.99))).toEqual([]);
+    expect(impacts(scaled(k * 1.01)).length).toBeGreaterThan(0);
+  });
+
+  it('form in the first ~100 Myr, with their planet’s ices', () => {
+    for (const m of impacts({ ...earth, formedAt: 7 }).flat()) {
+      expect(m.formedTime).toBeLessThan(1.3e8);
+      expect(m.formedTime).toBeGreaterThan(EMBRYO_TIME[0]);
+      expect(m.iceFrom).toBe(7);
+      expect(m.formedAt).toBe(earth.a);
+    }
   });
 });
 

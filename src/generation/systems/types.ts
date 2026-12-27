@@ -350,7 +350,7 @@ export interface SystemSummary {
    * orbit each had before, AU from the star (a moon's is its planet's).
    */
   swallowed: { id: BodyId; name: string; role: SwallowedBody['role']; a: number; time: number }[];
-  /** Bodies frozen at turnoff with liquid water today: a red giant's thaw (S16b-15). */
+  /** Bodies frozen at turnoff with liquid water since, boiled or not: a red giant's thaw (S16b-15, S16c-47). */
   thawed: BodyId[];
   /** The planet whose orbit the companion stretched, if any (S16b-8). */
   kozai?: BodyId;
@@ -416,6 +416,12 @@ export interface WorkingMoon {
   formedTime: number;
   /** A disk moon's place in its giant's resonant chain (S16c-6, `resonance.ts`), as `MoonFacts.chain`. */
   chain?: { place: number; ratio: [number, number]; brokenAt?: number };
+  /**
+   * AU, from the star: where in the star's disk ices like its own are found, to read against the ice
+   * lines, for a moon that didn't take them from the star's disk at `formedAt` (S16c-43): a disk
+   * moon's by the temperature of its giant's disk (`giantDisk.ts`), an impact moon's its planet's.
+   */
+  iceFrom?: number;
   /** The forced eccentricity its chain kept up (S16c-12): its orbit's `e` while the chain holds. */
   forcedE?: number;
 }
@@ -502,7 +508,7 @@ export interface WorkingSystem {
    * was. A swallowed planet is also in `removed`; moons and small bodies leave their lists.
    */
   swallowed?: SwallowedBody[];
-  /** Stepped bodies frozen at turnoff with liquid water today (S16b-15); absent when none. */
+  /** Stepped bodies frozen at turnoff with liquid water since (S16b-15, S16c-47); absent when none. */
   thawed?: BodyId[];
 }
 

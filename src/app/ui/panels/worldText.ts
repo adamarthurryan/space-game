@@ -11,6 +11,7 @@ import type {
   WorldFacts,
   WorldTrait,
 } from '../../../model/system/body';
+import { ALBEDO } from '../../../generation/systems/physical';
 import { formatPressure, formatTemperature } from '../format';
 
 export const SURFACE_NAME: Readonly<Record<SurfaceType, string>> = {
@@ -167,6 +168,30 @@ export function gasWords(w: WorldFacts): string {
 export const temperatureText = (w: WorldFacts) =>
   `${formatTemperature(w.temperature)}${w.atmosphere.pressure === undefined && w.atmosphere.main !== 'none' ? ' at 1 bar' : ''}`;
 
+/**
+ * The inspector's temperatures, for its Physical section (S16c-47): the surface's (or at 1 bar), only
+ * of a body with a `world`, and the equilibrium one, by starlight alone at a Bond albedo of `ALBEDO`,
+ * which says so, since a real body's own albedo differs. Each only where it is known.
+ */
+export function temperatureRows(
+  w: WorldFacts | undefined,
+  equilibrium?: number,
+): [string, string][] {
+  const rows: [string, string][] = [];
+  if (w) {
+    const noSurface = w.atmosphere.pressure === undefined && w.atmosphere.main !== 'none';
+    const label = noSurface ? 'Temperature at 1 bar' : 'Surface temperature';
+    rows.push([label, formatTemperature(w.temperature)]);
+  }
+  if (equilibrium !== undefined) {
+    rows.push([
+      'Equilibrium temperature',
+      `${formatTemperature(equilibrium)} (at albedo ${ALBEDO})`,
+    ]);
+  }
+  return rows;
+}
+
 /** The ice: "Polar caps, under the soil", "Global", "None". */
 export function iceText({ ice }: WorldFacts): string {
   const parts = [
@@ -229,8 +254,9 @@ export function heatText({ total, tidal }: InteriorHeat): string {
 
 /**
  * The inspector's World rows (S15-37): what anyone could see on arrival, and the heat if known.
- * Sprint 16c adds the surface's age (not for a giant, which has none), its traits and what is going
- * on now, the last two only when there are any.
+ * The temperature is a Physical row (`temperatureRows`, S16c-47). Sprint 16c adds the surface's age
+ * (not for a giant, which has none), its traits and what is going on now, the last two only when
+ * there are any.
  */
 export function worldRows(
   w: WorldFacts,
@@ -243,7 +269,6 @@ export function worldRows(
     ['Surface', SURFACE_NAME[w.surface]],
     ...row('Surface age', w.surface === 'gaseous' ? '' : capitalised(surfaceAgeText(w.surfaceAge))),
     ['Air', airText(w)],
-    ['Temperature', temperatureText(w)],
     ['Ice', iceText(w)],
     ['Ocean', OCEAN_NAME[w.ocean]],
     ...(heat ? [['Interior heat', heatText(heat)] as [string, string]] : []),

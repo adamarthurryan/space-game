@@ -40,10 +40,10 @@ import {
   ROCK_FLOOR_PRESSURE,
   saturationPressure,
   shorelineRatio,
+  steamLeft,
   steamOf,
   TRIPLE_PRESSURE,
   WATER_GONE,
-  WATER_LOSS_TIME,
   type Crossing,
   type ProcessResult,
 } from './processes';
@@ -232,8 +232,10 @@ function lagged(rate: number, area: number, dt: number, depth: number, factor: n
  * Kilograms of one volatile (`stock` kg) that leave a body in a step (S16c-14, S16c-15). Its vapour
  * in the air is `pBar` (Infinity for all of it); `supply` is what can sublimate (kg; Infinity for a
  * liquid or for vapour). Under `BLOWOFF_LAMBDA` all the vapour made leaves; else Jeans escape and the
- * shoreline (`shore`, per year) take it from the air; when all of it is vapour, `floor` (per year)
- * also takes it (sunlight breaking up steam, `WATER_LOSS_TIME`).
+ * shoreline (`shore`, per year) take it from the air; when all of it is vapour, `split` kg have already
+ * gone, broken up by sunlight (`steamLeft`, S16c-42), and Jeans escape takes from the rest. The
+ * shoreline, itself a measure of what XUV drives off, then counts for nothing more: by the energy
+ * limit a deep layer of steam outlasts the thin air it was drawn for.
  */
 function escapeOf(
   stock: number,
@@ -241,17 +243,19 @@ function escapeOf(
   supply: number,
   molecule: number,
   t: number,
-  body: { area: number; g: number; lambda: number; dtYears: number; shore: number; floor: number },
+  body: { area: number; g: number; lambda: number; dtYears: number; shore: number; split: number },
 ): number {
-  const { area, g, lambda, dtYears, shore, floor } = body;
+  const { area, g, lambda, dtYears, shore, split } = body;
   const held = (pBar * PA_PER_BAR * area) / g;
   if (!(held < stock)) {
     // All of it is vapour: it falls by e at the escape's rate over what there is.
     if (lambda < BLOWOFF_LAMBDA) return stock;
-    const all = (stock * g) / area / PA_PER_BAR;
+    const rest = stock - split;
+    if (!(rest > 0)) return stock;
+    const all = (rest * g) / area / PA_PER_BAR;
     const jeans = lambda < JEANS_SAFE_LAMBDA ? jeansFlux(all, molecule, t, g, lambda) : 0;
-    const rate = (jeans * area * SECONDS_PER_JULIAN_YEAR) / stock + shore + floor;
-    return stock * -Math.expm1(-rate * dtYears);
+    const rate = (jeans * area * SECONDS_PER_JULIAN_YEAR) / rest;
+    return split + rest * -Math.expm1(-rate * dtYears);
   }
   if (lambda < BLOWOFF_LAMBDA) return Math.min(stock, supply);
   const jeans =
@@ -313,7 +317,10 @@ export function iceLoss(
       lambda,
       dtYears: c.dt,
       shore,
-      floor: state === 'vapour' ? 1 / WATER_LOSS_TIME : 0,
+      split:
+        state === 'vapour'
+          ? (s.water - steamLeft(s.water, s, f, c)) * EARTH_OCEAN * KG_PER_EARTH_MASS
+          : 0,
     });
     if (lostWater < LOSS_FLOOR * waterKg) lostWater = 0;
     if (state === 'ice') depth -= lostWater / (area * ICE_DENSITY);
@@ -331,7 +338,7 @@ export function iceLoss(
       lambda: jeansLambda(f.escapeSpeed, ICES_MOLECULE, t),
       dtYears: c.dt,
       shore,
-      floor: 0,
+      split: 0,
     });
     if (lostIces < LOSS_FLOOR * icesKg) lostIces = 0;
   }

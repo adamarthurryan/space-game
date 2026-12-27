@@ -46,6 +46,10 @@ export function iceShare(input: DepositInput, ice: keyof Chemistry['ices']): num
   return ofSolids(input, (i.water + i.ices) * input.chemistry.ices[ice]);
 }
 
+/** Where in the star's disk its ices are found, AU: a moon's `iceFrom` (S16c-43), or where it formed. */
+export const iceOrigin = (input: DepositInput): number =>
+  input.fixed.iceFrom ?? input.fixed.formedAt;
+
 /** The body holds some of the ice: it formed beyond the water line, or caught some of the next. */
 export const hasIce = (input: DepositInput, ice: keyof Chemistry['ices']): boolean =>
   iceShare(input, ice) > 0;

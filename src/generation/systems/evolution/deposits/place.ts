@@ -174,6 +174,7 @@ function steppedFixed(
     ...(f.kind !== undefined ? { kind: f.kind } : {}),
     ...(f.origin !== undefined ? { origin: f.origin } : {}),
     formedAt: f.formedAt,
+    ...(f.iceFrom !== undefined ? { iceFrom: f.iceFrom } : {}),
     formedTime: f.formedTime,
     iceLines,
     temperature,
@@ -239,7 +240,7 @@ export function steppedInput(
     fixed: steppedFixed(f, world.temperature, star.age, iceLines),
     world,
     values,
-    chemistry: chemistryFor(id, f.formedAt, star, iceLines, stage),
+    chemistry: chemistryFor(id, f.iceFrom ?? f.formedAt, star, iceLines, stage),
     past: pastOf(values, entries, f, star.age),
   };
 }
@@ -322,12 +323,13 @@ export function depositInputs(
         disk.iceLines,
       ),
       origin: m.origin,
+      ...(m.iceFrom !== undefined ? { iceFrom: m.iceFrom } : {}),
     };
     out.push({
       id: m.id,
       role: 'small-moon' satisfies DepositRole,
       fixed: small,
-      chemistry: chemistryFor(m.id, m.formedAt, star, disk.iceLines, stage),
+      chemistry: chemistryFor(m.id, m.iceFrom ?? m.formedAt, star, disk.iceLines, stage),
       past: smallMoonPast(m.origin, small.icy),
     });
   }

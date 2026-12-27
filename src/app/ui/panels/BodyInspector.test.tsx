@@ -120,10 +120,15 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     const planet = planetWithWorld();
     select(planet.id);
     const rows = within(screen.getByRole('region', { name: 'World' }));
-    for (const label of ['Surface', 'Air', 'Temperature', 'Ice', 'Ocean', 'Volcanism', 'Life']) {
+    for (const label of ['Surface', 'Air', 'Ice', 'Ocean', 'Volcanism', 'Life']) {
       expect(rows.getByText(label)).toBeTruthy();
     }
-    expect(rows.getByText('Temperature').nextElementSibling?.textContent).toMatch(/^\d+ K/);
+    // Its temperatures are Physical's, not said twice (S16c-47).
+    expect(rows.queryByText(/temperature/i)).toBeNull();
+    expect(valueOf('Physical', 'Surface temperature')).toBe(
+      `${Math.round(planet.world!.temperature)} K`,
+    );
+    expect(valueOf('Physical', 'Equilibrium temperature')).toMatch(/^\d+ K \(at albedo 0\.3\)$/);
     expect(rows.getByText('Air').nextElementSibling?.textContent).toMatch(
       / m?bar(, with .+)?$|no surface/,
     );
@@ -160,11 +165,12 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   });
 
   it('says when there is life under the ice (S16b-67)', () => {
-    open(GENERATOR_VERSION, 'seed-974');
+    // seed-1 since sprint 16c's step 10 (S16c-43; seed-974's gen-p7-m2 before).
+    open(GENERATOR_VERSION, 'seed-1');
     render(<BodyInspector />);
-    select('gen-p7-m2');
+    select('gen-p7-m4');
     expect(valueOf('World', 'Life')).toBe('Under the ice');
-    open(GENERATOR_VERSION - 1, 'seed-974');
+    open(GENERATOR_VERSION - 1, 'seed-1');
     expect(valueOf('World', 'Life')).toBe('Unknown');
   });
 

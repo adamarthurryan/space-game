@@ -42,6 +42,14 @@ describe('bodyDetails', () => {
     expect(d.orbit!.referencePlane).toBe('ecliptic');
   });
 
+  it('the equilibrium temperature: a moon’s is its planet’s, a star has none (S16c-47)', () => {
+    const at = (id: string) => bodyDetails(sys, id, 0).physical.equilibriumTemperature;
+    expect(Math.abs(at('earth')! - 255)).toBeLessThan(1.5);
+    expect(at('moon')).toBe(at('earth'));
+    expect(Math.abs(at('jupiter')! - 112)).toBeLessThan(2);
+    expect(at('sun')).toBeUndefined();
+  });
+
   it('Moon: inclined about 5.1° to the ecliptic and 18–29° to Earth’s equator', () => {
     const o = bodyDetails(sys, 'moon', 0).orbit!;
     expect(Math.abs(o.inclinationEcliptic / DEG - 5.1)).toBeLessThan(0.2);

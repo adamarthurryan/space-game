@@ -80,7 +80,7 @@ import {
   spacingViolations,
 } from './spacing';
 import { FEW_PLANETS, MAX_E } from './migration';
-import { aggregateRows, rowOf, TITAN_NITROGEN, type SystemStatistics } from './stats';
+import { aggregateRows, isTitan, rowOf, type SystemStatistics } from './stats';
 import { isLocked } from './tides';
 import {
   STAR_ID,
@@ -750,19 +750,18 @@ describe('a thousand seeds', () => {
   });
 
   it('Titans from ices, at least one per 200 systems; methane only with its haze and its air (S16c-16)', () => {
-    let titans = 0;
+    const titans = { disk: 0, capture: 0, impact: 0 };
     let hazy = 0;
     for (const { ws, g } of runs) {
       const bodies = [
-        ...g.summary.planets.map((b) => ({ ...b, moon: false })),
-        ...g.summary.moons.map((b) => ({ ...b, moon: true })),
+        ...g.summary.planets.map((b) => ({ ...b, origin: undefined })),
+        ...g.summary.moons,
       ];
       for (const b of bodies) {
         const w = b.world;
         if (!w) continue;
         const what = `${ws.seed} ${b.id}`;
-        const { main, pressure = 0 } = w.atmosphere;
-        if (b.moon && main === 'nitrogen' && pressure >= TITAN_NITROGEN) titans++;
+        if (b.origin && isTitan(w)) titans[b.origin]++;
         // Methane in the air is resupplied today: hazy, going on, and a deposit of its own.
         const on = w.ongoing.includes('methane-outgassing');
         expect(w.traits.includes('hazy'), what).toBe(on);
@@ -774,8 +773,13 @@ describe('a thousand seeds', () => {
       }
     }
     // Measured: 41 Titans over the thousand seeds, and 273 hazy bodies, 3 of them moons; since step
-    // 8 (methane kept from 0.2 bar), about 36 Titans and 300 hazy bodies, 11 of them moons.
-    expect(titans).toBeGreaterThanOrEqual(N / 200);
+    // 8 (methane kept from 0.2 bar), about 36 Titans and 300 hazy bodies, 11 of them moons. Since
+    // step 10 (S16c-43, S16c-44), 4 round giants from their own disks and 72 made by impacts, most
+    // round icy planets and sub-Neptunes; a captured one is too light.
+    expect(titans.disk).toBeGreaterThan(0);
+    expect(titans.disk).toBeLessThanOrEqual(15);
+    expect(titans.impact).toBeGreaterThanOrEqual(45);
+    expect(titans.impact).toBeLessThanOrEqual(105);
     expect(hazy).toBeGreaterThan(0);
   });
 
@@ -792,7 +796,8 @@ describe('a thousand seeds', () => {
     within('chains', 25, 40);
     within('titans', 1, 5);
     within('europas', 3, 9);
-    within('ios', 1.5, 6);
+    // Step 10 (S16c-43, S16c-44): 7.6, drier inner disk moons and more impact moons; 4.1 before.
+    within('ios', 4, 11);
     // Step 9b's observed disks (S16c-48) moved Callistos from 75.6 to 61.1.
     within('callistos', 50, 90);
     within('trait-dark-trailing', 9, 16);
@@ -928,8 +933,9 @@ describe('a thousand seeds', () => {
       }
     }
     const { impactMoon, diskMoon, capturedMoon } = stats.having;
-    expect(impactMoon).toBeGreaterThanOrEqual(0.2);
-    expect(impactMoon).toBeLessThanOrEqual(0.45);
+    // 0.56 since one planet in four with room gets one (S16c-44); 0.31 before.
+    expect(impactMoon).toBeGreaterThanOrEqual(0.45);
+    expect(impactMoon).toBeLessThanOrEqual(0.68);
     expect(diskMoon).toBeGreaterThan(0.4);
     expect(capturedMoon).toBeGreaterThan(0.4);
     expect(large).toBeGreaterThan(0);
@@ -1060,16 +1066,20 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   ammonia: { any: [0.99, 1], rich: [0.05, 0.14] },
   // 0.652 before rocky planets' volcanic air counted (S16b-60), 0.885 with it, 0.913 with all icy
   // worlds' (S16b-64).
-  nitrogen: { any: [0.82, 0.94] },
+  // 0.925 since step 10 of sprint 16c (more impact moons with ammonia).
+  nitrogen: { any: [0.86, 0.97] },
   'carbonaceous-rock': { any: [0.99, 1] },
   'silicate-rock': { any: [0.95, 1] },
   'iron-nickel': { any: [0.74, 0.9], rich: [0.33, 0.49] },
-  'light-metal-ore': { any: [0.22, 0.36], rich: [0.08, 0.17] },
-  'sulfide-ore': { any: [0.77, 0.9], rich: [0.35, 0.5] },
+  // Since step 10 of sprint 16c (fewer migrated icy planets stripped to bare rock, S16c-42):
+  // light metals 0.289 and 0.153, sulfides 0.751 and 0.344, phosphate 0.828 (0.345 and 0.120,
+  // 0.782 and 0.382, 0.851 before).
+  'light-metal-ore': { any: [0.22, 0.36], rich: [0.1, 0.21] },
+  'sulfide-ore': { any: [0.68, 0.82], rich: [0.28, 0.42] },
   'rare-earth-ore': { any: [0.79, 0.93], rich: [0.12, 0.24] },
   'uranium-ore': { any: [0.79, 0.93], rich: [0.02, 0.06] },
   'platinum-ore': { any: [0.35, 0.51], rich: [0.24, 0.38] },
-  phosphate: { any: [0.83, 0.96], rich: [0.22, 0.35] },
+  phosphate: { any: [0.76, 0.9], rich: [0.22, 0.35] },
   salts: { any: [0.95, 1] },
 };
 
@@ -1384,6 +1394,7 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
   it('keeps every survivor outside 2 of today’s radii, and logs and lists every swallowed body', () => {
     let swallowing = 0;
     let thawing = 0;
+    let boiled = 0;
     for (const { ws, g } of runs) {
       const radiusKm = g.system.bodies[g.system.rootId]!.radius;
       for (const b of Object.values(g.system.bodies)) {
@@ -1402,20 +1413,24 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
         expect(g.system.bodies[id]).toBeUndefined();
       }
       if (listed.length > 0) swallowing++;
-      // A thaw: frozen at turnoff, liquid today, and the log says when it melted.
+      // A thaw: frozen at turnoff, liquid since, and the log says when it melted; it may have
+      // boiled again (S16c-47).
       for (const id of g.summary.thawed) {
         expect(ws.star!.late, ws.seed).toBeDefined();
-        expect(ws.states[id]!.waterState).toBe('liquid');
         const melted = ws.history[id]!.filter(
           (h) =>
             h.stage === 'evolution' && h.time > ws.star!.late!.turnoff && h.changes?.waterState,
         );
-        expect(melted.at(-1)?.changes?.waterState, `${ws.seed} ${id}`).toBe('liquid');
+        const states = melted.map((h) => h.changes!.waterState);
+        expect(states[0], `${ws.seed} ${id}`).toBe('liquid');
+        if (states.at(-1) !== 'liquid') boiled++;
       }
       if (g.summary.thawed.length > 0) thawing++;
     }
     expect(swallowing).toBeGreaterThan(0);
     expect(thawing).toBeGreaterThan(0);
+    // One body in the thousand seeds thawed and then boiled.
+    expect(boiled).toBeGreaterThan(0);
   });
 
   it('logs the star’s late track, and what its swelling did to each survivor (S16b-62)', () => {
@@ -1443,7 +1458,11 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
       told++;
       expect(with_, ws.seed).toEqual(Object.keys(ws.states));
       for (const b of ws.bodies) {
-        const { data } = ws.history[b.id]!.find((e) => e.event === 'star-swelling')!;
+        const log = ws.history[b.id]!;
+        const k = log.findIndex((e) => e.event === 'star-swelling');
+        const { data, time } = log[k]!;
+        // Before what it caused at the same date (S16c-47).
+        expect(log.slice(0, k).every((e) => e.stage !== 'evolution' || e.time < time)).toBe(true);
         expect(data!['temperatureTo']).toBe(ws.states[b.id]!.surfaceTemperature);
         if (data!['aTo'] !== undefined) expect(data!['aTo']).toBe(b.a);
       }
