@@ -73,6 +73,7 @@ const VALUES: BodyStateValues = {
   impactsApplied: 0,
   polarIce: false,
   groundIce: false,
+  lost: {},
 };
 
 const WORLD: WorldFacts = {
@@ -133,6 +134,8 @@ const icyMoon = (more: Made = {}) =>
     temperature: 80,
     world: { surface: 'icy' },
     ...more,
+    // Stage 6 left ice at its surface (S16c-14), unless told otherwise.
+    values: { water: 1, waterState: 'ice', ...more.values },
   });
 const rockyPlanet = (more: Made = {}) =>
   made({ ingredients: { iron: 0.3, rock: 0.7, water: 0, ices: 0, gas: 0 }, world: {}, ...more });
@@ -427,11 +430,21 @@ describe('the deposit tables', () => {
     expect(fires('methane', titan(true))).toBe(true);
     expect(fires('methane', titan(false))).toBe(false);
     expect(UNDER_AIR_ICE_LIMIT.methane).toBeGreaterThan(94);
-    // Water ice under air until it melts; a hot icy planet keeps none.
-    const hot = (t: number) =>
-      icyMoon({ temperature: t, values: { air: { 'carbon-dioxide': 1 }, airless: false } });
-    expect(fires('bulk-water-ice', hot(UNDER_AIR_ICE_LIMIT.water))).toBe(true);
-    expect(fires('bulk-water-ice', hot(650))).toBe(false);
+    // A stepped body's water ice is what stage 6 left frozen at its surface (S16c-14), whatever
+    // its temperature: a large moon whose vapour can't escape keeps it warm; one that lost it, or
+    // whose ice melted, has none.
+    const moon = (t: number, values: Partial<BodyStateValues>) =>
+      icyMoon({ temperature: t, values });
+    expect(fires('bulk-water-ice', moon(200, { water: 1, waterState: 'ice' }))).toBe(true);
+    expect(fires('bulk-water-ice', moon(120, { water: 0, waterState: 'none' }))).toBe(false);
+    expect(fires('bulk-water-ice', moon(300, { water: 1, waterState: 'liquid' }))).toBe(false);
+    // Its other ices keep their limits, and go once stage 6 has taken all its `ices` (S16c-5).
+    const co2 = icyMoon({ formedAt: LINES.carbonDioxide + 1, temperature: 60 });
+    expect(fires('co2-ices', co2)).toBe(true);
+    const gone = { ...co2, fixed: { ...co2.fixed, ingredients: { ...ICY, ices: 0 } } };
+    expect(fires('co2-ices', { ...gone, values: { ...co2.values!, lost: { ices: 0.15 } } })).toBe(
+      false,
+    );
   });
 
   it.each(CASES)('%s: fires when its condition holds, not when it just misses', (id, yes, no) => {

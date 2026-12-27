@@ -3,10 +3,12 @@
  * is a pure function of a body's values, what doesn't change and the step, run before the rules at
  * every step, in the order of `PROCESSES`. They draw nothing (S15-13).
  *
- * In order: heat (S15-19, with tides, S15-24, S16c-6), an icy body's layering (S16c-13), volcanism (S15-20), escape of hydrogen envelopes
- * (S15-16), air: escape past the cosmic shoreline, carbonates and freezing out (S15-22), then the
- * surface temperature from the air that is left (S15-21), and water and the runaway greenhouse by
- * that temperature (S15-21, S15-23), and last whether any air is left (S15-31). The star's brightening
+ * In order: heat (S15-19, with tides, S15-24, S16c-6), an icy body's layering (S16c-13), volcanism
+ * (S15-20), escape of hydrogen envelopes (S15-16), air: escape past the cosmic shoreline and Jeans
+ * escape (S16c-15), carbonates and freezing out (S15-22), then the surface temperature from the air
+ * that is left (S15-21), water and the runaway greenhouse by that temperature (S15-21, S15-23), ice
+ * and steam lost where the water's own vapour decides (S16c-14, `ices.ts`: after `water`, so at the
+ * step's own temperature and state), and last whether any air is left (S15-31). The star's brightening
  * and XUV (S15-15) are in the step's context (`star.ts`), and so are an evolved star's radius,
  * temperature and `orbitScale` (S16b-13): every flux is at `a × orbitScale`. The shoreline's XUV
  * fluence stays at `a`, since nearly all of it came on the main sequence. Every flux, the XUV
@@ -29,8 +31,19 @@ import {
 } from '../physical';
 import { SUN_XUV_FLUX, xuvDose } from './star';
 import {
+  holdsSteam,
+  iceLoss,
+  jeansLambda,
+  jeansLeft,
+  JEANS_SAFE_LAMBDA,
+  BLOWOFF_LAMBDA,
+  ownVapour,
+} from './ices';
+import { MOLAR_MASS } from '../convert';
+import {
   EARTH_OCEAN,
   isGiant,
+  startOf,
   startingHeat,
   HEAT_RADIUS_CAP,
   HEAT_TIME,
@@ -99,9 +112,11 @@ const YEARS_PER_GYR = 1e9;
  * rises.
  */
 export function interiorHeat(f: BodyFixed, time: number): number {
-  const size = Math.min(f.radius, HEAT_RADIUS_CAP);
+  // Made by its rock, so it goes by the body as it joined stage 6, whatever ice it lost (S16c-5).
+  const joined = startOf(f);
+  const size = Math.min(joined.radius, HEAT_RADIUS_CAP);
   const age = Math.max(0, time - f.formedTime);
-  return startingHeat(f) * Math.exp(-age / (HEAT_TIME * size)) + tidalHeatAt(f, time);
+  return startingHeat(joined) * Math.exp(-age / (HEAT_TIME * size)) + tidalHeatAt(f, time);
 }
 
 /** Heat (S15-19, S15-24, S16c-6), by `interiorHeat`. */
@@ -160,6 +175,8 @@ export const ROCK_FLOOR_PRESSURE = 3.5e8;
  */
 export const SURFACE_VOLCANISM = 0.5;
 const EARTH_G = 9.80665;
+/** Avogadro's number, per mol: a molar mass over it is a molecule's. */
+const AVOGADRO = 6.02214076e23;
 const KG_PER_EARTH_MASS_LIFE = 5.9722e24;
 const M_PER_EARTH_RADIUS = 6.371e6;
 
@@ -355,10 +372,14 @@ export function albedoOf(s: Readonly<BodyStateValues>, f: BodyFixed, pressure: n
   return base + (ALBEDO_BY_SURFACE.clouds - base) * w;
 }
 
-/** τ of the air's gases, without the vapour over liquid water. */
-function dryTau(air: Readonly<Air>): number {
+/**
+ * τ of the air's gases, without the vapour over liquid water; with `liquid`, without the air's own
+ * steam too, which `vapourTau` counts (a sea under its own steam, S16c-15).
+ */
+function dryTau(air: Readonly<Air>, liquid = false): number {
   let tau = 0;
   for (const gas in air) {
+    if (liquid && gas === 'water') continue;
     const p = air[gas as Gas] ?? 0;
     if (p > 0) tau += GREENHOUSE[gas as Gas] * shape(p);
   }
@@ -376,9 +397,10 @@ export function surfaceTemperatureOf(
   const pressure = pressureOf(s.air);
   const albedo = albedoOf(s, f, pressure);
   const tEq = 278.6 * ((1 - albedo) * flux) ** 0.25;
-  const dry = dryTau(s.air);
+  const liquid = s.waterState === 'liquid';
+  const dry = dryTau(s.air, liquid);
   let t = tEq * (1 + 0.75 * dry) ** 0.25;
-  if (s.waterState !== 'liquid') return t;
+  if (!liquid) return t;
   // The water vapour's feedback: a few rounds settle it to 0.01 K (its gain is about 0.3).
   for (let k = 0; k < 8; k++) {
     const next = tEq * (1 + 0.75 * (dry + vapourTau(t))) ** 0.25;
@@ -417,10 +439,10 @@ const temperature: Process = (s, f, c) => {
 // ---- Water and the runaway greenhouse (S15-21, S15-23) ----------------------------------------------
 
 /** Water's triple point, bar and K; critical pressure, bar, and temperature, K. */
-const TRIPLE_PRESSURE = 0.00612;
+export const TRIPLE_PRESSURE = 0.00612;
 const FREEZING = 273.15;
 const CRITICAL_PRESSURE = 220.6;
-const CRITICAL_TEMPERATURE = 647.1;
+export const CRITICAL_TEMPERATURE = 647.1;
 /** Clausius–Clapeyron for water: L/R, K (40.65 kJ/mol). */
 const WATER_L_OVER_R = 4889;
 /** Under a hydrogen envelope, water is liquid up to this, K (S15-18's Hycean range). */
@@ -469,17 +491,26 @@ export function boilingPoint(pressure: number): number {
   return 1 / (1 / 373.15 - Math.log(pressure / 1.01325) / WATER_L_OVER_R);
 }
 
-/** Water's state at the surface, by temperature and the air's pressure (S15-23). */
+/**
+ * Water's state at the surface, by temperature and the air's pressure (S15-23). With too little
+ * other air for liquid water, its own steam decides (S16c-15): a body that holds steam
+ * (`holdsSteam`) and has water enough to fill its air to the saturation pressure keeps seas under
+ * it, below the critical point; otherwise all of it is vapour.
+ */
 export function waterStateOf(
   s: Readonly<BodyStateValues>,
   t: number,
+  f: BodyFixed,
 ): BodyStateValues['waterState'] {
   if (!(s.water > 0)) return 'none';
   if (s.runaway) return 'vapour';
   if (t < FREEZING) return 'ice';
   if (s.envelope > 0) return t <= HYCEAN_MAX ? 'liquid' : 'vapour';
   const p = pressureOf(s.air) - (s.air.water ?? 0);
-  if (p < TRIPLE_PRESSURE) return 'vapour';
+  if (p < TRIPLE_PRESSURE) {
+    if (t >= CRITICAL_TEMPERATURE || !holdsSteam(f, t)) return 'vapour';
+    return steamOf(s.water, f) > saturationPressure(t) ? 'liquid' : 'vapour';
+  }
   return t < boilingPoint(p) ? 'liquid' : 'vapour';
 }
 
@@ -501,9 +532,18 @@ function stateChange(
   return from === 'ice' ? 'water-thawed' : 'water-condensed';
 }
 
-/** bar of steam all of a body's `water` (Earth oceans) makes. */
+/**
+ * The most steam, bar, a body's air holds (S16c-15): a few Earth oceans' worth. More water than that
+ * is a deep supercritical layer under the air, part of the body's water, not its air; the grey
+ * greenhouse (fitted from Mars's air to Venus's 92 bar, and Earth's runaway at 270 bar) can't speak
+ * for it. Without it, a sub-Neptune's core of thousands of oceans, its envelope gone, made
+ * 7 × 10⁵ bar of air and 20 000 K. Above the critical pressure, so a sea's saturation is unchanged.
+ */
+export const STEAM_MAX = 1000;
+
+/** bar of steam all of a body's `water` (Earth oceans) makes, up to `STEAM_MAX`. */
 export const steamOf = (water: number, f: BodyFixed) =>
-  (STEAM_BAR_PER_OCEAN * water * f.gravity) / f.radius ** 2;
+  Math.min(STEAM_MAX, (STEAM_BAR_PER_OCEAN * water * f.gravity) / f.radius ** 2);
 
 /**
  * Water's saturation vapour pressure over liquid water at `t` K, bar (Murphy & Koop 2005, "Review of
@@ -540,19 +580,23 @@ const water: Process = (s, f, c) => {
       return { crossed: [{ id: 'runaway-greenhouse', changes }] };
     }
   }
-  const next = waterStateOf(s, s.surfaceTemperature);
+  const next = waterStateOf(s, s.surfaceTemperature, f);
   if (next !== state && w > 0) {
     crossed.push({ id: stateChange(s, state, next), changes: { waterState: next } });
     state = next;
   }
 
   const set: Partial<BodyStateValues> = {};
-  // Vapour escapes (on a body with a surface; an envelope keeps it).
-  if (state === 'vapour' && s.envelope <= 0 && w > 0) {
+  // Vapour escapes (on a body with a surface; an envelope keeps it), under air: where its own vapour
+  // decides, `iceLoss` takes it (S16c-14). An icy body's water is all at its surface, so what it
+  // loses is lost from its mass (S16c-5).
+  if (state === 'vapour' && s.envelope <= 0 && w > 0 && !ownVapour(s, f)) {
     w *= Math.exp(-c.dt / WATER_LOSS_TIME);
+    const icy = startOf(f).icy;
     if (w < WATER_GONE) {
       const changes: Partial<BodyStateValues> = { water: 0, waterState: 'none' };
       if (s.wetYears > 0) changes.driedAt = c.time;
+      if (icy) changes.lost = { ...s.lost, water: startOf(f).ingredients.water };
       const left = { ...s.air };
       if (left.water !== undefined) {
         delete left.water;
@@ -562,6 +606,7 @@ const water: Process = (s, f, c) => {
       return { crossed };
     }
     set.water = w;
+    if (icy) set.lost = { ...s.lost, water: (s.lost.water ?? 0) + (s.water - w) * EARTH_OCEAN };
     if (s.runaway) set.air = { ...s.air, water: steamOf(w, f) };
   }
   if (state === 'liquid') set.wetYears = s.wetYears + c.dt;
@@ -587,7 +632,7 @@ export const SHORELINE_SPEED = 6.32;
 /** Past the shoreline, air falls by e in this many years divided by how far past it is (x − 1). */
 export const ESCAPE_TIME = 2e7;
 /** The most `x − 1` counts for: the Moon is at ~50. */
-const ESCAPE_MAX = 50;
+export const ESCAPE_MAX = 50;
 /**
  * Carbonates (S15-22): with liquid water and plate tectonics, carbon dioxide is locked into rock
  * until the surface is at `WEATHERING_TEMPERATURE` (the carbonate–silicate thermostat, Walker et al.
@@ -669,7 +714,7 @@ function weatheredCo2(s: Readonly<BodyStateValues>, f: BodyFixed, flux: number):
   const others: Air = { ...s.air };
   delete others['carbon-dioxide'];
   const rest = pressureOf(others);
-  const tauRest = dryTau(others) + vapourTau(WEATHERING_TEMPERATURE);
+  const tauRest = dryTau(others, s.waterState === 'liquid') + vapourTau(WEATHERING_TEMPERATURE);
   // The albedo depends on the pressure left: a few rounds settle it.
   let co2 = s.air['carbon-dioxide'] ?? 0;
   let albedo = NaN;
@@ -698,9 +743,22 @@ const keepingAir: Process = (s, f, c) => {
   let warmed: number | undefined;
   for (const gas of gases) {
     let p = s.air[gas] ?? 0;
-    // Steam is the water's own (the water process sets it).
+    // Steam is the water's own (the water process and `iceLoss` set it).
     if (gas !== 'water') {
       p *= kept;
+      // Jeans escape (S16c-15): blown off within the step, or lost at its rate.
+      const lambda = jeansLambda(f.escapeSpeed, MOLAR_MASS[gas] / AVOGADRO, s.surfaceTemperature);
+      if (lambda < BLOWOFF_LAMBDA) p = 0;
+      else if (lambda < JEANS_SAFE_LAMBDA) {
+        p = jeansLeft(
+          p,
+          MOLAR_MASS[gas] / AVOGADRO,
+          s.surfaceTemperature,
+          f.gravity * EARTH_G,
+          lambda,
+          c.dt,
+        );
+      }
       const ice = FREEZING_OUT[gas];
       if (ice && p > vapourPressure(ice, s.surfaceTemperature)) {
         // The last step's temperature may predate this air (a magma ocean's, at the start): hold
@@ -745,5 +803,6 @@ export const PROCESSES: readonly Process[] = [
   keepingAir,
   temperature,
   water,
+  iceLoss,
   airCover,
 ];

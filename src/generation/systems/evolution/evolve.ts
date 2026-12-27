@@ -35,6 +35,7 @@ import {
   type StarFacts,
   type SwallowedBody,
   type WorkingBody,
+  type WorkingMoon,
   type WorkingSmallBody,
   type WorkingSystem,
 } from '../types';
@@ -46,7 +47,7 @@ import { ringStep } from './rings';
 import { depositStep } from './deposits/place';
 import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
-import { presentDay } from './presentDay';
+import { presentDay, withTrait } from './presentDay';
 import { dryOut, evolveSmallBodies } from './smallBodies';
 import {
   luminosityAt,
@@ -57,6 +58,7 @@ import {
   xuvFluence,
 } from './star';
 import {
+  bulkOf,
   ICY_SHARE,
   stateBodies,
   tidalHeatAt,
@@ -190,13 +192,20 @@ function apply(
 }
 
 /**
- * What `evolveBody` returns: the last values and the body's stage 6 entries, oldest first, and the
- * values after the step `snapshot` asked for (the turnoff's, S16b-15), if it reached it.
+ * What `evolveBody` returns: the last values and the body's stage 6 entries, oldest first, the
+ * values after the step `snapshot` asked for (the turnoff's, S16b-15), if it reached it, and the
+ * last step's start (`last`).
  */
 export interface BodyHistory {
   values: BodyStateValues;
   entries: HistoryEntry[];
   at?: BodyStateValues;
+  /**
+   * The values at the start of the last step and its length, years: how fast things were changing
+   * at the end, for the processes going on today (S16c-20). Values are replaced, never changed in
+   * place, so a shallow copy holds.
+   */
+  last?: { values: BodyStateValues; dt: number };
 }
 
 /**
@@ -214,14 +223,31 @@ export function evolveBody(
 ): BodyHistory {
   const { id, fixed } = body;
   let at: BodyStateValues | undefined;
+  let last: BodyHistory['last'];
   // Every optional value present from the start (undefined until set), so the object keeps one
   // shape through the steps.
   const values: BodyStateValues = {
     ...OPTIONAL_VALUES,
     ...body.values,
     air: { ...body.values.air },
+    lost: { ...body.values.lost },
   };
-  const logged: BodyStateValues = { ...body.values, air: { ...body.values.air } };
+  const logged: BodyStateValues = {
+    ...body.values,
+    air: { ...body.values.air },
+    lost: { ...body.values.lost },
+  };
+  // The body as it is now (S16c-5): what the processes and rules see, made again only when `lost`
+  // changes (it is replaced, never changed in place), and `fixed` itself while nothing is lost.
+  let lostNow = values.lost;
+  let bulk = bulkOf(fixed, values);
+  const now = (): BodyFixed => {
+    if (values.lost !== lostNow) {
+      lostNow = values.lost;
+      bulk = bulkOf(fixed, values);
+    }
+    return bulk;
+  };
   const entries: HistoryEntry[] = [];
   const log = (
     event: string,
@@ -257,15 +283,16 @@ export function evolveBody(
     // The values at the start of the step, for an entry dated inside it (`Rule.data`): copied only
     // when a rule with `data` already holds then (as an impact due in this step does). Processes
     // replace `air`, never change it in place, so a shallow copy holds.
+    if (k === contexts.length - 1) last = { values: { ...values }, dt: c.dt };
     let start: BodyStateValues | undefined;
     for (const r of dataRules) {
-      if (r.when(values, fixed, c)) {
+      if (r.when(values, now(), c)) {
         start = { ...values };
         break;
       }
     }
     for (const process of processes) {
-      const out = process(values, fixed, c);
+      const out = process(values, now(), c);
       if (!out) continue;
       if (out.set) Object.assign(values, out.set);
       if (out.crossed) {
@@ -278,17 +305,18 @@ export function evolveBody(
       const rule = applicable[r]!;
       for (let n = 0; n < (rule.again ? MAX_REPEATS : 1); n++) {
         if (rule.once && fired[r]) break;
-        if (!rule.when(values, fixed, c)) break;
+        const f = now();
+        if (!rule.when(values, f, c)) break;
         // Always one draw while the condition holds, so the odds can change without moving the
         // stream; but a certain rule (odds 1) draws nothing, and its stream is made only if its
         // effect takes one (each rule's stream is its own, so no other rule's draws move).
         const certain = certainOf[r]!;
         const rng = certain && !drawsOf[r] ? undefined : streamOf(r);
-        if (!certain && !(next(rng!) < ruleOdds(rule, values, fixed, c))) break;
+        if (!certain && !(next(rng!) < ruleOdds(rule, values, f, c))) break;
         fired[r] = true;
-        const time = rule.time ? rule.time(values, fixed, c) : c.time;
-        const data = rule.data?.(values, fixed, c, start ?? values);
-        log(rule.id, time, apply(values, rule.effect(values, fixed, c, rng!)) ?? {}, data);
+        const time = rule.time ? rule.time(values, f, c) : c.time;
+        const data = rule.data?.(values, f, c, start ?? values);
+        log(rule.id, time, apply(values, rule.effect(values, f, c, rng!)) ?? {}, data);
       }
     }
     if (k === snapshot) at = { ...values, air: { ...values.air } };
@@ -308,7 +336,7 @@ export function evolveBody(
   // earlier time. The sort is stable, and no entry dated inside a step sets a value that one logged
   // before it in the same step also sets, so the entries still replay to the last state (S15-10).
   entries.sort((p, q) => p.time - q.time);
-  return at ? { values, entries, at } : { values, entries };
+  return { values, entries, ...(at ? { at } : {}), ...(last ? { last } : {}) };
 }
 
 /** What `evolveAll` gives for each stepped body: its history, fixed facts, and when it was swallowed. */
@@ -505,7 +533,7 @@ export function evolutionStage(
   const fixedById = new Map<BodyId, BodyFixed>();
   const swallowedAt = new Map<BodyId, number>();
   const thawed: BodyId[] = [];
-  for (const [id, { values, entries, fixed, at, swallowed }] of evolveAll(
+  for (const [id, { values, entries, fixed, at, last, swallowed }] of evolveAll(
     ws,
     rng,
     rules,
@@ -516,12 +544,18 @@ export function evolutionStage(
       if (fixed.role === 'planet') swallowedAt.set(id, swallowed);
       continue;
     }
-    fixedById.set(id, fixed);
+    // The body as stage 6 left it (S16c-5): what the present day and the deposits read.
+    const bulk = bulkOf(fixed, values);
+    fixedById.set(id, bulk);
     states[id] = values;
     if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: tidalHeatAt(fixed, star.age) };
-    worlds[id] = presentDay(values, fixed, star.age);
+    worlds[id] = presentDay(values, bulk, star.age, last);
     if (!at) continue;
-    if (at.waterState === 'ice' && values.waterState === 'liquid') thawed.push(id);
+    if (at.waterState === 'ice' && values.waterState === 'liquid') {
+      // A thaw (S16c-15): ice at turnoff, seas today; a trait where it shows, not under hydrogen.
+      thawed.push(id);
+      if (values.envelope <= 0) worlds[id] = withTrait(worlds[id], 'thawed');
+    }
     const swelling = swellingEntry(star, fixed, at, values);
     if (swelling) addEntries(id, [swelling]);
   }
@@ -537,7 +571,8 @@ export function evolutionStage(
       states,
       heat,
       worlds,
-      bodies: ws.bodies.map((b) => withEnvelope(b, states[b.id])),
+      bodies: ws.bodies.map((b) => withLost(withEnvelope(b, states[b.id]), states[b.id])),
+      moons: ws.moons.map((m) => withLost(m, states[m.id])),
       smallBodies,
     };
     // The belts' populations (S16b-16), which change nothing but `belts`, and the planets' rings
@@ -615,9 +650,9 @@ export function evolutionStage(
     worlds,
     bodies: ws.bodies
       .filter((b) => !gone.has(b.id))
-      .map((b) => ({ ...withEnvelope(b, states[b.id]), a: b.a * scale })),
+      .map((b) => ({ ...withLost(withEnvelope(b, states[b.id]), states[b.id]), a: b.a * scale })),
     removed: [...ws.removed, ...ws.bodies.filter((b) => gone.has(b.id))],
-    moons: ws.moons.filter((m) => !gone.has(m.id)),
+    moons: ws.moons.filter((m) => !gone.has(m.id)).map((m) => withLost(m, states[m.id])),
     smallBodies: smallBodies.map((b) => ({ ...b, a: b.a * scale })),
     // A belt keeps only what lies outside the star's reach (S16b-36).
     belts: ws.belts
@@ -654,4 +689,27 @@ export function withEnvelope(b: WorkingBody, values: BodyStateValues | undefined
     mass: { ...b.mass, gas },
     kind: share > 0 ? 'sub-neptune' : icy ? 'icy' : 'rocky',
   };
+}
+
+/**
+ * A planet or moon with the water and ices it lost to space taken off its mass (S16c-5), as
+ * `bulkOf` took them off in stage 6, so the conversion, the summary, the spacing and the deposits see
+ * the smaller body. A planet whose ice falls under `ICY_SHARE` of its solids is `'rocky'`. Unchanged
+ * (the same object) when it lost nothing.
+ */
+export function withLost<T extends WorkingBody | WorkingMoon>(
+  b: T,
+  values: Pick<BodyStateValues, 'lost'> | undefined,
+): T {
+  const lost = values?.lost;
+  if (!lost || !Object.values(lost).some((x) => (x ?? 0) > 0)) return b;
+  const mass = { ...b.mass };
+  for (const k of Object.keys(lost) as (keyof typeof mass)[]) {
+    const x = lost[k];
+    if (x !== undefined && x > 0) mass[k] = Math.max(0, mass[k] - x);
+  }
+  if (!('kind' in b) || b.kind !== 'icy') return { ...b, mass };
+  const solids = mass.iron + mass.rock + mass.water + mass.ices;
+  const icy = solids > 0 && (mass.water + mass.ices) / solids >= ICY_SHARE;
+  return { ...b, mass, kind: icy ? 'icy' : 'rocky' };
 }

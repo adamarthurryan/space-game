@@ -136,6 +136,15 @@ describe('historyText (S15-37)', () => {
         changes: { water: 0, waterState: 'none', air: { 'carbon-dioxide': 8.89 } },
       }),
     ).toBe('carbon dioxide 8.89 bar');
+    // What a body lost to space (S16c-5), in all.
+    expect(
+      changesText({
+        stage: 'evolution',
+        time: 1.1e10,
+        event: 'ice-gone',
+        changes: { water: 0, waterState: 'none', lost: { water: 2.7e-4, ices: 1e-5 } },
+      }),
+    ).toMatch(/^lost to space .+ in all$/);
     expect(
       changesText({
         stage: 'evolution',

@@ -16,16 +16,21 @@
  * - **Ocean:** at the surface (liquid water deep enough to cover it), under ice (S15-23), or under
  *   hydrogen (Hycean, S15-18).
  * - **Surface age, traits, processes going on today** (sprint 16c, planning/sprint-16c.md): until
- *   step 6 makes them, every surface is as old as the body (the star's age less its formation
- *   time), with nothing going on. Its step 3 gives the traits of tides and layering (`traitsOf`),
- *   which step 6's `traitStep` takes over.
+ *   step 6 makes it, every surface is as old as the body (the star's age less its formation time).
+ *   Its step 3 gives the traits of tides and layering, step 4 `ice-stripped` (`traitsOf`; `thawed`
+ *   is added by `evolve.ts`, which knows the turnoff), and step 4 the rate-based processes going on
+ *   today (`ongoingOf`, from the last step's change, S16c-20). Step 6's `traitStep` takes them over.
+ *
+ * `f` is the body as stage 6 left it (`bulkOf`, S16c-5).
  */
 
-import type {
-  AtmosphereGas,
-  SurfaceType,
-  WorldFacts,
-  WorldTrait,
+import {
+  WORLD_TRAITS,
+  type AtmosphereGas,
+  type OngoingProcess,
+  type SurfaceType,
+  type WorldFacts,
+  type WorldTrait,
 } from '../../../model/system/body';
 import { AIR_TOP } from '../physical';
 import {
@@ -38,7 +43,15 @@ import {
   steamOf,
   surfaceVolcanic,
 } from './processes';
-import { isGiant, tidalHeatAt, type BodyFixed, type BodyStateValues } from './state';
+import { ownVapour } from './ices';
+import {
+  EARTH_OCEAN,
+  isGiant,
+  startOf,
+  tidalHeatAt,
+  type BodyFixed,
+  type BodyStateValues,
+} from './state';
 
 /** Air under this, bar, is none: the top of an atmosphere (S15-32), so an airless body. */
 export const AIRLESS = AIR_TOP;
@@ -53,6 +66,16 @@ export const HYCEAN_MIN = 273;
 
 /** Tidal heat today at least this, relative to Earth's interior heat, makes a body `tidally-heated`. */
 export const TIDAL_TRAIT = 0.1;
+/**
+ * A body that lost at least this share of its starting water and ices to space is `ice-stripped`
+ * (S16c-14): rock shows.
+ */
+export const STRIPPED_SHARE = 0.5;
+/**
+ * A rate-based process is going on today (S16c-7, S16c-20) while what it takes away is falling and
+ * would be gone within this many years at the last step's rate.
+ */
+export const ONGOING_HORIZON = 5e8;
 
 type Gas = Exclude<AtmosphereGas, 'none'>;
 
@@ -78,7 +101,60 @@ export function traitsOf(s: Readonly<BodyStateValues>, f: BodyFixed, age: number
     traits.push('heated-once');
   }
   if (s.layering !== undefined) traits.push(LAYERING_TRAIT[s.layering]);
+  if (isIceStripped(s, f)) traits.push('ice-stripped');
   return traits;
+}
+
+/**
+ * Whether a body lost at least `STRIPPED_SHARE` of the water and ices it started with to space
+ * (S16c-14). `f` may be the body now (`bulkOf`) or as it joined.
+ */
+export function isIceStripped(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
+  const { water, ices } = startOf(f).ingredients;
+  const lost = (s.lost.water ?? 0) + (s.lost.ices ?? 0);
+  return water + ices > 0 && lost >= STRIPPED_SHARE * (water + ices);
+}
+
+/** `world` with `trait` among its traits, in `WORLD_TRAITS` order (the same object if it has it). */
+export function withTrait(world: WorldFacts, trait: WorldTrait): WorldFacts {
+  if (world.traits.includes(trait)) return world;
+  const traits = WORLD_TRAITS.filter((t) => t === trait || world.traits.includes(t));
+  return { ...world, traits };
+}
+
+/** Whether `now` is falling from `before` fast enough to be gone within `ONGOING_HORIZON`. */
+function goingSoon(before: number, now: number, dt: number): boolean {
+  if (!(now > 0) || !(before > now) || !(dt > 0)) return false;
+  return now / ((before - now) / dt) < ONGOING_HORIZON;
+}
+
+/**
+ * The rate-based processes going on today (S16c-7, S16c-20), in `ONGOING_PROCESSES` order, from how
+ * the values changed over the last step (`last`: its start and length):
+ * - `ice-vaporising`: surface ice and the `ices` left, on a body whose own vapour decides its water's
+ *   fate (`ownVapour`), falling;
+ * - `water-escaping`: water as vapour or seas, falling (steam escaping, an ocean boiling away);
+ * - `envelope-escaping`: a hydrogen envelope, falling.
+ * Each only while it would be gone within `ONGOING_HORIZON` at that rate.
+ */
+export function ongoingOf(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  last: { values: Readonly<BodyStateValues>; dt: number } | undefined,
+): OngoingProcess[] {
+  if (!last) return [];
+  const out: OngoingProcess[] = [];
+  const { values: b, dt } = last;
+  const { ices } = startOf(f).ingredients;
+  const iceOf = (v: Readonly<BodyStateValues>) =>
+    (v.waterState === 'ice' ? v.water * EARTH_OCEAN : 0) + Math.max(0, ices - (v.lost.ices ?? 0));
+  if (s.waterState === 'ice' && ownVapour(s, f) && goingSoon(iceOf(b), iceOf(s), dt)) {
+    out.push('ice-vaporising');
+  }
+  const wet = s.waterState === 'vapour' || s.waterState === 'liquid';
+  if (wet && goingSoon(b.water, s.water, dt)) out.push('water-escaping');
+  if (goingSoon(b.envelope, s.envelope, dt)) out.push('envelope-escaping');
+  return out;
 }
 
 /** The gas with the largest pressure (none for no air). */
@@ -132,20 +208,27 @@ export function withSteam(
   f: BodyFixed,
 ): Readonly<BodyStateValues['air']> {
   const steam = Math.min(saturationPressure(s.surfaceTemperature), steamOf(s.water, f));
-  return steam > 0 ? { ...s.air, water: (s.air.water ?? 0) + steam } : s.air;
+  // A sea under its own steam (S16c-15) already holds it.
+  return steam > (s.air.water ?? 0) ? { ...s.air, water: steam } : s.air;
 }
 
 /**
  * A body's present-day world from its last stage 6 values (S15-31), with `age` the star's age,
- * years. Pure.
+ * years, and `last` the last step's start and length, for the processes going on today. `f` is the
+ * body now (`bulkOf`). Pure.
  */
-export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldFacts {
+export function presentDay(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  age: number,
+  last?: { values: Readonly<BodyStateValues>; dt: number },
+): WorldFacts {
   const temperature = s.surfaceTemperature;
   // S16c-18, until step 6: never renewed, so as old as the body.
   const story = {
     surfaceAge: Math.max(0, age - f.formedTime),
     traits: traitsOf(s, f, age),
-    ongoing: [],
+    ongoing: ongoingOf(s, f, last),
   };
   if (isGiant(f) || s.envelope > 0) {
     const hycean = isHycean(s, f);

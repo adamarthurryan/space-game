@@ -6,6 +6,7 @@ import { emptyWorkingSystem, STAGES } from '../../generate';
 import { purposeRng, stageRng } from '../../seed';
 import type { WorkingSystem } from '../../types';
 import { evolveAll, evolutionStage } from '../evolve';
+import { bulkOf } from '../state';
 import { emptyPast } from './past';
 import { depositInputs, depositStep, orderDeposits, placeDeposits } from './place';
 import type { DepositInput, DepositRule } from './rule';
@@ -256,10 +257,25 @@ describe('depositStep (S16-7, S16-14)', () => {
       const before = beforeEvolution(seed);
       const rng = stageRng(seed, 'evolution');
       const ws = evolutionStage(before, rng, undefined, undefined, null);
-      const fixedById = new Map(
-        [...evolveAll(before, rng)].map(([id, h]) => [id, h.fixed] as const),
+      const evolved = [...evolveAll(before, rng)];
+      const fixedById = new Map(evolved.map(([id, h]) => [id, bulkOf(h.fixed, h.values)] as const));
+      // A body that lost ice (S16c-5) is made again from its smaller mass: its rock's heat then
+      // goes by that, and its radius is the radius function's, not scaled from its own.
+      const lost = new Set(
+        evolved
+          .filter(([, h]) => Object.values(h.values.lost).some((x) => (x ?? 0) > 0))
+          .map(([id]) => id),
       );
-      expect(depositInputs(ws, rng, fixedById)).toEqual(depositInputs(ws, rng));
+      const kept = (inputs: DepositInput[]) => inputs.filter((i) => !lost.has(i.id));
+      const stepped = depositInputs(ws, rng, fixedById);
+      const again = depositInputs(ws, rng);
+      expect(kept(stepped)).toEqual(kept(again));
+      for (const id of lost) {
+        const [p, q] = [stepped, again].map((list) => list.find((i) => i.id === id));
+        if (!p) continue;
+        expect(p.fixed.ingredients).toEqual(q!.fixed.ingredients);
+        expect(p.fixed.radiusKm).toBeCloseTo(q!.fixed.radiusKm, 6);
+      }
     }
   });
 

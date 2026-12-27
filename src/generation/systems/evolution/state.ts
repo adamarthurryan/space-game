@@ -196,6 +196,12 @@ export interface BodyStateValues {
   groundIce: boolean;
   /** Icy bodies only, giants left out (S16c-13): how far rock and ice separated. It only rises. */
   layering?: Layering;
+  /**
+   * Earth masses lost to space, by ingredient (S16c-5): an icy body's water and ices (S16c-14,
+   * S16c-15). Empty for most bodies. Read the body's mass, radius, gravity, escape speed, ingredients
+   * and `icy` through `bulkOf`, which takes it off. It only grows.
+   */
+  lost: Partial<Record<Ingredient, number>>;
 }
 
 /** One body in stage 6: its changing values and what doesn't change. */
@@ -206,8 +212,10 @@ export interface BodyState {
 }
 
 /**
- * What doesn't change during stage 6: mass, radius, gravity, distance from the star (or the
- * planet), formation time and place, ingredients, tidal heating, axial tilt, locked.
+ * What doesn't change during stage 6: distance from the star (or the planet), formation time and
+ * place, tidal heating, axial tilt, locked; and the body as it joined stage 6 (mass, radius,
+ * gravity, escape speed, ingredients, `icy`), which ice lost to space changes (S16c-5): read those
+ * through `bulkOf`, never directly, outside the starting state.
  */
 export interface BodyFixed {
   /** A planet, or a moon above the major-body mass (S15-2). */
@@ -267,6 +275,11 @@ export interface BodyFixed {
   impacts: readonly Impact[];
   /** The star's early heat (aluminium-26), relative to the Sun's (S15-19). */
   earlyHeat: number;
+  /**
+   * Only on what `bulkOf` returns for a body that lost something (S16c-5): the body as it joined
+   * stage 6, for what was settled then (its rock's starting heat, `startOf`).
+   */
+  joined?: BodyFixed;
 }
 
 /** The context a rule sees at one step. */
@@ -539,8 +552,53 @@ export function startingValues(f: BodyFixed, star: StarFacts, spread = false): B
     polarIce: false,
     groundIce: false,
     ...(isLayered(f) ? { layering: startingLayering(melt, spread) } : {}),
+    lost: {},
   };
 }
+
+// ---- The body as it is now (S16c-5) ----------------------------------------------------------------
+
+const INGREDIENTS: readonly Ingredient[] = ['iron', 'rock', 'water', 'ices', 'gas'];
+
+/** Whether anything is in a `lost` record. */
+function anyLost(lost: Readonly<BodyStateValues['lost']>): boolean {
+  for (const k in lost) if ((lost[k as Ingredient] ?? 0) > 0) return true;
+  return false;
+}
+
+/**
+ * The radius, R⊕, a stepped body of these ingredients has by the functions `planetFixed` and
+ * `moonFixed` use for a body that can lose ice: the core's for a planet, the small body's for a moon.
+ */
+function solidRadiusOf(role: BodyFixed['role'], ingredients: Readonly<Record<Ingredient, number>>) {
+  return role === 'planet' ? coreRadius(ingredients) : smallRadiusKm(ingredients) / EARTH_RADIUS_KM;
+}
+
+/**
+ * A body as it is now (S16c-5): its starting facts with what it lost to space (`values.lost`) taken
+ * off its ingredients, and its mass, solid mass, radius, gravity, escape speed and `icy` worked out
+ * again. The radius goes as the radius functions do (`coreRadius` for a planet, `smallRadiusKm` for a
+ * moon), relative to the starting radius, so a hand-made body keeps its own. With nothing lost it is
+ * `fixed` itself, so a body that loses nothing is unchanged to the bit. Stage 6 reads mass, solid
+ * mass, radius, gravity, escape speed, ingredients and `icy` only through this. A giant loses
+ * nothing.
+ */
+export function bulkOf(fixed: BodyFixed, values: Pick<BodyStateValues, 'lost'>): BodyFixed {
+  const { lost } = values;
+  if (lost === undefined || !anyLost(lost) || isGiant(fixed)) return fixed;
+  const start = fixed.ingredients;
+  const ingredients = { ...start };
+  for (const k of INGREDIENTS) {
+    const x = lost[k];
+    if (x !== undefined && x > 0) ingredients[k] = Math.max(0, start[k] - x);
+  }
+  const from = solidRadiusOf(fixed.role, start);
+  const radius = from > 0 ? (fixed.radius * solidRadiusOf(fixed.role, ingredients)) / from : 0;
+  return { ...fixed, ...bodyBasics(ingredients, radius, false), joined: fixed };
+}
+
+/** The body as it joined stage 6 (S16c-5): `bulkOf`'s starting facts, or `f` itself. */
+export const startOf = (f: BodyFixed): BodyFixed => f.joined ?? f;
 
 /**
  * Every body stage 6 steps, with its starting state (S15-2): the planets, then the moons above
@@ -562,7 +620,8 @@ export function stateBodies(
   };
   for (const b of ws.bodies) add(b.id, planetFixed(ws, b, star, conversion));
   for (const m of ws.moons) {
-    if (!isSteppedMoon(m)) continue;
+    // A moon stage 6 stepped stays one, though the ice it lost took it under the major-body mass.
+    if (!isSteppedMoon(m) && ws.states[m.id] === undefined) continue;
     const planet = ws.bodies.find((b) => b.id === m.planetId);
     if (!planet) continue;
     add(m.id, moonFixed(ws, m, planet, star));

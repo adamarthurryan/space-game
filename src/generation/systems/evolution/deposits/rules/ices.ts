@@ -105,9 +105,21 @@ export function iceLimit(input: DepositInput, ice: Ice): number {
   return (thick ? UNDER_AIR_ICE_LIMIT : AIRLESS_ICE_LIMIT)[ice];
 }
 
-/** The ice stays on (or in) the body today: its mean surface temperature is at most the limit. */
-export const iceStays = (input: DepositInput, ice: Ice): boolean =>
-  input.fixed.temperature <= iceLimit(input, ice);
+/**
+ * The ice stays on (or in) the body today. A stepped body's water ice is what stage 6 left frozen at
+ * its surface (S16c-14), so the two can't disagree; its other ices go once stage 6 has taken all of
+ * its `ices` (S16c-5) and, as stage 6 doesn't know their mix or the sunlight that breaks them up,
+ * above their limit too. A small body's (and a small moon's) mean surface temperature is at
+ * most the limit.
+ */
+export function iceStays(input: DepositInput, ice: Ice): boolean {
+  const { values } = input;
+  if (values === undefined || isSmall(input))
+    return input.fixed.temperature <= iceLimit(input, ice);
+  if (ice === 'water') return values.water > 0 && values.waterState === 'ice';
+  const allLost = (values.lost.ices ?? 0) > 0 && !(input.fixed.ingredients.ices > 0);
+  return !allLost && input.fixed.temperature <= iceLimit(input, ice);
+}
 
 /** The body itself for a small body, the frozen surface for a planet or moon. */
 const iceSetting = (input: DepositInput) => (isSmall(input) ? 'body' : 'surface-ice');

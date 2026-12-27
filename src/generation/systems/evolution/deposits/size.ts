@@ -90,11 +90,11 @@ export function regionalTonnes(
  * Draws nothing.
  */
 export function airTonnes(
-  fixed: Pick<DepositFixed, 'areaKm2' | 'gravity'>,
+  body: Pick<DepositFixed, 'areaKm2' | 'gravity'>,
   pressure: number,
   share: number,
 ): number {
-  if (!(fixed.gravity > 0)) return 0;
-  const kg = (pressure * 1e5 * fixed.areaKm2 * 1e6) / fixed.gravity;
+  if (!(body.gravity > 0)) return 0;
+  const kg = (pressure * 1e5 * body.areaKm2 * 1e6) / body.gravity;
   return (kg / 1000) * share;
 }

@@ -183,13 +183,14 @@ function steppedFixed(
 }
 
 /**
- * A stepped body's fixed facts with a planet's mass and kind as stage 6 left them (S15-16: a lost
- * envelope is gone), as `stateBodies` would make them from the evolved system.
+ * A stepped body's facts with a planet's mass and kind as stage 6 left them (S15-16: a lost
+ * envelope is gone; S16c-5: lost ice, already off `f`, which is `bulkOf`'s), as `stateBodies` would
+ * make them from the evolved system.
  */
-function withPlanetToday(ws: WorkingSystem, id: BodyId, fixed: BodyFixed): BodyFixed {
-  const b = fixed.role === 'planet' ? ws.bodies.find((p) => p.id === id) : undefined;
-  if (!b || b.kind === fixed.kind) return fixed;
-  return { ...fixed, kind: b.kind, ingredients: { ...b.mass }, mass: totalMass(b.mass) };
+function withPlanetToday(ws: WorkingSystem, id: BodyId, f: BodyFixed): BodyFixed {
+  const b = f.role === 'planet' ? ws.bodies.find((p) => p.id === id) : undefined;
+  if (!b || b.kind === f.kind) return f;
+  return { ...f, kind: b.kind, ingredients: { ...b.mass }, mass: totalMass(b.mass) };
 }
 
 /**
@@ -217,13 +218,14 @@ function chemistryFor(
 }
 
 /**
- * A stepped body's deposit input (S16-14): a planet or moon above the major-body mass, from what
- * stage 6 stepped it with (`fixed`), its last values, its present day and its log. `stage` is stage
- * 6's stream. Exported for the solar system test, which builds inputs for hand-made bodies.
+ * A stepped body's deposit input (S16-14): a planet or moon above the major-body mass, from the
+ * body as stage 6 left it (`f`, `bulkOf`'s, S16c-5), its last values, its present day and its log.
+ * `stage` is stage 6's stream. Exported for the solar system test, which builds inputs for
+ * hand-made bodies.
  */
 export function steppedInput(
   id: BodyId,
-  fixed: BodyFixed,
+  f: BodyFixed,
   values: Readonly<BodyStateValues>,
   world: WorldFacts,
   entries: readonly HistoryEntry[],
@@ -233,12 +235,12 @@ export function steppedInput(
 ): DepositInput {
   return {
     id,
-    role: fixed.role,
-    fixed: steppedFixed(fixed, world.temperature, star.age, iceLines),
+    role: f.role,
+    fixed: steppedFixed(f, world.temperature, star.age, iceLines),
     world,
     values,
-    chemistry: chemistryFor(id, fixed.formedAt, star, iceLines, stage),
-    past: pastOf(values, entries, fixed, star.age),
+    chemistry: chemistryFor(id, f.formedAt, star, iceLines, stage),
+    past: pastOf(values, entries, f, star.age),
   };
 }
 
@@ -292,20 +294,23 @@ export function depositInputs(
   const entriesOf = (id: BodyId): readonly HistoryEntry[] => ws.history[id] ?? [];
   const out: DepositInput[] = [];
 
+  // `fixedById` holds the bodies as stage 6 left them (`bulkOf`); `stateBodies` makes them from the
+  // evolved system, whose masses already have their losses off (S16c-5).
   const stepped = fixedById
-    ? [...fixedById].map(([id, fixed]) => ({ id, fixed: withPlanetToday(ws, id, fixed) }))
-    : stateBodies(ws);
-  for (const { id, fixed } of stepped) {
+    ? [...fixedById].map(([id, f]) => ({ id, f: withPlanetToday(ws, id, f) }))
+    : stateBodies(ws).map(({ id, fixed: f }) => ({ id, f }));
+  for (const { id, f } of stepped) {
     const world = ws.worlds[id];
     const values = ws.states[id];
     if (!world || !values || world.surface === 'gaseous' || world.surface === 'hycean') continue;
-    out.push(steppedInput(id, fixed, values, world, entriesOf(id), star, disk.iceLines, stage));
+    out.push(steppedInput(id, f, values, world, entriesOf(id), star, disk.iceLines, stage));
   }
   for (const m of ws.moons) {
-    if (isSteppedMoon(m)) continue;
+    // A moon stage 6 stepped stays one, even if the ice it lost took it under the major-body mass.
+    if (isSteppedMoon(m) || ws.states[m.id] !== undefined) continue;
     const planet = ws.bodies.find((b) => b.id === m.planetId);
     if (!planet) continue;
-    const fixed = {
+    const small = {
       ...smallFixed(
         m.mass,
         m.formedAt,
@@ -321,9 +326,9 @@ export function depositInputs(
     out.push({
       id: m.id,
       role: 'small-moon' satisfies DepositRole,
-      fixed,
+      fixed: small,
       chemistry: chemistryFor(m.id, m.formedAt, star, disk.iceLines, stage),
-      past: smallMoonPast(m.origin, fixed.icy),
+      past: smallMoonPast(m.origin, small.icy),
     });
   }
   for (const b of ws.smallBodies) {
@@ -335,8 +340,10 @@ export function depositInputs(
 /**
  * The last step of stage 6 (S16-7): every body's deposits by `rules`, in `ws.deposits` (a body
  * with none has no entry). Returns a new working system that differs from `ws` only there.
- * `fixedById` is what stage 6 stepped each body with (`evolveAll`), to save making it again; the
- * same as `stateBodies(ws)` gives but for a sub-Neptune's lost envelope, which is put right.
+ * `fixedById` is each body as stage 6 left it (`bulkOf` of what `evolveAll` stepped it with), to save
+ * making it again; the same as `stateBodies(ws)` gives but for a sub-Neptune's lost envelope, which
+ * is put right, and a body that lost ice (S16c-5), whose rock's heat goes by the body as it joined
+ * and whose radius is scaled from its own.
  */
 export function depositStep(
   ws: WorkingSystem,

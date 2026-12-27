@@ -162,7 +162,7 @@ async function run(page, check) {
     `2. the star borrows the Sun's map, tinted ${star?.color}; its light ${star?.light}`,
   );
 
-  // 3. A planet up close: the generic look of its present-day surface, tinted, no shell for no
+  // 3. A planet up close: the generic look of its present-day surface, tinted, a shell only for
   // air, and its inspector.
   const worldOf = (id) =>
     store(page, (g, id) => g.world.getState().world.system.bodies[id].world, id);
@@ -181,9 +181,11 @@ async function run(page, check) {
       Object.keys(textures).some((t) => /generic\/icy/.test(t)),
     `3. gen-p2 (${p.heading}), ${icy?.surface}, wears the generic ${planet?.generic} map tinted ${planet?.color}`,
   );
+  // Since sprint 16c's step 4 it keeps a thin air of its own ice's vapour (0.5 mbar, S16c-14).
   check(
-    icy?.atmosphere.main === 'none' && planet.atmosphere === null,
-    `3. with no air (${icy?.atmosphere.main}) it has no atmosphere shell (${planet?.atmosphere})`,
+    icy?.atmosphere.main !== undefined &&
+      (icy.atmosphere.main === 'none') === (planet.atmosphere === null),
+    `3. its air (${icy?.atmosphere.main}) has a shell exactly when there is one (${planet?.atmosphere})`,
   );
   check(
     p.heading === 'Amiar II' && !p.sections.includes('body.star'),

@@ -10,6 +10,7 @@ import {
   HEAT_RADIUS_CAP,
   HEAT_TIME,
   startingHeat,
+  startOf,
   surfaceWater,
   tidalHeatAt,
   type BodyFixed,
@@ -114,12 +115,14 @@ export function emptyPast(melt: Melt = 'none'): PastFacts {
  * stage 6's last value.
  */
 export function heatAt(
-  f: Pick<BodyFixed, 'ingredients' | 'radius' | 'formedTime' | 'tidalHeat' | 'chain'>,
+  f: Pick<BodyFixed, 'ingredients' | 'radius' | 'formedTime' | 'tidalHeat' | 'chain' | 'joined'>,
   time: number,
 ): number {
-  const size = Math.min(f.radius, HEAT_RADIUS_CAP);
+  // The rock's heat goes by the body as it joined stage 6, as in `interiorHeat` (S16c-5).
+  const joined = f.joined ?? f;
+  const size = Math.min(joined.radius, HEAT_RADIUS_CAP);
   const age = Math.max(0, time - f.formedTime);
-  return startingHeat(f) * Math.exp(-age / (HEAT_TIME * size)) + tidalHeatAt(f, time);
+  return startingHeat(joined) * Math.exp(-age / (HEAT_TIME * size)) + tidalHeatAt(f, time);
 }
 
 const LIFE_RANK = { none: 0, simple: 1, 'oxygen-making': 2 } as const;
@@ -133,12 +136,13 @@ const cite = (e: HistoryEntry): BasisEntry => ({ event: e.event, time: e.time })
 
 /**
  * A stepped body's past (S16-15): `values` are its last stage 6 values, `entries` its log (stage 6
- * entries are read; others are ignored), `fixed` what didn't change, and `age` the star's.
+ * entries are read; others are ignored), `f` the body as stage 6 left it (`bulkOf`, S16c-5), and
+ * `age` the star's.
  */
 export function pastOf(
   values: Readonly<BodyStateValues>,
   entries: readonly HistoryEntry[],
-  fixed: BodyFixed,
+  f: BodyFixed,
   age: number,
 ): PastFacts {
   const log = entries.filter((e) => e.stage === 'evolution');
@@ -170,8 +174,8 @@ export function pastOf(
   // A slowly frozen magma ocean: still at least `VOLCANIC_HEAT` `SLOW_FREEZE_YEARS` after the melt
   // (the heat only falls). Its basis is the volcanoes that heat kept going, and the melt's own.
   if (values.melt === 'full') {
-    const meltTime = values.meltTime ?? fixed.formedTime;
-    if (heatAt(fixed, meltTime + SLOW_FREEZE_YEARS) >= VOLCANIC_HEAT) {
+    const meltTime = values.meltTime ?? f.formedTime;
+    if (heatAt(f, meltTime + SLOW_FREEZE_YEARS) >= VOLCANIC_HEAT) {
       past.magmaOceanSlow = true;
       for (const b of basis.melt ?? []) (basis.magmaOceanSlow ??= []).push(b);
       if (firstBegan) add('magmaOceanSlow', firstBegan);
@@ -179,7 +183,7 @@ export function pastOf(
     }
   }
   // Hot lavas: the volcanoes began while the heat was still high (it only falls).
-  if (firstBegan && heatAt(fixed, firstBegan.time) >= HOT_LAVA_HEAT) {
+  if (firstBegan && heatAt(f, firstBegan.time) >= HOT_LAVA_HEAT) {
     past.hotLavas = true;
     add('hotLavas', firstBegan);
   }
@@ -220,8 +224,8 @@ export function pastOf(
   past.lifeUnderIce ||= values.lifeUnderIce;
   if (past.life !== 'none') {
     const kept = values.waterState === 'liquid' || values.waterState === 'ice';
-    const water = kept ? values.water : surfaceWater(fixed);
-    if (depthOf(water, fixed) < OCEAN_WORLD_DEPTH) {
+    const water = kept ? values.water : surfaceWater(startOf(f));
+    if (depthOf(water, f) < OCEAN_WORLD_DEPTH) {
       past.shallowSeas = true;
       for (const b of basis.life ?? []) (basis.shallowSeas ??= []).push(b);
     }
@@ -256,7 +260,7 @@ export function pastOf(
     past.oceanUnderIce = true;
     const formed = lastOf(log, 'ocean-under-ice');
     if (formed) add('oceanUnderIce', formed);
-    past.oceanOnRock = oceanOnRock(fixed);
+    past.oceanOnRock = oceanOnRock(f);
     if (past.oceanOnRock && formed) add('oceanOnRock', formed);
   }
 

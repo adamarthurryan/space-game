@@ -83,6 +83,7 @@ import {
   STAR_ID,
   type GeneratedSystem,
   type HistoryEntry,
+  type Ingredient,
   type MoonOrigin,
   type WorkingSystem,
 } from './types';
@@ -94,6 +95,18 @@ import {
  */
 const N = 1000;
 /** `settled` is the working system before stage 5, `evolving` before stage 6. */
+/** A stage 5 mass with what stage 6 lost to space taken off (S16c-5), or itself if nothing was. */
+function minusLost(
+  mass: Readonly<Record<Ingredient, number>>,
+  values: BodyStateValues | undefined,
+): Readonly<Record<Ingredient, number>> {
+  const lost = values?.lost ?? {};
+  if (!Object.values(lost).some((x) => (x ?? 0) > 0)) return mass;
+  const out = { ...mass };
+  for (const k of Object.keys(lost) as Ingredient[]) out[k] = Math.max(0, out[k] - (lost[k] ?? 0));
+  return out;
+}
+
 let runs: {
   settled: WorkingSystem;
   evolving: WorkingSystem;
@@ -315,20 +328,34 @@ describe('a thousand seeds', () => {
     }
   });
 
-  it('stage 6 changes no orbit, and no planet mass but a sub-Neptune’s gas (S15-16)', () => {
+  it('stage 6 changes no orbit, and no mass but a sub-Neptune’s gas (S15-16) and ice lost to space (S16c-5)', () => {
     let stripped = 0;
+    let shrunk = 0;
     for (const { evolving, ws } of runs) {
       // A red giant swallows and widens orbits (S16b-13): checked in its own describe.
       if (ws.star!.late) continue;
-      expect(ws.moons).toBe(evolving.moons);
       expect(ws.removed).toBe(evolving.removed);
+      expect(ws.moons).toHaveLength(evolving.moons.length);
+      for (const [k, m] of ws.moons.entries()) {
+        const { mass, ...orbit } = m;
+        const { mass: was, ...wasOrbit } = evolving.moons[k]!;
+        expect(orbit, `${ws.seed} ${m.id}`).toEqual(wasOrbit);
+        expect(mass, `${ws.seed} ${m.id}`).toEqual(minusLost(was, ws.states[m.id]));
+        if (mass !== was) shrunk++;
+      }
       for (const [k, b] of ws.bodies.entries()) {
         const { mass, kind, ...orbit } = b;
         const { mass: was, kind: wasKind, ...wasOrbit } = evolving.bodies[k]!;
         expect(orbit, `${ws.seed} ${b.id}`).toEqual(wasOrbit);
-        expect({ ...mass, gas: 0 }).toEqual({ ...was, gas: 0 });
+        const left = minusLost(was, ws.states[b.id]);
+        expect({ ...mass, gas: 0 }).toEqual({ ...left, gas: 0 });
+        if (left !== was) {
+          shrunk++;
+          expect(['icy', 'rocky'], `${ws.seed} ${b.id}`).toContain(kind);
+        }
         if (wasKind !== 'sub-neptune') {
-          expect([kind, mass.gas]).toEqual([wasKind, was.gas]);
+          expect(mass.gas).toBe(was.gas);
+          if (left === was) expect(kind).toBe(wasKind);
           continue;
         }
         expect(mass.gas).toBeLessThanOrEqual(was.gas);
@@ -343,6 +370,28 @@ describe('a thousand seeds', () => {
       expect(spacingViolations(spaced, ws.star!.mass), ws.seed).toEqual([]);
     }
     expect(stripped).toBeGreaterThan(0);
+    expect(shrunk).toBeGreaterThan(0);
+  });
+
+  it('no planet or moon gains mass in stage 6, and the summary’s masses are what `withLost` left (S16c-5)', () => {
+    let lost = 0;
+    for (const { evolving, ws, g } of runs) {
+      const before = new Map([...evolving.bodies, ...evolving.moons].map((b) => [b.id, b.mass]));
+      for (const b of [...ws.bodies, ...ws.moons]) {
+        const was = before.get(b.id)!;
+        const what = `${ws.seed} ${b.id}`;
+        for (const k of ['iron', 'rock', 'water', 'ices', 'gas'] as const) {
+          expect(b.mass[k], what).toBeLessThanOrEqual(was[k]);
+        }
+        const values = ws.states[b.id];
+        if (values && Object.values(values.lost).some((x) => (x ?? 0) > 0)) lost++;
+      }
+      const after = new Map([...ws.bodies, ...ws.moons].map((b) => [b.id, b.mass]));
+      for (const f of [...g.summary.planets, ...g.summary.moons]) {
+        expect(f.mass, `${ws.seed} ${f.id}`).toEqual(after.get(f.id));
+      }
+    }
+    expect(lost).toBeGreaterThan(0);
   });
 
   it('stage 6 changes no small body’s orbit, and only a broken core’s make-up (S15-30)', () => {
@@ -616,8 +665,12 @@ describe('a thousand seeds', () => {
           const [p, q] = m.chain!.ratio;
           const ratio = orbits[k - 1]!.meanMotion / orbits[k]!.meanMotion;
           if (brokenAt === undefined) {
-            // Exact, and the forced e is the orbit's.
-            expect(Math.abs(ratio / (p / q) - 1), what).toBeLessThan(1e-12);
+            // Exact, and the forced e is the orbit's. A moon that lost ice in stage 6 (S16c-5) keeps
+            // its a, so its n moves by about half its lost share of the planet's mass.
+            const shrank = [m.id, members[k - 1]!.id].some((id) =>
+              Object.values(ws.states[id]?.lost ?? {}).some((x) => (x ?? 0) > 0),
+            );
+            expect(Math.abs(ratio / (p / q) - 1), what).toBeLessThan(shrank ? 1e-4 : 1e-12);
             expect(orbits[k]!.e, what).toBe(m.forcedE);
           } else {
             // Drifted off by 1 to 3% of a: 1.5 to 4.5% of n.
@@ -931,6 +984,24 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
     expect(stats.having.lifeUnderIce).toBeLessThan(0.15);
   });
 
+  it('a stepped body holds water ice exactly where stage 6 left ice at its surface (S16c-14)', () => {
+    let held = 0;
+    for (const { ws } of runs) {
+      const inputs = depositInputs(ws, stageRng(ws.seed, 'evolution'));
+      for (const input of inputs) {
+        const values = input.values;
+        if (!values || input.role === 'small-moon') continue;
+        const what = `${ws.seed} ${input.id}`;
+        const left = values.water > 0 && values.waterState === 'ice';
+        const ice = (ws.deposits[input.id] ?? []).some((d) => d.rule === 'bulk-water-ice');
+        if (ice) expect(left, what).toBe(true);
+        if (left && input.fixed.icy) expect(ice, what).toBe(true);
+        if (ice) held++;
+      }
+    }
+    expect(held).toBeGreaterThan(1000);
+  });
+
   it('no surface or body ice on a body warmer today than that ice stays at', () => {
     /** The ice each rule's deposit is, for the rules that read a body's ices. */
     const ICE_OF: Record<string, keyof typeof AIRLESS_ICE_LIMIT> = {
@@ -950,7 +1021,8 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         const input = inputs.get(id)!;
         for (const d of deposits) {
           const ice = ICE_OF[d.rule];
-          if (!ice) continue;
+          // A stepped body's water ice is stage 6's (S16c-14), checked above.
+          if (!ice || (ice === 'water' && input.values !== undefined)) continue;
           const what = `${ws.seed} ${id} ${d.rule} at ${input.fixed.temperature.toFixed(0)} K`;
           expect(input.fixed.temperature, what).toBeLessThanOrEqual(iceLimit(input, ice));
           expect(input.fixed.temperature, what).toBeLessThanOrEqual(UNDER_AIR_ICE_LIMIT[ice]);
@@ -1256,7 +1328,9 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
         expect([b.e, b.i]).toEqual([was.e, was.i]);
       }
       for (const m of ws.moons) {
-        expect(m).toEqual(evolving.moons.find((x) => x.id === m.id));
+        // Moons keep their orbits; their mass loses only what went to space (S16c-5).
+        const was = evolving.moons.find((x) => x.id === m.id)!;
+        expect(m).toEqual({ ...was, mass: minusLost(was.mass, ws.states[m.id]) });
       }
       for (const b of ws.smallBodies) {
         const was = evolving.smallBodies.find((x) => x.id === b.id)!;
