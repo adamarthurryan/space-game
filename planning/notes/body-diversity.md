@@ -243,12 +243,14 @@ The inspector shows life under ice for now (S16b-67) where sprint 20 meant a sur
 
 ---
 
-## Questions for the user
+## Questions for the user, and the answers so far
 
-1. **Resonant chains:** about half of gas giants and fewer ice giants (Jupiter has one, Saturn has pairs, Uranus none)? And should chains sometimes break (a Ganymede, heated once)?
-2. **Layering:** hidden until surveyed, like life under ice?
-3. **Fresh and old ice:** a new surface type (`cratered-ice`), or a trait only?
-4. **Mass and radius changing** when a body loses its ice (B1): worth making them values in stage 6 (a wider change), or a once-only correction at the end?
-5. **A target for the look:** the share of moons that are icy, airless, oceanless and quiet, from 68% today to under about 40%?
-6. **Magnetic fields:** state and trait only, without changing air loss (C3)?
-7. **E2 (life shaping the climate):** build in 16c, or leave to after the look, as it can tip planets into snowballs and resets in ways that need tuning?
+1. **Resonant chains:** about half of gas giants, fewer ice giants; chains sometimes break (a Ganymede, heated once). _Agreed._
+2. **Hidden facts:** none in 16c. Everything the generator knows is shown; hiding facts until surveyed waits for a later sprint (17 or 20). So `layered` and the rest are plain traits. _Agreed._
+3. **Fresh and old ice:** a new surface type or a trait only. _Open: the trade-offs are being discussed._
+4. **Mass and radius changing** when a body loses its ice: during the history, the user's preference. _Open: the implications are being discussed._
+5. **The look's target:** icy, airless, oceanless and quiet moons from 68% to under about 40%. _Agreed._
+6. **Magnetic fields:** state and trait only, without changing air loss. _Agreed._
+7. **E2, life shaping the climate:** left until after the look. _Agreed._
+8. **Processes caught in the act** (the user's idea): a body found today in the middle of a short process (a snowball, an overturn, a thaw, an ocean boiling away), with the chance of it being its duration over the time it could have started in. _Open._
+9. **The range of ages** (1 to 10 Gyr today, capped at 90% of the star's life): whether to allow younger systems. _Open._
