@@ -54,6 +54,16 @@ export const BRINE_SALTS_ODDS = 0.6;
 
 /** Phosphorus in an ocean under ice, as a share (0.003 to 0.07%; Enceladus's is near the top). */
 export const BRINE_PHOSPHATE_BAND = [0.003e-2, 0.07e-2] as const;
+/**
+ * Phosphorus in dry plankton (S16c-31), as a share: 78 carbon atoms to one in Earth's rich cold seas,
+ * 137 in its warm ones, dry matter being 45% carbon (Martiny et al. 2013, Nature Geoscience 6, 279).
+ */
+export const BIOMASS_P_BAND = [0.8e-2, 1.5e-2] as const;
+/**
+ * …and this much of it with no land to weather, as in Earth's own starved seas far from any (195 to
+ * one, against 106 over all: ibid.).
+ */
+export const NO_LAND_FACTOR = 0.55;
 /** Salts in an old sea's beds, or in a brine or a small body's rock: their share of the ore. */
 export const SALTS_BAND = [0.05, 0.5] as const;
 /** The salts in a small body once wet inside, as a share of its rock (Bennu's are a few per cent). */
@@ -300,6 +310,20 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     scale: phosphorus,
     tonnes: basinTonnes,
     rests: ['life', 'shallowSeas'],
+  },
+  {
+    // The life itself (S16c-31), where no land or shallow bed gathers its phosphorus.
+    id: 'biomass-phosphate',
+    material: 'phosphate',
+    applies: stepped,
+    when: ({ world }) => world!.life !== 'none' && world!.surface === 'ocean',
+    odds: 1,
+    grade: 'lean',
+    setting: 'ocean',
+    band: [BIOMASS_P_BAND[0] * NO_LAND_FACTOR, BIOMASS_P_BAND[1] * NO_LAND_FACTOR],
+    scale: phosphorus,
+    tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.ocean, rng),
+    rests: ['life'],
   },
   {
     id: 'dry-basin-salts',

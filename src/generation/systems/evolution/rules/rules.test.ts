@@ -9,14 +9,6 @@ import { DISK, evolveMade, fixedOf, rockyWater, SUN, type Made } from '../testBo
 import { RULES } from '.';
 import { HOT_WATER_CRATER_KM, IMPACT_RULES, startsHotWater } from './impacts';
 import { INTERIOR_RULES, LAVA_PLAINS_AFTER, PLATES_HEAT } from './interior';
-import {
-  LIFE_RULES,
-  oceanOnRock,
-  OXYGEN_LIFE_YEARS,
-  SIMPLE_LIFE_CHANCE,
-  SIMPLE_LIFE_YEARS,
-  UNDER_ICE_YEARS,
-} from './life';
 import { OXIDISING_CHANCE, OXIDISING_WET_YEARS, WATER_RULES } from './water';
 import { DEG } from '../../../../foundation/math/units';
 import { TIDE_RULES } from './tides';
@@ -46,12 +38,11 @@ function holds(r: Rule, made: Made, s: Partial<BodyStateValues>, c = at(2e9)): b
 const wet: Partial<BodyStateValues> = { waterState: 'liquid', heat: 3, wetYears: 5e8 };
 
 describe('the rule tables (S15-11)', () => {
-  it('have unique ids, each with a line, in the order impacts, tides, interior, life, water, ice', () => {
+  it('have unique ids, each with a line, in the order impacts, tides, interior, water, ice', () => {
     expect(RULES).toEqual([
       ...IMPACT_RULES,
       ...TIDE_RULES,
       ...INTERIOR_RULES,
-      ...LIFE_RULES,
       ...WATER_RULES,
       ...ICE_RULES,
     ]);
@@ -137,14 +128,7 @@ describe('lava plains (S15-29)', () => {
 });
 
 describe('oxidising water (S15-26)', () => {
-  it('always comes with oxygen-making life', () => {
-    const r = rule('oxidising-by-life');
-    expect(holds(r, EARTH, { life: 'oxygen-making' })).toBe(true);
-    expect(holds(r, EARTH, { life: 'simple' })).toBe(false);
-    expect(holds(r, EARTH, { life: 'oxygen-making', oxidising: true })).toBe(false);
-  });
-
-  it('otherwise rolls once, when the surface has been wet a billion years', () => {
+  it('rolls once, when the surface has been wet a billion years', () => {
     const r = rule('oxidising-water');
     const c = at(2e9, 1e8);
     const s = { waterState: 'liquid' as const, wetYears: OXIDISING_WET_YEARS + 5e7 };
@@ -157,86 +141,22 @@ describe('oxidising water (S15-26)', () => {
   });
 });
 
-describe('life (S15-27)', () => {
-  const c = at(2e9, 1e8);
-  const crossing = (years: number) => ({ waterState: 'liquid' as const, wetYears: years + 5e7 });
-
-  it('begins simply after a surface ocean of a billion years, rolled once', () => {
-    const r = rule('simple-life');
-    expect(holds(r, EARTH, crossing(SIMPLE_LIFE_YEARS), c)).toBe(true);
-    expect(holds(r, EARTH, crossing(SIMPLE_LIFE_YEARS + 2e8), c)).toBe(false);
-    expect(holds(r, EARTH, { ...crossing(SIMPLE_LIFE_YEARS), waterState: 'ice' }, c)).toBe(false);
-    expect(holds(r, EARTH, { ...crossing(SIMPLE_LIFE_YEARS), life: 'simple' }, c)).toBe(false);
-    expect(r.odds).toBe(SIMPLE_LIFE_CHANCE);
-  });
-
-  it('makes oxygen after two billion years more, from simple life only', () => {
-    const r = rule('oxygen-life');
-    const later = crossing(SIMPLE_LIFE_YEARS + OXYGEN_LIFE_YEARS);
-    expect(holds(r, EARTH, { ...later, life: 'simple' }, c)).toBe(true);
-    expect(holds(r, EARTH, later, c)).toBe(false);
-    expect(holds(r, EARTH, { ...crossing(SIMPLE_LIFE_YEARS), life: 'simple' }, c)).toBe(false);
-  });
-
-  it('dies out when the surface water goes', () => {
-    const r = rule('life-ended');
-    expect(holds(r, EARTH, { life: 'simple', waterState: 'liquid' })).toBe(false);
-    expect(holds(r, EARTH, { life: 'simple', waterState: 'ice' })).toBe(true);
-    expect(holds(r, EARTH, { life: 'oxygen-making', waterState: 'none' })).toBe(true);
-    expect(holds(r, EARTH, { life: 'none', waterState: 'none' })).toBe(false);
-    const [s, f] = stateOf(EARTH, { life: 'simple' });
-    expect(r.effect(s, f, c, createRng('x'))).toEqual({ life: 'none', lifeEnded: 2e9 });
-  });
-
-  it('may begin under the ice of an ocean a billion years old, hidden, and dies if it freezes', () => {
-    const r = rule('life-under-ice');
-    const ocean = { subsurfaceOcean: true, waterState: 'ice' as const };
-    const since = c.time - UNDER_ICE_YEARS - 5e7;
-    expect(holds(r, EUROPA, { ...ocean, oceanSince: since }, c)).toBe(true);
-    expect(holds(r, EUROPA, { ...ocean, oceanSince: since - 2e8 }, c)).toBe(false);
-    expect(holds(r, EUROPA, { ...ocean, oceanSince: since + 1e8 }, c)).toBe(false);
-    // Not on a rocky body, which has no ocean under ice, nor where high-pressure ice parts the
-    // ocean from the rock (a Ganymede).
-    expect(holds(r, EARTH, { ...ocean, oceanSince: since }, c)).toBe(false);
-    const ganymede: Made = { mass: 0.0248, radius: 0.413, a: 5.2, water: 0.46, role: 'moon' };
-    expect(oceanOnRock(fixedOf(EUROPA))).toBe(true);
-    expect(oceanOnRock(fixedOf(ganymede))).toBe(false);
-    expect(holds(r, ganymede, { ...ocean, oceanSince: since }, c)).toBe(false);
-    const ended = rule('life-under-ice-ended');
-    expect(holds(ended, EUROPA, { lifeUnderIce: true, subsurfaceOcean: true })).toBe(false);
-    expect(holds(ended, EUROPA, { lifeUnderIce: true, subsurfaceOcean: false })).toBe(true);
-  });
-
+describe('life (S15-27, S16c-34)', () => {
   it('keeps life under ice in the summary’s hidden, not elsewhere', () => {
     const [s] = stateOf(EUROPA);
     const ws = {
       ...emptyWorkingSystem('x'),
       states: {
         'gen-p1': s,
-        'gen-p1-m1': { ...s, lifeUnderIce: true },
+        'gen-p1-m1': { ...s, lifeUnderIce: 'simple' as const },
         'gen-p2': { ...s, lifeEnded: 3e9 },
       },
     };
     // And when surface life ended, for the rows' `livedOnce` (S16-1).
     expect(hiddenOf(ws)).toEqual({
-      'gen-p1-m1': { lifeUnderIce: true },
-      'gen-p2': { lifeUnderIce: false, lifeEnded: 3e9 },
+      'gen-p1-m1': { lifeUnderIce: 'simple' },
+      'gen-p2': { lifeUnderIce: 'none', lifeEnded: 3e9 },
     });
-  });
-
-  it('arises at its odds on Earth-like planets that stay wet', () => {
-    let wetForLong = 0;
-    let living = 0;
-    for (let k = 0; k < 400; k++) {
-      const { values, events } = evolveMade(EARTH, { rules: RULES, seed: `l${k}` });
-      if (values.wetYears < 3.5e9) continue;
-      wetForLong++;
-      if (events.includes('simple-life')) living++;
-      if (values.life === 'oxygen-making') expect(values.oxidising).toBe(true);
-    }
-    expect(wetForLong).toBeGreaterThan(300);
-    expect(living / wetForLong).toBeGreaterThan(SIMPLE_LIFE_CHANCE - 0.07);
-    expect(living / wetForLong).toBeLessThan(SIMPLE_LIFE_CHANCE + 0.07);
   });
 });
 

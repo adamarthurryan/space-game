@@ -208,16 +208,36 @@ export interface EpisodeTools {
 
 const YEARS_PER_GYR = 1e9;
 
+/** An overturn's line tells how far its carbon dioxide warmed a world with seas from this, K. */
+const WARMED_TOLD = 1;
+
+/** How much warmer `air` leaves the surface than the air it has, K, for life (`rules/life.ts`). */
+const warming = (
+  s: Readonly<BodyStateValues>,
+  air: BodyStateValues['air'],
+  f: BodyFixed,
+  c: StepContext,
+) =>
+  surfaceTemperatureOf({ ...s, air }, f, fluxOf(f, c), c.time) -
+  surfaceTemperatureOf(s, f, fluxOf(f, c), c.time);
+
 /** Ends an episode at `end`: its line, and what it leaves. */
 function finish(
   rule: EpisodeRule,
   s: Readonly<BodyStateValues>,
+  c: StepContext,
   end: number,
   years: number | undefined,
   { now, log, set }: EpisodeTools,
 ): void {
-  log(`${rule.kind}-ended`, end, rule.ended(), years !== undefined ? { years } : undefined);
-  if (rule.lasting) set(rule.lasting(s, now(), end));
+  const lasting = rule.lasting?.(s, now(), end);
+  const warmed = lasting?.air && s.waterState === 'liquid' ? warming(s, lasting.air, now(), c) : 0;
+  const data = {
+    ...(years !== undefined ? { years } : {}),
+    ...(warmed >= WARMED_TOLD ? { warmed } : {}),
+  };
+  log(`${rule.kind}-ended`, end, rule.ended(), Object.keys(data).length > 0 ? data : undefined);
+  if (lasting) set(lasting);
 }
 
 /**
@@ -238,10 +258,10 @@ export function runEpisodes(
     if (rule.active(s, from)) {
       const end = rule.endOf(s);
       if (end > c.time) {
-        if (rule.cutShort?.(tools.now(), c)) finish(rule, s, c.time, undefined, tools);
+        if (rule.cutShort?.(tools.now(), c)) finish(rule, s, c, c.time, undefined, tools);
         continue;
       }
-      finish(rule, s, end, undefined, tools);
+      finish(rule, s, c, end, undefined, tools);
       t = end;
     }
     if (!rule.when(s, tools.now(), c, t > from)) continue;
@@ -258,7 +278,7 @@ export function runEpisodes(
       const end = start + years;
       tools.log(`${rule.kind}-began`, start, rule.began(s, start, end));
       if (end > c.time) break;
-      finish(rule, s, end, years, tools);
+      finish(rule, s, c, end, years, tools);
       t = end;
     }
   }

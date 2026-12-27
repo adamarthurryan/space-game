@@ -109,7 +109,7 @@ describe('stage 6, evolution (S15-1)', () => {
     for (const [id, h] of Object.entries(summary.hidden)) {
       const { lifeUnderIce, lifeEnded } = ws.states[id]!;
       expect(h).toEqual(lifeEnded === undefined ? { lifeUnderIce } : { lifeUnderIce, lifeEnded });
-      expect(lifeUnderIce || lifeEnded !== undefined).toBe(true);
+      expect(lifeUnderIce !== 'none' || lifeEnded !== undefined).toBe(true);
     }
     for (const p of summary.planets) {
       // The envelope stage 6 left (S15-16), in the planet's mass too.

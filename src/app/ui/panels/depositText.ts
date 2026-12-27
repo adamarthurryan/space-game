@@ -43,6 +43,7 @@ export const SETTING_NAME: Readonly<Record<DepositSetting, string>> = {
   'surface-ice': 'surface ice',
   atmosphere: 'air',
   brine: 'ocean under ice',
+  ocean: 'living seas',
 };
 
 /**
@@ -86,6 +87,7 @@ export const RULE_LABEL: Readonly<Record<string, string>> = {
   'carbonatite-phosphate': 'carbonatites, with rare earths',
   'brine-phosphate': 'dissolved in an ocean under ice',
   'life-phosphate': 'life in shallow seas',
+  'biomass-phosphate': 'the living things themselves',
   'dry-basin-salts': 'seas that dried up',
   'brine-salts': 'salty water inside',
 };

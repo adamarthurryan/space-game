@@ -883,3 +883,61 @@ Planets with any basin went from 46.8 to 50.7%, and basins flooded from 34.7 to 
 - **Smoke:** `generated`, `systems` and `saves` pass; the full suite waits for step 15 (see "Steps").
 - **Speed:** the new values and facts made rows some 15% slower. A commit after this one ("Generator: one shape for each body's facts") took that back by giving all bodies' objects the same shape, with the same systems over 300 seeds. `npm run perf` alone, three times: 4.44, 4.40 and 4.40 ms a row, under the 5 ms budget.
 
+
+### Step 13 (life)
+
+**Built:** S16c-34 (deterministic life), S16c-30 (extinctions) and S16c-31 (phosphate from living seas).
+
+- **A pass over the finished log**, `lifeStory` in `evolution/rules/life.ts`, run last by `evolveBody`, in place of rules of odds 1. The last steps are up to a fifth of the age long, and an extinction and two stages may fall in one; the log already dates all that life depends on. The same log over long and short steps gives the same story (tested). It draws nothing, and nothing in stage 6 reads it, so no other stream moved.
+- **Model:** `LifeState` gains `complex` (validated); `DepositSetting` gains `ocean`. `hidden.lifeUnderIce` is a stage, not a yes or no. Neither version changed: `GENERATOR_VERSION` 12, `SAVE_VERSION` 7.
+- **Shown:** the inspector's life row and character line, history lines that name the cause, the browser's "Complex life" filter, the traits `life-reset` and `oxygen-fading`, and five more lines in the statistics.
+
+**Numbers beyond the plan's:**
+
+| What | Value | Source |
+|---|---|---|
+| An impact's energy into the seas | 0.25 for Earth's sea cover (0.35 of what shines down); 3.5 MJ/kg boils them | Sleep and others 1989, Nature 342, 139 |
+| All seas boiled; their top 200 m | a body of about 440 km on Earth; 190 km | the same |
+| `BIOMASS_P_BAND` | 0.8 to 1.5% phosphorus, dry | Martiny and others 2013, Nature Geoscience 6, 279 |
+| `NO_LAND_FACTOR` | 0.55 | the same: Earth's most starved seas |
+| Plankton, for the deposit's size | about 35 g/m2, dry | Bar-On and others 2018, PNAS 115, 6506 |
+
+**Choices and deviations:**
+
+- An impact that boils the seas ends life, and the clock starts again at once; one that boils their top is an extinction. The plan names only temperature and freezing.
+- Simple life has nothing to lose, so an extinction before oxygen-making life doesn't restart its clock. Restarting it would change no share over the thousand systems by more than a body or two, but Earth's analogue would be complex at some time in 113 runs of 200, not 137.
+- A permanent freeze ends surface life, as before, rather than leaving simple life. On an icy body with an ocean on rock below, simple life goes on there (`life-went-under`), and a thaw brings it up (`life-surfaced`).
+- An overturn's carbon dioxide counts as a jump at its own date. Flood basalts don't act on life: they are only a present-day duty cycle, with no dates.
+
+**Not met: Earth's analogue in every run.** The plan asks that it reach complex life in every run. It does in 137 of 200 (68%). In 28 the model's Earth keeps its first thick air and its seas never cool under 423 K, or boil; in the other 35 step 12's snowballs (1.65 a run) come too often, each an extinction. The clocks, the rule and the snowballs' rate are the plan's, so none was tuned; the test holds what does follow (complex life in every run spared for 2 billion years). **For the closing look.**
+
+**The analogues** (200 runs; billions of years after the Sun formed; median):
+
+| Body | Life |
+|---|---|
+| Earth | simple 0.82 (0.52 to 1.44), oxygen 1.82, complex 2.90; today complex 27%, oxygen-making 25%, simple 34%, none 14%; oxygen in the air 57% |
+| Mars | simple 0.51, oxygen 1.51, complex 2.51, ended 3.01 as its seas froze: every run. More than the plan's "simple": the model's Mars is wet for 3 billion years |
+| Venus | none, ever |
+| Europa, Enceladus | under the ice, simple 0.51, complex 2.51: every run |
+| Ganymede, Titan | none: their oceans don't touch rock |
+
+**Results** (seed-1 to seed-1000; share of systems, before to after):
+
+| | All | M | K | G | F |
+|---|---|---|---|---|---|
+| Surface life | 19.9 to 31.9% | 18.2 to 26.6 | 23.0 to 41.0 | 18.3 to 29.0 | 17.7 to 21.9 |
+| ... ever | 22.1 to 35.8% | 22.3 to 34.2 | 24.1 to 42.9 | 19.6 to 31.3 | 19.8 to 25.0 |
+| Oxygen-making or complex | 28.7% | 25.4 | 35.7 | 27.2 | 16.7 |
+| Complex | 25.3% | 23.2 | 31.9 | 22.8 | 13.5 |
+| Under ice | 11.1 to 23.6% | 6.6 to 16.6 | 11.6 to 23.3 | 13.8 to 27.7 | 17.7 to 38.5 |
+| ... complex | 14.3% | 10.3 | 15.0 | 17.4 | 17.7 |
+
+- **Bodies:** living 243 to 442 (52 simple, 46 oxygen-making, 344 complex); under ice 157 to 472 (204 complex) of 2 756 oceans under ice, 538 of which touch rock (88% have life). Ever complex: 403 at the surface.
+- **Worlds with seas today:** 270 of 320 have life. Of the other 50, 13 are over 423 K, and the rest had their seas, or cooled, too lately.
+- **Ends and extinctions:** life ended by freezing 59 times, impacts 61, boiling 41, heat 26, drying 2; for good on 127 bodies. It began again after dying on 61. Extinctions on 32 bodies: 25 by snowballs, 10 by temperature, 1 by an impact.
+- **Oxygen:** 87 to 398 bodies with it in their air, 8 of them fading. Oxidising water 141 to 469. No surface, main gas or ocean count changed: nothing in the climate reads oxygen.
+- **Deposits:** rich uranium 3.0 to 10.7% of systems (32 to 127 deposits), from oxidising water; rich phosphate 22.1 to 32.6% (life's 218 to 449); 27 of phosphate from living seas. No other material moved by over 0.2 points. Step 14 should start from the new uranium share.
+
+**Tests:** new `rules/life.test.ts`, life blocks in `analogues.test.ts` and `seeds.test.ts`. Ranges reset in `seeds.test.ts`: rich uranium (0.02 to 0.06, now 0.07 to 0.15), any uranium (0.79 to 0.93, now 0.75 to 0.89; it is 0.815), rich phosphate (0.22 to 0.35, now 0.26 to 0.39), and life's shares, now six.
+
+**Smoke:** `generated`, `systems` and `saves` pass. **Speed:** `npm run perf` alone, three times: 4.63, 4.69 and 4.70 ms a row, 6% over step 12's and under the 5 ms budget.

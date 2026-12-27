@@ -140,8 +140,8 @@ const air = (w) => worldText.airText(w);
 
 function lifeCell(w, hidden, age) {
   const parts = [];
-  if (w.life !== 'none') parts.push(w.life === 'simple' ? 'simple' : 'oxygen-making');
-  if (hidden?.lifeUnderIce) parts.push('under the ice');
+  if (w.life !== 'none') parts.push(w.life);
+  if (hidden && hidden.lifeUnderIce !== 'none') parts.push(`${hidden.lifeUnderIce}, under the ice`);
   if (hidden?.lifeEnded !== undefined)
     parts.push(`surface life ended ${historyText.timeText(age - hidden.lifeEnded)} ago`);
   return parts.length > 0 ? parts.join('; ') : 'none';
@@ -228,7 +228,7 @@ function summaryParagraph(s, sys) {
   const named = (pred) => [...s.planets, ...s.moons].filter((b) => b.world && pred(b.world, b));
   const life = named((w) => w.life !== 'none').map((b) => b.name);
   const underIce = [...s.planets, ...s.moons]
-    .filter((b) => s.hidden[b.id]?.lifeUnderIce)
+    .filter((b) => (s.hidden[b.id]?.lifeUnderIce ?? 'none') !== 'none')
     .map((b) => b.name);
   const oceans = named((w) => w.ocean === 'under-ice').map((b) => b.name);
   const seas = named((w) => w.ocean === 'surface').map((b) => b.name);

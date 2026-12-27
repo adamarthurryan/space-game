@@ -402,6 +402,11 @@ describe('validation', () => {
       /terra: surface age must be ≥ 0/,
     ],
     [
+      'an unknown stage of life (S16c-34)',
+      () => terraWorld({ life: 'intelligent' as 'complex' }),
+      /terra: unknown life intelligent/,
+    ],
+    [
       'an unknown trait or process (S16c-19)',
       () =>
         terraWorld({

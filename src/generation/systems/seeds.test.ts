@@ -24,7 +24,14 @@ import {
 } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
 import { lateOrbitScale, todayStar } from './lateStar';
-import { FIRST_STEP, LATE_STEPS, STEP_COUNT, stepTimes, SWELLING_GAIN } from './evolution/evolve';
+import {
+  evolveAll,
+  FIRST_STEP,
+  LATE_STEPS,
+  STEP_COUNT,
+  stepTimes,
+  SWELLING_GAIN,
+} from './evolution/evolve';
 import { MOLTEN_SURFACE } from './evolution/processes';
 import { episodesOf, SNOWBALL_YEARS, OVERTURN_YEARS } from './evolution/episodes';
 import { replay } from './evolution/replay';
@@ -187,6 +194,14 @@ function guessOrigin(sys: BodySystem, moon: Body): MoonOrigin {
   return toMap > 90 * DEG ? 'capture' : 'impact';
 }
 
+/** The entries that could have left each stage of life (S16c-34). */
+const LIFE_EVENTS = {
+  none: [],
+  simple: ['simple-life', 'life-reset', 'life-surfaced'],
+  'oxygen-making': ['oxygen-life'],
+  complex: ['complex-life'],
+} satisfies Record<WorldFacts['life'], string[]>;
+
 /**
  * The categorical `world` fields of one body that no line of its log explains (S15-10, S15-31).
  * A state value is traced when an entry other than the present-day catch-all set it, or when it
@@ -225,7 +240,7 @@ function untraced(body: BodyState, last: BodyStateValues, world: WorldFacts, log
     world.ice.subsurface && !logged('ground-ice') && 'ground ice',
     world.ice.global && !traced('waterState') && 'global ice',
     world.volcanic && !traced('volcanic') && 'volcanic',
-    world.life !== 'none' && !logged('simple-life', 'oxygen-life') && 'life',
+    world.life !== 'none' && !logged(...LIFE_EVENTS[world.life]) && 'life',
     world.atmosphere.oxygen && !logged('oxygen-life') && 'oxygen',
     world.atmosphere.pressure !== undefined &&
       (world.atmosphere.main === 'none') !== last.airless &&
@@ -1225,9 +1240,11 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   // sulfides 0.818 and 0.458.
   'sulfide-ore': { any: [0.74, 0.88], rich: [0.38, 0.53] },
   'rare-earth-ore': { any: [0.79, 0.93], rich: [0.12, 0.24] },
-  'uranium-ore': { any: [0.79, 0.93], rich: [0.02, 0.06] },
+  // Rich 0.107 since step 13 (0.030): certain life makes more seas oxidising.
+  'uranium-ore': { any: [0.75, 0.89], rich: [0.07, 0.15] },
   'platinum-ore': { any: [0.35, 0.51], rich: [0.24, 0.38] },
-  phosphate: { any: [0.76, 0.9], rich: [0.22, 0.35] },
+  // Rich 0.326 since step 13 (0.221): certain life in shallow seas.
+  phosphate: { any: [0.76, 0.9], rich: [0.26, 0.39] },
   salts: { any: [0.95, 1] },
 };
 
@@ -1264,15 +1281,81 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
     }
   });
 
-  it('life as its even odds give it (the checkpoint of sprint 16)', () => {
-    // Measured: surface life ever 27.6%, today 25.0%, life under ice 36.3% of systems; life under
-    // ice 9.3% since tides heat only resonant chains (S16c-12), so fewer moons keep an ocean, and
-    // 13.8% since the rock's heat keeps the oceans of large separated moons (sprint 16c's step 8).
-    // Its step 11 (life's odds, with the user) revisits it.
-    expect(stats.having.lifeEver).toBeGreaterThan(0.22);
-    expect(stats.having.lifeEver).toBeLessThan(0.33);
-    expect(stats.having.lifeUnderIce).toBeGreaterThan(0.1);
-    expect(stats.having.lifeUnderIce).toBeLessThan(0.18);
+  it('life wherever its conditions held for long enough, and only there (S16c-34)', () => {
+    // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 28.7%, complex 25.3%, set back at
+    // least once 3.1%; life under ice 23.6%, complex 14.3% (seed-1 to seed-1000).
+    const shares: [number, number, number][] = [
+      [stats.having.lifeEver, 0.3, 0.42],
+      [stats.having.life, 0.26, 0.38],
+      [stats.having.complexLife, 0.2, 0.31],
+      [stats.having.lifeSetBack, 0.01, 0.06],
+      [stats.having.lifeUnderIce, 0.18, 0.3],
+      [stats.having.complexUnderIce, 0.1, 0.19],
+    ];
+    for (const [share, low, high] of shares) {
+      expect(share).toBeGreaterThan(low);
+      expect(share).toBeLessThan(high);
+    }
+    let lifeless = 0;
+    for (const { evolving, ws } of runs) {
+      const age = ws.star!.age;
+      for (const [id, world] of Object.entries(ws.worlds)) {
+        const what = `${ws.seed} ${id}`;
+        const log = ws.history[id]!.filter((e) => e.stage === 'evolution');
+        const dates = (event: string) => log.filter((e) => e.event === event).map((e) => e.time);
+        const values = ws.states[id]!;
+        if (world.life !== 'none') expect(world.temperature, what).toBeLessThanOrEqual(423);
+        // Each stage a billion years after the last; none skipped.
+        for (const [stage, before] of [
+          ['complex-life', 'oxygen-life'],
+          ['oxygen-life', 'simple-life'],
+        ] as const) {
+          for (const t of dates(stage)) {
+            const last = [
+              ...dates(before),
+              ...(before === 'simple-life'
+                ? [...dates('life-reset'), ...dates('life-surfaced')]
+                : []),
+            ];
+            expect(
+              last.some((x) => Math.abs(t - x - 1e9) < 10),
+              `${what} ${stage}`,
+            ).toBe(true);
+          }
+        }
+        // Every snowball sets back what makes oxygen, at its own date.
+        for (const e of log.filter((x) => x.event === 'snowball-began')) {
+          const was = log.filter((x) => x.time < e.time && x.changes?.life).at(-1)?.changes?.life;
+          if (was !== 'oxygen-making' && was !== 'complex') continue;
+          expect(dates('life-reset'), what).toContain(e.time);
+        }
+        expect(values.lifeResets, what).toBe(dates('life-reset').length);
+        expect(world.traits.includes('life-reset'), what).toBe(values.lifeResets > 0);
+        // Seas without life are young, or were too hot until lately.
+        if (world.ocean !== 'surface' || world.life !== 'none') continue;
+        lifeless++;
+        const since = Math.max(
+          ws.giantImpacts?.[id]?.time ?? 0,
+          ...log
+            .filter((e) => e.changes?.waterState === 'liquid' || e.data?.['seas'] === 'boiled')
+            .map((e) => e.time),
+        );
+        if (age - since < 5e8 || world.temperature > 423) continue;
+        const { temperatures } = evolveAll(evolving, stageRng(ws.seed, 'evolution')).get(id)!;
+        const steps = stepTimes(ws.star!).slice(-temperatures.length);
+        expect(
+          temperatures.some((t, k) => t > 423 && age - steps[k]! < 9e8),
+          what,
+        ).toBe(true);
+      }
+      for (const [id, h] of Object.entries(ws.states)) {
+        // Under ice: an ocean on rock for 0.5 and 2.5 billion years, and never oxygen from it.
+        if (h.lifeUnderIce === 'none') continue;
+        expect(ws.worlds[id]!.ocean, `${ws.seed} ${id}`).toBe('under-ice');
+        expect(ws.worlds[id]!.life).toBe('none');
+      }
+    }
+    expect(lifeless).toBeGreaterThan(5);
   });
 
   it('a stepped body holds water ice exactly where stage 6 left ice at its surface (S16c-14)', () => {

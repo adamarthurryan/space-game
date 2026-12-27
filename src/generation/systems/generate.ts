@@ -188,7 +188,7 @@ export function swallowedOf(ws: WorkingSystem, star: string): SystemSummary['swa
 export function hiddenOf(ws: WorkingSystem): SystemSummary['hidden'] {
   const hidden: SystemSummary['hidden'] = {};
   for (const [id, { lifeUnderIce, lifeEnded }] of Object.entries(ws.states)) {
-    if (!lifeUnderIce && lifeEnded === undefined) continue;
+    if (lifeUnderIce === 'none' && lifeEnded === undefined) continue;
     hidden[id] = { lifeUnderIce, ...(lifeEnded !== undefined ? { lifeEnded } : {}) };
   }
   return hidden;

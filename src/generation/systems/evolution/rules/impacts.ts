@@ -5,7 +5,7 @@
  */
 
 import { clearedAtDate, impactHeat, MELT_ICE, MELT_ROCK } from '../craters';
-import { hasSurface, MOLTEN_SURFACE } from '../processes';
+import { COVER_FULL_DEPTH, depthOf, hasSurface, MOLTEN_SURFACE } from '../processes';
 import type { Rule } from '../rule';
 import type { BodyFixed, BodyStateValues } from '../state';
 
@@ -43,6 +43,37 @@ export function startsHotWater(s: Readonly<BodyStateValues>, f: BodyFixed, crate
 export const meltsThrough = (f: BodyFixed, craterKm: number, starMass: number): boolean =>
   impactHeat(f, craterKm, starMass) >= (f.icy ? MELT_ICE : MELT_ROCK);
 
+/**
+ * The share of an impact's energy that the rock vapour it throws round the planet shines down on it, and
+ * J per kg to warm seawater and boil it: a quarter goes into Earth's seas, 0.71 of its surface (Sleep et
+ * al. 1989, Nature 342, 139).
+ */
+export const SEA_HEAT_SHARE = 0.25 / 0.71;
+export const BOIL_WATER = 3.5e6;
+/** Boiling this much off the top of the seas, km, scalds everything sunlight reaches (ibid.). */
+export const SUNLIT_DEPTH = 0.2;
+const KG_PER_EARTH_MASS = 5.9722e24;
+const KG_PER_OCEAN = 1.4e21;
+
+/**
+ * What an impact of this crater does to the seas (S16c-30): Earth's boil away whole for a few thousand
+ * years under a body some 440 km across, and lose their sunlit top under one of 190. Little water lies
+ * as deep in what it covers (`COVER_FULL_DEPTH`). Undefined for a smaller one, or without seas.
+ */
+export function seasAfter(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  craterKm: number,
+  starMass: number,
+): 'boiled' | 'scalded' | undefined {
+  if (!hasSurface(s, f) || !(s.waterState === 'liquid' || s.snowballUntil > 0)) return undefined;
+  const heat = impactHeat(f, craterKm, starMass) * f.mass * KG_PER_EARTH_MASS;
+  const oceans = (heat * SEA_HEAT_SHARE) / BOIL_WATER / KG_PER_OCEAN;
+  const boiled = depthOf(oceans, f);
+  if (boiled >= Math.max(COVER_FULL_DEPTH, depthOf(s.water, f))) return 'boiled';
+  return boiled >= SUNLIT_DEPTH ? 'scalded' : undefined;
+}
+
 export const IMPACT_RULES: readonly Rule[] = [
   {
     id: 'large-impact',
@@ -53,9 +84,14 @@ export const IMPACT_RULES: readonly Rule[] = [
     time: (s, f) => f.impacts[s.impactsApplied]!.time,
     // Hot water by the body as it was before the impact's date: the start of its step, not the end
     // (whose processes may have boiled the seas since).
-    data: (s, f, _c, start) => {
+    data: (s, f, c, start) => {
       const { craterKm } = f.impacts[s.impactsApplied]!;
-      return startsHotWater(start, f, craterKm) ? { craterKm, hotWater: 1 } : { craterKm };
+      const seas = seasAfter(start, f, craterKm, c.star.mass);
+      return {
+        craterKm,
+        ...(startsHotWater(start, f, craterKm) ? { hotWater: 1 } : {}),
+        ...(seas ? { seas } : {}),
+      };
     },
     effect: (s, f, c) => {
       const impact = f.impacts[s.impactsApplied]!;

@@ -118,6 +118,10 @@ export const BELT_CLASSES: readonly BeltClass[] = ['stony', 'carbonaceous', 'met
 /** How far a belt's composition shares may add up away from 1. */
 export const BELT_SHARE_TOLERANCE = 1e-9;
 
+/** How far life at the surface has come, in order (S16c-34 in planning/sprint-16c.md). */
+export type LifeState = 'none' | 'simple' | 'oxygen-making' | 'complex';
+export const LIFE_STATES: readonly LifeState[] = ['none', 'simple', 'oxygen-making', 'complex'];
+
 /**
  * A body's present-day surface and air, as the generator left them (S15-3 in
  * planning/sprint-15.md, decision 636). Optional: the real system and moons under the major-body
@@ -140,15 +144,18 @@ export interface WorldFacts {
      * `main` is hydrogen). Oxygen isn't among them: it is `oxygen`.
      */
     gases: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
-    /** Oxygen present (made by life); its amount isn't modelled. */
+    /** Oxygen present, made by life, or fading since an extinction (S16c-30); its amount isn't modelled. */
     oxygen: boolean;
   };
   ice: { polar: boolean; subsurface: boolean; global: boolean };
   ocean: 'none' | 'surface' | 'under-ice' | 'under-hydrogen';
   /** Volcanoes active today. */
   volcanic: boolean;
-  /** Surface life today; life under ice is hidden and recorded only in the summary (S15-27). */
-  life: 'none' | 'simple' | 'oxygen-making';
+  /**
+   * Surface life today, how far it has come (S16c-34); life under ice is hidden and recorded only in
+   * the summary (S15-27).
+   */
+  life: LifeState;
   /**
    * Years since the surface was last renewed (S16c-18 in planning/sprint-16c.md): 0 for one
    * renewed today, the body's age for an untouched one.
@@ -389,7 +396,9 @@ export type DepositSetting =
   /** As air. */
   | 'atmosphere'
   /** In an ocean under ice. */
-  | 'brine';
+  | 'brine'
+  /** In living seas (S16c-31). */
+  | 'ocean';
 
 export const DEPOSIT_SETTINGS: readonly DepositSetting[] = [
   'body',
@@ -402,6 +411,7 @@ export const DEPOSIT_SETTINGS: readonly DepositSetting[] = [
   'surface-ice',
   'atmosphere',
   'brine',
+  'ocean',
 ];
 
 /**
@@ -763,6 +773,7 @@ function worldProblems(name: string, b: Body): string[] {
   const errors: string[] = [];
   if (b.class === 'star') errors.push(`${name}: a star has no world`);
   if (!SURFACE_TYPES.includes(w.surface)) errors.push(`${name}: unknown surface ${w.surface}`);
+  if (!LIFE_STATES.includes(w.life)) errors.push(`${name}: unknown life ${w.life}`);
   if (!(w.temperature > 0 && Number.isFinite(w.temperature))) {
     errors.push(`${name}: world temperature must be positive and finite, got ${w.temperature}`);
   }

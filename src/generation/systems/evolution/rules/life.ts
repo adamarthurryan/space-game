@@ -1,30 +1,84 @@
 /**
- * Stage 6's rules for life (S15-27 in planning/sprint-15.md), by the deposit rules' table
- * (planning/notes/deposit-rules.md). Each step's chance is rolled once, when its condition is first
- * met. The odds (sprint 16's checkpoint): life is taken to be near-inevitable where the conditions
- * the model tracks are met (an ocean that lasts, or one under ice on rock), so each roll is an even
- * chance, the half standing for the conditions it doesn't track (chemistry, energy sources,
- * stability over the ages). Over seed-1 to seed-1000 that gives surface life ever in about 27% of
- * systems and life under ice in about 36%. Life under ice is hidden: it is kept in the state for the summary's
- * `hidden`, never put on a `Body`.
+ * Stage 6's life (S16c-34, S16c-30 in planning/sprint-16c.md; decision 664): certain wherever its
+ * conditions hold for long enough, with no draw at all. `lifeStory` reads a body's log and its
+ * temperatures once the body has been stepped, and gives life's own entries, each at its own date.
+ *
+ * - **Why a pass over the log** and not rules tried at each step: the last steps are up to a fifth of the
+ *   age long, and a stage, an extinction and the next stage may all fall in one. The log already dates
+ *   what life depends on (seas and oceans under ice coming and going, snowballs, impacts, overturns), so
+ *   the clocks run between those dates and don't depend on the steps. Nothing in stage 6 reads life but
+ *   the water it oxidises, which only the deposits read.
+ * - **At the surface**: seas (under a snowball's ice too: `hasSeas`) no hotter than
+ *   `LIFE_MAX_TEMPERATURE`. One clock at a time: from when the conditions began to simple life, from then
+ *   to oxygen-making life, from then to complex life. Conditions that end take the life and the clock.
+ * - **An extinction** (`life-reset`) sends oxygen-making and complex life back to simple life, and the
+ *   clock starts again from it. Simple life has nothing to lose, and its clock runs on.
+ * - **Under the ice**: an ocean touching rock (`oceanOnRock`), at its own freezing point and out of reach
+ *   of what happens above. Kept off the `Body`: the summary's `hidden` tells it.
  */
 
-import { floorPressure, hasSeas, hasSurface, ROCK_FLOOR_PRESSURE } from '../processes';
-import { reachedThisStep, type Rule } from '../rule';
-import { isGiant, type BodyFixed } from '../state';
+import { LIFE_STATES } from '../../../../model/system/body';
+import type { HistoryEntry } from '../../types';
+import { floorPressure, ROCK_FLOOR_PRESSURE } from '../processes';
+import { isGiant, type BodyFixed, type BodyStateValues } from '../state';
 
-/** Simple life: a surface ocean that has lasted this many years… */
-export const SIMPLE_LIFE_YEARS = 1e9;
-/** …gives it this one chance. */
-export const SIMPLE_LIFE_CHANCE = 0.5;
-/** Life under ice: an ocean under ice that has lasted this many years… */
-export const UNDER_ICE_YEARS = 1e9;
-/** …gives it this one chance (hidden: no effect on the air or the deposits). */
-export const UNDER_ICE_CHANCE = 0.5;
-/** Oxygen-making life: simple life, and a surface ocean lasting this many years more… */
-export const OXYGEN_LIFE_YEARS = 2e9;
-/** …gives it this one chance. */
-export const OXYGEN_LIFE_CHANCE = 0.5;
+/** Simple life: seas for this many years. */
+export const SIMPLE_LIFE_YEARS = 5e8;
+/** Oxygen-making life: this many years after simple life, or after an extinction. */
+export const OXYGEN_LIFE_YEARS = 1e9;
+/** Complex life: this many years after oxygen-making life. */
+export const COMPLEX_LIFE_YEARS = 1e9;
+/** Life under ice: an ocean touching rock for this many years. */
+export const UNDER_ICE_YEARS = 5e8;
+/**
+ * Complex life there: the ocean this old, with no oxygen-makers between: radiation splits the surface
+ * ice, and what it makes (oxygen, peroxide) is carried down, as proposed for Europa (Hand et al. 2007,
+ * Astrobiology 7, 1006; Greenberg 2010, Astrobiology 10, 275).
+ */
+export const COMPLEX_UNDER_ICE_YEARS = 2.5e9;
+/**
+ * K: no life in water hotter than this, an optimistic limit, 150 °C, from how long life's molecules hold
+ * together. The warmest known growth is at 122 °C, under 20 MPa (Takai et al. 2008, PNAS 105, 10949).
+ */
+export const LIFE_MAX_TEMPERATURE = 423;
+/** An extinction: the surface's temperature changes by this much, K… */
+export const RESET_CHANGE = 50;
+/** …within this many years (the user's rule, S16c-30). */
+export const RESET_WINDOW = 3e8;
+/** Years oxygen stays in the air once nothing makes it. */
+export const OXYGEN_FADE = 1e8;
+
+/** Where these stand in `LIFE_STATES`. */
+const OXYGEN = 2;
+const COMPLEX = 3;
+/** Whether this life fills the air with oxygen. */
+export const makesOxygen = (life: BodyStateValues['life']): boolean =>
+  life === 'oxygen-making' || life === 'complex';
+/** Whether the air at `time` still holds oxygen nothing makes any more (S16c-30). */
+export const oxygenFading = (s: Readonly<BodyStateValues>, time: number): boolean =>
+  !makesOxygen(s.life) &&
+  !s.airless &&
+  s.oxygenLostAt !== undefined &&
+  time - s.oxygenLostAt < OXYGEN_FADE;
+
+/** The log lines of life's events (S15-11's `ruleText`). `life-ended` and `life-reset` give a `cause`. */
+export const LIFE_TEXT: Readonly<Record<string, string>> = {
+  'simple-life': 'Simple life began in the seas',
+  'oxygen-life': 'Life began to make oxygen',
+  'oxidising-by-life': 'Oxygen from life made the water oxidising',
+  'complex-life': 'Complex life arose',
+  'life-reset': 'An extinction left only simple life',
+  'life-ended': 'Life on the surface died out',
+  'life-went-under': 'The seas froze over, and simple life went on in the ocean under the ice',
+  'life-surfaced': 'The ice melted into seas, and simple life from under it went on there',
+  'life-under-ice': 'Life began in the ocean under the ice',
+  'complex-under-ice': 'Complex life arose in the ocean under the ice',
+  'life-under-ice-ended': 'Life under the ice died out with its ocean',
+};
+
+/** What sent life back or ended it (`data.cause`). */
+export type LifeCause =
+  'snowball' | 'temperature' | 'impact' | 'heat' | 'boiled' | 'froze' | 'dried';
 
 /**
  * Whether an icy body's water is shallow enough for an ocean under its ice to touch its rock (the
@@ -35,62 +89,311 @@ export function oceanOnRock(f: BodyFixed): boolean {
   return floorPressure(f.ingredients.water, f) < ROCK_FLOOR_PRESSURE;
 }
 
-const solid: Rule['applies'] = (f) => !isGiant(f);
+// ---- The surface's temperature between the steps ------------------------------------------------------
 
-export const LIFE_RULES: readonly Rule[] = [
-  {
-    id: 'life-ended',
-    applies: solid,
-    when: (s, f, c) => s.life !== 'none' && (!hasSeas(s, c.time) || !hasSurface(s, f)),
-    odds: 1,
-    effect: (_s, _f, c) => ({ life: 'none', lifeEnded: c.time }),
-    log: 'Life on the surface died out with its seas',
-  },
-  {
-    id: 'life-under-ice-ended',
-    applies: (f) => solid(f) && f.icy,
-    when: (s) => s.lifeUnderIce && !s.subsurfaceOcean,
-    odds: 1,
-    effect: () => ({ lifeUnderIce: false }),
-    log: 'Life under the ice died out as its ocean froze',
-  },
-  {
-    id: 'simple-life',
-    applies: solid,
-    when: (s, f, c) =>
-      s.life === 'none' &&
-      hasSurface(s, f) &&
-      hasSeas(s, c.time) &&
-      reachedThisStep(s.wetYears, c.dt, SIMPLE_LIFE_YEARS),
-    odds: SIMPLE_LIFE_CHANCE,
-    once: true,
-    effect: () => ({ life: 'simple' }),
-    log: 'Simple life began in the seas',
-  },
-  {
-    id: 'oxygen-life',
-    applies: solid,
-    when: (s, f, c) =>
-      s.life === 'simple' &&
-      hasSurface(s, f) &&
-      hasSeas(s, c.time) &&
-      reachedThisStep(s.wetYears, c.dt, SIMPLE_LIFE_YEARS + OXYGEN_LIFE_YEARS),
-    odds: OXYGEN_LIFE_CHANCE,
-    once: true,
-    effect: () => ({ life: 'oxygen-making' }),
-    log: 'Life began to make oxygen',
-  },
-  {
-    id: 'life-under-ice',
-    applies: (f) => solid(f) && f.icy && oceanOnRock(f),
-    when: (s, _f, c) =>
-      !s.lifeUnderIce &&
-      s.subsurfaceOcean &&
-      s.oceanSince !== undefined &&
-      reachedThisStep(c.time - s.oceanSince, c.dt, UNDER_ICE_YEARS),
-    odds: UNDER_ICE_CHANCE,
-    once: true,
-    effect: () => ({ lifeUnderIce: true }),
-    log: 'Life began in the ocean under the ice',
-  },
-];
+/** A temperature at a date. Two at one date are a jump. */
+export type Track = readonly (readonly [time: number, kelvin: number])[];
+
+/**
+ * The surface's temperature through the steps (S16c-30): straight in log time between the steps' ends,
+ * but for what an overturn's carbon dioxide added at its own date (`warmed`). A step that ended under a
+ * snowball is left out: the seas below stay near freezing, and the freeze counts by itself.
+ */
+export function temperatureTrack(
+  entries: readonly HistoryEntry[],
+  times: readonly number[],
+  temperatures: readonly number[],
+): Track {
+  const track: [number, number][] = [];
+  const jumps = entries.filter((e) => e.event === 'overturn-ended' && e.data?.['warmed']);
+  let frozenUntil = 0;
+  let next = 0;
+  let j = 0;
+  times.forEach((time, k) => {
+    for (; next < entries.length && entries[next]!.time <= time; next++) {
+      frozenUntil = entries[next]!.changes?.snowballUntil ?? frozenUntil;
+    }
+    if (frozenUntil > time) return;
+    const end = temperatures[k]!;
+    const last = track.at(-1);
+    if (last) {
+      const [from, was] = last;
+      const inside: [number, number][] = [];
+      let jumped = 0;
+      for (; j < jumps.length && jumps[j]!.time <= time; j++) {
+        if (jumps[j]!.time <= from) continue;
+        inside.push([jumps[j]!.time, Number(jumps[j]!.data!['warmed'])]);
+        jumped += inside.at(-1)![1];
+      }
+      let added = 0;
+      for (const [date, by] of inside) {
+        const smooth = was + (end - was - jumped) * share(from, time, date);
+        track.push([date, smooth + added], [date, smooth + added + by]);
+        added += by;
+      }
+    }
+    track.push([time, end]);
+  });
+  return track;
+}
+
+/** How far `time` is from `from` to `to`, in log time. */
+const share = (from: number, to: number, time: number) =>
+  to > from ? Math.log(time / from) / Math.log(to / from) : 1;
+
+/** The temperature at `time`, after any jump then. */
+export function temperatureAt(track: Track, time: number): number {
+  let k = track.length - 1;
+  while (k > 0 && track[k]![0] > time) k--;
+  const [from, was] = track[k]!;
+  const next = track[k + 1];
+  if (!next || time <= from) return was;
+  return was + (next[1] - was) * share(from, next[0], time);
+}
+
+/** The first date after `from`, up to `to`, at which the temperature passes the limit from `hot`. */
+function crossing(track: Track, from: number, to: number, hot: boolean): number | undefined {
+  let last: readonly [number, number] = [from, temperatureAt(track, from)];
+  const past = (t: number) => t > LIFE_MAX_TEMPERATURE;
+  for (const point of [...track.filter(([time]) => time > from && time <= to), to]) {
+    const [time, t] = typeof point === 'number' ? [to, temperatureAt(track, to)] : point;
+    if (past(t) !== hot) {
+      const x = past(last[1]) === hot ? (LIFE_MAX_TEMPERATURE - last[1]) / (t - last[1]) : 0;
+      return last[0] * (time / last[0]) ** x;
+    }
+    last = [time, t];
+  }
+  return undefined;
+}
+
+/** Looks between two points of the track, for `swing`. */
+const LOOKS = 24;
+
+/**
+ * The first date in (`from`, `to`] at which the temperature is `RESET_CHANGE` from what it was at some
+ * date in the `RESET_WINDOW` before it, but no earlier than `since`.
+ */
+export function swing(track: Track, from: number, to: number, since: number): number | undefined {
+  const start = Math.max(since, from - RESET_WINDOW);
+  const span = track.filter(([time]) => time > start && time <= to);
+  const ends = [temperatureAt(track, start), temperatureAt(track, to)];
+  const all = [...ends, ...span.map(([, t]) => t)];
+  if (Math.max(...all) - Math.min(...all) < RESET_CHANGE) return undefined;
+  const swung = (time: number) => {
+    const t = temperatureAt(track, time);
+    const open = Math.max(since, time - RESET_WINDOW);
+    if (Math.abs(temperatureAt(track, open) - t) >= RESET_CHANGE) return true;
+    return span.some(
+      ([date, was]) => date > open && date <= time && Math.abs(was - t) >= RESET_CHANGE,
+    );
+  };
+  let last = from;
+  for (const date of [...new Set([...span.map(([time]) => time), to])]) {
+    if (date <= from) continue;
+    const before = last;
+    for (let k = 1; k <= LOOKS; k++) {
+      const time = k === LOOKS ? date : before + ((date - before) * k) / LOOKS;
+      if (swung(time)) {
+        let [lo, hi] = [last, time];
+        for (let n = 0; n < 40; n++) {
+          const mid = (lo + hi) / 2;
+          if (swung(mid)) hi = mid;
+          else lo = mid;
+        }
+        return hi;
+      }
+      last = time;
+    }
+  }
+  return undefined;
+}
+
+// ---- The story ----------------------------------------------------------------------------------------
+
+type Changes = Partial<BodyStateValues>;
+
+/** What a body's log says of its water at a date. */
+interface Water {
+  state: BodyStateValues['waterState'];
+  snowball: boolean;
+  envelope: boolean;
+  underIce: boolean;
+}
+
+/** Why seas went, from what the entry left of them. */
+const goneBy = (state: BodyStateValues['waterState']): LifeCause =>
+  state === 'vapour' ? 'boiled' : state === 'ice' ? 'froze' : 'dried';
+
+/**
+ * Life's entries, oldest first, for a body whose stage 6 `entries` are in order of time: `start` its
+ * values as it joined, `times` and `temperatures` the ends of its steps (`BodyHistory.temperatures`),
+ * the last the end of its story. Pure; draws nothing. Two bodies with the same dates and temperatures
+ * have the same story, whatever their steps.
+ */
+export function lifeStory(
+  start: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  entries: readonly HistoryEntry[],
+  times: readonly number[],
+  temperatures: readonly number[],
+): HistoryEntry[] {
+  const out: HistoryEntry[] = [];
+  const wet =
+    start.waterState === 'liquid' ||
+    start.subsurfaceOcean ||
+    entries.some((e) => e.changes?.waterState === 'liquid' || e.changes?.subsurfaceOcean);
+  if (isGiant(f) || !wet || times.length === 0) return out;
+
+  const log = (event: string, time: number, changes: Changes, data?: HistoryEntry['data']) =>
+    out.push({ stage: 'evolution', time, event, ...(data ? { data } : {}), changes });
+  const track = temperatureTrack(entries, times, temperatures);
+  if (track.length === 0) return out;
+  const onRock = f.icy && oceanOnRock(f);
+  const end = times.at(-1)!;
+
+  const water: Water = {
+    state: start.waterState,
+    snowball: false,
+    envelope: start.envelope > 0,
+    underIce: start.subsurfaceOcean,
+  };
+  const seasNow = () => (water.state === 'liquid' || water.snowball) && !water.envelope;
+  let now = Math.max(f.formedTime, 1);
+  let seas = seasNow();
+  let hot = temperatureAt(track, now) > LIFE_MAX_TEMPERATURE;
+  /** How far life at the surface has come (`LIFE_STATES`), and when its clock started. */
+  let stage = 0;
+  // A giant impact melts the planet: its seas and their clock start after it.
+  const from = (time: number) => Math.max(time, f.giantImpact?.time ?? 0);
+  let clock = from(now);
+  let oxygenSince = 0;
+  let resets = start.lifeResets;
+  let oxidising = start.oxidising;
+  /** Under the ice: how far, and since when there has been an ocean. */
+  let below = 0;
+  let oceanSince: number | undefined = water.underIce && onRock ? now : undefined;
+
+  const oxygenLost = (time: number): Changes => (stage >= OXYGEN ? { oxygenLostAt: time } : {});
+  const die = (time: number, cause: LifeCause) => {
+    if (stage > 0) {
+      log('life-ended', time, { life: 'none', lifeEnded: time, ...oxygenLost(time) }, { cause });
+    }
+    stage = 0;
+  };
+  const reset = (time: number, cause: LifeCause) => {
+    if (stage < OXYGEN) return;
+    resets += 1;
+    const data = { cause, from: LIFE_STATES[stage]! };
+    log('life-reset', time, { life: 'simple', lifeResets: resets, ...oxygenLost(time) }, data);
+    stage = 1;
+    clock = time;
+  };
+  const YEARS = [SIMPLE_LIFE_YEARS, OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS];
+  const advance = (time: number) => {
+    stage += 1;
+    clock = time;
+    const life = LIFE_STATES[stage]!;
+    if (stage === 1) log('simple-life', time, { life });
+    else if (stage === COMPLEX) log('complex-life', time, { life });
+    else {
+      log('oxygen-life', time, { life });
+      const already = entries.some((e) => e.event === 'oxidising-water' && e.time <= time);
+      if (!oxidising && !already) log('oxidising-by-life', time, { oxidising: true });
+      oxidising = true;
+    }
+  };
+
+  /** Runs the clocks to `to`, while nothing the log dates happens. */
+  const run = (to: number) => {
+    while (oceanSince !== undefined && below < 2) {
+      const due = oceanSince + (below === 0 ? UNDER_ICE_YEARS : COMPLEX_UNDER_ICE_YEARS);
+      if (due > to) break;
+      below += 1;
+      if (below === 1) log('life-under-ice', due, { lifeUnderIce: 'simple' });
+      else log('complex-under-ice', due, { lifeUnderIce: 'complex' });
+    }
+    while (seas && now < to) {
+      const turn = crossing(track, now, to, hot);
+      const until = turn ?? to;
+      if (!hot) {
+        const due = stage < COMPLEX ? clock + YEARS[stage]! : Infinity;
+        // Since the oxygen-makers began: what happened to simple life before cost it nothing.
+        const upTo = Math.min(until, due);
+        const swung = stage >= OXYGEN ? swing(track, now, upTo, oxygenSince) : undefined;
+        if (swung !== undefined) {
+          reset(swung, 'temperature');
+          now = swung;
+          continue;
+        }
+        if (due <= until) {
+          advance(due);
+          if (stage === OXYGEN) oxygenSince = due;
+          now = due;
+          continue;
+        }
+      }
+      now = until;
+      if (turn !== undefined) {
+        hot = !hot;
+        if (hot) die(now, 'heat');
+        else clock = now;
+      }
+    }
+    now = to;
+  };
+
+  for (let k = 0; k < entries.length;) {
+    const { time } = entries[k]!;
+    const first = k;
+    while (k < entries.length && entries[k]!.time === time) k++;
+    run(Math.min(end, Math.max(time, now)));
+    let frozen = false;
+    let boiled = false;
+    let scalded = false;
+    for (const { event, changes, data } of entries.slice(first, k)) {
+      if (changes?.waterState !== undefined) water.state = changes.waterState;
+      if (changes?.subsurfaceOcean !== undefined) water.underIce = changes.subsurfaceOcean;
+      if (changes?.envelope !== undefined) water.envelope = changes.envelope > 0;
+      if (event === 'snowball-began') frozen = water.snowball = true;
+      if (event === 'snowball-ended') water.snowball = false;
+      if (event === 'large-impact') {
+        boiled ||= data?.['seas'] === 'boiled';
+        scalded ||= data?.['seas'] === 'scalded';
+      }
+    }
+    const hadSeas = seas;
+    seas = seasNow();
+    const ocean = water.underIce && onRock;
+    if (hadSeas && !seas) {
+      if (stage > 0 && ocean && oceanSince === undefined) {
+        // The same water, now under ice: what lives in the dark goes on.
+        const life = { life: 'none', lifeEnded: time, lifeUnderIce: 'simple' } as const;
+        log('life-went-under', time, { ...life, ...oxygenLost(time) });
+        stage = 0;
+        below = 1;
+      } else die(time, goneBy(water.state));
+    } else if (seas && !hadSeas) {
+      hot = temperatureAt(track, time) > LIFE_MAX_TEMPERATURE;
+      clock = from(time);
+      if (below > 0 && !ocean && !hot) {
+        log('life-surfaced', time, { lifeUnderIce: 'none', life: 'simple' });
+        below = 0;
+        stage = 1;
+      }
+    }
+    if (ocean && oceanSince === undefined) oceanSince = time;
+    else if (!ocean && oceanSince !== undefined) {
+      if (below > 0) log('life-under-ice-ended', time, { lifeUnderIce: 'none' });
+      below = 0;
+      oceanSince = undefined;
+    }
+    if (seas && boiled) {
+      // The steam rains out again within a few thousand years (Sleep et al. 1989).
+      die(time, 'impact');
+      clock = time;
+    } else if (scalded) reset(time, 'impact');
+    if (frozen) reset(time, 'snowball');
+  }
+  run(end);
+  return out;
+}

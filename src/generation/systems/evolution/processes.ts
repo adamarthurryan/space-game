@@ -927,6 +927,8 @@ const water: Process = (s, f, c) => {
   const next = frozen ? 'ice' : waterStateOf(s, t, f);
   if (next !== state && w > 0) {
     const changes: Partial<BodyStateValues> = { waterState: next };
+    // Ice that melted or boiled leaves its ocean open: it didn't freeze.
+    if (s.subsurfaceOcean) changes.subsurfaceOcean = false;
     if (steamy && !ownVapour(s, f)) {
       changes.air = { ...s.air };
       delete changes.air.water;
@@ -968,7 +970,7 @@ const water: Process = (s, f, c) => {
     (s.heat >= OCEAN_HEAT || insulatedOcean(s, f, c.time));
   if (ocean && !s.subsurfaceOcean) {
     crossed.push({ id: 'ocean-under-ice', changes: { subsurfaceOcean: true, oceanSince: c.time } });
-  } else if (!ocean && s.subsurfaceOcean) {
+  } else if (!ocean && s.subsurfaceOcean && state === 'ice') {
     crossed.push({ id: 'ocean-under-ice-froze', changes: { subsurfaceOcean: false } });
   }
   return crossed.length > 0 ? { set, crossed } : { set };

@@ -48,6 +48,7 @@ import {
   steamOf,
   surfaceVolcanic,
 } from './processes';
+import { makesOxygen, oxygenFading } from './rules/life';
 import { isGiant, type BodyFixed, type BodyStateValues } from './state';
 
 /** Air under this, bar, is none: the top of an atmosphere (S15-32), so an airless body. */
@@ -183,7 +184,7 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
       pressure: main === 'none' ? 0 : pressureOf(air),
       main,
       gases: notableGases(air, main),
-      oxygen: s.life === 'oxygen-making',
+      oxygen: makesOxygen(s.life) || oxygenFading(s, age),
     },
     ice: {
       polar: s.polarIce,

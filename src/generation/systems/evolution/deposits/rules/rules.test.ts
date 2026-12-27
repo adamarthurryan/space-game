@@ -18,6 +18,8 @@ import {
   LAYERED_MASS,
   REE_VOLCANIC_YEARS,
   URANIUM_WATER_YEARS,
+  BIOMASS_P_BAND,
+  NO_LAND_FACTOR,
 } from './history';
 import { DEPOSIT_RULES } from './index';
 import {
@@ -70,7 +72,8 @@ const VALUES: BodyStateValues = {
   surfaceTemperature: 250,
   runaway: false,
   life: 'none',
-  lifeUnderIce: false,
+  lifeUnderIce: 'none',
+  lifeResets: 0,
   impactsApplied: 0,
   polarIce: false,
   groundIce: false,
@@ -322,6 +325,12 @@ const CASES: readonly [string, DepositInput, DepositInput][] = [
     withPast({ life: 'simple', shallowSeas: false }, { world: { surface: 'continental' } }),
   ],
   [
+    // The life today, on a world of no land (S16c-31).
+    'biomass-phosphate',
+    rockyPlanet({ world: { surface: 'ocean', ocean: 'surface', life: 'simple' } }),
+    rockyPlanet({ world: { surface: 'continental', ocean: 'surface', life: 'simple' } }),
+  ],
+  [
     'dry-basin-salts',
     withPast({ wetYears: 1e9, dried: 'lost' }, { world: { surface: 'desert' } }),
     withPast({ wetYears: 1e9, dried: 'no' }, { world: { surface: 'desert' } }),
@@ -364,11 +373,13 @@ const TABLE_ROWS = [
   'carbonatite-phosphate',
   'brine-phosphate',
   'life-phosphate',
+  'biomass-phosphate',
   'dry-basin-salts',
   'brine-salts',
 ];
 /** Rows the tables give as "always": they draw nothing for the odds (S16-19). */
 const ALWAYS = [
+  'biomass-phosphate',
   'bulk-water-ice',
   'polar-ice',
   'ground-ice',
@@ -756,6 +767,18 @@ describe('the concentrated deposits (S16-11, step 5)', () => {
     expect(
       fires('dry-basin-salts', withPast({ wetYears: 3e9 }, { world: { surface: 'desert' } })),
     ).toBe(false);
+  });
+
+  it('take phosphate from living seas without land, lean and poorer than plankton (S16c-31)', () => {
+    const [d] = alone(
+      'biomass-phosphate',
+      rockyPlanet({ world: { surface: 'ocean', ocean: 'surface', life: 'complex' } }),
+    );
+    expect(d).toMatchObject({ material: 'phosphate', grade: 'lean', setting: 'ocean' });
+    expect(d!.concentration).toBeLessThanOrEqual(BIOMASS_P_BAND[1] * NO_LAND_FACTOR);
+    expect(d!.concentration).toBeGreaterThan(0);
+    const dead = rockyPlanet({ world: { surface: 'ocean', ocean: 'surface' } });
+    expect(fires('biomass-phosphate', dead)).toBe(false);
   });
 
   it('give salts to a small body once warm and wet inside, not a dry one', () => {

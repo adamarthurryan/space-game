@@ -13,6 +13,7 @@ import {
   type HistoryEntry,
   type InteriorHeat,
   type SystemSummary,
+  type LifeUnderIce,
 } from '../../generation/systems/types';
 import type { BodyId } from '../../model/system/body';
 import { useSettings } from './settings';
@@ -82,10 +83,10 @@ export function interiorHeatOf(params: ScenarioParams, id: BodyId): InteriorHeat
   return historyOf(params).status === 'ready' ? (kept?.heat[id] ?? null) : null;
 }
 
-/** Whether a body has life under its ice today (S16b-67), from the same run; null if none can be made. */
-export function lifeUnderIceOf(params: ScenarioParams, id: BodyId): boolean | null {
+/** How far life under a body's ice has come (S16b-67, S16c-34), from the same run; null if none can be made. */
+export function lifeUnderIceOf(params: ScenarioParams, id: BodyId): LifeUnderIce | null {
   if (historyOf(params).status !== 'ready') return null;
-  return kept?.hidden[id]?.lifeUnderIce ?? false;
+  return kept?.hidden[id]?.lifeUnderIce ?? 'none';
 }
 
 /** Forgets the kept history (tests). */

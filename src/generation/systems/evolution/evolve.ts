@@ -11,6 +11,7 @@
  * - **Rules** (S15-11, S15-13) then run in table order. Each has its own stream per body,
  *   `purposeRng(stage, body, rule.id)`, made the first time its condition holds; one number is
  *   drawn each time the condition holds, against the odds, and the effect draws after it.
+ * - **Life** (S16c-34, `rules/life.ts`) comes last, worked out from the finished log, with no draw.
  * - **The log** (S15-9, S15-10): an entry for each rule that fires and each threshold crossed,
  *   listing exactly the values it changed. What the processes changed silently since is logged
  *   once more at the star's age (`DRIFT_EVENT`), so replaying a body's entries over its starting
@@ -41,9 +42,16 @@ import {
   type WorkingSmallBody,
   type WorkingSystem,
 } from '../types';
-import { GIANT_PROCESSES, PROCESSES, type Process } from './processes';
+import {
+  fluxOf,
+  GIANT_PROCESSES,
+  PROCESSES,
+  surfaceTemperatureOf,
+  type Process,
+} from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
+import { lifeStory } from './rules/life';
 import { beltStep } from './belts';
 import { ringStep } from './rings';
 import { depositStep } from './deposits/place';
@@ -166,6 +174,7 @@ const OPTIONAL_VALUES: Readonly<Record<string, undefined>> = {
   driedAt: undefined,
   oceanSince: undefined,
   lifeEnded: undefined,
+  oxygenLostAt: undefined,
   layering: undefined,
   fieldEnded: undefined,
 };
@@ -226,7 +235,7 @@ export interface BodyHistory {
   last?: { values: BodyStateValues; dt: number };
   /**
    * The surface temperature, K, at the end of each step the body took, the last ones of `contexts`
-   * (S16c-30's resets, sprint 16c's step 13, measure the changes from them).
+   * (`lifeStory` measures S16c-30's extinctions from them); under the seas, where they came then.
    */
   temperatures: number[];
 }
@@ -235,7 +244,8 @@ export interface BodyHistory {
  * One body through stage 6: its starting state stepped through `contexts` from the first after it
  * formed, with the processes and then the rules at each step. Pure: `body` is left unchanged, and
  * every draw comes from `stage` forked per rule. The dated `episodes` (S16c-23) and a mantle's
- * stripping (S16c-29) come first in each step; a hand-made table of rules has no episodes by default.
+ * stripping (S16c-29) come first in each step; a hand-made table of rules has no episodes by default,
+ * nor life, which reads them.
  */
 export function evolveBody(
   body: BodyState,
@@ -322,6 +332,7 @@ export function evolveBody(
     // The values at the start of the step, for an entry dated inside it (`Rule.data`): copied only
     // when a rule with `data` already holds then (as an impact due in this step does). Processes
     // replace `air`, never change it in place, so a shallow copy holds.
+    const before = values.waterState;
     if (k === contexts.length - 1) last = { values: { ...values }, dt: c.dt };
     let start: BodyStateValues | undefined;
     for (const r of dataRules) {
@@ -360,7 +371,13 @@ export function evolveBody(
         log(rule.id, time, apply(values, rule.effect(values, f, c, rng!)) ?? {}, data);
       }
     }
-    temperatures.push(values.surfaceTemperature);
+    // Seas that came at the step's end start at the temperature they leave, not their steam's or ice's.
+    const came = values.waterState === 'liquid' && before !== 'liquid' && !(values.envelope > 0);
+    temperatures.push(
+      came
+        ? surfaceTemperatureOf(values, now(), fluxOf(now(), c), c.time)
+        : values.surfaceTemperature,
+    );
     if (k === snapshot) at = { ...values, air: { ...values.air } };
   }
 
@@ -400,6 +417,22 @@ export function evolveBody(
   // earlier time. The sort is stable, and no entry dated inside a step sets a value that one logged
   // before it in the same step also sets, so the entries still replay to the last state (S15-10).
   entries.sort((p, q) => p.time - q.time);
+  // Last, life (S16c-34), from the finished log: nothing above reads it. After what caused it, where
+  // they share a date.
+  if (episodes.length > 0 && temperatures.length > 0) {
+    const story = lifeStory(body.values, fixed, entries, times.slice(first), temperatures);
+    if (story.length > 0) {
+      for (const { changes } of story) assign(values, changes!);
+      const oxidised = story.find((e) => e.event === 'oxidising-by-life');
+      if (oxidised) {
+        // Its own chance, tried at a step's end, came after life had seen to it.
+        const late = entries.findIndex((e) => e.event === 'oxidising-water');
+        if (late >= 0) entries.splice(late, 1);
+      }
+      entries.push(...story);
+      entries.sort((p, q) => p.time - q.time);
+    }
+  }
   return { values, entries, temperatures, ...(at ? { at } : {}), ...(last ? { last } : {}) };
 }
 

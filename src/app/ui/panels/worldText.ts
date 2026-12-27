@@ -3,7 +3,7 @@
  * World rows, for every player, and the system browser's line per planet and large moon. Pure.
  */
 
-import type { InteriorHeat } from '../../../generation/systems/types';
+import type { InteriorHeat, LifeUnderIce } from '../../../generation/systems/types';
 import type {
   Cratering,
   CrateringLevel,
@@ -109,6 +109,21 @@ const LIFE_NAME: Readonly<Record<WorldFacts['life'], string>> = {
   none: 'None',
   simple: 'Simple',
   'oxygen-making': 'Oxygen-making',
+  complex: 'Complex',
+};
+
+/** …and for the short lines. */
+const LIFE_SHORT: Readonly<Record<Exclude<WorldFacts['life'], 'none'>, string>> = {
+  simple: 'simple life',
+  'oxygen-making': 'oxygen-making life',
+  complex: 'complex life',
+};
+
+/** Life in an ocean under the ice (S16b-67, S16c-34). */
+const UNDER_ICE_LIFE: Readonly<Record<LifeUnderIce, string>> = {
+  none: 'None',
+  simple: 'Under the ice',
+  complex: 'Complex, under the ice',
 };
 
 const capitalised = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -212,9 +227,9 @@ export function iceText({ ice }: WorldFacts): string {
  * Life at the surface, or under the ice (S16b-67). `underIce` is null when it can't be told (a save
  * of another generator), which matters only where there is an ocean under the ice.
  */
-function lifeText(w: WorldFacts, underIce: boolean | null): string {
+function lifeText(w: WorldFacts, underIce: LifeUnderIce | null): string {
   if (w.life !== 'none' || w.ocean !== 'under-ice') return LIFE_NAME[w.life];
-  return underIce === null ? 'Unknown' : underIce ? 'Under the ice' : LIFE_NAME.none;
+  return underIce === null ? 'Unknown' : UNDER_ICE_LIFE[underIce];
 }
 
 /** Ages from a billion years are given in billions, below in millions. */
@@ -294,7 +309,7 @@ export function heatText({ total, tidal }: InteriorHeat): string {
 export function worldRows(
   w: WorldFacts,
   heat: InteriorHeat | null = null,
-  lifeUnderIce: boolean | null = null,
+  lifeUnderIce: LifeUnderIce | null = null,
 ): [string, string][] {
   const row = (label: string, text: string): [string, string][] =>
     text === '' ? [] : [[label, text]];
@@ -322,8 +337,7 @@ export function worldLine(w: WorldFacts): string {
     main === 'none'
       ? 'airless'
       : `${gasWords(w)}${pressure === undefined ? '' : ` ${formatPressure(pressure)}`}`;
-  const life =
-    w.life === 'none' ? [] : [w.life === 'simple' ? 'simple life' : 'oxygen-making life'];
+  const life = w.life === 'none' ? [] : [LIFE_SHORT[w.life]];
   return [SURFACE_SHORT[w.surface], air, temperatureText(w), ...life].join(' · ');
 }
 
@@ -563,6 +577,8 @@ export function characterLine(w: WorldFacts, kind: CharacterKind, role: Characte
   const air =
     hasAir && pressure >= AIR_TRACE ? `under ${formatPressure(pressure)} of ${gas}` : undefined;
   if (hasAir && pressure < AIR_TRACE) clauses.push(`with a trace of ${gas}`);
+  // The rarest thing a world can have (S16c-34); the browser's line above tells simpler life.
+  if (w.life === 'complex') clauses.unshift('home to complex life');
   if (ongoing.length > 0)
     clauses.unshift(`${ongoing.map((p) => ONGOING_WORDS[p]).join(' and ')} now`);
 

@@ -185,6 +185,16 @@ describe('historyText (S15-37)', () => {
         { years: 3.5e7 },
       ),
     ).toBe('after 35 Myr');
+    // Life's (S16c-34): the line tells what did it.
+    const life = (event: string, data: HistoryEntry['data']) =>
+      entryLine({ stage: 'evolution', time: 1e9, event, data: data!, changes: {} }, (id) => id);
+    expect(life('life-reset', { cause: 'snowball', from: 'complex' })).toBe(
+      'The seas freezing over killed off complex life, leaving only simple life',
+    );
+    expect(life('life-ended', { cause: 'boiled' })).toBe(
+      'Life on the surface died out as its seas boiled',
+    );
+    expect(evolved('complex-life', { life: 'complex' })).toBe('');
     expect(evolved('overturn-ended', { overturnUntil: 0 })).toBe('');
     expect(evolved('field-died', { field: false, fieldEnded: 1e9 })).toBe('');
     expect(evolved('present-day', { plumes: true })).toBe('plumes yes');

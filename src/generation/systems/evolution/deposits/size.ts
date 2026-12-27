@@ -63,6 +63,9 @@ export const SETTING_SHAPE: Readonly<
   basin: { depthKm: 0.01, area: [1e-3, 0.01], density: ROCK },
   'surface-ice': { depthKm: 1, area: [1, 1], density: ICE },
   brine: { depthKm: 10, area: [1, 1], density: 1 },
+  // Plankton in the sunlit 100 m, dry: some 35 g/m², as Earth's seas hold (6 Gt of carbon, Bar-On et
+  // al. 2018, PNAS 115, 6506).
+  ocean: { depthKm: 0.1, area: [1, 1], density: 3.5e-7 },
 };
 
 /** Bulk rock in the crust: 1 km over all of it. */

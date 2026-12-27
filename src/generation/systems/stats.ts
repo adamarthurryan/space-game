@@ -120,8 +120,12 @@ export interface SystemRow {
   mostOnOneBody: { count: number; body: string };
   /** Planets and large moons that ever had surface life, living or dead today (S16-1). */
   livedOnce: number;
-  /** Bodies with life under their ice today (hidden from the player, S15-27). */
+  /** Of `living`, those whose life makes oxygen, and those of them with complex life (S16c-34). */
+  oxygenLife: number;
+  complexLife: number;
+  /** Bodies with life under their ice today (hidden from the player, S15-27), and with complex life. */
   lifeUnderIce: number;
+  complexUnderIce: number;
   /**
    * The materials of each body with deposits, a bit per material in the order of
    * `RAW_MATERIAL_IDS` (bit k for the k-th), for what is found together (S16-26).
@@ -381,7 +385,10 @@ export function rowOf(summary: SystemSummary): SystemRow {
     livedOnce: [...planets, ...moons].filter(
       ({ id, world }) => (world && world.life !== 'none') || hidden[id]?.lifeEnded !== undefined,
     ).length,
-    lifeUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce).length,
+    oxygenLife: countWorlds((w) => w.life === 'oxygen-making' || w.life === 'complex'),
+    complexLife: countWorlds((w) => w.life === 'complex'),
+    lifeUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce !== 'none').length,
+    complexUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce === 'complex').length,
     companion: companion
       ? {
           type: companion.type,
@@ -473,7 +480,11 @@ const BASE_FEATURES = {
   hycean: ['a Hycean world', (r) => r.hycean > 0],
   life: ['surface life', (r) => r.living > 0],
   lifeEver: ['surface life ever', (r) => r.livedOnce > 0],
+  oxygenLife: ['oxygen-making life', (r) => r.oxygenLife > 0],
+  complexLife: ['complex life', (r) => r.complexLife > 0],
+  lifeSetBack: ['life once set back', (r) => (r.traits['life-reset'] ?? 0) > 0],
   lifeUnderIce: ['life under ice', (r) => r.lifeUnderIce > 0],
+  complexUnderIce: ['complex life under ice', (r) => r.complexUnderIce > 0],
   runaway: ['a runaway greenhouse', (r) => r.runaway > 0],
 } as const satisfies Record<string, readonly [string, (r: SystemRow) => boolean]>;
 
@@ -1077,6 +1088,9 @@ const CSV_FIELDS = [
   'runaway',
   'livedOnce',
   'lifeUnderIce',
+  'oxygenLife',
+  'complexLife',
+  'complexUnderIce',
   'rich',
   'starPhase',
   'starRadius',

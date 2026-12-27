@@ -45,6 +45,7 @@ import {
 } from './processes';
 import { methaneToday, ownVapour, THICK_AIR } from './ices';
 import { presentDay } from './presentDay';
+import { oxygenFading } from './rules/life';
 import {
   EARTH_OCEAN,
   isGiant,
@@ -186,7 +187,7 @@ export const TWO_FACED_BASINS = 3;
 /**
  * The traits of sprint 16c's branching events (S16c-25 to S16c-29, S16c-45, S16c-46): what a giant
  * impact left, while the ground it left is still there; tilts; snowballs and overturns that ended;
- * fields; cryovolcanoes; and a wet past.
+ * fields; cryovolcanoes; a wet past; and extinctions.
  */
 function storyTraits(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldTrait[] {
   const out: WorldTrait[] = [];
@@ -208,6 +209,7 @@ function storyTraits(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): W
   else if (s.fieldEnded !== undefined) out.push('dead-field');
   if (isCryovolcanic(s, f, age)) out.push('cryovolcanic');
   if (s.wetYears >= ONCE_WET_YEARS && !hasSeas(s, age)) out.push('once-wet');
+  if (s.lifeResets > 0) out.push('life-reset');
   return out;
 }
 
@@ -306,7 +308,8 @@ function goingSoon(before: number, now: number, dt: number): boolean {
  * - `envelope-escaping`: a hydrogen envelope, falling.
  * `heavy-bombardment` (S16c-40) while the rain where the body is at `age`, the star's, is over
  * `HEAVY_NOW` times the Moon's today (`isHeavilyBombarded`). `snowball` and `overturn` (S16c-23) while
- * the episode that began last has not ended at `age`. And each of `DUTY_CYCLES` that is on.
+ * the episode that began last has not ended at `age`. Each of `DUTY_CYCLES` that is on. And
+ * `oxygen-fading` (S16c-30) while an extinction's oxygen is still in the air.
  */
 export function ongoingOf(
   s: Readonly<BodyStateValues>,
@@ -333,6 +336,7 @@ export function ongoingOf(
   if (age !== undefined && isSnowball(s, age)) has.add('snowball');
   if (age !== undefined && isOverturning(s, age)) has.add('overturn');
   for (const duty of DUTY_CYCLES) if (duty.on(s)) has.add(duty.process);
+  if (age !== undefined && oxygenFading(s, age)) has.add('oxygen-fading');
   return ONGOING_PROCESSES.filter((p) => has.has(p));
 }
 

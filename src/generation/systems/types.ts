@@ -308,6 +308,9 @@ export interface InteriorHeat {
   tidal: number;
 }
 
+/** How far life has come in an ocean under ice (S16c-34): nothing there makes oxygen. */
+export type LifeUnderIce = 'none' | 'simple' | 'complex';
+
 export interface SystemSummary {
   seed: string;
   /** The star's invented name (decision 627). */
@@ -336,11 +339,12 @@ export interface SystemSummary {
   /** The A numbers in order, then the C numbers (S14-24). */
   smallBodies: SmallBodyFacts[];
   /**
-   * Stage 6's results that aren't on a Body, by body: life under ice today (S15-27), and when
+   * Stage 6's results that aren't on a Body, by body: how far life has come under its ice today
+   * (S15-27, S16c-34), and when
    * surface life ended on a world that had it (for the rows' `livedOnce`, S16-1). Only bodies with
    * either are listed.
    */
-  hidden: Record<BodyId, { lifeUnderIce: boolean; lifeEnded?: number }>;
+  hidden: Record<BodyId, { lifeUnderIce: LifeUnderIce; lifeEnded?: number }>;
   /** Interior heat by body, for each stepped planet and moon but the giants (S16b-68). */
   heat: Record<BodyId, InteriorHeat>;
   /** Planets' rings, outward (S16b-20 in planning/sprint-16b.md). */

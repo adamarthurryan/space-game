@@ -75,6 +75,8 @@ describe('pastOf (S16-15)', () => {
     const past = pastOf(valuesOf({ life: 'none', lifeEnded: 4e9 }), log, EARTH, AGE);
     expect(past.life).toBe('oxygen-making');
     expect(past.basis.life?.map((b) => b.event)).toEqual(['simple-life', 'oxygen-life']);
+    const complex = [...log.slice(0, 2), entry(4.5e9, 'complex-life', { life: 'complex' })];
+    expect(pastOf(valuesOf({ life: 'complex' }), complex, EARTH, AGE).life).toBe('complex');
     const simple = pastOf(valuesOf({ life: 'none' }), log.slice(0, 1), EARTH, AGE);
     expect(simple.life).toBe('simple');
     expect(pastOf(valuesOf({}), [], EARTH, AGE).life).toBe('none');
@@ -182,8 +184,8 @@ describe('pastOf (S16-15)', () => {
         { craterKm: 900 },
       ),
       entry(6e8, 'lava-plains', {}),
-      entry(2e9, 'life-under-ice', { lifeUnderIce: true }),
-      entry(3e9, 'life-under-ice-ended', { lifeUnderIce: false }),
+      entry(2e9, 'life-under-ice', { lifeUnderIce: 'simple' }),
+      entry(3e9, 'life-under-ice-ended', { lifeUnderIce: 'none' }),
     ];
     const past = pastOf(valuesOf({ melt: 'full', meltTime: 2e8 }), log, EARTH, AGE);
     expect(past.lavaPlains).toBe(true);

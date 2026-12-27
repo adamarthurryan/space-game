@@ -5,6 +5,7 @@
  * (S16-16). A fact with no entry is a starting fact (the melt at formation, the make-up).
  */
 
+import { LIFE_STATES, type LifeState } from '../../../../model/system/body';
 import type { HistoryEntry, Melt } from '../../types';
 import {
   HEAT_RADIUS_CAP,
@@ -67,7 +68,7 @@ export interface PastFacts {
   /** Years of liquid water after it became oxidising. */
   oxidisingYears: number;
   /** The most life it ever reached, living or dead today (S16-2). */
-  life: 'none' | 'simple' | 'oxygen-making';
+  life: LifeState;
   /**
    * Surface life lived in shallow seas: its water was under `OCEAN_WORLD_DEPTH` while it lived, so
    * it had land and shores (an ocean world throughout has none). Stage 6 logs the water only when
@@ -128,7 +129,6 @@ export function heatAt(
   return startingHeat(joined) * Math.exp(-age / (HEAT_TIME * size)) + tidalHeatAt(f, time);
 }
 
-const LIFE_RANK = { none: 0, simple: 1, 'oxygen-making': 2 } as const;
 /** The last entry of an event (ES2022 has no `findLast`). */
 function lastOf(log: readonly HistoryEntry[], event: string): HistoryEntry | undefined {
   for (let k = log.length - 1; k >= 0; k--) if (log[k]!.event === event) return log[k];
@@ -192,7 +192,7 @@ export function pastOf(
   }
 
   // Life, at its most; and everything else that is an event.
-  let lifeRank: number = LIFE_RANK[values.life];
+  let lifeRank: number = LIFE_STATES.indexOf(values.life);
   for (const e of log) {
     switch (e.event) {
       case 'lava-plains':
@@ -204,14 +204,20 @@ export function pastOf(
         add('everPlates', e);
         break;
       case 'simple-life':
-        lifeRank = Math.max(lifeRank, LIFE_RANK.simple);
+      case 'life-surfaced':
+        lifeRank = Math.max(lifeRank, 1);
         add('life', e);
         break;
       case 'oxygen-life':
-        lifeRank = Math.max(lifeRank, LIFE_RANK['oxygen-making']);
+        lifeRank = Math.max(lifeRank, 2);
+        add('life', e);
+        break;
+      case 'complex-life':
+        lifeRank = Math.max(lifeRank, 3);
         add('life', e);
         break;
       case 'life-under-ice':
+      case 'life-went-under':
         past.lifeUnderIce = true;
         add('lifeUnderIce', e);
         break;
@@ -227,8 +233,8 @@ export function pastOf(
       }
     }
   }
-  past.life = lifeRank === 2 ? 'oxygen-making' : lifeRank === 1 ? 'simple' : 'none';
-  past.lifeUnderIce ||= values.lifeUnderIce;
+  past.life = LIFE_STATES[lifeRank]!;
+  past.lifeUnderIce ||= values.lifeUnderIce !== 'none';
   if (past.life !== 'none') {
     const kept = values.waterState === 'liquid' || values.waterState === 'ice';
     const water = kept ? values.water : surfaceWater(startOf(f));

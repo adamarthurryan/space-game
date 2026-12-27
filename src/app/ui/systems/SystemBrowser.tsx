@@ -193,6 +193,7 @@ const CHECKS = [
   ['ocean', 'Has a surface ocean'],
   ['hycean', 'Has a Hycean world'],
   ['life', 'Has life'],
+  ['complexLife', 'Complex life', 'A planet or large moon with complex life on the surface today'],
   ['lifeEver', 'Life ever'],
   ['binary', 'Binary', 'A second star, far out'],
   ['evolved', 'Evolved star', 'A star past its prime: a subgiant or a red giant'],
@@ -200,7 +201,7 @@ const CHECKS = [
   [
     'ongoing',
     'Something going on now',
-    'A planet or large moon losing its ice, water or hydrogen, with methane rising, under heavy bombardment, frozen over, overturning or erupting, today',
+    'A planet or large moon losing its ice, water or hydrogen, with methane rising, under heavy bombardment, frozen over, overturning, erupting or with its oxygen fading, today',
   ],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string, string?])[];
 

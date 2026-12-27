@@ -5,6 +5,7 @@ import {
   WORLD_TRAITS,
   type WorldFacts,
 } from '../../../model/system/body';
+import type { LifeUnderIce } from '../../../generation/systems/types';
 import { testWorlds } from '../../../model/system/testSystem';
 import { formatPressure, formatTemperature } from '../format';
 import {
@@ -103,9 +104,14 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(worldLine(moon)).toBe('icy · airless · 102 K');
     expect(worldRows(moon)[6]).toEqual(['Life', 'None']);
     // An ocean under the ice: life there, none, or not known (S16b-67).
-    const life = (underIce: boolean | null) =>
+    const life = (underIce: LifeUnderIce | null) =>
       worldRows({ ...moon, ocean: 'under-ice' }, null, underIce)[6]![1];
-    expect([life(true), life(false), life(null)]).toEqual(['Under the ice', 'None', 'Unknown']);
+    expect([life('simple'), life('complex'), life('none'), life(null)]).toEqual([
+      'Under the ice',
+      'Complex, under the ice',
+      'None',
+      'Unknown',
+    ]);
     expect(worldLine(earth)).toBe(
       'continental · nitrogen and oxygen 1.01 bar · 288 K · oxygen-making life',
     );

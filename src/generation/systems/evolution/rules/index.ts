@@ -1,8 +1,8 @@
 /**
  * Stage 6's rules (S15-11 in planning/sprint-15.md), and `ruleText`, the log line of an event for
  * the developer view. One table per file, each with its odds and thresholds as named constants:
- * `impacts.ts` (S15-28), `tides.ts` (S16c-6), `interior.ts` (S15-25, S15-29), `life.ts` (S15-27), `water.ts`
- * (S15-26) and `ice.ts` (S15-31). The small bodies' one-shot pass (S15-30) is `../smallBodies.ts`.
+ * `impacts.ts` (S15-28), `tides.ts` (S16c-6), `interior.ts` (S15-25, S15-29), `water.ts`
+ * (S15-26) and `ice.ts` (S15-31). Life (S16c-34) isn't a table: `life.ts` reads the finished log. The small bodies' one-shot pass (S15-30) is `../smallBodies.ts`.
  */
 
 import type { Rule } from '../rule';
@@ -10,20 +10,19 @@ import { SMALL_BODY_TEXT } from '../smallBodies';
 import { ICE_RULES } from './ice';
 import { IMPACT_RULES } from './impacts';
 import { INTERIOR_RULES } from './interior';
-import { LIFE_RULES } from './life';
+import { LIFE_TEXT } from './life';
 import { TIDE_RULES } from './tides';
 import { WATER_RULES } from './water';
 
 /**
  * Every rule, in the order they are tried at each step: impacts first (they may melt a body), then
- * a resonant chain's break (S16c-6), the interior, life, the water (oxidised by the life just made), and last the ice the present
+ * a resonant chain's break (S16c-6), the interior, the water, and last the ice the present
  * day leaves (S15-31), which reads what the others did at the last step.
  */
 export const RULES: readonly Rule[] = [
   ...IMPACT_RULES,
   ...TIDE_RULES,
   ...INTERIOR_RULES,
-  ...LIFE_RULES,
   ...WATER_RULES,
   ...ICE_RULES,
 ];
@@ -97,6 +96,7 @@ export function ruleText(event: string): string {
     RULES.find((r) => r.id === event)?.log ??
     THRESHOLD_TEXT[event] ??
     EPISODE_TEXT[event] ??
+    LIFE_TEXT[event] ??
     LATE_TEXT[event] ??
     RING_TEXT[event] ??
     SMALL_BODY_TEXT[event] ??

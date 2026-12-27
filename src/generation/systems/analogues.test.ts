@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { RULES } from './evolution/rules';
+import { COMPLEX_LIFE_YEARS, OXYGEN_LIFE_YEARS } from './evolution/rules/life';
 import { FREE_E, IO_E, tidalHeatOf, type BodyStateValues } from './evolution/state';
 import { OCEAN_HEAT } from './evolution/processes';
 import { EARTH, evolveMade, MARS, MOON, rockyWater, SUN, type Made } from './evolution/testBodies';
@@ -139,6 +140,66 @@ describe("the analogues' branching events (sprint 16c's step 12)", () => {
       const of = shares(name, made, { layering: 'layered' });
       near(of('cryovolcanic'), on);
       expect(Math.abs(of('plumes') - on * PLUME_DUTY)).toBeLessThan(0.1);
+    }
+  });
+});
+
+describe("the analogues' life (S16c-34)", () => {
+  const lives = (name: string, made: Made, start: Partial<BodyStateValues> = {}) =>
+    Array.from({ length: RUNS }, (_, k) =>
+      evolveMade(made, { rules: RULES, seed: `analogue-${name}-${k}`, start }),
+    );
+  type Out = ReturnType<typeof lives>[number];
+  const dates = (runs: Out[], event: string) =>
+    runs.flatMap((r) => r.entries.find((e) => e.event === event)?.time ?? []).sort((p, q) => p - q);
+  const middle = (times: number[]) => times[times.length >> 1]! / GYR;
+
+  it('Earth: oxygen in every run whose seas last, complex life in each spared for long enough', () => {
+    const runs = lives('earth', EARTH);
+    const wet = runs.filter((r) => r.values.waterState === 'liquid' || r.values.snowballUntil > 0);
+    expect(wet.length / RUNS).toBeGreaterThan(0.8);
+    for (const r of wet) {
+      expect(r.events).toContain('oxygen-life');
+      // Two billion years between one extinction, or the first life, and the next always do.
+      const breaks = r.entries.filter((e) => e.event === 'simple-life' || e.event === 'life-reset');
+      const spared = breaks.some(
+        ({ time }, k) =>
+          (breaks[k + 1]?.time ?? SUN.age) - time > OXYGEN_LIFE_YEARS + COMPLEX_LIFE_YEARS,
+      );
+      expect(r.events.includes('complex-life')).toBe(spared);
+    }
+    // Snowballs, 1.65 a run, keep it from complex life in some: 137 of the 200 reach it (the plan
+    // asked for all).
+    expect(dates(runs, 'complex-life').length / RUNS).toBeGreaterThan(0.6);
+    // Billions of years after the Sun formed (the real ones: 0.8 to 1, about 2.2, and 3 to 4).
+    expect(middle(dates(runs, 'simple-life'))).toBeCloseTo(0.8, 0);
+    expect(Math.abs(middle(dates(runs, 'oxygen-life')) - 1.8)).toBeLessThan(0.3);
+    expect(Math.abs(middle(dates(runs, 'complex-life')) - 2.9)).toBeLessThan(0.4);
+    for (const r of wet) {
+      const world = presentDay(r.values, r.fixed, SUN.age);
+      if (r.values.life === 'oxygen-making' || r.values.life === 'complex') {
+        expect(world.atmosphere.oxygen).toBe(true);
+      }
+    }
+  });
+
+  it('Mars: life while its seas last, none since they froze; Venus: none', () => {
+    for (const r of lives('mars', MARS)) {
+      expect(r.values.life).toBe('none');
+      const ended = r.entries.find((e) => e.event === 'life-ended')!;
+      expect(ended.data).toEqual({ cause: 'froze' });
+      expect(ended.time).toBe(r.entries.find((e) => e.event === 'water-froze')!.time);
+    }
+    for (const r of lives('venus', VENUS)) expect(r.values.life).toBe('none');
+  });
+
+  it('Europa: under its ice, simple and then complex; Ganymede’s ocean doesn’t touch its rock', () => {
+    for (const r of lives('europa', EUROPA, { layering: 'layered' })) {
+      expect(r.values).toMatchObject({ life: 'none', lifeUnderIce: 'complex' });
+      expect(r.events).not.toContain('oxygen-life');
+    }
+    for (const r of lives('ganymede', GANYMEDE, { layering: 'layered' })) {
+      expect(r.values).toMatchObject({ subsurfaceOcean: true, lifeUnderIce: 'none' });
     }
   });
 });

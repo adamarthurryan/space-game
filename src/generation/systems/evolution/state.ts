@@ -12,6 +12,7 @@ import {
   MAJOR_MASS_THRESHOLD_KG,
   type AtmosphereGas,
   type BodyId,
+  type WorldFacts,
 } from '../../../model/system/body';
 import { drawConversion } from '../convert';
 import { isLockedMoon } from '../moons';
@@ -41,6 +42,7 @@ import type {
   GiantImpact,
   Impact,
   Ingredient,
+  LifeUnderIce,
   Melt,
   MoonOrigin,
   PlanetKind,
@@ -193,9 +195,16 @@ export interface BodyStateValues {
   /** K. */
   surfaceTemperature: number;
   runaway: boolean;
-  life: 'none' | 'simple' | 'oxygen-making';
-  lifeUnderIce: boolean;
+  /** Life (S16c-34), set by `lifeStory` once the body has been stepped: at the surface… */
+  life: WorldFacts['life'];
+  /** …and in the ocean under the ice. */
+  lifeUnderIce: LifeUnderIce;
+  /** Years after collapse: when life at the surface last died out. */
   lifeEnded?: number;
+  /** Extinctions that sent it back to simple life (S16c-30)… */
+  lifeResets: number;
+  /** …and when it last stopped making oxygen, which fades. */
+  oxygenLostAt?: number;
   /** Large impacts already applied (from `ws.impacts`). */
   impactsApplied: number;
   /** Water ice in polar craters, and under the soil: rolled at the present day (S15-31). */
@@ -690,7 +699,8 @@ export function startingValues(f: BodyFixed, star: StarFacts, spread = false): B
     surfaceTemperature: temperature,
     runaway: false,
     life: 'none',
-    lifeUnderIce: false,
+    lifeUnderIce: 'none',
+    lifeResets: 0,
     impactsApplied: 0,
     polarIce: false,
     groundIce: false,

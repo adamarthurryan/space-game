@@ -7,8 +7,8 @@
  *
  * Some hand-made bodies differ from sprint 15's, or from a plain starting state, so that stage 6
  * reaches the deposit rules' description of them (the plan: fix the body, not the rule):
- * - Earth counts only the runs whose life reached oxygen-making (the table's "a living world with
- *   oxygen"): life's even odds (since sprint 16's checkpoint) give that in about 1 run in 4.
+ * - Earth counts only the runs whose life came to make oxygen (the table's "a living world with
+ *   oxygen"): 86% of them, all whose seas came to stay (S16c-34).
  * - Mars holds about 50 m of water (`testBodies.ts`), so its ice doesn't cover its rock.
  * - Titan makes its own air from its ices (S16c-16), and its methane only while its present-day
  *   draw says it is resupplied (`METHANE_DUTY`).
@@ -40,6 +40,7 @@ import { smallBodyInput, steppedInput, placeDeposits } from './evolution/deposit
 import type { PastFacts } from './evolution/deposits/past';
 import { presentDay } from './evolution/presentDay';
 import { RULES } from './evolution/rules';
+import { makesOxygen } from './evolution/rules/life';
 import { brokenCoreMass, evolveSmallBody } from './evolution/smallBodies';
 import { tidalHeatOf, type BodyStateValues } from './evolution/state';
 import {
@@ -258,8 +259,8 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
     ]);
   });
 
-  it('Earth (runs with oxygen-making life): rich phosphate, sulfides, salts; sometimes rich uranium and rare earths', () => {
-    const runs = steppedRuns('earth', EARTH, { keep: (p) => p.life === 'oxygen-making' });
+  it('Earth (runs whose life made oxygen): rich phosphate, sulfides, salts; sometimes rich uranium and rare earths', () => {
+    const runs = steppedRuns('earth', EARTH, { keep: (p) => makesOxygen(p.life) });
     expectShares('earth', runs, [
       ['rich phosphate', has('phosphate', 'rich'), { min: 0.7 }],
       ['rich sulfides', has('sulfide-ore', 'rich'), { min: 0.7 }],
