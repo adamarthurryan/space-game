@@ -76,6 +76,10 @@ const VALUES: BodyStateValues = {
   groundIce: false,
   lost: {},
   renewedAt: 0,
+  craters: 0,
+  clearedAt: 0,
+  shownCraters: 0,
+  bareCraters: 0,
 };
 
 const WORLD: WorldFacts = {

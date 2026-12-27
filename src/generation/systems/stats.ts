@@ -12,10 +12,12 @@ import { runStages, summaryOf } from './generate';
 import { KG_PER_EARTH_MASS } from './physical';
 import { normaliseSeed, seedProblem } from './seed';
 import {
+  CRATERING_LEVELS,
   ONGOING_PROCESSES,
   SURFACE_TYPES,
   WORLD_TRAITS,
   type BeltKind,
+  type CrateringLevel,
   type Deposit,
   type DepositGrade,
   type OngoingProcess,
@@ -171,6 +173,15 @@ export interface SystemRow {
   traits: Partial<Record<WorldTrait, number>>;
   /** Planets and stepped moons with each process going on today (S16c-7); likewise. */
   ongoing: Partial<Record<OngoingProcess, number>>;
+  /** Planets and stepped moons by how cratered their surface is (S16c-37); likewise. */
+  cratering: Partial<Record<CrateringLevel, number>>;
+  /** Basins on them today, and how many of those lava flooded (S16c-38, S16c-39). */
+  basins: number;
+  floodedBasins: number;
+  /** Years after the collapse: the late spike (S16c-36), or null. */
+  spike: number | null;
+  /** Planets an embryo struck (S16c-38). */
+  giantImpacts: number;
   /** Planets and stepped moons by surface; the diagram's planets give the planets' share. */
   surfaces: Partial<Record<SurfaceType, number>>;
   /** What the browser's diagram draws (S14-35). */
@@ -271,6 +282,11 @@ function bodiesOf(
   | 'callistos'
   | 'traits'
   | 'ongoing'
+  | 'cratering'
+  | 'basins'
+  | 'floodedBasins'
+  | 'spike'
+  | 'giantImpacts'
   | 'surfaces'
 > {
   const moonWorlds = summary.moons.flatMap((m) => m.world ?? []);
@@ -284,6 +300,11 @@ function bodiesOf(
     callistos: moonWorlds.filter(isCallisto).length,
     traits: tally(worlds.flatMap((w) => w.traits)),
     ongoing: tally(worlds.flatMap((w) => w.ongoing)),
+    cratering: tally(worlds.flatMap((w) => w.cratering?.level ?? [])),
+    basins: worlds.reduce((n, w) => n + (w.cratering?.basins ?? 0), 0),
+    floodedBasins: worlds.reduce((n, w) => n + (w.cratering?.flooded ?? 0), 0),
+    spike: summary.bombardment.spike?.time ?? null,
+    giantImpacts: summary.giantImpacts.length,
     surfaces: tally(worlds.map((w) => w.surface)),
   };
 }
@@ -629,7 +650,7 @@ const RING_AND_BELT_DETAILS = {
 } as const satisfies Record<string, Detail>;
 
 const stepped = (r: SystemRow) => r.planets + r.steppedMoons;
-const sumOf = (rows: readonly SystemRow[], value: (r: SystemRow) => number) =>
+const sumOf = <T>(rows: readonly T[], value: (r: T) => number) =>
   rows.reduce((sum, r) => sum + value(r), 0);
 /** `count` per hundred of `of` over the rows, or null for none of `of`. */
 const perHundred = (
@@ -730,6 +751,42 @@ const BODY_DETAILS = {
       ],
     ]),
   ) as Record<`ongoing-${OngoingProcess}`, Detail>),
+  ...(Object.fromEntries(
+    CRATERING_LEVELS.map((level): [string, Detail] => [
+      `cratering-${level}`,
+      [
+        `${level} cratering`,
+        percent,
+        (rows) =>
+          shareOfCounts(
+            rows,
+            (r) => r.cratering[level] ?? 0,
+            (r) => sumOf(CRATERING_LEVELS, (l) => r.cratering[l] ?? 0),
+          ),
+      ],
+    ]),
+  ) as Record<`cratering-${CrateringLevel}`, Detail>),
+  floodedBasins: [
+    'basins flooded',
+    percent,
+    (rows) =>
+      shareOfCounts(
+        rows,
+        (r) => r.floodedBasins,
+        (r) => r.basins,
+      ),
+  ],
+  spikes: ['systems with a late spike', percent, (rows) => shareOf(rows, (r) => r.spike !== null)],
+  giantImpacts: [
+    'planets struck by an embryo',
+    percent,
+    (rows) =>
+      shareOfCounts(
+        rows,
+        (r) => r.giantImpacts,
+        (r) => r.planets,
+      ),
+  ],
 } as const satisfies Record<string, Detail>;
 
 /** `count` over `of`, summed over the rows, or null for none of `of`. */
@@ -1060,6 +1117,13 @@ const CSV_WORKED_OUT: Readonly<Record<string, (r: SystemRow) => Cell>> = {
   ...Object.fromEntries(
     ONGOING_PROCESSES.map((k) => [`ongoing-${k}`, (r: SystemRow) => r.ongoing[k] ?? 0]),
   ),
+  ...Object.fromEntries(
+    CRATERING_LEVELS.map((k) => [`cratering-${k}`, (r: SystemRow) => r.cratering[k] ?? 0]),
+  ),
+  basins: (r) => r.basins,
+  floodedBasins: (r) => r.floodedBasins,
+  spike: (r) => r.spike ?? '',
+  giantImpacts: (r) => r.giantImpacts,
 };
 
 function beltColumns(kind: BeltKind): Record<string, (r: SystemRow) => Cell> {

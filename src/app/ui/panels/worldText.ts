@@ -5,6 +5,8 @@
 
 import type { InteriorHeat } from '../../../generation/systems/types';
 import type {
+  Cratering,
+  CrateringLevel,
   AtmosphereGas,
   OngoingProcess,
   SurfaceType,
@@ -86,6 +88,7 @@ export const ONGOING_NAME: Readonly<Record<OngoingProcess, string>> = {
   'water-escaping': 'water escaping',
   'envelope-escaping': 'hydrogen escaping',
   'methane-outgassing': 'methane rising from below',
+  'heavy-bombardment': 'heavy bombardment',
   snowball: 'frozen over',
   overturn: 'surface overturning',
   'flood-basalt': 'flood lavas erupting',
@@ -232,6 +235,33 @@ export function surfaceAgeText(years: number): string {
   }
   return `about ${twoFigures(Math.max(years, BILLION) / BILLION)} billion years`;
 }
+
+/** How cratered a surface is, in a word or two (S16c-37). */
+export const CRATERING_NAME: Readonly<Record<CrateringLevel, string>> = {
+  light: 'lightly cratered',
+  moderate: 'moderately cratered',
+  heavy: 'heavily cratered',
+  saturated: 'saturated with craters',
+};
+
+/**
+ * A surface's craters (S16c-37 to S16c-39): "Saturated with craters; 48 basins, 9 flooded with lava,
+ * the largest 2500 km across", "Lightly cratered". Basins are craters of 300 km or more.
+ */
+export function crateringText({ level, basins, largestBasin, flooded }: Cratering): string {
+  const name = capitalised(CRATERING_NAME[level]);
+  if (basins === 0 || largestBasin === undefined) return name;
+  const size = `${twoFigures(largestBasin)} km across`;
+  if (basins === 1) {
+    return `${name}; one basin, ${size}${flooded > 0 ? ', flooded with lava' : ''}`;
+  }
+  const lava = flooded > 0 ? `, ${flooded === basins ? 'all' : flooded} flooded with lava` : '';
+  return `${name}; ${basins} basins${lava}, the largest ${size}`;
+}
+
+/** The inspector's Cratering row, in Physical: none for a body with no surface. */
+export const crateringRows = (w: WorldFacts | undefined): [string, string][] =>
+  w?.cratering ? [['Cratering', crateringText(w.cratering)]] : [];
 
 /** A comma list of names, capitalised: "Resonant chain, tidally heated". Empty for none. */
 function nameList<T extends string>(items: readonly T[], names: Readonly<Record<T, string>>) {
@@ -419,6 +449,7 @@ const ONGOING_WORDS: Readonly<Record<OngoingProcess, string>> = {
   'water-escaping': 'its water escaping',
   'envelope-escaping': 'its hydrogen escaping',
   'methane-outgassing': 'methane rising from below',
+  'heavy-bombardment': 'under heavy bombardment',
   snowball: 'frozen over',
   overturn: 'its surface overturning',
   'flood-basalt': 'flood lavas erupting',

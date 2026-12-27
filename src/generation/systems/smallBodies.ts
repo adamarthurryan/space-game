@@ -16,6 +16,7 @@
  * one stream, and each body's from its own. Distances are in AU from the star.
  */
 
+import { addEntries } from './history';
 import { chance, next, normal, range, type Rng } from '../../foundation/math/rng';
 import { AU_KM, DEG, G } from '../../foundation/math/units';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
@@ -478,7 +479,8 @@ export function addSmallBodies(ws: WorkingSystem, rng: Rng): WorkingSystem {
   }
   const cometReach = apoapsis(last) * COMET_APOAPSIS[1];
   if (counts.comet > 0 && cometReach > reach) truncated('comets', cometReach);
-  if (cut.length > 0) history[STAR_ID] = [...(history[STAR_ID] ?? []), ...cut];
+  // In time order with the star's others (S16c-36's late spike comes after).
+  if (cut.length > 0) addEntries(history, STAR_ID, cut);
   const belts: BeltFacts[] = [...ws.belts];
   if (innerZone) {
     belts.push({ group: 'inner-belt', inner: innerZone.inner, outer: innerZone.outer });

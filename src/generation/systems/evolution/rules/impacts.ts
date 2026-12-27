@@ -1,10 +1,10 @@
 /**
- * Stage 6's rule for large impacts (S15-28 in planning/sprint-15.md): stage 5's impacts
- * (`ws.impacts`, S14-8) applied at their dates, each logged with its crater's width for sprint 16's
+ * Stage 6's rule for large impacts (S15-28 in planning/sprint-15.md): each body's largest basins
+ * (`ws.impacts`, S16c-38) applied at their dates, each logged with its crater's width for sprint 16's
  * impact ores. Their effects follow from the crater and the body, so they draw nothing.
  */
 
-import { EARTH_RADIUS_KM } from '../../physical';
+import { clearedAtDate, impactHeat, MELT_ICE, MELT_ROCK } from '../craters';
 import { hasSurface, MOLTEN_SURFACE } from '../processes';
 import type { Rule } from '../rule';
 import type { BodyFixed, BodyStateValues } from '../state';
@@ -13,11 +13,6 @@ import type { BodyFixed, BodyStateValues } from '../state';
 export const HOT_WATER_CRATER_KM = 100;
 /** A crust: a solid surface cooler than this, K. */
 export const CRUST_TEMPERATURE = MOLTEN_SURFACE;
-/** A body under this radius (km)… */
-export const IMPACT_MELT_RADIUS_KM = 1000;
-/** …is melted through by a crater at least this share of its radius wide. */
-export const IMPACT_MELT_SHARE = 0.5;
-
 /** The impact due next, if its date has come by `time`. */
 const due = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number) => {
   const impact = f.impacts[s.impactsApplied];
@@ -38,13 +33,15 @@ export function startsHotWater(s: Readonly<BodyStateValues>, f: BodyFixed, crate
 }
 
 /**
- * Whether an impact of this crater melts the body through (S15-28): a small body, a large crater.
- * An icy one only melts partly (its ice). Either way its surface is renewed (S16c-18).
+ * Whether an impact of this crater melts the body through (S15-28): it brings the heat to melt all of
+ * its rock (`MELT_ROCK`), or an icy one's ice (`MELT_ICE`), which leaves its rock solid. A
+ * crater stage 5 makes (`MAX_CRATER_RADII`) hardly ever does: Vesta's Rheasilvia, nearly twice its
+ * radius wide, brought a hundredth of it, and Iapetus's and Tethys's
+ * basins of 0.8 radii left old ice round them. (Until sprint 16c's step 11 any crater half as wide as
+ * the radius of a body under 1 000 km did, which most small moons now have.)
  */
-export function meltsThrough(f: BodyFixed, craterKm: number): boolean {
-  const radiusKm = f.radius * EARTH_RADIUS_KM;
-  return radiusKm < IMPACT_MELT_RADIUS_KM && craterKm >= IMPACT_MELT_SHARE * radiusKm;
-}
+export const meltsThrough = (f: BodyFixed, craterKm: number, starMass: number): boolean =>
+  impactHeat(f, craterKm, starMass) >= (f.icy ? MELT_ICE : MELT_ROCK);
 
 export const IMPACT_RULES: readonly Rule[] = [
   {
@@ -60,11 +57,11 @@ export const IMPACT_RULES: readonly Rule[] = [
       const { craterKm } = f.impacts[s.impactsApplied]!;
       return startsHotWater(start, f, craterKm) ? { craterKm, hotWater: 1 } : { craterKm };
     },
-    effect: (s, f) => {
+    effect: (s, f, c) => {
       const impact = f.impacts[s.impactsApplied]!;
       // An icy body's ice melts and its rock sinks, but its rock doesn't melt (as in `meltOf`).
       const melt = f.icy ? 'partial' : 'full';
-      const through = meltsThrough(f, impact.craterKm);
+      const through = meltsThrough(f, impact.craterKm, c.star.mass);
       const melted = s.melt !== melt && s.melt !== 'full' && through;
       // Melting it through renews its surface (S16c-18), unless something renewed it since.
       const renewed = through && impact.time > s.renewedAt;
@@ -72,6 +69,7 @@ export const IMPACT_RULES: readonly Rule[] = [
         impactsApplied: s.impactsApplied + 1,
         ...(melted ? { melt, meltTime: impact.time } : {}),
         ...(renewed ? { renewedAt: impact.time } : {}),
+        ...(through ? clearedAtDate(s, f, impact.time, c.time) : {}),
       };
     },
     log: 'A large impact left a crater',

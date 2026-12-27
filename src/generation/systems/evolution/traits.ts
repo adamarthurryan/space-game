@@ -31,7 +31,8 @@ import {
 } from '../../../model/system/body';
 import type { Rng } from '../../../foundation/math/rng';
 import type { WorkingSystem } from '../types';
-import { HAZE_METHANE } from './processes';
+import { isHeavilyBombarded } from './craters';
+import { HAZE_METHANE, hasSurface } from './processes';
 import { methaneToday, ownVapour, THICK_AIR } from './ices';
 import { presentDay } from './presentDay';
 import {
@@ -216,14 +217,19 @@ function goingSoon(before: number, now: number, dt: number): boolean {
  *   fate (`ownVapour`), falling;
  * - `water-escaping`: water as vapour or seas, falling (steam escaping, an ocean boiling away);
  * - `envelope-escaping`: a hydrogen envelope, falling.
- * And each of `DUTY_CYCLES` that is on.
+ * `heavy-bombardment` (S16c-40) while the rain where the body is at `age`, the star's, is over
+ * `HEAVY_NOW` times the Moon's today (`isHeavilyBombarded`). And each of `DUTY_CYCLES` that is on.
  */
 export function ongoingOf(
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
   last: LastStep | undefined,
+  age?: number,
 ): OngoingProcess[] {
   const has = new Set<OngoingProcess>();
+  if (age !== undefined && hasSurface(s, f) && isHeavilyBombarded(f, age)) {
+    has.add('heavy-bombardment');
+  }
   if (last) {
     const { values: b, dt } = last;
     const { ices } = startOf(f).ingredients;
@@ -252,7 +258,11 @@ export function withStory(
   last?: LastStep,
   around: Surroundings = {},
 ): WorldFacts {
-  return { ...world, traits: traitsOf(s, f, world, age, around), ongoing: ongoingOf(s, f, last) };
+  return {
+    ...world,
+    traits: traitsOf(s, f, world, age, around),
+    ongoing: ongoingOf(s, f, last, age),
+  };
 }
 
 /**

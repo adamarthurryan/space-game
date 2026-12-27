@@ -30,7 +30,9 @@ import {
   GM_EARTH,
   radiusOf,
 } from '../physical';
+import { hitSpeed } from '../impactRate';
 import { SUN_XUV_FLUX, xuvDose } from './star';
+import { bombardment } from './craters';
 import {
   holdsSteam,
   iceLoss,
@@ -924,28 +926,15 @@ export function shorelineRatio(f: BodyFixed, fluence: number): number {
  */
 export const IMPACT_SHORELINE = 5.5;
 /**
- * Impactors meet a planet at this share of its orbital speed round the star (S16c-16): ecliptic
- * comets' encounter speeds, about 5 km/s at Jupiter and 3 at Saturn (Zahnle, Schenk, Levison and
- * Dones 2003, "Cratering rates in the outer Solar System", Icarus 163, 263).
- */
-export const ENCOUNTER_SHARE = 0.4;
-/** Earth's orbital speed, km/s: a planet's round a star of mass M at a AU is this times √(M/a). */
-const EARTH_ORBIT_SPEED = 29.78;
-
-/**
- * The typical speed of impacts on a moon, km/s (S16c-16; Zahnle et al. 2003): an impactor meets
- * the planet at its encounter speed v∞, falls to the moon's orbit (gaining 2 v_orb²) and meets the
- * moon moving at v_orb in any direction (one v_orb² more on average), then falls onto the moon:
- * v² = v∞² + 3 v_orb² + v_esc². It gives about 20 km/s for Ganymede, 15 for Callisto, 10.5 for Titan.
- * Undefined for a planet.
+ * The typical speed of impacts on a moon, km/s (S16c-16; `hitSpeed`): about 20 km/s for Ganymede, 15
+ * for Callisto, 10.5 for Titan. Undefined for a planet.
  */
 export function impactSpeed(
   f: Pick<BodyFixed, 'orbitSpeed' | 'a' | 'escapeSpeed'>,
   starMass: number,
 ): number | undefined {
   if (f.orbitSpeed === undefined || !(f.a > 0)) return undefined;
-  const encounter = ENCOUNTER_SHARE * EARTH_ORBIT_SPEED * Math.sqrt(starMass / f.a);
-  return Math.sqrt(encounter ** 2 + 3 * f.orbitSpeed ** 2 + f.escapeSpeed ** 2);
+  return hitSpeed({ a: f.a, orbitSpeed: f.orbitSpeed, escapeSpeed: f.escapeSpeed }, starMass);
 }
 
 /**
@@ -1118,12 +1107,22 @@ export const WEATHERING_AIR = 0.1;
  * flexed by tides of at least `OCEAN_HEAT` (`flexedShell`), as Enceladus's south is (tides ≈ 0.025).
  * And an ocean world whatever its air (S16c-47): its surface is its sea.
  */
-export function renewedNow(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
-  if (!hasSurface(s, f)) return false;
+export const renewedNow = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean =>
+  hasSurface(s, f) && (surfaceVolcanic(s, f) || wholeRenewal(s, f, time));
+
+/**
+ * Whether what renews the surface (`renewedNow`) does so everywhere at once and leaves no crater
+ * (S16c-37): all of it but the lava of a rocky body with one plate, which covers it bit by bit
+ * (`LAVA_COVER` in `craters.ts`). An icy body's ice flows long before its rock is hot enough for
+ * volcanoes. Where tides alone keep the volcanoes going the heat comes out as lava, everywhere: Io's
+ * covers it with about 1 cm a year, and not one crater is known there (Johnson et al. 1979, Nature 280,
+ * 746).
+ */
+export function wholeRenewal(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
   return (
     s.surfaceTemperature >= MOLTEN_SURFACE ||
-    surfaceVolcanic(s, f) ||
     s.tectonics === 'plate' ||
+    (surfaceVolcanic(s, f) && tidalHeatAt(f, time) >= VOLCANIC_HEAT) ||
     (f.icy && s.heat >= ICE_RENEW_HEAT) ||
     (f.icy && s.subsurfaceOcean && tidalHeatAt(f, time) >= OCEAN_HEAT) ||
     (s.waterState === 'liquid' &&
@@ -1133,7 +1132,7 @@ export function renewedNow(s: Readonly<BodyStateValues>, f: BodyFixed, time: num
 }
 
 /** When, between `from` and `to`, `heatAt` (which only falls) passes under `level`. */
-function heatFallsUnder(
+export function heatFallsUnder(
   heatAt: (time: number) => number,
   level: number,
   from: number,
@@ -1154,7 +1153,8 @@ function heatFallsUnder(
  * (`renewedNow`), silently, so it drifts into the present day. A renewal by heat that ended inside
  * the step, the ice's (`ICE_RENEW_HEAT`) or the volcanoes' (`VOLCANIC_HEAT`), is dated where the heat
  * passed under its level (S16c-2): the last steps are a fifth of the age long, too coarse for
- * `OLD_ICE_AGE`. Run last, on the step's final state.
+ * `OLD_ICE_AGE`. Run on the step's final state, before only `bombardment` (`craters.ts`), which
+ * reads the date.
  */
 export const resurfacing: Process = (s, f, c) => {
   if (renewedNow(s, f, c.time)) {
@@ -1195,6 +1195,7 @@ export const PROCESSES: readonly Process[] = [
   iceLoss,
   airCover,
   resurfacing,
+  bombardment,
 ];
 
 /** Those that do anything to a giant: the rest leave it alone. */

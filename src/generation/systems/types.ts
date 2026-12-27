@@ -356,6 +356,10 @@ export interface SystemSummary {
   kozai?: BodyId;
   /** Each giant's resonant chain of moons, inside out (S16c-6 in planning/sprint-16c.md). */
   chains: { planetId: BodyId; moonIds: BodyId[] }[];
+  /** How hard the system was bombarded, and its late spike (S16c-36). */
+  bombardment: SystemRate;
+  /** Embryos' blows to planets that are still there (S16c-38), by planet outward. */
+  giantImpacts: (GiantImpact & { id: BodyId })[];
   /** Every dated episode of stage 6, oldest first (S16c-23): empty until sprint 16c's part 2. */
   episodes: EpisodeFacts[];
 }
@@ -462,7 +466,51 @@ export interface SwallowedBody {
   time: number;
 }
 
-/** A large impact on a planet or moon (S14-8). */
+/**
+ * How hard a system is bombarded (S16c-36), each relative to the Solar System's: what building the
+ * planets left over, and today's asteroids and comets.
+ */
+export interface SystemRate {
+  leftovers: number;
+  asteroids: number;
+  comets: number;
+  /**
+   * The late spike, in a system with a giant: when the giants' orbits went unstable (years after the
+   * collapse) and what it brings the Moon's place, craters ≥ 1 km per km².
+   */
+  spike?: { time: number; craters: number };
+}
+
+/**
+ * How fast craters fall on one body (S16c-36, `impactRate.ts`): craters ≥ 1 km per km² from the early
+ * rain in all, a year from the steady one, and from the spike in all, each times the body's `scale`
+ * (its pull on impactors and the size of the craters they leave).
+ */
+export interface BodyRate {
+  scale: number;
+  early: number;
+  steady: number;
+  spike?: { time: number; craters: number };
+}
+
+/** One body's bombardment (S16c-38), stage 5's; its dated basins are in `WorkingSystem.impacts`. */
+export interface Bombarded {
+  rate: BodyRate;
+  /** Years after the collapse: when its crust could first keep a crater. */
+  from: number;
+  /** Basins (≥ 300 km) from then to the star's age. */
+  basins: number;
+}
+
+/** An embryo's blow to a planet (S16c-38), for its moon (S16c-44) and what it leaves (S16c-29). */
+export interface GiantImpact {
+  /** Years after the collapse. */
+  time: number;
+  /** The impactor's mass, as a share of the planet's. */
+  share: number;
+}
+
+/** A dated basin on a planet or moon (S16c-38). */
 export interface Impact {
   /** Years after the cloud's collapse. */
   time: number;
@@ -483,8 +531,14 @@ export interface WorkingSystem {
   moons: WorkingMoon[];
   belts: BeltFacts[];
   smallBodies: WorkingSmallBody[];
-  /** Large impacts by body, oldest first; a body without any has no entry (S14-8). For sprint 15. */
+  /** The system's impact rate (S16c-36), from stage 5. */
+  impactRate?: SystemRate;
+  /** Each solid planet's and large moon's bombardment (S16c-38); empty before stage 5. */
+  bombarded: Record<BodyId, Bombarded>;
+  /** Each body's largest basins, oldest first; a body without any has no entry (S16c-38). */
   impacts: Record<BodyId, Impact[]>;
+  /** Embryos' blows by planet, at most one each (S16c-38). */
+  giantImpacts: Record<BodyId, GiantImpact>;
   /** Removed bodies are kept here with their history. */
   removed: WorkingBody[];
   migration: MigrationKind;

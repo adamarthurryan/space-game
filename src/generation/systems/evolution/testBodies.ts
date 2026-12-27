@@ -6,7 +6,7 @@
 import { createRng } from '../../../foundation/math/rng';
 import { SOLAR_ELEMENTS } from '../cloud';
 import { iceMix } from './deposits/chemistry';
-import type { DiskFacts, Impact, StarFacts } from '../types';
+import type { Bombarded, DiskFacts, Impact, StarFacts } from '../types';
 import { evolveBody, stepContexts } from './evolve';
 import type { Process } from './processes';
 import type { Rule } from './rule';
@@ -50,6 +50,8 @@ export interface Made {
   /** A moon in a resonant chain (S16c-6), as `BodyFixed.chain`. */
   chain?: BodyFixed['chain'];
   impacts?: Impact[];
+  /** Its bombardment (S16c-36): none by default, so no craters. */
+  bombarded?: Bombarded;
   /** Years after collapse (5 Myr by default). */
   formedTime?: number;
   /** AU from the star where it formed (`a` by default): a captured moon's differs. */
@@ -75,6 +77,7 @@ export function fixedOf({
   tidalHeat = 0,
   chain,
   impacts = [],
+  bombarded,
   formedTime = 5e6,
   formedAt = a,
   e = 0,
@@ -109,6 +112,7 @@ export function fixedOf({
     tilt: 0,
     locked: false,
     impacts,
+    ...(bombarded ? { bombarded } : {}),
     earlyHeat: 1,
     ...(iceMix ? { iceMix } : {}),
     ...(orbitSpeed !== undefined ? { orbitSpeed } : {}),

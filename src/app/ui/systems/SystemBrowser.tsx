@@ -5,7 +5,12 @@ import {
   type RawMaterialId,
 } from '../../../foundation/content/materials';
 import { MAX_RANGE_COUNT, seedRangeProblem } from '../../../generation/systems/stats';
-import { WORLD_TRAITS, type WorldTrait } from '../../../model/system/body';
+import {
+  CRATERING_LEVELS,
+  WORLD_TRAITS,
+  type CrateringLevel,
+  type WorldTrait,
+} from '../../../model/system/body';
 import {
   filtering,
   MIGRATIONS,
@@ -18,7 +23,7 @@ import {
 import { randomSeed } from '../menu/saveText';
 import { showStarsText } from '../panels/starText';
 import { MATERIAL_SHORT } from '../panels/depositText';
-import { TRAIT_NAME } from '../panels/worldText';
+import { CRATERING_NAME, TRAIT_NAME } from '../panels/worldText';
 import styles from './SystemBrowser.module.css';
 import { SystemDetail } from './SystemDetail';
 import { DiagramLegend } from './SystemDiagram';
@@ -193,7 +198,7 @@ const CHECKS = [
   [
     'ongoing',
     'Something going on now',
-    'A planet or large moon losing its ice, water or hydrogen, or with methane rising, today',
+    'A planet or large moon losing its ice, water or hydrogen, with methane rising, or under heavy bombardment, today',
   ],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string, string?])[];
 
@@ -259,6 +264,36 @@ function TraitPicker({
         {WORLD_TRAITS.map((t) => (
           <option key={t} value={t}>
             {TRAIT_NAME[t]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** S16c-37: how cratered some planet or large moon must be, or any. */
+function CrateringPicker({
+  value,
+  onChange,
+}: {
+  value: CrateringLevel | null;
+  onChange: (level: CrateringLevel | null) => void;
+}) {
+  return (
+    <label title="Only systems with a planet or large moon this cratered">
+      Has a surface
+      <select
+        className={styles['picker']}
+        aria-label="Has a surface"
+        value={value ?? ''}
+        onChange={(e) =>
+          onChange(e.target.value === '' ? null : (e.target.value as CrateringLevel))
+        }
+      >
+        <option value="">any</option>
+        {CRATERING_LEVELS.map((l) => (
+          <option key={l} value={l}>
+            {CRATERING_NAME[l]}
           </option>
         ))}
       </select>
@@ -371,6 +406,7 @@ function Filters({ shown, all }: { shown: number; all: number }) {
         onChange={(lacks) => setFilters({ lacks })}
       />
       <TraitPicker value={f.hasTrait} onChange={(hasTrait) => setFilters({ hasTrait })} />
+      <CrateringPicker value={f.cratering} onChange={(cratering) => setFilters({ cratering })} />
       {filtering(f) && (
         <button type="button" className={styles['reset']} onClick={resetFilters}>
           Reset

@@ -119,6 +119,7 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
     surfaceAge: 3.5e9,
     traits: ['dead-field'],
     ongoing: ['water-escaping'],
+    cratering: { level: 'heavy', density: 0.05, basins: 21, largestBasin: 2300, flooded: 3 },
   };
   // Deposits (S16-9), as a generated body has.
   getBody(w.system, 'mars').deposits = [
@@ -148,6 +149,25 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
     volcanic: false,
     life: 'none',
     surfaceAge: 0,
+    traits: [],
+    ongoing: [],
+  };
+  // A surface with craters but no basins (S16c-37), so without `largestBasin`.
+  getBody(w.system, 'venus').world = {
+    surface: 'volcanic',
+    temperature: 737,
+    atmosphere: {
+      pressure: 92,
+      main: 'carbon-dioxide',
+      gases: { 'carbon-dioxide': 89, nitrogen: 3 },
+      oxygen: false,
+    },
+    ice: { polar: false, subsurface: false, global: false },
+    ocean: 'none',
+    volcanic: true,
+    life: 'none',
+    surfaceAge: 0,
+    cratering: { level: 'light', density: 7e-6, basins: 0, flooded: 0 },
     traits: [],
     ongoing: [],
   };

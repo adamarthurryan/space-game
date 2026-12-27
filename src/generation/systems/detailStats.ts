@@ -11,10 +11,12 @@ import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materia
 import type { RawMaterialId } from '../../foundation/content/materials';
 import {
   ATMOSPHERE_GASES,
+  CRATERING_LEVELS,
   ONGOING_PROCESSES,
   SURFACE_TYPES,
   WORLD_TRAITS,
   type AtmosphereGas,
+  type Cratering,
   type Deposit,
   type OngoingProcess,
   type SurfaceType,
@@ -55,6 +57,8 @@ export interface WorldRecord {
   mainGas: AtmosphereGas;
   ocean: WorldFacts['ocean'];
   volcanic: boolean;
+  /** Its craters today (S16c-37); absent without a surface. */
+  cratering?: Cratering;
 }
 
 export interface PlanetRecord extends WorldRecord {
@@ -111,6 +115,7 @@ export const worldRecordOf = (w: WorldFacts): WorldRecord => ({
   mainGas: w.atmosphere.main,
   ocean: w.ocean,
   volcanic: w.volcanic,
+  ...(w.cratering ? { cratering: w.cratering } : {}),
 });
 
 const GRADE_RANK: Record<MaterialGrade, number> = { none: 0, bulk: 1, lean: 2, rich: 3 };
@@ -239,6 +244,8 @@ export interface DetailStatistics {
   planetMoons: ShareTable;
   moonsPerPlanet: QuintileTable;
   moonShares: ShareTable;
+  /** Of the generator's bodies only. */
+  basins: QuintileTable;
   planetProfiles: Profile[];
   moonProfiles: Profile[];
 }
@@ -282,7 +289,8 @@ export function profilesOf(worlds: readonly WorldRecord[]): Profile[] {
     .sort((p, q) => q.count - p.count || (p.key < q.key ? -1 : p.key > q.key ? 1 : 0));
 }
 
-type Test<T> = readonly [label: string, test: (x: T) => boolean];
+/** A row's test, and which of the items it is about, all of them by default. */
+type Test<T> = readonly [label: string, test: (x: T) => boolean, about?: (x: T) => boolean];
 
 function shareTable<T>(
   title: string,
@@ -295,14 +303,20 @@ function shareTable<T>(
     title,
     columns: groups.map(([label]) => label),
     counts: members.map((m) => m.length),
-    rows: rows.map(([label, test]) => ({
+    rows: rows.map(([label, test, about]) => ({
       label,
-      shares: members.map((m) => (m.length === 0 ? null : m.filter(test).length / m.length)),
+      shares: members.map((all) => {
+        const m = about ? all.filter(about) : all;
+        return m.length === 0 ? null : m.filter(test).length / m.length;
+      }),
     })),
   };
 }
 
-/** The rows every world table has: surfaces, traits, processes, air, main gas, ocean, volcanic. */
+const cratered = (w: WorldRecord) => w.cratering !== undefined;
+const ICY_SURFACES: ReadonlySet<SurfaceType> = new Set(['icy', 'cratered-ice']);
+
+/** The rows every world table has: surfaces, traits, processes, air, main gas, ocean, volcanic, craters. */
 function worldRows(): Test<WorldRecord>[] {
   const gases = ATMOSPHERE_GASES.filter((g) => g !== 'none');
   return [
@@ -316,6 +330,14 @@ function worldRows(): Test<WorldRecord>[] {
     ]),
     ...OCEANS.map((o): Test<WorldRecord> => [`ocean ${o}`, (w) => w.ocean === o]),
     ['volcanic', (w) => w.volcanic],
+    // Of those whose craters are known: the hand-classified Solar System's aren't given.
+    ...CRATERING_LEVELS.map((l): Test<WorldRecord> => [
+      `cratering ${l}`,
+      (w) => w.cratering?.level === l,
+      cratered,
+    ]),
+    ['any basin', (w) => (w.cratering?.basins ?? 0) > 0, cratered],
+    ['a flooded basin', (w) => (w.cratering?.flooded ?? 0) > 0, cratered],
   ];
 }
 
@@ -460,10 +482,33 @@ export function detailStatistics(systems: readonly SystemRecord[]): DetailStatis
     worldRows(),
   );
 
+  const rocky = (w: WorldRecord) => !ICY_SURFACES.has(w.surface);
+  const solidWorlds: [string, readonly WorldRecord[]][] = [
+    ['rocky planets', planets.filter((p) => p.cratering && rocky(p))],
+    ['icy planets', planets.filter((p) => p.cratering && !rocky(p))],
+    ['rocky moons', moons.filter((m) => m.cratering && rocky(m))],
+    ['icy moons', moons.filter((m) => m.cratering && !rocky(m))],
+  ];
+  const basins: QuintileTable = {
+    title: 'Basins (300 km or more) on a surface today',
+    rows: solidWorlds.flatMap(([label, group]) => {
+      const marked = group.filter((w) => w.cratering!.basins > 0);
+      return [
+        { label, n: group.length, q: quintilesOf(group.map((w) => w.cratering!.basins)) },
+        {
+          label: '  largest, km',
+          n: marked.length,
+          q: quintilesOf(marked.map((w) => w.cratering!.largestBasin!)),
+        },
+      ];
+    }),
+  };
+
   return {
     systems: systems.length,
     planets: planets.length,
     moons: moons.length,
+    basins,
     smallMoons: sum(systems.map((s) => s.smallMoons)),
     perSystem: { title: 'Per system', rows: perSystemRows },
     materials,
@@ -596,6 +641,8 @@ export function detailText(gen: DetailStatistics, sol: DetailStatistics): string
     ...quintileTableText(gen.moonsPerPlanet, sol.moonsPerPlanet),
     '',
     ...shareTableText(gen.moonShares, sol.moonShares, false),
+    '',
+    ...quintileTableText(gen.basins, undefined),
     '',
     ...profilesText(
       'Planet profiles (with a surface)',

@@ -213,11 +213,11 @@ describe('surface age (S16c-18)', () => {
   it('an impact that melts the body through renews it at its date', () => {
     const rule = IMPACT_RULES[0]!;
     const impacts = [
-      { time: 2e9, craterKm: 1000 },
+      { time: 2e9, craterKm: 2500 },
       { time: 3e9, craterKm: 10 },
     ];
-    // Under `IMPACT_MELT_RADIUS_KM` (637 km).
-    const fixed = fixedOf({ ...ICY, radius: 0.1, impacts });
+    // Four radii wide, on a moon deep in its giant's pull: more than stage 5 makes.
+    const fixed = fixedOf({ ...ICY, radius: 0.1, orbitSpeed: 25, impacts });
     const s = frozen(fixed, 0);
     expect(rule.effect(s, fixed, last, createRng('x'))).toMatchObject({ renewedAt: 2e9 });
     // A small crater renews nothing; nor does one older than the last renewal.

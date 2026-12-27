@@ -210,6 +210,29 @@ describe('historyText (S15-37)', () => {
     );
   });
 
+  it('tells of the bombardment: the spike, a crust that keeps craters, giant impacts (S16c-40)', () => {
+    const names = (id: string) => ({ 'gen-p2': 'Tavira II', 'gen-p2-m1': 'Tavira IIa' })[id];
+    const line = (event: string, data: Record<string, number | string>) => {
+      const entry: HistoryEntry = { stage: 'bombardment', time: 4e8, event, data };
+      expect(changesText(entry), event).toBe('');
+      return entryLine(entry, names);
+    };
+    expect(line('instability', { basins: 12.3 })).toBe(
+      "The giants' orbits went unstable and sent in a late rain of comets, enough for 12 basins on a Moon like Earth's",
+    );
+    expect(line('instability', { basins: 0.2 })).toMatch(/, too few to notice$/);
+    expect(line('basins-kept', { basins: 48 })).toBe(
+      'Its crust could hold craters from here on: 48 basins of 300 km or more formed since',
+    );
+    expect(line('giant-impact', { share: 0.112 })).toBe('A body with 11% of its mass struck it');
+    expect(line('giant-impact', { share: 0.112, moon: 'gen-p2-m1' })).toBe(
+      'A body with 11% of its mass struck it and threw off Tavira IIa',
+    );
+    expect(line('giant-impact', { planet: 'gen-p2', a: 0.001, mass: 0.01 })).toBe(
+      'A giant impact threw it off Tavira II',
+    );
+  });
+
   it('tells a torn moon’s rings from debris (S16b-21)', () => {
     const formed = (origin: string): HistoryEntry => ({
       stage: 'evolution',

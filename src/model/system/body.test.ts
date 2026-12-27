@@ -250,6 +250,21 @@ function busyWorld(): WorldFacts {
   };
 }
 
+const CRATERS = {
+  level: 'heavy',
+  density: 0.05,
+  basins: 3,
+  largestBasin: 900,
+  flooded: 1,
+} as const;
+const GASEOUS_CRATERED: WorldFacts = {
+  ...earthlikeWorld(),
+  surface: 'gaseous',
+  atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
+  ocean: 'none',
+  cratering: CRATERS,
+};
+
 /** Terra with `change` made to its world. */
 function terraWorld(change: Partial<WorldFacts>): BodyInput[] {
   return withChanges((l) => (input(l, 'terra').world = { ...earthlikeWorld(), ...change }));
@@ -399,6 +414,31 @@ describe('validation', () => {
       'a repeated trait or process',
       () => terraWorld({ traits: ['hazy', 'hazy'], ongoing: ['snowball', 'snowball'] }),
       /terra: repeated trait hazy[\s\S]*terra: repeated process snowball/,
+    ],
+    [
+      'an unknown cratering level, or a density that is not one (S16c-37)',
+      () => terraWorld({ cratering: { ...CRATERS, level: 'pitted' as 'light', density: -1 } }),
+      /terra: unknown cratering pitted[\s\S]*terra: crater density must be ≥ 0 and finite, got -1/,
+    ],
+    [
+      'basins that are not whole, or more of them flooded than there are',
+      () => terraWorld({ cratering: { ...CRATERS, basins: 1.5, flooded: 3 } }),
+      /terra: basins must be a whole number ≥ 0, got 1.5[\s\S]*terra: flooded basins must be/,
+    ],
+    [
+      'basins without a largest, or a largest without basins',
+      () => terraWorld({ cratering: { level: 'heavy', density: 0.05, basins: 3, flooded: 0 } }),
+      /terra: 3 basins but the largest is undefined km/,
+    ],
+    [
+      'a largest basin without basins',
+      () => terraWorld({ cratering: { ...CRATERS, basins: 0, flooded: 0 } }),
+      /terra: 0 basins but the largest is 900 km/,
+    ],
+    [
+      'craters on a gas giant',
+      () => withChanges((l) => (input(l, 'jove').world = GASEOUS_CRATERED)),
+      /jove: has craters but no surface/,
     ],
     [
       'traits out of their list order',

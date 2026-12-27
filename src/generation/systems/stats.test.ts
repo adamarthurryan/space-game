@@ -155,6 +155,8 @@ const summary: SystemSummary = {
   },
   migration: 'grand-tack',
   migrationGiant: 'gen-p3',
+  bombardment: { leftovers: 1, asteroids: 0, comets: 1, spike: { time: 4e8, craters: 0.3 } },
+  giantImpacts: [{ id: 'gen-p2', time: 6e7, share: 0.1 }],
   counts: {
     planets: 5,
     gasGiants: 1,
@@ -198,7 +200,19 @@ const summary: SystemSummary = {
   ],
   moons: [
     // An Io (volcanic), a Europa (an ocean under the ice, tidally heated) and a Callisto.
-    moon(1, 'gen-p2', 'impact', { world: world({ ...seas, volcanic: true }) }),
+    moon(1, 'gen-p2', 'impact', {
+      world: world({
+        ...seas,
+        volcanic: true,
+        cratering: {
+          level: 'saturated',
+          density: 0.15,
+          basins: 8,
+          largestBasin: 900,
+          flooded: 2,
+        },
+      }),
+    }),
     moon(1, 'gen-p3', 'disk', { world: world({ ...seas, surface: 'ocean' }) }),
     moon(2, 'gen-p3', 'disk', {
       world: world({ surface: 'icy', ocean: 'under-ice', traits: ['resonant', 'tidally-heated'] }),
@@ -369,6 +383,11 @@ describe('rowOf (S14-39)', () => {
       ios: 1,
       callistos: 1,
       traits: { resonant: 2, 'tidally-heated': 1, unlayered: 1, hazy: 1 },
+      cratering: { saturated: 1 },
+      basins: 8,
+      floodedBasins: 2,
+      spike: 4e8,
+      giantImpacts: 1,
       ongoing: { 'methane-outgassing': 1 },
       surfaces: {
         desert: 1,
@@ -654,6 +673,11 @@ describe('statistics over rows', () => {
       'trait-resonant': 10,
       'trait-dead-field': 0,
       'ongoing-methane-outgassing': 5,
+      'cratering-saturated': 1,
+      'cratering-light': 0,
+      floodedBasins: 0.25,
+      spikes: 1,
+      giantImpacts: 0.2,
     });
     const lines = reportText(s).split('\n');
     const words = (start: string) => lines.find((l) => l.startsWith(start))?.split(/\s{2,}/);
@@ -783,8 +807,10 @@ describe('statistics over rows', () => {
         'trait-stripped-mantle,trait-two-faced,trait-knocked-over,trait-chaotic-tilt,' +
         'trait-snowball-past,trait-overturned,trait-magnetic-field,trait-dead-field,' +
         'trait-life-reset,ongoing-ice-vaporising,ongoing-water-escaping,' +
-        'ongoing-envelope-escaping,ongoing-methane-outgassing,ongoing-snowball,ongoing-overturn,' +
-        'ongoing-flood-basalt,ongoing-oxygen-fading,' +
+        'ongoing-envelope-escaping,ongoing-methane-outgassing,ongoing-heavy-bombardment,' +
+        'ongoing-snowball,ongoing-overturn,ongoing-flood-basalt,ongoing-oxygen-fading,' +
+        'cratering-light,cratering-moderate,cratering-heavy,cratering-saturated,' +
+        'basins,floodedBasins,spike,giantImpacts,' +
         'water-ice,carbon-dioxide,methane,ammonia,nitrogen,carbonaceous-rock,silicate-rock,' +
         'iron-nickel,light-metal-ore,sulfide-ore,rare-earth-ore,uranium-ore,platinum-ore,' +
         'phosphate,salts',
@@ -794,7 +820,7 @@ describe('statistics over rows', () => {
         '2,1,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
         '0,0,0,2,1,1,2,2,1,1,' +
         '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,' +
-        '0,0,0,1,0,0,0,0,' +
+        '0,0,0,1,0,0,0,0,0,0,0,0,1,8,2,400000000,1,' +
         'bulk,none,none,lean,none,none,bulk,rich,none,rich,none,none,lean,rich,bulk',
     );
     expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,0,0,0,2,.*,bulk$/);

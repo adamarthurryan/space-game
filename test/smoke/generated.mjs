@@ -42,8 +42,8 @@ const RINGED_SEED = '46';
 const CHAIN_SEED = 'seed-89';
 /** Kiliakas: gen-p9-m4 is old, dark, cratered ice, never separated. */
 const OLD_ICE_SEED = 'seed-1';
-/** gen-p9-m1 is a hazy Titan under nitrogen, with methane rising now. */
-const TITAN_SEED = 'seed-673';
+/** gen-p9-m1 is a hazy Titan under nitrogen, with methane rising now (seed-673's until S16c-38). */
+const TITAN_SEED = 'seed-360';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -613,6 +613,11 @@ async function moons(page, check) {
       sphere.textured &&
       textures['textures/generic/old-ice.webp'] === 'loaded',
     `10. ${OLD_ICE_SEED}'s ${old.heading}, ${old.world?.surface}, wears the ${sphere?.generic} map tinted ${sphere?.color}`,
+  );
+  const craters = old.text.match(/Cratering(.*? km across)/)?.[1] ?? '';
+  check(
+    old.world?.cratering?.basins > 1 && /^Saturated with craters; \d+ basins/.test(craters),
+    `10. its Physical section says how cratered it is (${craters})`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-13-old-ice.png') });
 

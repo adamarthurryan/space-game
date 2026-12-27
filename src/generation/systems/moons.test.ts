@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../foundation/math/rng';
 import { AU_KM } from '../../foundation/math/units';
+import {
+  EMBRYO_CHANCE,
+  EMBRYO_SHARE,
+  EMBRYO_STRIKES_MASS,
+  EMBRYO_TIME,
+  strikePlanets,
+} from './bombardment';
 import { starFor } from './cloud';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem } from './generate';
@@ -20,10 +27,7 @@ import {
   FORWARD_HILL,
   FORWARD_TILT,
   IMPACT_IRON,
-  EMBRYO_TIME,
-  IMPACT_MOON_CHANCE,
   IMPACT_MOON_MASS,
-  IMPACT_MOON_MIN_MASS,
   IMPACT_MOON_RADII,
   IMPACT_MOON_TILT,
   LARGE_CAPTURE_CHANCE,
@@ -79,9 +83,12 @@ const settled = (bodies: WorkingBody[]): WorkingSystem => ({
 });
 
 const SEEDS = Array.from({ length: 1000 }, (_, k) => k);
+/** The embryos' blows, then the moons, as stage 5 does. */
+const moonsFor = (ws: WorkingSystem, k: number) =>
+  addMoons(strikePlanets(ws, createRng(k)), createRng(k));
 /** The planet's moons, from many seeds. */
 const many = (p: WorkingBody) =>
-  SEEDS.map((k) => addMoons(settled([p]), createRng(k)).moons.filter((m) => m.planetId === p.id));
+  SEEDS.map((k) => moonsFor(settled([p]), k).moons.filter((m) => m.planetId === p.id));
 
 const isLarge = (m: WorkingMoon) => m.origin === 'capture' && m.e <= ROUND_E;
 const isSmall = (m: WorkingMoon) => m.origin === 'capture' && !isLarge(m);
@@ -224,7 +231,7 @@ describe.each([
 
   it('a giant impact makes one heavy moon with little iron, one time in four (S14-10, S16c-44)', () => {
     const impacts = sets.filter((s) => s.some((m) => m.origin === 'impact'));
-    expect(Math.abs(impacts.length / sets.length - IMPACT_MOON_CHANCE)).toBeLessThan(0.03);
+    expect(Math.abs(impacts.length / sets.length - EMBRYO_CHANCE)).toBeLessThan(0.03);
     for (const moons of impacts) {
       expect(moons.length).toBe(1);
       const m = moons[0]!;
@@ -266,8 +273,8 @@ describe('impact moons (S16c-44)', () => {
   });
   const impacts = (p: WorkingBody) => many(p).filter((s) => s.some((m) => m.origin === 'impact'));
 
-  it('none round a planet lighter than `IMPACT_MOON_MIN_MASS`', () => {
-    const k = IMPACT_MOON_MIN_MASS / totalMass(mars.mass);
+  it('none round a planet lighter than `EMBRYO_STRIKES_MASS`', () => {
+    const k = EMBRYO_STRIKES_MASS / totalMass(mars.mass);
     expect(impacts(scaled(k * 0.99))).toEqual([]);
     expect(impacts(scaled(k * 1.01)).length).toBeGreaterThan(0);
   });
@@ -279,6 +286,35 @@ describe('impact moons (S16c-44)', () => {
       expect(m.iceFrom).toBe(7);
       expect(m.formedAt).toBe(earth.a);
     }
+  });
+});
+
+describe('giant impacts (S16c-38)', () => {
+  it('strike one solid planet in four, whether or not it can keep a moon, and never a giant', () => {
+    const locked = { ...earth, id: 'gen-p5', a: 0.1 };
+    const light = { ...planet('gen-p6', 'rocky', 1.2, { rock: EMBRYO_STRIKES_MASS * 0.99 }) };
+    const hit = new Map<string, number>();
+    for (const k of SEEDS) {
+      const ws = settled([earth, jupiter, locked, light]);
+      const out = strikePlanets(ws, createRng(k));
+      expect(out.bodies).toBe(ws.bodies);
+      for (const [id, { time, share }] of Object.entries(out.giantImpacts)) {
+        hit.set(id, (hit.get(id) ?? 0) + 1);
+        expect(time).toBeGreaterThanOrEqual(5e6 + EMBRYO_TIME[0]);
+        expect(time).toBeLessThanOrEqual(5e6 + EMBRYO_TIME[1]);
+        expect(share).toBeGreaterThanOrEqual(EMBRYO_SHARE[0]);
+        expect(share).toBeLessThanOrEqual(EMBRYO_SHARE[1]);
+        expect(out.history[id]!.at(-1)).toEqual({
+          stage: 'bombardment',
+          time,
+          event: 'giant-impact',
+          data: { share },
+        });
+      }
+    }
+    expect([...hit.keys()].sort()).toEqual(['gen-p1', 'gen-p5']);
+    for (const n of hit.values())
+      expect(Math.abs(n / SEEDS.length - EMBRYO_CHANCE)).toBeLessThan(0.04);
   });
 });
 
@@ -299,7 +335,7 @@ describe('the step', () => {
     const ws = settled(all);
     const copy = structuredClone(ws);
     for (const k of SEEDS.slice(0, 50)) {
-      const out = addMoons(ws, createRng(k));
+      const out = moonsFor(ws, k);
       expect(out.bodies).toEqual(ws.bodies);
       for (const p of all) {
         const ids = out.moons.filter((m) => m.planetId === p.id).map((m) => m.id);
@@ -311,8 +347,8 @@ describe('the step', () => {
 
   it('each planet and moon has its own stream', () => {
     for (const k of SEEDS.slice(0, 100)) {
-      const together = addMoons(settled(all), createRng(k)).moons;
-      const apart = all.flatMap((p) => addMoons(settled([p]), createRng(k)).moons);
+      const together = moonsFor(settled(all), k).moons;
+      const apart = all.flatMap((p) => moonsFor(settled([p]), k).moons);
       expect(together).toEqual(apart);
     }
     // A heavier giant's moons differ in number and place, but a moon with the same ID keeps its
@@ -329,7 +365,7 @@ describe('the step', () => {
   it('logs how each moon came, and a giant impact on its planet too', () => {
     const seen = new Set<string>();
     for (const k of SEEDS.slice(0, 100)) {
-      const out = addMoons(settled(all), createRng(k));
+      const out = moonsFor(settled(all), k);
       for (const m of out.moons) {
         const entries = out.history[m.id]!;
         expect(entries.length).toBe(1);
@@ -343,6 +379,9 @@ describe('the step', () => {
         expect(time).toBeLessThan(out.star!.age);
         expect(data).toEqual({ planet: m.planetId, a: m.a, mass: totalMass(m.mass) });
         const onPlanet = out.history[m.planetId]!.filter((h) => h.data?.['moon'] === m.id);
+        if (m.origin === 'impact') {
+          expect(onPlanet[0]!.data!['share']).toBe(out.giantImpacts[m.planetId]!.share);
+        }
         expect(onPlanet.map((h) => [h.event, h.time])).toEqual(
           m.origin === 'impact' ? [['giant-impact', time]] : [],
         );

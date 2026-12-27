@@ -283,6 +283,7 @@ export function testWorlds() {
       surface: 'cratered-ice',
       temperature: 134,
       surfaceAge: 4.4e9,
+      cratering: { level: 'saturated', density: 0.15, basins: 41, largestBasin: 1900, flooded: 0 },
       traits: ['unlayered', 'dark-leading'],
     }),
     /** Young ice over an ocean, heated in a chain: a Europa. */
@@ -291,6 +292,7 @@ export function testWorlds() {
       temperature: 102,
       ocean: 'under-ice',
       surfaceAge: 6e7,
+      cratering: { level: 'light', density: 4e-4, basins: 0, flooded: 0 },
       traits: ['resonant', 'tidally-heated', 'layered', 'sulfur-stained'],
     }),
     /** Volcanic and renewed today: an Io (no ice). */
@@ -313,6 +315,7 @@ export function testWorlds() {
         oxygen: false,
       },
       surfaceAge: 4e8,
+      cratering: { level: 'light', density: 2e-3, basins: 0, flooded: 0 },
       traits: ['partly-layered', 'hazy'],
       ongoing: ['methane-outgassing'],
     }),
@@ -323,7 +326,8 @@ export function testWorlds() {
       ice: { polar: false, subsurface: false, global: false },
       surfaceAge: 2.5e9,
       traits: ['ice-stripped', 'extreme-seasons'],
-      ongoing: ['ice-vaporising', 'water-escaping'],
+      cratering: { level: 'heavy', density: 0.06, basins: 5, largestBasin: 640, flooded: 2 },
+      ongoing: ['ice-vaporising', 'water-escaping', 'heavy-bombardment'],
     }),
   };
 }

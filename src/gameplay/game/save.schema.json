@@ -375,6 +375,15 @@
                             "pressure?": "number"
                           }
                         },
+                        "cratering?": {
+                          "object": {
+                            "basins": "number",
+                            "density": "number",
+                            "flooded": "number",
+                            "largestBasin?": "number",
+                            "level": "string"
+                          }
+                        },
                         "ice": {
                           "object": {
                             "global": "boolean",

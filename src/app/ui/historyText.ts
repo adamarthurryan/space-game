@@ -40,6 +40,8 @@ export const STAGE_EVENTS = {
     'formed',
     'captured',
     'giant-impact',
+    'instability',
+    'basins-kept',
     'implanted',
     'scattered-out',
     'scattered',
@@ -148,10 +150,15 @@ function stageLine(
         : `It formed at ${au(num(d, 'a'))}`;
     case 'bombardment/captured':
       return `${name('planet')} captured it`;
-    case 'bombardment/giant-impact':
-      return d?.['moon'] !== undefined
-        ? `A giant impact threw off ${name('moon')}`
-        : `A giant impact threw it off ${name('planet')}`;
+    case 'bombardment/giant-impact': {
+      if (d?.['planet'] !== undefined) return `A giant impact threw it off ${name('planet')}`;
+      const by = `A body with ${percent(num(d, 'share'))} of its mass struck it`;
+      return d?.['moon'] !== undefined ? `${by} and threw off ${name('moon')}` : by;
+    }
+    case 'bombardment/instability':
+      return `The giants' orbits went unstable and sent in a late rain of comets, ${bombarded(num(d, 'basins'))}`;
+    case 'bombardment/basins-kept':
+      return `Its crust could hold craters from here on: ${count(num(d, 'basins'), 'basin')} of 300 km or more formed since`;
     case 'bombardment/implanted':
       return `A giant's migration carried it in from ${au(num(d, 'from'))}`;
     case 'bombardment/scattered-out':
@@ -193,6 +200,16 @@ function lateLine(entry: HistoryEntry): string | null {
       return null;
   }
 }
+
+/** "1 basin", "48 basins". */
+const count = (n: number, noun: string) =>
+  `${Math.round(n)} ${noun}${Math.round(n) === 1 ? '' : 's'}`;
+
+/** How hard a spike hit, against the Moon's own basins (S16c-40): about 50. */
+const bombarded = (basins: number) =>
+  basins < 0.5
+    ? 'too few to notice'
+    : `enough for ${count(basins, 'basin')} on a Moon like Earth's`;
 
 /** An entry's line: stage 6's from its rule (`ruleText`), the others' from their data. */
 export function entryLine(entry: HistoryEntry, nameOf: NameOf): string {
@@ -261,7 +278,11 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   life: (v) => `life ${String(v)}`,
   lifeUnderIce: (v) => `life under ice ${yesNo(v)}`,
   lifeEnded: (v) => `life ended ${timeText(v as number)}`,
-  impactsApplied: (v) => `impacts ${String(v)}`,
+  impactsApplied: (v) => `largest basins ${String(v)}`,
+  craters: (v) => `${((v as number) * 1e6).toPrecision(2)} craters of 1 km or more per million km²`,
+  shownCraters: (v) => `${(v as number).toPrecision(2)} craters per km² not buried`,
+  bareCraters: (v) => `${(v as number).toPrecision(2)} craters per km² clear of lava`,
+  clearedAt: (v) => `craters since ${timeText(v as number)}`,
   polarIce: (v) => `polar ice ${yesNo(v)}`,
   groundIce: (v) => `ground ice ${yesNo(v)}`,
   layering: (v) => (v === 'mixed' ? 'rock and ice mixed' : `${String(v)} layering`),
@@ -288,6 +309,8 @@ const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
  */
 const SAID: Readonly<Record<string, readonly string[]>> = {
   'large-impact': ['impactsApplied', 'craterKm'],
+  // Only for working out the basins.
+  'present-day': ['shownCraters', 'bareCraters'],
   'volcanism-began': ['volcanic', 'volcanicStart'],
   'volcanism-ended': ['volcanic'],
   'water-lost': ['water', 'waterState'],

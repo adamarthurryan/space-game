@@ -34,6 +34,7 @@ import { isLocked } from '../tides';
 import { luminosityAt } from './star';
 import { iceMix } from './deposits/chemistry';
 import type {
+  Bombarded,
   Chemistry,
   DiskFacts,
   Impact,
@@ -148,7 +149,7 @@ const IO_DISTANCE_KM = 421_700;
  */
 export const LAYERING_SPREAD = 0.5;
 /** Escape speed from Earth's surface, km/s. */
-const EARTH_ESCAPE_SPEED = 11.186;
+export const EARTH_ESCAPE_SPEED = 11.186;
 /** Water's freezing and boiling points at 1 bar, K: the starting state's first guess. */
 const FREEZING = 273.15;
 const BOILING = 373.15;
@@ -213,6 +214,18 @@ export interface BodyStateValues {
    * rises.
    */
   renewedAt: number;
+  /** Craters of 1 km or more per km² on the surface, no more than `CRATER_CAP` (S16c-37). */
+  craters: number;
+  /** Years after collapse: when something last made the whole surface anew, craters and all… */
+  clearedAt: number;
+  /**
+   * …and the craters gathered since that basins are counted by, as `craters` but whatever the air
+   * stops and with no cap: those lava would have covered were they as deep as a basin left out
+   * (`shownCraters`), and those it has reached at all (`bareCraters`), whose gap is the basins
+   * flooded (S16c-39).
+   */
+  shownCraters: number;
+  bareCraters: number;
 }
 
 /** One body in stage 6: its changing values and what doesn't change. */
@@ -286,8 +299,10 @@ export interface BodyFixed {
   tilt: number;
   /** Tidally locked to the star (a planet) or the planet (a moon). */
   locked: boolean;
-  /** Stage 5's large impacts, oldest first (S14-8), for S15-28. */
+  /** The body's largest basins, oldest first, from stage 5 (S16c-38). */
   impacts: readonly Impact[];
+  /** Its bombardment (S16c-36, S16c-38), from stage 5; absent on giants. */
+  bombarded?: Bombarded;
   /** The star's early heat (aluminium-26), relative to the Sun's (S15-19). */
   earlyHeat: number;
   /**
@@ -395,6 +410,7 @@ export function planetFixed(
     tilt: locked ? 0 : drawConversion(bodyRng(conversion, b.id)).tilt,
     locked,
     impacts: ws.impacts[b.id] ?? [],
+    ...(ws.bombarded[b.id] ? { bombarded: ws.bombarded[b.id]! } : {}),
     earlyHeat: star.earlyHeat,
     ...iceMixOf(ws, basics.icy && !giant, b.formedAt, star),
   };
@@ -516,6 +532,7 @@ export function moonFixed(
     tilt: 0,
     locked: isLockedMoon(m),
     impacts: ws.impacts[m.id] ?? [],
+    ...(ws.bombarded[m.id] ? { bombarded: ws.bombarded[m.id]! } : {}),
     earlyHeat: star.earlyHeat,
     ...iceMixOf(ws, basics.icy, m.iceFrom ?? m.formedAt, star),
     ...(coating ? { coating } : {}),
@@ -635,6 +652,10 @@ export function startingValues(f: BodyFixed, star: StarFacts, spread = false): B
     polarIce: false,
     groundIce: false,
     renewedAt: f.formedTime,
+    craters: 0,
+    clearedAt: f.formedTime,
+    shownCraters: 0,
+    bareCraters: 0,
     ...(isLayered(f) ? { layering: startingLayering(melt, spread) } : {}),
     lost: {},
   };

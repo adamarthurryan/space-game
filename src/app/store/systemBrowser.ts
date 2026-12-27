@@ -14,7 +14,7 @@ import {
   type SystemRow,
 } from '../../generation/systems/stats';
 import type { MigrationKind, StarType } from '../../generation/systems/types';
-import type { WorldTrait } from '../../model/system/body';
+import type { CrateringLevel, WorldTrait } from '../../model/system/body';
 import { runJob } from './jobs';
 import { ROWS_PER_CHUNK } from './jobTable';
 
@@ -111,6 +111,8 @@ export interface BrowserFilters {
   brightRings: boolean;
   /** Sprint 16c: a planet or large moon with this trait, or null for any. */
   hasTrait: WorldTrait | null;
+  /** …with a surface this cratered (S16c-37), or null for any. */
+  cratering: CrateringLevel | null;
   /** A planet or large moon with something going on today (S16c-7). */
   ongoing: boolean;
 }
@@ -134,6 +136,7 @@ export const NO_FILTERS: BrowserFilters = {
   evolved: false,
   brightRings: false,
   hasTrait: null,
+  cratering: null,
   ongoing: false,
 };
 
@@ -156,6 +159,7 @@ export const filtering = (f: BrowserFilters): boolean =>
   f.evolved ||
   f.brightRings ||
   f.hasTrait !== null ||
+  f.cratering !== null ||
   f.ongoing;
 
 function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
@@ -177,6 +181,7 @@ function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
     (!f.evolved || r.starPhase !== 'main-sequence') &&
     (!f.brightRings || r.brightRings > 0) &&
     (f.hasTrait === null || (r.traits[f.hasTrait] ?? 0) > 0) &&
+    (f.cratering === null || (r.cratering[f.cratering] ?? 0) > 0) &&
     (!f.ongoing || Object.values(r.ongoing).some((n) => n > 0)) &&
     (search === '' ||
       r.seed.toLowerCase().includes(search) ||

@@ -34,6 +34,7 @@ import {
   type WorldFacts,
 } from '../../../model/system/body';
 import { AIR_TOP } from '../physical';
+import { crateringOf } from './craters';
 import {
   COVERING_DEPTH,
   depthOf,
@@ -154,6 +155,7 @@ export function withSteam(
  */
 export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldFacts {
   const temperature = s.surfaceTemperature;
+  const cratering = crateringOf(s, f, age);
   const story = { surfaceAge: surfaceAgeOf(s, age), traits: [], ongoing: [] };
   if (isGiant(f) || s.envelope > 0) {
     const hycean = isHycean(s, f);
@@ -196,5 +198,6 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
     volcanic: surfaceVolcanic(s, f),
     life: s.life,
     ...story,
+    ...(cratering ? { cratering } : {}),
   };
 }

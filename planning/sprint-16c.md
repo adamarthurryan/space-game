@@ -746,3 +746,62 @@ Medians are of cores that became gas giants. Planetesimals alone bring the share
   "Titans per 100 giants" divides all Titans by the giants, though 72 of the 76 go round icy planets and sub-Neptunes.
 - **Tests:** new `giantDisk.test.ts`; the escape rate against a hand computation, the diffusion cap, one step against twenty, Venus and Earth in `processes.test.ts`; the fixes in `traits.test.ts`; impact moons' least mass, dates and ices in `moons.test.ts`; temperatures in `bodyDetails.test.ts`, `worldText.test.ts` and `BodyInspector.test.tsx`. `seeds.test.ts` ranges reset from the new results: Titans by origin, Ios (4 to 11), systems with an impact moon (45 to 68%), and any or rich light metals, sulfides, phosphate and nitrogen; it also checks that the swelling comes first and that a thaw survives a boil. `generate.test.ts`'s recorded seeds were updated. The life-under-ice inspector test moved to seed-1's gen-p7-m4. The smoke seeds still show their features; `systems.mjs` step 8b looks for the temperatures in Physical.
 - **Smoke and perf:** `npm run smoke` passes (an earlier full run missed `systems.mjs`'s 16 ms scrolling limit once, at 19 ms, under load). `npm run perf` is no slower than before the step, measured side by side: 500 rows at 4.3 to 5.1 ms a row against 4.6 to 4.9 for step 9b's code on the same machine that day (3.65 when step 9b recorded it). So near the 5 ms budget it passes some runs and fails others (2 of 4 full runs failed, at 5.12 and 5.39); the budget is unchanged.
+
+### Step 11 (bombardment)
+
+**What was built**
+
+- **The rate** (S16c-36), `impactRate.ts`: Neukum's lunar chronology run forward from 4.57 Gyr ago, a term falling by e in 144 Myr over a steady tail, integrated in closed form. Its falling part is what planet building left over (Morbidelli and others 2018; Nesvorný and others 2023, arXiv:2303.17736), so the late spike comes on top without counting twice. The spike (systems with a gas or ice giant and solids beyond the last planet) falls by e in 50 Myr and is as strong as 100 to 600 comets of 10 km or more on the Moon (Nesvorný and others 2023), times the system's debris, times 3 after a grand tack or a hot giant. It is logged on the star.
+- **Craters** (S16c-37), `evolution/craters.ts`: a `bombardment` process, `WorldFacts.cratering` (level, density, basins, largest, flooded; validated and in the save schema, `SAVE_VERSION` still 7), a **Cratering** row in Physical, a browser filter and statistics.
+- **Basins** (S16c-38): a Poisson number from the rate, the area and the size law, with the three largest dated. They replace stage 5's 0 to 3 impacts.
+- **Giant impacts** (S16c-38): `ws.giantImpacts[planet]` holds the date and the impactor's share of the planet's mass (0.026 to 0.45, the range of the Moon-forming models), for S16c-29. They take over step 10's `embryoStrikes`, on a stream of their own, and strike planets that can keep no moon too.
+- **Flooding** (S16c-39), **heavy bombardment now** (S16c-40, rain over 10 times the Moon's today) and history lines. Water delivery scales with the leftovers. The deposits wait for step 14, which finds what it needs in `ws.bombarded`, `ws.impacts` and the states' `craters` and `clearedAt`.
+
+**A Moon analogue, from the published rate alone:** 49 basins expected (34 to 65 over 60 draws), about 48 showing and 4 flooded, saturated highlands. No constant was set toward that count. It rests on the Moon settling 50 Myr after the collapse and its crust holding basins 175 Myr after that (Maurice and others 2020 give 150 to 200 Myr). A Mercury gets 122 (104 to 128), 25 of them flooded; 46 are certain or probable on the real one (Fassett and others 2012), whose surface was remade later than the model's.
+
+**Deviations from the plan**
+
+- **Sizes go as D^−2.3, not D^−2.** That slope joins Neukum's production function (N(20 km)/N(1 km) = 10⁻³) to the Moon's counts of about 200 craters of 150 km and 43 of 300 km. The 2001 polynomial would give 2.3 times more basins.
+- **The debris** scales each part by its own source: the leftovers by the disk's solids, comets and spike by the solids beyond the last planet, asteroids by the inner belt.
+- **No extra tail near a belt:** published rates for Mars and the Moon differ by 1.2, which focusing alone gives.
+- **Lava doesn't clear a one-plate surface at once.** With S16c-18's rule the Moon would have lost its highlands, as its last lava is far younger. Lava covers it bit by bit, at a rate set by the Moon's 17% of maria (basins, deeper, three times slower). A Venus then keeps craters for 0.5 Gyr (0.3 to 0.8 published). A tidally volcanic body, an Io, is still cleared whole. No separate erosion: weather already renews a surface whole.
+- **`bombardment` runs after `resurfacing`,** not before, as it needs the renewal's date inside the step.
+- **An impact melts a body by its energy,** not by a crater half its radius wide on a body under 1 000 km. Most small moons now have such a crater, and Vesta, Tethys and Iapetus show it doesn't melt them. None melts in 1 000 systems.
+- **Craters and basins are capped** at 10% of geometric saturation (Gault 1970). A body's whole count is in its history.
+- **The browser** also gained a cratering filter, which the plan didn't ask for.
+
+**Known limits**
+
+- A surface renewed whole loses its basins too, so a Mars whose weather lasted to 1.8 Gyr ago shows none, where the real one keeps Hellas and others. A Callisto shows 3 and is only moderately cratered, as its ice flows until 3.1 Gyr ago.
+- The largest of basins whose dated ones are gone is the size law's likely largest, so single ones all read 350 km.
+
+**Results** (seed-1 to seed-1000)
+
+| Today | Rocky planets | Icy planets | Rocky moons | Icy moons |
+|---|---|---|---|---|
+| Light / moderate / heavy / saturated, % | 69 / 17 / 11 / 3 | 95 / 5 / 0 / 0 | 10 / 1 / 5 / 84 | 7 / 4 / 3 / 86 |
+| Basins showing, 10 / 50 / 90% | 0 / 4 / 121 | 0 / 0 / 1 | 0 / 36 / 102 | 2 / 16 / 60 |
+| Basins in all its history, 10 / 50 / 90% | 52 / 491 / 4 124 | 37 / 1 218 / 54 291 | 3 / 4 546 / 56 916 | 118 / 1 514 / 22 024 |
+| Of those showing, flooded | 73% | 11% | 20% | 3% |
+| Under heavy bombardment | 8% | 7% | 16% | 11% |
+
+56.7% of systems had a late spike, worth 60 basins on a Moon at the median (10 to 322 at 10 and 90%). 1 689 planets took a giant impact (19.2% of all planets, giants included).
+
+| What moved | Before | After | Why |
+|---|---|---|---|
+| Systems with a surface ocean | 31.5% | 25.6% | less water delivered where the disk held fewer solids than the Sun's |
+| Surface life today; ever | 20.2%; 22.6% | 20.0%; 22.2% | |
+| Life under ice | 11.3% | 11.1% | |
+| Titans per 100 giants | 4.2 | 3.7 | not traced; water delivery isn't it |
+| Callistos per 100 giants | 72.4 | 97.0 | impacts no longer melt small moons |
+| Partly layered; unlayered per 100 | 22.5; 9.4 | 19.3; 12.4 | the same |
+| Plain moons, of stepped | 75.4% | 75.9% | |
+| Planets continental; desert; volcanic | 4.1; 1.6; 15.4% | 3.1; 2.1; 16.2% | less water |
+| Any sulfide ore; rich | 75.1; 34.4% | 81.8; 45.8% | nearly every body dates three basins, so more start hot water; step 14 redoes these deposits |
+| Any light metals; rich | 28.9; 15.3% | 26.4; 15.7% | |
+| Rich platinum; any phosphate | 31.7; 82.8% | 31.8; 83.4% | |
+
+- **Causes checked:** with the old melting rule put back, Callistos are at 36 per 100 giants and unlayered bodies at 4.9 per 100; without the leftovers' scaling of water, 31.4% of systems have a surface ocean.
+- **Side effects checked:** `IMPACT_N2` still counts each dated basin, now nearly always 3 where it was 1.5 on average; Titans didn't rise.
+- **Tests:** new `impactRate.test.ts` and `craters.test.ts`; `bombardment.test.ts` and `moons.test.ts` follow the new steps. `seeds.test.ts` has two new checks (spikes, cratering), and two ranges were reset from the new results: Callistos (50 to 90, now 80 to 115) and sulfides (any 0.68 to 0.82, now 0.74 to 0.88; rich 0.28 to 0.42, now 0.38 to 0.53). `generate.test.ts`'s recorded seeds were updated. The smoke tests' Titan moved from seed-673 to seed-360, and `generated.mjs` checks the Cratering row.
+- **Speed:** a commit before this one ("Generator: faster rows, same systems") made rows cheaper without changing a system. `npm run perf` alone, three times: 4.50, 4.78 and 4.22 ms a row, all under the 5 ms budget, against 4.84, 4.73 and 5.15 before both commits and 4.17, 4.20 and 4.00 after the first. `npm run smoke` passes.

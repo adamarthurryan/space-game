@@ -1,9 +1,10 @@
 /**
  * Stage 6's rules for a body's interior (planning/sprint-15.md): plate tectonics starting and
- * stopping (S15-25), and lava plains after a magma ocean (S15-29).
+ * stopping (S15-25), and lava plains (S15-29, S16c-39).
  */
 
-import { hasSurface } from '../processes';
+import { basinsOn, floodedShare } from '../craters';
+import { hasSurface, surfaceVolcanic } from '../processes';
 import { chancePerGyr, type Rule } from '../rule';
 import { isGiant } from '../state';
 
@@ -20,11 +21,11 @@ export const PLATES_PER_GYR_PER_HEAT = 0.3;
 /** …but never more than this per billion years. */
 export const PLATES_MAX_PER_GYR = 0.9;
 /**
- * Lava plains (S15-29): a rocky body with a full magma ocean whose volcanoes have been active this
- * many years floods its old crust with dark lava (the Moon's maria came some 0.5 to 1 billion years
- * after its magma ocean). Certain, once reached: the deposit rules' ~40% is the chance that such
- * plains hold titanium-rich ore, which sprint 16 rolls. Never on an icy body, whose rock lies under
- * its ice (step 7 of sprint 15).
+ * Lava plains: a rocky body's volcanoes flood its low ground with dark lava, never an icy one's, whose
+ * rock lies under its ice. They come with the first basin flooded (S16c-39: `floodedShare` of the
+ * basins there are makes one), or, on a body that melted through, once its volcanoes have been active
+ * this many years over its old crust (S15-29: the Moon's maria came some 0.5 to 1 billion years after
+ * its magma ocean). Certain. The deposit rules roll whether such plains hold titanium-rich ore.
  */
 export const LAVA_PLAINS_AFTER = 3e8;
 
@@ -60,15 +61,15 @@ export const INTERIOR_RULES: readonly Rule[] = [
   {
     id: 'lava-plains',
     applies: (f) => !isGiant(f) && !f.icy,
-    // Once, when the volcanoes after the magma ocean have lasted `LAVA_PLAINS_AFTER`.
-    when: (s, _f, c) =>
-      s.melt === 'full' &&
-      s.volcanic &&
-      s.volcanicStart !== undefined &&
-      c.time - s.volcanicStart >= LAVA_PLAINS_AFTER,
+    when: (s, f, c) =>
+      surfaceVolcanic(s, f) &&
+      ((s.melt === 'full' &&
+        s.volcanicStart !== undefined &&
+        c.time - s.volcanicStart >= LAVA_PLAINS_AFTER) ||
+        basinsOn(s, f, c.time, c.star.age) * floodedShare(s) >= 1),
     odds: 1,
     once: true,
     effect: () => ({}),
-    log: 'Lava flooded the old magma ocean’s crust, leaving dark plains',
+    log: 'Lava flooded the low ground and old basins, leaving dark plains',
   },
 ];

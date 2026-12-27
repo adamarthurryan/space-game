@@ -77,22 +77,7 @@ export const ROUND_E = 0.01;
 /** …and disk moons lie this close to the planet's equator. */
 export const DISK_MOON_TILT = 1 * DEG;
 
-/**
- * The share of solid planets of at least `IMPACT_MOON_MIN_MASS`, with room and not locked, that a
- * giant impact gave a moon (S14-10, S16c-44): the Solar System's, one (Earth) of its four rocky
- * planets. An input, not tuned: how many keep one depends on how many are locked to their star or
- * have no room. 0.1 before sprint 16c's step 10.
- */
-export const IMPACT_MOON_CHANCE = 0.25;
-/** M⊕: the lightest of the four planets that share counts, Mercury (0.055). Lighter ones get none. */
-export const IMPACT_MOON_MIN_MASS = 0.05;
-/**
- * Years after a planet is in place for a giant impact on it, log-uniform (S16c-44): the embryos left
- * among the planets strike them within the first ~100 Myr (the Moon-forming impact came about 30 to
- * 100 Myr after the Solar System began: Kleine et al. 2009; Jacobson et al. 2014, Nature 508, 84).
- */
-export const EMBRYO_TIME = [1e7, 1e8] as const;
-/** Its share of the planet's mass: log-uniform. */
+/** An impact moon's share of the planet's mass: log-uniform. */
 export const IMPACT_MOON_MASS = [0.003, 0.03] as const;
 /** Its distance, in planet radii (log-uniform), kept within `FORWARD_HILL` too. */
 export const IMPACT_MOON_RADII = [10, 60] as const;
@@ -202,6 +187,8 @@ interface Host {
   reach: PlanetReach;
   /** Years: when the planet is in place. */
   settled: number;
+  /** Years: when an embryo struck it, if one did (S16c-38). */
+  struck: number | undefined;
 }
 
 /** The farthest a disk moon's apoapsis may lie from its giant, AU (S14-9). */
@@ -351,20 +338,14 @@ export function impactMakeUp(planet: WorkingBody['mass']): Record<Ingredient, nu
 }
 
 /**
- * Whether an embryo struck a planet hard enough to give it a moon, by its `draw` (0 to 1), whatever
- * room there is for one (S16c-44). Step 11 of sprint 16c (S16c-38) takes this over with the other
- * giant impacts.
+ * The moon a giant impact made (S14-10) at its `time`. Needs `impactLimit` to be past the nearest
+ * distance.
  */
-export const embryoStrikes = (planet: WorkingBody, draw: number): boolean =>
-  totalMass(planet.mass) >= IMPACT_MOON_MIN_MASS && draw < IMPACT_MOON_CHANCE;
-
-/** The moon a giant impact made (S14-10). Needs `impactLimit` to be past the nearest distance. */
-function impactMoon({ planet, reach, settled }: Host, rng: Rng): Made {
+function impactMoon({ planet, reach }: Host, time: number, rng: Rng): Made {
   const share = logUniform(rng, ...IMPACT_MOON_MASS);
   const a = logUniform(rng, IMPACT_MOON_RADII[0] * reach.radius, impactLimit(reach));
   const e = range(rng, 0, IMPACT_MOON_E);
   const i = range(rng, 0, IMPACT_MOON_TILT);
-  const time = settled + logUniform(rng, ...EMBRYO_TIME);
   return {
     origin: 'impact',
     mass: scaleMass(impactMakeUp(planet.mass), share * totalMass(planet.mass)),
@@ -388,7 +369,8 @@ function drawPlanet(rng: Rng) {
     diskMass: Math.min(DISK_MASS_RANGE[1], Math.max(DISK_MASS_RANGE[0], diskMass)),
     large: next(rng),
     captured: int(rng, 0, MAX_CAPTURED),
-    impact: next(rng),
+    // Read until sprint 16c's step 11, which draws the giant impacts first (`bombardment.ts`).
+    unused: next(rng),
     solidCapture: next(rng),
     solidCaptured: int(rng, 1, MAX_SOLID_CAPTURED),
   };
@@ -417,7 +399,7 @@ function moonsOf(
     return [...inner, ...(captureHasRoom(reach) ? small(d.captured, inner.length) : [])];
   }
   const impactRoom = impactLimit(reach) >= IMPACT_MOON_RADII[0] * reach.radius;
-  if (impactRoom && embryoStrikes(planet, d.impact)) return [impactMoon(host, moonRng(1))];
+  if (impactRoom && host.struck !== undefined) return [impactMoon(host, host.struck, moonRng(1))];
   if (d.solidCapture < SOLID_CAPTURE_CHANCE && captureHasRoom(reach)) {
     return small(d.solidCaptured, 0);
   }
@@ -451,7 +433,10 @@ export const isLockedMoon = (m: WorkingMoon) => m.origin !== 'capture' || m.e <=
 /** The ID of a planet's n-th moon made (S14-4), from 1. */
 export const moonId = (planet: BodyId, n: number): BodyId => `${planet}-m${n}`;
 
-/** Gives the planets their moons. Changes no planet; a giant impact is in its history too. */
+/**
+ * Gives the planets their moons, one struck by an embryo (`ws.giantImpacts`, S16c-38) its impact
+ * moon. Changes no planet; its giant impact's entry gains the moon.
+ */
 export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const { star, disk } = ws;
   if (!star || !disk) throw new Error('addMoons: the star and disk are not made yet (stages 1, 2)');
@@ -465,6 +450,7 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
       disk,
       reach: reachOf(planet, star.mass, conditionsOf(planet, star)),
       settled: settledTime(ws, planet),
+      struck: ws.giantImpacts[planet.id]?.time,
     };
     const made = moonsOf(
       host,
@@ -481,7 +467,10 @@ export function addMoons(ws: WorkingSystem, rng: Rng): WorkingSystem {
       // `a` is in AU from the planet.
       addEntries(history, id, entry({ planet: planet.id, a: moon.a }));
       if (moon.origin === 'impact') {
-        addEntries(history, planet.id, entry({ moon: id }));
+        // The planet's own entry, logged by `strikePlanets`, now tells of the moon.
+        history[planet.id] = history[planet.id]!.map((h) =>
+          h.event === 'giant-impact' ? { ...h, data: { ...h.data, moon: id } } : h,
+        );
       }
     });
   }

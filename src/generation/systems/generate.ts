@@ -50,7 +50,9 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     moons: [],
     belts: [],
     smallBodies: [],
+    bombarded: {},
     impacts: {},
+    giantImpacts: {},
     removed: [],
     migration: 'none',
     history: {},
@@ -117,6 +119,10 @@ export function summaryOf(
     swallowed: swallowedOf(ws, converted.name),
     thawed: [...(ws.thawed ?? [])],
     chains: chainsOf(moons),
+    bombardment: copied(ws.impactRate ?? { leftovers: 0, asteroids: 0, comets: 0 }),
+    giantImpacts: ws.bodies.flatMap(({ id }) =>
+      ws.giantImpacts[id] ? [{ id, ...ws.giantImpacts[id] }] : [],
+    ),
     // Sprint 16c's dated episodes: none until its step 9.
     episodes: [],
   };

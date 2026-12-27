@@ -313,15 +313,26 @@ describe('large impacts (S15-28)', () => {
     expect(b.entries.find((e) => e.event === 'large-impact')!.data).toEqual({ craterKm: 300 });
   });
 
-  it('melt a small enough body through, but not a large one', () => {
-    const impacts = [{ time: 5e8, craterKm: 200 }];
-    const small: Made = { mass: 1e-4, radius: 300 / 6371, a: 5, role: 'moon', impacts };
+  it('melt a body through that they bring the heat to, but not one a crater only scars (S16c-38)', () => {
+    // Far wider than stage 5 makes (`MAX_CRATER_RADII`), whose craters bring a tenth of it at most.
+    const impacts = [{ time: 5e8, craterKm: 4000 }];
+    const small: Made = {
+      mass: 1e-4,
+      radius: 300 / 6371,
+      a: 5,
+      role: 'moon',
+      orbitSpeed: 40,
+      impacts,
+    };
     const s = evolveMade(small, { rules: IMPACT_RULES });
     expect(s.start.melt).toBe('none');
     expect(s.values).toMatchObject({ melt: 'full', meltTime: 5e8 });
     // An icy one melts only partly: its ice.
     const icy = evolveMade({ ...small, water: 0.3 }, { rules: IMPACT_RULES });
     expect(icy.values).toMatchObject({ melt: 'partial', meltTime: 5e8 });
+    // Half its radius wide: enough until sprint 16c's step 11.
+    const scarred = { ...small, impacts: [{ time: 5e8, craterKm: 200 }] };
+    expect(evolveMade(scarred, { rules: IMPACT_RULES }).values.melt).toBe('none');
     const big = evolveMade({ ...small, radius: 2500 / 6371 }, { rules: IMPACT_RULES });
     expect(big.values.melt).toBe(big.start.melt);
   });

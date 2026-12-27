@@ -16,6 +16,8 @@ import {
   SURFACE_SHORT,
   surfaceAgeText,
   TRAIT_NAME,
+  crateringRows,
+  crateringText,
   temperatureRows,
   worldLine,
   worldRows,
@@ -183,7 +185,9 @@ describe('worldText (S15-37, S15-39)', () => {
     const titan = rows(worlds.titan);
     expect(titan['Traits']).toBe('Partly separated, hazy');
     expect(titan['Going on now']).toBe('Methane rising from below');
-    expect(rows(worlds.vaporising)['Going on now']).toBe('Ice turning to vapour, water escaping');
+    expect(rows(worlds.vaporising)['Going on now']).toBe(
+      'Ice turning to vapour, water escaping, heavy bombardment',
+    );
     expect(rows(worlds.io)['Surface age']).toBe('Renewed today');
     // Neither traits nor processes: no rows for them; the last row is Life.
     const plain = worldRows({ ...worlds.callisto, traits: [] });
@@ -191,6 +195,24 @@ describe('worldText (S15-37, S15-39)', () => {
     // A giant has no surface to date.
     expect(rows({ ...earth, surface: 'gaseous' })['Surface age']).toBeUndefined();
     expect(worldLine(worlds.callisto)).toBe('old ice · airless · 134 K');
+  });
+
+  it('words a surface’s craters (S16c-37 to S16c-39)', () => {
+    const worlds = testWorlds();
+    expect(crateringRows(worlds.callisto)).toEqual([
+      ['Cratering', 'Saturated with craters; 41 basins, the largest 1900 km across'],
+    ]);
+    expect(crateringRows(worlds.titan)).toEqual([['Cratering', 'Lightly cratered']]);
+    expect(crateringRows(worlds.vaporising)[0]![1]).toBe(
+      'Heavily cratered; 5 basins, 2 flooded with lava, the largest 640 km across',
+    );
+    const one = { level: 'moderate' as const, density: 0.01, basins: 1, largestBasin: 412 };
+    expect(crateringText({ ...one, flooded: 1 })).toBe(
+      'Moderately cratered; one basin, 410 km across, flooded with lava',
+    );
+    // A real body, or a giant: no row.
+    expect(crateringRows(earth)).toEqual([]);
+    expect(crateringRows(undefined)).toEqual([]);
   });
 
   it('formats temperatures and pressures', () => {

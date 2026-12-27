@@ -76,7 +76,7 @@ export const IRON_SHARE = [0.25, 0.4] as const;
 /** Years for a core at 1 AU round a solar-mass star in the reference disk to finish growing. */
 export const GROWTH_TIME_1AU = 1e4;
 /** Reference solids surface density at 1 AU, M⊕/AU²: 1% of a 0.01 M☉ disk reaching 50 AU. */
-const REFERENCE_SOLIDS_1AU =
+export const REFERENCE_SOLIDS_1AU =
   (DUST_TO_GAS * 0.01 * EARTH_MASSES_PER_SUN) / (4 * Math.PI * Math.sqrt(50));
 const GROWTH_LN_SD = 0.5;
 /**

@@ -191,7 +191,6 @@ const QUIET = new Set([
   'evolution/melted-partly',
   'bombardment/formed',
   'bombardment/captured',
-  'bombardment/giant-impact',
   'evolution/large-impact',
   'bombardment/large-impact',
   'cores/kept-envelope',
@@ -210,12 +209,7 @@ function digest(entries, nameOf) {
   const kept = lines.filter((l, k) => k === 0 || l !== lines[k - 1]);
   const more = kept.length > DIGEST_MAX ? [`… and ${kept.length - DIGEST_MAX} more`] : [];
   const largest = Math.max(0, ...impacts.map((e) => Number(e.data?.craterKm ?? 0)));
-  const hits =
-    impacts.length > 0
-      ? [
-          `${impacts.length} large impact${impacts.length === 1 ? '' : 's'}, the largest crater ${largest.toFixed(0)} km`,
-        ]
-      : [];
+  const hits = impacts.length > 0 ? [`its largest basin ${largest.toFixed(0)} km`] : [];
   return [...kept.slice(0, DIGEST_MAX), ...more, ...hits].join(' · ');
 }
 

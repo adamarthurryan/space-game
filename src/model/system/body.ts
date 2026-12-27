@@ -154,10 +154,34 @@ export interface WorldFacts {
    * renewed today, the body's age for an untouched one.
    */
   surfaceAge: number;
+  /** The surface's craters (S16c-37 to S16c-39); absent on a body with no surface. */
+  cratering?: Cratering;
   /** Facts from the history that the surface type doesn't give, in `WORLD_TRAITS` order (S16c-19). */
   traits: WorldTrait[];
   /** Short processes going on today (S16c-7), in `ONGOING_PROCESSES` order. */
   ongoing: OngoingProcess[];
+}
+
+/** How cratered a surface is (S16c-37): `saturated` as the Moon's highlands, `light` as its youngest seas. */
+export type CrateringLevel = 'light' | 'moderate' | 'heavy' | 'saturated';
+export const CRATERING_LEVELS: readonly CrateringLevel[] = [
+  'light',
+  'moderate',
+  'heavy',
+  'saturated',
+];
+
+/** The craters on a surface today. */
+export interface Cratering {
+  level: CrateringLevel;
+  /** Craters of 1 km or more per km², over the whole surface. */
+  density: number;
+  /** Impact basins, craters of 300 km or more, on the surface. */
+  basins: number;
+  /** km across; absent without basins. */
+  largestBasin?: number;
+  /** How many of the basins lava has flooded. */
+  flooded: number;
 }
 
 /**
@@ -250,6 +274,8 @@ export type OngoingProcess =
   /** Methane being resupplied from the interior (S16c-16), by duty cycle. */
   | 'methane-outgassing'
   // Second half
+  /** Impacts at over ten times the Moon's rate today: a young system, or one just upset (S16c-40). */
+  | 'heavy-bombardment'
   /** Dated episodes (S16c-25, S16c-26). */
   | 'snowball'
   | 'overturn'
@@ -263,6 +289,7 @@ export const ONGOING_PROCESSES: readonly OngoingProcess[] = [
   'water-escaping',
   'envelope-escaping',
   'methane-outgassing',
+  'heavy-bombardment',
   'snowball',
   'overturn',
   'flood-basalt',
@@ -742,12 +769,43 @@ function worldProblems(name: string, b: Body): string[] {
   if (!(w.surfaceAge >= 0 && Number.isFinite(w.surfaceAge))) {
     errors.push(`${name}: surface age must be ≥ 0 and finite, got ${w.surfaceAge}`);
   }
+  errors.push(...crateringProblems(name, w));
   errors.push(...listProblems(name, 'trait', w.traits, WORLD_TRAITS));
   errors.push(...listProblems(name, 'process', w.ongoing, ONGOING_PROCESSES));
   for (const group of EXCLUSIVE_TRAITS) {
     const held = group.filter((t) => w.traits?.includes(t));
     if (held.length > 1) errors.push(`${name}: traits ${held.join(' and ')} exclude each other`);
   }
+  return errors;
+}
+
+/**
+ * What is wrong with a world's `cratering` (S16c-37): craters where there is no surface, an unknown
+ * level, a density not ≥ 0 and finite, counts not whole, more basins flooded than there are, or a
+ * largest basin without basins, missing with them, or under their 300 km.
+ */
+function crateringProblems(name: string, { cratering: c, surface }: WorldFacts): string[] {
+  if (c === undefined) return [];
+  const errors: string[] = [];
+  if (surface === 'gaseous') errors.push(`${name}: has craters but no surface`);
+  if (!CRATERING_LEVELS.includes(c.level)) errors.push(`${name}: unknown cratering ${c.level}`);
+  if (!(c.density >= 0 && Number.isFinite(c.density))) {
+    errors.push(`${name}: crater density must be ≥ 0 and finite, got ${c.density}`);
+  }
+  if (!Number.isInteger(c.basins) || c.basins < 0) {
+    errors.push(`${name}: basins must be a whole number ≥ 0, got ${c.basins}`);
+  }
+  if (!Number.isInteger(c.flooded) || c.flooded < 0 || c.flooded > c.basins) {
+    errors.push(
+      `${name}: flooded basins must be a whole number up to ${c.basins}, got ${c.flooded}`,
+    );
+  }
+  const { largestBasin } = c;
+  const sound =
+    c.basins > 0
+      ? largestBasin! >= 300 && Number.isFinite(largestBasin)
+      : largestBasin === undefined;
+  if (!sound) errors.push(`${name}: ${c.basins} basins but the largest is ${largestBasin} km`);
   return errors;
 }
 

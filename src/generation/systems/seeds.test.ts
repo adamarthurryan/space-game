@@ -15,6 +15,7 @@ import {
   MAJOR_MASS_THRESHOLD_KG,
   ONGOING_PROCESSES,
   validateBodySystem,
+  CRATERING_LEVELS,
   WORLD_TRAITS,
   type BeltKind,
   type Body,
@@ -44,7 +45,8 @@ import {
   STABLE_SHARE,
 } from './companion';
 import { MAX_PLANETS, MIN_PLANETS, totalOf } from './cores';
-import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
+import { EMBRYO_CHANCE, EMBRYO_STRIKES_MASS, MAX_WATER_SHARE } from './bombardment';
+import { DATED_BASINS } from './impactRate';
 import { SUN_RADIUS_KM } from './disk';
 import { generateSystem, emptyWorkingSystem, STAGES, summaryOf } from './generate';
 import {
@@ -558,9 +560,9 @@ describe('a thousand seeds', () => {
     expect(stats.having.hycean).toBeLessThan(0.02);
   });
 
-  it('waters every rocky planet inside the water line, and strikes the solid ones (S14-7, S14-8)', () => {
-    let hits = 0;
-    let solid = 0;
+  it('waters every rocky planet inside the water line, and strikes the solid ones (S14-7, S16c-38)', () => {
+    let struck = 0;
+    let open = 0;
     for (const { settled, evolving: ws } of runs) {
       for (const [k, b] of ws.bodies.entries()) {
         const gained = b.mass.water - settled.bodies[k]!.mass.water;
@@ -572,17 +574,78 @@ describe('a thousand seeds', () => {
         expect(gained > 0, `${ws.seed} ${b.id}`).toBe(dry);
         expect(gained / totalOf(b.mass)).toBeLessThanOrEqual(MAX_WATER_SHARE * (1 + 1e-9));
         const impacts = ws.impacts[b.id] ?? [];
-        expect(impacts.length).toBeLessThanOrEqual(MAX_IMPACTS);
-        if (b.kind === 'gas-giant' || b.kind === 'ice-giant') expect(impacts).toEqual([]);
-        else {
-          solid++;
-          hits += impacts.length;
-        }
+        const giant = b.kind === 'gas-giant' || b.kind === 'ice-giant';
+        expect(ws.bombarded[b.id] === undefined, `${ws.seed} ${b.id}`).toBe(giant);
+        if (giant) expect(impacts).toEqual([]);
         for (const i of impacts) expect(i.time).toBeLessThanOrEqual(ws.star!.age);
+        const blow = ws.giantImpacts[b.id];
+        const solids = !giant && totalOf(before.mass) >= EMBRYO_STRIKES_MASS;
+        if (solids) open++;
+        else expect(blow).toBeUndefined();
+        if (blow) {
+          struck++;
+          expect(blow.time).toBeLessThan(ws.star!.age);
+          expect(events(ws, b.id)).toContain('giant-impact');
+        }
         expect(events(ws, b.id).includes('water-delivered')).toBe(dry);
       }
     }
-    expect(hits / solid).toBeCloseTo(MAX_IMPACTS / 2, 0);
+    expect(Math.abs(struck / open - EMBRYO_CHANCE)).toBeLessThan(0.03);
+  });
+
+  it('a late spike only in systems with a giant, once, at a date before today (S16c-36)', () => {
+    let spikes = 0;
+    for (const { ws, evolving } of runs) {
+      const { spike } = ws.impactRate!;
+      const logged = (ws.history[STAR_ID] ?? []).filter((h) => h.event === 'instability');
+      expect(
+        logged.map((h) => h.time),
+        ws.seed,
+      ).toEqual(spike ? [spike.time] : []);
+      if (!spike) continue;
+      spikes++;
+      expect(spike.time, ws.seed).toBeLessThan(ws.star!.age);
+      const giants = evolving.bodies.filter(
+        (b) => b.kind === 'gas-giant' || b.kind === 'ice-giant',
+      );
+      expect(giants.length, ws.seed).toBeGreaterThan(0);
+    }
+    expect(spikes / N).toBeGreaterThan(0.45);
+    expect(spikes / N).toBeLessThan(0.7);
+  });
+
+  it('every world with a surface has a cratering level, its basins those of its history (S16c-37, S16c-38)', () => {
+    const levels = new Set<string>();
+    let flooded = 0;
+    for (const { ws, evolving } of runs) {
+      for (const b of stateBodies(evolving)) {
+        const w = ws.worlds[b.id];
+        const s = ws.states[b.id];
+        if (!w || !s) continue; // swallowed (S16b-13)
+        const what = `${ws.seed} ${b.id}`;
+        const c = w.cratering;
+        const melted = w.surface === 'gaseous' || w.surface === 'hycean';
+        if (melted) expect(c, what).toBeUndefined();
+        const entries = ws.history[b.id] ?? [];
+        const all = entries.find((h) => h.event === 'basins-kept')?.data?.['basins'] ?? 0;
+        const dated = ws.impacts[b.id] ?? [];
+        expect(dated.length, what).toBe(Math.min(Number(all), DATED_BASINS));
+        if (!c) continue;
+        levels.add(c.level);
+        flooded += c.flooded;
+        expect(c.basins, what).toBeLessThanOrEqual(Number(all));
+        expect(c.flooded, what).toBeLessThanOrEqual(c.basins);
+        // A surface renewed now is bare; one still there keeps its dated basins, the largest named.
+        if (w.surfaceAge === 0 && !w.volcanic) expect(c.density, what).toBe(0);
+        const left = dated.filter((i) => i.time > s.clearedAt);
+        expect(c.basins, what).toBeGreaterThanOrEqual(left.length);
+        if (left.length)
+          expect(c.largestBasin, what).toBe(Math.max(...left.map((i) => i.craterKm)));
+        expect(s.clearedAt, what).toBeLessThanOrEqual(ws.star!.age);
+      }
+    }
+    expect([...levels].sort()).toEqual([...CRATERING_LEVELS].sort());
+    expect(flooded).toBeGreaterThan(0);
   });
 
   it('every moon keeps its origin’s limits, and the band the stand-in uses is empty (S14-9 to S14-14)', () => {
@@ -799,7 +862,9 @@ describe('a thousand seeds', () => {
     // Step 10 (S16c-43, S16c-44): 7.6, drier inner disk moons and more impact moons; 4.1 before.
     within('ios', 4, 11);
     // Step 9b's observed disks (S16c-48) moved Callistos from 75.6 to 61.1.
-    within('callistos', 50, 90);
+    // Step 11 (S16c-38): 97.0, as one impact no longer melts a small moon's ice (partly layered
+    // moons 22.5 to 19.3 per 100 bodies, unlayered 9.4 to 12.4).
+    within('callistos', 80, 115);
     within('trait-dark-trailing', 9, 16);
     within('trait-hazy', 1.2, 3);
     // Since step 9's ages from 0.3 Gyr, every moon of a system under `OLD_ICE_AGE` (1 Gyr, about
@@ -1075,7 +1140,9 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   // light metals 0.289 and 0.153, sulfides 0.751 and 0.344, phosphate 0.828 (0.345 and 0.120,
   // 0.782 and 0.382, 0.851 before).
   'light-metal-ore': { any: [0.22, 0.36], rich: [0.1, 0.21] },
-  'sulfide-ore': { any: [0.68, 0.82], rich: [0.28, 0.42] },
+  // Since step 11 (nearly every body dates its three largest basins, so more start hot water):
+  // sulfides 0.818 and 0.458.
+  'sulfide-ore': { any: [0.74, 0.88], rich: [0.38, 0.53] },
   'rare-earth-ore': { any: [0.79, 0.93], rich: [0.12, 0.24] },
   'uranium-ore': { any: [0.79, 0.93], rich: [0.02, 0.06] },
   'platinum-ore': { any: [0.35, 0.51], rich: [0.24, 0.38] },
