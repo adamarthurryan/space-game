@@ -2,13 +2,13 @@
 
 This expands [sprint 16c](milestone-2-sprints.md#sprint-16c--body-level-diversity) of milestone 2. It follows the study note [body-diversity.md](notes/body-diversity.md), whose questions were answered by the user before this plan, "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies).
 
-**Status:** part 1 built and tuned (steps 1 to 8); the look is next.
+**Status:** part 1 built and tuned (steps 1 to 8); the look is done and its answers are below (finalised). Part 2 (steps 9 to 16) is next.
 
 **Goal:** each planet and moon has a character of its own, not only the system as a whole. At sprint 16's checkpoint 68% of large moons came out identical (icy, airless, no ocean, quiet). This sprint adds a second level to the generator that refines each body. There are two halves, with a look at systems between them:
 
 - **First half:** moon systems (resonant chains and the tidal heat they force, how far a body separated into layers, air made from ices, coatings, surface age); ice physics (ice lost from airless bodies at the right pace, with the mass and radius it takes; steam; thaws near a red giant); three climate fixes (eccentric orbits, volcanoes under deep water, steam over hot seas). Also the description: a new surface type for old ice, a list of **traits**, the **surface age**, processes **going on today**, and a character line.
 - **The look**, together with the user: are bodies now distinct? It also decides life shaping the climate (E2), the youngest age, and the second half's details.
-- **Second half:** branching events (giant impacts with lasting results, snowball episodes, magnetic fields, chaotic tilts, overturns of the whole surface, flood basalts) and life (extinction resets, phosphate from living seas, the odds of life checked again).
+- **Second half,** as changed by the look: giants without the tuning and the new ages; physics fixes; **bombardment** as a rate over time; branching events (giant impacts with lasting results, snowball episodes, magnetic fields, chaotic tilts, overturns, flood basalts, cryovolcanism); **deterministic life** with a complex stage and extinction resets; **deterministic deposits**.
 
 **Out of scope:**
 - hiding anything from the player: everything the generator knows is shown (the user's answer; sprint 17 or 20 hides facts until surveyed);
@@ -35,7 +35,7 @@ From the discussion of the study note:
 | Life shaping air and climate (E2) | Decided at the look |
 | Processes caught in the act | Short processes that started at a random time inside a step have a real date and duration. One still going at the star's age is **ongoing**, so the chance is its duration over the step's length, as the user proposed. Frequent minor ones are drawn once at the present day with that chance. Rate-based processes are ongoing when they would finish soon (S16c-7) |
 | Ages | Today 1 to 10 Gyr, capped at 90% of the star's life, with a separate roll making about 11% of eligible G and F stars evolved. **Answered by the user after step 8b:** the age is drawn evenly from 0.3 Gyr to the smaller of 11 Gyr and the star's life × (1 + `RGB_END`); a star whose age is past its turnoff is evolved. Built in the second half (S16c-33) |
-| Target for the look | Moons that are icy, airless, oceanless and quiet fall from 68% to **under about 40%** (S16c-8) |
+| Target for the look | Moons that are icy, airless, oceanless and quiet fall from 68% to **under about 40%** (S16c-8; dropped at the look for the detailed statistics) |
 
 Once agreed, these go in `docs/decisions.md` (step 12):
 - **657:** a second level of the generator: the present-day world gains traits, the surface age, processes going on today and `cratered-ice`, at `SAVE_VERSION` 7;
@@ -44,7 +44,12 @@ Once agreed, these go in `docs/decisions.md` (step 12):
 - **660:** processes going on today: dated episodes, draws by duty cycle, and rate-based processes;
 - **661:** nothing hidden until a later sprint. This amends S15-27 for the facts added here;
 - **662** (second half): extinction resets of complex life;
-- **663** (second half): ages drawn evenly from 0.3 Gyr to the smaller of 11 Gyr and the end of the star's red giant branch, with evolved stars following from the age. This amends S13-12 (ages 1 to 10 Gyr, at most 90% of the life) and S16b-10 (the separate evolved roll).
+- **663** (second half): ages drawn evenly from 0.3 Gyr to the smaller of 11 Gyr and the end of the star's red giant branch, with evolved stars following from the age. This amends S13-12 (ages 1 to 10 Gyr, at most 90% of the life) and S16b-10 (the separate evolved roll);
+- **664** (the look): life is certain once its conditions hold, in three stages (simple, oxygen-making, complex), under ice too, up to 423 K. This amends decision 649 (the 0.5 rolls) and closes open question 13;
+- **665** (the look): deposits exist whenever their rule's conditions hold; the old odds become a hidden rarity. This amends sprint 16's odds (S16-14);
+- **666** (the look): bombardment is a rate over time for each system (a falling term, a steady tail and a late spike), giving crater density and basins by number; planet-scale giant impacts stay dated events. This amends S14-8 (0 to 3 large impacts);
+- **667** (the look): no tuning toward a share. The gas giants' growth goes back to its physical scaling, and shares are compared with surveys, not targeted. This amends decision 626 and S13-18's tuning; the star mix (S13-10) stays for now;
+- **668** (the look): water vapour escapes by the energy-limited law, not a fixed 50 Myr. This amends S15-21.
 
 ## The layers it touches
 
@@ -249,59 +254,107 @@ The look decides:
 
 The look's answers are added to this plan before step 9.
 
-### The look's answers (in discussion)
+### The look's answers
 
-From the user's review notes ([`notes/look-16c-review-notes.md`](notes/look-16c-review-notes.md)). Settled so far:
+From the user's review notes ([`notes/look-16c-review-notes.md`](notes/look-16c-review-notes.md)) and the discussion after them. Each is planned in part 2 below.
 
-- **Life is deterministic:** certain once its conditions hold, no roll. Simple life after 500 Myr, oxygen-making 1 Gyr after that, and a new **complex life** stage 1 Gyr after that. Replaces decision 649's 0.5 rolls and S16c-32. The clocks run one after another: simple at 0.5 Gyr of liquid water, oxygen-making at 1.5, complex at 2.5. No life above 423 K (150 °C), an optimistic limit set by how stable life's molecules are; pressure keeps water liquid but doesn't raise that limit much. **Life under ice** reaches simple life at 500 Myr of an ocean on rock and skips oxygen-making (no sunlight under the ice). It reaches complex life at 2.5 Gyr, like the surface's total; oxygen made from the surface ice by radiation and carried down, as proposed for Europa, is the basis. The stance on life is optimistic but balanced where nothing says otherwise.
-- **Deposits are deterministic:** a deposit exists whenever its rule's conditions hold. Its odds become a hidden rarity (how widespread or hard to find it is), which the element mix still scales. Rich and lean stay separate rules, each certain when its conditions hold. History rules whose odds did the filtering get tighter physical conditions instead (rich rare earths, layered platinum and others, re-measured). A **bulk light-metal** rule is added for any silicate rock (about 1% aluminium and 10% magnesium, refined inefficiently), beside a lean one for crust reworked by volcanism (7–8% aluminium) and the rich anorthosite highlands.
-- **Bombardment** as an intensity per epoch starts in this sprint, not in 16d:
-  - **The rate:** one impact rate per system, shaped like the Moon's (Neukum et al. 2001: a term falling by e in about 150 Myr plus a steady tail). It is scaled by the debris left (the disk's solids beyond the planets, the belts) and has **a late spike** (a dated instability, 0.05–1 Gyr, in systems with giants; stronger after a grand tack or a moving giant). Per body, it is scaled by gravitational focusing and nearness to a belt or giant.
-  - **Crater density** integrates the rate since `renewedAt`; renewal resets it, thick air shields against small impactors, and water and weather erode. It is shown as a **cratering level** (light, moderate, heavy, saturated) in the inspector's Physical section, with the density kept for 16d. Surface age stays the time since renewal.
-  - **Basins:** described by numbers, not tracked one by one. The count over the basin size comes from the integrated rate and a size–frequency law, along with the largest basin and the flooded share. Only the few largest (about three) are dated entries, carrying the history lines, hot water, melting and deposit sites. Deposits read both: a basin deposit exists if any qualifying basin does, and grows with the count. Planet-scale giant impacts stay stage 5 events in the first ~100 Myr.
-  - **Lava-flooded basins:** a basin formed before or during a body's volcanism floods (generalising `lava-plains`), giving part 2's two-faced trait a cause.
-  - **Going on now:** a heavy-bombardment process where today's rate is above about 10 times the Moon's today: colour and fresh craters for now.
-  - **Deposits:** impact-melt sulfides on qualifying basins, hydrothermal deposits in fresh craters, impactor metal in large basins on airless bodies, polar ice from comets, and water delivery from the same rate.
-- **The gas-giant tuning is dropped:** growth and efficiency go back to their physical scaling, and the result is compared with surveys, not tuned to a share.
-- **The star mix stays** as it is for now.
-- **Surface temperature** is shown in the inspector's Physical section.
-- **Deferred:** the wider deposits revisit (a trace tier, biomass, deposits under the ice), before sprints 19 and 20. Gaian steering, other surface liquids, weird rain, space weather beyond the XUV and a "cool" score go to `gameplay-ideas.md`.
-- **Fixes:** the swelling star's entry before what it caused.
+- **Part 1 is enough.** The look found decent variety within and among systems.
+- **No single plain-moon target** (S16c-8 is dropped). Variety is judged by the detailed statistics (`npm run systems -- --detail`); the thousand-seed ranges only catch accidental changes.
+- **Life is deterministic and optimistic** (S16c-34): certain once its conditions hold. Three stages in sequence, a new **complex** one included: simple at 0.5 Gyr of liquid water, oxygen-making at 1.5, complex at 2.5. No life above 423 K. Under ice: simple at 0.5 Gyr of an ocean on rock, then complex at 2.5 Gyr, skipping oxygen-making. Replaces decision 649's rolls and S16c-32.
+- **Deposits are deterministic** (S16c-35): present whenever their rule's conditions hold, with the odds turned into a hidden rarity. Rich and lean stay separate rules; history rules get tighter physical conditions; light metals gain bulk and lean grades.
+- **Bombardment as a rate**, in this sprint (S16c-36 to S16c-40): a rate for each system with a late spike, crater density and a cratering level in the inspector, basins described by number with the largest few dated, lava-flooded basins, heavy bombardment going on now in young systems, and its deposits.
+- **No tuning toward shares** (S16c-41): the gas-giant tuning is dropped first, and its shares are shown to the user before the rest of part 2 is tuned. The star mix stays for now.
+- **Physics fixes** (S16c-42 to S16c-44): water escapes by the energy-limited law; a giant's disk moons take their ices from the giant's own disk, so Titans can come from giants, and a Titan needs a frozen surface; more giant-impact moons round rocky planets.
+- **New traits:** cryovolcanism, with plumes going on now (S16c-45); `once-wet` (S16c-46).
+- **Fixes** (S16c-47): the four small oddities, the swelling star's entry order, and surface and equilibrium temperatures in the inspector's Physical section.
+- **Left as they are:** Ios stay rare (no tuning for them); the star mix.
+- **Later:** E2 (life shaping air and climate), with Gaian steering, to `gameplay-ideas.md`. The wider deposits revisit (a trace tier, harvesting biomass, deposits under the ice and from cryovolcanoes, how widespread a deposit is beyond its rarity) comes before sprints 19 and 20. Other surface liquids, weird rain, space weather beyond the XUV and a "cool" score with a difficulty score for choosing systems go to `gameplay-ideas.md`.
 
-## Part 2: branching events and life (generator)
+## Part 2: the look's changes, branching events and life (generator)
 
-Planned in less detail; the look may change it.
+Each part can be built and tested on its own. Statistics, inspector rows, names, character words and browser filters for a part's new facts are built in that part's step.
 
-### Episodes
+### Systems: giants and ages (step 9)
+
+- **S16c-41, giants without the tuning.** `GROWTH_STAR_EXPONENT` goes from 2 to 0.5 (√M★ from the orbits alone), `EFFICIENCY_STAR_EXPONENT` from 0.7 to 0, and `EFFICIENCY_MEDIAN` is reset from what sweeping up drifting solids justifies, with its reason in its comment. Report the shares of gas giants by star type, planets by kind and mass (rocky, icy and sub-Neptune super-Earths of 1.5 to 10 M⊕), and planets per system, beside survey figures with sources. `MIN_PLANETS` and the seeds test's ranges (the gas-giant share, the migration mix, chains, rings) are set again from the result. **A short checkpoint with the user** after this step: the shares are shown before anything else is tuned against them.
+- **S16c-33, ages and evolved stars** (the user's decision, after step 8b). The age is drawn evenly from `MIN_AGE` 0.3 Gyr to the smaller of `MAX_AGE` 11 Gyr and the star's life × (1 + `RGB_END`), in `cloud.ts`, still after the type and the mass. A G or F star whose age is past its turnoff is evolved, with τ = age / life − 1 into `lateTrack`; `EVOLVED_CHANCE`, the cap at 90% of the life and `MAX_EVOLVED_AGE` go, and `drawLateLife` keeps only the track (its stream may stay, drawing nothing, or go: say which). The shares of evolved stars should come out near today's (about 9 to 11% of the stars that can evolve); the seeds test's ranges are set again. Young systems need a check: every planet, giant impact and impact moon must form before the age (stage 5's dates, `LATE_DELAY`), and `stepTimes` still has 30 steps from 10 Myr.
+
+Both move every seed; the fixture is re-recorded once, at step 15.
+
+### Physics fixes (step 10)
+
+- **S16c-42, water escape.** The `water` process's fixed `WATER_LOSS_TIME` (50 Myr, S15-21) is replaced by energy-limited escape driven by the XUV (as `envelopeEscape`: η × F_XUV × πR³ / (G M), hydrogen from split water, the oxygen left behind or drawn down into the rock), with the diffusion limit as a cap. Large bodies round faint stars keep steam longer; the runaway greenhouses' share is re-measured. The hand-made Venus still loses its water in its first billion years.
+- **S16c-43, Titans from giants.** A giant's disk moons take their `iceMix` from the giant's own disk (its temperature falling outward from the planet, about T ∝ r^−3/4 from `GIANT_DISK_T` at the planet's surface, to tune on Jupiter and Saturn), not from the star's disk at the giant's distance. So the outer disk moons of a cold giant hold ammonia and methane, as Titan does. `isTitan` also needs a frozen surface (`icy` or `cratered-ice`), so warm moons under carbon dioxide no longer count. Titans per 100 giants are re-measured, by origin.
+- **S16c-44, giant-impact moons.** Stage 5's giant-impact moons round solid planets come at a rate like the Solar System's (one in four rocky planets of at least `IMPACT_MOON_MIN_MASS`), from the embryo phase in the first ~100 Myr (see S16c-38). Rocky planets with a moon rise from 4% toward 20 to 30%.
+- **S16c-47, fixes:**
+  - an ocean world under air thinner than `WEATHERING_AIR` is renewed by its sea (an ocean surface renews itself);
+  - layering traits are left off bodies stripped to rock (`ice-stripped` and no ice left);
+  - no layering trait for a body with an envelope;
+  - `thawed` is kept once earned, even if the sea later boils;
+  - the swelling star's entry sorts before the entries it caused at the same date;
+  - the inspector's Physical section shows the surface temperature and the equilibrium temperature, the World section no longer repeating it.
+
+### Bombardment (step 11)
+
+- **S16c-36, the rate.** Stage 5 draws, on `gen-star/bombardment`, the system's impact rate: Neukum et al. (2001)'s lunar chronology, N(>1 km) = 5.44 × 10⁻¹⁴ (e^(6.93 T) − 1) + 8.38 × 10⁻⁴ T per km² (T in Gyr before the present for the Moon), recast in time since collapse: a term falling by e in `BOMBARD_DECAY` (about 150 Myr) and a steady tail. Scaled by the debris left: the disk's solids beyond the outermost planet and the belts' masses, against the Solar System's. **A late spike** in systems with a gas or ice giant: a dated instability, uniform in `SPIKE_TIME` 0.05 to 1 Gyr, decaying by e in `SPIKE_DECAY`, its strength drawn and multiplied after a grand tack or a moving giant. Logged on the star (`instability`). Per body, the rate is scaled by gravitational focusing (1 + v_esc² / v_enc², with v_enc from the orbit as in `impactSpeed`) and by place: a giant's moons get the giant's focusing (Zahnle et al. 2003), bodies near a belt more of the tail.
+- **S16c-37, crater density.** New value `craters` (craters of 1 km or more per km², the Moon's scale), set by a new process `bombardment` before `resurfacing`: the rate integrated over the step, times the share that reaches the ground (thick air stops small impactors: `AIR_SHIELD`, after Venus), less erosion (liquid water under air, weathering). Renewal resets it (`resurfacing` sets it to 0 where it renews). The world gets `cratering`: `light`, `moderate`, `heavy` or `saturated` (by `CRATER_LEVELS`, saturation near the lunar highlands), and its density, kept for 16d. Shown as a Physical row. Surface age stays the time since renewal.
+- **S16c-38, basins and giant impacts.**
+  - **Basins** (craters of `BASIN_KM` 300 km or more) are numbers, not a list: `basins` (count over the body's history, from the integrated rate × area and a size–frequency law, cumulative N ∝ D^−2 at large sizes), `basinsSince` (since the last renewal), `largestBasin` (km, the largest drawn from that law) and `floodedShare`. A size cap relative to the radius stands for impacts that would shatter the body. The largest few (`DATED_BASINS`, 3) are drawn as dated entries (`large-impact`, as today), carrying the history lines, hot water, the melting of small bodies and deposit sites. Stage 5's `strikePlanets` and `strikeMoons` (0 to 3 impacts) are replaced by this.
+  - **Planet-scale giant impacts** (an embryo striking a planet in the first ~100 Myr) stay separate dated stage 5 events: they make impact moons (S16c-44) and the lasting outcomes of S16c-29.
+  - A Moon-like history should give about 40 to 50 basins on a Moon analogue (the classic counts; GRAIL found more); `analogues.test.ts` checks the Moon and Mercury.
+- **S16c-39, lava-flooded basins.** A basin formed before or while the body is volcanic floods; `floodedShare` is the share of basins flooded. This generalises `lava-plains` (after a full melt) and replaces it where both apply. A locked body with most flooded basins on one side gains the `two-faced` trait's cause (S16c-29).
+- **S16c-40, going on now and deposits.**
+  - Ongoing `heavy-bombardment` where today's rate on the body is above `HEAVY_NOW` (10) times the Moon's today: colour and fresh craters for now.
+  - **Deposits:** impact-melt sulfides on each body with a basin over `IMPACT_ORE_CRATER_KM` on a differentiated rocky body (certain, its size growing with the count); hydrothermal deposits in fresh craters on wet bodies (`hotWater`); impactor metal (lean iron-nickel and platinum) in large basins on airless bodies; polar ice from comets on cold airless poles; stage 5's water delivery from the same rate (`deliverWater` keeps its own stream and scales by the system's rate).
+  - The history digest says how heavily the body was bombarded and when the spike came.
+
+### Branching events (step 12)
 
 - **S16c-23, dated episodes** (`evolution/episodes.ts`). An `EpisodeRule` is a `Rule` with `again` and its own dates. When its `when` holds it rolls a chance per Gyr, then draws a start uniform within the step and a duration from its range. It logs `<kind>-began` at the start, and `<kind>-ended` at the end if that comes before the age (in a later step if need be). `BodyStateValues.episodes` holds the current ones. While one is active at a step's end, its effect holds in that step. Lasting effects (a reset, a renewed surface) apply at its start or end, even when it begins and ends inside one step. One still active at the age is **ongoing**, so the user's ratio (duration over the time it could have started in) comes out by itself. The summary lists every episode.
 - **S16c-24, duty cycle.** Frequent short events are not logged one by one. At the present day one draw, chance = rate × duration, says whether one is going on now (as methane does in part 1).
-
-### Branching events (C)
-
-- **S16c-25, snowballs (C2).** A dated episode on a body with liquid surface water, plates and a surface temperature under `SNOWBALL_NEAR` (285 K): `SNOWBALL_PER_GYR` (0.5, to tune), lasting 10 to 60 Myr (Hoffman et al. 1998). While active, the water is ice and the albedo is ice's. A body without volcanism when it begins can't escape, so the freeze is permanent and logged `froze-over`, not as an episode. Trait `snowball-past`; ongoing `snowball`. It always counts as an extinction reset (E1).
+- **S16c-25, snowballs (C2).** A dated episode on a body with liquid surface water, plates and a surface temperature under `SNOWBALL_NEAR` (285 K): `SNOWBALL_PER_GYR` (0.5, to tune), lasting 10 to 60 Myr (Hoffman et al. 1998). While active, the water is ice and the albedo is ice's. A body without volcanism when it begins can't escape, so the freeze is permanent and logged `froze-over`, not as an episode. Trait `snowball-past`; ongoing `snowball`. It always counts as an extinction reset (S16c-30).
 - **S16c-26, overturns and flood basalts (C5).** An overturn is a dated episode on a stagnant-lid rocky planet of at least `PLATES_MASS` with heat ≥ `OVERTURN_HEAT`: about one per Gyr, lasting 10 to 100 Myr (Strom, Schaber and Dawson 1994). It renews the surface, makes the body volcanic and outgasses `OVERTURN_CO2`. Trait `overturned`; ongoing `overturn`. Flood basalts are by duty cycle on volcanic rocky bodies: about 1 Myr every 25 Myr, so about 4% are erupting now. Ongoing `flood-basalt`, description only.
 - **S16c-27, magnetic fields (C3).** The new value `field`. On for a body with an iron core (melt `full`, iron share ≥ `DYNAMO_IRON`), radius ≥ `DYNAMO_RADIUS`, and heat ≥ `DYNAMO_HEAT`, or for a layered icy moon with an iron core and tidal heat (Ganymede). It ends when the heat falls (logged `field-died`). Traits `magnetic-field` and `dead-field`. Air loss is unchanged.
 - **S16c-28, chaotic tilt (C4).** A planet without a large moon, at `CHAOTIC_TILT_CHANCE` (0.3, on its own stream in stage 5), gets `chaotic-tilt`. Its tilt is then drawn isotropic, from the conversion's same draw, through the branch that today takes 10% of planets. `BodyFixed.tilt`, which re-derives the tilt, reads the same flag.
-- **S16c-29, giant impacts with lasting results (C1).** Stage 6 already applies stage 5's dated large impacts. Each impact on a planet above `OUTCOME_MASS`, if the impactor is at least `OUTCOME_SHARE` of the planet's mass, draws an outcome (Asphaug and Reufer 2014; Marinova and others 2008):
+- **S16c-29, giant impacts with lasting results (C1).** Each planet-scale giant impact (S16c-38) on a planet above `OUTCOME_MASS`, if the impactor is at least `OUTCOME_SHARE` of the planet's mass, draws an outcome (Asphaug and Reufer 2014; Marinova and others 2008):
   - `stripped-mantle`: `STRIP_SHARE` of the rock is lost, through `lost` (S16c-5, now for any ingredient), so the iron share rises. The planet loses mass, which only makes its sphere of influence smaller, so the spacing holds;
-  - `two-faced`: one hemisphere's crust is thinner (a trait for 16d);
+  - `two-faced`: one hemisphere's crust is thinner (a trait for 16d), also given by flooded basins on one side (S16c-39);
   - `knocked-over`: the tilt is re-drawn isotropic, read by the conversion as for chaotic tilts.
-  
+
   The impact's log entry records the outcome. The deposits read `stripped-mantle` (metal core in reach: `metal-core` applies as for broken cores).
+- **S16c-45, cryovolcanism.** Trait `cryovolcanic` on an icy body with an ocean under the ice and tidal heat ≥ `OCEAN_HEAT`, or the rock's heat keeping its ocean within `CRYO_SHELL` of the surface (Enceladus, Europa, perhaps Triton). Ongoing `plumes` by duty cycle (`PLUME_DUTY`, on its own stream `<body>/ongoing/plumes`). Its surface counts as renewed while cryovolcanic. Deposits from it wait for the deposits revisit.
+- **S16c-46, once wet.** Trait `once-wet` on a solid body with at least `ONCE_WET_YEARS` (100 Myr) of liquid surface water in its past and none today (Mars). Read from `wetYears`; nothing new in the state.
 
-### Life (E)
+### Life (step 13)
 
+- **S16c-34, deterministic life** (`rules/life.ts`). Every life rule has odds 1:
+  - `simple-life` at `SIMPLE_LIFE_YEARS` 0.5 Gyr of liquid surface water;
+  - `oxygen-life` `OXYGEN_LIFE_YEARS` 1 Gyr after simple life, with liquid water throughout;
+  - `complex-life` (new) `COMPLEX_LIFE_YEARS` 1 Gyr after oxygen-making life. `LifeState` gains `'complex'` in `model/system/` (`SAVE_VERSION` stays 7, not yet released); names, colour in the browser, the character line;
+  - **under ice:** `life-under-ice` at 0.5 Gyr of an ocean on rock; `complex-under-ice` (new) at `COMPLEX_UNDER_ICE_YEARS` 2.5 Gyr of it, skipping oxygen-making (its basis: oxidants made from the surface ice by radiation and carried down, as proposed for Europa). The summary's `hidden` carries how far it went;
+  - **the limit:** no life of any kind while the water is above `LIFE_MAX_TEMPERATURE` 423 K (150 °C, an optimistic limit from how stable life's molecules are; the warmest known growth is 122 °C, at 20 MPa); a body that passes it loses its life (`life-ended`).
+  - The clocks count wet time from when the conditions began, and reset with the life (S16c-30).
 - **S16c-30, extinction resets (E1), the user's rule** (`rules/life.ts`, `life-reset`):
   - **What counts:**
     - a change of surface temperature of at least `RESET_CHANGE` (50 K) within `RESET_WINDOW` (300 Myr), measured on temperatures interpolated linearly in log time between step ends (`BodyHistory` keeps each step's end temperature for the rule);
     - a freeze of the surface water (a snowball or a permanent freeze).
-  - **What happens:** oxygen-making life becomes simple life, logged `life-reset`, with the trait `life-reset`. Oxygen stays in the air for `OXYGEN_FADE` (100 Myr; ongoing `oxygen-fading` until then). `oxygen-life` may roll again once `RECOVERY_YEARS` (1 Gyr) of liquid water have passed since the reset. A body may be reset more than once.
-  - **What doesn't change:** heat alone never ends life, and a boiled sea ends all life as today.
-- **S16c-31, phosphate from living seas (E3).** `biomass-phosphate` (`rules/history.ts`), lean, setting `ocean`: on a world with surface life and no land (ocean, not continental). The hidden number is `BIOMASS_P_BAND` × the star's phosphorus, scaled down for a world without land (`NO_LAND_FACTOR`). Harvesting it is milestone 3's.
-- **S16c-32, the odds again.** With resets in, the report gives life's shares (surface life, oxygen-making, under ice, reset at least once) over a thousand seeds. With the user, decide whether decision 649's 50% rolls change, and close open question 13 or carry it on.
-- **S16c-33, ages and evolved stars** (the user's decision, after step 8b). The age is drawn evenly from `MIN_AGE` 0.3 Gyr to the smaller of `MAX_AGE` 11 Gyr and the star's life × (1 + `RGB_END`), in `cloud.ts`, still after the type and the mass. A G or F star whose age is past its turnoff is evolved, with τ = age / life − 1 into `lateTrack`; `EVOLVED_CHANCE`, the cap at 90% of the life and `MAX_EVOLVED_AGE` go, and `drawLateLife` keeps only the track (its stream may stay, drawing nothing, or go: say which). The shares of evolved stars should come out near today's (about 9 to 11% of the stars that can evolve); the seeds test's ranges are set again. Young systems need a check: every planet, giant impact and impact moon must form before the age (stage 5's dates, `LATE_DELAY`), and `stepTimes` still has 30 steps from 10 Myr. This moves every seed's age, and so every system; re-record the fixture.
-- **E2** (life shaping the climate), if agreed at the look: simple life adds methane, oxygen-making life removes it, and life speeds weathering. It is planned at the look.
+  - **What happens:** oxygen-making and complex life become simple life, logged `life-reset`, with the trait `life-reset`. Oxygen stays in the air for `OXYGEN_FADE` (100 Myr; ongoing `oxygen-fading` until then). The clocks to oxygen-making (1 Gyr) and complex life (1 Gyr more) start again from the reset. A body may be reset more than once.
+  - **What doesn't change:** heat alone, under the limit, never ends life, and a boiled sea ends all life as today.
+- **S16c-31, phosphate from living seas (E3).** `biomass-phosphate` (`rules/history.ts`), lean, setting `ocean`: on a world with surface life and no land (ocean, not continental). Certain, as every deposit now (S16c-35); its hidden number is `BIOMASS_P_BAND` × the star's phosphorus, scaled down for a world without land (`NO_LAND_FACTOR`). Harvesting it is milestone 3's.
+- The analogues' Earth must reach complex life in every run; Mars-like planets with a long wet past may now hold simple life (it ended when the water went: `livedOnce`). Life's shares are reported (surface life ever, today, oxygen-making, complex, under ice, reset at least once) and shown at the closing look.
+
+### Deposits (step 14)
+
+- **S16c-35, deterministic deposits** (`evolution/deposits/`). A rule whose `applies` and `when` hold always places its deposit: `odds` is dropped from `DepositRule` and `MAX_ODDS` goes. Each rule's old odds become the median of a hidden **rarity** (`DepositInstance.rarity`, 0 to 1: the share of the setting where the deposit is found, so how hard it is to find in sprints 19 and 20), log-uniform in a band round it and scaled by the element mix as the odds were (phosphorus, sulfur, uranium, C/O). It scales the size in tonnes (the `regionalTonnes` area share). Hidden, as the grade's number is.
+  - **Rich and lean stay separate rules.** Where a rule's odds did the filtering, its conditions become tighter physical ones instead, each with its reason: rich rare earths (longer volcanism, `REE_VOLCANIC_YEARS` raised, and carbonate-rich magma), layered platinum (a large, slowly cooled intrusion: plates and long volcanism on a larger body), rich uranium (longer oxidising water), hydrothermal sulfides (plates or an impact basin with hot water), nickel sulfides (a full melt and sulfur above solar), and any other whose share over a thousand seeds rises past the plausible. Each material's share of systems is reported before and after; `MATERIAL_SHARES` in the seeds test is set again.
+  - **Light metals:** `bulk-light-metals` on any silicate rock surface (about 1% aluminium and 10% magnesium in undifferentiated rock: refined inefficiently, as from chondrites), `lean-light-metals` on crust reworked by volcanism (basalt, 7 to 8% aluminium: any rocky body with volcanic years), and the existing rich highlands crust and titanium lava.
+  - The deposit analogues (`depositAnalogues.test.ts`) are rewritten from shares of runs to what each body must and must not hold; the Moon, Earth and Mars keep their lists.
+
+### Left out or later
+
+- **E2** (life shaping air and climate) and Gaian steering go to `gameplay-ideas.md`.
+- **Ios** stay as they come out.
+- **The star mix** stays (M 30%, K 35%, G 25%, F 10%; about 73, 13, 7 and 3% in the solar neighbourhood).
 
 ## Files
 
@@ -334,7 +387,17 @@ Planned in less detail; the look may change it.
 | `app/ui/panels/worldText.ts`, `bodyDetails.ts`, `BodyInspector.tsx` | names, rows, `characterLine` |
 | `app/ui/systems/*`, `app/store/systemBrowser.ts` | filters, the character line, the `cratered-ice` colour |
 | `app/render/bodyStyle.ts`; `scripts/textures/generic.py`; `public/textures/generic/old-ice.*` | the `old-ice` look |
-| `test/smoke/generated.mjs` | a chain seed and a Titan seed |
+| `test/smoke/generated.mjs` | a chain seed and a Titan seed; part 2: a cratering row, a complex-life world |
+| `generation/systems/cores.ts` (part 2) | the growth and efficiency exponents back to physical values (S16c-41) |
+| `generation/systems/cloud.ts`, `lateStar.ts` (part 2) | the new age draw; evolved stars from the age (S16c-33) |
+| `generation/systems/bombardment.ts`, new `impactRate.ts` (part 2) | the system's rate and spike, basins by number, giant impacts from the embryo phase, more impact moons, water delivery from the rate (S16c-36, S16c-38, S16c-44) |
+| `generation/systems/moons.ts` (part 2) | disk moons' ices from the giant's disk (S16c-43) |
+| `generation/systems/evolution/processes.ts` (part 2) | energy-limited water escape (S16c-42); `bombardment` (S16c-37); fixes (S16c-47) |
+| `generation/systems/evolution/rules/life.ts` (part 2) | deterministic life, `complex-life`, `complex-under-ice`, the limit, `life-reset` (S16c-34, S16c-30) |
+| `generation/systems/evolution/deposits/` (part 2) | rarity in place of odds, tighter conditions, light-metal grades, bombardment's deposits (S16c-35, S16c-40) |
+| `model/system/body.ts` (part 2) | `LifeState` `'complex'`; `WorldFacts.cratering`; traits `cryovolcanic`, `once-wet`; ongoing `heavy-bombardment`, `plumes`; `DepositInstance.rarity` |
+| `app/ui/panels/*` (part 2) | Physical: surface and equilibrium temperatures, cratering; names and character words for the new facts |
+| `docs/gameplay-ideas.md` | the look's deferred ideas |
 
 ## Steps
 
@@ -353,17 +416,20 @@ Planned in less detail; the look may change it.
    - write `look-16c.md`, and look with the user;
    - add the look's answers to this plan;
    - bring `docs/guides/generator.md` up to date with the look's answers.
-9. **Episodes and branching events:** the episode mechanism, snowballs, overturns, flood basalts, magnetic fields, chaotic tilts (C2 to C5).
-10. **Giant impacts with lasting results** (C1), with `lost` extended to rock.
-11. **Life:** extinction resets, phosphate from living seas, and the odds checked with the user (E1, E3, S16c-32). Also ages and evolved stars (S16c-33), and E2 if agreed at the look.
-12. **Tuning and docs:**
-    - re-record the fixture;
+9. **Giants and ages** (S16c-41, S16c-33), then **a short checkpoint with the user** on the planet shares.
+10. **Physics fixes:** water escape, Titans from giants, impact moons, the small fixes and the inspector's temperatures (S16c-42 to S16c-44, S16c-47).
+11. **Bombardment:** the rate and spike, crater density and the cratering level, basins by number and giant impacts, lava-flooded basins, heavy bombardment now (S16c-36 to S16c-40, its deposits in step 14).
+12. **Branching events:** episodes, snowballs, overturns, flood basalts, magnetic fields, chaotic tilts, giant-impact outcomes with `lost` extended to rock, cryovolcanism and `once-wet` (S16c-23 to S16c-29, S16c-45, S16c-46).
+13. **Life:** deterministic life, complex life, life under ice, the limit, extinction resets, phosphate from living seas (S16c-34, S16c-30, S16c-31).
+14. **Deposits:** deterministic deposits with rarity, tighter history rules, light-metal grades, bombardment's deposits (S16c-35, S16c-40).
+15. **Tuning and docs:**
+    - re-record the fixture (`generator12.json`, `GENERATOR_VERSION` 12: part 2 moves every seed; the one raise covers the sprint's second half);
     - `features.md` (World generation), `architecture.md` (Generation pipeline; Celestial bodies), `interface.md` (inspector, browser);
-    - decisions 657 to 663;
-    - `gameplay-ideas.md`: remove what was built (the thaw, methane air, phosphate from seas); keep the Oort cloud, stirred belts, moons spiralling in, and E2 if left;
+    - decisions 657 to 668;
+    - `gameplay-ideas.md`: remove what was built (the thaw, methane air, phosphate from seas); keep the Oort cloud, stirred belts, moons spiralling in, E2 and the look's deferred ideas;
     - the layers' `CLAUDE.md`s, the root `CLAUDE.md`'s status, and `milestone-2-sprints.md`;
     - `docs/guides/generator.md`, brought up to date (it is kept up to date at the end of each sprint and at each look for the rest of milestone 2).
-13. **A short closing look** at a dozen systems with the second half's events, before closing.
+16. **A short closing look** at a dozen systems with the second half's events, the planet shares, life's shares and the deposits' shares, before closing.
 
 ## Tests
 
@@ -415,7 +481,15 @@ Planned in less detail; the look may change it.
   - oxygen fades after `OXYGEN_FADE`;
   - a second roll for oxygen-making life after `RECOVERY_YEARS`;
   - a stripped planet's iron share rises and its mass falls;
-  - the chaotic tilt uses the conversion's isotropic branch.
+  - the chaotic tilt uses the conversion's isotropic branch;
+  - **giants:** with the physical exponents, cores grow as √M★ predicts (a unit test on `coreOutcome`);
+  - **water escape:** the energy-limited rate against a hand computation; the analogues' Venus dry within 1 Gyr;
+  - **Titans:** a cold giant's outer disk moon holds ammonia in its `iceMix`; a warm moon under carbon dioxide isn't a Titan;
+  - **bombardment:** the rate reproduces Neukum's N(>1 km) for a Moon analogue at 4.5, 3.8 and 1 Gyr within 10%; the spike adds the drawn mass; a renewed surface starts at 0 craters; thick air lowers the count; a Moon analogue gets 40 to 50 basins (within the classic counts) and saturated highlands, Mercury its own; a basin formed during volcanism floods; heavy bombardment is ongoing in a 0.3 Gyr analogue and not a 4.5 Gyr one;
+  - **life:** a hand-made Earth reaches simple life at 0.5 Gyr, oxygen-making at 1.5 and complex at 2.5, with no draw; under ice, simple then complex, never oxygen-making; nothing above 423 K; a reset sends complex life back to simple and restarts both clocks;
+  - **deposits:** a rule whose conditions hold always places its deposit; the rarity's stream and band; bulk light metals on any silicate rock; each tightened rule fires on a body that meets it and not on one that just misses;
+  - **cryovolcanism** on an Enceladus analogue, not a Callisto; **`once-wet`** on a Mars analogue, not the Moon;
+  - **the fixes:** an ocean world under thin air has a young surface; no layering trait on a body stripped to rock or under an envelope; `thawed` survives a boil; the swelling entry sorts first.
 
 **Generator, a thousand seeds** (`seeds.test.ts`; ranges are first guesses, set in step 8):
 - plain moons under 45% of stepped moons (the look sets the target);
@@ -425,6 +499,10 @@ Planned in less detail; the look may change it.
 - every world's traits and processes are valid, and the surface age is ≤ the body's age;
 - every stepped body holding an ice deposit has ice left in stage 6, and none without;
 - part 2: snowballs ongoing in 0.5 to 5% of bodies that can have one, and resets logged with each one;
+- part 2: every world has a cratering level, renewed surfaces lightly cratered; every basin count consistent with its dated entries; instabilities only in systems with a giant;
+- part 2: life wherever its conditions held long enough (checked against each body's log), none above 423 K; every complex-life world passed through oxygen-making, or is under ice;
+- part 2: every deposit's rule's conditions hold (as today), and no rule's conditions hold without its deposit;
+- part 2: the gas-giant share, evolved stars, Titans by origin and impact moons in the ranges set at steps 9 and 10;
 - **the fixture** (`generator11.json`) after step 8: seeds unchanged by later steps except where a step means to change them; each step's changes are noted, as S16b-63 did.
 
 **Statistics:** the new row fields from hand-made summaries; `reportText` shows the Bodies block; `csvText` has the columns.
@@ -448,7 +526,15 @@ Planned in less detail; the look may change it.
   - every stepped body has a surface age, traits and any processes going on today, saved and shown in the inspector and the browser, with a character line;
   - ice leaves airless bodies at the right pace, and they lose mass with it;
   - the look is written up.
-- **Part 2:** snowballs, overturns, flood basalts, magnetic fields, chaotic tilts and giant-impact outcomes appear across the seeds, some going on today; extinction resets work by the user's rule; phosphate from living seas is placed; life's odds are checked with the user.
+- **Part 2:**
+  - the planet shares without the gas-giant tuning have been shown to the user, and the new ages give evolved stars from the age;
+  - water escapes by the energy-limited law; Titans come from giants as well as impact moons; rocky planets have impact moons at about the Solar System's rate;
+  - every world has a crater density and cratering level from its system's bombardment, with basins by number, lava-flooded basins and heavy bombardment going on in young systems;
+  - snowballs, overturns, flood basalts, magnetic fields, chaotic tilts, giant-impact outcomes, cryovolcanism and `once-wet` appear across the seeds, some going on today;
+  - life is certain where its conditions hold, in three stages and under ice, with extinction resets by the user's rule;
+  - deposits are certain where their conditions hold, with a hidden rarity, and light metals are found beyond the Moon-like crusts;
+  - the four oddities and the swelling order are fixed; the Physical section shows both temperatures and the cratering;
+  - the closing look is done.
 - `npm test`, `npm run lint`, `npm run build`, `npm run format:check`, `npm run smoke` and `npm run perf` pass.
 
 ## Risks
@@ -457,6 +543,9 @@ Planned in less detail; the look may change it.
 - **Mass changing in stage 6.** About 20 readers of `BodyFixed` move to `bulkOf`. A missed one gives a quietly stale value. The test that `bulkOf` is exact with nothing lost keeps unaffected bodies unchanged; a lint-style test greps `evolution/` for direct reads of the changing fields.
 - **Hertz–Knudsen is steep.** Between 150 and 200 K the rate grows by about 10⁴. Without the lag factor, every icy moon inside 5 AU would lose its ice. The Callisto test is the guard.
 - **Episodes inside long steps.** Effects that start and end inside one step must not leak into the step's end state. The unit tests pin this.
+- **Deterministic deposits.** Rules whose odds filtered may now fire everywhere their conditions hold; rich grades could become common. Each material's share is measured before and after, and conditions are tightened on physical grounds, not by bringing chance back.
+- **Untuned giants.** Giant formation is sensitive to the growth law; the shares may swing far. The checkpoint after step 9 is there so the user sees them before the rest is tuned against them.
+- **Bombardment's cost.** `systemRows` is near its 5 ms budget. The rate is integrated per step in closed form, and basins are numbers, not lists, so a step's cost grows by a few operations a body.
 - **Scope.** The sprint is large. Part 2 is planned so that any of its parts can move to a later sprint without breaking part 1, and the look is where that is decided.
 
 ## As built

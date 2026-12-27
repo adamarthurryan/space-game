@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's look (part 1 built, `GENERATOR_VERSION` 11, before the look's answers).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's look, with its answers (part 1 built, `GENERATOR_VERSION` 11; part 2 planned, not built).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -321,29 +321,51 @@ Then `summaryOf` makes the summary. Readers:
 
 ## 11. Planned and discussed
 
-### Sprint 16c, part 2 (after the look; [sprint-16c.md](../../planning/sprint-16c.md))
+### Sprint 16c, part 2 (planned after the look; [sprint-16c.md](../../planning/sprint-16c.md))
 
-- **Episodes** (S16c-23, S16c-24): the dated-episode mechanism above.
-- **Snowballs** (S16c-25): worlds with seas, plates and a cool climate can freeze over for 10–60 Myr; without volcanoes the freeze is permanent. Trait `snowball-past`, ongoing `snowball`; always an extinction reset.
-- **Overturns and flood basalts** (S16c-26): a Venus-like overturn of a stagnant lid (about one per Gyr, 10–100 Myr), renewing the surface and outgassing; flood basalts by duty cycle (about 4% erupting now).
-- **Magnetic fields** (S16c-27): on with a liquid iron core and heat (or a layered icy moon with tides, Ganymede), off when the heat falls; a trait only, not changing air loss (the science doesn't support it); for milestone 3's radiation.
-- **Chaotic tilts** (S16c-28): planets without a large moon, at 30%, get an isotropic tilt.
-- **Giant impacts with lasting results** (S16c-29): a stripped mantle (a Mercury, through `lost`), a two-faced planet, a knocked-over tilt.
-- **Extinction resets** (S16c-30, the user's rule): life needs only liquid water, but a change of 50 K within 300 Myr (interpolated within long steps) or a freeze turns oxygen-making life back to simple life. Oxygen fades over 100 Myr, and complex life may return after another Gyr. Repeats are allowed.
-- **Phosphate from living seas** (S16c-31): a lean deposit on ocean worlds with life.
-- **Life's odds checked again** (S16c-32; open question 13).
-- **Ages and evolved stars** (S16c-33, decided by the user): ages drawn evenly from 0.3 Gyr to the smaller of 11 Gyr and the end of the star's red giant branch; a star past its turnoff *is* evolved. This replaces the 90% cap and the separate 11% roll, and moves every seed.
-- **Life shaping air and climate** (E2: methane from simple life, its removal by oxygen, faster weathering): to be decided at the look.
+The look's answers change much of what sections 4 to 8 describe. In order of the steps:
 
-### Open at the look ([look-16c.md](../../planning/notes/look-16c.md))
+- **Giants without the tuning** (S16c-41): growth goes back to √M★, and the efficiency loses its star-mass exponent. The shares of giants, super-Earths and sub-Neptunes are compared with surveys, not targeted (about half of systems have a gas giant today, against roughly 10–20% of Sun-like stars observed). The star mix stays.
+- **Ages and evolved stars** (S16c-33): ages drawn evenly from 0.3 Gyr to the smaller of 11 Gyr and the end of the red giant branch; a star past its turnoff *is* evolved. This replaces the 90% cap and the separate 11% roll.
+- **Physics fixes:**
+  - energy-limited water escape in place of the fixed 50 Myr (S16c-42);
+  - a giant's disk moons take their ices from the giant's own disk, so Titans can come from giants, and a Titan needs a frozen surface (S16c-43);
+  - giant-impact moons round rocky planets at about the Solar System's rate (S16c-44);
+  - small fixes, and surface and equilibrium temperatures in the inspector's Physical section (S16c-47).
+- **Bombardment as a rate** (S16c-36 to S16c-40), replacing stage 5's 0–3 large impacts:
+  - each system has an impact rate shaped like the Moon's (Neukum et al. 2001), scaled by leftover debris, with a late spike (an instability at 0.05–1 Gyr) in systems with giants, and scaled per body by focusing and place;
+  - a new `bombardment` process integrates crater density since the last renewal, shown as a cratering level (light to saturated);
+  - basins are numbers (count, since renewal, largest, flooded share), with the largest three dated; lava floods basins formed while volcanic;
+  - planet-scale giant impacts stay dated stage 5 events;
+  - heavy bombardment goes on now in young systems, and bombardment places its own deposits.
+- **Branching events:**
+  - episodes (S16c-23, S16c-24);
+  - snowballs (S16c-25);
+  - overturns and flood basalts (S16c-26);
+  - magnetic fields (S16c-27);
+  - chaotic tilts (S16c-28);
+  - giant-impact outcomes: a stripped mantle, two faces, a knocked-over tilt (S16c-29);
+  - **cryovolcanism** with plumes going on now (S16c-45);
+  - a **`once-wet`** trait (S16c-46).
+- **Deterministic life** (S16c-34, S16c-30, S16c-31):
+  - no rolls: simple life at 0.5 Gyr of liquid water, oxygen-making at 1.5, **complex** at 2.5;
+  - under ice: simple, then complex at 2.5 Gyr, skipping oxygen-making;
+  - nothing above 423 K;
+  - extinction resets (a 50 K change within 300 Myr, or a freeze) send life back to simple and restart the clocks;
+  - phosphate from living seas.
+- **Deterministic deposits** (S16c-35):
+  - a deposit exists whenever its rule's conditions hold, and the old odds become a hidden rarity scaled by the element mix;
+  - rich and lean stay separate rules, with the history rules' conditions tightened on physical grounds;
+  - light metals gain a bulk grade (any silicate rock) and a lean one (volcanic crust).
+- **Versioning:** `GENERATOR_VERSION` 12 and a new fixture at the end of part 2, which moves every seed.
 
-- Whether part 1 is enough.
-- The target for "plain" moons, which may give way to the detailed statistics: the generator gives 75%, against the Solar System's 65% counting confirmed oceans and 30% counting probable ones.
-- Titans: they come from giant-impact moons of icy planets, not giants' disk moons, which get little ammonia. Should a Titan need a frozen surface?
-- Ios are rare.
-- Water escapes large bodies at a fixed 50 Myr, whatever their size (S15-21); energy-limited escape would keep steam worlds.
-- Small oddities: an ocean world with an old surface; layering on stripped bodies; sub-Neptunes described as "separated into rock and ice".
-- From the detailed statistics: no small inner moonlets (about 5.5 moons per giant against 21); few rocky planets with moons; mostly partly layered moons where the Solar System's are mostly fully layered; fewer resonant and tidally heated moons than Jupiter's and Saturn's.
+### Decided at the look ([look-16c.md](../../planning/notes/look-16c.md), [review notes](../../planning/notes/look-16c-review-notes.md))
+
+- Part 1 is enough.
+- There is no single plain-moon target; variety is judged by the detailed statistics.
+- Ios stay rare rather than being tuned.
+- E2 (life shaping climate) is left for later.
+- Still noted from the detailed statistics: no small inner moonlets (about 5.5 moons per giant against 21), and mostly partly layered moons where the Solar System's are mostly fully layered.
 
 ### Later sprints that build on the generator
 
@@ -365,6 +387,7 @@ Then `summaryOf` makes the summary. Readers:
 - **Telling the story:** the history log as a narrative, unlocked by survey.
 - A **difficulty rating** (decision 606), and choosing the target system before the run.
 - More air deposits (oxygen is refined, not raw; giants' air waits for atmospheric flight).
+- From the look: life shaping climate (E2) and Gaian steering; other surface liquids; weird rain; space weather beyond the XUV; a "cool" score; the deposits revisit (a trace tier, biomass, deposits under the ice) before sprints 19 and 20.
 
 ## 12. Recipes
 

@@ -99,3 +99,7 @@ The probable oceans of mid-sized moons (Dione, the Uranian moons) rest on things
 7. **Ios are rare:** 3.5 per 100 giants against the Solar System's one in four giants; an Io needs the innermost of a chain to be large and close. Is it worth more (a larger `FORCED_E` for the innermost member, as Io's own forced e is set by Europa), or is one sample of Io too few to tune to?
 8. **Water lost too fast from large bodies.** Vapour escapes with a fixed e-folding time of 50 Myr whatever the body's size and XUV (S15-21), so ex-icy planets of several Earth masses lose thousands of oceans of steam within a Gyr and shrink to bare rock (seed-8, Fadarrir). Energy-limited escape would keep many of them as steam worlds. For this sprint's second half, or a later one?
 9. **Smaller oddities:** an ocean world with an old surface age (Cidemo VI d: a sea under 7 mbar is under `WEATHERING_AIR`, so nothing renews it); layering traits shown on ice-stripped bodies that are now bare rock (Fadarrir's moons "unlayered"); sub-Neptunes described as "separated into rock and ice" (16c-11's, from the layering of their icy core under the envelope); and the trait "thawed" lost by a body that thawed and then boiled. Fix now, or leave?
+
+## Answers
+
+The look's answers, from the user's review notes (`look-16c-review-notes.md`) and the discussion after them, are in [sprint-16c.md](../sprint-16c.md#the-looks-answers) and planned in its part 2 (S16c-33 to S16c-47).
