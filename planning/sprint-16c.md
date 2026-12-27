@@ -685,3 +685,22 @@ Both move every seed; the fixture is re-recorded once, at step 15.
 - **Nothing broke:** `MIN_PLANETS` still holds by the relaxation (2-planet systems 3 → 10 in a thousand); belts still fit (inner 36.7% → 36.7%, outer 49.7% → 51.6%). Other numbers (`npm run systems`, seed-1 to seed-1000, before → after): ice giants 59.7% → 53.2%, disk moons 75.1% → 61.1%, sub-Neptunes 83.4% → 64.6%, surface ocean 39.3% → 31.4%, surface life 23.4% → 20.0%, life under ice 12.7% → 10.8%, runaways 72.8% → 65.0%, thaws 50% → 25% of evolved stars, plain moons 74.8% → 73.2%, chains 31.1 → 28.5, Titans 1.7 → 1.5, Europas 4.9 → 4.3, Ios 3.7 → 4.1, Callistos 75.6 → 61.1 per 100 giants. Saved in the scratchpad as `s9b/*.txt`.
 - **Tests:** `disk.test.ts` checks the share law (the median at 1 M☉, the M★^0.6 ratio, one spread = 0.6 dex, the limits), the drawn median and spread round a 0.5 M☉ star over 4 000 draws, the lifetime law (its limits, the e-folding), the surviving share at 1, 2.5 and 5 Myr against exp(−t/2.5 Myr), and that the lifetime doesn't depend on the star's mass. Ranges reset from the new results in `seeds.test.ts`: the gas-giant share (38 to 58%, M 20 to 42%), Callistos (50 to 90 per 100 giants), and the rich-of-all-five bodies (at most two: Helitei gen-p3 joined Shanderru gen-p4 by the odds' chance; step 14 looks again). `generate.test.ts`'s recorded seeds were updated. Seeds moved: `generated.done.test.ts` (seed 11 for seed 5, seed 1033 for seed 3528: both had a one-burn cheapest cell, not the transfer and capture the test wants), `systemText.test.ts` (seed-550, Shede, for seed-870's Kozai), `SystemBrowser.test.tsx` (seed-113 added for the binary with bright rings and both belts), `BodyInspector.test.tsx` (seed-150's gen-p7 for seed-193's gen-p9; seed-12's planet's air is now in mbar, which the pattern allows). `GENERATOR_VERSION` stays 12.
 - **Smoke:** `generated.mjs`'s seed 42 changed: step 3 and 3a now use icy gen-p4 (Amiar IV, under 2.1 bar of nitrogen), step 3b gen-p6 under nitrogen (Earth's blue shell, the icy map); seed 46's bright rings span 1.2 to 2.5 radii (2.3 before); the chain's Io is seed-89's gen-p4-m1 (seed-33's gen-p8-m1 had gone). `screens.mjs` (manual): grand tack seed 4 (1 before), hot giant seed-264 (seed-209). `npm run smoke` passes (the generated file run again alone after the fixes). `npm run perf`: 500 rows in 1 823 ms, 3.65 ms a row (budget 5).
+
+### Step 9c (core growth, an experiment; not built)
+
+The user asked to see what a physical core growth rate does. `GROWTH_TIME_1AU` (1e4 years) has no source. Two published rates were measured in its place over seed-0 to seed-999, everything else as step 9b, and then reverted:
+
+- **planetesimals:** Ida and Lin 2004 (after Kokubo and Ida 2002), M/Ṁ = 1.2 × 10⁵ years × (Σd / 10 g cm⁻²)⁻¹ (a / AU)^½ (M / M⊕)^⅓ M★^−⅙ × the gas-drag factor, for 10¹⁸ g planetesimals. Mass still grows as time³;
+- **planetesimals and pebbles:** that plus Lambrechts and Johansen 2014's pebble accretion rate until the gas goes, with no isolation mass and seeds assumed there from the start.
+
+| | Step 9b | Planetesimals | With pebbles |
+| --- | --- | --- | --- |
+| Gas giant, all systems | 47.8% | 23.0% | 62.5% |
+| F, G, K, M | 59, 59, 53, 31% | 31, 22, 25, 19% | 73, 77, 65, 46% |
+| Ice giant | 53.3% | 38.5% | 1.0% |
+| Median time to 10 M⊕ | 0.06 Myr | 0.20 Myr | 0.07 Myr |
+| Gas giants inside 1 AU, 1–5, 5–20, beyond | 168, 464, 309, 13 | 150, 238, 14, 0 | 174, 461, 641, 332 |
+| Planets per system | 8.8 | 7.2 | 8.6 |
+| 1.5–10 M⊕ planets per system | 2.8 | 2.2 | 2.8 |
+
+Medians are of cores that became gas giants. Planetesimals alone bring the share near the surveys for Sun-like stars but leave almost no gas giant beyond 5 AU (14 of 402, against 322 of 954), so hardly any Saturn; disk moons fall from 6.0 to 2.7 a system and life under ice from 10.8% to 5.9% of systems. With pebbles, cold giants are plentiful but ice giants vanish, as nothing stops a core at its isolation mass. A sound model would need pebbles with an isolation mass, seeds that take time to form, and migration through the gas: a rebuild of stage 3, not a constant.
