@@ -249,6 +249,25 @@ The look decides:
 
 The look's answers are added to this plan before step 9.
 
+### The look's answers (in discussion)
+
+From the user's review notes ([`notes/look-16c-review-notes.md`](notes/look-16c-review-notes.md)). Settled so far:
+
+- **Life is deterministic:** certain once its conditions hold, no roll. Simple life after 500 Myr, oxygen-making 1 Gyr after that, and a new **complex life** stage 1 Gyr after that. Replaces decision 649's 0.5 rolls and S16c-32. The clocks run one after another: simple at 0.5 Gyr of liquid water, oxygen-making at 1.5, complex at 2.5. No life above 423 K (150 °C), an optimistic limit set by how stable life's molecules are; pressure keeps water liquid but doesn't raise that limit much. **Life under ice** reaches simple life at 500 Myr of an ocean on rock and skips oxygen-making (no sunlight under the ice). It reaches complex life at 2.5 Gyr, like the surface's total; oxygen made from the surface ice by radiation and carried down, as proposed for Europa, is the basis. The stance on life is optimistic but balanced where nothing says otherwise.
+- **Deposits are deterministic:** a deposit exists whenever its rule's conditions hold. Its odds become a hidden rarity (how widespread or hard to find it is), which the element mix still scales. Rich and lean stay separate rules, each certain when its conditions hold. History rules whose odds did the filtering get tighter physical conditions instead (rich rare earths, layered platinum and others, re-measured). A **bulk light-metal** rule is added for any silicate rock (about 1% aluminium and 10% magnesium, refined inefficiently), beside a lean one for crust reworked by volcanism (7–8% aluminium) and the rich anorthosite highlands.
+- **Bombardment** as an intensity per epoch starts in this sprint, not in 16d:
+  - **The rate:** one impact rate per system, shaped like the Moon's (Neukum et al. 2001: a term falling by e in about 150 Myr plus a steady tail). It is scaled by the debris left (the disk's solids beyond the planets, the belts) and has **a late spike** (a dated instability, 0.05–1 Gyr, in systems with giants; stronger after a grand tack or a moving giant). Per body, it is scaled by gravitational focusing and nearness to a belt or giant.
+  - **Crater density** integrates the rate since `renewedAt`; renewal resets it, thick air shields against small impactors, and water and weather erode. It is shown as a **cratering level** (light, moderate, heavy, saturated) in the inspector's Physical section, with the density kept for 16d. Surface age stays the time since renewal.
+  - **Basins:** described by numbers, not tracked one by one. The count over the basin size comes from the integrated rate and a size–frequency law, along with the largest basin and the flooded share. Only the few largest (about three) are dated entries, carrying the history lines, hot water, melting and deposit sites. Deposits read both: a basin deposit exists if any qualifying basin does, and grows with the count. Planet-scale giant impacts stay stage 5 events in the first ~100 Myr.
+  - **Lava-flooded basins:** a basin formed before or during a body's volcanism floods (generalising `lava-plains`), giving part 2's two-faced trait a cause.
+  - **Going on now:** a heavy-bombardment process where today's rate is above about 10 times the Moon's today: colour and fresh craters for now.
+  - **Deposits:** impact-melt sulfides on qualifying basins, hydrothermal deposits in fresh craters, impactor metal in large basins on airless bodies, polar ice from comets, and water delivery from the same rate.
+- **The gas-giant tuning is dropped:** growth and efficiency go back to their physical scaling, and the result is compared with surveys, not tuned to a share.
+- **The star mix stays** as it is for now.
+- **Surface temperature** is shown in the inspector's Physical section.
+- **Deferred:** the wider deposits revisit (a trace tier, biomass, deposits under the ice), before sprints 19 and 20. Gaian steering, other surface liquids, weird rain, space weather beyond the XUV and a "cool" score go to `gameplay-ideas.md`.
+- **Fixes:** the swelling star's entry before what it caused.
+
 ## Part 2: branching events and life (generator)
 
 Planned in less detail; the look may change it.
