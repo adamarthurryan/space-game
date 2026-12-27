@@ -410,6 +410,21 @@ function bodyBasics(
   };
 }
 
+/**
+ * Every fact, unset, before a body's own: so all bodies' facts are objects of one shape, which the
+ * processes and rules read several times faster than a dozen of them.
+ */
+const NO_FACTS = Object.fromEntries(
+  (
+    [
+      ...['role', 'kind', 'origin', 'planetMass', 'ingredients', 'mass', 'solidMass', 'radius'],
+      ...['gravity', 'escapeSpeed', 'icy', 'a', 'e', 'planetDistance', 'orbitSpeed', 'formedTime'],
+      ...['formedAt', 'iceFrom', 'tidalHeat', 'chain', 'tilt', 'locked', 'impacts', 'giantImpact'],
+      ...['chaoticTilt', 'bombarded', 'earlyHeat', 'iceMix', 'coating', 'joined'],
+    ] as (keyof BodyFixed)[]
+  ).map((k) => [k, undefined]),
+) as object;
+
 /** What doesn't change in stage 6 for a planet. */
 export function planetFixed(
   ws: WorkingSystem,
@@ -423,6 +438,7 @@ export function planetFixed(
   const giantImpact = ws.giantImpacts[b.id];
   const basics = bodyBasics(b.mass, radius, giant);
   return {
+    ...NO_FACTS,
     role: 'planet',
     kind: b.kind,
     ...basics,
@@ -535,6 +551,7 @@ export function moonFixed(
   const planetDistance = distanceKm / planetRadiusKm;
   const coating = coatingOf(ws, m, planet, planetDistance);
   return {
+    ...NO_FACTS,
     role: 'moon',
     origin: m.origin,
     planetMass,

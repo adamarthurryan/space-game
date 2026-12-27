@@ -258,6 +258,7 @@ export function evolveBody(
     lost: { ...body.values.lost },
   };
   const logged: BodyStateValues = {
+    ...OPTIONAL_VALUES,
     ...body.values,
     air: { ...body.values.air },
     lost: { ...body.values.lost },

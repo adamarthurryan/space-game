@@ -1235,7 +1235,7 @@ export const wholeRenewal = (s: Readonly<BodyStateValues>, f: BodyFixed, time: n
  * Seas under air, whose weather wears down everything smaller than a basin (S16c-37), or a sea that
  * covers it all, whatever the air (S16c-47).
  */
-const weathered = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
+export const weathered = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
   s.waterState === 'liquid' &&
   s.water > 0 &&
   (pressureOf(s.air) >= WEATHERING_AIR || depthOf(s.water, f) >= OCEAN_WORLD_DEPTH);

@@ -38,7 +38,7 @@ import {
   pressureOf,
   surfaceVolcanic,
   VOLCANIC_HEAT,
-  wholeRenewal,
+  weathered,
   type ProcessResult,
 } from './processes';
 import {
@@ -142,8 +142,8 @@ export function bombardment(
     bareCraters = 0;
     clearedAt = from;
   }
-  // Weather leaves no crater but the basins (`wholeRenewal`).
-  const shield = wholeRenewal(s, f, c.time) ? 0 : airShield(pressureOf(s.air), f.gravity);
+  // Weather leaves no crater but the basins (`wholeRenewal`, whose `basinRenewal` failed above).
+  const shield = weathered(s, f) ? 0 : airShield(pressureOf(s.air), f.gravity);
   if (shield === 0) craters = 0;
   // Lava, to the step's end or to when the volcanoes stopped inside it (`renewedAt`).
   const lavaEnd = f.icy ? from : surfaceVolcanic(s, f) ? c.time : Math.max(from, s.renewedAt);
