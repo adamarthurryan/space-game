@@ -6,7 +6,7 @@
 
 - **The browser:** New game ▾ → Generated system… and the seed, or the system browser (seeds starting with `seed-`; "Has a body with" filters by trait, "Something going on now" by process). Each planet and moon in the browser's detail has its character line; the inspector's World section opens with it, then Surface age, Traits and Going on now.
 - **Histories:** Settings → Developer → Show generator history. A moon's history says when its chain broke, when it separated, when its ocean formed or froze, and when its surface was last renewed.
-- **Numbers:** `npm run systems -- --count 1000` (the Bodies block); `--csv` for one line per system, with a column per surface, trait and process.
+- **Numbers:** `npm run systems -- --count 1000` (the Bodies block); `--csv` for one line per system, with a column per surface, trait and process. `--detail` for the detailed body statistics beside the Solar System (quintiles per system, shares per planet and per moon by origin and size, and the most common profiles): [stats-16c.md](stats-16c.md).
 - **Screens:** `node test/smoke/screens.mjs <dir>` ran headless at this step (software rendering). Nothing was visibly broken in the browser, a chain system or the moons of the grand-tack and hot-giant systems.
 
 ## The numbers, seed-1 to seed-1000
