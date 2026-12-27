@@ -176,12 +176,13 @@ describe('the words of the system browser (S14-32 to S14-36)', () => {
   it('describes a companion, rings and what a belt holds (S16b-29)', () => {
     expect(companionRows(summary)).toBeNull();
     expect(kozaiText(summary)).toBeNull();
-    const binary = generateSystem({ seed: 'seed-870', epochJd: J2000_JD }).summary;
+    // seed-550 since step 9b's disks (S16c-48; seed-870 before).
+    const binary = generateSystem({ seed: 'seed-550', epochJd: J2000_JD }).summary;
     expect(Object.fromEntries(companionRows(binary)!)).toMatchObject({
-      Name: 'Lameka B',
-      'Spectral type': 'G (yellow dwarf)',
+      Name: 'Shede B',
+      'Spectral type': 'K (orange dwarf)',
     });
-    expect(kozaiText(binary)).toMatch(/^Lameka B stretched the orbit of Lameka [IVX]+$/);
+    expect(kozaiText(binary)).toMatch(/^Shede B stretched the orbit of Shede [IVX]+$/);
     const rings = {
       planetId: 'p',
       origin: 'torn-moon' as const,

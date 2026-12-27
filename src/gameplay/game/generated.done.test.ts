@@ -3,7 +3,7 @@
  * mothership plans and flies a transfer from its planet to another, around a Sun-like star, in
  * a red dwarf's tight chain, and from a gas giant's wide orbit. The porkchop's cheapest cell, with
  * capture, flown through, ends in a low, nearly circular orbit of the target, with propellant left
- * (S13-33: seed 5 spends about 13 of the stand-in's 20.5 km/s, seed 42 about 9; S13-34: seed
+ * (S13-33: seed 5 spent about 13 of the stand-in's 20.5 km/s, seed 42 about 9; S13-34: seed
  * 1577 about 4, seed 85 about 13).
  */
 
@@ -33,11 +33,12 @@ function flyPlan(w: World, id: string) {
 }
 
 /**
- * Seed 5: a G star with gas giants, the stand-in on its innermost planet. Seed 42: a 0.33 M☉ red
+ * Seed 11: a G star with a gas giant, the stand-in on its innermost planet (seed 5 until step 9b's
+ * disks, S16c-48, whose cheapest cell became a one-burn plan). Seed 42: a 0.33 M☉ red
  * dwarf with eleven planets inside 14 AU, the stand-in on one at 0.09 AU, the next at 0.14 AU.
- * Seed 3528: a 0.22 M☉ red dwarf, the stand-in at a tenth of the SOI of a gas giant at 2.5 AU
- * (S13-34), flying in to a gas giant at 0.72 AU (seed 1577 until generator 12, whose stand-in now
- * starts on its innermost planet). Seed 85: a G star with only giants, the stand-in
+ * Seed 1033: a 0.48 M☉ red dwarf, the stand-in at a tenth of the SOI of a gas giant at 3.9 AU
+ * (S13-34), flying in to a gas giant at 1.1 AU (seed 1577 until generator 12, whose stand-in now
+ * starts on its innermost planet; seed 3528 until step 9b's disks, S16c-48). Seed 85: a G star with only giants, the stand-in
  * in the gap among the moons of the one at 4.4 AU, flying in to the one at 1.3 AU (the next out,
  * at 16 AU, arrives past the 10-year prediction). Under generator version 7 seed 85's cheapest cell
  * planned an encounter periapsis of 376 000 km, not the 1 100 km asked, without a warning: the
@@ -45,9 +46,9 @@ function flyPlan(w: World, id: string) {
  * it had reached (fixed in lambertTransfer.ts; its test has a copy of this system).
  */
 const CASES = [
-  { seed: '5', star: 'G', step: 1 },
+  { seed: '11', star: 'G', step: 1 },
   { seed: '42', star: 'M', step: 1 },
-  { seed: '3528', star: 'M', step: -1, wide: true },
+  { seed: '1033', star: 'M', step: -1, wide: true },
   { seed: '85', star: 'G', step: -1, wide: true },
 ];
 

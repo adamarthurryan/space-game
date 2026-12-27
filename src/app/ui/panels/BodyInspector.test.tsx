@@ -125,7 +125,7 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     }
     expect(rows.getByText('Temperature').nextElementSibling?.textContent).toMatch(/^\d+ K/);
     expect(rows.getByText('Air').nextElementSibling?.textContent).toMatch(
-      / bar(, with .+)?$|no surface/,
+      / m?bar(, with .+)?$|no surface/,
     );
     // The character line above the rows (S16c-22).
     expect(rows.getByText(/^An? [a-z ,-]*(planet|giant|sub-Neptune)\b/)).toBeTruthy();
@@ -149,11 +149,12 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   });
 
   it('says how warm a body’s interior is, but not from another generator’s save (S16b-68)', () => {
-    open(GENERATOR_VERSION, 'seed-193');
+    // seed-150's gen-p7 since step 9b's disks (S16c-48; seed-193's gen-p9 before).
+    open(GENERATOR_VERSION, 'seed-150');
     render(<BodyInspector />);
-    select('gen-p9');
-    expect(valueOf('World', 'Interior heat')).toBe('0.84 × Earth’s, radioactive');
-    open(GENERATOR_VERSION - 1, 'seed-193');
+    select('gen-p7');
+    expect(valueOf('World', 'Interior heat')).toBe('0.71 × Earth’s, radioactive');
+    open(GENERATOR_VERSION - 1, 'seed-150');
     expect(valueOf('World', 'Ocean')).toBe('Under the ice');
     expect(screen.queryByText('Interior heat')).toBeNull();
   });

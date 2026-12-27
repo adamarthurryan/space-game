@@ -91,10 +91,11 @@ const focus = async (page, id) => {
  * Three systems with different histories (sprint 14): each whole, with its belts' and comets'
  * orbits, and the planet with the most large moons, if it has any.
  */
+// Seeds 4 and seed-264 since step 9b's disks (S16c-48; 1 and seed-209 before).
 const SYSTEMS = [
   ['17', 'chain', 'Tavira'],
-  ['18', 'grand-tack', '1'],
-  ['19', 'hot-giant', 'seed-209'],
+  ['18', 'grand-tack', '4'],
+  ['19', 'hot-giant', 'seed-264'],
 ];
 
 async function run(page) {

@@ -793,7 +793,8 @@ describe('a thousand seeds', () => {
     within('titans', 1, 5);
     within('europas', 3, 9);
     within('ios', 1.5, 6);
-    within('callistos', 70, 105);
+    // Step 9b's observed disks (S16c-48) moved Callistos from 75.6 to 61.1.
+    within('callistos', 50, 90);
     within('trait-dark-trailing', 9, 16);
     within('trait-hazy', 1.2, 3);
     // Since step 9's ages from 0.3 Gyr, every moon of a system under `OLD_ICE_AGE` (1 Gyr, about
@@ -996,16 +997,17 @@ describe('a thousand seeds', () => {
     }
   });
 
-  it('50 to 70% have a gas giant, fewer round M dwarfs (S16c-41: measured, not a target)', () => {
+  it('38 to 58% have a gas giant, fewer round M dwarfs (S16c-41, S16c-48: measured, not a target)', () => {
     // Without the tuning (decision 667), over seed-0 to seed-999: 59.9% of systems; M 41%, K 67%,
-    // G 72%, F 69% (before, tuned: 49%; M 20%, K 55%, G 70%, F 72%). These ranges only catch an
-    // accidental change; the shares are compared with surveys, not aimed at.
+    // G 72%, F 69% (before, tuned: 49%; M 20%, K 55%, G 70%, F 72%). With step 9b's observed disks
+    // (S16c-48): 47.8%; M 31%, K 53%, G 59%, F 59%. These ranges only catch an accidental change;
+    // the shares are compared with surveys, not aimed at.
     const { having, byStarType } = stats;
-    expect(having.gasGiant).toBeGreaterThanOrEqual(0.5);
-    expect(having.gasGiant).toBeLessThanOrEqual(0.7);
+    expect(having.gasGiant).toBeGreaterThanOrEqual(0.38);
+    expect(having.gasGiant).toBeLessThanOrEqual(0.58);
     const { M, K, G, F } = byStarType;
-    expect(M.having.gasGiant).toBeGreaterThan(0.3);
-    expect(M.having.gasGiant).toBeLessThan(0.55);
+    expect(M.having.gasGiant).toBeGreaterThan(0.2);
+    expect(M.having.gasGiant).toBeLessThan(0.42);
     expect(M.having.gasGiant).toBeLessThan(K.having.gasGiant);
     // G and F stars together: there are few F.
     const share =
@@ -1164,7 +1166,7 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
     expect(checked).toBeGreaterThan(50_000);
   });
 
-  it('no body holds all 15, and at most one rich grades of all five concentrated materials', () => {
+  it('no body holds all 15, and at most two rich grades of all five concentrated materials', () => {
     const jackpots: string[] = [];
     for (const { g } of runs) {
       for (const b of bodiesOf(g)) {
@@ -1177,9 +1179,9 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
       }
     }
     // None until sprint 16c's step 9, whose new ages and giants moved every seed and gave one
-    // (seed-669's Shanderru gen-p4) by the odds' chance. Step 14 makes deposits deterministic and
-    // looks at this again.
-    expect(jackpots.length, jackpots.join(', ')).toBeLessThanOrEqual(1);
+    // (seed-669's Shanderru gen-p4) by the odds' chance; step 9b's disks (S16c-48) a second
+    // (Helitei gen-p3). Step 14 makes deposits deterministic and looks at this again.
+    expect(jackpots.length, jackpots.join(', ')).toBeLessThanOrEqual(2);
   });
 
   it('nothing on a gaseous or Hycean body, something on every small body, as on its Body', () => {

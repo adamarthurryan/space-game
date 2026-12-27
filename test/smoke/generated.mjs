@@ -22,8 +22,9 @@ import { freeze, outDir, smoke, url } from './lib.mjs';
 
 /**
  * A red dwarf, 0.33 M☉; the stand-in orbits gen-p1 at 0.09 AU, gen-p2 is at 0.14 AU. Since
- * generator 12 gen-p2 is an ocean under 0.38 bar of carbon dioxide and gen-p3 icy under a thinner
- * one (before, gen-p2 was icy and gen-p4 icy under nitrogen). Since generator 10 it has a companion
+ * sprint 16c's step 9b (S16c-48) gen-p4 is icy under 2.1 bar of nitrogen and gen-p6 icy under 0.3
+ * bar of it (generator 12 before it: gen-p2 an ocean under carbon dioxide, gen-p3 icy under a
+ * thinner one; before that, gen-p2 was icy and gen-p4 icy under nitrogen). Since generator 10 it has a companion
  * star, Amiar B, an M dwarf at 150 AU.
  */
 const SEED = '42';
@@ -35,10 +36,10 @@ const GIANT_SEED = '1994';
 /** Its gas giant gen-p7 has bright ice rings. */
 const RINGED_SEED = '46';
 /**
- * Sprint 16c: gen-p8-m1 is an Io in a resonant chain (volcanic, tidally heated), gen-p8-m2 its
- * neighbour, stained by its sulfur.
+ * Sprint 16c: gen-p4-m1 is an Io in a resonant chain (volcanic, tidally heated), its neighbour
+ * stained by its sulfur (seed-33's gen-p8-m1 until step 9b's disks, S16c-48).
  */
-const CHAIN_SEED = 'seed-33';
+const CHAIN_SEED = 'seed-89';
 /** Kiliakas: gen-p9-m4 is old, dark, cratered ice, never separated. */
 const OLD_ICE_SEED = 'seed-1';
 /** gen-p9-m1 is a hazy Titan under nitrogen, with methane rising now. */
@@ -181,12 +182,12 @@ async function run(page, check) {
   // air, and its inspector.
   const worldOf = (id) =>
     store(page, (g, id) => g.world.getState().world.system.bodies[id].world, id);
-  await store(page, (g) => g.view.getState().select({ kind: 'body', id: 'gen-p3' }));
-  await zoomTo(page, 'gen-p3', 200);
-  await until(async () => (await probe(page, 'bodySphere', 'gen-p3'))?.textured, 10_000);
-  const planet = await probe(page, 'bodySphere', 'gen-p3');
+  await store(page, (g) => g.view.getState().select({ kind: 'body', id: 'gen-p4' }));
+  await zoomTo(page, 'gen-p4', 200);
+  await until(async () => (await probe(page, 'bodySphere', 'gen-p4'))?.textured, 10_000);
+  const planet = await probe(page, 'bodySphere', 'gen-p4');
   const textures = await probe(page, 'bodyTextures');
-  const icy = await worldOf('gen-p3');
+  const icy = await worldOf('gen-p4');
   p = await panel(page);
   check(
     planet?.textured &&
@@ -194,16 +195,16 @@ async function run(page, check) {
       icy?.surface === 'icy' &&
       planet.generic === 'icy' &&
       Object.keys(textures).some((t) => /generic\/icy/.test(t)),
-    `3. gen-p3 (${p.heading}), ${icy?.surface}, wears the generic ${planet?.generic} map tinted ${planet?.color}`,
+    `3. gen-p4 (${p.heading}), ${icy?.surface}, wears the generic ${planet?.generic} map tinted ${planet?.color}`,
   );
-  // Since generator 12 it keeps 0.17 bar of carbon dioxide.
+  // Since step 9b it keeps 2.1 bar of nitrogen.
   check(
     icy?.atmosphere.main !== undefined &&
       (icy.atmosphere.main === 'none') === (planet.atmosphere === null),
     `3. its air (${icy?.atmosphere.main}) has a shell exactly when there is one (${planet?.atmosphere})`,
   );
   check(
-    p.heading === 'Amiar III' && !p.sections.includes('body.star'),
+    p.heading === 'Amiar IV' && !p.sections.includes('body.star'),
     `3. its inspector: "${p.heading}", with no Star section`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-2-planet.png') });
@@ -212,7 +213,7 @@ async function run(page, check) {
   // its History, closed at first, a line per deposit.
   const deposits = await store(
     page,
-    (g) => g.world.getState().world.system.bodies['gen-p3'].deposits ?? [],
+    (g) => g.world.getState().world.system.bodies['gen-p4'].deposits ?? [],
   );
   const hadNone = !p.sections.includes('body.deposits');
   await store(page, (g) => g.view.getState().openMenu());
@@ -225,7 +226,7 @@ async function run(page, check) {
   p = await panel(page);
   const closed = (await depositToggle.getAttribute('aria-expanded')) === 'false';
   await depositToggle.click();
-  const depositList = inspector.getByRole('list', { name: 'Deposits of Amiar III' });
+  const depositList = inspector.getByRole('list', { name: 'Deposits of Amiar IV' });
   await depositList.waitFor();
   await depositList.scrollIntoViewIfNeeded();
   const depositLines = await depositList.getByRole('listitem').allTextContents();
@@ -237,7 +238,7 @@ async function run(page, check) {
       deposits.length > 0 &&
       depositLines.length === deposits.length &&
       depositLines.every((l) => / · .+ · .+ · .+ t, (small|medium|large|huge) · ./.test(l)),
-    `3a. with the developer setting on, gen-p3's Deposits section follows History, closed at first, with ${depositLines.length} lines ("${depositLines[0]}")`,
+    `3a. with the developer setting on, gen-p4's Deposits section follows History, closed at first, with ${depositLines.length} lines ("${depositLines[0]}")`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-2b-deposits.png') });
   await store(page, (g) => g.view.getState().openMenu());
@@ -245,17 +246,17 @@ async function run(page, check) {
   await menu.getByRole('checkbox', { name: 'Show generator history' }).uncheck();
   await store(page, (g) => g.view.getState().closeMenu());
 
-  // 3b. A planet with air: its shell is coloured by its main gas (carbon dioxide: pale yellow).
-  await zoomTo(page, 'gen-p2', 200);
-  await until(async () => (await probe(page, 'bodySphere', 'gen-p2'))?.atmosphere, 10_000);
-  const airy = await probe(page, 'bodySphere', 'gen-p2');
-  const air = (await worldOf('gen-p2'))?.atmosphere;
+  // 3b. A planet with air: its shell is coloured by its main gas (nitrogen: Earth's blue).
+  await zoomTo(page, 'gen-p6', 200);
+  await until(async () => (await probe(page, 'bodySphere', 'gen-p6'))?.atmosphere, 10_000);
+  const airy = await probe(page, 'bodySphere', 'gen-p6');
+  const air = (await worldOf('gen-p6'))?.atmosphere;
   check(
-    air?.main === 'carbon-dioxide' &&
+    air?.main === 'nitrogen' &&
       airy?.atmosphere === true &&
-      airy.atmosphereStyle?.color === '#f4e4b4' &&
-      airy.generic === 'ocean',
-    `3. gen-p2, under ${air?.pressure?.toFixed(2)} bar of ${air?.main}, has a shell coloured ${airy?.atmosphereStyle?.color}`,
+      airy.atmosphereStyle?.color === '#7fb2ff' &&
+      airy.generic === 'icy',
+    `3. gen-p6, under ${air?.pressure?.toFixed(2)} bar of ${air?.main}, has a shell coloured ${airy?.atmosphereStyle?.color}`,
   );
 
   // 4. The whole system: zoomed out from the star until the outer planet is near its centre.
@@ -502,7 +503,7 @@ async function ringedGiant(page, check) {
   );
   check(
     /RingsBright, ice/.test(text) &&
-      /Rings span1\.2 to 2\.3 radii/.test(text) &&
+      /Rings span1\.2 to 2\.5 radii/.test(text) &&
       /Rings mass/.test(text),
     `8. its inspector describes them (${text.match(/RingsBright.*?radii/)?.[0]})`,
   );
@@ -585,7 +586,7 @@ async function openBody(page, seed, id) {
  * Trait rows capitalise only their first word, so they are matched in any case.
  */
 async function moons(page, check) {
-  const io = await openBody(page, CHAIN_SEED, 'gen-p8-m1');
+  const io = await openBody(page, CHAIN_SEED, 'gen-p4-m1');
   const traits = io.text.match(/Traits(.*?)(Going on now|Orbit)/)?.[1] ?? '';
   check(
     io.world?.traits.includes('resonant') && /resonant/i.test(traits),
