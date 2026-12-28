@@ -90,17 +90,23 @@ describe('the slopes of the ground, as a normal map (S16d-22)', () => {
   });
 
   it('is as rough across 180° and near the poles as elsewhere', () => {
-    for (const input of [moon, callisto]) {
-      const map = slopeMap(layersOf(input), input)!;
+    for (const world of [moon, callisto]) {
+      // Four worlds together: one pole may happen to hold a crater's wall.
+      const maps = [31, 32, 33, 34].map((seed) => {
+        const input = { ...world, world: { ...world.world, seed } };
+        return slopeMap(layersOf(input), input)!;
+      });
       /** The mean change from each of these pixels to the next, east or south. */
       const change = (rows: [number, number], columns: [number, number], step: number) => {
         let sum = 0;
         let n = 0;
-        for (let row = rows[0]; row < rows[1]; row++) {
-          for (let column = columns[0]; column < columns[1]; column++, n++) {
-            const at = row * WIDTH + column;
-            const next = step === 1 ? row * WIDTH + ((column + 1) % WIDTH) : at + step;
-            sum += Math.abs(map[2 * at]! - map[2 * next]!);
+        for (const map of maps) {
+          for (let row = rows[0]; row < rows[1]; row++) {
+            for (let column = columns[0]; column < columns[1]; column++, n++) {
+              const at = row * WIDTH + column;
+              const next = step === 1 ? row * WIDTH + ((column + 1) % WIDTH) : at + step;
+              sum += Math.abs(map[2 * at]! - map[2 * next]!);
+            }
           }
         }
         return sum / n;
@@ -114,6 +120,7 @@ describe('the slopes of the ground, as a normal map (S16d-22)', () => {
         expect(change([row, row + 8], [0, WIDTH], 1)).toBeLessThan(usual);
         expect(change([row, row + 8], [0, WIDTH], WIDTH)).toBeLessThan(1.6 * down);
       }
+      const map = maps[0]!;
       // The two rows at a pole look across it at each other: opposite ways, as directions turn half round there.
       const across = Array.from({ length: WIDTH }, (_, c) => {
         const beyond = (c + WIDTH / 2) % WIDTH;

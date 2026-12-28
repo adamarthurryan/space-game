@@ -17,6 +17,7 @@ import {
 import { getBody, type Body, type BodySystem } from '../../../model/system/body';
 import { bodyOrientation } from '../../../model/system/orientation';
 import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input';
+import { glowByDay } from '../../../model/surface/glow';
 import { familyOf } from '../../../model/surface/layers';
 import type { SurfaceDetail } from '../../store/settings';
 import {
@@ -41,6 +42,7 @@ import { wantsTexture, type BodyTextures } from '../bodyTextures';
 import type { MapFrame } from '../mapFrame';
 import { setObjectPositionAt } from '../precision';
 import type { MapLayer, ViewSnapshot } from '../stages';
+import { addGlow, removeGlow } from '../glowMaterial';
 import type { Skin, SurfaceTextures } from '../surfaceTextures';
 
 /** Light from the Sun, with no distance decay (S2-6). */
@@ -238,7 +240,10 @@ export class BodyLayer implements MapLayer {
     const m = b.mesh.material;
     if (b.skin) {
       m.map = null;
-      if (m instanceof MeshLambertMaterial) m.normalMap = null;
+      if (m instanceof MeshLambertMaterial) {
+        m.normalMap = null;
+        if (m.emissiveMap) removeGlow(m);
+      }
       m.color.set(b.tint.generic);
       m.needsUpdate = true;
       this.surfaces.remove(b.skin);
@@ -256,12 +261,15 @@ export class BodyLayer implements MapLayer {
   /** A generated world's own maps (sprint 16d): until the first comes, it stays as it is. */
   private wearOwn(b: BodyMesh, input: SurfaceInput): void {
     const m = b.mesh.material;
-    b.skin = this.surfaces.add(input, ({ map, normalMap }) => {
+    b.skin = this.surfaces.add(input, ({ map, normalMap, emissiveMap }) => {
       if (!(m instanceof MeshLambertMaterial)) return;
       // Only a first map, or the first with slopes or without, changes the shader.
       if (!m.map || !m.normalMap !== !normalMap) m.needsUpdate = true;
       m.map = map;
       m.normalMap = normalMap;
+      if (emissiveMap && !m.emissiveMap) addGlow(m, glowByDay(input));
+      else if (!emissiveMap && m.emissiveMap) removeGlow(m);
+      m.emissiveMap = emissiveMap;
       m.color.set(0xffffff);
     });
   }
@@ -285,10 +293,15 @@ export class BodyLayer implements MapLayer {
     showRingStrip(mesh, b.ringStrip);
   }
 
-  /** The setting has changed: the spheres that wear no map yet take the colour of the one to come. */
+  /**
+   * The setting has changed: on Generic every world's own maps go, those of worlds out of sight too, and the spheres that wear no map yet
+   * take the colour of the one to come.
+   */
   private retint(detail: SurfaceDetail): void {
     this.detail = detail;
-    for (const { surface, mesh, tint } of this.bodies) {
+    for (const b of this.bodies) {
+      if (detail === 'generic' && b.skin) this.wearGeneric(b);
+      const { surface, mesh, tint } = b;
       if (!surface || mesh.material.map) continue;
       mesh.material.color.set(detail === 'generic' ? tint.generic : tint.own);
     }
@@ -358,7 +371,9 @@ export class BodyLayer implements MapLayer {
       /** The atmosphere shell's colour and haze, as styled (S15-35). */
       atmosphereStyle: this.atmosphereOf(b),
       nightLights:
-        b.mesh.material instanceof MeshLambertMaterial && b.mesh.material.emissiveMap !== null,
+        !b.skin &&
+        b.mesh.material instanceof MeshLambertMaterial &&
+        b.mesh.material.emissiveMap !== null,
     };
   }
 

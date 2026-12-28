@@ -2,7 +2,7 @@
 // Smoke): a cratered planet and a moon of old ice up close wear maps of their own, in sizes that follow
 // the disc; on High, the default, they are lit by their slopes, a crater on its proper side; the same after a reload; the shared maps with Settings → Graphics → Surface detail on
 // Generic, and for a kind not drawn yet; the largest size on High; a new system drops the old one's; and in it, a world
-// with seas and a gas giant. Screenshots surfaces-1-cratered.png to surfaces-6-giant.png.
+// with seas and a gas giant; and in a third, a molten world that glows. Screenshots surfaces-1-cratered.png to surfaces-7-molten.png.
 //
 //   node test/smoke/run.mjs surfaces
 
@@ -11,11 +11,11 @@ import { findSystem } from './find.mjs';
 import { freeze, outDir, smoke, url } from './lib.mjs';
 
 /**
- * A system with a cratered planet, a moon of old ice with basins, and a volcanic world, whose kind isn't
- * drawn until the sprint's step 7 (then: check 4 needs a kind that still isn't, or goes).
+ * A system with a cratered planet, a moon of old ice with basins, and an icy world, whose kind isn't
+ * drawn until the sprint's step 8 (then: check 4 needs a kind that still isn't, or goes).
  */
 const { seed: SEED, found } = findSystem(
-  'a cratered planet, a large moon of old ice and a volcanic world',
+  'a cratered planet, a large moon of old ice and an icy world',
   ({ system }) => {
     const worlds = Object.values(system.bodies).filter((b) => b.world);
     const first = (test) => worlds.find(test)?.id;
@@ -27,10 +27,17 @@ const { seed: SEED, found } = findSystem(
         b.world.cratering?.basins > 1 &&
         b.radius > 800,
     );
-    const other = first((b) => b.world.surface === 'volcanic');
+    const other = first((b) => b.world.surface === 'icy');
     return rock && ice && other && { rock, ice, other };
   },
 );
+/** A third, for ground that shines by itself: near its melting point, so most of it is crust. */
+const { seed: HOT, found: hot } = findSystem('a molten planet with a crust', ({ system }) => {
+  const id = Object.values(system.bodies).find(
+    (b) => b.world?.surface === 'molten' && b.world.temperature < 1900,
+  )?.id;
+  return id && { id };
+});
 /** Another system to change to, with a world of seas and land and a gas giant to look at. */
 const { seed: NEXT, found: next } = findSystem(
   'a continental planet and a gas giant',
@@ -68,8 +75,8 @@ async function start(page, seed) {
   await sleep(500);
 }
 
-/** Looks at a body from its lit side, its disc about `px` in radius. */
-async function look(page, id, px) {
+/** Looks at a body, its disc about `px` in radius, from this far (rad) round from under its star. */
+async function look(page, id, px, turn = 0.5) {
   await page.evaluate((id) => {
     const v = window.__spaceGame.view.getState();
     v.select({ kind: 'body', id });
@@ -80,7 +87,7 @@ async function look(page, id, px) {
   const { disc } = await probe(page, 'body', id);
   const { distance } = await probe(page, 'camera');
   await probe(page, 'setCamera', {
-    yaw: Math.atan2(-y, -x) + 0.5,
+    yaw: Math.atan2(-y, -x) + turn,
     pitch: 0.2,
     distance: (distance * disc) / px,
   });
@@ -256,7 +263,7 @@ async function run(page, check) {
   sphere = await probe(page, 'bodySphere', found.other);
   check(
     sphere.textured &&
-      sphere.generic === 'volcanic' &&
+      sphere.generic === 'icy' &&
       (await probe(page, 'surface', found.other)) === null,
     `4. ${found.other}, of a kind not drawn yet, wears the generic ${sphere.generic} map`,
   );
@@ -324,6 +331,18 @@ async function run(page, check) {
     );
     await page.screenshot({ path: resolve(outDir, shot) });
   }
+
+  // 9. A molten world shines by itself: its night side is seen, and most where rock is open.
+  await start(page, HOT);
+  await look(page, hot.id, 260, 2.3);
+  await setDetail(page, 'High');
+  const molten = await reaches(page, hot.id, 2);
+  sphere = await probe(page, 'bodySphere', hot.id);
+  check(
+    molten?.glows === true && sphere.nightLights === false && ice?.glows === false,
+    `9. ${HOT}'s ${hot.id} wears a glow of its own (${molten?.glows}), and ${found.ice} none (${ice?.glows})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'surfaces-7-molten.png') });
 }
 
 await smoke('Generated surfaces (sprint 16d)', run);

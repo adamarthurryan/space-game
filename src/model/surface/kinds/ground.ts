@@ -15,6 +15,8 @@ export interface Place {
   other: number;
   otherMix: number;
   share: number;
+  /** K: how hot the molten rock here is; 0 with none. */
+  melt: number;
 }
 
 export const createPlace = (): Place => ({
@@ -25,6 +27,7 @@ export const createPlace = (): Place => ({
   other: 0,
   otherMix: 0,
   share: 0,
+  melt: 0,
 });
 
 /** The ground is all of one material: what a kind begins each place with. */
@@ -65,6 +68,11 @@ export const coverOf = (within: number, half: number): number =>
 export const clamp = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 export interface Ground {
+  /**
+   * Its materials share every pixel on their edges already, by how wide each crack is against it, so that
+   * `sharpenEdges` has nothing to add.
+   */
+  shared?: boolean;
   /** Writes the values at a body-fixed direction, whose crater grid cell is `cell`, into `out`. */
   at(cell: number, x: number, y: number, z: number, out: Place): void;
 }

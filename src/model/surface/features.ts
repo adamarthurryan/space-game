@@ -3,8 +3,9 @@
  * planning/sprint-16d.md). Cheap (no pixels): what tests, the developer view and later surveys read.
  * Knows no colour (S16d-9).
  *
- * Built so far: basins, seas, caps and lava plains, for any world with ground, and giants' storms. The rest of the kinds, and
- * the deposits' sites, come with sprint 16d's later steps.
+ * Built so far: basins, seas, caps and lava plains, for any world with ground; dry rock's volcanoes, rifts, sea
+ * beds, salt and two faces; and giants' storms. The rest of the kinds, and the deposits' sites, come with
+ * sprint 16d's later steps.
  */
 
 import {
@@ -19,8 +20,11 @@ import { frozenWater } from './frozen';
 import type { SurfaceInput } from './input';
 import { stormsOf } from './kinds/giantFacts';
 import { basinCraters, LEVEL_POINTS } from './kinds/ground';
+import { dryGround, facedCraters, highPoleOf } from './kinds/dryGround';
 import { wetGround } from './kinds/wetGround';
+import { familyOf, isDryRock } from './layers';
 import { baseRelief, lowest, lowestOf, type Relief } from './relief';
+import { riftsOf, volcanoesOf, type Rift } from './volcanoes';
 import { chordOf, directionOf, evenPoints, latitudeOf, longitudeOfDirection } from './sphere';
 import type { Vec3 } from '../../foundation/math/vec3';
 
@@ -92,7 +96,9 @@ const placeOf = (d: Vec3) => ({ latitude: latitudeOf(d), longitude: longitudeOfD
 
 /** The world's basins, with the undated ones lava has flooded: the lowest first, as it fills them so. */
 function basinsOf(input: SurfaceInput, relief: Relief): Crater[] {
-  const basins = drawBasins(input);
+  const drawn = drawBasins(input);
+  // A two-faced world's low side has lost most of its own.
+  const basins = isDryRock(familyOf(input.world)) ? facedCraters(input, drawn) : drawn;
   const { dated = [], flooded = 0 } = input.world.cratering ?? {};
   const left = flooded - dated.filter((b) => b.flooded).length;
   const undated = basins
@@ -187,6 +193,92 @@ function seaFeatures(input: SurfaceInput, basins: readonly Crater[]): Feature[] 
   ];
 }
 
+/**
+ * What dry rock shows but its craters, all from the ground as it is drawn (`dryGround`), so that each lies in
+ * what it names.
+ */
+function dryFeatures(input: SurfaceInput, basins: readonly Crater[]): Feature[] {
+  const { world, deposits } = input;
+  const { grounds, drys, elevations } = dryGround(input, basins, 128);
+  const out: Feature[] = [];
+  const add = (
+    kind: FeatureKind,
+    places: readonly Vec3[],
+    rest: Omit<Partial<Feature>, 'from'> & { from: string },
+  ) => places.forEach((p, k) => out.push({ id: `${kind}-${k + 1}`, kind, ...placeOf(p), ...rest }));
+  const pick = (values: Float64Array, is: (k: number) => boolean, count: number) => {
+    const at = new Map<Vec3, number>();
+    LEVEL_POINTS.forEach((p, k) => is(k) && at.set(p, values[k]!));
+    return lowestOf(at, count, PLAINS_APART);
+  };
+
+  const lava = world.ice.global ? 0 : (world.cratering?.lavaCover ?? 0);
+  // Not at its very shore, where a map's pixel may be the ground beside it.
+  if (lava > 0)
+    add(
+      'lava-plain',
+      pick(drys, (k) => drys[k]! < 0, Math.ceil(lava * LISTED_PLAINS)),
+      {
+        age: world.surfaceAge,
+        from: 'cratering.lavaCover',
+      },
+    );
+  if (hasSeas(input))
+    add(
+      'sea',
+      pick(elevations(), () => true, 3),
+      { from: 'water.cover' },
+    );
+  const { dried } = world;
+  if (dried) {
+    add(
+      'dry-sea',
+      pick(grounds, () => true, dried.cover > 0.3 ? 1 : 2),
+      {
+        age: dried.age,
+        from: 'dried',
+      },
+    );
+    if (deposits.some((d) => d.setting === 'basin' && d.material === 'salts'))
+      add(
+        'salt-flat',
+        pick(grounds, () => true, 1),
+        { age: dried.age, from: 'deposits:salts' },
+      );
+  }
+  out.push(...volcanoFeatures(input));
+  const riftAt = riftsOf(input);
+  if (riftAt) {
+    const r: Rift = { off: 0, much: 0, fault: 0 };
+    const along = Float64Array.from(LEVEL_POINTS, ({ x, y, z }) => {
+      riftAt(x, y, z, r);
+      return -r.much;
+    });
+    add(
+      'rift',
+      pick(along, (k) => along[k]! < -0.5, 3),
+      { from: 'volcanic' },
+    );
+  }
+  if (world.traits.includes('two-faced'))
+    add('highland', [highPoleOf(input)], { from: 'trait:two-faced' });
+  return out;
+}
+
+/** The most volcanoes listed: the largest. */
+const LISTED_VOLCANOES = 8;
+
+const volcanoFeatures = (input: SurfaceInput): Feature[] =>
+  volcanoesOf(input)
+    .slice(0, LISTED_VOLCANOES)
+    .map((v, k) => ({
+      id: `volcano-${k + 1}`,
+      kind: 'volcano',
+      ...placeOf(v.at),
+      diameter: 2 * v.foot * input.radius,
+      from: 'volcanic',
+    }));
+
 const stormFeatures = (input: SurfaceInput): Feature[] =>
   stormsOf(input).map(({ latitude, longitude, half, long }, k) => ({
     id: `storm-${k + 1}`,
@@ -230,12 +322,16 @@ export function surfaceFeatures(input: SurfaceInput): SurfaceFeatures {
   if (input.world.surface === 'gaseous') return { features: stormFeatures(input), sites: [] };
   const relief = baseRelief(input);
   const basins = basinFeatures(input, relief);
+  const placed = basinCraters({ features: basins, sites: [] });
   return {
     features: [
       ...basins,
-      ...(hasSeas(input)
-        ? seaFeatures(input, basinCraters({ features: basins, sites: [] }))
-        : plainFeatures(input, relief, basins)),
+      ...(isDryRock(familyOf(input.world))
+        ? dryFeatures(input, placed)
+        : hasSeas(input)
+          ? seaFeatures(input, placed)
+          : plainFeatures(input, relief, basins)),
+      ...(familyOf(input.world) === 'molten' ? volcanoFeatures(input) : []),
       ...capFeatures(input),
     ],
     sites: [],

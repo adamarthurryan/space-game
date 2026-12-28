@@ -36,11 +36,26 @@ function time(input: SurfaceInput, width: number): [layers: number, paint: numbe
 const median = (xs: number[]): number => xs.sort((a, b) => a - b)[xs.length >> 1]!;
 
 describe('the time to make a map', () => {
-  const { callisto, moon, dryMoon, earth, arid, ocean, jupiter, hotJupiter } = testInputs();
+  const {
+    callisto,
+    moon,
+    dryMoon,
+    volcanic,
+    desert,
+    molten,
+    earth,
+    arid,
+    ocean,
+    jupiter,
+    hotJupiter,
+  } = testInputs();
   for (const [name, input] of Object.entries({
     'old ice': callisto,
     'cratered rock, a third lava': moon,
     'cratered rock': dryMoon,
+    volcanic,
+    desert,
+    molten,
     continental: earth,
     arid,
     ocean,

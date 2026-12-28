@@ -47,7 +47,7 @@ export interface SurfaceRequest {
   onDropped?(): void;
 }
 
-/** The most maps of level 2 kept, those last asked for: 12 MB each with slopes, as against 3 MB for level 1. */
+/** The most maps of level 2 kept, those last asked for: 12 MB each with slopes and 8 more with a glow, as against 3 MB for level 1. */
 export const LARGEST_KEPT = 2;
 
 interface Job {

@@ -23,9 +23,10 @@ export interface UnitColour {
 /** Only the units drawn so far: painting another is an error, not a wrong colour. A giant's are below. */
 export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   // The Moon: feldspar highlands, and the iron-rich ground of its far side's great basin.
-  regolith: { clean: [0.22, 0.205, 0.185], dark: [0.105, 0.09, 0.076], fresh: 1.9 },
-  // Its seas: red, low in titanium, to blue-grey, high in it.
-  lava: { clean: [0.092, 0.076, 0.062], dark: [0.05, 0.048, 0.048], fresh: 1.9 },
+  regolith: { clean: [0.24, 0.225, 0.205], dark: [0.1, 0.0875, 0.075], fresh: 1.9 },
+  // Mercury's plains, poor in iron and nearly as pale as the ground round them, to the Moon's seas, blue-grey where
+  // richest in titanium.
+  lava: { clean: [0.142, 0.128, 0.114], dark: [0.052, 0.049, 0.048], fresh: 1.9 },
   // Rhea's clean ice, to Callisto's dark plains.
   'water-ice': { clean: [0.66, 0.68, 0.7], dark: [0.095, 0.08, 0.066], fresh: 1.25 },
   // Charon's pole and Pluto's dark belt, over ice.
@@ -40,6 +41,22 @@ export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   soil: { clean: [0.37, 0.335, 0.28], dark: [0.105, 0.093, 0.075], fresh: 1 },
   // Granite, to dark, wet or basaltic rock.
   'bare-rock': { clean: [0.3, 0.285, 0.265], dark: [0.115, 0.107, 0.1], fresh: 1 },
+  // A flow on Hawaii some years old, to one just cooled, glassy and black.
+  'new-lava': { clean: [0.07, 0.066, 0.063], dark: [0.028, 0.027, 0.027], fresh: 1 },
+  // Pumice and cinders, to black basalt glass, as on the Moon's dark mantles.
+  ash: { clean: [0.125, 0.115, 0.105], dark: [0.04, 0.0375, 0.036], fresh: 1.3 },
+  // Dried lake beds: pale clay and lime, to mud stained and half buried.
+  'sea-bed': { clean: [0.45, 0.415, 0.35], dark: [0.19, 0.17, 0.14], fresh: 1.1 },
+  // A salt flat, to salt under dust.
+  salt: { clean: [0.7, 0.68, 0.64], dark: [0.4, 0.365, 0.315], fresh: 1.05 },
+  // Io: pale frost of sulfur dioxide on yellow sulfur, to the brown-red round its vents and at its poles.
+  sulfur: { clean: [0.72, 0.68, 0.46], dark: [0.3, 0.13, 0.05], fresh: 1.05 },
+  // Quartz dunes, as the Sahara's before their rust, to Mars's of basalt.
+  dunes: { clean: [0.4, 0.35, 0.27], dark: [0.1, 0.088, 0.078], fresh: 1 },
+  // Rock that cooled on melt: grey and weathered by hot gas, to a black new skin.
+  crust: { clean: [0.125, 0.115, 0.106], dark: [0.03, 0.028, 0.0265], fresh: 1 },
+  // By the light that falls on it alone; its own is `glow.ts`'s.
+  melt: { clean: [0.05, 0.042, 0.037], dark: [0.035, 0.03, 0.028], fresh: 1 },
 };
 
 /**

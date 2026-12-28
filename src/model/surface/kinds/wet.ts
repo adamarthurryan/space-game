@@ -13,15 +13,12 @@ import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
+import { beltEdge, EARTH_SPIN } from '../winds';
 import { basinCraters, clamp, coverOf, lay, layOver, leastCrater, type Prepare } from './ground';
 import { createWetPlace, erosionOf, wetGround } from './wetGround';
 
 /** K: the sea freezes, a little under water's own point for its salt (the Earth's, at 3.5%). */
 const SEA_FREEZES = 271.35;
-
-/** rad and h: where the Earth's dry belts lie, at its spin and size. */
-const EARTH_BELT = (28 * Math.PI) / 180;
-const EARTH_SPIN = 6371 / 23.93;
 
 /**
  * km of depth by which what the sea floor sends back falls to a third. The clearest ocean dims blue light by
@@ -43,13 +40,12 @@ const SEA_FLOOR = 6;
 
 /**
  * How dry the winds make each latitude, −1 to 1, on a world that turns freely: rain where air rises, at
- * the equator, and deserts where it sinks. The belt nears the equator as spin and size grow; the power of a half
- * lies between a fixed belt and the 1 / (spin × radius) of Held & Hou (1980), who leave out the storms
- * outside it. A slow world has one great cell from equator to pole, and no belt. Tilted worlds'
+ * the equator, and deserts where it sinks (`beltEdge`). A slow world has one great cell from equator to pole, and no belt. Tilted worlds'
  * seasons carry the rain back and forth, which evens it out.
  */
-function beltsOf({ radius, dayHours, tilt }: SurfaceInput): (z: number) => number {
-  const edge = EARTH_BELT * Math.sqrt(EARTH_SPIN / (radius / dayHours));
+function beltsOf(input: SurfaceInput): (z: number) => number {
+  const { tilt } = input;
+  const edge = beltEdge(input);
   const strength = Math.max(0, (3 * Math.cos(tilt) ** 2 - 1) / 2);
   return (z) => {
     const latitude = Math.asin(Math.min(1, Math.abs(z)));

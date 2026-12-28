@@ -12,6 +12,7 @@
  */
 
 import { createRng, fork, next, type Rng } from '../../foundation/math/rng';
+import type { Vec3 } from '../../foundation/math/vec3';
 import type { SurfaceInput } from './input';
 import { chordOf, smoothstep } from './sphere';
 
@@ -37,6 +38,8 @@ const STEADY_RAIN = 8.38e-13;
 const RAY_LIFE = 1.1e9;
 /** …but no more than this share of the oldest ground's age: young ground is all fresh, and shows none. */
 const RAY_SHARE = 0.25;
+/** Past this many layers of newer rays, over the whole world, older ones are lost among them (a judgement), and slow. */
+const LAYERS_OF_RAYS = 3;
 /** No more than this many are drawn with rays, the largest: finer ones are specks, and slow. */
 const MOST_RAYED = 160;
 
@@ -265,9 +268,19 @@ export interface CraterField {
   data: Float64Array;
   /** What each rayed crater threw out, by direction: `EJECTA_NUMBERS` each. */
   ejecta: Float32Array;
+  /** Some lie under lava and some on it (`FieldOptions.over`), so they are stamped apart as well as together. */
+  split: boolean;
 }
 
-const STRIDE = 21;
+/** What a field of craters is told of the ground they lie on. */
+export interface FieldOptions {
+  /** Whether a crater was made after the lava where it lies, so is on it and not under it. */
+  over?: (c: Crater) => boolean;
+  /** km: the least crater that lava's own level goes by, the same on every map. */
+  shaping?: number;
+}
+
+const STRIDE = 23;
 const X = 0;
 const Y = 1;
 const Z = 2;
@@ -300,6 +313,10 @@ const SHOWS = 18;
 const EJECTA = 19;
 /** Where in the shared streaks its own begin. */
 const STREAKS = 20;
+/** 1 for one that lies on the lava round it. */
+const OVER = 21;
+/** 1 for one under the lava, and wide enough for its level to go by. */
+const SHAPES = 22;
 
 /** How far out the raised ground round a crater goes, in radii. */
 const BLANKET = 1.7;
@@ -307,12 +324,25 @@ const BLANKET = 1.7;
 /** Rad: size classes by angular radius. */
 const CLASSES = [0.35, 0.12, 0.035];
 
-export function craterField(input: SurfaceInput, craters: readonly Crater[]): CraterField {
+export function craterField(
+  input: SurfaceInput,
+  craters: readonly Crater[],
+  { over, shaping = 0 }: FieldOptions = {},
+): CraterField {
   const { radius, gravity } = input;
   const icy = isIcyBody(input);
   const oldest = oldestGround(input);
   const rayLife = Math.min(RAY_LIFE, RAY_SHARE * oldest);
-  const rayed = new Set(craters.filter((c) => c.age < rayLife).slice(0, MOST_RAYED));
+  const rayed = new Set<Crater>();
+  let layers = 0;
+  for (const c of craters
+    .filter((d) => d.age < rayLife)
+    .slice(0, MOST_RAYED)
+    .sort((d, e) => d.age - e.age)) {
+    if (layers > LAYERS_OF_RAYS) break;
+    layers += Math.min(1, ((LONGEST_RAY * c.diameter) / 2 / radius) ** 2 / 4);
+    rayed.add(c);
+  }
   const sorted = craters.slice().sort((a, b) => b.age - a.age);
   const data = new Float64Array(sorted.length * STRIDE);
   const ejecta = new Float32Array(rayed.size * EJECTA_NUMBERS);
@@ -360,20 +390,41 @@ export function craterField(input: SurfaceInput, craters: readonly Crater[]): Cr
     data[o + PEAK_RING] = basin && !icy ? 0.25 * depth * kept : 0;
     data[o + FLOODED] = c.flooded ? 1 : 0;
     data[o + SHOWS] = 1 - 0.5 * old;
+    data[o + OVER] = over?.(c) ? 1 : 0;
+    data[o + SHAPES] = data[o + OVER] === 0 && c.diameter >= shaping ? 1 : 0;
     addToCells(c, reach, k, cells, ids);
   });
 
+  const { starts, items } = byCell(cells, ids);
+  return { count: sorted.length, starts, items, data, ejecta, split: over !== undefined };
+}
+
+/** Things by cell: cell k's are `items[starts[k]]` up to `items[starts[k + 1]]`, in the order given. */
+export interface ByCell {
+  starts: Uint32Array;
+  items: Uint32Array;
+}
+
+function byCell(cells: readonly number[], ids: readonly number[]): ByCell {
   const starts = new Uint32Array(GRID_ROWS * GRID_COLUMNS + 1);
   for (const cell of cells) starts[cell + 1]!++;
   for (let k = 0; k < starts.length - 1; k++) starts[k + 1]! += starts[k]!;
   const fill = starts.slice();
   const items = new Uint32Array(ids.length);
   for (let k = 0; k < ids.length; k++) items[fill[cells[k]!]!++] = ids[k]!;
-  return { count: sorted.length, starts, items, data, ejecta };
+  return { starts, items };
 }
 
-/** Every cell a cap of this radius round the crater may touch: rows it spans, and columns by its width. */
-function addToCells(c: Crater, reach: number, k: number, cells: number[], ids: number[]): void {
+/** The same grid for other things than craters: each a place and how far it reaches, rad. */
+export function gridOf(things: readonly { at: Vec3; reach: number }[]): ByCell {
+  const cells: number[] = [];
+  const ids: number[] = [];
+  things.forEach(({ at, reach }, k) => addToCells(at, reach, k, cells, ids));
+  return byCell(cells, ids);
+}
+
+/** Every cell a cap of this radius (rad) round a place may touch: rows it spans, and columns by its width. */
+function addToCells(c: Vec3, reach: number, k: number, cells: number[], ids: number[]): void {
   const latitude = Math.asin(Math.max(-1, Math.min(1, c.z)));
   const longitude = Math.atan2(c.y, c.x);
   const rowOf = (lat: number) =>
@@ -477,8 +528,8 @@ const STREAK_TABLE = (() => {
   return Float32Array.from({ length: STREAK_AROUND * STREAK_OUT }, () => next(rng));
 })();
 
-/** Even numbers 0 to 1 read between, on a table that joins up both ways. */
-function streakAt(around: number, outward: number): number {
+/** Even numbers 0 to 1 read between, on a table that joins up both ways: streaks, where one is stretched. */
+export function streakAt(around: number, outward: number): number {
   const i = Math.floor(around);
   const j = Math.floor(outward);
   const u = around - i;
@@ -615,6 +666,11 @@ export interface Stamp {
   lean: number;
   /** In a crater, the sine of its centre's latitude, else 0. */
   centre: number;
+  /** Of a field that is `split`, km: the height left by those the lava's level goes by… */
+  below: number;
+  /** …and by those made on the lava since, with how fresh these left the ground, 0 to 1. */
+  above: number;
+  freshAbove: number;
 }
 
 export const createStamp = (): Stamp => ({
@@ -628,10 +684,15 @@ export const createStamp = (): Stamp => ({
   shore: 1,
   lean: 0,
   centre: 0,
+  below: 0,
+  above: 0,
+  freshAbove: 0,
 });
 
 /** km of relief by class of size; module-level so that a pixel allocates nothing. */
 const heights = new Float64Array(CLASSES.length + 1);
+const heightsBelow = new Float64Array(CLASSES.length + 1);
+const heightsAbove = new Float64Array(CLASSES.length + 1);
 
 /**
  * All of a field's craters at a place, oldest first, no older than `since` (years), into `out`. `wobble`,
@@ -648,9 +709,10 @@ export function stampCraters(
   out: Stamp,
   partly?: Renewals,
 ): void {
-  const { starts, items, data, ejecta } = field;
+  const { starts, items, data, ejecta, split } = field;
   // A plain loop: `fill` is a call out of the compiled code, slow for so few.
-  for (let s = 0; s < heights.length; s++) heights[s] = 0;
+  for (let s = 0; s < heights.length; s++) heights[s] = heightsBelow[s] = heightsAbove[s] = 0;
+  let freshAbove = 0;
   let crest = 0;
   let fresh = 0;
   let pale = 0;
@@ -746,12 +808,23 @@ export function stampCraters(
       if (hides > 0) {
         const keep = 1 - hides;
         for (let s = cls; s < heights.length; s++) heights[s]! *= keep;
+        if (split) {
+          if (data[o + SHAPES]! > 0)
+            for (let s = cls; s < heights.length; s++) heightsBelow[s]! *= keep;
+          else if (data[o + OVER]! > 0)
+            for (let s = cls; s < heights.length; s++) heightsAbove[s]! *= keep;
+        }
       }
       heights[cls]! += h;
+      if (split) {
+        if (data[o + SHAPES]! > 0) heightsBelow[cls]! += h;
+        else if (data[o + OVER]! > 0) heightsAbove[cls]! += h;
+      }
       if (scar < 0.5) crest = crest * (1 - wiped) + c;
       const f = shows * data[o + FRESH]!;
       const near = r < 1 ? 1 : (BLANKET - r) / (BLANKET - 1);
       if (f > 0 || r < 1) fresh = fresh * (1 - near) + f * near;
+      if (data[o + OVER]! > 0) freshAbove = freshAbove * (1 - near) + f * near;
       if (r < 1) centre = data[o + Z]!;
       if (r < 1.2) {
         const cz = data[o + Z]!;
@@ -767,12 +840,22 @@ export function stampCraters(
       ejectaAt(data, o, ejecta, x, y, z, r);
       const thrown = rays * ejected.bright;
       if (thrown > fresh) fresh = thrown;
+      if (thrown > freshAbove && data[o + OVER]! > 0) freshAbove = thrown;
       heights[cls]! += data[o + RIM]! * ejected.rough;
     }
   }
   let height = 0;
-  for (let s = 0; s < heights.length; s++) height += heights[s]!;
+  let below = 0;
+  let above = 0;
+  for (let s = 0; s < heights.length; s++) {
+    height += heights[s]!;
+    below += heightsBelow[s]!;
+    above += heightsAbove[s]!;
+  }
   out.height = height;
+  out.below = below;
+  out.above = above;
+  out.freshAbove = Math.min(1, freshAbove);
   out.crest = Math.max(-1, Math.min(1, crest));
   out.fresh = Math.min(1, fresh);
   out.pale = Math.max(-0.5, Math.min(1, pale));

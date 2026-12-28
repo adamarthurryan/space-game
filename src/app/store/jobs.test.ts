@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createHandler, type FromWorker, type JobDef } from './jobProtocol';
 import { surfaceFeatures } from '../../model/surface/features';
+import { glowMap } from '../../model/surface/glow';
 import { slopeMap } from '../../model/surface/slopes';
 import { surfaceLayers } from '../../model/surface/layers';
 import { paint } from '../../model/surface/paint';
@@ -106,7 +107,18 @@ describe('the worker message handler (S8-19)', () => {
 });
 
 describe('the surface job (S16d-23)', () => {
-  const { moon, callisto } = testInputs();
+  const { moon, callisto, molten } = testInputs();
+
+  it('gives hot ground its glow too', async () => {
+    const spec = surfaceSpec(0);
+    const layers = surfaceLayers(molten, surfaceFeatures(molten), spec, 0, spec.height);
+    const args = { input: molten, level: 0, lit: false } as const;
+    const { glow } = (await surfaceRunner.runJob('surface', args))!;
+    expect(glow).toEqual(glowMap(layers, molten));
+    expect(glow).not.toBeNull();
+    const chunks = (input: typeof moon) => surfaceJob.chunks({ input, level: 1, lit: false });
+    expect(chunks(molten)).toBe(chunks(moon) + 1);
+  });
 
   it('makes the map that its layers and paint give in one go', async () => {
     const progress: number[] = [];
@@ -126,6 +138,7 @@ describe('the surface job (S16d-23)', () => {
         expect(await run(input, level, lit)).toEqual({
           color: paint(layers, input, 'visible', { lit }),
           slopes: lit ? slopeMap(layers, input) : null,
+          glow: null,
         });
       }
     }

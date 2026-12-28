@@ -49,7 +49,9 @@ describe('the flat colour of a world that wears its own map', () => {
 
   it('every family is tried, and a kind not drawn has none', () => {
     const families = new Set(Object.values(inputs).map((i) => familyOf(i.world)));
-    expect(families).toEqual(new Set(['old-ice', 'cratered-rock', 'wet', 'giant']));
+    expect(families).toEqual(
+      new Set(['old-ice', 'cratered-rock', 'volcanic', 'desert', 'molten', 'wet', 'giant']),
+    );
     expect(meanTint(titan)).toBeNull();
   });
 });

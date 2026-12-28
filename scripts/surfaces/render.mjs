@@ -25,6 +25,9 @@ const HELP = `Maps of generated worlds as PNG files, and a contact sheet for eac
   --level <0-2>   the maps' size: 128, 1024 or 2048 wide (default 1)
   --columns <n>   worlds across a sheet (default 6)
   --flat          sheets of flat maps, not of lit globes
+  --night         globes lit from far round, so that most of each is night
+  --turn <deg>    …and turned this far east
+  --size <px>     a globe's width (default 230)
   --no-maps       only the sheets
   --help          this text
 
@@ -44,6 +47,9 @@ const { values: opt, positionals } = parseArgs({
     level: { type: 'string', default: '1' },
     columns: { type: 'string', default: '6' },
     flat: { type: 'boolean', default: false },
+    night: { type: 'boolean', default: false },
+    turn: { type: 'string', default: '0' },
+    size: { type: 'string', default: '230' },
     'no-maps': { type: 'boolean', default: false },
     help: { type: 'boolean', default: false },
   },
@@ -69,6 +75,8 @@ const { surfaceInputOf } = await load('src/model/surface/input.ts');
 const { surfaceFeatures } = await load('src/model/surface/features.ts');
 const { familyOf, surfaceLayers } = await load('src/model/surface/layers.ts');
 const { paint } = await load('src/model/surface/paint.ts');
+const { slopeMap } = await load('src/model/surface/slopes.ts');
+const { glowMap, glowByDay } = await load('src/model/surface/glow.ts');
 if (opt.kind && !SURFACE_TYPES.includes(opt.kind)) {
   throw new Error(`--kind must be one of ${SURFACE_TYPES.join(', ')}`);
 }
@@ -116,15 +124,40 @@ if (positionals.length > 0) {
   worlds.length = Math.min(worlds.length, count);
 }
 
+/** An sRGB byte as linear light. */
+const LINEAR = Float64Array.from({ length: 256 }, (_, k) =>
+  k <= 10 ? k / 255 / 12.92 : ((k / 255 + 0.055) / 1.055) ** 2.4,
+);
+/** As the game's lights are (`app/render/layers/BodyLayer.ts`), over π, and three.js's ACES film curve. */
+const SUN = 3 / Math.PI;
+const AMBIENT = 0.12 / Math.PI;
+function film([r, g, b]) {
+  const curve = (v) =>
+    (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+  const [x, y, z] = [r / 0.6, g / 0.6, b / 0.6];
+  const p = curve(0.59719 * x + 0.35458 * y + 0.04823 * z);
+  const q = curve(0.076 * x + 0.90834 * y + 0.01566 * z);
+  const s = curve(0.0284 * x + 0.13383 * y + 0.83777 * z);
+  return [
+    1.60475 * p - 0.53108 * q - 0.07367 * s,
+    -0.10208 * p + 1.10813 * q - 0.00605 * s,
+    -0.00327 * p - 0.07276 * q + 1.07602 * s,
+  ];
+}
+const srgb = (v) =>
+  255 * (v <= 0.0031308 ? 12.92 * Math.max(0, v) : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055);
+
 /**
- * A map wrapped on a globe seen from over the equator at 0°, a little north, lit from the left; a planet locked to
- * its star is turned so that the light falls on its day side.
+ * A map wrapped on a globe seen from over the equator at 0°, a little north, lit from the left as in the game, with
+ * its slopes and its glow; a planet locked to its star is turned so that the light falls on its day side.
  */
 function globe(sheet, map, left, top, size, { frame }) {
   const r = size / 2;
   const tilt = 0.25;
-  const [lx, ly, lz] = [-0.62, 0.3, 0.725];
-  const middle = frame.dayside ? frame.facing - Math.atan2(lx, lz) : 0;
+  const [lx, ly, lz] = opt.night ? [-0.93, 0.25, 0.27] : [-0.62, 0.3, 0.725];
+  const middle =
+    (frame.dayside ? frame.facing - Math.atan2(lx, lz) : 0) + (Number(opt.turn) * Math.PI) / 180;
+  const [ct, st] = [Math.cos(tilt), Math.sin(tilt)];
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       const sum = [0, 0, 0];
@@ -140,25 +173,47 @@ function globe(sheet, map, left, top, size, { frame }) {
         const d = 1 - x * x - y * y;
         if (d <= 0) continue;
         const z = Math.sqrt(d);
-        const up = y * Math.cos(tilt) + z * Math.sin(tilt);
-        const out = z * Math.cos(tilt) - y * Math.sin(tilt);
+        const up = y * ct + z * st;
+        const out = z * ct - y * st;
         const turned = (Math.atan2(x, out) + middle) / (2 * Math.PI) + 0.5;
         const u = turned - Math.floor(turned);
         const v = 0.5 - Math.asin(Math.max(-1, Math.min(1, up))) / Math.PI;
         const column = Math.min(map.width - 1, Math.floor(u * map.width));
         const row = Math.min(map.height - 1, Math.floor(v * map.height));
-        const light = Math.max(0.03, x * lx + y * ly + z * lz);
+        const at = row * map.width + column;
+        const day = x * lx + y * ly + z * lz;
+        let facing = day;
+        if (map.slopes) {
+          const [e, n] = [0, 1].map((k) => (map.slopes[2 * at + k] / 255) * 2 - 1);
+          // East and north here, as seen.
+          const flat = Math.hypot(x, out) || 1e-9;
+          const [ex, ez] = [out / flat, -x / flat];
+          // In the globe's own frame: u right, up, out.
+          const north = [(-up * x) / flat, flat, (-up * out) / flat];
+          const east = [ex, 0, ez];
+          const w = Math.sqrt(Math.max(0, 1 - e * e - n * n));
+          const own = [x, up, out].map((c, k) => w * c + e * east[k] + n * north[k]);
+          // Back to the view's.
+          facing =
+            own[0] * lx + (own[1] * ct - own[2] * st) * ly + (own[1] * st + own[2] * ct) * lz;
+        }
+        const light = SUN * Math.max(0, facing) + AMBIENT;
+        const shine = map.glow ? 1 - (1 - map.byDay) * smooth(-0.05, 0.3, day) : 0;
         for (let c = 0; c < 3; c++) {
-          sum[c] += (map.data[4 * (row * map.width + column) + c] / 255) ** 2.2 * light;
+          sum[c] += LINEAR[map.data[4 * at + c]] * light;
+          if (map.glow) sum[c] += LINEAR[map.glow[4 * at + c]] * shine;
         }
       }
       const at = 4 * ((top + py) * sheet.width + left + px);
-      for (let c = 0; c < 3; c++) {
-        sheet.data[at + c] = Math.max(sheet.data[at + c], 255 * (sum[c] / 4) ** (1 / 2.2));
-      }
+      const seen = film(sum.map((s) => s / 4));
+      for (let c = 0; c < 3; c++) sheet.data[at + c] = Math.max(sheet.data[at + c], srgb(seen[c]));
     }
   }
 }
+const smooth = (a, b, x) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 /** The map made smaller by averaging, for a flat sheet. */
 function shrunk(sheet, map, left, top, size) {
@@ -187,12 +242,18 @@ for (const { seed, input } of worlds) {
   const features = surfaceFeatures(input);
   const layers = surfaceLayers(input, features, spec, 0, spec.height);
   const middle = performance.now();
-  const map = { ...spec, data: paint(layers, input, 'visible') };
+  const map = {
+    ...spec,
+    data: paint(layers, input, 'visible', { lit: !opt.flat }),
+    slopes: slopeMap(layers, input),
+    glow: glowMap(layers, input),
+    byDay: glowByDay(input),
+  };
   const ms = [middle - start, performance.now() - middle].map((t) => Math.round(t));
   const { world, radius, density } = input;
   const c = world.cratering;
   const { pressure } = world.atmosphere;
-  const facts =
+  let facts =
     `${Math.round(radius)} km, ${Math.round(density)} kg/m³, ${Math.round(world.temperature)} K` +
     (world.surface === 'gaseous' ? `, a day of ${input.dayHours.toFixed(1)} h` : '') +
     (input.frame.dayside ? ', locked to its star' : '') +
@@ -205,7 +266,12 @@ for (const { seed, input } of worlds) {
       ? `, craters ${c.density.toPrecision(2)}/km², ${c.basins} basins, largest ` +
         `${((c.largestBasin ?? 0) / radius).toFixed(2)} radii, lava ${c.lavaCover.toFixed(2)}`
       : '');
-  console.log(`${seed} ${input.id} ${world.surface}: ${facts}; ${ms[0]} + ${ms[1]} ms`);
+  if (world.dried)
+    facts += `, dried ${world.dried.cover.toFixed(3)}, ${(world.dried.age / 1e9).toFixed(1)} Gyr ago`;
+  const traits = [...world.traits, ...world.ongoing].join(' ');
+  console.log(
+    `${seed} ${input.id} ${world.surface}: ${facts}${traits ? `, ${traits}` : ''}; ${ms[0]} + ${ms[1]} ms`,
+  );
   if (!opt['no-maps']) writeFileSync(join(opt.out, `${seed}_${input.id}.png`), png(map));
   (byKind[world.surface] ??= []).push({ seed, input, map });
 }
@@ -224,7 +290,7 @@ function factsLine({ world, dayHours, gravity, frame }) {
   return `C${c ? c.density.toFixed(4) : '-'} B${c?.basins ?? 0} ${lava}`;
 }
 
-const SIZE = 230;
+const SIZE = whole('size');
 const GAP = 14;
 const TEXT = 44;
 for (const [kind, list] of Object.entries(byKind)) {

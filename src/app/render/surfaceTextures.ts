@@ -36,7 +36,7 @@ export const SURFACE_PX: Readonly<Record<SurfaceLevel, number>> = {
   1: 48,
   2: 500,
 };
-/** The most worlds that wear level 2 at once: 17 MB each on the GPU, with slopes and mipmaps. */
+/** The most worlds that wear level 2 at once: 17 MB each on the GPU, with slopes and mipmaps, and 11 more for a glow. */
 export const MOST_LARGEST = 2;
 
 /** The level a disc this wide (px) wants, or null for none yet. */
@@ -48,18 +48,20 @@ export function levelFor(diameterPx: number, detail: SurfaceDetail): SurfaceLeve
 
 /**
  * The textures of one map, all of its size, by the material's slot each goes in; null for one that this map
- * hasn't. They are made, worn, counted and freed together, so another (step 8's water mask, a glow map
- * for lava) is an entry here and in `texturesOf`, and its slot in `BodyLayer`.
+ * hasn't. They are made, worn, counted and freed together, so another (step 8's water mask) is an entry here and in `texturesOf`, and its slot in `BodyLayer`.
  */
 export interface SkinTextures {
   readonly map: DataTexture;
   /** The ground's slopes (S16d-22). */
   readonly normalMap: DataTexture | null;
+  /** What hot ground shines by itself (sprint 16d's step 7). */
+  readonly emissiveMap: DataTexture | null;
 }
 
 const texturesOf = (map: SurfaceMap, anisotropy: number): SkinTextures => ({
   map: surfaceTexture(map, anisotropy),
   normalMap: slopesTexture(map, anisotropy),
+  emissiveMap: map.glow && colourTexture(map.glow, map, anisotropy),
 });
 
 const each = (textures: SkinTextures): DataTexture[] =>
@@ -87,8 +89,15 @@ export interface Skin {
   seenLarge: number;
 }
 
-export function surfaceTexture(map: SurfaceMap, anisotropy: number): DataTexture {
-  const t = new DataTexture(map.color, map.width, map.height);
+export const surfaceTexture = (map: SurfaceMap, anisotropy: number): DataTexture =>
+  colourTexture(map.color, map, anisotropy);
+
+function colourTexture(
+  pixels: SurfaceMap['color'],
+  { width, height }: SurfaceMap,
+  anisotropy: number,
+): DataTexture {
+  const t = new DataTexture(pixels, width, height);
   t.colorSpace = SRGBColorSpace;
   return dressed(t, anisotropy);
 }
@@ -234,7 +243,7 @@ export class SurfaceTextures {
     return n;
   }
 
-  /** Bytes of these textures on the GPU: four a pixel in colour, two for slopes, and a third more for mipmaps. */
+  /** Bytes of these textures on the GPU: four a pixel in colour or glow, two for slopes, and a third more for mipmaps. */
   bytes(): number {
     let sum = 0;
     for (const { worn } of this.skins) {

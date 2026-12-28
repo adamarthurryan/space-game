@@ -26,19 +26,38 @@ import { createPlace, lay, layOver } from './kinds/ground';
 import { floorShows } from './kinds/wet';
 import { erosionOf } from './kinds/wetGround';
 import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
-import { paint } from './paint';
+import { canGlow, glowByDay, glowMap } from './glow';
+import { paint, rustOf } from './paint';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
 import { testInput, testInputs } from './testInputs';
 import { UNIT } from './units';
 
 const WIDTH = 256;
 /** One of each family, and of the kinds within it that are drawn unlike the rest. */
-const EACH = ['callisto', 'moon', 'earth', 'arid', 'ocean', 'jupiter', 'hotJupiter'] as const;
+const EACH = [
+  'callisto',
+  'moon',
+  'volcanic',
+  'desert',
+  'molten',
+  'earth',
+  'arid',
+  'ocean',
+  'jupiter',
+  'hotJupiter',
+] as const;
 const spec = (width = WIDTH) => ({ width, height: width / 2 });
 const layersOf = (input: SurfaceInput, width = WIDTH): SurfaceLayers =>
   surfaceLayers(input, surfaceFeatures(input), spec(width), 0, width / 2);
 const mapOf = (input: SurfaceInput, width = WIDTH) =>
   paint(layersOf(input, width), input, 'visible');
+/** The same with what it shines by itself added, as at night: a molten world's look is mostly that. */
+function shiningMap(input: SurfaceInput): Uint8ClampedArray {
+  const layers = layersOf(input, WIDTH / 2);
+  const map = paint(layers, input, 'visible');
+  const glow = glowMap(layers, input);
+  return glow ? map.map((v, k) => v + glow[k]!) : map;
+}
 const withWorld = (input: SurfaceInput, change: Partial<WorldFacts>): SurfaceInput => ({
   ...input,
   world: { ...input.world, ...change },
@@ -199,26 +218,35 @@ describe('a surface is made the same every time', () => {
 
 describe('the map has no edges', () => {
   it.each(EACH)('%s: none at ±180° or the poles', (name) => {
-    const { elevation, mix, width, height } = layersOf(testInputs()[name], 512);
     // The sea and clouds are level: their `mix` tells.
     const level = name === 'ocean' || name === 'jupiter' || name === 'hotJupiter';
-    const values = level ? mix : elevation;
-    const step = (row: number, a: number, b: number) =>
-      Math.abs(values[row * width + a]! - values[row * width + b]!);
-    let seam = 0;
-    let inside = 0;
-    for (let row = 0; row < height; row++) {
-      seam += step(row, width - 1, 0);
-      for (const c of [60, 130, 200, 270, 340, 410]) inside += step(row, c, c + 1) / 6;
+    let [seam, inside, over, down] = [0, 0, 0, 0];
+    const input = testInputs()[name];
+    // Four worlds of dry rock together, on smaller maps: one pole, or one column, may happen to hold a crater's wall.
+    const rock = ['moon', 'volcanic', 'desert', 'molten'].includes(name);
+    for (const seed of rock ? [31, 32, 33, 34] : [input.world.seed]) {
+      const { elevation, mix, width, height } = layersOf(
+        withWorld(input, { seed }),
+        rock ? WIDTH : 2 * WIDTH,
+      );
+      const values = level ? mix : elevation;
+      const step = (row: number, a: number, b: number) =>
+        Math.abs(values[row * width + a]! - values[row * width + b]!);
+      for (let row = 0; row < height; row++) {
+        seam += step(row, width - 1, 0);
+        for (const share of [0.12, 0.25, 0.39, 0.53, 0.66, 0.8]) {
+          const c = Math.floor(share * width);
+          inside += step(row, c, c + 1) / 6;
+        }
+      }
+      // Over a pole, from one meridian to the one opposite, as from a row to the next lower down.
+      const lower = Math.floor(0.39 * height) * width;
+      for (let c = 0; c < width; c++) {
+        over += step(0, c, (c + width / 2) % width);
+        down += Math.abs(values[lower + c]! - values[lower + width + c]!);
+      }
     }
     expect(seam).toBeLessThan(2 * inside);
-    // Over a pole, from one meridian to the one opposite, as from a row to the next lower down.
-    let over = 0;
-    let down = 0;
-    for (let c = 0; c < width; c++) {
-      over += step(0, c, (c + width / 2) % width);
-      down += Math.abs(values[100 * width + c]! - values[101 * width + c]!);
-    }
     expect(over).toBeLessThan(2 * down);
   });
 
@@ -361,6 +389,141 @@ describe('each fact shows', () => {
       all += area;
     });
     expect(sum / all).toBeCloseTo(moon.world.temperature, 0);
+  });
+});
+
+describe('volcanic, molten and desert worlds (sprint 16d, step 7)', () => {
+  const isLava = (u: number | undefined) => u === UNIT.lava || u === UNIT['new-lava'];
+  /** Volcanoes' flows are a part of the share. */
+  it('lava covers its share, old flows and new, at any seed', () => {
+    const { volcanic } = testInputs();
+    for (const [seed, lavaCover] of [
+      [1, 0.05],
+      [2, 0.5],
+      [3, 0.95],
+    ] as const) {
+      const cratering = { ...volcanic.world.cratering!, lavaCover };
+      const layers = layersOf(withWorld(volcanic, { seed, cratering }));
+      // An open lake is lava too, though counted apart.
+      const share = shareOf(
+        layers,
+        (at) => isLava(layers.unit[at]) || layers.unit[at] === UNIT.melt,
+      );
+      expect(Math.abs(share - lavaCover), `${lavaCover}`).toBeLessThan(0.02);
+    }
+  });
+
+  it('volcanoes stand where their features say; none without the fact, and no basin that isn’t one', () => {
+    const { volcanic, moon } = testInputs();
+    const { largestBasin: _none, ...few } = volcanic.world.cratering!;
+    void _none;
+    const none = withWorld(volcanic, { cratering: { ...few, basins: 0, dated: [] } });
+    const kinds = (i: SurfaceInput) => surfaceFeatures(i).features.map((f) => f.kind);
+    expect(kinds(volcanic)).toContain('volcano');
+    expect(kinds(moon)).not.toContain('volcano');
+    expect(kinds(none)).not.toContain('basin');
+    const { elevation, unit } = layersOf(volcanic, 512);
+    const big = surfaceFeatures(volcanic).features.find((f) => f.kind === 'volcano')!;
+    expect(mean(elevation, ringOf(big, volcanic, 0.2, 0.5, 512))).toBeGreaterThan(
+      mean(elevation, ringOf(big, volcanic, 1, 1.4, 512)),
+    );
+    // Small at a world's scale: under a tenth of it across.
+    for (const f of surfaceFeatures(volcanic).features)
+      if (f.kind === 'volcano') expect(f.diameter!).toBeLessThan(0.3 * volcanic.radius);
+    expect([...unit].some((u) => u === UNIT['new-lava'])).toBe(true);
+  });
+
+  it('sulfur lies on stained worlds, and dunes on deserts alone', () => {
+    const { volcanic, desert, moon } = testInputs();
+    const holds = (i: SurfaceInput, u: number) => heldBy(layersOf(i), u);
+    const stained = withWorld(volcanic, { traits: ['sulfur-stained'], temperature: 130 });
+    expect(holds(stained, UNIT.sulfur)).toBeGreaterThan(0.2);
+    expect(holds(volcanic, UNIT.sulfur)).toBe(0);
+    expect(holds(desert, UNIT.dunes)).toBeGreaterThan(0.03);
+    expect(holds(moon, UNIT.dunes)).toBe(0);
+  });
+
+  it('a sea that went leaves its bed in the low ground, clearer the later it went', () => {
+    const { desert } = testInputs();
+    const bed = (age: number) =>
+      heldBy(layersOf(withWorld(desert, { dried: { cover: 0.25, age } })), UNIT['sea-bed']);
+    expect(bed(1e8)).toBeGreaterThan(0.1);
+    expect(bed(1e8)).toBeLessThan(0.27);
+    expect(bed(1e8)).toBeGreaterThan(1.1 * bed(4.4e9));
+    const features = surfaceFeatures(desert);
+    const dry = features.features.find((f) => f.kind === 'dry-sea')!;
+    const { elevation } = surfaceAt(desert, features, dry.latitude, dry.longitude);
+    const heights = [...layersOf(desert).elevation].sort((a, b) => a - b);
+    expect(elevation).toBeLessThan(heights[Math.floor(0.25 * heights.length)]!);
+  });
+
+  it('a two-faced world has one side high and cratered, the other low and smooth', () => {
+    const { dryMoon } = testInputs();
+    const input = withWorld(dryMoon, { traits: ['two-faced'] });
+    const pole = surfaceFeatures(input).features.find((f) => f.kind === 'highland')!;
+    const { elevation } = layersOf(input);
+    const wide = { ...pole, diameter: 2 * input.radius };
+    const low = { ...wide, latitude: -pole.latitude, longitude: pole.longitude + Math.PI };
+    expect(mean(elevation, ringOf(wide, input, 0, 1))).toBeGreaterThan(
+      mean(elevation, ringOf(low, input, 0, 1)) + 1,
+    );
+  });
+
+  it('iron rusts where it has met water or oxygen, or lies under thin carbon dioxide', () => {
+    const { moon, desert } = testInputs();
+    expect(rustOf(moon)).toBe(0);
+    expect(rustOf(withWorld(moon, { traits: ['once-wet'] }))).toBeGreaterThan(0.5);
+    expect(rustOf(withWorld(moon, { dried: { cover: 0.3, age: 1e9 } }))).toBeGreaterThan(0.5);
+    const { dried: _dried, ...never } = desert.world;
+    void _dried;
+    const under = (pressure: number) =>
+      rustOf({
+        world: { ...never, traits: [], atmosphere: { ...never.atmosphere, pressure } },
+      });
+    expect(under(0.01)).toBeGreaterThan(0.5);
+    expect(under(90)).toBe(0);
+  });
+
+  it('glows only where it is hot, and more the hotter', () => {
+    const { moon, volcanic, desert, molten } = testInputs();
+    for (const cold of [moon, desert]) {
+      expect(canGlow(cold)).toBe(false);
+      expect(glowMap(layersOf(cold), cold)).toBeNull();
+    }
+    const light = (map: Uint8ClampedArray, at: number) =>
+      linear(map[4 * at]!) + linear(map[4 * at + 1]!) + linear(map[4 * at + 2]!);
+    const province = withWorld(volcanic, { ongoing: ['flood-basalt'] });
+    const spots = layersOf(province);
+    const lakes = glowMap(spots, province)!;
+    let lit = 0;
+    for (let at = 0; at < spots.unit.length; at++) {
+      if (light(lakes, at) > 0) {
+        lit++;
+        expect(spots.melt[at]).toBeGreaterThan(1300);
+      }
+    }
+    expect(lit).toBeGreaterThan(0);
+    expect(lit / spots.unit.length).toBeLessThan(0.02);
+
+    const layers = layersOf(molten);
+    const map = glowMap(layers, molten)!;
+    const at = (is: boolean) =>
+      [...layers.unit.keys()].filter((k) => (layers.unit[k] === UNIT.melt) === is);
+    const seen = (is: boolean) =>
+      at(is).reduce((sum, k) => sum + light(map, k), 0) / Math.max(1, at(is).length);
+    expect(seen(true)).toBeGreaterThan(3 * seen(false));
+    // Hotter, more of it is open.
+    const open = (temperature: number) =>
+      heldBy(layersOf(withWorld(molten, { temperature })), UNIT.melt);
+    expect(open(1420)).toBeLessThan(0.15);
+    expect(open(2500)).toBeGreaterThan(0.6);
+  });
+
+  it('by day sunlight outshines the melt of all but the hottest worlds', () => {
+    const { molten } = testInputs();
+    const byDay = (temperature: number) => glowByDay(withWorld(molten, { temperature }));
+    expect(byDay(1450)).toBeLessThan(0.12);
+    expect(byDay(2900)).toBeGreaterThan(0.35);
   });
 });
 
@@ -564,8 +727,8 @@ describe('bare rock', () => {
       [440, 5430, 1.155, 0.764],
     ] as const) {
       const [r, g, b] = rock(temperature, density);
-      expect(Math.abs(r / g / red - 1), `${temperature} K, red`).toBeLessThan(0.08);
-      expect(Math.abs(b / g / blue - 1), `${temperature} K, blue`).toBeLessThan(0.12);
+      expect(Math.abs(r / g / red - 1), `${temperature} K, red`).toBeLessThan(0.04);
+      expect(Math.abs(b / g / blue - 1), `${temperature} K, blue`).toBeLessThan(0.05);
     }
   });
 
@@ -665,9 +828,27 @@ describe('giants', () => {
 });
 
 describe('two of a kind differ', () => {
-  it('wet worlds and giants, by their facts and by their seeds alone', () => {
+  it('volcanic, desert, molten and wet worlds and giants, by their facts and by their seeds alone', () => {
     const { earth, arid, ocean, jupiter, neptune } = testInputs();
+    const { volcanic, desert, molten } = testInputs();
     const more = [
+      [
+        volcanic,
+        withWorld(volcanic, {
+          seed: 20,
+          temperature: 900,
+          cratering: { ...volcanic.world.cratering!, lavaCover: 0.9 },
+        }),
+      ],
+      [
+        desert,
+        withWorld(desert, {
+          seed: 20,
+          traits: [],
+          atmosphere: { ...desert.world.atmosphere, pressure: 60 },
+        }),
+      ],
+      [molten, withWorld(molten, { seed: 20, temperature: 2500 })],
       [earth, withWorld(earth, { seed: 20, temperature: 420, water: { depth: 0.4, cover: 0.1 } })],
       [
         arid,
@@ -681,9 +862,9 @@ describe('two of a kind differ', () => {
       [neptune, withWorld({ ...neptune, dayHours: 38 }, { seed: 20, temperature: 125 })],
     ] as const;
     for (const [a, b] of more) {
-      expect(difference(mapOf(a), mapOf(b)), a.world.surface).toBeGreaterThan(14);
+      expect(difference(shiningMap(a), shiningMap(b)), a.world.surface).toBeGreaterThan(14);
       expect(
-        difference(mapOf(a), mapOf(withWorld(a, { seed: 21 }))),
+        difference(shiningMap(a), shiningMap(withWorld(a, { seed: 41 }))),
         `${a.world.surface}, by seed`,
       ).toBeGreaterThan(4);
     }
@@ -721,8 +902,8 @@ describe('crater shapes', () => {
 
 describe('the lie of the land (S16d-22)', () => {
   it('has no cliffs where one thing ends and another begins: light would show them', () => {
-    const { moon, callisto } = testInputs();
-    for (const input of [moon, callisto]) {
+    const { moon, volcanic, callisto } = testInputs();
+    for (const input of [moon, volcanic, callisto]) {
       const features = surfaceFeatures(input);
       const height = (latitude: number, longitude: number) =>
         surfaceAt(input, features, latitude, longitude).elevation;

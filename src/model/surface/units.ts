@@ -22,6 +22,18 @@ export const UNITS = [
   'storm',
   /** Gas on a giant's day side hot enough to shine. */
   'glowing-gas',
+  /** Lava so new that nothing has dulled it: grey-black, to glassy black by its `mix`. */
+  'new-lava',
+  /** What volcanoes threw out: grey, to black by its `mix`. */
+  'ash',
+  /** The bed of a sea that has gone: pale clay and carbonate, to stained and dusty by its `mix`. */
+  'sea-bed',
+  /** Sand that wind has gathered: quartz, to ground-up lava by its `mix`. */
+  'dunes',
+  /** The skin of a molten world: old grey plates, to new black ones by its `mix`. */
+  'crust',
+  /** Molten rock. It shines by its own heat (`glow.ts`), and sends back little light. */
+  'melt',
 ] as const;
 export type SurfaceUnit = (typeof UNITS)[number];
 

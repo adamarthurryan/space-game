@@ -14,7 +14,8 @@ import type { SurfaceInput } from './input';
 import { createPlace, type Ground, type Prepare } from './kinds/ground';
 import { giant } from './kinds/giant';
 import { oldIce } from './kinds/ice';
-import { crateredRock } from './kinds/rocky';
+import { molten } from './kinds/molten';
+import { dryRock } from './kinds/rocky';
 import { wet } from './kinds/wet';
 import { columnLongitude, rowLatitude } from './sphere';
 import { UNITS, type SurfaceUnit } from './units';
@@ -22,11 +23,16 @@ import { UNITS, type SurfaceUnit } from './units';
 export { UNITS, type SurfaceUnit } from './units';
 
 /** The families of world that have been built. */
-export type SurfaceFamily = 'old-ice' | 'cratered-rock' | 'wet' | 'giant';
+export type SurfaceFamily =
+  'old-ice' | 'cratered-rock' | 'volcanic' | 'desert' | 'molten' | 'wet' | 'giant';
 
 const PREPARE: Record<SurfaceFamily, Prepare> = {
   'old-ice': oldIce,
-  'cratered-rock': crateredRock,
+  // One history of rock, told apart by its facts: volcanoes, air, seas that have gone.
+  'cratered-rock': dryRock,
+  volcanic: dryRock,
+  desert: dryRock,
+  molten,
   wet,
   giant,
 };
@@ -38,6 +44,10 @@ export function familyOf(world: Pick<WorldFacts, 'surface'>): SurfaceFamily | nu
       return 'old-ice';
     case 'cratered':
       return 'cratered-rock';
+    case 'volcanic':
+    case 'desert':
+    case 'molten':
+      return world.surface;
     case 'continental':
     case 'arid':
     case 'ocean':
@@ -79,6 +89,8 @@ export interface SurfaceLayers {
   share: Uint8Array;
   /** K, the mean at that place. */
   temperature: Float32Array;
+  /** K, of the molten rock (`UNITS`' `melt`) in the pixel; 0 with none. */
+  melt: Uint16Array;
 }
 
 /** The size of a whole map, pixels. */
@@ -134,6 +146,10 @@ function prepared(input: SurfaceInput, features: SurfaceFeatures, width: number)
   return p;
 }
 
+/** The families drawn as dry rock: one ground, by the same facts (`kinds/rocky.ts`). */
+export const isDryRock = (family: SurfaceFamily | null): boolean =>
+  family === 'cratered-rock' || family === 'volcanic' || family === 'desert';
+
 const byte = (share: number): number => Math.round(255 * share);
 
 /** Empty layers for so many rows of a map this wide. */
@@ -150,6 +166,7 @@ export function createLayers(width: number, height: number): SurfaceLayers {
     otherMix: new Uint8Array(size),
     share: new Uint8Array(size),
     temperature: new Float32Array(size),
+    melt: new Uint16Array(size),
   };
 }
 
@@ -163,6 +180,7 @@ export const LAYERS = [
   'otherMix',
   'share',
   'temperature',
+  'melt',
 ] as const;
 
 /**
@@ -196,6 +214,7 @@ export function surfaceLayers(
       const x = c * cosines[column]!;
       const y = c * sines[column]!;
       const at = row * width + column;
+      place.melt = 0;
       ground.at(firstCell + columns[column]!, x, y, z, place);
       layers.elevation[at] = place.elevation;
       layers.unit[at] = place.unit;
@@ -205,10 +224,11 @@ export function surfaceLayers(
       layers.otherMix[at] = byte(place.otherMix);
       layers.share[at] = byte(place.share);
       layers.temperature[at] = climate.at(x, y, z);
+      layers.melt[at] = place.melt;
     }
   }
-  sharpenEdges(layers, ground, height, first, from - first, to - first);
-  const cut = <T extends Float32Array | Uint8Array>(all: T) =>
+  if (!ground.shared) sharpenEdges(layers, ground, height, first, from - first, to - first);
+  const cut = <T extends Float32Array | Uint8Array | Uint16Array>(all: T) =>
     all.slice((from - first) * width, (to - first) * width) as T;
   return {
     width,
@@ -221,6 +241,7 @@ export function surfaceLayers(
     otherMix: cut(layers.otherMix),
     share: cut(layers.share),
     temperature: cut(layers.temperature),
+    melt: cut(layers.melt),
   };
 }
 
@@ -249,7 +270,7 @@ function sharpenEdges(
   from: number,
   to: number,
 ): void {
-  const { width, unit, other, otherMix, share } = layers;
+  const { width, unit, other, otherMix, share, melt } = layers;
   const place = createPlace();
   const holds = (at: number, u: number): number =>
     unit[at] === u ? 255 - share[at]! : other[at] === u ? share[at]! : 0;
@@ -277,6 +298,7 @@ function sharpenEdges(
   found.forEach((here, k) => {
     const held = new Float64Array(here.length * units);
     const mixes = new Float64Array(here.length * units);
+    const heat = new Float64Array(here.length);
     SAMPLE_ROWS.forEach((down, line) => {
       const latitude = Math.PI / 2 - ((first + from + k + down) * Math.PI) / height;
       const z = Math.sin(latitude);
@@ -285,6 +307,7 @@ function sharpenEdges(
         for (const along of SAMPLE_COLUMNS[line]!) {
           const longitude = ((column + along) * 2 * Math.PI) / width - Math.PI;
           const x = c * Math.cos(longitude);
+          place.melt = 0;
           ground.at(cellOf(latitude, longitude), x, c * Math.sin(longitude), z, place);
           const a = n * units + place.unit;
           const b = n * units + place.other;
@@ -292,6 +315,7 @@ function sharpenEdges(
           mixes[a]! += (1 - place.share) * place.mix;
           held[b]! += place.share;
           mixes[b]! += place.share * place.otherMix;
+          if (place.melt > heat[n]!) heat[n] = place.melt;
         }
       });
     });
@@ -301,6 +325,7 @@ function sharpenEdges(
       for (let v = 0; v < units; v++) {
         if (v !== u && held[n * units + v]! > (most < 0 ? 0 : held[n * units + most]!)) most = v;
       }
+      melt[at] = Math.max(melt[at]!, heat[n]!);
       if (most < 0) return;
       const own = held[n * units + u]!;
       const next = held[n * units + most]!;

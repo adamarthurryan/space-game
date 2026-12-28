@@ -24,7 +24,10 @@ function setUp() {
         made.push({
           args,
           signal,
-          done: () => (resolve({ color: new Uint8ClampedArray(4), slopes: null }), settle()),
+          done: () => (
+            resolve({ color: new Uint8ClampedArray(4), slopes: null, glow: null }),
+            settle()
+          ),
           fail: (e) => (reject(e), settle()),
         });
       }),

@@ -7,7 +7,7 @@
 
 import { createRng, fork, next, range } from '../../foundation/math/rng';
 import type { SurfaceInput } from './input';
-import type { SurfaceLayers, SurfaceSpec } from './layers';
+import { familyOf, isDryRock, type SurfaceLayers, type SurfaceSpec } from './layers';
 import { notBuilt } from './notBuilt';
 import { giantFacts } from './kinds/giantFacts';
 import {
@@ -49,29 +49,45 @@ const BYTES = Uint8Array.from({ length: 4097 }, (_, k) => Math.round(srgbByte(k 
 const byteOf = (linear: number): number =>
   BYTES[linear <= 0 ? 0 : linear >= 1 ? 4096 : Math.round(linear * 4096)]!;
 
-/** K, a world's mean: Mercury's, up to which ground is worn darker and redder the nearer its star. */
-const MOST_WORN = 440;
+/**
+ * What space does to bare rock's colour, by the world's mean temperature, K: red and blue over green, on the mean
+ * over ground that no lava has covered. Held to the two bodies measured: the Moon, and Mercury, past whose
+ * heat nothing more is known, so nothing changes. Colder ground is worn more slowly and is greyer: that end
+ * is a judgement.
+ *
+ * Sources, read for those figures only: Mercury's geometric albedos in U, B, V, RC and IC (0.087, 0.105, 0.142, 0.158,
+ * 0.180) from Mallama, Krobusek & Pavlov 2017 (arXiv:1609.05048), its table 7; the Moon reddens sunlight
+ * by 0.26 magnitudes in B − V, Thejll et al. 2014 (arXiv:1401.1994), whose slope from blue to green was
+ * carried on into the red. Both were turned into red, green and blue through approximate CIE 1931
+ * functions, with sunlight as white.
+ */
+const WORN: readonly { balance: number; red: number; blue: number }[] = [
+  { balance: 150, red: 1.1, blue: 0.88 },
+  { balance: 250, red: 1.2, blue: 0.8 },
+  { balance: 440, red: 1.155, blue: 0.764 },
+];
+/** Red and blue over green of the regolith in `PALETTE`, on the mean: what `WORN` is to be reached from. */
+const POWDER = { red: 1.108, blue: 0.884 };
 
 /**
- * What space does to bare rock's colour, as a factor on red, green and blue. Ground near its
- * star is worn darker and redder by its light and wind, as the Moon's worn soil is against its fresh. Rock
- * light enough to hold water or carbon is dark and neutral (Ceres).
- *
- * How far heat goes is held to the two bodies measured (look 1, the user's choice from its cut sheet), and
- * no further than the hotter of them: red over green is about 1.20 for the Moon and 1.15 for Mercury, and
- * blue over green 0.80 and 0.76. Metal reddens nothing here: Mercury, most of it iron, is no redder
- * than the Moon. Sources, read for those figures only: Mercury's geometric albedos in U, B, V, RC and IC
- * (0.087, 0.105, 0.142, 0.158, 0.180) from Mallama, Krobusek & Pavlov 2017 (arXiv:1609.05048), its table 7;
- * the Moon reddens sunlight by 0.26 magnitudes in B − V, Thejll et al. 2014 (arXiv:1401.1994), whose
- * slope from blue to green was carried on into the red. Both were turned into red, green and blue
- * through approximate CIE 1931 functions, with sunlight as white.
+ * The same as a factor on red, green and blue. Ground near its star is darker, too, by its light and wind; and rock
+ * light enough to hold water or carbon is dark and neutral (Ceres). Metal reddens nothing: Mercury, most of it
+ * iron, is no redder than the Moon.
  */
-function wornTint({ world, density }: SurfaceInput): [number, number, number] {
-  const heat = Math.max(0, (Math.min(world.temperature, MOST_WORN) - 150) / 800);
+function wornTint({ world, density }: SurfaceInput): Reflectance {
+  const heat = Math.max(0, (Math.min(world.temperature, 440) - 150) / 800);
   const carbon = Math.max(0, Math.min(1, (3300 - density) / 900));
   const light = (1 - 0.35 * heat) * (1 - 0.4 * carbon);
-  const red = 0.16 * heat - 0.08 * carbon;
-  return [light * (1 + red), light * (1 - 0.3 * red), light * (1 - red)];
+  const [red, blue] = between(WORN, world.temperature, (a, b, share) => [
+    a.red + share * (b.red - a.red),
+    a.blue + share * (b.blue - a.blue),
+  ]);
+  const grey = 0.6 * carbon;
+  return [
+    light * (1 + (1 - grey) * (red / POWDER.red - 1)),
+    light,
+    light * (1 + (1 - grey) * (blue / POWDER.blue - 1)),
+  ];
 }
 
 /**
@@ -124,13 +140,52 @@ function crustTint({ world }: SurfaceInput): Reflectance {
 const isWeathered = ({ world }: SurfaceInput): boolean =>
   (world.atmosphere.pressure ?? 0) >= WEATHER;
 
+/** bar: under about as much carbon dioxide, a star's ultraviolet still reaches the ground. */
+const THIN_AIR = [0.5, 3] as const;
+
+/**
+ * How far a dry world's iron has rusted, 0 to 1 (look 1, the user's choice): where it has met water, or
+ * oxygen. Oxygen rusts ground all over. Seas that lasted, or that left their beds, rusted what they and their rain
+ * reached. Under thin carbon dioxide sunlight splits the gas and what water there is, and the oxygen left behind
+ * rusts dust, as on Mars. None elsewhere: dry airless rock stays grey.
+ */
+export function rustOf({ world }: Pick<SurfaceInput, 'world'>): number {
+  const { atmosphere, dried, traits, life } = world;
+  const air = atmosphere.oxygen ? (life === 'oxygen-making' ? 0.55 : 1) : 0;
+  const pressure = atmosphere.pressure ?? 0;
+  const thin =
+    atmosphere.main === 'carbon-dioxide' && pressure >= WEATHER
+      ? 0.9 * (1 - smoothstep(...THIN_AIR, pressure))
+      : 0;
+  // A puddle rusts its own shores, a sea the world.
+  const wet = Math.max(
+    traits.includes('once-wet') ? 0.7 : 0,
+    dried ? 0.35 + 0.45 * smoothstep(-3, -1, Math.log10(dried.cover)) : 0,
+  );
+  return Math.max(air, thin, wet);
+}
+
+/** Dry ground's rust is hematite, or nearly, whatever its heat: ochre needs water to stay. */
+const dryRust = ({ world: { temperature } }: SurfaceInput): Reflectance =>
+  mixed(OCHRE, HEMATITE, 0.55 + 0.45 * smoothstep(230, 380, temperature));
+
+/** Rock pale or dark, from the seed, under air that hides how space would wear it. */
+const dryCrust = ({ world }: SurfaceInput): Reflectance => {
+  const light = range(fork(createRng(world.seed), 'rock'), 0.75, 1.1);
+  return [light, light, light];
+};
+
 /**
  * A world's own colour of rock, as a factor on every rocky unit's: all that is read of what its rock is made
- * of and what has happened to it is read here, so that more of its composition can be (look 1 left open how a
- * Mars-like world's rock differs from a Mercury-like one's; sprint 16d's step 7).
+ * of and what has happened to it is read here. How pale its crust is and how dark its lava go by the ground's
+ * `mix` (light-metal ore in either; `kinds/rocky.ts`).
  */
-const rockColour = (input: SurfaceInput): Reflectance =>
-  isWeathered(input) ? times(rustTint(input), crustTint(input)) : wornTint(input);
+const rockColour = (input: SurfaceInput): Reflectance => {
+  if (!isDryRock(familyOf(input.world)))
+    return isWeathered(input) ? times(rustTint(input), crustTint(input)) : wornTint(input);
+  const bare = isWeathered(input) ? dryCrust(input) : wornTint(input);
+  return times(bare, mixed([1, 1, 1], dryRust(input), rustOf(input)));
+};
 
 /** The entry for `at` in a list by temperature, mixed between the two nearest. */
 function between<T extends { balance: number }, C>(
@@ -203,6 +258,7 @@ export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
   const { world } = input;
   const giant: ReturnType<typeof giantRamps> = world.surface === 'gaseous' ? giantRamps(input) : {};
   const weather = isWeathered(input);
+  const dry = isDryRock(familyOf(world));
   const rock = rockColour(input);
   const dirt = dirtTint(input);
   const silica = 0.75 * smoothstep(320, 520, world.temperature);
@@ -217,13 +273,16 @@ export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
       if (weather) {
         // No wind of the star's wears ground under air, so new ground is no brighter; nor has new lava rusted.
         fresh = 0;
-        if (u === 'lava') clean = DUSTY_LAVA;
+        // Under crushing air there is no dust to bury it.
+        if (u === 'lava')
+          clean = mixed(DUSTY_LAVA, clean, dry ? smoothstep(2, 40, world.atmosphere.pressure!) : 0);
         const less = u === 'bare-rock' ? 0.6 : 1;
         clean = times(clean, mixed([1, 1, 1], rock, less));
         dark = times(dark, mixed([1, 1, 1], rock, u === 'lava' ? 0.25 : less));
       } else {
         clean = times(clean, rock);
-        dark = times(dark, rock);
+        // New flows haven't had the time to rust.
+        dark = times(dark, u === 'lava' ? mixed(rock, [1, 1, 1], 0.6 * rustOf(input)) : rock);
       }
     }
     if (u === 'water-ice') dark = times(dark, dirt);
@@ -306,7 +365,7 @@ function levelled(from: Float32Array, width: number, height: number, reach: numb
 }
 
 /** Which units are rock, and take the world's own tint. */
-const ROCK = new Set(['bare-rock', 'lava', 'regolith', 'soil']);
+const ROCK = new Set(['bare-rock', 'lava', 'regolith', 'soil', 'dunes', 'sea-bed']);
 
 /** Pixels coloured in one step of a painting, about as long as levelling one breadth of relief. */
 const PIXELS_PER_STEP = 1 << 19;

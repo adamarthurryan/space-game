@@ -132,6 +132,8 @@ function createProbes() {
         asked: s.skin?.asked?.level ?? null,
         /** Whether it wears its slopes (S16d-22). */
         lit: worn ? worn.textures.normalMap !== null : null,
+        /** Whether it shines by its own heat. */
+        glows: worn ? worn.textures.emissiveMap !== null : null,
         hash: worn ? (hash >>> 0).toString(16) : null,
         features: surfaceFeatures(s.input).features,
       };

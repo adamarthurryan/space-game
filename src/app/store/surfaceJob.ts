@@ -14,6 +14,7 @@ import {
   type SurfaceSpec,
 } from '../../model/surface/layers';
 import { paintSteps, startPainting, type Painting } from '../../model/surface/paint';
+import { canGlow, glowMap } from '../../model/surface/glow';
 import { slopeMap } from '../../model/surface/slopes';
 import type { JobDef } from './jobProtocol';
 
@@ -38,6 +39,8 @@ export interface SurfacePixels {
   color: Uint8ClampedArray<ArrayBuffer>;
   /** Its normal map, two bytes a pixel (`model/surface/slopes.ts`): null if not asked for, or with no ground. */
   slopes: Uint8Array<ArrayBuffer> | null;
+  /** What it shines by its own heat, RGBA in sRGB (`model/surface/glow.ts`): null where nothing does. */
+  glow: Uint8ClampedArray<ArrayBuffer> | null;
 }
 
 /** Whether a map of this level can have slopes: a pixel of the least is 3°, too wide for any to show. */
@@ -57,6 +60,7 @@ interface Making {
   layers: SurfaceLayers;
   painting: Painting | null;
   slopes: SurfacePixels['slopes'];
+  glow: SurfacePixels['glow'];
 }
 
 /** By the job's own arguments, so that what a cancelled job made goes with them. */
@@ -70,6 +74,7 @@ function start({ input, level }: SurfaceArgs): Making {
     layers: createLayers(width, height),
     painting: null,
     slopes: null,
+    glow: null,
   };
 }
 
@@ -91,14 +96,16 @@ function advance(m: Making, { input, level, lit }: SurfaceArgs): void {
     return;
   }
   m.painting ??= startPainting(m.layers, input, 'visible', { lit });
-  if (k < chunks + paintSteps(spec, { lit })) m.painting.step(k - chunks);
-  else m.slopes = slopeMap(m.layers, input);
+  const painted = chunks + paintSteps(spec, { lit });
+  if (k < painted) m.painting.step(k - chunks);
+  else if (lit && k === painted) m.slopes = slopeMap(m.layers, input);
+  else m.glow = glowMap(m.layers, input);
 }
 
-/** The layers' chunks, the painting's steps, and one more for the slopes. */
-function stepsOf({ level, lit }: SurfaceArgs): number {
+/** The layers' chunks, the painting's steps, and one more each for the slopes and the glow. */
+function stepsOf({ input, level, lit }: SurfaceArgs): number {
   const spec = surfaceSpec(level);
-  return layerChunks(spec) + paintSteps(spec, { lit }) + (lit ? 1 : 0);
+  return layerChunks(spec) + paintSteps(spec, { lit }) + (lit ? 1 : 0) + (canGlow(input) ? 1 : 0);
 }
 
 export const surfaceJob: JobDef<SurfaceArgs, SurfacePixels | null, SurfacePixels> = {
@@ -112,7 +119,7 @@ export const surfaceJob: JobDef<SurfaceArgs, SurfacePixels | null, SurfacePixels
     while (m.next < upTo) advance(m, args);
     if (upTo < last) return null;
     making.delete(args);
-    return { color: m.painting!.pixels, slopes: m.slopes };
+    return { color: m.painting!.pixels, slopes: m.slopes, glow: m.glow };
   },
   merge: (_, parts) => parts.at(-1)!,
 };

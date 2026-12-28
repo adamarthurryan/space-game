@@ -171,7 +171,15 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
       const lit = litAt(input, level, r.lit ?? false);
       const slopes = lit ? new Uint8Array(2) : null;
       const ready = () =>
-        r.onReady({ key: input.id, level, lit, ...spec, color: new Uint8ClampedArray(4), slopes });
+        r.onReady({
+          key: input.id,
+          level,
+          lit,
+          ...spec,
+          color: new Uint8ClampedArray(4),
+          slopes,
+          glow: null,
+        });
       asked.push({
         name: `${input.id}:${level}${lit ? ' lit' : ''}`,
         size: () => r.size(),

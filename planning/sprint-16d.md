@@ -381,7 +381,7 @@ One fresh subagent per step, committed and pushed after each. Per step, run unit
 4. **End to end.** The surface job and its runner, `surfaces.ts`, `surfaceTextures.ts`, `BodyLayer` at three sizes, the setting, `surface.perf.ts`, the smoke file. Then **wet worlds** (continental, arid, ocean) and **giants**, so that look 1 has the commonest kinds and the most sought.
 5. **Look 1,** with the user: contact sheets of six kinds, two of a kind side by side over the Shortlist; timings per map and per system; frame times from `npm run smoke:perf` before and after; the stretch, the size thresholds and the normal-map question; the basin figures. Answers recorded in the plan.
 6. **Look 1's changes.**
-7. **The other rocky kinds:** volcanic, molten, desert, and the traits `two-faced`, `sulfur-stained`, `once-wet`, flood basalts, locked planets' day and night sides.
+7. **The other rocky kinds,** in two parts: **7a,** volcanic, molten, desert, and the traits `two-faced`, `sulfur-stained`, `once-wet`, flood basalts, locked planets' day and night sides; **7b,** land on wet worlds, from plates and drawn rivers (see [Look 1: answers](#look-1-answers)).
 8. **The other icy kinds:** fresh ice, cracked shells, `dark-leading` and `dark-trailing`, `cryovolcanic`, `thawed`, `overturned`, `ice-stripped`; sub-Neptunes and Hycean worlds; life's tint, on land and sea; the sun's glint on water, the real Earth's included.
 9. **Clouds and haze,** in two parts: **9a,** `cloudMap`, the shells, the filter, cloud shadows and the limb; **9b,** aurorae (see [Look 1: answers](#look-1-answers)).
 10. **Deposit sites and clues:** `sites.ts`, salt flats and pale crust, the developer view's Features list, the inspector's new rows.
@@ -494,7 +494,7 @@ The user's answers after look 1 (their notes are in `planning/notes/look-16d-1-r
 
 - Volcanoes, with ejecta and deposits downwind of them, and faults.
 - Lava's glow as its own emissive map, coloured by temperature and not brightened by sunlight.
-- River-carved, weathered land: only if the timed test below is approved.
+- Land on wet worlds from plates and drawn rivers (step 7b, below).
 - A world's traits visible on its ground, `two-faced` among them.
 - Life's tint, on land and sea.
 - The sun's glint on open water, with sea life (step 8; see [Render](#render-apprender)).
@@ -506,8 +506,9 @@ The user's answers after look 1 (their notes are in `planning/notes/look-16d-1-r
 - *Step 7:*
   - lava fills real basins to a level;
   - a lava world's plates split in an uneven hierarchy, and glow by blackbody colour from their temperature;
-  - **river erosion is tested first:** step 7 starts with a timed erosion test, on its own and in scratch code, compared with the cheaper techniques for continental worlds that a second experiment is trying. Nothing in the game uses erosion unless the user then approves it;
-  - **the user's condition:** the land method must not weigh down later test runs with a long rendering step. Whichever is chosen, unit and smoke tests use small maps or a small fixed set of worlds, and any slow method stays out of `npm test`, `npm run smoke` and the routine contact sheets.
+  - **land on wet worlds (step 7b), decided by the user after a second experiment: plates and drawn rivers combined.** Plates place the seas, the mountain belts and the rifts. A river network, drawn as a branching tree in one ordered pass, then shapes valleys and steep coasts. Climate adds the colour, with green along rivers as well as in the rain belts. References: `notes/blind-artist-16d/round-2-plates/` and `round-2-rivers/`. Target: about 5 s a map at the largest size; if it takes longer, fewer river points first;
+  - **simulated river erosion is dropped,** and the timed test of it with it. Don't build either;
+  - **the user's condition:** the land method must not weigh down later test runs with a long rendering step. Unit and smoke tests use small maps or a small fixed set of worlds, and any slow method stays out of `npm test`, `npm run smoke` and the routine contact sheets.
 - *Step 8:*
   - a dust-like light law (Lommel-Seeliger) on airless worlds, built with the water's reflection;
   - sea ice on wet worlds ends in rafts, which the user singled out: floes of several sizes, each kept or dropped by its own random number against one smooth "cold" field, with brash and thin new ice between them. Open water, loose floes, pack and solid sheet are then one gradation.
@@ -518,6 +519,16 @@ The user's answers after look 1 (their notes are in `planning/notes/look-16d-1-r
   - colour by the gas; strength by the star's type, age and distance;
   - on the night side only, and brighter than life;
   - the real planets get them too.
+
+**After comparing our maps, an image generator's and the blind artist's** (`notes/16d-image-generator-experiment/compare.jpg`), the user approved five ideas:
+
+1. green river threads that join and widen towards the sea (step 7b);
+2. volcanoes small and few at a world's scale, seen mainly as dark stains that spread from a vent, flows with frayed, finger-like edges, not as large cones; real sizes are kept (7a);
+3. mountains in long belts, not scattered evenly (7b);
+4. flat, angular ice floes of several sizes along ice edges (step 8);
+5. on molten worlds, gaps between plates that read by day as dark cracks in grey crust, with the glow showing towards and across the night side (7a).
+
+An image generator will not make the game's maps: its pictures are references only.
 
 **Pinned, for the user: the magnetic field's strength.** The save keeps only whether a world has a field, not how strong it is. Whether the generator should store the strength (for the size of an aurora's ring, and for radiation later) is open.
 
@@ -783,3 +794,30 @@ Drawn rock is thus a little too blue, by about a tenth. The Moon's red is carrie
 High draws about 30% fewer frames close up, in software. The stress scene wears no such maps, so its spread is noise. The user's test is in [laptop-test-16d.md](notes/laptop-test-16d.md); decision 640 waits for it.
 
 **Weak points.** Relief is strongest at the terminator and faint at noon, as in life. The steps left on cratered rock are of 0.2 km at most, on the two worlds searched.
+
+### Step 7 notes (7a, the other rocky kinds)
+
+**Built.**
+
+- **Dry rock is one ground** for cratered, volcanic and desert worlds (`dryGround.ts`, `rocky.ts`), as they are one history with different facts. Lava is a level flood in the real relief: flooded basins fill first, then volcanoes' flows, then everywhere else until it covers exactly `lavaCover`. Craters older than the lava drown in it, and those made since stay.
+- **Volcanoes and rifts** (`volcanoes.ts`): shields of 110 to 900 km, 8 or more by the world's size with Venus's count as the most, known by dark, frayed flows of three ages; ash down the wind where there is air, round halos where there is none; open lava in the active ones; a flood-basalt province where one is going on. A world whose facts have no basins gets none.
+- **Molten worlds** (`molten.ts`, `plates.ts`): plates of three sizes, only some broken again; cracks, rafts and lakes; more open melt the hotter, from about 5% at 1,400 K to 85% at 2,600 K.
+- **Glow** (`glow.ts`, `glowMaterial.ts`): a map of its own, by a black body's colour and brightness, drawn in as an eye would. By day it is drawn by its share of all the light there, from the melt's brightness against sunlight on the rock. So a world at 1,500 K has dark cracks by day, and one at 3,000 K shines by day too; neither is a special case.
+- **Deserts:** wind-drawn dust, dunes over 8 to 32%, bare rock on the heights.
+- **Dried seas** leave a pale bed, old shorelines and salt in the lowest ground, fading with age. **Two-faced** worlds have a high, cratered side and a low, smooth one. **Sulfur** lies on stained moons, and thinly on cold airless volcanic worlds.
+- **Colour of rock:** as the user approved. The "tenth too blue" error is gone: bare rock is within 5% of the Moon's and Mercury's measured ratios, which a test holds.
+
+`SURFACE_VERSION` is 4.
+
+**Deviations and judgements.** Two-faced worlds move three quarters of the low side's craters to the high side, so that their number stays the facts'. Past three layers of overlapping rays, older craters' rays aren't drawn. The tests for seams and poles now take four worlds of dry rock together, on smaller maps, with the same limits: one pole may happen to hold a crater's wall. Changing Surface detail to Generic now also frees the maps of worlds out of sight; before, they stayed until seen.
+
+**Weak points.**
+
+- Every molten world found has air of 96 bar or more, which evens out its heat: a locked one's day side is hotter by about 1%, so it hardly shows.
+- Over about 2,200 K a molten world has almost no crust, so those look alike.
+- An airless locked world's night side is never lit, so nothing of it shows but ice and open lava.
+- Worlds nearly all under lava, with few craters, are readable but still plain.
+- In the game, the old air shell still veils a molten world's day side in yellow, so its grey crust and dark cracks show best on the contact sheets; step 9 replaces it.
+- Hot, dry deserts are alike: pale dust with dark lava. Their dunes are hard to tell from the dust.
+- Rock's colour has no iron value to go by, so dry grey worlds differ by heat, density and ore alone.
+- Most worlds take 3.5 to 5 s at the largest size; the most battered volcanic ones about 7.

@@ -9,6 +9,8 @@ import { frozenWater } from './frozen';
 import type { SurfaceInput } from './input';
 import { dirtOf } from './kinds/ice';
 import { bandsOf, cloudsOf, giantFacts } from './kinds/giantFacts';
+import { openAt } from './kinds/molten';
+import { bedShows, dunesOf, isWindy, sulfurOf } from './kinds/rocky';
 import { landOf, nightIceFrom } from './kinds/wet';
 import { seaShare } from './kinds/wetGround';
 import { familyOf } from './layers';
@@ -36,6 +38,42 @@ export function meanTint(input: SurfaceInput): Rgb | null {
   return sum.map((c) => Math.round(srgbByte(c))) as never;
 }
 
+/** Dry rock of every kind, as `kinds/rocky.ts` lays it, one thing on another. */
+function dryRock(input: SurfaceInput, cover: Cover): void {
+  const { world, deposits } = input;
+  const young = 1 - wornBy(world.cratering?.density ?? 0, oldestGround(input));
+  const rich = (setting: string) =>
+    deposits.find(
+      (d) => d.setting === setting && d.material === 'light-metal-ore' && d.grade === 'rich',
+    )?.rarity;
+  const pale = rich('crust');
+  const highlands = pale === undefined ? 0.55 : 0.72 - 0.66 * pale;
+  const windy = isWindy(world);
+  if (windy) {
+    cover('soil', 1, pale === undefined ? 0.42 : 0.25 + 0.4 * highlands);
+    cover('bare-rock', 0.2, 0.4);
+  } else cover('regolith', 1, highlands, young);
+
+  const titanium = rich('lava-plains');
+  const lava = world.ice.global ? 0 : (world.cratering?.lavaCover ?? 0);
+  cover('lava', lava, titanium === undefined ? 0.44 : 0.34 + 0.6 * titanium, young);
+
+  // What lies on lava holds less than half of it.
+  const { dried } = world;
+  if (dried) cover('sea-bed', Math.max(0, dried.cover - lava) * 0.8, 1 - bedShows(dried.age));
+  const dunes = dunesOf(input);
+  if (dunes > 0) cover('dunes', dunes * (1 - 0.5 * lava), 0.25 + 0.6 * lava);
+  const sulfur = sulfurOf(input);
+  if (sulfur > 0)
+    cover('sulfur', Math.max(0, Math.min(1, (sulfur - 0.15) / 0.6)) * (1 - 0.5 * lava), 0.45);
+  const seas = world.water && world.ocean !== 'none' ? world.water.cover : 0;
+  cover('water', seas, 0.93);
+
+  const ice = frozenWater(input);
+  if (ice?.kind === 'everywhere') cover('water-ice', 1, 0.12);
+  else if (ice && ice.kind !== 'polar-craters') cover('water-ice', world.water?.cover ?? 0, 0.12);
+}
+
 const MEANS: Record<
   NonNullable<ReturnType<typeof familyOf>>,
   (i: SurfaceInput, c: Cover) => void
@@ -59,23 +97,13 @@ const MEANS: Record<
     if (frost) cover('volatile-ice', frost.rarity, 0.5 * (1 - frost.concentration) + 0.3 * dirt);
   },
 
-  'cratered-rock': (input, cover) => {
-    const { world, deposits } = input;
-    const oldest = oldestGround(input);
-    const density = world.cratering?.density ?? 0;
-    const young = 1 - wornBy(density, oldest);
-    const rich = (setting: string) =>
-      deposits.find(
-        (d) => d.setting === setting && d.material === 'light-metal-ore' && d.grade === 'rich',
-      )?.rarity;
-    const pale = rich('crust');
-    cover('regolith', 1, pale === undefined ? 0.4 : 0.6 - 0.5 * pale, young);
-    const titanium = rich('lava-plains');
-    const lava = world.ice.global ? 0 : (world.cratering?.lavaCover ?? 0);
-    cover('lava', lava, titanium === undefined ? 0.35 : 0.25 + 0.65 * titanium, young);
-    const ice = frozenWater(input);
-    if (ice?.kind === 'everywhere') cover('water-ice', 1, 0.12);
-    else if (ice && ice.kind !== 'polar-craters') cover('water-ice', world.water!.cover, 0.12);
+  'cratered-rock': dryRock,
+  volcanic: dryRock,
+  desert: dryRock,
+
+  molten: (input, cover) => {
+    cover('crust', 1, 0.55);
+    cover('melt', openAt(input.world.temperature), 0.5);
   },
 
   wet: (input, cover) => {
