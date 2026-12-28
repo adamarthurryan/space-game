@@ -45,6 +45,8 @@ export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   'new-lava': { clean: [0.07, 0.066, 0.063], dark: [0.028, 0.027, 0.027], fresh: 1 },
   // Pumice and cinders, to black basalt glass, as on the Moon's dark mantles.
   ash: { clean: [0.125, 0.115, 0.105], dark: [0.04, 0.0375, 0.036], fresh: 1.3 },
+  // Dry grass and scrub over pale ground, to closed forest, as the Earth's from orbit (`starGreen` in paint.ts).
+  plants: { clean: [0.155, 0.165, 0.062], dark: [0.03, 0.055, 0.019], fresh: 1 },
   // Dried lake beds: pale clay and lime, to mud stained and half buried.
   'sea-bed': { clean: [0.45, 0.415, 0.35], dark: [0.19, 0.17, 0.14], fresh: 1.1 },
   // A salt flat, to salt under dust.

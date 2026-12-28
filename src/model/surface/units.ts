@@ -34,6 +34,8 @@ export const UNITS = [
   'crust',
   /** Molten rock. It shines by its own heat (`glow.ts`), and sends back little light. */
   'melt',
+  /** What grows on land: thin grass and scrub, to closed forest by its `mix`. */
+  'plants',
 ] as const;
 export type SurfaceUnit = (typeof UNITS)[number];
 

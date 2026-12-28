@@ -534,6 +534,12 @@ An image generator will not make the game's maps: its pictures are references on
 
 **After step 8.** A sheet of our maps beside NASA's pictures of real worlds.
 
+## Later work
+
+Not for any step of this sprint.
+
+- **Blotchy volcanic worlds.** The user agrees that many volcanic worlds look a bit blotchy: soft light and dark patches that read as noise, not as flows or terrain. Left for future work.
+
 ## Build notes
 
 ### Step 1 notes (interface)
@@ -821,3 +827,51 @@ High draws about 30% fewer frames close up, in software. The stress scene wears 
 - Hot, dry deserts are alike: pale dust with dark lava. Their dunes are hard to tell from the dust.
 - Rock's colour has no iron value to go by, so dry grey worlds differ by heat, density and ore alone.
 - Most worlds take 3.5 to 5 s at the largest size; the most battered volcanic ones about 7.
+
+### Step 7 notes (7b, the land of wet worlds)
+
+**Built,** for continental, arid and ocean worlds, from the blind artist's two methods in our own code.
+
+- **Plates** (`crust.ts`) put seas, long mountain belts, rifts, old worn joins, sagging basins and swells where they are.
+- **Rain** (`rain.ts`): a walk upwind from each place, with `winds.ts`'s wind, over warm or cold sea and over what mountains stand in the way. On a locked world air rises under the star and sinks on the far side.
+- **Rivers** (`rivers.ts`): 9,000 uneven points for every size of map, and 120,000 more for maps over 256 wide, which start from the first's ground. One pass inland from shores and dry sinks, one back counting the water, one up again for heights. Nothing is simulated or repeated.
+- **Colours** (`wet.ts`): soil by wetness and rock, sand, bare rock and snow on ranges, lava, pale river beds, salt in sinks, and plants.
+
+`SURFACE_VERSION` is 5. Dry worlds, old ice and giants are unchanged, byte for byte, on the test worlds.
+
+**How the plate rule follows from the facts** (`crustOf`). The save holds no word on plates. But only plates make ground anew everywhere at once, apart from tides and an overturning crust, which have facts of their own. The lava of a one-piece crust buries its ground bit by bit, and is counted in `lavaCover`, as are the basins it hasn't reached.
+
+| Facts | Taken as | Drawn |
+| --- | --- | --- |
+| live volcanoes, no basin, no lava-buried ground, not tidally heated or overturning | plates today | fresh belts and rifts, and old joins |
+| no basin, some lava-buried ground, never overturned | plates that stopped | worn joins only |
+| any other | one piece | swells, sags and lava; no belts |
+
+Held to the histories of the 266 wet worlds with land in seeds 1 to 1200: all 80 with plates today are drawn so and no other is, and all 107 that never had plates are one piece. Of 79 whose plates stopped, 34 show no sign of it in their facts and get no old belts. Among 50 worlds of sea alone, 3 with plates today aren't recognised and one that never had any is taken for stopped; neither shows.
+
+**Judgements.**
+
+- Plants need life in the facts: full cover for complex or sentient, thin mats for life that has begun to make oxygen, none for simple life. The star shifts their green a little (`starGreen`).
+- A wet world's ground still rusts only under oxygen. That agrees with 7a's rule, by which seas that have *gone* rust their beds: water with no oxygen washes iron out instead.
+- Under oxygen, old soil on hard ground is redder and wind-rubbed sand paler, so deserts vary.
+- Snow and rivers never fill half a pixel, so the sea's, the lava's and the caps' shares stay the facts'.
+
+**Time,** ms a map with everything, one core, nothing else running, 25 worlds with land:
+
+| | 128 | 1024 | 2048 |
+| --- | --- | --- | --- |
+| Median | 186 | 1,320 | 3,090 |
+| Worst | 259 | 2,010 | 4,480 |
+
+Worlds of sea alone take about 0.9 s at the largest. The container's speed varies: one `npm run perf` had the arid row at 5.4 s, over its budget of 5, and two reruns had 3.6 and 4.1. The smallest map costs more than before, as it needs the broad rivers too. The most battered volcanic world of seeds 1 to 80 went from 7.1 to 5.4 s by drawing rays only where they fall and sorting only where craters overlap; the rest is for step 13.
+
+**Tests.** The surface tests took 45 s before the step. Shared and smaller maps in the tests brought that to 20 s, and with the new land and its tests it is about 24. No check was dropped or loosened. The seam test takes one arid world, whose pole may happen to lie on a slope: over 60 seeds a step over the pole is 0.95 of one elsewhere (median), but over twice it, the test's limit, on 6. A change to the land may trip it by chance.
+
+**Weak points.**
+
+- Mountain belts are still grainy up close rather than ridged.
+- Arid worlds nearly all under lava look much alike: brown on dark grey, with few rivers to see.
+- Worlds of sea alone are plain until clouds come (step 9).
+- Some small lakes have similar, star-shaped inlets, where valleys drown.
+- Near the poles shores are stretched on the flat map, though not on the globe.
+- In the game the old air shell still tints and veils these worlds (step 9).

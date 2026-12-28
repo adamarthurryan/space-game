@@ -932,8 +932,9 @@ describe('crater shapes', () => {
 
 describe('the lie of the land (S16d-22)', () => {
   it('has no cliffs where one thing ends and another begins: light would show them', () => {
-    const { moon, volcanic, callisto } = testInputs();
-    for (const input of [moon, volcanic, callisto]) {
+    const { moon, volcanic, callisto, warmEarth } = testInputs();
+    // A wet world's shores among them.
+    for (const input of [moon, volcanic, callisto, warmEarth]) {
       const features = surfaceFeatures(input);
       const height = (latitude: number, longitude: number) =>
         surfaceAt(input, features, latitude, longitude).elevation;

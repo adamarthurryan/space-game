@@ -129,6 +129,13 @@ function rustTint({ world: { atmosphere, temperature, life } }: SurfaceInput): R
   return mixed([1, 1, 1], mixed(OCHRE, HEMATITE, smoothstep(290, 380, temperature)), share);
 }
 
+/**
+ * …and not all of it alike: sand that wind and water have rubbed clean is paler and yellower, and soil that has lain
+ * long on old, hard ground redder, as Africa's and Australia's shields are beside their dunes. As factors on that.
+ */
+const WASHED_SAND: Reflectance = [1.06, 1.04, 1.02];
+const OLD_SOIL: Reflectance = [1.4, 1, 0.78];
+
 /** What rock the crust happens to be made of: pale or dark, warm or cool, from the seed. */
 function crustTint({ world }: SurfaceInput): Reflectance {
   const rng = fork(createRng(world.seed), 'rock');
@@ -186,6 +193,17 @@ const rockColour = (input: SurfaceInput): Reflectance => {
   const bare = isWeathered(input) ? dryCrust(input) : wornTint(input);
   return times(bare, mixed([1, 1, 1], dryRust(input), rustOf(input)));
 };
+
+/**
+ * Plants' green by their star, as a factor (look 1, the user's choice: Earth-like, shifted a little). Under a cool star,
+ * with little blue or green in its light, leaves that waste none are darker and browner; under a hot one, with light to
+ * spare, paler and yellower. A judgement: what colour life elsewhere would be isn't known.
+ */
+export function starGreen(temperature: number): Reflectance {
+  const cool = 1 - smoothstep(2900, 5400, temperature);
+  const hot = smoothstep(6200, 9000, temperature);
+  return [1 - 0.12 * cool + 0.2 * hot, 1 - 0.32 * cool + 0.08 * hot, 1 - 0.08 * cool + 0.02 * hot];
+}
 
 /** The entry for `at` in a list by temperature, mixed between the two nearest. */
 function between<T extends { balance: number }, C>(
@@ -276,9 +294,14 @@ export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
         // Under crushing air there is no dust to bury it.
         if (u === 'lava')
           clean = mixed(DUSTY_LAVA, clean, dry ? smoothstep(2, 40, world.atmosphere.pressure!) : 0);
-        const less = u === 'bare-rock' ? 0.6 : 1;
+        const less = u === 'bare-rock' && dry ? 0.6 : 1;
         clean = times(clean, mixed([1, 1, 1], rock, less));
         dark = times(dark, mixed([1, 1, 1], rock, u === 'lava' ? 0.25 : less));
+        if (!dry && (u === 'soil' || u === 'dunes')) {
+          const share = !world.atmosphere.oxygen ? 0 : world.life === 'oxygen-making' ? 0.55 : 1;
+          clean = times(clean, mixed([1, 1, 1], WASHED_SAND, share));
+          dark = times(dark, mixed([1, 1, 1], OLD_SOIL, share));
+        }
       } else {
         clean = times(clean, rock);
         // New flows haven't had the time to rust.
@@ -286,6 +309,10 @@ export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
       }
     }
     if (u === 'water-ice') dark = times(dark, dirt);
+    if (u === 'plants') {
+      clean = times(clean, starGreen(input.star.temperature));
+      dark = times(dark, starGreen(input.star.temperature));
+    }
     if (u === 'water') {
       clean = mixed(clean, MILKY_SEA, silica);
       dark = mixed(dark, MILKY_SEA, 0.38 * silica);
