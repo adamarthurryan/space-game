@@ -1,16 +1,14 @@
 /**
- * Test support: the generator 11 baseline (S16b-63 in planning/sprint-16b.md; recorded at sprint
- * 16c's step 8, planning/sprint-16c.md). For a fixed list of seeds, hashes of each system as
- * generator 11 makes it, whole: every body's inputs (worlds with their traits, surface age and
+ * Test support: the generator 12 baseline (S16b-63 in planning/sprint-16b.md; recorded at sprint
+ * 16c's step 15, planning/sprint-16c.md). For a fixed list of seeds, hashes of each system as
+ * generator 12 makes it, whole: every body's inputs (worlds with their traits, surface age and
  * processes going on today), the belts and rings, the summary's lists (its chains with the moons,
- * its dated episodes with the history), the star (companion and late life with it) and the history. It holds systems with a
- * companion or an evolved star as well as ordinary ones, and sets nothing aside.
+ * its dated episodes with the history), the star (companion and late life with it) and the history.
+ * It holds systems with a companion or an evolved star as well as ordinary ones, and sets nothing
+ * aside.
  *
- * It replaced the generator 10 fixture, which sprint 16c's climate fixes (step 2) retired; that one
- * left out the world fields step 1 added, which this one includes.
- *
- * `fixtures/generator11.json` is written by `node scripts/systems/fixture.mjs` and checked by
- * `generator11.test.ts`. Write it again only for a change meant to alter systems, after comparing
+ * `fixtures/generator12.json` is written by `node scripts/systems/fixture.mjs` and checked by
+ * `generator12.test.ts`. Write it again only for a change meant to alter systems, after comparing
  * the two versions and saying in the sprint's notes what moved. For a change meant to move only
  * some systems, or some facts, compare the rest with this file first.
  */
