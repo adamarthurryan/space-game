@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16c are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is next and has no detailed plan yet: its method is still to be chosen. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16c are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is next, planned in [sprint-16d.md](sprint-16d.md): maps made in a worker from saved facts. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -173,7 +173,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 16d — Generated surfaces
 
-**Before planning, read [handoff-16d.md](notes/handoff-16d.md):** facts the map can't get yet, limits of the method, and questions for the user.
+Detailed plan: [sprint-16d.md](sprint-16d.md), which settles the method (maps) and storage (memory only) below. Background: [handoff-16d.md](notes/handoff-16d.md): facts the map can't get yet, limits of the method, and questions for the user.
 
 **Goal:** each generated body looks like its own history, not a tinted copy of one of a few shared maps. Added during sprint 15 (decision 639; it was first planned as 16b, moved to 16c when 16b took wide binaries and red giants, and to 16d when 16c took body-level diversity, decision 650).
 
