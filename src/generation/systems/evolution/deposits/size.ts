@@ -5,7 +5,7 @@
  */
 
 import { next, type Rng } from '../../../../foundation/math/rng';
-import type { DepositSetting } from '../../../../model/system/body';
+import type { DepositGrade, DepositSetting } from '../../../../model/system/body';
 import type { DepositFixed, DepositInput } from './rule';
 
 /** A range, low to high. */
@@ -24,6 +24,26 @@ export function logUniform([lo, hi]: Range, rng: Rng): number {
 export function hiddenNumber(band: Range, scale: number, rng: Rng): number {
   const [lo, hi] = band;
   return Math.min(hi, Math.max(lo, logUniform(band, rng) * scale));
+}
+
+/**
+ * An ore of a rich rule that starts from `share` of the Sun's rock's element (step 14c of sprint
+ * 16c): geology multiplies what the rock starts with, so half the uranium gives ore of half the
+ * concentration. Drawn in the `rich` band, times the share: **rich** only if that is still in the
+ * band, else **lean** with that concentration. The bands don't touch (uranium's leave 0.01 to 0.1%),
+ * and what falls between them is kept at the lean band's top. At a share of 1 or more it is always
+ * rich, and over the rich band's top it is kept there. The same single draw as `hiddenNumber`.
+ */
+export function concentratedOre(
+  rich: Range,
+  lean: Range,
+  share: number,
+  rng: Rng,
+): { grade: DepositGrade; concentration: number } {
+  const x = logUniform(rich, rng) * share;
+  return x >= rich[0]
+    ? { grade: 'rich', concentration: Math.min(rich[1], x) }
+    : { grade: 'lean', concentration: Math.min(lean[1], Math.max(lean[0], x)) };
 }
 
 /** A deposit's rarity lies within this factor of its rule's median, either way (S16c-35). */

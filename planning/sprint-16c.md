@@ -348,7 +348,7 @@ Both move every seed; the fixture is re-recorded once, at step 15.
 ### Deposits (step 14)
 
 - **S16c-35, deterministic deposits** (`evolution/deposits/`). A rule whose `applies` and `when` hold always places its deposit: `odds` is dropped from `DepositRule` and `MAX_ODDS` goes. Each rule's old odds become the median of a hidden **rarity** (`DepositInstance.rarity`, 0 to 1: the share of the setting where the deposit is found, so how hard it is to find in sprints 19 and 20), log-uniform in a band round it and scaled by the element mix as the odds were (phosphorus, sulfur, uranium, C/O). It scales the size in tonnes (the `regionalTonnes` area share). Hidden, as the grade's number is.
-  - **Rich and lean stay separate rules.** Where a rule's odds did the filtering, its conditions become tighter physical ones instead, each with its reason: rich rare earths (longer volcanism, `REE_VOLCANIC_YEARS` raised, and carbonate-rich magma), layered platinum (a large, slowly cooled intrusion: plates and long volcanism on a larger body), rich uranium (longer oxidising water), hydrothermal sulfides (plates or an impact basin with hot water), nickel sulfides (a full melt and sulfur above solar), and any other whose share over a thousand seeds rises past the plausible. Each material's share of systems is reported before and after; `MATERIAL_SHARES` in the seeds test is set again.
+  - **Rich and lean stay separate rules** (since step 14c a rich rule's ore is lean where the body's rock has too little sulfur, uranium or phosphorus: see "Step 14c" in As built). Where a rule's odds did the filtering, its conditions become tighter physical ones instead, each with its reason: rich rare earths (longer volcanism, `REE_VOLCANIC_YEARS` raised, and carbonate-rich magma), layered platinum (a large, slowly cooled intrusion: plates and long volcanism on a larger body), rich uranium (longer oxidising water), hydrothermal sulfides (plates or an impact basin with hot water), nickel sulfides (a full melt and sulfur above solar), and any other whose share over a thousand seeds rises past the plausible. Each material's share of systems is reported before and after; `MATERIAL_SHARES` in the seeds test is set again.
   - **Light metals:** `bulk-light-metals` on any silicate rock surface (about 1% aluminium and 10% magnesium in undifferentiated rock: refined inefficiently, as from chondrites), `lean-light-metals` on crust reworked by volcanism (basalt, 7 to 8% aluminium: any rocky body with volcanic years), and the existing rich highlands crust and titanium lava.
   - The deposit analogues (`depositAnalogues.test.ts`) are rewritten from shares of runs to what each body must and must not hold; the Moon, Earth and Mars keep their lists.
 
@@ -1022,3 +1022,26 @@ Planets with any basin went from 46.8 to 50.7%, and basins flooded from 34.7 to 
 No deposit and nothing else in any system changed. No range in `seeds.test.ts` needed a reset.
 
 **Smoke:** `generated` and `systems` pass. **Speed:** `npm run perf` alone, once: 4.75 ms a row, under the 5 ms budget.
+
+### Step 14c (concentration, extinctions as delays, sentient life)
+
+Three changes the user decided after step 14b, a commit each. No draw was added or moved; `GENERATOR_VERSION` stays 12 and `SAVE_VERSION` 7. Shares are of seed-1 to seed-1000.
+
+**1. An ore's concentration decides whether it is rich** (changes S16c-35). Geology multiplies what the rock starts with, so half the uranium gives ore of half the concentration. No threshold is set on the star.
+
+- `concentratedOre` (`deposits/size.ts`) draws in the rich band as before and multiplies by the body's share of the element. Still in the band, the ore is rich (the top clamp stays); under it, lean with that number. It applies to `plate-sulfides`, `rich-uranium`, `carbonatite-phosphate` and `life-phosphate`; the other rich rules have no share, so nothing falls.
+- **The gap between the bands** (copper 1.5 to 2%, uranium 0.01 to 0.1%, phosphorus 5 to 6%) belongs to neither grade: a number in it is kept at the lean band's top. So kept: 23 of 41 lean plate sulfides, 59 of 174 phosphates, and all 34 uranium ores, whose gap is tenfold, so each of them reads 0.01%.
+- **The share is measured against rock** (`rockMix` in `chemistry.ts`): the star's ratio over its metallicity, times the body's scatter. Everything that read the ratios reads this one: lean numbers, rarities, `SULFUR_RICH` and `PHOSPHORUS_RICH`. C/O stays. The Sun's mix gives exactly 1, and at 1 or more nothing falls.
+
+| | Before | Measured against rock | And rich by concentration |
+|---|---|---|---|
+| Planets with 1, 2, 3, 4, 5 of the concentrated ores rich | 146, 15, 11, 40, 277 | the same | 120, 17, 37, 105, 183 |
+| Systems with a planet that has all five; two to four | 204; 55 | the same | 151; 133 |
+| Sulfide, any and rich | 73.4, 27.7% | 75.4, 27.7% | 75.4, 25.9% |
+| Uranium | 44.8, 20.7% | the same | 44.8, 19.1% |
+| Phosphate | 78.6, 28.8% | 82.0, 28.8% | 82.0, 25.2% |
+| Rare earths; platinum | 44.5, 22.4%; 55.4, 54.8% | the same | the same |
+
+- The "any" shares moved only by the measure (a metal-poor star's rock can be sulfur-rich, and a metal-rich star's not): impact sulfides 825 to 904, nickel sulfides 1 364 to 1 359, volcanic phosphate 1 746 to 1 763. No other material moved.
+- Of the rich rules' ores, 41 of 387 plate sulfides, 34 of 280 uranium, 78 of 314 carbonatite phosphates and 96 of 415 of life's are now lean.
+- **Tests:** the Earth analogue has the Sun's mix exactly (with its own scatter, 15% of runs have only lean phosphate). Reset in `seeds.test.ts`: planets with all five, 200 to 350, now 130 to 240.

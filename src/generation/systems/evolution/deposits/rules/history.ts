@@ -5,10 +5,12 @@
  * grade is as rare as the history it needs. Thresholds, each with its reason, and rarities (how much
  * of the setting holds the ore) are named constants here.
  *
- * Element ratios (S16-6) scale the rarities they scaled as odds: sulfur of nickel and hot-water
- * sulfides, uranium of rich uranium, phosphorus of volcanic phosphate; and the hidden numbers of lean
- * uranium (uranium) and every phosphate (phosphorus). Life's rules read the most life ever reached
- * (S16-2), so a dead world keeps its ores.
+ * Element ratios (S16-6), each against the Sun's and measured against rock (`rockMix`), scale the
+ * rarities they scaled as odds: sulfur of nickel and hot-water sulfides, uranium of rich uranium,
+ * phosphorus of volcanic phosphate; and the hidden numbers of the plates' sulfides, all uranium and
+ * all phosphate. A rich rule's ore is rich only if its number is still in the rich band after that
+ * (step 14c of sprint 16c, `concentratedOre`), so no threshold is set on the star. Life's rules read
+ * the most life ever reached (S16-2), so a dead world keeps its ores.
  *
  * Ores in the crust, lava plains, basins and craters need the rock within reach (`rockySurface`):
  * not under a global ocean, ice or a molten surface. Two rows read deposits placed before them on
@@ -36,12 +38,13 @@ import {
 export const IMPACT_ORE_CRATER_KM = 100;
 /**
  * Molten rock drops nickel and copper as sulfides only once it holds all the sulfur it can: here,
- * where the body has more sulfur than the Sun's mix (S16c-35's condition for hot lavas; an impact's
- * melt needs it too: Sudbury's took much of its sulfur from the crust it melted).
+ * where the body has more sulfur in its rock than the Sun's mix would give (S16c-35's condition for
+ * hot lavas; an impact's melt needs it too: Sudbury's took much of its sulfur from the crust it
+ * melted).
  */
 export const SULFUR_RICH = 1;
-/** Lavas make phosphate ore on a body with more phosphorus than the Sun's mix, as Mars (deposit
- *  rules: "a phosphorus-rich body"). */
+/** Lavas make phosphate ore on a body with more phosphorus in its rock than the Sun's mix would give,
+ *  as Mars (deposit rules: "a phosphorus-rich body"). */
 export const PHOSPHORUS_RICH = 1;
 /**
  * Years of volcanism before a very large magma body can cool slowly in a crust old and thick enough
@@ -193,6 +196,7 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     rarity: PLATE_SULFIDE_RARITY,
     grade: 'rich',
     setting: 'crust',
+    scale: sulfur,
     tonnes: crustTonnes,
     rests: ['everPlates', 'wetYears'],
   },
@@ -317,6 +321,7 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     rarity: (input) => RICH_URANIUM_RARITY * uranium(input),
     grade: 'rich',
     setting: (input) => (input.past.dried !== 'no' ? 'basin' : 'crust'),
+    scale: uranium,
     tonnes: (input, rng) =>
       input.past.dried !== 'no' ? basinTonnes(input, rng) : crustTonnes(input, rng),
     rests: ['oxidisingYears'],

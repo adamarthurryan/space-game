@@ -130,11 +130,14 @@ export interface DepositRule {
    * deposit: `applies` and `when` alone do. Absent: all of the setting (1), and nothing is drawn.
    */
   rarity?: number | ((input: DepositInput) => number);
+  /** The grade it places; a rich rule with a `scale` places lean ore where the body has too little of
+   *  the element for a rich one (`concentratedOre`). */
   grade: DepositGrade;
   setting: DepositSetting | ((input: DepositInput) => DepositSetting);
   /**
    * The factor on the hidden number from the body's chemistry (S16-6, S16-12): an element ratio,
-   * or the carbon in carbonaceous rock. 1 if absent. The number is clamped to its band after it.
+   * or the carbon in carbonaceous rock. 1 if absent. The number is clamped to its band after it,
+   * or in a rich rule may fall to the lean one.
    */
   scale?: (input: DepositInput, grade: DepositGrade) => number;
   /** Tonnes of ore within reach (S16-13) where all the setting holds it, drawn last; the rarity

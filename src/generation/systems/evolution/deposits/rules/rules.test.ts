@@ -749,6 +749,34 @@ describe('the concentrated deposits (S16-11, step 5)', () => {
     expect(new Set(many('rich-uranium', yes).map((d) => d.setting))).toEqual(new Set(['crust']));
   });
 
+  it('are rich by the concentration: always with the Sun’s mix, some lean with half the element', () => {
+    const input = withPast(
+      { ...OLD_PLATES, life: 'oxygen-making', shallowSeas: true, oxidisingYears: 3e9 },
+      { world: { surface: 'continental' } },
+    );
+    for (const [id, element] of [
+      ['plate-sulfides', 'sulfur'],
+      ['rich-uranium', 'uranium'],
+      ['life-phosphate', 'phosphorus'],
+    ] as const) {
+      const solar = many(id, input);
+      expect(solar).toHaveLength(400);
+      expect(new Set(solar.map((d) => d.grade)), id).toEqual(new Set(['rich']));
+      const poor = many(id, ratio(input, element, 0.5));
+      // The same draws, whatever the grade.
+      const same = (ds: typeof poor) => ds.map((d) => [d.rule, d.rarity, d.tonnes]);
+      expect(new Set(poor.map((d) => d.grade)), id).toEqual(new Set(['rich', 'lean']));
+      expect(poor).toHaveLength(solar.length);
+      // Uranium moves the rarity too.
+      if (id !== 'rich-uranium') expect(same(poor)).toEqual(same(solar));
+      for (const d of poor) {
+        const [lo, hi] = DEPOSIT_BANDS[d.material][d.grade]!;
+        expect(d.concentration, id).toBeGreaterThanOrEqual(lo);
+        expect(d.concentration, id).toBeLessThanOrEqual(hi);
+      }
+    }
+  });
+
   it('keep phosphorus in brine inside its own band', () => {
     const placed = many('brine-phosphate', icyOcean({ oceanUnderIce: true, oceanOnRock: true }));
     expect(placed).toHaveLength(400);
@@ -773,6 +801,8 @@ describe('the concentrated deposits (S16-11, step 5)', () => {
       expect(ruleOf(id).scale!(ratio(volcanic, 'phosphorus', 1.7), 'lean'), id).toBe(1.7);
     }
     expect(ruleOf('life-phosphate').scale!(ratio(volcanic, 'phosphorus', 0.5), 'rich')).toBe(0.5);
+    expect(ruleOf('plate-sulfides').scale!(ratio(volcanic, 'sulfur', 0.5), 'rich')).toBe(0.5);
+    expect(ruleOf('rich-uranium').scale!(ratio(volcanic, 'uranium', 0.5), 'rich')).toBe(0.5);
     // Rows the table gives without a ratio keep their own.
     expect(ruleOf('plate-sulfides').rarity).toBe(0.8);
     expect(ruleOf('impact-sulfides').rarity).toBe(0.15);

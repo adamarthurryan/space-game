@@ -15,7 +15,8 @@
  *   basin, dated about 4.3 billion years ago.
  * - Earth counts only the runs whose life came to make oxygen (the table's "a living world with
  *   oxygen"): most of them, all whose seas came to stay (S16c-34); and not the few frozen over
- *   today (a snowball), whose rock is out of reach.
+ *   today (a snowball), whose rock is out of reach. It has the Sun's mix, with no scatter: with less
+ *   sulfur, uranium or phosphorus some of its ores would be lean (step 14c of sprint 16c).
  * - Mars holds about 50 m of water (`testBodies.ts`), so its ice doesn't cover its rock; and its own
  *   mix, rich in phosphorus and sulfur (`MARS_MIX`).
  * - Titan makes its own air from its ices (S16c-16), and its methane only while its present-day
@@ -27,6 +28,7 @@ import { describe, expect, it } from 'vitest';
 import type { RawMaterialId } from '../../foundation/content/materials';
 import { createRng } from '../../foundation/math/rng';
 import type { Deposit } from '../../model/system/body';
+import { SOLAR_ELEMENTS } from './cloud';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
 import { smallBodyInput, steppedInput, placeDeposits } from './evolution/deposits/place';
 import type { DepositInput } from './evolution/deposits/rule';
@@ -295,6 +297,8 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
 
   it('Earth (runs whose life made oxygen): all five concentrated ores rich, salts; no metal, highlands or KREEP', () => {
     const runs = steppedRuns('earth', EARTH, {
+      // The Sun's mix, exactly: a scatter below it would make some of the ores lean (step 14c).
+      elements: SOLAR_ELEMENTS,
       keep: ({ past, world }) => makesOxygen(past.life) && world!.surface === 'continental',
     });
     expectShares('earth', runs, [

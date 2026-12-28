@@ -14,6 +14,8 @@ Which histories should produce which deposits, for the system generator (stage 6
 
 **Since sprint 16c's step 14** (S16c-35, S16c-40) nothing here is a chance: a deposit is always there where its condition holds. The shares in the tables ("~ 40%") are now the median of a hidden rarity, how much of the setting holds the ore. Conditions were tightened where the chance had done the filtering, and light-metal grades and impact deposits were added: see "Step 14" in [sprint-16c.md](../sprint-16c.md).
 
+**Since step 14c, the body's own rock decides rich or lean.** Geology multiplies what the rock starts with, so a rich sulfide, uranium or phosphate ore's concentration is drawn in its rich range and multiplied by the body's share of the element. It is rich only if the result is still in the rich range, else lean. The share is measured against rock: the star's ratio over its metals, times the body's own scatter, so the Sun's mix is 1. The same share decides what "sulfur-rich" and "phosphorus-rich" mean below.
+
 ## What the research changed
 
 1. **Platinum is in the iron asteroids.** Many iron meteorites match the best mines on Earth, so a broken core is a platinum source, not only a trace by-product.

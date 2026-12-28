@@ -1209,8 +1209,8 @@ describe('a thousand seeds', () => {
 
 /**
  * Each material's share of the thousand systems, [lowest, highest]: anywhere, and rich (graded
- * materials only). Measured at step 14 of sprint 16c (seed-1 to seed-1000), since when a deposit
- * follows from its conditions alone (S16c-35): the measured share is in the comment, the margins are
+ * materials only). Measured at steps 14 and 14c of sprint 16c (seed-1 to seed-1000), since when a
+ * deposit follows from its conditions alone (S16c-35): the measured share is in the comment, the margins are
  * wide enough for noise. None is a target.
  */
 const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [number, number] }> = {
@@ -1223,11 +1223,11 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   'silicate-rock': { any: [0.95, 1] }, // 0.979
   'iron-nickel': { any: [0.72, 0.86], rich: [0.35, 0.49] }, // 0.792, 0.422
   'light-metal-ore': { any: [0.95, 1], rich: [0.2, 0.33] }, // 0.979 (in any rock), 0.262
-  'sulfide-ore': { any: [0.66, 0.8], rich: [0.21, 0.34] }, // 0.734, 0.277
+  'sulfide-ore': { any: [0.66, 0.8], rich: [0.21, 0.34] }, // 0.754, 0.259
   'rare-earth-ore': { any: [0.38, 0.51], rich: [0.17, 0.28] }, // 0.445, 0.224
-  'uranium-ore': { any: [0.38, 0.51], rich: [0.15, 0.27] }, // 0.448, 0.207
+  'uranium-ore': { any: [0.38, 0.51], rich: [0.15, 0.27] }, // 0.448, 0.191
   'platinum-ore': { any: [0.48, 0.62], rich: [0.48, 0.62] }, // 0.554, 0.548
-  phosphate: { any: [0.72, 0.85], rich: [0.22, 0.35] }, // 0.786, 0.288
+  phosphate: { any: [0.72, 0.85], rich: [0.22, 0.35] }, // 0.820, 0.252
   salts: { any: [0.97, 1] }, // 0.992
 };
 
@@ -1413,13 +1413,15 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         expect(past.oxidisingYears, what).toBeGreaterThanOrEqual(URANIUM_WATER_YEARS);
       }
     }
-    // 277, 5% of planets, in 20% of systems: two by the odds' chance before step 14.
-    expect(jackpots).toBeGreaterThanOrEqual(200);
-    expect(jackpots).toBeLessThanOrEqual(350);
+    // 183, 3% of planets, in 15% of systems: 277 before an ore's concentration decided whether it is
+    // rich (step 14c), two by the odds' chance before step 14.
+    expect(jackpots).toBeGreaterThanOrEqual(130);
+    expect(jackpots).toBeLessThanOrEqual(240);
   });
 
   it('every rule whose conditions hold places its deposit, and no other does (S16c-35)', () => {
     let checked = 0;
+    let poor = 0;
     for (const { ws } of runs) {
       for (const input of depositInputs(ws, stageRng(ws.seed, 'evolution'))) {
         const placed = ws.deposits[input.id] ?? [];
@@ -1435,10 +1437,17 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         }
         for (const d of placed) {
           if (!(d.rarity > 0 && d.rarity <= 1)) expect(d.rarity, input.id).toBeLessThanOrEqual(1);
+          // A rich rule's ore is lean only where the body's rock is short of the element (step 14c).
+          const rule = DEPOSIT_RULES.find((r) => r.id === d.rule)!;
+          if (d.grade === rule.grade) continue;
+          expect([rule.grade, d.grade], input.id).toEqual(['rich', 'lean']);
+          expect(rule.scale!(input, 'rich'), `${ws.seed} ${input.id} ${d.rule}`).toBeLessThan(1);
+          poor++;
         }
       }
     }
     expect(checked).toBeGreaterThan(100_000);
+    expect(poor).toBeGreaterThan(100);
   });
 
   it('nothing on a gaseous or Hycean body, something on every small body, as on its Body', () => {

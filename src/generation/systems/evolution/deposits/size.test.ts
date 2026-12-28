@@ -5,6 +5,7 @@ import {
   airTonnes,
   BULK_CRUST,
   bodyTonnes,
+  concentratedOre,
   drawRarity,
   hiddenNumber,
   logUniform,
@@ -62,6 +63,46 @@ describe('hiddenNumber (S16-12)', () => {
     expect(at(1.5)).toBeCloseTo(Math.min(0.05, at(1) * 1.5), 15);
     expect(at(100)).toBe(0.05);
     expect(at(0.001)).toBe(0.01);
+  });
+});
+
+describe('concentratedOre (step 14c of sprint 16c)', () => {
+  const { rich, lean } = DEPOSIT_BANDS['uranium-ore'] as Required<
+    (typeof DEPOSIT_BANDS)['uranium-ore']
+  >;
+  const at = (share: number, seed: string) => concentratedOre(rich, lean, share, createRng(seed));
+  const seeds = Array.from({ length: 1000 }, (_, k) => `ore-${k}`);
+
+  it('is always rich where the rock has the Sun’s share or more, kept under the band’s top', () => {
+    for (const seed of seeds) {
+      const drawn = hiddenNumber(rich, 1, createRng(seed));
+      expect(at(1, seed)).toEqual({ grade: 'rich', concentration: drawn });
+      const double = { grade: 'rich', concentration: Math.min(rich[1], 2 * drawn) };
+      expect(at(2, seed)).toEqual(double);
+    }
+  });
+
+  it('with half the element is rich only where half of what was drawn still is', () => {
+    let poorer = 0;
+    for (const seed of seeds) {
+      const half = hiddenNumber(rich, 1, createRng(seed)) / 2;
+      const ore = at(0.5, seed);
+      expect(ore.grade).toBe(half >= rich[0] ? 'rich' : 'lean');
+      // Between the bands (0.01 to 0.1% uranium): the lean band's top.
+      expect(ore.concentration).toBe(half >= rich[0] ? half : lean[1]);
+      if (ore.grade === 'lean') poorer++;
+    }
+    // The band is five times as wide as high, log-uniform: ln 2 / ln 5 of it.
+    expect(poorer / seeds.length).toBeCloseTo(Math.log(2) / Math.log(5), 1);
+    // Far down, the lean band's own numbers and floor; one draw.
+    const copper = DEPOSIT_BANDS['sulfide-ore'];
+    const poor = concentratedOre(copper.rich!, copper.lean!, 0.2, createRng('poor'));
+    expect(poor.concentration).toBe(hiddenNumber(copper.rich!, 1, createRng('poor')) * 0.2);
+    expect(at(1e-6, 'x').concentration).toBe(lean[0]);
+    const [a, b] = [createRng('one'), createRng('one')];
+    concentratedOre(rich, lean, 0.5, a);
+    next(b);
+    expect(next(a)).toBe(next(b));
   });
 });
 

@@ -6,7 +6,8 @@
  *
  * Streams (S16-17): a rule draws from `<stage>/<body>/deposit/<rule.id>`, made the first time its
  * `when` holds: one number for the rarity (none for a rule without one), then the hidden number and
- * the size, in that order. No draw decides whether there is a deposit, or its grade (S16c-35). A
+ * the size, in that order. No draw decides whether there is a deposit (S16c-35); a rich rule's ore is
+ * lean where its body has too little of the element for the number drawn (`concentratedOre`). A
  * rule that places several deposits (`each`) forks that stream once per instance, by its key. So
  * adding a rule moves no other's draws, and a body's deposits don't depend on any other body's.
  */
@@ -40,11 +41,11 @@ import type {
 } from '../../types';
 import { isIcy } from '../smallBodies';
 import { isSteppedMoon, stateBodies, type BodyFixed, type BodyStateValues } from '../state';
-import { chemistryOf, drawScatter } from './chemistry';
+import { chemistryOf, drawScatter, rockMix } from './chemistry';
 import { pastOf, smallPastOf, type PastFacts } from './past';
 import type { DepositFixed, DepositInput, DepositRole, DepositRule } from './rule';
 import { DEPOSIT_RULES } from './rules';
-import { drawRarity, hiddenNumber } from './size';
+import { concentratedOre, drawRarity, hiddenNumber } from './size';
 
 /** Earth's surface gravity, m/s² (`BodyFixed.gravity` is relative to it). */
 const EARTH_G = 9.80665;
@@ -105,14 +106,20 @@ export function placeDeposits(
     const instances = rule.each ? rule.each(input) : [undefined];
     for (const instance of instances) {
       const rng = instance ? fork(stream, instance.key) : stream;
-      const { grade } = rule;
       const median = typeof rule.rarity === 'function' ? rule.rarity(input) : rule.rarity;
       const rarity = median === undefined ? 1 : drawRarity(median, rng);
       const band =
         (typeof rule.band === 'function' ? rule.band(input) : rule.band) ??
-        DEPOSIT_BANDS[rule.material][grade];
-      if (!band) throw new Error(`deposit rule ${rule.id}: ${rule.material} has no ${grade} grade`);
-      const concentration = hiddenNumber(band, rule.scale ? rule.scale(input, grade) : 1, rng);
+        DEPOSIT_BANDS[rule.material][rule.grade];
+      if (!band) {
+        throw new Error(`deposit rule ${rule.id}: ${rule.material} has no ${rule.grade} grade`);
+      }
+      const scale = rule.scale ? rule.scale(input, rule.grade) : 1;
+      const { lean } = DEPOSIT_BANDS[rule.material];
+      const { grade, concentration } =
+        rule.grade === 'rich' && lean
+          ? concentratedOre(band, lean, scale, rng)
+          : { grade: rule.grade, concentration: hiddenNumber(band, scale, rng) };
       const tonnes = rule.tonnes(input, rng, instance) * rarity;
       out.push({
         material: rule.material,
@@ -209,16 +216,16 @@ function smallMoonPast(origin: string, icy: boolean): PastFacts {
   return smallPastOf(origin === 'impact' ? 'full' : icy ? 'partial' : 'none', false, []);
 }
 
-/** A body's chemistry (S16-4): the system's mix, its scatter from `<stage>/<body>/chemistry`. */
+/** A body's chemistry (S16-4): the system's mix against rock, its scatter from `<stage>/<body>/chemistry`. */
 function chemistryFor(
   id: BodyId,
   formedAt: number,
-  star: Pick<StarFacts, 'elements'>,
+  star: Pick<StarFacts, 'elements' | 'metallicity'>,
   iceLines: Readonly<IceLines>,
   stage: Rng,
 ) {
   return chemistryOf(
-    star.elements,
+    rockMix(star),
     iceLines,
     formedAt,
     drawScatter(purposeRng(stage, id, 'chemistry')),
@@ -237,7 +244,7 @@ export function steppedInput(
   values: Readonly<BodyStateValues>,
   world: WorldFacts,
   entries: readonly HistoryEntry[],
-  star: Pick<StarFacts, 'elements' | 'age'>,
+  star: Pick<StarFacts, 'elements' | 'metallicity' | 'age'>,
   iceLines: Readonly<IceLines>,
   stage: Rng,
 ): DepositInput {
@@ -259,7 +266,7 @@ export function steppedInput(
 export function smallBodyInput(
   b: WorkingSmallBody,
   entries: readonly HistoryEntry[],
-  star: Pick<StarFacts, 'elements' | 'age' | 'luminosity'>,
+  star: Pick<StarFacts, 'elements' | 'metallicity' | 'age' | 'luminosity'>,
   iceLines: Readonly<IceLines>,
   stage: Rng,
 ): DepositInput {

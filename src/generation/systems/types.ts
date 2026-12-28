@@ -82,7 +82,8 @@ export interface ElementMix {
 }
 
 /**
- * A body's chemistry: the system's mix with its own scatter, and the make-up of its ices by where
+ * A body's chemistry: the system's mix, measured against rock (`rockMix`: over the star's metals, so
+ * 1 is as much of the element for its iron and silicon as the Sun has), with its own scatter, and the make-up of its ices by where
  * it formed (S16-4, S16-5). Pure, from stage 1, stage 2 and the body's formation.
  */
 export interface Chemistry {
