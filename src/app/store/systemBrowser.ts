@@ -97,8 +97,10 @@ export interface BrowserFilters {
   hycean: boolean;
   /** Surface life today. */
   life: boolean;
-  /** …that has come to complex life (S16c-34). */
+  /** …that has come to complex life or further (S16c-34)… */
   complexLife: boolean;
+  /** …and to sentient life (step 14c of sprint 16c). */
+  sentientLife: boolean;
   /** S16-29: a rich deposit of this material somewhere, or null for any. */
   hasRich: RawMaterialId | null;
   /** No deposit of this material anywhere, or null for any. */
@@ -134,6 +136,7 @@ export const NO_FILTERS: BrowserFilters = {
   hycean: false,
   life: false,
   complexLife: false,
+  sentientLife: false,
   hasRich: null,
   lacks: null,
   lifeEver: false,
@@ -159,6 +162,7 @@ export const filtering = (f: BrowserFilters): boolean =>
   f.hycean ||
   f.life ||
   f.complexLife ||
+  f.sentientLife ||
   f.hasRich !== null ||
   f.lacks !== null ||
   f.lifeEver ||
@@ -183,6 +187,7 @@ function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
     (!f.hycean || r.hycean > 0) &&
     (!f.life || r.living > 0) &&
     (!f.complexLife || r.complexLife > 0) &&
+    (!f.sentientLife || r.sentientLife > 0) &&
     (f.hasRich === null || r.materials[f.hasRich] === 'rich') &&
     (f.lacks === null || r.materials[f.lacks] === 'none') &&
     (!f.lifeEver || r.livedOnce > 0) &&

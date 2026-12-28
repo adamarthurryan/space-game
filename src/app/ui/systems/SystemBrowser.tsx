@@ -193,7 +193,16 @@ const CHECKS = [
   ['ocean', 'Has a surface ocean'],
   ['hycean', 'Has a Hycean world'],
   ['life', 'Has life'],
-  ['complexLife', 'Complex life', 'A planet or large moon with complex life on the surface today'],
+  [
+    'complexLife',
+    'Complex life',
+    'A planet or large moon with complex or sentient life on the surface today',
+  ],
+  [
+    'sentientLife',
+    'Sentient life',
+    'A planet or large moon with sentient life on the surface today',
+  ],
   ['lifeEver', 'Life ever'],
   ['binary', 'Binary', 'A second star, far out'],
   ['evolved', 'Evolved star', 'A star past its prime: a subgiant or a red giant'],

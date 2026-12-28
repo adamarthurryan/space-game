@@ -10,7 +10,7 @@
  *   the water it oxidises, which only the deposits read.
  * - **At the surface**: seas (under a snowball's ice too: `hasSeas`) no hotter than
  *   `LIFE_MAX_TEMPERATURE`. One clock at a time: from when the conditions began to simple life, from then
- *   to oxygen-making life, from then to complex life. Conditions that end take the life and the clock.
+ *   to oxygen-making life, from then to complex life, and from then to sentient life. Conditions that end take the life and the clock.
  * - **An extinction** (`life-reset`) leaves life at its stage and starts its clock to the next one again
  *   (step 14c): 100 million years short of complex life, the oxygen-makers need the whole billion again.
  *   It holds for simple life too; at the last stage it is only logged.
@@ -18,7 +18,7 @@
  *   of what happens above. Kept off the `Body`: the summary's `hidden` tells it.
  */
 
-import { LIFE_STATES } from '../../../../model/system/body';
+import { LIFE_STATES, lifeReached } from '../../../../model/system/body';
 import type { HistoryEntry } from '../../types';
 import { floorPressure, ROCK_FLOOR_PRESSURE } from '../processes';
 import { isGiant, type BodyFixed, type BodyStateValues } from '../state';
@@ -29,6 +29,11 @@ export const SIMPLE_LIFE_YEARS = 5e8;
 export const OXYGEN_LIFE_YEARS = 1e9;
 /** Complex life: this many years after oxygen-making life, or after its last extinction. */
 export const COMPLEX_LIFE_YEARS = 1e9;
+/**
+ * Sentient life: this many years after complex life, or after its last extinction (step 14c, the
+ * user's, for fun: it does nothing). On Earth some 540 million years, from the first animals to us.
+ */
+export const SENTIENT_LIFE_YEARS = 5e8;
 /** Life under ice: an ocean touching rock for this many years. */
 export const UNDER_ICE_YEARS = 5e8;
 /**
@@ -49,12 +54,18 @@ export const RESET_WINDOW = 3e8;
 /** Years oxygen stays in the air once the life that made it has ended. */
 export const OXYGEN_FADE = 1e8;
 
+/** The stages under the ice, with their events: years from the ocean's beginning. */
+const UNDER_ICE = [
+  ['simple', 'life-under-ice', UNDER_ICE_YEARS],
+  ['complex', 'complex-under-ice', COMPLEX_UNDER_ICE_YEARS],
+  ['sentient', 'sentient-under-ice', COMPLEX_UNDER_ICE_YEARS + SENTIENT_LIFE_YEARS],
+] as const;
 /** Where these stand in `LIFE_STATES`. */
 const OXYGEN = 2;
-const COMPLEX = 3;
+const SENTIENT = 4;
 /** Whether this life fills the air with oxygen. */
 export const makesOxygen = (life: BodyStateValues['life']): boolean =>
-  life === 'oxygen-making' || life === 'complex';
+  lifeReached(life, 'oxygen-making');
 /** Whether the air at `time` still holds the oxygen of life that has ended (S16c-30). */
 export const oxygenFading = (s: Readonly<BodyStateValues>, time: number): boolean =>
   !makesOxygen(s.life) &&
@@ -68,12 +79,14 @@ export const LIFE_TEXT: Readonly<Record<string, string>> = {
   'oxygen-life': 'Life began to make oxygen',
   'oxidising-by-life': 'Oxygen from life made the water oxidising',
   'complex-life': 'Complex life arose',
+  'sentient-life': 'Sentient life arose',
   'life-reset': 'A mass extinction set back life on the surface',
   'life-ended': 'Life on the surface died out',
   'life-went-under': 'The seas froze over, and simple life went on in the ocean under the ice',
   'life-surfaced': 'The ice melted into seas, and simple life from under it went on there',
   'life-under-ice': 'Life began in the ocean under the ice',
   'complex-under-ice': 'Complex life arose in the ocean under the ice',
+  'sentient-under-ice': 'Sentient life arose in the ocean under the ice',
   'life-under-ice-ended': 'Life under the ice died out with its ocean',
 };
 
@@ -290,13 +303,13 @@ export function lifeStory(
     // What made this one doesn't make another.
     swingSince = time;
   };
-  const YEARS = [SIMPLE_LIFE_YEARS, OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS];
+  const YEARS = [SIMPLE_LIFE_YEARS, OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS, SENTIENT_LIFE_YEARS];
   const advance = (time: number) => {
     stage += 1;
     clock = time;
     const life = LIFE_STATES[stage]!;
     if (stage === 1) log('simple-life', time, { life });
-    else if (stage === COMPLEX) log('complex-life', time, { life });
+    else if (stage > OXYGEN) log(`${life}-life`, time, { life });
     else {
       log('oxygen-life', time, { life });
       const already = entries.some((e) => e.event === 'oxidising-water' && e.time <= time);
@@ -307,18 +320,18 @@ export function lifeStory(
 
   /** Runs the clocks to `to`, while nothing the log dates happens. */
   const run = (to: number) => {
-    while (oceanSince !== undefined && below < 2) {
-      const due = oceanSince + (below === 0 ? UNDER_ICE_YEARS : COMPLEX_UNDER_ICE_YEARS);
+    while (oceanSince !== undefined && below < UNDER_ICE.length) {
+      const [lifeUnderIce, event, years] = UNDER_ICE[below]!;
+      const due = oceanSince + years;
       if (due > to) break;
       below += 1;
-      if (below === 1) log('life-under-ice', due, { lifeUnderIce: 'simple' });
-      else log('complex-under-ice', due, { lifeUnderIce: 'complex' });
+      log(event, due, { lifeUnderIce });
     }
     while (seas && now < to) {
       const turn = crossing(track, now, to, hot);
       const until = turn ?? to;
       if (!hot) {
-        const due = stage < COMPLEX ? clock + YEARS[stage]! : Infinity;
+        const due = stage < SENTIENT ? clock + YEARS[stage]! : Infinity;
         // Since life began: what happened before cost it nothing.
         const upTo = Math.min(until, due);
         const swung = stage > 0 ? swing(track, now, upTo, swingSince) : undefined;

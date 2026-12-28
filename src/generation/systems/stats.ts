@@ -26,6 +26,7 @@ import {
   type SurfaceType,
   type WorldFacts,
   type WorldTrait,
+  lifeReached,
 } from '../../model/system/body';
 import type {
   BeltFacts,
@@ -120,12 +121,18 @@ export interface SystemRow {
   mostOnOneBody: { count: number; body: string };
   /** Planets and large moons that ever had surface life, living or dead today (S16-1). */
   livedOnce: number;
-  /** Of `living`, those whose life makes oxygen, and those of them with complex life (S16c-34). */
+  /**
+   * Of `living`, those whose life makes oxygen, those of them with complex life or more (S16c-34),
+   * and those with sentient life (step 14c).
+   */
   oxygenLife: number;
   complexLife: number;
-  /** Bodies with life under their ice today (hidden from the player, S15-27), and with complex life. */
+  sentientLife: number;
+  /** Bodies with life under their ice today (hidden from the player, S15-27), complex or more, and
+   *  sentient. */
   lifeUnderIce: number;
   complexUnderIce: number;
+  sentientUnderIce: number;
   /**
    * The materials of each body with deposits, a bit per material in the order of
    * `RAW_MATERIAL_IDS` (bit k for the k-th), for what is found together (S16-26).
@@ -385,10 +392,13 @@ export function rowOf(summary: SystemSummary): SystemRow {
     livedOnce: [...planets, ...moons].filter(
       ({ id, world }) => (world && world.life !== 'none') || hidden[id]?.lifeEnded !== undefined,
     ).length,
-    oxygenLife: countWorlds((w) => w.life === 'oxygen-making' || w.life === 'complex'),
-    complexLife: countWorlds((w) => w.life === 'complex'),
+    oxygenLife: countWorlds((w) => lifeReached(w.life, 'oxygen-making')),
+    complexLife: countWorlds((w) => lifeReached(w.life, 'complex')),
+    sentientLife: countWorlds((w) => w.life === 'sentient'),
     lifeUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce !== 'none').length,
-    complexUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce === 'complex').length,
+    complexUnderIce: Object.values(hidden).filter((h) => lifeReached(h.lifeUnderIce, 'complex'))
+      .length,
+    sentientUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce === 'sentient').length,
     companion: companion
       ? {
           type: companion.type,
@@ -482,9 +492,11 @@ const BASE_FEATURES = {
   lifeEver: ['surface life ever', (r) => r.livedOnce > 0],
   oxygenLife: ['oxygen-making life', (r) => r.oxygenLife > 0],
   complexLife: ['complex life', (r) => r.complexLife > 0],
+  sentientLife: ['sentient life', (r) => r.sentientLife > 0],
   lifeSetBack: ['a past mass extinction', (r) => (r.traits['life-reset'] ?? 0) > 0],
   lifeUnderIce: ['life under ice', (r) => r.lifeUnderIce > 0],
   complexUnderIce: ['complex life under ice', (r) => r.complexUnderIce > 0],
+  sentientUnderIce: ['sentient life under ice', (r) => r.sentientUnderIce > 0],
   runaway: ['a runaway greenhouse', (r) => r.runaway > 0],
 } as const satisfies Record<string, readonly [string, (r: SystemRow) => boolean]>;
 
@@ -1090,7 +1102,9 @@ const CSV_FIELDS = [
   'lifeUnderIce',
   'oxygenLife',
   'complexLife',
+  'sentientLife',
   'complexUnderIce',
+  'sentientUnderIce',
   'rich',
   'starPhase',
   'starRadius',

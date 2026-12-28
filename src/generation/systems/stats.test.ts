@@ -358,8 +358,10 @@ describe('rowOf (S14-39)', () => {
       livedOnce: 2,
       oxygenLife: 0,
       complexLife: 0,
+      sentientLife: 0,
       lifeUnderIce: 1,
       complexUnderIce: 1,
+      sentientUnderIce: 0,
       // Bits by `RAW_MATERIAL_IDS`: water 0, ammonia 3, silicate 6, iron-nickel 7, sulfide 9,
       // platinum 12, phosphate 13, salts 14; planets, then moons, then small bodies.
       bodyMaterials: [
@@ -461,8 +463,10 @@ describe('rowOf (S14-39)', () => {
       livedOnce: 0,
       oxygenLife: 0,
       complexLife: 0,
+      sentientLife: 0,
       lifeUnderIce: 0,
       complexUnderIce: 0,
+      sentientUnderIce: 0,
       bodyMaterials: [],
     });
   });
@@ -801,7 +805,8 @@ describe('statistics over rows', () => {
       'seed,name,starType,starMass,luminosity,age,metallicity,migration,planets,gasGiants,' +
         'iceGiants,temperate,moons,diskMoons,capturedMoons,impactMoons,asteroids,dwarfPlanets,' +
         'comets,innermost,outermost,waterLine,oceans,subNeptunes,hycean,living,runaway,' +
-        'livedOnce,lifeUnderIce,oxygenLife,complexLife,complexUnderIce,rich,starPhase,starRadius,swallowed,thawed,rings,brightRings,' +
+        'livedOnce,lifeUnderIce,oxygenLife,complexLife,sentientLife,complexUnderIce,' +
+        'sentientUnderIce,rich,starPhase,starRadius,swallowed,thawed,rings,brightRings,' +
         'steppedMoons,plainMoons,chains,titans,europas,ios,callistos,' +
         'kozai,innerBelt,outerBelt,companionType,companionDistance,companionEccentricity,' +
         'companionMassRatio,stableLimit,asteroidBeltMass,asteroidBeltOver1km,' +
@@ -825,7 +830,7 @@ describe('statistics over rows', () => {
     );
     expect(first).toBe(
       'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,' +
-        '2,1,0,0,1,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
+        '2,1,0,0,0,1,0,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
         '0,0,0,2,1,1,2,2,1,1,' +
         '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,' +
         '0,0,0,1,0,0,0,0,0,0,0,0,0,1,8,2,400000000,1,' +

@@ -39,7 +39,7 @@ The rules need these values, most of them already in the proposed body state (se
 | Surface water: duration, and whether it dried up | Body | Salts, phosphate, uranium |
 | Underground or under-ice water | Body | Hot-water ores, brines |
 | Oxidising water: yes or no | Body | Uranium |
-| Life: none, simple, or oxygen-making | Body | Uranium, phosphate |
+| Life: none, simple, oxygen-making, complex or sentient | Body | Uranium, phosphate |
 | Plate tectonics: yes or no | Body | Copper |
 | Large impacts, with size and date | Body | Exposed cores, impact ores |
 
@@ -71,7 +71,7 @@ A dead world can therefore hold the ores of a living past.
 
 Living worlds are **rare**: about 1 system in 20 should have life on a surface (decision 620). Tune the odds above until many generated systems average that; never force life into a system to reach it. Life under ice is counted separately, and its odds are a placeholder.
 
-**Note (sprint 16, decision 644):** the user dropped the 1-in-20 target. Life stays where the rules put it: over a thousand systems, surface life in about 11% today and 12% ever, life under ice in 4.6%. No odds were tuned for it. Life's abundance and the rules behind it are open question 13 in [decisions.md](../../docs/decisions.md#open-questions). **Then, at the checkpoint (decision 649):** each life roll is 50% (simple life was ~20%, life under ice ~5%), on the thesis that life is near-inevitable given the right circumstances: surface life in about 25% of systems today, 28% ever, life under ice in 36%.
+**Note (sprint 16, decision 644):** the user dropped the 1-in-20 target. Life stays where the rules put it: over a thousand systems, surface life in about 11% today and 12% ever, life under ice in 4.6%. No odds were tuned for it. Life's abundance and the rules behind it are open question 13 in [decisions.md](../../docs/decisions.md#open-questions). **Then, at the checkpoint (decision 649):** each life roll is 50% (simple life was ~20%, life under ice ~5%), on the thesis that life is near-inevitable given the right circumstances: surface life in about 25% of systems today, 28% ever, life under ice in 36%. **Since sprint 16c** life has no odds (S16c-34, S16c-30): simple life after 0.5 billion years of seas, oxygen-making life 1 billion later, complex life 1 billion after that, and sentient life 0.5 billion after that; an extinction only starts the clock to the next stage again. Any stage from oxygen-making on makes the oxygen and the phosphate below.
 
 ## The rules
 

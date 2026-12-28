@@ -243,6 +243,7 @@ const SET_BACK_BY: Readonly<Record<string, string>> = {
 const DELAYED: Readonly<Record<string, string>> = {
   simple: ', delaying life that makes oxygen',
   'oxygen-making': ', delaying complex life',
+  complex: ', delaying sentient life',
 };
 
 /** The lines of life's end and its extinctions, or null for any other event. */
@@ -403,12 +404,14 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'simple-life': ['life'],
   'oxygen-life': ['life'],
   'complex-life': ['life'],
+  'sentient-life': ['life'],
   'life-reset': ['life', 'cause'],
   'life-ended': ['life', 'lifeEnded', 'cause'],
   'life-went-under': ['life', 'lifeEnded', 'lifeUnderIce'],
   'life-surfaced': ['life', 'lifeUnderIce'],
   'life-under-ice': ['lifeUnderIce'],
   'complex-under-ice': ['lifeUnderIce'],
+  'sentient-under-ice': ['lifeUnderIce'],
   'life-under-ice-ended': ['lifeUnderIce'],
   'oxidising-by-life': ['oxidising'],
   'oxidising-water': ['oxidising'],

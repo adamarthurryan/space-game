@@ -146,6 +146,7 @@ A possible pregame step, not a firm decision: the player studies nearby generate
 - How many candidates should be offered? A few well-described ones may work better than a full catalogue.
 - Can the player spend time or resources to observe a candidate more closely?
 - The generator creates living worlds (decision 619). What does life mean for settling and mining there? To be decided with milestones 3 and 4 (decision 620). Options: a dilemma, since using the world harms its life and divides the crew; a prize; or a hazard.
+- _Open question, not scheduled:_ what could **sentient life** mean in play? The generator makes it since sprint 16c (step 14c), on the surface or under the ice, in about a third of systems, and nothing depends on it: neighbours to meet, trade with, or leave alone?
 
 ## Science to check
 

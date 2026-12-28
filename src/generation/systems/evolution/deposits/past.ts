@@ -218,6 +218,10 @@ export function pastOf(
         lifeRank = Math.max(lifeRank, 3);
         add('life', e);
         break;
+      case 'sentient-life':
+        lifeRank = Math.max(lifeRank, 4);
+        add('life', e);
+        break;
       case 'life-under-ice':
       case 'life-went-under':
         past.lifeUnderIce = true;

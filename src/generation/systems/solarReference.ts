@@ -33,11 +33,14 @@
  */
 
 import type { RawMaterialId } from '../../foundation/content/materials';
+import type { LifeState } from '../../model/system/body';
 import type { MoonRecord, PlanetRecord, SystemRecord } from './detailStats';
 import type { MaterialGrade } from './stats';
 
 export interface SolarPlanet extends Omit<PlanetRecord, 'steppedMoons'> {
   name: string;
+  /** Life on its surface today, where there is any: Earth's, and its own (step 14c of sprint 16c). */
+  life?: LifeState;
 }
 
 export interface SolarMoon extends MoonRecord {
@@ -86,6 +89,7 @@ export const SOLAR_PLANETS: readonly SolarPlanet[] = [
     name: 'Earth',
     kind: 'rocky',
     surface: 'continental',
+    life: 'sentient',
     traits: ['snowball-past', 'magnetic-field'],
     ongoing: [],
     air: 'thick',

@@ -85,13 +85,15 @@ const finely = (points: Points, step: number): Points => {
 };
 
 describe('life at the surface (S16c-34)', () => {
-  it('comes after half a billion years of seas, makes oxygen at 1.5 and is complex at 2.5', () => {
+  it('comes after half a billion years of seas, makes oxygen at 1.5, is complex at 2.5, sentient at 3', () => {
     expect(told(story())).toEqual([
       '0.51 simple-life',
       '1.51 oxygen-life',
       '1.51 oxidising-by-life',
       '2.51 complex-life',
+      '3.01 sentient-life',
     ]);
+    expect(story().at(-1)!.changes).toEqual({ life: 'sentient' });
   });
 
   it('counts from when the seas came, or from after a giant impact', () => {
@@ -118,14 +120,14 @@ describe('life at the surface (S16c-34)', () => {
       expect(out.events).not.toContain('life-reset');
       lives.add(out.values.life);
     }
-    expect([...lives]).toEqual(['complex']);
+    expect([...lives]).toEqual(['sentient']);
   });
 
   it('is never in water over 423 K, dies when it passes that, and starts again below it', () => {
     const hot = LIFE_MAX_TEMPERATURE + 1;
     expect(story({ points: STEADY.map(([t]) => [t, hot]) })).toEqual([]);
     // Just under it, life goes the whole way: heat alone sets nothing back.
-    expect(story({ points: STEADY.map(([t]) => [t, hot - 2]) })).toHaveLength(4);
+    expect(story({ points: STEADY.map(([t]) => [t, hot - 2]) })).toHaveLength(5);
     const out = story({
       points: [
         [FROM, 400],
@@ -168,6 +170,7 @@ describe('extinctions (S16c-30)', () => {
       '1.51 oxidising-by-life',
       '2.41 life-reset (snowball)',
       '3.41 complex-life',
+      '3.91 sentient-life',
     ]);
     // Life is where it was, and so is its oxygen.
     expect(out[3]!.data).toEqual({ cause: 'snowball', life: 'oxygen-making' });
@@ -181,11 +184,19 @@ describe('extinctions (S16c-30)', () => {
       '2.20 oxygen-life',
       '2.20 oxidising-by-life',
       '3.20 complex-life',
+      '3.70 sentient-life',
     ]);
-    const late = story({ log: [3, 3.5].flatMap((t) => snowball(t * GYR)) });
+    // Complex life's clock is shorter.
+    expect(told(story({ log: snowball(2.9 * GYR) })).slice(3)).toEqual([
+      '2.51 complex-life',
+      '2.90 life-reset (snowball)',
+      '3.40 sentient-life',
+    ]);
+    const late = story({ log: [3.1, 3.5].flatMap((t) => snowball(t * GYR)) });
     expect(told(late).slice(3)).toEqual([
       '2.51 complex-life',
-      '3.00 life-reset (snowball)',
+      '3.01 sentient-life',
+      '3.10 life-reset (snowball)',
       '3.50 life-reset (snowball)',
     ]);
     expect(late.at(-1)!.changes).toEqual({ lifeResets: 2 });
@@ -221,8 +232,9 @@ describe('extinctions (S16c-30)', () => {
       '2.40 life-reset (snowball)',
       '3.40 complex-life',
       '3.60 life-reset (snowball)',
+      '4.10 sentient-life',
     ]);
-    expect(out.at(-1)!.changes!.lifeResets).toBe(4);
+    expect(out.at(-2)!.changes!.lifeResets).toBe(4);
   });
 
   it('come from 60 K within 200 million years, up or down, not from 60 K over 2 billion', () => {
@@ -235,7 +247,7 @@ describe('extinctions (S16c-30)', () => {
     for (const by of [60, -60]) {
       const out = story({ points: change(2e8, by) });
       const reset = out.find((e) => e.event === 'life-reset')!;
-      expect(reset.data).toEqual({ cause: 'temperature', life: 'complex' });
+      expect(reset.data).toEqual({ cause: 'temperature', life: 'sentient' });
       // When 50 of the 60 K had passed.
       expect(reset.time).toBeCloseTo(3 * GYR * (3.2 / 3) ** (50 / 60), -3);
       expect(out.filter((e) => e.event === 'life-reset')).toHaveLength(1);
@@ -274,12 +286,13 @@ describe('extinctions (S16c-30)', () => {
     expect(told(struck('scalded', 2)).slice(3)).toEqual([
       '2.00 life-reset (impact)',
       '3.00 complex-life',
+      '3.50 sentient-life',
     ]);
     // The steam rains out at once: the clock to simple life starts again.
-    expect(told(struck('boiled')).slice(4)).toEqual([
-      '3.00 life-ended (impact)',
-      '3.50 simple-life',
-      '4.50 oxygen-life',
+    expect(told(struck('boiled', 2.8)).slice(4)).toEqual([
+      '2.80 life-ended (impact)',
+      '3.30 simple-life',
+      '4.30 oxygen-life',
     ]);
   });
 
@@ -310,8 +323,13 @@ describe('life under the ice (S16c-34)', () => {
   const ocean = { waterState: 'ice', subsurfaceOcean: true } as const;
   const below = (log: HistoryEntry[] = []) => story({ fixed: ICY, start: ocean, log });
 
-  it('is simple at 0.5 billion years and complex at 2.5, and never makes oxygen', () => {
-    expect(told(below())).toEqual(['0.51 life-under-ice', '2.51 complex-under-ice']);
+  it('is simple at 0.5 billion years, complex at 2.5 and sentient at 3, and never makes oxygen', () => {
+    expect(told(below())).toEqual([
+      '0.51 life-under-ice',
+      '2.51 complex-under-ice',
+      '3.01 sentient-under-ice',
+    ]);
+    expect(below().at(-1)!.changes).toEqual({ lifeUnderIce: 'sentient' });
   });
 
   it('needs the ocean to touch rock, and ends with it', () => {
@@ -322,13 +340,13 @@ describe('life under the ice (S16c-34)', () => {
   });
 
   it('comes up with a thaw as simple life, and goes under when the seas freeze', () => {
-    const thaw = entry(3 * GYR, 'water-thawed', { waterState: 'liquid', subsurfaceOcean: false });
+    const thaw = entry(2.8 * GYR, 'water-thawed', { waterState: 'liquid', subsurfaceOcean: false });
     expect(told(below([thaw]))).toEqual([
       '0.51 life-under-ice',
       '2.51 complex-under-ice',
-      '3.00 life-surfaced',
-      '4.00 oxygen-life',
-      '4.00 oxidising-by-life',
+      '2.80 life-surfaced',
+      '3.80 oxygen-life',
+      '3.80 oxidising-by-life',
     ]);
     const froze = entry(2 * GYR, 'water-froze', ocean);
     const out = story({ fixed: ICY, log: [froze] });
@@ -362,6 +380,7 @@ describe('the steps and the log', () => {
       '1.70 life-reset (snowball)',
       '1.80 life-reset (snowball)',
       '2.80 complex-life',
+      '3.30 sentient-life',
       '3.90 life-reset (impact)',
     ]);
   });

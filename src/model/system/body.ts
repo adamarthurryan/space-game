@@ -118,9 +118,22 @@ export const BELT_CLASSES: readonly BeltClass[] = ['stony', 'carbonaceous', 'met
 /** How far a belt's composition shares may add up away from 1. */
 export const BELT_SHARE_TOLERANCE = 1e-9;
 
-/** How far life at the surface has come, in order (S16c-34 in planning/sprint-16c.md). */
-export type LifeState = 'none' | 'simple' | 'oxygen-making' | 'complex';
-export const LIFE_STATES: readonly LifeState[] = ['none', 'simple', 'oxygen-making', 'complex'];
+/**
+ * How far life at the surface has come, in order (S16c-34 in planning/sprint-16c.md; `sentient` since
+ * its step 14c, with no effect in play). Each stage holds what those before it do: compare with
+ * `lifeReached`, never with one stage alone.
+ */
+export type LifeState = 'none' | 'simple' | 'oxygen-making' | 'complex' | 'sentient';
+export const LIFE_STATES: readonly LifeState[] = [
+  'none',
+  'simple',
+  'oxygen-making',
+  'complex',
+  'sentient',
+];
+/** Whether `life` has come as far as `stage`, or further. */
+export const lifeReached = (life: LifeState, stage: LifeState): boolean =>
+  LIFE_STATES.indexOf(life) >= LIFE_STATES.indexOf(stage);
 
 /**
  * A body's present-day surface and air, as the generator left them (S15-3 in

@@ -106,9 +106,10 @@ describe('worldText (S15-37, S15-39)', () => {
     // An ocean under the ice: life there, none, or not known (S16b-67).
     const life = (underIce: LifeUnderIce | null) =>
       worldRows({ ...moon, ocean: 'under-ice' }, null, underIce)[6]![1];
-    expect([life('simple'), life('complex'), life('none'), life(null)]).toEqual([
+    expect([life('simple'), life('complex'), life('sentient'), life('none'), life(null)]).toEqual([
       'Under the ice',
       'Complex, under the ice',
+      'Sentient, under the ice',
       'None',
       'Unknown',
     ]);
@@ -374,6 +375,13 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(events(['snowball-past'], ['snowball'])).toBe(
       'A planet of cratered rock, frozen over now',
     );
+    // Its life, from complex on (S16c-34, step 14c).
+    const home = (life: WorldFacts['life']) =>
+      characterLine({ ...rocky, life, traits: ['life-reset'] }, 'medium', 'planet');
+    const after = 'with a mass extinction in its past';
+    expect(home('oxygen-making')).toBe(`A planet of cratered rock, ${after}`);
+    expect(home('complex')).toBe(`A planet of cratered rock, home to complex life, ${after}`);
+    expect(home('sentient')).toBe(`A planet of cratered rock, home to sentient life, ${after}`);
     // An article before a vowel.
     expect(characterLine(giant, 'ice-giant', 'planet')).toBe('An ice giant');
   });

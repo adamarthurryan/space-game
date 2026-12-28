@@ -110,6 +110,7 @@ const LIFE_NAME: Readonly<Record<WorldFacts['life'], string>> = {
   simple: 'Simple',
   'oxygen-making': 'Oxygen-making',
   complex: 'Complex',
+  sentient: 'Sentient',
 };
 
 /** …and for the short lines. */
@@ -117,6 +118,7 @@ const LIFE_SHORT: Readonly<Record<Exclude<WorldFacts['life'], 'none'>, string>> 
   simple: 'simple life',
   'oxygen-making': 'oxygen-making life',
   complex: 'complex life',
+  sentient: 'sentient life',
 };
 
 /** Life in an ocean under the ice (S16b-67, S16c-34). */
@@ -124,6 +126,7 @@ const UNDER_ICE_LIFE: Readonly<Record<LifeUnderIce, string>> = {
   none: 'None',
   simple: 'Under the ice',
   complex: 'Complex, under the ice',
+  sentient: 'Sentient, under the ice',
 };
 
 const capitalised = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -577,8 +580,10 @@ export function characterLine(w: WorldFacts, kind: CharacterKind, role: Characte
   const air =
     hasAir && pressure >= AIR_TRACE ? `under ${formatPressure(pressure)} of ${gas}` : undefined;
   if (hasAir && pressure < AIR_TRACE) clauses.push(`with a trace of ${gas}`);
-  // The rarest thing a world can have (S16c-34); the browser's line above tells simpler life.
-  if (w.life === 'complex') clauses.unshift('home to complex life');
+  // What life on it has come to, from complex on (S16c-34); the browser's line above tells simpler life.
+  if (w.life === 'complex' || w.life === 'sentient') {
+    clauses.unshift(`home to ${LIFE_SHORT[w.life]}`);
+  }
   if (ongoing.length > 0)
     clauses.unshift(`${ongoing.map((p) => ONGOING_WORDS[p]).join(' and ')} now`);
 

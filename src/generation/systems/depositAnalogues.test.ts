@@ -13,7 +13,7 @@
  * reaches the deposit rules' description of them (the plan: fix the body, not the rule):
  * - The Moon came of a giant impact, which boiled off its sulfur, and has the South Pole-Aitken
  *   basin, dated about 4.3 billion years ago.
- * - Earth counts only the runs whose life came to be complex, as its own did (the table's "a living
+ * - Earth counts only the runs whose life came to be complex or more, as its own did (the table's "a living
  *   world with oxygen"): most of them (S16c-34). In a few others extinctions held oxygen back until
  *   the last billion years, too late for rich uranium (step 14c). And not the few frozen over
  *   today (a snowball), whose rock is out of reach. It has the Sun's mix, with no scatter: with less
@@ -28,7 +28,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RawMaterialId } from '../../foundation/content/materials';
 import { createRng } from '../../foundation/math/rng';
-import type { Deposit } from '../../model/system/body';
+import { lifeReached, type Deposit } from '../../model/system/body';
 import { SOLAR_ELEMENTS } from './cloud';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
 import { smallBodyInput, steppedInput, placeDeposits } from './evolution/deposits/place';
@@ -299,7 +299,8 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
     const runs = steppedRuns('earth', EARTH, {
       // The Sun's mix, exactly: a scatter below it would make some of the ores lean (step 14c).
       elements: SOLAR_ELEMENTS,
-      keep: ({ past, world }) => past.life === 'complex' && world!.surface === 'continental',
+      keep: ({ past, world }) =>
+        lifeReached(past.life, 'complex') && world!.surface === 'continental',
     });
     expectShares('earth', runs, [
       ['rich phosphate', has('phosphate', 'rich'), { exactly: ALL }],

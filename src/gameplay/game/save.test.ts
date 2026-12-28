@@ -13,7 +13,7 @@ import {
 } from '../../generation/scenarios/scenario';
 import { GENERATOR_VERSION } from '../../generation/systems/types';
 import { createWorld } from '../../model/sim/world';
-import { getBody, validateBodySystem } from '../../model/system/body';
+import { getBody, LIFE_STATES, validateBodySystem } from '../../model/system/body';
 import { binarySystem, ringedSystem } from '../../model/system/testSystem';
 import {
   decodeSaveJson,
@@ -157,6 +157,13 @@ describe('fromSave (test 6)', () => {
     expect(r.world.system.bodies[planet.id]!.world).toEqual(planet.world);
     expect(r.scenarioParams).toEqual(params);
     expect(r.scenarioParams).toMatchObject({ generator: GENERATOR_VERSION });
+    // Every stage of life (step 14c of sprint 16c added the last).
+    for (const life of LIFE_STATES) {
+      planet.world.life = life;
+      const again = fromSave(decodeSaveJson(encodeSaveJson(toSave(w, { seed: 0, params }, null))));
+      if (!again.ok) throw new Error(again.reason);
+      expect(again.world.system.bodies[planet.id]!.world!.life).toBe(life);
+    }
   });
 
   it("keeps bodies' deposits through the JSON round trip, every number exactly (S16-9)", () => {

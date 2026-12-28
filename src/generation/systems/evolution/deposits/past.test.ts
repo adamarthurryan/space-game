@@ -77,6 +77,9 @@ describe('pastOf (S16-15)', () => {
     expect(past.basis.life?.map((b) => b.event)).toEqual(['simple-life', 'oxygen-life']);
     const complex = [...log.slice(0, 2), entry(4.5e9, 'complex-life', { life: 'complex' })];
     expect(pastOf(valuesOf({ life: 'complex' }), complex, EARTH, AGE).life).toBe('complex');
+    // The most it reached, ended since.
+    const sentient = [...complex, entry(4.55e9, 'sentient-life', { life: 'sentient' })];
+    expect(pastOf(valuesOf({ life: 'none' }), sentient, EARTH, AGE).life).toBe('sentient');
     const simple = pastOf(valuesOf({ life: 'none' }), log.slice(0, 1), EARTH, AGE);
     expect(simple.life).toBe('simple');
     expect(pastOf(valuesOf({}), [], EARTH, AGE).life).toBe('none');

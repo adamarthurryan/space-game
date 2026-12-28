@@ -333,6 +333,7 @@ Both move every seed; the fixture is re-recorded once, at step 15.
   - `simple-life` at `SIMPLE_LIFE_YEARS` 0.5 Gyr of liquid surface water;
   - `oxygen-life` `OXYGEN_LIFE_YEARS` 1 Gyr after simple life, with liquid water throughout;
   - `complex-life` (new) `COMPLEX_LIFE_YEARS` 1 Gyr after oxygen-making life. `LifeState` gains `'complex'` in `model/system/` (`SAVE_VERSION` stays 7, not yet released); names, colour in the browser, the character line;
+  - **since step 14c** (see As built), `sentient-life` 0.5 Gyr after complex life, and `sentient-under-ice` 0.5 Gyr after complex life there;
   - **under ice:** `life-under-ice` at 0.5 Gyr of an ocean on rock; `complex-under-ice` (new) at `COMPLEX_UNDER_ICE_YEARS` 2.5 Gyr of it, skipping oxygen-making (its basis: oxidants made from the surface ice by radiation and carried down, as proposed for Europa). The summary's `hidden` carries how far it went;
   - **the limit:** no life of any kind while the water is above `LIFE_MAX_TEMPERATURE` 423 K (150 °C, an optimistic limit from how stable life's molecules are; the warmest known growth is 122 °C, at 20 MPa); a body that passes it loses its life (`life-ended`).
   - The clocks count wet time from when the conditions began, or from the last extinction (S16c-30, "Step 14c" in As built).
@@ -1067,3 +1068,22 @@ Three changes the user decided after step 14b, a commit each. No draw was added 
 - The added extinctions are simple life's: 73 by temperature (young worlds cooling), 23 by impacts, 12 by snowballs. On Earth's analogue, complex life is later than before where a snowball came early, and is never lost.
 - **Deposits:** 3 of life's phosphates went (rich phosphate 25.2 to 25.1% of systems), where no life makes oxygen yet. Nothing else moved.
 - **Tests:** the Earth analogue's stage today is worked out from its extinctions and compared in every run. Reset: its medians (1.8 to 2.1 and 2.9 to 3.3), its share ever complex (over 60 to over 70%), and systems with an extinction (1 to 6%, now 5 to 14%). The Earth of `depositAnalogues.test.ts` counts runs that came to complex life, not only to oxygen: in 2.5% of those that did, oxygen came within the last billion years, too late for rich uranium.
+
+**3. Sentient life** (extends S16c-34; the user's, just for fun). A stage after complex, `SENTIENT_LIFE_YEARS` 0.5 Gyr later under the same rule. It has no effect in play.
+
+- **Under ice** it comes at 3 Gyr of an ocean on rock, in the summary's `hidden` only.
+- **It counts as complex and as oxygen-making** wherever those are meant: `lifeReached(life, stage)` in `model/system/body.ts` compares by order, and `makesOxygen`, the deposits' past, the statistics and the browser's "Complex life" filter use it or rank the stages. New: the filter "Sentient life", rows `sentientLife` and `sentientUnderIce`, the inspector's life row and the character line ("home to sentient life").
+- **The real Earth** is sentient in `solarReference.ts` (a new `life` field, which the description script reads in place of its own "oxygen-making"). The catalogue's Earth has no life field: the real system has no `world` (decision 636), so nothing in play had an old value to depend on. Life has no colour in the app, so none was added.
+
+| Seed-1 to seed-1000 | Before | After |
+|---|---|---|
+| Bodies today: simple, oxygen-making, complex, sentient | 46, 46, 350, - | 46, 46, 17, 333 |
+| Bodies under ice: simple, complex, sentient | 268, 204, - | 268, 40, 164 |
+| Systems with sentient life today; ever | - | 24.3; 25.2% |
+| ... by complex life or more; under ice, sentient | 25.7% | 25.7; 12.4% |
+
+- **So most complex life is sentient**: 95% of it at the surface. Half a billion years is short beside the ages of these systems.
+- **Earth's analogue:** sentient at some time in 133 runs of 200 (median 3.76 billion years), and in the same 133 today; complex 22, oxygen-making 17, none 28. The model's Mars reaches it in every run, at 3.01 billion years, 4 million years before its seas freeze: it is wet longer than the real one.
+- No deposit, surface or air changed. Ranges for the two new shares were added to `seeds.test.ts`; none was reset.
+
+**Smoke:** `generated`, `systems` and `saves` pass. **Speed:** `npm run perf` alone, three times: 4.89, 5.08 and 4.72 ms a row, so **one run of three went over the 5 ms budget**. The step isn't measurably to blame: run in turn with the code before it, four times each, it averaged 4.87 ms against 4.75, and the old code went over once too (5.04); generation alone, without the rows, took the same time. The budget has no margin left on this machine.

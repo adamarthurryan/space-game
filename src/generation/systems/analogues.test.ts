@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { RULES } from './evolution/rules';
-import { COMPLEX_LIFE_YEARS, OXYGEN_LIFE_YEARS } from './evolution/rules/life';
+import { COMPLEX_LIFE_YEARS, OXYGEN_LIFE_YEARS, SENTIENT_LIFE_YEARS } from './evolution/rules/life';
 import { FREE_E, IO_E, tidalHeatOf, type BodyStateValues } from './evolution/state';
 import { OCEAN_HEAT } from './evolution/processes';
 import { EARTH, evolveMade, MARS, MOON, rockyWater, SUN, type Made } from './evolution/testBodies';
@@ -16,6 +16,7 @@ import type { HistoryEntry } from './types';
 import { PLUME_DUTY, worldAlone } from './evolution/traits';
 import {
   LIFE_STATES,
+  lifeReached,
   type OngoingProcess,
   type WorldFacts,
   type WorldTrait,
@@ -159,18 +160,20 @@ describe("the analogues' life (S16c-34)", () => {
     runs.flatMap((r) => r.entries.find((e) => e.event === event)?.time ?? []).sort((p, q) => p - q);
   const middle = (times: number[]) => times[times.length >> 1]! / GYR;
 
+  const STAGE_YEARS = [OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS, SENTIENT_LIFE_YEARS];
+
   it('Earth: oxygen in every run whose seas last, and as far on as its extinctions leave time for', () => {
     const runs = lives('earth', EARTH);
     const wet = runs.filter((r) => r.values.waterState === 'liquid' || r.values.snowballUntil > 0);
     expect(wet.length / RUNS).toBeGreaterThan(0.8);
     for (const r of wet) {
       expect(r.events).toContain('oxygen-life');
-      // A billion years for each stage, from the last or from an extinction since: nothing else counts.
+      // Each stage its years, from the last or from an extinction since: nothing else counts.
       let stage = 1;
       let clock = r.entries.find((e) => e.event === 'simple-life')!.time;
       const extinctions = r.entries.filter((e) => e.event === 'life-reset').map((e) => e.time);
       for (const until of [...extinctions, SUN.age]) {
-        for (const years of [OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS].slice(stage - 1)) {
+        for (const years of STAGE_YEARS.slice(stage - 1)) {
           if (until - clock < years) break;
           clock += years;
           stage += 1;
@@ -180,7 +183,8 @@ describe("the analogues' life (S16c-34)", () => {
       expect(r.values.life).toBe(LIFE_STATES[stage]);
     }
     // Snowballs, 1.65 a run, hold it back: 155 of the 200 reach complex life (the plan asked for
-    // all), 17 are still making oxygen today, and 28 never had life (step 14c).
+    // all) and 133 of those sentient life, 17 are still making oxygen today, and 28 never had life
+    // (step 14c).
     expect(dates(runs, 'complex-life').length / RUNS).toBeGreaterThan(0.7);
     // Billions of years after the Sun formed (the real ones: 0.8 to 1, about 2.2, and 3 to 4).
     expect(middle(dates(runs, 'simple-life'))).toBeCloseTo(0.8, 0);
@@ -188,7 +192,7 @@ describe("the analogues' life (S16c-34)", () => {
     expect(Math.abs(middle(dates(runs, 'complex-life')) - 3.3)).toBeLessThan(0.4);
     for (const r of wet) {
       const world = presentDay(r.values, r.fixed, SUN.age);
-      if (r.values.life === 'oxygen-making' || r.values.life === 'complex') {
+      if (lifeReached(r.values.life, 'oxygen-making')) {
         expect(world.atmosphere.oxygen).toBe(true);
       }
     }
@@ -204,9 +208,9 @@ describe("the analogues' life (S16c-34)", () => {
     for (const r of lives('venus', VENUS)) expect(r.values.life).toBe('none');
   });
 
-  it('Europa: under its ice, simple and then complex; Ganymede’s ocean doesn’t touch its rock', () => {
+  it('Europa: under its ice, simple, complex and then sentient; Ganymede’s ocean doesn’t touch its rock', () => {
     for (const r of lives('europa', EUROPA, { layering: 'layered' })) {
-      expect(r.values).toMatchObject({ life: 'none', lifeUnderIce: 'complex' });
+      expect(r.values).toMatchObject({ life: 'none', lifeUnderIce: 'sentient' });
       expect(r.events).not.toContain('oxygen-life');
     }
     for (const r of lives('ganymede', GANYMEDE, { layering: 'layered' })) {

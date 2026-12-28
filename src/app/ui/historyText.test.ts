@@ -195,12 +195,17 @@ describe('historyText (S15-37)', () => {
       'A great impact set off a mass extinction, delaying life that makes oxygen',
     );
     expect(life('life-reset', { cause: 'temperature', life: 'complex' })).toBe(
+      'A swift change of climate set off a mass extinction, delaying sentient life',
+    );
+    expect(life('life-reset', { cause: 'temperature', life: 'sentient' })).toBe(
       'A swift change of climate set off a mass extinction',
     );
     expect(life('life-ended', { cause: 'boiled' })).toBe(
       'Life on the surface died out as its seas boiled',
     );
     expect(evolved('complex-life', { life: 'complex' })).toBe('');
+    expect(evolved('sentient-life', { life: 'sentient' })).toBe('');
+    expect(life('sentient-life', {})).toBe('Sentient life arose');
     expect(evolved('overturn-ended', { overturnUntil: 0 })).toBe('');
     expect(evolved('field-died', { field: false, fieldEnded: 1e9 })).toBe('');
     expect(evolved('present-day', { plumes: true })).toBe('plumes yes');

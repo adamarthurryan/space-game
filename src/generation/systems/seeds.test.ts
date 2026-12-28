@@ -38,6 +38,7 @@ import { replay } from './evolution/replay';
 import { afterImpact, STRIP_CHANCE, STRIP_SHARE } from './giantImpacts';
 import { FORCED_E, MAX_CHAIN } from './resonance';
 import { DRIFT_EVENT } from './evolution/rules';
+import { COMPLEX_LIFE_YEARS, OXYGEN_LIFE_YEARS, SENTIENT_LIFE_YEARS } from './evolution/rules/life';
 import type { PastFacts } from './evolution/deposits/past';
 import { depositInputs } from './evolution/deposits/place';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
@@ -202,6 +203,7 @@ const LIFE_EVENTS = {
   simple: ['simple-life', 'life-surfaced'],
   'oxygen-making': ['oxygen-life'],
   complex: ['complex-life'],
+  sentient: ['sentient-life'],
 } satisfies Record<WorldFacts['life'], string[]>;
 
 /**
@@ -1263,16 +1265,18 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
   });
 
   it('life wherever its conditions held for long enough, and only there (S16c-34)', () => {
-    // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 29.1%, complex 25.7%, an
-    // extinction 9.4% (step 14c, which counts simple life's too); life under ice 23.6%, complex 14.3%
-    // (seed-1 to seed-1000).
+    // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 29.1%, complex 25.7%,
+    // sentient 24.3%, an extinction 9.4% (step 14c, which counts simple life's too); life under ice
+    // 23.6%, complex 14.3%, sentient 12.4% (seed-1 to seed-1000).
     const shares: [number, number, number][] = [
       [stats.having.lifeEver, 0.3, 0.42],
       [stats.having.life, 0.26, 0.38],
       [stats.having.complexLife, 0.2, 0.31],
+      [stats.having.sentientLife, 0.18, 0.3],
       [stats.having.lifeSetBack, 0.05, 0.14],
       [stats.having.lifeUnderIce, 0.18, 0.3],
       [stats.having.complexUnderIce, 0.1, 0.19],
+      [stats.having.sentientUnderIce, 0.08, 0.17],
     ];
     for (const [share, low, high] of shares) {
       expect(share).toBeGreaterThan(low);
@@ -1287,10 +1291,11 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         const dates = (event: string) => log.filter((e) => e.event === event).map((e) => e.time);
         const values = ws.states[id]!;
         if (world.life !== 'none') expect(world.temperature, what).toBeLessThanOrEqual(423);
-        // Each stage a billion years after the last, or after an extinction since; none skipped.
-        for (const [stage, before] of [
-          ['complex-life', 'oxygen-life'],
-          ['oxygen-life', 'simple-life'],
+        // Each stage its years after the last, or after an extinction since; none skipped.
+        for (const [stage, before, years] of [
+          ['sentient-life', 'complex-life', SENTIENT_LIFE_YEARS],
+          ['complex-life', 'oxygen-life', COMPLEX_LIFE_YEARS],
+          ['oxygen-life', 'simple-life', OXYGEN_LIFE_YEARS],
         ] as const) {
           for (const t of dates(stage)) {
             const starts = [
@@ -1299,7 +1304,7 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
               ...dates('life-reset'),
             ].filter((x) => x < t);
             // The latest of them, so no extinction is passed over.
-            expect(Math.abs(t - Math.max(...starts) - 1e9), `${what} ${stage}`).toBeLessThan(10);
+            expect(Math.abs(t - Math.max(...starts) - years), `${what} ${stage}`).toBeLessThan(10);
           }
         }
         // Every snowball is an extinction of what life there is, at its own date.
@@ -1328,7 +1333,7 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         ).toBe(true);
       }
       for (const [id, h] of Object.entries(ws.states)) {
-        // Under ice: an ocean on rock for 0.5 and 2.5 billion years, and never oxygen from it.
+        // Under ice: an ocean on rock for 0.5, 2.5 and 3 billion years, and never oxygen from it.
         if (h.lifeUnderIce === 'none') continue;
         expect(ws.worlds[id]!.ocean, `${ws.seed} ${id}`).toBe('under-ice');
         expect(ws.worlds[id]!.life).toBe('none');

@@ -681,7 +681,7 @@ function recordWorld(id, r) {
     ice: { polar: false, subsurface: false, global: false },
     ocean: r.ocean,
     volcanic: r.volcanic,
-    life: id === 'earth' ? 'oxygen-making' : 'none',
+    life: r.life ?? 'none',
     surfaceAge: 0,
     traits: r.traits,
     ongoing: r.ongoing,
@@ -968,7 +968,7 @@ const REAL_AGES = {
 function realWorldRow(name, id, r) {
   const v = REAL_VALUES[id];
   const bare = name.replace(/\*\*|↳ /g, '');
-  const life = id === 'earth' ? 'oxygen-making' : 'none known';
+  const life = r.life ?? 'none known';
   return [
     name,
     worldText.SURFACE_SHORT[r.surface],

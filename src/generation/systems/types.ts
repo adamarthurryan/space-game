@@ -310,7 +310,7 @@ export interface InteriorHeat {
 }
 
 /** How far life has come in an ocean under ice (S16c-34): nothing there makes oxygen. */
-export type LifeUnderIce = 'none' | 'simple' | 'complex';
+export type LifeUnderIce = 'none' | 'simple' | 'complex' | 'sentient';
 
 export interface SystemSummary {
   seed: string;
