@@ -47,6 +47,7 @@ import {
   type Crossing,
   type ProcessResult,
 } from './processes';
+import { vapourPressureOf } from './condense';
 import {
   EARTH_OCEAN,
   isGiant,
@@ -235,7 +236,8 @@ function lagged(rate: number, area: number, dt: number, depth: number, factor: n
  * shoreline (`shore`, per year) take it from the air; when all of it is vapour, `split` kg have already
  * gone, broken up by sunlight (`steamLeft`, S16c-42), and Jeans escape takes from the rest. The
  * shoreline, itself a measure of what XUV drives off, then counts for nothing more: by the energy
- * limit a deep layer of steam outlasts the thin air it was drawn for.
+ * limit a deep layer of steam outlasts the thin air it was drawn for. More than `stock` when it would
+ * have gone before the step's end.
  */
 function escapeOf(
   stock: number,
@@ -257,12 +259,12 @@ function escapeOf(
     const rate = (jeans * area * SECONDS_PER_JULIAN_YEAR) / rest;
     return split + rest * -Math.expm1(-rate * dtYears);
   }
-  if (lambda < BLOWOFF_LAMBDA) return Math.min(stock, supply);
+  if (lambda < BLOWOFF_LAMBDA) return supply;
   const jeans =
     lambda < JEANS_SAFE_LAMBDA
       ? jeansFlux(pBar, molecule, t, g, lambda) * area * dtYears * SECONDS_PER_JULIAN_YEAR
       : 0;
-  return Math.min(stock, supply, jeans + held * shore * dtYears);
+  return Math.min(supply, jeans + held * shore * dtYears);
 }
 
 /**
@@ -300,6 +302,8 @@ export function iceLoss(
   const lambda = jeansLambda(f.escapeSpeed, WATER_MOLECULE, t);
   const state = s.waterState;
   let lostWater = 0;
+  /** When the last of it went, by the pace of the step (step 16b of sprint 16c). */
+  let goneAt = c.time;
   if (waterKg > 0) {
     const pBar =
       state === 'ice'
@@ -322,6 +326,10 @@ export function iceLoss(
           ? (s.water - steamLeft(s.water, s, f, c)) * EARTH_OCEAN * KG_PER_EARTH_MASS
           : 0,
     });
+    if (lostWater > waterKg) {
+      if (lostWater < Infinity) goneAt = c.time - c.dt * (1 - waterKg / lostWater);
+      lostWater = waterKg;
+    }
     if (lostWater < LOSS_FLOOR * waterKg) lostWater = 0;
     if (state === 'ice') depth -= lostWater / (area * ICE_DENSITY);
   }
@@ -340,6 +348,7 @@ export function iceLoss(
       shore,
       split: 0,
     });
+    lostIces = Math.min(icesKg, lostIces);
     if (lostIces < LOSS_FLOOR * icesKg) lostIces = 0;
   }
 
@@ -387,9 +396,10 @@ export function iceLoss(
   const icesLeft = icy && f.ingredients.ices > 0 && !icesGone;
   if (waterGone) {
     const changes: Partial<BodyStateValues> = { ...set, water: 0, waterState: 'none' };
-    if (s.wetYears > 0) changes.driedAt = c.time;
+    if (s.wetYears > 0) changes.driedAt = goneAt;
     if (s.subsurfaceOcean) changes.subsurfaceOcean = false;
-    const crossing: Crossing = { id: icy && !icesLeft ? 'ice-gone' : 'water-lost', changes };
+    const id = icy && !icesLeft ? 'ice-gone' : 'water-lost';
+    const crossing: Crossing = { id, changes, time: goneAt };
     return { crossed: [crossing] };
   }
   if (icesGone && !(s.water > 0)) return { crossed: [{ id: 'ice-gone', changes: set }] };
@@ -505,15 +515,22 @@ export const METHANE_SHARE_TODAY = 0.05;
 export const LARGE_ICY_RADIUS = 1000;
 
 /**
+ * The least methane, bar, the ground must be warm enough to leave in the air (step 16b of sprint 16c):
+ * the haze's and the `methane-air` deposit's. Colder than about 72 K it freezes out as fast as it comes up.
+ */
+const METHANE_AIRBORNE = 0.01;
+
+/**
  * Whether a body could be resupplying methane today (S16c-16): icy and frozen, with methane in its ices as the
  * deposits count it (any share in `iceMix`, or a large icy body, `LARGE_ICY_RADIUS`), its `ices`
- * not all lost, under at least `METHANE_AIR_MIN` of air.
+ * not all lost, under at least `METHANE_AIR_MIN` of air, and not so cold that methane freezes out.
  */
 export function canOutgasMethane(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
   if (!hasSurface(s, f) || !f.icy || !f.iceMix || s.airless || s.waterState !== 'ice') return false;
   const methane = f.iceMix.methane > 0 || f.radius * EARTH_RADIUS_KM >= LARGE_ICY_RADIUS;
   const icesGone = (s.lost.ices ?? 0) > 0 && !(f.ingredients.ices > 0);
-  return methane && !icesGone && pressureOf(s.air) >= METHANE_AIR_MIN;
+  const airborne = vapourPressureOf('methane', s.surfaceTemperature) >= METHANE_AIRBORNE;
+  return methane && !icesGone && airborne && pressureOf(s.air) >= METHANE_AIR_MIN;
 }
 
 /**
@@ -532,5 +549,7 @@ export function methaneToday(
   if (!canOutgasMethane(s, f)) return undefined;
   if (!(next(rng()) < METHANE_DUTY)) return undefined;
   const rest = pressureOf(s.air) - (s.air.methane ?? 0);
-  return { ...s.air, methane: (rest * METHANE_SHARE_TODAY) / (1 - METHANE_SHARE_TODAY) };
+  const share = (rest * METHANE_SHARE_TODAY) / (1 - METHANE_SHARE_TODAY);
+  const most = vapourPressureOf('methane', s.surfaceTemperature);
+  return { ...s.air, methane: Math.min(share, most) };
 }

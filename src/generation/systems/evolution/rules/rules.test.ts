@@ -213,14 +213,15 @@ describe('large impacts (S15-28)', () => {
   });
 
   it('decide hot water by the body at the impact’s date, and are logged in time order', () => {
-    // Without plate tectonics an Earth's seas boil: find the step they do.
+    // Without plate tectonics an Earth's seas boil: find the step they do so in.
     const dry = evolveMade(EARTH, { rules: IMPACT_RULES });
     const boiled = dry.entries.find(
       (e) => e.event === 'runaway-greenhouse' || e.event === 'water-boiled',
     )!;
-    const k = dry.contexts.findIndex((c) => c.time === boiled.time);
+    const k = dry.contexts.findIndex((c) => c.time >= boiled.time);
     const before = dry.contexts[k - 1]!.time;
     // Dated inside that step, before the seas boiled: hot water, and logged before the boiling.
+    expect(boiled.time).toBeGreaterThan(before + 1e6);
     const early = [{ time: before + 1e6, craterKm: 300 }];
     const a = evolveMade({ ...EARTH, impacts: early }, { rules: IMPACT_RULES });
     const hit = a.entries.findIndex((e) => e.event === 'large-impact');
@@ -229,7 +230,7 @@ describe('large impacts (S15-28)', () => {
     const times = a.entries.map((e) => e.time);
     expect(times).toEqual([...times].sort((p, q) => p - q));
     // Dated in the next step, after it: steam is no sea, so none.
-    const late = [{ time: boiled.time + 1e6, craterKm: 300 }];
+    const late = [{ time: dry.contexts[k]!.time + 1e6, craterKm: 300 }];
     const b = evolveMade({ ...EARTH, impacts: late }, { rules: IMPACT_RULES });
     expect(b.entries.find((e) => e.event === 'large-impact')!.data).toEqual({ craterKm: 300 });
   });

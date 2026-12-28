@@ -188,6 +188,11 @@ export interface BodyStateValues {
   oxidising: boolean;
   /** bar, by gas. */
   air: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
+  /**
+   * Carbon dioxide fallen out of the air onto the ground, frozen or liquid, in the bar it would add
+   * to the air (`condense.ts`, step 16b of sprint 16c). It goes back up as the ground warms.
+   */
+  co2Ground: number;
   /** No air to speak of (under `AIR_TOP` bar in all): a threshold, so its changes are logged. */
   airless: boolean;
   /** The hydrogen envelope, as a share of the mass (sub-Neptunes). */
@@ -691,6 +696,7 @@ export function startingValues(f: BodyFixed, star: StarFacts, spread = false): B
     subsurfaceOcean: false,
     oxidising: false,
     air,
+    co2Ground: 0,
     airless: !((air['carbon-dioxide'] ?? 0) * (1 + OUTGAS_N2) >= AIR_TOP),
     envelope,
     surfaceTemperature: temperature,

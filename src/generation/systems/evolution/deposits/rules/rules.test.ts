@@ -74,6 +74,7 @@ const VALUES: BodyStateValues = {
   subsurfaceOcean: false,
   oxidising: false,
   air: {},
+  co2Ground: 0,
   airless: true,
   envelope: 0,
   surfaceTemperature: 250,
