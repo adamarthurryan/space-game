@@ -130,7 +130,7 @@ const LINEAR = Float64Array.from({ length: 256 }, (_, k) =>
 );
 /** As the game's lights are (`app/render/layers/BodyLayer.ts`), over π, and three.js's ACES film curve. */
 const SUN = 3 / Math.PI;
-const AMBIENT = 0.12 / Math.PI;
+const AMBIENT = 0;
 function film([r, g, b]) {
   const curve = (v) =>
     (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);

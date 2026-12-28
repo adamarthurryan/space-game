@@ -13,8 +13,13 @@ import type { FocusRef } from '../../store/useView';
 import type { CameraPose } from '../../store/viewHint';
 import { MAX_DISTANCE } from './framing';
 
-/** One wheel notch zooms by ×2 (S2-10). */
+/** One wheel notch zooms by ×2 (S2-10), but less near a body: see `zoomBy`. */
 export const ZOOM_PER_NOTCH = Math.log10(2);
+/**
+ * The focused body's diameter, as a share of the view's height, at which a notch zooms by half as much (sprint 16d).
+ * Well past it, each notch adds ln 2 times this to the diameter.
+ */
+export const ZOOM_SLOWS_AT = 0.2;
 /** Radians of orbit per pixel of drag. */
 export const ORBIT_RAD_PER_PX = 0.005;
 /** Zoom easing time constant, s: about 95% of a notch in 150 ms. */
@@ -56,6 +61,8 @@ export interface CameraController {
   } | null;
   snap: { fromPole: Vec3; fromPitch: number; elapsed: number; duration: number } | null;
   limits: { minLogDistance: number; maxLogDistance: number };
+  /** km: the distance at which the focused body is as wide as the view is high; 0 for a ship. */
+  fillDistance: number;
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
@@ -106,16 +113,39 @@ export function createController(
     refocus: null,
     snap: null,
     limits,
+    fillDistance: 0,
   };
 }
 
-/** Zooms by ×2 per notch (positive = out), clamped to the limits; animated by stepController. */
+/**
+ * Zooms by ×2 per notch (positive = out) while the focused body is small, and by ever less as it grows, until each
+ * notch adds a fixed width to it (sprint 16d). Clamped to the limits; animated by stepController.
+ *
+ * With s the body's width over `ZOOM_SLOWS_AT`, a notch in changes it by ds/dn = s ln 2 / (1 + s), so ln s + s grows by
+ * ln 2 a notch. That holds for any path: the same notches out undo those in, however they are split.
+ */
 export function zoomBy(c: CameraController, notches: number): void {
-  c.target.logDistance = clamp(
-    c.target.logDistance + notches * ZOOM_PER_NOTCH,
-    c.limits.minLogDistance,
-    c.limits.maxLogDistance,
-  );
+  let log = c.target.logDistance + notches * ZOOM_PER_NOTCH;
+  if (c.fillDistance > 0) {
+    const nearest = Math.log(c.fillDistance / ZOOM_SLOWS_AT);
+    // ln s now, and the sum to reach.
+    const from = nearest - c.target.logDistance * Math.LN10;
+    const sum = from + Math.exp(from) - notches * Math.LN2;
+    log = (nearest - logOfSum(sum)) / Math.LN10;
+  }
+  c.target.logDistance = clamp(log, c.limits.minLogDistance, c.limits.maxLogDistance);
+}
+
+/** The x with x + eˣ = `sum`, by Newton's method: it is convex and rising, so from above it never overshoots. */
+function logOfSum(sum: number): number {
+  let x = sum > 1 ? Math.log(sum) : sum;
+  for (let i = 0; i < 20; i++) {
+    const e = Math.exp(x);
+    const step = (x + e - sum) / (1 + e);
+    x -= step;
+    if (Math.abs(step) < 1e-12) break;
+  }
+  return x;
 }
 
 /** Orbits by a drag of (dx, dy) px: right turns the camera left about the pole, down raises it. */

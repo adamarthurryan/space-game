@@ -47,14 +47,14 @@ import type { Skin, SurfaceTextures } from '../surfaceTextures';
 
 /** Light from the Sun, with no distance decay (S2-6). */
 const SUN_INTENSITY = 3;
-/** A faint ambient, so night sides are visible. */
-const AMBIENT_INTENSITY = 0.12;
+/** No light but the stars': a night side is black (sprint 16d; it was 0.12, which the film curve showed as grey). */
+const AMBIENT_INTENSITY = 0;
 /**
  * A companion star's light (S16b-4 in planning/sprint-16b.md), as a share of the main star's: this,
  * times its luminosity over the main star's to `COMPANION_FILL_POWER`. In truth it would be about a
- * millionth; this is just enough to show a second, faint day side.
+ * millionth; this only just shows a second day side on a black night (sprint 16d; it was 0.25).
  */
-export const COMPANION_FILL = 0.25;
+export const COMPANION_FILL = 0.02;
 export const COMPANION_FILL_POWER = 0.25;
 
 /** The intensity of a companion's light (S16b-4): never over `COMPANION_FILL` of the main star's. */

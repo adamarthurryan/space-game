@@ -23,6 +23,7 @@ import {
   REFOCUS_DURATION,
   stepController,
   wheelNotches,
+  ZOOM_SLOWS_AT,
   zoomBy,
   type CameraController,
 } from './controller';
@@ -65,6 +66,58 @@ describe('zoom', () => {
     expect(10 ** c.logDistance).toBeCloseTo(2 * before, 3);
   });
 
+  describe('near the focused body', () => {
+    // Its width, as a share of the view's height, at the distance the zoom is going to.
+    const width = (c: CameraController) => c.fillDistance / 10 ** c.target.logDistance;
+    const nearEarth = (share: number) => {
+      const c = earthController();
+      c.fillDistance = 6371 / Math.tan(25 * DEG);
+      c.target.logDistance = Math.log10(c.fillDistance / share);
+      return c;
+    };
+
+    it('doubles while the body is a speck', () => {
+      const c = nearEarth(0.0005);
+      zoomBy(c, -1);
+      expect(width(c)).toBeCloseTo(0.001, 5);
+    });
+
+    it('adds less and less, towards a fixed width a notch', () => {
+      const c = nearEarth(0.05);
+      let ratio = 2;
+      const grown: number[] = [];
+      for (let i = 0; i < 10; i++) {
+        const before = width(c);
+        zoomBy(c, -1);
+        expect(width(c) / before).toBeLessThan(ratio);
+        ratio = width(c) / before;
+        grown.push(width(c) - before);
+      }
+      const most = ZOOM_SLOWS_AT * Math.LN2;
+      expect(Math.max(...grown)).toBeLessThan(most);
+      expect(grown.at(-1)).toBeGreaterThan(0.8 * most);
+    });
+
+    it('goes back the way it came, however the turns are split', () => {
+      const c = nearEarth(0.1);
+      const from = c.target.logDistance;
+      zoomBy(c, -6);
+      const near = c.target.logDistance;
+      for (let i = 0; i < 24; i++) zoomBy(c, 0.25);
+      expect(c.target.logDistance).toBeCloseTo(from, 9);
+      for (let i = 0; i < 12; i++) zoomBy(c, -0.5);
+      expect(c.target.logDistance).toBeCloseTo(near, 9);
+    });
+
+    it('still reaches both limits', () => {
+      const c = nearEarth(0.1);
+      zoomBy(c, -100);
+      expect(c.target.logDistance).toBe(c.limits.minLogDistance);
+      zoomBy(c, 1000);
+      expect(c.target.logDistance).toBe(c.limits.maxLogDistance);
+    });
+  });
+
   it('is mostly done in 150 ms', () => {
     const c = earthController();
     const from = c.logDistance;
@@ -85,11 +138,12 @@ describe('zoom', () => {
     expect(10 ** wide.target.logDistance).toBeCloseTo(1e12, -3);
   });
 
-  it("21 notches out from Earth's minimum distance fit Neptune's orbit in 50°", () => {
+  it("36 notches out from Earth's minimum distance fit Neptune's orbit in 50°", () => {
     const c = earthController();
+    c.fillDistance = 6371 / Math.tan(25 * DEG);
     zoomBy(c, -100);
     settle(c);
-    zoomBy(c, 21);
+    zoomBy(c, 36);
     settle(c);
     const d = 10 ** c.logDistance;
     const neptune = getBody(sys, 'neptune').orbit!;
