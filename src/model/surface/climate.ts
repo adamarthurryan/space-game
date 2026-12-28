@@ -1,7 +1,7 @@
 /** The mean temperature by place, from a world's own mean, tilt and frame. */
 
 import type { SurfaceInput } from './input';
-import { evenPoints } from './sphere';
+import { evenPoints, smoothstep } from './sphere';
 
 /**
  * bar: air this thick carries about half of the heat that evens out a world's temperature. A round
@@ -28,8 +28,13 @@ export interface Climate {
  */
 export function climateOf(input: SurfaceInput): Climate {
   const { world, frame, tilt } = input;
+  // A giant's air has no floor and no pressure there, and carries heat well; less so the hotter the day side,
+  // whose air cools before it can cross to the night (Perez-Becker & Showman 2013).
   const pressure = world.atmosphere.pressure ?? 0;
-  const even = pressure / (pressure + EVENING_PRESSURE);
+  const even =
+    world.surface === 'gaseous'
+      ? 0.95 - 0.6 * smoothstep(900, 3000, world.temperature)
+      : pressure / (pressure + EVENING_PRESSURE);
   const byLatitude = 0.625 * p2(Math.cos(tilt));
   const dayside = frame.dayside === true;
   const fx = Math.cos(frame.facing ?? 0);

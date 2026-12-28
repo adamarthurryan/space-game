@@ -20,7 +20,7 @@ export interface UnitColour {
   fresh: number;
 }
 
-/** Only the units drawn so far: painting another is an error, not a wrong colour. */
+/** Only the units drawn so far: painting another is an error, not a wrong colour. A giant's are below. */
 export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   // The Moon: feldspar highlands, and the iron-rich ground of its far side's great basin.
   regolith: { clean: [0.22, 0.205, 0.185], dark: [0.105, 0.09, 0.076], fresh: 1.9 },
@@ -32,7 +32,180 @@ export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   tholin: { clean: [0.6, 0.54, 0.47], dark: [0.17, 0.082, 0.05], fresh: 1.15 },
   // Pluto's nitrogen plain and Triton's south.
   'volatile-ice': { clean: [0.86, 0.82, 0.74], dark: [0.4, 0.32, 0.25], fresh: 1.05 },
+  // Shelves over pale sand, to open ocean (as maps of the Earth's sea floor are tinted, not as it is lit).
+  water: { clean: [0.1, 0.25, 0.27], dark: [0.013, 0.034, 0.074], fresh: 1 },
+  // Snow on thick floes, to thin new ice over dark water.
+  'sea-ice': { clean: [0.7, 0.74, 0.78], dark: [0.27, 0.38, 0.47], fresh: 1 },
+  // Quartz sand and dust, to wet clay: both without rust, which the air adds (`rustTint` in paint.ts).
+  soil: { clean: [0.37, 0.335, 0.28], dark: [0.105, 0.093, 0.075], fresh: 1 },
+  // Granite, to dark, wet or basaltic rock.
+  'bare-rock': { clean: [0.3, 0.285, 0.265], dark: [0.115, 0.107, 0.1], fresh: 1 },
 };
+
+/**
+ * Lava under air: its dry end is weathered and buried in dust, not the Moon's bare sea floor. The dark
+ * end is as `PALETTE`'s, a new flow.
+ */
+export const DUSTY_LAVA: Reflectance = [0.215, 0.185, 0.15];
+
+/** Ground's rust: iron oxides made cool and wet (goethite, ochre) and hot or dry (hematite, red), as factors. */
+export const OCHRE: Reflectance = [1.1, 0.95, 0.73];
+export const HEMATITE: Reflectance = [1.24, 0.82, 0.57];
+
+/** Sea as hot as a geyser's pool, milky with the silica that hot water dissolves from rock. */
+export const MILKY_SEA: Reflectance = [0.27, 0.46, 0.5];
+
+/** A giant's clouds, from its highest, brightest zones to the deepest dark of its belts. */
+export interface CloudColours {
+  /** K, in balance with the starlight. */
+  balance: number;
+  tops: readonly [Reflectance, Reflectance, Reflectance, Reflectance, Reflectance];
+}
+
+/**
+ * By temperature, after Sudarsky, Burrows & Pinto (2000), whose classes are ammonia clouds (to about
+ * 150 K), water clouds (to 250), clear air, blue by its own scattering (350 to 800), air darkened by
+ * sodium and potassium (900 to 1400), and clouds of silicate and iron (over 1400). Between them the
+ * colours are mixed. Saturn's and Jupiter's are judged from their pictures; the other three were
+ * never seen close, so only their hue and order are the paper's.
+ */
+export const GIANT_COLOURS: readonly CloudColours[] = [
+  {
+    // Colder than Saturn, methane is still scarce in a big one's air: pale, a little green.
+    balance: 45,
+    tops: [
+      [0.68, 0.7, 0.62],
+      [0.56, 0.6, 0.54],
+      [0.45, 0.5, 0.46],
+      [0.34, 0.39, 0.37],
+      [0.22, 0.27, 0.27],
+    ],
+  },
+  {
+    // Saturn.
+    balance: 81,
+    tops: [
+      [0.76, 0.68, 0.5],
+      [0.66, 0.55, 0.36],
+      [0.54, 0.42, 0.25],
+      [0.4, 0.29, 0.17],
+      [0.25, 0.18, 0.12],
+    ],
+  },
+  {
+    // Jupiter.
+    balance: 110,
+    tops: [
+      [0.8, 0.75, 0.66],
+      [0.67, 0.56, 0.43],
+      [0.47, 0.32, 0.2],
+      [0.29, 0.165, 0.095],
+      [0.15, 0.115, 0.105],
+    ],
+  },
+  {
+    // Water clouds.
+    balance: 190,
+    tops: [
+      [0.86, 0.87, 0.87],
+      [0.76, 0.79, 0.81],
+      [0.58, 0.64, 0.7],
+      [0.38, 0.47, 0.57],
+      [0.2, 0.29, 0.41],
+    ],
+  },
+  {
+    balance: 270,
+    tops: [
+      [0.74, 0.78, 0.82],
+      [0.52, 0.6, 0.7],
+      [0.3, 0.41, 0.56],
+      [0.16, 0.26, 0.42],
+      [0.085, 0.15, 0.3],
+    ],
+  },
+  {
+    // Clear.
+    balance: 400,
+    tops: [
+      [0.22, 0.34, 0.54],
+      [0.135, 0.235, 0.44],
+      [0.08, 0.155, 0.34],
+      [0.047, 0.1, 0.25],
+      [0.028, 0.06, 0.17],
+    ],
+  },
+  {
+    balance: 750,
+    tops: [
+      [0.13, 0.19, 0.33],
+      [0.085, 0.13, 0.26],
+      [0.055, 0.085, 0.19],
+      [0.036, 0.055, 0.13],
+      [0.022, 0.034, 0.085],
+    ],
+  },
+  {
+    // Alkali metals.
+    balance: 1050,
+    tops: [
+      [0.105, 0.08, 0.085],
+      [0.068, 0.05, 0.058],
+      [0.044, 0.033, 0.042],
+      [0.029, 0.021, 0.03],
+      [0.018, 0.013, 0.02],
+    ],
+  },
+  {
+    // Silicate clouds.
+    balance: 1450,
+    tops: [
+      [0.52, 0.44, 0.36],
+      [0.36, 0.27, 0.2],
+      [0.22, 0.145, 0.1],
+      [0.12, 0.075, 0.055],
+      [0.06, 0.04, 0.036],
+    ],
+  },
+];
+
+/**
+ * Methane over the clouds takes the red out of what they send back, where there is much of it and the air is
+ * cold enough for high clear layers: Uranus's and Neptune's pale cyan to blue (Irwin et al. 2024 for how
+ * alike and how pale the two really are).
+ */
+export const METHANE_COLOURS: CloudColours['tops'] = [
+  [0.62, 0.76, 0.76],
+  [0.43, 0.61, 0.66],
+  [0.27, 0.44, 0.56],
+  [0.155, 0.28, 0.45],
+  [0.08, 0.155, 0.31],
+];
+
+/** What haze looks like, thin over the clouds to thick, by the same temperature. */
+export const HAZE_COLOURS: readonly { balance: number; colour: Reflectance }[] = [
+  // Ices of methane.
+  { balance: 50, colour: [0.5, 0.66, 0.7] },
+  // Tholins over ammonia, as on Saturn and Titan.
+  { balance: 105, colour: [0.62, 0.56, 0.38] },
+  // Over water clouds.
+  { balance: 190, colour: [0.72, 0.69, 0.56] },
+  // Soot and tar.
+  { balance: 330, colour: [0.62, 0.5, 0.33] },
+  { balance: 550, colour: [0.43, 0.27, 0.165] },
+  // Salts and little else.
+  { balance: 900, colour: [0.24, 0.21, 0.235] },
+];
+
+/** Jupiter's red spot at its deepest; storms elsewhere are as white or as dark as the clouds there. */
+export const RED_STORM: Reflectance = [0.42, 0.15, 0.08];
+
+/** Hot gas by its own light, as bright as clouds of these colours would be: a hot day's heart, then its edge. */
+export const GLOW_COLOURS: readonly [Reflectance, Reflectance, Reflectance] = [
+  [0.85, 0.5, 0.2],
+  [0.62, 0.22, 0.06],
+  [0.36, 0.11, 0.045],
+];
 
 /**
  * The stretch (S16d-2), as enhanced-colour mission pictures have: hues this many times farther from grey, and a

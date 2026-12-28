@@ -5,11 +5,29 @@
  * `cloudMap` throws until sprint 16d's step 9.
  */
 
+import { createRng, fork, next, range } from '../../foundation/math/rng';
 import type { SurfaceInput } from './input';
 import type { SurfaceLayers, SurfaceSpec } from './layers';
 import { notBuilt } from './notBuilt';
-import { PALETTE, SATURATION, shown, srgbByte } from './palette';
-import { UNITS } from './units';
+import { giantFacts } from './kinds/giantFacts';
+import {
+  DUSTY_LAVA,
+  GIANT_COLOURS,
+  GLOW_COLOURS,
+  HAZE_COLOURS,
+  HEMATITE,
+  METHANE_COLOURS,
+  MILKY_SEA,
+  OCHRE,
+  PALETTE,
+  RED_STORM,
+  SATURATION,
+  shown,
+  srgbByte,
+  type Reflectance,
+} from './palette';
+import { smoothstep } from './sphere';
+import { UNITS, type SurfaceUnit } from './units';
 
 export { SURFACE_VERSION } from './version';
 
@@ -68,6 +86,130 @@ function dirtTint({ world }: SurfaceInput): [number, number, number] {
   const cold = Math.max(0, Math.min(1, (75 - world.temperature) / 45));
   const red = 0.45 * own + 0.45 * cold - 0.18;
   return [1 + 0.45 * red, 1, 1 - 0.5 * red];
+}
+
+const greyOf = (c: Reflectance): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const mixed = (a: Reflectance, b: Reflectance, share: number): Reflectance => [
+  a[0] + share * (b[0] - a[0]),
+  a[1] + share * (b[1] - a[1]),
+  a[2] + share * (b[2] - a[2]),
+];
+const times = (a: Reflectance, b: Reflectance): Reflectance => [
+  a[0] * b[0],
+  a[1] * b[1],
+  a[2] * b[2],
+];
+
+/** bar: with this much air or more, weather makes the ground's colour and not the bare star's wear. */
+const WEATHER = 0.001;
+
+/**
+ * Rust. Ground reddens where its air holds oxygen, as the Earth's did when life first filled the air with it
+ * (its oldest red beds, some 2.3 billion years old, are how that is dated), ochre where cool and wet to red where hot. Without it iron
+ * washes out of the soil and leaves it grey and drab.
+ */
+function rustTint({ world: { atmosphere, temperature, life } }: SurfaceInput): Reflectance {
+  if (!atmosphere.oxygen) return [1, 1, 1];
+  // Life that has only begun to make it has had less time to rust the ground than any more complex.
+  const share = life === 'oxygen-making' ? 0.55 : 1;
+  return mixed([1, 1, 1], mixed(OCHRE, HEMATITE, smoothstep(290, 380, temperature)), share);
+}
+
+/** What rock the crust happens to be made of: pale or dark, warm or cool, from the seed. */
+function crustTint({ world }: SurfaceInput): Reflectance {
+  const rng = fork(createRng(world.seed), 'rock');
+  const light = range(rng, 0.62, 1.2);
+  const warm = range(rng, -0.13, 0.11);
+  return [light * (1 + warm), light, light * (1 - warm)];
+}
+
+/** The entry for `at` in a list by temperature, mixed between the two nearest. */
+function between<T extends { balance: number }, C>(
+  list: readonly T[],
+  at: number,
+  mix: (a: T, b: T, share: number) => C,
+): C {
+  const after = list.findIndex((e) => e.balance > at);
+  if (after <= 0) {
+    const end = list[after === 0 ? 0 : list.length - 1]!;
+    return mix(end, end, 0);
+  }
+  const a = list[after - 1]!;
+  const b = list[after]!;
+  return mix(a, b, (at - a.balance) / (b.balance - a.balance));
+}
+
+/** A giant's colours, by how hot, how rich in methane and how hazy its air is. */
+function giantRamps(input: SurfaceInput): Partial<Record<SurfaceUnit, readonly Reflectance[]>> {
+  const { balance, heavy, haze } = giantFacts(input);
+  const clouds = between(GIANT_COLOURS, balance, (a, b, share) =>
+    a.tops.map((c, k) => mixed(c, b.tops[k]!, share)),
+  );
+  const smog = between(HAZE_COLOURS, balance, (a, b, share) => mixed(a.colour, b.colour, share));
+  // Ammonia clouds rise over it by about Saturn's warmth, and rich air shows it at more.
+  const methane = heavy * (1 - smoothstep(55 + 25 * heavy, 75 + 45 * heavy, balance));
+  // The brown and red stuff in the clouds and the haze has no known recipe: more on some worlds than on others.
+  const stain = next(fork(createRng(input.world.seed), 'stain'));
+  const stained = (c: Reflectance, much: number): Reflectance => {
+    const grey = greyOf(c);
+    return mixed([grey, grey, grey], c, much).map((v) => Math.max(0.005, v)) as never;
+  };
+  const smoke = stained(smog, 0.4 + 1.2 * stain);
+  const hidden = Math.min(0.9, 1.1 * haze);
+  const seen = clouds.map((c, k) =>
+    mixed(
+      mixed(stained(c, 0.5 + 0.6 * stain), METHANE_COLOURS[k]!, methane),
+      // Dark clouds still show a little through it.
+      times(smoke, [1.12 - 0.09 * k, 1.12 - 0.1 * k, 1.12 - 0.11 * k]),
+      hidden,
+    ),
+  );
+  // Storms are red only where ammonia clouds are.
+  const red =
+    (1 - methane) * smoothstep(55, 85, balance) * (1 - smoothstep(130, 180, balance)) * (1 - haze);
+  return {
+    'cloud-tops': seen,
+    storm: [seen[0]!, mixed(seen[2]!, RED_STORM, 0.5 * red), mixed(seen[4]!, RED_STORM, red)],
+    // It begins at the clouds' own middle tone.
+    'glowing-gas': [...GLOW_COLOURS, seen[2]!],
+  };
+}
+
+/** Each unit's colours on this world, from its clean end to its dark one, and how much brighter it is when fresh. */
+function rampsOf(input: SurfaceInput): ({ ramp: readonly Reflectance[]; fresh: number } | null)[] {
+  const { world } = input;
+  const giant: ReturnType<typeof giantRamps> = world.surface === 'gaseous' ? giantRamps(input) : {};
+  const weather = (world.atmosphere.pressure ?? 0) >= WEATHER;
+  const rock = weather ? times(rustTint(input), crustTint(input)) : rockTint(input);
+  const dirt = dirtTint(input);
+  const silica = 0.75 * smoothstep(320, 520, world.temperature);
+  return UNITS.map((u) => {
+    const own = giant[u];
+    if (own) return { ramp: own, fresh: 0 };
+    const colour = PALETTE[u];
+    if (!colour) return null;
+    let { clean, dark } = colour;
+    let fresh = colour.fresh - 1;
+    if (ROCK.has(u)) {
+      if (weather) {
+        // No wind of the star's wears ground under air, so new ground is no brighter; nor has new lava rusted.
+        fresh = 0;
+        if (u === 'lava') clean = DUSTY_LAVA;
+        const less = u === 'bare-rock' ? 0.6 : 1;
+        clean = times(clean, mixed([1, 1, 1], rock, less));
+        dark = times(dark, mixed([1, 1, 1], rock, u === 'lava' ? 0.25 : less));
+      } else {
+        clean = times(clean, rock);
+        dark = times(dark, rock);
+      }
+    }
+    if (u === 'water-ice') dark = times(dark, dirt);
+    if (u === 'water') {
+      clean = mixed(clean, MILKY_SEA, silica);
+      dark = mixed(dark, MILKY_SEA, 0.38 * silica);
+    }
+    return { ramp: [clean, dark], fresh };
+  });
 }
 
 /**
@@ -135,7 +277,7 @@ function levelled(from: Float32Array, width: number, height: number, reach: numb
 }
 
 /** Which units are rock, and take the world's own tint. */
-const ROCK = new Set(['bare-rock', 'lava', 'regolith']);
+const ROCK = new Set(['bare-rock', 'lava', 'regolith', 'soil']);
 
 /** Pixels coloured in one step of a painting, about as long as levelling one breadth of relief. */
 const PIXELS_PER_STEP = 1 << 19;
@@ -163,32 +305,32 @@ export function startPainting(layers: SurfaceLayers, input: SurfaceInput, band: 
   void band;
   const { width, height, elevation, unit, wear, mix } = layers;
   const out = new Uint8ClampedArray(4 * width * height);
-  const rockColour = rockTint(input);
-  const dirtColour = dirtTint(input);
   // On a small world the craters are small too, so shallower than its weak gravity would let them be.
   const weak = MOON_GRAVITY / input.gravity;
   const heights = Math.min(weak, Math.sqrt((weak * input.radius) / MOON_RADIUS));
   const breadths = shadesOf(height);
   const shades: { level: Float32Array; much: number; half: number }[] = [];
   // Every colour worked out once, by unit and mix.
-  const mixed = UNITS.map((u) => {
-    const colour = PALETTE[u];
-    if (!colour) return null;
+  const colours = rampsOf(input).map((c) => {
+    if (!c) return null;
     const table = new Float32Array(3 * 256);
     for (let m = 0; m < 256; m++) {
-      for (let c = 0; c < 3; c++) {
+      const at = (m / 255) * (c.ramp.length - 1);
+      const k = Math.min(c.ramp.length - 2, Math.floor(at));
+      for (let p = 0; p < 3; p++) {
         // A little dark dust hides much ice, so the two mix as their logarithms do.
-        const dark = colour.dark[c]! * (u === 'water-ice' ? dirtColour[c]! : 1);
-        const v = colour.clean[c]! * (dark / colour.clean[c]!) ** (m / 255);
-        table[3 * m + c] = v * (ROCK.has(u) ? rockColour[c]! : 1);
+        const [from, to] = [c.ramp[k]![p]!, c.ramp[k + 1]![p]!];
+        table[3 * m + p] = from * (to / from) ** (at - k);
       }
     }
-    return { table, fresh: colour.fresh - 1 };
+    return { table, fresh: c.fresh };
   });
+  // Clouds have no ground under them to shade.
+  const flat = input.world.surface === 'gaseous';
 
   const colourRows = (from: number, to: number): void => {
     for (let at = from * width; at < to * width; at++) {
-      const colour = mixed[unit[at]!];
+      const colour = colours[unit[at]!];
       if (!colour) throw new Error(`No colour yet for ${UNITS[unit[at]!]} (sprint 16d)`);
       const h = elevation[at]!;
       let light = 1 + colour.fresh * (1 - wear[at]! / 255);
@@ -215,6 +357,7 @@ export function startPainting(layers: SurfaceLayers, input: SurfaceInput, band: 
     step(k) {
       const breadth = breadths[k];
       if (breadth) {
+        if (flat) return;
         const [reach, much, km] = breadth;
         shades.push({
           level: levelled(elevation, width, height, reach),

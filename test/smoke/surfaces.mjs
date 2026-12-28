@@ -1,8 +1,8 @@
 // Headless-browser checks of generated worlds' own maps (sprint 16d; planning/sprint-16d.md, "Tests",
 // Smoke): a cratered planet and a moon of old ice up close wear maps of their own, in sizes that follow
 // the disc; the same after a reload; the shared maps with Settings → Graphics → Surface detail on
-// Generic, and for a kind not drawn yet; the largest size on High; and a new system drops the old one's.
-// Screenshots surfaces-1-cratered.png to surfaces-4-old-ice-high.png.
+// Generic, and for a kind not drawn yet; the largest size on High; a new system drops the old one's; and in it, a world
+// with seas and a gas giant. Screenshots surfaces-1-cratered.png to surfaces-6-giant.png.
 //
 //   node test/smoke/run.mjs surfaces
 
@@ -31,8 +31,17 @@ const { seed: SEED, found } = findSystem(
     return rock && ice && other && { rock, ice, other };
   },
 );
-/** Another system to change to. */
-const NEXT = 'seed-3';
+/** Another system to change to, with a world of seas and land and a gas giant to look at. */
+const { seed: NEXT, found: next } = findSystem(
+  'a continental planet and a gas giant',
+  ({ system, summary }) => {
+    const sea = Object.values(system.bodies).find(
+      (b) => b.world?.surface === 'continental' && b.world.water.cover > 0.2,
+    )?.id;
+    const giant = summary.planets.find((p) => p.kind === 'gas-giant')?.id;
+    return sea && giant && { sea, giant };
+  },
+);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -194,6 +203,24 @@ async function run(page, check) {
     before.kept.length > 0 && after.kept.every((k) => !old.has(k.key)),
     `7. a new system drops the ${before.kept.length} maps kept (${after.kept.length} of its own since)`,
   );
+
+  // 8. In it, a world with seas and a gas giant wear maps of their own, each with its features.
+  for (const [id, kind, shot] of [
+    [next.sea, 'sea', 'surfaces-5-seas.png'],
+    [next.giant, 'storm', 'surfaces-6-giant.png'],
+  ]) {
+    await look(page, id, 300);
+    const own = await reaches(page, id, 1);
+    sphere = await probe(page, 'bodySphere', id);
+    const kinds = own ? own.features.map((f) => f.kind) : [];
+    check(
+      own?.width === 1024 &&
+        sphere.generic === null &&
+        (kind === 'storm' ? kinds.every((k) => k === 'storm') : kinds.includes(kind)),
+      `8. ${NEXT}'s ${id} wears its own map (${own?.hash}), with ${kinds.filter((k) => k === kind).length} of ${kind}`,
+    );
+    await page.screenshot({ path: resolve(outDir, shot) });
+  }
 }
 
 await smoke('Generated surfaces (sprint 16d)', run);

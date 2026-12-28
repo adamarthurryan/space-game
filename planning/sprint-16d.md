@@ -584,3 +584,46 @@ Whole systems at level 1, by `npm run perf` (the kinds drawn so far): 14 worlds 
 - *A generated world filling the map* (`PERF_SEED=seed-4`, new; frames drawn in 20 s): 629 and 659 before. After: Generic 599, 593, 630; Standard 590, 573, 566, 611, 617; High 531, 550, 602. Standard is about 3% under Generic run beside it, within the spread; Generic's own drop from before is on a path that didn't change, so probably the machine. High is about 8% under Generic.
 
 **For step 4's second part and later.** A new family is drawn as soon as `familyOf` names it. `surfaces.mjs`'s check 4 uses a volcanic world as a kind not drawn yet, `generated.mjs`'s check 3 an icy one, and `BodyLayer.test.ts` a Titan: each needs changing when its kind is built.
+
+### Step 4 notes (end to end, part B: wet worlds and giants)
+
+**Built.** `kinds/wet.ts` on `wetGround.ts` (`continental`, `arid`, `ocean`) and `kinds/giant.ts` on `giantFacts.ts` (`gaseous`), registered in `familyOf`, so the game wears them. New units: soil, sea ice, cloud tops, storm, glowing gas. Old ice and cratered rock are unchanged: 35 maps from four systems came out the same byte for byte, so `SURFACE_VERSION` stays 1.
+
+**Decided, wet worlds.**
+
+- The sea level is the height with exactly `water.cover` of the sphere under it. Seas that cover everything but are 3.8 to 5 km deep leave a few islands, at most 0.25% of the globe; deeper, none.
+- `lavaCover` is read as a share of the *dry* ground, as lava under a sea doesn't show.
+- Land is rusted only with oxygen in the air: ochre when cool, red when hot (goethite and hematite). Without it, basalt and granite greys.
+- Dry belts sit where air sinks, by spin and size. Hot seas turn milky with silica. Both are drawn from general knowledge, not from a source checked.
+- A locked world's far side has ice where the layer temperature is under 271.35 K, the freezing point of sea water.
+- Nothing is green, and dried seas, salt and clouds wait for their steps.
+
+**Decided, giants.**
+
+- The temperature Sudarsky's classes go by is the saved one over 1.5 (the generator's `GIANT_1BAR`).
+- The number of bands is the Rhines count, with winds of 100 m/s when cold rising to 1,500 m/s when hot. Locked giants get few and broad ones, and a hot spot blown east of noon.
+- Haze flattens the bands of light, warm giants. Methane's blue comes with cold and a high share of heavy elements, so small cold giants are the bluest.
+- Storms come with inner heat (gravity, and age to the -1.2), and not on giants heated mostly by their star.
+- The evening side of a gaseous world is nearly as warm as noon when cool, and much colder when hot (`climate.ts`).
+
+**Deviations.** `hycean` worlds stay undrawn, for step 8. `generatedSurfaces.test.ts` now maps the wet worlds of all its 250 seeds, as the first 25 hold only five.
+
+**Timings** (`npm run perf`, cloud container, one thread, one world each, layers and paint):
+
+| Level | Continental | Arid | Ocean | Giant | Hot giant | Old ice | Cratered rock |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 10 ms | 10 ms | 9 ms | 6 ms | 3 ms | 7 ms | 6 ms |
+| 1 | 0.39 s | 0.47 s | 0.37 s | 0.13 s | 0.12 s | 0.41 s | 0.44 s |
+| 2 | 1.6 s | 1.9 s | 1.6 s | 0.51 s | 0.51 s | 1.6 s | 1.8 s |
+
+Whole systems at level 1: 21 worlds 8.1 s, 15 worlds 6.4 s, 12 worlds 4.7 s; still over S16d-6's 5 s mark for full systems on this machine.
+
+**Weak points, for look 1.**
+
+- Light giants of 400 to 1,000 K are nearly plain tan or pink balls, told apart by hue alone. Hot, light gas giants are dim mauve.
+- Storms look like discs laid on the bands: their edges are hard and the bands don't flow round them.
+- Arid worlds over 90% lava with oxygen (about half of them) all look like rust and dark mottling.
+- Continental worlds with oxygen and small seas are alike: tan with blue lakes. In the game a warm star's light turns them more orange still.
+- Ocean worlds differ only in blue or milky, currents, and ice. A third or so of a sheet can't be told apart at a glance. Continental worlds with 100% cover look the same as ocean ones.
+- Edges between units are hard, and at level 1 coasts show pixels on a disc 700 px wide.
+- Colours are judged by eye, not taken from measured spectra.

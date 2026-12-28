@@ -7,12 +7,15 @@ import { iceShape, relaxationOf, rockShape } from './craters';
 import { surfaceFeatures, type Feature } from './features';
 import { surfaceKey, type SurfaceInput } from './input';
 import { familyOf, FINEST_WIDTH, surfaceAt, surfaceLayers, type SurfaceLayers } from './layers';
+import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
 import { paint } from './paint';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
 import { testInput, testInputs } from './testInputs';
 import { UNIT } from './units';
 
 const WIDTH = 256;
+/** One of each family, and of the kinds within it that are drawn unlike the rest. */
+const EACH = ['callisto', 'moon', 'earth', 'arid', 'ocean', 'jupiter', 'hotJupiter'] as const;
 const spec = (width = WIDTH) => ({ width, height: width / 2 });
 const layersOf = (input: SurfaceInput, width = WIDTH): SurfaceLayers =>
   surfaceLayers(input, surfaceFeatures(input), spec(width), 0, width / 2);
@@ -79,17 +82,14 @@ const oneBasin = (input: SurfaceInput, diameter: number, flooded = false): Surfa
   });
 
 describe('a surface is made the same every time', () => {
-  it.each(['callisto', 'moon'] as const)(
-    '%s: one input, one map; another seed, another',
-    (name) => {
-      const a = testInputs()[name];
-      const map = mapOf(a);
-      expect(mapOf(testInputs()[name])).toEqual(map);
-      expect(difference(map, mapOf(withWorld(a, { seed: 99 })))).toBeGreaterThan(6);
-    },
-  );
+  it.each(EACH)('%s: one input, one map; another seed, another', (name) => {
+    const a = testInputs()[name];
+    const map = mapOf(a);
+    expect(mapOf(testInputs()[name])).toEqual(map);
+    expect(difference(map, mapOf(withWorld(a, { seed: 99 })))).toBeGreaterThan(6);
+  });
 
-  it.each(['callisto', 'moon'] as const)('%s: in chunks as in one pass', (name) => {
+  it.each(EACH)('%s: in chunks as in one pass', (name) => {
     const input = testInputs()[name];
     const whole = layersOf(input);
     const cuts = [0, 1, 17, 64, 127, 128];
@@ -102,7 +102,7 @@ describe('a surface is made the same every time', () => {
     }
   });
 
-  it.each(['callisto', 'moon'] as const)('%s: a point is the finest map’s pixel', (name) => {
+  it.each(EACH)('%s: a point is the finest map’s pixel', (name) => {
     const input = testInputs()[name];
     const features = surfaceFeatures(input);
     const finest = spec(FINEST_WIDTH);
@@ -138,10 +138,13 @@ describe('a surface is made the same every time', () => {
 });
 
 describe('the map has no edges', () => {
-  it.each(['callisto', 'moon'] as const)('%s: none at ±180° or the poles', (name) => {
-    const { elevation, width, height } = layersOf(testInputs()[name], 512);
+  it.each(EACH)('%s: none at ±180° or the poles', (name) => {
+    const { elevation, mix, width, height } = layersOf(testInputs()[name], 512);
+    // The sea and clouds are level: their `mix` tells.
+    const level = name === 'ocean' || name === 'jupiter' || name === 'hotJupiter';
+    const values = level ? mix : elevation;
     const step = (row: number, a: number, b: number) =>
-      Math.abs(elevation[row * width + a]! - elevation[row * width + b]!);
+      Math.abs(values[row * width + a]! - values[row * width + b]!);
     let seam = 0;
     let inside = 0;
     for (let row = 0; row < height; row++) {
@@ -154,34 +157,31 @@ describe('the map has no edges', () => {
     let down = 0;
     for (let c = 0; c < width; c++) {
       over += step(0, c, (c + width / 2) % width);
-      down += Math.abs(elevation[100 * width + c]! - elevation[101 * width + c]!);
+      down += Math.abs(values[100 * width + c]! - values[101 * width + c]!);
     }
     expect(over).toBeLessThan(2 * down);
   });
 
-  it.each(['callisto', 'moon'] as const)(
-    '%s: a small map is the large one made smaller',
-    (name) => {
-      const input = testInputs()[name];
-      const small = mapOf(input, 128);
-      const large = mapOf(input, 1024);
-      const down = new Uint8ClampedArray(small.length);
-      for (let k = 0; k < small.length; k++) {
-        const row = Math.floor(k / 512);
-        const column = Math.floor(k / 4) % 128;
-        let sum = 0;
-        for (let y = 0; y < 8; y++) {
-          for (let x = 0; x < 8; x++) {
-            sum += large[4 * ((8 * row + y) * 1024 + 8 * column + x) + (k % 4)]!;
-          }
+  it.each(EACH)('%s: a small map is the large one made smaller', (name) => {
+    const input = testInputs()[name];
+    const small = mapOf(input, 128);
+    const large = mapOf(input, 1024);
+    const down = new Uint8ClampedArray(small.length);
+    for (let k = 0; k < small.length; k++) {
+      const row = Math.floor(k / 512);
+      const column = Math.floor(k / 4) % 128;
+      let sum = 0;
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          sum += large[4 * ((8 * row + y) * 1024 + 8 * column + x) + (k % 4)]!;
         }
-        down[k] = sum / 64;
       }
-      const other = mapOf(withWorld(input, { seed: 99 }), 128);
-      expect(difference(small, down)).toBeLessThan(10);
-      expect(difference(small, down)).toBeLessThan(0.6 * difference(small, other));
-    },
-  );
+      down[k] = sum / 64;
+    }
+    const other = mapOf(withWorld(input, { seed: 99 }), 128);
+    expect(difference(small, down)).toBeLessThan(10);
+    expect(difference(small, down)).toBeLessThan(0.6 * difference(small, other));
+  });
 });
 
 describe('each fact shows', () => {
@@ -304,7 +304,223 @@ describe('each fact shows', () => {
   });
 });
 
+describe('wet worlds', () => {
+  const isSea = (l: SurfaceLayers) => (at: number) => l.unit[at] === UNIT.water;
+
+  it('the sea covers its share, at any seed and share', () => {
+    const { warmEarth, arid } = testInputs();
+    for (const [seed, cover] of [
+      [1, 0.03],
+      [2, 0.35],
+      [3, 0.71],
+      [4, 0.97],
+    ] as const) {
+      const layers = layersOf(withWorld(warmEarth, { seed, water: { depth: 3.8 * cover, cover } }));
+      expect(Math.abs(shareOf(layers, isSea(layers)) - cover), `${cover}`).toBeLessThan(
+        Math.PI / WIDTH,
+      );
+    }
+    const dry = layersOf(arid);
+    const share = shareOf(dry, isSea(dry));
+    expect(share).toBeGreaterThan(0.008);
+    expect(share).toBeLessThan(0.024);
+  });
+
+  it('a sea that covers all leaves islands under 5 km deep, and none in a deeper one', () => {
+    const { warmEarth } = testInputs();
+    for (const [depth, islands] of [
+      [4, true],
+      [6, false],
+    ] as const) {
+      const layers = layersOf(withWorld(warmEarth, { water: { depth, cover: 1 } }));
+      const dry = shareOf(layers, (at) => layers.unit[at] !== UNIT.water);
+      expect(dry > 0, `${depth}`).toBe(islands);
+      expect(dry).toBeLessThan(Math.PI / WIDTH);
+    }
+  });
+
+  it('caps reach down to their edge', () => {
+    const { earth, warmEarth } = testInputs();
+    for (const capEdge of [55, 72]) {
+      const layers = layersOf(withWorld(earth, { ice: { ...earth.world.ice, capEdge } }));
+      const iced = (at: number) =>
+        layers.unit[at] === UNIT['water-ice'] || layers.unit[at] === UNIT['sea-ice'];
+      const edge = Math.sin((capEdge * Math.PI) / 180);
+      expect(Math.abs(shareOf(layers, iced) - (1 - edge)), `${capEdge}`).toBeLessThan(
+        0.25 * (1 - edge),
+      );
+      // Ragged, but all of it near the pole and none far from it.
+      for (let at = 0; at < layers.unit.length; at++) {
+        const latitude = (Math.abs(rowLatitude(Math.floor(at / WIDTH), WIDTH / 2)) * 180) / Math.PI;
+        if (latitude > 86) expect(iced(at)).toBe(true);
+        if (latitude < capEdge - 12) expect(iced(at)).toBe(false);
+      }
+    }
+    const warm = layersOf(warmEarth);
+    expect([...warm.unit].some((u) => u === UNIT['sea-ice'] || u === UNIT['water-ice'])).toBe(
+      false,
+    );
+  });
+
+  it('a locked world’s far side freezes where it is cold enough, and its day side stays open', () => {
+    const { ocean } = testInputs();
+    const { unit } = layersOf(ocean);
+    const under = (longitude: number) =>
+      unit[(WIDTH / 4) * WIDTH + Math.floor(((longitude + Math.PI) / (2 * Math.PI)) * WIDTH)];
+    expect(under(1)).toBe(UNIT.water);
+    expect(under(1 - Math.PI)).toBe(UNIT['sea-ice']);
+    const thick = withWorld(ocean, { atmosphere: { ...ocean.world.atmosphere, pressure: 30 } });
+    expect([...layersOf(thick).unit].every((u) => u === UNIT.water)).toBe(true);
+  });
+
+  it('small seas lie in the lowest ground, and the sea’s and plains’ features in what they name', () => {
+    const { arid, earth } = testInputs();
+    for (const input of [arid, earth]) {
+      const features = surfaceFeatures(input);
+      const named = { sea: 'water', 'lava-plain': 'lava' } as const;
+      for (const f of features.features) {
+        if (f.kind !== 'sea' && f.kind !== 'lava-plain') continue;
+        expect(surfaceAt(input, features, f.latitude, f.longitude).unit, f.id).toBe(named[f.kind]);
+      }
+    }
+    const { features } = surfaceFeatures(arid);
+    expect(features.filter((f) => f.kind === 'sea').length).toBeGreaterThan(0);
+    expect(features.filter((f) => f.kind === 'lava-plain').length).toBeGreaterThan(0);
+  });
+
+  it('lava covers its share of the dry ground', () => {
+    const { arid } = testInputs();
+    const { unit, ...rest } = layersOf(arid);
+    const lava = shareOf({ unit, ...rest }, (at) => unit[at] === UNIT.lava);
+    expect(Math.abs(lava - 0.6 * (1 - 0.016))).toBeLessThan(Math.PI / WIDTH);
+  });
+
+  it('ground rusts only under oxygen', () => {
+    const { warmEarth } = testInputs();
+    const redness = (oxygen: boolean) => {
+      const input = withWorld(warmEarth, {
+        atmosphere: { ...warmEarth.world.atmosphere, oxygen },
+      });
+      const layers = layersOf(input);
+      const map = paint(layers, input, 'visible');
+      const land = [...layers.unit.keys()].filter((at) => layers.unit[at] === UNIT.soil);
+      return land.reduce((sum, at) => sum + map[4 * at]! / map[4 * at + 2]!, 0) / land.length;
+    };
+    expect(redness(true)).toBeGreaterThan(1.25 * redness(false));
+  });
+});
+
+describe('giants', () => {
+  /** Bands on the map: runs of rows darker or brighter than those round about. */
+  const bandsOn = (input: SurfaceInput): number => {
+    const { mix, width, height } = layersOf(input, 512);
+    const rows = Array.from({ length: height }, (_, row) => {
+      let sum = 0;
+      for (let c = 0; c < width; c++) sum += mix[row * width + c]!;
+      return sum / width;
+    });
+    // Turns of the row means that go more than a little way.
+    let turns = 1;
+    let low = rows[0]!;
+    let high = rows[0]!;
+    let rising: boolean | undefined;
+    for (const v of rows) {
+      if (rising !== false && v > high) high = v;
+      if (rising !== true && v < low) low = v;
+      if (rising !== false && v < high - 25) {
+        turns++;
+        rising = false;
+        low = v;
+      } else if (rising !== true && v > low + 25) {
+        turns++;
+        rising = true;
+        high = v;
+      }
+    }
+    return turns;
+  };
+
+  it('spun faster has more bands, by the Rhines scale and on the map', () => {
+    const { jupiter } = testInputs();
+    const of = (dayHours: number) => giantFacts({ ...jupiter, dayHours }).bands;
+    expect(of(9.93)).toBeGreaterThan(9);
+    expect(of(9.93)).toBeLessThan(13);
+    expect(of(40)).toBeCloseTo(of(10) / 2, 5);
+    // Over a few seeds, as each draws its own bands.
+    const seen = (dayHours: number) =>
+      [1, 2, 3, 4, 5, 6].reduce(
+        (sum, seed) => sum + bandsOn(withWorld({ ...jupiter, dayHours }, { seed })),
+        0,
+      ) / 6;
+    const [fast, middling, slow] = [seen(9), seen(36), seen(400)];
+    expect(fast).toBeGreaterThan(middling + 1);
+    expect(middling).toBeGreaterThan(slow);
+  });
+
+  it('has its bands from pole to pole, each beginning where the last ends', () => {
+    for (const input of [testInputs().jupiter, testInputs().neptune, testInputs().hotJupiter]) {
+      const bands = bandsOf(input);
+      expect(bands[0]!.from).toBeCloseTo(-Math.PI / 2, 10);
+      expect(bands.at(-1)!.to).toBeCloseTo(Math.PI / 2, 10);
+      for (let k = 1; k < bands.length; k++) expect(bands[k]!.from).toBe(bands[k - 1]!.to);
+      expect(bands.every((b) => b.to > b.from)).toBe(true);
+    }
+  });
+
+  it('takes its colours from its heat: ammonia cream, methane blue, clear blue, then dark', () => {
+    const { jupiter, neptune, hotJupiter } = testInputs();
+    const mean = (input: SurfaceInput) => {
+      const map = mapOf(input, 128);
+      return [0, 1, 2].map((c) => {
+        let sum = 0;
+        for (let k = c; k < map.length; k += 4) sum += map[k]!;
+        return sum / (map.length / 4);
+      }) as [number, number, number];
+    };
+    const [r, , b] = mean(jupiter);
+    expect(r).toBeGreaterThan(b + 15);
+    for (const blue of [neptune, withWorld(jupiter, { temperature: 750 })]) {
+      const [red, , bluest] = mean(blue);
+      expect(bluest).toBeGreaterThan(red + 25);
+    }
+    expect(Math.max(...mean(hotJupiter))).toBeLessThan(0.75 * Math.max(...mean(jupiter)));
+  });
+
+  it('storms are stirred from within: none on one a near star heats from above', () => {
+    const { jupiter, hotJupiter } = testInputs();
+    const count = (input: SurfaceInput) =>
+      [1, 2, 3, 4].reduce((n, seed) => n + stormsOf(withWorld(input, { seed })).length, 0);
+    expect(count(hotJupiter)).toBe(0);
+    expect(count(jupiter)).toBeGreaterThan(count(withWorld(jupiter, { surfaceAge: 1.1e10 })));
+    expect(surfaceFeatures(jupiter).features.every((f) => f.kind === 'storm')).toBe(true);
+  });
+});
+
 describe('two of a kind differ', () => {
+  it('wet worlds and giants, by their facts and by their seeds alone', () => {
+    const { earth, arid, ocean, jupiter, neptune } = testInputs();
+    const more = [
+      [earth, withWorld(earth, { seed: 20, temperature: 420, water: { depth: 0.4, cover: 0.1 } })],
+      [
+        arid,
+        withWorld(arid, { seed: 20, atmosphere: { ...arid.world.atmosphere, oxygen: false } }),
+      ],
+      [ocean, withWorld({ ...ocean, frame: {}, dayHours: 9 }, { seed: 20, temperature: 460 })],
+      [
+        jupiter,
+        withWorld({ ...jupiter, dayHours: 38, gravity: 9 }, { seed: 20, temperature: 230 }),
+      ],
+      [neptune, withWorld({ ...neptune, dayHours: 38 }, { seed: 20, temperature: 125 })],
+    ] as const;
+    for (const [a, b] of more) {
+      expect(difference(mapOf(a), mapOf(b)), a.world.surface).toBeGreaterThan(14);
+      expect(
+        difference(mapOf(a), mapOf(withWorld(a, { seed: 21 }))),
+        `${a.world.surface}, by seed`,
+      ).toBeGreaterThan(4);
+    }
+  });
+
   it('by their seeds alone, and more by their facts', () => {
     const { callisto, moon } = testInputs();
     const ice = mapOf(callisto);

@@ -12,19 +12,23 @@ import { cellOf } from './craters';
 import type { SurfaceFeatures } from './features';
 import type { SurfaceInput } from './input';
 import type { Ground, Place, Prepare } from './kinds/ground';
+import { giant } from './kinds/giant';
 import { oldIce } from './kinds/ice';
 import { crateredRock } from './kinds/rocky';
+import { wet } from './kinds/wet';
 import { columnLongitude, rowLatitude } from './sphere';
 import { UNITS, type SurfaceUnit } from './units';
 
 export { UNITS, type SurfaceUnit } from './units';
 
 /** The families of world that have been built. */
-export type SurfaceFamily = 'old-ice' | 'cratered-rock';
+export type SurfaceFamily = 'old-ice' | 'cratered-rock' | 'wet' | 'giant';
 
 const PREPARE: Record<SurfaceFamily, Prepare> = {
   'old-ice': oldIce,
   'cratered-rock': crateredRock,
+  wet,
+  giant,
 };
 
 /** The family that draws a world, or null for one that isn't built yet (sprint 16d, being built). */
@@ -34,6 +38,12 @@ export function familyOf(world: Pick<WorldFacts, 'surface'>): SurfaceFamily | nu
       return 'old-ice';
     case 'cratered':
       return 'cratered-rock';
+    case 'continental':
+    case 'arid':
+    case 'ocean':
+      return 'wet';
+    case 'gaseous':
+      return 'giant';
     default:
       return null;
   }

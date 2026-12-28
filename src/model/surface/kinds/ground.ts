@@ -37,20 +37,29 @@ export const basinCraters = (features: SurfaceFeatures): Crater[] =>
   );
 
 /** Where a level that holds a share of the ground is looked for. */
-const LEVEL_POINTS = evenPoints(8192);
+export const LEVEL_POINTS = evenPoints(8192);
 
 /**
  * The level under which `value` lies over this share of the sphere, so that what a fact says covers a
  * share of the ground does (S16d-20): the same for every size of map and every chunk of one.
  */
-export function levelFor(
+export const levelFor = (
   share: number,
   value: (x: number, y: number, z: number) => number,
-): number {
+): number =>
+  !(share > 0) || share >= 1
+    ? levelOf(share, new Float64Array(0))
+    : levelOf(
+        share,
+        Float64Array.from(LEVEL_POINTS, (p) => value(p.x, p.y, p.z)),
+      );
+
+/** The same, from the values at `LEVEL_POINTS`. */
+export function levelOf(share: number, at: Float64Array): number {
   if (!(share > 0)) return -Infinity;
   if (share >= 1) return Infinity;
-  const values = Float64Array.from(LEVEL_POINTS, (p) => value(p.x, p.y, p.z)).sort();
-  const at = share * values.length - 0.5;
-  const k = Math.max(0, Math.min(values.length - 2, Math.floor(at)));
-  return values[k]! + (at - k) * (values[k + 1]! - values[k]!);
+  const values = at.slice().sort();
+  const place = share * values.length - 0.5;
+  const k = Math.max(0, Math.min(values.length - 2, Math.floor(place)));
+  return values[k]! + (place - k) * (values[k + 1]! - values[k]!);
 }

@@ -3,7 +3,7 @@
  * planning/sprint-16d.md). Cheap (no pixels): what tests, the developer view and later surveys read.
  * Knows no colour (S16d-9).
  *
- * Built so far: basins, seas, caps and lava plains, for any world with ground. The rest of the kinds, and
+ * Built so far: basins, seas, caps and lava plains, for any world with ground, and giants' storms. The rest of the kinds, and
  * the deposits' sites, come with sprint 16d's later steps.
  */
 
@@ -17,7 +17,10 @@ import {
 } from './craters';
 import { frozenWater } from './frozen';
 import type { SurfaceInput } from './input';
-import { baseRelief, lowest, type Relief } from './relief';
+import { stormsOf } from './kinds/giantFacts';
+import { basinCraters, LEVEL_POINTS } from './kinds/ground';
+import { wetGround } from './kinds/wetGround';
+import { baseRelief, lowest, lowestOf, type Relief } from './relief';
 import { chordOf, directionOf, evenPoints, latitudeOf, longitudeOfDirection } from './sphere';
 import type { Vec3 } from '../../foundation/math/vec3';
 
@@ -34,7 +37,9 @@ export type FeatureKind =
   | 'ice-scar'
   | 'dark-side'
   | 'stained'
-  | 'hot-pole';
+  | 'hot-pole'
+  /** A giant's, on its clouds. */
+  | 'storm';
 
 export interface Feature {
   /** Stable within a body: its kind and number, as `basin-2`. */
@@ -144,18 +149,53 @@ function plainFeatures(input: SurfaceInput, relief: Relief, basins: readonly Fea
   }));
 }
 
-/** The deepest part of the sea; for small seas, the few deepest hollows, each a lake. */
-function seaFeatures(input: SurfaceInput, relief: Relief): Feature[] {
-  const { ocean, water } = input.world;
-  if (!water || (ocean !== 'surface' && ocean !== 'small-seas')) return [];
-  const count = ocean === 'surface' ? 1 : 3;
-  return lowest(evenPoints(1500), relief.coarse, count, PLAINS_APART).map((p, k) => ({
-    id: `sea-${k + 1}`,
-    kind: 'sea',
-    ...placeOf(p),
-    from: 'water.cover',
-  }));
+const hasSeas = ({ world: { ocean, water } }: SurfaceInput): boolean =>
+  water !== undefined && (ocean === 'surface' || ocean === 'small-seas');
+
+/**
+ * The deepest part of the sea; for small seas, the few deepest hollows, each a lake; and the lava plains
+ * on the dry ground. All from the ground as it is drawn (`wetGround`), so that each lies in what it names.
+ */
+function seaFeatures(input: SurfaceInput, basins: readonly Crater[]): Feature[] {
+  const { cratering, ocean, surfaceAge } = input.world;
+  const { heights, orders, seaLevel, lavaLevel, drowned } = wetGround(input, basins, 128);
+  const pick = (values: Float64Array, is: (k: number) => boolean, count: number) => {
+    const at = new Map<Vec3, number>();
+    LEVEL_POINTS.forEach((p, k) => is(k) && at.set(p, values[k]!));
+    return lowestOf(at, count, PLAINS_APART);
+  };
+  const seas = pick(heights, (k) => drowned || heights[k]! < seaLevel, ocean === 'surface' ? 1 : 3);
+  const plains = pick(
+    orders,
+    (k) => !drowned && heights[k]! >= seaLevel && orders[k]! < lavaLevel && orders[k]! > -5,
+    Math.ceil((cratering?.lavaCover ?? 0) * LISTED_PLAINS),
+  );
+  return [
+    ...plains.map((p, k): Feature => ({
+      id: `lava-plain-${k + 1}`,
+      kind: 'lava-plain',
+      ...placeOf(p),
+      age: surfaceAge,
+      from: 'cratering.lavaCover',
+    })),
+    ...seas.map((p, k): Feature => ({
+      id: `sea-${k + 1}`,
+      kind: 'sea',
+      ...placeOf(p),
+      from: 'water.cover',
+    })),
+  ];
 }
+
+const stormFeatures = (input: SurfaceInput): Feature[] =>
+  stormsOf(input).map(({ latitude, longitude, half, long }, k) => ({
+    id: `storm-${k + 1}`,
+    kind: 'storm',
+    latitude,
+    longitude,
+    diameter: 2 * half * long * input.radius,
+    from: 'seed',
+  }));
 
 function capFeatures(input: SurfaceInput): Feature[] {
   const ice = frozenWater(input);
@@ -187,14 +227,15 @@ function capFeatures(input: SurfaceInput): Feature[] {
 }
 
 export function surfaceFeatures(input: SurfaceInput): SurfaceFeatures {
-  if (input.world.surface === 'gaseous') return { features: [], sites: [] };
+  if (input.world.surface === 'gaseous') return { features: stormFeatures(input), sites: [] };
   const relief = baseRelief(input);
   const basins = basinFeatures(input, relief);
   return {
     features: [
       ...basins,
-      ...plainFeatures(input, relief, basins),
-      ...seaFeatures(input, relief),
+      ...(hasSeas(input)
+        ? seaFeatures(input, basinCraters({ features: basins, sites: [] }))
+        : plainFeatures(input, relief, basins)),
       ...capFeatures(input),
     ],
     sites: [],

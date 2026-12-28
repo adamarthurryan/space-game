@@ -50,9 +50,12 @@ export function lowest(
   count: number,
   apart: number,
 ): Vec3[] {
-  const ranked = points
-    .map((p) => ({ p, h: height(p.x, p.y, p.z) }))
-    .sort((a, b) => a.h - b.h || a.p.z - b.p.z);
+  return lowestOf(new Map(points.map((p) => [p, height(p.x, p.y, p.z)])), count, apart);
+}
+
+/** The same, from points with their heights. */
+export function lowestOf(at: ReadonlyMap<Vec3, number>, count: number, apart: number): Vec3[] {
+  const ranked = [...at].map(([p, h]) => ({ p, h })).sort((a, b) => a.h - b.h || a.p.z - b.p.z);
   const near = Math.cos(apart);
   const out: Vec3[] = [];
   for (const { p } of ranked) {

@@ -62,7 +62,7 @@ src/
                 modules/ (one file per module type)
   model/
     system/     body.ts, orientation.ts, testSystem.ts (test support)
-    surface/    input.ts, features.ts, layers.ts, paint.ts (sprint 16d: types agreed, functions not built yet)
+    surface/    input.ts, features.ts, layers.ts, paint.ts (sprint 16d, being built: some kinds of world are drawn)
     sim/        clock.ts, events.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
                 trajectory.ts, burn.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, stack.ts, alarms.ts,
                 environment/ (radiation.ts, solar.ts), world.ts

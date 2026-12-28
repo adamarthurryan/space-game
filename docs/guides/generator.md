@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 2, the facts surfaces are made from, polar caps included (`GENERATOR_VERSION` 13; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 4, before its first look: the facts surfaces are made from, polar caps included, and what the maps drawn so far read of them (`GENERATOR_VERSION` 13, unchanged since step 2; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -286,6 +286,17 @@ Weak points of the rule:
 - Whether snow reaches the pole of a world with small seas isn't asked.
 - For thin ice, only the year's sunlight counts. At tilts of about 45° to 65° the latitudes between pole and equator get slightly less than either, which is left out, and under thick air no place is much colder than another.
 
+**What a world's map reads** (`model/surface/`, sprint 16d, being built; its [CLAUDE.md](../../src/model/surface/CLAUDE.md) has the rules). The map is made from the saved facts alone, so a change to what these facts mean changes how worlds look. Drawn so far, four families:
+
+| Surface | What tells two apart, besides the seed |
+| --- | --- |
+| `cratered` | craters, basins and `lavaCover`; heat and density (darker, redder); rich crust and lava deposits; thin ice |
+| `cratered-ice` | density and layering (how much rock is in the ice); nitrogen, methane and carbon dioxide `surface-ice` deposits; heat, which moves frost; gravity, which decides whether a wide basin is a bowl or a scar |
+| `continental`, `arid`, `ocean` | `water.cover` (exactly that share is sea) and depth; `lavaCover`, of the dry ground; oxygen, which rusts the land, ochre when cool and red when hot; heat, which also turns hot seas milky; spin and size, which place the dry belts; `capEdge`, and ice on the cold far side of a locked world; craters |
+| `gaseous` | the temperature at 1 bar over 1.5 (`GIANT_1BAR`), for the clouds' colour by Sudarsky's classes; mass, for methane's blue and a sub-Neptune's haze; radius and spin, for the number of bands; gravity and age, for storms and how strongly bands show; locked or not |
+
+Volcanic, molten, desert, young ice and Hycean worlds still wear the shared maps, and so does everything's cloud cover: thick air doesn't hide the ground yet.
+
 **A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew, so on those worlds (145 in a thousand seeds by over 0.1%) it disagrees with the basin shown: known, and kept, as the impact ores are sized by it.
 
 ### Traits (`traits.ts`, S16c-19)
@@ -401,7 +412,7 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 - **Thin air on bodies that can't keep it goes by the steps.** Where volcanoes still fill the air that starlight or impacts strip, a step adds all its gas and then takes the loss, so when such a body "loses its air" depends on how long the steps are (by about half its date). A true balance would leave many volcanic moons and hot planets a thin air.
 - **Light worlds under steam:** 48 planets under 1 Earth mass in a thousand systems, beyond the evidence.
 - **The asteroids outside the belts:** drifters are probably too icy (19% for the Sun); how Trojans go with a giant's mass and distance is checked only on Neptune; and a system with no planet able to fling bodies out has comets but no scattered group.
-- **Basins have no positions,** and only the largest three have sizes and dates; sprint 16d places them by seed.
+- **Basins have no saved positions,** and only the largest three have sizes and dates; the surface layer places them, and draws the other sizes, from the world's `seed` (sprint 16d).
 - **Most old-ice moons have a basin over 1.5 radii wide** (4,690 of 5,498 over seeds 1 to 999, 85%): the cap of 1.9 radii, Rheasilvia's on Vesta, is judged at sprint 16d's first look.
 - **The history's widths** of basins on bodies that lost their ice are stage 5's, wider than what shows, and so are those their impact ores are sized by.
 - **Liquid carbon dioxide has no surface of its own.** Where it is warm enough to rain rather than snow it is told only by its deposit.

@@ -11,12 +11,12 @@ import { familyOf, surfaceLayers } from '../../model/surface/layers';
 import { generateSystem } from '../systems/generate';
 
 const SEEDS = 250;
-/** Of those, how many have their maps made too, small. */
+/** Of those, how many have their maps made too, small. Wet worlds are rarer: theirs are made in all. */
 const DRAWN = 25;
 
 describe('generated worlds’ surfaces', () => {
   it('have a frame just where the generator locked the body, and maps of the facts (S16d-16)', () => {
-    const drawn = { 'old-ice': 0, 'cratered-rock': 0 };
+    const drawn = { 'old-ice': 0, 'cratered-rock': 0, wet: 0, giant: 0 };
     for (let n = 1; n <= SEEDS; n++) {
       const { system, summary } = generateSystem({ seed: `seed-${n}`, epochJd: J2000_JD });
       for (const planet of summary.planets) {
@@ -36,7 +36,7 @@ describe('generated worlds’ surfaces', () => {
         expect(input !== null, `seed-${n} ${body.id}`).toBe(body.world !== undefined);
         if (!input) continue;
         const family = familyOf(input.world);
-        if (n > DRAWN || !family) continue;
+        if (!family || (n > DRAWN && family !== 'wet')) continue;
         drawn[family]++;
         const spec = { width: 64, height: 32 };
         const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, 32);

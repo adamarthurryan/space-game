@@ -29,7 +29,8 @@ const HELP = `Maps of generated worlds as PNG files, and a contact sheet for eac
   --help          this text
 
 Each file is <seed>_<body>.png, a map as the game draws it (0° in the middle). A sheet shows each world
-lit from the left, with its radius, density, temperature and craters. Kinds not built yet are counted and
+lit from the left (one locked to its star on its day side), with its radius, density and temperature, and the facts that tell its kind apart (craters, basins and lava;
+sea, lava, oxygen and caps; a giant's day and gravity). Kinds not built yet are counted and
 left out, never drawn as something else.`;
 
 const { values: opt, positionals } = parseArgs({
@@ -115,11 +116,15 @@ if (positionals.length > 0) {
   worlds.length = Math.min(worlds.length, count);
 }
 
-/** A map wrapped on a globe seen from over the equator at 0°, a little north, lit from the left. */
-function globe(sheet, map, left, top, size) {
+/**
+ * A map wrapped on a globe seen from over the equator at 0°, a little north, lit from the left; a planet locked to
+ * its star is turned so that the light falls on its day side.
+ */
+function globe(sheet, map, left, top, size, { frame }) {
   const r = size / 2;
   const tilt = 0.25;
   const [lx, ly, lz] = [-0.62, 0.3, 0.725];
+  const middle = frame.dayside ? frame.facing - Math.atan2(lx, lz) : 0;
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       const sum = [0, 0, 0];
@@ -137,7 +142,8 @@ function globe(sheet, map, left, top, size) {
         const z = Math.sqrt(d);
         const up = y * Math.cos(tilt) + z * Math.sin(tilt);
         const out = z * Math.cos(tilt) - y * Math.sin(tilt);
-        const u = Math.atan2(x, out) / (2 * Math.PI) + 0.5;
+        const turned = (Math.atan2(x, out) + middle) / (2 * Math.PI) + 0.5;
+        const u = turned - Math.floor(turned);
         const v = 0.5 - Math.asin(Math.max(-1, Math.min(1, up))) / Math.PI;
         const column = Math.min(map.width - 1, Math.floor(u * map.width));
         const row = Math.min(map.height - 1, Math.floor(v * map.height));
@@ -185,13 +191,37 @@ for (const { seed, input } of worlds) {
   const ms = [middle - start, performance.now() - middle].map((t) => Math.round(t));
   const { world, radius, density } = input;
   const c = world.cratering;
+  const { pressure } = world.atmosphere;
   const facts =
-    `${Math.round(radius)} km, ${Math.round(density)} kg/m³, ${Math.round(world.temperature)} K, ` +
-    `craters ${c?.density.toPrecision(2)}/km², ${c?.basins} basins, largest ` +
-    `${((c?.largestBasin ?? 0) / radius).toFixed(2)} radii, lava ${(c?.lavaCover ?? 0).toFixed(2)}`;
+    `${Math.round(radius)} km, ${Math.round(density)} kg/m³, ${Math.round(world.temperature)} K` +
+    (world.surface === 'gaseous' ? `, a day of ${input.dayHours.toFixed(1)} h` : '') +
+    (input.frame.dayside ? ', locked to its star' : '') +
+    (pressure
+      ? `, ${pressure.toPrecision(2)} bar${world.atmosphere.oxygen ? ' with oxygen' : ''}`
+      : '') +
+    (world.water ? `, water over ${world.water.cover.toFixed(3)}` : '') +
+    (world.ice.capEdge ? `, caps to ${Math.round(world.ice.capEdge)}°` : '') +
+    (c
+      ? `, craters ${c.density.toPrecision(2)}/km², ${c.basins} basins, largest ` +
+        `${((c.largestBasin ?? 0) / radius).toFixed(2)} radii, lava ${c.lavaCover.toFixed(2)}`
+      : '');
   console.log(`${seed} ${input.id} ${world.surface}: ${facts}; ${ms[0]} + ${ms[1]} ms`);
   if (!opt['no-maps']) writeFileSync(join(opt.out, `${seed}_${input.id}.png`), png(map));
   (byKind[world.surface] ??= []).push({ seed, input, map });
+}
+
+/** What tells worlds of its kind apart, in the few letters a sheet has room for. */
+function factsLine({ world, dayHours, gravity, frame }) {
+  const { cratering: c, water, atmosphere, ice } = world;
+  const lava = `L${(c?.lavaCover ?? 0).toFixed(2)}`;
+  if (world.surface === 'gaseous') {
+    return `DAY ${dayHours.toFixed(0)}H G${gravity.toFixed(0)}${frame.dayside ? ' LOCKED' : ''}`;
+  }
+  if (familyOf(world) === 'wet') {
+    const more = `${atmosphere.oxygen ? ' O2' : ''}${ice.capEdge ? ` CAP${Math.round(ice.capEdge)}` : ''}`;
+    return `SEA${water.cover.toFixed(3)} ${lava}${more}${frame.dayside ? ' LOCK' : ''}`;
+  }
+  return `C${c ? c.density.toFixed(4) : '-'} B${c?.basins ?? 0} ${lava}`;
 }
 
 const SIZE = 230;
@@ -205,13 +235,12 @@ for (const [kind, list] of Object.entries(byKind)) {
   list.forEach(({ seed, input, map }, k) => {
     const left = GAP + (k % columns) * (across + GAP);
     const top = GAP + Math.floor(k / columns) * (SIZE + TEXT + GAP);
-    (opt.flat ? shrunk : globe)(sheet, map, left, top, SIZE);
+    (opt.flat ? shrunk : globe)(sheet, map, left, top, SIZE, input);
     const { world, radius, density } = input;
-    const c = world.cratering;
     const lines = [
       `${seed} ${input.id.replace('gen-', '')}`,
       `R${Math.round(radius)} D${Math.round(density)} ${Math.round(world.temperature)}K`,
-      `C${c ? c.density.toFixed(4) : '-'} B${c?.basins ?? 0} L${(c?.lavaCover ?? 0).toFixed(2)}`,
+      factsLine(input),
     ];
     lines.forEach((t, n) => write(sheet, t, left, top + SIZE + 5 + 13 * n));
   });
