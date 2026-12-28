@@ -247,8 +247,11 @@ function lifeLine({ event, data }: HistoryEntry): string | null {
     return `Life on the surface died out ${ENDED_BY[cause]}`;
   }
   if (event === 'life-reset' && SET_BACK_BY[cause]) {
-    const lost = str(data, 'from') === 'complex' ? 'complex life' : 'the oxygen-makers';
-    return `${SET_BACK_BY[cause]} killed off ${lost}, leaving only simple life`;
+    const lost =
+      str(data, 'from') === 'complex'
+        ? 'complex life, leaving the oxygen-makers'
+        : 'the oxygen-makers, leaving only simple life';
+    return `${SET_BACK_BY[cause]} killed off ${lost}`;
   }
   return null;
 }

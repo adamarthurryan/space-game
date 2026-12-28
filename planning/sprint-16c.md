@@ -340,7 +340,7 @@ Both move every seed; the fixture is re-recorded once, at step 15.
   - **What counts:**
     - a change of surface temperature of at least `RESET_CHANGE` (50 K) within `RESET_WINDOW` (300 Myr), measured on temperatures interpolated linearly in log time between step ends (`BodyHistory` keeps each step's end temperature for the rule);
     - a freeze of the surface water (a snowball or a permanent freeze).
-  - **What happens:** oxygen-making and complex life become simple life, logged `life-reset`, with the trait `life-reset`. Oxygen stays in the air for `OXYGEN_FADE` (100 Myr; ongoing `oxygen-fading` until then). The clocks to oxygen-making (1 Gyr) and complex life (1 Gyr more) start again from the reset. A body may be reset more than once.
+  - **What happens** (changed after step 14, by the user: see "Step 14b" in As built; before, both became simple life): complex life goes back to oxygen-making, and oxygen-making life to simple, logged `life-reset`, with the trait `life-reset`. After a fall to simple life, oxygen stays in the air for `OXYGEN_FADE` (100 Myr; ongoing `oxygen-fading` until then). The clock to the next stage (1 Gyr) starts again from the reset. A body may be reset more than once.
   - **What doesn't change:** heat alone, under the limit, never ends life, and a boiled sea ends all life as today.
 - **S16c-31, phosphate from living seas (E3).** `biomass-phosphate` (`rules/history.ts`), lean, setting `ocean`: on a world with surface life and no land (ocean, not continental). Certain, as every deposit now (S16c-35); its hidden number is `BIOMASS_P_BAND` × the star's phosphorus, scaled down for a world without land (`NO_LAND_FACTOR`). Harvesting it is milestone 3's.
 - The analogues' Earth must reach complex life in every run; Mars-like planets with a long wet past may now hold simple life (it ended when the water went: `livedOnce`). Life's shares are reported (surface life ever, today, oxygen-making, complex, under ice, reset at least once) and shown at the closing look.
@@ -492,7 +492,7 @@ Both move every seed; the fixture is re-recorded once, at step 15.
   - **water escape:** the energy-limited rate against a hand computation; the analogues' Venus dry within 1 Gyr;
   - **Titans:** a cold giant's outer disk moon holds ammonia in its `iceMix`; a warm moon under carbon dioxide isn't a Titan;
   - **bombardment:** the rate reproduces Neukum's N(>1 km) for a Moon analogue at 4.5, 3.8 and 1 Gyr within 10%; the spike adds the drawn mass; a renewed surface starts at 0 craters; thick air lowers the count; a Moon analogue gets 40 to 50 basins (within the classic counts) and saturated highlands, Mercury its own; a basin formed during volcanism floods; heavy bombardment is ongoing in a 0.3 Gyr analogue and not a 4.5 Gyr one;
-  - **life:** a hand-made Earth reaches simple life at 0.5 Gyr, oxygen-making at 1.5 and complex at 2.5, with no draw; under ice, simple then complex, never oxygen-making; nothing above 423 K; a reset sends complex life back to simple and restarts both clocks;
+  - **life:** a hand-made Earth reaches simple life at 0.5 Gyr, oxygen-making at 1.5 and complex at 2.5, with no draw; under ice, simple then complex, never oxygen-making; nothing above 423 K; a reset sends life back one stage and restarts the next clock (step 14b);
   - **deposits:** a rule whose conditions hold always places its deposit; the rarity's stream and band; bulk light metals on any silicate rock; each tightened rule fires on a body that meets it and not on one that just misses;
   - **cryovolcanism** on an Enceladus analogue, not a Callisto; **`once-wet`** on a Mars analogue, not the Moon;
   - **the fixes:** an ocean world under thin air has a young surface; no layering trait on a body stripped to rock or under an envelope; `thawed` survives a boil; the swelling entry sorts first.
@@ -1001,3 +1001,24 @@ Planets with any basin went from 46.8 to 50.7%, and basins flooded from 34.7 to 
 **Tests:** every rule on a body that meets it (placed on 50 of 50) and one that just misses; rarity's draw and band; the impacts' ores; over the thousand seeds, that each rule whose conditions hold placed its deposit and no other did. The deposit analogues are certainties: every run or none (Earth's skip the few frozen over today; the Moon is an impact's moon with its largest basin; Mars has its own phosphorus and sulfur). Reset in `seeds.test.ts`: every `MATERIAL_SHARES` range, from the table above, and the check on all five rich, which allowed two bodies: it now asks that each has had plates, 2.5 billion years of volcanism and a billion of oxidising water, and that there are 200 to 350.
 
 **Smoke:** `generated`, `systems` and `saves` pass. **Speed:** `npm run perf` alone, three times: 4.58, 4.55 and 4.24 ms a row, under the 5 ms budget; a run beside the smoke tests took 5.39. The step itself costs nothing measurable. A commit after this one ("Generator: fewer streams made on the way to a rule's own") saves about 2%, with the same systems over 300 seeds. The margin is still thin.
+
+### Step 14b (extinctions by a stage)
+
+**An extinction sets life back one stage**, whatever its cause (the user's rule after step 14; changes S16c-30). No draw was added or moved; `GENERATOR_VERSION` stays 12 and `SAVE_VERSION` 7. Complex life goes back to oxygen-making life, and that to simple; the next stage then takes its billion years again. Simple life still loses nothing, and what ends life altogether is unchanged.
+
+- Oxygen fades only after a fall to simple life. The history line says what is left ("killed off complex life, leaving the oxygen-makers").
+- **One change, one extinction.** With oxygen-makers left alive, the same 50 K would count again at once, so a change is measured from the last extinction on; 120 K within the window counts twice. Two causes at one date count once.
+- **Earth's analogue** (200 runs): complex at some time in 137, as before. It can't change: before the first complex life every extinction still leaves simple life. The other 63 split as before: 28 never have life (their seas boil, or never cool below 423 K), and 35 are set back too often by snowballs. Today, before to after: complex 54 to 68 runs, oxygen-making 50 to 68, simple 68 to 36, none 28 to 28. Extinctions 176 to 201, as there is more to lose.
+
+| Seed-1 to seed-1000 | Before | After |
+|---|---|---|
+| Systems with surface life, today; ever | 31.9; 35.8% | the same |
+| Systems with oxygen-making or complex life | 28.7% | 29.0% |
+| Systems with complex life | 25.3% | 25.4% |
+| Bodies: simple, oxygen-making, complex | 52, 46, 344 | 48, 48, 346 |
+| Bodies set back; extinctions | 32; 36 | 32; 42 |
+| ... those bodies today: none, simple, oxygen-making, complex | 12, 7, 2, 11 | 12, 3, 4, 13 |
+
+No deposit and nothing else in any system changed. No range in `seeds.test.ts` needed a reset.
+
+**Smoke:** `generated` and `systems` pass. **Speed:** `npm run perf` alone, once: 4.75 ms a row, under the 5 ms budget.

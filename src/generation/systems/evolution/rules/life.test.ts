@@ -160,7 +160,7 @@ describe('life at the surface (S16c-34)', () => {
 });
 
 describe('extinctions (S16c-30)', () => {
-  it('a snowball leaves simple life, from which the clocks start again', () => {
+  it('a snowball leaves oxygen-makers simple life, from which the clocks start again', () => {
     const out = story({ log: snowball(1.8 * GYR) });
     expect(told(out)).toEqual([
       '0.51 simple-life',
@@ -174,6 +174,35 @@ describe('extinctions (S16c-30)', () => {
       data: { from: 'oxygen-making' },
       changes: { life: 'simple', lifeResets: 1, oxygenLostAt: 1.8 * GYR },
     });
+  });
+
+  it('take complex life back to the oxygen-makers, whose oxygen stays, for a billion years', () => {
+    const out = story({ log: snowball(3 * GYR) });
+    expect(told(out).slice(3)).toEqual([
+      '2.51 complex-life',
+      '3.00 life-reset (snowball)',
+      '4.00 complex-life',
+    ]);
+    expect(out[4]!.data).toEqual({ cause: 'snowball', from: 'complex' });
+    expect(out[4]!.changes).toEqual({ life: 'oxygen-making', lifeResets: 1 });
+    // A second before it has recovered takes the oxygen-makers too.
+    const twice = story({ log: [3, 3.5].flatMap((t) => snowball(t * GYR)) });
+    expect(told(twice).slice(4)).toEqual([
+      '3.00 life-reset (snowball)',
+      '3.50 life-reset (snowball)',
+      '4.50 oxygen-life',
+    ]);
+    expect(twice[5]!.changes).toEqual({
+      life: 'simple',
+      lifeResets: 2,
+      oxygenLostAt: 3.5 * GYR,
+    });
+  });
+
+  it('come one to a date: an impact that freezes the seas too sets life back once', () => {
+    const hit = entry(3 * GYR, 'large-impact', undefined, { craterKm: 1500, seas: 'scalded' });
+    const out = story({ log: [hit, ...snowball(3 * GYR)] });
+    expect(told(out).filter((e) => e.includes('reset'))).toEqual(['3.00 life-reset (impact)']);
   });
 
   it('may come more than once, each in the log, and take nothing from simple life', () => {
@@ -207,6 +236,9 @@ describe('extinctions (S16c-30)', () => {
       expect(slow.map((e) => e.event)).not.toContain('life-reset');
       expect(swing(change(2e9, by), 3 * GYR, 5 * GYR, 0)).toBeUndefined();
     }
+    // Each 50 K counts once: twice in 120.
+    const far = told(story({ points: change(2e8, 120) })).filter((e) => e.includes('reset'));
+    expect(far).toHaveLength(2);
   });
 
   it('count an overturn’s carbon dioxide at its own date', () => {
@@ -234,7 +266,7 @@ describe('extinctions (S16c-30)', () => {
       story({ log: [entry(3 * GYR, 'large-impact', undefined, { craterKm: 1500, seas })] });
     expect(told(struck('scalded')).slice(4)).toEqual([
       '3.00 life-reset (impact)',
-      '4.00 oxygen-life',
+      '4.00 complex-life',
     ]);
     // The steam rains out at once: the clock to simple life starts again.
     expect(told(struck('boiled')).slice(4)).toEqual([
@@ -322,7 +354,8 @@ describe('the steps and the log', () => {
       '1.51 oxygen-life',
       '2.51 complex-life',
       '2.70 life-reset (snowball)',
-      '3.70 oxygen-life',
+      '2.80 life-reset (snowball)',
+      '3.80 oxygen-life',
       '3.90 life-reset (impact)',
     ]);
   });

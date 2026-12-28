@@ -200,9 +200,11 @@ function guessOrigin(sys: BodySystem, moon: Body): MoonOrigin {
 const LIFE_EVENTS = {
   none: [],
   simple: ['simple-life', 'life-reset', 'life-surfaced'],
-  'oxygen-making': ['oxygen-life'],
+  'oxygen-making': ['oxygen-life', 'life-reset'],
   complex: ['complex-life'],
 } satisfies Record<WorldFacts['life'], string[]>;
+/** The life each stage comes of. */
+const LIFE_LEFT = { 'complex-life': 'oxygen-making', 'oxygen-life': 'simple' } as const;
 
 /**
  * The categorical `world` fields of one body that no line of its log explains (S15-10, S15-31).
@@ -1263,7 +1265,7 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
   });
 
   it('life wherever its conditions held for long enough, and only there (S16c-34)', () => {
-    // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 28.7%, complex 25.3%, set back at
+    // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 29.0%, complex 25.4%, set back at
     // least once 3.1%; life under ice 23.6%, complex 14.3% (seed-1 to seed-1000).
     const shares: [number, number, number][] = [
       [stats.having.lifeEver, 0.3, 0.42],
@@ -1294,9 +1296,11 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
           for (const t of dates(stage)) {
             const last = [
               ...dates(before),
-              ...(before === 'simple-life'
-                ? [...dates('life-reset'), ...dates('life-surfaced')]
-                : []),
+              // An extinction leaves the stage below, from which the next clock starts again.
+              ...log
+                .filter((e) => e.event === 'life-reset' && e.changes?.life === LIFE_LEFT[stage])
+                .map((e) => e.time),
+              ...(before === 'simple-life' ? dates('life-surfaced') : []),
             ];
             expect(
               last.some((x) => Math.abs(t - x - 1e9) < 10),

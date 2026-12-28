@@ -167,9 +167,21 @@ describe("the analogues' life (S16c-34)", () => {
           (breaks[k + 1]?.time ?? SUN.age) - time > OXYGEN_LIFE_YEARS + COMPLEX_LIFE_YEARS,
       );
       expect(r.events.includes('complex-life')).toBe(spared);
+      // Complex life set back to oxygen-makers needs only one, unless they are set back too.
+      r.entries.forEach((e, k) => {
+        if (e.event !== 'life-reset' || e.data!['from'] !== 'complex') return;
+        const next = r.entries.slice(k + 1).find((x) => x.event === 'life-reset');
+        const until = next?.time ?? SUN.age;
+        const again = r.entries
+          .slice(k + 1)
+          .some((x) => x.event === 'complex-life' && x.time <= until);
+        expect(again).toBe(until - e.time > COMPLEX_LIFE_YEARS);
+      });
     }
     // Snowballs, 1.65 a run, keep it from complex life in some: 137 of the 200 reach it (the plan
-    // asked for all).
+    // asked for all). How far an extinction sets life back can't change that, only what is there today
+    // (68 complex, 68 oxygen-making, 36 simple, 28 none): before the first complex life each leaves
+    // simple life.
     expect(dates(runs, 'complex-life').length / RUNS).toBeGreaterThan(0.6);
     // Billions of years after the Sun formed (the real ones: 0.8 to 1, about 2.2, and 3 to 4).
     expect(middle(dates(runs, 'simple-life'))).toBeCloseTo(0.8, 0);

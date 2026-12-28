@@ -242,7 +242,7 @@ export type WorldTrait =
   | 'cryovolcanic'
   /** Seas for at least 100 million years, and none on its surface today (S16c-46). */
   | 'once-wet'
-  /** Complex life was set back to simple by an extinction (S16c-30). */
+  /** Complex or oxygen-making life was set back a stage by an extinction (S16c-30). */
   | 'life-reset';
 
 export const WORLD_TRAITS: readonly WorldTrait[] = [
@@ -296,7 +296,7 @@ export type OngoingProcess =
   | 'flood-basalt'
   /** Water jets from an ocean under the ice (S16c-45). */
   | 'plumes'
-  /** After an extinction reset, oxygen that nothing makes any more (S16c-30). */
+  /** After an extinction of the oxygen-makers, oxygen that nothing makes any more (S16c-30). */
   | 'oxygen-fading';
 
 export const ONGOING_PROCESSES: readonly OngoingProcess[] = [
