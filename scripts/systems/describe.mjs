@@ -98,6 +98,7 @@ const { AU_KM, G } = await load('src/foundation/math/units.ts');
 const { rawMaterials } = await load('src/foundation/content/materials.ts');
 const worldText = await load('src/app/ui/panels/worldText.ts');
 const depositText = await load('src/app/ui/panels/depositText.ts');
+const belts = await load('src/generation/systems/evolution/belts.ts');
 const beltText = await load('src/app/ui/panels/beltText.ts');
 const { PHASE_NAME, starTypeText } = await load('src/app/ui/panels/starText.ts');
 const systemText = await load('src/app/ui/systems/systemText.ts');
@@ -528,7 +529,7 @@ function describeGenerated(seed, h) {
   const beltRows = s.belts.map((bf) => {
     const p = bf.population;
     return [
-      systemText.beltText(bf),
+      systemText.beltText(bf, belts.isIcyBelt(bf)),
       p ? p.kind : 'no population',
       p ? beltText.beltMassText(p.mass) : '',
       p
@@ -590,8 +591,8 @@ function worldRowOf(name, w, heat, hidden, age) {
 }
 
 const GROUP = {
-  'inner-belt': 'inner belt',
-  'outer-belt': 'outer belt',
+  'inner-belt': 'belt between planets',
+  'outer-belt': 'belt beyond the planets',
   stray: 'stray',
   comet: 'comet',
 };

@@ -33,6 +33,8 @@ import {
   SWELLING_GAIN,
 } from './evolution/evolve';
 import { MOLTEN_SURFACE } from './evolution/processes';
+import { beltId } from './evolution/belts';
+import { beltInnerLimit } from './smallBodies';
 import { episodesOf, SNOWBALL_YEARS, OVERTURN_YEARS } from './evolution/episodes';
 import { replay } from './evolution/replay';
 import { afterImpact, STRIP_CHANCE, STRIP_SHARE } from './giantImpacts';
@@ -1778,15 +1780,17 @@ describe('belts over a thousand seeds (S16b-16 to S16b-19)', () => {
       const belts = g.system.belts ?? [];
       expect(belts.length, ws.seed).toBe(ws.belts.length);
       for (const [k, belt] of belts.entries()) {
-        const facts = ws.belts.find(
-          (b) => (b.group === 'inner-belt') === (belt.kind === 'asteroid'),
-        )!;
+        const facts = ws.belts.find((b) => beltId(b.group) === belt.id)!;
         const own = g.summary.smallBodies.filter((b) => b.group === facts.group);
         const at = `${ws.seed} ${belt.id}`;
         expect(belt, at).toMatchObject(facts.population!);
         expect(belt.inner).toBeCloseTo(facts.inner * AU_KM, 0);
         expect(belt.outer).toBeCloseTo(facts.outer * AU_KM, 0);
         if (k > 0) expect(belt.inner, at).toBeGreaterThan(belts[k - 1]!.outer);
+        // Far enough out to have lasted, and "outer" only beyond the water line or another belt.
+        expect(facts.inner, at).toBeGreaterThanOrEqual(beltInnerLimit(ws.star!) * 0.999999);
+        const outer = belt.kind === 'kuiper' || k > 0;
+        expect(belt.name.endsWith(' Outer Belt'), at).toBe(outer);
         // The named bodies are among the belt's: its largest, its counts and its mass.
         expect(belt.largestRadius, at).toBe(Math.max(...own.map((b) => b.radius)));
         const over = (r: number) => own.filter((b) => b.radius > r).length;

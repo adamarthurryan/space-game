@@ -55,8 +55,18 @@ export const BELT_DENSITY: Readonly<Record<BeltClass, number>> = {
 /** What a belt is, without its place. */
 export type BeltPopulation = NonNullable<BeltFacts['population']>;
 
-export const beltKind = (group: BeltFacts['group']): BeltKind =>
-  group === 'inner-belt' ? 'asteroid' : 'kuiper';
+/**
+ * What kind of belt it is: a Kuiper belt lies beyond the last planet with more of it beyond the water
+ * line than inside. Round a compact system the belt past the last planet is often of rock, an asteroid
+ * belt like one between planets (step 16b of sprint 16c). Its edges and the line are where it formed.
+ */
+export const beltKind = (
+  { group, inner, outer }: Pick<BeltFacts, 'group' | 'inner' | 'outer'>,
+  waterLine: number,
+): BeltKind => (group === 'outer-belt' && (inner + outer) / 2 >= waterLine ? 'kuiper' : 'asteroid');
+/** Mostly ice today: a belt a red giant has dried isn't. */
+export const isIcyBelt = ({ population }: Pick<BeltFacts, 'population'>): boolean =>
+  (population?.composition.icy ?? 0) >= 0.5;
 /** The id of the belt on the system, and of its stream. */
 export const beltId = (group: BeltFacts['group']): string =>
   group === 'inner-belt' ? 'gen-belt-inner' : 'gen-belt-outer';
@@ -245,13 +255,24 @@ function dryLine(luminosity: number): number {
 
 // ---- The step -----------------------------------------------------------------------------------
 
-/** The mix of one of a system's belts, `scale` being how much its orbits have widened. */
-function mixOf(belt: BeltFacts, ws: WorkingSystem, star: StarFacts): Record<BeltClass, number> {
+/** One of a system's belts where it formed: before a red giant's orbits widened. */
+function formedBelt(belt: BeltFacts, star: StarFacts): BeltFacts {
+  const scale = lateOrbitScale(star);
+  return { ...belt, inner: belt.inner / scale, outer: belt.outer / scale };
+}
+
+/** The mix of a belt, given where it formed (`formedBelt`). */
+function mixOf(
+  belt: BeltFacts,
+  kind: BeltKind,
+  ws: WorkingSystem,
+  star: StarFacts,
+): Record<BeltClass, number> {
   const scale = lateOrbitScale(star);
   return beltMix({
-    kind: beltKind(belt.group),
-    inner: belt.inner / scale,
-    outer: belt.outer / scale,
+    kind,
+    inner: belt.inner,
+    outer: belt.outer,
     iceLines: ws.disk!.iceLines,
     implanted: ws.migration === 'grand-tack' && belt.group === 'inner-belt',
     ...(star.late ? { dryInside: dryLine(star.late.luminosity) / scale } : {}),
@@ -275,7 +296,9 @@ export function beltStep(ws: WorkingSystem, stage: Rng): WorkingSystem {
         i: b.i,
       }));
     const draws = drawBelt(purposeRng(stage, beltId(belt.group), 'population'));
-    const population = beltPopulation(beltKind(belt.group), named, mixOf(belt, ws, star), draws);
+    const formed = formedBelt(belt, star);
+    const kind = beltKind(formed, disk.iceLines.water);
+    const population = beltPopulation(kind, named, mixOf(formed, kind, ws, star), draws);
     return population ? { ...belt, population } : belt;
   });
   return { ...ws, belts };

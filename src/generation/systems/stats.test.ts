@@ -414,8 +414,8 @@ describe('rowOf (S14-39)', () => {
           { a: 15, radius: 4, kind: 'ice-giant', surface: 'cratered', moons: 1, rings: 'faint' },
         ],
         belts: [
-          { group: 'inner-belt', inner: 2, outer: 3, mass: null },
-          { group: 'outer-belt', inner: 20, outer: 40, mass: 6e22 },
+          { group: 'inner-belt', inner: 2, outer: 3, mass: null, icy: false },
+          { group: 'outer-belt', inner: 20, outer: 40, mass: 6e22, icy: true },
         ],
         swallowed: [0.1, 0.2],
       },

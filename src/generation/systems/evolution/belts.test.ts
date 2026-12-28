@@ -4,11 +4,13 @@ import { BELT_CLASSES } from '../../../model/system/body';
 import { lateOrbitScale, lateTrack, RGB_END } from '../lateStar';
 import { KG_PER_EARTH_MASS, smallMassOf } from '../physical';
 import { emptyWorkingSystem } from '../generate';
+import { beltName } from '../names';
 import { stageRng } from '../seed';
 import type { WorkingSmallBody, WorkingSystem } from '../types';
 import {
   ASTEROID_SLOPE,
   BELT_DENSITY,
+  beltKind,
   beltMix,
   beltPopulation,
   beltStep,
@@ -177,6 +179,18 @@ describe('beltMix (S16b-18)', () => {
     const all = beltMix({ kind: 'kuiper', inner: 20, outer: 40, iceLines, dryInside: 90 });
     expect(all.icy).toBe(0);
     for (const cls of BELT_CLASSES) expect(all[cls]).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('what a belt is and is called (step 16b of sprint 16c)', () => {
+  it('is a Kuiper belt beyond the planets and the water line, else an asteroid belt', () => {
+    const at = (group: 'inner-belt' | 'outer-belt', inner: number, outer: number) =>
+      beltKind({ group, inner, outer }, 2.7);
+    expect(at('outer-belt', 35, 50)).toBe('kuiper');
+    expect(at('outer-belt', 0.5, 1)).toBe('asteroid');
+    expect(at('inner-belt', 3, 5)).toBe('asteroid');
+    expect(beltName('Goka', false)).toBe('Goka Belt');
+    expect(beltName('Goka', true)).toBe('Goka Outer Belt');
   });
 });
 

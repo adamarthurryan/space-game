@@ -576,7 +576,10 @@ function convertBodies(ws: WorkingSystem): {
         ? [
             {
               id: beltId(group),
-              name: beltName(name, group),
+              name: beltName(
+                name,
+                group === 'outer-belt' && (population.kind === 'kuiper' || ws.belts.length > 1),
+              ),
               parentId: STAR_ID,
               inner: inner * AU_KM,
               outer: outer * AU_KM,
