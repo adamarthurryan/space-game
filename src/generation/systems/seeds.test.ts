@@ -496,6 +496,14 @@ describe('a thousand seeds', () => {
             expect.fail(`${at} ${e.event} before ${log[k - 1]!.event}`);
           }
         }
+        // What stage 6 found is dated when it happened, inside a step (step 16c of sprint 16c): nothing
+        // only just happened today but the summaries of what moved steadily.
+        const today = log.filter((e) => e.stage === 'evolution' && e.time === age);
+        const steady = [DRIFT_EVENT, 'star-swelling', 'star-swollen'];
+        expect(
+          today.filter((e) => !steady.includes(e.event)).map((e) => e.event),
+          at,
+        ).toEqual([]);
         const planet = planets.get(id);
         if (!planet) continue;
         // Nothing happens to a planet before its core forms.
@@ -1381,7 +1389,10 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         expect(s.waterState === 'liquid', what).toBe(seas);
         if (seas) {
           expect(t, what).toBeGreaterThanOrEqual(273);
-          expect(t, what).toBeLessThan(boilingPoint(world.atmosphere.pressure!) + 1);
+          // Seas under nothing but their own steam are at their boiling point, by a law for the steam's
+          // pressure that is up to 4 K from this one.
+          const own = (gases.water ?? 0) > 0.9 * world.atmosphere.pressure!;
+          expect(t, what).toBeLessThan(boilingPoint(world.atmosphere.pressure!) + (own ? 4 : 1));
         }
         if (s.waterState === 'ice' && !world.ongoing.includes('snowball')) {
           expect(t, what).toBeLessThan(273.16);

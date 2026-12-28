@@ -79,8 +79,9 @@ export const SEASONS_E = 0.3;
  */
 export const SEASONS_TILT: readonly [number, number] = [40 * DEG, 140 * DEG];
 
-/** The last step's start and length (`BodyHistory.last`), for the rate-based processes. */
-export type LastStep = { values: Readonly<BodyStateValues>; dt: number };
+/** The last step's start and length (`BodyHistory.last`), and since when its water is as it is, if it
+ * changed in it, for the rate-based processes. */
+export type LastStep = { values: Readonly<BodyStateValues>; dt: number; turned?: number };
 
 /** What a body's neighbours and the system's history say of it: `traitStep` works these out. */
 export interface Surroundings {
@@ -322,7 +323,7 @@ export function ongoingOf(
     has.add('heavy-bombardment');
   }
   if (last) {
-    const { values: b, dt } = last;
+    const { values: b, dt, turned = dt } = last;
     const { ices } = startOf(f).ingredients;
     const iceOf = (v: Readonly<BodyStateValues>) =>
       (v.waterState === 'ice' ? v.water * EARTH_OCEAN : 0) + Math.max(0, ices - (v.lost.ices ?? 0));
@@ -330,7 +331,7 @@ export function ongoingOf(
       has.add('ice-vaporising');
     }
     const wet = s.waterState === 'vapour' || s.waterState === 'liquid';
-    if (wet && goingSoon(b.water, s.water, dt)) has.add('water-escaping');
+    if (wet && goingSoon(b.water, s.water, turned)) has.add('water-escaping');
     if (goingSoon(b.envelope, s.envelope, dt)) has.add('envelope-escaping');
   }
   if (age !== undefined && isSnowball(s, age)) has.add('snowball');

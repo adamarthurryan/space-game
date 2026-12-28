@@ -3,10 +3,25 @@
  * stopping (S15-25), and lava plains (S15-29, S16c-39).
  */
 
-import { basinsOn, floodedShare } from '../craters';
-import { hasSeas, hasSurface, surfaceVolcanic } from '../processes';
+import { next } from '../../../../foundation/math/rng';
+import { basinsOn, bombardment, floodedShare } from '../craters';
+import {
+  hasSeas,
+  hasSurface,
+  heatFallsUnder,
+  interiorHeat,
+  isOverturning,
+  outgassingShare,
+  platesAir,
+  resurfacing,
+  settled,
+  SURFACE_VOLCANISM,
+  surfaceVolcanic,
+  type Process,
+  type Step,
+} from '../processes';
 import { chancePerGyr, type Rule } from '../rule';
-import { isGiant } from '../state';
+import { isGiant, type BodyFixed, type BodyStateValues, type StepContext } from '../state';
 
 /** Plate tectonics may start on a rocky planet of this many Earth masses (solids)… (S15-25) */
 export const PLATES_MASS = [0.5, 5] as const;
@@ -29,12 +44,54 @@ export const PLATES_MAX_PER_GYR = 0.9;
  */
 export const LAVA_PLAINS_AFTER = 3e8;
 
+const YEARS_PER_GYR = 1e9;
+const platesPerGyr = (s: Readonly<BodyStateValues>) =>
+  Math.min(PLATES_MAX_PER_GYR, PLATES_PER_GYR_PER_HEAT * s.heat);
+/** Since when in the step there have been seas for plates to begin in. */
+const seasSince = (c: StepContext, step: Step) =>
+  Math.min(c.time, Math.max(step.floor, step.dates.waterState ?? 0));
+
+/** Ground plates stopped remaking is bare, and gathers craters from then. */
+const barePlates: Process = (_s, _f, c) => {
+  const time = c.time - c.dt;
+  const none = { craters: 0, shownCraters: 0, bareCraters: 0 };
+  return { set: { renewedAt: time, clearedAt: time, ...none } };
+};
+
 const platesAllowed: Rule['applies'] = (f) =>
   f.role === 'planet' &&
   !isGiant(f) &&
   !f.icy &&
   f.solidMass >= PLATES_MASS[0] &&
   f.solidMass <= PLATES_MASS[1];
+
+/** Afterwards: the air plates lock away or no longer do, the ground they remake or no longer do. */
+const afterPlates = () => [platesAir, settled, resurfacing, bombardment];
+
+/** The end of the last overturn of this step, if there was one. */
+const lidWhole = (step: Step) => step.dates.overturnUntil ?? 0;
+
+/** The basins lava has flooded on a surface. */
+const floodedBasins = (
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  c: StepContext,
+  time = c.time,
+): number => basinsOn(s, f, time, c.star.age) * floodedShare(s);
+
+/** Until when, in this step, volcanoes the surface shows were active; undefined for none. */
+function lavaUntil(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  c: StepContext,
+  step: Step,
+): number | undefined {
+  if (surfaceVolcanic(s, f)) return c.time;
+  const ended = !s.volcanic && hasSurface(s, f) && outgassingShare(s, f) >= SURFACE_VOLCANISM;
+  return ended && s.volcanicEnd !== undefined && s.volcanicEnd > step.from
+    ? s.volcanicEnd
+    : undefined;
+}
 
 export const INTERIOR_RULES: readonly Rule[] = [
   {
@@ -43,30 +100,65 @@ export const INTERIOR_RULES: readonly Rule[] = [
     when: (s, _f, c) => s.tectonics === 'plate' && (!hasSeas(s, c.time) || s.heat < PLATES_HEAT),
     odds: 1,
     effect: () => ({ tectonics: 'stagnant' }),
+    // With the seas or as the heat fell too low, whichever came first.
+    time: (s, f, c, step) => {
+      const dry = hasSeas(s, c.time) ? c.time : (step.dried ?? step.cause);
+      if (s.heat >= PLATES_HEAT) return dry;
+      const heat = (time: number) => interiorHeat(f, time);
+      return Math.min(dry, heatFallsUnder(heat, PLATES_HEAT, step.from, c.time));
+    },
+    then: () => [barePlates, ...afterPlates()],
     log: 'Plate tectonics stopped',
   },
   {
     id: 'plates-began',
     applies: platesAllowed,
+    // Not under a crust that is foundering, as an overturn is what comes without plates.
     when: (s, f, c) =>
-      s.tectonics === 'stagnant' && hasSurface(s, f) && hasSeas(s, c.time) && s.heat >= PLATES_HEAT,
-    odds: (s, _f, c) =>
-      chancePerGyr(Math.min(PLATES_MAX_PER_GYR, PLATES_PER_GYR_PER_HEAT * s.heat), c.dt),
+      s.tectonics === 'stagnant' &&
+      hasSurface(s, f) &&
+      hasSeas(s, c.time) &&
+      s.heat >= PLATES_HEAT &&
+      !isOverturning(s, c.time),
+    odds: (s, _f, c, step) => chancePerGyr(platesPerGyr(s), c.time - seasSince(c, step)),
     effect: () => ({ tectonics: 'plate' }),
+    // At random while it could, by the same odds, and after an overturn in the step.
+    time: (s, _f, c, step, rng) => {
+      const from = Math.max(seasSince(c, step), lidWhole(step));
+      const all = chancePerGyr(platesPerGyr(s), c.time - from);
+      const rate = -Math.log(1 - platesPerGyr(s)) / YEARS_PER_GYR;
+      return from - Math.log(1 - next(rng!) * all) / rate;
+    },
+    then: afterPlates,
     log: 'Plate tectonics began',
   },
   {
     id: 'lava-plains',
     applies: (f) => !isGiant(f) && !f.icy,
-    when: (s, f, c) =>
-      surfaceVolcanic(s, f) &&
-      ((s.melt === 'full' &&
-        s.volcanicStart !== undefined &&
-        c.time - s.volcanicStart >= LAVA_PLAINS_AFTER) ||
-        basinsOn(s, f, c.time, c.star.age) * floodedShare(s) >= 1),
+    when: (s, f, c, step) => {
+      const until = lavaUntil(s, f, c, step);
+      if (until === undefined) return false;
+      const old = s.melt === 'full' && until - (s.volcanicStart ?? until) >= LAVA_PLAINS_AFTER;
+      return old || floodedBasins(s, f, c) >= 1;
+    },
     odds: 1,
     once: true,
     effect: () => ({}),
+    // Once the volcanoes were old enough, or as the first basin filled, as the craters grew over the step.
+    time: (s, f, c, step) => {
+      const until = lavaUntil(s, f, c, step)!;
+      const least = Math.max(step.floor, s.volcanicStart!);
+      const old = s.melt === 'full' ? s.volcanicStart! + LAVA_PLAINS_AFTER : Infinity;
+      const now = floodedBasins(s, f, c);
+      let filled = Infinity;
+      if (now >= 1) {
+        const { shownCraters, bareCraters, clearedAt } = step;
+        const start = { ...s, shownCraters, bareCraters, clearedAt };
+        const was = Math.min(1, floodedBasins(start, f, c, step.from));
+        filled = now > was ? step.from + (c.dt * (1 - was)) / (now - was) : step.from;
+      }
+      return Math.min(until, Math.max(least, Math.min(old, filled)));
+    },
     log: 'Lava flooded the low ground and old basins, leaving dark plains',
   },
 ];

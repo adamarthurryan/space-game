@@ -29,6 +29,7 @@ import {
   isOverturning,
   isSnowball,
   outgassingShare,
+  runawayAt,
   runawayFlux,
   groundTemperature,
 } from './processes';
@@ -59,8 +60,8 @@ export interface EpisodeRule {
   /** Whether one is going on at `time`, and its end. */
   active: (s: Readonly<BodyStateValues>, time: number) => boolean;
   endOf: (s: Readonly<BodyStateValues>) => number;
-  /** An episode going on ends early, at the step's end, if this holds then. */
-  cutShort?: (f: BodyFixed, c: StepContext) => boolean;
+  /** When an episode going on at the step's end was cut short inside it, if it was. */
+  cutShort?: (f: BodyFixed, c: StepContext) => number | undefined;
   /** Logged when it begins and ends; `lasting` is set silently at its end. */
   began: (s: Readonly<BodyStateValues>, start: number, end: number) => Changes;
   ended: () => Changes;
@@ -125,7 +126,8 @@ const snowball: EpisodeRule = {
   lasts: SNOWBALL_YEARS,
   active: isSnowball,
   endOf: (s) => s.snowballUntil,
-  cutShort: (f, c) => fluxOf(f, c) >= runawayFlux(f.mass, c.temperature),
+  cutShort: (f, c) =>
+    fluxOf(f, c) >= runawayFlux(f.mass, c.temperature) ? runawayAt(f, c) : undefined,
   began: (s, start, end) => ({
     waterState: 'ice',
     snowballSince: start,
@@ -265,7 +267,8 @@ export function runEpisodes(
     if (rule.active(s, from)) {
       const end = rule.endOf(s);
       if (end > c.time) {
-        if (rule.cutShort?.(tools.now(), c)) finish(rule, s, c, c.time, undefined, tools);
+        const cut = rule.cutShort?.(tools.now(), c);
+        if (cut !== undefined) finish(rule, s, c, cut, undefined, tools);
         continue;
       }
       finish(rule, s, c, end, undefined, tools);

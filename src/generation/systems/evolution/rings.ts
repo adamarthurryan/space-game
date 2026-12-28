@@ -43,6 +43,7 @@ import type {
   WorkingMoon,
   WorkingSystem,
 } from '../types';
+import { lastHeld } from './processes';
 import { luminosityAt, orbitScaleAt } from './star';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
@@ -229,8 +230,10 @@ export function ringsFor(p: RingPlace, d: RingDraws): MadeRings {
       },
     ];
     if (composition !== 'ice') return { rings, entries };
-    const warm = p.times.find((t) => t > formed && !(p.temperatureAt(t) < ICE_RING_TEMPERATURE));
-    if (warm === undefined) return { rings, entries };
+    const cold = (time: number) => p.temperatureAt(time) < ICE_RING_TEMPERATURE;
+    const after = p.times.findIndex((t) => t > formed && !cold(t));
+    if (after < 0) return { rings, entries };
+    const warm = lastHeld(cold, Math.max(formed, p.times[after - 1] ?? 0), p.times[after]!);
     entries.push({
       stage: 'evolution',
       time: warm,

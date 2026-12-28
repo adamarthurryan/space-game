@@ -184,16 +184,21 @@ describe('the log', () => {
     const { contexts } = evolveMade(EARTH);
     const run = (episodes: readonly EpisodeRule[], seed: string) =>
       evolveBody(body, contexts, createRng(seed), RULES, undefined, undefined, episodes);
-    for (const seed of ['a', 'b', 'c']) {
+    let compared = 0;
+    for (let k = 0; k < 40; k++) {
+      const seed = `s${k}`;
       const both = run(EPISODE_RULES, seed);
       const kinds = episodesOf('test', both.entries);
       expect(kinds.length).toBe(both.values.snowballs + both.values.overturns);
-      const alone = episodesOf('test', run([snowball], seed).entries);
-      expect(kinds.filter((e) => e.kind === 'snowball').map((e) => e.start)[0]).toBe(
-        alone[0]?.start,
-      );
+      // Its first snowball is the same without overturns, if none came before it to put off its plates.
+      const first = kinds[0];
+      if (first?.kind === 'snowball') {
+        expect(episodesOf('test', run([snowball], seed).entries)[0]!.start).toBe(first.start);
+        compared++;
+      }
       expect(both.temperatures).toHaveLength(contexts.length);
       expect(both.temperatures.at(-1)).toBe(both.values.surfaceTemperature);
     }
+    expect(compared).toBeGreaterThan(0);
   });
 });

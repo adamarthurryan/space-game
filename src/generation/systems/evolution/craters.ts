@@ -32,22 +32,17 @@ import {
   basinRenewal,
   depthOf,
   hasSurface,
-  heatFallsUnder,
   interiorHeat,
   OCEAN_WORLD_DEPTH,
+  outgassingShare,
   pressureOf,
+  SURFACE_VOLCANISM,
   surfaceVolcanic,
-  VOLCANIC_HEAT,
   weathered,
   type ProcessResult,
+  type Step,
 } from './processes';
-import {
-  isGiant,
-  tidalHeatAt,
-  type BodyFixed,
-  type BodyStateValues,
-  type StepContext,
-} from './state';
+import { isGiant, type BodyFixed, type BodyStateValues, type StepContext } from './state';
 
 // ---- Losing craters -----------------------------------------------------------------------------
 
@@ -102,14 +97,15 @@ export function airShield(pressure: number, gravity: number): number {
 
 /**
  * The bombardment (S16c-37): `craters` and, for the basins (S16c-39), `shownCraters` and
- * `bareCraters`, over the step, from the body's rate in closed form. Run after `resurfacing`, whose
- * date for a renewal by heat that ended inside the step it takes, so the craters agree with the
- * surface's age and not the step's edge.
+ * `bareCraters`, over the step, from the body's rate in closed form. Run after `resurfacing`, which
+ * tells from when in the step the ground could gather them (`Step.basinsFrom`, `cratersFrom`), so that they
+ * agree with the surface's age and not the step's edge.
  */
 export function bombardment(
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
   c: StepContext,
+  step?: Step,
 ): ProcessResult | undefined {
   const b = f.bombarded;
   if (!b || isGiant(f)) return undefined;
@@ -120,23 +116,10 @@ export function bombardment(
   let from = c.time - c.dt;
   // An overturn ended inside the step (S16c-26): it left the ground bare then (`episodes.ts`).
   if (clearedAt > from) from = clearedAt;
-  // An icy body's ice stopped flowing inside the step: it starts bare then.
-  if (f.icy && s.renewedAt > Math.max(from, clearedAt)) {
-    from = s.renewedAt;
-    craters = 0;
-    shownCraters = 0;
-    bareCraters = 0;
-    clearedAt = from;
-  }
-  // A broken chain's tides stopped remaking a rocky one inside the step (`wholeRenewal`).
-  const tides = (time: number) => tidalHeatAt(f, time);
-  if (
-    !f.icy &&
-    Math.abs(clearedAt - from) <= 1e-9 * c.time &&
-    tides(from) >= VOLCANIC_HEAT &&
-    tides(c.time) < VOLCANIC_HEAT
-  ) {
-    from = heatFallsUnder(tides, VOLCANIC_HEAT, from, c.time);
+  // What kept it bare of basins and all stopped inside the step (`resurfacing`).
+  const basins = step?.basinsFrom;
+  if (basins !== undefined && basins >= from && basins > clearedAt) {
+    from = basins;
     craters = 0;
     shownCraters = 0;
     bareCraters = 0;
@@ -145,8 +128,17 @@ export function bombardment(
   // Weather leaves no crater but the basins (`wholeRenewal`, whose `basinRenewal` failed above).
   const shield = weathered(s, f) ? 0 : airShield(pressureOf(s.air), f.gravity);
   if (shield === 0) craters = 0;
-  // Lava, to the step's end or to when the volcanoes stopped inside it (`renewedAt`).
-  const lavaEnd = f.icy ? from : surfaceVolcanic(s, f) ? c.time : Math.max(from, s.renewedAt);
+  // It wore them down until it stopped inside the step.
+  const worn = step?.cratersFrom;
+  const calm = worn !== undefined && worn > from ? worn : from;
+  if (calm > from) craters = 0;
+  // Lava, to the step's end or to when the volcanoes stopped inside it.
+  const ended = surfaceVolcanic(s, f)
+    ? c.time
+    : outgassingShare(s, f) >= SURFACE_VOLCANISM
+      ? Math.max(from, s.volcanicEnd ?? 0)
+      : from;
+  const lavaEnd = f.icy ? from : ended;
   const span = lavaEnd - from;
   if (span > 0) {
     const heat = (interiorHeat(f, from) + interiorHeat(f, lavaEnd)) / 2;
@@ -157,13 +149,16 @@ export function bombardment(
     const filling = loss / BASIN_FILL;
     shownCraters =
       shownCraters * Math.exp(-filling * span) + cratersBetween(b.rate, since, lavaEnd, filling);
-    craters = Math.min(CRATER_CAP, craters * kept + shield * fresh);
+    const small =
+      calm > from ? cratersBetween(b.rate, Math.max(b.from, calm), lavaEnd, loss) : fresh;
+    craters = Math.min(CRATER_CAP, craters * kept + shield * small);
     bareCraters = bareCraters * kept + fresh;
   }
   const fresh = cratersBetween(b.rate, Math.max(lavaEnd, b.from), c.time);
+  const small = calm > lavaEnd ? cratersBetween(b.rate, Math.max(calm, b.from), c.time) : fresh;
   return {
     set: {
-      craters: Math.min(CRATER_CAP, craters + shield * fresh),
+      craters: Math.min(CRATER_CAP, craters + shield * small),
       shownCraters: shownCraters + fresh,
       bareCraters: bareCraters + fresh,
       clearedAt,

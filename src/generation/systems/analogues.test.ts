@@ -162,12 +162,11 @@ describe("the analogues' life (S16c-34)", () => {
 
   const STAGE_YEARS = [OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS];
 
-  it('Earth: oxygen in every run whose seas last, and as far on as its extinctions leave time for', () => {
+  it('Earth: life in every run whose seas last, as far on as its extinctions leave time for', () => {
     const runs = lives('earth', EARTH);
     const wet = runs.filter((r) => r.values.waterState === 'liquid' || r.values.snowballUntil > 0);
     expect(wet.length / RUNS).toBeGreaterThan(0.8);
     for (const r of wet) {
-      expect(r.events).toContain('oxygen-life');
       // Each stage its years, from the last or from an extinction since: nothing else counts.
       let stage = 1;
       let clock = r.entries.find((e) => e.event === 'simple-life')!.time;
@@ -180,6 +179,8 @@ describe("the analogues' life (S16c-34)", () => {
         }
         clock = until;
       }
+      // Oxygen too, but in a run whose snowballs never left it a billion years between them.
+      expect(r.events.includes('oxygen-life')).toBe(stage >= 2);
       // Sentient life comes by chance, and never sooner than its years.
       const sentient = r.entries.find((e) => e.event === 'sentient-life')?.time;
       expect(r.values.life).toBe(sentient === undefined ? LIFE_STATES[stage] : 'sentient');
@@ -191,6 +192,7 @@ describe("the analogues' life (S16c-34)", () => {
     // Snowballs, 1.65 a run, hold it back: 155 of the 200 reach complex life (the plan asked for
     // all), 17 are still making oxygen today, and 28 never had life (step 14c).
     expect(dates(runs, 'complex-life').length / RUNS).toBeGreaterThan(0.7);
+    expect(dates(runs, 'oxygen-life').length / wet.length).toBeGreaterThan(0.98);
     // Billions of years after the Sun formed (the real ones: 0.8 to 1, about 2.2, and 3 to 4).
     expect(middle(dates(runs, 'simple-life'))).toBeCloseTo(0.8, 0);
     expect(Math.abs(middle(dates(runs, 'oxygen-life')) - 2.1)).toBeLessThan(0.3);

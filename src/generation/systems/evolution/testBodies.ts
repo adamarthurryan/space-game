@@ -177,6 +177,7 @@ export function evolveMade(
     seed = 'test',
     episodes,
     fixed: more = {},
+    finer,
   }: {
     star?: StarFacts;
     start?: Partial<BodyStateValues>;
@@ -187,11 +188,13 @@ export function evolveMade(
     episodes?: readonly EpisodeRule[];
     /** Facts `Made` has no word for (a giant impact, a lock). */
     fixed?: Partial<BodyFixed>;
+    /** Each step cut into this many (`stepTimes`). */
+    finer?: number;
   } = {},
 ) {
   const fixed = { ...fixedOf(made), ...more };
   const values = { ...startingValues(fixed, star), ...start };
-  const contexts = stepContexts(star, { disk: DISK });
+  const contexts = stepContexts(star, { disk: DISK }, finer);
   const out = evolveBody(
     { id: 'test', fixed, values },
     contexts,

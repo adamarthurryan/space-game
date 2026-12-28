@@ -22,6 +22,7 @@
 
 import { G as G_KM, SECONDS_PER_JULIAN_YEAR } from '../../../foundation/math/units';
 import type { AtmosphereGas } from '../../../model/system/body';
+import type { HistoryEntry } from '../types';
 import {
   AIR_TOP,
   EARTH_RADIUS_KM,
@@ -31,7 +32,14 @@ import {
   radiusOf,
 } from '../physical';
 import { hitSpeed } from '../impactRate';
-import { luminosityAt, orbitScaleAt, starTemperatureAt, SUN_XUV_FLUX, xuvDose } from './star';
+import {
+  luminosityAt,
+  orbitScaleAt,
+  starRadiusAt,
+  starTemperatureAt,
+  SUN_XUV_FLUX,
+  xuvDose,
+} from './star';
 import { bombardment } from './craters';
 import { condensed } from './condense';
 import {
@@ -63,12 +71,115 @@ export interface Crossing {
   /** The history entry's `event`; its line is in `THRESHOLD_TEXT`. */
   id: string;
   changes: Partial<BodyStateValues>;
-  /**
-   * Years after collapse, inside the step, when it can be told (step 16b of sprint 16c); the step's
-   * end if absent. `'water'`: at once after the water's change of state in the same step.
-   */
-  time?: number | 'water';
+  /** Years after collapse: when it was really crossed, inside the step (steps 16b and 16c). */
+  time: number;
 }
+
+type Key = keyof BodyStateValues;
+
+/**
+ * A step as it goes, for dating what is crossed inside it (step 16c of sprint 16c): what held at its
+ * start, and when what has been logged in it so far happened. `evolveBody` makes one for each step and
+ * keeps it up. A process called without one takes the values it is given as the start's.
+ */
+export interface Step {
+  /** The step's start, or when the body joined, or lost its envelope, in it (`StepContext.dt` too). */
+  from: number;
+  /** The earliest date in it: `from`, but not before the disk's gas has gone, as no planet is in place. */
+  floor: number;
+  /**
+   * The date of a change that nothing steady explains, as what made it held from the start: `floor`, or
+   * the last episode of the step, which may have changed the air.
+   */
+  cause: number;
+  /** At the start, after the step's episodes. */
+  air: Readonly<Air>;
+  heat: number;
+  temperature: number;
+  waterState: BodyStateValues['waterState'];
+  water: number;
+  shownCraters: number;
+  bareCraters: number;
+  clearedAt: number;
+  /** When seas were lost in this step, by any way but a snowball. */
+  dried: number | undefined;
+  /** When each value was last changed in this step by an entry of the log. */
+  dates: { [K in Key]?: number };
+  /** When, in this step, what kept the ground free of basins stopped, and what kept it free of craters. */
+  basinsFrom: number | undefined;
+  cratersFrom: number | undefined;
+  /** The body's log so far, and its earlier steps' dates and temperatures; none in a step made alone. */
+  past: BodyPast | undefined;
+}
+
+/** What a body went through before a step: `temperatures` are those at `times`, from the first. */
+export interface BodyPast {
+  entries: readonly HistoryEntry[];
+  times: readonly number[];
+  temperatures: readonly number[];
+}
+
+/** A step at its beginning, on the values the body has then. */
+export function stepOf(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  c: StepContext,
+  past?: BodyPast,
+): Step {
+  const from = Math.max(f.formedTime, c.time - c.dt);
+  const floor = Math.min(c.time, Math.max(from, c.disk.lifetime));
+  return {
+    from,
+    floor,
+    cause: floor,
+    air: s.air,
+    heat: s.heat,
+    temperature: s.surfaceTemperature,
+    waterState: s.waterState,
+    water: s.water,
+    shownCraters: s.shownCraters,
+    bareCraters: s.bareCraters,
+    clearedAt: s.clearedAt,
+    dried: undefined,
+    dates: {},
+    basinsFrom: undefined,
+    cratersFrom: undefined,
+    past,
+  };
+}
+
+/** Rounds of halving a step to date a change inside it: to a millionth of it. */
+const DATE_ROUNDS = 20;
+
+/**
+ * When, between `from` and `to`, `held` stopped holding: for a condition that holds at `from`, no
+ * longer at `to`, and changes once. The one way everything steady is dated (step 16c of sprint 16c).
+ */
+export function lastHeld(held: (time: number) => boolean, from: number, to: number): number {
+  let lo = from;
+  let hi = to;
+  for (let k = 0; k < DATE_ROUNDS; k++) {
+    const mid = (lo + hi) / 2;
+    if (held(mid)) lo = mid;
+    else hi = mid;
+  }
+  return hi;
+}
+
+/**
+ * When a threshold was crossed in a step: where `held` stopped holding, or, if it no longer did at the
+ * start with the values the body has now, with what changed those: the step's `cause`, or an entry of
+ * this step (`changed`, its date), before which it can't be.
+ */
+const crossedAt = (
+  held: (time: number) => boolean,
+  step: Pick<Step, 'from' | 'floor' | 'cause'>,
+  c: StepContext,
+  changed = 0,
+): number =>
+  held(step.from)
+    ? Math.max(step.floor, changed, lastHeld(held, step.from, c.time))
+    : Math.max(step.cause, changed);
 
 /** What a process does at one step: values it moves steadily (not logged), and thresholds crossed. */
 export interface ProcessResult {
@@ -80,14 +191,13 @@ type Air = BodyStateValues['air'];
 
 /**
  * A process: returns what it changes at this step, or undefined for nothing. It must not change
- * its arguments; an object value (`air`) is replaced, never changed in place. `startAir` is the air at
- * the step's start, to date a change inside it.
+ * its arguments; an object value (`air`) is replaced, never changed in place.
  */
 export type Process = (
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
   c: StepContext,
-  startAir?: Readonly<BodyStateValues['air']>,
+  step?: Step,
 ) => ProcessResult | undefined;
 
 type Gas = Exclude<AtmosphereGas, 'none'>;
@@ -156,16 +266,21 @@ export const LAYERING_YEARS = 1e8;
  * rises, so it held that long exactly when it still had it `LAYERING_YEARS` after the body formed:
  * read inside the step (S16c-2), so a step longer than that misses nothing.
  */
-const layering: Process = (s, f, c) => {
+export const layering: Process = (s, f, c, step = stepOf(s, f, c)) => {
   const now = s.layering;
   if (now === undefined || now === 'layered') return undefined;
   const heldAt = f.formedTime + LAYERING_YEARS;
   const heated = c.time >= heldAt && tidalHeatAt(f, heldAt) >= LAYERING_HEAT;
+  // An impact that melted it did so at its own date.
+  const melted = Math.max(step.floor, step.dates.melt ?? 0);
   if (heated || s.melt === 'full') {
-    return { crossed: [{ id: 'separated', changes: { layering: 'layered' } }] };
+    const time = heated ? Math.max(step.floor, heldAt) : melted;
+    return { crossed: [{ id: 'separated', changes: { layering: 'layered' }, time }] };
   }
   if (now === 'mixed' && s.melt === 'partial') {
-    return { crossed: [{ id: 'partly-separated', changes: { layering: 'partial' } }] };
+    return {
+      crossed: [{ id: 'partly-separated', changes: { layering: 'partial' }, time: melted }],
+    };
   }
   return undefined;
 };
@@ -217,36 +332,56 @@ export function outgassingShare(s: Readonly<BodyStateValues>, f: BodyFixed): num
 export const surfaceVolcanic = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
   s.volcanic && outgassingShare(s, f) >= SURFACE_VOLCANISM;
 
-/** The carbon dioxide, bar, volcanoes add in `years` at the body's heat now (S15-20, S16c-10). */
-const outgassedCo2 = (s: Readonly<BodyStateValues>, f: BodyFixed, years: number): number =>
+/** The carbon dioxide, bar, volcanoes add in `years` at a heat of `heat` (S15-20, S16c-10). */
+const outgassedCo2 = (
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  years: number,
+  heat = s.heat,
+): number =>
   outgassingShare(s, f) *
   OUTGAS_CO2 *
-  s.heat *
+  heat *
   (f.ingredients.iron + f.ingredients.rock) *
   (f.gravity / f.radius ** 2) *
   (years / YEARS_PER_GYR);
 
+/** `air` with that much carbon dioxide from volcanoes, and the nitrogen that comes with it. */
+const withOutgassed = (air: Readonly<Air>, co2: number): Air => ({
+  ...air,
+  'carbon-dioxide': (air['carbon-dioxide'] ?? 0) + co2,
+  nitrogen: (air.nitrogen ?? 0) + OUTGAS_N2 * co2,
+});
+
 /**
  * Volcanoes while the heat lasts (S15-20); while active they add carbon dioxide and nitrogen, less
- * under deep water (`outgassingShare`, S16c-10).
+ * under deep water (`outgassingShare`, S16c-10). They begin as soon as there is a surface, since the heat
+ * only falls, and end where it passes under `VOLCANIC_HEAT` inside the step.
  */
-const volcanism: Process = (s, f, c) => {
+const volcanism: Process = (s, f, c, step = stepOf(s, f, c)) => {
   if (!hasSurface(s, f)) return undefined;
   const active = s.heat >= VOLCANIC_HEAT;
-  if (!active) {
-    if (!s.volcanic) return undefined;
-    const changes = { volcanic: false, volcanicEnd: c.time };
-    return { crossed: [{ id: 'volcanism-ended', changes }] };
+  if (!active && !s.volcanic && !(step.heat >= VOLCANIC_HEAT)) return undefined;
+  const crossed: Crossing[] = [];
+  if (!s.volcanic) {
+    const time = step.floor;
+    const changes = { volcanic: true, volcanicStart: time };
+    crossed.push({ id: 'volcanism-began', changes, time });
   }
-  const began: Crossing[] | undefined = s.volcanic
-    ? undefined
-    : [{ id: 'volcanism-began', changes: { volcanic: true, volcanicStart: c.time } }];
-  const co2 = outgassedCo2(s, f, c.dt);
-  if (!(co2 > 0)) return began && { crossed: began };
-  const air: Air = { ...s.air };
-  air['carbon-dioxide'] = (air['carbon-dioxide'] ?? 0) + co2;
-  air.nitrogen = (air.nitrogen ?? 0) + OUTGAS_N2 * co2;
-  return began ? { set: { air }, crossed: began } : { set: { air } };
+  let end = c.time;
+  if (!active) {
+    end = heatFallsUnder((time) => interiorHeat(f, time), VOLCANIC_HEAT, step.from, c.time);
+    end = Math.max(step.floor, end);
+    crossed.push({
+      id: 'volcanism-ended',
+      changes: { volcanic: false, volcanicEnd: end },
+      time: end,
+    });
+  }
+  const heat = active ? s.heat : VOLCANIC_HEAT;
+  const co2 = outgassedCo2(s, f, end - step.floor, heat);
+  if (!(co2 > 0)) return crossed.length > 0 ? { crossed } : undefined;
+  return { set: { air: withOutgassed(s.air, co2) }, crossed };
 };
 
 // ---- Magnetic fields (S16c-27) ----------------------------------------------------------------------
@@ -293,7 +428,12 @@ export const DYNAMO_TIDES = 1e-4;
  * the mantle, which stops the core cooling, so a hotter Io has none (Wienbruch & Spohn 1995, Planet.
  * Space Sci. 43, 1045).
  */
-export function makesField(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean {
+export function makesField(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  time: number,
+  heat = s.heat,
+): boolean {
   if (!hasSurface(s, f) || f.radius < DYNAMO_RADIUS) return false;
   const { iron, rock } = f.ingredients;
   const share = iron / (iron + rock);
@@ -304,16 +444,22 @@ export function makesField(s: Readonly<BodyStateValues>, f: BodyFixed, time: num
   if (share >= DYNAMO_IRON_RICH) return true;
   const plates = s.tectonics === 'plate';
   const needed = (plates ? DYNAMO_HEAT_PLATES : DYNAMO_HEAT_LID) * f.gravity;
-  return tides < VOLCANIC_HEAT && s.heat - tides >= needed;
+  return tides < VOLCANIC_HEAT && heat - tides >= needed;
 }
 
-/** Magnetic fields starting and dying (S16c-27): two thresholds. Air loss doesn't read them. */
-const dynamo: Process = (s, f, c) => {
+/**
+ * Magnetic fields starting and dying (S16c-27): two thresholds. Air loss doesn't read them. Run after the
+ * rules (`AFTER_RULES`), so that plates that began or stopped in the step have been.
+ */
+export const dynamo: Process = (s, f, c, step = stepOf(s, f, c)) => {
   const on = makesField(s, f, c.time);
   if (on === s.field) return undefined;
+  const { tectonics = 0, layering: layered = 0, melt = 0 } = step.dates;
+  const was = (time: number) => makesField(s, f, time, interiorHeat(f, time)) !== on;
+  const time = crossedAt(was, step, c, Math.max(tectonics, layered, melt));
   return on
-    ? { crossed: [{ id: 'field-began', changes: { field: true } }] }
-    : { crossed: [{ id: 'field-died', changes: { field: false, fieldEnded: c.time } }] };
+    ? { crossed: [{ id: 'field-began', changes: { field: true }, time }] }
+    : { crossed: [{ id: 'field-died', changes: { field: false, fieldEnded: time }, time }] };
 };
 
 // ---- Escape of hydrogen envelopes (S15-16) ----------------------------------------------------------
@@ -347,7 +493,7 @@ function energyLimitedKg(f: BodyFixed, c: StepContext, mass: number, radiusKm: n
  * at its start (`radiusOf`, Lopez & Fortney 2014, at the step's flux and age). With water and ices
  * lost to space (`lost`), the only planet mass stage 6 changes.
  */
-const envelopeEscape: Process = (s, f, c) => {
+const envelopeEscape: Process = (s, f, c, step = stepOf(s, f, c)) => {
   if (isGiant(f) || !(s.envelope > 0)) return undefined;
   const core = f.solidMass;
   const gas = (core * s.envelope) / (1 - s.envelope);
@@ -358,8 +504,15 @@ const envelopeEscape: Process = (s, f, c) => {
   const lostKg = energyLimitedKg(f, c, mass, radiusKm);
   const left = gas - lostKg / KG_PER_EARTH_MASS;
   const envelope = left > 0 ? left / (core + left) : 0;
-  if (envelope <= ENVELOPE_GONE)
-    return { crossed: [{ id: 'envelope-lost', changes: { envelope: 0 } }] };
+  if (envelope <= ENVELOPE_GONE) {
+    // It falls with the XUV received since the step's start.
+    const least = (core * ENVELOPE_GONE) / (1 - ENVELOPE_GONE);
+    const start = c.time - c.dt;
+    const dose = (xuvDose(c.star, start, c.time) * (gas - least)) / (lostKg / KG_PER_EARTH_MASS);
+    const held = (time: number) => xuvDose(c.star, start, time) < dose;
+    const time = crossedAt(held, step, c);
+    return { crossed: [{ id: 'envelope-lost', changes: { envelope: 0 }, time }] };
+  }
   return { set: { envelope } };
 };
 
@@ -617,14 +770,18 @@ export function groundTemperature(
  */
 export const MOLTEN_SURFACE = 1400;
 
+/** K at 1 bar in a giant, or under a hydrogen envelope. */
+const underEnvelope = (f: BodyFixed, c: StepContext): number =>
+  GIANT_1BAR * equilibriumTemperatureAt(fluxOf(f, c));
+
 /**
  * The surface temperature, from the brightening star (S15-15) and the greenhouse (S15-21), together
  * with the gases that condense at it (`condensed`). A solid surface that becomes hot enough to melt,
  * or cool enough to set, is a threshold (S15-31's `molten` surface is then traced to a line of the log).
  */
-export const temperature: Process = (s, f, c) => {
+export const temperature: Process = (s, f, c, step = stepOf(s, f, c)) => {
   if (isGiant(f) || s.envelope > 0) {
-    const t = GIANT_1BAR * equilibriumTemperatureAt(fluxOf(f, c));
+    const t = underEnvelope(f, c);
     return t === s.surfaceTemperature ? undefined : { set: { surfaceTemperature: t } };
   }
   const { t, set } = condensed(s, f, c);
@@ -632,9 +789,14 @@ export const temperature: Process = (s, f, c) => {
   const molten = t >= MOLTEN_SURFACE;
   if (molten !== s.surfaceTemperature >= MOLTEN_SURFACE) {
     const id = molten ? 'surface-melted' : 'surface-set';
+    // Seas that boiled, or steam that went, did it at once; else the star's light and the air.
+    const was = (then: StepContext, air: Readonly<Air>) =>
+      groundTemperature({ ...s, air }, f, then) >= MOLTEN_SURFACE !== molten;
+    const time =
+      (molten ? step.dried : undefined) ?? step.dates.waterState ?? whenChanged(s, c, step, was);
     return {
       ...(set ? { set } : {}),
-      crossed: [{ id, changes: { surfaceTemperature: t }, time: 'water' }],
+      crossed: [{ id, changes: { surfaceTemperature: t }, time }],
     };
   }
   return { set: { ...set, surfaceTemperature: t } };
@@ -647,7 +809,8 @@ export const temperature: Process = (s, f, c) => {
  * seas boiled in its last step was shown with 266 bar of steam at 291 K. `evolveBody` leaves it out when
  * neither the air nor the water's state changed since `temperature`, as it would give the same.
  */
-export const settled: Process = (s, f, c) => (hasSurface(s, f) ? temperature(s, f, c) : undefined);
+export const settled: Process = (s, f, c, step) =>
+  hasSurface(s, f) ? temperature(s, f, c, step) : undefined;
 
 // ---- Episodes going on at the end of a step (S16c-23; `episodes.ts`) ---------------------------------
 
@@ -776,11 +939,18 @@ export function thickestShell(f: BodyFixed): number {
  * this way, not by tides; ammonia lowers the melting point (`oceanMeltingPoint`). Mid-sized moons
  * (Rhea, Titania) have too little rock for it.
  */
-export const insulatedOcean = (s: Readonly<BodyStateValues>, f: BodyFixed, time: number): boolean =>
-  conductingShell(s, f, time) <= thickestShell(f);
+export const insulatedOcean = (
+  s: Readonly<Pick<BodyStateValues, 'surfaceTemperature'>>,
+  f: BodyFixed,
+  time: number,
+): boolean => conductingShell(s, f, time) <= thickestShell(f);
 
 /** That shell's thickness, m: Infinity where the surface is as warm as the ocean, or nothing heats it. */
-export function conductingShell(s: Readonly<BodyStateValues>, f: BodyFixed, time: number): number {
+export function conductingShell(
+  s: Readonly<Pick<BodyStateValues, 'surfaceTemperature'>>,
+  f: BodyFixed,
+  time: number,
+): number {
   const melt = oceanMeltingPoint(f);
   if (!(s.surfaceTemperature > 0) || s.surfaceTemperature >= melt) return Infinity;
   const q = radiogenicHeat(f, time) * EARTH_HEAT_FLOW;
@@ -948,23 +1118,8 @@ export function steamLeft(
   c: StepContext,
 ): number {
   if (!(oceans > 0) || !(f.radius > 0) || !(c.dt > 0)) return oceans;
-  const perOcean = EARTH_OCEAN * KG_PER_EARTH_MASS * HYDROGEN_IN_WATER;
-  // Oceans a step at the energy limit, and at the diffusion limit with x = 1.
-  const energy = energyLimitedKg(f, c, f.mass, f.radius * EARTH_RADIUS_KM) / perOcean;
-  const area = 4 * Math.PI * (f.radius * M_PER_EARTH_RADIUS) ** 2;
-  const flux =
-    (HYDROGEN_DIFFUSION * f.gravity * EARTH_G * OXYGEN_EXCESS) / (BOLTZMANN_SI * ESCAPE_LAYER_T);
-  const diffusion = (flux * HYDROGEN_ATOM * area * c.dt * SECONDS_PER_JULIAN_YEAR) / perOcean;
+  const { energy, diffusion, d, turn } = steamPace(s, f, c);
   if (!(energy > 0) || !(diffusion > 0)) return oceans;
-  let moles = 0;
-  for (const gas in s.air) {
-    if (gas !== 'water') moles += (s.air[gas as Gas] ?? 0) / MOLAR_MASS[gas as Gas];
-  }
-  const d = (moles * MOLAR_MASS.water * f.radius ** 2) / (STEAM_BAR_PER_OCEAN * f.gravity);
-
-  // At the energy limit down to `turn`, where D x(w) falls to E.
-  const x = energy / diffusion;
-  const turn = x < 2 / 3 ? (d * x) / (2 - 3 * x) : Infinity;
   let w = oceans;
   let part = 1;
   if (w > turn) {
@@ -989,50 +1144,92 @@ export function steamLeft(
   return Math.min(w, Math.max(WATER_GONE, Math.exp(y)));
 }
 
-/** Rounds of halving a step to date a change inside it: to a millionth of it. */
-const DATE_ROUNDS = 20;
-
 /**
- * When, inside a step, `held` stopped holding (step 16b of sprint 16c), as the star changed by its own
- * law and the air evenly from `startAir`, with everything else as it is at the step's end. Undefined
- * where that can't be told: it had stopped by the step's start, or the body only joined in this step.
+ * Oceans a step at the energy limit, and at the diffusion limit with x = 1; the rest of the air, d; and
+ * w*, under which diffusion holds, all as `steamLeft` tells.
  */
-function whenChanged(
+function steamPace(s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) {
+  const perOcean = EARTH_OCEAN * KG_PER_EARTH_MASS * HYDROGEN_IN_WATER;
+  const energy = energyLimitedKg(f, c, f.mass, f.radius * EARTH_RADIUS_KM) / perOcean;
+  const area = 4 * Math.PI * (f.radius * M_PER_EARTH_RADIUS) ** 2;
+  const flux =
+    (HYDROGEN_DIFFUSION * f.gravity * EARTH_G * OXYGEN_EXCESS) / (BOLTZMANN_SI * ESCAPE_LAYER_T);
+  const diffusion = (flux * HYDROGEN_ATOM * area * c.dt * SECONDS_PER_JULIAN_YEAR) / perOcean;
+  let moles = 0;
+  for (const gas in s.air) {
+    if (gas !== 'water') moles += (s.air[gas as Gas] ?? 0) / MOLAR_MASS[gas as Gas];
+  }
+  const d = (moles * MOLAR_MASS.water * f.radius ** 2) / (STEAM_BAR_PER_OCEAN * f.gravity);
+  // At the energy limit down to `turn`, where D x(w) falls to E.
+  const x = energy / diffusion;
+  return { energy, diffusion, d, turn: x < 2 / 3 ? (d * x) / (2 - 3 * x) : Infinity };
+}
+
+/** The share of the step after which `steamLeft` has none left, by the same pace: at most 1. */
+export function steamGoneAfter(
+  oceans: number,
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
   c: StepContext,
-  startAir: Readonly<Air> | undefined,
+): number {
+  if (!(oceans > WATER_GONE) || !(c.dt > 0)) return 0;
+  const { energy, diffusion, d, turn } = steamPace(s, f, c);
+  const down = Math.max(WATER_GONE, Math.min(oceans, turn));
+  const slow = (d / 2) * Math.log(down / WATER_GONE) + 1.5 * (down - WATER_GONE);
+  return Math.min(1, (oceans - down) / energy + slow / diffusion);
+}
+
+/** The star's side of a step's context at another `time`: what the flux on a body goes by, and its size. */
+export const contextAt = (c: StepContext, time: number): StepContext => ({
+  ...c,
+  time,
+  luminosity: luminosityAt(c.star, time),
+  radius: starRadiusAt(c.star, time),
+  temperature: starTemperatureAt(c.star, time),
+  orbitScale: orbitScaleAt(c.star, time),
+});
+
+/** When, inside a step, the star's light on a body reached the runaway greenhouse's. */
+export const runawayAt = (
+  f: BodyFixed,
+  c: StepContext,
+  step: Pick<Step, 'from' | 'floor' | 'cause'> = {
+    from: c.time - c.dt,
+    floor: c.time - c.dt,
+    cause: c.time - c.dt,
+  },
+): number =>
+  crossedAt(
+    (time) => {
+      const then = contextAt(c, time);
+      return fluxOf(f, then) < runawayFlux(f.mass, then.temperature);
+    },
+    step,
+    c,
+  );
+
+/**
+ * When, inside a step, `held` stopped holding (step 16b of sprint 16c), as the star changed by its own
+ * law and the air evenly from the start's, with everything else as it is at the step's end. If it had
+ * stopped by the start, what changed at once did it: the step's `cause`.
+ */
+function whenChanged(
+  s: Readonly<BodyStateValues>,
+  c: StepContext,
+  step: Step,
   held: (then: StepContext, air: Readonly<Air>) => boolean,
-): number | undefined {
-  const start = c.time - c.dt;
-  if (!(start > f.formedTime)) return undefined;
+): number {
   const heldAt = (time: number): boolean => {
-    const then: StepContext = {
-      ...c,
-      time,
-      luminosity: luminosityAt(c.star, time),
-      temperature: starTemperatureAt(c.star, time),
-      orbitScale: orbitScaleAt(c.star, time),
-    };
-    if (!startAir) return held(then, s.air);
-    const share = (time - start) / c.dt;
+    const share = c.dt > 0 ? (time - step.from) / c.dt : 1;
     const air: Air = {};
-    for (const gas in { ...startAir, ...s.air }) {
-      const from = startAir[gas as Gas] ?? 0;
+    for (const gas in { ...step.air, ...s.air }) {
+      const from = step.air[gas as Gas] ?? 0;
       const p = from + ((s.air[gas as Gas] ?? 0) - from) * share;
       if (p > 0) air[gas as Gas] = p;
     }
-    return held(then, air);
+    return held(contextAt(c, time), air);
   };
-  if (!heldAt(start)) return undefined;
-  let from = start;
-  let to = c.time;
-  for (let k = 0; k < DATE_ROUNDS; k++) {
-    const mid = (from + to) / 2;
-    if (heldAt(mid)) from = mid;
-    else to = mid;
-  }
-  return to;
+  return crossedAt(heldAt, step, c);
 }
 
 /**
@@ -1042,7 +1239,7 @@ function whenChanged(
  * (`whenChanged`): the last steps are a fifth of the age long, so seas that boiled hundreds of
  * millions of years ago would otherwise have boiled today.
  */
-const water: Process = (s, f, c, startAir) => {
+const water: Process = (s, f, c, step = stepOf(s, f, c)) => {
   if (isGiant(f) || s.waterState === 'none') return undefined;
   const crossed: Crossing[] = [];
   let w = s.water;
@@ -1053,10 +1250,13 @@ const water: Process = (s, f, c, startAir) => {
 
   const runsAway = (then: StepContext) => fluxOf(f, then) >= runawayFlux(f.mass, then.temperature);
   if (!s.runaway && w > 0 && state === 'liquid' && s.envelope <= 0 && runsAway(c)) {
-    turned = whenChanged(s, f, c, undefined, (then) => !runsAway(then));
-    ranAway = { id: 'runaway-greenhouse', changes: { runaway: true, waterState: 'vapour' } };
+    turned = Math.max(runawayAt(f, c, step), step.dates.waterState ?? 0);
+    ranAway = {
+      id: 'runaway-greenhouse',
+      changes: { runaway: true, waterState: 'vapour' },
+      time: turned,
+    };
     if (s.subsurfaceOcean) ranAway.changes.subsurfaceOcean = false;
-    if (turned !== undefined) ranAway.time = turned;
     crossed.push(ranAway);
     state = 'vapour';
   }
@@ -1067,7 +1267,10 @@ const water: Process = (s, f, c, startAir) => {
   const frozen = isSnowball(s, c.time);
   const was = state;
   const stateAt = (then: StepContext, air: Readonly<Air>) => {
-    let t = then === c ? s.surfaceTemperature : groundTemperature({ ...s, air }, f, then);
+    let t = s.surfaceTemperature;
+    if (then !== c) {
+      t = s.envelope > 0 ? underEnvelope(f, then) : groundTemperature({ ...s, air }, f, then);
+    }
     if (steamy && !runsAway(then)) {
       const dry = { ...air };
       delete dry.water;
@@ -1084,43 +1287,44 @@ const water: Process = (s, f, c, startAir) => {
       changes.air = { ...s.air };
       delete changes.air.water;
     }
-    turned = whenChanged(s, f, c, startAir, (then, air) => stateAt(then, air) === was);
-    crossed.push({
-      id: stateChange(s, was, next),
-      changes,
-      ...(turned !== undefined ? { time: turned } : {}),
-    });
+    turned = Math.max(
+      whenChanged(s, c, step, (then, air) => stateAt(then, air) === was),
+      step.dates.waterState ?? 0,
+    );
+    crossed.push({ id: stateChange(s, was, next), changes, time: turned });
     state = next;
   }
   /** The part of the step in its last state. */
   const since = turned === undefined ? c : { ...c, dt: c.time - turned };
 
   const set: Partial<BodyStateValues> = {};
-  // Wet for the part of the step it was: a change to or from seas with no date of its own counts as
-  // one at the step's end, as its line does.
+  // Wet for the part of the step it was. Seas that froze for good did so before the processes ran.
   const wasWet = s.waterState === 'liquid';
-  if (frozen || (state === 'liquid' && (wasWet || turned === undefined))) {
-    set.wetYears = s.wetYears + c.dt;
-  } else if (turned !== undefined && (wasWet || state === 'liquid')) {
-    set.wetYears = s.wetYears + (wasWet ? c.dt - since.dt : since.dt);
-  }
+  const iced = !frozen && step.waterState === 'liquid' ? step.dried : undefined;
+  if (frozen || (state === 'liquid' && turned === undefined))
+    set.wetYears = s.wetYears + (c.time - step.floor);
+  else if (wasWet) set.wetYears = s.wetYears + (turned! - step.floor);
+  else if (state === 'liquid') set.wetYears = s.wetYears + since.dt;
+  else if (iced !== undefined) set.wetYears = s.wetYears + (iced - step.floor);
   // Vapour escapes (on a body with a surface; an envelope keeps it), under air (S16c-42), and is part
   // of the air while it lasts: where its own vapour decides, `iceLoss` takes it (S16c-14). An icy
   // body's water is all at its surface, so what it loses is lost from its mass (S16c-5).
   if (state === 'vapour' && s.envelope <= 0 && w > 0 && (ranAway || !ownVapour(s, f))) {
-    // Seas that boiled at an unknown date have only just done so.
-    if (!ranAway || turned !== undefined) w = steamLeft(w, s, f, since);
+    const full = w;
+    w = steamLeft(w, s, f, since);
     const icy = startOf(f).icy;
     if (w < WATER_GONE) {
       const changes: Partial<BodyStateValues> = { water: 0, waterState: 'none' };
-      if (s.wetYears > 0) changes.driedAt = c.time;
+      const from = c.time - since.dt;
+      const time = Math.max(step.floor, from + since.dt * steamGoneAfter(full, s, f, since));
+      if (s.wetYears > 0) changes.driedAt = time;
       if (icy) changes.lost = { ...s.lost, water: startOf(f).ingredients.water };
       const left = { ...s.air };
       if (left.water !== undefined) {
         delete left.water;
         changes.air = left;
       }
-      crossed.push({ id: 'water-lost', changes });
+      crossed.push({ id: 'water-lost', changes, time });
       return { set, crossed };
     }
     if (w !== s.water) {
@@ -1137,16 +1341,29 @@ const water: Process = (s, f, c, startAir) => {
     state === 'ice' &&
     s.layering !== 'mixed' &&
     (s.heat >= OCEAN_HEAT || insulatedOcean(s, f, c.time));
+  // As the heat inside fell and the ground warmed or cooled over the step.
+  const kept = (time: number): boolean => {
+    const share = c.dt > 0 ? (time - step.from) / c.dt : 1;
+    const t = step.temperature + (s.surfaceTemperature - step.temperature) * share;
+    return (
+      interiorHeat(f, time) >= OCEAN_HEAT || insulatedOcean({ surfaceTemperature: t }, f, time)
+    );
+  };
   if (ocean && !s.subsurfaceOcean) {
     // Seas that froze over are that ocean from the same date.
-    const time = turned ?? c.time;
+    const from = Math.max(step.dates.waterState ?? 0, step.dates.layering ?? 0);
+    const time = turned ?? crossedAt((then) => !kept(then), step, c, from);
     crossed.push({
       id: 'ocean-under-ice',
       changes: { subsurfaceOcean: true, oceanSince: time },
       time,
     });
   } else if (!ocean && s.subsurfaceOcean && state === 'ice') {
-    crossed.push({ id: 'ocean-under-ice-froze', changes: { subsurfaceOcean: false } });
+    crossed.push({
+      id: 'ocean-under-ice-froze',
+      changes: { subsurfaceOcean: false },
+      time: crossedAt(kept, step, c),
+    });
   }
   return crossed.length > 0 ? { set, crossed } : { set };
 };
@@ -1213,6 +1430,15 @@ export function impactRatio(
   const v = impactSpeed(f, starMass);
   if (v === undefined) return 0;
   return f.escapeSpeed > 0 ? (v / (IMPACT_SHORELINE * f.escapeSpeed)) ** 4 : Infinity;
+}
+
+/**
+ * How fast air falls past either shoreline, the XUV's or a moon's impacts' (S16c-16): by e this many
+ * times a year.
+ */
+function airPace(f: BodyFixed, c: StepContext): number {
+  const past = (r: number) => (r > 1 ? Math.min(ESCAPE_MAX, r - 1) : 0);
+  return (past(shorelineRatio(f, c.fluence)) + past(impactRatio(f, c.star.mass))) / ESCAPE_TIME;
 }
 
 /** Log₁₀ of the pressure whose `shape` is `y`, by Newton's method: a guide for `shapeInverse`. */
@@ -1288,11 +1514,8 @@ const keepingAir: Process = (s, f, c) => {
   const gases = Object.keys(s.air) as Gas[];
   if (gases.length === 0) return undefined;
   let ground = s.co2Ground;
-  // Past either shoreline, the XUV's or a moon's impacts' (S16c-16), air falls at its pace.
-  const x = shorelineRatio(f, c.fluence);
-  const y = impactRatio(f, c.star.mass);
-  const past = (r: number) => (r > 1 ? Math.min(ESCAPE_MAX, r - 1) : 0);
-  const kept = x > 1 || y > 1 ? Math.exp((-c.dt * (past(x) + past(y))) / ESCAPE_TIME) : 1;
+  const pace = airPace(f, c);
+  const kept = pace > 0 ? Math.exp(-c.dt * pace) : 1;
   const locking = hasSeas(s, c.time) && s.tectonics === 'plate';
   // Under a snowball's ice no rain weathers the rock (S16c-25), so what the volcanoes breathed out
   // since it began stays in the air: the greenhouse that ends it (Hoffman et al. 1998).
@@ -1349,16 +1572,57 @@ const keepingAir: Process = (s, f, c) => {
 };
 
 /**
+ * What plates that began or stopped inside a step did to the air since then (step 16c of sprint 16c; run by
+ * their rules, `Rule.then`, over the rest of the step): once going they lock carbon dioxide away, as
+ * `keepingAir` does; once stopped, what the volcanoes breathed out since stays, which `keepingAir`, run
+ * while they still went, had locked away.
+ */
+export const platesAir: Process = (s, f, c) => {
+  if (s.tectonics === 'plate') {
+    if (!hasSeas(s, c.time) || isSnowball(s, c.time)) return undefined;
+    const p = s.air['carbon-dioxide'] ?? 0;
+    const floor = weatheredCo2(s, f, fluxOf(f, c));
+    const slowed = Math.exp(-c.dt / LOCKING_TIME);
+    const co2Ground = s.co2Ground * slowed;
+    if (!(p > floor)) return { set: { co2Ground } };
+    return {
+      set: { co2Ground, air: { ...s.air, 'carbon-dioxide': floor + (p - floor) * slowed } },
+    };
+  }
+  const end = s.volcanic ? c.time : (s.volcanicEnd ?? 0);
+  const co2 = outgassedCo2(s, f, Math.max(0, end - (c.time - c.dt)));
+  return co2 > 0 ? { set: { air: withOutgassed(s.air, co2) } } : undefined;
+};
+
+/**
  * Whether a body with a surface has air at the end of the step (S15-31): a threshold, at `AIR_TOP`
  * bar, so gaining air (from volcanoes or boiled seas) and losing all of it are lines of the log.
  * Run last, once the other processes have changed the air for this step.
  */
-const airCover: Process = (s, f) => {
+export const airCover: Process = (s, f, c, step = stepOf(s, f, c)) => {
   if (!hasSurface(s, f)) return undefined;
-  const airless = pressureOf(s.air) < AIR_TOP;
+  const now = pressureOf(s.air);
+  const airless = now < AIR_TOP;
   if (airless === s.airless) return undefined;
   const changes: Partial<BodyStateValues> = { airless, air: { ...s.air } };
-  return { crossed: [{ id: airless ? 'air-lost' : 'air-gathered', changes }] };
+  const { volcanic = 0, waterState = 0, envelope } = step.dates;
+  // The steam an envelope held down, or of seas that boiled, is air at once.
+  const steam = envelope !== undefined && step.waterState === 'vapour' ? envelope : undefined;
+  const base =
+    (airless ? undefined : (steam ?? step.dried)) ?? Math.max(step.cause, volcanic, waterState);
+  const before = pressureOf(step.air);
+  // Air comes evenly, from volcanoes or at once from boiled seas; it goes by a share of what is left,
+  // past the shorelines at their pace.
+  let share = 0;
+  if (steam !== undefined) share = airless ? 1 : 0;
+  else if (!airless && before < AIR_TOP) share = (AIR_TOP - before) / (now - before);
+  else if (airless && before > AIR_TOP) {
+    const all = Math.log(before / Math.max(now, GAS_GONE));
+    const paced = airPace(f, c) * (c.time - base);
+    share = Math.min(1, Math.log(before / AIR_TOP) / Math.max(all, paced));
+  }
+  const time = base + (c.time - base) * share;
+  return { crossed: [{ id: airless ? 'air-lost' : 'air-gathered', changes, time }] };
 };
 
 // ---- Resurfacing (S16c-18) ---------------------------------------------------------------------------
@@ -1399,7 +1663,10 @@ export const wholeRenewal = (s: Readonly<BodyStateValues>, f: BodyFixed, time: n
  * Seas under air, whose weather wears down everything smaller than a basin (S16c-37), or a sea that
  * covers it all, whatever the air (S16c-47).
  */
-export const weathered = (s: Readonly<BodyStateValues>, f: BodyFixed): boolean =>
+export const weathered = (
+  s: Readonly<Pick<BodyStateValues, 'waterState' | 'water' | 'air'>>,
+  f: BodyFixed,
+): boolean =>
   s.waterState === 'liquid' &&
   s.water > 0 &&
   (pressureOf(s.air) >= WEATHERING_AIR || depthOf(s.water, f) >= OCEAN_WORLD_DEPTH);
@@ -1433,65 +1700,88 @@ export const basinRenewal = (s: Readonly<BodyStateValues>, f: BodyFixed, time: n
       isCryovolcanic(s, f, time)));
 
 /** When, between `from` and `to`, `heatAt` (which only falls) passes under `level`. */
-export function heatFallsUnder(
+export const heatFallsUnder = (
   heatAt: (time: number) => number,
   level: number,
   from: number,
   to: number,
-): number {
-  let lo = from;
-  let hi = to;
-  for (let k = 0; k < 40; k++) {
-    const mid = (lo + hi) / 2;
-    if (heatAt(mid) >= level) lo = mid;
-    else hi = mid;
-  }
-  return lo;
-}
+): number => lastHeld((time) => heatAt(time) >= level, from, to);
 
 /**
  * Resurfacing (S16c-18): `renewedAt` set to the step's time while the surface is renewed
- * (`renewedNow`), silently, so it drifts into the present day. A renewal by heat that ended inside
- * the step, the ice's (`ICE_RENEW_HEAT`) or the volcanoes' (`VOLCANIC_HEAT`), is dated where the heat
- * passed under its level (S16c-2): the last steps are a fifth of the age long, too coarse for
- * `OLD_ICE_AGE`. Run on the step's final state, before only `bombardment` (`craters.ts`), which
- * reads the date.
+ * (`renewedNow`), silently, so it drifts into the present day. A renewal that ended inside the step is
+ * dated at its end, the latest of what renewed it (S16c-2; all of it since step 16c): the last steps are
+ * a fifth of the age long, too coarse for `OLD_ICE_AGE`. Run on the step's final state, before only
+ * `bombardment` (`craters.ts`), which reads from the step when the ground was last free of basins and of
+ * craters.
  */
-export const resurfacing: Process = (s, f, c) => {
-  if (renewedNow(s, f, c.time)) {
-    return s.renewedAt === c.time ? undefined : { set: { renewedAt: c.time } };
-  }
-  const start = c.time - c.dt;
+export const resurfacing: Process = (s, f, c, step = stepOf(s, f, c)) => {
+  if (!hasSurface(s, f)) return undefined;
+  const now = renewedNow(s, f, c.time);
+  const { from } = step;
   // Renewed at the step's start (the last step's end, or the body's forming), to rounding, or since,
   // by an overturn that ended inside it.
-  if (s.renewedAt < start - 1e-9 * c.time || !hasSurface(s, f)) return undefined;
-  let renewedAt = s.renewedAt;
-  const passed = (heatAt: (time: number) => number, level: number) => {
-    if (heatAt(start) >= level && heatAt(c.time) < level) {
-      renewedAt = Math.max(renewedAt, heatFallsUnder(heatAt, level, start, c.time));
+  if (s.renewedAt >= from - 1e-9 * c.time && !basinRenewal(s, f, c.time)) {
+    // What takes the basins too (`basinRenewal`)…
+    let basins = 0;
+    const passed = (heatAt: (time: number) => number, level: number) => {
+      if (heatAt(from) >= level && heatAt(c.time) < level) {
+        basins = Math.max(basins, heatFallsUnder(heatAt, level, from, c.time));
+      }
+    };
+    const tides = (time: number) => tidalHeatAt(f, time);
+    const { dates } = step;
+    if (step.temperature >= MOLTEN_SURFACE && s.surfaceTemperature < MOLTEN_SURFACE) {
+      basins = Math.max(basins, dates.surfaceTemperature ?? 0);
     }
-  };
-  const interior = (time: number) => interiorHeat(f, time);
-  if (f.icy) passed(interior, ICE_RENEW_HEAT);
-  // A broken chain's tides fading under the flexing level within the step (the ocean then went too,
-  // or the body is renewed no more by them).
-  if (f.icy && f.chain?.brokenAt !== undefined && s.layering !== 'mixed') {
-    passed((time) => tidalHeatAt(f, time), OCEAN_HEAT);
+    if (f.icy) {
+      if (step.waterState === 'liquid') basins = Math.max(basins, step.dried ?? 0);
+      passed((time) => interiorHeat(f, time), ICE_RENEW_HEAT);
+      // Water that broke out through the ice: until its shell grew too thick, a broken chain's tides
+      // no longer flexed it, or its ocean froze.
+      const ocean = s.subsurfaceOcean ? undefined : dates.subsurfaceOcean;
+      if (s.subsurfaceOcean || ocean !== undefined) {
+        const shown = { ...s, subsurfaceOcean: true };
+        const breaks = (time: number) => isCryovolcanic(shown, f, time);
+        if (breaks(from)) {
+          const end = breaks(c.time) ? c.time : lastHeld(breaks, from, c.time);
+          basins = Math.max(basins, Math.min(end, ocean ?? c.time));
+        }
+      }
+    } else if (f.chain?.brokenAt !== undefined && outgassingShare(s, f) >= SURFACE_VOLCANISM) {
+      passed(tides, VOLCANIC_HEAT);
+    }
+    if (basins > from) step.basinsFrom = basins;
+    // …and what leaves them: weather, whose air may have thinned, and lava.
+    let craters = basins;
+    if (weathered(step, f) && !weathered(s, f)) {
+      const before = pressureOf(step.air);
+      const after = pressureOf(s.air);
+      const gone = step.dried ?? (isSnowball(s, c.time) ? s.snowballSince : undefined);
+      if (gone !== undefined) craters = Math.max(craters, gone);
+      else if (before >= WEATHERING_AIR && after < WEATHERING_AIR) {
+        const share =
+          Math.log(before / WEATHERING_AIR) / Math.log(before / Math.max(after, GAS_GONE));
+        craters = Math.max(craters, from + c.dt * share);
+      }
+    }
+    if (craters > from) step.cratersFrom = craters;
+    if (!now) {
+      const lava = s.volcanicEnd !== undefined && outgassingShare(s, f) >= SURFACE_VOLCANISM;
+      const renewedAt = Math.max(s.renewedAt, craters, lava ? s.volcanicEnd! : 0);
+      return renewedAt === s.renewedAt ? undefined : { set: { renewedAt } };
+    }
   }
-  if (s.volcanicEnd === c.time && outgassingShare(s, f) >= SURFACE_VOLCANISM) {
-    passed(interior, VOLCANIC_HEAT);
-  }
-  return renewedAt === s.renewedAt ? undefined : { set: { renewedAt } };
+  return !now || s.renewedAt === c.time ? undefined : { set: { renewedAt: c.time } };
 };
 
 /** Every process, in the order they run at each step. */
 export const PROCESSES: readonly Process[] = [
   heat,
+  envelopeEscape,
   layering,
   volcanism,
-  dynamo,
   iceOutgassing,
-  envelopeEscape,
   keepingAir,
   temperature,
   water,
@@ -1500,7 +1790,11 @@ export const PROCESSES: readonly Process[] = [
   airCover,
   resurfacing,
   bombardment,
+  dynamo,
 ];
+
+/** Those that wait until a step's rules have run: `dynamo` goes by plates, and nothing goes by it. */
+export const AFTER_RULES: ReadonlySet<Process> = new Set([dynamo]);
 
 /** Those that do anything to a giant: the rest leave it alone. */
 export const GIANT_PROCESSES: readonly Process[] = [temperature];

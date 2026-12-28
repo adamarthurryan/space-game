@@ -43,12 +43,19 @@ import {
   type WorkingSystem,
 } from '../types';
 import {
+  AFTER_RULES,
+  contextAt,
   GIANT_PROCESSES,
+  interiorHeat,
+  lastHeld,
+  layering,
   PROCESSES,
   settled,
+  stepOf,
   temperature,
-  type Crossing,
+  type BodyPast,
   type Process,
+  type Step,
 } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
@@ -100,27 +107,27 @@ export const LATE_STEPS = 8;
 /**
  * The step times, years after collapse, increasing, the last exactly the star's age (S15-7). An
  * evolved star (S16b-13) has the `STEP_COUNT` up to turnoff, the last exactly there, then
- * `LATE_STEPS` evenly to its age.
+ * `LATE_STEPS` evenly to its age. `finer` cuts each step into that many, for a test of how little the
+ * results depend on them.
  */
-export function stepTimes(star: Pick<StarFacts, 'age' | 'late'>): number[] {
+export function stepTimes(star: Pick<StarFacts, 'age' | 'late'>, finer = 1): number[] {
   const { late } = star;
-  if (!late) return logSteps(star.age);
-  const times = logSteps(late.turnoff);
+  if (!late) return logSteps(star.age, finer);
+  const times = logSteps(late.turnoff, finer);
   const span = star.age - late.turnoff;
-  for (let j = 1; j < LATE_STEPS; j++) times.push(late.turnoff + (span * j) / LATE_STEPS);
+  const count = LATE_STEPS * finer;
+  for (let j = 1; j < count; j++) times.push(late.turnoff + (span * j) / count);
   times.push(star.age);
   return times;
 }
 
 /** `STEP_COUNT` times evenly in log(time) from `FIRST_STEP` to exactly `age`. */
-function logSteps(age: number): number[] {
+function logSteps(age: number, finer: number): number[] {
   if (!(age > FIRST_STEP)) return [age];
   const ratio = age / FIRST_STEP;
-  const times = Array.from(
-    { length: STEP_COUNT },
-    (_, k) => FIRST_STEP * ratio ** (k / (STEP_COUNT - 1)),
-  );
-  times[STEP_COUNT - 1] = age;
+  const last = (STEP_COUNT - 1) * finer;
+  const times = Array.from({ length: last + 1 }, (_, k) => FIRST_STEP * ratio ** (k / last));
+  times[last] = age;
   return times;
 }
 
@@ -134,10 +141,14 @@ export function joiningStep(times: readonly number[], formedTime: number): numbe
  * The context at each step: the star's brightening, XUV and XUV received so far (S15-15), and its
  * radius, temperature and how far orbits have widened (S16b-13).
  */
-export function stepContexts(star: StarFacts, ws: Pick<WorkingSystem, 'disk'>): StepContext[] {
+export function stepContexts(
+  star: StarFacts,
+  ws: Pick<WorkingSystem, 'disk'>,
+  finer = 1,
+): StepContext[] {
   const { disk } = ws;
   if (!disk) throw new Error('stepContexts: the disk is not made yet');
-  const times = stepTimes(star);
+  const times = stepTimes(star, finer);
   return times.map((time, k) => ({
     time,
     dt: time - (k > 0 ? times[k - 1]! : 0),
@@ -158,10 +169,11 @@ export function ruleOdds(
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
   c: StepContext,
+  step: Step,
 ): number {
   const { odds } = rule;
   if (typeof odds === 'number') return odds;
-  if (typeof odds === 'function') return odds(s, f, c);
+  if (typeof odds === 'function') return odds(s, f, c, step);
   return chancePerGyr(odds.perGyr, c.dt);
 }
 
@@ -220,27 +232,6 @@ function apply(
 }
 
 /**
- * When a threshold was crossed: its own date inside the step (step 16b of sprint 16c), the water's
- * (`turned`) if it follows from that, or the step's end. Never before an entry of the same step that
- * already set one of its values, so that the entries still replay in order of time.
- */
-function dateOf(
-  { time, changes }: Crossing,
-  c: StepContext,
-  entries: readonly HistoryEntry[],
-  turned: number | undefined,
-): number {
-  if (time === undefined) return c.time;
-  let date = time === 'water' ? (turned ?? c.time) : time;
-  for (let k = entries.length - 1; k >= 0; k--) {
-    const e = entries[k]!;
-    if (e.time <= date) continue;
-    if (Object.keys(changes).some((key) => key in (e.changes ?? {}))) date = e.time;
-  }
-  return Math.min(date, c.time);
-}
-
-/**
  * What `evolveBody` returns: the last values and the body's stage 6 entries, oldest first, the
  * values after the step `snapshot` asked for (the turnoff's, S16b-15), if it reached it, and the
  * last step's start (`last`).
@@ -251,10 +242,10 @@ export interface BodyHistory {
   at?: BodyStateValues;
   /**
    * The values at the start of the last step and its length, years: how fast things were changing
-   * at the end, for the processes going on today (S16c-20). Values are replaced, never changed in
-   * place, so a shallow copy holds.
+   * at the end, for the processes going on today (S16c-20); and if the water changed state in it, the
+   * years since. Values are replaced, never changed in place, so a shallow copy holds.
    */
-  last?: { values: BodyStateValues; dt: number };
+  last?: { values: BodyStateValues; dt: number; turned?: number };
   /**
    * The surface temperature, K, at the end of each step the body took, the last ones of `contexts`
    * (`lifeStory` measures S16c-30's extinctions from them); of a step in which the seas went, the
@@ -308,6 +299,7 @@ export function evolveBody(
     return bulk;
   };
   const entries: HistoryEntry[] = [];
+  let step: Step | undefined;
   const log = (
     event: string,
     time: number,
@@ -320,6 +312,10 @@ export function evolveBody(
         : { stage: 'evolution', time, event, changes },
     );
     assign(logged, changes);
+    if (!step) return;
+    const { dates } = step;
+    if (event === 'froze-over') step.dried = time;
+    for (const key in changes) dates[key as Key] = time;
   };
 
   const applicable: { rule: Rule; stream: Rng | undefined; fired: boolean }[] = [];
@@ -342,11 +338,61 @@ export function evolveBody(
 
   // A giant has no surface, interior or water to follow: only its temperature.
   const steps = processes === PROCESSES && isGiant(fixed) ? GIANT_PROCESSES : processes;
+  const during = steps.filter((p) => !AFTER_RULES.has(p));
+  const after = steps.filter((p) => AFTER_RULES.has(p));
   const times = contexts.map((c) => c.time);
   const first = joiningStep(times, fixed.formedTime);
   const temperatures: number[] = [];
+  const past: BodyPast = { entries, times: times.slice(first), temperatures };
+  /** Runs a process, logging what it crossed. */
+  let c: StepContext;
+  const run = (process: Process): void => {
+    const out = process(values, now(), c, step);
+    if (out?.set) assign(values, out.set);
+    if (!out?.crossed) return;
+    for (const { id: event, changes, time } of out.crossed) {
+      // Never before an entry of the same step that already set one of its values, so that the entries
+      // still replay in order of time.
+      let date = time;
+      for (const key in changes) date = Math.max(date, step!.dates[key as Key] ?? 0);
+      date = Math.min(date, c.time);
+      if (changes.waterState !== undefined && values.waterState === 'liquid') {
+        if (!(values.envelope > 0)) seas = values.surfaceTemperature;
+        step!.dried = date;
+      }
+      log(event, date, apply(values, changes) ?? {});
+      // What an envelope hid begins when it is gone: the step's processes then start from there.
+      if (changes.envelope === 0) bareFrom(date);
+    }
+  };
+  const bareFrom = (date: number) => {
+    c = { ...c, dt: c.time - date };
+    step!.from = date;
+    step!.floor = date;
+    step!.cause = date;
+    step!.basinsFrom = date;
+    step!.heat = interiorHeat(now(), date);
+  };
+  /** Runs what a rule brings with it (`Rule.then`), over the rest of the step from `date`. */
+  const follow = (then: readonly Process[], date: number) => {
+    const whole = c;
+    const at = step!;
+    c = { ...c, dt: c.time - date };
+    const { from, air, heat, basinsFrom, cratersFrom } = at;
+    Object.assign(at, {
+      from: date,
+      air: values.air,
+      basinsFrom: undefined,
+      cratersFrom: undefined,
+    });
+    for (const process of then) run(process);
+    Object.assign(at, { from, air, heat, basinsFrom, cratersFrom });
+    c = whole;
+  };
+  /** The seas' temperature, if they went in this step. */
+  let seas: number | undefined;
   for (let k = first; k < contexts.length; k++) {
-    let c = contexts[k]!;
+    c = contexts[k]!;
     // The first step is from the body's formation.
     if (k === first) {
       const since = Math.max(k > 0 ? contexts[k - 1]!.time : 0, fixed.formedTime);
@@ -357,38 +403,26 @@ export function evolveBody(
     // replace `air`, never change it in place, so a shallow copy holds.
     if (k === contexts.length - 1) last = { values: { ...values }, dt: c.dt };
     let start: BodyStateValues | undefined;
+    step = stepOf(values, now(), c, past);
     for (const r of dataRules) {
-      if (r.when(values, now(), c)) {
+      if (r.when(values, now(), c, step)) {
         start = { ...values };
         break;
       }
     }
     if (stripped) stripMantle(values, now(), c, tools);
     if (dated.length > 0) runEpisodes(dated, values, c, tools);
-    // The air at the step's start (replaced, never changed in place).
-    const { air } = values;
-    /** When the water changed state in this step, and the seas' temperature if they went. */
-    let turned: number | undefined;
-    let seas: number | undefined;
+    // They came before all else in the step, and what they left is what it starts from.
+    for (const key in step.dates) step.cause = Math.max(step.cause, step.dates[key as Key]!);
+    step.air = values.air;
+    seas = undefined;
     // The air and the water's state the temperature was worked out from.
-    let airThen = air;
+    let airThen = values.air;
     let stateThen = values.waterState;
-    for (const process of steps) {
+    for (const process of during) {
       if (process === settled && values.air === airThen && values.waterState === stateThen)
         continue;
-      const out = process(values, now(), c, air);
-      if (out?.set) assign(values, out.set);
-      if (out?.crossed) {
-        for (const crossing of out.crossed) {
-          const { changes } = crossing;
-          const time = dateOf(crossing, c, entries, turned);
-          if (changes.waterState !== undefined && !(values.envelope > 0)) {
-            turned = time;
-            if (values.waterState === 'liquid') seas = values.surfaceTemperature;
-          }
-          log(crossing.id, time, apply(values, changes) ?? {});
-        }
-      }
+      run(process);
       if (process === temperature) {
         airThen = values.air;
         stateThen = values.waterState;
@@ -399,7 +433,7 @@ export function evolveBody(
       for (let n = 0; n < (rule.again ? MAX_REPEATS : 1); n++) {
         if (rule.once && tried.fired) break;
         const f = now();
-        if (!rule.when(values, f, c)) break;
+        if (!rule.when(values, f, c, step)) break;
         // Always one draw while the condition holds, so the odds can change without moving the
         // stream; but a certain rule (odds 1) draws nothing, and its stream is made only if its
         // effect takes one, its fourth argument (each rule's stream is its own, so no other rule's
@@ -407,13 +441,18 @@ export function evolveBody(
         const certain = rule.odds === 1;
         const draws = !certain || rule.effect.length >= 4;
         const rng = draws ? (tried.stream ??= purposeRng(stage, id, rule.id)) : undefined;
-        if (!certain && !(next(rng!) < ruleOdds(rule, values, f, c))) break;
+        if (!certain && !(next(rng!) < ruleOdds(rule, values, f, c, step))) break;
         tried.fired = true;
-        const time = rule.time ? rule.time(values, f, c) : c.time;
+        const time = Math.min(c.time, rule.time(values, f, c, step, rng));
         const data = rule.data?.(values, f, c, start ?? values);
         log(rule.id, time, apply(values, rule.effect(values, f, c, rng!)) ?? {}, data);
+        if (rule.then) follow(rule.then(), time);
       }
     }
+    // An impact that melted it separates it at once.
+    if (step.dates.melt !== undefined && steps.includes(layering)) run(layering);
+    for (const process of after) run(process);
+    if (last && step.dates.waterState !== undefined) last.turned = c.time - step.dates.waterState;
     temperatures.push(seas ?? values.surfaceTemperature);
     if (k === snapshot) at = { ...values, air: { ...values.air } };
   }
@@ -490,27 +529,32 @@ export interface EvolvedBody extends BodyHistory {
 /** The star's radius in AU per solar radius. */
 const SOLAR_RADIUS_AU = SUN_RADIUS_KM / AU_KM;
 
+/** When a red giant's reach came to a body, and the first step after it. */
+interface Swallowing {
+  step: number;
+  time: number;
+}
+
 /**
- * The first step after turnoff at which a body at `a` AU with eccentricity `e` and `mass` M⊕ comes
+ * When, after turnoff, a body at `a` AU with eccentricity `e` and `mass` M⊕ came
  * within the star's reach (S16b-13): periapsis × `orbitScale` under the star's radius ×
  * `tidalReach(mass)`. Undefined if it never does, and always on the main sequence.
  */
-export function swallowStep(
+export function swallowing(
   contexts: readonly StepContext[],
   a: number,
   e: number,
   mass: number,
-): number | undefined {
+): Swallowing | undefined {
   const late = contexts[0]?.star.late;
   if (!late) return undefined;
   const periapsis = a * (1 - e);
   const reach = tidalReach(mass) * SOLAR_RADIUS_AU;
-  for (let k = 0; k < contexts.length; k++) {
-    const c = contexts[k]!;
-    if (c.time <= late.turnoff) continue;
-    if (periapsis * c.orbitScale < c.radius * reach) return k;
-  }
-  return undefined;
+  const clear = (c: StepContext) => !(periapsis * c.orbitScale < c.radius * reach);
+  const step = contexts.findIndex((c) => c.time > late.turnoff && !clear(c));
+  if (step < 0) return undefined;
+  const c = contexts[step]!;
+  return { step, time: lastHeld((time) => clear(contextAt(c, time)), c.time - c.dt, c.time) };
 }
 
 /**
@@ -599,7 +643,7 @@ export function swellingEntry(
 /**
  * Every stepped body's history (S15-2), by id: planets, then moons above the major-body mass.
  * `rules` and `processes` are there for the tests' toy tables. Round an evolved star, a planet the
- * star swallows (`swallowStep`) and its moons stop at the step before (S16b-13), and each body's
+ * star swallows (`swallowing`) and its moons stop at the step before (S16b-13), and each body's
  * values at turnoff are kept in `at` (S16b-15).
  */
 export function evolveAll(
@@ -607,18 +651,19 @@ export function evolveAll(
   rng: Rng,
   rules: readonly Rule[] = RULES,
   processes: readonly Process[] = PROCESSES,
+  finer = 1,
 ): Map<BodyId, EvolvedBody> {
   const { star } = ws;
   if (!star) throw new Error('evolutionStage: the star is not made yet');
-  const contexts = stepContexts(star, ws);
-  const ends = new Map<BodyId, number>();
+  const contexts = stepContexts(star, ws, finer);
+  const ends = new Map<BodyId, Swallowing>();
   if (star.late) {
     for (const b of ws.bodies) {
-      const k = swallowStep(contexts, b.a, b.e, totalMass(b.mass));
-      if (k !== undefined) ends.set(b.id, k);
+      const end = swallowing(contexts, b.a, b.e, totalMass(b.mass));
+      if (end) ends.set(b.id, end);
     }
   }
-  const snapshot = star.late ? STEP_COUNT - 1 : undefined;
+  const snapshot = star.late ? (STEP_COUNT - 1) * finer : undefined;
   const out = new Map<BodyId, EvolvedBody>();
   for (const body of stateBodies(ws, rng)) {
     const planetId =
@@ -628,12 +673,12 @@ export function evolveAll(
           ? body.id
           : ws.moons.find((m) => m.id === body.id)?.planetId;
     const end = planetId !== undefined ? ends.get(planetId) : undefined;
-    const steps = end === undefined ? contexts : contexts.slice(0, end);
+    const steps = end === undefined ? contexts : contexts.slice(0, end.step);
     const history = evolveBody(body, steps, rng, rules, processes, snapshot);
     out.set(body.id, {
       ...history,
       fixed: body.fixed,
-      ...(end !== undefined ? { swallowed: contexts[end]!.time } : {}),
+      ...(end !== undefined ? { swallowed: end.time } : {}),
     });
   }
   return out;
@@ -751,12 +796,11 @@ export function evolutionStage(
     swallowed.push(body);
     addEntries(body.id, [{ stage: 'evolution', time: body.time, event, data }]);
   };
-  const radiusAt = (time: number) => contexts.find((c) => c.time === time)!.radius;
   for (const b of ws.bodies) {
     const time = swallowedAt.get(b.id);
     if (time === undefined) continue;
     swallow({ id: b.id, role: 'planet', a: b.a, time }, 'swallowed', {
-      starRadius: radiusAt(time),
+      starRadius: starRadiusAt(star, time),
       reach: tidalReach(totalMass(b.mass)),
     });
     for (const m of ws.moons) {
@@ -769,14 +813,14 @@ export function evolutionStage(
   // Small bodies inside the reach, at the end of the stage (S16b-13).
   const kept: WorkingSmallBody[] = [];
   for (const b of ws.smallBodies) {
-    const k = swallowStep(contexts, b.a, b.e, totalMass(b.mass));
-    if (k === undefined) {
+    const end = swallowing(contexts, b.a, b.e, totalMass(b.mass));
+    if (!end) {
       kept.push(b);
       continue;
     }
-    const c = contexts[k]!;
-    swallow({ id: b.id, role: 'small-body', group: b.group, a: b.a, time: c.time }, 'swallowed', {
-      starRadius: c.radius,
+    const { time } = end;
+    swallow({ id: b.id, role: 'small-body', group: b.group, a: b.a, time }, 'swallowed', {
+      starRadius: starRadiusAt(star, time),
       reach: tidalReach(totalMass(b.mass)),
     });
   }

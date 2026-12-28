@@ -168,7 +168,7 @@ describe('processes alone (S15-12)', () => {
     expect(moon.values.volcanicEnd).toBeGreaterThan(1e9);
     expect(moon.values.volcanicEnd).toBeLessThan(3e9);
     const mars = evolve({ mass: 0.107, radius: 0.532, a: 1.524, water: rockyWater(0.1, 0.107) });
-    expect(mars.values.volcanicEnd).toBeGreaterThan(3e9);
+    expect(mars.values.volcanicEnd).toBeGreaterThan(2.5e9);
     expect(mars.values.volcanicEnd).toBeLessThan(4.5e9);
     const earth = evolve({ mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) });
     expect(earth.values.volcanic).toBe(true);
@@ -501,9 +501,8 @@ describe('layering (S16c-13)', () => {
     expect(heated.values.layering).toBe('layered');
     const entry = heated.entries.find((e) => e.event === 'separated')!;
     expect(entry.changes).toEqual({ layering: 'layered' });
-    // At the first step at least `LAYERING_YEARS` after it formed.
-    const first = heated.contexts.find((c) => c.time >= 4e6 + LAYERING_YEARS)!;
-    expect(entry.time).toBe(first.time);
+    // Just when it had had `LAYERING_YEARS` of them, inside a step.
+    expect(entry.time).toBe(4e6 + LAYERING_YEARS);
     // Heat that dies away before `LAYERING_YEARS` leaves it mixed; one that dies after, layered.
     const early = { brokenAt: 4e6 + 0.2 * LAYERING_YEARS, freeHeat: 0 };
     expect(evolve(icy(LAYERING_HEAT * 1.5, { chain: early })).values.layering).toBe('mixed');

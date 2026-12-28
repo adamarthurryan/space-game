@@ -40,12 +40,14 @@ import {
   ROCK_FLOOR_PRESSURE,
   saturationPressure,
   shorelineRatio,
+  steamGoneAfter,
   steamLeft,
   steamOf,
   TRIPLE_PRESSURE,
   WATER_GONE,
   type Crossing,
   type ProcessResult,
+  type Step,
 } from './processes';
 import { vapourPressureOf } from './condense';
 import {
@@ -276,9 +278,13 @@ function escapeOf(
 export function iceLoss(
   s: Readonly<BodyStateValues>,
   f: BodyFixed,
-  c: StepContext,
+  whole: StepContext,
+  step?: Step,
 ): ProcessResult | undefined {
   if (!ownVapour(s, f) || !(f.radius > 0)) return undefined;
+  // From when its water turned to what it is now, if that was in this step.
+  const since = Math.max(whole.time - whole.dt, step?.dates.waterState ?? 0);
+  const c = since > whole.time - whole.dt ? { ...whole, dt: whole.time - since } : whole;
   const start = startOf(f);
   const icy = start.icy;
   const icesKg = icy && s.waterState !== 'liquid' ? f.ingredients.ices * KG_PER_EARTH_MASS : 0;
@@ -302,8 +308,9 @@ export function iceLoss(
   const lambda = jeansLambda(f.escapeSpeed, WATER_MOLECULE, t);
   const state = s.waterState;
   let lostWater = 0;
-  /** When the last of it went, by the pace of the step (step 16b of sprint 16c). */
-  let goneAt = c.time;
+  /** The share of the step after which the last of each went, by its pace (step 16b of sprint 16c). */
+  let waterAfter = 0;
+  let icesAfter = 0;
   if (waterKg > 0) {
     const pBar =
       state === 'ice'
@@ -326,10 +333,14 @@ export function iceLoss(
           ? (s.water - steamLeft(s.water, s, f, c)) * EARTH_OCEAN * KG_PER_EARTH_MASS
           : 0,
     });
-    if (lostWater > waterKg) {
-      if (lostWater < Infinity) goneAt = c.time - c.dt * (1 - waterKg / lostWater);
-      lostWater = waterKg;
-    }
+    // Ice goes evenly; steam at once (blow-off), by sunlight, or by a share of what is left.
+    const left = waterKg - lostWater;
+    const spare = waterKg - WATER_GONE * EARTH_OCEAN * KG_PER_EARTH_MASS;
+    if (state !== 'vapour') waterAfter = spare / lostWater;
+    else if (lambda < BLOWOFF_LAMBDA) waterAfter = 0;
+    else if (left > 0) waterAfter = Math.log(s.water / WATER_GONE) / Math.log(waterKg / left);
+    else waterAfter = steamGoneAfter(s.water, s, f, c);
+    lostWater = Math.min(lostWater, waterKg);
     if (lostWater < LOSS_FLOOR * waterKg) lostWater = 0;
     if (state === 'ice') depth -= lostWater / (area * ICE_DENSITY);
   }
@@ -348,6 +359,8 @@ export function iceLoss(
       shore,
       split: 0,
     });
+    const spare = icesKg - WATER_GONE * EARTH_OCEAN * KG_PER_EARTH_MASS;
+    icesAfter = lostIces === icesKg ? 0 : spare / lostIces;
     lostIces = Math.min(icesKg, lostIces);
     if (lostIces < LOSS_FLOOR * icesKg) lostIces = 0;
   }
@@ -393,16 +406,20 @@ export function iceLoss(
   }
   if (lostWater > 0) set.water = water;
 
+  const floor = step?.floor ?? since;
+  const dated = (share: number) => Math.max(floor, since + c.dt * Math.min(1, Math.max(0, share)));
   const icesLeft = icy && f.ingredients.ices > 0 && !icesGone;
   if (waterGone) {
     const changes: Partial<BodyStateValues> = { ...set, water: 0, waterState: 'none' };
-    if (s.wetYears > 0) changes.driedAt = goneAt;
+    const goneAt = dated(Math.max(waterAfter, icesGone ? icesAfter : 0));
+    if (s.wetYears > 0) changes.driedAt = dated(waterAfter);
     if (s.subsurfaceOcean) changes.subsurfaceOcean = false;
     const id = icy && !icesLeft ? 'ice-gone' : 'water-lost';
     const crossing: Crossing = { id, changes, time: goneAt };
     return { crossed: [crossing] };
   }
-  if (icesGone && !(s.water > 0)) return { crossed: [{ id: 'ice-gone', changes: set }] };
+  if (icesGone && !(s.water > 0))
+    return { crossed: [{ id: 'ice-gone', changes: set, time: dated(icesAfter) }] };
   return { set };
 }
 

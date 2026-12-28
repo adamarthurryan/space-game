@@ -3,6 +3,7 @@ import { createRng, next } from '../../../../foundation/math/rng';
 import { emptyWorkingSystem, hiddenOf } from '../../generate';
 import { EPISODE_RULES } from '../episodes';
 import { evolveBody, ruleOdds, stepContexts } from '../evolve';
+import { stepOf } from '../processes';
 import type { Rule } from '../rule';
 import { startingValues, type BodyFixed, type BodyStateValues, type StepContext } from '../state';
 import { DISK, evolveMade, fixedOf, rockyWater, SUN, type Made } from '../testBodies';
@@ -31,7 +32,7 @@ function stateOf(made: Made, s: Partial<BodyStateValues> = {}): [BodyStateValues
 /** Whether a rule applies to a body and its condition holds. */
 function holds(r: Rule, made: Made, s: Partial<BodyStateValues>, c = at(2e9)): boolean {
   const [values, f] = stateOf(made, s);
-  return (!r.applies || r.applies(f)) && r.when(values, f, c);
+  return (!r.applies || r.applies(f)) && r.when(values, f, c, stepOf(values, f, c));
 }
 
 /** A hot, wet Earth-like planet's values. */
@@ -70,9 +71,11 @@ describe('plate tectonics (S15-25)', () => {
   it('is likelier on a hotter planet, ~30% a billion years at Earth’s heat today', () => {
     const [s, f] = stateOf(EARTH, wet);
     const c = at(2e9, 1e9);
-    expect(ruleOdds(began, { ...s, heat: 1 }, f, c)).toBeCloseTo(0.3, 9);
-    expect(ruleOdds(began, { ...s, heat: 2 }, f, c)).toBeGreaterThan(0.5);
-    expect(ruleOdds(began, { ...s, heat: 2 }, f, at(2e9, 1e8))).toBeLessThan(0.1);
+    expect(ruleOdds(began, { ...s, heat: 1 }, f, c, stepOf(s, f, c))).toBeCloseTo(0.3, 9);
+    expect(ruleOdds(began, { ...s, heat: 2 }, f, c, stepOf(s, f, c))).toBeGreaterThan(0.5);
+    expect(
+      ruleOdds(began, { ...s, heat: 2 }, f, at(2e9, 1e8), stepOf(s, f, at(2e9, 1e8))),
+    ).toBeLessThan(0.1);
   });
 
   it('stops when the water or the heat goes', () => {
@@ -313,6 +316,7 @@ describe('streams (S15-13)', () => {
         for (let k = 0; k < 10; k++) next(rng);
         return {};
       },
+      time: (_s, _f, c) => c.time,
       log: 'Noise',
     };
     const fixed = fixedOf(EARTH);

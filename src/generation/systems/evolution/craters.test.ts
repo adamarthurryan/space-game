@@ -187,7 +187,7 @@ describe('gathering and losing craters', () => {
     // Broken 2.05 Gyr in: 1 fell under 0.3 of Earth's heat at a date between two steps.
     const { values, contexts } = today(chained(2.05e9), 1);
     expect(values.clearedAt).toBeGreaterThan(2.05e9);
-    expect(values.clearedAt).toBeCloseTo(2.05e9 + E_DAMP_TIME * Math.log(1 / VOLCANIC_HEAT), -1);
+    expect(values.clearedAt).toBeCloseTo(2.05e9 + E_DAMP_TIME * Math.log(1 / VOLCANIC_HEAT), -3);
     expect(contexts.some((c) => c.time === values.clearedAt)).toBe(false);
     expect(values.craters).toBeGreaterThan(0);
   });

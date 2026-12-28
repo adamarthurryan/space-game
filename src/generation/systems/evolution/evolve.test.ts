@@ -25,7 +25,7 @@ import {
   stepTimes,
   swellingEntry,
 } from './evolve';
-import type { Process } from './processes';
+import { stepOf, type Process } from './processes';
 import { replay } from './replay';
 import type { Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
@@ -46,6 +46,7 @@ const counter = (id: string, odds: Rule['odds'], once = false): Rule => ({
   odds,
   once,
   effect: (s) => ({ impactsApplied: s.impactsApplied + 1 }),
+  time: (_s, _f, c) => c.time,
   log: `Toy rule ${id}`,
 });
 
@@ -201,7 +202,8 @@ describe('the engine (S15-11 to S15-13)', () => {
     }
     expect(fired / runs.length).toBeCloseTo(1 - (1 - p) ** span, 1);
     const c = { ...contexts[5]!, dt: 5e8 };
-    expect(ruleOdds(counter('t', { perGyr: 0.36 }), body.values, body.fixed, c)).toBeCloseTo(
+    const step = stepOf(body.values, body.fixed, c);
+    expect(ruleOdds(counter('t', { perGyr: 0.36 }), body.values, body.fixed, c, step)).toBeCloseTo(
       0.2,
       9,
     );
@@ -211,6 +213,7 @@ describe('the engine (S15-11 to S15-13)', () => {
         body.values,
         body.fixed,
         c,
+        step,
       ),
     ).toBe(0.7);
   });
@@ -235,6 +238,7 @@ describe('the engine (S15-11 to S15-13)', () => {
       when: () => true,
       odds: 0.3,
       effect: (s, _f, c, rng) => ({ wetYears: s.wetYears + c.time * next(rng) }),
+      time: (_s, _f, c) => c.time,
       log: 'Marks',
     };
     const other: Rule = {
@@ -242,6 +246,7 @@ describe('the engine (S15-11 to S15-13)', () => {
       when: () => true,
       odds: 0.5,
       effect: (_s, _f, _c, rng) => ({ heat: next(rng) }),
+      time: (_s, _f, c) => c.time,
       log: 'Other',
     };
     for (const rng of streams(20)) {
@@ -268,7 +273,7 @@ describe('the engine (S15-11 to S15-13)', () => {
       set: { surfaceTemperature: s.surfaceTemperature + 1 },
       crossed:
         c.time > 1e9 && s.waterState !== 'vapour'
-          ? [{ id: 'boiled', changes: { waterState: 'vapour' } }]
+          ? [{ id: 'boiled', changes: { waterState: 'vapour' }, time: c.time }]
           : [],
     });
     const { values, entries } = evolveBody(body, contexts, createRng('p'), [], [warm]);
@@ -288,6 +293,7 @@ describe('the engine (S15-11 to S15-13)', () => {
         air: { ...s.air, nitrogen: next(rng) },
         volcanic: !s.volcanic,
       }),
+      time: (_s, _f, c) => c.time,
       log: 'Air',
     };
     const out = evolutionStage(ws42, stageRng('42', 'evolution'), [airy, counter('tick', 0.1)]);
