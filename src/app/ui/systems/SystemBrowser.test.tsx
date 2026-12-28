@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SHORTLIST } from '../../../foundation/content/shortlist';
 import { createSandboxWorld, SANDBOX_PARAMS } from '../../../generation/scenarios/scenario';
 import { findSystem } from '../../../generation/systems/findSystem';
 import { seedsOf, systemRows } from '../../../generation/systems/stats';
@@ -101,6 +102,28 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.queryByRole('grid')).toBeNull();
     expect(document.activeElement).toBe(button('Make systems'));
+  });
+
+  it('Shortlist lists the picked systems, and the detail pane says why each was picked', async () => {
+    const user = await openBrowser(false);
+    // A range that can't be made doesn't matter to it.
+    await user.clear(screen.getByLabelText('How many'));
+    button('Shortlist').focus();
+    await user.click(button('Shortlist'));
+    await screen.findByRole('grid');
+    expect(count()).toBe(`${SHORTLIST.length} of ${SHORTLIST.length}`);
+    expect(listed()).toEqual(SHORTLIST.map((s) => s.seed));
+    expect(document.activeElement).toBe(button('Shortlist'));
+    const { seed, reason } = SHORTLIST[2]!;
+    expect(within(rowOfSeed(seed)).getByTitle(`${seed}: ${reason}`)).toBeTruthy();
+    await user.click(rowOfSeed(seed));
+    expect(screen.getByText(`Shortlisted: ${reason}.`)).toBeTruthy();
+  });
+
+  it('says nothing of a shortlist for other systems', async () => {
+    const user = await openBrowser();
+    await user.click(rowOfSeed('seed-1'));
+    expect(screen.queryByText(/^Shortlisted/)).toBeNull();
   });
 
   it('the dice picks a random start', async () => {

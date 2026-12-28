@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { shortlistReason } from '../../../foundation/content/shortlist';
 import { J2000_JD } from '../../../foundation/math/time';
 import { generatedParams } from '../../../generation/scenarios/scenario';
 import { isIcyBelt } from '../../../generation/systems/evolution/belts';
@@ -72,6 +73,7 @@ export function SystemDetail({ seed }: { seed: string }) {
     if (pane.current) pane.current.scrollTop = 0;
   }, [seed]);
 
+  const picked = shortlistReason(seed);
   const largest = largestSmallBodies(summary);
   const companion = companionRows(summary);
   const stretched = kozaiText(summary);
@@ -85,6 +87,7 @@ export function SystemDetail({ seed }: { seed: string }) {
       <p className={styles['seedLine']}>
         Seed <span className={styles['seed']}>{seed}</span>
       </p>
+      {picked !== undefined && <p className={styles['picked']}>Shortlisted: {picked}.</p>}
       <Actions key={seed} seed={seed} />
       <Rows rows={starRows(summary)} label="Star" />
       {evolvedNotes(summary).map((note) => (

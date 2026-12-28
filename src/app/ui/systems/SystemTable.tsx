@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { shortlistReason } from '../../../foundation/content/shortlist';
 import type { SystemRow } from '../../../generation/systems/stats';
 import { useSystemBrowser, type SortKey } from '../../store/systemBrowser';
 import { ROW_HEIGHT, rowWindow, scrollToRow } from './browserLayout';
@@ -33,6 +34,7 @@ const Row = memo(function Row({
   selected: boolean;
 }) {
   const materials = materialsText(row.materials);
+  const picked = shortlistReason(row.seed);
   return (
     <div
       id={rowId(row.seed)}
@@ -53,7 +55,7 @@ const Row = memo(function Row({
           data-numeric={c.numeric ? 'true' : undefined}
           title={
             c.key === 'seed' || c.key === 'name'
-              ? c.text(row)
+              ? c.text(row) + (picked === undefined ? '' : `: ${picked}`)
               : c.key === 'migration'
                 ? MIGRATION_NAME[row.migration]
                 : c.key === 'starType' && row.starPhase !== 'main-sequence'

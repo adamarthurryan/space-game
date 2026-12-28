@@ -479,6 +479,10 @@
   font-weight: 600;
 }
 
+.picked {
+  margin: 0 0 8px;
+}
+
 .seedLine {
   margin: 0 0 8px;
   color: var(--color-text-dim);

@@ -4,6 +4,7 @@ import {
   rawMaterials,
   type RawMaterialId,
 } from '../../../foundation/content/materials';
+import { SHORTLIST } from '../../../foundation/content/shortlist';
 import { MAX_RANGE_COUNT, seedRangeProblem } from '../../../generation/systems/stats';
 import {
   CRATERING_LEVELS,
@@ -54,7 +55,8 @@ export function SystemBrowser() {
       {rows === null ? (
         <p className={styles['empty']}>
           Each seed makes one star system, always the same one. Choose how many to make, then
-          compare them here and open one on the map.
+          compare them here and open one on the map. Shortlist makes some picked for their
+          interesting features.
         </p>
       ) : (
         <>
@@ -88,20 +90,25 @@ function RangeFormRow() {
   const form = useSystemBrowser((s) => s.form);
   const progress = useSystemBrowser((s) => s.progress);
   const error = useSystemBrowser((s) => s.error);
-  const { setForm, generate, cancel } = useSystemBrowser.getState();
+  const { setForm, generate, loadShortlist, cancel } = useSystemBrowser.getState();
   const problem = seedRangeProblem(rangeOf(form));
   const running = progress !== null;
-  const reason = problem ?? (running ? 'The systems are being made' : undefined);
+  const busy = running ? 'The systems are being made' : undefined;
+  const reason = problem ?? busy;
+  /** The button that started the last job. */
+  const starter = useRef<HTMLButtonElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
 
   // Cancel goes away with the job; if it had the focus, the button that started the job gets it.
   useEffect(() => {
-    if (!running && document.activeElement === document.body) submitButton.current?.focus();
+    if (!running && document.activeElement === document.body) starter.current?.focus();
   }, [running]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (reason === undefined) generate();
+    if (reason !== undefined) return;
+    starter.current = submitButton.current;
+    generate();
   };
 
   return (
@@ -160,6 +167,19 @@ function RangeFormRow() {
         title={reason}
       >
         Make systems
+      </button>
+      <button
+        type="button"
+        className={styles['button']}
+        aria-disabled={running}
+        title={busy ?? `${SHORTLIST.length} systems picked by hand, each with a line saying why`}
+        onClick={(e) => {
+          if (running) return;
+          starter.current = e.currentTarget;
+          loadShortlist();
+        }}
+      >
+        Shortlist
       </button>
       {progress && (
         <span className={styles['progress']}>
