@@ -5,6 +5,7 @@ import {
   cratersBetween,
   CRUST_DELAY,
   drawBasins,
+  hitSpeed,
   widestCrater,
   type Target,
 } from '../impactRate';
@@ -38,7 +39,11 @@ function struck(made: Made, from: number, seed: number, star: StarFacts = SUN): 
   const radius = f.radius * EARTH_RADIUS_KM;
   const widest = widestCrater(target, radius, star.mass);
   const d = drawBasins(createRng(seed), rate, radius, widest, from, star.age);
-  return { ...made, impacts: d.largest, bombarded: { rate, from, basins: d.count } };
+  return {
+    ...made,
+    impacts: d.largest,
+    bombarded: { rate, from, basins: d.count, speed: hitSpeed(target, star.mass) },
+  };
 }
 const today = (made: Made, seed: number, star: StarFacts = SUN) => {
   const { values, fixed, contexts } = evolveMade(made, { rules: RULES, seed: `${seed}`, star });

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { next } from '../../foundation/math/rng';
 import { J2000_JD } from '../../foundation/math/time';
 import { validateBodySystem } from '../../model/system/body';
 import { totalOf } from './cores';
@@ -236,7 +235,6 @@ const BUSY: readonly DepositRule[] = [
     material: 'silicate-rock',
     applies: () => true,
     when: (input) => input.past.melt !== 'none' || input.fixed.mass > 0,
-    odds: 1,
     grade: 'bulk',
     setting: (input) => (input.world ? 'crust' : 'body'),
     tonnes: (input, rng) =>
@@ -248,8 +246,8 @@ const BUSY: readonly DepositRule[] = [
     material: 'iron-nickel',
     applies: (input) => input.role === 'small-body',
     when: () => true,
-    odds: (input) => Math.min(0.9, 0.5 * input.chemistry.elements.sulfur),
-    grade: (input, rng) => (input.past.brokenCore || next(rng) < 0.5 ? 'rich' : 'lean'),
+    rarity: (input) => 0.5 * input.chemistry.elements.sulfur,
+    grade: 'lean',
     setting: 'body',
     tonnes: (input) => bodyTonnes(input.fixed, 0.1),
     rests: ['brokenCore'],
@@ -260,7 +258,7 @@ const BUSY: readonly DepositRule[] = [
     applies: (input) => input.world !== undefined,
     when: (input) => input.past.impacts.length > 0,
     each: (input) => input.past.impacts.map((i, k) => ({ key: `c${k}`, craterKm: i.craterKm })),
-    odds: 0.5,
+    rarity: 0.5,
     grade: 'lean',
     setting: 'crater',
     tonnes: (input, rng, instance) =>

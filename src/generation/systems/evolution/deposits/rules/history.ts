@@ -1,13 +1,14 @@
 /**
  * The deposit rules' "Concentrated by a body's history" table (S16-11 in planning/sprint-16.md;
  * "Concentrated by a body's history" in planning/notes/deposit-rules.md): one rule per row, in its
- * order. Odds and thresholds are named constants here, placeholders for step 7 and the checkpoint
- * to tune (S16-19).
+ * order. Each places its deposit wherever its conditions hold (S16c-35): no chance decides, so a rich
+ * grade is as rare as the history it needs. Thresholds, each with its reason, and rarities (how much
+ * of the setting holds the ore) are named constants here.
  *
- * Element ratios (S16-6): sulfur scales the odds of nickel and hydrothermal sulfides (the rows the
- * table marks "× sulfur"); uranium the hidden number of lean uranium and the odds of rich uranium;
- * phosphorus the odds of volcanic phosphate and the hidden number of every phosphate. No odds pass
- * `MAX_ODDS`. Life's rules read the most life ever reached (S16-2), so a dead world keeps its ores.
+ * Element ratios (S16-6) scale the rarities they scaled as odds: sulfur of nickel and hot-water
+ * sulfides, uranium of rich uranium, phosphorus of volcanic phosphate; and the hidden numbers of lean
+ * uranium (uranium) and every phosphate (phosphorus). Life's rules read the most life ever reached
+ * (S16-2), so a dead world keeps its ores.
  *
  * Ores in the crust, lava plains, basins and craters need the rock within reach (`rockySurface`):
  * not under a global ocean, ice or a molten surface. Two rows read deposits placed before them on
@@ -15,42 +16,68 @@
  * with rich rare-earth ore, and rich uranium after lean uranium.
  */
 
-import { next, type Rng } from '../../../../../foundation/math/rng';
-import type { DepositGrade } from '../../../../../model/system/body';
+import type { Rng } from '../../../../../foundation/math/rng';
+import { BASIN_KM } from '../../../impactRate';
+import { makesOxygen } from '../../rules/life';
 import type { DepositInput, DepositRule } from '../rule';
 import { bodyTonnes, regionalTonnes, SETTING_SHAPE, type SettingShape } from '../size';
-import { MAX_ODDS } from './ices';
-import { gasShare, iceTotalShare, isSmall, keepsAir, rockySurface } from './facts';
+import {
+  gasShare,
+  iceTotalShare,
+  IMPACTOR_RARITY,
+  impactorBasin,
+  isSmall,
+  keepsAir,
+  lightCrust,
+  rockySurface,
+} from './facts';
 
 /** A crater at least this wide, km, can hold impact sulfides (Sudbury's is about 130 to 250). */
 export const IMPACT_ORE_CRATER_KM = 100;
-/** A body at least this massive, M⊕, can hold a layered intrusion: a very large magma body that
- *  cooled slowly in an evolved crust (Earth's Bushveld and Stillwater, in old continents). */
-export const LAYERED_MASS = 0.1;
-/** Years of volcanism for carbonatites, and so rich rare earths (the deposit rules' ~2 Gyr). */
-export const REE_VOLCANIC_YEARS = 2e9;
-/** Years of oxidising water rich uranium needs (S15-26's `oxidising`, lasting; ~500 Myr). */
-export const URANIUM_WATER_YEARS = 5e8;
+/**
+ * Molten rock drops nickel and copper as sulfides only once it holds all the sulfur it can: here,
+ * where the body has more sulfur than the Sun's mix (S16c-35's condition for hot lavas; an impact's
+ * melt needs it too: Sudbury's took much of its sulfur from the crust it melted).
+ */
+export const SULFUR_RICH = 1;
+/** Lavas make phosphate ore on a body with more phosphorus than the Sun's mix, as Mars (deposit
+ *  rules: "a phosphorus-rich body"). */
+export const PHOSPHORUS_RICH = 1;
+/**
+ * Years of volcanism before a very large magma body can cool slowly in a crust old and thick enough
+ * to hold it: Earth's three giant platinum intrusions came 1.9 (Stillwater, 2.7 Gyr ago) to 2.5 Gyr
+ * (Bushveld, 2.06) after it formed, into the first old continents (Maier & Groves 2011, Miner.
+ * Deposita 46, 841). The plates it also needs hold only on a planet of half Earth's mass or more
+ * (`PLATES_MASS`), so size needs no limit here.
+ */
+export const LAYERED_VOLCANIC_YEARS = 1.9e9;
+/**
+ * Years of volcanism for rich rare earths: carbonatites come from slight melting under old, thick
+ * plates, and Earth's oldest rich one, Mount Weld, is 2.06 Gyr old, 2.5 Gyr after Earth formed.
+ */
+export const REE_VOLCANIC_YEARS = 2.5e9;
+/**
+ * Years of oxidising water for rich uranium: oxygen rose about 2.4 Gyr ago, and the ores of over 0.1%
+ * uranium gathered along old erosion surfaces, 1.6 Gyr ago in the Athabasca basin, the richest, once
+ * thick beds had been laid under oxygen. 0.5 Gyr until sprint 16c.
+ */
+export const URANIUM_WATER_YEARS = 1e9;
 
-export const NICKEL_SULFIDE_ODDS = 0.4;
-export const HYDROTHERMAL_SULFIDE_ODDS = 0.4;
-export const PLATE_SULFIDE_ODDS = 0.8;
-/** Each large crater's chance of sulfide ore… */
-export const IMPACT_SULFIDE_ODDS = 0.15;
-/** …and of its being rich, else lean. */
-export const IMPACT_RICH = 0.3;
-/** A broken core's platinum is rich this often, else lean. */
-export const CORE_PLATINUM_RICH = 0.5;
-export const LAYERED_PLATINUM_ODDS = 0.1;
-export const LEAN_REE_ODDS = 0.6;
-export const RICH_REE_ODDS = 0.2;
-export const RICH_URANIUM_ODDS = 0.3;
-export const VOLCANIC_PHOSPHATE_ODDS = 0.5;
-export const CARBONATITE_PHOSPHATE_ODDS = 0.6;
-export const BRINE_PHOSPHATE_ODDS = 0.7;
-export const LIFE_PHOSPHATE_ODDS = 0.9;
-export const DRY_BASIN_SALTS_ODDS = 0.8;
-export const BRINE_SALTS_ODDS = 0.6;
+// Median rarities (S16c-35): the odds these rules had until sprint 16c.
+export const NICKEL_SULFIDE_RARITY = 0.4;
+export const HYDROTHERMAL_SULFIDE_RARITY = 0.4;
+export const PLATE_SULFIDE_RARITY = 0.8;
+export const IMPACT_SULFIDE_RARITY = 0.15;
+export const LAYERED_PLATINUM_RARITY = 0.1;
+export const LEAN_REE_RARITY = 0.6;
+export const RICH_REE_RARITY = 0.2;
+export const RICH_URANIUM_RARITY = 0.3;
+export const VOLCANIC_PHOSPHATE_RARITY = 0.5;
+export const CARBONATITE_PHOSPHATE_RARITY = 0.6;
+export const BRINE_PHOSPHATE_RARITY = 0.7;
+export const LIFE_PHOSPHATE_RARITY = 0.9;
+export const DRY_BASIN_SALTS_RARITY = 0.8;
+export const BRINE_SALTS_RARITY = 0.6;
 
 /** Phosphorus in an ocean under ice, as a share (0.003 to 0.07%; Enceladus's is near the top). */
 export const BRINE_PHOSPHATE_BAND = [0.003e-2, 0.07e-2] as const;
@@ -72,15 +99,6 @@ export const SMALL_BODY_SALTS = 0.02;
  *  about 16% of its surface), 30 m deep. */
 export const REE_PROVINCE_SHAPE: SettingShape = { depthKm: 0.03, area: [0.05, 0.2], density: 3 };
 
-/** Odds times a ratio, at most `MAX_ODDS` (S16-6). */
-const scaled = (odds: number, ratio: number) => Math.min(MAX_ODDS, odds * ratio);
-
-/** Rich this often, else lean: one draw. */
-const richOr =
-  (share: number) =>
-  (_input: DepositInput, rng: Rng): DepositGrade =>
-    next(rng) < share ? 'rich' : 'lean';
-
 /** A stepped body: the rules on planets and moons. */
 const stepped = (input: DepositInput) => input.world !== undefined;
 
@@ -94,6 +112,13 @@ const brineTonnes = (input: DepositInput, rng: Rng) =>
 const sulfur = (input: DepositInput) => input.chemistry.elements.sulfur;
 const uranium = (input: DepositInput) => input.chemistry.elements.uranium;
 const phosphorus = (input: DepositInput) => input.chemistry.elements.phosphorus;
+
+/**
+ * Sulfur enough for a melt to drop sulfides (`SULFUR_RICH`). A giant impact's moon boiled off its
+ * sulfur with its water: the Moon's mantle has about a quarter of Earth's.
+ */
+const sulfurRich = (input: DepositInput) =>
+  sulfur(input) > SULFUR_RICH && input.fixed.origin !== 'impact';
 
 /** Volcanism and water together in its past, on or under the surface (seas, or ground ice). */
 const volcanicAndWet = (input: DepositInput) =>
@@ -112,47 +137,37 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     id: 'nickel-sulfides',
     material: 'sulfide-ore',
     applies: stepped,
-    when: (input) => rockySurface(input) && input.past.hotLavas,
-    odds: (input) => scaled(NICKEL_SULFIDE_ODDS, sulfur(input)),
+    when: (input) =>
+      rockySurface(input) && input.past.hotLavas && input.past.melt === 'full' && sulfurRich(input),
+    rarity: (input) => NICKEL_SULFIDE_RARITY * sulfur(input),
     grade: 'lean',
     setting: 'lava-plains',
     tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE['lava-plains'], rng),
     rests: ['hotLavas'],
   },
   {
+    // Hot springs over long-lived magma under water, along plates' edges.
     id: 'hydrothermal-sulfides',
     material: 'sulfide-ore',
     applies: stepped,
-    when: (input) => rockySurface(input) && volcanicAndWet(input),
-    odds: (input) => scaled(HYDROTHERMAL_SULFIDE_ODDS, sulfur(input)),
+    when: (input) => rockySurface(input) && volcanicAndWet(input) && input.past.everPlates,
+    rarity: (input) => HYDROTHERMAL_SULFIDE_RARITY * sulfur(input),
     // Lean only (step 7): copper-rich sulfides need plates (`plate-sulfides`) or an impact's melt.
     grade: 'lean',
     setting: 'crust',
     tonnes: crustTonnes,
-    rests: ['volcanicYears', 'wetYears'],
+    rests: ['volcanicYears', 'wetYears', 'everPlates'],
   },
   {
-    // Plates need liquid water (S15-25), so "with water" is its wet years.
-    id: 'plate-sulfides',
+    // Hot water in a large crater, for up to a few million years (S16c-40; Osinski et al. 2013,
+    // Icarus 224, 347): the zinc and copper ores over Sudbury's melt.
+    id: 'crater-springs',
     material: 'sulfide-ore',
     applies: stepped,
-    when: (input) => rockySurface(input) && input.past.everPlates && input.past.wetYears > 0,
-    odds: PLATE_SULFIDE_ODDS,
-    grade: 'rich',
-    setting: 'crust',
-    tonnes: crustTonnes,
-    rests: ['everPlates', 'wetYears'],
-  },
-  {
-    // One try per large crater, each from its own stream (S16-18).
-    id: 'impact-sulfides',
-    material: 'sulfide-ore',
-    applies: stepped,
-    when: (input) =>
-      rockySurface(input) && input.past.impacts.some((i) => i.craterKm >= IMPACT_ORE_CRATER_KM),
+    when: (input) => rockySurface(input) && input.past.impacts.some((i) => i.kept && i.hotWater),
     each: (input) =>
       input.past.impacts.flatMap((i, k) =>
-        i.craterKm >= IMPACT_ORE_CRATER_KM
+        i.kept && i.hotWater
           ? [
               {
                 key: `crater${k}`,
@@ -162,11 +177,46 @@ export const HISTORY_RULES: readonly DepositRule[] = [
             ]
           : [],
       ),
-    odds: IMPACT_SULFIDE_ODDS,
-    grade: richOr(IMPACT_RICH),
+    rarity: (input) => HYDROTHERMAL_SULFIDE_RARITY * sulfur(input),
+    grade: 'lean',
     setting: 'crater',
     tonnes: (input, rng, instance) =>
       regionalTonnes(input, SETTING_SHAPE.crater, rng, instance?.craterKm),
+    rests: ['impacts'],
+  },
+  {
+    // Plates need liquid water (S15-25), so "with water" is its wet years.
+    id: 'plate-sulfides',
+    material: 'sulfide-ore',
+    applies: stepped,
+    when: (input) => rockySurface(input) && input.past.everPlates && input.past.wetYears > 0,
+    rarity: PLATE_SULFIDE_RARITY,
+    grade: 'rich',
+    setting: 'crust',
+    tonnes: crustTonnes,
+    rests: ['everPlates', 'wetYears'],
+  },
+  {
+    // Sulfides sunk to the floor of an impact's melt (S16c-40), certain; one deposit for all the
+    // body's large basins, growing with how many show. Lean: Sudbury's average about 1% copper.
+    id: 'impact-sulfides',
+    material: 'sulfide-ore',
+    applies: stepped,
+    when: (input) =>
+      rockySurface(input) &&
+      input.past.melt === 'full' &&
+      sulfurRich(input) &&
+      input.past.impacts.some((i) => i.kept && i.craterKm >= IMPACT_ORE_CRATER_KM),
+    rarity: IMPACT_SULFIDE_RARITY,
+    grade: 'lean',
+    setting: 'crater',
+    tonnes: (input, rng) =>
+      regionalTonnes(
+        input,
+        SETTING_SHAPE.crater,
+        rng,
+        BASIN_KM * Math.sqrt(input.world!.cratering?.basins ?? 1),
+      ),
     rests: ['impacts'],
   },
   {
@@ -174,26 +224,35 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     material: 'platinum-ore',
     applies: isSmall,
     when: (input) => input.past.brokenCore,
-    odds: 1,
-    grade: richOr(CORE_PLATINUM_RICH),
+    grade: 'rich',
     setting: 'body',
-    // The platinum is spread through the whole metal body.
+    // Rich, always: iron meteorites hold 5 to 30 g/t of platinum metals, Earth's rich ores 3 to 10.
+    // It is spread through the whole metal body.
     tonnes: (input) => bodyTonnes(input.fixed, 1),
     rests: ['brokenCore'],
   },
   {
-    // Step 7: an intrusion in an evolved crust (plates ever, as rich uranium's), not any slowly
-    // frozen magma ocean, which every rocky planet over `LAYERED_MASS` had (2 990 bodies in
-    // seed-1 to seed-1000): asteroids are platinum's main source, planets a second (decision 616).
+    id: 'impactor-platinum',
+    material: 'platinum-ore',
+    applies: stepped,
+    when: (input) => impactorBasin(input) !== undefined,
+    rarity: IMPACTOR_RARITY,
+    grade: 'lean',
+    setting: 'crater',
+    tonnes: (input, rng) =>
+      regionalTonnes(input, SETTING_SHAPE.crater, rng, impactorBasin(input)!.craterKm),
+    rests: ['impacts'],
+  },
+  {
+    // A very large magma body cooled slowly in an evolved crust: plates and long volcanism.
     id: 'layered-platinum',
     material: 'platinum-ore',
     applies: stepped,
     when: (input) =>
       rockySurface(input) &&
       input.past.everPlates &&
-      input.past.volcanicYears > 0 &&
-      input.fixed.mass >= LAYERED_MASS,
-    odds: LAYERED_PLATINUM_ODDS,
+      input.past.volcanicYears >= LAYERED_VOLCANIC_YEARS,
+    rarity: LAYERED_PLATINUM_RARITY,
     grade: 'rich',
     setting: 'crust',
     tonnes: crustTonnes,
@@ -203,29 +262,31 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     id: 'lean-rare-earths',
     material: 'rare-earth-ore',
     applies: stepped,
-    when: (input) => rockySurface(input) && input.past.magmaOceanSlow,
-    odds: LEAN_REE_ODDS,
+    when: (input) => lightCrust(input) && input.past.magmaOceanSlow,
+    rarity: LEAN_REE_RARITY,
     grade: 'lean',
     setting: 'crust',
     tonnes: (input, rng) => regionalTonnes(input, REE_PROVINCE_SHAPE, rng),
     rests: ['magmaOceanSlow'],
   },
   {
-    // Carbon dioxide in the air today is the volcanoes' (the magma ocean's has long weathered or
-    // escaped where it would have mattered).
+    // Carbonatites need carbonate-rich magma (S16c-35): carbonates laid by seas and carried down by
+    // plates (both need liquid water; Dasgupta & Hirschmann 2010, Earth Planet. Sci. Lett. 298, 1),
+    // on a body that keeps its volcanoes' carbon dioxide.
     id: 'rich-rare-earths',
     material: 'rare-earth-ore',
     applies: stepped,
     when: (input) =>
       rockySurface(input) &&
+      input.past.everPlates &&
       input.past.volcanicYears >= REE_VOLCANIC_YEARS &&
       keepsAir(input) &&
       gasShare(input, 'carbon-dioxide') > 0,
-    odds: RICH_REE_ODDS,
+    rarity: RICH_REE_RARITY,
     grade: 'rich',
     setting: 'crust',
     tonnes: crustTonnes,
-    rests: ['volcanicYears'],
+    rests: ['everPlates', 'volcanicYears'],
   },
   {
     // A by-product: it rests on the rare-earth deposit it reads, whose own basis it shares.
@@ -234,7 +295,6 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     applies: stepped,
     reads: ['lean-rare-earths', 'rich-rare-earths'],
     when: (_input, placed) => placed.length > 0,
-    odds: 1,
     grade: 'lean',
     setting: 'crust',
     scale: uranium,
@@ -254,7 +314,7 @@ export const HISTORY_RULES: readonly DepositRule[] = [
       rockySurface(input) &&
       (placed.length > 0 || input.past.everPlates) &&
       input.past.oxidisingYears >= URANIUM_WATER_YEARS,
-    odds: (input) => scaled(RICH_URANIUM_ODDS, uranium(input)),
+    rarity: (input) => RICH_URANIUM_RARITY * uranium(input),
     grade: 'rich',
     setting: (input) => (input.past.dried !== 'no' ? 'basin' : 'crust'),
     tonnes: (input, rng) =>
@@ -265,8 +325,9 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     id: 'volcanic-phosphate',
     material: 'phosphate',
     applies: stepped,
-    when: (input) => rockySurface(input) && input.past.volcanicYears > 0,
-    odds: (input) => scaled(VOLCANIC_PHOSPHATE_ODDS, phosphorus(input)),
+    when: (input) =>
+      rockySurface(input) && input.past.volcanicYears > 0 && phosphorus(input) > PHOSPHORUS_RICH,
+    rarity: (input) => VOLCANIC_PHOSPHATE_RARITY * phosphorus(input),
     grade: 'lean',
     setting: 'crust',
     scale: phosphorus,
@@ -279,19 +340,19 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     applies: stepped,
     reads: ['rich-rare-earths'],
     when: (_input, placed) => placed.length > 0,
-    odds: CARBONATITE_PHOSPHATE_ODDS,
+    rarity: CARBONATITE_PHOSPHATE_RARITY,
     grade: 'rich',
     setting: 'crust',
     scale: phosphorus,
     tonnes: crustTonnes,
-    rests: ['volcanicYears'],
+    rests: ['everPlates', 'volcanicYears'],
   },
   {
     id: 'brine-phosphate',
     material: 'phosphate',
     applies: stepped,
     when: (input) => input.past.oceanUnderIce && input.past.oceanOnRock,
-    odds: BRINE_PHOSPHATE_ODDS,
+    rarity: BRINE_PHOSPHATE_RARITY,
     grade: 'lean',
     setting: 'brine',
     band: BRINE_PHOSPHATE_BAND,
@@ -300,11 +361,13 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     rests: ['oceanUnderIce', 'oceanOnRock'],
   },
   {
+    // Phosphorites: the oldest are about 2 Gyr old, after life's oxygen (Papineau 2010, Astrobiology
+    // 10, 165), so life that makes it.
     id: 'life-phosphate',
     material: 'phosphate',
     applies: stepped,
-    when: (input) => rockySurface(input) && input.past.life !== 'none' && input.past.shallowSeas,
-    odds: LIFE_PHOSPHATE_ODDS,
+    when: (input) => rockySurface(input) && makesOxygen(input.past.life) && input.past.shallowSeas,
+    rarity: LIFE_PHOSPHATE_RARITY,
     grade: 'rich',
     setting: 'basin',
     scale: phosphorus,
@@ -317,7 +380,6 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     material: 'phosphate',
     applies: stepped,
     when: ({ world }) => world!.life !== 'none' && world!.surface === 'ocean',
-    odds: 1,
     grade: 'lean',
     setting: 'ocean',
     band: [BIOMASS_P_BAND[0] * NO_LAND_FACTOR, BIOMASS_P_BAND[1] * NO_LAND_FACTOR],
@@ -330,7 +392,7 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     material: 'salts',
     applies: stepped,
     when: (input) => rockySurface(input) && driedBasins(input),
-    odds: DRY_BASIN_SALTS_ODDS,
+    rarity: DRY_BASIN_SALTS_RARITY,
     grade: 'bulk',
     setting: 'basin',
     band: SALTS_BAND,
@@ -344,7 +406,7 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     material: 'salts',
     applies: () => true,
     when: (input) => (stepped(input) ? input.past.oceanUnderIce : wetInside(input)),
-    odds: BRINE_SALTS_ODDS,
+    rarity: BRINE_SALTS_RARITY,
     grade: 'bulk',
     setting: (input) => (stepped(input) ? 'brine' : 'body'),
     band: SALTS_BAND,

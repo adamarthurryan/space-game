@@ -417,8 +417,13 @@ export const SOLAR_MATERIALS: Readonly<
     why: "Callisto's dirty ice; captured moons such as Phoebe",
   },
   'silicate-rock': { planetsAndMoons: 'bulk', all: 'bulk', why: 'the rocky planets and the Moon' },
-  // No unmelted stony moon; metallic asteroids such as Psyche are broken cores.
-  'iron-nickel': { planetsAndMoons: 'none', all: 'rich', why: 'metallic asteroids' },
+  // Metallic asteroids such as Psyche are broken cores; the Moon's is inferred from the extra mass
+  // under its largest basin (S16c-40).
+  'iron-nickel': {
+    planetsAndMoons: 'lean',
+    all: 'rich',
+    why: "an impactor's metal under the Moon's South Pole-Aitken basin; metallic asteroids",
+  },
   'light-metal-ore': {
     planetsAndMoons: 'rich',
     all: 'rich',

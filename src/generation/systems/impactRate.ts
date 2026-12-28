@@ -142,7 +142,8 @@ const focusing = (t: Target, starMass: number): number =>
 /** The Moon, which the curve was measured on. */
 const MOON_TARGET: Target = { a: 1, escapeSpeed: 2.38, gravity: 0.1654, orbitSpeed: 1.02 };
 const MOON_FOCUSING = focusing(MOON_TARGET, 1);
-const MOON_SPEED = hitSpeed(MOON_TARGET, 1);
+/** The typical speed of impacts on the Moon, km/s: 12.4. */
+export const MOON_SPEED = hitSpeed(MOON_TARGET, 1);
 
 /** How wide the crater of one impactor is, relative to its crater on the Moon. */
 export const craterScale = (t: Target, starMass: number): number =>

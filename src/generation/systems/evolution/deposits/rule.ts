@@ -63,6 +63,10 @@ export interface DepositFixed {
   tilt?: number;
   /** The star's age: today, years after collapse. */
   age: number;
+  /** The comets and asteroids falling where it is, against the Moon's today: stepped bodies only. */
+  rain?: number;
+  /** The typical speed of impacts on it, km/s (`hitSpeed`): stepped bodies only. */
+  impactSpeed?: number;
 }
 
 /** What a deposit rule reads about one body (S16-14). */
@@ -116,24 +120,25 @@ export interface DepositRule {
    */
   reads?: readonly string[];
   /**
-   * For a rule that places more than one deposit on a body (S16-18): its instances, each tried
-   * alone (odds, grade, hidden number, size) from its own stream. Absent: one deposit at most.
+   * For a rule that places more than one deposit on a body (S16-18): its instances, each made
+   * alone (rarity, hidden number, size) from its own stream. Absent: one deposit at most.
    */
   each?: (input: DepositInput) => readonly DepositInstance[];
   /**
-   * Chance it places the deposit: a number, or a function of the input (element ratios). Exactly
-   * the number 1 ("always") draws nothing for it; anything else draws one number.
+   * The median of the deposit's hidden rarity (S16c-35, `drawRarity`): how much of its setting holds
+   * it, as a share, or a function of the input (element ratios). It never decides whether there is a
+   * deposit: `applies` and `when` alone do. Absent: all of the setting (1), and nothing is drawn.
    */
-  odds: number | ((input: DepositInput) => number);
-  /** A grade, or one drawn from the rule's stream (after the odds). */
-  grade: DepositGrade | ((input: DepositInput, rng: Rng) => DepositGrade);
+  rarity?: number | ((input: DepositInput) => number);
+  grade: DepositGrade;
   setting: DepositSetting | ((input: DepositInput) => DepositSetting);
   /**
    * The factor on the hidden number from the body's chemistry (S16-6, S16-12): an element ratio,
    * or the carbon in carbonaceous rock. 1 if absent. The number is clamped to its band after it.
    */
   scale?: (input: DepositInput, grade: DepositGrade) => number;
-  /** Tonnes of ore within reach (S16-13), drawn last. */
+  /** Tonnes of ore within reach (S16-13) where all the setting holds it, drawn last; the rarity
+   *  then takes its share. */
   tonnes: (input: DepositInput, rng: Rng, instance?: DepositInstance) => number;
   /**
    * A narrower band for the hidden number than the grade's, e.g. phosphate in brine; or a function

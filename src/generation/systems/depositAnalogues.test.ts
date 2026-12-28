@@ -5,30 +5,22 @@
  * deposits by `DEPOSIT_RULES`, over `RUNS` streams each, against the deposit rules' table
  * (planning/notes/deposit-rules.md, "A test against the solar system").
  *
+ * A rule whose conditions hold always places its deposit (S16c-35), so these are certainties: what a
+ * body is known to hold is there in every run, what it is known to lack in none. Only what stage 6
+ * itself leaves to chance (Titan's methane today, layering) is a share.
+ *
  * Some hand-made bodies differ from sprint 15's, or from a plain starting state, so that stage 6
  * reaches the deposit rules' description of them (the plan: fix the body, not the rule):
+ * - The Moon came of a giant impact, which boiled off its sulfur, and has the South Pole-Aitken
+ *   basin, dated about 4.3 billion years ago.
  * - Earth counts only the runs whose life came to make oxygen (the table's "a living world with
- *   oxygen"): 86% of them, all whose seas came to stay (S16c-34).
- * - Mars holds about 50 m of water (`testBodies.ts`), so its ice doesn't cover its rock.
+ *   oxygen"): most of them, all whose seas came to stay (S16c-34); and not the few frozen over
+ *   today (a snowball), whose rock is out of reach.
+ * - Mars holds about 50 m of water (`testBodies.ts`), so its ice doesn't cover its rock; and its own
+ *   mix, rich in phosphorus and sulfur (`MARS_MIX`).
  * - Titan makes its own air from its ices (S16c-16), and its methane only while its present-day
  *   draw says it is resupplied (`METHANE_DUTY`).
  * - The metallic asteroid starts as a broken core (the small-body pass makes one 1 time in 5).
- *
- * Measured shares of the runs (step 6 of sprint 16):
- * - Moon: light metals 0.855, lean rare earths with lean uranium 0.575, polar ice 0.590; rich
- *   uranium and salts 0.
- * - Earth: rich phosphate 0.915, rich sulfides 0.825, salts 0.835, rich uranium 0.330, rich rare
- *   earths 0.180; iron-nickel 0; nitrogen, from its air, 1 (S16b-60) (re-measured after the checkpoint's even odds for life and ice
- *   limits; the other bodies' shares are unchanged).
- * - Mars: salts 0.795, lean phosphate 0.485, ground ice 0.765, nickel sulfides 0.405; plate
- *   sulfides and light metals 0.
- * - Metallic asteroid: iron-nickel and platinum 1, rich platinum 0.475; water ice and salts 0.
- * - Carbonaceous asteroid: carbonaceous rock 1, salts 0.535; rich metal ores 0.
- * - Enceladus: water ice 1, salts 0.595, phosphate in brine 0.695; metal ores 0.
- * - Titan: water ice and methane 0.705, nitrogen, from its air, 1 (S16b-64); metal ores 0. Since
- *   its air comes from its ices (S16c-16): water ice and methane 0.845, methane in its air 0.485.
- * - Triton: water ice 1, nitrogen ice 0.595, methane 0.690; metal ores 0.
- * - Pluto: water ice 1, nitrogen ice 0.605, methane 0.705; metal ores 0.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -37,12 +29,12 @@ import { createRng } from '../../foundation/math/rng';
 import type { Deposit } from '../../model/system/body';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
 import { smallBodyInput, steppedInput, placeDeposits } from './evolution/deposits/place';
-import type { PastFacts } from './evolution/deposits/past';
+import type { DepositInput } from './evolution/deposits/rule';
 import { presentDay } from './evolution/presentDay';
 import { RULES } from './evolution/rules';
 import { makesOxygen } from './evolution/rules/life';
 import { brokenCoreMass, evolveSmallBody } from './evolution/smallBodies';
-import { tidalHeatOf, type BodyStateValues } from './evolution/state';
+import { tidalHeatOf, type BodyFixed, type BodyStateValues } from './evolution/state';
 import {
   DISK,
   EARTH,
@@ -54,7 +46,8 @@ import {
   type Made,
 } from './evolution/testBodies';
 import { smallMassOf } from './physical';
-import type { HistoryEntry, WorkingSmallBody } from './types';
+import { bodyRate, MOON_SPEED } from './impactRate';
+import type { ElementMix, HistoryEntry, WorkingSmallBody } from './types';
 
 const RUNS = 200;
 /** The most streams tried for a body whose runs are filtered by their history. */
@@ -83,15 +76,23 @@ function steppedRuns(
   {
     start = {},
     keep,
-  }: { start?: Partial<BodyStateValues>; keep?: (past: PastFacts) => boolean } = {},
+    fixed = {},
+    elements = {},
+  }: {
+    start?: Partial<BodyStateValues>;
+    keep?: (input: DepositInput) => boolean;
+    fixed?: Partial<BodyFixed>;
+    /** Its own element ratios, in place of the Sun's with a scatter. */
+    elements?: Partial<ElementMix>;
+  } = {},
 ): Deposit[][] {
   const runs: Deposit[][] = [];
   for (let k = 0; runs.length < RUNS; k++) {
     if (k >= MAX_TRIES) throw new Error(`${name}: too few runs kept`);
     const seed = `deposit-analogue-${name}-${k}`;
-    const out = evolveMade(made, { rules: RULES, seed, start });
+    const out = evolveMade(made, { rules: RULES, seed, start, fixed });
     const world = presentDay(out.values, out.fixed, SUN.age);
-    const input = steppedInput(
+    const plain = steppedInput(
       'test',
       out.fixed,
       out.values,
@@ -101,7 +102,12 @@ function steppedRuns(
       DISK.iceLines,
       createRng(seed),
     );
-    if (keep && !keep(input.past)) continue;
+    const { chemistry } = plain;
+    const input = {
+      ...plain,
+      chemistry: { ...chemistry, elements: { ...chemistry.elements, ...elements } },
+    };
+    if (keep && !keep(input)) continue;
     runs.push(placeDeposits(input, DEPOSIT_RULES, createRng(seed)));
   }
   return runs;
@@ -159,6 +165,30 @@ function smallBody(
     formedTime,
   };
 }
+
+/** The Moon, with its largest basin and the bombardment the Sun's planets had. */
+const REAL_MOON: Made = {
+  ...MOON,
+  formedTime: 5e7,
+  orbitSpeed: 1.02,
+  impacts: [{ time: 2.7e8, craterKm: 2400 }],
+  bombarded: {
+    rate: bodyRate(
+      { leftovers: 1, asteroids: 1, comets: 1 },
+      { a: 1, escapeSpeed: 2.38, gravity: 0.1654, orbitSpeed: 1.02 },
+      1,
+      true,
+    ),
+    from: 2.25e8,
+    basins: 45,
+    speed: MOON_SPEED,
+  },
+};
+/**
+ * Mars is richer than Earth in phosphorus (its mantle about 0.16% P₂O₅ against 0.02) and sulfur
+ * (Wänke & Dreibus 1988). Round numbers: the rules ask only for more than the Sun's.
+ */
+const MARS_MIX = { phosphorus: 3, sulfur: 2 };
 
 /** Enceladus: a disk moon of a Saturn, about 40% ice, heated by the tides of its forced e (Dione's 2 : 1). */
 const ENCELADUS: Made = {
@@ -245,62 +275,71 @@ function expectShares(
 }
 
 describe(`the solar system's deposits (${RUNS} runs each)`, () => {
-  it('the Moon: light metals, lean rare earths with lean uranium, polar ice; no rich uranium or salts', () => {
-    expectShares('moon', steppedRuns('moon', MOON), [
-      ['light metals', has('light-metal-ore'), { min: 0.7 }],
-      [
-        'lean rare earths with lean uranium',
-        bothOf(has('rare-earth-ore', 'lean'), has('uranium-ore', 'lean')),
-        { min: 0.5 },
-      ],
-      ['polar ice', byRule('polar-ice'), { min: 0.5 }],
+  it('the Moon: rich light metals, lean rare earths and uranium, polar ice, impactor metal; no sulfides, salts or rich uranium', () => {
+    const runs = steppedRuns('moon', REAL_MOON, { fixed: { origin: 'impact' } });
+    expectShares('moon', runs, [
+      ['highland crust', byRule('highland-crust'), { exactly: ALL }],
+      ['titanium lava', byRule('titanium-lava'), { exactly: ALL }],
+      ['basalt', byRule('lean-light-metals'), { exactly: ALL }],
+      ['lean rare earths', byRule('lean-rare-earths'), { exactly: ALL }],
+      ['lean uranium', has('uranium-ore', 'lean'), { exactly: ALL }],
+      ['polar ice', byRule('polar-ice'), { exactly: ALL }],
+      ['metal under its largest basin', byRule('impactor-metal'), { exactly: ALL }],
       ['rich uranium', has('uranium-ore', 'rich'), { exactly: NONE }],
+      ['rich rare earths', has('rare-earth-ore', 'rich'), { exactly: NONE }],
+      ['rich platinum', has('platinum-ore', 'rich'), { exactly: NONE }],
+      ['sulfides', has('sulfide-ore'), { exactly: NONE }],
       ['salts', has('salts'), { exactly: NONE }],
     ]);
   });
 
-  it('Earth (runs whose life made oxygen): rich phosphate, sulfides, salts; sometimes rich uranium and rare earths', () => {
-    const runs = steppedRuns('earth', EARTH, { keep: (p) => makesOxygen(p.life) });
+  it('Earth (runs whose life made oxygen): all five concentrated ores rich, salts; no metal, highlands or KREEP', () => {
+    const runs = steppedRuns('earth', EARTH, {
+      keep: ({ past, world }) => makesOxygen(past.life) && world!.surface === 'continental',
+    });
     expectShares('earth', runs, [
-      ['rich phosphate', has('phosphate', 'rich'), { min: 0.7 }],
-      ['rich sulfides', has('sulfide-ore', 'rich'), { min: 0.7 }],
-      ['salts', has('salts'), { min: 0.7 }],
-      ['rich uranium', has('uranium-ore', 'rich'), { min: 0.1 }],
-      ['rich rare earths', has('rare-earth-ore', 'rich'), { min: 0.1 }],
+      ['rich phosphate', has('phosphate', 'rich'), { exactly: ALL }],
+      ['rich sulfides', has('sulfide-ore', 'rich'), { exactly: ALL }],
+      ['rich platinum', has('platinum-ore', 'rich'), { exactly: ALL }],
+      ['rich uranium', has('uranium-ore', 'rich'), { exactly: ALL }],
+      ['rich rare earths', has('rare-earth-ore', 'rich'), { exactly: ALL }],
+      ['lean light metals', has('light-metal-ore', 'lean'), { exactly: ALL }],
+      ['salts', has('salts'), { exactly: ALL }],
       ['nitrogen', byRule('nitrogen-air'), { exactly: ALL }],
+      ['rich light metals', has('light-metal-ore', 'rich'), { exactly: NONE }],
+      ['lean rare earths', byRule('lean-rare-earths'), { exactly: NONE }],
       ['iron-nickel', has('iron-nickel'), { exactly: NONE }],
     ]);
   });
 
-  it('Mars: salts, lean phosphate, ground ice, sometimes nickel sulfides; no plate sulfides or light metals', () => {
-    expectShares('mars', steppedRuns('mars', MARS), [
-      ['salts', has('salts'), { min: 0.7 }],
-      ['lean phosphate', has('phosphate', 'lean'), { min: 0.4 }],
-      ['ground ice', byRule('ground-ice'), { min: 0.7 }],
-      ['nickel sulfides', byRule('nickel-sulfides'), { min: 0.01 }],
+  it('Mars: salts, lean phosphate, ground ice, nickel sulfides, basalt; no plate ores or highlands', () => {
+    expectShares('mars', steppedRuns('mars', MARS, { elements: MARS_MIX }), [
+      ['salts', has('salts'), { exactly: ALL }],
+      ['lean phosphate', has('phosphate', 'lean'), { exactly: ALL }],
+      ['ground ice', byRule('ground-ice'), { exactly: ALL }],
+      ['nickel sulfides', byRule('nickel-sulfides'), { exactly: ALL }],
+      ['lean light metals', has('light-metal-ore', 'lean'), { exactly: ALL }],
       ['nitrogen', has('nitrogen'), { exactly: NONE }],
-      ['plate sulfides', byRule('plate-sulfides'), { exactly: NONE }],
-      ['light metals', has('light-metal-ore'), { exactly: NONE }],
+      ['rich sulfides', has('sulfide-ore', 'rich'), { exactly: NONE }],
+      ['rich light metals', has('light-metal-ore', 'rich'), { exactly: NONE }],
+      ['rare earths', has('rare-earth-ore'), { exactly: NONE }],
+      ['platinum', has('platinum-ore'), { exactly: NONE }],
     ]);
   });
 
-  it('a metallic asteroid: iron-nickel and platinum, rich in about half; no water ice or salts', () => {
-    const runs = smallRuns('psyche', PARENT, PSYCHE);
-    expectShares('metallic', runs, [
-      ['iron-nickel', has('iron-nickel'), { exactly: ALL }],
-      ['platinum', has('platinum-ore'), { exactly: ALL }],
+  it('a metallic asteroid: iron-nickel and platinum, rich; no water ice or salts', () => {
+    expectShares('metallic', smallRuns('psyche', PARENT, PSYCHE), [
+      ['iron-nickel', has('iron-nickel', 'rich'), { exactly: ALL }],
+      ['platinum', has('platinum-ore', 'rich'), { exactly: ALL }],
       ['water ice', has('water-ice'), { exactly: NONE }],
       ['salts', has('salts'), { exactly: NONE }],
     ]);
-    const rich = share(runs, has('platinum-ore', 'rich'));
-    expect(rich).toBeGreaterThanOrEqual(0.35);
-    expect(rich).toBeLessThanOrEqual(0.65);
   });
 
   it('a carbonaceous asteroid: carbonaceous rock, sometimes salts; no rich metal ore', () => {
     expectShares('carbonaceous', smallRuns('c-type', CARBONACEOUS), [
       ['carbonaceous rock', has('carbonaceous-rock'), { exactly: ALL }],
-      ['salts', has('salts'), { min: 0.01 }],
+      ['salts', has('salts'), { exactly: ALL }],
       ['rich metal ore', anyRichMetal, { exactly: NONE }],
     ]);
   });
@@ -311,8 +350,8 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
     const runs = steppedRuns('enceladus', ENCELADUS, { start: { layering: 'layered' } });
     expectShares('enceladus', runs, [
       ['water ice', has('water-ice'), { exactly: ALL }],
-      ['salts', has('salts'), { min: 0.5 }],
-      ['phosphate in brine', byRule('brine-phosphate'), { min: 0.5 }],
+      ['salts', has('salts'), { exactly: ALL }],
+      ['phosphate in brine', byRule('brine-phosphate'), { exactly: ALL }],
       ['metal ores', anyMetalOre, { exactly: NONE }],
     ]);
   });
@@ -320,7 +359,7 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
   it('Titan: water ice and methane, nitrogen, methane in its air while outgassing; no metal ores', () => {
     const runs = steppedRuns('titan', TITAN);
     expectShares('titan', runs, [
-      ['water ice and methane', bothOf(has('water-ice'), has('methane')), { min: 0.6 }],
+      ['water ice and methane', bothOf(has('water-ice'), has('methane')), { exactly: ALL }],
       ['nitrogen', byRule('nitrogen-air'), { exactly: ALL }],
       ['metal ores', anyMetalOre, { exactly: NONE }],
     ]);
@@ -337,8 +376,8 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
     it(`${name}: water ice, nitrogen ice, methane; no metal ores`, () => {
       expectShares(name.toLowerCase(), runs(), [
         ['water ice', has('water-ice'), { exactly: ALL }],
-        ['nitrogen ice', byRule('nitrogen-ice'), { min: 0.5 }],
-        ['methane', has('methane'), { min: 0.5 }],
+        ['nitrogen ice', byRule('nitrogen-ice'), { exactly: ALL }],
+        ['methane', has('methane'), { exactly: ALL }],
         ['metal ores', anyMetalOre, { exactly: NONE }],
       ]);
     });

@@ -1,7 +1,7 @@
 /**
  * The deposit rules' "Ices and gases" table (S16-11 in planning/sprint-16.md; "Ices and gases" in
- * planning/notes/deposit-rules.md): one rule per row, in its order. Odds and thresholds are named
- * constants here, placeholders for step 7 and the checkpoint to tune (S16-19).
+ * planning/notes/deposit-rules.md): one rule per row, in its order. Thresholds and rarities (S16c-35)
+ * are named constants here.
  *
  * Sizes (S16-13): a small body's ice is the whole body times the ice's share; a planet's or moon's
  * is regional, by setting (`SETTING_SHAPE`), or the whole column of air. Bulk ices keep their
@@ -47,12 +47,14 @@ export const COLD_POLES = 230;
 /** An ocean under ice is nearly frozen while its heat is under this many times `OCEAN_HEAT`. */
 export const BRINE_MARGIN = 3;
 
-/** Methane's odds at the Sun's C/O, times the body's C/O (S16-6), capped at `MAX_ODDS`. */
-export const METHANE_ODDS = 0.7;
-export const BRINE_AMMONIA_ODDS = 0.4;
-export const NITROGEN_ICE_ODDS = 0.6;
-/** No odds moved by an element ratio pass this (S16-6). */
-export const MAX_ODDS = 0.95;
+// Median rarities (S16c-35): the odds these rules had until sprint 16c.
+/** Methane's at the Sun's C/O, times the body's C/O (S16-6). */
+export const METHANE_RARITY = 0.7;
+export const BRINE_AMMONIA_RARITY = 0.4;
+export const NITROGEN_ICE_RARITY = 0.6;
+/** Ice in polar craters where comets and asteroids fall as on the Moon today, times how many do. */
+export const POLAR_ICE_RARITY = 0.6;
+export const GROUND_ICE_RARITY = 0.8;
 
 /** A methane share for a large icy body with no methane in its ices (it outgasses from within). */
 export const LARGE_ICY_METHANE = 0.001;
@@ -162,7 +164,6 @@ export const ICE_RULES: readonly DepositRule[] = [
     // Formed beyond the water line: an icy body (solids at least `ICY_SHARE` ice) or a comet, and
     // cold enough today to keep it.
     when: (input) => input.fixed.icy && iceShare(input, 'water') > 0 && iceStays(input, 'water'),
-    odds: 1,
     grade: 'bulk',
     setting: iceSetting,
     band: (input) => shareBand('water-ice', iceShare(input, 'water')),
@@ -173,9 +174,10 @@ export const ICE_RULES: readonly DepositRule[] = [
     id: 'polar-ice',
     material: 'water-ice',
     applies: (input) => input.world !== undefined,
-    // Stage 6's roll (S15-31): rocky, airless, small axial tilt, at 60%.
+    // Stage 6's (S15-31): rocky, airless, small axial tilt. Comets and wet asteroids bring it
+    // (S16c-40), so the more of them, the more craters hold some.
     when: (input) => input.world!.ice.polar,
-    odds: 1,
+    rarity: ({ fixed }) => POLAR_ICE_RARITY * (fixed.rain ?? 1),
     grade: 'bulk',
     setting: 'polar',
     band: POLAR_ICE_BAND,
@@ -186,9 +188,9 @@ export const ICE_RULES: readonly DepositRule[] = [
     id: 'ground-ice',
     material: 'water-ice',
     applies: (input) => input.world !== undefined && !input.fixed.icy,
-    // Stage 6's roll (S15-31): once wet, now cold, at 80%.
+    // Stage 6's (S15-31): once wet, now cold.
     when: (input) => input.world!.ice.subsurface,
-    odds: 1,
+    rarity: GROUND_ICE_RARITY,
     grade: 'bulk',
     setting: 'subsoil',
     band: GROUND_ICE_BAND,
@@ -200,7 +202,6 @@ export const ICE_RULES: readonly DepositRule[] = [
     material: 'carbon-dioxide',
     applies: (input) => input.world !== undefined,
     when: volcanicCo2Air,
-    odds: 1,
     grade: 'bulk',
     setting: 'atmosphere',
     band: (input) => shareBand('carbon-dioxide', gasShare(input, 'carbon-dioxide')),
@@ -213,7 +214,6 @@ export const ICE_RULES: readonly DepositRule[] = [
     material: 'carbon-dioxide',
     applies: (input) => input.world !== undefined,
     when: (input) => volcanicCo2Air(input) && input.fixed.temperature <= COLD_POLES,
-    odds: 1,
     grade: 'bulk',
     setting: 'polar',
     band: POLAR_CO2_BAND,
@@ -227,7 +227,6 @@ export const ICE_RULES: readonly DepositRule[] = [
     applies: () => true,
     when: (input) =>
       input.fixed.icy && hasIce(input, 'carbonDioxide') && iceStays(input, 'carbonDioxide'),
-    odds: 1,
     grade: 'bulk',
     setting: iceSetting,
     band: (input) => shareBand('carbon-dioxide', iceShare(input, 'carbonDioxide')),
@@ -244,7 +243,7 @@ export const ICE_RULES: readonly DepositRule[] = [
       iceStays(input, 'methane') &&
       (input.fixed.radiusKm >= LARGE_ICY_RADIUS ||
         iceOrigin(input) >= input.fixed.iceLines.methane),
-    odds: (input) => Math.min(MAX_ODDS, METHANE_ODDS * input.chemistry.elements.carbonToOxygen),
+    rarity: (input) => METHANE_RARITY * input.chemistry.elements.carbonToOxygen,
     grade: 'bulk',
     setting: iceSetting,
     band: (input) => shareBand('methane', Math.max(LARGE_ICY_METHANE, iceShare(input, 'methane'))),
@@ -257,7 +256,6 @@ export const ICE_RULES: readonly DepositRule[] = [
     material: 'ammonia',
     applies: () => true,
     when: ammoniaIce,
-    odds: 1,
     grade: 'lean',
     setting: iceSetting,
     // The hidden number is ammonia's share of the ice: its own, against the usual `AMMONIA_SHARE`.
@@ -274,7 +272,7 @@ export const ICE_RULES: readonly DepositRule[] = [
       ammoniaIce(input) &&
       input.past.oceanUnderIce &&
       input.values!.heat < BRINE_MARGIN * OCEAN_HEAT,
-    odds: BRINE_AMMONIA_ODDS,
+    rarity: BRINE_AMMONIA_RARITY,
     grade: 'rich',
     setting: 'brine',
     tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.brine, rng),
@@ -288,7 +286,6 @@ export const ICE_RULES: readonly DepositRule[] = [
     material: 'nitrogen',
     applies: (input) => input.values !== undefined,
     when: (input) => keepsAir(input) && (input.values!.air.nitrogen ?? 0) >= NITROGEN_AIR,
-    odds: 1,
     grade: 'bulk',
     setting: 'atmosphere',
     band: (input) => shareBand('nitrogen', gasShare(input, 'nitrogen')),
@@ -302,7 +299,6 @@ export const ICE_RULES: readonly DepositRule[] = [
     material: 'methane',
     applies: (input) => input.values !== undefined,
     when: (input) => keepsAir(input) && (input.values!.air.methane ?? 0) >= METHANE_AIR,
-    odds: 1,
     grade: 'bulk',
     setting: 'atmosphere',
     band: (input) => shareBand('methane', gasShare(input, 'methane')),
@@ -319,7 +315,7 @@ export const ICE_RULES: readonly DepositRule[] = [
       input.fixed.temperature <= NITROGEN_FROST &&
       iceStays(input, 'nitrogen') &&
       hasIce(input, 'nitrogen'),
-    odds: NITROGEN_ICE_ODDS,
+    rarity: NITROGEN_ICE_RARITY,
     grade: 'bulk',
     setting: 'surface-ice',
     band: NITROGEN_ICE_BAND,

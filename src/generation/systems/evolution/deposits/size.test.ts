@@ -5,14 +5,34 @@ import {
   airTonnes,
   BULK_CRUST,
   bodyTonnes,
+  drawRarity,
   hiddenNumber,
   logUniform,
+  RARITY_LIMITS,
   regionalTonnes,
   SETTING_SHAPE,
 } from './size';
 
 const EARTH_AREA = 5.1e8;
 const earth = { fixed: { areaKm2: EARTH_AREA } } as Parameters<typeof regionalTonnes>[0];
+
+describe('drawRarity (S16c-35)', () => {
+  it('stays within a factor of two of its median, and of its limits, from one draw', () => {
+    const rng = createRng('rarity');
+    const xs = Array.from({ length: 4000 }, () => drawRarity(0.2, rng));
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0.1);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(0.4);
+    const below = xs.filter((x) => x < 0.2).length / xs.length;
+    expect(below).toBeGreaterThan(0.45);
+    expect(below).toBeLessThan(0.55);
+    expect(drawRarity(5, rng)).toBe(RARITY_LIMITS[1]);
+    expect(drawRarity(0, rng)).toBe(RARITY_LIMITS[0]);
+    const [a, b] = [createRng('one'), createRng('one')];
+    drawRarity(0.2, a);
+    next(b);
+    expect(next(a)).toBe(next(b));
+  });
+});
 
 describe('hiddenNumber (S16-12)', () => {
   it('stays inside its band, log-uniformly, from one draw', () => {

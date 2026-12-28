@@ -167,10 +167,10 @@ describe('pastOf (S16-15)', () => {
       entry(1e8, 'large-impact', { impactsApplied: 1 }, { craterKm: 150, hotWater: 1 }),
       entry(5e8, 'large-impact', { impactsApplied: 2 }, { craterKm: 60 }),
     ];
-    const past = pastOf(valuesOf({ impactsApplied: 2 }), log, EARTH, AGE);
+    const past = pastOf(valuesOf({ impactsApplied: 2, clearedAt: 3e8 }), log, EARTH, AGE);
     expect(past.impacts).toEqual([
-      { craterKm: 150, time: 1e8, hotWater: true },
-      { craterKm: 60, time: 5e8, hotWater: false },
+      { craterKm: 150, time: 1e8, hotWater: true, kept: false },
+      { craterKm: 60, time: 5e8, hotWater: false, kept: true },
     ]);
     expect(past.basis.impacts).toHaveLength(2);
   });

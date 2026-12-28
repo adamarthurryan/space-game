@@ -429,6 +429,12 @@ export interface Deposit {
   concentration: number;
   /** Tonnes of ore within reach: a whole small body, or a regional estimate (S16-13). */
   tonnes: number;
+  /**
+   * Hidden, and shown nowhere, as `concentration` is for the player (S16c-35): the share of its
+   * setting that holds it, in (0, 1], so the smaller, the harder it is to find (sprints 19 and 20).
+   * Already in `tonnes`. 1 where it is everywhere, as air and bulk rock are.
+   */
+  rarity: number;
   setting: DepositSetting;
   /** The deposit rule that placed it, e.g. 'rich-uranium' (S16-11). */
   rule: string;
@@ -906,6 +912,9 @@ function depositProblems(name: string, deposits: readonly Deposit[]): string[] {
     }
     if (!(d.tonnes > 0 && Number.isFinite(d.tonnes))) {
       errors.push(`${at}: tonnes must be positive and finite, got ${d.tonnes}`);
+    }
+    if (!(d.rarity > 0 && d.rarity <= 1)) {
+      errors.push(`${at}: rarity must be in (0, 1], got ${d.rarity}`);
     }
     if (!DEPOSIT_SETTINGS.includes(d.setting)) errors.push(`${at}: unknown setting ${d.setting}`);
     if (!(typeof d.rule === 'string' && d.rule.length > 0)) errors.push(`${at}: has no rule`);

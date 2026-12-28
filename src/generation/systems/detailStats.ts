@@ -87,7 +87,19 @@ export interface SystemRecord {
     planetsAndMoons: Record<RawMaterialId, MaterialGrade>;
     all: Record<RawMaterialId, MaterialGrade>;
   };
+  /** Each planet's and each stepped moon's own materials; the generator's only. */
+  bodyMaterials?: { planets: BodyMaterials[]; moons: BodyMaterials[] };
 }
+export type BodyMaterials = Record<RawMaterialId, MaterialGrade>;
+
+/** The five materials concentrated by a body's history (S16-11's third table, salts aside). */
+export const CONCENTRATED: readonly RawMaterialId[] = [
+  'sulfide-ore',
+  'rare-earth-ore',
+  'uranium-ore',
+  'platinum-ore',
+  'phosphate',
+];
 
 export const MOON_ORIGINS: readonly MoonOrigin[] = ['disk', 'impact', 'capture'];
 export const PLANET_KINDS: readonly PlanetKind[] = [
@@ -166,6 +178,10 @@ export function systemRecordOf(
       planetsAndMoons: bestGrades([...summary.planets, ...summary.moons]),
       all: bestGrades([...summary.planets, ...summary.moons, ...summary.smallBodies]),
     },
+    bodyMaterials: {
+      planets: summary.planets.map((p) => bestGrades([p])),
+      moons: summary.moons.flatMap((m) => (m.world ? [bestGrades([m])] : [])),
+    },
   };
 }
 
@@ -240,6 +256,9 @@ export interface DetailStatistics {
   smallMoons: number;
   perSystem: QuintileTable;
   materials: ShareTable;
+  /** Of the generator's bodies only, as `basins`. */
+  bodyMaterials: ShareTable;
+  richTogether: ShareTable;
   planetShares: ShareTable;
   planetMoons: ShareTable;
   moonsPerPlanet: QuintileTable;
@@ -416,6 +435,36 @@ export function detailStatistics(systems: readonly SystemRecord[]): DetailStatis
     }),
   };
 
+  const owned = (which: 'planets' | 'moons') =>
+    systems.flatMap((s) => s.bodyMaterials?.[which] ?? []);
+  const holders = [owned('planets'), owned('moons')];
+  const shareOf = (all: readonly BodyMaterials[], test: (m: BodyMaterials) => boolean) =>
+    all.length === 0 ? null : all.filter(test).length / all.length;
+  const bodyMaterials: ShareTable = {
+    title: 'Planets and stepped moons by best grade held',
+    columns: ['planets', 'lean', 'rich', 'moons', 'lean', 'rich'],
+    counts: holders.flatMap((h) => [h.length, h.length, h.length]),
+    rows: RAW_MATERIAL_IDS.map((id) => ({
+      label: rawMaterials[id].name.toLowerCase(),
+      shares: holders.flatMap((h) => [
+        shareOf(h, (m) => isPresent(m[id])),
+        ...(['lean', 'rich'] as const).map((grade) =>
+          rawMaterials[id].graded ? shareOf(h, (m) => m[id] === grade) : null,
+        ),
+      ]),
+    })),
+  };
+  const richest = (m: BodyMaterials) => CONCENTRATED.filter((id) => isRich(m[id])).length;
+  const richTogether: ShareTable = {
+    title: 'Rich concentrated materials on one body',
+    columns: ['planets', 'moons'],
+    counts: holders.map((h) => h.length),
+    rows: Array.from({ length: CONCENTRATED.length + 1 }, (_, n) => ({
+      label: `${n} of ${CONCENTRATED.length}`,
+      shares: holders.map((h) => shareOf(h, (m) => richest(m) === n)),
+    })),
+  };
+
   const solid = (p: PlanetRecord) => p.surface !== 'gaseous';
   const planetShares = shareTable<PlanetRecord>(
     'Planets',
@@ -512,6 +561,8 @@ export function detailStatistics(systems: readonly SystemRecord[]): DetailStatis
     smallMoons: sum(systems.map((s) => s.smallMoons)),
     perSystem: { title: 'Per system', rows: perSystemRows },
     materials,
+    bodyMaterials,
+    richTogether,
     planetShares,
     planetMoons,
     moonsPerPlanet,
@@ -633,6 +684,10 @@ export function detailText(gen: DetailStatistics, sol: DetailStatistics): string
     ...quintileTableText(gen.perSystem, sol.perSystem),
     '',
     ...shareTableText(gen.materials, sol.materials, true),
+    '',
+    ...shareTableText(gen.bodyMaterials, undefined, true),
+    '',
+    ...shareTableText(gen.richTogether, undefined, true),
     '',
     ...shareTableText(gen.planetShares, sol.planetShares, true),
     '',

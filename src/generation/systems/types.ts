@@ -504,6 +504,8 @@ export interface Bombarded {
   from: number;
   /** Basins (≥ 300 km) from then to the star's age. */
   basins: number;
+  /** The typical speed of what strikes it, km/s (`hitSpeed`). */
+  speed: number;
 }
 
 /** An embryo's blow to a planet (S16c-38), for its moon (S16c-44) and what it leaves (S16c-29). */

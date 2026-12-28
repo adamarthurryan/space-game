@@ -296,7 +296,8 @@
                           "material": "string",
                           "rule": "string",
                           "setting": "string",
-                          "tonnes": "number"
+                          "tonnes": "number",
+                          "rarity": "number"
                         }
                       }
                     },

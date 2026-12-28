@@ -41,6 +41,8 @@ import { DRIFT_EVENT } from './evolution/rules';
 import type { PastFacts } from './evolution/deposits/past';
 import { depositInputs } from './evolution/deposits/place';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
+import { REE_VOLCANIC_YEARS, URANIUM_WATER_YEARS } from './evolution/deposits/rules/history';
+import { CONCENTRATED } from './detailStats';
 import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
 import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
 import { ICE_RING_TEMPERATURE, RING_DENSITY, RING_MIN_WIDTH, rocheLimit } from './evolution/rings';
@@ -1203,49 +1205,28 @@ describe('a thousand seeds', () => {
   });
 });
 
-/** The five materials concentrated by a body's history (S16-11's third table, salts aside). */
-const CONCENTRATED: readonly RawMaterialId[] = [
-  'sulfide-ore',
-  'rare-earth-ore',
-  'uranium-ore',
-  'platinum-ore',
-  'phosphate',
-];
-
 /**
  * Each material's share of the thousand systems, [lowest, highest]: anywhere, and rich (graded
- * materials only). Measured at step 7 of sprint 16 (planning/sprint-16.md, "As built"), and again
- * after its checkpoint (ices kept only below their limits today, life's rolls at even odds), with
- * margins wide enough for noise, as sprint 15's mixes have.
+ * materials only). Measured at step 14 of sprint 16c (seed-1 to seed-1000), since when a deposit
+ * follows from its conditions alone (S16c-35): the measured share is in the comment, the margins are
+ * wide enough for noise. None is a target.
  */
 const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [number, number] }> = {
-  'water-ice': { any: [0.99, 1] },
-  'carbon-dioxide': { any: [0.99, 1] },
-  methane: { any: [0.75, 0.88] },
-  // Rich (brine under ice) 0.085 since tides heat only resonant chains (S16c-12): fewer oceans under
-  // ice; 0.15 to 0.32 before. Step 8 of sprint 16c (the look) revisits it.
-  ammonia: { any: [0.99, 1], rich: [0.05, 0.14] },
-  // 0.652 before rocky planets' volcanic air counted (S16b-60), 0.885 with it, 0.913 with all icy
-  // worlds' (S16b-64).
-  // 0.925 since step 10 of sprint 16c (more impact moons with ammonia).
-  nitrogen: { any: [0.86, 0.97] },
-  'carbonaceous-rock': { any: [0.99, 1] },
-  'silicate-rock': { any: [0.95, 1] },
-  'iron-nickel': { any: [0.74, 0.9], rich: [0.33, 0.49] },
-  // Since step 10 of sprint 16c (fewer migrated icy planets stripped to bare rock, S16c-42):
-  // light metals 0.289 and 0.153, sulfides 0.751 and 0.344, phosphate 0.828 (0.345 and 0.120,
-  // 0.782 and 0.382, 0.851 before).
-  'light-metal-ore': { any: [0.22, 0.36], rich: [0.1, 0.21] },
-  // Since step 11 (nearly every body dates its three largest basins, so more start hot water):
-  // sulfides 0.818 and 0.458.
-  'sulfide-ore': { any: [0.74, 0.88], rich: [0.38, 0.53] },
-  'rare-earth-ore': { any: [0.79, 0.93], rich: [0.12, 0.24] },
-  // Rich 0.107 since step 13 (0.030): certain life makes more seas oxidising.
-  'uranium-ore': { any: [0.75, 0.89], rich: [0.07, 0.15] },
-  'platinum-ore': { any: [0.35, 0.51], rich: [0.24, 0.38] },
-  // Rich 0.326 since step 13 (0.221): certain life in shallow seas.
-  phosphate: { any: [0.76, 0.9], rich: [0.26, 0.39] },
-  salts: { any: [0.95, 1] },
+  'water-ice': { any: [0.99, 1] }, // 0.999
+  'carbon-dioxide': { any: [0.98, 1] }, // 0.990
+  methane: { any: [0.87, 0.97] }, // 0.920
+  ammonia: { any: [0.98, 1], rich: [0.14, 0.25] }, // 0.994, 0.195
+  nitrogen: { any: [0.9, 0.99] }, // 0.951
+  'carbonaceous-rock': { any: [0.99, 1] }, // 1
+  'silicate-rock': { any: [0.95, 1] }, // 0.979
+  'iron-nickel': { any: [0.72, 0.86], rich: [0.35, 0.49] }, // 0.792, 0.422
+  'light-metal-ore': { any: [0.95, 1], rich: [0.2, 0.33] }, // 0.979 (in any rock), 0.262
+  'sulfide-ore': { any: [0.66, 0.8], rich: [0.21, 0.34] }, // 0.734, 0.277
+  'rare-earth-ore': { any: [0.38, 0.51], rich: [0.17, 0.28] }, // 0.445, 0.224
+  'uranium-ore': { any: [0.38, 0.51], rich: [0.15, 0.27] }, // 0.448, 0.207
+  'platinum-ore': { any: [0.48, 0.62], rich: [0.48, 0.62] }, // 0.554, 0.548
+  phosphate: { any: [0.72, 0.85], rich: [0.22, 0.35] }, // 0.786, 0.288
+  salts: { any: [0.97, 1] }, // 0.992
 };
 
 describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
@@ -1407,22 +1388,53 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
     expect(checked).toBeGreaterThan(50_000);
   });
 
-  it('no body holds all 15, and at most two rich grades of all five concentrated materials', () => {
-    const jackpots: string[] = [];
-    for (const { g } of runs) {
+  it('no body holds all 15; one with all five concentrated ores rich is an old living world with plates', () => {
+    let jackpots = 0;
+    for (const { g, ws } of runs) {
+      const inputs = new Map(
+        depositInputs(ws, stageRng(ws.seed, 'evolution')).map((i) => [i.id, i]),
+      );
       for (const b of bodiesOf(g)) {
         const what = `${g.summary.name} ${b.id}`;
         expect(new Set(b.deposits.map((d) => d.material)).size, what).toBeLessThan(15);
         const rich = b.deposits.filter(
           (d) => d.grade === 'rich' && CONCENTRATED.includes(d.material),
         );
-        if (new Set(rich.map((d) => d.material)).size >= 5) jackpots.push(what);
+        if (new Set(rich.map((d) => d.material)).size < 5) continue;
+        jackpots++;
+        // As Earth is (S16c-35): the five share their conditions, so they come together.
+        const { past } = inputs.get(b.id)!;
+        expect(past.everPlates, what).toBe(true);
+        expect(past.volcanicYears, what).toBeGreaterThanOrEqual(REE_VOLCANIC_YEARS);
+        expect(past.oxidisingYears, what).toBeGreaterThanOrEqual(URANIUM_WATER_YEARS);
       }
     }
-    // None until sprint 16c's step 9, whose new ages and giants moved every seed and gave one
-    // (seed-669's Shanderru gen-p4) by the odds' chance; step 9b's disks (S16c-48) a second
-    // (Helitei gen-p3). Step 14 makes deposits deterministic and looks at this again.
-    expect(jackpots.length, jackpots.join(', ')).toBeLessThanOrEqual(2);
+    // 277, 5% of planets, in 20% of systems: two by the odds' chance before step 14.
+    expect(jackpots).toBeGreaterThanOrEqual(200);
+    expect(jackpots).toBeLessThanOrEqual(350);
+  });
+
+  it('every rule whose conditions hold places its deposit, and no other does (S16c-35)', () => {
+    let checked = 0;
+    for (const { ws } of runs) {
+      for (const input of depositInputs(ws, stageRng(ws.seed, 'evolution'))) {
+        const placed = ws.deposits[input.id] ?? [];
+        for (const rule of DEPOSIT_RULES) {
+          const read = placed.filter((d) => rule.reads?.includes(d.rule));
+          const holds = rule.applies(input) && rule.when(input, read);
+          const want = holds ? (rule.each?.(input).length ?? 1) : 0;
+          const found = placed.filter((d) => d.rule === rule.id);
+          if (found.length !== want) {
+            expect(found.length, `${ws.seed} ${input.id} ${rule.id}`).toBe(want);
+          }
+          checked += want;
+        }
+        for (const d of placed) {
+          if (!(d.rarity > 0 && d.rarity <= 1)) expect(d.rarity, input.id).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100_000);
   });
 
   it('nothing on a gaseous or Hycean body, something on every small body, as on its Body', () => {

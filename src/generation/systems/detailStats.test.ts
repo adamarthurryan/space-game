@@ -12,6 +12,7 @@ import {
 } from '../../model/system/body';
 import {
   airClassOf,
+  CONCENTRATED,
   detailStatistics,
   detailText,
   profileOf,
@@ -30,6 +31,7 @@ const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
   grade,
   concentration: 0.05,
   tonnes: 1e9,
+  rarity: 0.5,
   setting: 'crust',
   rule: 'test',
 });
@@ -169,6 +171,20 @@ describe('a system record', () => {
     expect(iron.shares).toEqual([0, 0, 1, 1]);
     // Ungraded materials have no rich share.
     expect(s.materials.rows.find((r) => r.label === 'salts')!.shares[1]).toBeNull();
+  });
+
+  it('shares materials over the planets and stepped moons themselves', () => {
+    const s = detailStatistics([record]);
+    const sulfide = s.bodyMaterials.rows.find((r) => r.label === 'sulfide ore')!;
+    expect(s.bodyMaterials.counts).toEqual([2, 2, 2, 4, 4, 4]);
+    expect(sulfide.shares).toEqual([0.5, 0.5, 0, 0, 0, 0]);
+    // The metal asteroid isn't a planet or a moon.
+    expect(s.richTogether.rows[0]!.shares).toEqual([1, 1]);
+    const five = CONCENTRATED.map((m) => dep(m, 'rich'));
+    const rich = detailStatistics([
+      systemRecordOf({ ...handMade, planets: [planet(1, { deposits: five }), giant] }),
+    ]);
+    expect(rich.richTogether.rows[5]).toEqual({ label: '5 of 5', shares: [0.5, 0] });
   });
 
   it('classes air', () => {

@@ -26,6 +26,21 @@ export function hiddenNumber(band: Range, scale: number, rng: Rng): number {
   return Math.min(hi, Math.max(lo, logUniform(band, rng) * scale));
 }
 
+/** A deposit's rarity lies within this factor of its rule's median, either way (S16c-35). */
+export const RARITY_SPREAD = 2;
+/** …and within these. */
+export const RARITY_LIMITS = [0.01, 1] as const;
+
+/**
+ * A deposit's hidden rarity (S16c-35): the share of its setting that holds it, so how hard it is to
+ * find. Log-uniform round the median its rule gives. One draw.
+ */
+export function drawRarity(median: number, rng: Rng): number {
+  const [lo, hi] = RARITY_LIMITS;
+  const share = median * RARITY_SPREAD ** (2 * next(rng) - 1);
+  return Math.min(hi, Math.max(lo, share));
+}
+
 /** Tonnes of a material that is `share` of a whole small body (a metal asteroid is its own ore). */
 export function bodyTonnes(fixed: Pick<DepositFixed, 'massKg'>, share: number): number {
   return (fixed.massKg / 1000) * share;

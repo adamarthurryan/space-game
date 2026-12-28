@@ -5,10 +5,10 @@
  * and changes nothing but `ws.deposits`.
  *
  * Streams (S16-17): a rule draws from `<stage>/<body>/deposit/<rule.id>`, made the first time its
- * `when` holds: one number for the odds (none for odds of exactly 1), then the grade (if drawn),
- * the hidden number and the size, in that order. A rule that places several deposits (`each`)
- * forks that stream once per instance, by its key. So adding a rule moves no other's draws, and a
- * body's deposits don't depend on any other body's.
+ * `when` holds: one number for the rarity (none for a rule without one), then the hidden number and
+ * the size, in that order. No draw decides whether there is a deposit, or its grade (S16c-35). A
+ * rule that places several deposits (`each`) forks that stream once per instance, by its key. So
+ * adding a rule moves no other's draws, and a body's deposits don't depend on any other body's.
  */
 
 import { todayStar } from '../../lateStar';
@@ -17,7 +17,7 @@ import {
   RAW_MATERIAL_IDS,
   type RawMaterialId,
 } from '../../../../foundation/content/materials';
-import { fork, next, type Rng } from '../../../../foundation/math/rng';
+import { fork, type Rng } from '../../../../foundation/math/rng';
 import { G } from '../../../../foundation/math/units';
 import type { BodyId, Deposit, DepositGrade, WorldFacts } from '../../../../model/system/body';
 import {
@@ -28,6 +28,7 @@ import {
   smallRadiusKm,
   totalMass,
 } from '../../physical';
+import { STEADY_RATE } from '../../impactRate';
 import { purposeRng } from '../../seed';
 import type {
   HistoryEntry,
@@ -43,7 +44,7 @@ import { chemistryOf, drawScatter } from './chemistry';
 import { pastOf, smallPastOf, type PastFacts } from './past';
 import type { DepositFixed, DepositInput, DepositRole, DepositRule } from './rule';
 import { DEPOSIT_RULES } from './rules';
-import { hiddenNumber } from './size';
+import { drawRarity, hiddenNumber } from './size';
 
 /** Earth's surface gravity, m/s² (`BodyFixed.gravity` is relative to it). */
 const EARTH_G = 9.80665;
@@ -100,22 +101,21 @@ export function placeDeposits(
     const instances = rule.each ? rule.each(input) : [undefined];
     for (const instance of instances) {
       const rng = instance ? fork(stream, instance.key) : stream;
-      if (rule.odds !== 1) {
-        const odds = typeof rule.odds === 'function' ? rule.odds(input) : rule.odds;
-        if (!(next(rng) < odds)) continue;
-      }
-      const grade = typeof rule.grade === 'function' ? rule.grade(input, rng) : rule.grade;
+      const { grade } = rule;
+      const median = typeof rule.rarity === 'function' ? rule.rarity(input) : rule.rarity;
+      const rarity = median === undefined ? 1 : drawRarity(median, rng);
       const band =
         (typeof rule.band === 'function' ? rule.band(input) : rule.band) ??
         DEPOSIT_BANDS[rule.material][grade];
       if (!band) throw new Error(`deposit rule ${rule.id}: ${rule.material} has no ${grade} grade`);
       const concentration = hiddenNumber(band, rule.scale ? rule.scale(input, grade) : 1, rng);
-      const tonnes = rule.tonnes(input, rng, instance);
+      const tonnes = rule.tonnes(input, rng, instance) * rarity;
       out.push({
         material: rule.material,
         grade,
         concentration,
         tonnes,
+        rarity,
         setting: typeof rule.setting === 'function' ? rule.setting(input) : rule.setting,
         rule: rule.id,
       });
@@ -180,6 +180,9 @@ function steppedFixed(
     temperature,
     tilt: f.tilt,
     age,
+    ...(f.bombarded
+      ? { rain: f.bombarded.rate.steady / STEADY_RATE, impactSpeed: f.bombarded.speed }
+      : {}),
   };
 }
 

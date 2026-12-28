@@ -941,3 +941,63 @@ Planets with any basin went from 46.8 to 50.7%, and basins flooded from 34.7 to 
 **Tests:** new `rules/life.test.ts`, life blocks in `analogues.test.ts` and `seeds.test.ts`. Ranges reset in `seeds.test.ts`: rich uranium (0.02 to 0.06, now 0.07 to 0.15), any uranium (0.79 to 0.93, now 0.75 to 0.89; it is 0.815), rich phosphate (0.22 to 0.35, now 0.26 to 0.39), and life's shares, now six.
 
 **Smoke:** `generated`, `systems` and `saves` pass. **Speed:** `npm run perf` alone, three times: 4.63, 4.69 and 4.70 ms a row, 6% over step 12's and under the 5 ms budget.
+
+
+### Step 14 (deposits)
+
+**Built:** S16c-35 (deterministic deposits, light-metal grades) and S16c-40's deposits. A rule whose conditions hold always places its deposit. `odds`, `MAX_ODDS` and the drawn grades are gone. `Deposit.rarity` is new on the model: in (0, 1], validated, saved, shown nowhere, 1 where a rule has none. It is log-uniform within a factor of 2 of the rule's old odds, scaled by the element mix as they were, and multiplies the tonnes. It takes the odds' draw, so the hidden number and size keep theirs. Neither version changed: `GENERATOR_VERSION` 12, `SAVE_VERSION` 7.
+
+**Outside the deposits, only ice flags moved.** Stage 6's `polar-ice` and `ground-ice` were rolls whose only use is their deposit, so they are certain too, and their odds became rarities. Over 300 seeds the systems are otherwise the same: 165 bodies gained polar ice, 7 ground ice, each with its log line. `oxidising-water`'s 10% stays: a roll of history, not a deposit.
+
+**Conditions changed** (sources marked * were looked up for this step; the rest are from memory and should be checked before anything rests on them):
+
+| Rule | Condition now | Reason |
+|---|---|---|
+| Nickel sulfides | full melt, sulfur above the Sun's, not a giant impact's moon | the plan's; such a moon boiled off its sulfur, as the Moon did |
+| Hydrothermal sulfides | plates ever, with volcanism and water | the plan's |
+| `crater-springs` (new, lean) | each kept crater that had hot water | S16c-40; Osinski and others 2013 |
+| Impact sulfides | one a body, lean; full melt, sulfur above the Sun's, a kept crater of 100 km or more; size grows with the basins showing | S16c-40; Sudbury averages about 1% copper. Rich 30% of the time before |
+| Core platinum | always rich | iron meteorites hold 5 to 30 g/t, rich ores 3 to 10. A dice roll made half lean |
+| Layered platinum | plates ever, 1.9 billion years of volcanism | Stillwater, 2.7 billion years old, is the oldest giant one; Bushveld 2.06* |
+| Lean rare earths (KREEP) | a slowly frozen magma ocean **on a light crust never made anew**: at most 0.06 Earth masses | found on the Moon only; not seen on Mars* or Mercury*. Lean uranium follows it |
+| Rich rare earths | plates ever, volcanism 2.5 billion years (2.0 before), CO2 air | carbonate-rich magma: seas lay carbonates, plates carry them down; the oldest rich one, Mount Weld, is about 2.06 billion years old* |
+| Rich uranium | 1 billion years of oxidising water (0.5 before) | Athabasca's ores are 1.59 billion years old*, some 0.8 after oxygen rose |
+| Volcanic phosphate | phosphorus above the Sun's | the deposit rules' "phosphorus-rich body" |
+| Life's phosphate | life that made oxygen | phosphorites of economic size begin after oxygen, about 2 billion years ago* |
+| Highland crust | rich, as the plan calls it (lean before); the crust never made anew | highland soils are 9 to 15% aluminium, the rich band |
+| Titanium lava | also a slowly frozen magma ocean | its titanium settles from the last of the melt |
+| Bulk, lean light metals (new) | any silicate rock; any volcanic years | S16c-35 |
+| `impactor-metal`, `impactor-platinum` (new, lean) | kept basin of 1 000 km or more on airless rock, struck no faster than the Moon | S16c-40; the metal inferred under South Pole-Aitken. A quarter of the Moon's impacts are slow enough (under 12 km/s) to leave some solid*: that is its rarity |
+
+**Deviations from the plan:**
+
+- **Impactor metal is narrower** than "large basins on airless bodies". With every airless basin of 1 000 km or more it was in 70% of systems (1 622 deposits, now 48), nearly all on bodies struck faster than the Moon, too fast to leave metal.
+- **Impact sulfides need sulfur too**, which the plan asks only of hot lavas: without it 81% of rocky surfaces had a sulfide (58% now).
+- **Layered platinum has no size of its own:** plates already need half an Earth mass.
+- **Carbonate-rich magma is seas and plates, not the star's C/O:** a limit above the Sun's would have denied Earth its carbonatites.
+
+**Results** (seed-1 to seed-1000, before to after). Bodies are the 5 511 planets with a surface (Hycean worlds aside) and the 6 981 stepped moons; bodies' shares are any / lean at best / rich.
+
+| Material | Systems, any | Systems, rich | Planets before | Planets after | Moons before | Moons after |
+|---|---|---|---|---|---|---|
+| Sulfide | 81.8 to 73.4% | 45.7 to 27.7% | 36.9 / 25.7 / 11.3 | 31.7 / 24.7 / 7.0 | 3.8 / 2.7 / 1.1 | 4.2 / 4.2 / 0.0 |
+| Rare earths | 81.3 to 44.5% | 13.7 to 22.4% | 32.0 / 29.1 / 2.9 | 7.1 / 1.4 / 5.7 | 3.5 / 3.5 / 0.0 | 4.4 / 4.4 / 0.0 |
+| Uranium | 81.5 to 44.8% | 10.7 to 20.7% | 32.7 / 30.4 / 2.3 | 7.1 / 2.1 / 5.1 | 3.5 / 3.5 / 0.0 | 4.4 / 4.4 / 0.0 |
+| Platinum | 42.4 to 55.4% | 31.8 to 54.8% | 0.6 / 0.0 / 0.6 | 6.2 / 0.0 / 6.2 | 0.0 / 0.0 / 0.0 | 0.7 / 0.7 / 0.0 |
+| Phosphate | 84.3 to 78.6% | 32.6 to 28.8% | 33.2 / 24.2 / 9.0 | 29.9 / 22.0 / 7.9 | 10.2 / 10.2 / 0.0 | 12.4 / 12.4 / 0.0 |
+| Light metals | 26.2 to 97.9% | 15.6 to 26.2% | 1.3 / 0.6 / 0.7 | 52.5 / 51.0 / 1.4 | 5.2 / 2.9 / 2.3 | 9.2 / 3.7 / 4.8 |
+| Iron-nickel | 78.1 to 79.2% | 42.2 to 42.2% | 0.6 / 0.0 / 0.6 | 0.6 / 0.0 / 0.6 | 0.0 / 0.0 / 0.0 | 0.7 / 0.7 / 0.0 |
+| Ammonia | 99.4 to 99.4% | 8.7 to 19.5% | 26.2 / 25.7 / 0.5 | 26.2 / 24.6 / 1.7 | 43.2 / 42.3 / 0.9 | 43.2 / 40.9 / 2.3 |
+| Others, any | salts 98.3 to 99.2%; methane 86.1 to 92.0%; nitrogen 92.1 to 95.1% | | | | | |
+
+- **A material on every body?** Bulk light metals are, on any rock, by the plan. Of the 3 532 bodies with rock in reach, lean or rich: light metals 98% (basalt; 12% rich), sulfides 58% (65% before), phosphate 55% (61%), rare earths 20% (57%), uranium 20% (58%), platinum 11% (1%). The lean rare earths and uranium that were on over half of them now say something.
+- **The five concentrated ores rich on one body** (sulfide, rare earths, uranium, platinum, phosphate). Planets with a surface holding 0, 1, 2, 3, 4 or all 5: 4 662, 452, 235, 137, 23, 2 before; 5 022, 146, 15, 11, 40, **277** after. No moon has a rich one now (74 had one before). So 5% of planets, in 204 systems of 1 000, have all five.
+- **Why:** all five now follow from one history, plates with seas, long volcanism and oxygen, on 431 bodies. The real Earth holds all five, so the analogue must; but with the dice gone nothing tells such worlds apart but size and rarity. Stricter years don't separate them (most are billions of years past every threshold). No constant was tuned to hide it. **For the closing look.**
+- Rich platinum is in 55% of systems (32% before): 40% by broken cores, 24% by layered intrusions.
+- Mean rich materials a system: 2.0 to 2.4. Most materials on one body: 6.3 to 6.9 (at most 11 of 15).
+
+**Statistics:** `--detail` gains two tables, planets and stepped moons by the best grade held, and rich concentrated ores on one body. The Solar System's reference now gives the Moon lean iron-nickel, by the impactor rule.
+
+**Tests:** every rule on a body that meets it (placed on 50 of 50) and one that just misses; rarity's draw and band; the impacts' ores; over the thousand seeds, that each rule whose conditions hold placed its deposit and no other did. The deposit analogues are certainties: every run or none (Earth's skip the few frozen over today; the Moon is an impact's moon with its largest basin; Mars has its own phosphorus and sulfur). Reset in `seeds.test.ts`: every `MATERIAL_SHARES` range, from the table above, and the check on all five rich, which allowed two bodies: it now asks that each has had plates, 2.5 billion years of volcanism and a billion of oxidising water, and that there are 200 to 350.
+
+**Smoke:** `generated`, `systems` and `saves` pass. **Speed:** `npm run perf` alone, three times: 4.58, 4.55 and 4.24 ms a row, under the 5 ms budget; a run beside the smoke tests took 5.39. The step itself costs nothing measurable. A commit after this one ("Generator: fewer streams made on the way to a rule's own") saves about 2%, with the same systems over 300 seeds. The margin is still thin.

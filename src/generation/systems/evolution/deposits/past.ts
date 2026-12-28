@@ -41,6 +41,8 @@ export interface PastImpact {
   time: number;
   /** It started hot water in its crater (S15-28). */
   hotWater: boolean;
+  /** Its basin is still there: the ground hasn't been made anew since (`clearedAt`, S16c-37). */
+  kept: boolean;
 }
 
 /** A body's past, read from its last values and its stage 6 log (S16-15). */
@@ -227,7 +229,12 @@ export function pastOf(
         break;
       case 'large-impact': {
         const craterKm = Number(e.data?.['craterKm'] ?? 0);
-        past.impacts.push({ craterKm, time: e.time, hotWater: e.data?.['hotWater'] === 1 });
+        past.impacts.push({
+          craterKm,
+          time: e.time,
+          hotWater: e.data?.['hotWater'] === 1,
+          kept: e.time > values.clearedAt,
+        });
         add('impacts', e);
         break;
       }

@@ -12,7 +12,7 @@ import { INTERIOR_RULES, LAVA_PLAINS_AFTER, PLATES_HEAT } from './interior';
 import { OXIDISING_CHANCE, OXIDISING_WET_YEARS, WATER_RULES } from './water';
 import { DEG } from '../../../../foundation/math/units';
 import { TIDE_RULES } from './tides';
-import { GROUND_ICE_CHANCE, ICE_RULES, POLAR_ICE_CHANCE, POLAR_ICE_TEMPERATURE } from './ice';
+import { ICE_RULES, POLAR_ICE_TEMPERATURE } from './ice';
 
 const rule = (id: string): Rule => RULES.find((r) => r.id === id)!;
 
@@ -265,7 +265,7 @@ describe('ice at the present day (S15-31)', () => {
   const today = at(SUN.age);
   const cold = { surfaceTemperature: 220, air: {}, airless: true };
 
-  it('rolls polar ice once, at the star’s age, on an airless rocky body with a small tilt', () => {
+  it('gathers polar ice at the star’s age, on an airless rocky body with a small tilt', () => {
     const polar = rule('polar-ice');
     expect(holds(polar, MOON, cold, today)).toBe(true);
     expect(holds(polar, MOON, cold, at(2e9))).toBe(false);
@@ -278,7 +278,7 @@ describe('ice at the present day (S15-31)', () => {
     expect(polar.applies!({ ...f, tilt: 30 * DEG })).toBe(false);
   });
 
-  it('rolls ice under the soil once, at the star’s age, on a once-wet now-cold rocky body', () => {
+  it('keeps ice under the soil at the star’s age, on a once-wet now-cold rocky body', () => {
     const ground = rule('ground-ice');
     const dry = { surfaceTemperature: 210, waterState: 'ice' as const, wetYears: 3e8 };
     expect(holds(ground, MARS, dry, today)).toBe(true);
@@ -288,30 +288,16 @@ describe('ice at the present day (S15-31)', () => {
     expect(holds(ground, MARS, { ...dry, runaway: true }, today)).toBe(false);
   });
 
-  it('fire at about their odds, and are logged with what they set', () => {
-    let polar = 0;
-    let ground = 0;
-    const n = 400;
-    for (let k = 0; k < n; k++) {
-      const moon = evolveMade(MOON, { rules: ICE_RULES, seed: `ice${k}` });
-      const mars = evolveMade(MARS, {
-        rules: ICE_RULES,
-        seed: `ice${k}`,
-        start: { wetYears: 3e8 },
-      });
-      if (moon.values.polarIce) {
-        polar++;
-        expect(moon.entries.find((e) => e.event === 'polar-ice')!.changes).toEqual({
-          polarIce: true,
-        });
-      }
-      if (mars.values.groundIce) ground++;
-      expect(moon.events.filter((e) => e === 'polar-ice').length).toBeLessThanOrEqual(1);
+  it('are certain (S16c-35), and logged once with what they set', () => {
+    for (let k = 0; k < 20; k++) {
+      const seed = `ice${k}`;
+      const moon = evolveMade(MOON, { rules: ICE_RULES, seed });
+      const mars = evolveMade(MARS, { rules: ICE_RULES, seed, start: { wetYears: 3e8 } });
+      expect(moon.values.polarIce).toBe(true);
+      expect(mars.values.groundIce).toBe(true);
+      const logged = moon.entries.filter((e) => e.event === 'polar-ice');
+      expect(logged.map((e) => e.changes)).toEqual([{ polarIce: true }]);
     }
-    expect(polar / n).toBeGreaterThan(POLAR_ICE_CHANCE - 0.08);
-    expect(polar / n).toBeLessThan(POLAR_ICE_CHANCE + 0.08);
-    expect(ground / n).toBeGreaterThan(GROUND_ICE_CHANCE - 0.08);
-    expect(ground / n).toBeLessThan(GROUND_ICE_CHANCE + 0.08);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * The deposit rules' "Rock and metal" table (S16-11 in planning/sprint-16.md; "Rock and metal" in
- * planning/notes/deposit-rules.md): one rule per row, in its order. Odds and thresholds are named
- * constants here, placeholders for step 7 and the checkpoint to tune (S16-19).
+ * planning/notes/deposit-rules.md): one rule per row, in its order. Thresholds and rarities (S16c-35)
+ * are named constants here.
  *
  * A small body is its own ore (S16-13): its rock, or its metal, is the whole body times that
  * share. A planet's or moon's is regional, by setting (`SETTING_SHAPE`, `BULK_CRUST`).
@@ -9,20 +9,22 @@
 
 import type { DepositInput, DepositRule } from '../rule';
 import { BULK_CRUST, bodyTonnes, regionalTonnes, SETTING_SHAPE } from '../size';
-import { dirtyIce, isSmall, rockShare, rockySurface, shareBand, stonyShare } from './facts';
+import {
+  dirtyIce,
+  IMPACTOR_RARITY,
+  impactorBasin,
+  isSmall,
+  lightCrust,
+  nearWaterLine,
+  rockShare,
+  rockySurface,
+  shareBand,
+  stonyShare,
+} from './facts';
 
-/**
- * A body formed at least this share of the way to the water line is "near" it (carbonaceous rock):
- * the outer main belt, where the C types are, lies just inside the snow line.
- */
-export const NEAR_WATER_LINE = 0.8;
-/**
- * The largest body, M⊕, whose magma ocean floats an aluminium-rich crust within reach: the Moon
- * (0.012) and Mercury (0.055), not Mars (0.107), whose crust is basalt (deposit rules' table).
- */
-export const LIGHT_METAL_MAX_MASS = 0.06;
-export const HIGHLAND_CRUST_ODDS = 0.8;
-export const TITANIUM_LAVA_ODDS = 0.4;
+/** Median rarities (S16c-35): the odds these rules had until sprint 16c. */
+export const HIGHLAND_CRUST_RARITY = 0.8;
+export const TITANIUM_LAVA_RARITY = 0.4;
 
 /**
  * Carbon in carbonaceous rock, the deposit's hidden number: Bennu's samples hold about 4.5%, the
@@ -43,18 +45,11 @@ const carbonaceous = (input: DepositInput) =>
   !input.past.brokenCore &&
   nearWaterLine(input);
 
-const nearWaterLine = (input: DepositInput) =>
-  input.fixed.formedAt >= NEAR_WATER_LINE * input.fixed.iceLines.water;
-
 /**
  * A stepped icy body's dirty ice (S16c-13, `dirtyIce`) is carbonaceous rock if it formed near or
  * beyond the water line, as small bodies' is, and silicate rock if not: one or the other, regional.
  */
 const dirtyCarbon = (input: DepositInput) => dirtyIce(input) && nearWaterLine(input);
-
-/** A stepped rocky body whose magma ocean floated a light crust: full melt, small or medium. */
-const lightCrust = (input: DepositInput) =>
-  rockySurface(input) && input.past.melt === 'full' && input.fixed.mass <= LIGHT_METAL_MAX_MASS;
 
 export const ROCK_RULES: readonly DepositRule[] = [
   {
@@ -67,7 +62,6 @@ export const ROCK_RULES: readonly DepositRule[] = [
       isSmall(input)
         ? !input.fixed.icy && !input.past.brokenCore && !carbonaceous(input)
         : rockySurface(input) || (dirtyIce(input) && !dirtyCarbon(input)),
-    odds: 1,
     grade: 'bulk',
     setting: (input) => (isSmall(input) ? 'body' : 'crust'),
     band: (input) => shareBand('silicate-rock', rockShare(input)),
@@ -84,7 +78,6 @@ export const ROCK_RULES: readonly DepositRule[] = [
     // A small body, its whole rock; or a stepped icy body's dirty ice, regionally (S16c-13).
     applies: (input) => isSmall(input) || input.fixed.icy,
     when: (input) => carbonaceous(input) || dirtyCarbon(input),
-    odds: 1,
     grade: 'bulk',
     setting: (input) => (isSmall(input) ? 'body' : 'crust'),
     band: CARBON_BAND,
@@ -100,7 +93,6 @@ export const ROCK_RULES: readonly DepositRule[] = [
     material: 'iron-nickel',
     applies: isSmall,
     when: (input) => input.past.brokenCore,
-    odds: 1,
     grade: 'rich',
     setting: 'body',
     // The whole broken core is the ore.
@@ -114,7 +106,6 @@ export const ROCK_RULES: readonly DepositRule[] = [
     material: 'iron-nickel',
     applies: (input) => !isSmall(input) && input.role !== 'moon',
     when: (input) => input.past.strippedMantle && rockySurface(input),
-    odds: 1,
     grade: 'rich',
     setting: 'crust',
     tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.crust, rng),
@@ -130,32 +121,73 @@ export const ROCK_RULES: readonly DepositRule[] = [
       !input.past.brokenCore &&
       !input.fixed.icy &&
       !carbonaceous(input),
-    odds: 1,
     grade: 'lean',
     setting: 'body',
     tonnes: (input) => bodyTonnes(input.fixed, stonyShare(input)),
     rests: [],
   },
   {
+    // Rock that never separated holds about 1% aluminium (with 10 to 15% magnesium, harder to free):
+    // meteorites' make-up, `DEPOSIT_BANDS`. Wherever there is silicate rock, whose size it has.
+    id: 'bulk-light-metals',
+    material: 'light-metal-ore',
+    applies: () => true,
+    reads: ['silicate-rock'],
+    when: (_input, placed) => placed.length > 0,
+    grade: 'bulk',
+    setting: (input) => (isSmall(input) ? 'body' : 'crust'),
+    tonnes: (input, rng) =>
+      isSmall(input)
+        ? bodyTonnes(input.fixed, rockShare(input))
+        : regionalTonnes(input, BULK_CRUST, rng),
+    rests: [],
+  },
+  {
+    // Basalt: 4 to 5% aluminium on the Moon, 5 to 6 on Mars, 7 to 8 on Earth.
+    id: 'lean-light-metals',
+    material: 'light-metal-ore',
+    applies: (input) => input.world !== undefined,
+    when: (input) => rockySurface(input) && input.past.volcanicYears > 0,
+    grade: 'lean',
+    setting: 'lava-plains',
+    tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE['lava-plains'], rng),
+    rests: ['volcanicYears'],
+  },
+  {
+    // Metal of what made the largest basin (S16c-40), mixed into its melt.
+    id: 'impactor-metal',
+    material: 'iron-nickel',
+    applies: (input) => input.world !== undefined,
+    when: (input) => impactorBasin(input) !== undefined,
+    rarity: IMPACTOR_RARITY,
+    grade: 'lean',
+    setting: 'crater',
+    tonnes: (input, rng) =>
+      regionalTonnes(input, SETTING_SHAPE.crater, rng, impactorBasin(input)!.craterKm),
+    rests: ['impacts'],
+  },
+  {
+    // Lunar highlands: 9 to 15% aluminium, the rich band (deposit rules; lean until sprint 16c).
     id: 'highland-crust',
     material: 'light-metal-ore',
     applies: (input) => input.world !== undefined,
     when: lightCrust,
-    odds: HIGHLAND_CRUST_ODDS,
-    grade: 'lean',
+    rarity: HIGHLAND_CRUST_RARITY,
+    grade: 'rich',
     setting: 'crust',
     tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE.crust, rng),
     rests: ['melt'],
   },
   {
+    // Its titanium settled out of the last of a magma ocean, so one that froze slowly (S16c-35).
     id: 'titanium-lava',
     material: 'light-metal-ore',
     applies: (input) => input.world !== undefined,
-    when: (input) => lightCrust(input) && input.past.lavaPlains,
-    odds: TITANIUM_LAVA_ODDS,
+    when: (input) => lightCrust(input) && input.past.lavaPlains && input.past.magmaOceanSlow,
+    rarity: TITANIUM_LAVA_RARITY,
     grade: 'rich',
     setting: 'lava-plains',
     tonnes: (input, rng) => regionalTonnes(input, SETTING_SHAPE['lava-plains'], rng),
-    rests: ['melt', 'lavaPlains'],
+    rests: ['magmaOceanSlow', 'lavaPlains'],
   },
 ];

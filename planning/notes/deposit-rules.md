@@ -12,6 +12,8 @@ Which histories should produce which deposits, for the system generator (stage 6
 - **Inferred:** a step from the evidence, not something a source says.
 - **~ numbers:** odds and grades chosen for the game. No source gives odds for deposits on other worlds.
 
+**Since sprint 16c's step 14** (S16c-35, S16c-40) nothing here is a chance: a deposit is always there where its condition holds. The shares in the tables ("~ 40%") are now the median of a hidden rarity, how much of the setting holds the ore. Conditions were tightened where the chance had done the filtering, and light-metal grades and impact deposits were added: see "Step 14" in [sprint-16c.md](../sprint-16c.md).
+
 ## What the research changed
 
 1. **Platinum is in the iron asteroids.** Many iron meteorites match the best mines on Earth, so a broken core is a platinum source, not only a trace by-product.

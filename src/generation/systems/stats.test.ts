@@ -28,6 +28,7 @@ const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
   grade,
   concentration: 0.05,
   tonnes: 1e9,
+  rarity: 0.5,
   setting: 'crust',
   rule: 'test',
 });

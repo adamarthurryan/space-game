@@ -56,8 +56,8 @@ const PERCENT = 0.01;
  * What a deposit's hidden number measures, and its bands by grade (S16-12). The number is the mass
  * share of the product in the ore: platinum group, rare earths, uranium, phosphorus, copper
  * (sulfide), light metals, metal (iron-nickel), nitrogen (ammonia, as a share of the ice) and carbon
- * (carbonaceous rock); the material's own share of the body or the air for the bulk materials. Graded materials have lean
- * and rich bands, the rest a bulk band only.
+ * (carbonaceous rock); the material's own share of the body or the air for the bulk materials. Graded
+ * materials have lean and rich bands, the rest a bulk band only; light metals, in every rock, all three.
  */
 export const DEPOSIT_BANDS: Record<RawMaterialId, DepositBands> = {
   'water-ice': { measures: 'water ice', bulk: [0.01, 1] },
@@ -79,6 +79,8 @@ export const DEPOSIT_BANDS: Record<RawMaterialId, DepositBands> = {
   },
   'light-metal-ore': {
     measures: 'light metals',
+    // Aluminium in rock that never separated: 0.85% in CI chondrites, 1.7 in CV (S16c-35).
+    bulk: [0.8 * PERCENT, 1.7 * PERCENT],
     lean: [4 * PERCENT, 8 * PERCENT],
     rich: [9 * PERCENT, 15 * PERCENT],
   },

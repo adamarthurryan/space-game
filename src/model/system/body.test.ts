@@ -42,6 +42,7 @@ function phosphate(changes: Partial<Deposit> = {}): Deposit {
     grade: 'lean',
     concentration: 0.02,
     tonnes: 3e9,
+    rarity: 0.5,
     setting: 'crust',
     rule: 'volcanic-phosphate',
     ...changes,
@@ -512,6 +513,14 @@ describe('validation', () => {
           input(l, 'luna').deposits = [phosphate({ tonnes: 0 }), phosphate({ tonnes: Infinity })];
         }),
       /luna: deposit 0: tonnes must be positive[\s\S]*luna: deposit 1: tonnes must be positive/,
+    ],
+    [
+      'a rarity outside (0, 1]',
+      () =>
+        withChanges((l) => {
+          input(l, 'luna').deposits = [0, 1.1, NaN].map((rarity) => phosphate({ rarity }));
+        }),
+      /deposit 0: rarity must be in \(0, 1\][\s\S]*deposit 1: rarity[\s\S]*deposit 2: rarity/,
     ],
     [
       'an unknown setting or no rule',

@@ -28,6 +28,7 @@ import {
   CRATER_SLOPE,
   CRUST_DELAY,
   drawBasins,
+  hitSpeed,
   drawSpike,
   BASIN_KM,
   MOON_AREA,
@@ -270,7 +271,7 @@ export function strikeBodies(ws: WorkingSystem, rng: Rng): WorkingSystem {
     const own = purposeRng(rng, body.id, 'impacts');
     const widest = widestCrater(target, radiusKm, star.mass);
     const { count, largest } = drawBasins(own, rate, radiusKm, widest, from, star.age);
-    bombarded[body.id] = { rate, from, basins: count };
+    bombarded[body.id] = { rate, from, basins: count, speed: hitSpeed(target, star.mass) };
     if (count === 0) return;
     impacts[body.id] = largest;
     addEntries(history, body.id, [

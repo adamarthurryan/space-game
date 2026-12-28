@@ -29,6 +29,7 @@ const deposit = (patch: Partial<Deposit> = {}): Deposit => ({
   grade: 'rich',
   concentration: 0.091,
   tonnes: 2.3e15,
+  rarity: 0.43,
   setting: 'basin',
   rule: 'life-phosphate',
   ...patch,
@@ -50,6 +51,8 @@ describe('deposit words (S16-31)', () => {
     expect(depositLine(deposit())).toBe(
       'Rich phosphate · old sea beds · 9.1% phosphorus · 2.3 × 10¹⁵ t, large · life in shallow seas',
     );
+    // Its rarity is hidden (S16c-35).
+    expect(depositLine(deposit({ rarity: 0.1 }))).toBe(depositLine(deposit()));
     expect(depositName(deposit({ material: 'water-ice', grade: 'bulk' }))).toBe('Water ice');
     expect(depositName(deposit({ material: 'platinum-ore', grade: 'lean' }))).toBe(
       'Lean platinum-group ore',
