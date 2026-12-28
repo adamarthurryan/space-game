@@ -6,7 +6,8 @@
  *   giant beyond the water line, whose pull kept a planet from forming there, or else the widest.
  * - **The outer belt** (S14-16) lies beyond the last planet, where cores stayed too small.
  * - **Neither starts closer to the star than `beltInnerLimit`**, where a belt wears itself away.
- * - **Strays** left the inner belt for stretched orbits that cross the planets inside it.
+ * - **Strays** left the inner belt for stretched orbits that cross the planets inside it. `fitStrays`
+ *   (`drifters.ts`) then makes them smaller, or leaves them out, where the impact rate supports fewer.
  * - **Comets** (S14-19) are small icy bodies on very stretched orbits, from past the last planet
  *   to near the water line or inside it.
  *
@@ -59,7 +60,7 @@ export const OUTER_BELT_CHANCE = 0.7;
 /** …and its outer edge is this many times as far out as its inner. */
 export const OUTER_BELT_RATIO = [1.2, 2] as const;
 
-/** Small bodies in a system with a belt: log-normal, within the limits (S14-17, decision 630). */
+/** Small bodies in a system with a belt: log-normal, within the limits (S14-17, decision 630), before `fitStrays`. */
 export const SMALL_BODY_MEDIAN = 40;
 const SMALL_BODY_LN_SD = 0.25;
 export const SMALL_BODY_MIN = 10;

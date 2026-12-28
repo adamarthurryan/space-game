@@ -1,21 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BeltClass } from '../../../model/system/body';
-import { bodyRate, rainAt, STEADY_RATE } from '../impactRate';
 import { lateTrack, RGB_END } from '../lateStar';
 import { smallMassOf } from '../physical';
 import { stageRng } from '../seed';
 import { beltInnerLimit } from '../smallBodies';
 import { EARTH_MASSES_PER_SUN } from '../spacing';
 import type { BackgroundFacts, WorkingBody, WorkingSystem } from '../types';
-import {
-  backgroundStep,
-  drifterCount,
-  flingingMass,
-  rainToday,
-  SOLAR_DRIFTERS,
-  trojanCount,
-  TROJAN_MAX_E,
-} from './background';
+import { backgroundStep, flingingMass, trojanCount, TROJAN_MAX_E } from './background';
 import { planet, solar, SUN } from './testBodies';
 
 const run = (ws: WorkingSystem) => backgroundStep(ws, stageRng('sun', 'evolution')).background;
@@ -42,29 +33,6 @@ describe('backgroundStep (step 16e of sprint 16c)', () => {
 });
 
 describe('drifters', () => {
-  it('come from the rain that makes the inner planets’ craters, all of it', () => {
-    const rate = {
-      leftovers: 1.4,
-      asteroids: 3,
-      comets: 0.5,
-      spike: { time: 9e8, craters: 0.02 },
-    };
-    const target = { a: 1, escapeSpeed: 11.2, gravity: 1 };
-    for (const age of [2e8, 1e9, 1.4e9, 6e9]) {
-      const parts = rainToday(rate, age);
-      const whole = rainAt(bodyRate(rate, target, 1, true), age) / STEADY_RATE;
-      expect(parts.leftovers + parts.asteroids + parts.comets).toBeCloseTo(whole, 9);
-    }
-  });
-
-  it('go with the rain, and fall where the inner region is small', () => {
-    expect(drifterCount(1, 3.3, 1)).toBeCloseTo(SOLAR_DRIFTERS, 9);
-    expect(SOLAR_DRIFTERS).toBeGreaterThan(150);
-    expect(SOLAR_DRIFTERS).toBeLessThan(210);
-    expect(drifterCount(4, 3.3, 1)).toBeCloseTo(4 * SOLAR_DRIFTERS, 6);
-    expect(drifterCount(1, 0.33, 1)).toBeCloseTo(SOLAR_DRIFTERS / 10 ** 3.5, 6);
-  });
-
   it('are few and icy without a belt, many and stony round a young star', () => {
     const rate = { leftovers: 1, asteroids: 0, comets: 1 };
     const beltless = group(run(solar({ belts: [], impactRate: rate })), 'drifters')!;

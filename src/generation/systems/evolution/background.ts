@@ -7,12 +7,8 @@
  * All sizes are radii here; the sources count by diameter, so their bodies over 100 km are over
  * `KUIPER_BREAK`.
  *
- * - **Drifters** cross the inner planets' orbits. A number of bodies N, each with a mean chance P a
- *   year of hitting a planet, strikes it F = N P times a year, so N = F / P, with F the rate that
- *   makes the system's craters today (`impactRate.ts`): the two can't disagree. P goes as the speed
- *   the bodies meet the planet at over the volume they roam (Öpik 1951, Proc. R. Irish Acad. 54A,
- *   165), so as M★^½ R^−3.5 for a region reaching out to R. Round a small star, whose inner region is small, few
- *   bodies keep up the same rate.
+ * - **Drifters** cross the inner planets' orbits, as many as the rate of impacts needs
+ *   (`../drifters.ts`, which also fits the named strays to them).
  * - **Trojans and scattered bodies** come from one place: the icy debris beyond the last planet
  *   (`outerDebris`), which the giants scattered when they moved. Nesvorný 2018 (ARA&A 56, 137,
  *   arXiv:1807.06647, sect. 9) finds the Sun's Trojans were nearly all caught from it, asteroids
@@ -23,13 +19,7 @@
 import { range, type Rng } from '../../../foundation/math/rng';
 import { BELT_CLASSES, type BeltClass } from '../../../model/system/body';
 import { stableReach } from '../companion';
-import {
-  ASTEROID_SHARE,
-  EARLY_CRATERS,
-  LARGEST_LEFTOVER,
-  rainAt,
-  STEADY_RATE,
-} from '../impactRate';
+import { drifterCount, drifterLaw, rainToday } from '../drifters';
 import { lateOrbitScale, todayStar } from '../lateStar';
 import { KG_PER_EARTH_MASS, smallRadiusKm, totalMass } from '../physical';
 import { purposeRng } from '../seed';
@@ -39,7 +29,6 @@ import type {
   BackgroundFacts,
   IceLines,
   SmallBodyGroup,
-  SystemRate,
   WorkingBody,
   WorkingSmallBody,
   WorkingSystem,
@@ -59,52 +48,6 @@ import { BROKEN_CORE_CHANCE } from './smallBodies';
 
 type Mix = Record<BeltClass, number>;
 const NONE: Mix = { stony: 0, carbonaceous: 0, metal: 0, icy: 0 };
-
-// ---- Drifters -----------------------------------------------------------------------------------
-
-/**
- * Near-Earth asteroids over 1 km in diameter strike Earth 1.62 times in a million years (1.51 to 1.74:
- * NEOMOD3, Nesvorný et al. 2024, arXiv:2404.18805, table 5)…
- */
-const EARTH_STRIKES = 1.62e-6;
-/** …and each has this chance a year of it, at 1 km (the same, sect. 5.4, between its 15 and 20 mag). */
-const EARTH_CHANCE = 1.84e-9;
-/**
- * Of those over 1 km in diameter, the share over 1 km in radius: the same paper's slopes, 1.86 up to
- * 1.39 km and 2.63 above (table 2).
- */
-const TWICE_AS_WIDE = 1.39 ** -1.86 * (2 / 1.39) ** -2.63;
-/** Drifters over 1 km in radius for the Sun's rate and region: 180 or so. */
-export const SOLAR_DRIFTERS = (EARTH_STRIKES / EARTH_CHANCE) * TWICE_AS_WIDE;
-/** Their cumulative slope from 1 km up (the same table 2). */
-export const DRIFTER_SLOPE = 2.63;
-/** AU: how far out the Sun's inner region reaches, the main belt's outer edge. */
-const SOLAR_EDGE = 3.3;
-
-/**
- * Today's rain of impactors on the inner planets by where it comes from, each as a share of the
- * whole steady rain on the Sun's: what building the planets left over, asteroids and comets. They
- * add up to `rainAt` of an inner planet's rate.
- */
-export function rainToday(
-  rate: SystemRate,
-  age: number,
-): { leftovers: number; asteroids: number; comets: number } {
-  const from = (early: number, steady: number, spike?: SystemRate['spike']) =>
-    rainAt({ scale: 1, early, steady, ...(spike ? { spike } : {}) }, age) / STEADY_RATE;
-  return {
-    leftovers: from(EARLY_CRATERS * rate.leftovers, 0),
-    asteroids: ASTEROID_SHARE * rate.asteroids,
-    comets: from(0, STEADY_RATE * (1 - ASTEROID_SHARE) * rate.comets, rate.spike),
-  };
-}
-
-/**
- * Drifters over 1 km (N = F / P, above) under a rain relative to the Sun's, in a region reaching out
- * to `edge` (AU) round a star of this mass.
- */
-export const drifterCount = (rain: number, edge: number, starMass: number): number =>
-  (SOLAR_DRIFTERS * rain * (edge / SOLAR_EDGE) ** 3.5) / Math.sqrt(starMass);
 
 // ---- The debris the giants scattered --------------------------------------------------------------
 
@@ -222,16 +165,6 @@ function blend(parts: readonly (readonly [number, Mix])[]): Mix {
 }
 
 // ---- Counts and mass ------------------------------------------------------------------------------
-
-/**
- * One slope, from its number over 1 km, up to the largest thing left over (`LARGEST_LEFTOVER`); none under one
- * body.
- */
-function drifterLaw(over1km: number): Piece[] {
-  if (!(over1km >= 1)) return [];
-  const from = Math.min(over1km ** (1 / DRIFTER_SLOPE), LARGEST_LEFTOVER / 2);
-  return [{ from, count: over1km / from ** DRIFTER_SLOPE, slope: DRIFTER_SLOPE }];
-}
 
 /** The debris' sizes, from the number over the break; none under one body over 1 km. */
 function debrisLaw(overBreak: number, small: number): Piece[] {

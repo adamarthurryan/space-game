@@ -164,9 +164,9 @@ _Built: the real solar system, as a placeholder for play testing; the generator'
 
   Planets locked to their star, and giants close to it, have no moons. As most rocky planets are locked, only about 7% of them have one.
 - **Resonant chains** (decision 658): half of gas giants and a fifth of ice giants with two disk moons or more have a chain of two to four of them at exact period ratios, mostly 2 : 1, as Io, Europa and Ganymede. The chain keeps their orbits a little stretched, and the tides that raises heat them. Three in ten have broken, leaving moons that were heated once.
-- **Small bodies** are few enough to matter one by one: about 40 per system, 10 to 60 (decision 630).
+- **Small bodies** are few enough to matter one by one: about 40 per system, at most 60 (decision 630), and at least 5: a system without a belt may have only comets.
   - A belt in a gap between planets, usually just inside the innermost cold giant, and a belt beyond the last planet. Either or both can be missing. A belt is **rocky**, or **icy** where it lies beyond the last planet and past the water line. None lies so close to its star that its bodies would have ground each other away by now (0.47 AU for the Sun, less for a younger or lighter star).
-  - **Strays** cross the inner planets' orbits.
+  - **Strays** cross the inner planets' orbits. They are the largest few of the system's drifters (below), up to seven, mostly 1 to 20 km in radius, and half of systems have none: the impacts on the inner planets say how many there can be, and how large (decision 677).
   - **Comets** come in from beyond the last planet on long, narrow orbits, one in five from any direction.
   - The largest, from 400 km in radius, are dwarf planets.
 - **Belts as populations** (decision 654): the named bodies are only the largest of a belt. Each belt also has a mass, counts of its bodies over 1, 10 and 100 km in radius, a mix of kinds (stony, carbonaceous, metal, icy), and how stirred its orbits are. A typical asteroid belt has a fifth of our main belt's mass and 200 000 bodies over 1 km; a typical outer belt about two thirds of the Kuiper belt's. The real system's two belts have theirs as data.

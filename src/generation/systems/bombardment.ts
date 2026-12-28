@@ -10,7 +10,8 @@
  *   strike planets; and each solid planet's and large moon's own rate, number of basins and largest
  *   basins (`impactRate.ts`). Recorded, and changing nothing until stage 6 reads them.
  * - **Moons** (S14-9 to S14-14), in `moons.ts`.
- * - **Small bodies**: belts, strays and comets (S14-15 to S14-20), in `smallBodies.ts`.
+ * - **Small bodies**: belts, strays and comets (S14-15 to S14-20), in `smallBodies.ts`. Last,
+ *   the strays are held to what the bombardment's rate supports (`fitStrays`, `drifters.ts`).
  *
  * Every body draws from streams of its own, one per purpose (`purposeRng`), so adding a step, a
  * body or a draw never changes another body's numbers.
@@ -20,6 +21,7 @@ import { next, type Rng } from '../../foundation/math/rng';
 import { AU_KM, G } from '../../foundation/math/units';
 import { MAJOR_MASS_THRESHOLD_KG } from '../../model/system/body';
 import { iceRatios, REFERENCE_SOLIDS_1AU, solidsDensity1AU } from './cores';
+import { fitStrays } from './drifters';
 import { aluminiumHeat, EARTH_ESCAPE_SPEED, ICY_SHARE, meltOf } from './evolution/state';
 import { afterImpact, drawOutcome, unsteadyTilts } from './giantImpacts';
 import { addEntries, settledTime } from './history';
@@ -305,7 +307,8 @@ export function strikeBodies(ws: WorkingSystem, rng: Rng): WorkingSystem {
 
 /**
  * The steps in order (S14-1), each given the stage's stream and forking its bodies' from it: the
- * embryos before the moons they may make, tilts once a planet has or lacks a large moon (S16c-28), and the basins last, once the moons and belts are made.
+ * embryos before the moons they may make, tilts once a planet has or lacks a large moon (S16c-28), the
+ * basins once the moons and belts are made, and last the strays, fitted to the rate that set.
  */
 const STEPS: readonly ((ws: WorkingSystem, rng: Rng) => WorkingSystem)[] = [
   setRate,
@@ -315,6 +318,7 @@ const STEPS: readonly ((ws: WorkingSystem, rng: Rng) => WorkingSystem)[] = [
   (ws, rng) => unsteadyTilts(ws, rng, ws.star!),
   addSmallBodies,
   strikeBodies,
+  fitStrays,
 ];
 
 /** Stage 5. Needs `star`, `disk` and the planets as migration left them. */

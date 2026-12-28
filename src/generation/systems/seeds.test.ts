@@ -36,7 +36,8 @@ import { vapourPressureOf } from './evolution/condense';
 import { boilingPoint, depthOf, MOLTEN_SURFACE, saturationPressure } from './evolution/processes';
 import { backgroundId } from './evolution/background';
 import { beltId } from './evolution/belts';
-import { beltInnerLimit } from './smallBodies';
+import { beltInnerLimit, BELTLESS_COMET_SHARE } from './smallBodies';
+import { drifterCount, DRIFTER_SLOPE, rainToday } from './drifters';
 import { episodesOf, SNOWBALL_YEARS, OVERTURN_YEARS } from './evolution/episodes';
 import { replay } from './evolution/replay';
 import { afterImpact, STRIP_CHANCE, STRIP_SHARE } from './giantImpacts';
@@ -1127,11 +1128,13 @@ describe('a thousand seeds', () => {
   });
 
   it('every small body has a valid orbit, and belts are clear of the planets (S14-15 to S14-19)', () => {
+    const fewest = SMALL_BODY_MIN * BELTLESS_COMET_SHARE[0];
     for (const { ws } of runs) {
       const ids = ws.smallBodies.map((b) => b.id);
       expect(new Set(ids).size, ws.seed).toBe(ids.length);
-      // A red giant may have swallowed some (S16b-13).
-      if (!ws.star!.late) expect(ids.length, ws.seed).toBeGreaterThanOrEqual(SMALL_BODY_MIN);
+      // Without a belt, perhaps comets alone (step 16f of sprint 16c). A red giant may have swallowed
+      // some (S16b-13).
+      if (!ws.star!.late) expect(ids.length, ws.seed).toBeGreaterThanOrEqual(fewest);
       expect(ids.length, ws.seed).toBeLessThanOrEqual(SMALL_BODY_MAX);
       for (const [path, x] of numbers({ belts: ws.belts, bodies: ws.smallBodies })) {
         if (!Number.isFinite(x)) expect.fail(`${ws.seed} ${path}`);
@@ -1938,6 +1941,28 @@ describe('the asteroids outside the belts over a thousand seeds (step 16e of spr
       // Every stray and every system without a belt has drifters.
       if (smallBodies.some((x) => x.group === 'stray')) expect(groups[0]!.kind).toBe('drifters');
     }
+  });
+
+  it('named strays never outnumber the drifters of their size (step 16f)', () => {
+    let named = 0;
+    for (const { ws } of runs) {
+      const star = ws.star!;
+      const belt = ws.belts.find((b) => b.group === 'inner-belt');
+      const edge = belt?.outer ?? ws.disk!.iceLines.water * lateOrbitScale(star);
+      const rain = rainToday(ws.impactRate!, star.age);
+      const all = rain.leftovers + rain.asteroids + rain.comets;
+      const over1km = drifterCount(all, edge, todayStar(star).mass);
+      const radii = ws.smallBodies
+        .filter((b) => b.group === 'stray')
+        .map((b) => smallRadiusKm(b.mass))
+        .sort((p, q) => q - p);
+      named += radii.length;
+      radii.forEach((radius, k) => {
+        const asLarge = over1km / radius ** DRIFTER_SLOPE;
+        expect(asLarge * (1 + 1e-9), `${ws.seed}: ${radius} km`).toBeGreaterThanOrEqual(k + 1);
+      });
+    }
+    expect(named).toBeGreaterThan(N / 2);
   });
 
   it('nearly every system has metal somewhere, if rarely', () => {

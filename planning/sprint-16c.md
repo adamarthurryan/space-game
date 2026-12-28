@@ -1446,6 +1446,37 @@ The user's idea, from Cialuda (`seed-774`), which has no belt: a system should h
 - **Shown** in the system browser's details under the belts, in `npm run systems` (with four CSV columns) and in the long `npm run describe`. The real system's groups are data with sources (`scenarios/data/background.ts`), seen only in `describe --real`.
 - **Checks:** `npm test` (2 612 tests), lint, build, format check and the smoke files `generated`, `systems` and `saves` pass. `npm run perf` still fails its check on rows: 5.47 ms each against the budget of 5 (5.80 in step 16d).
 
+### Step 16f (named strays fit the drifters)
+
+What step 16e found: the 3 or so named strays of a system were often more and larger than its impact rate supports. The user agreed to fewer and smaller ones (decision 677). `GENERATOR_VERSION` stays 12 and `SAVE_VERSION` 7.
+
+**The rule** (`fitStrays` in `drifters.ts`, the last step of stage 5)
+
+- **Largest first, the n-th stray is no larger than the n-th largest drifter** by the drifters' own size law. One that would be under 1 km in radius, the smallest named comet's size, is left out.
+- **A stray that already fits stays as drawn,** so systems with many drifters hardly change. One made smaller keeps its orbit, make-up and dates.
+- **No circle:** the rate counts the belt's asteroids, leftovers and comets, never strays. So the step runs once the rate is set, and draws nothing.
+- The drifters' law moved from `evolution/background.ts` to `drifters.ts`, so that both use the same one.
+
+**Over seed-1 to seed-1000**
+
+| | Before | After |
+| --- | --- | --- |
+| Named strays, in all | 2 249 | 1 345 |
+| Systems without any | 361 | 545 |
+| Per system that has some: median (10 to 90%) | 3 (2 to 5) | 3 (1 to 5) |
+| Radius of a system's largest: median (10 to 90%) | 45 km (11 to 277) | 4 km (1.4 to 20) |
+| Largest of all | 698 km | 228 km |
+| Systems with a dwarf planet | 271 | 243 |
+| Fewest small bodies in a system | 10 | 5 |
+| Systems with drifters | 829 | 645 |
+| Systems with no metal asteroid | 54 | 54 |
+| Systems with some iron-nickel deposit; rich platinum | 767; 484 | 750; 484 |
+
+- **584 systems changed, more than the third expected.** 257 lost strays (184 of them all), and in 327 strays only shrank. The named sizes were from 5 km up, while even the Sun's 180 drifters over 1 km have just one of about 7 km, so nearly every system with strays had one too large. Step 16e's 269 were only those whose rate supports fewer drifters of any size than there were strays.
+- **136 systems have fewer than 10 small bodies,** none fewer than 5: comets are always there.
+- **What else moved:** the drifters' statistics, which count the named ones, and the "A" numbers in asteroids' names, which go by size. IDs stay, and may skip a number. Every other body is the same, name aside, with its history and deposits.
+- **The shortlist** and the look's reports are left as they are. Of the 15 systems `seed-774` lost its 5 strays and `seed-3827` its 3; strays shrank in `seed-417`, `seed-3159`, `seed-6320`, `seed-2835` and `seed-1231`. No line there speaks of strays, so none stopped being true.
+
 ### Shortlist
 
 The user asked for the 15 chosen systems of the closing look to be at hand in the game. The system browser has a **Shortlist** button beside Make systems, which lists them as its rows; the detail pane says why each was picked. They are data in `src/foundation/content/shortlist.ts` and follow `planning/notes/systems-16c-close/`: replace a system in both places. (A test that failed when `GENERATOR_VERSION` moved on was taken out in step 16d: the list is revisited at the end of milestone 2.) The `systemRows` job takes a list of seeds as well as a range.

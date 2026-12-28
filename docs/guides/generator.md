@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16e, asteroids outside the belts (after step 16d, the changes from the user's review; `GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before steps 16c to 16e).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's close, through step 16f, named strays that fit the drifters (`GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before steps 16c to 16f).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -74,7 +74,7 @@ flowchart TD
 | 2 Disk | `disk.ts` | `disk` | `ws.disk` (ice lines) |
 | 3 Cores | `cores.ts` | `cores`, per core | `ws.bodies` (planets) |
 | 4 Migration | `migration.ts`, `spacing.ts`, `tides.ts`, `companion.ts` | `migration` | moved, merged or lost planets |
-| 5 Bombardment | `bombardment.ts`, `impactRate.ts`, `giantImpacts.ts`, `moons.ts`, `giantDisk.ts`, `resonance.ts`, `smallBodies.ts` | `bombardment`, per body and purpose | the impact rate, water, giant impacts, moons, small bodies, belts, `ws.impacts` |
+| 5 Bombardment | `bombardment.ts`, `impactRate.ts`, `giantImpacts.ts`, `moons.ts`, `giantDisk.ts`, `resonance.ts`, `smallBodies.ts`, `drifters.ts` | `bombardment`, per body and purpose | the impact rate, water, giant impacts, moons, small bodies, belts, `ws.impacts` |
 | 6 Evolution | `evolution/` | `evolution`, per body and rule | `ws.states`, `ws.worlds`, logs, deposits |
 | Conversion | `convert.ts`, `names.ts` | `conversion`, `names` | `BodySystem`, summary |
 
@@ -131,8 +131,9 @@ A list of steps, in order. **It never changes a planet's mass or orbit** (S14-2)
    - none round planets locked to their star or giants without room. Four rocky planets in five are locked, so only 7% of rocky planets have a moon.
    - **Resonant chains** (`resonance.ts`, S16c-6): half of gas giants and a fifth of ice giants with ≥ 2 disk moons put their inner 2–4 disk moons at exact period ratios (2 : 1; 3 : 2 where the spacing allows, rarely), each member with a forced eccentricity of 0.001–0.01. Three in ten chains break at a drawn time; their tides then die away and the outer members drift 1–3% off the ratio. The conversion sets the orbital phases so each pair's resonant angle is 0 and three-body Laplace angles are 180°.
 5. **`unsteadyTilts`:** three in ten planets without a large moon have a tilt that wanders, drawn evenly over the sphere.
-6. **`addSmallBodies`** (`smallBodies.ts`): a belt in the gap inside the first giant, a belt beyond the last planet, strays and comets (10–60 named bodies). A belt is icy (`kuiper`) only beyond the last planet and past the water line, else rocky (`asteroid`). None starts nearer than `beltInnerLimit`: closer in, a belt as heavy as its largest body needs would have ground itself down within the star's age (Wyatt et al. 2007; 0.47 AU for the Sun, step 16b). A tenth of belt bodies are scattered-out inner planetesimals, the source of metal asteroids.
+6. **`addSmallBodies`** (`smallBodies.ts`): a belt in the gap inside the first giant, a belt beyond the last planet, strays and comets (10–60 named bodies, before step 8 takes out strays). A belt is icy (`kuiper`) only beyond the last planet and past the water line, else rocky (`asteroid`). None starts nearer than `beltInnerLimit`: closer in, a belt as heavy as its largest body needs would have ground itself down within the star's age (Wyatt et al. 2007; 0.47 AU for the Sun, step 16b). A tenth of belt bodies are scattered-out inner planetesimals, the source of metal asteroids.
 7. **`strikeBodies`:** each solid planet's and large moon's own rate, from the system's, its gravity and its planet's, with the number of **basins** (craters of 300 km or more) over its life. Only the three largest are dated events.
+8. **`fitStrays`** (`drifters.ts`, decision 677): the named strays are held to what the rate supports. The n-th largest is no larger than the n-th largest drifter, and is left out if that is under 1 km. It draws nothing, and the rate never counts strays, so neither feeds the other. 45% of systems have strays, the largest usually 1 to 20 km in radius.
 
 ## 5. Stage 6: each body's history
 
@@ -310,11 +311,11 @@ Not stored: `characterLine` in `app/ui/panels/worldText.ts` builds one sentence 
 - **Companions** (decision 651): an ordinary major body, class `'star'`, with its sphere of influence capped at its Hill radius; the main star stays fixed. It cuts the disk, holds planets inside the stable zone, may Kozai-stretch the outermost planet, and gives the map a faint second light.
 - **Belts** (`evolution/belts.ts`): a population by radius from a power law anchored on the largest named body (a broken law for Kuiper belts), with mass, counts over 1, 10 and 100 km, composition by where it formed, and e and i from the named bodies.
 - **Background groups** (`evolution/background.ts`, decision 676): the asteroids outside the belts, as statistics. They read the finished system and change nothing in it.
-  - **Drifters:** number = today's impact rate ÷ the chance that one drifter hits (`drifterCount`). `rainToday` splits the rate into leftovers, asteroids and comets, and the mix follows the split. The inner region's size sets how long a body lasts there.
+  - **Drifters** (`drifters.ts`): number = today's impact rate ÷ the chance that one drifter hits (`drifterCount`). `rainToday` splits the rate into leftovers, asteroids and comets, and the mix follows the split. The inner region's size sets how long a body lasts there.
   - **Trojans:** the debris beyond the planets × the chance of capture (`trojanCount`), more for a heavier or slower giant. A giant holds none if it is over 0.0385 of its star's mass, has e of 0.15 or more, is nearer than `beltInnerLimit`, or has other giants close on both sides.
   - **Scattered bodies:** a fixed share of the debris, if a planet is heavy enough to fling bodies (`flingingMass`). `amongPlanets` counts those that now cross the planets' orbits.
   - Each constant comes from a published figure for the Sun, and `scenarios/background.test.ts` runs the same functions on the real planets, belts and rate: each figure compared is within a factor of 3.
-  - Named strays and comets are counted in their group. Only the slope of the small sizes is drawn, on streams of its own.
+  - Named strays and comets are counted in their group. The strays are the largest few drifters, or smaller ones. Only the slope of the small sizes is drawn, on streams of its own.
 - **Rings** (`evolution/rings.ts`): bright (ice or rock), faint or none, by planet kind; inside the Roche limit for their material, clear of the innermost large moon; ice only if formed cold, lost if the planet warms past 120 K.
 
 ## 8. Deposits
