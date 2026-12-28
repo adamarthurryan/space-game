@@ -2,7 +2,7 @@
 
 `src/model/sim/` is the simulation: ships, maneuver nodes and their finite burns, patched-conic trajectories with integrated thrust segments, the sim clock, the event queue, and the `World` that holds them all. It turns the pure math of `orbital/` into things with IDs and a time line. It imports `math/`, `orbital/`, `content/` and `system/` (the body tree, see [system.md](system.md)), and nothing above. Player rules are not here: `game/actions.ts` checks them and then calls into `sim/`.
 
-This guide describes the code as it stands after milestone 1, sprint 11. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/archive/sprint-3.md`).
+This guide describes the code as it stands after milestone 2, sprint 16b. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/archive/sprint-3.md`).
 
 ## 1. Architecture
 
@@ -126,6 +126,8 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - `transitionState(sys, seg)`: the next segment's start state (a thrust segment's last sample, exactly), or `null` after an impact or the horizon. `burnSegment(segments, nodeId)` and `afterBurnIndex` find a node's burn and what follows it.
 - `trajectoryKey(ship, dv, propulsion)`: the cache key, with the propulsion and the running burn (S11-12).
 
+**Companion stars** (sprint 16b). A second star is a major child of the root like a planet, but its SOI can be over a hundred AU across and its mass is close to its parent's. The entry searches here and in `burn.ts` therefore bound a child's speed with `peakOrbitSpeed` (`orbital/soi.ts`, S16b-47); a bound from the parent's μ alone would be too low, and an entry could be stepped over.
+
 ### `burn.ts`
 
 - **`ActiveBurn`** (`ship.burn`, saved): the node, `tStart`, `tEnd`, `dir`, `thrust`, `mdot`, `m0`, `dvApplied`, and the root's `propellant0` and `mixture` at ignition (S11-6). **`BurnPlan`**: one burn as `integrateBurn` flies it.
@@ -161,6 +163,7 @@ The first segment's end is queued as the ship's one pending event. When it fires
 ### `upcoming.ts`
 
 - **`upcomingEvents(world, shipId)`** gives `{ events, horizon }`: the segment ends after now (`'burn-start'` and `'burn-end'` with `nodeId`, `nodeT`, `nodeNumber`, `burnStart` and `burnEnd`; SOI entries and exits, impacts) plus disabled nodes inside the path (a `'burn-start'` at `node.t`, `enabled: false`), in time order (S5-2, S11-24, S11-46); and from proximity (S9-24), `'approach'` (the target's next closest approach, with `distance`), `'rendezvous'` (each rendezvous start of the ship's stack's target pairs, with `tEnd`) and `'dock'` (an armed docking), each with `with` and `withName`. The timeline strip and the ship inspector show them, and alarms take their occurrences from them.
+- `runningRendezvous(world, shipId)` (S12-28): the rendezvous in progress now, for the strip's bar. It is kept out of `upcomingEvents` because its start depends on when the search ran, and a reloaded game must have the same upcoming events.
 - `warpStopTime(e)` (a burn's start minus the lead, else the event's time), `isBurnEvent(e)`, `nextWarpStop(world, shipId | null)` (the earliest stop at least `MIN_WARP_TO` away, for one ship or all), and `eventLabel(sys, e)` ("Moon SOI entry", "Burn start · node 2", "Rendezvous with Tern") and `alarmEventLabel` ("Burn for node 2 starts").
 
 ## 4. Testing
@@ -175,7 +178,8 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - burn execution matching the prediction (including at ×10⁷), drops to ×1, stale events, and the trajectory cache;
 - time control: the clock stopping exactly at a node at every warp, `toggleX1` and `dropToX1`, warp-to easing and its arrival at ×1, and no state in which `t` stops advancing;
 - determinism for saves (sprint 10): tie keys ordering equal times, and the same pair searched at different times within a block giving the same results number by number. The save round trip itself is tested in `game/` (`reload.done.test.ts`);
-- proximity, stacks and docking (sprint 9): `proximity.test.ts`, `stack.test.ts` (docking, undocking, anchoring) and `dockFlow.test.ts` (an armed docking at ×10⁷ exactly at the predicted time; rendezvous, approach and dock alarms). `alarmTestKit.ts` has `circular` orbits and `rockWorld` (a 5 km minor body in low orbit).
+- proximity, stacks and docking (sprint 9): `proximity.test.ts`, `stack.test.ts` (docking, undocking, anchoring) and `dockFlow.test.ts` (an armed docking at ×10⁷ exactly at the predicted time; rendezvous, approach and dock alarms). `alarmTestKit.ts` has `circular` orbits and `rockWorld` (a 5 km minor body in low orbit);
+- companion stars (sprint 16b): `binaryFlight.test.ts` flies a closed orbit round the main star of `binarySystem()` through the companion's SOI and out again, continuous at both crossings, and the same at ×10⁷.
 
 The real-system flights (a hand-flown lunar mission with finite burns, and the Heavy Tanker's with tools) are in `game/finiteBurns.done.test.ts` and `scenarios/lunarMission.test.ts`.
 

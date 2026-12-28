@@ -2,7 +2,7 @@
 
 `src/foundation/math/` is the bottom of the layer stack. It holds the general numerical tools every other layer uses: float64 vectors, units and constants, calendar and sim time, root finding, a seeded random number generator and a priority queue. Nothing here knows about orbits, bodies or ships. It imports nothing outside itself (only `time.ts` imports `units.ts`).
 
-This guide describes the code as it stands after milestone 1, sprint 5b. The rules behind it are in [architecture.md](../architecture.md); decisions are cited in the code as `S<sprint>-<n>` (S0-2 is decision 2 of `planning/archive/sprint-0.md`).
+This guide describes the code as it stands after milestone 2, sprint 16b. The rules behind it are in [architecture.md](../architecture.md); decisions are cited in the code as `S<sprint>-<n>` (S0-2 is decision 2 of `planning/archive/sprint-0.md`).
 
 ## 1. Architecture
 
@@ -54,7 +54,7 @@ Sim time `t` is TDB seconds from the scenario epoch. The epoch is a TDB Julian d
 ### `roots.ts`
 
 - `bisect(f, a, b, opts)` and `brent(f, a, b, opts)` return a `RootResult` (`x`, `fx`, `iterations`, `converged`). The bracket must change sign, or they throw. `xtol` defaults to 1e-12 and `maxIter` to 200. `brent` is Forsythe, Malcolm and Moler's `zeroin`.
-- `findFirstBracket(f, a, b, steps)` samples at equal steps and returns the first interval with a sign change, or `null`. Non-finite samples never form a bracket. Nothing calls it yet: the SOI entry search in `orbital/soi.ts` uses its own conservative stepping instead.
+- `findFirstBracket(f, a, b, steps)` samples at equal steps and returns the first interval with a sign change, or `null`. Non-finite samples never form a bracket. `planning/burn.ts` (`alongVelocityFor`) uses it. The SOI entry search in `orbital/soi.ts` uses its own conservative stepping instead.
 
 `orbital/kepler.ts` falls back to `brent` in the universal-variable solver, and `orbital/soi.ts` uses it to refine SOI entries.
 
@@ -66,7 +66,7 @@ An `Rng` is `{ path, a, b, c, d }`: an sfc32 state plus the path that names its 
 - `fork(rng, label)` gives the child stream `${path}/${label}`. It is seeded from the path alone, never from how many numbers the parent has drawn, so drawing more in one subsystem never changes another's stream. Labels must be non-empty and must not contain `/`.
 - Draws (these advance the state in place): `nextUint32`, `next` ([0, 1)), `range(min, max)`, `int(min, maxInclusive)` (rejection sampling, no modulo bias), `chance(p)`, `pick(items)`, `shuffle(items)` (returns a copy), `normal(mean, sd)` (Box–Muller, one result per call).
 
-The stress scene (`scenarios/stressScenario.ts`, sprint 10) is its first user, through `fork(rng, 'stress')`. It is there for the fictional systems and scenario generation of later milestones too. When you add random generation, fork a stream per subsystem (`fork(rng, 'moons')`), and keep the `Rng` in the world if it must survive a save.
+The system generator (`generation/systems/`) is its main user: each stage and body draws from its own fork of the seed (`seed.ts`). The stress scene (`scenarios/stressScenario.ts`) uses `fork(rng, 'stress')`, and `render/planetRings.ts` seeds a planet's ring pattern from its ID. When you add random generation, fork a stream per subsystem (`fork(rng, 'moons')`), and keep the `Rng` in the world if it must survive a save.
 
 ### `pqueue.ts`
 
