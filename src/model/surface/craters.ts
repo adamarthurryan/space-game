@@ -429,7 +429,8 @@ export function stampCraters(
   out: Stamp,
 ): void {
   const { starts, items, data } = field;
-  heights.fill(0);
+  // A plain loop: `fill` is a call out of the compiled code, slow for so few.
+  for (let s = 0; s < heights.length; s++) heights[s] = 0;
   let crest = 0;
   let fresh = 0;
   let pale = 0;
@@ -524,10 +525,10 @@ export function stampCraters(
     }
     const rays = data[o + RAYS]!;
     if (rays > 0 && r > 1) {
-      const streak = rayAt(data, o, x, y, z);
       const t = Math.max(0, 1 - (r - 1) / (RAY_REACH - 1));
-      const strength = rays * t * t * streak;
-      if (strength > fresh) fresh = strength;
+      const most = rays * t * t;
+      // A streak is 1 at most, and slow to work out.
+      if (most > fresh) fresh = Math.max(fresh, most * rayAt(data, o, x, y, z));
     }
   }
   let height = 0;

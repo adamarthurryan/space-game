@@ -412,6 +412,32 @@ describe('Settings: units (S10-22, S10-23)', () => {
   });
 });
 
+describe('Settings: graphics (S16d-24)', () => {
+  afterEach(() => useSettings.getState().reset());
+
+  it('Surface detail is Standard by default, and can be Generic or High', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    const group = within(screen.getByRole('group', { name: 'Surface detail' }));
+    const pressed = () =>
+      group
+        .getAllByRole('button')
+        .filter((b) => b.getAttribute('aria-pressed') === 'true')
+        .map((b) => b.textContent);
+    expect(group.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Generic',
+      'Standard',
+      'High',
+    ]);
+    expect(pressed()).toEqual(['Standard']);
+    await user.click(group.getByRole('button', { name: 'Generic' }));
+    expect(useSettings.getState().graphics.surfaceDetail).toBe('generic');
+    expect(pressed()).toEqual(['Generic']);
+  });
+});
+
 describe('Settings: developer (S15-36)', () => {
   afterEach(() => {
     useSettings.getState().reset();

@@ -17,7 +17,7 @@ import {
   cellOf,
 } from '../craters';
 import type { SurfaceInput } from '../input';
-import { createNoise, fbm, octavesFor } from '../noise';
+import { createNoise, octavesFor, octavesOf } from '../noise';
 import { baseRelief } from '../relief';
 import { climateOf } from '../climate';
 import { smoothstep } from '../sphere';
@@ -69,10 +69,9 @@ export const oldIce: Prepare = (input, features, width) => {
   const bend = createNoise(fork(root, 'outlines'));
   const crust = createNoise(fork(root, 'crust'));
   const red = createNoise(fork(root, 'tholin'));
-  const wobbleAt = (x: number, y: number, z: number) => fbm(bend, x, y, z, 5, 3);
-  const crustAt = (x: number, y: number, z: number) => fbm(crust, x, y, z, 1.5, crustOctaves, 0.62);
-  const crustOctaves = Math.min(6, octavesFor(1.5, width));
-  const redAt = (x: number, y: number, z: number) => fbm(red, x, y, z, 1.1, 3, 0.55);
+  const wobbleAt = octavesOf(bend, 5, 3);
+  const crustAt = octavesOf(crust, 1.5, Math.min(6, octavesFor(1.5, width)), 0.62);
+  const redAt = octavesOf(red, 1.1, 3, 0.55);
 
   const basins = craterField(input, basinCraters(features));
   const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0));
@@ -107,7 +106,8 @@ export const oldIce: Prepare = (input, features, width) => {
   const climate = climateOf(input);
   // New ground is hummocks and ridges; craters wear it to rubble. Only where little has worn it.
   const ridged = createNoise(fork(root, 'ridges'));
-  const hummocks = Math.min(3, octavesFor(18, width));
+  const lineAt = octavesOf(ridged, 4, 2, 0.45);
+  const hummocksAt = octavesOf(ridged, 18, Math.min(3, octavesFor(18, width)), 0.7);
   const ridges = Math.max(0, 1 - 1.3 * wear);
   const moved = smoothstep(ICE_MOVES[0], ICE_MOVES[1], world.temperature);
 
@@ -123,10 +123,9 @@ export const oldIce: Prepare = (input, features, width) => {
       let ridge = 0;
       if (ridges > 0) {
         // Narrow ridges along the lines where a field is zero, strong here and lost there.
-        const line = Math.abs(fbm(ridged, x, y, z, 4, 2, 0.45)) + 0.01;
+        const line = Math.abs(lineAt(x, y, z)) + 0.01;
         ridge = Math.max(0, 1 - line / 0.05) * smoothstep(-0.15, 0.25, kind);
-        out.elevation +=
-          scale * ridges * (0.45 * ridge + 0.5 * fbm(ridged, x, y, z, 18, hummocks, 0.7));
+        out.elevation += scale * ridges * (0.45 * ridge + 0.5 * hummocksAt(x, y, z));
       }
 
       const crest = crater.crest + 0.5 * basin.crest;

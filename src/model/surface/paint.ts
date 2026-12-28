@@ -33,6 +33,16 @@ const BYTES = Uint8Array.from({ length: 4097 }, (_, k) => Math.round(srgbByte(k 
 const byteOf = (linear: number): number =>
   BYTES[linear <= 0 ? 0 : linear >= 1 ? 4096 : Math.round(linear * 4096)]!;
 
+/** `shown` made ready at even steps from 0 to `SHOWN_TO`, to read between: a map asks it for every pixel. */
+const SHOWN_TO = 4;
+const SHOWN_STEPS = 4096 * SHOWN_TO;
+const SHOWN = Float64Array.from({ length: SHOWN_STEPS + 2 }, (_, k) => shown(k / 4096));
+const shownOf = (reflectance: number): number => {
+  const at = Math.min(SHOWN_STEPS, reflectance * 4096);
+  const k = at | 0;
+  return SHOWN[k]! + (at - k) * (SHOWN[k + 1]! - SHOWN[k]!);
+};
+
 /**
  * What a world's own facts do to its rock's colour, as a factor on red, green and blue. Ground near its
  * star is worn darker and redder by its light and wind, as the Moon's worn soil is against its fresh. Rock
@@ -127,26 +137,39 @@ function levelled(from: Float32Array, width: number, height: number, reach: numb
 /** Which units are rock, and take the world's own tint. */
 const ROCK = new Set(['bare-rock', 'lava', 'regolith']);
 
+/** Pixels coloured in one step of a painting, about as long as levelling one breadth of relief. */
+const PIXELS_PER_STEP = 1 << 19;
+
+const shadesOf = (height: number) => RELIEF_SHADES.filter(([reach]) => reach > Math.PI / height);
+const rowsPerStep = (width: number): number => Math.ceil(PIXELS_PER_STEP / width);
+
+/** How many steps `startPainting` takes for a map of this size. */
+export const paintSteps = ({ width, height }: SurfaceSpec): number =>
+  shadesOf(height).length + Math.ceil(height / rowsPerStep(width));
+
+/** A map being painted, a step at a time, so that a job can be cancelled between them. */
+export interface Painting {
+  /** RGBA, 8 bits each, in sRGB: done after the last step. */
+  readonly pixels: Uint8ClampedArray<ArrayBuffer>;
+  /** Steps 0 up to `paintSteps`, each once and in order. */
+  step(k: number): void;
+}
+
 /**
- * RGBA, 8 bits each, in sRGB: the map as it is drawn.
- *
- * Give it a whole map's layers, not a chunk's: relief is read from the ground round about.
+ * Starts to paint a map as it is drawn. Give it a whole map's layers, not a chunk's: relief is read from the
+ * ground round about.
  */
-export function paint(layers: SurfaceLayers, input: SurfaceInput, band: Band): Uint8ClampedArray {
+export function startPainting(layers: SurfaceLayers, input: SurfaceInput, band: Band): Painting {
   void band;
   const { width, height, elevation, unit, wear, mix } = layers;
   const out = new Uint8ClampedArray(4 * width * height);
   const rockColour = rockTint(input);
   const dirtColour = dirtTint(input);
-  const pixel = Math.PI / height;
   // On a small world the craters are small too, so shallower than its weak gravity would let them be.
   const weak = MOON_GRAVITY / input.gravity;
   const heights = Math.min(weak, Math.sqrt((weak * input.radius) / MOON_RADIUS));
-  const shades = RELIEF_SHADES.filter(([reach]) => reach > pixel).map(([reach, much, km]) => ({
-    level: levelled(elevation, width, height, reach),
-    much,
-    half: km * heights,
-  }));
+  const breadths = shadesOf(height);
+  const shades: { level: Float32Array; much: number; half: number }[] = [];
   // Every colour worked out once, by unit and mix.
   const mixed = UNITS.map((u) => {
     const colour = PALETTE[u];
@@ -162,28 +185,59 @@ export function paint(layers: SurfaceLayers, input: SurfaceInput, band: Band): U
     }
     return { table, fresh: colour.fresh - 1 };
   });
-  for (let at = 0; at < width * height; at++) {
-    const colour = mixed[unit[at]!];
-    if (!colour) throw new Error(`No colour yet for ${UNITS[unit[at]!]} (sprint 16d)`);
-    const h = elevation[at]!;
-    let light = 1 + colour.fresh * (1 - wear[at]! / 255);
-    for (const { level, much, half } of shades) {
-      const d = h - level[at]!;
-      light *= 1 + (much * d) / (half + Math.abs(d));
+
+  const colourRows = (from: number, to: number): void => {
+    for (let at = from * width; at < to * width; at++) {
+      const colour = mixed[unit[at]!];
+      if (!colour) throw new Error(`No colour yet for ${UNITS[unit[at]!]} (sprint 16d)`);
+      const h = elevation[at]!;
+      let light = 1 + colour.fresh * (1 - wear[at]! / 255);
+      for (const { level, much, half } of shades) {
+        const d = h - level[at]!;
+        light *= 1 + (much * d) / (half + Math.abs(d));
+      }
+      const m = 3 * mix[at]!;
+      const r = colour.table[m]!;
+      const g = colour.table[m + 1]!;
+      const b = colour.table[m + 2]!;
+      const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const scale = shownOf(grey * light) / grey;
+      const o = 4 * at;
+      out[o] = byteOf(scale * (grey + SATURATION * (r - grey)));
+      out[o + 1] = byteOf(scale * (grey + SATURATION * (g - grey)));
+      out[o + 2] = byteOf(scale * (grey + SATURATION * (b - grey)));
+      out[o + 3] = 255;
     }
-    const m = 3 * mix[at]!;
-    const r = colour.table[m]!;
-    const g = colour.table[m + 1]!;
-    const b = colour.table[m + 2]!;
-    const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const scale = shown(grey * light) / grey;
-    const o = 4 * at;
-    out[o] = byteOf(scale * (grey + SATURATION * (r - grey)));
-    out[o + 1] = byteOf(scale * (grey + SATURATION * (g - grey)));
-    out[o + 2] = byteOf(scale * (grey + SATURATION * (b - grey)));
-    out[o + 3] = 255;
-  }
-  return out;
+  };
+
+  return {
+    pixels: out,
+    step(k) {
+      const breadth = breadths[k];
+      if (breadth) {
+        const [reach, much, km] = breadth;
+        shades.push({
+          level: levelled(elevation, width, height, reach),
+          much,
+          half: km * heights,
+        });
+        return;
+      }
+      const from = (k - breadths.length) * rowsPerStep(width);
+      colourRows(from, Math.min(height, from + rowsPerStep(width)));
+    },
+  };
+}
+
+/** RGBA, 8 bits each, in sRGB: the whole map at once. */
+export function paint(
+  layers: SurfaceLayers,
+  input: SurfaceInput,
+  band: Band,
+): Uint8ClampedArray<ArrayBuffer> {
+  const painting = startPainting(layers, input, band);
+  for (let k = 0; k < paintSteps(layers); k++) painting.step(k);
+  return painting.pixels;
 }
 
 /** The cloud shell: null without clouds. */

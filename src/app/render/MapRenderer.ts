@@ -23,6 +23,7 @@ import { attachPointerInput } from './input/pointerInput';
 import { BeltLayer } from './layers/BeltLayer';
 import { BodyLayer } from './layers/BodyLayer';
 import { BodyTextures, browserLoader } from './bodyTextures';
+import { SurfaceTextures } from './surfaceTextures';
 import { EncounterGhostLayer } from './layers/EncounterGhostLayer';
 import { ApproachGhostLayer } from './layers/ApproachGhostLayer';
 import { MarkerLayer } from './layers/MarkerLayer';
@@ -59,6 +60,7 @@ export class MapRenderer {
   readonly frame: MapFrame;
   private readonly renderer: WebGLRenderer;
   private readonly textures: BodyTextures;
+  private readonly surfaces: SurfaceTextures;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(FOV_DEG, 1, NEAR, FAR);
   private readonly cameraStage: CameraStage;
@@ -100,6 +102,7 @@ export class MapRenderer {
       browserLoader(),
       this.renderer.capabilities.getMaxAnisotropy(),
     );
+    this.surfaces = new SurfaceTextures(this.renderer.capabilities.getMaxAnisotropy());
     const canvas = this.renderer.domElement;
     canvas.style.display = 'block';
     canvas.style.width = '100%';
@@ -112,7 +115,7 @@ export class MapRenderer {
     const soi = new SoiLayer(this.scene, world.system);
     const draft = new DraftLayer(this.scene);
     const approaches = new ApproachGhostLayer(this.scene);
-    const bodies = new BodyLayer(this.scene, frame, world.system, this.textures);
+    const bodies = new BodyLayer(this.scene, frame, world.system, this.textures, this.surfaces);
     this.gizmo = new NodeGizmo(this.scene, this.camera);
     // Layers draw in this order, so markers come last, and the gizmo is drawn on top.
     const belts = new BeltLayer(this.scene, world.system);
@@ -163,6 +166,7 @@ export class MapRenderer {
     registerDebug('approachLayer', approaches);
     registerDebug('bodies', bodies);
     registerDebug('textures', this.textures);
+    registerDebug('surfaces', this.surfaces);
     registerDebug('markers', markers);
     registerDebug('gizmo', () => this.gizmo.debug(frame));
   }
@@ -188,6 +192,7 @@ export class MapRenderer {
     this.cameraStage.dispose();
     for (const l of this.layers) l.dispose();
     this.textures.dispose();
+    this.surfaces.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
@@ -232,6 +237,7 @@ export class MapRenderer {
       targetBodyId: targetBody(world, active),
       approachPick: v.approachPick?.shipId === active ? v.approachPick : null,
       units: useSettings.getState().units,
+      surfaceDetail: useSettings.getState().graphics.surfaceDetail,
     };
   }
 

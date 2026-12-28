@@ -16,7 +16,7 @@ import {
 } from '../craters';
 import { frozenWater } from '../frozen';
 import type { SurfaceInput } from '../input';
-import { createNoise, fbm, octavesFor } from '../noise';
+import { createNoise, octavesFor, octavesOf } from '../noise';
 import { baseRelief } from '../relief';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
@@ -51,10 +51,10 @@ export const crateredRock: Prepare = (input, features, width) => {
   const root = createRng(world.seed);
   const bend = createNoise(fork(root, 'outlines'));
   const crust = createNoise(fork(root, 'crust'));
-  const wobbleAt = (x: number, y: number, z: number) => fbm(bend, x, y, z, 5, 3);
-  const crustAt = (x: number, y: number, z: number) => fbm(crust, x, y, z, 1.3, 3, 0.6);
+  const wobbleAt = octavesOf(bend, 5, 3);
+  const crustAt = octavesOf(crust, 1.3, 3, 0.6);
   const mottle = createNoise(fork(root, 'mottle'));
-  const mottleOctaves = Math.min(4, octavesFor(9, width));
+  const mottleAt = octavesOf(mottle, 9, Math.min(4, octavesFor(9, width)), 0.7);
 
   const cover = world.ice.global ? 0 : (world.cratering?.lavaCover ?? 0);
   const basins = craterField(input, basinCraters(features));
@@ -141,7 +141,7 @@ export const crateredRock: Prepare = (input, features, width) => {
           ? 0.6 - 0.5 * smoothstep(-0.1, 0.1, highlandLevel - kind)
           : 0.4 + 0.7 * kind;
       }
-      out.mix += 0.3 * fbm(mottle, x, y, z, 9, mottleOctaves, 0.7);
+      out.mix += 0.3 * mottleAt(x, y, z);
       const ground = lava ? Math.min(wear, wornBy(STEADY_RAIN * renewed)) : wear;
       const fresh = Math.max(crater.fresh, lava ? 0 : basin.fresh);
       out.wear = ground * (1 - fresh);

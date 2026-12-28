@@ -551,3 +551,36 @@ These don't block the start. Each has a recommendation, to be confirmed at look 
 | 2 (2048 × 1024) | 2.7, 3.4 s | 2.6, 4.3 s |
 
 **Weak points, for look 1.** Old-ice worlds with few craters (those with air, mostly) are soft and cloudy. Worlds with nitrogen and methane look like one another: cream with rust patches. Scar rings are faint under later craters. An airless locked ice world's frost has a sharp edge at the terminator (steps 7 and 8 take up locked worlds). Edges between units are hard.
+
+### Step 4 notes (end to end, part A: the job, the store and the map)
+
+**Built.** The surface job and its own runner and worker, `surfaces.ts`, `surfaceTextures.ts`, `BodyLayer` at three sizes, Settings → Graphics → Surface detail, the debug handle's `surface(id)` and `surfaces()`, two timing files, and `surfaces.mjs`. Old ice and cratered rock wear their own maps in the game; every other kind keeps its generic map, by asking `familyOf`. Clouds are untouched.
+
+**Decided.**
+
+- Only the finished pixels leave the worker, transferred. The layers stay there until the map is painted, and go with a cancelled job.
+- Painting goes in steps too (`startPainting`), so the longest stretch a cancel waits for is about 0.1 s.
+- A request says its disc's size whenever asked, 0 when off the canvas. A map being made for a body no longer in view gives way to a new request; one in view is finished first, so a level 2 can hold up a level 0 for up to about 2 s.
+- A world goes up a level at a time (0, 1, 2), so that something shows soon, and doesn't come down as it shrinks.
+- The store keeps only the last two maps of level 2 (8 MB each); S16d-6 had every map kept.
+- A map that fails is logged once and not tried again.
+- The job's `clouds` argument is left for step 9.
+
+**Not built:** the test that `bodyStyle`'s tint is near its map's mean colour. It isn't near now (60 seeds; distance in sRGB, median and 90th percentile): cratered planets 41 and 56, cratered moons 22 and 66, old-ice planets 81 and 146, old-ice moons 40 and 92. The maps' brightness hangs on the stretch, set at look 1, so the tints are best set with it, in step 6. Until then a world changes shade as its first map comes.
+
+**Speed.** Noise now keeps, along a row, what neighbours share (`octavesOf`); the temperature by latitude, the crater grid's columns and the brightness curve are worked out once; rays are skipped where they can't show. Of 67 million bytes in 32 maps at level 1, 120 differ, each by 1. Bundled as the worker is, one thread of the cloud container, 16 worlds a family, median and slowest:
+
+| Level | Old ice, before | after | Cratered rock, before | after |
+| --- | --- | --- | --- | --- |
+| 0 | 8, 19 ms | 7, 18 ms | 14, 20 ms | 13, 26 ms |
+| 1 | 0.69, 1.11 s | 0.44, 0.55 s | 0.62, 1.05 s | 0.46, 0.64 s |
+| 2 | 2.5, 3.4 s | 1.8, 2.6 s | 2.4, 3.2 s | 1.8, 2.7 s |
+
+Whole systems at level 1, by `npm run perf` (the kinds drawn so far): 14 worlds 7.4 s, 10 worlds 5.6 s, 8 worlds 4.1 s. So 16 worlds would take about 8 s here, still **over the 5 s mark** of S16d-6, against 10 to 11 s before; the mark is for the user's laptop, not measured. The game never asks for them all at once: level 0 for a whole system is 0.2 s, and level 1 only for discs of 48 px. The disk cache is the user's to decide at look 1. A second worker is the other way: about half the wait where there are cores to spare.
+
+**Frame times,** SwiftShader, 4 cores, an otherwise idle machine. **They prove nothing about real GPUs,** where only the user's laptop test counts.
+
+- *Stress scene* (`npm run smoke:perf`, two runs each; no generated world is in it): median frame 11.9 and 12.0 ms before, 10.4 and 12.7 after; 422 and 430 frames in 20 s before, 477 and 407 after.
+- *A generated world filling the map* (`PERF_SEED=seed-4`, new; frames drawn in 20 s): 629 and 659 before. After: Generic 599, 593, 630; Standard 590, 573, 566, 611, 617; High 531, 550, 602. Standard is about 3% under Generic run beside it, within the spread; Generic's own drop from before is on a path that didn't change, so probably the machine. High is about 8% under Generic.
+
+**For step 4's second part and later.** A new family is drawn as soon as `familyOf` names it. `surfaces.mjs`'s check 4 uses a volcanic world as a kind not drawn yet, `generated.mjs`'s check 3 an icy one, and `BodyLayer.test.ts` a Titan: each needs changing when its kind is built.

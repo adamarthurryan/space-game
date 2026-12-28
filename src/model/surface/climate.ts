@@ -44,5 +44,17 @@ export function climateOf(input: SurfaceInput): Climate {
   const points = evenPoints(400);
   for (const p of points) sum += raw(p.x, p.y, p.z);
   const scale = (world.temperature * points.length) / sum;
-  return { at: (x, y, z) => scale * raw(x, y, z) };
+  if (dayside) return { at: (x, y, z) => scale * raw(x, y, z) };
+  // The same all along a row of a map.
+  let lastZ = NaN;
+  let last = 0;
+  return {
+    at(x, y, z) {
+      if (z !== lastZ) {
+        lastZ = z;
+        last = scale * raw(x, y, z);
+      }
+      return last;
+    },
+  };
 }

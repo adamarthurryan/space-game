@@ -1,0 +1,56 @@
+/**
+ * How long a generated world's map takes (S16d-6 in planning/sprint-16d.md): `npm run perf`, not part of
+ * `npm test`. Each level for each family, from hand-made inputs, on one thread as its worker is. A whole
+ * generated system is timed in `generation/scenarios/generatedSurfaces.perf.ts`, as this layer may not
+ * import the generator. Wall-clock timing is the point here, so the determinism rule is lifted.
+ */
+
+/* eslint-disable no-restricted-properties */
+
+import { describe, expect, it } from 'vitest';
+import { surfaceFeatures } from './features';
+import type { SurfaceInput } from './input';
+import { surfaceLayers } from './layers';
+import { paint } from './paint';
+import { testInputs } from './testInputs';
+
+const WIDTHS = [128, 1024, 2048];
+/**
+ * ms, by width: about twice the medians of step 4 on a cloud container. Vitest's module loading makes this
+ * slower than the bundled worker.
+ */
+const BUDGET = [60, 1300, 5000];
+const RUNS = 5;
+
+/** ms to make a world's map: its layers, then the painting. */
+function time(input: SurfaceInput, width: number): [layers: number, paint: number] {
+  const spec = { width, height: width / 2 };
+  const t0 = performance.now();
+  const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height);
+  const t1 = performance.now();
+  paint(layers, input, 'visible');
+  return [t1 - t0, performance.now() - t1];
+}
+
+const median = (xs: number[]): number => xs.sort((a, b) => a - b)[xs.length >> 1]!;
+
+describe('the time to make a map', () => {
+  const { callisto, moon, dryMoon } = testInputs();
+  for (const [name, input] of Object.entries({
+    'old ice': callisto,
+    'cratered rock, a third lava': moon,
+    'cratered rock': dryMoon,
+  })) {
+    it(name, () => {
+      time(input, 1024);
+      WIDTHS.forEach((width, level) => {
+        const runs = Array.from({ length: RUNS }, () => time(input, width));
+        const [layers, painting] = [0, 1].map((k) => median(runs.map((r) => r[k]!)));
+        console.log(
+          `${name}, level ${level} (${width}): layers ${layers!.toFixed(0)} ms, paint ${painting!.toFixed(0)} ms`,
+        );
+        expect(layers! + painting!).toBeLessThan(BUDGET[level]!);
+      });
+    });
+  }
+});

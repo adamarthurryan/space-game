@@ -18,6 +18,7 @@ import {
   type SystemRow,
 } from '../../generation/systems/stats';
 import type { JobDef, JobTable } from './jobProtocol';
+import { surfaceJob } from './surfaceJob';
 
 const porkchop: JobDef<PorkchopSpec, PorkchopGrid, PorkchopGrid> = {
   chunks: porkchopChunks,
@@ -52,4 +53,4 @@ const systemRowsJob: JobDef<SeedSource, SystemRow[], SystemRow[]> = {
   merge: (_, parts) => parts.flat(),
 };
 
-export const JOBS = { porkchop, systemRows: systemRowsJob } satisfies JobTable;
+export const JOBS = { porkchop, systemRows: systemRowsJob, surface: surfaceJob } satisfies JobTable;

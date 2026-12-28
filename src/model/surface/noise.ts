@@ -79,10 +79,108 @@ export function noiseAt(noise: Noise, x: number, y: number, z: number): number {
   return q0 + w * (q1 - q0);
 }
 
+/** A field over the sphere, by a body-fixed direction. */
+export type Field = (x: number, y: number, z: number) => number;
+
+/** Numbers an octave keeps for the lattice cell it was last in (`octavesOf`). */
+const KEPT = 15;
+
 /**
  * Octaves of noise added up from `frequency` (features across a radius), each twice as fine and `gain`
  * as strong as the one before.
+ *
+ * Made ready once and then asked place by place, as a map asks some twenty million times. Along a row
+ * of a map z doesn't change and a place is mostly in the lattice cell of the one before, so each octave
+ * keeps what doesn't change with x and y: at each of the cell's four upright edges, the two gradients'
+ * planes already mixed by height, as three numbers. What is kept depends on the cell and on z alone, so
+ * the value at a place is the same whatever was asked before it.
  */
+export function octavesOf(noise: Noise, frequency: number, octaves: number, gain = 0.5): Field {
+  const p = noise.perm;
+  const ox = noise.offset[0];
+  const oy = noise.offset[1];
+  const oz = noise.offset[2];
+  // By octave: the cell's x and y, z, then a constant, an x part and a y part for each edge.
+  const kept = new Float64Array(KEPT * octaves).fill(NaN);
+
+  const enter = (at: number, fx: number, fy: number, z: number): void => {
+    kept[at] = fx;
+    kept[at + 1] = fy;
+    kept[at + 2] = z;
+    const fz = Math.floor(z);
+    const i = fx & 255;
+    const j = fy & 255;
+    const k = fz & 255;
+    const z0 = z - fz;
+    const w = z0 * z0 * z0 * (z0 * (z0 * 6 - 15) + 10);
+    // The lower gradient's share of the mix, the upper one's, and each with its height above it.
+    const l = 1 - w;
+    const lz = l * z0;
+    const wz = w * (z0 - 1);
+    const a = p[i]! + j;
+    const b = p[i + 1]! + j;
+    const c0 = p[a]! + k;
+    const c1 = p[b]! + k;
+    const c2 = p[a + 1]! + k;
+    const c3 = p[b + 1]! + k;
+    let low = p[c0]!;
+    let high = p[c0 + 1]!;
+    kept[at + 3] = lz * GZ[low]! + wz * GZ[high]!;
+    kept[at + 4] = l * GX[low]! + w * GX[high]!;
+    kept[at + 5] = l * GY[low]! + w * GY[high]!;
+    low = p[c1]!;
+    high = p[c1 + 1]!;
+    let gx = l * GX[low]! + w * GX[high]!;
+    let gy = l * GY[low]! + w * GY[high]!;
+    kept[at + 6] = lz * GZ[low]! + wz * GZ[high]! - gx;
+    kept[at + 7] = gx;
+    kept[at + 8] = gy;
+    low = p[c2]!;
+    high = p[c2 + 1]!;
+    gx = l * GX[low]! + w * GX[high]!;
+    gy = l * GY[low]! + w * GY[high]!;
+    kept[at + 9] = lz * GZ[low]! + wz * GZ[high]! - gy;
+    kept[at + 10] = gx;
+    kept[at + 11] = gy;
+    low = p[c3]!;
+    high = p[c3 + 1]!;
+    gx = l * GX[low]! + w * GX[high]!;
+    gy = l * GY[low]! + w * GY[high]!;
+    kept[at + 12] = lz * GZ[low]! + wz * GZ[high]! - gx - gy;
+    kept[at + 13] = gx;
+    kept[at + 14] = gy;
+  };
+
+  return (x, y, z) => {
+    let sum = 0;
+    let f = frequency;
+    let strength = 1;
+    for (let at = 0; at < kept.length; at += KEPT) {
+      const px = x * f + ox;
+      const py = y * f + oy;
+      const pz = z * f + oz;
+      const fx = Math.floor(px);
+      const fy = Math.floor(py);
+      if (kept[at + 2] !== pz || kept[at] !== fx || kept[at + 1] !== fy) enter(at, fx, fy, pz);
+      const x0 = px - fx;
+      const y0 = py - fy;
+      const u = x0 * x0 * x0 * (x0 * (x0 * 6 - 15) + 10);
+      const v = y0 * y0 * y0 * (y0 * (y0 * 6 - 15) + 10);
+      const n0 = kept[at + 3]! + kept[at + 4]! * x0 + kept[at + 5]! * y0;
+      const n1 = kept[at + 6]! + kept[at + 7]! * x0 + kept[at + 8]! * y0;
+      const n2 = kept[at + 9]! + kept[at + 10]! * x0 + kept[at + 11]! * y0;
+      const n3 = kept[at + 12]! + kept[at + 13]! * x0 + kept[at + 14]! * y0;
+      const m0 = n0 + u * (n1 - n0);
+      const m1 = n2 + u * (n3 - n2);
+      sum += strength * (m0 + v * (m1 - m0));
+      f *= 2;
+      strength *= gain;
+    }
+    return sum;
+  };
+}
+
+/** The same octaves at one place, for fields asked at places in no order (or bent, whose z changes). */
 export function fbm(
   noise: Noise,
   x: number,
@@ -92,12 +190,12 @@ export function fbm(
   octaves: number,
   gain = 0.5,
 ): number {
-  const [ox, oy, oz] = noise.offset;
+  const { offset } = noise;
   let sum = 0;
   let f = frequency;
   let strength = 1;
   for (let o = 0; o < octaves; o++) {
-    sum += strength * noiseAt(noise, x * f + ox, y * f + oy, z * f + oz);
+    sum += strength * noiseAt(noise, x * f + offset[0], y * f + offset[1], z * f + offset[2]);
     f *= 2;
     strength *= gain;
   }

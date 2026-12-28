@@ -1,0 +1,173 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { testInputs } from '../../model/surface/testInputs';
+import type { SurfaceInput } from '../../model/surface/input';
+import { surfaceSpec, type SurfaceArgs, type SurfaceLevel } from './surfaceJob';
+import { createSurfaceStore, LARGEST_KEPT, type SurfaceMap } from './surfaces';
+
+/** Bodies that differ by their name, as every system's do. */
+const input = (id: string): SurfaceInput => ({ ...testInputs().moon, id });
+
+/** A store whose maps are made when the test says. */
+function setUp() {
+  const made: {
+    args: SurfaceArgs;
+    signal: AbortSignal;
+    done(): Promise<void>;
+    fail(e: Error): Promise<void>;
+  }[] = [];
+  // The store's own steps after a map.
+  const settle = () => new Promise<void>((r) => setTimeout(r, 0));
+  const store = createSurfaceStore(
+    (args, signal) =>
+      new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+        made.push({
+          args,
+          signal,
+          done: () => (resolve(new Uint8ClampedArray(4)), settle()),
+          fail: (e) => (reject(e), settle()),
+        });
+      }),
+  );
+  const got: string[] = [];
+  /** Asks for a map; `got` notes what comes of it. */
+  const ask = (id: string, level: SurfaceLevel, size: number | (() => number) = 10) =>
+    store.request(input(id), level, {
+      size: typeof size === 'function' ? size : () => size,
+      onReady: (m) => got.push(`${id}:${m.level}`),
+      onDropped: () => got.push(`${id} dropped`),
+    });
+  const names = () => made.map(({ args }) => `${args.input.id}:${args.level}`);
+  return { store, made, got, ask, names, settle };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('the store of surface maps (S16d-23, S16d-25)', () => {
+  it('makes one map for each key and level, however many ask, and keeps it', async () => {
+    const { store, made, got, ask, names, settle } = setUp();
+    ask('a', 1);
+    ask('a', 1);
+    await settle();
+    ask('a', 1);
+    expect(names()).toEqual(['a:1']);
+    await made[0]!.done();
+    expect(got).toEqual(['a:1', 'a:1', 'a:1']);
+    // Kept: at once, and with nothing made.
+    let map: SurfaceMap | null = null;
+    store.request(input('a'), 1, { size: () => 5, onReady: (m) => (map = m) });
+    expect(map).toMatchObject({ level: 1, ...surfaceSpec(1) });
+    ask('a', 0);
+    await settle();
+    expect(names()).toEqual(['a:1', 'a:0']);
+  });
+
+  it('makes the least level first, then the largest disc', async () => {
+    const { made, ask, names, settle } = setUp();
+    ask('big', 1, 300);
+    ask('small', 0, 7);
+    ask('huge', 2, 900);
+    ask('middling', 0, 30);
+    ask('large', 1, 200);
+    // By the disc when a map is begun, not when it was asked for.
+    let grown = 8;
+    ask('grown', 0, () => grown);
+    await settle();
+    grown = 20;
+    while (made.length < 6) await made.at(-1)!.done();
+    expect(names()).toEqual(['middling:0', 'grown:0', 'small:0', 'big:1', 'large:1', 'huge:2']);
+  });
+
+  it('drops a request whose body left the view before its map was begun', async () => {
+    const { made, got, ask, names, settle } = setUp();
+    let gone = 40;
+    ask('a', 1, 50);
+    ask('gone', 1, () => gone);
+    await settle();
+    gone = 0;
+    await made[0]!.done();
+    expect(got).toEqual(['a:1', 'gone dropped']);
+    expect(names()).toEqual(['a:1']);
+    // Back in view, it is asked for and made.
+    gone = 40;
+    ask('gone', 1, () => gone);
+    await settle();
+    expect(names()).toEqual(['a:1', 'gone:1']);
+  });
+
+  it('a map being made gives way once its body is out of view and another is wanted', async () => {
+    const { made, got, ask, names, settle } = setUp();
+    let size = 600;
+    ask('a', 2, () => size);
+    await settle();
+    ask('b', 1);
+    await settle();
+    expect(made[0]!.signal.aborted).toBe(false);
+    size = 0;
+    ask('c', 0);
+    await settle();
+    expect(made[0]!.signal.aborted).toBe(true);
+    expect(got).toEqual(['a dropped']);
+    expect(names()).toEqual(['a:2', 'c:0']);
+  });
+
+  it('a request taken back is not made, or is stopped', async () => {
+    const { made, got, ask, names, settle } = setUp();
+    const first = ask('a', 1);
+    const second = ask('b', 1);
+    await settle();
+    second();
+    first();
+    expect(made[0]!.signal.aborted).toBe(true);
+    ask('c', 1);
+    await settle();
+    expect(names()).toEqual(['a:1', 'c:1']);
+    expect(got).toEqual([]);
+  });
+
+  it('a new system forgets every map, and stops what is waiting or being made', async () => {
+    const { store, made, got, ask, names, settle } = setUp();
+    ask('a', 0);
+    await settle();
+    await made[0]!.done();
+    ask('b', 1);
+    ask('c', 1);
+    await settle();
+    store.dropAll();
+    expect(made[1]!.signal.aborted).toBe(true);
+    expect(store.state()).toEqual({ kept: [], waiting: [], running: null });
+    await settle();
+    expect(got).toEqual(['a:0']);
+    ask('a', 0);
+    await settle();
+    expect(names()).toEqual(['a:0', 'b:1', 'a:0']);
+  });
+
+  it('keeps only the largest maps last asked for', async () => {
+    const { store, made, ask, settle } = setUp();
+    for (const id of ['a', 'b', 'c']) {
+      ask(id, 2);
+      await settle();
+      await made.at(-1)!.done();
+    }
+    expect(store.state().kept).toHaveLength(LARGEST_KEPT);
+    ask('b', 2);
+    ask('c', 2);
+    await settle();
+    expect(made).toHaveLength(3);
+  });
+
+  it('a map that fails is reported once, not tried again, and holds nothing up', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { made, got, ask, names, settle } = setUp();
+    ask('a', 0, 20);
+    ask('b', 0, 10);
+    await settle();
+    await made[0]!.fail(new Error('boom'));
+    ask('a', 0, 20);
+    await made[1]!.done();
+    expect(names()).toEqual(['a:0', 'b:0']);
+    expect(got).toEqual(['b:0']);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+});

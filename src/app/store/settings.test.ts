@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_UNITS, loadSettings, sanitizeSettings, SETTINGS_KEY, useSettings } from './settings';
+import {
+  AUTO_UNITS,
+  DEFAULT_GRAPHICS,
+  loadSettings,
+  sanitizeSettings,
+  SETTINGS_KEY,
+  useSettings,
+} from './settings';
 
 afterEach(() => {
   useSettings.getState().reset();
@@ -21,6 +28,7 @@ describe('settings (S10-22)', () => {
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toEqual({
       units: { distance: 'AU', speed: 'auto', mass: 't' },
       sections: {},
+      graphics: { surfaceDetail: 'standard' },
       developer: { generatorHistory: false },
     });
     expect(loadSettings().units).toEqual({ distance: 'AU', speed: 'auto', mass: 't' });
@@ -64,6 +72,7 @@ describe('settings (S10-22)', () => {
     expect(loadSettings()).toEqual({
       units: { distance: 'auto', speed: 'auto', mass: 'kg' },
       sections: { 'ship.details': true, 'ship.plan': false },
+      graphics: { surfaceDetail: 'standard' },
       developer: { generatorHistory: false },
     });
     // Setting the same value again writes nothing new.
@@ -97,5 +106,15 @@ describe('settings (S10-22)', () => {
       generatorHistory: false,
     });
     expect(sanitizeSettings({ developer: [true] }).developer.generatorHistory).toBe(false);
+  });
+
+  it('the surface detail is Standard, kept, and sanitised (S16d-24)', () => {
+    expect(useSettings.getState().graphics.surfaceDetail).toBe('standard');
+    useSettings.getState().setGraphics('surfaceDetail', 'high');
+    expect(loadSettings().graphics).toEqual({ surfaceDetail: 'high' });
+    expect(sanitizeSettings({ graphics: { surfaceDetail: 'ultra' } }).graphics).toEqual(
+      DEFAULT_GRAPHICS,
+    );
+    expect(sanitizeSettings({ graphics: 3 }).graphics).toEqual(DEFAULT_GRAPHICS);
   });
 });

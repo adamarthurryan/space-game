@@ -6,13 +6,13 @@
 import { createRng, fork, range } from '../../foundation/math/rng';
 import type { Vec3 } from '../../foundation/math/vec3';
 import type { SurfaceInput } from './input';
-import { createNoise, fbm, noiseAt, octavesFor } from './noise';
+import { createNoise, fbm, noiseAt, octavesFor, octavesOf, type Field } from './noise';
 
 export interface Relief {
   /** The coarse part, about −0.6 to 0.6, the same for every map of the world. */
-  coarse(x: number, y: number, z: number): number;
+  coarse: Field;
   /** The rest, to what a map this wide can show, on the same scale. */
-  detail(width: number): (x: number, y: number, z: number) => number;
+  detail(width: number): Field;
 }
 
 /** Octaves in the coarse part: features down to about an eighth of a radius. */
@@ -37,8 +37,8 @@ export function baseRelief(input: SurfaceInput): Relief {
       return fbm(broad, x + w, y - w, z + w, frequency, COARSE_OCTAVES, GAIN);
     },
     detail(width) {
-      const octaves = octavesFor(start, width);
-      return (x, y, z) => strength * fbm(fine, x, y, z, start, octaves, GAIN);
+      const octaves = octavesOf(fine, start, octavesFor(start, width), GAIN);
+      return (x, y, z) => strength * octaves(x, y, z);
     },
   };
 }

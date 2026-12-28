@@ -14,7 +14,7 @@
 // giant up close with a transfer planned round it, each run at ×10⁷. Then its step 8: the companion's
 // light, the giant's inspector, a ringed giant lit and from behind, and the real system's
 // belts. Then sprint 16c's moons (planning/sprint-16c.md, step 7): a resonant chain's moon, its
-// traits and character line, old ice on its own map, and a hazy Titan. Screenshots
+// traits and character line, old ice on a map of its own (sprint 16d), and a hazy Titan. Screenshots
 // generated-1-start.png to generated-14-titan.png.
 
 import { resolve } from 'node:path';
@@ -614,7 +614,8 @@ async function openBody(page, seed, id) {
 
 /**
  * 10. Sprint 16c's moons (S16c-19, S16c-22): a resonant chain's moon shows its traits and its
- * character line in the inspector; old ice wears its own map; a Titan shows its nitrogen and haze.
+ * character line in the inspector; old ice wears a map of its own (sprint 16d; the generic one is in
+ * `surfaces.mjs`); a Titan shows its nitrogen and haze.
  * Trait rows capitalise only their first word, so they are matched in any case.
  */
 async function moons(page, check) {
@@ -639,13 +640,14 @@ async function moons(page, check) {
   await zoomTo(page, id, 200);
   await until(async () => (await probe(page, 'bodySphere', id))?.textured, 10_000);
   const sphere = await probe(page, 'bodySphere', id);
-  const textures = await probe(page, 'bodyTextures');
+  const own = await probe(page, 'surface', id);
   check(
     old.world?.surface === 'cratered-ice' &&
-      sphere?.generic === 'old-ice' &&
-      sphere.textured &&
-      textures['textures/generic/old-ice.webp'] === 'loaded',
-    `10. ${OLD_ICE.seed}'s ${old.heading}, ${old.world?.surface}, wears the ${sphere?.generic} map tinted ${sphere?.color}`,
+      sphere?.textured &&
+      sphere.generic === null &&
+      sphere.color === '#ffffff' &&
+      typeof own?.level === 'number',
+    `10. ${OLD_ICE.seed}'s ${old.heading}, ${old.world?.surface}, wears its own map, ${own?.width} px wide, untinted (${sphere?.color})`,
   );
   const craters = old.text.match(/Cratering(.*? km across)/)?.[1] ?? '';
   check(

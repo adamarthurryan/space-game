@@ -138,19 +138,22 @@ export function surfaceLayers(
     mix: new Uint8Array(size),
     temperature: new Float32Array(size),
   };
+  // `longitudes` and the crater grid's column by it are the same in every row.
   const longitudes = Float64Array.from({ length: width }, (_, k) => columnLongitude(k, width));
   const cosines = longitudes.map(Math.cos);
   const sines = longitudes.map(Math.sin);
+  const columns = Uint32Array.from(longitudes, (l) => cellOf(Math.PI / 2, l));
   const place: Place = { elevation: 0, unit: 0, wear: 0, mix: 0 };
   for (let row = 0; row < rows; row++) {
     const latitude = rowLatitude(from + row, height);
     const z = Math.sin(latitude);
     const c = Math.cos(latitude);
+    const firstCell = cellOf(latitude, -Math.PI);
     for (let column = 0; column < width; column++) {
       const x = c * cosines[column]!;
       const y = c * sines[column]!;
       const at = row * width + column;
-      ground.at(cellOf(latitude, longitudes[column]!), x, y, z, place);
+      ground.at(firstCell + columns[column]!, x, y, z, place);
       layers.elevation[at] = place.elevation;
       layers.unit[at] = place.unit;
       layers.wear[at] = byte(place.wear);
