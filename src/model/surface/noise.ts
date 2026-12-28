@@ -1,0 +1,117 @@
+/**
+ * Seeded gradient noise in three dimensions (Perlin 1985 and 2002, with 256 gradients spread evenly
+ * over the sphere in place of his twelve). Sampled at a place's unit vector, it has no seam and no
+ * pinching at the poles (S16d-19 in planning/sprint-16d.md).
+ */
+
+import { next, shuffle, type Rng } from '../../foundation/math/rng';
+import { evenPoints } from './sphere';
+
+export interface Noise {
+  /** 0 to 255 shuffled, twice over, so that a sum of an entry and an index needs no wrap. */
+  perm: Uint8Array;
+  /** Each field its own place in the lattice, as the lattice's points are zeros of the noise. */
+  offset: readonly [number, number, number];
+}
+
+const GRADIENTS = evenPoints(256);
+const GX = Float64Array.from(GRADIENTS, (g) => g.x);
+const GY = Float64Array.from(GRADIENTS, (g) => g.y);
+const GZ = Float64Array.from(GRADIENTS, (g) => g.z);
+
+export function createNoise(rng: Rng): Noise {
+  const order = shuffle(
+    rng,
+    Array.from({ length: 256 }, (_, k) => k),
+  );
+  return {
+    perm: Uint8Array.from([...order, ...order]),
+    offset: [next(rng) * 256, next(rng) * 256, next(rng) * 256],
+  };
+}
+
+/** The noise at a point: mean 0, within about ±0.9, mostly within ±0.4. Features are about 1 wide. */
+export function noiseAt(noise: Noise, x: number, y: number, z: number): number {
+  const p = noise.perm;
+  const fx = Math.floor(x);
+  const fy = Math.floor(y);
+  const fz = Math.floor(z);
+  const i = fx & 255;
+  const j = fy & 255;
+  const k = fz & 255;
+  const x0 = x - fx;
+  const y0 = y - fy;
+  const z0 = z - fz;
+  const x1 = x0 - 1;
+  const y1 = y0 - 1;
+  const z1 = z0 - 1;
+  const u = x0 * x0 * x0 * (x0 * (x0 * 6 - 15) + 10);
+  const v = y0 * y0 * y0 * (y0 * (y0 * 6 - 15) + 10);
+  const w = z0 * z0 * z0 * (z0 * (z0 * 6 - 15) + 10);
+  const a = p[i]!;
+  const b = p[i + 1]!;
+  const aa = p[a + j]!;
+  const ab = p[a + j + 1]!;
+  const ba = p[b + j]!;
+  const bb = p[b + j + 1]!;
+  const g0 = p[aa + k]!;
+  const g1 = p[ba + k]!;
+  const g2 = p[ab + k]!;
+  const g3 = p[bb + k]!;
+  const g4 = p[aa + k + 1]!;
+  const g5 = p[ba + k + 1]!;
+  const g6 = p[ab + k + 1]!;
+  const g7 = p[bb + k + 1]!;
+  const n0 = GX[g0]! * x0 + GY[g0]! * y0 + GZ[g0]! * z0;
+  const n1 = GX[g1]! * x1 + GY[g1]! * y0 + GZ[g1]! * z0;
+  const n2 = GX[g2]! * x0 + GY[g2]! * y1 + GZ[g2]! * z0;
+  const n3 = GX[g3]! * x1 + GY[g3]! * y1 + GZ[g3]! * z0;
+  const n4 = GX[g4]! * x0 + GY[g4]! * y0 + GZ[g4]! * z1;
+  const n5 = GX[g5]! * x1 + GY[g5]! * y0 + GZ[g5]! * z1;
+  const n6 = GX[g6]! * x0 + GY[g6]! * y1 + GZ[g6]! * z1;
+  const n7 = GX[g7]! * x1 + GY[g7]! * y1 + GZ[g7]! * z1;
+  const m0 = n0 + u * (n1 - n0);
+  const m1 = n2 + u * (n3 - n2);
+  const m2 = n4 + u * (n5 - n4);
+  const m3 = n6 + u * (n7 - n6);
+  const q0 = m0 + v * (m1 - m0);
+  const q1 = m2 + v * (m3 - m2);
+  return q0 + w * (q1 - q0);
+}
+
+/**
+ * Octaves of noise added up from `frequency` (features across a radius), each twice as fine and `gain`
+ * as strong as the one before.
+ */
+export function fbm(
+  noise: Noise,
+  x: number,
+  y: number,
+  z: number,
+  frequency: number,
+  octaves: number,
+  gain = 0.5,
+): number {
+  const [ox, oy, oz] = noise.offset;
+  let sum = 0;
+  let f = frequency;
+  let strength = 1;
+  for (let o = 0; o < octaves; o++) {
+    sum += strength * noiseAt(noise, x * f + ox, y * f + oy, z * f + oz);
+    f *= 2;
+    strength *= gain;
+  }
+  return sum;
+}
+
+/** Pixels a noise feature must span to be drawn: finer ones would only speckle. */
+const PIXELS_PER_FEATURE = 2;
+
+/**
+ * How many octaves from `frequency` a map this wide can hold. A smaller map has the same coarse
+ * octaves as a larger one, so it is the larger one blurred.
+ */
+export function octavesFor(frequency: number, width: number): number {
+  const finest = width / (2 * Math.PI * PIXELS_PER_FEATURE);
+  return Math.max(1, 1 + Math.floor(Math.log2(Math.max(1, finest / frequency))));
+}

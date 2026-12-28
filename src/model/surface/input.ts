@@ -1,12 +1,21 @@
 /**
  * What a surface is made from (S16d-18 in planning/sprint-16d.md): plain data read from the
  * `BodySystem` alone, never from the generator or a body's history, so that a save holds all of it.
- *
- * Only the types are here so far: the functions throw until sprint 16d's step 3.
  */
 
-import type { BodyId, BodySystem, Deposit, WorldFacts } from '../system/body';
-import { notBuilt } from './notBuilt';
+import { M_PER_KM, SECONDS_PER_HOUR, TWO_PI } from '../../foundation/math/units';
+import {
+  bodyDensity,
+  getBody,
+  type Body,
+  type BodyId,
+  type BodySystem,
+  type Deposit,
+  type WorldFacts,
+} from '../system/body';
+import { starTilt } from '../system/orientation';
+import { surfaceFrameOf } from './frame';
+import { SURFACE_VERSION } from './version';
 
 /** All a surface is made from: plain data taken from the saved system, sent to the worker as it is. */
 export interface SurfaceInput {
@@ -41,12 +50,61 @@ export interface SurfaceFrame {
   dayside?: boolean;
 }
 
+/** K: the Sun's, for a star that doesn't give its own. */
+const SUN_TEMPERATURE = 5772;
+/** Hours, for a body without a spin: only hand-made ones. */
+const DAY_WITHOUT_SPIN = 24;
+
+/** The star a body is under: the nearest one up the tree. */
+function starOf(system: BodySystem, body: Body): Body {
+  let at = body;
+  while (at.class !== 'star' && at.parentId !== null) at = getBody(system, at.parentId);
+  return at;
+}
+
 /** Null for a body that keeps a generic or real map: no `world`, or not generated. */
 export function surfaceInputOf(system: BodySystem, id: BodyId): SurfaceInput | null {
-  return notBuilt('surfaceInputOf', 3, system, id);
+  const body = getBody(system, id);
+  if (!body.world) return null;
+  return {
+    id,
+    radius: body.radius,
+    gravity: (body.mu / body.radius ** 2) * M_PER_KM,
+    density: bodyDensity(body),
+    world: body.world,
+    deposits: body.deposits ?? [],
+    star: { temperature: starOf(system, body).star?.temperature ?? SUN_TEMPERATURE },
+    frame: surfaceFrameOf(system, id),
+    dayHours: body.rotation
+      ? TWO_PI / Math.abs(body.rotation.wRate) / SECONDS_PER_HOUR
+      : DAY_WITHOUT_SPIN,
+    tilt: starTilt(system, id) ?? 0,
+  };
+}
+
+/** Plain data as text, its keys in order, so that the same facts always read the same. */
+function ordered(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(ordered).join()}]`;
+  if (typeof x !== 'object' || x === null) return JSON.stringify(x);
+  const o = x as Record<string, unknown>;
+  const keys = Object.keys(o).filter((k) => o[k] !== undefined);
+  return `{${keys
+    .sort()
+    .map((k) => `${k}:${ordered(o[k])}`)
+    .join()}}`;
+}
+
+/** A 32-bit hash (FNV-1a, then MurmurHash3's finaliser), from a start value. */
+function hash32(text: string, start: number): string {
+  let h = start;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0).toString(16).padStart(8, '0');
 }
 
 /** A short hash of the input and `SURFACE_VERSION`: the key maps are kept under. */
 export function surfaceKey(input: SurfaceInput): string {
-  return notBuilt('surfaceKey', 3, input);
+  const text = `${SURFACE_VERSION}:${ordered(input)}`;
+  return hash32(text, 0x811c9dc5) + hash32(text, 0x2f0b4c47);
 }

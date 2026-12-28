@@ -1,0 +1,224 @@
+// The maps of generated worlds as PNG files, with a contact sheet for each kind of world, by the game's
+// own TypeScript, which Vite's module runner loads: `npm run surfaces -- --help`. For looks, without a
+// browser (sprint 16d). Changes nothing.
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { runnerImport } from 'vite';
+import { canvas, png, write } from './png.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+const HELP = `Maps of generated worlds as PNG files, and a contact sheet for each kind of world.
+
+  npm run surfaces -- [seed | seed/body …] --out <dir> [options]
+
+  seed …          every planet and large moon of these systems; seed-1/gen-p2 for one body
+  --out <dir>     where to write (made if absent)
+  --kind <k>      only this surface: cratered, cratered-ice…
+  --count <n>     without seeds: this many worlds, from seed-1 on (default 24)
+  --from <n>      …or from this seed's number on
+  --each <n>      no more than this many worlds of one kind from one system (default 2 with
+                  --count, else all)
+  --level <0-2>   the maps' size: 128, 1024 or 2048 wide (default 1)
+  --columns <n>   worlds across a sheet (default 6)
+  --flat          sheets of flat maps, not of lit globes
+  --no-maps       only the sheets
+  --help          this text
+
+Each file is <seed>_<body>.png, a map as the game draws it (0° in the middle). A sheet shows each world
+lit from the left, with its radius, density, temperature and craters. Kinds not built yet are counted and
+left out, never drawn as something else.`;
+
+const { values: opt, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    out: { type: 'string' },
+    kind: { type: 'string' },
+    count: { type: 'string', default: '24' },
+    from: { type: 'string', default: '1' },
+    each: { type: 'string' },
+    level: { type: 'string', default: '1' },
+    columns: { type: 'string', default: '6' },
+    flat: { type: 'boolean', default: false },
+    'no-maps': { type: 'boolean', default: false },
+    help: { type: 'boolean', default: false },
+  },
+});
+if (opt.help) {
+  console.log(HELP);
+  process.exit(0);
+}
+const whole = (name) => {
+  if (!/^\d+$/.test(opt[name])) throw new Error(`--${name} must be a whole number`);
+  return Number(opt[name]);
+};
+if (!opt.out) throw new Error('--out is needed. See "npm run surfaces -- --help".');
+const width = [128, 1024, 2048][whole('level')];
+if (!width) throw new Error('--level must be 0, 1 or 2');
+
+const load = async (path) =>
+  (await runnerImport(resolve(root, path), { root, logLevel: 'error', configFile: false })).module;
+const { generateSystem } = await load('src/generation/systems/generate.ts');
+const { J2000_JD } = await load('src/foundation/math/time.ts');
+const { SURFACE_TYPES } = await load('src/model/system/body.ts');
+const { surfaceInputOf } = await load('src/model/surface/input.ts');
+const { surfaceFeatures } = await load('src/model/surface/features.ts');
+const { familyOf, surfaceLayers } = await load('src/model/surface/layers.ts');
+const { paint } = await load('src/model/surface/paint.ts');
+if (opt.kind && !SURFACE_TYPES.includes(opt.kind)) {
+  throw new Error(`--kind must be one of ${SURFACE_TYPES.join(', ')}`);
+}
+
+/** The worlds asked for: { seed, input }. Unbuilt kinds are counted, by surface. */
+const unbuilt = {};
+function worldsOf(seed, only, most) {
+  const { system } = generateSystem({ seed, epochJd: J2000_JD });
+  if (only && !system.bodies[only]) throw new Error(`${seed} has no body "${only}"`);
+  const taken = {};
+  const out = [];
+  for (const id of only ? [only] : Object.keys(system.bodies)) {
+    const input = surfaceInputOf(system, id);
+    if (!input) {
+      if (only) console.log(`${seed} ${id}: keeps a generic map (no world of its own)`);
+      continue;
+    }
+    const { surface } = input.world;
+    if (opt.kind && surface !== opt.kind) continue;
+    if (!familyOf(input.world)) {
+      unbuilt[surface] = (unbuilt[surface] ?? 0) + 1;
+      continue;
+    }
+    taken[surface] = (taken[surface] ?? 0) + 1;
+    if (taken[surface] <= most) out.push({ seed, input });
+  }
+  return out;
+}
+
+const worlds = [];
+if (positionals.length > 0) {
+  for (const name of positionals) {
+    const [seed, body] = name.split('/');
+    worlds.push(...worldsOf(seed, body, opt.each ? whole('each') : Infinity));
+  }
+} else {
+  const count = whole('count');
+  const each = opt.each ? whole('each') : 2;
+  const last = whole('from') + 5000;
+  for (let n = whole('from'); worlds.length < count && n < last; n++) {
+    worlds.push(...worldsOf(`seed-${n}`, undefined, each));
+    // A kind that isn't built would never fill the list.
+    if (opt.kind && unbuilt[opt.kind]) break;
+  }
+  worlds.length = Math.min(worlds.length, count);
+}
+
+/** A map wrapped on a globe seen from over the equator at 0°, a little north, lit from the left. */
+function globe(sheet, map, left, top, size) {
+  const r = size / 2;
+  const tilt = 0.25;
+  const [lx, ly, lz] = [-0.62, 0.3, 0.725];
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      const sum = [0, 0, 0];
+      // Four samples a pixel, for a smooth limb.
+      for (const [ox, oy] of [
+        [0.25, 0.25],
+        [0.75, 0.25],
+        [0.25, 0.75],
+        [0.75, 0.75],
+      ]) {
+        const x = (px + ox - r) / r;
+        const y = -(py + oy - r) / r;
+        const d = 1 - x * x - y * y;
+        if (d <= 0) continue;
+        const z = Math.sqrt(d);
+        const up = y * Math.cos(tilt) + z * Math.sin(tilt);
+        const out = z * Math.cos(tilt) - y * Math.sin(tilt);
+        const u = Math.atan2(x, out) / (2 * Math.PI) + 0.5;
+        const v = 0.5 - Math.asin(Math.max(-1, Math.min(1, up))) / Math.PI;
+        const column = Math.min(map.width - 1, Math.floor(u * map.width));
+        const row = Math.min(map.height - 1, Math.floor(v * map.height));
+        const light = Math.max(0.03, x * lx + y * ly + z * lz);
+        for (let c = 0; c < 3; c++) {
+          sum[c] += (map.data[4 * (row * map.width + column) + c] / 255) ** 2.2 * light;
+        }
+      }
+      const at = 4 * ((top + py) * sheet.width + left + px);
+      for (let c = 0; c < 3; c++) {
+        sheet.data[at + c] = Math.max(sheet.data[at + c], 255 * (sum[c] / 4) ** (1 / 2.2));
+      }
+    }
+  }
+}
+
+/** The map made smaller by averaging, for a flat sheet. */
+function shrunk(sheet, map, left, top, size) {
+  const by = map.width / (2 * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < 2 * size; x++) {
+      const sum = [0, 0, 0];
+      let n = 0;
+      for (let row = Math.floor(y * by); row < Math.max(y * by + 1, (y + 1) * by); row++) {
+        for (let col = Math.floor(x * by); col < Math.max(x * by + 1, (x + 1) * by); col++) {
+          n++;
+          for (let c = 0; c < 3; c++) sum[c] += map.data[4 * (row * map.width + col) + c] ?? 0;
+        }
+      }
+      const at = 4 * ((top + y) * sheet.width + left + x);
+      for (let c = 0; c < 3; c++) sheet.data[at + c] = sum[c] / n;
+    }
+  }
+}
+
+mkdirSync(opt.out, { recursive: true });
+const spec = { width, height: width / 2 };
+const byKind = {};
+for (const { seed, input } of worlds) {
+  const start = performance.now();
+  const features = surfaceFeatures(input);
+  const layers = surfaceLayers(input, features, spec, 0, spec.height);
+  const middle = performance.now();
+  const map = { ...spec, data: paint(layers, input, 'visible') };
+  const ms = [middle - start, performance.now() - middle].map((t) => Math.round(t));
+  const { world, radius, density } = input;
+  const c = world.cratering;
+  const facts =
+    `${Math.round(radius)} km, ${Math.round(density)} kg/m³, ${Math.round(world.temperature)} K, ` +
+    `craters ${c?.density.toPrecision(2)}/km², ${c?.basins} basins, largest ` +
+    `${((c?.largestBasin ?? 0) / radius).toFixed(2)} radii, lava ${(c?.lavaCover ?? 0).toFixed(2)}`;
+  console.log(`${seed} ${input.id} ${world.surface}: ${facts}; ${ms[0]} + ${ms[1]} ms`);
+  if (!opt['no-maps']) writeFileSync(join(opt.out, `${seed}_${input.id}.png`), png(map));
+  (byKind[world.surface] ??= []).push({ seed, input, map });
+}
+
+const SIZE = 230;
+const GAP = 14;
+const TEXT = 44;
+for (const [kind, list] of Object.entries(byKind)) {
+  const across = opt.flat ? 2 * SIZE : SIZE;
+  const columns = Math.min(whole('columns'), list.length);
+  const rows = Math.ceil(list.length / columns);
+  const sheet = canvas(columns * (across + GAP) + GAP, rows * (SIZE + TEXT + GAP) + GAP);
+  list.forEach(({ seed, input, map }, k) => {
+    const left = GAP + (k % columns) * (across + GAP);
+    const top = GAP + Math.floor(k / columns) * (SIZE + TEXT + GAP);
+    (opt.flat ? shrunk : globe)(sheet, map, left, top, SIZE);
+    const { world, radius, density } = input;
+    const c = world.cratering;
+    const lines = [
+      `${seed} ${input.id.replace('gen-', '')}`,
+      `R${Math.round(radius)} D${Math.round(density)} ${Math.round(world.temperature)}K`,
+      `C${c ? c.density.toFixed(4) : '-'} B${c?.basins ?? 0} L${(c?.lavaCover ?? 0).toFixed(2)}`,
+    ];
+    lines.forEach((t, n) => write(sheet, t, left, top + SIZE + 5 + 13 * n));
+  });
+  const file = join(opt.out, `sheet-${kind}.png`);
+  writeFileSync(file, png(sheet));
+  console.log(`${file}: ${list.length} worlds`);
+}
+for (const [kind, n] of Object.entries(unbuilt)) {
+  console.log(`Not built yet (sprint 16d): ${kind}, ${n} worlds left out`);
+}

@@ -211,6 +211,8 @@ export interface SurfaceLayers {
   unit: Uint8Array;
   /** 0 for fresh ground to 1 for the oldest: how worn and cratered. */
   wear: Uint8Array;
+  /** Added in step 3: how much of the unit's darker second material is in it, 0 to 1. */
+  mix: Uint8Array;
   /** K, the mean at that place. */
   temperature: Float32Array;
 }
@@ -239,7 +241,7 @@ export const SURFACE_VERSION = 1;
 ```
 
 - **S16d-9. Layers first, colour second.** Nothing in `features.ts` or `layers.ts` knows a colour. `paint` is the only reader that does, and takes a `Band`. A thermal map would read `temperature` and `unit`; a radar map `elevation`, `wear` and `unit`. This costs one more pass over the pixels and makes other wavelengths a painter each.
-- **S16d-16. Leading and facing sides are worked out, not drawn.** A body is locked when its spin rate equals its mean motion and its pole is its orbit's (the conversion makes both exact). `facing` is `longitudeOf` the parent's direction at the epoch's mean anomaly; `leading` is 90° east of it for a prograde orbit. A test over the thousand seeds checks this against the generator's own `isLocked`.
+- **S16d-16. Leading and facing sides are worked out, not drawn.** A body is locked when its spin rate equals its mean motion and its pole is its orbit's (the conversion makes both exact). `facing` is `longitudeOf` the parent's direction at the epoch's mean anomaly; `leading` is 90° west of it *(corrected in step 3: the plan had east)*. A test over the thousand seeds checks this against the generator's own `isLocked`.
 - **S16d-17. Every chance comes from `world.seed`,** through `createRng` and one `fork` per purpose (`'basins'`, `'relief'`, `'storms'`…), so a new feature never moves an old one.
 - **S16d-18. A surface reads only `SurfaceInput`,** and `surfaceInputOf` reads only the `BodySystem`. A test greps `model/surface/` for imports from `generation/`.
 
@@ -519,3 +521,33 @@ These don't block the start. Each has a recommendation, to be confirmed at look 
 - *Thin belts.* Half are under 1° across: three pixels at 1024 × 512. Drawing them needs relief to break them into patches.
 
 **For later steps.** The inspector's Ice row says "Polar caps" for `ice.polar`, which are craters, and says nothing of `capEdge` or thin ice: step 10's rows should put it right.
+
+### Step 3 notes (surface base)
+
+**Built.** Everything in `model/surface/` but clouds, deposit sites and the other kinds: old ice and cratered rock are drawn end to end, and `npm run surfaces` writes maps and contact sheets without a new dependency. A kind not built is an error in `surfaceLayers`, null from `familyOf`, and counted by the script. Features (basins, ice scars, lava plains, seas, caps) are listed for every kind.
+
+**What tells two apart.** *Rock:* lava's share and which basins it filled, crater density and basin sizes and ages, its heat (darker, redder), density, pale highlands and dark titanium lava over the share (`rarity`) their ore holds, ice at the poles. *Old ice:* how much rock shows (density, `layered` to `unlayered`), nitrogen and carbon dioxide frost, methane reddened to tholins over its deposit's share, frost moved to crests and cold ground on the warmer ones, bowls or scars by gravity.
+
+**Decided.**
+
+- A new layer, `mix`: how much of a unit's darker second material is in it. Units alone gave hard edges and one tone. And a unit, `volatile-ice`.
+- `Feature.flooded`, as drawing needs it.
+- `paint` takes a whole map, not a chunk: relief is shaded from the ground round about, at three breadths. The job should make layers in chunks and paint at the end (110 ms at level 1).
+- Craters follow one power law through the two saved counts, at 1 km and 300 km. Their ages are spread as widely as the dated basins' are.
+- `surfaceAt` agrees with level 2. Levels 0 and 1 leave out the finest craters.
+- A frozen-over rocky world (`water` with `ice.global`) keeps its basins as bowls; its lava is under the ice and not drawn.
+- `leading` is 90° west of `facing`, not east as S16d-16 said: a locked body turns the way it orbits (the Moon's Orientale). Over seed-1 to seed-1000 every planet has a frame just where the generator locked it, and so has every moon not captured. The test runs 250 seeds.
+
+**Ice scars (S16d-7).** Schenk (2002) was read in part: craters on Ganymede and Callisto stop deepening, at about 1.1 km, from 26 km wide, and turn to rings from about 150 km. That width is taken to go as 1 / gravity, which is this sprint's inference. The pale patch is about the middle third; the rings reach the basin's saved width.
+
+**Sources.** Pike's (1977) depths were checked as another paper quotes them. The crater rims, the palette's reflectances, the ray lifetime, the ring spacing and the temperatures at which ice moves are from memory or judged by eye, and say so in the code.
+
+**Timings** (cloud container, one thread, 16 worlds a family, layers and paint, median and slowest):
+
+| Level | Old ice | Cratered rock |
+| --- | --- | --- |
+| 0 (128 × 64) | 9, 39 ms | 18, 34 ms |
+| 1 (1024 × 512) | 0.66, 0.89 s | 0.64, 0.71 s |
+| 2 (2048 × 1024) | 2.7, 3.4 s | 2.6, 4.3 s |
+
+**Weak points, for look 1.** Old-ice worlds with few craters (those with air, mostly) are soft and cloudy. Worlds with nitrogen and methane look like one another: cream with rust patches. Scar rings are faint under later craters. An airless locked ice world's frost has a sharp edge at the terminator (steps 7 and 8 take up locked worlds). Edges between units are hard.
