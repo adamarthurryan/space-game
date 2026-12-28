@@ -438,11 +438,53 @@ One fresh subagent per step, committed and pushed after each. Per step, run unit
 ## Open questions
 
 These don't block the start. Each has a recommendation, to be confirmed at look 1 unless the user says sooner.
+All four were answered there: see [Look 1: answers](#look-1-answers).
 
 1. **Other wavelengths: how far in this sprint?** The layers make them possible (S16d-9). *Recommended:* build none now, add the idea to `gameplay-ideas.md` under surveys (a thermal map shows hot spots and night-side heat; radar sees under haze and gives roughness; each instrument on a probe could unlock one), and let sprint 20 decide which instruments exist. A thermal painter behind the developer setting would be about a day's work and would prove the separation; say if you want it in step 10.
 2. **Plant colour under other stars.** Earth's green, or a pigment by the star's light (darker under red dwarfs, as some papers propose)? *Recommended:* Earth-like greens, shifted a little by star type, since the science is speculative.
 3. **A normal map** for relief (S16d-22): judged from pictures and frame times at look 1.
 4. **Should the system browser show a world's map?** *Recommended:* not in this sprint; the browser's speed is already over budget.
+
+## Look 1: answers
+
+The user's answers after look 1 (their notes are in `planning/notes/look-16d-1-review-notes.md`). Where one differs from the plan above, this section holds. Nothing here is built yet.
+
+**Settled.**
+
+- **Colour strength:** weaker than the old "weaker" (hues × 1.2, brightness to the power 0.9), or no stretch at all. *The value is to be picked* from the cut sheet that runs from none to that.
+- **Relief lighting** (a normal map, S16d-22): wanted, between 1 and 3 times true height; 5 times was a little strong. *The value is to be picked* from the cut sheet.
+- **Speed:** the target of 5 s per system (S16d-6) is dropped. Up to about 5 s per world is acceptable. No disk cache and no second worker. The architecture stays as it is, since maps may later be made ahead of play; this sprint is for maps that look good.
+- **Surface detail** defaults to High.
+- **Basins:** the cap of 1.9 radii stays.
+- **Plants:** Earth-like greens, shifted a little by the star.
+- **Life tints the sea as well as the land:** green near coasts, stronger with more complex life (step 8).
+- **Continental worlds whose sea covers everything** are not relabelled: the generator and its label stay as they are.
+- **Other wavelengths, and maps in the system browser:** neither in this sprint.
+- **The image experiment** (generated worlds beside independent pictures of such worlds): real NASA photographs beside our maps, and prompts the user can run in an image tool, are fine. Keep looking for creative ways to get an independent picture of each world. No step builds this yet.
+- **Iandarras's line in the Shortlist** is out of date (it promises seas and simple life). The user says to leave it.
+
+**Step 6: agreed in discussion, or found to be faults.**
+
+- Soft, blended edges between kinds of ground, in place of hard, jagged ones.
+- Smoother, less fractal coasts and ice edges, as weathering would leave them.
+- The sea floor shows through far too deep: `SEA_CLEAR` (`kinds/wet.ts`) is 1.3 km, where real water is clear for tens of metres.
+- Weaker currents and vents in oceans.
+- Ejecta round craters, and better rays (Tycho's).
+- Less reddening of bare rock (`rockTint` in `paint.ts`); how much is to be picked from its cut sheet.
+- Storms with soft edges, that sit in the flow of the bands.
+- The settled values above: the stretch, relief lighting and the default detail.
+
+**Steps 7 and 8.**
+
+- Volcanoes, with ejecta and deposits downwind of them, and faults.
+- Lava's glow as its own emissive map, coloured by temperature and not brightened by sunlight.
+- River-carved, weathered land.
+- A world's traits visible on its ground, `two-faced` among them.
+- Life's tint, on land and sea.
+
+**Step 9.** Clouds over glowing ground are lit from below.
+
+**After step 8.** A sheet of our maps beside NASA's pictures of real worlds.
 
 ## Build notes
 
