@@ -34,19 +34,18 @@ export const OXYGEN_LIFE_YEARS = 1e9;
 /** Complex life: this many years after oxygen-making life, or after its last extinction. */
 export const COMPLEX_LIFE_YEARS = 1e9;
 /**
- * Sentient life (steps 14c and 15, the user's, for fun: it does nothing) can't come sooner than this
- * after complex life, or after its last extinction… The model's complex life, a billion years after
- * oxygen-making life, is Earth's first cells with a nucleus and its first many-celled life, some 1.6 to
- * 2 billion years ago (the oldest fossils of both are about 1.65 and 1.63: Miao et al. 2024, Science
- * Advances 10, eadk3208), so we came about that long after it.
+ * Sentient life (steps 14c, 15 and 16d, the user's, for fun: it does nothing) can't come sooner than this
+ * after complex life, or after its last extinction… An extinction starts the clock again, and Earth's last
+ * snowball ended some 635 million years ago (the Marinoan's: Condon et al. 2005, Science 308, 95), so
+ * at 0.6 billion our own Earth can just make it; at the 1.5 it was before, it couldn't.
  */
-export const SENTIENT_LIFE_YEARS = 1.5e9;
+export const SENTIENT_LIFE_YEARS = 6e8;
 /**
- * …and then by chance: this many years more on average, about 18% in each billion. This and
- * `SENTIENT_LIFE_YEARS` were chosen for play, by the user and the build, to keep it rare: no survey
- * says how often it comes.
+ * …and then by chance: this many years more on average, about 12% in each billion. This and
+ * `SENTIENT_LIFE_YEARS` were chosen for play, by the user, to keep it rare (about one system in twenty at
+ * the surface): no survey says how often it comes.
  */
-export const SENTIENT_WAIT = 5e9;
+export const SENTIENT_WAIT = 8e9;
 /** Years to wait past `SENTIENT_LIFE_YEARS`: exponential, mean `SENTIENT_WAIT`. One draw. */
 export const sentientWait = (rng: Rng): number => -SENTIENT_WAIT * Math.log(1 - next(rng));
 /** Life under ice: an ocean touching rock for this many years. */
