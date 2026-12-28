@@ -237,7 +237,7 @@ function untraced(body: BodyState, last: BodyStateValues, world: WorldFacts, log
   };
   const problems = [
     !surface[world.surface]() && `surface ${world.surface}`,
-    world.ocean === 'surface' && !traced('waterState') && 'ocean',
+    (world.ocean === 'surface' || world.ocean === 'small-seas') && !traced('waterState') && 'ocean',
     world.ocean === 'under-ice' && !traced('subsurfaceOcean') && 'ocean under ice',
     world.ocean === 'under-hydrogen' && !surface.hycean() && 'ocean under hydrogen',
     world.ice.polar && !logged('polar-ice') && 'polar ice',

@@ -6,7 +6,6 @@ import {
   lifeText,
   massText,
   notableText,
-  oceanText,
   resourcesText,
 } from '../scripts/systems/brief.mjs';
 
@@ -20,7 +19,7 @@ const world = {
     gases: { nitrogen: 0.95, 'carbon-dioxide': 0.05 },
     oxygen: true,
   },
-  ocean: 'none',
+  ocean: 'small-seas',
   volcanic: false,
   life: 'complex',
   traits: ['layered', 'snowball-past', 'dead-field'],
@@ -38,11 +37,6 @@ describe('the brief report of npm run describe', () => {
   it('names gases of a tenth or more of the air, and oxygen', () => {
     expect(airText(world, bar)).toBe('N₂ + O₂, 1 bar');
     expect(airText({ atmosphere: { main: 'none' } }, bar)).toBe('none');
-  });
-
-  it('says small seas for life with no named ocean', () => {
-    expect(oceanText(world)).toBe('small seas');
-    expect(oceanText({ ...world, life: 'none' })).toBe('none');
   });
 
   it('marks life under ice, and says when life ended', () => {

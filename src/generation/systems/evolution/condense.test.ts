@@ -17,6 +17,7 @@ import {
   STEAM_CEILING,
   surfaceTemperatureOf,
 } from './processes';
+import { presentDay } from './presentDay';
 import { startingValues, type BodyStateValues } from './state';
 import { DISK, EARTH, evolveMade, fixedOf, MARS, rockyWater, SUN } from './testBodies';
 
@@ -125,5 +126,30 @@ describe('a step that ends agreeing with itself', () => {
         }
       }
     }
+  });
+});
+
+describe('small seas', () => {
+  it('are liquid water too little to cover the ground, with their steam in the air', () => {
+    const f = fixedOf({ mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) });
+    const world = (water: number, waterState: BodyStateValues['waterState'], t = 300) =>
+      presentDay(
+        {
+          ...startingValues(f, SUN),
+          air: { nitrogen: 1 },
+          airless: false,
+          water,
+          waterState,
+          surfaceTemperature: t,
+        },
+        f,
+        SUN.age,
+      );
+    const small = world(0.01, 'liquid');
+    expect(small).toMatchObject({ surface: 'desert', ocean: 'small-seas' });
+    expect(small.atmosphere.gases.water).toBeCloseTo(saturationPressure(300), 6);
+    expect(world(1, 'liquid').ocean).toBe('surface');
+    expect(world(0.01, 'ice', 250).ocean).toBe('none');
+    expect(world(0, 'none').ocean).toBe('none');
   });
 });

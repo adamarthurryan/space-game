@@ -100,6 +100,7 @@ export const ONGOING_NAME: Readonly<Record<OngoingProcess, string>> = {
 
 const OCEAN_NAME: Readonly<Record<WorldFacts['ocean'], string>> = {
   none: 'None',
+  'small-seas': 'Small seas',
   surface: 'On the surface',
   'under-ice': 'Under the ice',
   'under-hydrogen': 'Under the hydrogen',
@@ -163,7 +164,7 @@ export function airText(w: WorldFacts): string {
   const gas = capitalised(GAS_NAME[atmosphere.main]);
   if (atmosphere.pressure === undefined) return `${gas} (no surface)`;
   const others = [
-    ...otherGases(w).map(([g, share]) => `${percentText(share)} ${GAS_NAME[g]}`),
+    ...otherGases(w).map(([g, share]) => `${GAS_NAME[g]} (${percentText(share)})`),
     ...(atmosphere.oxygen ? ['oxygen'] : []),
   ];
   const tail = others.length > 0 ? `, with ${andList(others)}` : '';
@@ -341,7 +342,8 @@ export function worldLine(w: WorldFacts): string {
       ? 'airless'
       : `${gasWords(w)}${pressure === undefined ? '' : ` ${formatPressure(pressure)}`}`;
   const life = w.life === 'none' ? [] : [LIFE_SHORT[w.life]];
-  return [SURFACE_SHORT[w.surface], air, temperatureText(w), ...life].join(' · ');
+  const seas = w.ocean === 'small-seas' ? ['small seas'] : [];
+  return [SURFACE_SHORT[w.surface], ...seas, air, temperatureText(w), ...life].join(' · ');
 }
 
 /**
@@ -572,7 +574,7 @@ export function characterLine(w: WorldFacts, kind: CharacterKind, role: Characte
   }
 
   const of = underIce ? undefined : darkened ? surface.dark : surface.of;
-  const withPhrase = underIce ?? surface.with;
+  const withPhrase = underIce ?? (w.ocean === 'small-seas' ? 'with small seas' : surface.with);
   const { main, pressure } = w.atmosphere;
   const gas = gasWords(w);
   // A giant's or an envelope's hydrogen has no surface pressure, and goes without saying.

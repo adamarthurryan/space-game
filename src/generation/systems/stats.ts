@@ -105,6 +105,8 @@ export interface SystemRow {
   waterLine: number;
   /** Planets and large moons with a surface ocean today (S15-39). */
   oceans: number;
+  /** …and with small seas alone (step 16b of sprint 16c): open water too little for an ocean. */
+  smallSeas: number;
   /** Planets that kept a hydrogen envelope (S15-14). */
   subNeptunes: number;
   /** Hycean worlds (S15-18). */
@@ -384,6 +386,7 @@ export function rowOf(summary: SystemSummary): SystemRow {
     outermost: planets.at(-1)?.a ?? 0,
     waterLine: summary.disk.iceLines.water,
     oceans: countWorlds((w) => w.ocean === 'surface'),
+    smallSeas: countWorlds((w) => w.ocean === 'small-seas'),
     subNeptunes: planets.filter((p) => p.kind === 'sub-neptune').length,
     hycean: countWorlds((w) => w.surface === 'hycean'),
     living: countWorlds((w) => w.life !== 'none'),
@@ -486,6 +489,7 @@ const BASE_FEATURES = {
   noBelt: ['no belt', (r) => r.diagram.belts.length === 0],
   dwarfPlanet: ['a dwarf planet', (r) => r.dwarfPlanets > 0],
   surfaceOcean: ['a surface ocean', (r) => r.oceans > 0],
+  smallSeas: ['small seas', (r) => r.smallSeas > 0],
   subNeptune: ['a sub-Neptune', (r) => r.subNeptunes > 0],
   hycean: ['a Hycean world', (r) => r.hycean > 0],
   life: ['surface life', (r) => r.living > 0],
@@ -548,6 +552,7 @@ const NUMBERS = {
   outermost: ['outermost planet, AU', 1, (r) => r.outermost],
   waterLine: ['water line, AU', 2, (r) => r.waterLine],
   oceans: ['surface oceans', 2, (r) => r.oceans],
+  smallSeas: ['worlds with small seas', 2, (r) => r.smallSeas],
   subNeptunes: ['sub-Neptunes', 1, (r) => r.subNeptunes],
   hycean: ['Hycean worlds', 3, (r) => r.hycean],
   living: ['living worlds', 2, (r) => r.living],
@@ -1094,6 +1099,7 @@ const CSV_FIELDS = [
   'outermost',
   'waterLine',
   'oceans',
+  'smallSeas',
   'subNeptunes',
   'hycean',
   'living',

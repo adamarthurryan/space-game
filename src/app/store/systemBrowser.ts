@@ -94,6 +94,8 @@ export interface BrowserFilters {
   temperate: boolean;
   /** A planet or large moon with a surface ocean today (S15-39). */
   ocean: boolean;
+  /** …or with small seas, too little water for an ocean (step 16b of sprint 16c). */
+  smallSeas: boolean;
   hycean: boolean;
   /** Surface life today. */
   life: boolean;
@@ -133,6 +135,7 @@ export const NO_FILTERS: BrowserFilters = {
   impactMoon: false,
   temperate: false,
   ocean: false,
+  smallSeas: false,
   hycean: false,
   life: false,
   complexLife: false,
@@ -159,6 +162,7 @@ export const filtering = (f: BrowserFilters): boolean =>
   f.impactMoon ||
   f.temperate ||
   f.ocean ||
+  f.smallSeas ||
   f.hycean ||
   f.life ||
   f.complexLife ||
@@ -184,6 +188,7 @@ function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
     (!f.impactMoon || r.impactMoons > 0) &&
     (!f.temperate || r.temperate > 0) &&
     (!f.ocean || r.oceans > 0) &&
+    (!f.smallSeas || r.smallSeas > 0) &&
     (!f.hycean || r.hycean > 0) &&
     (!f.life || r.living > 0) &&
     (!f.complexLife || r.complexLife > 0) &&

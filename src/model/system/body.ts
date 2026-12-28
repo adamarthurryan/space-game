@@ -136,6 +136,22 @@ export const lifeReached = (life: LifeState, stage: LifeState): boolean =>
   LIFE_STATES.indexOf(life) >= LIFE_STATES.indexOf(stage);
 
 /**
+ * Where a world's liquid water is today:
+ * - `surface`: an ocean, deep enough to cover the ground were it level.
+ * - `small-seas`: open water too little for that (step 16b of planning/sprint-16c.md): lakes and
+ *   shallow seas in the low ground, on what is otherwise desert, lava or bare rock. Life can live there.
+ * - `under-ice`, `under-hydrogen` (Hycean).
+ */
+export const OCEAN_STATES = [
+  'none',
+  'small-seas',
+  'surface',
+  'under-ice',
+  'under-hydrogen',
+] as const;
+export type OceanState = (typeof OCEAN_STATES)[number];
+
+/**
  * A body's present-day surface and air, as the generator left them (S15-3 in
  * planning/sprint-15.md, decision 636). Optional: the real system and moons under the major-body
  * mass have none. Plain data; never changes during play (decision 524).
@@ -161,7 +177,7 @@ export interface WorldFacts {
     oxygen: boolean;
   };
   ice: { polar: boolean; subsurface: boolean; global: boolean };
-  ocean: 'none' | 'surface' | 'under-ice' | 'under-hydrogen';
+  ocean: OceanState;
   /** Volcanoes active today. */
   volcanic: boolean;
   /**
@@ -786,6 +802,23 @@ function beltProblems(sys: BodySystem): string[] {
   return errors;
 }
 
+/**
+ * What is wrong with a world's `ocean` (step 16b of sprint 16c): an unknown one, or one its surface
+ * can't have. Seas over most of a surface make it an ocean world or a continental one; smaller ones
+ * lie on bare rock.
+ */
+function oceanProblems(name: string, { ocean, surface }: WorldFacts): string[] {
+  if (!OCEAN_STATES.includes(ocean)) return [`${name}: unknown ocean ${ocean}`];
+  const sea = surface === 'ocean' || surface === 'continental';
+  if (sea !== (ocean === 'surface')) {
+    return [`${name}: a surface that is ${surface} with an ocean that is ${ocean}`];
+  }
+  const rock = surface === 'desert' || surface === 'volcanic' || surface === 'cratered';
+  return ocean === 'small-seas' && !rock
+    ? [`${name}: small seas where the surface is ${surface}`]
+    : [];
+}
+
 /** What is wrong with a body's `world` (S15-3); [] if nothing. */
 function worldProblems(name: string, b: Body): string[] {
   const w = b.world!;
@@ -808,6 +841,7 @@ function worldProblems(name: string, b: Body): string[] {
   if (!(w.surfaceAge >= 0 && Number.isFinite(w.surfaceAge))) {
     errors.push(`${name}: surface age must be ≥ 0 and finite, got ${w.surfaceAge}`);
   }
+  errors.push(...oceanProblems(name, w));
   errors.push(...crateringProblems(name, w));
   errors.push(...listProblems(name, 'trait', w.traits, WORLD_TRAITS));
   errors.push(...listProblems(name, 'process', w.ongoing, ONGOING_PROCESSES));

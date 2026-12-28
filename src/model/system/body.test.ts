@@ -243,6 +243,7 @@ function busyWorld(): WorldFacts {
   return {
     ...earthlikeWorld(),
     surface: 'cratered-ice',
+    ocean: 'under-ice',
     surfaceAge: 3.2e9,
     traits: WORLD_TRAITS.filter(
       (t) => t !== 'partly-layered' && t !== 'unlayered' && t !== 'dead-field',
@@ -403,6 +404,21 @@ describe('validation', () => {
       /terra: surface age must be ≥ 0/,
     ],
     [
+      'an ocean its surface can’t have (step 16b of sprint 16c)',
+      () => terraWorld({ surface: 'desert' }),
+      /terra: a surface that is desert with an ocean that is surface/,
+    ],
+    [
+      'small seas on a world covered by its ocean',
+      () => terraWorld({ surface: 'icy', ocean: 'small-seas' }),
+      /terra: small seas where the surface is icy/,
+    ],
+    [
+      'an unknown ocean',
+      () => terraWorld({ ocean: 'lake' as 'surface' }),
+      /terra: unknown ocean lake/,
+    ],
+    [
       'an unknown stage of life (S16c-34)',
       () => terraWorld({ life: 'intelligent' as 'complex' }),
       /terra: unknown life intelligent/,
@@ -542,12 +558,14 @@ describe('validation', () => {
       input(l, 'terra').world = earthlikeWorld();
       const airless = earthlikeWorld();
       airless.surface = 'cratered';
+      airless.ocean = 'none';
       airless.atmosphere = { pressure: 0, main: 'none', gases: {}, oxygen: false };
       input(l, 'luna').world = airless;
       // A giant has no surface pressure.
       input(l, 'jove').world = {
         ...earthlikeWorld(),
         surface: 'gaseous',
+        ocean: 'none',
         atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       };
     });
@@ -563,6 +581,7 @@ describe('validation', () => {
       input(l, 'luna').world = {
         ...earthlikeWorld(),
         surface: 'icy',
+        ocean: 'none',
         atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
         surfaceAge: 4.5e9,
         traits: ['unlayered', 'dead-field'],

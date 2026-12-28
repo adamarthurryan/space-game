@@ -191,6 +191,7 @@ const MINIMUMS = [
  */
 const CHECKS = [
   ['ocean', 'Has a surface ocean'],
+  ['smallSeas', 'Has small seas'],
   ['hycean', 'Has a Hycean world'],
   ['life', 'Has life'],
   [

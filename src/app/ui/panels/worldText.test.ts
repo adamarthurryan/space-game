@@ -47,7 +47,7 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(worldRows(earth)).toEqual([
       ['Surface', 'Oceans and continents'],
       ['Surface age', 'Renewed today'],
-      ['Air', 'Nitrogen, 1.01 bar, with 1.3% steam and oxygen'],
+      ['Air', 'Nitrogen, 1.01 bar, with steam (1.3%) and oxygen'],
       ['Ice', 'Polar caps'],
       ['Ocean', 'On the surface'],
       ['Volcanism', 'Active'],
@@ -74,6 +74,15 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(heatText({ total: 2e-6, tidal: 0 })).toBe('Under 0.01 × Earth’s');
     const rows = worldRows(earth, { total: 1, tidal: 0 });
     expect(rows[5]).toEqual(['Interior heat', '1.00 × Earth’s, radioactive']);
+  });
+
+  it('names small seas, too little water for an ocean (step 16b of sprint 16c)', () => {
+    const small: WorldFacts = { ...earth, surface: 'desert', ocean: 'small-seas', traits: [] };
+    expect(worldRows(small)).toContainEqual(['Ocean', 'Small seas']);
+    expect(worldLine(small)).toMatch(/^desert · small seas · /);
+    expect(characterLine({ ...small, volcanic: false }, 'medium', 'planet')).toBe(
+      'A desert planet under 1.01 bar of nitrogen and oxygen, with small seas',
+    );
   });
 
   it('words a giant, an airless body, and the browser line', () => {
@@ -131,8 +140,8 @@ describe('worldText (S15-37, S15-39)', () => {
       life: 'none',
     };
     const air = (w: WorldFacts) => worldRows(w)[2]![1];
-    expect(air(venus)).toBe('Carbon dioxide, 92.3 bar, with 3.5% nitrogen');
-    expect(air(testWorlds().titan)).toBe('Nitrogen, 1.50 bar, with 5% methane');
+    expect(air(venus)).toBe('Carbon dioxide, 92.3 bar, with nitrogen (3.5%)');
+    expect(air(testWorlds().titan)).toBe('Nitrogen, 1.50 bar, with methane (5%)');
     expect(air({ ...earth, atmosphere: { ...earth.atmosphere, gases: { nitrogen: 1.013 } } })).toBe(
       'Nitrogen, 1.01 bar, with oxygen',
     );
@@ -147,7 +156,7 @@ describe('worldText (S15-37, S15-39)', () => {
         oxygen: false,
       },
     };
-    expect(air(mixed)).toBe('Carbon dioxide, 2.00 bar, with 35% nitrogen and 5% steam');
+    expect(air(mixed)).toBe('Carbon dioxide, 2.00 bar, with nitrogen (35%) and steam (5%)');
     expect(worldLine(mixed)).toBe('desert · carbon dioxide and nitrogen 2.00 bar · 288 K');
     expect(characterLine(mixed, 'medium', 'planet')).toBe(
       'A desert planet under 2.00 bar of carbon dioxide and nitrogen',

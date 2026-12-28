@@ -175,6 +175,7 @@ const RING_ORIGIN = {
 
 const OCEAN = {
   none: 'none',
+  'small-seas': 'small seas',
   surface: 'surface',
   'under-ice': 'under ice',
   'under-hydrogen': 'under hydrogen',
@@ -256,7 +257,9 @@ function summaryParagraph(s, sys) {
     (w) => (w.atmosphere.gases.nitrogen ?? 0) >= 0.1 && w.surface !== 'gaseous',
   ).map((b) => b.name);
   const volcanic = named((w) => w.volcanic).map((b) => b.name);
+  const small = named((w) => w.ocean === 'small-seas').map((b) => b.name);
   if (seas.length) notes.push(`surface water on ${listText(seas)}`);
+  if (small.length) notes.push(`small seas on ${listText(small)}`);
   if (life.length) notes.push(`surface life on ${listText(life)}`);
   if (underIce.length) notes.push(`life under the ice of ${listText(underIce)}`);
   if (oceans.length) notes.push(`oceans under ice on ${listText(oceans)}`);
