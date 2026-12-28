@@ -66,7 +66,11 @@ Giavos VI is a lovely example.
 
 Described as "Shortlisted: A small planet losing the last of its ice today, next to one with seas and simple life." But I didn't find any planets with life or water. Is this due to changes in the generator this sprint?
 
-### Rocky worlds
+### Arid worlds
+
+Generally these are the best-looking of the terrestrial worlds. The water in craters effect is great. The patchyness is a bit jagged and abrupt, and they could show some signs of hydrological sculpting.
+
+### Grey rocky worlds
 
 Moon/mercury-like rocky worlds: I'm not seeing any of these. Is it just that the saturation is always cranked up? I expect to see some starker greyscale worlds.
 
