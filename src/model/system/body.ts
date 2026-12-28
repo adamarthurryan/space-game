@@ -228,15 +228,18 @@ export interface WorldFacts {
   ocean: OceanState;
   /**
    * Water on the surface today, liquid or frozen (S16d-11): always with an `ocean` that is `surface`
-   * or `small-seas`; with `ice.global`, a frozen sea on a rocky world; else absent.
+   * or `small-seas`; else ice on a rocky world's ground, under `ice.global` or too thin for that. Absent with none, and on an icy body, which is ice itself.
    */
   water?: {
-    /** km, as a layer over the whole globe (the ice's, for a frozen sea). */
+    /** km, as a layer over the whole globe; for a frozen sea, of the water its ice would melt to. */
     depth: number;
     /** The share of the surface it covers, in (0, 1]. */
     cover: number;
   };
-  /** What past water left that still shows (S16d-13); absent on a world that never had seas. */
+  /**
+   * What past water left that still shows (S16d-13); absent on a world that never had seas, has some
+   * now, is frozen over, or whose ground was made anew since they went.
+   */
   dried?: {
     /** The share of the surface the seas once covered at their widest, in (0, 1]. */
     cover: number;
@@ -1005,18 +1008,32 @@ function worldProblems(name: string, b: Body): string[] {
 const isShare = (x: number) => x > 0 && x <= 1;
 
 /**
- * What is wrong with a world's `water`, `dried` and `ice.capEdge` (S16d-11 to S16d-13): seas without
- * their water, water where there is none on the surface, a depth, share, age or latitude out of
- * range, a cap's edge without polar ice, or dried seas with no surface. That frozen water belongs to
- * a rocky world isn't checked: nothing on the body says which those are.
+ * Mean ground this hot, K, can't have ice on it, however thin (S16d-11). Water's boiling point under
+ * 1 bar, not its melting point: the generator settles the water before the last step's temperature,
+ * so a world at the edge can hold ice a little above freezing (soi-34's gen-p2, at 273.5 K).
  */
-function waterProblems(name: string, { water, dried, ice, ocean, surface }: WorldFacts): string[] {
+const NO_ICE = 373.15;
+
+/**
+ * What is wrong with a world's `water`, `dried` and `ice.capEdge` (S16d-11 to S16d-13): seas without
+ * their water, water where there can be none on the surface, a depth, share, age or latitude out of
+ * range, a cap's edge without polar ice, or dried seas with no surface. That frozen water belongs to
+ * a rocky world isn't checked: nothing on the body says which those are; nor that a cold world with
+ * ice on its ground has `water`, as nothing else says it has any.
+ */
+function waterProblems(
+  name: string,
+  { water, dried, ice, ocean, surface, temperature }: WorldFacts,
+): string[] {
   const errors: string[] = [];
   const seas = ocean === 'surface' || ocean === 'small-seas';
   if (seas && !water) errors.push(`${name}: an ocean that is ${ocean} but no water`);
   if (water) {
-    if (!seas && !ice.global) {
-      errors.push(`${name}: water on a surface with an ocean that is ${ocean} and no global ice`);
+    const frozen = surface !== 'gaseous' && temperature < NO_ICE;
+    if (!seas && !ice.global && !frozen) {
+      errors.push(
+        `${name}: water on a surface with an ocean that is ${ocean}, no global ice and no ground cold enough for ice`,
+      );
     }
     if (!(water.depth > 0 && Number.isFinite(water.depth))) {
       errors.push(`${name}: water depth must be positive and finite, got ${water.depth}`);

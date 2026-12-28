@@ -287,6 +287,21 @@ export interface Basins {
 }
 
 /**
+ * A crater `drawBasins` drew up to `drawnTo` km, at the same place in the size law cut off at `widest`
+ * instead: the width the same draw gives on a body with that limit (S16d-7 in planning/sprint-16d.md).
+ * From 300 km to `widest`, in the same order, and hardly changed when far under both limits. `widest`
+ * is over 300 km.
+ */
+export function resizedCrater(craterKm: number, drawnTo: number, widest: number): number {
+  // Nothing lost, so the same limit but for rounding.
+  if (Math.abs(widest / drawnTo - 1) < 1e-9) return craterKm;
+  const least = BASIN_KM ** -CRATER_SLOPE;
+  const share = (least - craterKm ** -CRATER_SLOPE) / (least - drawnTo ** -CRATER_SLOPE);
+  const size = least - share * (least - widest ** -CRATER_SLOPE);
+  return Math.min(widest, Math.max(BASIN_KM, size ** (-1 / CRATER_SLOPE)));
+}
+
+/**
  * The basins a body of this radius gathers from `from` (when its crust could hold them) to `to`: a
  * Poisson number of the mean its rate, area and the size law give, and the `DATED_BASINS` largest of
  * that many drawn from the law, up to `widest`, each with a date of its own.

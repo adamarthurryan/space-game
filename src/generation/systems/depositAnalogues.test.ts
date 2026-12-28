@@ -184,6 +184,8 @@ const REAL_MOON: Made = {
     from: 2.25e8,
     basins: 45,
     speed: MOON_SPEED,
+    starMass: 1,
+    widest: 1.9 * 1737.4,
   },
 };
 /**

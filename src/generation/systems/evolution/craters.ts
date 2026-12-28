@@ -24,8 +24,10 @@ import {
   hitSpeed,
   impactorKm,
   rainAt,
+  resizedCrater,
   SIZE_EXPONENT,
   STEADY_RATE,
+  widestCrater,
 } from '../impactRate';
 import { EARTH_RADIUS_KM } from '../physical';
 import {
@@ -235,6 +237,16 @@ export const crateringLevel = (craters: number): CrateringLevel =>
  * The craters on a surface today (S16c-37 to S16c-39): undefined with no surface. The basins are those
  * since the ground was last made anew, no more than `BASIN_CAP` allows, and the largest of them: a dated one, or
  * the law's likely largest where the dated ones are gone.
+ *
+ * **Their widths are read again for the body as it is** (S16d-7 in planning/sprint-16d.md). Stage 5 drew
+ * them for the body as it formed. An icy one that lost its ice is much smaller (half as wide, if all
+ * of it went), mostly before the basins that still show fell on it, so a crater near the old limit
+ * would be wider than the body allows. `resizedCrater` takes the same draw from the law up to
+ * today's limit. The log keeps the widths stage 5 drew.
+ *
+ * `dated` are the dated ones of those (S16d-14), largest first. As many are flooded as the share of
+ * all the basins is, the oldest first, since lava has had the longest at them; rounded, so never more
+ * than `flooded`. `lavaCover` is that same share (S16d-15): of the ground, how much lava reached.
  */
 export function crateringOf(
   s: Readonly<BodyStateValues>,
@@ -242,24 +254,39 @@ export function crateringOf(
   age: number,
 ): WorldFacts['cratering'] {
   if (!f.bombarded || !hasSurface(s, f)) return undefined;
+  const { starMass, widest: drawnTo } = f.bombarded;
   const level = crateringLevel(s.craters);
-  const area = 4 * Math.PI * (f.radius * EARTH_RADIUS_KM) ** 2;
-  // Under a sea deeper than they are, they don't show.
-  const drowned = s.waterState === 'liquid' && depthOf(s.water, f) >= OCEAN_WORLD_DEPTH;
-  const formed = drowned ? 0 : basinsOn(s, f, age, age);
-  const kept = drowned ? [] : f.impacts.filter((i) => i.time > s.clearedAt);
+  const share = floodedShare(s);
+  const radiusKm = f.radius * EARTH_RADIUS_KM;
+  const area = 4 * Math.PI * radiusKm ** 2;
+  const widest = widestCrater(f, radiusKm, starMass);
+  // Under a sea deeper than they are, they don't show; a body worn too small has room for none.
+  const none =
+    (s.waterState === 'liquid' && depthOf(s.water, f) >= OCEAN_WORLD_DEPTH) || widest <= BASIN_KM;
+  const formed = none ? 0 : basinsOn(s, f, age, age);
+  // Oldest first, as stage 5 left them.
+  const kept = none ? [] : f.impacts.filter((i) => i.time > s.clearedAt);
   const basins = Math.max(Math.min(formed, Math.floor(BASIN_CAP * area)), kept.length);
-  // S16D-PLACEHOLDER: `dated` (S16d-14) and `lavaCover` (S16d-15), for sprint 16d's step 2 to fill
-  // from `kept` and `floodedShare(s)`, in both returns below.
-  const dated: Basin[] = [];
-  const lavaCover = 0;
-  if (basins === 0) return { level, density: s.craters, basins: 0, flooded: 0, dated, lavaCover };
-  const smallest = Math.min(...f.impacts.map((i) => i.craterKm));
-  const largestBasin = kept.length
-    ? Math.max(...kept.map((i) => i.craterKm))
-    : Math.min(smallest, BASIN_KM * (formed / Math.LN2) ** (1 / CRATER_SLOPE));
-  const flooded = Math.round(basins * floodedShare(s));
-  return { level, density: s.craters, basins, largestBasin, flooded, dated, lavaCover };
+  if (basins === 0) {
+    return { level, density: s.craters, basins: 0, flooded: 0, dated: [], lavaCover: share };
+  }
+  const width = (craterKm: number) => resizedCrater(craterKm, drawnTo, widest);
+  const floodedDated = Math.round(share * kept.length);
+  const dated = kept
+    .map((i, k): Basin => ({
+      diameter: width(i.craterKm),
+      age: age - i.time,
+      flooded: k < floodedDated,
+    }))
+    .sort((p, q) => q.diameter - p.diameter);
+  const largestBasin =
+    dated[0]?.diameter ??
+    Math.min(
+      width(Math.min(...f.impacts.map((i) => i.craterKm))),
+      BASIN_KM * (formed / Math.LN2) ** (1 / CRATER_SLOPE),
+    );
+  const flooded = Math.round(basins * share);
+  return { level, density: s.craters, basins, largestBasin, flooded, dated, lavaCover: share };
 }
 
 // ---- Going on now (S16c-40) -----------------------------------------------------------------------

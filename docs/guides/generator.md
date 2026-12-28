@@ -1,8 +1,8 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's close, through step 16f, named strays that fit the drifters (`GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before steps 16c to 16f).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 2, the facts surfaces are made from (`GENERATOR_VERSION` 13; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
 
-A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
+A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
 ## Contents
 
@@ -48,7 +48,7 @@ It is played through `generation/scenarios/generatedScenario.ts`, which builds t
 - **Dice for events, not for outcomes.** Impacts, snowballs and the time plates take to start are drawn. Life and deposits are not: where their conditions hold, they are there (decisions 664 and 665). Only sentient life waits on a draw.
 - **Working types stay private.** Inside the folder the stages pass `WorkingSystem`, `WorkingBody`, `WorkingMoon` and `WorkingSmallBody` (AU, solar or Earth masses, years). Only the conversion turns them into km, kg and GM.
 - **Everything is logged, and the log replays.** Every event a stage or rule causes is a `HistoryEntry`; stage 6's entries list exactly the values they changed, plus one `present-day` entry for steady drift, so replaying a body's entries gives its final state (S15-10). The tests check this over a thousand seeds.
-- **The version is raised by hand.** `GENERATOR_VERSION` (now 12) changes once per sprint that changes systems; generated scenarios record it. A fixture of hashes of 300 whole systems (`fixtures/generator12.json`) fails any change that moves a seed by accident; it is re-recorded on purpose, with a note.
+- **The version is raised by hand.** `GENERATOR_VERSION` (now 13) changes once per sprint that changes systems; generated scenarios record it. A fixture of hashes of 300 whole systems (`fixtures/generator13.json`) fails any change that moves a seed by accident; it is re-recorded on purpose, with a note.
 - **Physics first, numbers sourced.** Each constant is named at the top of its file with its source (Zeng 2016 for radii, Kopparapu et al. 2014 for both edges of the habitable zone, Holman and Wiegert 1999 for binaries, Zahnle and Catling 2017 for the cosmic shoreline…). Hand-made Solar System analogues pin the physics before the thousand-seed shares are tuned.
 
 ## 3. The pipeline at a glance
@@ -267,7 +267,15 @@ The rest of `WorldFacts`:
 - volcanism at the surface;
 - surface life;
 - `surfaceAge` (age − `renewedAt`);
-- `cratering`: a level (light, moderate, heavy, saturated), the density behind it, and the basins still showing, the largest, and how many lava has flooded.
+- `cratering`: a level (light, moderate, heavy, saturated), the density behind it, and the basins still showing, the largest, and how many lava has flooded. For the surfaces (sprint 16d) also the **dated basins** that show, up to three, each with its width, its age and whether lava filled it (the oldest first, as many as the share of all basins), and `lavaCover`, the share of the ground lava has reached.
+
+What else a surface is made from (sprint 16d, S16d-10 to S16d-13):
+- `seed`: a whole number of the world's own, drawn in the conversion, from which everything placed by chance on its surface comes;
+- `water`: the depth and cover of its seas, or of the ice on a rocky world's ground, also where it is too thin (under 100 m) to count as `ice.global`. 3.8 km covers everything and less covers its share, as in the albedo;
+- `dried`: the share past seas covered and how long ago the last went; only while the ground they lay on is still there, and not under global ice. `evolveBody` notes the seas as it goes;
+- `ice.capEdge`, how far down polar ice reaches, isn't made yet: its rule waits for the user.
+
+**A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew.
 
 ### Traits (`traits.ts`, S16c-19)
 
@@ -366,7 +374,7 @@ Then `summaryOf` makes the summary. Readers:
   
   These pin the physics.
 - **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, that every world agrees with itself (no gas thicker than it can be, no liquid water below freezing, no ice without a deposit, no life where it can't be), logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
-- **The fixture** (`generator12.test.ts`) catches any unintended change.
+- **The fixture** (`generator13.test.ts`) catches any unintended change.
 - **`findSystem`** (`findSystem.ts`, and `test/smoke/find.mjs`) gives a test the first seed with the feature it needs, so tests don't break when seeds move.
 - **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes about 5.5 since step 16d, over the budget, which isn't critical for now).
 - **To change a constant:** have a reason that isn't a share; change it; run the analogues; run `npm run systems -- --count 1000` (and `--detail`) before and after; look at systems in the browser and with `npm run describe`; reset the thousand-seed ranges; re-record the fixture with a note.
@@ -383,6 +391,8 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 - **Light worlds under steam:** 48 planets under 1 Earth mass in a thousand systems, beyond the evidence.
 - **The asteroids outside the belts:** drifters are probably too icy (19% for the Sun); how Trojans go with a giant's mass and distance is checked only on Neptune; and a system with no planet able to fling bodies out has comets but no scattered group.
 - **Basins have no positions,** and only the largest three have sizes and dates; sprint 16d places them by seed.
+- **Most old-ice moons have a basin over 1.5 radii wide** (4,690 of 5,498 over seeds 1 to 999, 85%): the cap of 1.9 radii, Rheasilvia's on Vesta, is judged at sprint 16d's first look.
+- **The history's widths** of basins on bodies that lost their ice are stage 5's, wider than what shows, and so are those their impact ores are sized by.
 - **Liquid carbon dioxide has no surface of its own.** Where it is warm enough to rain rather than snow it is told only by its deposit.
 - **Mars stays wet too long:** about 2.4 Gyr, against 1 or less for the real one, because it keeps its thick first air until late.
 - **Some model Earths boil:** without plates nothing takes carbon dioxide out of the air. In studies, weathering without plates can do some of it.

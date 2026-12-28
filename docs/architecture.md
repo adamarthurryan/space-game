@@ -513,7 +513,7 @@ type AlarmEventType =
   - **Episodes** (`evolution/episodes.ts`): snowballs and overturns are dated events with a length, run before a step's processes. Frequent short processes are drawn once, at the present day.
   - **Life** (`evolution/rules/life.ts`) is worked out last, from the body's finished log, so it doesn't depend on the steps and nothing in stage 6 can depend on it. It draws nothing, but for how long sentient life takes.
   - **Traits** (`evolution/traits.ts`) are read off the last state and the neighbours, and change nothing.
-  - **The baseline fixture** (`fixtures/generator12.json`) holds hashes of 300 whole systems, so a change that moves a seed's system by accident fails a test (S16b-63).
+  - **The baseline fixture** (`fixtures/generator13.json`) holds hashes of 300 whole systems, so a change that moves a seed's system by accident fails a test (S16b-63).
 
   Comparing systems (sprint 14, S14-38, S14-39): `rowOf(summary)` in `stats.ts` makes one flat `SystemRow` per system. The system browser (through the `systemRows` job), `npm run systems` and the thousand-seed tests all use it, so a number means the same in each.
 

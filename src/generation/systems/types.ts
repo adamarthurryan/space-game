@@ -32,7 +32,7 @@ export { ruleText } from './evolution/rules';
  * diversity (planning/sprint-16c.md), from its climate fixes on (S16c-9 to S16c-11). 12: its part
  * 2, from giants without the tuning and the new ages on (S16c-41, S16c-33).
  */
-export const GENERATOR_VERSION = 12;
+export const GENERATOR_VERSION = 13;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -516,6 +516,10 @@ export interface Bombarded {
   basins: number;
   /** The typical speed of what strikes it, km/s (`hitSpeed`). */
   speed: number;
+  /** Solar masses: the star it circles, for `widestCrater` on the body as stage 6 leaves it. */
+  starMass: number;
+  /** km: the widest crater its basins were drawn up to (`widestCrater`). */
+  widest: number;
 }
 
 /** An embryo's blow to a planet (S16c-38), for its moon (S16c-44) and what it leaves (S16c-29). */

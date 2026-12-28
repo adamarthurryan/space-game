@@ -1,6 +1,6 @@
 /**
- * The generator 12 baseline (S16b-63 in planning/sprint-16b.md; `fixtureKit.ts`), recorded at sprint
- * 16c's step 15 (planning/sprint-16c.md), after part 2: every fixture seed, companions and evolved
+ * The generator 13 baseline (S16b-63 in planning/sprint-16b.md; `fixtureKit.ts`), recorded at sprint
+ * 16d's step 2 (planning/sprint-16d.md), with the facts surfaces are made from: every fixture seed, companions and evolved
  * stars included, gives the same system, summary and history as recorded, worlds' traits, surface
  * age and processes going on today with them. A failure names the parts that moved. If the change
  * was meant to move them, compare the versions first, then write the fixture again
@@ -9,22 +9,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
-import { testWorlds } from '../../model/system/testSystem';
-import {
-  canonicalJson,
-  FIXTURE_SEEDS,
-  fixtureEntry,
-  hashText,
-  withoutSurfaceFacts,
-  type Fixture,
-} from './fixtureKit';
-import fixture from './fixtures/generator12.json';
+import { canonicalJson, FIXTURE_SEEDS, fixtureEntry, hashText, type Fixture } from './fixtureKit';
+import fixture from './fixtures/generator13.json';
 import { generateSystem } from './generate';
 import { GENERATOR_VERSION } from './types';
 
 const recorded = fixture as Fixture;
 
-describe('the generator 12 baseline', () => {
+describe('the generator 13 baseline', () => {
   it('records this generator over the fixture seeds', () => {
     expect(recorded.generator).toBe(GENERATOR_VERSION);
     expect(Object.keys(recorded.seeds)).toEqual([...FIXTURE_SEEDS]);
@@ -39,21 +31,7 @@ describe('the generator 12 baseline', () => {
     expect(hashText('')).toMatch(/^[0-9a-f]{16}$/);
   });
 
-  // S16D-PLACEHOLDER: goes with `withoutSurfaceFacts` in sprint 16d's step 2.
-  it('sets aside the surface facts of sprint 16d on worlds, and nothing else', () => {
-    const { mars } = testWorlds();
-    const { seed, dried, ice, cratering, ...rest } = mars;
-    const { capEdge, ...oldIce } = ice;
-    const { dated, lavaCover, ...oldCratering } = cratering!;
-    expect([seed, dried, capEdge, dated, lavaCover]).not.toContain(undefined);
-    const old = { ...rest, ice: oldIce, cratering: oldCratering };
-    const outside = { seed: 1, water: 2, dried: 3, history: [{ capEdge: 4 }] };
-    const text = (world: unknown) => canonicalJson([{ ...outside, world }]);
-    expect(canonicalJson(withoutSurfaceFacts([{ ...outside, world: mars }]))).toBe(text(old));
-    expect(canonicalJson(withoutSurfaceFacts([{ ...outside, world: old }]))).toBe(text(old));
-  });
-
-  it('every seed is as recorded, but for the surface facts of sprint 16d', () => {
+  it('every seed is as recorded', () => {
     let companions = 0;
     let evolved = 0;
     for (const seed of FIXTURE_SEEDS) {

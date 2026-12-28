@@ -113,7 +113,7 @@ export interface Basin {
 ```
 
 - **S16d-10.** `seed` comes from `purposeRng(…, 'surface')` in the conversion, so no other draw moves. Hand-made worlds give any number.
-- **S16d-11.** `water` is what `depthOf` and the cover rule already work out in stage 6. For a frozen sea it is the ice's depth. Validation: both finite, `depth` > 0, `cover` in (0, 1]; present exactly when `ocean` is `surface` or `small-seas`, or `ice.global` is set on a rocky world.
+- **S16d-11.** `water` is what `depthOf` and the cover rule already work out in stage 6. For a frozen sea it is the ice's depth. Validation: both finite, `depth` > 0, `cover` in (0, 1]; present exactly when `ocean` is `surface` or `small-seas`, or a rocky world has ice on its ground, *also ice too thin to count as `ice.global` (decided by the user during step 2; until then only `ice.global` counted)*. The saved facts don't say which worlds are rocky or that a cold one is dry, so validation refuses `water` without seas only where there is no global ice and the ground is at 373.15 K or more, or there is no surface; `seeds.test.ts` checks the exact rule.
 - **S16d-12.** `capEdge` needs a rule the generator doesn't have: the latitude where the year's mean temperature falls to the frost point, from the mean temperature, the tilt and how well the air carries heat. **Step 2 writes the rule with its source and shows the user the spread before it is built on** (decision 667: no tuning toward a look). A world too tilted to hold polar ice gets none.
 - **S16d-13.** `dried` is read from the finished log by `pastOf` (`PastFacts` already has when seas held and how deep). No draws.
 - **S16d-14.** `dated` is `kept` in `crateringOf`, each flagged flooded by the same rule that counts `flooded`; `largestBasin` stays as it is. Validation: at most three, falling in size, none wider than `MAX_CRATER_RADII` × the radius, no more flooded than `flooded`, ages within the body's.
@@ -459,3 +459,28 @@ These don't block the start. Each has a recommendation, to be confirmed at look 
 - `ice.polar` is also true of airless worlds with ice only in cold polar craters (306 cratered worlds in the first 333 seeds), so `capEdge` is optional with it. Step 2's rule must say which of them have caps.
 - 19 worlds have a basin over the cap by today's radius; some are planets, not icy moons (`seed-382 gen-p2`, `seed-703 gen-p2`). Validation will refuse them once `dated` is filled, so the basin fix comes first or with it.
 - `flooded` is rounded, so it can be 0 though `floodedShare` isn't (about 100 worlds in 333 seeds). Flag dated basins by `round(share × dated)`, which never passes it.
+
+### Step 2 notes (generator, part A)
+
+**Built.** The over-cap basins fixed; `seed`, `water`, `dried`, `cratering.dated` and `cratering.lavaCover` filled; `GENERATOR_VERSION` 13 with its fixture (`generator13.test.ts`), step 1's `withoutSurfaceFacts` taken out; a Surfaces table in `npm run describe`, and with `--real` a short one from `SOLAR_SURFACES` (well-measured facts only). `testWorlds()` didn't need a change. **Not built:** `capEdge`, whose marker stays in `presentDay.ts`, until the user has seen the rule proposed.
+
+**The basins' cause (S16d-7).** Stage 5 draws basins, and their limit of 1.9 radii, for the body as it formed. An icy body that then loses its ice to space ends at about half the radius, and usually lost it before the basins that show fell, so they were sized for a body no longer there. `resizedCrater` now reads the same draw from the size law cut off at today's limit: small basins hardly change, those near the limit shrink with it. No draw and no count changes.
+
+**Evidence** (seed-1 to seed-999, the old code against the new, both through `withoutSurfaceFacts`; 15,714 worlds): the only thing that differs is `cratering.largestBasin`, on 535 worlds (111 planets, 424 moons): by over 0.1% on 145, over 1% on 110, over 10% on 29. Over the cap: 20 before (step 1 counted 19, by dated basins), none after; the widest is 1.90 radii. `validateBodySystem` finds nothing wrong.
+
+**Decided.**
+
+- `evolveBody` notes the seas as it goes (`BodyHistory.seas`); the plan had `pastOf` read them from the log, which doesn't hold their depth.
+- `dried` is given only where past seas lasted at least a step, the ground is as old as they are, and the world has no seas and isn't frozen over (`ice.global`) now: 224 worlds, 121 of the 221 `once-wet` ones (44 of the rest are frozen over; the others have no ground, or ground made anew since).
+- A frozen sea's depth is of the water it would melt to.
+- The oldest dated basins are the flooded ones, `round(share × dated)` of them.
+- Stage 6 leaves `seed` 0; the conversion draws it (`conversion/<body>/surface`).
+
+**Numbers.** Old-ice moons whose largest basin is over 1.5 radii: 4,690 of 5,498 (85%; 87% of the 5,381 with any basin). The cap is unchanged.
+
+**Open, for the user.**
+
+- *The history's widths.* The log's impact entries keep the width stage 5 drew, so on the 145 worlds the history and the shown basin differ. Changing the entries would also move those worlds' impact ores, which are sized by them.
+- *`capEdge`.* All 1,270 worlds with `ice.polar` are airless, with ice only in cold craters: none can have a cap by a climate rule. The worlds that could have caps have air, and none of them has `ice.polar`, which validation asks for with `capEdge`.
+
+**Thin frozen water.** 295 rocky worlds (162 cratered, 91 volcanic, 42 desert) hold 0.3 to 100 m of ice, median 20 m, over 0.007 to 2.6% of the ground by the cover rule, median 0.5%. The user decided during step 2 that they have `water` too, so S16d-11 is amended: all 593 rocky worlds with ice on the ground now have it. The save's shape doesn't change. Validation's limit is 373 K, not freezing: the last step settles the water before the temperature, so ice can lie on ground just over 273.15 K (one world in some 1,220, `soi-34 gen-p2`, at 273.5 K), and a seed mustn't fail for that. So a dry world under 373 K that is wrongly given `water` isn't caught there.

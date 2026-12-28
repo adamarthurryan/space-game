@@ -13,6 +13,7 @@ import {
   bodyLocalState,
   bodyPole,
   MAJOR_MASS_THRESHOLD_KG,
+  MAX_CRATER_RADII,
   ONGOING_PROCESSES,
   validateBodySystem,
   CRATERING_LEVELS,
@@ -33,7 +34,13 @@ import {
   SWELLING_GAIN,
 } from './evolution/evolve';
 import { vapourPressureOf } from './evolution/condense';
-import { boilingPoint, depthOf, MOLTEN_SURFACE, saturationPressure } from './evolution/processes';
+import {
+  boilingPoint,
+  COVER_FULL_DEPTH,
+  depthOf,
+  MOLTEN_SURFACE,
+  saturationPressure,
+} from './evolution/processes';
 import { backgroundId } from './evolution/background';
 import { beltId } from './evolution/belts';
 import { beltInnerLimit, BELTLESS_COMET_SHARE } from './smallBodies';
@@ -683,13 +690,89 @@ describe('a thousand seeds', () => {
         if (w.surface === 'ocean') expect(c.basins, what).toBe(0);
         const left = w.surface === 'ocean' ? [] : dated.filter((i) => i.time > s.clearedAt);
         expect(c.basins, what).toBeGreaterThanOrEqual(left.length);
-        if (left.length)
-          expect(c.largestBasin, what).toBe(Math.max(...left.map((i) => i.craterKm)));
+        if (left.length) {
+          const drawn = Math.max(...left.map((i) => i.craterKm));
+          // Drawn for the body as it formed; one that lost its ice has it narrower (S16d-7).
+          if (Object.keys(s.lost).length === 0) expect(c.largestBasin, what).toBe(drawn);
+          else expect(c.largestBasin, what).toBeLessThanOrEqual(drawn * (1 + 1e-9));
+        }
         expect(s.clearedAt, what).toBeLessThanOrEqual(ws.star!.age);
       }
     }
     expect([...levels].sort()).toEqual([...CRATERING_LEVELS].sort());
     expect(flooded).toBeGreaterThan(0);
+  });
+
+  it('no basin is wider than the cap on the body as it is, and the dated ones are its own (S16d-7, S16d-14)', () => {
+    let narrowed = 0;
+    let floodedDated = 0;
+    for (const { ws, g } of runs) {
+      for (const [id, w] of Object.entries(ws.worlds)) {
+        const c = w.cratering;
+        if (!c) continue;
+        const what = `${ws.seed} ${id}`;
+        const s = ws.states[id]!;
+        const cap = MAX_CRATER_RADII * g.system.bodies[id]!.radius * (1 + 1e-9);
+        if (c.largestBasin !== undefined) expect(c.largestBasin, what).toBeLessThanOrEqual(cap);
+        // As many as still show, at the dates in the log, and no older than the body.
+        const left =
+          w.surface === 'ocean'
+            ? []
+            : (ws.impacts[id] ?? []).filter((i) => i.time > s.clearedAt).reverse();
+        const age = ws.star!.age;
+        const ages = c.dated.map((b) => b.age).sort((p, q) => p - q);
+        expect(ages, what).toEqual(left.map((i) => age - i.time));
+        for (const a of ages) expect(a, what).toBeLessThanOrEqual(age);
+        if (c.dated.length > 0) expect(c.dated[0]!.diameter, what).toBe(c.largestBasin);
+        const flooded = c.dated.filter((b) => b.flooded).length;
+        expect(flooded, what).toBeLessThanOrEqual(c.flooded);
+        if (left.some((i) => i.craterKm > cap)) narrowed++;
+        floodedDated += flooded;
+      }
+    }
+    // Both happen, or the test shows nothing.
+    expect(narrowed).toBeGreaterThan(0);
+    expect(floodedDated).toBeGreaterThan(0);
+  });
+
+  it('water is told exactly where some lies on the ground, liquid or frozen, and dried seas are gone (S16d-10 to S16d-13)', () => {
+    const seen = { sea: 0, frozen: 0, thin: 0, dried: 0 };
+    const seeds = new Set<number>();
+    let worlds = 0;
+    for (const { ws, evolving, g } of runs) {
+      const fixed = new Map(stateBodies(evolving).map((b) => [b.id, b.fixed]));
+      for (const [id, { world: w }] of Object.entries(g.system.bodies)) {
+        if (!w) continue;
+        const what = `${ws.seed} ${id}`;
+        worlds++;
+        seeds.add(w.seed);
+        const s = ws.states[id]!;
+        const f = bulkOf(fixed.get(id)!, s);
+        const seas = w.ocean === 'surface' || w.ocean === 'small-seas';
+        // Ice on a rocky body's ground; an icy body is ice itself.
+        const frozen = s.waterState === 'ice' && !f.icy && w.surface !== 'gaseous' && !seas;
+        if (w.ice.global && !f.icy && !seas) expect(frozen, what).toBe(true);
+        expect(w.water !== undefined, what).toBe(seas || frozen);
+        if (w.water) {
+          expect(w.water.depth, what).toBe(depthOf(s.water, f));
+          expect(w.water.cover, what).toBe(Math.min(1, w.water.depth / COVER_FULL_DEPTH));
+        }
+        if (w.dried) {
+          expect(s.wetYears, what).toBeGreaterThan(0);
+          expect(seas || w.ice.global, what).toBe(false);
+          // They went since the ground was last made anew, or nothing of them would show.
+          expect(w.dried.age, what).toBeGreaterThanOrEqual(0);
+          expect(w.dried.age, what).toBeLessThanOrEqual(ws.star!.age - s.clearedAt);
+        }
+        seen.sea += Number(seas);
+        seen.frozen += Number(frozen);
+        seen.thin += Number(frozen && !w.ice.global);
+        seen.dried += Number(w.dried !== undefined);
+      }
+    }
+    for (const n of Object.values(seen)) expect(n).toBeGreaterThan(20);
+    // A seed each: two alike among 16 000 draws of 2³² is 3 in 100.
+    expect(worlds - seeds.size).toBeLessThanOrEqual(1);
   });
 
   it('episodes lie in the bodies’ lives, one going on at most today, and traits and processes agree (S16c-23 to S16c-27)', () => {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../foundation/math/rng';
+import { MAX_CRATER_RADII } from '../../../model/system/body';
 import {
+  BASIN_KM,
   bodyRate,
   cratersBetween,
   CRUST_DELAY,
@@ -25,7 +27,7 @@ import { presentDay } from './presentDay';
 import { RULES } from './rules/index';
 import { EARTH, evolveMade, fixedOf, MARS, MOON, SUN, type Made } from './testBodies';
 import { VOLCANIC_HEAT } from './processes';
-import { E_DAMP_TIME, startingValues } from './state';
+import { bulkOf, E_DAMP_TIME, startingValues } from './state';
 import { ongoingOf } from './traits';
 
 const SUN_RATE: SystemRate = { leftovers: 1, asteroids: 1, comets: 1 };
@@ -42,7 +44,14 @@ function struck(made: Made, from: number, seed: number, star: StarFacts = SUN): 
   return {
     ...made,
     impacts: d.largest,
-    bombarded: { rate, from, basins: d.count, speed: hitSpeed(target, star.mass) },
+    bombarded: {
+      rate,
+      from,
+      basins: d.count,
+      speed: hitSpeed(target, star.mass),
+      starMass: star.mass,
+      widest,
+    },
   };
 }
 const today = (made: Made, seed: number, star: StarFacts = SUN) => {
@@ -142,6 +151,56 @@ describe('analogues (S16c-37 to S16c-39)', () => {
       expect(isHeavilyBombarded(fixed, star.age)).toBe(on);
       expect(ongoingOf(values, fixed, undefined, star.age).includes('heavy-bombardment')).toBe(on);
     }
+  });
+});
+
+describe('basins on a body that lost its ice (S16d-7)', () => {
+  /** Half ice, and all of it gone: a body about half as wide. */
+  const icy: Made = { mass: 0.001, radius: 0.13, a: 3, water: 0.5, role: 'moon' };
+  const made = SEEDS.map((k) => struck(icy, 5e6, k));
+  const values = (m: Made) => {
+    const f = fixedOf(m);
+    // Bare since it formed, and as cratered as its rate says.
+    const all = cratersBetween(m.bombarded!.rate, 5e6, SUN.age);
+    const s = { ...startingValues(f, SUN), clearedAt: 0, shownCraters: all, bareCraters: all };
+    return { f, s, bare: { ...s, water: 0, lost: { water: f.ingredients.water } } };
+  };
+
+  it('are as drawn while it is whole, and no wider than the cap once it has shrunk', () => {
+    let over = 0;
+    for (const m of made) {
+      const { f, s, bare } = values(m);
+      const whole = crateringOf(s, f, SUN.age)!;
+      const drawn = m.impacts!.map((i) => i.craterKm).sort((p, q) => q - p);
+      expect(whole.dated.map((b) => b.diameter)).toEqual(drawn);
+      const small = bulkOf(f, bare);
+      expect(small.radius).toBeLessThan(0.8 * f.radius);
+      const shrunk = crateringOf(bare, small, SUN.age)!;
+      const cap = MAX_CRATER_RADII * small.radius * EARTH_RADIUS_KM;
+      if (drawn[0]! > cap) over++;
+      expect(shrunk.largestBasin!).toBeLessThanOrEqual(cap);
+      expect(shrunk.dated).toHaveLength(drawn.length);
+      // The law's own order and least size, not all pressed to the cap.
+      const sizes = shrunk.dated.map((b) => b.diameter);
+      expect(new Set(sizes).size).toBe(sizes.length);
+      expect(sizes).toEqual([...sizes].sort((p, q) => q - p));
+      expect(sizes.at(-1)!).toBeGreaterThanOrEqual(BASIN_KM);
+    }
+    // The cap binds on some: what was drawn is over it.
+    expect(over).toBeGreaterThan(0);
+  });
+
+  it('the oldest are the flooded ones, as many as lava’s share, which is its cover (S16d-15)', () => {
+    const { f, s } = values(made[0]!);
+    const at = (share: number) =>
+      crateringOf({ ...s, bareCraters: (1 - share) * s.shownCraters }, f, SUN.age)!;
+    const flooded = (share: number) =>
+      [...at(share).dated].sort((p, q) => q.age - p.age).map((b) => b.flooded);
+    expect(at(0.4).lavaCover).toBeCloseTo(0.4, 12);
+    expect(flooded(0)).toEqual([false, false, false]);
+    expect(flooded(0.4)).toEqual([true, false, false]);
+    expect(flooded(0.6)).toEqual([true, true, false]);
+    expect(flooded(1)).toEqual([true, true, true]);
   });
 });
 

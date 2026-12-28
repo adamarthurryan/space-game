@@ -331,6 +331,13 @@ describe('validation', () => {
       { water: { depth: 1e-6, cover: 1 } },
       { surface: 'arid', ocean: 'small-seas', water: { depth: 0.01, cover: 0.003 } },
       { ...frozen, ice: ice(0), water: { depth: 0.2, cover: 0.05 } },
+      // Ice too thin to be global, on cold ground.
+      {
+        surface: 'desert',
+        ocean: 'none',
+        temperature: 273.5,
+        water: { depth: 0.02, cover: 0.005 },
+      },
       { ice: { ...ice(90), global: false } },
       { ice: { ...ice(), global: false } },
       { dried: { cover: 1, age: 0 } },
@@ -576,9 +583,14 @@ describe('validation', () => {
       /terra: an ocean that is small-seas but no water/,
     ],
     [
-      'water on a surface with neither seas nor global ice',
-      () => terraWorld({ surface: 'desert', ocean: 'none' }),
-      /terra: water on a surface with an ocean that is none and no global ice/,
+      'water on a surface with neither seas nor ice, being too warm',
+      () => terraWorld({ surface: 'desert', ocean: 'none', temperature: 373.15 }),
+      /terra: water on a surface with an ocean that is none, no global ice and no ground cold/,
+    ],
+    [
+      'water on a cold world with no surface',
+      () => terraWorld({ surface: 'gaseous', ocean: 'none', temperature: 100 }),
+      /terra: water on a surface with an ocean that is none, no global ice and no ground cold/,
     ],
     [
       'water of no depth, or over no share of the surface',
