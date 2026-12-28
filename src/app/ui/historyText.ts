@@ -233,11 +233,16 @@ const ENDED_BY: Readonly<Record<string, string>> = {
   dried: 'with its seas',
   impact: 'as a great impact boiled its seas',
 };
-/** …and what set it back (S16c-30). */
+/** …what set off an extinction (S16c-30)… */
 const SET_BACK_BY: Readonly<Record<string, string>> = {
   snowball: 'The seas freezing over',
   temperature: 'A swift change of climate',
   impact: 'A great impact',
+};
+/** …and what it delayed, by the life there was; after the last stage, nothing. */
+const DELAYED: Readonly<Record<string, string>> = {
+  simple: ', delaying life that makes oxygen',
+  'oxygen-making': ', delaying complex life',
 };
 
 /** The lines of life's end and its extinctions, or null for any other event. */
@@ -247,11 +252,7 @@ function lifeLine({ event, data }: HistoryEntry): string | null {
     return `Life on the surface died out ${ENDED_BY[cause]}`;
   }
   if (event === 'life-reset' && SET_BACK_BY[cause]) {
-    const lost =
-      str(data, 'from') === 'complex'
-        ? 'complex life, leaving the oxygen-makers'
-        : 'the oxygen-makers, leaving only simple life';
-    return `${SET_BACK_BY[cause]} killed off ${lost}`;
+    return `${SET_BACK_BY[cause]} set off a mass extinction${DELAYED[str(data, 'life')] ?? ''}`;
   }
   return null;
 }
@@ -324,7 +325,7 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   life: (v) => `life ${String(v)}`,
   lifeUnderIce: (v) => `life under ice ${String(v)}`,
   lifeEnded: (v) => `life ended ${timeText(v as number)}`,
-  lifeResets: (v) => `set back ${count(v as number, 'time')}`,
+  lifeResets: (v) => count(v as number, 'mass extinction'),
   oxygenLostAt: () => 'oxygen fading',
   impactsApplied: (v) => `largest basins ${String(v)}`,
   craters: (v) => `${((v as number) * 1e6).toPrecision(2)} craters of 1 km or more per million km²`,
@@ -402,7 +403,7 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'simple-life': ['life'],
   'oxygen-life': ['life'],
   'complex-life': ['life'],
-  'life-reset': ['life', 'cause', 'from'],
+  'life-reset': ['life', 'cause'],
   'life-ended': ['life', 'lifeEnded', 'cause'],
   'life-went-under': ['life', 'lifeEnded', 'lifeUnderIce'],
   'life-surfaced': ['life', 'lifeUnderIce'],

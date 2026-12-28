@@ -144,7 +144,7 @@ export interface WorldFacts {
      * `main` is hydrogen). Oxygen isn't among them: it is `oxygen`.
      */
     gases: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
-    /** Oxygen present, made by life, or fading since an extinction (S16c-30); its amount isn't modelled. */
+    /** Oxygen present, made by life, or fading since that life ended (S16c-30); its amount isn't modelled. */
     oxygen: boolean;
   };
   ice: { polar: boolean; subsurface: boolean; global: boolean };
@@ -242,7 +242,7 @@ export type WorldTrait =
   | 'cryovolcanic'
   /** Seas for at least 100 million years, and none on its surface today (S16c-46). */
   | 'once-wet'
-  /** Complex or oxygen-making life was set back a stage by an extinction (S16c-30). */
+  /** Life on its surface was set back by a mass extinction, and lived on (S16c-30). */
   | 'life-reset';
 
 export const WORLD_TRAITS: readonly WorldTrait[] = [
@@ -296,7 +296,7 @@ export type OngoingProcess =
   | 'flood-basalt'
   /** Water jets from an ocean under the ice (S16c-45). */
   | 'plumes'
-  /** After an extinction of the oxygen-makers, oxygen that nothing makes any more (S16c-30). */
+  /** Oxygen in the air after the life that made it has ended (S16c-30). */
   | 'oxygen-fading';
 
 export const ONGOING_PROCESSES: readonly OngoingProcess[] = [

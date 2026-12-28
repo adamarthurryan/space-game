@@ -13,8 +13,9 @@
  * reaches the deposit rules' description of them (the plan: fix the body, not the rule):
  * - The Moon came of a giant impact, which boiled off its sulfur, and has the South Pole-Aitken
  *   basin, dated about 4.3 billion years ago.
- * - Earth counts only the runs whose life came to make oxygen (the table's "a living world with
- *   oxygen"): most of them, all whose seas came to stay (S16c-34); and not the few frozen over
+ * - Earth counts only the runs whose life came to be complex, as its own did (the table's "a living
+ *   world with oxygen"): most of them (S16c-34). In a few others extinctions held oxygen back until
+ *   the last billion years, too late for rich uranium (step 14c). And not the few frozen over
  *   today (a snowball), whose rock is out of reach. It has the Sun's mix, with no scatter: with less
  *   sulfur, uranium or phosphorus some of its ores would be lean (step 14c of sprint 16c).
  * - Mars holds about 50 m of water (`testBodies.ts`), so its ice doesn't cover its rock; and its own
@@ -34,7 +35,6 @@ import { smallBodyInput, steppedInput, placeDeposits } from './evolution/deposit
 import type { DepositInput } from './evolution/deposits/rule';
 import { presentDay } from './evolution/presentDay';
 import { RULES } from './evolution/rules';
-import { makesOxygen } from './evolution/rules/life';
 import { brokenCoreMass, evolveSmallBody } from './evolution/smallBodies';
 import { tidalHeatOf, type BodyFixed, type BodyStateValues } from './evolution/state';
 import {
@@ -295,11 +295,11 @@ describe(`the solar system's deposits (${RUNS} runs each)`, () => {
     ]);
   });
 
-  it('Earth (runs whose life made oxygen): all five concentrated ores rich, salts; no metal, highlands or KREEP', () => {
+  it('Earth (runs whose life came to be complex): all five concentrated ores rich, salts; no metal, highlands or KREEP', () => {
     const runs = steppedRuns('earth', EARTH, {
       // The Sun's mix, exactly: a scatter below it would make some of the ores lean (step 14c).
       elements: SOLAR_ELEMENTS,
-      keep: ({ past, world }) => makesOxygen(past.life) && world!.surface === 'continental',
+      keep: ({ past, world }) => past.life === 'complex' && world!.surface === 'continental',
     });
     expectShares('earth', runs, [
       ['rich phosphate', has('phosphate', 'rich'), { exactly: ALL }],

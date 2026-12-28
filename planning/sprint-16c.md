@@ -335,12 +335,12 @@ Both move every seed; the fixture is re-recorded once, at step 15.
   - `complex-life` (new) `COMPLEX_LIFE_YEARS` 1 Gyr after oxygen-making life. `LifeState` gains `'complex'` in `model/system/` (`SAVE_VERSION` stays 7, not yet released); names, colour in the browser, the character line;
   - **under ice:** `life-under-ice` at 0.5 Gyr of an ocean on rock; `complex-under-ice` (new) at `COMPLEX_UNDER_ICE_YEARS` 2.5 Gyr of it, skipping oxygen-making (its basis: oxidants made from the surface ice by radiation and carried down, as proposed for Europa). The summary's `hidden` carries how far it went;
   - **the limit:** no life of any kind while the water is above `LIFE_MAX_TEMPERATURE` 423 K (150 °C, an optimistic limit from how stable life's molecules are; the warmest known growth is 122 °C, at 20 MPa); a body that passes it loses its life (`life-ended`).
-  - The clocks count wet time from when the conditions began, and reset with the life (S16c-30).
+  - The clocks count wet time from when the conditions began, or from the last extinction (S16c-30, "Step 14c" in As built).
 - **S16c-30, extinction resets (E1), the user's rule** (`rules/life.ts`, `life-reset`):
   - **What counts:**
     - a change of surface temperature of at least `RESET_CHANGE` (50 K) within `RESET_WINDOW` (300 Myr), measured on temperatures interpolated linearly in log time between step ends (`BodyHistory` keeps each step's end temperature for the rule);
     - a freeze of the surface water (a snowball or a permanent freeze).
-  - **What happens** (changed after step 14, by the user: see "Step 14b" in As built; before, both became simple life): complex life goes back to oxygen-making, and oxygen-making life to simple, logged `life-reset`, with the trait `life-reset`. After a fall to simple life, oxygen stays in the air for `OXYGEN_FADE` (100 Myr; ongoing `oxygen-fading` until then). The clock to the next stage (1 Gyr) starts again from the reset. A body may be reset more than once.
+  - **What happens** (changed twice by the user since it was built: see "Step 14b" and "Step 14c" in As built): life stays at its stage, simple life included, and its clock to the next one starts again from the extinction, logged `life-reset`, with the trait `life-reset`. At the last stage it is only logged. Its oxygen goes on; once life itself has ended, oxygen stays in the air for `OXYGEN_FADE` (100 Myr; ongoing `oxygen-fading` until then). There may be more than one.
   - **What doesn't change:** heat alone, under the limit, never ends life, and a boiled sea ends all life as today.
 - **S16c-31, phosphate from living seas (E3).** `biomass-phosphate` (`rules/history.ts`), lean, setting `ocean`: on a world with surface life and no land (ocean, not continental). Certain, as every deposit now (S16c-35); its hidden number is `BIOMASS_P_BAND` × the star's phosphorus, scaled down for a world without land (`NO_LAND_FACTOR`). Harvesting it is milestone 3's.
 - The analogues' Earth must reach complex life in every run; Mars-like planets with a long wet past may now hold simple life (it ended when the water went: `livedOnce`). Life's shares are reported (surface life ever, today, oxygen-making, complex, under ice, reset at least once) and shown at the closing look.
@@ -1004,7 +1004,7 @@ Planets with any basin went from 46.8 to 50.7%, and basins flooded from 34.7 to 
 
 ### Step 14b (extinctions by a stage)
 
-**An extinction sets life back one stage**, whatever its cause (the user's rule after step 14; changes S16c-30). No draw was added or moved; `GENERATOR_VERSION` stays 12 and `SAVE_VERSION` 7. Complex life goes back to oxygen-making life, and that to simple; the next stage then takes its billion years again. Simple life still loses nothing, and what ends life altogether is unchanged.
+**Replaced by step 14c's rule** (an extinction only restarts the clock); how changes are counted, below, still holds. **An extinction sets life back one stage**, whatever its cause (the user's rule after step 14; changes S16c-30). No draw was added or moved; `GENERATOR_VERSION` stays 12 and `SAVE_VERSION` 7. Complex life goes back to oxygen-making life, and that to simple; the next stage then takes its billion years again. Simple life still loses nothing, and what ends life altogether is unchanged.
 
 - Oxygen fades only after a fall to simple life. The history line says what is left ("killed off complex life, leaving the oxygen-makers").
 - **One change, one extinction.** With oxygen-makers left alive, the same 50 K would count again at once, so a change is measured from the last extinction on; 120 K within the window counts twice. Two causes at one date count once.
@@ -1045,3 +1045,25 @@ Three changes the user decided after step 14b, a commit each. No draw was added 
 - The "any" shares moved only by the measure (a metal-poor star's rock can be sulfur-rich, and a metal-rich star's not): impact sulfides 825 to 904, nickel sulfides 1 364 to 1 359, volcanic phosphate 1 746 to 1 763. No other material moved.
 - Of the rich rules' ores, 41 of 387 plate sulfides, 34 of 280 uranium, 78 of 314 carbonatite phosphates and 96 of 415 of life's are now lean.
 - **Tests:** the Earth analogue has the Sun's mix exactly (with its own scatter, 15% of runs have only lean phosphate). Reset in `seeds.test.ts`: planets with all five, 200 to 350, now 130 to 240.
+
+**2. An extinction restarts the clock and pushes nothing back** (replaces step 14b's rule, S16c-30). Life stays at its stage, and the clock to the next one starts again at the extinction's date.
+
+- It holds for simple life too, so a change of temperature now counts from when simple life began (it was from the oxygen-makers'); still from the last extinction on. Before there is life, nothing counts. At the last stage it is only logged.
+- **Oxygen fading stays**, for what it still means: oxygen in the air after the life that made it has ended. All 8 bodies that had it before were such ones, and have it still.
+- **Words:** "The seas freezing over set off a mass extinction, delaying complex life"; trait "past mass extinction", in the character line "with a mass extinction in its past".
+
+| | Before (step 14b) | After |
+|---|---|---|
+| Earth's analogue, 200 runs: ever complex | 137 | 155 |
+| ... today none, simple, oxygen-making, complex | 28, 36, 68, 68 | 28, 0, 17, 155 |
+| ... medians, billions of years: oxygen-making, complex | 1.82, 2.90 | 2.11, 3.26 |
+| Mars's: ever complex; today | 200; none in any | the same |
+| Systems with surface life, today; ever | 31.9; 35.8% | the same |
+| Systems with oxygen-making life or more; complex | 29.0; 25.4% | 29.1; 25.7% |
+| Bodies today: simple, oxygen-making, complex | 48, 48, 346 | 46, 46, 350 |
+| Bodies with an extinction in their past; extinctions | 32; 42 | 105; 157 |
+| ... systems with such a body | 3.1% | 9.4% |
+
+- The added extinctions are simple life's: 73 by temperature (young worlds cooling), 23 by impacts, 12 by snowballs. On Earth's analogue, complex life is later than before where a snowball came early, and is never lost.
+- **Deposits:** 3 of life's phosphates went (rich phosphate 25.2 to 25.1% of systems), where no life makes oxygen yet. Nothing else moved.
+- **Tests:** the Earth analogue's stage today is worked out from its extinctions and compared in every run. Reset: its medians (1.8 to 2.1 and 2.9 to 3.3), its share ever complex (over 60 to over 70%), and systems with an extinction (1 to 6%, now 5 to 14%). The Earth of `depositAnalogues.test.ts` counts runs that came to complex life, not only to oxygen: in 2.5% of those that did, oxygen came within the last billion years, too late for rich uranium.

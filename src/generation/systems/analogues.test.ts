@@ -14,7 +14,12 @@ import { EARTH, evolveMade, MARS, MOON, rockyWater, SUN, type Made } from './evo
 import { presentDay } from './evolution/presentDay';
 import type { HistoryEntry } from './types';
 import { PLUME_DUTY, worldAlone } from './evolution/traits';
-import type { OngoingProcess, WorldFacts, WorldTrait } from '../../model/system/body';
+import {
+  LIFE_STATES,
+  type OngoingProcess,
+  type WorldFacts,
+  type WorldTrait,
+} from '../../model/system/body';
 
 const RUNS = 200;
 const PASS_SHARE = 0.7;
@@ -154,39 +159,33 @@ describe("the analogues' life (S16c-34)", () => {
     runs.flatMap((r) => r.entries.find((e) => e.event === event)?.time ?? []).sort((p, q) => p - q);
   const middle = (times: number[]) => times[times.length >> 1]! / GYR;
 
-  it('Earth: oxygen in every run whose seas last, complex life in each spared for long enough', () => {
+  it('Earth: oxygen in every run whose seas last, and as far on as its extinctions leave time for', () => {
     const runs = lives('earth', EARTH);
     const wet = runs.filter((r) => r.values.waterState === 'liquid' || r.values.snowballUntil > 0);
     expect(wet.length / RUNS).toBeGreaterThan(0.8);
     for (const r of wet) {
       expect(r.events).toContain('oxygen-life');
-      // Two billion years between one extinction, or the first life, and the next always do.
-      const breaks = r.entries.filter((e) => e.event === 'simple-life' || e.event === 'life-reset');
-      const spared = breaks.some(
-        ({ time }, k) =>
-          (breaks[k + 1]?.time ?? SUN.age) - time > OXYGEN_LIFE_YEARS + COMPLEX_LIFE_YEARS,
-      );
-      expect(r.events.includes('complex-life')).toBe(spared);
-      // Complex life set back to oxygen-makers needs only one, unless they are set back too.
-      r.entries.forEach((e, k) => {
-        if (e.event !== 'life-reset' || e.data!['from'] !== 'complex') return;
-        const next = r.entries.slice(k + 1).find((x) => x.event === 'life-reset');
-        const until = next?.time ?? SUN.age;
-        const again = r.entries
-          .slice(k + 1)
-          .some((x) => x.event === 'complex-life' && x.time <= until);
-        expect(again).toBe(until - e.time > COMPLEX_LIFE_YEARS);
-      });
+      // A billion years for each stage, from the last or from an extinction since: nothing else counts.
+      let stage = 1;
+      let clock = r.entries.find((e) => e.event === 'simple-life')!.time;
+      const extinctions = r.entries.filter((e) => e.event === 'life-reset').map((e) => e.time);
+      for (const until of [...extinctions, SUN.age]) {
+        for (const years of [OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS].slice(stage - 1)) {
+          if (until - clock < years) break;
+          clock += years;
+          stage += 1;
+        }
+        clock = until;
+      }
+      expect(r.values.life).toBe(LIFE_STATES[stage]);
     }
-    // Snowballs, 1.65 a run, keep it from complex life in some: 137 of the 200 reach it (the plan
-    // asked for all). How far an extinction sets life back can't change that, only what is there today
-    // (68 complex, 68 oxygen-making, 36 simple, 28 none): before the first complex life each leaves
-    // simple life.
-    expect(dates(runs, 'complex-life').length / RUNS).toBeGreaterThan(0.6);
+    // Snowballs, 1.65 a run, hold it back: 155 of the 200 reach complex life (the plan asked for
+    // all), 17 are still making oxygen today, and 28 never had life (step 14c).
+    expect(dates(runs, 'complex-life').length / RUNS).toBeGreaterThan(0.7);
     // Billions of years after the Sun formed (the real ones: 0.8 to 1, about 2.2, and 3 to 4).
     expect(middle(dates(runs, 'simple-life'))).toBeCloseTo(0.8, 0);
-    expect(Math.abs(middle(dates(runs, 'oxygen-life')) - 1.8)).toBeLessThan(0.3);
-    expect(Math.abs(middle(dates(runs, 'complex-life')) - 2.9)).toBeLessThan(0.4);
+    expect(Math.abs(middle(dates(runs, 'oxygen-life')) - 2.1)).toBeLessThan(0.3);
+    expect(Math.abs(middle(dates(runs, 'complex-life')) - 3.3)).toBeLessThan(0.4);
     for (const r of wet) {
       const world = presentDay(r.values, r.fixed, SUN.age);
       if (r.values.life === 'oxygen-making' || r.values.life === 'complex') {

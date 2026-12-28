@@ -160,62 +160,69 @@ describe('life at the surface (S16c-34)', () => {
 });
 
 describe('extinctions (S16c-30)', () => {
-  it('a snowball leaves oxygen-makers simple life, from which the clocks start again', () => {
-    const out = story({ log: snowball(1.8 * GYR) });
+  it('start the clock again: 100 million years short of complex life, it takes the whole billion', () => {
+    const out = story({ log: snowball(2.41 * GYR) });
     expect(told(out)).toEqual([
       '0.51 simple-life',
       '1.51 oxygen-life',
       '1.51 oxidising-by-life',
-      '1.80 life-reset (snowball)',
-      '2.80 oxygen-life',
-      '3.80 complex-life',
+      '2.41 life-reset (snowball)',
+      '3.41 complex-life',
     ]);
-    expect(out[3]).toMatchObject({
-      data: { from: 'oxygen-making' },
-      changes: { life: 'simple', lifeResets: 1, oxygenLostAt: 1.8 * GYR },
-    });
+    // Life is where it was, and so is its oxygen.
+    expect(out[3]!.data).toEqual({ cause: 'snowball', life: 'oxygen-making' });
+    expect(out[3]!.changes).toEqual({ lifeResets: 1 });
   });
 
-  it('take complex life back to the oxygen-makers, whose oxygen stays, for a billion years', () => {
-    const out = story({ log: snowball(3 * GYR) });
-    expect(told(out).slice(3)).toEqual([
+  it('delay simple life’s next stage too, and are only logged at the last', () => {
+    expect(told(story({ log: snowball(1.2 * GYR) }))).toEqual([
+      '0.51 simple-life',
+      '1.20 life-reset (snowball)',
+      '2.20 oxygen-life',
+      '2.20 oxidising-by-life',
+      '3.20 complex-life',
+    ]);
+    const late = story({ log: [3, 3.5].flatMap((t) => snowball(t * GYR)) });
+    expect(told(late).slice(3)).toEqual([
       '2.51 complex-life',
       '3.00 life-reset (snowball)',
-      '4.00 complex-life',
-    ]);
-    expect(out[4]!.data).toEqual({ cause: 'snowball', from: 'complex' });
-    expect(out[4]!.changes).toEqual({ life: 'oxygen-making', lifeResets: 1 });
-    // A second before it has recovered takes the oxygen-makers too.
-    const twice = story({ log: [3, 3.5].flatMap((t) => snowball(t * GYR)) });
-    expect(told(twice).slice(4)).toEqual([
-      '3.00 life-reset (snowball)',
       '3.50 life-reset (snowball)',
-      '4.50 oxygen-life',
     ]);
-    expect(twice[5]!.changes).toEqual({
-      life: 'simple',
-      lifeResets: 2,
-      oxygenLostAt: 3.5 * GYR,
-    });
+    expect(late.at(-1)!.changes).toEqual({ lifeResets: 2 });
   });
 
-  it('come one to a date: an impact that freezes the seas too sets life back once', () => {
+  it('are nothing before there is life', () => {
+    expect(told(story({ log: snowball(0.3 * GYR) }))[0]).toBe('0.51 simple-life');
+    // 60 K of cooling, done as life begins; the same after it counts.
+    const cooling = (from: number): Points => [
+      [FROM, 360],
+      [from, 360],
+      [from + 1e8, 300],
+      [AGE, 300],
+    ];
+    const resets = (points: Points) => told(story({ points })).filter((e) => e.includes('reset'));
+    expect(resets(cooling(4e8))).toEqual([]);
+    expect(resets(cooling(8e8))).toHaveLength(1);
+  });
+
+  it('come one to a date: an impact that freezes the seas too is one', () => {
     const hit = entry(3 * GYR, 'large-impact', undefined, { craterKm: 1500, seas: 'scalded' });
     const out = story({ log: [hit, ...snowball(3 * GYR)] });
     expect(told(out).filter((e) => e.includes('reset'))).toEqual(['3.00 life-reset (impact)']);
   });
 
-  it('may come more than once, each in the log, and take nothing from simple life', () => {
-    const out = story({ log: [1, 2, 2.4, 3.6].flatMap((t) => snowball(t * GYR)) });
+  it('may come more than once, each in the log', () => {
+    const out = story({ log: [0.9, 2, 2.4, 3.6].flatMap((t) => snowball(t * GYR)) });
     expect(told(out).filter((e) => !e.includes('oxidising'))).toEqual([
       '0.51 simple-life',
-      '1.51 oxygen-life',
+      '0.90 life-reset (snowball)',
+      '1.90 oxygen-life',
       '2.00 life-reset (snowball)',
-      '3.00 oxygen-life',
+      '2.40 life-reset (snowball)',
+      '3.40 complex-life',
       '3.60 life-reset (snowball)',
-      '4.60 oxygen-life',
     ]);
-    expect(out.at(-2)!.changes!.lifeResets).toBe(2);
+    expect(out.at(-1)!.changes!.lifeResets).toBe(4);
   });
 
   it('come from 60 K within 200 million years, up or down, not from 60 K over 2 billion', () => {
@@ -228,7 +235,7 @@ describe('extinctions (S16c-30)', () => {
     for (const by of [60, -60]) {
       const out = story({ points: change(2e8, by) });
       const reset = out.find((e) => e.event === 'life-reset')!;
-      expect(reset.data).toEqual({ cause: 'temperature', from: 'complex' });
+      expect(reset.data).toEqual({ cause: 'temperature', life: 'complex' });
       // When 50 of the 60 K had passed.
       expect(reset.time).toBeCloseTo(3 * GYR * (3.2 / 3) ** (50 / 60), -3);
       expect(out.filter((e) => e.event === 'life-reset')).toHaveLength(1);
@@ -253,8 +260,8 @@ describe('extinctions (S16c-30)', () => {
     expect(resets({ points, log: jump(55) })).toEqual(['3.00 life-reset (temperature)']);
   });
 
-  it('leave oxygen in the air for a hundred million years', () => {
-    const at = { life: 'simple', airless: false, oxygenLostAt: 3 * GYR } as BodyStateValues;
+  it('are not the end of oxygen: life’s end is, in a hundred million years', () => {
+    const at = { life: 'none', airless: false, oxygenLostAt: 3 * GYR } as BodyStateValues;
     expect(oxygenFading(at, 3 * GYR + OXYGEN_FADE - 1)).toBe(true);
     expect(oxygenFading(at, 3 * GYR + OXYGEN_FADE)).toBe(false);
     expect(oxygenFading({ ...at, life: 'oxygen-making' }, 3 * GYR)).toBe(false);
@@ -262,11 +269,11 @@ describe('extinctions (S16c-30)', () => {
   });
 
   it('come of impacts that boil the seas’ top, and all life ends if they boil away', () => {
-    const struck = (seas: string) =>
-      story({ log: [entry(3 * GYR, 'large-impact', undefined, { craterKm: 1500, seas })] });
-    expect(told(struck('scalded')).slice(4)).toEqual([
-      '3.00 life-reset (impact)',
-      '4.00 complex-life',
+    const struck = (seas: string, time = 3) =>
+      story({ log: [entry(time * GYR, 'large-impact', undefined, { craterKm: 1500, seas })] });
+    expect(told(struck('scalded', 2)).slice(3)).toEqual([
+      '2.00 life-reset (impact)',
+      '3.00 complex-life',
     ]);
     // The steam rains out at once: the clock to simple life starts again.
     expect(told(struck('boiled')).slice(4)).toEqual([
@@ -330,10 +337,10 @@ describe('life under the ice (S16c-34)', () => {
 });
 
 describe('the steps and the log', () => {
-  /** Two short freezes, an impact and a swift change of climate, all late in Earth's life. */
+  /** Two short freezes and an impact, late in Earth's life. */
   const log = [
-    ...snowball(2.7 * GYR),
-    ...snowball(2.8 * GYR),
+    ...snowball(1.7 * GYR),
+    ...snowball(1.8 * GYR),
     entry(3.9 * GYR, 'large-impact', undefined, { craterKm: 1500, seas: 'scalded' }),
   ];
   const points: Points = [
@@ -352,10 +359,9 @@ describe('the steps and the log', () => {
     expect(told(long).filter((e) => !e.includes('oxidising'))).toEqual([
       '0.51 simple-life',
       '1.51 oxygen-life',
-      '2.51 complex-life',
-      '2.70 life-reset (snowball)',
-      '2.80 life-reset (snowball)',
-      '3.80 oxygen-life',
+      '1.70 life-reset (snowball)',
+      '1.80 life-reset (snowball)',
+      '2.80 complex-life',
       '3.90 life-reset (impact)',
     ]);
   });

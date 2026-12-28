@@ -199,12 +199,10 @@ function guessOrigin(sys: BodySystem, moon: Body): MoonOrigin {
 /** The entries that could have left each stage of life (S16c-34). */
 const LIFE_EVENTS = {
   none: [],
-  simple: ['simple-life', 'life-reset', 'life-surfaced'],
-  'oxygen-making': ['oxygen-life', 'life-reset'],
+  simple: ['simple-life', 'life-surfaced'],
+  'oxygen-making': ['oxygen-life'],
   complex: ['complex-life'],
 } satisfies Record<WorldFacts['life'], string[]>;
-/** The life each stage comes of. */
-const LIFE_LEFT = { 'complex-life': 'oxygen-making', 'oxygen-life': 'simple' } as const;
 
 /**
  * The categorical `world` fields of one body that no line of its log explains (S15-10, S15-31).
@@ -1265,13 +1263,14 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
   });
 
   it('life wherever its conditions held for long enough, and only there (S16c-34)', () => {
-    // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 29.0%, complex 25.4%, set back at
-    // least once 3.1%; life under ice 23.6%, complex 14.3% (seed-1 to seed-1000).
+    // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 29.1%, complex 25.7%, an
+    // extinction 9.4% (step 14c, which counts simple life's too); life under ice 23.6%, complex 14.3%
+    // (seed-1 to seed-1000).
     const shares: [number, number, number][] = [
       [stats.having.lifeEver, 0.3, 0.42],
       [stats.having.life, 0.26, 0.38],
       [stats.having.complexLife, 0.2, 0.31],
-      [stats.having.lifeSetBack, 0.01, 0.06],
+      [stats.having.lifeSetBack, 0.05, 0.14],
       [stats.having.lifeUnderIce, 0.18, 0.3],
       [stats.having.complexUnderIce, 0.1, 0.19],
     ];
@@ -1288,31 +1287,26 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         const dates = (event: string) => log.filter((e) => e.event === event).map((e) => e.time);
         const values = ws.states[id]!;
         if (world.life !== 'none') expect(world.temperature, what).toBeLessThanOrEqual(423);
-        // Each stage a billion years after the last; none skipped.
+        // Each stage a billion years after the last, or after an extinction since; none skipped.
         for (const [stage, before] of [
           ['complex-life', 'oxygen-life'],
           ['oxygen-life', 'simple-life'],
         ] as const) {
           for (const t of dates(stage)) {
-            const last = [
+            const starts = [
               ...dates(before),
-              // An extinction leaves the stage below, from which the next clock starts again.
-              ...log
-                .filter((e) => e.event === 'life-reset' && e.changes?.life === LIFE_LEFT[stage])
-                .map((e) => e.time),
               ...(before === 'simple-life' ? dates('life-surfaced') : []),
-            ];
-            expect(
-              last.some((x) => Math.abs(t - x - 1e9) < 10),
-              `${what} ${stage}`,
-            ).toBe(true);
+              ...dates('life-reset'),
+            ].filter((x) => x < t);
+            // The latest of them, so no extinction is passed over.
+            expect(Math.abs(t - Math.max(...starts) - 1e9), `${what} ${stage}`).toBeLessThan(10);
           }
         }
-        // Every snowball sets back what makes oxygen, at its own date.
+        // Every snowball is an extinction of what life there is, at its own date.
         for (const e of log.filter((x) => x.event === 'snowball-began')) {
           const was = log.filter((x) => x.time < e.time && x.changes?.life).at(-1)?.changes?.life;
-          if (was !== 'oxygen-making' && was !== 'complex') continue;
-          expect(dates('life-reset'), what).toContain(e.time);
+          if (was === undefined || was === 'none') continue;
+          expect([...dates('life-reset'), ...dates('life-ended')], what).toContain(e.time);
         }
         expect(values.lifeResets, what).toBe(dates('life-reset').length);
         expect(world.traits.includes('life-reset'), what).toBe(values.lifeResets > 0);

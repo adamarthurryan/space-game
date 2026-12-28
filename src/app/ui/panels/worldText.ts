@@ -81,7 +81,7 @@ export const TRAIT_NAME: Readonly<Record<WorldTrait, string>> = {
   'dead-field': 'dead magnetic field',
   cryovolcanic: 'ice volcanoes',
   'once-wet': 'once wet',
-  'life-reset': 'life set back',
+  'life-reset': 'past mass extinction',
 };
 
 /** Each process going on today in a few plain words (S16c-7), for a comma list. */
@@ -459,7 +459,7 @@ const TRAIT_WORDS: Readonly<Record<WorldTrait, TraitWords>> = {
   'dead-field': { clause: 'its magnetic field dead' },
   cryovolcanic: { adjective: 'cryovolcanic' },
   'once-wet': { clause: 'once wet' },
-  'life-reset': { clause: 'its life once set back' },
+  'life-reset': { clause: 'with a mass extinction in its past' },
 };
 
 /** Each process going on today, as part of a clause ending "now". */

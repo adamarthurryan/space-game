@@ -11,9 +11,9 @@
  * - **At the surface**: seas (under a snowball's ice too: `hasSeas`) no hotter than
  *   `LIFE_MAX_TEMPERATURE`. One clock at a time: from when the conditions began to simple life, from then
  *   to oxygen-making life, from then to complex life. Conditions that end take the life and the clock.
- * - **An extinction** (`life-reset`) sets life back one stage: complex to oxygen-making, oxygen-making to
- *   simple. The clock to the next stage starts again from it. Simple life has nothing to lose, and its
- *   clock runs on.
+ * - **An extinction** (`life-reset`) leaves life at its stage and starts its clock to the next one again
+ *   (step 14c): 100 million years short of complex life, the oxygen-makers need the whole billion again.
+ *   It holds for simple life too; at the last stage it is only logged.
  * - **Under the ice**: an ocean touching rock (`oceanOnRock`), at its own freezing point and out of reach
  *   of what happens above. Kept off the `Body`: the summary's `hidden` tells it.
  */
@@ -25,9 +25,9 @@ import { isGiant, type BodyFixed, type BodyStateValues } from '../state';
 
 /** Simple life: seas for this many years. */
 export const SIMPLE_LIFE_YEARS = 5e8;
-/** Oxygen-making life: this many years after simple life, or after an extinction left only that. */
+/** Oxygen-making life: this many years after simple life, or after its last extinction. */
 export const OXYGEN_LIFE_YEARS = 1e9;
-/** Complex life: this many years after oxygen-making life, or after an extinction left only that. */
+/** Complex life: this many years after oxygen-making life, or after its last extinction. */
 export const COMPLEX_LIFE_YEARS = 1e9;
 /** Life under ice: an ocean touching rock for this many years. */
 export const UNDER_ICE_YEARS = 5e8;
@@ -46,7 +46,7 @@ export const LIFE_MAX_TEMPERATURE = 423;
 export const RESET_CHANGE = 50;
 /** …within this many years (the user's rule, S16c-30). */
 export const RESET_WINDOW = 3e8;
-/** Years oxygen stays in the air once nothing makes it. */
+/** Years oxygen stays in the air once the life that made it has ended. */
 export const OXYGEN_FADE = 1e8;
 
 /** Where these stand in `LIFE_STATES`. */
@@ -55,7 +55,7 @@ const COMPLEX = 3;
 /** Whether this life fills the air with oxygen. */
 export const makesOxygen = (life: BodyStateValues['life']): boolean =>
   life === 'oxygen-making' || life === 'complex';
-/** Whether the air at `time` still holds oxygen nothing makes any more (S16c-30). */
+/** Whether the air at `time` still holds the oxygen of life that has ended (S16c-30). */
 export const oxygenFading = (s: Readonly<BodyStateValues>, time: number): boolean =>
   !makesOxygen(s.life) &&
   !s.airless &&
@@ -68,7 +68,7 @@ export const LIFE_TEXT: Readonly<Record<string, string>> = {
   'oxygen-life': 'Life began to make oxygen',
   'oxidising-by-life': 'Oxygen from life made the water oxidising',
   'complex-life': 'Complex life arose',
-  'life-reset': 'An extinction set life back a stage',
+  'life-reset': 'A mass extinction set back life on the surface',
   'life-ended': 'Life on the surface died out',
   'life-went-under': 'The seas froze over, and simple life went on in the ocean under the ice',
   'life-surfaced': 'The ice melted into seas, and simple life from under it went on there',
@@ -77,7 +77,7 @@ export const LIFE_TEXT: Readonly<Record<string, string>> = {
   'life-under-ice-ended': 'Life under the ice died out with its ocean',
 };
 
-/** What sent life back or ended it (`data.cause`). */
+/** What set life back or ended it (`data.cause`). */
 export type LifeCause =
   'snowball' | 'temperature' | 'impact' | 'heat' | 'boiled' | 'froze' | 'dried';
 
@@ -267,7 +267,7 @@ export function lifeStory(
   // A giant impact melts the planet: its seas and their clock start after it.
   const from = (time: number) => Math.max(time, f.giantImpact?.time ?? 0);
   let clock = from(now);
-  /** A change of temperature counts from here: when oxygen-makers began, or the last extinction. */
+  /** A change of temperature counts from here: when life began, or its last extinction. */
   let swingSince = 0;
   let resets = start.lifeResets;
   let oxidising = start.oxidising;
@@ -283,13 +283,9 @@ export function lifeStory(
     stage = 0;
   };
   const reset = (time: number, cause: LifeCause) => {
-    if (stage < OXYGEN) return;
+    if (stage === 0) return;
     resets += 1;
-    const data = { cause, from: LIFE_STATES[stage]! };
-    const life = LIFE_STATES[stage - 1]!;
-    const lost = stage === OXYGEN ? oxygenLost(time) : {};
-    log('life-reset', time, { life, lifeResets: resets, ...lost }, data);
-    stage -= 1;
+    log('life-reset', time, { lifeResets: resets }, { cause, life: LIFE_STATES[stage]! });
     clock = time;
     // What made this one doesn't make another.
     swingSince = time;
@@ -323,9 +319,9 @@ export function lifeStory(
       const until = turn ?? to;
       if (!hot) {
         const due = stage < COMPLEX ? clock + YEARS[stage]! : Infinity;
-        // Since the oxygen-makers began: what happened to simple life before cost it nothing.
+        // Since life began: what happened before cost it nothing.
         const upTo = Math.min(until, due);
-        const swung = stage >= OXYGEN ? swing(track, now, upTo, swingSince) : undefined;
+        const swung = stage > 0 ? swing(track, now, upTo, swingSince) : undefined;
         if (swung !== undefined) {
           reset(swung, 'temperature');
           now = swung;
@@ -333,7 +329,7 @@ export function lifeStory(
         }
         if (due <= until) {
           advance(due);
-          if (stage === OXYGEN) swingSince = due;
+          if (stage === 1) swingSince = due;
           now = due;
           continue;
         }
@@ -385,6 +381,7 @@ export function lifeStory(
         log('life-surfaced', time, { lifeUnderIce: 'none', life: 'simple' });
         below = 0;
         stage = 1;
+        swingSince = time;
       }
     }
     if (ocean && oceanSince === undefined) oceanSince = time;

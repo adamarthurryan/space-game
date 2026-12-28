@@ -201,9 +201,9 @@ export interface BodyStateValues {
   lifeUnderIce: LifeUnderIce;
   /** Years after collapse: when life at the surface last died out. */
   lifeEnded?: number;
-  /** Extinctions, each of which set it back a stage (S16c-30)… */
+  /** Its extinctions, each of which started its clock again (S16c-30). */
   lifeResets: number;
-  /** …and when it last stopped making oxygen, which fades. */
+  /** When life that made oxygen last ended: what is in the air then fades. */
   oxygenLostAt?: number;
   /** Large impacts already applied (from `ws.impacts`). */
   impactsApplied: number;

@@ -188,11 +188,14 @@ describe('historyText (S15-37)', () => {
     // Life's (S16c-34): the line tells what did it.
     const life = (event: string, data: HistoryEntry['data']) =>
       entryLine({ stage: 'evolution', time: 1e9, event, data: data!, changes: {} }, (id) => id);
-    expect(life('life-reset', { cause: 'snowball', from: 'complex' })).toBe(
-      'The seas freezing over killed off complex life, leaving the oxygen-makers',
+    expect(life('life-reset', { cause: 'snowball', life: 'oxygen-making' })).toBe(
+      'The seas freezing over set off a mass extinction, delaying complex life',
     );
-    expect(life('life-reset', { cause: 'impact', from: 'oxygen-making' })).toBe(
-      'A great impact killed off the oxygen-makers, leaving only simple life',
+    expect(life('life-reset', { cause: 'impact', life: 'simple' })).toBe(
+      'A great impact set off a mass extinction, delaying life that makes oxygen',
+    );
+    expect(life('life-reset', { cause: 'temperature', life: 'complex' })).toBe(
+      'A swift change of climate set off a mass extinction',
     );
     expect(life('life-ended', { cause: 'boiled' })).toBe(
       'Life on the surface died out as its seas boiled',

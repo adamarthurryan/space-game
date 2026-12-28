@@ -309,7 +309,7 @@ function goingSoon(before: number, now: number, dt: number): boolean {
  * `heavy-bombardment` (S16c-40) while the rain where the body is at `age`, the star's, is over
  * `HEAVY_NOW` times the Moon's today (`isHeavilyBombarded`). `snowball` and `overturn` (S16c-23) while
  * the episode that began last has not ended at `age`. Each of `DUTY_CYCLES` that is on. And
- * `oxygen-fading` (S16c-30) while an extinction's oxygen is still in the air.
+ * `oxygen-fading` (S16c-30) while the oxygen of life that has ended is still in the air.
  */
 export function ongoingOf(
   s: Readonly<BodyStateValues>,
