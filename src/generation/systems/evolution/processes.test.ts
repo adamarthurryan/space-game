@@ -28,6 +28,7 @@ import {
   runawayFlux,
   saturationPressure,
   steamLeft,
+  steamRadius,
   shorelineRatio,
   surfaceTemperatureOf,
   surfaceVolcanic,
@@ -211,19 +212,26 @@ describe('processes alone (S15-12)', () => {
 
     // Today's Sun at 1 AU, pure steam: η π R³ F / (G M) of hydrogen, by hand. F_XUV 4.6 mW/m²
     // (Ribas et al. 2005) gives 0.1 × π × (6.371e6)³ × 4.6e-3 / (6.674e-11 × 5.972e24) = 938 kg/s,
-    // nine times that in water: 2.65e20 kg a Gyr, 0.19 of an Earth ocean (1.4e21 kg).
+    // nine times that in water: 2.65e20 kg a Gyr, 0.19 of an Earth ocean (1.4e21 kg). Taken in where the
+    // steam is thin (step 16d), its cube times that.
     const now = context(4.6e9, 1e6);
     const perGyr = (10 - steamLeft(10, s, now.f, now.c)) * 1000;
-    expect(perGyr).toBeGreaterThan(0.17);
-    expect(perGyr).toBeLessThan(0.21);
+    const solid = perGyr / steamRadius(10, now.f, now.c) ** 3;
+    expect(solid).toBeGreaterThan(0.17);
+    expect(solid).toBeLessThan(0.21);
 
-    // Under strong XUV diffusion holds: the same whatever the XUV, some 20 oceans a Gyr.
+    // Under strong XUV diffusion holds hydrogen to some 20 oceans a Gyr, and what is over it takes whole
+    // water, oxygen and all, a ninth of what hydrogen alone would (Luger & Barnes 2015, eq. A9): so
+    // the loss still grows with the XUV, but less than evenly.
     const young = context(5e7, 1e6, 0.3);
     const closer = context(5e7, 1e6, 0.1);
     const lost = 100 - steamLeft(100, s, young.f, young.c);
-    expect(100 - steamLeft(100, s, closer.f, closer.c)).toBeCloseTo(lost, 9);
-    expect(lost * 1000).toBeGreaterThan(10);
-    expect(lost * 1000).toBeLessThan(30);
+    const more = 100 - steamLeft(100, s, closer.f, closer.c);
+    expect(lost * 1000).toBeGreaterThan(20);
+    expect(lost * 1000).toBeLessThan(100);
+    expect(more / lost).toBeGreaterThan(3);
+    const wider = steamRadius(100, closer.f, closer.c) / steamRadius(100, young.f, young.c);
+    expect(more / lost).toBeLessThan(9 * wider ** 3);
     // Other air slows it, more as the steam thins.
     const under = { ...s, air: { 'carbon-dioxide': 90 } };
     expect(1 - steamLeft(1, under, young.f, young.c)).toBeLessThan(
@@ -240,10 +248,26 @@ describe('processes alone (S15-12)', () => {
     }
     expect(once).toBeGreaterThan(0);
     expect(once).toBeLessThan(0.5);
-    expect(many).toBeCloseTo(once, 6);
+    expect(many).toBeCloseTo(once, 3);
     // And a long enough one leaves none.
     const all = context(1e9, 9e8, 0.7);
     expect(steamLeft(0.5, under, all.f, all.c)).toBe(0);
+  });
+
+  it('reaches far out from a light, hot planet, whose steam then goes (step 16d of sprint 16c)', () => {
+    const c = stepContexts(SUN, { disk: DISK }).at(-1)!;
+    const at = (mass: number, radius: number, a: number, oceans: number) =>
+      steamRadius(oceans, fixedOf({ mass, radius, a }), c);
+    // Turbet et al. 2020, Fig. 2: some hundreds of km of steam round an Earth, thousands round a Mars.
+    expect(at(1, 1, 0.72, 1)).toBeGreaterThan(1.08);
+    expect(at(1, 1, 0.72, 1)).toBeLessThan(1.2);
+    expect(at(0.35, 0.8, 0.1, 100)).toBeGreaterThan(1.8);
+    // More steam, more light and less mass each reach farther; nothing reaches past the Hill sphere.
+    expect(at(1, 1, 0.72, 3)).toBeGreaterThan(at(1, 1, 0.72, 0.3));
+    expect(at(1, 1, 0.1, 1)).toBeGreaterThan(at(1, 1, 0.72, 1));
+    expect(at(0.5, 0.8, 0.3, 1)).toBeGreaterThan(at(1, 1, 0.3, 1));
+    expect(at(0.01, 0.25, 0.02, 1)).toBeLessThan(20);
+    expect(at(1, 1, 0.72, 1e-3)).toBeGreaterThanOrEqual(1);
   });
 
   it('holds Earth temperate with plate tectonics, by locking carbon dioxide in rock (S15-22)', () => {

@@ -20,7 +20,7 @@
  * is a `Crossing`, logged with exactly what it changed. Their lines are in `rules/index.ts`.
  */
 
-import { G as G_KM, SECONDS_PER_JULIAN_YEAR } from '../../../foundation/math/units';
+import { AU_KM, G as G_KM, SECONDS_PER_JULIAN_YEAR } from '../../../foundation/math/units';
 import type { AtmosphereGas } from '../../../model/system/body';
 import type { HistoryEntry } from '../types';
 import {
@@ -32,6 +32,7 @@ import {
   radiusOf,
 } from '../physical';
 import { hitSpeed } from '../impactRate';
+import { EARTH_MASSES_PER_SUN } from '../spacing';
 import {
   luminosityAt,
   orbitScaleAt,
@@ -490,7 +491,10 @@ function energyLimitedKg(f: BodyFixed, c: StepContext, mass: number, radiusKm: n
 
 /**
  * Escape of a hydrogen envelope (S15-16), at the energy limit over the step with the planet's radius
- * at its start (`radiusOf`, Lopez & Fortney 2014, at the step's flux and age). With water and ices
+ * at its start (`radiusOf`, Lopez & Fortney 2014, at the step's flux and age). XUV is taken in some
+ * 20% higher, but the efficiency was fitted to losses reckoned from the planet's own radius: Owen & Wu
+ * 2017 (§2.2) leave the higher one out for that reason, as "folded into the efficiency". Checked in step
+ * 16d of sprint 16c, which gave steam a radius of its own because its bodies' is the bare rock's. With water and ices
  * lost to space (`lost`), the only planet mass stage 6 changes.
  */
 const envelopeEscape: Process = (s, f, c, step = stepOf(s, f, c)) => {
@@ -1094,22 +1098,91 @@ const HYDROGEN_ATOM = 1.674e-27;
 const OXYGEN_EXCESS = 2.49e-26;
 
 /**
- * Earth oceans of water left of `oceans` of steam after a step (S16c-42): sunlight splits the steam,
- * its hydrogen escapes, and its oxygen stays behind, drawn down into the rock (not followed: `oxidising`
- * is the rules'). Two limits, the smaller holding:
- * - **energy**: hydrogen at `energyLimitedKg`, from the solid radius (steam's own depth, which would
- *   raise it a little, is left out), so nine times its mass in water;
- * - **diffusion**: hydrogen has to rise through the heavier gas (Hunten 1973; Luger & Barnes 2015),
+ * How far steam reaches (step 16d of sprint 16c). Turbet et al. 2020 (A&A 638, A41, arXiv:1911.08878,
+ * eqs. 2 and 3, Table 2) fit their steam atmospheres, up to 27 kbar, by one isothermal air of `T_eff`
+ * under a gravity that falls with height: 1/r = 1/R − ln(P_s / P) k T_eff / (m g R²), and T_eff by a
+ * polynomial in x = log₁₀ of the steam's share of the mass, y = log₁₀ g (m/s²) and z = log₁₀ of the
+ * light (F⊕), each less the first number here and over the second. Good to 10% for 1 to 30 F⊕ and 0.2 to
+ * 6 g, and held at those ends but for stronger light, with which T_eff goes on rising as its 0.14th power.
+ */
+const STEAM_REACH = { x: [-3.55, 1.31], y: [1.099, 0.4683], z: [0.7664, 0.4224] } as const;
+const STEAM_FIT = {
+  light: 1,
+  gravity: [0.2, 6],
+  /** bar: all of a body's water to their most, not `STEAM_MAX`, which is only what the greenhouse can use. */
+  pressure: [2.7, 27_000],
+} as const;
+/**
+ * XUV is taken in where the air is this thin, Pa: 1 nanobar, where the air above one atom's cross-section
+ * of some 5 × 10⁻²² m² weighs as much (Murray-Clay et al. 2009, ApJ 693, 23; the same in Krenn et al.
+ * 2021, arXiv:2105.05858, eq. 31). Turbet et al. stop at 0.1 Pa, what a transit shows.
+ */
+const XUV_PRESSURE = 1e-4;
+const GAS_CONSTANT = 8.314462618;
+/** kg/m³, as the body's own radius counts its water (ice). */
+const WATER_DENSITY = 1000;
+
+/**
+ * The radius at which a body's `oceans` of water, all steam, take in XUV, over the solid body's (step 16d
+ * of sprint 16c): about 1.1 for an Earth under one ocean, 2 to 3 for a hot planet of a third of its mass with
+ * a deep layer of water under its steam. That water is in the body's own radius as if it were cold, so what the
+ * steam stands on is less by as much. No farther than where so hot a gas flows away by itself
+ * (G M m / 2 k T, the sonic point), as no air stands still beyond it, nor than the body's Hill radius from its star.
+ */
+export function steamRadius(oceans: number, f: BodyFixed, c: StepContext): number {
+  const g = f.gravity * EARTH_G;
+  const radius = f.radius * M_PER_EARTH_RADIUS;
+  const scaled = ([middle, span]: readonly [number, number], v: number) =>
+    (Math.log10(v) - middle) / span;
+  const [least, most] = STEAM_FIT.pressure;
+  const pa = Math.min(most, (STEAM_BAR_PER_OCEAN * oceans * f.gravity) / f.radius ** 2) * 1e5;
+  // The steam's share of the mass, from its weight: P = g² x / (1 − x) / 4πG.
+  const ratio = (4 * Math.PI * G_SI * Math.max(least * 1e5, pa)) / (g * g);
+  const [lightest, heaviest] = STEAM_FIT.gravity;
+  const x = scaled(STEAM_REACH.x, ratio / (1 + ratio));
+  const y = scaled(STEAM_REACH.y, Math.min(heaviest, Math.max(lightest, f.gravity)) * EARTH_G);
+  const z = scaled(STEAM_REACH.z, Math.max(STEAM_FIT.light, fluxOf(f, c)));
+  const log =
+    2.846 +
+    x * (0.1555 + 0.01143 * y + 0.03393 * y * y + x * (0.04314 * y + 0.01859 * x)) +
+    y * (0.08777 + y * (0.01736 - 0.01034 * y * y)) +
+    0.06045 * z;
+  // k T / m, over G M: one over a length.
+  const perMetre = (GAS_CONSTANT * 10 ** log) / (MOLAR_MASS.water * g * radius * radius);
+  const base = Math.max(radius / 2, radius - pa / (WATER_DENSITY * g));
+  const inverse = 1 / base - Math.max(0, Math.log(pa / XUV_PRESSURE)) * perMetre;
+  const still = inverse > 0 ? 1 / inverse : Infinity;
+  const hill =
+    f.a *
+    c.orbitScale *
+    AU_KM *
+    1000 *
+    Math.cbrt(f.mass / (3 * c.star.mass * EARTH_MASSES_PER_SUN));
+  return Math.max(1, Math.min(still, 1 / (2 * perMetre), hill) / radius);
+}
+
+/**
+ * Earth oceans of water left of `oceans` of steam after a step (S16c-42; the radius and the dragged
+ * oxygen, step 16d of sprint 16c): sunlight splits the steam, its hydrogen escapes, and the oxygen
+ * that stays behind is drawn down into the rock (not followed: `oxidising` is the rules').
+ * - **Energy**: gas at `energyLimitedKg`, from the radius at which the steam takes in XUV
+ *   (`steamRadius`), whose cube the loss goes by (Luger et al. 2015, Astrobiology 15, 57, eq. 17): for a
+ *   light planet under hot steam several times the solid body's. While only hydrogen leaves, that is
+ *   nine times its mass in water.
+ * - **Diffusion**: hydrogen has to rise through the heavier gas (Hunten 1973; Luger & Barnes 2015),
  *   b g (m_O − m_H) / kT × x, with x hydrogen's share of the upper air: 2/3 in pure steam, falling as
  *   the steam thins out in the rest of the air (each water molecule split into three atoms, the other
  *   gases whole): x = 2w / (d + 3w), with d the rest of the air in oceans of water of as many
- *   molecules.
+ *   molecules. Over a body's whole surface it is the same at any height.
+ * - **Drag**: XUV stronger than that carries oxygen off too (Hunten, Pepin & Walker 1987). With η the
+ *   share of the oxygen that leaves, (X − 1) / (X + 8) for X times the XUV that diffusion can use,
+ *   the water lost is 9 / (1 + 8η) of the gas (Luger & Barnes 2015, eqs. 8 to 12 and A9), which is
+ *   D x + (E − D x) / 9: what is over the diffusion limit takes whole water. In other air it lifts
+ *   the heavy gases alike, and only the oxygen's share of them, w / (d + w), is water.
  *
- * So dw/dt = −min(E, D x(w)). x only falls with w, so once diffusion holds it holds to the end: the
- * step is a straight line down to w* where D x = E, then d/2 ln(w₀/w) + 3/2 (w₀ − w) = D t, solved by
- * Newton's method. Exact over a step of any length, so 30 steps are as good as many. Under
- * `WATER_GONE` it is gone (0). With the XUV saturated an Earth at Venus's distance loses about 20 oceans
- * a Gyr at most (diffusion), and its last tenth in tens of Myr.
+ * So the rate goes by w alone: the time from one amount to another is ∫ dw / rate, taken over cells
+ * of ln w that lie at the same places whatever the step, so 30 steps are as good as many (to a part in a thousand). Under
+ * `WATER_GONE` it is gone (0). A Venus with an Earth's seas dries in some 55 Myr.
  */
 export function steamLeft(
   oceans: number,
@@ -1118,35 +1191,12 @@ export function steamLeft(
   c: StepContext,
 ): number {
   if (!(oceans > 0) || !(f.radius > 0) || !(c.dt > 0)) return oceans;
-  const { energy, diffusion, d, turn } = steamPace(s, f, c);
-  if (!(energy > 0) || !(diffusion > 0)) return oceans;
-  let w = oceans;
-  let part = 1;
-  if (w > turn) {
-    const share = (w - turn) / energy;
-    if (share >= 1) return w - energy >= WATER_GONE ? w - energy : 0;
-    part = 1 - share;
-    w = turn;
-  }
-  if (!(w >= WATER_GONE)) return 0;
-  // Then at the diffusion limit for the rest of the step.
-  const passed = (left: number) => (d / 2) * Math.log(w / left) + 1.5 * (w - left);
-  const total = diffusion * part;
-  if (passed(WATER_GONE) <= total) return 0;
-  // In ln(left) `passed` is concave, so Newton's steps from the top never overshoot.
-  let y = Math.log(w);
-  for (let k = 0; k < 50; k++) {
-    const left = Math.exp(y);
-    const step = (total - passed(left)) / (d / 2 + 1.5 * left);
-    y -= step;
-    if (Math.abs(step) < 1e-12) break;
-  }
-  return Math.min(w, Math.max(WATER_GONE, Math.exp(y)));
+  return steamRun(oceans, s, f, c).left;
 }
 
 /**
- * Oceans a step at the energy limit, and at the diffusion limit with x = 1; the rest of the air, d; and
- * w*, under which diffusion holds, all as `steamLeft` tells.
+ * Oceans a step at the energy limit from the solid body's radius, and at the diffusion limit with
+ * x = 1, and the rest of the air, d, all as `steamLeft` tells.
  */
 function steamPace(s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) {
   const perOcean = EARTH_OCEAN * KG_PER_EARTH_MASS * HYDROGEN_IN_WATER;
@@ -1160,9 +1210,60 @@ function steamPace(s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) {
     if (gas !== 'water') moles += (s.air[gas as Gas] ?? 0) / MOLAR_MASS[gas as Gas];
   }
   const d = (moles * MOLAR_MASS.water * f.radius ** 2) / (STEAM_BAR_PER_OCEAN * f.gravity);
-  // At the energy limit down to `turn`, where D x(w) falls to E.
-  const x = energy / diffusion;
-  return { energy, diffusion, d, turn: x < 2 / 3 ? (d * x) / (2 - 3 * x) : Infinity };
+  return { energy, diffusion, d };
+}
+
+/** Of a cell of `steamRun`, in ln w. */
+const STEAM_CELL = Math.LN2;
+
+/**
+ * Steam through a step (`steamLeft`): what is left of `oceans`, and after how much of the step (at most
+ * 1) it has gone, if it has.
+ */
+function steamRun(
+  oceans: number,
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  c: StepContext,
+): { left: number; gone: number } {
+  if (!(oceans > WATER_GONE)) return { left: 0, gone: 0 };
+  const { energy, diffusion, d } = steamPace(s, f, c);
+  if (!(energy > 0) || !(diffusion > 0)) return { left: oceans, gone: 1 };
+  /** Steps to lose a share of w at w = e^y: w over the rate. */
+  const slowness = (y: number): number => {
+    const w = Math.exp(y);
+    const e = energy * steamRadius(w, f, c) ** 3;
+    const risen = (diffusion * 2 * w) / (d + 3 * w);
+    return w / (e <= risen ? e : risen + ((e - risen) / 9) * (w / (d + w)));
+  };
+  const end = Math.log(WATER_GONE);
+  let y = Math.log(oceans);
+  let at = slowness(y);
+  let passed = 0;
+  while (y > end) {
+    const lower = Math.max(end, STEAM_CELL * (Math.ceil(y / STEAM_CELL - 1e-9) - 1));
+    const middle = slowness((y + lower) / 2);
+    const bottom = slowness(lower);
+    // Simpson's rule down to `y − span`, through the parabola of the cell's three values.
+    const span = y - lower;
+    const curve = 2 * (at + bottom - 2 * middle);
+    const slope = bottom - at - curve;
+    const taken = (u: number) => span * u * (at + u * (slope / 2 + (u * curve) / 3));
+    if (passed + taken(1) > 1) {
+      let lo = 0;
+      let hi = 1;
+      for (let k = 0; k < 40; k++) {
+        const u = (lo + hi) / 2;
+        if (passed + taken(u) < 1) lo = u;
+        else hi = u;
+      }
+      return { left: Math.exp(y - span * lo), gone: 1 };
+    }
+    passed += taken(1);
+    y = lower;
+    at = bottom;
+  }
+  return { left: 0, gone: passed };
 }
 
 /** The share of the step after which `steamLeft` has none left, by the same pace: at most 1. */
@@ -1172,11 +1273,7 @@ export function steamGoneAfter(
   f: BodyFixed,
   c: StepContext,
 ): number {
-  if (!(oceans > WATER_GONE) || !(c.dt > 0)) return 0;
-  const { energy, diffusion, d, turn } = steamPace(s, f, c);
-  const down = Math.max(WATER_GONE, Math.min(oceans, turn));
-  const slow = (d / 2) * Math.log(down / WATER_GONE) + 1.5 * (down - WATER_GONE);
-  return Math.min(1, (oceans - down) / energy + slow / diffusion);
+  return oceans > WATER_GONE && c.dt > 0 ? steamRun(oceans, s, f, c).gone : 0;
 }
 
 /** The star's side of a step's context at another `time`: what the flux on a body goes by, and its size. */
