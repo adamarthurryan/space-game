@@ -1280,3 +1280,7 @@ Hazy planets fell from 2.4 to 1.9 in a hundred, as cold air holds less methane. 
 - **Found, not fixed:** other thresholds are still dated at the end of a step, so in a thousand systems 609 volcanoes, 159 magnetic fields and 218 oceans under ice (96 with life) stop exactly today. Dating them inside the step would be the same kind of work. Liquid carbon dioxide has no surface of its own; its deposit tells of it.
 - **The reports** are made again and every paragraph checked. Shivido (`seed-1071`) no longer shows its ice drying out, so Iandarras (`seed-1231`) takes its place.
 - **Checks:** `npm test` (2 561 tests), lint, build, format check and the smoke files `generated`, `systems` and `saves` pass. `npm run perf`, three times alone: 4.94, 4.68 and 4.81 ms a row against the budget of 5, up from about 4.5, so there is little room left.
+
+### Shortlist
+
+The user asked for the 15 chosen systems of the closing look to be at hand in the game. The system browser has a **Shortlist** button beside Make systems, which lists them as its rows; the detail pane says why each was picked. They are data in `src/foundation/content/shortlist.ts` and follow `planning/notes/systems-16c-close/`: replace a system in both places. The list names the generator version it was picked for, and a test fails when `GENERATOR_VERSION` moves on, until it is reviewed. The `systemRows` job takes a list of seeds as well as a range.

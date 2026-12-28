@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RAW_MATERIAL_IDS } from '../../foundation/content/materials';
+import { SHORTLIST } from '../../foundation/content/shortlist';
 import { seedsOf, systemRows, type SystemRow } from '../../generation/systems/stats';
 import { abortAllJobs, runJob, runningJobs } from './jobs';
 import {
@@ -105,6 +106,16 @@ describe('the job for a range of rows (S14-30)', () => {
     expect(rows).toEqual(systemRows(seedsOf(range)));
   });
 
+  it('makes the seeds of a list too, in its order', async () => {
+    const list = Array.from({ length: 23 }, (_, k) => `list-${(k * 7) % 23}`);
+    const progress: string[] = [];
+    const rows = await runJob('systemRows', list, {
+      onProgress: (done, total) => progress.push(`${done}/${total}`),
+    });
+    expect(progress).toEqual(['1/2', '2/2']);
+    expect(rows).toEqual(systemRows(list));
+  });
+
   it('refuses a bad range with the reason', async () => {
     await expect(runJob('systemRows', { prefix: 'x', from: 1, count: 1001 })).rejects.toThrow(
       'The count must be a whole number from 1 to 1000',
@@ -152,6 +163,16 @@ describe('making systems (S14-29, S14-30)', () => {
     await finished();
     expect(seeds(state().rows!)).toBe('seed-4 seed-5 seed-6 seed-7 seed-8');
     expect(state().selected).toBeNull();
+  });
+
+  it('loads the shortlist in its order, whatever the range, which stays as typed', async () => {
+    state().setForm({ count: 'x' });
+    state().loadShortlist();
+    expect(state().progress).toEqual({ done: 0, total: SHORTLIST.length });
+    await finished();
+    expect(state().rows!.map((r) => r.seed)).toEqual(SHORTLIST.map((s) => s.seed));
+    expect(state().form.count).toBe('x');
+    expect(state().error).toBeNull();
   });
 
   it('Cancel stops the job and keeps the rows from before', async () => {

@@ -7,6 +7,7 @@
 
 import { create } from 'zustand';
 import type { RawMaterialId } from '../../foundation/content/materials';
+import { SHORTLIST } from '../../foundation/content/shortlist';
 import {
   seedRangeProblem,
   smallBodiesIn,
@@ -16,7 +17,7 @@ import {
 import type { MigrationKind, StarType } from '../../generation/systems/types';
 import type { CrateringLevel, OngoingProcess, WorldTrait } from '../../model/system/body';
 import { runJob } from './jobs';
-import { ROWS_PER_CHUNK } from './jobTable';
+import { ROWS_PER_CHUNK, seedCount, type SeedSource } from './jobTable';
 
 /** The range as typed: the numbers are text, so a field can be empty while it is edited. */
 export interface RangeForm {
@@ -230,7 +231,7 @@ export function visibleRows(
 
 interface SystemBrowserState {
   form: RangeForm;
-  /** The last finished job's rows, in the order of seeds; null before the first. */
+  /** The last finished job's rows, in the order of the range or the shortlist; null before the first. */
   rows: readonly SystemRow[] | null;
   /** Systems made so far, while a job runs. */
   progress: { done: number; total: number } | null;
@@ -243,6 +244,8 @@ interface SystemBrowserState {
   setForm(patch: Partial<RangeForm>): void;
   /** Makes the form's range in the job worker, replacing a job already running (S14-30). */
   generate(): void;
+  /** Makes the shortlist's systems instead, in its order; the typed range stays. */
+  loadShortlist(): void;
   /** Stops the job; the rows from before it stay. */
   cancel(): void;
   /** Sorts by a column, or reverses it if it is the one sorted by (S14-32). */
@@ -254,39 +257,25 @@ interface SystemBrowserState {
 
 let abort: AbortController | null = null;
 
-export const useSystemBrowser = create<SystemBrowserState>()((set, get) => ({
-  form: DEFAULT_RANGE,
-  rows: null,
-  progress: null,
-  error: null,
-  sort: { key: 'seed', descending: false },
-  filters: NO_FILTERS,
-  selected: null,
-
-  setForm: (patch) => set((s) => ({ form: { ...s.form, ...patch }, error: null })),
-
-  generate: () => {
-    const range = rangeOf(get().form);
-    const problem = seedRangeProblem(range);
-    if (problem !== null) {
-      set({ error: problem });
-      return;
-    }
+export const useSystemBrowser = create<SystemBrowserState>()((set, get) => {
+  /** Makes a row per seed in the job worker, replacing a job already running. */
+  const make = (source: SeedSource) => {
     abort?.abort();
+    const total = seedCount(source);
     const ctl = new AbortController();
     abort = ctl;
     // Only the latest job reports: an aborted one rejects after its successor has started.
     const report = (patch: Partial<SystemBrowserState>) => {
       if (abort === ctl) set(patch);
     };
-    set({ progress: { done: 0, total: range.count }, error: null });
-    runJob('systemRows', range, {
+    set({ progress: { done: 0, total }, error: null });
+    runJob('systemRows', source, {
       signal: ctl.signal,
       onProgress: (chunks) =>
         report({
           progress: {
-            done: Math.min(chunks * ROWS_PER_CHUNK, range.count),
-            total: range.count,
+            done: Math.min(chunks * ROWS_PER_CHUNK, total),
+            total,
           },
         }),
     }).then(
@@ -305,19 +294,40 @@ export const useSystemBrowser = create<SystemBrowserState>()((set, get) => ({
         });
       },
     );
-  },
+  };
 
-  cancel: () => {
-    abort?.abort();
-    abort = null;
-    set({ progress: null });
-  },
+  return {
+    form: DEFAULT_RANGE,
+    rows: null,
+    progress: null,
+    error: null,
+    sort: { key: 'seed', descending: false },
+    filters: NO_FILTERS,
+    selected: null,
 
-  sortBy: (key) =>
-    set(({ sort }) => ({
-      sort: { key, descending: sort.key === key ? !sort.descending : false },
-    })),
-  setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
-  resetFilters: () => set({ filters: NO_FILTERS }),
-  select: (selected) => set({ selected }),
-}));
+    setForm: (patch) => set((s) => ({ form: { ...s.form, ...patch }, error: null })),
+
+    generate: () => {
+      const range = rangeOf(get().form);
+      const problem = seedRangeProblem(range);
+      if (problem !== null) set({ error: problem });
+      else make(range);
+    },
+
+    loadShortlist: () => make(SHORTLIST.map((s) => s.seed)),
+
+    cancel: () => {
+      abort?.abort();
+      abort = null;
+      set({ progress: null });
+    },
+
+    sortBy: (key) =>
+      set(({ sort }) => ({
+        sort: { key, descending: sort.key === key ? !sort.descending : false },
+      })),
+    setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
+    resetFilters: () => set({ filters: NO_FILTERS }),
+    select: (selected) => set({ selected }),
+  };
+});

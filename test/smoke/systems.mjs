@@ -10,7 +10,7 @@
 // Materials column, its width beside the detail pane, the "has rich" filter and the detail's
 // deposit lines; sprint 16b's Star and Companion columns, its three filters, and the detail pane of a
 // binary, a red giant that swallowed planets and a ringed system. Screenshots systems-1-table.png to
-// systems-11-rings.png.
+// systems-11-rings.png; and the shortlist (systems-12-shortlist.png).
 
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -617,6 +617,26 @@ async function run(page, check) {
     );
     await page.screenshot({ path: resolve(outDir, f.picture) });
   }
+
+  // 14. The shortlist: the picked systems as the rows, each with why it was picked in full, at the
+  // size the layout is designed for.
+  await browser.getByRole('button', { name: 'Reset' }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await browser.getByRole('button', { name: 'Shortlist' }).click();
+  await until(async () => !(await count()).endsWith('of 1000'), 20_000);
+  const shortlisted = await count();
+  const [n14, all14] = shortlisted.split(' of ').map(Number);
+  const picks = page.locator('[role="row"][aria-selected]');
+  const reasons = new Set();
+  for (let k = 0; k < (await picks.count()); k++) {
+    await picks.nth(k).click();
+    reasons.add(await browser.getByText(/^Shortlisted: .+\.$/).textContent());
+  }
+  check(
+    n14 >= 15 && n14 === all14 && reasons.size === (await picks.count()),
+    `14. Shortlist lists "${shortlisted}", each with its own reason ("${[...reasons][0]}")`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'systems-12-shortlist.png') });
 }
 
 smoke('Systems', run);
