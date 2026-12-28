@@ -9,6 +9,7 @@ import {
   SANDBOX_EPOCH_JD,
   SANDBOX_PARAMS,
 } from '../../../generation/scenarios/scenario';
+import { findSystem } from '../../../generation/systems/findSystem';
 import { GENERATOR_VERSION } from '../../../generation/systems/types';
 import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
@@ -139,38 +140,58 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   });
 
   it('calls an evolved star by its phase, with its radius and lost mass (S16b-25)', () => {
-    open(GENERATOR_VERSION, '167');
+    const { seed, summary } = findSystem(
+      'a red giant that has lost mass',
+      ({ summary: { star } }) =>
+        star.late?.phase === 'red-giant' && star.mass - star.late.mass > 0.002,
+    );
+    const { type, late, mass } = summary.star;
+    open(GENERATOR_VERSION, seed);
     render(<BodyInspector />);
     select('gen-star');
-    expect(screen.getByText('F-type star · red giant')).toBeTruthy();
+    expect(screen.getByText(`${type}-type star · red giant`)).toBeTruthy();
     expect(screen.queryByText(/dwarf/)).toBeNull();
-    expect(valueOf('Star', 'Spectral type')).toBe('F (red giant)');
-    expect(valueOf('Star', 'Radius')).toBe('29.8 R☉ (0.14 AU)');
-    expect(valueOf('Star', 'Mass lost')).toBe('0.011 M☉');
+    expect(valueOf('Star', 'Spectral type')).toBe(`${type} (red giant)`);
+    expect(valueOf('Star', 'Radius')).toMatch(/^[\d.]+ R☉ \([\d.]+ AU\)$/);
+    expect(parseFloat(valueOf('Star', 'Radius')!)).toBeCloseTo(late!.radius, 0);
+    expect(parseFloat(valueOf('Star', 'Mass lost')!)).toBeCloseTo(mass - late!.mass, 3);
     // Another generator's save can't say how much it had.
-    open(GENERATOR_VERSION - 1, '167');
-    expect(valueOf('Star', 'Spectral type')).toBe('F (red giant)');
+    open(GENERATOR_VERSION - 1, seed);
+    expect(valueOf('Star', 'Spectral type')).toBe(`${type} (red giant)`);
     expect(screen.queryByText('Mass lost')).toBeNull();
   });
 
   it('says how warm a body’s interior is, but not from another generator’s save (S16b-68)', () => {
-    // seed-150's gen-p7 since step 9b's disks (S16c-48; seed-193's gen-p9 before).
-    open(GENERATOR_VERSION, 'seed-150');
+    const { seed, found, summary } = findSystem(
+      'a planet with an ocean under ice and a fair heat of its own',
+      ({ summary: { planets, heat } }) =>
+        planets.find((p) => {
+          const { total = 0, tidal = 0 } = heat[p.id] ?? {};
+          return p.world?.ocean === 'under-ice' && total > 0.2 && tidal === 0;
+        })?.id,
+    );
+    open(GENERATOR_VERSION, seed);
     render(<BodyInspector />);
-    select('gen-p7');
-    expect(valueOf('World', 'Interior heat')).toBe('0.71 × Earth’s, radioactive');
-    open(GENERATOR_VERSION - 1, 'seed-150');
+    select(found);
+    const heat = valueOf('World', 'Interior heat')!;
+    expect(heat).toMatch(/^[\d.]+ × Earth’s, radioactive$/);
+    expect(parseFloat(heat)).toBeCloseTo(summary.heat[found]!.total, 1);
+    open(GENERATOR_VERSION - 1, seed);
     expect(valueOf('World', 'Ocean')).toBe('Under the ice');
     expect(screen.queryByText('Interior heat')).toBeNull();
   });
 
   it('says when there is life under the ice (S16b-67)', () => {
-    // seed-1 since sprint 16c's step 10 (S16c-43; seed-974's gen-p7-m2 before).
-    open(GENERATOR_VERSION, 'seed-1');
+    const { seed, found } = findSystem(
+      'a moon with simple life under its ice, still there',
+      ({ summary: { moons, hidden } }) =>
+        moons.find((m) => m.world?.life === 'none' && hidden[m.id]?.lifeUnderIce === 'simple')?.id,
+    );
+    open(GENERATOR_VERSION, seed);
     render(<BodyInspector />);
-    select('gen-p7-m4');
+    select(found);
     expect(valueOf('World', 'Life')).toBe('Under the ice');
-    open(GENERATOR_VERSION - 1, 'seed-1');
+    open(GENERATOR_VERSION - 1, seed);
     expect(valueOf('World', 'Life')).toBe('Unknown');
   });
 

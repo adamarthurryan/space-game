@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSandboxWorld, SANDBOX_PARAMS } from '../../../generation/scenarios/scenario';
+import { findSystem } from '../../../generation/systems/findSystem';
 import { seedsOf, systemRows } from '../../../generation/systems/stats';
 import { memoryBackend } from '../../store/saveDb';
 import { setSaveBackend } from '../../store/saves';
@@ -233,14 +234,15 @@ describe('the system browser (S14-28 to S14-37)', () => {
   });
 
   it('filters by a companion, an evolved star and bright rings, and draws them (S16b-29)', async () => {
-    // seed-1 to seed-60 have no evolved star since generator 12's ages (S16c-33): seed-93's red
-    // giant is added, and since step 9b's disks (S16c-48) seed-113 for a binary with bright rings
-    // and both belts.
-    const rows = [
-      ...systemRows(seedsOf({ prefix: 'seed-', from: 113, count: 1 })),
-      ...ROWS,
-      ...systemRows(seedsOf({ prefix: 'seed-', from: 93, count: 1 })),
-    ];
+    // Rare ones come first: a binary with bright rings and both belts, and an evolved star.
+    const full = findSystem(
+      'a companion, bright rings and both belts',
+      ({ summary: s }) =>
+        s.star.companion && s.belts.length === 2 && s.rings.some((r) => r.kind === 'bright'),
+    ).seed;
+    const evolved = findSystem('an evolved star', (g) => g.summary.star.late !== undefined).seed;
+    const rare = [...new Set([full, evolved])];
+    const rows = [...systemRows(rare), ...ROWS.filter((r) => !rare.includes(r.seed))];
     useSystemBrowser.setState({ rows });
     const user = await openBrowser(false);
     const checks = [
@@ -252,7 +254,7 @@ describe('the system browser (S14-28 to S14-37)', () => {
       const passing = rows.filter(test);
       expect(passing.length).toBeGreaterThan(0);
       await user.click(screen.getByRole('checkbox', { name }));
-      expect(count()).toBe(`${passing.length} of 62`);
+      expect(count()).toBe(`${passing.length} of ${rows.length}`);
       const row = rowOfSeed(passing[0]!.seed);
       const text = within(row)
         .getByRole('img', { name: /planets/i })
@@ -266,9 +268,9 @@ describe('the system browser (S14-28 to S14-37)', () => {
       );
       await user.click(button('Reset'));
     }
-    // seed-113: a binary with bright rings and both belts, in full.
-    const binary = rows.find((r) => r.seed === 'seed-113')!;
-    await user.click(rowOfSeed('seed-113'));
+    // The binary with bright rings and both belts, in full.
+    const binary = rows.find((r) => r.seed === full)!;
+    await user.click(rowOfSeed(full));
     const pane = screen.getByRole('region', { name: `System ${binary.name}` });
     expect(within(pane).getByText(`${binary.name} B`)).toBeTruthy();
     expect(within(pane).getByText(/^Bright \w+ rings, /)).toBeTruthy();

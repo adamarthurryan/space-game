@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../../foundation/math/time';
+import { findSystem } from '../../../generation/systems/findSystem';
 import { generateSystem } from '../../../generation/systems/generate';
 import { rowOf } from '../../../generation/systems/stats';
 import type { PlanetFacts } from '../../../generation/systems/types';
@@ -176,13 +177,17 @@ describe('the words of the system browser (S14-32 to S14-36)', () => {
   it('describes a companion, rings and what a belt holds (S16b-29)', () => {
     expect(companionRows(summary)).toBeNull();
     expect(kozaiText(summary)).toBeNull();
-    // seed-550 since step 9b's disks (S16c-48; seed-870 before).
-    const binary = generateSystem({ seed: 'seed-550', epochJd: J2000_JD }).summary;
+    const { summary: binary } = findSystem(
+      'a companion that stretched a planet’s orbit',
+      (g) => g.summary.star.companion && kozaiText(g.summary) !== null,
+    );
     expect(Object.fromEntries(companionRows(binary)!)).toMatchObject({
-      Name: 'Shede B',
-      'Spectral type': 'K (orange dwarf)',
+      Name: `${binary.name} B`,
+      'Spectral type': expect.stringMatching(/^[MKGF] \(.+\)$/),
     });
-    expect(kozaiText(binary)).toMatch(/^Shede B stretched the orbit of Shede [IVX]+$/);
+    expect(kozaiText(binary)).toMatch(
+      new RegExp(`^${binary.name} B stretched the orbits? of ${binary.name} [IVX]+`),
+    );
     const rings = {
       planetId: 'p',
       origin: 'torn-moon' as const,

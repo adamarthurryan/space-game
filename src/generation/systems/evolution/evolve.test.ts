@@ -7,6 +7,7 @@ import { emptyWorkingSystem, generateSystem, runStages, STAGES, summaryOf } from
 import { lateTrack, RGB_END } from '../lateStar';
 import { MIN_STAR_RADII } from '../smallBodies';
 import { stageRng } from '../seed';
+import { seedsOf } from '../stats';
 import { ruleText } from '../types';
 import { createRng, next } from '../../../foundation/math/rng';
 import { purposeRng } from '../seed';
@@ -470,9 +471,13 @@ describe('a red giant’s late steps (S16b-13)', () => {
   });
 
   it('replays every stepped body’s entries to its last state, late steps included (S15-10)', () => {
-    for (const seed of ['seed-201', 'seed-958', 'seed-93', 'seed-103']) {
+    // The first four evolved stars.
+    let evolved = 0;
+    for (const seed of seedsOf({ prefix: 'seed-', from: 1, count: 1000 })) {
+      if (!STAGES[0]![1](emptyWorkingSystem(seed), stageRng(seed, STAGES[0]![0])).star!.late)
+        continue;
+      if (++evolved > 4) break;
       const before = beforeEvolution(seed);
-      expect(before.star!.late, seed).toBeDefined();
       const ws = evolutionStage(before, stageRng(seed, 'evolution'));
       for (const b of stateBodies(before)) {
         if (!ws.states[b.id]) continue;
@@ -480,6 +485,7 @@ describe('a red giant’s late steps (S16b-13)', () => {
         expect(replay(b.values, entries), `${seed} ${b.id}`).toEqual(ws.states[b.id]);
       }
     }
+    expect(evolved).toBeGreaterThanOrEqual(4);
   });
 });
 
