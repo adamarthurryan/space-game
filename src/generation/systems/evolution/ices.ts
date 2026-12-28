@@ -353,7 +353,6 @@ export function iceLoss(
   const icesGone = icesKg > 0 && icesKg - lostIces < WATER_GONE * EARTH_OCEAN * KG_PER_EARTH_MASS;
   if (icesGone) lostIces = icesKg;
 
-  const air = { ...s.air };
   let steam = 0;
   if (water > 0 && lambda >= BLOWOFF_LAMBDA) {
     const most = steamOf(water, f);
@@ -364,13 +363,16 @@ export function iceLoss(
           ? Math.min(saturationPressure(t), most)
           : most;
   }
-  if (steam >= GAS_GONE) air.water = steam;
-  else delete air.water;
-  const airChanged = air.water !== s.air.water;
+  const airChanged = (steam >= GAS_GONE ? steam : undefined) !== s.air.water;
   if (lostWater === 0 && lostIces === 0 && !airChanged) return undefined;
 
   const set: Partial<BodyStateValues> = {};
-  if (airChanged) set.air = air;
+  if (airChanged) {
+    const air = { ...s.air };
+    if (steam >= GAS_GONE) air.water = steam;
+    else delete air.water;
+    set.air = air;
+  }
   if (icy && (lostWater > 0 || lostIces > 0)) {
     const lost = { ...s.lost };
     if (lostWater > 0) lost.water = (lost.water ?? 0) + lostWater / KG_PER_EARTH_MASS;

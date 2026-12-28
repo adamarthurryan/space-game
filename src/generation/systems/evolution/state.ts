@@ -273,7 +273,7 @@ export interface BodyFixed {
   /** A planet, or a moon above the major-body mass (S15-2). */
   role: 'planet' | 'moon';
   /** A planet's kind at the start of stage 6 (a sub-Neptune may lose its envelope). */
-  kind?: PlanetKind;
+  kind?: PlanetKind | undefined;
   /** A moon's origin and its planet's mass (M⊕), for tides (S15-24). */
   origin?: MoonOrigin;
   planetMass?: number;
@@ -307,7 +307,7 @@ export interface BodyFixed {
   /** AU from the star, before migration. */
   formedAt: number;
   /** A moon's `WorkingMoon.iceFrom` (S16c-43): read its ices by `iceFrom ?? formedAt`. */
-  iceFrom?: number;
+  iceFrom?: number | undefined;
   /**
    * Tidal heat, relative to Earth's interior heat today (S15-24), from the moon's forced e in a chain
    * or its free e outside one (S16c-12); 0 for most bodies. Read it through `tidalHeatAt`: a broken
@@ -330,11 +330,11 @@ export interface BodyFixed {
   /** The body's largest basins, oldest first, from stage 5 (S16c-38). */
   impacts: readonly Impact[];
   /** A planet's giant impact and what it left (S16c-29), from stage 5. */
-  giantImpact?: GiantImpact;
+  giantImpact?: GiantImpact | undefined;
   /** A planet's tilt wanders (S16c-28), from stage 5. */
-  chaoticTilt?: true;
+  chaoticTilt?: true | undefined;
   /** Its bombardment (S16c-36, S16c-38), from stage 5; absent on giants. */
-  bombarded?: Bombarded;
+  bombarded?: Bombarded | undefined;
   /** The star's early heat (aluminium-26), relative to the Sun's (S15-19). */
   earlyHeat: number;
   /**
@@ -343,7 +343,7 @@ export interface BodyFixed {
    * sprint 16's pure function; the deposits add the body's own scatter, which stage 6 leaves out).
    * Absent on bodies that aren't icy.
    */
-  iceMix?: Chemistry['ices'];
+  iceMix?: Chemistry['ices'] | undefined;
   /**
    * A locked moon's coatings from outside (S16c-17), known from stage 5: dust from a captured moon
    * farther out round the same planet, swept up by its leading side (Iapetus and Phoebe), which
@@ -351,7 +351,7 @@ export interface BodyFixed {
    * magnetosphere, inside `MAGNETOSPHERE_RADII` (the Galilean moons), which changes only the
    * description. Absent on other bodies.
    */
-  coating?: { leading?: true; trailing?: true };
+  coating?: { leading?: true; trailing?: true } | undefined;
   /**
    * Only on what `bulkOf` returns for a body that lost something (S16c-5): the body as it joined
    * stage 6, for what was settled then (its rock's starting heat, `startOf`).
@@ -444,7 +444,6 @@ export function planetFixed(
   const giant = GIANTS.has(b.kind);
   const radius = giant ? radiusOf(b.mass, conditionsOf(b, star)) : coreRadius(b.mass);
   const locked = isLocked(afterImpact(ws, b), star);
-  const giantImpact = ws.giantImpacts[b.id];
   const basics = bodyBasics(b.mass, radius, giant);
   return {
     ...NO_FACTS,
@@ -459,11 +458,11 @@ export function planetFixed(
     tilt: locked ? 0 : drawConversion(bodyRng(conversion, b.id), tiltIsFree(ws, b.id)).tilt,
     locked,
     impacts: ws.impacts[b.id] ?? [],
-    ...(giantImpact ? { giantImpact } : {}),
-    ...(ws.chaoticTilt[b.id] ? { chaoticTilt: true } : {}),
-    ...(ws.bombarded[b.id] ? { bombarded: ws.bombarded[b.id]! } : {}),
+    giantImpact: ws.giantImpacts[b.id],
+    chaoticTilt: ws.chaoticTilt[b.id],
+    bombarded: ws.bombarded[b.id],
     earlyHeat: star.earlyHeat,
-    ...iceMixOf(ws, basics.icy && !giant, b.formedAt, star),
+    iceMix: iceMixOf(ws, basics.icy && !giant, b.formedAt, star),
   };
 }
 
@@ -473,9 +472,9 @@ function iceMixOf(
   icy: boolean,
   formedAt: number,
   star: StarFacts,
-): { iceMix?: Chemistry['ices'] } {
-  if (!icy || !ws.disk) return {};
-  return { iceMix: iceMix(ws.disk.iceLines, formedAt, star.elements.carbonToOxygen) };
+): Chemistry['ices'] | undefined {
+  if (!icy || !ws.disk) return undefined;
+  return iceMix(ws.disk.iceLines, formedAt, star.elements.carbonToOxygen);
 }
 
 /**
@@ -558,7 +557,6 @@ export function moonFixed(
   const heatOf = (e: number) => (tides ? tidalHeatOf(planetMass, radiusKm, distanceKm, e) : 0);
   const basics = bodyBasics(m.mass, radiusKm / EARTH_RADIUS_KM, false);
   const planetDistance = distanceKm / planetRadiusKm;
-  const coating = coatingOf(ws, m, planet, planetDistance);
   return {
     ...NO_FACTS,
     role: 'moon',
@@ -571,7 +569,7 @@ export function moonFixed(
     orbitSpeed: Math.sqrt((GM_EARTH * planetMass) / distanceKm),
     formedTime: m.formedTime,
     formedAt: m.formedAt,
-    ...(m.iceFrom !== undefined ? { iceFrom: m.iceFrom } : {}),
+    iceFrom: m.iceFrom,
     tidalHeat: heatOf(m.forcedE ?? FREE_E),
     ...(m.chain
       ? {
@@ -584,10 +582,10 @@ export function moonFixed(
     tilt: 0,
     locked: isLockedMoon(m),
     impacts: ws.impacts[m.id] ?? [],
-    ...(ws.bombarded[m.id] ? { bombarded: ws.bombarded[m.id]! } : {}),
+    bombarded: ws.bombarded[m.id],
     earlyHeat: star.earlyHeat,
-    ...iceMixOf(ws, basics.icy, m.iceFrom ?? m.formedAt, star),
-    ...(coating ? { coating } : {}),
+    iceMix: iceMixOf(ws, basics.icy, m.iceFrom ?? m.formedAt, star),
+    coating: coatingOf(ws, m, planet, planetDistance),
   };
 }
 
@@ -675,9 +673,8 @@ export function startingValues(f: BodyFixed, star: StarFacts, spread = false): B
   );
   const envelope = f.mass > 0 ? f.ingredients.gas / f.mass : 0;
   const air = melt === 'full' && !isGiant(f) && envelope <= 0 ? magmaOceanAir(f) : {};
-  return {
+  const values: BodyStateValues = {
     melt,
-    ...(melt !== 'none' ? { meltTime: f.formedTime } : {}),
     heat: startingHeat(f) + tidalHeatAt(f, f.formedTime),
     volcanic: false,
     tectonics: 'stagnant',
@@ -717,9 +714,11 @@ export function startingValues(f: BodyFixed, star: StarFacts, spread = false): B
     overturns: 0,
     floodBasalt: false,
     plumes: false,
-    ...(isLayered(f) ? { layering: startingLayering(melt, spread) } : {}),
     lost: {},
   };
+  if (melt !== 'none') values.meltTime = f.formedTime;
+  if (isLayered(f)) values.layering = startingLayering(melt, spread);
+  return values;
 }
 
 // ---- The body as it is now (S16c-5) ----------------------------------------------------------------

@@ -135,6 +135,20 @@ export function placeDeposits(
   return orderDeposits(out);
 }
 
+/**
+ * The facts not every body has, unset, before its own: so that all inputs' facts are objects of one
+ * shape, which the rules read faster (as `NO_FACTS` in `state.ts`).
+ */
+const NO_FACTS = {
+  kind: undefined,
+  origin: undefined,
+  group: undefined,
+  iceFrom: undefined,
+  tilt: undefined,
+  rain: undefined,
+  impactSpeed: undefined,
+};
+
 /** The radius and gravity, m/s², of a small body or small moon (no `BodyFixed`). */
 function smallFixed(
   mass: Readonly<Record<Ingredient, number>>,
@@ -150,6 +164,7 @@ function smallFixed(
   const radiusKm = smallRadiusKm(mass);
   const gm = m * GM_EARTH;
   return {
+    ...NO_FACTS,
     mass: m,
     ingredients: { ...mass },
     massKg: gm / G,
@@ -175,6 +190,7 @@ function steppedFixed(
 ): DepositFixed {
   const radiusKm = f.radius * EARTH_RADIUS_KM;
   return {
+    ...NO_FACTS,
     mass: f.mass,
     ingredients: { ...f.ingredients },
     massKg: (f.mass * GM_EARTH) / G,
@@ -182,18 +198,17 @@ function steppedFixed(
     areaKm2: 4 * Math.PI * radiusKm ** 2,
     gravity: f.gravity * EARTH_G,
     icy: f.icy,
-    ...(f.kind !== undefined ? { kind: f.kind } : {}),
-    ...(f.origin !== undefined ? { origin: f.origin } : {}),
+    kind: f.kind,
+    origin: f.origin,
     formedAt: f.formedAt,
-    ...(f.iceFrom !== undefined ? { iceFrom: f.iceFrom } : {}),
+    iceFrom: f.iceFrom,
     formedTime: f.formedTime,
     iceLines,
     temperature,
     tilt: f.tilt,
     age,
-    ...(f.bombarded
-      ? { rain: f.bombarded.rate.steady / STEADY_RATE, impactSpeed: f.bombarded.speed }
-      : {}),
+    rain: f.bombarded && f.bombarded.rate.steady / STEADY_RATE,
+    impactSpeed: f.bombarded?.speed,
   };
 }
 
@@ -337,7 +352,7 @@ export function depositInputs(
         disk.iceLines,
       ),
       origin: m.origin,
-      ...(m.iceFrom !== undefined ? { iceFrom: m.iceFrom } : {}),
+      iceFrom: m.iceFrom,
     };
     out.push({
       id: m.id,

@@ -43,16 +43,16 @@ export interface DepositFixed {
   /** Solids at least `ICY_SHARE` water and ices. */
   icy: boolean;
   /** A planet's kind, a moon's origin, a small body's group. */
-  kind?: PlanetKind;
-  origin?: MoonOrigin;
-  group?: SmallBodyGroup;
+  kind?: PlanetKind | undefined;
+  origin?: MoonOrigin | undefined;
+  group?: SmallBodyGroup | undefined;
   /** AU from the star, before migration (a moon's own). */
   formedAt: number;
   /**
    * A moon that took its ices from its planet, or from its planet's disk (S16c-43): where in the
    * star's disk they are found, AU. Read ices by `iceOrigin` (`rules/facts.ts`).
    */
-  iceFrom?: number;
+  iceFrom?: number | undefined;
   /** Years after collapse. */
   formedTime: number;
   /** The disk's ice lines, AU, to read `formedAt` against (S16-5). */
@@ -60,13 +60,13 @@ export interface DepositFixed {
   /** Mean surface temperature today, K: the world's for stepped bodies, else the equilibrium. */
   temperature: number;
   /** Axial tilt, rad: stepped bodies only. */
-  tilt?: number;
+  tilt?: number | undefined;
   /** The star's age: today, years after collapse. */
   age: number;
   /** The comets and asteroids falling where it is, against the Moon's today: stepped bodies only. */
-  rain?: number;
+  rain?: number | undefined;
   /** The typical speed of impacts on it, km/s (`hitSpeed`): stepped bodies only. */
-  impactSpeed?: number;
+  impactSpeed?: number | undefined;
 }
 
 /** What a deposit rule reads about one body (S16-14). */

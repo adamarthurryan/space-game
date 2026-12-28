@@ -291,18 +291,21 @@ export function evolveBody(
     changes: Partial<BodyStateValues>,
     data?: Record<string, number | string>,
   ) => {
-    entries.push({ stage: 'evolution', time, event, ...(data ? { data } : {}), changes });
+    entries.push(
+      data
+        ? { stage: 'evolution', time, event, data, changes }
+        : { stage: 'evolution', time, event, changes },
+    );
     assign(logged, changes);
   };
 
-  const applicable = rules.filter((r) => !r.applies || r.applies(fixed));
-  const streams: (Rng | undefined)[] = applicable.map(() => undefined);
-  const fired: boolean[] = applicable.map(() => false);
-  const dataRules = applicable.filter((r) => r.data);
-  const certainOf = applicable.map((r) => r.odds === 1);
-  /** Whether a rule's effect takes its stream (its fourth argument). */
-  const drawsOf = applicable.map((r) => r.effect.length >= 4);
-  const streamOf = (k: number): Rng => (streams[k] ??= purposeRng(stage, id, applicable[k]!.id));
+  const applicable: { rule: Rule; stream: Rng | undefined; fired: boolean }[] = [];
+  const dataRules: Rule[] = [];
+  for (const rule of rules) {
+    if (rule.applies && !rule.applies(fixed)) continue;
+    applicable.push({ rule, stream: undefined, fired: false });
+    if (rule.data) dataRules.push(rule);
+  }
 
   const dated = episodes.filter((r) => r.applies(fixed));
   const stripped = episodes.length > 0 && fixed.giantImpact?.stripped !== undefined;
@@ -350,19 +353,21 @@ export function evolveBody(
         }
       }
     }
-    for (let r = 0; r < applicable.length; r++) {
-      const rule = applicable[r]!;
+    for (const tried of applicable) {
+      const { rule } = tried;
       for (let n = 0; n < (rule.again ? MAX_REPEATS : 1); n++) {
-        if (rule.once && fired[r]) break;
+        if (rule.once && tried.fired) break;
         const f = now();
         if (!rule.when(values, f, c)) break;
         // Always one draw while the condition holds, so the odds can change without moving the
         // stream; but a certain rule (odds 1) draws nothing, and its stream is made only if its
-        // effect takes one (each rule's stream is its own, so no other rule's draws move).
-        const certain = certainOf[r]!;
-        const rng = certain && !drawsOf[r] ? undefined : streamOf(r);
+        // effect takes one, its fourth argument (each rule's stream is its own, so no other rule's
+        // draws move).
+        const certain = rule.odds === 1;
+        const draws = !certain || rule.effect.length >= 4;
+        const rng = draws ? (tried.stream ??= purposeRng(stage, id, rule.id)) : undefined;
         if (!certain && !(next(rng!) < ruleOdds(rule, values, f, c))) break;
-        fired[r] = true;
+        tried.fired = true;
         const time = rule.time ? rule.time(values, f, c) : c.time;
         const data = rule.data?.(values, f, c, start ?? values);
         log(rule.id, time, apply(values, rule.effect(values, f, c, rng!)) ?? {}, data);

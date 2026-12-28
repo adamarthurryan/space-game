@@ -224,19 +224,20 @@ const outgassedCo2 = (s: Readonly<BodyStateValues>, f: BodyFixed, years: number)
 const volcanism: Process = (s, f, c) => {
   if (!hasSurface(s, f)) return undefined;
   const active = s.heat >= VOLCANIC_HEAT;
-  const crossed: Crossing[] = [];
-  if (active && !s.volcanic) {
-    crossed.push({ id: 'volcanism-began', changes: { volcanic: true, volcanicStart: c.time } });
-  } else if (!active && s.volcanic) {
-    crossed.push({ id: 'volcanism-ended', changes: { volcanic: false, volcanicEnd: c.time } });
+  if (!active) {
+    if (!s.volcanic) return undefined;
+    const changes = { volcanic: false, volcanicEnd: c.time };
+    return { crossed: [{ id: 'volcanism-ended', changes }] };
   }
-  if (!active) return crossed.length > 0 ? { crossed } : undefined;
+  const began: Crossing[] | undefined = s.volcanic
+    ? undefined
+    : [{ id: 'volcanism-began', changes: { volcanic: true, volcanicStart: c.time } }];
   const co2 = outgassedCo2(s, f, c.dt);
-  if (!(co2 > 0)) return crossed.length > 0 ? { crossed } : undefined;
+  if (!(co2 > 0)) return began && { crossed: began };
   const air: Air = { ...s.air };
   air['carbon-dioxide'] = (air['carbon-dioxide'] ?? 0) + co2;
   air.nitrogen = (air.nitrogen ?? 0) + OUTGAS_N2 * co2;
-  return crossed.length > 0 ? { set: { air }, crossed } : { set: { air } };
+  return began ? { set: { air }, crossed: began } : { set: { air } };
 };
 
 // ---- Magnetic fields (S16c-27) ----------------------------------------------------------------------
@@ -519,7 +520,7 @@ export function surfaceTemperatureOf(
   const tEq = 278.6 * ((1 - albedo) * flux) ** 0.25;
   const liquid = s.waterState === 'liquid';
   const dry = dryTau(s.air, liquid);
-  let t = tEq * (1 + 0.75 * dry) ** 0.25;
+  let t = dry > 0 ? tEq * (1 + 0.75 * dry) ** 0.25 : tEq;
   if (!liquid) return t;
   // The water vapour's feedback: a few rounds settle it to 0.01 K (its gain is about 0.3).
   for (let k = 0; k < 8; k++) {
