@@ -30,7 +30,7 @@ import {
   isSnowball,
   outgassingShare,
   runawayFlux,
-  surfaceTemperatureOf,
+  groundTemperature,
 } from './processes';
 import { MAX_REPEATS } from './rule';
 import { PLATES_HEAT, PLATES_MASS } from './rules/interior';
@@ -112,7 +112,7 @@ export function canFreezeOver(
   if (s.tectonics !== 'plate' && breathes(s, f)) return false;
   if (again) return true;
   if (!(s.surfaceTemperature < SNOWBALL_NEAR)) return false;
-  return surfaceTemperatureOf({ ...s, waterState: 'ice' }, f, fluxOf(f, c), c.time) < FREEZING;
+  return groundTemperature({ ...s, waterState: 'ice' }, f, c) < FREEZING;
 }
 
 const snowball: EpisodeRule = {
@@ -217,9 +217,7 @@ const warming = (
   air: BodyStateValues['air'],
   f: BodyFixed,
   c: StepContext,
-) =>
-  surfaceTemperatureOf({ ...s, air }, f, fluxOf(f, c), c.time) -
-  surfaceTemperatureOf(s, f, fluxOf(f, c), c.time);
+) => groundTemperature({ ...s, air }, f, c) - groundTemperature(s, f, c);
 
 /** Ends an episode at `end`: its line, and what it leaves. */
 function finish(

@@ -532,6 +532,42 @@ export function surfaceTemperatureOf(
 }
 
 /**
+ * The outer edge of the habitable zone, F⊕ (step 15 of sprint 16c): under this flux no air keeps
+ * water liquid. Carbon dioxide warms a cold world only so far: past some 8 bar it scatters more light
+ * than the heat it holds, and it freezes out high up (Kasting 1991's early Mars), which the grey
+ * greenhouse, fitted at Mars and Venus, knows nothing of. That limit, the "maximum greenhouse", is
+ * 0.356 for the Sun; this is the farther, "early Mars" one, 0.32: the light Mars had when its rivers
+ * ran 3.8 billion years ago, whatever other gas helped. Kopparapu et al. 2014, arXiv:1404.5292,
+ * Table 1, as `RUNAWAY`; the same for every mass.
+ */
+export const OUTER_EDGE = {
+  flux: 0.32,
+  a: 5.547e-5,
+  b: 1.526e-9,
+  c: -2.874e-12,
+  d: -5.011e-16,
+} as const;
+
+/** The outer edge's flux round a star of `teff` K (`OUTER_EDGE`). */
+export const outerEdgeFlux = (teff: number): number =>
+  OUTER_EDGE.flux + inStarHeat(OUTER_EDGE, teff);
+
+/**
+ * K at the surface at a step: `surfaceTemperatureOf`, but past the outer edge at most water's
+ * freezing point there, falling with the light as F^¼.
+ */
+export function groundTemperature(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  c: StepContext,
+): number {
+  const flux = fluxOf(f, c);
+  const t = surfaceTemperatureOf(s, f, flux, c.time);
+  const edge = outerEdgeFlux(c.temperature);
+  return flux < edge ? Math.min(t, FREEZING * (flux / edge) ** 0.25) : t;
+}
+
+/**
  * A solid surface at least this hot, K, is molten: a lava world (S15-31), with no crust for an
  * impact's hot water (S15-28). Silicate rock melts from about 1 400 K.
  */
@@ -545,9 +581,7 @@ export const MOLTEN_SURFACE = 1400;
 const temperature: Process = (s, f, c) => {
   const flux = fluxOf(f, c);
   const gaseous = isGiant(f) || s.envelope > 0;
-  const t = gaseous
-    ? GIANT_1BAR * equilibriumTemperatureAt(flux)
-    : surfaceTemperatureOf(s, f, flux, c.time);
+  const t = gaseous ? GIANT_1BAR * equilibriumTemperatureAt(flux) : groundTemperature(s, f, c);
   if (t === s.surfaceTemperature) return undefined;
   const molten = t >= MOLTEN_SURFACE;
   if (!gaseous && molten !== s.surfaceTemperature >= MOLTEN_SURFACE) {
@@ -729,14 +763,16 @@ export const RUNAWAY = {
   d: -1.931e-15,
 } as const;
 
+/** How a limit of the habitable zone moves with the star's temperature: their eq. 4, less its flux. */
+function inStarHeat({ a, b, c, d }: Record<'a' | 'b' | 'c' | 'd', number>, teff: number): number {
+  const t = Math.min(7200, Math.max(2600, teff)) - 5780;
+  return a * t + b * t ** 2 + c * t ** 3 + d * t ** 4;
+}
+
 /** The runaway greenhouse's threshold flux for a planet of `mass` M⊕ round a star of `teff` K. */
 export function runawayFlux(mass: number, teff: number): number {
   const m = Math.min(5, Math.max(0.1, mass));
-  const t = Math.min(7200, Math.max(2600, teff)) - 5780;
-  const { a, b, c, d } = RUNAWAY;
-  return (
-    RUNAWAY.flux + RUNAWAY.perDecade * Math.log10(m) + a * t + b * t ** 2 + c * t ** 3 + d * t ** 4
-  );
+  return RUNAWAY.flux + RUNAWAY.perDecade * Math.log10(m) + inStarHeat(RUNAWAY, teff);
 }
 
 /** Water's boiling point at `pressure` bar, K (the critical point above its pressure). */
@@ -921,7 +957,7 @@ const water: Process = (s, f, c) => {
   if (steamy && !ownVapour(s, f) && fluxOf(f, c) < runawayFlux(f.mass, c.temperature)) {
     const dry = { ...s.air };
     delete dry.water;
-    t = surfaceTemperatureOf({ ...s, air: dry }, f, fluxOf(f, c), c.time);
+    t = groundTemperature({ ...s, air: dry }, f, c);
   }
   // A snowball holds its ice whatever its rising carbon dioxide, until it ends (S16c-25).
   const frozen = isSnowball(s, c.time);
@@ -1165,7 +1201,7 @@ const keepingAir: Process = (s, f, c) => {
       if (ice && p > vapourPressure(ice, s.surfaceTemperature)) {
         // The last step's temperature may predate this air (a magma ocean's, at the start): hold
         // the gas to its vapour pressure at the temperature the present air gives, if warmer.
-        warmed ??= Math.max(s.surfaceTemperature, surfaceTemperatureOf(s, f, fluxOf(f, c), c.time));
+        warmed ??= Math.max(s.surfaceTemperature, groundTemperature(s, f, c));
         p = Math.min(p, vapourPressure(ice, warmed));
       }
       if (gas === 'carbon-dioxide' && locking) {

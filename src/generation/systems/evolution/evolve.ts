@@ -42,13 +42,7 @@ import {
   type WorkingSmallBody,
   type WorkingSystem,
 } from '../types';
-import {
-  fluxOf,
-  GIANT_PROCESSES,
-  PROCESSES,
-  surfaceTemperatureOf,
-  type Process,
-} from './processes';
+import { GIANT_PROCESSES, groundTemperature, PROCESSES, type Process } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
 import { lifeStory, sentientWait, type SentientEvent } from './rules/life';
@@ -375,11 +369,7 @@ export function evolveBody(
     }
     // Seas that came at the step's end start at the temperature they leave, not their steam's or ice's.
     const came = values.waterState === 'liquid' && before !== 'liquid' && !(values.envelope > 0);
-    temperatures.push(
-      came
-        ? surfaceTemperatureOf(values, now(), fluxOf(now(), c), c.time)
-        : values.surfaceTemperature,
-    );
+    temperatures.push(came ? groundTemperature(values, now(), c) : values.surfaceTemperature);
     if (k === snapshot) at = { ...values, air: { ...values.air } };
   }
 
@@ -422,8 +412,13 @@ export function evolveBody(
   // they share a date.
   if (episodes.length > 0 && temperatures.length > 0) {
     const waits: Partial<Record<SentientEvent, Rng>> = {};
-    const story = lifeStory(body.values, fixed, entries, times.slice(first), temperatures, (event) =>
-      sentientWait((waits[event] ??= purposeRng(stage, id, event))),
+    const story = lifeStory(
+      body.values,
+      fixed,
+      entries,
+      times.slice(first),
+      temperatures,
+      (event) => sentientWait((waits[event] ??= purposeRng(stage, id, event))),
     );
     if (story.length > 0) {
       for (const { changes } of story) assign(values, changes!);

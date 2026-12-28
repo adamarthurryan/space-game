@@ -23,6 +23,8 @@ import {
   floorPressure,
   outgassingShare,
   ROCK_FLOOR_PRESSURE,
+  groundTemperature,
+  outerEdgeFlux,
   runawayFlux,
   saturationPressure,
   steamLeft,
@@ -255,6 +257,31 @@ describe('processes alone (S15-12)', () => {
     expect(earth.values.air['carbon-dioxide']).toBeLessThan(0.1);
     expect(earth.values.air.nitrogen).toBeGreaterThan(0.5);
     expect(earth.values.air.nitrogen).toBeLessThan(2);
+  });
+
+  it('freezes seas past the outer edge, whatever the carbon dioxide (step 15 of sprint 16c)', () => {
+    // Kopparapu et al. 2014's early Mars limit: 0.32 for the Sun, less light round a red dwarf.
+    expect(outerEdgeFlux(5780)).toBeCloseTo(0.32, 9);
+    expect(outerEdgeFlux(3500)).toBeLessThan(0.26);
+    const today = stepContexts(SUN, { disk: DISK }).at(-1)!;
+    const thick = { air: { 'carbon-dioxide': 20 } };
+    const at = (a: number, air = thick) => {
+      const f = fixedOf({ mass: 1, radius: 1, a });
+      return groundTemperature({ ...startingValues(f, SUN), ...air }, f, today);
+    };
+    const edge = 1 / Math.sqrt(outerEdgeFlux(SUN.temperature));
+    expect(at(edge * 0.99)).toBeGreaterThan(290);
+    expect(at(edge * 1.01)).toBeLessThan(273.15);
+    expect(at(edge * 2)).toBeCloseTo(273.15 / Math.SQRT2, 1);
+    // Thin air is under the limit anyway.
+    const f = fixedOf({ mass: 1, radius: 1, a: 3 });
+    const s = { ...startingValues(f, SUN), air: { nitrogen: 1 } };
+    expect(groundTemperature(s, f, today)).toBe(surfaceTemperatureOf(s, f, 1 / 9, today.time));
+    // Mars's rivers start when the young Sun has brightened enough, not before.
+    const mars = evolve({ mass: 0.107, radius: 0.532, a: 1.524, water: rockyWater(0.005, 0.107) });
+    const thaw = mars.entries.find((e) => e.event === 'water-thawed')!;
+    expect(thaw.time).toBeGreaterThan(4e8);
+    expect(thaw.time).toBeLessThan(8e8);
   });
 
   it('fits the greenhouse through Mars, Earth, Venus and Titan (S15-21)', () => {

@@ -1223,11 +1223,11 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
   'silicate-rock': { any: [0.95, 1] }, // 0.979
   'iron-nickel': { any: [0.72, 0.86], rich: [0.35, 0.49] }, // 0.792, 0.422
   'light-metal-ore': { any: [0.95, 1], rich: [0.2, 0.33] }, // 0.979 (in any rock), 0.262
-  'sulfide-ore': { any: [0.66, 0.8], rich: [0.21, 0.34] }, // 0.754, 0.259
-  'rare-earth-ore': { any: [0.38, 0.51], rich: [0.17, 0.28] }, // 0.445, 0.224
-  'uranium-ore': { any: [0.38, 0.51], rich: [0.15, 0.27] }, // 0.448, 0.191
-  'platinum-ore': { any: [0.48, 0.62], rich: [0.48, 0.62] }, // 0.554, 0.548
-  phosphate: { any: [0.72, 0.85], rich: [0.22, 0.35] }, // 0.820, 0.252
+  'sulfide-ore': { any: [0.66, 0.8], rich: [0.14, 0.24] }, // 0.742, 0.185
+  'rare-earth-ore': { any: [0.33, 0.45], rich: [0.12, 0.22] }, // 0.389, 0.164
+  'uranium-ore': { any: [0.33, 0.45], rich: [0.08, 0.17] }, // 0.391, 0.122
+  'platinum-ore': { any: [0.45, 0.58], rich: [0.44, 0.57] }, // 0.518, 0.508
+  phosphate: { any: [0.72, 0.85], rich: [0.14, 0.24] }, // 0.811, 0.185
   salts: { any: [0.97, 1] }, // 0.992
 };
 
@@ -1265,15 +1265,15 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
   });
 
   it('life wherever its conditions held for long enough, and only there (S16c-34)', () => {
-    // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 29.1%, complex 25.7%,
-    // sentient 9.8% (by chance since step 15), an extinction 9.4% (step 14c, which counts simple
-    // life's too); life under ice 23.6%, complex 14.3%, sentient 4.5% (seed-1 to seed-1000).
+    // Measured: surface life ever 30.2%, today 22.3%, complex 17.1%, sentient 5.3%, an extinction
+    // 7.4%; life under ice 23.6%, complex 14.3%, sentient 4.5% (seed-1 to seed-1000, step 15: seas
+    // end at the habitable zone's outer edge, and sentient life comes by chance).
     const shares: [number, number, number][] = [
-      [stats.having.lifeEver, 0.3, 0.42],
-      [stats.having.life, 0.26, 0.38],
-      [stats.having.complexLife, 0.2, 0.31],
-      [stats.having.sentientLife, 0.06, 0.14],
-      [stats.having.lifeSetBack, 0.05, 0.14],
+      [stats.having.lifeEver, 0.25, 0.36],
+      [stats.having.life, 0.17, 0.28],
+      [stats.having.complexLife, 0.12, 0.22],
+      [stats.having.sentientLife, 0.02, 0.09],
+      [stats.having.lifeSetBack, 0.04, 0.12],
       [stats.having.lifeUnderIce, 0.18, 0.3],
       [stats.having.complexUnderIce, 0.1, 0.19],
       [stats.having.sentientUnderIce, 0.02, 0.08],
@@ -1415,10 +1415,10 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         expect(past.oxidisingYears, what).toBeGreaterThanOrEqual(URANIUM_WATER_YEARS);
       }
     }
-    // 183, 3% of planets, in 15% of systems: 277 before an ore's concentration decided whether it is
-    // rich (step 14c), two by the odds' chance before step 14.
-    expect(jackpots).toBeGreaterThanOrEqual(130);
-    expect(jackpots).toBeLessThanOrEqual(240);
+    // 104, 2% of planets with a surface: 183 before seas ended at the outer edge (step 15), 277 before
+    // an ore's concentration decided whether it is rich (step 14c).
+    expect(jackpots).toBeGreaterThanOrEqual(70);
+    expect(jackpots).toBeLessThanOrEqual(145);
   });
 
   it('every rule whose conditions hold places its deposit, and no other does (S16c-35)', () => {
