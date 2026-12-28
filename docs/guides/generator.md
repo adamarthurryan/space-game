@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16b, the mistakes found while preparing the closing look fixed (`GENERATOR_VERSION` 12; the look itself is still to be held, from [look-16c-close.md](../../planning/notes/look-16c-close.md)).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16c, every stage 6 event dated when it happened (`GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before it).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -140,7 +140,7 @@ A list of steps, in order. **It never changes a planet's mass or orbit** (S14-2)
 
 ### Time steps
 
-`stepTimes(star)`: 30 steps spaced evenly in log(time) from 10 Myr to the star's age (S15-7). An evolved star's 30 steps end at turnoff and 8 more run evenly to its age. A body joins at the first step after it formed. The last step is long, about a fifth of the age (147 Myr at 1 Gyr, 964 Myr at 5 Gyr, 2.1 Gyr at 10 Gyr). Where a process needs to know what happened inside a step (a renewal that ended, a broken chain's tides falling), it dates it by bisection rather than adding steps (S16c-2).
+`stepTimes(star)`: 30 steps spaced evenly in log(time) from 10 Myr to the star's age (S15-7). An evolved star's 30 steps end at turnoff and 8 more run evenly to its age. A body joins at the first step after it formed. The last step is long, about a fifth of the age (147 Myr at 1 Gyr, 964 Myr at 5 Gyr, 2.1 Gyr at 10 Gyr). So every event is dated inside its step (S16c-2, finished in step 16c): by its law where there is one (heat, tides, starlight and the XUV received), else by halving the step until the condition turns. Plates begin at a date drawn inside it. What follows from an event (years of volcanoes or of seas, craters gathered, air breathed out, life's clocks) counts from that date. Cutting every step in four moves the usual date by under a thousandth.
 
 At each step a **context** gives the star then: luminosity (Gough 1981 brightening, then the late track), XUV (saturated, then falling as t^−1.23; Ribas et al. 2005), the XUV received so far, radius, temperature, and the orbit scale of a star losing mass.
 
@@ -371,7 +371,7 @@ For the closing look with the user ([sprint-16c.md](../../planning/sprint-16c.md
 
 - **Giants are too common,** because cores grow too fast (section 4).
 - **Molten worlds under hundreds of bar of steam** are common: water-rich planets that moved in keep their steam.
-- **Other thresholds are still dated at a step's end.** The last steps are a fifth of the star's age long, so in a thousand systems 609 volcanoes, 159 magnetic fields and 218 oceans under ice (96 of them with life) stop exactly today. Step 16b dated only the seas' own changes inside the step.
+- **Thin air on bodies that can't keep it goes by the steps.** Where volcanoes still fill the air that starlight or impacts strip, a step adds all its gas and then takes the loss, so when such a body "loses its air" depends on how long the steps are (by about half its date). A true balance would leave many volcanic moons and hot planets a thin air.
 - **Liquid carbon dioxide has no surface of its own.** Where it is warm enough to rain rather than snow it is told only by its deposit.
 - **Mars stays wet too long:** about 2.4 Gyr, against 1 or less for the real one, because it keeps its thick first air until late.
 - **Some model Earths boil:** without plates nothing takes carbon dioxide out of the air. In studies, weathering without plates can do some of it.

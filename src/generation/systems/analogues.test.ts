@@ -189,7 +189,7 @@ describe("the analogues' life (S16c-34)", () => {
       const last = Math.max(complex, ...extinctions.filter((x) => x < sentient));
       expect(sentient - last).toBeGreaterThanOrEqual(SENTIENT_LIFE_YEARS);
     }
-    // Snowballs, 1.65 a run, hold it back: 155 of the 200 reach complex life (the plan asked for
+    // Snowballs, 1.65 a run, hold it back: 152 of the 200 reach complex life (the plan asked for
     // all), 17 are still making oxygen today, and 28 never had life (step 14c).
     expect(dates(runs, 'complex-life').length / RUNS).toBeGreaterThan(0.7);
     expect(dates(runs, 'oxygen-life').length / wet.length).toBeGreaterThan(0.98);

@@ -1281,6 +1281,65 @@ Hazy planets fell from 2.4 to 1.9 in a hundred, as cold air holds less methane. 
 - **The reports** are made again and every paragraph checked. Shivido (`seed-1071`) no longer shows its ice drying out, so Iandarras (`seed-1231`) takes its place.
 - **Checks:** `npm test` (2 561 tests), lint, build, format check and the smoke files `generated`, `systems` and `saves` pass. `npm run perf`, three times alone: 4.94, 4.68 and 4.81 ms a row against the budget of 5, up from about 4.5, so there is little room left.
 
+### Step 16c (events dated inside a step)
+
+Every stage 6 event is now dated when it happened. Before, most were dated at the end of a step, and the last steps are a fifth of the star's age long. `GENERATOR_VERSION` stays 12 and the fixture is written again.
+
+| Event | How it is dated |
+| --- | --- |
+| volcanoes begin | once the body is in place (formed, and the disk's gas gone), or its envelope lost |
+| volcanoes end; plates stop for lack of heat | where the heat's law passes the threshold |
+| magnetic field begins, dies | the same, on heat less tides, or with the plates, layering or melting that changed it; worked out after the rules |
+| layering | 100 million years of heat after forming, or the impact that melted it |
+| envelope lost | the XUV received that takes the last of it |
+| an ocean under ice begins, freezes | heat's law, or the shell's thickness as the ground's temperature changed; never before its water froze |
+| runaway greenhouse; seas boil, freeze, thaw, condense | the star's light and the air (step 16b), now also under an envelope and in a body's first step |
+| water and ices gone | the pace of their loss: even, by sunlight's limit, or by a share of what is left |
+| surface melts, sets | the ground's temperature, or at once with the seas |
+| air gathered, lost | from the volcanoes, steam or seas that gave or held it, evenly in or by a share of what is left out |
+| plates begin | drawn inside the step from the rule's own stream, while it had seas, and after any overturn; the odds count only that part of the step |
+| lava plains | 300 million years of volcanoes, or when the first basin filled |
+| oxidising water | a billion wet years to the day |
+| ice at the poles, in the ground | since the air or seas went and the ground was cold enough |
+| rings' ice lost, bodies swallowed or dried by a red giant | the star's track |
+| a snowball cut short; a broken core round a young star | when the light reached the runaway's; within the star's life |
+
+- **What goes by the dates uses them:** volcanic and wet years, the gas breathed out, `renewedAt`, craters and basins, life's clocks and endings, and the deposits' `past`. After an envelope is lost, the rest of the step runs as a bare planet's. After plates begin or stop, what they do to the air and the ground runs over the rest of the step (`Rule.then`).
+- **One helper,** `lastHeld`, halves the step on the condition itself. It runs only when a threshold is crossed.
+
+**Dated exactly today,** over seed-1 to seed-1000 (nothing is now, but the summaries of what moves steadily; a test in `seeds.test.ts` holds it):
+
+| Event | All, before | All, after | Today, before | Today, after |
+| --- | --- | --- | --- | --- |
+| volcanoes ended | 3 556 | 3 560 | 609 | 0 |
+| an ocean under ice froze | 3 600 | 3 600 | 218 | 0 |
+| magnetic field died | 3 529 | 3 537 | 159 | 0 |
+| life under ice ended | 2 137 | 1 977 | 96 | 0 |
+| air lost; gathered | 5 423; 3 247 | 5 420; 3 245 | 56; 46 | 0; 0 |
+| plates stopped; began | 148; 268 | 132; 248 | 40; 6 | 0; 0 |
+| seas thawed, boiled, condensed, or water lost | 4 257 | 4 146 | 52 | 0 |
+| surface melted or set | 1 488 | 1 480 | 18 | 0 |
+
+**The present day hardly moved.** Bodies, over the same seeds:
+
+| Bodies with | Before | After |
+| --- | --- | --- |
+| volcanoes | 2 951 | 2 953 |
+| a magnetic field | 747 | 739 |
+| an ocean under ice | 3 357 | 3 357 |
+| life under ice | 472 (236 systems) | 478 (238) |
+| surface life; complex or sentient | 242; 182 | 244; 181 |
+| plates | 120 | 116 |
+| a kind of surface that changed | | 8 |
+| deposits in all | 179 285 | 179 164 |
+
+- **Fewer runaway greenhouses:** 50.7% of systems, from 58.2%. A hot planet that lost its envelope had its steam condense at the step's end and run away in the next; now the steam stays steam, so those seas never were. "Once wet" falls from 1.7 to 1.4 in a hundred planets for the same reason, and a rich sulfide ore from 18.4 to 17.0% of systems.
+- **Fewer oceans under ice ever lived in** (2 609 to 2 455), as many froze some 100 million years sooner than their step's end, before life's half billion years.
+- **Little goes by the steps' length now** (`dates.test.ts`): over 40 systems with every step cut in four, the middle date moves by less than 0.1% and 95% by less than 10%. **One thing still does,** left alone because it is the model and not the date: air on bodies past a shoreline whose volcanoes still fill it. `keepingAir` adds a step's gas and then takes the loss, so the date it is lost moves by about half. A true balance would give many volcanic bodies a thin air they don't have now.
+- **Tests:** no range in `seeds.test.ts` was reset. Three checks changed: seas under only their own steam may be 4 K over the boiling point (two laws for one curve; found on a small moon), Mars's volcanoes end after 2.5 rather than 3 billion years (2.80; 3.0 or later was the step's end), and an Earth may never reach oxygen-making life if its snowballs leave no billion years between them (1 run of 200).
+- **The closing look's reports and the browser's shortlist** are left as they were, as the user decided: a record of the look, to be revisited at the end of milestone 2.
+- **Checks:** `npm test` (2 582 tests), lint, build, format check and the smoke files `generated` and `systems` pass. `npm run perf` fails its one check on rows, three times alone: 5.19, 5.33 and 5.56 ms each against the budget of 5 (4.9 for the code before it, measured the same day). Left so: the user said that speed isn't critical now. The budget is unchanged.
+
 ### Shortlist
 
 The user asked for the 15 chosen systems of the closing look to be at hand in the game. The system browser has a **Shortlist** button beside Make systems, which lists them as its rows; the detail pane says why each was picked. They are data in `src/foundation/content/shortlist.ts` and follow `planning/notes/systems-16c-close/`: replace a system in both places. The list names the generator version it was picked for, and a test fails when `GENERATOR_VERSION` moves on, until it is reviewed. The `systemRows` job takes a list of seeds as well as a range.

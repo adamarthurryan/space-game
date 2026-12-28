@@ -510,7 +510,7 @@ export function evolveBody(
       for (const { changes } of story) assign(values, changes!);
       const oxidised = story.find((e) => e.event === 'oxidising-by-life');
       if (oxidised) {
-        // Its own chance, tried at a step's end, came after life had seen to it.
+        // Life saw to it first, or in the step that had tried its own chance.
         const late = entries.findIndex((e) => e.event === 'oxidising-water');
         if (late >= 0) entries.splice(late, 1);
       }
