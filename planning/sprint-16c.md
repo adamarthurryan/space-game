@@ -1220,3 +1220,14 @@ A system has 2.0 rich materials on average. Planets with 1, 2, 3, 4 and 5 of the
 15. **Bands to look at in the deposits revisit:** rich plate sulfides at 2 to 8% copper may be high (a median of 1.5% for seafloor ores); a rich platinum band to 10 g/t leaves out the best reef, near 20, and the best iron meteorites; the unconfirmed sources in step 14's table.
 16. **Old ice that is only lightly cratered:** 486 of 5 998 bodies with a "cratered-ice" surface. The surface goes by age, the level by how hard the body was hit.
 17. **Speed:** a row takes about 4.5 ms of the 5 allowed. What is left is spread thinly over the steps, plus the engine warming up (about 2.8 ms once warm). Warming up before measuring would show the real cost, if wanted.
+
+### Step 16 (closing look prepared)
+
+The look itself is not yet held. Its note is [look-16c-close.md](notes/look-16c-close.md); the list above is shortened there, with what this step found. Nothing the generator makes has changed.
+
+- **`npm run describe -- --brief`** gives the short report the user asked for: a summary, the resources, one table of planets with their moons, and up to six worlds in a paragraph each. The layout is in `scripts/systems/brief.mjs`. The paragraphs are written by hand from the data, in the `--list` file; without them the script gives plain ones. The full format is unchanged.
+- **26 systems** in [systems-16c-close/](notes/systems-16c-close/all.md): 15 chosen from 12 000 seeds, all new, ten as they come and the real one. The first look's folder is gone. Made by `npm run describe -- --brief --real --list planning/notes/systems-16c-close/notes.json --out planning/notes/systems-16c-close --omnibus all.md`. The numbers in the paragraphs were checked by script against each system's data, then read through.
+- **Found, not fixed** (all in the look note): steam added in a last step after the temperature was worked out (14 bodies in a thousand systems, so step 15's "no impossible state" was wrong); carbon dioxide above the pressure where it condenses (114 bodies); 100 of 140 rocky planets under global ice with no water-ice deposit; belts very close to the star.
+- **Fixed, text only:** a history said "the young star" stripped an envelope, though 79 of 255 were lost after 0.5 billion years.
+- **Checks:** `npm test` (2 539 tests), lint, build, format check and the smoke files `generated` and `systems` pass.
+- **The app:** `screens.mjs` ran headless and its seeds still show what they should. The inspector and map were looked at for five chosen worlds. Nothing is broken. Small things: ⊕ is drawn oversized in history lines, and "with 1.2% nitrogen and oxygen" (Usa VII a) reads as if it covered both gases.

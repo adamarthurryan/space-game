@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** the end of sprint 16c's step 15 (`GENERATOR_VERSION` 12; only the closing look with the user is left).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16, the closing look prepared (`GENERATOR_VERSION` 12, nothing generated has changed since step 15; the look itself is still to be held, from [look-16c-close.md](../../planning/notes/look-16c-close.md)).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -343,7 +343,7 @@ Then `summaryOf` makes the summary. Readers:
 | The map and inspector (`app/`) | the `BodySystem`; tints from the summary; traits and the character line |
 | The system browser | `rowOf(summary)` per system (`stats.ts`), filters (traits, ongoing, life, companions…), diagram and detail |
 | `npm run systems` | the same rows aggregated: shares and spreads by star type, materials, what is found together, the Bodies block; `--csv`; `--detail` (`detailStats.ts`): per-system quintiles, per-planet and per-moon shares and profiles, beside the hand-classified Solar System (`solarReference.ts`) |
-| `npm run describe` | readable markdown of whole systems at the present day, and of the real Solar System |
+| `npm run describe` | readable markdown of whole systems at the present day, and of the real Solar System; `--brief` for the short report |
 | The thousand-seed tests | the same rows, so a number means the same everywhere |
 
 ## 10. Testing and tuning
@@ -369,6 +369,10 @@ For the closing look with the user ([sprint-16c.md](../../planning/sprint-16c.md
 
 - **Giants are too common,** because cores grow too fast (section 4).
 - **Molten worlds under hundreds of bar of steam** are common: water-rich planets that moved in keep their steam.
+- **Steam added after the temperature.** Where seas boil in a history's last step, the world keeps the temperature it had before: 14 bodies in a thousand systems hold far more steam than their temperature allows. Most "oxygen fading" is the same moment.
+- **Carbon dioxide never condenses.** 114 bodies in a thousand systems hold over 1.3 times the pressure at which it would rain or freeze out.
+- **Frozen rocky worlds without a water-ice deposit:** 100 of the 140 rocky planets under global ice.
+- **Belts can lie very close to the star:** from 0.02 AU in 16c-17.
 - **Small seas go unnamed.** A world whose water would cover it less than 100 m deep shows as a desert or volcanic world with no ocean, even with life in its seas.
 - **Mars stays wet too long:** about 2.4 Gyr, against 1 or less for the real one, because it keeps its thick first air until late.
 - **Some model Earths boil:** without plates nothing takes carbon dioxide out of the air. In studies, weathering without plates can do some of it.
