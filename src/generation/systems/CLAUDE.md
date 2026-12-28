@@ -49,11 +49,13 @@ Then the conversion (`convert.ts`, `physical.ts`, `names.ts`) works in km, GM an
 
 - `state.ts`: `BodyStateValues` (what changes), `BodyFixed` (what doesn't, with the starting facts) and `startingValues`. **Read a body's mass, solids, radius, gravity, escape speed, ingredients or `icy` through `bulkOf(fixed, values)`**, never from `fixed` (`ices.test.ts` greps for it); `startOf` gives the starting facts back.
 - **A new optional value goes into `OPTIONAL_VALUES` (`evolve.ts`), a new optional fact into `NO_FACTS` (`state.ts`).** They keep every object in one shape; without it rows are some 15% slower.
-- `processes.ts`: `heat`, `layering`, `volcanism`, `dynamo`, `iceOutgassing`, `envelopeEscape`, `keepingAir`, `temperature`, `water`, `iceLoss`, `airCover`, `resurfacing` and last `bombardment` (`craters.ts`, which needs the date `resurfacing` sets). The ices' physics is in `ices.ts`, the star's in `star.ts`. A threshold crossed is logged (`THRESHOLD_TEXT`); what moves steadily is logged once, at the star's age, as `DRIFT_EVENT`.
+- `processes.ts`: `heat`, `layering`, `volcanism`, `dynamo`, `iceOutgassing`, `envelopeEscape`, `keepingAir`, `temperature`, `water`, `iceLoss`, `settled`, `airCover`, `resurfacing` and last `bombardment` (`craters.ts`, which needs the date `resurfacing` sets). The ices' physics is in `ices.ts`, the star's in `star.ts`. A threshold crossed is logged (`THRESHOLD_TEXT`), at the step's end unless its `Crossing` has a `time` inside the step (or `'water'`, the date the water turned), as seas that boil, freeze, thaw or are lost have; what moves steadily is logged once, at the star's age, as `DRIFT_EVENT`.
 - **A body's entries replay to its last state** (`replay.ts`; tested over every seed): each lists exactly the values it changed in `changes`.
 - `rule.ts`: a `Rule` has `when`, `odds` and an effect. Its stream is made the first time `when` holds, and one number is drawn every time it does; a rule with odds of exactly 1 draws nothing. Roll a one-off chance with `reachedThisStep`, not at every step. Tables: `rules/impacts.ts`, `tides.ts`, `interior.ts`, `water.ts` and `ice.ts`, gathered in `rules/index.ts`.
 - `episodes.ts`: snowballs and overturns, dated events with a beginning and an end, run **before** a step's processes. One that hasn't ended at the star's age is going on now, and nothing else decides that. **A snowball's `waterState` is `'ice'`: read `hasSeas(s, time)`, not `waterState === 'liquid'`**, for what a sea keeps going. A hand-made rule table runs without episodes unless given some.
 - **Temperature:** use `groundTemperature(s, f, c)`, which knows where thick carbon dioxide stops warming (`OUTER_EDGE`, the habitable zone's outer edge); `surfaceTemperatureOf` alone doesn't.
+- **Air, temperature and water agree after every step** (step 16b): `settled` runs `condensed` (`condense.ts`), which finds the temperature together with the air, and holds each gas to its vapour pressure there. Carbon dioxide over it lies on the ground as `co2Ground` (bar), back in the air when it is warmer; nitrogen and methane over it are dropped. So a process that changes air or water needs no temperature of its own, and must come before `settled`.
+- **Under steam** the ground is held to `STEAM_CEILING`, where hot rock's own light gets out, and to `ROCK_BOILS`; starlight alone may be hotter.
 - **Interior and surface volcanism differ.** `volcanic` in the state is the interior's; the present day shows `surfaceVolcanic`, which deep water smothers. Tides are read through `tidalHeatAt(f, time)`, which dies away after a chain breaks.
 - **Craters go in two ways:** all at once where `wholeRenewal` holds (basins only where `basinRenewal` does; weather and seas leave them), and bit by bit under a one-plate body's lava. So `surfaceAge` can be younger than the craters. Shown basins are capped; the whole history's number is `ws.bombarded[id].basins`.
 - **Life** (`rules/life.ts`): `lifeStory` is a pass over the finished log, so nothing in stage 6 may read life, and it doesn't depend on the steps' lengths.
@@ -61,8 +63,8 @@ Then the conversion (`convert.ts`, `physical.ts`, `names.ts`) works in km, GM an
   - **It is certain where its conditions hold; only sentient life has a draw** (decision 672): how long it takes past its minimum, `sentientWait`, from the body's own streams `sentient-life` and `sentient-under-ice`.
   - An extinction (`life-reset`) leaves life at its stage and restarts the clock to the next.
   - Read oxygen through `makesOxygen(life)` and `oxygenFading`, and compare stages with `lifeReached(life, stage)` (`model/system/body.ts`), never with `===`.
-- `presentDay.ts`: `WorldFacts` from the last state, by a fixed order of tests. `traits.ts`: the one place traits and processes going on today are made (`traitsOf`, `ongoingOf`, in `WORLD_TRAITS` order), with no draws; the duty-cycle draws are made by `evolveBody`, as deposits read their result. A new trait also needs its words in `worldText.ts`.
-- `smallBodies.ts` gives asteroids and comets one pass. `belts.ts` and `rings.ts` draw only from their own streams and change nothing else.
+- `presentDay.ts`: `WorldFacts` from the last state, by a fixed order of tests. Liquid water too thin to cover the ground (under 100 m) is `ocean: 'small-seas'`, on a desert or volcanic surface; for "has seas" ask for both `'surface'` and `'small-seas'`. `traits.ts`: the one place traits and processes going on today are made (`traitsOf`, `ongoingOf`, in `WORLD_TRAITS` order), with no draws; the duty-cycle draws are made by `evolveBody`, as deposits read their result. A new trait also needs its words in `worldText.ts`.
+- `smallBodies.ts` gives asteroids and comets one pass. (Stage 5's `smallBodies.ts` places the belts: none nearer the star than `beltInnerLimit`, where a belt grinds itself away. `beltKind` calls one icy, `kuiper`, only past the last planet **and** the water line.) `belts.ts` and `rings.ts` draw only from their own streams and change nothing else.
 
 ## Deposits (`evolution/deposits/`)
 
@@ -73,7 +75,7 @@ Then the conversion (`convert.ts`, `physical.ts`, `names.ts`) works in km, GM an
 - `chemistry.ts`: the body's elements are **measured against rock** (`rockMix`), so 1 is the Sun's rock whatever the star's metals. They move deposits only, never ingredients.
 - `past.ts`: `pastOf` reads the finished log into `PastFacts`, each with the entries it came from (`basis`). A rule's `rests` names the facts it stands on, so that history can say why.
 - A rule sees another's deposit only by naming it in `reads`, and must come after it in the table.
-- `iceStays` / `iceLimit`: no ice where the surface today is too warm for it. A stepped body's water ice is what stage 6 left.
+- `iceStays` / `iceLimit`: no ice where the surface today is too warm for it. A rocky world's frozen seas are `frozen-water`, and `co2Ground` is `fallen-co2`. A stepped body's water ice is what stage 6 left.
 - A solid body needs `rockySurface` for crustal ores; `dirtyIce` lets a never-separated icy one hold bulk rock.
 - After changing a rule, look at `npm run systems` too.
 
@@ -85,7 +87,7 @@ Then the conversion (`convert.ts`, `physical.ts`, `names.ts`) works in km, GM an
 
 `npx vitest run src/generation/systems`. Each file has its own test beside it.
 
-- `seeds.test.ts` runs the generator over a thousand seeds once, for validity, limits and shares. Add a check that needs many systems there rather than running the seeds again, and take mixes from its `stats`. Reset a range only from new results, after finding what moved it.
+- `seeds.test.ts` runs the generator over a thousand seeds once, for validity, limits and shares, and that each world agrees with itself (air, temperature, water, surface, ice, life). Add a check that needs many systems there rather than running the seeds again, and take mixes from its `stats`. Reset a range only from new results, after finding what moved it.
 - `generator12.test.ts` holds hashes of seed-1 to seed-300, by part (`fixtureKit.ts`). After a change meant to alter systems, compare the versions, then write the fixture again (`node scripts/systems/fixture.mjs`) and say in the sprint's notes what moved. The recorded seeds in `generate.test.ts` change with it.
 - `analogues.test.ts` evolves hand-made Solar System bodies over 200 streams each, and `depositAnalogues.test.ts` places their deposits. They pin the physics. Hand-made bodies are in `evolution/testBodies.ts` (`fixedOf`, `evolveMade`).
 - **A test that needs a system with some feature finds it with `findSystem`** (`test/smoke/find.mjs` for smoke tests), rather than naming a seed.
