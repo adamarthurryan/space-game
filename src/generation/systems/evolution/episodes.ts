@@ -51,6 +51,8 @@ export interface EpisodeRule {
   when: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext, again: boolean) => boolean;
   /** When, inside the step, `when` stops holding by heat; the step's end if absent. */
   until?: (f: BodyFixed, from: number, to: number) => number;
+  /** Years after collapse before which none begins: one drawn earlier is passed over. */
+  notBefore?: (f: BodyFixed) => number;
   perGyr: number;
   /** Years, drawn evenly. */
   lasts: readonly [number, number];
@@ -159,6 +161,12 @@ export const OVERTURN_YEARS = [1e7, 1e8] as const;
  * `OUTGAS_N2`.
  */
 export const OVERTURN_CO2 = 0.57;
+/**
+ * Years a new planet needs before it has a lid to overturn: its magma ocean freezes in less than some
+ * 5 to 10 million years outside the runaway greenhouse's reach (Elkins-Tanton 2008, Earth Planet. Sci.
+ * Lett. 271, 181; Hamano, Abe & Genda 2013, Nature 497, 607).
+ */
+export const LID_YEARS = 1e7;
 
 const overturn: EpisodeRule = {
   kind: 'overturn',
@@ -168,6 +176,7 @@ const overturn: EpisodeRule = {
     interiorHeat(f, to) >= OVERTURN_HEAT
       ? to
       : heatFallsUnder((time) => interiorHeat(f, time), OVERTURN_HEAT, from, to),
+  notBefore: (f) => f.formedTime + LID_YEARS,
   perGyr: OVERTURN_PER_GYR,
   lasts: OVERTURN_YEARS,
   active: isOverturning,
@@ -264,11 +273,16 @@ export function runEpisodes(
     }
     if (!rule.when(s, tools.now(), c, t > from)) continue;
     const rng = tools.rng(rule.kind);
+    const earliest = rule.notBefore?.(tools.now()) ?? 0;
     const to = rule.until ? rule.until(tools.now(), t, c.time) : c.time;
     for (let n = 0; n < MAX_REPEATS; n++) {
       const start = t - (Math.log(1 - next(rng)) * YEARS_PER_GYR) / rule.perGyr;
       const years = range(rng, ...rule.lasts);
       if (!(start < to)) break;
+      if (start < earliest) {
+        t = start;
+        continue;
+      }
       if (rule.forGood?.when(s, tools.now())) {
         tools.log(rule.forGood.event, start, rule.forGood.changes());
         break;
@@ -309,6 +323,7 @@ export function stripMantle(
       lost: { ...s.lost, ...off },
       water: s.water * kept,
       air,
+      co2Ground: s.co2Ground * kept,
       renewedAt: time,
       clearedAt: time,
       craters: 0,

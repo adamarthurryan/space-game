@@ -52,6 +52,7 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   spike: null,
   giantImpacts: 0,
   oceans: 0,
+  smallSeas: 0,
   subNeptunes: 0,
   hycean: 0,
   living: 0,

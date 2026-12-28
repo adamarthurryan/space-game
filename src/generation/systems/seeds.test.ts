@@ -32,7 +32,10 @@ import {
   stepTimes,
   SWELLING_GAIN,
 } from './evolution/evolve';
-import { MOLTEN_SURFACE } from './evolution/processes';
+import { vapourPressureOf } from './evolution/condense';
+import { boilingPoint, depthOf, MOLTEN_SURFACE, saturationPressure } from './evolution/processes';
+import { beltId } from './evolution/belts';
+import { beltInnerLimit } from './smallBodies';
 import { episodesOf, SNOWBALL_YEARS, OVERTURN_YEARS } from './evolution/episodes';
 import { replay } from './evolution/replay';
 import { afterImpact, STRIP_CHANCE, STRIP_SHARE } from './giantImpacts';
@@ -45,7 +48,13 @@ import { DEPOSIT_RULES } from './evolution/deposits/rules';
 import { REE_VOLCANIC_YEARS, URANIUM_WATER_YEARS } from './evolution/deposits/rules/history';
 import { CONCENTRATED } from './detailStats';
 import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
-import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
+import {
+  bulkOf,
+  isGiant,
+  stateBodies,
+  type BodyState,
+  type BodyStateValues,
+} from './evolution/state';
 import { ICE_RING_TEMPERATURE, RING_DENSITY, RING_MIN_WIDTH, rocheLimit } from './evolution/rings';
 import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
 import {
@@ -237,7 +246,7 @@ function untraced(body: BodyState, last: BodyStateValues, world: WorldFacts, log
   };
   const problems = [
     !surface[world.surface]() && `surface ${world.surface}`,
-    world.ocean === 'surface' && !traced('waterState') && 'ocean',
+    (world.ocean === 'surface' || world.ocean === 'small-seas') && !traced('waterState') && 'ocean',
     world.ocean === 'under-ice' && !traced('subsurfaceOcean') && 'ocean under ice',
     world.ocean === 'under-hydrogen' && !surface.hycean() && 'ocean under hydrogen',
     world.ice.polar && !logged('polar-ice') && 'polar ice',
@@ -1345,6 +1354,63 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
     expect(lifeless).toBeGreaterThan(5);
   });
 
+  it('every world today agrees with itself: air, temperature, water, surface, life, ice (step 16b)', () => {
+    let worlds = 0;
+    let held = 0;
+    const LEAST_ICE = 0.002;
+    for (const { ws } of runs) {
+      const fixed = new Map(stateBodies(ws).map((b) => [b.id, b.fixed]));
+      for (const [id, s] of Object.entries(ws.states)) {
+        const world = ws.worlds[id]!;
+        if (world.surface === 'gaseous' || world.surface === 'hycean') continue;
+        worlds++;
+        const t = world.temperature;
+        const what = `${ws.seed} ${id} at ${t.toFixed(1)} K`;
+        const { gases } = world.atmosphere;
+        // Each gas is at most at its vapour pressure (and a round of the solution's tolerance).
+        for (const gas of ['carbon-dioxide', 'nitrogen', 'methane'] as const) {
+          const most = vapourPressureOf(gas, t);
+          expect(s.air[gas] ?? 0, `${what}: ${gas}`).toBeLessThanOrEqual(1.02 * most);
+        }
+        if (t < 647) {
+          const steam = gases.water ?? 0;
+          expect(steam, `${what}: steam`).toBeLessThanOrEqual(1.02 * saturationPressure(t));
+        }
+        // Liquid water between its freezing and boiling points, ice below, and life only in seas.
+        const seas = world.ocean === 'surface' || world.ocean === 'small-seas';
+        expect(s.waterState === 'liquid', what).toBe(seas);
+        if (seas) {
+          expect(t, what).toBeGreaterThanOrEqual(273);
+          expect(t, what).toBeLessThan(boilingPoint(world.atmosphere.pressure!) + 1);
+        }
+        if (s.waterState === 'ice' && !world.ongoing.includes('snowball')) {
+          expect(t, what).toBeLessThan(273.16);
+        }
+        if (world.life !== 'none') {
+          expect(seas || world.ongoing.includes('snowball'), what).toBe(true);
+          expect(t, what).toBeLessThanOrEqual(423);
+        }
+        // Its surface by its temperature, and no steam hotter than rock boils but by starlight.
+        expect(world.surface === 'molten', what).toBe(t >= MOLTEN_SURFACE);
+        if (world.ice.global) expect(t, what).toBeLessThan(273.16);
+        // Ice to mine wherever ice covers the ground, and none on a body with no cold place.
+        const ice = (ws.deposits[id] ?? []).filter((d) => d.material === 'water-ice');
+        const depth = depthOf(s.water, bulkOf(fixed.get(id)!, s));
+        if (world.ice.global || (s.waterState === 'ice' && depth > LEAST_ICE)) {
+          expect(ice.length, what).toBeGreaterThan(0);
+          held++;
+        }
+        if (t > 273.16)
+          expect(
+            ice.every((d) => d.setting === 'polar'),
+            what,
+          ).toBe(true);
+      }
+    }
+    expect(worlds).toBeGreaterThan(10_000);
+    expect(held).toBeGreaterThan(1000);
+  });
+
   it('a stepped body holds water ice exactly where stage 6 left ice at its surface (S16c-14)', () => {
     let held = 0;
     for (const { ws } of runs) {
@@ -1778,15 +1844,17 @@ describe('belts over a thousand seeds (S16b-16 to S16b-19)', () => {
       const belts = g.system.belts ?? [];
       expect(belts.length, ws.seed).toBe(ws.belts.length);
       for (const [k, belt] of belts.entries()) {
-        const facts = ws.belts.find(
-          (b) => (b.group === 'inner-belt') === (belt.kind === 'asteroid'),
-        )!;
+        const facts = ws.belts.find((b) => beltId(b.group) === belt.id)!;
         const own = g.summary.smallBodies.filter((b) => b.group === facts.group);
         const at = `${ws.seed} ${belt.id}`;
         expect(belt, at).toMatchObject(facts.population!);
         expect(belt.inner).toBeCloseTo(facts.inner * AU_KM, 0);
         expect(belt.outer).toBeCloseTo(facts.outer * AU_KM, 0);
         if (k > 0) expect(belt.inner, at).toBeGreaterThan(belts[k - 1]!.outer);
+        // Far enough out to have lasted, and "outer" only beyond the water line or another belt.
+        expect(facts.inner, at).toBeGreaterThanOrEqual(beltInnerLimit(ws.star!) * 0.999999);
+        const outer = belt.kind === 'kuiper' || k > 0;
+        expect(belt.name.endsWith(' Outer Belt'), at).toBe(outer);
         // The named bodies are among the belt's: its largest, its counts and its mass.
         expect(belt.largestRadius, at).toBe(Math.max(...own.map((b) => b.radius)));
         const over = (r: number) => own.filter((b) => b.radius > r).length;

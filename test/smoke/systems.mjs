@@ -600,7 +600,9 @@ async function run(page, check) {
       passing.length > 0 && left === `${passing.length} of 1000`,
       `13. "${f.name}" leaves "${left}" (the report has ${passing.length})`,
     );
-    const picked = f.pick?.(passing) ?? passing[0];
+    // A seed of three figures, as the search finds what starts with it: "seed-2" fills the list, which
+    // draws only the rows in view.
+    const picked = f.pick?.(passing) ?? passing.find((r) => /\d{3}$/.test(r.seed));
     await browser.getByLabel('Search').fill(picked.seed);
     const found = page.locator('[role="row"][aria-selected]', {
       has: page.getByText(picked.seed, { exact: true }),

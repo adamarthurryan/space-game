@@ -338,6 +338,7 @@ describe('rowOf (S14-39)', () => {
       outermost: 15,
       waterLine: 1.7,
       oceans: 3,
+      smallSeas: 0,
       subNeptunes: 1,
       hycean: 1,
       living: 1,
@@ -413,8 +414,8 @@ describe('rowOf (S14-39)', () => {
           { a: 15, radius: 4, kind: 'ice-giant', surface: 'cratered', moons: 1, rings: 'faint' },
         ],
         belts: [
-          { group: 'inner-belt', inner: 2, outer: 3, mass: null },
-          { group: 'outer-belt', inner: 20, outer: 40, mass: 6e22 },
+          { group: 'inner-belt', inner: 2, outer: 3, mass: null, icy: false },
+          { group: 'outer-belt', inner: 20, outer: 40, mass: 6e22, icy: true },
         ],
         swallowed: [0.1, 0.2],
       },
@@ -804,7 +805,8 @@ describe('statistics over rows', () => {
     expect(header).toBe(
       'seed,name,starType,starMass,luminosity,age,metallicity,migration,planets,gasGiants,' +
         'iceGiants,temperate,moons,diskMoons,capturedMoons,impactMoons,asteroids,dwarfPlanets,' +
-        'comets,innermost,outermost,waterLine,oceans,subNeptunes,hycean,living,runaway,' +
+        'comets,innermost,outermost,waterLine,oceans,smallSeas,subNeptunes,hycean,living,' +
+        'runaway,' +
         'livedOnce,lifeUnderIce,oxygenLife,complexLife,sentientLife,complexUnderIce,' +
         'sentientUnderIce,rich,starPhase,starRadius,swallowed,thawed,rings,brightRings,' +
         'steppedMoons,plainMoons,chains,titans,europas,ios,callistos,' +
@@ -829,7 +831,7 @@ describe('statistics over rows', () => {
         'phosphate,salts',
     );
     expect(first).toBe(
-      'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,' +
+      'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,0,1,1,1,1,' +
         '2,1,0,0,0,1,0,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
         '0,0,0,2,1,1,2,2,1,1,' +
         '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,' +

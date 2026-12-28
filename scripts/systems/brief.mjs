@@ -41,6 +41,7 @@ const NOW = {
 
 const OCEAN = {
   none: 'none',
+  'small-seas': 'small seas',
   surface: 'surface',
   'under-ice': 'under ice',
   'under-hydrogen': 'under hydrogen',
@@ -98,13 +99,6 @@ export function airText(w, formatPressure) {
   const names = [GAS[main], ...others, ...(oxygen ? ['O₂'] : [])].join(' + ');
   return pressure === undefined ? names : `${names}, ${formatPressure(pressure)}`;
 }
-
-/**
- * The ocean. Life at the surface needs seas, so where the world has life and no named ocean, its
- * seas are there but too small for the game to call an ocean.
- */
-export const oceanText = (w) =>
-  w.ocean === 'none' && w.life !== 'none' ? 'small seas' : OCEAN[w.ocean];
 
 /** "complex", "simple (under ice)", "ended 1.2 Gyr ago", "none". */
 export function lifeText(w, hidden, age) {
@@ -175,7 +169,7 @@ export function bodyTable(rows, age, traitNames, formatPressure) {
       surfaceText(w),
       r.air ?? airText(w, formatPressure),
       r.temperature ?? `${w.temperature.toFixed(0)} K`,
-      oceanText(w),
+      OCEAN[w.ocean],
       lifeText(w, r.hidden, age),
       notableText(w, { ...r.facts, role: r.role }, traitNames) || '—',
     ];

@@ -5,6 +5,7 @@
  * - **The inner belt** (S14-15) fills a gap between two planets: the one just inside the innermost
  *   giant beyond the water line, whose pull kept a planet from forming there, or else the widest.
  * - **The outer belt** (S14-16) lies beyond the last planet, where cores stayed too small.
+ * - **Neither starts closer to the star than `beltInnerLimit`**, where a belt wears itself away.
  * - **Strays** left the inner belt for stretched orbits that cross the planets inside it.
  * - **Comets** (S14-19) are small icy bodies on very stretched orbits, from past the last planet
  *   to near the water line or inside it.
@@ -24,7 +25,7 @@ import { MAJOR_MASS_THRESHOLD_KG, type BodyId } from '../../model/system/body';
 import { stableReach } from './companion';
 import { drawMakeUp } from './cores';
 import { SUN_RADIUS_KM } from './disk';
-import { GM_EARTH, scaleMass, smallMassOf, totalMass } from './physical';
+import { GM_EARTH, KG_PER_EARTH_MASS, scaleMass, smallMassOf, totalMass } from './physical';
 import { purposeRng } from './seed';
 import { EARTH_MASSES_PER_SUN, mutualHillRadius } from './spacing';
 import {
@@ -148,6 +149,34 @@ export interface Zone {
 const periapsis = (b: { a: number; e: number }) => b.a * (1 - b.e);
 const apoapsis = (b: { a: number; e: number }) => b.a * (1 + b.e);
 
+/**
+ * How a belt wears itself away (step 16b of sprint 16c): its bodies break one another up, the smaller
+ * the sooner, and starlight blows the dust out. Wyatt et al. 2007 (ApJ 658, 569, eq. 19) give the most
+ * mass, M⊕, a belt can have left at an age, whatever it began with: 1.4 × 10⁻⁹ r^(13/3) (dr/r) D Q^(5/6)
+ * e^(−5/3) M★^(−4/3) t^(−1), r in AU, D the largest body's diameter in km and t in Myr. Theirs are the
+ * strength Q, J/kg, the eccentricity e and the relative width; with them the Sun's main belt comes out
+ * at 4 × 10⁻⁴ M⊕ at 3 AU, which is what it has.
+ */
+const WEAR = { scale: 1.4e-9, width: 0.5, strength: 200, e: 0.05 } as const;
+/** A belt's mass, in its largest body's, by the sizes of `ASTEROID_SLOPE` (`evolution/belts.ts`). */
+const BELT_PER_LARGEST = 3;
+/** g/cm³, of the stony bodies so close in. */
+const STONE_DENSITY = 2.7;
+
+/**
+ * AU: the closest a belt can be to a star and still hold bodies of the smallest size named here
+ * (`ASTEROID_RADIUS`) at its age: 0.47 for the Sun, and in proportion to (age × M★^(4/3))^(3/13). Closer
+ * in all has been ground to dust. (Rock itself lasts to a few hundredths of an AU, much closer.)
+ */
+export function beltInnerLimit({ age, mass }: Pick<StarFacts, 'age' | 'mass'>): number {
+  const [radius] = ASTEROID_RADIUS;
+  const largest = ((4 / 3) * Math.PI * radius ** 3 * STONE_DENSITY * 1e12) / KG_PER_EARTH_MASS;
+  const perDistance =
+    WEAR.scale * WEAR.width * 2 * radius * WEAR.strength ** (5 / 6) * WEAR.e ** (-5 / 3);
+  const worn = (BELT_PER_LARGEST * largest * mass ** (4 / 3) * (age / 1e6)) / perDistance;
+  return worn ** (3 / 13);
+}
+
 /** The distance `hills` Hill radii beyond the farthest a planet comes, or (−1) inside the closest. */
 function clearOf(planet: WorkingBody, side: 1 | -1, hills: number, starMass: number): number {
   const r = side > 0 ? apoapsis(planet) : periapsis(planet);
@@ -155,8 +184,9 @@ function clearOf(planet: WorkingBody, side: 1 | -1, hills: number, starMass: num
 }
 
 /** The room for a belt between two planets, or null if it is too narrow (S14-15). */
-function gapBetween(inside: WorkingBody, outside: WorkingBody, starMass: number): Zone | null {
-  const inner = clearOf(inside, 1, BELT_CLEARANCE, starMass);
+function gapBetween(inside: WorkingBody, outside: WorkingBody, star: StarFacts): Zone | null {
+  const starMass = star.mass;
+  const inner = Math.max(clearOf(inside, 1, BELT_CLEARANCE, starMass), beltInnerLimit(star));
   const outer = clearOf(outside, -1, BELT_CLEARANCE, starMass);
   if (outer < inner * INNER_BELT_RATIO[0]) return null;
   return {
@@ -168,9 +198,12 @@ function gapBetween(inside: WorkingBody, outside: WorkingBody, starMass: number)
   };
 }
 
-/** How many times as far out one planet's nearest point is as the other's farthest. */
-const gapRatio = (inside: WorkingBody, outside: WorkingBody) =>
-  periapsis(outside) / apoapsis(inside);
+/**
+ * How many times as far out one planet's nearest point is as the other's farthest, or as the closest a
+ * belt can be (`limit`, AU).
+ */
+const gapRatio = (inside: WorkingBody, outside: WorkingBody, limit: number) =>
+  periapsis(outside) / Math.max(apoapsis(inside), limit);
 
 /**
  * Where an inner belt would be, and its chance (S14-15): the gap just inside the innermost giant
@@ -185,17 +218,17 @@ export function innerBeltZone(
   const giant = planets.findIndex(
     (b) => (b.kind === 'gas-giant' || b.kind === 'ice-giant') && b.a > disk.iceLines.water,
   );
-  const besideGiant =
-    giant >= 1 ? gapBetween(planets[giant - 1]!, planets[giant]!, star.mass) : null;
+  const besideGiant = giant >= 1 ? gapBetween(planets[giant - 1]!, planets[giant]!, star) : null;
   if (besideGiant) return { zone: besideGiant, chance: GIANT_BELT_CHANCE };
 
+  const limit = beltInnerLimit(star);
   let widest = 0;
   for (let k = 1; k < planets.length; k++) {
-    const ratio = gapRatio(planets[k - 1]!, planets[k]!);
-    if (widest < 1 || ratio > gapRatio(planets[widest - 1]!, planets[widest]!)) widest = k;
+    const ratio = gapRatio(planets[k - 1]!, planets[k]!, limit);
+    if (widest < 1 || ratio > gapRatio(planets[widest - 1]!, planets[widest]!, limit)) widest = k;
   }
   if (widest < 1) return null;
-  const zone = gapBetween(planets[widest - 1]!, planets[widest]!, star.mass);
+  const zone = gapBetween(planets[widest - 1]!, planets[widest]!, star);
   return zone && { zone, chance: WIDEST_GAP_CHANCE };
 }
 
@@ -211,7 +244,7 @@ export function outerBeltZone(
   const last = planets.at(-1);
   if (!last) return null;
   const reach = stableReach(star);
-  const inner = clearOf(last, 1, BELT_CLEARANCE, star.mass);
+  const inner = Math.max(clearOf(last, 1, BELT_CLEARANCE, star.mass), beltInnerLimit(star));
   const outer = Math.min(inner * OUTER_BELT_RATIO[1], disk.outerEdge, reach);
   if (outer < inner * OUTER_BELT_RATIO[0]) return null;
   const closest = clearOf(last, 1, ORBIT_CLEARANCE, star.mass);
@@ -221,7 +254,7 @@ export function outerBeltZone(
 /** Where strays come from without a belt: beyond the last planet inside the water line, or the first. */
 function straySource(planets: readonly WorkingBody[], star: StarFacts, disk: DiskFacts): Zone {
   const inside = planets.filter((b) => b.a < disk.iceLines.water).at(-1) ?? planets[0]!;
-  const inner = clearOf(inside, 1, BELT_CLEARANCE, star.mass);
+  const inner = Math.max(clearOf(inside, 1, BELT_CLEARANCE, star.mass), beltInnerLimit(star));
   const outer = inner * STRAY_SOURCE_RATIO;
   return { inner, outer, closest: inner, farthest: outer, inside };
 }

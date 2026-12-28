@@ -11,19 +11,19 @@ Made by `npm run describe -- --brief` with generator 12; each system is also in 
 | System | Seed | Star | Age | Planets | Why, or in a line |
 | --- | --- | --- | --- | --- | --- |
 | [Thiandi](#seed-11323) | `seed-11323` | K (orange dwarf) | 2.01 Gyr | 10 | A world frozen over now, with a flood of lava and an overturn under way nearer the star |
-| [Kriaka](#seed-289) | `seed-289` | F (red giant) | 6.28 Gyr | 9 | A red giant: thawed worlds, and a dead one with all five rich ores |
+| [Kriaka](#seed-289) | `seed-289` | F (red giant) | 6.28 Gyr | 9 | A red giant: an ocean newly thawed, and a dead world with all five rich ores |
 | [Brindeisos](#seed-417) | `seed-417` | G (yellow dwarf) | 6.56 Gyr | 11 | Two neighbouring living planets, each with all five rich ores |
 | [Giavos](#seed-3159) | `seed-3159` | G (yellow dwarf) | 0.84 Gyr | 11 | A young double star, everything still under bombardment |
-| [Cialuda](#seed-774) | `seed-774` | M (red dwarf) | 4.87 Gyr | 9 | A planet whose seas are boiling away now, beside one whose life is just catching up |
+| [Cialuda](#seed-774) | `seed-774` | M (red dwarf) | 4.87 Gyr | 9 | A planet whose seas have just boiled away, beside one whose life is just catching up |
 | [Eileso](#seed-3639) | `seed-3639` | M (red dwarf) | 4.48 Gyr | 12 | Sentient life on a planet with its mantle stripped, with complex life next door |
 | [Ono](#seed-3827) | `seed-3827` | K (orange dwarf) | 10.33 Gyr | 11 | Sentient life three times, once on a "desert" |
 | [Fabates](#seed-588) | `seed-588` | K (orange dwarf) | 6.55 Gyr | 4 | Rich in platinum, with two molten worlds under steam, and nothing alive |
 | [Kava](#seed-10014) | `seed-10014` | G (yellow dwarf) | 4.69 Gyr | 5 | A hot giant, no rocky planets, and a rare Titan round a gas giant |
 | [Usa](#seed-6320) | `seed-6320` | G (yellow dwarf) | 8.24 Gyr | 13 | Sentient life on the large moon of a sub-Neptune |
-| [Goda](#seed-1711) | `seed-1711` | G (yellow dwarf) | 2.20 Gyr | 11 | A hot ocean at 480 K that never cooled enough for life |
-| [Kesi](#seed-57) | `seed-57` | F (yellow-white dwarf) | 5.66 Gyr | 8 | A stripped planet dying today, with a living one safely further out |
+| [Goda](#seed-1711) | `seed-1711` | G (yellow dwarf) | 2.20 Gyr | 11 | A hot ocean at 509 K that never cooled enough for life |
+| [Kesi](#seed-57) | `seed-57` | F (yellow-white dwarf) | 5.66 Gyr | 8 | A stripped planet that outlived its seas, with a living one safely further out |
 | [Raka](#seed-2835) | `seed-2835` | G (yellow dwarf) | 4.83 Gyr | 8 | The closest thing here to another Earth, with a snowball in its past |
-| [Shivido](#seed-1071) | `seed-1071` | M (red dwarf) | 1.51 Gyr | 14 | Fourteen planets round a tiny star, with a desert losing its last ice |
+| [Iandarras](#seed-1231) | `seed-1231` | M (red dwarf) | 2.39 Gyr | 11 | A small world losing its last ice, next to a two-faced one with seas and life |
 | [Hedibi](#seed-1933) | `seed-1933` | M (red dwarf) | 4.78 Gyr | 13 | A water world that has just lost its sentient life, next to a sea under hydrogen |
 
 ## Ten as they come
@@ -37,7 +37,7 @@ Made by `npm run describe -- --brief` with generator 12; each system is also in 
 | [Ilader](#16c-14) | `16c-14` | M (red dwarf) | 10.53 Gyr | 14 | An old red dwarf whose one living world froze |
 | [Kreillirri](#16c-15) | `16c-15` | F (yellow-white dwarf) | 5.90 Gyr | 9 | Three hot planets, three ice giants, and nothing alive |
 | [Zeisi](#16c-16) | `16c-16` | F (yellow-white dwarf) | 5.67 Gyr | 10 | Life that overheated, twice set back before that |
-| [Beri](#16c-17) | `16c-17` | M (red dwarf) | 0.71 Gyr | 14 | A young red dwarf system under heavy bombardment, with metal asteroids close in |
+| [Beri](#16c-17) | `16c-17` | M (red dwarf) | 0.71 Gyr | 14 | A young red dwarf system under heavy bombardment, with nothing alive yet |
 | [Beindena](#16c-18) | `16c-18` | K (orange dwarf) | 7.76 Gyr | 6 | Six giants and no solid planet, after a giant swept the inner system |
 | [Thomondei](#16c-19) | `16c-19` | K (orange dwarf) | 4.14 Gyr | 10 | No life on the surface, but complex life under the ice of two moons |
 
@@ -96,7 +96,7 @@ The real Solar System, judged by the generator's own definitions from confirmed 
 
 Thiandi is an orange dwarf of 0.65 solar masses, 2.0 billion years old, with twice the Sun's share of metals. Five rocky planets lie inside 0.8 AU, then a sub-Neptune, a gas giant heavier than Jupiter, an ice giant and two frozen planets. Three of the five rocky planets are in the middle of something rare. The gas giant has a chain of large moons much like Jupiter's: one volcanic, two with oceans under ice. No companion star.
 
-**Resources.** Light metals and lean sulfides are on the three innermost planets, and carbon dioxide and nitrogen in the air of III, IV and V. Water ice is on the moons and the frozen outer planets; the outer belt adds carbonaceous rock, frozen gases and a little lean iron-nickel. Nothing is rich, though the star is: no planet has yet had plates and life for long enough. Rare earths, uranium and platinum are missing.
+**Resources.** Light metals and lean sulfides are on the three innermost planets, and carbon dioxide and nitrogen in the air of III, IV and V, with more carbon dioxide lying on V's ground. Water ice is the frozen seas of IV and the global ice of V, and is on the moons and the outer planets; the outer belt adds carbonaceous rock, frozen gases and a little lean iron-nickel. Nothing is rich, though the star is: no planet has yet had plates and life for long enough. Rare earths, uranium and platinum are missing.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -104,7 +104,7 @@ Thiandi is an orange dwarf of 0.65 solar masses, 2.0 billion years old, with twi
 | **II** | rocky | 0.55 M⊕ | volcanic | none | 411 K | none | none | magnetic field; locked |
 | **III** | rocky | 0.7 M⊕ | volcanic | CO₂, 62.0 bar | 703 K | none | none | flood lavas now; surface overturned; magnetic field; locked |
 | **IV** | rocky | 1.54 M⊕ | young ice | CO₂ + N₂, 4.24 bar | 261 K | under ice | simple | frozen over now; magnetic field; past mass extinction; volcanoes |
-| **V** | rocky | 1.94 M⊕ | young ice | CO₂, 80.5 bar | 272 K | none | none | magnetic field; volcanoes; 1 small moon |
+| **V** | rocky | 1.94 M⊕ | young ice | CO₂, 36.2 bar | 272 K | none | none | magnetic field; volcanoes; 1 small moon |
 | **VI** | sub-Neptune | 4.32 M⊕ | gas | H₂ | 206 K | none | none | faint rings |
 | **VII** | gas giant | 404 M⊕ | gas | H₂ | 115 K | none | none | 4 small moons |
 | ↳ VII a | rocky moon | 1.9 M☾ | volcanic | none | 81 K | none | none | tidally heated; dark trailing side; innermost of a resonant chain |
@@ -121,7 +121,7 @@ Thiandi is an orange dwarf of 0.65 solar masses, 2.0 billion years old, with twi
 
 **Thiandi IV.** A little heavier than Earth, and an ocean world until 14 million years ago, when its seas froze from pole to pole. Volcanoes still work under the ice, and the 4.2 bar of carbon dioxide and nitrogen they feed will one day thaw it. Life here has been unlucky. A great impact boiled the seas and ended it 0.71 billion years after the star formed; it began again at 1.4, and the freeze has now set back its next step, making oxygen.
 
-**Thiandi V.** The heaviest of the rocky planets has 80 bar of carbon dioxide and is still at the freezing point, 272 K, because it lies past the distance where such air can keep water liquid. Its volcanoes erupt through global ice. It has never had seas, plates or life. Compare IV, a similar planet a little closer in.
+**Thiandi V.** The heaviest of the rocky planets has 36 bar of carbon dioxide, all that can stay a gas at its 272 K; nearly four times as much has fallen to the ground. It stays just below freezing because it lies past the distance where such air can keep water liquid. Its volcanoes erupt through global ice. It has never had seas, plates or life. Compare IV, a similar planet a little closer in.
 
 **Thiandi III.** A hot planet at 703 K under 62 bar of carbon dioxide, with flood lavas pouring out now. Its seas boiled in its first ten million years and the water was gone within about a hundred million. With one unbroken plate, its heat builds up and escapes in bursts: the whole surface turned over 1.3 billion years ago, and today's flood is on that newer ground.
 
@@ -133,42 +133,44 @@ Thiandi is an orange dwarf of 0.65 solar masses, 2.0 billion years old, with twi
 
 ## Kriaka (`seed-289`)
 
-**Why this one:** A red giant with a thaw, on a planet as well as a moon. It also has all five rich ores on a planet whose sentient life has died out.
+**Why this one:** A red giant with a thaw: three planets and a moon have been warmed out of the ice, each to a different end. It also has all five rich ores on a planet whose sentient life has died out.
 
-Kriaka is a red giant of 1.17 solar masses, 6.3 billion years old and 44 times as bright as the Sun. It left the main sequence about 0.6 billion years ago, and has swallowed nothing so far. Its four rocky planets and one sub-Neptune are now far too hot for water; four frozen planets follow. The warm zone has moved out to VI, which is only just below freezing. There are only two moons, no companion and no gas giant.
+Kriaka is a red giant of 1.17 solar masses, 6.3 billion years old and 44 times as bright as the Sun. It left the main sequence about 0.6 billion years ago, and has swallowed nothing so far. Its four rocky planets and one sub-Neptune are now far too hot for water; four frozen planets follow. The thaw has moved outward past VI, which had seas for a while and is now molten, to VII, an ocean for the last 34 million years. VIII and IX are still frozen. There are only two moons, no companion and no gas giant.
 
-**Resources.** IV is rich in sulfides, rare earths, uranium, platinum and phosphate, the only planet here with any of them rich. Its large moon has rich light metals and lean amounts of nearly everything else. Water ice begins at VI, methane is on VI and VII, and lean ammonia only on VIII and in the outer belt. No material is missing, but the best ores lie under 20 bar of steam at 812 K.
+**Resources.** IV is rich in sulfides, rare earths, uranium, platinum and phosphate, the only planet here with any of them rich. Its large moon has rich light metals and lean amounts of nearly everything else. Water ice now begins only at VIII, with a little lean ammonia, and both are in the outer belt. Methane is missing, as the planets whose air had it have thawed, and the best ores lie under 19 bar of steam at 790 K.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **I** | rocky | 1.07 M⊕ | volcanic | CO₂, 0.88 mbar | 1334 K | none | none | surface overturned; locked |
 | **II** | rocky | 1.15 M⊕ | molten | CO₂, 148 bar | 2501 K | none | none | surface overturned; volcanoes; locked |
 | **III** | sub-Neptune | 3.12 M⊕ | gas | H₂ | 933 K | none | none | wandering tilt; faint rings |
-| **IV** | rocky | 1.86 M⊕ | volcanic | steam + N₂ + CO₂, 20.5 bar | 812 K | none | ended 0.3 Gyr ago | knocked over; once wet |
+| **IV** | rocky | 1.86 M⊕ | volcanic | steam + N₂ + CO₂, 19.1 bar | 790 K | none | ended 0.37 Gyr ago | knocked over; once wet |
 | ↳ IV a | rocky moon | 4.3 M☾ | cratered, 4 Gyr | none | 523 K | none | none | thawed; two-faced; once wet; from a giant impact |
-| **V** | rocky | 1.61 M⊕ | volcanic | CO₂, 68.0 bar | 918 K | none | none | water escaping now; thawed; surface overturned; once wet |
-| **VI** | icy | 8.58 M⊕ | young ice | N₂, 3.03 bar | 265 K | under ice | none | hazy; water plumes now; methane rising now; wandering tilt; 1 small moon |
-| **VII** | icy | 9.92 M⊕ | young ice | N₂, 3.03 bar | 206 K | under ice | none | hazy; water plumes now; methane rising now |
-| **VIII** | icy | 5.12 M⊕ | young ice | N₂, 2.28 bar | 146 K | under ice | none | wandering tilt; ice volcanoes |
-| **IX** | icy | 0.15 M⊕ | old ice, 3.1 Gyr | N₂, 1.14 mbar | 118 K | under ice | none | — |
+| **V** | rocky | 1.61 M⊕ | volcanic | CO₂, 230 bar | 1328 K | none | none | thawed; surface overturned |
+| **VI** | icy | 8.58 M⊕ | molten | steam, 1044 bar | 1484 K | none | none | thawed; wandering tilt; 1 small moon |
+| **VII** | icy | 9.92 M⊕ | ocean | CO₂ + steam, 74.1 bar | 482 K | surface | none | thawed |
+| **VIII** | icy | 5.12 M⊕ | young ice | N₂, 2.24 bar | 149 K | under ice | none | wandering tilt; ice volcanoes |
+| **IX** | icy | 0.15 M⊕ | old ice, 3.1 Gyr | N₂, 1.01 mbar | 118 K | under ice | none | — |
 
-**Kriaka IV.** This planet was alive for 5.2 billion years. Life began at 0.8 billion years, made oxygen from 1.8 and was complex from 2.8. Sentient life came late, at 5.6, and had some 370 million years before the swelling star boiled the seas 0.3 billion years ago. What is left is volcanic ground under 20 bar of steam, nitrogen and carbon dioxide. The plates, long volcanism and oxygen of that history also made its five rich ores.
+**Kriaka IV.** This planet was alive for 5.1 billion years. Life began at 0.8 billion years, made oxygen from 1.8 and was complex from 2.8. Sentient life came late, at 5.6, and had 300 million years before the swelling star boiled the seas 0.37 billion years ago. What is left is volcanic ground under 19 bar of steam, nitrogen and carbon dioxide. The plates, long volcanism and oxygen of that history also made its five rich ores.
 
-**Kriaka IV a.** A moon of 4.3 Moon masses, made by a giant impact on IV. Its first seas froze about a hundred million years after the start and stayed frozen for nearly six billion years. The red giant melted them 0.3 billion years ago, but they boiled within a further 75 million years and the last water has escaped. It is now airless, cratered rock at 523 K with one side unlike the other.
+**Kriaka IV a.** A moon of 4.3 Moon masses, made by a giant impact on IV. Its first seas froze about a hundred million years after the start and stayed frozen for nearly six billion years. The swelling star melted them 0.37 billion years ago, but they boiled within a further 140 million years, and the last water had escaped 75 million years after that. It is now airless, cratered rock at 523 K with one side unlike the other.
 
-**Kriaka V.** Frozen for most of its life, with very little water. The brightening star melted its ice about half a billion years ago, and it had seas until some 75 million years ago, when they boiled. The last of the steam is escaping now from 68 bar of air that is mostly carbon dioxide, at 918 K.
+**Kriaka V.** Frozen for most of its life, with very little water. The brightening star melted its ice about half a billion years ago, but the seas lasted only 35 million years before they boiled, and the last of the steam escaped 75 million years ago. The carbon dioxide that had lain frozen on the ground is now in the air as well: 230 bar of it, at 1 328 K.
 
-**Kriaka VI.** A frozen planet of 8.6 Earth masses, under 3 bar of hazy nitrogen and methane. The swelling star has raised its sunlight from 0.08 to 1.7 times Earth's, and its surface from 135 to 265 K, so it is only a few degrees from melting. Plumes of water break through the ice from the ocean below, and methane is rising with them.
+**Kriaka VI.** A planet of 8.6 Earth masses, 63% water, that was frozen for 6.2 billion years. The swelling star has raised its sunlight from 0.08 to 1.7 times Earth's. The ice melted 0.1 billion years ago, and 17 million years ago the seas began to boil away into the thickest steam the generator allows, a thousand bar of it. The surface is now molten, at 1 484 K.
+
+**Kriaka VII.** The next planet out, and VI some 80 million years earlier: its ice melted 34 million years ago, and it is an ocean from pole to pole. The carbon dioxide that had been frozen on it has gone into the air, 74 bar with the steam, and holds the water at 482 K, too hot for life. In time it will boil too.
 
 <a id="seed-417"></a>
 
 ## Brindeisos (`seed-417`)
 
-**Why this one:** All five concentrated ores rich on one planet, twice, on neighbours that are both alive. Also a "desert" whose life is in seas too small to name, a past snowball and mass extinction, and a companion star.
+**Why this one:** All five concentrated ores rich on one planet, twice, on neighbours that are both alive. Also a "desert" whose life is in small seas, a past snowball and mass extinction, and a companion star.
 
 Brindeisos is a yellow dwarf a little smaller than the Sun, 6.6 billion years old, with a red dwarf companion at 421 AU. Eight rocky planets lie inside 2.2 AU, followed by a sub-Neptune, an ice giant and a small frozen planet. Two neighbours, VI and VII, both have complex life. A moon of the ice giant has sentient life under its ice. A late spike of impacts struck at 0.7 billion years.
 
-**Resources.** Very good. VI and VII are each rich in sulfides, rare earths, uranium, platinum and phosphate, and VI's moon is rich in light metals. The star has 1.8 times the Sun's share of phosphorus. Rich ammonia is on XI, the outermost planet, which is also the only source of methane. A thin belt of carbonaceous asteroids between IX and X supplies water ice. Iron-nickel is only lean, on VII's two small moons and one asteroid.
+**Resources.** Very good. VI and VII are each rich in sulfides, rare earths, uranium, platinum and phosphate, and VI's moon is rich in light metals. The star has 1.8 times the Sun's share of phosphorus. Rich ammonia is on XI, the outermost planet, which is also the only source of methane. A thin belt of carbonaceous asteroids between IX and X supplies water ice, and VIII is frozen over, with carbon dioxide on its ground as well. Iron-nickel is only lean, on VII's two small moons and one asteroid.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -177,19 +179,19 @@ Brindeisos is a yellow dwarf a little smaller than the Sun, 6.6 billion years ol
 | **III** | rocky | 0.3 M⊕ | cratered, 1.9 Gyr | none | 628 K | none | none | locked |
 | **IV** | rocky | 0.19 M⊕ | cratered, 3 Gyr | none | 475 K | none | none | locked |
 | **V** | rocky | 0.73 M⊕ | volcanic | CO₂, 81.3 bar | 803 K | none | none | flood lavas now; surface overturned; locked |
-| **VI** | rocky | 0.64 M⊕ | desert | N₂ + O₂, 0.795 bar | 296 K | small seas | complex | knocked over; once frozen over; past mass extinction |
+| **VI** | rocky | 0.64 M⊕ | desert | N₂ + O₂, 0.823 bar | 296 K | small seas | complex | knocked over; once frozen over; past mass extinction |
 | ↳ VI a | rocky moon | 1.4 M☾ | cratered, 5.3 Gyr | none | 269 K | none | none | two-faced; from a giant impact |
 | **VII** | rocky | 1.44 M⊕ | oceans and land | CO₂ + N₂ + O₂, 7.49 bar | 290 K | surface | complex | magnetic field; volcanoes; 2 small moons |
-| **VIII** | rocky | 0.4 M⊕ | old ice, 1.3 Gyr | CO₂ + N₂, 1.35 bar | 192 K | none | none | — |
+| **VIII** | rocky | 0.4 M⊕ | old ice, 1.3 Gyr | CO₂ + N₂, 1.10 bar | 190 K | none | none | — |
 | **IX** | sub-Neptune | 5.46 M⊕ | gas | H₂ | 181 K | none | none | faint rings |
 | **X** | ice giant | 13.3 M⊕ | gas | H₂ | 124 K | none | none | faint rings; 2 small moons |
 | ↳ X a | icy moon | 0.03 M☾ | young ice | none | 78 K | under ice | sentient (under ice) | tidally heated; ice volcanoes; innermost of a resonant chain |
 | ↳ X b | icy moon | 0.015 M☾ | old ice, 6.6 Gyr | none | 78 K | none | none | 2 : 1 with X a |
 | ↳ X c | icy moon | 0.013 M☾ | old ice, 6.6 Gyr | none | 84 K | none | none | 2 : 1 with X b |
 | ↳ X d | icy moon | 0.032 M☾ | old ice, 6.6 Gyr | none | 86 K | none | none | dark leading side; 2 : 1 with X c |
-| **XI** | icy | 0.1 M⊕ | old ice, 3.6 Gyr | N₂, 1.61 mbar | 56 K | under ice | none | — |
+| **XI** | icy | 0.1 M⊕ | old ice, 3.6 Gyr | N₂, 1.40 mbar | 56 K | under ice | none | — |
 
-**Brindeisos VI.** The game calls this a desert, but it has small seas with complex life in them, under 0.8 bar of nitrogen and oxygen at 296 K. A body with 29% of its mass struck it early, knocked it over and left it a large moon. It froze over completely 1.7 billion years ago for 34 million years, a mass extinction that set back sentient life. Its plates have stopped and its volcanoes have only now fallen silent.
+**Brindeisos VI.** A desert with small seas and complex life in them, under 0.8 bar of nitrogen and oxygen at 296 K. A body with 29% of its mass struck it early, knocked it over and left it a large moon. It froze over completely 1.7 billion years ago for 34 million years, a mass extinction that set back sentient life. Its plates have stopped and its volcanoes have only now fallen silent.
 
 **Brindeisos VII.** A larger neighbour with oceans and land, 290 K under 7.5 bar of carbon dioxide, nitrogen and oxygen. It has had an easier life than VI: plates since 0.56 billion years, no snowball, and life that moved on without a break, reaching complex forms 3.5 billion years ago. It keeps its magnetic field and its volcanoes. Nobody here has become sentient yet.
 
@@ -224,13 +226,13 @@ Giavos is a yellow dwarf like the Sun, but only 0.84 billion years old, with an 
 | ↳ VIII b | icy moon | 0.044 M☾ | young ice | none | 99 K | under ice | simple (under ice) | heavily bombarded now; resonance broke 180 Myr ago |
 | ↳ VIII c | icy moon | 0.019 M☾ | young ice | none | 99 K | under ice | simple (under ice) | heavily bombarded now; a basin 1100 km wide; resonance broke 180 Myr ago |
 | ↳ VIII d | icy moon | 0.025 M☾ | young ice | none | 106 K | under ice | simple (under ice) | heavily bombarded now; dark leading side; a basin 1300 km wide; resonance broke 180 Myr ago |
-| **IX** | icy | 9.39 M⊕ | young ice | N₂, 2.33 bar | 84 K | under ice | none | hazy; methane rising now; heavily bombarded now; ice volcanoes |
+| **IX** | icy | 9.39 M⊕ | young ice | N₂, 2.25 bar | 84 K | under ice | none | hazy; methane rising now; heavily bombarded now; ice volcanoes |
 | **X** | ice giant | 12.7 M⊕ | gas | H₂ | 119 K | none | none | bright ice rings; 3 small moons |
 | ↳ X a | icy moon | 0.035 M☾ | young ice | none | 81 K | none | none | heavily bombarded now; a basin 1400 km wide; innermost of a resonant chain |
 | ↳ X b | icy moon | 0.021 M☾ | young ice | none | 81 K | none | none | heavily bombarded now; 2 : 1 with X a |
 | ↳ X c | icy moon | 0.018 M☾ | young ice | none | 67 K | none | none | heavily bombarded now; 2 : 1 with X b |
 | ↳ X d | icy moon | 0.024 M☾ | young ice | none | 71 K | none | none | heavily bombarded now; dark leading side; 2 : 1 with X c |
-| **XI** | icy | 1.98 M⊕ | young ice | N₂, 1.41 mbar | 46 K | under ice | none | heavily bombarded now; ice volcanoes |
+| **XI** | icy | 1.98 M⊕ | young ice | N₂, 0.71 mbar | 46 K | under ice | none | heavily bombarded now; ice volcanoes |
 
 **Giavos II.** The surface here is overturning now, for the second time, and is molten: 1 441 K under 114 bar of carbon dioxide, 39 days from the star. At 1.5 Earth masses it holds its heat well. The lava surface formed 0.72 billion years after the start and this overturn some 60 million years later.
 
@@ -246,9 +248,9 @@ Giavos is a yellow dwarf like the Sun, but only 0.84 billion years old, with an 
 
 ## Cialuda (`seed-774`)
 
-**Why this one:** Oxygen fading on a world that has only just died, an Io and Europa pair, and a red dwarf rich in ore elements. IV also shows the one impossible state found while reading these reports.
+**Why this one:** Oxygen fading on a world that has only just died, an Io and Europa pair, and a red dwarf rich in ore elements.
 
-Cialuda is a red dwarf of 0.47 solar masses, 4.9 billion years old, with twice the Sun's share of phosphorus and sulfur and three times its uranium. Five rocky planets lie inside 0.4 AU, all locked to the star. Two gas giants and two ice giants with 25 moons follow. The slowly brightening star has just ended life on IV and, further out, has let it begin on V. There are no belts and only ten named small bodies.
+Cialuda is a red dwarf of 0.47 solar masses, 4.9 billion years old, with twice the Sun's share of phosphorus and sulfur and three times its uranium. Five rocky planets lie inside 0.4 AU, all locked to the star. Two gas giants and two ice giants with 25 moons follow. The slowly brightening star ended life on IV 52 million years ago and, further out, has let it begin on V. There are no belts and only ten named small bodies.
 
 **Resources.** Good and close together: IV and V are both rich in sulfides, rare earths, platinum and phosphate, and IV in uranium as well, which on V is only lean. Light metals are on every rocky planet. Water ice, methane, ammonia and carbonaceous rock are plentiful among the 25 moons. Iron-nickel is missing altogether, with so few asteroids.
 
@@ -257,7 +259,7 @@ Cialuda is a red dwarf of 0.47 solar masses, 4.9 billion years old, with twice t
 | **I** | rocky | 0.72 M⊕ | volcanic | none | 609 K | none | none | surface overturned; locked |
 | **II** | rocky | 0.29 M⊕ | cratered, 0.49 Gyr | none | 460 K | none | none | locked |
 | **III** | rocky | 0.54 M⊕ | volcanic | none | 325 K | none | none | surface overturned; locked |
-| **IV** | rocky | 0.78 M⊕ | volcanic | steam + O₂, 266 bar | 291 K | none | just ended | oxygen fading now; magnetic field; once wet; locked |
+| **IV** | rocky | 0.78 M⊕ | volcanic | steam + O₂, 225 bar | 805 K | none | ended 52 Myr ago | oxygen fading now; magnetic field; once wet; locked |
 | **V** | rocky | 1.75 M⊕ | oceans and land | CO₂ + N₂ + O₂, 16.5 bar | 290 K | surface | oxygen-making | magnetic field; volcanoes; locked |
 | **VI** | gas giant | 166 M⊕ | gas | H₂ | 173 K | none | none | bright ice rings; 2 small moons |
 | ↳ VI a | icy moon | 1.9 M☾ | old ice, 2.7 Gyr | none | 113 K | none | none | dark leading side; dark trailing side |
@@ -277,9 +279,9 @@ Cialuda is a red dwarf of 0.47 solar masses, 4.9 billion years old, with twice t
 | ↳ IX c | icy moon | 0.047 M☾ | old ice, 4.8 Gyr | none | 23 K | none | none | a basin 1600 km wide |
 | ↳ IX d | icy moon | 0.02 M☾ | old ice, 4.8 Gyr | none | 25 K | none | none | dark leading side; a basin 1200 km wide |
 
-**Cialuda IV.** Until now this planet had complex life, 2.1 billion years of it. The star has brightened enough to boil its seas, its plates have stopped, and its life has died. The oxygen that life made is still in the air and fading. The report gives 266 bar of steam at 291 K, which cannot both be true: the generator set the temperature before the seas boiled (see the look note).
+**Cialuda IV.** Until 52 million years ago this planet had complex life, 2.1 billion years of it. Then the star had brightened enough to boil its seas, and its life died. They are now 225 bar of steam, which hold the ground at 805 K. The plates have stopped, and the oxygen that life made is still in the air and fading.
 
-**Cialuda V.** An ocean planet of 1.75 Earth masses at 290 K, under 16 bar of carbon dioxide, nitrogen and oxygen. It was frozen for its first 2.6 billion years, until its star was bright enough. Its plates, seas and life all date from then. Oxygen-making life arose 0.8 billion years ago, so complex life may follow soon.
+**Cialuda V.** An ocean planet of 1.75 Earth masses at 290 K, under 16 bar of carbon dioxide, nitrogen and oxygen. It was frozen for its first 2.5 billion years, until its star was bright enough. Its plates, seas and life all date from then. Life began at 3.3 billion years and has made oxygen for the last half billion, so complex life may follow in another half billion.
 
 **Cialuda VII a.** A small Io: a rocky moon of a quarter of our Moon's mass, kneaded by tides as the innermost of four in step. It is volcanic and flood lavas are erupting now. Its sulfur stains the next moon out.
 
@@ -355,7 +357,7 @@ Ono is an orange dwarf of 0.71 solar masses and 10.3 billion years old, close to
 | **III** | rocky | 0.65 M⊕ | cratered, 3.8 Gyr | none | 494 K | none | none | surface overturned; locked |
 | **IV** | rocky | 0.93 M⊕ | desert, 3 Gyr | CO₂, 114 bar | 896 K | none | none | surface overturned; locked |
 | **V** | rocky | 0.98 M⊕ | oceans and land | N₂ + CO₂ + O₂, 1.89 bar | 304 K | surface | sentient | locked |
-| **VI** | rocky | 1.01 M⊕ | desert | CO₂ + N₂ + O₂, 7.11 bar | 295 K | small seas | sentient | wandering tilt; surface overturned |
+| **VI** | rocky | 1.01 M⊕ | desert | CO₂ + N₂ + O₂, 7.14 bar | 295 K | small seas | sentient | wandering tilt; surface overturned |
 | **VII** | sub-Neptune | 8.26 M⊕ | gas | H₂ | 211 K | none | none | wandering tilt; faint rings |
 | **VIII** | sub-Neptune | 3.09 M⊕ | gas | H₂ | 160 K | none | none | faint rings |
 | **IX** | gas giant | 67.3 M⊕ | gas | H₂ | 112 K | none | none | faint rings |
@@ -363,8 +365,8 @@ Ono is an orange dwarf of 0.71 solar masses and 10.3 billion years old, close to
 | ↳ IX b | icy moon | 0.095 M☾ | old ice, 10 Gyr | none | 70 K | none | none | dark trailing side; a basin 2100 km wide; resonance broke 5.5 Gyr ago |
 | ↳ IX c | icy moon | 0.062 M☾ | old ice, 10 Gyr | none | 70 K | none | none | dark trailing side; a basin 1700 km wide; resonance broke 5.5 Gyr ago |
 | ↳ IX d | icy moon | 0.22 M☾ | old ice, 10 Gyr | none | 70 K | none | none | — |
-| **X** | icy | 9.1 M⊕ | young ice | N₂, 14.6 mbar | 53 K | under ice | none | extreme seasons; knocked over |
-| ↳ X a | icy moon | 6.2 M☾ | old ice, 7.5 Gyr | N₂, 0.34 mbar | 52 K | none | none | from a giant impact |
+| **X** | icy | 9.1 M⊕ | young ice | N₂, 6.96 mbar | 53 K | under ice | none | extreme seasons; knocked over |
+| ↳ X a | icy moon | 6.2 M☾ | old ice, 7.5 Gyr | N₂, 0.31 mbar | 52 K | none | none | from a giant impact |
 | **XI** | ice giant | 13.9 M⊕ | gas | H₂ | 59 K | none | none | faint rings; 4 small moons |
 | ↳ XI a | icy moon | 0.012 M☾ | young ice | none | 37 K | under ice | sentient (under ice) | water plumes now; tidally heated; innermost of a resonant chain |
 | ↳ XI b | icy moon | 0.033 M☾ | old ice, 10 Gyr | none | 40 K | none | none | stained by sulfur; 2 : 1 with XI a |
@@ -374,32 +376,32 @@ Ono is an orange dwarf of 0.71 solar masses and 10.3 billion years old, close to
 
 **Ono V.** Almost exactly Earth's mass, with seas and land at 304 K and an air of nitrogen, carbon dioxide and oxygen at 1.9 bar. Its life moved on as fast as it could, then waited: complex life at 2.8 billion years, sentient life only at 8.0. The plates stopped at 6.4 and the volcanoes a little after sentient life arose, so this is a quiet, ageing world.
 
-**Ono VI.** Called a desert because its water would cover it less than 100 m deep, though it has small seas at 295 K and 7 bar of carbon dioxide, nitrogen and oxygen. It overturned several times when young and got its plates and its life late, at 2.5 and 3.2 billion years. Sentient life arose at 7.5, earlier than on its neighbour V. Its tilt wanders with no large moon to hold it.
+**Ono VI.** A desert with small seas, as its water would cover it less than 100 m deep, at 295 K and 7 bar of carbon dioxide, nitrogen and oxygen. It overturned several times when young and got its plates and its life late, at 2.5 and 3.2 billion years. Sentient life arose at 7.5, earlier than on its neighbour V. Its tilt wanders with no large moon to hold it.
 
 **Ono XI a.** An ice moon 534 km in radius, warmed by tides, with an ocean under young ice and plumes breaking through it now. Its life has been complex for 7.7 billion years and sentient for 1.5. Its surface is at 37 K, and nothing on it but the plumes hints at what is below.
 
-**Ono X.** A frozen planet of 9 Earth masses that was knocked over by an early impact, so its seasons are extreme. The blow threw off a moon of 6 Moon masses. An ocean remains under the ice. The air is thin nitrogen, 15 mbar at 53 K.
+**Ono X.** A frozen planet of 9 Earth masses that was knocked over by an early impact, so its seasons are extreme. The blow threw off a moon of 6 Moon masses. An ocean remains under the ice. The air is thin nitrogen, 7 mbar at 53 K.
 
 <a id="seed-588"></a>
 
 ## Fabates (`seed-588`)
 
-**Why this one:** Rich in platinum: 21 broken iron cores among the asteroids. Its two molten planets under steam show another point for the look.
+**Why this one:** Rich in platinum: 21 broken iron cores among the asteroids. Its two planets under a thousand bar of steam are molten, near the hottest that steam can make a world.
 
-Fabates is an orange dwarf a little lighter than the Sun, 6.6 billion years old. It is a small system: four planets, no moons, and a belt of asteroids, all within a quarter of an AU. The planets formed between 0.8 and 4.5 AU and drifted inward in the star's first 23 million years. The two that came from the cold brought their water with them, and are now molten under it.
+Fabates is an orange dwarf a little lighter than the Sun, 6.6 billion years old. It is a small system: four planets, no moons, and a sparse belt of asteroids, all within one AU. The planets formed between 0.8 and 4.5 AU and drifted inward in the star's first 23 million years. The two that came from the cold brought their water with them, and are now molten under it.
 
-**Resources.** One thing in plenty: 21 of the 41 named asteroids are broken iron cores, rich in both platinum and iron-nickel, on easy orbits between 0.12 and 0.23 AU. The others are stony. I and II have lean light metals and sulfides. The only ices are on six comets. Methane, nitrogen, rare earths, uranium and salts are missing.
+**Resources.** One thing in plenty: 21 of the 41 named asteroids are broken iron cores, rich in both platinum and iron-nickel, on easy orbits between 0.5 and 1.0 AU. The others are stony. I and II have lean light metals and sulfides. The only ices are on six comets. Methane, nitrogen, rare earths, uranium and salts are missing.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **I** | rocky | 0.096 M⊕ | cratered, 4 Gyr | none | 899 K | none | none | heavily cratered; locked |
 | **II** | rocky | 0.36 M⊕ | cratered, 1.3 Gyr | none | 834 K | none | none | locked |
-| **III** | icy | 0.35 M⊕ | molten | steam, 1000 bar | 3689 K | none | none | locked |
-| **IV** | icy | 0.65 M⊕ | molten | steam, 1000 bar | 3425 K | none | none | locked |
+| **III** | icy | 0.35 M⊕ | molten | steam, 1000 bar | 3000 K | none | none | locked |
+| **IV** | icy | 0.65 M⊕ | molten | steam, 1000 bar | 2881 K | none | none | locked |
 
-**Fabates III.** A planet about a third of Earth's mass, more than half of it water, that formed at 2.3 AU and now circles the star every 11 days. The water is a steam atmosphere of 1 000 bar, the generator's limit, and it holds in so much heat that the surface is molten at 3 689 K. It has been like this for 6.5 billion years, as the star cannot strip so much water.
+**Fabates III.** A planet about a third of Earth's mass, more than half of it water, that formed at 2.3 AU and now circles the star every 11 days. The water is a steam atmosphere of 1 000 bar, the generator's limit, and it holds in so much heat that the surface is molten at 3 000 K, where rock itself begins to boil. It has been like this for 6.5 billion years, as the star cannot strip so much water.
 
-**Fabates IV.** Much the same, with 0.65 Earth masses, 54% water and a surface at 3 425 K. It came the furthest, from 4.5 AU to 0.11, and has had a molten surface since soon after it arrived. Only the bare, cratered neighbours I and II, which started nearer the star and dry, look like ordinary hot planets.
+**Fabates IV.** Much the same, with 0.65 Earth masses, 54% water and a surface at 2 881 K. It came the furthest, from 4.5 AU to 0.11, and has had a molten surface since soon after it arrived. Only the bare, cratered neighbours I and II, which started nearer the star and dry, look like ordinary hot planets.
 
 <a id="seed-10014"></a>
 
@@ -464,7 +466,7 @@ Usa is a star like the Sun, 8.2 billion years old, with thirteen planets: four h
 | ↳ IX c | icy moon | 0.014 M☾ | old ice, 8.2 Gyr | none | 100 K | none | none | a basin 1000 km wide |
 | ↳ IX d | icy moon | 0.015 M☾ | old ice, 8.2 Gyr | none | 100 K | none | none | a basin 1100 km wide |
 | ↳ IX e | icy moon | 0.013 M☾ | old ice, 8.2 Gyr | none | 100 K | none | none | a basin 980 km wide |
-| **X** | icy | 5.96 M⊕ | young ice | N₂, 2.28 bar | 86 K | under ice | none | hazy; methane rising now; knocked over |
+| **X** | icy | 5.96 M⊕ | young ice | N₂, 2.13 bar | 86 K | under ice | none | hazy; methane rising now; knocked over |
 | ↳ X a | icy moon | 3.2 M☾ | old ice, 6.5 Gyr | N₂, 0.116 bar | 84 K | none | none | from a giant impact |
 | **XI** | ice giant | 22.6 M⊕ | gas | H₂ | 98 K | none | none | faint rings; 3 small moons |
 | ↳ XI a | icy moon | 0.031 M☾ | old ice, 8.2 Gyr | none | 61 K | none | none | a basin 1400 km wide |
@@ -476,20 +478,20 @@ Usa is a star like the Sun, 8.2 billion years old, with thirteen planets: four h
 | ↳ XII b | icy moon | 0.046 M☾ | old ice, 8.2 Gyr | none | 47 K | none | none | a basin 1500 km wide |
 | ↳ XII c | icy moon | 0.053 M☾ | old ice, 8.2 Gyr | none | 50 K | none | none | a basin 1700 km wide |
 | ↳ XII d | icy moon | 0.077 M☾ | old ice, 8.2 Gyr | none | 49 K | none | none | dark leading side |
-| **XIII** | icy | 1.46 M⊕ | young ice | N₂, 0.049 mbar | 39 K | under ice | none | knocked over |
-| ↳ XIII a | icy moon | 0.78 M☾ | old ice, 7.8 Gyr | N₂, 0.024 mbar | 42 K | none | none | from a giant impact |
+| **XIII** | icy | 1.46 M⊕ | young ice | N₂, 0.025 mbar | 39 K | under ice | none | knocked over |
+| ↳ XIII a | icy moon | 0.78 M☾ | old ice, 7.8 Gyr | N₂, 0.023 mbar | 42 K | none | none | from a giant impact |
 
 **Usa VII a.** A moon of 11 Moon masses, a little heavier than Mars, thrown off its sub-Neptune by an early impact and circling it every 3.8 days. It has seas and land at 317 K under nearly 10 bar of carbon dioxide with oxygen, and one half unlike the other. Life began at 0.9 billion years, was complex by 2.9, and became sentient half a billion years ago. The volcanoes and the magnetic field died long before that.
 
 **Usa VI.** A Venus three times over: 1.97 Earth masses under 315 bar of carbon dioxide, at 968 K. Its first water boiled and was gone in about twenty million years. Without plates its surface has turned over several times, and it is volcanic still.
 
-**Usa X.** A frozen planet of 6 Earth masses, hazy under 2.3 bar of nitrogen, with methane rising now. An early impact knocked it over and gave it a moon of 3.2 Moon masses, X a, with a thin nitrogen air of its own. X keeps an ocean under young ice; its moon's froze solid 3 billion years ago.
+**Usa X.** A frozen planet of 6 Earth masses, hazy under 2.1 bar of nitrogen, with methane rising now. An early impact knocked it over and gave it a moon of 3.2 Moon masses, X a, with a thin nitrogen air of its own. X keeps an ocean under young ice; its moon's froze solid 3 billion years ago.
 
 <a id="seed-1711"></a>
 
 ## Goda (`seed-1711`)
 
-**Why this one:** A hot world that never cooled enough for life: VI, an ocean at 480 K. Beside it is a world whose life was wiped out by an impact and began again.
+**Why this one:** A hot world that never cooled enough for life: VI, an ocean at 509 K. Beside it is a world whose life was wiped out by an impact and began again.
 
 Goda is a twin of the Sun, 2.2 billion years old. Six rocky planets lie inside 1.8 AU, then a sub-Neptune, two ice giants and two frozen planets. Two of the rocky planets have oceans today. The nearer, V, has simple life; the further, VI, is far too hot for it. Four moons of the ice giants have simple life under their ice. A late spike of impacts came at 0.67 billion years and hit V hard.
 
@@ -502,7 +504,7 @@ Goda is a twin of the Sun, 2.2 billion years old. Six rocky planets lie inside 1
 | **III** | rocky | 0.57 M⊕ | volcanic | none | 472 K | none | none | magnetic field; locked |
 | **IV** | rocky | 0.8 M⊕ | volcanic | CO₂, 73.7 bar | 748 K | none | none | surface overturned; magnetic field |
 | **V** | rocky | 1.09 M⊕ | oceans and land | N₂ + CO₂, 1.62 bar | 292 K | surface | simple | magnetic field; volcanoes |
-| **VI** | rocky | 1.12 M⊕ | oceans and land | CO₂ + steam, 107 bar | 480 K | surface | none | knocked over; surface overturned; magnetic field; volcanoes |
+| **VI** | rocky | 1.12 M⊕ | oceans and land | CO₂ + steam, 141 bar | 509 K | surface | none | knocked over; surface overturned; magnetic field; volcanoes |
 | ↳ VI a | rocky moon | 0.34 M☾ | cratered, 1.6 Gyr | steam, 0.0052 mbar | 208 K | none | none | from a giant impact |
 | **VII** | sub-Neptune | 5.97 M⊕ | gas | H₂ | 226 K | none | none | — |
 | **VIII** | ice giant | 12.2 M⊕ | gas | H₂ | 164 K | none | none | faint rings; 2 small moons |
@@ -515,10 +517,10 @@ Goda is a twin of the Sun, 2.2 billion years old. Six rocky planets lie inside 1
 | ↳ IX b | icy moon | 0.032 M☾ | old ice, 2.2 Gyr | none | 79 K | none | none | a basin 1400 km wide |
 | ↳ IX c | icy moon | 0.085 M☾ | old ice, 2.2 Gyr | none | 79 K | under ice | simple (under ice) | — |
 | ↳ IX d | icy moon | 0.046 M☾ | old ice, 2.2 Gyr | none | 82 K | none | none | dark leading side; a basin 1500 km wide |
-| **X** | icy | 6.18 M⊕ | young ice | N₂, 30.2 mbar | 52 K | under ice | none | ice volcanoes |
-| **XI** | icy | 0.32 M⊕ | young ice | N₂, 0.3 mbar | 42 K | under ice | none | 2 small moons |
+| **X** | icy | 6.18 M⊕ | young ice | N₂, 5.61 mbar | 52 K | under ice | none | ice volcanoes |
+| **XI** | icy | 0.32 M⊕ | young ice | N₂, 0.16 mbar | 42 K | under ice | none | 2 small moons |
 
-**Goda VI.** The further of the two ocean planets is the hotter one, because of its air: 107 bar of carbon dioxide and steam over seas at 480 K, where no life can begin. For most of its history it had no plates to lock the carbon dioxide away. Its ice melted into seas 0.4 billion years ago straight into this heat. Its plates are only now starting, so it may cool in time.
+**Goda VI.** The further of the two ocean planets is the hotter one, because of its air: 141 bar of carbon dioxide and steam over seas at 509 K, where no life can begin. For most of its history it had no plates to lock the carbon dioxide away. Its ice melted into seas 0.5 billion years ago straight into this heat. Its plates are only now starting, so it may cool in time.
 
 **Goda V.** An Earth in the making: 1.09 Earth masses, 292 K, 1.6 bar of nitrogen and carbon dioxide, and plates since 21 million years. Life began at 0.53 billion years, but a great impact boiled the seas and killed it at 0.68. Two more boiled them within a hundred million years, among them one with a crater 4 300 km wide. Life began again at 1.3 and is still simple.
 
@@ -528,11 +530,11 @@ Goda is a twin of the Sun, 2.2 billion years old. Six rocky planets lie inside 1
 
 ## Kesi (`seed-57`)
 
-**Why this one:** A two-faced planet and a planet with a stripped mantle side by side, and oxygen fading now on the second. The only main-sequence F star among the chosen.
+**Why this one:** A two-faced planet and a planet with a stripped mantle side by side; the second had complex life until its small seas boiled. The only main-sequence F star among the chosen.
 
-Kesi is an F star, whiter and brighter than the Sun, of 1.16 solar masses and 5.7 billion years old, near the end of its 5.9 billion years on the main sequence. Six rocky planets and two frozen ones, no giants of any kind, and a single moon. The star's slow brightening has just boiled the seas of IV; V, beyond it, is an ocean world with complex life. No companion, and no late spike.
+Kesi is an F star, whiter and brighter than the Sun, of 1.16 solar masses and 5.7 billion years old, near the end of its 5.9 billion years on the main sequence. Six rocky planets and two frozen ones, no giants of any kind, and a single moon. The star's slow brightening boiled the seas of IV 1.0 billion years ago; V, beyond it, is an ocean world with complex life. No companion, and no late spike.
 
-**Resources.** IV and V are each rich in sulfides, rare earths, uranium, platinum and phosphate, and IV also in iron-nickel, as it lost much of its mantle. One broken iron core in the outer belt adds platinum and iron-nickel. Light metals are lean on the first five planets. Ices start at VII; methane is on VIII and ammonia only in the outer belt. Nothing is missing.
+**Resources.** IV and V are each rich in sulfides, rare earths, uranium, platinum and phosphate, and IV also in iron-nickel, as it lost much of its mantle. One broken iron core in the outer belt adds platinum and iron-nickel. Light metals are lean on the first five planets. Ices start at VI, which has carbon dioxide on its ground as well as water ice; methane is on VIII and ammonia only in the outer belt. Nothing is missing.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -540,19 +542,19 @@ Kesi is an F star, whiter and brighter than the Sun, of 1.16 solar masses and 5.
 | **II** | rocky | 0.77 M⊕ | volcanic | CO₂, 87.4 bar | 961 K | none | none | surface overturned; locked |
 | **III** | rocky | 0.34 M⊕ | cratered, 0.63 Gyr | none | 350 K | none | none | two-faced |
 | ↳ III a | rocky moon | 0.66 M☾ | cratered, 4.8 Gyr | none | 350 K | none | none | from a giant impact |
-| **IV** | rocky | 0.34 M⊕ | desert, 1.1 Gyr | CO₂ + steam + N₂ + O₂, 1.35 bar | 346 K | none | just ended | oxygen fading now; mantle stripped; magnetic field; once wet |
+| **IV** | rocky | 0.34 M⊕ | desert, 1.1 Gyr | CO₂ + N₂, 0.858 bar | 314 K | none | ended 1 Gyr ago | mantle stripped; magnetic field; once wet |
 | **V** | rocky | 0.99 M⊕ | oceans and land | CO₂ + N₂ + O₂, 4.87 bar | 289 K | surface | complex | magnetic field; volcanoes |
-| **VI** | rocky | 1.3 M⊕ | young ice | CO₂ + N₂, 15.5 bar | 234 K | none | none | wandering tilt; surface overturned; volcanoes |
+| **VI** | rocky | 1.3 M⊕ | young ice | CO₂ + N₂, 12.3 bar | 234 K | none | none | wandering tilt; surface overturned; volcanoes |
 | **VII** | icy | 3.61 M⊕ | young ice | N₂, 2.88 bar | 121 K | under ice | none | — |
-| **VIII** | icy | 5.22 M⊕ | young ice | N₂, 1.39 bar | 87 K | under ice | none | hazy; methane rising now |
+| **VIII** | icy | 5.22 M⊕ | young ice | N₂, 1.32 bar | 87 K | under ice | none | hazy; methane rising now |
 
-**Kesi IV.** A third of Earth's mass, and iron-rich since a body struck it in its first 16 million years and stripped away much of its mantle. Its life was killed by an impact, began again and became complex at 3.3 billion years. Now its last small seas have boiled at 346 K and its life has just died. The oxygen it made is fading from an air of carbon dioxide and steam.
+**Kesi IV.** A third of Earth's mass, and iron-rich since a body struck it in its first 16 million years and stripped away much of its mantle. Its life was killed by an impact, began again and became complex at 3.3 billion years. Its small seas boiled 1.0 billion years ago, and its life died with them. The last of the steam has now gone, and it is a dry desert at 314 K under 0.86 bar of carbon dioxide and nitrogen.
 
 **Kesi V.** An Earth-mass planet with oceans and land, 289 K under 4.9 bar of carbon dioxide and nitrogen with oxygen. It has had seas from the start, plates since 0.4 billion years and complex life for 2.8 billion. As the star swells it will in time follow IV.
 
 **Kesi III.** An airless, cratered planet of 0.34 Earth masses at 350 K. Twins in mass, III and IV had quite different lives. A small planet struck III 45 million years after the start, left one half with a thinner crust and threw off the system's only moon. It lost its water at once and its air 2 billion years ago.
 
-**Kesi VI.** A frozen planet at 3.2 AU, heavier than Earth, where even 15 bar of carbon dioxide leaves the ground at 234 K. Volcanoes erupt through the ice, and its surface has turned over many times. Its tilt wanders. It never had seas.
+**Kesi VI.** A frozen planet at 3.2 AU, heavier than Earth, where even 12 bar of carbon dioxide leaves the ground at 234 K. Volcanoes erupt through the ice, and its surface has turned over many times. Its tilt wanders. It never had seas.
 
 <a id="seed-2835"></a>
 
@@ -576,8 +578,8 @@ Raka is a yellow dwarf much like the Sun: 1.04 solar masses and 4.8 billion year
 | ↳ VI b | icy moon | 0.02 M☾ | old ice, 4.8 Gyr | none | 97 K | none | none | a basin 1200 km wide; 2 : 1 with VI a |
 | ↳ VI c | icy moon | 0.026 M☾ | old ice, 4.8 Gyr | none | 97 K | none | none | 3 : 2 with VI b |
 | ↳ VI d | icy moon | 0.075 M☾ | old ice, 4.8 Gyr | none | 101 K | none | none | dark leading side; 2 : 1 with VI c |
-| **VII** | icy | 9.26 M⊕ | young ice | N₂, 0.744 bar | 74 K | under ice | none | hazy; methane rising now; knocked over |
-| ↳ VII a | icy moon | 19 M☾ | young ice | N₂, 0.388 bar | 73 K | under ice | none | from a giant impact |
+| **VII** | icy | 9.26 M⊕ | young ice | N₂, 0.611 bar | 74 K | under ice | none | hazy; methane rising now; knocked over |
+| ↳ VII a | icy moon | 19 M☾ | young ice | N₂, 0.386 bar | 73 K | under ice | none | from a giant impact |
 | **VIII** | ice giant | 12.8 M⊕ | gas | H₂ | 103 K | none | none | faint rings; 1 small moon |
 | ↳ VIII a | icy moon | 0.047 M☾ | old ice, 4.8 Gyr | none | 70 K | none | none | a basin 1500 km wide |
 | ↳ VIII b | icy moon | 0.087 M☾ | old ice, 4.8 Gyr | none | 65 K | none | none | — |
@@ -593,55 +595,46 @@ Raka is a yellow dwarf much like the Sun: 1.04 solar masses and 4.8 billion year
 
 **Raka VI a.** An ice moon 761 km in radius, the innermost of four in step. Its ocean, under young ice with ice volcanoes, has complex life that is 2.3 billion years old. The three moons outside it keep step with it too, but their ice is old and none has an ocean.
 
-<a id="seed-1071"></a>
+<a id="seed-1231"></a>
 
-## Shivido (`seed-1071`)
+## Iandarras (`seed-1231`)
 
-**Why this one:** A small, crowded red dwarf system with an ice desert drying out now, a two-faced planet, plumes, and life in seas too small to name.
+**Why this one:** An ice desert drying out now, which very few systems have, beside a two-faced ocean world with simple life. Chosen in place of Shivido (seed-1071), whose ice desert has since lost its last water.
 
-Shivido is a red dwarf of only 0.22 solar masses, 1.5 billion years old. Fourteen planets reach from 0.014 to 18 AU: five rocky, five icy, three sub-Neptunes and an ice giant. The five rocky ones are all volcanic, and lie within 0.13 AU. Giant impacts were frequent, striking at least seven of the planets and making several of the moons. V has simple life in small seas, and so has the ocean of a moon of XIV.
+Iandarras is a red dwarf of 0.43 solar masses, 2.4 billion years old. A gas giant of 54 Earth masses came in from 5.5 to 1.8 AU in its first three million years, then turned back out to 4.7, and left every orbit inside it stirred. Four rocky planets, all volcanic and locked to the star, lie inside 0.35 AU. Two frozen planets and two sub-Neptunes follow, then the giant and two more frozen planets. IV has seas with simple life.
 
-**Resources.** Thin on ores and thick with ices. Sulfide is rich on V, the only rich deposit, and light metals and phosphate are lean on all five rocky planets. Nitrogen and methane are easy to reach, in the air of VI and VII at only 0.2 to 0.4 AU. Lean ammonia is further out. Iron-nickel, rare earths, uranium and platinum are missing, and only three asteroids are named.
+**Resources.** Plain. Nothing is rich. Light metals and sulfides are lean on all four rocky planets. Water ice is under III's soil and on the frozen planets from V outward, with nitrogen in the air of V and VII and lean ammonia from the giant's moons outward. Rare earths, uranium, platinum and phosphate are missing, and iron-nickel is only lean.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **I** | rocky | 0.29 M⊕ | volcanic | none | 599 K | none | none | magnetic field; locked |
-| **II** | rocky | 0.13 M⊕ | volcanic | none | 451 K | none | none | magnetic field; heavily cratered; locked |
-| **III** | rocky | 0.28 M⊕ | volcanic | none | 344 K | none | none | two-faced; magnetic field; locked |
-| **IV** | rocky | 0.12 M⊕ | volcanic | steam, 3.25 mbar | 266 K | none | none | ice turning to vapour now; once wet; heavily cratered; locked |
-| **V** | rocky | 0.8 M⊕ | volcanic | CO₂, 9.95 bar | 289 K | small seas | simple | magnetic field; locked |
-| **VI** | icy | 1.15 M⊕ | young ice | N₂, 1.60 bar | 128 K | under ice | none | hazy; water plumes now; methane rising now; locked |
-| **VII** | icy | 1.44 M⊕ | young ice | N₂, 2.04 bar | 101 K | under ice | none | hazy; water plumes now; methane rising now |
-| **VIII** | sub-Neptune | 5.21 M⊕ | gas | H₂ | 116 K | none | none | knocked over; faint rings |
-| ↳ VIII a | icy moon | 3.4 M☾ | young ice | N₂, 0.126 bar | 66 K | under ice | none | from a giant impact |
-| **IX** | icy | 1.57 M⊕ | young ice | N₂, 20.5 mbar | 54 K | under ice | none | wandering tilt; ice volcanoes |
-| **X** | sub-Neptune | 2.03 M⊕ | gas | H₂ | 69 K | none | none | faint rings; 2 small moons |
-| **XI** | sub-Neptune | 7.38 M⊕ | gas | H₂ | 56 K | none | none | knocked over |
-| ↳ XI a | icy moon | 2.2 M☾ | young ice | N₂, 0.0085 mbar | 38 K | none | none | from a giant impact |
-| **XII** | icy | 4.01 M⊕ | young ice | none | 24 K | under ice | none | extreme seasons; wandering tilt |
-| **XIII** | icy | 8.53 M⊕ | young ice | none | 18 K | under ice | none | knocked over |
-| ↳ XIII a | icy moon | 5.3 M☾ | young ice | none | 22 K | none | none | from a giant impact |
-| **XIV** | ice giant | 11.1 M⊕ | gas | H₂ | 24 K | none | none | faint rings; 1 small moon |
-| ↳ XIV a | icy moon | 0.038 M☾ | young ice | none | 13 K | under ice | simple (under ice) | tidally heated; ice volcanoes; innermost of a resonant chain |
-| ↳ XIV b | icy moon | 0.017 M☾ | old ice, 1.5 Gyr | none | 16 K | none | none | stained by sulfur; a basin 1100 km wide; 2 : 1 with XIV a |
-| ↳ XIV c | icy moon | 0.032 M☾ | old ice, 1.5 Gyr | none | 15 K | none | none | a basin 1400 km wide |
-| ↳ XIV d | icy moon | 0.02 M☾ | old ice, 1.5 Gyr | none | 16 K | none | none | dark leading side; a basin 1100 km wide |
+| **I** | rocky | 0.26 M⊕ | volcanic | none | 498 K | none | none | locked |
+| **II** | rocky | 1 M⊕ | volcanic | CO₂, 27.5 bar | 542 K | none | none | surface overturned; magnetic field; locked |
+| **III** | rocky | 0.15 M⊕ | volcanic | steam, 3.56 mbar | 267 K | none | none | ice turning to vapour now; once wet; heavily cratered; locked |
+| **IV** | rocky | 0.33 M⊕ | oceans and land | CO₂, 26.9 bar | 323 K | surface | simple | two-faced; volcanoes; locked |
+| **V** | icy | 0.91 M⊕ | young ice | N₂, 1.54 bar | 124 K | under ice | none | ice volcanoes |
+| **VI** | sub-Neptune | 2.05 M⊕ | gas | H₂ | 166 K | none | none | faint rings |
+| **VII** | icy | 0.81 M⊕ | young ice | N₂, 1.18 bar | 86 K | under ice | none | — |
+| **VIII** | sub-Neptune | 2.92 M⊕ | gas | H₂ | 105 K | none | none | faint rings |
+| **IX** | gas giant | 54.4 M⊕ | gas | H₂ | 73 K | none | none | 3 small moons |
+| ↳ IX a | icy moon | 0.23 M☾ | old ice, 2.2 Gyr | none | 46 K | none | none | dark trailing side; a basin 2600 km wide |
+| ↳ IX b | icy moon | 0.066 M☾ | old ice, 2.4 Gyr | none | 49 K | none | none | dark trailing side |
+| ↳ IX c | icy moon | 0.13 M☾ | old ice, 2.4 Gyr | none | 51 K | none | none | dark leading side |
+| **X** | icy | 5.13 M⊕ | young ice | none | 27 K | under ice | none | — |
+| **XI** | icy | 1.34 M⊕ | young ice | none | 24 K | under ice | none | extreme seasons; wandering tilt; 2 small moons |
 
-**Shivido V.** Shown as volcanic with no ocean, but there are small seas with simple life, 0.64 billion years old. The planet has 0.8 Earth masses, plates, a magnetic field and 10 bar of carbon dioxide that hold it at 289 K. It is locked, so one side always faces the star.
+**Iandarras III.** A small world drying out. It had seas for its first 0.37 billion years, until they froze. At a seventh of Earth's mass it is too light to hold much air, and its last ice, under the soil, is now turning to vapour, which gives it 3.6 mbar of steam at 267 K. Volcanoes still erupt, but its magnetic field died 0.75 billion years ago.
 
-**Shivido IV.** A small world drying out. It had seas for its first 0.3 billion years, until they froze. The planet is too light to hold much air, and its last ice, under the soil, is now turning to vapour, which gives it 3 mbar of steam at 266 K. Volcanoes still erupt. Unlike its inner neighbours it has already lost its magnetic field.
+**Iandarras IV.** Two unlike halves, with oceans and land. A body with 4.8% of its mass struck it 24 million years after the star formed and left one side with a thinner crust. It was frozen until 1.2 billion years, when its volcanoes had thickened its air enough. Now it is at 323 K under 27 bar of carbon dioxide, and simple life has lived in its seas for 0.7 billion years.
 
-**Shivido III.** A two-faced planet of 0.28 Earth masses: a body with 3.3% of its mass struck it 74 million years after the start and left one side with a thinner crust. It is volcanic, airless and 344 K, with ice in the craters at its poles that never see the sun.
+**Iandarras II.** An Earth-mass planet that went the other way: its seas boiled in its first ten million years. It is 542 K under 27 bar of carbon dioxide, with one unbroken plate that has foundered and been renewed at least twice. It is the only rocky planet here that still has a magnetic field.
 
-**Shivido VI.** An icy planet slightly heavier than Earth, hazy under 1.6 bar of nitrogen and methane at 128 K. Methane and plumes of water are both rising now from the ocean under its ice. VII, the next planet out, is nearly its twin and is doing the same.
-
-**Shivido VIII a.** A moon of 3.4 Moon masses thrown off a sub-Neptune by a huge impact, from a body with 39% of the planet's mass. It has just enough nitrogen, 0.13 bar, to be called a Titan, and an ocean under young ice.
+**Iandarras IX a.** An old ice moon, the innermost of the giant's three large ones, a quarter of our Moon's mass. It had an ocean under its ice, and simple life in it from 0.5 billion years, until the ocean froze solid at 1.6. The giant's radiation has darkened its trailing side.
 
 <a id="seed-1933"></a>
 
 ## Hedibi (`seed-1933`)
 
-**Why this one:** A sea under hydrogen, a compact chain of planets, a stripped mantle, and a world whose sentient life has just ended with its oxygen still fading.
+**Why this one:** A sea under hydrogen, a compact chain of planets, a stripped mantle, and a world whose sentient life has only just ended, with its oxygen still fading.
 
 Hedibi is a red dwarf of 0.24 solar masses, 4.8 billion years old. Its planets drifted inward early, and eight of the thirteen now crowd inside 0.14 AU: five volcanic rocky ones, a sub-Neptune, a water world and a planet with a sea under hydrogen. Three more sub-Neptunes, a gas giant and a small frozen planet lie further out. All eight inner planets are locked to the star.
 
@@ -655,11 +648,11 @@ Hedibi is a red dwarf of 0.24 solar masses, 4.8 billion years old. Its planets d
 | **IV** | rocky | 0.48 M⊕ | volcanic | none | 456 K | none | none | locked |
 | **V** | rocky | 0.57 M⊕ | volcanic | none | 398 K | none | none | surface overturned; locked |
 | **VI** | sub-Neptune | 3.97 M⊕ | gas | H₂ | 476 K | none | none | locked |
-| **VII** | icy | 1.73 M⊕ | desert | steam + O₂, 1012 bar | 385 K | none | just ended | oxygen fading now; once wet; locked |
+| **VII** | icy | 1.73 M⊕ | desert | steam + O₂, 1012 bar | 1270 K | none | ended 36 Myr ago | oxygen fading now; once wet; locked |
 | **VIII** | sub-Neptune | 4.27 M⊕ | sea under hydrogen | H₂ | 300 K | under hydrogen | none | locked |
 | **IX** | sub-Neptune | 7.18 M⊕ | gas | H₂ | 107 K | none | none | faint rings |
 | **X** | sub-Neptune | 7.34 M⊕ | gas | H₂ | 84 K | none | none | knocked over; faint rings |
-| ↳ X a | icy moon | 8.5 M☾ | old ice, 2.3 Gyr | N₂, 0.5 mbar | 53 K | under ice | none | from a giant impact |
+| ↳ X a | icy moon | 8.5 M☾ | old ice, 2.3 Gyr | N₂, 0.43 mbar | 53 K | under ice | none | from a giant impact |
 | **XI** | sub-Neptune | 6.33 M⊕ | gas | H₂ | 65 K | none | none | faint rings |
 | **XII** | gas giant | 79 M⊕ | gas | H₂ | 40 K | none | none | faint rings; 1 small moon |
 | ↳ XII a | icy moon | 0.068 M☾ | old ice, 4.8 Gyr | none | 25 K | none | none | dark trailing side; a basin 1800 km wide; innermost of a resonant chain |
@@ -667,7 +660,7 @@ Hedibi is a red dwarf of 0.24 solar masses, 4.8 billion years old. Its planets d
 | ↳ XII c | icy moon | 0.18 M☾ | old ice, 4.8 Gyr | none | 26 K | none | none | dark leading side; 2 : 1 with XII b |
 | **XIII** | icy | 0.54 M⊕ | young ice | none | 14 K | under ice | none | extreme seasons; wandering tilt |
 
-**Hedibi VII.** A planet of 1.7 Earth masses, about two thirds water, that moved in from colder regions. It had seas from the start and life from half a billion years; sentient life arose 0.74 billion years ago. The slowly brightening star has now boiled the seas, and that life has just died. The report calls it a desert at 385 K under a thousand bar of steam, a mixture of before and after the boiling (see the look note).
+**Hedibi VII.** A planet of 1.7 Earth masses, about two thirds water, that moved in from colder regions. It had seas from the start and life from half a billion years; sentient life arose 0.74 billion years ago. The slowly brightening star boiled the seas 36 million years ago, and that life died with them. The planet is now at 1 270 K under a thousand bar of steam, with the oxygen that life made still fading.
 
 **Hedibi VIII.** The next planet out, 4.3 Earth masses, half of it water. It kept 0.2% of its mass as hydrogen, and beneath that lies a sea at 300 K. Such worlds are rare here: about one system in four hundred. The generator lets no life begin under hydrogen.
 
@@ -687,11 +680,11 @@ Teindora is a red dwarf of 0.56 solar masses, 2.7 billion years old and poor in 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **I** | rocky | 0.068 M⊕ | cratered, 0.59 Gyr | none | 869 K | none | none | heavily cratered; locked |
 | **II** | rocky | 0.073 M⊕ | cratered, 0.61 Gyr | none | 807 K | none | none | heavily cratered; locked |
-| **III** | icy | 0.16 M⊕ | molten | steam, 1000 bar | 3490 K | none | none | locked |
-| **IV** | icy | 0.21 M⊕ | young ice | N₂, 0.452 bar | 73 K | under ice | none | — |
-| **V** | icy | 1.07 M⊕ | young ice | N₂, 13.3 mbar | 53 K | under ice | none | — |
+| **III** | icy | 0.16 M⊕ | molten | steam, 1000 bar | 2919 K | none | none | locked |
+| **IV** | icy | 0.21 M⊕ | young ice | N₂, 0.451 bar | 73 K | under ice | none | — |
+| **V** | icy | 1.07 M⊕ | young ice | N₂, 7.13 mbar | 53 K | under ice | none | — |
 
-**Teindora III.** A small planet, a sixth of Earth's mass and 59% water, that formed at 1.2 AU and was carried in to 0.037. Its water became 1 000 bar of steam, under which the surface has been molten, now at 3 490 K, for nearly all of its history. It is only 0.006 AU from II, a bare and heavily cratered rock at 807 K.
+**Teindora III.** A small planet, a sixth of Earth's mass and 59% water, that formed at 1.2 AU and was carried in to 0.037. Its water became 1 000 bar of steam, under which the surface has been molten, now at 2 919 K, for nearly all of its history. It is only 0.006 AU from II, a bare and heavily cratered rock at 807 K.
 
 **Teindora IV.** The nearest thing to a mild world here: a fifth of Earth's mass, young ice at 73 K under 0.45 bar of nitrogen, with an ocean below. Its volcanoes fell silent 0.8 billion years ago. No life has begun in the ocean.
 
@@ -745,15 +738,15 @@ Vevindir is an F star just beginning to swell, 7.7 billion years old and slightl
 | **II** | rocky | 0.32 M⊕ | cratered, 3.2 Gyr | none | 453 K | none | none | locked |
 | **III** | rocky | 0.49 M⊕ | desert, 2.1 Gyr | CO₂, 47.9 bar | 635 K | none | none | — |
 | **IV** | rocky | 0.37 M⊕ | oceans and land | CO₂ + steam, 45.0 bar | 480 K | surface | ended 5.8 Gyr ago | past mass extinction; 1 small moon |
-| **V** | rocky | 0.25 M⊕ | desert | CO₂ + O₂, 21.2 bar | 363 K | small seas | complex | — |
+| **V** | rocky | 0.25 M⊕ | desert | CO₂ + O₂, 21.7 bar | 363 K | small seas | complex | — |
 | ↳ V a | rocky moon | 0.11 M☾ | cratered, 7.4 Gyr | none | 223 K | none | none | from a giant impact |
-| **VI** | rocky | 0.84 M⊕ | desert, 0.35 Gyr | CO₂ + N₂, 6.58 bar | 225 K | none | none | knocked over; surface overturned |
+| **VI** | rocky | 0.84 M⊕ | desert, 0.35 Gyr | N₂ + CO₂, 1.60 bar | 185 K | none | none | knocked over; surface overturned |
 | ↳ VI a | rocky moon | 0.41 M☾ | cratered, 7 Gyr | none | 172 K | none | none | from a giant impact |
-| **VII** | icy | 3.79 M⊕ | young ice | N₂, 2.88 bar | 114 K | under ice | none | 1 small moon |
+| **VII** | icy | 3.79 M⊕ | young ice | N₂, 2.88 bar | 115 K | under ice | none | 1 small moon |
 | **VIII** | icy | 9.06 M⊕ | young ice | N₂, 2.88 bar | 90 K | under ice | none | — |
-| **IX** | icy | 0.17 M⊕ | old ice, 4.5 Gyr | N₂, 16.2 mbar | 67 K | none | none | — |
+| **IX** | icy | 0.17 M⊕ | old ice, 4.5 Gyr | N₂, 15.7 mbar | 67 K | none | none | — |
 
-**Vevindir V.** A quarter of Earth's mass, at 363 K under 21 bar of carbon dioxide with nitrogen and oxygen: hot, but not too hot for life. The game calls it a desert, as its seas are small. They melted only 3.8 billion years ago, when the star had brightened enough. Life followed half a billion years later and became complex 1.3 billion years ago, after the volcanoes had already fallen silent.
+**Vevindir V.** A quarter of Earth's mass, at 363 K under 22 bar of carbon dioxide with nitrogen and oxygen: hot, but not too hot for life. It is a desert with small seas. They melted only 4.6 billion years ago, when the star had brightened enough. Life followed half a billion years later and became complex 2.1 billion years ago, after the volcanoes had already fallen silent.
 
 **Vevindir IV.** An ocean at 480 K under 45 bar of carbon dioxide and steam. It had life early, set back by a great impact almost as soon as it began, and making oxygen by 1.5 billion years. Then the seas passed the temperature that life can stand, and it died out 5.8 billion years ago.
 
@@ -770,15 +763,15 @@ Drusorir is an orange dwarf of 0.72 solar masses, 7.1 billion years old. Four sm
 | **I** | rocky | 0.085 M⊕ | cratered, 4.8 Gyr | none | 720 K | none | none | heavily cratered; locked |
 | **II** | rocky | 0.24 M⊕ | cratered, 2.9 Gyr | none | 556 K | none | none | locked |
 | **III** | rocky | 0.069 M⊕ | cratered, 5 Gyr | none | 317 K | none | none | heavily cratered; locked |
-| **IV** | rocky | 0.3 M⊕ | desert | CO₂ + O₂, 26.7 bar | 367 K | small seas | sentient | — |
-| **V** | icy | 0.71 M⊕ | young ice | N₂, 1.97 bar | 145 K | under ice | none | wandering tilt; 1 small moon |
+| **IV** | rocky | 0.3 M⊕ | desert | CO₂ + O₂, 27.5 bar | 367 K | small seas | sentient | — |
+| **V** | icy | 0.71 M⊕ | young ice | N₂, 1.97 bar | 147 K | under ice | none | wandering tilt; 1 small moon |
 | ↳ V b | rocky moon | < 0.001 M☾ | cratered, 7.1 Gyr | none | 156 K | none | none | captured |
 | **VI** | icy | 0.92 M⊕ | young ice | N₂, 2.22 bar | 106 K | under ice | none | hazy; methane rising now |
-| **VII** | icy | 2.52 M⊕ | young ice | N₂, 0.681 bar | 79 K | under ice | none | — |
-| **VIII** | icy | 0.93 M⊕ | young ice | N₂, 0.183 bar | 65 K | under ice | none | — |
-| **IX** | icy | 0.28 M⊕ | old ice, 2.6 Gyr | N₂, 0.077 mbar | 47 K | under ice | none | extreme seasons; wandering tilt |
+| **VII** | icy | 2.52 M⊕ | young ice | N₂, 0.653 bar | 79 K | under ice | none | — |
+| **VIII** | icy | 0.93 M⊕ | young ice | N₂, 0.130 bar | 65 K | under ice | none | — |
+| **IX** | icy | 0.28 M⊕ | old ice, 2.6 Gyr | N₂, 0.074 mbar | 47 K | under ice | none | extreme seasons; wandering tilt |
 
-**Drusorir IV.** A third of Earth's mass and 367 K, with small seas under 27 bar of carbon dioxide with oxygen, so the game calls it a desert. Nothing has interrupted its life, which began half a billion years after the star formed, was complex at 2.5 billion years and sentient at 6.2. The volcanoes died before that, and the magnetic field long before. It never had plates, so it has few ores.
+**Drusorir IV.** A third of Earth's mass and 367 K, a desert with small seas under 27 bar of carbon dioxide with oxygen. Nothing has interrupted its life, which began half a billion years after the star formed, was complex at 2.5 billion years and sentient at 6.2. The volcanoes died before that, and the magnetic field long before. It never had plates, so it has few ores.
 
 **Drusorir VI.** A frozen planet of about Earth's mass, hazy under 2.2 bar of nitrogen with methane rising now. It has an ocean under young ice at 106 K. V, the next one in, is smaller, clear and warmer, with a tilt that wanders.
 
@@ -796,11 +789,11 @@ Ilader is a red dwarf of 0.28 solar masses and 10.5 billion years old. Fourteen 
 | **II** | rocky | 0.29 M⊕ | cratered, 5.9 Gyr | none | 454 K | none | none | locked |
 | **III** | rocky | 0.22 M⊕ | cratered, 6.6 Gyr | none | 348 K | none | none | locked |
 | **IV** | rocky | 0.25 M⊕ | cratered, 6.3 Gyr | none | 284 K | none | none | locked |
-| **V** | rocky | 0.34 M⊕ | cratered, 5.4 Gyr | none | 196 K | none | ended 4 Gyr ago | once wet; locked |
-| **VI** | icy | 1.89 M⊕ | young ice | N₂, 2.88 bar | 146 K | under ice | none | locked |
+| **V** | rocky | 0.34 M⊕ | cratered, 5.4 Gyr | none | 196 K | none | ended 4.3 Gyr ago | once wet; locked |
+| **VI** | icy | 1.89 M⊕ | young ice | N₂, 2.88 bar | 147 K | under ice | none | locked |
 | **VII** | icy | 0.52 M⊕ | old ice, 4 Gyr | N₂, 1.35 bar | 126 K | under ice | none | hazy; methane rising now; locked |
 | **VIII** | icy | 1.75 M⊕ | young ice | N₂, 3.03 bar | 100 K | under ice | none | hazy; methane rising now; wandering tilt |
-| **IX** | icy | 1.96 M⊕ | young ice | N₂, 0.831 bar | 77 K | under ice | none | hazy; methane rising now; knocked over |
+| **IX** | icy | 1.96 M⊕ | young ice | N₂, 0.774 bar | 76 K | under ice | none | hazy; methane rising now; knocked over |
 | ↳ IX a | icy moon | 4.6 M☾ | old ice, 8.1 Gyr | N₂, 0.216 bar | 81 K | none | none | from a giant impact |
 | **X** | sub-Neptune | 2.35 M⊕ | gas | H₂ | 95 K | none | none | faint rings |
 | **XI** | sub-Neptune | 7.3 M⊕ | gas | H₂ | 74 K | none | none | faint rings; 1 small moon |
@@ -808,7 +801,7 @@ Ilader is a red dwarf of 0.28 solar masses and 10.5 billion years old. Fourteen 
 | **XIII** | icy | 6.2 M⊕ | young ice | none | 30 K | under ice | none | — |
 | **XIV** | icy | 1.79 M⊕ | young ice | none | 25 K | under ice | none | faint rings |
 
-**Ilader V.** A third of Earth's mass, now airless, cratered rock at 196 K with ice under its soil. For 4.5 billion years it was wet. Its ice melted at 2.0 billion years, and life went from simple to complex by 4.5. The volcanoes that kept it warm stopped at 5.1. The seas froze over 4.0 billion years ago and life ended with them. The last of the air has only now gone.
+**Ilader V.** A third of Earth's mass, now airless, cratered rock at 196 K with ice under its soil. For 4.5 billion years it was wet. Its ice melted at 1.7 billion years, and life went from simple to complex by 4.2. The volcanoes that kept it warm stopped at 5.1. The seas froze over 4.3 billion years ago and life ended with them. The last of the air has only now gone.
 
 **Ilader IX.** A frozen planet of 2 Earth masses, hazy, with methane rising now. An early impact knocked it over and threw off IX a, a moon of 4.6 Moon masses with 0.2 bar of nitrogen, never separated into rock and ice.
 
@@ -844,11 +837,11 @@ Kreillirri is an F star of 1.15 solar masses, 5.9 billion years old and near the
 | ↳ VIII b | icy moon | 0.024 M☾ | old ice, 5.9 Gyr | none | 75 K | none | none | a basin 1300 km wide |
 | ↳ VIII c | icy moon | 0.029 M☾ | old ice, 5.9 Gyr | none | 81 K | none | none | a basin 1300 km wide |
 | ↳ VIII d | icy moon | 0.073 M☾ | old ice, 5.9 Gyr | none | 84 K | none | none | dark leading side; a basin 1900 km wide |
-| **IX** | icy | 3.56 M⊕ | young ice | N₂, 21.5 mbar | 55 K | under ice | none | extreme seasons; wandering tilt |
+| **IX** | icy | 3.56 M⊕ | young ice | N₂, 11.8 mbar | 55 K | under ice | none | extreme seasons; wandering tilt |
 
 **Kreillirri III.** The core of a sub-Neptune, 2.6 Earth masses, that had a short life as a water world. A great impact struck it at 12 million years. The star had stripped its hydrogen by 0.53 billion years, and the steam underneath condensed into seas. They lasted about 130 million years before they boiled, and the last water was gone by 0.8. Now it is molten, at 2 000 K under 244 bar of carbon dioxide.
 
-**Kreillirri IX.** The most distant planet, 3.6 Earth masses, is the only frozen one. It has an ocean under young ice at 55 K and a little nitrogen, 21 mbar. Its tilt wanders and now gives it extreme seasons.
+**Kreillirri IX.** The most distant planet, 3.6 Earth masses, is the only frozen one. It has an ocean under young ice at 55 K and a little nitrogen, 12 mbar. Its tilt wanders and now gives it extreme seasons.
 
 <a id="16c-16"></a>
 
@@ -856,7 +849,7 @@ Kreillirri is an F star of 1.15 solar masses, 5.9 billion years old and near the
 
 Zeisi is an F star of 1.10 solar masses, 5.7 billion years old. Six rocky planets lie inside 2.2 AU, then a hazy frozen planet, an ice giant and two more frozen planets. No planet has life today, though V had it for over 4 billion years. A late spike of impacts came at 0.9 billion years and twice nearly ended it. No belts, and only five named asteroids.
 
-**Resources.** Limited. Phosphate is rich on V, from its life, and nothing else is rich. Light metals are lean on all six rocky planets, sulfide on II and V, and platinum on V's moon, from an impactor. Nitrogen is widespread. Water ice and methane come from VII outward. Rare earths and uranium are missing.
+**Resources.** Limited. Phosphate is rich on V, from its life, and nothing else is rich. Light metals are lean on all six rocky planets, sulfide on II and V, and platinum on V's moon, from an impactor. Nitrogen is widespread. Water ice comes from VI outward and methane from VII. Rare earths and uranium are missing.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -866,27 +859,27 @@ Zeisi is an F star of 1.10 solar masses, 5.7 billion years old. Six rocky planet
 | **IV** | rocky | 0.69 M⊕ | volcanic | CO₂, 75.1 bar | 722 K | none | none | surface overturned |
 | **V** | rocky | 0.3 M⊕ | oceans and land | CO₂ + steam, 31.4 bar | 429 K | surface | ended 0.81 Gyr ago | two-faced; past mass extinction |
 | ↳ V a | rocky moon | 0.22 M☾ | cratered, 5.2 Gyr | none | 255 K | none | none | from a giant impact |
-| **VI** | rocky | 0.51 M⊕ | volcanic | CO₂, 46.8 bar | 269 K | none | none | wandering tilt; surface overturned |
-| **VII** | icy | 2.19 M⊕ | young ice | N₂, 3.03 bar | 143 K | under ice | none | hazy; methane rising now |
+| **VI** | rocky | 0.51 M⊕ | volcanic | CO₂, 31.6 bar | 269 K | none | none | wandering tilt; surface overturned |
+| **VII** | icy | 2.19 M⊕ | young ice | N₂, 3.03 bar | 144 K | under ice | none | hazy; methane rising now |
 | **VIII** | ice giant | 11.8 M⊕ | gas | H₂ | 160 K | none | none | faint rings; 3 small moons |
 | ↳ VIII a | icy moon | 0.027 M☾ | old ice, 5.7 Gyr | none | 100 K | none | none | a basin 1300 km wide |
 | ↳ VIII b | icy moon | 0.029 M☾ | old ice, 5.7 Gyr | none | 100 K | none | none | — |
 | ↳ VIII c | icy moon | 0.017 M☾ | old ice, 5.7 Gyr | none | 108 K | none | none | — |
 | ↳ VIII d | icy moon | 0.03 M☾ | old ice, 5.7 Gyr | none | 112 K | none | none | dark leading side |
-| **IX** | icy | 9.78 M⊕ | young ice | N₂, 0.934 bar | 82 K | under ice | none | — |
-| **X** | icy | 0.32 M⊕ | old ice, 1.1 Gyr | N₂, 1.87 mbar | 55 K | under ice | none | — |
+| **IX** | icy | 9.78 M⊕ | young ice | N₂, 0.853 bar | 82 K | under ice | none | — |
+| **X** | icy | 0.32 M⊕ | old ice, 1.1 Gyr | N₂, 1.77 mbar | 55 K | under ice | none | — |
 
 **Zeisi V.** A two-faced planet of 0.3 Earth masses, with a thin crust on the side where a body hit it 91 million years after the star formed. Life began at 0.6 billion years, survived two mass extinctions from impacts just after 0.9, and was complex by 2.9. It ended 0.8 billion years ago as the seas passed 423 K. They are now at 429 K, under 31 bar of carbon dioxide and steam.
 
-**Zeisi VI.** A volcanic planet at 269 K under 47 bar of carbon dioxide, just short of thawing. Its surface has overturned at least five times and its tilt wanders. It has very little water and has never had seas.
+**Zeisi VI.** A volcanic planet at 269 K under 32 bar of carbon dioxide, just short of thawing; more of it lies on the ground. Its surface has overturned at least five times and its tilt wanders. It has very little water and has never had seas.
 
 <a id="16c-17"></a>
 
 ## Beri (`16c-17`)
 
-Beri is a red dwarf of a quarter of the Sun's mass, only 0.71 billion years old. Fourteen planets reach from 0.016 to 11 AU: six rocky, three frozen, three sub-Neptunes and two more frozen. All six rocky planets are volcanic and have magnetic fields. All the solid worlds are still heavily bombarded, helped by a crowded asteroid belt between I and II, unusually close to the star. No life has begun yet.
+Beri is a red dwarf of a quarter of the Sun's mass, only 0.71 billion years old. Fourteen planets reach from 0.016 to 11 AU: six rocky, three frozen, three sub-Neptunes and two more frozen. All six rocky planets are volcanic and have magnetic fields. All the solid worlds are still heavily bombarded. V has small seas, at 395 K, but there are no belts. No life has begun yet.
 
-**Resources.** Rich in metal: 17 of the 44 named asteroids are broken iron cores rich in platinum and iron-nickel, at 0.02 to 0.03 AU. III is rich in light metals, with lean rare earths and uranium. Water ice, methane and nitrogen are on the frozen planets from VII outward, not far from the star. Phosphate is the only thing missing.
+**Resources.** Thin in metals. III is rich in light metals, with lean rare earths and uranium beside them, and nothing else is rich. Lean sulfides lie in V's impact craters. Water ice begins at VI, and methane and nitrogen are on the frozen planets from VII outward, not far from the star. Iron-nickel, platinum and phosphate are missing, with only four named asteroids.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -894,9 +887,9 @@ Beri is a red dwarf of a quarter of the Sun's mass, only 0.71 billion years old.
 | **II** | rocky | 0.22 M⊕ | volcanic | none | 465 K | none | none | heavily bombarded now; magnetic field; saturated with craters; locked |
 | **III** | rocky | 0.055 M⊕ | volcanic | none | 399 K | none | none | heavily bombarded now; magnetic field; saturated with craters; locked |
 | **IV** | rocky | 0.29 M⊕ | volcanic | CO₂, 10.4 mbar | 294 K | none | none | heavily bombarded now; two-faced; magnetic field; heavily cratered; locked |
-| **V** | rocky | 0.39 M⊕ | volcanic | CO₂, 25.9 bar | 395 K | none | none | heavily bombarded now; magnetic field; locked |
+| **V** | rocky | 0.39 M⊕ | volcanic | CO₂, 26.5 bar | 395 K | small seas | none | heavily bombarded now; magnetic field; locked |
 | **VI** | rocky | 0.15 M⊕ | volcanic | CO₂, 10.0 bar | 272 K | none | none | flood lavas now; heavily bombarded now; magnetic field; heavily cratered; locked |
-| **VII** | icy | 1.27 M⊕ | young ice | N₂, 0.998 bar | 116 K | under ice | none | hazy; water plumes now; methane rising now; heavily bombarded now; knocked over |
+| **VII** | icy | 1.27 M⊕ | young ice | N₂, 0.998 bar | 117 K | under ice | none | hazy; water plumes now; methane rising now; heavily bombarded now; knocked over |
 | ↳ VII a | icy moon | 2.3 M☾ | young ice | none | 135 K | none | none | heavily bombarded now; from a giant impact |
 | **VIII** | icy | 1.36 M⊕ | young ice | N₂, 0.711 bar | 95 K | under ice | none | hazy; methane rising now; heavily bombarded now; knocked over; ice volcanoes |
 | ↳ VIII a | icy moon | 0.66 M☾ | young ice | none | 111 K | none | none | heavily bombarded now; from a giant impact |
@@ -958,14 +951,14 @@ Beindena is an orange dwarf of 0.8 solar masses, 7.8 billion years old. Its inne
 
 Thomondei is an orange dwarf of 0.69 solar masses, 4.1 billion years old, with a red dwarf companion at 529 AU. Two hot rocky planets and a frozen one lie inside 1 AU among three sub-Neptunes. A gas giant, an ice giant and two small frozen planets follow. The gas and ice giants each have a chain of moons whose innermost has an ocean with complex life. There are no belts and there was no late spike.
 
-**Resources.** Meagre. Ammonia is rich on X, the furthest planet, and nothing else is rich. The only rock is on I and II, with lean light metals. Water ice, methane, carbon dioxide and nitrogen are on the outer planets and moons. Iron-nickel, rare earths, uranium and platinum are missing.
+**Resources.** Meagre. Ammonia is rich on X, the furthest planet, and nothing else is rich. The only rock is on I and II, with lean light metals. Water ice, methane, carbon dioxide and nitrogen are on the outer planets and moons, and water ice and carbon dioxide also on IV. Iron-nickel, rare earths, uranium and platinum are missing.
 
 | Body | Kind | Mass | Surface | Air | Temp. | Ocean | Life | Notable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **I** | rocky | 0.68 M⊕ | volcanic | none | 406 K | none | none | surface overturned; locked |
 | **II** | rocky | 0.88 M⊕ | volcanic | CO₂, 99.8 bar | 731 K | none | none | surface overturned; locked |
 | **III** | sub-Neptune | 2.55 M⊕ | gas | H₂ | 315 K | none | none | faint rings |
-| **IV** | rocky | 0.88 M⊕ | young ice | CO₂, 37.6 bar | 256 K | none | none | wandering tilt; surface overturned; volcanoes |
+| **IV** | rocky | 0.88 M⊕ | young ice | CO₂, 22.5 bar | 256 K | none | none | wandering tilt; surface overturned; volcanoes |
 | **V** | sub-Neptune | 6.06 M⊕ | gas | H₂ | 196 K | none | none | faint rings; 1 small moon |
 | **VI** | sub-Neptune | 5.12 M⊕ | gas | H₂ | 150 K | none | none | knocked over |
 | ↳ VI a | icy moon | 1.4 M☾ | old ice, 3.3 Gyr | none | 102 K | none | none | from a giant impact |
@@ -986,6 +979,6 @@ Thomondei is an orange dwarf of 0.69 solar masses, 4.1 billion years old, with a
 
 **Thomondei VIII a.** The same story on a smaller moon of the ice giant, a tenth of our Moon's mass. Tides are strong enough to have separated its rock from its ice and to feed ice volcanoes. Its ocean has had complex life for 1.5 billion years.
 
-**Thomondei IV.** A planet of 0.88 Earth masses that came close. It has 38 bar of carbon dioxide and working volcanoes, but at 0.98 AU from a dim star it stays frozen at 256 K, and has never had seas. Its tilt wanders.
+**Thomondei IV.** A planet of 0.88 Earth masses that came close. It has 22 bar of carbon dioxide, and more lying on the ground, and working volcanoes, but at 0.98 AU from a dim star it stays frozen at 256 K, and has never had seas. Its tilt wanders.
 
 **Thomondei X.** The smallest and most distant planet, 0.08 Earth masses at 35 AU, has faint rings of its own, from debris thrown up around it. An ocean survives under its old ice, kept from freezing by ammonia.

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { J2000_JD } from '../../../foundation/math/time';
 import { generatedParams } from '../../../generation/scenarios/scenario';
+import { isIcyBelt } from '../../../generation/systems/evolution/belts';
 import { generateSystem } from '../../../generation/systems/generate';
 import type {
   GeneratedSystem,
@@ -123,7 +124,7 @@ export function SystemDetail({ seed }: { seed: string }) {
         {summary.belts.length === 0 && <li>No belts</li>}
         {summary.belts.map((b) => (
           <li key={b.group}>
-            <span>{withUnits(beltText(b))}</span>
+            <span>{withUnits(beltText(b, isIcyBelt(b)))}</span>
             {beltLines(b, f.distance).map((text) => (
               <span key={text} className={styles['facts']}>
                 {withUnits(text)}

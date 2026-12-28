@@ -8,14 +8,15 @@
  *   molten, hycean, ocean, continental, icy or cratered-ice, volcanic, desert, cratered.
  * - **Air:** the main gas is the one with the largest pressure; under `AIRLESS` bar a body is
  *   airless. Giants and envelopes are hydrogen, with no surface pressure and no `gases`. Over a
- *   surface ocean the air also holds water's saturation vapour pressure at the surface temperature
+ *   surface ocean or small seas the air also holds water's saturation vapour pressure at the surface temperature
  *   (S16c-11), so steam may be its main gas; stage 6's air leaves it out, as its greenhouse counts
  *   it (`vapourTau`), and so do the deposits, which read stage 6's air. `gases` lists the notable
  *   gases of that air (`notableGases`, step 8b), the steam and today's methane (S16c-16, already in
  *   the last values) included; `pressure` is the whole air's.
  * - **Volcanism** is at the surface only while the volcanoes outgas at least `SURFACE_VOLCANISM` of
  *   the bare-rock rate (S16c-10): under deep water a body is volcanic only inside.
- * - **Ocean:** at the surface (liquid water deep enough to cover it), under ice (S15-23), or under
+ * - **Ocean:** at the surface (liquid water deep enough to cover it), small seas (liquid water that
+ *   isn't: step 16b of sprint 16c), under ice (S15-23), or under
  *   hydrogen (Hycean, S15-18).
  * - **Surface age** (S16c-18): the star's age less when the surface was last renewed
  *   (`BodyStateValues.renewedAt`), so the body's own age if nothing renewed it. A frozen surface is
@@ -138,7 +139,7 @@ function solidSurface(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): 
 const NO_ICE = { polar: false, subsurface: false, global: false } as const;
 
 /**
- * The air over a surface ocean (S16c-11): stage 6's, plus water's saturation vapour pressure at the
+ * The air over a surface ocean or small seas (S16c-11): stage 6's, plus water's saturation vapour pressure at the
  * surface temperature (no more than all its water would make).
  */
 export function withSteam(
@@ -174,7 +175,10 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
     };
   }
   const surface = solidSurface(s, f, age);
-  const air = surface === 'ocean' || surface === 'continental' ? withSteam(s, f) : s.air;
+  const covered = surface === 'ocean' || surface === 'continental';
+  // Water below its critical point; molten ground has none.
+  const seas = covered || (surface !== 'molten' && s.waterState === 'liquid' && s.water > 0);
+  const air = seas ? withSteam(s, f) : s.air;
   // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
   const main = s.airless ? 'none' : mainGas(air);
   return {
@@ -191,9 +195,10 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
       subsurface: s.groundIce,
       global: surface === 'icy' || surface === 'cratered-ice',
     },
-    ocean:
-      surface === 'ocean' || surface === 'continental'
-        ? 'surface'
+    ocean: covered
+      ? 'surface'
+      : seas
+        ? 'small-seas'
         : s.subsurfaceOcean || isSnowball(s, age)
           ? 'under-ice'
           : 'none',

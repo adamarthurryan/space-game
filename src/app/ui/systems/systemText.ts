@@ -75,11 +75,6 @@ export const PHASE_SHORT: Readonly<Record<StarPhase, string>> = {
   'red-giant': 'giant',
 };
 
-const BELT_NAME: Readonly<Record<BeltFacts['group'], string>> = {
-  'inner-belt': 'Inner belt',
-  'outer-belt': 'Outer belt',
-};
-
 const CLASS_NAME: Readonly<Record<SmallBodyFacts['class'], string>> = {
   asteroid: 'asteroid',
   'dwarf-planet': 'dwarf planet',
@@ -301,7 +296,7 @@ export function diagramText(row: SystemRow): string {
     ...(diagram.swallowed.length > 0
       ? [`Swallowed planets: ${diagram.swallowed.map(auText).join(', ')}`]
       : []),
-    ...diagram.belts.map(beltText),
+    ...diagram.belts.map((b) => beltText(b, b.icy)),
     `Water line ${auText(waterLine)}`,
     ...(row.companion ? [companionText(row)] : []),
   ].join('. ');
@@ -309,9 +304,9 @@ export function diagramText(row: SystemRow): string {
 
 // ---- The detail pane -------------------------------------------------------------------------
 
-/** "Inner belt 2.10 to 3.30 AU". */
-export const beltText = (b: Pick<BeltFacts, 'group' | 'inner' | 'outer'>) =>
-  `${BELT_NAME[b.group]} ${b.inner.toFixed(2)} to ${auText(b.outer)}`;
+/** "Rocky belt 2.10 to 3.30 AU", by what it mostly is today (step 16b of sprint 16c). */
+export const beltText = (b: Pick<BeltFacts, 'inner' | 'outer'>, icy: boolean) =>
+  `${icy ? 'Icy' : 'Rocky'} belt ${b.inner.toFixed(2)} to ${auText(b.outer)}`;
 
 const INGREDIENTS: readonly (readonly [keyof MakeUp, string])[] = [
   ['gas', 'gas'],

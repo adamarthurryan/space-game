@@ -8,6 +8,7 @@ import { todayStar } from './lateStar';
 import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materials';
 import type { RawMaterialId } from '../../foundation/content/materials';
 import { convertFacts } from './convert';
+import { isIcyBelt } from './evolution/belts';
 import { runStages, summaryOf } from './generate';
 import { KG_PER_EARTH_MASS } from './physical';
 import { normaliseSeed, seedProblem } from './seed';
@@ -105,6 +106,8 @@ export interface SystemRow {
   waterLine: number;
   /** Planets and large moons with a surface ocean today (S15-39). */
   oceans: number;
+  /** …and with small seas alone (step 16b of sprint 16c): open water too little for an ocean. */
+  smallSeas: number;
   /** Planets that kept a hydrogen envelope (S15-14). */
   subNeptunes: number;
   /** Hycean worlds (S15-18). */
@@ -207,7 +210,13 @@ export interface SystemRow {
       rings: RingKind | null;
     }[];
     /** AU, and the mass in kg that shades it; null for a belt with no population. */
-    belts: { group: BeltFacts['group']; inner: number; outer: number; mass: number | null }[];
+    belts: {
+      group: BeltFacts['group'];
+      inner: number;
+      outer: number;
+      mass: number | null;
+      icy: boolean;
+    }[];
     /** AU, outward: the orbits of the planets a red giant swallowed. */
     swallowed: number[];
   };
@@ -384,6 +393,7 @@ export function rowOf(summary: SystemSummary): SystemRow {
     outermost: planets.at(-1)?.a ?? 0,
     waterLine: summary.disk.iceLines.water,
     oceans: countWorlds((w) => w.ocean === 'surface'),
+    smallSeas: countWorlds((w) => w.ocean === 'small-seas'),
     subNeptunes: planets.filter((p) => p.kind === 'sub-neptune').length,
     hycean: countWorlds((w) => w.surface === 'hycean'),
     living: countWorlds((w) => w.life !== 'none'),
@@ -437,11 +447,12 @@ export function rowOf(summary: SystemSummary): SystemRow {
         moons: moons.filter((m) => m.planetId === id).length,
         rings: ringsOf.get(id) ?? null,
       })),
-      belts: belts.map(({ group, inner, outer, population }) => ({
-        group,
-        inner,
-        outer,
-        mass: population?.mass ?? null,
+      belts: belts.map((b) => ({
+        group: b.group,
+        inner: b.inner,
+        outer: b.outer,
+        mass: b.population?.mass ?? null,
+        icy: isIcyBelt(b),
       })),
       swallowed: lost.sort((p, q) => p - q),
     },
@@ -480,12 +491,13 @@ const BASE_FEATURES = {
   diskMoon: ['a disk moon', (r) => r.diskMoons > 0],
   capturedMoon: ['a captured moon', (r) => r.capturedMoons > 0],
   impactMoon: ['an impact moon', (r) => r.impactMoons > 0],
-  innerBelt: ['an inner belt', (r) => hasBelt(r, 'inner-belt')],
-  outerBelt: ['an outer belt', (r) => hasBelt(r, 'outer-belt')],
+  innerBelt: ['a belt between planets', (r) => hasBelt(r, 'inner-belt')],
+  outerBelt: ['a belt beyond the planets', (r) => hasBelt(r, 'outer-belt')],
   bothBelts: ['both belts', (r) => r.diagram.belts.length === 2],
   noBelt: ['no belt', (r) => r.diagram.belts.length === 0],
   dwarfPlanet: ['a dwarf planet', (r) => r.dwarfPlanets > 0],
   surfaceOcean: ['a surface ocean', (r) => r.oceans > 0],
+  smallSeas: ['small seas', (r) => r.smallSeas > 0],
   subNeptune: ['a sub-Neptune', (r) => r.subNeptunes > 0],
   hycean: ['a Hycean world', (r) => r.hycean > 0],
   life: ['surface life', (r) => r.living > 0],
@@ -548,6 +560,7 @@ const NUMBERS = {
   outermost: ['outermost planet, AU', 1, (r) => r.outermost],
   waterLine: ['water line, AU', 2, (r) => r.waterLine],
   oceans: ['surface oceans', 2, (r) => r.oceans],
+  smallSeas: ['worlds with small seas', 2, (r) => r.smallSeas],
   subNeptunes: ['sub-Neptunes', 1, (r) => r.subNeptunes],
   hycean: ['Hycean worlds', 3, (r) => r.hycean],
   living: ['living worlds', 2, (r) => r.living],
@@ -1094,6 +1107,7 @@ const CSV_FIELDS = [
   'outermost',
   'waterLine',
   'oceans',
+  'smallSeas',
   'subNeptunes',
   'hycean',
   'living',

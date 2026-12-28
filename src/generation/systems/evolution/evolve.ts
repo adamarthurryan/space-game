@@ -42,7 +42,14 @@ import {
   type WorkingSmallBody,
   type WorkingSystem,
 } from '../types';
-import { GIANT_PROCESSES, groundTemperature, PROCESSES, type Process } from './processes';
+import {
+  GIANT_PROCESSES,
+  PROCESSES,
+  settled,
+  temperature,
+  type Crossing,
+  type Process,
+} from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
 import { lifeStory, sentientWait, type SentientEvent } from './rules/life';
@@ -213,6 +220,27 @@ function apply(
 }
 
 /**
+ * When a threshold was crossed: its own date inside the step (step 16b of sprint 16c), the water's
+ * (`turned`) if it follows from that, or the step's end. Never before an entry of the same step that
+ * already set one of its values, so that the entries still replay in order of time.
+ */
+function dateOf(
+  { time, changes }: Crossing,
+  c: StepContext,
+  entries: readonly HistoryEntry[],
+  turned: number | undefined,
+): number {
+  if (time === undefined) return c.time;
+  let date = time === 'water' ? (turned ?? c.time) : time;
+  for (let k = entries.length - 1; k >= 0; k--) {
+    const e = entries[k]!;
+    if (e.time <= date) continue;
+    if (Object.keys(changes).some((key) => key in (e.changes ?? {}))) date = e.time;
+  }
+  return Math.min(date, c.time);
+}
+
+/**
  * What `evolveBody` returns: the last values and the body's stage 6 entries, oldest first, the
  * values after the step `snapshot` asked for (the turnoff's, S16b-15), if it reached it, and the
  * last step's start (`last`).
@@ -229,7 +257,8 @@ export interface BodyHistory {
   last?: { values: BodyStateValues; dt: number };
   /**
    * The surface temperature, K, at the end of each step the body took, the last ones of `contexts`
-   * (`lifeStory` measures S16c-30's extinctions from them); under the seas, where they came then.
+   * (`lifeStory` measures S16c-30's extinctions from them); of a step in which the seas went, the
+   * seas' own, not their steam's or their ice's.
    */
   temperatures: number[];
 }
@@ -326,7 +355,6 @@ export function evolveBody(
     // The values at the start of the step, for an entry dated inside it (`Rule.data`): copied only
     // when a rule with `data` already holds then (as an impact due in this step does). Processes
     // replace `air`, never change it in place, so a shallow copy holds.
-    const before = values.waterState;
     if (k === contexts.length - 1) last = { values: { ...values }, dt: c.dt };
     let start: BodyStateValues | undefined;
     for (const r of dataRules) {
@@ -337,14 +365,33 @@ export function evolveBody(
     }
     if (stripped) stripMantle(values, now(), c, tools);
     if (dated.length > 0) runEpisodes(dated, values, c, tools);
+    // The air at the step's start (replaced, never changed in place).
+    const { air } = values;
+    /** When the water changed state in this step, and the seas' temperature if they went. */
+    let turned: number | undefined;
+    let seas: number | undefined;
+    // The air and the water's state the temperature was worked out from.
+    let airThen = air;
+    let stateThen = values.waterState;
     for (const process of steps) {
-      const out = process(values, now(), c);
-      if (!out) continue;
-      if (out.set) assign(values, out.set);
-      if (out.crossed) {
+      if (process === settled && values.air === airThen && values.waterState === stateThen)
+        continue;
+      const out = process(values, now(), c, air);
+      if (out?.set) assign(values, out.set);
+      if (out?.crossed) {
         for (const crossing of out.crossed) {
-          log(crossing.id, c.time, apply(values, crossing.changes) ?? {});
+          const { changes } = crossing;
+          const time = dateOf(crossing, c, entries, turned);
+          if (changes.waterState !== undefined && !(values.envelope > 0)) {
+            turned = time;
+            if (values.waterState === 'liquid') seas = values.surfaceTemperature;
+          }
+          log(crossing.id, time, apply(values, changes) ?? {});
         }
+      }
+      if (process === temperature) {
+        airThen = values.air;
+        stateThen = values.waterState;
       }
     }
     for (const tried of applicable) {
@@ -367,9 +414,7 @@ export function evolveBody(
         log(rule.id, time, apply(values, rule.effect(values, f, c, rng!)) ?? {}, data);
       }
     }
-    // Seas that came at the step's end start at the temperature they leave, not their steam's or ice's.
-    const came = values.waterState === 'liquid' && before !== 'liquid' && !(values.envelope > 0);
-    temperatures.push(came ? groundTemperature(values, now(), c) : values.surfaceTemperature);
+    temperatures.push(seas ?? values.surfaceTemperature);
     if (k === snapshot) at = { ...values, air: { ...values.air } };
   }
 

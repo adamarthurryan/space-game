@@ -12,6 +12,7 @@ import type { RawMaterialId } from '../../foundation/content/materials';
 import {
   ATMOSPHERE_GASES,
   CRATERING_LEVELS,
+  OCEAN_STATES,
   ONGOING_PROCESSES,
   SURFACE_TYPES,
   WORLD_TRAITS,
@@ -38,12 +39,7 @@ export const THICK_AIR_BAR = 0.1;
 export type AirClass = 'none' | 'thin' | 'thick' | 'envelope';
 export const AIR_CLASSES: readonly AirClass[] = ['none', 'thin', 'thick', 'envelope'];
 
-export const OCEANS: readonly WorldFacts['ocean'][] = [
-  'none',
-  'surface',
-  'under-ice',
-  'under-hydrogen',
-];
+export const OCEANS: readonly WorldFacts['ocean'][] = OCEAN_STATES;
 
 /** What the statistics read of a world: the generator's `WorldFacts`, or a hand-classified body. */
 export interface WorldRecord {
@@ -277,6 +273,7 @@ const AIR_WORDS: Record<AirClass, string> = {
 };
 const OCEAN_WORDS: Record<WorldFacts['ocean'], string> = {
   none: '',
+  'small-seas': 'small seas',
   surface: 'surface ocean',
   'under-ice': 'ocean under ice',
   'under-hydrogen': 'ocean under hydrogen',

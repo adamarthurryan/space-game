@@ -1231,3 +1231,52 @@ The look itself is not yet held. Its note is [look-16c-close.md](notes/look-16c-
 - **Fixed, text only:** a history said "the young star" stripped an envelope, though 79 of 255 were lost after 0.5 billion years.
 - **Checks:** `npm test` (2 539 tests), lint, build, format check and the smoke files `generated` and `systems` pass.
 - **The app:** `screens.mjs` ran headless and its seeds still show what they should. The inspector and map were looked at for five chosen worlds. Nothing is broken. Small things: ⊕ is drawn oversized in history lines, and "with 1.2% nitrogen and oxygen" (Usa VII a) reads as if it covered both gases.
+
+### Step 16b (fixes from the look)
+
+The mistakes found while preparing the look (its questions 1 to 4, 10 and 11), fixed before it is held, with the user's agreement. No draw was added or moved, `GENERATOR_VERSION` stays 12 and the fixture is written again.
+
+- **Air, temperature and water agree** (questions 1 and 2). A last process of each step, `settled`, works out the ground's temperature together with the air (`evolution/condense.ts`). Each gas is held to its vapour pressure there (carbon dioxide from Span and Wagner 1996). Extra carbon dioxide falls to the ground, kept as `co2Ground`, and comes back if the world warms; the little extra nitrogen and methane is dropped. Seas that boil, freeze, thaw or are lost are dated inside the step, not at its end, so life no longer ends "today" for want of a date.
+- **Under steam** (question 10) the ground is no hotter than published limits: 1 800 K for up to 283 W/m² taken in, rising as the light to the 0.173 (Boukrouche et al. 2021), and 3 000 K at most, where rock boils. Fabates III went from 3 689 to 3 000 K.
+- **Ice to mine** (question 3): the rule `frozen-water` makes frozen seas and global sheets on rocky worlds a deposit, down to 1 km, and `fallen-co2` the carbon dioxide on the ground.
+- **Small seas** (question 4) are an `ocean` of their own, in the inspector, the browser's filter and columns, and the reports. The surface stays desert or volcanic.
+- **Belts** (question 11) start no nearer than where one would have ground itself away by its star's age (Wyatt et al. 2007; 0.47 AU for the Sun). "Icy" and "Outer" are for belts beyond the last planet and past the water line.
+- **Overturns** start 10 million years in at the earliest, as a plate must form first. **Text:** ⊕ is drawn at the letters' size in histories, and shares read "with nitrogen (1.2%) and oxygen".
+
+**The consistency check** over seed-1 to seed-1000, now a test in `seeds.test.ts`:
+
+| Bodies with | Before | After |
+| --- | --- | --- |
+| more steam than the ground's temperature allows | 14 | 0 |
+| more carbon dioxide than can stay a gas | 145 | 0 |
+| more nitrogen than can (mostly traces) | about 1 000 | 0 |
+| more methane than can (hazy planets at 64 to 79 K; found by the check) | 129 | 0 |
+| ice everywhere, with no water ice to mine | about 140 | 0 |
+| ground over 2 500 K | 233 | 192, all by their light or under the limit above |
+| life that ended exactly today | 8 | 0 |
+| oxygen fading | 8 | 1 (Cialuda IV, `seed-774`) |
+| an overturn before 10 million years | 13 | 0 |
+
+It found no liquid water below freezing, no life over 150 °C and no surface at odds with its water, before or after.
+
+**The shares hardly moved,** and no range in `seeds.test.ts` needed resetting:
+
+| Systems with | Before | After |
+| --- | --- | --- |
+| a surface ocean | 20.2% | 20.1% |
+| small seas | not counted | 11.0% |
+| a runaway greenhouse | 58.1% | 58.2% |
+| surface life today; ever | 22.3; 30.2% | 22.4; 30.4% |
+| complex; sentient surface life | 17.1; 5.3% | 17.1; 5.4% |
+| a past mass extinction | 7.4% | 6.8% |
+| a belt between planets; beyond them; none | 36.7; 51.6; 30.2% | 32.1; 51.6; 32.2% |
+| rich iron-nickel; rich platinum | 42.2; 50.8% | 39.1; 48.8% |
+| rich sulfide; rare earths; uranium; phosphate | 18.5; 16.4; 12.2; 18.5% | 18.4; 16.3; 12.1; 18.6% |
+| a thaw, of the 24 evolved stars' systems | 50% | 58% |
+
+Hazy planets fell from 2.4 to 1.9 in a hundred, as cold air holds less methane. The analogues (Earth, Venus, Mars and the moons) are as they were.
+
+- **Red giants thaw further.** The carbon dioxide that had frozen out on a cold planet returns as it warms: on Kriaka (`seed-289`) VI and VII went from just frozen to molten and to a hot ocean.
+- **Found, not fixed:** other thresholds are still dated at the end of a step, so in a thousand systems 609 volcanoes, 159 magnetic fields and 218 oceans under ice (96 with life) stop exactly today. Dating them inside the step would be the same kind of work. Liquid carbon dioxide has no surface of its own; its deposit tells of it.
+- **The reports** are made again and every paragraph checked. Shivido (`seed-1071`) no longer shows its ice drying out, so Iandarras (`seed-1231`) takes its place.
+- **Checks:** `npm test` (2 561 tests), lint, build, format check and the smoke files `generated`, `systems` and `saves` pass. `npm run perf`, three times alone: 4.94, 4.68 and 4.81 ms a row against the budget of 5, up from about 4.5, so there is little room left.

@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16, the closing look prepared (`GENERATOR_VERSION` 12, nothing generated has changed since step 15; the look itself is still to be held, from [look-16c-close.md](../../planning/notes/look-16c-close.md)).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16b, the mistakes found while preparing the closing look fixed (`GENERATOR_VERSION` 12; the look itself is still to be held, from [look-16c-close.md](../../planning/notes/look-16c-close.md)).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -131,7 +131,7 @@ A list of steps, in order. **It never changes a planet's mass or orbit** (S14-2)
    - none round planets locked to their star or giants without room. Four rocky planets in five are locked, so only 7% of rocky planets have a moon.
    - **Resonant chains** (`resonance.ts`, S16c-6): half of gas giants and a fifth of ice giants with ≥ 2 disk moons put their inner 2–4 disk moons at exact period ratios (2 : 1; 3 : 2 where the spacing allows, rarely), each member with a forced eccentricity of 0.001–0.01. Three in ten chains break at a drawn time; their tides then die away and the outer members drift 1–3% off the ratio. The conversion sets the orbital phases so each pair's resonant angle is 0 and three-body Laplace angles are 180°.
 5. **`unsteadyTilts`:** three in ten planets without a large moon have a tilt that wanders, drawn evenly over the sphere.
-6. **`addSmallBodies`** (`smallBodies.ts`): an inner (asteroid) belt in the gap inside the first giant, an outer (Kuiper) belt beyond the last planet, strays and comets (10–60 named bodies). A tenth of belt bodies are scattered-out inner planetesimals, the source of metal asteroids.
+6. **`addSmallBodies`** (`smallBodies.ts`): a belt in the gap inside the first giant, a belt beyond the last planet, strays and comets (10–60 named bodies). A belt is icy (`kuiper`) only beyond the last planet and past the water line, else rocky (`asteroid`). None starts nearer than `beltInnerLimit`: closer in, a belt as heavy as its largest body needs would have ground itself down within the star's age (Wyatt et al. 2007; 0.47 AU for the Sun, step 16b). A tenth of belt bodies are scattered-out inner planetesimals, the source of metal asteroids.
 7. **`strikeBodies`:** each solid planet's and large moon's own rate, from the system's, its gravity and its planet's, with the number of **basins** (craters of 300 km or more) over its life. Only the three largest are dated events.
 
 ## 5. Stage 6: each body's history
@@ -167,7 +167,7 @@ The **starting state** comes from formation: a body heavy enough (0.01 M⊕ rock
 
 ```mermaid
 flowchart LR
-  A[values at step start] --> E[episodes] --> P1[heat, layering,<br/>volcanism, dynamo] --> P2[iceOutgassing, envelopeEscape,<br/>keepingAir] --> P3[temperature, water,<br/>iceLoss, airCover] --> P4[resurfacing,<br/>bombardment]
+  A[values at step start] --> E[episodes] --> P1[heat, layering,<br/>volcanism, dynamo] --> P2[iceOutgassing, envelopeEscape,<br/>keepingAir] --> P3[temperature, water,<br/>iceLoss, settled, airCover] --> P4[resurfacing,<br/>bombardment]
   P4 --> R[rules, in table order:<br/>impacts, tides, interior,<br/>water, ice]
   R --> B[values at step end]
 ```
@@ -177,7 +177,7 @@ flowchart LR
 | Episode | Where | What it does |
 | --- | --- | --- |
 | Snowball | a cool world with seas whose ice would keep it frozen; about one per 2 Gyr | seas and ground freeze for 10–60 Myr, until the volcanoes' carbon dioxide thaws them. With no volcano to breathe, for good (`froze-over`) |
-| Overturn | a rocky planet with one unbroken plate, still hot; about one per Gyr | lava floods the surface for 10–100 Myr and adds carbon dioxide |
+| Overturn | a rocky planet with one unbroken plate, still hot, from 10 Myr on (a plate has to form first); about one per Gyr | lava floods the surface for 10–100 Myr and adds carbon dioxide |
 
 The wait to the next one is drawn, so several fit in one long step, and one that hasn't ended at the star's age is going on now.
 
@@ -191,10 +191,11 @@ The wait to the next one is drawn, so several fit in one long step, and one that
 | `dynamo` | A magnetic field while an iron core is hot enough (or stirred by tides, as Ganymede's); recorded only, it doesn't hold air in |
 | `iceOutgassing` | Icy bodies turn ammonia into nitrogen by heat and impacts (S16c-16) |
 | `envelopeEscape` | Energy-limited loss of a sub-Neptune's hydrogen by the XUV (η 0.1); `envelope-lost` |
-| `keepingAir` | The cosmic shoreline (XUV against escape speed, Zahnle and Catling 2017); an impact shoreline for moons; Jeans escape per gas (λ < 3 lost at once, < 30 at the Jeans rate); carbonates drawn down by weathering with liquid water and plates; gases freezing out |
-| `temperature` | Grey greenhouse fitted through Mars, Earth, Venus and Titan, with an albedo by surface (bare rock, ice by layering and age, ocean, haze, clouds), water vapour feedback; flux averaged over an eccentric orbit (S16c-9); `surface-melted` past 1 400 K. Past the habitable zone's **outer edge** (0.32 of Earth's light for the Sun's colour) no air keeps the ground above freezing (decision 673) |
-| `water` | State by temperature and pressure; the runaway greenhouse past Kopparapu's flux; steam lost at the pace the XUV can lift it, or its hydrogen can diffuse through the other air (decision 668), so water-rich planets keep it; wet years; an ocean under ice while tides ≥ 0.015 **or** the rock's heat through a conducting shell, with ammonia lowering the melting point (step 8) |
+| `keepingAir` | The cosmic shoreline (XUV against escape speed, Zahnle and Catling 2017); an impact shoreline for moons; Jeans escape per gas (λ < 3 lost at once, < 30 at the Jeans rate); carbonates drawn down by weathering with liquid water and plates |
+| `temperature` | Grey greenhouse fitted through Mars, Earth, Venus and Titan, with an albedo by surface (bare rock, ice by layering and age, ocean, haze, clouds), water vapour feedback; flux averaged over an eccentric orbit (S16c-9); `surface-melted` past 1 400 K. Past the habitable zone's **outer edge** (0.32 of Earth's light for the Sun's colour) no air keeps the ground above freezing (decision 673). Under any air the ground is held to 1 800 K where the world takes in up to 283 W/m², rising slowly with more light, as past that hot rock's own glow gets out even through steam (Boukrouche et al. 2021); and to 3 000 K, where rock boils |
+| `water` | State by temperature and pressure; the runaway greenhouse past Kopparapu's flux; steam lost at the pace the XUV can lift it, or its hydrogen can diffuse through the other air (decision 668), so water-rich planets keep it; wet years; an ocean under ice while tides ≥ 0.015 **or** the rock's heat through a conducting shell, with ammonia lowering the melting point (step 8). Seas that boil, freeze or thaw inside a step are dated inside it |
 | `iceLoss` | Airless bodies' ice sublimes (Hertz–Knudsen, slowed by a lag of rock), the smaller of that and what can escape; what goes is added to `lost` (S16c-14) |
+| `settled` | Works out the temperature and the air together once the water has changed (`condense.ts`, step 16b). Each gas is held to its vapour pressure at the ground: extra carbon dioxide falls to the ground (`co2Ground`) and returns when it warms; steam over seas or ice is no more than they give; the little extra nitrogen or methane is dropped |
 | `airCover` | `airless` below 1 µbar; `air-gathered`, `air-lost` |
 | `resurfacing` | Sets `renewedAt` while molten, surface-volcanic, with plates, icy with heat ≥ 0.1, a flexed shell over an ocean, or liquid water under ≥ 0.1 bar of air |
 | `bombardment` | Adds craters at the body's rate, less what thick air stops. A melt, plates, flowing ice or an Io's lava wipe them all; other lava covers them bit by bit; weather clears craters but not basins |
@@ -260,7 +261,7 @@ The rest of `WorldFacts`:
 - temperature;
 - air: pressure, main gas, every gas of at least 1% (`gases`, step 8b), and oxygen as a yes or no; steam over liquid seas is added at the present day;
 - ice (polar, under the soil, global);
-- ocean (none, surface, under ice, under hydrogen);
+- ocean (none, surface, small seas, under ice, under hydrogen); small seas are liquid water that would cover the ground less than 100 m deep, on a desert or volcanic world;
 - volcanism at the surface;
 - surface life;
 - `surfaceAge` (age − `renewedAt`);
@@ -322,6 +323,7 @@ Not stored: `characterLine` in `app/ui/panels/worldText.ts` builds one sentence 
 - **Impacts** leave lean ores: sulfides in their melt and in fresh craters' hot springs, and a slow impactor's metal under a few airless basins.
 - **Streams:** `<stage>/<body>/deposit/<rule.id>`, so adding a rule moves nothing else.
 - Small moons and small bodies get deposits from their melt, broken cores and group.
+- **Ice on a rocky world** (step 16b): frozen seas or a global sheet are a deposit of water ice, down to 1 km, and the carbon dioxide on the ground one of its own.
 - Air deposits are certain where the air holds enough: nitrogen from 0.1 bar (decision 656), methane from 0.01 bar (S16c-16).
 
 The deposits are on each body and saved, and shown during play only with the developer setting (decision 646); finding them is sprints 19 and 20.
@@ -355,10 +357,10 @@ Then `summaryOf` makes the summary. Readers:
   - `ices.test.ts` has Titan, Ganymede, Callisto and Triton.
   
   These pin the physics.
-- **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
+- **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, that every world agrees with itself (no gas thicker than it can be, no liquid water below freezing, no ice without a deposit, no life where it can't be), logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
 - **The fixture** (`generator12.test.ts`) catches any unintended change.
 - **`findSystem`** (`findSystem.ts`, and `test/smoke/find.mjs`) gives a test the first seed with the feature it needs, so tests don't break when seeds move.
-- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes about 4.5, a good part of it the engine warming up).
+- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes 4.7 to 4.9 since step 16b, a good part of it the engine warming up).
 - **To change a constant:** have a reason that isn't a share; change it; run the analogues; run `npm run systems -- --count 1000` (and `--detail`) before and after; look at systems in the browser and with `npm run describe`; reset the thousand-seed ranges; re-record the fixture with a note.
 
 ## 11. Planned and discussed
@@ -369,11 +371,8 @@ For the closing look with the user ([sprint-16c.md](../../planning/sprint-16c.md
 
 - **Giants are too common,** because cores grow too fast (section 4).
 - **Molten worlds under hundreds of bar of steam** are common: water-rich planets that moved in keep their steam.
-- **Steam added after the temperature.** Where seas boil in a history's last step, the world keeps the temperature it had before: 14 bodies in a thousand systems hold far more steam than their temperature allows. Most "oxygen fading" is the same moment.
-- **Carbon dioxide never condenses.** 114 bodies in a thousand systems hold over 1.3 times the pressure at which it would rain or freeze out.
-- **Frozen rocky worlds without a water-ice deposit:** 100 of the 140 rocky planets under global ice.
-- **Belts can lie very close to the star:** from 0.02 AU in 16c-17.
-- **Small seas go unnamed.** A world whose water would cover it less than 100 m deep shows as a desert or volcanic world with no ocean, even with life in its seas.
+- **Other thresholds are still dated at a step's end.** The last steps are a fifth of the star's age long, so in a thousand systems 609 volcanoes, 159 magnetic fields and 218 oceans under ice (96 of them with life) stop exactly today. Step 16b dated only the seas' own changes inside the step.
+- **Liquid carbon dioxide has no surface of its own.** Where it is warm enough to rain rather than snow it is told only by its deposit.
 - **Mars stays wet too long:** about 2.4 Gyr, against 1 or less for the real one, because it keeps its thick first air until late.
 - **Some model Earths boil:** without plates nothing takes carbon dioxide out of the air. In studies, weathering without plates can do some of it.
 

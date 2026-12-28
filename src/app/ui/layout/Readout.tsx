@@ -31,3 +31,19 @@ export function withUnits(text: string): ReactNode {
   out.push(text.slice(last));
   return out;
 }
+
+/** Text with each `⊕` (Earth masses) drawn at the letters' size (step 16b of sprint 16c). */
+export function withEarths(text: string): ReactNode {
+  const parts = text.split('⊕');
+  if (parts.length === 1) return text;
+  return parts.flatMap((part, k) =>
+    k === 0
+      ? [part]
+      : [
+          <span key={k} className={styles['earth']}>
+            ⊕
+          </span>,
+          part,
+        ],
+  );
+}

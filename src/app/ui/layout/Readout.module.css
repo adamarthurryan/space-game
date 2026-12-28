@@ -1,3 +1,10 @@
+/* The Earth in "M⊕", in running text: most fonts lack it, and the one the browser finds instead draws
+   it far larger than the letters. */
+.earth {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
 /* A readout's unit (S10-26): in the dim text colour, after the number, never on the next line
    (the space before it is in the span). */
 .unit {

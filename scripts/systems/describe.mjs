@@ -98,6 +98,7 @@ const { AU_KM, G } = await load('src/foundation/math/units.ts');
 const { rawMaterials } = await load('src/foundation/content/materials.ts');
 const worldText = await load('src/app/ui/panels/worldText.ts');
 const depositText = await load('src/app/ui/panels/depositText.ts');
+const belts = await load('src/generation/systems/evolution/belts.ts');
 const beltText = await load('src/app/ui/panels/beltText.ts');
 const { PHASE_NAME, starTypeText } = await load('src/app/ui/panels/starText.ts');
 const systemText = await load('src/app/ui/systems/systemText.ts');
@@ -175,6 +176,7 @@ const RING_ORIGIN = {
 
 const OCEAN = {
   none: 'none',
+  'small-seas': 'small seas',
   surface: 'surface',
   'under-ice': 'under ice',
   'under-hydrogen': 'under hydrogen',
@@ -256,7 +258,9 @@ function summaryParagraph(s, sys) {
     (w) => (w.atmosphere.gases.nitrogen ?? 0) >= 0.1 && w.surface !== 'gaseous',
   ).map((b) => b.name);
   const volcanic = named((w) => w.volcanic).map((b) => b.name);
+  const small = named((w) => w.ocean === 'small-seas').map((b) => b.name);
   if (seas.length) notes.push(`surface water on ${listText(seas)}`);
+  if (small.length) notes.push(`small seas on ${listText(small)}`);
   if (life.length) notes.push(`surface life on ${listText(life)}`);
   if (underIce.length) notes.push(`life under the ice of ${listText(underIce)}`);
   if (oceans.length) notes.push(`oceans under ice on ${listText(oceans)}`);
@@ -525,7 +529,7 @@ function describeGenerated(seed, h) {
   const beltRows = s.belts.map((bf) => {
     const p = bf.population;
     return [
-      systemText.beltText(bf),
+      systemText.beltText(bf, belts.isIcyBelt(bf)),
       p ? p.kind : 'no population',
       p ? beltText.beltMassText(p.mass) : '',
       p
@@ -587,8 +591,8 @@ function worldRowOf(name, w, heat, hidden, age) {
 }
 
 const GROUP = {
-  'inner-belt': 'inner belt',
-  'outer-belt': 'outer belt',
+  'inner-belt': 'belt between planets',
+  'outer-belt': 'belt beyond the planets',
   stray: 'stray',
   comet: 'comet',
 };

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../foundation/math/rng';
-import { EPISODE_RULES, episodesOf, runEpisodes, type EpisodeRule } from './episodes';
+import { EPISODE_RULES, episodesOf, LID_YEARS, runEpisodes, type EpisodeRule } from './episodes';
 import { evolveBody } from './evolve';
 import { isSnowball } from './processes';
 import { replay } from './replay';
@@ -55,6 +55,23 @@ describe('episodes (S16c-23)', () => {
       expect(ongoingOf(values, fixedOf(EARTH), undefined, c.time)).not.toContain('snowball');
     }
     expect(seen).toBeGreaterThan(5);
+  });
+
+  it('no overturn begins before there is a lid to turn over', () => {
+    const fixed = fixedOf(VENUS);
+    let early = 0;
+    for (let seed = 0; seed < 300; seed++) {
+      const { entries } = evolveMade(VENUS, {
+        episodes: [always(overturn, { perGyr: 1 - 1e-9 })],
+        seed: `lid-${seed}`,
+      });
+      for (const e of entries) {
+        if (e.event !== 'overturn-began') continue;
+        expect(e.time).toBeGreaterThanOrEqual(fixed.formedTime + LID_YEARS);
+        early++;
+      }
+    }
+    expect(early).toBeGreaterThan(300);
   });
 
   it('one still going on at the star’s age is ongoing, and nothing is dated after it', () => {

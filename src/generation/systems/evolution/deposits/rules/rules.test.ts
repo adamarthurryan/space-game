@@ -28,6 +28,7 @@ import { DEPOSIT_RULES } from './index';
 import {
   AIRLESS_ICE_LIMIT,
   COLD_POLES,
+  FALLEN_CO2,
   LARGE_ICY_RADIUS,
   METHANE_AIR,
   NITROGEN_AIR,
@@ -74,6 +75,7 @@ const VALUES: BodyStateValues = {
   subsurfaceOcean: false,
   oxidising: false,
   air: {},
+  co2Ground: 0,
   airless: true,
   envelope: 0,
   surfaceTemperature: 250,
@@ -173,6 +175,11 @@ const co2World = (more: Made = {}) =>
     temperature: 210,
     ...more,
   });
+const fallen = (co2Ground: number, more: Made = {}) =>
+  co2World({
+    values: { air: { 'carbon-dioxide': 1 }, airless: false, co2Ground },
+    ...more,
+  });
 const moonlike = (more: Made = {}) =>
   rockyPlanet({ mass: 0.012, radiusKm: 1737, past: { melt: 'full' }, ...more });
 
@@ -222,6 +229,11 @@ const icyOcean = (past: Partial<PastFacts>) => icyMoon({ past });
 const CASES: readonly [string, DepositInput, DepositInput][] = [
   ['bulk-water-ice', comet(30), comet(30, { icy: false })],
   [
+    'frozen-water',
+    rockyPlanet({ values: { water: 1, waterState: 'ice' } }),
+    rockyPlanet({ values: { water: 1, waterState: 'liquid' } }),
+  ],
+  [
     'polar-ice',
     rockyPlanet({ world: { ice: { polar: true, subsurface: false, global: false } } }),
     rockyPlanet(),
@@ -233,6 +245,7 @@ const CASES: readonly [string, DepositInput, DepositInput][] = [
   ],
   ['co2-air', co2World(), co2World({ past: { volcanicYears: 0 } })],
   ['co2-ice', co2World(), co2World({ temperature: COLD_POLES + 1 })],
+  ['fallen-co2', fallen(FALLEN_CO2), fallen(FALLEN_CO2 * 0.9)],
   ['co2-ices', comet(LINES.carbonDioxide), comet(LINES.water + 0.1)],
   ['methane', comet(LINES.methane), comet(LINES.methane - 0.1)],
   ['lean-ammonia', comet(LINES.ammonia), comet(LINES.ammonia - 0.1)],
@@ -385,10 +398,12 @@ const CASES: readonly [string, DepositInput, DepositInput][] = [
  *  history". */
 const TABLE_ROWS = [
   'bulk-water-ice',
+  'frozen-water',
   'polar-ice',
   'ground-ice',
   'co2-air',
   'co2-ice',
+  'fallen-co2',
   'methane',
   'lean-ammonia',
   'brine-ammonia',
@@ -431,7 +446,9 @@ const EVERYWHERE = [
   'bulk-water-ice',
   'co2-air',
   'co2-ice',
+  'fallen-co2',
   'co2-ices',
+  'frozen-water',
   'lean-ammonia',
   'nitrogen-air',
   'methane-air',
@@ -445,6 +462,42 @@ const EVERYWHERE = [
   'core-platinum',
   'lean-uranium',
 ];
+
+describe('what froze or fell, by what is there (step 16b of sprint 16c)', () => {
+  const frozen = (oceans: number, more: Made = {}) =>
+    rockyPlanet({
+      mass: 1,
+      radiusKm: 6371,
+      values: { water: oceans, waterState: 'ice' },
+      ...more,
+    });
+  const global = {
+    surface: 'icy',
+    ice: { polar: false, subsurface: false, global: true },
+  } as const;
+
+  it('frozen seas hold their own water, down to a kilometre', () => {
+    // An Earth's ocean is 2.7 km deep: 1 km of ice within reach. A tenth of it is all there.
+    const deep = alone('frozen-water', frozen(1, { world: global }))[0]!;
+    expect(deep.tonnes / (5.1e8 * 0.93e9)).toBeCloseTo(1, 2);
+    const shallow = alone('frozen-water', frozen(0.1, { world: global }))[0]!;
+    expect(shallow.tonnes / 1.4e17).toBeCloseTo(1, 1);
+    // Frost is none, and ice under the soil is the same water.
+    expect(fires('frozen-water', frozen(1e-4))).toBe(false);
+    const ground = { ice: { polar: false, subsurface: true, global: false } };
+    expect(fires('frozen-water', frozen(0.01, { world: ground }))).toBe(false);
+  });
+
+  it('fallen carbon dioxide replaces the polar caps, and an icy body’s own ices count it', () => {
+    expect(fires('co2-ice', fallen(1))).toBe(false);
+    // 1 bar on an Earth is 5.2 × 10¹⁵ t (gravity here is 1 m/s² and the radius 100 km).
+    const d = alone('fallen-co2', fallen(1))[0]!;
+    expect(d.tonnes).toBeCloseTo((1e5 * 4 * Math.PI * 1e10) / 1000, -6);
+    const cold = comet(LINES.carbonDioxide, { world: {}, values: { co2Ground: 1 } });
+    expect(fires('co2-ices', cold)).toBe(true);
+    expect(fires('fallen-co2', cold)).toBe(false);
+  });
+});
 
 describe('the deposit tables', () => {
   it('have a rule for every row, with unique kebab-case ids', () => {

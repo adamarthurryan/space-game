@@ -7,6 +7,7 @@ import { iceLinesFor } from './disk';
 import { emptyWorkingSystem } from './generate';
 import { smallRadiusKm, totalMass } from './physical';
 import {
+  beltInnerLimit,
   addSmallBodies,
   ASTEROID_RADIUS,
   BELT_CLEARANCE,
@@ -37,7 +38,7 @@ import {
   WIDEST_GAP_CHANCE,
 } from './smallBodies';
 import { EARTH_MASSES_PER_SUN } from './spacing';
-import type { SmallBodyGroup, WorkingBody, WorkingSystem } from './types';
+import type { SmallBodyGroup, StarFacts, WorkingBody, WorkingSystem } from './types';
 
 const planet = (
   id: string,
@@ -148,6 +149,26 @@ describe('the inner belt (S14-15)', () => {
     const close = { ...earth, a: 3 };
     expect(innerBeltZone([close, jupiter], solar.star!, solar.disk!)).toBeNull();
     expect(innerBeltZone([earth], solar.star!, solar.disk!)).toBeNull();
+  });
+});
+
+describe('how close in a belt can last (step 16b of sprint 16c)', () => {
+  it('is about half an AU for the Sun, closer round a small or young star', () => {
+    const { star } = solar as { star: StarFacts };
+    const sun = beltInnerLimit(star);
+    expect(sun).toBeGreaterThan(0.4);
+    expect(sun).toBeLessThan(0.55);
+    expect(beltInnerLimit({ ...star, age: star.age / 10 })).toBeCloseTo(sun * 0.1 ** (3 / 13), 9);
+    expect(beltInnerLimit({ ...star, mass: 0.2 })).toBeLessThan(sun);
+  });
+
+  it('trims a belt that starts closer, and leaves none where too little is left', () => {
+    const limit = beltInnerLimit(solar.star!);
+    const at = (a: number) => ({ ...earth, id: `gen-${a}`, a });
+    const wide = innerBeltZone([at(0.05), at(3)], solar.star!, solar.disk!)!;
+    expect(wide.zone.inner).toBeGreaterThanOrEqual(limit);
+    expect(innerBeltZone([at(0.05), at(0.6)], solar.star!, solar.disk!)).toBeNull();
+    expect(outerBeltZone([at(0.1)], solar.star!, solar.disk!)!.inner).toBeCloseTo(limit, 9);
   });
 });
 

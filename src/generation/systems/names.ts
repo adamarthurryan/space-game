@@ -74,6 +74,9 @@ export const asteroidName = (star: string, n: number): string => `${star} A-${n}
 /** The name of the n-th largest comet (n from 1). */
 export const cometName = (star: string, n: number): string => `${star} C-${n}`;
 
-/** The name of a star's inner belt ("Tavira Belt") or outer belt ("Tavira Outer Belt"; S16b-16). */
-export const beltName = (star: string, group: 'inner-belt' | 'outer-belt'): string =>
-  group === 'inner-belt' ? `${star} Belt` : `${star} Outer Belt`;
+/**
+ * The name of a star's belt (S16b-16): "Tavira Belt", or "Tavira Outer Belt" for a Kuiper belt, or the
+ * farther of two. A lone belt of rock past a compact system's last planet is no outer one.
+ */
+export const beltName = (star: string, isOuter: boolean): string =>
+  isOuter ? `${star} Outer Belt` : `${star} Belt`;
