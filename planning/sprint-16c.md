@@ -2,7 +2,14 @@
 
 This expands [sprint 16c](milestone-2-sprints.md#sprint-16c--body-level-diversity) of milestone 2. It follows the study note [body-diversity.md](notes/body-diversity.md), whose questions were answered by the user before this plan, "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies).
 
-**Status:** built, steps 1 to 15. What is left is step 16, the closing look with the user: its list is at the end of [Step 15](#step-15-tuning-and-docs). "As built" says where the build differs from the plan above it.
+**Status:** complete: steps 1 to 15, the closing look with the user (step 16), and its changes (steps 16b to 16f). "As built" says where the build differs from the plan above it. Next is sprint 16d (generated surfaces).
+
+**Outcome**, against [Done when](#done-when):
+
+- **Met:** every criterion of both parts but the two below. Over seed-1 to seed-1000 all the named kinds of moon and event appear, from Titans (62 systems) to a snowball going on now (1). `npm test`, lint, build, format check and the smoke tests pass.
+- **Not met: plain moons under about 40%.** They are 76% of large moons. The user dropped this target at the first look, for the detailed statistics (S16c-8), since 65% of the Solar System's own are plain by that measure (30% if probable oceans count: [look-16c.md](notes/look-16c.md)).
+- **Not met: `npm run perf`.** Its check on the system browser's rows fails: 5.5 ms each against a budget of 5. The other checks pass. The user said speed isn't critical for now.
+- **Left for later:** the generator's weak points and larger ideas are in [gameplay-ideas.md](../docs/gameplay-ideas.md#system-generation).
 
 **Goal:** each planet and moon has a character of its own, not only the system as a whole. At sprint 16's checkpoint 68% of large moons came out identical (icy, airless, no ocean, quiet). This sprint adds a second level to the generator that refines each body. There are two halves, with a look at systems between them:
 
@@ -1223,7 +1230,7 @@ A system has 2.0 rich materials on average. Planets with 1, 2, 3, 4 and 5 of the
 
 ### Step 16 (closing look prepared)
 
-The look itself is not yet held. Its note is [look-16c-close.md](notes/look-16c-close.md); the list above is shortened there, with what this step found. Nothing the generator makes has changed.
+The look itself was held after this step; steps 16b to 16f are what came of it. Its note is [look-16c-close.md](notes/look-16c-close.md); the list above is shortened there, with what this step found. Nothing the generator makes has changed.
 
 - **`npm run describe -- --brief`** gives the short report the user asked for: a summary, the resources, one table of planets with their moons, and up to six worlds in a paragraph each. The layout is in `scripts/systems/brief.mjs`. The paragraphs are written by hand from the data, in the `--list` file; without them the script gives plain ones. The full format is unchanged.
 - **26 systems** in [systems-16c-close/](notes/systems-16c-close/all.md): 15 chosen from 12 000 seeds, all new, ten as they come and the real one. The first look's folder is gone. Made by `npm run describe -- --brief --real --list planning/notes/systems-16c-close/notes.json --out planning/notes/systems-16c-close --omnibus all.md`. The numbers in the paragraphs were checked by script against each system's data, then read through.

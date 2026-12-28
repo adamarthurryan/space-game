@@ -368,18 +368,21 @@ Then `summaryOf` makes the summary. Readers:
 - **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, that every world agrees with itself (no gas thicker than it can be, no liquid water below freezing, no ice without a deposit, no life where it can't be), logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
 - **The fixture** (`generator12.test.ts`) catches any unintended change.
 - **`findSystem`** (`findSystem.ts`, and `test/smoke/find.mjs`) gives a test the first seed with the feature it needs, so tests don't break when seeds move.
-- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes 4.7 to 4.9 since step 16b, a good part of it the engine warming up).
+- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes about 5.5 since step 16d, over the budget, which isn't critical for now).
 - **To change a constant:** have a reason that isn't a share; change it; run the analogues; run `npm run systems -- --count 1000` (and `--detail`) before and after; look at systems in the browser and with `npm run describe`; reset the thousand-seed ranges; re-record the fixture with a note.
 
 ## 11. Planned and discussed
 
 ### Open after sprint 16c
 
-For the closing look with the user ([sprint-16c.md](../../planning/sprint-16c.md), "For the closing look"). The main ones:
+Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it leaves open, the main ones:
 
 - **Giants are too common,** because cores grow too fast (section 4).
 - **Molten worlds under hundreds of bar of steam** are common: water-rich planets that moved in keep their steam. Only the heavier ones do since step 16d: under a third of an Earth mass hardly any is left.
 - **Thin air on bodies that can't keep it goes by the steps.** Where volcanoes still fill the air that starlight or impacts strip, a step adds all its gas and then takes the loss, so when such a body "loses its air" depends on how long the steps are (by about half its date). A true balance would leave many volcanic moons and hot planets a thin air.
+- **Light worlds under steam:** 48 planets under 1 Earth mass in a thousand systems, beyond the evidence.
+- **The asteroids outside the belts:** drifters are probably too icy (19% for the Sun); how Trojans go with a giant's mass and distance is checked only on Neptune; and a system with no planet able to fling bodies out has comets but no scattered group.
+- **Basins have no positions,** and only the largest three have sizes and dates; sprint 16d places them by seed.
 - **Liquid carbon dioxide has no surface of its own.** Where it is warm enough to rain rather than snow it is told only by its deposit.
 - **Mars stays wet too long:** about 2.4 Gyr, against 1 or less for the real one, because it keeps its thick first air until late.
 - **Some model Earths boil:** without plates nothing takes carbon dioxide out of the air. In studies, weathering without plates can do some of it.
