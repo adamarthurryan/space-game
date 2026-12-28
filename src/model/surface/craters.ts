@@ -38,7 +38,7 @@ const RAY_LIFE = 1.1e9;
 /** …but no more than this share of the oldest ground's age: young ground is all fresh, and shows none. */
 const RAY_SHARE = 0.25;
 /** No more than this many are drawn with rays, the largest: finer ones are specks, and slow. */
-const MOST_RAYED = 250;
+const MOST_RAYED = 160;
 
 /** Years since the oldest ground on this world, as far as its facts say. */
 export function oldestGround({ world }: Pick<SurfaceInput, 'world'>): number {
@@ -69,6 +69,19 @@ function drawAge(rng: Rng, oldest: number, span: number, density: number): numbe
   if (steady) return u * oldest;
   return oldest + span * Math.log(1 - u * (1 - Math.exp(-oldest / span)));
 }
+
+/**
+ * Years over which light and the star's wind darken new ground, by e: some hundreds of millions on the Moon,
+ * whose rays are gone in about a billion (`RAY_LIFE`). A judgement between those, not a measured rate.
+ */
+const DARKENING = 3e8;
+
+/**
+ * 0 for ground just made to 1 for ground as worn as it gets, by its age and its craters: battered, or only
+ * darkened, whichever is more. So the rays of a young crater show on old lava that few craters have hit.
+ */
+export const wornBy = (density: number, age: number): number =>
+  Math.max(Math.min(1, (density / CRATER_CAP) ** 0.25), 1 - Math.exp(-age / DARKENING));
 
 // ---- Sizes ----------------------------------------------------------------------------------------
 
@@ -250,9 +263,11 @@ export interface CraterField {
   items: Uint32Array;
   /** `STRIDE` numbers a crater. */
   data: Float64Array;
+  /** What each rayed crater threw out, by direction: `EJECTA_NUMBERS` each. */
+  ejecta: Float32Array;
 }
 
-const STRIDE = 20;
+const STRIDE = 21;
 const X = 0;
 const Y = 1;
 const Z = 2;
@@ -281,10 +296,13 @@ const PEAK_RING = 16;
 const FLOODED = 17;
 /** How clearly a scar still shows. */
 const SHOWS = 18;
+/** Which of the field's `ejecta` is this crater's, when it has rays. */
+const EJECTA = 19;
+/** Where in the shared streaks its own begin. */
+const STREAKS = 20;
 
-/** How far past the rim a crater's own ejecta blanket and rays go, in radii. */
+/** How far out the raised ground round a crater goes, in radii. */
 const BLANKET = 1.7;
-const RAY_REACH = 7;
 
 /** Rad: size classes by angular radius. */
 const CLASSES = [0.35, 0.12, 0.035];
@@ -297,6 +315,8 @@ export function craterField(input: SurfaceInput, craters: readonly Crater[]): Cr
   const rayed = new Set(craters.filter((c) => c.age < rayLife).slice(0, MOST_RAYED));
   const sorted = craters.slice().sort((a, b) => b.age - a.age);
   const data = new Float64Array(sorted.length * STRIDE);
+  const ejecta = new Float32Array(rayed.size * EJECTA_NUMBERS);
+  let thrown = 0;
   const cells: number[] = [];
   const ids: number[] = [];
   sorted.forEach((c, k) => {
@@ -311,7 +331,15 @@ export function craterField(input: SurfaceInput, craters: readonly Crater[]): Cr
     const fresh = Math.max(0, 1 - c.age / rayLife);
     const complex = c.diameter > (15 * MOON_GRAVITY) / gravity;
     const rays = rayed.has(c) && scar < 0.5 ? fresh : 0;
-    const reach = Math.min(Math.PI, angle * (rays > 0 ? RAY_REACH : scar > 0.5 ? 1.05 : BLANKET));
+    // Its own, from its place, so that no other draw moves.
+    const own = Math.abs(c.x * 7919 + c.y * 104729 + c.z * 1299709) % 1;
+    let out = scar > 0.5 ? 1.05 : BLANKET;
+    if (rays > 0) {
+      out = throwEjecta(ejecta, thrown * EJECTA_NUMBERS, createRng(Math.floor(own * 2 ** 32)));
+      data[o + EJECTA] = thrown++;
+      data[o + STREAKS] = own * STREAK_AROUND;
+    }
+    const reach = Math.min(Math.PI, angle * out);
     data[o + X] = c.x;
     data[o + Y] = c.y;
     data[o + Z] = c.z;
@@ -327,8 +355,7 @@ export function craterField(input: SurfaceInput, craters: readonly Crater[]): Cr
     data[o + RAYS] = rays;
     data[o + SCAR] = scar;
     data[o + RINGS] = (c.diameter / 2 / RING_SPACING) * (gravity / ICE_MOON_GRAVITY);
-    // Its own, from its place, so that no other draw moves.
-    data[o + PHASE] = (Math.abs(c.x * 7919 + c.y * 104729 + c.z * 1299709) % 1) * 2 * Math.PI;
+    data[o + PHASE] = own * 2 * Math.PI;
     data[o + PEAK] = complex && !basin ? 0.35 * depth * kept * (1 - scar) : 0;
     data[o + PEAK_RING] = basin && !icy ? 0.25 * depth * kept : 0;
     data[o + FLOODED] = c.flooded ? 1 : 0;
@@ -342,7 +369,7 @@ export function craterField(input: SurfaceInput, craters: readonly Crater[]): Cr
   const fill = starts.slice();
   const items = new Uint32Array(ids.length);
   for (let k = 0; k < ids.length; k++) items[fill[cells[k]!]!++] = ids[k]!;
-  return { count: sorted.length, starts, items, data };
+  return { count: sorted.length, starts, items, data, ejecta };
 }
 
 /** Every cell a cap of this radius round the crater may touch: rows it spans, and columns by its width. */
@@ -376,6 +403,145 @@ export function cellOf(latitude: number, longitude: number): number {
     Math.max(0, Math.min(GRID_ROWS - 1, row)) * GRID_COLUMNS +
     (((column % GRID_COLUMNS) + GRID_COLUMNS) % GRID_COLUMNS)
   );
+}
+
+// ---- Ejecta ----------------------------------------------------------------------------------------
+
+/** Directions round a crater that its ejecta are kept ready for. */
+const AROUND = 512;
+/** By direction: how far the blanket's edge lies, and how far the rays go, both in radii. */
+const EJECTA_NUMBERS = 2 * AROUND;
+/**
+ * Radii from the centre to the edge of the unbroken blanket, about: 2.35 on the Moon (Moore, Hodges & Scott
+ * 1974, quoted from memory). Past it what lands is scattered, in clumps and chains of small craters.
+ */
+const BLANKET_EDGE = 2.35;
+/** Radii: the longest ray. Tycho's reach some 35, faintly; past this they would touch half a small moon. */
+const LONGEST_RAY = 15;
+
+/**
+ * What one young crater threw out: a blanket with a lobed edge, and a few long rays among many short
+ * ones, each its own length. One that struck at a slant (half of them came in under 45°) threw least back
+ * the way it came: Tycho's gap to the west. Gives how far it reaches, in radii.
+ */
+function throwEjecta(out: Float32Array, start: number, rng: Rng): number {
+  // From overhead, 1, to grazing, 0: as likely as the target that each angle shows (sin² of it).
+  const height = Math.sqrt(next(rng));
+  const slant = 0.9 * (1 - smoothstep(0.35, 0.8, height));
+  const from = 2 * Math.PI * next(rng);
+  const rays: { at: number; length: number; wide: number }[] = [];
+  const long = 3 + Math.floor(5 * next(rng));
+  for (let k = 0; k < long; k++) {
+    rays.push({
+      at: 2 * Math.PI * next(rng),
+      length: 5 + (LONGEST_RAY - 5) * next(rng) ** 1.5,
+      wide: 0.035 + 0.075 * next(rng),
+    });
+  }
+  for (let k = 0; k < 26; k++) {
+    rays.push({
+      at: 2 * Math.PI * next(rng),
+      length: 2.2 + 3.6 * next(rng) ** 2,
+      wide: 0.05 + 0.12 * next(rng),
+    });
+  }
+  const waves = [3, 5, 7, 11, 17].map((n) => ({ n, by: next(rng) / n ** 0.6, at: 7 * next(rng) }));
+  let farthest = 0;
+  for (let k = 0; k < AROUND; k++) {
+    const angle = (2 * Math.PI * k) / AROUND;
+    const back = Math.max(0, Math.cos(angle - from));
+    const less = 1 - slant * back * back;
+    let lobes = 0;
+    for (const { n, by, at } of waves) lobes += by * Math.sin(n * angle + at);
+    const edge = 1 + (BLANKET_EDGE - 1) * less * (1 + 0.35 * lobes);
+    let far = edge;
+    for (const { at, length, wide } of rays) {
+      // The shorter way round.
+      const across = Math.atan2(Math.sin(angle - at), Math.cos(angle - at)) / wide;
+      if (Math.abs(across) < 3) {
+        far = Math.max(far, edge + (length * less - edge) * Math.exp(-across * across));
+      }
+    }
+    out[start + k] = edge;
+    out[start + AROUND + k] = far;
+    farthest = Math.max(farthest, far);
+  }
+  return farthest;
+}
+
+/** Streaks shared by every crater, each starting somewhere else in them: round it, and outward. */
+const STREAK_AROUND = 128;
+const STREAK_OUT = 64;
+const STREAK_TABLE = (() => {
+  const rng = createRng('ejecta');
+  return Float32Array.from({ length: STREAK_AROUND * STREAK_OUT }, () => next(rng));
+})();
+
+/** Even numbers 0 to 1 read between, on a table that joins up both ways. */
+function streakAt(around: number, outward: number): number {
+  const i = Math.floor(around);
+  const j = Math.floor(outward);
+  const u = around - i;
+  const v = outward - j;
+  const s = u * u * (3 - 2 * u);
+  const t = v * v * (3 - 2 * v);
+  const i0 = i & (STREAK_AROUND - 1);
+  const i1 = (i + 1) & (STREAK_AROUND - 1);
+  const j0 = (j & (STREAK_OUT - 1)) * STREAK_AROUND;
+  const j1 = ((j + 1) & (STREAK_OUT - 1)) * STREAK_AROUND;
+  const a = STREAK_TABLE[j0 + i0]!;
+  const b = STREAK_TABLE[j0 + i1]!;
+  const c = STREAK_TABLE[j1 + i0]!;
+  const d = STREAK_TABLE[j1 + i1]!;
+  const near = a + s * (b - a);
+  return near + t * (c + s * (d - c) - near);
+}
+
+/** What `ejectaAt` finds; module-level so that a pixel allocates nothing. */
+const ejected = { bright: 0, rough: 0 };
+
+/** A young crater's ejecta at a place `r` radii from its middle, past its rim, into `ejected`. */
+function ejectaAt(
+  data: Float64Array,
+  o: number,
+  ejecta: Float32Array,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+): void {
+  const cx = data[o]!;
+  const cy = data[o + 1]!;
+  const cz = data[o + 2]!;
+  // Two directions across the centre's own: east and north, or any two at a pole.
+  const across = Math.hypot(cx, cy) || 1e-12;
+  const ex = -cy / across;
+  const ey = cx / across;
+  const east = x * ex + y * ey;
+  const north = -x * cz * ey + y * cz * ex + z * (cx * ey - cy * ex);
+  const turn = Math.atan2(north, east) / (2 * Math.PI) + 0.5;
+  const at = turn * AROUND;
+  const k = Math.floor(at);
+  const part = at - k;
+  const k0 = k % AROUND;
+  const k1 = (k + 1) % AROUND;
+  const start = data[o + EJECTA]! * EJECTA_NUMBERS;
+  const edge = ejecta[start + k0]! * (1 - part) + ejecta[start + k1]! * part;
+  const far = ejecta[start + AROUND + k0]! * (1 - part) + ejecta[start + AROUND + k1]! * part;
+  ejected.bright = 0;
+  ejected.rough = 0;
+  if (r >= far) return;
+  const own = data[o + STREAKS]!;
+  const outward = Math.log(r);
+  // Drawn out from the crater, with clumps where the small craters its larger blocks made lie.
+  const streak = streakAt(turn * STREAK_AROUND + own, 3 * outward + own);
+  const clump = streakAt(turn * STREAK_AROUND + 2 * own, 9 * outward + own);
+  // Thinning as it lies farther out: as r^−3 by weight, but a dusting still brightens the ground.
+  const blanket = 1 - smoothstep(0.7 * edge, 1.15 * edge, r + 0.5 * (streak - 0.5));
+  const t = (r - 1) / (far - 1);
+  const ray = ((1 - t * t) * (0.2 + 1.3 * streak * (0.4 + clump))) / (1 + 0.1 * (r - 1));
+  ejected.bright = Math.min(1, Math.max(blanket * (0.62 + 0.4 * streak), ray));
+  if (r > 1.2) ejected.rough = 0.5 * (clump * streak - 0.25) * (1 - t) * Math.min(1, 3 / (r * r));
 }
 
 // ---- Stamping -------------------------------------------------------------------------------------
@@ -428,7 +594,7 @@ export function stampCraters(
   wobble: number,
   out: Stamp,
 ): void {
-  const { starts, items, data } = field;
+  const { starts, items, data, ejecta } = field;
   // A plain loop: `fill` is a call out of the compiled code, slow for so few.
   for (let s = 0; s < heights.length; s++) heights[s] = 0;
   let crest = 0;
@@ -525,10 +691,10 @@ export function stampCraters(
     }
     const rays = data[o + RAYS]!;
     if (rays > 0 && r > 1) {
-      const t = Math.max(0, 1 - (r - 1) / (RAY_REACH - 1));
-      const most = rays * t * t;
-      // A streak is 1 at most, and slow to work out.
-      if (most > fresh) fresh = Math.max(fresh, most * rayAt(data, o, x, y, z));
+      ejectaAt(data, o, ejecta, x, y, z, r);
+      const thrown = rays * ejected.bright;
+      if (thrown > fresh) fresh = thrown;
+      heights[cls]! += data[o + RIM]! * ejected.rough;
     }
   }
   let height = 0;
@@ -545,21 +711,3 @@ export function stampCraters(
 
 /** km: a ring's height, as a low rim's. */
 const depthOfRing = (rim: number): number => Math.min(0.5, rim);
-
-/** 0 to 1: the rays of a young crater by direction round it. */
-function rayAt(data: Float64Array, o: number, x: number, y: number, z: number): number {
-  const cx = data[o]!;
-  const cy = data[o + 1]!;
-  const cz = data[o + 2]!;
-  // Two directions across the centre's own: east and north, or any two at a pole.
-  const across = Math.hypot(cx, cy) || 1e-12;
-  const ex = -cy / across;
-  const ey = cx / across;
-  const east = x * ex + y * ey;
-  const north = -x * cz * ey + y * cz * ex + z * (cx * ey - cy * ex);
-  const angle = Math.atan2(north, east);
-  const p = data[o + PHASE]!;
-  const s =
-    Math.sin(5 * angle + p) + Math.sin(8 * angle + 2.3 * p) + Math.sin(13 * angle + 3.1 * p);
-  return s <= 0.3 ? 0.12 : Math.min(1, 0.12 + (s - 0.3) * 0.6);
-}

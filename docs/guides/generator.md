@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 4, before its first look: the facts surfaces are made from, polar caps included, and what the maps drawn so far read of them (`GENERATOR_VERSION` 13, unchanged since step 2; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 6, after its first look: the facts surfaces are made from, polar caps included, and what the maps drawn so far read of them (`GENERATOR_VERSION` 13, unchanged since step 2; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -290,9 +290,9 @@ Weak points of the rule:
 
 | Surface | What tells two apart, besides the seed |
 | --- | --- |
-| `cratered` | craters, basins and `lavaCover`; heat and density (darker, redder); rich crust and lava deposits; thin ice |
+| `cratered` | craters, basins and `lavaCover`; heat (darker and redder, up to Mercury's 440 K) and low density (darker, more neutral); the ages of craters (rays on young ones); rich crust and lava deposits; thin ice |
 | `cratered-ice` | density and layering (how much rock is in the ice); nitrogen, methane and carbon dioxide `surface-ice` deposits; heat, which moves frost; gravity, which decides whether a wide basin is a bowl or a scar |
-| `continental`, `arid`, `ocean` | `water.cover` (exactly that share is sea) and depth; `lavaCover`, of the dry ground; oxygen, which rusts the land, ochre when cool and red when hot; heat, which also turns hot seas milky; spin and size, which place the dry belts; `capEdge`, and ice on the cold far side of a locked world; craters |
+| `continental`, `arid`, `ocean` | `water.cover` (exactly that share is sea) and depth; `lavaCover`, of the dry ground; oxygen, which rusts the land, ochre when cool and red when hot; heat, which also turns hot seas milky; spin and size, which place the dry belts; air, warmth and activity, which wear coasts smooth; `capEdge`, and ice on the cold far side of a locked world; craters |
 | `gaseous` | the temperature at 1 bar over 1.5 (`GIANT_1BAR`), for the clouds' colour by Sudarsky's classes; mass, for methane's blue and a sub-Neptune's haze; radius and spin, for the number of bands; gravity and age, for storms and how strongly bands show; locked or not |
 
 Volcanic, molten, desert, young ice and Hycean worlds still wear the shared maps, and so does everything's cloud cover: thick air doesn't hide the ground yet.

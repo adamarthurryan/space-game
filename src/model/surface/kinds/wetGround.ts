@@ -11,7 +11,7 @@ import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
 import { baseRelief } from '../relief';
 import { smoothstep } from '../sphere';
-import { LEVEL_POINTS, levelOf } from './ground';
+import { LEVEL_POINTS, levelFor, levelOf } from './ground';
 
 /** km from the coarse relief's middle to about its ends, at the Moon's gravity, as cratered rock's. */
 const MOON_RELIEF = 6;
@@ -37,6 +37,29 @@ export function seaShare({ world: { water } }: Pick<SurfaceInput, 'world'>): num
   return 1 - ISLANDS * Math.max(0, Math.min(1, short));
 }
 
+/**
+ * How far weather has worn this world's relief down, 0 to 1 (sprint 16d, look 1): shores and ice margins are smooth
+ * where rain, rivers and waves have had time under thick air, and rough where little has, or where the ground
+ * still rises as fast as it wears. No measured law: each factor is known to matter, and how much is a judgement.
+ */
+export function erosionOf({ world }: Pick<SurfaceInput, 'world'>): number {
+  const pressure = world.atmosphere.pressure ?? 0;
+  // Air carries the rain and drives the waves: half of its effect by 0.1 bar.
+  const air = pressure / (pressure + 0.1);
+  // More sea, more rain to fall on the land.
+  const rain = 0.6 + 0.4 * Math.sqrt(world.water?.cover ?? 0);
+  // Rock rots faster warm than cold.
+  const warm = 0.75 + 0.25 * smoothstep(260, 310, world.temperature);
+  // A surface renewed all the time (`surfaceAge` 0, as the Earth's is) is worn as fast as it is raised; one long
+  // dead has nothing left to raise it, and goes on wearing down over some tens of millions of years.
+  const still = 0.8 + 0.2 * (world.surfaceAge / (world.surfaceAge + 5e7));
+  const rebuilt = world.volcanic ? 0.9 : 1;
+  return air * rain * warm * still * rebuilt;
+}
+
+/** Units of height either side of the sea over which its shores are worn and filled. */
+const LOWLAND = 0.22;
+
 /** One place's ground; reused. */
 export interface WetPlace {
   /** The height in units of `scale` km. */
@@ -49,6 +72,10 @@ export interface WetPlace {
   flood: number;
   /** About ±0.3: bends outlines. */
   wobble: number;
+  /** The height before weather's smoothing, without its finest part: what ice margins and plains go by. */
+  broad: number;
+  /** 0 to 1: how much weather has smoothed the ground here, most in the lowlands and on the shelves. */
+  worn: number;
   /** Lava runs where this is lowest. */
   lavaOrder: number;
 }
@@ -59,6 +86,8 @@ export const createWetPlace = (): WetPlace => ({
   chain: 0,
   flood: 0,
   wobble: 0,
+  broad: 0,
+  worn: 0,
   lavaOrder: 0,
 });
 
@@ -66,6 +95,8 @@ export interface WetGround {
   at(cell: number, x: number, y: number, z: number, out: WetPlace): void;
   /** km for one unit of height. */
   scale: number;
+  /** About where the sea stands, by the broadest lie of the land. */
+  shore: number;
   /** The height the sea stands at; −Infinity without one, and the highest ground where it covers all. */
   seaLevel: number;
   /** Not even an island stands out. */
@@ -98,8 +129,9 @@ export function wetGround(
   const crust = createNoise(fork(root, 'crust'));
   const chains = createNoise(fork(root, 'chains'));
   const rng = fork(root, 'coasts');
-  // Each world its own: torn coasts or smooth, many chains or few.
-  const torn = range(rng, 0.8, 2.2);
+  // Each world its own hills, high or low, on top of what its weather makes of them; many chains or few.
+  const torn = range(rng, 0.8, 1.6);
+  const erosion = erosionOf(input);
   const steep = range(rng, 0.12, 0.4);
   const chainWidth = range(rng, 0.07, 0.16);
   const chainPlace = octavesOf(chains, range(rng, 1.2, 2.4), 2, 0.4);
@@ -109,8 +141,9 @@ export function wetGround(
   const field = basins.length > 0 ? craterField(input, basins) : null;
   const stamp = createStamp();
 
-  const ground = (wide: number): WetGround['at'] => {
-    const detail = relief.detail(wide);
+  /** `shore`: about where the sea stands, so that the ground near it can be worn. */
+  const ground = (wide: number, shore: number): WetGround['at'] => {
+    const fineAt = relief.fine(wide);
     const peaks = octavesOf(chains, 11, Math.min(4, octavesFor(11, wide)), 0.6);
     return (cell, x, y, z, out) => {
       const wobble = wobbleAt(x, y, z);
@@ -119,9 +152,16 @@ export function wetGround(
       // Mountains along the lines where a field is zero, strong here and lost there.
       const line = Math.abs(chainPlace(x, y, z) + 0.06 * wobble) / chainWidth;
       const chain = line < 1 ? (1 - line) * smoothstep(-0.12, 0.2, kind) : 0;
-      const fine = detail(x, y, z);
-      let height = coarse + torn * (1 + 1.6 * kind) * (fine + 0.12 * wobble);
-      if (chain > 0) height += steep * chain * (0.6 + 1.6 * peaks(x, y, z));
+      const hilly = torn * (1 + 1.6 * kind);
+      // Sediment fills the ground near the shore, on land and under the sea: coastal plains, deltas and
+      // shelves. Less where hard rock or mountains meet the water, which keep their headlands and inlets.
+      const from = (coarse - shore) / LOWLAND;
+      const soft = smoothstep(0.28, -0.12, kind) * (1 - 0.7 * chain);
+      const worn = Math.min(1, 1.2 * erosion) * (0.6 + 0.4 * soft) * Math.exp(-from * from);
+      const broad = coarse + hilly * relief.hills(x, y, z) * (0.8 - 0.45 * worn);
+      const fine = hilly * (fineAt(x, y, z) + 0.12 * wobble) * (1 - 0.35 * erosion);
+      let height = broad + fine * (1 - worn);
+      if (chain > 0) height += steep * chain * (0.6 + 1.6 * peaks(x, y, z) * (1 - 0.8 * worn));
       out.flood = 0;
       if (field) {
         stampCraters(field, cell, x, y, z, Infinity, wobble, stamp);
@@ -132,19 +172,26 @@ export function wetGround(
       out.coarse = coarse;
       out.chain = chain;
       out.wobble = wobble;
+      out.broad = broad;
+      out.worn = worn;
       // Flooded basins from the middle out, then provinces of their own, rather low than high; dry basins last.
+      // A flow's margin is lobed, not torn: it takes little of the finest relief.
       out.lavaOrder =
         out.flood === 0
-          ? 0.45 * coarse + kind + 0.5 * wobble + 1.4 * fine + 0.15 * chain
+          ? 0.4 * coarse + 0.12 * broad + kind + 0.3 * wobble + 0.3 * fine + 0.15 * chain
           : 10 * out.flood;
     };
   };
 
   const kept = levels.get(input);
-  if (kept) return { ...kept, at: ground(width), scale };
+  if (kept) return { ...kept, at: ground(width, kept.shore), scale };
 
-  const finest = ground(LEVEL_WIDTH);
+  const sea = seaShare(input);
+  const drowned = sea >= 1;
   const place = createWetPlace();
+  // Where the sea would stand on the broadest lie of the land alone.
+  const shore = drowned ? Infinity : levelFor(sea, relief.coarse);
+  const finest = ground(LEVEL_WIDTH, shore);
   const heights = new Float64Array(LEVEL_POINTS.length);
   const orders = new Float64Array(LEVEL_POINTS.length);
   LEVEL_POINTS.forEach(({ x, y, z }, k) => {
@@ -152,8 +199,6 @@ export function wetGround(
     heights[k] = place.height;
     orders[k] = place.lavaOrder;
   });
-  const sea = seaShare(input);
-  const drowned = sea >= 1;
   const seaLevel = drowned ? heights.reduce((a, b) => Math.max(a, b)) : levelOf(sea, heights);
   const under = heights.filter((h) => h < seaLevel);
   const seaDepth = seaLevel - under.reduce((sum, h) => sum + h, 0) / Math.max(1, under.length);
@@ -163,7 +208,7 @@ export function wetGround(
     lava,
     orders.map((order, k) => (heights[k]! < seaLevel ? 1e6 : order)),
   );
-  const found = { seaLevel, drowned, seaDepth, lavaLevel, heights, orders };
+  const found = { shore, seaLevel, drowned, seaDepth, lavaLevel, heights, orders };
   levels.set(input, found);
-  return { ...found, at: ground(width), scale };
+  return { ...found, at: ground(width, shore), scale };
 }

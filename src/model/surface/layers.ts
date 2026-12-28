@@ -11,7 +11,7 @@ import { climateOf, type Climate } from './climate';
 import { cellOf } from './craters';
 import type { SurfaceFeatures } from './features';
 import type { SurfaceInput } from './input';
-import type { Ground, Place, Prepare } from './kinds/ground';
+import { createPlace, type Ground, type Prepare } from './kinds/ground';
 import { giant } from './kinds/giant';
 import { oldIce } from './kinds/ice';
 import { crateredRock } from './kinds/rocky';
@@ -68,6 +68,15 @@ export interface SurfaceLayers {
    * rock in a crust or a lava, tholins in methane-bearing ice.
    */
   mix: Uint8Array;
+  /**
+   * A second material in the same pixel, its own `mix`, and its share of the pixel, 0 to 1 as 0 to 255
+   * (sprint 16d, look 1): where one kind of ground gives way to another by degrees, and at a sharp edge, how
+   * much of the pixel lies past it. `unit` is what is at the pixel's middle, so its share of the world is
+   * what the facts say; `share` can pass a half at a sharp edge.
+   */
+  other: Uint8Array;
+  otherMix: Uint8Array;
+  share: Uint8Array;
   /** K, the mean at that place. */
   temperature: Float32Array;
 }
@@ -87,6 +96,8 @@ export interface SurfacePoint {
   wear: number;
   /** How much of the unit's second, darker material is in it, 0 to 1. */
   mix: number;
+  /** A second material that shares the ground there, and its share, 0 to a half; absent with none. */
+  other?: { unit: SurfaceUnit; mix: number; share: number };
   /** K. */
   temperature: number;
 }
@@ -125,6 +136,35 @@ function prepared(input: SurfaceInput, features: SurfaceFeatures, width: number)
 
 const byte = (share: number): number => Math.round(255 * share);
 
+/** Empty layers for so many rows of a map this wide. */
+export function createLayers(width: number, height: number): SurfaceLayers {
+  const size = width * height;
+  return {
+    width,
+    height,
+    elevation: new Float32Array(size),
+    unit: new Uint8Array(size),
+    wear: new Uint8Array(size),
+    mix: new Uint8Array(size),
+    other: new Uint8Array(size),
+    otherMix: new Uint8Array(size),
+    share: new Uint8Array(size),
+    temperature: new Float32Array(size),
+  };
+}
+
+/** Each layer's name, for code that copies or compares them all. */
+export const LAYERS = [
+  'elevation',
+  'unit',
+  'wear',
+  'mix',
+  'other',
+  'otherMix',
+  'share',
+  'temperature',
+] as const;
+
 /**
  * Rows `from` up to but not including `to`, so that a job can make a map in chunks. Pure and the
  * same at any chunking. Throws for a world whose family isn't built (`familyOf`).
@@ -137,25 +177,18 @@ export function surfaceLayers(
   to: number,
 ): SurfaceLayers {
   const { ground, climate } = prepared(input, features, width);
-  const rows = to - from;
-  const size = rows * width;
-  const layers: SurfaceLayers = {
-    width,
-    height: rows,
-    elevation: new Float32Array(size),
-    unit: new Uint8Array(size),
-    wear: new Uint8Array(size),
-    mix: new Uint8Array(size),
-    temperature: new Float32Array(size),
-  };
+  // A row more on either side, as an edge is found by a pixel's neighbours.
+  const first = Math.max(0, from - 1);
+  const rows = Math.min(height, to + 1) - first;
+  const layers = createLayers(width, rows);
   // `longitudes` and the crater grid's column by it are the same in every row.
   const longitudes = Float64Array.from({ length: width }, (_, k) => columnLongitude(k, width));
   const cosines = longitudes.map(Math.cos);
   const sines = longitudes.map(Math.sin);
   const columns = Uint32Array.from(longitudes, (l) => cellOf(Math.PI / 2, l));
-  const place: Place = { elevation: 0, unit: 0, wear: 0, mix: 0 };
+  const place = createPlace();
   for (let row = 0; row < rows; row++) {
-    const latitude = rowLatitude(from + row, height);
+    const latitude = rowLatitude(first + row, height);
     const z = Math.sin(latitude);
     const c = Math.cos(latitude);
     const firstCell = cellOf(latitude, -Math.PI);
@@ -168,10 +201,114 @@ export function surfaceLayers(
       layers.unit[at] = place.unit;
       layers.wear[at] = byte(place.wear);
       layers.mix[at] = byte(place.mix);
+      layers.other[at] = place.other;
+      layers.otherMix[at] = byte(place.otherMix);
+      layers.share[at] = byte(place.share);
       layers.temperature[at] = climate.at(x, y, z);
     }
   }
-  return layers;
+  sharpenEdges(layers, ground, height, first, from - first, to - first);
+  const cut = <T extends Float32Array | Uint8Array>(all: T) =>
+    all.slice((from - first) * width, (to - first) * width) as T;
+  return {
+    width,
+    height: to - from,
+    elevation: cut(layers.elevation),
+    unit: cut(layers.unit),
+    wear: cut(layers.wear),
+    mix: cut(layers.mix),
+    other: cut(layers.other),
+    otherMix: cut(layers.otherMix),
+    share: cut(layers.share),
+    temperature: cut(layers.temperature),
+  };
+}
+
+/** Where a pixel on an edge is looked at again, in lines of one latitude: pixels from its corner. */
+const SAMPLE_ROWS = [0.125, 0.375, 0.625, 0.875];
+const SAMPLE_COLUMNS = [
+  [0.375, 0.875],
+  [0.125, 0.625],
+  [0.375, 0.875],
+  [0.125, 0.625],
+];
+/** A pixel is on an edge if a neighbour holds this much less of its material, 0 to 255. */
+const STEP = 80;
+
+/**
+ * Clean edges between kinds of ground (sprint 16d, look 1). A pixel's middle says what lies there; where a
+ * neighbour's is other ground, the pixel is asked at eight places more, and `share` is how much of it the
+ * next material holds. Only the pixels on an edge, some tenth of a map, so it costs far less than a finer
+ * map. What fades by degrees has its share already, and is left as it is.
+ */
+function sharpenEdges(
+  layers: SurfaceLayers,
+  ground: Ground,
+  height: number,
+  first: number,
+  from: number,
+  to: number,
+): void {
+  const { width, unit, other, otherMix, share } = layers;
+  const place = createPlace();
+  const holds = (at: number, u: number): number =>
+    unit[at] === u ? 255 - share[at]! : other[at] === u ? share[at]! : 0;
+  const found: { at: number; column: number }[][] = [];
+  for (let row = from; row < to; row++) {
+    const here: { at: number; column: number }[] = [];
+    const start = row * width;
+    for (let column = 0; column < width; column++) {
+      const at = start + column;
+      const u = unit[at]!;
+      const left = 255 - share[at]! - STEP;
+      if (
+        holds(start + (column === 0 ? width - 1 : column - 1), u) < left ||
+        holds(start + (column === width - 1 ? 0 : column + 1), u) < left ||
+        (row > 0 && holds(at - width, u) < left) ||
+        (row < layers.height - 1 && holds(at + width, u) < left)
+      ) {
+        here.push({ at, column });
+      }
+    }
+    found.push(here);
+  }
+  // Found first and filled after, as filling changes what a neighbour holds.
+  const units = UNITS.length;
+  found.forEach((here, k) => {
+    const held = new Float64Array(here.length * units);
+    const mixes = new Float64Array(here.length * units);
+    SAMPLE_ROWS.forEach((down, line) => {
+      const latitude = Math.PI / 2 - ((first + from + k + down) * Math.PI) / height;
+      const z = Math.sin(latitude);
+      const c = Math.cos(latitude);
+      here.forEach(({ column }, n) => {
+        for (const along of SAMPLE_COLUMNS[line]!) {
+          const longitude = ((column + along) * 2 * Math.PI) / width - Math.PI;
+          const x = c * Math.cos(longitude);
+          ground.at(cellOf(latitude, longitude), x, c * Math.sin(longitude), z, place);
+          const a = n * units + place.unit;
+          const b = n * units + place.other;
+          held[a]! += 1 - place.share;
+          mixes[a]! += (1 - place.share) * place.mix;
+          held[b]! += place.share;
+          mixes[b]! += place.share * place.otherMix;
+        }
+      });
+    });
+    here.forEach(({ at }, n) => {
+      const u = unit[at]!;
+      let most = -1;
+      for (let v = 0; v < units; v++) {
+        if (v !== u && held[n * units + v]! > (most < 0 ? 0 : held[n * units + most]!)) most = v;
+      }
+      if (most < 0) return;
+      const own = held[n * units + u]!;
+      const next = held[n * units + most]!;
+      other[at] = most;
+      otherMix[at] = byte(mixes[n * units + most]! / next);
+      share[at] = byte(next / (own + next));
+    });
+  });
 }
 
 /** The detail `surfaceAt` gives: that of the largest map (S16d-24). */
@@ -191,8 +328,15 @@ export function surfaceAt(
   const z = Math.sin(latitude);
   const x = Math.cos(latitude) * Math.cos(longitude);
   const y = Math.cos(latitude) * Math.sin(longitude);
-  const place: Place = { elevation: 0, unit: 0, wear: 0, mix: 0 };
+  const place = createPlace();
   ground.at(cellOf(latitude, longitude), x, y, z, place);
-  const { elevation, unit, wear, mix } = place;
-  return { elevation, unit: UNITS[unit]!, wear, mix, temperature: climate.at(x, y, z) };
+  const { elevation, unit, wear, mix, other, otherMix, share } = place;
+  return {
+    elevation,
+    unit: UNITS[unit]!,
+    wear,
+    mix,
+    ...(share > 0 ? { other: { unit: UNITS[other]!, mix: otherMix, share } } : {}),
+    temperature: climate.at(x, y, z),
+  };
 }

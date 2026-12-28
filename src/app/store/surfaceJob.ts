@@ -6,7 +6,13 @@
 
 import { surfaceFeatures, type SurfaceFeatures } from '../../model/surface/features';
 import type { SurfaceInput } from '../../model/surface/input';
-import { surfaceLayers, type SurfaceLayers, type SurfaceSpec } from '../../model/surface/layers';
+import {
+  createLayers,
+  LAYERS,
+  surfaceLayers,
+  type SurfaceLayers,
+  type SurfaceSpec,
+} from '../../model/surface/layers';
 import { paintSteps, startPainting, type Painting } from '../../model/surface/paint';
 import type { JobDef } from './jobProtocol';
 
@@ -43,19 +49,10 @@ const making = new WeakMap<SurfaceArgs, Making>();
 
 function start({ input, level }: SurfaceArgs): Making {
   const { width, height } = surfaceSpec(level);
-  const size = width * height;
   return {
     next: 0,
     features: surfaceFeatures(input),
-    layers: {
-      width,
-      height,
-      elevation: new Float32Array(size),
-      unit: new Uint8Array(size),
-      wear: new Uint8Array(size),
-      mix: new Uint8Array(size),
-      temperature: new Float32Array(size),
-    },
+    layers: createLayers(width, height),
     painting: null,
   };
 }
@@ -74,11 +71,7 @@ function advance(m: Making, { input, level }: SurfaceArgs): void {
     const from = k * rows;
     const part = surfaceLayers(input, m.features, spec, from, Math.min(spec.height, from + rows));
     const at = from * spec.width;
-    m.layers.elevation.set(part.elevation, at);
-    m.layers.unit.set(part.unit, at);
-    m.layers.wear.set(part.wear, at);
-    m.layers.mix.set(part.mix, at);
-    m.layers.temperature.set(part.temperature, at);
+    for (const key of LAYERS) m.layers[key].set(part[key], at);
     return;
   }
   m.painting ??= startPainting(m.layers, input, 'visible');

@@ -16,10 +16,11 @@ import { testInputs } from './testInputs';
 
 const WIDTHS = [128, 1024, 2048];
 /**
- * ms, by width: about twice the medians of step 4 on a cloud container. Vitest's module loading makes this
- * slower than the bundled worker.
+ * ms, by width. The two smaller are about twice the slowest kind's medians on a cloud container (wet
+ * worlds: 60 and 1330 ms, since their edges are drawn sharper than the pixels). The largest is the user's own
+ * limit from look 1, about 5 s a world. Vitest's module loading makes this slower than the bundled worker.
  */
-const BUDGET = [60, 1300, 5000];
+const BUDGET = [120, 2600, 5000];
 const RUNS = 5;
 
 /** ms to make a world's map: its layers, then the painting. */

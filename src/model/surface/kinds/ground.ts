@@ -3,15 +3,66 @@
 import type { Crater } from '../craters';
 import type { SurfaceFeatures } from '../features';
 import type { SurfaceInput } from '../input';
-import { directionOf, evenPoints } from '../sphere';
+import { directionOf, evenPoints, smoothstep } from '../sphere';
 
-/** One place's values; reused, so that nothing is allocated for a pixel. As `SurfacePoint`, but `unit` an index. */
+/** One place's values; reused, so that nothing is allocated for a pixel. As `SurfacePoint`, but units are indexes. */
 export interface Place {
   elevation: number;
   unit: number;
   wear: number;
   mix: number;
+  /** A second material that shares the ground here, its own `mix`, and how much of the ground it is, 0 to 1. */
+  other: number;
+  otherMix: number;
+  share: number;
 }
+
+export const createPlace = (): Place => ({
+  elevation: 0,
+  unit: 0,
+  wear: 0,
+  mix: 0,
+  other: 0,
+  otherMix: 0,
+  share: 0,
+});
+
+/** The ground is all of one material: what a kind begins each place with. */
+export function lay(out: Place, unit: number, mix: number): void {
+  out.unit = out.other = unit;
+  out.mix = out.otherMix = clamp(mix);
+  out.share = 0;
+}
+
+/**
+ * Lays a material over a share of the ground here, `cover`, 0 to 1. It is the place's `unit` from a half
+ * up, whatever lies beneath, so that a cover which is a half where a level is crossed leaves the material
+ * over just the share of the world that the level was found for. Where three meet, the least is left out.
+ */
+export function layOver(out: Place, unit: number, mix: number, cover: number): void {
+  if (!(cover > 0)) return;
+  if (cover >= 1) {
+    lay(out, unit, mix);
+    return;
+  }
+  if (cover >= 0.5) {
+    out.other = out.unit;
+    out.otherMix = out.mix;
+    out.unit = unit;
+    out.mix = clamp(mix);
+    out.share = 1 - cover;
+  } else if (cover >= out.share) {
+    out.other = unit;
+    out.otherMix = clamp(mix);
+    out.share = cover;
+  }
+}
+
+/** How much of the ground a material covers, by how far within its edge a place is: a half on the edge itself. */
+export const coverOf = (within: number, half: number): number =>
+  within >= half ? 1 : within <= -half ? 0 : smoothstep(-half, half, within);
+
+export const clamp = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 export interface Ground {
   /** Writes the values at a body-fixed direction, whose crater grid cell is `cell`, into `out`. */
