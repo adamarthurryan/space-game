@@ -173,6 +173,8 @@ The sandbox and the real solar system stay as they are, for testing.
 
 ### Sprint 16d — Generated surfaces
 
+**Before planning, read [handoff-16d.md](notes/handoff-16d.md):** facts the map can't get yet, limits of the method, and questions for the user.
+
 **Goal:** each generated body looks like its own history, not a tinted copy of one of a few shared maps. Added during sprint 15 (decision 639; it was first planned as 16b, moved to 16c when 16b took wide binaries and red giants, and to 16d when 16c took body-level diversity, decision 650).
 
 - **Surfaces made from the body's facts:** its seed, its present-day `world` and its history. Seas and coastlines from its water; crater density from its age, its air and its large impacts, with the logged craters at their sizes; dark lava plains where the log has them; ice caps from its ice flags; bands and storms on giants from their temperature; and a haze for thick air.
