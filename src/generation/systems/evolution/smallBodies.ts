@@ -12,6 +12,7 @@
 import { next, type Rng } from '../../../foundation/math/rng';
 import { equilibriumTemperatureAt, smallRadiusKm, totalMass } from '../physical';
 import { purposeRng } from '../seed';
+import { contextAt, lastHeld } from './processes';
 import type {
   HistoryEntry,
   Ingredient,
@@ -82,8 +83,10 @@ export function evolveSmallBody(
   rng: Rng,
 ): { body: WorkingSmallBody; entries: HistoryEntry[] } {
   const broken = next(rng) < BROKEN_CORE_CHANCE;
-  const [from, to] = BROKEN_AT;
-  const brokenAt = Math.min(star.age, Math.max(b.formedTime, from * (to / from) ** next(rng)));
+  // Within the star's life, for a young one.
+  const from = Math.min(BROKEN_AT[0], star.age);
+  const to = Math.min(BROKEN_AT[1], star.age);
+  const brokenAt = Math.max(b.formedTime, from * (to / from) ** next(rng));
   // Comets formed late and far out, beyond the reach of the early heat: they never melt.
   const icy = isIcy(b.mass);
   const melt =
@@ -128,13 +131,13 @@ export function evolveSmallBodies(
 /**
  * Drying out (S16b-14): a comet or icy small body (`isIcy`) whose equilibrium temperature at
  * periapsis today, at its widened orbit, is over `ICE_LOSS_TEMPERATURE` loses `ICE_LOSS_SHARE` of its
- * water and ices, logged `dried-out` at the first step after `turnoff` it was that hot; a comet is
+ * water and ices, logged `dried-out` when it was first that hot after `turnoff`; a comet is
  * then an extinct one, an asteroid (`dried`). Deterministic, no draw. Only the late steps are
  * looked at, so on the main sequence it changes nothing (S16b-35).
  */
 export function dryOut(
   b: WorkingSmallBody,
-  contexts: readonly Pick<StepContext, 'time' | 'luminosity' | 'orbitScale'>[],
+  contexts: readonly StepContext[],
   turnoff: number,
 ): { body: WorkingSmallBody; entries: HistoryEntry[] } {
   const today = contexts.at(-1);
@@ -146,7 +149,10 @@ export function dryOut(
     equilibriumTemperatureAt(c.luminosity / (periapsis * c.orbitScale) ** 2);
   const temperature = heat(today);
   if (!(temperature > ICE_LOSS_TEMPERATURE)) return { body: b, entries: [] };
-  const when = contexts.find((c) => c.time > turnoff && heat(c) > ICE_LOSS_TEMPERATURE) ?? today;
+  const c = contexts.find((x) => x.time > turnoff && heat(x) > ICE_LOSS_TEMPERATURE) ?? today;
+  const cool = (time: number) => !(heat(contextAt(c, time)) > ICE_LOSS_TEMPERATURE);
+  const from = c.time - c.dt;
+  const time = Math.max(turnoff, cool(from) ? lastHeld(cool, from, c.time) : from);
   const keep = 1 - ICE_LOSS_SHARE;
   return {
     body: {
@@ -154,6 +160,6 @@ export function dryOut(
       mass: { ...b.mass, water: b.mass.water * keep, ices: b.mass.ices * keep },
       dried: true,
     },
-    entries: [{ stage: 'evolution', time: when.time, event: 'dried-out', data: { temperature } }],
+    entries: [{ stage: 'evolution', time, event: 'dried-out', data: { temperature } }],
   };
 }

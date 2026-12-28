@@ -22,7 +22,11 @@ import {
   MAJOR_MASS_THRESHOLD_KG,
   rotationAngle,
   soiRadiusOf,
+  ONGOING_PROCESSES,
+  SURFACE_TYPES,
   validateBodySystem,
+  WORLD_TRAITS,
+  type BackgroundGroup,
   type Belt,
   type BodyInput,
   type BodySystem,
@@ -39,6 +43,7 @@ function phosphate(changes: Partial<Deposit> = {}): Deposit {
     grade: 'lean',
     concentration: 0.02,
     tonnes: 3e9,
+    rarity: 0.5,
     setting: 'crust',
     rule: 'volcanic-phosphate',
     ...changes,
@@ -218,12 +223,54 @@ function earthlikeWorld(): WorldFacts {
   return {
     surface: 'continental',
     temperature: 288,
-    atmosphere: { pressure: 1, main: 'nitrogen', oxygen: true },
+    atmosphere: {
+      pressure: 1,
+      main: 'nitrogen',
+      gases: { nitrogen: 0.78, 'carbon-dioxide': 0.0004, water: 0.01 },
+      oxygen: true,
+    },
     ice: { polar: true, subsurface: false, global: false },
     ocean: 'surface',
     volcanic: true,
     life: 'oxygen-making',
+    surfaceAge: 0,
+    traits: ['magnetic-field'],
+    ongoing: [],
   };
+}
+
+/** A world with every trait it may hold together, and every process (sprint 16c). */
+function busyWorld(): WorldFacts {
+  return {
+    ...earthlikeWorld(),
+    surface: 'cratered-ice',
+    ocean: 'under-ice',
+    surfaceAge: 3.2e9,
+    traits: WORLD_TRAITS.filter(
+      (t) => t !== 'partly-layered' && t !== 'unlayered' && t !== 'dead-field',
+    ),
+    ongoing: [...ONGOING_PROCESSES],
+  };
+}
+
+const CRATERS = {
+  level: 'heavy',
+  density: 0.05,
+  basins: 3,
+  largestBasin: 900,
+  flooded: 1,
+} as const;
+const GASEOUS_CRATERED: WorldFacts = {
+  ...earthlikeWorld(),
+  surface: 'gaseous',
+  atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
+  ocean: 'none',
+  cratering: CRATERS,
+};
+
+/** Terra with `change` made to its world. */
+function terraWorld(change: Partial<WorldFacts>): BodyInput[] {
+  return withChanges((l) => (input(l, 'terra').world = { ...earthlikeWorld(), ...change }));
 }
 
 describe('validation', () => {
@@ -309,10 +356,146 @@ describe('validation', () => {
       () =>
         withChanges((l) => {
           const w = earthlikeWorld();
-          w.atmosphere = { pressure: 0, main: 'none', oxygen: false };
+          w.atmosphere = { pressure: 0, main: 'none', gases: {}, oxygen: false };
           input(l, 'terra').world = w; // Terra's atmosphereHeight is 100 km
         }),
       /terra: has no air but an atmosphereHeight of 100 km/,
+    ],
+    [
+      'a world with an unknown, negative or missing gas (step 8b)',
+      () =>
+        withChanges((l) => {
+          const w = earthlikeWorld();
+          w.atmosphere.gases = { nitrogen: 0.78, oxygen: 0.21, water: -1 } as never;
+          input(l, 'terra').world = w;
+        }),
+      /terra: unknown gas oxygen[\s\S]*terra: gas water must be ≥ 0/,
+    ],
+    [
+      'gases past the pressure, or a main gas that is not the largest',
+      () =>
+        withChanges((l) => {
+          const w = earthlikeWorld();
+          w.atmosphere.gases = { nitrogen: 0.5, 'carbon-dioxide': 0.6 };
+          input(l, 'terra').world = w;
+        }),
+      /terra: gases add up to 1.1 bar, past the pressure 1[\s\S]*terra: main gas nitrogen isn't the largest/,
+    ],
+    [
+      'gases with no air, or on a giant',
+      () =>
+        withChanges((l) => {
+          const w = earthlikeWorld();
+          w.atmosphere = { pressure: 0, main: 'none', gases: { nitrogen: 0 }, oxygen: false };
+          input(l, 'terra').world = w;
+          const g = earthlikeWorld();
+          g.atmosphere = { main: 'hydrogen', gases: { hydrogen: 1 }, oxygen: false };
+          input(l, 'jove').world = g;
+        }),
+      /jove: lists gases with no surface[\s\S]*terra: lists gases with no air/,
+    ],
+    [
+      'a negative or infinite surface age (S16c-18)',
+      () => terraWorld({ surfaceAge: -1 }),
+      /terra: surface age must be ≥ 0 and finite, got -1/,
+    ],
+    [
+      'an undefined surface age',
+      () => terraWorld({ surfaceAge: undefined as unknown as number }),
+      /terra: surface age must be ≥ 0/,
+    ],
+    [
+      'an ocean its surface can’t have (step 16b of sprint 16c)',
+      () => terraWorld({ surface: 'desert' }),
+      /terra: a surface that is desert with an ocean that is surface/,
+    ],
+    [
+      'small seas on a world covered by its ocean',
+      () => terraWorld({ surface: 'icy', ocean: 'small-seas' }),
+      /terra: small seas where the surface is icy/,
+    ],
+    [
+      'an arid world with no small seas (step 16d of sprint 16c)',
+      () => terraWorld({ surface: 'arid', ocean: 'none' }),
+      /terra: an arid surface with an ocean that is none/,
+    ],
+    [
+      'an unknown ocean',
+      () => terraWorld({ ocean: 'lake' as 'surface' }),
+      /terra: unknown ocean lake/,
+    ],
+    [
+      'an unknown stage of life (S16c-34)',
+      () => terraWorld({ life: 'intelligent' as 'complex' }),
+      /terra: unknown life intelligent/,
+    ],
+    [
+      'an unknown trait or process (S16c-19)',
+      () =>
+        terraWorld({
+          traits: ['glowing' as 'hazy'],
+          ongoing: ['erupting' as 'snowball'],
+        }),
+      /terra: unknown trait glowing[\s\S]*terra: unknown process erupting/,
+    ],
+    [
+      'a repeated trait or process',
+      () => terraWorld({ traits: ['hazy', 'hazy'], ongoing: ['snowball', 'snowball'] }),
+      /terra: repeated trait hazy[\s\S]*terra: repeated process snowball/,
+    ],
+    [
+      'an unknown cratering level, or a density that is not one (S16c-37)',
+      () => terraWorld({ cratering: { ...CRATERS, level: 'pitted' as 'light', density: -1 } }),
+      /terra: unknown cratering pitted[\s\S]*terra: crater density must be ≥ 0 and finite, got -1/,
+    ],
+    [
+      'basins that are not whole, or more of them flooded than there are',
+      () => terraWorld({ cratering: { ...CRATERS, basins: 1.5, flooded: 3 } }),
+      /terra: basins must be a whole number ≥ 0, got 1.5[\s\S]*terra: flooded basins must be/,
+    ],
+    [
+      'basins without a largest, or a largest without basins',
+      () => terraWorld({ cratering: { level: 'heavy', density: 0.05, basins: 3, flooded: 0 } }),
+      /terra: 3 basins but the largest is undefined km/,
+    ],
+    [
+      'a largest basin without basins',
+      () => terraWorld({ cratering: { ...CRATERS, basins: 0, flooded: 0 } }),
+      /terra: 0 basins but the largest is 900 km/,
+    ],
+    [
+      'craters on a gas giant',
+      () => withChanges((l) => (input(l, 'jove').world = GASEOUS_CRATERED)),
+      /jove: has craters but no surface/,
+    ],
+    [
+      'traits out of their list order',
+      () => terraWorld({ traits: ['hazy', 'resonant'] }),
+      /terra: trait resonant out of order/,
+    ],
+    [
+      'missing lists',
+      () =>
+        terraWorld({
+          traits: undefined as unknown as [],
+          ongoing: undefined as unknown as [],
+        }),
+      /terra: trait list missing[\s\S]*terra: process list missing/,
+    ],
+    [
+      'layered with unlayered (S16c-13)',
+      () => terraWorld({ traits: ['layered', 'unlayered'] }),
+      /terra: traits layered and unlayered exclude each other/,
+    ],
+    [
+      'layered with partly layered',
+      () => terraWorld({ traits: ['layered', 'partly-layered'] }),
+      /terra: traits layered and partly-layered exclude each other/,
+    ],
+    [
+      'a magnetic field with a dead one (S16c-27)',
+      () => terraWorld({ traits: ['magnetic-field', 'dead-field'] }),
+      /terra: traits magnetic-field and dead-field exclude each other/,
     ],
     [
       'a deposit of an unknown material',
@@ -354,6 +537,14 @@ describe('validation', () => {
       /luna: deposit 0: tonnes must be positive[\s\S]*luna: deposit 1: tonnes must be positive/,
     ],
     [
+      'a rarity outside (0, 1]',
+      () =>
+        withChanges((l) => {
+          input(l, 'luna').deposits = [0, 1.1, NaN].map((rarity) => phosphate({ rarity }));
+        }),
+      /deposit 0: rarity must be in \(0, 1\][\s\S]*deposit 1: rarity[\s\S]*deposit 2: rarity/,
+    ],
+    [
       'an unknown setting or no rule',
       () =>
         withChanges((l) => {
@@ -373,19 +564,47 @@ describe('validation', () => {
       input(l, 'terra').world = earthlikeWorld();
       const airless = earthlikeWorld();
       airless.surface = 'cratered';
-      airless.atmosphere = { pressure: 0, main: 'none', oxygen: false };
+      airless.ocean = 'none';
+      airless.atmosphere = { pressure: 0, main: 'none', gases: {}, oxygen: false };
       input(l, 'luna').world = airless;
       // A giant has no surface pressure.
       input(l, 'jove').world = {
         ...earthlikeWorld(),
         surface: 'gaseous',
-        atmosphere: { main: 'hydrogen', oxygen: false },
+        ocean: 'none',
+        atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       };
     });
     const sys = buildBodySystem(J2000, list);
     expect(sys.bodies['terra']!.world).toEqual(earthlikeWorld());
     expect(sys.bodies['jove']!.world?.atmosphere.pressure).toBeUndefined();
     expect(JSON.parse(JSON.stringify(sys))).toEqual(sys);
+  });
+
+  it('accepts traits, a surface age and processes, through a JSON round trip (sprint 16c)', () => {
+    const list = withChanges((l) => {
+      input(l, 'terra').world = busyWorld();
+      input(l, 'luna').world = {
+        ...earthlikeWorld(),
+        surface: 'icy',
+        ocean: 'none',
+        atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
+        surfaceAge: 4.5e9,
+        traits: ['unlayered', 'dead-field'],
+        ongoing: [],
+      };
+    });
+    const sys = buildBodySystem(J2000, list);
+    expect(sys.bodies['terra']!.world).toEqual(busyWorld());
+    const back = JSON.parse(JSON.stringify(sys)) as typeof sys;
+    expect(back).toEqual(sys);
+    expect(validateBodySystem(back)).toEqual([]);
+  });
+
+  it('lists each trait and process once, and cratered ice among the surfaces', () => {
+    expect(new Set(WORLD_TRAITS).size).toBe(WORLD_TRAITS.length);
+    expect(new Set(ONGOING_PROCESSES).size).toBe(ONGOING_PROCESSES.length);
+    expect(SURFACE_TYPES).toContain('cratered-ice');
   });
 
   it('accepts deposits, and keeps them (S16-9)', () => {
@@ -804,6 +1023,59 @@ describe('rings (S16b-20)', () => {
   for (const [name, change, pattern] of cases) {
     it(`rejects ${name}`, () => {
       expect(() => buildBodySystem(J2000, withChanges(change))).toThrow(pattern);
+    });
+  }
+});
+
+describe('background groups (step 16e of sprint 16c)', () => {
+  const trojans = (patch: Partial<BackgroundGroup> = {}): BackgroundGroup => ({
+    id: 'trojans-jove',
+    kind: 'trojans',
+    parentId: 'star',
+    planetId: 'jove',
+    inner: 5 * AU,
+    outer: 5.4 * AU,
+    mass: 6e19,
+    counts: { over1km: 72_000, over10km: 555, over100km: 1 },
+    largestRadius: 112,
+    composition: { stony: 0, carbonaceous: 1, metal: 0, icy: 0 },
+    ...patch,
+  });
+  const make = (...groups: BackgroundGroup[]) =>
+    buildBodySystem(J2000, inputs(), undefined, groups);
+
+  it('copies them onto the system, sharing nothing, and has none when none are given', () => {
+    const groups = [trojans()];
+    const sys = make(...groups);
+    expect(sys.background).toEqual(groups);
+    expect(sys.background![0]!.counts).not.toBe(groups[0]!.counts);
+    expect('belts' in sys).toBe(false);
+    expect('background' in build()).toBe(false);
+  });
+
+  const noPlanet = trojans();
+  delete noPlanet.planetId;
+  const cases: [string, BackgroundGroup[], RegExp][] = [
+    ['a repeated id', [trojans(), trojans()], /background trojans-jove: the id is used twice/],
+    ['Trojans of no planet', [noPlanet], /only trojans have a planet, and always/],
+    ['Trojans of a star', [trojans({ planetId: 'star' })], /star is not a planet/],
+    ['drifters with a planet', [trojans({ kind: 'drifters' })], /only trojans have a planet/],
+    ['an unknown kind', [trojans({ kind: 'dust' as 'drifters' })], /unknown kind dust/],
+    ['a parent that is not a star', [trojans({ parentId: 'jove' })], /jove is not a star/],
+    [
+      'more among the planets than there are',
+      [{ ...noPlanet, kind: 'scattered', amongPlanets: 72_001 }],
+      /72001 among the planets, of 72000/,
+    ],
+    [
+      'shares that do not add up',
+      [trojans({ composition: { stony: 0, carbonaceous: 1, metal: 0.1, icy: 0 } })],
+      /composition shares add up to 1.1, not 1/,
+    ],
+  ];
+  for (const [name, groups, pattern] of cases) {
+    it(`rejects ${name}`, () => {
+      expect(() => make(...groups)).toThrow(pattern);
     });
   }
 });

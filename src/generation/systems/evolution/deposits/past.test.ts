@@ -37,6 +37,16 @@ describe('heatAt', () => {
       { mass: 1, radius: 1, a: 1 },
       { mass: 0.1, radius: 0.53, a: 1.5 },
       { mass: 0.02, radius: 0.4, a: 5, water: 0.4, role: 'moon' as const, tidalHeat: 0.2 },
+      // Tides that vary: a chain that broke 200 Myr ago (S16c-6).
+      {
+        mass: 0.02,
+        radius: 0.4,
+        a: 5,
+        water: 0.4,
+        role: 'moon' as const,
+        tidalHeat: 0.2,
+        chain: { brokenAt: AGE - 2e8, freeHeat: 1e-4 },
+      },
     ]) {
       const { values, fixed } = evolveMade(made, { processes: PROCESSES });
       expect(heatAt(fixed, AGE)).toBeCloseTo(values.heat, 12);
@@ -65,6 +75,11 @@ describe('pastOf (S16-15)', () => {
     const past = pastOf(valuesOf({ life: 'none', lifeEnded: 4e9 }), log, EARTH, AGE);
     expect(past.life).toBe('oxygen-making');
     expect(past.basis.life?.map((b) => b.event)).toEqual(['simple-life', 'oxygen-life']);
+    const complex = [...log.slice(0, 2), entry(4.5e9, 'complex-life', { life: 'complex' })];
+    expect(pastOf(valuesOf({ life: 'complex' }), complex, EARTH, AGE).life).toBe('complex');
+    // The most it reached, ended since.
+    const sentient = [...complex, entry(4.55e9, 'sentient-life', { life: 'sentient' })];
+    expect(pastOf(valuesOf({ life: 'none' }), sentient, EARTH, AGE).life).toBe('sentient');
     const simple = pastOf(valuesOf({ life: 'none' }), log.slice(0, 1), EARTH, AGE);
     expect(simple.life).toBe('simple');
     expect(pastOf(valuesOf({}), [], EARTH, AGE).life).toBe('none');
@@ -155,10 +170,10 @@ describe('pastOf (S16-15)', () => {
       entry(1e8, 'large-impact', { impactsApplied: 1 }, { craterKm: 150, hotWater: 1 }),
       entry(5e8, 'large-impact', { impactsApplied: 2 }, { craterKm: 60 }),
     ];
-    const past = pastOf(valuesOf({ impactsApplied: 2 }), log, EARTH, AGE);
+    const past = pastOf(valuesOf({ impactsApplied: 2, clearedAt: 3e8 }), log, EARTH, AGE);
     expect(past.impacts).toEqual([
-      { craterKm: 150, time: 1e8, hotWater: true },
-      { craterKm: 60, time: 5e8, hotWater: false },
+      { craterKm: 150, time: 1e8, hotWater: true, kept: false },
+      { craterKm: 60, time: 5e8, hotWater: false, kept: true },
     ]);
     expect(past.basis.impacts).toHaveLength(2);
   });
@@ -172,8 +187,8 @@ describe('pastOf (S16-15)', () => {
         { craterKm: 900 },
       ),
       entry(6e8, 'lava-plains', {}),
-      entry(2e9, 'life-under-ice', { lifeUnderIce: true }),
-      entry(3e9, 'life-under-ice-ended', { lifeUnderIce: false }),
+      entry(2e9, 'life-under-ice', { lifeUnderIce: 'simple' }),
+      entry(3e9, 'life-under-ice-ended', { lifeUnderIce: 'none' }),
     ];
     const past = pastOf(valuesOf({ melt: 'full', meltTime: 2e8 }), log, EARTH, AGE);
     expect(past.lavaPlains).toBe(true);

@@ -3,13 +3,12 @@ import { createRng } from '../../foundation/math/rng';
 import {
   bombardmentStage,
   COLD_GIANT_WATER_BOOST,
-  CRATER_KM,
   deliverWater,
-  drawImpacts,
   GRAND_TACK_WATER_BOOST,
-  MAX_IMPACTS,
   MAX_WATER_SHARE,
-  strikeMoons,
+  outerDebris,
+  setRate,
+  strikeBodies,
   strikePlanets,
   swapRockForWater,
   waterBoost,
@@ -19,8 +18,15 @@ import { starFor } from './cloud';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem } from './generate';
 import { settledTime } from './history';
+import { CRUST_DELAY, DATED_BASINS, SPIKE_TIME, MAX_CRATER_RADII } from './impactRate';
 import { radiusOf, smallRadiusKm, totalMass } from './physical';
-import type { Ingredient, WorkingBody, WorkingMoon, WorkingSystem } from './types';
+import {
+  STAR_ID,
+  type Ingredient,
+  type WorkingBody,
+  type WorkingMoon,
+  type WorkingSystem,
+} from './types';
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
 const LIFETIME = 5e6;
@@ -110,7 +116,9 @@ describe('when a body is in place', () => {
       const drifted = log(drift, sun.age);
       expect(settledTime(drifted, p)).toBe(LIFETIME);
       expect(deliverWater(drifted, rng()).bodies).toEqual(deliverWater(base, rng()).bodies);
-      expect(strikePlanets(drifted, rng()).impacts).toEqual(strikePlanets(base, rng()).impacts);
+      expect(strikePlanets(drifted, rng()).giantImpacts).toEqual(
+        strikePlanets(base, rng()).giantImpacts,
+      );
     }
   });
 });
@@ -184,69 +192,103 @@ describe('water delivery (S14-7)', () => {
   });
 });
 
-describe('large impacts (S14-8)', () => {
-  it('0 to 3 per body, dated and sized within the limits, most in the first billion years', () => {
-    const counts = [0, 0, 0, 0];
-    const times: number[] = [];
-    for (const k of seeds) {
-      const hits = drawImpacts(rng(k), 6371, LIFETIME, sun.age);
-      expect(hits.length).toBeLessThanOrEqual(MAX_IMPACTS);
-      counts[hits.length]!++;
-      times.push(...hits.map((h) => h.time));
-      expect(hits.map((h) => h.time)).toEqual(hits.map((h) => h.time).sort((p, q) => p - q));
-      for (const { time, craterKm } of hits) {
-        expect(time).toBeGreaterThanOrEqual(LIFETIME);
-        expect(time).toBeLessThanOrEqual(sun.age);
-        expect(craterKm).toBeGreaterThanOrEqual(CRATER_KM[0]);
-        expect(craterKm).toBeLessThanOrEqual(CRATER_KM[1]);
-      }
-    }
-    for (const c of counts) expect(c / seeds.length).toBeGreaterThan(0.15);
-    const early = times.filter((t) => t < 1e9).length / times.length;
-    expect(early).toBeGreaterThan(0.8);
-    expect(early).toBeLessThan(1);
+/** The rate, then the basins, as the stage does them. */
+const strike = (ws: WorkingSystem, k: number | string) => strikeBodies(setRate(ws, rng(k)), rng(k));
+
+describe('the system’s rate (S16c-36)', () => {
+  const metals = (metallicity: number) => ({ star: { ...sun, metallicity } });
+
+  it('is about the Sun’s for its disk, and goes as the solids in it', () => {
+    const one = setRate(handMade([jupiter]), rng()).impactRate!;
+    expect(one.leftovers).toBeGreaterThan(0.5);
+    expect(one.leftovers).toBeLessThan(2);
+    const rich = setRate(handMade([jupiter], metals(2)), rng()).impactRate!;
+    expect(rich.leftovers / one.leftovers).toBeCloseTo(2, 6);
+    expect(rich.comets / one.comets).toBeCloseTo(2, 6);
+    // More planets farther out leave less beyond them.
+    const wide = handMade([jupiter, planet(4, 'ice-giant', 30, 14, 1.5)]);
+    expect(outerDebris(wide)).toBeLessThan(outerDebris(handMade([jupiter])));
+    expect(outerDebris(handMade([planet(3, 'ice-giant', 60, 14, 1.5)]))).toBe(0);
   });
 
-  it('a crater is never wider than its body’s radius', () => {
+  it('has a late spike only with a giant, dated and logged on the star, three times after a grand tack', () => {
+    const tack = { migration: 'grand-tack' as const };
     for (const k of seeds) {
-      for (const radius of [80, 300]) {
-        for (const { craterKm } of drawImpacts(rng(k), radius, 0, 1e9)) {
-          expect(craterKm).toBeLessThanOrEqual(radius);
+      expect(setRate(handMade([planet(4, 'icy', 8, 2)]), rng(k)).impactRate!.spike).toBeUndefined();
+      const out = setRate(handMade([jupiter]), rng(k));
+      const { time, craters } = out.impactRate!.spike!;
+      expect(time).toBeGreaterThanOrEqual(SPIKE_TIME[0]);
+      expect(time).toBeLessThanOrEqual(SPIKE_TIME[1]);
+      expect(out.history[STAR_ID]!.map((h) => [h.event, h.time])).toEqual([['instability', time]]);
+      const moved = setRate(handMade([jupiter], tack), rng(k)).impactRate!.spike!;
+      expect(moved.time).toBe(time);
+      expect(moved.craters / craters).toBeCloseTo(3, 9);
+      // One due after the star's age hasn't come.
+      const young = setRate(handMade([jupiter], { star: { ...sun, age: time } }), rng(k));
+      expect(young.impactRate!.spike).toBeUndefined();
+      expect(young.history[STAR_ID]).toBeUndefined();
+    }
+  });
+
+  it('scales the water delivered (S16c-40)', () => {
+    const ws = handMade();
+    const rate = (leftovers: number) => ({
+      ...ws,
+      impactRate: { leftovers, asteroids: 0, comets: 0 },
+    });
+    expect(waterBoost(rate(0.4))).toBeCloseTo(0.4 * waterBoost(ws), 12);
+    const [half, one] = [0.5, 1].map((x) => waterShare(deliverWater(rate(x), rng(1)).bodies[1]!));
+    expect(half! / one!).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe('basins (S16c-38)', () => {
+  it('strike solid planets only: a count, and its largest dated and logged', () => {
+    const ws = handMade([jupiter, planet(4, 'icy', 8, 2), planet(5, 'ice-giant', 15, 14, 1.5)]);
+    for (const k of seeds.slice(0, 50)) {
+      const out = strike(ws, k);
+      expect(out.bodies).toEqual(ws.bodies);
+      expect(Object.keys(out.bombarded).sort()).toEqual(['gen-p1', 'gen-p2', 'gen-p4']);
+      for (const [id, { basins, from }] of Object.entries(out.bombarded)) {
+        const impacts = out.impacts[id] ?? [];
+        expect(impacts.length).toBe(Math.min(basins, DATED_BASINS));
+        const logged = out.history[id]!.filter((h) => h.event === 'large-impact');
+        expect(logged.map((h) => ({ time: h.time, craterKm: h.data!['craterKm'] }))).toEqual(
+          impacts,
+        );
+        const kept = out.history[id]!.filter((h) => h.event === 'basins-kept');
+        expect(kept.map((h) => [h.time, h.data!['basins']])).toEqual([[from, basins]]);
+        for (const { time, craterKm } of impacts) {
+          expect(time).toBeGreaterThanOrEqual(from);
+          expect(time).toBeLessThanOrEqual(sun.age);
+          expect(craterKm).toBeGreaterThanOrEqual(300);
         }
       }
     }
   });
 
-  it('hits solid planets only, and logs what it records', () => {
-    const ws = handMade([jupiter, planet(4, 'icy', 8, 2), planet(5, 'ice-giant', 15, 14, 1.5)]);
-    const hit = new Set<string>();
-    for (const k of seeds.slice(0, 50)) {
-      const out = strikePlanets(ws, rng(k));
-      expect(out.bodies).toEqual(ws.bodies);
-      for (const [id, impacts] of Object.entries(out.impacts)) {
-        hit.add(id);
-        const logged = out.history[id]!.filter((h) => h.event === 'large-impact');
-        expect(logged.map((h) => ({ time: h.time, craterKm: h.data!['craterKm'] }))).toEqual(
-          impacts,
-        );
-        expect(impacts.length).toBeGreaterThan(0);
-      }
-    }
-    expect([...hit].sort()).toEqual(['gen-p1', 'gen-p2', 'gen-p4']);
-  });
-
-  it('hits moons above the major-body mass only', () => {
+  it('strike moons above the major-body mass only, none wider than the body can hold', () => {
     // About 9 × 10²² kg, and 6 × 10¹⁸ kg.
     const ws = handMade([jupiter], { moons: [moon(1, 0.015), moon(2, 1e-6)] });
-    const hit = new Set<string>();
     for (const k of seeds.slice(0, 50)) {
-      const { impacts } = strikeMoons(ws, rng(k));
-      for (const [id, list] of Object.entries(impacts)) {
-        hit.add(id);
-        for (const i of list) expect(i.craterKm).toBeLessThan(smallRadiusKm(ws.moons[0]!.mass));
+      const { impacts, bombarded } = strike(ws, k);
+      expect(bombarded['gen-p3-m2']).toBeUndefined();
+      expect(bombarded['gen-p3-m1']!.basins).toBeGreaterThan(0);
+      for (const i of impacts['gen-p3-m1']!) {
+        expect(i.craterKm).toBeLessThanOrEqual(
+          MAX_CRATER_RADII * smallRadiusKm(ws.moons[0]!.mass) * (1 + 1e-9),
+        );
       }
     }
-    expect([...hit]).toEqual(['gen-p3-m1']);
+  });
+
+  it('count from when the crust set: `CRUST_DELAY` after the planet, or the embryo that struck it', () => {
+    const ws = handMade();
+    const quiet = strike(ws, 1).bombarded['gen-p2']!;
+    expect(quiet.from).toBe(LIFETIME + CRUST_DELAY);
+    const struck = strike({ ...ws, giantImpacts: { 'gen-p2': { time: 6e7, share: 0.1 } } }, 1);
+    expect(struck.bombarded['gen-p2']!.from).toBe(6e7 + CRUST_DELAY);
+    expect(struck.bombarded['gen-p2']!.basins).toBeLessThan(quiet.basins);
   });
 });
 
@@ -263,23 +305,21 @@ describe('the stage', () => {
   });
 
   it('each body has its own streams: more planets or moons change no other body', () => {
+    // Under the same rate: another planet changes what is left of the disk beyond the last.
+    const impactRate = { leftovers: 1, asteroids: 0, comets: 1 };
+    const stage = (ws: WorkingSystem, k: number) =>
+      strikeBodies(strikePlanets(deliverWater({ ...ws, impactRate }, rng(k)), rng(k)), rng(k));
+    const fourth = planet(4, 'icy', 8, 2);
     for (const k of seeds.slice(0, 50)) {
-      const few = bombardmentStage(handMade([planet(4, 'icy', 8, 2)]), rng(k));
-      const many = bombardmentStage(
-        handMade([planet(4, 'icy', 8, 2), planet(5, 'icy', 20, 1)], { moons: [moon(1, 0.015)] }),
-        rng(k),
-      );
+      const few = stage(handMade([fourth]), k);
+      const more = [fourth, planet(3, 'icy', 20, 1)];
+      const many = stage(handMade(more, { moons: [moon(1, 0.015)] }), k);
       for (const id of ['gen-p1', 'gen-p2', 'gen-p4']) {
         expect(many.impacts[id]).toEqual(few.impacts[id]);
+        expect(many.bombarded[id]).toEqual(few.bombarded[id]);
         expect(many.history[id]).toEqual(few.history[id]);
       }
       expect(many.bodies.slice(0, 3)).toEqual(few.bodies);
-      // Water, or more of it, doesn't move an impact.
-      const dry = strikePlanets(handMade([planet(4, 'icy', 8, 2)]), rng(k));
-      expect(dry.impacts['gen-p4']).toEqual(few.impacts['gen-p4']);
-      expect(dry.impacts['gen-p1']?.map((i) => i.time)).toEqual(
-        few.impacts['gen-p1']?.map((i) => i.time),
-      );
     }
   });
 

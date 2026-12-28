@@ -105,11 +105,21 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   getBody(w.system, 'mars').world = {
     surface: 'desert',
     temperature: 210,
-    atmosphere: { pressure: 0.006, main: 'carbon-dioxide', oxygen: false },
+    atmosphere: {
+      pressure: 0.006,
+      main: 'carbon-dioxide',
+      gases: { 'carbon-dioxide': 0.0057, nitrogen: 0.00017 },
+      oxygen: false,
+    },
     ice: { polar: true, subsurface: true, global: false },
     ocean: 'none',
     volcanic: false,
     life: 'none',
+    // Sprint 16c's surface age, traits and processes going on today (S16c-18 to S16c-20).
+    surfaceAge: 3.5e9,
+    traits: ['dead-field'],
+    ongoing: ['water-escaping'],
+    cratering: { level: 'heavy', density: 0.05, basins: 21, largestBasin: 2300, flooded: 3 },
   };
   // Deposits (S16-9), as a generated body has.
   getBody(w.system, 'mars').deposits = [
@@ -118,6 +128,7 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
       grade: 'bulk',
       concentration: 0.4,
       tonnes: 2.5e12,
+      rarity: 0.5,
       setting: 'subsoil',
       rule: 'ground-ice',
     },
@@ -126,6 +137,7 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
       grade: 'lean',
       concentration: 0.021,
       tonnes: 4.2e10,
+      rarity: 0.5,
       setting: 'crust',
       rule: 'volcanic-phosphate',
     },
@@ -133,11 +145,33 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   getBody(w.system, 'jupiter').world = {
     surface: 'gaseous',
     temperature: 165,
-    atmosphere: { main: 'hydrogen', oxygen: false },
+    atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
     ice: { polar: false, subsurface: false, global: false },
     ocean: 'none',
     volcanic: false,
     life: 'none',
+    surfaceAge: 0,
+    traits: [],
+    ongoing: [],
+  };
+  // A surface with craters but no basins (S16c-37), so without `largestBasin`.
+  getBody(w.system, 'venus').world = {
+    surface: 'volcanic',
+    temperature: 737,
+    atmosphere: {
+      pressure: 92,
+      main: 'carbon-dioxide',
+      gases: { 'carbon-dioxide': 89, nitrogen: 3 },
+      oxygen: false,
+    },
+    ice: { polar: false, subsurface: false, global: false },
+    ocean: 'none',
+    volcanic: true,
+    life: 'none',
+    surfaceAge: 0,
+    cratering: { level: 'light', density: 7e-6, basins: 0, flooded: 0 },
+    traits: [],
+    ongoing: [],
   };
   // Rings, belts and a star's phase (S16b-3), as a generated system can have.
   getBody(w.system, 'saturn').rings = {
@@ -163,6 +197,33 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
       counts: { over1km: 200_000, over10km: 5000, over100km: 30 },
       largestRadius: 470,
       composition: { stony: 0.17, carbonaceous: 0.75, metal: 0.08, icy: 0 },
+    },
+  ];
+  // And what lies outside them (step 16e of sprint 16c).
+  w.system.background = [
+    {
+      id: 'trojans-jupiter',
+      kind: 'trojans',
+      parentId: 'sun',
+      planetId: 'jupiter',
+      inner: 7.6e8,
+      outer: 8e8,
+      mass: 6e19,
+      counts: { over1km: 72_000, over10km: 555, over100km: 1 },
+      largestRadius: 112.5,
+      composition: { stony: 0, carbonaceous: 1, metal: 0, icy: 0 },
+    },
+    {
+      id: 'scattered',
+      kind: 'scattered',
+      parentId: 'sun',
+      inner: 7.8e8,
+      outer: 3e10,
+      mass: 4e23,
+      counts: { over1km: 590_000_000, over10km: 4_700_000, over100km: 4600 },
+      amongPlanets: 620_000,
+      largestRadius: 1163,
+      composition: { stony: 0, carbonaceous: 0, metal: 0, icy: 1 },
     },
   ];
   const [kestrel, tern, heron] = ['ship-1', 'ship-2', 'ship-3'] as const;

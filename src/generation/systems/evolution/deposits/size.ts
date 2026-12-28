@@ -5,7 +5,7 @@
  */
 
 import { next, type Rng } from '../../../../foundation/math/rng';
-import type { DepositSetting } from '../../../../model/system/body';
+import type { DepositGrade, DepositSetting } from '../../../../model/system/body';
 import type { DepositFixed, DepositInput } from './rule';
 
 /** A range, low to high. */
@@ -24,6 +24,41 @@ export function logUniform([lo, hi]: Range, rng: Rng): number {
 export function hiddenNumber(band: Range, scale: number, rng: Rng): number {
   const [lo, hi] = band;
   return Math.min(hi, Math.max(lo, logUniform(band, rng) * scale));
+}
+
+/**
+ * An ore of a rich rule that starts from `share` of the Sun's rock's element (step 14c of sprint
+ * 16c): geology multiplies what the rock starts with, so half the uranium gives ore of half the
+ * concentration. Drawn in the `rich` band, times the share: **rich** only if that is still in the
+ * band, else **lean** with that concentration. The bands don't touch (uranium's leave 0.01 to 0.1%),
+ * and what falls between them is kept at the lean band's top. At a share of 1 or more it is always
+ * rich, and over the rich band's top it is kept there. The same single draw as `hiddenNumber`.
+ */
+export function concentratedOre(
+  rich: Range,
+  lean: Range,
+  share: number,
+  rng: Rng,
+): { grade: DepositGrade; concentration: number } {
+  const x = logUniform(rich, rng) * share;
+  return x >= rich[0]
+    ? { grade: 'rich', concentration: Math.min(rich[1], x) }
+    : { grade: 'lean', concentration: Math.min(lean[1], Math.max(lean[0], x)) };
+}
+
+/** A deposit's rarity lies within this factor of its rule's median, either way (S16c-35). */
+export const RARITY_SPREAD = 2;
+/** …and within these. */
+export const RARITY_LIMITS = [0.01, 1] as const;
+
+/**
+ * A deposit's hidden rarity (S16c-35): the share of its setting that holds it, so how hard it is to
+ * find. Log-uniform round the median its rule gives. One draw.
+ */
+export function drawRarity(median: number, rng: Rng): number {
+  const [lo, hi] = RARITY_LIMITS;
+  const share = median * RARITY_SPREAD ** (2 * next(rng) - 1);
+  return Math.min(hi, Math.max(lo, share));
 }
 
 /** Tonnes of a material that is `share` of a whole small body (a metal asteroid is its own ore). */
@@ -63,6 +98,9 @@ export const SETTING_SHAPE: Readonly<
   basin: { depthKm: 0.01, area: [1e-3, 0.01], density: ROCK },
   'surface-ice': { depthKm: 1, area: [1, 1], density: ICE },
   brine: { depthKm: 10, area: [1, 1], density: 1 },
+  // Plankton in the sunlit 100 m, dry: some 35 g/m², as Earth's seas hold (6 Gt of carbon, Bar-On et
+  // al. 2018, PNAS 115, 6506).
+  ocean: { depthKm: 0.1, area: [1, 1], density: 3.5e-7 },
 };
 
 /** Bulk rock in the crust: 1 km over all of it. */
@@ -90,11 +128,11 @@ export function regionalTonnes(
  * Draws nothing.
  */
 export function airTonnes(
-  fixed: Pick<DepositFixed, 'areaKm2' | 'gravity'>,
+  body: Pick<DepositFixed, 'areaKm2' | 'gravity'>,
   pressure: number,
   share: number,
 ): number {
-  if (!(fixed.gravity > 0)) return 0;
-  const kg = (pressure * 1e5 * fixed.areaKm2 * 1e6) / fixed.gravity;
+  if (!(body.gravity > 0)) return 0;
+  const kg = (pressure * 1e5 * body.areaKm2 * 1e6) / body.gravity;
   return (kg / 1000) * share;
 }

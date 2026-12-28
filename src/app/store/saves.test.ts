@@ -198,8 +198,19 @@ describe('load (test 10)', () => {
     expect(saves().toast).toMatchObject({ error: true });
   });
 
+  it('refuses a version 6 save, from before traits and surface ages (sprint 16c), as version 3', async () => {
+    expect(SAVE_VERSION).toBe(7);
+    const file = { ...toSave(kitchenSinkWorld(), sandbox, null), version: 6 };
+    await backend.put({ ...meta('old'), version: 6 }, file);
+    expect(loadable({ ...meta('old'), version: 6 })).toBe(false);
+    const before = world();
+    const r = await saves().load('old');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/^Saved by an older version of the game/);
+    expect(world()).toBe(before);
+  });
+
   it('refuses a version 5 save, from before rings and belts (S16b-3), as version 3', async () => {
-    expect(SAVE_VERSION).toBe(6);
     const file = { ...toSave(kitchenSinkWorld(), sandbox, null), version: 5 };
     await backend.put({ ...meta('old'), version: 5 }, file);
     expect(loadable({ ...meta('old'), version: 5 })).toBe(false);

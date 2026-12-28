@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RAW_MATERIAL_IDS } from '../../foundation/content/materials';
+import { SHORTLIST } from '../../foundation/content/shortlist';
 import { seedsOf, systemRows, type SystemRow } from '../../generation/systems/stats';
 import { abortAllJobs, runJob, runningJobs } from './jobs';
 import {
@@ -46,7 +47,13 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   innermost: 0.1,
   outermost: 10,
   waterLine: 2.7,
+  cratering: {},
+  basins: 0,
+  floodedBasins: 0,
+  spike: null,
+  giantImpacts: 0,
   oceans: 0,
+  smallSeas: 0,
   subNeptunes: 0,
   hycean: 0,
   living: 0,
@@ -57,7 +64,12 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   rich: 0,
   mostOnOneBody: { count: 0, body: '' },
   livedOnce: 0,
+  oxygenLife: 0,
+  complexLife: 0,
+  sentientLife: 0,
   lifeUnderIce: 0,
+  complexUnderIce: 0,
+  sentientUnderIce: 0,
   bodyMaterials: [],
   companion: null,
   starPhase: 'main-sequence',
@@ -68,6 +80,18 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   rings: 0,
   brightRings: 0,
   belts: [],
+  background: { drifters: 0, trojans: 0, scattered: 0 },
+  metalAsteroids: 0,
+  plainMoons: 0,
+  steppedMoons: 0,
+  chains: 0,
+  titans: 0,
+  europas: 0,
+  ios: 0,
+  callistos: 0,
+  traits: {},
+  ongoing: {},
+  surfaces: {},
   diagram: { planets: [], belts: [], swallowed: [] },
   ...patch,
 });
@@ -82,6 +106,16 @@ describe('the job for a range of rows (S14-30)', () => {
     });
     expect(progress).toEqual(['1/3', '2/3', '3/3']);
     expect(rows).toEqual(systemRows(seedsOf(range)));
+  });
+
+  it('makes the seeds of a list too, in its order', async () => {
+    const list = Array.from({ length: 23 }, (_, k) => `list-${(k * 7) % 23}`);
+    const progress: string[] = [];
+    const rows = await runJob('systemRows', list, {
+      onProgress: (done, total) => progress.push(`${done}/${total}`),
+    });
+    expect(progress).toEqual(['1/2', '2/2']);
+    expect(rows).toEqual(systemRows(list));
   });
 
   it('refuses a bad range with the reason', async () => {
@@ -131,6 +165,16 @@ describe('making systems (S14-29, S14-30)', () => {
     await finished();
     expect(seeds(state().rows!)).toBe('seed-4 seed-5 seed-6 seed-7 seed-8');
     expect(state().selected).toBeNull();
+  });
+
+  it('loads the shortlist in its order, whatever the range, which stays as typed', async () => {
+    state().setForm({ count: 'x' });
+    state().loadShortlist();
+    expect(state().progress).toEqual({ done: 0, total: SHORTLIST.length });
+    await finished();
+    expect(state().rows!.map((r) => r.seed)).toEqual(SHORTLIST.map((s) => s.seed));
+    expect(state().form.count).toBe('x');
+    expect(state().error).toBeNull();
   });
 
   it('Cancel stops the job and keeps the rows from before', async () => {
@@ -233,7 +277,9 @@ describe('filters (S14-33)', () => {
       name: 'Goka',
       oceans: 1,
       living: 1,
+      complexLife: 1,
       livedOnce: 1,
+      traits: { resonant: 2, unlayered: 1 },
     }),
     row('two', {
       gasGiants: 1,
@@ -251,7 +297,11 @@ describe('filters (S14-33)', () => {
       iceGiants: 1,
       hycean: 1,
       starPhase: 'subgiant',
+      complexLife: 1,
+      sentientLife: 1,
       livedOnce: 1,
+      traits: { unlayered: 3 },
+      ongoing: { 'methane-outgassing': 1 },
       materials: { ...row('').materials, phosphate: 'lean' },
     }),
   ];
@@ -270,12 +320,20 @@ describe('filters (S14-33)', () => {
     ['a surface ocean (S15-39)', { ocean: true }, 'one two'],
     ['a Hycean world', { hycean: true }, 'three'],
     ['life', { life: true }, 'one'],
+    ['complex life or more (S16c-34)', { complexLife: true }, 'one three'],
+    ['sentient life (step 14c)', { sentientLife: true }, 'three'],
     ['a rich material (S16-29)', { hasRich: 'phosphate' }, 'two'],
     ['lacking a material', { lacks: 'salts' }, 'one three'],
     ['life ever', { lifeEver: true }, 'one three'],
     ['a companion star (S16b-29)', { binary: true }, 'one'],
     ['a star past the main sequence', { evolved: true }, 'three'],
     ['bright rings', { brightRings: true }, 'two'],
+    ['a body with a trait (sprint 16c)', { hasTrait: 'resonant' as const }, 'one'],
+    ['a body with another trait', { hasTrait: 'unlayered' as const }, 'one three'],
+    ['a trait nobody has', { hasTrait: 'hazy' as const }, ''],
+    ['something going on now', { ongoing: true }, 'three'],
+    ['one process going on now', { process: 'methane-outgassing' as const }, 'three'],
+    ['a process going on nowhere', { process: 'snowball' as const }, ''],
   ])('%s', (_, patch, expected) => {
     const filters = { ...NO_FILTERS, ...patch };
     expect(seeds(visibleRows(rows, filters, { key: 'seed', descending: false }))).toBe(expected);

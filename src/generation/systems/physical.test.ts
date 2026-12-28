@@ -5,6 +5,7 @@ import {
   EARTH_RADIUS_KM,
   ENVELOPE_GAS_FRACTION,
   envelopeThickness,
+  fluxFactor,
   giantRadius,
   neptunianRadius,
   REFERENCE_CONDITIONS,
@@ -192,5 +193,12 @@ describe('radius of moons and small bodies, from a density (S14-21)', () => {
       }
     }
     expect(Math.min(hollow, solid)).toBeGreaterThan(50);
+  });
+});
+
+describe('the light over an eccentric orbit (S16c-9)', () => {
+  it('is 1 on a round orbit and 1/√(1 − e²) otherwise', () => {
+    expect(fluxFactor(0)).toBe(1);
+    expect(fluxFactor(0.9)).toBeCloseTo(2.294, 3);
   });
 });

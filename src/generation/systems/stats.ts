@@ -7,19 +7,28 @@
 import { todayStar } from './lateStar';
 import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materials';
 import type { RawMaterialId } from '../../foundation/content/materials';
-import { J2000_JD } from '../../foundation/math/time';
-import { convertSystem } from './convert';
+import { convertFacts } from './convert';
+import { isIcyBelt } from './evolution/belts';
 import { runStages, summaryOf } from './generate';
 import { KG_PER_EARTH_MASS } from './physical';
 import { normaliseSeed, seedProblem } from './seed';
-import type {
-  BeltKind,
-  Deposit,
-  DepositGrade,
-  RingKind,
-  StarPhase,
-  SurfaceType,
-  WorldFacts,
+import {
+  CRATERING_LEVELS,
+  ONGOING_PROCESSES,
+  SURFACE_TYPES,
+  WORLD_TRAITS,
+  type BackgroundKind,
+  type BeltKind,
+  type CrateringLevel,
+  type Deposit,
+  type DepositGrade,
+  type OngoingProcess,
+  type RingKind,
+  type StarPhase,
+  type SurfaceType,
+  type WorldFacts,
+  type WorldTrait,
+  lifeReached,
 } from '../../model/system/body';
 import type {
   BeltFacts,
@@ -98,6 +107,8 @@ export interface SystemRow {
   waterLine: number;
   /** Planets and large moons with a surface ocean today (S15-39). */
   oceans: number;
+  /** …and with small seas alone (step 16b of sprint 16c): open water too little for an ocean. */
+  smallSeas: number;
   /** Planets that kept a hydrogen envelope (S15-14). */
   subNeptunes: number;
   /** Hycean worlds (S15-18). */
@@ -114,8 +125,18 @@ export interface SystemRow {
   mostOnOneBody: { count: number; body: string };
   /** Planets and large moons that ever had surface life, living or dead today (S16-1). */
   livedOnce: number;
-  /** Bodies with life under their ice today (hidden from the player, S15-27). */
+  /**
+   * Of `living`, those whose life makes oxygen, those of them with complex life or more (S16c-34),
+   * and those with sentient life (step 14c).
+   */
+  oxygenLife: number;
+  complexLife: number;
+  sentientLife: number;
+  /** Bodies with life under their ice today (hidden from the player, S15-27), complex or more, and
+   *  sentient. */
   lifeUnderIce: number;
+  complexUnderIce: number;
+  sentientUnderIce: number;
   /**
    * The materials of each body with deposits, a bit per material in the order of
    * `RAW_MATERIAL_IDS` (bit k for the k-th), for what is found together (S16-26).
@@ -137,7 +158,7 @@ export interface SystemRow {
   starRadius: number;
   /** Planets a red giant swallowed; their moons and small bodies aren't counted (S16b-50). */
   swallowed: number;
-  /** Bodies whose water a star past its prime thawed: so far, all under hydrogen (S16b-15). */
+  /** Bodies whose ice a star past its prime melted, even if the water has since boiled (S16b-15, S16c-47). */
   thawed: number;
   /** The companion stretched the outer planet's orbit (S16b-8). */
   kozai: boolean;
@@ -146,6 +167,42 @@ export interface SystemRow {
   brightRings: number;
   /** Each belt's population (S16b-16): kg, bodies over 1 km in radius, and the largest's radius, km. */
   belts: { kind: BeltKind; mass: number; over1km: number; largestRadius: number }[];
+  /** Bodies over 1 km outside the belts, by group (step 16e of sprint 16c); a system's Trojans together. */
+  background: Record<BackgroundKind, number>;
+  /** Iron-rich asteroids over 1 km in the belts and outside them, by their shares, named ones included. */
+  metalAsteroids: number;
+  /**
+   * Plain moons (S16c-8 in planning/sprint-16c.md, the look's measure): stepped moons that are icy
+   * or old ice, airless, with no ocean and no volcanoes.
+   */
+  plainMoons: number;
+  /** Moons with a `world`: those above the major-body mass, which stage 6 steps (S15-2). */
+  steppedMoons: number;
+  /** Giants with a resonant chain of moons (S16c-6). */
+  chains: number;
+  /** Frozen moons with at least `TITAN_NITROGEN` bar of nitrogen (`isTitan`, S16c-43). */
+  titans: number;
+  /** Moons with an ocean under the ice and tidally heated today (`isEuropa`). */
+  europas: number;
+  /** Volcanic moons (`isIo`). */
+  ios: number;
+  /** Moons of old, cratered ice never separated into rock and ice (`isCallisto`). */
+  callistos: number;
+  /** Planets and stepped moons with each trait (S16c-19); traits nobody has are left out. */
+  traits: Partial<Record<WorldTrait, number>>;
+  /** Planets and stepped moons with each process going on today (S16c-7); likewise. */
+  ongoing: Partial<Record<OngoingProcess, number>>;
+  /** Planets and stepped moons by how cratered their surface is (S16c-37); likewise. */
+  cratering: Partial<Record<CrateringLevel, number>>;
+  /** Basins on them today, and how many of those lava flooded (S16c-38, S16c-39). */
+  basins: number;
+  floodedBasins: number;
+  /** Years after the collapse: the late spike (S16c-36), or null. */
+  spike: number | null;
+  /** Planets an embryo struck (S16c-38). */
+  giantImpacts: number;
+  /** Planets and stepped moons by surface; the diagram's planets give the planets' share. */
+  surfaces: Partial<Record<SurfaceType, number>>;
   /** What the browser's diagram draws (S14-35). */
   diagram: {
     /** Outward; a in AU, radius in Earth radii; the present-day surface colours it (S15-39). */
@@ -158,7 +215,13 @@ export interface SystemRow {
       rings: RingKind | null;
     }[];
     /** AU, and the mass in kg that shades it; null for a belt with no population. */
-    belts: { group: BeltFacts['group']; inner: number; outer: number; mass: number | null }[];
+    belts: {
+      group: BeltFacts['group'];
+      inner: number;
+      outer: number;
+      mass: number | null;
+      icy: boolean;
+    }[];
     /** AU, outward: the orbits of the planets a red giant swallowed. */
     swallowed: number[];
   };
@@ -193,6 +256,84 @@ const bitCount = (mask: number) => {
   return n;
 };
 
+/** Nitrogen of at least this, bar, its own partial pressure, makes a moon a Titan (sprint 16c's statistics, step 8b). */
+export const TITAN_NITROGEN = 0.1;
+
+/** S16c-8: a stepped moon that is icy or old ice, airless, oceanless and quiet. */
+export const isPlainMoon = (w: WorldFacts) =>
+  (w.surface === 'icy' || w.surface === 'cratered-ice') &&
+  w.atmosphere.main === 'none' &&
+  w.ocean === 'none' &&
+  !w.volcanic;
+
+/**
+ * A frozen moon under at least `TITAN_NITROGEN` bar of nitrogen, whatever else its air holds: a warm
+ * one, dry or with seas, is another kind of world (S16c-43).
+ */
+export const isTitan = (w: WorldFacts) =>
+  (w.surface === 'icy' || w.surface === 'cratered-ice') &&
+  (w.atmosphere.gases.nitrogen ?? 0) >= TITAN_NITROGEN;
+
+/** Sprint 16c's statistics: a moon with an ocean under the ice, tidally heated today. */
+export const isEuropa = (w: WorldFacts) =>
+  w.ocean === 'under-ice' && w.traits.includes('tidally-heated');
+
+/** A volcanic moon. */
+export const isIo = (w: WorldFacts) => w.volcanic;
+
+/** A moon of old, cratered ice, never separated into rock and ice. */
+export const isCallisto = (w: WorldFacts) =>
+  w.surface === 'cratered-ice' && w.traits.includes('unlayered');
+
+/** How many of `items` there are of each kind, leaving out kinds with none. */
+function tally<K extends string>(items: Iterable<K>): Partial<Record<K, number>> {
+  const counts: Partial<Record<K, number>> = {};
+  for (const k of items) counts[k] = (counts[k] ?? 0) + 1;
+  return counts;
+}
+
+/** What sprint 16c's row fields come to, from the planets' and stepped moons' worlds. */
+function bodiesOf(
+  summary: SystemSummary,
+  worlds: readonly WorldFacts[],
+): Pick<
+  SystemRow,
+  | 'plainMoons'
+  | 'steppedMoons'
+  | 'chains'
+  | 'titans'
+  | 'europas'
+  | 'ios'
+  | 'callistos'
+  | 'traits'
+  | 'ongoing'
+  | 'cratering'
+  | 'basins'
+  | 'floodedBasins'
+  | 'spike'
+  | 'giantImpacts'
+  | 'surfaces'
+> {
+  const moonWorlds = summary.moons.flatMap((m) => m.world ?? []);
+  return {
+    plainMoons: moonWorlds.filter(isPlainMoon).length,
+    steppedMoons: moonWorlds.length,
+    chains: summary.chains.length,
+    titans: moonWorlds.filter(isTitan).length,
+    europas: moonWorlds.filter(isEuropa).length,
+    ios: moonWorlds.filter(isIo).length,
+    callistos: moonWorlds.filter(isCallisto).length,
+    traits: tally(worlds.flatMap((w) => w.traits)),
+    ongoing: tally(worlds.flatMap((w) => w.ongoing)),
+    cratering: tally(worlds.flatMap((w) => w.cratering?.level ?? [])),
+    basins: worlds.reduce((n, w) => n + (w.cratering?.basins ?? 0), 0),
+    floodedBasins: worlds.reduce((n, w) => n + (w.cratering?.flooded ?? 0), 0),
+    spike: summary.bombardment.spike?.time ?? null,
+    giantImpacts: summary.giantImpacts.length,
+    surfaces: tally(worlds.map((w) => w.surface)),
+  };
+}
+
 /** What the deposits of every body in a summary come to (S16-25, S16-26). */
 function depositsOf(
   summary: SystemSummary,
@@ -221,6 +362,22 @@ function depositsOf(
     mostOnOneBody,
     bodyMaterials,
   };
+}
+
+function backgroundOf({ background }: SystemSummary): SystemRow['background'] {
+  const over1km = { drifters: 0, trojans: 0, scattered: 0 };
+  for (const { kind, counts } of background) over1km[kind] += counts.over1km;
+  return over1km;
+}
+
+/** At least the named iron cores: a small group's share can come to less than one body. */
+function metalOf({ belts, background, smallBodies }: SystemSummary): number {
+  let expected = 0;
+  for (const p of [...belts.flatMap((b) => b.population ?? []), ...background]) {
+    expected += p.counts.over1km * p.composition.metal;
+  }
+  // The shares are sums of small numbers, so 1 may come out a hair less.
+  return Math.max(Math.floor(expected + 1e-6), smallBodies.filter((b) => b.brokenCore).length);
 }
 
 export function rowOf(summary: SystemSummary): SystemRow {
@@ -257,6 +414,7 @@ export function rowOf(summary: SystemSummary): SystemRow {
     outermost: planets.at(-1)?.a ?? 0,
     waterLine: summary.disk.iceLines.water,
     oceans: countWorlds((w) => w.ocean === 'surface'),
+    smallSeas: countWorlds((w) => w.ocean === 'small-seas'),
     subNeptunes: planets.filter((p) => p.kind === 'sub-neptune').length,
     hycean: countWorlds((w) => w.surface === 'hycean'),
     living: countWorlds((w) => w.life !== 'none'),
@@ -265,7 +423,13 @@ export function rowOf(summary: SystemSummary): SystemRow {
     livedOnce: [...planets, ...moons].filter(
       ({ id, world }) => (world && world.life !== 'none') || hidden[id]?.lifeEnded !== undefined,
     ).length,
-    lifeUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce).length,
+    oxygenLife: countWorlds((w) => lifeReached(w.life, 'oxygen-making')),
+    complexLife: countWorlds((w) => lifeReached(w.life, 'complex')),
+    sentientLife: countWorlds((w) => w.life === 'sentient'),
+    lifeUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce !== 'none').length,
+    complexUnderIce: Object.values(hidden).filter((h) => lifeReached(h.lifeUnderIce, 'complex'))
+      .length,
+    sentientUnderIce: Object.values(hidden).filter((h) => h.lifeUnderIce === 'sentient').length,
     companion: companion
       ? {
           type: companion.type,
@@ -294,6 +458,9 @@ export function rowOf(summary: SystemSummary): SystemRow {
           ]
         : [],
     ),
+    background: backgroundOf(summary),
+    metalAsteroids: metalOf(summary),
+    ...bodiesOf(summary, worlds),
     diagram: {
       planets: planets.map(({ id, a, radius, kind, world }) => ({
         a,
@@ -303,11 +470,12 @@ export function rowOf(summary: SystemSummary): SystemRow {
         moons: moons.filter((m) => m.planetId === id).length,
         rings: ringsOf.get(id) ?? null,
       })),
-      belts: belts.map(({ group, inner, outer, population }) => ({
-        group,
-        inner,
-        outer,
-        mass: population?.mass ?? null,
+      belts: belts.map((b) => ({
+        group: b.group,
+        inner: b.inner,
+        outer: b.outer,
+        mass: b.population?.mass ?? null,
+        icy: isIcyBelt(b),
       })),
       swallowed: lost.sort((p, q) => p - q),
     },
@@ -318,10 +486,10 @@ export function rowOf(summary: SystemSummary): SystemRow {
 export function systemRows(seeds: readonly string[]): SystemRow[] {
   return seeds.map((seed) => {
     try {
-      // `generateSystem` without copying the history or the summary's lists, which a row only
-      // reads. The epoch only dates the positions, which a row doesn't hold.
+      // `generateSystem` without the `BodySystem`, whose positions a row doesn't hold, and without
+      // copying the history or the summary's lists, which a row only reads.
       const ws = runStages(normaliseSeed(seed));
-      return rowOf(summaryOf(ws, convertSystem(ws, J2000_JD), false));
+      return rowOf(summaryOf(ws, convertFacts(ws), false));
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       throw new Error(`Seed "${seed}": ${reason}`, { cause: e });
@@ -346,17 +514,24 @@ const BASE_FEATURES = {
   diskMoon: ['a disk moon', (r) => r.diskMoons > 0],
   capturedMoon: ['a captured moon', (r) => r.capturedMoons > 0],
   impactMoon: ['an impact moon', (r) => r.impactMoons > 0],
-  innerBelt: ['an inner belt', (r) => hasBelt(r, 'inner-belt')],
-  outerBelt: ['an outer belt', (r) => hasBelt(r, 'outer-belt')],
+  innerBelt: ['a belt between planets', (r) => hasBelt(r, 'inner-belt')],
+  outerBelt: ['a belt beyond the planets', (r) => hasBelt(r, 'outer-belt')],
   bothBelts: ['both belts', (r) => r.diagram.belts.length === 2],
   noBelt: ['no belt', (r) => r.diagram.belts.length === 0],
   dwarfPlanet: ['a dwarf planet', (r) => r.dwarfPlanets > 0],
   surfaceOcean: ['a surface ocean', (r) => r.oceans > 0],
+  smallSeas: ['small seas', (r) => r.smallSeas > 0],
   subNeptune: ['a sub-Neptune', (r) => r.subNeptunes > 0],
   hycean: ['a Hycean world', (r) => r.hycean > 0],
   life: ['surface life', (r) => r.living > 0],
   lifeEver: ['surface life ever', (r) => r.livedOnce > 0],
+  oxygenLife: ['oxygen-making life', (r) => r.oxygenLife > 0],
+  complexLife: ['complex life', (r) => r.complexLife > 0],
+  sentientLife: ['sentient life', (r) => r.sentientLife > 0],
+  lifeSetBack: ['a past mass extinction', (r) => (r.traits['life-reset'] ?? 0) > 0],
   lifeUnderIce: ['life under ice', (r) => r.lifeUnderIce > 0],
+  complexUnderIce: ['complex life under ice', (r) => r.complexUnderIce > 0],
+  sentientUnderIce: ['sentient life under ice', (r) => r.sentientUnderIce > 0],
   runaway: ['a runaway greenhouse', (r) => r.runaway > 0],
 } as const satisfies Record<string, readonly [string, (r: SystemRow) => boolean]>;
 
@@ -408,6 +583,7 @@ const NUMBERS = {
   outermost: ['outermost planet, AU', 1, (r) => r.outermost],
   waterLine: ['water line, AU', 2, (r) => r.waterLine],
   oceans: ['surface oceans', 2, (r) => r.oceans],
+  smallSeas: ['worlds with small seas', 2, (r) => r.smallSeas],
   subNeptunes: ['sub-Neptunes', 1, (r) => r.subNeptunes],
   hycean: ['Hycean worlds', 3, (r) => r.hycean],
   living: ['living worlds', 2, (r) => r.living],
@@ -493,7 +669,20 @@ const planetsIn = (rows: readonly SystemRow[], test: (p: DiagramPlanet) => boole
 const beltsIn = (rows: readonly SystemRow[], kind: BeltKind) =>
   rows.flatMap((r) => r.belts.filter((b) => b.kind === kind));
 
-/** The report's Rings and belts block (S16b-28). */
+/** The share of systems with a background group… */
+const withBackground = (label: string, kind: BackgroundKind): Detail => [
+  label,
+  percent,
+  (rows) => shareOf(rows, (r) => r.background[kind] > 0),
+];
+/** …and its median number over 1 km there. */
+const backgroundCount = (kind: BackgroundKind): Detail => [
+  '  bodies over 1 km, median',
+  fewDigits,
+  (rows) => medianOf(rows.map((r) => r.background[kind]).filter((n) => n > 0)),
+];
+
+/** The report's Rings and belts block (S16b-28), with the asteroids outside the belts. */
 const RING_AND_BELT_DETAILS = {
   brightGiants: [
     'giants with bright rings',
@@ -530,9 +719,181 @@ const RING_AND_BELT_DETAILS = {
     fewDigits,
     (rows) => medianOf(beltsIn(rows, 'kuiper').map((b) => b.over1km)),
   ],
+  // Outside the belts (step 16e of sprint 16c).
+  drifters: withBackground('drifters across planets', 'drifters'),
+  drifterCount: backgroundCount('drifters'),
+  trojans: withBackground('Trojans of giants', 'trojans'),
+  trojanCount: backgroundCount('trojans'),
+  scattered: withBackground('scattered icy bodies', 'scattered'),
+  scatteredCount: backgroundCount('scattered'),
+  noMetal: [
+    'no metal asteroid over 1 km',
+    percent,
+    (rows) => shareOf(rows, (r) => r.metalAsteroids === 0),
+  ],
 } as const satisfies Record<string, Detail>;
 
-const DETAILS = { ...STAR_DETAILS, ...RING_AND_BELT_DETAILS } as const;
+const stepped = (r: SystemRow) => r.planets + r.steppedMoons;
+const sumOf = <T>(rows: readonly T[], value: (r: T) => number) =>
+  rows.reduce((sum, r) => sum + value(r), 0);
+/** `count` per hundred of `of` over the rows, or null for none of `of`. */
+const perHundred = (
+  rows: readonly SystemRow[],
+  count: (r: SystemRow) => number,
+  of: (r: SystemRow) => number,
+) => {
+  const all = sumOf(rows, of);
+  return all === 0 ? null : (100 * sumOf(rows, count)) / all;
+};
+const giantsOf = (r: SystemRow) => r.gasGiants + r.iceGiants;
+const planetsOf = (r: SystemRow, surface: SurfaceType) =>
+  r.diagram.planets.filter((p) => p.surface === surface).length;
+const hundredths = (x: number) => x.toFixed(1);
+
+/**
+ * The report's Bodies block (sprint 16c): planets' and stepped moons' surfaces, the plain moons'
+ * share (S16c-8), chains, Titans, Europas, Ios and Callistos per hundred giants, and each trait
+ * and process per hundred bodies. `reportText` leaves out the surface, trait and process lines that are 0 over all.
+ */
+const BODY_DETAILS = {
+  plainMoons: [
+    'plain moons, of stepped',
+    percent,
+    (rows) => {
+      const moons = sumOf(rows, (r) => r.steppedMoons);
+      return moons === 0 ? null : sumOf(rows, (r) => r.plainMoons) / moons;
+    },
+  ],
+  chains: [
+    'chains per 100 giants',
+    hundredths,
+    (rows) => perHundred(rows, (r) => r.chains, giantsOf),
+  ],
+  titans: [
+    'Titans per 100 giants',
+    hundredths,
+    (rows) => perHundred(rows, (r) => r.titans, giantsOf),
+  ],
+  europas: [
+    'Europas per 100 giants',
+    hundredths,
+    (rows) => perHundred(rows, (r) => r.europas, giantsOf),
+  ],
+  ios: ['Ios per 100 giants', hundredths, (rows) => perHundred(rows, (r) => r.ios, giantsOf)],
+  callistos: [
+    'Callistos per 100 giants',
+    hundredths,
+    (rows) => perHundred(rows, (r) => r.callistos, giantsOf),
+  ],
+  ...(Object.fromEntries(
+    SURFACE_TYPES.flatMap((surface): [string, Detail][] => [
+      [
+        `planets-${surface}`,
+        [
+          `planets ${surface}`,
+          percent,
+          (rows) =>
+            shareOfCounts(
+              rows,
+              (r) => planetsOf(r, surface),
+              (r) => r.planets,
+            ),
+        ],
+      ],
+      [
+        `moons-${surface}`,
+        [
+          `moons ${surface}`,
+          percent,
+          (rows) =>
+            shareOfCounts(
+              rows,
+              (r) => (r.surfaces[surface] ?? 0) - planetsOf(r, surface),
+              (r) => r.steppedMoons,
+            ),
+        ],
+      ],
+    ]),
+  ) as Record<`${'planets' | 'moons'}-${SurfaceType}`, Detail>),
+  ...(Object.fromEntries(
+    WORLD_TRAITS.map((trait): [string, Detail] => [
+      `trait-${trait}`,
+      [
+        `${trait} per 100`,
+        hundredths,
+        (rows) => perHundred(rows, (r) => r.traits[trait] ?? 0, stepped),
+      ],
+    ]),
+  ) as Record<`trait-${WorldTrait}`, Detail>),
+  ...(Object.fromEntries(
+    ONGOING_PROCESSES.map((process): [string, Detail] => [
+      `ongoing-${process}`,
+      [
+        `${process} per 100`,
+        hundredths,
+        (rows) => perHundred(rows, (r) => r.ongoing[process] ?? 0, stepped),
+      ],
+    ]),
+  ) as Record<`ongoing-${OngoingProcess}`, Detail>),
+  ...(Object.fromEntries(
+    CRATERING_LEVELS.map((level): [string, Detail] => [
+      `cratering-${level}`,
+      [
+        `${level} cratering`,
+        percent,
+        (rows) =>
+          shareOfCounts(
+            rows,
+            (r) => r.cratering[level] ?? 0,
+            (r) => sumOf(CRATERING_LEVELS, (l) => r.cratering[l] ?? 0),
+          ),
+      ],
+    ]),
+  ) as Record<`cratering-${CrateringLevel}`, Detail>),
+  floodedBasins: [
+    'basins flooded',
+    percent,
+    (rows) =>
+      shareOfCounts(
+        rows,
+        (r) => r.floodedBasins,
+        (r) => r.basins,
+      ),
+  ],
+  spikes: ['systems with a late spike', percent, (rows) => shareOf(rows, (r) => r.spike !== null)],
+  giantImpacts: [
+    'planets struck by an embryo',
+    percent,
+    (rows) =>
+      shareOfCounts(
+        rows,
+        (r) => r.giantImpacts,
+        (r) => r.planets,
+      ),
+  ],
+} as const satisfies Record<string, Detail>;
+
+/** `count` over `of`, summed over the rows, or null for none of `of`. */
+function shareOfCounts(
+  rows: readonly SystemRow[],
+  count: (r: SystemRow) => number,
+  of: (r: SystemRow) => number,
+): number | null {
+  const all = sumOf(rows, of);
+  return all === 0 ? null : sumOf(rows, count) / all;
+}
+
+/** The Bodies block's lines that are shown even when 0. */
+const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
+  'plainMoons',
+  'chains',
+  'titans',
+  'europas',
+  'ios',
+  'callistos',
+]);
+
+const DETAILS = { ...STAR_DETAILS, ...RING_AND_BELT_DETAILS, ...BODY_DETAILS } as const;
 export type SystemDetailKey = keyof typeof DETAILS;
 
 export type SystemFeature = keyof typeof FEATURES;
@@ -717,6 +1078,11 @@ export function reportText(s: SystemStatistics, options: ReportOptions = {}): st
     heading('Rings and belts'),
     ...detailLines(keysOf(RING_AND_BELT_DETAILS)),
     '',
+    heading('Bodies'),
+    ...detailLines(
+      keysOf(BODY_DETAILS).filter((key) => ALWAYS_SHOWN.has(key) || (s.details[key] ?? 0) > 0),
+    ),
+    '',
     heading('Materials'),
     ...keysOf(MATERIAL_FEATURES).map((key) =>
       byGroup(MATERIAL_FEATURES[key][0], (g) => percent(g.having[key])),
@@ -789,12 +1155,18 @@ const CSV_FIELDS = [
   'outermost',
   'waterLine',
   'oceans',
+  'smallSeas',
   'subNeptunes',
   'hycean',
   'living',
   'runaway',
   'livedOnce',
   'lifeUnderIce',
+  'oxygenLife',
+  'complexLife',
+  'sentientLife',
+  'complexUnderIce',
+  'sentientUnderIce',
   'rich',
   'starPhase',
   'starRadius',
@@ -802,6 +1174,13 @@ const CSV_FIELDS = [
   'thawed',
   'rings',
   'brightRings',
+  'steppedMoons',
+  'plainMoons',
+  'chains',
+  'titans',
+  'europas',
+  'ios',
+  'callistos',
 ] as const satisfies readonly (keyof SystemRow)[];
 
 type Cell = string | number;
@@ -818,6 +1197,27 @@ const CSV_WORKED_OUT: Readonly<Record<string, (r: SystemRow) => Cell>> = {
   stableLimit: (r) => r.companion?.stableLimit ?? '',
   ...beltColumns('asteroid'),
   ...beltColumns('kuiper'),
+  driftersOver1km: (r) => r.background.drifters,
+  trojansOver1km: (r) => r.background.trojans,
+  scatteredOver1km: (r) => r.background.scattered,
+  metalAsteroids: (r) => r.metalAsteroids,
+  // Sprint 16c: bodies by surface, trait and process, headed by its ID after a prefix.
+  ...Object.fromEntries(
+    SURFACE_TYPES.map((k) => [`surface-${k}`, (r: SystemRow) => r.surfaces[k] ?? 0]),
+  ),
+  ...Object.fromEntries(
+    WORLD_TRAITS.map((k) => [`trait-${k}`, (r: SystemRow) => r.traits[k] ?? 0]),
+  ),
+  ...Object.fromEntries(
+    ONGOING_PROCESSES.map((k) => [`ongoing-${k}`, (r: SystemRow) => r.ongoing[k] ?? 0]),
+  ),
+  ...Object.fromEntries(
+    CRATERING_LEVELS.map((k) => [`cratering-${k}`, (r: SystemRow) => r.cratering[k] ?? 0]),
+  ),
+  basins: (r) => r.basins,
+  floodedBasins: (r) => r.floodedBasins,
+  spike: (r) => r.spike ?? '',
+  giantImpacts: (r) => r.giantImpacts,
 };
 
 function beltColumns(kind: BeltKind): Record<string, (r: SystemRow) => Cell> {

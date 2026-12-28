@@ -28,6 +28,7 @@ const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
   grade,
   concentration: 0.05,
   tonnes: 1e9,
+  rarity: 0.5,
   setting: 'crust',
   rule: 'test',
 });
@@ -36,11 +37,14 @@ const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
 const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
   surface: 'cratered',
   temperature: 300,
-  atmosphere: { pressure: 0, main: 'none', oxygen: false },
+  atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
   ocean: 'none',
   volcanic: false,
   life: 'none',
+  surfaceAge: 0,
+  traits: [],
+  ongoing: [],
   ...facts,
 });
 const seas: Partial<WorldFacts> = { surface: 'continental', ocean: 'surface' };
@@ -152,6 +156,8 @@ const summary: SystemSummary = {
   },
   migration: 'grand-tack',
   migrationGiant: 'gen-p3',
+  bombardment: { leftovers: 1, asteroids: 0, comets: 1, spike: { time: 4e8, craters: 0.3 } },
+  giantImpacts: [{ id: 'gen-p2', time: 6e7, share: 0.1 }],
   counts: {
     planets: 5,
     gasGiants: 1,
@@ -194,15 +200,44 @@ const summary: SystemSummary = {
     planet(4, { a: 15, kind: 'ice-giant', radius: 4, temperature: 60 }),
   ],
   moons: [
-    moon(1, 'gen-p2', 'impact', { world: world(seas) }),
+    // An Io (volcanic), a Europa (an ocean under the ice, tidally heated) and a Callisto.
+    moon(1, 'gen-p2', 'impact', {
+      world: world({
+        ...seas,
+        volcanic: true,
+        cratering: {
+          level: 'saturated',
+          density: 0.15,
+          basins: 8,
+          largestBasin: 900,
+          flooded: 2,
+        },
+      }),
+    }),
     moon(1, 'gen-p3', 'disk', { world: world({ ...seas, surface: 'ocean' }) }),
     moon(2, 'gen-p3', 'disk', {
-      world: world({ surface: 'icy', ocean: 'under-ice' }),
+      world: world({ surface: 'icy', ocean: 'under-ice', traits: ['resonant', 'tidally-heated'] }),
       deposits: [dep('water-ice', 'bulk'), dep('ammonia', 'lean')],
     }),
-    moon(3, 'gen-p3', 'disk'),
+    // A plain moon (S16c-8): old ice, airless, no ocean, quiet.
+    moon(3, 'gen-p3', 'disk', {
+      world: world({ surface: 'cratered-ice', traits: ['resonant', 'unlayered'] }),
+    }),
     moon(4, 'gen-p3', 'capture'),
-    moon(1, 'gen-p4', 'capture'),
+    // A Titan: icy under nitrogen, methane rising now.
+    moon(1, 'gen-p4', 'capture', {
+      world: world({
+        surface: 'icy',
+        atmosphere: {
+          pressure: 1.5,
+          main: 'nitrogen',
+          gases: { nitrogen: 1.425, methane: 0.075 },
+          oxygen: false,
+        },
+        traits: ['hazy'],
+        ongoing: ['methane-outgassing'],
+      }),
+    }),
   ],
   belts: [
     { group: 'inner-belt', inner: 2, outer: 3 },
@@ -219,6 +254,28 @@ const summary: SystemSummary = {
         largestRadius: 700,
         composition: { stony: 0, carbonaceous: 0, metal: 0.05, icy: 0.95 },
       },
+    },
+  ],
+  background: [
+    {
+      kind: 'trojans',
+      planetId: 'gen-p4',
+      inner: 3.9,
+      outer: 4.1,
+      mass: 6e19,
+      counts: { over1km: 7e4, over10km: 600, over100km: 1 },
+      largestRadius: 110,
+      composition: { stony: 0.04, carbonaceous: 0.95, metal: 0.01, icy: 0 },
+    },
+    {
+      kind: 'scattered',
+      inner: 4,
+      outer: 100,
+      mass: 4e23,
+      counts: { over1km: 6e8, over10km: 5e6, over100km: 5000 },
+      amongPlanets: 6e5,
+      largestRadius: 800,
+      composition: { stony: 0, carbonaceous: 0, metal: 0, icy: 1 },
     },
   ],
   smallBodies: [
@@ -239,8 +296,8 @@ const summary: SystemSummary = {
   // Surface life ended on the first planet; life under the second disk moon's ice.
   heat: {},
   hidden: {
-    'gen-p1': { lifeUnderIce: false, lifeEnded: 2e9 },
-    'gen-p3-m2': { lifeUnderIce: true },
+    'gen-p1': { lifeUnderIce: 'none', lifeEnded: 2e9 },
+    'gen-p3-m2': { lifeUnderIce: 'complex' },
   },
   rings: [ring('gen-p3', 'bright'), ring('gen-p4', 'faint'), ring('gen-p1', 'faint')],
   // Outer first, to see them put in order; a moon and an asteroid aren't counted (S16b-50).
@@ -252,6 +309,8 @@ const summary: SystemSummary = {
   ],
   thawed: ['gen-p5'],
   kozai: 'gen-p4',
+  chains: [{ planetId: 'gen-p3', moonIds: ['gen-p3-m1', 'gen-p3-m2', 'gen-p3-m3'] }],
+  episodes: [],
 };
 
 /** No material anywhere. */
@@ -301,6 +360,7 @@ describe('rowOf (S14-39)', () => {
       outermost: 15,
       waterLine: 1.7,
       oceans: 3,
+      smallSeas: 0,
       subNeptunes: 1,
       hycean: 1,
       living: 1,
@@ -319,7 +379,12 @@ describe('rowOf (S14-39)', () => {
       rich: 3,
       mostOnOneBody: { count: 4, body: 'Test 2' },
       livedOnce: 2,
+      oxygenLife: 0,
+      complexLife: 0,
+      sentientLife: 0,
       lifeUnderIce: 1,
+      complexUnderIce: 1,
+      sentientUnderIce: 0,
       // Bits by `RAW_MATERIAL_IDS`: water 0, ammonia 3, silicate 6, iron-nickel 7, sulfide 9,
       // platinum 12, phosphate 13, salts 14; planets, then moons, then small bodies.
       bodyMaterials: [
@@ -338,6 +403,33 @@ describe('rowOf (S14-39)', () => {
       rings: 3,
       brightRings: 1,
       belts: [{ kind: 'kuiper', mass: 6e22, over1km: 5e7, largestRadius: 700 }],
+      background: { drifters: 0, trojans: 7e4, scattered: 6e8 },
+      // 5% of the belt, 1% of the Trojans.
+      metalAsteroids: 2_500_700,
+      // Sprint 16c: five stepped moons, one plain; the Titan round the ice giant.
+      plainMoons: 1,
+      steppedMoons: 5,
+      chains: 1,
+      titans: 1,
+      europas: 1,
+      ios: 1,
+      callistos: 1,
+      traits: { resonant: 2, 'tidally-heated': 1, unlayered: 1, hazy: 1 },
+      cratering: { saturated: 1 },
+      basins: 8,
+      floodedBasins: 2,
+      spike: 4e8,
+      giantImpacts: 1,
+      ongoing: { 'methane-outgassing': 1 },
+      surfaces: {
+        desert: 1,
+        continental: 2,
+        hycean: 1,
+        cratered: 2,
+        ocean: 1,
+        icy: 2,
+        'cratered-ice': 1,
+      },
       diagram: {
         planets: [
           { a: 0.3, radius: 1, kind: 'rocky', surface: 'desert', moons: 0, rings: 'faint' },
@@ -347,8 +439,8 @@ describe('rowOf (S14-39)', () => {
           { a: 15, radius: 4, kind: 'ice-giant', surface: 'cratered', moons: 1, rings: 'faint' },
         ],
         belts: [
-          { group: 'inner-belt', inner: 2, outer: 3, mass: null },
-          { group: 'outer-belt', inner: 20, outer: 40, mass: 6e22 },
+          { group: 'inner-belt', inner: 2, outer: 3, mass: null, icy: false },
+          { group: 'outer-belt', inner: 20, outer: 40, mass: 6e22, icy: true },
         ],
         swallowed: [0.1, 0.2],
       },
@@ -395,7 +487,12 @@ describe('rowOf (S14-39)', () => {
       rich: 0,
       mostOnOneBody: { count: 0, body: '' },
       livedOnce: 0,
+      oxygenLife: 0,
+      complexLife: 0,
+      sentientLife: 0,
       lifeUnderIce: 0,
+      complexUnderIce: 0,
+      sentientUnderIce: 0,
       bodyMaterials: [],
     });
   });
@@ -536,7 +633,14 @@ describe('statistics over rows', () => {
       faintGiants: 1 / 2,
       ringedSolid: 1 / 2,
       kuiperCount: 5e7,
+      // Outside the belts: every one of these systems has Trojans, none drifters.
+      drifters: 0,
+      trojans: 1,
+      trojanCount: 7e4,
+      scatteredCount: 6e8,
+      noMetal: 0,
     });
+    expect(s.details).not.toHaveProperty('drifterCount');
     expect(s.details.swallowed).toBe(2);
     expect(s.details.kuiperMass).toBeCloseTo(0.01, 3);
     expect(s.byStarType.K.details).toMatchObject({ thaw: 1 });
@@ -585,6 +689,58 @@ describe('statistics over rows', () => {
     expect(t['methane']['water-ice']).toBe(0);
     // Over the rows, from every row's bodies.
     expect(aggregateRows([row, row]).together).toEqual(togetherOf(row.bodyMaterials));
+  });
+
+  it('reports the bodies: surfaces, plain moons, chains, Titans, Europas, Ios, Callistos, traits and processes (sprint 16c)', () => {
+    const plain = {
+      ...row,
+      chains: 0,
+      titans: 0,
+      europas: 0,
+      ios: 0,
+      callistos: 0,
+      traits: {},
+      ongoing: {},
+    };
+    const s = aggregateRows([row, plain]);
+    expect(s.details).toMatchObject({
+      plainMoons: 0.2,
+      chains: 25,
+      titans: 25,
+      europas: 25,
+      ios: 25,
+      callistos: 25,
+      'planets-cratered': 0.4,
+      'moons-cratered': 0,
+      'moons-icy': 0.4,
+      'moons-cratered-ice': 0.2,
+      'trait-resonant': 10,
+      'trait-dead-field': 0,
+      'ongoing-methane-outgassing': 5,
+      'cratering-saturated': 1,
+      'cratering-light': 0,
+      floodedBasins: 0.25,
+      spikes: 1,
+      giantImpacts: 0.2,
+    });
+    const lines = reportText(s).split('\n');
+    const words = (start: string) => lines.find((l) => l.startsWith(start))?.split(/\s{2,}/);
+    expect(words('Bodies')).toEqual(['Bodies', 'All', 'K']);
+    expect(words('plain moons, of stepped')).toEqual(['plain moons, of stepped', '20.0%', '20.0%']);
+    expect(words('chains per 100 giants')?.[1]).toBe('25.0');
+    expect(words('Europas per 100 giants')?.[1]).toBe('25.0');
+    expect(words('Ios per 100 giants')?.[1]).toBe('25.0');
+    expect(words('Callistos per 100 giants')?.[1]).toBe('25.0');
+    expect(words('moons cratered-ice')?.[1]).toBe('20.0%');
+    expect(words('resonant per 100')?.[1]).toBe('10.0');
+    expect(words('methane-outgassing per 100')?.[1]).toBe('5.0');
+    // Lines that are 0 over all are left out; the plain moons and the lines per giant never are.
+    expect(words('dead-field per 100')).toBeUndefined();
+    expect(words('moons molten')).toBeUndefined();
+    const none = reportText(aggregateRows([plain])).split('\n');
+    expect(none.some((l) => l.startsWith('chains per 100 giants'))).toBe(true);
+    expect(none.some((l) => l.startsWith('Callistos per 100 giants'))).toBe(true);
+    expect(none.some((l) => l.includes(' per 100') && !l.includes('giants'))).toBe(false);
   });
 
   it('holds no NaN for no systems', () => {
@@ -681,20 +837,43 @@ describe('statistics over rows', () => {
     expect(header).toBe(
       'seed,name,starType,starMass,luminosity,age,metallicity,migration,planets,gasGiants,' +
         'iceGiants,temperate,moons,diskMoons,capturedMoons,impactMoons,asteroids,dwarfPlanets,' +
-        'comets,innermost,outermost,waterLine,oceans,subNeptunes,hycean,living,runaway,' +
-        'livedOnce,lifeUnderIce,rich,starPhase,starRadius,swallowed,thawed,rings,brightRings,' +
+        'comets,innermost,outermost,waterLine,oceans,smallSeas,subNeptunes,hycean,living,' +
+        'runaway,' +
+        'livedOnce,lifeUnderIce,oxygenLife,complexLife,sentientLife,complexUnderIce,' +
+        'sentientUnderIce,rich,starPhase,starRadius,swallowed,thawed,rings,brightRings,' +
+        'steppedMoons,plainMoons,chains,titans,europas,ios,callistos,' +
         'kozai,innerBelt,outerBelt,companionType,companionDistance,companionEccentricity,' +
         'companionMassRatio,stableLimit,asteroidBeltMass,asteroidBeltOver1km,' +
         'asteroidBeltLargest,kuiperBeltMass,kuiperBeltOver1km,kuiperBeltLargest,' +
+        'driftersOver1km,trojansOver1km,scatteredOver1km,metalAsteroids,' +
+        'surface-gaseous,surface-molten,surface-volcanic,surface-cratered,surface-desert,' +
+        'surface-arid,surface-ocean,surface-continental,surface-icy,surface-cratered-ice,surface-hycean,' +
+        'trait-resonant,trait-tidally-heated,trait-heated-once,trait-layered,' +
+        'trait-partly-layered,trait-unlayered,trait-dark-leading,trait-dark-trailing,' +
+        'trait-sulfur-stained,trait-hazy,trait-extreme-seasons,trait-thawed,trait-ice-stripped,' +
+        'trait-stripped-mantle,trait-two-faced,trait-knocked-over,trait-chaotic-tilt,' +
+        'trait-snowball-past,trait-overturned,trait-magnetic-field,trait-dead-field,' +
+        'trait-cryovolcanic,trait-once-wet,trait-life-reset,ongoing-ice-vaporising,ongoing-water-escaping,' +
+        'ongoing-envelope-escaping,ongoing-methane-outgassing,ongoing-heavy-bombardment,' +
+        'ongoing-snowball,ongoing-overturn,ongoing-flood-basalt,ongoing-plumes,' +
+        'ongoing-oxygen-fading,' +
+        'cratering-light,cratering-moderate,cratering-heavy,cratering-saturated,' +
+        'basins,floodedBasins,spike,giantImpacts,' +
         'water-ice,carbon-dioxide,methane,ammonia,nitrogen,carbonaceous-rock,silicate-rock,' +
         'iron-nickel,light-metal-ore,sulfide-ore,rare-earth-ore,uranium-ore,platinum-ore,' +
         'phosphate,salts',
     );
     expect(first).toBe(
-      'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,1,1,1,1,' +
-        '2,1,3,red-giant,9,2,1,3,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
+      'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,0,1,1,1,1,' +
+        '2,1,0,0,0,1,0,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
+        '0,70000,600000000,2500700,' +
+        '0,0,0,2,1,0,1,2,2,1,1,' +
+        '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,' +
+        '0,0,0,1,0,0,0,0,0,0,0,0,0,1,8,2,400000000,1,' +
         'bulk,none,none,lean,none,none,bulk,rich,none,rich,none,none,lean,rich,bulk',
     );
-    expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,bulk,.*,bulk$/);
+    expect(second).toMatch(
+      /^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,0,70000,600000000,2500700,0,0,0,2,.*,bulk$/,
+    );
   });
 });

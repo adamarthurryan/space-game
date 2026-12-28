@@ -1,15 +1,14 @@
 /**
- * Test support: the generator 10 baseline (S16b-63 in planning/sprint-16b.md). For a fixed list of
- * seeds, hashes of each system as generator 10 makes it, whole: every body's inputs, the belts and
- * rings, the summary's lists, the star (companion and late life with it) and the history. It holds
- * systems with a companion or an evolved star as well as ordinary ones, and sets nothing aside.
+ * Test support: the generator 12 baseline (S16b-63 in planning/sprint-16b.md; recorded at sprint
+ * 16c's step 15, planning/sprint-16c.md). For a fixed list of seeds, hashes of each system as
+ * generator 12 makes it, whole: every body's inputs (worlds with their traits, surface age and
+ * processes going on today), the belts, the asteroids outside them and rings, the summary's lists (its chains with the moons,
+ * its dated episodes with the history), the star (companion and late life with it) and the history.
+ * It holds systems with a companion or an evolved star as well as ordinary ones, and sets nothing
+ * aside.
  *
- * It replaced the generator 9 fixture, which showed that sprint 16b's companions, red giants, belts
- * and rings moved nothing else in an ordinary system, until S16b-60 and S16b-61 changed ordinary
- * systems on purpose.
- *
- * `fixtures/generator10.json` is written by `node scripts/systems/fixture.mjs` and checked by
- * `generator10.test.ts`. Write it again only for a change meant to alter systems, after comparing
+ * `fixtures/generator12.json` is written by `node scripts/systems/fixture.mjs` and checked by
+ * `generator12.test.ts`. Write it again only for a change meant to alter systems, after comparing
  * the two versions and saying in the sprint's notes what moved. For a change meant to move only
  * some systems, or some facts, compare the rest with this file first.
  */
@@ -28,6 +27,7 @@ export interface FixtureEntry {
   planets: string;
   moons: string;
   belts: string;
+  background: string;
   rings: string;
   smallBodies: string;
   history: string;
@@ -90,10 +90,11 @@ export function fixtureEntry({ system, summary, history }: GeneratedSystem): Fix
     star: hash(summary.star),
     bodies: hash(bodyInputs(system)),
     planets: hash(summary.planets),
-    moons: hash(summary.moons),
+    moons: hash([summary.moons, summary.chains]),
     belts: hash([summary.belts, system.belts ?? []]),
+    background: hash([summary.background, system.background ?? []]),
     rings: hash(summary.rings),
     smallBodies: hash(summary.smallBodies),
-    history: hash(history),
+    history: hash([history, summary.episodes]),
   };
 }

@@ -20,7 +20,9 @@ describe('raw materials (S16-8, S16-12)', () => {
       if (m.graded) {
         expect(b.lean, id).toBeDefined();
         expect(b.rich, id).toBeDefined();
-        expect(b.bulk, id).toBeUndefined();
+        // Light metals are in every rock (S16c-35): bulk, poorer than lean.
+        if (id === 'light-metal-ore') expect(b.bulk![1]).toBeLessThan(b.lean![0]);
+        else expect(b.bulk, id).toBeUndefined();
         expect(b.lean![1], id).toBeLessThan(b.rich![0]);
       } else {
         expect(b.bulk, id).toBeDefined();
@@ -45,7 +47,7 @@ describe('raw materials (S16-8, S16-12)', () => {
     const [low, high] = DEPOSIT_BANDS['platinum-ore'].rich!;
     expect(low).toBeCloseTo(3e-6, 15);
     expect(high).toBeCloseTo(1e-5, 15);
-    expect(DEPOSIT_BANDS['uranium-ore'].lean![0]).toBeCloseTo(1e-5, 12);
+    expect(DEPOSIT_BANDS['uranium-ore'].lean![0]).toBeCloseTo(5e-6, 12);
     expect(DEPOSIT_BANDS.phosphate.rich![1]).toBeCloseTo(0.15, 12);
   });
 });

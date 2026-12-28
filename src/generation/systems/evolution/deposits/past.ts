@@ -5,18 +5,21 @@
  * (S16-16). A fact with no entry is a starting fact (the melt at formation, the make-up).
  */
 
+import { LIFE_STATES, type LifeState } from '../../../../model/system/body';
 import type { HistoryEntry, Melt } from '../../types';
 import {
   HEAT_RADIUS_CAP,
   HEAT_TIME,
   startingHeat,
+  startOf,
   surfaceWater,
+  tidalHeatAt,
   type BodyFixed,
   type BodyStateValues,
 } from '../state';
 import { oceanOnRock } from '../rules/life';
 import { OCEAN_WORLD_DEPTH } from '../presentDay';
-import { depthOf, VOLCANIC_HEAT } from '../processes';
+import { depthOf, hasSeas, VOLCANIC_HEAT } from '../processes';
 import type { BasisEntry } from './rule';
 
 /**
@@ -38,6 +41,8 @@ export interface PastImpact {
   time: number;
   /** It started hot water in its crater (S15-28). */
   hotWater: boolean;
+  /** Its basin is still there: the ground hasn't been made anew since (`clearedAt`, S16c-37). */
+  kept: boolean;
 }
 
 /** A body's past, read from its last values and its stage 6 log (S16-15). */
@@ -65,7 +70,7 @@ export interface PastFacts {
   /** Years of liquid water after it became oxidising. */
   oxidisingYears: number;
   /** The most life it ever reached, living or dead today (S16-2). */
-  life: 'none' | 'simple' | 'oxygen-making';
+  life: LifeState;
   /**
    * Surface life lived in shallow seas: its water was under `OCEAN_WORLD_DEPTH` while it lived, so
    * it had land and shores (an ocean world throughout has none). Stage 6 logs the water only when
@@ -79,6 +84,8 @@ export interface PastFacts {
   impacts: PastImpact[];
   /** Small bodies: its rocky mantle was knocked off (S15-30). */
   brokenCore: boolean;
+  /** Planets: a giant impact stripped much of its mantle (S16c-29). */
+  strippedMantle: boolean;
   /** The log entries each fact rests on, by fact name. */
   basis: Partial<Record<keyof PastFacts, BasisEntry[]>>;
 }
@@ -102,25 +109,28 @@ export function emptyPast(melt: Melt = 'none'): PastFacts {
     lifeUnderIce: false,
     impacts: [],
     brokenCore: false,
+    strippedMantle: false,
     basis: {},
   };
 }
 
 /**
  * A stepped body's interior heat at `time`, relative to Earth's today: the `heat` process's law
- * (S15-19, S15-24), which depends only on what doesn't change. `past.test.ts` checks it against
+ * (S15-19, S15-24), with a broken chain's tides dying away (`tidalHeatAt`, S16c-6), which depends
+ * only on what doesn't change. `past.test.ts` checks it against
  * stage 6's last value.
  */
 export function heatAt(
-  f: Pick<BodyFixed, 'ingredients' | 'radius' | 'formedTime' | 'tidalHeat'>,
+  f: Pick<BodyFixed, 'ingredients' | 'radius' | 'formedTime' | 'tidalHeat' | 'chain' | 'joined'>,
   time: number,
 ): number {
-  const size = Math.min(f.radius, HEAT_RADIUS_CAP);
+  // The rock's heat goes by the body as it joined stage 6, as in `interiorHeat` (S16c-5).
+  const joined = f.joined ?? f;
+  const size = Math.min(joined.radius, HEAT_RADIUS_CAP);
   const age = Math.max(0, time - f.formedTime);
-  return startingHeat(f) * Math.exp(-age / (HEAT_TIME * size)) + f.tidalHeat;
+  return startingHeat(joined) * Math.exp(-age / (HEAT_TIME * size)) + tidalHeatAt(f, time);
 }
 
-const LIFE_RANK = { none: 0, simple: 1, 'oxygen-making': 2 } as const;
 /** The last entry of an event (ES2022 has no `findLast`). */
 function lastOf(log: readonly HistoryEntry[], event: string): HistoryEntry | undefined {
   for (let k = log.length - 1; k >= 0; k--) if (log[k]!.event === event) return log[k];
@@ -131,12 +141,13 @@ const cite = (e: HistoryEntry): BasisEntry => ({ event: e.event, time: e.time })
 
 /**
  * A stepped body's past (S16-15): `values` are its last stage 6 values, `entries` its log (stage 6
- * entries are read; others are ignored), `fixed` what didn't change, and `age` the star's.
+ * entries are read; others are ignored), `f` the body as stage 6 left it (`bulkOf`, S16c-5), and
+ * `age` the star's.
  */
 export function pastOf(
   values: Readonly<BodyStateValues>,
   entries: readonly HistoryEntry[],
-  fixed: BodyFixed,
+  f: BodyFixed,
   age: number,
 ): PastFacts {
   const log = entries.filter((e) => e.stage === 'evolution');
@@ -168,8 +179,8 @@ export function pastOf(
   // A slowly frozen magma ocean: still at least `VOLCANIC_HEAT` `SLOW_FREEZE_YEARS` after the melt
   // (the heat only falls). Its basis is the volcanoes that heat kept going, and the melt's own.
   if (values.melt === 'full') {
-    const meltTime = values.meltTime ?? fixed.formedTime;
-    if (heatAt(fixed, meltTime + SLOW_FREEZE_YEARS) >= VOLCANIC_HEAT) {
+    const meltTime = values.meltTime ?? f.formedTime;
+    if (heatAt(f, meltTime + SLOW_FREEZE_YEARS) >= VOLCANIC_HEAT) {
       past.magmaOceanSlow = true;
       for (const b of basis.melt ?? []) (basis.magmaOceanSlow ??= []).push(b);
       if (firstBegan) add('magmaOceanSlow', firstBegan);
@@ -177,13 +188,13 @@ export function pastOf(
     }
   }
   // Hot lavas: the volcanoes began while the heat was still high (it only falls).
-  if (firstBegan && heatAt(fixed, firstBegan.time) >= HOT_LAVA_HEAT) {
+  if (firstBegan && heatAt(f, firstBegan.time) >= HOT_LAVA_HEAT) {
     past.hotLavas = true;
     add('hotLavas', firstBegan);
   }
 
   // Life, at its most; and everything else that is an event.
-  let lifeRank: number = LIFE_RANK[values.life];
+  let lifeRank: number = LIFE_STATES.indexOf(values.life);
   for (const e of log) {
     switch (e.event) {
       case 'lava-plains':
@@ -195,31 +206,50 @@ export function pastOf(
         add('everPlates', e);
         break;
       case 'simple-life':
-        lifeRank = Math.max(lifeRank, LIFE_RANK.simple);
+      case 'life-surfaced':
+        lifeRank = Math.max(lifeRank, 1);
         add('life', e);
         break;
       case 'oxygen-life':
-        lifeRank = Math.max(lifeRank, LIFE_RANK['oxygen-making']);
+        lifeRank = Math.max(lifeRank, 2);
+        add('life', e);
+        break;
+      case 'complex-life':
+        lifeRank = Math.max(lifeRank, 3);
+        add('life', e);
+        break;
+      case 'sentient-life':
+        lifeRank = Math.max(lifeRank, 4);
         add('life', e);
         break;
       case 'life-under-ice':
+      case 'life-went-under':
         past.lifeUnderIce = true;
         add('lifeUnderIce', e);
         break;
+      case 'mantle-stripped':
+        past.strippedMantle = true;
+        add('strippedMantle', e);
+        break;
       case 'large-impact': {
         const craterKm = Number(e.data?.['craterKm'] ?? 0);
-        past.impacts.push({ craterKm, time: e.time, hotWater: e.data?.['hotWater'] === 1 });
+        past.impacts.push({
+          craterKm,
+          time: e.time,
+          hotWater: e.data?.['hotWater'] === 1,
+          kept: e.time > values.clearedAt,
+        });
         add('impacts', e);
         break;
       }
     }
   }
-  past.life = lifeRank === 2 ? 'oxygen-making' : lifeRank === 1 ? 'simple' : 'none';
-  past.lifeUnderIce ||= values.lifeUnderIce;
+  past.life = LIFE_STATES[lifeRank]!;
+  past.lifeUnderIce ||= values.lifeUnderIce !== 'none';
   if (past.life !== 'none') {
     const kept = values.waterState === 'liquid' || values.waterState === 'ice';
-    const water = kept ? values.water : surfaceWater(fixed);
-    if (depthOf(water, fixed) < OCEAN_WORLD_DEPTH) {
+    const water = kept ? values.water : surfaceWater(startOf(f));
+    if (depthOf(water, f) < OCEAN_WORLD_DEPTH) {
       past.shallowSeas = true;
       for (const b of basis.life ?? []) (basis.shallowSeas ??= []).push(b);
     }
@@ -228,10 +258,10 @@ export function pastOf(
   // Water: its wet years, and how it dried.
   past.wetYears = values.wetYears;
   for (const e of log) if (e.changes?.waterState === 'liquid') add('wetYears', e);
-  if (values.wetYears > 0 && values.waterState !== 'liquid') {
+  if (values.wetYears > 0 && !hasSeas(values, age)) {
     const runaway = log.find((e) => e.event === 'runaway-greenhouse');
     const lost = lastOf(log, 'water-lost');
-    const froze = lastOf(log, 'water-froze');
+    const froze = lastOf(log, 'water-froze') ?? lastOf(log, 'froze-over');
     const boiled = lastOf(log, 'water-boiled') ?? lastOf(log, 'ice-to-vapour');
     if (runaway) {
       past.dried = 'boiled';
@@ -254,7 +284,7 @@ export function pastOf(
     past.oceanUnderIce = true;
     const formed = lastOf(log, 'ocean-under-ice');
     if (formed) add('oceanUnderIce', formed);
-    past.oceanOnRock = oceanOnRock(fixed);
+    past.oceanOnRock = oceanOnRock(f);
     if (past.oceanOnRock && formed) add('oceanOnRock', formed);
   }
 

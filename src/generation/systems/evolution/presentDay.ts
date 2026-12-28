@@ -5,27 +5,62 @@
  * (`rules/ice.ts`), and arrive here as `polarIce` and `groundIce`.
  *
  * - **Surface**, by a fixed order of tests: gaseous (a giant, or an envelope that isn't Hycean),
- *   molten, hycean, ocean, continental, icy, volcanic, desert, cratered.
+ *   molten, hycean, ocean, continental, icy or cratered-ice, volcanic, arid (small seas),
+ *   desert, cratered. A volcanic world with small seas stays volcanic; its `ocean` tells of them.
  * - **Air:** the main gas is the one with the largest pressure; under `AIRLESS` bar a body is
- *   airless. Giants and envelopes are hydrogen, with no surface pressure.
- * - **Ocean:** at the surface (liquid water deep enough to cover it), under ice (S15-23), or under
+ *   airless. Giants and envelopes are hydrogen, with no surface pressure and no `gases`. Over a
+ *   surface ocean or small seas the air also holds water's saturation vapour pressure at the surface temperature
+ *   (S16c-11), so steam may be its main gas; stage 6's air leaves it out, as its greenhouse counts
+ *   it (`vapourTau`), and so do the deposits, which read stage 6's air. `gases` lists the notable
+ *   gases of that air (`notableGases`, step 8b), the steam and today's methane (S16c-16, already in
+ *   the last values) included; `pressure` is the whole air's.
+ * - **Volcanism** is at the surface only while the volcanoes outgas at least `SURFACE_VOLCANISM` of
+ *   the bare-rock rate (S16c-10): under deep water a body is volcanic only inside.
+ * - **Ocean:** at the surface (liquid water deep enough to cover it), small seas (liquid water that
+ *   isn't: step 16b of sprint 16c), under ice (S15-23), or under
  *   hydrogen (Hycean, S15-18).
+ * - **Surface age** (S16c-18): the star's age less when the surface was last renewed
+ *   (`BodyStateValues.renewedAt`), so the body's own age if nothing renewed it. A frozen surface is
+ *   `icy` while younger than `OLD_ICE_AGE`, else `cratered-ice` (S16c-4).
+ * - **Traits and processes going on today** are left empty: `traitStep` (`traits.ts`) gathers them
+ *   once every body has its world, as they read the neighbours too (S16c-19, S16c-20).
+ *
+ * `f` is the body as stage 6 left it (`bulkOf`, S16c-5).
  */
 
-import type { AtmosphereGas, SurfaceType, WorldFacts } from '../../../model/system/body';
+import {
+  ATMOSPHERE_GASES,
+  NOTABLE_GAS_SHARE,
+  type AtmosphereGas,
+  type SurfaceType,
+  type WorldFacts,
+} from '../../../model/system/body';
 import { AIR_TOP } from '../physical';
-import { COVERING_DEPTH, depthOf, HYCEAN_MAX, MOLTEN_SURFACE, pressureOf } from './processes';
+import { crateringOf } from './craters';
+import {
+  COVERING_DEPTH,
+  depthOf,
+  HYCEAN_MAX,
+  HYCEAN_WATER,
+  isSnowball,
+  MOLTEN_SURFACE,
+  OLD_ICE_AGE,
+  pressureOf,
+  saturationPressure,
+  OCEAN_WORLD_DEPTH,
+  steamOf,
+  surfaceVolcanic,
+} from './processes';
+import { makesOxygen, oxygenFading } from './rules/life';
 import { isGiant, type BodyFixed, type BodyStateValues } from './state';
 
 /** Air under this, bar, is none: the top of an atmosphere (S15-32), so an airless body. */
 export const AIRLESS = AIR_TOP;
 /** Air at least this, bar, makes bare rock a desert rather than cratered (Mars has 0.006). */
 export const DESERT_AIR = 0.001;
-/** Liquid water at least this deep, km of global layer, is an ocean world (Earth has 2.7). */
-export const OCEAN_WORLD_DEPTH = 5;
-/** A Hycean world's solids are at least this share water (S15-18)… */
-export const HYCEAN_WATER = 0.1;
-/** …and the surface under its hydrogen is from this to `HYCEAN_MAX` K. */
+/** An ocean world's depth (S15-31), in `processes.ts` since its sea renews its surface (S16c-47). */
+export { OCEAN_WORLD_DEPTH };
+/** The surface under a Hycean world's hydrogen is from this to `HYCEAN_MAX` K (S15-18). */
 export const HYCEAN_MIN = 273;
 
 type Gas = Exclude<AtmosphereGas, 'none'>;
@@ -44,6 +79,28 @@ export function mainGas(air: Readonly<BodyStateValues['air']>): AtmosphereGas {
   return main;
 }
 
+/**
+ * The air's notable gases (step 8b of planning/sprint-16c.md), bar, in `ATMOSPHERE_GASES` order:
+ * each at least `NOTABLE_GAS_SHARE` of the whole and `AIR_TOP`, and `main` always. `{}` when `main`
+ * is none.
+ */
+export function notableGases(
+  air: Readonly<BodyStateValues['air']>,
+  main: AtmosphereGas,
+): WorldFacts['atmosphere']['gases'] {
+  if (main === 'none') return {};
+  const total = pressureOf(air);
+  const gases: WorldFacts['atmosphere']['gases'] = {};
+  for (const gas of ATMOSPHERE_GASES) {
+    if (gas === 'none') continue;
+    const p = air[gas] ?? 0;
+    if (gas === main || (p > 0 && p >= NOTABLE_GAS_SHARE * total && p >= AIR_TOP)) {
+      gases[gas] = p;
+    }
+  }
+  return gases;
+}
+
 /** S15-18: a sub-Neptune that kept its envelope over a watery core, its ocean between 273 and 400 K. */
 export function isHycean(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
   return (
@@ -57,55 +114,101 @@ export function isHycean(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
   );
 }
 
-/** The surface, by S15-31's order of tests, for a body with a solid surface. */
-function solidSurface(s: Readonly<BodyStateValues>, f: BodyFixed): SurfaceType {
+/** Years since a body's surface was last renewed (S16c-18), at the star's `age`. */
+export const surfaceAgeOf = (s: Pick<BodyStateValues, 'renewedAt'>, age: number): number =>
+  Math.max(0, age - s.renewedAt);
+
+/** Liquid water at the surface, however little. */
+const seasOf = (s: Readonly<BodyStateValues>): boolean => s.waterState === 'liquid' && s.water > 0;
+
+/**
+ * The surface, by S15-31's order of tests, for a body with a solid surface; frozen, young or old by
+ * its surface age (S16c-4, S16c-18).
+ */
+function solidSurface(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): SurfaceType {
   const depth = depthOf(s.water, f);
   const covered = depth >= COVERING_DEPTH;
   if (s.surfaceTemperature >= MOLTEN_SURFACE) return 'molten';
   if (covered && s.waterState === 'liquid') {
     return depth >= OCEAN_WORLD_DEPTH ? 'ocean' : 'continental';
   }
-  if (covered && s.waterState === 'ice') return 'icy';
-  if (s.volcanic) return 'volcanic';
+  if (covered && s.waterState === 'ice') {
+    return surfaceAgeOf(s, age) < OLD_ICE_AGE ? 'icy' : 'cratered-ice';
+  }
+  if (surfaceVolcanic(s, f)) return 'volcanic';
+  if (seasOf(s)) return 'arid';
   return pressureOf(s.air) >= DESERT_AIR ? 'desert' : 'cratered';
 }
 
 const NO_ICE = { polar: false, subsurface: false, global: false } as const;
 
-/** A body's present-day world from its last stage 6 values (S15-31). Pure. */
-export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed): WorldFacts {
+/**
+ * The air over a surface ocean or small seas (S16c-11): stage 6's, plus water's saturation vapour pressure at the
+ * surface temperature (no more than all its water would make).
+ */
+export function withSteam(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+): Readonly<BodyStateValues['air']> {
+  const steam = Math.min(saturationPressure(s.surfaceTemperature), steamOf(s.water, f));
+  // A sea under its own steam (S16c-15) already holds it.
+  return steam > (s.air.water ?? 0) ? { ...s.air, water: steam } : s.air;
+}
+
+/**
+ * A body's present-day world from its last stage 6 values (S15-31), with `age` the star's age,
+ * years. `f` is the body now (`bulkOf`). Its traits and processes going on today are empty until
+ * `traitStep` (`withStory` for a body alone). Pure.
+ */
+export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldFacts {
   const temperature = s.surfaceTemperature;
+  const cratering = crateringOf(s, f, age);
+  const story = { surfaceAge: surfaceAgeOf(s, age), traits: [], ongoing: [] };
   if (isGiant(f) || s.envelope > 0) {
     const hycean = isHycean(s, f);
     return {
       surface: hycean ? 'hycean' : 'gaseous',
       temperature,
-      atmosphere: { main: 'hydrogen', oxygen: false },
+      // No surface, so no partial pressures (step 8b): the hydrogen is `main` alone.
+      atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       ice: { ...NO_ICE },
       ocean: hycean ? 'under-hydrogen' : 'none',
       volcanic: false,
       life: 'none',
+      ...story,
     };
   }
+  const surface = solidSurface(s, f, age);
+  const covered = surface === 'ocean' || surface === 'continental';
+  // Water below its critical point; molten ground has none.
+  const seas = covered || (surface !== 'molten' && seasOf(s));
+  const air = seas ? withSteam(s, f) : s.air;
   // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
-  const main = s.airless ? 'none' : mainGas(s.air);
-  const surface = solidSurface(s, f);
+  const main = s.airless ? 'none' : mainGas(air);
   return {
     surface,
     temperature,
     atmosphere: {
-      pressure: main === 'none' ? 0 : pressureOf(s.air),
+      pressure: main === 'none' ? 0 : pressureOf(air),
       main,
-      oxygen: s.life === 'oxygen-making',
+      gases: notableGases(air, main),
+      oxygen: makesOxygen(s.life) || oxygenFading(s, age),
     },
-    ice: { polar: s.polarIce, subsurface: s.groundIce, global: surface === 'icy' },
-    ocean:
-      surface === 'ocean' || surface === 'continental'
-        ? 'surface'
-        : s.subsurfaceOcean
+    ice: {
+      polar: s.polarIce,
+      subsurface: s.groundIce,
+      global: surface === 'icy' || surface === 'cratered-ice',
+    },
+    ocean: covered
+      ? 'surface'
+      : seas
+        ? 'small-seas'
+        : s.subsurfaceOcean || isSnowball(s, age)
           ? 'under-ice'
           : 'none',
-    volcanic: s.volcanic,
+    volcanic: surfaceVolcanic(s, f),
     life: s.life,
+    ...story,
+    ...(cratering ? { cratering } : {}),
   };
 }

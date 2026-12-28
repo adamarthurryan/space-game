@@ -10,6 +10,7 @@
 
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { findSystem } from './find.mjs';
 import { freeze, launchBrowser, outDir, startServer, url } from './lib.mjs';
 
 const dir = resolve(process.argv[2] ?? process.env.SCREENS_DIR ?? resolve(outDir, 'screens'));
@@ -91,10 +92,12 @@ const focus = async (page, id) => {
  * Three systems with different histories (sprint 14): each whole, with its belts' and comets'
  * orbits, and the planet with the most large moons, if it has any.
  */
+const migrated = (kind) =>
+  findSystem(`${kind} migration`, ({ summary }) => summary.migration === kind).seed;
 const SYSTEMS = [
   ['17', 'chain', 'Tavira'],
-  ['18', 'grand-tack', '1'],
-  ['19', 'hot-giant', 'seed-143'],
+  ['18', 'grand-tack', migrated('grand-tack')],
+  ['19', 'hot-giant', migrated('hot-giant')],
 ];
 
 async function run(page) {

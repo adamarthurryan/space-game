@@ -29,12 +29,18 @@ export function beltMassText(kg: number): string {
   return mass >= 1e-3 ? `${Number(mass.toPrecision(2))} M⊕` : formatScientific(mass, 'M⊕', 1);
 }
 
-/** A belt's kinds by number, most first: "75% carbon-rich, 17% stony, 8% metal". */
+/** "17%", or "0.2%" for a share that would be under 1%. */
+const percentText = (share: number) => `${(100 * share).toFixed(share < 0.00995 ? 1 : 0)}%`;
+
+/**
+ * A belt's kinds by number, most first: "75% carbon-rich, 17% stony, 8% metal". Rare ones, as the
+ * metal among Trojans, show down to 0.1%.
+ */
 export const beltKindsText = (composition: Belt['composition']): string =>
   (Object.entries(composition) as [BeltClass, number][])
-    .filter(([, share]) => share >= 0.005)
+    .filter(([, share]) => share >= 0.0005)
     .sort(([, x], [, y]) => y - x)
-    .map(([kind, share]) => `${(100 * share).toFixed(0)}% ${BELT_CLASS_NAME[kind]}`)
+    .map(([kind, share]) => `${percentText(share)} ${BELT_CLASS_NAME[kind]}`)
     .join(', ');
 
 /** The inspector's rows for one belt (S16b-26). */

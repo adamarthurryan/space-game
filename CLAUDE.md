@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`), 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) and 15 (histories; `planning/sprint-15.md`) are complete. Sprint 16 (deposits and life; `planning/sprint-16.md`) is complete. Sprint 16b (wide binaries, red giants, belts and rings; `planning/sprint-16b.md`) is complete. Next is 16c (body-level diversity, which starts with research and discussion) and then 16d (generated surfaces); neither has a detailed plan yet. Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`), 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) and 15 (histories; `planning/sprint-15.md`) are complete. Sprint 16 (deposits and life; `planning/sprint-16.md`) is complete. Sprint 16b (wide binaries, red giants, belts and rings; `planning/sprint-16b.md`) is complete. Sprint 16c (body-level diversity; `planning/sprint-16c.md`) is complete, reviewed with the user. Next is sprint 16d (generated surfaces), which has no detailed plan yet; read `planning/notes/handoff-16d.md` before planning it. Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
 
 # Scripts
 
@@ -12,7 +12,11 @@ Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Miles
 - `npm run format` / `npm run format:check` — Prettier (code only; Markdown is excluded)
 - `npm run smoke` — headless-browser checks of the running app shell, map, ships, maneuver nodes, the timeline, the usability review, fleets, alarms and filters, targets and the planning tools, and textures and the porkchop planner, the sprint 8b changes, rendezvous and docking, finite burns (`burns.mjs`), the inspector tabs (`sidebar.mjs`), generated systems, with a companion star, a red giant and bright rings, and the real belts (`generated.mjs`), the system browser and a system's moons and comets (`systems.mjs`), and saves (needs Google Chrome; see `.claude/skills/run-app`). One Vite server, files four at a time, the GPU if there is one (`SMOKE_GPU=0` for SwiftShader); `node test/smoke/run.mjs map ships` runs some. `npm run smoke:perf` — the stress scene's browser frame-time report (`perf.mjs`), not in `smoke`. `node test/smoke/screens.mjs <dir>` (manual, not in `smoke`) writes screenshots of the main screens and three generated systems at 1440 × 900
 - `npm run perf` — wall-clock timing checks: the stress scene's headless sim budgets, the tool-preview benchmark, the asteroids' trajectory cost, and the cost of generated systems' rows (`src/**/*.perf.ts`, separate from `npm test`)
-- `npm run systems` — statistics over many generated systems, by star type, with companions, evolved stars, rings and belts (`npm run systems -- --count 1000 --from 1 --prefix seed-`; `--csv` for one line per system, `--help` for the rest)
+- `npm run systems` — statistics over many generated systems, by star type, with companions, evolved stars, rings and belts (`npm run systems -- --count 1000 --from 1 --prefix seed-`; `--csv` for one line per system, `--detail` for detailed body statistics beside the hand-classified Solar System, `--help` for the rest)
+- `npm run describe -- <seed …> [--real] --out <dir>` — readable markdown tables of whole systems at the present day, one file each (star, companion, planets and their moons, deposits, belts, small bodies, history digest); `--real` for the Solar System, `--brief` for a short report (summary, resources, one table, the worlds worth reading about; written paragraphs come from the `--list` file), `--list` and `--omnibus` for a list with notes gathered in one file (`--help`)
+- `npm run orbits -- <seed …>` — runs generated systems' planets forward, each pulling on the others, and says which systems came apart (`--count`, `--orbits` or `--years`, `--inner <au>`, `--help`); by hand, not in `npm test`
+
+For the rest of milestone 2, `docs/guides/generator.md` is a living guide to the system generator: at the end of each sprint, and at each look checkpoint, bring it up to date with what changed in `src/generation/systems/` (and with what was decided or planned for it), and update the "last brought up to date" line at its top.
 
 Before finishing a change, `npm test`, `npm run lint`, `npm run build` and `npm run format:check` should pass, and `npm run smoke` too for visible changes.
 
@@ -34,7 +38,7 @@ The concept and architecture of the game are documented in the `docs` folder:
 - `architecture.md` — technical design (how it is built)
 - `interface.md` — UI design
 - `guides/` — entries in this folder are only for use use of human coders and reviewers - they are not a source of architectural truth 
-- `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`
+- `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`, and `generator.md` for `systems/` (a living guide, kept up to date at the end of each sprint and at each look)
 - `decisions.md` — open questions, and the decisions that later milestones build on
 
 Development planning is in the `planning` folder:

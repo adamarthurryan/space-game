@@ -28,15 +28,23 @@ const porkchop: JobDef<PorkchopSpec, PorkchopGrid, PorkchopGrid> = {
 /** Seeds per chunk of the system browser's job (S14-30 in planning/sprint-14.md). */
 export const ROWS_PER_CHUNK = 20;
 
-/** A row per seed of a range (S14-30). A bad range is refused before the first chunk. */
-const systemRowsJob: JobDef<SeedRange, SystemRow[], SystemRow[]> = {
-  chunks: (range) => {
-    const problem = seedRangeProblem(range);
+/** A range of seeds, or the seeds themselves (the shortlist). */
+export type SeedSource = SeedRange | readonly string[];
+const isList = (s: SeedSource): s is readonly string[] => Array.isArray(s);
+
+export const seedCount = (s: SeedSource): number => (isList(s) ? s.length : s.count);
+
+/** A row per seed (S14-30). A bad range is refused before the first chunk. */
+const systemRowsJob: JobDef<SeedSource, SystemRow[], SystemRow[]> = {
+  chunks: (source) => {
+    const problem = isList(source) ? null : seedRangeProblem(source);
     if (problem !== null) throw new RangeError(problem);
-    return Math.ceil(range.count / ROWS_PER_CHUNK);
+    return Math.ceil(seedCount(source) / ROWS_PER_CHUNK);
   },
-  chunk: ({ prefix, from, count }, i) => {
+  chunk: (source, i) => {
     const done = i * ROWS_PER_CHUNK;
+    if (isList(source)) return systemRows(source.slice(done, done + ROWS_PER_CHUNK));
+    const { prefix, from, count } = source;
     return systemRows(
       seedsOf({ prefix, from: from + done, count: Math.min(ROWS_PER_CHUNK, count - done) }),
     );

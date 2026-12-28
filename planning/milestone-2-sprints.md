@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16b are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is likely: its method is still to be chosen. Sprint 16c (body-level diversity), added at sprint 16's checkpoint, starts with research and discussion, so its scope is open. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16c are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is next and has no detailed plan yet: its method is still to be chosen. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -156,16 +156,30 @@ The sandbox and the real solar system stay as they are, for testing.
   - More kinds of air as deposits, such as methane in Titan's: the user's idea, in the same place.
 - Whether a shorter time step would let bodies diverge more is one of the questions; sprint 16's view is that divergence comes from branching events and more state, not finer steps alone.
 
-**Done when:** to be set by the detailed plan. At least: the study note is written and discussed, and the chosen processes make bodies of the same kind distinguishable across many seeds, in the browser and the inspector.
+**Scope agreed with the user** (the study note is [body-diversity.md](notes/body-diversity.md); detailed plan: [sprint-16c.md](sprint-16c.md)): two halves with a look at systems between them. First half: moon systems (resonances, layering, air from ices, coatings, surface age), ice physics (loss from airless bodies, steam, thaws near a red giant), the climate fixes (eccentric orbits, volcanoes under deep water, steam over hot seas), traits on `WorldFacts`, and methane air as a deposit. Second half: branching events (giant impacts, snowballs, magnetic fields, chaotic tilts, the end of plates) and life (extinction resets, life shaping air and climate, phosphate from living seas, the odds again). The time step stays as it is. Not in 16c: the Oort cloud and stirred belts (gameplay-ideas), and the two map faults (a separate small task).
+
+**Done when:** see the detailed plan.
+
+**Built.** Complete (steps 1 to 16, with the closing look and its changes, 16b to 16f), decisions 657 to 677:
+- **Each body has a character:** traits, a surface age, a cratering level with basins, what is going on now, and a sentence that sums it up, on the model and saved (`SAVE_VERSION` 7).
+- **Moons and ice:** resonant chains and the tides they force; layering; nitrogen and methane from ices; ice lost with its mass; thaws; ices by the giant's own disk.
+- **Events:** bombardment as a rate, giant impacts that leave marks, snowballs, overturns, magnetic fields, wandering tilts, ice volcanoes.
+- **Life and deposits without rolls:** life in stages, with complex and sentient ones and mass extinctions; deposits certain where their conditions hold, with a hidden rarity.
+- **Asteroids outside the belts,** as statistics, with the named strays held to their numbers.
+- **Physics in place of tuning:** ages from 0.3 billion years, giants without their tuning, disks as observed, how water escapes, and the habitable zone's outer edge. Gas giants are still in 48% of systems, because cores grow too fast; the rebuild is in gameplay-ideas.
+- **Left for later:** life shaping air and climate, the Oort cloud, stirred belts, the deposits revisit, and the generator's weak points (gameplay-ideas); the two map faults; the row check of `npm run perf`, over its budget.
 
 **Why here:** after 16b, so that a second star and red giants are among the causes of variety; before 16d, so that generated surfaces have the facts that make each world its own to draw; before 17, so that one knowledge refactor covers them.
 
 ### Sprint 16d — Generated surfaces
 
+**Before planning, read [handoff-16d.md](notes/handoff-16d.md):** facts the map can't get yet, limits of the method, and questions for the user.
+
 **Goal:** each generated body looks like its own history, not a tinted copy of one of a few shared maps. Added during sprint 15 (decision 639; it was first planned as 16b, moved to 16c when 16b took wide binaries and red giants, and to 16d when 16c took body-level diversity, decision 650).
 
 - **Surfaces made from the body's facts:** its seed, its present-day `world` and its history. Seas and coastlines from its water; crater density from its age, its air and its large impacts, with the logged craters at their sizes; dark lava plains where the log has them; ice caps from its ice flags; bands and storms on giants from their temperature; and a haze for thick air.
 - **Clues drawn where sprint 16 placed them,** such as salt flats and pale ancient crust, so that sprint 20's surveys have something to point at. What can be seen from where is still sprint 17's.
+- **Basins have no positions yet.** The generator gives a body its number of basins, and dates and sizes for the largest three only. So this sprint places them, and sizes the rest, from the body's seed.
 - **The method is the sprint's first decision:** textures made once per body in the job worker (an equirectangular map, like the existing ones), or a shader that draws the surface from a few numbers. Things to weigh: the frame rate with many bodies on screen, memory, the look up close, and reuse as the base of milestone 3's landing-site maps.
 - Deterministic: the same seed always gives the same surface, made from the body's own stream, so a save shows the same world.
 - **Storage, as a starting position.** Surfaces are never saved: a save keeps the facts they are made from, so it stays small and can't drift from them. With a shader nothing is stored. With textures, each is made in the job worker the first time a body is seen close enough, kept in memory, and also cached in IndexedDB (a store of its own, beside the saves of `saveDb.ts`; not localStorage, which is too small). The cache is keyed by seed, body ID, `GENERATOR_VERSION` and a version of the surface code, so a change to either misses and rebuilds. It has a size limit and drops the least recently played systems first, and a cleared cache only means rebuilding. Rough sizes: about 2 MB of GPU memory per 1024 × 512 map, 100–200 KB stored as WebP, a few MB per system for its 20 or so larger bodies. Small moons, asteroids and comets keep the generic maps.
@@ -280,6 +294,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 - A usability review of the new screens, as sprint 5b did.
 - Performance with full generated systems, and fixes from playing.
+- The system browser's shortlist revisited (`src/foundation/content/shortlist.ts`): the generator has changed since its systems were picked, so choose again and rewrite the reasons.
 - Documents brought up to date, and milestone 3 reassessed.
 
 **Done when:** the milestone review is written, and milestone 3 has its priorities.

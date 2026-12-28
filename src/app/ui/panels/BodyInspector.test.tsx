@@ -9,6 +9,7 @@ import {
   SANDBOX_EPOCH_JD,
   SANDBOX_PARAMS,
 } from '../../../generation/scenarios/scenario';
+import { findSystem } from '../../../generation/systems/findSystem';
 import { GENERATOR_VERSION } from '../../../generation/systems/types';
 import { useSettings } from '../../store/settings';
 import { useView } from '../../store/useView';
@@ -120,46 +121,77 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     const planet = planetWithWorld();
     select(planet.id);
     const rows = within(screen.getByRole('region', { name: 'World' }));
-    for (const label of ['Surface', 'Air', 'Temperature', 'Ice', 'Ocean', 'Volcanism', 'Life']) {
+    for (const label of ['Surface', 'Air', 'Ice', 'Ocean', 'Volcanism', 'Life']) {
       expect(rows.getByText(label)).toBeTruthy();
     }
-    expect(rows.getByText('Temperature').nextElementSibling?.textContent).toMatch(/^\d+ K/);
-    expect(rows.getByText('Air').nextElementSibling?.textContent).toMatch(/ bar$|no surface/);
+    // Its temperatures are Physical's, not said twice (S16c-47).
+    expect(rows.queryByText(/temperature/i)).toBeNull();
+    expect(valueOf('Physical', 'Surface temperature')).toBe(
+      `${Math.round(planet.world!.temperature)} K`,
+    );
+    expect(valueOf('Physical', 'Equilibrium temperature')).toMatch(/^\d+ K \(at albedo 0\.3\)$/);
+    expect(rows.getByText('Air').nextElementSibling?.textContent).toMatch(
+      / m?bar(, with .+)?$|no surface/,
+    );
+    // The character line above the rows (S16c-22).
+    expect(rows.getByText(/^An? [a-z ,-]*(planet|giant|sub-Neptune)\b/)).toBeTruthy();
     // No history without the developer setting.
     expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
   });
 
   it('calls an evolved star by its phase, with its radius and lost mass (S16b-25)', () => {
-    open(GENERATOR_VERSION, '24');
+    const { seed, summary } = findSystem(
+      'a red giant that has lost mass',
+      ({ summary: { star } }) =>
+        star.late?.phase === 'red-giant' && star.mass - star.late.mass > 0.002,
+    );
+    const { type, late, mass } = summary.star;
+    open(GENERATOR_VERSION, seed);
     render(<BodyInspector />);
     select('gen-star');
-    expect(screen.getByText('F-type star · red giant')).toBeTruthy();
+    expect(screen.getByText(`${type}-type star · red giant`)).toBeTruthy();
     expect(screen.queryByText(/dwarf/)).toBeNull();
-    expect(valueOf('Star', 'Spectral type')).toBe('F (red giant)');
-    expect(valueOf('Star', 'Radius')).toBe('28.8 R☉ (0.13 AU)');
-    expect(valueOf('Star', 'Mass lost')).toBe('0.010 M☉');
+    expect(valueOf('Star', 'Spectral type')).toBe(`${type} (red giant)`);
+    expect(valueOf('Star', 'Radius')).toMatch(/^[\d.]+ R☉ \([\d.]+ AU\)$/);
+    expect(parseFloat(valueOf('Star', 'Radius')!)).toBeCloseTo(late!.radius, 0);
+    expect(parseFloat(valueOf('Star', 'Mass lost')!)).toBeCloseTo(mass - late!.mass, 3);
     // Another generator's save can't say how much it had.
-    open(GENERATOR_VERSION - 1, '24');
-    expect(valueOf('Star', 'Spectral type')).toBe('F (red giant)');
+    open(GENERATOR_VERSION - 1, seed);
+    expect(valueOf('Star', 'Spectral type')).toBe(`${type} (red giant)`);
     expect(screen.queryByText('Mass lost')).toBeNull();
   });
 
   it('says how warm a body’s interior is, but not from another generator’s save (S16b-68)', () => {
-    open(GENERATOR_VERSION, 'seed-193');
+    const { seed, found, summary } = findSystem(
+      'a planet with an ocean under ice and a fair heat of its own',
+      ({ summary: { planets, heat } }) =>
+        planets.find((p) => {
+          const { total = 0, tidal = 0 } = heat[p.id] ?? {};
+          return p.world?.ocean === 'under-ice' && total > 0.2 && tidal === 0;
+        })?.id,
+    );
+    open(GENERATOR_VERSION, seed);
     render(<BodyInspector />);
-    select('gen-p8');
-    expect(valueOf('World', 'Interior heat')).toBe('0.61 × Earth’s, radioactive');
-    open(GENERATOR_VERSION - 1, 'seed-193');
+    select(found);
+    const heat = valueOf('World', 'Interior heat')!;
+    expect(heat).toMatch(/^[\d.]+ × Earth’s, radioactive$/);
+    expect(parseFloat(heat)).toBeCloseTo(summary.heat[found]!.total, 1);
+    open(GENERATOR_VERSION - 1, seed);
     expect(valueOf('World', 'Ocean')).toBe('Under the ice');
     expect(screen.queryByText('Interior heat')).toBeNull();
   });
 
   it('says when there is life under the ice (S16b-67)', () => {
-    open(GENERATOR_VERSION, 'seed-957');
+    const { seed, found } = findSystem(
+      'a moon with simple life under its ice, still there',
+      ({ summary: { moons, hidden } }) =>
+        moons.find((m) => m.world?.life === 'none' && hidden[m.id]?.lifeUnderIce === 'simple')?.id,
+    );
+    open(GENERATOR_VERSION, seed);
     render(<BodyInspector />);
-    select('gen-p10-m1');
+    select(found);
     expect(valueOf('World', 'Life')).toBe('Under the ice');
-    open(GENERATOR_VERSION - 1, 'seed-957');
+    open(GENERATOR_VERSION - 1, seed);
     expect(valueOf('World', 'Life')).toBe('Unknown');
   });
 

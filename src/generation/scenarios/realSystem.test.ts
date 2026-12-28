@@ -107,6 +107,24 @@ describe('belts (S16b-22)', () => {
   });
 });
 
+describe('the background (step 16e of sprint 16c)', () => {
+  it('has the drifters, the Trojans of Jupiter and Neptune and the scattered bodies', () => {
+    const groups = AT_J2000.background!;
+    expect(groups.map((g) => g.id)).toEqual([
+      'drifters',
+      'trojans-jupiter',
+      'trojans-neptune',
+      'scattered',
+    ]);
+    for (const g of groups.filter((x) => x.planetId)) {
+      const { a } = getBody(AT_J2000, g.planetId!).orbit!;
+      expect(g.inner).toBeLessThan(a);
+      expect(g.outer).toBeGreaterThan(a);
+    }
+    expect(groups[1]!.mass / 5.9722e19).toBeCloseTo(1, 6);
+  });
+});
+
 describe('rings (S16b-22)', () => {
   it('the four giants have them, clear of their moons; Saturn’s alone are bright ice', () => {
     const ringed = Object.values(AT_J2000.bodies).filter((b) => b.rings);

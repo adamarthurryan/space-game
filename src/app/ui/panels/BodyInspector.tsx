@@ -36,7 +36,13 @@ import { GENERATOR_CHANGED, HistoryList } from './HistoryList';
 import { Rows } from './Rows';
 import { massLostText, PHASE_NAME, starRadiusText, starTypeText } from './starText';
 import { useInspectorTime } from './useInspectorTime';
-import { worldRows } from './worldText';
+import {
+  characterKind,
+  characterLine,
+  crateringRows,
+  temperatureRows,
+  worldRows,
+} from './worldText';
 
 /** Bodies whose orbit comes from the asteroid sample (S8-22). */
 const SBDB_IDS = new Set(ASTEROIDS.map((a) => a.id));
@@ -72,6 +78,7 @@ export function BodyInspector() {
   }
 
   const body = getBody(system, selected.id);
+  const role = body.class === 'moon' ? 'moon' : 'planet';
   const d = bodyDetails(system, body.id, t);
   const p = d.physical;
 
@@ -86,6 +93,8 @@ export function BodyInspector() {
   ];
   if (p.siderealDay !== undefined) physical.push(['Sidereal day', formatDuration(p.siderealDay)]);
   if (p.axialTilt !== undefined) physical.push(['Axial tilt', formatAngle(p.axialTilt)]);
+  physical.push(...temperatureRows(body.world, p.equilibriumTemperature));
+  physical.push(...crateringRows(body.world));
   if (body.rings) physical.push(...ringRows(body.rings, body.radius));
 
   let orbit: [string, string][] | null = null;
@@ -182,6 +191,9 @@ export function BodyInspector() {
       )}
       {body.world && (
         <Section id="body.world" title="World" defaultOpen>
+          <p className={styles['character']}>
+            {characterLine(body.world, characterKind(body.radius, body.world, role), role)}
+          </p>
           <Rows
             rows={worldRows(
               body.world,

@@ -12,6 +12,7 @@ import {
   MAJOR_MASS_THRESHOLD_KG,
   type AtmosphereGas,
   type BodyId,
+  type WorldFacts,
 } from '../../../model/system/body';
 import { drawConversion } from '../convert';
 import { isLockedMoon } from '../moons';
@@ -21,20 +22,27 @@ import {
   coreRadius,
   EARTH_RADIUS_KM,
   equilibriumTemperatureAt,
+  fluxFactor,
   GM_EARTH,
   radiusOf,
   smallRadiusKm,
   surfaceGravityOf,
   totalMass,
 } from '../physical';
-import type { Rng } from '../../../foundation/math/rng';
-import { bodyRng, stageRng } from '../seed';
+import { next, type Rng } from '../../../foundation/math/rng';
+import { bodyRng, purposeRng, stageRng } from '../seed';
+import { afterImpact, tiltIsFree } from '../giantImpacts';
 import { isLocked } from '../tides';
 import { luminosityAt } from './star';
+import { iceMix } from './deposits/chemistry';
 import type {
+  Bombarded,
+  Chemistry,
   DiskFacts,
+  GiantImpact,
   Impact,
   Ingredient,
+  LifeUnderIce,
   Melt,
   MoonOrigin,
   PlanetKind,
@@ -105,25 +113,56 @@ export const SURFACE_WATER_SHARE = 0.3;
 /** Solids at least this much water and other ices make an icy body (all its water is at the surface). */
 export const ICY_SHARE = 0.01;
 /**
- * Tidal heat (S15-24) of a moon at Io's distance from a Jupiter, with Io's radius, relative to Earth's
- * heat today; it goes as M_p^2.5 R^3 a^−7.5 (the tidal heating rate per area, 21/2 (k₂/Q) G M_p² R⁵ n
- * e² / a⁶ ÷ 4πR², with a resonance-forced e like Io's folded in). Io's measured heat flow is about
- * 25 times Earth's (~2.2 against 0.087 W/m²); 10 is the most that still leaves a Europa-like moon
- * (≈ 0.19) under `VOLCANIC_HEAT` with an ocean under its ice, while a smaller inner moon of a giant
- * (half Io's size, a little further out) stays volcanic. A Callisto-like one (≈ 4e-4) gets neither.
- * (5 before step 7 of sprint 15.)
+ * Tidal heat (S15-24) of a moon at Io's distance from a Jupiter, with Io's radius and Io's
+ * eccentricity (`IO_E`), relative to Earth's heat today; it goes as M_p^2.5 R^3 a^−7.5 e² (the tidal
+ * heating rate per area, 21/2 (k₂/Q) G M_p² R⁵ n e² / a⁶ ÷ 4πR²). Io's measured heat flow is about 25
+ * times Earth's (~2.2 against 0.087 W/m²), but stage 6's heat is a scale for its thresholds, not a
+ * flow. 2 keeps a hand-made Jovian system right (S16c-12): an Io well past `VOLCANIC_HEAT`; a Europa
+ * (e 0.009) at ≈ 0.19, under `VOLCANIC_HEAT` but layered (`LAYERING_HEAT`) with an ocean under its
+ * ice; a Ganymede (e 0.0013) at ≈ 6e-4, which with its rock's heat stays under `OCEAN_HEAT` at
+ * 4.6 Gyr; a Callisto (free e) at nothing. And a layered Enceladus (e 0.0047, round a Saturn) at
+ * ≈ 0.025 keeps its ocean. Recalibrated when e came out of the constant (S16c-12): 10 before, with
+ * Io's e folded in for every disk moon.
  */
-export const TIDAL_IO = 10;
+export const TIDAL_IO = 2;
+/** Io's eccentricity, which `TIDAL_IO` is for (S16c-12): forced by its chain with Europa and Ganymede. */
+export const IO_E = 0.0041;
+/**
+ * The eccentricity, for its heat, of a giant's disk moon outside a chain (S16c-12): tides damp a free
+ * eccentricity to almost nothing in much less than the system's age. Its orbit on the map keeps the
+ * e it was drawn with. To tune.
+ */
+export const FREE_E = 1e-4;
+/**
+ * After a chain breaks (S16c-6), a member's forced eccentricity, and so its extra tidal heat, falls by
+ * e in this many years: tides damp e on a time of order 10⁸ years for an Io-like moon (Hussmann &
+ * Spohn 2004).
+ */
+export const E_DAMP_TIME = 1e8;
 /** The most tidal heat a moon gets: a moon this close would be molten anyway. */
 export const TIDAL_MAX = 100;
 const JUPITER_MASS = 317.8;
 const IO_RADIUS_KM = 1821.6;
 const IO_DISTANCE_KM = 421_700;
+/**
+ * An icy body is one layer further separated than its melt alone gives this often (S16c-13): how fast
+ * it formed, which isn't modelled, decides how much of its heat of accretion it kept (Barr & Canup
+ * 2008, Callisto's slow growth). 0.3 until sprint 16c's step 8, when most of the generator's large
+ * moons came out unseparated (Callistos 122 per 100 giants); among the Solar System's icy moons over
+ * 400 km only Callisto, and perhaps Rhea, are thought unseparated, so as likely as not.
+ */
+export const LAYERING_SPREAD = 0.5;
 /** Escape speed from Earth's surface, km/s. */
-const EARTH_ESCAPE_SPEED = 11.186;
+export const EARTH_ESCAPE_SPEED = 11.186;
 /** Water's freezing and boiling points at 1 bar, K: the starting state's first guess. */
 const FREEZING = 273.15;
 const BOILING = 373.15;
+
+/**
+ * How far an icy body's rock and ice separated (S16c-13): mixed to the surface (Callisto), partly, or
+ * a rocky core under a mantle of ice (Ganymede).
+ */
+export type Layering = 'mixed' | 'partial' | 'layered';
 
 /** What stage 6 tracks for one body (the deposit rules' table, S15-8). Plain data. */
 export interface BodyStateValues {
@@ -149,6 +188,11 @@ export interface BodyStateValues {
   oxidising: boolean;
   /** bar, by gas. */
   air: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
+  /**
+   * Carbon dioxide fallen out of the air onto the ground, frozen or liquid, in the bar it would add
+   * to the air (`condense.ts`, step 16b of sprint 16c). It goes back up as the ground warms.
+   */
+  co2Ground: number;
   /** No air to speak of (under `AIR_TOP` bar in all): a threshold, so its changes are logged. */
   airless: boolean;
   /** The hydrogen envelope, as a share of the mass (sub-Neptunes). */
@@ -156,14 +200,65 @@ export interface BodyStateValues {
   /** K. */
   surfaceTemperature: number;
   runaway: boolean;
-  life: 'none' | 'simple' | 'oxygen-making';
-  lifeUnderIce: boolean;
+  /** Life (S16c-34), set by `lifeStory` once the body has been stepped: at the surface… */
+  life: WorldFacts['life'];
+  /** …and in the ocean under the ice. */
+  lifeUnderIce: LifeUnderIce;
+  /** Years after collapse: when life at the surface last died out. */
   lifeEnded?: number;
+  /** Its extinctions, each of which started its clock again (S16c-30). */
+  lifeResets: number;
+  /** When life that made oxygen last ended: what is in the air then fades. */
+  oxygenLostAt?: number;
   /** Large impacts already applied (from `ws.impacts`). */
   impactsApplied: number;
   /** Water ice in polar craters, and under the soil: rolled at the present day (S15-31). */
   polarIce: boolean;
   groundIce: boolean;
+  /** Icy bodies only, giants left out (S16c-13): how far rock and ice separated. It only rises. */
+  layering?: Layering;
+  /**
+   * Earth masses lost to space, by ingredient (S16c-5): an icy body's water and ices (S16c-14,
+   * S16c-15), and the rock and water of a mantle a giant impact stripped (S16c-29). Empty for most bodies. Read the body's mass, radius, gravity, escape speed, ingredients
+   * and `icy` through `bulkOf`, which takes it off. It only grows.
+   */
+  lost: Partial<Record<Ingredient, number>>;
+  /**
+   * Years after collapse: when the surface was last renewed (S16c-18), by volcanoes, plates, heated
+   * ice, an impact that melted it or weather under air (`resurfacing` in `processes.ts`). The body's
+   * formation time until then; the present day's `surfaceAge` is the star's age less this. It only
+   * rises.
+   */
+  renewedAt: number;
+  /** Craters of 1 km or more per km² on the surface, no more than `CRATER_CAP` (S16c-37). */
+  craters: number;
+  /** Years after collapse: when something last made the ground anew, basins and all… */
+  clearedAt: number;
+  /**
+   * …and the craters gathered since that basins are counted by, as `craters` but whatever the air
+   * stops and with no cap: those lava would have covered were they as deep as a basin left out
+   * (`shownCraters`), and those it has reached at all (`bareCraters`), whose gap is the basins
+   * flooded (S16c-39).
+   */
+  shownCraters: number;
+  bareCraters: number;
+  /** A magnetic field made in its core (S16c-27)… */
+  field: boolean;
+  /** …and when the last one died, years after collapse. */
+  fieldEnded?: number;
+  /**
+   * The snowball going on (S16c-25), years after collapse: its start and its drawn end, both 0 when
+   * none is; and how many there have been, it included. Read whether one holds by `isSnowball`.
+   */
+  snowballSince: number;
+  snowballUntil: number;
+  snowballs: number;
+  /** The end of the overturn going on (S16c-26; 0 when none is), and how many there have been. */
+  overturnUntil: number;
+  overturns: number;
+  /** Drawn by duty cycle at the star's age (S16c-24): flood lavas erupting, plumes venting. */
+  floodBasalt: boolean;
+  plumes: boolean;
 }
 
 /** One body in stage 6: its changing values and what doesn't change. */
@@ -174,14 +269,16 @@ export interface BodyState {
 }
 
 /**
- * What doesn't change during stage 6: mass, radius, gravity, distance from the star (or the
- * planet), formation time and place, ingredients, tidal heating, axial tilt, locked.
+ * What doesn't change during stage 6: distance from the star (or the planet), formation time and
+ * place, tidal heating, axial tilt, locked; and the body as it joined stage 6 (mass, radius,
+ * gravity, escape speed, ingredients, `icy`), which ice lost to space changes (S16c-5): read those
+ * through `bulkOf`, never directly, outside the starting state.
  */
 export interface BodyFixed {
   /** A planet, or a moon above the major-body mass (S15-2). */
   role: 'planet' | 'moon';
   /** A planet's kind at the start of stage 6 (a sub-Neptune may lose its envelope). */
-  kind?: PlanetKind;
+  kind?: PlanetKind | undefined;
   /** A moon's origin and its planet's mass (M⊕), for tides (S15-24). */
   origin?: MoonOrigin;
   planetMass?: number;
@@ -201,14 +298,32 @@ export interface BodyFixed {
   icy: boolean;
   /** AU from the star (a moon's planet's). */
   a: number;
+  /**
+   * Eccentricity of the orbit round the star (a moon's planet's): every flux is times its
+   * `fluxFactor` (S16c-9).
+   */
+  e: number;
   /** A moon's distance from its planet, planet radii. */
   planetDistance?: number;
+  /** A moon's orbital speed round its planet, km/s, for the speed of impacts on it (S16c-16). */
+  orbitSpeed?: number;
   /** Years after collapse. */
   formedTime: number;
   /** AU from the star, before migration. */
   formedAt: number;
-  /** Tidal heat, relative to Earth's interior heat today (S15-24); 0 for most bodies. */
+  /** A moon's `WorkingMoon.iceFrom` (S16c-43): read its ices by `iceFrom ?? formedAt`. */
+  iceFrom?: number | undefined;
+  /**
+   * Tidal heat, relative to Earth's interior heat today (S15-24), from the moon's forced e in a chain
+   * or its free e outside one (S16c-12); 0 for most bodies. Read it through `tidalHeatAt`: a broken
+   * chain's dies away.
+   */
   tidalHeat: number;
+  /**
+   * A moon in a resonant chain (S16c-6): when the chain broke, if it did, and the tidal heat its free
+   * e gives (`FREE_E`), which the heat falls to after the break.
+   */
+  chain?: { brokenAt?: number; freeHeat: number };
   /**
    * Axial tilt, rad: the one the conversion will give the body (re-derived from its conversion
    * stream, which this doesn't advance), 0 when locked. 0 for moons: the large ones spin about
@@ -217,10 +332,36 @@ export interface BodyFixed {
   tilt: number;
   /** Tidally locked to the star (a planet) or the planet (a moon). */
   locked: boolean;
-  /** Stage 5's large impacts, oldest first (S14-8), for S15-28. */
+  /** The body's largest basins, oldest first, from stage 5 (S16c-38). */
   impacts: readonly Impact[];
+  /** A planet's giant impact and what it left (S16c-29), from stage 5. */
+  giantImpact?: GiantImpact | undefined;
+  /** A planet's tilt wanders (S16c-28), from stage 5. */
+  chaoticTilt?: true | undefined;
+  /** Its bombardment (S16c-36, S16c-38), from stage 5; absent on giants. */
+  bombarded?: Bombarded | undefined;
   /** The star's early heat (aluminium-26), relative to the Sun's (S15-19). */
   earlyHeat: number;
+  /**
+   * An icy body's ices (S16c-16): the shares of its ice that are water, carbon dioxide, ammonia,
+   * methane and nitrogen, by where it formed (`iceFrom ?? formedAt`) against the ice lines at the system's C/O (`iceMix`,
+   * sprint 16's pure function; the deposits add the body's own scatter, which stage 6 leaves out).
+   * Absent on bodies that aren't icy.
+   */
+  iceMix?: Chemistry['ices'] | undefined;
+  /**
+   * A locked moon's coatings from outside (S16c-17), known from stage 5: dust from a captured moon
+   * farther out round the same planet, swept up by its leading side (Iapetus and Phoebe), which
+   * darkens it by `DARK_LEADING_ALBEDO`; and the trailing side darkened by a gas giant's
+   * magnetosphere, inside `MAGNETOSPHERE_RADII` (the Galilean moons), which changes only the
+   * description. Absent on other bodies.
+   */
+  coating?: { leading?: true; trailing?: true } | undefined;
+  /**
+   * Only on what `bulkOf` returns for a body that lost something (S16c-5): the body as it joined
+   * stage 6, for what was settled then (its rock's starting heat, `startOf`).
+   */
+  joined?: BodyFixed;
 }
 
 /** The context a rule sees at one step. */
@@ -243,7 +384,8 @@ export interface StepContext {
   temperature: number;
   /**
    * How much wider orbits round the star are at `time` than at formation, M_turnoff/M(t) (S16b-13):
-   * exactly 1 but on a red giant's branch. Every flux is at `a × orbitScale`.
+   * exactly 1 but on a red giant's branch. Every flux is at `a × orbitScale`, times the body's
+   * `fluxFactor` (S16c-9).
    */
   orbitScale: number;
   star: StarFacts;
@@ -282,6 +424,21 @@ function bodyBasics(
   };
 }
 
+/**
+ * Every fact, unset, before a body's own: so all bodies' facts are objects of one shape, which the
+ * processes and rules read several times faster than a dozen of them.
+ */
+const NO_FACTS = Object.fromEntries(
+  (
+    [
+      ...['role', 'kind', 'origin', 'planetMass', 'ingredients', 'mass', 'solidMass', 'radius'],
+      ...['gravity', 'escapeSpeed', 'icy', 'a', 'e', 'planetDistance', 'orbitSpeed', 'formedTime'],
+      ...['formedAt', 'iceFrom', 'tidalHeat', 'chain', 'tilt', 'locked', 'impacts', 'giantImpact'],
+      ...['chaoticTilt', 'bombarded', 'earlyHeat', 'iceMix', 'coating', 'joined'],
+    ] as (keyof BodyFixed)[]
+  ).map((k) => [k, undefined]),
+) as object;
+
 /** What doesn't change in stage 6 for a planet. */
 export function planetFixed(
   ws: WorkingSystem,
@@ -291,33 +448,102 @@ export function planetFixed(
 ): BodyFixed {
   const giant = GIANTS.has(b.kind);
   const radius = giant ? radiusOf(b.mass, conditionsOf(b, star)) : coreRadius(b.mass);
-  const locked = isLocked(b, star);
+  const locked = isLocked(afterImpact(ws, b), star);
+  const basics = bodyBasics(b.mass, radius, giant);
   return {
+    ...NO_FACTS,
     role: 'planet',
     kind: b.kind,
-    ...bodyBasics(b.mass, radius, giant),
+    ...basics,
     a: b.a,
+    e: b.e,
     formedTime: b.formedTime,
     formedAt: b.formedAt,
     tidalHeat: 0,
-    tilt: locked ? 0 : drawConversion(bodyRng(conversion, b.id)).tilt,
+    tilt: locked ? 0 : drawConversion(bodyRng(conversion, b.id), tiltIsFree(ws, b.id)).tilt,
     locked,
     impacts: ws.impacts[b.id] ?? [],
+    giantImpact: ws.giantImpacts[b.id],
+    chaoticTilt: ws.chaoticTilt[b.id],
+    bombarded: ws.bombarded[b.id],
     earlyHeat: star.earlyHeat,
+    iceMix: iceMixOf(ws, basics.icy && !giant, b.formedAt, star),
   };
+}
+
+/** `iceMix` for an icy body (S16c-16), from the disk's ice lines and the system's C/O; none else. */
+function iceMixOf(
+  ws: WorkingSystem,
+  icy: boolean,
+  formedAt: number,
+  star: StarFacts,
+): Chemistry['ices'] | undefined {
+  if (!icy || !ws.disk) return undefined;
+  return iceMix(ws.disk.iceLines, formedAt, star.elements.carbonToOxygen);
 }
 
 /**
  * A disk moon's tidal heat (S15-24), relative to Earth's interior heat today: from the planet's mass
- * (M⊕), the moon's radius (km) and its distance (km). Other moons get none.
+ * (M⊕), the moon's radius (km), its distance (km) and its eccentricity (S16c-12). Other moons get none.
  */
-export function tidalHeatOf(planetMass: number, radiusKm: number, distanceKm: number): number {
+export function tidalHeatOf(
+  planetMass: number,
+  radiusKm: number,
+  distanceKm: number,
+  e: number,
+): number {
   const heat =
     TIDAL_IO *
     (planetMass / JUPITER_MASS) ** 2.5 *
     (radiusKm / IO_RADIUS_KM) ** 3 *
-    (distanceKm / IO_DISTANCE_KM) ** -7.5;
+    (distanceKm / IO_DISTANCE_KM) ** -7.5 *
+    (e / IO_E) ** 2;
   return Math.min(TIDAL_MAX, heat);
+}
+
+/**
+ * A body's tidal heat at `time` (S16c-6): `tidalHeat` while its chain holds, falling by e every
+ * `E_DAMP_TIME` after it breaks to what its free e gives. Read by the `heat` process and the
+ * deposits' `heatAt`.
+ */
+export function tidalHeatAt(f: Pick<BodyFixed, 'tidalHeat' | 'chain'>, time: number): number {
+  const brokenAt = f.chain?.brokenAt;
+  if (brokenAt === undefined || !(time > brokenAt)) return f.tidalHeat;
+  const free = f.chain!.freeHeat;
+  return free + (f.tidalHeat - free) * Math.exp(-(time - brokenAt) / E_DAMP_TIME);
+}
+
+/**
+ * A gas giant's magnetosphere darkens the trailing side of a locked moon inside this many of its
+ * radii (S16c-17), where its plasma is dense: Europa and Ganymede (15 radii) have dark trailing
+ * sides, Callisto (26) not, its leading side being the darker (Bottke et al. 2013, Icarus 223, 775);
+ * Saturn's, whose magnetopause lies about 20 to 25 radii out with Titan at its edge, darkens Tethys,
+ * Dione and Rhea's (Schenk et al. 2011, Icarus 211, 740). 50 until sprint 16c's step 8, when most
+ * of a gas giant's disk moons had it.
+ */
+export const MAGNETOSPHERE_RADII = 20;
+
+/**
+ * A locked moon's coatings (S16c-17): `leading` with a captured moon farther out round the same
+ * planet, whose dust it sweeps up (Phoebe's ring on Iapetus: Verbiscer, Skrutskie & Hamilton 2009),
+ * unless another locked moon lies between and takes it first;
+ * `trailing` inside `MAGNETOSPHERE_RADII` of a gas giant. Stage 5's moons decide both; draws nothing.
+ */
+export function coatingOf(
+  ws: Pick<WorkingSystem, 'moons'>,
+  m: WorkingMoon,
+  planet: Pick<WorkingBody, 'kind'>,
+  planetDistance: number,
+): BodyFixed['coating'] {
+  if (!isLockedMoon(m)) return undefined;
+  const around = ws.moons.filter((o) => o.planetId === m.planetId && o.a > m.a);
+  // The dust spirals in and the first locked moon it meets sweeps up most of it (Tamayo et al.
+  // 2011: Iapetus takes Phoebe's, and shields Titan), so a locked moon nearer the source shields it.
+  const source = Math.min(...around.filter((o) => o.origin === 'capture').map((o) => o.a));
+  const leading = around.every((o) => !(o.a < source) || !isLockedMoon(o)) && source < Infinity;
+  const trailing = planet.kind === 'gas-giant' && planetDistance < MAGNETOSPHERE_RADII;
+  if (!leading && !trailing) return undefined;
+  return { ...(leading ? { leading: true } : {}), ...(trailing ? { trailing: true } : {}) };
 }
 
 /** What doesn't change in stage 6 for a moon above the major-body mass. */
@@ -332,20 +558,39 @@ export function moonFixed(
   const planetMass = totalMass(planet.mass);
   const distanceKm = m.a * AU_KM;
   const tides = m.origin === 'disk' && GIANTS.has(planet.kind);
+  // In a chain its forced e heats it; outside one, its free e, which tides have damped (S16c-12).
+  const heatOf = (e: number) => (tides ? tidalHeatOf(planetMass, radiusKm, distanceKm, e) : 0);
+  const basics = bodyBasics(m.mass, radiusKm / EARTH_RADIUS_KM, false);
+  const planetDistance = distanceKm / planetRadiusKm;
   return {
+    ...NO_FACTS,
     role: 'moon',
     origin: m.origin,
     planetMass,
-    ...bodyBasics(m.mass, radiusKm / EARTH_RADIUS_KM, false),
+    ...basics,
     a: planet.a,
-    planetDistance: distanceKm / planetRadiusKm,
+    e: planet.e,
+    planetDistance,
+    orbitSpeed: Math.sqrt((GM_EARTH * planetMass) / distanceKm),
     formedTime: m.formedTime,
     formedAt: m.formedAt,
-    tidalHeat: tides ? tidalHeatOf(planetMass, radiusKm, distanceKm) : 0,
+    iceFrom: m.iceFrom,
+    tidalHeat: heatOf(m.forcedE ?? FREE_E),
+    ...(m.chain
+      ? {
+          chain: {
+            ...(m.chain.brokenAt !== undefined ? { brokenAt: m.chain.brokenAt } : {}),
+            freeHeat: heatOf(FREE_E),
+          },
+        }
+      : {}),
     tilt: 0,
     locked: isLockedMoon(m),
     impacts: ws.impacts[m.id] ?? [],
+    bombarded: ws.bombarded[m.id],
     earlyHeat: star.earlyHeat,
+    iceMix: iceMixOf(ws, basics.icy, m.iceFrom ?? m.formedAt, star),
+    coating: coatingOf(ws, m, planet, planetDistance),
   };
 }
 
@@ -403,9 +648,26 @@ export function magmaOceanAir(f: BodyFixed): BodyStateValues['air'] {
   return co2 > 0 ? { 'carbon-dioxide': co2, nitrogen: OUTGAS_N2 * co2 } : {};
 }
 
-/** A body's values when it joins stage 6 (S15-19, S15-23): the processes refine them at once. */
-export function startingValues(f: BodyFixed, star: StarFacts): BodyStateValues {
-  const flux = luminosityAt(star, f.formedTime) / f.a ** 2;
+/** Whether a body tracks its layering (S16c-13): icy, and not a giant. */
+export const isLayered = (f: Pick<BodyFixed, 'icy' | 'kind'>): boolean => f.icy && !isGiant(f);
+
+const LAYERS: readonly Layering[] = ['mixed', 'partial', 'layered'];
+
+/**
+ * An icy body's starting layering (S16c-13): by its melt (none mixed, partial partly, full layered),
+ * one layer further if `spread` (its `LAYERING_SPREAD` draw).
+ */
+export function startingLayering(melt: Melt, spread: boolean): Layering {
+  const k = melt === 'full' ? 2 : melt === 'partial' ? 1 : 0;
+  return LAYERS[Math.min(2, k + (spread ? 1 : 0))]!;
+}
+
+/**
+ * A body's values when it joins stage 6 (S15-19, S15-23): the processes refine them at once.
+ * `spread` is an icy body's layering draw (`stateBodies`), false for a hand-made one by default.
+ */
+export function startingValues(f: BodyFixed, star: StarFacts, spread = false): BodyStateValues {
+  const flux = (luminosityAt(star, f.formedTime) / f.a ** 2) * fluxFactor(f.e);
   const temperature = equilibriumTemperatureAt(flux);
   const water = surfaceWater(f);
   const melt = meltOf(
@@ -416,10 +678,9 @@ export function startingValues(f: BodyFixed, star: StarFacts): BodyStateValues {
   );
   const envelope = f.mass > 0 ? f.ingredients.gas / f.mass : 0;
   const air = melt === 'full' && !isGiant(f) && envelope <= 0 ? magmaOceanAir(f) : {};
-  return {
+  const values: BodyStateValues = {
     melt,
-    ...(melt !== 'none' ? { meltTime: f.formedTime } : {}),
-    heat: startingHeat(f) + f.tidalHeat,
+    heat: startingHeat(f) + tidalHeatAt(f, f.formedTime),
     volcanic: false,
     tectonics: 'stagnant',
     water,
@@ -435,37 +696,115 @@ export function startingValues(f: BodyFixed, star: StarFacts): BodyStateValues {
     subsurfaceOcean: false,
     oxidising: false,
     air,
+    co2Ground: 0,
     airless: !((air['carbon-dioxide'] ?? 0) * (1 + OUTGAS_N2) >= AIR_TOP),
     envelope,
     surfaceTemperature: temperature,
     runaway: false,
     life: 'none',
-    lifeUnderIce: false,
+    lifeUnderIce: 'none',
+    lifeResets: 0,
     impactsApplied: 0,
     polarIce: false,
     groundIce: false,
+    renewedAt: f.formedTime,
+    craters: 0,
+    clearedAt: f.formedTime,
+    shownCraters: 0,
+    bareCraters: 0,
+    field: false,
+    snowballSince: 0,
+    snowballUntil: 0,
+    snowballs: 0,
+    overturnUntil: 0,
+    overturns: 0,
+    floodBasalt: false,
+    plumes: false,
+    lost: {},
+  };
+  if (melt !== 'none') values.meltTime = f.formedTime;
+  if (isLayered(f)) values.layering = startingLayering(melt, spread);
+  return values;
+}
+
+// ---- The body as it is now (S16c-5) ----------------------------------------------------------------
+
+const INGREDIENTS: readonly Ingredient[] = ['iron', 'rock', 'water', 'ices', 'gas'];
+
+/** Whether anything is in a `lost` record. */
+function anyLost(lost: Readonly<BodyStateValues['lost']>): boolean {
+  for (const k in lost) if ((lost[k as Ingredient] ?? 0) > 0) return true;
+  return false;
+}
+
+/**
+ * The radius, R⊕, a stepped body of these ingredients has by the functions `planetFixed` and
+ * `moonFixed` use for a body that can lose ice: the core's for a planet, the small body's for a moon.
+ */
+function solidRadiusOf(role: BodyFixed['role'], ingredients: Readonly<Record<Ingredient, number>>) {
+  return role === 'planet' ? coreRadius(ingredients) : smallRadiusKm(ingredients) / EARTH_RADIUS_KM;
+}
+
+/**
+ * A body as it is now (S16c-5): its starting facts with what it lost to space (`values.lost`) taken
+ * off its ingredients, and its mass, solid mass, radius, gravity, escape speed and `icy` worked out
+ * again. The radius goes as the radius functions do (`coreRadius` for a planet, `smallRadiusKm` for a
+ * moon), relative to the starting radius, so a hand-made body keeps its own. With nothing lost it is
+ * `fixed` itself, so a body that loses nothing is unchanged to the bit. Stage 6 reads mass, solid
+ * mass, radius, gravity, escape speed, ingredients and `icy` only through this. A giant loses
+ * nothing.
+ */
+export function bulkOf(fixed: BodyFixed, values: Pick<BodyStateValues, 'lost'>): BodyFixed {
+  const { lost } = values;
+  if (lost === undefined || !anyLost(lost) || isGiant(fixed)) return fixed;
+  const start = fixed.ingredients;
+  const ingredients = { ...start };
+  for (const k of INGREDIENTS) {
+    const x = lost[k];
+    if (x !== undefined && x > 0) ingredients[k] = Math.max(0, start[k] - x);
+  }
+  const from = solidRadiusOf(fixed.role, start);
+  const radius = from > 0 ? (fixed.radius * solidRadiusOf(fixed.role, ingredients)) / from : 0;
+  return {
+    ...fixed,
+    ...bodyBasics(ingredients, radius, false),
+    // Rock knocked off (S16c-29) makes no more heat, and the water with it was never this body's to
+    // keep: it starts again as what is left.
+    joined: (lost.rock ?? 0) > 0 ? { ...fixed, ...bodyBasics(ingredients, radius, false) } : fixed,
   };
 }
 
 /**
+ * The body as it joined stage 6 (S16c-5): `bulkOf`'s starting facts, or `f` itself. Of a planet whose
+ * mantle was stripped (S16c-29), what the blow left.
+ */
+export const startOf = (f: BodyFixed): BodyFixed => f.joined ?? f;
+
+/**
  * Every body stage 6 steps, with its starting state (S15-2): the planets, then the moons above
  * the major-body mass, in the working system's order. Small bodies get their own pass (S15-30).
+ * An icy body's layering draws one number from `purposeRng(stage, body, 'layering')` (S16c-13),
+ * `stage` being stage 6's stream.
  */
-export function stateBodies(ws: WorkingSystem): BodyState[] {
+export function stateBodies(
+  ws: WorkingSystem,
+  stage: Rng = stageRng(ws.seed, 'evolution'),
+): BodyState[] {
   const { star } = ws;
   if (!star) throw new Error('stateBodies: the star is not made yet');
   const out: BodyState[] = [];
   const conversion = stageRng(ws.seed, 'conversion');
-  for (const b of ws.bodies) {
-    const fixed = planetFixed(ws, b, star, conversion);
-    out.push({ id: b.id, fixed, values: startingValues(fixed, star) });
-  }
+  const add = (id: BodyId, fixed: BodyFixed) => {
+    const spread = isLayered(fixed) && next(purposeRng(stage, id, 'layering')) < LAYERING_SPREAD;
+    out.push({ id, fixed, values: startingValues(fixed, star, spread) });
+  };
+  for (const b of ws.bodies) add(b.id, planetFixed(ws, b, star, conversion));
   for (const m of ws.moons) {
-    if (!isSteppedMoon(m)) continue;
+    // A moon stage 6 stepped stays one, though the ice it lost took it under the major-body mass.
+    if (!isSteppedMoon(m) && ws.states[m.id] === undefined) continue;
     const planet = ws.bodies.find((b) => b.id === m.planetId);
     if (!planet) continue;
-    const fixed = moonFixed(ws, m, planet, star);
-    out.push({ id: m.id, fixed, values: startingValues(fixed, star) });
+    add(m.id, moonFixed(ws, m, afterImpact(ws, planet), star));
   }
   return out;
 }

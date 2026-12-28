@@ -43,6 +43,7 @@ export const SETTING_NAME: Readonly<Record<DepositSetting, string>> = {
   'surface-ice': 'surface ice',
   atmosphere: 'air',
   brine: 'ocean under ice',
+  ocean: 'living seas',
 };
 
 /**
@@ -52,38 +53,48 @@ export const SETTING_NAME: Readonly<Record<DepositSetting, string>> = {
 export const RULE_LABEL: Readonly<Record<string, string>> = {
   // Ices and gases
   'bulk-water-ice': 'formed beyond the water line',
+  'frozen-water': 'frozen seas',
   'polar-ice': 'ice in cold polar craters',
   'ground-ice': 'ice left from a wet past',
   'co2-air': 'volcanic carbon dioxide air',
   'co2-ice': 'carbon dioxide frozen at the poles',
+  'fallen-co2': 'fallen from a thick, cold air',
   'co2-ices': 'carbon dioxide in its ices',
   methane: 'methane in its ices',
   'lean-ammonia': 'ammonia in its ices',
   'brine-ammonia': 'ammonia in a freezing ocean',
   'nitrogen-air': 'nitrogen in the air',
+  'methane-air': 'methane in the air',
   'nitrogen-ice': 'nitrogen frost',
   // Rock and metal
   'silicate-rock': 'rocky surface',
   'carbonaceous-rock': 'unmelted primitive rock',
   'metal-core': 'a broken metal core',
+  'stripped-core': 'metal thrown up from a stripped core',
   'metal-grains': 'metal grains in unmelted stone',
+  'bulk-light-metals': 'in any rock',
+  'lean-light-metals': 'aluminium in basalt lava',
+  'impactor-metal': 'metal of a giant impactor',
   'highland-crust': 'highland crust of a magma ocean',
   'titanium-lava': 'titanium-rich lava plains',
   // Concentrated by a body's history
   'nickel-sulfides': 'nickel sulfides in hot lavas',
   'hydrothermal-sulfides': 'hot springs',
+  'crater-springs': 'hot springs in a fresh crater',
   'plate-sulfides': 'plate tectonics with water',
-  'impact-sulfides': 'a large impact',
+  'impact-sulfides': 'large impacts’ melt',
   'core-platinum': 'platinum in a broken core',
+  'impactor-platinum': 'platinum of a giant impactor',
   'layered-platinum': 'a layered intrusion',
   'lean-rare-earths': 'the last of a magma ocean to freeze',
-  'rich-rare-earths': 'long volcanism (carbonatites)',
+  'rich-rare-earths': 'long volcanism with plates (carbonatites)',
   'lean-uranium': 'with rare-earth ore',
   'rich-uranium': 'gathered by oxidising water',
   'volcanic-phosphate': 'volcanic crust',
   'carbonatite-phosphate': 'carbonatites, with rare earths',
   'brine-phosphate': 'dissolved in an ocean under ice',
   'life-phosphate': 'life in shallow seas',
+  'biomass-phosphate': 'the living things themselves',
   'dry-basin-salts': 'seas that dried up',
   'brine-salts': 'salty water inside',
 };
@@ -126,19 +137,26 @@ export function tonnesText(tonnes: number): string {
 /** Two significant figures, without trailing zeros: 4.1, 0.0035, 92. */
 const figures = (x: number) => String(Number(x.toPrecision(2)));
 
+/** Rules whose deposit is a layer of its own, not a share of the body. */
+const LAYER_RULES: ReadonlySet<string> = new Set(['frozen-water', 'fallen-co2', 'co2-ice']);
+
 /**
  * The hidden number by what its band measures (S16-12): g/t for the platinum group, % otherwise,
  * of the product ("4.1% phosphorus", "5.2 g/t platinum group", "4.5% carbon"), or for a material
- * measured by its own share, of the body or the air ("92% of the body", "3.5% of the air"), and
- * ammonia of the ice.
+ * measured by its own share, of the body or the air ("92% of the body", "3.5% of the air"), or of the
+ * ground or layer it lies in, and ammonia of the ice.
  */
-export function concentrationText(d: Pick<Deposit, 'material' | 'concentration' | 'setting'>) {
+export function concentrationText(
+  d: Pick<Deposit, 'material' | 'concentration' | 'setting'> & { rule?: string },
+) {
   const { measures } = DEPOSIT_BANDS[d.material];
   if (measures === 'platinum group') return `${figures(d.concentration * 1e6)} g/t ${measures}`;
   const percent = `${figures(d.concentration * 100)}%`;
   // Ammonia's number is its share of the body's ice (S16-12).
   if (d.material === 'ammonia') return `${percent} of the ice`;
   if (measures !== rawMaterials[d.material].name.toLowerCase()) return `${percent} ${measures}`;
+  if (LAYER_RULES.has(d.rule ?? '')) return `${percent} pure`;
+  if (d.setting === 'polar' || d.setting === 'subsoil') return `${percent} of the ground`;
   return `${percent} of the ${d.setting === 'atmosphere' ? 'air' : 'body'}`;
 }
 

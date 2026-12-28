@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { DEPOSIT_BANDS } from '../../../../foundation/content/materials';
-import { createRng, fork, next } from '../../../../foundation/math/rng';
+import { createRng, fork } from '../../../../foundation/math/rng';
 import { SOLAR_ELEMENTS } from '../../cloud';
 import { emptyWorkingSystem, STAGES } from '../../generate';
 import { purposeRng, stageRng } from '../../seed';
 import type { WorkingSystem } from '../../types';
 import { evolveAll, evolutionStage } from '../evolve';
+import { bulkOf } from '../state';
 import { emptyPast } from './past';
 import { depositInputs, depositStep, orderDeposits, placeDeposits } from './place';
 import type { DepositInput, DepositRule } from './rule';
 import { DEPOSIT_RULES } from './rules';
-import { bodyTonnes, hiddenNumber } from './size';
+import { bodyTonnes, drawRarity, hiddenNumber } from './size';
 
 const STAGE = createRng('stage');
 
@@ -43,7 +44,6 @@ const inputOf = (id: string, over: Partial<DepositInput> = {}): DepositInput => 
 const rule = (over: Partial<DepositRule> & Pick<DepositRule, 'id' | 'material'>): DepositRule => ({
   applies: () => true,
   when: () => true,
-  odds: 1,
   grade: 'bulk',
   setting: 'body',
   tonnes: (input) => bodyTonnes(input.fixed, 0.5),
@@ -55,16 +55,16 @@ const ROCK = rule({ id: 'test-rock', material: 'silicate-rock' });
 const METAL = rule({
   id: 'test-metal',
   material: 'iron-nickel',
-  odds: 0.5,
-  grade: (_input, rng) => (next(rng) < 0.3 ? 'rich' : 'lean'),
+  rarity: 0.4,
+  grade: 'lean',
 });
-const WATER = rule({ id: 'test-water', material: 'water-ice', odds: 0.4 });
+const WATER = rule({ id: 'test-water', material: 'water-ice', rarity: 0.4 });
 const CRATERS = rule({
   id: 'test-craters',
   material: 'sulfide-ore',
   setting: 'crater',
   grade: 'lean',
-  odds: 0.5,
+  rarity: 0.4,
   each: (input) => input.past.impacts.map((i, k) => ({ key: `c${k}`, craterKm: i.craterKm })),
   tonnes: (_input, _rng, instance) => instance!.craterKm! * 1e6,
 });
@@ -73,28 +73,25 @@ const TABLE = [WATER, METAL, ROCK, CRATERS];
 const ids = Array.from({ length: 2000 }, (_, k) => `b${k}`);
 
 describe('placeDeposits (S16-17)', () => {
-  it('places by the odds, with grades and hidden numbers in their bands', () => {
-    let metals = 0;
-    let rich = 0;
+  it('always places where the conditions hold, its rarity and hidden number in their bands (S16c-35)', () => {
+    let below = 0;
     for (const id of ids) {
       const placed = placeDeposits(inputOf(id), TABLE, STAGE);
-      expect(placed.filter((d) => d.rule === 'test-rock')).toHaveLength(1);
+      expect(placed.map((d) => d.rule)).toEqual(['test-water', 'test-rock', 'test-metal']);
       for (const d of placed) {
         const band = DEPOSIT_BANDS[d.material][d.grade]!;
         expect(d.concentration).toBeGreaterThanOrEqual(band[0]);
         expect(d.concentration).toBeLessThanOrEqual(band[1]);
-        expect(d.tonnes).toBeCloseTo(3e15, -3);
+        expect(d.tonnes / d.rarity / 3e15).toBeCloseTo(1, 9);
       }
-      const metal = placed.find((d) => d.material === 'iron-nickel');
-      if (metal) {
-        metals++;
-        if (metal.grade === 'rich') rich++;
-      }
+      const metal = placed[2]!;
+      expect(placed[1]!.rarity).toBe(1);
+      expect(metal.rarity).toBeGreaterThanOrEqual(0.2);
+      expect(metal.rarity).toBeLessThanOrEqual(0.8);
+      if (metal.rarity < 0.4) below++;
     }
-    expect(metals / ids.length).toBeGreaterThan(0.45);
-    expect(metals / ids.length).toBeLessThan(0.55);
-    expect(rich / metals).toBeGreaterThan(0.25);
-    expect(rich / metals).toBeLessThan(0.35);
+    expect(below / ids.length).toBeGreaterThan(0.45);
+    expect(below / ids.length).toBeLessThan(0.55);
   });
 
   it('uses the rule’s own band and its chemistry scale', () => {
@@ -129,9 +126,8 @@ describe('placeDeposits (S16-17)', () => {
       tonnes: () => 1,
     });
     const richer = rule({ ...big, id: 'test-rich', grade: 'rich', tonnes: () => 5 });
-    const water = { ...WATER, odds: 1 };
-    const placed = placeDeposits(inputOf('o'), [small, ROCK, big, richer, water], STAGE);
-    expect(placed.map((d) => d.rule)).toEqual([water, ROCK, richer, big, small].map((r) => r.id));
+    const placed = placeDeposits(inputOf('o'), [small, ROCK, big, richer, WATER], STAGE);
+    expect(placed.map((d) => d.rule)).toEqual([WATER, ROCK, richer, big, small].map((r) => r.id));
     expect(orderDeposits([...placed].reverse())).toEqual(placed);
   });
 
@@ -140,12 +136,12 @@ describe('placeDeposits (S16-17)', () => {
       craterKm,
       time: 1e8 * (k + 1),
       hotWater: false,
+      kept: true,
     }));
-    let all = 0;
     for (const id of ids.slice(0, 400)) {
       const past = { ...emptyPast(), impacts };
       const placed = placeDeposits(inputOf(id, { past }), [CRATERS], STAGE);
-      all += placed.length;
+      expect(placed).toHaveLength(3);
       // Each from its own stream: without the first crater, the others' are as they were.
       const rest = placeDeposits(
         inputOf(id, { past: { ...emptyPast(), impacts: impacts.slice(1) } }),
@@ -158,10 +154,8 @@ describe('placeDeposits (S16-17)', () => {
         ],
         STAGE,
       );
-      expect(rest).toEqual(placed.filter((d) => d.tonnes !== 600e6));
+      expect(rest).toEqual(placed.filter((d) => Math.abs(d.tonnes / d.rarity / 600e6 - 1) > 1e-9));
     }
-    expect(all / 400 / 3).toBeGreaterThan(0.43);
-    expect(all / 400 / 3).toBeLessThan(0.57);
   });
 
   it('removing one rule leaves another’s deposits unchanged', () => {
@@ -178,21 +172,22 @@ describe('placeDeposits (S16-17)', () => {
     }
   });
 
-  it('a rule with odds of exactly 1 draws nothing for them; a false `when` draws nothing', () => {
+  it('a rule without a rarity draws nothing for it; a false `when` draws nothing', () => {
     const [d] = placeDeposits(inputOf('one'), [ROCK], STAGE);
     const stream = fork(purposeRng(STAGE, 'one', 'deposit'), ROCK.id);
     expect(d!.concentration).toBe(hiddenNumber(DEPOSIT_BANDS['silicate-rock'].bulk!, 1, stream));
-    // The same rule with odds that are a function returning 1 draws one number first.
-    const [f] = placeDeposits(inputOf('one'), [{ ...ROCK, odds: () => 1 }], STAGE);
-    expect(f!.concentration).not.toBe(d!.concentration);
+    expect(d!.rarity).toBe(1);
+    // With one, it is the stream's first number.
+    const [f] = placeDeposits(inputOf('one'), [{ ...ROCK, rarity: () => 0.3 }], STAGE);
+    expect(f!.rarity).toBe(drawRarity(0.3, fork(purposeRng(STAGE, 'one', 'deposit'), ROCK.id)));
 
     let called = 0;
     const never = rule({
       id: 'test-never',
       material: 'iron-nickel',
       when: () => false,
-      odds: () => (called++, 1),
-      grade: () => (called++, 'lean'),
+      rarity: () => (called++, 1),
+      grade: 'lean',
       tonnes: () => (called++, 1),
     });
     const notApplied = { ...never, id: 'test-not-applied', when: () => true, applies: () => false };
@@ -256,10 +251,25 @@ describe('depositStep (S16-7, S16-14)', () => {
       const before = beforeEvolution(seed);
       const rng = stageRng(seed, 'evolution');
       const ws = evolutionStage(before, rng, undefined, undefined, null);
-      const fixedById = new Map(
-        [...evolveAll(before, rng)].map(([id, h]) => [id, h.fixed] as const),
+      const evolved = [...evolveAll(before, rng)];
+      const fixedById = new Map(evolved.map(([id, h]) => [id, bulkOf(h.fixed, h.values)] as const));
+      // A body that lost ice (S16c-5) is made again from its smaller mass: its rock's heat then
+      // goes by that, and its radius is the radius function's, not scaled from its own.
+      const lost = new Set(
+        evolved
+          .filter(([, h]) => Object.values(h.values.lost).some((x) => (x ?? 0) > 0))
+          .map(([id]) => id),
       );
-      expect(depositInputs(ws, rng, fixedById)).toEqual(depositInputs(ws, rng));
+      const kept = (inputs: DepositInput[]) => inputs.filter((i) => !lost.has(i.id));
+      const stepped = depositInputs(ws, rng, fixedById);
+      const again = depositInputs(ws, rng);
+      expect(kept(stepped)).toEqual(kept(again));
+      for (const id of lost) {
+        const [p, q] = [stepped, again].map((list) => list.find((i) => i.id === id));
+        if (!p) continue;
+        expect(p.fixed.ingredients).toEqual(q!.fixed.ingredients);
+        expect(p.fixed.radiusKm).toBeCloseTo(q!.fixed.radiusKm, 6);
+      }
     }
   });
 

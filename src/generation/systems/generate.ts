@@ -11,9 +11,10 @@
 import type { Rng } from '../../foundation/math/rng';
 import { bombardmentStage } from './bombardment';
 import { cloudStage } from './cloud';
-import { convertSystem, type Converted } from './convert';
+import { convertSystem, type ConvertedFacts } from './convert';
 import { coresStage } from './cores';
 import { diskStage } from './disk';
+import { episodesOf } from './evolution/episodes';
 import { evolutionStage } from './evolution/evolve';
 import { migrationStage } from './migration';
 import { asteroidName, cometName, moonName, planetName } from './names';
@@ -22,6 +23,7 @@ import type { BodyId } from '../../model/system/body';
 import {
   type GeneratedSystem,
   type GenParams,
+  type MoonFacts,
   type SmallBodyFacts,
   type SystemSummary,
   type WorkingBody,
@@ -48,8 +50,12 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     bodies: [],
     moons: [],
     belts: [],
+    background: [],
     smallBodies: [],
+    bombarded: {},
     impacts: {},
+    giantImpacts: {},
+    chaoticTilt: {},
     removed: [],
     migration: 'none',
     history: {},
@@ -73,7 +79,11 @@ export function runStages(seed: string): WorkingSystem {
  * are copies, so it shares nothing with them; `copy: false` skips that for a caller that only reads
  * it at once (`systemRows`).
  */
-export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true): SystemSummary {
+export function summaryOf(
+  ws: WorkingSystem,
+  converted: ConvertedFacts,
+  copy = true,
+): SystemSummary {
   const copied = <T>(x: T): T => (copy ? structuredClone(x) : x);
   const { star, disk } = ws;
   if (!star || !disk) throw new Error('summaryOf: the star and disk are not made yet');
@@ -105,13 +115,39 @@ export function summaryOf(ws: WorkingSystem, converted: Converted, copy = true):
     planets: copied(converted.planets),
     moons: copied(moons),
     belts: copied(ws.belts),
+    background: copied(ws.background),
     smallBodies: copied(smallBodies),
     hidden: hiddenOf(ws),
     heat: copied(ws.heat),
     rings: copied(ws.rings),
     swallowed: swallowedOf(ws, converted.name),
     thawed: [...(ws.thawed ?? [])],
+    chains: chainsOf(moons),
+    bombardment: copied(ws.impactRate ?? { leftovers: 0, asteroids: 0, comets: 0 }),
+    giantImpacts: ws.bodies.flatMap(({ id }) =>
+      ws.giantImpacts[id] ? [{ id, ...ws.giantImpacts[id] }] : [],
+    ),
+    // Of the bodies still there, oldest first (S16c-23).
+    episodes: Object.keys(ws.worlds)
+      .flatMap((id) => episodesOf(id, ws.history[id] ?? []))
+      .sort((p, q) => p.start - q.start),
   };
+}
+
+/**
+ * Each giant's resonant chain (S16c-6), its moons inside out, broken ones too, from the converted
+ * moons (by planet outward, then outward).
+ */
+export function chainsOf(moons: readonly MoonFacts[]): SystemSummary['chains'] {
+  const chains: SystemSummary['chains'] = [];
+  for (const m of moons) {
+    if (!m.chain) continue;
+    let chain = chains.at(-1);
+    if (chain?.planetId !== m.planetId)
+      chains.push((chain = { planetId: m.planetId, moonIds: [] }));
+    chain.moonIds[m.chain.place] = m.id;
+  }
+  return chains;
 }
 
 /**
@@ -154,7 +190,7 @@ export function swallowedOf(ws: WorkingSystem, star: string): SystemSummary['swa
 export function hiddenOf(ws: WorkingSystem): SystemSummary['hidden'] {
   const hidden: SystemSummary['hidden'] = {};
   for (const [id, { lifeUnderIce, lifeEnded }] of Object.entries(ws.states)) {
-    if (!lifeUnderIce && lifeEnded === undefined) continue;
+    if (lifeUnderIce === 'none' && lifeEnded === undefined) continue;
     hidden[id] = { lifeUnderIce, ...(lifeEnded !== undefined ? { lifeEnded } : {}) };
   }
   return hidden;

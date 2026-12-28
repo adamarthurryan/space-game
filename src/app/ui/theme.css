@@ -48,9 +48,11 @@
   --color-surface-volcanic: #b0503c;
   --color-surface-cratered: #9c9389;
   --color-surface-desert: #d9a35f;
+  --color-surface-arid: #c9bd6a; /* a desert with small seas */
   --color-surface-continental: #4fae7a;
   --color-surface-ocean: #2b6cb0;
   --color-surface-icy: #d5ecf4;
+  --color-surface-cratered-ice: #8f8275; /* old, dark ice (S16c-4 in planning/sprint-16c.md) */
   --color-surface-hycean: #6fd0bf;
   --color-planet-sub-neptune: #93a9bd;
   --color-planet-ice-giant: #4f7fe8;

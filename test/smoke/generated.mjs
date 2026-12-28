@@ -10,24 +10,70 @@
 // (S16-31), the whole system zoomed out, and a porkchop
 // transfer planned from the stand-in's planet to the next one out. Flying the transfer
 // is in gameplay/game/generated.done.test.ts. Then sprint 16b's play (planning/sprint-16b.md, step
-// 6): the same system's companion star framed, zoomed out from and targeted, and seed 24's red
+// 6): the same system's companion star framed, zoomed out from and targeted, and a red
 // giant up close with a transfer planned round it, each run at ×10⁷. Then its step 8: the companion's
-// light, the giant's inspector, seed 46's ringed giant lit and from behind, and the real system's
-// belts. Screenshots generated-1-start.png to generated-11-belts.png.
+// light, the giant's inspector, a ringed giant lit and from behind, and the real system's
+// belts. Then sprint 16c's moons (planning/sprint-16c.md, step 7): a resonant chain's moon, its
+// traits and character line, old ice on its own map, and a hazy Titan. Screenshots
+// generated-1-start.png to generated-14-titan.png.
 
 import { resolve } from 'node:path';
+import { findSystem } from './find.mjs';
 import { freeze, outDir, smoke, url } from './lib.mjs';
 
 /**
- * A red dwarf, 0.33 M☉; the stand-in orbits gen-p1 at 0.09 AU, gen-p2 is at 0.14 AU. gen-p2's
- * surface is icy and airless; gen-p4 is icy under thin nitrogen. Since generator 10 it has a
- * companion star, Amiar B, an M dwarf at 150 AU.
+ * A red dwarf, 0.33 M☉; the stand-in orbits gen-p1 at 0.09 AU, gen-p2 is at 0.14 AU. Since
+ * sprint 16c's step 9b (S16c-48) gen-p4 is icy under 2.1 bar of nitrogen and gen-p6 icy under 0.3
+ * bar of it (generator 12 before it: gen-p2 an ocean under carbon dioxide, gen-p3 icy under a
+ * thinner one; before that, gen-p2 was icy and gen-p4 icy under nitrogen). Since generator 10 it has a companion
+ * star, Amiar B, an M dwarf at 150 AU.
  */
 const SEED = '42';
-/** A red giant of 0.13 AU, once an F star, with no companion; the stand-in orbits gen-p4. */
-const GIANT_SEED = '24';
-/** Its gas giant gen-p7 has bright ice rings. */
-const RINGED_SEED = '46';
+/**
+ * A red giant with no companion, over 15 Suns across, and a second planet within 5 AU, so that the
+ * porkchop finds a transfer from the first.
+ */
+const RED_GIANT = findSystem('a lone red giant with near planets', ({ system, summary }) => {
+  const { late, companion } = summary.star;
+  const second = summary.planets[1] && system.bodies[summary.planets[1].id].orbit;
+  return late?.phase === 'red-giant' && !companion && late.radius > 15 && second?.a < 5 * 1.496e8;
+});
+/** A gas giant with bright ice rings. */
+const RINGED = findSystem(
+  'a gas giant with bright ice rings',
+  ({ summary: { planets, rings } }) =>
+    rings.find(
+      (r) =>
+        r.kind === 'bright' &&
+        r.composition === 'ice' &&
+        planets.some((p) => p.id === r.planetId && p.kind === 'gas-giant'),
+    )?.planetId,
+);
+const moonOf = (what, test) =>
+  findSystem(what, ({ summary }) => summary.moons.find((m) => m.world && test(m.world))?.id);
+/** Sprint 16c: an Io, volcanic and kept warm by the tides of its resonant chain. */
+const CHAIN = moonOf(
+  'an Io in a resonant chain',
+  (w) =>
+    w.surface === 'volcanic' &&
+    w.traits.includes('resonant') &&
+    w.traits.includes('tidally-heated'),
+);
+/** Old, dark, cratered ice, never separated, with basins. */
+const OLD_ICE = moonOf(
+  'a moon of old unlayered ice',
+  (w) =>
+    w.surface === 'cratered-ice' &&
+    w.traits.includes('unlayered') &&
+    w.cratering?.level === 'saturated' &&
+    w.cratering.basins > 1,
+);
+/** A hazy Titan under nitrogen. */
+const TITAN = moonOf(
+  'a hazy Titan',
+  (w) =>
+    w.atmosphere.main === 'nitrogen' && w.atmosphere.pressure > 0.1 && w.traits.includes('hazy'),
+);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const probe = (page, name, ...args) =>
@@ -162,16 +208,16 @@ async function run(page, check) {
     `2. the star borrows the Sun's map, tinted ${star?.color}; its light ${star?.light}`,
   );
 
-  // 3. A planet up close: the generic look of its present-day surface, tinted, no shell for no
+  // 3. A planet up close: the generic look of its present-day surface, tinted, a shell only for
   // air, and its inspector.
   const worldOf = (id) =>
     store(page, (g, id) => g.world.getState().world.system.bodies[id].world, id);
-  await store(page, (g) => g.view.getState().select({ kind: 'body', id: 'gen-p2' }));
-  await zoomTo(page, 'gen-p2', 200);
-  await until(async () => (await probe(page, 'bodySphere', 'gen-p2'))?.textured, 10_000);
-  const planet = await probe(page, 'bodySphere', 'gen-p2');
+  await store(page, (g) => g.view.getState().select({ kind: 'body', id: 'gen-p4' }));
+  await zoomTo(page, 'gen-p4', 200);
+  await until(async () => (await probe(page, 'bodySphere', 'gen-p4'))?.textured, 10_000);
+  const planet = await probe(page, 'bodySphere', 'gen-p4');
   const textures = await probe(page, 'bodyTextures');
-  const icy = await worldOf('gen-p2');
+  const icy = await worldOf('gen-p4');
   p = await panel(page);
   check(
     planet?.textured &&
@@ -179,14 +225,16 @@ async function run(page, check) {
       icy?.surface === 'icy' &&
       planet.generic === 'icy' &&
       Object.keys(textures).some((t) => /generic\/icy/.test(t)),
-    `3. gen-p2 (${p.heading}), ${icy?.surface}, wears the generic ${planet?.generic} map tinted ${planet?.color}`,
+    `3. gen-p4 (${p.heading}), ${icy?.surface}, wears the generic ${planet?.generic} map tinted ${planet?.color}`,
+  );
+  // Since step 9b it keeps 2.1 bar of nitrogen.
+  check(
+    icy?.atmosphere.main !== undefined &&
+      (icy.atmosphere.main === 'none') === (planet.atmosphere === null),
+    `3. its air (${icy?.atmosphere.main}) has a shell exactly when there is one (${planet?.atmosphere})`,
   );
   check(
-    icy?.atmosphere.main === 'none' && planet.atmosphere === null,
-    `3. with no air (${icy?.atmosphere.main}) it has no atmosphere shell (${planet?.atmosphere})`,
-  );
-  check(
-    p.heading === 'Amiar II' && !p.sections.includes('body.star'),
+    p.heading === 'Amiar IV' && !p.sections.includes('body.star'),
     `3. its inspector: "${p.heading}", with no Star section`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-2-planet.png') });
@@ -195,7 +243,7 @@ async function run(page, check) {
   // its History, closed at first, a line per deposit.
   const deposits = await store(
     page,
-    (g) => g.world.getState().world.system.bodies['gen-p2'].deposits ?? [],
+    (g) => g.world.getState().world.system.bodies['gen-p4'].deposits ?? [],
   );
   const hadNone = !p.sections.includes('body.deposits');
   await store(page, (g) => g.view.getState().openMenu());
@@ -208,7 +256,7 @@ async function run(page, check) {
   p = await panel(page);
   const closed = (await depositToggle.getAttribute('aria-expanded')) === 'false';
   await depositToggle.click();
-  const depositList = inspector.getByRole('list', { name: 'Deposits of Amiar II' });
+  const depositList = inspector.getByRole('list', { name: 'Deposits of Amiar IV' });
   await depositList.waitFor();
   await depositList.scrollIntoViewIfNeeded();
   const depositLines = await depositList.getByRole('listitem').allTextContents();
@@ -220,7 +268,7 @@ async function run(page, check) {
       deposits.length > 0 &&
       depositLines.length === deposits.length &&
       depositLines.every((l) => / · .+ · .+ · .+ t, (small|medium|large|huge) · ./.test(l)),
-    `3a. with the developer setting on, gen-p2's Deposits section follows History, closed at first, with ${depositLines.length} lines ("${depositLines[0]}")`,
+    `3a. with the developer setting on, gen-p4's Deposits section follows History, closed at first, with ${depositLines.length} lines ("${depositLines[0]}")`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-2b-deposits.png') });
   await store(page, (g) => g.view.getState().openMenu());
@@ -228,17 +276,17 @@ async function run(page, check) {
   await menu.getByRole('checkbox', { name: 'Show generator history' }).uncheck();
   await store(page, (g) => g.view.getState().closeMenu());
 
-  // 3b. A planet with air: its shell is coloured by its main gas (nitrogen: blue).
-  await zoomTo(page, 'gen-p4', 200);
-  await until(async () => (await probe(page, 'bodySphere', 'gen-p4'))?.atmosphere, 10_000);
-  const airy = await probe(page, 'bodySphere', 'gen-p4');
-  const air = (await worldOf('gen-p4'))?.atmosphere;
+  // 3b. A planet with air: its shell is coloured by its main gas (nitrogen: Earth's blue).
+  await zoomTo(page, 'gen-p6', 200);
+  await until(async () => (await probe(page, 'bodySphere', 'gen-p6'))?.atmosphere, 10_000);
+  const airy = await probe(page, 'bodySphere', 'gen-p6');
+  const air = (await worldOf('gen-p6'))?.atmosphere;
   check(
     air?.main === 'nitrogen' &&
       airy?.atmosphere === true &&
       airy.atmosphereStyle?.color === '#7fb2ff' &&
       airy.generic === 'icy',
-    `3. gen-p4, under ${air?.pressure?.toFixed(2)} bar of ${air?.main}, has a shell coloured ${airy?.atmosphereStyle?.color}`,
+    `3. gen-p6, under ${air?.pressure?.toFixed(2)} bar of ${air?.main}, has a shell coloured ${airy?.atmosphereStyle?.color}`,
   );
 
   // 4. The whole system: zoomed out from the star until the outer planet is near its centre.
@@ -279,6 +327,7 @@ async function run(page, check) {
   await redGiant(page, check);
   await ringedGiant(page, check);
   await realBelts(page, check);
+  await moons(page, check);
 }
 
 /**
@@ -374,14 +423,14 @@ async function binary(page, check) {
 }
 
 /**
- * 7. A red giant (S16b-25's size and tint, as far as step 6 goes): seed 24's star, 0.13 AU in
- * radius. The stand-in starts clear of it, the star fills the view up close, and the stand-in plans
+ * 7. A red giant (S16b-25's size and tint, as far as step 6 goes): the first lone one with planets
+ * (`RED_GIANT`). The stand-in starts clear of it, the star fills the view up close, and the stand-in plans
  * a transfer to the next planet out.
  */
 async function redGiant(page, check) {
-  await probe(page, 'generated', GIANT_SEED);
+  await probe(page, 'generated', RED_GIANT.seed);
   await until(
-    () => store(page, (g, s) => g.world.getState().scenario.params.seed === s, GIANT_SEED),
+    () => store(page, (g, s) => g.world.getState().scenario.params.seed === s, RED_GIANT.seed),
     15_000,
   );
   await sleep(1000);
@@ -403,8 +452,8 @@ async function redGiant(page, check) {
     };
   });
   check(
-    s.phase === 'red-giant' && s.radius > 1.5e7 && s.periapsis > 2 * s.radius,
-    `7. seed ${GIANT_SEED}'s star is a ${s.phase} of ${(s.radius / 1.496e8).toFixed(2)} AU, and the stand-in's planet ${s.home} keeps ${(s.periapsis / s.radius).toFixed(1)} of its radii away`,
+    s.phase === 'red-giant' && s.radius > 1e7 && s.periapsis > 2 * s.radius,
+    `7. ${RED_GIANT.seed}'s star is a ${s.phase} of ${(s.radius / 1.496e8).toFixed(2)} AU, and the stand-in's planet ${s.home} keeps ${(s.periapsis / s.radius).toFixed(1)} of its radii away`,
   );
   await zoomTo(page, 'gen-star', 150);
   const star = await probe(page, 'bodySphere', 'gen-star');
@@ -417,11 +466,12 @@ async function redGiant(page, check) {
   await page.locator('#inspector [role="tab"][data-tab="selection"]').click();
   await sleep(300);
   const { text } = await panel(page);
+  const au = Number(text.match(/Radius[\d.]+ R☉ \(([\d.]+) AU\)/)?.[1]);
   check(
-    /F-type star · red giant/.test(text) &&
-      /Spectral typeF \(red giant\)/.test(text) &&
-      /Radius28\.8 R☉ \(0\.13 AU\)/.test(text) &&
-      /Mass lost0\.010 M☉/.test(text) &&
+    /[FG]-type star · red giant/.test(text) &&
+      /Spectral type[FG] \(red giant\)/.test(text) &&
+      Math.abs(au - s.radius / 1.496e8) < 0.006 &&
+      /Mass lost0\.\d+ M☉/.test(text) &&
       !/dwarf/.test(text),
     `7. its inspector gives the phase, size and lost mass (${text.match(/Spectral type.*?Mass lost.*?M☉/)?.[0]})`,
   );
@@ -448,13 +498,13 @@ async function redGiant(page, check) {
 
 /** 8. A giant with bright rings (S16b-27), lit and from behind, and its inspector's lines. */
 async function ringedGiant(page, check) {
-  await probe(page, 'generated', RINGED_SEED);
+  const { seed, found: id } = RINGED;
+  await probe(page, 'generated', seed);
   await until(
-    () => store(page, (g, s) => g.world.getState().scenario.params.seed === s, RINGED_SEED),
+    () => store(page, (g, s) => g.world.getState().scenario.params.seed === s, seed),
     15_000,
   );
   await sleep(1000);
-  const id = 'gen-p7';
   await store(
     page,
     (g, id) => {
@@ -478,13 +528,14 @@ async function ringedGiant(page, check) {
     10_000,
   );
   const { text } = await panel(page);
+  const span = [rings.inner, rings.outer].map((r) => (r / radius).toFixed(1)).join(' to ');
   check(
     rings.kind === 'bright' && drawn?.rings === true,
-    `8. seed ${RINGED_SEED}'s ${id} is drawn with its ${rings.kind} ${rings.composition} rings`,
+    `8. ${seed}'s ${id} is drawn with its ${rings.kind} ${rings.composition} rings`,
   );
   check(
     /RingsBright, ice/.test(text) &&
-      /Rings span1\.2 to 2\.3 radii/.test(text) &&
+      new RegExp(`Rings span${span} radii`).test(text) &&
       /Rings mass/.test(text),
     `8. its inspector describes them (${text.match(/RingsBright.*?radii/)?.[0]})`,
   );
@@ -536,6 +587,81 @@ async function realBelts(page, check) {
     !off['main-belt'].drawn && off['main-belt'].label === 'hidden',
     '9. the Belts layer turns them off, names and all',
   );
+}
+
+/** Starts a game in a generated system by its seed, and selects and frames one of its bodies. */
+async function openBody(page, seed, id) {
+  await probe(page, 'generated', seed);
+  await until(
+    () => store(page, (g, s) => g.world.getState().scenario.params.seed === s, seed),
+    15_000,
+  );
+  await sleep(1000);
+  await store(
+    page,
+    (g, id) => {
+      g.view.getState().select({ kind: 'body', id });
+      g.view.getState().focusOn({ kind: 'body', id });
+    },
+    id,
+  );
+  await cameraStill(page);
+  await page.locator('#inspector [role="tab"][data-tab="selection"]').click();
+  await sleep(300);
+  const world = await store(page, (g, id) => g.world.getState().world.system.bodies[id].world, id);
+  return { world, ...(await panel(page)) };
+}
+
+/**
+ * 10. Sprint 16c's moons (S16c-19, S16c-22): a resonant chain's moon shows its traits and its
+ * character line in the inspector; old ice wears its own map; a Titan shows its nitrogen and haze.
+ * Trait rows capitalise only their first word, so they are matched in any case.
+ */
+async function moons(page, check) {
+  const io = await openBody(page, CHAIN.seed, CHAIN.found);
+  const traits = io.text.match(/Traits(.*?)(Going on now|Orbit)/)?.[1] ?? '';
+  check(
+    io.world?.traits.includes('resonant') && /resonant/i.test(traits),
+    `10. ${CHAIN.seed}'s ${io.heading} is in a resonant chain (Traits: ${traits})`,
+  );
+  const line = await page
+    .locator('#inspector [data-section-id="body.world"] p')
+    .first()
+    .textContent();
+  check(
+    /^An? .*moon.* in a resonant chain/.test(line ?? ''),
+    `10. its World section opens with its character line ("${line}")`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-12-chain.png') });
+
+  const id = OLD_ICE.found;
+  const old = await openBody(page, OLD_ICE.seed, id);
+  await zoomTo(page, id, 200);
+  await until(async () => (await probe(page, 'bodySphere', id))?.textured, 10_000);
+  const sphere = await probe(page, 'bodySphere', id);
+  const textures = await probe(page, 'bodyTextures');
+  check(
+    old.world?.surface === 'cratered-ice' &&
+      sphere?.generic === 'old-ice' &&
+      sphere.textured &&
+      textures['textures/generic/old-ice.webp'] === 'loaded',
+    `10. ${OLD_ICE.seed}'s ${old.heading}, ${old.world?.surface}, wears the ${sphere?.generic} map tinted ${sphere?.color}`,
+  );
+  const craters = old.text.match(/Cratering(.*? km across)/)?.[1] ?? '';
+  check(
+    old.world?.cratering?.basins > 1 && /^Saturated with craters; \d+ basins/.test(craters),
+    `10. its Physical section says how cratered it is (${craters})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-13-old-ice.png') });
+
+  const titan = await openBody(page, TITAN.seed, TITAN.found);
+  const air = titan.text.match(/Air(Nitrogen, [\d.]+ m?bar)/)?.[1];
+  const titanTraits = titan.text.match(/Traits(.*?)(Going on now|Orbit)/)?.[1] ?? '';
+  check(
+    titan.world?.atmosphere.main === 'nitrogen' && !!air && /hazy/i.test(titanTraits),
+    `10. ${TITAN.seed}'s ${titan.heading} is under ${air} and hazy (Traits: ${titanTraits})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-14-titan.png') });
 }
 
 /** Waits until the camera has stopped moving and zooming. */

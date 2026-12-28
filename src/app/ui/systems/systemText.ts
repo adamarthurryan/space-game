@@ -13,6 +13,7 @@ import { EARTH_RADIUS_KM } from '../../../generation/systems/physical';
 import { smallBodiesIn, type SystemRow } from '../../../generation/systems/stats';
 import type { StarPhase, SurfaceType } from '../../../model/system/body';
 import type {
+  BackgroundFacts,
   BeltFacts,
   MigrationKind,
   MoonFacts,
@@ -73,11 +74,6 @@ export const ORIGIN_NAME: Readonly<Record<MoonOrigin, string>> = {
 export const PHASE_SHORT: Readonly<Record<StarPhase, string>> = {
   subgiant: 'subg.',
   'red-giant': 'giant',
-};
-
-const BELT_NAME: Readonly<Record<BeltFacts['group'], string>> = {
-  'inner-belt': 'Inner belt',
-  'outer-belt': 'Outer belt',
 };
 
 const CLASS_NAME: Readonly<Record<SmallBodyFacts['class'], string>> = {
@@ -301,7 +297,7 @@ export function diagramText(row: SystemRow): string {
     ...(diagram.swallowed.length > 0
       ? [`Swallowed planets: ${diagram.swallowed.map(auText).join(', ')}`]
       : []),
-    ...diagram.belts.map(beltText),
+    ...diagram.belts.map((b) => beltText(b, b.icy)),
     `Water line ${auText(waterLine)}`,
     ...(row.companion ? [companionText(row)] : []),
   ].join('. ');
@@ -309,9 +305,9 @@ export function diagramText(row: SystemRow): string {
 
 // ---- The detail pane -------------------------------------------------------------------------
 
-/** "Inner belt 2.10 to 3.30 AU". */
-export const beltText = (b: Pick<BeltFacts, 'group' | 'inner' | 'outer'>) =>
-  `${BELT_NAME[b.group]} ${b.inner.toFixed(2)} to ${auText(b.outer)}`;
+/** "Rocky belt 2.10 to 3.30 AU", by what it mostly is today (step 16b of sprint 16c). */
+export const beltText = (b: Pick<BeltFacts, 'inner' | 'outer'>, icy: boolean) =>
+  `${icy ? 'Icy' : 'Rocky'} belt ${b.inner.toFixed(2)} to ${auText(b.outer)}`;
 
 const INGREDIENTS: readonly (readonly [keyof MakeUp, string])[] = [
   ['gas', 'gas'],
@@ -349,6 +345,29 @@ export function beltLines(b: BeltFacts, distance: (km: number) => string): strin
     `${beltMassText(p.mass)} · largest radius ${distance(p.largestRadius)}`,
     `> 1 km radius: ${roughCount(over1km)} · > 100 km: ${roughCount(over100km)}`,
     beltKindsText(p.composition),
+  ];
+}
+
+/** A background group's name and place: "Drifters 0.39 to 3.30 AU", "Trojans of Tavira V, 5.20 AU". */
+export function backgroundText(
+  g: Pick<BackgroundFacts, 'kind' | 'planetId' | 'inner' | 'outer'>,
+  planetName: (id: string) => string,
+): string {
+  if (g.planetId !== undefined) {
+    return `Trojans of ${planetName(g.planetId)}, ${auText((g.inner + g.outer) / 2)}`;
+  }
+  return `${g.kind === 'drifters' ? 'Drifters' : 'Scattered'} ${g.inner.toFixed(2)} to ${auText(g.outer)}`;
+}
+
+/** What a background group holds, a line each as a belt's (`beltLines`): how many and how much, and their kinds. */
+export function backgroundLines(
+  g: Pick<BackgroundFacts, 'mass' | 'counts' | 'composition' | 'amongPlanets'>,
+): string[] {
+  const { over1km, over100km } = g.counts;
+  const among = g.amongPlanets ? ` (${roughCount(g.amongPlanets)} among the planets)` : '';
+  return [
+    `> 1 km radius: ${roughCount(over1km)}${among}${over100km > 0 ? ` · > 100 km: ${roughCount(over100km)}` : ''}`,
+    `${beltMassText(g.mass)} · ${beltKindsText(g.composition)}`,
   ];
 }
 

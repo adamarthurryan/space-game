@@ -3,16 +3,17 @@
  * become giants (S13-16 to S13-18, S13-21).
  *
  * Cores are placed outward from the disk's inner edge, each gap a ratio of distances drawn
- * around 1.7 but never less than the spacing rule's 12 mutual Hill radii (`spacing.ts`). Each
+ * around 1.7 but never less than the spacing rule's 12 mutual Hill radii, or the more that many
+ * light planets on their orbits need to last (`crowdedSeparation` in `spacing.ts`). Each
  * core gathers the solids of its feeding zone, the annulus its gap spans, from a disk whose
  * surface density falls as distance^−1.5 and whose solids scale with the disk's mass and metal
  * content. Past the water line ice joins the rock and iron, and past each other ice's line,
  * that ice too (S13-17).
  *
  * Growth is slower farther out (orbits are longer and the solids thinner): a core's growth time
- * scales as its orbital period over the surface density, with a stronger dependence on the
- * star's mass than the period's (tuned, see `GROWTH_STAR_EXPONENT`), and mass grows as time³
- * (oligarchic growth).
+ * scales as its orbital period over the surface density, so as 1/√M★ from the orbits alone
+ * (`GROWTH_STAR_EXPONENT`; S16c-41, decision 667: no tuning toward a share of giants), and mass
+ * grows as time³ (oligarchic growth).
  * Cores that would take longer than `GROWTH_LIMIT` stop part-grown. A core that passes
  * `CRITICAL_CORE_MASS` before the gas is gone becomes a gas giant; one that gets there late and
  * holds ice becomes an ice giant (S13-18). A lighter core, of `ENVELOPE_MIN_CORE` or more, that
@@ -27,7 +28,7 @@ import { DEG } from '../../foundation/math/units';
 import type { BodyId } from '../../model/system/body';
 import { THIN_ENVELOPE_MIN } from './physical';
 import { bodyRng } from './seed';
-import { EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
+import { crowdedSeparation, EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
 import type {
   DiskFacts,
   HistoryEntry,
@@ -49,13 +50,20 @@ const FIRST_CORE_RANGE = [1.5, 10] as const;
 /** Rock and iron as a share of the disk's gas, at the Sun's metal content. */
 const DUST_TO_GAS = 0.01;
 /**
- * A core's solids relative to its feeding zone's: log-normal. Above 1 on average, as cores also
- * sweep up solids drifting in from farther out.
+ * A core's solids relative to its feeding zone's: log-normal around 2 (S16c-41, reconsidered and
+ * kept). A core keeps its own zone's solids and also catches some of the pebbles drifting in
+ * through its orbit from farther out. A core catches a few to about ten per cent of the pebbles
+ * that pass it (Lambrechts & Johansen 2014, A&A 572, A107; Ormel & Liu 2018, A&A 615, A178), and
+ * the disk outside a typical core holds 10 to 20 times its zone's solids, shared with the cores
+ * outside it. So about as much again as its own zone. The same factor is what core-accretion
+ * models of Jupiter need over the minimum-mass nebula (Pollack et al. 1996, about 4 × at 5 AU, for
+ * a disk the size of ours with a narrower zone). The spread covers how much a core catches.
  */
 const EFFICIENCY_MEDIAN = 2;
 const EFFICIENCY_LN_SD = 0.5;
-/** Heavier stars make heavier cores, beyond their heavier disks: giants are commoner round them. */
-const EFFICIENCY_STAR_EXPONENT = 0.7;
+// The star's mass enters a core's solids only through its disk, whose mass is a share of the
+// star's (S16c-41: `EFFICIENCY_STAR_EXPONENT`, 0.7, tuned so giants came out commoner round heavier
+// stars, is gone).
 /** Ices per unit of rock and iron, added past each line (S13-17). */
 const WATER_PER_ROCK = 1.5;
 const AMMONIA_PER_ROCK = 0.15;
@@ -69,14 +77,15 @@ export const IRON_SHARE = [0.25, 0.4] as const;
 /** Years for a core at 1 AU round a solar-mass star in the reference disk to finish growing. */
 export const GROWTH_TIME_1AU = 1e4;
 /** Reference solids surface density at 1 AU, M⊕/AU²: 1% of a 0.01 M☉ disk reaching 50 AU. */
-const REFERENCE_SOLIDS_1AU =
+export const REFERENCE_SOLIDS_1AU =
   (DUST_TO_GAS * 0.01 * EARTH_MASSES_PER_SUN) / (4 * Math.PI * Math.sqrt(50));
 const GROWTH_LN_SD = 0.5;
 /**
- * Growth is faster round heavier stars: √M* from the orbits, and more, tuned so that giants are
- * commoner round heavier stars (decision 626) even though their ice lines lie farther out.
+ * Growth is faster round heavier stars as the orbits are (the period goes as 1/√M★): 0.5, from
+ * the orbits alone (S16c-41, decision 667; was 2, tuned so giants came out commoner round heavier
+ * stars, decision 626).
  */
-const GROWTH_STAR_EXPONENT = 2;
+export const GROWTH_STAR_EXPONENT = 0.5;
 /** Years after which cores stop growing, part-grown if slow. */
 export const GROWTH_LIMIT = 3e7;
 /** Cores lighter than this × √(star mass) are left as debris (belts come in sprint 14). */
@@ -252,8 +261,7 @@ export function coreOutcome(
   const sigma1 = solidsDensity1AU(star, disk);
   const r = d.gapRatio;
   const zoneRock = 4 * Math.PI * sigma1 * Math.sqrt(a) * (r ** 0.25 - r ** -0.25);
-  const fullSolids =
-    zoneRock * solidsPerRock * d.efficiency * star.mass ** EFFICIENCY_STAR_EXPONENT;
+  const fullSolids = zoneRock * solidsPerRock * d.efficiency;
 
   const surface = sigma1 * solidsPerRock * a ** -1.5;
   const fullTime =
@@ -369,6 +377,8 @@ function placeCores(
   // The last planet placed, for the spacing rule, and the last core tried, for the gap.
   let prev: { a: number; mass: number } | null = null;
   let lastA: number | null = null;
+  // What the planets' orbits will be like, and for how long they must last.
+  const crowd = { e: ECCENTRICITY_SCALE, i: INCLINATION_SCALE, years: star.age };
 
   for (let k = 0; k < MAX_CANDIDATES && bodies.length < MAX_PLANETS; k++) {
     const id = planetId(bodies.length + 1);
@@ -377,11 +387,14 @@ function placeCores(
     let out = coreOutcome(star, disk, a, d);
     if (prev) {
       // Pushing a core out makes it heavier, which may push it again: a few rounds settle it.
-      let need = minOuterDistance(prev, totalOf(out.mass), star.mass);
+      const inner = prev;
+      const reach = (mass: number) =>
+        minOuterDistance(inner, mass, star.mass, crowdedSeparation(inner, mass, star.mass, crowd));
+      let need = reach(totalOf(out.mass));
       for (let round = 0; round < SPACING_ROUNDS && a < need && need <= disk.outerEdge; round++) {
         a = need * (1 + 1e-9);
         out = coreOutcome(star, disk, a, d);
-        need = minOuterDistance(prev, totalOf(out.mass), star.mass);
+        need = reach(totalOf(out.mass));
       }
       if (a < need) break;
     }

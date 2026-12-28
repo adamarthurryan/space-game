@@ -55,8 +55,18 @@ export const BELT_DENSITY: Readonly<Record<BeltClass, number>> = {
 /** What a belt is, without its place. */
 export type BeltPopulation = NonNullable<BeltFacts['population']>;
 
-export const beltKind = (group: BeltFacts['group']): BeltKind =>
-  group === 'inner-belt' ? 'asteroid' : 'kuiper';
+/**
+ * What kind of belt it is: a Kuiper belt lies beyond the last planet with more of it beyond the water
+ * line than inside. Round a compact system the belt past the last planet is often of rock, an asteroid
+ * belt like one between planets (step 16b of sprint 16c). Its edges and the line are where it formed.
+ */
+export const beltKind = (
+  { group, inner, outer }: Pick<BeltFacts, 'group' | 'inner' | 'outer'>,
+  waterLine: number,
+): BeltKind => (group === 'outer-belt' && (inner + outer) / 2 >= waterLine ? 'kuiper' : 'asteroid');
+/** Mostly ice today: a belt a red giant has dried isn't. */
+export const isIcyBelt = ({ population }: Pick<BeltFacts, 'population'>): boolean =>
+  (population?.composition.icy ?? 0) >= 0.5;
 /** The id of the belt on the system, and of its stream. */
 export const beltId = (group: BeltFacts['group']): string =>
   group === 'inner-belt' ? 'gen-belt-inner' : 'gen-belt-outer';
@@ -80,7 +90,7 @@ export function drawBelt(rng: Rng): BeltDraws {
 }
 
 /** A piece of the size law, for radii from the next piece's `from` up to its own. */
-interface Piece {
+export interface Piece {
   /** km. */
   from: number;
   /** N(>from). */
@@ -102,21 +112,22 @@ function sizeLaw(kind: BeltKind, largest: number, d: BeltDraws): Piece[] {
 }
 
 /** N(>R): 0 from the largest body's radius up. */
-function countOver(law: readonly Piece[], radius: number): number {
+export function countOver(law: readonly Piece[], radius: number): number {
   const piece = law.filter((p) => radius < p.from).at(-1);
   return piece ? piece.count * (piece.from / radius) ** piece.slope : 0;
 }
 
 /** The radius of the body with this many larger or equal to it. */
-function radiusOfRank(law: readonly Piece[], rank: number): number {
+export function radiusOfRank(law: readonly Piece[], rank: number): number {
   const piece = law.filter((p) => p.count <= rank).at(-1)!;
   return piece.from * (piece.count / rank) ** (1 / piece.slope);
 }
 
-const sphere = (radius: number) => (4 / 3) * Math.PI * radius ** 3;
+/** km³. */
+export const sphere = (radius: number) => (4 / 3) * Math.PI * radius ** 3;
 
 /** km³: the volume of the law's bodies from `BELT_MIN_RADIUS` to `to`. */
-function volumeUnder(law: readonly Piece[], to: number): number {
+export function volumeUnder(law: readonly Piece[], to: number): number {
   let volume = 0;
   law.forEach((p, k) => {
     const hi = Math.min(p.from, to);
@@ -239,19 +250,30 @@ export function beltMix(place: BeltPlace): Record<BeltClass, number> {
 }
 
 /** AU: where an equilibrium temperature falls to `ICE_LOSS_TEMPERATURE` round a star, L☉. */
-function dryLine(luminosity: number): number {
+export function dryLine(luminosity: number): number {
   return Math.sqrt(luminosity) * (equilibriumTemperatureAt(1) / ICE_LOSS_TEMPERATURE) ** 2;
 }
 
 // ---- The step -----------------------------------------------------------------------------------
 
-/** The mix of one of a system's belts, `scale` being how much its orbits have widened. */
-function mixOf(belt: BeltFacts, ws: WorkingSystem, star: StarFacts): Record<BeltClass, number> {
+/** One of a system's belts where it formed: before a red giant's orbits widened. */
+function formedBelt(belt: BeltFacts, star: StarFacts): BeltFacts {
+  const scale = lateOrbitScale(star);
+  return { ...belt, inner: belt.inner / scale, outer: belt.outer / scale };
+}
+
+/** The mix of a belt, given where it formed (`formedBelt`). */
+function mixOf(
+  belt: BeltFacts,
+  kind: BeltKind,
+  ws: WorkingSystem,
+  star: StarFacts,
+): Record<BeltClass, number> {
   const scale = lateOrbitScale(star);
   return beltMix({
-    kind: beltKind(belt.group),
-    inner: belt.inner / scale,
-    outer: belt.outer / scale,
+    kind,
+    inner: belt.inner,
+    outer: belt.outer,
     iceLines: ws.disk!.iceLines,
     implanted: ws.migration === 'grand-tack' && belt.group === 'inner-belt',
     ...(star.late ? { dryInside: dryLine(star.late.luminosity) / scale } : {}),
@@ -275,7 +297,9 @@ export function beltStep(ws: WorkingSystem, stage: Rng): WorkingSystem {
         i: b.i,
       }));
     const draws = drawBelt(purposeRng(stage, beltId(belt.group), 'population'));
-    const population = beltPopulation(beltKind(belt.group), named, mixOf(belt, ws, star), draws);
+    const formed = formedBelt(belt, star);
+    const kind = beltKind(formed, disk.iceLines.water);
+    const population = beltPopulation(kind, named, mixOf(formed, kind, ws, star), draws);
     return population ? { ...belt, population } : belt;
   });
   return { ...ws, belts };

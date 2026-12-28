@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  crowdedSeparation,
+  lastingSeparation,
   hillSeparation,
   minOuterDistance,
   MIN_HILL_SEPARATION,
@@ -81,5 +83,24 @@ describe('the gap between whole orbits (step 7b of sprint 15)', () => {
     expect(damped).toBeCloseTo(MIN_ORBIT_GAP_HILL, 9);
     // Round orbits too close even so: nothing is left.
     expect(eccentricityDamping(inner, { ...outer, a: 1.01 }, 1)).toBe(0);
+  });
+});
+
+describe('room for many planets together (step 16d of sprint 16c)', () => {
+  it('grows slowly with the orbits to last, as Pu & Wu 2015 found', () => {
+    // Their figure for a billion orbits, and one tenfold more.
+    expect(lastingSeparation(1, 1, 1e9)).toBeCloseTo(9.17, 2);
+    expect(lastingSeparation(1, 1, 1e10) - lastingSeparation(1, 1, 1e9)).toBeCloseTo(0.7, 9);
+    // Farther out a year is fewer orbits.
+    expect(lastingSeparation(10, 1, 1e9)).toBeLessThan(9);
+  });
+
+  it('is most for light planets on eccentric orbits, and the plain rule for giants', () => {
+    const orbits = { e: 0.05, i: 0.035, years: 5e9 };
+    const room = (mass: number, more = orbits) => crowdedSeparation({ a: 5, mass }, mass, 1, more);
+    expect(room(2)).toBeGreaterThan(room(5));
+    expect(room(5)).toBeGreaterThan(MIN_HILL_SEPARATION);
+    expect(room(300)).toBe(MIN_HILL_SEPARATION);
+    expect(room(5, { ...orbits, e: 0, i: 0 })).toBe(MIN_HILL_SEPARATION);
   });
 });

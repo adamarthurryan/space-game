@@ -1,4 +1,4 @@
-import { MAX_EVOLVED_AGE, RGB_END } from './lateStar';
+import { RGB_END } from './lateStar';
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../foundation/math/rng';
 import {
@@ -10,6 +10,9 @@ import {
   ELEMENT_SPREAD,
   lifetimeOf,
   luminosityOf,
+  MAX_AGE,
+  maxAgeOf,
+  MIN_AGE,
   MIN_STAR_TEMPERATURE,
   radiusOf,
   STAR_MASS_RANGE,
@@ -66,13 +69,13 @@ describe('stage 1, the cloud', () => {
       const [lo, hi] = STAR_MASS_RANGE[star.type];
       expect(star.mass).toBeGreaterThanOrEqual(lo);
       expect(star.mass).toBeLessThan(hi);
-      expect(star.age).toBeGreaterThanOrEqual(1e9);
-      // An evolved star is past its lifetime, up to the giant branch's tip (S16b-10).
-      if (star.late) {
-        expect(star.age).toBeGreaterThanOrEqual(star.lifetime);
-        expect(star.age).toBeLessThanOrEqual(star.lifetime * (1 + RGB_END));
-        expect(star.age).toBeLessThanOrEqual(MAX_EVOLVED_AGE);
-      } else expect(star.age).toBeLessThanOrEqual(Math.min(10e9, 0.9 * star.lifetime));
+      // Evenly from 0.3 Gyr to 11 Gyr or the giant branch's tip; evolved exactly when past the
+      // lifetime (S16c-33).
+      expect(star.age).toBeGreaterThanOrEqual(MIN_AGE);
+      expect(star.age).toBeLessThan(maxAgeOf(star.lifetime));
+      expect(star.age).toBeLessThanOrEqual(MAX_AGE);
+      expect(star.age).toBeLessThanOrEqual(star.lifetime * (1 + RGB_END));
+      expect(Boolean(star.late)).toBe(star.age > star.lifetime);
       expect(star.metallicity).toBeGreaterThanOrEqual(10 ** -0.5);
       expect(star.metallicity).toBeLessThanOrEqual(10 ** 0.5);
       expect(star.earlyHeat).toBeGreaterThanOrEqual(0.3);
@@ -81,6 +84,37 @@ describe('stage 1, the cloud', () => {
     for (const [type, share] of STAR_TYPE_MIX) {
       expect(Math.abs(counts[type] / n - share), type).toBeLessThan(0.05);
     }
+  });
+
+  it('draws ages evenly up to 11 Gyr or the tip; about 11% of F and 5% of G stars are evolved, no M or K', () => {
+    const n = 20_000;
+    const tally: Record<StarType, { n: number; evolved: number; young: number }> = {
+      M: { n: 0, evolved: 0, young: 0 },
+      K: { n: 0, evolved: 0, young: 0 },
+      G: { n: 0, evolved: 0, young: 0 },
+      F: { n: 0, evolved: 0, young: 0 },
+    };
+    let lowest = Infinity;
+    for (let k = 0; k < n; k++) {
+      const star = cloudStage(emptyWorkingSystem(`a${k}`), stageRng(`a${k}`, 'cloud')).star!;
+      const t = tally[star.type];
+      t.n++;
+      if (star.late) t.evolved++;
+      if (star.age < 1e9) t.young++;
+      lowest = Math.min(lowest, star.age);
+      // An M or K star outlives the oldest age.
+      if (star.type === 'M' || star.type === 'K') expect(star.lifetime).toBeGreaterThan(MAX_AGE);
+    }
+    expect(tally.M.evolved + tally.K.evolved).toBe(0);
+    // F: τ is even over the last 0.12 of 1.12 lifetimes less 0.3 Gyr, about 11%.
+    expect(tally.F.evolved / tally.F.n).toBeGreaterThan(0.09);
+    expect(tally.F.evolved / tally.F.n).toBeLessThan(0.14);
+    // G: only the heavier third or so can be, so about 4 to 5%.
+    expect(tally.G.evolved / tally.G.n).toBeGreaterThan(0.03);
+    expect(tally.G.evolved / tally.G.n).toBeLessThan(0.07);
+    // Young systems: an M star's ages span 0.3 to 11 Gyr, so about 0.7 / 10.7 are under 1 Gyr.
+    expect(tally.M.young / tally.M.n).toBeCloseTo(0.7 / 10.7, 1);
+    expect(lowest).toBeLessThan(0.35e9);
   });
 
   it('maps uniform draws to types at the shares', () => {

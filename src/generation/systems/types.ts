@@ -6,6 +6,7 @@
  */
 
 import type {
+  BackgroundGroup,
   Belt,
   BodyId,
   BodySystem,
@@ -27,9 +28,11 @@ export { ruleText } from './evolution/rules';
  * planning/sprint-15.md, decision 636). A generated scenario's params record it, so what is made
  * again from the seed (the history) is shown only when it still matches. Not the save version: a
  * save holds its whole system. 9: bodies' deposits (S16-7 in planning/sprint-16.md). 10: wide
- * binaries, red giants, belts' populations and rings (planning/sprint-16b.md).
+ * binaries, red giants, belts' populations and rings (planning/sprint-16b.md). 11: body-level
+ * diversity (planning/sprint-16c.md), from its climate fixes on (S16c-9 to S16c-11). 12: its part
+ * 2, from giants without the tuning and the new ages on (S16c-41, S16c-33).
  */
-export const GENERATOR_VERSION = 10;
+export const GENERATOR_VERSION = 12;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -80,7 +83,8 @@ export interface ElementMix {
 }
 
 /**
- * A body's chemistry: the system's mix with its own scatter, and the make-up of its ices by where
+ * A body's chemistry: the system's mix, measured against rock (`rockMix`: over the star's metals, so
+ * 1 is as much of the element for its iron and silicon as the Sun has), with its own scatter, and the make-up of its ices by where
  * it formed (S16-4, S16-5). Pure, from stage 1, stage 2 and the body's formation.
  */
 export interface Chemistry {
@@ -249,6 +253,14 @@ export interface MoonFacts {
   world?: WorldFacts;
   /** Its deposits, as on the body (S16-9). */
   deposits: Deposit[];
+  /**
+   * A resonant chain (S16c-6 in planning/sprint-16c.md): its place in the planet's chain (0 for the
+   * innermost member), its period ratio to the moon inside it (`[2, 1]` for 2 : 1; `[1, 1]` for the
+   * innermost), and, for a chain that broke, when (years after collapse). Absent for a moon in none.
+   */
+  chain?: { place: number; ratio: [number, number]; brokenAt?: number };
+  /** The forced eccentricity a chain keeps up (S16c-12); absent outside a chain. */
+  forcedE?: number;
 }
 
 /** A belt body, stray or comet as the generator made it. */
@@ -288,6 +300,12 @@ export interface BeltFacts {
   population?: Omit<Belt, 'id' | 'name' | 'parentId' | 'inner' | 'outer'>;
 }
 
+/**
+ * Small bodies outside the belts (step 16e of sprint 16c, `evolution/background.ts`): the
+ * `BackgroundGroup` the conversion puts on the system, distances in km there. Here they are in AU.
+ */
+export type BackgroundFacts = Omit<BackgroundGroup, 'id' | 'parentId'>;
+
 /** The facts sprint 14's browser will list (S13-1). */
 /**
  * Heat flowing out of a body's interior today, per area, relative to Earth's (S16b-68): `total`, and
@@ -297,6 +315,9 @@ export interface InteriorHeat {
   total: number;
   tidal: number;
 }
+
+/** How far life has come in an ocean under ice (S16c-34): nothing there makes oxygen. */
+export type LifeUnderIce = 'none' | 'simple' | 'complex' | 'sentient';
 
 export interface SystemSummary {
   seed: string;
@@ -323,14 +344,17 @@ export interface SystemSummary {
   /** By planet, then outward. */
   moons: MoonFacts[];
   belts: BeltFacts[];
+  /** Drifters, then Trojans outward, then the scattered bodies (step 16e of sprint 16c). */
+  background: BackgroundFacts[];
   /** The A numbers in order, then the C numbers (S14-24). */
   smallBodies: SmallBodyFacts[];
   /**
-   * Stage 6's results that aren't on a Body, by body: life under ice today (S15-27), and when
+   * Stage 6's results that aren't on a Body, by body: how far life has come under its ice, or
+   * its hydrogen, today (S15-27, S16c-34; step 16d of sprint 16c), and when
    * surface life ended on a world that had it (for the rows' `livedOnce`, S16-1). Only bodies with
    * either are listed.
    */
-  hidden: Record<BodyId, { lifeUnderIce: boolean; lifeEnded?: number }>;
+  hidden: Record<BodyId, { lifeUnderIce: LifeUnderIce; lifeEnded?: number }>;
   /** Interior heat by body, for each stepped planet and moon but the giants (S16b-68). */
   heat: Record<BodyId, InteriorHeat>;
   /** Planets' rings, outward (S16b-20 in planning/sprint-16b.md). */
@@ -340,10 +364,29 @@ export interface SystemSummary {
    * orbit each had before, AU from the star (a moon's is its planet's).
    */
   swallowed: { id: BodyId; name: string; role: SwallowedBody['role']; a: number; time: number }[];
-  /** Bodies frozen at turnoff with liquid water today: a red giant's thaw (S16b-15). */
+  /** Bodies frozen at turnoff with liquid water since, boiled or not: a red giant's thaw (S16b-15, S16c-47). */
   thawed: BodyId[];
   /** The planet whose orbit the companion stretched, if any (S16b-8). */
   kozai?: BodyId;
+  /** Each giant's resonant chain of moons, inside out (S16c-6 in planning/sprint-16c.md). */
+  chains: { planetId: BodyId; moonIds: BodyId[] }[];
+  /** How hard the system was bombarded, and its late spike (S16c-36). */
+  bombardment: SystemRate;
+  /** Embryos' blows to planets that are still there (S16c-38), by planet outward. */
+  giantImpacts: (GiantImpact & { id: BodyId })[];
+  /** Every dated episode of stage 6, oldest first (S16c-23). */
+  episodes: EpisodeFacts[];
+}
+
+/** The kinds of dated episode (S16c-25, S16c-26). */
+export type EpisodeKind = 'snowball' | 'overturn';
+
+/** One dated episode on a body (S16c-23): years after collapse; no `end` while still going on. */
+export interface EpisodeFacts {
+  bodyId: BodyId;
+  kind: EpisodeKind;
+  start: number;
+  end?: number;
 }
 
 // ---- Private to generation/systems/ (S13-5) ----------------------------------------------------
@@ -389,6 +432,16 @@ export interface WorkingMoon {
   formedAt: number;
   /** Years. */
   formedTime: number;
+  /** A disk moon's place in its giant's resonant chain (S16c-6, `resonance.ts`), as `MoonFacts.chain`. */
+  chain?: { place: number; ratio: [number, number]; brokenAt?: number };
+  /**
+   * AU, from the star: where in the star's disk ices like its own are found, to read against the ice
+   * lines, for a moon that didn't take them from the star's disk at `formedAt` (S16c-43): a disk
+   * moon's by the temperature of its giant's disk (`giantDisk.ts`), an impact moon's its planet's.
+   */
+  iceFrom?: number;
+  /** The forced eccentricity its chain kept up (S16c-12): its orbit's `e` while the chain holds. */
+  forcedE?: number;
 }
 
 /** A belt body, stray or comet in the making (S14-3). */
@@ -427,7 +480,60 @@ export interface SwallowedBody {
   time: number;
 }
 
-/** A large impact on a planet or moon (S14-8). */
+/**
+ * How hard a system is bombarded (S16c-36), each relative to the Solar System's: what building the
+ * planets left over, and today's asteroids and comets.
+ */
+export interface SystemRate {
+  leftovers: number;
+  asteroids: number;
+  comets: number;
+  /**
+   * The late spike, in a system with a giant: when the giants' orbits went unstable (years after the
+   * collapse) and what it brings the Moon's place, craters ≥ 1 km per km².
+   */
+  spike?: { time: number; craters: number };
+}
+
+/**
+ * How fast craters fall on one body (S16c-36, `impactRate.ts`): craters ≥ 1 km per km² from the early
+ * rain in all, a year from the steady one, and from the spike in all, each times the body's `scale`
+ * (its pull on impactors and the size of the craters they leave).
+ */
+export interface BodyRate {
+  scale: number;
+  early: number;
+  steady: number;
+  spike?: { time: number; craters: number };
+}
+
+/** One body's bombardment (S16c-38), stage 5's; its dated basins are in `WorkingSystem.impacts`. */
+export interface Bombarded {
+  rate: BodyRate;
+  /** Years after the collapse: when its crust could first keep a crater. */
+  from: number;
+  /** Basins (≥ 300 km) from then to the star's age. */
+  basins: number;
+  /** The typical speed of what strikes it, km/s (`hitSpeed`). */
+  speed: number;
+}
+
+/** An embryo's blow to a planet (S16c-38), for its moon (S16c-44) and what it leaves (S16c-29). */
+export interface GiantImpact {
+  /** Years after the collapse. */
+  time: number;
+  /** The impactor's mass, as a share of the planet's. */
+  share: number;
+  /** What it left (S16c-29, `giantImpacts.ts`). */
+  outcome?: ImpactOutcome;
+  /** With `stripped-mantle`: the share of its rock and water the planet lost. */
+  stripped?: number;
+}
+
+/** What a giant impact left on its planet (S16c-29), the trait of the same name. */
+export type ImpactOutcome = 'stripped-mantle' | 'two-faced' | 'knocked-over';
+
+/** A dated basin on a planet or moon (S16c-38). */
 export interface Impact {
   /** Years after the cloud's collapse. */
   time: number;
@@ -447,9 +553,19 @@ export interface WorkingSystem {
   /** Stage 5's bodies are lists of their own (S14-3), so `bodies` holds planets only. */
   moons: WorkingMoon[];
   belts: BeltFacts[];
+  /** Small bodies outside the belts, made after them in stage 6; empty before. */
+  background: BackgroundFacts[];
   smallBodies: WorkingSmallBody[];
-  /** Large impacts by body, oldest first; a body without any has no entry (S14-8). For sprint 15. */
+  /** The system's impact rate (S16c-36), from stage 5. */
+  impactRate?: SystemRate;
+  /** Each solid planet's and large moon's bombardment (S16c-38); empty before stage 5. */
+  bombarded: Record<BodyId, Bombarded>;
+  /** Each body's largest basins, oldest first; a body without any has no entry (S16c-38). */
   impacts: Record<BodyId, Impact[]>;
+  /** Embryos' blows by planet, at most one each (S16c-38). */
+  giantImpacts: Record<BodyId, GiantImpact>;
+  /** Planets whose tilt wanders (S16c-28), from stage 5: `tiltIsFree` in `giantImpacts.ts`. */
+  chaoticTilt: Record<BodyId, true>;
   /** Removed bodies are kept here with their history. */
   removed: WorkingBody[];
   migration: MigrationKind;
@@ -473,7 +589,7 @@ export interface WorkingSystem {
    * was. A swallowed planet is also in `removed`; moons and small bodies leave their lists.
    */
   swallowed?: SwallowedBody[];
-  /** Stepped bodies frozen at turnoff with liquid water today (S16b-15); absent when none. */
+  /** Stepped bodies frozen at turnoff with liquid water since (S16b-15, S16c-47); absent when none. */
   thawed?: BodyId[];
 }
 

@@ -15,6 +15,8 @@
  * - **Moons** (S14-22, S14-23). A disk moon's orbit has its planet's equator as reference plane,
  *   and goes round with the planet's spin; other moons' orbits are in the map plane. Moons made in
  *   place and large captured ones are locked to their planet, spinning about their orbit's pole.
+ *   An unbroken resonant chain's members take angles that put them in resonance (S16c-6,
+ *   `chainPhases`), from the same draws.
  * - **Small captured moons, asteroids and comets** spin every 4 to 20 hours about a random axis
  *   (S14-23). They have no atmosphere.
  * - **Radii** of moons and small bodies come from their ingredients' densities (S14-21).
@@ -39,22 +41,26 @@ import {
   type BodyInput,
   type BodyRotation,
   type AtmosphereGas,
+  type BackgroundGroup,
   type Belt,
   type BodySystem,
   type Rings,
   type WorldFacts,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
+import { backgroundId } from './evolution/background';
 import { beltId } from './evolution/belts';
 import { companionName } from './companion';
 import { lateOrbitScale, todayStar } from './lateStar';
 import { isLockedMoon } from './moons';
+import { chainPhases } from './resonance';
 import { asteroidName, beltName, cometName, moonName, planetName, starName } from './names';
 import {
   AIR_TOP,
   ALBEDO,
   conditionsOf,
   EARTH_RADIUS_KM,
+  fluxFactor,
   GM_EARTH,
   GM_SUN,
   radiusOf,
@@ -63,6 +69,7 @@ import {
 } from './physical';
 import { bodyRng, stageRng } from './seed';
 import { smallBodyClass } from './smallBodies';
+import { tiltIsFree } from './giantImpacts';
 import { isLocked } from './tides';
 import {
   STAR_ID,
@@ -106,7 +113,7 @@ export const GIANT_ATMOSPHERE_KM = 1000;
 export const MAX_ATMOSPHERE_KM = GIANT_ATMOSPHERE_KM;
 /** The gas constant, J/(mol K). */
 const GAS_CONSTANT = 8.314;
-/** Molar masses, kg/mol: the main gas stands for the whole air. */
+/** Molar masses, kg/mol, weighted by `molarMassOf` over the air's listed gases. */
 export const MOLAR_MASS: Readonly<Record<Exclude<AtmosphereGas, 'none'>, number>> = {
   hydrogen: 0.002016,
   'carbon-dioxide': 0.04401,
@@ -121,14 +128,17 @@ export { ALBEDO };
 
 // ---- Rules --------------------------------------------------------------------------------------
 
-/** Equilibrium temperature, K, at distance a (AU) from a star of this luminosity (L☉). */
-export function equilibriumTemperature(luminosity: number, a: number): number {
-  return (278.6 * ((1 - ALBEDO) * luminosity) ** 0.25) / Math.sqrt(a);
+/**
+ * Equilibrium temperature, K, on an orbit of semi-major axis a (AU) and eccentricity e round a star
+ * of this luminosity (L☉): the light averaged over the orbit (`fluxFactor`, S16c-9).
+ */
+export function equilibriumTemperature(luminosity: number, a: number, e: number): number {
+  return (278.6 * ((1 - ALBEDO) * luminosity * fluxFactor(e)) ** 0.25) / Math.sqrt(a);
 }
 
 /**
  * A body's atmosphere height, km, from its present-day air (S15-32): the scale height RT/(μg) at
- * the surface, times ln(P / `AIR_TOP`), the e-foldings down to the top: about 120 km for Earth,
+ * the surface (μ the air's mean, `molarMassOf`), times ln(P / `AIR_TOP`), the e-foldings down to the top: about 120 km for Earth,
  * 90 for Mars, 290 for Venus and Titan. Giants and envelopes keep `GIANT_ATMOSPHERE_KM`; an airless
  * body has none. `mu` in km³/s², `radiusKm` the surface's.
  */
@@ -137,8 +147,24 @@ export function atmosphereHeightOf(world: WorldFacts, mu: number, radiusKm: numb
   if (pressure === undefined) return GIANT_ATMOSPHERE_KM;
   if (main === 'none' || !(pressure > AIR_TOP)) return 0;
   const gravity = (mu / radiusKm ** 2) * 1000;
-  const scaleKm = (GAS_CONSTANT * world.temperature) / (MOLAR_MASS[main] * gravity) / 1000;
+  const scaleKm = (GAS_CONSTANT * world.temperature) / (molarMassOf(world) * gravity) / 1000;
   return Math.min(MAX_ATMOSPHERE_KM, scaleKm * Math.log(pressure / AIR_TOP));
+}
+
+/**
+ * kg/mol: the mean molar mass of a world's air, its listed gases weighted by their pressures (step
+ * 8b of planning/sprint-16c.md); the main gas's where none are listed.
+ */
+export function molarMassOf({ atmosphere: { gases, main } }: WorldFacts): number {
+  let sum = 0;
+  let weighted = 0;
+  for (const [gas, p] of Object.entries(gases) as [keyof typeof MOLAR_MASS, number][]) {
+    sum += p;
+    weighted += p * MOLAR_MASS[gas];
+  }
+  if (sum > 0) return weighted / sum;
+  if (main === 'none') throw new Error('An airless world has no molar mass');
+  return MOLAR_MASS[main];
 }
 
 /** A unit vector in ecliptic axes as a pole's RA and Dec in ICRF. */
@@ -190,7 +216,7 @@ export interface ConversionDraws {
   w0: number;
 }
 
-export function drawConversion(rng: Rng): ConversionDraws {
+export function drawConversion(rng: Rng, free = false): ConversionDraws {
   const lan = range(rng, 0, TWO_PI);
   const argp = range(rng, 0, TWO_PI);
   const meanAnomaly = range(rng, 0, TWO_PI);
@@ -200,7 +226,7 @@ export function drawConversion(rng: Rng): ConversionDraws {
   const isotropic = Math.acos(range(rng, -1, 1));
   const tiltAzimuth = range(rng, 0, TWO_PI);
   const w0 = range(rng, 0, TWO_PI);
-  return { lan, argp, meanAnomaly, day, tilt: wild ? isotropic : small, tiltAzimuth, w0 };
+  return { lan, argp, meanAnomaly, day, tilt: wild || free ? isotropic : small, tiltAzimuth, w0 };
 }
 
 /** All of a moon's or small body's conversion draws. The spin is only for one that isn't locked. */
@@ -260,10 +286,34 @@ function moonMotion(
   return { orbit, rotation: rotationAbout(axis, orbit.meanMotion, d.w0) };
 }
 
+/**
+ * A planet's moons' draws (in `moons`' order) with an unbroken resonant chain's angles set by
+ * `chainPhases` (S16c-6): each pair's resonant angle 0, each three's Laplace angle 180°. The same
+ * draws, transformed; a broken chain drifts, so its members keep theirs.
+ */
+function withChainPhases(moons: readonly WorkingMoon[], draws: SmallDraws[]): SmallDraws[] {
+  const members = moons
+    .map((m, k) => ({ m, k }))
+    .filter(({ m }) => m.chain && m.chain.brokenAt === undefined)
+    .sort((p, q) => p.m.chain!.place - q.m.chain!.place);
+  if (members.length < 2) return draws;
+  const phased = chainPhases(
+    members.map(({ k }) => draws[k]!),
+    members.map(({ m }) => m.chain!.ratio),
+  );
+  const out = [...draws];
+  members.forEach(({ k }, j) => (out[k] = { ...draws[k]!, ...phased[j]! }));
+  return out;
+}
+
 // ---- The conversion -----------------------------------------------------------------------------
 
-export interface Converted {
+export interface Converted extends ConvertedFacts {
   system: BodySystem;
+}
+
+/** The conversion's facts, for the summary. */
+export interface ConvertedFacts {
   /** The star's invented name. */
   name: string;
   /** Outward from the star. */
@@ -279,6 +329,29 @@ export interface Converted {
  * distance.
  */
 export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
+  const { inputs, belts, background, facts } = convertBodies(ws);
+  const system = buildBodySystem(
+    epochJd,
+    inputs,
+    belts.length > 0 ? belts : undefined,
+    background.length > 0 ? background : undefined,
+  );
+  return { system, ...facts };
+}
+
+/**
+ * The conversion without building and validating the `BodySystem`, for a caller that only wants the
+ * summary (`systemRows`). A system that fails validation is found by `convertSystem`.
+ */
+export const convertFacts = (ws: WorkingSystem): ConvertedFacts => convertBodies(ws).facts;
+
+/** The bodies and belts to build the system from, and the facts beside them. */
+function convertBodies(ws: WorkingSystem): {
+  inputs: BodyInput[];
+  belts: Belt[];
+  background: BackgroundGroup[];
+  facts: ConvertedFacts;
+} {
   const { star } = ws;
   if (!star) throw new Error('convertSystem: the star is not made yet');
   const name = starName(stageRng(ws.seed, 'names'));
@@ -361,11 +434,11 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
   const planets: PlanetFacts[] = [];
   const outward = [...ws.bodies].sort((p, q) => p.a - q.a);
   outward.forEach((b, k) => {
-    const d = drawConversion(bodyRng(conversion, b.id));
+    const d = drawConversion(bodyRng(conversion, b.id), tiltIsFree(ws, b.id));
     const mass = totalMass(b.mass);
     // At the present day: a thin envelope's size depends on its flux and age (S15-17).
     const radius = radiusOf(b.mass, conditionsOf(b, today));
-    const temperature = equilibriumTemperature(today.luminosity, b.a);
+    const temperature = equilibriumTemperature(today.luminosity, b.a, b.e);
     const mu = mass * GM_EARTH;
     // A node a stage fixed (the Kozai step, S16b-31) stands; the draw is made all the same.
     const lan = b.lan ?? d.lan;
@@ -419,8 +492,12 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
   for (const planet of planets) {
     const host = inputs.find((b) => b.id === planet.id)!;
     const own = ws.moons.filter((m) => m.planetId === planet.id).sort((p, q) => p.a - q.a);
+    const draws = withChainPhases(
+      own,
+      own.map((m) => drawSmall(bodyRng(conversion, m.id))),
+    );
     own.forEach((m, k) => {
-      const d = drawSmall(bodyRng(conversion, m.id));
+      const d = draws[k]!;
       const mu = totalMass(m.mass) * GM_EARTH;
       const radius = smallRadiusKm(m.mass);
       const name = moonName(planet.name, k + 1);
@@ -448,6 +525,8 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         a: (m.a * AU_KM) / host.radius,
         ...(world ? { world } : {}),
         deposits: depositsOf(m.id),
+        ...(m.chain ? { chain: { ...m.chain, ratio: [...m.chain.ratio] } } : {}),
+        ...(m.forcedE !== undefined ? { forcedE: m.forcedE } : {}),
       });
     });
   }
@@ -505,7 +584,10 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         ? [
             {
               id: beltId(group),
-              name: beltName(name, group),
+              name: beltName(
+                name,
+                group === 'outer-belt' && (population.kind === 'kuiper' || ws.belts.length > 1),
+              ),
               parentId: STAR_ID,
               inner: inner * AU_KM,
               outer: outer * AU_KM,
@@ -515,6 +597,13 @@ export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
         : [],
     )
     .sort((p, q) => p.inner - q.inner);
-  const system = buildBodySystem(epochJd, inputs, belts.length > 0 ? belts : undefined);
-  return { system, name, planets, moons, smallBodies };
+  // The asteroids outside them (step 16e of sprint 16c), in the generator's order.
+  const background = ws.background.map((group): BackgroundGroup => ({
+    ...group,
+    id: backgroundId(group),
+    parentId: STAR_ID,
+    inner: group.inner * AU_KM,
+    outer: group.outer * AU_KM,
+  }));
+  return { inputs, belts, background, facts: { name, planets, moons, smallBodies } };
 }

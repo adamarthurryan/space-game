@@ -13,7 +13,7 @@ import {
 } from '../../generation/scenarios/scenario';
 import { GENERATOR_VERSION } from '../../generation/systems/types';
 import { createWorld } from '../../model/sim/world';
-import { getBody, validateBodySystem } from '../../model/system/body';
+import { getBody, LIFE_STATES, validateBodySystem } from '../../model/system/body';
 import { binarySystem, ringedSystem } from '../../model/system/testSystem';
 import {
   decodeSaveJson,
@@ -141,11 +141,14 @@ describe('fromSave (test 6)', () => {
     planet.world = {
       surface: 'icy',
       temperature: 120,
-      atmosphere: { pressure: 0, main: 'none', oxygen: false },
+      atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
       ice: { polar: false, subsurface: true, global: true },
       ocean: 'under-ice',
       volcanic: false,
       life: 'none',
+      surfaceAge: 0,
+      traits: [],
+      ongoing: [],
     };
     planet.atmosphereHeight = 0;
     const file = decodeSaveJson(encodeSaveJson(toSave(w, { seed: 0, params }, null)));
@@ -154,6 +157,13 @@ describe('fromSave (test 6)', () => {
     expect(r.world.system.bodies[planet.id]!.world).toEqual(planet.world);
     expect(r.scenarioParams).toEqual(params);
     expect(r.scenarioParams).toMatchObject({ generator: GENERATOR_VERSION });
+    // Every stage of life (step 14c of sprint 16c added the last).
+    for (const life of LIFE_STATES) {
+      planet.world.life = life;
+      const again = fromSave(decodeSaveJson(encodeSaveJson(toSave(w, { seed: 0, params }, null))));
+      if (!again.ok) throw new Error(again.reason);
+      expect(again.world.system.bodies[planet.id]!.world!.life).toBe(life);
+    }
   });
 
   it("keeps bodies' deposits through the JSON round trip, every number exactly (S16-9)", () => {
@@ -166,6 +176,7 @@ describe('fromSave (test 6)', () => {
         grade: 'rich',
         concentration: 0.0312345678901234,
         tonnes: 1.234567890123e11,
+        rarity: 0.5,
         setting: 'crust',
         rule: 'plate-sulfides',
       },
@@ -174,6 +185,7 @@ describe('fromSave (test 6)', () => {
         grade: 'bulk',
         concentration: 0.3,
         tonnes: 7e9,
+        rarity: 0.5,
         setting: 'basin',
         rule: 'dry-basin-salts',
       },
@@ -197,6 +209,9 @@ describe('fromSave (test 6)', () => {
     };
     getBody(system, 'star').star!.phase = 'red-giant';
     system.belts = ringedSystem().belts!;
+    const { parentId, inner, outer, mass, counts, largestRadius, composition } = system.belts[0]!;
+    const group = { parentId, inner, outer, mass, counts, largestRadius, composition };
+    system.background = [{ ...group, id: 'drifters', kind: 'drifters' }];
     expect(validateBodySystem(system)).toEqual([]);
     const w = createWorld(system, 0);
     const file = decodeSaveJson(encodeSaveJson(toSave(w, scenario, null)));

@@ -175,11 +175,14 @@ describe('looks from world (S15-33 to S15-35)', () => {
     ({
       surface: 'cratered',
       temperature: 280,
-      atmosphere: { pressure: 0, main: 'none', oxygen: false, ...air },
+      atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false, ...air },
       ice: { polar: false, subsurface: false, global: false },
       ocean: 'none',
       volcanic: false,
       life: 'none',
+      surfaceAge: 4e9,
+      traits: [],
+      ongoing: [],
       ...over,
     }) as WorldFacts;
   /** A Mars-sized generated planet with this world. */
@@ -197,10 +200,12 @@ describe('looks from world (S15-33 to S15-35)', () => {
       ['ocean', 'mars', 'ocean'],
       ['continental', 'mars', 'continental'],
       ['desert', 'mars', 'desert'],
+      ['arid', 'mars', 'desert'],
       ['volcanic', 'mars', 'volcanic'],
       ['molten', 'mars', 'lava'],
       ['cratered', 'mars', 'cratered'],
       ['icy', 'mars', 'icy'],
+      ['cratered-ice', 'mars', 'old-ice'],
       ['hycean', 'neptune', 'banded'],
       ['gaseous', 'jupiter', 'gas-giant'],
       ['gaseous', 'neptune', 'ice-giant'],
@@ -243,6 +248,22 @@ describe('looks from world (S15-33 to S15-35)', () => {
       world: world({ surface: 'icy' }),
     };
     expect(bodyStyle(moon).surface.tint).toBe(smallBodyTint(bodyDensity(moon), moon.id));
+    // Old, cratered ice is grey-brown and darker than fresh ice, on a moon too (S16c-4).
+    const old = rgb(surface(world({ surface: 'cratered-ice', temperature: 60 })).tint);
+    expect(Math.max(...old.map((c) => c!))).toBeLessThan(170);
+    expect(old[0]!).toBeGreaterThan(old[2]!);
+    const oldMoon = bodyStyle({ ...moon, world: world({ surface: 'cratered-ice' }) }).surface;
+    expect(oldMoon.generic).toBe('old-ice');
+    expect(oldMoon.tint).not.toBe(smallBodyTint(bodyDensity(moon), moon.id));
+    // Dark on its leading side: darker still (S16c-17), and so are ice and craters.
+    const lightness = (hex: string) => Math.max(...rgb(hex).map((c) => c!));
+    for (const kind of ['cratered-ice', 'icy', 'cratered'] as const) {
+      const plain = surface(world({ surface: kind, temperature: 60 })).tint;
+      const dark = surface(
+        world({ surface: kind, temperature: 60, traits: ['dark-leading'] }),
+      ).tint;
+      expect(lightness(dark), kind).toBeLessThan(0.85 * lightness(plain));
+    }
   });
 
   it('colours the shell by main gas, hazy in thick air, and none without air', () => {
@@ -274,7 +295,7 @@ describe('looks from world (S15-33 to S15-35)', () => {
       world: world({
         surface: 'gaseous',
         temperature: 160,
-        atmosphere: { main: 'hydrogen', oxygen: false },
+        atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       }),
     };
     expect(atmosphereStyle(giant)!.color).toBe(bodyStyle(giant).surface.tint);

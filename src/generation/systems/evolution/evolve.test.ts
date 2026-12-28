@@ -7,6 +7,7 @@ import { emptyWorkingSystem, generateSystem, runStages, STAGES, summaryOf } from
 import { lateTrack, RGB_END } from '../lateStar';
 import { MIN_STAR_RADII } from '../smallBodies';
 import { stageRng } from '../seed';
+import { seedsOf } from '../stats';
 import { ruleText } from '../types';
 import { createRng, next } from '../../../foundation/math/rng';
 import { purposeRng } from '../seed';
@@ -24,7 +25,7 @@ import {
   stepTimes,
   swellingEntry,
 } from './evolve';
-import type { Process } from './processes';
+import { stepOf, type Process } from './processes';
 import { replay } from './replay';
 import type { Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
@@ -45,6 +46,7 @@ const counter = (id: string, odds: Rule['odds'], once = false): Rule => ({
   odds,
   once,
   effect: (s) => ({ impactsApplied: s.impactsApplied + 1 }),
+  time: (_s, _f, c) => c.time,
   log: `Toy rule ${id}`,
 });
 
@@ -76,10 +78,16 @@ describe('stage 6, evolution (S15-1)', () => {
     const out = evolutionStage(ws, stageRng('42', 'evolution'), [], []);
     expect(out).not.toBe(ws);
     expect(ws).toEqual(before);
-    // Only the small bodies' pass (S15-30) logs anything.
+    // Only the small bodies' pass (S15-30) and the rings (S16b-20, which need no rule) log anything.
     const small = new Set(ws.smallBodies.map((b) => b.id));
+    const ring = (h: { event: string }) =>
+      h.event === 'rings-formed' || h.event === 'ring-ice-lost';
     for (const [id, entries] of Object.entries(out.history)) {
-      if (!small.has(id)) expect(entries, id).toEqual(before.history[id]);
+      if (!small.has(id))
+        expect(
+          entries.filter((h) => !ring(h)),
+          id,
+        ).toEqual(before.history[id]);
     }
     // Every planet and moon above the major-body mass has its last values, here its first.
     const bodies = stateBodies(ws);
@@ -103,7 +111,7 @@ describe('stage 6, evolution (S15-1)', () => {
     for (const [id, h] of Object.entries(summary.hidden)) {
       const { lifeUnderIce, lifeEnded } = ws.states[id]!;
       expect(h).toEqual(lifeEnded === undefined ? { lifeUnderIce } : { lifeUnderIce, lifeEnded });
-      expect(lifeUnderIce || lifeEnded !== undefined).toBe(true);
+      expect(lifeUnderIce !== 'none' || lifeEnded !== undefined).toBe(true);
     }
     for (const p of summary.planets) {
       // The envelope stage 6 left (S15-16), in the planet's mass too.
@@ -194,7 +202,8 @@ describe('the engine (S15-11 to S15-13)', () => {
     }
     expect(fired / runs.length).toBeCloseTo(1 - (1 - p) ** span, 1);
     const c = { ...contexts[5]!, dt: 5e8 };
-    expect(ruleOdds(counter('t', { perGyr: 0.36 }), body.values, body.fixed, c)).toBeCloseTo(
+    const step = stepOf(body.values, body.fixed, c);
+    expect(ruleOdds(counter('t', { perGyr: 0.36 }), body.values, body.fixed, c, step)).toBeCloseTo(
       0.2,
       9,
     );
@@ -204,6 +213,7 @@ describe('the engine (S15-11 to S15-13)', () => {
         body.values,
         body.fixed,
         c,
+        step,
       ),
     ).toBe(0.7);
   });
@@ -228,6 +238,7 @@ describe('the engine (S15-11 to S15-13)', () => {
       when: () => true,
       odds: 0.3,
       effect: (s, _f, c, rng) => ({ wetYears: s.wetYears + c.time * next(rng) }),
+      time: (_s, _f, c) => c.time,
       log: 'Marks',
     };
     const other: Rule = {
@@ -235,6 +246,7 @@ describe('the engine (S15-11 to S15-13)', () => {
       when: () => true,
       odds: 0.5,
       effect: (_s, _f, _c, rng) => ({ heat: next(rng) }),
+      time: (_s, _f, c) => c.time,
       log: 'Other',
     };
     for (const rng of streams(20)) {
@@ -261,7 +273,7 @@ describe('the engine (S15-11 to S15-13)', () => {
       set: { surfaceTemperature: s.surfaceTemperature + 1 },
       crossed:
         c.time > 1e9 && s.waterState !== 'vapour'
-          ? [{ id: 'boiled', changes: { waterState: 'vapour' } }]
+          ? [{ id: 'boiled', changes: { waterState: 'vapour' }, time: c.time }]
           : [],
     });
     const { values, entries } = evolveBody(body, contexts, createRng('p'), [], [warm]);
@@ -281,6 +293,7 @@ describe('the engine (S15-11 to S15-13)', () => {
         air: { ...s.air, nitrogen: next(rng) },
         volcanic: !s.volcanic,
       }),
+      time: (_s, _f, c) => c.time,
       log: 'Air',
     };
     const out = evolutionStage(ws42, stageRng('42', 'evolution'), [airy, counter('tick', 0.1)]);
@@ -437,14 +450,14 @@ describe('a red giant’s late steps (S16b-13)', () => {
     const tell = (tau: number, role: 'planet' | 'moon') =>
       swellingEntry(
         at(tau),
-        { role, a: 2 },
+        { role, a: 2, e: 0 },
         { surfaceTemperature: 200 },
         { surfaceTemperature: 300 },
       );
     expect(
       swellingEntry(
         SUN,
-        { role: 'planet', a: 2 },
+        { role: 'planet', a: 2, e: 0 },
         { surfaceTemperature: 1 },
         { surfaceTemperature: 2 },
       ),
@@ -464,9 +477,13 @@ describe('a red giant’s late steps (S16b-13)', () => {
   });
 
   it('replays every stepped body’s entries to its last state, late steps included (S15-10)', () => {
-    for (const seed of ['seed-178', 'seed-313', 'seed-681', 'seed-219']) {
+    // The first four evolved stars.
+    let evolved = 0;
+    for (const seed of seedsOf({ prefix: 'seed-', from: 1, count: 1000 })) {
+      if (!STAGES[0]![1](emptyWorkingSystem(seed), stageRng(seed, STAGES[0]![0])).star!.late)
+        continue;
+      if (++evolved > 4) break;
       const before = beforeEvolution(seed);
-      expect(before.star!.late, seed).toBeDefined();
       const ws = evolutionStage(before, stageRng(seed, 'evolution'));
       for (const b of stateBodies(before)) {
         if (!ws.states[b.id]) continue;
@@ -474,6 +491,7 @@ describe('a red giant’s late steps (S16b-13)', () => {
         expect(replay(b.values, entries), `${seed} ${b.id}`).toEqual(ws.states[b.id]);
       }
     }
+    expect(evolved).toBeGreaterThanOrEqual(4);
   });
 });
 

@@ -2,16 +2,17 @@
  * Stage 1, the cloud's collapse: the star and its mix of elements (S13-10 to S13-13).
  *
  * The type is drawn first by the mix of decision 625, then a mass within its range. Luminosity,
- * radius and temperature follow from the mass by power laws (S13-11); the age is drawn within
- * the star's life (S13-12); the metal content and the early radioactive heat are one number
+ * radius and temperature follow from the mass by power laws (S13-11); the age is drawn evenly up
+ * to the end of the star's red giant branch, and a G or F star past its lifetime is evolved
+ * (S16c-33, decision 663, amending S13-12 and S16b-10); the metal content and the early radioactive heat are one number
  * each (S13-13). The element ratios (phosphorus, sulfur, C/O, uranium) come from a stream of their
- * own, so adding them changed none of the star's draws (S16-3). So do a red giant's late life
- * (S16b-10, `lateStar.ts`) and a wide companion (S16b-2, `companion.ts`).
+ * own, so adding them changed none of the star's draws (S16-3). So does a wide companion (S16b-2,
+ * `companion.ts`).
  */
 
 import { next, normal, range, type Rng } from '../../foundation/math/rng';
 import { COMPANION_ID, companionName, drawCompanion } from './companion';
-import { drawLateLife } from './lateStar';
+import { RGB_END, withLateLife } from './lateStar';
 import { starName } from './names';
 import { purposeRng, stageRng } from './seed';
 import {
@@ -85,8 +86,23 @@ export const MIN_STAR_TEMPERATURE = 2900;
 /** The Sun's main-sequence lifetime, years. */
 export const SUN_LIFETIME = 10e9;
 
-const MIN_AGE = 1e9;
-const MAX_AGE = 10e9;
+/**
+ * Years: the youngest age (S16c-33, decision 663). Planets, giant impacts and impact moons are all
+ * made within about the first 0.15 Gyr (`LATE_DELAY` in `moons.ts`), so a system this young has
+ * them all, still under heavy bombardment.
+ */
+export const MIN_AGE = 0.3e9;
+/** Years: the oldest age, about the age of the Milky Way's thin disk. */
+export const MAX_AGE = 11e9;
+
+/**
+ * Years: the oldest a star of this lifetime is drawn (S16c-33): `MAX_AGE`, or the end of its red
+ * giant branch if sooner (`RGB_END` lifetimes after turnoff; what follows, the helium flash and a
+ * white dwarf, is not modelled).
+ */
+export function maxAgeOf(lifetime: number): number {
+  return Math.min(MAX_AGE, lifetime * (1 + RGB_END));
+}
 
 /** Relative to the Sun's: mass^4.5 above half a solar mass, mass^2.6 below, joined at 0.5. */
 export function luminosityOf(mass: number): number {
@@ -173,19 +189,16 @@ export function cloudStage(ws: WorkingSystem, rng: Rng): WorkingSystem {
   const [mMin, mMax] = STAR_MASS_RANGE[type];
   const mass = range(rng, mMin, mMax);
   const life = lifetimeOf(mass, luminosityOf(mass));
-  const age = range(rng, MIN_AGE, Math.min(MAX_AGE, 0.9 * life));
+  // Evenly in time, so a share of the stars that can leave the main sequence have (S16c-33).
+  const age = range(rng, MIN_AGE, maxAgeOf(life));
   const feH = clamp(normal(rng, 0, FE_H_SD), -FE_H_LIMIT, FE_H_LIMIT);
   const [hMin, hMax] = EARLY_HEAT_RANGE;
   const earlyHeat = Math.exp(range(rng, Math.log(hMin), Math.log(hMax)));
   const metallicity = 10 ** feH;
   const elements = drawElements(metallicity, purposeRng(rng, STAR_ID, 'elements'));
-  // A rare G or F star has left the main sequence (S16b-10): from its own stream, so no other draw
-  // moves; the age drawn above is then unused. Its facts stay the main-sequence star's, with today's
-  // in `late` (S16b-11).
-  const main = drawLateLife(
-    purposeRng(rng, STAR_ID, 'late-life'),
-    starFor(type, mass, age, metallicity, earlyHeat, elements),
-  );
+  // A G or F star past its lifetime is evolved (S16c-33). Its facts stay the main-sequence star's,
+  // with today's in `late` (S16b-11). The late-life stream of S16b-10 is gone: nothing is drawn.
+  const main = withLateLife(starFor(type, mass, age, metallicity, earlyHeat, elements));
   // Last, from its own stream, so a system without a companion is unchanged (S16b-2). Its name
   // is the main star's, from the names stream, which this reads but doesn't move.
   const companion = drawCompanion(purposeRng(rng, STAR_ID, 'companion'), main);

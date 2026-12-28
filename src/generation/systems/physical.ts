@@ -27,7 +27,7 @@
  */
 
 import { G } from '../../foundation/math/units';
-import { MAJOR_MASS_THRESHOLD_KG } from '../../model/system/body';
+import { AIR_TOP_BAR, MAJOR_MASS_THRESHOLD_KG } from '../../model/system/body';
 import { EARTH_MASSES_PER_SUN } from './spacing';
 import type { Ingredient, StarFacts } from './types';
 
@@ -82,14 +82,28 @@ const EARTH_GRAVITY = 9.807;
 /** Bond albedo assumed for equilibrium temperatures. */
 export const ALBEDO = 0.3;
 
-/** The top of an atmosphere, bar (S15-32): air thinner than this at the surface is none. */
-export const AIR_TOP = 1e-6;
+/**
+ * The top of an atmosphere, bar (S15-32): air thinner than this at the surface is none. The
+ * model's `AIR_TOP_BAR`, which a world's listed gases also go by.
+ */
+export const AIR_TOP = AIR_TOP_BAR;
 /** Equilibrium temperature at Earth's flux with no albedo, K. */
 const EQUILIBRIUM_1AU = 278.6;
 
 /** Equilibrium temperature, K, at a flux (F⊕), with albedo `ALBEDO`. */
 export function equilibriumTemperatureAt(flux: number): number {
   return EQUILIBRIUM_1AU * ((1 - ALBEDO) * flux) ** 0.25;
+}
+
+/**
+ * The light a body on an orbit of eccentricity `e` receives over a whole orbit, relative to a round
+ * orbit of the same semi-major axis: 1/√(1 − e²), since the flux goes as 1/r² and the time spent at
+ * r as r² (S16c-9; Williams & Pollard 2002, "Earth-like worlds on eccentric orbits"). Every flux
+ * stage 6 computes, the conversion's equilibrium temperatures and small bodies' deposit temperatures
+ * take it, so one temperature holds everywhere. A thin envelope's radius (`conditionsOf`) doesn't.
+ */
+export function fluxFactor(e: number): number {
+  return 1 / Math.sqrt(1 - e * e);
 }
 
 /**

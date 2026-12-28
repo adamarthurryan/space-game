@@ -4,6 +4,7 @@
  */
 
 import type { Rng } from '../../../foundation/math/rng';
+import type { Process, Step } from './processes';
 import type { BodyFixed, BodyStateValues, StepContext } from './state';
 
 export interface Rule {
@@ -11,7 +12,8 @@ export interface Rule {
   id: string;
   /** Who the rule applies to at all, checked once. */
   applies?: (f: BodyFixed) => boolean;
-  when: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => boolean;
+  /** `step` tells when what holds now began, inside this step (`Step.dates`). */
+  when: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext, step: Step) => boolean;
   /**
    * Per step: a chance, or the chance for this step from dt (`perGyr`). 'once' rules stop after
    * firing. A rule whose odds are exactly 1 draws nothing for them (its stream is made only if its
@@ -20,7 +22,7 @@ export interface Rule {
   odds:
     | number
     | { perGyr: number }
-    | ((s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => number);
+    | ((s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext, step: Step) => number);
   once?: boolean;
   /**
    * May fire again in the same step while `when` holds (one draw each time), for events with dates
@@ -33,8 +35,24 @@ export interface Rule {
     c: StepContext,
     rng: Rng,
   ) => Partial<BodyStateValues>;
-  /** The entry's date, years after collapse, from the values before the effect; the step's time if absent. */
-  time?: (s: Readonly<BodyStateValues>, f: BodyFixed, c: StepContext) => number;
+  /**
+   * The entry's date, years after collapse, inside the step, from the values before the effect. A date
+   * that falls by chance is drawn from the rule's own stream, `rng`, after the draw against its odds
+   * (undefined for a rule whose odds are 1).
+   */
+  time: (
+    s: Readonly<BodyStateValues>,
+    f: BodyFixed,
+    c: StepContext,
+    step: Step,
+    rng: Rng | undefined,
+  ) => number;
+  /**
+   * Processes run once the rule has fired, over the rest of the step from its date: for a change whose
+   * effects the step's processes, already run, would otherwise only show at the next. A function, as
+   * the modules import each other in a ring.
+   */
+  then?: () => readonly Process[];
   /**
    * The entry's `data`, from the values before the effect (e.g. a crater's width). `start` holds the
    * values at the start of the step, before its processes: the last known before an entry dated

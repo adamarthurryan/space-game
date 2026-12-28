@@ -7,6 +7,7 @@
 
 import { create } from 'zustand';
 import type { RawMaterialId } from '../../foundation/content/materials';
+import { SHORTLIST } from '../../foundation/content/shortlist';
 import {
   seedRangeProblem,
   smallBodiesIn,
@@ -14,8 +15,9 @@ import {
   type SystemRow,
 } from '../../generation/systems/stats';
 import type { MigrationKind, StarType } from '../../generation/systems/types';
+import type { CrateringLevel, OngoingProcess, WorldTrait } from '../../model/system/body';
 import { runJob } from './jobs';
-import { ROWS_PER_CHUNK } from './jobTable';
+import { ROWS_PER_CHUNK, seedCount, type SeedSource } from './jobTable';
 
 /** The range as typed: the numbers are text, so a field can be empty while it is edited. */
 export interface RangeForm {
@@ -80,7 +82,7 @@ export interface SortOrder {
 
 export const giantsIn = (r: SystemRow) => r.gasGiants + r.iceGiants;
 
-/** S14-33, S15-39, S16-29 and S16b-29, and a search. A star type or migration is listed unless it is in `hidden`. */
+/** S14-33, S15-39, S16-29, S16b-29 and sprint 16c, and a search. A star type or migration is listed unless it is in `hidden`. */
 export interface BrowserFilters {
   /** Part of a seed or a star's name, in any case. */
   search: string;
@@ -93,9 +95,15 @@ export interface BrowserFilters {
   temperate: boolean;
   /** A planet or large moon with a surface ocean today (S15-39). */
   ocean: boolean;
+  /** …or with small seas, too little water for an ocean (step 16b of sprint 16c). */
+  smallSeas: boolean;
   hycean: boolean;
   /** Surface life today. */
   life: boolean;
+  /** …that has come to complex life or further (S16c-34)… */
+  complexLife: boolean;
+  /** …and to sentient life (step 14c of sprint 16c). */
+  sentientLife: boolean;
   /** S16-29: a rich deposit of this material somewhere, or null for any. */
   hasRich: RawMaterialId | null;
   /** No deposit of this material anywhere, or null for any. */
@@ -108,6 +116,14 @@ export interface BrowserFilters {
   evolved: boolean;
   /** A planet with bright rings. */
   brightRings: boolean;
+  /** Sprint 16c: a planet or large moon with this trait, or null for any. */
+  hasTrait: WorldTrait | null;
+  /** …with a surface this cratered (S16c-37), or null for any. */
+  cratering: CrateringLevel | null;
+  /** A planet or large moon with something going on today (S16c-7). */
+  ongoing: boolean;
+  /** …or with this going on, or null for any (sprint 16c's step 12). */
+  process: OngoingProcess | null;
 }
 
 export const NO_FILTERS: BrowserFilters = {
@@ -120,14 +136,21 @@ export const NO_FILTERS: BrowserFilters = {
   impactMoon: false,
   temperate: false,
   ocean: false,
+  smallSeas: false,
   hycean: false,
   life: false,
+  complexLife: false,
+  sentientLife: false,
   hasRich: null,
   lacks: null,
   lifeEver: false,
   binary: false,
   evolved: false,
   brightRings: false,
+  hasTrait: null,
+  cratering: null,
+  ongoing: false,
+  process: null,
 };
 
 export const filtering = (f: BrowserFilters): boolean =>
@@ -140,14 +163,21 @@ export const filtering = (f: BrowserFilters): boolean =>
   f.impactMoon ||
   f.temperate ||
   f.ocean ||
+  f.smallSeas ||
   f.hycean ||
   f.life ||
+  f.complexLife ||
+  f.sentientLife ||
   f.hasRich !== null ||
   f.lacks !== null ||
   f.lifeEver ||
   f.binary ||
   f.evolved ||
-  f.brightRings;
+  f.brightRings ||
+  f.hasTrait !== null ||
+  f.cratering !== null ||
+  f.ongoing ||
+  f.process !== null;
 
 function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
   return (
@@ -159,14 +189,21 @@ function passes(r: SystemRow, f: BrowserFilters, search: string): boolean {
     (!f.impactMoon || r.impactMoons > 0) &&
     (!f.temperate || r.temperate > 0) &&
     (!f.ocean || r.oceans > 0) &&
+    (!f.smallSeas || r.smallSeas > 0) &&
     (!f.hycean || r.hycean > 0) &&
     (!f.life || r.living > 0) &&
+    (!f.complexLife || r.complexLife > 0) &&
+    (!f.sentientLife || r.sentientLife > 0) &&
     (f.hasRich === null || r.materials[f.hasRich] === 'rich') &&
     (f.lacks === null || r.materials[f.lacks] === 'none') &&
     (!f.lifeEver || r.livedOnce > 0) &&
     (!f.binary || r.companion !== null) &&
     (!f.evolved || r.starPhase !== 'main-sequence') &&
     (!f.brightRings || r.brightRings > 0) &&
+    (f.hasTrait === null || (r.traits[f.hasTrait] ?? 0) > 0) &&
+    (f.cratering === null || (r.cratering[f.cratering] ?? 0) > 0) &&
+    (f.process === null || (r.ongoing[f.process] ?? 0) > 0) &&
+    (!f.ongoing || Object.values(r.ongoing).some((n) => n > 0)) &&
     (search === '' ||
       r.seed.toLowerCase().includes(search) ||
       r.name.toLowerCase().includes(search))
@@ -194,7 +231,7 @@ export function visibleRows(
 
 interface SystemBrowserState {
   form: RangeForm;
-  /** The last finished job's rows, in the order of seeds; null before the first. */
+  /** The last finished job's rows, in the order of the range or the shortlist; null before the first. */
   rows: readonly SystemRow[] | null;
   /** Systems made so far, while a job runs. */
   progress: { done: number; total: number } | null;
@@ -207,6 +244,8 @@ interface SystemBrowserState {
   setForm(patch: Partial<RangeForm>): void;
   /** Makes the form's range in the job worker, replacing a job already running (S14-30). */
   generate(): void;
+  /** Makes the shortlist's systems instead, in its order; the typed range stays. */
+  loadShortlist(): void;
   /** Stops the job; the rows from before it stay. */
   cancel(): void;
   /** Sorts by a column, or reverses it if it is the one sorted by (S14-32). */
@@ -218,39 +257,25 @@ interface SystemBrowserState {
 
 let abort: AbortController | null = null;
 
-export const useSystemBrowser = create<SystemBrowserState>()((set, get) => ({
-  form: DEFAULT_RANGE,
-  rows: null,
-  progress: null,
-  error: null,
-  sort: { key: 'seed', descending: false },
-  filters: NO_FILTERS,
-  selected: null,
-
-  setForm: (patch) => set((s) => ({ form: { ...s.form, ...patch }, error: null })),
-
-  generate: () => {
-    const range = rangeOf(get().form);
-    const problem = seedRangeProblem(range);
-    if (problem !== null) {
-      set({ error: problem });
-      return;
-    }
+export const useSystemBrowser = create<SystemBrowserState>()((set, get) => {
+  /** Makes a row per seed in the job worker, replacing a job already running. */
+  const make = (source: SeedSource) => {
     abort?.abort();
+    const total = seedCount(source);
     const ctl = new AbortController();
     abort = ctl;
     // Only the latest job reports: an aborted one rejects after its successor has started.
     const report = (patch: Partial<SystemBrowserState>) => {
       if (abort === ctl) set(patch);
     };
-    set({ progress: { done: 0, total: range.count }, error: null });
-    runJob('systemRows', range, {
+    set({ progress: { done: 0, total }, error: null });
+    runJob('systemRows', source, {
       signal: ctl.signal,
       onProgress: (chunks) =>
         report({
           progress: {
-            done: Math.min(chunks * ROWS_PER_CHUNK, range.count),
-            total: range.count,
+            done: Math.min(chunks * ROWS_PER_CHUNK, total),
+            total,
           },
         }),
     }).then(
@@ -269,19 +294,40 @@ export const useSystemBrowser = create<SystemBrowserState>()((set, get) => ({
         });
       },
     );
-  },
+  };
 
-  cancel: () => {
-    abort?.abort();
-    abort = null;
-    set({ progress: null });
-  },
+  return {
+    form: DEFAULT_RANGE,
+    rows: null,
+    progress: null,
+    error: null,
+    sort: { key: 'seed', descending: false },
+    filters: NO_FILTERS,
+    selected: null,
 
-  sortBy: (key) =>
-    set(({ sort }) => ({
-      sort: { key, descending: sort.key === key ? !sort.descending : false },
-    })),
-  setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
-  resetFilters: () => set({ filters: NO_FILTERS }),
-  select: (selected) => set({ selected }),
-}));
+    setForm: (patch) => set((s) => ({ form: { ...s.form, ...patch }, error: null })),
+
+    generate: () => {
+      const range = rangeOf(get().form);
+      const problem = seedRangeProblem(range);
+      if (problem !== null) set({ error: problem });
+      else make(range);
+    },
+
+    loadShortlist: () => make(SHORTLIST.map((s) => s.seed)),
+
+    cancel: () => {
+      abort?.abort();
+      abort = null;
+      set({ progress: null });
+    },
+
+    sortBy: (key) =>
+      set(({ sort }) => ({
+        sort: { key, descending: sort.key === key ? !sort.descending : false },
+      })),
+    setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
+    resetFilters: () => set({ filters: NO_FILTERS }),
+    select: (selected) => set({ selected }),
+  };
+});

@@ -1,4 +1,5 @@
 import type { HistoryEntry } from '../../../generation/systems/types';
+import { withEarths } from '../layout/Readout';
 import { changesText, entryLine, historyEntries, timeText, type NameOf } from '../historyText';
 import styles from './HistoryList.module.css';
 
@@ -26,7 +27,7 @@ export function HistoryList({
         return (
           <li key={k} className={styles['entry']}>
             <span className={styles['time']}>{timeText(entry.time)}</span>
-            <span className={styles['line']}>{entryLine(entry, nameOf)}</span>
+            <span className={styles['line']}>{withEarths(entryLine(entry, nameOf))}</span>
             {changes !== '' && <span className={styles['changes']}>{changes}</span>}
           </li>
         );

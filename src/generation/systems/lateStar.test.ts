@@ -1,21 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { createRng } from '../../foundation/math/rng';
 import { luminosityOf, starFor, STAR_MASS_RANGE } from './cloud';
 import {
-  canEvolve,
-  drawLateLife,
-  EVOLVED_CHANCE,
   L_TIP,
   lateOrbitScale,
   lateTrack,
   MASS_LOSS_TIP,
-  MAX_EVOLVED_AGE,
   RGB_END,
   SUBGIANT_END,
   TIDAL_REACH_JUPITER,
   TIDAL_REACH_SMALL,
   tidalReach,
   todayStar,
+  withLateLife,
 } from './lateStar';
 import type { StarType } from './types';
 
@@ -63,59 +59,30 @@ describe('the late track (S16b-12)', () => {
   });
 });
 
-describe('the late-life draw (S16b-10)', () => {
-  it('evolves only G and F stars that can be, at their chance; most are subgiants', () => {
-    const tally: Record<StarType, { n: number; evolved: number }> = {
-      M: { n: 0, evolved: 0 },
-      K: { n: 0, evolved: 0 },
-      G: { n: 0, evolved: 0 },
-      F: { n: 0, evolved: 0 },
-    };
-    let able = 0;
-    let ableEvolved = 0;
-    let subgiants = 0;
-    let giants = 0;
-    const rng = createRng('late-life');
+describe('the late life from the age (S16c-33)', () => {
+  it('evolves a G or F star past its lifetime, with τ = age / lifetime − 1, and nothing else', () => {
     const types: StarType[] = ['M', 'K', 'G', 'F'];
-    for (let k = 0; k < 100_000; k++) {
-      const type = types[k % 4]!;
+    for (const type of types) {
       const [lo, hi] = STAR_MASS_RANGE[type];
-      const mass = lo + (hi - lo) * ((k * 0.618034) % 1);
-      const star = starFor(type, mass, 1e9, 1, 1);
-      const out = drawLateLife(rng, star);
-      tally[type].n++;
-      if (canEvolve(star)) able++;
-      if (!out.late) {
-        expect(out).toBe(star);
-        continue;
+      for (let k = 0; k <= 20; k++) {
+        const mass = lo + ((hi - lo) * k) / 21;
+        const main = starFor(type, mass, 1e9, 1, 1);
+        for (const share of [0.5, 0.999, 1.001, 1.05, 1 + RGB_END]) {
+          const star = { ...main, age: main.lifetime * share };
+          const out = withLateLife(star);
+          if (share <= 1 || type === 'M' || type === 'K') {
+            expect(out).toBe(star);
+            continue;
+          }
+          expect(out.late).toEqual(lateTrack(star, share - 1));
+          // Stages 2 to 5 see the main-sequence star (S16b-11).
+          expect({ ...out, late: undefined }).toEqual({ ...star, late: undefined });
+        }
       }
-      tally[type].evolved++;
-      if (canEvolve(star)) ableEvolved++;
-      expect(canEvolve(star)).toBe(true);
-      expect(out.age).toBeGreaterThanOrEqual(star.lifetime);
-      expect(out.age).toBeLessThanOrEqual(Math.min(MAX_EVOLVED_AGE, star.lifetime * (1 + RGB_END)));
-      // Stages 2 to 5 see the main-sequence star (S16b-11).
-      expect({ ...out, age: star.age, late: undefined }).toEqual({ ...star, late: undefined });
-      if (out.late.phase === 'subgiant') subgiants++;
-      else giants++;
     }
-    expect(tally.M.evolved + tally.K.evolved).toBe(0);
-    expect(ableEvolved / able).toBeCloseTo(EVOLVED_CHANCE, 2);
-    // τ is even in time: 0.07 of 0.12 subgiants.
-    expect(subgiants / (subgiants + giants)).toBeCloseTo(SUBGIANT_END / RGB_END, 1);
-    expect(subgiants).toBeGreaterThan(giants);
-    // Every F star can evolve, and the heavier G stars.
-    expect(canEvolve(starFor('F', 1.06, 1e9, 1, 1))).toBe(true);
-    expect(canEvolve(starFor('G', 0.92, 1e9, 1, 1))).toBe(false);
+    expect(withLateLife({ ...SUN, age: 1.03e10 }).late?.phase).toBe('subgiant');
+    expect(withLateLife({ ...SUN, age: 1.1e10 }).late?.phase).toBe('red-giant');
     expect(luminosityOf(1)).toBe(1);
-  });
-
-  it('draws the same two numbers whatever comes out', () => {
-    const a = createRng('same');
-    const b = createRng('same');
-    drawLateLife(a, starFor('M', 0.3, 1e9, 1, 1));
-    drawLateLife(b, starFor('F', 1.1, 1e9, 1, 1));
-    expect(a).toEqual(b);
   });
 });
 

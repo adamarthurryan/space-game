@@ -1,13 +1,13 @@
 /**
- * A body's chemistry (S16-4, S16-5): the system's element ratios times the body's own scatter,
- * and the make-up of its ices by where it formed against the ice lines. Pure; the scatter is
+ * A body's chemistry (S16-4, S16-5): the system's element ratios, measured against rock, times the
+ * body's own scatter, and the make-up of its ices by where it formed against the ice lines. Pure; the scatter is
  * drawn by the caller from the body's own stream. Read by the deposit rules only: the five
  * ingredients, and so every mass, radius and world, are unchanged.
  */
 
 import { normal, type Rng } from '../../../../foundation/math/rng';
 import { ELEMENT_KEYS } from '../../cloud';
-import type { Chemistry, ElementMix, IceLines } from '../../types';
+import type { Chemistry, ElementMix, IceLines, StarFacts } from '../../types';
 
 /** σ of a body's own log-normal scatter round the system's ratios (S16-4). Phosphorus is wider:
  *  Mars holds about ten times Earth's. */
@@ -82,7 +82,28 @@ export function iceMix(iceLines: IceLines, formedAt: number, carbonToOxygen: num
   };
 }
 
-/** A body's chemistry from the system's mix, the ice lines, where it formed and its scatter (S16-4). */
+/**
+ * A star's mix measured against rock, not hydrogen (step 14c of sprint 16c): its phosphorus, sulfur
+ * and uranium divided by its metals. A star with twice the Sun's of everything makes more rock, not
+ * richer rock, so what a body's ore starts from is how much of the element comes with its iron and
+ * silicon. C/O is a ratio already. The Sun's mix gives 1 throughout.
+ */
+export function rockMix({
+  elements,
+  metallicity,
+}: Pick<StarFacts, 'elements' | 'metallicity'>): ElementMix {
+  return {
+    phosphorus: elements.phosphorus / metallicity,
+    sulfur: elements.sulfur / metallicity,
+    carbonToOxygen: elements.carbonToOxygen,
+    uranium: elements.uranium / metallicity,
+  };
+}
+
+/**
+ * A body's chemistry from its system's mix (`rockMix`), the ice lines, where it formed and its
+ * scatter (S16-4).
+ */
 export function chemistryOf(
   elements: ElementMix,
   iceLines: IceLines,

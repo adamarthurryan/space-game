@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createScenario, generatedParams } from '../../../generation/scenarios/scenario';
+import { findSystem } from '../../../generation/systems/findSystem';
 import type { BodyClass } from '../../../model/system/body';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
@@ -148,7 +149,11 @@ describe('SystemTree', () => {
 });
 
 describe('SystemTree in a generated system (S14-25)', () => {
-  const PARAMS = generatedParams('Tavira1');
+  const { seed } = findSystem(
+    'two comets and two asteroids',
+    ({ summary: { counts } }) => counts.comets > 1 && counts.asteroids > 1,
+  );
+  const PARAMS = generatedParams(seed);
   beforeEach(() => {
     resetStores();
     useWorld.getState().replaceWorld(createScenario(PARAMS), { seed: 0, params: PARAMS }, null);

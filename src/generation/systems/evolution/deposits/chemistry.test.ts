@@ -13,6 +13,7 @@ import {
   METHANE_SHARE,
   MIN_WATER_ICE,
   NITROGEN_SHARE,
+  rockMix,
 } from './chemistry';
 
 /** The Sun's disk, as in the evolution tests. */
@@ -95,6 +96,17 @@ describe("a body's chemistry (S16-4)", () => {
     const flat = chemistryOf(mix, LINES, 15, zero);
     expect(flat.elements).toEqual(mix);
     expect(flat.ices).toEqual(iceMix(LINES, 15, 1.2));
+  });
+
+  it('is measured against rock: metals in step with the Sun’s give 1 (step 14c of 16c)', () => {
+    expect(rockMix({ elements: SOLAR_ELEMENTS, metallicity: 1 })).toEqual(SOLAR_ELEMENTS);
+    const twice = { phosphorus: 2, sulfur: 2, carbonToOxygen: 1.3, uranium: 1 };
+    expect(rockMix({ elements: twice, metallicity: 2 })).toEqual({
+      phosphorus: 1,
+      sulfur: 1,
+      carbonToOxygen: 1.3,
+      uranium: 0.5,
+    });
   });
 
   it("the body's own C/O sets its ices", () => {

@@ -2,7 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SHORTLIST } from '../../../foundation/content/shortlist';
 import { createSandboxWorld, SANDBOX_PARAMS } from '../../../generation/scenarios/scenario';
+import { findSystem } from '../../../generation/systems/findSystem';
 import { seedsOf, systemRows } from '../../../generation/systems/stats';
 import { memoryBackend } from '../../store/saveDb';
 import { setSaveBackend } from '../../store/saves';
@@ -100,6 +102,28 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.queryByRole('grid')).toBeNull();
     expect(document.activeElement).toBe(button('Make systems'));
+  });
+
+  it('Shortlist lists the picked systems, and the detail pane says why each was picked', async () => {
+    const user = await openBrowser(false);
+    // A range that can't be made doesn't matter to it.
+    await user.clear(screen.getByLabelText('How many'));
+    button('Shortlist').focus();
+    await user.click(button('Shortlist'));
+    await screen.findByRole('grid');
+    expect(count()).toBe(`${SHORTLIST.length} of ${SHORTLIST.length}`);
+    expect(listed()).toEqual(SHORTLIST.map((s) => s.seed));
+    expect(document.activeElement).toBe(button('Shortlist'));
+    const { seed, reason } = SHORTLIST[2]!;
+    expect(within(rowOfSeed(seed)).getByTitle(`${seed}: ${reason}`)).toBeTruthy();
+    await user.click(rowOfSeed(seed));
+    expect(screen.getByText(`Shortlisted: ${reason}.`)).toBeTruthy();
+  });
+
+  it('says nothing of a shortlist for other systems', async () => {
+    const user = await openBrowser();
+    await user.click(rowOfSeed('seed-1'));
+    expect(screen.queryByText(/^Shortlisted/)).toBeNull();
   });
 
   it('the dice picks a random start', async () => {
@@ -215,18 +239,45 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(count()).toBe(`${ROWS.filter((r) => r.livedOnce > 0).length} of 60`);
   });
 
-  it('filters by a companion, an evolved star and bright rings, and draws them (S16b-29)', async () => {
+  it('filters by a body’s trait and by something going on now (sprint 16c)', async () => {
     const user = await openBrowser();
+    const resonant = ROWS.filter((r) => (r.traits.resonant ?? 0) > 0);
+    expect(resonant.length).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Has a body with' }), 'resonant');
+    expect(count()).toBe(`${resonant.length} of 60`);
+    await user.click(button('Reset'));
+    const going = ROWS.filter((r) => Object.keys(r.ongoing).length > 0);
+    await user.click(screen.getByRole('checkbox', { name: 'Something going on now' }));
+    expect(count()).toBe(`${going.length} of 60`);
+    await user.click(button('Reset'));
+    const plumes = ROWS.filter((r) => (r.ongoing.plumes ?? 0) > 0);
+    expect(plumes.length).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Going on now' }), 'plumes');
+    expect(count()).toBe(`${plumes.length} of 60`);
+  });
+
+  it('filters by a companion, an evolved star and bright rings, and draws them (S16b-29)', async () => {
+    // Rare ones come first: a binary with bright rings and both belts, and an evolved star.
+    const full = findSystem(
+      'a companion, bright rings and both belts',
+      ({ summary: s }) =>
+        s.star.companion && s.belts.length === 2 && s.rings.some((r) => r.kind === 'bright'),
+    ).seed;
+    const evolved = findSystem('an evolved star', (g) => g.summary.star.late !== undefined).seed;
+    const rare = [...new Set([full, evolved])];
+    const rows = [...systemRows(rare), ...ROWS.filter((r) => !rare.includes(r.seed))];
+    useSystemBrowser.setState({ rows });
+    const user = await openBrowser(false);
     const checks = [
       ['Binary', (r: (typeof ROWS)[number]) => r.companion !== null],
       ['Evolved star', (r: (typeof ROWS)[number]) => r.starPhase !== 'main-sequence'],
       ['Bright rings', (r: (typeof ROWS)[number]) => r.brightRings > 0],
     ] as const;
     for (const [name, test] of checks) {
-      const passing = ROWS.filter(test);
+      const passing = rows.filter(test);
       expect(passing.length).toBeGreaterThan(0);
       await user.click(screen.getByRole('checkbox', { name }));
-      expect(count()).toBe(`${passing.length} of 60`);
+      expect(count()).toBe(`${passing.length} of ${rows.length}`);
       const row = rowOfSeed(passing[0]!.seed);
       const text = within(row)
         .getByRole('img', { name: /planets/i })
@@ -240,15 +291,16 @@ describe('the system browser (S14-28 to S14-37)', () => {
       );
       await user.click(button('Reset'));
     }
-    // seed-20: a binary with bright rings and both belts, in full.
-    const binary = ROWS.find((r) => r.seed === 'seed-20')!;
-    await user.click(rowOfSeed('seed-20'));
+    // The binary with bright rings and both belts, in full.
+    const binary = rows.find((r) => r.seed === full)!;
+    await user.click(rowOfSeed(full));
     const pane = screen.getByRole('region', { name: `System ${binary.name}` });
     expect(within(pane).getByText(`${binary.name} B`)).toBeTruthy();
     expect(within(pane).getByText(/^Bright \w+ rings, /)).toBeTruthy();
-    expect(
-      within(within(pane).getByRole('list', { name: 'Belts' })).getAllByText(/> 1/),
-    ).toHaveLength(binary.belts.length);
+    const belts = within(within(pane).getByRole('list', { name: 'Belts' }));
+    expect(belts.getAllByText(/largest radius/)).toHaveLength(binary.belts.length);
+    // And what lies outside them (step 16e of sprint 16c).
+    expect(belts.getByText(/^Drifters /)).toBeTruthy();
   });
 
   it('shows what the system holds and lacks, deposits per body, and the rest folded (S16-30)', async () => {
@@ -285,6 +337,10 @@ describe('the system browser (S14-28 to S14-37)', () => {
     expect(within(planets).getAllByText(/ K( at 1 bar)?( · .*)?$/).length).toBeGreaterThanOrEqual(
       row.planets,
     );
+    // Each planet's and large moon's character line (S16c-22).
+    expect(
+      within(planets).getAllByText(/^An? .*\b(planet|giant|sub-Neptune|moon)\b/).length,
+    ).toBeGreaterThanOrEqual(row.planets + row.steppedMoons);
     const expanders = within(pane).getAllByText('History', { selector: 'summary' });
     // The star, each planet and each moon.
     expect(expanders).toHaveLength(1 + row.planets + row.moons);

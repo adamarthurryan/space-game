@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import type { BeltClass } from '../../../model/system/body';
+import { lateTrack, RGB_END } from '../lateStar';
+import { smallMassOf } from '../physical';
+import { stageRng } from '../seed';
+import { beltInnerLimit } from '../smallBodies';
+import { EARTH_MASSES_PER_SUN } from '../spacing';
+import type { BackgroundFacts, WorkingBody, WorkingSystem } from '../types';
+import { backgroundStep, flingingMass, trojanCount, TROJAN_MAX_E } from './background';
+import { planet, solar, SUN } from './testBodies';
+
+const run = (ws: WorkingSystem) => backgroundStep(ws, stageRng('sun', 'evolution')).background;
+const group = (
+  groups: readonly BackgroundFacts[],
+  kind: BackgroundFacts['kind'],
+  planetId?: string,
+) => groups.find((g) => g.kind === kind && g.planetId === planetId);
+const change = (ws: WorkingSystem, id: string, patch: Partial<WorkingBody>): WorkingSystem => ({
+  ...ws,
+  bodies: ws.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+});
+
+describe('backgroundStep (step 16e of sprint 16c)', () => {
+  it('changes nothing else, and is the same each time', () => {
+    const before = solar();
+    const after = backgroundStep(before, stageRng('sun', 'evolution'));
+    expect({ ...after, background: [] }).toEqual(before);
+    expect(after.background).toEqual(run(before));
+    expect(
+      backgroundStep(solar({ impactRate: undefined! }), stageRng('sun', 'evolution')).background,
+    ).toEqual([]);
+  });
+});
+
+describe('drifters', () => {
+  it('are few and icy without a belt, many and stony round a young star', () => {
+    const rate = { leftovers: 1, asteroids: 0, comets: 1 };
+    const beltless = group(run(solar({ belts: [], impactRate: rate })), 'drifters')!;
+    expect(beltless.counts.over1km).toBeLessThan(40);
+    expect(beltless.counts.over1km).toBeGreaterThan(5);
+    expect(beltless.composition.icy).toBeGreaterThan(0.9);
+    const young = solar({ star: { ...SUN, age: 5e8 } });
+    const many = group(run(young), 'drifters')!;
+    expect(many.counts.over1km).toBeGreaterThan(1e4);
+    expect(many.composition.stony).toBeGreaterThan(0.9);
+    // However many, none is larger than Ceres.
+    const heavy = { leftovers: 30, asteroids: 1, comets: 1 };
+    const newborn = group(
+      run({ ...solar({ impactRate: heavy }), star: { ...SUN, age: 1e8 } }),
+      'drifters',
+    )!;
+    expect(newborn.largestRadius).toBeCloseTo(470, 6);
+    expect(newborn.counts.over100km).toBeGreaterThan(10);
+  });
+
+  it('hold at least the named strays, of their kinds', () => {
+    const stray = (id: string, brokenCore: boolean) => ({
+      id,
+      group: 'stray' as const,
+      mass: smallMassOf({ iron: 0.3, rock: 0.7, water: 0, ices: 0, gas: 0 }, 20),
+      a: 1.5,
+      e: 0.5,
+      i: 0,
+      formedAt: 1.5,
+      formedTime: 1e6,
+      ...(brokenCore ? { brokenCore } : {}),
+    });
+    const ws = solar({
+      belts: [],
+      impactRate: { leftovers: 1, asteroids: 0, comets: 0 },
+      smallBodies: [stray('gen-a1', false), stray('gen-a2', true)],
+    });
+    const [g, ...others] = run(ws);
+    expect(others).toEqual([]);
+    expect(g).toMatchObject({
+      kind: 'drifters',
+      counts: { over1km: 2, over10km: 2, over100km: 0 },
+      composition: { stony: 0.5, carbonaceous: 0, metal: 0.5, icy: 0 },
+    });
+    expect(g!.largestRadius).toBeCloseTo(20, 6);
+  });
+});
+
+describe('Trojans', () => {
+  const has = (ws: WorkingSystem, id: string) => group(run(ws), 'trojans', id) !== undefined;
+
+  it('go with the debris, the giant’s mass and its period', () => {
+    const jupiter = trojanCount(1, 9.55e-4, 5.2, 1);
+    expect(jupiter).toBeCloseTo(25, 6);
+    expect(trojanCount(2, 9.55e-4, 5.2, 1)).toBeCloseTo(50, 6);
+    expect(trojanCount(1, 4 * 9.55e-4, 5.2, 1)).toBeCloseTo(50, 6);
+    expect(trojanCount(1, 9.55e-4, 4 * 5.2, 1)).toBeCloseTo(200, 6);
+    expect(run(solar({ impactRate: { leftovers: 1, asteroids: 1, comets: 0 } }))).toHaveLength(1);
+  });
+
+  it('only of a giant light, round and far enough from its star, with a side free of others', () => {
+    const ws = solar();
+    expect(has(ws, 'jupiter')).toBe(true);
+    expect(has(change(ws, 'jupiter', { e: TROJAN_MAX_E }), 'jupiter')).toBe(false);
+    const heavy = { iron: 0, rock: 0.041 * EARTH_MASSES_PER_SUN, water: 0, ices: 0, gas: 0 };
+    expect(has(change(ws, 'jupiter', { mass: heavy }), 'jupiter')).toBe(false);
+    // A giant that moved in beside its star, where a swarm wears away.
+    const hot = {
+      ...ws,
+      bodies: [planet('hot', 'gas-giant', 0.05, 0, 300), ...ws.bodies.slice(5)],
+    };
+    expect(0.05).toBeLessThan(beltInnerLimit(ws.star!));
+    expect(has(hot, 'hot')).toBe(false);
+    // Saturn keeps its own once Uranus is gone, or Jupiter far enough.
+    expect(has(ws, 'saturn')).toBe(false);
+    expect(has({ ...ws, bodies: ws.bodies.filter((b) => b.id !== 'uranus') }, 'saturn')).toBe(true);
+    expect(has(change(ws, 'jupiter', { a: 4.5 }), 'saturn')).toBe(true);
+  });
+
+  it('lose their ices to a red giant', () => {
+    const star = { ...SUN, late: lateTrack(SUN, RGB_END) };
+    const at = (s: WorkingSystem['star']) =>
+      group(run(solar({ star: s!, bodies: solar().bodies.slice(-1) })), 'trojans', 'neptune')!;
+    const icy = (s: WorkingSystem['star']) => at(s).composition.icy;
+    expect(icy(SUN)).toBeGreaterThan(0.9);
+    expect(icy(star)).toBe(0);
+  });
+});
+
+describe('scattered bodies', () => {
+  it('need a planet that flings bodies away: the Sun’s giants, not its rocky planets', () => {
+    for (const b of solar().bodies) {
+      const mass = b.mass.rock;
+      expect(mass >= flingingMass(b.a, 1, 4.57e9), b.id).toBe(b.a > 5);
+    }
+    const rocky = solar({ bodies: solar().bodies.slice(0, 4) });
+    expect(group(run(rocky), 'scattered')).toBeUndefined();
+  });
+
+  it('stay within a companion’s stable zone, from the innermost giant out', () => {
+    const wide = group(run(solar()), 'scattered')!;
+    expect(wide.inner).toBeCloseTo(5.203, 9);
+    expect(wide.outer).toBeCloseTo(200, 0);
+    const companion = { stableLimit: 60, a: 300, e: 0.2, mass: 0.5 } as NonNullable<
+      typeof SUN.companion
+    >;
+    const cut = group(run(solar({ star: { ...SUN, companion } })), 'scattered')!;
+    expect(cut.outer).toBeLessThanOrEqual(60);
+  });
+
+  it('every mix adds up to 1', () => {
+    for (const g of run(solar())) {
+      const sum = (Object.keys(g.composition) as BeltClass[]).reduce(
+        (t, cls) => t + g.composition[cls],
+        0,
+      );
+      expect(sum).toBeCloseTo(1, 12);
+    }
+  });
+});

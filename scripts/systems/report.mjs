@@ -23,6 +23,11 @@ const HELP = `Statistics over many generated systems, or one CSV line for each.
                    to keep npm's own lines out of a file
   --together       the table of what is found together for all 15 materials, not only the
                    five graded concentrated ones, iron-nickel and light metals
+  --detail         detailed body statistics instead: per system by quintiles (materials with
+                   and without asteroids and comets, planets and moons of each kind, surface
+                   and origin), per planet and per stepped moon (kinds, surfaces, traits,
+                   processes, air, oceans, moons by origin and size), and the most common
+                   planet and moon profiles, each beside the hand-classified Solar System
   --help           this text`;
 
 function readArguments() {
@@ -33,6 +38,7 @@ function readArguments() {
       prefix: { type: 'string', default: 'seed-' },
       csv: { type: 'boolean', default: false },
       together: { type: 'boolean', default: false },
+      detail: { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
     },
   });
@@ -47,6 +53,7 @@ function readArguments() {
     : {
         csv: values.csv,
         together: values.together,
+        detail: values.detail,
         range: { prefix: values.prefix, from: whole('from'), count: whole('count') },
       };
 }
@@ -56,15 +63,21 @@ function fail(message) {
   process.exitCode = 1;
 }
 
-async function run({ csv, together, range }) {
-  const { module: stats } = await runnerImport(resolve(root, 'src/generation/systems/stats.ts'), {
-    root,
-    logLevel: 'error',
-    configFile: false,
-  });
+const load = async (path) =>
+  (
+    await runnerImport(resolve(root, path), {
+      root,
+      logLevel: 'error',
+      configFile: false,
+    })
+  ).module;
+
+async function run({ csv, together, detail, range }) {
+  const stats = await load('src/generation/systems/stats.ts');
   const problem = stats.seedRangeProblem(range, MAX_COUNT);
   if (problem !== null) return fail(`${problem}\nSee "npm run systems -- --help".`);
   const seeds = stats.seedsOf(range);
+  if (detail) return runDetail(seeds);
   let rows;
   try {
     rows = stats.systemRows(seeds);
@@ -75,6 +88,24 @@ async function run({ csv, together, range }) {
   if (csv) return console.log(stats.csvText(rows));
   console.log(`Seeds ${seeds[0]} to ${seeds.at(-1)}\n`);
   console.log(stats.reportText(stats.aggregateRows(rows), { allTogether: together }));
+}
+
+async function runDetail(seeds) {
+  const details = await load('src/generation/systems/detailStats.ts');
+  const { solarSystemRecord } = await load('src/generation/systems/solarReference.ts');
+  let records;
+  try {
+    records = details.systemRecords(seeds);
+  } catch (e) {
+    return fail(e.message);
+  }
+  console.log(`Seeds ${seeds[0]} to ${seeds.at(-1)}\n`);
+  console.log(
+    details.detailText(
+      details.detailStatistics(records),
+      details.detailStatistics([solarSystemRecord()]),
+    ),
+  );
 }
 
 // A reader that stops early, such as `head`, is not an error.

@@ -12,6 +12,10 @@ Which histories should produce which deposits, for the system generator (stage 6
 - **Inferred:** a step from the evidence, not something a source says.
 - **~ numbers:** odds and grades chosen for the game. No source gives odds for deposits on other worlds.
 
+**Since sprint 16c's step 14** (S16c-35, S16c-40) nothing here is a chance: a deposit is always there where its condition holds. The shares in the tables ("~ 40%") are now the median of a hidden rarity, how much of the setting holds the ore. Conditions were tightened where the chance had done the filtering, and light-metal grades and impact deposits were added: see "Step 14" in [sprint-16c.md](../sprint-16c.md).
+
+**Since step 14c, the body's own rock decides rich or lean.** Geology multiplies what the rock starts with, so a rich sulfide, uranium or phosphate ore's concentration is drawn in its rich range and multiplied by the body's share of the element. It is rich only if the result is still in the rich range, else lean. The share is measured against rock: the star's ratio over its metals, times the body's own scatter, so the Sun's mix is 1. The same share decides what "sulfur-rich" and "phosphorus-rich" mean below.
+
 ## What the research changed
 
 1. **Platinum is in the iron asteroids.** Many iron meteorites match the best mines on Earth, so a broken core is a platinum source, not only a trace by-product.
@@ -35,7 +39,7 @@ The rules need these values, most of them already in the proposed body state (se
 | Surface water: duration, and whether it dried up | Body | Salts, phosphate, uranium |
 | Underground or under-ice water | Body | Hot-water ores, brines |
 | Oxidising water: yes or no | Body | Uranium |
-| Life: none, simple, or oxygen-making | Body | Uranium, phosphate |
+| Life: none, simple, oxygen-making, complex or sentient | Body | Uranium, phosphate |
 | Plate tectonics: yes or no | Body | Copper |
 | Large impacts, with size and date | Body | Exposed cores, impact ores |
 
@@ -67,7 +71,7 @@ A dead world can therefore hold the ores of a living past.
 
 Living worlds are **rare**: about 1 system in 20 should have life on a surface (decision 620). Tune the odds above until many generated systems average that; never force life into a system to reach it. Life under ice is counted separately, and its odds are a placeholder.
 
-**Note (sprint 16, decision 644):** the user dropped the 1-in-20 target. Life stays where the rules put it: over a thousand systems, surface life in about 11% today and 12% ever, life under ice in 4.6%. No odds were tuned for it. Life's abundance and the rules behind it are open question 13 in [decisions.md](../../docs/decisions.md#open-questions). **Then, at the checkpoint (decision 649):** each life roll is 50% (simple life was ~20%, life under ice ~5%), on the thesis that life is near-inevitable given the right circumstances: surface life in about 25% of systems today, 28% ever, life under ice in 36%.
+**Note (sprint 16, decision 644):** the user dropped the 1-in-20 target. Life stays where the rules put it: over a thousand systems, surface life in about 11% today and 12% ever, life under ice in 4.6%. No odds were tuned for it. Life's abundance and the rules behind it are open question 13 in [decisions.md](../../docs/decisions.md#open-questions). **Then, at the checkpoint (decision 649):** each life roll is 50% (simple life was ~20%, life under ice ~5%), on the thesis that life is near-inevitable given the right circumstances: surface life in about 25% of systems today, 28% ever, life under ice in 36%. **Since sprint 16c** life has no odds (S16c-34, S16c-30): simple life after 0.5 billion years of seas, oxygen-making life 1 billion later, complex life 1 billion after that, and sentient life 0.5 billion after that; an extinction only starts the clock to the next stage again. Any stage from oxygen-making on makes the oxygen and the phosphate below.
 
 ## The rules
 
@@ -185,6 +189,7 @@ Run on our own system's history, the rules should give roughly this. These are e
 ## Still unverified
 
 - The papers themselves: most were seen only as extracts. Reading them needs `arxiv.org`, `pubs.usgs.gov` and the journals allowed in this environment's network settings.
+- **Checked in sprint 16c's step 15:** which figures behind the generator's rules hold is in the table of "Step 14" in [sprint-16c.md](../sprint-16c.md). Not confirmed: Sudbury's average grade, the size of the Moon's rare-earth province, the share of slow impacts on the Moon, and the age of Athabasca's ores. The Moon's last melt held about 5 g of uranium a tonne, its richest samples 10 to 20 ([Crawford 2015](https://arxiv.org/abs/1410.6865)), so lean ore starts there.
 - Copper in hot-water ores on planets without plate tectonics: no source was found.
 - Carbonatites, and so rich rare earths, beyond Earth: no evidence was found either way for Mars.
-- The odds. They should be tuned by generating many systems and looking at the spread.
+- The rarities (the old odds): no source gives them.

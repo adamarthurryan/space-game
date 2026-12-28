@@ -5,14 +5,18 @@ import {
   type RawMaterialId,
 } from '../../foundation/content/materials';
 import { J2000_JD } from '../../foundation/math/time';
-import { AU_KM, DEG, G } from '../../foundation/math/units';
+import { AU_KM, DEG, G, TWO_PI } from '../../foundation/math/units';
 import { angleBetween, cross, scale } from '../../foundation/math/vec3';
 import { laplaceSoiRadius } from '../../foundation/orbital/soi';
 import {
+  AIR_TOP_BAR,
   bodyLocalState,
   bodyPole,
   MAJOR_MASS_THRESHOLD_KG,
+  ONGOING_PROCESSES,
   validateBodySystem,
+  CRATERING_LEVELS,
+  WORLD_TRAITS,
   type BeltKind,
   type Body,
   type BodySystem,
@@ -20,15 +24,39 @@ import {
 } from '../../model/system/body';
 import { STAR_TYPE_MIX } from './cloud';
 import { lateOrbitScale, todayStar } from './lateStar';
-import { SWELLING_GAIN } from './evolution/evolve';
-import { MOLTEN_SURFACE } from './evolution/processes';
+import {
+  evolveAll,
+  FIRST_STEP,
+  LATE_STEPS,
+  STEP_COUNT,
+  stepTimes,
+  SWELLING_GAIN,
+} from './evolution/evolve';
+import { vapourPressureOf } from './evolution/condense';
+import { boilingPoint, depthOf, MOLTEN_SURFACE, saturationPressure } from './evolution/processes';
+import { backgroundId } from './evolution/background';
+import { beltId } from './evolution/belts';
+import { beltInnerLimit, BELTLESS_COMET_SHARE } from './smallBodies';
+import { drifterCount, DRIFTER_SLOPE, rainToday } from './drifters';
+import { episodesOf, SNOWBALL_YEARS, OVERTURN_YEARS } from './evolution/episodes';
 import { replay } from './evolution/replay';
+import { afterImpact, STRIP_CHANCE, STRIP_SHARE } from './giantImpacts';
+import { FORCED_E, MAX_CHAIN } from './resonance';
 import { DRIFT_EVENT } from './evolution/rules';
+import { COMPLEX_LIFE_YEARS, OXYGEN_LIFE_YEARS, SENTIENT_LIFE_YEARS } from './evolution/rules/life';
 import type { PastFacts } from './evolution/deposits/past';
 import { depositInputs } from './evolution/deposits/place';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
+import { REE_VOLCANIC_YEARS, URANIUM_WATER_YEARS } from './evolution/deposits/rules/history';
+import { CONCENTRATED } from './detailStats';
 import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
-import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
+import {
+  bulkOf,
+  isGiant,
+  stateBodies,
+  type BodyState,
+  type BodyStateValues,
+} from './evolution/state';
 import { ICE_RING_TEMPERATURE, RING_DENSITY, RING_MIN_WIDTH, rocheLimit } from './evolution/rings';
 import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
 import {
@@ -40,7 +68,8 @@ import {
   STABLE_SHARE,
 } from './companion';
 import { MAX_PLANETS, MIN_PLANETS, totalOf } from './cores';
-import { MAX_IMPACTS, MAX_WATER_SHARE } from './bombardment';
+import { EMBRYO_CHANCE, EMBRYO_STRIKES_MASS, MAX_WATER_SHARE } from './bombardment';
+import { DATED_BASINS } from './impactRate';
 import { SUN_RADIUS_KM } from './disk';
 import { generateSystem, emptyWorkingSystem, STAGES, summaryOf } from './generate';
 import {
@@ -76,12 +105,13 @@ import {
   spacingViolations,
 } from './spacing';
 import { FEW_PLANETS, MAX_E } from './migration';
-import { aggregateRows, rowOf, type SystemStatistics } from './stats';
+import { aggregateRows, isTitan, rowOf, type SystemStatistics } from './stats';
 import { isLocked } from './tides';
 import {
   STAR_ID,
   type GeneratedSystem,
   type HistoryEntry,
+  type Ingredient,
   type MoonOrigin,
   type WorkingSystem,
 } from './types';
@@ -93,6 +123,18 @@ import {
  */
 const N = 1000;
 /** `settled` is the working system before stage 5, `evolving` before stage 6. */
+/** A stage 5 mass with what stage 6 lost to space taken off (S16c-5), or itself if nothing was. */
+function minusLost(
+  mass: Readonly<Record<Ingredient, number>>,
+  values: BodyStateValues | undefined,
+): Readonly<Record<Ingredient, number>> {
+  const lost = values?.lost ?? {};
+  if (!Object.values(lost).some((x) => (x ?? 0) > 0)) return mass;
+  const out = { ...mass };
+  for (const k of Object.keys(lost) as Ingredient[]) out[k] = Math.max(0, out[k] - (lost[k] ?? 0));
+  return out;
+}
+
 let runs: {
   settled: WorkingSystem;
   evolving: WorkingSystem;
@@ -166,6 +208,15 @@ function guessOrigin(sys: BodySystem, moon: Body): MoonOrigin {
   return toMap > 90 * DEG ? 'capture' : 'impact';
 }
 
+/** The entries that could have left each stage of life (S16c-34). */
+const LIFE_EVENTS = {
+  none: [],
+  simple: ['simple-life', 'life-surfaced'],
+  'oxygen-making': ['oxygen-life'],
+  complex: ['complex-life'],
+  sentient: ['sentient-life'],
+} satisfies Record<WorldFacts['life'], string[]>;
+
 /**
  * The categorical `world` fields of one body that no line of its log explains (S15-10, S15-31).
  * A state value is traced when an entry other than the present-day catch-all set it, or when it
@@ -189,21 +240,23 @@ function untraced(body: BodyState, last: BodyStateValues, world: WorldFacts, log
     ocean: () => traced('waterState'),
     continental: () => traced('waterState'),
     icy: () => traced('waterState'),
+    'cratered-ice': () => traced('waterState'),
     volcanic: () => traced('volcanic'),
     // Air gathered (from volcanoes or boiled seas) is a threshold of its own.
+    arid: () => traced('waterState'),
     desert: () => !last.airless && traced('airless'),
     cratered: () => true,
   };
   const problems = [
     !surface[world.surface]() && `surface ${world.surface}`,
-    world.ocean === 'surface' && !traced('waterState') && 'ocean',
+    (world.ocean === 'surface' || world.ocean === 'small-seas') && !traced('waterState') && 'ocean',
     world.ocean === 'under-ice' && !traced('subsurfaceOcean') && 'ocean under ice',
     world.ocean === 'under-hydrogen' && !surface.hycean() && 'ocean under hydrogen',
     world.ice.polar && !logged('polar-ice') && 'polar ice',
     world.ice.subsurface && !logged('ground-ice') && 'ground ice',
     world.ice.global && !traced('waterState') && 'global ice',
     world.volcanic && !traced('volcanic') && 'volcanic',
-    world.life !== 'none' && !logged('simple-life', 'oxygen-life') && 'life',
+    world.life !== 'none' && !logged(...LIFE_EVENTS[world.life]) && 'life',
     world.atmosphere.oxygen && !logged('oxygen-life') && 'oxygen',
     world.atmosphere.pressure !== undefined &&
       (world.atmosphere.main === 'none') !== last.airless &&
@@ -313,20 +366,34 @@ describe('a thousand seeds', () => {
     }
   });
 
-  it('stage 6 changes no orbit, and no planet mass but a sub-Neptune’s gas (S15-16)', () => {
+  it('stage 6 changes no orbit, and no mass but a sub-Neptune’s gas (S15-16) and ice lost to space (S16c-5)', () => {
     let stripped = 0;
+    let shrunk = 0;
     for (const { evolving, ws } of runs) {
       // A red giant swallows and widens orbits (S16b-13): checked in its own describe.
       if (ws.star!.late) continue;
-      expect(ws.moons).toBe(evolving.moons);
       expect(ws.removed).toBe(evolving.removed);
+      expect(ws.moons).toHaveLength(evolving.moons.length);
+      for (const [k, m] of ws.moons.entries()) {
+        const { mass, ...orbit } = m;
+        const { mass: was, ...wasOrbit } = evolving.moons[k]!;
+        expect(orbit, `${ws.seed} ${m.id}`).toEqual(wasOrbit);
+        expect(mass, `${ws.seed} ${m.id}`).toEqual(minusLost(was, ws.states[m.id]));
+        if (mass !== was) shrunk++;
+      }
       for (const [k, b] of ws.bodies.entries()) {
         const { mass, kind, ...orbit } = b;
         const { mass: was, kind: wasKind, ...wasOrbit } = evolving.bodies[k]!;
         expect(orbit, `${ws.seed} ${b.id}`).toEqual(wasOrbit);
-        expect({ ...mass, gas: 0 }).toEqual({ ...was, gas: 0 });
+        const left = minusLost(was, ws.states[b.id]);
+        expect({ ...mass, gas: 0 }).toEqual({ ...left, gas: 0 });
+        if (left !== was) {
+          shrunk++;
+          expect(['icy', 'rocky'], `${ws.seed} ${b.id}`).toContain(kind);
+        }
         if (wasKind !== 'sub-neptune') {
-          expect([kind, mass.gas]).toEqual([wasKind, was.gas]);
+          expect(mass.gas).toBe(was.gas);
+          if (left === was) expect(kind).toBe(wasKind);
           continue;
         }
         expect(mass.gas).toBeLessThanOrEqual(was.gas);
@@ -341,6 +408,28 @@ describe('a thousand seeds', () => {
       expect(spacingViolations(spaced, ws.star!.mass), ws.seed).toEqual([]);
     }
     expect(stripped).toBeGreaterThan(0);
+    expect(shrunk).toBeGreaterThan(0);
+  });
+
+  it('no planet or moon gains mass in stage 6, and the summary’s masses are what `withLost` left (S16c-5)', () => {
+    let lost = 0;
+    for (const { evolving, ws, g } of runs) {
+      const before = new Map([...evolving.bodies, ...evolving.moons].map((b) => [b.id, b.mass]));
+      for (const b of [...ws.bodies, ...ws.moons]) {
+        const was = before.get(b.id)!;
+        const what = `${ws.seed} ${b.id}`;
+        for (const k of ['iron', 'rock', 'water', 'ices', 'gas'] as const) {
+          expect(b.mass[k], what).toBeLessThanOrEqual(was[k]);
+        }
+        const values = ws.states[b.id];
+        if (values && Object.values(values.lost).some((x) => (x ?? 0) > 0)) lost++;
+      }
+      const after = new Map([...ws.bodies, ...ws.moons].map((b) => [b.id, b.mass]));
+      for (const f of [...g.summary.planets, ...g.summary.moons]) {
+        expect(f.mass, `${ws.seed} ${f.id}`).toEqual(after.get(f.id));
+      }
+    }
+    expect(lost).toBeGreaterThan(0);
   });
 
   it('stage 6 changes no small body’s orbit, and only a broken core’s make-up (S15-30)', () => {
@@ -410,6 +499,14 @@ describe('a thousand seeds', () => {
             expect.fail(`${at} ${e.event} before ${log[k - 1]!.event}`);
           }
         }
+        // What stage 6 found is dated when it happened, inside a step (step 16c of sprint 16c): nothing
+        // only just happened today but the summaries of what moved steadily.
+        const today = log.filter((e) => e.stage === 'evolution' && e.time === age);
+        const steady = [DRIFT_EVENT, 'star-swelling', 'star-swollen'];
+        expect(
+          today.filter((e) => !steady.includes(e.event)).map((e) => e.event),
+          at,
+        ).toEqual([]);
         const planet = planets.get(id);
         if (!planet) continue;
         // Nothing happens to a planet before its core forms.
@@ -426,6 +523,30 @@ describe('a thousand seeds', () => {
     expect(drifts).toBeGreaterThan(500);
   });
 
+  it('young systems: every planet, moon and giant impact is made before the age; 30 steps from 10 Myr (S16c-33)', () => {
+    let young = 0;
+    let youngest = Infinity;
+    for (const { ws } of runs) {
+      const { age } = ws.star!;
+      youngest = Math.min(youngest, age);
+      if (age < 1e9) young++;
+      for (const b of [...ws.bodies, ...ws.moons]) {
+        expect(b.formedTime, `${ws.seed} ${b.id}`).toBeLessThan(age);
+      }
+      for (const [id, hits] of Object.entries(ws.impacts)) {
+        for (const h of hits) expect(h.time, `${ws.seed} ${id}`).toBeLessThan(age);
+      }
+      const times = stepTimes(ws.star!);
+      expect(times.length).toBe(ws.star!.late ? STEP_COUNT + LATE_STEPS : STEP_COUNT);
+      expect(times[0]).toBe(FIRST_STEP);
+      expect(times.at(-1)).toBe(age);
+    }
+    // Ages are even from 0.3 Gyr: about 7% of systems under 1 Gyr (more round M and K stars).
+    expect(youngest).toBeLessThan(0.4e9);
+    expect(young / runs.length).toBeGreaterThan(0.04);
+    expect(young / runs.length).toBeLessThan(0.11);
+  });
+
   it('every present-day feature has a line of the log that set it (S15-10, S15-31)', () => {
     const seen = new Set<string>();
     for (const { evolving, ws } of runs) {
@@ -438,7 +559,17 @@ describe('a thousand seeds', () => {
       }
     }
     // Every surface the order of tests can give, but Hycean (rare, S15-18), appears somewhere.
-    for (const s of ['gaseous', 'molten', 'ocean', 'continental', 'icy', 'volcanic', 'desert']) {
+    for (const s of [
+      'gaseous',
+      'molten',
+      'ocean',
+      'continental',
+      'icy',
+      'cratered-ice',
+      'volcanic',
+      'desert',
+      'arid',
+    ]) {
       expect(seen, s).toContain(s);
     }
     expect(seen).toContain('cratered');
@@ -454,6 +585,14 @@ describe('a thousand seeds', () => {
         if (b.world && b.world.atmosphere.pressure === undefined) {
           expect(b.atmosphereHeight).toBe(GIANT_ATMOSPHERE_KM);
         }
+        // The listed gases (step 8b) leave out at most a few hundredths of the air, or of a
+        // thin air a few µbar (gases under `AIR_TOP_BAR` aren't listed).
+        const { gases, pressure } = b.world?.atmosphere ?? {};
+        if (pressure && b.world?.atmosphere.main !== 'none') {
+          const listed = Object.values(gases!).reduce((t, p) => t + p, 0);
+          if (!(pressure - listed <= Math.max(0.05 * pressure, 5 * AIR_TOP_BAR)))
+            expect.fail(`${ws.seed} ${b.id}: ${listed} of ${pressure}`);
+        }
       }
     }
   });
@@ -463,9 +602,9 @@ describe('a thousand seeds', () => {
     expect(stats.having.hycean).toBeLessThan(0.02);
   });
 
-  it('waters every rocky planet inside the water line, and strikes the solid ones (S14-7, S14-8)', () => {
-    let hits = 0;
-    let solid = 0;
+  it('waters every rocky planet inside the water line, and strikes the solid ones (S14-7, S16c-38)', () => {
+    let struck = 0;
+    let open = 0;
     for (const { settled, evolving: ws } of runs) {
       for (const [k, b] of ws.bodies.entries()) {
         const gained = b.mass.water - settled.bodies[k]!.mass.water;
@@ -477,17 +616,155 @@ describe('a thousand seeds', () => {
         expect(gained > 0, `${ws.seed} ${b.id}`).toBe(dry);
         expect(gained / totalOf(b.mass)).toBeLessThanOrEqual(MAX_WATER_SHARE * (1 + 1e-9));
         const impacts = ws.impacts[b.id] ?? [];
-        expect(impacts.length).toBeLessThanOrEqual(MAX_IMPACTS);
-        if (b.kind === 'gas-giant' || b.kind === 'ice-giant') expect(impacts).toEqual([]);
-        else {
-          solid++;
-          hits += impacts.length;
-        }
+        const giant = b.kind === 'gas-giant' || b.kind === 'ice-giant';
+        expect(ws.bombarded[b.id] === undefined, `${ws.seed} ${b.id}`).toBe(giant);
+        if (giant) expect(impacts).toEqual([]);
         for (const i of impacts) expect(i.time).toBeLessThanOrEqual(ws.star!.age);
+        const blow = ws.giantImpacts[b.id];
+        const solids = !giant && totalOf(before.mass) >= EMBRYO_STRIKES_MASS;
+        if (solids) open++;
+        else expect(blow).toBeUndefined();
+        if (blow) {
+          struck++;
+          expect(blow.time).toBeLessThan(ws.star!.age);
+          expect(events(ws, b.id)).toContain('giant-impact');
+        }
         expect(events(ws, b.id).includes('water-delivered')).toBe(dry);
       }
     }
-    expect(hits / solid).toBeCloseTo(MAX_IMPACTS / 2, 0);
+    expect(Math.abs(struck / open - EMBRYO_CHANCE)).toBeLessThan(0.03);
+  });
+
+  it('a late spike only in systems with a giant, once, at a date before today (S16c-36)', () => {
+    let spikes = 0;
+    for (const { ws, evolving } of runs) {
+      const { spike } = ws.impactRate!;
+      const logged = (ws.history[STAR_ID] ?? []).filter((h) => h.event === 'instability');
+      expect(
+        logged.map((h) => h.time),
+        ws.seed,
+      ).toEqual(spike ? [spike.time] : []);
+      if (!spike) continue;
+      spikes++;
+      expect(spike.time, ws.seed).toBeLessThan(ws.star!.age);
+      const giants = evolving.bodies.filter(
+        (b) => b.kind === 'gas-giant' || b.kind === 'ice-giant',
+      );
+      expect(giants.length, ws.seed).toBeGreaterThan(0);
+    }
+    expect(spikes / N).toBeGreaterThan(0.45);
+    expect(spikes / N).toBeLessThan(0.7);
+  });
+
+  it('every world with a surface has a cratering level, its basins those of its history (S16c-37, S16c-38)', () => {
+    const levels = new Set<string>();
+    let flooded = 0;
+    for (const { ws, evolving } of runs) {
+      for (const b of stateBodies(evolving)) {
+        const w = ws.worlds[b.id];
+        const s = ws.states[b.id];
+        if (!w || !s) continue; // swallowed (S16b-13)
+        const what = `${ws.seed} ${b.id}`;
+        const c = w.cratering;
+        const melted = w.surface === 'gaseous' || w.surface === 'hycean';
+        if (melted) expect(c, what).toBeUndefined();
+        const entries = ws.history[b.id] ?? [];
+        const all = entries.find((h) => h.event === 'basins-kept')?.data?.['basins'] ?? 0;
+        const dated = ws.impacts[b.id] ?? [];
+        expect(dated.length, what).toBe(Math.min(Number(all), DATED_BASINS));
+        if (!c) continue;
+        levels.add(c.level);
+        flooded += c.flooded;
+        expect(c.basins, what).toBeLessThanOrEqual(Number(all));
+        expect(c.flooded, what).toBeLessThanOrEqual(c.basins);
+        // A surface renewed now is bare; one still there keeps its dated basins, the largest named.
+        if (w.surfaceAge === 0 && !w.volcanic) expect(c.density, what).toBe(0);
+        // Under an ocean world's sea none shows (sprint 16c's step 12).
+        if (w.surface === 'ocean') expect(c.basins, what).toBe(0);
+        const left = w.surface === 'ocean' ? [] : dated.filter((i) => i.time > s.clearedAt);
+        expect(c.basins, what).toBeGreaterThanOrEqual(left.length);
+        if (left.length)
+          expect(c.largestBasin, what).toBe(Math.max(...left.map((i) => i.craterKm)));
+        expect(s.clearedAt, what).toBeLessThanOrEqual(ws.star!.age);
+      }
+    }
+    expect([...levels].sort()).toEqual([...CRATERING_LEVELS].sort());
+    expect(flooded).toBeGreaterThan(0);
+  });
+
+  it('episodes lie in the bodies’ lives, one going on at most today, and traits and processes agree (S16c-23 to S16c-27)', () => {
+    const ongoing = { snowball: 0, overturn: 0 };
+    const ever = { snowball: 0, overturn: 0 };
+    for (const { ws, g } of runs) {
+      const { age } = ws.star!;
+      const listed = g.summary.episodes;
+      expect(listed.every((e, k) => k === 0 || e.start >= listed[k - 1]!.start)).toBe(true);
+      for (const [id, w] of Object.entries(ws.worlds)) {
+        const s = ws.states[id]!;
+        const what = `${ws.seed} ${id}`;
+        const own = episodesOf(id, ws.history[id]!);
+        expect(own.length, what).toBe(s.snowballs + s.overturns);
+        for (const kind of ['snowball', 'overturn'] as const) {
+          const [least, most] = kind === 'snowball' ? SNOWBALL_YEARS : OVERTURN_YEARS;
+          const mine = own.filter((e) => e.kind === kind);
+          const open = mine.filter((e) => e.end === undefined);
+          mine.forEach((e, k) => {
+            expect(e.start, what).toBeLessThanOrEqual(age);
+            if (k > 0) expect(e.start, what).toBeGreaterThanOrEqual(mine[k - 1]!.end!);
+            if (e.end === undefined) {
+              expect(age - e.start, what).toBeLessThan(most);
+              return;
+            }
+            expect(e.end, what).toBeLessThanOrEqual(age);
+            expect(e.end - e.start, what).toBeLessThanOrEqual(most * (1 + 1e-9));
+            // One the star's light cut short is over by the step's end.
+            if (!ws.star!.late) expect(e.end - e.start, what).toBeGreaterThan(least * (1 - 1e-6));
+          });
+          expect(open.length, what).toBe(w.ongoing.includes(kind) ? 1 : 0);
+          const trait = kind === 'snowball' ? 'snowball-past' : 'overturned';
+          if (w.surface !== 'gaseous' && w.surface !== 'hycean') {
+            expect(w.traits.includes(trait), what).toBe(mine.length > open.length);
+          }
+          ongoing[kind] += open.length;
+          ever[kind] += mine.length;
+        }
+        if (w.ongoing.includes('snowball')) expect(w.ocean, what).toBe('under-ice');
+        if (w.ongoing.includes('plumes')) expect(w.traits, what).toContain('cryovolcanic');
+        if (w.ongoing.includes('flood-basalt')) expect(w.volcanic, what).toBe(true);
+        expect(w.traits.includes('magnetic-field'), what).toBe(s.field);
+      }
+    }
+    expect(ever.snowball).toBeGreaterThan(0);
+    expect(ever.overturn).toBeGreaterThan(ongoing.overturn);
+    expect(ongoing.overturn).toBeGreaterThan(0);
+  });
+
+  it('giant impacts strip a few mantles, and the summary, the map and stage 6 agree on what is left (S16c-29)', () => {
+    let blows = 0;
+    let stripped = 0;
+    for (const { ws, g, evolving } of runs) {
+      for (const b of ws.bodies) {
+        const blow = ws.giantImpacts[b.id];
+        if (!blow) continue;
+        blows++;
+        expect(blow.outcome).toBeDefined();
+        const before = evolving.bodies.find((x) => x.id === b.id)!;
+        const w = ws.worlds[b.id]!;
+        expect(w.traits.includes('stripped-mantle')).toBe(blow.outcome === 'stripped-mantle');
+        if (blow.stripped === undefined) continue;
+        stripped++;
+        const what = `${ws.seed} ${b.id}`;
+        expect(blow.stripped, what).toBeGreaterThanOrEqual(STRIP_SHARE[0]);
+        expect(blow.stripped, what).toBeLessThanOrEqual(STRIP_SHARE[1]);
+        expect(b.mass, what).toEqual(afterImpact(ws, before).mass);
+        expect(b.mass.rock, what).toBeCloseTo(before.mass.rock * (1 - blow.stripped), 9);
+        expect(b.mass.iron, what).toBe(before.mass.iron);
+        expect(ws.moons.some((m) => m.planetId === b.id && m.origin === 'impact')).toBe(false);
+        expect(g.summary.planets.find((p) => p.id === b.id)!.mass).toEqual(b.mass);
+      }
+    }
+    expect(stripped).toBeGreaterThan(0);
+    expect(stripped / blows).toBeLessThan(STRIP_CHANCE);
   });
 
   it('every moon keeps its origin’s limits, and the band the stand-in uses is empty (S14-9 to S14-14)', () => {
@@ -496,7 +773,7 @@ describe('a thousand seeds', () => {
       expect(x, what).toBeGreaterThanOrEqual(lo * (1 - 1e-9));
       expect(x, what).toBeLessThanOrEqual(hi * (1 + 1e-9));
     };
-    for (const { ws, g } of runs) {
+    for (const { ws, g, evolving } of runs) {
       const ids = ws.moons.map((m) => m.id);
       expect(new Set(ids).size, ws.seed).toBe(ids.length);
       for (const [path, x] of numbers(ws.moons)) {
@@ -509,19 +786,25 @@ describe('a thousand seeds', () => {
         const mass = totalOf(b.mass);
         // The limits are those stage 5 placed the moons by; round a red giant the planet's orbit
         // has widened since, and the star lost mass, so its sphere of influence has grown (S16b-13).
+        // Stage 5 also saw the planet's mass before stage 6 took off its envelope or the ice it
+        // lost (S15-16, S16c-5): seed-958's icy gen-p9 lost half its mass round a red giant.
         const scale = lateOrbitScale(ws.star!);
-        const formed = scale === 1 ? b : { ...b, a: b.a / scale };
+        const before = evolving.bodies.find((x) => x.id === b.id)!;
+        // …but after a giant impact had stripped its mantle (S16c-29).
+        const placed = afterImpact(ws, before);
+        const formed = { ...b, mass: placed.mass, a: b.a / scale };
         const { radius, soi, hill } = reachOf(
           formed,
           ws.star!.mass,
           conditionsOf(formed, ws.star!),
         );
         const { radius: floorKm, atmosphereHeight, soiRadius } = g.system.bodies[b.id]!;
-        // The map's sphere of influence is today's: the one the limits use, on the main sequence.
+        // The map's sphere of influence is today's: the one the limits use, on the main sequence
+        // and with nothing lost; a planet that lost mass has a smaller one.
         const today = todayStar(ws.star!);
-        const mapSoi = scale === 1 ? soi : reachOf(b, today.mass, conditionsOf(b, today)).soi;
+        const mapSoi = reachOf(b, today.mass, conditionsOf(b, today)).soi;
         expect(soiRadius! / AU_KM / mapSoi).toBeCloseTo(1, 9);
-        expect(mapSoi).toBeGreaterThanOrEqual(soi);
+        if (totalOf(placed.mass) === mass) expect(mapSoi).toBeGreaterThanOrEqual(soi * (1 - 1e-12));
         const giant = b.kind === 'gas-giant' || b.kind === 'ice-giant';
         const count = (origin: MoonOrigin) => moons.filter((m) => m.origin === origin).length;
         expect(count('disk')).toBeLessThanOrEqual(giant ? MAX_DISK_MOONS : 0);
@@ -563,6 +846,176 @@ describe('a thousand seeds', () => {
           }
         }
       }
+    }
+  });
+
+  it('resonant chains on about half of gas giants and fewer ice giants, at exact ratios (S16c-6)', () => {
+    /** Giants with two disk moons or more, and of them those with a chain. */
+    const giants: Record<'gas-giant' | 'ice-giant', [number, number]> = {
+      'gas-giant': [0, 0],
+      'ice-giant': [0, 0],
+    };
+    const wrapped = (x: number) => {
+      const w = ((x % TWO_PI) + TWO_PI) % TWO_PI;
+      return Math.min(w, TWO_PI - w);
+    };
+    let unbroken = 0;
+    const within = (x: number, lo: number, hi: number, what: string) => {
+      expect(x, what).toBeGreaterThanOrEqual(lo);
+      expect(x, what).toBeLessThanOrEqual(hi);
+    };
+    for (const { ws, g } of runs) {
+      for (const b of ws.bodies) {
+        if (b.kind !== 'gas-giant' && b.kind !== 'ice-giant') continue;
+        const disk = ws.moons.filter((m) => m.planetId === b.id && m.origin === 'disk');
+        const chain = g.summary.chains.find((c) => c.planetId === b.id);
+        if (disk.length >= 2) {
+          giants[b.kind][0]++;
+          if (chain) giants[b.kind][1]++;
+        }
+        if (!chain) {
+          expect(
+            disk.some((m) => m.chain),
+            `${ws.seed} ${b.id}`,
+          ).toBe(false);
+          continue;
+        }
+        // The inner two to four disk moons, inside out, as the facts give them.
+        const members = chain.moonIds.map((id) => g.summary.moons.find((m) => m.id === id)!);
+        expect(members.length).toBeGreaterThanOrEqual(2);
+        expect(members.length).toBeLessThanOrEqual(MAX_CHAIN);
+        const byA = [...disk].sort((p, q) => p.a - q.a).slice(0, members.length);
+        expect(byA.map((m) => m.id)).toEqual(chain.moonIds);
+        const brokenAt = members[0]!.chain!.brokenAt;
+        const orbits = members.map((m) => g.system.bodies[m.id]!.orbit!);
+        members.forEach((m, k) => {
+          const what = `${ws.seed} ${m.id}`;
+          expect(m.chain!.place, what).toBe(k);
+          expect(m.chain!.brokenAt, what).toBe(brokenAt);
+          within(m.forcedE!, ...FORCED_E, what);
+          if (k === 0) return;
+          const [p, q] = m.chain!.ratio;
+          const ratio = orbits[k - 1]!.meanMotion / orbits[k]!.meanMotion;
+          if (brokenAt === undefined) {
+            // Exact, and the forced e is the orbit's. A moon that lost ice in stage 6 (S16c-5) keeps
+            // its a, so its n moves by about half its lost share of the planet's mass.
+            const shrank = [m.id, members[k - 1]!.id].some((id) =>
+              Object.values(ws.states[id]?.lost ?? {}).some((x) => (x ?? 0) > 0),
+            );
+            expect(Math.abs(ratio / (p / q) - 1), what).toBeLessThan(shrank ? 1e-4 : 1e-12);
+            expect(orbits[k]!.e, what).toBe(m.forcedE);
+          } else {
+            // Drifted off by 1 to 3% of a: 1.5 to 4.5% of n.
+            expect(ratio / (p / q), what).toBeGreaterThan(1.014);
+            expect(ratio / (p / q), what).toBeLessThan(1.046);
+          }
+        });
+        if (brokenAt !== undefined) continue;
+        unbroken++;
+        // Resonant angles 0 and Laplace angles 180° in the converted orbits.
+        const lambda = orbits.map((o) => o.lan + o.argp + o.meanAnomaly);
+        for (let k = 1; k < orbits.length; k++) {
+          const [p, q] = members[k]!.chain!.ratio;
+          const varpi = orbits[k - 1]!.lan + orbits[k - 1]!.argp;
+          expect(wrapped(p * lambda[k]! - q * lambda[k - 1]! - varpi), ws.seed).toBeLessThan(1e-9);
+        }
+        for (let k = 2; k < orbits.length; k++) {
+          const laplace = lambda[k - 2]! - 3 * lambda[k - 1]! + 2 * lambda[k]!;
+          expect(wrapped(laplace - Math.PI), ws.seed).toBeLessThan(1e-9);
+        }
+      }
+    }
+    const share = (kind: keyof typeof giants) => giants[kind][1] / giants[kind][0];
+    expect(share('gas-giant')).toBeGreaterThan(0.35);
+    expect(share('gas-giant')).toBeLessThan(0.65);
+    expect(share('ice-giant')).toBeGreaterThan(0.1);
+    expect(share('ice-giant')).toBeLessThan(0.3);
+    expect(unbroken).toBeGreaterThan(50);
+  });
+
+  it('Titans from ices, at least one per 200 systems; methane only with its haze and its air (S16c-16)', () => {
+    const titans = { disk: 0, capture: 0, impact: 0 };
+    let hazy = 0;
+    for (const { ws, g } of runs) {
+      const bodies = [
+        ...g.summary.planets.map((b) => ({ ...b, origin: undefined })),
+        ...g.summary.moons,
+      ];
+      for (const b of bodies) {
+        const w = b.world;
+        if (!w) continue;
+        const what = `${ws.seed} ${b.id}`;
+        if (b.origin && isTitan(w)) titans[b.origin]++;
+        // Methane in the air is resupplied today: hazy, going on, and a deposit of its own.
+        const on = w.ongoing.includes('methane-outgassing');
+        expect(w.traits.includes('hazy'), what).toBe(on);
+        expect(
+          b.deposits.some((d) => d.rule === 'methane-air'),
+          what,
+        ).toBe(on);
+        if (on) hazy++;
+      }
+    }
+    // Measured: 41 Titans over the thousand seeds, and 273 hazy bodies, 3 of them moons; since step
+    // 8 (methane kept from 0.2 bar), about 36 Titans and 300 hazy bodies, 11 of them moons. Since
+    // step 10 (S16c-43, S16c-44), 4 round giants from their own disks and 72 made by impacts, most
+    // round icy planets and sub-Neptunes; a captured one is too light.
+    expect(titans.disk).toBeGreaterThan(0);
+    expect(titans.disk).toBeLessThanOrEqual(15);
+    expect(titans.impact).toBeGreaterThanOrEqual(45);
+    expect(titans.impact).toBeLessThanOrEqual(105);
+    expect(hazy).toBeGreaterThan(0);
+  });
+
+  it('the bodies as tuned at sprint 16c’s step 8, the look’s numbers (S16c-8)', () => {
+    // Measured over seed-0 to seed-999: plain moons 75.0% of stepped moons (68.5% before sprint
+    // 16c; the look sets the target), chains 31.7, Titans 2.4, Europas 5.5, Ios 3.5 and Callistos
+    // 86.5 per 100 giants; per 100 bodies dark-trailing 12.4 and hazy 2.0; moons of young ice 7.0%.
+    const d = stats.details;
+    const within = (key: keyof typeof d, low: number, high: number) => {
+      expect(d[key], key).toBeGreaterThanOrEqual(low);
+      expect(d[key], key).toBeLessThanOrEqual(high);
+    };
+    within('plainMoons', 0.7, 0.8);
+    within('chains', 25, 40);
+    within('titans', 1, 5);
+    within('europas', 3, 9);
+    // Step 10 (S16c-43, S16c-44): 7.6, drier inner disk moons and more impact moons; 4.1 before.
+    within('ios', 4, 11);
+    // Step 9b's observed disks (S16c-48) moved Callistos from 75.6 to 61.1.
+    // Step 11 (S16c-38): 97.0, as one impact no longer melts a small moon's ice (partly layered
+    // moons 22.5 to 19.3 per 100 bodies, unlayered 9.4 to 12.4).
+    within('callistos', 80, 115);
+    within('trait-dark-trailing', 9, 16);
+    within('trait-hazy', 1.2, 3);
+    // Since step 9's ages from 0.3 Gyr, every moon of a system under `OLD_ICE_AGE` (1 Gyr, about
+    // 7% of systems) is young ice: 12.8%.
+    within('moons-icy', 0.09, 0.16);
+  });
+
+  it('every world’s traits and processes are known, in order, and its surface no older than it (S16c-18, S16c-19)', () => {
+    const traits = new Set<string>();
+    for (const { evolving, ws } of runs) {
+      const age = ws.star!.age;
+      for (const b of stateBodies(evolving)) {
+        const w = ws.worlds[b.id];
+        if (!w) continue; // swallowed (S16b-13)
+        const what = `${ws.seed} ${b.id}`;
+        const t = w.traits.map((x) => WORLD_TRAITS.indexOf(x));
+        const o = w.ongoing.map((x) => ONGOING_PROCESSES.indexOf(x));
+        for (const list of [t, o]) {
+          expect(
+            list.every((k, j) => k >= 0 && (j === 0 || k > list[j - 1]!)),
+            what,
+          ).toBe(true);
+        }
+        expect(w.surfaceAge, what).toBeGreaterThanOrEqual(0);
+        expect(w.surfaceAge, what).toBeLessThanOrEqual(age - b.fixed.formedTime);
+        for (const x of w.traits) traits.add(x);
+      }
+    }
+    for (const x of ['dark-leading', 'dark-trailing', 'sulfur-stained', 'extreme-seasons']) {
+      expect(traits, x).toContain(x);
     }
   });
 
@@ -666,19 +1119,22 @@ describe('a thousand seeds', () => {
       }
     }
     const { impactMoon, diskMoon, capturedMoon } = stats.having;
-    expect(impactMoon).toBeGreaterThanOrEqual(0.2);
-    expect(impactMoon).toBeLessThanOrEqual(0.45);
+    // 0.56 since one planet in four with room gets one (S16c-44); 0.31 before.
+    expect(impactMoon).toBeGreaterThanOrEqual(0.45);
+    expect(impactMoon).toBeLessThanOrEqual(0.68);
     expect(diskMoon).toBeGreaterThan(0.4);
     expect(capturedMoon).toBeGreaterThan(0.4);
     expect(large).toBeGreaterThan(0);
   });
 
   it('every small body has a valid orbit, and belts are clear of the planets (S14-15 to S14-19)', () => {
+    const fewest = SMALL_BODY_MIN * BELTLESS_COMET_SHARE[0];
     for (const { ws } of runs) {
       const ids = ws.smallBodies.map((b) => b.id);
       expect(new Set(ids).size, ws.seed).toBe(ids.length);
-      // A red giant may have swallowed some (S16b-13).
-      if (!ws.star!.late) expect(ids.length, ws.seed).toBeGreaterThanOrEqual(SMALL_BODY_MIN);
+      // Without a belt, perhaps comets alone (step 16f of sprint 16c). A red giant may have swallowed
+      // some (S16b-13).
+      if (!ws.star!.late) expect(ids.length, ws.seed).toBeGreaterThanOrEqual(fewest);
       expect(ids.length, ws.seed).toBeLessThanOrEqual(SMALL_BODY_MAX);
       for (const [path, x] of numbers({ belts: ws.belts, bodies: ws.smallBodies })) {
         if (!Number.isFinite(x)) expect.fail(`${ws.seed} ${path}`);
@@ -735,12 +1191,17 @@ describe('a thousand seeds', () => {
     }
   });
 
-  it('40 to 60% have a gas giant: more round heavier stars, fewer round M dwarfs', () => {
+  it('38 to 58% have a gas giant, fewer round M dwarfs (S16c-41, S16c-48: measured, not a target)', () => {
+    // Without the tuning (decision 667), over seed-0 to seed-999: 59.9% of systems; M 41%, K 67%,
+    // G 72%, F 69% (before, tuned: 49%; M 20%, K 55%, G 70%, F 72%). With step 9b's observed disks
+    // (S16c-48): 47.8%; M 31%, K 53%, G 59%, F 59%. These ranges only catch an accidental change;
+    // the shares are compared with surveys, not aimed at.
     const { having, byStarType } = stats;
-    expect(having.gasGiant).toBeGreaterThanOrEqual(0.4);
-    expect(having.gasGiant).toBeLessThanOrEqual(0.6);
+    expect(having.gasGiant).toBeGreaterThanOrEqual(0.38);
+    expect(having.gasGiant).toBeLessThanOrEqual(0.58);
     const { M, K, G, F } = byStarType;
-    expect(M.having.gasGiant).toBeLessThan(0.3);
+    expect(M.having.gasGiant).toBeGreaterThan(0.2);
+    expect(M.having.gasGiant).toBeLessThan(0.42);
     expect(M.having.gasGiant).toBeLessThan(K.having.gasGiant);
     // G and F stars together: there are few F.
     const share =
@@ -769,39 +1230,28 @@ describe('a thousand seeds', () => {
   });
 });
 
-/** The five materials concentrated by a body's history (S16-11's third table, salts aside). */
-const CONCENTRATED: readonly RawMaterialId[] = [
-  'sulfide-ore',
-  'rare-earth-ore',
-  'uranium-ore',
-  'platinum-ore',
-  'phosphate',
-];
-
 /**
  * Each material's share of the thousand systems, [lowest, highest]: anywhere, and rich (graded
- * materials only). Measured at step 7 of sprint 16 (planning/sprint-16.md, "As built"), and again
- * after its checkpoint (ices kept only below their limits today, life's rolls at even odds), with
- * margins wide enough for noise, as sprint 15's mixes have.
+ * materials only). Measured at steps 14 and 14c of sprint 16c (seed-1 to seed-1000), since when a
+ * deposit follows from its conditions alone (S16c-35): the measured share is in the comment, the margins are
+ * wide enough for noise. None is a target.
  */
 const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [number, number] }> = {
-  'water-ice': { any: [0.99, 1] },
-  'carbon-dioxide': { any: [0.99, 1] },
-  methane: { any: [0.75, 0.88] },
-  ammonia: { any: [0.99, 1], rich: [0.15, 0.32] },
-  // 0.652 before rocky planets' volcanic air counted (S16b-60), 0.885 with it, 0.913 with all icy
-  // worlds' (S16b-64).
-  nitrogen: { any: [0.82, 0.94] },
-  'carbonaceous-rock': { any: [0.99, 1] },
-  'silicate-rock': { any: [0.95, 1] },
-  'iron-nickel': { any: [0.74, 0.9], rich: [0.33, 0.49] },
-  'light-metal-ore': { any: [0.22, 0.36], rich: [0.08, 0.17] },
-  'sulfide-ore': { any: [0.77, 0.9], rich: [0.35, 0.5] },
-  'rare-earth-ore': { any: [0.79, 0.93], rich: [0.12, 0.24] },
-  'uranium-ore': { any: [0.79, 0.93], rich: [0.02, 0.06] },
-  'platinum-ore': { any: [0.35, 0.51], rich: [0.24, 0.38] },
-  phosphate: { any: [0.83, 0.96], rich: [0.22, 0.35] },
-  salts: { any: [0.95, 1] },
+  'water-ice': { any: [0.99, 1] }, // 0.999
+  'carbon-dioxide': { any: [0.98, 1] }, // 0.990
+  methane: { any: [0.87, 0.97] }, // 0.920
+  ammonia: { any: [0.98, 1], rich: [0.14, 0.25] }, // 0.994, 0.195
+  nitrogen: { any: [0.9, 0.99] }, // 0.951
+  'carbonaceous-rock': { any: [0.99, 1] }, // 1
+  'silicate-rock': { any: [0.95, 1] }, // 0.979
+  'iron-nickel': { any: [0.72, 0.86], rich: [0.35, 0.49] }, // 0.792, 0.422
+  'light-metal-ore': { any: [0.95, 1], rich: [0.2, 0.33] }, // 0.979 (in any rock), 0.262
+  'sulfide-ore': { any: [0.66, 0.8], rich: [0.14, 0.24] }, // 0.742, 0.185
+  'rare-earth-ore': { any: [0.33, 0.45], rich: [0.12, 0.22] }, // 0.389, 0.164
+  'uranium-ore': { any: [0.33, 0.45], rich: [0.08, 0.17] }, // 0.391, 0.122
+  'platinum-ore': { any: [0.45, 0.58], rich: [0.44, 0.57] }, // 0.518, 0.508
+  phosphate: { any: [0.72, 0.85], rich: [0.14, 0.24] }, // 0.811, 0.185
+  salts: { any: [0.97, 1] }, // 0.992
 };
 
 describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
@@ -837,12 +1287,163 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
     }
   });
 
-  it('life as its even odds give it (the checkpoint of sprint 16)', () => {
-    // Measured: surface life ever 27.6%, today 25.0%, life under ice 36.3% of systems.
-    expect(stats.having.lifeEver).toBeGreaterThan(0.22);
-    expect(stats.having.lifeEver).toBeLessThan(0.33);
-    expect(stats.having.lifeUnderIce).toBeGreaterThan(0.3);
-    expect(stats.having.lifeUnderIce).toBeLessThan(0.43);
+  it('life wherever its conditions held for long enough, and only there (S16c-34)', () => {
+    // Measured: surface life ever 30.2%, today 22.3%, complex 17.1%, sentient 5.3%, an extinction
+    // 7.4%; life under ice 23.6%, complex 14.3%, sentient 4.5% (seed-1 to seed-1000, step 15: seas
+    // end at the habitable zone's outer edge, and sentient life comes by chance).
+    const shares: [number, number, number][] = [
+      [stats.having.lifeEver, 0.25, 0.36],
+      [stats.having.life, 0.17, 0.28],
+      [stats.having.complexLife, 0.12, 0.22],
+      [stats.having.sentientLife, 0.02, 0.09],
+      [stats.having.lifeSetBack, 0.04, 0.12],
+      [stats.having.lifeUnderIce, 0.18, 0.3],
+      [stats.having.complexUnderIce, 0.1, 0.19],
+      [stats.having.sentientUnderIce, 0.02, 0.08],
+    ];
+    for (const [share, low, high] of shares) {
+      expect(share).toBeGreaterThan(low);
+      expect(share).toBeLessThan(high);
+    }
+    let lifeless = 0;
+    for (const { evolving, ws } of runs) {
+      const age = ws.star!.age;
+      for (const [id, world] of Object.entries(ws.worlds)) {
+        const what = `${ws.seed} ${id}`;
+        const log = ws.history[id]!.filter((e) => e.stage === 'evolution');
+        const dates = (event: string) => log.filter((e) => e.event === event).map((e) => e.time);
+        const values = ws.states[id]!;
+        if (world.life !== 'none') expect(world.temperature, what).toBeLessThanOrEqual(423);
+        // Each stage its years after the last, or after an extinction since; none skipped.
+        for (const [stage, before, years] of [
+          ['sentient-life', 'complex-life', SENTIENT_LIFE_YEARS],
+          ['complex-life', 'oxygen-life', COMPLEX_LIFE_YEARS],
+          ['oxygen-life', 'simple-life', OXYGEN_LIFE_YEARS],
+        ] as const) {
+          for (const t of dates(stage)) {
+            const starts = [
+              ...dates(before),
+              ...(before === 'simple-life' ? dates('life-surfaced') : []),
+              ...dates('life-reset'),
+            ].filter((x) => x < t);
+            // The latest of them, so no extinction is passed over.
+            const after = t - Math.max(...starts) - years;
+            expect(after, `${what} ${stage}`).toBeGreaterThan(-10);
+            // Sentient life alone waits longer, by chance.
+            if (stage !== 'sentient-life') expect(after, `${what} ${stage}`).toBeLessThan(10);
+          }
+        }
+        // Every snowball is an extinction of what life there is, at its own date.
+        for (const e of log.filter((x) => x.event === 'snowball-began')) {
+          const was = log.filter((x) => x.time < e.time && x.changes?.life).at(-1)?.changes?.life;
+          if (was === undefined || was === 'none') continue;
+          expect([...dates('life-reset'), ...dates('life-ended')], what).toContain(e.time);
+        }
+        expect(values.lifeResets, what).toBe(dates('life-reset').length);
+        expect(world.traits.includes('life-reset'), what).toBe(values.lifeResets > 0);
+        // Seas without life are young, or were too hot until lately.
+        if (world.ocean !== 'surface' || world.life !== 'none') continue;
+        lifeless++;
+        const since = Math.max(
+          ws.giantImpacts?.[id]?.time ?? 0,
+          ...log
+            .filter((e) => e.changes?.waterState === 'liquid' || e.data?.['seas'] === 'boiled')
+            .map((e) => e.time),
+        );
+        if (age - since < 5e8 || world.temperature > 423) continue;
+        const { temperatures } = evolveAll(evolving, stageRng(ws.seed, 'evolution')).get(id)!;
+        const steps = stepTimes(ws.star!).slice(-temperatures.length);
+        expect(
+          temperatures.some((t, k) => t > 423 && age - steps[k]! < 9e8),
+          what,
+        ).toBe(true);
+      }
+      for (const [id, h] of Object.entries(ws.states)) {
+        // Under ice: an ocean on rock for 0.5, 2.5 and 3 billion years, and never oxygen from it.
+        if (h.lifeUnderIce === 'none') continue;
+        expect(ws.worlds[id]!.ocean, `${ws.seed} ${id}`).toBe('under-ice');
+        expect(ws.worlds[id]!.life).toBe('none');
+      }
+    }
+    expect(lifeless).toBeGreaterThan(5);
+  });
+
+  it('every world today agrees with itself: air, temperature, water, surface, life, ice (step 16b)', () => {
+    let worlds = 0;
+    let held = 0;
+    const LEAST_ICE = 0.002;
+    for (const { ws } of runs) {
+      const fixed = new Map(stateBodies(ws).map((b) => [b.id, b.fixed]));
+      for (const [id, s] of Object.entries(ws.states)) {
+        const world = ws.worlds[id]!;
+        if (world.surface === 'gaseous' || world.surface === 'hycean') continue;
+        worlds++;
+        const t = world.temperature;
+        const what = `${ws.seed} ${id} at ${t.toFixed(1)} K`;
+        const { gases } = world.atmosphere;
+        // Each gas is at most at its vapour pressure (and a round of the solution's tolerance).
+        for (const gas of ['carbon-dioxide', 'nitrogen', 'methane'] as const) {
+          const most = vapourPressureOf(gas, t);
+          expect(s.air[gas] ?? 0, `${what}: ${gas}`).toBeLessThanOrEqual(1.02 * most);
+        }
+        if (t < 647) {
+          const steam = gases.water ?? 0;
+          expect(steam, `${what}: steam`).toBeLessThanOrEqual(1.02 * saturationPressure(t));
+        }
+        // Liquid water between its freezing and boiling points, ice below, and life only in seas.
+        const seas = world.ocean === 'surface' || world.ocean === 'small-seas';
+        expect(s.waterState === 'liquid', what).toBe(seas);
+        if (seas) {
+          expect(t, what).toBeGreaterThanOrEqual(273);
+          // Seas under nothing but their own steam are at their boiling point, by a law for the steam's
+          // pressure that is up to 4 K from this one.
+          const own = (gases.water ?? 0) > 0.9 * world.atmosphere.pressure!;
+          expect(t, what).toBeLessThan(boilingPoint(world.atmosphere.pressure!) + (own ? 4 : 1));
+        }
+        if (s.waterState === 'ice' && !world.ongoing.includes('snowball')) {
+          expect(t, what).toBeLessThan(273.16);
+        }
+        if (world.life !== 'none') {
+          expect(seas || world.ongoing.includes('snowball'), what).toBe(true);
+          expect(t, what).toBeLessThanOrEqual(423);
+        }
+        // Its surface by its temperature, and no steam hotter than rock boils but by starlight.
+        expect(world.surface === 'molten', what).toBe(t >= MOLTEN_SURFACE);
+        if (world.ice.global) expect(t, what).toBeLessThan(273.16);
+        // Ice to mine wherever ice covers the ground, and none on a body with no cold place.
+        const ice = (ws.deposits[id] ?? []).filter((d) => d.material === 'water-ice');
+        const depth = depthOf(s.water, bulkOf(fixed.get(id)!, s));
+        if (world.ice.global || (s.waterState === 'ice' && depth > LEAST_ICE)) {
+          expect(ice.length, what).toBeGreaterThan(0);
+          held++;
+        }
+        if (t > 273.16)
+          expect(
+            ice.every((d) => d.setting === 'polar'),
+            what,
+          ).toBe(true);
+      }
+    }
+    expect(worlds).toBeGreaterThan(10_000);
+    expect(held).toBeGreaterThan(1000);
+  });
+
+  it('a stepped body holds water ice exactly where stage 6 left ice at its surface (S16c-14)', () => {
+    let held = 0;
+    for (const { ws } of runs) {
+      const inputs = depositInputs(ws, stageRng(ws.seed, 'evolution'));
+      for (const input of inputs) {
+        const values = input.values;
+        if (!values || input.role === 'small-moon') continue;
+        const what = `${ws.seed} ${input.id}`;
+        const left = values.water > 0 && values.waterState === 'ice';
+        const ice = (ws.deposits[input.id] ?? []).some((d) => d.rule === 'bulk-water-ice');
+        if (ice) expect(left, what).toBe(true);
+        if (left && input.fixed.icy) expect(ice, what).toBe(true);
+        if (ice) held++;
+      }
+    }
+    expect(held).toBeGreaterThan(1000);
   });
 
   it('no surface or body ice on a body warmer today than that ice stays at', () => {
@@ -864,7 +1465,8 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         const input = inputs.get(id)!;
         for (const d of deposits) {
           const ice = ICE_OF[d.rule];
-          if (!ice) continue;
+          // A stepped body's water ice is stage 6's (S16c-14), checked above.
+          if (!ice || (ice === 'water' && input.values !== undefined)) continue;
           const what = `${ws.seed} ${id} ${d.rule} at ${input.fixed.temperature.toFixed(0)} K`;
           expect(input.fixed.temperature, what).toBeLessThanOrEqual(iceLimit(input, ice));
           expect(input.fixed.temperature, what).toBeLessThanOrEqual(UNDER_AIR_ICE_LIMIT[ice]);
@@ -875,17 +1477,66 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
     expect(checked).toBeGreaterThan(50_000);
   });
 
-  it('no body holds all 15, nor rich grades of all five concentrated materials', () => {
-    for (const { g } of runs) {
+  it('no body holds all 15; one with all five concentrated ores rich is an old living world with plates', () => {
+    let jackpots = 0;
+    for (const { g, ws } of runs) {
+      const inputs = new Map(
+        depositInputs(ws, stageRng(ws.seed, 'evolution')).map((i) => [i.id, i]),
+      );
       for (const b of bodiesOf(g)) {
         const what = `${g.summary.name} ${b.id}`;
         expect(new Set(b.deposits.map((d) => d.material)).size, what).toBeLessThan(15);
         const rich = b.deposits.filter(
           (d) => d.grade === 'rich' && CONCENTRATED.includes(d.material),
         );
-        expect(new Set(rich.map((d) => d.material)).size, what).toBeLessThan(5);
+        if (new Set(rich.map((d) => d.material)).size < 5) continue;
+        jackpots++;
+        // As Earth is (S16c-35): the five share their conditions, so they come together.
+        const { past } = inputs.get(b.id)!;
+        expect(past.everPlates, what).toBe(true);
+        expect(past.volcanicYears, what).toBeGreaterThanOrEqual(REE_VOLCANIC_YEARS);
+        expect(past.oxidisingYears, what).toBeGreaterThanOrEqual(URANIUM_WATER_YEARS);
       }
     }
+    // 104, 2% of planets with a surface: 183 before seas ended at the outer edge (step 15), 277 before
+    // an ore's concentration decided whether it is rich (step 14c).
+    expect(jackpots).toBeGreaterThanOrEqual(70);
+    expect(jackpots).toBeLessThanOrEqual(145);
+  });
+
+  it('every rule whose conditions hold places its deposit, and no other does (S16c-35)', () => {
+    let checked = 0;
+    let poor = 0;
+    for (const { ws } of runs) {
+      for (const input of depositInputs(ws, stageRng(ws.seed, 'evolution'))) {
+        const placed = ws.deposits[input.id] ?? [];
+        // Its early heat goes by the body as it joined stage 6 (`startOf`), which a body that lost ice
+        // can't be made from again here: hot lavas near their limit may differ.
+        const lighter = Object.keys(ws.states[input.id]?.lost ?? {}).length > 0;
+        for (const rule of DEPOSIT_RULES) {
+          if (lighter && rule.id === 'nickel-sulfides') continue;
+          const read = placed.filter((d) => rule.reads?.includes(d.rule));
+          const holds = rule.applies(input) && rule.when(input, read);
+          const want = holds ? (rule.each?.(input).length ?? 1) : 0;
+          const found = placed.filter((d) => d.rule === rule.id);
+          if (found.length !== want) {
+            expect(found.length, `${ws.seed} ${input.id} ${rule.id}`).toBe(want);
+          }
+          checked += want;
+        }
+        for (const d of placed) {
+          if (!(d.rarity > 0 && d.rarity <= 1)) expect(d.rarity, input.id).toBeLessThanOrEqual(1);
+          // A rich rule's ore is lean only where the body's rock is short of the element (step 14c).
+          const rule = DEPOSIT_RULES.find((r) => r.id === d.rule)!;
+          if (d.grade === rule.grade) continue;
+          expect([rule.grade, d.grade], input.id).toEqual(['rich', 'lean']);
+          expect(rule.scale!(input, 'rich'), `${ws.seed} ${input.id} ${d.rule}`).toBeLessThan(1);
+          poor++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100_000);
+    expect(poor).toBeGreaterThan(100);
   });
 
   it('nothing on a gaseous or Hycean body, something on every small body, as on its Body', () => {
@@ -1062,6 +1713,8 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
   const evolved = () => runs.filter(({ ws }) => ws.star!.late !== undefined);
 
   it('evolves 4 to 10% of G and F stars, never a K or M star; subgiants at least as many', () => {
+    // From the age since step 9 of sprint 16c (S16c-33): about 11% of F stars and 5% of G stars
+    // (only the heavier ones can be), 7.5% of G and F over seed-0 to seed-999.
     const gf = runs.filter(({ ws }) => ws.star!.type === 'G' || ws.star!.type === 'F');
     const share = evolved().length / gf.length;
     expect(share).toBeGreaterThanOrEqual(0.04);
@@ -1086,6 +1739,7 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
   it('keeps every survivor outside 2 of today’s radii, and logs and lists every swallowed body', () => {
     let swallowing = 0;
     let thawing = 0;
+    let boiled = 0;
     for (const { ws, g } of runs) {
       const radiusKm = g.system.bodies[g.system.rootId]!.radius;
       for (const b of Object.values(g.system.bodies)) {
@@ -1104,20 +1758,24 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
         expect(g.system.bodies[id]).toBeUndefined();
       }
       if (listed.length > 0) swallowing++;
-      // A thaw: frozen at turnoff, liquid today, and the log says when it melted.
+      // A thaw: frozen at turnoff, liquid since, and the log says when it melted; it may have
+      // boiled again (S16c-47).
       for (const id of g.summary.thawed) {
         expect(ws.star!.late, ws.seed).toBeDefined();
-        expect(ws.states[id]!.waterState).toBe('liquid');
         const melted = ws.history[id]!.filter(
           (h) =>
             h.stage === 'evolution' && h.time > ws.star!.late!.turnoff && h.changes?.waterState,
         );
-        expect(melted.at(-1)?.changes?.waterState, `${ws.seed} ${id}`).toBe('liquid');
+        const states = melted.map((h) => h.changes!.waterState);
+        expect(states[0], `${ws.seed} ${id}`).toBe('liquid');
+        if (states.at(-1) !== 'liquid') boiled++;
       }
       if (g.summary.thawed.length > 0) thawing++;
     }
     expect(swallowing).toBeGreaterThan(0);
     expect(thawing).toBeGreaterThan(0);
+    // One body in the thousand seeds thawed and then boiled.
+    expect(boiled).toBeGreaterThan(0);
   });
 
   it('logs the star’s late track, and what its swelling did to each survivor (S16b-62)', () => {
@@ -1145,7 +1803,11 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
       told++;
       expect(with_, ws.seed).toEqual(Object.keys(ws.states));
       for (const b of ws.bodies) {
-        const { data } = ws.history[b.id]!.find((e) => e.event === 'star-swelling')!;
+        const log = ws.history[b.id]!;
+        const k = log.findIndex((e) => e.event === 'star-swelling');
+        const { data, time } = log[k]!;
+        // Before what it caused at the same date (S16c-47).
+        expect(log.slice(0, k).every((e) => e.stage !== 'evolution' || e.time < time)).toBe(true);
         expect(data!['temperatureTo']).toBe(ws.states[b.id]!.surfaceTemperature);
         if (data!['aTo'] !== undefined) expect(data!['aTo']).toBe(b.a);
       }
@@ -1170,7 +1832,9 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
         expect([b.e, b.i]).toEqual([was.e, was.i]);
       }
       for (const m of ws.moons) {
-        expect(m).toEqual(evolving.moons.find((x) => x.id === m.id));
+        // Moons keep their orbits; their mass loses only what went to space (S16c-5).
+        const was = evolving.moons.find((x) => x.id === m.id)!;
+        expect(m).toEqual({ ...was, mass: minusLost(was.mass, ws.states[m.id]) });
       }
       for (const b of ws.smallBodies) {
         const was = evolving.smallBodies.find((x) => x.id === b.id)!;
@@ -1201,15 +1865,17 @@ describe('belts over a thousand seeds (S16b-16 to S16b-19)', () => {
       const belts = g.system.belts ?? [];
       expect(belts.length, ws.seed).toBe(ws.belts.length);
       for (const [k, belt] of belts.entries()) {
-        const facts = ws.belts.find(
-          (b) => (b.group === 'inner-belt') === (belt.kind === 'asteroid'),
-        )!;
+        const facts = ws.belts.find((b) => beltId(b.group) === belt.id)!;
         const own = g.summary.smallBodies.filter((b) => b.group === facts.group);
         const at = `${ws.seed} ${belt.id}`;
         expect(belt, at).toMatchObject(facts.population!);
         expect(belt.inner).toBeCloseTo(facts.inner * AU_KM, 0);
         expect(belt.outer).toBeCloseTo(facts.outer * AU_KM, 0);
         if (k > 0) expect(belt.inner, at).toBeGreaterThan(belts[k - 1]!.outer);
+        // Far enough out to have lasted, and "outer" only beyond the water line or another belt.
+        expect(facts.inner, at).toBeGreaterThanOrEqual(beltInnerLimit(ws.star!) * 0.999999);
+        const outer = belt.kind === 'kuiper' || k > 0;
+        expect(belt.name.endsWith(' Outer Belt'), at).toBe(outer);
         // The named bodies are among the belt's: its largest, its counts and its mass.
         expect(belt.largestRadius, at).toBe(Math.max(...own.map((b) => b.radius)));
         const over = (r: number) => own.filter((b) => b.radius > r).length;
@@ -1244,6 +1910,63 @@ describe('belts over a thousand seeds (S16b-16 to S16b-19)', () => {
     expect(over1km).toBeLessThan(3.7e9);
     // The most the draws allow: 10⁶ over 50 km, and a slope of 2.2 below that.
     for (const b of belts) expect(b.counts.over1km).toBeLessThan(1e6 * 50 ** 2.2);
+  });
+});
+
+describe('the asteroids outside the belts over a thousand seeds (step 16e of sprint 16c)', () => {
+  it('each group is on the system as in the summary, with its named bodies, from a planet that is there', () => {
+    for (const { ws, g } of runs) {
+      const groups = g.system.background ?? [];
+      expect(g.summary.background, ws.seed).toEqual(ws.background);
+      expect(groups.map((b) => b.id)).toEqual(ws.background.map(backgroundId));
+      const { smallBodies, planets } = g.summary;
+      for (const [k, b] of groups.entries()) {
+        const at = `${ws.seed} ${b.id}`;
+        const facts = ws.background[k]!;
+        expect(b.inner / AU_KM / facts.inner, at).toBeCloseTo(1, 9);
+        expect(b.counts.over1km + smallBodies.length, at).toBeGreaterThan(0);
+        const own = smallBodies.filter(
+          (x) => x.group === { drifters: 'stray', trojans: '', scattered: 'comet' }[b.kind],
+        );
+        const over = (r: number) => own.filter((x) => x.radius > r).length;
+        expect(b.counts.over1km, at).toBeGreaterThanOrEqual(over(1));
+        expect(b.counts.over100km, at).toBeGreaterThanOrEqual(over(100));
+        const named = own.reduce((sum, x) => sum + g.system.bodies[x.id]!.mu / G, 0);
+        expect(b.mass, at).toBeGreaterThanOrEqual(named * 0.999999);
+        if (b.kind !== 'trojans') continue;
+        const planet = planets.find((p) => p.id === b.planetId)!;
+        expect(['gas-giant', 'ice-giant'], at).toContain(planet.kind);
+        expect(Math.abs((facts.inner + facts.outer) / 2 / planet.a - 1), at).toBeLessThan(1e-9);
+      }
+      // Every stray and every system without a belt has drifters.
+      if (smallBodies.some((x) => x.group === 'stray')) expect(groups[0]!.kind).toBe('drifters');
+    }
+  });
+
+  it('named strays never outnumber the drifters of their size (step 16f)', () => {
+    let named = 0;
+    for (const { ws } of runs) {
+      const star = ws.star!;
+      const belt = ws.belts.find((b) => b.group === 'inner-belt');
+      const edge = belt?.outer ?? ws.disk!.iceLines.water * lateOrbitScale(star);
+      const rain = rainToday(ws.impactRate!, star.age);
+      const all = rain.leftovers + rain.asteroids + rain.comets;
+      const over1km = drifterCount(all, edge, todayStar(star).mass);
+      const radii = ws.smallBodies
+        .filter((b) => b.group === 'stray')
+        .map((b) => smallRadiusKm(b.mass))
+        .sort((p, q) => q - p);
+      named += radii.length;
+      radii.forEach((radius, k) => {
+        const asLarge = over1km / radius ** DRIFTER_SLOPE;
+        expect(asLarge * (1 + 1e-9), `${ws.seed}: ${radius} km`).toBeGreaterThanOrEqual(k + 1);
+      });
+    }
+    expect(named).toBeGreaterThan(N / 2);
+  });
+
+  it('nearly every system has metal somewhere, if rarely', () => {
+    expect(stats.details.noMetal).toBeLessThan(0.1);
   });
 });
 

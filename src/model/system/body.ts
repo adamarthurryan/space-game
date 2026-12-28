@@ -115,8 +115,77 @@ export type BeltClass = 'stony' | 'carbonaceous' | 'metal' | 'icy';
 export const BELT_KINDS: readonly BeltKind[] = ['asteroid', 'kuiper'];
 export const BELT_CLASSES: readonly BeltClass[] = ['stony', 'carbonaceous', 'metal', 'icy'];
 
+/**
+ * A background group (step 16e of sprint 16c, decision 676): small bodies outside the belts, as
+ * statistics like a belt's. Nothing of it is drawn on the map. Plain data.
+ *
+ * - `drifters` cross the inner planets' orbits (the Sun's are the near-Earth asteroids).
+ * - `trojans` share a giant planet's orbit, 60° ahead of it and behind.
+ * - `scattered` are icy bodies the giants have flung about: Centaurs among the planets, and the
+ *   scattered disc beyond them.
+ */
+export interface BackgroundGroup {
+  /** 'gen-drifters', 'gen-trojans-gen-p4', 'gen-scattered'; without 'gen-' in the real system. */
+  id: string;
+  kind: BackgroundKind;
+  /** The star it circles. */
+  parentId: BodyId;
+  /** The planet whose orbit `trojans` share; absent for the others. */
+  planetId?: BodyId;
+  /** km: the semi-major axes its bodies span. */
+  inner: number;
+  outer: number;
+  /** kg, all bodies together. */
+  mass: number;
+  /** Bodies larger than 1, 10 and 100 km in radius, the named strays and comets included. */
+  counts: { over1km: number; over10km: number; over100km: number };
+  /** Of the `scattered` over 1 km, those nearer the star than the last planet; absent for others. */
+  amongPlanets?: number;
+  /** km: its largest body's radius. */
+  largestRadius: number;
+  /** Shares of its bodies by number, adding up to 1. */
+  composition: Record<BeltClass, number>;
+}
+
+export type BackgroundKind = 'drifters' | 'trojans' | 'scattered';
+
+export const BACKGROUND_KINDS: readonly BackgroundKind[] = ['drifters', 'trojans', 'scattered'];
+
 /** How far a belt's composition shares may add up away from 1. */
 export const BELT_SHARE_TOLERANCE = 1e-9;
+
+/**
+ * How far life at the surface has come, in order (S16c-34 in planning/sprint-16c.md; `sentient` since
+ * its step 14c, with no effect in play). Each stage holds what those before it do: compare with
+ * `lifeReached`, never with one stage alone.
+ */
+export type LifeState = 'none' | 'simple' | 'oxygen-making' | 'complex' | 'sentient';
+export const LIFE_STATES: readonly LifeState[] = [
+  'none',
+  'simple',
+  'oxygen-making',
+  'complex',
+  'sentient',
+];
+/** Whether `life` has come as far as `stage`, or further. */
+export const lifeReached = (life: LifeState, stage: LifeState): boolean =>
+  LIFE_STATES.indexOf(life) >= LIFE_STATES.indexOf(stage);
+
+/**
+ * Where a world's liquid water is today:
+ * - `surface`: an ocean, deep enough to cover the ground were it level.
+ * - `small-seas`: open water too little for that (step 16b of planning/sprint-16c.md): lakes and
+ *   shallow seas in the low ground, in an `arid` or `volcanic` land. Life can live there.
+ * - `under-ice`, `under-hydrogen` (Hycean).
+ */
+export const OCEAN_STATES = [
+  'none',
+  'small-seas',
+  'surface',
+  'under-ice',
+  'under-hydrogen',
+] as const;
+export type OceanState = (typeof OCEAN_STATES)[number];
 
 /**
  * A body's present-day surface and air, as the generator left them (S15-3 in
@@ -130,18 +199,183 @@ export interface WorldFacts {
   atmosphere: {
     /** bar at the surface; 0 for none. Giants and envelopes: undefined (no surface). */
     pressure?: number;
-    /** 'none' for airless bodies. */
+    /** 'none' for airless bodies; else the largest of `gases`. */
     main: AtmosphereGas;
-    /** Oxygen present (made by life). */
+    /**
+     * bar, the notable gases' partial pressures (step 8b of planning/sprint-16c.md): each at least
+     * `NOTABLE_GAS_SHARE` of the total and `AIR_TOP_BAR`, the main gas always. They add up to
+     * `pressure` but for the gases left out, never past it (`GAS_SUM_TOLERANCE`). Empty for an
+     * airless body, and for giants and envelopes, which have no surface pressure to share (their
+     * `main` is hydrogen). Oxygen isn't among them: it is `oxygen`.
+     */
+    gases: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
+    /** Oxygen present, made by life, or fading since that life ended (S16c-30); its amount isn't modelled. */
     oxygen: boolean;
   };
   ice: { polar: boolean; subsurface: boolean; global: boolean };
-  ocean: 'none' | 'surface' | 'under-ice' | 'under-hydrogen';
+  ocean: OceanState;
   /** Volcanoes active today. */
   volcanic: boolean;
-  /** Surface life today; life under ice is hidden and recorded only in the summary (S15-27). */
-  life: 'none' | 'simple' | 'oxygen-making';
+  /**
+   * Surface life today, how far it has come (S16c-34); life under ice is hidden and recorded only in
+   * the summary (S15-27).
+   */
+  life: LifeState;
+  /**
+   * Years since the surface was last renewed (S16c-18 in planning/sprint-16c.md): 0 for one
+   * renewed today, the body's age for an untouched one.
+   */
+  surfaceAge: number;
+  /** The surface's craters (S16c-37 to S16c-39); absent on a body with no surface. */
+  cratering?: Cratering;
+  /** Facts from the history that the surface type doesn't give, in `WORLD_TRAITS` order (S16c-19). */
+  traits: WorldTrait[];
+  /** Short processes going on today (S16c-7), in `ONGOING_PROCESSES` order. */
+  ongoing: OngoingProcess[];
 }
+
+/** How cratered a surface is (S16c-37): `saturated` as the Moon's highlands, `light` as its youngest seas. */
+export type CrateringLevel = 'light' | 'moderate' | 'heavy' | 'saturated';
+export const CRATERING_LEVELS: readonly CrateringLevel[] = [
+  'light',
+  'moderate',
+  'heavy',
+  'saturated',
+];
+
+/** The craters on a surface today. */
+export interface Cratering {
+  level: CrateringLevel;
+  /** Craters of 1 km or more per km², over the whole surface. */
+  density: number;
+  /** Impact basins, craters of 300 km or more, on the surface. */
+  basins: number;
+  /** km across; absent without basins. */
+  largestBasin?: number;
+  /** How many of the basins lava has flooded. */
+  flooded: number;
+}
+
+/**
+ * What a world's history left that its surface type doesn't say (S16c-19 in
+ * planning/sprint-16c.md). The whole list exists from sprint 16c's step 1; values the generator
+ * doesn't yet make simply don't appear.
+ */
+export type WorldTrait =
+  // First half of sprint 16c
+  /** In a resonant chain of moons today (S16c-6). */
+  | 'resonant'
+  /** Tidal heat today at least `TIDAL_TRAIT` of Earth's heat flow. */
+  | 'tidally-heated'
+  /** Was tidally heated, until its chain broke. */
+  | 'heated-once'
+  /** Icy bodies only: how far rock and ice separated (S16c-13). At most one of the three. */
+  | 'layered'
+  | 'partly-layered'
+  | 'unlayered'
+  /** Coatings (S16c-17): dust on the leading side. */
+  | 'dark-leading'
+  /** The planet's magnetosphere darkening the trailing side. */
+  | 'dark-trailing'
+  /** Sulfur from a volcanic neighbour. */
+  | 'sulfur-stained'
+  /** Methane haze (S16c-16). */
+  | 'hazy'
+  /** An eccentric orbit or a large tilt without thick air (S16c-21). */
+  | 'extreme-seasons'
+  /** Ice that melted under a swollen star (S16c-15). */
+  | 'thawed'
+  /** Lost at least half its ice: rock showing (S16c-14). */
+  | 'ice-stripped'
+  // Second half
+  /** A giant impact stripped much of its rock (S16c-29). */
+  | 'stripped-mantle'
+  /** A giant impact left one hemisphere's crust thinner. */
+  | 'two-faced'
+  /** A giant impact re-drew its tilt. */
+  | 'knocked-over'
+  /** A tilt that wanders, with no large moon to steady it (S16c-28). */
+  | 'chaotic-tilt'
+  /** Froze over once and thawed again (S16c-25). */
+  | 'snowball-past'
+  /** Its whole surface was overturned once (S16c-26). */
+  | 'overturned'
+  /** A magnetic field today, or one that has died (S16c-27). At most one of the two. */
+  | 'magnetic-field'
+  | 'dead-field'
+  /** Its ocean breaks out through its ice (S16c-45). */
+  | 'cryovolcanic'
+  /** Seas for at least 100 million years, and none on its surface today (S16c-46). */
+  | 'once-wet'
+  /** Life on its surface was set back by a mass extinction, and lived on (S16c-30). */
+  | 'life-reset';
+
+export const WORLD_TRAITS: readonly WorldTrait[] = [
+  'resonant',
+  'tidally-heated',
+  'heated-once',
+  'layered',
+  'partly-layered',
+  'unlayered',
+  'dark-leading',
+  'dark-trailing',
+  'sulfur-stained',
+  'hazy',
+  'extreme-seasons',
+  'thawed',
+  'ice-stripped',
+  'stripped-mantle',
+  'two-faced',
+  'knocked-over',
+  'chaotic-tilt',
+  'snowball-past',
+  'overturned',
+  'magnetic-field',
+  'dead-field',
+  'cryovolcanic',
+  'once-wet',
+  'life-reset',
+];
+
+/**
+ * A short process going on today (S16c-7 in planning/sprint-16c.md): a fixed fact of the present
+ * day, since a run lasts years and these take millions of years (decision 524).
+ */
+export type OngoingProcess =
+  // First half of sprint 16c
+  /** Ice turning to vapour in a vacuum (S16c-14), rate-based. */
+  | 'ice-vaporising'
+  /** An ocean boiling away, or steam escaping (S16c-15), rate-based. */
+  | 'water-escaping'
+  /** A sub-Neptune losing its hydrogen, rate-based. */
+  | 'envelope-escaping'
+  /** Methane being resupplied from the interior (S16c-16), by duty cycle. */
+  | 'methane-outgassing'
+  // Second half
+  /** Impacts at over ten times the Moon's rate today: a young system, or one just upset (S16c-40). */
+  | 'heavy-bombardment'
+  /** Dated episodes (S16c-25, S16c-26). */
+  | 'snowball'
+  | 'overturn'
+  /** By duty cycle (S16c-24). */
+  | 'flood-basalt'
+  /** Water jets from an ocean under the ice (S16c-45). */
+  | 'plumes'
+  /** Oxygen in the air after the life that made it has ended (S16c-30). */
+  | 'oxygen-fading';
+
+export const ONGOING_PROCESSES: readonly OngoingProcess[] = [
+  'ice-vaporising',
+  'water-escaping',
+  'envelope-escaping',
+  'methane-outgassing',
+  'heavy-bombardment',
+  'snowball',
+  'overturn',
+  'flood-basalt',
+  'plumes',
+  'oxygen-fading',
+];
 
 export type SurfaceType =
   /** A giant, or a sub-Neptune's envelope: no surface to see. */
@@ -152,14 +386,24 @@ export type SurfaceType =
   | 'volcanic'
   /** Old, airless rock. */
   | 'cratered'
-  /** Rock under air, dry. */
+  /** Rock under air, with no open water. */
   | 'desert'
+  /**
+   * Rock under air with small seas: liquid water, but too little to count as an ocean. Researchers call
+   * it a "land planet" (Abe et al. 2011, Astrobiology 11, 443). Step 16d of sprint 16c.
+   */
+  | 'arid'
   /** Mostly liquid water at the surface. */
   | 'ocean'
   /** Oceans and land. */
   | 'continental'
-  /** A frozen surface, perhaps over an ocean. */
+  /**
+   * A frozen surface, perhaps over an ocean: young, renewed in the last `OLD_ICE_AGE` (heated ice,
+   * geysers, fresh frost).
+   */
   | 'icy'
+  /** Frozen and old: dark, cratered ice (Callisto). New in sprint 16c (S16c-4). */
+  | 'cratered-ice'
   /** An ocean under a hydrogen atmosphere. */
   | 'hycean';
 
@@ -169,9 +413,11 @@ export const SURFACE_TYPES: readonly SurfaceType[] = [
   'volcanic',
   'cratered',
   'desert',
+  'arid',
   'ocean',
   'continental',
   'icy',
+  'cratered-ice',
   'hycean',
 ];
 
@@ -187,6 +433,13 @@ export const ATMOSPHERE_GASES: readonly AtmosphereGas[] = [
   'water',
   'rock-vapour',
 ];
+
+/** A gas under this share of a world's air isn't listed in its `gases` (the main gas always is). */
+export const NOTABLE_GAS_SHARE = 0.01;
+/** bar: nor is one under this, the top of an atmosphere (the generator's `AIR_TOP`). */
+export const AIR_TOP_BAR = 1e-6;
+/** How far, relative, a world's `gases` may add up past its `pressure`. */
+export const GAS_SUM_TOLERANCE = 1e-9;
 
 export type DepositGrade = 'bulk' | 'lean' | 'rich';
 
@@ -214,7 +467,9 @@ export type DepositSetting =
   /** As air. */
   | 'atmosphere'
   /** In an ocean under ice. */
-  | 'brine';
+  | 'brine'
+  /** In living seas (S16c-31). */
+  | 'ocean';
 
 export const DEPOSIT_SETTINGS: readonly DepositSetting[] = [
   'body',
@@ -227,6 +482,7 @@ export const DEPOSIT_SETTINGS: readonly DepositSetting[] = [
   'surface-ice',
   'atmosphere',
   'brine',
+  'ocean',
 ];
 
 /**
@@ -244,6 +500,12 @@ export interface Deposit {
   concentration: number;
   /** Tonnes of ore within reach: a whole small body, or a regional estimate (S16-13). */
   tonnes: number;
+  /**
+   * Hidden, and shown nowhere, as `concentration` is for the player (S16c-35): the share of its
+   * setting that holds it, in (0, 1], so the smaller, the harder it is to find (sprints 19 and 20).
+   * Already in `tonnes`. 1 where it is everywhere, as air and bulk rock are.
+   */
+  rarity: number;
   setting: DepositSetting;
   /** The deposit rule that placed it, e.g. 'rich-uranium' (S16-11). */
   rule: string;
@@ -297,6 +559,8 @@ export interface BodySystem {
   bodies: Record<BodyId, Body>;
   /** Absent or [] when there are none (S16b-16). Ordered outward. */
   belts?: Belt[];
+  /** Small bodies outside the belts (step 16e of sprint 16c). Absent or [] when there are none. */
+  background?: BackgroundGroup[];
 }
 
 /** Bodies at least this massive are major and have an SOI (S1-8). */
@@ -318,7 +582,8 @@ function copyPlain<T>(x: T): T {
 
 /**
  * Derives `major`, `soiRadius` and `childIds`, then validates. Throws listing every error.
- * `belts`, when given, are copied onto the system (S16b-16); without them it has no `belts`.
+ * `belts` and `background`, when given, are copied onto the system (S16b-16, step 16e of sprint 16c);
+ * without them it has neither key.
  *
  * A body's SOI is Laplace's, but a non-root star's is capped at its Hill radius at periapsis,
  * where Laplace's formula fails for masses alike (S16b-1 in planning/sprint-16b.md, decision 651).
@@ -328,6 +593,7 @@ export function buildBodySystem(
   epochJd: number,
   inputs: readonly BodyInput[],
   belts?: readonly Belt[],
+  background?: readonly BackgroundGroup[],
 ): BodySystem {
   const bodies: Record<BodyId, Body> = {};
   for (const input of inputs) {
@@ -358,6 +624,7 @@ export function buildBodySystem(
   const roots = inputs.filter((b) => b.parentId === null);
   const sys: BodySystem = { epochJd, rootId: roots[0]?.id ?? '', bodies };
   if (belts) sys.belts = belts.map(copyPlain);
+  if (background) sys.background = background.map(copyPlain);
   const errors = validateBodySystem(sys);
   if (errors.length > 0) {
     throw new Error(`Invalid body system:\n- ${errors.join('\n- ')}`);
@@ -484,6 +751,7 @@ export function validateBodySystem(sys: BodySystem): string[] {
     }
   }
   if (sys.belts !== undefined) errors.push(...beltProblems(sys));
+  if (sys.background !== undefined) errors.push(...backgroundProblems(sys));
   return errors;
 }
 
@@ -521,6 +789,83 @@ function ringProblems(name: string, b: Body, bodies: Record<BodyId, Body>): stri
   return errors;
 }
 
+/** What is wrong with a belt's or a background group's place, mass, sizes or kinds; [] if nothing. */
+function populationProblems(
+  sys: BodySystem,
+  at: string,
+  p: Omit<Belt, 'id' | 'name' | 'kind' | 'eccentricity' | 'inclination'>,
+): string[] {
+  const errors: string[] = [];
+  const parent = sys.bodies[p.parentId];
+  if (!parent) errors.push(`${at}: parent ${p.parentId} does not exist`);
+  else if (parent.class !== 'star') errors.push(`${at}: parent ${p.parentId} is not a star`);
+  if (!(p.inner > 0 && p.outer > p.inner && Number.isFinite(p.outer))) {
+    errors.push(`${at}: needs 0 < inner < outer, got ${p.inner} and ${p.outer} km`);
+  }
+  if (!(p.mass > 0 && Number.isFinite(p.mass))) {
+    errors.push(`${at}: mass must be positive and finite, got ${p.mass}`);
+  }
+  if (!(p.largestRadius > 0 && Number.isFinite(p.largestRadius))) {
+    errors.push(`${at}: largest radius must be positive and finite, got ${p.largestRadius}`);
+  }
+  const c = p.counts ?? {};
+  const counts = [c.over1km, c.over10km, c.over100km];
+  if (!counts.every((n) => Number.isInteger(n) && n >= 0)) {
+    errors.push(`${at}: counts must be whole and ≥ 0, got ${counts.join(', ')}`);
+  } else {
+    if (!(c.over1km >= c.over10km && c.over10km >= c.over100km)) {
+      errors.push(`${at}: counts must fall with size, got ${counts.join(', ')}`);
+    }
+    if (c.over100km >= 1 && !(p.largestRadius > 100)) {
+      errors.push(
+        `${at}: ${c.over100km} bodies over 100 km, but its largest is ${p.largestRadius} km`,
+      );
+    }
+  }
+  const shares = BELT_CLASSES.map((cls) => p.composition?.[cls]);
+  const extra = Object.keys(p.composition ?? {}).filter(
+    (cls) => !BELT_CLASSES.includes(cls as BeltClass),
+  );
+  if (extra.length > 0) errors.push(`${at}: unknown classes ${extra.join(', ')}`);
+  if (!shares.every((x) => typeof x === 'number' && x >= 0 && Number.isFinite(x))) {
+    errors.push(`${at}: composition shares must be ≥ 0, got ${shares.join(', ')}`);
+  } else {
+    const sum = (shares as number[]).reduce((t, x) => t + x, 0);
+    if (!(Math.abs(sum - 1) <= BELT_SHARE_TOLERANCE)) {
+      errors.push(`${at}: composition shares add up to ${sum}, not 1`);
+    }
+  }
+  return errors;
+}
+
+/** What is wrong with a system's background groups (step 16e of sprint 16c); [] if nothing. */
+function backgroundProblems(sys: BodySystem): string[] {
+  const errors: string[] = [];
+  if (!Array.isArray(sys.background)) return ['background must be a list'];
+  const seen = new Set<string>();
+  sys.background.forEach((group, k) => {
+    const at = `background ${typeof group.id === 'string' && group.id ? group.id : k}`;
+    if (!(typeof group.id === 'string' && group.id.length > 0)) errors.push(`${at}: has no id`);
+    else if (seen.has(group.id)) errors.push(`${at}: the id is used twice`);
+    seen.add(group.id);
+    if (!BACKGROUND_KINDS.includes(group.kind)) errors.push(`${at}: unknown kind ${group.kind}`);
+    errors.push(...populationProblems(sys, at, group));
+    const { planetId, amongPlanets, counts } = group;
+    if ((group.kind === 'trojans') !== (planetId !== undefined)) {
+      errors.push(`${at}: only trojans have a planet, and always`);
+    } else if (planetId !== undefined && sys.bodies[planetId]?.class !== 'planet') {
+      errors.push(`${at}: ${planetId} is not a planet`);
+    }
+    if (
+      amongPlanets !== undefined &&
+      !(Number.isInteger(amongPlanets) && amongPlanets >= 0 && amongPlanets <= counts?.over1km)
+    ) {
+      errors.push(`${at}: ${amongPlanets} among the planets, of ${counts?.over1km}`);
+    }
+  });
+  return errors;
+}
+
 /** What is wrong with a system's belts (S16b-16); [] if nothing. */
 function beltProblems(sys: BodySystem): string[] {
   const errors: string[] = [];
@@ -533,53 +878,37 @@ function beltProblems(sys: BodySystem): string[] {
     seen.add(belt.id);
     if (!(typeof belt.name === 'string' && belt.name.length > 0)) errors.push(`${at}: has no name`);
     if (!BELT_KINDS.includes(belt.kind)) errors.push(`${at}: unknown kind ${belt.kind}`);
-    const parent = sys.bodies[belt.parentId];
-    if (!parent) errors.push(`${at}: parent ${belt.parentId} does not exist`);
-    else if (parent.class !== 'star') errors.push(`${at}: parent ${belt.parentId} is not a star`);
-    if (!(belt.inner > 0 && belt.outer > belt.inner && Number.isFinite(belt.outer))) {
-      errors.push(`${at}: needs 0 < inner < outer, got ${belt.inner} and ${belt.outer} km`);
-    }
-    if (!(belt.mass > 0 && Number.isFinite(belt.mass))) {
-      errors.push(`${at}: mass must be positive and finite, got ${belt.mass}`);
-    }
+    errors.push(...populationProblems(sys, at, belt));
     if (!(belt.eccentricity >= 0 && belt.eccentricity < 1)) {
       errors.push(`${at}: eccentricity must be in [0, 1), got ${belt.eccentricity}`);
     }
     if (!(belt.inclination >= 0 && belt.inclination <= Math.PI)) {
       errors.push(`${at}: inclination must be in [0, π], got ${belt.inclination}`);
     }
-    if (!(belt.largestRadius > 0 && Number.isFinite(belt.largestRadius))) {
-      errors.push(`${at}: largest radius must be positive and finite, got ${belt.largestRadius}`);
-    }
-    const c = belt.counts ?? {};
-    const counts = [c.over1km, c.over10km, c.over100km];
-    if (!counts.every((n) => Number.isInteger(n) && n >= 0)) {
-      errors.push(`${at}: counts must be whole and ≥ 0, got ${counts.join(', ')}`);
-    } else {
-      if (!(c.over1km >= c.over10km && c.over10km >= c.over100km)) {
-        errors.push(`${at}: counts must fall with size, got ${counts.join(', ')}`);
-      }
-      if (c.over100km >= 1 && !(belt.largestRadius > 100)) {
-        errors.push(
-          `${at}: ${c.over100km} bodies over 100 km, but its largest is ${belt.largestRadius} km`,
-        );
-      }
-    }
-    const shares = BELT_CLASSES.map((cls) => belt.composition?.[cls]);
-    const extra = Object.keys(belt.composition ?? {}).filter(
-      (cls) => !BELT_CLASSES.includes(cls as BeltClass),
-    );
-    if (extra.length > 0) errors.push(`${at}: unknown classes ${extra.join(', ')}`);
-    if (!shares.every((x) => typeof x === 'number' && x >= 0 && Number.isFinite(x))) {
-      errors.push(`${at}: composition shares must be ≥ 0, got ${shares.join(', ')}`);
-    } else {
-      const sum = (shares as number[]).reduce((t, x) => t + x, 0);
-      if (!(Math.abs(sum - 1) <= BELT_SHARE_TOLERANCE)) {
-        errors.push(`${at}: composition shares add up to ${sum}, not 1`);
-      }
-    }
   });
   return errors;
+}
+
+/**
+ * What is wrong with a world's `ocean` (step 16b of sprint 16c): an unknown one, or one its surface
+ * can't have. Seas over most of a surface make it an ocean world or a continental one; smaller ones
+ * make bare rock arid, unless it is volcanic. (Rows and saves from before step 16d have them on a
+ * `desert`.)
+ */
+function oceanProblems(name: string, { ocean, surface }: WorldFacts): string[] {
+  if (!OCEAN_STATES.includes(ocean)) return [`${name}: unknown ocean ${ocean}`];
+  const sea = surface === 'ocean' || surface === 'continental';
+  if (sea !== (ocean === 'surface')) {
+    return [`${name}: a surface that is ${surface} with an ocean that is ${ocean}`];
+  }
+  if (surface === 'arid' && ocean !== 'small-seas') {
+    return [`${name}: an arid surface with an ocean that is ${ocean}`];
+  }
+  const rock =
+    surface === 'arid' || surface === 'desert' || surface === 'volcanic' || surface === 'cratered';
+  return ocean === 'small-seas' && !rock
+    ? [`${name}: small seas where the surface is ${surface}`]
+    : [];
 }
 
 /** What is wrong with a body's `world` (S15-3); [] if nothing. */
@@ -588,6 +917,7 @@ function worldProblems(name: string, b: Body): string[] {
   const errors: string[] = [];
   if (b.class === 'star') errors.push(`${name}: a star has no world`);
   if (!SURFACE_TYPES.includes(w.surface)) errors.push(`${name}: unknown surface ${w.surface}`);
+  if (!LIFE_STATES.includes(w.life)) errors.push(`${name}: unknown life ${w.life}`);
   if (!(w.temperature > 0 && Number.isFinite(w.temperature))) {
     errors.push(`${name}: world temperature must be positive and finite, got ${w.temperature}`);
   }
@@ -596,10 +926,114 @@ function worldProblems(name: string, b: Body): string[] {
     errors.push(`${name}: surface pressure must be ≥ 0 and finite, got ${pressure}`);
   }
   if (!ATMOSPHERE_GASES.includes(main)) errors.push(`${name}: unknown atmosphere gas ${main}`);
+  errors.push(...gasProblems(name, w.atmosphere));
   if (main === 'none' && b.atmosphereHeight !== 0) {
     errors.push(`${name}: has no air but an atmosphereHeight of ${b.atmosphereHeight} km`);
   }
+  if (!(w.surfaceAge >= 0 && Number.isFinite(w.surfaceAge))) {
+    errors.push(`${name}: surface age must be ≥ 0 and finite, got ${w.surfaceAge}`);
+  }
+  errors.push(...oceanProblems(name, w));
+  errors.push(...crateringProblems(name, w));
+  errors.push(...listProblems(name, 'trait', w.traits, WORLD_TRAITS));
+  errors.push(...listProblems(name, 'process', w.ongoing, ONGOING_PROCESSES));
+  for (const group of EXCLUSIVE_TRAITS) {
+    const held = group.filter((t) => w.traits?.includes(t));
+    if (held.length > 1) errors.push(`${name}: traits ${held.join(' and ')} exclude each other`);
+  }
   return errors;
+}
+
+/**
+ * What is wrong with a world's `cratering` (S16c-37): craters where there is no surface, an unknown
+ * level, a density not ≥ 0 and finite, counts not whole, more basins flooded than there are, or a
+ * largest basin without basins, missing with them, or under their 300 km.
+ */
+function crateringProblems(name: string, { cratering: c, surface }: WorldFacts): string[] {
+  if (c === undefined) return [];
+  const errors: string[] = [];
+  if (surface === 'gaseous') errors.push(`${name}: has craters but no surface`);
+  if (!CRATERING_LEVELS.includes(c.level)) errors.push(`${name}: unknown cratering ${c.level}`);
+  if (!(c.density >= 0 && Number.isFinite(c.density))) {
+    errors.push(`${name}: crater density must be ≥ 0 and finite, got ${c.density}`);
+  }
+  if (!Number.isInteger(c.basins) || c.basins < 0) {
+    errors.push(`${name}: basins must be a whole number ≥ 0, got ${c.basins}`);
+  }
+  if (!Number.isInteger(c.flooded) || c.flooded < 0 || c.flooded > c.basins) {
+    errors.push(
+      `${name}: flooded basins must be a whole number up to ${c.basins}, got ${c.flooded}`,
+    );
+  }
+  const { largestBasin } = c;
+  const sound =
+    c.basins > 0
+      ? largestBasin! >= 300 && Number.isFinite(largestBasin)
+      : largestBasin === undefined;
+  if (!sound) errors.push(`${name}: ${c.basins} basins but the largest is ${largestBasin} km`);
+  return errors;
+}
+
+/**
+ * What is wrong with a world's `gases` (step 8b of sprint 16c): an unknown gas, a pressure not ≥ 0
+ * and finite, a sum past `pressure`, a main gas that isn't the largest, or gases where there is no
+ * air or no surface.
+ */
+function gasProblems(name: string, atmosphere: WorldFacts['atmosphere']): string[] {
+  const { gases, main, pressure } = atmosphere;
+  if (typeof gases !== 'object' || gases === null) return [`${name}: gases missing`];
+  const errors: string[] = [];
+  const entries = Object.entries(gases);
+  for (const [gas, p] of entries) {
+    if (gas === 'none' || !ATMOSPHERE_GASES.includes(gas as AtmosphereGas)) {
+      errors.push(`${name}: unknown gas ${gas}`);
+    }
+    if (!(typeof p === 'number' && p >= 0 && Number.isFinite(p))) {
+      errors.push(`${name}: gas ${gas} must be ≥ 0 and finite, got ${p}`);
+    }
+  }
+  if (main === 'none' || pressure === undefined) {
+    if (entries.length > 0) {
+      errors.push(`${name}: lists gases with ${main === 'none' ? 'no air' : 'no surface'}`);
+    }
+    return errors;
+  }
+  const sum = entries.reduce((t, [, p]) => t + (p ?? 0), 0);
+  if (!(sum <= pressure * (1 + GAS_SUM_TOLERANCE))) {
+    errors.push(`${name}: gases add up to ${sum} bar, past the pressure ${pressure}`);
+  }
+  const most = Math.max(...entries.map(([, p]) => p ?? 0));
+  if (!(main in gases) || (gases[main] ?? 0) < most) {
+    errors.push(`${name}: main gas ${main} isn't the largest of its gases`);
+  }
+  return errors;
+}
+
+/** Traits of which a world holds at most one (S16c-13, S16c-27). */
+const EXCLUSIVE_TRAITS: readonly (readonly WorldTrait[])[] = [
+  ['layered', 'partly-layered', 'unlayered'],
+  ['magnetic-field', 'dead-field'],
+];
+
+/** What is wrong with a world's list of traits or processes: unknown, repeated or out of order. */
+function listProblems<T extends string>(
+  name: string,
+  what: string,
+  list: readonly T[] | undefined,
+  known: readonly T[],
+): string[] {
+  if (!Array.isArray(list)) return [`${name}: ${what} list missing`];
+  const errors: string[] = [];
+  let last = -1;
+  for (const item of list) {
+    const at = known.indexOf(item);
+    if (at < 0) errors.push(`${name}: unknown ${what} ${item}`);
+    else if (list.indexOf(item) !== list.lastIndexOf(item))
+      errors.push(`${name}: repeated ${what} ${item}`);
+    else if (at < last) errors.push(`${name}: ${what} ${item} out of order`);
+    if (at >= 0) last = Math.max(last, at);
+  }
+  return [...new Set(errors)];
 }
 
 /** What is wrong with a body's deposits (S16-9); [] if nothing. */
@@ -617,6 +1051,9 @@ function depositProblems(name: string, deposits: readonly Deposit[]): string[] {
     }
     if (!(d.tonnes > 0 && Number.isFinite(d.tonnes))) {
       errors.push(`${at}: tonnes must be positive and finite, got ${d.tonnes}`);
+    }
+    if (!(d.rarity > 0 && d.rarity <= 1)) {
+      errors.push(`${at}: rarity must be in (0, 1], got ${d.rarity}`);
     }
     if (!DEPOSIT_SETTINGS.includes(d.setting)) errors.push(`${at}: unknown setting ${d.setting}`);
     if (!(typeof d.rule === 'string' && d.rule.length > 0)) errors.push(`${at}: has no rule`);

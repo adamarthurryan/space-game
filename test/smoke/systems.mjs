@@ -10,7 +10,7 @@
 // Materials column, its width beside the detail pane, the "has rich" filter and the detail's
 // deposit lines; sprint 16b's Star and Companion columns, its three filters, and the detail pane of a
 // binary, a red giant that swallowed planets and a ringed system. Screenshots systems-1-table.png to
-// systems-11-rings.png.
+// systems-11-rings.png; and the shortlist (systems-12-shortlist.png).
 
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -91,7 +91,8 @@ const asShown = (r) =>
     r.name,
     r.starType + PHASES[r.starPhase],
     Number(r.starMass).toFixed(2),
-    (Number(r.age) / 1e9).toFixed(1),
+    // Two decimals under 1 Gyr, as the table (`ageText`; ages start at 0.3 Gyr since S16c-33).
+    (Number(r.age) / 1e9).toFixed(Number(r.age) < 1e9 ? 2 : 1),
     Number(r.metallicity).toFixed(2),
     r.planets,
     Number(r.gasGiants) + Number(r.iceGiants),
@@ -410,13 +411,19 @@ async function run(page, check) {
   await historyList.scrollIntoViewIfNeeded();
   const lines = await historyList.getByRole('listitem').allTextContents();
   const worldText = (await inspector.getByRole('region', { name: 'World' }).textContent()) ?? '';
+  const physicalText =
+    (await inspector.getByRole('region', { name: 'Physical' }).textContent()) ?? '';
   check(
     closedAtFirst &&
       lines.length >= 3 &&
       /^\d.*A core formed at/.test(lines[0]) &&
       /Slow changes up to the present day/.test(lines.at(-1)) &&
-      /Surface.*Air.*Temperature\d+ K/.test(worldText),
-    `8b. with the setting on, the planet's History reads ${lines.length} lines ("${lines[0]}" … "${lines.at(-1)?.slice(0, 60)}"), under its World rows`,
+      /Surface.*Air.*Ocean/.test(worldText) &&
+      // Its temperatures are Physical's since sprint 16c's step 10 (S16c-47).
+      !/temperature/i.test(worldText) &&
+      /(Surface temperature|Temperature at 1 bar)\d+ K/.test(physicalText) &&
+      /Equilibrium temperature\d+ K/.test(physicalText),
+    `8b. with the setting on, the planet's History reads ${lines.length} lines ("${lines[0]}" … "${lines.at(-1)?.slice(0, 60)}"), under its World rows, with its temperatures in Physical`,
   );
   await page.screenshot({ path: resolve(outDir, 'systems-6-history.png') });
 
@@ -593,7 +600,9 @@ async function run(page, check) {
       passing.length > 0 && left === `${passing.length} of 1000`,
       `13. "${f.name}" leaves "${left}" (the report has ${passing.length})`,
     );
-    const picked = f.pick?.(passing) ?? passing[0];
+    // A seed of three figures, as the search finds what starts with it: "seed-2" fills the list, which
+    // draws only the rows in view.
+    const picked = f.pick?.(passing) ?? passing.find((r) => /\d{3}$/.test(r.seed));
     await browser.getByLabel('Search').fill(picked.seed);
     const found = page.locator('[role="row"][aria-selected]', {
       has: page.getByText(picked.seed, { exact: true }),
@@ -608,6 +617,26 @@ async function run(page, check) {
     );
     await page.screenshot({ path: resolve(outDir, f.picture) });
   }
+
+  // 14. The shortlist: the picked systems as the rows, each with why it was picked in full, at the
+  // size the layout is designed for.
+  await browser.getByRole('button', { name: 'Reset' }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await browser.getByRole('button', { name: 'Shortlist' }).click();
+  await until(async () => !(await count()).endsWith('of 1000'), 20_000);
+  const shortlisted = await count();
+  const [n14, all14] = shortlisted.split(' of ').map(Number);
+  const picks = page.locator('[role="row"][aria-selected]');
+  const reasons = new Set();
+  for (let k = 0; k < (await picks.count()); k++) {
+    await picks.nth(k).click();
+    reasons.add(await browser.getByText(/^Shortlisted: .+\.$/).textContent());
+  }
+  check(
+    n14 >= 15 && n14 === all14 && reasons.size === (await picks.count()),
+    `14. Shortlist lists "${shortlisted}", each with its own reason ("${[...reasons][0]}")`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'systems-12-shortlist.png') });
 }
 
 smoke('Systems', run);

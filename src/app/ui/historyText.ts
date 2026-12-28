@@ -40,6 +40,8 @@ export const STAGE_EVENTS = {
     'formed',
     'captured',
     'giant-impact',
+    'instability',
+    'basins-kept',
     'implanted',
     'scattered-out',
     'scattered',
@@ -79,6 +81,13 @@ const earthMasses = (m: number) =>
   `${m >= 100 ? m.toFixed(0) : m > 0 && m < 1e-3 ? m.toExponential(2) : m.toPrecision(3)} M⊕`;
 const degrees = (rad: number) => `${((rad * 180) / Math.PI).toFixed(1)}°`;
 const percent = (share: number) => `${(100 * share).toPrecision(2)}%`;
+
+/** What a giant impact left (S16c-29), at the end of its line. */
+const OUTCOME_TEXT: Readonly<Record<string, string>> = {
+  'stripped-mantle': ', stripping away much of its mantle',
+  'two-faced': ', leaving one side with a thinner crust',
+  'knocked-over': ', leaving it spinning about a new axis',
+};
 
 /** A line for an entry of stages 1 to 5, or null for an event this module doesn't know. */
 function stageLine(
@@ -148,10 +157,16 @@ function stageLine(
         : `It formed at ${au(num(d, 'a'))}`;
     case 'bombardment/captured':
       return `${name('planet')} captured it`;
-    case 'bombardment/giant-impact':
-      return d?.['moon'] !== undefined
-        ? `A giant impact threw off ${name('moon')}`
-        : `A giant impact threw it off ${name('planet')}`;
+    case 'bombardment/giant-impact': {
+      if (d?.['planet'] !== undefined) return `A giant impact threw it off ${name('planet')}`;
+      const by = `A body with ${percent(num(d, 'share'))} of its mass struck it`;
+      const moon = d?.['moon'] !== undefined ? ` and threw off ${name('moon')}` : '';
+      return `${by}${moon}${OUTCOME_TEXT[str(d, 'outcome')] ?? ''}`;
+    }
+    case 'bombardment/instability':
+      return `The giants' orbits went unstable and sent in a late rain of comets, ${bombarded(num(d, 'basins'))}`;
+    case 'bombardment/basins-kept':
+      return `Its crust could hold craters from here on: ${count(num(d, 'basins'), 'basin')} of 300 km or more formed since`;
     case 'bombardment/implanted':
       return `A giant's migration carried it in from ${au(num(d, 'from'))}`;
     case 'bombardment/scattered-out':
@@ -194,19 +209,69 @@ function lateLine(entry: HistoryEntry): string | null {
   }
 }
 
+/** "1 basin", "48 basins". */
+const count = (n: number, noun: string) =>
+  `${Math.round(n)} ${noun}${Math.round(n) === 1 ? '' : 's'}`;
+
+/** How hard a spike hit, against the Moon's own basins (S16c-40): about 50. */
+const bombarded = (basins: number) =>
+  basins < 0.5
+    ? 'too few to notice'
+    : `enough for ${count(basins, 'basin')} on a Moon like Earth's`;
+
+/** What a great impact did to the seas (S16c-30), at the end of its line. */
+const SEAS_TEXT: Readonly<Record<string, string>> = {
+  boiled: ', and its heat boiled the seas away for a few thousand years',
+  scalded: ', and its heat boiled off the top of the seas',
+};
+
+/** What ended life at the surface (S16c-34), by the entry's `cause`. */
+const ENDED_BY: Readonly<Record<string, string>> = {
+  heat: 'as its seas grew too hot',
+  boiled: 'as its seas boiled',
+  froze: 'as its seas froze over',
+  dried: 'with its seas',
+  impact: 'as a great impact boiled its seas',
+};
+/** …what set off an extinction (S16c-30)… */
+const SET_BACK_BY: Readonly<Record<string, string>> = {
+  snowball: 'The seas freezing over',
+  temperature: 'A swift change of climate',
+  impact: 'A great impact',
+};
+/** …and what it delayed, by the life there was; after the last stage, nothing. */
+const DELAYED: Readonly<Record<string, string>> = {
+  simple: ', delaying life that makes oxygen',
+  'oxygen-making': ', delaying complex life',
+  complex: ', delaying sentient life',
+};
+
+/** The lines of life's end and its extinctions, or null for any other event. */
+function lifeLine({ event, data }: HistoryEntry): string | null {
+  const cause = str(data, 'cause');
+  if (event === 'life-ended' && ENDED_BY[cause]) {
+    return `Life on the surface died out ${ENDED_BY[cause]}`;
+  }
+  if (event === 'life-reset' && SET_BACK_BY[cause]) {
+    return `${SET_BACK_BY[cause]} set off a mass extinction${DELAYED[str(data, 'life')] ?? ''}`;
+  }
+  return null;
+}
+
 /** An entry's line: stage 6's from its rule (`ruleText`), the others' from their data. */
 export function entryLine(entry: HistoryEntry, nameOf: NameOf): string {
   if (entry.stage === 'evolution') {
     // An applied impact's line gives its crater, as stage 5's drawn one did (`historyEntries`).
     const crater = num(entry.data, 'craterKm');
     if (entry.event === 'large-impact' && Number.isFinite(crater)) {
-      return `${ruleText(entry.event)} ${crater.toFixed(0)} km across`;
+      const seas = SEAS_TEXT[str(entry.data, 'seas')] ?? '';
+      return `${ruleText(entry.event)} ${crater.toFixed(0)} km across${seas}`;
     }
     // Rings are a torn moon's (the rule's line) or debris (S16b-21).
     if (entry.event === 'rings-formed' && str(entry.data, 'origin') === 'debris') {
       return 'Debris thrown up round it settled into rings';
     }
-    return lateLine(entry) ?? ruleText(entry.event);
+    return lateLine(entry) ?? lifeLine(entry) ?? ruleText(entry.event);
   }
   return stageLine(entry.stage, entry.event, entry.data, nameOf) ?? entry.event;
 }
@@ -259,11 +324,29 @@ const VALUE_TEXT: Readonly<Record<string, (v: unknown) => string>> = {
   surfaceTemperature: (v) => formatTemperature(v as number),
   runaway: (v) => `runaway greenhouse ${yesNo(v)}`,
   life: (v) => `life ${String(v)}`,
-  lifeUnderIce: (v) => `life under ice ${yesNo(v)}`,
+  lifeUnderIce: (v) => `life under ice ${String(v)}`,
   lifeEnded: (v) => `life ended ${timeText(v as number)}`,
-  impactsApplied: (v) => `impacts ${String(v)}`,
+  lifeResets: (v) => count(v as number, 'mass extinction'),
+  oxygenLostAt: () => 'oxygen fading',
+  impactsApplied: (v) => `largest basins ${String(v)}`,
+  craters: (v) => `${((v as number) * 1e6).toPrecision(2)} craters of 1 km or more per million km²`,
+  shownCraters: (v) => `${(v as number).toPrecision(2)} craters per km² not buried`,
+  bareCraters: (v) => `${(v as number).toPrecision(2)} craters per km² clear of lava`,
+  clearedAt: (v) => `basins since ${timeText(v as number)}`,
+  field: (v) => `magnetic field ${yesNo(v)}`,
+  fieldEnded: (v) => `field died ${timeText(v as number)}`,
+  snowballs: (v) => `snowball ${String(v)}`,
+  overturns: (v) => `overturn ${String(v)}`,
+  floodBasalt: (v) => `flood lavas erupting ${yesNo(v)}`,
+  plumes: (v) => `plumes ${yesNo(v)}`,
   polarIce: (v) => `polar ice ${yesNo(v)}`,
   groundIce: (v) => `ground ice ${yesNo(v)}`,
+  layering: (v) => (v === 'mixed' ? 'rock and ice mixed' : `${String(v)} layering`),
+  renewedAt: (v) => `surface renewed ${timeText(v as number)}`,
+  lost: (v) => {
+    const lost = Object.values(v as Record<string, number>).reduce((a, b) => a + b, 0);
+    return `lost to space ${earthMasses(lost)} in all`;
+  },
 };
 
 /** Stage 6 entries' data (S15-28, S15-30). */
@@ -273,6 +356,10 @@ const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
   mass: (v) => `mass ${earthMasses(Number(v))}`,
   temperature: (v) => formatTemperature(Number(v)),
   composition: (v) => `of ${v}`,
+  years: (v) => `after ${timeText(Number(v))}`,
+  stripped: (v) => `${percent(Number(v))} of its rock and water lost`,
+  warmed: (v) => `warmed by ${Number(v).toFixed(0)} K`,
+  tidalHeat: (v) => `tidal heat ${Number(v).toPrecision(2)} × Earth`,
 };
 
 /**
@@ -280,10 +367,13 @@ const DATA_TEXT: Readonly<Record<string, (v: number | string) => string>> = {
  * thawing's "water liquid", a new volcano's "volcanic yes"). By event id, as the rules log them.
  */
 const SAID: Readonly<Record<string, readonly string[]>> = {
-  'large-impact': ['impactsApplied', 'craterKm'],
+  'large-impact': ['impactsApplied', 'craterKm', 'seas'],
+  // Only for working out the basins.
+  'present-day': ['shownCraters', 'bareCraters'],
   'volcanism-began': ['volcanic', 'volcanicStart'],
   'volcanism-ended': ['volcanic'],
   'water-lost': ['water', 'waterState'],
+  'ice-gone': ['water', 'waterState'],
   'water-boiled': ['waterState'],
   'ice-to-vapour': ['waterState'],
   'water-thawed': ['waterState'],
@@ -296,13 +386,38 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   'air-lost': ['airless'],
   'melted-partly': ['melt'],
   'melted-through': ['melt'],
+  // When each will end is the generator's own, and what is new ground says nothing more here.
+  'snowball-began': ['waterState', 'snowballSince', 'snowballUntil'],
+  'snowball-ended': ['waterState', 'snowballSince', 'snowballUntil'],
+  'froze-over': ['waterState'],
+  'overturn-began': ['overturnUntil'],
+  'overturn-ended': ['overturnUntil'],
+  'mantle-stripped': ['clearedAt', 'renewedAt', 'craters', 'shownCraters', 'bareCraters', 'lost'],
+  'field-began': ['field'],
+  'field-died': ['field', 'fieldEnded'],
   'polar-ice': ['polarIce'],
   'ground-ice': ['groundIce'],
+  separated: ['layering'],
+  'partly-separated': ['layering'],
   'plates-began': ['tectonics'],
   'plates-stopped': ['tectonics'],
   'simple-life': ['life'],
   'oxygen-life': ['life'],
+  'complex-life': ['life'],
+  'sentient-life': ['life'],
+  'life-reset': ['life', 'cause'],
+  'life-ended': ['life', 'lifeEnded', 'cause'],
+  'life-went-under': ['life', 'lifeEnded', 'lifeUnderIce'],
+  'life-surfaced': ['life', 'lifeUnderIce'],
   'life-under-ice': ['lifeUnderIce'],
+  'complex-under-ice': ['lifeUnderIce'],
+  'sentient-under-ice': ['lifeUnderIce'],
+  'life-under-ice-ended': ['lifeUnderIce'],
+  'life-under-hydrogen': ['lifeUnderIce'],
+  'complex-under-hydrogen': ['lifeUnderIce'],
+  'sentient-under-hydrogen': ['lifeUnderIce'],
+  'life-under-hydrogen-ended': ['lifeUnderIce'],
+  'life-uncovered': ['life', 'lifeUnderIce'],
   'oxidising-by-life': ['oxidising'],
   'oxidising-water': ['oxidising'],
   'envelope-lost': ['envelope'],

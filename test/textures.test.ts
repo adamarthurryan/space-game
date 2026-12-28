@@ -35,12 +35,14 @@ describe('public/textures', () => {
     for (const f of maps) expect(credits, f).toContain(`- ${f} — `);
   });
 
-  it('has a map for every body of the real system, and the eleven generic looks', () => {
+  it('has a map for every body of the real system, and the twelve generic looks', () => {
     expect(bodyIds.length).toBeGreaterThan(30);
     for (const id of bodyIds) expect(maps, id).toContain(`bodies/${id}.webp`);
     const generic = ['rocky', 'cratered', 'icy', 'gas-giant', 'ice-giant'];
     // Sprint 15's procedural ones (S15-34, scripts/textures/generic.py).
     generic.push('ocean', 'continental', 'desert', 'volcanic', 'lava', 'banded');
+    // Sprint 16c's old ice.
+    generic.push('old-ice');
     for (const kind of generic) {
       expect(maps).toContain(`generic/${kind}.webp`);
     }

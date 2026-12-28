@@ -136,6 +136,15 @@ describe('historyText (S15-37)', () => {
         changes: { water: 0, waterState: 'none', air: { 'carbon-dioxide': 8.89 } },
       }),
     ).toBe('carbon dioxide 8.89 bar');
+    // What a body lost to space (S16c-5), in all.
+    expect(
+      changesText({
+        stage: 'evolution',
+        time: 1.1e10,
+        event: 'ice-gone',
+        changes: { water: 0, waterState: 'none', lost: { water: 2.7e-4, ices: 1e-5 } },
+      }),
+    ).toMatch(/^lost to space .+ in all$/);
     expect(
       changesText({
         stage: 'evolution',
@@ -160,6 +169,46 @@ describe('historyText (S15-37)', () => {
         changes: { waterState: 'ice' },
       }),
     ).toBe('');
+    // Sprint 16c's episodes and fields: the line says it, but for how long one lasted.
+    const evolved = (event: string, changes: HistoryEntry['changes'], data?: { years: number }) =>
+      changesText({
+        stage: 'evolution',
+        time: 1e9,
+        event,
+        changes: changes!,
+        ...(data && { data }),
+      });
+    expect(
+      evolved(
+        'snowball-ended',
+        { waterState: 'liquid', snowballSince: 0, snowballUntil: 0 },
+        { years: 3.5e7 },
+      ),
+    ).toBe('after 35 Myr');
+    // Life's (S16c-34): the line tells what did it.
+    const life = (event: string, data: HistoryEntry['data']) =>
+      entryLine({ stage: 'evolution', time: 1e9, event, data: data!, changes: {} }, (id) => id);
+    expect(life('life-reset', { cause: 'snowball', life: 'oxygen-making' })).toBe(
+      'The seas freezing over set off a mass extinction, delaying complex life',
+    );
+    expect(life('life-reset', { cause: 'impact', life: 'simple' })).toBe(
+      'A great impact set off a mass extinction, delaying life that makes oxygen',
+    );
+    expect(life('life-reset', { cause: 'temperature', life: 'complex' })).toBe(
+      'A swift change of climate set off a mass extinction, delaying sentient life',
+    );
+    expect(life('life-reset', { cause: 'temperature', life: 'sentient' })).toBe(
+      'A swift change of climate set off a mass extinction',
+    );
+    expect(life('life-ended', { cause: 'boiled' })).toBe(
+      'Life on the surface died out as its seas boiled',
+    );
+    expect(evolved('complex-life', { life: 'complex' })).toBe('');
+    expect(evolved('sentient-life', { life: 'sentient' })).toBe('');
+    expect(life('sentient-life', {})).toBe('Sentient life arose');
+    expect(evolved('overturn-ended', { overturnUntil: 0 })).toBe('');
+    expect(evolved('field-died', { field: false, fieldEnded: 1e9 })).toBe('');
+    expect(evolved('present-day', { plumes: true })).toBe('plumes yes');
     expect(changesText({ stage: 'cores', time: 0, event: 'formed', data: { a: 1, mass: 1 } })).toBe(
       '',
     );
@@ -198,6 +247,36 @@ describe('historyText (S15-37)', () => {
       }),
     ).toBe(
       "The swelling star's light on it grew from 0.229 to 0.668 times Earth's, yet it cooled from 300 K to 290 K; as the star lost mass, its orbit widened from 5.70 AU to 6.23 AU",
+    );
+  });
+
+  it('tells of the bombardment: the spike, a crust that keeps craters, giant impacts (S16c-40)', () => {
+    const names = (id: string) => ({ 'gen-p2': 'Tavira II', 'gen-p2-m1': 'Tavira IIa' })[id];
+    const line = (event: string, data: Record<string, number | string>) => {
+      const entry: HistoryEntry = { stage: 'bombardment', time: 4e8, event, data };
+      expect(changesText(entry), event).toBe('');
+      return entryLine(entry, names);
+    };
+    expect(line('instability', { basins: 12.3 })).toBe(
+      "The giants' orbits went unstable and sent in a late rain of comets, enough for 12 basins on a Moon like Earth's",
+    );
+    expect(line('instability', { basins: 0.2 })).toMatch(/, too few to notice$/);
+    expect(line('basins-kept', { basins: 48 })).toBe(
+      'Its crust could hold craters from here on: 48 basins of 300 km or more formed since',
+    );
+    expect(line('giant-impact', { share: 0.112 })).toBe('A body with 11% of its mass struck it');
+    expect(line('giant-impact', { share: 0.112, moon: 'gen-p2-m1' })).toBe(
+      'A body with 11% of its mass struck it and threw off Tavira IIa',
+    );
+    // What it left (S16c-29).
+    expect(line('giant-impact', { share: 0.3, outcome: 'stripped-mantle', stripped: 0.6 })).toBe(
+      'A body with 30% of its mass struck it, stripping away much of its mantle',
+    );
+    expect(line('giant-impact', { share: 0.04, outcome: 'two-faced' })).toMatch(
+      /struck it, leaving one side with a thinner crust$/,
+    );
+    expect(line('giant-impact', { planet: 'gen-p2', a: 0.001, mass: 0.01 })).toBe(
+      'A giant impact threw it off Tavira II',
     );
   });
 
@@ -250,5 +329,14 @@ describe('historyText (S15-37)', () => {
         expect(new Set(lines).size).toBe(lines.length);
       }
     }
+  });
+
+  it('does not call the star young where it strips a hydrogen envelope late', () => {
+    const lost: HistoryEntry = {
+      time: 2.9e9,
+      stage: 'evolution',
+      event: 'envelope-lost',
+    };
+    expect(entryLine(lost, () => undefined)).toBe('The star stripped away the hydrogen envelope');
   });
 });

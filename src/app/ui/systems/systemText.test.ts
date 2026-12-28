@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../../foundation/math/time';
+import { findSystem } from '../../../generation/systems/findSystem';
 import { generateSystem } from '../../../generation/systems/generate';
 import { rowOf } from '../../../generation/systems/stats';
 import type { PlanetFacts } from '../../../generation/systems/types';
@@ -15,6 +16,8 @@ import {
 } from './browserLayout';
 import {
   auText,
+  backgroundLines,
+  backgroundText,
   beltLines,
   COLUMNS,
   COMPANION_COLUMN,
@@ -72,12 +75,12 @@ describe('the words of the system browser (S14-32 to S14-36)', () => {
             rings: null,
           },
         ],
-        belts: [{ group: 'inner-belt' as const, inner: 2.1, outer: 3.3, mass: null }],
+        belts: [{ group: 'inner-belt' as const, inner: 2.1, outer: 3.3, mass: null, icy: false }],
         swallowed: [],
       },
     };
     expect(diagramText(r)).toBe(
-      'Planets: lava world 0.050 AU, gas giant 5.20 AU with 1 moon. Inner belt 2.10 to 3.30 AU. Water line 2.70 AU',
+      'Planets: lava world 0.050 AU, gas giant 5.20 AU with 1 moon. Rocky belt 2.10 to 3.30 AU. Water line 2.70 AU',
     );
     expect(diagramText({ ...r, diagram: { planets: [], belts: [], swallowed: [] } })).toBe(
       'No planets. Water line 2.70 AU',
@@ -173,15 +176,47 @@ describe('the words of the system browser (S14-32 to S14-36)', () => {
     );
   });
 
+  it('describes the asteroids outside the belts (step 16e of sprint 16c)', () => {
+    const facts = {
+      inner: 5,
+      outer: 5.4,
+      mass: 6e19,
+      counts: { over1km: 72_100, over10km: 555, over100km: 1 },
+      composition: { stony: 0.038, carbonaceous: 0.96, metal: 0.002, icy: 0 },
+    };
+    const trojans = { ...facts, kind: 'trojans' as const, planetId: 'p5' };
+    expect(backgroundText(trojans, (id) => `Tavira ${id}`)).toBe('Trojans of Tavira p5, 5.20 AU');
+    expect(backgroundLines(trojans)).toEqual([
+      '> 1 km radius: 72,000 · > 100 km: 1',
+      '1.0 × 10⁻⁵ M⊕ · 96% carbon-rich, 4% stony, 0.2% metal',
+    ]);
+    const scattered = {
+      ...facts,
+      kind: 'scattered' as const,
+      outer: 200,
+      counts: { over1km: 26_000_000, over10km: 9, over100km: 0 },
+      amongPlanets: 35_028,
+    };
+    expect(backgroundText(scattered, String)).toBe('Scattered 5.00 to 200.00 AU');
+    expect(backgroundLines(scattered)[0]).toBe(
+      '> 1 km radius: 26 million (35,000 among the planets)',
+    );
+  });
+
   it('describes a companion, rings and what a belt holds (S16b-29)', () => {
     expect(companionRows(summary)).toBeNull();
     expect(kozaiText(summary)).toBeNull();
-    const binary = generateSystem({ seed: 'seed-870', epochJd: J2000_JD }).summary;
+    const { summary: binary } = findSystem(
+      'a companion that stretched a planet’s orbit',
+      (g) => g.summary.star.companion && kozaiText(g.summary) !== null,
+    );
     expect(Object.fromEntries(companionRows(binary)!)).toMatchObject({
-      Name: 'Lameka B',
-      'Spectral type': 'G (yellow dwarf)',
+      Name: `${binary.name} B`,
+      'Spectral type': expect.stringMatching(/^[MKGF] \(.+\)$/),
     });
-    expect(kozaiText(binary)).toMatch(/^Lameka B stretched the orbit of Lameka [IVX]+$/);
+    expect(kozaiText(binary)).toMatch(
+      new RegExp(`^${binary.name} B stretched the orbits? of ${binary.name} [IVX]+`),
+    );
     const rings = {
       planetId: 'p',
       origin: 'torn-moon' as const,

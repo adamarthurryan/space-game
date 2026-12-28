@@ -4,7 +4,16 @@ import {
   rawMaterials,
   type RawMaterialId,
 } from '../../../foundation/content/materials';
+import { SHORTLIST } from '../../../foundation/content/shortlist';
 import { MAX_RANGE_COUNT, seedRangeProblem } from '../../../generation/systems/stats';
+import {
+  CRATERING_LEVELS,
+  ONGOING_PROCESSES,
+  WORLD_TRAITS,
+  type CrateringLevel,
+  type OngoingProcess,
+  type WorldTrait,
+} from '../../../model/system/body';
 import {
   filtering,
   MIGRATIONS,
@@ -17,6 +26,7 @@ import {
 import { randomSeed } from '../menu/saveText';
 import { showStarsText } from '../panels/starText';
 import { MATERIAL_SHORT } from '../panels/depositText';
+import { CRATERING_NAME, ONGOING_NAME, TRAIT_NAME } from '../panels/worldText';
 import styles from './SystemBrowser.module.css';
 import { SystemDetail } from './SystemDetail';
 import { DiagramLegend } from './SystemDiagram';
@@ -45,7 +55,8 @@ export function SystemBrowser() {
       {rows === null ? (
         <p className={styles['empty']}>
           Each seed makes one star system, always the same one. Choose how many to make, then
-          compare them here and open one on the map.
+          compare them here and open one on the map. Shortlist makes some picked for their
+          interesting features.
         </p>
       ) : (
         <>
@@ -79,20 +90,25 @@ function RangeFormRow() {
   const form = useSystemBrowser((s) => s.form);
   const progress = useSystemBrowser((s) => s.progress);
   const error = useSystemBrowser((s) => s.error);
-  const { setForm, generate, cancel } = useSystemBrowser.getState();
+  const { setForm, generate, loadShortlist, cancel } = useSystemBrowser.getState();
   const problem = seedRangeProblem(rangeOf(form));
   const running = progress !== null;
-  const reason = problem ?? (running ? 'The systems are being made' : undefined);
+  const busy = running ? 'The systems are being made' : undefined;
+  const reason = problem ?? busy;
+  /** The button that started the last job. */
+  const starter = useRef<HTMLButtonElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
 
   // Cancel goes away with the job; if it had the focus, the button that started the job gets it.
   useEffect(() => {
-    if (!running && document.activeElement === document.body) submitButton.current?.focus();
+    if (!running && document.activeElement === document.body) starter.current?.focus();
   }, [running]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (reason === undefined) generate();
+    if (reason !== undefined) return;
+    starter.current = submitButton.current;
+    generate();
   };
 
   return (
@@ -152,6 +168,19 @@ function RangeFormRow() {
       >
         Make systems
       </button>
+      <button
+        type="button"
+        className={styles['button']}
+        aria-disabled={running}
+        title={busy ?? `${SHORTLIST.length} systems picked by hand, each with a line saying why`}
+        onClick={(e) => {
+          if (running) return;
+          starter.current = e.currentTarget;
+          loadShortlist();
+        }}
+      >
+        Shortlist
+      </button>
       {progress && (
         <span className={styles['progress']}>
           <progress aria-label="Making systems" value={progress.done} max={progress.total} />
@@ -176,15 +205,34 @@ const MINIMUMS = [
   ['minMoons', 'Moons'],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string])[];
 
-/** S15-39: what a system must have today; S16-29: or ever had; S16b-29: its stars and rings. */
+/**
+ * S15-39: what a system must have today; S16-29: or ever had; S16b-29: its stars and rings; sprint
+ * 16c: a body with something going on now.
+ */
 const CHECKS = [
   ['ocean', 'Has a surface ocean'],
+  ['smallSeas', 'Has small seas'],
   ['hycean', 'Has a Hycean world'],
   ['life', 'Has life'],
+  [
+    'complexLife',
+    'Complex life',
+    'A planet or large moon with complex or sentient life on the surface today',
+  ],
+  [
+    'sentientLife',
+    'Sentient life',
+    'A planet or large moon with sentient life on the surface today',
+  ],
   ['lifeEver', 'Life ever'],
   ['binary', 'Binary', 'A second star, far out'],
   ['evolved', 'Evolved star', 'A star past its prime: a subgiant or a red giant'],
   ['brightRings', 'Bright rings', "A planet with bright rings, like Saturn's"],
+  [
+    'ongoing',
+    'Something going on now',
+    'A planet or large moon losing its ice, water or hydrogen, with methane rising, under heavy bombardment, frozen over, overturning, erupting or with its oxygen fading, today',
+  ],
 ] as const satisfies readonly (readonly [keyof BrowserFilters, string, string?])[];
 
 const without = <T,>(list: readonly T[], x: T) => list.filter((y) => y !== x);
@@ -221,6 +269,94 @@ function MaterialPicker({
         {options.map((id) => (
           <option key={id} value={id}>
             {MATERIAL_SHORT[id]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Sprint 16c: a trait some planet or large moon must have, or any. */
+function TraitPicker({
+  value,
+  onChange,
+}: {
+  value: WorldTrait | null;
+  onChange: (trait: WorldTrait | null) => void;
+}) {
+  return (
+    <label title="Only systems with a planet or large moon with this trait">
+      Has a body with
+      <select
+        className={styles['picker']}
+        aria-label="Has a body with"
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value === '' ? null : (e.target.value as WorldTrait))}
+      >
+        <option value="">any trait</option>
+        {WORLD_TRAITS.map((t) => (
+          <option key={t} value={t}>
+            {TRAIT_NAME[t]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** What must be going on today on some planet or large moon, or anything (S16c-23, S16c-24). */
+function ProcessPicker({
+  value,
+  onChange,
+}: {
+  value: OngoingProcess | null;
+  onChange: (process: OngoingProcess | null) => void;
+}) {
+  return (
+    <label title="Only systems with a planet or large moon where this is going on today">
+      Going on now
+      <select
+        className={styles['picker']}
+        aria-label="Going on now"
+        value={value ?? ''}
+        onChange={(e) =>
+          onChange(e.target.value === '' ? null : (e.target.value as OngoingProcess))
+        }
+      >
+        <option value="">any or nothing</option>
+        {ONGOING_PROCESSES.map((p) => (
+          <option key={p} value={p}>
+            {ONGOING_NAME[p]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** S16c-37: how cratered some planet or large moon must be, or any. */
+function CrateringPicker({
+  value,
+  onChange,
+}: {
+  value: CrateringLevel | null;
+  onChange: (level: CrateringLevel | null) => void;
+}) {
+  return (
+    <label title="Only systems with a planet or large moon this cratered">
+      Has a surface
+      <select
+        className={styles['picker']}
+        aria-label="Has a surface"
+        value={value ?? ''}
+        onChange={(e) =>
+          onChange(e.target.value === '' ? null : (e.target.value as CrateringLevel))
+        }
+      >
+        <option value="">any</option>
+        {CRATERING_LEVELS.map((l) => (
+          <option key={l} value={l}>
+            {CRATERING_NAME[l]}
           </option>
         ))}
       </select>
@@ -332,6 +468,9 @@ function Filters({ shown, all }: { shown: number; all: number }) {
         options={RAW_MATERIAL_IDS}
         onChange={(lacks) => setFilters({ lacks })}
       />
+      <TraitPicker value={f.hasTrait} onChange={(hasTrait) => setFilters({ hasTrait })} />
+      <ProcessPicker value={f.process} onChange={(process) => setFilters({ process })} />
+      <CrateringPicker value={f.cratering} onChange={(cratering) => setFilters({ cratering })} />
       {filtering(f) && (
         <button type="button" className={styles['reset']} onClick={resetFilters}>
           Reset

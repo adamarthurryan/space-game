@@ -16,9 +16,12 @@ import { rebuildDerived, type World } from '../../model/sim/world';
  * for generator changes, which `GENERATOR_VERSION` in the generated params records (S15-5 in
  * planning/sprint-15.md, decision 636). 4: bodies' `world` and the params' `generator`. 5: bodies'
  * `deposits` (S16-9 in planning/sprint-16.md, decision 645). 6: rings, belts, a star's phase,
- * non-root stars (S16b-3 in planning/sprint-16b.md, decision 654).
+ * non-root stars (S16b-3 in planning/sprint-16b.md, decision 654). 7: worlds' traits, surface age
+ * and processes going on today, `cratered-ice` (S16c-4, S16c-18 to S16c-20 in
+ * planning/sprint-16c.md), and the air's gases by partial pressure (`atmosphere.gases`, its step
+ * 8b; 7 was not yet released), and the system's `background` (its step 16e).
  */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** The world as saved: everything but `derived` (S10-6). */
 export type SavedWorld = Omit<World, 'derived'>;
@@ -241,8 +244,8 @@ export type ShapeNode =
 
 /**
  * Property names whose values are records keyed by an ID (ships, fleets, alarms, bodies, an
- * alarm's fired times by ship, propellant by resource, and a running burn's ignition stock and
- * mixture by resource): their entries collapse to one shape.
+ * alarm's fired times by ship, propellant by resource, a running burn's ignition stock and
+ * mixture by resource, and a world's air by gas): their entries collapse to one shape.
  */
 export const RECORD_KEYS: ReadonlySet<string> = new Set([
   'ships',
@@ -253,6 +256,7 @@ export const RECORD_KEYS: ReadonlySet<string> = new Set([
   'propellant',
   'propellant0',
   'mixture',
+  'gases',
 ]);
 
 type Leaf = 'number' | 'string' | 'boolean' | 'null';
