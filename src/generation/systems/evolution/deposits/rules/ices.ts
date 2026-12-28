@@ -12,6 +12,7 @@ import { LARGE_ICY_RADIUS, THICK_AIR } from '../../ices';
 import { OCEAN_HEAT } from '../../processes';
 import { AMMONIA_SHARE } from '../chemistry';
 import type { Chemistry } from '../../../types';
+import { EARTH_OCEAN } from '../../state';
 import type { DepositInput, DepositRule } from '../rule';
 import { airTonnes, bodyTonnes, regionalTonnes, SETTING_SHAPE, type SettingShape } from '../size';
 import {
@@ -68,6 +69,15 @@ export const POLAR_CO2_BAND = [0.5, 1] as const;
 export const NITROGEN_ICE_BAND = [0.3, 0.95] as const;
 /** Nitrogen ice in plains: 500 m over 1 to 10% of the surface. */
 export const NITROGEN_ICE_SHAPE: SettingShape = { depthKm: 0.5, area: [0.01, 0.1], density: 1 };
+
+/** Frozen seas: nearly pure, as sea ice and ice sheets are. */
+export const FROZEN_WATER_BAND = [0.9, 1] as const;
+/** The least water, km deep over the whole body, whose ice is more than frost: 1 m. */
+export const FROZEN_WATER_DEPTH = 0.001;
+/** Tonnes in a km³ of water. */
+const TONNES_PER_KM3 = 1e9;
+/** The least carbon dioxide on the ground, bar of air it would make, worth taking: 6 cm on an Earth. */
+export const FALLEN_CO2 = 0.01;
 
 /** One of the five ices of a body's chemistry (S16-5). */
 type Ice = keyof Chemistry['ices'];
@@ -130,6 +140,24 @@ export function iceStays(input: DepositInput, ice: Ice): boolean {
   return !allLost && input.fixed.temperature <= iceLimit(input, ice);
 }
 
+/** Tonnes of water ice lying on a rocky body: all its water, if that is frozen (stage 6's). */
+function frozenWater(input: DepositInput): number {
+  if (input.values?.waterState !== 'ice') return 0;
+  const kgPerEarthMass = input.fixed.massKg / input.fixed.mass;
+  return (input.values.water * EARTH_OCEAN * kgPerEarthMass) / 1000;
+}
+
+/**
+ * Carbon dioxide that fell out of the air (step 16b of sprint 16c) and stays: under air, which it
+ * keeps full, or too cold to leave. An icy body's own (`co2-ices`) already counts it.
+ */
+const fallenCo2 = (input: DepositInput) =>
+  (input.values?.co2Ground ?? 0) >= FALLEN_CO2 &&
+  (keepsAir(input) || input.fixed.temperature <= AIRLESS_ICE_LIMIT.carbonDioxide) &&
+  !co2InIces(input);
+const co2InIces = (input: DepositInput) =>
+  input.fixed.icy && hasIce(input, 'carbonDioxide') && iceStays(input, 'carbonDioxide');
+
 /** The body itself for a small body, the frozen surface for a planet or moon. */
 const iceSetting = (input: DepositInput) => (isSmall(input) ? 'body' : 'surface-ice');
 
@@ -168,6 +196,23 @@ export const ICE_RULES: readonly DepositRule[] = [
     setting: iceSetting,
     band: (input) => shareBand('water-ice', iceShare(input, 'water')),
     tonnes: (input, rng) => iceTonnes(input, rng, iceShare(input, 'water')),
+    rests: [],
+  },
+  {
+    // Seas that froze, on a rocky body (step 16b of sprint 16c): what is there, down to 1 km. Ice
+    // under the soil (`ground-ice`) is the same water, unless a sheet of it covers the body.
+    id: 'frozen-water',
+    material: 'water-ice',
+    applies: (input) => input.world !== undefined && !input.fixed.icy,
+    when: (input) =>
+      input.world!.ice.global ||
+      (!input.world!.ice.subsurface &&
+        frozenWater(input) >= input.fixed.areaKm2 * FROZEN_WATER_DEPTH * TONNES_PER_KM3),
+    grade: 'bulk',
+    setting: 'surface-ice',
+    band: FROZEN_WATER_BAND,
+    tonnes: (input, rng) =>
+      Math.min(frozenWater(input), regionalTonnes(input, SETTING_SHAPE['surface-ice'], rng)),
     rests: [],
   },
   {
@@ -213,7 +258,9 @@ export const ICE_RULES: readonly DepositRule[] = [
     id: 'co2-ice',
     material: 'carbon-dioxide',
     applies: (input) => input.world !== undefined,
-    when: (input) => volcanicCo2Air(input) && input.fixed.temperature <= COLD_POLES,
+    // Where it lies all over the ground, not at the poles alone, that is `fallen-co2`.
+    when: (input) =>
+      volcanicCo2Air(input) && input.fixed.temperature <= COLD_POLES && !fallenCo2(input),
     grade: 'bulk',
     setting: 'polar',
     band: POLAR_CO2_BAND,
@@ -221,12 +268,24 @@ export const ICE_RULES: readonly DepositRule[] = [
     rests: ['volcanicYears'],
   },
   {
+    // Frozen, or liquid above 217 K, when it sinks under any ice (Turbet et al. 2017, Earth Planet.
+    // Sci. Lett. 476, 11): on the ground or under the ice, all of it within reach.
+    id: 'fallen-co2',
+    material: 'carbon-dioxide',
+    applies: (input) => input.values !== undefined,
+    when: fallenCo2,
+    grade: 'bulk',
+    setting: 'surface-ice',
+    band: POLAR_CO2_BAND,
+    tonnes: (input) => airTonnes(input.fixed, input.values!.co2Ground, 1),
+    rests: (input) => (input.past.volcanicYears > 0 ? ['volcanicYears'] : []),
+  },
+  {
     // The table's "or icy with CO2 in its ices": a starting fact, so it rests on no past.
     id: 'co2-ices',
     material: 'carbon-dioxide',
     applies: () => true,
-    when: (input) =>
-      input.fixed.icy && hasIce(input, 'carbonDioxide') && iceStays(input, 'carbonDioxide'),
+    when: co2InIces,
     grade: 'bulk',
     setting: iceSetting,
     band: (input) => shareBand('carbon-dioxide', iceShare(input, 'carbonDioxide')),
