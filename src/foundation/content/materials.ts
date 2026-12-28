@@ -96,7 +96,9 @@ export const DEPOSIT_BANDS: Record<RawMaterialId, DepositBands> = {
   },
   'uranium-ore': {
     measures: 'uranium',
-    lean: [0.001 * PERCENT, 0.01 * PERCENT],
+    // From the Moon's last melt, 5 g/t, and its richest samples, 10 to 20 (Crawford 2015,
+    // arXiv:1410.6865), up to a carbonatite's by-product.
+    lean: [0.0005 * PERCENT, 0.01 * PERCENT],
     rich: [0.1 * PERCENT, 0.5 * PERCENT],
   },
   'platinum-ore': {

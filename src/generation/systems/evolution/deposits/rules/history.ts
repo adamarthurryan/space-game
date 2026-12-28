@@ -48,7 +48,7 @@ export const SULFUR_RICH = 1;
 export const PHOSPHORUS_RICH = 1;
 /**
  * Years of volcanism before a very large magma body can cool slowly in a crust old and thick enough
- * to hold it: Earth's three giant platinum intrusions came 1.9 (Stillwater, 2.7 Gyr ago) to 2.5 Gyr
+ * to hold it: Earth's three giant platinum intrusions came 1.9 (Stillwater, 2.71 Gyr ago) to 2.5 Gyr
  * (Bushveld, 2.06) after it formed, into the first old continents (Maier & Groves 2011, Miner.
  * Deposita 46, 841). The plates it also needs hold only on a planet of half Earth's mass or more
  * (`PLATES_MASS`), so size needs no limit here.
@@ -56,7 +56,7 @@ export const PHOSPHORUS_RICH = 1;
 export const LAYERED_VOLCANIC_YEARS = 1.9e9;
 /**
  * Years of volcanism for rich rare earths: carbonatites come from slight melting under old, thick
- * plates, and Earth's oldest rich one, Mount Weld, is 2.06 Gyr old, 2.5 Gyr after Earth formed.
+ * plates, and Earth's oldest rich one, Mount Weld, is 2.06 to 2.08 Gyr old, 2.5 Gyr after Earth formed.
  */
 export const REE_VOLCANIC_YEARS = 2.5e9;
 /**
@@ -118,7 +118,7 @@ const phosphorus = (input: DepositInput) => input.chemistry.elements.phosphorus;
 
 /**
  * Sulfur enough for a melt to drop sulfides (`SULFUR_RICH`). A giant impact's moon boiled off its
- * sulfur with its water: the Moon's mantle has about a quarter of Earth's.
+ * sulfur with its water: the Moon's rock has about 75 to 80 g/t, Earth's some 200 (arXiv:2103.02045).
  */
 const sulfurRich = (input: DepositInput) =>
   sulfur(input) > SULFUR_RICH && input.fixed.origin !== 'impact';
@@ -230,8 +230,8 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     when: (input) => input.past.brokenCore,
     grade: 'rich',
     setting: 'body',
-    // Rich, always: iron meteorites hold 5 to 30 g/t of platinum metals, Earth's rich ores 3 to 10.
-    // It is spread through the whole metal body.
+    // Rich, always: half of one class of iron meteorites hold over 7 g/t of platinum metals, and the
+    // top tenth some 75, against 2 to 6 in Earth's good mines (Elvis 2014, arXiv:1312.4450). It is spread through the whole metal body.
     tonnes: (input) => bodyTonnes(input.fixed, 1),
     rests: ['brokenCore'],
   },

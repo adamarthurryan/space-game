@@ -47,7 +47,7 @@ describe('raw materials (S16-8, S16-12)', () => {
     const [low, high] = DEPOSIT_BANDS['platinum-ore'].rich!;
     expect(low).toBeCloseTo(3e-6, 15);
     expect(high).toBeCloseTo(1e-5, 15);
-    expect(DEPOSIT_BANDS['uranium-ore'].lean![0]).toBeCloseTo(1e-5, 12);
+    expect(DEPOSIT_BANDS['uranium-ore'].lean![0]).toBeCloseTo(5e-6, 12);
     expect(DEPOSIT_BANDS.phosphate.rich![1]).toBeCloseTo(0.15, 12);
   });
 });
