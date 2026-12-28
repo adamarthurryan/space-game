@@ -2,7 +2,8 @@
 // companion, every planet with its moons under it, belts, small bodies, deposits and a short
 // history, by the generator's own TypeScript, which Vite's module runner loads, and in the
 // browser's and the inspector's words where they have them: `npm run describe -- --help`.
-// Made for the look at sprint 16c's part 1 (planning/notes/systems-16c/). Changes nothing.
+// Changes nothing. `--brief` gives the condensed form (`brief.mjs`), whose written paragraphs come from
+// a notes file, as in planning/notes/systems-16c-close/.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runnerImport } from 'vite';
+import { bodyTable, briefReport, resourcesText } from './brief.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -25,9 +27,17 @@ const HELP = `Readable tables of whole systems at the present day, one markdown 
   --out <dir>      where to write (default: print to the terminal instead)
   --omnibus <name> also write every system into one file of this name in --out, with a
                    contents list linking to each (e.g. all.md)
+  --brief          the condensed form: a summary, the resources, one table of planets and large
+                   moons, and a paragraph for a few worlds
   --help           this text
 
-Each file gives the star (today's values, and the main-sequence ones of an evolved star), the
+With --brief, an entry of --list may also hold the written parts: "summary", "resources" and
+"worlds" ({ "V": "a paragraph", "VI a": "…" }), and "gist", a line for the omnibus's index where
+there is no "note". The list's "real" holds the same for the real Solar System. Without them the
+script writes a plain summary and list of resources itself. A world named that isn't in the
+system's table is an error, so that notes can't outlive a change of the generator unseen.
+
+Without --brief, each file gives the star (today's values, and the main-sequence ones of an evolved star), the
 companion, the planets outward with each planet's moons under it ("↳"), in three tables (orbit
 and size; the world; character, chain, heat and rings), then deposits, belts, small bodies and a
 short history of each planet and large moon. The real Solar System takes its orbits and sizes
@@ -43,13 +53,16 @@ function readArguments() {
       list: { type: 'string' },
       out: { type: 'string' },
       omnibus: { type: 'string' },
+      brief: { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
     },
   });
   if (values.help) return { help: true };
   const groups = [];
+  let realNote;
   if (values.list) {
     const list = JSON.parse(readFileSync(resolve(values.list), 'utf8'));
+    realNote = list.real;
     for (const g of list.groups ?? []) groups.push({ title: g.title, seeds: g.seeds ?? [] });
   }
   if (positionals.length > 0) {
@@ -59,7 +72,14 @@ function readArguments() {
     throw new Error('Give at least one seed, --list or --real');
   }
   if (values.omnibus && !values.out) throw new Error('--omnibus needs --out');
-  return { real: values.real, groups, out: values.out, omnibus: values.omnibus };
+  return {
+    real: values.real,
+    realNote,
+    groups,
+    out: values.out,
+    omnibus: values.omnibus,
+    brief: values.brief,
+  };
 }
 
 const load = async (path) =>
@@ -998,9 +1018,190 @@ function commit() {
   }
 }
 
+// ---- The condensed form ----------------------------------------------------------------------
+
+/** Throws where the notes describe a world the table doesn't have. */
+function checkWorlds(note, names, seed) {
+  for (const name of Object.keys(note?.worlds ?? {}))
+    if (!names.has(name)) throw new Error(`${seed}: the notes describe ${name}, which isn't there`);
+}
+
+/** "2 : 1 with VII a"; for a broken chain, when it broke. */
+function chainText(m, moons, short, age) {
+  if (!m.chain) return '';
+  if (m.chain.brokenAt !== undefined)
+    return `resonance broke ${historyText.timeText(age - m.chain.brokenAt)} ago`;
+  if (m.chain.place === 0) return 'innermost of a resonant chain';
+  const inner = moons.find((x) => x.chain?.place === m.chain.place - 1);
+  return `${m.chain.ratio.join(' : ')} with ${short(inner)}`;
+}
+
+/** "bright ice rings", "faint rings". */
+const ringWords = (r) =>
+  !r ? '' : r.kind === 'bright' ? `bright ${r.composition} rings` : 'faint rings';
+
+function briefGenerated(seed, heading, note) {
+  const { system: sys, summary: s } = generateSystem({ seed, epochJd: J2000_JD });
+  const age = s.star.age;
+  /** "V a" of "Teindora V a". */
+  const short = (b) => b.name.slice(s.name.length + 1);
+  const ringOf = Object.fromEntries(s.rings.map((r) => [r.planetId, r]));
+  const rows = [];
+  for (const p of s.planets) {
+    const b = sys.bodies[p.id];
+    const moons = s.moons.filter((m) => m.planetId === p.id);
+    const ring = ringOf[p.id];
+    rows.push({
+      name: short(p),
+      role: 'planet',
+      kind: systemText.KIND_NAME[p.kind],
+      kg: massKg(b),
+      world: p.world,
+      hidden: s.hidden[p.id],
+      facts: {
+        radius: b.radius,
+        e: b.orbit.e,
+        locked: p.locked,
+        rings: ringWords(ring),
+        smallMoons: moons.filter((m) => !m.world).length,
+      },
+    });
+    for (const m of moons.filter((x) => x.world)) {
+      const ices = Object.entries(m.mass).filter(([k]) => k !== 'iron' && k !== 'rock');
+      const icy = ices.reduce((sum, [, x]) => sum + x, 0) > 0.01 * physical.totalMass(m.mass);
+      rows.push({
+        name: short(m),
+        role: 'moon',
+        kind: icy ? 'icy moon' : 'rocky moon',
+        kg: massKg(sys.bodies[m.id]),
+        world: m.world,
+        hidden: s.hidden[m.id],
+        facts: { radius: m.radius, origin: m.origin, chain: chainText(m, moons, short, age) },
+      });
+    }
+  }
+  checkWorlds(note, new Set(rows.map((r) => r.name)), seed);
+  const star = todayStar(s.star);
+  return {
+    title: `${s.name} (\`${seed}\`)`,
+    index: [
+      s.name,
+      `\`${seed}\``,
+      starTypeText(star.type, s.star.late?.phase),
+      gyr(age),
+      s.planets.length,
+    ],
+    text: briefReport({
+      heading,
+      title: `${s.name} (\`${seed}\`)`,
+      systemName: s.name,
+      note,
+      summary: summaryParagraph(s, sys),
+      resources: resourcesText(
+        [...s.planets, ...s.moons, ...s.smallBodies].map((b) => ({
+          name: short(b),
+          deposits: b.deposits,
+        })),
+        rawMaterials,
+      ),
+      table: bodyTable(rows, age, worldText.TRAIT_NAME, formatPressure),
+    }),
+  };
+}
+
+const REAL_PRESSURE_GAS = {
+  venus: 'CO₂, 92 bar',
+  earth: 'N₂ + O₂, 1.01 bar',
+  mars: 'CO₂, 6 mbar',
+  titan: 'N₂, 1.5 bar',
+  triton: 'N₂, 0.014 mbar',
+};
+
+function briefReal(heading, note) {
+  const sys = generateRealSystem(J2000_JD);
+  const byName = Object.fromEntries(Object.values(sys.bodies).map((b) => [b.name, b]));
+  const rows = [];
+  const push = (r, role, kind, kg, facts) => {
+    const id = r.name.toLowerCase();
+    const v = REAL_VALUES[id];
+    rows.push({
+      name: r.name,
+      role,
+      kind,
+      kg,
+      world: recordWorld(id, r),
+      facts,
+      temperature: v ? `${v.temperature} K` : '—',
+      ...(REAL_PRESSURE_GAS[id] ? { air: REAL_PRESSURE_GAS[id] } : {}),
+    });
+  };
+  const planets = [...solar.SOLAR_PLANETS].sort(
+    (p, q) => byName[p.name].orbit.a - byName[q.name].orbit.a,
+  );
+  for (const p of planets) {
+    const b = byName[p.name];
+    const moons = solar.SOLAR_MOONS.filter((m) => m.planet === p.name);
+    const all = p.moons.disk + p.moons.impact + p.moons.capture;
+    push(p, 'planet', systemText.KIND_NAME[p.kind], massKg(b), {
+      radius: b.radius,
+      e: b.orbit.e,
+      rings: ringWords(b.rings),
+      smallMoons: all - moons.length,
+    });
+    for (const m of moons)
+      push(m, 'moon', m.name === 'Moon' || m.name === 'Io' ? 'rocky moon' : 'icy moon', m.mass, {
+        radius: m.radius,
+        origin: m.origin,
+        chain: (REAL_CHAINS[m.name] ?? '').replace(/, forced.*$/, ''),
+      });
+  }
+  checkWorlds(note, new Set(rows.map((r) => r.name)), 'real');
+  const materials = Object.entries(solar.SOLAR_MATERIALS);
+  const rich = materials.filter(([, m]) => m.all === 'rich');
+  const title = 'The Solar System (real)';
+  return {
+    title,
+    index: ['The Sun', 'real', starTypeText('G'), '4.57 Gyr', planets.length],
+    text: briefReport({
+      heading,
+      title,
+      systemName: '',
+      note,
+      summary: `The Sun is a ${starTypeText('G')} star, 4.57 Gyr old, with ${planets.length} planets.`,
+      resources: `Rich: ${rich.map(([id, m]) => `${rawMaterials[id].name.toLowerCase()} (${m.why})`).join('; ')}.`,
+      table: bodyTable(rows, 4.57e9, worldText.TRAIT_NAME, formatPressure),
+    }),
+  };
+}
+
+/** The condensed omnibus: an index table, then every report. */
+function briefOmnibus(made, groups, realNote) {
+  const byKey = Object.fromEntries(made.map((m) => [m.key, m]));
+  const indexRow = (key, n) => {
+    const [name, ...rest] = byKey[key].index;
+    return [`[${name}](#${key})`, ...rest, n?.gist ?? n?.note ?? ''];
+  };
+  const head = ['System', 'Seed', 'Star', 'Age', 'Planets', 'Why, or in a line'];
+  const parts = ['# Systems at the present day, in brief'];
+  parts.push(
+    `Made by \`npm run describe -- --brief\` with generator ${GENERATOR_VERSION}; each system is also in a file of its own beside this one. The tables come from the generator, the paragraphs from the notes file. M⊕ is the Earth's mass and M☾ the Moon's (0.0123 M⊕). A surface's age is the time since it was last renewed. "Small seas" are liquid water with life in it, too little for the game to call an ocean. A dash under temperature: the game holds no value for that real moon. "Locked" planets keep one face to their star. Whether a body is separated into rock and ice, and a magnetic field that died, are left out as too common to help.`,
+  );
+  if (byKey.real) parts.push(table(head, [indexRow('real', realNote)]));
+  for (const g of groups)
+    parts.push(
+      `## ${g.title}`,
+      table(
+        head,
+        g.seeds.map((e) => indexRow(e.seed, e)),
+      ),
+    );
+  for (const m of made) parts.push(`<a id="${m.key}"></a>\n\n${m.omnibusText}`);
+  return parts.join('\n\n') + '\n';
+}
+
 const fileName = (seed) => `${seed.replace(/[^A-Za-z0-9._-]/g, '_')}.md`;
 
-function run({ real, groups, out, omnibus }) {
+function run({ real, realNote, groups, out, omnibus, brief }) {
   const made = [];
   const describe = (key, f) => {
     const one = f('#');
@@ -1010,11 +1211,19 @@ function run({ real, groups, out, omnibus }) {
     else console.log(one.text + '\n');
   };
   if (out) mkdirSync(out, { recursive: true });
-  if (real) describe('real', describeReal);
+  if (real) describe('real', (h) => (brief ? briefReal(h, realNote) : describeReal(h)));
   for (const g of groups)
-    for (const { seed } of g.seeds) describe(seed, (h) => describeGenerated(seed, h));
+    for (const entry of g.seeds)
+      describe(entry.seed, (h) =>
+        brief ? briefGenerated(entry.seed, h, entry) : describeGenerated(entry.seed, h),
+      );
   if (out) console.log(`Wrote ${made.length} files to ${out}`);
   if (!omnibus) return;
+  if (brief) {
+    writeFileSync(join(out, omnibus), briefOmnibus(made, groups, realNote));
+    console.log(`Wrote ${join(out, omnibus)}`);
+    return;
+  }
 
   const byKey = Object.fromEntries(made.map((m) => [m.key, m]));
   const contents = [];

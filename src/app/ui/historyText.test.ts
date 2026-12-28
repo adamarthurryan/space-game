@@ -330,4 +330,13 @@ describe('historyText (S15-37)', () => {
       }
     }
   });
+
+  it('does not call the star young where it strips a hydrogen envelope late', () => {
+    const lost: HistoryEntry = {
+      time: 2.9e9,
+      stage: 'evolution',
+      event: 'envelope-lost',
+    };
+    expect(entryLine(lost, () => undefined)).toBe('The star stripped away the hydrogen envelope');
+  });
 });

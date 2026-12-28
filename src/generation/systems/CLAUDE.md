@@ -11,7 +11,7 @@ This file holds the entry points, the rules and the traps. What each stage does 
 - `seed.ts`: `seedProblem`, `normaliseSeed`, and the streams `stageRng(seed, stream)`, `bodyRng(stage, id)` and `purposeRng(stage, id, purpose)`.
 - `stats.ts`: `systemRows(seeds)`, `rowOf(summary)`, `aggregateRows(rows)`, `reportText`, `csvText`, `seedsOf`. The browser, `npm run systems` and `seeds.test.ts` all use `rowOf`, so a number means the same in each. To add a statistic, add an entry to `FEATURES` (a share), `NUMBERS` (a spread), or `STAR_DETAILS`, `RING_AND_BELT_DETAILS` or `BODY_DETAILS` (the report's blocks).
 - `detailStats.ts`: the report's `--detail`, from summaries, apart from `rowOf` so that the browser's rows cost no more. `solarReference.ts`: the real Solar System classified by hand in the generator's terms, with its sources; confirmed facts only, and only traits the generator makes. Neither changes generation.
-- `scripts/systems/`: `report.mjs` (`npm run systems`), `describe.mjs` (`npm run describe`; it uses the inspector's and browser's words) and `fixture.mjs`.
+- `scripts/systems/`: `report.mjs` (`npm run systems`), `describe.mjs` (`npm run describe`; `--brief` for the short report, laid out in `brief.mjs`; it uses the inspector's and browser's words) and `fixture.mjs`.
 - `findSystem.ts` (tests only): the first seed with a feature.
 
 ## The stages

@@ -38,7 +38,7 @@ export const THRESHOLD_TEXT: Readonly<Record<string, string>> = {
   [DRIFT_EVENT]: 'Slow changes up to the present day',
   'volcanism-began': 'Volcanoes became active',
   'volcanism-ended': 'The volcanoes fell silent',
-  'envelope-lost': 'The young star stripped away the hydrogen envelope',
+  'envelope-lost': 'The star stripped away the hydrogen envelope',
   'runaway-greenhouse': 'The oceans boiled in a runaway greenhouse',
   'water-froze': 'The surface water froze',
   'water-thawed': 'The surface ice melted into seas',
