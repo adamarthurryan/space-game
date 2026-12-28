@@ -3,10 +3,9 @@
  * saying why. Plain data, in the order the browser lists them, so it can grow.
  *
  * It follows the chosen systems of `planning/notes/systems-16c-close/` (`notes.json`, "Chosen
- * systems"): when one is replaced there, replace it here, and when the generator changes, check that
- * each line is still true. A seed gives another system once the generator changes, so
- * `SHORTLIST_GENERATOR_VERSION` is the version the lines were checked against, and
- * `generation/systems/shortlist.test.ts` fails when `GENERATOR_VERSION` moves on.
+ * systems"): when one is replaced there, replace it here. A seed gives another system once the
+ * generator changes, so a line may stop being true. That isn't checked on every change (the user's
+ * decision, step 16d of sprint 16c): the list and its reasons are revisited at the end of milestone 2.
  */
 
 export interface ShortlistedSystem {
@@ -16,9 +15,6 @@ export interface ShortlistedSystem {
 }
 
 export const REASON_MAX_LENGTH = 100;
-
-/** The `GENERATOR_VERSION` the systems were picked, and their reasons checked, with. */
-export const SHORTLIST_GENERATOR_VERSION = 12;
 
 export const SHORTLIST: readonly ShortlistedSystem[] = [
   {

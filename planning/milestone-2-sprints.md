@@ -290,6 +290,7 @@ The sandbox and the real solar system stay as they are, for testing.
 
 - A usability review of the new screens, as sprint 5b did.
 - Performance with full generated systems, and fixes from playing.
+- The system browser's shortlist revisited (`src/foundation/content/shortlist.ts`): the generator has changed since its systems were picked, so choose again and rewrite the reasons.
 - Documents brought up to date, and milestone 3 reassessed.
 
 **Done when:** the milestone review is written, and milestone 3 has its priorities.
