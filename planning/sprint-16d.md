@@ -2,7 +2,7 @@
 
 This expands [sprint 16d](milestone-2-sprints.md#sprint-16d--generated-surfaces) of milestone 2. It follows the handoff note [handoff-16d.md](notes/handoff-16d.md), whose questions the user answered before this plan, and [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads) and [Celestial bodies](../docs/architecture.md#celestial-bodies).
 
-**Status:** planned, not started. Code comments for this sprint cite `S16d-<n>` and say "sprint 16d" ("step 16d" is a step of sprint 16c).
+**Status:** in progress; see [Build notes](#build-notes). Code comments for this sprint cite `S16d-<n>` and say "sprint 16d" ("step 16d" is a step of sprint 16c).
 
 **Goal:** each generated planet and large moon looks like its own history, not a tinted copy of one of a few shared maps. Two worlds of one kind can be told apart, and what the inspector says about a world can be found on its face.
 
@@ -436,3 +436,26 @@ These don't block the start. Each has a recommendation, to be confirmed at look 
 2. **Plant colour under other stars.** Earth's green, or a pigment by the star's light (darker under red dwarfs, as some papers propose)? *Recommended:* Earth-like greens, shifted a little by star type, since the science is speculative.
 3. **A normal map** for relief (S16d-22): judged from pictures and frame times at look 1.
 4. **Should the system browser show a world's map?** *Recommended:* not in this sprint; the browser's speed is already over budget.
+
+## Build notes
+
+### Step 1 notes (interface)
+
+**Built.** The new fields on `WorldFacts` and `Cratering`, with their validation and cases for each, accepted and refused; `testWorlds()` with the new facts, and two more worlds, an Earth and a Mars; `bodyOrientation` and `longitudeOf` in `model/system/orientation.ts` (the test against the real planets stays in `render/`, since `model/` may not import the real system; a small one is beside the code); the `surface` layer in lint, with cases in `layers.test.ts`; `model/surface/` with the types of [Interface](#interface) and functions that throw, naming the step that builds them; `SAVE_VERSION` 8.
+
+**Placeholders.** Each is marked `S16D-PLACEHOLDER`. The generator gives `seed` 0 everywhere, `water` 1 km deep over the whole surface where there are seas, no dated basins and no lava cover; `capEdge`, `dried` and frozen seas' water are left out. `GENERATOR_VERSION` stays 12 and its fixture file is untouched: `fixtureKit.ts` leaves the new facts out of the hashes (`withoutSurfaceFacts`), so the 300 seeds still show that nothing else has moved. Step 2 can use the same check for "only the new fields and the fixed basins moved", then take it out and record generator 13.
+
+**Decided.**
+
+- `DATED_BASINS` and `MAX_CRATER_RADII` moved to `model/system/body.ts`, as validation needs them; `impactRate.ts` passes them on.
+- Checked beyond the plan: dated basins number no more than `basins`, are 300 km or more and no wider than `largestBasin`; `dried` isn't allowed on a `gaseous` world. A basin may pass the cap by rounding (10⁻⁹).
+- `SurfacePoint`, `UNITS` (the plan's eight), `CloudMap` and `Rgb` are given types; the plan named them only. `wear` is 0 to 1 kept as a byte, 0 to 255.
+- `testWorlds()`'s ice-losing moon had its traits out of order, which nothing checked: put right.
+
+**Where the planned rules and the generator differ,** for step 2 (counts over seed-1 to seed-999):
+
+- *Not checked:* that `water` with `ice.global` is on a rocky world, and that a basin is no older than its body. Neither fact is on the `Body`. Both belong in `seeds.test.ts`.
+- *Thin frozen water has no place.* 295 rocky worlds hold ice too thin to cover the ground (under 0.1 km), so without `ice.global`: 162 cratered, 91 volcanic and 42 desert. S16d-11 gives them no `water`, so their save doesn't say they have it.
+- `ice.polar` is also true of airless worlds with ice only in cold polar craters (306 cratered worlds in the first 333 seeds), so `capEdge` is optional with it. Step 2's rule must say which of them have caps.
+- 19 worlds have a basin over the cap by today's radius; some are planets, not icy moons (`seed-382 gen-p2`, `seed-703 gen-p2`). Validation will refuse them once `dated` is filled, so the basin fix comes first or with it.
+- `flooded` is rounded, so it can be 0 though `floodedShare` isn't (about 100 worlds in 333 seeds). Flag dated basins by `round(share × dated)`, which never passes it.

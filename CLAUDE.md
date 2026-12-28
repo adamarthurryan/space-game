@@ -1,6 +1,6 @@
 # Current Status
 
-Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`), 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) and 15 (histories; `planning/sprint-15.md`) are complete. Sprint 16 (deposits and life; `planning/sprint-16.md`) is complete. Sprint 16b (wide binaries, red giants, belts and rings; `planning/sprint-16b.md`) is complete. Sprint 16c (body-level diversity; `planning/sprint-16c.md`) is complete, reviewed with the user. Next is sprint 16d (generated surfaces), planned in `planning/sprint-16d.md` and not started; `planning/notes/handoff-16d.md` has its background. Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
+Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Milestone 2 (Discovery) is planned as sprints 13 to 23 in `planning/milestone-2-sprints.md`. Sprints 13 (star, disk and planets; `planning/sprint-13.md`), 14 (moons, small bodies and the system browser; `planning/sprint-14.md`) and 15 (histories; `planning/sprint-15.md`) are complete. Sprint 16 (deposits and life; `planning/sprint-16.md`) is complete. Sprint 16b (wide binaries, red giants, belts and rings; `planning/sprint-16b.md`) is complete. Sprint 16c (body-level diversity; `planning/sprint-16c.md`) is complete, reviewed with the user. Next is sprint 16d (generated surfaces), planned in `planning/sprint-16d.md` and in progress (its build notes say how far); `planning/notes/handoff-16d.md` has its background. Open questions are under "Needed for milestone 2" in `docs/gameplay-ideas.md`.
 
 # Scripts
 
@@ -52,7 +52,7 @@ Development planning is in the `planning` folder:
 Source code is in `src/`, in five groups of layers, lowest first (see "Layered structure" in `docs/architecture.md`):
 
 - `foundation/` — `math/`, `orbital/`, `content/`: pure tools and game data
-- `model/` — `system/` (the solar system, read-only during play), `sim/` (ships, trajectories, clock, events)
+- `model/` — `system/` (the solar system, read-only during play), `surface/` (how generated worlds look, from their saved facts; sprint 16d, being built), `sim/` (ships, trajectories, clock, events)
 - `generation/` — `scenarios/` (starting worlds); `systems/` (the procedural system generator)
 - `gameplay/` — `planning/` (maneuver tools), `game/` (player actions, saves)
 - `app/` — `store/`, `render/`, `ui/`

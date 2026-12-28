@@ -6,7 +6,7 @@ import { DEG } from '../../foundation/math/units';
 import { cross, dot, norm, sub, type Vec3 } from '../../foundation/math/vec3';
 import { planeToEcliptic } from '../../foundation/orbital/frames';
 import { bodyPole, bodyWorldState, getBody, type Body } from '../../model/system/body';
-import { bodyOrientation, longitudeOf, type BodyBasis } from './bodyOrientation';
+import { bodyOrientation, longitudeOf, type BodyBasis } from '../../model/system/orientation';
 
 const sys = generateRealSystem(SANDBOX_EPOCH_JD);
 const earth = getBody(sys, 'earth');
@@ -16,6 +16,7 @@ const at = (b: Body, t: number) => bodyOrientation(b, t);
 /** Rotation angle of the basis about the pole, from its prime meridian. */
 const spinOf = (b: BodyBasis, ref: Vec3) => Math.atan2(dot(cross(ref, b.x), b.y), dot(ref, b.x));
 
+// `model/system/orientation.ts`, against the real system, which only layers above it may import.
 describe('bodyOrientation (S8b-5)', () => {
   it('is a right-handed orthonormal basis with +Y on the pole', () => {
     for (const id of ['earth', 'venus', 'uranus', 'moon', 'jupiter']) {

@@ -14,7 +14,7 @@ import {
   type Texture,
 } from 'three';
 import { getBody, type Body, type BodySystem } from '../../../model/system/body';
-import { bodyOrientation } from '../bodyOrientation';
+import { bodyOrientation } from '../../../model/system/orientation';
 import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID, starLight } from '../bodyStyle';
 import { createAtmosphereShell } from '../atmosphereMaterial';
 import { desaturateMap } from '../starMaterial';

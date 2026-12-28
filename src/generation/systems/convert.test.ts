@@ -78,6 +78,7 @@ const handMade = (star: StarFacts, bodies: WorkingBody[]): WorkingSystem =>
 /** A world with this air (one gas) at this temperature. */
 const airWorld = (main: AtmosphereGas, pressure: number, temperature: number): WorldFacts => ({
   surface: 'desert',
+  seed: 1,
   temperature,
   atmosphere: { pressure, main, gases: main === 'none' ? {} : { [main]: pressure }, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },

@@ -26,6 +26,7 @@
  */
 
 import { next, normal, type Rng } from '../../foundation/math/rng';
+import { DATED_BASINS, MAX_CRATER_RADII } from '../../model/system/body';
 import type { BodyRate, Impact, SystemRate } from './types';
 
 // ---- The Sun's curve ------------------------------------------------------------------------------
@@ -45,13 +46,8 @@ export const STEADY_RATE = 8.38e-13;
 export const CRATER_SLOPE = 2.3;
 /** A basin: a crater at least this wide, km. */
 export const BASIN_KM = 300;
-/** This many of a body's basins, the largest, are dated (S16c-38). */
-export const DATED_BASINS = 3;
-/**
- * The widest crater, in radii: Rheasilvia's 500 km on Vesta's 263 (Schenk et al. 2012), the largest
- * known for its body. A harder blow would shatter it.
- */
-export const MAX_CRATER_RADII = 1.9;
+/** How many basins are dated, and the widest crater in radii: the model's, which checks them (S16d-14). */
+export { DATED_BASINS, MAX_CRATER_RADII };
 /** km: the impactor that leaves a 300 km crater on the Moon (Miljković et al. 2016)… */
 export const BASIN_IMPACTOR = 20;
 /** …and the largest leftover, about Ceres. Anything larger is an embryo: a giant impact. */

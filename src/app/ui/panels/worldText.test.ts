@@ -35,6 +35,8 @@ const earth: WorldFacts = {
   },
   ice: { polar: true, subsurface: false, global: false },
   ocean: 'surface',
+  seed: 1,
+  water: { depth: 2.7, cover: 0.71 },
   volcanic: true,
   life: 'oxygen-making',
   surfaceAge: 0,
@@ -223,7 +225,14 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(crateringRows(worlds.vaporising)[0]![1]).toBe(
       'Heavily cratered; 5 basins, 2 flooded with lava, the largest 640 km across',
     );
-    const one = { level: 'moderate' as const, density: 0.01, basins: 1, largestBasin: 412 };
+    const one = {
+      level: 'moderate' as const,
+      density: 0.01,
+      basins: 1,
+      largestBasin: 412,
+      dated: [],
+      lavaCover: 0,
+    };
     expect(crateringText({ ...one, flooded: 1 })).toBe(
       'Moderately cratered; one basin, 410 km across, flooded with lava',
     );

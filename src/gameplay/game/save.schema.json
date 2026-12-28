@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "shape": {
     "object": {
       "scenarioParams": {
@@ -409,14 +409,31 @@
                         "cratering?": {
                           "object": {
                             "basins": "number",
+                            "dated": {
+                              "array": {
+                                "object": {
+                                  "age": "number",
+                                  "diameter": "number",
+                                  "flooded": "boolean"
+                                }
+                              }
+                            },
                             "density": "number",
                             "flooded": "number",
                             "largestBasin?": "number",
+                            "lavaCover": "number",
                             "level": "string"
+                          }
+                        },
+                        "dried?": {
+                          "object": {
+                            "age": "number",
+                            "cover": "number"
                           }
                         },
                         "ice": {
                           "object": {
+                            "capEdge?": "number",
                             "global": "boolean",
                             "polar": "boolean",
                             "subsurface": "boolean"
@@ -427,13 +444,20 @@
                         "ongoing": {
                           "array": "string"
                         },
+                        "seed": "number",
                         "surface": "string",
                         "surfaceAge": "number",
                         "temperature": "number",
                         "traits": {
                           "array": "string"
                         },
-                        "volcanic": "boolean"
+                        "volcanic": "boolean",
+                        "water?": {
+                          "object": {
+                            "cover": "number",
+                            "depth": "number"
+                          }
+                        }
                       }
                     }
                   }

@@ -1,9 +1,10 @@
-import { planePole, planeToEcliptic } from '../../foundation/orbital/frames';
-import { rotationAngle, type Body } from '../../model/system/body';
 import type { Vec3 } from '../../foundation/math/vec3';
+import { planePole, planeToEcliptic } from '../../foundation/orbital/frames';
+import { rotationAngle, type Body } from './body';
 
 /**
- * Where a body's sphere axes point, in ecliptic (scene) axes (S8b-5 in planning/archive/sprint-8b.md):
+ * Where a body's sphere axes point, in ecliptic (scene) axes (S8b-5 in planning/archive/sprint-8b.md;
+ * moved here from `render/` in sprint 16d, as `model/surface/` needs it too):
  * local +Y on the north pole, local +X on the prime meridian, and local +Z = X × Y, which is
  * 90° west. three's SphereGeometry puts u = 0.5 on +X and u = 0.75 on −Z, so an
  * equirectangular map with east longitudes and 0° at its centre lands on the right meridians.

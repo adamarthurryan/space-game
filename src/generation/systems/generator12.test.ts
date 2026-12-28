@@ -9,7 +9,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
-import { canonicalJson, FIXTURE_SEEDS, fixtureEntry, hashText, type Fixture } from './fixtureKit';
+import { testWorlds } from '../../model/system/testSystem';
+import {
+  canonicalJson,
+  FIXTURE_SEEDS,
+  fixtureEntry,
+  hashText,
+  withoutSurfaceFacts,
+  type Fixture,
+} from './fixtureKit';
 import fixture from './fixtures/generator12.json';
 import { generateSystem } from './generate';
 import { GENERATOR_VERSION } from './types';
@@ -31,7 +39,21 @@ describe('the generator 12 baseline', () => {
     expect(hashText('')).toMatch(/^[0-9a-f]{16}$/);
   });
 
-  it('every seed is as recorded, whole', () => {
+  // S16D-PLACEHOLDER: goes with `withoutSurfaceFacts` in sprint 16d's step 2.
+  it('sets aside the surface facts of sprint 16d on worlds, and nothing else', () => {
+    const { mars } = testWorlds();
+    const { seed, dried, ice, cratering, ...rest } = mars;
+    const { capEdge, ...oldIce } = ice;
+    const { dated, lavaCover, ...oldCratering } = cratering!;
+    expect([seed, dried, capEdge, dated, lavaCover]).not.toContain(undefined);
+    const old = { ...rest, ice: oldIce, cratering: oldCratering };
+    const outside = { seed: 1, water: 2, dried: 3, history: [{ capEdge: 4 }] };
+    const text = (world: unknown) => canonicalJson([{ ...outside, world }]);
+    expect(canonicalJson(withoutSurfaceFacts([{ ...outside, world: mars }]))).toBe(text(old));
+    expect(canonicalJson(withoutSurfaceFacts([{ ...outside, world: old }]))).toBe(text(old));
+  });
+
+  it('every seed is as recorded, but for the surface facts of sprint 16d', () => {
     let companions = 0;
     let evolved = 0;
     for (const seed of FIXTURE_SEEDS) {

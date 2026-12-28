@@ -254,6 +254,7 @@ function inputOf(b: Body): BodyInput {
 /** The airless, quiet base of the hand-made moons' worlds below. */
 const AIRLESS_ICE: WorldFacts = {
   surface: 'icy',
+  seed: 1,
   temperature: 110,
   atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: true },
@@ -267,8 +268,8 @@ const AIRLESS_ICE: WorldFacts = {
 
 /**
  * Hand-made present-day worlds (sprint 16c) with traits, a surface age and processes going on
- * today, for UI and statistics tests while the generator learns to make them. Each call gives
- * fresh objects. Put one on a body's `world`; an airless one needs `atmosphereHeight` 0. Test-only.
+ * today, and the facts a surface is made from (sprint 16d: seed, water, dried seas, cap edge, dated
+ * basins, lava cover), for tests that shouldn't need the generator. Each call gives fresh objects. Put one on a body's `world`; an airless one needs `atmosphereHeight` 0. Test-only.
  */
 export function testWorlds() {
   const world = (change: Partial<WorldFacts>): WorldFacts => ({
@@ -283,21 +284,42 @@ export function testWorlds() {
       surface: 'cratered-ice',
       temperature: 134,
       surfaceAge: 4.4e9,
-      cratering: { level: 'saturated', density: 0.15, basins: 41, largestBasin: 1900, flooded: 0 },
+      cratering: {
+        level: 'saturated',
+        density: 0.15,
+        basins: 41,
+        largestBasin: 1900,
+        flooded: 0,
+        dated: [
+          { diameter: 1900, age: 4.3e9, flooded: false },
+          { diameter: 1100, age: 4.1e9, flooded: false },
+          { diameter: 850, age: 3.8e9, flooded: false },
+        ],
+        lavaCover: 0,
+      },
       traits: ['unlayered', 'dark-leading'],
     }),
     /** Young ice over an ocean, heated in a chain: a Europa. */
     europa: world({
       surface: 'icy',
+      seed: 2,
       temperature: 102,
       ocean: 'under-ice',
       surfaceAge: 6e7,
-      cratering: { level: 'light', density: 4e-4, basins: 0, flooded: 0 },
+      cratering: {
+        level: 'light',
+        density: 4e-4,
+        basins: 0,
+        flooded: 0,
+        dated: [],
+        lavaCover: 0,
+      },
       traits: ['resonant', 'tidally-heated', 'layered', 'sulfur-stained'],
     }),
     /** Volcanic and renewed today: an Io (no ice). */
     io: world({
       surface: 'volcanic',
+      seed: 3,
       temperature: 130,
       ice: { polar: false, subsurface: false, global: false },
       volcanic: true,
@@ -307,6 +329,7 @@ export function testWorlds() {
     /** Hazy, under nitrogen, with methane rising now: a Titan (atmosphere height about 600 km). */
     titan: world({
       surface: 'icy',
+      seed: 4,
       temperature: 94,
       atmosphere: {
         pressure: 1.5,
@@ -315,19 +338,89 @@ export function testWorlds() {
         oxygen: false,
       },
       surfaceAge: 4e8,
-      cratering: { level: 'light', density: 2e-3, basins: 0, flooded: 0 },
+      cratering: {
+        level: 'light',
+        density: 2e-3,
+        basins: 0,
+        flooded: 0,
+        dated: [],
+        lavaCover: 0,
+      },
       traits: ['partly-layered', 'hazy'],
       ongoing: ['methane-outgassing'],
     }),
     /** Ice boiling off a moon too warm for it: lost most of it already. */
     vaporising: world({
       surface: 'cratered',
+      seed: 5,
       temperature: 230,
       ice: { polar: false, subsurface: false, global: false },
       surfaceAge: 2.5e9,
-      traits: ['ice-stripped', 'extreme-seasons'],
-      cratering: { level: 'heavy', density: 0.06, basins: 5, largestBasin: 640, flooded: 2 },
+      traits: ['extreme-seasons', 'ice-stripped'],
+      cratering: {
+        level: 'heavy',
+        density: 0.06,
+        basins: 5,
+        largestBasin: 640,
+        flooded: 2,
+        dated: [
+          { diameter: 640, age: 4.2e9, flooded: true },
+          { diameter: 520, age: 3.9e9, flooded: false },
+          { diameter: 410, age: 3.7e9, flooded: false },
+        ],
+        lavaCover: 0.35,
+      },
       ongoing: ['ice-vaporising', 'water-escaping', 'heavy-bombardment'],
+    }),
+    /** Seas, land, polar caps and complex life: an Earth. */
+    earth: world({
+      surface: 'continental',
+      seed: 6,
+      temperature: 288,
+      atmosphere: { pressure: 1, main: 'nitrogen', gases: { nitrogen: 0.78 }, oxygen: true },
+      ice: { polar: true, subsurface: false, global: false, capEdge: 72 },
+      ocean: 'surface',
+      water: { depth: 2.7, cover: 0.71 },
+      volcanic: true,
+      life: 'complex',
+      cratering: {
+        level: 'light',
+        density: 0,
+        basins: 0,
+        flooded: 0,
+        dated: [],
+        lavaCover: 0,
+      },
+      traits: ['magnetic-field'],
+    }),
+    /** Cold desert under thin air, its seas long gone, caps at the poles: a Mars. */
+    mars: world({
+      surface: 'desert',
+      seed: 7,
+      temperature: 210,
+      atmosphere: {
+        pressure: 0.006,
+        main: 'carbon-dioxide',
+        gases: { 'carbon-dioxide': 0.0057, nitrogen: 0.00017 },
+        oxygen: false,
+      },
+      ice: { polar: true, subsurface: true, global: false, capEdge: 80 },
+      dried: { cover: 0.3, age: 3.4e9 },
+      surfaceAge: 3e9,
+      cratering: {
+        level: 'heavy',
+        density: 0.05,
+        basins: 20,
+        largestBasin: 2300,
+        flooded: 6,
+        dated: [
+          { diameter: 2300, age: 4.1e9, flooded: false },
+          { diameter: 1800, age: 4e9, flooded: true },
+          { diameter: 1300, age: 3.9e9, flooded: false },
+        ],
+        lavaCover: 0.4,
+      },
+      traits: ['two-faced', 'dead-field', 'once-wet'],
     }),
   };
 }

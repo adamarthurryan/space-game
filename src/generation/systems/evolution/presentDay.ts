@@ -163,7 +163,13 @@ export function withSteam(
 export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldFacts {
   const temperature = s.surfaceTemperature;
   const cratering = crateringOf(s, f, age);
-  const story = { surfaceAge: surfaceAgeOf(s, age), traits: [], ongoing: [] };
+  const story = {
+    // S16D-PLACEHOLDER: one seed for all, until sprint 16d's step 2 draws each in the conversion (S16d-10).
+    seed: 0,
+    surfaceAge: surfaceAgeOf(s, age),
+    traits: [],
+    ongoing: [],
+  };
   if (isGiant(f) || s.envelope > 0) {
     const hycean = isHycean(s, f);
     return {
@@ -206,6 +212,9 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
         : s.subsurfaceOcean || isSnowball(s, age)
           ? 'under-ice'
           : 'none',
+    // S16D-PLACEHOLDER: not the world's own water, only what validation needs; step 2 works it out,
+    // for frozen seas too, with `ice.capEdge` and `dried`, which are left out here (S16d-11 to S16d-13).
+    ...(seas ? { water: { depth: 1, cover: 1 } } : {}),
     volcanic: surfaceVolcanic(s, f),
     life: s.life,
     ...story,

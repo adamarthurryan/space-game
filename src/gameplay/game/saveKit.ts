@@ -95,7 +95,7 @@ export function runFrames(
  * with a plan on an intercept of the stack (Finch), targets (a ship and a major body), two fleets
  * (one empty), alarms with every scope and trigger kind (and a disabled one), Drop to ×1 on SOI
  * changes, a remembered warp, a warp-to in progress to Finch's first node, and present-day worlds
- * on Mars and Jupiter (S15-3 in planning/sprint-15.md), deposits on Mars (S16-9 in
+ * on Mars, Jupiter, Venus and Earth (S15-3 in planning/sprint-15.md), deposits on Mars (S16-9 in
  * planning/sprint-16.md), and Saturn's rings, two belts and a star's phase on the Sun (S16b-3 in
  * planning/sprint-16b.md).
  */
@@ -111,15 +111,29 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
       gases: { 'carbon-dioxide': 0.0057, nitrogen: 0.00017 },
       oxygen: false,
     },
-    ice: { polar: true, subsurface: true, global: false },
+    // Sprint 16d's surface facts (S16d-10 to S16d-15).
+    seed: 1_234_567_890,
+    ice: { polar: true, subsurface: true, global: false, capEdge: 78 },
     ocean: 'none',
+    dried: { cover: 0.3, age: 3.4e9 },
     volcanic: false,
     life: 'none',
     // Sprint 16c's surface age, traits and processes going on today (S16c-18 to S16c-20).
     surfaceAge: 3.5e9,
     traits: ['dead-field'],
     ongoing: ['water-escaping'],
-    cratering: { level: 'heavy', density: 0.05, basins: 21, largestBasin: 2300, flooded: 3 },
+    cratering: {
+      level: 'heavy',
+      density: 0.05,
+      basins: 21,
+      largestBasin: 2300,
+      flooded: 3,
+      dated: [
+        { diameter: 2300, age: 4.1e9, flooded: false },
+        { diameter: 1500, age: 3.9e9, flooded: true },
+      ],
+      lavaCover: 0.2,
+    },
   };
   // Deposits (S16-9), as a generated body has.
   getBody(w.system, 'mars').deposits = [
@@ -144,6 +158,7 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   ];
   getBody(w.system, 'jupiter').world = {
     surface: 'gaseous',
+    seed: 7,
     temperature: 165,
     atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
     ice: { polar: false, subsurface: false, global: false },
@@ -157,6 +172,7 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
   // A surface with craters but no basins (S16c-37), so without `largestBasin`.
   getBody(w.system, 'venus').world = {
     surface: 'volcanic',
+    seed: 0,
     temperature: 737,
     atmosphere: {
       pressure: 92,
@@ -169,8 +185,30 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
     volcanic: true,
     life: 'none',
     surfaceAge: 0,
-    cratering: { level: 'light', density: 7e-6, basins: 0, flooded: 0 },
+    cratering: {
+      level: 'light',
+      density: 7e-6,
+      basins: 0,
+      flooded: 0,
+      dated: [],
+      lavaCover: 0.98,
+    },
     traits: [],
+    ongoing: [],
+  };
+  // Seas, so with their water (S16d-11).
+  getBody(w.system, 'earth').world = {
+    surface: 'continental',
+    seed: 2 ** 32 - 1,
+    temperature: 288,
+    atmosphere: { pressure: 1, main: 'nitrogen', gases: { nitrogen: 0.78 }, oxygen: true },
+    ice: { polar: true, subsurface: false, global: false, capEdge: 72 },
+    ocean: 'surface',
+    water: { depth: 2.7, cover: 0.71 },
+    volcanic: true,
+    life: 'complex',
+    surfaceAge: 0,
+    traits: ['magnetic-field'],
     ongoing: [],
   };
   // Rings, belts and a star's phase (S16b-3), as a generated system can have.

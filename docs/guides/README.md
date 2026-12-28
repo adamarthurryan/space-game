@@ -21,6 +21,8 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `ui/` | [ui.md](ui.md) | The React panels: shell, sidebar, inspectors, toolbar, timeline, the game menu, the keymap |
 | `content/` | [content.md](content.md) | Game data as typed TypeScript, importable from any layer |
 
+`surface/` (sprint 16d, being built) has no guide yet.
+
 They are grouped into `foundation/`, `model/`, `generation/`, `gameplay/` and `app/`: see "Layered structure" in [architecture.md](../architecture.md). `knowledge/`, `economy/` and `routes/` are in the lint's layer list but have no code yet.
 
 ## Rules that hold across layers

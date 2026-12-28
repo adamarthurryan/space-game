@@ -36,6 +36,7 @@ const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
 /** A hand-made world: airless cratered rock, but for `facts`. */
 const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
   surface: 'cratered',
+  seed: 1,
   temperature: 300,
   atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
@@ -211,6 +212,8 @@ const summary: SystemSummary = {
           basins: 8,
           largestBasin: 900,
           flooded: 2,
+          dated: [],
+          lavaCover: 0,
         },
       }),
     }),

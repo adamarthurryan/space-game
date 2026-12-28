@@ -16,7 +16,7 @@
  * - Craters over `CRATER_CAP` erase as many as they add.
  */
 
-import type { CrateringLevel, WorldFacts } from '../../../model/system/body';
+import type { Basin, CrateringLevel, WorldFacts } from '../../../model/system/body';
 import {
   BASIN_KM,
   CRATER_SLOPE,
@@ -249,13 +249,17 @@ export function crateringOf(
   const formed = drowned ? 0 : basinsOn(s, f, age, age);
   const kept = drowned ? [] : f.impacts.filter((i) => i.time > s.clearedAt);
   const basins = Math.max(Math.min(formed, Math.floor(BASIN_CAP * area)), kept.length);
-  if (basins === 0) return { level, density: s.craters, basins: 0, flooded: 0 };
+  // S16D-PLACEHOLDER: `dated` (S16d-14) and `lavaCover` (S16d-15), for sprint 16d's step 2 to fill
+  // from `kept` and `floodedShare(s)`, in both returns below.
+  const dated: Basin[] = [];
+  const lavaCover = 0;
+  if (basins === 0) return { level, density: s.craters, basins: 0, flooded: 0, dated, lavaCover };
   const smallest = Math.min(...f.impacts.map((i) => i.craterKm));
   const largestBasin = kept.length
     ? Math.max(...kept.map((i) => i.craterKm))
     : Math.min(smallest, BASIN_KM * (formed / Math.LN2) ** (1 / CRATER_SLOPE));
   const flooded = Math.round(basins * floodedShare(s));
-  return { level, density: s.craters, basins, largestBasin, flooded };
+  return { level, density: s.craters, basins, largestBasin, flooded, dated, lavaCover };
 }
 
 // ---- Going on now (S16c-40) -----------------------------------------------------------------------

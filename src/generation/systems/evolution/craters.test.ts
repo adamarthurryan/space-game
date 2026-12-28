@@ -88,7 +88,14 @@ describe('analogues (S16c-37 to S16c-39)', () => {
     expect(plates.length).toBeGreaterThan(5);
     for (const { world } of plates) {
       expect(world.surfaceAge).toBe(0);
-      expect(world.cratering).toEqual({ level: 'light', density: 0, basins: 0, flooded: 0 });
+      expect(world.cratering).toEqual({
+        level: 'light',
+        density: 0,
+        basins: 0,
+        flooded: 0,
+        dated: [],
+        lavaCover: 0,
+      });
     }
   });
 

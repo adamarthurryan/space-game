@@ -37,6 +37,7 @@ const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
 });
 const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
   surface: 'cratered',
+  seed: 1,
   temperature: 300,
   atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
