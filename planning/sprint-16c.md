@@ -1340,6 +1340,66 @@ Every stage 6 event is now dated when it happened. Before, most were dated at th
 - **The closing look's reports and the browser's shortlist** are left as they were, as the user decided: a record of the look, to be revisited at the end of milestone 2.
 - **Checks:** `npm test` (2 582 tests), lint, build, format check and the smoke files `generated` and `systems` pass. `npm run perf` fails its one check on rows, three times alone: 5.19, 5.33 and 5.56 ms each against the budget of 5 (4.9 for the code before it, measured the same day). Left so: the user said that speed isn't critical now. The budget is unchanged.
 
+### Step 16d (changes from the review)
+
+The user's notes on the closing look ([look-16c-close-review-notes.md](notes/look-16c-close-review-notes.md)) led to five changes. `GENERATOR_VERSION` stays 12. Shares are over seed-1 to seed-1000.
+
+**1. Orbits that last** (decision 675).
+
+- **The audit:** `npm run orbits` (`scripts/systems/orbits.mjs`) runs planets forward, each pulling on the others, with the real Solar System as a control. No formula did as well: the usual test on slow changes of the orbits flagged 39% of systems, and 20 of those flagged all lasted a million years.
+
+| Came apart | Before | After |
+| --- | --- | --- |
+| compact chains (80), 300 000 inner orbits | 11 | 0 |
+| whole systems (200), 200 000 inner orbits | 5 | 0 |
+| planets beyond 0.4 AU (195 with two or more), 200 000 orbits | 0 | 0 |
+| planets beyond 2 AU (186), 200 000 orbits | 1 (`seed-97`, after 640 000 years) | 0 |
+
+- **All five whole systems had a compact chain** at exact period ratios (5 : 4, 4 : 3, 3 : 2), with random angles. A chain holds there only with its angles set.
+- **Its planets now end 1 to 2% wide of the ratio** (`CHAIN_WIDE`), as Kepler's pairs do (Fabrycky et al. 2014; Lithwick & Wu 2012). That alone was not enough: 9 of the 80 still failed.
+- **They also keep only small eccentricities,** drawn at 0.018 and not 0.05 (`CHAIN_E_SCALE`; Hadden & Lithwick 2014), as the gas that moved them damps them. With both, none failed.
+- **Light planets packed together get more room** than 12 mutual Hill radii (`crowdedSeparation`; Pu & Wu 2015): by the orbits they must last, their masses, and the eccentricities and tilts they are drawn at. Two planets of 2.5 Earth masses need some 17; giants still need 12.
+- **The limits:** 200 000 orbits are a few thousand years for a close chain and up to a few million beyond 2 AU, a small part of a system's life. Some that held may still fail later.
+
+**2. Steam on small hot planets.** The XUV was taken in at the ground, and its hydrogen left the oxygen behind. Now it is taken in high in the steam, which on a light planet stands far above the ground (after Turbet et al. 2020), and fast-leaving hydrogen drags oxygen with it (Luger & Barnes 2015). A hydrogen envelope's loss keeps the solid radius: its efficiency was fitted with it.
+
+| Planets, by mass in Earths | under 0.1 | 0.1–0.3 | 0.3–0.5 | 0.5–1 | 1–2 | 2–5 | over 5 | All |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| under 1 bar of steam or more, before | 23 | 48 | 34 | 62 | 83 | 54 | 26 | 330 |
+| after | 0 | 1 | 7 | 40 | 72 | 52 | 26 | 198 |
+| molten, before | 23 | 48 | 34 | 58 | 106 | 97 | 49 | 415 |
+| after | 0 | 1 | 7 | 36 | 95 | 93 | 50 | 282 |
+| stripped of their ice, after (none before) | 59 | 63 | 17 | 4 | 0 | 0 | 0 | 143 |
+
+- **Against what is known:** the smallest planet found with a steam atmosphere is GJ 9827 d, twice Earth's radius, at some 620 K (arXiv:2410.03527). Nothing smaller has been seen to have one, though nothing rules it out. The model's now lie mostly above one Earth mass; the 48 lighter ones go beyond the evidence.
+- **Fabates III and IV** (`seed-588`), which the user doubted, are bare cratered rock now, at 775 and 719 K. The shortlist's line on them is out of date.
+- Venus dries in 61 million years, and Earth keeps its seas.
+
+**3. Sentient life** (decision 672): at least 0.6 billion years after complex life or the last extinction, from 1.5, then a wait of 8 billion on average, from 5. Earth's last snowball ended some 635 million years ago. Of 2 000 simulated Earths 95 (5%) get there, from 16.
+
+**4. Arid worlds** (decision 674): land with small seas is `arid`, a surface of its own, with the desert's map in a paler tint. `desert` has no liquid water at the surface. A volcanic world with small seas stays volcanic and says that it has them. 49 of the 1 000 systems' planets are arid and 125 desert.
+
+**5. Life under hydrogen** (decision 664) goes by the rule and clocks of life under ice: the water must touch rock. Over 10 000 systems there are 26 Hycean worlds in 25 systems, and **none qualifies**: a tenth of a planet's mass in water presses on its rock with at least 64 GPa, far over the 0.35 GPa at which it turns to dense ice. If one did, `hidden.lifeUnderIce` and the inspector would tell it.
+
+**Shares**
+
+| Systems with | Before | After |
+| --- | --- | --- |
+| surface life today; ever | 22.6%; 30.7% | 22.3%; 30.4% |
+| complex life | 17.0% | 16.9% |
+| sentient life, at the surface; under ice | 5.4%; 4.5% | 4.2%; 3.9% |
+| life under ice | 23.8% | 24.0% |
+| a surface ocean | 20.0% | 20.1% |
+| small seas | 11.1% | 11.1% |
+| a runaway greenhouse | 50.7% | 51.2% |
+| rich platinum-group ore | 48.1% | 48.4% |
+
+- **Molten planets** fell from 4.7 to 3.2% of planets, and cratered ones rose from 11.7 to 12.8%.
+- **The shortlist** is no longer checked on every change; milestone 2's last sprint revisits it. The closing look's reports and the shortlist's lines are left as they were.
+- **Tests:** no range in `seeds.test.ts` was reset. One check there skips nickel sulfides on bodies that lost ice, which can't be made again exactly from the finished system. The recorded planets in `generate.test.ts` and the fixture were renewed.
+- **Left as it is:** air lost while volcanoes still blow (step 16c).
+- **Checks:** `npm test` (2 586 tests), lint, build, format check and the smoke files `generated`, `systems` and `saves` pass. `npm run perf` fails its check on rows: 5.80 ms each against the budget of 5.
+
 ### Shortlist
 
 The user asked for the 15 chosen systems of the closing look to be at hand in the game. The system browser has a **Shortlist** button beside Make systems, which lists them as its rows; the detail pane says why each was picked. They are data in `src/foundation/content/shortlist.ts` and follow `planning/notes/systems-16c-close/`: replace a system in both places. (A test that failed when `GENERATOR_VERSION` moved on was taken out in step 16d: the list is revisited at the end of milestone 2.) The `systemRows` job takes a list of seeds as well as a range.

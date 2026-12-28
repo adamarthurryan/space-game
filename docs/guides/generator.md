@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16c, every stage 6 event dated when it happened (`GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before it).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16d, the changes from the user's review (`GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before steps 16c and 16d).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -95,7 +95,7 @@ Its mass and lifetime follow surveys of young disks (decision 669). The mass is 
 
 ### Stage 3: cores (`cores.ts`)
 
-Cores are placed outward from the inner edge with log-normal gaps (median ratio 1.7), each spaced at least 12 mutual Hill radii from the last (`spacing.ts`). For each (`coreOutcome`, pure, from draws made up front):
+Cores are placed outward from the inner edge with log-normal gaps (median ratio 1.7), each spaced at least 12 mutual Hill radii from the last (`spacing.ts`), or more for light planets, which many together need to last (`crowdedSeparation`, Pu & Wu 2015: some 17 for a pair of 5 Earth masses in all). For each (`coreOutcome`, pure, from draws made up front):
 
 - **Recipe by zone:** rock and iron inside the water line; water ice beyond it (1.5 × rock), ammonia and methane beyond their lines; a spread of ±30% and an iron share of 25–40%.
 - **Mass** from the solids of its feeding zone, scaled by an efficiency; **growth time** rising with distance. A core that grows too slowly stays debris.
@@ -112,7 +112,7 @@ At most one event, from the stage's first draw (`MIGRATION_ODDS`):
 | Event | When | Odds | What it does |
 | --- | --- | --- | --- |
 | `none` | always possible | the rest | — |
-| `compact-chain` | any | 7% with a gas giant, 30% without (×1.5 round M dwarfs) | planets pushed inward into a tight chain |
+| `compact-chain` | any | 7% with a gas giant, 30% without (×1.5 round M dwarfs) | planets pushed inward into a tight chain, each pair 1 to 2% wide of a simple period ratio (`CHAIN_WIDE`), their eccentricities damped by the gas (`CHAIN_E_SCALE`) |
 | `hot-giant` | with a gas giant | 6.5% (2.9% of all systems) | a giant moves in close; what it crosses is removed |
 | `grand-tack` | with a gas giant | 26.5% | a giant moves in and back out, thinning the inner system |
 
@@ -193,7 +193,7 @@ The wait to the next one is drawn, so several fit in one long step, and one that
 | `envelopeEscape` | Energy-limited loss of a sub-Neptune's hydrogen by the XUV (η 0.1); `envelope-lost` |
 | `keepingAir` | The cosmic shoreline (XUV against escape speed, Zahnle and Catling 2017); an impact shoreline for moons; Jeans escape per gas (λ < 3 lost at once, < 30 at the Jeans rate); carbonates drawn down by weathering with liquid water and plates |
 | `temperature` | Grey greenhouse fitted through Mars, Earth, Venus and Titan, with an albedo by surface (bare rock, ice by layering and age, ocean, haze, clouds), water vapour feedback; flux averaged over an eccentric orbit (S16c-9); `surface-melted` past 1 400 K. Past the habitable zone's **outer edge** (0.32 of Earth's light for the Sun's colour) no air keeps the ground above freezing (decision 673). Under any air the ground is held to 1 800 K where the world takes in up to 283 W/m², rising slowly with more light, as past that hot rock's own glow gets out even through steam (Boukrouche et al. 2021); and to 3 000 K, where rock boils |
-| `water` | State by temperature and pressure; the runaway greenhouse past Kopparapu's flux; steam lost at the pace the XUV can lift it, or its hydrogen can diffuse through the other air (decision 668), so water-rich planets keep it; wet years; an ocean under ice while tides ≥ 0.015 **or** the rock's heat through a conducting shell, with ammonia lowering the melting point (step 8). Seas that boil, freeze or thaw inside a step are dated inside it |
+| `water` | State by temperature and pressure; the runaway greenhouse past Kopparapu's flux; steam lost at the pace the XUV can lift it, or its hydrogen can diffuse through the other air (decision 668), so heavy water-rich planets keep it; since step 16d the light is taken in high in the steam, not at the ground, and fast-leaving hydrogen drags the oxygen with it (`steamRadius`, `steamRun`), so light ones dry to bare rock; wet years; an ocean under ice while tides ≥ 0.015 **or** the rock's heat through a conducting shell, with ammonia lowering the melting point (step 8). Seas that boil, freeze or thaw inside a step are dated inside it |
 | `iceLoss` | Airless bodies' ice sublimes (Hertz–Knudsen, slowed by a lag of rock), the smaller of that and what can escape; what goes is added to `lost` (S16c-14) |
 | `settled` | Works out the temperature and the air together once the water has changed (`condense.ts`, step 16b). Each gas is held to its vapour pressure at the ground: extra carbon dioxide falls to the ground (`co2Ground`) and returns when it warms; steam over seas or ice is no more than they give; the little extra nitrogen or methane is dropped |
 | `airCover` | `airless` below 1 µbar; `air-gathered`, `air-lost` |
@@ -218,17 +218,17 @@ After the last step, `evolveBody` makes the **duty-cycle draws** at the star's a
 
 `rules/life.ts` isn't a table of rules. `lifeStory` reads the body's **finished log** and adds life's entries, so it doesn't depend on how long the steps are, and nothing in stage 6 can depend on life.
 
-| Stage | At the surface | Under ice (an ocean on rock) |
+| Stage | At the surface | Under ice or hydrogen (an ocean on rock) |
 | --- | --- | --- |
 | Simple | 0.5 Gyr of seas no hotter than 150 °C | 0.5 Gyr |
 | Oxygen-making | 1 Gyr more; oxygen in the air and the water | — |
 | Complex | 1 Gyr more | 2.5 Gyr in all |
-| Sentient | 1.5 Gyr more, **and a drawn wait** of 5 Gyr on average | the same after complex |
+| Sentient | 0.6 Gyr more, **and a drawn wait** of 8 Gyr on average | the same after complex |
 
 - Every stage but the last is certain. Sentient life is for fun and has no effect (decision 672).
 - **A mass extinction** leaves life at its stage and starts the clock to the next one again (decision 671). Causes: 50 K within 300 Myr, the seas freezing over, or an impact that boils the top off the seas.
 - **Life ends** when its seas boil, dry up, freeze for good or pass 150 °C. Its oxygen fades in 100 Myr. An icy body's life goes on under the ice if there is an ocean on rock there. It can start again later.
-- The model's Earth has complex life in 155 of 200 runs, and is too young for sentient life in all of them. In 28 runs its seas boil early: plates started too late to lock its first thick air away, and it ends as a Venus.
+- The model's Earth has complex life in 152 of 200 runs, and sentient life in 5 of those (5% over 2 000 runs): it can just make it. In 28 runs its seas boil early: plates started too late to lock its first thick air away, and it ends as a Venus.
 
 ### After the bodies
 
@@ -253,7 +253,8 @@ flowchart TD
   W -- ice --> AG{surface younger than 1 Gyr?} -- yes --> IC[icy]
   AG -- no --> CI[cratered-ice]
   W -- no --> V{volcanoes at the surface?} -- yes --> VO[volcanic]
-  V -- no --> AI{air ≥ 1 mbar?} -- yes --> DE[desert]
+  V -- no --> SS{any liquid water?} -- yes --> AR[arid]
+  SS -- no --> AI{air ≥ 1 mbar?} -- yes --> DE[desert]
   AI -- no --> CR[cratered]
 ```
 
@@ -261,7 +262,7 @@ The rest of `WorldFacts`:
 - temperature;
 - air: pressure, main gas, every gas of at least 1% (`gases`, step 8b), and oxygen as a yes or no; steam over liquid seas is added at the present day;
 - ice (polar, under the soil, global);
-- ocean (none, surface, small seas, under ice, under hydrogen); small seas are liquid water that would cover the ground less than 100 m deep, on a desert or volcanic world;
+- ocean (none, surface, small seas, under ice, under hydrogen); small seas are liquid water that would cover the ground less than 100 m deep, on an arid or volcanic world;
 - volcanism at the surface;
 - surface life;
 - `surfaceAge` (age − `renewedAt`);
@@ -370,7 +371,7 @@ Then `summaryOf` makes the summary. Readers:
 For the closing look with the user ([sprint-16c.md](../../planning/sprint-16c.md), "For the closing look"). The main ones:
 
 - **Giants are too common,** because cores grow too fast (section 4).
-- **Molten worlds under hundreds of bar of steam** are common: water-rich planets that moved in keep their steam.
+- **Molten worlds under hundreds of bar of steam** are common: water-rich planets that moved in keep their steam. Only the heavier ones do since step 16d: under a third of an Earth mass hardly any is left.
 - **Thin air on bodies that can't keep it goes by the steps.** Where volcanoes still fill the air that starlight or impacts strip, a step adds all its gas and then takes the loss, so when such a body "loses its air" depends on how long the steps are (by about half its date). A true balance would leave many volcanic moons and hot planets a thin air.
 - **Liquid carbon dioxide has no surface of its own.** Where it is warm enough to rain rather than snow it is told only by its deposit.
 - **Mars stays wet too long:** about 2.4 Gyr, against 1 or less for the real one, because it keeps its thick first air until late.

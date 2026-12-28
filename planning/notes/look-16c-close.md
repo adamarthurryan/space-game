@@ -58,3 +58,15 @@ Seed-1 to seed-1000, after step 16b. "Before" is recomputed at the commit before
 **No answer needed.** One chosen system was replaced: Shivido (`seed-1071`) lost the drying ice it was chosen for, so Iandarras (`seed-1231`) shows it. Kriaka (`seed-289`) changed most: as its frozen carbon dioxide returns to the air, one frozen planet has become a hot ocean and another is molten.
 
 Known and left: many events are still dated at the end of a history's last step, so "the volcanoes have only now fallen silent" often means some time in the last fifth of the star's life (in a thousand systems, 609 volcanoes and 218 oceans under ice, 96 of them with life); Mercury's analogue has 122 basins against 46, Mars's is wet for 2.4 billion years against 1 or less, 486 old icy surfaces are only lightly cratered, and history logs can count absurd numbers of basins on icy planets (127 157 on Thiandi IX). A system takes 4.7 to 4.9 of the 5 ms allowed.
+
+## Answers
+
+What the user's [notes](look-16c-close-review-notes.md) led to, in step 16d of the [plan](../sprint-16c.md):
+
+- **Choosing systems in batches,** with written descriptions: in the [ideas](../../docs/gameplay-ideas.md), not scheduled. The 15 are in the browser's shortlist, to be revisited at the end of milestone 2.
+- **Sentient life and Earth:** the times are changed, and 5% of simulated Earths now get there.
+- **Rare earths, uranium and platinum missing** (Thiandi): all rock holds a trace, but the game has no grade for it yet. It is noted for the deposits revisit.
+- **Desert:** worlds with small seas are now called arid; a desert has no open water.
+- **Steam and lava planets:** the doubt was right. Small planets lose their steam now, and Fabates III and IV are bare rock.
+- **Orbital stability:** checked by running systems forward. Some compact chains came apart within thousands of years; that is fixed, and none of 200 systems does now.
+- **No life under hydrogen:** the rule is now the one for oceans under ice. No world meets it yet, as their oceans lie on dense ice, not rock.
