@@ -295,7 +295,7 @@ Weak points of the rule:
 | `continental`, `arid`, `ocean` | `water.cover` (exactly that share is sea) and depth; `lavaCover`, of the dry ground; oxygen, which rusts the land, ochre when cool and red when hot; heat, which also turns hot seas milky; spin and size, which place the dry belts; air, warmth and activity, which wear coasts smooth; `capEdge`, and ice on the cold far side of a locked world; craters |
 | `gaseous` | the temperature at 1 bar over 1.5 (`GIANT_1BAR`), for the clouds' colour by Sudarsky's classes; mass, for methane's blue and a sub-Neptune's haze; radius and spin, for the number of bands; gravity and age, for storms and how strongly bands show; locked or not |
 
-Volcanic, molten, desert, young ice and Hycean worlds still wear the shared maps, and so does everything's cloud cover: thick air doesn't hide the ground yet.
+On Surface detail High, the default, the ground's own slopes also catch the light, at twice their true height (S16d-22); giants and worlds of sea alone have none. Volcanic, molten, desert, young ice and Hycean worlds still wear the shared maps, and so does everything's cloud cover: thick air doesn't hide the ground yet.
 
 **A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew, so on those worlds (145 in a thousand seeds by over 0.1%) it disagrees with the basin shown: known, and kept, as the impact ores are sized by it.
 

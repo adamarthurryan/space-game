@@ -130,13 +130,19 @@ function createProbes() {
         level: worn?.level ?? null,
         width: worn?.map.width ?? null,
         asked: s.skin?.asked?.level ?? null,
+        /** Whether it wears its slopes (S16d-22). */
+        lit: worn ? worn.textures.normalMap !== null : null,
         hash: worn ? (hash >>> 0).toString(16) : null,
         features: surfaceFeatures(s.input).features,
       };
     },
     /** Every map kept, waiting and being made, and the textures on the GPU by level (sprint 16d). */
     surfaces() {
-      return { ...surfacesState(), textures: sources.surfaces?.count() ?? null };
+      return {
+        ...surfacesState(),
+        textures: sources.surfaces?.count() ?? null,
+        bytes: sources.surfaces?.bytes() ?? null,
+      };
     },
     /** The camera controller's state, with its pose. */
     camera() {

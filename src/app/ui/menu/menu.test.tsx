@@ -415,7 +415,7 @@ describe('Settings: units (S10-22, S10-23)', () => {
 describe('Settings: graphics (S16d-24)', () => {
   afterEach(() => useSettings.getState().reset());
 
-  it('Surface detail is Standard by default, and can be Generic or High', async () => {
+  it('Surface detail is High by default, and can be Generic or Standard', async () => {
     const user = userEvent.setup();
     render(<AppShell />);
     act(() => useView.getState().openMenu());
@@ -431,7 +431,7 @@ describe('Settings: graphics (S16d-24)', () => {
       'Standard',
       'High',
     ]);
-    expect(pressed()).toEqual(['Standard']);
+    expect(pressed()).toEqual(['High']);
     await user.click(group.getByRole('button', { name: 'Generic' }));
     expect(useSettings.getState().graphics.surfaceDetail).toBe('generic');
     expect(pressed()).toEqual(['Generic']);

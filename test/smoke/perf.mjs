@@ -9,7 +9,7 @@
 //
 // PERF_SEED=seed-4 measures a generated system instead (sprint 16d): the body PERF_BODY (default
 // gen-p1) focused, its disc 350 px in radius so that it fills the map, at ×1, with
-// Settings → Surface detail on PERF_DETAIL (default standard). `frames` over the run is the figure to
+// Settings → Surface detail on PERF_DETAIL (default high, as the game's; generic, standard). `frames` over the run is the figure to
 // compare there: the stages' times leave out the drawing itself, which
 // SwiftShader does in another process. Either way SwiftShader says nothing of a real GPU.
 
@@ -17,7 +17,7 @@ import { resolve } from 'node:path';
 import { outDir, smoke, url } from './lib.mjs';
 
 const SEED = process.env.PERF_SEED;
-const DETAIL = process.env.PERF_DETAIL ?? 'standard';
+const DETAIL = process.env.PERF_DETAIL ?? 'high';
 const BODY = process.env.PERF_BODY ?? 'gen-p1';
 const RUN_MS = Number(process.env.PERF_RUN_MS ?? 20_000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,13 +34,16 @@ function table(stats) {
 
 const fmt = (x) => (x >= 100 ? x.toFixed(0) : x.toFixed(2)).padStart(8);
 
-/** One generated system's body filling the view (sprint 16d). */
-async function closeUp(page, check) {
-  await page.addInitScript(
+const setDetail = (page) =>
+  page.addInitScript(
     (surfaceDetail) =>
       localStorage.setItem('space-game.settings', JSON.stringify({ graphics: { surfaceDetail } })),
     DETAIL,
   );
+
+/** One generated system's body filling the view (sprint 16d). */
+async function closeUp(page, check) {
+  await setDetail(page);
   await page.goto(url);
   await page.waitForFunction(() => window.__spaceGame?.frame);
   const made = await page.evaluate((seed) => window.__spaceGame.generated(seed), SEED);
@@ -81,6 +84,7 @@ async function closeUp(page, check) {
 }
 
 const stress = async (page, check) => {
+  await setDetail(page);
   await page.goto(url);
   await page.waitForFunction(() => window.__spaceGame?.frame);
 

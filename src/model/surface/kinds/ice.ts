@@ -134,7 +134,7 @@ export const oldIce: Prepare = (input, features, width) => {
       const fine = detail(x, y, z);
       const kind = crustAt(x, y, z);
       stampCraters(basins, cell, x, y, z, Infinity, wobble, basin);
-      stampCraters(craters, cell, x, y, z, basin.renewed, 0.6 * wobble, crater);
+      stampCraters(craters, cell, x, y, z, basin.renewed, 0.6 * wobble, crater, basin.partly);
       out.elevation = scale * (coarse + fine) + basin.height + crater.height;
       let ridge = 0;
       if (ridges > 0) {

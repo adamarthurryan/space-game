@@ -719,6 +719,40 @@ describe('crater shapes', () => {
   });
 });
 
+describe('the lie of the land (S16d-22)', () => {
+  it('has no cliffs where one thing ends and another begins: light would show them', () => {
+    const { moon, callisto } = testInputs();
+    for (const input of [moon, callisto]) {
+      const features = surfaceFeatures(input);
+      const height = (latitude: number, longitude: number) =>
+        surfaceAt(input, features, latitude, longitude).elevation;
+      let worst = 0;
+      for (const latitude of [-1.1, -0.7, -0.3, 0.05, 0.4, 0.8, 1.2]) {
+        const steps = 1500;
+        let before = height(latitude, -Math.PI);
+        for (let k = 1; k <= steps; k++) {
+          let [from, to] = [k - 1, k].map((n) => (n / steps - 0.5) * 2 * Math.PI) as [
+            number,
+            number,
+          ];
+          const after = height(latitude, to);
+          let [low, high] = [before, after];
+          before = after;
+          // Halve the step towards its steeper half: a slope runs out, a cliff doesn't.
+          for (let n = 0; n < 16 && Math.abs(high - low) > 0.1; n++) {
+            const middle = (from + to) / 2;
+            const h = height(latitude, middle);
+            if (Math.abs(h - low) > Math.abs(high - h)) [to, high] = [middle, h];
+            else [from, low] = [middle, h];
+          }
+          worst = Math.max(worst, Math.abs(high - low));
+        }
+      }
+      expect(worst, input.id).toBeLessThan(0.1);
+    }
+  });
+});
+
 describe('ejecta', () => {
   /** What one crater of this age leaves by direction, so many radii from its middle. */
   const round = (age: number, radii: number, x = 0.36) => {

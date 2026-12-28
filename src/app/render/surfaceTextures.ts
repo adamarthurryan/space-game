@@ -4,7 +4,8 @@
  * renderer, so a new system frees them all.
  *
  * A world goes up a level at a time as its disc grows, and doesn't come down again as it shrinks; but
- * only two wear the largest, those last seen that close.
+ * only two wear the largest, those last seen that close. On High the two larger levels come with their slopes, as
+ * a normal map (S16d-22).
  */
 
 import {
@@ -12,12 +13,13 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   RepeatWrapping,
+  RGFormat,
   SRGBColorSpace,
-  type Texture,
 } from 'three';
 import type { SurfaceInput } from '../../model/surface/input';
 import type { SurfaceDetail } from '../store/settings';
 import {
+  litAt,
   requestSurface,
   type RequestSurface,
   type SurfaceLevel,
@@ -34,7 +36,7 @@ export const SURFACE_PX: Readonly<Record<SurfaceLevel, number>> = {
   1: 48,
   2: 500,
 };
-/** The most worlds that wear level 2 at once: 11 MB each on the GPU, with mipmaps. */
+/** The most worlds that wear level 2 at once: 17 MB each on the GPU, with slopes and mipmaps. */
 export const MOST_LARGEST = 2;
 
 /** The level a disc this wide (px) wants, or null for none yet. */
@@ -44,15 +46,40 @@ export function levelFor(diameterPx: number, detail: SurfaceDetail): SurfaceLeve
   return detail === 'high' && diameterPx >= SURFACE_PX[2] ? 2 : 1;
 }
 
+/**
+ * The textures of one map, all of its size, by the material's slot each goes in; null for one that this map
+ * hasn't. They are made, worn, counted and freed together, so another (step 8's water mask, a glow map
+ * for lava) is an entry here and in `texturesOf`, and its slot in `BodyLayer`.
+ */
+export interface SkinTextures {
+  readonly map: DataTexture;
+  /** The ground's slopes (S16d-22). */
+  readonly normalMap: DataTexture | null;
+}
+
+const texturesOf = (map: SurfaceMap, anisotropy: number): SkinTextures => ({
+  map: surfaceTexture(map, anisotropy),
+  normalMap: slopesTexture(map, anisotropy),
+});
+
+const each = (textures: SkinTextures): DataTexture[] =>
+  Object.values(textures).filter((t: DataTexture | null) => t !== null);
+
+type PutMap = (textures: SkinTextures) => void;
+
 /** One world's own map, as it is worn. */
 export interface Skin {
   readonly input: SurfaceInput;
-  /** Puts a map on the sphere. */
-  readonly put: (t: Texture) => void;
+  /** Puts a map's textures on the sphere. */
+  readonly put: PutMap;
   /** Null until the first map comes. */
-  worn: { level: SurfaceLevel; map: SurfaceMap; texture: DataTexture } | null;
-  /** The level asked for and not come yet, and how to take that back. */
-  asked: { level: SurfaceLevel; cancel: () => void } | null;
+  worn: {
+    level: SurfaceLevel;
+    map: SurfaceMap;
+    textures: SkinTextures;
+  } | null;
+  /** The map asked for and not come yet, and how to take that back. */
+  asked: { level: SurfaceLevel; lit: boolean; cancel: () => void } | null;
   /** The disc's diameter, px, and the frame it was last seen in. */
   px: number;
   seen: number;
@@ -63,6 +90,16 @@ export interface Skin {
 export function surfaceTexture(map: SurfaceMap, anisotropy: number): DataTexture {
   const t = new DataTexture(map.color, map.width, map.height);
   t.colorSpace = SRGBColorSpace;
+  return dressed(t, anisotropy);
+}
+
+/** Two bytes a pixel, half a colour map's: three.js finds the third part of the normal from the two. */
+export function slopesTexture(map: SurfaceMap, anisotropy: number): DataTexture | null {
+  if (!map.slopes) return null;
+  return dressed(new DataTexture(map.slopes, map.width, map.height, RGFormat), anisotropy);
+}
+
+function dressed(t: DataTexture, anisotropy: number): DataTexture {
   // The map's first row is the north, as an image's top is.
   t.flipY = true;
   // Its east and west edges meet, so they blend across.
@@ -87,7 +124,7 @@ export class SurfaceTextures {
   }
 
   /** A world that will wear its own map: `put` is called with each that comes. */
-  add(input: SurfaceInput, put: (t: Texture) => void): Skin {
+  add(input: SurfaceInput, put: PutMap): Skin {
     const skin: Skin = {
       input,
       put,
@@ -105,7 +142,7 @@ export class SurfaceTextures {
   remove(skin: Skin): void {
     skin.asked?.cancel();
     skin.asked = null;
-    skin.worn?.texture.dispose();
+    if (skin.worn) for (const t of each(skin.worn.textures)) t.dispose();
     skin.worn = null;
     this.skins.delete(skin);
   }
@@ -119,18 +156,25 @@ export class SurfaceTextures {
   see(skin: Skin, diameterPx: number, detail: SurfaceDetail): void {
     skin.px = diameterPx;
     skin.seen = this.frame;
-    if (skin.worn?.level === 2 && detail !== 'high') {
-      this.ask(skin, 1);
+    const high = detail === 'high';
+    const { worn } = skin;
+    if (worn?.level === 2 && !high) {
+      this.ask(skin, 1, high);
+      return;
+    }
+    // The setting has changed: the same size, with slopes or without.
+    if (worn && worn.map.lit !== litAt(skin.input, worn.level, high)) {
+      this.ask(skin, worn.level, high);
       return;
     }
     let want = levelFor(diameterPx, detail);
     if (want === null) return;
     if (want === 2) {
       skin.seenLarge = this.frame;
-      if (skin.worn?.level !== 2 && !this.roomForLargest(skin)) want = 1;
+      if (worn?.level !== 2 && !this.roomForLargest(skin)) want = 1;
     }
-    const worn = skin.worn?.level ?? -1;
-    if (want > worn) this.ask(skin, (worn + 1) as SurfaceLevel);
+    const level = worn?.level ?? -1;
+    if (want > level) this.ask(skin, (level + 1) as SurfaceLevel, high);
   }
 
   /** Whether another may wear the largest map: not while enough others do that are seen that close now. */
@@ -143,12 +187,14 @@ export class SurfaceTextures {
     return others < MOST_LARGEST;
   }
 
-  private ask(skin: Skin, level: SurfaceLevel): void {
-    if (skin.asked?.level === level) return;
+  private ask(skin: Skin, level: SurfaceLevel, wanted: boolean): void {
+    const lit = litAt(skin.input, level, wanted);
+    if (skin.asked?.level === level && skin.asked.lit === lit) return;
     skin.asked?.cancel();
-    const mine = { level, cancel: () => {} };
+    const mine = { level, lit, cancel: () => {} };
     skin.asked = mine;
     mine.cancel = this.request(skin.input, level, {
+      lit,
       size: () => (skin.seen === this.frame ? skin.px : 0),
       onReady: (map) => {
         if (skin.asked !== mine) return;
@@ -162,11 +208,11 @@ export class SurfaceTextures {
   }
 
   private wear(skin: Skin, map: SurfaceMap): void {
-    const before = skin.worn?.texture;
-    const texture = surfaceTexture(map, this.anisotropy);
-    skin.worn = { level: map.level, map, texture };
-    skin.put(texture);
-    before?.dispose();
+    const before = skin.worn;
+    const textures = texturesOf(map, this.anisotropy);
+    skin.worn = { level: map.level, map, textures };
+    skin.put(textures);
+    if (before) for (const t of each(before.textures)) t.dispose();
     if (map.level !== 2) return;
     // The one seen that close longest ago gives its largest map up.
     const large = [...this.skins].filter((s) => s.worn?.level === 2);
@@ -178,7 +224,7 @@ export class SurfaceTextures {
   /** Back to level 1, whether or not it is in view: the map is kept, so it comes at once. */
   private shrink(skin: Skin): void {
     skin.seen = this.frame;
-    this.ask(skin, 1);
+    this.ask(skin, 1, skin.worn!.map.lit);
   }
 
   /** How many textures there are, by level (the debug handle, tests). */
@@ -186,6 +232,19 @@ export class SurfaceTextures {
     const n = { 0: 0, 1: 0, 2: 0 };
     for (const s of this.skins) if (s.worn) n[s.worn.level]++;
     return n;
+  }
+
+  /** Bytes of these textures on the GPU: four a pixel in colour, two for slopes, and a third more for mipmaps. */
+  bytes(): number {
+    let sum = 0;
+    for (const { worn } of this.skins) {
+      if (!worn) continue;
+      const pixels = worn.map.width * worn.map.height;
+      for (const t of each(worn.textures)) {
+        sum += (pixels * (t.format === RGFormat ? 2 : 4) * 4) / 3;
+      }
+    }
+    return Math.round(sum);
   }
 
   dispose(): void {

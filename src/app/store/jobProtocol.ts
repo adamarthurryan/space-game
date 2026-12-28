@@ -15,7 +15,12 @@ export interface JobDef<A, P, R> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a table of differently typed jobs
 export type JobTable = Record<string, JobDef<any, any, any>>;
 
-export type ToWorker = { id: number; name: string; args: unknown } | { cancel: number };
+export type ToWorker =
+  | { id: number; name: string; args: unknown }
+  | { cancel: number }
+  /** Stops a job before its next chunk, keeping what it has made, until it is resumed (S16d-25). */
+  | { pause: number }
+  | { resume: number };
 export type FromWorker =
   | { id: number; chunk: number; total: number; partial: unknown }
   | { id: number; done: true }
@@ -39,13 +44,30 @@ const nextTick = (): Promise<void> => new Promise((resolve) => setTimeout(resolv
 
 /**
  * The message handler, with its own record of the jobs running: starts a job one chunk per tick,
- * posting each chunk's result, then done (or an error); a cancel stops it before its next chunk.
+ * posting each chunk's result, then done (or an error); a cancel stops it before its next chunk, and a
+ * pause holds it there.
  */
 export function createHandler(table: JobTable, post: Post): (msg: ToWorker) => void {
   const cancelled = new Set<number>();
+  /** Paused jobs, and how to wake one that waits. */
+  const paused = new Map<number, () => void>();
+  const wake = (id: number) => {
+    const go = paused.get(id);
+    paused.delete(id);
+    go?.();
+  };
   return (msg) => {
     if ('cancel' in msg) {
       cancelled.add(msg.cancel);
+      wake(msg.cancel);
+      return;
+    }
+    if ('pause' in msg) {
+      paused.set(msg.pause, () => {});
+      return;
+    }
+    if ('resume' in msg) {
+      wake(msg.resume);
       return;
     }
     const def = table[msg.name];
@@ -58,6 +80,7 @@ export function createHandler(table: JobTable, post: Post): (msg: ToWorker) => v
         const total = def.chunks(msg.args);
         for (let i = 0; i < total; i++) {
           await nextTick();
+          while (paused.has(msg.id)) await new Promise<void>((r) => paused.set(msg.id, r));
           if (cancelled.has(msg.id)) {
             cancelled.delete(msg.id);
             return;

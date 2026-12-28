@@ -160,8 +160,13 @@ export function wetGround(
       const worn = Math.min(1, 1.2 * erosion) * (0.6 + 0.4 * soft) * Math.exp(-from * from);
       const broad = coarse + hilly * relief.hills(x, y, z) * (0.8 - 0.45 * worn);
       const fine = hilly * (fineAt(x, y, z) + 0.12 * wobble) * (1 - 0.35 * erosion);
-      let height = broad + fine * (1 - worn);
-      if (chain > 0) height += steep * chain * (0.6 + 1.6 * peaks(x, y, z) * (1 - 0.8 * worn));
+      // Hills and mountains bring the shore to ground whose broadest lie is well above the sea or under it. There the
+      // waves cut the finest relief back too, so that a chain meets the sea in capes and bays, not in shreds.
+      const rise = 0.6 * steep * chain;
+      const above = (broad + rise - shore) / LOWLAND;
+      const cut = Math.max(worn, 0.85 * Math.min(1, 1.2 * erosion) * Math.exp(-above * above));
+      let height = broad + rise + fine * (1 - cut);
+      if (chain > 0) height += 1.6 * steep * chain * peaks(x, y, z) * (1 - 0.85 * cut);
       out.flood = 0;
       if (field) {
         stampCraters(field, cell, x, y, z, Infinity, wobble, stamp);

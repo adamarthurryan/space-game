@@ -83,6 +83,22 @@ export function nightIceFrom(input: SurfaceInput): number | null {
   return cold;
 }
 
+/** What the land's colours go by on the whole, before place. */
+export function landOf({ world }: Pick<SurfaceInput, 'world'>): {
+  /** The less sea there is to rain from, the drier the land; heat dries it too. */
+  dryness: number;
+  /** Lava still new and dark, 1, to lava buried in dust and rotted to soil, −1, by its age. */
+  newness: number;
+} {
+  return {
+    dryness:
+      0.78 -
+      0.5 * Math.sqrt(world.water?.cover ?? 0) +
+      0.22 * smoothstep(305, 400, world.temperature),
+    newness: 1 - 2 * smoothstep(6.5, 9.3, Math.log10(Math.max(1, world.surfaceAge))),
+  };
+}
+
 export const wet: Prepare = (input, features, width) => {
   const { world, frame, radius } = input;
   const ground = wetGround(input, basinCraters(features), width);
@@ -99,9 +115,7 @@ export const wet: Prepare = (input, features, width) => {
   const wear = Math.min(1, ((world.cratering?.density ?? 0) / CRATER_CAP) ** 0.25);
 
   const water = world.water!;
-  // The less sea there is to rain from, the drier the land; heat dries it too.
-  const dryness =
-    0.78 - 0.5 * Math.sqrt(water.cover) + 0.22 * smoothstep(305, 400, world.temperature);
+  const { dryness, newness } = landOf(input);
   const beltAt = beltsOf(input);
   const fx = Math.cos(frame.facing ?? 0);
   const fy = Math.sin(frame.facing ?? 0);
@@ -137,8 +151,6 @@ export const wet: Prepare = (input, features, width) => {
     return belt;
   };
   const venting = world.volcanic;
-  /** Lava still new and dark, 1, to lava buried in dust and rotted to soil, −1, by its age. */
-  const newness = 1 - 2 * smoothstep(6.5, 9.3, Math.log10(Math.max(1, world.surfaceAge)));
   // A shelf is the sediment the land has shed: as wide as the weather has been busy.
   const shelfWidth = 0.008 + 0.05 * erosion;
   // Weather creeps soil over a flow's margin.
@@ -206,12 +218,12 @@ export const wet: Prepare = (input, features, width) => {
       // Soil or sand, wetter on the filled lowlands by the shore; bare rock on the heights, broken by the finer
       // relief and thinning out downhill.
       lay(out, UNIT.soil, 1 - dry + 0.25 * fine + 0.12 * worn);
-      const bare = chain * (1 + 1.1 * fine) + 0.3 * above;
+      const bare = chain * (1 + 0.6 * fine) + 0.3 * above;
       layOver(
         out,
         UNIT['bare-rock'],
-        0.35 + 0.5 * (1 - dry) + 0.8 * fine,
-        coverOf(bare - 0.55, 0.25),
+        0.35 + 0.5 * (1 - dry) + 0.45 * fine,
+        coverOf(bare - 0.55, 0.35),
       );
       const flows = lavaLevel - place.lavaOrder;
       if (flows > -lavaMargin) {

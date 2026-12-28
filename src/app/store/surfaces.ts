@@ -4,27 +4,42 @@
  * changes. Holds pixels, not three.js objects.
  *
  * **Order.** The least level first, then the largest disc. A request says how large its body's disc is
- * whenever it is asked, and one whose body has left the view is dropped, not made.
+ * whenever it is asked, and one whose body has left the view is dropped, not made. A map being made is
+ * paused, not lost, while one of a lesser level goes before it, so that a world's first map never waits for
+ * another's largest.
  */
 
 import { surfaceKey, type SurfaceInput } from '../../model/surface/input';
 import { surfaceRunner } from './jobs';
-import { surfaceSpec, type SurfaceArgs, type SurfaceLevel } from './surfaceJob';
+import { hasSlopes } from '../../model/surface/slopes';
+import {
+  slopesAt,
+  surfaceSpec,
+  type SurfaceArgs,
+  type SurfaceLevel,
+  type SurfacePixels,
+} from './surfaceJob';
 import { onWorldReplaced } from './useWorld';
 
 export type { SurfaceLevel } from './surfaceJob';
 
-export interface SurfaceMap {
+export interface SurfaceMap extends SurfacePixels {
   /** `surfaceKey` of what it was made from. */
   key: string;
   level: SurfaceLevel;
   width: number;
   height: number;
-  /** RGBA, 8 bits each, in sRGB, rows from the north pole, 0° east at the centre. */
-  color: Uint8ClampedArray<ArrayBuffer>;
+  /** Made to be worn with its slopes (`litAt`). */
+  lit: boolean;
 }
 
+/** Whether a world's map of this level comes with slopes, where they are wanted (S16d-22). */
+export const litAt = (input: SurfaceInput, level: SurfaceLevel, wanted: boolean): boolean =>
+  wanted && slopesAt(level) && hasSlopes(input);
+
 export interface SurfaceRequest {
+  /** Its slopes are wanted too, if it has any (`litAt`). */
+  lit?: boolean;
   /** The body's disc on screen now, px; 0 when it is out of view. */
   size(): number;
   onReady(map: SurfaceMap): void;
@@ -32,25 +47,32 @@ export interface SurfaceRequest {
   onDropped?(): void;
 }
 
-/** The most maps of level 2 kept, those last asked for: 8 MB each, as against 2 MB for level 1. */
+/** The most maps of level 2 kept, those last asked for: 12 MB each with slopes, as against 3 MB for level 1. */
 export const LARGEST_KEPT = 2;
 
 interface Job {
-  /** The key and the level: one job for each, however many ask. */
+  /** The key, the level and whether it is lit: one job for each, however many ask. */
   id: string;
   key: string;
   args: SurfaceArgs;
   asked: Set<SurfaceRequest>;
 }
 
-type MakeMap = (args: SurfaceArgs, signal: AbortSignal) => Promise<SurfaceMap['color']>;
+/** Makes a map. Asked for one of a lesser level while it makes another, it makes that first. */
+type MakeMap = (args: SurfaceArgs, signal: AbortSignal) => Promise<SurfacePixels>;
+
+interface Making {
+  job: Job;
+  abort: AbortController;
+}
 
 /** The store of maps over a way of making them (a stand-in, in tests). */
 export function createSurfaceStore(make: MakeMap) {
   const kept = new Map<string, SurfaceMap>();
   const failed = new Set<string>();
   const waiting = new Map<string, Job>();
-  let running: { job: Job; abort: AbortController } | null = null;
+  /** Being made, the one worked on last: each before it is paused, and of a greater level than the next. */
+  const making: Making[] = [];
   let scheduled = false;
 
   const sizeOf = (job: Job): number => Math.max(0, ...[...job.asked].map((r) => r.size()));
@@ -67,7 +89,6 @@ export function createSurfaceStore(make: MakeMap) {
 
   const startNext = (): void => {
     scheduled = false;
-    if (running) return;
     let best: Job | null = null;
     let bestSize = 0;
     for (const job of [...waiting.values()]) {
@@ -84,11 +105,12 @@ export function createSurfaceStore(make: MakeMap) {
         bestSize = size;
       }
     }
-    if (best) run(best);
+    const now = making.at(-1);
+    if (best && (!now || best.args.level < now.job.args.level)) run(best);
   };
   /** After the caller's own work, so that all the requests of one frame are put in order together. */
   const schedule = (): void => {
-    if (scheduled || running) return;
+    if (scheduled) return;
     scheduled = true;
     queueMicrotask(startNext);
   };
@@ -96,13 +118,13 @@ export function createSurfaceStore(make: MakeMap) {
   const run = (job: Job): void => {
     waiting.delete(job.id);
     const mine = { job, abort: new AbortController() };
-    running = mine;
-    const { level } = job.args;
+    making.push(mine);
+    const { level, lit } = job.args;
     make(job.args, mine.abort.signal)
       .then(
-        (color) => {
+        (pixels) => {
           if (mine.abort.signal.aborted) return;
-          const map = { key: job.key, level, ...surfaceSpec(level), color };
+          const map = { key: job.key, level, lit, ...surfaceSpec(level), ...pixels };
           keep(job.id, map);
           for (const r of job.asked) r.onReady(map);
         },
@@ -114,17 +136,16 @@ export function createSurfaceStore(make: MakeMap) {
         },
       )
       .finally(() => {
-        if (running === mine) running = null;
+        const at = making.indexOf(mine);
+        if (at >= 0) making.splice(at, 1);
         schedule();
       });
   };
 
-  /** Stops the map being made: the worker is free at its next chunk. */
-  const stopRunning = (): Job | null => {
-    const was = running;
-    running = null;
-    was?.abort.abort();
-    return was?.job ?? null;
+  /** Stops a map being made: the worker is free at its next chunk. */
+  const stop = (m: Making): void => {
+    making.splice(making.indexOf(m), 1);
+    m.abort.abort();
   };
 
   /**
@@ -133,7 +154,8 @@ export function createSurfaceStore(make: MakeMap) {
    */
   function request(input: SurfaceInput, level: SurfaceLevel, r: SurfaceRequest): () => void {
     const key = surfaceKey(input);
-    const id = `${key}:${level}`;
+    const lit = litAt(input, level, r.lit ?? false);
+    const id = `${key}:${level}${lit ? ':lit' : ''}`;
     const map = kept.get(id);
     if (map) {
       // The last asked for goes last, and stays longest.
@@ -143,12 +165,15 @@ export function createSurfaceStore(make: MakeMap) {
       return () => {};
     }
     if (failed.has(id)) return () => {};
-    let job = running?.job.id === id ? running.job : waiting.get(id);
+    let job = making.find((m) => m.job.id === id)?.job ?? waiting.get(id);
     if (!job) {
-      job = { id, key, args: { input, level }, asked: new Set() };
+      job = { id, key, args: { input, level, lit }, asked: new Set() };
       waiting.set(id, job);
-      // A map for a body no longer seen gives way.
-      if (running && !(sizeOf(running.job) > 0)) drop(stopRunning()!);
+      // Maps for bodies no longer seen give way.
+      for (const m of making.filter((m) => !(sizeOf(m.job) > 0))) {
+        stop(m);
+        drop(m.job);
+      }
       schedule();
     }
     const mine = job;
@@ -157,8 +182,9 @@ export function createSurfaceStore(make: MakeMap) {
       mine.asked.delete(r);
       if (mine.asked.size > 0) return;
       if (waiting.get(id) === mine) waiting.delete(id);
-      if (running?.job === mine) {
-        stopRunning();
+      const made = making.find((m) => m.job === mine);
+      if (made) {
+        stop(made);
         schedule();
       }
     };
@@ -166,7 +192,7 @@ export function createSurfaceStore(make: MakeMap) {
 
   /** Forgets every map and stops what is being made: a load or a new game. */
   function dropAll(): void {
-    stopRunning();
+    for (const m of [...making]) stop(m);
     waiting.clear();
     kept.clear();
     failed.clear();
@@ -174,16 +200,16 @@ export function createSurfaceStore(make: MakeMap) {
 
   /** For the debug handle: the ids kept, waiting and being made. */
   const state = () => ({
-    kept: [...kept.values()].map(({ key, level }) => ({ key, level })),
+    kept: [...kept.values()].map(({ key, level, lit }) => ({ key, level, lit })),
     waiting: [...waiting.keys()],
-    running: running?.job.id ?? null,
+    running: making.at(-1)?.job.id ?? null,
   });
 
   return { request, dropAll, state };
 }
 
 const store = createSurfaceStore((args, signal) =>
-  surfaceRunner.runJob('surface', args, { signal }),
+  surfaceRunner.runJob('surface', args, { signal, priority: -args.level }),
 );
 
 /** S16d-23: asks for a generated world's map from its own worker. */

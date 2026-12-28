@@ -13,6 +13,7 @@ import {
   oldestGround,
   stampCraters,
   wornBy,
+  renew,
 } from '../craters';
 import { frozenWater } from '../frozen';
 import type { SurfaceInput } from '../input';
@@ -137,13 +138,16 @@ export const crateredRock: Prepare = (input, features, width) => {
       const order = basin.flood === 0 ? coarse + 0.35 * wobble : 10 * basin.flood;
       const covered = coverOf(lavaLevel - order, LAVA_MARGIN);
       const lava = covered >= 0.5;
-      let renewed = basin.renewed;
-      if (lava) {
+      /** How far it has filled the ground: at a basin's edge it only laps against the rim. */
+      const filled = covered * basin.shore;
+      let { renewed } = basin;
+      if (covered > 0) {
         // Province by province, some long before the last of it.
         const age = world.surfaceAge + lavaSpan * smoothstep(-0.3, 0.3, kind);
-        if (age < renewed) renewed = age;
+        renew(basin.partly, age, 1 - filled, 0.1 * lavaSpan);
+        if (lava && age < renewed) renewed = age;
       }
-      stampCraters(craters, cell, x, y, z, renewed, 0.6 * wobble, crater);
+      stampCraters(craters, cell, x, y, z, basin.renewed, 0.6 * wobble, crater, basin.partly);
 
       const speckle = 0.3 * mottleAt(x, y, z);
       const highlands = highland
@@ -156,9 +160,9 @@ export const crateredRock: Prepare = (input, features, width) => {
           : 0.35 + 1.1 * kind;
         layOver(out, UNIT.lava, plains + speckle, covered);
       }
-      out.elevation = lava
-        ? scale * (coarse - 0.12 + 0.12 * fine) + 0.6 * basin.height + crater.height
-        : scale * (coarse + fine) + basin.height + crater.height;
+      // Lava lies lower and smoother, and half fills a basin.
+      const lost = scale * (0.12 + 0.88 * fine) + 0.4 * basin.height;
+      out.elevation = scale * (coarse + fine) + basin.height + crater.height - filled * lost;
       const ground = lava ? Math.min(wear, wornBy(STEADY_RAIN * renewed, renewed)) : wear;
       const fresh = Math.max(crater.fresh, lava ? 0 : basin.fresh);
       out.wear = clamp(ground * (1 - fresh));

@@ -1,4 +1,4 @@
-import { Mesh, PointLight, Scene, Texture, type MeshLambertMaterial } from 'three';
+import { Mesh, PointLight, Scene, Texture, Vector3, type MeshLambertMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { generateRealSystem } from '../../../generation/scenarios/realSystem';
 import { SANDBOX_EPOCH_JD } from '../../../generation/scenarios/scenario';
@@ -12,10 +12,11 @@ import {
 import { BodyTextures, type LoadTexture } from '../bodyTextures';
 import type { SurfaceDetail } from '../../store/settings';
 import { surfaceSpec } from '../../store/surfaceJob';
-import type { RequestSurface } from '../../store/surfaces';
+import { litAt, type RequestSurface } from '../../store/surfaces';
+import { ownTint } from '../bodyStyle';
 import { levelFor, MOST_LARGEST, SurfaceTextures } from '../surfaceTextures';
 import { createMapFrame, updateFrameBodies } from '../mapFrame';
-import { BodyLayer, COMPANION_FILL, companionIntensity } from './BodyLayer';
+import { BodyLayer, bodySphere, COMPANION_FILL, companionIntensity } from './BodyLayer';
 
 /** The real system with Deimos renamed, so it has no map of its own (a fictional body). */
 function systemWithFictionalMoon(): BodySystem {
@@ -167,10 +168,12 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     let cancelled = 0;
     const request: RequestSurface = (input, level, r) => {
       const spec = surfaceSpec(level);
+      const lit = litAt(input, level, r.lit ?? false);
+      const slopes = lit ? new Uint8Array(2) : null;
       const ready = () =>
-        r.onReady({ key: input.id, level, ...spec, color: new Uint8ClampedArray(4) });
+        r.onReady({ key: input.id, level, lit, ...spec, color: new Uint8ClampedArray(4), slopes });
       asked.push({
-        name: `${input.id}:${level}`,
+        name: `${input.id}:${level}${lit ? ' lit' : ''}`,
         size: () => r.size(),
         ready,
         drop: () => r.onDropped?.(),
@@ -236,17 +239,97 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     watch(ROCK);
     show({ [ROCK]: 400 });
     expect(names()).toHaveLength(2);
+    // On High, the same size with its slopes, then the next.
     show({ [ROCK]: 250 }, 'high');
-    expect(names().at(-1)).toBe(`${ROCK}:2`);
+    expect(names().at(-1)).toBe(`${ROCK}:1 lit`);
     expect(freed).toEqual([128, 1024]);
+    watch(ROCK);
+    show({ [ROCK]: 250 }, 'high');
+    expect(names().at(-1)).toBe(`${ROCK}:2 lit`);
+    expect(freed.splice(2)).toEqual([1024]);
     // It keeps what it has as it shrinks, but not past the setting.
     show({ [ROCK]: 10 }, 'high');
-    expect(names()).toHaveLength(3);
+    expect(names()).toHaveLength(4);
     watch(ROCK);
     show({ [ROCK]: 250 });
     expect(material(ROCK).map!.image).toMatchObject({ width: 1024 });
     expect(freed).toEqual([128, 1024, 2048]);
     layer.dispose();
+  });
+
+  it('wears its slopes on High alone, and frees them too (S16d-22)', () => {
+    const { show, material, surfaces, layer } = setUpWorlds();
+    let freed = 0;
+    const slopes = () => {
+      const map = material(ROCK).normalMap;
+      map?.addEventListener('dispose', () => freed++);
+      return map && (map.image as { width: number }).width;
+    };
+    const mb = () => surfaces.bytes() / 2 ** 20;
+    // The least size has none.
+    show({ [ROCK]: 3 }, 'high');
+    expect(slopes()).toBeNull();
+    show({ [ROCK]: 24 }, 'high');
+    expect(slopes()).toBe(1024);
+    expect(mb()).toBeCloseTo(4, 5);
+    show({ [ROCK]: 250 }, 'high');
+    expect([slopes(), freed]).toEqual([2048, 1]);
+    expect(mb()).toBeCloseTo(16, 5);
+    // A change of setting takes it off.
+    show({ [ROCK]: 250 }, 'standard');
+    expect([slopes(), freed]).toEqual([null, 2]);
+    expect(mb()).toBeCloseTo(8 / 3, 5);
+    show({ [ROCK]: 250 }, 'high');
+    expect([slopes(), freed]).toEqual([1024, 2]);
+    show({ [ROCK]: 250 }, 'generic');
+    expect([slopes(), freed, surfaces.bytes()]).toEqual([null, 3, 0]);
+    show({ [ROCK]: 24 }, 'high');
+    show({ [ROCK]: 24 }, 'high');
+    expect([slopes(), freed]).toEqual([1024, 3]);
+    layer.dispose();
+    surfaces.dispose();
+    expect([freed, surfaces.bytes()]).toEqual([4, 0]);
+  });
+
+  it('the sphere’s tangents are the ways its map grows: east, and north across it', () => {
+    const sphere = bodySphere();
+    const at = (name: string, k: number) =>
+      new Vector3().fromBufferAttribute(sphere.getAttribute(name) as never, k);
+    const uv = sphere.getAttribute('uv');
+    const columns = 65;
+    // Every vertex between the poles, against its neighbours on the map.
+    for (let row = 1; row < 32; row++) {
+      for (let c = 1; c < 64; c++) {
+        const k = row * columns + c;
+        const east = at('position', k + 1)
+          .sub(at('position', k - 1))
+          .normalize();
+        const north = at('position', k - columns).sub(at('position', k + columns));
+        expect(uv.getX(k + 1)).toBeGreaterThan(uv.getX(k - 1));
+        expect(uv.getY(k - columns)).toBeGreaterThan(uv.getY(k + columns));
+        const tangent = at('tangent', k);
+        expect(tangent.distanceTo(east)).toBeLessThan(1e-6);
+        // As three.js works it out in the shader, the last part being 1.
+        const up = at('normal', k).cross(tangent);
+        expect(up.distanceTo(north.normalize())).toBeLessThan(1e-6);
+      }
+    }
+    expect(sphere.getAttribute('tangent').getW(100)).toBe(1);
+  });
+
+  it('is flat in the colour of the map to come, its own or the generic one', () => {
+    const { show, layer } = setUpWorlds(false);
+    const color = () => layer.debug(ICE)!.color;
+    show({ [ICE]: 2 }, 'generic');
+    const generic = color();
+    show({ [ICE]: 2 }, 'high');
+    const own = color();
+    expect(own).not.toBe(generic);
+    expect(own).toBe(ownTint(layer.skin(ICE)!.input));
+    show({ [ICE]: 20 }, 'high');
+    expect(color()).toBe(own);
+    show({ [ICE]: 2 }, 'generic');
+    expect(color()).toBe(generic);
   });
 
   it('frees every map with the renderer', () => {

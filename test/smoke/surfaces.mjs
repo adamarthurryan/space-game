@@ -1,6 +1,6 @@
 // Headless-browser checks of generated worlds' own maps (sprint 16d; planning/sprint-16d.md, "Tests",
 // Smoke): a cratered planet and a moon of old ice up close wear maps of their own, in sizes that follow
-// the disc; the same after a reload; the shared maps with Settings → Graphics → Surface detail on
+// the disc; on High, the default, they are lit by their slopes, a crater on its proper side; the same after a reload; the shared maps with Settings → Graphics → Surface detail on
 // Generic, and for a kind not drawn yet; the largest size on High; a new system drops the old one's; and in it, a world
 // with seas and a gas giant. Screenshots surfaces-1-cratered.png to surfaces-6-giant.png.
 //
@@ -110,17 +110,117 @@ async function setDetail(page, name) {
   await page.evaluate(() => window.__spaceGame.view.getState().closeMenu());
 }
 
+/**
+ * How bright the four sides of a pit are drawn, by the game's own sphere, slopes and textures, with the light low in
+ * the east and then in the north: light from the east falls on a pit's west wall. A map of one pit at a
+ * latitude and longitude (degrees), white, 2048 wide.
+ */
+const litPit = (page, latitude, longitude) =>
+  page.evaluate(
+    async ([latitude, longitude]) => {
+      // The three.js the app has, by the address Vite gave it: a second one would warn.
+      const code = await (await fetch('/src/app/render/surfaceTextures.ts')).text();
+      const THREE = await import(code.match(/from "([^"]*\/three\.js[^"]*)"/)[1]);
+      const { bodySphere } = await import('/src/app/render/layers/BodyLayer.ts');
+      const { slopesTexture } = await import('/src/app/render/surfaceTextures.ts');
+      const { createLayers } = await import('/src/model/surface/layers.ts');
+      const { slopeMap } = await import('/src/model/surface/slopes.ts');
+      const [width, height] = [2048, 1024];
+      const rad = Math.PI / 180;
+      const out = ([lat, lon]) => [
+        Math.cos(lat) * Math.cos(lon),
+        Math.sin(lat),
+        -Math.cos(lat) * Math.sin(lon),
+      ];
+      const middle = [latitude * rad, longitude * rad];
+      const m = out(middle);
+      const layers = createLayers(width, height);
+      layers.unit.fill(1);
+      layers.other.fill(1);
+      for (let at = 0; at < width * height; at++) {
+        const lat = Math.PI / 2 - ((Math.floor(at / width) + 0.5) * Math.PI) / height;
+        const d = out([lat, (((at % width) + 0.5) * 2 * Math.PI) / width - Math.PI]);
+        const from = Math.acos(Math.min(1, d[0] * m[0] + d[1] * m[1] + d[2] * m[2]));
+        layers.elevation[at] = Math.min(0, 300 * (from - 0.2));
+      }
+      const slopes = slopeMap(layers, { radius: 1000, world: { surface: 'cratered' } });
+      const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      material.normalMap = slopesTexture({ width, height, slopes }, 1);
+      const scene = new THREE.Scene().add(new THREE.Mesh(bodySphere(), material));
+      const light = new THREE.DirectionalLight(0xffffff, 1.5);
+      scene.add(light);
+      // Straight over the pit, north up.
+      const camera = new THREE.OrthographicCamera(-0.3, 0.3, 0.3, -0.3, 0.1, 10);
+      const up = new THREE.Vector3(...m);
+      const east = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+      const north = up.clone().cross(east);
+      camera.position.copy(up).multiplyScalar(3);
+      camera.up.copy(north);
+      camera.lookAt(0, 0, 0);
+      const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true });
+      const size = 120;
+      renderer.setSize(size, size, false);
+      const gl = renderer.getContext();
+      const sides = { east: [100, 60], west: [20, 60], north: [60, 100], south: [60, 20] };
+      const shot = (from) => {
+        light.position.copy(up).multiplyScalar(0.7).add(from);
+        renderer.render(scene, camera);
+        const pixel = new Uint8Array(4);
+        return Object.fromEntries(
+          Object.entries(sides).map(([k, [x, y]]) => {
+            // Half way up each wall.
+            const [px, py] = [60 + (x - 60) * 0.6, 60 + (y - 60) * 0.6];
+            gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            return [k, pixel[0]];
+          }),
+        );
+      };
+      const lit = { fromEast: shot(east), fromNorth: shot(north) };
+      renderer.dispose();
+      renderer.forceContextLoss();
+      return lit;
+    },
+    [latitude, longitude],
+  );
+
 async function run(page, check) {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__spaceGame?.frame);
+
+  // 0. A pit is lit on the side away from the light, whichever way it faces: at the middle of the map, across
+  // its edge, and near a pole.
+  for (const [latitude, longitude] of [
+    [0, 0],
+    [35, 179],
+    [-80, -60],
+  ]) {
+    const { fromEast: e, fromNorth: n } = await litPit(page, latitude, longitude);
+    check(
+      e.west > e.east + 40 && n.south > n.north + 40,
+      `0. a pit at ${latitude}°, ${longitude}°: lit from the east, its walls are ${JSON.stringify(e)}; from the north, ${JSON.stringify(n)}`,
+    );
+    // The same slope both ways, so the same light.
+    check(
+      Math.abs(e.west - n.south) < 12 && Math.abs(e.east - n.north) < 12,
+      `0. …and as much from either way (${e.west}, ${n.south}; ${e.east}, ${n.north})`,
+    );
+  }
   await start(page, SEED);
 
-  // 1. A cratered planet: its own map, the middle size at a disc of 250 px.
-  await look(page, found.rock, 250);
+  // 1. A cratered planet, on High as the game begins: the largest map up close, with its slopes. On
+  // Standard the middle size, without.
+  await look(page, found.rock, 260);
+  const first = await reaches(page, found.rock, 2);
+  check(
+    first?.width === 2048 && first.lit === true,
+    `1. as the game begins, ${found.rock} wears a map ${first?.width} px wide with its slopes (${first?.lit})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'surfaces-0-lit.png') });
+  await setDetail(page, 'Standard');
   const rock = await reaches(page, found.rock, 1);
   let sphere = await probe(page, 'bodySphere', found.rock);
   check(
-    rock && rock.width === 1024 && sphere.textured && sphere.generic === null,
+    rock && rock.width === 1024 && rock.lit === false && sphere.textured && sphere.generic === null,
     `1. ${SEED}'s ${found.rock} wears its own map, ${rock?.width} px wide, not a generic one (${sphere.generic})`,
   );
   check(
@@ -188,7 +288,10 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'surfaces-3-generic.png') });
   await setDetail(page, 'High');
   const high = await reaches(page, found.ice, 2);
-  check(high?.width === 2048, `6. on High, 600 px across, its map is ${high?.width} px wide`);
+  check(
+    high?.width === 2048 && high.lit === true,
+    `6. on High, 600 px across, its map is ${high?.width} px wide, with its slopes (${high?.lit})`,
+  );
   await page.screenshot({ path: resolve(outDir, 'surfaces-4-old-ice-high.png') });
   await setDetail(page, 'Standard');
   const back = await reaches(page, found.ice, 1);

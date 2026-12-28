@@ -5,11 +5,11 @@
  * bands. There is no ground, so no heights: `mix` is how deep and dark the clouds are.
  */
 
-import { createRng, fork, next, range } from '../../../foundation/math/rng';
+import { createRng, fork, next } from '../../../foundation/math/rng';
 import { createNoise, octavesFor, octavesOf } from '../noise';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
-import { bandsOf, giantFacts, stormsOf } from './giantFacts';
+import { bandsOf, cloudsOf, giantFacts, stormsOf } from './giantFacts';
 import { lay, layOver, type Prepare } from './ground';
 
 /** Steps of latitude the bands are kept ready at. */
@@ -29,11 +29,11 @@ export const giant: Prepare = (input, _features, width) => {
   const facts = giantFacts(input);
   const bands = bandsOf(input, facts);
   const root = createRng(world.seed);
-  const rng = fork(root, 'clouds');
+  const { sharp, curls, streaky, patchy, usual, hood, hoodTone, hoodShows, shows } = cloudsOf(
+    input,
+    facts,
+  );
 
-  // How much the bands show: sharp and strong where there is little haze.
-  const shows = 1 - 0.55 * facts.haze;
-  const sharp = range(rng, 0.1, 0.32);
   const width0 = Math.PI / facts.bands;
 
   // Depth by latitude, softened at each edge; and how fast each latitude has run ahead of the next.
@@ -73,20 +73,7 @@ export const giant: Prepare = (input, _features, width) => {
     Math.max(1, Math.min(6, octavesFor(drawn * squeeze, width))),
     0.7,
   );
-  const curl =
-    width0 * range(rng, 0.15, 0.45) * (0.5 + 0.5 * Math.min(1, facts.stir + facts.daily));
-  const streaky = range(rng, 0.25, 0.6);
-  const patchy = range(rng, 0.1, 0.35) + 0.5 / facts.bands;
-  /** Clear, stirred air shows deep and dark; still and hazy air is pale: a Neptune, and a Uranus. */
-  const usual =
-    0.24 + 0.3 * (1 - facts.haze) * Math.min(1, 0.4 + facts.stir) + range(rng, -0.1, 0.1);
-
-  // The poles, past the last jets, have clouds of their own: brighter where a tilted pole gets much sun
-  // (as Uranus's hood), duller on an upright planet.
-  const hood = range(rng, 0.9, 1.25);
-  const sunlit = Math.sin(tilt) ** 2;
-  const hoodTone = 0.42 - 0.35 * sunlit + 0.2 * next(rng);
-  const hoodShows = 0.35 + 0.4 * sunlit;
+  const curl = width0 * curls * (0.5 + 0.5 * Math.min(1, facts.stir + facts.daily));
 
   /** Which way each latitude's jet blows, east or west: a storm's wake trails down it. */
   const jetAt = (at: number) => (shear[Math.round((at / Math.PI + 0.5) * STEPS)]! < 0 ? -1 : 1);

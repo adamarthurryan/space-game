@@ -333,7 +333,7 @@ export function craterField(input: SurfaceInput, craters: readonly Crater[]): Cr
     const rays = rayed.has(c) && scar < 0.5 ? fresh : 0;
     // Its own, from its place, so that no other draw moves.
     const own = Math.abs(c.x * 7919 + c.y * 104729 + c.z * 1299709) % 1;
-    let out = scar > 0.5 ? 1.05 : BLANKET;
+    let out = BLANKET;
     if (rays > 0) {
       out = throwEjecta(ejecta, thrown * EJECTA_NUMBERS, createRng(Math.floor(own * 2 ** 32)));
       data[o + EJECTA] = thrown++;
@@ -541,10 +541,54 @@ function ejectaAt(
   const t = (r - 1) / (far - 1);
   const ray = ((1 - t * t) * (0.2 + 1.3 * streak * (0.4 + clump))) / (1 + 0.1 * (r - 1));
   ejected.bright = Math.min(1, Math.max(blanket * (0.62 + 0.4 * streak), ray));
-  if (r > 1.2) ejected.rough = 0.5 * (clump * streak - 0.25) * (1 - t) * Math.min(1, 3 / (r * r));
+  if (r > 1.2)
+    ejected.rough =
+      0.5 * smoothstep(1.2, 1.5, r) * (clump * streak - 0.25) * (1 - t) * Math.min(1, 3 / (r * r));
 }
 
 // ---- Stamping -------------------------------------------------------------------------------------
+
+/**
+ * What has made the ground at a place anew in part. All that is older fades out by each of them, not at a
+ * line, which light on the relief would show as a cliff (S16d-22).
+ */
+export interface Renewals {
+  count: number;
+  /** Years. */
+  readonly ages: Float64Array;
+  /** How much of what is older each leaves, 0 to 1. */
+  readonly keeps: Float64Array;
+  /** Years over which it reaches full force: 0 for a blow, more for ground laid down at an age that varies. */
+  readonly spans: Float64Array;
+}
+
+const MOST_RENEWALS = 32;
+const createRenewals = (): Renewals => ({
+  count: 0,
+  ages: new Float64Array(MOST_RENEWALS),
+  keeps: new Float64Array(MOST_RENEWALS),
+  spans: new Float64Array(MOST_RENEWALS),
+});
+
+export function renew(list: Renewals, age: number, keep: number, span: number): void {
+  if (list.count === MOST_RENEWALS) return;
+  const n = list.count++;
+  list.ages[n] = age;
+  list.keeps[n] = keep;
+  list.spans[n] = span;
+}
+
+/** How much is left of a crater of this age. */
+function leftOf(list: Renewals, age: number): number {
+  let left = 1;
+  for (let n = 0; n < list.count; n++) {
+    const older = age - list.ages[n]!;
+    if (older <= 0) continue;
+    const span = list.spans[n]!;
+    left *= 1 - (1 - list.keeps[n]!) * (older < span ? older / span : 1);
+  }
+  return left;
+}
 
 /** What the craters at one place leave. Reused, so nothing is allocated for a pixel. */
 export interface Stamp {
@@ -558,8 +602,15 @@ export interface Stamp {
   pale: number;
   /** Years: the age of the youngest one that made this ground anew; Infinity if none did. */
   renewed: number;
+  /** Those since then that did so in part, round their edges. */
+  partly: Renewals;
   /** Only from basins: under 0 in a flooded one, over 0 in a dry one, more so nearer the middle. */
   flood: number;
+  /**
+   * 0 where `flood` jumps, at a basin's edge, to 1 a little way off: what lies by `flood` is thinned to
+   * nothing there, so that the ground has no step.
+   */
+  shore: number;
   /** −1 on the side of its crater towards the equator to 1 on the side towards the pole. */
   lean: number;
   /** In a crater, the sine of its centre's latitude, else 0. */
@@ -572,7 +623,9 @@ export const createStamp = (): Stamp => ({
   fresh: 0,
   pale: 0,
   renewed: Infinity,
+  partly: createRenewals(),
   flood: 0,
+  shore: 1,
   lean: 0,
   centre: 0,
 });
@@ -582,7 +635,7 @@ const heights = new Float64Array(CLASSES.length + 1);
 
 /**
  * All of a field's craters at a place, oldest first, no older than `since` (years), into `out`. `wobble`,
- * about ±0.3, bends their outlines.
+ * about ±0.3, bends their outlines. `partly` fades the older ones.
  */
 export function stampCraters(
   field: CraterField,
@@ -593,6 +646,7 @@ export function stampCraters(
   since: number,
   wobble: number,
   out: Stamp,
+  partly?: Renewals,
 ): void {
   const { starts, items, data, ejecta } = field;
   // A plain loop: `fill` is a call out of the compiled code, slow for so few.
@@ -601,7 +655,9 @@ export function stampCraters(
   let fresh = 0;
   let pale = 0;
   let renewed = Infinity;
+  out.partly.count = 0;
   let flood = 0;
+  let shore = 1;
   let centre = 0;
   let lean = 0;
   const end = starts[cell + 1]!;
@@ -609,7 +665,10 @@ export function stampCraters(
     const o = items[k]! * STRIDE;
     const dot = x * data[o]! + y * data[o + 1]! + z * data[o + 2]!;
     if (dot <= data[o + REACH]!) continue;
-    if (data[o + AGE]! > since) continue;
+    const age = data[o + AGE]!;
+    if (age > since) continue;
+    const shows = partly ? leftOf(partly, age) : 1;
+    if (shows === 0) continue;
     const chord = Math.sqrt(Math.max(0, 2 - 2 * dot));
     const r = chord * data[o + INVERSE]! * (1 + 0.22 * wobble);
     const cls = data[o + CLASS]!;
@@ -618,16 +677,16 @@ export function stampCraters(
     // Beyond the blanket there are only rays.
     if (r < BLANKET) {
       // How much of the older ground it wiped out.
-      const wiped = r < 1 ? 1 : r < 1.4 ? 1 - (r - 1) / 0.4 : 0;
-      const depth = data[o + DEPTH]!;
-      const rim = data[o + RIM]!;
+      const wiped = shows * (r < 1 ? 1 : r < 1.4 ? 1 - (r - 1) / 0.4 : 0);
+      const depth = shows * data[o + DEPTH]!;
+      const rim = shows * data[o + RIM]!;
       const floor = data[o + FLOOR]!;
       let h: number;
       let c: number;
       if (r < floor) {
         h = -depth;
         c = -1;
-        const peak = data[o + PEAK]!;
+        const peak = shows * data[o + PEAK]!;
         if (peak > 0 && r < 0.3) {
           const p = 1 - r / 0.3;
           h += peak * p * p;
@@ -642,7 +701,8 @@ export function stampCraters(
         h = rim * t * t * t;
         c = t * t * t;
       }
-      const ring = data[o + PEAK_RING]!;
+      c *= shows;
+      const ring = shows * data[o + PEAK_RING]!;
       if (ring > 0) {
         // Rings at about half and √2 of the rim's width, as the Moon's peak-ring and ringed basins.
         const inner = (r - 0.5) / 0.05;
@@ -650,36 +710,46 @@ export function stampCraters(
         if (inner > -2.5 && inner < 2.5) h += ring * Math.exp(-inner * inner);
         if (outer > -2.5 && outer < 2.5) h += 0.5 * rim * Math.exp(-outer * outer);
       }
+      /** How far it made the ground anew here. */
+      let by: number;
       if (scar > 0) {
-        const shows = data[o + SHOWS]! * scar;
+        const pales = data[o + SHOWS]! * scar;
         // A pale middle, ragged, then rings to the rim, fainter outward, each broken here and there.
         const patch = 1 - smoothstep(0.28, 0.42, r + 0.25 * wobble);
         let rings = 0;
-        if (r > 0.3 && r < 1.02) {
+        if (r > 0.3 && r < 1.06) {
           const n = data[o + RINGS]!;
           const wave = Math.cos(2 * Math.PI * n * r ** 0.85 + data[o + PHASE]!);
           const broken = Math.max(0, Math.min(1, 0.75 + 2.2 * wobble));
           // Narrow bright ridges with wide dark troughs between, as Valhalla's.
           rings = (Math.max(0, wave) ** 3 - 0.3) * broken * (1.25 - r) * 1.2;
+          // Fading in and out: a ring cut off at a line would be a cliff.
+          rings *= smoothstep(0.3, 0.36, r) * (1 - smoothstep(0.96, 1.06, r));
         }
         h += depthOfRing(rim) * rings;
         const w = 1 - scar;
-        crest = crest * (r < 1 ? w : 1) + 0.8 * rings * shows;
-        const p = Math.max(patch, 1.5 * rings) * shows;
+        crest = crest * (r < 1 ? w : 1) + 0.8 * rings * pales;
+        const p = Math.max(patch, 1.5 * rings) * pales;
         pale = r < 0.42 ? pale * (1 - patch) + p : Math.abs(p) > Math.abs(pale) ? p : pale;
         if (scar > 0.5) c = 0;
-        if (patch > 0.5) renewed = Math.min(renewed, data[o + AGE]!);
+        by = smoothstep(0.1, 0.9, patch);
       } else {
         pale *= 1 - wiped;
-        if (r < 1.12) renewed = data[o + AGE]!;
+        by = 1 - smoothstep(1.02, 1.3, r);
       }
-      if (wiped > 0 && (scar < 0.5 || r < 0.42)) {
-        const keep = 1 - wiped;
+      if (by >= 1) {
+        renewed = Math.min(renewed, age);
+        out.partly.count = 0;
+      } else if (by > 0 && age < renewed) renew(out.partly, age, 1 - by, 0);
+      // A scar has sunk, and only its middle hides what was there before.
+      const hides = scar < 0.5 ? wiped : wiped * (1 - smoothstep(0.3, 0.55, r));
+      if (hides > 0) {
+        const keep = 1 - hides;
         for (let s = cls; s < heights.length; s++) heights[s]! *= keep;
       }
       heights[cls]! += h;
       if (scar < 0.5) crest = crest * (1 - wiped) + c;
-      const f = data[o + FRESH]!;
+      const f = shows * data[o + FRESH]!;
       const near = r < 1 ? 1 : (BLANKET - r) / (BLANKET - 1);
       if (f > 0 || r < 1) fresh = fresh * (1 - near) + f * near;
       if (r < 1) centre = data[o + Z]!;
@@ -687,9 +757,12 @@ export function stampCraters(
         const cz = data[o + Z]!;
         lean = (z - cz) * data[o + INVERSE]! * (cz < 0 ? -1 : 1);
       }
+      const off = smoothstep(0, 0.08, Math.abs(r - 1.02));
+      if (r >= 1.02) shore *= off;
+      else shore = data[o + FLOODED]! > 0 ? off * smoothstep(0, 0.08, Math.abs(r - 0.92)) : off;
       if (r < 1.02) flood = data[o + FLOODED]! > 0 ? (r < 0.92 ? r - 2 : 0) : 2 - r;
     }
-    const rays = data[o + RAYS]!;
+    const rays = shows * data[o + RAYS]!;
     if (rays > 0 && r > 1) {
       ejectaAt(data, o, ejecta, x, y, z, r);
       const thrown = rays * ejected.bright;
@@ -705,6 +778,7 @@ export function stampCraters(
   out.pale = Math.max(-0.5, Math.min(1, pale));
   out.renewed = renewed;
   out.flood = flood;
+  out.shore = shore;
   out.centre = centre;
   out.lean = lean;
 }
