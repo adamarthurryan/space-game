@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BACKGROUND } from '../../scenarios/data/background';
-import { BELTS } from '../../scenarios/data/belts';
 import type { BeltClass } from '../../../model/system/body';
-import { emptyWorkingSystem } from '../generate';
 import { bodyRate, rainAt, STEADY_RATE } from '../impactRate';
 import { lateTrack, RGB_END } from '../lateStar';
-import { KG_PER_EARTH_MASS, smallMassOf } from '../physical';
+import { smallMassOf } from '../physical';
 import { stageRng } from '../seed';
 import { beltInnerLimit } from '../smallBodies';
 import { EARTH_MASSES_PER_SUN } from '../spacing';
-import type { BackgroundFacts, PlanetKind, WorkingBody, WorkingSystem } from '../types';
+import type { BackgroundFacts, WorkingBody, WorkingSystem } from '../types';
 import {
   backgroundStep,
   drifterCount,
@@ -19,51 +16,8 @@ import {
   trojanCount,
   TROJAN_MAX_E,
 } from './background';
-import { DISK, SUN } from './testBodies';
+import { planet, solar, SUN } from './testBodies';
 
-const planet = (id: string, kind: PlanetKind, a: number, e: number, mass: number): WorkingBody => ({
-  id,
-  kind,
-  mass: { iron: 0, rock: mass, water: 0, ices: 0, gas: 0 },
-  a,
-  e,
-  i: 0,
-  formedAt: a,
-  formedTime: 1e6,
-});
-
-/** The Solar System's planets, belts and rate, as the generator would hold them. */
-const solar = (patch: Partial<WorkingSystem> = {}): WorkingSystem => ({
-  ...emptyWorkingSystem('sun'),
-  star: { ...SUN, age: 4.57e9 },
-  disk: DISK,
-  bodies: [
-    planet('mercury', 'rocky', 0.387, 0.206, 0.055),
-    planet('venus', 'rocky', 0.723, 0.007, 0.815),
-    planet('earth', 'rocky', 1, 0.017, 1),
-    planet('mars', 'rocky', 1.524, 0.093, 0.107),
-    planet('jupiter', 'gas-giant', 5.203, 0.048, 317.8),
-    planet('saturn', 'gas-giant', 9.537, 0.054, 95.16),
-    planet('uranus', 'ice-giant', 19.19, 0.047, 14.54),
-    planet('neptune', 'ice-giant', 30.07, 0.009, 17.15),
-  ],
-  belts: BELTS.map(({ kind, inner, outer, e, i, mass, counts, largestRadius, composition }) => ({
-    group: kind === 'asteroid' ? 'inner-belt' : 'outer-belt',
-    inner,
-    outer,
-    population: {
-      kind,
-      eccentricity: e,
-      inclination: i,
-      mass: mass * KG_PER_EARTH_MASS,
-      counts,
-      largestRadius,
-      composition,
-    },
-  })),
-  impactRate: { leftovers: 1, asteroids: 1, comets: 1 },
-  ...patch,
-});
 const run = (ws: WorkingSystem) => backgroundStep(ws, stageRng('sun', 'evolution')).background;
 const group = (
   groups: readonly BackgroundFacts[],
@@ -75,45 +29,12 @@ const change = (ws: WorkingSystem, id: string, patch: Partial<WorkingBody>): Wor
   bodies: ws.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)),
 });
 
-describe('the real Solar System from the rules (step 16e of sprint 16c)', () => {
-  const made = run(solar());
-  const within3 = (rule: number, observed: number, what: string) => {
-    expect(rule / observed, what).toBeGreaterThan(1 / 3);
-    expect(rule / observed, what).toBeLessThan(3);
-  };
-
-  it('has the observed groups, and no others: Saturn and Uranus hold no Trojans', () => {
-    expect(made.map((g) => [g.kind, g.planetId])).toEqual(
-      BACKGROUND.map((g) => [g.kind, g.planetId]),
-    );
-  });
-
-  it('is within a factor of 3 of each observed figure', () => {
-    for (const real of BACKGROUND) {
-      const g = group(made, real.kind, real.planetId)!;
-      within3(g.counts.over1km, real.counts.over1km, `${real.id} over 1 km`);
-      // One body, Ganymed or Hektor, isn't a number to compare with.
-      for (const size of ['over10km', 'over100km'] as const) {
-        if (real.counts[size] > 1) within3(g.counts[size], real.counts[size], `${real.id} ${size}`);
-      }
-      if (real.kind !== 'drifters') {
-        within3(g.mass / KG_PER_EARTH_MASS, real.mass, `${real.id} mass`);
-        within3(g.largestRadius, real.largestRadius, `${real.id} largest`);
-      }
-      if (real.amongPlanets) within3(g.amongPlanets!, real.amongPlanets, 'Centaurs');
-    }
-    const { metal } = group(made, 'drifters')!.composition;
-    within3(metal, BACKGROUND[0]!.composition.metal, 'metal near Earth');
-    // About 1 in 500 Trojans: none known, of some hundred with spectra.
-    expect(group(made, 'trojans', 'jupiter')!.composition).toMatchObject({ metal: 0.002, icy: 0 });
-    expect(group(made, 'trojans', 'neptune')!.composition.icy).toBeCloseTo(0.96, 9);
-  });
-
+describe('backgroundStep (step 16e of sprint 16c)', () => {
   it('changes nothing else, and is the same each time', () => {
     const before = solar();
     const after = backgroundStep(before, stageRng('sun', 'evolution'));
     expect({ ...after, background: [] }).toEqual(before);
-    expect(after.background).toEqual(made);
+    expect(after.background).toEqual(run(before));
     expect(
       backgroundStep(solar({ impactRate: undefined! }), stageRng('sun', 'evolution')).background,
     ).toEqual([]);

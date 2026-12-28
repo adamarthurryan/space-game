@@ -209,14 +209,8 @@ describe('fromSave (test 6)', () => {
     };
     getBody(system, 'star').star!.phase = 'red-giant';
     system.belts = ringedSystem().belts!;
-    const {
-      id: _id,
-      name: _name,
-      kind: _kind,
-      eccentricity: _e,
-      inclination: _i,
-      ...group
-    } = system.belts[0]!;
+    const { parentId, inner, outer, mass, counts, largestRadius, composition } = system.belts[0]!;
+    const group = { parentId, inner, outer, mass, counts, largestRadius, composition };
     system.background = [{ ...group, id: 'drifters', kind: 'drifters' }];
     expect(validateBodySystem(system)).toEqual([]);
     const w = createWorld(system, 0);

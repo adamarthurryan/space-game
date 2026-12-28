@@ -1053,7 +1053,8 @@ describe('background groups (step 16e of sprint 16c)', () => {
     expect('background' in build()).toBe(false);
   });
 
-  const { planetId: _planetId, ...noPlanet } = trojans();
+  const noPlanet = trojans();
+  delete noPlanet.planetId;
   const cases: [string, BackgroundGroup[], RegExp][] = [
     ['a repeated id', [trojans(), trojans()], /background trojans-jove: the id is used twice/],
     ['Trojans of no planet', [noPlanet], /only trojans have a planet, and always/],

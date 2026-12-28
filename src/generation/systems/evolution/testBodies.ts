@@ -6,7 +6,18 @@
 import { createRng } from '../../../foundation/math/rng';
 import { SOLAR_ELEMENTS } from '../cloud';
 import { iceMix } from './deposits/chemistry';
-import type { Bombarded, DiskFacts, Impact, StarFacts } from '../types';
+import { emptyWorkingSystem } from '../generate';
+import type {
+  BackgroundFacts,
+  BeltFacts,
+  Bombarded,
+  DiskFacts,
+  Impact,
+  PlanetKind,
+  StarFacts,
+  WorkingBody,
+  WorkingSystem,
+} from '../types';
 import type { EpisodeRule } from './episodes';
 import { evolveBody, stepContexts } from './evolve';
 import type { Process } from './processes';
@@ -206,3 +217,68 @@ export function evolveMade(
   );
   return { ...out, events: out.entries.map((e) => e.event), fixed, contexts, start: values };
 }
+
+const belt = (
+  group: BeltFacts['group'],
+  inner: number,
+  outer: number,
+  composition: BackgroundFacts['composition'],
+): BeltFacts => ({
+  group,
+  inner,
+  outer,
+  population: {
+    kind: group === 'inner-belt' ? 'asteroid' : 'kuiper',
+    eccentricity: 0.15,
+    inclination: 0.15,
+    mass: 2.4e21,
+    counts: { over1km: 200_000, over10km: 3_000, over100km: 30 },
+    largestRadius: 470,
+    composition,
+  },
+});
+
+/** A planet of rock, whatever its kind: only its mass and orbit count here. */
+export const planet = (
+  id: string,
+  kind: PlanetKind,
+  a: number,
+  e: number,
+  mass: number,
+): WorkingBody => ({
+  id,
+  kind,
+  mass: { iron: 0, rock: mass, water: 0, ices: 0, gas: 0 },
+  a,
+  e,
+  i: 0,
+  formedAt: a,
+  formedTime: 1e6,
+});
+
+/**
+ * The Solar System's planets, belts and rate of impacts, as the generator would hold them, for the rules
+ * that read a whole system. The belts are plain ones like the real two: `scenarios/`, a layer above,
+ * has the real figures, and its `background.test.ts` puts them here.
+ */
+export const solar = (patch: Partial<WorkingSystem> = {}): WorkingSystem => ({
+  ...emptyWorkingSystem('sun'),
+  star: { ...SUN, age: 4.57e9 },
+  disk: DISK,
+  bodies: [
+    planet('mercury', 'rocky', 0.387, 0.206, 0.055),
+    planet('venus', 'rocky', 0.723, 0.007, 0.815),
+    planet('earth', 'rocky', 1, 0.017, 1),
+    planet('mars', 'rocky', 1.524, 0.093, 0.107),
+    planet('jupiter', 'gas-giant', 5.203, 0.048, 317.8),
+    planet('saturn', 'gas-giant', 9.537, 0.054, 95.16),
+    planet('uranus', 'ice-giant', 19.19, 0.047, 14.54),
+    planet('neptune', 'ice-giant', 30.07, 0.009, 17.15),
+  ],
+  belts: [
+    belt('inner-belt', 2.1, 3.3, { stony: 0.17, carbonaceous: 0.75, metal: 0.08, icy: 0 }),
+    belt('outer-belt', 30, 50, { stony: 0, carbonaceous: 0, metal: 0, icy: 1 }),
+  ],
+  impactRate: { leftovers: 1, asteroids: 1, comets: 1 },
+  ...patch,
+});
