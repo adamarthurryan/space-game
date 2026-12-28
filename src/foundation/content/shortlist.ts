@@ -49,7 +49,7 @@ export const SHORTLIST: readonly ShortlistedSystem[] = [
   },
   {
     seed: 'seed-588',
-    reason: 'Rich in platinum, with two planets kept molten by the steam above them',
+    reason: 'Rich in platinum, with two planets baked down to bare rock after losing deep water',
   },
   {
     seed: 'seed-10014',
