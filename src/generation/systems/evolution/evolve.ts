@@ -51,7 +51,7 @@ import {
 } from './processes';
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
-import { lifeStory } from './rules/life';
+import { lifeStory, sentientWait, type SentientEvent } from './rules/life';
 import { beltStep } from './belts';
 import { ringStep } from './rings';
 import { depositStep } from './deposits/place';
@@ -421,7 +421,10 @@ export function evolveBody(
   // Last, life (S16c-34), from the finished log: nothing above reads it. After what caused it, where
   // they share a date.
   if (episodes.length > 0 && temperatures.length > 0) {
-    const story = lifeStory(body.values, fixed, entries, times.slice(first), temperatures);
+    const waits: Partial<Record<SentientEvent, Rng>> = {};
+    const story = lifeStory(body.values, fixed, entries, times.slice(first), temperatures, (event) =>
+      sentientWait((waits[event] ??= purposeRng(stage, id, event))),
+    );
     if (story.length > 0) {
       for (const { changes } of story) assign(values, changes!);
       const oxidised = story.find((e) => e.event === 'oxidising-by-life');

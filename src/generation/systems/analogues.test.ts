@@ -160,7 +160,7 @@ describe("the analogues' life (S16c-34)", () => {
     runs.flatMap((r) => r.entries.find((e) => e.event === event)?.time ?? []).sort((p, q) => p - q);
   const middle = (times: number[]) => times[times.length >> 1]! / GYR;
 
-  const STAGE_YEARS = [OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS, SENTIENT_LIFE_YEARS];
+  const STAGE_YEARS = [OXYGEN_LIFE_YEARS, COMPLEX_LIFE_YEARS];
 
   it('Earth: oxygen in every run whose seas last, and as far on as its extinctions leave time for', () => {
     const runs = lives('earth', EARTH);
@@ -180,11 +180,16 @@ describe("the analogues' life (S16c-34)", () => {
         }
         clock = until;
       }
-      expect(r.values.life).toBe(LIFE_STATES[stage]);
+      // Sentient life comes by chance, and never sooner than its years.
+      const sentient = r.entries.find((e) => e.event === 'sentient-life')?.time;
+      expect(r.values.life).toBe(sentient === undefined ? LIFE_STATES[stage] : 'sentient');
+      if (sentient === undefined) continue;
+      const complex = r.entries.find((e) => e.event === 'complex-life')!.time;
+      const last = Math.max(complex, ...extinctions.filter((x) => x < sentient));
+      expect(sentient - last).toBeGreaterThanOrEqual(SENTIENT_LIFE_YEARS);
     }
     // Snowballs, 1.65 a run, hold it back: 155 of the 200 reach complex life (the plan asked for
-    // all) and 133 of those sentient life, 17 are still making oxygen today, and 28 never had life
-    // (step 14c).
+    // all), 17 are still making oxygen today, and 28 never had life (step 14c).
     expect(dates(runs, 'complex-life').length / RUNS).toBeGreaterThan(0.7);
     // Billions of years after the Sun formed (the real ones: 0.8 to 1, about 2.2, and 3 to 4).
     expect(middle(dates(runs, 'simple-life'))).toBeCloseTo(0.8, 0);
@@ -208,9 +213,10 @@ describe("the analogues' life (S16c-34)", () => {
     for (const r of lives('venus', VENUS)) expect(r.values.life).toBe('none');
   });
 
-  it('Europa: under its ice, simple, complex and then sentient; Ganymede’s ocean doesn’t touch its rock', () => {
+  it('Europa: under its ice, simple and then complex; Ganymede’s ocean doesn’t touch its rock', () => {
     for (const r of lives('europa', EUROPA, { layering: 'layered' })) {
-      expect(r.values).toMatchObject({ life: 'none', lifeUnderIce: 'sentient' });
+      expect(r.values).toMatchObject({ life: 'none' });
+      expect(['complex', 'sentient']).toContain(r.values.lifeUnderIce);
       expect(r.events).not.toContain('oxygen-life');
     }
     for (const r of lives('ganymede', GANYMEDE, { layering: 'layered' })) {

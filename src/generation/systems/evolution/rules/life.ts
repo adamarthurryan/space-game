@@ -1,7 +1,8 @@
 /**
  * Stage 6's life (S16c-34, S16c-30 in planning/sprint-16c.md; decision 664): certain wherever its
- * conditions hold for long enough, with no draw at all. `lifeStory` reads a body's log and its
- * temperatures once the body has been stepped, and gives life's own entries, each at its own date.
+ * conditions hold for long enough, with no draw but one, the wait for sentient life (`sentientWait`).
+ * `lifeStory` reads a body's log and its temperatures once the body has been stepped, and gives life's
+ * own entries, each at its own date.
  *
  * - **Why a pass over the log** and not rules tried at each step: the last steps are up to a fifth of the
  *   age long, and a stage, an extinction and the next stage may all fall in one. The log already dates
@@ -10,14 +11,17 @@
  *   the water it oxidises, which only the deposits read.
  * - **At the surface**: seas (under a snowball's ice too: `hasSeas`) no hotter than
  *   `LIFE_MAX_TEMPERATURE`. One clock at a time: from when the conditions began to simple life, from then
- *   to oxygen-making life, from then to complex life, and from then to sentient life. Conditions that end take the life and the clock.
+ *   to oxygen-making life, from then to complex life, and from then to sentient life. Conditions that end
+ *   take the life and the clock.
  * - **An extinction** (`life-reset`) leaves life at its stage and starts its clock to the next one again
  *   (step 14c): 100 million years short of complex life, the oxygen-makers need the whole billion again.
- *   It holds for simple life too; at the last stage it is only logged.
+ *   It holds for simple life too; complex life draws a new wait for sentient life; at the last stage it is
+ *   only logged.
  * - **Under the ice**: an ocean touching rock (`oceanOnRock`), at its own freezing point and out of reach
  *   of what happens above. Kept off the `Body`: the summary's `hidden` tells it.
  */
 
+import { next, type Rng } from '../../../../foundation/math/rng';
 import { LIFE_STATES, lifeReached } from '../../../../model/system/body';
 import type { HistoryEntry } from '../../types';
 import { floorPressure, ROCK_FLOOR_PRESSURE } from '../processes';
@@ -30,10 +34,21 @@ export const OXYGEN_LIFE_YEARS = 1e9;
 /** Complex life: this many years after oxygen-making life, or after its last extinction. */
 export const COMPLEX_LIFE_YEARS = 1e9;
 /**
- * Sentient life: this many years after complex life, or after its last extinction (step 14c, the
- * user's, for fun: it does nothing). On Earth some 540 million years, from the first animals to us.
+ * Sentient life (steps 14c and 15, the user's, for fun: it does nothing) can't come sooner than this
+ * after complex life, or after its last extinction… The model's complex life, a billion years after
+ * oxygen-making life, is Earth's first cells with a nucleus and its first many-celled life, some 1.6 to
+ * 2 billion years ago (the oldest fossils of both are about 1.65 and 1.63: Miao et al. 2024, Science
+ * Advances 10, eadk3208), so we came about that long after it.
  */
-export const SENTIENT_LIFE_YEARS = 5e8;
+export const SENTIENT_LIFE_YEARS = 1.5e9;
+/**
+ * …and then by chance: this many years more on average, about 18% in each billion. This and
+ * `SENTIENT_LIFE_YEARS` were chosen for play, by the user and the build, to keep it rare: no survey
+ * says how often it comes.
+ */
+export const SENTIENT_WAIT = 5e9;
+/** Years to wait past `SENTIENT_LIFE_YEARS`: exponential, mean `SENTIENT_WAIT`. One draw. */
+export const sentientWait = (rng: Rng): number => -SENTIENT_WAIT * Math.log(1 - next(rng));
 /** Life under ice: an ocean touching rock for this many years. */
 export const UNDER_ICE_YEARS = 5e8;
 /**
@@ -54,7 +69,10 @@ export const RESET_WINDOW = 3e8;
 /** Years oxygen stays in the air once the life that made it has ended. */
 export const OXYGEN_FADE = 1e8;
 
-/** The stages under the ice, with their events: years from the ocean's beginning. */
+/**
+ * The stages under the ice, with their events: years from the ocean's beginning (sentient life's wait
+ * comes on top).
+ */
 const UNDER_ICE = [
   ['simple', 'life-under-ice', UNDER_ICE_YEARS],
   ['complex', 'complex-under-ice', COMPLEX_UNDER_ICE_YEARS],
@@ -62,6 +80,7 @@ const UNDER_ICE = [
 ] as const;
 /** Where these stand in `LIFE_STATES`. */
 const OXYGEN = 2;
+const COMPLEX = 3;
 const SENTIENT = 4;
 /** Whether this life fills the air with oxygen. */
 export const makesOxygen = (life: BodyStateValues['life']): boolean =>
@@ -226,6 +245,9 @@ export function swing(track: Track, from: number, to: number, since: number): nu
 
 type Changes = Partial<BodyStateValues>;
 
+/** Sentient life's events: at the surface, and under the ice. */
+export type SentientEvent = 'sentient-life' | 'sentient-under-ice';
+
 /** What a body's log says of its water at a date. */
 interface Water {
   state: BodyStateValues['waterState'];
@@ -241,7 +263,9 @@ const goneBy = (state: BodyStateValues['waterState']): LifeCause =>
 /**
  * Life's entries, oldest first, for a body whose stage 6 `entries` are in order of time: `start` its
  * values as it joined, `times` and `temperatures` the ends of its steps (`BodyHistory.temperatures`),
- * the last the end of its story. Pure; draws nothing. Two bodies with the same dates and temperatures
+ * the last the end of its story. `wait` gives sentient life's wait past `SENTIENT_LIFE_YEARS`
+ * (`sentientWait`, from a stream per event): asked for only when complex life comes, and again after
+ * each of its extinctions. Pure but for that. Two bodies with the same dates, temperatures and waits
  * have the same story, whatever their steps.
  */
 export function lifeStory(
@@ -250,6 +274,7 @@ export function lifeStory(
   entries: readonly HistoryEntry[],
   times: readonly number[],
   temperatures: readonly number[],
+  wait: (event: SentientEvent) => number,
 ): HistoryEntry[] {
   const out: HistoryEntry[] = [];
   const wet =
@@ -287,6 +312,9 @@ export function lifeStory(
   /** Under the ice: how far, and since when there has been an ocean. */
   let below = 0;
   let oceanSince: number | undefined = water.underIce && onRock ? now : undefined;
+  /** Sentient life's waits, drawn when complex life came or was last set back. */
+  let sentientIn = 0;
+  let sentientBelowIn = 0;
 
   const oxygenLost = (time: number): Changes => (stage >= OXYGEN ? { oxygenLostAt: time } : {});
   const die = (time: number, cause: LifeCause) => {
@@ -300,6 +328,7 @@ export function lifeStory(
     resets += 1;
     log('life-reset', time, { lifeResets: resets }, { cause, life: LIFE_STATES[stage]! });
     clock = time;
+    if (stage === COMPLEX) sentientIn = wait('sentient-life');
     // What made this one doesn't make another.
     swingSince = time;
   };
@@ -316,22 +345,25 @@ export function lifeStory(
       if (!oxidising && !already) log('oxidising-by-life', time, { oxidising: true });
       oxidising = true;
     }
+    if (stage === COMPLEX) sentientIn = wait('sentient-life');
   };
 
   /** Runs the clocks to `to`, while nothing the log dates happens. */
   const run = (to: number) => {
     while (oceanSince !== undefined && below < UNDER_ICE.length) {
       const [lifeUnderIce, event, years] = UNDER_ICE[below]!;
-      const due = oceanSince + years;
+      const due = oceanSince + years + (lifeUnderIce === 'sentient' ? sentientBelowIn : 0);
       if (due > to) break;
       below += 1;
+      if (lifeUnderIce === 'complex') sentientBelowIn = wait('sentient-under-ice');
       log(event, due, { lifeUnderIce });
     }
     while (seas && now < to) {
       const turn = crossing(track, now, to, hot);
       const until = turn ?? to;
       if (!hot) {
-        const due = stage < SENTIENT ? clock + YEARS[stage]! : Infinity;
+        const more = stage === COMPLEX ? sentientIn : 0;
+        const due = stage < SENTIENT ? clock + YEARS[stage]! + more : Infinity;
         // Since life began: what happened before cost it nothing.
         const upTo = Math.min(until, due);
         const swung = stage > 0 ? swing(track, now, upTo, swingSince) : undefined;

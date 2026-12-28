@@ -1266,17 +1266,17 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
 
   it('life wherever its conditions held for long enough, and only there (S16c-34)', () => {
     // Measured: surface life ever 35.9%, today 31.9%, oxygen-making 29.1%, complex 25.7%,
-    // sentient 24.3%, an extinction 9.4% (step 14c, which counts simple life's too); life under ice
-    // 23.6%, complex 14.3%, sentient 12.4% (seed-1 to seed-1000).
+    // sentient 9.8% (by chance since step 15), an extinction 9.4% (step 14c, which counts simple
+    // life's too); life under ice 23.6%, complex 14.3%, sentient 4.5% (seed-1 to seed-1000).
     const shares: [number, number, number][] = [
       [stats.having.lifeEver, 0.3, 0.42],
       [stats.having.life, 0.26, 0.38],
       [stats.having.complexLife, 0.2, 0.31],
-      [stats.having.sentientLife, 0.18, 0.3],
+      [stats.having.sentientLife, 0.06, 0.14],
       [stats.having.lifeSetBack, 0.05, 0.14],
       [stats.having.lifeUnderIce, 0.18, 0.3],
       [stats.having.complexUnderIce, 0.1, 0.19],
-      [stats.having.sentientUnderIce, 0.08, 0.17],
+      [stats.having.sentientUnderIce, 0.02, 0.08],
     ];
     for (const [share, low, high] of shares) {
       expect(share).toBeGreaterThan(low);
@@ -1304,7 +1304,10 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
               ...dates('life-reset'),
             ].filter((x) => x < t);
             // The latest of them, so no extinction is passed over.
-            expect(Math.abs(t - Math.max(...starts) - years), `${what} ${stage}`).toBeLessThan(10);
+            const after = t - Math.max(...starts) - years;
+            expect(after, `${what} ${stage}`).toBeGreaterThan(-10);
+            // Sentient life alone waits longer, by chance.
+            if (stage !== 'sentient-life') expect(after, `${what} ${stage}`).toBeLessThan(10);
           }
         }
         // Every snowball is an extinction of what life there is, at its own date.
