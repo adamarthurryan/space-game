@@ -17,7 +17,7 @@ import {
   RAW_MATERIAL_IDS,
   type RawMaterialId,
 } from '../../../../foundation/content/materials';
-import { fork, type Rng } from '../../../../foundation/math/rng';
+import { fork, forkThrice, type Rng } from '../../../../foundation/math/rng';
 import { G } from '../../../../foundation/math/units';
 import type { BodyId, Deposit, DepositGrade, WorldFacts } from '../../../../model/system/body';
 import {
@@ -55,6 +55,7 @@ const MATERIAL_ORDER = new Map<RawMaterialId, number>(RAW_MATERIAL_IDS.map((id, 
 
 /** A body's deposits in S16-9's order: by `RAW_MATERIAL_IDS`, then rich first, then largest first. */
 export function orderDeposits(deposits: readonly Deposit[]): Deposit[] {
+  if (deposits.length < 2) return [...deposits];
   return [...deposits].sort(
     (p, q) =>
       MATERIAL_ORDER.get(p.material)! - MATERIAL_ORDER.get(q.material)! ||
@@ -62,6 +63,9 @@ export function orderDeposits(deposits: readonly Deposit[]): Deposit[] {
       q.tonnes - p.tonnes,
   );
 }
+
+/** What a rule that reads no other sees. */
+const NONE: readonly Deposit[] = [];
 
 /** Rule ids by place in each table, for checking `reads` (built once per table). */
 const TABLE_INDEX = new WeakMap<readonly DepositRule[], ReadonlyMap<string, number>>();
@@ -92,12 +96,12 @@ export function placeDeposits(
 ): Deposit[] {
   checkReads(rules);
   const out: Deposit[] = [];
-  let own: Rng | undefined;
   for (const rule of rules) {
+    if (!rule.applies(input)) continue;
     const reads = rule.reads;
-    const placed = reads ? out.filter((d) => reads.includes(d.rule)) : [];
-    if (!rule.applies(input) || !rule.when(input, placed)) continue;
-    const stream = fork((own ??= purposeRng(stage, input.id, 'deposit')), rule.id);
+    const placed = reads ? out.filter((d) => reads.includes(d.rule)) : NONE;
+    if (!rule.when(input, placed)) continue;
+    const stream = forkThrice(stage, input.id, 'deposit', rule.id);
     const instances = rule.each ? rule.each(input) : [undefined];
     for (const instance of instances) {
       const rng = instance ? fork(stream, instance.key) : stream;

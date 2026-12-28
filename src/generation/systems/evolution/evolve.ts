@@ -18,9 +18,9 @@
  *   state gives its last state exactly (`replay.ts`). A body's entries are kept oldest first.
  */
 
-import { fork, next, type Rng } from '../../../foundation/math/rng';
+import { forkThrice, next, type Rng } from '../../../foundation/math/rng';
 import type { BodyId } from '../../../model/system/body';
-import { bodyRng } from '../seed';
+import { purposeRng } from '../seed';
 import { AU_KM } from '../../../foundation/math/units';
 import { SUN_RADIUS_KM } from '../disk';
 import {
@@ -302,10 +302,7 @@ export function evolveBody(
   const certainOf = applicable.map((r) => r.odds === 1);
   /** Whether a rule's effect takes its stream (its fourth argument). */
   const drawsOf = applicable.map((r) => r.effect.length >= 4);
-  // `purposeRng(stage, id, rule.id)`, with the body's stream made once for all its rules.
-  let own: Rng | undefined;
-  const streamOf = (k: number): Rng =>
-    (streams[k] ??= fork((own ??= bodyRng(stage, id)), applicable[k]!.id));
+  const streamOf = (k: number): Rng => (streams[k] ??= purposeRng(stage, id, applicable[k]!.id));
 
   const dated = episodes.filter((r) => r.applies(fixed));
   const stripped = episodes.length > 0 && fixed.giantImpact?.stripped !== undefined;
@@ -313,7 +310,7 @@ export function evolveBody(
     now,
     log: (event, time, changes, data) => log(event, time, apply(values, changes) ?? {}, data),
     set: (changes) => assign(values, changes),
-    rng: (kind) => (episodeStreams[kind] ??= fork((own ??= bodyRng(stage, id)), kind)),
+    rng: (kind) => (episodeStreams[kind] ??= purposeRng(stage, id, kind)),
   };
   const episodeStreams: Partial<Record<EpisodeKind, Rng>> = {};
 
@@ -392,11 +389,10 @@ export function evolveBody(
     first < contexts.length &&
     processes.includes(iceOutgassing)
   ) {
-    let ongoing: Rng | undefined;
     const changes = dutyCycleDraws(
       values,
       now(),
-      (process) => fork((ongoing ??= fork((own ??= bodyRng(stage, id)), 'ongoing')), process),
+      (process) => forkThrice(stage, id, 'ongoing', process),
       end.time,
     );
     if (changes) assign(values, changes);

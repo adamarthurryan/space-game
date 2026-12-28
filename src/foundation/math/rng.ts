@@ -95,6 +95,14 @@ export function forkTwice(rng: Rng, first: string, second: string): Rng {
   return fromPath(`${rng.path}/${first}/${second}`);
 }
 
+/** `forkTwice(rng, first, second)` forked again by `third`, without making the streams between. */
+export function forkThrice(rng: Rng, first: string, second: string, third: string): Rng {
+  checkSegment('label', first);
+  checkSegment('label', second);
+  checkSegment('label', third);
+  return fromPath(`${rng.path}/${first}/${second}/${third}`);
+}
+
 /** A uniform integer in [0, 2³²). */
 export function nextUint32(rng: Rng): number {
   const { a, b, c, d } = rng;
