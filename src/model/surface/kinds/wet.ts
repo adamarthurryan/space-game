@@ -13,8 +13,8 @@ import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
-import { basinCraters, leastCrater, type Prepare } from './ground';
-import { createWetPlace, wetGround } from './wetGround';
+import { basinCraters, clamp, coverOf, lay, layOver, leastCrater, type Prepare } from './ground';
+import { createWetPlace, erosionOf, wetGround } from './wetGround';
 
 /** K: the sea freezes, a little under water's own point for its salt (the Earth's, at 3.5%). */
 const SEA_FREEZES = 271.35;
@@ -24,10 +24,20 @@ const EARTH_BELT = (28 * Math.PI) / 180;
 const EARTH_SPIN = 6371 / 23.93;
 
 /**
- * km of depth by which the sea floor's light falls to a third. In truth a few tens of metres; drawn out as
- * maps of the Earth with its sea floor are, so that shelves and ridges show (S16d-2's stretch).
+ * km of depth by which what the sea floor sends back falls to a third. The clearest ocean dims blue light by
+ * some 2 to 3% a metre, and it goes down and up again: about 20 m (from general knowledge; no source read for it). So
+ * a floor shows only on banks and at the very edge of the land, never through an ocean.
  */
-const SEA_CLEAR = 1.3;
+const SEA_CLEAR = 0.02;
+/** How much of the floor's own light comes up through this many km of sea, 0 to 1. */
+export const floorShows = (deep: number): number => Math.exp(-deep / SEA_CLEAR);
+/**
+ * km: the depth at which the shelf round a continent breaks off to the deep, about 130 m on the Earth, where the sea
+ * stood in its ice ages. Banks on it lie shallower.
+ */
+const SHELF_BREAK = 0.13;
+/** km by which the green and brown of rivers' mud and of stirred shelves falls to a third. */
+const MURKY = 0.05;
 /** km for a unit of height on the floor of a sea with no land, about the Earth's from ridge to plain. */
 const SEA_FLOOR = 6;
 
@@ -73,10 +83,27 @@ export function nightIceFrom(input: SurfaceInput): number | null {
   return cold;
 }
 
+/** What the land's colours go by on the whole, before place. */
+export function landOf({ world }: Pick<SurfaceInput, 'world'>): {
+  /** The less sea there is to rain from, the drier the land; heat dries it too. */
+  dryness: number;
+  /** Lava still new and dark, 1, to lava buried in dust and rotted to soil, −1, by its age. */
+  newness: number;
+} {
+  return {
+    dryness:
+      0.78 -
+      0.5 * Math.sqrt(world.water?.cover ?? 0) +
+      0.22 * smoothstep(305, 400, world.temperature),
+    newness: 1 - 2 * smoothstep(6.5, 9.3, Math.log10(Math.max(1, world.surfaceAge))),
+  };
+}
+
 export const wet: Prepare = (input, features, width) => {
   const { world, frame, radius } = input;
   const ground = wetGround(input, basinCraters(features), width);
   const { seaLevel, lavaLevel, scale, drowned } = ground;
+  const erosion = erosionOf(input);
   const root = createRng(world.seed);
   const moist = createNoise(fork(root, 'moisture'));
   const moistAt = octavesOf(moist, 2.1, 3, 0.55);
@@ -88,9 +115,7 @@ export const wet: Prepare = (input, features, width) => {
   const wear = Math.min(1, ((world.cratering?.density ?? 0) / CRATER_CAP) ** 0.25);
 
   const water = world.water!;
-  // The less sea there is to rain from, the drier the land; heat dries it too.
-  const dryness =
-    0.78 - 0.5 * Math.sqrt(water.cover) + 0.22 * smoothstep(305, 400, world.temperature);
+  const { dryness, newness } = landOf(input);
   const beltAt = beltsOf(input);
   const fx = Math.cos(frame.facing ?? 0);
   const fy = Math.sin(frame.facing ?? 0);
@@ -126,41 +151,57 @@ export const wet: Prepare = (input, features, width) => {
     return belt;
   };
   const venting = world.volcanic;
+  // A shelf is the sediment the land has shed: as wide as the weather has been busy.
+  const shelfWidth = 0.008 + 0.05 * erosion;
+  // Weather creeps soil over a flow's margin.
+  const lavaMargin = 0.01 + 0.05 * erosion;
+  // The ice's edge comes and goes with the seasons, so it thins over some of its reach.
+  const capThins = cap === null ? 0 : 0.18 * (1 - cap);
 
   return {
     at(cell, x, y, z, out) {
       ground.at(cell, x, y, z, place);
-      const { height, wobble, chain } = place;
+      const { height, wobble, chain, broad, worn } = place;
       const sea = drowned || height < seaLevel;
       const fine = mottleAt(x, y, z);
       const above = height - seaLevel;
 
-      let ice = false;
-      // High ground is colder, and open water slower to freeze.
-      const lift = sea ? -0.12 : Math.min(0.5, 1.2 * above);
-      if (cap !== null) ice = 1 - Math.abs(z) < (1 - cap) * (1 + 0.8 * wobble + 0.25 * lift);
-      else if (night !== null) ice = x * fx + y * fy < night + 0.45 * wobble + 0.15 * lift;
+      let ice = 0;
+      // High ground is colder, and open water slower to freeze. By the broad lie of the land, as ice flows.
+      const lift = sea ? -0.12 : Math.min(0.5, 1.2 * Math.max(0, broad - seaLevel));
+      if (cap !== null) {
+        const edge = (1 - cap) * (1 + 0.4 * wobble + 0.25 * lift + 0.2 * fine);
+        ice = coverOf(edge - (1 - Math.abs(z)), capThins);
+      } else if (night !== null) {
+        const edge = night + 0.17 * wobble + 0.15 * lift + 0.05 * fine;
+        ice = coverOf(edge - (x * fx + y * fy), 0.08);
+      }
 
       if (sea) {
         out.elevation = scale * seaLevel;
         out.wear = 0;
-        if (ice) {
-          out.unit = UNIT['sea-ice'];
-          // Floes and leads.
-          out.mix = clamp(0.25 + 0.8 * wobble + 0.9 * fine);
-          return;
+        const under = -above;
+        let deep: number;
+        if (drowned) deep = Math.max(0, shoal + kmDeep * under);
+        else {
+          // Down over the shelf, slowly, then off its edge.
+          const shelf = shelfWidth * Math.max(0.15, 1 - chain + 1.5 * wobble);
+          const breaks = SHELF_BREAK * Math.max(0.12, 0.8 + 2 * moistAt(z, x, y));
+          deep =
+            under < shelf ? breaks * (under / shelf) ** 1.5 : breaks + kmDeep * (under - shelf);
         }
-        out.unit = UNIT.water;
-        const deep = shoal - kmDeep * above;
         const bend = 0.12 * bendAt(x, y, z);
         const current = flowAt(x + bend, y - bend, z);
-        // Clear and dark where dry winds sink and nothing stirs the water; paler where it wells up.
-        const winds = windsAt(x, y, z);
-        // …and clouded along the ridges of a world whose sea floor still erupts.
-        const vents = venting ? 0.55 * chain * (0.5 + current) : 0;
-        out.mix = clamp(
-          (1 - 0.95 * Math.exp(-deep / SEA_CLEAR)) * (0.76 + 0.55 * current + 0.16 * winds - vents),
-        );
+        // The open sea is nearly one colour: a little darker where dry winds sink and nothing stirs the water, a
+        // little greener where it wells up and feeds what lives there.
+        let mix = 0.94 + 0.1 * current + 0.03 * windsAt(x, y, z);
+        mix -= 0.2 * erosion * Math.exp(-deep / MURKY);
+        // Gas and mineral from a volcano whose top is near the surface stain the water over it.
+        if (venting && chain > 0) mix -= 0.12 * chain * Math.exp(-deep / 0.3);
+        mix -= 0.95 * floorShows(deep);
+        lay(out, UNIT.water, mix);
+        // Floes and leads, thinner towards the open water.
+        layOver(out, UNIT['sea-ice'], 0.55 - 0.35 * ice + 0.6 * wobble + 0.7 * fine, ice);
         return;
       }
 
@@ -169,34 +210,33 @@ export const wet: Prepare = (input, features, width) => {
       if (craters) {
         stampCraters(craters, cell, x, y, z, Infinity, 0.6 * wobble, crater);
         out.elevation += crater.height;
-        out.wear = wear * (1 - crater.fresh);
-      }
-      if (ice) {
-        out.unit = UNIT['water-ice'];
-        out.mix = clamp(0.05 + 0.12 * fine + 0.3 * chain);
-        return;
+        out.wear = clamp(wear * (1 - crater.fresh));
       }
       const winds = windsAt(x, y, z);
       const dry =
         dryness + 0.42 * winds + 0.5 * Math.min(0.5, above) - 0.12 + 1.5 * moistAt(x, y, z);
-      if (place.lavaOrder < lavaLevel) {
-        out.unit = UNIT.lava;
-        // Wet ground rots lava to soil and dry wind buries it in dust; what is dark is new.
+      // Soil or sand, wetter on the filled lowlands by the shore; bare rock on the heights, broken by the finer
+      // relief and thinning out downhill.
+      lay(out, UNIT.soil, 1 - dry + 0.25 * fine + 0.12 * worn);
+      const bare = chain * (1 + 0.6 * fine) + 0.3 * above;
+      layOver(
+        out,
+        UNIT['bare-rock'],
+        0.35 + 0.5 * (1 - dry) + 0.45 * fine,
+        coverOf(bare - 0.55, 0.35),
+      );
+      const flows = lavaLevel - place.lavaOrder;
+      if (flows > -lavaMargin) {
+        // Wet ground rots lava to soil and dry wind buries it in dust, given time; what is dark is new.
         const dusty = 0.3 * winds + 0.3 * (dryness - 0.6) - 0.35 * Math.min(0.5, above);
-        out.mix = clamp(0.5 - dusty - 1.5 * moistAt(y, z, x) + 0.3 * fine + 0.3 * chain);
-        return;
+        layOver(
+          out,
+          UNIT.lava,
+          0.5 + 0.3 * newness - dusty - 1.5 * moistAt(y, z, x) + 0.3 * fine + 0.3 * chain,
+          coverOf(flows, lavaMargin),
+        );
       }
-      // Bare rock on the heights, broken by the finer relief, and soil or sand below.
-      const bare = chain * (1 + 1.4 * fine) + 0.3 * above;
-      if (bare > 0.55) {
-        out.unit = UNIT['bare-rock'];
-        out.mix = clamp(0.35 + 0.5 * (1 - dry) + 0.8 * fine);
-      } else {
-        out.unit = UNIT.soil;
-        out.mix = clamp(1 - dry + 0.25 * fine);
-      }
+      layOver(out, UNIT['water-ice'], 0.05 + 0.12 * fine + 0.3 * chain, ice);
     },
   };
 };
-
-const clamp = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);

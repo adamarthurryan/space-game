@@ -3,10 +3,28 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { WorldFacts } from '../system/body';
 import { testWorlds } from '../system/testSystem';
-import { iceShape, relaxationOf, rockShape } from './craters';
+import {
+  cellOf,
+  craterField,
+  createStamp,
+  iceShape,
+  relaxationOf,
+  rockShape,
+  stampCraters,
+} from './craters';
 import { surfaceFeatures, type Feature } from './features';
 import { surfaceKey, type SurfaceInput } from './input';
-import { familyOf, FINEST_WIDTH, surfaceAt, surfaceLayers, type SurfaceLayers } from './layers';
+import {
+  familyOf,
+  FINEST_WIDTH,
+  LAYERS,
+  surfaceAt,
+  surfaceLayers,
+  type SurfaceLayers,
+} from './layers';
+import { createPlace, lay, layOver } from './kinds/ground';
+import { floorShows } from './kinds/wet';
+import { erosionOf } from './kinds/wetGround';
 import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
 import { paint } from './paint';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
@@ -45,6 +63,48 @@ function shareOf({ width, height }: SurfaceLayers, is: (at: number) => boolean):
     }
   }
   return sum / all;
+}
+
+/** The share of the sphere a material holds, with what it holds of the pixels on its edges. */
+function heldBy(layers: SurfaceLayers, unit: number): number {
+  const part = (at: number) => layers.share[at]! / 255;
+  let sum = 0;
+  let all = 0;
+  for (let at = 0; at < layers.unit.length; at++) {
+    const area = Math.cos(rowLatitude(Math.floor(at / layers.width), layers.height));
+    all += area;
+    if (layers.unit[at] === unit) sum += area * (1 - part(at));
+    else if (layers.other[at] === unit) sum += area * part(at);
+  }
+  return sum / all;
+}
+
+/** An sRGB byte as linear light, 0 to 1. */
+const linear = (byte: number): number =>
+  byte <= 10.3 ? byte / 255 / 12.92 : ((byte / 255 + 0.055) / 1.055) ** 2.4;
+
+/** A map's mean colour by area, linear. */
+function meanColour(input: SurfaceInput, width = WIDTH): [number, number, number] {
+  const map = mapOf(input, width);
+  const sum: [number, number, number] = [0, 0, 0];
+  let all = 0;
+  for (let at = 0; at < map.length / 4; at++) {
+    const area = Math.cos(rowLatitude(Math.floor(at / width), width / 2));
+    all += area;
+    for (const c of [0, 1, 2] as const) sum[c] += area * linear(map[4 * at + c]!);
+  }
+  return [sum[0] / all, sum[1] / all, sum[2] / all];
+}
+
+/** Pairs of neighbours, east and south, one of this material and the other not. */
+function edgesOf({ unit, width }: SurfaceLayers, of: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let at = 0; at < unit.length - width; at++) {
+    for (const next of [at + 1, at + width]) {
+      if ((at + 1) % width !== 0 && (unit[at] === of) !== (unit[next] === of)) out.push([at, next]);
+    }
+  }
+  return out;
 }
 
 /** The pixels between two shares of a feature's radius from its centre. */
@@ -96,7 +156,7 @@ describe('a surface is made the same every time', () => {
     for (let k = 1; k < cuts.length; k++) {
       const [from, to] = [cuts[k - 1]!, cuts[k]!];
       const part = surfaceLayers(input, surfaceFeatures(input), spec(), from, to);
-      for (const key of ['elevation', 'unit', 'wear', 'mix', 'temperature'] as const) {
+      for (const key of LAYERS) {
         expect(part[key], key).toEqual(whole[key].slice(from * WIDTH, to * WIDTH));
       }
     }
@@ -404,9 +464,117 @@ describe('wet worlds', () => {
       const layers = layersOf(input);
       const map = paint(layers, input, 'visible');
       const land = [...layers.unit.keys()].filter((at) => layers.unit[at] === UNIT.soil);
-      return land.reduce((sum, at) => sum + map[4 * at]! / map[4 * at + 2]!, 0) / land.length;
+      // As light, not as sRGB's bytes, which draw ratios together.
+      const ratio = (at: number) => linear(map[4 * at]!) / linear(map[4 * at + 2]!);
+      return land.reduce((sum, at) => sum + ratio(at), 0) / land.length;
     };
-    expect(redness(true)).toBeGreaterThan(1.25 * redness(false));
+    expect(redness(true)).toBeGreaterThan(1.4 * redness(false));
+  });
+});
+
+describe('one kind of ground gives way to another', () => {
+  it('a material laid over is the unit from a half up, whatever lies beneath', () => {
+    const at = createPlace();
+    lay(at, UNIT.soil, 0.2);
+    layOver(at, UNIT['bare-rock'], 0.6, 0.4);
+    expect([at.unit, at.other, at.share]).toEqual([UNIT.soil, UNIT['bare-rock'], 0.4]);
+    layOver(at, UNIT.lava, 0.9, 0.49);
+    expect([at.unit, at.other, at.share]).toEqual([UNIT.soil, UNIT.lava, 0.49]);
+    layOver(at, UNIT['water-ice'], 0.1, 0.51);
+    expect([at.unit, at.other]).toEqual([UNIT['water-ice'], UNIT.soil]);
+    expect(at.share).toBeCloseTo(0.49, 10);
+    layOver(at, UNIT.water, 0, 1);
+    expect([at.unit, at.share]).toEqual([UNIT.water, 0]);
+    layOver(at, UNIT.lava, 0, 0);
+    expect(at.share).toBe(0);
+  });
+
+  it('its edges are shared between the two, and what each holds is still the facts’ share', () => {
+    const { moon, warmEarth, arid } = testInputs();
+    for (const [input, unit, share] of [
+      [moon, UNIT.lava, 0.35],
+      [warmEarth, UNIT.water, warmEarth.world.water!.cover],
+      [arid, UNIT.lava, 0.6 * (1 - 0.016)],
+    ] as const) {
+      const layers = layersOf(input, 512);
+      expect(Math.abs(heldBy(layers, unit) - share)).toBeLessThan(Math.PI / 256);
+      const edges = edgesOf(layers, unit);
+      expect(edges.length).toBeGreaterThan(100);
+      const shared = edges.filter(([a, b]) => layers.share[a]! + layers.share[b]! > 25);
+      // All but where the edge runs just between two pixels, so that neither holds any of the other.
+      expect(shared.length / edges.length).toBeGreaterThan(0.9);
+    }
+  });
+
+  it('storms have no hard edge', () => {
+    const { jupiter } = testInputs();
+    const layers = layersOf(withWorld(jupiter, { surfaceAge: 2e9 }), 1024);
+    const edges = edgesOf(layers, UNIT.storm);
+    expect(edges.length).toBeGreaterThan(20);
+    // A sharp edge's pair holds a pixel's worth between them on the mean of a half; a fading one's, near all of it.
+    // The least storms are a few pixels wide, so theirs fade in fewer.
+    const shares = edges.map(([a, b]) => layers.share[a]! + layers.share[b]!);
+    expect(Math.min(...shares)).toBeGreaterThan(25);
+    expect(shares.reduce((sum, s) => sum + s, 0) / shares.length).toBeGreaterThan(170);
+  });
+});
+
+describe('the sea', () => {
+  it('hides its floor a little way down, and is nearly one colour out from land', () => {
+    expect(floorShows(0)).toBe(1);
+    expect(floorShows(0.01)).toBeGreaterThan(0.5);
+    expect(floorShows(0.1)).toBeLessThan(0.01);
+    const { warmEarth } = testInputs();
+    const { unit, mix } = layersOf(warmEarth);
+    const sea = [...mix.keys()].filter((at) => unit[at] === UNIT.water).map((at) => mix[at]! / 255);
+    sea.sort((a, b) => a - b);
+    // All but the shelves; and those are paler, at the very edge of the land.
+    expect(sea.at(-1)! - sea[Math.floor(0.12 * sea.length)]!).toBeLessThan(0.12);
+    expect(sea[0]!).toBeLessThan(0.6);
+  });
+
+  it('has smooth shores where thick air has worn them, and rough ones where little has', () => {
+    const { warmEarth } = testInputs();
+    const thin = { ...warmEarth.world.atmosphere, pressure: 0.007 };
+    expect(erosionOf(warmEarth)).toBeGreaterThan(
+      4 * erosionOf(withWorld(warmEarth, { atmosphere: thin })),
+    );
+    const length = (atmosphere: WorldFacts['atmosphere']) =>
+      [1, 2, 3].reduce(
+        (sum, seed) =>
+          sum +
+          edgesOf(layersOf(withWorld(warmEarth, { seed, atmosphere }), 512), UNIT.water).length,
+        0,
+      );
+    expect(length(warmEarth.world.atmosphere)).toBeLessThan(0.9 * length(thin));
+  });
+});
+
+describe('bare rock', () => {
+  /** Rock that lava hasn't touched, with few craters, at a world's mean temperature. */
+  const rock = (temperature: number, density: number) => {
+    const { dryMoon } = testInputs();
+    return meanColour({ ...withWorld(dryMoon, { temperature }), density });
+  };
+
+  it('is about as red as the Moon and Mercury are measured to be', () => {
+    // Red and blue over green, from the sources by `wornTint` in paint.ts.
+    for (const [temperature, density, red, blue] of [
+      [250, 3340, 1.2, 0.8],
+      [440, 5430, 1.155, 0.764],
+    ] as const) {
+      const [r, g, b] = rock(temperature, density);
+      expect(Math.abs(r / g / red - 1), `${temperature} K, red`).toBeLessThan(0.08);
+      expect(Math.abs(b / g / blue - 1), `${temperature} K, blue`).toBeLessThan(0.12);
+    }
+  });
+
+  it('is no redder for its metal, nor for heat past Mercury’s', () => {
+    expect(rock(440, 5430)).toEqual(rock(440, 3400));
+    expect(rock(900, 3400)).toEqual(rock(440, 3400));
+    const [r, g] = rock(440, 3400);
+    const [cool, green] = rock(150, 3400);
+    expect(r / g).toBeGreaterThan(cool / green);
   });
 });
 
@@ -548,6 +716,82 @@ describe('crater shapes', () => {
     // Iapetus holds up a basin of 580 km.
     expect(relaxationOf(580, 0.223, 4e9, 4e9)).toBe(0);
     expect(relaxationOf(200, 1.33, 1e8, 4e9)).toBeLessThan(relaxationOf(200, 1.33, 4e9, 4e9));
+  });
+});
+
+describe('the lie of the land (S16d-22)', () => {
+  it('has no cliffs where one thing ends and another begins: light would show them', () => {
+    const { moon, callisto } = testInputs();
+    for (const input of [moon, callisto]) {
+      const features = surfaceFeatures(input);
+      const height = (latitude: number, longitude: number) =>
+        surfaceAt(input, features, latitude, longitude).elevation;
+      let worst = 0;
+      for (const latitude of [-1.1, -0.7, -0.3, 0.05, 0.4, 0.8, 1.2]) {
+        const steps = 1500;
+        let before = height(latitude, -Math.PI);
+        for (let k = 1; k <= steps; k++) {
+          let [from, to] = [k - 1, k].map((n) => (n / steps - 0.5) * 2 * Math.PI) as [
+            number,
+            number,
+          ];
+          const after = height(latitude, to);
+          let [low, high] = [before, after];
+          before = after;
+          // Halve the step towards its steeper half: a slope runs out, a cliff doesn't.
+          for (let n = 0; n < 16 && Math.abs(high - low) > 0.1; n++) {
+            const middle = (from + to) / 2;
+            const h = height(latitude, middle);
+            if (Math.abs(h - low) > Math.abs(high - h)) [to, high] = [middle, h];
+            else [from, low] = [middle, h];
+          }
+          worst = Math.max(worst, Math.abs(high - low));
+        }
+      }
+      expect(worst, input.id).toBeLessThan(0.1);
+    }
+  });
+});
+
+describe('ejecta', () => {
+  /** What one crater of this age leaves by direction, so many radii from its middle. */
+  const round = (age: number, radii: number, x = 0.36) => {
+    const { moon } = testInputs();
+    const z = Math.sqrt(1 - x * x);
+    const field = craterField(moon, [{ x, y: 0, z, diameter: 85, age, flooded: false }]);
+    const away = (radii * 85) / 2 / moon.radius;
+    const stamp = createStamp();
+    return Array.from({ length: 360 }, (_, k) => {
+      const [e, n] = [Math.sin(away) * Math.cos(k / 57.3), Math.sin(away) * Math.sin(k / 57.3)];
+      const p = {
+        x: x * Math.cos(away) - z * n,
+        y: e,
+        z: z * Math.cos(away) + x * n,
+      };
+      const cell = cellOf(Math.asin(p.z), Math.atan2(p.y, p.x));
+      stampCraters(field, cell, p.x, p.y, p.z, Infinity, 0, stamp);
+      return stamp.fresh;
+    });
+  };
+  const most = (xs: number[]) => Math.max(...xs);
+
+  it('only young craters have rays', () => {
+    for (const radii of [2, 3.5, 5]) {
+      expect(most(round(1e8, radii)), `${radii}`).toBeGreaterThan(0.25);
+      expect(most(round(2e9, radii)), `${radii}`).toBe(0);
+    }
+    expect(most(round(1e8, 3))).toBeGreaterThan(1.5 * most(round(8e8, 3)));
+  });
+
+  it('a blanket all round, then rays of uneven length', () => {
+    const lit = (xs: number[]) => xs.filter((f) => f > 0.05).length / xs.length;
+    expect(lit(round(1e8, 1.15))).toBeGreaterThan(0.95);
+    const shares = [2, 4, 7, 11].map((r) => lit(round(1e8, r)));
+    for (let k = 1; k < shares.length; k++) expect(shares[k]).toBeLessThan(shares[k - 1]!);
+    expect(shares[1]).toBeGreaterThan(0.05);
+    expect(shares[1]).toBeLessThan(0.7);
+    // Each crater its own.
+    expect(round(1e8, 3)).not.toEqual(round(1e8, 3, 0.4));
   });
 });
 

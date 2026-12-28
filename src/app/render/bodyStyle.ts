@@ -1,4 +1,6 @@
 import { G } from '../../foundation/math/units';
+import type { SurfaceInput } from '../../model/surface/input';
+import { meanTint } from '../../model/surface/tint';
 import {
   bodyDensity,
   type AtmosphereGas,
@@ -144,15 +146,19 @@ const ATMOSPHERES_BY_ID: Readonly<Record<string, AtmosphereLook>> = {
  * main gas is 'none') (S8b-20, S15-35). The shell is `atmosphereHeight` above the surface, clamped
  * to ATMO_MIN_FRACTION and ATMO_MAX_FRACTION of the radius, so a giant's shows and Titan's stays a
  * halo. A real body has its own look; one with a `world` takes it from its air (`worldAtmosphere`);
- * any other (a fictional body) a giant's rim in its own colour, else a pale blue one.
+ * any other (a fictional body) a giant's rim in its own colour, else a pale blue one. `tint` is the sphere's
+ * colour, for a giant's rim: `ownTint` where it wears its own map.
  */
-export function atmosphereStyle(body: Body): AtmosphereStyle | null {
+export function atmosphereStyle(
+  body: Body,
+  tint = bodyStyle(body).surface.tint,
+): AtmosphereStyle | null {
   if (!(body.atmosphereHeight > 0) || body.class === 'star') return null;
   if (body.world?.atmosphere.main === 'none') return null;
   const giant = (look: GenericLook) => look === 'gas-giant' || look === 'ice-giant';
   const look = ATMOSPHERES_BY_ID[body.id] ??
-    (body.world ? worldAtmosphere(body, body.world) : undefined) ?? {
-      color: giant(genericLook(body)) ? bodyStyle(body).surface.tint : '#bcd4ff',
+    (body.world ? worldAtmosphere(body.world, tint) : undefined) ?? {
+      color: giant(genericLook(body)) ? tint : '#bcd4ff',
       rim: 0.4,
       power: 3,
       haze: 0,
@@ -186,11 +192,11 @@ const METHANE_HAZE = 0.5;
  * softer rim in thicker air, and a haze over the disc from `HAZE_FROM_BAR`, rising with log P
  * to `HAZE_MAX`. A giant or an envelope (no surface pressure) keeps sprint 13's rim in its tint.
  */
-export function worldAtmosphere(body: Body, world: WorldFacts): AtmosphereLook | null {
+export function worldAtmosphere(world: WorldFacts, tint: string): AtmosphereLook | null {
   const { main, pressure } = world.atmosphere;
   if (main === 'none') return null;
   if (pressure === undefined) {
-    return { color: bodyStyle(body).surface.tint, rim: 0.4, power: 3, haze: 0 };
+    return { color: tint, rim: 0.4, power: 3, haze: 0 };
   }
   const log = Math.log10(Math.max(pressure, 1e-6));
   const thick = clamp01(
@@ -565,6 +571,16 @@ const earthsOf = (body: Body) => body.mu / G / EARTH_MASS_KG;
  * no kind (S15-33), so the mass tells them apart; the few in between may take the other's tint.
  */
 export const SUB_NEPTUNE_MAX_EARTH_MASSES = 10.5;
+
+/**
+ * The flat sphere's colour for a world that wears its own map (sprint 16d): that map's mean, near enough, so
+ * that it keeps its shade when the first one comes. Null for a kind that isn't drawn yet. The tints below are
+ * for the generic maps, which they multiply.
+ */
+export function ownTint(input: SurfaceInput): string | null {
+  const mean = meanTint(input);
+  return mean && rgbToHex(mean.map((c) => c / 255) as Rgb);
+}
 
 /** What a body's present-day surface gives its sphere (S15-34). */
 export interface WorldSurface {

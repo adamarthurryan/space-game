@@ -13,10 +13,16 @@ export interface Relief {
   coarse: Field;
   /** The rest, to what a map this wide can show, on the same scale. */
   detail(width: number): Field;
+  /** The same in two parts, for ground that weather has worked on: its hills, the same on every map… */
+  hills: Field;
+  /** …and all that is finer. */
+  fine(width: number): Field;
 }
 
 /** Octaves in the coarse part: features down to about an eighth of a radius. */
 const COARSE_OCTAVES = 3;
+/** Octaves of the hills. */
+const HILL_OCTAVES = 2;
 /** How much weaker each finer octave is: rough ground, whose height goes nearly as its width. */
 const GAIN = 0.55;
 
@@ -30,7 +36,14 @@ export function baseRelief(input: SurfaceInput): Relief {
   const [ox, oy, oz] = broad.offset;
   const start = frequency * 2 ** COARSE_OCTAVES;
   const strength = GAIN ** COARSE_OCTAVES;
+  const hills = octavesOf(fine, start, HILL_OCTAVES, GAIN);
+  const finer = start * 2 ** HILL_OCTAVES;
   return {
+    hills: (x, y, z) => strength * hills(x, y, z),
+    fine(width) {
+      const octaves = octavesOf(fine, finer, octavesFor(finer, width), GAIN);
+      return (x, y, z) => strength * GAIN ** HILL_OCTAVES * octaves(x, y, z);
+    },
     coarse(x, y, z) {
       // Bent by one broad swell, so that the shapes aren't all round.
       const w = warp * noiseAt(broad, y * 1.7 + oy, z * 1.7 + oz, x * 1.7 + ox);

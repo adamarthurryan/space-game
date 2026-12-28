@@ -15,6 +15,7 @@ import {
   drawCraters,
   stampCraters,
   cellOf,
+  wornBy,
 } from '../craters';
 import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
@@ -22,7 +23,7 @@ import { baseRelief } from '../relief';
 import { climateOf } from '../climate';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
-import { basinCraters, leastCrater, levelFor, type Prepare } from './ground';
+import { basinCraters, coverOf, lay, layOver, leastCrater, levelFor, type Prepare } from './ground';
 
 /** km from the coarse relief's middle to about its ends, at Callisto's gravity: ice holds up little. */
 const CALLISTO_RELIEF = 2.5;
@@ -61,6 +62,17 @@ export function dirtOf({ world, density }: Pick<SurfaceInput, 'world' | 'density
  */
 const ICE_MOVES = [95, 130] as const;
 
+/**
+ * How far either side of its edge red tholin thins out, in units of the field that places it: it falls from the
+ * air or is made in the frost where it lies, so nothing cuts it off, and frost comes and goes over its margins.
+ */
+const RED_MARGIN = 0.07;
+/**
+ * Nitrogen and carbon dioxide ice flow, slowly, and lie level: a smooth margin against the higher ground, with
+ * a thin feather of frost past it.
+ */
+const FROST_MARGIN = 0.02;
+
 export const oldIce: Prepare = (input, features, width) => {
   const { world, radius, gravity, deposits } = input;
   const relief = baseRelief(input);
@@ -86,7 +98,7 @@ export const oldIce: Prepare = (input, features, width) => {
   const carbon = frozen('carbon-dioxide');
   const frost = nitrogen ?? (carbon && carbon.concentration >= 0.5 ? carbon : undefined);
   const poolOrder = (x: number, y: number, z: number, wobble: number, flood: number) =>
-    relief.coarse(x, y, z) + 0.35 * wobble - (flood > 0 ? 0.3 * (flood - 1) : 0);
+    relief.coarse(x, y, z) + 0.12 * wobble - (flood > 0 ? 0.3 * (flood - 1) : 0);
   const frostLevel = levelFor(frost?.rarity ?? 0, (x, y, z) => {
     const cell = cellOf(Math.asin(z), Math.atan2(y, x));
     const wobble = wobbleAt(x, y, z);
@@ -94,21 +106,25 @@ export const oldIce: Prepare = (input, features, width) => {
     return poolOrder(x, y, z, wobble, basin.flood);
   });
   const methane = frozen('methane');
-  const redLevel = levelFor(methane?.rarity ?? 0, redAt);
+  // It gathers in low ground more than on the heights.
+  const redOrder = (x: number, y: number, z: number) =>
+    redAt(x, y, z) + 0.4 * relief.hills(x, y, z);
+  const redLevel = levelFor(methane?.rarity ?? 0, redOrder);
   /** From a trace (0.1%) to a tenth of the ice: how much there is to redden. */
   const redness = methane
     ? Math.max(0.25, Math.min(1, 0.4 + 0.3 * Math.log10(methane.concentration / 0.001)))
     : 0;
 
   const scale = Math.min((CALLISTO_RELIEF * CALLISTO_GRAVITY) / gravity, MOST_RELIEF * radius);
-  const wear = Math.min(1, ((world.cratering?.density ?? 0) / CRATER_CAP) ** 0.25);
+  const battered = Math.min(1, ((world.cratering?.density ?? 0) / CRATER_CAP) ** 0.25);
+  const wear = wornBy(world.cratering?.density ?? 0, world.surfaceAge);
   const dirt = dirtOf(input) - 0.35 * (carbon?.concentration ?? 0);
   const climate = climateOf(input);
   // New ground is hummocks and ridges; craters wear it to rubble. Only where little has worn it.
   const ridged = createNoise(fork(root, 'ridges'));
   const lineAt = octavesOf(ridged, 4, 2, 0.45);
   const hummocksAt = octavesOf(ridged, 18, Math.min(3, octavesFor(18, width)), 0.7);
-  const ridges = Math.max(0, 1 - 1.3 * wear);
+  const ridges = Math.max(0, 1 - 1.3 * battered);
   const moved = smoothstep(ICE_MOVES[0], ICE_MOVES[1], world.temperature);
 
   return {
@@ -118,7 +134,7 @@ export const oldIce: Prepare = (input, features, width) => {
       const fine = detail(x, y, z);
       const kind = crustAt(x, y, z);
       stampCraters(basins, cell, x, y, z, Infinity, wobble, basin);
-      stampCraters(craters, cell, x, y, z, basin.renewed, 0.6 * wobble, crater);
+      stampCraters(craters, cell, x, y, z, basin.renewed, 0.6 * wobble, crater, basin.partly);
       out.elevation = scale * (coarse + fine) + basin.height + crater.height;
       let ridge = 0;
       if (ridges > 0) {
@@ -144,31 +160,24 @@ export const oldIce: Prepare = (input, features, width) => {
       mix -= (1 - moved) * 0.1 * crest + 0.2 * ridges * ridge;
       mix *= (1 - 0.8 * pale) * (1 - 0.6 * fresh);
 
-      out.unit = UNIT['water-ice'];
-      out.wear = wear * (1 - Math.max(fresh, 0.5 * pale, 0));
+      lay(out, UNIT['water-ice'], mix);
+      out.wear = Math.max(0, wear * (1 - Math.max(fresh, 0.5 * pale, 0)));
       if (methane) {
-        const over = redLevel - redAt(x, y, z);
-        if (over > 0) {
-          out.unit = UNIT.tholin;
-          // Fading in from the edge.
-          mix =
-            (redness + 0.3 * kind) *
-            smoothstep(-0.02, 0.2, over) *
-            (1 - 0.6 * Math.max(fresh, pale, 0));
-        }
+        // Craters dig through it to clean ice.
+        const over = redLevel - redOrder(x, y, z);
+        const red =
+          (redness + 0.3 * kind) * (1 - 0.6 * Math.max(fresh, pale, 0)) * coverOf(over, 0.25);
+        layOver(out, UNIT.tholin, red, coverOf(over, RED_MARGIN));
       }
-      const pooled = frost ? frostLevel - poolOrder(x, y, z, wobble, basin.flood) : -1;
-      if (frost && pooled > 0) {
-        out.unit = UNIT['volatile-ice'];
-        // Thin at its edge.
-        mix =
-          0.5 * (1 - frost.concentration) +
-          0.3 * dirt +
-          0.5 * kind -
-          0.12 * ridges * ridge +
-          0.4 * (1 - smoothstep(0, 0.06, pooled));
+      if (frost) {
+        const pooled = frostLevel - poolOrder(x, y, z, wobble, basin.flood);
+        layOver(
+          out,
+          UNIT['volatile-ice'],
+          0.5 * (1 - frost.concentration) + 0.3 * dirt + 0.5 * kind - 0.12 * ridges * ridge,
+          coverOf(pooled, FROST_MARGIN),
+        );
       }
-      out.mix = Math.max(0, Math.min(1, mix));
     },
   };
 };

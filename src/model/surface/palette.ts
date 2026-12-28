@@ -1,6 +1,6 @@
 /**
- * The colours of what the ground is made of (S16d-2 in planning/sprint-16d.md): real hues, then one
- * stretch for every map.
+ * The colours of what the ground is made of (S16d-2 in planning/sprint-16d.md): real hues, and as
+ * bright as they are. There is no stretch: look 1's cut sheet offered several, and the user chose none.
  *
  * Each unit has two ends, by its `mix`: its own colour, and that of the darker material in it. They are
  * reflectances from 0 to 1 in linear red, green and blue. The brightnesses are the round values usually given for
@@ -206,19 +206,6 @@ export const GLOW_COLOURS: readonly [Reflectance, Reflectance, Reflectance] = [
   [0.62, 0.22, 0.06],
   [0.36, 0.11, 0.045],
 ];
-
-/**
- * The stretch (S16d-2), as enhanced-colour mission pictures have: hues this many times farther from grey, and a
- * power on the brightness, which lifts dark worlds enough to see while they stay darker than bright ones.
- * To be set at look 1.
- */
-export const SATURATION = 1.45;
-const BRIGHTNESS_POWER = 0.8;
-const BRIGHTEST = 0.9;
-
-/** A reflectance as brightness on the screen, linear, 0 to 1. */
-export const shown = (reflectance: number): number =>
-  BRIGHTEST * (Math.max(0, reflectance) / BRIGHTEST) ** BRIGHTNESS_POWER;
 
 /** Linear light, 0 to 1, as an sRGB byte. */
 export function srgbByte(linear: number): number {

@@ -1,5 +1,6 @@
 import {
   AmbientLight,
+  BufferAttribute,
   Color,
   Group,
   Matrix4,
@@ -18,7 +19,14 @@ import { bodyOrientation } from '../../../model/system/orientation';
 import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input';
 import { familyOf } from '../../../model/surface/layers';
 import type { SurfaceDetail } from '../../store/settings';
-import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID, starLight } from '../bodyStyle';
+import {
+  atmosphereStyle,
+  bodyStyle,
+  genericTexture,
+  ownTint,
+  RINGS_BY_ID,
+  starLight,
+} from '../bodyStyle';
 import { createAtmosphereShell } from '../atmosphereMaterial';
 import { desaturateMap } from '../starMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
@@ -51,6 +59,25 @@ export const COMPANION_FILL_POWER = 0.25;
 export const companionIntensity = (luminosity: number, mainLuminosity: number): number =>
   SUN_INTENSITY * COMPANION_FILL * Math.min(luminosity / mainLuminosity, 1) ** COMPANION_FILL_POWER;
 
+/**
+ * A unit sphere with its tangents: at each vertex the way its map's u grows, east. With them the slopes of a
+ * world's normal map (S16d-22) turn the light by just what they say. Without, three.js works the two directions out
+ * from the map's coordinates and keeps their unequal lengths: half the slope to the east at the equator,
+ * and next to none to the north at a pole.
+ */
+export function bodySphere(): SphereGeometry {
+  const sphere = new SphereGeometry(1, 64, 32);
+  const uv = sphere.getAttribute('uv');
+  const tangents = new Float32Array(4 * uv.count);
+  for (let k = 0; k < uv.count; k++) {
+    const around = 2 * Math.PI * uv.getX(k);
+    // Its place is (−cos, y, sin) of this angle; the last part says that v grows along normal × tangent.
+    tangents.set([Math.sin(around), 0, Math.cos(around), 1], 4 * k);
+  }
+  sphere.setAttribute('tangent', new BufferAttribute(tangents, 4));
+  return sphere;
+}
+
 /** One body's sphere. */
 interface BodyMesh {
   body: Body;
@@ -58,10 +85,12 @@ interface BodyMesh {
   /** The texture has been asked for (S8b-3). */
   requested: boolean;
   /**
-   * What its own surface is made from (sprint 16d), worked out with the texture request; null for a body that
-   * has none or whose kind isn't drawn yet, which wears its image or a generic map.
+   * What its own surface is made from (sprint 16d); null for a body that has none or whose kind isn't drawn
+   * yet, which wears its image or a generic map.
    */
   surface: SurfaceInput | null;
+  /** The flat sphere's colour under no map: `bodyStyle`'s for a generic one, and its own map's mean. */
+  tint: { generic: string; own: string };
   /** Its own map, unless Settings → Graphics → Surface detail is Generic. */
   skin: Skin | null;
   /** Earth's cloud shell (S8b-7), a child of the sphere, made with the texture request. */
@@ -98,7 +127,7 @@ const bz = new Vector3();
  */
 export class BodyLayer implements MapLayer {
   private readonly group = new Group();
-  private readonly geometry = new SphereGeometry(1, 64, 32);
+  private readonly geometry = bodySphere();
   private readonly bodies: BodyMesh[];
   private readonly light = new PointLight(0xffffff, SUN_INTENSITY, 0, 0);
   private readonly sunIndex: number;
@@ -108,7 +137,8 @@ export class BodyLayer implements MapLayer {
   private readonly lights: PointLight[];
   private readonly textures: BodyTextures;
   private readonly surfaces: SurfaceTextures;
-  private readonly system: BodySystem;
+  /** Settings → Graphics → Surface detail, as last drawn. */
+  private detail: SurfaceDetail = 'generic';
 
   private readonly scene: Scene;
 
@@ -120,14 +150,16 @@ export class BodyLayer implements MapLayer {
     surfaces: SurfaceTextures,
   ) {
     this.scene = scene;
-    this.system = system;
     this.textures = textures;
     this.surfaces = surfaces;
     this.group.name = 'bodies';
     this.group.add(new AmbientLight(0xffffff, AMBIENT_INTENSITY), this.light);
     this.bodies = frame.order.map((id) => {
       const body = getBody(system, id);
-      const { tint } = bodyStyle(body).surface;
+      const { tint, texture } = bodyStyle(body).surface;
+      const input = texture ? null : surfaceInputOf(system, id);
+      const surface = input && familyOf(input.world) ? input : null;
+      const own = (surface && ownTint(surface)) ?? tint;
       const material =
         body.class === 'star'
           ? new MeshBasicMaterial({ color: tint, toneMapped: false })
@@ -136,7 +168,7 @@ export class BodyLayer implements MapLayer {
       mesh.scale.setScalar(body.radius);
       mesh.name = id;
       this.group.add(mesh);
-      return { body, mesh, requested: false, surface: null, skin: null };
+      return { body, mesh, requested: false, surface, tint: { generic: tint, own }, skin: null };
     });
     this.sunIndex = frame.indexOf[system.rootId] ?? 0;
     // A cooler star's light is warmer (S13-29); the Sun's is white.
@@ -173,8 +205,6 @@ export class BodyLayer implements MapLayer {
         m.needsUpdate = true;
       });
     } else if (b.body.class !== 'star') {
-      const input = surfaceInputOf(this.system, b.body.id);
-      b.surface = input && familyOf(input.world) ? input : null;
       if (b.surface && detail !== 'generic') this.wearOwn(b, b.surface);
       else this.wearGeneric(b);
     }
@@ -192,19 +222,24 @@ export class BodyLayer implements MapLayer {
       });
     }
     this.addRings(b);
-    const atmosphere = atmosphereStyle(b.body);
+    const atmosphere = this.atmosphereOf(b);
     if (atmosphere) {
       b.mesh.add(createAtmosphereShell(this.geometry, atmosphere, () => this.light.position));
     }
   }
 
+  private atmosphereOf(b: BodyMesh) {
+    return atmosphereStyle(b.body, this.detail === 'generic' ? b.tint.generic : b.tint.own);
+  }
+
   /** No map of its own: the generic look, by the body's class or its world's facts (S8b-8, S15-34). */
   private wearGeneric(b: BodyMesh): void {
-    const { tint, mapColor, generic } = bodyStyle(b.body).surface;
+    const { mapColor, generic } = bodyStyle(b.body).surface;
     const m = b.mesh.material;
     if (b.skin) {
       m.map = null;
-      m.color = new Color(tint);
+      if (m instanceof MeshLambertMaterial) m.normalMap = null;
+      m.color.set(b.tint.generic);
       m.needsUpdate = true;
       this.surfaces.remove(b.skin);
       b.skin = null;
@@ -221,10 +256,12 @@ export class BodyLayer implements MapLayer {
   /** A generated world's own maps (sprint 16d): until the first comes, it stays as it is. */
   private wearOwn(b: BodyMesh, input: SurfaceInput): void {
     const m = b.mesh.material;
-    b.skin = this.surfaces.add(input, (t) => {
-      // Only a first map changes the shader.
-      if (!m.map) m.needsUpdate = true;
-      m.map = t;
+    b.skin = this.surfaces.add(input, ({ map, normalMap }) => {
+      if (!(m instanceof MeshLambertMaterial)) return;
+      // Only a first map, or the first with slopes or without, changes the shader.
+      if (!m.map || !m.normalMap !== !normalMap) m.needsUpdate = true;
+      m.map = map;
+      m.normalMap = normalMap;
       m.color.set(0xffffff);
     });
   }
@@ -248,9 +285,19 @@ export class BodyLayer implements MapLayer {
     showRingStrip(mesh, b.ringStrip);
   }
 
+  /** The setting has changed: the spheres that wear no map yet take the colour of the one to come. */
+  private retint(detail: SurfaceDetail): void {
+    this.detail = detail;
+    for (const { surface, mesh, tint } of this.bodies) {
+      if (!surface || mesh.material.map) continue;
+      mesh.material.color.set(detail === 'generic' ? tint.generic : tint.own);
+    }
+  }
+
   update(frame: MapFrame, { surfaceDetail }: Pick<ViewSnapshot, 'surfaceDetail'>): void {
     const { world, origin } = frame;
     this.surfaces.begin();
+    if (surfaceDetail !== this.detail) this.retint(surfaceDetail);
     setObjectPositionAt(this.light, world, this.sunIndex, origin);
     for (const f of this.fills) setObjectPositionAt(f.light, world, f.index, origin);
     for (let i = 0; i < this.bodies.length; i++) {
@@ -261,7 +308,7 @@ export class BodyLayer implements MapLayer {
       setObjectPositionAt(mesh, world, i, origin);
       const disc = frame.discPx[i]!;
       if (!b.requested && wantsTexture(disc)) this.requestTexture(b, surfaceDetail);
-      if (b.surface) {
+      if (b.surface && b.requested) {
         // The setting may have changed.
         if (surfaceDetail === 'generic') {
           if (b.skin) this.wearGeneric(b);
@@ -309,7 +356,7 @@ export class BodyLayer implements MapLayer {
       /** The generic map it wears when it has none of its own (S8b-8, S15-34; sprint 16d). */
       generic: surface.texture || b.skin ? null : surface.generic,
       /** The atmosphere shell's colour and haze, as styled (S15-35). */
-      atmosphereStyle: atmosphereStyle(b.body),
+      atmosphereStyle: this.atmosphereOf(b),
       nightLights:
         b.mesh.material instanceof MeshLambertMaterial && b.mesh.material.emissiveMap !== null,
     };

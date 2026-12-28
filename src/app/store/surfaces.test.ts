@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testInputs } from '../../model/surface/testInputs';
 import type { SurfaceInput } from '../../model/surface/input';
 import { surfaceSpec, type SurfaceArgs, type SurfaceLevel } from './surfaceJob';
-import { createSurfaceStore, LARGEST_KEPT, type SurfaceMap } from './surfaces';
+import { createSurfaceStore, LARGEST_KEPT, litAt, type SurfaceMap } from './surfaces';
 
 /** Bodies that differ by their name, as every system's do. */
 const input = (id: string): SurfaceInput => ({ ...testInputs().moon, id });
@@ -24,7 +24,7 @@ function setUp() {
         made.push({
           args,
           signal,
-          done: () => (resolve(new Uint8ClampedArray(4)), settle()),
+          done: () => (resolve({ color: new Uint8ClampedArray(4), slopes: null }), settle()),
           fail: (e) => (reject(e), settle()),
         });
       }),
@@ -100,7 +100,7 @@ describe('the store of surface maps (S16d-23, S16d-25)', () => {
     let size = 600;
     ask('a', 2, () => size);
     await settle();
-    ask('b', 1);
+    ask('b', 2);
     await settle();
     expect(made[0]!.signal.aborted).toBe(false);
     size = 0;
@@ -109,6 +109,48 @@ describe('the store of surface maps (S16d-23, S16d-25)', () => {
     expect(made[0]!.signal.aborted).toBe(true);
     expect(got).toEqual(['a dropped']);
     expect(names()).toEqual(['a:2', 'c:0']);
+  });
+
+  it('a lesser map goes before one being made, which is not lost', async () => {
+    const { store, made, got, ask, names, settle } = setUp();
+    ask('a', 2, 900);
+    await settle();
+    // Not another as large, nor the next while one as small is being made.
+    ask('b', 2, 950);
+    ask('b', 1, 40);
+    ask('c', 0, 10);
+    ask('d', 0, 8);
+    await settle();
+    expect(names()).toEqual(['a:2', 'c:0']);
+    await made[1]!.done();
+    await made[2]!.done();
+    expect(names()).toEqual(['a:2', 'c:0', 'd:0', 'b:1']);
+    expect(made[0]!.signal.aborted).toBe(false);
+    await made[3]!.done();
+    expect(names()).toHaveLength(4);
+    await made[0]!.done();
+    expect(got).toEqual(['c:0', 'd:0', 'b:1', 'a:2']);
+    expect(names().at(-1)).toBe('b:2');
+    store.dropAll();
+    expect(made[4]!.signal.aborted).toBe(true);
+  });
+
+  it('a map with slopes is another map, but for a world without ground and the least size', async () => {
+    const { giant, moon } = { giant: testInputs().jupiter, moon: testInputs().moon };
+    expect([0, 1, 2].map((l) => litAt(moon, l as SurfaceLevel, true))).toEqual([false, true, true]);
+    expect(litAt(moon, 1, false)).toBe(false);
+    expect(litAt(giant, 1, true)).toBe(false);
+    const { store, made, settle } = setUp();
+    const ask = (i: SurfaceInput, level: SurfaceLevel, lit: boolean) =>
+      store.request(i, level, { lit, size: () => 9, onReady: () => {} });
+    for (const lit of [false, true]) {
+      ask(moon, 0, lit);
+      ask(moon, 1, lit);
+      ask(giant, 1, lit);
+    }
+    await settle();
+    while (store.state().running) await made.at(-1)!.done();
+    expect(made.map(({ args }) => args.lit)).toEqual([false, false, false, true]);
   });
 
   it('a request taken back is not made, or is stopped', async () => {

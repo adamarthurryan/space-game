@@ -36,6 +36,6 @@ describe('the time to make a system’s maps', () => {
     console.log(
       `${seed}: ${drawn.length} of ${worlds.length} worlds drawn so far; level 0 ${times[0]!.toFixed(0)} ms, level 1 ${(times[1]! / 1000).toFixed(1)} s (${(times[1]! / drawn.length).toFixed(0)} ms each)`,
     );
-    expect(times[1]! / drawn.length).toBeLessThan(1300);
+    expect(times[1]! / drawn.length).toBeLessThan(1700);
   });
 });

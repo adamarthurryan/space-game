@@ -72,6 +72,49 @@ export function giantFacts(input: SurfaceInput): GiantFacts {
   return { balance, mass, heavy, haze, stir, wind, bands, daily };
 }
 
+/** How a planet's clouds differ from another's under the same facts, from the seed. */
+export interface CloudStyle {
+  /** How soft its bands' edges are, how curled, streaked and patchy they are. */
+  sharp: number;
+  curls: number;
+  streaky: number;
+  patchy: number;
+  /** How deep and dark its clouds are on the whole, 0 to 1. */
+  usual: number;
+  /** Rad, the latitude past which the poles have clouds of their own, how deep they are, and how plain. */
+  hood: number;
+  hoodTone: number;
+  hoodShows: number;
+  /** How much the bands show: strong where there is little haze. */
+  shows: number;
+}
+
+export function cloudsOf(input: SurfaceInput, facts = giantFacts(input)): CloudStyle {
+  const rng = fork(createRng(input.world.seed), 'clouds');
+  const sharp = range(rng, 0.1, 0.32);
+  const curls = range(rng, 0.15, 0.45);
+  const streaky = range(rng, 0.25, 0.6);
+  const patchy = range(rng, 0.1, 0.35) + 0.5 / facts.bands;
+  // Clear, stirred air shows deep and dark; still and hazy air is pale: a Neptune, and a Uranus.
+  const usual =
+    0.24 + 0.3 * (1 - facts.haze) * Math.min(1, 0.4 + facts.stir) + range(rng, -0.1, 0.1);
+  // The poles, past the last jets: brighter where a tilted pole gets much sun (as Uranus's hood), duller on an
+  // upright planet.
+  const hood = range(rng, 0.9, 1.25);
+  const sunlit = Math.sin(input.tilt) ** 2;
+  return {
+    sharp,
+    curls,
+    streaky,
+    patchy,
+    usual,
+    hood,
+    hoodTone: 0.42 - 0.35 * sunlit + 0.2 * next(rng),
+    hoodShows: 0.35 + 0.4 * sunlit,
+    shows: 1 - 0.55 * facts.haze,
+  };
+}
+
 /** One band: its edges as latitudes (rad), and how deep and dark its clouds are, 0 to 1. */
 export interface CloudBand {
   from: number;

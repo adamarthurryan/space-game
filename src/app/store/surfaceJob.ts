@@ -6,8 +6,15 @@
 
 import { surfaceFeatures, type SurfaceFeatures } from '../../model/surface/features';
 import type { SurfaceInput } from '../../model/surface/input';
-import { surfaceLayers, type SurfaceLayers, type SurfaceSpec } from '../../model/surface/layers';
+import {
+  createLayers,
+  LAYERS,
+  surfaceLayers,
+  type SurfaceLayers,
+  type SurfaceSpec,
+} from '../../model/surface/layers';
 import { paintSteps, startPainting, type Painting } from '../../model/surface/paint';
+import { slopeMap } from '../../model/surface/slopes';
 import type { JobDef } from './jobProtocol';
 
 /** A map's size: 0 the least, for a world just large enough to see, to 2, for one that fills the view. */
@@ -21,7 +28,20 @@ export const surfaceSpec = (level: SurfaceLevel): SurfaceSpec => ({
 export interface SurfaceArgs {
   input: SurfaceInput;
   level: SurfaceLevel;
+  /** With its slopes, to be lit by (S16d-22): only for the larger maps, as `slopesAt` says. */
+  lit: boolean;
 }
+
+/** What a finished map holds. */
+export interface SurfacePixels {
+  /** RGBA, 8 bits each, in sRGB, rows from the north pole, 0° east at the centre. */
+  color: Uint8ClampedArray<ArrayBuffer>;
+  /** Its normal map, two bytes a pixel (`model/surface/slopes.ts`): null if not asked for, or with no ground. */
+  slopes: Uint8Array<ArrayBuffer> | null;
+}
+
+/** Whether a map of this level can have slopes: a pixel of the least is 3°, too wide for any to show. */
+export const slopesAt = (level: SurfaceLevel): boolean => level > 0;
 
 /**
  * Pixels of layers in a chunk: about 50 ms of work, so that a cancel gets in soon. The least map is one
@@ -36,6 +56,7 @@ interface Making {
   /** The whole map's, filled chunk by chunk. */
   layers: SurfaceLayers;
   painting: Painting | null;
+  slopes: SurfacePixels['slopes'];
 }
 
 /** By the job's own arguments, so that what a cancelled job made goes with them. */
@@ -43,20 +64,12 @@ const making = new WeakMap<SurfaceArgs, Making>();
 
 function start({ input, level }: SurfaceArgs): Making {
   const { width, height } = surfaceSpec(level);
-  const size = width * height;
   return {
     next: 0,
     features: surfaceFeatures(input),
-    layers: {
-      width,
-      height,
-      elevation: new Float32Array(size),
-      unit: new Uint8Array(size),
-      wear: new Uint8Array(size),
-      mix: new Uint8Array(size),
-      temperature: new Float32Array(size),
-    },
+    layers: createLayers(width, height),
     painting: null,
+    slopes: null,
   };
 }
 
@@ -65,7 +78,7 @@ const layerChunks = ({ width, height }: SurfaceSpec): number =>
 const isSmall = ({ width, height }: SurfaceSpec): boolean => width * height <= PIXELS_PER_CHUNK;
 
 /** One chunk's work; the finished pixels after the last. */
-function advance(m: Making, { input, level }: SurfaceArgs): void {
+function advance(m: Making, { input, level, lit }: SurfaceArgs): void {
   const spec = surfaceSpec(level);
   const chunks = layerChunks(spec);
   const k = m.next++;
@@ -74,36 +87,32 @@ function advance(m: Making, { input, level }: SurfaceArgs): void {
     const from = k * rows;
     const part = surfaceLayers(input, m.features, spec, from, Math.min(spec.height, from + rows));
     const at = from * spec.width;
-    m.layers.elevation.set(part.elevation, at);
-    m.layers.unit.set(part.unit, at);
-    m.layers.wear.set(part.wear, at);
-    m.layers.mix.set(part.mix, at);
-    m.layers.temperature.set(part.temperature, at);
+    for (const key of LAYERS) m.layers[key].set(part[key], at);
     return;
   }
-  m.painting ??= startPainting(m.layers, input, 'visible');
-  m.painting.step(k - chunks);
+  m.painting ??= startPainting(m.layers, input, 'visible', { lit });
+  if (k < chunks + paintSteps(spec, { lit })) m.painting.step(k - chunks);
+  else m.slopes = slopeMap(m.layers, input);
 }
 
-type Pixels = Uint8ClampedArray<ArrayBuffer>;
+/** The layers' chunks, the painting's steps, and one more for the slopes. */
+function stepsOf({ level, lit }: SurfaceArgs): number {
+  const spec = surfaceSpec(level);
+  return layerChunks(spec) + paintSteps(spec, { lit }) + (lit ? 1 : 0);
+}
 
-/** RGBA pixels, sRGB, row by row from the north pole. */
-export const surfaceJob: JobDef<SurfaceArgs, Pixels | null, Pixels> = {
-  chunks: ({ level }) => {
-    const spec = surfaceSpec(level);
-    return isSmall(spec) ? 1 : layerChunks(spec) + paintSteps(spec);
-  },
+export const surfaceJob: JobDef<SurfaceArgs, SurfacePixels | null, SurfacePixels> = {
+  chunks: (args) => (isSmall(surfaceSpec(args.level)) ? 1 : stepsOf(args)),
   chunk: (args, i) => {
-    const spec = surfaceSpec(args.level);
-    const last = layerChunks(spec) + paintSteps(spec);
-    const upTo = isSmall(spec) ? last : i + 1;
+    const last = stepsOf(args);
+    const upTo = isSmall(surfaceSpec(args.level)) ? last : i + 1;
     let m = making.get(args);
     // The runner asks for the chunks in order; asked for another, it makes those before it again.
     if (!m || m.next >= upTo) making.set(args, (m = start(args)));
     while (m.next < upTo) advance(m, args);
     if (upTo < last) return null;
     making.delete(args);
-    return m.painting!.pixels;
+    return { color: m.painting!.pixels, slopes: m.slopes };
   },
   merge: (_, parts) => parts.at(-1)!,
 };

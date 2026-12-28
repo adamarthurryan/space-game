@@ -28,7 +28,7 @@ describe('settings (S10-22)', () => {
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toEqual({
       units: { distance: 'AU', speed: 'auto', mass: 't' },
       sections: {},
-      graphics: { surfaceDetail: 'standard' },
+      graphics: { surfaceDetail: 'high' },
       developer: { generatorHistory: false },
     });
     expect(loadSettings().units).toEqual({ distance: 'AU', speed: 'auto', mass: 't' });
@@ -72,7 +72,7 @@ describe('settings (S10-22)', () => {
     expect(loadSettings()).toEqual({
       units: { distance: 'auto', speed: 'auto', mass: 'kg' },
       sections: { 'ship.details': true, 'ship.plan': false },
-      graphics: { surfaceDetail: 'standard' },
+      graphics: { surfaceDetail: 'high' },
       developer: { generatorHistory: false },
     });
     // Setting the same value again writes nothing new.
@@ -108,10 +108,12 @@ describe('settings (S10-22)', () => {
     expect(sanitizeSettings({ developer: [true] }).developer.generatorHistory).toBe(false);
   });
 
-  it('the surface detail is Standard, kept, and sanitised (S16d-24)', () => {
-    expect(useSettings.getState().graphics.surfaceDetail).toBe('standard');
-    useSettings.getState().setGraphics('surfaceDetail', 'high');
+  it('the surface detail is High until one is saved, which is kept, and sanitised (S16d-24)', () => {
     expect(loadSettings().graphics).toEqual({ surfaceDetail: 'high' });
+    for (const saved of ['standard', 'generic'] as const) {
+      useSettings.getState().setGraphics('surfaceDetail', saved);
+      expect(loadSettings().graphics).toEqual({ surfaceDetail: saved });
+    }
     expect(sanitizeSettings({ graphics: { surfaceDetail: 'ultra' } }).graphics).toEqual(
       DEFAULT_GRAPHICS,
     );

@@ -21,8 +21,6 @@ import {
   OCHRE,
   PALETTE,
   RED_STORM,
-  SATURATION,
-  shown,
   srgbByte,
   type Reflectance,
 } from './palette';
@@ -51,28 +49,28 @@ const BYTES = Uint8Array.from({ length: 4097 }, (_, k) => Math.round(srgbByte(k 
 const byteOf = (linear: number): number =>
   BYTES[linear <= 0 ? 0 : linear >= 1 ? 4096 : Math.round(linear * 4096)]!;
 
-/** `shown` made ready at even steps from 0 to `SHOWN_TO`, to read between: a map asks it for every pixel. */
-const SHOWN_TO = 4;
-const SHOWN_STEPS = 4096 * SHOWN_TO;
-const SHOWN = Float64Array.from({ length: SHOWN_STEPS + 2 }, (_, k) => shown(k / 4096));
-const shownOf = (reflectance: number): number => {
-  const at = Math.min(SHOWN_STEPS, reflectance * 4096);
-  const k = at | 0;
-  return SHOWN[k]! + (at - k) * (SHOWN[k + 1]! - SHOWN[k]!);
-};
+/** K, a world's mean: Mercury's, up to which ground is worn darker and redder the nearer its star. */
+const MOST_WORN = 440;
 
 /**
- * What a world's own facts do to its rock's colour, as a factor on red, green and blue. Ground near its
+ * What space does to bare rock's colour, as a factor on red, green and blue. Ground near its
  * star is worn darker and redder by its light and wind, as the Moon's worn soil is against its fresh. Rock
- * light enough to hold water or carbon is dark and neutral (Ceres); rock dense with metal is redder.
- * The directions are known; how far each goes is a judgement for look 1.
+ * light enough to hold water or carbon is dark and neutral (Ceres).
+ *
+ * How far heat goes is held to the two bodies measured (look 1, the user's choice from its cut sheet), and
+ * no further than the hotter of them: red over green is about 1.20 for the Moon and 1.15 for Mercury, and
+ * blue over green 0.80 and 0.76. Metal reddens nothing here: Mercury, most of it iron, is no redder
+ * than the Moon. Sources, read for those figures only: Mercury's geometric albedos in U, B, V, RC and IC
+ * (0.087, 0.105, 0.142, 0.158, 0.180) from Mallama, Krobusek & Pavlov 2017 (arXiv:1609.05048), its table 7;
+ * the Moon reddens sunlight by 0.26 magnitudes in B − V, Thejll et al. 2014 (arXiv:1401.1994), whose
+ * slope from blue to green was carried on into the red. Both were turned into red, green and blue
+ * through approximate CIE 1931 functions, with sunlight as white.
  */
-function rockTint({ world, density }: SurfaceInput): [number, number, number] {
-  const heat = Math.max(0, Math.min(1, (world.temperature - 150) / 800));
+function wornTint({ world, density }: SurfaceInput): [number, number, number] {
+  const heat = Math.max(0, (Math.min(world.temperature, MOST_WORN) - 150) / 800);
   const carbon = Math.max(0, Math.min(1, (3300 - density) / 900));
-  const metal = Math.max(0, Math.min(1, (density - 4200) / 1800));
-  const light = (1 - 0.35 * heat) * (1 - 0.4 * carbon) * (1 - 0.1 * metal);
-  const red = 0.16 * heat + 0.12 * metal - 0.08 * carbon;
+  const light = (1 - 0.35 * heat) * (1 - 0.4 * carbon);
+  const red = 0.16 * heat - 0.08 * carbon;
   return [light * (1 + red), light * (1 - 0.3 * red), light * (1 - red)];
 }
 
@@ -123,6 +121,17 @@ function crustTint({ world }: SurfaceInput): Reflectance {
   return [light * (1 + warm), light, light * (1 - warm)];
 }
 
+const isWeathered = ({ world }: SurfaceInput): boolean =>
+  (world.atmosphere.pressure ?? 0) >= WEATHER;
+
+/**
+ * A world's own colour of rock, as a factor on every rocky unit's: all that is read of what its rock is made
+ * of and what has happened to it is read here, so that more of its composition can be (look 1 left open how a
+ * Mars-like world's rock differs from a Mercury-like one's; sprint 16d's step 7).
+ */
+const rockColour = (input: SurfaceInput): Reflectance =>
+  isWeathered(input) ? times(rustTint(input), crustTint(input)) : wornTint(input);
+
 /** The entry for `at` in a list by temperature, mixed between the two nearest. */
 function between<T extends { balance: number }, C>(
   list: readonly T[],
@@ -160,7 +169,7 @@ function giantRamps(input: SurfaceInput): Partial<Record<SurfaceUnit, readonly R
     mixed(
       mixed(stained(c, 0.5 + 0.6 * stain), METHANE_COLOURS[k]!, methane),
       // Dark clouds still show a little through it.
-      times(smoke, [1.12 - 0.09 * k, 1.12 - 0.1 * k, 1.12 - 0.11 * k]),
+      times(smoke, [1.16 - 0.12 * k, 1.16 - 0.13 * k, 1.16 - 0.14 * k]),
       hidden,
     ),
   );
@@ -175,12 +184,26 @@ function giantRamps(input: SurfaceInput): Partial<Record<SurfaceUnit, readonly R
   };
 }
 
-/** Each unit's colours on this world, from its clean end to its dark one, and how much brighter it is when fresh. */
-function rampsOf(input: SurfaceInput): ({ ramp: readonly Reflectance[]; fresh: number } | null)[] {
+/** A unit's colours on one world, from its clean end to its dark one, and how much brighter it is when fresh. */
+export interface Ramp {
+  ramp: readonly Reflectance[];
+  fresh: number;
+}
+
+/** The colour at a `mix` from 0 to 1. A little dark dust hides much ice, so the ends mix as their logarithms do. */
+export function rampAt({ ramp }: Ramp, mix: number): Reflectance {
+  const at = mix * (ramp.length - 1);
+  const k = Math.min(ramp.length - 2, Math.floor(at));
+  const [from, to] = [ramp[k]!, ramp[k + 1]!];
+  return from.map((c, p) => c * (to[p]! / c) ** (at - k)) as never;
+}
+
+/** Each unit's on this world, by its index; null for one with no colour yet. */
+export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
   const { world } = input;
   const giant: ReturnType<typeof giantRamps> = world.surface === 'gaseous' ? giantRamps(input) : {};
-  const weather = (world.atmosphere.pressure ?? 0) >= WEATHER;
-  const rock = weather ? times(rustTint(input), crustTint(input)) : rockTint(input);
+  const weather = isWeathered(input);
+  const rock = rockColour(input);
   const dirt = dirtTint(input);
   const silica = 0.75 * smoothstep(320, 520, world.temperature);
   return UNITS.map((u) => {
@@ -217,12 +240,18 @@ function rampsOf(input: SurfaceInput): ({ ramp: readonly Reflectance[]; fresh: n
  * darker, at three breadths, from a crater's rim to a basin. The map is lit when it is drawn, so
  * nothing here has a direction. Each: rad to either side, how much it shows, and the km, on the Moon,
  * at which it shows half of that. Heights go as 1 / gravity, so the km do too.
+ *
+ * A map worn with its slopes (`slopes.ts`) leaves the first breadth out, from `LIT_FROM` on: crater rims and walls
+ * slope by some degrees, so the light draws them, and painting them too would draw them twice. The other
+ * two stay, as light can't show them: 3 km up or down over a sixth of a radius is a slope of half
+ * a degree on the Moon, some 2% of the light at twice its height, where the paint gives it 15%.
  */
 const RELIEF_SHADES: readonly (readonly [number, number, number])[] = [
   [0.011, 0.5, 1],
   [0.04, 0.35, 1.8],
   [0.16, 0.3, 3],
 ];
+const LIT_FROM = 1;
 const MOON_GRAVITY = 1.62;
 const MOON_RADIUS = 1737;
 
@@ -282,12 +311,20 @@ const ROCK = new Set(['bare-rock', 'lava', 'regolith', 'soil']);
 /** Pixels coloured in one step of a painting, about as long as levelling one breadth of relief. */
 const PIXELS_PER_STEP = 1 << 19;
 
-const shadesOf = (height: number) => RELIEF_SHADES.filter(([reach]) => reach > Math.PI / height);
+/** A picture's use: `lit` is a map worn with its slopes (`slopes.ts`), whose light shows the finest relief. */
+export interface PaintOptions {
+  lit?: boolean;
+}
+
+const shadesOf = (height: number, lit: boolean) =>
+  RELIEF_SHADES.slice(lit ? LIT_FROM : 0).filter(([reach]) => reach > Math.PI / height);
 const rowsPerStep = (width: number): number => Math.ceil(PIXELS_PER_STEP / width);
 
 /** How many steps `startPainting` takes for a map of this size. */
-export const paintSteps = ({ width, height }: SurfaceSpec): number =>
-  shadesOf(height).length + Math.ceil(height / rowsPerStep(width));
+export const paintSteps = (
+  { width, height }: SurfaceSpec,
+  { lit = false }: PaintOptions = {},
+): number => shadesOf(height, lit).length + Math.ceil(height / rowsPerStep(width));
 
 /** A map being painted, a step at a time, so that a job can be cancelled between them. */
 export interface Painting {
@@ -301,53 +338,65 @@ export interface Painting {
  * Starts to paint a map as it is drawn. Give it a whole map's layers, not a chunk's: relief is read from the
  * ground round about.
  */
-export function startPainting(layers: SurfaceLayers, input: SurfaceInput, band: Band): Painting {
+export function startPainting(
+  layers: SurfaceLayers,
+  input: SurfaceInput,
+  band: Band,
+  { lit = false }: PaintOptions = {},
+): Painting {
   void band;
-  const { width, height, elevation, unit, wear, mix } = layers;
+  const { width, height, elevation, unit, wear, mix, other, otherMix, share } = layers;
   const out = new Uint8ClampedArray(4 * width * height);
   // On a small world the craters are small too, so shallower than its weak gravity would let them be.
   const weak = MOON_GRAVITY / input.gravity;
   const heights = Math.min(weak, Math.sqrt((weak * input.radius) / MOON_RADIUS));
-  const breadths = shadesOf(height);
+  const breadths = shadesOf(height, lit);
   const shades: { level: Float32Array; much: number; half: number }[] = [];
   // Every colour worked out once, by unit and mix.
   const colours = rampsOf(input).map((c) => {
     if (!c) return null;
     const table = new Float32Array(3 * 256);
-    for (let m = 0; m < 256; m++) {
-      const at = (m / 255) * (c.ramp.length - 1);
-      const k = Math.min(c.ramp.length - 2, Math.floor(at));
-      for (let p = 0; p < 3; p++) {
-        // A little dark dust hides much ice, so the two mix as their logarithms do.
-        const [from, to] = [c.ramp[k]![p]!, c.ramp[k + 1]![p]!];
-        table[3 * m + p] = from * (to / from) ** (at - k);
-      }
-    }
+    for (let m = 0; m < 256; m++) table.set(rampAt(c, m / 255), 3 * m);
     return { table, fresh: c.fresh };
   });
   // Clouds have no ground under them to shade.
   const flat = input.world.surface === 'gaseous';
 
+  const colourOf = (u: number) => {
+    const colour = colours[u];
+    if (!colour) throw new Error(`No colour yet for ${UNITS[u]} (sprint 16d)`);
+    return colour;
+  };
+
   const colourRows = (from: number, to: number): void => {
     for (let at = from * width; at < to * width; at++) {
-      const colour = colours[unit[at]!];
-      if (!colour) throw new Error(`No colour yet for ${UNITS[unit[at]!]} (sprint 16d)`);
+      const colour = colourOf(unit[at]!);
       const h = elevation[at]!;
-      let light = 1 + colour.fresh * (1 - wear[at]! / 255);
+      const young = 1 - wear[at]! / 255;
+      let relief = 1;
       for (const { level, much, half } of shades) {
         const d = h - level[at]!;
-        light *= 1 + (much * d) / (half + Math.abs(d));
+        relief *= 1 + (much * d) / (half + Math.abs(d));
       }
+      // Reflectances add by the ground each kind covers, so the two are mixed as light, before sRGB.
+      const part = share[at]! / 255;
       const m = 3 * mix[at]!;
-      const r = colour.table[m]!;
-      const g = colour.table[m + 1]!;
-      const b = colour.table[m + 2]!;
-      const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const scale = shownOf(grey * light) / grey;
+      const own = relief * (1 + colour.fresh * young) * (1 - part);
+      let r = own * colour.table[m]!;
+      let g = own * colour.table[m + 1]!;
+      let b = own * colour.table[m + 2]!;
+      if (part > 0) {
+        const next = colourOf(other[at]!);
+        const n = 3 * otherMix[at]!;
+        const its = relief * (1 + next.fresh * young) * part;
+        r += its * next.table[n]!;
+        g += its * next.table[n + 1]!;
+        b += its * next.table[n + 2]!;
+      }
       const o = 4 * at;
-      out[o] = byteOf(scale * (grey + SATURATION * (r - grey)));
-      out[o + 1] = byteOf(scale * (grey + SATURATION * (g - grey)));
-      out[o + 2] = byteOf(scale * (grey + SATURATION * (b - grey)));
+      out[o] = byteOf(r);
+      out[o + 1] = byteOf(g);
+      out[o + 2] = byteOf(b);
       out[o + 3] = 255;
     }
   };
@@ -377,9 +426,10 @@ export function paint(
   layers: SurfaceLayers,
   input: SurfaceInput,
   band: Band,
+  options: PaintOptions = {},
 ): Uint8ClampedArray<ArrayBuffer> {
-  const painting = startPainting(layers, input, band);
-  for (let k = 0; k < paintSteps(layers); k++) painting.step(k);
+  const painting = startPainting(layers, input, band, options);
+  for (let k = 0; k < paintSteps(layers, options); k++) painting.step(k);
   return painting.pixels;
 }
 

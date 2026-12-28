@@ -32,7 +32,8 @@ export const UNIT_CHOICES: { readonly [K in keyof UnitPrefs]: readonly UnitPrefs
 
 /**
  * How finely generated worlds' own surfaces are drawn (S16d-24 in planning/sprint-16d.md): not at all, but
- * by the few shared maps; in two sizes; or in three, the largest for a world seen close.
+ * by the few shared maps; in two sizes; or in three, the largest for a world seen close, and with slopes that
+ * catch the light. High is the default, by the user's choice at look 1; a choice once made is kept.
  */
 export const SURFACE_DETAILS = ['generic', 'standard', 'high'] as const;
 export type SurfaceDetail = (typeof SURFACE_DETAILS)[number];
@@ -43,7 +44,7 @@ export interface GraphicsPrefs {
 }
 
 export const DEFAULT_GRAPHICS: Readonly<GraphicsPrefs> = Object.freeze({
-  surfaceDetail: 'standard',
+  surfaceDetail: 'high',
 });
 
 /** Settings → Developer (S15-36 in planning/sprint-15.md): views for whoever builds the game. */

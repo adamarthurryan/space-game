@@ -21,7 +21,7 @@ const DETAIL_LABEL: Readonly<Record<SurfaceDetail, string>> = {
 const DETAIL_TITLE: Readonly<Record<SurfaceDetail, string>> = {
   generic: 'A few shared maps, tinted: the least work',
   standard: 'Each world its own map',
-  high: 'Each world its own map, sharper up close',
+  high: 'Each world its own map, sharper up close, with hills and craters that catch the light',
 };
 
 /**
