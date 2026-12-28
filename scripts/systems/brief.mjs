@@ -104,7 +104,10 @@ export function airText(w, formatPressure) {
 export function lifeText(w, hidden, age) {
   const parts = [];
   if (w.life !== 'none') parts.push(w.life);
-  if (hidden && hidden.lifeUnderIce !== 'none') parts.push(`${hidden.lifeUnderIce} (under ice)`);
+  if (hidden && hidden.lifeUnderIce !== 'none') {
+    const cover = w.ocean === 'under-hydrogen' ? 'hydrogen' : 'ice';
+    parts.push(`${hidden.lifeUnderIce} (under ${cover})`);
+  }
   if (hidden?.lifeEnded !== undefined && w.life === 'none') {
     const ago = (age - hidden.lifeEnded) / 1e9;
     if (ago < 0.001) parts.push('just ended');

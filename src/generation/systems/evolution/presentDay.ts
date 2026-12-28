@@ -40,6 +40,7 @@ import {
   COVERING_DEPTH,
   depthOf,
   HYCEAN_MAX,
+  HYCEAN_WATER,
   isSnowball,
   MOLTEN_SURFACE,
   OLD_ICE_AGE,
@@ -58,9 +59,7 @@ export const AIRLESS = AIR_TOP;
 export const DESERT_AIR = 0.001;
 /** An ocean world's depth (S15-31), in `processes.ts` since its sea renews its surface (S16c-47). */
 export { OCEAN_WORLD_DEPTH };
-/** A Hycean world's solids are at least this share water (S15-18)… */
-export const HYCEAN_WATER = 0.1;
-/** …and the surface under its hydrogen is from this to `HYCEAN_MAX` K. */
+/** The surface under a Hycean world's hydrogen is from this to `HYCEAN_MAX` K (S15-18). */
 export const HYCEAN_MIN = 273;
 
 type Gas = Exclude<AtmosphereGas, 'none'>;

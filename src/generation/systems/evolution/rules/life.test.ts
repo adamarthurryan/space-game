@@ -377,6 +377,31 @@ describe('life under the ice (S16c-34)', () => {
     expect(told(below([froze]))).toEqual(['0.51 life-under-ice', '2.00 life-under-ice-ended']);
   });
 
+  it('is as under ice under hydrogen, where the ocean touches rock (step 16d of sprint 16c)', () => {
+    const under = { waterState: 'liquid', envelope: 0.01 } as const;
+    // No generated Hycean world is so light, so its tenth of water never touches its rock.
+    const light = { mass: 0.008, radius: 0.245, a: 1, formedTime: FROM };
+    const shallow = fixedOf({ ...light, water: 0.11 });
+    const run = (fixed: BodyFixed, log: HistoryEntry[] = []) =>
+      told(story({ fixed, start: under, log }));
+    expect(run(shallow)).toEqual([
+      '0.51 life-under-hydrogen',
+      '2.51 complex-under-hydrogen',
+      '3.11 sentient-under-hydrogen',
+    ]);
+    expect(run(fixedOf({ mass: 5, radius: 2, a: 1, water: 0.11 }))).toEqual([]);
+    // Too little water for a Hycean world, whose ocean isn't shown.
+    expect(run(fixedOf({ ...light, water: 0.05 }))).toEqual([]);
+    expect(run(shallow, [entry(2 * GYR, 'water-boiled', { waterState: 'vapour' })])).toEqual([
+      '0.51 life-under-hydrogen',
+      '2.00 life-under-hydrogen-ended',
+    ]);
+    expect(run(shallow, [entry(2 * GYR, 'envelope-lost', { envelope: 0 })]).slice(1, 3)).toEqual([
+      '2.00 life-uncovered',
+      '3.00 oxygen-life',
+    ]);
+  });
+
   it('comes up with a thaw as simple life, and goes under when the seas freeze', () => {
     const thaw = entry(2.8 * GYR, 'water-thawed', { waterState: 'liquid', subsurfaceOcean: false });
     expect(told(below([thaw]))).toEqual([

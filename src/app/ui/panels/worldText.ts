@@ -228,12 +228,15 @@ export function iceText({ ice }: WorldFacts): string {
 }
 
 /**
- * Life at the surface, or under the ice (S16b-67). `underIce` is null when it can't be told (a save
- * of another generator), which matters only where there is an ocean under the ice.
+ * Life at the surface, or under the ice or hydrogen (S16b-67). `underIce` is null when it can't be told (a
+ * save of another generator), which matters only where there is an ocean under either.
  */
 function lifeText(w: WorldFacts, underIce: LifeUnderIce | null): string {
-  if (w.life !== 'none' || w.ocean !== 'under-ice') return LIFE_NAME[w.life];
-  return underIce === null ? 'Unknown' : UNDER_ICE_LIFE[underIce];
+  const covered = w.ocean === 'under-ice' || w.ocean === 'under-hydrogen';
+  if (w.life !== 'none' || !covered) return LIFE_NAME[w.life];
+  if (underIce === null) return 'Unknown';
+  const text = UNDER_ICE_LIFE[underIce];
+  return w.ocean === 'under-ice' ? text : text.replace('ice', 'hydrogen');
 }
 
 /** Ages from a billion years are given in billions, below in millions. */

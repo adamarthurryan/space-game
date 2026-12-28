@@ -19,12 +19,16 @@
  *   only logged.
  * - **Under the ice**: an ocean touching rock (`oceanOnRock`), at its own freezing point and out of reach
  *   of what happens above. Kept off the `Body`: the summary's `hidden` tells it.
+ * - **Under hydrogen** (step 16d, decision 682): a Hycean world's ocean by the same rule and clocks, told in
+ *   the same place. Hydrogen is no bar to life (Seager et al. 2020, Nature Astronomy 4, 802: E. coli and
+ *   yeast grow in it), but life on Earth needs what rock gives water, and an ocean over high-pressure ice
+ *   has none. Every Hycean world made so far has far too much water for it (`HYCEAN_WATER`).
  */
 
 import { next, type Rng } from '../../../../foundation/math/rng';
 import { LIFE_STATES, lifeReached } from '../../../../model/system/body';
 import type { HistoryEntry } from '../../types';
-import { floorPressure, ROCK_FLOOR_PRESSURE } from '../processes';
+import { floorPressure, HYCEAN_WATER, ROCK_FLOOR_PRESSURE } from '../processes';
 import { isGiant, type BodyFixed, type BodyStateValues } from '../state';
 
 /** Simple life: seas for this many years. */
@@ -48,7 +52,7 @@ export const SENTIENT_LIFE_YEARS = 6e8;
 export const SENTIENT_WAIT = 8e9;
 /** Years to wait past `SENTIENT_LIFE_YEARS`: exponential, mean `SENTIENT_WAIT`. One draw. */
 export const sentientWait = (rng: Rng): number => -SENTIENT_WAIT * Math.log(1 - next(rng));
-/** Life under ice: an ocean touching rock for this many years. */
+/** Life under ice, or under hydrogen: an ocean touching rock for this many years. */
 export const UNDER_ICE_YEARS = 5e8;
 /**
  * Complex life there: the ocean this old, with no oxygen-makers between: radiation splits the surface
@@ -69,13 +73,21 @@ export const RESET_WINDOW = 3e8;
 export const OXYGEN_FADE = 1e8;
 
 /**
- * The stages under the ice, with their events: years from the ocean's beginning (sentient life's wait
- * comes on top).
+ * The stages under the ice, or under hydrogen, with their events: years from the ocean's beginning
+ * (sentient life's wait comes on top).
  */
-const UNDER_ICE = [
-  ['simple', 'life-under-ice', UNDER_ICE_YEARS],
-  ['complex', 'complex-under-ice', COMPLEX_UNDER_ICE_YEARS],
-  ['sentient', 'sentient-under-ice', COMPLEX_UNDER_ICE_YEARS + SENTIENT_LIFE_YEARS],
+const COVERED = [
+  ['simple', { ice: 'life-under-ice', hydrogen: 'life-under-hydrogen' }, UNDER_ICE_YEARS],
+  [
+    'complex',
+    { ice: 'complex-under-ice', hydrogen: 'complex-under-hydrogen' },
+    COMPLEX_UNDER_ICE_YEARS,
+  ],
+  [
+    'sentient',
+    { ice: 'sentient-under-ice', hydrogen: 'sentient-under-hydrogen' },
+    COMPLEX_UNDER_ICE_YEARS + SENTIENT_LIFE_YEARS,
+  ],
 ] as const;
 /** Where these stand in `LIFE_STATES`. */
 const OXYGEN = 2;
@@ -106,6 +118,11 @@ export const LIFE_TEXT: Readonly<Record<string, string>> = {
   'complex-under-ice': 'Complex life arose in the ocean under the ice',
   'sentient-under-ice': 'Sentient life arose in the ocean under the ice',
   'life-under-ice-ended': 'Life under the ice died out with its ocean',
+  'life-under-hydrogen': 'Life began in the ocean under the hydrogen',
+  'complex-under-hydrogen': 'Complex life arose in the ocean under the hydrogen',
+  'sentient-under-hydrogen': 'Sentient life arose in the ocean under the hydrogen',
+  'life-under-hydrogen-ended': 'Life under the hydrogen died out with its ocean',
+  'life-uncovered': 'The last of the hydrogen went, and simple life went on in the open seas',
 };
 
 /** What set life back or ended it (`data.cause`). */
@@ -113,7 +130,7 @@ export type LifeCause =
   'snowball' | 'temperature' | 'impact' | 'heat' | 'boiled' | 'froze' | 'dried';
 
 /**
- * Whether an icy body's water is shallow enough for an ocean under its ice to touch its rock (the
+ * Whether a body's water is shallow enough for an ocean under its ice or hydrogen to touch its rock (the
  * deposit rules: "touching a rocky core"): its weight under `ROCK_FLOOR_PRESSURE`, past which
  * high-pressure ices lie between.
  */
@@ -244,8 +261,8 @@ export function swing(track: Track, from: number, to: number, since: number): nu
 
 type Changes = Partial<BodyStateValues>;
 
-/** Sentient life's events: at the surface, and under the ice. */
-export type SentientEvent = 'sentient-life' | 'sentient-under-ice';
+/** Sentient life's events: at the surface, under the ice and under hydrogen. */
+export type SentientEvent = 'sentient-life' | 'sentient-under-ice' | 'sentient-under-hydrogen';
 
 /** What a body's log says of its water at a date. */
 interface Water {
@@ -286,7 +303,7 @@ export function lifeStory(
     out.push({ stage: 'evolution', time, event, ...(data ? { data } : {}), changes });
   const track = temperatureTrack(entries, times, temperatures);
   if (track.length === 0) return out;
-  const onRock = f.icy && oceanOnRock(f);
+  const onRock = oceanOnRock(f);
   const end = times.at(-1)!;
 
   const water: Water = {
@@ -296,6 +313,13 @@ export function lifeStory(
     underIce: start.subsurfaceOcean,
   };
   const seasNow = () => (water.state === 'liquid' || water.snowball) && !water.envelope;
+  /** What covers an ocean that touches rock, if there is one. A Hycean's is liquid up to `HYCEAN_MAX` only. */
+  const watery = f.ingredients.water >= HYCEAN_WATER * f.solidMass;
+  const coverNow = (): 'ice' | 'hydrogen' | undefined => {
+    if (!onRock) return undefined;
+    if (water.envelope) return watery && water.state === 'liquid' ? 'hydrogen' : undefined;
+    return f.icy && water.underIce ? 'ice' : undefined;
+  };
   let now = Math.max(f.formedTime, 1);
   let seas = seasNow();
   let hot = temperatureAt(track, now) > LIFE_MAX_TEMPERATURE;
@@ -308,9 +332,10 @@ export function lifeStory(
   let swingSince = 0;
   let resets = start.lifeResets;
   let oxidising = start.oxidising;
-  /** Under the ice: how far, and since when there has been an ocean. */
+  /** Under the ice or hydrogen: how far, and since when there has been an ocean. */
   let below = 0;
-  let oceanSince: number | undefined = water.underIce && onRock ? now : undefined;
+  let cover = coverNow();
+  let oceanSince: number | undefined = cover ? now : undefined;
   /** Sentient life's waits, drawn when complex life came or was last set back. */
   let sentientIn = 0;
   let sentientBelowIn = 0;
@@ -349,13 +374,13 @@ export function lifeStory(
 
   /** Runs the clocks to `to`, while nothing the log dates happens. */
   const run = (to: number) => {
-    while (oceanSince !== undefined && below < UNDER_ICE.length) {
-      const [lifeUnderIce, event, years] = UNDER_ICE[below]!;
+    while (cover && oceanSince !== undefined && below < COVERED.length) {
+      const [lifeUnderIce, events, years] = COVERED[below]!;
       const due = oceanSince + years + (lifeUnderIce === 'sentient' ? sentientBelowIn : 0);
       if (due > to) break;
       below += 1;
-      if (lifeUnderIce === 'complex') sentientBelowIn = wait('sentient-under-ice');
-      log(event, due, { lifeUnderIce });
+      if (lifeUnderIce === 'complex') sentientBelowIn = wait(`sentient-under-${cover}`);
+      log(events[cover], due, { lifeUnderIce });
     }
     while (seas && now < to) {
       const turn = crossing(track, now, to, hot);
@@ -409,9 +434,10 @@ export function lifeStory(
     }
     const hadSeas = seas;
     seas = seasNow();
-    const ocean = water.underIce && onRock;
+    const was = cover;
+    cover = coverNow();
     if (hadSeas && !seas) {
-      if (stage > 0 && ocean && oceanSince === undefined) {
+      if (stage > 0 && cover && oceanSince === undefined) {
         // The same water, now under ice: what lives in the dark goes on.
         const life = { life: 'none', lifeEnded: time, lifeUnderIce: 'simple' } as const;
         log('life-went-under', time, { ...life, ...oxygenLost(time) });
@@ -421,16 +447,19 @@ export function lifeStory(
     } else if (seas && !hadSeas) {
       hot = temperatureAt(track, time) > LIFE_MAX_TEMPERATURE;
       clock = from(time);
-      if (below > 0 && !ocean && !hot) {
-        log('life-surfaced', time, { lifeUnderIce: 'none', life: 'simple' });
+      if (below > 0 && !cover && !hot) {
+        log(was === 'hydrogen' ? 'life-uncovered' : 'life-surfaced', time, {
+          lifeUnderIce: 'none',
+          life: 'simple',
+        });
         below = 0;
         stage = 1;
         swingSince = time;
       }
     }
-    if (ocean && oceanSince === undefined) oceanSince = time;
-    else if (!ocean && oceanSince !== undefined) {
-      if (below > 0) log('life-under-ice-ended', time, { lifeUnderIce: 'none' });
+    if (cover && oceanSince === undefined) oceanSince = time;
+    else if (!cover && oceanSince !== undefined) {
+      if (below > 0) log(`life-under-${was ?? 'ice'}-ended`, time, { lifeUnderIce: 'none' });
       below = 0;
       oceanSince = undefined;
     }

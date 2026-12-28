@@ -842,6 +842,8 @@ export const CRITICAL_TEMPERATURE = 647.1;
 const WATER_L_OVER_R = 4889;
 /** Under a hydrogen envelope, water is liquid up to this, K (S15-18's Hycean range). */
 export const HYCEAN_MAX = 400;
+/** A Hycean world's solids are at least this share water (S15-18). */
+export const HYCEAN_WATER = 0.1;
 /** Less water than this (Earth oceans) is gone. */
 export const WATER_GONE = 1e-4;
 /**

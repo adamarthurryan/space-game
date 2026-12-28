@@ -340,8 +340,8 @@ export interface SystemSummary {
   /** The A numbers in order, then the C numbers (S14-24). */
   smallBodies: SmallBodyFacts[];
   /**
-   * Stage 6's results that aren't on a Body, by body: how far life has come under its ice today
-   * (S15-27, S16c-34), and when
+   * Stage 6's results that aren't on a Body, by body: how far life has come under its ice, or
+   * its hydrogen, today (S15-27, S16c-34; step 16d of sprint 16c), and when
    * surface life ended on a world that had it (for the rows' `livedOnce`, S16-1). Only bodies with
    * either are listed.
    */

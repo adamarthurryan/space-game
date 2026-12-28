@@ -162,7 +162,10 @@ const air = (w) => worldText.airText(w);
 function lifeCell(w, hidden, age) {
   const parts = [];
   if (w.life !== 'none') parts.push(w.life);
-  if (hidden && hidden.lifeUnderIce !== 'none') parts.push(`${hidden.lifeUnderIce}, under the ice`);
+  if (hidden && hidden.lifeUnderIce !== 'none') {
+    const cover = w.ocean === 'under-hydrogen' ? 'hydrogen' : 'ice';
+    parts.push(`${hidden.lifeUnderIce}, under the ${cover}`);
+  }
   if (hidden?.lifeEnded !== undefined)
     parts.push(`surface life ended ${historyText.timeText(age - hidden.lifeEnded)} ago`);
   return parts.length > 0 ? parts.join('; ') : 'none';
