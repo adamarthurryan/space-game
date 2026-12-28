@@ -360,7 +360,7 @@ Then `summaryOf` makes the summary. Readers:
 - **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, that every world agrees with itself (no gas thicker than it can be, no liquid water below freezing, no ice without a deposit, no life where it can't be), logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
 - **The fixture** (`generator12.test.ts`) catches any unintended change.
 - **`findSystem`** (`findSystem.ts`, and `test/smoke/find.mjs`) gives a test the first seed with the feature it needs, so tests don't break when seeds move.
-- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes about 4.5, a good part of it the engine warming up).
+- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes 4.7 to 4.9 since step 16b, a good part of it the engine warming up).
 - **To change a constant:** have a reason that isn't a share; change it; run the analogues; run `npm run systems -- --count 1000` (and `--detail`) before and after; look at systems in the browser and with `npm run describe`; reset the thousand-seed ranges; re-record the fixture with a note.
 
 ## 11. Planned and discussed
