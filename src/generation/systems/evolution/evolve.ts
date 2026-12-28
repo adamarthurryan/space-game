@@ -378,15 +378,17 @@ export function evolveBody(
     const whole = c;
     const at = step!;
     c = { ...c, dt: c.time - date };
-    const { from, air, heat, basinsFrom, cratersFrom } = at;
+    const { from, floor, cause, air, heat, basinsFrom, cratersFrom } = at;
     Object.assign(at, {
       from: date,
+      floor: date,
+      cause: date,
       air: values.air,
       basinsFrom: undefined,
       cratersFrom: undefined,
     });
     for (const process of then) run(process);
-    Object.assign(at, { from, air, heat, basinsFrom, cratersFrom });
+    Object.assign(at, { from, floor, cause, air, heat, basinsFrom, cratersFrom });
     c = whole;
   };
   /** The seas' temperature, if they went in this step. */
