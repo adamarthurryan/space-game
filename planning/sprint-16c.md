@@ -1400,6 +1400,52 @@ The user's notes on the closing look ([look-16c-close-review-notes.md](notes/loo
 - **Left as it is:** air lost while volcanoes still blow (step 16c).
 - **Checks:** `npm test` (2 586 tests), lint, build, format check and the smoke files `generated`, `systems` and `saves` pass. `npm run perf` fails its check on rows: 5.80 ms each against the budget of 5.
 
+### Step 16e (background asteroids)
+
+The user's idea, from Cialuda (`seed-774`), which has no belt: a system should have loose asteroids all the same, known by statistics as a belt is (decision 676). Each system now has up to three groups in `BodySystem.background`. `GENERATOR_VERSION` stays 12 and `SAVE_VERSION` 7.
+
+**The rules** (`evolution/background.ts`)
+
+- **Drifters**, the counterpart of near-Earth asteroids. Number = today's impact rate ÷ the chance that one of them hits: for Earth 1.62 × 10⁻⁶ impacts a year over 1 km across and 1.84 × 10⁻⁹ a year each (NEOMOD3, Nesvorný et al. 2024, arXiv:2404.18805). A larger inner region holds more for the same impacts. With no belt, only leftovers and comets supply them.
+- **Trojans** = the debris beyond the planets × the chance of capture, 5 × 10⁻⁷ for Jupiter (Nesvorný 2018, arXiv:1807.06647).
+  - A giant has none if it is over 0.0385 of its star's mass (Gascheau 1843), its e is 0.15 or more (Dvorak et al. 2004), or other giants are near on both sides, as for Saturn and Uranus (Nesvorný and Dones 2002, read in summary only).
+  - **Giants that moved in beside their star** have none: closer than the nearest a belt can last, a swarm would have worn away.
+  - **Our own reasoning:** how the number grows with the giant's mass and its period. Neptune is the only check on it.
+- **Scattered bodies** = 2 × 10⁷ of every 6 × 10⁹ bodies of debris (Nesvorný et al. 2019, arXiv:1907.10723), if a planet is heavy enough to fling bodies out (Wyatt et al. 2017). Those among the planets follow Tiscareno and Malhotra (2003) and Volk and Malhotra (2008).
+- **Kinds:** 4% of Trojans and scattered bodies are dry rock from near the star (Shannon et al. 2015), a twentieth of that bare metal: 0.2%.
+
+**The real Solar System by the same rules** (`scenarios/background.test.ts` holds each count of more than one body within a factor of 3)
+
+| Over 1 km in radius, unless said | Rule | Observed |
+| --- | --- | --- |
+| Near-Earth asteroids | 183 | 170 |
+| Jupiter's Trojans; over 10 km | 30 000; 460 | 72 000; 555 |
+| Neptune's Trojans; over 10 km | 430 000; 2 800 | 200 000; 2 000 |
+| Scattered bodies; over 100 km | 440 million; 8 500 | 590 million; 4 600 |
+| Centaurs, among the planets | 590 000 | 620 000 |
+| Trojans of Saturn and Uranus | none | none that last |
+
+- **Not within 3:** the drifters' mass, 2.7 × 10⁻⁹ against 1.4 × 10⁻⁸ Earth masses, since three quarters of the real one is a single body, Ganymed. The test leaves it out.
+- **The mix of drifters** has 19% icy bodies, from the generator's share of impacts by comets; few are known near Earth. Metal is 6%, against about 3%.
+
+**Over seed-1 to seed-1000**
+
+| Over 1 km in radius | Systems with it | Median | 10 to 90% | No belt (320): with it | Median | 10 to 90% |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drifters | 82.9% | 12 | 3 to 3 100 | 100% | 5 | 3 to 130 |
+| Trojans, all swarms | 57.6% | 190 000 | 16 000 to 2.1 million | 63.8% | 240 000 | 16 000 to 2.4 million |
+| Scattered bodies | 83.0% | 270 million | 53 million to 1.5 billion | 83.4% | 280 million | 42 million to 1.4 billion |
+
+- **Systems with no metal asteroid** at all: 54, from 320.
+- **In 269 systems the drifters are only the named strays.** The generator names 3 to 7 strays a system, some over 100 km, which is more and larger than the impact rate supports in a system without a belt. They were left as they were.
+- **Cialuda:** 5 drifters, all named; Trojans of its four giants, 210, 1 900, 4 900 and 20 000; 26 million scattered bodies, 35 000 of them among the planets. About 54 of the Trojans are metal, and some 70 of the bodies among the planets.
+
+**As built**
+
+- **Nothing generated before changed:** in the 300 recorded systems every earlier part is the same, and the fixture gains a `background` part.
+- **Shown** in the system browser's details under the belts, in `npm run systems` (with four CSV columns) and in the long `npm run describe`. The real system's groups are data with sources (`scenarios/data/background.ts`), seen only in `describe --real`.
+- **Checks:** `npm test` (2 612 tests), lint, build, format check and the smoke files `generated`, `systems` and `saves` pass. `npm run perf` still fails its check on rows: 5.47 ms each against the budget of 5 (5.80 in step 16d).
+
 ### Shortlist
 
 The user asked for the 15 chosen systems of the closing look to be at hand in the game. The system browser has a **Shortlist** button beside Make systems, which lists them as its rows; the detail pane says why each was picked. They are data in `src/foundation/content/shortlist.ts` and follow `planning/notes/systems-16c-close/`: replace a system in both places. (A test that failed when `GENERATOR_VERSION` moved on was taken out in step 16d: the list is revisited at the end of milestone 2.) The `systemRows` job takes a list of seeds as well as a range.

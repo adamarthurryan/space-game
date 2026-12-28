@@ -7,6 +7,7 @@ Starting worlds. Imports `foundation/`, `model/` and `generation/systems/`.
 - `sandboxShips.ts` (the ships, spawn presets, `presetOrbit`, `orbitFromInput`, `presetRefusal`: presets need Earth and the Moon), `stressScenario.ts` (100 ships, for performance).
 - `realSystem.ts` and `data/`: the real solar system. It is a **placeholder for play testing**: don't design other layers around it, and don't copy its structure into the generator.
 - `data/belts.ts`: the main and Kuiper belts as whole populations (S16b-22 in planning/sprint-16b.md), which `realSystem.ts` puts on `BodySystem.belts`. Counts are by radius; the sources count by diameter.
+- `data/background.ts`: the real asteroids outside the belts (near-Earth asteroids, the Trojans of Jupiter and Neptune, the scattered disc and Centaurs) with sources (step 16e in planning/sprint-16c.md), put on `BodySystem.background`. `background.test.ts` compares the generator's rules with them.
 - `data/rings.ts`: the four giants' rings, by body ID, which `realSystem.ts` puts on `Body.rings` (S16b-22). Edges and optical depths are NASA's; the masses of all but Saturn's are estimates. The map draws Saturn's with its own texture and calibrated edges (`RINGS_BY_ID` in `render/bodyStyle.ts`).
 - `data/asteroids.ts` is 7,000 lines of data: don't read it whole. Data files are verbatim transcriptions in the source's units; convert in `realSystem.ts`.
 - `lunarMission.ts` is test support. The smoke tests type its `SMOKE_TLI`.

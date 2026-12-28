@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16d, the changes from the user's review (`GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before steps 16c and 16d).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's step 16e, asteroids outside the belts (after step 16d, the changes from the user's review; `GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before steps 16c to 16e).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -29,7 +29,7 @@ A seed (any string, e.g. `seed-42` or `16c-10`) goes in; a whole star system at 
 generateSystem({ seed, epochJd }) → { system, summary, history }
 ```
 
-- **`system`** is an ordinary `BodySystem` (`model/system/`): the star, an optional companion star, planets, moons, asteroids, dwarf planets and comets on Keplerian rails, with spins, rings and belts, and for each planet and large moon a `WorldFacts` (surface, air, ocean, life, traits…) and a list of deposits. The game plays it exactly like the real Solar System.
+- **`system`** is an ordinary `BodySystem` (`model/system/`): the star, an optional companion star, planets, moons, asteroids, dwarf planets and comets on Keplerian rails, with spins, rings, belts and background groups, and for each planet and large moon a `WorldFacts` (surface, air, ocean, life, traits…) and a list of deposits. The game plays it exactly like the real Solar System.
 - **`summary`** is what the `BodySystem` doesn't say: each planet's kind and make-up, moons' origins and resonant chains, the star's late life, the companion, swallowed and thawed bodies, hidden results such as life under ice that ended. The browser, the statistics and the map's tints read it.
 - **`history`** is each body's log, from "collapsed" to "present-day", for the developer view and later for surveys and storytelling.
 
@@ -236,7 +236,7 @@ After the last step, `evolveBody` makes the **duty-cycle draws** at the star's a
 2. `withEnvelope`: each sub-Neptune's remaining envelope goes back into its mass; one that lost it all becomes rocky or icy (S15-16).
 3. `withLost`: what each planet and moon lost to space comes off its mass; an icy planet below 1% ices becomes rocky (S16c-5).
 4. Round a red giant: swallowing, drying and widening (section 7).
-5. `beltStep`, `ringStep`, then `depositStep`.
+5. `beltStep`, `backgroundStep`, `ringStep`, then `depositStep`.
 
 ## 6. The present day: worlds, traits and what is going on now
 
@@ -309,6 +309,12 @@ Not stored: `characterLine` in `app/ui/panels/worldText.ts` builds one sentence 
 - **Red giants** (sprint 16b, decision 653): 8 late steps follow the star's track. A planet whose periapsis comes within 3–4 star radii is swallowed with its moons (`swallowed`, listed with its ghost orbit). The warm zone moves out, drying comets and boiling airless moons' ice, or thawing a large one under its own steam. About half of evolved systems have a thaw. At the end every orbit widens by M_turnoff/M_today (moons keep theirs).
 - **Companions** (decision 651): an ordinary major body, class `'star'`, with its sphere of influence capped at its Hill radius; the main star stays fixed. It cuts the disk, holds planets inside the stable zone, may Kozai-stretch the outermost planet, and gives the map a faint second light.
 - **Belts** (`evolution/belts.ts`): a population by radius from a power law anchored on the largest named body (a broken law for Kuiper belts), with mass, counts over 1, 10 and 100 km, composition by where it formed, and e and i from the named bodies.
+- **Background groups** (`evolution/background.ts`, decision 676): the asteroids outside the belts, as statistics. They read the finished system and change nothing in it.
+  - **Drifters:** number = today's impact rate ÷ the chance that one drifter hits (`drifterCount`). `rainToday` splits the rate into leftovers, asteroids and comets, and the mix follows the split. The inner region's size sets how long a body lasts there.
+  - **Trojans:** the debris beyond the planets × the chance of capture (`trojanCount`), more for a heavier or slower giant. A giant holds none if it is over 0.0385 of its star's mass, has e of 0.15 or more, is nearer than `beltInnerLimit`, or has other giants close on both sides.
+  - **Scattered bodies:** a fixed share of the debris, if a planet is heavy enough to fling bodies (`flingingMass`). `amongPlanets` counts those that now cross the planets' orbits.
+  - Each constant comes from a published figure for the Sun, and `scenarios/background.test.ts` runs the same functions on the real planets, belts and rate: each figure compared is within a factor of 3.
+  - Named strays and comets are counted in their group. Only the slope of the small sizes is drawn, on streams of its own.
 - **Rings** (`evolution/rings.ts`): bright (ice or rock), faint or none, by planet kind; inside the Roche limit for their material, clear of the innermost large moon; ice only if formed cold, lost if the planet warms past 120 K.
 
 ## 8. Deposits
