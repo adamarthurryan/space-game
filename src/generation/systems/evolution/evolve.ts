@@ -29,6 +29,7 @@ import {
   SUBGIANT_END,
   TIDAL_REACH_SMALL,
   tidalReach,
+  todayStar,
 } from '../lateStar';
 import { fluxFactor, totalMass } from '../physical';
 import {
@@ -43,9 +44,11 @@ import {
   type WorkingSystem,
 } from '../types';
 import {
+  absorbedLight,
   AFTER_RULES,
   contextAt,
   depthOf,
+  fluxOf,
   GIANT_PROCESSES,
   interiorHeat,
   lastHeld,
@@ -757,6 +760,9 @@ export function evolutionStage(
   const states: WorkingSystem['states'] = {};
   const heat: WorkingSystem['heat'] = {};
   let worlds: WorkingSystem['worlds'] = {};
+  // The light worlds with seas take in, for their polar caps (S16d-12).
+  const sunlight: WorkingSystem['sunlight'] = {};
+  const light = { luminosity: todayStar(star).luminosity, orbitScale: lateOrbitScale(star) };
   let history = ws.history;
   const addEntries = (id: BodyId, entries: readonly HistoryEntry[]) => {
     if (entries.length === 0) return;
@@ -783,7 +789,11 @@ export function evolutionStage(
     fixedById.set(id, bulk);
     states[id] = values;
     if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: tidalHeatAt(fixed, star.age) };
-    worlds[id] = presentDay(values, bulk, star.age, seas);
+    const world = presentDay(values, bulk, star.age, seas);
+    worlds[id] = world;
+    if (world.ocean === 'surface' || world.ocean === 'small-seas') {
+      sunlight[id] = absorbedLight(values, bulk, fluxOf(bulk, light), star.age);
+    }
     stepped.set(id, { fixed: bulk, ...(last ? { last } : {}) });
     // A thaw (S16c-15): ice at turnoff, seas since, even if they boiled later (S16c-47; the trait
     // `thawed` where it shows).
@@ -823,6 +833,7 @@ export function evolutionStage(
       states,
       heat,
       worlds,
+      sunlight,
       bodies: ws.bodies.map((b) => withLost(withEnvelope(b, states[b.id]), states[b.id])),
       moons: ws.moons.map((m) => withLost(m, states[m.id])),
       smallBodies,
@@ -900,6 +911,7 @@ export function evolutionStage(
     states,
     heat,
     worlds,
+    sunlight,
     bodies: ws.bodies
       .filter((b) => !gone.has(b.id))
       .map((b) => ({ ...withLost(withEnvelope(b, states[b.id]), states[b.id]), a: b.a * scale })),

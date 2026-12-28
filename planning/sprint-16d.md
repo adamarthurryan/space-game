@@ -81,7 +81,7 @@ export interface WorldFacts {
   };
   ice: {
     polar: boolean; subsurface: boolean; global: boolean;
-    /** Degrees of latitude the polar ice reaches down to, 0 to 90; only with `polar` (S16d-12). */
+    /** Degrees of latitude the polar caps reach down to, 0 to 90; only with seas (S16d-12). */
     capEdge?: number;
   };
   /** What past water left that still shows; absent on a world that never had seas (S16d-13). */
@@ -114,7 +114,12 @@ export interface Basin {
 
 - **S16d-10.** `seed` comes from `purposeRng(…, 'surface')` in the conversion, so no other draw moves. Hand-made worlds give any number.
 - **S16d-11.** `water` is what `depthOf` and the cover rule already work out in stage 6. For a frozen sea it is the ice's depth. Validation: both finite, `depth` > 0, `cover` in (0, 1]; present exactly when `ocean` is `surface` or `small-seas`, or a rocky world has ice on its ground, *also ice too thin to count as `ice.global` (decided by the user during step 2; until then only `ice.global` counted)*. The saved facts don't say which worlds are rocky or that a cold one is dry, so validation refuses `water` without seas only where there is no global ice and the ground is at 373.15 K or more, or there is no surface; `seeds.test.ts` checks the exact rule.
-- **S16d-12.** `capEdge` needs a rule the generator doesn't have: the latitude where the year's mean temperature falls to the frost point, from the mean temperature, the tilt and how well the air carries heat. **Step 2 writes the rule with its source and shows the user the spread before it is built on** (decision 667: no tuning toward a look). A world too tilted to hold polar ice gets none.
+- **S16d-12** *(amended during step 2: the user saw the proposed rule and its spread, and decided).* Where ice lies goes by the kind of world:
+  - *Airless, `ice.polar`:* no `capEdge`. The ice is only in craters near the poles that the sun never reaches.
+  - *With seas:* `capEdge` is the lowest latitude from which the year's mean temperature is below 273.15 K all the way to the pole, from a linear energy-balance model (mean temperature, tilt, spin, air; sources in `evolution/capEdge.ts`). The generator stores it **without** setting `ice.polar`, so no polar deposit or other fact moves. None where the pole is warmer, which takes in the more tilted worlds, nor on one locked to its star: the ice on its night side is drawn by later steps from the temperature.
+  - *Without seas, with frozen water too thin for `ice.global`* (a Mars): the ice gathers in the coldest place, its extent set by `water.cover`, and there is no `capEdge`. Two polar caps, with sin(edge) = 1 − cover; on a world locked to its star, round the point opposite it; at a tilt where the equator gets less sunlight in a year than the poles (53.9° to 126.1°, by the insolation formula), a belt along the equator. It follows from saved facts, so it isn't stored: `frozenWater` in `model/surface/frozen.ts` works it out for every kind here.
+  - *`ice.global`:* ice everywhere, no edge.
+  - Validation: `capEdge` is 0 to 90 and only on a world with seas.
 - **S16d-13.** `dried` is read from the finished log by `pastOf` (`PastFacts` already has when seas held and how deep). No draws.
 - **S16d-14.** `dated` is `kept` in `crateringOf`, each flagged flooded by the same rule that counts `flooded`; `largestBasin` stays as it is. Validation: at most three, falling in size, none wider than `MAX_CRATER_RADII` × the radius, no more flooded than `flooded`, ages within the body's.
 - **S16d-15.** `lavaCover` is `floodedShare(s)`.
@@ -140,7 +145,7 @@ export interface SurfaceInput {
   star: { temperature: number };       // the light's colour
   frame: SurfaceFrame;
   dayHours: number;          // a giant's bands go by its spin
-  tilt: number;              // rad, the pole against the orbit's
+  tilt: number;              // rad, the pole against the orbit's round the star (a moon's: its planet's)
 }
 
 /** Fixed directions on a body locked to what it orbits (S16d-16); all absent on a free spinner. */
@@ -275,7 +280,7 @@ Each row is a rule with the facts it reads. The constants get their source in th
 | `cratering.lavaCover`, `lava-plains` deposits | Dark plains over that share of the surface, in the lowest ground and in basins first |
 | `water`, `ocean` | Sea level is set so that exactly `water.cover` of the surface lies under it. `small-seas`: lakes in the lowest basins. `ocean` worlds: no land, or islands under 5 km depth |
 | `dried`, `once-wet` | Old shorelines and pale sea beds over `dried.cover`, fainter with `age`; salt flats in the lowest of them |
-| `ice.polar`, `capEdge`, `tilt` | Caps down to `capEdge`, ragged by relief. `ice.global`: an ice shell, cracked where `tidally-heated` |
+| `ice.polar`, `capEdge`, thin frozen `water`, `tilt` | Placed by `frozenWater` (S16d-12). `ice.polar` on an airless world: ice only in craters near the poles. `capEdge`: caps down to it, ragged by relief. Thin frozen water: polar caps, a patch round the point opposite the star, or a belt along the equator, over `water.cover`. `ice.global`: an ice shell, cracked where `tidally-heated` |
 | `surface` `icy` / `cratered-ice` | Fresh ice: bright, with ridges and few craters. Old ice: dark, saturated, with scars |
 | `volcanic`, `flood-basalt`, `sulfur-stained` | Volcano centres with flows; fresh dark provinces; sulfur rings in yellow, orange and white (Io) |
 | `molten` | Dark crust plates over glowing cracks; brighter on the day side of a locked world |
@@ -287,7 +292,7 @@ Each row is a rule with the facts it reads. The constants get their source in th
 | `surface` `desert`, `arid` | Dunes and bare rock in iron-oxide tones; an arid world's small seas |
 | `gaseous` | Bands whose number follows the spin and size (Rhines scale), colours by temperature (Sudarsky's classes: ammonia cream, water white, clear blue, alkali dark, silicate glow), storms from the seed; a sub-Neptune's haze flattens them; `hazy` softens |
 | `atmosphere` (clouds) | The cloud map: none under thin air, broken water cloud on worlds with seas, a full deck from about Venus's pressure, orange haze with methane (Titan). Colour by the main gas |
-| Deposits' settings (S16d-4) | `polar` → the cap; `basin` → a basin; `lava-plains` → a plain; `crater` → a crater; `surface-ice` → ice ground; `brine` → a salt flat (drawn if not there); `crust` → pale highland. `body`, `subsoil`, `atmosphere`, `ocean` have no feature |
+| Deposits' settings (S16d-4) | `polar` → a crater near a pole (only airless worlds have them); `basin` → a basin; `lava-plains` → a plain; `crater` → a crater; `surface-ice` → ice ground; `brine` → a salt flat (drawn if not there); `crust` → pale highland. `body`, `subsoil`, `atmosphere`, `ocean` have no feature |
 
 ### Colour (S16d-2)
 
@@ -296,7 +301,7 @@ Each row is a rule with the facts it reads. The constants get their source in th
 ## The generator (`generation/systems/`)
 
 - Fill `seed`, `water`, `dried`, `cratering.dated`, `cratering.lavaCover` in `presentDay.ts`, `craters.ts` and the conversion, as under [Interface](#interface).
-- `capEdge`: a new pure rule in `presentDay.ts`, with its source, after showing the user its spread.
+- `capEdge`: a new pure rule, with its source, after showing the user its spread (in `evolution/capEdge.ts`, called by the conversion, which knows the pole and the spin).
 - **The over-cap basins (S16d-7).** Fourteen worlds in 15,724 have a largest basin over 2 radii. First find the cause (the handoff suspects basins sized for the body before it lost ice or a mantle, so `largestCrater` reads the starting radius). Fix it so that no shown basin exceeds `MAX_CRATER_RADII` × today's radius, and add that to `seeds.test.ts`. Say in the notes how many worlds moved.
 - **Reported, not changed:** the share of old-ice moons whose largest basin is over 1.5 radii (87%). Look 1 gets the figures, how such moons look drawn as scars, and what the rule rests on.
 - `GENERATOR_VERSION` 13, the fixture, `solarReference.ts` and `testWorlds()` updated; `npm run describe` shows the new facts.
@@ -384,9 +389,9 @@ One fresh subagent per step, committed and pushed after each. Per step, run unit
 - the same input gives the same bytes; a different `seed` gives different ones; chunked rows equal one pass; `surfaceAt` agrees with the layers at pixel centres;
 - no seam at ±180° and no pinch at the poles (neighbours across each differ no more than neighbours elsewhere);
 - level 0 is close to level 1 averaged down;
-- **each fact shows:** the share of `unit` water equals `water.cover` within a pixel row's worth; lava's share equals `lavaCover`; ice reaches `capEdge`; every `dated` basin is a feature of its diameter, and its floor is lower than its rim on rock and flat on ice; flooded basins have lava floors; `dark-leading` ground is darker within 90° of `frame.leading` than opposite it; a `two-faced` world's hemispheres differ in mean elevation; a giant's band count rises with spin;
+- **each fact shows:** the share of `unit` water equals `water.cover` within a pixel row's worth; lava's share equals `lavaCover`; ice lies where `frozenWater` says, to its edge; every `dated` basin is a feature of its diameter, and its floor is lower than its rim on rock and flat on ice; flooded basins have lava floors; `dark-leading` ground is darker within 90° of `frame.leading` than opposite it; a `two-faced` world's hemispheres differ in mean elevation; a giant's band count rises with spin;
 - **two of a kind differ:** for each surface type, two inputs with different facts and seeds differ by more than a fixed threshold of mean pixel difference, and so do two with the same facts and different seeds;
-- every deposit has a site; a site with a feature lies inside it; a `polar` deposit lies poleward of `capEdge`;
+- every deposit has a site; a site with a feature lies inside it; a `polar` deposit lies in a crater near a pole;
 - `frame`: a hand-made locked moon's `facing` points at its planet at several times; over the thousand seeds it agrees with `isLocked`;
 - the palette: the tint of `bodyStyle` is within a set distance of the painted map's mean, for each kind;
 - no import from `generation/` (a grep test), and lint's layer rule.
@@ -480,7 +485,37 @@ These don't block the start. Each has a recommendation, to be confirmed at look 
 
 **Open, for the user.**
 
-- *The history's widths.* The log's impact entries keep the width stage 5 drew, so on the 145 worlds the history and the shown basin differ. Changing the entries would also move those worlds' impact ores, which are sized by them.
-- *`capEdge`.* All 1,270 worlds with `ice.polar` are airless, with ice only in cold craters: none can have a cap by a climate rule. The worlds that could have caps have air, and none of them has `ice.polar`, which validation asks for with `capEdge`.
+- *The history's widths (settled: kept as they are, a known difference).* The log's impact entries keep the width stage 5 drew, so on the 145 worlds the history and the shown basin differ. Changing the entries would also move those worlds' impact ores, which are sized by them.
+- *`capEdge` (settled: see part B).* All 1,270 worlds with `ice.polar` are airless, with ice only in cold craters: none can have a cap by a climate rule. The worlds that could have caps have air, and none of them has `ice.polar`, which validation asks for with `capEdge`.
 
 **Thin frozen water.** 295 rocky worlds (162 cratered, 91 volcanic, 42 desert) hold 0.3 to 100 m of ice, median 20 m, over 0.007 to 2.6% of the ground by the cover rule, median 0.5%. The user decided during step 2 that they have `water` too, so S16d-11 is amended: all 593 rocky worlds with ice on the ground now have it. The save's shape doesn't change. Validation's limit is 373 K, not freezing: the last step settles the water before the temperature, so ice can lie on ground just over 273.15 K (one world in some 1,220, `soi-34 gen-p2`, at 273.5 K), and a seed mustn't fail for that. So a dry world under 373 K that is wrongly given `water` isn't caught there.
+
+### Step 2 notes (generator, part B: the ice caps)
+
+**Built.** S16d-12 as amended. `capEdgeOf` (`evolution/capEdge.ts`), stored by the conversion; `frozenWater` (`model/surface/frozen.ts`), which says where frozen water lies and how far; `starTilt` (`model/system/orientation.ts`), the tilt to the star, which `surfaceInputOf` needs too. `describe`'s Surfaces table says where ice lies. The last `S16D-PLACEHOLDER` is gone.
+
+**Evidence** (seed-1 to seed-999, 15,714 worlds, against part A's code): the only thing that differs is `ice.capEdge`, added to 13 worlds. `GENERATOR_VERSION` stays 13; six of the 300 fixture seeds changed, those with such a world. `validateBodySystem` finds nothing wrong.
+
+**Decided.**
+
+- The rule runs in the conversion, not in `presentDay.ts`: a moon's tilt to the star isn't known before. Stage 6 hands it the light each world with seas takes in (`WorkingSystem.sunlight`).
+- Three frozen-over worlds had an edge by the temperature rule, and one with thin ice. They get none: `ice.global` is ice everywhere, and thin ice goes by its cover.
+- 111 airless worlds have thin frozen water too, which the decision didn't name. The 106 with `ice.polar` have it only in craters; the other 5, tilted too far for that, have it in the coldest place, as under air.
+- `testWorlds()` and the save kit's Earth and Mars no longer have `ice.polar`, which now means an airless world's craters; their Mars has thin frozen water in place of an edge.
+
+**Spread.** Sea worlds: 13 edges, 53° to 83°, median 65°; the other sea worlds are too warm (225) or locked (93). Thin ice under air (184 worlds):
+
+| Shape | Worlds | Extent (least, median, most) |
+| --- | --- | --- |
+| Polar caps | 95 | down to 77°, 84°, 89° |
+| Night side | 60 | within 1.7°, 7.4°, 18.7° of its middle |
+| Belt | 29 | to 0.04°, 0.5°, 1.5° either side of the equator |
+
+**Awkward cases.**
+
+- *Tilts of about 45° to 65°.* Latitudes between the pole and the equator then get the least sunlight, by up to 6%. Twelve worlds with air; by the energy-balance model the place chosen is within 1 K of the coldest on all of them.
+- *Thick air.* 34 of the 124 worlds not locked differ by under 1 K from place to place, so "the coldest place" means little there.
+- *Near melting.* None in the thousand has a mean above 273.15 K (outside it, `soi-34 gen-p2` has 273.5 K); ten are within 5 K below, the warmest 273.1 K. The coldest place is never warmer than the mean, so the ice there holds.
+- *Thin belts.* Half are under 1° across: three pixels at 1024 × 512. Drawing them needs relief to break them into patches.
+
+**For later steps.** The inspector's Ice row says "Polar caps" for `ice.polar`, which are craters, and says nothing of `capEdge` or thin ice: step 10's rows should put it right.

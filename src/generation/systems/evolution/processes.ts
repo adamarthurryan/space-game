@@ -549,7 +549,7 @@ const shape = (p: number) => {
 /** Water vapour over liquid water: τ at 288 K (Earth's), rising with the temperature (feedback). */
 export const VAPOUR_TAU = 0.558;
 /** K over which the vapour's τ grows by its own value: a gain of about 0.3, so it settles. */
-const VAPOUR_SPAN = 60;
+export const VAPOUR_SPAN = 60;
 /**
  * Bond albedos by surface: bare rock, rock under air, open water, ice, and thick cloudy air. An icy
  * body's ice goes by its layering (S16c-13): rock and ice mixed to the surface (Callisto 0.22), or
@@ -705,6 +705,17 @@ function underCeiling(t: number, tEq: number, light: number): number {
   // What the star alone gives is no greenhouse's doing.
   return Math.min(t, Math.max(tEq, Math.min(ceiling, ROCK_BOILS)));
 }
+
+/**
+ * W/m²: the starlight a body with a surface takes in at `flux` (F⊕), averaged over the globe, as
+ * `surfaceTemperatureOf` counts it.
+ */
+export const absorbedLight = (
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  flux: number,
+  time?: number,
+): number => (1 - albedoOf(s, f, pressureOf(s.air), time)) * flux * MEAN_SUNLIGHT;
 
 /** x^¼, by two roots: much faster than a power, and stage 6 takes it hundreds of thousands of times. */
 const fourthRoot = (x: number): number => Math.sqrt(Math.sqrt(x));

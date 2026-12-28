@@ -23,7 +23,8 @@
  * - **The present day** (S15-31, S15-32): each planet and moon above the major-body mass carries
  *   the `world` stage 6 made, and its atmosphere height comes from that world's air.
  *   The seed of its surface is drawn here (S16d-10), from `conversion/<body>/surface`, so nothing else
- *   moves; until then it is 0.
+ *   moves; until then it is 0. The edge of the polar caps on a world with seas is worked out here too
+ *   (S16d-12, `capEdgeOf`), from the pole and spin made here.
  * - **A companion** (S16b-9) is a `'star'` body round the main one, `gen-companion`, "<star> B".
  * - **Rings** (S16b-20): a planet's come from `ws.rings`; one without has no `rings` key.
  * - **Deposits** (S16-9): every planet, moon and small body carries the list stage 6 placed
@@ -35,9 +36,15 @@
 
 import { next, nextUint32, normal, range, type Rng } from '../../foundation/math/rng';
 import { AU_KM, DEG, SECONDS_PER_DAY, SECONDS_PER_HOUR, TWO_PI } from '../../foundation/math/units';
-import { cross, normalize, type Vec3 } from '../../foundation/math/vec3';
+import {
+  angleBetween,
+  cross,
+  normalize,
+  scale as scaled,
+  type Vec3,
+} from '../../foundation/math/vec3';
 import type { MeanElements, ReferencePlane } from '../../foundation/orbital/elements';
-import { eclipticToEquatorial, planeToEcliptic } from '../../foundation/orbital/frames';
+import { eclipticToEquatorial, planePole, planeToEcliptic } from '../../foundation/orbital/frames';
 import {
   buildBodySystem,
   type BodyInput,
@@ -52,6 +59,7 @@ import {
 import { SUN_RADIUS_KM } from './disk';
 import { backgroundId } from './evolution/background';
 import { beltId } from './evolution/belts';
+import { capEdgeOf } from './evolution/capEdge';
 import { companionName } from './companion';
 import { lateOrbitScale, todayStar } from './lateStar';
 import { isLockedMoon } from './moons';
@@ -430,10 +438,27 @@ function convertBodies(ws: WorkingSystem): {
     return { inner, outer, kind, composition, mass, opticalDepth };
   };
 
-  /** A stepped body's present day with its surface's seed, from a stream of its own (S16d-10). */
-  const worldOf = (id: string): WorldFacts | undefined => {
+  /**
+   * A stepped body's present day with its surface's seed, from a stream of its own (S16d-10), and its
+   * polar caps where it has seas and isn't locked to its star (S16d-12). `starOrbit` is the pole of its
+   * orbit round the star, a moon's planet's: undefined for a body locked to it.
+   */
+  const worldOf = (
+    id: string,
+    rotation: BodyRotation,
+    starOrbit: Vec3 | undefined,
+  ): WorldFacts | undefined => {
     const world = ws.worlds[id];
-    return world && { ...world, seed: nextUint32(purposeRng(conversion, id, 'surface')) };
+    if (!world) return undefined;
+    const seed = nextUint32(purposeRng(conversion, id, 'surface'));
+    const sunlight = ws.sunlight[id];
+    if (sunlight === undefined || !starOrbit) return { ...world, seed };
+    const { temperature, atmosphere } = world;
+    const axis = scaled(planePole(rotation.pole), Math.sign(rotation.wRate));
+    const tilt = angleBetween(axis, starOrbit);
+    const spin = Math.abs(rotation.wRate);
+    const capEdge = capEdgeOf({ temperature, atmosphere, sunlight, tilt, spin });
+    return { ...world, seed, ice: { ...world.ice, ...(capEdge === undefined ? {} : { capEdge }) } };
   };
 
   // Every planet, moon and small body carries its list, empty if it has none (S16-9).
@@ -463,7 +488,7 @@ function convertBodies(ws: WorkingSystem): {
         );
     const planet = planetName(name, k + 1);
     const rings = ringsOf(b.id);
-    const world = worldOf(b.id);
+    const world = worldOf(b.id, rotation, locked ? undefined : n);
     if (!world) throw new Error(`convertSystem: ${b.id} has no present day (stage 6)`);
     inputs.push({
       id: b.id,
@@ -510,7 +535,9 @@ function convertBodies(ws: WorkingSystem): {
       const radius = smallRadiusKm(m.mass);
       const name = moonName(planet.name, k + 1);
       // Moons above the major-body mass only (S15-2).
-      const world = worldOf(m.id);
+      const motion = moonMotion(m, host.rotation!, d, host.mu + mu);
+      const { i, lan } = host.orbit!;
+      const world = worldOf(m.id, motion.rotation, orbitPole(i, lan));
       inputs.push({
         id: m.id,
         name,
@@ -519,7 +546,7 @@ function convertBodies(ws: WorkingSystem): {
         mu,
         radius,
         atmosphereHeight: world ? atmosphereHeightOf(world, mu, radius) : 0,
-        ...moonMotion(m, host.rotation!, d, host.mu + mu),
+        ...motion,
         ...(world ? { world } : {}),
         deposits: depositsOf(m.id),
       });

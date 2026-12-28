@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 2, the facts surfaces are made from (`GENERATOR_VERSION` 13; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 2, the facts surfaces are made from, polar caps included (`GENERATOR_VERSION` 13; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -273,9 +273,20 @@ What else a surface is made from (sprint 16d, S16d-10 to S16d-13):
 - `seed`: a whole number of the world's own, drawn in the conversion, from which everything placed by chance on its surface comes;
 - `water`: the depth and cover of its seas, or of the ice on a rocky world's ground, also where it is too thin (under 100 m) to count as `ice.global`. 3.8 km covers everything and less covers its share, as in the albedo;
 - `dried`: the share past seas covered and how long ago the last went; only while the ground they lay on is still there, and not under global ice. `evolveBody` notes the seas as it goes;
-- `ice.capEdge`, how far down polar ice reaches, isn't made yet: its rule waits for the user.
+- `ice.capEdge`: how far down the polar caps of a world with seas reach (below).
 
-**A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew.
+**Polar caps** (`capEdge.ts`, S16d-12). On a world with seas that isn't locked to its star, the caps reach down to the latitude where the year's mean temperature falls to 273.15 K. A linear energy-balance model gives the temperature by latitude: the sunlight each latitude gets in a year at that tilt, less what the air carries away, which grows with its pressure and falls with its molar mass and the spin squared. Earth comes out at about 66°. The conversion works it out, since it knows the pole and the spin. It doesn't set `ice.polar`, which means ice in the sunless craters of an airless world and brings polar deposits. Few worlds have caps, 13 in a thousand seeds, as most sea worlds are 290 K or warmer.
+
+Ice on a world *without* seas isn't given an edge: `frozenWater` (`model/surface/frozen.ts`) works out from the saved facts that thin ice lies at the poles, on the night side of a locked world, or along the equator of one tilted 54° to 126°, over `water.cover` of the ground.
+
+Weak points of the rule:
+- The limit decides Earth. Models that count the ice's own brightness use 263 K, which here would leave Earth no cap.
+- Ice doesn't brighten the ground, and there are no seasons, sea currents or land. Earth's real poles are colder than it gives.
+- How heat transport goes with the spin is doubtful for slow spinners.
+- Whether snow reaches the pole of a world with small seas isn't asked.
+- For thin ice, only the year's sunlight counts. At tilts of about 45° to 65° the latitudes between pole and equator get slightly less than either, which is left out, and under thick air no place is much colder than another.
+
+**A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew, so on those worlds (145 in a thousand seeds by over 0.1%) it disagrees with the basin shown: known, and kept, as the impact ores are sized by it.
 
 ### Traits (`traits.ts`, S16c-19)
 

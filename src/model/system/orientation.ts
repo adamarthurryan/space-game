@@ -1,6 +1,13 @@
-import type { Vec3 } from '../../foundation/math/vec3';
+import { angleBetween, cross, scale, type Vec3 } from '../../foundation/math/vec3';
 import { planePole, planeToEcliptic } from '../../foundation/orbital/frames';
-import { rotationAngle, type Body } from './body';
+import {
+  bodyLocalState,
+  getBody,
+  rotationAngle,
+  type Body,
+  type BodyId,
+  type BodySystem,
+} from './body';
 
 /**
  * Where a body's sphere axes point, in ecliptic (scene) axes (S8b-5 in planning/archive/sprint-8b.md;
@@ -43,4 +50,23 @@ export function longitudeOf(b: BodyBasis, d: Vec3): number {
   const along = d.x * b.x.x + d.y * b.x.y + d.z * b.x.z;
   const east = -(d.x * b.z.x + d.y * b.z.y + d.z * b.z.z);
   return Math.atan2(east, along);
+}
+
+/**
+ * The tilt of a planet or moon to its star, rad in [0, π]: its spin's axis against the pole of the
+ * orbit round the star, which for a moon is its planet's. The year's sunlight by latitude goes by it
+ * (S16d-12 in planning/sprint-16d.md). Undefined without rotation data, and for a star.
+ */
+export function starTilt(system: BodySystem, id: BodyId): number | undefined {
+  const body = getBody(system, id);
+  if (!body.rotation || body.class === 'star') return undefined;
+  let planet = body;
+  while (planet.parentId !== null) {
+    const parent = getBody(system, planet.parentId);
+    if (parent.class === 'star') break;
+    planet = parent;
+  }
+  const { r, v } = bodyLocalState(system, planet.id, 0);
+  const axis = scale(planePole(body.rotation.pole), Math.sign(body.rotation.wRate));
+  return angleBetween(axis, cross(r, v));
 }

@@ -23,6 +23,7 @@ import {
   type BodySystem,
   type WorldFacts,
 } from '../../model/system/body';
+import { starTilt } from '../../model/system/orientation';
 import { STAR_TYPE_MIX } from './cloud';
 import { lateOrbitScale, todayStar } from './lateStar';
 import {
@@ -56,6 +57,7 @@ import { depositInputs } from './evolution/deposits/place';
 import { DEPOSIT_RULES } from './evolution/deposits/rules';
 import { REE_VOLCANIC_YEARS, URANIUM_WATER_YEARS } from './evolution/deposits/rules/history';
 import { CONCENTRATED } from './detailStats';
+import { capEdgeOf } from './evolution/capEdge';
 import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
 import {
   bulkOf,
@@ -773,6 +775,42 @@ describe('a thousand seeds', () => {
     for (const n of Object.values(seen)) expect(n).toBeGreaterThan(20);
     // A seed each: two alike among 16 000 draws of 2³² is 3 in 100.
     expect(worlds - seeds.size).toBeLessThanOrEqual(1);
+  });
+
+  it('polar caps are on a few worlds with seas, never one locked to its star, by the rule (S16d-12)', () => {
+    const edges: number[] = [];
+    let seas = 0;
+    for (const { ws, g } of runs) {
+      const locked = new Set(g.summary.planets.filter((p) => p.locked).map((p) => p.id));
+      for (const { id, world: w, rotation } of Object.values(g.system.bodies)) {
+        if (!w) continue;
+        const what = `${ws.seed} ${id}`;
+        const sunlight = ws.sunlight[id];
+        expect(sunlight !== undefined, what).toBe(
+          w.ocean === 'surface' || w.ocean === 'small-seas',
+        );
+        const { capEdge } = w.ice;
+        if (sunlight === undefined || locked.has(id)) {
+          expect(capEdge, what).toBeUndefined();
+          continue;
+        }
+        seas++;
+        // From the saved system's own tilt and spin.
+        const { temperature, atmosphere } = w;
+        const tilt = starTilt(g.system, id)!;
+        const spin = Math.abs(rotation!.wRate);
+        const expected = capEdgeOf({ temperature, atmosphere, sunlight, tilt, spin });
+        expect(capEdge === undefined, what).toBe(expected === undefined);
+        if (capEdge === undefined) continue;
+        expect(capEdge, what).toBeCloseTo(expected!, 6);
+        // The cap rule leaves `polar`, and so the polar deposits, alone.
+        expect(w.ice.polar, what).toBe(false);
+        edges.push(capEdge);
+      }
+    }
+    // 13 of some 240 worlds with seas and not locked, from 53° to 83°: most are too warm.
+    expect(edges.length).toBeGreaterThan(5);
+    expect(edges.length).toBeLessThan(seas / 5);
   });
 
   it('episodes lie in the bodies’ lives, one going on at most today, and traits and processes agree (S16c-23 to S16c-27)', () => {

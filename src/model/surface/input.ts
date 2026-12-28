@@ -24,7 +24,10 @@ export interface SurfaceInput {
   frame: SurfaceFrame;
   /** A giant's bands go by its spin. */
   dayHours: number;
-  /** Rad, the pole against the orbit's. */
+  /**
+   * Rad, the pole against that of the orbit round the star (a moon's: its planet's orbit), as the
+   * sunlight by latitude goes by it.
+   */
   tilt: number;
 }
 

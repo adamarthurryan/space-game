@@ -318,9 +318,9 @@ describe('validation', () => {
 
   it('accepts the surface facts at their limits, and without the optional ones (sprint 16d)', () => {
     const ice = (capEdge?: number) => ({
-      polar: true,
+      polar: false,
       subsurface: false,
-      global: true,
+      global: false,
       ...(capEdge === undefined ? {} : { capEdge }),
     });
     const frozen = { surface: 'cratered-ice', ocean: 'none' } as const;
@@ -330,7 +330,7 @@ describe('validation', () => {
       { seed: 2 ** 32 - 1 },
       { water: { depth: 1e-6, cover: 1 } },
       { surface: 'arid', ocean: 'small-seas', water: { depth: 0.01, cover: 0.003 } },
-      { ...frozen, ice: ice(0), water: { depth: 0.2, cover: 0.05 } },
+      { ...frozen, ice: { ...ice(), global: true }, water: { depth: 0.2, cover: 0.05 } },
       // Ice too thin to be global, on cold ground.
       {
         surface: 'desert',
@@ -338,8 +338,10 @@ describe('validation', () => {
         temperature: 273.5,
         water: { depth: 0.02, cover: 0.005 },
       },
-      { ice: { ...ice(90), global: false } },
-      { ice: { ...ice(), global: false } },
+      // Polar caps go with seas, whatever `polar` says (S16d-12).
+      { ice: ice(0) },
+      { ice: { ...ice(90), polar: true } },
+      { ice: ice() },
       { dried: { cover: 1, age: 0 } },
       { cratering: { ...CRATERS, dated: [], lavaCover: 0 } },
       { cratering: { ...CRATERS, dated: datedAt(900, 900, 300), lavaCover: 1 } },
@@ -603,13 +605,20 @@ describe('validation', () => {
       /terra: water depth .* got Infinity[\s\S]*terra: water cover .* got 1.1/,
     ],
     [
-      'a polar cap’s edge without polar ice (S16d-12)',
-      () => terraWorld({ ice: { polar: false, subsurface: false, global: false, capEdge: 70 } }),
-      /terra: a polar cap's edge without polar ice/,
+      'a polar cap’s edge without seas (S16d-12)',
+      () =>
+        terraWorld({
+          surface: 'desert',
+          ocean: 'none',
+          temperature: 250,
+          water: { depth: 0.02, cover: 0.005 },
+          ice: { polar: true, subsurface: false, global: false, capEdge: 70 },
+        }),
+      /terra: a polar cap's edge without seas/,
     ],
     ...[-1, 91, NaN].map((capEdge): [string, () => BodyInput[], RegExp] => [
       `a polar cap’s edge at ${capEdge}°`,
-      () => terraWorld({ ice: { polar: true, subsurface: false, global: false, capEdge } }),
+      () => terraWorld({ ice: { polar: false, subsurface: false, global: false, capEdge } }),
       /terra: a polar cap's edge must be 0 to 90°/,
     ]),
     [

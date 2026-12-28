@@ -22,6 +22,8 @@
  * - **Water** (S16d-11): the depth and cover of what lies on the ground, liquid or frozen, as the
  *   albedo reads them (`COVER_FULL_DEPTH`), a rocky body's ice too thin to be global with it. **Dried
  *   seas** (S16d-13) from what `evolveBody` noted of them.
+ * - **Polar caps** (`ice.capEdge`, S16d-12) wait for the conversion, which knows the pole and the
+ *   spin (`capEdge.ts`).
  * - **Surface age** (S16c-18): the star's age less when the surface was last renewed
  *   (`BodyStateValues.renewedAt`), so the body's own age if nothing renewed it. A frozen surface is
  *   `icy` while younger than `OLD_ICE_AGE`, else `cratered-ice` (S16c-4).
@@ -242,12 +244,7 @@ export function presentDay(
       gases: notableGases(air, main),
       oxygen: makesOxygen(s.life) || oxygenFading(s, age),
     },
-    ice: {
-      polar: s.polarIce,
-      subsurface: s.groundIce,
-      global: frozen,
-      // S16D-PLACEHOLDER: `capEdge` (S16d-12) waits for its rule, which the user sees first.
-    },
+    ice: { polar: s.polarIce, subsurface: s.groundIce, global: frozen },
     ocean: covered
       ? 'surface'
       : seas

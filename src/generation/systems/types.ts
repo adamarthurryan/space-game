@@ -584,6 +584,11 @@ export interface WorkingSystem {
   heat: Record<BodyId, InteriorHeat>;
   /** Stage 6's present day by body (S15-31): every planet and moon above the major-body mass. */
   worlds: Record<BodyId, WorldFacts>;
+  /**
+   * W/m², averaged over the globe: the starlight taken in today by each body with seas at its
+   * surface, for the conversion's `capEdgeOf` (S16d-12). Others aren't listed.
+   */
+  sunlight: Record<BodyId, number>;
   /** Deposits by body, placed last in stage 6 (S16-7); a body without any has no entry. */
   deposits: Record<BodyId, Deposit[]>;
   /** Planets' rings, outward (S16b-20), made after the belts in stage 6; empty before. */

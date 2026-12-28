@@ -378,7 +378,7 @@ export function testWorlds() {
       seed: 6,
       temperature: 288,
       atmosphere: { pressure: 1, main: 'nitrogen', gases: { nitrogen: 0.78 }, oxygen: true },
-      ice: { polar: true, subsurface: false, global: false, capEdge: 72 },
+      ice: { polar: false, subsurface: false, global: false, capEdge: 72 },
       ocean: 'surface',
       water: { depth: 2.7, cover: 0.71 },
       volcanic: true,
@@ -393,7 +393,7 @@ export function testWorlds() {
       },
       traits: ['magnetic-field'],
     }),
-    /** Cold desert under thin air, its seas long gone, caps at the poles: a Mars. */
+    /** Cold desert under thin air, its seas long gone, thin ice for caps at its poles: a Mars. */
     mars: world({
       surface: 'desert',
       seed: 7,
@@ -404,7 +404,8 @@ export function testWorlds() {
         gases: { 'carbon-dioxide': 0.0057, nitrogen: 0.00017 },
         oxygen: false,
       },
-      ice: { polar: true, subsurface: true, global: false, capEdge: 80 },
+      ice: { polar: false, subsurface: true, global: false },
+      water: { depth: 0.03, cover: 0.008 },
       dried: { cover: 0.3, age: 3.4e9 },
       surfaceAge: 3e9,
       cratering: {

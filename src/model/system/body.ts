@@ -218,11 +218,15 @@ export interface WorldFacts {
     oxygen: boolean;
   };
   ice: {
-    /** Ice near the poles: caps, or only ice in cold craters there, which has no `capEdge`. */
+    /** An airless world's ice, only in craters near the poles that the sun never reaches. */
     polar: boolean;
     subsurface: boolean;
     global: boolean;
-    /** Degrees of latitude the polar ice reaches down to, 0 to 90; only with `polar` (S16d-12). */
+    /**
+     * Degrees of latitude the polar caps reach down to, 0 to 90, on a world with seas whose poles are
+     * below freezing (S16d-12); it needs no `polar`. Where thin ice lies on a world without seas
+     * follows from `water` (`frozenWater` in `model/surface/`).
+     */
     capEdge?: number;
   };
   ocean: OceanState;
@@ -1017,7 +1021,7 @@ const NO_ICE = 373.15;
 /**
  * What is wrong with a world's `water`, `dried` and `ice.capEdge` (S16d-11 to S16d-13): seas without
  * their water, water where there can be none on the surface, a depth, share, age or latitude out of
- * range, a cap's edge without polar ice, or dried seas with no surface. That frozen water belongs to
+ * range, a cap's edge without seas, or dried seas with no surface. That frozen water belongs to
  * a rocky world isn't checked: nothing on the body says which those are; nor that a cold world with
  * ice on its ground has `water`, as nothing else says it has any.
  */
@@ -1053,7 +1057,7 @@ function waterProblems(
   }
   const { capEdge } = ice;
   if (capEdge !== undefined) {
-    if (!ice.polar) errors.push(`${name}: a polar cap's edge without polar ice`);
+    if (!seas) errors.push(`${name}: a polar cap's edge without seas`);
     if (!(capEdge >= 0 && capEdge <= 90)) {
       errors.push(`${name}: a polar cap's edge must be 0 to 90°, got ${capEdge}`);
     }
