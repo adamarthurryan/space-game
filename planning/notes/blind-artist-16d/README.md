@@ -17,6 +17,10 @@ Round one's continental world (`seed-2835` Raka IV) got its land from simulated 
 - `round-2-plates/`: plates, mountain belts and rifts first, then rain and colour. About 4 s a map if compiled (partly guessed).
 - `round-2-rivers/`: rivers drawn as a branching tree, then the land shaped round them. About 3 s a map if compiled (partly guessed).
 
+## Round three: mountains
+
+`round-3-mountains/`: another agent tried five ways to draw a young collision belt, a young coastal belt and an old worn one (`techniques.png`, `belts.png`). It chose folds along the belt with spurs steered down the slope; `notes.md` has the recipe. The plains and sea are only stand-ins.
+
 Image-generator pictures of the same four worlds are in `../16d-image-generator-experiment/`, with `compare.jpg` putting all of them side by side. The user has decided that they are references only: an image generator won't make the game's maps.
 
 What the sprint takes from all this is in `planning/sprint-16d.md`.
