@@ -71,7 +71,7 @@ const steamOver = (state: BodyStateValues['waterState'], t: number): number =>
 const FREE_ROUNDS = 20;
 const ROUNDS = 60;
 /** The air has settled when no gas moves by more than this share. */
-const SETTLED = 1e-3;
+const SETTLED = 3e-3;
 /** Less of a gas than this, bar, warms nothing worth working out again (under 0.1%). */
 const TRACE = 1e-5;
 
@@ -100,36 +100,33 @@ export function condensed(
   ) {
     return { t };
   }
-  let now = s;
+  // One copy of the body and one of its air, changed in place from round to round.
+  const air = { ...s.air };
+  const now = { ...s, air };
+  let warms = false;
+  let moved = 0;
+  const hold = (gas: Gas, was: number, p: number) => {
+    if (p === was) return;
+    const more = Math.max(p, was);
+    moved = Math.max(moved, Math.abs(p - was) / more);
+    warms ||= more >= TRACE;
+    if (p > 0) air[gas] = p;
+    else delete air[gas];
+  };
   for (let k = 0; k < ROUNDS; k++) {
-    const air = { ...now.air };
-    let moved = 0;
-    let warms = false;
-    const hold = (gas: Gas, p: number) => {
-      const was = air[gas] ?? 0;
-      moved = Math.max(moved, Math.abs(p - was) / Math.max(p, was, Number.MIN_VALUE));
-      warms ||= Math.max(p, was) >= TRACE;
-      if (p > 0) air[gas] = p;
-      else delete air[gas];
-    };
+    moved = 0;
+    warms = false;
     if (total > 0) {
       const was = air['carbon-dioxide'] ?? 0;
-      const most = Math.min(total, vapourPressureOf('carbon-dioxide', t));
-      hold('carbon-dioxide', k < FREE_ROUNDS ? most : Math.min(was, most));
+      const most = Math.min(total, co2VapourPressure(t));
+      hold('carbon-dioxide', was, k < FREE_ROUNDS ? most : Math.min(was, most));
     }
-    for (const gas of ['nitrogen', 'methane'] as const) {
-      const p = air[gas];
-      if (p !== undefined) hold(gas, Math.min(p, vapourPressureOf(gas, t)));
-    }
-    if (air.water !== undefined) {
-      hold('water', Math.min(air.water, steamOver(now.waterState, t)));
-    }
-    if (moved <= SETTLED) break;
-    now = { ...now, air };
-    if (!warms) break;
+    const { nitrogen: n = 0, methane: m = 0, water: w = 0 } = air;
+    if (n > 0) hold('nitrogen', n, Math.min(n, vapourPressureOf('nitrogen', t)));
+    if (m > 0) hold('methane', m, Math.min(m, vapourPressureOf('methane', t)));
+    if (w > 0) hold('water', w, Math.min(w, steamOver(s.waterState, t)));
+    if (moved <= SETTLED || !warms) break;
     t = groundTemperature(now, f, c);
   }
-  if (now === s) return { t };
-  const left = now.air['carbon-dioxide'] ?? 0;
-  return { t, set: { air: now.air, co2Ground: Math.max(0, total - left) } };
+  return { t, set: { air, co2Ground: Math.max(0, total - (air['carbon-dioxide'] ?? 0)) } };
 }

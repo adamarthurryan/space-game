@@ -32,7 +32,8 @@ import {
   stepTimes,
   SWELLING_GAIN,
 } from './evolution/evolve';
-import { MOLTEN_SURFACE } from './evolution/processes';
+import { vapourPressureOf } from './evolution/condense';
+import { boilingPoint, depthOf, MOLTEN_SURFACE, saturationPressure } from './evolution/processes';
 import { beltId } from './evolution/belts';
 import { beltInnerLimit } from './smallBodies';
 import { episodesOf, SNOWBALL_YEARS, OVERTURN_YEARS } from './evolution/episodes';
@@ -47,7 +48,13 @@ import { DEPOSIT_RULES } from './evolution/deposits/rules';
 import { REE_VOLCANIC_YEARS, URANIUM_WATER_YEARS } from './evolution/deposits/rules/history';
 import { CONCENTRATED } from './detailStats';
 import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
-import { isGiant, stateBodies, type BodyState, type BodyStateValues } from './evolution/state';
+import {
+  bulkOf,
+  isGiant,
+  stateBodies,
+  type BodyState,
+  type BodyStateValues,
+} from './evolution/state';
 import { ICE_RING_TEMPERATURE, RING_DENSITY, RING_MIN_WIDTH, rocheLimit } from './evolution/rings';
 import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
 import {
@@ -1345,6 +1352,63 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
       }
     }
     expect(lifeless).toBeGreaterThan(5);
+  });
+
+  it('every world today agrees with itself: air, temperature, water, surface, life, ice (step 16b)', () => {
+    let worlds = 0;
+    let held = 0;
+    const LEAST_ICE = 0.002;
+    for (const { ws } of runs) {
+      const fixed = new Map(stateBodies(ws).map((b) => [b.id, b.fixed]));
+      for (const [id, s] of Object.entries(ws.states)) {
+        const world = ws.worlds[id]!;
+        if (world.surface === 'gaseous' || world.surface === 'hycean') continue;
+        worlds++;
+        const t = world.temperature;
+        const what = `${ws.seed} ${id} at ${t.toFixed(1)} K`;
+        const { gases } = world.atmosphere;
+        // Each gas is at most at its vapour pressure (and a round of the solution's tolerance).
+        for (const gas of ['carbon-dioxide', 'nitrogen', 'methane'] as const) {
+          const most = vapourPressureOf(gas, t);
+          expect(s.air[gas] ?? 0, `${what}: ${gas}`).toBeLessThanOrEqual(1.02 * most);
+        }
+        if (t < 647) {
+          const steam = gases.water ?? 0;
+          expect(steam, `${what}: steam`).toBeLessThanOrEqual(1.02 * saturationPressure(t));
+        }
+        // Liquid water between its freezing and boiling points, ice below, and life only in seas.
+        const seas = world.ocean === 'surface' || world.ocean === 'small-seas';
+        expect(s.waterState === 'liquid', what).toBe(seas);
+        if (seas) {
+          expect(t, what).toBeGreaterThanOrEqual(273);
+          expect(t, what).toBeLessThan(boilingPoint(world.atmosphere.pressure!) + 1);
+        }
+        if (s.waterState === 'ice' && !world.ongoing.includes('snowball')) {
+          expect(t, what).toBeLessThan(273.16);
+        }
+        if (world.life !== 'none') {
+          expect(seas || world.ongoing.includes('snowball'), what).toBe(true);
+          expect(t, what).toBeLessThanOrEqual(423);
+        }
+        // Its surface by its temperature, and no steam hotter than rock boils but by starlight.
+        expect(world.surface === 'molten', what).toBe(t >= MOLTEN_SURFACE);
+        if (world.ice.global) expect(t, what).toBeLessThan(273.16);
+        // Ice to mine wherever ice covers the ground, and none on a body with no cold place.
+        const ice = (ws.deposits[id] ?? []).filter((d) => d.material === 'water-ice');
+        const depth = depthOf(s.water, bulkOf(fixed.get(id)!, s));
+        if (world.ice.global || (s.waterState === 'ice' && depth > LEAST_ICE)) {
+          expect(ice.length, what).toBeGreaterThan(0);
+          held++;
+        }
+        if (t > 273.16)
+          expect(
+            ice.every((d) => d.setting === 'polar'),
+            what,
+          ).toBe(true);
+      }
+    }
+    expect(worlds).toBeGreaterThan(10_000);
+    expect(held).toBeGreaterThan(1000);
   });
 
   it('a stepped body holds water ice exactly where stage 6 left ice at its surface (S16c-14)', () => {
