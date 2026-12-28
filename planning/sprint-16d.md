@@ -1,0 +1,438 @@
+# Sprint 16d — Generated surfaces: detailed plan
+
+This expands [sprint 16d](milestone-2-sprints.md#sprint-16d--generated-surfaces) of milestone 2. It follows the handoff note [handoff-16d.md](notes/handoff-16d.md), whose questions the user answered before this plan, and [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads) and [Celestial bodies](../docs/architecture.md#celestial-bodies).
+
+**Status:** planned, not started. Code comments for this sprint cite `S16d-<n>` and say "sprint 16d" ("step 16d" is a step of sprint 16c).
+
+**Goal:** each generated planet and large moon looks like its own history, not a tinted copy of one of a few shared maps. Two worlds of one kind can be told apart, and what the inspector says about a world can be found on its face.
+
+**In short:** a new pure layer, `model/surface/`, turns a body's saved facts into placed features (basins, seas, caps, lava plains, bands) and then into layers of physical values over the sphere. A painter turns the layers into a colour map. The maps are made in a worker, in three sizes, and `BodyLayer` wears them. The generator stores the few facts a surface needs that it doesn't keep today.
+
+**Out of scope:**
+
+- small moons, asteroids and comets, which keep the generic maps, and the real Solar System, which keeps its own;
+- what the player knows of a surface (sprint 17) and surveys that read it (sprint 20). This sprint only makes sure they will have something to read;
+- landing-site maps and the Surface tab (milestone 3);
+- maps at other wavelengths (below: the design allows them, and none is built);
+- other surface liquids (methane lakes), which stay in gameplay-ideas;
+- a disk cache of finished maps, unless the timings of step 4 call for one (S16d-6);
+- anything changing during play: clouds drift, but seasons, caps and storms are fixed.
+
+## Settled before the sprint
+
+The user's answers to the handoff's questions, and to the planning questions:
+
+| Question | Answer |
+| --- | --- |
+| Method | **Maps, made once per body in a worker,** from pure functions of the body's saved facts. No shader prototype (S16d-1) |
+| Colours | **Real hues, stretched.** A colour keeps its physical cause (sulfur yellow, tholin red-brown, iron-oxide rust, fresh ice white, salt pale); saturation and contrast are raised as in enhanced-colour mission images (S16d-2) |
+| Clouds | **Hide by thickness.** The surface is always made in full. A cloud or haze shell covers it by pressure and gas, opaque from about a Venus or a Titan. A Filters toggle shows the bare surface, until sprint 17 decides who may use it (S16d-3) |
+| A deposit's place | **Derived, never stored.** A pure function gives the features and which one holds each deposit; surveys and landing sites will call the same function. Natural clues (salt flats, pale crust, dark plains) are drawn for everyone (decision 661); nothing marks a deposit as such outside the developer view (S16d-4) |
+| The facts a surface needs | **"The full present state of the world should be available from the save."** So whatever a surface reads is on `Body`, saved, and the surface never runs the generator or reads its history. Where a fact is missing today, the generator stores it (S16d-5) |
+| Map cache | **Memory only, and measure first.** A disk cache is added in this sprint only if a whole system takes more than a few seconds to fill in (S16d-6) |
+| Huge basins | **Fix the generator's bug** (basins wider than its own cap) **and draw large basins on ice as scars** with rings, not bowls. The cap of 1.9 radii is reported with numbers at the first look, not changed (S16d-7) |
+| Looks | **Three:** after the first kinds of world are drawn end to end; when every kind and the clouds exist; and a closing one with the user's test on integrated graphics (S16d-8) |
+| Other wavelengths | Raised by the user while planning: maps in infrared, microwave and so on, for the science they would give. **The design keeps them possible** (physical layers first, colour second; S16d-9). None is built here. See [Open questions](#open-questions) |
+
+Not asked, since the code answered it: the branch of sprint 16c is merged to `master` (pull request 23), so by decision 636 any change to generated facts or saved fields bumps a version.
+
+Once agreed, these go in `docs/decisions.md` (step 14), numbered from 678:
+
+- **678:** generated surfaces are maps made in a worker from saved facts alone, in `model/surface/`; never saved, kept in memory (amends the sprint list's IndexedDB starting position);
+- **679:** the present-day world holds all a surface needs: a surface seed, the dated basins that show, lava cover, sea depth and cover, cap edges and the traces of past seas, at `SAVE_VERSION` 8 and `GENERATOR_VERSION` 13;
+- **680:** a deposit's place is derived from its body's surface, not stored (amends S16-10's "no coordinates yet");
+- **681:** thick air hides the surface on the map, with a toggle until sprint 17;
+- **682:** colours are real hues, stretched;
+- **683:** a surface is made as physical layers, and a colour map is one reading of them, so that other wavelengths can follow.
+
+## The layers it touches
+
+| Area | Work | Needs |
+| --- | --- | --- |
+| **Interface** (step 1) | New fields on `WorldFacts` and `Cratering`; the body-fixed frame moved down; the new layer's public types; `SAVE_VERSION` 8 | |
+| **G. Generator**, `generation/systems/` | Fills the new facts; fixes the over-cap basins. No seed's other facts change | Interface |
+| **M. Surface model**, `model/surface/` (new) | Features, layers, painters, the cloud map, deposit sites | Interface |
+| **W. Worker**, `app/store/` | The surface job, its own worker, the in-memory store of maps, the setting | Interface |
+| **R. Render**, `app/render/` | `BodyLayer` wears the maps at three sizes; cloud and haze shells; the filter | Interface, W |
+| **U. UI**, `app/ui/` | The Filters toggle, the Settings choice, small inspector additions | Interface |
+
+M, W, R and U can be built from hand-made `WorldFacts` (`testWorlds()`) while G is built.
+
+## Interface
+
+### New facts on the world (S16d-5, decision 679)
+
+```ts
+// model/system/body.ts
+
+export interface WorldFacts {
+  // …as today, and:
+  /**
+   * The seed of this world's surface (S16d-10): a whole number in [0, 2³²), drawn from a stream of
+   * the body's own in the conversion. Everything placed by chance on the surface comes from it.
+   */
+  seed: number;
+  /** Water on the surface today, liquid or frozen; absent with none (S16d-11). */
+  water?: {
+    /** km, as a layer over the whole globe. */
+    depth: number;
+    /** The share of the surface it covers, 0 to 1 (the generator's `COVER_FULL_DEPTH` rule). */
+    cover: number;
+  };
+  ice: {
+    polar: boolean; subsurface: boolean; global: boolean;
+    /** Degrees of latitude the polar ice reaches down to, 0 to 90; only with `polar` (S16d-12). */
+    capEdge?: number;
+  };
+  /** What past water left that still shows; absent on a world that never had seas (S16d-13). */
+  dried?: {
+    /** The share of the surface the seas once covered at their widest, 0 to 1. */
+    cover: number;
+    /** Years since the last of them went. */
+    age: number;
+  };
+}
+
+export interface Cratering {
+  // …as today, and:
+  /** The dated basins that still show, largest first, three at most (S16d-14). */
+  dated: Basin[];
+  /** The share of the surface lava has covered since it was last renewed, 0 to 1 (S16d-15). */
+  lavaCover: number;
+}
+
+/** One dated basin (S16d-14). */
+export interface Basin {
+  /** km across. */
+  diameter: number;
+  /** Years since it was made. */
+  age: number;
+  /** Lava has filled it. */
+  flooded: boolean;
+}
+```
+
+- **S16d-10.** `seed` comes from `purposeRng(…, 'surface')` in the conversion, so no other draw moves. Hand-made worlds give any number.
+- **S16d-11.** `water` is what `depthOf` and the cover rule already work out in stage 6. For a frozen sea it is the ice's depth. Validation: both finite, `depth` > 0, `cover` in (0, 1]; present exactly when `ocean` is `surface` or `small-seas`, or `ice.global` is set on a rocky world.
+- **S16d-12.** `capEdge` needs a rule the generator doesn't have: the latitude where the year's mean temperature falls to the frost point, from the mean temperature, the tilt and how well the air carries heat. **Step 2 writes the rule with its source and shows the user the spread before it is built on** (decision 667: no tuning toward a look). A world too tilted to hold polar ice gets none.
+- **S16d-13.** `dried` is read from the finished log by `pastOf` (`PastFacts` already has when seas held and how deep). No draws.
+- **S16d-14.** `dated` is `kept` in `crateringOf`, each flagged flooded by the same rule that counts `flooded`; `largestBasin` stays as it is. Validation: at most three, falling in size, none wider than `MAX_CRATER_RADII` × the radius, no more flooded than `flooded`, ages within the body's.
+- **S16d-15.** `lavaCover` is `floodedShare(s)`.
+- **Versions:** `SAVE_VERSION` 8 (version 7 saves are listed greyed, Delete only, as before) and `GENERATOR_VERSION` 13. The fixture is recorded again as `generator13.test.ts`; step 2's notes must show that only the new fields and the fixed basins moved.
+
+### The body-fixed frame, moved down
+
+`bodyOrientation` and `longitudeOf` are pure and import only `orbital/` and `system/`. They move from `app/render/bodyOrientation.ts` to `model/system/orientation.ts`, since the surface needs them; `render/` imports them from there.
+
+### The surface layer's public types
+
+```ts
+// model/surface/input.ts
+
+/** All a surface is made from: plain data taken from the saved system, sent to the worker as it is. */
+export interface SurfaceInput {
+  id: BodyId;
+  radius: number;            // km
+  gravity: number;           // m/s², for relief and crater shapes
+  density: number;           // kg/m³
+  world: WorldFacts;
+  deposits: readonly Deposit[];
+  star: { temperature: number };       // the light's colour
+  frame: SurfaceFrame;
+  dayHours: number;          // a giant's bands go by its spin
+  tilt: number;              // rad, the pole against the orbit's
+}
+
+/** Fixed directions on a body locked to what it orbits (S16d-16); all absent on a free spinner. */
+export interface SurfaceFrame {
+  /** East longitude, rad, of the point facing the parent (a moon's planet, a locked planet's star). */
+  facing?: number;
+  /** East longitude, rad, of the point leading along the orbit. */
+  leading?: number;
+  /** The locked planet's facing point always has the star overhead. */
+  dayside?: boolean;
+}
+
+/** Null for a body that keeps a generic or real map: no `world`, or not generated. */
+export function surfaceInputOf(system: BodySystem, id: BodyId): SurfaceInput | null;
+
+/** A short hash of the input and `SURFACE_VERSION`: the key maps are kept under. */
+export function surfaceKey(input: SurfaceInput): string;
+```
+
+```ts
+// model/surface/features.ts
+
+export type FeatureKind =
+  | 'basin' | 'lava-plain' | 'sea' | 'dry-sea' | 'salt-flat' | 'ice-cap' | 'highland'
+  | 'volcano' | 'rift' | 'ice-scar' | 'dark-side' | 'stained' | 'hot-pole';
+
+export interface Feature {
+  /** Stable within a body: its kind and number, as `basin-2`. */
+  id: string;
+  kind: FeatureKind;
+  /** Rad. */
+  latitude: number;
+  longitude: number;
+  /** km across; absent for one with no single size. */
+  diameter?: number;
+  /** Years since it formed, where known. */
+  age?: number;
+  /** The fact it was drawn from, for tests and the developer view: `cratering.dated[0]`, `trait:two-faced`… */
+  from: string;
+}
+
+export interface DepositSite { deposit: number; feature: string | null; latitude: number; longitude: number }
+
+export interface SurfaceFeatures {
+  features: Feature[];
+  /** One per deposit, in `Body.deposits` order (S16d-4). `feature` is null for whole-body settings. */
+  sites: DepositSite[];
+}
+
+export function surfaceFeatures(input: SurfaceInput): SurfaceFeatures;
+```
+
+```ts
+// model/surface/layers.ts
+
+/** Physical values over the sphere, row by row from the north pole, east longitudes with 0° at the centre. */
+export interface SurfaceLayers {
+  width: number;
+  height: number;
+  /** km above the mean. */
+  elevation: Float32Array;
+  /** What the ground is, an index into `UNITS` (bare rock, lava, regolith, water, water ice, salt, sulfur, tholin…). */
+  unit: Uint8Array;
+  /** 0 for fresh ground to 1 for the oldest: how worn and cratered. */
+  wear: Uint8Array;
+  /** K, the mean at that place. */
+  temperature: Float32Array;
+}
+
+export interface SurfaceSpec { width: number; height: number }
+
+/** Rows `from` to `to`, so that a job can make a map in chunks. Pure and the same at any chunking. */
+export function surfaceLayers(input: SurfaceInput, features: SurfaceFeatures, spec: SurfaceSpec, from: number, to: number): SurfaceLayers;
+
+/** One point's values, for surveys and landing sites later; agrees with `surfaceLayers`. */
+export function surfaceAt(input: SurfaceInput, features: SurfaceFeatures, latitude: number, longitude: number): SurfacePoint;
+```
+
+```ts
+// model/surface/paint.ts
+
+export type Band = 'visible';   // S16d-9: 'thermal', 'radar'… would be added here
+
+/** RGBA, 8 bits each, in sRGB: the map as it is drawn. */
+export function paint(layers: SurfaceLayers, input: SurfaceInput, band: Band): Uint8ClampedArray;
+
+/** The cloud shell: null without clouds; `cover` is the alpha map, one byte a pixel. */
+export function cloudMap(input: SurfaceInput, spec: SurfaceSpec): { cover: Uint8ClampedArray; color: Rgb; opaque: boolean } | null;
+
+export const SURFACE_VERSION = 1;
+```
+
+- **S16d-9. Layers first, colour second.** Nothing in `features.ts` or `layers.ts` knows a colour. `paint` is the only reader that does, and takes a `Band`. A thermal map would read `temperature` and `unit`; a radar map `elevation`, `wear` and `unit`. This costs one more pass over the pixels and makes other wavelengths a painter each.
+- **S16d-16. Leading and facing sides are worked out, not drawn.** A body is locked when its spin rate equals its mean motion and its pole is its orbit's (the conversion makes both exact). `facing` is `longitudeOf` the parent's direction at the epoch's mean anomaly; `leading` is 90° east of it for a prograde orbit. A test over the thousand seeds checks this against the generator's own `isLocked`.
+- **S16d-17. Every chance comes from `world.seed`,** through `createRng` and one `fork` per purpose (`'basins'`, `'relief'`, `'storms'`…), so a new feature never moves an old one.
+- **S16d-18. A surface reads only `SurfaceInput`,** and `surfaceInputOf` reads only the `BodySystem`. A test greps `model/surface/` for imports from `generation/`.
+
+### The worker's interface
+
+```ts
+// app/store/jobTable.ts
+/** One map, in bands of rows. `level` is 0 (128 × 64), 1 (1024 × 512) or 2 (2048 × 1024). */
+surface: JobDef<{ input: SurfaceInput; level: 0 | 1 | 2; clouds: boolean }, SurfaceRows, SurfaceMap>
+
+// app/store/surfaces.ts
+export interface SurfaceMap { key: string; level: 0 | 1 | 2; width: number; height: number; color: Uint8ClampedArray; clouds?: { cover: Uint8ClampedArray; color: Rgb; opaque: boolean } }
+export function requestSurface(input: SurfaceInput, level: 0 | 1 | 2, onReady: (m: SurfaceMap) => void): void;
+export function dropSurfaces(): void;      // a load or a new game
+```
+
+## The surface model (`model/surface/`)
+
+A new layer in the `model/` group, after `system/`. It imports `math/`, `orbital/` and `system/` only. It is here, not in `generation/` or `app/`, because the worker (`store/`), surveys (`knowledge/`, sprint 20) and landing sites (milestone 3) all need it, and `knowledge/` is below `generation/`.
+
+### Method
+
+- **S16d-19. Noise is sampled on the sphere,** at the unit vector of each pixel, so there is no seam and no pinching at the poles. `noise.ts` has seeded 3D gradient noise with sums of octaves, ridges and warping. The number of octaves follows the map's size, so a small map is the large one blurred, not a different world.
+- **S16d-20. Features are placed first, as a list, and drawn second.** `surfaceFeatures` is cheap (no pixels) and is what tests, the developer view and later surveys read. `surfaceLayers` draws them.
+- **S16d-21. Large things one by one, small things as texture.** Basins (up to about 1,300 on one world) are stamped singly, through a grid by latitude and longitude so that a pixel tests only those near it. Craters under a few pixels are a texture whose density follows `cratering.density` and `wear`.
+- **S16d-22. Relief is drawn into the colour** as a soft darkening of slopes and floors (the map is lit by Lambert alone). Whether a normal map is worth its memory and GPU time is judged at look 1 from pictures and frame times; `MeshLambertMaterial` takes one.
+
+### What is drawn, by fact
+
+Each row is a rule with the facts it reads. The constants get their source in the comment beside them, as in the generator.
+
+| Fact | On the surface |
+| --- | --- |
+| `cratering.dated` | Each basin at its size, placed from the seed. On rock: a bowl with a rim, rings from about 300 km, and rays if young. `flooded`: a dark, smooth floor |
+| The rest of `cratering.basins` | Sizes drawn from the generator's own size law below the smallest dated one (`CRATER_SLOPE`), placed evenly at random; `flooded` of them filled, the lowest first |
+| Basins on ice (S16d-7) | Past a width set by gravity, ice relaxes: a flat pale patch with faint rings, no bowl (Valhalla on Callisto; Schenk 2002 for the sizes). Younger ones keep more relief |
+| `cratering.density`, `level`, `surfaceAge` | The small-crater texture and `wear`: saturated ground is rough and even; a young surface is smooth with few, sharp craters |
+| `cratering.lavaCover`, `lava-plains` deposits | Dark plains over that share of the surface, in the lowest ground and in basins first |
+| `water`, `ocean` | Sea level is set so that exactly `water.cover` of the surface lies under it. `small-seas`: lakes in the lowest basins. `ocean` worlds: no land, or islands under 5 km depth |
+| `dried`, `once-wet` | Old shorelines and pale sea beds over `dried.cover`, fainter with `age`; salt flats in the lowest of them |
+| `ice.polar`, `capEdge`, `tilt` | Caps down to `capEdge`, ragged by relief. `ice.global`: an ice shell, cracked where `tidally-heated` |
+| `surface` `icy` / `cratered-ice` | Fresh ice: bright, with ridges and few craters. Old ice: dark, saturated, with scars |
+| `volcanic`, `flood-basalt`, `sulfur-stained` | Volcano centres with flows; fresh dark provinces; sulfur rings in yellow, orange and white (Io) |
+| `molten` | Dark crust plates over glowing cracks; brighter on the day side of a locked world |
+| `two-faced` | One hemisphere low and smooth, the other high and cratered (Mars); the pole of the divide from the seed |
+| `dark-leading`, `dark-trailing` | The coating centred on `frame.leading` or opposite it, fading over the hemisphere (Iapetus) |
+| `frame.dayside` | A locked planet's hot pole and cold far side: ice on the night side where the temperature allows, bare ground at the day pole |
+| `cryovolcanic`, `plumes`, `thawed`, `overturned`, `ice-stripped` | Smooth young patches with stripes; a resurfaced ice face; a dark lag left where ice went |
+| `life` from `oxygen-making` up, with land | Land tinted by plant cover where it is wet and warm enough. The pigment's colour by the star's light is an open question below |
+| `surface` `desert`, `arid` | Dunes and bare rock in iron-oxide tones; an arid world's small seas |
+| `gaseous` | Bands whose number follows the spin and size (Rhines scale), colours by temperature (Sudarsky's classes: ammonia cream, water white, clear blue, alkali dark, silicate glow), storms from the seed; a sub-Neptune's haze flattens them; `hazy` softens |
+| `atmosphere` (clouds) | The cloud map: none under thin air, broken water cloud on worlds with seas, a full deck from about Venus's pressure, orange haze with methane (Titan). Colour by the main gas |
+| Deposits' settings (S16d-4) | `polar` → the cap; `basin` → a basin; `lava-plains` → a plain; `crater` → a crater; `surface-ice` → ice ground; `brine` → a salt flat (drawn if not there); `crust` → pale highland. `body`, `subsoil`, `atmosphere`, `ocean` have no feature |
+
+### Colour (S16d-2)
+
+`palette.ts` holds each unit's true colour with its source (measured albedo and colour of the real analogue), and one stretch applied to all: saturation and contrast raised by fixed factors about the map's mean. The factors are set at look 1 from pictures. Starlight's colour is the light's own (`starLight`), not painted in.
+
+## The generator (`generation/systems/`)
+
+- Fill `seed`, `water`, `dried`, `cratering.dated`, `cratering.lavaCover` in `presentDay.ts`, `craters.ts` and the conversion, as under [Interface](#interface).
+- `capEdge`: a new pure rule in `presentDay.ts`, with its source, after showing the user its spread.
+- **The over-cap basins (S16d-7).** Fourteen worlds in 15,724 have a largest basin over 2 radii. First find the cause (the handoff suspects basins sized for the body before it lost ice or a mantle, so `largestCrater` reads the starting radius). Fix it so that no shown basin exceeds `MAX_CRATER_RADII` × today's radius, and add that to `seeds.test.ts`. Say in the notes how many worlds moved.
+- **Reported, not changed:** the share of old-ice moons whose largest basin is over 1.5 radii (87%). Look 1 gets the figures, how such moons look drawn as scars, and what the rule rests on.
+- `GENERATOR_VERSION` 13, the fixture, `solarReference.ts` and `testWorlds()` updated; `npm run describe` shows the new facts.
+- Bring `docs/guides/generator.md` up to date at each look.
+
+## Worker and store (`app/store/`)
+
+- **S16d-23. Surfaces have a worker of their own:** a second runner over the same job table, so a map never waits behind a porkchop plot, nor the reverse. A load or a new game cancels both runners and calls `dropSurfaces`.
+- **S16d-24. Three sizes.** Level 0 (128 × 64) is asked for when a disc reaches 6 px, as textures are today, and takes the generic map's place, so a world is itself from the first. Level 1 (1024 × 512) at about 48 px. Level 2 (2048 × 1024) at about 500 px, for the two most recently seen bodies only. The thresholds are set at look 1.
+- **S16d-25. Requests are ordered** by level, then by disc size, and a request for a body that left the view is dropped before it starts.
+- `surfaces.ts` keeps finished maps by `surfaceKey` and level until the system changes. It holds pixels, not three.js objects.
+- **Setting:** Settings → Graphics → Surface detail: Generic (as before this sprint), Standard (levels 0 and 1; the default) and High (all three). It is the fallback decision 640 asks for.
+- **Timings (S16d-6):** `surface.perf.ts` times each level for each kind of world and a whole median system. If a system's level 1 maps take more than about 5 s in all on the user's laptop, a disk cache keyed by `surfaceKey` is planned with the user as an added step.
+
+## Render (`app/render/`)
+
+- `surfaceTextures.ts`: makes a `DataTexture` (sRGB, mipmaps, the renderer's anisotropy) from a `SurfaceMap`, and disposes the level it replaces. Owned by the renderer, so a new system frees them all.
+- `BodyLayer`: a body with a `SurfaceInput` asks `requestSurface` instead of `genericTexture`, and raises its level as its disc grows. Until level 0 arrives it is the flat tint, as today. With Surface detail on Generic nothing changes.
+- **Clouds (S16d-3):** the existing cloud shell takes the generated cover and colour. An opaque deck is a shell of full cover; under one, the surface map isn't asked for until the toggle uncovers it. The atmosphere shell stays for the limb.
+- `mapFilters.ts`: a new layer key `clouds`, on by default; off hides cloud and haze shells on generated worlds.
+- `bodyStyle.ts`: `worldSurface` keeps giving the flat tint and the marker's colour. The tint should be near the generated map's mean colour, so nothing jumps when the map arrives; a test compares them.
+- `debugHandle.ts`: `surface(id)` tells the level worn, the key and the features, for smoke tests.
+
+## UI (`app/ui/`)
+
+- The Filters panel's Clouds toggle, and the Settings choice.
+- Inspector: the new facts where the old ones are shown (sea cover, cap edge, the dated basins with sizes and ages), in `worldText.ts`.
+- Developer view (the generator-history setting): a Features list under Deposits, each deposit with the feature that holds it.
+
+## Files
+
+| New | What |
+| --- | --- |
+| `src/model/surface/CLAUDE.md` | Entry points, rules (S16d-9, 17, 18, 19), tests |
+| `src/model/surface/input.ts`, `frame.ts` | `surfaceInputOf`, `surfaceKey`, the locked frame |
+| `src/model/surface/sphere.ts`, `noise.ts` | The pixel grid and directions; seeded noise |
+| `src/model/surface/features.ts`, `sites.ts` | Placing features; deposits' sites |
+| `src/model/surface/layers.ts` | The dispatch by kind of world, `surfaceAt` |
+| `src/model/surface/kinds/` `rocky.ts`, `ice.ts`, `wet.ts`, `lava.ts`, `giant.ts` | One file per family of world |
+| `src/model/surface/craters.ts` | Basin and crater shapes, on rock and on ice; the small-crater texture |
+| `src/model/surface/palette.ts`, `paint.ts`, `clouds.ts` | Colour, the visible painter, the cloud map |
+| `src/model/surface/testInputs.ts` | Hand-made inputs, from `testWorlds()` |
+| `src/model/surface/surface.perf.ts` | Timings |
+| `src/model/system/orientation.ts` | Moved from `render/bodyOrientation.ts` |
+| `src/app/store/surfaces.ts` | Requests, the store of maps |
+| `src/app/render/surfaceTextures.ts` | Maps to textures |
+| `test/smoke/surfaces.mjs` | The smoke file |
+| `scripts/surfaces/render.mjs` (`npm run surfaces`) | Writes maps as PNG for given seeds and bodies, with a contact sheet by kind: for looks, without a browser |
+
+| Changed | What |
+| --- | --- |
+| `eslint.config.js` | The layer `surface`, after `system` |
+| `src/model/system/body.ts`, `testSystem.ts` | The new facts and their validation |
+| `src/gameplay/game/save.ts` | `SAVE_VERSION` 8 |
+| `src/generation/systems/` `types.ts`, `convert.ts`, `evolution/presentDay.ts`, `craters.ts`, `deposits/past.ts`, `impactRate.ts`, the fixture | The new facts; the basin fix |
+| `src/app/store/` `jobTable.ts`, `jobs.ts`, `settings.ts`, `mapFilters.ts`, `useWorld.ts` | The job, the second runner, the setting, the filter, dropping maps |
+| `src/app/render/` `layers/BodyLayer.ts`, `bodyStyle.ts`, `earthMaterial.ts`, `debugHandle.ts`, `MapRenderer.ts` | Wearing the maps; clouds |
+| `src/app/ui/` panels, `worldText.ts`, Settings, Filters | As above |
+| `scripts/systems/describe.mjs` | The new facts, and each world's features |
+| Docs | `architecture.md` (layers, Threads, Celestial bodies), `features.md`, `interface.md`, `decisions.md`, `guides/` (`generator.md`, a new `surface.md`, `render.md`, the index), each touched layer's `CLAUDE.md`, the root `CLAUDE.md` |
+
+## Steps
+
+One fresh subagent per step, committed and pushed after each. Per step, run unit tests, lint, build, format check and only the smoke files the change touches; the whole suite at the end.
+
+1. **Interface.** The new fields with validation and `testWorlds()`; `orientation.ts` moved; the `surface` layer in lint with its `CLAUDE.md` and public types as stubs; `SAVE_VERSION` 8. The generator fills placeholders only where validation needs them.
+2. **Generator.** The new facts filled; the cap rule (shown to the user first); the basin fix; `GENERATOR_VERSION` 13 and the fixture; `describe`. Notes on what moved.
+3. **Surface base.** `sphere`, `noise`, `input`, `frame`, `features` for basins, seas, caps and plains; `layers` and `paint` for two families, **old ice** and **cratered rock**; `npm run surfaces`.
+4. **End to end.** The surface job and its runner, `surfaces.ts`, `surfaceTextures.ts`, `BodyLayer` at three sizes, the setting, `surface.perf.ts`, the smoke file. Then **wet worlds** (continental, arid, ocean) and **giants**, so that look 1 has the commonest kinds and the most sought.
+5. **Look 1,** with the user: contact sheets of six kinds, two of a kind side by side over the Shortlist; timings per map and per system; frame times from `npm run smoke:perf` before and after; the stretch, the size thresholds and the normal-map question; the basin figures. Answers recorded in the plan.
+6. **Look 1's changes.**
+7. **The other rocky kinds:** volcanic, molten, desert, and the traits `two-faced`, `sulfur-stained`, `once-wet`, flood basalts, locked planets' day and night sides.
+8. **The other icy kinds:** fresh ice, cracked shells, `dark-leading` and `dark-trailing`, `cryovolcanic`, `thawed`, `overturned`, `ice-stripped`; sub-Neptunes and Hycean worlds; life's tint.
+9. **Clouds and haze:** `cloudMap`, the shells, the filter.
+10. **Deposit sites and clues:** `sites.ts`, salt flats and pale crust, the developer view's Features list, the inspector's new rows.
+11. **Look 2,** with the user: every kind, over the Shortlist's 15 systems, in the game and as contact sheets with each world's `describe` report beside its map. `generator.md` brought up to date.
+12. **Look 2's changes.**
+13. **Performance and memory:** the stress scene and a full generated system on SwiftShader and on the GPU there is; GPU memory counted; the fallback checked. Written steps for the user's test on integrated graphics.
+14. **Docs, decisions, the whole test suite.** Then **look 3,** the closing one, with the user's laptop test and its changes.
+
+## Tests
+
+**Unit, `model/surface/`** (no GPU):
+
+- the same input gives the same bytes; a different `seed` gives different ones; chunked rows equal one pass; `surfaceAt` agrees with the layers at pixel centres;
+- no seam at ±180° and no pinch at the poles (neighbours across each differ no more than neighbours elsewhere);
+- level 0 is close to level 1 averaged down;
+- **each fact shows:** the share of `unit` water equals `water.cover` within a pixel row's worth; lava's share equals `lavaCover`; ice reaches `capEdge`; every `dated` basin is a feature of its diameter, and its floor is lower than its rim on rock and flat on ice; flooded basins have lava floors; `dark-leading` ground is darker within 90° of `frame.leading` than opposite it; a `two-faced` world's hemispheres differ in mean elevation; a giant's band count rises with spin;
+- **two of a kind differ:** for each surface type, two inputs with different facts and seeds differ by more than a fixed threshold of mean pixel difference, and so do two with the same facts and different seeds;
+- every deposit has a site; a site with a feature lies inside it; a `polar` deposit lies poleward of `capEdge`;
+- `frame`: a hand-made locked moon's `facing` points at its planet at several times; over the thousand seeds it agrees with `isLocked`;
+- the palette: the tint of `bodyStyle` is within a set distance of the painted map's mean, for each kind;
+- no import from `generation/` (a grep test), and lint's layer rule.
+
+**Unit, elsewhere:**
+
+- `body.test.ts`: validation of each new field, accepted and refused;
+- `seeds.test.ts`: every world has a seed; `water` agrees with `ocean`; no basin over the cap; `dated` agrees with `largestBasin`, `flooded` and the history's impacts;
+- the fixture at version 13; saves at version 8, with version 7 greyed;
+- `jobs.test.ts`: the surface job in process, cancelled between chunks; two runners don't block each other;
+- `surfaces.test.ts`: one request per key and level, order, dropping;
+- `BodyLayer.test.ts`: levels asked for at their sizes, the old texture disposed, Generic changes nothing, an opaque world doesn't ask for its surface;
+- `mapFilters.test.ts`, `settings.test.ts`: the new keys.
+
+**Perf** (`npm run perf`): `surface.perf.ts`, with budgets set from step 4's measurements.
+
+**Smoke:** `surfaces.mjs`: a generated system's focused planet reaches level 1 and its map isn't the generic one; an opaque world shows its deck, and its surface with Clouds off; a reload gives the same map (a hash through the debug handle); Generic shows the old maps; a load drops the old system's maps. `generated.mjs`, `systems.mjs`, `saves.mjs` and `textures.mjs` updated where they name generic maps. `screens.mjs` gains close views of six kinds.
+
+## Done when
+
+- Over seed-1 to seed-1000, every planet and large moon has a surface made from its saved facts alone, the same on every run and after a save and load.
+- Two worlds of the same surface type, side by side, can be told apart, for every type (the user's judgement at look 2, and the unit test above).
+- Each world matches its facts: sea over its stored share, caps to their edge, its dated basins findable at their sizes, lava over its share, dark sides facing the right way, giants banded by spin and coloured by temperature.
+- Thick air hides the surface, and the toggle uncovers it.
+- Every deposit has a derived place, and natural clues are drawn there.
+- No basin is wider than the generator's cap.
+- The frame rate in the stress scene and in a full generated system is no worse than before the sprint on SwiftShader (`npm run smoke:perf`), **and the user has tried it on a laptop's integrated graphics** by the written steps. Decision 640 isn't reported as met without that.
+- Making maps never stalls the frame, and never delays a porkchop plot.
+- `npm test`, lint, build, format check and `npm run smoke` pass; `npm run perf` is reported as it stands (the browser's rows already fail their budget, by the user's leave).
+- The docs, the guides and each `CLAUDE.md` are up to date, and decisions 678 to 683 are logged.
+
+## Risks
+
+- **Time to make a map isn't measured.** A 1024 × 512 map is half a million pixels of several octaves of noise each. Step 4 measures it early; the outs are fewer octaves, level 1 at 512 × 256, and the disk cache.
+- **Softness up close.** Level 2 gives about one texel a pixel for a planet filling a 900 px view. If look 1 finds it soft, a shared detail texture mixed in up close is the cheap answer.
+- **Memory.** Thirty-two worlds at level 1 are about 85 MB on the GPU with mipmaps, and two at level 2 another 22 MB. If integrated graphics struggle, level 1 only for bodies seen close, dropping the least recently seen.
+- **Most worlds are old ice or gas.** If those two families look alike within themselves, the sprint has failed whatever the continents look like. They are built first for that reason.
+- **The cap rule is new physics in the generator,** and may take discussion, as 16c's rules did. It is alone in step 2 so that it can't hold up the drawing, which can use a hand-set edge until then.
+- **A cloud session has no GPU.** Only the user can confirm decision 640.
+- **Looks change plans.** Both of 16c's did. Steps 6 and 12 are held open for that.
+
+## Open questions
+
+These don't block the start. Each has a recommendation, to be confirmed at look 1 unless the user says sooner.
+
+1. **Other wavelengths: how far in this sprint?** The layers make them possible (S16d-9). *Recommended:* build none now, add the idea to `gameplay-ideas.md` under surveys (a thermal map shows hot spots and night-side heat; radar sees under haze and gives roughness; each instrument on a probe could unlock one), and let sprint 20 decide which instruments exist. A thermal painter behind the developer setting would be about a day's work and would prove the separation; say if you want it in step 10.
+2. **Plant colour under other stars.** Earth's green, or a pigment by the star's light (darker under red dwarfs, as some papers propose)? *Recommended:* Earth-like greens, shifted a little by star type, since the science is speculative.
+3. **A normal map** for relief (S16d-22): judged from pictures and frame times at look 1.
+4. **Should the system browser show a world's map?** *Recommended:* not in this sprint; the browser's speed is already over budget.
