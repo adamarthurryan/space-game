@@ -315,13 +315,19 @@ Each row is a rule with the facts it reads. The constants get their source in th
 - **S16d-24. Three sizes.** Level 0 (128 × 64) is asked for when a disc reaches 6 px, as textures are today, and takes the generic map's place, so a world is itself from the first. Level 1 (1024 × 512) at about 48 px. Level 2 (2048 × 1024) at about 500 px, for the two most recently seen bodies only. The thresholds are set at look 1.
 - **S16d-25. Requests are ordered** by level, then by disc size, and a request for a body that left the view is dropped before it starts.
 - `surfaces.ts` keeps finished maps by `surfaceKey` and level until the system changes. It holds pixels, not three.js objects.
-- **Setting:** Settings → Graphics → Surface detail: Generic (as before this sprint), Standard (levels 0 and 1; the default) and High (all three). It is the fallback decision 640 asks for.
+- **Setting:** Settings → Graphics → Surface detail: Generic (as before this sprint), Standard (levels 0 and 1) and High (all three, with relief lighting; the default since look 1). It is the fallback decision 640 asks for.
 - **Timings (S16d-6):** `surface.perf.ts` times each level for each kind of world and a whole median system. If a system's level 1 maps take more than about 5 s in all on the user's laptop, a disk cache keyed by `surfaceKey` is planned with the user as an added step.
 
 ## Render (`app/render/`)
 
 - `surfaceTextures.ts`: makes a `DataTexture` (sRGB, mipmaps, the renderer's anisotropy) from a `SurfaceMap`, and disposes the level it replaces. Owned by the renderer, so a new system frees them all.
 - `BodyLayer`: a body with a `SurfaceInput` asks `requestSurface` instead of `genericTexture`, and raises its level as its disc grows. Until level 0 arrives it is the flat tint, as today. With Surface detail on Generic nothing changes.
+- **Sun glint on water** (approved by the user after look 1; step 8, with sea life; shown at look 2):
+  - worked out in the shader each frame, on open water only. A water mask goes with each world's map; ice and land stay matt;
+  - a broad highlight, as from wind-roughened water, in the star's colour, with reflection rising at shallow angles. One Earth-like roughness for all worlds at first, since wind isn't stored;
+  - the real Earth gets it too, with a water mask from its own colour map or a new credited one (an entry in `CREDITS.md`);
+  - clouds (step 9) cover it;
+  - its frame cost is measured. If it costs too much, it goes under Surface detail High.
 - **Clouds (S16d-3):** the existing cloud shell takes the generated cover and colour. An opaque deck is a shell of full cover; under one, the surface map isn't asked for until the toggle uncovers it. The atmosphere shell stays for the limb.
 - `mapFilters.ts`: a new layer key `clouds`, on by default; off hides cloud and haze shells on generated worlds.
 - `bodyStyle.ts`: `worldSurface` keeps giving the flat tint and the marker's colour. The tint should be near the generated map's mean colour, so nothing jumps when the map arrives; a test compares them.
@@ -376,8 +382,8 @@ One fresh subagent per step, committed and pushed after each. Per step, run unit
 5. **Look 1,** with the user: contact sheets of six kinds, two of a kind side by side over the Shortlist; timings per map and per system; frame times from `npm run smoke:perf` before and after; the stretch, the size thresholds and the normal-map question; the basin figures. Answers recorded in the plan.
 6. **Look 1's changes.**
 7. **The other rocky kinds:** volcanic, molten, desert, and the traits `two-faced`, `sulfur-stained`, `once-wet`, flood basalts, locked planets' day and night sides.
-8. **The other icy kinds:** fresh ice, cracked shells, `dark-leading` and `dark-trailing`, `cryovolcanic`, `thawed`, `overturned`, `ice-stripped`; sub-Neptunes and Hycean worlds; life's tint.
-9. **Clouds and haze:** `cloudMap`, the shells, the filter.
+8. **The other icy kinds:** fresh ice, cracked shells, `dark-leading` and `dark-trailing`, `cryovolcanic`, `thawed`, `overturned`, `ice-stripped`; sub-Neptunes and Hycean worlds; life's tint, on land and sea; the sun's glint on water, the real Earth's included.
+9. **Clouds and haze,** in two parts: **9a,** `cloudMap`, the shells, the filter, cloud shadows and the limb; **9b,** aurorae (see [Look 1: answers](#look-1-answers)).
 10. **Deposit sites and clues:** `sites.ts`, salt flats and pale crust, the developer view's Features list, the inspector's new rows.
 11. **Look 2,** with the user: every kind, over the Shortlist's 15 systems, in the game and as contact sheets with each world's `describe` report beside its map. `generator.md` brought up to date.
 12. **Look 2's changes.**
@@ -475,12 +481,12 @@ The user's answers after look 1 (their notes are in `planning/notes/look-16d-1-r
 - Storms with soft edges, that sit in the flow of the bands.
 - The settled values above: the stretch, relief lighting and the default detail.
 
-**Open: the colour of bare rock.** The user sees room for variation between, for example, Mars-like and Mercury-like planets, by what the surface rock is made of. To be taken up in step 7 (desert, once-wet and volcanic worlds) and shown at look 2. The starting idea:
+**The colour of bare rock: confirmed by the user for step 7.** Bare rock differs by what it is made of, from the facts the world already stores, so that Mars-like and Mercury-like planets can be told apart. Built with the desert, once-wet and volcanic worlds, and shown at look 2 on a sheet of the four:
 
 - rust-red where iron has met water or oxygen (the `once-wet` trait, `dried`, oxygen in the air, thin CO2 air);
-- near-grey where rock has stayed dry and airless;
+- warm grey where rock has stayed dry and airless;
 - pale where the crust is rich in aluminium (light-metal ore in the crust);
-- dark where it is basalt.
+- dark where it is basalt (lava).
 
 `rockColour` in `paint.ts` is the one place it would go.
 
@@ -488,11 +494,32 @@ The user's answers after look 1 (their notes are in `planning/notes/look-16d-1-r
 
 - Volcanoes, with ejecta and deposits downwind of them, and faults.
 - Lava's glow as its own emissive map, coloured by temperature and not brightened by sunlight.
-- River-carved, weathered land.
+- River-carved, weathered land: only if the timed test below is approved.
 - A world's traits visible on its ground, `two-faced` among them.
 - Life's tint, on land and sea.
+- The sun's glint on open water, with sea life (step 8; see [Render](#render-apprender)).
 
-**Step 9.** Clouds over glowing ground are lit from below.
+**Step 9.** Clouds over glowing ground are lit from below. Every lava world found so far has 148 bar of air or more, so an opaque deck would hide them all. The user agrees that their glow should show through thick air, as a dull red light from below.
+
+**Approved after an experiment** (a "blind artist" that drew worlds from their facts alone; the user saw its pictures while step 6 was being built):
+
+- *Step 7:*
+  - lava fills real basins to a level;
+  - a lava world's plates split in an uneven hierarchy, and glow by blackbody colour from their temperature;
+  - **river erosion is tested first:** step 7 starts with a timed erosion test, on its own and in scratch code, compared with the cheaper techniques for continental worlds that a second experiment is trying. Nothing in the game uses erosion unless the user then approves it;
+  - **the user's condition:** the land method must not weigh down later test runs with a long rendering step. Whichever is chosen, unit and smoke tests use small maps or a small fixed set of worlds, and any slow method stays out of `npm test`, `npm run smoke` and the routine contact sheets.
+- *Step 8:*
+  - a dust-like light law (Lommel-Seeliger) on airless worlds, built with the water's reflection;
+  - sea ice on wet worlds ends in rafts, which the user singled out: floes of several sizes, each kept or dropped by its own random number against one smooth "cold" field, with brash and thin new ice between them. Open water, loose floes, pack and solid sheet are then one gradation.
+- *Step 9a, clouds and air:* clouds stirred by winds (spiral storms, a bank of cloud under a sun that stands still); cloud shadows at their true length, so only a thin edge near the terminator; air that scatters light at the limb; lava's glow through thick air.
+- *Step 9b, aurorae:*
+  - only with a live magnetic field and air;
+  - a soft, slow ring round each magnetic pole, which the seed sets off from the spin axis;
+  - colour by the gas; strength by the star's type, age and distance;
+  - on the night side only, and brighter than life;
+  - the real planets get them too.
+
+**Pinned, for the user: the magnetic field's strength.** The save keeps only whether a world has a field, not how strong it is. Whether the generator should store the strength (for the size of an aurora's ring, and for radiation later) is open.
 
 **After step 8.** A sheet of our maps beside NASA's pictures of real worlds.
 
@@ -719,3 +746,40 @@ Drawn rock is thus a little too blue, by about a tenth. The Moon's red is carrie
 - Light warm giants are still nearly plain, told apart mostly by hue.
 - Where a mountain chain meets the sea the coast is still ragged, and bare-rock chains look speckled.
 - How fast weather wears a coast, and how rays are spread, are judged by eye, not from a source.
+
+### Step 6 notes (6b, relief lighting and the map's side)
+
+**Built.**
+
+- **Relief lighting** (S16d-22): `slopes.ts` makes a normal map from the elevation, at twice true height, in the worker. It has two bytes a pixel; three.js finds the third part. Levels 1 and 2 wear it, on High only. Giants and worlds of sea alone have none, and seas are flat. The sphere has tangents of its own (`bodySphere`), because three.js's fallback frame bends east and north unequally away from the equator. `surfaces.mjs` renders a pit and checks which wall is lit, at the equator, by 180° and at 80° south.
+- **Relief isn't drawn twice.** A lit map leaves out the finest painted relief, which the light now draws. The two broader breadths stay painted: at twice true height, 3 km over a sixth of a radius slopes by about half a degree, too little for light to show.
+- **No cliffs.** Light showed steps of up to 2.8 km that colour had hidden, where a basin or lava plain wiped out older craters at a line. Older ground now fades out at such edges (`Renewals` and `shore` in `craters.ts`), and a test looks for steps.
+- **Tint:** `meanTint` (`tint.ts`) estimates a world's mean colour from its facts, so that it hardly changes shade when its map comes.
+- **Priorities:** the runner pauses a map being made for one of a lesser level, then carries on with it. Still one worker.
+- **High is the default.** A saved choice is kept. Settings are saved all together, so whoever changed any setting before has Standard saved, and must press High once.
+- **Coasts:** the finest relief is cut near the shore of mountain chains too, and bare rock's edges are softer. The speckle is gone; coasts are 3 to 6% shorter, and a little ragged still, which is left to step 7.
+- **Room for more:** a map's textures are one set (`SkinTextures`), made, worn, counted and freed together. Step 8's water mask can go in the colour map's alpha, unused today, at no cost in memory; lava's glow is one more texture.
+
+`SURFACE_VERSION` is 3.
+
+**Deviations.** A level 0 also goes before a running level 1, not only before a level 2. `perf.mjs` now sets the detail in the stress scene too, and defaults to High.
+
+**Tint against the map's mean** (distance in sRGB steps, seeds 1 to 150; the median, with the old tint's in brackets): giants 2 (70), cratered rock 2 (47), old ice 9 (42), continental 8 (79), arid 1 (128), ocean 2 (64). The worst is 58, an old-ice moon with much methane.
+
+**GPU memory,** mipmaps included, if every drawn world has been seen at level 1 and two at level 2:
+
+| System | Standard | High |
+| --- | --- | --- |
+| Median (11 worlds drawn, 8 with ground) | 29 MB | 64 MB |
+| 32 worlds, all with ground | 85 MB | 152 MB |
+
+**Frame counts** (`npm run smoke:perf`, 20 s, two runs of each, in turn). They come from SwiftShader, which draws on the processor, so they prove nothing about real graphics hardware. Another process was expected to be using one core, but none was seen when the runs began.
+
+| | Generic | Standard | High |
+| --- | --- | --- | --- |
+| Close-up of seed-4 gen-p1 | 539, 590 | 556, 591 | 407, 388 |
+| Stress scene (no generated worlds) | 314, 416 | 336, 438 | 407, 432 |
+
+High draws about 30% fewer frames close up, in software. The stress scene wears no such maps, so its spread is noise. The user's test is in [laptop-test-16d.md](notes/laptop-test-16d.md); decision 640 waits for it.
+
+**Weak points.** Relief is strongest at the terminator and faint at noon, as in life. The steps left on cratered rock are of 0.2 km at most, on the two worlds searched.
