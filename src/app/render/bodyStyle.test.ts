@@ -200,6 +200,7 @@ describe('looks from world (S15-33 to S15-35)', () => {
       ['ocean', 'mars', 'ocean'],
       ['continental', 'mars', 'continental'],
       ['desert', 'mars', 'desert'],
+      ['arid', 'mars', 'desert'],
       ['volcanic', 'mars', 'volcanic'],
       ['molten', 'mars', 'lava'],
       ['cratered', 'mars', 'cratered'],

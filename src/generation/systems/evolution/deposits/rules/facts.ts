@@ -78,6 +78,7 @@ const ROCKY_SURFACES: ReadonlySet<SurfaceType> = new Set([
   'volcanic',
   'cratered',
   'desert',
+  'arid',
   'continental',
 ]);
 

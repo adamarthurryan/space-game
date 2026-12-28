@@ -139,7 +139,7 @@ export const lifeReached = (life: LifeState, stage: LifeState): boolean =>
  * Where a world's liquid water is today:
  * - `surface`: an ocean, deep enough to cover the ground were it level.
  * - `small-seas`: open water too little for that (step 16b of planning/sprint-16c.md): lakes and
- *   shallow seas in the low ground, on what is otherwise desert, lava or bare rock. Life can live there.
+ *   shallow seas in the low ground, in an `arid` or `volcanic` land. Life can live there.
  * - `under-ice`, `under-hydrogen` (Hycean).
  */
 export const OCEAN_STATES = [
@@ -350,8 +350,13 @@ export type SurfaceType =
   | 'volcanic'
   /** Old, airless rock. */
   | 'cratered'
-  /** Rock under air, dry. */
+  /** Rock under air, with no open water. */
   | 'desert'
+  /**
+   * Rock under air with small seas: liquid water, but too little to count as an ocean. Researchers call
+   * it a "land planet" (Abe et al. 2011, Astrobiology 11, 443). Step 16d of sprint 16c.
+   */
+  | 'arid'
   /** Mostly liquid water at the surface. */
   | 'ocean'
   /** Oceans and land. */
@@ -372,6 +377,7 @@ export const SURFACE_TYPES: readonly SurfaceType[] = [
   'volcanic',
   'cratered',
   'desert',
+  'arid',
   'ocean',
   'continental',
   'icy',
@@ -805,7 +811,8 @@ function beltProblems(sys: BodySystem): string[] {
 /**
  * What is wrong with a world's `ocean` (step 16b of sprint 16c): an unknown one, or one its surface
  * can't have. Seas over most of a surface make it an ocean world or a continental one; smaller ones
- * lie on bare rock.
+ * make bare rock arid, unless it is volcanic. (Rows and saves from before step 16d have them on a
+ * `desert`.)
  */
 function oceanProblems(name: string, { ocean, surface }: WorldFacts): string[] {
   if (!OCEAN_STATES.includes(ocean)) return [`${name}: unknown ocean ${ocean}`];
@@ -813,7 +820,11 @@ function oceanProblems(name: string, { ocean, surface }: WorldFacts): string[] {
   if (sea !== (ocean === 'surface')) {
     return [`${name}: a surface that is ${surface} with an ocean that is ${ocean}`];
   }
-  const rock = surface === 'desert' || surface === 'volcanic' || surface === 'cratered';
+  if (surface === 'arid' && ocean !== 'small-seas') {
+    return [`${name}: an arid surface with an ocean that is ${ocean}`];
+  }
+  const rock =
+    surface === 'arid' || surface === 'desert' || surface === 'volcanic' || surface === 'cratered';
   return ocean === 'small-seas' && !rock
     ? [`${name}: small seas where the surface is ${surface}`]
     : [];

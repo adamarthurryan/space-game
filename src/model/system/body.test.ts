@@ -414,6 +414,11 @@ describe('validation', () => {
       /terra: small seas where the surface is icy/,
     ],
     [
+      'an arid world with no small seas (step 16d of sprint 16c)',
+      () => terraWorld({ surface: 'arid', ocean: 'none' }),
+      /terra: an arid surface with an ocean that is none/,
+    ],
+    [
       'an unknown ocean',
       () => terraWorld({ ocean: 'lake' as 'surface' }),
       /terra: unknown ocean lake/,

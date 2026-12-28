@@ -5,7 +5,8 @@
  * (`rules/ice.ts`), and arrive here as `polarIce` and `groundIce`.
  *
  * - **Surface**, by a fixed order of tests: gaseous (a giant, or an envelope that isn't Hycean),
- *   molten, hycean, ocean, continental, icy or cratered-ice, volcanic, desert, cratered.
+ *   molten, hycean, ocean, continental, icy or cratered-ice, volcanic, arid (small seas),
+ *   desert, cratered. A volcanic world with small seas stays volcanic; its `ocean` tells of them.
  * - **Air:** the main gas is the one with the largest pressure; under `AIRLESS` bar a body is
  *   airless. Giants and envelopes are hydrogen, with no surface pressure and no `gases`. Over a
  *   surface ocean or small seas the air also holds water's saturation vapour pressure at the surface temperature
@@ -117,6 +118,9 @@ export function isHycean(s: Readonly<BodyStateValues>, f: BodyFixed): boolean {
 export const surfaceAgeOf = (s: Pick<BodyStateValues, 'renewedAt'>, age: number): number =>
   Math.max(0, age - s.renewedAt);
 
+/** Liquid water at the surface, however little. */
+const seasOf = (s: Readonly<BodyStateValues>): boolean => s.waterState === 'liquid' && s.water > 0;
+
 /**
  * The surface, by S15-31's order of tests, for a body with a solid surface; frozen, young or old by
  * its surface age (S16c-4, S16c-18).
@@ -132,6 +136,7 @@ function solidSurface(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): 
     return surfaceAgeOf(s, age) < OLD_ICE_AGE ? 'icy' : 'cratered-ice';
   }
   if (surfaceVolcanic(s, f)) return 'volcanic';
+  if (seasOf(s)) return 'arid';
   return pressureOf(s.air) >= DESERT_AIR ? 'desert' : 'cratered';
 }
 
@@ -176,7 +181,7 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
   const surface = solidSurface(s, f, age);
   const covered = surface === 'ocean' || surface === 'continental';
   // Water below its critical point; molten ground has none.
-  const seas = covered || (surface !== 'molten' && s.waterState === 'liquid' && s.water > 0);
+  const seas = covered || (surface !== 'molten' && seasOf(s));
   const air = seas ? withSteam(s, f) : s.air;
   // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
   const main = s.airless ? 'none' : mainGas(air);

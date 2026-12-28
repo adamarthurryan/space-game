@@ -146,7 +146,7 @@ describe('small seas', () => {
         SUN.age,
       );
     const small = world(0.01, 'liquid');
-    expect(small).toMatchObject({ surface: 'desert', ocean: 'small-seas' });
+    expect(small).toMatchObject({ surface: 'arid', ocean: 'small-seas' });
     expect(small.atmosphere.gases.water).toBeCloseTo(saturationPressure(300), 6);
     expect(world(1, 'liquid').ocean).toBe('surface');
     expect(world(0.01, 'ice', 250).ocean).toBe('none');

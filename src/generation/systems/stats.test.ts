@@ -814,7 +814,7 @@ describe('statistics over rows', () => {
         'companionMassRatio,stableLimit,asteroidBeltMass,asteroidBeltOver1km,' +
         'asteroidBeltLargest,kuiperBeltMass,kuiperBeltOver1km,kuiperBeltLargest,' +
         'surface-gaseous,surface-molten,surface-volcanic,surface-cratered,surface-desert,' +
-        'surface-ocean,surface-continental,surface-icy,surface-cratered-ice,surface-hycean,' +
+        'surface-arid,surface-ocean,surface-continental,surface-icy,surface-cratered-ice,surface-hycean,' +
         'trait-resonant,trait-tidally-heated,trait-heated-once,trait-layered,' +
         'trait-partly-layered,trait-unlayered,trait-dark-leading,trait-dark-trailing,' +
         'trait-sulfur-stained,trait-hazy,trait-extreme-seasons,trait-thawed,trait-ice-stripped,' +
@@ -833,7 +833,7 @@ describe('statistics over rows', () => {
     expect(first).toBe(
       'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,0,1,1,1,1,' +
         '2,1,0,0,0,1,0,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
-        '0,0,0,2,1,1,2,2,1,1,' +
+        '0,0,0,2,1,0,1,2,2,1,1,' +
         '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,' +
         '0,0,0,1,0,0,0,0,0,0,0,0,0,1,8,2,400000000,1,' +
         'bulk,none,none,lean,none,none,bulk,rich,none,rich,none,none,lean,rich,bulk',

@@ -241,6 +241,7 @@ function untraced(body: BodyState, last: BodyStateValues, world: WorldFacts, log
     'cratered-ice': () => traced('waterState'),
     volcanic: () => traced('volcanic'),
     // Air gathered (from volcanoes or boiled seas) is a threshold of its own.
+    arid: () => traced('waterState'),
     desert: () => !last.airless && traced('airless'),
     cratered: () => true,
   };
@@ -565,6 +566,7 @@ describe('a thousand seeds', () => {
       'cratered-ice',
       'volcanic',
       'desert',
+      'arid',
     ]) {
       expect(seen, s).toContain(s);
     }

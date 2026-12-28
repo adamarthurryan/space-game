@@ -18,6 +18,7 @@ const SURFACE = {
   volcanic: 'volcanic',
   cratered: 'cratered',
   desert: 'desert',
+  arid: 'arid',
   ocean: 'ocean',
   continental: 'oceans and land',
   icy: 'young ice',

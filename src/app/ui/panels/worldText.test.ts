@@ -77,11 +77,12 @@ describe('worldText (S15-37, S15-39)', () => {
   });
 
   it('names small seas, too little water for an ocean (step 16b of sprint 16c)', () => {
-    const small: WorldFacts = { ...earth, surface: 'desert', ocean: 'small-seas', traits: [] };
+    const small: WorldFacts = { ...earth, surface: 'arid', ocean: 'small-seas', traits: [] };
     expect(worldRows(small)).toContainEqual(['Ocean', 'Small seas']);
-    expect(worldLine(small)).toMatch(/^desert · small seas · /);
+    expect(worldRows(small)).toContainEqual(['Surface', 'Arid land with small seas']);
+    expect(worldLine(small)).toMatch(/^arid · small seas · /);
     expect(characterLine({ ...small, volcanic: false }, 'medium', 'planet')).toBe(
-      'A desert planet under 1.01 bar of nitrogen and oxygen, with small seas',
+      'An arid planet under 1.01 bar of nitrogen and oxygen, with small seas',
     );
   });
 

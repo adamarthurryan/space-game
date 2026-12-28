@@ -457,6 +457,12 @@ const SURFACE_TINTS = {
     [700, '#a8704e'],
     [1200, '#7a5040'],
   ],
+  // The desert's sands, paler and greener for the damp ground round the seas.
+  arid: [
+    [250, '#b3a47c'],
+    [320, '#b9a26c'],
+    [450, '#b48f62'],
+  ],
   // Sulphur yellow on a cold, tidally heated moon (Io), dark basalt with red when hot.
   volcanic: [
     [100, '#c2ab5e'],
@@ -611,6 +617,8 @@ export function worldSurface(body: Body, world: WorldFacts): WorldSurface {
       return { generic: 'volcanic', tint: tint(SURFACE_TINTS.volcanic) };
     case 'desert':
       return { generic: 'desert', tint: tint(SURFACE_TINTS.desert) };
+    case 'arid':
+      return { generic: 'desert', tint: tint(SURFACE_TINTS.arid) };
     case 'icy':
       return {
         generic: 'icy',

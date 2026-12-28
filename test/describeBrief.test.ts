@@ -10,7 +10,7 @@ import {
 } from '../scripts/systems/brief.mjs';
 
 const world = {
-  surface: 'desert',
+  surface: 'arid',
   surfaceAge: 0,
   temperature: 296.4,
   atmosphere: {
@@ -70,7 +70,7 @@ describe('the brief report of npm run describe', () => {
     ).split('\n');
     expect(lines).toHaveLength(4);
     expect(lines[2]).toBe(
-      '| **V** | rocky | 1 M⊕ | desert | N₂ + O₂, 1 bar | 296 K | small seas | complex | once frozen over |',
+      '| **V** | rocky | 1 M⊕ | arid | N₂ + O₂, 1 bar | 296 K | small seas | complex | once frozen over |',
     );
     expect(lines[3]).toMatch(/^\| ↳ V a \| rocky \| 81 M☾/);
   });

@@ -399,6 +399,12 @@
   background: var(--color-surface-desert);
 }
 
+.planet[data-look='arid'],
+.dot[data-look='arid'] {
+  fill: var(--color-surface-arid);
+  background: var(--color-surface-arid);
+}
+
 .planet[data-look='continental'],
 .dot[data-look='continental'] {
   fill: var(--color-surface-continental);

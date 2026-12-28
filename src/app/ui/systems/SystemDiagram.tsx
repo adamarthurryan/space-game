@@ -113,6 +113,7 @@ const LOOKS: readonly PlanetLook[] = [
   'volcanic',
   'cratered',
   'desert',
+  'arid',
   'continental',
   'ocean',
   'icy',
