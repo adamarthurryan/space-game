@@ -2,7 +2,7 @@
 
 This expands [sprint 16c](milestone-2-sprints.md#sprint-16c--body-level-diversity) of milestone 2. It follows the study note [body-diversity.md](notes/body-diversity.md), whose questions were answered by the user before this plan, "World generation" in [features.md](../docs/features.md#world-generation), [Generation pipeline](../docs/architecture.md#generation-pipeline) and [Celestial bodies](../docs/architecture.md#celestial-bodies).
 
-**Status:** part 1 built and tuned (steps 1 to 8); the look is done and its answers are below (finalised). Part 2 (steps 9 to 16) is next.
+**Status:** built, steps 1 to 15. What is left is step 16, the closing look with the user: its list is at the end of [Step 15](#step-15-tuning-and-docs). "As built" says where the build differs from the plan above it.
 
 **Goal:** each planet and moon has a character of its own, not only the system as a whole. At sprint 16's checkpoint 68% of large moons came out identical (icy, airless, no ocean, quiet). This sprint adds a second level to the generator that refines each body. There are two halves, with a look at systems between them:
 
@@ -333,7 +333,7 @@ Both move every seed; the fixture is re-recorded once, at step 15.
   - `simple-life` at `SIMPLE_LIFE_YEARS` 0.5 Gyr of liquid surface water;
   - `oxygen-life` `OXYGEN_LIFE_YEARS` 1 Gyr after simple life, with liquid water throughout;
   - `complex-life` (new) `COMPLEX_LIFE_YEARS` 1 Gyr after oxygen-making life. `LifeState` gains `'complex'` in `model/system/` (`SAVE_VERSION` stays 7, not yet released); names, colour in the browser, the character line;
-  - **since step 14c** (see As built), `sentient-life` 0.5 Gyr after complex life, and `sentient-under-ice` 0.5 Gyr after complex life there;
+  - **since steps 14c and 15** (see As built), `sentient-life` after complex life, and `sentient-under-ice` after complex life there: at least 1.5 Gyr, plus a drawn wait;
   - **under ice:** `life-under-ice` at 0.5 Gyr of an ocean on rock; `complex-under-ice` (new) at `COMPLEX_UNDER_ICE_YEARS` 2.5 Gyr of it, skipping oxygen-making (its basis: oxidants made from the surface ice by radiation and carried down, as proposed for Europa). The summary's `hidden` carries how far it went;
   - **the limit:** no life of any kind while the water is above `LIFE_MAX_TEMPERATURE` 423 K (150 °C, an optimistic limit from how stable life's molecules are; the warmest known growth is 122 °C, at 20 MPa); a body that passes it loses its life (`life-ended`).
   - The clocks count wet time from when the conditions began, or from the last extinction (S16c-30, "Step 14c" in As built).
@@ -950,25 +950,25 @@ Planets with any basin went from 46.8 to 50.7%, and basins flooded from 34.7 to 
 
 **Outside the deposits, only ice flags moved.** Stage 6's `polar-ice` and `ground-ice` were rolls whose only use is their deposit, so they are certain too, and their odds became rarities. Over 300 seeds the systems are otherwise the same: 165 bodies gained polar ice, 7 ground ice, each with its log line. `oxidising-water`'s 10% stays: a roll of history, not a deposit.
 
-**Conditions changed** (sources marked * were looked up for this step; the rest are from memory and should be checked before anything rests on them):
+**Conditions changed** (sources marked * were looked up for this step, the rest were from memory; the last column says what step 15 found when it checked them):
 
-| Rule | Condition now | Reason |
-|---|---|---|
-| Nickel sulfides | full melt, sulfur above the Sun's, not a giant impact's moon | the plan's; such a moon boiled off its sulfur, as the Moon did |
-| Hydrothermal sulfides | plates ever, with volcanism and water | the plan's |
-| `crater-springs` (new, lean) | each kept crater that had hot water | S16c-40; Osinski and others 2013 |
-| Impact sulfides | one a body, lean; full melt, sulfur above the Sun's, a kept crater of 100 km or more; size grows with the basins showing | S16c-40; Sudbury averages about 1% copper. Rich 30% of the time before |
-| Core platinum | always rich | iron meteorites hold 5 to 30 g/t, rich ores 3 to 10. A dice roll made half lean |
-| Layered platinum | plates ever, 1.9 billion years of volcanism | Stillwater, 2.7 billion years old, is the oldest giant one; Bushveld 2.06* |
-| Lean rare earths (KREEP) | a slowly frozen magma ocean **on a light crust never made anew**: at most 0.06 Earth masses | found on the Moon only; not seen on Mars* or Mercury*. Lean uranium follows it |
-| Rich rare earths | plates ever, volcanism 2.5 billion years (2.0 before), CO2 air | carbonate-rich magma: seas lay carbonates, plates carry them down; the oldest rich one, Mount Weld, is about 2.06 billion years old* |
-| Rich uranium | 1 billion years of oxidising water (0.5 before) | Athabasca's ores are 1.59 billion years old*, some 0.8 after oxygen rose |
-| Volcanic phosphate | phosphorus above the Sun's | the deposit rules' "phosphorus-rich body" |
-| Life's phosphate | life that made oxygen | phosphorites of economic size begin after oxygen, about 2 billion years ago* |
-| Highland crust | rich, as the plan calls it (lean before); the crust never made anew | highland soils are 9 to 15% aluminium, the rich band |
-| Titanium lava | also a slowly frozen magma ocean | its titanium settles from the last of the melt |
-| Bulk, lean light metals (new) | any silicate rock; any volcanic years | S16c-35 |
-| `impactor-metal`, `impactor-platinum` (new, lean) | kept basin of 1 000 km or more on airless rock, struck no faster than the Moon | S16c-40; the metal inferred under South Pole-Aitken. A quarter of the Moon's impacts are slow enough (under 12 km/s) to leave some solid*: that is its rarity |
+| Rule | Condition now | Reason | Checked in step 15 |
+|---|---|---|---|
+| Nickel sulfides | full melt, sulfur above the Sun's, not a giant impact's moon | the plan's; such a moon boiled off its sulfur, as the Moon did | Confirmed: the Moon's rock has 75 to 80 g/t of sulfur, Earth's about 200 |
+| Hydrothermal sulfides | plates ever, with volcanism and water | the plan's | No figure to check |
+| `crater-springs` (new, lean) | each kept crater that had hot water | S16c-40; Osinski and others 2013 | **Not confirmed:** Osinski and others 2013 couldn't be read |
+| Impact sulfides | one a body, lean; full melt, sulfur above the Sun's, a kept crater of 100 km or more; size grows with the basins showing | S16c-40; Sudbury averages about 1% copper. Rich 30% of the time before | **Not confirmed** as a camp average; single Sudbury mines are at 1.0 to 1.07% copper |
+| Core platinum | always rich | iron meteorites hold 5 to 30 g/t, rich ores 3 to 10. A dice roll made half lean | Corrected: half of one class hold over 7 g/t, the top tenth some 75 (Elvis 2014); Earth's good mines 2 to 6 |
+| Layered platinum | plates ever, 1.9 billion years of volcanism | Stillwater, 2.7 billion years old, is the oldest giant one; Bushveld 2.06* | Confirmed: 2.71 and 2.06 billion years. **Not confirmed:** that Stillwater is the oldest giant one |
+| Lean rare earths (KREEP) | a slowly frozen magma ocean **on a light crust never made anew**: at most 0.06 Earth masses | found on the Moon only; not seen on Mars* or Mercury*. Lean uranium follows it | Confirmed: about 0.12% rare earths, richest samples 2 to 4 times that; 5 g/t uranium, samples to 20, so lean uranium's band now starts at 5 g/t. **Not confirmed:** that the province covers 16% of the Moon |
+| Rich rare earths | plates ever, volcanism 2.5 billion years (2.0 before), CO2 air | carbonate-rich magma: seas lay carbonates, plates carry them down; the oldest rich one, Mount Weld, is about 2.06 billion years old* | Confirmed: Mount Weld 2.06 to 2.08 billion years. **Not confirmed:** Dasgupta and Hirschmann 2010 on carbon in the mantle |
+| Rich uranium | 1 billion years of oxidising water (0.5 before) | Athabasca's ores are 1.59 billion years old*, some 0.8 after oxygen rose | **In doubt:** the ores' age wasn't confirmed; one source gives their host rock 1.7 to 1.8 billion years |
+| Volcanic phosphate | phosphorus above the Sun's | the deposit rules' "phosphorus-rich body" | No figure to check |
+| Life's phosphate | life that made oxygen | phosphorites of economic size begin after oxygen, about 2 billion years ago* | Confirmed: the earliest are about 2 billion years old |
+| Highland crust | rich, as the plan calls it (lean before); the crust never made anew | highland soils are 9 to 15% aluminium, the rich band | Confirmed: 10 to 18% aluminium in the crust's rocks |
+| Titanium lava | also a slowly frozen magma ocean | its titanium settles from the last of the melt | No figure to check |
+| Bulk, lean light metals (new) | any silicate rock; any volcanic years | S16c-35 | No figure to check |
+| `impactor-metal`, `impactor-platinum` (new, lean) | kept basin of 1 000 km or more on airless rock, struck no faster than the Moon | S16c-40; the metal inferred under South Pole-Aitken. A quarter of the Moon's impacts are slow enough (under 12 km/s) to leave some solid*: that is its rarity | **Not confirmed:** the share of slow impacts |
 
 **Deviations from the plan:**
 
@@ -1087,3 +1087,136 @@ Three changes the user decided after step 14b, a commit each. No draw was added 
 - No deposit, surface or air changed. Ranges for the two new shares were added to `seeds.test.ts`; none was reset.
 
 **Smoke:** `generated`, `systems` and `saves` pass. **Speed:** `npm run perf` alone, three times: 4.89, 5.08 and 4.72 ms a row, so **one run of three went over the 5 ms budget**. The step isn't measurably to blame: run in turn with the code before it, four times each, it averaged 4.87 ms against 4.75, and the old code went over once too (5.04); generation alone, without the rows, took the same time. The budget has no margin left on this machine.
+
+### Step 15 (tuning and docs)
+
+Tuning here meant finding and fixing mistakes, not aiming at shares (decision 667). `GENERATOR_VERSION` stays 12 and `SAVE_VERSION` 7. Shares are of seed-1 to seed-1000.
+
+**What changed**
+
+- **Speed.** Less work per row, with byte-identical systems over 400 seeds: `npm run perf` went from 4.70 to 4.50 ms a row (means of six runs each, in turn).
+- **Sentient life, by chance** (the user's decision; changes step 14c). It comes at least 1.5 billion years after complex life, since our own complex life began some 1.6 to 2 billion years ago (Miao and others 2024), plus a drawn wait of 5 billion years on average. An extinction starts it again. It is the one life stage with a draw. Before the next change it was in 9.8% of systems (24.3% before the draw), and under ice in 4.5% (12.4%).
+- **The habitable zone's outer edge, a mistake fixed.** The greenhouse warmed without limit, so 116 of 310 planets with seas lay past the distance where thick carbon dioxide can keep water liquid. The inner edge had its published limit, the outer one none. Now no air keeps the ground above freezing below 0.32 of Earth's sunlight (Kopparapu and others 2014, their "early Mars" limit, which moves with the star's colour).
+- **Deposit figures** checked against sources; the table in "Step 14" says which hold. Lean uranium's band starts at 5 g/t, not 10. No rule or grade moved.
+- **Tests find their systems.** `findSystem` looks for the first seed with a feature, at most 600, and fails by name if there is none; `test/smoke/find.mjs` gives it to the smoke tests. It costs about 2 s over the unit tests and as much in the one smoke file. The four transfers flown in `generated.done.test.ts` keep their seeds, since what they need shows only once flown, and so do tests of a seed's recorded values.
+- **The fixture** is `generator12.json`, and its two comparisons run again.
+- **Docs:** decisions 657 to 673, and `systems/CLAUDE.md` cut from 79 to 14 KB. What it lost is in the code's comments and the guide.
+
+**What the outer edge moved**
+
+| Share of systems | Before | After |
+|---|---|---|
+| A surface ocean | 25.7% | 20.2% |
+| Surface life today; ever | 31.9; 35.8% | 22.3; 30.2% |
+| Oxygen-making; complex; sentient life | 29.1; 25.7; 9.8% | 20.2; 17.1; 5.3% |
+| A past mass extinction | 9.4% | 7.4% |
+| Rich sulfide; rare earths; uranium | 25.9; 22.4; 19.1% | 18.5; 16.4; 12.2% |
+| Rich platinum; phosphate | 54.8; 25.1% | 50.8; 18.5% |
+| All five concentrated ores rich on one planet | 183 planets | 104 planets |
+| Life under ice | 23.6% | the same |
+
+Reset in `seeds.test.ts` from these results: all the life shares but those under ice, sentient life under ice, extinctions, the ranges for sulfide, rare earths, uranium, platinum and rich phosphate, and planets with all five (now 70 to 145).
+
+**Hot Earths** (28 of the Earth analogue's 200 runs). They follow from the rules. Plates start by chance, at most 0.9 per billion years. In 14% of runs they haven't started when the seas boil, at about 1.05 billion years. Without plates nothing locks carbon dioxide away, so the magma ocean's 50 bar stay: seas at 490 K from the start, then a dry Venus. It is a simplification: Foley and Smye 2018 find that a planet with one plate can weather too, and stay habitable with up to about Earth's carbon.
+
+**Mars.** Its rivers ran for 3 billion years from the start, under 7 bar of its first air and with no limit to the greenhouse. With the outer edge they begin at 0.6 billion years, when the Sun is bright enough, and end near 3: about 2.4 billion years wet, against 1 or less for the real one. What is left is that its air goes late, since the line where air is lost is drawn through Mars itself. It is never sentient now.
+
+**Final shares**
+
+8 782 planets (5 512 with a surface), 6 981 large moons and 3 935 small ones.
+
+| Systems with | | Systems with | |
+|---|---|---|---|
+| a gas giant (M, K, G, F) | 47.7% (31, 53, 59, 59) | surface life today; ever | 22.3; 30.2% |
+| an ice giant | 53.2% | oxygen-making life or more | 20.2% |
+| a sub-Neptune | 64.6% | complex life or more | 17.1% |
+| a moon | 94.0% | sentient life | 5.3% |
+| an impact moon | 54.0% | a past mass extinction | 7.4% |
+| a surface ocean | 20.2% | life under ice | 23.6% |
+| a Hycean world | 0.1% | ... complex or more | 14.3% |
+| a runaway greenhouse | 58.1% | ... sentient | 4.5% |
+
+Bodies with life: 26 simple, 32 oxygen-making, 127 complex, 55 sentient; under ice 268 simple, 157 complex, 47 sentient.
+
+| Planets by kind | | By surface | Planets | Large moons |
+|---|---|---|---|---|
+| rocky | 35.0% | gaseous | 37.2% | - |
+| icy | 27.8% | molten | 4.6% | 0.0% |
+| sub-Neptune | 16.5% | volcanic | 16.1% | 1.3% |
+| ice giant | 9.9% | cratered | 11.7% | 7.7% |
+| gas giant | 10.8% | desert | 2.1% | 0.0% |
+| | | ocean or continental | 2.4% | 0.1% |
+| | | icy | 20.6% | 11.4% |
+| | | old, cratered ice | 5.3% | 79.3% |
+
+A system has 8.8 planets and 10.9 moons (disk 6.0, captured 4.1, impact 0.9). Per 100 giants: 28.5 chains, 97 Callistos, 7.2 Ios, 4.5 Europas, 3.7 Titans. With any moon: 6.9% of rocky planets, 29% of icy ones, 25% of sub-Neptunes, 100% of ice giants, 84% of gas giants.
+
+| Trait | Planets | Large moons | Trait | Planets | Large moons |
+|---|---|---|---|---|---|
+| separated into rock and ice | 26.5% | 18.3% | knocked over | 8.8% | - |
+| partly separated | 0.8% | 42.6% | a wandering tilt | 9.2% | - |
+| never separated | 0.5% | 27.5% | two-faced | 0.6% | 1.9% |
+| in a resonant chain | - | 14.0% | a stripped mantle | 0.4% | - |
+| tidally heated; once | - | 2.4; 1.1% | overturned | 15.1% | - |
+| a dark leading side | - | 19.3% | a past snowball | 0.3% | - |
+| a dark trailing side | - | 29.8% | a past mass extinction | 0.9% | 0.0% |
+| stained with sulfur | - | 1.4% | a magnetic field | 7.4% | 1.4% |
+| hazy | 4.0% | 0.3% | a field that died | 36.0% | 5.1% |
+| extreme seasons | 7.2% | 0.1% | ice volcanoes | 2.5% | 2.8% |
+| thawed; ice-stripped | 0.1; 0.0% | 0.1; 0.1% | once wet | 2.9% | 0.1% |
+
+| Cratering | Planets | Large moons | Going on now | Planets | Large moons |
+|---|---|---|---|---|---|
+| light | 79.0% | 7.0% | heavy bombardment | 4.8% | 11.8% |
+| moderate | 12.3% | 3.8% | methane rising | 4.0% | 0.3% |
+| heavy | 6.8% | 3.0% | plumes | 0.8% | 0.8% |
+| saturated | 1.9% | 86.2% | a flood of lava | 0.7% | 0.1% |
+| any basin | 39.7% | 92.4% | an overturn | 0.6% | - |
+| | | | steam escaping | 0.1% | 0.0% |
+| | | | oxygen fading | 0.1% | - |
+
+Ice vaporising, envelopes escaping and snowballs are each under 0.05% (cratering is of bodies with a surface).
+
+| Material | Systems, any | Systems, rich | Planets, any; rich | Large moons, any; rich |
+|---|---|---|---|---|
+| Water ice | 99.9% | - | 31.6% | 98.8% |
+| Carbon dioxide | 99.0% | - | 29.7% | 40.1% |
+| Methane | 92.0% | - | 20.2% | 17.7% |
+| Ammonia | 99.4% | 19.5% | 16.5; 1.0% | 43.2; 2.3% |
+| Nitrogen | 95.1% | - | 32.6% | 13.5% |
+| Carbonaceous rock | 100% | - | 0.5% | 27.5% |
+| Silicate rock | 97.9% | - | 31.9% | 9.2% |
+| Iron-nickel | 79.2% | 42.2% | 0.4; 0.4% | 0.7; 0% |
+| Light metals | 97.9% | 26.2% | 31.9; 0.9% | 9.2; 4.8% |
+| Sulfide | 74.2% | 18.5% | 18.7; 2.4% | 3.7; 0% |
+| Rare earths | 38.9% | 16.4% | 3.0; 2.2% | 4.4; 0% |
+| Uranium | 39.1% | 12.2% | 3.0; 1.5% | 4.4; 0% |
+| Platinum | 51.8% | 50.8% | 2.3; 2.3% | 0.7; 0% |
+| Phosphate | 81.1% | 18.5% | 17.8; 2.5% | 11.9; 0% |
+| Salts | 99.2% | - | 28.3% | 11.5% |
+
+A system has 2.0 rich materials on average. Planets with 1, 2, 3, 4 and 5 of the concentrated ores rich: 74, 11, 25, 66, 104.
+
+**Reading the thousand-seed reports** turned up no impossible state: no sea without air or below freezing, no oxygen beside hydrogen or methane, no molten world with ice. The oddities are in the list below.
+
+**Checks:** `npm test` (2 531 tests, none skipped), lint, build, format check and the whole of `npm run smoke` (16 files) pass. `npm run perf` alone, three times: 4.57, 4.59 and 4.47 ms a row, under the 5 ms budget.
+
+**For the closing look** (step 16), every open point from steps 10 to 15:
+
+1. **Giants are still too common:** 48% of systems, against some 10 to 30% in surveys of Sun-like stars and a few per cent round M dwarfs (step 9c). Left for a rebuild of stage 3.
+2. **Molten worlds under steam are common** (step 10): 311 of 406 molten bodies have mostly steam for air, 233 bodies are over 2 500 K. Water-rich planets that moved in keep their steam. Is a cap of 1 000 bar, or the greenhouse that far out of its range, believable?
+3. **Few rocky planets have moons:** 6.9%, because 79% of them are locked to their star (step 10).
+4. **Few Titans round giants** (4 of 67; the rest go round icy planets and sub-Neptunes), as disk moons are seldom heavy enough (step 10).
+5. **Fewer ocean systems:** 31.5% to 25.6% when water came to follow the disk's debris (step 11), and 20.2% with the outer edge. Is a fifth right for play?
+6. **Mercury's basins:** the model's has about 122, the real one 46 certain or probable, as its surface was remade later (step 11).
+7. **Snowballs are rare** beyond the Earth analogue: 0.3% of planets have had one (step 12).
+8. **Hot Earths:** 28 runs of 200 boil early (above). Should planets without plates weather a little?
+9. **Mars is wet for 2.4 billion years,** against 1 or less (above).
+10. **The outer edge is a cliff:** just inside it thick carbon dioxide still warms fully; of 213 planets with seas, 19 lie between the early Mars limit (0.32) and the stricter one (0.356).
+11. **Small seas have no name:** 80 worlds have life but read "desert" or "volcanic" with no ocean, because their water would cover them less than 100 m deep (seed-27's gen-p4, a desert at 421 K with sentient life). A word for lakes or small seas would do.
+12. **Sentient life** is in 5.3% of systems on the surface and 4.5% under ice. It was expected in about 10% when the wait was chosen; the outer edge then took nearly half. Is it as rare as wanted?
+13. **All five concentrated ores on one planet:** 104 planets, in 95 systems (steps 14 and 14c). They still share one history; different geology for each is in the deposits revisit.
+14. **Rich platinum in half of systems,** mostly from broken asteroid cores (step 14).
+15. **Bands to look at in the deposits revisit:** rich plate sulfides at 2 to 8% copper may be high (a median of 1.5% for seafloor ores); a rich platinum band to 10 g/t leaves out the best reef, near 20, and the best iron meteorites; the unconfirmed sources in step 14's table.
+16. **Old ice that is only lightly cratered:** 486 of 5 998 bodies with a "cratered-ice" surface. The surface goes by age, the level by how hard the body was hit.
+17. **Speed:** a row takes about 4.5 ms of the 5 allowed. What is left is spread thinly over the steps, plus the engine warming up (about 2.8 ms once warm). Warming up before measuring would show the real cost, if wanted.

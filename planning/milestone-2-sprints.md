@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16b are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is likely: its method is still to be chosen. Sprint 16c (body-level diversity), added at sprint 16's checkpoint, starts with research and discussion, so its scope is open. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16b are complete, and sprint 16c is built but for its closing look with the user. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is likely: its method is still to be chosen. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -158,7 +158,15 @@ The sandbox and the real solar system stay as they are, for testing.
 
 **Scope agreed with the user** (the study note is [body-diversity.md](notes/body-diversity.md); detailed plan: [sprint-16c.md](sprint-16c.md)): two halves with a look at systems between them. First half: moon systems (resonances, layering, air from ices, coatings, surface age), ice physics (loss from airless bodies, steam, thaws near a red giant), the climate fixes (eccentric orbits, volcanoes under deep water, steam over hot seas), traits on `WorldFacts`, and methane air as a deposit. Second half: branching events (giant impacts, snowballs, magnetic fields, chaotic tilts, the end of plates) and life (extinction resets, life shaping air and climate, phosphate from living seas, the odds again). The time step stays as it is. Not in 16c: the Oort cloud and stirred belts (gameplay-ideas), and the two map faults (a separate small task).
 
-**Done when:** to be set by the detailed plan. At least: the study note is written and discussed, and the chosen processes make bodies of the same kind distinguishable across many seeds, in the browser and the inspector.
+**Done when:** see the detailed plan.
+
+**Built** (steps 1 to 15; the closing look is step 16), decisions 657 to 673:
+- **Each body has a character:** traits, a surface age, a cratering level with basins, what is going on now, and a sentence that sums it up, on the model and saved (`SAVE_VERSION` 7).
+- **Moons and ice:** resonant chains and the tides they force; layering; nitrogen and methane from ices; ice lost with its mass; thaws; ices by the giant's own disk.
+- **Events:** bombardment as a rate, giant impacts that leave marks, snowballs, overturns, magnetic fields, wandering tilts, ice volcanoes.
+- **Life and deposits without rolls:** life in stages, with complex and sentient ones and mass extinctions; deposits certain where their conditions hold, with a hidden rarity.
+- **Physics in place of tuning:** ages from 0.3 billion years, giants without their tuning, disks as observed, how water escapes, and the habitable zone's outer edge. Gas giants are still in 48% of systems, because cores grow too fast; the rebuild is in gameplay-ideas.
+- **Left for later:** life shaping air and climate, the Oort cloud, stirred belts, the deposits revisit (gameplay-ideas), and the two map faults.
 
 **Why here:** after 16b, so that a second star and red giants are among the causes of variety; before 16d, so that generated surfaces have the facts that make each world its own to draw; before 17, so that one knowledge refactor covers them.
 

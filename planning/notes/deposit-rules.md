@@ -189,6 +189,7 @@ Run on our own system's history, the rules should give roughly this. These are e
 ## Still unverified
 
 - The papers themselves: most were seen only as extracts. Reading them needs `arxiv.org`, `pubs.usgs.gov` and the journals allowed in this environment's network settings.
+- **Checked in sprint 16c's step 15:** which figures behind the generator's rules hold is in the table of "Step 14" in [sprint-16c.md](../sprint-16c.md). Not confirmed: Sudbury's average grade, the size of the Moon's rare-earth province, the share of slow impacts on the Moon, and the age of Athabasca's ores. The Moon's last melt held about 5 g of uranium a tonne, its richest samples 10 to 20 ([Crawford 2015](https://arxiv.org/abs/1410.6865)), so lean ore starts there.
 - Copper in hot-water ores on planets without plate tectonics: no source was found.
 - Carbonatites, and so rich rare earths, beyond Earth: no evidence was found either way for Mars.
-- The odds. They should be tuned by generating many systems and looking at the spread.
+- The rarities (the old odds): no source gives them.

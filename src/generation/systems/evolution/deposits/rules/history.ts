@@ -231,7 +231,8 @@ export const HISTORY_RULES: readonly DepositRule[] = [
     grade: 'rich',
     setting: 'body',
     // Rich, always: half of one class of iron meteorites hold over 7 g/t of platinum metals, and the
-    // top tenth some 75, against 2 to 6 in Earth's good mines (Elvis 2014, arXiv:1312.4450). It is spread through the whole metal body.
+    // top tenth some 75, against 2 to 6 in Earth's good mines (Elvis 2014, arXiv:1312.4450). It is
+    // spread through the whole metal body.
     tonnes: (input) => bodyTonnes(input.fixed, 1),
     rests: ['brokenCore'],
   },
