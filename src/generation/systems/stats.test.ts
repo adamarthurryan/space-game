@@ -256,6 +256,28 @@ const summary: SystemSummary = {
       },
     },
   ],
+  background: [
+    {
+      kind: 'trojans',
+      planetId: 'gen-p4',
+      inner: 3.9,
+      outer: 4.1,
+      mass: 6e19,
+      counts: { over1km: 7e4, over10km: 600, over100km: 1 },
+      largestRadius: 110,
+      composition: { stony: 0.04, carbonaceous: 0.95, metal: 0.01, icy: 0 },
+    },
+    {
+      kind: 'scattered',
+      inner: 4,
+      outer: 100,
+      mass: 4e23,
+      counts: { over1km: 6e8, over10km: 5e6, over100km: 5000 },
+      amongPlanets: 6e5,
+      largestRadius: 800,
+      composition: { stony: 0, carbonaceous: 0, metal: 0, icy: 1 },
+    },
+  ],
   smallBodies: [
     small('gen-a1', 'dwarf-planet'),
     {
@@ -381,6 +403,9 @@ describe('rowOf (S14-39)', () => {
       rings: 3,
       brightRings: 1,
       belts: [{ kind: 'kuiper', mass: 6e22, over1km: 5e7, largestRadius: 700 }],
+      background: { drifters: 0, trojans: 7e4, scattered: 6e8 },
+      // 5% of the belt, 1% of the Trojans.
+      metalAsteroids: 2_500_700,
       // Sprint 16c: five stepped moons, one plain; the Titan round the ice giant.
       plainMoons: 1,
       steppedMoons: 5,
@@ -608,7 +633,14 @@ describe('statistics over rows', () => {
       faintGiants: 1 / 2,
       ringedSolid: 1 / 2,
       kuiperCount: 5e7,
+      // Outside the belts: every one of these systems has Trojans, none drifters.
+      drifters: 0,
+      trojans: 1,
+      trojanCount: 7e4,
+      scatteredCount: 6e8,
+      noMetal: 0,
     });
+    expect(s.details).not.toHaveProperty('drifterCount');
     expect(s.details.swallowed).toBe(2);
     expect(s.details.kuiperMass).toBeCloseTo(0.01, 3);
     expect(s.byStarType.K.details).toMatchObject({ thaw: 1 });
@@ -813,6 +845,7 @@ describe('statistics over rows', () => {
         'kozai,innerBelt,outerBelt,companionType,companionDistance,companionEccentricity,' +
         'companionMassRatio,stableLimit,asteroidBeltMass,asteroidBeltOver1km,' +
         'asteroidBeltLargest,kuiperBeltMass,kuiperBeltOver1km,kuiperBeltLargest,' +
+        'driftersOver1km,trojansOver1km,scatteredOver1km,metalAsteroids,' +
         'surface-gaseous,surface-molten,surface-volcanic,surface-cratered,surface-desert,' +
         'surface-arid,surface-ocean,surface-continental,surface-icy,surface-cratered-ice,surface-hycean,' +
         'trait-resonant,trait-tidally-heated,trait-heated-once,trait-layered,' +
@@ -833,11 +866,14 @@ describe('statistics over rows', () => {
     expect(first).toBe(
       'hand-1,Test,K,0.75,40,6000000000,1.3,grand-tack,5,1,1,1,6,3,2,1,3,1,2,0.3,15,1.7,3,0,1,1,1,1,' +
         '2,1,0,0,0,1,0,3,red-giant,9,2,1,3,1,5,1,1,1,1,1,1,1,1,1,M,300,0.25,0.5,65,,,,6e+22,50000000,700,' +
+        '0,70000,600000000,2500700,' +
         '0,0,0,2,1,0,1,2,2,1,1,' +
         '2,1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,' +
         '0,0,0,1,0,0,0,0,0,0,0,0,0,1,8,2,400000000,1,' +
         'bulk,none,none,lean,none,none,bulk,rich,none,rich,none,none,lean,rich,bulk',
     );
-    expect(second).toMatch(/^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,0,0,0,2,.*,bulk$/);
+    expect(second).toMatch(
+      /^"a, ""b"" 1",Test,K,.*,0,0,0,,,,,,,,,,,,0,70000,600000000,2500700,0,0,0,2,.*,bulk$/,
+    );
   });
 });

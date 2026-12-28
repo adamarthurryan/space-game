@@ -249,6 +249,36 @@
           },
           "system": {
             "object": {
+              "background": {
+                "array": {
+                  "object": {
+                    "amongPlanets?": "number",
+                    "composition": {
+                      "object": {
+                        "carbonaceous": "number",
+                        "icy": "number",
+                        "metal": "number",
+                        "stony": "number"
+                      }
+                    },
+                    "counts": {
+                      "object": {
+                        "over100km": "number",
+                        "over10km": "number",
+                        "over1km": "number"
+                      }
+                    },
+                    "id": "string",
+                    "inner": "number",
+                    "kind": "string",
+                    "largestRadius": "number",
+                    "mass": "number",
+                    "outer": "number",
+                    "parentId": "string",
+                    "planetId?": "string"
+                  }
+                }
+              },
               "belts": {
                 "array": {
                   "object": {
@@ -294,10 +324,10 @@
                           "concentration": "number",
                           "grade": "string",
                           "material": "string",
+                          "rarity": "number",
                           "rule": "string",
                           "setting": "string",
-                          "tonnes": "number",
-                          "rarity": "number"
+                          "tonnes": "number"
                         }
                       }
                     },

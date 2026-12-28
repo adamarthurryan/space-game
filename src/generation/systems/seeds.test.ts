@@ -34,6 +34,7 @@ import {
 } from './evolution/evolve';
 import { vapourPressureOf } from './evolution/condense';
 import { boilingPoint, depthOf, MOLTEN_SURFACE, saturationPressure } from './evolution/processes';
+import { backgroundId } from './evolution/background';
 import { beltId } from './evolution/belts';
 import { beltInnerLimit } from './smallBodies';
 import { episodesOf, SNOWBALL_YEARS, OVERTURN_YEARS } from './evolution/episodes';
@@ -1906,6 +1907,41 @@ describe('belts over a thousand seeds (S16b-16 to S16b-19)', () => {
     expect(over1km).toBeLessThan(3.7e9);
     // The most the draws allow: 10⁶ over 50 km, and a slope of 2.2 below that.
     for (const b of belts) expect(b.counts.over1km).toBeLessThan(1e6 * 50 ** 2.2);
+  });
+});
+
+describe('the asteroids outside the belts over a thousand seeds (step 16e of sprint 16c)', () => {
+  it('each group is on the system as in the summary, with its named bodies, from a planet that is there', () => {
+    for (const { ws, g } of runs) {
+      const groups = g.system.background ?? [];
+      expect(g.summary.background, ws.seed).toEqual(ws.background);
+      expect(groups.map((b) => b.id)).toEqual(ws.background.map(backgroundId));
+      const { smallBodies, planets } = g.summary;
+      for (const [k, b] of groups.entries()) {
+        const at = `${ws.seed} ${b.id}`;
+        const facts = ws.background[k]!;
+        expect(b.inner / AU_KM / facts.inner, at).toBeCloseTo(1, 9);
+        expect(b.counts.over1km + smallBodies.length, at).toBeGreaterThan(0);
+        const own = smallBodies.filter(
+          (x) => x.group === { drifters: 'stray', trojans: '', scattered: 'comet' }[b.kind],
+        );
+        const over = (r: number) => own.filter((x) => x.radius > r).length;
+        expect(b.counts.over1km, at).toBeGreaterThanOrEqual(over(1));
+        expect(b.counts.over100km, at).toBeGreaterThanOrEqual(over(100));
+        const named = own.reduce((sum, x) => sum + g.system.bodies[x.id]!.mu / G, 0);
+        expect(b.mass, at).toBeGreaterThanOrEqual(named * 0.999999);
+        if (b.kind !== 'trojans') continue;
+        const planet = planets.find((p) => p.id === b.planetId)!;
+        expect(['gas-giant', 'ice-giant'], at).toContain(planet.kind);
+        expect(Math.abs((facts.inner + facts.outer) / 2 / planet.a - 1), at).toBeLessThan(1e-9);
+      }
+      // Every stray and every system without a belt has drifters.
+      if (smallBodies.some((x) => x.group === 'stray')) expect(groups[0]!.kind).toBe('drifters');
+    }
+  });
+
+  it('nearly every system has metal somewhere, if rarely', () => {
+    expect(stats.details.noMetal).toBeLessThan(0.1);
   });
 });
 

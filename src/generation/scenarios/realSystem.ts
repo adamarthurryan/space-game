@@ -31,6 +31,7 @@ import type { MeanElements, ReferencePlane } from '../../foundation/orbital/elem
 import { meanElementsAt } from '../../foundation/orbital/propagate';
 import {
   buildBodySystem,
+  type BackgroundGroup,
   type Belt,
   type BodyInput,
   type BodySystem,
@@ -39,6 +40,7 @@ import {
 import { JPL_PLANETS, type PlanetRow } from './data/jplPlanets';
 import { PHYSICAL, type PhysicalRow } from './data/physical';
 import { JPL_SATELLITES, type SatelliteRow } from './data/satellites';
+import { BACKGROUND, type BackgroundRow } from './data/background';
 import { BELTS, type BeltRow } from './data/belts';
 import { RINGS } from './data/rings';
 import { ASTEROIDS, type AsteroidRow } from './data/asteroids';
@@ -234,6 +236,17 @@ function beltOfRow({ inner, outer, e, i, mass, ...same }: BeltRow): Belt {
   };
 }
 
+/** A background group round the Sun, in km and kg (step 16e of sprint 16c). */
+function groupOfRow({ inner, outer, mass, ...same }: BackgroundRow): BackgroundGroup {
+  return {
+    ...same,
+    parentId: 'sun',
+    inner: inner * AU_KM,
+    outer: outer * AU_KM,
+    mass: mass * EARTH_MASS_KG,
+  };
+}
+
 /** The Sun as a star (S13-8): type G, luminosity 1, the IAU's nominal 5 772 K. */
 export const SUN_STAR: StarInfo = { type: 'G', luminosity: 1, temperature: 5772 };
 
@@ -263,5 +276,5 @@ export function generateRealSystem(epochJd: number): BodySystem {
   }
   const names = new Set(inputs.map((b) => b.name));
   for (const row of ASTEROIDS) inputs.push(asteroidInput(row, epochJd, names));
-  return buildBodySystem(epochJd, inputs, BELTS.map(beltOfRow));
+  return buildBodySystem(epochJd, inputs, BELTS.map(beltOfRow), BACKGROUND.map(groupOfRow));
 }

@@ -16,6 +16,8 @@ import {
 } from './browserLayout';
 import {
   auText,
+  backgroundLines,
+  backgroundText,
   beltLines,
   COLUMNS,
   COMPANION_COLUMN,
@@ -171,6 +173,35 @@ describe('the words of the system browser (S14-32 to S14-36)', () => {
     ]);
     expect(evolvedNotes({ ...giant, thawed: [second.id] })[2]).toBe(
       'Its heat thawed the ice of Goka II',
+    );
+  });
+
+  it('describes the asteroids outside the belts (step 16e of sprint 16c)', () => {
+    const trojans = {
+      kind: 'trojans' as const,
+      planetId: 'p5',
+      inner: 5,
+      outer: 5.4,
+      mass: 6e19,
+      counts: { over1km: 72_100, over10km: 555, over100km: 1 },
+      composition: { stony: 0.038, carbonaceous: 0.96, metal: 0.002, icy: 0 },
+    };
+    expect(backgroundText(trojans, (id) => `Tavira ${id}`)).toBe('Trojans of Tavira p5, 5.20 AU');
+    expect(backgroundLines(trojans)).toEqual([
+      '> 1 km radius: 72,000 · > 100 km: 1',
+      '1.0 × 10⁻⁵ M⊕ · 96% carbon-rich, 4% stony, 0.2% metal',
+    ]);
+    const { planetId: _planetId, ...rest } = trojans;
+    const scattered = {
+      ...rest,
+      kind: 'scattered' as const,
+      outer: 200,
+      counts: { over1km: 26_000_000, over10km: 9, over100km: 0 },
+      amongPlanets: 35_028,
+    };
+    expect(backgroundText(scattered, String)).toBe('Scattered 5.00 to 200.00 AU');
+    expect(backgroundLines(scattered)[0]).toBe(
+      '> 1 km radius: 26 million (35,000 among the planets)',
     );
   });
 

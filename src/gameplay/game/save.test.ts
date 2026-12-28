@@ -209,6 +209,15 @@ describe('fromSave (test 6)', () => {
     };
     getBody(system, 'star').star!.phase = 'red-giant';
     system.belts = ringedSystem().belts!;
+    const {
+      id: _id,
+      name: _name,
+      kind: _kind,
+      eccentricity: _e,
+      inclination: _i,
+      ...group
+    } = system.belts[0]!;
+    system.background = [{ ...group, id: 'drifters', kind: 'drifters' }];
     expect(validateBodySystem(system)).toEqual([]);
     const w = createWorld(system, 0);
     const file = decodeSaveJson(encodeSaveJson(toSave(w, scenario, null)));

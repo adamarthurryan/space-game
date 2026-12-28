@@ -90,7 +90,7 @@ export function drawBelt(rng: Rng): BeltDraws {
 }
 
 /** A piece of the size law, for radii from the next piece's `from` up to its own. */
-interface Piece {
+export interface Piece {
   /** km. */
   from: number;
   /** N(>from). */
@@ -112,21 +112,22 @@ function sizeLaw(kind: BeltKind, largest: number, d: BeltDraws): Piece[] {
 }
 
 /** N(>R): 0 from the largest body's radius up. */
-function countOver(law: readonly Piece[], radius: number): number {
+export function countOver(law: readonly Piece[], radius: number): number {
   const piece = law.filter((p) => radius < p.from).at(-1);
   return piece ? piece.count * (piece.from / radius) ** piece.slope : 0;
 }
 
 /** The radius of the body with this many larger or equal to it. */
-function radiusOfRank(law: readonly Piece[], rank: number): number {
+export function radiusOfRank(law: readonly Piece[], rank: number): number {
   const piece = law.filter((p) => p.count <= rank).at(-1)!;
   return piece.from * (piece.count / rank) ** (1 / piece.slope);
 }
 
-const sphere = (radius: number) => (4 / 3) * Math.PI * radius ** 3;
+/** km³. */
+export const sphere = (radius: number) => (4 / 3) * Math.PI * radius ** 3;
 
 /** km³: the volume of the law's bodies from `BELT_MIN_RADIUS` to `to`. */
-function volumeUnder(law: readonly Piece[], to: number): number {
+export function volumeUnder(law: readonly Piece[], to: number): number {
   let volume = 0;
   law.forEach((p, k) => {
     const hi = Math.min(p.from, to);
@@ -249,7 +250,7 @@ export function beltMix(place: BeltPlace): Record<BeltClass, number> {
 }
 
 /** AU: where an equilibrium temperature falls to `ICE_LOSS_TEMPERATURE` round a star, L☉. */
-function dryLine(luminosity: number): number {
+export function dryLine(luminosity: number): number {
   return Math.sqrt(luminosity) * (equilibriumTemperatureAt(1) / ICE_LOSS_TEMPERATURE) ** 2;
 }
 

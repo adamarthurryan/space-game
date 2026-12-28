@@ -41,12 +41,14 @@ import {
   type BodyInput,
   type BodyRotation,
   type AtmosphereGas,
+  type BackgroundGroup,
   type Belt,
   type BodySystem,
   type Rings,
   type WorldFacts,
 } from '../../model/system/body';
 import { SUN_RADIUS_KM } from './disk';
+import { backgroundId } from './evolution/background';
 import { beltId } from './evolution/belts';
 import { companionName } from './companion';
 import { lateOrbitScale, todayStar } from './lateStar';
@@ -327,8 +329,13 @@ export interface ConvertedFacts {
  * distance.
  */
 export function convertSystem(ws: WorkingSystem, epochJd: number): Converted {
-  const { inputs, belts, facts } = convertBodies(ws);
-  const system = buildBodySystem(epochJd, inputs, belts.length > 0 ? belts : undefined);
+  const { inputs, belts, background, facts } = convertBodies(ws);
+  const system = buildBodySystem(
+    epochJd,
+    inputs,
+    belts.length > 0 ? belts : undefined,
+    background.length > 0 ? background : undefined,
+  );
   return { system, ...facts };
 }
 
@@ -342,6 +349,7 @@ export const convertFacts = (ws: WorkingSystem): ConvertedFacts => convertBodies
 function convertBodies(ws: WorkingSystem): {
   inputs: BodyInput[];
   belts: Belt[];
+  background: BackgroundGroup[];
   facts: ConvertedFacts;
 } {
   const { star } = ws;
@@ -589,5 +597,13 @@ function convertBodies(ws: WorkingSystem): {
         : [],
     )
     .sort((p, q) => p.inner - q.inner);
-  return { inputs, belts, facts: { name, planets, moons, smallBodies } };
+  // The asteroids outside them (step 16e of sprint 16c), in the generator's order.
+  const background = ws.background.map((group): BackgroundGroup => ({
+    ...group,
+    id: backgroundId(group),
+    parentId: STAR_ID,
+    inner: group.inner * AU_KM,
+    outer: group.outer * AU_KM,
+  }));
+  return { inputs, belts, background, facts: { name, planets, moons, smallBodies } };
 }

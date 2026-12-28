@@ -80,6 +80,8 @@ const row = (seed: string, patch: Partial<SystemRow> = {}): SystemRow => ({
   rings: 0,
   brightRings: 0,
   belts: [],
+  background: { drifters: 0, trojans: 0, scattered: 0 },
+  metalAsteroids: 0,
   plainMoons: 0,
   steppedMoons: 0,
   chains: 0,

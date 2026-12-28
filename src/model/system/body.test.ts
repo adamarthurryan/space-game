@@ -26,6 +26,7 @@ import {
   SURFACE_TYPES,
   validateBodySystem,
   WORLD_TRAITS,
+  type BackgroundGroup,
   type Belt,
   type BodyInput,
   type BodySystem,
@@ -1022,6 +1023,58 @@ describe('rings (S16b-20)', () => {
   for (const [name, change, pattern] of cases) {
     it(`rejects ${name}`, () => {
       expect(() => buildBodySystem(J2000, withChanges(change))).toThrow(pattern);
+    });
+  }
+});
+
+describe('background groups (step 16e of sprint 16c)', () => {
+  const trojans = (patch: Partial<BackgroundGroup> = {}): BackgroundGroup => ({
+    id: 'trojans-jove',
+    kind: 'trojans',
+    parentId: 'star',
+    planetId: 'jove',
+    inner: 5 * AU,
+    outer: 5.4 * AU,
+    mass: 6e19,
+    counts: { over1km: 72_000, over10km: 555, over100km: 1 },
+    largestRadius: 112,
+    composition: { stony: 0, carbonaceous: 1, metal: 0, icy: 0 },
+    ...patch,
+  });
+  const make = (...groups: BackgroundGroup[]) =>
+    buildBodySystem(J2000, inputs(), undefined, groups);
+
+  it('copies them onto the system, sharing nothing, and has none when none are given', () => {
+    const groups = [trojans()];
+    const sys = make(...groups);
+    expect(sys.background).toEqual(groups);
+    expect(sys.background![0]!.counts).not.toBe(groups[0]!.counts);
+    expect('belts' in sys).toBe(false);
+    expect('background' in build()).toBe(false);
+  });
+
+  const { planetId: _planetId, ...noPlanet } = trojans();
+  const cases: [string, BackgroundGroup[], RegExp][] = [
+    ['a repeated id', [trojans(), trojans()], /background trojans-jove: the id is used twice/],
+    ['Trojans of no planet', [noPlanet], /only trojans have a planet, and always/],
+    ['Trojans of a star', [trojans({ planetId: 'star' })], /star is not a planet/],
+    ['drifters with a planet', [trojans({ kind: 'drifters' })], /only trojans have a planet/],
+    ['an unknown kind', [trojans({ kind: 'dust' as 'drifters' })], /unknown kind dust/],
+    ['a parent that is not a star', [trojans({ parentId: 'jove' })], /jove is not a star/],
+    [
+      'more among the planets than there are',
+      [{ ...noPlanet, kind: 'scattered', amongPlanets: 72_001 }],
+      /72001 among the planets, of 72000/,
+    ],
+    [
+      'shares that do not add up',
+      [trojans({ composition: { stony: 0, carbonaceous: 1, metal: 0.1, icy: 0 } })],
+      /composition shares add up to 1.1, not 1/,
+    ],
+  ];
+  for (const [name, groups, pattern] of cases) {
+    it(`rejects ${name}`, () => {
+      expect(() => make(...groups)).toThrow(pattern);
     });
   }
 });

@@ -60,6 +60,7 @@ import {
 import { chancePerGyr, MAX_REPEATS, type Rule } from './rule';
 import { DRIFT_EVENT, RULES } from './rules';
 import { lifeStory, sentientWait, type SentientEvent } from './rules/life';
+import { backgroundStep } from './background';
 import { beltStep } from './belts';
 import { ringStep } from './rings';
 import { depositStep } from './deposits/place';
@@ -784,9 +785,10 @@ export function evolutionStage(
       moons: ws.moons.map((m) => withLost(m, states[m.id])),
       smallBodies,
     };
-    // The belts' populations (S16b-16), which change nothing but `belts`, and the planets' rings
-    // (S16b-20), nothing but `rings` and the planets' logs.
-    const evolved = ringStep(beltStep(settled, rng), rng, stepTimes(star));
+    // The belts' populations (S16b-16), which change nothing but `belts`, the asteroids outside them,
+    // nothing but `background`, and the planets' rings (S16b-20), nothing but `rings` and the planets'
+    // logs.
+    const evolved = ringStep(backgroundStep(beltStep(settled, rng), rng), rng, stepTimes(star));
     // Last, the deposits (S16-7): they read the evolved system and change nothing but `deposits`.
     return deposits ? depositStep(evolved, rng, deposits, fixedById) : evolved;
   }
@@ -874,7 +876,7 @@ export function evolutionStage(
     ...(thawed.length > 0 ? { thawed } : {}),
   };
   const evolved = ringStep(
-    beltStep(widened, rng),
+    backgroundStep(beltStep(widened, rng), rng),
     rng,
     contexts.map((c) => c.time),
   );

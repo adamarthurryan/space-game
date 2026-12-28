@@ -115,6 +115,42 @@ export type BeltClass = 'stony' | 'carbonaceous' | 'metal' | 'icy';
 export const BELT_KINDS: readonly BeltKind[] = ['asteroid', 'kuiper'];
 export const BELT_CLASSES: readonly BeltClass[] = ['stony', 'carbonaceous', 'metal', 'icy'];
 
+/**
+ * A background group (step 16e of sprint 16c, decision 676): small bodies outside the belts, as
+ * statistics like a belt's. Nothing of it is drawn on the map. Plain data.
+ *
+ * - `drifters` cross the inner planets' orbits (the Sun's are the near-Earth asteroids).
+ * - `trojans` share a giant planet's orbit, 60° ahead of it and behind.
+ * - `scattered` are icy bodies the giants have flung about: Centaurs among the planets, and the
+ *   scattered disc beyond them.
+ */
+export interface BackgroundGroup {
+  /** 'gen-drifters', 'gen-trojans-gen-p4', 'gen-scattered'; without 'gen-' in the real system. */
+  id: string;
+  kind: BackgroundKind;
+  /** The star it circles. */
+  parentId: BodyId;
+  /** The planet whose orbit `trojans` share; absent for the others. */
+  planetId?: BodyId;
+  /** km: the semi-major axes its bodies span. */
+  inner: number;
+  outer: number;
+  /** kg, all bodies together. */
+  mass: number;
+  /** Bodies larger than 1, 10 and 100 km in radius, the named strays and comets included. */
+  counts: { over1km: number; over10km: number; over100km: number };
+  /** Of the `scattered` over 1 km, those nearer the star than the last planet; absent for others. */
+  amongPlanets?: number;
+  /** km: its largest body's radius. */
+  largestRadius: number;
+  /** Shares of its bodies by number, adding up to 1. */
+  composition: Record<BeltClass, number>;
+}
+
+export type BackgroundKind = 'drifters' | 'trojans' | 'scattered';
+
+export const BACKGROUND_KINDS: readonly BackgroundKind[] = ['drifters', 'trojans', 'scattered'];
+
 /** How far a belt's composition shares may add up away from 1. */
 export const BELT_SHARE_TOLERANCE = 1e-9;
 
@@ -523,6 +559,8 @@ export interface BodySystem {
   bodies: Record<BodyId, Body>;
   /** Absent or [] when there are none (S16b-16). Ordered outward. */
   belts?: Belt[];
+  /** Small bodies outside the belts (step 16e of sprint 16c). Absent or [] when there are none. */
+  background?: BackgroundGroup[];
 }
 
 /** Bodies at least this massive are major and have an SOI (S1-8). */
@@ -544,7 +582,8 @@ function copyPlain<T>(x: T): T {
 
 /**
  * Derives `major`, `soiRadius` and `childIds`, then validates. Throws listing every error.
- * `belts`, when given, are copied onto the system (S16b-16); without them it has no `belts`.
+ * `belts` and `background`, when given, are copied onto the system (S16b-16, step 16e of sprint 16c);
+ * without them it has neither key.
  *
  * A body's SOI is Laplace's, but a non-root star's is capped at its Hill radius at periapsis,
  * where Laplace's formula fails for masses alike (S16b-1 in planning/sprint-16b.md, decision 651).
@@ -554,6 +593,7 @@ export function buildBodySystem(
   epochJd: number,
   inputs: readonly BodyInput[],
   belts?: readonly Belt[],
+  background?: readonly BackgroundGroup[],
 ): BodySystem {
   const bodies: Record<BodyId, Body> = {};
   for (const input of inputs) {
@@ -584,6 +624,7 @@ export function buildBodySystem(
   const roots = inputs.filter((b) => b.parentId === null);
   const sys: BodySystem = { epochJd, rootId: roots[0]?.id ?? '', bodies };
   if (belts) sys.belts = belts.map(copyPlain);
+  if (background) sys.background = background.map(copyPlain);
   const errors = validateBodySystem(sys);
   if (errors.length > 0) {
     throw new Error(`Invalid body system:\n- ${errors.join('\n- ')}`);
@@ -710,6 +751,7 @@ export function validateBodySystem(sys: BodySystem): string[] {
     }
   }
   if (sys.belts !== undefined) errors.push(...beltProblems(sys));
+  if (sys.background !== undefined) errors.push(...backgroundProblems(sys));
   return errors;
 }
 
@@ -747,6 +789,83 @@ function ringProblems(name: string, b: Body, bodies: Record<BodyId, Body>): stri
   return errors;
 }
 
+/** What is wrong with a belt's or a background group's place, mass, sizes or kinds; [] if nothing. */
+function populationProblems(
+  sys: BodySystem,
+  at: string,
+  p: Omit<Belt, 'id' | 'name' | 'kind' | 'eccentricity' | 'inclination'>,
+): string[] {
+  const errors: string[] = [];
+  const parent = sys.bodies[p.parentId];
+  if (!parent) errors.push(`${at}: parent ${p.parentId} does not exist`);
+  else if (parent.class !== 'star') errors.push(`${at}: parent ${p.parentId} is not a star`);
+  if (!(p.inner > 0 && p.outer > p.inner && Number.isFinite(p.outer))) {
+    errors.push(`${at}: needs 0 < inner < outer, got ${p.inner} and ${p.outer} km`);
+  }
+  if (!(p.mass > 0 && Number.isFinite(p.mass))) {
+    errors.push(`${at}: mass must be positive and finite, got ${p.mass}`);
+  }
+  if (!(p.largestRadius > 0 && Number.isFinite(p.largestRadius))) {
+    errors.push(`${at}: largest radius must be positive and finite, got ${p.largestRadius}`);
+  }
+  const c = p.counts ?? {};
+  const counts = [c.over1km, c.over10km, c.over100km];
+  if (!counts.every((n) => Number.isInteger(n) && n >= 0)) {
+    errors.push(`${at}: counts must be whole and ≥ 0, got ${counts.join(', ')}`);
+  } else {
+    if (!(c.over1km >= c.over10km && c.over10km >= c.over100km)) {
+      errors.push(`${at}: counts must fall with size, got ${counts.join(', ')}`);
+    }
+    if (c.over100km >= 1 && !(p.largestRadius > 100)) {
+      errors.push(
+        `${at}: ${c.over100km} bodies over 100 km, but its largest is ${p.largestRadius} km`,
+      );
+    }
+  }
+  const shares = BELT_CLASSES.map((cls) => p.composition?.[cls]);
+  const extra = Object.keys(p.composition ?? {}).filter(
+    (cls) => !BELT_CLASSES.includes(cls as BeltClass),
+  );
+  if (extra.length > 0) errors.push(`${at}: unknown classes ${extra.join(', ')}`);
+  if (!shares.every((x) => typeof x === 'number' && x >= 0 && Number.isFinite(x))) {
+    errors.push(`${at}: composition shares must be ≥ 0, got ${shares.join(', ')}`);
+  } else {
+    const sum = (shares as number[]).reduce((t, x) => t + x, 0);
+    if (!(Math.abs(sum - 1) <= BELT_SHARE_TOLERANCE)) {
+      errors.push(`${at}: composition shares add up to ${sum}, not 1`);
+    }
+  }
+  return errors;
+}
+
+/** What is wrong with a system's background groups (step 16e of sprint 16c); [] if nothing. */
+function backgroundProblems(sys: BodySystem): string[] {
+  const errors: string[] = [];
+  if (!Array.isArray(sys.background)) return ['background must be a list'];
+  const seen = new Set<string>();
+  sys.background.forEach((group, k) => {
+    const at = `background ${typeof group.id === 'string' && group.id ? group.id : k}`;
+    if (!(typeof group.id === 'string' && group.id.length > 0)) errors.push(`${at}: has no id`);
+    else if (seen.has(group.id)) errors.push(`${at}: the id is used twice`);
+    seen.add(group.id);
+    if (!BACKGROUND_KINDS.includes(group.kind)) errors.push(`${at}: unknown kind ${group.kind}`);
+    errors.push(...populationProblems(sys, at, group));
+    const { planetId, amongPlanets, counts } = group;
+    if ((group.kind === 'trojans') !== (planetId !== undefined)) {
+      errors.push(`${at}: only trojans have a planet, and always`);
+    } else if (planetId !== undefined && sys.bodies[planetId]?.class !== 'planet') {
+      errors.push(`${at}: ${planetId} is not a planet`);
+    }
+    if (
+      amongPlanets !== undefined &&
+      !(Number.isInteger(amongPlanets) && amongPlanets >= 0 && amongPlanets <= counts?.over1km)
+    ) {
+      errors.push(`${at}: ${amongPlanets} among the planets, of ${counts?.over1km}`);
+    }
+  });
+  return errors;
+}
+
 /** What is wrong with a system's belts (S16b-16); [] if nothing. */
 function beltProblems(sys: BodySystem): string[] {
   const errors: string[] = [];
@@ -759,50 +878,12 @@ function beltProblems(sys: BodySystem): string[] {
     seen.add(belt.id);
     if (!(typeof belt.name === 'string' && belt.name.length > 0)) errors.push(`${at}: has no name`);
     if (!BELT_KINDS.includes(belt.kind)) errors.push(`${at}: unknown kind ${belt.kind}`);
-    const parent = sys.bodies[belt.parentId];
-    if (!parent) errors.push(`${at}: parent ${belt.parentId} does not exist`);
-    else if (parent.class !== 'star') errors.push(`${at}: parent ${belt.parentId} is not a star`);
-    if (!(belt.inner > 0 && belt.outer > belt.inner && Number.isFinite(belt.outer))) {
-      errors.push(`${at}: needs 0 < inner < outer, got ${belt.inner} and ${belt.outer} km`);
-    }
-    if (!(belt.mass > 0 && Number.isFinite(belt.mass))) {
-      errors.push(`${at}: mass must be positive and finite, got ${belt.mass}`);
-    }
+    errors.push(...populationProblems(sys, at, belt));
     if (!(belt.eccentricity >= 0 && belt.eccentricity < 1)) {
       errors.push(`${at}: eccentricity must be in [0, 1), got ${belt.eccentricity}`);
     }
     if (!(belt.inclination >= 0 && belt.inclination <= Math.PI)) {
       errors.push(`${at}: inclination must be in [0, π], got ${belt.inclination}`);
-    }
-    if (!(belt.largestRadius > 0 && Number.isFinite(belt.largestRadius))) {
-      errors.push(`${at}: largest radius must be positive and finite, got ${belt.largestRadius}`);
-    }
-    const c = belt.counts ?? {};
-    const counts = [c.over1km, c.over10km, c.over100km];
-    if (!counts.every((n) => Number.isInteger(n) && n >= 0)) {
-      errors.push(`${at}: counts must be whole and ≥ 0, got ${counts.join(', ')}`);
-    } else {
-      if (!(c.over1km >= c.over10km && c.over10km >= c.over100km)) {
-        errors.push(`${at}: counts must fall with size, got ${counts.join(', ')}`);
-      }
-      if (c.over100km >= 1 && !(belt.largestRadius > 100)) {
-        errors.push(
-          `${at}: ${c.over100km} bodies over 100 km, but its largest is ${belt.largestRadius} km`,
-        );
-      }
-    }
-    const shares = BELT_CLASSES.map((cls) => belt.composition?.[cls]);
-    const extra = Object.keys(belt.composition ?? {}).filter(
-      (cls) => !BELT_CLASSES.includes(cls as BeltClass),
-    );
-    if (extra.length > 0) errors.push(`${at}: unknown classes ${extra.join(', ')}`);
-    if (!shares.every((x) => typeof x === 'number' && x >= 0 && Number.isFinite(x))) {
-      errors.push(`${at}: composition shares must be ≥ 0, got ${shares.join(', ')}`);
-    } else {
-      const sum = (shares as number[]).reduce((t, x) => t + x, 0);
-      if (!(Math.abs(sum - 1) <= BELT_SHARE_TOLERANCE)) {
-        errors.push(`${at}: composition shares add up to ${sum}, not 1`);
-      }
     }
   });
   return errors;

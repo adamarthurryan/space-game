@@ -559,6 +559,7 @@ function describeGenerated(seed, h) {
         )
       : 'No belts.',
   );
+  out.push(backgroundTable(s.background, 1, nameOf));
   out.push(smallBodySection(s));
   if (s.swallowed.length) {
     out.push(
@@ -935,6 +936,7 @@ function describeReal(h) {
       ]),
     ),
   );
+  out.push(backgroundTable(sys.background ?? [], AU_KM, (id) => sys.bodies[id].name));
   const small = Object.values(sys.bodies).filter(
     (b) => b.class === 'asteroid' || b.class === 'dwarf-planet' || b.class === 'comet',
   );
@@ -1207,6 +1209,27 @@ function briefOmnibus(made, groups, realNote) {
 }
 
 const fileName = (seed) => `${seed.replace(/[^A-Za-z0-9._-]/g, '_')}.md`;
+
+/** The asteroids outside the belts, by group; `unit` is what their distances count an AU as. */
+function backgroundTable(groups, unit, nameOf) {
+  if (!groups.length) return 'No background asteroids.';
+  const { roughCount } = beltText;
+  return table(
+    ['Background', 'Mass', 'Over 1 / 10 / 100 km radius', 'Largest radius', 'Made of'],
+    groups.map((g) => {
+      const place = { ...g, inner: g.inner / unit, outer: g.outer / unit };
+      const among = g.amongPlanets ? ` (${roughCount(g.amongPlanets)} among the planets)` : '';
+      const { over1km, over10km, over100km } = g.counts;
+      return [
+        systemText.backgroundText(place, nameOf),
+        beltText.beltMassText(g.mass),
+        `${roughCount(over1km)}${among} / ${roughCount(over10km)} / ${roughCount(over100km)}`,
+        `${radiusText(g.largestRadius)} km`,
+        beltText.beltKindsText(g.composition),
+      ];
+    }),
+  );
+}
 
 function run({ real, realNote, groups, out, omnibus, brief }) {
   const made = [];

@@ -19,7 +19,7 @@ import { rebuildDerived, type World } from '../../model/sim/world';
  * non-root stars (S16b-3 in planning/sprint-16b.md, decision 654). 7: worlds' traits, surface age
  * and processes going on today, `cratered-ice` (S16c-4, S16c-18 to S16c-20 in
  * planning/sprint-16c.md), and the air's gases by partial pressure (`atmosphere.gases`, its step
- * 8b; 7 was not yet released).
+ * 8b; 7 was not yet released), and the system's `background` (its step 16e).
  */
 export const SAVE_VERSION = 7;
 

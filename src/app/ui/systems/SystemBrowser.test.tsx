@@ -297,9 +297,10 @@ describe('the system browser (S14-28 to S14-37)', () => {
     const pane = screen.getByRole('region', { name: `System ${binary.name}` });
     expect(within(pane).getByText(`${binary.name} B`)).toBeTruthy();
     expect(within(pane).getByText(/^Bright \w+ rings, /)).toBeTruthy();
-    expect(
-      within(within(pane).getByRole('list', { name: 'Belts' })).getAllByText(/> 1/),
-    ).toHaveLength(binary.belts.length);
+    const belts = within(within(pane).getByRole('list', { name: 'Belts' }));
+    expect(belts.getAllByText(/largest radius/)).toHaveLength(binary.belts.length);
+    // And what lies outside them (step 16e of sprint 16c).
+    expect(belts.getByText(/^Drifters /)).toBeTruthy();
   });
 
   it('shows what the system holds and lacks, deposits per body, and the rest folded (S16-30)', async () => {

@@ -199,6 +199,33 @@ export function kitchenSinkWorld(reg: EventRegistry = simRegistry()): World {
       composition: { stony: 0.17, carbonaceous: 0.75, metal: 0.08, icy: 0 },
     },
   ];
+  // And what lies outside them (step 16e of sprint 16c).
+  w.system.background = [
+    {
+      id: 'trojans-jupiter',
+      kind: 'trojans',
+      parentId: 'sun',
+      planetId: 'jupiter',
+      inner: 7.6e8,
+      outer: 8e8,
+      mass: 6e19,
+      counts: { over1km: 72_000, over10km: 555, over100km: 1 },
+      largestRadius: 112.5,
+      composition: { stony: 0, carbonaceous: 1, metal: 0, icy: 0 },
+    },
+    {
+      id: 'scattered',
+      kind: 'scattered',
+      parentId: 'sun',
+      inner: 7.8e8,
+      outer: 3e10,
+      mass: 4e23,
+      counts: { over1km: 590_000_000, over10km: 4_700_000, over100km: 4600 },
+      amongPlanets: 620_000,
+      largestRadius: 1163,
+      composition: { stony: 0, carbonaceous: 0, metal: 0, icy: 1 },
+    },
+  ];
   const [kestrel, tern, heron] = ['ship-1', 'ship-2', 'ship-3'] as const;
 
   // A destroyed ship, and notifications: the default impact alarm and a time alarm fire.

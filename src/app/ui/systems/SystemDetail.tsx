@@ -32,6 +32,8 @@ import { characterKind, characterLine, worldLine } from '../panels/worldText';
 import { useFormat } from '../useFormat';
 import styles from './SystemBrowser.module.css';
 import {
+  backgroundLines,
+  backgroundText,
   beltLines,
   beltText,
   companionRows,
@@ -61,7 +63,8 @@ import {
  * decision 632). What the system
  * holds and lacks heads it, and each planet, moon and large small body lists its deposits, the
  * other small bodies' folded into counts (S16-30). Sprint 16b adds the companion star, what an evolved
- * star did, each planet's rings and each belt's population (S16b-29).
+ * star did, each planet's rings and each belt's population (S16b-29). After the belts come the
+ * asteroids outside them, by group (step 16e of sprint 16c); they are not on the map.
  */
 export function SystemDetail({ seed }: { seed: string }) {
   // As in `rowOf`, the epoch only dates the positions, which aren't shown.
@@ -129,6 +132,16 @@ export function SystemDetail({ seed }: { seed: string }) {
           <li key={b.group}>
             <span>{withUnits(beltText(b, isIcyBelt(b)))}</span>
             {beltLines(b, f.distance).map((text) => (
+              <span key={text} className={styles['facts']}>
+                {withUnits(text)}
+              </span>
+            ))}
+          </li>
+        ))}
+        {summary.background.map((g) => (
+          <li key={`${g.kind}-${g.planetId ?? ''}`}>
+            <span>{withUnits(backgroundText(g, (id) => nameOf(id) ?? id))}</span>
+            {backgroundLines(g).map((text) => (
               <span key={text} className={styles['facts']}>
                 {withUnits(text)}
               </span>

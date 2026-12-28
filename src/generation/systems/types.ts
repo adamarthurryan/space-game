@@ -6,6 +6,7 @@
  */
 
 import type {
+  BackgroundGroup,
   Belt,
   BodyId,
   BodySystem,
@@ -299,6 +300,12 @@ export interface BeltFacts {
   population?: Omit<Belt, 'id' | 'name' | 'parentId' | 'inner' | 'outer'>;
 }
 
+/**
+ * Small bodies outside the belts (step 16e of sprint 16c, `evolution/background.ts`): the
+ * `BackgroundGroup` the conversion puts on the system, distances in km there. Here they are in AU.
+ */
+export type BackgroundFacts = Omit<BackgroundGroup, 'id' | 'parentId'>;
+
 /** The facts sprint 14's browser will list (S13-1). */
 /**
  * Heat flowing out of a body's interior today, per area, relative to Earth's (S16b-68): `total`, and
@@ -337,6 +344,8 @@ export interface SystemSummary {
   /** By planet, then outward. */
   moons: MoonFacts[];
   belts: BeltFacts[];
+  /** Drifters, then Trojans outward, then the scattered bodies (step 16e of sprint 16c). */
+  background: BackgroundFacts[];
   /** The A numbers in order, then the C numbers (S14-24). */
   smallBodies: SmallBodyFacts[];
   /**
@@ -544,6 +553,8 @@ export interface WorkingSystem {
   /** Stage 5's bodies are lists of their own (S14-3), so `bodies` holds planets only. */
   moons: WorkingMoon[];
   belts: BeltFacts[];
+  /** Small bodies outside the belts, made after them in stage 6; empty before. */
+  background: BackgroundFacts[];
   smallBodies: WorkingSmallBody[];
   /** The system's impact rate (S16c-36), from stage 5. */
   impactRate?: SystemRate;

@@ -2,7 +2,7 @@
  * Test support: the generator 12 baseline (S16b-63 in planning/sprint-16b.md; recorded at sprint
  * 16c's step 15, planning/sprint-16c.md). For a fixed list of seeds, hashes of each system as
  * generator 12 makes it, whole: every body's inputs (worlds with their traits, surface age and
- * processes going on today), the belts and rings, the summary's lists (its chains with the moons,
+ * processes going on today), the belts, the asteroids outside them and rings, the summary's lists (its chains with the moons,
  * its dated episodes with the history), the star (companion and late life with it) and the history.
  * It holds systems with a companion or an evolved star as well as ordinary ones, and sets nothing
  * aside.
@@ -27,6 +27,7 @@ export interface FixtureEntry {
   planets: string;
   moons: string;
   belts: string;
+  background: string;
   rings: string;
   smallBodies: string;
   history: string;
@@ -91,6 +92,7 @@ export function fixtureEntry({ system, summary, history }: GeneratedSystem): Fix
     planets: hash(summary.planets),
     moons: hash([summary.moons, summary.chains]),
     belts: hash([summary.belts, system.belts ?? []]),
+    background: hash([summary.background, system.background ?? []]),
     rings: hash(summary.rings),
     smallBodies: hash(summary.smallBodies),
     history: hash([history, summary.episodes]),

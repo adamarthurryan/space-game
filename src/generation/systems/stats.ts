@@ -17,6 +17,7 @@ import {
   ONGOING_PROCESSES,
   SURFACE_TYPES,
   WORLD_TRAITS,
+  type BackgroundKind,
   type BeltKind,
   type CrateringLevel,
   type Deposit,
@@ -166,6 +167,10 @@ export interface SystemRow {
   brightRings: number;
   /** Each belt's population (S16b-16): kg, bodies over 1 km in radius, and the largest's radius, km. */
   belts: { kind: BeltKind; mass: number; over1km: number; largestRadius: number }[];
+  /** Bodies over 1 km outside the belts, by group (step 16e of sprint 16c); a system's Trojans together. */
+  background: Record<BackgroundKind, number>;
+  /** Iron-rich asteroids over 1 km in the belts and outside them, by their shares, named ones included. */
+  metalAsteroids: number;
   /**
    * Plain moons (S16c-8 in planning/sprint-16c.md, the look's measure): stepped moons that are icy
    * or old ice, airless, with no ocean and no volcanoes.
@@ -359,6 +364,22 @@ function depositsOf(
   };
 }
 
+function backgroundOf({ background }: SystemSummary): SystemRow['background'] {
+  const over1km = { drifters: 0, trojans: 0, scattered: 0 };
+  for (const { kind, counts } of background) over1km[kind] += counts.over1km;
+  return over1km;
+}
+
+/** At least the named iron cores: a small group's share can come to less than one body. */
+function metalOf({ belts, background, smallBodies }: SystemSummary): number {
+  let expected = 0;
+  for (const p of [...belts.flatMap((b) => b.population ?? []), ...background]) {
+    expected += p.counts.over1km * p.composition.metal;
+  }
+  // The shares are sums of small numbers, so 1 may come out a hair less.
+  return Math.max(Math.floor(expected + 1e-6), smallBodies.filter((b) => b.brokenCore).length);
+}
+
 export function rowOf(summary: SystemSummary): SystemRow {
   const { counts, planets, moons, belts, hidden, rings } = summary;
   // Today's (S16b-11): a red giant's, not its turnoff's.
@@ -437,6 +458,8 @@ export function rowOf(summary: SystemSummary): SystemRow {
           ]
         : [],
     ),
+    background: backgroundOf(summary),
+    metalAsteroids: metalOf(summary),
     ...bodiesOf(summary, worlds),
     diagram: {
       planets: planets.map(({ id, a, radius, kind, world }) => ({
@@ -646,7 +669,20 @@ const planetsIn = (rows: readonly SystemRow[], test: (p: DiagramPlanet) => boole
 const beltsIn = (rows: readonly SystemRow[], kind: BeltKind) =>
   rows.flatMap((r) => r.belts.filter((b) => b.kind === kind));
 
-/** The report's Rings and belts block (S16b-28). */
+/** The share of systems with a background group… */
+const withBackground = (label: string, kind: BackgroundKind): Detail => [
+  label,
+  percent,
+  (rows) => shareOf(rows, (r) => r.background[kind] > 0),
+];
+/** …and its median number over 1 km there. */
+const backgroundCount = (kind: BackgroundKind): Detail => [
+  '  bodies over 1 km, median',
+  fewDigits,
+  (rows) => medianOf(rows.map((r) => r.background[kind]).filter((n) => n > 0)),
+];
+
+/** The report's Rings and belts block (S16b-28), with the asteroids outside the belts. */
 const RING_AND_BELT_DETAILS = {
   brightGiants: [
     'giants with bright rings',
@@ -682,6 +718,18 @@ const RING_AND_BELT_DETAILS = {
     '  bodies over 1 km, median',
     fewDigits,
     (rows) => medianOf(beltsIn(rows, 'kuiper').map((b) => b.over1km)),
+  ],
+  // Outside the belts (step 16e of sprint 16c).
+  drifters: withBackground('drifters across planets', 'drifters'),
+  drifterCount: backgroundCount('drifters'),
+  trojans: withBackground('Trojans of giants', 'trojans'),
+  trojanCount: backgroundCount('trojans'),
+  scattered: withBackground('scattered icy bodies', 'scattered'),
+  scatteredCount: backgroundCount('scattered'),
+  noMetal: [
+    'no metal asteroid over 1 km',
+    percent,
+    (rows) => shareOf(rows, (r) => r.metalAsteroids === 0),
   ],
 } as const satisfies Record<string, Detail>;
 
@@ -1149,6 +1197,10 @@ const CSV_WORKED_OUT: Readonly<Record<string, (r: SystemRow) => Cell>> = {
   stableLimit: (r) => r.companion?.stableLimit ?? '',
   ...beltColumns('asteroid'),
   ...beltColumns('kuiper'),
+  driftersOver1km: (r) => r.background.drifters,
+  trojansOver1km: (r) => r.background.trojans,
+  scatteredOver1km: (r) => r.background.scattered,
+  metalAsteroids: (r) => r.metalAsteroids,
   // Sprint 16c: bodies by surface, trait and process, headed by its ID after a prefix.
   ...Object.fromEntries(
     SURFACE_TYPES.map((k) => [`surface-${k}`, (r: SystemRow) => r.surfaces[k] ?? 0]),
