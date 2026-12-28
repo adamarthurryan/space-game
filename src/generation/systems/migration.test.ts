@@ -6,6 +6,7 @@ import { iceLinesFor } from './disk';
 import { emptyWorkingSystem } from './generate';
 import {
   applyMigration,
+  CHAIN_WIDE,
   chooseMigration,
   drawBodyMigration,
   drawMigration,
@@ -134,10 +135,13 @@ describe('each event on a hand-made system (S13-19)', () => {
       expect(b.a).toBeLessThan(from);
       expect(events(ws, b.id)).toContain('migrated');
     }
-    const ratios = [p2!.a / p1!.a, p3!.a / p2!.a].map((r) => r ** 1.5);
-    for (const r of ratios) {
-      expect([5 / 4, 4 / 3, 3 / 2, 5 / 3, 2].some((p) => Math.abs(p - r) < 1e-9)).toBe(true);
-    }
+    // Each a little wide of a small ratio, by its own draw (step 16d of sprint 16c).
+    const wide = [p2!.a / p1!.a, p3!.a / p2!.a].map((r) => {
+      const over = [5 / 4, 4 / 3, 3 / 2, 5 / 3, 2].map((p) => r ** 1.5 / p - 1);
+      return over.find((x) => x > CHAIN_WIDE[0] && x < CHAIN_WIDE[1]);
+    });
+    expect(wide).not.toContain(undefined);
+    expect(wide[0]).not.toBe(wide[1]);
     expect(p4!.a).toBe(5);
     expect(p5!.a).toBe(15);
     expect(spaced(ws)).toEqual([]);

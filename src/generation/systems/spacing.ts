@@ -1,7 +1,9 @@
 /**
  * The spacing rule (S13-16): neighbouring planets must be at least 12 mutual Hill radii apart.
  * Known systems average about 22; closer than about 8 to 12 they tend not to last. And their whole
- * orbits (step 7b of sprint 15): the outer's periapsis at least 8 beyond the inner's apoapsis.
+ * orbits (step 7b of sprint 15): the outer's periapsis at least 8 beyond the inner's apoapsis. Stage 3
+ * leaves light planets more room, as many of them together need it (`crowdedSeparation`, step 16d of
+ * sprint 16c).
  *
  * Used by stage 3 to place cores, by stage 4 to find pairs that ended up too close (S13-20), and
  * by the tests. Distances in AU, planet masses in Earth masses, the star's in solar masses.
@@ -12,6 +14,41 @@ export const EARTH_MASSES_PER_SUN = 332_946;
 
 /** The least separation between neighbours, in mutual Hill radii (S13-16). */
 export const MIN_HILL_SEPARATION = 12;
+
+/**
+ * How far apart many planets on round, flat orbits must be, in mutual Hill radii, for half of such systems
+ * to last (step 16d of sprint 16c): 0.7 log₁₀ τ + 2.87, for τ orbits of the inner planet (Pu & Wu 2015,
+ * ApJ 807, 44, arXiv:1502.05449, eq. 12, from systems of seven planets; Chambers, Wetherill & Boss 1996 and
+ * Smith & Lissauer 2009 find the same slow rise). 8.5 to 9 for the outer planets of a star like the
+ * Sun, 10 to 11 close in.
+ */
+export function lastingSeparation(a: number, starMass: number, years: number): number {
+  const orbits = (years * Math.sqrt(starMass)) / a ** 1.5;
+  return 0.7 * Math.log10(Math.max(1, orbits)) + 2.87;
+}
+/**
+ * …and more where orbits aren't round and flat, by this many Hill radii for each unit of the Rayleigh scales of
+ * their e and i (rad) over the Hill eccentricity, R_H / a (the same, eqs. 14 and 15). So planets of a few Earth
+ * masses need the most room for the same e, and giants no more than `MIN_HILL_SEPARATION`.
+ */
+const ROOM_PER_E = 2.5;
+const ROOM_PER_I = 0.6;
+
+/**
+ * The least separation, mutual Hill radii, of two neighbours among many whose e and i are drawn at the
+ * scales `e` and `i`: Pu & Wu's, for `years`, and never under `MIN_HILL_SEPARATION`. They ask it of the
+ * mean gap; here every gap must have it.
+ */
+export function crowdedSeparation(
+  inner: SpacedBody,
+  mass: number,
+  starMass: number,
+  { e, i, years }: { e: number; i: number; years: number },
+): number {
+  const hillE = Math.cbrt((inner.mass + mass) / (3 * starMass * EARTH_MASSES_PER_SUN));
+  const room = (ROOM_PER_E * e + ROOM_PER_I * i) / hillE;
+  return Math.max(MIN_HILL_SEPARATION, lastingSeparation(inner.a, starMass, years) + room);
+}
 
 /** A body as the rule sees it: where it is and how heavy. */
 export interface SpacedBody {

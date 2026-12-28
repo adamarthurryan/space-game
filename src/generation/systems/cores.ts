@@ -3,7 +3,8 @@
  * become giants (S13-16 to S13-18, S13-21).
  *
  * Cores are placed outward from the disk's inner edge, each gap a ratio of distances drawn
- * around 1.7 but never less than the spacing rule's 12 mutual Hill radii (`spacing.ts`). Each
+ * around 1.7 but never less than the spacing rule's 12 mutual Hill radii, or the more that many
+ * light planets on their orbits need to last (`crowdedSeparation` in `spacing.ts`). Each
  * core gathers the solids of its feeding zone, the annulus its gap spans, from a disk whose
  * surface density falls as distance^−1.5 and whose solids scale with the disk's mass and metal
  * content. Past the water line ice joins the rock and iron, and past each other ice's line,
@@ -27,7 +28,7 @@ import { DEG } from '../../foundation/math/units';
 import type { BodyId } from '../../model/system/body';
 import { THIN_ENVELOPE_MIN } from './physical';
 import { bodyRng } from './seed';
-import { EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
+import { crowdedSeparation, EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
 import type {
   DiskFacts,
   HistoryEntry,
@@ -376,6 +377,8 @@ function placeCores(
   // The last planet placed, for the spacing rule, and the last core tried, for the gap.
   let prev: { a: number; mass: number } | null = null;
   let lastA: number | null = null;
+  // What the planets' orbits will be like, and for how long they must last.
+  const crowd = { e: ECCENTRICITY_SCALE, i: INCLINATION_SCALE, years: star.age };
 
   for (let k = 0; k < MAX_CANDIDATES && bodies.length < MAX_PLANETS; k++) {
     const id = planetId(bodies.length + 1);
@@ -384,11 +387,14 @@ function placeCores(
     let out = coreOutcome(star, disk, a, d);
     if (prev) {
       // Pushing a core out makes it heavier, which may push it again: a few rounds settle it.
-      let need = minOuterDistance(prev, totalOf(out.mass), star.mass);
+      const inner = prev;
+      const reach = (mass: number) =>
+        minOuterDistance(inner, mass, star.mass, crowdedSeparation(inner, mass, star.mass, crowd));
+      let need = reach(totalOf(out.mass));
       for (let round = 0; round < SPACING_ROUNDS && a < need && need <= disk.outerEdge; round++) {
         a = need * (1 + 1e-9);
         out = coreOutcome(star, disk, a, d);
-        need = minOuterDistance(prev, totalOf(out.mass), star.mass);
+        need = reach(totalOf(out.mass));
       }
       if (a < need) break;
     }

@@ -6,8 +6,8 @@
  * - `none`: the planets stay where they formed.
  * - `compact-chain`: the planets inside the first giant (gas or ice) that formed within
  *   `CHAIN_REACH` times the water line drift inward
- *   and lock into a chain, each at the tightest of a few period ratios that the spacing rule
- *   allows. Commoner round M dwarfs.
+ *   and lock into a chain, each just outside the tightest of a few period ratios that the spacing
+ *   rule allows (`CHAIN_WIDE`). Commoner round M dwarfs.
  * - `hot-giant`: the innermost gas giant settles close to the star, and the planets it passes
  *   are thrown out or swallowed.
  * - `grand-tack`: the innermost gas giant moves in and out again, and thins the planets near its
@@ -31,7 +31,7 @@ import type { BodyId } from '../../model/system/body';
 import { holdInStableZone, kozaiStep } from './companion';
 import { ECCENTRICITY_SCALE, MIN_PLANETS } from './cores';
 import { EARTH_RADIUS_KM, radiusOf } from './physical';
-import { bodyRng } from './seed';
+import { bodyRng, purposeRng } from './seed';
 import { circularisationTime, tidalRadius } from './tides';
 import {
   EARTH_MASSES_PER_SUN,
@@ -71,6 +71,21 @@ const CHAIN_START = [1.1, 1.8] as const;
 const CHAIN_RESONANCES = [5 / 4, 4 / 3, 3 / 2, 5 / 3, 2] as const;
 /** Chance that a planet skips the tightest allowed ratio for the next. */
 const CHAIN_SKIP = 0.3;
+/**
+ * …and ends this share of the ratio wide of it, uniform (step 16d of sprint 16c). Known pairs near a
+ * first-order resonance mostly lie a per cent or two outside it, few inside: Kepler's small ones near
+ * 3 : 2 crowd between 1.505 and 1.520 (Fabrycky et al. 2014, ApJ 790, 146, §4), as tides or the disk
+ * push a pair that loses eccentricity apart (Lithwick & Wu 2012, ApJ 756, L11). A chain at the exact ratios
+ * holds only with its angles set too, which these planets' aren't: some came apart within 1 000 years
+ * (`npm run orbits`).
+ */
+export const CHAIN_WIDE = [0.01, 0.02] as const;
+/**
+ * The Rayleigh scale of e in a chain: the gas that moved its planets took most of their eccentricity
+ * (stage 3's is drawn at `ECCENTRICITY_SCALE`). Known pairs near resonance have 0.018 (Hadden &
+ * Lithwick 2014, ApJ 787, 80).
+ */
+export const CHAIN_E_SCALE = 0.018;
 /**
  * A chain's planet stops where its sphere of influence is still this many times its radius. Closer
  * in, a light planet round a light star would have one smaller than itself, which the model refuses.
@@ -337,11 +352,16 @@ export function applyMigration(
         const need = minOuterDistance({ a: prev.a, mass: totalOf(prev) }, totalOf(b), star.mass);
         const allowed = CHAIN_RESONANCES.map((p) => prev!.a * p ** (2 / 3)).filter((x) => x > need);
         const skip = draws(b.id).chainSkip < CHAIN_SKIP ? 1 : 0;
-        target = allowed[Math.min(skip, allowed.length - 1)] ?? need * (1 + 1e-9);
+        const locked = allowed[Math.min(skip, allowed.length - 1)];
+        const wide = 1 + range(purposeRng(rng, b.id, 'chain-wide'), ...CHAIN_WIDE);
+        target = locked !== undefined ? locked * wide ** (2 / 3) : need * (1 + 1e-9);
       }
       target = Math.max(target, closestWithSoi(b, star.mass));
       // A chain only drifts inward.
-      if (target < b.a) move(edit, b, target, time);
+      if (target < b.a) {
+        move(edit, b, target, time);
+        b.e *= CHAIN_E_SCALE / ECCENTRICITY_SCALE;
+      }
       prev = b;
     }
   } else if (kind === 'hot-giant' && giant) {

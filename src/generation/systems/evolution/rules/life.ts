@@ -19,7 +19,7 @@
  *   only logged.
  * - **Under the ice**: an ocean touching rock (`oceanOnRock`), at its own freezing point and out of reach
  *   of what happens above. Kept off the `Body`: the summary's `hidden` tells it.
- * - **Under hydrogen** (step 16d, decision 682): a Hycean world's ocean by the same rule and clocks, told in
+ * - **Under hydrogen** (step 16d of sprint 16c, decision 664): a Hycean world's ocean by the same rule and clocks, told in
  *   the same place. Hydrogen is no bar to life (Seager et al. 2020, Nature Astronomy 4, 802: E. coli and
  *   yeast grow in it), but life on Earth needs what rock gives water, and an ocean over high-pressure ice
  *   has none. Every Hycean world made so far has far too much water for it (`HYCEAN_WATER`).

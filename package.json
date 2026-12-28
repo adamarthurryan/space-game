@@ -18,6 +18,7 @@
     "format:check": "prettier --check .",
     "systems": "node scripts/systems/report.mjs",
     "describe": "node scripts/systems/describe.mjs",
+    "orbits": "node scripts/systems/orbits.mjs",
     "smoke": "node test/smoke/run.mjs",
     "smoke:perf": "node test/smoke/perf.mjs"
   },
