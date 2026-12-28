@@ -12,8 +12,16 @@ const WIDTH = 256;
 const HEIGHT = WIDTH / 2;
 const RADIUS = 1737;
 const { moon, callisto, earth, ocean, jupiter } = testInputs();
-const layersOf = (input: SurfaceInput): SurfaceLayers =>
-  surfaceLayers(input, surfaceFeatures(input), { width: WIDTH, height: HEIGHT }, 0, HEIGHT);
+const made = new Map<SurfaceInput, SurfaceLayers>();
+/** Each world's map once, whichever tests ask for it. */
+function layersOf(input: SurfaceInput): SurfaceLayers {
+  let layers = made.get(input);
+  if (!layers) {
+    const spec = { width: WIDTH, height: HEIGHT };
+    made.set(input, (layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, HEIGHT)));
+  }
+  return layers;
+}
 
 /** Bare rock whose height, km, is `height` of a direction. */
 function ground(height: (d: { x: number; y: number; z: number }) => number): SurfaceLayers {
@@ -151,8 +159,9 @@ describe('the slopes of the ground, as a normal map (S16d-22)', () => {
   });
 
   it('a map worn with it is painted without the finest relief, and is as bright', () => {
-    const spec = { width: 1024, height: 512 };
-    const layers = surfaceLayers(moon, surfaceFeatures(moon), spec, 0, 512);
+    // The least that holds the finest of the painted relief (`RELIEF_SHADES`).
+    const spec = { width: 640, height: 320 };
+    const layers = surfaceLayers(moon, surfaceFeatures(moon), spec, 0, 320);
     const plain = paint(layers, moon, 'visible');
     const lit = paint(layers, moon, 'visible', { lit: true });
     const mean = (map: Uint8ClampedArray) => map.reduce((sum, v) => sum + v, 0) / map.length;

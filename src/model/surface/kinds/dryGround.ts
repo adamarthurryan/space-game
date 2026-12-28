@@ -195,6 +195,7 @@ export function dryGround(
   const rank = new Uint32Array(basins.length);
   byAge.forEach((k, n) => (rank[k] = n));
   for (let c = 0; c + 1 < holeGrid.starts.length; c++) {
+    if (holeGrid.starts[c + 1]! - holeGrid.starts[c]! < 2) continue;
     holeGrid.items
       .subarray(holeGrid.starts[c]!, holeGrid.starts[c + 1]!)
       .sort((a, b) => rank[a]! - rank[b]!);
@@ -343,8 +344,12 @@ export function dryGround(
       raised: 0,
     };
     const dryOf = (k: number): number => {
+      const cell = cells[k]!;
+      // Most places lie in no basin.
+      if (holeGrid.starts[cell] === holeGrid.starts[cell + 1])
+        return dryAt(levels.raised, grounds[k]!, levels.outside + levels.raised, flows[k]!);
       const { x, y, z } = LEVEL_POINTS[k]!;
-      const level = levelAt(levels, cells[k]!, x, y, z, wobbles[k]!);
+      const level = levelAt(levels, cell, x, y, z, wobbles[k]!);
       return dryAt(levels.raised, grounds[k]!, level, flows[k]!);
     };
     if (cover > 0 && cover < 1) {

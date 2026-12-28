@@ -12,7 +12,7 @@ import {
   rockShape,
   stampCraters,
 } from './craters';
-import { surfaceFeatures, type Feature } from './features';
+import { surfaceFeatures, type Feature, type SurfaceFeatures } from './features';
 import { surfaceKey, type SurfaceInput } from './input';
 import {
   familyOf,
@@ -29,7 +29,7 @@ import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
 import { canGlow, glowByDay, glowMap } from './glow';
 import { paint, rustOf } from './paint';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
-import { testInput, testInputs } from './testInputs';
+import { testInput, testInputs as freshInputs } from './testInputs';
 import { UNIT } from './units';
 
 const WIDTH = 256;
@@ -47,10 +47,36 @@ const EACH = [
   'hotJupiter',
 ] as const;
 const spec = (width = WIDTH) => ({ width, height: width / 2 });
-const layersOf = (input: SurfaceInput, width = WIDTH): SurfaceLayers =>
+const freshLayers = (input: SurfaceInput, width = WIDTH): SurfaceLayers =>
   surfaceLayers(input, surfaceFeatures(input), spec(width), 0, width / 2);
+
+/**
+ * One set of hand-made worlds, and each map made once, whichever tests ask for it: most of this file's time
+ * went on making the same ones again. Nothing may change them. What is about making a map twice asks for
+ * `freshInputs` and `freshLayers`.
+ */
+const shared = freshInputs();
+const testInputs = () => shared;
+const worlds = new Map<string, { input: SurfaceInput; features: SurfaceFeatures }>();
+const layersMade = new Map<string, SurfaceLayers>();
+const mapsMade = new Map<string, Uint8ClampedArray>();
+function once<T>(made: Map<string, T>, key: string, make: () => T): T {
+  let found = made.get(key);
+  if (!found) made.set(key, (found = make()));
+  return found;
+}
+const layersOf = (input: SurfaceInput, width = WIDTH): SurfaceLayers => {
+  const key = surfaceKey(input);
+  return once(layersMade, `${key} ${width}`, () => {
+    // The same facts in another object: what was found for the first is good for it.
+    const known = once(worlds, key, () => ({ input, features: surfaceFeatures(input) }));
+    return surfaceLayers(known.input, known.features, spec(width), 0, width / 2);
+  });
+};
 const mapOf = (input: SurfaceInput, width = WIDTH) =>
-  paint(layersOf(input, width), input, 'visible');
+  once(mapsMade, `${surfaceKey(input)} ${width}`, () =>
+    paint(layersOf(input, width), input, 'visible'),
+  );
 /** The same with what it shines by itself added, as at night: a molten world's look is mostly that. */
 function shiningMap(input: SurfaceInput): Uint8ClampedArray {
   const layers = layersOf(input, WIDTH / 2);
@@ -163,20 +189,24 @@ const oneBasin = (input: SurfaceInput, diameter: number, flooded = false): Surfa
 describe('a surface is made the same every time', () => {
   it.each(EACH)('%s: one input, one map; another seed, another', (name) => {
     const a = testInputs()[name];
-    const map = mapOf(a);
-    expect(mapOf(testInputs()[name])).toEqual(map);
-    expect(difference(map, mapOf(withWorld(a, { seed: 99 })))).toBeGreaterThan(6);
+    const map = mapOf(a, 128);
+    // Made again from nothing.
+    const again = freshInputs()[name];
+    expect(paint(freshLayers(again, 128), again, 'visible')).toEqual(map);
+    expect(difference(map, mapOf(withWorld(a, { seed: 99 }), 128))).toBeGreaterThan(6);
   });
 
   it.each(EACH)('%s: in chunks as in one pass', (name) => {
     const input = testInputs()[name];
-    const whole = layersOf(input);
-    const cuts = [0, 1, 17, 64, 127, 128];
+    const width = 128;
+    const whole = layersOf(input, width);
+    const features = surfaceFeatures(input);
+    const cuts = [0, 1, 17, 32, 63, 64];
     for (let k = 1; k < cuts.length; k++) {
       const [from, to] = [cuts[k - 1]!, cuts[k]!];
-      const part = surfaceLayers(input, surfaceFeatures(input), spec(), from, to);
+      const part = surfaceLayers(input, features, spec(width), from, to);
       for (const key of LAYERS) {
-        expect(part[key], key).toEqual(whole[key].slice(from * WIDTH, to * WIDTH));
+        expect(part[key], key).toEqual(whole[key].slice(from * width, to * width));
       }
     }
   });
@@ -222,12 +252,12 @@ describe('the map has no edges', () => {
     const level = name === 'ocean' || name === 'jupiter' || name === 'hotJupiter';
     let [seam, inside, over, down] = [0, 0, 0, 0];
     const input = testInputs()[name];
-    // Four worlds of dry rock together, on smaller maps: one pole, or one column, may happen to hold a crater's wall.
+    // Four worlds of dry rock together: one pole, or one column, may happen to hold a crater's wall.
     const rock = ['moon', 'volcanic', 'desert', 'molten'].includes(name);
     for (const seed of rock ? [31, 32, 33, 34] : [input.world.seed]) {
       const { elevation, mix, width, height } = layersOf(
         withWorld(input, { seed }),
-        rock ? WIDTH : 2 * WIDTH,
+        name === 'ocean' ? 2 * WIDTH : WIDTH,
       );
       const values = level ? mix : elevation;
       const step = (row: number, a: number, b: number) =>
@@ -252,19 +282,20 @@ describe('the map has no edges', () => {
 
   it.each(EACH)('%s: a small map is the large one made smaller', (name) => {
     const input = testInputs()[name];
+    const by = 4;
     const small = mapOf(input, 128);
-    const large = mapOf(input, 1024);
+    const large = mapOf(input, 128 * by);
     const down = new Uint8ClampedArray(small.length);
     for (let k = 0; k < small.length; k++) {
       const row = Math.floor(k / 512);
       const column = Math.floor(k / 4) % 128;
       let sum = 0;
-      for (let y = 0; y < 8; y++) {
-        for (let x = 0; x < 8; x++) {
-          sum += large[4 * ((8 * row + y) * 1024 + 8 * column + x) + (k % 4)]!;
+      for (let y = 0; y < by; y++) {
+        for (let x = 0; x < by; x++) {
+          sum += large[4 * ((by * row + y) * 128 * by + by * column + x) + (k % 4)]!;
         }
       }
-      down[k] = sum / 64;
+      down[k] = sum / by ** 2;
     }
     const other = mapOf(withWorld(input, { seed: 99 }), 128);
     expect(difference(small, down)).toBeLessThan(10);
@@ -705,8 +736,7 @@ describe('the sea', () => {
     const length = (atmosphere: WorldFacts['atmosphere']) =>
       [1, 2, 3].reduce(
         (sum, seed) =>
-          sum +
-          edgesOf(layersOf(withWorld(warmEarth, { seed, atmosphere }), 512), UNIT.water).length,
+          sum + edgesOf(layersOf(withWorld(warmEarth, { seed, atmosphere })), UNIT.water).length,
         0,
       );
     expect(length(warmEarth.world.atmosphere)).toBeLessThan(0.9 * length(thin));

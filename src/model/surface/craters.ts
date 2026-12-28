@@ -497,26 +497,29 @@ function throwEjecta(out: Float32Array, start: number, rng: Rng): number {
     });
   }
   const waves = [3, 5, 7, 11, 17].map((n) => ({ n, by: next(rng) / n ** 0.6, at: 7 * next(rng) }));
-  let farthest = 0;
+  const lessAt = new Float64Array(AROUND);
   for (let k = 0; k < AROUND; k++) {
     const angle = (2 * Math.PI * k) / AROUND;
     const back = Math.max(0, Math.cos(angle - from));
-    const less = 1 - slant * back * back;
+    const less = (lessAt[k] = 1 - slant * back * back);
     let lobes = 0;
     for (const { n, by, at } of waves) lobes += by * Math.sin(n * angle + at);
-    const edge = 1 + (BLANKET_EDGE - 1) * less * (1 + 0.35 * lobes);
-    let far = edge;
-    for (const { at, length, wide } of rays) {
-      // The shorter way round.
-      const across = Math.atan2(Math.sin(angle - at), Math.cos(angle - at)) / wide;
-      if (Math.abs(across) < 3) {
-        far = Math.max(far, edge + (length * less - edge) * Math.exp(-across * across));
-      }
-    }
-    out[start + k] = edge;
-    out[start + AROUND + k] = far;
-    farthest = Math.max(farthest, far);
+    out[start + k] = out[start + AROUND + k] = 1 + (BLANKET_EDGE - 1) * less * (1 + 0.35 * lobes);
   }
+  // Each ray only over the directions it lies in.
+  for (const { at, length, wide } of rays) {
+    const middle = (at / (2 * Math.PI)) * AROUND;
+    const half = (3 * wide * AROUND) / (2 * Math.PI);
+    for (let n = Math.ceil(middle - half); n < middle + half; n++) {
+      const k = ((n % AROUND) + AROUND) % AROUND;
+      const across = ((n - middle) * 2 * Math.PI) / AROUND / wide;
+      const edge = out[start + k]!;
+      const far = edge + (length * lessAt[k]! - edge) * Math.exp(-across * across);
+      if (far > out[start + AROUND + k]!) out[start + AROUND + k] = far;
+    }
+  }
+  let farthest = 0;
+  for (let k = 0; k < AROUND; k++) farthest = Math.max(farthest, out[start + AROUND + k]!);
   return farthest;
 }
 
