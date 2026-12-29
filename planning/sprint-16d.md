@@ -910,3 +910,31 @@ Worlds of sea alone take about 0.9 s at the largest. The container's speed varie
 - On a locked world of sea alone the ice edge is still fairly straight seen whole.
 - In the game a locked world's ice lies on its black night side, so its edge hardly shows.
 - `thawed` worlds of sea alone show nothing special.
+
+### Mountains notes (between 8a and 8b)
+
+**Built.** Mountains on wet worlds are now ranges with valleys, not grain. The method is the one in `planning/notes/blind-artist-16d/round-3-mountains/notes.md`: folds along a belt, and spurs steered by its slope.
+
+- **Belts** (`kinds/belts.ts`) follow lines traced along our plates' borders (`crust.ts`), which give their side, age and height. Two thick plates make a wide belt with a plateau behind it. A thin plate diving under makes a narrow one with volcanoes. Old joins are low, worn folds.
+- **No creases or knots.** Lines are eased until they bend no tighter than a belt can follow, spurs fade out where downhill turns about, and where belts cross their heights add up, never lower than either.
+- **Rivers** find their way over the ranges and the larger ones cut through them. They leave pale fans and plains at the foot.
+- **Snow** lies by the temperature at that height (6.5 K/km on an Earth, in proportion to gravity) and thins out where little falls: none on hot or very dry worlds. It is a unit of its own, so the facts' ice shares are untouched. Plants use the same fall of temperature with height, and still need life.
+- `SURFACE_VERSION` is 7.
+
+**Decided.**
+
+- Heights are the Earth's, as commonly given: 3.8 to 5.2 km for collisions, 2.6 to 4.2 for coasts and 0.8 to 1.4 for old belts, before scaling by gravity. The snow rule follows Ohmura et al. 1992. Both are from general knowledge; the paper was not read.
+- Painted relief is weaker on wet worlds, as the light now shows the ranges.
+- Frozen seas share this ground, so belts would show there too. The eight looked at all have a one-piece crust, without belts. Deserts and volcanic worlds don't use belts and are unchanged.
+
+**Tests changed.** The check that thick air smooths shores now counts two worlds at 512 wide, not three at 256, with the same limit (0.9). At 256 the ratio over eight worlds was 0.906 before this step and 0.907 after, so it had passed by its choice of worlds; at 512 it is 0.862 and 0.863. The check on where belts rise reads the field they moved to.
+
+**Time** at 2048 × 1024, six worlds one at a time: 3.8 to 4.5 s, against 2.7 to 4.6 before. Making the ground ready takes 0.2 to 0.4 s more. Edges are looked at again at four places in a pixel, not eight, which pays for part of it. The surface tests take about 33 s, against 28.
+
+**Weak points.**
+
+- On dry plains a belt's edge is still a little tubular and scalloped, and it can look laid on.
+- Fans are faint, and rivers can hardly be seen inside mountains.
+- About one step in eight of the larger rivers inside belts climbs by over 150 m as drawn, where a crest is finer than the rivers' points. The rivers' own heights always fall.
+- Where a whole belt is cold it is one white band, with little rock showing.
+- Snow is blocky at the largest size (20 km a pixel), and volcano tops are white dots. At 128 wide belts are hardly to be seen but for a few pale pixels.

@@ -44,6 +44,8 @@ export const UNITS = [
   'brine-ice',
   /** Dark dust and tar that lie over other ground: brown, to nearly black by its `mix`. */
   'dark-dust',
+  /** Snow that lies all year on mountains, apart from the facts' ice: clean, to thin and dirty by its `mix`. */
+  'snow',
 ] as const;
 export type SurfaceUnit = (typeof UNITS)[number];
 

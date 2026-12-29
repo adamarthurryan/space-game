@@ -29,6 +29,8 @@ export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   lava: { clean: [0.142, 0.128, 0.114], dark: [0.052, 0.049, 0.048], fresh: 1.9 },
   // Rhea's clean ice, to Callisto's dark plains.
   'water-ice': { clean: [0.66, 0.68, 0.7], dark: [0.095, 0.08, 0.066], fresh: 1.25 },
+  // Snow new each winter, to old firn with the dust of a summer on it.
+  snow: { clean: [0.76, 0.78, 0.8], dark: [0.46, 0.45, 0.43], fresh: 1 },
   // Charon's pole and Pluto's dark belt, over ice.
   tholin: { clean: [0.6, 0.54, 0.47], dark: [0.17, 0.082, 0.05], fresh: 1.15 },
   // Pluto's nitrogen plain and Triton's south.

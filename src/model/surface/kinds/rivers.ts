@@ -215,7 +215,7 @@ export function growTrees(points: Scatter, height: Float64Array, sinks: Iterable
 }
 
 /** Numbers of a point that a place is given, each the mean of those round it: the first is its height. */
-export const FIELDS = 6;
+export const FIELDS = 8;
 
 /** Numbers of a point's river line kept for drawing, after its fields. */
 const LINE = 12;
@@ -247,6 +247,8 @@ export interface RiverPlace {
   gully: number;
   /** 0 to 1: how much water the river here carries, fading out from its line. */
   flow: number;
+  /** The points' cell it is in. */
+  cell: number;
 }
 
 export const createRiverPlace = (): RiverPlace => ({
@@ -254,6 +256,7 @@ export const createRiverPlace = (): RiverPlace => ({
   valley: 0,
   gully: 0,
   flow: 0,
+  cell: 0,
 });
 
 /** A point's river: by point, how deep and wide its valley is, and how strong and wide its water. */
@@ -310,6 +313,8 @@ export function riverField(
     let d = 0;
     let e = 0;
     let g = 0;
+    let h = 0;
+    let i = 0;
     let valley = 0;
     let gully = 0;
     let water = 0;
@@ -328,6 +333,8 @@ export function riverField(
       d += w * data[o + FIELD + 3]!;
       e += w * data[o + FIELD + 4]!;
       g += w * data[o + FIELD + 5]!;
+      h += w * data[o + FIELD + 6]!;
+      i += w * data[o + FIELD + 7]!;
       const long = data[o + INVERSE]!;
       if (long === 0) continue;
       let t = (dx * data[o + DX]! + dy * data[o + DY]! + dz * data[o + DZ]!) * long;
@@ -359,6 +366,9 @@ export function riverField(
     f[3] = d * one;
     f[4] = e * one;
     f[5] = g * one;
+    f[6] = h * one;
+    f[7] = i * one;
+    out.cell = cell;
     out.valley = valley;
     out.gully = gully;
     out.flow = water;

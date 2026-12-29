@@ -17,6 +17,7 @@ import { createNoise, octavesFor, octavesOf } from '../noise';
 import { rainOn } from '../rain';
 import { baseRelief } from '../relief';
 import { smoothstep } from '../sphere';
+import { createBeltPlace, type BeltCells, type BeltPlace, type Belts } from './belts';
 import { createCrustPlace, crustField, smallBasins } from './crust';
 import { LEVEL_POINTS, levelOf } from './ground';
 import {
@@ -109,6 +110,10 @@ export const LAVA = 3;
 export const PAN = 4;
 /** 0 to 1: mountains still rising. */
 export const RISING = 5;
+/** How much of the height is mountain belts' own, taken off again where they are drawn finer. */
+const LIFT = 6;
+/** 0 to 1: what the mountains' rivers have laid down lately, in fans at their feet and along their lower courses. */
+export const SILT = 7;
 
 /** One place's ground; reused. */
 export interface WetPlace {
@@ -123,6 +128,8 @@ export interface WetPlace {
   fine: number;
   /** Lava runs where this is lowest. */
   lavaOrder: number;
+  /** The mountains here: `ridge` with the rivers' valleys cut through. */
+  belt: BeltPlace;
 }
 
 export const createWetPlace = (): WetPlace => ({
@@ -132,6 +139,7 @@ export const createWetPlace = (): WetPlace => ({
   wobble: 0,
   fine: 0,
   lavaOrder: 0,
+  belt: createBeltPlace(),
 });
 
 export interface WetGround {
@@ -152,12 +160,16 @@ export interface WetGround {
 }
 
 /** One sheet of points and the ground they give. */
-interface Sheet {
+export interface Sheet {
   points: Scatter;
   field: (x: number, y: number, z: number, out: RiverPlace) => void;
   /** By point. */
   heights: Float64Array;
+  trees: Trees;
   sinks: readonly number[];
+  belts: Belts | null;
+  /** Which belts reach each cell of its points; null with none. */
+  cells: BeltCells | null;
 }
 
 /** What a sheet is made from, by point: heights over the shore the rivers were first drawn to, and the rest. */
@@ -168,6 +180,14 @@ interface Bare {
   wet: Float64Array;
   lava: Float64Array;
   pan: Float64Array;
+  lift: Float64Array;
+  /** 0 to 1: a mountain belt's own ground. */
+  belt: Float64Array;
+  /** …and how fast it rises. */
+  lifting: Float64Array;
+  foredeep: Float64Array;
+  /** What the rivers find their way by: the height, with the ranges and valleys of the belts. */
+  route: Float64Array;
 }
 
 const bareOf = (count: number): Bare => ({
@@ -177,6 +197,11 @@ const bareOf = (count: number): Bare => ({
   wet: new Float64Array(count),
   lava: new Float64Array(count),
   pan: new Float64Array(count),
+  lift: new Float64Array(count),
+  belt: new Float64Array(count),
+  lifting: new Float64Array(count),
+  foredeep: new Float64Array(count),
+  route: new Float64Array(count),
 });
 
 /** Ground this wet sheds what more falls on it into rivers; drier ground drinks from them. */
@@ -184,6 +209,20 @@ const SHEDS = 0.36;
 /** `UNIT_AREA`s of wet ground a river must gather from to show as a green thread at all, and to show best. */
 const LEAST_FLOW = 14;
 const MOST_FLOW = 1600;
+
+/**
+ * How strongly a river through mountains cuts, 0 to 1, by the `UNIT_AREA`s that drain through it: the ranges' own valleys
+ * hold the small ones, and the great ones, from about where a whole flank's water has met, go straight through.
+ */
+const cutsThrough = (area: number): number => smoothstep(1, 4, Math.log2(area));
+/** Units of height a river that cuts through mountains lies under their broad shape. */
+const GORGE = 0.25;
+/** `ridge` on the floor of the greatest valleys. */
+const FLOOR = -0.85;
+/** The share of a river's mud that is left after one spacing more of plain. */
+const CARRIES = 0.86;
+/** Spacings a great river's fan reaches: some 200 km on an Earth, as its largest do. */
+const FAN = 3;
 
 /** The heights rivers can keep, and the rivers themselves: from the trees, two passes over the points. */
 function shapeLand(
@@ -195,12 +234,18 @@ function shapeLand(
   frozen: Float64Array,
   /** Water runs, or once ran, and cut valleys: 0 to 1. */
   erosion: number,
+  belts: Belts | null,
+  cells: BeltCells | null,
 ): Sheet {
   const { count, spacing, x, y, z } = points;
   const own = (4 * Math.PI) / count / UNIT_AREA;
   const area = new Float64Array(count).fill(own);
   const water = new Float64Array(count);
-  const { height, hard, rising, wet, lava, pan } = bare;
+  const { height, wet, lava, pan, lift, belt } = bare;
+  // The belts' own share is added here and at each place, and kept out of the fields, which would smear it over the
+  // plains to either side.
+  const hard = bare.hard.map((h, k) => Math.min(1, h + belt[k]!));
+  const rising = bare.rising.map((r, k) => Math.min(1, r + bare.lifting[k]!));
   for (let n = order.length - 1; n >= 0; n--) {
     const k = order[n]!;
     const shed = own * (wet[k]! - SHEDS) * (1 - frozen[k]!);
@@ -240,7 +285,8 @@ function shapeLand(
     // Nothing at a stream's head, or the points' own spacing would show as an even grain on every upland.
     const much = Math.max(0, Math.log2(area[k]!) - 1) / 10;
     if (!sea) {
-      const cut = Math.min(1, much) * (0.035 + 0.1 * hard[k]! + 0.3 * rising[k]!);
+      const plain = Math.min(1, much) * (0.035 + 0.1 * hard[k]! + 0.3 * rising[k]!);
+      const cut = plain + belt[k]! * (GORGE * cutsThrough(area[k]!) - plain);
       deep[k] = (0.3 + 0.7 * erosion) * cut;
     }
     // Rad: broader the more drains through it, and never lost between the points of a coarse sheet.
@@ -264,18 +310,72 @@ function shapeLand(
     }
   }
   const fields: Float64Array[] = [];
+  fields[LIFT] = lift;
+  fields[SILT] = siltOf(points, area, bare, { down, order });
   fields[HEIGHT] = heights;
-  fields[HARD] = hard;
+  fields[HARD] = bare.hard;
   fields[WET] = wet;
   fields[LAVA] = lava;
   fields[PAN] = pan;
-  fields[RISING] = rising;
+  fields[RISING] = bare.rising;
   return {
     points,
     field: riverField(points, down, fields, { deep, wide, flow, green }),
     heights,
+    trees: { down, order },
     sinks: [...sinks],
+    belts,
+    cells,
   };
+}
+
+/**
+ * Where rivers lay down what they bring out of the mountains: fans at the mouths of their valleys, joined into one apron where
+ * a young belt's weight has sunk the plain before it, and on along their courses, ever less. By point, 0 to 1.
+ */
+function siltOf(
+  { count, spacing, x, y, z, cellAt, starts, items }: Scatter,
+  area: Float64Array,
+  { belt, lifting, foredeep, height }: Bare,
+  { down, order }: Trees,
+): Float64Array {
+  const own = (4 * Math.PI) / count / UNIT_AREA;
+  const load = new Float64Array(count);
+  for (let n = order.length - 1; n >= 0; n--) {
+    const k = order[n]!;
+    load[k]! += own * lifting[k]!;
+    if (down[k]! >= 0) load[down[k]!]! += load[k]!;
+  }
+  const silt = Float64Array.from(foredeep, (f, k) => 0.42 * f * (1 - belt[k]!));
+  const carried = new Float64Array(count);
+  // From the hills down: each river's mud, thinned by the clear water that joins it.
+  for (let n = order.length - 1; n >= 0; n--) {
+    const k = order[n]!;
+    const j = down[k]!;
+    if (j < 0 || height[j]! < 0 || belt[j]! > 0.35) continue;
+    if (belt[k]! > 0.35) {
+      const much = smoothstep(0.5, 5, Math.log2(Math.max(1, load[k]!)));
+      if (much === 0) continue;
+      carried[j] = Math.max(carried[j]!, much);
+      // The fan: all round the mouth but up in the hills, two cells' points out.
+      const [mx, my, mz] = [x[j]!, y[j]!, z[j]!];
+      const inner = cellAt(mx, my, mz);
+      for (let m = starts[inner]!; m < starts[inner + 1]!; m++) {
+        const o = items[m]!;
+        const outer = cellAt(x[o]!, y[o]!, z[o]!);
+        for (let q = starts[outer]!; q < starts[outer + 1]!; q++) {
+          const i = items[q]!;
+          const far = Math.hypot(x[i]! - mx, y[i]! - my, z[i]! - mz) / (FAN * spacing);
+          if (far < 1) silt[i] = Math.max(silt[i]!, much * (1 - far * far) * (1 - belt[i]!));
+        }
+      }
+    } else if (carried[k]! > 0.02) {
+      const thin = Math.min(1, 1.5 * Math.sqrt(load[j]! / area[j]!));
+      carried[j] = Math.max(carried[j]!, CARRIES * carried[k]! * thin);
+    }
+  }
+  for (let k = 0; k < count; k++) silt[k] = Math.max(silt[k]!, 0.8 * carried[k]!);
+  return silt;
 }
 
 /** Rad between inland sinks, and the most there are: the drier the land, the more never reaches a sea. */
@@ -348,13 +448,17 @@ function broadSheet(input: SurfaceInput, basins: readonly Crater[]): Sheet {
   const place = createCrustPlace();
   for (let k = 0; k < count; k++) {
     const [px, py, pz] = [x[k]!, y[k]!, z[k]!];
-    crust(cellAt(points, k), px, py, pz, place);
+    crust.at(cellAt(points, k), px, py, pz, place);
     // Hills outlast little weather, and long weather wears them to plains.
     bare.height[k] =
       place.height + (0.15 + 0.4 * place.hard) * (1.5 - 0.7 * erosion) * hills(px, py, pz);
     bare.hard[k] = place.hard;
     bare.rising[k] = place.rising;
     bare.lava[k] = 1.1 * flows(px, py, pz) + place.flood;
+    bare.lift[k] = place.lift;
+    bare.foredeep[k] = place.foredeep;
+    bare.belt[k] = place.belt;
+    bare.lifting[k] = place.lifting;
   }
   const sea = seaShare(input);
   const shore = levelOf(firstShore(sea), bare.height);
@@ -375,7 +479,16 @@ function broadSheet(input: SurfaceInput, basins: readonly Crater[]): Sheet {
     const k = trees.order[n]!;
     if (sinks.has(trees.down[k]!)) bare.pan[k] = Math.max(bare.pan[k]!, 0.35);
   }
-  return shapeLand(points, bare, trees, sinks, frozenAt(input, points), erosionOf(input));
+  return shapeLand(
+    points,
+    bare,
+    trees,
+    sinks,
+    frozenAt(input, points),
+    erosion,
+    crust.belts,
+    crust.belts && crust.belts.cellsOf(points),
+  );
 }
 
 /**
@@ -399,6 +512,10 @@ function fineSheet(input: SurfaceInput, basins: readonly Crater[], broad: Sheet)
   const erosion = erosionOf(input);
   const place = createRiverPlace();
   const crust = createCrustPlace();
+  const { belts } = broad;
+  const mountains = createBeltPlace();
+  const cells = belts && belts.cellsOf(points);
+  const belted = cells && belts.detailed(cells, (2 * Math.PI) / LEVEL_WIDTH);
   for (let k = 0; k < count; k++) {
     const [px, py, pz] = [x[k]!, y[k]!, z[k]!];
     const bx = bend * bendX(px, py, pz);
@@ -408,9 +525,19 @@ function fineSheet(input: SurfaceInput, basins: readonly Crater[], broad: Sheet)
     broad.field(one * qx, one * qy, one * qz, place);
     const { fields: f, valley } = place;
     const hard = f[HARD]!;
+    // A belt's own shape afresh, its foot far steeper than between two broad points.
+    belted?.(at(px, py, pz), px, py, pz, mountains);
+    const { base, relief, ridge, strength } = mountains;
     const rough =
-      (0.02 + 0.13 * hard + 0.35 * f[RISING]!) * lowland(f[HEIGHT]!, f[RISING]!, erosion);
-    bare.height[k] = f[HEIGHT]! - valley + rough * hills(px, py, pz);
+      (0.02 + 0.13 * hard + 0.35 * f[RISING]!) *
+      lowland(f[HEIGHT]!, f[RISING]!, erosion) *
+      (1 - 0.8 * strength);
+    bare.height[k] = f[HEIGHT]! + base - f[LIFT]! - valley + rough * hills(px, py, pz);
+    bare.route[k] = bare.height[k]! + relief * ridge;
+    bare.lift[k] = base;
+    bare.belt[k] = strength;
+    bare.lifting[k] = mountains.rising;
+    bare.foredeep[k] = mountains.foredeep;
     bare.hard[k] = hard;
     bare.rising[k] = f[RISING]!;
     bare.wet[k] = f[WET]!;
@@ -419,6 +546,7 @@ function fineSheet(input: SurfaceInput, basins: readonly Crater[], broad: Sheet)
       crust.height = crust.hard = crust.flood = 0;
       small(cellAt(points, k), px, py, pz, 0.6 * hills(px, py, pz), crust);
       bare.height[k]! += crust.height;
+      bare.route[k]! += crust.height;
       bare.hard[k] = Math.min(1, hard + crust.hard);
       bare.lava[k]! += crust.flood;
     }
@@ -429,7 +557,10 @@ function fineSheet(input: SurfaceInput, basins: readonly Crater[], broad: Sheet)
       return nearest[at(bx[k]!, by[k]!, bz[k]!)]!;
     }),
   );
-  const trees = growTrees(points, bare.height, sinks);
+  // The sea stays the sea, and no valley floor is one.
+  for (let k = 0; k < count; k++)
+    bare.route[k] = bare.height[k]! < 0 ? bare.height[k]! : Math.max(1e-3, bare.route[k]!);
+  const trees = growTrees(points, bare.route, sinks);
   // A sink's bed is the level ground round its lowest point, as far as its last water stood.
   const salts = fork(root, 'salts');
   for (const k of sinks) bare.pan[k] = range(salts, 0.35, 1);
@@ -440,7 +571,7 @@ function fineSheet(input: SurfaceInput, basins: readonly Crater[], broad: Sheet)
     const up = Math.max(0, bare.height[k]! - bare.height[j]!);
     bare.pan[k] = Math.max(0, bare.pan[j]! - 0.05 - 9 * up);
   }
-  return shapeLand(points, bare, trees, sinks, frozenAt(input, points), erosion);
+  return shapeLand(points, bare, trees, sinks, frozenAt(input, points), erosion, belts, cells);
 }
 
 /** Each world's sheets and levels, as its features and every size of its map ask for them. Only a saving of time. */
@@ -450,6 +581,9 @@ interface Known {
   levels: Map<boolean, Omit<WetGround, 'at' | 'scale'>>;
 }
 const known = new WeakMap<SurfaceInput, Known>();
+
+/** Units of height: how far a volcano stands over the mountains round it. */
+const VOLCANO = 1.8;
 
 /** The finest map, which the levels are found with. */
 const LEVEL_WIDTH = 2048;
@@ -497,6 +631,14 @@ function seaLevelOf(
   );
 }
 
+/** The points and rivers under a map this wide, on a world with land. */
+export function sheetOf(input: SurfaceInput, basins: readonly Crater[], width: number): Sheet {
+  let kept = known.get(input);
+  if (!kept) known.set(input, (kept = { levels: new Map() }));
+  const broad = (kept.broad ??= broadSheet(input, basins));
+  return width > BROAD_WIDTH ? (kept.fine ??= fineSheet(input, basins, broad)) : broad;
+}
+
 /** `basins` are the world's own, at their places (`surfaceFeatures`); `width` is the map's. */
 export function wetGround(
   input: SurfaceInput,
@@ -533,9 +675,9 @@ export function wetGround(
   }
 
   const isFine = width > BROAD_WIDTH;
-  const broad = (kept.broad ??= broadSheet(input, basins));
-  const sheet = isFine ? (kept.fine ??= fineSheet(input, basins, broad)) : broad;
+  const sheet = sheetOf(input, basins, width);
   const erosion = erosionOf(input);
+  const { belts, cells } = sheet;
   // What lies between the sheet's points.
   const first = isFine ? 60 : 24;
 
@@ -546,8 +688,9 @@ export function wetGround(
     const bendX = octavesOf(createNoise(fork(root, 'meanders')), first, isFine ? 1 : 0);
     const bendY = octavesOf(createNoise(fork(root, 'meanders-2')), first, isFine ? 1 : 0);
     const bend = 0.9 * sheet.points.spacing;
+    const belted = cells && belts && belts.detailed(cells, (2 * Math.PI) / wide);
     return (_cell, x, y, z, out) => {
-      const { river } = out;
+      const { river, belt } = out;
       const bx = bend * bendX(x, y, z);
       const by = bend * bendY(x, y, z);
       const px = x + bx;
@@ -555,17 +698,32 @@ export function wetGround(
       const pz = z + 0.7 * (by - bx);
       const one = isFine ? 1 / Math.sqrt(px * px + py * py + pz * pz) : 1;
       sheet.field(one * px, one * py, one * pz, river);
+      // Bent with its rivers, so that they stay in its valleys.
+      belted?.(river.cell, one * px, one * py, one * pz, belt);
       const { fields: f, valley, gully } = river;
       const wobble = (out.wobble = wobbleAt(x, y, z));
       const fine = (out.fine = fineAt(x, y, z));
-      const hard = f[HARD]!;
-      const broadly = (out.broad = f[HEIGHT]!);
+      const hard = (f[HARD] = Math.min(1, f[HARD]! + belt.strength));
+      f[RISING] = Math.min(1, f[RISING]! + belt.rising);
+      const { strength } = belt;
+      const broadly = (out.broad = f[HEIGHT]! + belt.base - f[LIFT]!);
       // Sediment lies smooth and rock rough, and mountains roughest; a valley's floor is filled. Where little weather comes, nothing is smooth.
       const rough =
-        (0.012 + 0.07 * (1 - erosion) ** 2 + 0.1 * hard * hard + 0.32 * f[RISING]!) *
+        (0.012 +
+          0.07 * (1 - erosion) ** 2 +
+          (0.1 * (1 - 0.35 * erosion) * hard * hard + 0.32 * f[RISING]!) * (1 - 0.85 * strength)) *
         (1.5 - 0.95 * erosion) *
         lowland(broadly - valley, f[RISING]!, erosion);
       out.height = broadly - valley + rough * (1.15 * fine + 0.08 - 0.16 * gully);
+      if (strength > 0) {
+        // A river that cuts through takes the ridges down to its own floor.
+        const cut = strength * Math.min(1, valley / GORGE);
+        belt.ridge += cut * Math.min(0, FLOOR - belt.ridge);
+        const { ridge, relief, volcano } = belt;
+        out.height +=
+          relief * (1.05 * ridge + 0.15 * strength) * lowland(broadly, f[RISING]!, erosion) +
+          VOLCANO * volcano;
+      }
       // Provinces of their own, rather low than high; its margin is lobed; rivers cut down through it.
       out.lavaOrder = f[LAVA]! + 0.3 * wobble + 0.1 * fine + 1.6 * valley + 0.3 * river.flow;
     };

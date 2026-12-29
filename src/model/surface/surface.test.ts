@@ -746,9 +746,11 @@ describe('the sea', () => {
       4 * erosionOf(withWorld(warmEarth, { atmosphere: thin })),
     );
     const length = (atmosphere: WorldFacts['atmosphere']) =>
-      [1, 2, 3].reduce(
+      // With pixels small enough to show rivers' mouths and capes, which is where the two differ.
+      [1, 2].reduce(
         (sum, seed) =>
-          sum + edgesOf(layersOf(withWorld(warmEarth, { seed, atmosphere })), UNIT.water).length,
+          sum +
+          edgesOf(layersOf(withWorld(warmEarth, { seed, atmosphere }), 512), UNIT.water).length,
         0,
       );
     expect(length(warmEarth.world.atmosphere)).toBeLessThan(0.9 * length(thin));

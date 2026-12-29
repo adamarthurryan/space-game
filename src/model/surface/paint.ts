@@ -446,7 +446,7 @@ export function startPainting(
   const weak = MOON_GRAVITY / input.gravity;
   const heights = Math.min(weak, Math.sqrt((weak * input.radius) / MOON_RADIUS));
   const breadths = shadesOf(height, lit);
-  const shades: { level: Float32Array; much: number; half: number }[] = [];
+  const shades: { level: Float32Array; up: number; down: number; half: number }[] = [];
   // Every colour worked out once, by unit and mix.
   const colours = rampsOf(input).map((c) => {
     if (!c) return null;
@@ -456,6 +456,9 @@ export function startPainting(
   });
   // Clouds have no ground under them to shade.
   const flat = isGas(input.world);
+  // Weathered ground takes its shade from what it is made of. A whole range is no paler for its height, nor the plain beside
+  // it darker, or mountains would lie on the land like an inlay; a crest is still paler than the valley next to it.
+  const weathered = familyOf(input.world) === 'wet';
 
   const colourOf = (u: number) => {
     const colour = colours[u];
@@ -469,9 +472,9 @@ export function startPainting(
       const h = elevation[at]!;
       const young = 1 - wear[at]! / 255;
       let relief = 1;
-      for (const { level, much, half } of shades) {
+      for (const { level, up, down, half } of shades) {
         const d = h - level[at]!;
-        relief *= 1 + (much * d) / (half + Math.abs(d));
+        relief *= 1 + ((d < 0 ? down : up) * d) / (half + Math.abs(d));
       }
       // Reflectances add by the ground each kind covers, so the two are mixed as light, before sRGB.
       const part = share[at]! / 255;
@@ -505,7 +508,8 @@ export function startPainting(
         const [reach, much, km] = breadth;
         shades.push({
           level: levelled(elevation, width, height, reach),
-          much,
+          up: much * (weathered ? (reach > 0.1 ? 0.25 : 0.8) : 1),
+          down: much * (weathered ? (reach > 0.1 ? 0.1 : 0.45) : 1),
           half: km * heights,
         });
         return;

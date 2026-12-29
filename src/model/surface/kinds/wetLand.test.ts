@@ -52,8 +52,8 @@ describe('how a wet world’s crust has moved', () => {
         const crust = crustField(withWorld(input, { seed }), [], 5);
         const place = createCrustPlace();
         for (let k = 0; k < POINTS.count; k++) {
-          crust(0, POINTS.x[k]!, POINTS.y[k]!, POINTS.z[k]!, place);
-          if (place.rising > 0.6) belts++;
+          crust.at(0, POINTS.x[k]!, POINTS.y[k]!, POINTS.z[k]!, place);
+          if (place.lifting > 0.6) belts++;
         }
       }
       return belts / 4 / POINTS.count;
