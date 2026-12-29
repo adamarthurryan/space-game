@@ -41,6 +41,7 @@ uniform float uRim;
 uniform float uPower;
 uniform float uHaze;
 uniform float uDusk;
+uniform float uLayer;
 uniform vec3 uSunDir;
 uniform vec3 uCenter;
 uniform float uRadius;
@@ -53,15 +54,20 @@ void main() {
   float along = dot(uCenter, d);
   float b = length(uCenter - along * d) / uRadius;
   float glow;
+  float layer = 0.0;
   if (b < 1.0) {
     // On the disc: the haze, and the limb brightening into the glow.
     glow = uHaze + uRim * pow(b, 12.0) * 0.6;
   } else {
     float h = clamp((b - 1.0) / (uShell - 1.0), 0.0, 1.0);
     glow = uRim * pow(1.0 - h, uPower);
+    // A thin layer with a darker gap under it, bluer than the haze below, as its grains are finer.
+    float off = (h - 0.55) / 0.12;
+    layer = uLayer * exp(-off * off);
+    glow = glow * (1.0 - 0.6 * uLayer * smoothstep(0.1, 0.35, h)) + layer;
   }
   float lit = smoothstep(-uDusk, 0.3, dot(normalize(vNormal), uSunDir));
-  gl_FragColor = vec4(uColor, clamp(glow * lit, 0.0, 1.0));
+  gl_FragColor = vec4(mix(uColor, vec3(0.45, 0.55, 0.9), layer / max(glow, 1e-4)), clamp(glow * lit, 0.0, 1.0));
 }
 `;
 
@@ -85,6 +91,7 @@ export function createAtmosphereShell(
     uPower: { value: style.power },
     uHaze: { value: style.haze },
     uDusk: { value: style.dusk ?? DUSK },
+    uLayer: { value: style.layer ?? 0 },
     uSunDir: { value: new Vector3(1, 0, 0) },
     uCenter: { value: new Vector3() },
     uRadius: { value: 1 },
@@ -121,6 +128,7 @@ export function restyleAtmosphere(
   uniforms['uPower']!.value = style.power;
   uniforms['uHaze']!.value = style.haze;
   uniforms['uDusk']!.value = style.dusk ?? DUSK;
+  uniforms['uLayer']!.value = style.layer ?? 0;
 }
 
 /**

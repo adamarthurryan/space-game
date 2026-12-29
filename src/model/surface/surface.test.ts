@@ -28,7 +28,7 @@ import { createPlace, lay, layOver, LEVEL_POINTS } from './kinds/ground';
 import { floorShows, nightIceFrom } from './kinds/wet';
 import { erosionOf } from './kinds/wetGround';
 import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
-import { canGlow, glowByDay, glowMap } from './glow';
+import { canGlow, glowByDay, glowMap, nightGlow, shining } from './glow';
 import { makeupOf, rustOf } from './makeup';
 import { eyeWhite, paint } from './paint';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
@@ -560,6 +560,32 @@ describe('volcanic, molten and desert worlds (sprint 16d, step 7)', () => {
       heldBy(layersOf(withWorld(molten, { temperature })), UNIT.melt);
     expect(open(1420)).toBeLessThan(0.15);
     expect(open(2500)).toBeGreaterThan(0.6);
+  });
+
+  it('shows heat by one curve, on any ground and on hot giants, faint from about 1,000 K', () => {
+    let before = 0;
+    for (let kelvin = 1000; kelvin <= 3000; kelvin += 100) {
+      expect(shining(kelvin)).toBeGreaterThan(before);
+      before = shining(kelvin);
+    }
+    expect(shining(1000)).toBeLessThan(0.005);
+    const { desert, jupiter } = testInputs();
+    for (const input of [
+      withWorld(desert, { temperature: 1350 }),
+      withWorld(jupiter, { temperature: 1500 }),
+    ]) {
+      expect(canGlow(input)).toBe(true);
+      expect(glowMap(layersOf(input), input)!.some((v, k) => k % 4 === 0 && v > 5)).toBe(true);
+    }
+  });
+
+  it('by day has as much of a glow as its night has, but on bare ground a star stands still over', () => {
+    const { molten } = testInputs();
+    expect(nightGlow(molten)).toBe(1);
+    const locked = { ...molten, frame: { facing: 0, dayside: true } } as SurfaceInput;
+    expect(nightGlow(locked)).toBeGreaterThan(0.9);
+    const bare = withWorld(locked, { atmosphere: { ...molten.world.atmosphere, pressure: 0 } });
+    expect(nightGlow(bare)).toBeLessThan(0.01);
   });
 
   it('by day sunlight outshines the melt of all but the hottest worlds', () => {

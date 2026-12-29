@@ -7,6 +7,7 @@ import {
   type Texture,
 } from 'three';
 import type { CloudMap } from '../../model/surface/clouds';
+import type { GlowLook } from '../../model/surface/glow';
 import { STAR_ON_MAP } from './bodyLight';
 import { addGlow } from './glowMaterial';
 import { patchShader, replaceChunk } from './shaderPatches';
@@ -55,7 +56,7 @@ const COVER = /* glsl */ `
 
 /** What comes up from below comes through thin cloud best. */
 const FROM_BELOW = /* glsl */ `
-totalEmissiveRadiance *= mix( 1.7, 0.45, cloudTone );
+totalEmissiveRadiance *= mix( 1.45, 0.6, cloudTone );
 #include <lights_lambert_fragment>
 `;
 
@@ -67,8 +68,8 @@ export interface GeneratedClouds {
   mesh: Mesh<SphereGeometry, MeshLambertMaterial>;
   /** Its star's direction, in the shell's own frame. */
   star: Vector3;
-  /** Puts a map on: `glowByDay` is how much of a glow from below is drawn by day. */
-  wear(cover: Texture, glow: Texture | null, look: CloudMap, glowByDay: number): void;
+  /** Puts a map on: `glowLook` is how a glow from below is drawn by day. */
+  wear(cover: Texture, glow: Texture | null, look: CloudMap, glowLook: GlowLook): void;
 }
 
 /** A shell for a sphere of unit radius, as its child; hidden until it wears a map. */
@@ -96,10 +97,10 @@ export function createClouds(geometry: SphereGeometry): GeneratedClouds {
   return {
     mesh,
     star: uniforms.uCloudStar.value,
-    wear(cover, glow, { color, dark, opaque }, glowByDay) {
+    wear(cover, glow, { color, dark, opaque }, glowLook) {
       if (!material.map) material.needsUpdate = true;
       material.map = cover;
-      if (glow && !material.emissiveMap) addGlow(material, glowByDay);
+      if (glow && !material.emissiveMap) addGlow(material, glowLook);
       material.emissiveMap = glow;
       uniforms.uThick.value.setRGB(...color);
       uniforms.uThin.value.setRGB(...dark);

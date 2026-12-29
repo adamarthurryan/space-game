@@ -1,16 +1,16 @@
 /**
  * What hot ground shines by its own heat, as a picture of its own (sprint 16d's step 7): a map of light given
- * off, which sunlight doesn't brighten. Molten rock on any world, and the whole ground of a molten one.
+ * off, which sunlight doesn't brighten. Molten rock on any world, and any ground or giant's gas hot enough (step 12).
  *
  * The colour and the brightness are a black body's at the rock's temperature: a dull red at 1,100 K, orange at 1,500,
  * yellow-white past 2,500. The true range is far more than a screen has (from 1,200 to 2,200 K it grows some
- * ten thousand times), so it is drawn in as an eye would (`SEEN`).
+ * ten thousand times), so it is drawn in as an eye would (`shining`).
  */
 
+import { climateOf } from './climate';
 import type { SurfaceInput } from './input';
 import type { SurfaceLayers } from './layers';
 import { srgbByte } from './palette';
-import { rowLatitude } from './sphere';
 import { UNIT } from './units';
 
 /** Planck's second constant, hc / k, nm K. */
@@ -20,7 +20,7 @@ const C2 = 1.4388e7;
 const lobe = (l: number, middle: number, below: number, above: number): number =>
   Math.exp(-0.5 * ((l - middle) / (l < middle ? below : above)) ** 2);
 
-/** The CIE 1931 functions by the sums of lobes of Wyman, Sloan & Shirley (2013), quoted from memory. */
+/** The CIE 1931 functions by the sums of lobes of Wyman, Sloan & Shirley (2013, J. Comput. Graph. Tech. 2, 1). */
 const MATCH = [
   (l: number) =>
     1.056 * lobe(l, 599.8, 37.9, 31) +
@@ -57,19 +57,31 @@ const luminance = (r: number, g: number, b: number): number => 0.2126 * r + 0.71
 const luminanceAt = (kelvin: number): number => luminance(...radiance(kelvin));
 
 /**
- * The power by which light is drawn in: between an eye's, about a third (Stevens' law), and a camera's, 1. A
- * judgement, from pictures.
+ * **The one curve of brightness by heat** (sprint 16d's step 12), for melt, hot ground and hot gas alike: light is drawn in by the power
+ * `SEEN`, between an eye's, about a third (Stevens' law), and a camera's, 1, and levels off towards `BRIGHTEST` from about
+ * `EXPOSED` up. So rock begins to show at some 1,000 K (Draper's point, where an eye first sees it, is 798), is a dull red at 1,300, and past 2,500 as
+ * bright as a screen should go: more, and the film curve would bleach orange to yellow. These numbers are judgements, from pictures.
  */
-const SEEN = 0.62;
-/** K: rock this hot is drawn at full brightness, on a world that has none hotter; else, its hottest is. */
-const EXPOSED = 1900;
+const SEEN = 0.7;
+const EXPOSED = 2050;
+const BRIGHTEST = 0.8;
+export const shining = (kelvin: number): number => {
+  const v = (luminanceAt(kelvin) / luminanceAt(EXPOSED)) ** SEEN;
+  return (BRIGHTEST * v) / (1 + v);
+};
+/** …by step of the table. */
+const SHINING = Float64Array.from({ length: HOTTEST / STEP + 1 }, (_, k) => shining(k * STEP));
+/** K: under this nothing shows. */
+const DARK = 900;
 
-/** …which is this much of a screen's: brighter, the film curve it is shown by would bleach orange to yellow. */
-const BRIGHTEST = 0.7;
+const isGiant = ({ surface }: SurfaceInput['world']): boolean => surface === 'gaseous';
 
-/** Whether a world has anything hot enough to shine. */
-export const canGlow = ({ world }: Pick<SurfaceInput, 'world'>): boolean =>
-  world.surface === 'molten' || (world.volcanic && world.surface === 'volcanic');
+/** Whether a world has anything hot enough to shine: melt, ground, or a giant's gas. */
+export const canGlow = ({ world, frame }: Pick<SurfaceInput, 'world' | 'frame'>): boolean =>
+  world.surface === 'molten' ||
+  (world.volcanic && world.surface === 'volcanic') ||
+  // The middle of a day side that never ends is far hotter than the mean.
+  world.temperature > (frame.dayside ? 0.72 : 0.95) * DARK;
 
 /** cd/m², a black body's at 2,042 K, where platinum freezes: what the candela was once defined by. */
 const PLATINUM = 6e5;
@@ -84,7 +96,12 @@ const BLACK_BALL = 278;
  * The sunlight is reckoned from the world's own heat, so too bright for one that its air keeps hot.
  */
 export function glowByDay({ world }: Pick<SurfaceInput, 'world'>): number {
-  const melt = world.surface === 'molten' ? world.temperature + 260 : 1450;
+  const melt =
+    world.surface === 'molten'
+      ? world.temperature + 260
+      : world.volcanic
+        ? 1450
+        : world.temperature;
   const own = (PLATINUM * luminanceAt(melt)) / luminanceAt(2042);
   const lux = SUNLIGHT * (world.temperature / BLACK_BALL) ** 4;
   const thrownBack = (0.1 * lux) / Math.PI;
@@ -92,58 +109,66 @@ export function glowByDay({ world }: Pick<SurfaceInput, 'world'>): number {
   return seen / (1 + seen);
 }
 
+/**
+ * How much of what glows at a place by day the night has too, 0 to 1: all of it on a world that turns, or whose air keeps its night as hot. A day side is
+ * never darker than such ground at night, as it has sunlight besides. But under a star that never moves, over bare rock, ground far hotter than any
+ * night's is there to be compared with its sunlight alone, and that outshines it.
+ */
+export function nightGlow(input: SurfaceInput): number {
+  const { frame } = input;
+  if (!frame.dayside) return 1;
+  const [x, y] = [Math.cos(frame.facing ?? 0), Math.sin(frame.facing ?? 0)];
+  const climate = climateOf(input);
+  return shining(climate.at(-x, -y, 0)) / Math.max(shining(climate.at(x, y, 0)), 1e-9);
+}
+
+/** How a world's glow is drawn by day (`app/render/glowMaterial.ts`). */
+export interface GlowLook {
+  byDay: number;
+  night: number;
+}
+export const glowLook = (input: SurfaceInput): GlowLook => ({
+  byDay: glowByDay(input),
+  night: nightGlow(input),
+});
+
 /** A world's glow, RGBA in sRGB, as big as its map; null where nothing on it shines. */
 export function glowMap(
-  { width, height, unit, other, share, melt, temperature }: SurfaceLayers,
+  { unit, other, share, mix, melt, temperature }: SurfaceLayers,
   input: SurfaceInput,
 ): Uint8ClampedArray<ArrayBuffer> | null {
   if (!canGlow(input)) return null;
-  // Only where all the ground is molten or nearly: anywhere else rock so hot has a star over it that outshines it.
-  const all = input.world.surface === 'molten';
-  // Exposed for the hottest rock there is much of, a hundredth of the world.
-  const heats = new Float64Array(HOTTEST / STEP + 1);
+  const gas = isGiant(input.world);
   const holds = (at: number): number =>
     (unit[at] === UNIT.melt ? 1 - share[at]! / 255 : 0) +
     (other[at] === UNIT.melt && unit[at] !== UNIT.melt ? share[at]! / 255 : 0);
-  let area = 0;
   let any = false;
-  const stepOf = (kelvin: number): number => Math.min(HOTTEST / STEP, Math.round(kelvin / STEP));
-  for (let at = 0; at < unit.length; at++) {
-    if (melt[at]! === 0 && !all) continue;
-    const by = Math.cos(rowLatitude(Math.floor(at / width), height));
-    const part = holds(at);
-    if (part > 0) {
-      heats[stepOf(melt[at]!)]! += part * by;
-      any = true;
-    }
-    if (all) heats[stepOf(temperature[at]!)]! += (1 - part) * by;
-  }
-  if (!any && !all) return null;
-  let brightest = heats.length - 1;
-  while (brightest > 0 && (area += heats[brightest]!) < 0.006 * width * height) brightest--;
-  const full = luminanceAt(Math.max(EXPOSED, all ? brightest * STEP : 0));
   const out = new Uint8ClampedArray(4 * unit.length);
   for (let at = 0; at < unit.length; at++) {
     const o = 4 * at;
     out[o + 3] = 255;
     const part = melt[at]! === 0 ? 0 : holds(at);
-    if (part === 0 && !all) continue;
+    const own = temperature[at]!;
+    if (part === 0 && own < DARK) continue;
     let [r, g, b] = [0, 0, 0];
+    // Its own hue at every brightness: were the parts let run over, orange would clip to yellow.
     const add = (kelvin: number, much: number) => {
-      const k = 3 * stepOf(kelvin);
-      r += much * LIGHT[k]!;
-      g += much * LIGHT[k + 1]!;
-      b += much * LIGHT[k + 2]!;
+      const step = Math.min(HOTTEST / STEP, Math.round(kelvin / STEP));
+      const k = 3 * step;
+      const by =
+        (much * SHINING[step]!) / Math.max(LIGHT[k]!, LIGHT[k + 1]!, LIGHT[k + 2]!, 1e-300);
+      r += by * LIGHT[k]!;
+      g += by * LIGHT[k + 1]!;
+      b += by * LIGHT[k + 2]!;
     };
     if (part > 0) add(melt[at]!, part);
-    if (all) add(temperature[at]!, 1 - part);
-    const y = luminance(r, g, b);
-    if (!(y > 0)) continue;
-    // Its own hue at every brightness: were the parts let run over, orange would clip to yellow.
-    const by = (BRIGHTEST * Math.min(1, (y / full) ** SEEN)) / Math.max(r, g, b);
-    out[o] = Math.round(srgbByte(r * by));
-    out[o + 1] = Math.round(srgbByte(g * by));
-    out[o + 2] = Math.round(srgbByte(b * by));
+    // Gas shines from the deep, dark gaps between its high clouds: as hot as at 1 bar, which its temperature is saved for.
+    if (own >= DARK) add(own, gas ? 0.35 + 0.65 * (mix[at]! / 255) : 1 - part);
+    if (!(r > 0)) continue;
+    any = true;
+    out[o] = Math.round(srgbByte(r));
+    out[o + 1] = Math.round(srgbByte(g));
+    out[o + 2] = Math.round(srgbByte(b));
   }
-  return out;
+  return any ? out : null;
 }

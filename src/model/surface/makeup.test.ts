@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { surfaceFeatures } from './features';
 import type { SurfaceInput } from './input';
 import { createLayers, FINEST_WIDTH, surfaceAt, surfaceLayers } from './layers';
-import { makeupOf } from './makeup';
+import { airborneDust, makeupOf } from './makeup';
 import { paint } from './paint';
 import { testInputs } from './testInputs';
 
@@ -61,5 +61,35 @@ describe('nothing is decided while painting', () => {
         expect(point.melt).toBeLessThanOrEqual(layers.melt[column]!);
       }
     }
+  });
+});
+
+describe('dust in the air (sprint 16d, step 12)', () => {
+  const { desert, warmEarth, moon, callisto } = testInputs();
+  const under = (input: SurfaceInput, pressure: number, cover?: number): SurfaceInput => ({
+    ...input,
+    world: {
+      ...input.world,
+      atmosphere: { ...input.world.atmosphere, pressure },
+      ...(cover === undefined ? {} : { water: { depth: 3 * cover, cover } }),
+    },
+  });
+
+  it('is Mars’s under Mars’s air and the Earth’s over an Earth’s seas', () => {
+    expect(airborneDust(under(desert, 0.0061))).toBeCloseTo(0.5, 1);
+    expect(airborneDust(under(warmEarth, 1.013, 0.71))).toBeCloseTo(0.03, 2);
+  });
+
+  it('is more in denser air and over drier ground, and none in a vacuum, on ice, or under a closed deck', () => {
+    expect(airborneDust(under(desert, 5))).toBeGreaterThan(airborneDust(under(desert, 0.1)));
+    expect(airborneDust(under(warmEarth, 1, 0.1))).toBeGreaterThan(
+      5 * airborneDust(under(warmEarth, 1, 0.7)),
+    );
+    for (const none of [moon, callisto, under(desert, 200)]) expect(airborneDust(none)).toBe(0);
+  });
+
+  it('comes with lava weathered brown, which stays black without air', () => {
+    expect(makeupOf(moon).weatheredLava).toBe(0);
+    expect(makeupOf(under(desert, 3)).weatheredLava).toBe(1);
   });
 });

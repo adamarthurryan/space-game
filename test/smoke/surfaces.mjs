@@ -228,7 +228,7 @@ const litGround = (page, light, rgba, toStar, places) =>
     async ([light, rgba, toStar, places]) => {
       const code = await (await fetch('/src/app/render/surfaceTextures.ts')).text();
       const THREE = await import(code.match(/from "([^"]*\/three\.js[^"]*)"/)[1]);
-      const { lightBody, glint, dustLight, airLight, airThrough } =
+      const { lightBody, glint, dustLight, airLight, airOver, airThrough } =
         await import('/src/app/render/bodyLight.ts');
       const map = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
       map.colorSpace = THREE.SRGBColorSpace;
@@ -258,16 +258,18 @@ const litGround = (page, light, rgba, toStar, places) =>
         const normal = [u, v, Math.sqrt(1 - u * u - v * v)];
         const cosine = normal.reduce((sum, c, k) => sum + c * toStar[k], 0);
         const shine = light.water ? glint(normal, toStar, [0, 0, 1], light.water) : [0, 0, 0];
-        const ground = linear.slice(0, 3).map((albedo, k) => {
+        const water = light.water && rgba[3] < 255 ? 1 - rgba[3] / 255 : 0;
+        const over = light.air && airOver(light.air, water);
+        const ground = linear.slice(0, 3).map((map, k) => {
+          const albedo = map * (light.water?.tint?.[k] ?? 1);
           const share = light.dust
             ? dustLight(albedo * light.dust.albedo, cosine, normal[2])
             : Math.max(cosine, 0);
           if (!light.air || cosine <= 0) return (share * albedo) / Math.PI;
           // The same through the air over it, which sends light back too.
-          const [under, over] = [airThrough, airLight].map((f) =>
-            f(light.air[k], cosine, normal[2]),
-          );
-          return (share * albedo * under + cosine * over) / Math.PI;
+          const under = airThrough(over.depth[k], cosine, normal[2]);
+          const back = airLight(over.depth[k], cosine, normal[2], over.given[k]);
+          return (share * albedo * under + cosine * back) / Math.PI;
         });
         return {
           drawn: [...pixel.slice(0, 3)],
@@ -360,8 +362,9 @@ async function run(page, check) {
     [-0.2, 0.3],
     [-0.8, 0],
   ];
-  for (const [what, from, rgba, shines] of [
+  for (const [what, from, rgba, shines, tint] of [
     ['open water', 'alpha', [10, 30, 60, 0], true],
+    ["the real Earth's sea, tinted", 'colour', [30, 59, 118, 255], true, [0.6, 0.6, 0.4]],
     ['land', 'alpha', [10, 30, 60, 255], false],
     ["the real Earth's sea", 'colour', [30, 59, 118, 255], true],
     ['its forest', 'colour', [43, 63, 19, 255], false],
@@ -369,7 +372,7 @@ async function run(page, check) {
   ]) {
     const lit = await litGround(
       page,
-      { dust: null, water: { from, air, inMap: true } },
+      { dust: null, water: { from, air, inMap: true, ...(tint && { tint }) } },
       rgba,
       round,
       spots,
@@ -401,19 +404,30 @@ async function run(page, check) {
 
   // 0. And through a world's own air, blue first, and none of it at night.
   const airy = { dust: null, water: { from: 'alpha', air: [0.2, 1, 4], inMap: false } };
-  const veiled = await litGround(
-    page,
-    { ...airy, air: airy.water.air },
-    [10, 30, 60, 0],
-    round,
-    spots,
-  );
+  const clean = { sea: [0.2, 1, 4], land: [0.02, 0.1, 0.4], dust: 0, grains: [1, 1, 1] };
+  const veiled = await litGround(page, { ...airy, air: clean }, [10, 30, 60, 0], round, spots);
   check(
     veiled.every((p) => near(p.drawn, p.wet)) &&
       veiled[2].drawn[2] > 2 * veiled[2].drawn[0] &&
       veiled[3].drawn.every((c) => c === 0),
     `0. ground and glint under air are drawn as worked out: ${JSON.stringify(veiled)}`,
   );
+  // 0. Dust in it is warm over dark dry land, on a world with seas and on one without, and leaves the sea blue.
+  const gritty = { ...clean, dust: 0.7, grains: [0.9, 0.78, 0.55] };
+  for (const [what, light, alpha] of [
+    ['land by a sea', { ...airy, air: gritty }, 255],
+    ['a world without seas', { dust: null, water: null, air: gritty }, 255],
+    ['the sea', { ...airy, air: gritty }, 0],
+  ]) {
+    // Grey land, so that any warmth is the dust's; all the places together, as each is dark and rounded.
+    const rgba = alpha ? [60, 60, 60, 255] : [27, 23, 21, 0];
+    const lit = await litGround(page, light, rgba, round, spots);
+    const [r, b] = [0, 2].map((k) => lit.reduce((sum, p) => sum + p.drawn[k], 0));
+    check(
+      lit.every((p) => near(p.drawn, alpha ? p.ground : p.wet)) && (alpha ? r > b : b > r),
+      `0. dusty air over ${what} is drawn as worked out: ${JSON.stringify(lit)}`,
+    );
+  }
 
   // 0. In the game, on the real Earth: at a half phase the Pacific mirrors the Sun half way round to it, and the night is
   // black. Water that glints is white, else deep blue.

@@ -1,4 +1,4 @@
-import { SRGBColorSpace, TextureLoader, type Texture } from 'three';
+import { NoColorSpace, SRGBColorSpace, TextureLoader, type Texture } from 'three';
 
 /**
  * Lazy texture loading for bodies (S8b-3 in planning/archive/sprint-8b.md): a map is requested the first
@@ -39,8 +39,11 @@ export class BodyTextures {
   /**
    * Requests `url` (once) and calls `onReady` when it has loaded, at once if it already has.
    * A failure is logged once and `onReady` is never called, so the flat sphere stays.
+   *
+   * `amount` is for a picture that says how much of something there is (the Earth's clouds), not a colour: read as
+   * one, the GPU would undo sRGB's curve and make a half into a fifth.
    */
-  request(url: string, onReady: (t: Texture) => void): void {
+  request(url: string, onReady: (t: Texture) => void, amount = false): void {
     const e = this.entries.get(url);
     if (e?.state === 'loaded') onReady(e.texture);
     else if (e?.state === 'pending') e.waiting.push(onReady);
@@ -50,7 +53,7 @@ export class BodyTextures {
       this.load(
         url,
         (texture) => {
-          texture.colorSpace = SRGBColorSpace;
+          texture.colorSpace = amount ? NoColorSpace : SRGBColorSpace;
           texture.anisotropy = this.anisotropy;
           this.entries.set(url, { state: 'loaded', texture });
           for (const f of pending.waiting) f(texture);

@@ -20,9 +20,9 @@ import { getBody, type Body, type BodySystem } from '../../../model/system/body'
 import { bodyOrientation } from '../../../model/system/orientation';
 import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input';
 import { skyOf, type Sky } from '../../../model/surface/clouds';
-import { glowByDay } from '../../../model/surface/glow';
+import { glowLook } from '../../../model/surface/glow';
 import { familyOf } from '../../../model/surface/layers';
-import { makeupOf } from '../../../model/surface/makeup';
+import { makeupOf, type Makeup } from '../../../model/surface/makeup';
 import { eyeWhite } from '../../../model/surface/paint';
 import { auroraOf } from '../../../model/surface/aurora';
 import type { SurfaceDetail } from '../../store/settings';
@@ -104,6 +104,8 @@ interface BodyMesh {
    * family, which wears its image or a generic map.
    */
   surface: SurfaceInput | null;
+  /** …and what that is made of. */
+  makeup: Makeup | undefined;
   /** The flat sphere's colour under no map: `bodyStyle`'s for a generic one, and its own map's mean. */
   tint: { generic: string; own: string };
   /** Its own map, unless Settings → Graphics → Surface detail is Generic. */
@@ -196,6 +198,7 @@ export class BodyLayer implements MapLayer {
       const { tint, texture } = bodyStyle(body).surface;
       const input = texture ? null : surfaceInputOf(system, id);
       const surface = input && familyOf(input.world) ? input : null;
+      const makeup = surface ? makeupOf(surface) : undefined;
       const sky = surface && skyOf(surface);
       const own =
         sky?.opaque === true
@@ -210,8 +213,8 @@ export class BodyLayer implements MapLayer {
         lightBody(
           material,
           {
-            ...bodyLight(body, !!texture || !!surface),
-            white: surface && eyeWhite(makeupOf(surface)),
+            ...bodyLight(body, !!texture || !!surface, makeup),
+            white: makeup ? eyeWhite(makeup) : null,
           },
           overhead,
         );
@@ -224,6 +227,7 @@ export class BodyLayer implements MapLayer {
         mesh,
         requested: false,
         surface,
+        makeup,
         tint: { generic: tint, own },
         skin: null,
         sky,
@@ -276,11 +280,16 @@ export class BodyLayer implements MapLayer {
       const shell = createCloudShell(this.geometry);
       b.mesh.add(shell);
       b.clouds = shell;
-      this.textures.request(clouds, (t) => {
-        shell.material.alphaMap = t;
-        shell.material.needsUpdate = true;
-        shell.visible = true;
-      });
+      // How much is hidden, not a colour.
+      this.textures.request(
+        clouds,
+        (t) => {
+          shell.material.alphaMap = t;
+          shell.material.needsUpdate = true;
+          shell.visible = true;
+        },
+        true,
+      );
     }
     this.addRings(b);
     const atmosphere = this.atmosphereOf(b);
@@ -298,7 +307,8 @@ export class BodyLayer implements MapLayer {
   }
 
   private atmosphereOf(b: BodyMesh) {
-    if (b.surface && this.detail !== 'generic' && drawnAir(b.body)) return limbStyle(b.body, b.sky);
+    if (b.surface && this.detail !== 'generic' && drawnAir(b.body))
+      return limbStyle(b.body, b.sky, b.makeup);
     return atmosphereStyle(b.body, this.detail === 'generic' ? b.tint.generic : b.tint.own);
   }
 
@@ -337,14 +347,18 @@ export class BodyLayer implements MapLayer {
   private wearOwn(b: BodyMesh, input: SurfaceInput): void {
     const m = b.mesh.material;
     if (m instanceof MeshLambertMaterial)
-      lightBody(m, { ...bodyLight(b.body, true), white: eyeWhite(makeupOf(input)) }, b.overhead);
+      lightBody(
+        m,
+        { ...bodyLight(b.body, true, b.makeup), white: eyeWhite(b.makeup!) },
+        b.overhead,
+      );
     b.skin = this.surfaces.add(input, ({ map, normalMap, emissiveMap, wind }) => {
       if (!(m instanceof MeshLambertMaterial)) return;
       // Only a first map, or the first with slopes or without, changes the shader.
       if (!m.map || !m.normalMap !== !normalMap) m.needsUpdate = true;
       m.map = map;
       m.normalMap = normalMap;
-      if (emissiveMap && !m.emissiveMap) addGlow(m, glowByDay(input));
+      if (emissiveMap && !m.emissiveMap) addGlow(m, glowLook(input));
       else if (!emissiveMap && m.emissiveMap) removeGlow(m);
       m.emissiveMap = emissiveMap;
       m.color.set(0xffffff);
@@ -360,7 +374,7 @@ export class BodyLayer implements MapLayer {
     const skin = this.surfaces.add(
       input,
       ({ map, emissiveMap }, { clouds }) => {
-        shell.wear(map, emissiveMap, clouds!, glowByDay(input));
+        shell.wear(map, emissiveMap, clouds!, glowLook(input));
         setCover(b.overhead, map);
       },
       true,

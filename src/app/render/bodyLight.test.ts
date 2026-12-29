@@ -11,6 +11,7 @@ import {
   lightBody,
   looseGround,
   airLight,
+  airOver,
   airThrough,
   createOverhead,
   seaSlopes,
@@ -232,6 +233,31 @@ describe('the light of the air (sprint 16d’s step 9a)', () => {
     expect(airLight(0.1, 0.5, 0.2)).toBeGreaterThan(3 * airLight(0.1, 0.5, 1));
   });
 
+  it('is duller where its grains soak light up, and as dull as they are however deep', () => {
+    for (const depth of [0.1, 1, 10])
+      expect(airLight(depth, 0.8, 0.9, 0.7)).toBeLessThan(airLight(depth, 0.8, 0.9));
+    // Thin, by the light each grain gives back; deep, Hapke's bright, still cloud of them.
+    expect(airLight(1e-3, 1, 1, 0.5) / airLight(1e-3, 1, 1)).toBeCloseTo(0.5, 2);
+    expect(airLight(1e4, 1, 1, 0.75) / airLight(1e4, 1, 1)).toBeCloseTo(1 / 3, 2);
+  });
+
+  it('is warm with dust in it over land, whatever its blue, and still blue over the sea', () => {
+    const air = {
+      sea: [0.2, 0.45, 1.1],
+      land: [0.02, 0.05, 0.12],
+      dust: 0.5,
+      grains: [0.9, 0.78, 0.55],
+    } as const;
+    const light = (water: number) => {
+      const { depth, given } = airOver(air, water);
+      return [0, 1, 2].map((k) => airLight(depth[k]!, 0.7, 0.8, given[k]));
+    };
+    expect(light(0)[0]).toBeGreaterThan(light(0)[2]!);
+    expect(light(1)[2]).toBeGreaterThan(1.3 * light(1)[0]!);
+    // As it was with none, whichever is under it.
+    expect(airOver({ ...air, dust: 0 }, 1)).toEqual({ depth: [...air.sea], given: [1, 1, 1] });
+  });
+
   it('is black at night', () => {
     expect(airLight(5, 0, 0.5)).toBe(0);
     expect(0.02 * airLight(5, 0.02, 0.5)).toBeLessThan(0.01);
@@ -273,15 +299,21 @@ describe('which light a body has', () => {
       dust: null,
       water: { from: 'alpha', inMap: false },
     });
-    // Its ground is seen through its air, and its glint too, and a deeper one's less.
+    // Its ground is seen through its air, its sea by all of it and its land by no more than some of the Earth's.
     const deep = world('callisto', {
       atmosphere: { ...thick, pressure: 100 },
       surface: 'ocean',
       ocean: 'surface',
     });
     const [a, b] = [bodyLight(wet, true), bodyLight(deep, true)];
-    expect(b.air![0] / a.air![0]).toBeCloseTo(100, 5);
-    expect(b.water!.air).toEqual(b.air);
+    expect(b.air!.sea[0] / a.air!.sea[0]).toBeGreaterThan(10);
+    expect(b.air!.sea[0] / a.air!.sea[0]).toBeLessThan(15);
+    expect(b.air!.land[0]).toBeLessThan(2 * a.air!.land[0]);
+    expect(a.air!.land[2] / a.air!.sea[2]).toBeGreaterThan(0.6);
+    // Deep air dims its glint, and makes it hardly redder than an Earth's.
+    const redder = ({ water }: ReturnType<typeof bodyLight>) => water!.air[2] - water!.air[0];
+    expect(b.water!.air[0]).toBeGreaterThan(a.water!.air[2]);
+    expect(redder(b)).toBeLessThan(2 * redder(a));
     expect(bodyLight(deep, false).air).toBeUndefined();
     // A generic map holds no mask, and a sea under hydrogen or ice isn't seen.
     expect(bodyLight(wet, false).water).toBeNull();
@@ -332,10 +364,20 @@ describe('the shader', () => {
   it('shows a world’s air, wind and clouds’ shadows by uniforms that change without a new shader', () => {
     const m = new MeshLambertMaterial();
     const over = createOverhead(5000);
-    lightBody(m, { dust: null, water: null, air: [0.1, 0.2, 0.5] }, over);
+    lightBody(
+      m,
+      {
+        dust: null,
+        water: null,
+        air: { sea: [0.1, 0.2, 0.5], land: [0.1, 0.2, 0.3], dust: 0.4, grains: [1, 0.8, 0.6] },
+      },
+      over,
+    );
     expect(m.defines).toHaveProperty('UNDER_AIR');
     const { uniforms } = compile(m);
-    expect(uniforms['uDepth']).toEqual({ value: [0.1, 0.2, 0.5] });
+    expect(uniforms['uSeaAir']).toEqual({ value: [0.1, 0.2, 0.5] });
+    expect(uniforms['uLandAir']).toEqual({ value: [0.1, 0.2, 0.3] });
+    expect(uniforms['uDust']).toEqual({ value: [1, 0.8, 0.6, 0.4] });
     expect(uniforms['uAirOn']).toBe(over.uAirOn);
     expect(over.uLift.value).toBeCloseTo(0.002, 10);
     lightBody(m, { dust: null, water: null }, over);
@@ -345,11 +387,11 @@ describe('the shader', () => {
   it('goes with a glow, and leaves a plain body three.js’s own', () => {
     const m = new MeshLambertMaterial();
     lightBody(m, dust(1));
-    addGlow(m, 0.5);
-    expect(compile(m).fragmentShader).toContain('glowByDay');
+    addGlow(m, { byDay: 0.5, night: 1 });
+    expect(compile(m).fragmentShader).toContain('uGlow');
     expect(compile(m).fragmentShader).toContain('RE_Direct_Body');
     removeGlow(m);
-    expect(compile(m).fragmentShader).not.toContain('glowByDay');
+    expect(compile(m).fragmentShader).not.toContain('uGlow');
     lightBody(m, { dust: null, water: null });
     expect(compile(m).fragmentShader).toBe(ShaderLib.lambert.fragmentShader);
     expect(m.customProgramCacheKey()).toBe('');

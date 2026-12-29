@@ -37,6 +37,12 @@ export interface Makeup {
   };
   /** How deep in dust old lava lies, 0 to 1. */
   dusted: number;
+  /** How far lava that has cooled has weathered since, 0 to 1: none bare to space, all of it under real air. */
+  weatheredLava: number;
+  air: {
+    /** Optical depth, straight up, of the dust its winds keep in the air (`airborneDust`). */
+    dust: number;
+  };
   ice: {
     /** `dirtOf`: how much dark matter is in the top of it, before place and weather. */
     dirt: number;
@@ -139,16 +145,20 @@ function crustIn(input: SurfaceInput, family: SurfaceFamily | null): Makeup['cru
   return { pale: range(rng, 0.62, 1.2), warm: range(rng, -0.13, 0.11), carbon };
 }
 
+/** Earth masses: under this a giant is a sub-Neptune, whose haze light makes of methane. */
+const SMALL_GIANT = 22;
+
 function gasIn(input: SurfaceInput): Makeup['gas'] {
   if (input.world.surface === 'hycean' || !isGas(input.world)) return null;
-  const { balance, heavy, haze } = giantFacts(input);
+  const { balance, heavy, haze, mass } = giantFacts(input);
+  const chanced = next(fork(createRng(input.world.seed), 'stain'));
   // Ammonia clouds rise over it by about Saturn's warmth, and rich air shows it at more.
   const methane = heavy * (1 - smoothstep(55 + 25 * heavy, 75 + 45 * heavy, balance));
   return {
     balance,
     methane,
-    // More on some worlds than on others.
-    stain: next(fork(createRng(input.world.seed), 'stain')),
+    // More on some worlds than on others. On a small one it is what its haze is made of, so the hazier the browner.
+    stain: mass < SMALL_GIANT ? Math.min(1, 0.3 + 0.7 * haze + 0.35 * chanced) : chanced,
     haze,
     // Storms are red only where ammonia clouds are.
     redStorms:
@@ -158,6 +168,43 @@ function gasIn(input: SurfaceInput): Makeup['gas'] {
       (1 - haze),
   };
 }
+
+/** Of dust in the air, optical depth in visible light: Mars's between its storms, at its 0.006 bar (a round figure), and
+ * the whole Earth's, under its 71% of sea (0.030 ± 0.010: Ridley et al. 2016, as Kok et al. 2017 quote it).
+ */
+const MARS_DUST = { depth: 0.5, bar: 0.0061 };
+const EARTH_DUST = { depth: 0.03, bar: 1.013, sea: 0.71 };
+/**
+ * The same winds' work lifts more in denser air: the power a world's sunlight gives its winds, ρ u³, changes little, so the winds weaken only as
+ * ρ^−1/3, and what they need to lift sand as ρ^−1/2 (Bagnold's threshold), so they pass it by ρ^1/6 more. A dry Earth would have
+ * some 1.2, about what lies over the Sahara's dustiest ground.
+ */
+const DENSER = 1 / 6;
+const dryDust = (bar: number): number => MARS_DUST.depth * (bar / MARS_DUST.bar) ** DENSER;
+/** Water binds the ground round it, and its rain washes the air: exponential in the share it covers, by the Earth's. */
+const WASHED = Math.log(dryDust(EARTH_DUST.bar) / EARTH_DUST.depth) / EARTH_DUST.sea;
+
+/**
+ * How much dust hangs in a world's air, as optical depth straight up (sprint 16d's step 12): by how much of its ground is dry, its air's
+ * weight, and the sunlight that drives its winds, which no closed deck lets down. None where there is no air to lift it, nor on ice.
+ */
+export function airborneDust(input: Pick<SurfaceInput, 'world'>): number {
+  const { atmosphere, water, ice, surface } = input.world;
+  const bar = atmosphere.pressure ?? 0;
+  const family = familyOf(input.world);
+  if (!(isDryRock(family) || family === 'wet') || surface === 'molten' || ice.global) return 0;
+  // Mars's air is about the thinnest that lifts any.
+  const lifts = smoothstep(
+    Math.log(0.0005),
+    Math.log(MARS_DUST.bar),
+    Math.log(Math.max(bar, 1e-9)),
+  );
+  if (lifts === 0) return 0;
+  const calm = smoothstep(...CALM, bar);
+  return lifts * (1 - calm) * dryDust(bar) * Math.exp(-WASHED * (water?.cover ?? 0));
+}
+/** bar: past the first a dry world's deck begins to shut its sun out, and under the second, Venus's, the wind near the ground is a metre a second. */
+const CALM = [20, 92] as const;
 
 const MOON_GRAVITY = 1.62;
 const MOON_RADIUS = 1737;
@@ -175,12 +222,17 @@ export function makeupOf(input: SurfaceInput): Makeup {
     temperature,
     crust: crustIn(input, family),
     rust: rustIn(input, family),
-    // Under crushing air there is no dust to bury it, and with none, no wind to bring any.
+    // Under crushing air no wind brings any dust to bury it, and with none, none can.
     dusted: !weathered
       ? 0
       : isDryRock(family)
-        ? 1 - smoothstep(2, 40, atmosphere.pressure ?? 0)
+        ? 1 - smoothstep(...CALM, atmosphere.pressure ?? 0)
         : 1,
+    // Gas and water rot its glass to rust and clay; the thinnest air, as Mars's, slowly.
+    weatheredLava: weathered
+      ? 0.5 + 0.5 * smoothstep(Math.log(0.006), 0, Math.log(atmosphere.pressure ?? 1e-9))
+      : 0,
+    air: { dust: airborneDust(input) },
     ice: {
       dirt: dirtOf(input),
       ownRock: traits.includes('unlayered') ? 1 : traits.includes('layered') ? 0 : 0.45,

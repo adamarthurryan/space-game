@@ -361,6 +361,20 @@ export function volcanoField(
           // Where two volcanoes' flows meet, the newer lies on top.
           if (out.flow > 1 || tone > out.tone) out.tone = tone;
           if (u < out.flow) out.flow = u;
+          // A flood that is running now is open along its channels and where it breaks out at its ends, under a crust elsewhere.
+          if (age === AGES - 1 && v.fissure > 0 && v.heat > 0) {
+            const runs = Math.abs(streakAt(58 * turn + v.own + 31, 2.1 * r) - 0.5);
+            const breaks = streakAt(17 * turn + v.own + 7, 3.4 * r);
+            const open =
+              0.8 *
+              smoothstep(0.09, 0.02, runs) *
+              smoothstep(0.42, 0.62, breaks) *
+              smoothstep(1, 0.85, u);
+            if (open > out.open) {
+              out.open = open;
+              out.heat = v.heat - 60 * u;
+            }
+          }
           break;
         }
         if (v.fissure > 0 && v.heat > 0) {

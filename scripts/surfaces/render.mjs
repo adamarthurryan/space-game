@@ -79,7 +79,7 @@ const { familyOf, surfaceLayers } = await load('src/model/surface/layers.ts');
 const { makeupOf } = await load('src/model/surface/makeup.ts');
 const { eyeWhite, paint } = await load('src/model/surface/paint.ts');
 const { slopeMap } = await load('src/model/surface/slopes.ts');
-const { glowMap, glowByDay } = await load('src/model/surface/glow.ts');
+const { glowMap, glowLook } = await load('src/model/surface/glow.ts');
 const { cloudMap } = await load('src/model/surface/clouds.ts');
 if (opt.kind && !SURFACE_TYPES.includes(opt.kind)) {
   throw new Error(`--kind must be one of ${SURFACE_TYPES.join(', ')}`);
@@ -202,11 +202,16 @@ function globe(sheet, map, left, top, size, { frame }) {
             own[0] * lx + (own[1] * ct - own[2] * st) * ly + (own[1] * st + own[2] * ct) * lz;
         }
         const light = SUN * Math.max(0, facing) + AMBIENT;
-        const shine = map.glow ? 1 - (1 - map.byDay) * smooth(-0.05, 0.3, day) : 0;
-        for (let c = 0; c < 3; c++) {
-          sum[c] += LINEAR[map.data[4 * at + c]] * light;
-          if (map.glow) sum[c] += LINEAR[map.glow[4 * at + c]] * shine;
-        }
+        const ground = [0, 1, 2].map((c) => LINEAR[map.data[4 * at + c]] * light);
+        const glow = [0, 1, 2].map((c) => (map.glow ? LINEAR[map.glow[4 * at + c]] : 0));
+        // As `app/render/glowMaterial.ts`.
+        const [sunlit, glows] = [ground, glow].map(luminance);
+        const most = glows * (1 + (map.look.night - 1) * smooth(-0.05, 0.1, facing));
+        const shine = Math.max(
+          map.look.byDay,
+          (Math.cbrt(most ** 3 + sunlit ** 3) - sunlit) / Math.max(glows, 1e-6),
+        );
+        for (let c = 0; c < 3; c++) sum[c] += ground[c] + glow[c] * shine;
       }
       const at = 4 * ((top + py) * sheet.width + left + px);
       const seen = film(sum.map((s) => s / 4));
@@ -214,6 +219,7 @@ function globe(sheet, map, left, top, size, { frame }) {
     }
   }
 }
+const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const smooth = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -267,7 +273,7 @@ for (const { seed, input } of worlds) {
     data: paint(layers, makeupOf(input), 'visible', { lit: !opt.flat }),
     slopes: slopeMap(layers, input),
     glow: glowMap(layers, input),
-    byDay: glowByDay(input),
+    look: glowLook(input),
   };
   const ms = [middle - start, performance.now() - middle].map((t) => Math.round(t));
   // As the map shows it: the eye takes a bare world's own ground for nearly white.

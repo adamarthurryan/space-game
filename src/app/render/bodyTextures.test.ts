@@ -1,4 +1,4 @@
-import { SRGBColorSpace, Texture } from 'three';
+import { NoColorSpace, SRGBColorSpace, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { BodyTextures, TEXTURE_LOAD_PX, wantsTexture, type LoadTexture } from './bodyTextures';
 
@@ -36,6 +36,15 @@ describe('body textures (S8b-3)', () => {
     tex.request('textures/bodies/earth.webp', c);
     expect(c).toHaveBeenCalledWith(t);
     expect(calls).toHaveLength(1);
+  });
+
+  it('reads a picture of an amount as it is, with no curve undone', () => {
+    const { calls, load } = fakeLoader();
+    const tex = new BodyTextures(load, 1);
+    const a = vi.fn();
+    tex.request('textures/bodies/earth-clouds.webp', a, true);
+    calls[0]!.ok();
+    expect((a.mock.calls[0]![0] as Texture).colorSpace).toBe(NoColorSpace);
   });
 
   it('logs a failure once and never retries it', () => {

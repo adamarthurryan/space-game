@@ -23,6 +23,7 @@ import {
   PALETTE,
   RED_STORM,
   SEA_LAVA,
+  WEATHERED_LAVA,
   srgbByte,
   type Reflectance,
 } from './palette';
@@ -261,7 +262,10 @@ export function rampsOf(makeup: Makeup): (Ramp | null)[] {
       if (weathered) {
         // No wind of the star's wears ground under air, so new ground is no brighter; nor has new lava rusted.
         fresh = 0;
-        if (u === 'lava') clean = mixed(clean, DUSTY_LAVA, makeup.dusted);
+        if (u === 'lava') {
+          clean = mixed(clean, DUSTY_LAVA, makeup.dusted);
+          dark = mixed(dark, WEATHERED_LAVA, makeup.weatheredLava);
+        }
         const less = u === 'bare-rock' && dry ? 0.6 : 1;
         clean = times(clean, mixed([1, 1, 1], rock, less));
         dark = times(dark, mixed([1, 1, 1], rock, u === 'lava' ? 0.25 : less));

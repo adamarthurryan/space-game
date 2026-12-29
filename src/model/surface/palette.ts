@@ -87,10 +87,14 @@ export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
 };
 
 /**
- * Lava under air: its dry end is weathered and buried in dust, not the Moon's bare sea floor. The dark
- * end is as `PALETTE`'s, a new flow.
+ * Lava under air: its dry end is weathered and buried in dust, not the Moon's bare sea floor.
  */
 export const DUSTY_LAVA: Reflectance = [0.215, 0.185, 0.15];
+/**
+ * …and its dark end is weathered too, as gas and water turn a flow's black glass to rust and clay: Hawaii's flows go from black to brown in some
+ * thousands of years, while the ground is still bare rock. Only what is new (`new-lava`) stays black. A judgement, by pictures of Hawaii's.
+ */
+export const WEATHERED_LAVA: Reflectance = [0.105, 0.079, 0.058];
 
 /** Ground's rust: iron oxides made cool and wet (goethite, ochre) and hot or dry (hematite, red), as factors. */
 export const OCHRE: Reflectance = [1.1, 0.95, 0.73];

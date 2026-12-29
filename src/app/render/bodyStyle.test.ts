@@ -358,10 +358,28 @@ describe('a generated world’s air (sprint 16d’s step 9a)', () => {
   it('has no depth where there is next to none, and grows with it', () => {
     expect(drawnAir(getBody(sys, 'earth'))).toBeNull();
     expect(drawnAir(under({ nitrogen: 1e-4 }))).toBeNull();
-    expect(drawnAir(under({ nitrogen: 10 }))![2]).toBeCloseTo(
-      10 * drawnAir(under({ nitrogen: 1 }))![2],
-      10,
-    );
+    const [one, ten] = [1, 10].map((bar) => drawnAir(under({ nitrogen: bar }))!);
+    expect(ten!.sea[2] / one!.sea[2]).toBeGreaterThan(8.5);
+    expect(ten!.sea[2] / one!.sea[2]).toBeLessThan(10);
+    // Over land its blue stops growing past the Earth's.
+    expect(one!.land[2]).toBeGreaterThan(0.9 * one!.sea[2]);
+    expect(ten!.land[2]).toBeLessThan(1.8 * one!.land[2]);
+    expect(drawnAir(under({ nitrogen: 100 }))!.land[2]).toBeGreaterThanOrEqual(ten!.land[2]);
+  });
+
+  it('holds dust by the make-up, red with rust, which warms the limb', () => {
+    const makeup = (dust: number, share: number) => ({
+      air: { dust },
+      rust: { share, hematite: 1 },
+    });
+    const air = under({ nitrogen: 1 });
+    expect(drawnAir(air, makeup(0, 1))!.dust).toBe(0);
+    const [pale, red] = [0, 1].map((share) => drawnAir(air, makeup(1, share))!);
+    expect(pale!.dust).toBeGreaterThan(0.1);
+    // Less than its optical depth: most of what grains scatter goes on nearly straight.
+    expect(pale!.dust).toBeLessThan(0.6);
+    expect(red!.grains[2]).toBeLessThan(pale!.grains[2]);
+    expect(red!.grains[0]).toBeGreaterThan(1.3 * red!.grains[2]);
   });
 
   it('is blue at the limb where it is thin, pale where it is deep, and its smog’s colour under one', () => {

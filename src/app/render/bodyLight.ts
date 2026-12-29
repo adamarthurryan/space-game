@@ -7,7 +7,8 @@
  *   the Lommel-Seeliger law, and many times over in bright ice, which comes near to Lambert's.
  * - **The stars' glint on open water** (`glint`): facets of a sea roughened by wind, each a mirror.
  * - **A generated world's air** (`airLight`, `airThrough`; step 9a), between the eye and the ground: it sends back light of
- *   its own, blue first and white where it is deep, and hides what is under it. And the shadows of its clouds.
+ *   its own, blue first and white where it is deep, warm where dust hangs in it, and hides what is under it. And the shadows of
+ *   its clouds.
  *
  * The functions here are what the shader does, for tests, and its code is under them: change both together.
  */
@@ -189,16 +190,60 @@ const GLARE = 0.36;
  * to see. With this much, such a world is washed out and still shows its land and sea.
  */
 export const AIR_SHOWN = 0.35;
+/**
+ * Over land its blue grows no further than about this many of the Earth's airs have (a look too, sprint 16d's step 12): laid on dark
+ * ground, the blue of deep air reads as sea, and turns green land grey. So land is shown nearly as a picture mended for haze shows it, and
+ * open water, which is blue in any case, is where deep air shows. Air like the Earth's is drawn the same over both.
+ */
+const LAND_AIR = 1.5;
+/** …and over the sea no further than about this many: past it seas pale to the look of ice. */
+const SEA_AIR = 12;
+/** The share of a world's clear air drawn over land, by how much there is, over the Earth's. */
+export const overLand = (airs: number): number => (1 + (airs / LAND_AIR) ** 4) ** -0.25;
+export const overSea = (airs: number): number => (1 + (airs / SEA_AIR) ** 4) ** -0.25;
+
+/**
+ * How dust in the air shows over open water, over what it does on land. A look: the wind carries it out to sea, but a thin
+ * brown veil would make every small sea a grey one.
+ */
+export const DUST_AT_SEA = 0.3;
+
+/** A world's air as it is drawn between the eye and its ground. */
+export interface DrawnAir {
+  /** Optical depth of the clear air straight up, in red, green and blue: over open water, and over land. */
+  sea: Rgb;
+  land: Rgb;
+  /** …of the dust in it over land, alike in all three but for how much of each its grains give back. */
+  dust: number;
+  grains: Rgb;
+}
 
 /** What the air itself sends back of the light on it, as a Lambert surface's albedo would be: none in no air, near 1 in the deepest.
- * Once scattered light in thin air, τ / 4μ₀μ, runs into Hapke's bright, deep cloud (as in `dustLight`, with an albedo of 1); and it fades over the last few degrees (`DUSK`), where the ground's own curve shades it. */
+ * Once scattered light in thin air, τ / 4μ₀μ, runs into Hapke's deep cloud (as in `dustLight`), white where it gives back all the light it catches
+ * and duller by `given`, the share it does; and it fades over the last few degrees (`DUSK`), where the ground's own curve shades it. */
 const DUSK = 0.06;
-export function airLight(depth: number, toStar: number, toEye: number): number {
+export function airLight(depth: number, toStar: number, toEye: number, given = 1): number {
   const s = Math.max(toStar, 0.02);
   const e = Math.max(toEye, 0.02);
   const deep = ((1 + 2 * s) * (1 + 2 * e)) / (4 * (s + e));
-  const x = depth / (4 * s * e * deep);
-  return (((deep * x) / (1 + x)) * toStar) / (toStar + DUSK);
+  // Of a deep, even cloud of such grains (Hapke's r₀).
+  const lost = Math.sqrt(1 - given);
+  const bright = (1 - lost) / (1 + lost);
+  const x = (given * depth) / (4 * s * e * deep);
+  return ((x * deep * bright) / Math.max(bright + x, 1e-6)) * (toStar / (toStar + DUSK));
+}
+
+/** The air over a place that is `water` open water (0 to 1): how deep, dust and all, and the share it gives back of what it catches. */
+export function airOver(
+  { sea, land, dust, grains }: DrawnAir,
+  water: number,
+): { depth: Rgb; given: Rgb } {
+  const grit = dust * (1 + water * (DUST_AT_SEA - 1));
+  const clear = [0, 1, 2].map((k) => land[k]! + water * (sea[k]! - land[k]!));
+  return {
+    depth: clear.map((c) => c + grit) as never,
+    given: clear.map((c, k) => (c + grit * grains[k]!) / Math.max(c + grit, 1e-6)) as never,
+  };
 }
 
 /** How much of the ground's light comes through it, down and up again: what is scattered forward still arrives (two streams). */
@@ -256,6 +301,7 @@ float airmass( const in float x ) { return 1.0 / ( x + 0.025 * exp( -11.0 * x ) 
 #ifdef OPEN_WATER
 uniform vec3 uAir;
 uniform float uStraight;
+uniform vec3 uSeaTint;
 uniform sampler2D uWind;
 float openWater = 0.0;
 float seaSlopes = 0.0;
@@ -277,7 +323,9 @@ vec3 glint( const in vec3 toStar, const in vec3 toEye, const in float star, cons
 }
 #endif
 #ifdef UNDER_AIR
-uniform vec3 uDepth;
+uniform vec3 uSeaAir;
+uniform vec3 uLandAir;
+uniform vec4 uDust;
 uniform float uAirOn;
 uniform sampler2D uCover;
 uniform float uCoverOn;
@@ -299,10 +347,20 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
       float lit = s;
       s = max( s, 0.02 );
       float e = max( dot( level, geometryViewDir ), 0.02 );
-      vec3 depth = uDepth * uAirOn;
+  #ifdef OPEN_WATER
+      vec3 clear = mix( uLandAir, uSeaAir, openWater ) * uAirOn;
+      float grit = uDust.a * mix( 1.0, ${f(DUST_AT_SEA)}, openWater ) * uAirOn;
+  #else
+      vec3 clear = uLandAir * uAirOn;
+      float grit = uDust.a * uAirOn;
+  #endif
+      vec3 depth = clear + grit;
+      vec3 given = ( clear + grit * uDust.rgb ) / max( depth, 1e-6 );
+      vec3 lost = sqrt( max( 1.0 - given, 0.0 ) );
+      vec3 bright = ( 1.0 - lost ) / ( 1.0 + lost );
       float deep = ( 1.0 + 2.0 * s ) * ( 1.0 + 2.0 * e ) / ( 4.0 * ( s + e ) );
-      vec3 x = depth / ( 4.0 * s * e * deep );
-      reflectedLight.directDiffuse += lit * RECIPROCAL_PI * directLight.color * deep * x / ( 1.0 + x ) * lit / ( lit + ${f(DUSK)} );
+      vec3 x = given * depth / ( 4.0 * s * e * deep );
+      reflectedLight.directDiffuse += lit * RECIPROCAL_PI * directLight.color * deep * bright * x / max( bright + x, 1e-6 ) * lit / ( lit + ${f(DUSK)} );
       through = ( 1.0 - cloudShadow ) / ( ( 1.0 + 0.5 * depth * airmass( s ) ) * ( 1.0 + 0.5 * depth * airmass( e ) ) );
     }
   }
@@ -339,6 +397,7 @@ const WATER = /* glsl */ `
   #else
   openWater = 1.0 - sampledDiffuseColor.a;
   #endif
+  diffuseColor.rgb *= mix( vec3( 1.0 ), uSeaTint, openWater );
   seaSlopes = 0.003 + 0.00512 * 25.5 * texture2D( uWind, vMapUv ).r;
 #endif
 #if defined( UNDER_AIR ) && defined( USE_MAP )
@@ -367,11 +426,11 @@ export interface BodyLight {
   white?: Rgb | null;
   /**
    * Open water: where from, its own map's alpha (1 less the water's share, `paint.ts`) or the map's
-   * colour (the real Earth), and the air over it.
+   * colour (the real Earth), and the air over it. `tint` is a factor on its water's colour (`EARTH_SEA`).
    */
-  water: ({ from: 'alpha' | 'colour' } & GlintAir) | null;
-  /** The depth of the air its ground is seen through (`clearAir`, `AIR_SHOWN`): a generated world's. */
-  air?: Rgb | null;
+  water: ({ from: 'alpha' | 'colour'; tint?: Rgb } & GlintAir) | null;
+  /** The air its ground is seen through: a generated world's. */
+  air?: DrawnAir | null;
 }
 
 /** Wind of `WIND` everywhere, in `windMap`'s steps, until a sea's own comes. */
@@ -443,8 +502,13 @@ export function lightBody(
     if (water) {
       shader.uniforms['uAir'] = { value: [...water.air] };
       shader.uniforms['uStraight'] = { value: water.inMap ? 2 : 0 };
+      shader.uniforms['uSeaTint'] = { value: [...(water.tint ?? [1, 1, 1])] };
     }
-    if (air) shader.uniforms['uDepth'] = { value: [...air] };
+    if (air) {
+      shader.uniforms['uSeaAir'] = { value: [...air.sea] };
+      shader.uniforms['uLandAir'] = { value: [...air.land] };
+      shader.uniforms['uDust'] = { value: [...air.grains, air.dust] };
+    }
     Object.assign(shader.uniforms, overhead);
     shader.fragmentShader = replaceChunk(
       replaceChunk(shader.fragmentShader, 'lights_lambert_pars_fragment', LIGHT),
