@@ -536,7 +536,7 @@ export interface FieldOptions {
   rays?: boolean;
 }
 
-const STRIDE = 48;
+const STRIDE = 50;
 // First what is asked of every crater near a place, side by side.
 const X = 8;
 const Y = 9;
@@ -560,6 +560,8 @@ const SCAR = 3;
 /** Rings from the centre to the rim, for a scar. */
 const RINGS = 13;
 const PHASE = 14;
+/** How well a map this fine holds them, 0 to 1: closer than a few pixels they would only bead. */
+const RINGS_SEEN = 48;
 /** What stands in its middle (`Middle`), km high; for a pit on ice, the dome in it, or 0… */
 const PEAK = 15;
 /** …out to this many radii… */
@@ -697,7 +699,7 @@ export function craterField(
     let out = BLANKET;
     if (rays > 0) {
       const seed = createRng(Math.floor(own * 2 ** 32));
-      out = throwEjecta(ejecta, thrown * EJECTA_NUMBERS, seed, fresh);
+      out = throwEjecta(ejecta, thrown * EJECTA_NUMBERS, seed, fresh, half);
       if (!far) out = Math.min(out, ROUGH_TO);
       data[o + EJECTA] = thrown++;
       data[o + THROWN] = rimEjecta(c.diameter) / gardened(c.age);
@@ -737,6 +739,7 @@ export function craterField(
     data[o + SCAR] = scar;
     data[o + RAYS] = rays;
     data[o + RINGS] = (c.diameter / 2 / RING_SPACING) * (gravity / ICE_MOON_GRAVITY);
+    data[o + RINGS_SEEN] = smoothstep(2.5, 5, 1 / (2 * half * Math.max(1, data[o + RINGS]!)));
     data[o + RINGS_TO] =
       1.06 + 0.82 * smoothstep(...RINGED_KM, (c.diameter * gravity) / ICE_MOON_GRAVITY);
     data[o + PHASE] = own * 2 * Math.PI;
@@ -926,6 +929,12 @@ const LONGEST_RAY = 50;
 const RAYS_COVER = 22;
 /** Radii: past this there are only rays, and not the thin dusting between them. */
 const HAZE_TO = 8;
+/**
+ * Half a pixel, in a crater's radii: from the first of these to the second its ejecta lose their streaks and clumps to the pixels,
+ * which hold the mean of them. And how far, rad for each such radius past the first, its rays spread: a pixel's width two radii out, where most of them lie.
+ */
+const BLURRED = [0.08, 0.3] as const;
+const BLUR = 1.1;
 /** Radii: past this what fell piles up to nothing that shows. */
 const ROUGH_TO = 5;
 /**
@@ -943,9 +952,15 @@ const gardened = (years: number): number => 0.022 * (Math.max(1e5, years) / 1e6)
  * What one young crater threw out: a blanket with a lobed edge, and many short rays and some long
  * ones, each its own length. One that struck at a slant (half of them came in under 45°) threw least back
  * the way it came: Tycho's gap to the west. The thin far ends of rays darken first, so an older one's are shorter. Gives how far it
- * reaches, in radii.
+ * reaches, in radii. A small crater's rays are finer than the map: they blur into one another by its pixels.
  */
-function throwEjecta(out: Float32Array, start: number, rng: Rng, fresh: number): number {
+function throwEjecta(
+  out: Float32Array,
+  start: number,
+  rng: Rng,
+  fresh: number,
+  halfPixel: number,
+): number {
   // From overhead, 1, to grazing, 0: as likely as the target that each angle shows (sin² of it).
   const height = Math.sqrt(next(rng));
   const slant = 0.9 * (1 - smoothstep(0.35, 0.8, height));
@@ -983,14 +998,17 @@ function throwEjecta(out: Float32Array, start: number, rng: Rng, fresh: number):
     out[start + k] = out[start + AROUND + k] = 1 + (BLANKET_EDGE - 1) * less * (1 + 0.35 * lobes);
   }
   // Each ray only over the directions it lies in.
-  for (const { at, length, wide } of rays) {
+  for (const { at, length: full, wide: own } of rays) {
+    const wide = Math.hypot(own, BLUR * Math.max(0, halfPixel - BLURRED[0]));
+    // Spread over more ground it is as much fainter, and lost the sooner.
+    const length = full * Math.sqrt(own / wide);
     const middle = (at / (2 * Math.PI)) * AROUND;
     const half = (3 * wide * AROUND) / (2 * Math.PI);
     for (let n = Math.ceil(middle - half); n < middle + half; n++) {
       const k = ((n % AROUND) + AROUND) % AROUND;
       const across = ((n - middle) * 2 * Math.PI) / AROUND / wide;
       const edge = out[start + k]!;
-      const far = edge + (length * lessAt[k]! - edge) * Math.exp(-across * across);
+      const far = edge + Math.max(0, length * lessAt[k]! - edge) * Math.exp(-across * across);
       if (far > out[start + AROUND + k]!) out[start + AROUND + k] = far;
     }
   }
@@ -1065,13 +1083,14 @@ function ejectaAt(
   const outward = Math.log(r);
   // Drawn out from the crater, with clumps where the small craters its larger blocks made lie.
   const t = Math.min(1, (r - 1) / (far - 1));
-  const streak = streakAt(turn * STREAK_AROUND + own, 3 * outward + own);
+  const seen = 1 - smoothstep(...BLURRED, data[o + HALF_PIXEL]!);
+  const streak = 0.5 + seen * (streakAt(turn * STREAK_AROUND + own, 3 * outward + own) - 0.5);
   // Past the longest ray here, and between the patches, there is nothing.
   if (t >= 1 && r > 1.5 * edge && streak < 0.3 + 0.045 * r) return;
-  const clump = streakAt(turn * STREAK_AROUND + 2 * own, 9 * outward + own);
+  const clump = 0.5 + seen * (streakAt(turn * STREAK_AROUND + 2 * own, 9 * outward + own) - 0.5);
   const blanket = 1 - smoothstep(0.7 * edge, 1.15 * edge, r + 0.5 * (streak - 0.5));
   // Far out a ray is chains of small craters, each with its own bright spot, and thin dust between them.
-  const fleck = streakAt(turn * STREAK_AROUND * 3 + 5 * own, 2.6 * r + own);
+  const fleck = 0.5 + seen * (streakAt(turn * STREAK_AROUND * 3 + 5 * own, 2.6 * r + own) - 0.5);
   const ray = (1 - t) * (0.2 + 1.8 * streak) * (0.2 + 1.8 * clump * fleck);
   // Past the blanket what lies between them is in patches with bare ground between, fewer the farther out.
   const haze = 2 * Math.max(0, streak - 0.3 - 0.045 * r) * (0.4 + fleck);
@@ -1366,9 +1385,15 @@ export function stampCraters(
         const steps = data[o + TERRACES]!;
         let riser = 1;
         if (steps > 0) {
-          const turn = 2 * Math.PI * steps * t + 2 * round;
-          t += (0.11 / steps) * Math.sin(turn) * 4 * t * (1 - t);
-          riser = 1 + 0.6 * Math.cos(turn);
+          // Slumped blocks, not steps cut all round: each ledge is an arc that drifts into the next, wide here and
+          // narrow there, and in places the wall came down whole.
+          const lot = data[o + PHASE]!;
+          const [bx, by] = [2.6 * r * turnX + 11 * lot, 2.6 * r * turnY + 5 * lot];
+          const slip = streakAt(bx, by);
+          const holds = smoothstep(0.3, 0.7, streakAt(1.7 * bx + 31, 1.7 * by + 17));
+          const turn = 2 * Math.PI * (steps * t ** 0.8 + 1.7 * (slip - 0.5)) + 2 * round;
+          t += (0.13 / steps) * holds * Math.sin(turn) * 4 * t * (1 - t);
+          riser = 1 + 0.6 * holds * Math.cos(turn);
         }
         // A power, by the way that is fastest here.
         const up = t <= 0 ? 0 : Math.exp(data[o + WALL]! * Math.log(t));
@@ -1459,14 +1484,21 @@ export function stampCraters(
           const broken = Math.max(0, Math.min(1, 0.75 + 2.2 * wobble));
           if (broken > 0) {
             const n = data[o + RINGS]!;
-            const wave = Math.max(
-              0,
-              Math.cos(2 * Math.PI * n * Math.exp(0.85 * Math.log(r)) + data[o + PHASE]!),
-            );
+            const lot = data[o + PHASE]!;
+            // Not evenly spaced…
+            const turns =
+              n * Math.exp(0.85 * Math.log(r)) +
+              0.3 * Math.sin(8 * r + 3 * lot) +
+              lot / (2 * Math.PI);
+            const ring = Math.round(turns);
+            const wave = Math.max(0, Math.cos(2 * Math.PI * (turns - ring)));
+            // …and each only in arcs of its own, some hardly at all.
+            const arcs = streakAt(1.8 * turnX + 17.3 * ring + lot, 1.8 * turnY + 5.1 * ring + lot);
+            const there = smoothstep(0.35, 0.62, arcs) * data[o + RINGS_SEEN]!;
             // Past the edge they thin out, and more of each is missing.
             const strong = r < 1 ? 1.2 * (1.25 - r) : 0.3 * Math.max(0, Math.min(1, 0.8 + round));
             // Narrow bright ridges with wide dark troughs between, as Valhalla's.
-            rings = (wave * wave * wave - 0.3) * broken * strong;
+            rings = (1.3 * wave * wave * wave * there - 0.2) * broken * strong;
             // Fading in and out: a ring cut off at a line would be a cliff.
             rings *= smoothstep(0.3, 0.36, r) * (1 - smoothstep(farthest - 0.35, farthest, r));
           }
