@@ -7,7 +7,7 @@ Each entry says what was done meanwhile, so nothing waits on an answer.
 ## Decisions
 
 1. **The magnetic field's strength.** The save keeps only whether a world has a field. Should the generator store the strength (the size of an aurora's ring; radiation later)? *Meanwhile:* aurorae use a size worked out from facts already saved.
-2. **Largest maps over 5 s.** Continental maps take about 5.3 s, and the slowest battered icy worlds 7 to 8 s. *Meanwhile:* step 13 tries to bring them under; what's left comes here.
+2. **Largest maps over 5 s.** After step 13 young, battered ice still takes about 7 s, and continental worlds 4.5 to 5 s in the built game (5.7 to 6.8 in the timing check, which still fails). Two or three background workers could share the largest map: three bring the ground's part from 7.3 to 4.2 s on young ice and from 4.7 to 3.5 on continents, for some 50 MB and a busy processor core each. Allow it, or accept the times and raise the limit? Recommended: decide after the laptop test, as only the last, sharpest map is slow and the view never stops for it. *Meanwhile:* one worker, limit unchanged.
 3. **Lava, sand and ice that look like stickers** on volcanic, arid and desert worlds (the blind critic's first fault). *Meanwhile:* left as they are until clouds and air are in, then judged again.
 4. **Great ray systems.** Ours follow published lengths and fading, and come out fainter than Tycho's. Make a few stronger than that, for the look? *Meanwhile:* left as worked out.
 5. **The night side of locked worlds** (ice that nobody sees). Black, a twilight carried a little past the edge by the air, or faint starlight over the whole night? Pictures were sent with step 9a. Recommended: twilight, on worlds with real air; starlight brings back the grey night that was taken out on purpose. *Meanwhile:* black.
@@ -29,6 +29,8 @@ Each entry says what was done meanwhile, so nothing waits on an answer.
 21. **Fewer active volcanoes.** Away from strong tides, 8% of the smallest volcanoes are now active, and more of the wide ones, where 35% of all were. The black "ink splats" are mostly gone, but volcanic worlds are plainer from afar and fewer lava lakes glow at night. Keep it? *Meanwhile:* so. (Goes with the later sprint in question 14.)
 22. **Giavos IV a**, on the list of worlds to leave alone, lost most of its black flows to the same rule; its craters, sulfur and vents are as they were. Is that all right? *Meanwhile:* left so.
 23. **Small ground faults not mended:** pale crust hardly shows, one lone stained pool on `seed-2/gen-p1`, salt pans that end at a crater wall or look blocky close up, Mercury's low contrast. Callisto's grey was looked at and left: ours follows Hubble's measurements. Do any of these matter enough for a later sprint? *Meanwhile:* left.
+24. **The system browser's long lists** take 5.3 to 5.9 ms a row against a limit of 5. The code from before this sprint takes 5.0 to 5.8 on the same machine; the time goes into working out the bodies' histories. Look into it in a later sprint, or raise the limit? *Meanwhile:* left, failing.
+25. **Separating what a world is from how it is seen.** For the cameras, wavelengths and exposures planned for later, step 13's notes in `planning/sprint-16d.md` list eight places where the code still mixes the two. Should that be a step of its own before the first sprint that needs it? *Meanwhile:* listed only.
 
 ## For step 12 (our own list, no answer needed)
 
