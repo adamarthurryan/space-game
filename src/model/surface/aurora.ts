@@ -35,8 +35,10 @@ export interface AuroraOval {
 
 export interface Aurora {
   ovals: readonly [north: AuroraOval, south: AuroraOval];
-  /** How bright, over the Earth's. */
+  /** How bright, over the Earth's: the power that comes down in it. */
   strength: number;
+  /** How bright it looks for its strength, over the Earth's green: an eye is slow to red and violet light. */
+  visible: number;
   /**
    * How much of it the wind drives, and not the planet's own spin, 0 to 1: a wind's ring is wider, brighter and nearer the
    * equator towards midnight; a spin's is narrow and even.
@@ -123,7 +125,7 @@ const hasEnvelope = (world: WorldFacts): boolean =>
 
 /**
  * kg/m² of air that stops the electrons of an aurora, of 1 to 10 keV (Fang et al. 2010, Geophys. Res. Lett. 37, L22106, has them stop
- * by some 1e-4 to 1e-3): with less they strike the ground.
+ * by some 1e-4 to 1e-3; their numbers from memory, not checked again): with less they strike the ground.
  */
 const STOPPING_AIR = 1e-3;
 const PA_PER_BAR = 1e5;
@@ -262,7 +264,7 @@ export function ovalSize(stands: number, far = 1): number {
   return Math.min(Math.asin(Math.min(far ** 1.5 / Math.sqrt(out), 1)), WIDEST);
 }
 
-/** How strongly a giant's own spin drives its ring, over what the wind does at the Earth: so that Jupiter's is some ten times the Earth's and Saturn's is under it. */
+/** How strongly a giant's own spin drives its ring, over what the wind does at the Earth: so that Jupiter's is some ten times the Earth's and Saturn's is under it (to an eye, some 1,000 and a few to 100 kilorayleighs: Dyudina et al. 2016, who quote Vasavada et al. 1999 for Jupiter). */
 const SPIN_POWER = 0.6;
 
 // ---- Colour -------------------------------------------------------------------------------------
@@ -290,6 +292,20 @@ const LIGHTS: Readonly<Record<Exclude<AtmosphereGas, 'none'> | 'oxygen', Light>>
   methane: { low: [0.55, 0.5, 1], body: [0.45, 0.42, 1], high: [0.95, 0.25, 0.45] },
   'rock-vapour': { low: [1, 0.8, 0.35], body: [1, 0.62, 0.18], high: [1, 0.36, 0.1] },
 };
+/**
+ * How bright an eye finds each gas's light, over as many photons of oxygen's green line, which lies where it sees best. Of hydrogen's two lines it sees a
+ * tenth or less of the red one's, and of nitrogen's violet not much more unless it is used to the dark. Round figures, between day and night sight.
+ */
+const VISIBLE: Readonly<Record<keyof typeof LIGHTS, number>> = {
+  nitrogen: 0.6,
+  oxygen: 1,
+  'carbon-dioxide': 0.6,
+  hydrogen: 0.15,
+  water: 0.4,
+  methane: 0.3,
+  'rock-vapour': 1,
+};
+
 /** The weight of living worlds' oxygen beside all their other gas: a fifth of the Earth's air, and most of its light. */
 const OXYGEN_WEIGHT = 5;
 
@@ -298,20 +314,23 @@ export function auroraColours({
   main,
   gases,
   oxygen,
-}: Pick<WorldFacts['atmosphere'], 'gases' | 'main' | 'oxygen'>): Light {
-  const parts: [Light, number][] = Object.entries(gases).map(([gas, bar]) => [
+}: Pick<WorldFacts['atmosphere'], 'gases' | 'main' | 'oxygen'>): Light & { visible: number } {
+  const parts: [Light, number, number][] = Object.entries(gases).map(([gas, bar]) => [
     LIGHTS[gas as keyof typeof LIGHTS],
     bar,
+    VISIBLE[gas as keyof typeof LIGHTS],
   ]);
-  if (parts.length === 0 && main !== 'none') parts.push([LIGHTS[main], 1]);
+  if (parts.length === 0 && main !== 'none') parts.push([LIGHTS[main], 1, VISIBLE[main]]);
   const total = parts.reduce((sum, [, w]) => sum + w, 0);
-  if (oxygen) parts.push([LIGHTS.oxygen, OXYGEN_WEIGHT * total]);
+  if (oxygen) parts.push([LIGHTS.oxygen, OXYGEN_WEIGHT * total, VISIBLE.oxygen]);
+  const all = parts.reduce((sum, [, w]) => sum + w, 0);
+  const visible = parts.reduce((sum, [, w, v]) => sum + w * v, 0) / Math.max(all, 1e-9);
   const mix = (at: keyof Light): AuroraColour => {
     const c = [0, 1, 2].map((k) => parts.reduce((sum, [l, w]) => sum + w * l[at][k]!, 0));
     const most = Math.max(...c, 1e-9);
     return [c[0]! / most, c[1]! / most, c[2]! / most];
   };
-  return { low: mix('low'), body: mix('body'), high: mix('high') };
+  return { low: mix('low'), body: mix('body'), high: mix('high'), visible };
 }
 
 // ---- Where --------------------------------------------------------------------------------------
@@ -432,11 +451,13 @@ export function auroraOf(system: BodySystem, id: BodyId): Aurora | null {
   const spin = envelope
     ? (SPIN_POWER * spinOf(body) * body.radius) / (JUPITER_SPIN * JUPITER_RADIUS)
     : 0;
+  const { visible, ...colours } = auroraColours(world?.atmosphere ?? REAL_AIR[id] ?? HYDROGEN_AIR);
   return {
     ovals: [oval(north), oval(south)],
+    visible,
     strength: (field / EARTH_FIELD) * (wind + spin),
     windy: wind / (wind + spin),
-    colours: auroraColours(world?.atmosphere ?? REAL_AIR[id] ?? HYDROGEN_AIR),
+    colours,
     ...heights(body, world),
     seed: world?.seed ?? 1,
   };

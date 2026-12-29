@@ -46,7 +46,7 @@ const STEPS = 5;
  * all are drawn far brighter than life, or none would show. The Earth's is about half as bright as its day side.
  */
 export const auroraShown = (strength: number): number =>
-  Math.min(Math.max(0.62 * strength ** 0.3, 0.16), 1.1);
+  Math.min(Math.max(0.62 * strength ** 0.3, 0.16), 1);
 
 /** Seconds of game time in which the folds change to others: some minutes, as real arcs do. */
 const FOLD_LIFE = 240;
@@ -277,7 +277,7 @@ void main() {
       at.yzw = vec3( v + bend, foot / wide / max( abs( dot( n, d ) ), 0.12 ), ray );
       // Each curtain has its own bright stretches, and ends.
       vec3 faces = vec3( mid.b, wide1.b * 0.5 + fine.b * 0.5, mid.g * 0.6 + wide1.g * 0.4 );
-      float fade = night * smoothstep( ${BAND.toFixed(1)}, 1.5, abs( v ) ) * mix( 1.0, 0.25, uOval.z * noon ) * ( 0.45 + 1.1 * wide1.b );
+      float fade = night * smoothstep( ${BAND.toFixed(1)}, 1.5, abs( v ) ) * mix( 1.0, 0.25, uOval.z * noon ) * ( 0.45 + 1.1 * wide1.b ) * mix( 0.35 + 1.5 * smoothstep( 0.3, 0.75, wide1.g ), 1.0, uOval.z );
       lit = fade * smoothstep( vec3( 0.3, 0.4, 0.42 ), vec3( 0.66, 0.72, 0.74 ), faces );
       // The veil they hang in, stronger towards the equator.
       at.x = fade * ( exp( - v * v * ( v > 0.0 ? 0.5 : 1.1 ) ) * ( 0.35 + 0.9 * mid.b ) );
@@ -292,7 +292,8 @@ void main() {
         float ray = 0.5 * ( at.w + at0.w );
         float e = max( uFold * ( 0.07 + 0.35 * zm * zm ), at.z );
         float thin = uFold * 0.07 / e * ( 1.0 + 3.0 * zm );
-        vec3 lines = vec3( -0.75, 0.05, 0.8 );
+        // What a planet's own spin drives lies in arcs further apart, as Jupiter's: a main ring, a fainter one outside it, and shreds nearer the pole.
+        vec3 lines = mix( vec3( -1.7, 0.05, 1.5 ), vec3( -0.75, 0.05, 0.8 ), uOval.z );
         vec3 a = ( vec3( at0.y ) - lines ) / e;
         vec3 b = ( vec3( at.y ) - lines ) / e;
         float curtains = 0.0;
@@ -310,7 +311,9 @@ void main() {
         float up = fading( z0, z, 0.13 + 0.26 * rays ) * ( 0.85 + 0.4 * rays );
         float light = way1 * ( 7.0 * curtains * up + 0.9 * 0.5 * ( at.x + at0.x ) * fading( z0, z, 0.35 ) );
         vec3 colour = mix( mix( uLow, uBody, smoothstep( 0.0, 0.07, zm ) ), uHigh, smoothstep( 0.16, 0.62, zm ) );
-        sum += light * colour;
+        // The tops glow by themselves, evenly and for long after, so that they are seen from above as well.
+        float tops = way1 * 0.045 * ( at.x + at0.x ) * smoothstep( 0.15, 0.6, zm ) * ( 1.0 - 0.6 * zm );
+        sum += light * colour + tops * uHigh;
       }
     }
     s0 = s;
@@ -385,7 +388,7 @@ export class AuroraRings {
   }
 
   private ring(aurora: Aurora, oval: AuroraOval, k: number): Ring {
-    const { colours, windy, base, top, seed, strength } = aurora;
+    const { colours, windy, base, top, seed, strength, visible } = aurora;
     const wide = oval.size * halfWidth(windy);
     const fold = Math.min(1, WIDEST_FOLDS / wide);
     const uniforms = {
@@ -405,7 +408,7 @@ export class AuroraRings {
       uFold: { value: fold },
       uPlace: { value: new Vector2(((seed + 37 * k) % 997) / 997, ((seed + 71 * k) % 991) / 991) },
       uPhase: { value: 0 },
-      uShown: { value: auroraShown(strength) },
+      uShown: { value: auroraShown(strength * visible) },
       uPixel: { value: 0 },
       uLow: { value: new Vector3(...colours.low) },
       uBody: { value: new Vector3(...colours.body) },

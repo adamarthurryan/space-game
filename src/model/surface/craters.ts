@@ -167,7 +167,7 @@ export interface Middle {
 
 /**
  * km, on the Moon: where bowls give way to flat floors with peaks (15 to 20 km: Pike 1977; 19 km: Pike 1988), and peaks
- * to rings of peaks (206 km: Baker et al. 2011, quoted from memory, who give 126 for Mercury and 56 for Mars:
+ * to rings of peaks (206 km: Baker et al. 2011, Planet. Space Sci. 59, 1932, with 126 for Mercury and 56 for Mars, the last not checked:
  * about as 1 / gravity). A central peak is 0.032 D^0.9 km high (Pike 1977, for craters over 27 km, as Baker et
  * al. 2012 give it) and about 0.22 D across; a ring about half as wide as its crater.
  */
@@ -222,7 +222,7 @@ export function middleOf(diameter: number, gravity: number, icy: boolean, lot: n
     return {
       kind: 'ring',
       height: 0.22 * depth,
-      // 0.14 D^1.21 km across on the Moon (Baker et al. 2011, quoted from memory).
+      // 0.14 D^1.21 km across on the Moon (Baker et al. 2011; 0.14 ± 0.10 and 1.21 ± 0.13).
       reach: Math.min(0.58, 0.14 * d ** 0.21),
       hills: 0,
     };
@@ -929,7 +929,7 @@ const HAZE_TO = 8;
 /** Radii: past this what fell piles up to nothing that shows. */
 const ROUGH_TO = 5;
 /**
- * m of ejecta at a crater's rim: 0.14 R^0.74, falling as r^−3 (McGetchin, Settle & Head 1973, quoted from memory). So a wide crater's
+ * m of ejecta at a crater's rim: 0.14 R^0.74, falling as r^−3 (McGetchin, Settle & Head 1973, Earth Planet. Sci. Lett. 20, 226; the first number not checked, and Pike 1974 finds more). So a wide crater's
  * lie thick, and stay bright, out to more radii than a narrow one's.
  */
 const rimEjecta = (km: number): number => 0.14 * (500 * km) ** 0.74;
