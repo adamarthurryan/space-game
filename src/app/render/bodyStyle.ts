@@ -11,7 +11,6 @@ import {
   looseGround,
   overLand,
   overSea,
-  DUST_AT_SEA,
   type BodyLight,
   type DrawnAir,
 } from './bodyLight';
@@ -312,11 +311,10 @@ export function bodyLight(body: Body, own: boolean, makeup?: Makeup): BodyLight 
   };
 }
 
+type DustyMakeup = Pick<Makeup, 'air' | 'rust' | 'crust'>;
+
 /** A generated world's air as it is drawn, with the dust in it (`makeup`); null for a world with too little to see, or no ground under it. */
-export function drawnAir(
-  { world, mu, radius }: Body,
-  makeup?: Pick<Makeup, 'air' | 'rust'>,
-): DrawnAir | null {
+export function drawnAir({ world, mu, radius }: Body, makeup?: DustyMakeup): DrawnAir | null {
   const pressure = world?.atmosphere.pressure;
   if (!world || !(pressure! > 1e-3)) return null;
   const depth = clearAir(pressure!, (mu / radius ** 2) * 1000, world.atmosphere.gases);
@@ -331,23 +329,26 @@ export function drawnAir(
 const EARTH_BLUE = clearAir(EARTH_PRESSURE, 9.82)[2];
 
 /**
- * Dust in the air: how much of the light a grain catches it scatters, in red, green and blue, as pale quartz dust (the Sahara's) and as Mars's,
- * red with rust; and how much of that goes on nearly the way it came.
+ * Dust in the air: how much of the light a grain catches it scatters, in red, green and blue, as the Sahara's pale quartz and clay, as
+ * dust rusted to ochre, and as Mars's, red with hematite; and how much of that goes on nearly the way it came. The ochre's is a judgement.
  */
 const PALE_DUST: Rgb = [0.97, 0.95, 0.9];
+const OCHRE_DUST: Rgb = [0.97, 0.93, 0.8];
 const RED_DUST: Rgb = [0.97, 0.9, 0.76];
 const ONWARD = 0.7;
-/** The finest dust is the most weathered part of the ground: it has some rust where the ground shows none. A judgement. */
-const LEAST_RUST = 0.4;
 
 /**
  * Light that goes on nearly straight is as good as not scattered, so dust counts for less than its optical depth, and for more of a colour
  * (the similarity relation: van de Hulst 1980): τ (1 − g) scattered evenly, and what it soaks up as well.
  */
-function dustShown(makeup?: Pick<Makeup, 'air' | 'rust'>): Pick<DrawnAir, 'dust' | 'grains'> {
+function dustShown(makeup?: DustyMakeup): Pick<DrawnAir, 'dust' | 'grains'> {
   if (!makeup || !(makeup.air.dust > 0)) return { dust: 0, grains: [1, 1, 1] };
-  const red = LEAST_RUST + (1 - LEAST_RUST) * makeup.rust.share;
-  const kept = PALE_DUST.map((p, k) => p + red * (RED_DUST[k]! - p));
+  const { rust, crust } = makeup;
+  // It is the ground's own: rusted as far, and dark where the rock is.
+  const kept = PALE_DUST.map((p, k) => {
+    const rusted = OCHRE_DUST[k]! + rust.hematite * (RED_DUST[k]! - OCHRE_DUST[k]!);
+    return 1 - (1 - (p + rust.share * (rusted - p))) / Math.max(crust.pale, 0.3);
+  });
   return {
     // One depth for all three colours, the middle one's.
     dust: makeup.air.dust * (1 - ONWARD * kept[1]!),
@@ -369,6 +370,8 @@ function glintAir(sea: DrawnAir['sea']): DrawnAir['sea'] {
 
 /** How many times deeper air is along its limb than straight up, as drawn: about √(2πR/H) in truth, 75 on the Earth, but the shell is far wider than its air. */
 const LIMB = 30;
+/** …and the heights it is seen at, in the gas's scale heights: up to about where the Earth's blue thins out. */
+const LIMB_HEIGHTS = [0.25, 0.75, 1.25, 1.75, 2.25, 2.75];
 
 /**
  * The shell of a generated world that wears its own map (sprint 16d's step 9a), which draws the limb alone: the light its air
@@ -380,16 +383,19 @@ export function limbStyle(body: Body, sky: Sky | null, makeup?: Makeup): Atmosph
   const air = drawnAir(body, makeup);
   if (!style || !air) return style;
   const covered = sky && (sky.opaque || sky.kind === 'haze');
-  // The limb is seen some way up, and where it rains, dust stays low: some 3 km deep, of an air of 8 (from memory).
-  const rained = Math.min(1, 10 * (body.world?.water?.cover ?? 0));
-  const dust = air.dust * (1 - (1 - DUST_AT_SEA) * rained);
+  // Where it rains, dust stays low: some 2 to 3 km deep on the Earth, of an air of 8 (from memory). On Mars it is mixed through all the air.
+  const low = 1 - 0.7 * Math.min(1, 10 * (body.world?.water?.cover ?? 0));
   const light = covered
     ? sky.color
     : air.sea.map((d, k) => {
-        // Of what the air and its dust catch along the limb, the share they give back.
-        const depth = d + dust;
-        const given = (d + dust * air.grains[k]!) / Math.max(depth, 1e-9);
-        return (1 - Math.exp(-LIMB * depth)) * given;
+        // Of what the air and its dust catch along the limb, the share they give back: the mean of the heights it is seen at.
+        let sum = 0;
+        for (const height of LIMB_HEIGHTS) {
+          const dust = (air.dust / low) * Math.exp(height - height / low);
+          const given = (d + dust * air.grains[k]!) / Math.max(d + dust, 1e-9);
+          sum += (1 - Math.exp(-LIMB * (d + dust))) * given;
+        }
+        return sum / LIMB_HEIGHTS.length;
       });
   const most = Math.max(...light, 1e-6);
   const [r, g, b] = light.map((c) => srgbByte(c / most) / 255) as [number, number, number];

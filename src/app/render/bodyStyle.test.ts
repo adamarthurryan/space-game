@@ -4,6 +4,7 @@ import { ASTEROIDS } from '../../generation/scenarios/data/asteroids';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
 import { bodyDensity, getBody, type Body, type WorldFacts } from '../../model/system/body';
+import type { Makeup } from '../../model/surface/makeup';
 import { testInputs } from '../../model/surface/testInputs';
 import { skyOf } from '../../model/surface/clouds';
 import { binarySystem } from '../../model/system/testSystem';
@@ -371,6 +372,7 @@ describe('a generated world’s air (sprint 16d’s step 9a)', () => {
     const makeup = (dust: number, share: number) => ({
       air: { dust },
       rust: { share, hematite: 1 },
+      crust: { pale: 1, warm: 0, carbon: 0 },
     });
     const air = under({ nitrogen: 1 });
     expect(drawnAir(air, makeup(0, 1))!.dust).toBe(0);
@@ -380,6 +382,22 @@ describe('a generated world’s air (sprint 16d’s step 9a)', () => {
     expect(pale!.dust).toBeLessThan(0.6);
     expect(red!.grains[2]).toBeLessThan(pale!.grains[2]);
     expect(red!.grains[0]).toBeGreaterThan(1.3 * red!.grains[2]);
+  });
+
+  it('keeps the limb of a world with rain blue over its dust, and not a dry one’s', () => {
+    const world = under({ nitrogen: 1 });
+    const dusty = (cover: number, dust: number) => {
+      const body = { ...world, world: { ...world.world!, water: { depth: 1, cover } } } as Body;
+      const makeup = {
+        air: { dust },
+        rust: { share: 1, hematite: 1 },
+        crust: { pale: 1, warm: 0, carbon: 0 },
+      } as Makeup;
+      const [r, , b] = rgb(limbStyle(body, null, makeup)!.color);
+      return r! / b!;
+    };
+    expect(dusty(0.3, 0.1)).toBeLessThan(0.9);
+    expect(dusty(0, 0.4)).toBeGreaterThan(dusty(0.3, 0.4) + 0.05);
   });
 
   it('is blue at the limb where it is thin, pale where it is deep, and its smog’s colour under one', () => {

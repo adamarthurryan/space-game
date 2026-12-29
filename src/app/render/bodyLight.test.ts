@@ -249,13 +249,17 @@ describe('the light of the air (sprint 16d’s step 9a)', () => {
       grains: [0.9, 0.78, 0.55],
     } as const;
     const light = (water: number) => {
-      const { depth, given } = airOver(air, water);
+      const { depth, given } = airOver(air, water, 1);
       return [0, 1, 2].map((k) => airLight(depth[k]!, 0.7, 0.8, given[k]));
     };
     expect(light(0)[0]).toBeGreaterThan(light(0)[2]!);
     expect(light(1)[2]).toBeGreaterThan(1.3 * light(1)[0]!);
     // As it was with none, whichever is under it.
-    expect(airOver({ ...air, dust: 0 }, 1)).toEqual({ depth: [...air.sea], given: [1, 1, 1] });
+    expect(airOver({ ...air, dust: 0 }, 1, 1)).toEqual({ depth: [...air.sea], given: [1, 1, 1] });
+    // From above land has less of the air's blue; towards the limb it has all of it again.
+    const [above, along] = [1, 0].map((toEye) => airOver({ ...air, dust: 0 }, 0, toEye));
+    expect(above!.depth).toEqual([...air.land]);
+    expect(along!.depth[2]).toBeCloseTo(air.sea[2], 10);
   });
 
   it('is black at night', () => {

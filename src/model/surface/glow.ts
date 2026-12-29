@@ -57,18 +57,22 @@ const luminance = (r: number, g: number, b: number): number => 0.2126 * r + 0.71
 const luminanceAt = (kelvin: number): number => luminance(...radiance(kelvin));
 
 /**
- * **The one curve of brightness by heat** (sprint 16d's step 12), for melt, hot ground and hot gas alike: light is drawn in by the power
- * `SEEN`, between an eye's, about a third (Stevens' law), and a camera's, 1, and levels off towards `BRIGHTEST` from about
- * `EXPOSED` up. So rock begins to show at some 1,000 K (Draper's point, where an eye first sees it, is 798), is a dull red at 1,300, and past 2,500 as
- * bright as a screen should go: more, and the film curve would bleach orange to yellow. These numbers are judgements, from pictures.
+ * **The one curve of brightness by heat** (sprint 16d's step 12), for melt, hot ground and hot gas alike. Light is drawn in by a power:
+ * one somewhat under an eye's, a third (Stevens' law), in good light (`BRIGHT`), which leaves melt of 2,300 and of 3,000 K apart, and a steeper
+ * one in the dark (`DIM`), as the foot of a film's curve is, so that cracks stand out from their skin. They meet at `JOIN`. So rock begins to show at some
+ * 1,000 K (Draper's point, where an eye first sees it, is 798), is a dull red at 1,450, and is as bright as a screen should go
+ * at some 3,200 (`TOP`): more, and the film curve would bleach orange to yellow. These numbers are judgements, from pictures.
  */
-const SEEN = 0.7;
-const EXPOSED = 2050;
-const BRIGHTEST = 0.8;
-export const shining = (kelvin: number): number => {
-  const v = (luminanceAt(kelvin) / luminanceAt(EXPOSED)) ** SEEN;
-  return (BRIGHTEST * v) / (1 + v);
+const BRIGHT = 0.25;
+const DIM = 0.82;
+const JOIN = 1750;
+const TOP = { kelvin: 3200, light: 0.85 };
+const drawnIn = (kelvin: number): number => {
+  const y = luminanceAt(kelvin) / luminanceAt(JOIN);
+  return 1 / Math.hypot(y ** -DIM, y ** -BRIGHT);
 };
+export const shining = (kelvin: number): number =>
+  kelvin < 500 ? 0 : (TOP.light * drawnIn(Math.min(kelvin, TOP.kelvin))) / drawnIn(TOP.kelvin);
 /** …by step of the table. */
 const SHINING = Float64Array.from({ length: HOTTEST / STEP + 1 }, (_, k) => shining(k * STEP));
 /** K: under this nothing shows. */
@@ -91,7 +95,7 @@ const BLACK_BALL = 278;
 
 /**
  * How much of a world's glow is drawn where its star is high, 0 to 1: its share of all the light that comes off the
- * ground there, drawn in as the glow itself is (`SEEN`). Rock at 1,500 K lies so near its star that sunlight
+ * ground there, drawn in as dim glow is (`DIM`). Rock at 1,500 K lies so near its star that sunlight
  * outshines melt some sixty times, and its cracks look dark by day; at 2,900 K the two are about equal.
  * The sunlight is reckoned from the world's own heat, so too bright for one that its air keeps hot.
  */
@@ -105,7 +109,7 @@ export function glowByDay({ world }: Pick<SurfaceInput, 'world'>): number {
   const own = (PLATINUM * luminanceAt(melt)) / luminanceAt(2042);
   const lux = SUNLIGHT * (world.temperature / BLACK_BALL) ** 4;
   const thrownBack = (0.1 * lux) / Math.PI;
-  const seen = (own / thrownBack) ** SEEN;
+  const seen = (own / thrownBack) ** DIM;
   return seen / (1 + seen);
 }
 

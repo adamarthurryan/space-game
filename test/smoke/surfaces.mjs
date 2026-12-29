@@ -259,7 +259,7 @@ const litGround = (page, light, rgba, toStar, places) =>
         const cosine = normal.reduce((sum, c, k) => sum + c * toStar[k], 0);
         const shine = light.water ? glint(normal, toStar, [0, 0, 1], light.water) : [0, 0, 0];
         const water = light.water && rgba[3] < 255 ? 1 - rgba[3] / 255 : 0;
-        const over = light.air && airOver(light.air, water);
+        const over = light.air && airOver(light.air, water, normal[2]);
         const ground = linear.slice(0, 3).map((map, k) => {
           const albedo = map * (light.water?.tint?.[k] ?? 1);
           const share = light.dust

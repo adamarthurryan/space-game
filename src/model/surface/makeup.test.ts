@@ -80,8 +80,9 @@ describe('dust in the air (sprint 16d, step 12)', () => {
     expect(airborneDust(under(warmEarth, 1.013, 0.71))).toBeCloseTo(0.03, 2);
   });
 
-  it('is more in denser air and over drier ground, and none in a vacuum, on ice, or under a closed deck', () => {
-    expect(airborneDust(under(desert, 5))).toBeGreaterThan(airborneDust(under(desert, 0.1)));
+  it('is a desert’s under an Earth’s air, more over drier ground, and none in a vacuum, on ice, or under a closed deck', () => {
+    // The Earth's great deserts, a year's mean.
+    expect(airborneDust(under(desert, 1.013))).toBeCloseTo(0.3, 2);
     expect(airborneDust(under(warmEarth, 1, 0.1))).toBeGreaterThan(
       5 * airborneDust(under(warmEarth, 1, 0.7)),
     );

@@ -193,7 +193,8 @@ export const AIR_SHOWN = 0.35;
 /**
  * Over land its blue grows no further than about this many of the Earth's airs have (a look too, sprint 16d's step 12): laid on dark
  * ground, the blue of deep air reads as sea, and turns green land grey. So land is shown nearly as a picture mended for haze shows it, and
- * open water, which is blue in any case, is where deep air shows. Air like the Earth's is drawn the same over both.
+ * open water, which is blue in any case, is where deep air shows. Air like the Earth's is drawn the same over both. That goes for ground seen
+ * from above: towards the limb, where the way through the air is long and hides the ground, land has all its air again (`slantOf`).
  */
 const LAND_AIR = 1.5;
 /** …and over the sea no further than about this many: past it seas pale to the look of ice. */
@@ -233,13 +234,18 @@ export function airLight(depth: number, toStar: number, toEye: number, given = 1
   return ((x * deep * bright) / Math.max(bright + x, 1e-6)) * (toStar / (toStar + DUSK));
 }
 
-/** The air over a place that is `water` open water (0 to 1): how deep, dust and all, and the share it gives back of what it catches. */
+/** How far a place is seen along its air and not down through it, 0 to 1, by the cosine at the eye: a tenth half way out on the disc. */
+const slantOf = (toEye: number): number => (1 - Math.min(1, Math.max(0, toEye))) ** 3;
+
+/** The air over a place that is `water` open water (0 to 1), seen at a cosine: how deep, dust and all, and the share it gives back of what it catches. */
 export function airOver(
   { sea, land, dust, grains }: DrawnAir,
   water: number,
+  toEye: number,
 ): { depth: Rgb; given: Rgb } {
   const grit = dust * (1 + water * (DUST_AT_SEA - 1));
-  const clear = [0, 1, 2].map((k) => land[k]! + water * (sea[k]! - land[k]!));
+  const clean = 1 - (1 - water) * (1 - slantOf(toEye));
+  const clear = [0, 1, 2].map((k) => land[k]! + clean * (sea[k]! - land[k]!));
   return {
     depth: clear.map((c) => c + grit) as never,
     given: clear.map((c, k) => (c + grit * grains[k]!) / Math.max(c + grit, 1e-6)) as never,
@@ -347,11 +353,12 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
       float lit = s;
       s = max( s, 0.02 );
       float e = max( dot( level, geometryViewDir ), 0.02 );
+      float slant = pow( 1.0 - min( e, 1.0 ), 3.0 );
   #ifdef OPEN_WATER
-      vec3 clear = mix( uLandAir, uSeaAir, openWater ) * uAirOn;
+      vec3 clear = mix( uLandAir, uSeaAir, 1.0 - ( 1.0 - openWater ) * ( 1.0 - slant ) ) * uAirOn;
       float grit = uDust.a * mix( 1.0, ${f(DUST_AT_SEA)}, openWater ) * uAirOn;
   #else
-      vec3 clear = uLandAir * uAirOn;
+      vec3 clear = mix( uLandAir, uSeaAir, slant ) * uAirOn;
       float grit = uDust.a * uAirOn;
   #endif
       vec3 depth = clear + grit;
