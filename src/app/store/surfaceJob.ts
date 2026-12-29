@@ -5,7 +5,7 @@
  */
 
 import { hasSeas, surfaceFeatures, type SurfaceFeatures } from '../../model/surface/features';
-import type { SurfaceInput } from '../../model/surface/input';
+import { sameWorld, type SurfaceInput } from '../../model/surface/input';
 import {
   createLayers,
   LAYERS,
@@ -73,7 +73,10 @@ const PIXELS_PER_CHUNK = 1 << 16;
 interface Making {
   /** The next chunk. */
   next: number;
-  features: SurfaceFeatures;
+  /** The world as it was asked about before, so that what was worked out for its last map is found again. */
+  input: SurfaceInput;
+  /** Null for clouds, which find what they need of the ground themselves. */
+  features: SurfaceFeatures | null;
   /** The whole map's, filled chunk by chunk. */
   layers: SurfaceLayers;
   painting: Painting | null;
@@ -86,11 +89,13 @@ interface Making {
 /** By the job's own arguments, so that what a cancelled job made goes with them. */
 const making = new WeakMap<SurfaceArgs, Making>();
 
-function start({ input, level, clouds }: SurfaceArgs): Making {
+function start({ input: asked, level, clouds }: SurfaceArgs): Making {
   const { width, height } = surfaceSpec(level);
+  const input = sameWorld(asked);
   return {
     next: 0,
-    features: surfaceFeatures(input),
+    input,
+    features: clouds ? null : surfaceFeatures(input),
     layers: clouds ? createLayers(0, 0) : createLayers(width, height),
     painting: null,
     slopes: null,
@@ -105,7 +110,8 @@ const layerChunks = ({ width, height }: SurfaceSpec): number =>
 const isSmall = ({ width, height }: SurfaceSpec): boolean => width * height <= PIXELS_PER_CHUNK;
 
 /** One chunk's work; the finished pixels after the last. */
-function advance(m: Making, { input, level, lit, clouds }: SurfaceArgs): void {
+function advance(m: Making, { level, lit, clouds }: SurfaceArgs): void {
+  const { input } = m;
   if (clouds) {
     const step = m.next++;
     m.skying?.step(step);
@@ -117,7 +123,7 @@ function advance(m: Making, { input, level, lit, clouds }: SurfaceArgs): void {
   if (k < chunks) {
     const rows = Math.ceil(spec.height / chunks);
     const from = k * rows;
-    const part = surfaceLayers(input, m.features, spec, from, Math.min(spec.height, from + rows));
+    const part = surfaceLayers(input, m.features!, spec, from, Math.min(spec.height, from + rows));
     const at = from * spec.width;
     for (const key of LAYERS) m.layers[key].set(part[key], at);
     return;

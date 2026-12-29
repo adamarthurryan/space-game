@@ -3,12 +3,12 @@
  * planning/sprint-16d.md), for the developer view.
  */
 
-import type { SurfaceInput } from '../../model/surface/input';
+import { sameWorld, type SurfaceInput } from '../../model/surface/input';
 import { surfaceSurvey, type SurfaceSurvey } from '../../model/surface/sites';
 import type { JobDef } from './jobProtocol';
 
 export const surveyJob: JobDef<SurfaceInput, SurfaceSurvey, SurfaceSurvey> = {
   chunks: () => 1,
-  chunk: surfaceSurvey,
+  chunk: (input) => surfaceSurvey(sameWorld(input)),
   merge: (_, parts) => parts[0]!,
 };

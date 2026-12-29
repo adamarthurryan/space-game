@@ -13,7 +13,7 @@ import {
   stampCraters,
 } from './craters';
 import { surfaceFeatures, type Feature, type SurfaceFeatures } from './features';
-import { surfaceKey, type SurfaceInput } from './input';
+import { sameWorld, surfaceKey, type SurfaceInput } from './input';
 import {
   familyOf,
   FINEST_WIDTH,
@@ -24,7 +24,7 @@ import {
 } from './layers';
 import { createSeaIce, floesOf } from './floes';
 import { shellOf } from './kinds/freshIce';
-import { createPlace, lay, layOver, LEVEL_POINTS } from './kinds/ground';
+import { createPlace, lay, layOver, LEVEL_POINTS, levelOf } from './kinds/ground';
 import { floorShows, nightIceFrom } from './kinds/wet';
 import { erosionOf } from './kinds/wetGround';
 import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
@@ -254,6 +254,23 @@ describe('a surface is made the same every time', () => {
     expect(surfaceKey({ world, ...rest })).toBe(surfaceKey(moon));
     expect(surfaceKey(withWorld(moon, { seed: 6 }))).not.toBe(surfaceKey(moon));
     expect(surfaceKey({ ...moon, tilt: 0.04 })).not.toBe(surfaceKey(moon));
+  });
+
+  it('a copy of a world asked about lately is the same one, another is not', () => {
+    const { moon, earth } = testInputs();
+    const first = sameWorld(moon);
+    expect(sameWorld(structuredClone(moon))).toBe(first);
+    const copy = structuredClone(earth);
+    expect(sameWorld(copy)).toBe(copy);
+    expect(sameWorld(structuredClone(moon))).toBe(first);
+  });
+
+  it('a level is the same found among some of the values, with the rest counted', () => {
+    const values = Float64Array.from({ length: 100 }, (_, k) => ((k * 37) % 100) / 7);
+    const low = values.filter((v) => v < 5);
+    const high = values.filter((v) => v > 9);
+    expect(levelOf(0.2, low, [0, 100 - low.length])).toBe(levelOf(0.2, values));
+    expect(levelOf(0.8, high, [100 - high.length, 0])).toBe(levelOf(0.8, values));
   });
 });
 

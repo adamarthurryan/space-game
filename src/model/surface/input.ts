@@ -111,3 +111,21 @@ export function surfaceKey(input: SurfaceInput): string {
   const text = `${SURFACE_VERSION}:${ordered(input)}`;
   return hash32(text, 0x811c9dc5) + hash32(text, 0x2f0b4c47);
 }
+
+/** How many worlds `sameWorld` remembers: the most that wear their largest map at once (`app/render/surfaceTextures.ts`). */
+const REMEMBERED = 2;
+const lately = new Map<string, SurfaceInput>();
+
+/**
+ * The input that stood for this world before, if it was among the last few asked about, else this one. What is worked out
+ * once for a world (`WeakMap`s by input: the lie of its land, its levels) is then found again by each size of its map and by its
+ * clouds, although a worker is sent a new copy of the input each time. Only a saving of time.
+ */
+export function sameWorld(input: SurfaceInput): SurfaceInput {
+  const key = surfaceKey(input);
+  const same = lately.get(key) ?? input;
+  lately.delete(key);
+  lately.set(key, same);
+  if (lately.size > REMEMBERED) lately.delete(lately.keys().next().value!);
+  return same;
+}
