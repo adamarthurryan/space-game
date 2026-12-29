@@ -21,6 +21,11 @@ Each entry says what was done meanwhile, so nothing waits on an answer.
 13. **Look 2's page** is `planning/notes/look-16d-2.md`: the Shortlist's worlds, what their maps should show, and room for the user's remarks. Its pictures are from before step 12, which mends much of what it finds; new ones come with step 12.
 14. **Blotchy volcanic worlds and dark, dull ones.** The user put them off to a later sprint. Our review ranks lava's flat patches second among all faults. *Meanwhile:* step 12 gives lava softer edges and several ages, and volcanoes more shapes; the wide soft blotches stay for the later sprint.
 15. **Thiandi V's frozen seas** are hidden by its closed cloud. *Meanwhile:* left, as the facts say so.
+16. **The air's blue over land** stops growing at about 1.5 Earths of air, and over sea at 12. It is a choice for looks: true physics made plants mauve and dry ground look like sea. Keep it? *Meanwhile:* so. (Goes with question 6.)
+17. **How much dust** dry worlds carry. It stops them looking like seas, but as first built it made them much alike, hid their lava and took the blue edge off some living worlds. *Meanwhile:* a follow-up to step 12a corrects this; judge it by the new pictures.
+18. **The hottest worlds.** One curve now says how bright heat glows, so nights are never brighter than days. The price: melt far above 2,000 K is nearly one bright shade with Clouds off. Keep one curve, or give the hottest worlds a darker exposure of their own? *Meanwhile:* one curve; the follow-up looks for contrast within it.
+19. **The real Earth's sea** is tinted darker than its picture, to match our worlds' seas. Keep it? *Meanwhile:* tinted.
+20. **Pink aurorae** (hydrogen worlds) are dimmer than the green and blue ones, as most of hydrogen's light can't be seen by eye. Keep it? *Meanwhile:* dimmer.
 
 ## For step 12 (our own list, no answer needed)
 
