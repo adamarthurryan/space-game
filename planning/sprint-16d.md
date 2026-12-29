@@ -1195,3 +1195,21 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 **Not judged.** Flicker at 60 frames a second, as software rendering gives only a few.
 
 **Choices.** The user's page has two new questions of its own (Thiandi V under its deck; when the blotchy volcanic worlds are taken up). The scripts that took the pictures were for this once and aren't kept.
+
+### Step 12a notes: air, clouds, light and heat
+
+**What was wrong, and what was done** (faults by number in [look-16d-2-findings.md](notes/look-16d-2-findings.md)).
+
+- *The real Earth's clouds (4).* Their map is an amount, and was read as a colour. No other real map is misread. The map's royal-blue sea is tinted in the material (`EARTH_SEA`), to match ours.
+- *Dry ground as sea, mauve land (1, 3).* Three causes, three rules. Dust in the air (`airborneDust` in the make-up): Mars's under Mars's air, the Earth's over the Earth's seas, more in denser air, washed out by seas and rain, and none under the still air of a closed deck. Lava that has long lain under air is browner and lighter (`weatheredLava`). And the air's blue grows over land only to that of about one and a half Earths; over the sea, to twelve. The last is a choice for looks: the eye sees through a haze it knows, and a map can't.
+- *Heat (10).* `shining(kelvin)` is the one curve, for melt, ground and hot giants, with no exposure for each world. By day glow and sunlight run together about the brighter of the two, so no day is darker than its night and there is no line between them. Provinces where flood lava runs now have open channels in their newest flow.
+- *Marbled skies (7).* In dense air clouds are carried less far, and under a nearly closed sky the broad pattern shows, not threads. Decks take their shade from volcanoes (sulfur), heat and cold (frozen carbon dioxide); smog from its methane, tilt and spin, with a detached layer at the limb; sub-Neptunes from their haze (6).
+- *Smaller ones (12).* Deep air dims the glint and no longer reddens it. Giants' small storms differ in size, length and tone, some are brown, and the great red one has a smooth edge and a pale rim. Pink aurorae are dimmer, as hydrogen's light is mostly beyond an eye (`visible`); giants' rings have uneven arcs. Cloud keeps nearer to its coasts, and `rain.ts` has several dry belts on fast spinners, from the function the clouds use. Wind patches are stronger.
+
+**Not found.** The notch where an aurora's ends meet: nothing in the code is uneven there, and no picture showed it again.
+
+**Sources checked.** Right: Johnstone 2015, Mamajek 2008, Reiners and Christensen 2010, Vidotto 2013, Zeng 2016 and 2017, Baker 2011 (the Moon's and Mercury's ring sizes), McGetchin 1973's exponent, Ridley 2016's dust (by Kok 2017), Dyudina 2016. What could not be checked is marked in the comments of `aurora.ts` and `craters.ts`; those of the clouds and winds were not all gone through.
+
+**Still weak.** On worlds of melt far over 2,000 K the surface, seen only with Clouds off, is nearly one bright shade, where before each world had an exposure of its own. Dusty dry worlds are much alike in brown, and lava on them is hard to tell from soil. Hazes differ in pattern more than in colour. Wet but dry-looking worlds with some two bars of air (Monilla III, Goda V) have lost some of their blue veil to dust. Many giants show no storm on the side one sees. Kriaka I's night is black though its day is 1,334 K: it is locked and has no air, so its night is truly cold.
+
+**Times.** Maps take as long as before (continental still about 5.6 s, over its limit); clouds of closed decks some 0.2 s longer at the largest size, the others no longer.
