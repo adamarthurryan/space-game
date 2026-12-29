@@ -1127,3 +1127,22 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 **Times**, largest map, run in turn with the starting commit: `seed-13/gen-p3-m3` 7.0 to 7.1 s (7.1 to 7.3), our Moon 4.9 (4.6), Callisto 2.3 (2.2), `seed-1/gen-p6-m2` 3.8 (3.7), `seed-1/gen-p3-m1` 5.7 (5.3): cratered rock and old ice are 3 to 7% slower, for what they now draw. In `npm run perf` cratered rock takes 3.1 s, old ice 2.2; only `continental` fails there (5.3 s), as before. **A test near its limit:** `generatedSurfaces.test.ts` has 30 s, and took 28 by itself on the starting commit on a slow day; it timed out once here until small maps were made faster, and passes now with little to spare.
 
 **Still weak.** Great ray systems are fewer and fainter than Tycho's or Jackson's. Rays of small craters look like stars. Dark lava plains are still smooth. Mercury keeps a contrast well under its map's, some of which is shading. The bright ice of Callisto is neutral where its spectra have a trace of warmth.
+
+### Step 9a notes: clouds, haze, air and the glint
+
+**Built.** `weather.ts` works out a world's air over a day on a coarse grid (belts by spin, eddies, storms): for each place, where its air came from, and the wind near the ground. `clouds.ts` says what clouds a world has from its facts (`skyOf`) and draws them by looking noise up where the air came from. The sea's glint reads the same wind, on the real Earth too. The app draws the clouds as a shell, Rayleigh's light of the air over the ground, true-length cloud shadows, a limb by gas and pressure, and lava's light on clouds from below. **Clouds** in the Filters panel takes all that off generated worlds, and only then is the ground under a closed deck made. `npm run surfaces -- --clouds` draws clouds on the script's globes.
+
+**Decisions.**
+
+- Skies: none under 0.05 bar; water cloud over seas, closing between 12 and 92 bar; a dry world's deck between 2 and 92 bar; an orange haze where methane is over a tenth of the carbon dioxide and no oxygen burns it.
+- Storms turn by hemisphere and by the way the world spins (`SurfaceInput.backwards`, from the saved spin: no generator change). A locked world has a bank of cloud under its star, and its clouds don't drift.
+- The glint has a smaller, stronger centre in a wide skirt, and is held under what burns out. The cap of one Earth atmosphere on its reddening is gone: deep air now dims and reddens it, and veils the sea too, so it no longer looks like lava.
+- The night side stays black: the limb's glow ends 5° past the terminator on generated worlds (15° before, as still on real ones).
+
+**Deviations.** A cloud map has two bytes a pixel, not one: how bright and how much hidden. Air is drawn at 35% of its true depth (`AIR_SHOWN`), a choice for looks: at its true depth most worlds' ground pales away. Clouds off hides the air and limb too.
+
+**Times**, largest map: clouds 0.7 to 1.4 s and weather 0.3 to 0.9 s, once per world, apart from the ground, whose times didn't change (`continental` 5.6 to 5.7 s in turn with the starting commit's 5.5 to 5.9). In a full `npm run perf`, `continental` (6.4 s), `molten` (5.1 s; 4.2 by itself) and the system browser's rows (5.7 ms each; 5.4 to 5.8 on the starting commit) were over their limits. `generatedSurfaces.test.ts` is at its 30 s limit on the starting commit as well (29 to 30 s by itself there, 27 to 31 here), and timed out in both full runs: it needs to be made faster.
+
+**Still weak.** The wind's patches in the glint are faint. A dry world under some 10 bar of clear carbon dioxide looks blue, like a sea. The thickest rain cloud and a locked world's bank have little shape at noon. Clouds drift away from the coasts they formed on. `rain.ts` still gives fast spinners one dry belt, where the clouds have several.
+
+**Open:** the night side's ice on locked worlds (black, a twilight carried by the air, or faint starlight), and how deep air is drawn.

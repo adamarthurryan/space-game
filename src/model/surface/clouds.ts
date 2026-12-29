@@ -518,8 +518,8 @@ function waterClouds(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Ui
     const all = 0.97 * (1 - Math.exp(-0.85 * deep));
     out[1] = all + (1 - all) * shut;
     // Thick cloud is white; a low sheet, or the thin end of a high one, greyer.
-    const top = 0.42 * lump + 0.25 * thread + 0.14 * grain;
-    const thick = 0.3 + 0.44 * (high / (high + 1.1)) + 0.1 * (under / (under + 1)) + top;
+    const top = 0.62 * lump + 0.34 * thread + 0.16 * grain;
+    const thick = 0.26 + 0.38 * (high / (high + 1.1)) + 0.1 * (under / (under + 1)) + top;
     out[0] =
       Math.min(1, thick) * (1 - 0.25 * shut) + shut * 0.3 * (0.5 + 1.2 * thread) - 0.3 * hole;
   });
