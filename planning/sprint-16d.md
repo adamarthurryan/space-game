@@ -1223,3 +1223,26 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 - *Glow.* Still one curve, but above some 1,800 K it rises by a quarter power and no longer levels off, so hot melt keeps its swirls. It can't do everything: melt differs by only some 200 K on one world, and what the hottest gain in contrast, worlds of 1,500 K lose in brightness. Before step 12 each world had an exposure of its own, and both were stronger.
 
 **Still weak after it.** Fadora VI (2,922 K) shows its swirls faintly, and the nights of worlds near 1,500 K are very dark: Kava I's glow is hardly seen.
+
+### Step 12b notes: the ground
+
+**Built** (faults by number in [look-16d-2-findings.md](notes/look-16d-2-findings.md)).
+
+- *Lava (2).* A plain is some hundreds of flows (`plains.ts`), each with its own tone and age, the newer over the older. Shores fade by the lava's age, from a step to a wide margin where old ground stands out of it. A volcano's whole reach is one old, grey shield, with a few narrow, newer tongues; some last erupted from a crack. Away from tides 8% of the smallest shields are active, and more of the wide ones, where it was 35% of all: so there are fewer black flows and fewer lava lakes at night.
+- *Ice ridges (5).* A drawn line is wider than a real ridge pair, so the same ice is spread as wide, and no slope is over about 6° before the maps double it. Lines wander, fade and pick up again, and half of them end at another of their age. They are 0.2 to 1.7 rad long (were 0.35 to 2.6), and more of them.
+- *Frost (8).* Outside deep basins it goes by hollows and shaded slopes as well as the broad lie of the land, over a margin five times as wide. The share it covers still follows its deposit, by a level found with those in it.
+- *Craters (9).* Terraces are arcs that drift and break off. Scars' rings are unevenly spaced, in arcs, and left out where a map is too coarse to hold them. Rays under a few pixels wide blur into a splash, on the largest map only round craters some six pixels in radius or less.
+
+**Tried and put back.** Wrinkle ridges on lava: at their real height they can't be seen. Bent leads in the ice of locked worlds: no better, and some stood out more.
+
+**Not done.** *Callisto's red:* our dirt has the colour of Hubble's spectra, and the 1.11 it was held to is from a map half tinted by us, so nothing was changed. *Mercury's contrast:* no rule found. Pale crust, the lone stained pool on `seed-2/gen-p1`, salt pans at crater walls and small pans close up.
+
+**Deposits' places moved.** Of 911 on seeds 1 to 20, 85 changed (a few only in what lies on them): lava plains, crust and one basin by the new shores and flows (34), ice by the new lines and frost (51, nearly all on open ice that no feature marks). All but one keep their feature; `seed-11/gen-p2`'s basin salt went from under sulfur in one basin to the open floor of another.
+
+**Giavos IV a** (`seed-3159/gen-p4-m1`), on the list to be left alone, keeps its craters, sulfur and vents, but its black flows are now mostly grey. The other worlds on the list look the same.
+
+**Sources.** Checked in summary only: Dameron and Burr 2018 (Europa's ridges slope less than loose ice can), NASA's PIA01664 (their height and spacing). From memory: Hiesinger et al. 2011, Schaber 1973, Bertrand et al. 2018, the count of the Earth's volcanoes.
+
+**Times**, largest map, best of four, before and after, s: continental `seed-75/gen-p3` 5.65, 5.72; volcanic `seed-6320/gen-p1` 4.15, 3.71 and `seed-4/gen-p1` 4.80, 4.96; molten `seed-289/gen-p2` 4.50, 4.46; cratered rock `seed-1/gen-p3-m1` 6.33, 6.45; old ice `seed-13/gen-p3-m3` 8.36, 8.44; young ice `seed-1711/gen-p8-m2` 2.96, 2.88. In `npm run perf` `continental` fails as before; in the one full run `desert` (5.01 s against 5) and the system browser's rows (5.10 ms against 5) failed too. Run alone, twice, `desert` took 3.5 and 4.3 s, and 3.4 and 3.7 on the code before; the rows' code wasn't touched, nor run again.
+
+**Still weak.** Grooved bands on young ice still bead a little close up. Old lava shores can look blurred close up on small dark patches. Volcanic worlds are plainer from afar.
