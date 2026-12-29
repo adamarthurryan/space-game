@@ -79,6 +79,53 @@ describe('BodyLayer textures (S8b-3, S8b-8)', () => {
   });
 });
 
+describe('BodyLayer: aurorae (sprint 16d, step 9b)', () => {
+  /** The real system seen from ten radii off a body, a disc this wide, the camera on the night side. */
+  const drawn = (
+    id: string,
+    px: number,
+    change: { detail?: SurfaceDetail; clouds?: boolean } = {},
+  ) => {
+    const system = systemWithFictionalMoon();
+    const frame = createMapFrame(system);
+    updateFrameBodies(frame, system, 0, 0);
+    const load: LoadTexture = (_url, onLoad) => onLoad(new Texture());
+    const layer = new BodyLayer(
+      new Scene(),
+      frame,
+      system,
+      new BodyTextures(load, 1),
+      new SurfaceTextures(1),
+    );
+    const i = frame.indexOf[id]!;
+    frame.sphereShown.fill(1);
+    frame.discPx.fill(px / 2);
+    frame.depth.fill(1);
+    frame.camera.width = frame.camera.height = 800;
+    const [x, y, z] = [0, 1, 2].map((k) => frame.world[3 * i + k]!) as [number, number, number];
+    const out = (10 * system.bodies[id]!.radius) / Math.hypot(x, y, z);
+    frame.camera.position = { x: x * (1 + out), y: y * (1 + out), z: z * (1 + out) };
+    layer.update(frame, {
+      surfaceDetail: change.detail ?? 'high',
+      layers: { ...DEFAULT_LAYERS, clouds: change.clouds ?? true },
+    });
+    const { aurorae } = layer.debug(id)!;
+    layer.dispose();
+    return aurorae && aurorae.length;
+  };
+
+  it('draws them on the night side of a planet with field and air, up close only', () => {
+    expect(drawn('earth', 400)).toBeGreaterThan(0);
+    expect(drawn('jupiter', 400)).toBeGreaterThan(0);
+    // Never worked out for a small disc, or on Generic; none on Mars.
+    expect(drawn('earth', 20)).toBeNull();
+    expect(drawn('earth', 400, { detail: 'generic' })).toBeNull();
+    expect(drawn('mars', 400)).toBeNull();
+    // The Clouds filter is for generated worlds.
+    expect(drawn('earth', 400, { clouds: false })).toBeGreaterThan(0);
+  });
+});
+
 describe('BodyLayer: companions and rings (S16b-4, S16b-27)', () => {
   const layerOf = (system: BodySystem) => {
     const frame = createMapFrame(system);

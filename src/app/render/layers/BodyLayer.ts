@@ -23,6 +23,7 @@ import { skyOf, type Sky } from '../../../model/surface/clouds';
 import { glowByDay } from '../../../model/surface/glow';
 import { familyOf } from '../../../model/surface/layers';
 import { eyeWhite } from '../../../model/surface/paint';
+import { auroraOf } from '../../../model/surface/aurora';
 import type { SurfaceDetail } from '../../store/settings';
 import { requestEarthWind } from '../../store/surfaces';
 import { createOverhead, lightBody, setCover, setWind, type Overhead } from '../bodyLight';
@@ -38,6 +39,7 @@ import {
   RINGS_BY_ID,
   starLight,
 } from '../bodyStyle';
+import { AURORA_PX, auroraPhase, AuroraRings } from '../auroraMaterial';
 import { createAtmosphereShell, restyleAtmosphere } from '../atmosphereMaterial';
 import { desaturateMap } from '../starMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
@@ -111,6 +113,8 @@ interface BodyMesh {
   /** What passes over its ground: wind, shadows and air. */
   overhead: Overhead;
   air?: Mesh<SphereGeometry, ShaderMaterial>;
+  /** Its aurorae (sprint 16d's step 9b): null for a body without, undefined until its disc is first large enough. */
+  aurora?: AuroraRings | null;
   /** Earth's cloud shell (S8b-7), a child of the sphere, made with the texture request. */
   clouds?: Mesh;
   /** Its bright rings, lit each frame (S16b-65); faint ones glow alike from every side. */
@@ -129,6 +133,8 @@ function inView(frame: MapFrame, i: number): boolean {
 }
 
 const back = new Quaternion();
+const starHere = new Vector3();
+const eyeHere = new Vector3();
 const POLE = new Vector3(0, 1, 0);
 const basis = new Matrix4();
 const bx = new Vector3();
@@ -165,6 +171,11 @@ export class BodyLayer implements MapLayer {
   private disposed = false;
 
   private readonly scene: Scene;
+  private readonly system: BodySystem;
+  /** How far the aurorae's curtains have moved on, and when they last did: the game's clock (s) and the player's (ms). */
+  private phase = 0;
+  private lastT = 0;
+  private lastSeen = 0;
 
   constructor(
     scene: Scene,
@@ -174,6 +185,7 @@ export class BodyLayer implements MapLayer {
     surfaces: SurfaceTextures,
   ) {
     this.scene = scene;
+    this.system = system;
     this.textures = textures;
     this.surfaces = surfaces;
     this.group.name = 'bodies';
@@ -393,6 +405,30 @@ export class BodyLayer implements MapLayer {
     return !hidden;
   }
 
+  /**
+   * A body's aurorae this frame (sprint 16d's step 9b), made the first time they are to be seen. None on a small disc or one off the canvas,
+   * nor with Surface detail on Generic, for the slowest computers. On a generated world they go with its air, by Filters → Clouds.
+   */
+  private showAurora(b: BodyMesh, frame: MapFrame, seen: boolean): void {
+    if (!seen) {
+      if (b.aurora) b.aurora.group.visible = false;
+      return;
+    }
+    if (b.aurora === undefined) {
+      const aurora = auroraOf(this.system, b.body.id);
+      b.aurora = aurora && new AuroraRings(aurora);
+      if (b.aurora) b.mesh.add(b.aurora.group);
+    }
+    if (!b.aurora) return;
+    const { mesh, body } = b;
+    const { x, y, z } = frame.camera.position;
+    back.copy(mesh.quaternion).invert();
+    starHere.copy(this.light.position).sub(mesh.position).applyQuaternion(back).normalize();
+    eyeHere.set(x, y, z).sub(mesh.position).applyQuaternion(back).divideScalar(body.radius);
+    b.aurora.group.visible = true;
+    b.aurora.update(starHere, eyeHere, this.phase);
+  }
+
   /** The planet's rings (S16b-27): Saturn's on their own map, any others on a strip made here. */
   private addRings(b: BodyMesh): void {
     const { rings, radius, id } = b.body;
@@ -434,6 +470,10 @@ export class BodyLayer implements MapLayer {
   ): void {
     const { world, origin } = frame;
     this.surfaces.begin();
+    const seenAt = performance.now();
+    this.phase = auroraPhase(this.phase, frame.t - this.lastT, (seenAt - this.lastSeen) / 1000);
+    this.lastT = frame.t;
+    this.lastSeen = seenAt;
     if (surfaceDetail !== this.detail) this.retint(surfaceDetail);
     setObjectPositionAt(this.light, world, this.sunIndex, origin);
     for (const f of this.fills) setObjectPositionAt(f.light, world, f.index, origin);
@@ -466,6 +506,14 @@ export class BodyLayer implements MapLayer {
           if (ground) this.surfaces.see(b.skin, 2 * disc, surfaceDetail);
         }
       }
+      this.showAurora(
+        b,
+        frame,
+        2 * disc >= AURORA_PX &&
+          surfaceDetail !== 'generic' &&
+          (layers.clouds || !b.surface) &&
+          inView(frame, i),
+      );
       b.clouds?.rotation.set(0, cloudDrift(frame.t), 0);
       if (b.litRings)
         lightRings(b.litRings, mesh, frame.camera.position, AMBIENT_INTENSITY, this.lights);
@@ -497,6 +545,8 @@ export class BodyLayer implements MapLayer {
       rings: child('rings')?.visible ?? null,
       clouds: child('clouds')?.visible ?? null,
       atmosphere: child('atmosphere') ? true : null,
+      /** The magnetic poles of the rings of its aurorae drawn now, none to two, as directions on the map; null for a body without, or not yet asked. */
+      aurorae: b.aurora?.drawn() ?? null,
       /** The generic map it wears when it has none of its own (S8b-8, S15-34; sprint 16d). */
       generic: surface.texture || b.skin ? null : surface.generic,
       /** What its ground adds to Lambert's light: dust, open water (sprint 16d's step 8). */
@@ -532,6 +582,7 @@ export class BodyLayer implements MapLayer {
     this.disposed = true;
     for (const b of this.bodies) {
       this.takeCloudsOff(b);
+      b.aurora?.dispose();
       if (b.skin) this.surfaces.remove(b.skin);
       b.mesh.material.dispose();
       b.ringStrip?.dispose();

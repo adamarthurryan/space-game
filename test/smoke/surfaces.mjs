@@ -3,7 +3,7 @@
 // the disc; on High, the default, they are lit by their slopes, a crater on its proper side; young ice wears one of its own too;
 // the same after a reload; the shared maps with Settings → Graphics → Surface detail on Generic; the largest size on High; a new system drops the old one's; and in it, a world
 // with seas and a gas giant; and in a third, a molten world under a closed deck, whose ground is made and seen only with Clouds off; the star's glint on open water, on a world of sea and the real Earth, and not on land,
-// ice or at night, and the flat full disc of dusty ground. Screenshots surfaces-1-cratered.png to surfaces-10-deck.png.
+// ice or at night, and the flat full disc of dusty ground. And in a fourth, aurorae at night, by field and air. Screenshots surfaces-1-cratered.png to surfaces-11-aurora.png.
 //
 //   node test/smoke/run.mjs surfaces
 
@@ -46,6 +46,22 @@ const { seed: HOT, found: hot } = findSystem('a molten planet with a crust', ({ 
   )?.id;
   return id && { id };
 });
+/** And for aurorae: a world with a live field under air that isn't a closed deck, and one with air and no field. */
+const { seed: LIT, found: lit } = findSystem(
+  'a world with a magnetic field and air, and one with air alone',
+  ({ system }) => {
+    const first = (field) =>
+      Object.values(system.bodies).find(
+        ({ class: kind, world }) =>
+          kind === 'planet' &&
+          world?.atmosphere.pressure > 0.1 &&
+          world.atmosphere.pressure < 10 &&
+          world.traits.includes('magnetic-field') === field,
+      )?.id;
+    const [field, none] = [first(true), first(false)];
+    return field && none && { field, none };
+  },
+);
 /** Another system to change to, with a world of seas and land and a gas giant to look at. */
 const { seed: NEXT, found: next } = findSystem(
   'a continental planet and a gas giant',
@@ -280,6 +296,32 @@ async function colourAt(page, x, y) {
     const sum = [0, 0, 0];
     for (let k = 0; k < data.length; k++) if (k % 4 < 3) sum[k % 4] += data[k];
     return sum.map((c) => Math.round((4 * c) / data.length));
+  }, shot);
+}
+
+/** How many pixels of a body's inner disc in the night are clearly lit, on the page. */
+async function litPixels(page, id) {
+  const { x, y, disc } = await probe(page, 'body', id);
+  const canvas = await page.locator('main canvas').boundingBox();
+  const half = 0.6 * disc;
+  const clip = {
+    x: canvas.x + x - half,
+    y: canvas.y + y - half,
+    width: 2 * half,
+    height: 2 * half,
+  };
+  const shot = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (shot) => {
+    const image = await createImageBitmap(
+      await (await fetch(`data:image/png;base64,${shot}`)).blob(),
+    );
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    canvas.drawImage(image, 0, 0);
+    const { data } = canvas.getImageData(0, 0, image.width, image.height);
+    let lit = 0;
+    for (let k = 0; k < data.length; k += 4)
+      if (Math.max(data[k], data[k + 1], data[k + 2]) > 40) lit++;
+    return lit;
   }, shot);
 }
 
@@ -585,6 +627,46 @@ async function run(page, check) {
     return s?.cloudsShown && !s.groundShown;
   }, 5000);
   check(covered, '9. and with Clouds on again, its deck');
+
+  // 10. Aurorae: on the night side of a world with a live field and air, and gone with its air by Clouds; none where there is no
+  // field, whose night is black.
+  await start(page, LIT);
+  const cloudsOn = (id) =>
+    until(async () => (await probe(page, 'surface', id))?.clouds !== null, 30_000);
+  await look(page, lit.field, 260, Math.PI);
+  await cloudsOn(lit.field);
+  // From half way between a magnetic pole whose ring is in the dark and midnight, so that no daylight is in the middle of the disc.
+  const [pole] = (await probe(page, 'bodySphere', lit.field)).aurorae ?? [];
+  if (pole) {
+    const { world } = await probe(page, 'body', lit.field);
+    const [x, y, z] = pole.map((c, k) => c + world[k] / Math.hypot(...world));
+    await probe(page, 'setCamera', {
+      yaw: Math.atan2(y, x),
+      pitch: Math.atan2(z, Math.hypot(x, y)),
+    });
+  }
+  await sleep(500);
+  const bright = await litPixels(page, lit.field);
+  check(
+    !!pole && bright > 300,
+    `10. ${LIT}'s ${lit.field}, with a field and air, has aurorae at night: ${bright} bright pixels round ${pole}`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'surfaces-11-aurora.png') });
+  await setClouds(page, false);
+  await sleep(500);
+  const bare = await litPixels(page, lit.field);
+  const { aurorae: hidden } = await probe(page, 'bodySphere', lit.field);
+  check(hidden?.length === 0 && bare < 20, `10. and with Clouds off none (${bare} bright pixels)`);
+  await setClouds(page, true);
+  await look(page, lit.none, 260, Math.PI);
+  await cloudsOn(lit.none);
+  await sleep(500);
+  const dull = await litPixels(page, lit.none);
+  const { aurorae } = await probe(page, 'bodySphere', lit.none);
+  check(
+    aurorae === null && dull < 20,
+    `10. its ${lit.none}, with air and no field, has none: ${dull} bright pixels, ${aurorae}`,
+  );
 }
 
 await smoke('Generated surfaces (sprint 16d)', run);

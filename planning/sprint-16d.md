@@ -1146,3 +1146,22 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 **Still weak.** The wind's patches in the glint are faint. A dry world under some 10 bar of clear carbon dioxide looks blue, like a sea. The thickest rain cloud and a locked world's bank have little shape at noon. Clouds drift away from the coasts they formed on. `rain.ts` still gives fast spinners one dry belt, where the clouds have several.
 
 **Open:** the night side's ice on locked worlds (black, a twilight carried by the air, or faint starlight), and how deep air is drawn.
+
+### Step 9b notes: aurorae
+
+**Built.** `model/surface/aurora.ts` says who has aurorae and works out the rings; `app/render/auroraMaterial.ts` draws them. Each pixel's line of sight is followed through the layer of air that shines, in two pieces from above and five at the limb. Three curtains hang in it, on lines a noise folds, with a soft veil round them; light a curtain gives to each piece is summed exactly, so thin ones don't break up. The real Earth, Jupiter, Saturn, Uranus and Neptune have them, by their measured fields.
+
+**The rules.**
+
+- *Who:* the `magnetic-field` trait and at least a gram of air to the square metre. The facts say nothing of a field under a hydrogen envelope, so giants, sub-Neptunes and Hycean worlds are taken to have one, as the four real giants do.
+- *Size:* the field, worked out in `fieldStrength` (Olson and Christensen 2006 for rock, with a weak, tangled field past a local Rossby number of 0.12; Christensen 2009 and Reiners and Christensen 2010 for gas giants; Uranus's and Neptune's for the rest), against the star's wind (Johnstone 2015, slowing with age), gives how far off the wind is held, and a dipole's line from there comes down at the ring. Checks: the Earth's lies 66° to 68° from its magnetic equator, Jupiter's 11° from its magnetic pole, Saturn's 15° in the north and 18° in the south. A saved strength would replace `fieldStrength` alone.
+- *Age:* not on the bodies, so it is read off the oldest ground in the system.
+- *Poles:* from the seed; near the spin axis for most, at any slant for ice giants and slow rock.
+- *Strength:* as the field and the root of the wind's pressure, with a giant's own spin added; drawn as its power 0.3, as the real ones span ten thousand to one.
+- *Colour:* by the gases' shares; living worlds' oxygen outweighs the rest.
+
+**Choices to look at.** They lie over the clouds, and shine over thick opaque air as well, being above it. On a generated world they go with the Clouds filter, as its air does; the real planets keep theirs. On Generic there are none, as an out for slow computers. A locked world's stay in the night, but their folds move. Folds take four minutes of game time to change, and never less than 14 s of the player's; they stop with the clock. Heights are true to within limits, but giants' curtains are drawn some times taller than life.
+
+**Cost,** software rendering, a night-side pole filling the view, frames before and after, twice: the Earth 104 to 108 ms, then 161 to 172; `seed-59`'s `gen-p8`, whose ring is one of the widest, 63 to 64, then 133 to 135. Nothing is drawn, and next to nothing worked out, for a body without one, off the canvas, under 40 px across, or with its ring by day or behind it. On a real GPU it isn't measured: it goes on step 13's list for integrated graphics. `discard` saved nothing in software, `return` did.
+
+**Still weak.** From right above little of the red tops shows. Giants' rings are plain: no spots of their moons, nor light inside the ring. A moon's ring takes no account of its planet's own field. Stars' winds are all as fast as the Sun's. Slow rocky fields come out stronger than Mercury's is.

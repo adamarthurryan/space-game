@@ -58,7 +58,7 @@ const SUN_TEMPERATURE = 5772;
 const DAY_WITHOUT_SPIN = 24;
 
 /** The star a body is under: the nearest one up the tree. */
-function starOf(system: BodySystem, body: Body): Body {
+export function starOf(system: BodySystem, body: Body): Body {
   let at = body;
   while (at.class !== 'star' && at.parentId !== null) at = getBody(system, at.parentId);
   return at;
