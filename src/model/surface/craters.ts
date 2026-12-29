@@ -605,6 +605,8 @@ const PITTED = 43;
 const RINGS_TO = 44;
 /** How bright a speck's walls are over it, and over how many radii they are spread. */
 const WALLS = 45;
+/** How well a map this fine holds the streaks and clumps of its ejecta, 0 to 1 (`BLURRED`). */
+const HELD = 49;
 /** Its ejecta at the rim, over the depth of ground turned over since. */
 const THROWN = 46;
 /** How much old soil what it threw out dug up and mixed in, over its own, at one radius (`LOCAL`). */
@@ -705,6 +707,7 @@ export function craterField(
       data[o + THROWN] = rimEjecta(c.diameter) / gardened(c.age);
       data[o + MIXED] = LOCAL * (c.diameter / 2) ** 0.87;
       data[o + STREAKS] = own * STREAK_AROUND;
+      data[o + HELD] = 1 - smoothstep(...BLURRED, half);
     }
     const reach = Math.min(Math.PI, angle * Math.max(BLANKET, out));
     data[o + REACH] = Math.cos(reach);
@@ -1083,7 +1086,7 @@ function ejectaAt(
   const outward = Math.log(r);
   // Drawn out from the crater, with clumps where the small craters its larger blocks made lie.
   const t = Math.min(1, (r - 1) / (far - 1));
-  const seen = 1 - smoothstep(...BLURRED, data[o + HALF_PIXEL]!);
+  const seen = data[o + HELD]!;
   const streak = 0.5 + seen * (streakAt(turn * STREAK_AROUND + own, 3 * outward + own) - 0.5);
   // Past the longest ray here, and between the patches, there is nothing.
   if (t >= 1 && r > 1.5 * edge && streak < 0.3 + 0.045 * r) return;

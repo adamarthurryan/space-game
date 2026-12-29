@@ -26,6 +26,9 @@ export const longitudeOfDirection = (d: Vec3): number => Math.atan2(d.y, d.x);
 /** The straight line between two points of the unit sphere this angle (rad) apart. */
 export const chordOf = (angle: number): number => 2 * Math.sin(Math.min(angle, Math.PI) / 2);
 
+/** Rad: how far apart two points are that this straight line joins; half round for a longer one than any. */
+export const angleOf = (chord: number): number => 2 * Math.asin(Math.min(1, chord / 2));
+
 /** Nearly evenly spread points on the sphere (a Fibonacci lattice), each standing for as much ground. */
 export function evenPoints(count: number): Vec3[] {
   const turn = Math.PI * (3 - Math.sqrt(5));

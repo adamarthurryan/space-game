@@ -27,7 +27,7 @@ import {
 import type { SurfaceInput } from '../input';
 import { createNoise, octavesOf } from '../noise';
 import { baseRelief } from '../relief';
-import { chordOf, evenPoints, smoothstep } from '../sphere';
+import { angleOf, chordOf, evenPoints, smoothstep } from '../sphere';
 import {
   createEruption,
   riftRelief,
@@ -221,17 +221,26 @@ export function dryGround(
     .filter((b) => b.flooded)
     .map(({ x, y, z, diameter }) => {
       const chord = chordOf(diameter / 2 / radius);
-      // The cosine it reaches to: past it, there is no need to look closer.
-      return { x, y, z, inverse: 1 / chord, reach: 1 - (FED_TO[1] * chord) ** 2 / 2 };
+      const reach = FED_TO[1] * chord;
+      // `least` is the cosine it reaches to: past it, there is no need to look closer.
+      return {
+        at: { x, y, z },
+        inverse: 1 / chord,
+        least: 1 - reach ** 2 / 2,
+        reach: angleOf(reach),
+      };
     });
+  const fedGrid = gridOf(fed);
   /** How far a place shares the source of the flooded basins near it, 0 to 1. */
-  const fedAt = (x: number, y: number, z: number, wobble: number): number => {
+  const fedAt = (cell: number, x: number, y: number, z: number, wobble: number): number => {
     let most = 0;
-    for (const b of fed) {
-      const dot = x * b.x + y * b.y + z * b.z;
-      if (dot <= b.reach) continue;
-      const r = Math.sqrt(Math.max(0, 2 - 2 * dot)) * b.inverse;
-      most = Math.max(most, 1 - smoothstep(...FED_TO, r * (1 + 0.5 * wobble)));
+    const end = fedGrid.starts[cell + 1]!;
+    for (let n = fedGrid.starts[cell]!; n < end; n++) {
+      const { at, least, inverse } = fed[fedGrid.items[n]!]!;
+      const dot = x * at.x + y * at.y + z * at.z;
+      if (dot <= least) continue;
+      const r = Math.sqrt(Math.max(0, 2 - 2 * dot)) * inverse;
+      most = Math.max(most, 1 - smoothstep(FED_TO[0], FED_TO[1], r * (1 + 0.5 * wobble)));
     }
     return most;
   };
@@ -319,7 +328,7 @@ export function dryGround(
     y: number,
     z: number,
     wobble: number,
-    fed = fedAt(x, y, z, wobble),
+    fed = fedAt(cell, x, y, z, wobble),
   ) => {
     const { raised, shut } = levels;
     const outside = levels.outside + raised + FED * scale * fed;
@@ -422,7 +431,9 @@ export function dryGround(
       raised: 0,
     };
     // The same at every trial of the level.
-    const feds = Float64Array.from(LEVEL_POINTS, ({ x, y, z }, k) => fedAt(x, y, z, wobbles[k]!));
+    const feds = Float64Array.from(LEVEL_POINTS, ({ x, y, z }, k) =>
+      fedAt(cells[k]!, x, y, z, wobbles[k]!),
+    );
     const dryOf = (k: number): number => {
       const cell = cells[k]!;
       const { x, y, z } = LEVEL_POINTS[k]!;
