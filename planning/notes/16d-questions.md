@@ -18,6 +18,9 @@ Each entry says what was done meanwhile, so nothing waits on an answer.
 10. **How bright aurorae are.** The Earth's are about half as bright as its day side, far brighter than life, so that they can be seen. *Meanwhile:* as is.
 11. **Two clues give their deposit away.** Pale crust is drawn only where there is an ore that a magma ocean leaves, and stained pools on young ice only over a brine deposit, as no other saved fact tells of either. Should the generator save "once melted" and how salty an ocean is, so that worlds without the deposit show them too? It means a new generator version and save format, so it would go together with question 1 if that is a yes. *Meanwhile:* left so.
 12. **Deposits under newer ground.** Some sites lie buried under later lava or ice, sometimes with no feature left to find them by. Is that right (only a survey finds them), or should the generator not put them there? *Meanwhile:* marked `buried` in the developer view.
+13. **Look 2's page** is `planning/notes/look-16d-2.md`: the Shortlist's worlds, what their maps should show, and room for the user's remarks. Its pictures are from before step 12, which mends much of what it finds; new ones come with step 12.
+14. **Blotchy volcanic worlds and dark, dull ones.** The user put them off to a later sprint. Our review ranks lava's flat patches second among all faults. *Meanwhile:* step 12 gives lava softer edges and several ages, and volcanoes more shapes; the wide soft blotches stay for the later sprint.
+15. **Thiandi V's frozen seas** are hidden by its closed cloud. *Meanwhile:* left, as the facts say so.
 
 ## For step 12 (our own list, no answer needed)
 
