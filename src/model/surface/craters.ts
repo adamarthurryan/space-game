@@ -1391,7 +1391,8 @@ export function stampCraters(
           const [bx, by] = [2.6 * r * turnX + 11 * lot, 2.6 * r * turnY + 5 * lot];
           const slip = streakAt(bx, by);
           const holds = smoothstep(0.3, 0.7, streakAt(1.7 * bx + 31, 1.7 * by + 17));
-          const turn = 2 * Math.PI * (steps * t ** 0.8 + 1.7 * (slip - 0.5)) + 2 * round;
+          const turn =
+            2 * Math.PI * (steps * t * (1.25 - 0.25 * t) + 1.7 * (slip - 0.5)) + 2 * round;
           t += (0.13 / steps) * holds * Math.sin(turn) * 4 * t * (1 - t);
           riser = 1 + 0.6 * holds * Math.cos(turn);
         }

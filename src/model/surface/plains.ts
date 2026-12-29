@@ -24,6 +24,9 @@ const MOST = 520;
 const CRISP = 0.03;
 const BLURRED = 0.3;
 
+/** Numbers kept for each: its middle, its axes over its half length and half width, its tone, and how far its edge blurs. */
+const NUMBERS = 11;
+
 /** What the flows make of a place on a plain; reused. */
 export interface PlainFlow {
   /** How the rock's tone differs from the plain's mean, −1 to 1: iron-rich and dark is over 0. */
@@ -78,27 +81,49 @@ export function flowsOf(
   }
   const grid = gridOf(flows);
   const { length } = flows;
+  // In one array, as every pixel of a plain asks.
+  const data = new Float64Array(NUMBERS * length);
+  flows.forEach(({ at, ahead: a, aside: b, long, wide, tone }, k) => {
+    const old = k / length;
+    const blur = Math.max(0.9 * pixel * long, CRISP + (BLURRED - CRISP) * old);
+    data.set(
+      [
+        at.x,
+        at.y,
+        at.z,
+        a.x * long,
+        a.y * long,
+        a.z * long,
+        b.x * wide,
+        b.y * wide,
+        b.z * wide,
+        tone,
+        blur,
+      ],
+      NUMBERS * k,
+    );
+  });
   return (cell, x, y, z, wobble, mottle, out) => {
     // From the newest down, until nothing below still shows.
+    const frays = 1.1 * wobble + 0.9 * mottle;
     let left = 1;
     let tone = 0;
     let age = 0;
     const end = grid.starts[cell + 1]!;
     for (let n = grid.starts[cell]!; n < end && left > 0.04; n++) {
       const k = grid.items[n]!;
-      const f = flows[k]!;
-      const { at, ahead, aside } = f;
-      if (x * at.x + y * at.y + z * at.z < 0.5) continue;
-      const a = (x * ahead.x + y * ahead.y + z * ahead.z) * f.long;
+      const o = NUMBERS * k;
+      if (x * data[o]! + y * data[o + 1]! + z * data[o + 2]! < 0.5) continue;
+      const a = x * data[o + 3]! + y * data[o + 4]! + z * data[o + 5]!;
       if (a > 1.6 || a < -1.6) continue;
       // Broad at its end, where it slowed and spread; narrow at its vent.
-      const b = ((x * aside.x + y * aside.y + z * aside.z) * f.wide) / (0.95 + 0.2 * a);
-      const r = Math.sqrt(a * a + b * b) + 1.1 * wobble + 0.9 * mottle;
+      const b = (x * data[o + 6]! + y * data[o + 7]! + z * data[o + 8]!) / (0.95 + 0.2 * a);
+      const r = Math.sqrt(a * a + b * b) + frays;
       const old = k / length;
-      const blur = Math.max(0.9 * pixel * f.long, CRISP + (BLURRED - CRISP) * old);
+      const blur = data[o + 10]!;
       if (r >= 1 + blur) continue;
       const share = left * (1 - smoothstep(1 - blur, 1 + blur, r));
-      tone += share * f.tone;
+      tone += share * data[o + 9]!;
       age += share * old;
       left -= share;
     }

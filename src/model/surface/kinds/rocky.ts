@@ -299,7 +299,8 @@ export const dryRock: Prepare = (input, features, width) => {
       const mottle = mottleAt(x, y, z);
       // How old and dulled the flow here is, 0 to 1: by the years since the plains' last lava, and by how long before that it ran.
       let old = 0;
-      if (lavaSome) {
+      // Nothing asks far from the plains, on most of a battered world.
+      if (lavaSome && (dry < 0 || 0.2 * place.dryOfPlains < scale * oldShore)) {
         flowAt!(cell, x, y, z, wobble, mottle, sheet);
         const years = smoothstep(0, GREY, lavaAge);
         old = years + (1 - years) * oldestFlow * sheet.age ** 0.7;
