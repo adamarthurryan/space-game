@@ -4,6 +4,7 @@
  * ground is given the share of the world the facts say, and the colour it has on the mean.
  */
 
+import { runawayOf, veilOn } from './coatings';
 import { oldestGround, wornBy } from './craters';
 import { frozenWater } from './frozen';
 import type { SurfaceInput } from './input';
@@ -11,7 +12,7 @@ import { shellOf } from './kinds/freshIce';
 import { dirtOf } from './kinds/ice';
 import { bandsOf, cloudsOf, giantFacts } from './kinds/giantFacts';
 import { openAt } from './kinds/molten';
-import { bedShows, dunesOf, isWindy, sulfurOf } from './kinds/rocky';
+import { bedShows, dunesOf, isWindy, lavaTone, sulfurOf } from './kinds/rocky';
 import { greenOf, nightIceFrom } from './kinds/wet';
 import { landOf, seaShare } from './kinds/wetGround';
 import { familyOf } from './layers';
@@ -57,7 +58,7 @@ function dryRock(input: SurfaceInput, cover: Cover): void {
 
   const titanium = rich('lava-plains');
   const lava = world.ice.global ? 0 : (world.cratering?.lavaCover ?? 0);
-  cover('lava', lava, titanium === undefined ? 0.44 : 0.34 + 0.6 * titanium, young);
+  cover('lava', lava, titanium === undefined ? lavaTone(input) : 0.34 + 0.6 * titanium, young);
 
   if (world.traits.includes('ice-stripped')) cover('dark-dust', 0.27 * (1 - lava), 0.05);
   else if (world.traits.includes('thawed')) cover('dark-dust', 0.17 * (1 - lava), 0.05);
@@ -97,7 +98,11 @@ function frosted({ deposits }: SurfaceInput, cover: Cover, darker: number): void
 }
 
 /** …and a locked moon's coats (`coatings.ts`). */
-function coated({ world: { traits, surface }, frame }: SurfaceInput, cover: Cover): void {
+function coated(input: SurfaceInput, cover: Cover): void {
+  const {
+    world: { traits, surface },
+    frame,
+  } = input;
   if (frame.leading === undefined) return;
   const icy = surface === 'icy' || surface === 'cratered-ice';
   if (!icy) {
@@ -105,7 +110,14 @@ function coated({ world: { traits, surface }, frame }: SurfaceInput, cover: Cove
     return;
   }
   if (traits.includes('dark-trailing')) cover('brine-ice', 0.1, 0.9);
-  if (traits.includes('dark-leading')) cover('dark-dust', 0.34, 0.62);
+  if (traits.includes('dark-leading')) {
+    const runaway = runawayOf(input);
+    cover(
+      'dark-dust',
+      0.34 * runaway + 0.45 * veilOn(dirtOf(input)) * (1 - runaway),
+      0.2 + 0.42 * runaway,
+    );
+  }
 }
 
 const MEANS: Record<

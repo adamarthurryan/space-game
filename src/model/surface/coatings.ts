@@ -6,10 +6,42 @@
 
 import { createRng, fork, range } from '../../foundation/math/rng';
 import type { SurfaceInput } from './input';
+import { dirtOf } from './kinds/ice';
 import { layOver, type Place } from './kinds/ground';
 import { createNoise, octavesFor, octavesOf } from './noise';
 import { smoothstep } from './sphere';
 import { UNIT } from './units';
+
+/**
+ * How far dust on a moon's leading side has run away into a black face, 0 to 1: Iapetus is the one known. Dust alone is a
+ * thin veil; what makes it black is that the darkened ground grows warm and loses its frost for good (Spencer & Denk
+ * 2010, Science 327, 432). They say why only there: Iapetus turns slowly, so its days are long and hot; and its weak
+ * gravity lets the vapour fly to the far side, where on large moons as Callisto it settles near by, and only sorts itself
+ * into bright crests and dark hollows (`ICE_MOVES` in kinds/ice.ts).
+ *
+ * The flight is the length of a hop of water vapour at 130 K, v² / g with v² of 1.8 × 10⁵ m²/s², beside the radius: 1.1
+ * on Iapetus, 0.06 on Callisto. A day of 79 days against 4.5 on Rhea and Titania's 9 is the other half. Where each
+ * begins to count is a judgement.
+ */
+export function runawayOf({
+  gravity,
+  radius,
+  dayHours,
+}: Pick<SurfaceInput, 'gravity' | 'radius' | 'dayHours'>): number {
+  const flight = 180 / gravity / radius;
+  return (
+    smoothstep(0.15, 0.7, flight) * smoothstep(Math.log(150), Math.log(1200), Math.log(dayHours))
+  );
+}
+
+/**
+ * The most that a veil of dust alone hides of clean ice, and `veilOn` of ice with this much dirt in it already. A little
+ * fine dark dust darkens bright ice out of all proportion, since light meets many grains before it leaves (Clark 1983,
+ * J. Geophys. Res. 88, 10635); on ice already dark there is little left to hide. The amount is a judgement: enough to tell
+ * the sides of a clean moon apart, and far from Iapetus's black.
+ */
+const VEIL = 0.75;
+export const veilOn = (dirt: number): number => VEIL * (1 - 0.7 * smoothstep(0.3, 0.8, dirt));
 
 /** What the ground at a place is like, for a coat on it. */
 export interface CoatPlace {
@@ -39,6 +71,8 @@ export function coatsOf(
   /** How far round the dust reaches, as the cosine from the leading point, and how dark the ions' side is. */
   const reach = range(rng, -0.12, 0.22);
   const stain = range(rng, 0.45, 0.8);
+  const runaway = icy ? runawayOf(input) : 0;
+  const thin = icy ? veilOn(dirtOf(input)) : 0;
   const lx = Math.cos(leading);
   const ly = Math.sin(leading);
   return (out, x, y, z, { crest, lean, fresh }) => {
@@ -65,6 +99,21 @@ export function coatsOf(
         layOver(out, UNIT['dark-dust'], 0.3 + 0.3 * fine + 0.3 * broad, 0.8 * much);
         return;
       }
+      // A veil by degrees, less to see where the ice is dark already, and none where a crater has dug since.
+      const veil =
+        thin *
+        smoothstep(-0.15, 0.95, ahead - 0.3 * z * z + 0.3 * broad) *
+        (1 - 0.9 * fresh) *
+        (1 - runaway);
+      if (runaway === 0) {
+        layOver(
+          out,
+          UNIT['dark-dust'],
+          Math.max(0.2, 0.9 * out.mix) + 0.3 * fine + 0.3 * broad,
+          veil,
+        );
+        return;
+      }
       const lies =
         ahead -
         reach -
@@ -78,7 +127,7 @@ export function coatsOf(
         out,
         UNIT['dark-dust'],
         0.62 + 0.5 * fine + 0.4 * broad,
-        smoothstep(-0.09, 0.09, lies),
+        Math.max(veil, runaway * smoothstep(-0.09, 0.09, lies)),
       );
     }
   };

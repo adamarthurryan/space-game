@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 6, after its first look: the facts surfaces are made from, polar caps included, and what the maps drawn so far read of them (`GENERATOR_VERSION` 13, unchanged since step 2; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 9c, the cratered moons: the crater density a world is saved with is now what can still be seen (`GENERATOR_VERSION` 14; nothing else moved. The rest of this guide is as of step 6; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -48,7 +48,7 @@ It is played through `generation/scenarios/generatedScenario.ts`, which builds t
 - **Dice for events, not for outcomes.** Impacts, snowballs and the time plates take to start are drawn. Life and deposits are not: where their conditions hold, they are there (decisions 664 and 665). Only sentient life waits on a draw.
 - **Working types stay private.** Inside the folder the stages pass `WorkingSystem`, `WorkingBody`, `WorkingMoon` and `WorkingSmallBody` (AU, solar or Earth masses, years). Only the conversion turns them into km, kg and GM.
 - **Everything is logged, and the log replays.** Every event a stage or rule causes is a `HistoryEntry`; stage 6's entries list exactly the values they changed, plus one `present-day` entry for steady drift, so replaying a body's entries gives its final state (S15-10). The tests check this over a thousand seeds.
-- **The version is raised by hand.** `GENERATOR_VERSION` (now 13) changes once per sprint that changes systems; generated scenarios record it. A fixture of hashes of 300 whole systems (`fixtures/generator13.json`) fails any change that moves a seed by accident; it is re-recorded on purpose, with a note.
+- **The version is raised by hand.** `GENERATOR_VERSION` (now 14) changes once per sprint that changes systems; generated scenarios record it. A fixture of hashes of 300 whole systems (`fixtures/generator14.json`) fails any change that moves a seed by accident; it is re-recorded on purpose, with a note.
 - **Physics first, numbers sourced.** Each constant is named at the top of its file with its source (Zeng 2016 for radii, Kopparapu et al. 2014 for both edges of the habitable zone, Holman and Wiegert 1999 for binaries, Zahnle and Catling 2017 for the cosmic shoreline…). Hand-made Solar System analogues pin the physics before the thousand-seed shares are tuned.
 
 ## 3. The pipeline at a glance
@@ -267,7 +267,7 @@ The rest of `WorldFacts`:
 - volcanism at the surface;
 - surface life;
 - `surfaceAge` (age − `renewedAt`);
-- `cratering`: a level (light, moderate, heavy, saturated), the density behind it, and the basins still showing, the largest, and how many lava has flooded. For the surfaces (sprint 16d) also the **dated basins** that show, up to three, each with its width, its age and whether lava filled it (the oldest first, as many as the share of all basins), and `lavaCover`, the share of the ground lava has reached.
+- `cratering`: a level (light, moderate, heavy, saturated), the density of craters of 1 km or more that **show**, and the basins still showing, the largest, and how many lava has flooded. For the surfaces (sprint 16d) also the **dated basins** that show, up to three, each with its width, its age and whether lava filled it (the oldest first, as many as the share of all basins), and `lavaCover`, the share of the ground lava has reached. The density is at most 0.034 per km² (`CRATERS_SEEN`): 2.2% of the closest packing, by counts on the Moon (Minton et al. 2019), which is also the whole Moon's (Robbins 2019). Within the evolution a surface goes on filling to 10% (0.154): that says how battered it is, and gives the level.
 
 What else a surface is made from (sprint 16d, S16d-10 to S16d-13):
 - `seed`: a whole number of the world's own, drawn in the conversion, from which everything placed by chance on its surface comes;
@@ -396,7 +396,7 @@ Then `summaryOf` makes the summary. Readers:
   
   These pin the physics.
 - **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, that every world agrees with itself (no gas thicker than it can be, no liquid water below freezing, no ice without a deposit, no life where it can't be), logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
-- **The fixture** (`generator13.test.ts`) catches any unintended change.
+- **The fixture** (`generator14.test.ts`) catches any unintended change.
 - **`findSystem`** (`findSystem.ts`, and `test/smoke/find.mjs`) gives a test the first seed with the feature it needs, so tests don't break when seeds move.
 - **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes about 5.5 since step 16d, over the budget, which isn't critical for now).
 - **To change a constant:** have a reason that isn't a share; change it; run the analogues; run `npm run systems -- --count 1000` (and `--detail`) before and after; look at systems in the browser and with `npm run describe`; reset the thousand-seed ranges; re-record the fixture with a note.

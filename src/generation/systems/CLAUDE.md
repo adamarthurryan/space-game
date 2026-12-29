@@ -100,7 +100,7 @@ Then the conversion (`convert.ts`, `physical.ts`, `names.ts`) works in km, GM an
 `npx vitest run src/generation/systems`. Each file has its own test beside it.
 
 - `seeds.test.ts` runs the generator over a thousand seeds once, for validity, limits and shares, and that each world agrees with itself (air, temperature, water, surface, ice, life). Add a check that needs many systems there rather than running the seeds again, and take mixes from its `stats`. Reset a range only from new results, after finding what moved it.
-- `generator13.test.ts` holds hashes of seed-1 to seed-300, by part (`fixtureKit.ts`). After a change meant to alter systems, compare the versions, then write the fixture again (`node scripts/systems/fixture.mjs`) and say in the sprint's notes what moved. The recorded seeds in `generate.test.ts` change with it.
+- `generator14.test.ts` holds hashes of seed-1 to seed-300, by part (`fixtureKit.ts`). After a change meant to alter systems, compare the versions, then write the fixture again (`node scripts/systems/fixture.mjs`) and say in the sprint's notes what moved. The recorded seeds in `generate.test.ts` change with it.
 - `evolution/dates.test.ts` checks the dates inside a step: their order, their limits, the replay, and 30 steps against 117.
 - `analogues.test.ts` evolves hand-made Solar System bodies over 200 streams each, and `depositAnalogues.test.ts` places their deposits. They pin the physics. Hand-made bodies are in `evolution/testBodies.ts` (`fixedOf`, `evolveMade`).
 - **A test that needs a system with some feature finds it with `findSystem`** (`test/smoke/find.mjs` for smoke tests), rather than naming a seed.

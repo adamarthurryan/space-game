@@ -32,8 +32,12 @@ export const frozenSea: Prepare = (input, features, width) => {
     Math.min(5, octavesFor(5, width)),
     0.62,
   );
-  const basins = craterField(input, basinCraters(features));
-  const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0));
+  const basins = craterField(input, basinCraters(features), {
+    pixel: (2 * Math.PI) / width,
+  });
+  const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0), {
+    pixel: (2 * Math.PI) / width,
+  });
   const basin = createStamp();
   const crater = createStamp();
   const frosts = frostsOf(input, root, relief, basins, wobbleAt);

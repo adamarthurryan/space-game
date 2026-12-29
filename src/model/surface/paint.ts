@@ -65,7 +65,9 @@ const byteOf = (linear: number): number =>
 const WORN: readonly { balance: number; red: number; blue: number }[] = [
   { balance: 150, red: 1.1, blue: 0.88 },
   { balance: 250, red: 1.2, blue: 0.8 },
-  { balance: 440, red: 1.155, blue: 0.764 },
+  // Mercury's 1.155 and 0.764, moved within their error (4 to 5%) towards grey: by MESSENGER's first flyby it is less red than
+  // the Moon, not more, and on the numbers as they stand it looked olive.
+  { balance: 440, red: 1.18, blue: 0.79 },
 ];
 /** Red and blue over green of the regolith in `PALETTE`, on the mean: what `WORN` is to be reached from. */
 const POWDER = { red: 1.108, blue: 0.884 };
@@ -337,9 +339,14 @@ export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
  * at which it shows half of that. Heights go as 1 / gravity, so the km do too.
  *
  * A map worn with its slopes (`slopes.ts`) leaves the first breadth out, from `LIT_FROM` on: crater rims and walls
- * slope by some degrees, so the light draws them, and painting them too would draw them twice. The other
- * two stay, as light can't show them: 3 km up or down over a sixth of a radius is a slope of half
- * a degree on the Moon, some 2% of the light at twice its height, where the paint gives it 15%.
+ * slope by some degrees, so the light draws them, and painting them too would draw them twice.
+ *
+ * **Bare rock and ice have none of the three** (`isBare`): height is no colour. On the Moon the lowest tenth of the
+ * ground is 2 to 4% darker than level ground, and that is lava; painted by height, every crater was a dark disc with a
+ * pale rim under the highest sun. What is bright there is new ground and steep slopes, in the layers' `wear`. Only
+ * a map without slopes (surface detail under High, or far away) keeps a little of the first, `UNLIT`, in the
+ * place of the light it doesn't get. On wet worlds the breadths stand for what isn't in the layers: thicker soil and
+ * damp in the valleys. Molten ones keep all three.
  */
 const RELIEF_SHADES: readonly (readonly [number, number, number])[] = [
   [0.011, 0.5, 1],
@@ -347,6 +354,8 @@ const RELIEF_SHADES: readonly (readonly [number, number, number])[] = [
   [0.16, 0.3, 3],
 ];
 const LIT_FROM = 1;
+/** How much of the first breadth bare ground keeps on a map without slopes. */
+const UNLIT = 0.5;
 const MOON_GRAVITY = 1.62;
 const MOON_RADIUS = 1737;
 
@@ -464,7 +473,9 @@ export function startPainting(
   const flat = isGas(input.world);
   // Weathered ground takes its shade from what it is made of. A whole range is no paler for its height, nor the plain beside
   // it darker, or mountains would lie on the land like an inlay; a crest is still paler than the valley next to it.
-  const weathered = familyOf(input.world) === 'wet';
+  const family = familyOf(input.world);
+  const weathered = family === 'wet';
+  const isBare = !weathered && family !== 'molten';
 
   const colourOf = (u: number) => {
     const colour = colours[u];
@@ -511,8 +522,9 @@ export function startPainting(
     step(k) {
       const breadth = breadths[k];
       if (breadth) {
-        if (flat) return;
-        const [reach, much, km] = breadth;
+        const [reach, strength, km] = breadth;
+        if (flat || (isBare && breadth !== RELIEF_SHADES[0])) return;
+        const much = isBare ? UNLIT * strength : strength;
         shades.push({
           level: levelled(elevation, width, height, reach),
           up: much * (weathered ? (reach > 0.1 ? 0.25 : 0.8) : 1),

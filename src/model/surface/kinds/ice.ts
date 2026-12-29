@@ -83,8 +83,9 @@ export const oldIce: Prepare = (input, features, width) => {
   const wobbleAt = octavesOf(bend, 5, 3);
   const crustAt = octavesOf(crust, 1.5, Math.min(6, octavesFor(1.5, width)), 0.62);
 
-  const basins = craterField(input, basinCraters(features));
-  const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0));
+  const pixel = (2 * Math.PI) / width;
+  const basins = craterField(input, basinCraters(features), { pixel });
+  const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0), { pixel });
   const basin = createStamp();
   const crater = createStamp();
 
@@ -104,7 +105,6 @@ export const oldIce: Prepare = (input, features, width) => {
   // Cliffs of clean ice, faulted through the dark side of a moon that once stretched: Dione's and Rhea's bright wisps.
   const split = world.traits.includes('dark-trailing') && !world.traits.includes('unlayered');
   const cliffs = split ? cracksOf(fork(root, 'cliffs'), 2, [CLIFFS]) : null;
-  const pixel = (2 * Math.PI) / width;
   let cliff = 0;
   const seeCliff = (c: number, off: number, open: number, half: number): void => {
     // A few cliffs side by side, seen as one ragged line where the map is small.
@@ -113,6 +113,8 @@ export const oldIce: Prepare = (input, features, width) => {
     const much = (half / wide) * (0.55 + 0.45 * cliffs!.lots[c]!) * Math.max(0, 1 - from);
     if (much > cliff) cliff = much;
   };
+  // The dirt that is left behind shows in clean ice; ice as dirty as Callisto's shows the clean frost instead.
+  const hollows = 0.16 - 0.24 * smoothstep(0.2, 0.7, dirt);
   const moved = smoothstep(ICE_MOVES[0], ICE_MOVES[1], world.temperature);
 
   return {
@@ -134,19 +136,21 @@ export const oldIce: Prepare = (input, features, width) => {
 
       const crest = crater.crest + 0.5 * basin.crest;
       const fresh = Math.max(crater.fresh, basin.fresh);
+      const dug = Math.max(crater.bare, 0.6 * basin.bare);
       const pale = basin.pale;
-      let mix = dirt + 0.45 * kind;
+      let mix = dirt + (0.45 - 0.2 * battered) * kind;
       // Moved ice: dark hollows, bright crests.
       // They gather most on slopes that face the pole.
       const cold = 0.6 - 0.5 * crater.lean;
-      mix += moved * (0.12 - 0.55 * Math.max(0, crest) * cold - 0.8 * fine - 0.35 * coarse);
+      mix += moved * (hollows - 0.55 * Math.max(0, crest) * cold - 2.2 * fine - 0.12 * coarse);
+      mix += (0.12 + 0.12 * (1 - dirt)) * crater.dug;
       // …and to the cold poles (or a tilted world's equator), as Ganymede's frosted caps.
       if (moved > 0) {
         const colder = 1 - climate.at(x, y, z) / world.temperature;
         mix -= 0.32 * moved * smoothstep(0.02, 0.35, colder + 0.35 * kind);
       }
-      mix -= (1 - moved) * 0.1 * crest + 0.2 * ridges * ridge;
-      mix *= (1 - 0.8 * pale) * (1 - 0.6 * fresh);
+      mix -= (1 - moved) * 0.16 * Math.max(-0.4, crest) + 0.2 * ridges * ridge;
+      mix *= (1 - 0.8 * pale) * (1 - 0.6 * Math.max(fresh, 0.75 * dug));
 
       lay(out, UNIT['water-ice'], mix);
       out.wear = Math.max(0, wear * (1 - Math.max(fresh, 0.5 * pale, 0)));

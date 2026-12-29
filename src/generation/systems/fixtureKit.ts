@@ -1,14 +1,14 @@
 /**
- * Test support: the generator 13 baseline (S16b-63 in planning/sprint-16b.md; recorded at sprint
+ * Test support: the generator 14 baseline (S16b-63 in planning/sprint-16b.md; recorded at sprint
  * 16d's step 2, planning/sprint-16d.md). For a fixed list of seeds, hashes of each system as
- * generator 13 makes it, whole: every body's inputs (worlds with their traits, surface age and
+ * generator 14 makes it, whole: every body's inputs (worlds with their traits, surface age and
  * processes going on today, and what their surfaces are made from), the belts, the asteroids outside them and rings, the summary's lists (its chains with the moons,
  * its dated episodes with the history), the star (companion and late life with it) and the history.
  * It holds systems with a companion or an evolved star as well as ordinary ones, and sets nothing
  * aside.
  *
- * `fixtures/generator13.json` is written by `node scripts/systems/fixture.mjs` and checked by
- * `generator13.test.ts`. Write it again only for a change meant to alter systems, after comparing
+ * `fixtures/generator14.json` is written by `node scripts/systems/fixture.mjs` and checked by
+ * `generator14.test.ts`. Write it again only for a change meant to alter systems, after comparing
  * the two versions and saying in the sprint's notes what moved. For a change meant to move only
  * some systems, or some facts, compare the rest with this file first.
  */

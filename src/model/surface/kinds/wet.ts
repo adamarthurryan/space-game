@@ -139,7 +139,8 @@ export const wet: Prepare = (input, features, width) => {
   // How wet the ground is, from hill to hill.
   const damp = octaves('moisture', 9, 3, 0.68);
   const drawn = drawCraters(input, leastCrater(input, width), 0);
-  const craters = drawn.length > 0 ? craterField(input, drawn) : null;
+  const craters =
+    drawn.length > 0 ? craterField(input, drawn, { pixel: (2 * Math.PI) / width }) : null;
   const crater = createStamp();
   const wear = Math.min(1, ((world.cratering?.density ?? 0) / CRATER_CAP) ** 0.25);
 

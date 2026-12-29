@@ -76,6 +76,15 @@ export const CRATER_CAP = EQUILIBRIUM_SHARE * 1.54;
 export const BASIN_CAP = CRATER_CAP / BASIN_KM ** 2;
 
 /**
+ * …and the craters of 1 km or more that can be told apart on such ground, per km² (sprint 16d). The limit
+ * above is for what has fallen and not been buried, which says how battered a surface is (`crateringLevel`). Far
+ * fewer still show: 2.2% of the closest packing, by counts on the Moon (Minton et al. 2019, arXiv:1902.07746, who also
+ * give Xiao & Werner 2015's 0.7 to 3.9% and Gault's 1 to 10%). The whole Moon has 1.3 million (Robbins 2019, J.
+ * Geophys. Res. 124, 871): 0.034 per km², the very same.
+ */
+export const CRATERS_SEEN = 0.022 * 1.54;
+
+/**
  * Air stops small impactors: one is broken up once it has met about its own mass of air, so a body
  * d wide needs a column under 3 000 kg/m³ × d. The 40 m one that leaves a 1 km crater on the Moon
  * (Nesvorný et al. 2023, sect. 11) needs one under this, kg/m² (Earth's is 10⁴)…
@@ -219,7 +228,7 @@ export function basinsOn(
 }
 
 /**
- * How cratered a surface is, by craters ≥ 1 km per km², after the Moon's own eras in Neukum's
+ * How cratered a surface is, by the craters ≥ 1 km per km² that fell on it and weren't buried, after the Moon's own eras in Neukum's
  * chronology: `light` under its youngest maria's (3 Gyr old), `moderate` to its Imbrium basin's
  * (3.9 Gyr), `heavy` to its Nectaris basin's (4.1 Gyr) and `saturated` past it, as its highlands.
  */
@@ -256,6 +265,7 @@ export function crateringOf(
   if (!f.bombarded || !hasSurface(s, f)) return undefined;
   const { starMass, widest: drawnTo } = f.bombarded;
   const level = crateringLevel(s.craters);
+  const density = Math.min(s.craters, CRATERS_SEEN);
   const share = floodedShare(s);
   const radiusKm = f.radius * EARTH_RADIUS_KM;
   const area = 4 * Math.PI * radiusKm ** 2;
@@ -268,7 +278,7 @@ export function crateringOf(
   const kept = none ? [] : f.impacts.filter((i) => i.time > s.clearedAt);
   const basins = Math.max(Math.min(formed, Math.floor(BASIN_CAP * area)), kept.length);
   if (basins === 0) {
-    return { level, density: s.craters, basins: 0, flooded: 0, dated: [], lavaCover: share };
+    return { level, density, basins: 0, flooded: 0, dated: [], lavaCover: share };
   }
   const width = (craterKm: number) => resizedCrater(craterKm, drawnTo, widest);
   const floodedDated = Math.round(share * kept.length);
@@ -286,7 +296,7 @@ export function crateringOf(
       BASIN_KM * (formed / Math.LN2) ** (1 / CRATER_SLOPE),
     );
   const flooded = Math.round(basins * share);
-  return { level, density: s.craters, basins, largestBasin, flooded, dated, lavaCover: share };
+  return { level, density, basins, largestBasin, flooded, dated, lavaCover: share };
 }
 
 // ---- Going on now (S16c-40) -----------------------------------------------------------------------

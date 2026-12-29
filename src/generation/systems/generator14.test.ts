@@ -1,5 +1,5 @@
 /**
- * The generator 13 baseline (S16b-63 in planning/sprint-16b.md; `fixtureKit.ts`), recorded at sprint
+ * The generator 14 baseline (S16b-63 in planning/sprint-16b.md; `fixtureKit.ts`), recorded at sprint
  * 16d's step 2 (planning/sprint-16d.md), with the facts surfaces are made from: every fixture seed, companions and evolved
  * stars included, gives the same system, summary and history as recorded, worlds' traits, surface
  * age and processes going on today with them. A failure names the parts that moved. If the change
@@ -10,13 +10,13 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
 import { canonicalJson, FIXTURE_SEEDS, fixtureEntry, hashText, type Fixture } from './fixtureKit';
-import fixture from './fixtures/generator13.json';
+import fixture from './fixtures/generator14.json';
 import { generateSystem } from './generate';
 import { GENERATOR_VERSION } from './types';
 
 const recorded = fixture as Fixture;
 
-describe('the generator 13 baseline', () => {
+describe('the generator 14 baseline', () => {
   it('records this generator over the fixture seeds', () => {
     expect(recorded.generator).toBe(GENERATOR_VERSION);
     expect(Object.keys(recorded.seeds)).toEqual([...FIXTURE_SEEDS]);

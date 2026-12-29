@@ -20,7 +20,7 @@ import { frozenWater } from './frozen';
 import type { SurfaceInput } from './input';
 import { stormsOf } from './kinds/giantFacts';
 import { basinCraters, LEVEL_POINTS } from './kinds/ground';
-import { dryGround, facedCraters, highPoleOf } from './kinds/dryGround';
+import { dryGround, highPoleOf } from './kinds/dryGround';
 import { wetGround } from './kinds/wetGround';
 import { familyOf, isDryRock, isGas } from './layers';
 import { baseRelief, lowest, lowestOf, type Relief } from './relief';
@@ -94,17 +94,31 @@ const PLAINS_APART = 0.7;
 
 const placeOf = (d: Vec3) => ({ latitude: latitudeOf(d), longitude: longitudeOfDirection(d) });
 
+/** How far lava keeps to one side, beside heights of about ±0.6. */
+const ONE_SIDED = 0.8;
+/** Cosine of how near the middle of that side no basin is left dry: some 50° (a judgement). */
+const CLEAR_OF_SEAS = 0.65;
+
 /** The world's basins, with the undated ones lava has flooded: the lowest first, as it fills them so. */
 function basinsOf(input: SurfaceInput, relief: Relief): Crater[] {
-  const drawn = drawBasins(input);
-  // A two-faced world's low side has lost most of its own.
-  const basins = isDryRock(familyOf(input.world)) ? facedCraters(input, drawn) : drawn;
+  const basins = drawBasins(input);
   const { dated = [], flooded = 0 } = input.world.cratering ?? {};
   const left = flooded - dated.filter((b) => b.flooded).length;
   const undated = basins
     .slice(dated.length)
-    .map((b) => ({ b, height: relief.coarse(b.x, b.y, b.z) }))
-    .sort((p, q) => p.height - q.height);
+    .map((b) => ({ b, height: relief.coarse(b.x, b.y, b.z) }));
+  // One side of a world melts more than the other, where what makes heat gathered under its crust (the Moon's
+  // Procellarum): so lava filled the low basins nearest the widest one it filled, or else the lowest.
+  const heart =
+    basins.slice(0, dated.length).find((b) => b.flooded) ??
+    undated.reduce<(typeof undated)[number] | undefined>(
+      (least, u) => (least && least.height <= u.height ? least : u),
+      undefined,
+    )?.b;
+  if (heart)
+    for (const u of undated)
+      u.height -= ONE_SIDED * (u.b.x * heart.x + u.b.y * heart.y + u.b.z * heart.z);
+  undated.sort((p, q) => p.height - q.height);
   // Lava filled them, so they are older than the last of it.
   const since = input.world.surfaceAge;
   const oldest = oldestGround(input);
@@ -112,6 +126,15 @@ function basinsOf(input: SurfaceInput, relief: Relief): Crater[] {
     b.flooded = true;
     if (b.age < since) b.age = since + (b.age / Math.max(1, since)) * (oldest - since);
   }
+  // Those it never reached lie where the crust is thick, away from its seas, as the Moon's Orientale and most of its far
+  // side's: else one would stand as an empty hole amid them. Not on wet worlds, where the sea fills all alike.
+  if (heart && isDryRock(familyOf(input.world)))
+    for (const b of basins) {
+      if (b.flooded || b.x * heart.x + b.y * heart.y + b.z * heart.z < CLEAR_OF_SEAS) continue;
+      b.x = -b.x;
+      b.y = -b.y;
+      b.z = -b.z;
+    }
   return basins;
 }
 

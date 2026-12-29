@@ -77,6 +77,27 @@ export const isWindy = ({ atmosphere }: Pick<WorldFacts, 'atmosphere'>): boolean
 export const dunesOf = ({ world }: Pick<SurfaceInput, 'world'>): number =>
   world.surface === 'desert' ? range(fork(createRng(world.seed), 'dunes'), 0.08, 0.32) : 0;
 
+/**
+ * How new ground looks, by its age and by how steep it is. The level parts of a new crater have some soil already, melt and
+ * powder, so its rim and walls still stand out from them, as Tycho's do.
+ */
+const both = (fresh: number, bare: number): number => 1 - (1 - NEW * fresh) * (1 - BARE * bare);
+const NEW = 0.8;
+
+/** How fresh ground looks that is too steep to keep its soil: rock and rubble, still dusted by what creeps over it. */
+const BARE = 0.7;
+
+/**
+ * How dark a world's plains of lava are, as a `mix`: by the iron oxide in its rock. Where the iron sank to the core as
+ * metal, little was left to colour the lava, and its plains are nearly as pale as the ground round them (Mercury's
+ * crust holds under some 2% of iron, the Moon's seas about 20% of its oxide). Read from the density, with what the
+ * body's own weight squeezes it by taken off.
+ */
+export function lavaTone({ density, radius }: Pick<SurfaceInput, 'density' | 'radius'>): number {
+  const loose = density / (1 + 0.35 * (radius / 6371) ** 2);
+  return 0.7 - 0.4 * smoothstep(4300, 5200, loose);
+}
+
 export const dryRock: Prepare = (input, features, width) => {
   const { world, frame } = input;
   const ground = dryGround(input, basinCraters(features), width);
@@ -104,6 +125,7 @@ export const dryRock: Prepare = (input, features, width) => {
   const lavaMargin = 0.012 * scale;
   const oldest = oldestGround(input);
   const wear = wornBy(cratering?.density ?? 0, oldest);
+  const ironed = lavaTone(input);
 
   // Pale, aluminium-rich highlands over the share that holds their ore; dark titanium lava likewise.
   const highland = oreOf(input, 'crust', 'light-metal-ore');
@@ -206,13 +228,14 @@ export const dryRock: Prepare = (input, features, width) => {
       const covered = lavaSome ? coverOf(-dry, lavaMargin) : 0;
       const lava = covered >= 0.5;
       const mottle = mottleAt(x, y, z);
-      const speckle = 0.3 * mottle;
+      const speckle = 0.24 * mottle;
       const patch = patchAt(x, y, z);
 
       // Highlands: dust and sand where wind has sorted them, or the powder of the craters.
       let highlands = highland
         ? 0.72 - 0.66 * smoothstep(-0.09, 0.09, highlandLevel - patch)
-        : 0.55 + 0.5 * patch + 0.35 * kind;
+        : 0.55 + 0.3 * patch + 0.25 * kind;
+      highlands += 0.22 * crater.dug;
       if (windy) {
         // Drawn out along the wind: round the world, or in to the point under a star that stands still.
         const toward = x * fx + y * fy;
@@ -238,7 +261,7 @@ export const dryRock: Prepare = (input, features, width) => {
           0.12 * smoothstep(-0.02, 0.02, 0.7 * kind - 0.5 * patch + 0.3 * mottle + 0.4 * wobble);
         const plains = titanium
           ? 0.2 + 0.6 * smoothstep(-0.07, 0.07, titaniumLevel + patch)
-          : 0.3 + 0.7 * kind + 0.3 * patch;
+          : ironed - 0.14 + 0.5 * kind + 0.3 * patch;
         const flow = eruption.flow < 1;
         if (world.volcanic) {
           newest = flow ? eruption.tone : 0;
@@ -346,8 +369,10 @@ export const dryRock: Prepare = (input, features, width) => {
         }
       }
 
-      const steady = Math.min(wear, wornBy(STEADY_RAIN * lavaAge, lavaAge));
-      const fresh = lava ? crater.freshAbove : Math.max(crater.fresh, basin.fresh);
+      const steady = lava ? Math.min(wear, wornBy(STEADY_RAIN * lavaAge, lavaAge)) : wear;
+      const fresh = lava
+        ? both(crater.freshAbove, crater.bareAbove)
+        : both(Math.max(crater.fresh, basin.fresh), Math.max(crater.bare, basin.bare));
       out.wear = clamp((lava ? steady : wear) * (1 - fresh));
 
       if (eruption.open > 0) {

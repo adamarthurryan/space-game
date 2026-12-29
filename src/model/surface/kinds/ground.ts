@@ -90,8 +90,8 @@ export interface Ground {
 /** Makes a world's ground ready, with the detail a map this many pixels wide can show. */
 export type Prepare = (input: SurfaceInput, features: SurfaceFeatures, width: number) => Ground;
 
-/** Pixels across the least crater drawn by itself; smaller ones are texture (S16d-21). */
-const LEAST_CRATER_PIXELS = 3;
+/** Pixels across the least crater drawn with a shape (S16d-21); smaller ones that are young show as bright specks. */
+const LEAST_CRATER_PIXELS = 2;
 
 /** km. */
 export const leastCrater = (input: SurfaceInput, width: number): number =>

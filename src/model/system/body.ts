@@ -282,7 +282,7 @@ export const CRATERING_LEVELS: readonly CrateringLevel[] = [
 /** The craters on a surface today. */
 export interface Cratering {
   level: CrateringLevel;
-  /** Craters of 1 km or more per km², over the whole surface. */
+  /** Craters of 1 km or more per km² that can be told apart, over the whole surface: 0.034 at most, as on the Moon. */
   density: number;
   /** Impact basins, craters of 300 km or more, on the surface. */
   basins: number;
