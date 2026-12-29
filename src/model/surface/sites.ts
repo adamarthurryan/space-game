@@ -69,6 +69,13 @@ export const holds = ({ unit, other }: SurfacePoint, units: Units): number =>
   (units.has(unit) ? 1 - (other?.share ?? 0) : 0) +
   (other && units.has(other.unit) ? other.share : 0);
 
+/** The same, but on a shore, where lava and the ground round it fade into each other, a place that is mostly the one counts for whole. */
+const ashore = (p: SurfacePoint, units: Units, beside: Units): number =>
+  holds(p, units) +
+  (units.has(p.unit) && p.other && p.other.share < 0.3 && beside.has(p.other.unit)
+    ? p.other.share
+    : 0);
+
 /** A feature with no width of its own is looked over this far from its middle, rad: `inside` holds its sites to it. */
 const LOOKED_OVER = 0.12;
 /** …and one with a width out to this much of its radius: a basin's floor, not its rim. */
@@ -278,7 +285,7 @@ export function depositSites(
       case 'lava-plains': {
         // Rich in titanium, it is the darkest.
         const dark = d.grade === 'rich';
-        const lava = (p: SurfacePoint) => holds(p, LAVA) * (dark ? 0.6 + 0.5 * p.mix : 1);
+        const lava = (p: SurfacePoint) => ashore(p, LAVA, ROCK) * (dark ? 0.6 + 0.5 * p.mix : 1);
         const plains = ofKind('lava-plain', 'volcano');
         const bed = within(rng, plains, lava) ?? { ...anywhere(rng, lava) };
         return holds(bed.point, LAVA) >= ENOUGH
@@ -313,7 +320,11 @@ export function depositSites(
         return (
           found ??
           anywhere(rng, (p) =>
-            Math.max(holds(p, ROCK), holds(p, ICE) * (0.2 + 0.6 * p.mix), 0.5 * holds(p, LAVA)),
+            Math.max(
+              ashore(p, ROCK, LAVA),
+              holds(p, ICE) * (0.2 + 0.6 * p.mix),
+              0.5 * holds(p, LAVA),
+            ),
           )
         );
       }

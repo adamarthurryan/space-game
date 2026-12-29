@@ -113,8 +113,11 @@ export interface DryPlace {
   open: number;
   /** km: the ground, as shores go by it. */
   bank: number;
-  /** km it stands out of the lava; under 0, in it. */
+  /** km it stands out of the lava; under 0, in it. The less of the next two. */
   dry: number;
+  /** …the plains' lava alone, and volcanoes' flows, whose thickness this isn't. */
+  dryOfPlains: number;
+  dryOfFlows: number;
   /** Of volcanoes; its `flow` past 1 where no flow reaches. */
   eruption: Eruption;
   rift: Rift;
@@ -142,6 +145,8 @@ export const createDryPlace = (): DryPlace => ({
   bank: 0,
   depth: 0,
   dry: 0,
+  dryOfPlains: 0,
+  dryOfFlows: Infinity,
   eruption: createEruption(),
   rift: { off: 0, much: 0, fault: 0 },
   crater: createStamp(),
@@ -354,6 +359,8 @@ export function dryGround(
     out.dry = dryAt(levels.raised, bank, open, level, eruption.flow);
     // No deeper than the shore is far below it, so that the ground has no step there.
     const under = Math.max(bank - level, open - level - reaches);
+    out.dryOfPlains = under;
+    out.dryOfFlows = scale * eruption.flow - levels.raised;
     const depth = (out.depth = Math.min(level - ground, -under));
     let fill = 0;
     if (depth > 0) {

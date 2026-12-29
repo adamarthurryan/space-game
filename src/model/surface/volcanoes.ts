@@ -8,7 +8,7 @@
 
 import { createRng, fork, next, range, type Rng } from '../../foundation/math/rng';
 import { cross, normalize, type Vec3 } from '../../foundation/math/vec3';
-import { drawPlace, gridOf, streakAt, type ByCell } from './craters';
+import { drawPlace, gridOf, oldestGround, streakAt, type ByCell } from './craters';
 import type { SurfaceInput } from './input';
 import { createNoise, octavesOf } from './noise';
 import { evenPoints, smoothstep } from './sphere';
@@ -18,6 +18,8 @@ import { windOf } from './winds';
 const AROUND = 256;
 /** Flows of three ages, the newest last. */
 const AGES = 3;
+/** …and of the last two, the tongues that still stand out on it: of its later life, and of its last eruption. */
+const LATE = 2;
 
 export interface Volcano {
   at: Vec3;
@@ -28,17 +30,24 @@ export interface Volcano {
   /** Rad across half, and km deep. */
   caldera: number;
   pit: number;
-  /** How far lava ran, in feet, by age and direction. */
+  /** How far lava ran, in feet, by age and direction: all it ever covered. */
   flows: Float32Array;
-  /** How new each age of flow is, 0 to 1. */
+  /**
+   * How far the tongues ran that still look newer than the rest, by age and direction, within that; null where eruptions follow
+   * hard on each other, and each age covers all it reached.
+   */
+  tongues: Float32Array | null;
+  /** How new each age of flow looks, 0 to 1. */
   tones: readonly number[];
   /** Ash: rad to its edge with no air, and how far down the wind with some. */
   halo: number;
   plume: { down: Vec3; across: Vec3; length: number; bend: number } | null;
   /** K: of the lava open in it today; 0 for one at rest. */
   heat: number;
-  /** A fissure's half length, rad, along `along`: a province's lava comes up in a line. */
+  /** A fissure's half length, rad, along `along`: a province's lava comes up in a line, and some volcanoes' last lava. */
   fissure: number;
+  /** A flood-basalt province, running today. */
+  province: boolean;
   along: Vec3;
   own: number;
 }
@@ -51,6 +60,32 @@ const LEAST = 110;
 const WIDEST = 900;
 /** Fresh basalt comes up at about 1,400 to 1,500 K. */
 const LAVA_HEAT = 1450;
+
+/**
+ * How many of a world's great volcanoes have lava so new that nothing has dulled it. The Earth has some forty to fifty eruptions
+ * going on at any time, among about 1,300 volcanoes that have erupted in 10,000 years (Smithsonian Global Volcanism
+ * Program, quoted from memory), and flows stay black far longer than they run. That is for the least of them: the wider one
+ * is, the longer it has been fed, and the likelier it still is (a judgement). Under tides, as on Io, most are at it.
+ */
+const ACTIVE = 0.08;
+/** How many shields' last lava came out of a crack along a rift in their side, as Hawaii's does: a judgement. */
+const CRACKS = 0.4;
+/** How far either side of its end a flow thins out, as a share of its length: just run, and as old as any that shows. */
+const CRISP = 0.02;
+const WORN = 0.4;
+
+/** Years by which impacts and dust have dulled a flow all they will: the Moon's lava seas have had some 3 to 3.5 billion. */
+export const GREY = 3e9;
+
+/**
+ * How dull a world's oldest flows have grown, 0 to 1: on a young world even the first are not so old. Where the facts date
+ * nothing, as on most volcanic planets, they may be as old as any.
+ */
+export function dulledBy(input: SurfaceInput): number {
+  const { surfaceAge, cratering } = input.world;
+  const dated = surfaceAge > 0 || (cratering?.dated ?? []).length > 0;
+  return dated ? Math.min(1, oldestGround(input) / GREY) : 1;
+}
 
 /** Whether this much air, bar, carries ash along rather than letting it fly: about a hundredth of the Earth's. */
 const CARRIES = 0.01;
@@ -142,6 +177,38 @@ function drawFlows(rng: Rng, province: boolean): Float32Array {
   return out;
 }
 
+/**
+ * A great shield is the sum of thin flows from all of its life, most of them long as grey as each other. One eruption is
+ * only a tongue or two, long and narrow, down one side of it, as Mauna Loa's are and those on Venus's shields. They keep to
+ * the ground its flows have covered, where these ran farthest.
+ */
+function drawTongues(rng: Rng, flows: Float32Array): Float32Array {
+  const out = new Float32Array(LATE * AROUND);
+  let longest = 0;
+  for (let k = 0; k < AROUND; k++) if (flows[k]! > flows[longest]!) longest = k;
+  const step = (2 * Math.PI) / AROUND;
+  for (let age = 0; age < LATE; age++) {
+    const last = age === LATE - 1;
+    const count = last ? 1 + Math.floor(2.5 * next(rng)) : 5 + Math.floor(5 * next(rng));
+    const row = age * AROUND;
+    out.fill(last ? 0.08 : 0.4, row, row + AROUND);
+    const side = last ? longest * step : 0;
+    for (let n = 0; n < count; n++) {
+      const at = last ? side + range(rng, -0.6, 0.6) : 2 * Math.PI * next(rng);
+      const wide = last ? range(rng, 0.09, 0.2) : range(rng, 0.1, 0.3);
+      const reach = last ? range(rng, 0.6, 0.95) : range(rng, 0.45, 0.95);
+      const first = Math.ceil((at - 2 * wide) / step);
+      for (let k = first; k <= (at + 2 * wide) / step; k++) {
+        const across = ((k * step - at) / wide) ** 2;
+        const around = ((k % AROUND) + AROUND) % AROUND;
+        const into = row + around;
+        out[into] = Math.max(out[into]!, reach * flows[around]! * Math.exp(-across * across));
+      }
+    }
+  }
+  return out;
+}
+
 /** Each world's, as its features and every size of its map ask for them. Only a saving of time. */
 const known = new WeakMap<SurfaceInput, Volcano[]>();
 
@@ -187,7 +254,7 @@ export function volcanoesOf(input: SurfaceInput): readonly Volcano[] {
     const steep = range(own, 0.008, 0.035) * (tides ? 0.35 : 1) * (province ? 0.12 : 1);
     const height = Math.min(steep * (km / 2), (HIGHEST * MARS_GRAVITY) / gravity);
     const caldera = foot * (tides ? range(own, 0.16, 0.34) : range(own, 0.09, 0.2));
-    const active = province || next(own) < (tides ? 0.6 : 0.35);
+    const active = province || next(own) < (tides ? 0.6 : (ACTIVE * km) / LEAST);
     // Thrown at some hundreds of m/s, as from the Moon's old vents and Io's: v² / g to where it lands.
     const thrown = range(own, 400, tides ? 1000 : 800) ** 2 / gravity / 1000;
     const down = wind(at);
@@ -200,16 +267,28 @@ export function volcanoesOf(input: SurfaceInput): readonly Volcano[] {
       z: a * down.z + b * side.z,
     });
     const line = range(own, 0, Math.PI);
+    const steady = province || tides;
+    const flows = drawFlows(own, province);
+    const looks = fork(own, 'looks');
+    // How long it has been at rest, as a share of the time its flows can still be told apart.
+    const rest = next(looks) * dulledBy(input);
+    const crack = !steady && next(looks) < CRACKS;
     return {
       at,
       foot,
       height,
       caldera: province ? 0 : caldera,
       pit: Math.min(0.45 * height, (3 * MARS_GRAVITY) / gravity),
-      flows: drawFlows(own, province),
+      flows,
+      tongues: steady ? null : drawTongues(looks, flows),
       tones: province
         ? [0.75, 0.9, 1]
-        : [range(own, 0, 0.45), range(own, 0.3, 0.75), active ? 1 : range(own, 0.5, 0.95)],
+        : tides
+          ? [range(own, 0, 0.45), range(own, 0.3, 0.75), active ? 1 : range(own, 0.5, 0.95)]
+          : active
+            ? // One still at it has been for long, and all but its oldest flows are dark.
+              [range(looks, 0.05, 0.4), range(looks, 0.5, 0.85), 1]
+            : [0.12 * (1 - rest), 0.35 * (1 - rest), 0.6 * (1 - rest) ** 1.5],
       halo: Math.min(0.35, thrown / radius),
       plume:
         pressure >= CARRIES
@@ -221,7 +300,8 @@ export function volcanoesOf(input: SurfaceInput): readonly Volcano[] {
             }
           : null,
       heat: active ? LAVA_HEAT + range(own, -60, 80) : 0,
-      fissure: province ? 0.75 * foot : 0,
+      fissure: province ? 0.75 * foot : crack ? range(looks, 0.4, 0.9) * foot : 0,
+      province,
       along: turned(Math.cos(line), Math.sin(line)),
       own: 97 * next(own),
     };
@@ -250,8 +330,13 @@ export function volcanoesOf(input: SurfaceInput): readonly Volcano[] {
 export interface Eruption {
   /** km. */
   height: number;
-  /** 0 at a vent to 1 at the end of its flows; over 1 past them. */
+  /** 0 at a vent to 1 at the end of its flows; over 1 past them, where an old one's worn edge still shows a little. */
   flow: number;
+  /** How far either side of its end the flow there thins out, in the same measure: the older, the wider. */
+  frayed: number;
+  /** A tongue of newer lava over it: how new, and how much of the ground it covers. */
+  tongue: number;
+  tongueCover: number;
   /** How new the flow there is, 0 to 1. */
   tone: number;
   /** How much ash lies there, 0 to 1. */
@@ -266,6 +351,9 @@ export interface Eruption {
 export const createEruption = (): Eruption => ({
   height: 0,
   flow: 2,
+  frayed: 0,
+  tongue: 0,
+  tongueCover: 0,
   tone: 0,
   ash: 0,
   ring: 0,
@@ -300,6 +388,9 @@ export function volcanoField(
   return (cell, x, y, z, wobble, fine, out) => {
     out.height = 0;
     out.flow = 2;
+    out.frayed = 0;
+    out.tongue = 0;
+    out.tongueCover = 0;
     out.tone = 0;
     out.ash = 0;
     out.ring = 0;
@@ -351,18 +442,54 @@ export function volcanoField(
         for (let age = AGES - 1; age >= 0; age--) {
           const row = age * AROUND;
           const far = v.flows[row + (a % AROUND)]! * (1 - part) + v.flows[row + b]! * part;
-          if (edge >= far) continue;
+          if (edge >= (1 + WORN) * far) continue;
           // Frayed into fingers, the more the farther out.
           const frays =
             0.34 * smoothstep(0.3, 1.6, r) * (0.5 + streakAt(46 * turn + v.own + 7 * age, 0.9 * r));
           const u = edge / (far * (1 - frays));
-          if (u >= 1) continue;
-          const tone = v.tones[age]!;
-          // Where two volcanoes' flows meet, the newer lies on top.
-          if (out.flow > 1 || tone > out.tone) out.tone = tone;
+          // Of a shield all that it ever covered looks alike, but for its tongues.
+          const tone = v.tones[v.tongues ? 0 : age]!;
+          const frayed = CRISP + (WORN - CRISP) * (1 - tone) ** 2;
+          if (u >= 1 + frayed) continue;
+          // Where two volcanoes' flows meet, the newer lies on top; and any flow on another's worn edge.
+          if (u < 1 ? out.flow >= 1 || tone > out.tone : u < out.flow) {
+            out.tone = tone;
+            out.frayed = frayed;
+          }
           if (u < out.flow) out.flow = u;
+          if (u >= 1) continue;
+          if (v.tongues) {
+            // From the vent, or the nearest place on the crack they rose in, which gave less towards its ends.
+            let q = edge;
+            let p = turn;
+            if (v.fissure > 0) {
+              const { along } = v;
+              const by = x * along.x + y * along.y + z * along.z;
+              const to = Math.max(-v.fissure, Math.min(v.fissure, by));
+              const de = e - to * (along.x * east.x + along.y * east.y + along.z * east.z);
+              const dm = m - to * (along.x * north.x + along.y * north.y + along.z * north.z);
+              const s = Math.hypot(de, dm) / v.foot;
+              q = s * (1 + 0.6 * wobble + 0.9 * fine) + 0.4 * (by / v.fissure) ** 2;
+              p = Math.atan2(dm, de) / (2 * Math.PI) + 0.5 + 0.2 * wobble * Math.min(2, s);
+            }
+            const w = (p - Math.floor(p)) * AROUND;
+            const i = Math.floor(w) % AROUND;
+            const j = (i + 1) % AROUND;
+            for (let late = LATE - 1; late >= 0; late--) {
+              const start = late * AROUND;
+              const run = v.tongues[start + i]! * (1 - (w - i)) + v.tongues[start + j]! * (w - i);
+              const its = v.tones[late + 1]!;
+              const blur = CRISP + (WORN - CRISP) * (1 - its) ** 2;
+              const cover = smoothstep(1 + blur, 1 - blur, q / run);
+              if (cover > 0 && its * cover > out.tongue * out.tongueCover) {
+                out.tongue = its;
+                out.tongueCover = cover;
+              }
+              if (cover > 0.5) break;
+            }
+          }
           // A flood that is running now is open along its channels and where it breaks out at its ends, under a crust elsewhere.
-          if (age === AGES - 1 && v.fissure > 0 && v.heat > 0) {
+          if (age === AGES - 1 && v.province) {
             const runs = Math.abs(streakAt(58 * turn + v.own + 31, 2.1 * r) - 0.5);
             const breaks = streakAt(17 * turn + v.own + 7, 3.4 * r);
             const open =
@@ -382,7 +509,8 @@ export function volcanoField(
           const off = Math.abs(
             Math.sqrt(Math.max(0, away * away - lengthways ** 2)) + 0.05 * v.foot * wobble,
           );
-          const wide = 0.004 * (1 - Math.min(1, Math.abs(lengthways) / v.fissure));
+          const wide =
+            (v.province ? 0.004 : 0.0015) * (1 - Math.min(1, Math.abs(lengthways) / v.fissure));
           const open = Math.min(1, wide / pixel) * smoothstep(1.6 * wide + pixel, 0, off);
           if (open > out.open) {
             out.open = open;

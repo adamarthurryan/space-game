@@ -13,7 +13,9 @@ import { isTrap, oldestGround, trapShare, wornBy } from '../craters';
 import { frozenWater } from '../frozen';
 import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
+import { flowsOf, type PlainFlow } from '../plains';
 import { baseRelief } from '../relief';
+import { dulledBy, GREY } from '../volcanoes';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
 import {
@@ -114,6 +116,20 @@ export const dunesOf = ({ world }: Pick<SurfaceInput, 'world'>): number =>
 const both = (fresh: number, bare: number): number => 1 - (1 - NEW * fresh) * (1 - BARE * bare);
 const NEW = 0.8;
 
+/** Over this much of the coarse relief's scale lava thins out at its shore, new and old: hummocks some 100 to 400 m high on the Moon. */
+const NEW_SHORE = 0.015;
+const OLD_SHORE = 0.07;
+/** How much darker or paler one flow is than another, as `mix`: titanium and iron differ by about as much over the Moon's seas. */
+const LAPS = 0.3;
+/**
+ * How much paler, as `mix`, the oldest flows of a volcanic world have grown than the newest, and how much
+ * more so where most is strewn over them. A battered world's lava came
+ * up within one age, long ago, and all of it is dulled alike, so less.
+ */
+const DULLED = 0.42;
+const STREWN = 0.6;
+const clampTo = (x: number, most: number): number => Math.max(-most, Math.min(most, x));
+
 /** How fresh ground looks that is too steep to keep its soil: rock and rubble, still dusted by what creeps over it. */
 const BARE = 0.7;
 
@@ -146,8 +162,13 @@ export const dryRock: Prepare = (input, features, width) => {
 
   const cratering = world.cratering;
   const lavaSome = !world.ice.global && (cratering?.lavaCover ?? 0) > 0;
-  /** km of height over which lava gives way to its shore: a flow ends in a step, since blurred by impacts. */
-  const lavaMargin = 0.012 * scale;
+  // Of a volcanic world, whose flows are thin and many; a battered one's deep seas end more sharply.
+  const sulfur = sulfurOf(input);
+  // Where sulfur lies too, a place can't hold a shore's two grounds and that, so shores are narrow.
+  const oldShore = (world.volcanic ? OLD_SHORE : 0.5 * OLD_SHORE) * (sulfur > 0 ? 0.35 : 1);
+  const flowAt = lavaSome ? flowsOf(input, (2 * Math.PI) / width) : null;
+  const sheet: PlainFlow = { tone: 0, age: 0 };
+  const oldestFlow = dulledBy(input);
   const oldest = oldestGround(input);
   const wear = wornBy(cratering?.density ?? 0, oldest);
   const ironed = lavaTone(input);
@@ -206,8 +227,6 @@ export const dryRock: Prepare = (input, features, width) => {
   /** Pale crust's `mix`: as the ground's own provinces have it, and darker in the great basins, which went deep into it. */
   const paleTone = (tone: number, dugOut: number): number =>
     0.9 * tone - 0.35 + 0.2 * smoothstep(-0.5, -1.2, dugOut / scale);
-
-  const sulfur = sulfurOf(input);
 
   const ice = frozenWater(input);
   const facing = frame.facing ?? 0;
@@ -277,9 +296,30 @@ export const dryRock: Prepare = (input, features, width) => {
       ground.at(cell, x, y, z, place);
       const { wobble, fine, kind, coarse, dry, lavaAge, ground: before } = place;
       out.elevation = place.elevation;
-      const covered = lavaSome ? coverOf(-dry, lavaMargin) : 0;
-      const lava = covered >= 0.5;
       const mottle = mottleAt(x, y, z);
+      // How old and dulled the flow here is, 0 to 1: by the years since the plains' last lava, and by how long before that it ran.
+      let old = 0;
+      if (lavaSome) {
+        flowAt!(cell, x, y, z, wobble, mottle, sheet);
+        const years = smoothstep(0, GREY, lavaAge);
+        old = years + (1 - years) * oldestFlow * sheet.age ** 0.7;
+      }
+      // Lava thins to nothing at its shore, so the ground's hummocks stand out of it there, more of them the longer impacts and
+      // dust have worked on it.
+      const thins = scale * (NEW_SHORE + (oldShore - NEW_SHORE) * old);
+      const plainCover = lavaSome
+        ? coverOf(-place.dryOfPlains * (1 + clampTo(1.6 * mottle, 0.8)), thins)
+        : 0;
+      const flowCover =
+        lavaSome && eruption.flow < 1 + eruption.frayed
+          ? coverOf(
+              Math.min(1 - eruption.flow, -place.dryOfFlows / scale) *
+                (1 + clampTo(1.6 * mottle, 0.8)),
+              eruption.frayed,
+            )
+          : 0;
+      const covered = Math.max(plainCover, flowCover);
+      const lava = lavaSome && dry < 0;
       const speckle = 0.24 * mottle;
       const patch = patchAt(x, y, z);
 
@@ -318,22 +358,34 @@ export const dryRock: Prepare = (input, features, width) => {
 
       let newest = 0;
       if (covered > 0) {
-        // Flow on flow, each a little unlike the last: provinces, then lobes with an edge.
-        const lobes =
-          0.16 * smoothstep(-0.03, 0.03, patch + 0.5 * wobble) +
-          0.12 * smoothstep(-0.02, 0.02, 0.7 * kind - 0.5 * patch + 0.3 * mottle + 0.4 * wobble);
-        const plains = titanium
-          ? 0.2 + 0.6 * smoothstep(-0.07, 0.07, titaniumLevel + patch)
-          : ironed - 0.14 + 0.5 * kind + 0.3 * patch;
-        const flow = eruption.flow < 1;
-        if (world.volcanic) {
-          newest = flow ? eruption.tone : 0;
+        // Flow on flow, each of its own rock and lapping over the last, in provinces.
+        const plains =
+          (titanium
+            ? 0.34 + 0.6 * smoothstep(-0.07, 0.07, titaniumLevel + patch)
+            : ironed + 0.5 * kind + 0.3 * patch) + speckle;
+        if (plainCover > 0) {
+          // An old flow is dulled towards the ground it lies on, whose dust and rubble are strewn over it in patches.
+          const dull = (world.volcanic ? DULLED : 0.3 * DULLED) * (old - 0.62);
+          const strewn = (world.volcanic ? STREWN : 0.3 * STREWN) * old * mottle;
+          layOver(out, UNIT.lava, plains + LAPS * sheet.tone - dull - strewn, plainCover);
         }
-        if (newest > 0.62) {
-          layOver(out, UNIT['new-lava'], 1.6 * (newest - 0.6) + lobes + speckle, covered);
-        } else {
-          const tone = flow ? 0.1 + 0.9 * eruption.tone : plains;
-          layOver(out, UNIT.lava, tone + lobes + speckle, covered);
+        if (flowCover > 0) {
+          const { tone } = eruption;
+          if (eruption.flow < 1) newest = tone;
+          if (tone > 0.62) {
+            layOver(out, UNIT['new-lava'], 1.6 * (tone - 0.6) + 0.14 + speckle, flowCover);
+          } else {
+            layOver(out, UNIT.lava, 0.24 + 0.9 * tone + speckle, flowCover);
+          }
+          const { tongue, tongueCover } = eruption;
+          if (tongueCover > 0 && lava) {
+            if (tongueCover >= 0.5) newest = tongue;
+            const [unit, mix] =
+              tongue > 0.62
+                ? [UNIT['new-lava'], 1.6 * (tongue - 0.6) + 0.14]
+                : [UNIT.lava, 0.24 + 0.9 * tongue];
+            layOver(out, unit, mix + speckle, tongueCover);
+          }
         }
       }
 
@@ -356,14 +408,17 @@ export const dryRock: Prepare = (input, features, width) => {
         layOver(out, UNIT.salt, salt.mix, Math.min(most, salt.cover));
       }
 
-      if (lag > 0 && !lava) {
-        // What the ice held in it is left where it lay deepest, blown off the heights.
+      if (lag > 0) {
+        // What the ice held in it is left where it lay deepest, blown off the heights; and on lava as old as that.
         const lies = 1.3 * patch - 0.6 * coarse + 0.6 * mottle + 0.4 * fine - 0.5 * crater.fresh;
         layOver(
           out,
           UNIT['dark-dust'],
           0.05 + 0.5 * mottle + 0.3 * patch,
-          lag * smoothstep(-0.55, 0.45, lies),
+          Math.min(
+            most,
+            lag * smoothstep(-0.55, 0.45, lies) * (lava ? 0.5 * old * (1 - newest) : 1),
+          ),
         );
       }
 
