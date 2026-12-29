@@ -47,6 +47,14 @@ export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   ash: { clean: [0.125, 0.115, 0.105], dark: [0.04, 0.0375, 0.036], fresh: 1.3 },
   // Dry grass and scrub over pale ground, to closed forest, as the Earth's from orbit (`starGreen` in paint.ts).
   plants: { clean: [0.155, 0.165, 0.062], dark: [0.03, 0.055, 0.019], fresh: 1 },
+  // Blooms of chalky drifters off cold coasts, to the green of rich water: over blue sea, so both dark.
+  plankton: { clean: [0.04, 0.15, 0.13], dark: [0.016, 0.062, 0.036], fresh: 1 },
+  // Enceladus, the whitest thing there is under a star, to the blue walls of its cracks.
+  'new-ice': { clean: [0.82, 0.84, 0.86], dark: [0.33, 0.47, 0.56], fresh: 1.05 },
+  // Europa: its pale plains, to the brown of its newest ridges.
+  'brine-ice': { clean: [0.68, 0.62, 0.53], dark: [0.2, 0.108, 0.062], fresh: 1.05 },
+  // Iapetus's dark face, which sends back some 4 or 5% of the light.
+  'dark-dust': { clean: [0.12, 0.085, 0.06], dark: [0.042, 0.031, 0.024], fresh: 1 },
   // Dried lake beds: pale clay and lime, to mud stained and half buried.
   'sea-bed': { clean: [0.45, 0.415, 0.35], dark: [0.19, 0.17, 0.14], fresh: 1.1 },
   // A salt flat, to salt under dust.
@@ -71,8 +79,26 @@ export const DUSTY_LAVA: Reflectance = [0.215, 0.185, 0.15];
 export const OCHRE: Reflectance = [1.1, 0.95, 0.73];
 export const HEMATITE: Reflectance = [1.24, 0.82, 0.57];
 
-/** Sea as hot as a geyser's pool, milky with the silica that hot water dissolves from rock. */
-export const MILKY_SEA: Reflectance = [0.27, 0.46, 0.5];
+/**
+ * Sea in which iron is rusting, over a pale shelf and out from land. When life first made oxygen, the iron dissolved in the
+ * sea turned to fine iron hydroxide: that takes the blue out of the light, as water itself takes the red, so what is
+ * left is green. After Matsuo et al. 2025 (Nature Ecology & Evolution 9, 599; known here by its abstract and reports
+ * of it, not read whole). It rests on models of the Archaean sea and on the green waters round one island today, Iwo Island
+ * in Japan. How green is a judgement: as dark as other deep water, or nearly.
+ */
+export const IRON_SEA: UnitColour = {
+  clean: [0.13, 0.215, 0.135],
+  dark: [0.02, 0.042, 0.028],
+  fresh: 1,
+};
+
+/** A Hycean world: white water clouds, to clear blue hydrogen over dark ocean. A judgement: none has been seen. */
+export const HYCEAN_COLOURS: readonly Reflectance[] = [
+  [0.78, 0.8, 0.81],
+  [0.52, 0.6, 0.66],
+  [0.23, 0.35, 0.47],
+  [0.075, 0.155, 0.255],
+];
 
 /** A giant's clouds, from its highest, brightest zones to the deepest dark of its belts. */
 export interface CloudColours {

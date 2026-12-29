@@ -422,8 +422,14 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     expect(count()).toBe(0);
   });
 
-  it('a kind not drawn yet, or a body without a world, keeps its generic map', () => {
-    const system = systemOf({ [ICE]: 'titan' });
+  it('an unknown kind, or a body without a world, keeps its generic map', () => {
+    const { titan } = testWorlds();
+    const base = systemOf({ [ICE]: 'titan' });
+    const unknown = { ...titan, surface: 'unheard-of' as never };
+    const system = {
+      ...base,
+      bodies: { ...base.bodies, [ICE]: { ...base.bodies[ICE]!, world: unknown } },
+    };
     const frame = createMapFrame(system);
     updateFrameBodies(frame, system, 0, 0);
     const asked: string[] = [];
@@ -438,7 +444,7 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     frame.discPx.fill(50);
     layer.update(frame, { surfaceDetail: 'high' });
     expect(asked).toEqual([]);
-    expect(layer.debug(ICE)).toMatchObject({ textured: true, generic: 'icy' });
+    expect(layer.debug(ICE)).toMatchObject({ textured: true, generic: 'cratered' });
     expect(layer.debug(ROCK)).toMatchObject({ textured: true });
     expect(layer.debug(ROCK)!.generic).not.toBeNull();
     expect(layer.skin(ICE)).toBeNull();

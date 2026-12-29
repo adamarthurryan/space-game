@@ -2,7 +2,7 @@
  * A surface as physical values over the sphere (S16d-9 in planning/sprint-16d.md): heights, what the
  * ground is, wear and temperature. Knows no colour: `paint.ts` reads these to make a map.
  *
- * `surfaceLayers` sends each world to the code of its family (`kinds/`). A family not built yet is an error,
+ * `surfaceLayers` sends each world to the code of its family (`kinds/`). A kind it doesn't know is an error,
  * never another family's map: ask `familyOf` first.
  */
 
@@ -13,6 +13,8 @@ import type { SurfaceFeatures } from './features';
 import type { SurfaceInput } from './input';
 import { createPlace, type Ground, type Prepare } from './kinds/ground';
 import { giant } from './kinds/giant';
+import { freshIce } from './kinds/freshIce';
+import { hycean } from './kinds/hycean';
 import { oldIce } from './kinds/ice';
 import { molten } from './kinds/molten';
 import { dryRock } from './kinds/rocky';
@@ -22,12 +24,21 @@ import { UNITS, type SurfaceUnit } from './units';
 
 export { UNITS, type SurfaceUnit } from './units';
 
-/** The families of world that have been built. */
+/** The families of world, each drawn its own way. */
 export type SurfaceFamily =
-  'old-ice' | 'cratered-rock' | 'volcanic' | 'desert' | 'molten' | 'wet' | 'giant';
+  | 'old-ice'
+  | 'fresh-ice'
+  | 'cratered-rock'
+  | 'volcanic'
+  | 'desert'
+  | 'molten'
+  | 'wet'
+  | 'giant'
+  | 'hycean';
 
 const PREPARE: Record<SurfaceFamily, Prepare> = {
   'old-ice': oldIce,
+  'fresh-ice': freshIce,
   // One history of rock, told apart by its facts: volcanoes, air, seas that have gone.
   'cratered-rock': dryRock,
   volcanic: dryRock,
@@ -35,13 +46,16 @@ const PREPARE: Record<SurfaceFamily, Prepare> = {
   molten,
   wet,
   giant,
+  hycean,
 };
 
-/** The family that draws a world, or null for one that isn't built yet (sprint 16d, being built). */
+/** The family that draws a world, or null for a kind it doesn't know. */
 export function familyOf(world: Pick<WorldFacts, 'surface'>): SurfaceFamily | null {
   switch (world.surface) {
     case 'cratered-ice':
       return 'old-ice';
+    case 'icy':
+      return 'fresh-ice';
     case 'cratered':
       return 'cratered-rock';
     case 'volcanic':
@@ -54,6 +68,8 @@ export function familyOf(world: Pick<WorldFacts, 'surface'>): SurfaceFamily | nu
       return 'wet';
     case 'gaseous':
       return 'giant';
+    case 'hycean':
+      return world.surface;
     default:
       return null;
   }
@@ -146,6 +162,10 @@ function prepared(input: SurfaceInput, features: SurfaceFeatures, width: number)
   return p;
 }
 
+/** Whether all there is to see is cloud and gas, with no ground under it: a hycean world's sea lies far below. */
+export const isGas = (world: Pick<WorldFacts, 'surface'>): boolean =>
+  world.surface === 'gaseous' || world.surface === 'hycean';
+
 /** The families drawn as dry rock: one ground, by the same facts (`kinds/rocky.ts`). */
 export const isDryRock = (family: SurfaceFamily | null): boolean =>
   family === 'cratered-rock' || family === 'volcanic' || family === 'desert';
@@ -185,7 +205,7 @@ export const LAYERS = [
 
 /**
  * Rows `from` up to but not including `to`, so that a job can make a map in chunks. Pure and the
- * same at any chunking. Throws for a world whose family isn't built (`familyOf`).
+ * same at any chunking. Throws for a kind with no family (`familyOf`).
  */
 export function surfaceLayers(
   input: SurfaceInput,
@@ -253,12 +273,14 @@ const SAMPLE_COLUMNS = [
   [0.375, 0.875],
   [0.125, 0.625],
 ];
+/** The same for `Ground.soft`: one to a line, none over another. */
+const SOFT_COLUMNS = [[0.625], [0.125], [0.875], [0.375]];
 /** A pixel is on an edge if a neighbour holds this much less of its material, 0 to 255. */
 const STEP = 80;
 
 /**
  * Clean edges between kinds of ground (sprint 16d, look 1). A pixel's middle says what lies there; where a
- * neighbour's is other ground, the pixel is asked at eight places more, and `share` is how much of it the
+ * neighbour's is other ground, the pixel is asked at eight places more (four, if `soft`), and `share` is how much of it the
  * next material holds. Only the pixels on an edge, some tenth of a map, so it costs far less than a finer
  * map. What fades by degrees has its share already, and is left as it is.
  */
@@ -293,6 +315,7 @@ function sharpenEdges(
     }
     found.push(here);
   }
+  const columns = ground.soft ? SOFT_COLUMNS : SAMPLE_COLUMNS;
   // Found first and filled after, as filling changes what a neighbour holds.
   const units = UNITS.length;
   found.forEach((here, k) => {
@@ -304,7 +327,7 @@ function sharpenEdges(
       const z = Math.sin(latitude);
       const c = Math.cos(latitude);
       here.forEach(({ column }, n) => {
-        for (const along of SAMPLE_COLUMNS[line]!) {
+        for (const along of columns[line]!) {
           const longitude = ((column + along) * 2 * Math.PI) / width - Math.PI;
           const x = c * Math.cos(longitude);
           place.melt = 0;

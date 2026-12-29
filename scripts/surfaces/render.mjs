@@ -33,7 +33,7 @@ const HELP = `Maps of generated worlds as PNG files, and a contact sheet for eac
 
 Each file is <seed>_<body>.png, a map as the game draws it (0° in the middle). A sheet shows each world
 lit from the left (one locked to its star on its day side), with its radius, density and temperature, and the facts that tell its kind apart (craters, basins and lava;
-sea, lava, oxygen and caps; a giant's day and gravity). Kinds not built yet are counted and
+sea, lava, oxygen and caps; a giant's day and gravity). Kinds with no map are counted and
 left out, never drawn as something else.`;
 
 const { values: opt, positionals } = parseArgs({

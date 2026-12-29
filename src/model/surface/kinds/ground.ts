@@ -73,6 +73,11 @@ export interface Ground {
    * `sharpenEdges` has nothing to add.
    */
   shared?: boolean;
+  /**
+   * Its materials fade into each other over a pixel or more of the largest map, rather than end at a line, so half as many
+   * looks at a pixel on an edge show how they share it.
+   */
+  soft?: boolean;
   /** Writes the values at a body-fixed direction, whose crater grid cell is `cell`, into `out`. */
   at(cell: number, x: number, y: number, z: number, out: Place): void;
 }

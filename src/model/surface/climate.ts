@@ -32,7 +32,7 @@ export function climateOf(input: SurfaceInput): Climate {
   // whose air cools before it can cross to the night (Perez-Becker & Showman 2013).
   const pressure = world.atmosphere.pressure ?? 0;
   const even =
-    world.surface === 'gaseous'
+    world.surface === 'gaseous' || world.surface === 'hycean'
       ? 0.95 - 0.6 * smoothstep(900, 3000, world.temperature)
       : pressure / (pressure + EVENING_PRESSURE);
   const byLatitude = 0.625 * p2(Math.cos(tilt));

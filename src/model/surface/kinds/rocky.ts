@@ -6,6 +6,7 @@
  * where it falls, and ice where `frozenWater` puts it.
  */
 
+import { coatsOf } from '../coatings';
 import { createRng, fork, range } from '../../../foundation/math/rng';
 import type { WorldFacts } from '../../system/body';
 import { oldestGround, wornBy } from '../craters';
@@ -129,6 +130,11 @@ export const dryRock: Prepare = (input, features, width) => {
 
   const seas = world.water && world.ocean !== 'none' ? world.water.cover : 0;
   const seaLevel = seas > 0 ? levelOf(seas, ground.elevations()) : -Infinity;
+
+  // Dust, clay and tar that were in ice its star has boiled off (`ice-stripped`), or that melted and dried (`thawed`).
+  const { traits } = world;
+  const lag = traits.includes('ice-stripped') ? 0.46 : traits.includes('thawed') ? 0.3 : 0;
+  const coats = coatsOf(input, width);
 
   const dunes = dunesOf(input);
   const duneOrder = (h: number, patch: number, kind: number) =>
@@ -268,6 +274,17 @@ export const dryRock: Prepare = (input, features, width) => {
         }
       }
 
+      if (lag > 0 && !lava) {
+        // What the ice held in it is left where it lay deepest, blown off the heights.
+        const lies = 1.3 * patch - 0.6 * coarse + 0.6 * mottle + 0.4 * fine - 0.5 * crater.fresh;
+        layOver(
+          out,
+          UNIT['dark-dust'],
+          0.05 + 0.5 * mottle + 0.3 * patch,
+          lag * smoothstep(-0.55, 0.45, lies),
+        );
+      }
+
       if (dunes > 0) {
         const within = duneLevel - duneOrder(place.elevation, sandAt(x, y, z), patch);
         // Ridges side by side along the wind, too fine to see but as a grain.
@@ -336,6 +353,10 @@ export const dryRock: Prepare = (input, features, width) => {
       if (eruption.open > 0) {
         layOver(out, UNIT.melt, 0.5, eruption.open);
         if (out.unit === UNIT.melt || out.other === UNIT.melt) out.melt = eruption.heat;
+      }
+      if (coats) {
+        const newer = Math.max(lava ? crater.freshAbove : crater.fresh, newest * covered);
+        coats(out, x, y, z, { crest: crater.crest, lean: crater.lean, fresh: clamp(newer) });
       }
       layOver(out, UNIT['water-ice'], 0.12, iced(x, y, z, patch, fine));
     },

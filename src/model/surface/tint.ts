@@ -7,6 +7,7 @@
 import { oldestGround, wornBy } from './craters';
 import { frozenWater } from './frozen';
 import type { SurfaceInput } from './input';
+import { shellOf } from './kinds/freshIce';
 import { dirtOf } from './kinds/ice';
 import { bandsOf, cloudsOf, giantFacts } from './kinds/giantFacts';
 import { openAt } from './kinds/molten';
@@ -58,6 +59,9 @@ function dryRock(input: SurfaceInput, cover: Cover): void {
   const lava = world.ice.global ? 0 : (world.cratering?.lavaCover ?? 0);
   cover('lava', lava, titanium === undefined ? 0.44 : 0.34 + 0.6 * titanium, young);
 
+  if (world.traits.includes('ice-stripped')) cover('dark-dust', 0.27 * (1 - lava), 0.05);
+  else if (world.traits.includes('thawed')) cover('dark-dust', 0.17 * (1 - lava), 0.05);
+
   // What lies on lava holds less than half of it.
   const { dried } = world;
   if (dried) cover('sea-bed', Math.max(0, dried.cover - lava) * 0.8, 1 - bedShows(dried.age));
@@ -69,9 +73,39 @@ function dryRock(input: SurfaceInput, cover: Cover): void {
   const seas = world.water && world.ocean !== 'none' ? world.water.cover : 0;
   cover('water', seas, 0.93);
 
+  coated(input, cover);
+
   const ice = frozenWater(input);
   if (ice?.kind === 'everywhere') cover('water-ice', 1, 0.12);
   else if (ice && ice.kind !== 'polar-craters') cover('water-ice', world.water?.cover ?? 0, 0.12);
+}
+
+/** Methane's tholins, and nitrogen's or carbon dioxide's frost, as `kinds/frosts.ts` lays them. */
+function frosted({ deposits }: SurfaceInput, cover: Cover, darker: number): void {
+  const frozen = (material: string) =>
+    deposits.find((d) => d.setting === 'surface-ice' && d.material === material);
+  const carbon = frozen('carbon-dioxide');
+  const methane = frozen('methane');
+  if (methane) {
+    const much = 0.4 + 0.3 * Math.log10(methane.concentration / 0.001);
+    // Thinnest at its margins, and there are more of them the less it covers.
+    const thick = 0.5 + 0.5 * methane.rarity;
+    cover('tholin', methane.rarity, thick * Math.max(0.25, Math.min(1, much)));
+  }
+  const frost = frozen('nitrogen') ?? (carbon && carbon.concentration >= 0.5 ? carbon : undefined);
+  if (frost) cover('volatile-ice', frost.rarity, 0.5 * (1 - frost.concentration) + darker);
+}
+
+/** …and a locked moon's coats (`coatings.ts`). */
+function coated({ world: { traits, surface }, frame }: SurfaceInput, cover: Cover): void {
+  if (frame.leading === undefined) return;
+  const icy = surface === 'icy' || surface === 'cratered-ice';
+  if (!icy) {
+    if (traits.includes('dark-leading')) cover('dark-dust', 0.15, 0.3);
+    return;
+  }
+  if (traits.includes('dark-trailing')) cover('brine-ice', 0.1, 0.9);
+  if (traits.includes('dark-leading')) cover('dark-dust', 0.34, 0.62);
 }
 
 const MEANS: Record<
@@ -80,21 +114,33 @@ const MEANS: Record<
 > = {
   'old-ice': (input, cover) => {
     const { world, deposits } = input;
-    const frozen = (material: string) =>
-      deposits.find((d) => d.setting === 'surface-ice' && d.material === material);
-    const carbon = frozen('carbon-dioxide');
+    const carbon = deposits.find(
+      (d) => d.setting === 'surface-ice' && d.material === 'carbon-dioxide',
+    );
     const dirt = dirtOf(input) - 0.35 * (carbon?.concentration ?? 0);
     cover('water-ice', 1, dirt, 1 - wornBy(world.cratering?.density ?? 0, world.surfaceAge));
-    const methane = frozen('methane');
-    if (methane) {
-      const much = 0.4 + 0.3 * Math.log10(methane.concentration / 0.001);
-      // Thinnest at its margins, and there are more of them the less it covers.
-      const thick = 0.5 + 0.5 * methane.rarity;
-      cover('tholin', methane.rarity, thick * Math.max(0.25, Math.min(1, much)));
+    frosted(input, cover, 0.3 * dirt);
+    coated(input, cover);
+  },
+
+  'fresh-ice': (input, cover) => {
+    const { world } = input;
+    if (world.water) {
+      cover('new-ice', 1, 0.17);
+      cover('water-ice', 0.6 * wornBy(world.cratering?.density ?? 0, world.surfaceAge), 0.35);
+      frosted(input, cover, 0);
+      return;
     }
-    const frost =
-      frozen('nitrogen') ?? (carbon && carbon.concentration >= 0.5 ? carbon : undefined);
-    if (frost) cover('volatile-ice', frost.rarity, 0.5 * (1 - frost.concentration) + 0.3 * dirt);
+    const { salt, left, dirt, worked } = shellOf(input);
+    const stain = 0.13 + 0.12 * worked;
+    if (salt > 0.3) cover('brine-ice', 1, 1.15 * salt * stain);
+    else {
+      cover('new-ice', 1, 0.14);
+      cover('brine-ice', 0.9 * salt * stain, 0.75);
+    }
+    cover('water-ice', 0.75 * left, dirt + 0.14);
+    frosted(input, cover, 0);
+    coated(input, cover);
   },
 
   'cratered-rock': dryRock,
@@ -144,4 +190,6 @@ const MEANS: Record<
     const shine = facts.daily * smoothstep(1250, 1900, facts.balance);
     if (shine > 0) cover('glowing-gas', 0.45 * shine, 0.6);
   },
+
+  hycean: (_input, cover) => cover('cloud-tops', 1, 0.57),
 };

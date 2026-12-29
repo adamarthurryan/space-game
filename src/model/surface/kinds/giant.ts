@@ -24,6 +24,11 @@ const STORM_REACH = 4;
 /** How strong a glow must be to be drawn as one, 0 to 1. */
 const FAINTEST = 0.15;
 
+/** Earth masses: under this a planet is a sub-Neptune, by the haze in `giantFacts.ts`. */
+const SMALL = 22;
+/** The `mix` under which a sub-Neptune's palest clouds are drawn closer together. */
+const PALEST = 0.22;
+
 export const giant: Prepare = (input, _features, width) => {
   const { world, frame, tilt } = input;
   const facts = giantFacts(input);
@@ -99,6 +104,9 @@ export const giant: Prepare = (input, _features, width) => {
   const season = (next(fork(root, 'season')) < 0.5 ? -1 : 1) * Math.abs(Math.sin(tilt));
 
   const { daily, haze } = facts;
+  // Haze over a small planet hides much, but never leaves half of it blank: under its brightest it still shows a little.
+  const little = facts.mass < SMALL;
+  const seasonal = (little ? 0.5 : 0.7) * haze * season;
   const facing = frame.facing ?? 0;
   /** Where the day side is hot enough for its gas to shine a dull red: near 800 K and up (Draper's point). */
   const shine = daily * smoothstep(1250, 1900, facts.balance);
@@ -189,12 +197,13 @@ export const giant: Prepare = (input, _features, width) => {
 
       let middle = usual;
       let mix = toneAt(at);
-      mix += streaky * 0.6 * line + patchy * e;
+      const grain = streaky * 0.6 * line + patchy * e;
+      mix += grain;
       mix += polar * (hoodTone - mix);
       mix += wake * (0.75 * edges + 0.3 * e);
       // Clear air sinks round a storm: a darker collar.
       mix += 0.1 * collar * (1 - cover);
-      mix -= 0.7 * haze * season * lies;
+      mix -= seasonal * lies;
       if (daily > 0) {
         // −1 at the coldest to 1 at the hottest.
         const heat = x * hotX + y * hotY + 0.22 * e;
@@ -211,7 +220,13 @@ export const giant: Prepare = (input, _features, width) => {
           mix = 0.42 + (mix - 0.42) * (1 - smoothstep(0, FAINTEST, lit));
         }
       }
-      lay(out, UNIT['cloud-tops'], middle + (mix - 0.42) * shows);
+      let tone = middle + (mix - 0.42) * shows;
+      if (little) {
+        // Only the broad tone is held off white: the grain on it stays.
+        const broad = tone - grain * shows;
+        if (broad < PALEST) tone += (PALEST * PALEST) / (2 * PALEST - broad) - broad;
+      }
+      lay(out, UNIT['cloud-tops'], tone);
       // Under haze it fades into the bands.
       if (cover > 0) layOver(out, UNIT.storm, deep, cover * (1 - 0.8 * haze));
     },

@@ -79,6 +79,50 @@ export function noiseAt(noise: Noise, x: number, y: number, z: number): number {
   return q0 + w * (q1 - q0);
 }
 
+/**
+ * Three noises at one point, each by itself like `noiseAt`, times `much` added to a place: for bending one field by others
+ * at about half the cost of three. They share the lattice, but at each of its points have gradients of their own.
+ */
+export function bendBy(noise: Noise, frequency: number, much: number, place: Float64Array): void {
+  const p = noise.perm;
+  const x = place[0]! * frequency + noise.offset[0];
+  const y = place[1]! * frequency + noise.offset[1];
+  const z = place[2]! * frequency + noise.offset[2];
+  const fx = Math.floor(x);
+  const fy = Math.floor(y);
+  const fz = Math.floor(z);
+  const i = fx & 255;
+  const j = fy & 255;
+  const k = fz & 255;
+  const x0 = x - fx;
+  const y0 = y - fy;
+  const z0 = z - fz;
+  const u = x0 * x0 * x0 * (x0 * (x0 * 6 - 15) + 10);
+  const v = y0 * y0 * y0 * (y0 * (y0 * 6 - 15) + 10);
+  const w = z0 * z0 * z0 * (z0 * (z0 * 6 - 15) + 10);
+  let a = 0;
+  let b = 0;
+  let c = 0;
+  for (let n = 0; n < 8; n++) {
+    const sx = n & 1;
+    const sy = (n >> 1) & 1;
+    const sz = n >> 2;
+    const g = p[p[p[i + sx]! + j + sy]! + k + sz]!;
+    const dx = x0 - sx;
+    const dy = y0 - sy;
+    const dz = z0 - sz;
+    const weight = (sx ? u : 1 - u) * (sy ? v : 1 - v) * (sz ? w : 1 - w);
+    const g2 = p[g + 71]!;
+    const g3 = p[g + 149]!;
+    a += weight * (GX[g]! * dx + GY[g]! * dy + GZ[g]! * dz);
+    b += weight * (GX[g2]! * dx + GY[g2]! * dy + GZ[g2]! * dz);
+    c += weight * (GX[g3]! * dx + GY[g3]! * dy + GZ[g3]! * dz);
+  }
+  place[0]! += much * a;
+  place[1]! += much * b;
+  place[2]! += much * c;
+}
+
 /** A field over the sphere, by a body-fixed direction. */
 export type Field = (x: number, y: number, z: number) => number;
 

@@ -208,24 +208,24 @@ async function run(page, check) {
     `2. the star borrows the Sun's map, tinted ${star?.color}; its light ${star?.light}`,
   );
 
-  // 3. A planet up close: the generic look of its present-day surface, tinted, a shell only for
-  // air, and its inspector.
+  // 3. A planet up close: a map of its own, in its own colours, a shell only for air, and its
+  // inspector.
   const worldOf = (id) =>
     store(page, (g, id) => g.world.getState().world.system.bodies[id].world, id);
   await store(page, (g) => g.view.getState().select({ kind: 'body', id: 'gen-p4' }));
   await zoomTo(page, 'gen-p4', 200);
-  await until(async () => (await probe(page, 'bodySphere', 'gen-p4'))?.textured, 10_000);
+  const drawn = (sphere) => sphere?.textured && sphere.generic === null;
+  await until(async () => drawn(await probe(page, 'bodySphere', 'gen-p4')), 20_000);
   const planet = await probe(page, 'bodySphere', 'gen-p4');
-  const textures = await probe(page, 'bodyTextures');
   const icy = await worldOf('gen-p4');
   p = await panel(page);
   check(
     planet?.textured &&
-      planet.color !== '#ffffff' &&
+      planet.color === '#ffffff' &&
       icy?.surface === 'icy' &&
-      planet.generic === 'icy' &&
-      Object.keys(textures).some((t) => /generic\/icy/.test(t)),
-    `3. gen-p4 (${p.heading}), ${icy?.surface}, wears the generic ${planet?.generic} map tinted ${planet?.color}`,
+      planet.generic === null &&
+      (await probe(page, 'surface', 'gen-p4')) !== null,
+    `3. gen-p4 (${p.heading}), ${icy?.surface}, wears a map of its own, untinted (${planet?.color}), not a shared one (${planet?.generic})`,
   );
   // Since step 9b it keeps 2.1 bar of nitrogen.
   check(
@@ -279,13 +279,14 @@ async function run(page, check) {
   // 3b. A planet with air: its shell is coloured by its main gas (nitrogen: Earth's blue).
   await zoomTo(page, 'gen-p6', 200);
   await until(async () => (await probe(page, 'bodySphere', 'gen-p6'))?.atmosphere, 10_000);
+  await until(async () => drawn(await probe(page, 'bodySphere', 'gen-p6')), 20_000);
   const airy = await probe(page, 'bodySphere', 'gen-p6');
   const air = (await worldOf('gen-p6'))?.atmosphere;
   check(
     air?.main === 'nitrogen' &&
       airy?.atmosphere === true &&
       airy.atmosphereStyle?.color === '#7fb2ff' &&
-      airy.generic === 'icy',
+      airy.generic === null,
     `3. gen-p6, under ${air?.pressure?.toFixed(2)} bar of ${air?.main}, has a shell coloured ${airy?.atmosphereStyle?.color}`,
   );
 

@@ -7,7 +7,7 @@
 
 import { createRng, fork, next, range } from '../../foundation/math/rng';
 import type { SurfaceInput } from './input';
-import { familyOf, isDryRock, type SurfaceLayers, type SurfaceSpec } from './layers';
+import { familyOf, isDryRock, isGas, type SurfaceLayers, type SurfaceSpec } from './layers';
 import { notBuilt } from './notBuilt';
 import { giantFacts } from './kinds/giantFacts';
 import {
@@ -16,8 +16,9 @@ import {
   GLOW_COLOURS,
   HAZE_COLOURS,
   HEMATITE,
+  HYCEAN_COLOURS,
+  IRON_SEA,
   METHANE_COLOURS,
-  MILKY_SEA,
   OCHRE,
   PALETTE,
   RED_STORM,
@@ -271,19 +272,31 @@ export function rampAt({ ramp }: Ramp, mix: number): Reflectance {
   return from.map((c, p) => c * (to[p]! / c) ** (at - k)) as never;
 }
 
+/**
+ * Whether iron is rusting in a world's seas, and makes them green (the user's choice, sprint 16d's step 8): only while life has
+ * begun to make oxygen, and no more. Before, iron lies dissolved, and the water is clear and blue; by the time life is
+ * complex the oxygen has long used the iron up, and so it stays if the life that made it ends.
+ */
+export const isIronSea = ({ life }: Pick<SurfaceInput['world'], 'life'>): boolean =>
+  life === 'oxygen-making';
+
 /** Each unit's on this world, by its index; null for one with no colour yet. */
 export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
   const { world } = input;
-  const giant: ReturnType<typeof giantRamps> = world.surface === 'gaseous' ? giantRamps(input) : {};
+  const giant: ReturnType<typeof giantRamps> =
+    world.surface === 'hycean'
+      ? { 'cloud-tops': HYCEAN_COLOURS }
+      : isGas(world)
+        ? giantRamps(input)
+        : {};
   const weather = isWeathered(input);
   const dry = isDryRock(familyOf(world));
   const rock = rockColour(input);
   const dirt = dirtTint(input);
-  const silica = 0.75 * smoothstep(320, 520, world.temperature);
   return UNITS.map((u) => {
     const own = giant[u];
     if (own) return { ramp: own, fresh: 0 };
-    const colour = PALETTE[u];
+    const colour = u === 'water' && isIronSea(world) ? IRON_SEA : PALETTE[u];
     if (!colour) return null;
     let { clean, dark } = colour;
     let fresh = colour.fresh - 1;
@@ -312,10 +325,6 @@ export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
     if (u === 'plants') {
       clean = times(clean, starGreen(input.star.temperature));
       dark = times(dark, starGreen(input.star.temperature));
-    }
-    if (u === 'water') {
-      clean = mixed(clean, MILKY_SEA, silica);
-      dark = mixed(dark, MILKY_SEA, 0.38 * silica);
     }
     return { ramp: [clean, dark], fresh };
   });
@@ -446,7 +455,7 @@ export function startPainting(
     return { table, fresh: c.fresh };
   });
   // Clouds have no ground under them to shade.
-  const flat = input.world.surface === 'gaseous';
+  const flat = isGas(input.world);
 
   const colourOf = (u: number) => {
     const colour = colours[u];

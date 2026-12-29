@@ -14,16 +14,18 @@ import {
   createStamp,
   drawCraters,
   stampCraters,
-  cellOf,
   wornBy,
 } from '../craters';
 import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
 import { baseRelief } from '../relief';
 import { climateOf } from '../climate';
+import { coatsOf } from '../coatings';
+import { cracksOf } from '../cracks';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
-import { basinCraters, coverOf, lay, layOver, leastCrater, levelFor, type Prepare } from './ground';
+import { frostsOf } from './frosts';
+import { basinCraters, lay, layOver, leastCrater, type Prepare } from './ground';
 
 /** km from the coarse relief's middle to about its ends, at Callisto's gravity: ice holds up little. */
 const CALLISTO_RELIEF = 2.5;
@@ -62,69 +64,55 @@ export function dirtOf({ world, density }: Pick<SurfaceInput, 'world' | 'density
  */
 const ICE_MOVES = [95, 130] as const;
 
-/**
- * How far either side of its edge red tholin thins out, in units of the field that places it: it falls from the
- * air or is made in the frost where it lies, so nothing cuts it off, and frost comes and goes over its margins.
- */
-const RED_MARGIN = 0.07;
-/**
- * Nitrogen and carbon dioxide ice flow, slowly, and lie level: a smooth margin against the higher ground, with
- * a thin feather of frost past it.
- */
-const FROST_MARGIN = 0.02;
+/** Rad: the bright cliffs of an old moon's dark side, by half their width, and how many. */
+const CLIFFS = {
+  count: 22,
+  long: [0.25, 1.1],
+  half: [0.004, 0.011],
+  kind: 0,
+  strays: 0.5,
+} as const;
 
 export const oldIce: Prepare = (input, features, width) => {
-  const { world, radius, gravity, deposits } = input;
+  const { world, radius, gravity } = input;
   const relief = baseRelief(input);
   const detail = relief.detail(width);
   const root = createRng(world.seed);
   const bend = createNoise(fork(root, 'outlines'));
   const crust = createNoise(fork(root, 'crust'));
-  const red = createNoise(fork(root, 'tholin'));
   const wobbleAt = octavesOf(bend, 5, 3);
   const crustAt = octavesOf(crust, 1.5, Math.min(6, octavesFor(1.5, width)), 0.62);
-  const redAt = octavesOf(red, 1.1, 3, 0.55);
 
   const basins = craterField(input, basinCraters(features));
   const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0));
   const basin = createStamp();
   const crater = createStamp();
 
-  const frozen = (material: string) =>
-    deposits.find((d) => d.setting === 'surface-ice' && d.material === material);
-  // The frost that lies over the ice: nitrogen, or carbon dioxide that fell from the air. A
-  // deposit's rarity is the share of the ground that holds it.
-  const nitrogen = frozen('nitrogen');
-  const carbon = frozen('carbon-dioxide');
-  const frost = nitrogen ?? (carbon && carbon.concentration >= 0.5 ? carbon : undefined);
-  const poolOrder = (x: number, y: number, z: number, wobble: number, flood: number) =>
-    relief.coarse(x, y, z) + 0.12 * wobble - (flood > 0 ? 0.3 * (flood - 1) : 0);
-  const frostLevel = levelFor(frost?.rarity ?? 0, (x, y, z) => {
-    const cell = cellOf(Math.asin(z), Math.atan2(y, x));
-    const wobble = wobbleAt(x, y, z);
-    stampCraters(basins, cell, x, y, z, Infinity, wobble, basin);
-    return poolOrder(x, y, z, wobble, basin.flood);
-  });
-  const methane = frozen('methane');
-  // It gathers in low ground more than on the heights.
-  const redOrder = (x: number, y: number, z: number) =>
-    redAt(x, y, z) + 0.4 * relief.hills(x, y, z);
-  const redLevel = levelFor(methane?.rarity ?? 0, redOrder);
-  /** From a trace (0.1%) to a tenth of the ice: how much there is to redden. */
-  const redness = methane
-    ? Math.max(0.25, Math.min(1, 0.4 + 0.3 * Math.log10(methane.concentration / 0.001)))
-    : 0;
+  const frosts = frostsOf(input, root, relief, basins, wobbleAt);
 
   const scale = Math.min((CALLISTO_RELIEF * CALLISTO_GRAVITY) / gravity, MOST_RELIEF * radius);
   const battered = Math.min(1, ((world.cratering?.density ?? 0) / CRATER_CAP) ** 0.25);
   const wear = wornBy(world.cratering?.density ?? 0, world.surfaceAge);
-  const dirt = dirtOf(input) - 0.35 * (carbon?.concentration ?? 0);
+  const dirt = dirtOf(input) - 0.35 * frosts.carbon;
   const climate = climateOf(input);
   // New ground is hummocks and ridges; craters wear it to rubble. Only where little has worn it.
   const ridged = createNoise(fork(root, 'ridges'));
   const lineAt = octavesOf(ridged, 4, 2, 0.45);
   const hummocksAt = octavesOf(ridged, 18, Math.min(3, octavesFor(18, width)), 0.7);
   const ridges = Math.max(0, 1 - 1.3 * battered);
+  const coats = coatsOf(input, width);
+  // Cliffs of clean ice, faulted through the dark side of a moon that once stretched: Dione's and Rhea's bright wisps.
+  const split = world.traits.includes('dark-trailing') && !world.traits.includes('unlayered');
+  const cliffs = split ? cracksOf(fork(root, 'cliffs'), 2, [CLIFFS]) : null;
+  const pixel = (2 * Math.PI) / width;
+  let cliff = 0;
+  const seeCliff = (c: number, off: number, open: number, half: number): void => {
+    // A few cliffs side by side, seen as one ragged line where the map is small.
+    const wide = Math.max(half, 0.5 * pixel);
+    const from = (Math.abs(off) * half) / (wide * open + 1e-6);
+    const much = (half / wide) * (0.55 + 0.45 * cliffs!.lots[c]!) * Math.max(0, 1 - from);
+    if (much > cliff) cliff = much;
+  };
   const moved = smoothstep(ICE_MOVES[0], ICE_MOVES[1], world.temperature);
 
   return {
@@ -162,21 +150,20 @@ export const oldIce: Prepare = (input, features, width) => {
 
       lay(out, UNIT['water-ice'], mix);
       out.wear = Math.max(0, wear * (1 - Math.max(fresh, 0.5 * pale, 0)));
-      if (methane) {
-        // Craters dig through it to clean ice.
-        const over = redLevel - redOrder(x, y, z);
-        const red =
-          (redness + 0.3 * kind) * (1 - 0.6 * Math.max(fresh, pale, 0)) * coverOf(over, 0.25);
-        layOver(out, UNIT.tholin, red, coverOf(over, RED_MARGIN));
-      }
-      if (frost) {
-        const pooled = frostLevel - poolOrder(x, y, z, wobble, basin.flood);
-        layOver(
-          out,
-          UNIT['volatile-ice'],
-          0.5 * (1 - frost.concentration) + 0.3 * dirt + 0.5 * kind - 0.12 * ridges * ridge,
-          coverOf(pooled, FROST_MARGIN),
-        );
+      frosts.lay(
+        out,
+        x,
+        y,
+        z,
+        { wobble, kind, flood: basin.flood, dug: Math.max(fresh, pale, 0) },
+        0.3 * dirt - 0.12 * ridges * ridge,
+      );
+      if (coats) {
+        cliff = 0;
+        if (cliffs) cliffs.near(cell, x, y, z, seeCliff);
+        const bright = cliff * smoothstep(0.05, 0.3, 0.3 + kind + 0.6 * wobble);
+        coats(out, x, y, z, { crest, lean: crater.lean, fresh: Math.max(fresh, bright) });
+        layOver(out, UNIT['water-ice'], 0.06, 0.8 * bright);
       }
     },
   };

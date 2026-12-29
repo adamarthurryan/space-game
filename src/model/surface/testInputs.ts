@@ -1,6 +1,6 @@
 /** Hand-made surface inputs, from `testWorlds()`, for tests that shouldn't need the generator. Test-only. */
 
-import type { WorldFacts } from '../system/body';
+import type { Deposit, WorldFacts } from '../system/body';
 import { testWorlds } from '../system/testSystem';
 import type { SurfaceInput } from './input';
 
@@ -44,6 +44,37 @@ export function testInputs() {
     traits: [],
     ongoing: [],
   };
+  const locked = { facing: 1, leading: 1 - Math.PI / 2, dayside: true };
+  const moon: Partial<SurfaceInput> = {
+    radius: 1560,
+    gravity: 1.31,
+    density: 3010,
+    frame: { facing: 1, leading: 1 - Math.PI / 2 },
+  };
+  const { cratering: _few, ...unmarked } = titan;
+  void _few;
+  const shell: WorldFacts = {
+    ...unmarked,
+    ocean: 'under-ice',
+    atmosphere: airless,
+    traits: ['layered'],
+    ongoing: [],
+  };
+  const deposit = { grade: 'rich', tonnes: 1e12, rule: 'made-by-hand' } as const;
+  const salts: Deposit = {
+    ...deposit,
+    material: 'salts',
+    setting: 'brine',
+    concentration: 0.3,
+    rarity: 1,
+  };
+  const frozen = (material: Deposit['material'], rarity: number): Deposit => ({
+    ...deposit,
+    material,
+    setting: 'surface-ice',
+    concentration: 0.6,
+    rarity,
+  });
   return {
     /** Old ice, with three basins wide enough to have sunk to scars. */
     callisto: testInput(callisto, { radius: 2410, gravity: 1.236, density: 1834 }),
@@ -193,7 +224,64 @@ export function testInputs() {
         frame: { facing: 1, leading: 1 - Math.PI / 2, dayside: true },
       },
     ),
-    /** A kind not built yet. */
-    titan: testInput(titan),
+    /** A planet of five Earths or so, small and hazy, knocked over. */
+    subNeptune: testInput(
+      { ...gas, seed: 13, temperature: 400 },
+      { radius: 12400, gravity: 13, density: 3900, dayHours: 20, tilt: 1.3 },
+    ),
+    /** An ocean under hydrogen, locked to its star. */
+    hycean: testInput(
+      { ...gas, surface: 'hycean', seed: 14, temperature: 325, ocean: 'under-hydrogen' },
+      { radius: 17000, gravity: 5.6, density: 1176, dayHours: 460, tilt: 0, frame: locked },
+    ),
+    /** Young ice with little to show for it, under air. */
+    titan: testInput(titan, { radius: 2575, gravity: 1.35, density: 1880 }),
+    /** A shell that tides crack and brine stains, on a moon locked to its planet. */
+    europa: testInput(
+      {
+        ...shell,
+        seed: 24,
+        temperature: 100,
+        surfaceAge: 0,
+        traits: ['layered', 'tidally-heated', 'cryovolcanic'],
+      },
+      { ...moon, deposits: [salts] },
+    ),
+    /** Young ice under its own jets' snow. */
+    enceladus: testInput(
+      {
+        ...shell,
+        seed: 25,
+        temperature: 90,
+        surfaceAge: 0,
+        traits: ['layered', 'tidally-heated', 'cryovolcanic'],
+        ongoing: ['plumes'],
+      },
+      { ...moon, radius: 600, gravity: 0.3 },
+    ),
+    /** Made new only in part: old dark blocks between bright lanes. */
+    ganymede: testInput({ ...shell, seed: 26, temperature: 110, surfaceAge: 8e8 }, moon),
+    /** Nitrogen frozen over half of it and methane's tar over the rest, on ice that turns over. */
+    triton: testInput(
+      { ...shell, seed: 27, ocean: 'none', temperature: 40, surfaceAge: 1e7 },
+      { ...moon, radius: 1350, deposits: [frozen('nitrogen', 0.5), frozen('methane', 0.6)] },
+    ),
+    /** Seas frozen from pole to pole, over ground that has turned over. */
+    frozenSea: testInput(
+      {
+        ...shell,
+        seed: 28,
+        ocean: 'none',
+        temperature: 215,
+        surfaceAge: 0,
+        water: { depth: 2.5, cover: 0.66 },
+        atmosphere: { main: 'nitrogen', gases: {}, oxygen: false, pressure: 0.8 },
+        traits: ['overturned'],
+      },
+      planet,
+    ),
+    /** Old ice that leads into dark dust, or whose far side a planet's ions have stained. */
+    iapetus: testInput({ ...callisto, traits: ['dark-leading'] }, moon),
+    dione: testInput({ ...callisto, traits: ['dark-trailing'] }, moon),
   };
 }

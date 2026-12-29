@@ -171,6 +171,8 @@ export interface Storm {
  * stirred only from above, by a near star; how wide, by the bands that hold them.
  */
 export function stormsOf(input: SurfaceInput, facts = giantFacts(input)): Storm[] {
+  // Over an ocean the clouds are water, in banks and belts of their own (`hycean.ts`).
+  if (input.world.surface === 'hycean') return [];
   const rng = fork(createRng(input.world.seed), 'storms');
   const calm = 1 - smoothstep(350, 700, facts.balance);
   const mean = facts.stir * calm;

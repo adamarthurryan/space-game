@@ -32,11 +32,13 @@ function paintedMean(input: SurfaceInput): number[] {
 const FARTHEST = 30;
 
 describe('the flat colour of a world that wears its own map', () => {
-  const { titan, ...drawn } = testInputs();
+  const drawn = testInputs();
   const cold = drawn.callisto;
   const inputs: Record<string, SurfaceInput> = {
     ...drawn,
     pluto: testInput({ ...cold.world, temperature: 45 }, { radius: 1190, gravity: 0.62 }),
+    stripped: testInput({ ...drawn.dryMoon.world, traits: ['ice-stripped'] }),
+    ironSea: testInput({ ...drawn.warmEarth.world, life: 'oxygen-making' }, drawn.warmEarth),
     frozenOver: testInput({ ...drawn.moon.world, ice: { ...drawn.moon.world.ice, global: true } }),
   };
 
@@ -47,11 +49,22 @@ describe('the flat colour of a world that wears its own map', () => {
     expect(apart, `${tint.join()} against ${mean.map(Math.round).join()}`).toBeLessThan(FARTHEST);
   });
 
-  it('every family is tried, and a kind not drawn has none', () => {
+  it('every family is tried, and an unknown kind has none', () => {
     const families = new Set(Object.values(inputs).map((i) => familyOf(i.world)));
     expect(families).toEqual(
-      new Set(['old-ice', 'cratered-rock', 'volcanic', 'desert', 'molten', 'wet', 'giant']),
+      new Set([
+        'old-ice',
+        'fresh-ice',
+        'cratered-rock',
+        'volcanic',
+        'desert',
+        'molten',
+        'wet',
+        'giant',
+        'hycean',
+      ]),
     );
-    expect(meanTint(titan)).toBeNull();
+    const unknown = { ...drawn.titan.world, surface: 'unheard-of' as never };
+    expect(meanTint(testInput(unknown))).toBeNull();
   });
 });

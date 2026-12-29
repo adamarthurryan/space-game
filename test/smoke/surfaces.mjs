@@ -1,7 +1,7 @@
 // Headless-browser checks of generated worlds' own maps (sprint 16d; planning/sprint-16d.md, "Tests",
 // Smoke): a cratered planet and a moon of old ice up close wear maps of their own, in sizes that follow
-// the disc; on High, the default, they are lit by their slopes, a crater on its proper side; the same after a reload; the shared maps with Settings → Graphics → Surface detail on
-// Generic, and for a kind not drawn yet; the largest size on High; a new system drops the old one's; and in it, a world
+// the disc; on High, the default, they are lit by their slopes, a crater on its proper side; young ice wears one of its own too;
+// the same after a reload; the shared maps with Settings → Graphics → Surface detail on Generic; the largest size on High; a new system drops the old one's; and in it, a world
 // with seas and a gas giant; and in a third, a molten world that glows. Screenshots surfaces-1-cratered.png to surfaces-7-molten.png.
 //
 //   node test/smoke/run.mjs surfaces
@@ -10,10 +10,7 @@ import { resolve } from 'node:path';
 import { findSystem } from './find.mjs';
 import { freeze, outDir, smoke, url } from './lib.mjs';
 
-/**
- * A system with a cratered planet, a moon of old ice with basins, and an icy world, whose kind isn't
- * drawn until the sprint's step 8 (then: check 4 needs a kind that still isn't, or goes).
- */
+/** A system with a cratered planet, a moon of old ice with basins, and a world of young ice. */
 const { seed: SEED, found } = findSystem(
   'a cratered planet, a large moon of old ice and an icy world',
   ({ system }) => {
@@ -257,15 +254,13 @@ async function run(page, check) {
   );
   await page.screenshot({ path: resolve(outDir, 'surfaces-2-old-ice.png') });
 
-  // 4. A kind not drawn yet keeps the generic map.
-  await look(page, found.other, 100);
-  await until(async () => (await probe(page, 'bodySphere', found.other))?.textured, 10_000);
+  // 4. Young ice wears its own, not the shared map or old ice's.
+  await look(page, found.other, 300);
+  const young = await reaches(page, found.other, 1);
   sphere = await probe(page, 'bodySphere', found.other);
   check(
-    sphere.textured &&
-      sphere.generic === 'icy' &&
-      (await probe(page, 'surface', found.other)) === null,
-    `4. ${found.other}, of a kind not drawn yet, wears the generic ${sphere.generic} map`,
+    young && young.hash !== ice?.hash && sphere.textured && sphere.generic === null,
+    `4. ${found.other}, of young ice, wears its own (${young?.hash}), not a shared map (${sphere.generic})`,
   );
 
   // 5. After a reload, the same map, pixel for pixel.

@@ -22,7 +22,7 @@ import { stormsOf } from './kinds/giantFacts';
 import { basinCraters, LEVEL_POINTS } from './kinds/ground';
 import { dryGround, facedCraters, highPoleOf } from './kinds/dryGround';
 import { wetGround } from './kinds/wetGround';
-import { familyOf, isDryRock } from './layers';
+import { familyOf, isDryRock, isGas } from './layers';
 import { baseRelief, lowest, lowestOf, type Relief } from './relief';
 import { riftsOf, volcanoesOf, type Rift } from './volcanoes';
 import { chordOf, directionOf, evenPoints, latitudeOf, longitudeOfDirection } from './sphere';
@@ -319,7 +319,7 @@ function capFeatures(input: SurfaceInput): Feature[] {
 }
 
 export function surfaceFeatures(input: SurfaceInput): SurfaceFeatures {
-  if (input.world.surface === 'gaseous') return { features: stormFeatures(input), sites: [] };
+  if (isGas(input.world)) return { features: stormFeatures(input), sites: [] };
   const relief = baseRelief(input);
   const basins = basinFeatures(input, relief);
   const placed = basinCraters({ features: basins, sites: [] });

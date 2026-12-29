@@ -36,6 +36,14 @@ export const UNITS = [
   'melt',
   /** What grows on land: thin grass and scrub, to closed forest by its `mix`. */
   'plants',
+  /** What drifts in a living sea: milky turquoise blooms, to deep green by its `mix`. */
+  'plankton',
+  /** Ice new since craters could mark it: white frost, to coarse, clear blue ice by its `mix`. */
+  'new-ice',
+  /** Ice that brine has come up through: pale, to the red-brown of old salts by its `mix`. */
+  'brine-ice',
+  /** Dark dust and tar that lie over other ground: brown, to nearly black by its `mix`. */
+  'dark-dust',
 ] as const;
 export type SurfaceUnit = (typeof UNITS)[number];
 

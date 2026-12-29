@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { WorldFacts } from '../system/body';
+import { SURFACE_TYPES, type WorldFacts } from '../system/body';
 import { testWorlds } from '../system/testSystem';
 import {
   cellOf,
@@ -22,8 +22,10 @@ import {
   surfaceLayers,
   type SurfaceLayers,
 } from './layers';
-import { createPlace, lay, layOver } from './kinds/ground';
-import { floorShows } from './kinds/wet';
+import { createSeaIce, floesOf } from './floes';
+import { shellOf } from './kinds/freshIce';
+import { createPlace, lay, layOver, LEVEL_POINTS } from './kinds/ground';
+import { floorShows, nightIceFrom } from './kinds/wet';
 import { erosionOf } from './kinds/wetGround';
 import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
 import { canGlow, glowByDay, glowMap } from './glow';
@@ -45,6 +47,11 @@ const EACH = [
   'ocean',
   'jupiter',
   'hotJupiter',
+  'europa',
+  'ganymede',
+  'triton',
+  'frozenSea',
+  'hycean',
 ] as const;
 const spec = (width = WIDTH) => ({ width, height: width / 2 });
 const freshLayers = (input: SurfaceInput, width = WIDTH): SurfaceLayers =>
@@ -231,10 +238,12 @@ describe('a surface is made the same every time', () => {
     }
   });
 
-  it('a kind not built yet is an error, not some other map', () => {
+  it('every kind of world has a family, and an unknown one is an error, not some other map', () => {
     const { titan } = testInputs();
-    expect(familyOf(titan.world)).toBeNull();
-    expect(() => layersOf(titan)).toThrow(/icy worlds aren't built yet/);
+    for (const surface of SURFACE_TYPES) expect(familyOf({ surface }), surface).not.toBeNull();
+    const unknown = withWorld(titan, { surface: 'unheard-of' as never });
+    expect(familyOf(unknown.world)).toBeNull();
+    expect(() => freshLayers(unknown)).toThrow(/unheard-of worlds aren't built yet/);
   });
 
   it('its key goes by the facts, not by their order', () => {
@@ -249,7 +258,8 @@ describe('a surface is made the same every time', () => {
 describe('the map has no edges', () => {
   it.each(EACH)('%s: none at ±180° or the poles', (name) => {
     // The sea and clouds are level: their `mix` tells.
-    const level = name === 'ocean' || name === 'jupiter' || name === 'hotJupiter';
+    const level =
+      name === 'ocean' || name === 'jupiter' || name === 'hotJupiter' || name === 'hycean';
     let [seam, inside, over, down] = [0, 0, 0, 0];
     const input = testInputs()[name];
     // Four worlds of dry rock together: one pole, or one column, may happen to hold a crater's wall.
@@ -691,7 +701,9 @@ describe('one kind of ground gives way to another', () => {
       [arid, UNIT.lava, 0.6 * (1 - 0.016)],
     ] as const) {
       const layers = layersOf(input, 512);
-      expect(Math.abs(heldBy(layers, unit) - share)).toBeLessThan(Math.PI / 256);
+      // What drifts in the sea is part of it.
+      const held = heldBy(layers, unit) + (unit === UNIT.water ? heldBy(layers, UNIT.plankton) : 0);
+      expect(Math.abs(held - share)).toBeLessThan(Math.PI / 256);
       const edges = edgesOf(layers, unit);
       expect(edges.length).toBeGreaterThan(100);
       const shared = edges.filter(([a, b]) => layers.share[a]! + layers.share[b]! > 25);
@@ -858,9 +870,10 @@ describe('giants', () => {
 });
 
 describe('two of a kind differ', () => {
-  it('volcanic, desert, molten and wet worlds and giants, by their facts and by their seeds alone', () => {
+  it('volcanic, desert, molten, wet and icy worlds and giants, by their facts and by their seeds alone', () => {
     const { earth, arid, ocean, jupiter, neptune } = testInputs();
     const { volcanic, desert, molten } = testInputs();
+    const { europa, enceladus, ganymede, triton, hycean } = testInputs();
     const more = [
       [
         volcanic,
@@ -890,6 +903,9 @@ describe('two of a kind differ', () => {
         withWorld({ ...jupiter, dayHours: 38, gravity: 9 }, { seed: 20, temperature: 230 }),
       ],
       [neptune, withWorld({ ...neptune, dayHours: 38 }, { seed: 20, temperature: 125 })],
+      [europa, enceladus],
+      [ganymede, triton],
+      [hycean, withWorld({ ...hycean, frame: {}, dayHours: 12 }, { seed: 20 })],
     ] as const;
     for (const [a, b] of more) {
       expect(difference(shiningMap(a), shiningMap(b)), a.world.surface).toBeGreaterThan(14);
@@ -917,6 +933,202 @@ describe('two of a kind differ', () => {
   });
 });
 
+describe('ice, young and coated (sprint 16d, step 8)', () => {
+  const W = 128;
+  const lightOf = (input: SurfaceInput) => {
+    const map = mapOf(input, W);
+    return (at: number) =>
+      (linear(map[4 * at]!) + linear(map[4 * at + 1]!) + linear(map[4 * at + 2]!)) / 3;
+  };
+  /** The mean light within 60° of a longitude on the equator. */
+  const sideOf = (input: SurfaceInput, longitude: number) => {
+    const light = lightOf(input);
+    const middle = directionOf(0, longitude);
+    let sum = 0;
+    let all = 0;
+    for (let at = 0; at < (W * W) / 2; at++) {
+      const latitude = rowLatitude(Math.floor(at / W), W / 2);
+      const p = directionOf(latitude, columnLongitude(at % W, W));
+      if (p.x * middle.x + p.y * middle.y < 0.5) continue;
+      sum += light(at) * Math.cos(latitude);
+      all += Math.cos(latitude);
+    }
+    return sum / all;
+  };
+
+  it('dust darkens the side that leads and ions the side that trails, on any seed', () => {
+    const { iapetus, dione } = testInputs();
+    // Ice clean enough to darken.
+    const clean = (input: SurfaceInput, traits: WorldFacts['traits']) =>
+      withWorld({ ...input, density: 1200 }, { traits: ['layered', ...traits] });
+    const { leading } = iapetus.frame;
+    for (const seed of [1, 2, 3]) {
+      const sides = (input: SurfaceInput) => {
+        const own = withWorld(input, { seed });
+        return sideOf(own, leading!) / sideOf(own, leading! + Math.PI);
+      };
+      const bare = sides(clean(iapetus, []));
+      expect(sides(clean(iapetus, ['dark-leading'])), `${seed}`).toBeLessThan(0.6 * bare);
+      expect(sides(clean(dione, ['dark-trailing'])), `${seed}`).toBeGreaterThan(1.08 * bare);
+    }
+    // One that spins freely has no such sides.
+    const free = { ...iapetus, frame: {} };
+    expect([...layersOf(free, W).unit].every((u) => u !== UNIT['dark-dust'])).toBe(true);
+  });
+
+  it('is stained by brine only where there is some, and has more lines the harder it is worked', () => {
+    const { europa, titan } = testInputs();
+    const stained = (input: SurfaceInput) => {
+      const layers = layersOf(input, W);
+      return shareOf(layers, (at) => layers.unit[at] === UNIT['brine-ice']);
+    };
+    expect(stained(europa)).toBeGreaterThan(0.8);
+    expect(stained({ ...europa, deposits: [] })).toBe(0);
+    expect(stained(titan)).toBe(0);
+    const worked = (input: SurfaceInput) => shellOf(input).worked;
+    const calm = withWorld(europa, { traits: ['layered'] });
+    expect(worked(europa)).toBeGreaterThan(worked(calm));
+    expect(worked(calm)).toBeGreaterThan(worked(withWorld(calm, { ocean: 'none' })));
+  });
+
+  it('jets keep a shell white, with blue stripes near one pole', () => {
+    const { enceladus } = testInputs();
+    const features = surfaceFeatures(enceladus);
+    // The clearest, bluest ice in some rows of a map fine enough to hold a stripe.
+    const clearest = (from: number, to: number) => {
+      const { unit, mix } = surfaceLayers(enceladus, features, spec(1024), from, to);
+      return mix.reduce(
+        (most, m, at) => (unit[at] === UNIT['new-ice'] ? Math.max(most, m) : most),
+        0,
+      );
+    };
+    const [north, middle, south] = [clearest(20, 60), clearest(240, 280), clearest(452, 492)];
+    expect(Math.max(north, south)).toBeGreaterThan(190);
+    expect(Math.min(north, south)).toBeLessThan(150);
+    expect(middle).toBeLessThan(150);
+    expect(Math.min(...meanColour(enceladus))).toBeGreaterThan(0.55);
+  });
+
+  it('has more old, dark ground left the longer ago it was made new', () => {
+    const { ganymede } = testInputs();
+    const old = (surfaceAge: number) => {
+      const layers = layersOf(withWorld(ganymede, { surfaceAge }), W);
+      return shareOf(layers, (at) => layers.unit[at] === UNIT['water-ice']);
+    };
+    const shares = [1e6, 2e8, 8e8].map(old);
+    expect(shares[0]).toBe(0);
+    expect(shares[1]).toBeGreaterThan(0.03);
+    expect(shares[2]).toBeGreaterThan(shares[1]!);
+    expect(shares[2]).toBeLessThan(0.6);
+  });
+
+  it('frozen gases hold their share of young ice, as of old', () => {
+    const { triton } = testInputs();
+    const layers = layersOf(triton);
+    const nitrogen = shareOf(layers, (at) => layers.unit[at] === UNIT['volatile-ice']);
+    expect(Math.abs(nitrogen - 0.5)).toBeLessThan(0.08);
+  });
+});
+
+describe('the sea’s ice (sprint 16d, step 8)', () => {
+  it('goes from open water through floes to a solid sheet, and half is ice at the edge', () => {
+    const { ocean } = testInputs();
+    const floes = floesOf(ocean, 512);
+    const out = createSeaIce();
+    const cover = (cold: number) => {
+      let sum = 0;
+      const points = LEVEL_POINTS.slice(0, 2000);
+      for (const p of points) {
+        const latitude = Math.asin(p.z);
+        floes(cellOf(latitude, Math.atan2(p.y, p.x)), p.x, p.y, p.z, cold, out);
+        sum += out.cover;
+      }
+      return sum / points.length;
+    };
+    const covers = [-1.2, -0.5, 0, 0.5, 1.5].map(cover);
+    expect(covers[0]).toBe(0);
+    for (let k = 1; k < covers.length; k++) expect(covers[k]!).toBeGreaterThan(covers[k - 1]!);
+    expect(Math.abs(covers[2]! - 0.5)).toBeLessThan(0.1);
+    expect(covers[4]).toBeGreaterThan(0.97);
+  });
+
+  it('on a locked world covers the far side’s share, at any seed, with nothing in rows', () => {
+    const { ocean } = testInputs();
+    const share = (1 + nightIceFrom(ocean)!) / 2;
+    let sum = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const layers = layersOf(withWorld(ocean, { seed }));
+      const ice = shareOf(layers, (at) => layers.unit[at] === UNIT['sea-ice']);
+      expect(Math.abs(ice - share), `${seed}`).toBeLessThan(0.07);
+      sum += ice / 4;
+      // Far inside, it is one sheet: no holes in it to make a pattern.
+      const far = directionOf(0, 1 + Math.PI);
+      for (let at = 0; at < layers.unit.length; at++) {
+        const p = directionOf(
+          rowLatitude(Math.floor(at / WIDTH), WIDTH / 2),
+          columnLongitude(at % WIDTH, WIDTH),
+        );
+        if (p.x * far.x + p.y * far.y > 0.9) expect(layers.unit[at]).toBe(UNIT['sea-ice']);
+      }
+    }
+    expect(Math.abs(sum - share)).toBeLessThan(0.035);
+  });
+
+  it('snow lies on high ground first', () => {
+    const { earth } = testInputs();
+    const { unit, elevation } = layersOf(earth);
+    const at = [...unit.keys()].filter((k) => {
+      const latitude = Math.abs(rowLatitude(Math.floor(k / WIDTH), WIDTH / 2));
+      return latitude > 0.95 && latitude < 1.25 && elevation[k]! > 0;
+    });
+    const snow = at.filter((k) => unit[k] === UNIT['water-ice']);
+    const bare = at.filter((k) => ![UNIT['water-ice'], UNIT['sea-ice']].includes(unit[k]!));
+    expect(snow.length).toBeGreaterThan(30);
+    expect(bare.length).toBeGreaterThan(30);
+    expect(mean(elevation, snow)).toBeGreaterThan(mean(elevation, bare));
+  });
+});
+
+describe('the colour of the sea (sprint 16d, step 8)', () => {
+  const { warmEarth } = testInputs();
+  /** Its light out from land, linear. */
+  const seaOf = (change: Partial<WorldFacts>): [number, number, number] => {
+    const input = withWorld(warmEarth, { water: { depth: 9, cover: 1 }, ...change });
+    return meanColour(input, 64);
+  };
+
+  it('a hot one is as dark as a cool one', () => {
+    const [cool, hot] = [290, 560].map((temperature) => seaOf({ temperature, life: 'none' }));
+    cool!.forEach((c, k) => expect(hot![k]).toBeCloseTo(c, 3));
+  });
+
+  it('is green while life has only begun to make oxygen, and blue before and after', () => {
+    for (const life of ['none', 'simple', 'complex', 'sentient'] as const) {
+      const [r, g, b] = seaOf({ life });
+      expect(b, life).toBeGreaterThan(1.3 * g);
+      expect(g, life).toBeGreaterThan(r);
+    }
+    const [r, g, b] = seaOf({ life: 'oxygen-making' });
+    expect(g).toBeGreaterThan(1.2 * b);
+    expect(g).toBeGreaterThan(1.2 * r);
+    // Dull, and dark still.
+    expect(g).toBeLessThan(0.08);
+  });
+
+  it('plankton drifts only where there is life, and never over much of it', () => {
+    const drift = (life: WorldFacts['life']) => {
+      const layers = layersOf(withWorld(warmEarth, { life }), 128);
+      return heldBy(layers, UNIT.plankton);
+    };
+    expect(drift('none')).toBe(0);
+    const shares = (['simple', 'oxygen-making', 'complex'] as const).map(drift);
+    expect(shares[0]).toBeGreaterThan(0);
+    expect(shares[1]).toBeGreaterThan(shares[0]!);
+    expect(shares[2]).toBeGreaterThan(shares[1]!);
+    expect(shares[2]).toBeLessThan(0.15);
+  });
+});
+
 describe('crater shapes', () => {
   it('on the Moon, a Tycho is 4 km deep or so; on ice, craters are shallower and wide ones sink', () => {
     expect(rockShape(10, 1.62).depth).toBeCloseTo(2, 1);
@@ -932,9 +1144,9 @@ describe('crater shapes', () => {
 
 describe('the lie of the land (S16d-22)', () => {
   it('has no cliffs where one thing ends and another begins: light would show them', () => {
-    const { moon, volcanic, callisto, warmEarth } = testInputs();
-    // A wet world's shores among them.
-    for (const input of [moon, volcanic, callisto, warmEarth]) {
+    const { moon, volcanic, callisto, warmEarth, europa, ganymede, frozenSea } = testInputs();
+    // A wet world's shores among them, and lines in ice.
+    for (const input of [moon, volcanic, callisto, warmEarth, europa, ganymede, frozenSea]) {
       const features = surfaceFeatures(input);
       const height = (latitude: number, longitude: number) =>
         surfaceAt(input, features, latitude, longitude).elevation;
@@ -960,7 +1172,7 @@ describe('the lie of the land (S16d-22)', () => {
           worst = Math.max(worst, Math.abs(high - low));
         }
       }
-      expect(worst, input.id).toBeLessThan(0.1);
+      expect(worst, `${input.world.surface} ${input.world.seed}`).toBeLessThan(0.1);
     }
   });
 });

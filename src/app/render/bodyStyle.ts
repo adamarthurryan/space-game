@@ -574,7 +574,7 @@ export const SUB_NEPTUNE_MAX_EARTH_MASSES = 10.5;
 
 /**
  * The flat sphere's colour for a world that wears its own map (sprint 16d): that map's mean, near enough, so
- * that it keeps its shade when the first one comes. Null for a kind that isn't drawn yet. The tints below are
+ * that it keeps its shade when the first one comes. Null for a kind with no family. The tints below are
  * for the generic maps, which they multiply.
  */
 export function ownTint(input: SurfaceInput): string | null {

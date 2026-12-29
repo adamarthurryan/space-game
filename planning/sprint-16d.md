@@ -499,7 +499,7 @@ The user's answers after look 1 (their notes are in `planning/notes/look-16d-1-r
 - Life's tint, on land and sea.
 - The sun's glint on open water, with sea life (step 8; see [Render](#render-apprender)).
 
-**Step 9.** Clouds over glowing ground are lit from below. Every lava world found so far has 148 bar of air or more, so an opaque deck would hide them all. The user agrees that their glow should show through thick air, as a dull red light from below.
+**Step 9.** Clouds over glowing ground are lit from below. Every lava world found so far has 148 bar of air or more, so an opaque deck would hide them all. The user agrees that their glow should show through thick air, as a dull red light from below. Air also decides how pale a world looks: under tens to hundreds of bar it washes out land and sea alike, and the thickest skies may hide the surface altogether. No sea is drawn pale to stand for that (step 8).
 
 **Approved after an experiment** (a "blind artist" that drew worlds from their facts alone; the user saw its pictures while step 6 was being built):
 
@@ -690,7 +690,7 @@ Whole systems at level 1, by `npm run perf` (the kinds drawn so far): 14 worlds 
 - The sea level is the height with exactly `water.cover` of the sphere under it. Seas that cover everything but are 3.8 to 5 km deep leave a few islands, at most 0.25% of the globe; deeper, none.
 - `lavaCover` is read as a share of the *dry* ground, as lava under a sea doesn't show.
 - Land is rusted only with oxygen in the air: ochre when cool, red when hot (goethite and hematite). Without it, basalt and granite greys.
-- Dry belts sit where air sinks, by spin and size. Hot seas turn milky with silica. Both are drawn from general knowledge, not from a source checked.
+- Dry belts sit where air sinks, by spin and size. Hot seas turn milky with silica (dropped in step 8: [Step 8 notes](#step-8-notes-8a-the-other-icy-kinds-sea-ice-and-sea-colour)). Both are drawn from general knowledge, not from a source checked.
 - A locked world's far side has ice where the layer temperature is under 271.35 K, the freezing point of sea water.
 - Nothing is green, and dried seas, salt and clouds wait for their steps.
 
@@ -875,3 +875,38 @@ Worlds of sea alone take about 0.9 s at the largest. The container's speed varie
 - Some small lakes have similar, star-shaped inlets, where valleys drown.
 - Near the poles shores are stretched on the flat map, though not on the globe.
 - In the game the old air shell still tints and veils these worlds (step 9).
+
+### Step 8 notes (8a, the other icy kinds, sea ice and sea colour)
+
+**The user's requests after step 7b,** done apart from this step: night sides are black (no fill light), a companion star's light is at most 2%, and the wheel zoom slows near the focused body.
+
+**Built.** Every kind of generated world now has its own map; none keeps the shared ones. The glint and the light law are left for 8b.
+
+- **Young ice** (`kinds/freshIce.ts`), by how hard its shell is worked: long double ridges, bands and broken, salt-stained ground (Europa); stripes near one pole under plumes (Enceladus); blocks of old, cratered ground between grooved lanes (Ganymede); cells of ice that turns over (Triton). Frosts of methane, nitrogen and carbon dioxide lie on it (`frosts.ts`), pool in basins, and are broken by the newest cracks.
+- **Frozen seas** (`frozenSea.ts`): ice with seams or overturned plates, round 7b's land, with glaciers in its valleys.
+- **Traits:** `dark-leading` is a sharp dark face on ice and a soft mantle on rock; `dark-trailing` reddens ice. `ice-stripped` and `thawed` leave a dark lag on rock.
+- **Sub-Neptunes** (under 22 Earths) are hazier and calmer than giants. **Hycean** worlds have a bank of cloud under their star over blue gas.
+- **Ice edges** (`coldEdge.ts`, `floes.ts`): the approved gradation, from open water through loose floes and pack to solid sheet; on land, snow by height and glaciers down valleys. The dotted pattern under locked worlds' night sides is gone.
+- **Life at sea** (`plankton.ts`): faint green swirls, for life that makes oxygen.
+
+`SURFACE_VERSION` is 6. Dry rock, molten worlds, old ice and larger giants without the traits above are the same byte for byte.
+
+**Decided.**
+
+- Floes are 400, 160 and 64 km across on every world. Real floes are mostly far smaller, and a map couldn't show them: these stand for the plates that leads cut a pack into, and for the largest tabular bergs.
+- Half the ground is ice where the facts put an edge (measured 0.45 to 0.52), so caps keep their extent.
+- **Sea colour** (the user's decision). Hot seas are as dark as cool ones: silica turns water milky mainly where hot water cools. Seas are dull green only while life is `oxygen-making`, when iron rusts in the surface water. Earlier life, later life and life that has ended leave them blue. This rests on models and one modern island's waters (Matsuo et al. 2025), and the paper was known here only through summaries. Those say such waters look brighter than blue seas; here they are kept dark.
+- A Hycean world came up once in 1,000 seeds, so the check that every kind turns up often leaves it out.
+
+**Time** at 2048 × 1024, 20 worlds one at a time: 0.8 to 4.8 s, and colours 0.1 to 0.4 s more. One is over the target of about 5 s: a battered icy world with no ocean (seed-13 gen-p4-m1), 6.0 s. About 9% of `icy` worlds are of that sort; two others took 4.5 and 4.8. Seas with life and ice had first gone over the timing check's budget; the check stands as it was, and the drawing was made cheaper. Young ice is looked at again at four places, not eight, in each pixel on an edge (`Ground.soft`), with no difference to be seen.
+
+**Tests.** The surface tests take about 28 s, against 24 before the step.
+
+**Weak points.**
+
+- Many frosted planets look alike: cream with fine lines.
+- Most ridges are 1 to 3 pixels wide at the largest size, so only the widest look double.
+- Broken ground on cracked shells is a little hard-edged.
+- On a locked world of sea alone the ice edge is still fairly straight seen whole.
+- In the game a locked world's ice lies on its black night side, so its edge hardly shows.
+- `thawed` worlds of sea alone show nothing special.

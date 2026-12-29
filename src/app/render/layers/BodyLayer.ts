@@ -87,8 +87,8 @@ interface BodyMesh {
   /** The texture has been asked for (S8b-3). */
   requested: boolean;
   /**
-   * What its own surface is made from (sprint 16d); null for a body that has none or whose kind isn't drawn
-   * yet, which wears its image or a generic map.
+   * What its own surface is made from (sprint 16d); null for a body that has none or whose kind has no
+   * family, which wears its image or a generic map.
    */
   surface: SurfaceInput | null;
   /** The flat sphere's colour under no map: `bodyStyle`'s for a generic one, and its own map's mean. */

@@ -8,13 +8,25 @@
 import { createRng, fork } from '../../../foundation/math/rng';
 import { climateOf } from '../climate';
 import { CRATER_CAP, craterField, createStamp, drawCraters, stampCraters } from '../craters';
+import { createSeaIce, eddiesOf, floesOf, LAST_ICE, SOLID, stirredCold } from '../floes';
 import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
+import { PLANKTON, planktonOf } from '../plankton';
 import { beltsOf } from '../rain';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
 import { EARTH_SPIN } from '../winds';
-import { basinCraters, clamp, coverOf, lay, layOver, leastCrater, type Prepare } from './ground';
+import { coldEdgeOf } from './coldEdge';
+import {
+  basinCraters,
+  clamp,
+  coverOf,
+  lay,
+  layOver,
+  leastCrater,
+  LEVEL_POINTS,
+  type Prepare,
+} from './ground';
 import { createWetPlace, erosionOf, HARD, landOf, PAN, RISING, WET, wetGround } from './wetGround';
 
 /** K: the sea freezes, a little under water's own point for its salt (the Earth's, at 3.5%). */
@@ -112,20 +124,29 @@ export const wet: Prepare = (input, features, width) => {
 
   // Currents: eddies as wide as the spin lets them be, so many on a fast world and a few great ones
   // on a slow one.
-  const eddies = Math.max(1.5, Math.min(9, 5 * Math.sqrt(radius / input.dayHours / EARTH_SPIN)));
+  const swirls = Math.max(1.5, Math.min(9, 5 * Math.sqrt(radius / input.dayHours / EARTH_SPIN)));
   const flow = createNoise(fork(root, 'currents'));
-  const flowAt = octavesOf(flow, eddies, Math.min(4, octavesFor(eddies, width)), 0.6);
+  const flowAt = octavesOf(flow, swirls, Math.min(4, octavesFor(swirls, width)), 0.6);
   const shelfAt = octavesOf(createNoise(fork(root, 'shelves')), 3, 2);
 
-  const cap =
-    world.ice.capEdge === undefined ? null : Math.sin((world.ice.capEdge * Math.PI) / 180);
-  const night = nightIceFrom(input);
+  const km = (height: number): number => scale * Math.max(0, height - seaLevel);
+  const edge = coldEdgeOf(
+    input,
+    nightIceFrom(input),
+    drowned ? new Float64Array(LEVEL_POINTS.length) : ground.heights.map(km),
+  );
+  const eddies = eddiesOf(input);
+  const stirred = stirredCold(input, eddies, width);
+  const floes = floesOf(input, width);
+  const seaIce = createSeaIce();
+  const plankton = planktonOf(input, eddies, width);
+  // Over green water only the pale, chalky kinds stand out.
+  const rusting = world.life === 'oxygen-making';
+  const alive = PLANKTON[world.life] > 0;
   // A shelf is the sediment the land has shed: as wide as the weather has been busy.
   const shelfWidth = 0.006 + 0.045 * erosion;
   // Weather creeps soil over a flow's margin.
   const lavaMargin = 0.015 + 0.06 * erosion;
-  // The ice's edge comes and goes with the seasons, so it thins over some of its reach.
-  const capThins = cap === null ? 0 : 0.18 * (1 - cap);
 
   const place = createWetPlace();
   const { fields } = place.river;
@@ -140,21 +161,23 @@ export const wet: Prepare = (input, features, width) => {
       const above = height - seaLevel;
       const light = x * fx + y * fy;
 
-      let ice = 0;
-      // High ground is colder, and open water slower to freeze. By the broad lie of the land, as ice flows.
-      const lift = sea ? -0.12 : Math.min(0.5, 0.8 * Math.max(0, broad - seaLevel));
-      if (cap !== null) {
-        const edge = (1 - cap) * (1 + 0.4 * wobble + 0.25 * lift + 0.25 * damp(x, y, z));
-        ice = coverOf(edge - (1 - Math.abs(z)), capThins);
-      } else if (night !== null) {
-        const edge = night + 0.17 * wobble + 0.15 * lift + 0.08 * damp(x, y, z);
-        ice = coverOf(edge - light, 0.08);
-      }
-
       if (sea) {
         out.elevation = scale * seaLevel;
         out.wear = 0;
         const under = -above;
+        // The ice first, as nothing shows under a whole sheet, nor life where ice holds most of a pixel. Water by a shore
+        // is still and shallow, and freezes soonest.
+        const inshore = drowned || !edge ? 0 : Math.exp(-under / (0.5 * shelfWidth));
+        const cold = edge ? stirred(x, y, z, edge.at(x, y, z, 0) + 0.35 * inshore) : -Infinity;
+        let covered = 0;
+        if (cold > LAST_ICE) {
+          floes(cell, x, y, z, cold, seaIce);
+          covered = seaIce.cover;
+          if (covered >= 1) {
+            lay(out, UNIT['sea-ice'], seaIce.thin);
+            return;
+          }
+        }
         const rock = drowned ? 0 : Math.min(1, fields[HARD]! + fields[RISING]!);
         let deep: number;
         if (drowned) deep = Math.max(0, shoal + kmDeep * under);
@@ -180,9 +203,31 @@ export const wet: Prepare = (input, features, width) => {
         mix -= (0.12 * erosion + 0.45 * mud) * Math.exp(-deep / MURKY);
         mix -= 0.95 * floorShows(deep);
         lay(out, UNIT.water, mix);
-        // Floes and leads, thinner towards the open water.
-        layOver(out, UNIT['sea-ice'], 0.55 - 0.35 * ice + 0.6 * wobble + 0.25 * fine, ice);
+        if (alive && cold < SOLID && covered < 0.5) {
+          const coast = drowned ? 0 : Math.exp(-under / (1.6 * shelfWidth + 0.02));
+          const green = plankton(x, y, z, coast, cold);
+          if (green > 0.01)
+            layOver(out, UNIT.plankton, (rusting ? 0.25 : 0.75) - 0.9 * current, green);
+        }
+        layOver(out, UNIT['sea-ice'], seaIce.thin, covered);
         return;
+      }
+
+      const patch = damp(x, y, z);
+      let ice = 0;
+      let cold = -Infinity;
+      if (edge) {
+        // Not floes but snow: first on the heights and in cold hollows, and glaciers that carry it down the valleys past
+        // where it falls.
+        const lies = edge.at(x, y, z, km(broad));
+        if (lies > -3) {
+          const tongue =
+            smoothstep(0.004, 0.035, river.valley) *
+            smoothstep(-1.7, -0.3, lies) *
+            smoothstep(0.05, 0.4, broad - seaLevel);
+          cold = lies + 0.75 * patch + 0.3 * wobble + 0.6 * fine + 1.1 * tongue;
+          ice = coverOf(cold, 0.3);
+        }
       }
 
       // A sheet of ice fills the ground's hollows and hides most of its roughness.
@@ -198,7 +243,6 @@ export const wet: Prepare = (input, features, width) => {
       const rising = fields[RISING]!;
       const { flow: stream, valley, gully } = river;
       const tone = toneAt(x, y, z);
-      const patch = damp(x, y, z);
       const wetness = fields[WET]! + 0.55 * stream + 0.32 * patch - 0.12 * above;
       const dry = 1 - Math.min(1, Math.max(0, wetness));
 
@@ -312,7 +356,17 @@ export const wet: Prepare = (input, features, width) => {
               261,
               climate.at(x, y, z) - 6.5 * (scale * above + 0.5 * crest + 1.2 * patch),
             );
-      layOver(out, UNIT['water-ice'], 0.05 + 0.12 * patch + 0.3 * rising, Math.max(ice, snow));
+      // A thick sheet is smooth and white, but where the wind has swept it to old blue ice; peaks stand out of it.
+      const peak =
+        ice > 0.5
+          ? 0.45 * smoothstep(0.25, 0.75, rising + 0.5 * crest) * smoothstep(3.5, 0.5, cold)
+          : 0;
+      layOver(
+        out,
+        UNIT['water-ice'],
+        0.04 + 0.05 * tone + 0.06 * Math.max(0, patch) + 0.16 * rising,
+        Math.max(Math.min(ice, 1 - peak), snow),
+      );
     },
   };
 };

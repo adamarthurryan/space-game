@@ -20,12 +20,14 @@ describe('generated worlds’ surfaces', () => {
   it('have a frame just where the generator locked the body, and maps of the facts (S16d-16)', () => {
     const drawn = {
       'old-ice': 0,
+      'fresh-ice': 0,
       'cratered-rock': 0,
       volcanic: 0,
       desert: 0,
       molten: 0,
       wet: 0,
       giant: 0,
+      hycean: 0,
     };
     for (let n = 1; n <= SEEDS; n++) {
       const { system, summary } = generateSystem({ seed: `seed-${n}`, epochJd: J2000_JD });
@@ -55,6 +57,9 @@ describe('generated worlds’ surfaces', () => {
         }
       }
     }
-    expect(Math.min(...Object.values(drawn))).toBeGreaterThan(20);
+    // Hycean worlds are one in thousands: a hand-made one is tried in `surface.test.ts`.
+    const { hycean: _rare, ...others } = drawn;
+    void _rare;
+    expect(Math.min(...Object.values(others))).toBeGreaterThan(20);
   });
 });
