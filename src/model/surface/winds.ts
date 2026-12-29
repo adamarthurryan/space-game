@@ -49,6 +49,24 @@ export function beltWind(at: number): { along: number; poleward: number } {
   return { along, poleward: 0.45 * along };
 }
 
+/**
+ * How far air rises (1) or sinks (−1) over a latitude past the first dry belt, `at` times `beltEdge`, as the belts of `beltWind` meet and part in turn:
+ * what clouds and rain both go by there. 0 up to that belt.
+ */
+export const furtherBelts = (at: number): number =>
+  Math.cos(Math.PI * at) * smoothstep(1.7, 2.4, at);
+
+/**
+ * How far winds carry what hangs in them, over the Earth's: the power sunlight gives them, ρ u³, changes little from world to world, so they
+ * slacken as the air gets denser, by ρ^−1/3 (the same rule as `airborneDust`'s, in `makeup.ts`).
+ */
+export function carriage({ atmosphere, temperature }: SurfaceInput['world']): number {
+  const heavy = (MOLES[atmosphere.main] ?? 29) / 29;
+  const density = ((atmosphere.pressure ?? 1) * heavy * 288) / temperature;
+  return Math.max(0.2, Math.min(1, density ** (-1 / 3)));
+}
+const MOLES: Readonly<Record<string, number>> = { 'carbon-dioxide': 44, nitrogen: 28, water: 18 };
+
 /** …and how hard it blows there, m/s: least between two belts, where it turns. */
 export function beltSpeed(at: number): number {
   const { along } = beltWind(at);

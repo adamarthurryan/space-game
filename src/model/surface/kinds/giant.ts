@@ -173,7 +173,7 @@ export const giant: Prepare = (input, _features, width) => {
           if (w > wake) wake = w;
         }
         if (r > 1.6) continue;
-        const rough = r + 0.45 * edges;
+        const rough = r + 0.45 * s.torn * edges;
         const c = 1 - smoothstep(0.5, 1.2, rough);
         const ring = (rough - 1.2) / 0.22;
         const rim = Math.exp(-ring * ring);
@@ -183,7 +183,11 @@ export const giant: Prepare = (input, _features, width) => {
           // Wound up as it turns, faster towards its middle.
           const wound = Math.atan2(dy, dx) + s.turn * 1.9 * (1 - smoothstep(0, 1.3, r));
           const lanes = swirlAt(2 * r * Math.cos(wound), 2 * r * Math.sin(wound), s.own + 1.5 * r);
-          deep = s.deep * (1 - 0.35 * smoothstep(0.45, 0.95, r)) + 0.32 * lanes;
+          // A white rim round a coloured middle; and a white oval's own middle a little duller.
+          deep =
+            s.deep * (1 - 0.55 * smoothstep(0.5, 1.05, r)) +
+            0.1 * (1 - s.deep) * smoothstep(0.7, 0.1, r) +
+            0.26 * lanes;
         }
       }
 

@@ -254,7 +254,7 @@ export function weatherOf(input: WeatherInput, below: Below | null): Weather {
         0.6 * noiseAt(gusts, 34 * x + oy, 34 * y + oz, 34 * z + ox);
       speed[at] =
         Math.hypot(eddy[0]! + gust * a, eddy[1]! + gust * b, eddy[2]! + gust * d) *
-        Math.max(0.15, 1 + 1.3 * g);
+        Math.max(0.15, 1 + 1.6 * g);
     }
   }
 

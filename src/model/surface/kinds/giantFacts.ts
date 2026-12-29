@@ -111,7 +111,7 @@ export function cloudsOf(input: SurfaceInput, facts = giantFacts(input)): CloudS
     hood,
     hoodTone: 0.42 - 0.35 * sunlit + 0.2 * next(rng),
     hoodShows: 0.35 + 0.4 * sunlit,
-    shows: 1 - 0.55 * facts.haze,
+    shows: 1 - 0.4 * facts.haze,
   };
 }
 
@@ -162,6 +162,8 @@ export interface Storm {
   half: number;
   /** Its length over its width. */
   long: number;
+  /** How torn its edge is, 0 to 1: the great ones are smooth, and a brown barge ragged. */
+  torn: number;
   /** 0 for a white oval to 1 for one as deep-coloured as Jupiter's red spot or Neptune's dark one. */
   deep: number;
 }
@@ -186,11 +188,18 @@ export function stormsOf(input: SurfaceInput, facts = giantFacts(input)): Storm[
     const edge = chance(rng, 0.5) ? band.from : band.to;
     const latitude = edge + range(rng, -0.25, 0.25) * wide;
     const longitude = range(rng, -Math.PI, Math.PI);
-    const half = k < great ? range(rng, 0.22, 0.42) * wide : range(rng, 0.05, 0.13) * wide;
-    const deep = k < great ? next(rng) : 0.25 * next(rng);
-    const long = range(rng, 1.3, 2.1);
+    // Of the small ones, most are white ovals of any size, and one in three is a brown barge: a long low that the clouds have sunk in, as in
+    // Jupiter's northern belt (counts by eye, from Voyager's and Juno's pictures).
+    const barge = k >= great && chance(rng, 0.33);
+    const half =
+      k < great
+        ? range(rng, 0.22, 0.42) * wide
+        : (0.04 + 0.16 * next(rng) ** 2) * wide * (barge ? 0.8 : 1);
+    const deep = k < great ? next(rng) : barge ? range(rng, 0.6, 0.95) : 0.3 * next(rng);
+    const long = barge ? range(rng, 2.2, 4) : range(rng, 1.15, 2);
+    const torn = k < great ? 0.45 : barge ? 1 : range(rng, 0.35, 0.8);
     // Ovals keep off the poles, where there is no room between jets.
-    if (Math.abs(latitude) < 1.2) out.push({ latitude, longitude, half, long, deep });
+    if (Math.abs(latitude) < 1.2) out.push({ latitude, longitude, half, long, deep, torn });
   }
   return out.sort((a, b) => b.half - a.half);
 }

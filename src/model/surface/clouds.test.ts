@@ -3,7 +3,8 @@ import { cloudMap, cloudSteps, skyOf, startClouds, weatherOver, type CloudMap } 
 import type { SurfaceInput } from './input';
 import { testInputs } from './testInputs';
 import { EARTH_WEATHER, GRID, MEAN_WIND, WIND_STEP, weatherOf, windMap } from './weather';
-import { beltWind, swirlsOf } from './winds';
+import { beltsOf } from './rain';
+import { beltWind, carriage, furtherBelts, swirlsOf } from './winds';
 
 const inputs = testInputs();
 const spec = { width: 256, height: 128 };
@@ -68,6 +69,22 @@ describe('what is in a sky (sprint 16d’s step 9a)', () => {
     expect(r > 1.4 * g && g > 2 * b).toBe(true);
     expect(skyOf(under(inputs.titan, { nitrogen: 1.4, methane: 1e-4 }))!.opaque).toBe(false);
     expect(skyOf(under(inputs.titan, { [CO2]: 1.4, methane: 0.07 }))?.kind).not.toBe('haze');
+    // The more methane, the darker and browner.
+    const thick = skyOf(under(inputs.titan, { nitrogen: 2.8, methane: 0.15 }))!;
+    expect(thick.color[1]).toBeLessThan(titan.color[1]);
+  });
+
+  it('shades a dry world’s deck by its volcanoes, its heat and its cold', () => {
+    const deck = (change: Partial<SurfaceInput['world']>) =>
+      skyOf({
+        world: { ...under(inputs.desert, { [CO2]: 90 }).world, temperature: 700, ...change },
+      })!;
+    const yellow = ({ color }: { color: readonly [number, number, number] }) => color[0] / color[2];
+    expect(yellow(deck({ volcanic: true }))).toBeGreaterThan(yellow(deck({ volcanic: false })));
+    const frozen = deck({ temperature: 250 });
+    expect(frozen.made).toBe('carbon-ice');
+    expect(yellow(frozen)).toBeLessThan(1);
+    expect(deck({ temperature: 1250 }).color[0]).toBeLessThan(deck({}).color[0]);
   });
 });
 
@@ -186,6 +203,36 @@ describe('the weather', () => {
     };
     expect(turns(3.2)).toBe(2);
     expect(turns(6)).toBeGreaterThan(3);
+  });
+
+  it('gives the rain and the clouds the same belts, and a fast world more than one dry one', () => {
+    // Dry and wet in turn past the first, as air sinks and rises.
+    expect(furtherBelts(2.05)).toBeGreaterThan(0.4);
+    expect(furtherBelts(3)).toBeCloseTo(-1, 5);
+    expect(Math.abs(furtherBelts(1))).toBe(0);
+    const dryBelts = (dayHours: number) => {
+      const input = { ...inputs.earth, dayHours };
+      const dry = beltsOf(input);
+      let n = 0;
+      let was = -1;
+      for (let latitude = 0; latitude < 1.55; latitude += 0.01) {
+        const now = dry(Math.sin(latitude));
+        if (now > 0.1 && was <= 0.1) n++;
+        was = now;
+      }
+      return n;
+    };
+    expect(dryBelts(23.93)).toBe(1);
+    expect(dryBelts(8)).toBeGreaterThan(1);
+  });
+
+  it('carries less far in dense air', () => {
+    const far = (pressure: number) => {
+      const { world } = inputs.earth;
+      return carriage({ ...world, atmosphere: { ...world.atmosphere, pressure } });
+    };
+    expect(far(1)).toBeCloseTo(1, 1);
+    expect(far(27) / far(1)).toBeCloseTo(1 / 3, 1);
   });
 
   it('is what the sea’s roughness goes by: one wind for both, whose mean is the Earth’s', () => {

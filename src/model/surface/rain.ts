@@ -8,22 +8,24 @@ import type { Climate } from './climate';
 import type { SurfaceInput } from './input';
 import type { Scatter } from './kinds/rivers';
 import { smoothstep } from './sphere';
-import { beltEdge, windOf } from './winds';
+import { beltEdge, furtherBelts, windOf } from './winds';
 
 /**
  * How dry the winds make each latitude, −1 to 1, on a world that turns freely: rain where air rises, at
  * the equator, and deserts where it sinks (`beltEdge`). A slow world has one great cell from equator to pole, and
- * no belt. Tilted worlds' seasons carry the rain back and forth, which evens it out.
+ * no belt; a fast one has several, wet and dry in turn (`furtherBelts`), which its clouds follow too. Tilted worlds' seasons carry the rain back and forth, which evens it out.
  */
 export function beltsOf(input: SurfaceInput): (z: number) => number {
   const { tilt } = input;
   const edge = beltEdge(input);
   const strength = Math.max(0, (3 * Math.cos(tilt) ** 2 - 1) / 2);
+  // The Earth's 3.2 edges from equator to pole leave no room for more than the first.
+  const several = smoothstep(3.4, 4.6, Math.PI / 2 / edge);
   return (z) => {
     const latitude = Math.asin(Math.min(1, Math.abs(z)));
     const dry = Math.exp(-(((latitude - edge) / (0.42 * edge)) ** 2));
     const wet = Math.exp(-((latitude / (0.5 * edge)) ** 2));
-    return strength * (dry - 0.8 * wet);
+    return strength * (dry - 0.8 * wet - 0.45 * several * furtherBelts(latitude / edge));
   };
 }
 

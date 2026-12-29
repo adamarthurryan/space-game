@@ -21,10 +21,10 @@ import { beltsOf } from './rain';
 import { smoothstep } from './sphere';
 import { UNIT } from './units';
 import { GRID, weatherOf, type Below, type Weather } from './weather';
-import { beltEdge, swirlsOf } from './winds';
+import { beltEdge, carriage, furtherBelts, swirlsOf } from './winds';
 
-/** Water; sulfuric acid; steam dirty with rock dust; carbon dioxide with sulfur and dust in it; or smog that light makes of methane. */
-export type CloudStuff = 'water' | 'acid' | 'dirty-steam' | 'fumes' | 'smog';
+/** Water; sulfuric acid; carbon dioxide's own ice; steam dirty with rock dust; carbon dioxide with sulfur and dust in it; or smog that light makes of methane. */
+export type CloudStuff = 'water' | 'acid' | 'carbon-ice' | 'dirty-steam' | 'fumes' | 'smog';
 
 /** What is in a world's sky, by its facts alone. */
 export interface Sky {
@@ -36,7 +36,7 @@ export interface Sky {
   opaque: boolean;
   /** What its clouds are made of. */
   made: CloudStuff;
-  /** The thickest cloud's own colour, linear, and the thinnest's: `made`'s. */
+  /** The thickest cloud's own colour, linear, and the thinnest's: `made`'s, as the world's heat and sulfur shade it. */
   color: Reflectance;
   dark: Reflectance;
 }
@@ -80,6 +80,20 @@ const ACID: [Reflectance, Reflectance] = [
   [0.84, 0.76, 0.58],
   [0.64, 0.5, 0.31],
 ];
+/** …with next to no sulfur, only pale dust; and with much, as over ground that is all fresh lava. */
+const POOR_ACID: [Reflectance, Reflectance] = [
+  [0.82, 0.78, 0.7],
+  [0.6, 0.54, 0.45],
+];
+const RICH_ACID: [Reflectance, Reflectance] = [
+  [0.84, 0.7, 0.42],
+  [0.6, 0.41, 0.18],
+];
+/** Frost of carbon dioxide, white, with blue shade in its thin ends, as Mars's high clouds. */
+const CARBON_ICE: [Reflectance, Reflectance] = [
+  [0.82, 0.85, 0.88],
+  [0.47, 0.53, 0.61],
+];
 /** Over molten ground: steam, dirty with rock dust; and the same in carbon dioxide, with sulfur. A judgement: none has been seen. */
 const DIRTY_STEAM: [Reflectance, Reflectance] = [
   [0.68, 0.64, 0.59],
@@ -89,56 +103,90 @@ const FUMES: [Reflectance, Reflectance] = [
   [0.62, 0.5, 0.35],
   [0.3, 0.21, 0.13],
 ];
-/** Titan's, as it looks from outside. */
+/** A thin smog's, of little methane; Titan's, as it looks from outside; and a thick one's, of much. The first and last are judgements. */
+const THIN_SMOG: [Reflectance, Reflectance] = [
+  [0.66, 0.5, 0.29],
+  [0.44, 0.32, 0.18],
+];
+const THICK_SMOG: [Reflectance, Reflectance] = [
+  [0.55, 0.24, 0.06],
+  [0.33, 0.12, 0.03],
+];
 const SMOG: [Reflectance, Reflectance] = [
   [0.66, 0.39, 0.12],
   [0.42, 0.22, 0.06],
 ];
 
-const STUFF: Readonly<Record<CloudStuff, readonly [Reflectance, Reflectance]>> = {
-  water: WATER_CLOUD,
-  acid: ACID,
-  'dirty-steam': DIRTY_STEAM,
-  fumes: FUMES,
-  smog: SMOG,
-};
-const madeOf = (made: CloudStuff): Pick<Sky, 'made' | 'color' | 'dark'> => ({
+type Shades = readonly [thick: Reflectance, thin: Reflectance];
+const blend = (a: Shades, b: Shades, t: number): Shades =>
+  a.map((c, k) => c.map((v, n) => v + t * (b[k]![n]! - v))) as never;
+const madeOf = (made: CloudStuff, [color, dark]: Shades): Pick<Sky, 'made' | 'color' | 'dark'> => ({
   made,
-  color: STUFF[made][0],
-  dark: STUFF[made][1],
+  color,
+  dark,
 });
+
+/** K at the ground: under the second a dry world's clouds are mostly frozen carbon dioxide, over the first none are; and from the second pair on salts and dust brown them. */
+const FROSTY = [330, 260] as const;
+const SCORCHED = [850, 1300] as const;
+
+/**
+ * What a dry world's deck is made of, by its facts (sprint 16d's step 12). Volcanoes feed the sulfur in it, which is what soaks up its blue: Venus's, with
+ * some, lies between a world with none and one all lava. Dense carbon dioxide over cold ground freezes on its way up (it does at 273 K under 35 bar). And no acid
+ * lasts near ground past some 1,000 K, whose own salts and dust hang there. The ways from one to the next are judgements.
+ */
+function deckOf({ atmosphere, surface, temperature, volcanic, cratering }: SurfaceInput['world']) {
+  const steam = atmosphere.main === 'water';
+  if (surface === 'molten') {
+    // The hotter its melt, the more rock boils off into its clouds.
+    const dirt = 0.45 + 0.55 * smoothstep(1300, 2400, temperature);
+    return steam
+      ? madeOf('dirty-steam', blend(WATER_CLOUD, DIRTY_STEAM, dirt))
+      : madeOf('fumes', blend(ACID, FUMES, dirt));
+  }
+  if (steam) return madeOf('water', WATER_CLOUD);
+  const sulfur = volcanic ? 0.35 + 0.65 * (cratering?.lavaCover ?? 0) : 0;
+  const acid =
+    sulfur < 0.5 ? blend(POOR_ACID, ACID, 2 * sulfur) : blend(ACID, RICH_ACID, 2 * sulfur - 1);
+  const frost = 1 - smoothstep(FROSTY[1], FROSTY[0], temperature);
+  const burnt = 0.6 * smoothstep(...SCORCHED, temperature);
+  return madeOf(
+    frost > 0.5 ? 'carbon-ice' : 'acid',
+    blend(blend(acid, FUMES, burnt), CARBON_ICE, frost),
+  );
+}
+
+/** Smog's colour by how much methane feeds it, bar: Titan has 0.07. */
+function smogShades(methane: number): Shades {
+  const much = Math.log10(methane / 0.07);
+  return much < 0
+    ? blend(SMOG, THIN_SMOG, smoothstep(0, -0.8, much))
+    : blend(SMOG, THICK_SMOG, smoothstep(0, 0.35, much));
+}
 
 const between = (over: readonly [number, number], bar: number): number =>
   smoothstep(Math.log(over[0]), Math.log(over[1]), Math.log(bar));
 
 /** What clouds a world has; null for none, and for a giant, which is all cloud and draws its own. */
 export function skyOf({ world }: Pick<SurfaceInput, 'world'>): Sky | null {
-  const { atmosphere, surface, temperature, water } = world;
+  const { atmosphere, temperature, water } = world;
   const { pressure = 0, gases, main, oxygen } = atmosphere;
   if (isGas(world) || !(pressure >= THIN_AIR)) return null;
   const methane = gases.methane ?? 0;
   if (methane > 0 && !oxygen && methane > SMOG_SHARE * (gases['carbon-dioxide'] ?? 0)) {
     const closed = 1 - Math.exp(-smogOf(methane));
-    return { kind: 'haze', closed, opaque: closed > 0.96, ...madeOf('smog') };
+    return { kind: 'haze', closed, opaque: closed > 0.96, ...madeOf('smog', smogShades(methane)) };
   }
   const wet = familyOf(world) === 'wet';
   if (wet || (water && temperature > FREEZES_OUT && !(pressure > CLOSES[0]))) {
     // Air that is mostly steam rains all the time.
     const steam = main === 'water' ? 1 : (gases.water ?? 0) / pressure;
     const closed = Math.max(between(CLOSES_WET, pressure), 0.85 * smoothstep(0.1, 0.7, steam));
-    return { kind: 'water', closed, opaque: closed > SHUT, ...madeOf('water') };
+    return { kind: 'water', closed, opaque: closed > SHUT, ...madeOf('water', WATER_CLOUD) };
   }
   const closed = between(CLOSES, pressure);
   if (!(closed > 0)) return null;
-  const made =
-    surface === 'molten'
-      ? main === 'water'
-        ? 'dirty-steam'
-        : 'fumes'
-      : main === 'water'
-        ? 'water'
-        : 'acid';
-  return { kind: 'deck', closed, opaque: closed > SHUT, ...madeOf(made) };
+  return { kind: 'deck', closed, opaque: closed > SHUT, ...deckOf(world) };
 }
 
 /** The ground is looked at this coarsely for its weather: for seas, green land, and what glows. */
@@ -242,14 +290,14 @@ const groundOf = remembered((input): GroundBelow => {
       sea: (x, y, z) => at(sea, x, y, z),
       temperature: (x, y, z) => climate.at(x, y, z),
     },
-    near: blurred(sea, 0.05),
+    near: blurred(sea, 0.025),
     moist: blurred(damp, 0.16),
   };
 });
 
-/** What is kept by the grid's place, and read between its points: the air's two origins, and how much of each sort of cloud. */
-const [FAR, NEAR, FRONT, TOWER, LOW, FAIR] = [0, 3, 6, 7, 8, 9];
-const KEPT = 10;
+/** What is kept by the grid's place, and read between its points: the air's two origins, how much of each sort of cloud, and the broad pattern. */
+const [FAR, NEAR, FRONT, TOWER, LOW, FAIR, BROAD] = [0, 3, 6, 7, 8, 9, 10];
+const KEPT = 11;
 
 /** Clouds being made, some rows at a time, so that a job can be cancelled between them. */
 export interface Skying {
@@ -299,6 +347,35 @@ export function cloudMap(input: SurfaceInput, spec: SurfaceSpec): CloudMap | nul
   if (!skying) return null;
   for (let k = 0; k < cloudSteps(spec); k++) skying.step(k);
   return skying.map;
+}
+
+/**
+ * Where the air at a place of the weather's grid was, `much` of the way back that the winds of an Earth would have brought it: dense air's slower winds have
+ * drawn out and folded their clouds less (`carriage`).
+ */
+function carriedFrom(
+  { far, near }: Weather,
+  k: number,
+  much: number,
+  x: number,
+  y: number,
+  z: number,
+  out: Float64Array,
+): void {
+  // `near` is a third of the way.
+  const a = much > 1 / 3 ? near : null;
+  const b = a ? far : near;
+  const t = a ? (much - 1 / 3) * 1.5 : 3 * much;
+  const [px, py, pz] = a ? [a[3 * k]!, a[3 * k + 1]!, a[3 * k + 2]!] : [x, y, z];
+  const [u, v, w] = [
+    px + t * (b[3 * k]! - px),
+    py + t * (b[3 * k + 1]! - py),
+    pz + t * (b[3 * k + 2]! - pz),
+  ];
+  const long = Math.sqrt(u * u + v * v + w * w) || 1;
+  out[0] = u / long;
+  out[1] = v / long;
+  out[2] = w / long;
 }
 
 type Rows = (from: number, to: number) => void;
@@ -409,10 +486,15 @@ function waterClouds(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Ui
   const some = 0.3 + 0.7 * cold;
   const { closed } = sky;
 
+  // The more a sky has closed over, the broader its pattern: a lid of cloud shows where it is thick and thin, not its threads.
+  const lidded = smoothstep(0.15, 0.85, closed);
+  const much = carriage(world);
+  const from = new Float64Array(3);
   const kept = new Float32Array(KEPT * GRID.width * GRID.height);
   overGrid((k, x, y, z, latitude) => {
     const o = KEPT * k;
-    const [ox, oy, oz] = [weather.far[3 * k]!, weather.far[3 * k + 1]!, weather.far[3 * k + 2]!];
+    carriedFrom(weather, k, much, x, y, z, from);
+    const [ox, oy, oz] = [from[0]!, from[1]!, from[2]!];
     const [nx, ny, nz] = [weather.near[3 * k]!, weather.near[3 * k + 1]!, weather.near[3 * k + 2]!];
     kept.set([ox, oy, oz, nx, ny, nz], o + FAR);
     const wet = at(moist, x, y, z);
@@ -442,7 +524,7 @@ function waterClouds(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Ui
       const lift = (Math.abs(latitude) - Math.abs(latitudeAt(oz))) * swirls * (belt < 3 ? 1 : 0.6);
       const track = smoothstep(0.95, 1.6, belt);
       // Each belt further on rises and sinks in turn, as the winds do.
-      const further = belt > 2.2 ? 0.12 * Math.cos(Math.PI * belt) : 0;
+      const further = 0.12 * furtherBelts(belt);
       front =
         track * (0.34 + further) -
         0.45 * Math.max(0, dry) * (1 - track) +
@@ -466,10 +548,15 @@ function waterClouds(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Ui
       const land = 1 - at(near, ux / long, uy / long, z / long);
       const cool = smoothstep(297, 284, kelvin);
       const sinks = Math.exp(-(((belt - 0.75) / 0.33) ** 2));
-      low = sea * (0.35 * cool + sinks * (0.32 + 0.45 * land)) + 0.6 * big - 0.22 - 0.4 * middle;
+      low =
+        smoothstep(0.3, 0.75, sea) * (0.35 * cool + sinks * (0.32 + 0.45 * land)) +
+        0.6 * big -
+        0.22 -
+        0.4 * middle;
       fair = 0.5 * Math.exp(-(((belt - 0.55) / 0.4) ** 2)) + 0.18;
     }
     kept[o + FRONT] = (front - 0.3 * (1 - water)) * some + 0.75 * closed;
+    kept[o + BROAD] = big;
     kept[o + TOWER] = (tower * (0.35 + 0.65 * water) - 0.12 * (1 - water)) * some + 0.3 * closed;
     kept[o + LOW] = low * water * some + 0.4 * closed;
     kept[o + FAIR] = fair * water * some;
@@ -489,7 +576,9 @@ function waterClouds(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Ui
 
   return overPixels(kept, KEPT, spec, cover, (v, x, y, z, out) => {
     // Drawn out by the winds; and younger cloud, which they have hardly moved.
-    const thread = fbm(veils, v[FAR]!, v[FAR + 1]!, v[FAR + 2]!, veil, vo, 0.54);
+    const thread =
+      (1 - 0.6 * lidded) * fbm(veils, v[FAR]!, v[FAR + 1]!, v[FAR + 2]!, veil, vo, 0.54) +
+      0.9 * lidded * v[BROAD]!;
     const lump = fbm(billows, v[NEAR]!, v[NEAR + 1]!, v[NEAR + 2]!, billow, bo, 0.57);
     let front = v[FRONT]!;
     let tower = v[TOWER]!;
@@ -538,7 +627,10 @@ function waterClouds(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Ui
     const top = 0.62 * lump + 0.34 * thread + 0.16 * grain;
     const thick = 0.26 + 0.38 * (high / (high + 1.1)) + 0.1 * (under / (under + 1)) + top;
     out[0] =
-      Math.min(1, thick) * (1 - 0.25 * shut) + shut * 0.3 * (0.5 + 1.2 * thread) - 0.3 * hole;
+      // The whitest keep some shape: a bank of rain cloud is heaped, not flat.
+      (thick < 0.6 ? thick : 1 - 0.4 * Math.exp((0.6 - thick) / 0.4)) * (1 - 0.25 * shut) +
+      shut * 0.3 * (0.5 + 1.2 * thread) -
+      0.3 * hole;
   });
 }
 
@@ -552,23 +644,44 @@ function dryDeck(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Uint8A
   const { broad, veils, billows, cells } = noisesOf(input);
   const rng = fork(createRng(world.seed), 'deck');
   const bend = range(rng, 0.5, 1.1);
+  // A slow world's deck is one great wave round it, dark in a Y that lies along the equator, as Venus's; a fast one's lies in belts.
+  const swirls = swirlsOf(input);
+  const edge = Math.min(Math.PI / 2, beltEdge(input));
+  const wave = frame.dayside ? 0 : 1 - smoothstep(1.8, 3.4, swirls);
+  const banded = frame.dayside ? 0 : smoothstep(2.6, 4.6, swirls);
+  const crest = range(rng, -Math.PI, Math.PI);
+  const much = 0.6 * carriage(world);
+  const from = new Float64Array(3);
   const boiling = world.surface === 'molten' ? 1 : 0;
   const { closed } = sky;
   const [fx, fy] = [Math.cos(frame.facing ?? 0), Math.sin(frame.facing ?? 0)];
   const spin = input.backwards ? -1 : 1;
   // Not the winds' places alone but turned on: the deck runs round the world in days, and its middle latitudes lead.
   const kept = new Float32Array(8 * GRID.width * GRID.height);
-  overGrid((k, _x, _y, _z, latitude) => {
+  overGrid((k, x, y, z, latitude) => {
     const o = 8 * k;
-    const [ox, oy, oz] = [weather.far[3 * k]!, weather.far[3 * k + 1]!, weather.far[3 * k + 2]!];
+    carriedFrom(weather, k, much, x, y, z, from);
+    const [ox, oy, oz] = [from[0]!, from[1]!, from[2]!];
     const turn = spin * bend * (1.6 * Math.abs(Math.sin(latitude)) - 0.5 * Math.sin(latitude) ** 2);
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const [px, py] = [c * ox + s * oy, -s * ox + c * oy];
     kept.set([px, py, oz], o);
     kept.set(weather.near.subarray(3 * k, 3 * k + 3), o + 3);
     kept[o + 6] = fbm(broad, px, py, 1.7 * oz, 1.6, 3, 0.55);
-    // A slow, hot day side lifts its deck, and is the brighter for it.
-    kept[o + 7] = frame.dayside ? 0.25 * smoothstep(0.1, 0.9, ox * fx + oy * fy) : 0;
+    // Where the star stands still over it the deck is lifted by the heat, and banks up, the brighter for it.
+    if (frame.dayside)
+      kept[o + 7] = 0.42 * smoothstep(-0.1, 0.95, ox * fx + oy * fy + 0.3 * kept[o + 6]!) - 0.2;
+    else {
+      const wander = 0.5 * kept[o + 6]!;
+      const belt = Math.abs(latitudeAt(oz)) / edge + 0.5 * wander;
+      const along = spin * Math.atan2(oy, ox) - crest + 0.8 * wander;
+      const lies = along - 2 * Math.PI * Math.round(along / (2 * Math.PI));
+      // Its arms part from the stem as they run on, and it dies out behind.
+      const arm = 0.85 * smoothstep(-0.6, 1.9, lies);
+      const off = (Math.abs(latitude) - arm + 0.25 * wander) / (0.17 + 0.08 * arm);
+      const y3 = Math.exp(-off * off) * smoothstep(-2.7, -1.6, lies) * smoothstep(2.8, 1.7, lies);
+      kept[o + 7] = 0.3 * banded * (0.2 + Math.cos(Math.PI * belt)) - 0.5 * wave * y3;
+    }
   });
   const { width } = spec;
   const [so, ho] = [Math.min(6, octavesFor(3.2, width)), Math.min(6, octavesFor(9, width))];
@@ -583,9 +696,11 @@ function dryDeck(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Uint8A
     const shut = smoothstep(0.7, SHUT, closed);
     out[1] = open * (0.35 + 0.65 * Math.sqrt(closed)) * (1 - shut) + shut;
     const cell = boiling * 0.3 * smoothstep(-0.2, 0.55, heap + 0.3 * v[6]!);
-    out[0] = 0.52 + v[7]! + 0.42 * much - 0.2 * boiling + cell;
+    out[0] = 0.52 + v[7]! + 0.55 * much - 0.2 * boiling + cell;
   });
 }
+
+const STIRRED = 0.3;
 
 /** Methane's smog: one even veil, a little darker on the half where it is winter, with a hood over a pole, as Titan has. */
 function smog(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Uint8Array): Rows {
@@ -593,7 +708,10 @@ function smog(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Uint8Arra
   const { broad, veils } = noisesOf(input);
   const rng = fork(createRng(input.world.seed), 'smog');
   const side = range(rng, -1, 1) > 0 ? 1 : -1;
-  const lean = range(rng, 0.1, 0.24);
+  // How far its two halves differ, by how far its seasons go: Titan's do, at 27°.
+  const lean = 0.08 + 0.5 * Math.abs(Math.sin(input.tilt));
+  // Fast spin draws it into belts.
+  const banded = 0.14 + 0.26 * smoothstep(2.6, 5, swirlsOf(input));
   const hood = range(rng, 1.0, 1.25);
   const kept = new Float32Array(4 * GRID.width * GRID.height);
   overGrid((k) => {
@@ -606,15 +724,21 @@ function smog(input: SurfaceInput, sky: Sky, spec: SurfaceSpec, cover: Uint8Arra
     );
   });
   const so = Math.min(5, octavesFor(2.5, spec.width));
-  return overPixels(kept, 4, spec, cover, (v, _x, _y, z, out) => {
-    const band = fbm(veils, 0.7 * v[0]!, 0.7 * v[1]!, 5 * v[2]!, 2.5, so, 0.5);
+  return overPixels(kept, 4, spec, cover, (v, x, y, z, out) => {
+    // It hangs for years, so only a little of what stirs it shows: no threads.
+    const [a, b, c] = [
+      x + STIRRED * (v[0]! - x),
+      y + STIRRED * (v[1]! - y),
+      z + STIRRED * (v[2]! - z),
+    ];
+    const band = fbm(veils, 0.7 * a, 0.7 * b, 5 * c, 2.5, so, 0.5);
     const latitude = side * latitudeAt(z);
     const cap = smoothstep(hood - 0.1, hood + 0.1, latitude + 0.1 * v[3]!);
     out[1] = sky.opaque ? 1 : sky.closed;
     out[0] =
       0.72 -
       lean * smoothstep(-0.25, 0.25, side * z + 0.15 * v[3]!) +
-      0.1 * band +
+      banded * band +
       0.08 * v[3]! -
       0.3 * cap;
   });
@@ -644,7 +768,7 @@ function litFromBelow(input: SurfaceInput): CloudMap['glow'] {
   for (let k = 0; k < size; k++) {
     const much = 0.7 * spread[k]! + 0.3 * wide[k]!;
     // The hottest are held to a dull red too.
-    const seen = (1.5 * much) / (1 + 2 * much);
+    const seen = (3 * much) / (1 + 3 * much);
     for (let c = 0; c < 3; c++) out[4 * k + c] = Math.round(srgbByte(seen * DULL_RED[c]!));
     out[4 * k + 3] = 255;
   }
