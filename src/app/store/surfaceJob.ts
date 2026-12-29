@@ -35,7 +35,10 @@ export interface SurfaceArgs {
 
 /** What a finished map holds. */
 export interface SurfacePixels {
-  /** RGBA, 8 bits each, in sRGB, rows from the north pole, 0° east at the centre. */
+  /**
+   * RGBA, 8 bits each, in sRGB, rows from the north pole, 0° east at the centre. The alpha is 1 less the share
+   * of open water (`paint.ts`), for the star's glint: not how clear it is.
+   */
   color: Uint8ClampedArray<ArrayBuffer>;
   /** Its normal map, two bytes a pixel (`model/surface/slopes.ts`): null if not asked for, or with no ground. */
   slopes: Uint8Array<ArrayBuffer> | null;

@@ -20,8 +20,10 @@ import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input'
 import { glowByDay } from '../../../model/surface/glow';
 import { familyOf } from '../../../model/surface/layers';
 import type { SurfaceDetail } from '../../store/settings';
+import { lightBody } from '../bodyLight';
 import {
   atmosphereStyle,
+  bodyLight,
   bodyStyle,
   genericTexture,
   ownTint,
@@ -166,6 +168,8 @@ export class BodyLayer implements MapLayer {
         body.class === 'star'
           ? new MeshBasicMaterial({ color: tint, toneMapped: false })
           : new MeshLambertMaterial({ color: tint });
+      if (material instanceof MeshLambertMaterial)
+        lightBody(material, bodyLight(body, !!texture || !!surface));
       const mesh = new Mesh(this.geometry, material);
       mesh.scale.setScalar(body.radius);
       mesh.name = id;
@@ -238,6 +242,7 @@ export class BodyLayer implements MapLayer {
   private wearGeneric(b: BodyMesh): void {
     const { mapColor, generic } = bodyStyle(b.body).surface;
     const m = b.mesh.material;
+    if (m instanceof MeshLambertMaterial) lightBody(m, bodyLight(b.body, false));
     if (b.skin) {
       m.map = null;
       if (m instanceof MeshLambertMaterial) {
@@ -261,6 +266,7 @@ export class BodyLayer implements MapLayer {
   /** A generated world's own maps (sprint 16d): until the first comes, it stays as it is. */
   private wearOwn(b: BodyMesh, input: SurfaceInput): void {
     const m = b.mesh.material;
+    if (m instanceof MeshLambertMaterial) lightBody(m, bodyLight(b.body, true));
     b.skin = this.surfaces.add(input, ({ map, normalMap, emissiveMap }) => {
       if (!(m instanceof MeshLambertMaterial)) return;
       // Only a first map, or the first with slopes or without, changes the shader.
@@ -368,6 +374,8 @@ export class BodyLayer implements MapLayer {
       atmosphere: child('atmosphere') ? true : null,
       /** The generic map it wears when it has none of its own (S8b-8, S15-34; sprint 16d). */
       generic: surface.texture || b.skin ? null : surface.generic,
+      /** What its ground adds to Lambert's light: dust, open water (sprint 16d's step 8). */
+      ground: Object.keys(b.mesh.material.defines ?? {}).filter((k) => /GROUND|WATER/.test(k)),
       /** The atmosphere shell's colour and haze, as styled (S15-35). */
       atmosphereStyle: this.atmosphereOf(b),
       nightLights:

@@ -48,9 +48,10 @@ export function levelFor(diameterPx: number, detail: SurfaceDetail): SurfaceLeve
 
 /**
  * The textures of one map, all of its size, by the material's slot each goes in; null for one that this map
- * hasn't. They are made, worn, counted and freed together, so another (step 8's water mask) is an entry here and in `texturesOf`, and its slot in `BodyLayer`.
+ * hasn't. They are made, worn, counted and freed together, so another is an entry here and in `texturesOf`, and its slot in `BodyLayer`.
  */
 export interface SkinTextures {
+  /** Colour, and in its alpha 1 less the share of open water, for the glint (`bodyLight.ts`). */
   readonly map: DataTexture;
   /** The ground's slopes (S16d-22). */
   readonly normalMap: DataTexture | null;

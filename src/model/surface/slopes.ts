@@ -26,7 +26,8 @@ export const hasSlopes = ({ world }: Pick<SurfaceInput, 'world'>): boolean => {
 };
 
 /** Level, whatever lies under it. */
-const isSea = (unit: number): boolean => unit === UNIT.water || unit === UNIT['sea-ice'];
+const isSea = (unit: number): boolean =>
+  unit === UNIT.water || unit === UNIT['sea-ice'] || unit === UNIT.plankton;
 
 /**
  * Writes rows `from` up to `to` of a world's normal map, two bytes a pixel, into `out`. Give it a whole map's

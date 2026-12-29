@@ -2,7 +2,8 @@
 // Smoke): a cratered planet and a moon of old ice up close wear maps of their own, in sizes that follow
 // the disc; on High, the default, they are lit by their slopes, a crater on its proper side; young ice wears one of its own too;
 // the same after a reload; the shared maps with Settings → Graphics → Surface detail on Generic; the largest size on High; a new system drops the old one's; and in it, a world
-// with seas and a gas giant; and in a third, a molten world that glows. Screenshots surfaces-1-cratered.png to surfaces-7-molten.png.
+// with seas and a gas giant; and in a third, a molten world that glows; the star's glint on open water, on a world of sea and the real Earth, and not on land,
+// ice or at night, and the flat full disc of dusty ground. Screenshots surfaces-1-cratered.png to surfaces-9-sea-glint.png.
 //
 //   node test/smoke/run.mjs surfaces
 
@@ -28,6 +29,16 @@ const { seed: SEED, found } = findSystem(
     return rock && ice && other && { rock, ice, other };
   },
 );
+/** One all sea under clear air, to look for the star's glint on. */
+const { seed: WET, found: wet } = findSystem('a world of open sea', ({ system }) => {
+  const id = Object.values(system.bodies).find(
+    (b) =>
+      b.world?.surface === 'ocean' &&
+      b.world.ocean === 'surface' &&
+      b.world.atmosphere.pressure < 10,
+  )?.id;
+  return id && { id };
+});
 /** A third, for ground that shines by itself: near its melting point, so most of it is crust. */
 const { seed: HOT, found: hot } = findSystem('a molten planet with a crust', ({ system }) => {
   const id = Object.values(system.bodies).find(
@@ -187,6 +198,81 @@ const litPit = (page, latitude, longitude) =>
     [latitude, longitude],
   );
 
+/**
+ * The game's own light on a sphere of even ground, `toStar` (a unit vector; the eye is at +z) from it: for each place
+ * (x, y on the unit disc) what the shader drew and what `glint` and `dustLight` say, as shares of the star's light.
+ * `rgba` is the map's one colour, in sRGB bytes.
+ */
+const litGround = (page, light, rgba, toStar, places) =>
+  page.evaluate(
+    async ([light, rgba, toStar, places]) => {
+      const code = await (await fetch('/src/app/render/surfaceTextures.ts')).text();
+      const THREE = await import(code.match(/from "([^"]*\/three\.js[^"]*)"/)[1]);
+      const { lightBody, glint, dustLight } = await import('/src/app/render/bodyLight.ts');
+      const map = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.needsUpdate = true;
+      const material = new THREE.MeshLambertMaterial({ map });
+      lightBody(material, light);
+      const scene = new THREE.Scene();
+      scene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), material));
+      // Small enough that nothing is brighter than a byte can say.
+      const power = 0.4;
+      const star = new THREE.DirectionalLight(0xffffff, power);
+      star.position.set(...toStar);
+      scene.add(star);
+      const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+      camera.position.z = 3;
+      const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true });
+      renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+      const size = 400;
+      renderer.setSize(size, size, false);
+      renderer.render(scene, camera);
+      const gl = renderer.getContext();
+      const pixel = new Uint8Array(4);
+      const linear = rgba.map((c) => new THREE.Color().setRGB(c / 255, 0, 0, 'srgb').r);
+      const out = places.map(([x, y]) => {
+        gl.readPixels((x + 1) * 200, (y + 1) * 200, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        const [u, v] = [x, y].map((c) => (Math.floor((c + 1) * 200) + 0.5) / 200 - 1);
+        const normal = [u, v, Math.sqrt(1 - u * u - v * v)];
+        const cosine = normal.reduce((sum, c, k) => sum + c * toStar[k], 0);
+        const shine = light.water ? glint(normal, toStar, [0, 0, 1], light.water.air) : [0, 0, 0];
+        const ground = linear.slice(0, 3).map((albedo) => {
+          const share = light.dust
+            ? dustLight(albedo * light.dust.albedo, cosine, normal[2])
+            : Math.max(cosine, 0);
+          return (share * albedo) / Math.PI;
+        });
+        return {
+          drawn: [...pixel.slice(0, 3)],
+          ground: ground.map((c) => Math.round(255 * power * c)),
+          wet: ground.map((c, k) => Math.round(255 * power * (c + shine[k]))),
+        };
+      });
+      renderer.dispose();
+      renderer.forceContextLoss();
+      return out;
+    },
+    [light, rgba, toStar, places],
+  );
+
+/** The mean colour of a small square of the page round a place, CSS px. */
+async function colourAt(page, x, y) {
+  const clip = { x: Math.round(x) - 6, y: Math.round(y) - 6, width: 12, height: 12 };
+  const shot = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (shot) => {
+    const image = await createImageBitmap(
+      await (await fetch(`data:image/png;base64,${shot}`)).blob(),
+    );
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    canvas.drawImage(image, 0, 0);
+    const { data } = canvas.getImageData(0, 0, image.width, image.height);
+    const sum = [0, 0, 0];
+    for (let k = 0; k < data.length; k++) if (k % 4 < 3) sum[k % 4] += data[k];
+    return sum.map((c) => Math.round((4 * c) / data.length));
+  }, shot);
+}
+
 async function run(page, check) {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__spaceGame?.frame);
@@ -209,6 +295,99 @@ async function run(page, check) {
       `0. …and as much from either way (${e.west}, ${n.south}; ${e.east}, ${n.north})`,
     );
   }
+
+  // 0. The light on bare spheres is what its functions say: the glint on water alone, by a map's alpha or by the
+  // colours of the real Earth's, none on land, on ice or at night; and dust as bright at the edge as in the middle.
+  const near = (a, b) => a.every((c, k) => Math.abs(c - b[k]) <= 2);
+  const air = [0.041, 0.098, 0.235];
+  // The star 60° round to the right, so the glint is half way, at x = 0.5.
+  const round = [Math.sin(Math.PI / 3), 0, 0.5];
+  const spots = [
+    [0.5, 0],
+    [0.62, 0.1],
+    [-0.2, 0.3],
+    [-0.8, 0],
+  ];
+  for (const [what, from, rgba, shines] of [
+    ['open water', 'alpha', [10, 30, 60, 0], true],
+    ['land', 'alpha', [10, 30, 60, 255], false],
+    ["the real Earth's sea", 'colour', [30, 59, 118, 255], true],
+    ['its forest', 'colour', [43, 63, 19, 255], false],
+    ['its ice', 'colour', [230, 230, 232, 255], false],
+  ]) {
+    const lit = await litGround(
+      page,
+      { dust: null, water: { from, air, haze: 0 } },
+      rgba,
+      round,
+      spots,
+    );
+    check(
+      lit.every((p) => near(p.drawn, shines ? p.wet : p.ground)) &&
+        lit[0].wet[0] > lit[0].ground[0] + 4 &&
+        lit[3].drawn.every((c) => c === 0),
+      `0. the glint on ${what} is drawn as worked out: ${JSON.stringify(lit)}`,
+    );
+  }
+  const dusty = await litGround(
+    page,
+    { dust: { loose: 1, albedo: 0.05 }, water: null },
+    [255, 255, 255, 255],
+    [0, 0, 1],
+    [
+      [0, 0],
+      [0.7, 0],
+      [0, 0.97],
+    ],
+  );
+  check(
+    dusty.every((p) => near(p.drawn, p.ground)) &&
+      dusty[2].drawn[0] > 0.8 * dusty[0].drawn[0] &&
+      dusty[0].drawn[0] > 10,
+    `0. a full disc of dark dust is as bright at its edge: ${JSON.stringify(dusty)}`,
+  );
+
+  // 0. In the game, on the real Earth: at a half phase the Pacific mirrors the Sun half way round to it, and the night is
+  // black. Water that glints is white, else deep blue.
+  const seen = async (id, turn, shot) => {
+    await look(page, id, 300, turn);
+    if (id !== 'earth') await reaches(page, id, 2);
+    await sleep(1500);
+    const { x, y, disc } = await probe(page, 'body', id);
+    // Where the pitch puts it: half way between the eye's direction and the star's.
+    const pitch = 0.2;
+    const star = [
+      -Math.sin(turn),
+      -Math.sin(pitch) * Math.cos(turn),
+      Math.cos(pitch) * Math.cos(turn),
+    ];
+    const half = [star[0], star[1], star[2] + 1];
+    const long = Math.hypot(...half);
+    const canvas = await page.locator('main canvas').boundingBox();
+    const at = (px, py) => colourAt(page, canvas.x + x + px * disc, canvas.y + y - py * disc);
+    const [glint, away, night] = [
+      await at(half[0] / long, half[1] / long),
+      await at(half[0] / long, half[1] / long - 0.45),
+      await at(0.55, -0.75),
+    ];
+    await page.screenshot({ path: resolve(outDir, shot) });
+    return { glint, away, night };
+  };
+  const mirrors = ({ glint, away, night }) =>
+    glint[0] > 90 &&
+    glint[0] > 0.6 * glint[2] &&
+    away[0] < 0.6 * glint[0] &&
+    Math.max(...night) < 12;
+  await freeze(page, true);
+  const earth = await seen('earth', 1.4, 'surfaces-8-earth-glint.png');
+  const { ground } = await probe(page, 'bodySphere', 'earth');
+  check(
+    mirrors(earth) && ground.join() === 'OPEN_WATER',
+    `0. the real Earth's sea glints, and only where it faces the Sun: ${JSON.stringify(earth)}`,
+  );
+  await start(page, WET);
+  const sea = await seen(wet.id, 1.4, 'surfaces-9-sea-glint.png');
+  check(mirrors(sea), `0. and ${WET}'s ${wet.id}'s: ${JSON.stringify(sea)}`);
   await start(page, SEED);
 
   // 1. A cratered planet, on High as the game begins: the largest map up close, with its slopes. On
@@ -220,6 +399,8 @@ async function run(page, check) {
     `1. as the game begins, ${found.rock} wears a map ${first?.width} px wide with its slopes (${first?.lit})`,
   );
   await page.screenshot({ path: resolve(outDir, 'surfaces-0-lit.png') });
+  const { ground: dust } = await probe(page, 'bodySphere', found.rock);
+  check(!dust.includes('OPEN_WATER'), `1. and no water glints on it (${dust})`);
   await setDetail(page, 'Standard');
   const rock = await reaches(page, found.rock, 1);
   let sphere = await probe(page, 'bodySphere', found.rock);

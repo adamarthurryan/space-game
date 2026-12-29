@@ -938,3 +938,31 @@ Worlds of sea alone take about 0.9 s at the largest. The container's speed varie
 - About one step in eight of the larger rivers inside belts climbs by over 150 m as drawn, where a crest is finer than the rivers' points. The rivers' own heights always fall.
 - Where a whole belt is cold it is one white band, with little rock showing.
 - Snow is blocky at the largest size (20 km a pixel), and volcano tops are white dots. At 128 wide belts are hardly to be seen but for a few pale pixels.
+
+### Step 8 notes (8b, the glint on water and the light on dust)
+
+**Built.** Both are in `app/render/bodyLight.ts`, added to three.js's Lambert shader. Shader patches now go through `shaderPatches.ts`, so that a body can wear several and bodies of a sort share one compiled program.
+
+- **Glint:** Cox and Munk's slopes (1954) for a 7 m/s wind, as a microfacet reflection (Walter et al. 2007), for each star, the companion's as faint as its light. Clear air yellows it towards the edge of the disc.
+- **Dust:** Hapke's reflectance for even scatterers (1981), which is Lommel-Seeliger on dark ground. It goes by each pixel's own albedo, so bright ice comes out near Lambert, as light scatters in it many times. That is the answer for icy airless worlds: no rule of their own.
+- **Water mask:** 1 less the water's share, in the colour map's alpha. That costs no memory or transfer, and dry maps are unchanged. Alpha isn't premultiplied, and mipmaps average it as they should. `npm run surfaces` writes its pictures opaque.
+- **The real Earth's mask** is its colour map's blue, read in the shader: its seas are one flat colour. No file was added or downloaded. By area 69% comes out as water; pack ice, shoals and land do not.
+- `SURFACE_VERSION` is 8. Water with drifting life in it is now level in the normal map, as other water was.
+
+**Decided.**
+
+- **Loose ground** ends where air stops small meteoroids, which make and turn over the dust: in about their own weight of it. It fades out from 0.05 to 5 kg/m² of air. The Moon and Io are far under that, Mars far over. Of the worlds with ground in 300 systems, 140 of about 3,660 fall between.
+- **Molten worlds** keep Lambert's law, as their skin isn't dust.
+- **Brightness:** a whole full disc is as bright as before, within 7%, and a half one between 0.9 and 1.25 times. A full disc of dust is thus duller in the middle and brighter at the edge.
+- **Real airless bodies** have a table of true albedos beside their maps' mean light, as some maps are drawn several times too bright and would else be shaded like ice. The albedos are the ones commonly given, not checked against papers.
+- **The glint's air** is never more than the Earth's, though half the worlds with seas have over 9 bar. The map doesn't yet draw what such air does (step 9), and a deep red glint alone would look like lava. The haze that thick air is drawn with does dim it.
+
+**Not done.** No body has seas of hydrocarbons in the data, and the real Titan's are hidden, so none glint. A generic map holds no mask, so on Generic only the real Earth glints. The game casts no shadows on bodies, so there were none to check.
+
+**Frame counts** (`npm run smoke:perf`, 15 s, SwiftShader, two runs before and two after): a wet world 238 and 245, then 252 and 209; an airless moon 259 and 271, then 296 and 270; the stress scene 261 and 242, then 237 and 256. No difference shows over the spread. This container has no graphics hardware, so it proves nothing about real ones.
+
+**Weak points.**
+
+- The glint is a smooth patch, with no streaks of calm or rough water.
+- On a thin crescent its middle is burnt out to white, as in photographs, and only its edges look yellow or orange.
+- The sources are cited from general knowledge; the papers were not read.

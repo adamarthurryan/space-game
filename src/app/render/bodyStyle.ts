@@ -1,5 +1,6 @@
 import { G } from '../../foundation/math/units';
 import type { SurfaceInput } from '../../model/surface/input';
+import { clearAir, looseGround, type BodyLight } from './bodyLight';
 import { meanTint } from '../../model/surface/tint';
 import {
   bodyDensity,
@@ -211,6 +212,68 @@ export function worldAtmosphere(world: WorldFacts, tint: string): AtmosphereLook
 }
 
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
+
+/** bar, the real Earth's air: it stores none. */
+const EARTH_PRESSURE = 1.01325;
+
+/**
+ * The real airless bodies' ground (sprint 16d's step 8): its Bond albedo, as commonly given, and the mean light of its map in
+ * public/textures/bodies, measured. The maps are drawn brighter than life or stretched, and how flat a disc looks goes
+ * by how dark its ground truly is.
+ */
+const REAL_GROUND: Readonly<Record<string, { bond: number; map: number }>> = {
+  mercury: { bond: 0.09, map: 0.23 },
+  moon: { bond: 0.11, map: 0.313 },
+  phobos: { bond: 0.03, map: 0.196 },
+  deimos: { bond: 0.03, map: 0.26 },
+  io: { bond: 0.52, map: 0.373 },
+  europa: { bond: 0.68, map: 0.414 },
+  ganymede: { bond: 0.35, map: 0.352 },
+  callisto: { bond: 0.2, map: 0.255 },
+  mimas: { bond: 0.49, map: 0.538 },
+  enceladus: { bond: 0.81, map: 0.715 },
+  tethys: { bond: 0.67, map: 0.538 },
+  dione: { bond: 0.63, map: 0.393 },
+  rhea: { bond: 0.48, map: 0.556 },
+  iapetus: { bond: 0.25, map: 0.276 },
+  miranda: { bond: 0.2, map: 0.213 },
+  ariel: { bond: 0.23, map: 0.224 },
+  umbriel: { bond: 0.1, map: 0.299 },
+  titania: { bond: 0.17, map: 0.361 },
+  oberon: { bond: 0.14, map: 0.202 },
+  triton: { bond: 0.8, map: 0.182 },
+  pluto: { bond: 0.72, map: 0.433 },
+  charon: { bond: 0.25, map: 0.199 },
+};
+/** The same for ground under a generic map, all of which are light, to be tinted; the icy ones are left as bright as drawn. */
+const GENERIC_GROUND = { bond: 0.1, map: 0.5 };
+
+/**
+ * How a body sends its stars' light back (`bodyLight.ts`): as dust where it has loose ground and no air to speak of, and
+ * with a glint where it has open water. `own` says that it wears its own map, not a generic one. A molten world's
+ * skin isn't dust; a giant or an envelope has no ground.
+ */
+export function bodyLight(body: Body, own: boolean): BodyLight {
+  if (body.class === 'star') return { dust: null, water: null };
+  const { world } = body;
+  const gravity = (body.mu / body.radius ** 2) * 1000;
+  if (!world && body.id === 'earth')
+    return {
+      dust: null,
+      water: { from: 'colour', air: clearAir(EARTH_PRESSURE, gravity), haze: 0 },
+    };
+  const pressure = world ? world.atmosphere.pressure : body.atmosphereHeight > 0 ? undefined : 0;
+  const loose =
+    pressure === undefined || world?.surface === 'molten' ? 0 : looseGround(pressure, gravity);
+  const look = own ? null : bodyStyle(body).surface.generic;
+  const ground = REAL_GROUND[body.id] ?? (look && !/ice|icy/.test(look) ? GENERIC_GROUND : null);
+  const haze = atmosphereStyle(body)?.haze ?? 0;
+  const seas = own && (world?.ocean === 'surface' || world?.ocean === 'small-seas');
+  return {
+    dust: loose > 0 ? { loose, albedo: ground ? ground.bond / ground.map : 1 } : null,
+    water: seas ? { from: 'alpha', air: clearAir(pressure ?? 0, gravity), haze } : null,
+  };
+}
 
 /** Bodies with a map of their own in public/textures/bodies (S8b-1). */
 const TEXTURED_IDS: ReadonlySet<string> = new Set([

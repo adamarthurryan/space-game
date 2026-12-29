@@ -26,7 +26,7 @@ import {
   type Reflectance,
 } from './palette';
 import { smoothstep } from './sphere';
-import { UNITS, type SurfaceUnit } from './units';
+import { UNIT, UNITS, type SurfaceUnit } from './units';
 
 export { SURFACE_VERSION } from './version';
 
@@ -403,6 +403,9 @@ function levelled(from: Float32Array, width: number, height: number, reach: numb
 /** Which units are rock, and take the world's own tint. */
 const ROCK = new Set(['bare-rock', 'lava', 'regolith', 'soil', 'dunes', 'sea-bed']);
 
+/** Open water, which mirrors its star (`app/render/bodyLight.ts`), with or without life in it; ice on it doesn't. */
+const OPEN_WATER = new Set<number>([UNIT.water, UNIT.plankton]);
+
 /** Pixels coloured in one step of a painting, about as long as levelling one breadth of relief. */
 const PIXELS_PER_STEP = 1 << 19;
 
@@ -423,7 +426,10 @@ export const paintSteps = (
 
 /** A map being painted, a step at a time, so that a job can be cancelled between them. */
 export interface Painting {
-  /** RGBA, 8 bits each, in sRGB: done after the last step. */
+  /**
+   * RGBA, 8 bits each: the colour in sRGB, and in the alpha how much of the pixel is anything but open water, 255
+   * for none. Done after the last step.
+   */
   readonly pixels: Uint8ClampedArray<ArrayBuffer>;
   /** Steps 0 up to `paintSteps`, each once and in order. */
   step(k: number): void;
@@ -495,7 +501,9 @@ export function startPainting(
       out[o] = byteOf(r);
       out[o + 1] = byteOf(g);
       out[o + 2] = byteOf(b);
-      out[o + 3] = 255;
+      const wet =
+        (OPEN_WATER.has(unit[at]!) ? 1 - part : 0) + (OPEN_WATER.has(other[at]!) ? part : 0);
+      out[o + 3] = Math.round(255 * (1 - wet));
     }
   };
 
@@ -520,7 +528,7 @@ export function startPainting(
   };
 }
 
-/** RGBA, 8 bits each, in sRGB: the whole map at once. */
+/** RGBA, as `Painting.pixels`: the whole map at once. */
 export function paint(
   layers: SurfaceLayers,
   input: SurfaceInput,

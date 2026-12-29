@@ -99,7 +99,8 @@ const withWorld = (input: SurfaceInput, change: Partial<WorldFacts>): SurfaceInp
 /** The mean difference of two maps' colours, 0 to 255. */
 function difference(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
   let sum = 0;
-  for (let k = 0; k < a.length; k++) sum += Math.abs(a[k]! - b[k]!);
+  // The alpha is no colour: it holds the open water.
+  for (let k = 0; k < a.length; k++) if (k % 4 < 3) sum += Math.abs(a[k]! - b[k]!);
   return (sum / a.length) * (4 / 3);
 }
 
@@ -1088,6 +1089,65 @@ describe('the sea’s ice (sprint 16d, step 8)', () => {
     expect(snow.length).toBeGreaterThan(30);
     expect(bare.length).toBeGreaterThan(30);
     expect(mean(elevation, snow)).toBeGreaterThan(mean(elevation, bare));
+  });
+});
+
+describe('open water, in a map’s alpha (sprint 16d, step 8)', () => {
+  const { earth, ocean, moon, callisto, jupiter } = testInputs();
+  const OPEN = [UNIT.water, UNIT.plankton];
+  /** The share of a pixel that is open water, by the layers. */
+  const waterAt = ({ unit, other, share }: SurfaceLayers, at: number): number => {
+    const part = share[at]! / 255;
+    return (OPEN.includes(unit[at]!) ? 1 - part : 0) + (OPEN.includes(other[at]!) ? part : 0);
+  };
+
+  it('is as the layers say: none on land, ice or snow, and part of a pixel on a shore', () => {
+    for (const input of [earth, ocean]) {
+      const spec = { width: 256, height: 128 };
+      const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height);
+      const map = paint(layers, input, 'visible');
+      const seen = { sea: 0, dry: 0, shore: 0 };
+      for (let at = 0; at < layers.unit.length; at++) {
+        const water = waterAt(layers, at);
+        expect(Math.abs(255 - map[4 * at + 3]! - 255 * water)).toBeLessThanOrEqual(0.5001);
+        seen[water === 0 ? 'dry' : water === 1 ? 'sea' : 'shore']++;
+      }
+      expect(seen.sea).toBeGreaterThan(1000);
+      expect(seen.shore).toBeGreaterThan(100);
+      expect(seen.dry).toBeGreaterThan(input === earth ? 1000 : 0);
+    }
+  });
+
+  it('halved as mipmaps are, still says how much of each pixel is water, and dry ground stays dry', () => {
+    const spec = { width: 512, height: 256 };
+    const layers = surfaceLayers(earth, surfaceFeatures(earth), spec, 0, spec.height);
+    let [width, height] = [spec.width, spec.height];
+    let alpha = Float64Array.from(
+      paint(layers, earth, 'visible').filter((_, k) => k % 4 === 3),
+      (a) => a,
+    );
+    let water = Float64Array.from({ length: width * height }, (_, at) => waterAt(layers, at));
+    const halved = (from: Float64Array, round: boolean) =>
+      Float64Array.from({ length: (width * height) / 4 }, (_, k) => {
+        const at = 2 * Math.floor(k / (width / 2)) * width + 2 * (k % (width / 2));
+        const mean = (from[at]! + from[at + 1]! + from[at + width]! + from[at + width + 1]!) / 4;
+        return round ? Math.round(mean) : mean;
+      });
+    for (let level = 1; level <= 5; level++) {
+      alpha = halved(alpha, true);
+      water = halved(water, false);
+      width /= 2;
+      height /= 2;
+      for (let at = 0; at < alpha.length; at++) {
+        expect(Math.abs(1 - alpha[at]! / 255 - water[at]!)).toBeLessThan(0.01);
+        if (water[at] === 0) expect(alpha[at]).toBe(255);
+      }
+    }
+  });
+
+  it('is none on a dry world or a giant', () => {
+    for (const input of [moon, callisto, jupiter])
+      expect(mapOf(input, 128).every((c, k) => k % 4 < 3 || c === 255)).toBe(true);
   });
 });
 

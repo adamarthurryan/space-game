@@ -250,6 +250,8 @@ for (const { seed, input } of worlds) {
     byDay: glowByDay(input),
   };
   const ms = [middle - start, performance.now() - middle].map((t) => Math.round(t));
+  // The alpha is the water mask, not how clear the map is.
+  for (let k = 3; k < map.data.length; k += 4) map.data[k] = 255;
   const { world, radius, density } = input;
   const c = world.cratering;
   const { pressure } = world.atmosphere;
