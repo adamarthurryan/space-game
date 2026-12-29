@@ -115,6 +115,7 @@ These block planning or building the next milestone.
   - **Change over time:** temperature is a yearly mean, without day, night or seasons.
   - **Fine detail:** a pixel is about 20 km on an Earth.
   - _From the user, December 2026:_ future sprints will show the same worlds in different ways and under different assumptions: a CCD or the human eye; radio, microwave and infrared; bandpass filters; different exposures. So keep what a world is (layers, make-up, temperatures, sky) apart from how it is seen (colours, white balance, exposure, glow), and don't trade either for speed.
+  - _From the user, December 2026:_ worlds may later be drawn from closer and in more detail, so features stay defined on the globe itself and not by a map's size; and clouds may one day move, so they stay apart from the ground, with their winds and rules usable on their own.
 
 ## Landing and surface operations
 
