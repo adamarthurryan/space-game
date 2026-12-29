@@ -2,7 +2,7 @@
 
 This expands [sprint 16d](milestone-2-sprints.md#sprint-16d--generated-surfaces) of milestone 2. It follows the handoff note [handoff-16d.md](notes/handoff-16d.md), whose questions the user answered before this plan, and [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads) and [Celestial bodies](../docs/architecture.md#celestial-bodies).
 
-**Status:** in progress; see [Build notes](#build-notes). Code comments for this sprint cite `S16d-<n>` and say "sprint 16d" ("step 16d" is a step of sprint 16c).
+**Status:** all building steps are done; the closing look with the user (looks 2 and 3) and the laptop test are to come. See [Build notes](#build-notes). Code comments for this sprint cite `S16d-<n>` and say "sprint 16d" ("step 16d" is a step of sprint 16c).
 
 **Goal:** each generated planet and large moon looks like its own history, not a tinted copy of one of a few shared maps. Two worlds of one kind can be told apart, and what the inspector says about a world can be found on its face.
 
@@ -1306,3 +1306,30 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 **Moving clouds.** Winds (`weatherOver`) and cloud (`startClouds`) can be called on their own, with no map of the ground. One more cloud map of the same world takes 1.1 to 1.4 s at the largest size, 0.3 at the middle one, and nothing for its winds, which are kept (0.25 to 0.9 s the first time). In the way: neither takes a time. A cloud is noise looked up where its air was hours before, so carrying it on for days would tear it to threads: two sets, each begun afresh in turn and faded into the other, would move without popping, as the aurorae's folds do. Storms would need to be born and die. A map every few game hours, faded into the next in the shader, fits the worker.
 
 **The laptop test** ([laptop-test-16d.md](notes/laptop-test-16d.md)) is rewritten in three parts, with clouds, aurorae and how long maps take. It is still to be done, and it alone says how real graphics hardware does.
+
+### Step 14 notes: docs, decisions and the whole suite
+
+**Docs.** The architecture, features, interface and guides are checked against the code and brought up to date, with a new guide, [surface.md](../docs/guides/surface.md). Decisions 678 to 683 are in the log; those that wait for the user say so, and what was done meanwhile. [16d-questions.md](notes/16d-questions.md) lost its finished lists; no question changed.
+
+**Look 2's page** has new pictures from the finished code, of the same worlds and views, and each of the 83 verdicts was looked at again: 47 worlds tell their facts well (41 before), 24 mostly or partly, 8 weakly, 4 are hidden by cloud, none says something false (4 before). No look was changed. Still odd: snow on Kesi V's mountains lies in even rows; Kava I's red night can hardly be seen; a few fresh black volcanoes look cut out (Cialuda III, Eileso I).
+
+**Tests added,** as the plan asked for them and they were missing: worlds are the same after a save and load; the Moon and Callisto differ by their seeds alone; six close views in `screens.mjs`.
+
+**"Done when", item by item**
+
+| | |
+| --- | --- |
+| Every world of seeds 1 to 1000 has a surface, the same after a save and load | Yes: all 15,724, by a script run by hand (maps 32 wide, made twice). Tests hold it on fewer seeds |
+| Two of a kind can be told apart | The test passes; **the user's judgement is to come** |
+| Worlds match their facts | Tests pass |
+| Thick air hides the ground, the toggle bares it | Yes, `surfaces.mjs` |
+| Every deposit has a place, with clues drawn | Yes: 2,050 deposits on 40 of the 1,000 seeds. 18 lie buried (question 12), and two clues show only with their deposit (question 11) |
+| No basin over the cap | Yes, on all 1,000 |
+| Frame rate no worse, and the laptop test | **Not met.** The stress scene is no worse; close up on High a world costs about 30% of the frames in software (step 6b), and a view full of aurorae more. **The laptop test isn't done, so decision 640 isn't met** |
+| Making maps never stalls a frame or a porkchop plot | Yes: step 13's measurements, and the jobs' tests |
+| The suite passes | Yes, below; `perf` as it stands |
+| Docs and decisions | Yes |
+
+One test does less than the plan says: a frame's bearings are tested on 250 seeds, not 1,000.
+
+**Checks.** `npm test`: 3,037 passed. Lint, build and format check pass. The full `npm run smoke`: all 17 files, `transfers` and `saves` among them, in 505 s. `npm run perf`: 24 of 25 passed; `continental` fails (5.6 s against 5). The system browser's rows passed this time, at 4.7 ms against 5; at step 13 they took 5.3 to 5.9, so they lie at their limit.

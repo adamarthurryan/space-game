@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16c are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is next, planned in [sprint-16d.md](sprint-16d.md): maps made in a worker from saved facts. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16c are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is built ([sprint-16d.md](sprint-16d.md): maps made in a worker from saved facts) but for its closing look with the user. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 

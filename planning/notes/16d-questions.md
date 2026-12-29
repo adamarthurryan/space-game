@@ -1,6 +1,6 @@
 # Sprint 16d: questions and decisions for the end
 
-On 29 December 2026 the user asked for the rest of the sprint to be built one step at a time with as little asking as possible: gather questions here, and look at them together at the end of the sprint. Pictures and notes go to the chat as they come. Looks 2 and 3 are therefore held together at the end, and step 12 takes up only what our own checks find.
+On 29 December 2026 the user asked for the rest of the sprint to be built one step at a time with as little asking as possible: gather questions here, and look at them together at the end of the sprint. Pictures and notes go to the chat as they come. Looks 2 and 3 are therefore held together at the end, and step 12 took up only what our own checks found. All building steps are now done.
 
 Each entry says what was done meanwhile, so nothing waits on an answer.
 
@@ -18,7 +18,7 @@ Each entry says what was done meanwhile, so nothing waits on an answer.
 10. **How bright aurorae are.** The Earth's are about half as bright as its day side, far brighter than life, so that they can be seen. *Meanwhile:* as is.
 11. **Two clues give their deposit away.** Pale crust is drawn only where there is an ore that a magma ocean leaves, and stained pools on young ice only over a brine deposit, as no other saved fact tells of either. Should the generator save "once melted" and how salty an ocean is, so that worlds without the deposit show them too? It means a new generator version and save format, so it would go together with question 1 if that is a yes. *Meanwhile:* left so.
 12. **Deposits under newer ground.** Some sites lie buried under later lava or ice, sometimes with no feature left to find them by. Is that right (only a survey finds them), or should the generator not put them there? *Meanwhile:* marked `buried` in the developer view.
-13. **Look 2's page** is `planning/notes/look-16d-2.md`: the Shortlist's worlds, what their maps should show, and room for the user's remarks. Its pictures are from before step 12, which mends much of what it finds; new ones come with step 12.
+13. **Look 2's page** is `planning/notes/look-16d-2.md`: the Shortlist's worlds, what their maps should show, and room for the user's remarks. Its pictures were made anew at step 14, from the finished code.
 14. **Blotchy volcanic worlds and dark, dull ones.** The user put them off to a later sprint. Our review ranks lava's flat patches second among all faults. *Meanwhile:* step 12 gives lava softer edges and several ages, and volcanoes more shapes; the wide soft blotches stay for the later sprint.
 15. **Thiandi V's frozen seas** are hidden by its closed cloud. *Meanwhile:* left, as the facts say so.
 16. **The air's blue over land** stops growing at about 1.5 Earths of air, and over sea at 12. It is a choice for looks: true physics made plants mauve and dry ground look like sea. Keep it? *Meanwhile:* so. (Goes with question 6.)
@@ -32,19 +32,12 @@ Each entry says what was done meanwhile, so nothing waits on an answer.
 24. **The system browser's long lists** take 5.3 to 5.9 ms a row against a limit of 5. The code from before this sprint takes 5.0 to 5.8 on the same machine; the time goes into working out the bodies' histories. Look into it in a later sprint, or raise the limit? *Meanwhile:* left, failing.
 25. **Separating what a world is from how it is seen.** For the cameras, wavelengths and exposures planned for later, step 13's notes in `planning/sprint-16d.md` list eight places where the code still mixes the two. Should that be a step of its own before the first sprint that needs it? *Meanwhile:* listed only.
 
-## For step 12 (our own list, no answer needed)
+## Left over from our own lists (no answer needed)
 
-- Callisto is now slightly too grey: its real ground keeps a trace of warmth (red over green about 1.11 on the game's map, ours 1.03).
-- Rays of small craters look like drawn stars, on rock and on ice.
-- Dark lava plains are smooth; Mercury has little contrast.
-- Clouds (9a): dry worlds under some 10 bar of clear carbon dioxide look sea-blue, with no dust in the air; the thickest rain cloud is flat at noon; wind patches in the glint are faint; clouds drift off the coasts they formed on; `rain.ts` gives fast spinners one dry belt where the clouds have several.
-- Beside our worlds the real Earth now looks too blue and nearly cloudless; see whether its own cloud map is drawn too faintly.
-- Straight scratch-like lines in the night-side ice of locked worlds (seen in the starlight pictures).
-- Aurorae (9b): red tops barely show from above; giants' rings are plain; some sources were cited from memory and need checking; their motion was tested but never watched.
-- Clues (step 10): a salt pan in a crater still ends at a crisp wall; small pans on wet worlds are blocky close up; pale crust hardly shows; the stained pool on `seed-2/gen-p1` is one lone blot on a plain world.
-- For step 13: a frame with an aurora filling the view takes 1.6 to 2.1 times as long in software rendering.
-- For step 13: `surfaceFeatures` of wet worlds takes 190 ms whatever the map's size, half of the time of `generatedSurfaces.test.ts` (now in five parts; the same checks, no faster in all).
-- For step 13: the crater follow-up made cratered rock and old ice 3 to 7% slower (`seed-1/gen-p3-m1` 5.7 s), and `generatedSurfaces.test.ts` runs close to its 30 s limit.
+What steps 12 and 13 finished has gone from here; their notes in [sprint-16d.md](../sprint-16d.md#step-12a-notes-air-clouds-light-and-heat) say what was done. Still so, besides question 23:
+
+- Straight scratch-like lines in the night-side ice of locked worlds. Bent ones were tried and looked no better. Nobody sees them while the night is black, so they matter only if question 5 lights it.
+- Aurorae: little of their red tops shows from above. How smoothly they move at 60 frames a second can only be seen on a real graphics card, as can what a view full of them costs (in software some five times the bare planet).
 
 ## Things only the user can check
 
