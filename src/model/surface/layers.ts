@@ -139,6 +139,11 @@ interface Prepared {
   ground: Ground;
   climate: Climate;
   makeup?: Makeup;
+  /**
+   * The last two rows a chunk looked at, before their edges were sharpened, and the first one's number: the next chunk down begins
+   * with them. Only a saving of time, a sixteenth of a large map's.
+   */
+  seam?: { first: number; height: number; rows: SurfaceLayers };
 }
 
 /**
@@ -220,7 +225,8 @@ export function surfaceLayers(
   from: number,
   to: number,
 ): SurfaceLayers {
-  const { ground, climate } = prepared(input, features, width);
+  const known = prepared(input, features, width);
+  const { ground, climate } = known;
   // A row more on either side, as an edge is found by a pixel's neighbours.
   const first = Math.max(0, from - 1);
   const rows = Math.min(height, to + 1) - first;
@@ -231,7 +237,10 @@ export function surfaceLayers(
   const sines = longitudes.map(Math.sin);
   const columns = Uint32Array.from(longitudes, (l) => cellOf(Math.PI / 2, l));
   const place = createPlace();
-  for (let row = 0; row < rows; row++) {
+  const { seam } = known;
+  const kept = seam?.first === first && seam.height === height && rows >= SEAM;
+  if (kept) for (const key of LAYERS) layers[key].set(seam.rows[key]);
+  for (let row = kept ? SEAM : 0; row < rows; row++) {
     const latitude = rowLatitude(first + row, height);
     const z = Math.sin(latitude);
     const c = Math.cos(latitude);
@@ -253,9 +262,20 @@ export function surfaceLayers(
       layers.melt[at] = place.melt;
     }
   }
+  if (rows >= SEAM && to < height)
+    known.seam = { first: to - 1, height, rows: rowsOf(layers, rows - SEAM, rows) };
   if (!ground.shared) sharpenEdges(layers, ground, height, first, from - first, to - first);
+  return rowsOf(layers, from - first, to - first);
+}
+
+/** Rows that two chunks, one under the other, both look at. */
+const SEAM = 2;
+
+/** A copy of some rows of layers. */
+function rowsOf(layers: SurfaceLayers, from: number, to: number): SurfaceLayers {
+  const { width } = layers;
   const cut = <T extends Float32Array | Uint8Array | Uint16Array>(all: T) =>
-    all.slice((from - first) * width, (to - first) * width) as T;
+    all.slice(from * width, to * width) as T;
   return {
     width,
     height: to - from,
