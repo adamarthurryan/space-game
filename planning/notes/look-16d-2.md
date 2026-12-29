@@ -1,6 +1,6 @@
 # Sprint 16d: look 2
 
-**Not yet held.** Made at step 11 of [sprint-16d.md](../sprint-16d.md), with every kind of world, its clouds, air, aurorae and clues drawn. It is held together with look 3 at the end of the sprint. The faults we found ourselves are in [look-16d-2-findings.md](look-16d-2-findings.md), worst first. The questions that wait for you are in [16d-questions.md](16d-questions.md).
+**Not yet held.** It is held together with look 3, as the closing look of [sprint-16d.md](../sprint-16d.md). The pictures and what is said of them were made anew at step 14, from the finished code, of the same worlds and views as at step 11. The faults we found in the first ones are in [look-16d-2-findings.md](look-16d-2-findings.md), worst first; most are mended. The questions that wait for you are in [16d-questions.md](16d-questions.md).
 
 ## How to look
 
@@ -8,7 +8,7 @@
 - **In the game:** New game ▾ → Generated system… and the seed, or Shortlist in the system browser. Focus a world, and zoom until it fills the view. The Clouds filter bares the ground.
 - **Below, for each Shortlist world:** what its facts (from `npm run describe`) say, and whether its picture says the same. Write what you see after "Remarks". You need not fill them all.
 
-In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hidden by cloud, and 4 say something false. All of those are dark ground under clear blue air that looks like sea.
+In short: of 83 worlds, 47 tell their facts well, 24 mostly or partly, 8 weakly, and 4 are hidden by cloud. None says something false that we could see; at step 11 four did.
 
 ## The Shortlist
 
@@ -20,37 +20,37 @@ In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hid
   - Remarks:
 - **Thiandi V:** seas frozen over, 272 K, under 36 bar of carbon dioxide. **Hidden.** The frozen seas are why it is on the Shortlist, and the cloud covers all of them. Clouds off shows them.
   - Remarks:
-- **Thiandi VII:** a gas giant of 404 Earths at 115 K. **Yes.** The red storm is a ragged smudge.
+- **Thiandi VII:** a gas giant of 404 Earths at 115 K. **Yes,** with one clean red storm.
   - Remarks:
 - **Thiandi VII b:** young ice with an ocean below; ice volcanoes; stained by sulfur; dark trailing side. **Yes:** ridges, stains and hardly a crater.
   - Remarks:
-- **Thiandi II:** volcanic, 411 K, no air, lava over 98% of it. **Weakly.** It is dark, but the grey blotches look like cloud, not lava.
+- **Thiandi II:** volcanic, 411 K, no air, lava over 98% of it. **Weakly.** Dark, with flows of several tones, but soft grey blotches still look like cloud.
   - Remarks:
 
 ### Kriaka (`seed-289`), [sheet](look-16d-2/1-shortlist-1.jpg)
 
-- **Kriaka I:** volcanic, 1,334 K, no air; its star is a red giant. **Partly.** Ground hot enough to glow has a wholly black night. The volcanoes are small black ink splats.
+- **Kriaka I:** volcanic, 1,334 K, no air; its star is a red giant. **Partly.** Its night is black, which is true: one side always faces the star, and there is no air to carry heat. The volcanoes are small and dark.
   - Remarks:
 - **Kriaka III:** a sub-Neptune at 933 K. **Yes,** if plain.
   - Remarks:
-- **Kriaka IV:** volcanic, 787 K, 19 bar with steam; no sea; knocked over. **No.** Dark lava under blue air reads as a sea. The clouds are thin marbled threads.
+- **Kriaka IV:** volcanic, 787 K, 19 bar with steam; no sea; knocked over. **Partly.** Brown ground shows between the clouds, and nothing looks like a sea now. The clouds are still marbled.
   - Remarks:
-- **Kriaka VII:** an ocean thousands of km deep that was ice until its star grew; 482 K under 74 bar. **Hidden** by cloud that looks like crumpled paper.
+- **Kriaka VII:** an ocean thousands of km deep that was ice until its star grew; 482 K under 74 bar. **Hidden** by cloud, softer than it was but still a little like crumpled paper.
   - Remarks:
-- **Kriaka VIII:** young ice at 149 K under 2.2 bar of nitrogen; ice volcanoes; a tilt that wanders. **Partly.** Smooth young ice, yes. Two long arcs look drawn with a compass.
+- **Kriaka VIII:** young ice at 149 K under 2.2 bar of nitrogen; ice volcanoes; a tilt that wanders. **Yes:** smooth and young, with a few thin lines.
   - Remarks:
-- **Kriaka IV a:** a cratered moon, thawed; two unlike sides; lava over half; ice in craters near a pole. **Yes,** though the lava has cut-out edges.
+- **Kriaka IV a:** a cratered moon, thawed; two unlike sides; lava over half; ice in craters near a pole. **Yes,** very well.
   - Remarks:
 
 ### Brindeisos (`seed-417`), [sheet](look-16d-2/1-shortlist-1.jpg)
 
 - **Brindeisos I:** cratered rock 3.8 billion years old, 1,046 K, lava over 61%. **Yes,** but so dark that little can be made out.
   - Remarks:
-- **Brindeisos V:** volcanic, 803 K under 81 bar; flood lavas now. **Hidden.** A cream ball, like Thiandi III and V.
+- **Brindeisos V:** volcanic, 803 K under 81 bar; flood lavas now. **Hidden.** A cream ball, close to Thiandi III and Giavos IV.
   - Remarks:
-- **Brindeisos VI:** arid, 329 K, seas over half a percent; complex life; once frozen over. **No.** Lava over a quarter of it reads as wide blue seas, and no green shows.
+- **Brindeisos VI:** arid, 329 K, seas over half a percent; complex life; once frozen over. **Partly.** Dry brown land and one small sea, as it should be. No green can be made out from this side.
   - Remarks:
-- **Brindeisos VII:** oceans and land, 290 K, sea over 16%; complex life; a magnetic field. **Partly.** Too much looks like sea, and the land is mauve, not green.
+- **Brindeisos VII:** oceans and land, 290 K, sea over 16%; complex life; a magnetic field. **Yes:** green shores round broken seas, brown inland.
   - Remarks:
 - **Brindeisos VIII:** old ice at 190 K under 1.1 bar. **Weakly.** A few craters on a plain pale ball.
   - Remarks:
@@ -61,20 +61,20 @@ In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hid
 
 - **Giavos I:** volcanic, 749 K, no air; heavily bombarded now; lava over 84%. **Partly.** The lava shows; the bombardment hardly does.
   - Remarks:
-- **Giavos IV:** volcanic, 775 K under 86 bar; a magnetic field. **Partly.** The deck and aurorae are right. It is another cream ball.
+- **Giavos IV:** volcanic, 775 K under 86 bar; a magnetic field. **Partly.** The deck and aurorae are right, and it has bands of its own now.
   - Remarks:
 - **Giavos V:** a sub-Neptune at 398 K, knocked over. **Yes,** by its slanting bands; otherwise plain.
   - Remarks:
-- **Giavos IV a:** a volcanic moon, heavily bombarded, with two unlike sides. **Yes,** very well: craters on one side, vents and sulfur on the other.
+- **Giavos IV a:** a volcanic moon, heavily bombarded, with two unlike sides. **Yes,** very well: craters on one side, vents and sulfur on the other. Its flows are greyer than they were.
   - Remarks:
 - **Giavos V a:** a volcanic moon, once wet, with two unlike sides. **Yes:** vents, sulfur and pale salts.
   - Remarks:
-- **Giavos VIII a:** young ice with plumes of water; a resonance that broke 180 million years ago. **Yes,** though its trenches stand out like wires at the edge of night.
+- **Giavos VIII a:** young ice with plumes of water; a resonance that broke 180 million years ago. **Yes.** Its trenches are low and soft now.
   - Remarks:
 
 ### Cialuda (`seed-774`), [sheet](look-16d-2/1-shortlist-2.jpg)
 
-- **Cialuda III:** volcanic, 325 K, no air; its surface turned over. **Partly.** Sulfur and lava, yes. The volcanoes are leaf shapes cut from black paper.
+- **Cialuda III:** volcanic, 325 K, no air; its surface turned over. **Partly.** Sulfur and lava of several ages, yes. The newest black flow still looks cut from paper.
   - Remarks:
 - **Cialuda IV:** 206 bar of steam at 785 K: oceans that boiled. **Yes,** as a closed pale deck. The deck gives no hint that it was once wet.
   - Remarks:
@@ -82,14 +82,14 @@ In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hid
   - Remarks:
 - **Cialuda VI:** a gas giant with bright ice rings. **Yes,** very well.
   - Remarks:
-- **Cialuda VII a:** a volcanic moon heated by tides, with flood lavas now. **Yes** by day, very well. By night one faint dot is all that glows.
+- **Cialuda VII a:** a volcanic moon heated by tides, with flood lavas now. **Yes** by day, very well. Its night is black: its open lava covers under half a percent of it, nearly all in one quarter, which has daylight here.
   - Remarks:
-- **Cialuda VII b:** young ice stained by sulfur, with an ocean and ice volcanoes. **Partly.** The brown patches are flat, with hard edges.
+- **Cialuda VII b:** young ice stained by sulfur, with an ocean and ice volcanoes. **Partly.** The brown patches have more in them, but their edges are still hard.
   - Remarks:
 
 ### Eileso (`seed-3639`), [sheet](look-16d-2/1-shortlist-2.jpg)
 
-- **Eileso I:** volcanic, 551 K, 3.2 Earths, once wet; lava over two thirds. **Partly.** Lava looks cut out and stuck on.
+- **Eileso I:** volcanic, 551 K, 3.2 Earths, once wet; lava over two thirds. **Mostly.** Flows of several tones now; one black volcano stands out.
   - Remarks:
 - **Eileso IV:** a sub-Neptune at 396 K. **Yes,** if plain.
   - Remarks:
@@ -102,17 +102,17 @@ In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hid
 
 ### Ono (`seed-3827`), [sheet](look-16d-2/1-shortlist-3.jpg)
 
-- **Ono III:** cratered rock 3.8 billion years old, 494 K, lava over 12%. **Partly.** The lava lies on it like stickers, and few craters show.
+- **Ono III:** cratered rock 3.8 billion years old, 494 K, lava over 12%. **Partly.** The lava still lies on it in dark spots, and few craters show.
   - Remarks:
-- **Ono V:** oceans and land, 337 K, sea over 9%; sentient life. **Partly.** The clouds are good. Land is purple, and looks half drowned.
+- **Ono V:** oceans and land, 337 K, sea over 9%; sentient life. **Yes:** green and brown land, blue seas, good clouds.
   - Remarks:
-- **Ono VI:** arid, 310 K under 9.8 bar, small seas over 2%; sentient life. **Partly.** Lava reads as sea, land is pink, and no life shows.
+- **Ono VI:** arid, 310 K under 9.8 bar, small seas over 2%; sentient life. **Mostly.** Ochre desert with small blue seas; life is only a hint of green at the shores.
   - Remarks:
 - **Ono IX:** a gas giant at 112 K. **Yes.**
   - Remarks:
-- **Ono X:** young ice at 52 K under a trace of nitrogen; extreme seasons; knocked over. **Partly.** Red ground, yes; the pale lines look scratched on.
+- **Ono X:** young ice at 52 K under a trace of nitrogen; extreme seasons; knocked over. **Partly.** Red ground, yes; the widest pale lines still look scratched on.
   - Remarks:
-- **Ono XI a:** a small moon with water plumes, heated by tides. **Yes,** though its ridges stand like wires past the edge of night.
+- **Ono XI a:** a small moon with water plumes, heated by tides. **Yes.** Its ridges no longer stand like wires.
   - Remarks:
 
 ### Fabates (`seed-588`), [sheet](look-16d-2/1-shortlist-3.jpg)
@@ -121,31 +121,31 @@ In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hid
   - Remarks:
 - **Fabates II:** 1.3 billion years old, 831 K, lava over 96%. **Weakly.** Almost nothing to see.
   - Remarks:
-- **Fabates III:** lost its ice; 3.9 billion years old; lava over half. **Partly.** Lava against older ground shows; the edges are cut-outs.
+- **Fabates III:** lost its ice; 3.9 billion years old; lava over half. **Partly.** Newer lava against older, cratered ground shows well; it is dark.
   - Remarks:
 - **Fabates IV:** lost its ice; 2.2 billion years old; lava over 71%. **Partly,** the same. Nothing on the map tells of the lost ice.
   - Remarks:
 
 ### Kava (`seed-10014`), [sheet](look-16d-2/1-shortlist-3.jpg)
 
-- **Kava I:** a hot giant, 295 Earths, 1,562 K, right by its star. **Partly.** Dark is right for its kind, but it should glow a dull red at night.
+- **Kava I:** a hot giant, 295 Earths, 1,562 K, right by its star. **Partly.** Dark is right for its kind. Its night glows so faintly that it can hardly be seen.
   - Remarks:
 - **Kava III:** a gas giant at 274 K with bright rock rings. **Yes,** very well: white water clouds.
   - Remarks:
 - **Kava III b:** a cratered moon with a basin 4,700 km wide. **Yes,** very well.
   - Remarks:
-- **Kava IV:** a gas giant at 152 K, 4 small moons. **Yes.** The storms are identical white eggs.
+- **Kava IV:** a gas giant at 152 K, 4 small moons. **Yes.**
   - Remarks:
-- **Kava IV d:** old ice at 103 K under half a bar of nitrogen; darker on its leading side. **No.** Darker ice under blue air reads as a sea, on a world far too cold for one.
+- **Kava IV d:** old ice at 103 K under half a bar of nitrogen; darker on its leading side. **Mostly.** Darker, older ice shows with its craters, and no longer looks like a sea. Whether the darker side leads can’t be told from one view.
   - Remarks:
 - **Kava V a:** a volcanic moon heated by tides. **Yes,** very well.
   - Remarks:
 
 ### Usa (`seed-6320`), [sheet](look-16d-2/1-shortlist-4.jpg)
 
-- **Usa I:** volcanic, 855 K, no air; its surface turned over; lava over a third. **Partly.** Flat lava, and rows of black ink splats for volcanoes.
+- **Usa I:** volcanic, 855 K, no air; its surface turned over; lava over a third. **Mostly.** Flows of several tones, one wide volcano, and a few small dark ones.
   - Remarks:
-- **Usa VII a:** a moon of 11 Moons' mass, with seas over 8% and complex life; lava over 85%; two unlike sides. **No.** It looks like an ocean world. No land, life or second side shows.
+- **Usa VII a:** a moon of 11 Moons' mass, with seas over 8% and complex life; lava over 85%; two unlike sides. **Mostly.** Dry brown land with a few lakes, where it looked like an ocean. Life is a hint of green, and the second side doesn’t show.
   - Remarks:
 - **Usa VII:** a sub-Neptune at 310 K, knocked over. **Yes:** its bands run nearly upright.
   - Remarks:
@@ -156,30 +156,30 @@ In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hid
 
 ### Goda (`seed-1711`), [sheet](look-16d-2/1-shortlist-4.jpg)
 
-- **Goda III:** volcanic, 472 K, no air, lava over 99%. **Weakly.** Grey blotches like cloud, and tan chips.
+- **Goda III:** volcanic, 472 K, no air, lava over 99%. **Weakly.** Soft grey blotches, like cloud, and a few tan chips.
   - Remarks:
 - **Goda V:** oceans and land, 292 K, sea over 31%; simple life; a magnetic field. **Yes.** The best of the living worlds.
   - Remarks:
-- **Goda VI:** seas over 10%, 389 K under 45 bar; knocked over. **Partly.** Thick cloud is right; its marbled threads are not.
+- **Goda VI:** seas over 10%, 389 K under 45 bar; knocked over. **Mostly.** Thick cloud with gaps over blue; its threads are still a little marbled.
   - Remarks:
 - **Goda VII:** a sub-Neptune at 226 K. **Yes,** if plain.
   - Remarks:
-- **Goda X:** young ice at 52 K, with ice volcanoes and an ocean below. **Partly.** Red ground and pale frost, yes; the brown blots are flat.
+- **Goda X:** young ice at 52 K, with ice volcanoes and an ocean below. **Yes:** red ground, pale frost that thins out, brown stains.
   - Remarks:
-- **Goda VIII b:** young ice stained by sulfur, with an ocean below that has life. **Yes,** but the ridges are too tall, and look like wires.
+- **Goda VIII b:** young ice stained by sulfur, with an ocean below that has life. **Yes.** Its ridges are low now.
   - Remarks:
 
 ### Kesi (`seed-57`), [sheet](look-16d-2/1-shortlist-4.jpg)
 
 - **Kesi III:** cratered rock 630 million years old, 350 K, lava over 98%. **Partly.** Few craters, as is right for its age. Very dark.
   - Remarks:
-- **Kesi IV:** desert at 321 K under 1.2 bar; once wet. **Mostly.** Good sand and dust colours, but the dark ground to the right goes navy blue.
+- **Kesi IV:** desert at 321 K under 1.2 bar; once wet. **Yes:** sand, dust and darker ground. Nothing looks blue.
   - Remarks:
-- **Kesi V:** oceans and land, 289 K, sea over 5%; complex life. **Partly.** Looks good, but the sea looks larger than it is, and green hardly shows.
+- **Kesi V:** oceans and land, 289 K, sea over 5%; complex life. **Yes:** small seas, green shores and a green river. Snow on the mountains to the north lies in even rows, like a print.
   - Remarks:
-- **Kesi VI:** small seas frozen over, 234 K under 12 bar of carbon dioxide. **Weakly.** Pale, with faint yellow lines that are hard to read.
+- **Kesi VI:** small seas frozen over, 234 K under 12 bar of carbon dioxide. **Weakly.** Pale, with faint rusty rivers, and it doesn’t say that seas lie frozen.
   - Remarks:
-- **Kesi VIII:** young ice at 87 K, hazy; methane rising now. **Yes,** and the double of Usa X.
+- **Kesi VIII:** young ice at 87 K, hazy; methane rising now. **Yes.** Its bands set it apart from Usa X, though the colour is the same.
   - Remarks:
 
 ### Raka (`seed-2835`), [sheet](look-16d-2/1-shortlist-5.jpg)
@@ -194,27 +194,27 @@ In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hid
   - Remarks:
 - **Raka VII:** young ice at 72 K under 0.4 bar of nitrogen; extreme seasons; knocked over. **Partly.** The seasons leave no mark that can be seen.
   - Remarks:
-- **Raka VI a:** young ice with ice volcanoes, an ocean below and life in it. **Yes.** The straight ridges cross like pickup sticks.
+- **Raka VI a:** young ice with ice volcanoes, an ocean below and life in it. **Yes.** Some straight ridges still cross like pickup sticks.
   - Remarks:
 
 ### Iandarras (`seed-1231`), [sheet](look-16d-2/1-shortlist-5.jpg)
 
-- **Iandarras II:** volcanic, 751 K, no air, lava over 65%. **Partly.** Flat two-tone lava and leaf-shaped volcanoes.
+- **Iandarras II:** volcanic, 751 K, no air, lava over 65%. **Mostly.** Flows of several tones; small dark volcanoes.
   - Remarks:
-- **Iandarras IV:** volcanic, 589 K, two unlike sides, lava over 95%. **Partly,** the same.
+- **Iandarras IV:** volcanic, 589 K, two unlike sides, lava over 95%. **Partly.** Dark all over, with small black volcanoes; its two sides don’t show from here.
   - Remarks:
 - **Iandarras V:** molten, 2,340 K under 1,000 bar of steam. **Yes,** very well. (Its Shortlist line is out of date; you said to leave it.)
   - Remarks:
 - **Iandarras VIII:** a sub-Neptune at 101 K. **Yes.**
   - Remarks:
-- **Iandarras X:** young ice at 29 K, with an ocean below. **Partly.** The frost lies in flat patches, like a map of countries.
+- **Iandarras X:** young ice at 29 K, with an ocean below. **Mostly.** Pale frost over red ground, thinning at its edges.
   - Remarks:
 
 ### Hedibi (`seed-1933`), [sheet](look-16d-2/1-shortlist-5.jpg)
 
 - **Hedibi IV:** volcanic, 448 K, no air, lava over 99%. **Weakly.** Brown blotches.
   - Remarks:
-- **Hedibi VI:** a sub-Neptune at 463 K. **Yes.** Its aurora is very bright.
+- **Hedibi VI:** a sub-Neptune at 463 K. **Yes.**
   - Remarks:
 - **Hedibi VII:** an ocean thousands of km deep, 376 K; sentient life; one face always to its star. **Yes,** very well: the cloud wound in towards the noon side.
   - Remarks:
@@ -243,4 +243,4 @@ In short: of 83 worlds, 41 tell their facts well, 26 partly, 8 weakly, 4 are hid
 ## Questions
 
 1. **Thick decks hide what a world is on the list for** (Thiandi V). True to its facts. Leave it, choose another world for the Shortlist, or give a deck breaks? **Recommend: leave it;** the Clouds filter shows the ground.
-2. **Volcanic worlds with blotches** (Lurrodis I, Goda III, Thiandi II). You put these off to a later sprint. Does that still hold, now that everything else is drawn? **Recommend: yes,** but take the ink-splat volcanoes now.
+2. **Volcanic worlds with blotches** (Lurrodis I, Goda III, Thiandi II). You put these off to a later sprint. Does that still hold, now that everything else is drawn? **Recommend: yes.** Flows and volcanoes were redrawn at step 12; the blotches were left.

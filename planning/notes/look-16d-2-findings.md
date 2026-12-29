@@ -1,5 +1,7 @@
 # Sprint 16d: what we found at look 2
 
+**A record of the pictures made at step 11;** the sheets linked here have since been replaced by new ones (step 14). Step 12 mended faults 1 to 5 and 7 to 10, and much of 6 and 12. Fault 11 is mostly left, as are, of 12, Callisto's red, the pale crust, the lone stained pool, salt pans and the red tops of aurorae.
+
 Our own reading of look 2's pictures (step 11 of [sprint-16d.md](../sprint-16d.md)), as input for step 12. Nothing was changed. About 170 worlds were looked at: the Shortlist's 83, by kind from `seed-1` to `seed-360`, and the three sea-under-hydrogen worlds found up to `seed-2400`. The sheets are in [look-16d-2/](look-16d-2/), and the user's page is [look-16d-2.md](look-16d-2.md).
 
 Faults come worst first: a picture that says something false is worse than one that is only ugly. Causes marked *(likely)* were read from the code, not tried out. Sizes: small is a few lines in one place, medium a new rule or pattern in one or two files, large several of those.
