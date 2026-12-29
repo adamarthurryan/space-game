@@ -131,7 +131,7 @@ export const frozenSea: Prepare = (input, features, width) => {
         x,
         y,
         z,
-        { wobble, kind: 0.25 * broad, flood: basin.flood, dug: Math.max(0, fresh) },
+        { wobble, kind: 0.25 * broad, flood: basin.flood, fine, dug: Math.max(0, fresh) },
         0.5 * (mix - 0.2),
       );
     },

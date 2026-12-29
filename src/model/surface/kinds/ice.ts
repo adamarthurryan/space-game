@@ -175,7 +175,14 @@ export const oldIce: Prepare = (input, features, width) => {
         x,
         y,
         z,
-        { wobble, kind, flood: basin.flood, dug: Math.max(fresh, pale, 0) },
+        {
+          wobble,
+          kind,
+          flood: basin.flood,
+          fine,
+          lean: crater.lean,
+          dug: Math.max(fresh, pale, 0),
+        },
         0.3 * dirt - 0.12 * ridges * ridge,
       );
       if (coats) {

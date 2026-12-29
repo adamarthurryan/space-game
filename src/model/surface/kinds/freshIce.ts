@@ -431,6 +431,8 @@ export const freshIce: Prepare = (input, features, width) => {
           wobble,
           kind,
           flood: basin.flood,
+          fine,
+          lean: crater.lean,
           dug: Math.max(0, fresh),
           under: 0.6 * (stain - 0.11),
           torn,
