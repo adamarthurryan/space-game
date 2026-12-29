@@ -64,17 +64,17 @@ export function dirtOf({ world, density }: Pick<SurfaceInput, 'world' | 'density
  */
 const ICE_MOVES = [95, 130] as const;
 
-/** Rad: the bright cliffs of an old moon's dark side, by half their width, and how many. */
+/** Rad: zones of bright cliffs on an old moon's dark side, some 0.1 across as Dione's, by a quarter of their width. */
 const CLIFFS = {
   count: 22,
   long: [0.25, 1.1],
-  half: [0.004, 0.011],
+  half: [0.009, 0.018],
   kind: 0,
   strays: 0.5,
 } as const;
 
 export const oldIce: Prepare = (input, features, width) => {
-  const { world, radius, gravity } = input;
+  const { world, radius, gravity, frame } = input;
   const relief = baseRelief(input);
   const detail = relief.detail(width);
   const root = createRng(world.seed);
@@ -85,7 +85,9 @@ export const oldIce: Prepare = (input, features, width) => {
 
   const pixel = (2 * Math.PI) / width;
   const basins = craterField(input, basinCraters(features), { pixel });
-  const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0), { pixel });
+  const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0, true), {
+    pixel,
+  });
   const basin = createStamp();
   const crater = createStamp();
 
@@ -103,15 +105,26 @@ export const oldIce: Prepare = (input, features, width) => {
   const ridges = Math.max(0, 1 - 1.3 * battered);
   const coats = coatsOf(input, width);
   // Cliffs of clean ice, faulted through the dark side of a moon that once stretched: Dione's and Rhea's bright wisps.
-  const split = world.traits.includes('dark-trailing') && !world.traits.includes('unlayered');
+  const split =
+    frame.leading !== undefined &&
+    world.traits.includes('dark-trailing') &&
+    !world.traits.includes('unlayered');
   const cliffs = split ? cracksOf(fork(root, 'cliffs'), 2, [CLIFFS]) : null;
+  const leadX = Math.cos(frame.leading ?? 0);
+  const leadY = Math.sin(frame.leading ?? 0);
   let cliff = 0;
+  /** How this place's noises pull each strand of a zone aside, half widths. */
+  const pulled = new Float64Array(3);
   const seeCliff = (c: number, off: number, open: number, half: number): void => {
-    // A few cliffs side by side, seen as one ragged line where the map is small.
-    const wide = Math.max(half, 0.5 * pixel);
-    const from = (Math.abs(off) * half) / (wide * open + 1e-6);
-    const much = (half / wide) * (0.55 + 0.45 * cliffs!.lots[c]!) * Math.max(0, 1 - from);
-    if (much > cliff) cliff = much;
+    // A zone of faults: strands of short scarps that wander, meet and part, each in pieces.
+    const wide = Math.max(0.22 * half, 0.8 * pixel);
+    for (let s = 0; s < 3; s++) {
+      const from = (Math.abs(off - 1.2 * (s - 1) - pulled[s]!) * half) / wide;
+      if (from >= 1) continue;
+      const there = smoothstep(-0.7, 0.3, pulled[(s + 1) % 3]! + 0.8 * (cliffs!.lots[c]! - 0.5));
+      const much = Math.min(1, (0.3 * half) / wide) * open * there * (1 - from);
+      if (much > cliff) cliff = much;
+    }
   };
   // The dirt that is left behind shows in clean ice; ice as dirty as Callisto's shows the clean frost instead.
   const hollows = 0.16 - 0.24 * smoothstep(0.2, 0.7, dirt);
@@ -163,9 +176,17 @@ export const oldIce: Prepare = (input, features, width) => {
         0.3 * dirt - 0.12 * ridges * ridge,
       );
       if (coats) {
+        // Cliffs on the side that trails only, as Dione's and Rhea's.
+        const behind = cliffs ? smoothstep(-0.1, 0.25, -(x * leadX + y * leadY)) : 0;
+        const there = behind * smoothstep(0.05, 0.3, 0.3 + kind + 0.6 * wobble);
         cliff = 0;
-        if (cliffs) cliffs.near(cell, x, y, z, seeCliff);
-        const bright = cliff * smoothstep(0.05, 0.3, 0.3 + kind + 0.6 * wobble);
+        if (there > 0) {
+          pulled[0] = Math.max(-2, Math.min(2, 4 * wobble + 8 * fine));
+          pulled[1] = Math.max(-2, Math.min(2, 4 * kind - 8 * fine));
+          pulled[2] = Math.max(-2, Math.min(2, 4 * coarse + 12 * fine));
+          cliffs!.near(cell, x, y, z, seeCliff);
+        }
+        const bright = cliff * there;
         coats(out, x, y, z, { crest, lean: crater.lean, fresh: Math.max(fresh, bright) });
         layOver(out, UNIT['water-ice'], 0.06, 0.8 * bright);
       }

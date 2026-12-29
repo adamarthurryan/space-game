@@ -35,12 +35,16 @@ export function runawayOf({
 }
 
 /**
- * The most that a veil of dust alone hides of clean ice, and `veilOn` of ice with this much dirt in it already. A little
- * fine dark dust darkens bright ice out of all proportion, since light meets many grains before it leaves (Clark 1983,
- * J. Geophys. Res. 88, 10635); on ice already dark there is little left to hide. The amount is a judgement: enough to tell
- * the sides of a clean moon apart, and far from Iapetus's black.
+ * How much of clean ice a veil of dust alone hides, and `veilOn` of ice with this much dirt in it already. A little fine
+ * dark dust darkens bright ice out of all proportion, since light meets many grains before it leaves (Clark 1983,
+ * J. Geophys. Res. 88, 10635); on ice already dark there is little left to hide.
+ *
+ * Worked out, not judged by eye: a few decimeters of dust gather on the leading side (Tamayo et al. 2011,
+ * arXiv:1106.1893, after Ostro et al. 2006, for Iapetus: the one place it is known), and small impacts stir it into a
+ * metre or two of ice, so it is about a fifth of the ground. With grains of one size that send on 0.99 of light in ice and 0.3
+ * in dust, such a mixture is as bright as ice with half of it covered.
  */
-const VEIL = 0.75;
+const VEIL = 0.5;
 export const veilOn = (dirt: number): number => VEIL * (1 - 0.7 * smoothstep(0.3, 0.8, dirt));
 
 /** What the ground at a place is like, for a coat on it. */

@@ -29,7 +29,7 @@ import { floorShows, nightIceFrom } from './kinds/wet';
 import { erosionOf } from './kinds/wetGround';
 import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
 import { canGlow, glowByDay, glowMap } from './glow';
-import { paint, rustOf } from './paint';
+import { eyeWhite, paint, rustOf } from './paint';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
 import { testInput, testInputs as freshInputs } from './testInputs';
 import { UNIT } from './units';
@@ -1239,6 +1239,98 @@ describe('the lie of the land (S16d-22)', () => {
       }
       expect(worst, `${input.world.surface} ${input.world.seed}`).toBeLessThan(0.1);
     }
+  });
+});
+
+describe('high sun (sprint 16d)', () => {
+  /** One young or old crater, seen along a line out from its middle, in its radii. */
+  const seen = (input: SurfaceInput, diameter: number, age: number) => {
+    const field = craterField(input, [{ x: 1, y: 0, z: 0, diameter, age, flooded: false }]);
+    const stamp = createStamp();
+    return (r: number) => {
+      const a = (r * diameter) / 2 / input.radius;
+      const [x, y] = [Math.cos(a), Math.sin(a)];
+      stampCraters(field, cellOf(0, a), x, y, 0, Infinity, 0, stamp);
+      return { height: stamp.height, bare: stamp.bare, fresh: stamp.fresh };
+    };
+  };
+
+  it('an icy crater wide enough has a pit in its middle, and a wider one a dome in it', () => {
+    const { callisto } = testInputs();
+    const across = (diameter: number) => {
+      const at = seen(callisto, diameter, 1e8);
+      const line = Array.from({ length: 40 }, (_, k) => at(k / 80).height);
+      return { middle: line[0]!, low: Math.min(...line), out: at(0.62).height };
+    };
+    const pitted = across(45);
+    expect(pitted.middle).toBeLessThan(pitted.out - 0.15);
+    const domed = across(140);
+    expect(domed.middle).toBeGreaterThan(domed.low + 0.2);
+  });
+
+  it('rays of a wide young crater are long, and none stand round an old one', () => {
+    const { moon } = testInputs();
+    const lit = (age: number) => {
+      const field = craterField(moon, [{ x: 1, y: 0, z: 0, diameter: 85, age, flooded: false }]);
+      const stamp = createStamp();
+      const a = (12 * 42.5) / moon.radius;
+      return Math.max(
+        ...Array.from({ length: 720 }, (_, k) => {
+          const [y, z] = [Math.cos(k / 114.6), Math.sin(k / 114.6)].map((c) => c * Math.sin(a));
+          const cell = cellOf(Math.asin(z!), Math.atan2(y!, Math.cos(a)));
+          stampCraters(field, cell, Math.cos(a), y!, z!, Infinity, 0, stamp);
+          return stamp.fresh;
+        }),
+      );
+    };
+    expect(lit(5e7)).toBeGreaterThan(0.1);
+    expect(lit(3e9)).toBe(0);
+  });
+
+  it('the eye takes bare worn ground for nearly grey, as bright as it was, and leaves the map as measured', () => {
+    const { moon, callisto, warmEarth, europa, molten } = testInputs();
+    for (const input of [moon, callisto]) {
+      const white = eyeWhite(input)!;
+      expect(white[0]).toBeLessThan(1);
+      expect(white[2]).toBeGreaterThan(1);
+      const map = mapOf(input, 64);
+      const sums = [0, 0, 0];
+      for (let k = 0; k < map.length; k++) if (k % 4 < 3) sums[k % 4]! += linear(map[k]!);
+      const [r, g, b] = sums;
+      const [near, was] = [(r! * white[0]) / (g! * white[1]), r! / g!];
+      expect(Math.abs(near - 1)).toBeLessThan(0.07);
+      expect(near).toBeLessThan(was);
+      expect((b! * white[2]) / (g! * white[1])).toBeGreaterThan(0.92);
+      const light = (c: number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+      expect(light(sums.map((c, k) => c * white[k]!)) / light(sums)).toBeCloseTo(1, 1);
+    }
+    for (const input of [warmEarth, europa, molten]) expect(eyeWhite(input)).toBeNull();
+  });
+
+  it('bright cliffs stand on the side that trails, not on the one that leads', () => {
+    const { dione } = testInputs();
+    const bare = { ...dione, density: 1200 };
+    const ground = { density: 1e-7, basins: 0, dated: [], flooded: 0 };
+    const input = withWorld(bare, {
+      traits: ['layered', 'dark-trailing'],
+      cratering: { ...dione.world.cratering!, ...ground },
+    });
+    const layers = layersOf(input, 1024);
+    const lead = directionOf(0, input.frame.leading!);
+    const bright = { ahead: 0, behind: 0 };
+    for (let at = 0; at < layers.unit.length; at++) {
+      const p = directionOf(
+        rowLatitude(Math.floor(at / 1024), 512),
+        columnLongitude(at % 1024, 1024),
+      );
+      const ahead = p.x * lead.x + p.y * lead.y;
+      if (Math.abs(ahead) < 0.4) continue;
+      // Cleaner than the ground close by on both sides: a thin line, not a patch.
+      const beside = Math.min(layers.mix[at - 3] ?? 0, layers.mix[at + 3] ?? 0);
+      if (layers.mix[at]! < beside - 80) bright[ahead > 0 ? 'ahead' : 'behind']++;
+    }
+    expect(bright.behind).toBeGreaterThan(20);
+    expect(bright.ahead).toBeLessThan(0.2 * bright.behind);
   });
 });
 

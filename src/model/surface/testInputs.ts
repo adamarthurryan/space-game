@@ -281,7 +281,16 @@ export function testInputs() {
       planet,
     ),
     /** Old ice that leads into dark dust, or whose far side a planet's ions have stained. */
-    iapetus: testInput({ ...callisto, traits: ['dark-leading'] }, moon),
+    iapetus: testInput(
+      {
+        ...callisto,
+        traits: ['dark-leading'],
+        // As the real one: cold, slow and light, which is what lets its dust run away to black. Its basins from memory.
+        temperature: 95,
+        cratering: { ...callisto.cratering!, basins: 7, largestBasin: 580, dated: [] },
+      },
+      { ...moon, radius: 734.5, gravity: 0.223, density: 1088, dayHours: 1903.9 },
+    ),
     dione: testInput({ ...callisto, traits: ['dark-trailing'] }, moon),
   };
 }

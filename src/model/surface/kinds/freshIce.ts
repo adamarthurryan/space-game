@@ -132,9 +132,11 @@ export const freshIce: Prepare = (input, features, width) => {
   );
   const basins = craterField(input, basinCraters(features), {
     pixel: (2 * Math.PI) / width,
+    slopes: false,
   });
   const craters = craterField(input, drawCraters(input, leastCrater(input, width), 0), {
     pixel: (2 * Math.PI) / width,
+    slopes: false,
   });
   const basin = createStamp();
   const crater = createStamp();

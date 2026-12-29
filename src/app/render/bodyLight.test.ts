@@ -236,6 +236,16 @@ describe('the shader', () => {
     expect(b.defines).not.toHaveProperty('LOOSE_GROUND');
   });
 
+  it('shows bare ground as the eye takes it, by a factor of the body’s own, white for none', () => {
+    const [a, b] = [new MeshLambertMaterial(), new MeshLambertMaterial()];
+    lightBody(a, { ...dust(1), white: [0.9, 1.01, 1.15] });
+    lightBody(b, dust(1));
+    expect(program(a)).toBe(program(b));
+    expect(compile(a).uniforms['uWhite']).toEqual({ value: [0.9, 1.01, 1.15] });
+    expect(compile(b).uniforms['uWhite']).toEqual({ value: [1, 1, 1] });
+    expect(compile(a).fragmentShader).toContain('* uWhite');
+  });
+
   it('goes with a glow, and leaves a plain body three.js’s own', () => {
     const m = new MeshLambertMaterial();
     lightBody(m, dust(1));

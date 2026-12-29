@@ -33,6 +33,13 @@ const DX = Int8Array.from(AROUND, (d) => d[0]);
 const DY = Int8Array.from(AROUND, (d) => d[1]);
 const DZ = Int8Array.from(AROUND, (d) => d[2]);
 
+/** Which of `sides` tells how far off each cube is, east and west, north and south, up and down. */
+const SX = DX.map((d) => d + 1);
+const SY = DY.map((d) => d + 4);
+const SZ = DZ.map((d) => d + 7);
+/** By way: the square of how far the sides of a place's own cube are from it, and 0 for no way at all. */
+const sides = new Float64Array(9);
+
 /** Cells `frequency` to a radius. */
 export function cellsOf(rng: Rng, frequency: number): Cells {
   const order = shuffle(
@@ -68,6 +75,12 @@ export function cellsOf(rng: Rng, frequency: number): Cells {
       kk = k;
       found.fill(0);
     }
+    sides[0] = fx * fx;
+    sides[2] = (1 - fx) * (1 - fx);
+    sides[3] = fy * fy;
+    sides[5] = (1 - fy) * (1 - fy);
+    sides[6] = fz * fz;
+    sides[8] = (1 - fz) * (1 - fz);
     let a = Infinity;
     let b = Infinity;
     let ax = 0;
@@ -79,14 +92,11 @@ export function cellsOf(rng: Rng, frequency: number): Cells {
     let lot = 0;
     for (let n = 0; n < 27; n++) {
       // A cube whose nearest side is past the second point found holds nothing nearer.
-      const sx = DX[n]!;
-      const sy = DY[n]!;
-      const sz = DZ[n]!;
-      const ex = sx === 0 ? 0 : sx < 0 ? fx : 1 - fx;
-      const ey = sy === 0 ? 0 : sy < 0 ? fy : 1 - fy;
-      const ez = sz === 0 ? 0 : sz < 0 ? fz : 1 - fz;
-      if (ex * ex + ey * ey + ez * ez >= b) continue;
+      if (sides[SX[n]!]! + sides[SY[n]!]! + sides[SZ[n]!]! >= b) continue;
       if (found[n] === 0) {
+        const sx = DX[n]!;
+        const sy = DY[n]!;
+        const sz = DZ[n]!;
         const h = perm[perm[perm[(i + sx) & 255]! + ((j + sy) & 255)]! + ((k + sz) & 255)]!;
         found[n] = 1;
         which[n] = h;

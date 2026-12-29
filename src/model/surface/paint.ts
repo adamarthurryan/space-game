@@ -10,6 +10,7 @@ import type { SurfaceInput } from './input';
 import { familyOf, isDryRock, isGas, type SurfaceLayers, type SurfaceSpec } from './layers';
 import { notBuilt } from './notBuilt';
 import { giantFacts } from './kinds/giantFacts';
+import { dirtOf } from './kinds/ice';
 import {
   DUSTY_LAVA,
   GIANT_COLOURS,
@@ -19,9 +20,11 @@ import {
   HYCEAN_COLOURS,
   IRON_SEA,
   METHANE_COLOURS,
+  NEW_ROCK,
   OCHRE,
   PALETTE,
   RED_STORM,
+  SEA_LAVA,
   srgbByte,
   type Reflectance,
 } from './palette';
@@ -97,12 +100,14 @@ function wornTint({ world, density }: SurfaceInput): Reflectance {
  * …and to the dark matter in its ice: neutral, as on Umbriel, where it is only what fell on clean ice; browner
  * where the body never separated, and its own carbon-bearing rock shows (Callisto); redder the colder
  * it is, where sunlight and rays have worked longest on frozen gases, as beyond Neptune.
+ *
+ * Callisto's is measured: Hubble's spectra (arXiv:2506.00151, its figure 1b, read off), as red, green and blue under
+ * sunlight, give its dark ground 1.08 of red and 0.83 of blue over green, and bright young Lofn 1.04 and 0.88.
  */
-function dirtTint({ world }: SurfaceInput): [number, number, number] {
+function dirtTint({ world }: SurfaceInput): Reflectance {
   const own = world.traits.includes('unlayered') ? 1 : world.traits.includes('layered') ? 0 : 0.45;
   const cold = Math.max(0, Math.min(1, (75 - world.temperature) / 45));
-  const red = 0.45 * own + 0.45 * cold - 0.18;
-  return [1 + 0.45 * red, 1, 1 - 0.5 * red];
+  return [1 + 0.09 * own + 0.35 * cold, 1, 1 - 0.18 * own - 0.28 * cold];
 }
 
 const greyOf = (c: Reflectance): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -282,6 +287,47 @@ export function rampAt({ ramp }: Ramp, mix: number): Reflectance {
 export const isIronSea = ({ life }: Pick<SurfaceInput['world'], 'life'>): boolean =>
   life === 'oxygen-making';
 
+/** Its cleanest ice, too, where rock was never parted from it: from the same spectra, by Lofn's. */
+function iceTint({ world: { traits, surface } }: SurfaceInput): Reflectance {
+  return surface === 'cratered-ice' && traits.includes('unlayered') ? [1.035, 1, 0.9] : [1, 1, 1];
+}
+
+/**
+ * How far an eye or a camera takes the ground it looks at for white, 0 to 1: CIECAM02's degree of adaptation (Moroney et al.
+ * 2002), 0.8 (1 − e^(−(L + 42) / 92) / 3.6), in a dark room before a screen, whose field is some 20 cd/m² (L).
+ */
+const ADAPTED = 0.8 * (1 - Math.exp(-(20 + 42) / 92) / 3.6);
+
+/**
+ * What a viewer's eye makes of a bare world's colours, as a factor on the light it sends back (S16d-22); null for no
+ * change. Ground without air is redder than sunlight, the Moon by a fifth over green, and on a black screen that is
+ * plain brown; yet anyone who looks at the Moon calls it grey, as the eye takes most of an even cast for the light's, and
+ * published pictures are balanced so. White is taken for the world's own plain, worn ground: so what differs from
+ * that on it (rust, tholins, sulfur, dust, new rock, lava) differs as much as before. The painted map stays what is measured.
+ *
+ * Only for battered airless rock and old ice, whose plain ground is most of what is seen.
+ */
+export function eyeWhite(input: SurfaceInput): Reflectance | null {
+  const family = familyOf(input.world);
+  if (isWeathered(input)) return null;
+  const plain =
+    family === 'cratered-rock'
+      ? times(rampAt({ ramp: rampOf('regolith'), fresh: 0 }, 0.55), wornTint(input))
+      : family === 'old-ice'
+        ? rampAt(rampsOf(input)[UNIT['water-ice']]!, dirtOf(input))
+        : null;
+  if (!plain) return null;
+  const grey = greyOf(plain);
+  const seen = plain.map((c) => (grey / c) ** ADAPTED) as never as Reflectance;
+  // As bright as it was.
+  const keep = grey / greyOf(times(plain, seen));
+  return [seen[0] * keep, seen[1] * keep, seen[2] * keep];
+}
+const rampOf = (unit: SurfaceUnit): readonly Reflectance[] => {
+  const { clean, dark } = PALETTE[unit]!;
+  return [clean, dark];
+};
+
 /** Each unit's on this world, by its index; null for one with no colour yet. */
 export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
   const { world } = input;
@@ -295,12 +341,14 @@ export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
   const dry = isDryRock(familyOf(world));
   const rock = rockColour(input);
   const dirt = dirtTint(input);
+  const stain = iceTint(input);
   return UNITS.map((u) => {
     const own = giant[u];
     if (own) return { ramp: own, fresh: 0 };
     const colour = u === 'water' && isIronSea(world) ? IRON_SEA : PALETTE[u];
     if (!colour) return null;
     let { clean, dark } = colour;
+    if (u === 'lava' && familyOf(world) === 'cratered-rock') dark = SEA_LAVA;
     let fresh = colour.fresh - 1;
     if (ROCK.has(u)) {
       if (weather) {
@@ -323,7 +371,10 @@ export function rampsOf(input: SurfaceInput): (Ramp | null)[] {
         dark = times(dark, u === 'lava' ? mixed(rock, [1, 1, 1], 0.6 * rustOf(input)) : rock);
       }
     }
-    if (u === 'water-ice') dark = times(dark, dirt);
+    if (u === 'water-ice') {
+      dark = times(dark, dirt);
+      clean = times(clean, stain);
+    }
     if (u === 'plants') {
       clean = times(clean, starGreen(input.star.temperature));
       dark = times(dark, starGreen(input.star.temperature));
@@ -463,11 +514,12 @@ export function startPainting(
   const breadths = shadesOf(height, lit);
   const shades: { level: Float32Array; up: number; down: number; half: number }[] = [];
   // Every colour worked out once, by unit and mix.
-  const colours = rampsOf(input).map((c) => {
+  const colours = rampsOf(input).map((c, u) => {
     if (!c) return null;
     const table = new Float32Array(3 * 256);
     for (let m = 0; m < 256; m++) table.set(rampAt(c, m / 255), 3 * m);
-    return { table, fresh: c.fresh };
+    // …and when new, as a factor on each part.
+    return { table, fresh: NEW_ROCK.map((h) => (ROCK.has(UNITS[u]!) ? h : 1) * (1 + c.fresh)) };
   });
   // Clouds have no ground under them to shade.
   const flat = isGas(input.world);
@@ -496,17 +548,19 @@ export function startPainting(
       // Reflectances add by the ground each kind covers, so the two are mixed as light, before sRGB.
       const part = share[at]! / 255;
       const m = 3 * mix[at]!;
-      const own = relief * (1 + colour.fresh * young) * (1 - part);
-      let r = own * colour.table[m]!;
-      let g = own * colour.table[m + 1]!;
-      let b = own * colour.table[m + 2]!;
+      const own = relief * (1 - part);
+      const f = colour.fresh;
+      let r = own * (1 + (f[0]! - 1) * young) * colour.table[m]!;
+      let g = own * (1 + (f[1]! - 1) * young) * colour.table[m + 1]!;
+      let b = own * (1 + (f[2]! - 1) * young) * colour.table[m + 2]!;
       if (part > 0) {
         const next = colourOf(other[at]!);
         const n = 3 * otherMix[at]!;
-        const its = relief * (1 + next.fresh * young) * part;
-        r += its * next.table[n]!;
-        g += its * next.table[n + 1]!;
-        b += its * next.table[n + 2]!;
+        const its = relief * part;
+        const e = next.fresh;
+        r += its * (1 + (e[0]! - 1) * young) * next.table[n]!;
+        g += its * (1 + (e[1]! - 1) * young) * next.table[n + 1]!;
+        b += its * (1 + (e[2]! - 1) * young) * next.table[n + 2]!;
       }
       const o = 4 * at;
       out[o] = byteOf(r);

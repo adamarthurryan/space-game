@@ -156,9 +156,9 @@ export const floorShare = (diameter: number, gravity: number): number => {
 export interface Middle {
   /** `peak` is one hill or a cluster, `ring` a ring of them. */
   kind: 'none' | 'peak' | 'ring' | 'pit' | 'dome';
-  /** km it rises over the floor; how deep, for a pit. */
+  /** km it rises over the floor; how deep, for a pit; for a dome, over the floor of its pit. */
   height: number;
-  /** Its reach from the centre, as a share of the crater's radius: a ring's own radius. */
+  /** Its reach from the centre, as a share of the crater's radius: a ring's own radius, and a pit's, with a dome in it or not. */
   reach: number;
   /** Hills in it. */
   hills: number;
@@ -174,12 +174,26 @@ const PEAKS_KM = [15, 30] as const;
 const RINGS_KM = [170, 250] as const;
 /**
  * The same on ice, at Ganymede's and Callisto's gravity: peaks from some 2 km (transition I of Schenk 2002), pits from
- * 26 km (II), which are about 0.2 D across, and domes in them from about 60 to 175 km (Schenk et al.
+ * 26 km (II), and domes in them from about 60 to 175 km (Schenk et al.
  * 2004; Bjonnes et al. 2024, arXiv:2403.15653), where craters turn to scars.
  */
 const ICE_PEAKS_KM = [2, 5] as const;
 const ICE_PITS_KM = [24, 32] as const;
 const ICE_DOMES_KM = [50, 75] as const;
+/**
+ * km, whatever the crater's width: how far a pit's floor lies under the crater's, how far the raised ground round it stands
+ * over that, and how high a dome stands in it. Means of the 11 craters of Ganymede and Callisto between 40 and 253 km that
+ * White et al. 2025 measured (their table 2: 0.07 to 0.7, 0.5 to 1.2, 0.4 to 1.4). By the same table that ground ends
+ * at 0.55 of the crater's radius, the pit is 0.18 of it in craters of 40 to 76 km, about 0.3 at 105 and 0.4 from 170, and
+ * a dome 0.62 of its pit.
+ */
+const PIT_KM = 0.3;
+const PIT_BANK_KM = 0.75;
+const DOME_KM = 0.85;
+const PIT_BANK = 0.55;
+const DOME_SHARE = 0.62;
+const pitReach = (d: number): number =>
+  0.17 + 0.13 * smoothstep(50, 105, d) + 0.1 * smoothstep(105, 170, d);
 /** Not every crater of the right size has a peak that shows, even new: about one in eight has slumped or drowned in melt. */
 const PEAKLESS = 0.12;
 
@@ -197,8 +211,9 @@ export function middleOf(diameter: number, gravity: number, icy: boolean, lot: n
   const peak = 0.032 * d ** 0.9 * s;
   const { depth } = icy ? iceShape(diameter, gravity) : rockShape(diameter, gravity);
   if (icy) {
-    if (past(ICE_DOMES_KM, d)) return { kind: 'dome', height: 0.35 * depth, reach: 0.22, hills: 1 };
-    if (past(ICE_PITS_KM, d)) return { kind: 'pit', height: 0.4 * depth, reach: 0.17, hills: 1 };
+    const reach = pitReach(d);
+    if (past(ICE_DOMES_KM, d)) return { kind: 'dome', height: DOME_KM * s, reach, hills: 1 };
+    if (past(ICE_PITS_KM, d)) return { kind: 'pit', height: PIT_KM * s, reach, hills: 1 };
     if (missing || !past(ICE_PEAKS_KM, d)) return none;
     return { kind: 'peak', height: Math.min(peak, 0.6 * depth), reach: 0.2, hills: 1 };
   }
@@ -259,6 +274,12 @@ export function iceShape(diameter: number, gravity: number): { depth: number; ri
  * less gravity. 50 km at Callisto's is about what its Valhalla shows in pictures, not a measured mean.
  */
 const RING_SPACING = 50;
+/**
+ * km across, at Ganymede's and Callisto's gravity: from the first a scar has rings past its own edge, and by the second out
+ * to nearly twice as far. Valhalla's ridges and troughs lie close out to about 950 km from its middle, and lone troughs go
+ * on to 1,500 to 1,900 km (as arXiv:2205.05221 gives them); narrower scars, as Ganymede's palimpsests, have none so far.
+ */
+const RINGED_KM = [600, 1900] as const;
 
 // ---- The craters of a map --------------------------------------------------------------------------
 
@@ -347,13 +368,26 @@ const GONE = 1.8;
 const FILLING = [0.4, 0.95] as const;
 /** Young craters are drawn to this share of the least other: too small to have a shape there, but bright. */
 export const SPECK = 1 / 6;
+/**
+ * …and older ones to this share, where they are asked for and as long as their walls are steep enough to shed their soil:
+ * the bright points that old ground is full of under a high sun. By how worn that is, for a bowl new at the angle
+ * of repose.
+ */
+const OLD_SPECK = 1 / 2;
+const WALLS_STAND = 0.7;
 
 /**
- * The craters under 300 km and of at least `least` km, largest first (the young ones, to `SPECK` of that, after the rest). A
+ * The craters under 300 km and of at least `least` km, largest first (the young ones, to `SPECK` of that, after the rest);
+ * with `specks` also those too small to have a shape whose walls still stand. A
  * finer map's list has all of a coarser one's. Where lava covers a share of the ground the rest has that many more than
  * the mean, as those the lava buried are drawn too (up to the most a surface holds).
  */
-export function drawCraters(input: SurfaceInput, least: number, buried: number): Crater[] {
+export function drawCraters(
+  input: SurfaceInput,
+  least: number,
+  buried: number,
+  specks = false,
+): Crater[] {
   const c = input.world.cratering;
   if (!c || !(c.density > 0)) return [];
   const rng = fork(createRng(input.world.seed), 'craters');
@@ -374,17 +408,19 @@ export function drawCraters(input: SurfaceInput, least: number, buried: number):
   const out: Crater[] = [];
   // The size law as a Poisson process: each next crater's count from the top is an exponential step on.
   let above = fell * BASIN_KM ** -fellSlope;
+  const finest = specks ? OLD_SPECK * least : least;
   while (out.length < MOST_CRATERS) {
     above -= Math.log(1 - next(rng));
     const diameter = (fell / above) ** (1 / fellSlope);
-    if (diameter < least) break;
+    if (diameter < finest) break;
     const place = drawPlace(rng);
     const age = drawAge(rng, oldest, span, fell / area);
     // The young are drawn apart, below, down to smaller ones.
     if (age < young) continue;
     const since = above * youngerThan(age, oldest, span, fell / area);
     const worn = since / (CRATER_CAP * area * diameter ** -slope);
-    if (worn < GONE) out.push({ ...place, diameter, age, flooded: false, worn });
+    if (worn < (diameter < least ? WALLS_STAND : GONE))
+      out.push({ ...place, diameter, age, flooded: false, worn });
   }
   const last = fork(createRng(input.world.seed), 'young craters');
   const since = Math.min(density, STEADY_RAIN * young) * area;
@@ -408,15 +444,24 @@ const GRID_COLUMNS = 2 * GRID_ROWS;
 /** Craters ready to draw, oldest first, with the cells each may touch (S16d-21). */
 export interface CraterField {
   count: number;
-  /** Cell k's craters are `items[starts[k]]` up to `items[starts[k + 1]]`, oldest first. */
+  /** Cell k's craters are `items[starts[k]]` up to `items[starts[k + 1]]`, oldest first; with quarters, each quarter's. */
   starts: Uint32Array;
   items: Uint32Array;
+  /**
+   * Where each item is and how far it reaches (x, y, z and the cosine) in the same order: most are ruled out by that, and side by side
+   * they are read many times faster than from all over `data`.
+   */
+  near: Float64Array;
   /** `STRIDE` numbers a crater. */
   data: Float64Array;
   /** What each rayed crater threw out, by direction: `EJECTA_NUMBERS` each. */
   ejecta: Float32Array;
+  /** Each cell cut in four (`quarterOf`). */
+  quartered: boolean;
   /** Some lie under lava and some on it (`FieldOptions.over`), so they are stamped apart as well as together. */
   split: boolean;
+  /** Not ice: its slopes go bare by their steepness. */
+  rocky: boolean;
 }
 
 /** What a field of craters is told of the ground they lie on. */
@@ -427,32 +472,37 @@ export interface FieldOptions {
   shaping?: number;
   /** Rad: a pixel's width, over which narrow bright rims are averaged. */
   pixel?: number;
+  /** Whether anyone asks how bare its slopes are (`Stamp.bare`): 0 all over if not, which is faster. */
+  slopes?: boolean;
+  /** Whether anyone asks how bright its ejecta are far out: if not, only what they pile up is looked for, which is faster. */
+  rays?: boolean;
 }
 
-const STRIDE = 43;
-const X = 0;
-const Y = 1;
-const Z = 2;
+const STRIDE = 48;
+// First what is asked of every crater near a place, side by side.
+const X = 8;
+const Y = 9;
+const Z = 12;
 /** The cosine of the angle it reaches to. */
-const REACH = 3;
+const REACH = 21;
 /** One over the chord from its centre to its rim. */
 const INVERSE = 4;
-const DEPTH = 5;
-const RIM = 6;
+const DEPTH = 22;
+const RIM = 37;
 /** The flat floor's share of the radius. */
-const FLOOR = 7;
-const AGE = 8;
+const FLOOR = 40;
+const AGE = 0;
 /** Its class of size: it wipes out what smaller and like-sized ones left before. */
-const CLASS = 9;
+const CLASS = 1;
 /** 1 when new to 0 when its rays are gone: brighter than its ground. */
 const FRESH = 10;
 const RAYS = 11;
 /** 0 for a bowl to 1 for a flat scar. */
-const SCAR = 12;
+const SCAR = 3;
 /** Rings from the centre to the rim, for a scar. */
 const RINGS = 13;
 const PHASE = 14;
-/** What stands in its middle (`Middle`), km high, under 0 for a pit… */
+/** What stands in its middle (`Middle`), km high; for a pit on ice, the dome in it, or 0… */
 const PEAK = 15;
 /** …out to this many radii… */
 const PEAK_REACH = 16;
@@ -464,9 +514,9 @@ const EJECTA = 19;
 /** Where in the shared streaks its own begin. */
 const STREAKS = 20;
 /** 1 for one that lies on the lava round it. */
-const OVER = 21;
+const OVER = 5;
 /** 1 for one under the lava, and wide enough for its level to go by. */
-const SHAPES = 22;
+const SHAPES = 6;
 /** Two directions across the centre's own: east (its z is 0) and north. */
 const EAST = 23;
 const NORTH = 25;
@@ -474,21 +524,31 @@ const NORTH = 25;
 const OUTLINE = 28;
 /** The wall's rise, as the power of the way up it: 1 for an even slope, more where it is steepest under the rim. */
 const WALL = 34;
-/** How bare its steepest slopes are, 0 to 1, and how far in from the rim that goes, in radii. */
+/** On rock the tangent of its steepest slope, on ice how bare what it dug is, 0 to 1; and how far in from the rim that goes, in radii. */
 const BARE = 35;
 const SCARP = 36;
 /** Half a pixel, in radii. */
-const HALF_PIXEL = 37;
+const HALF_PIXEL = 7;
 /** …and how many hills; 0 for a ring of peaks. */
 const HILLS = 38;
 /** Steps the wall has slumped in: 0 for a bowl. */
 const TERRACES = 39;
 /** 1 for a speck: too small for a shape on this map, only a bright spot. */
-const SPOT = 40;
+const SPOT = 2;
 /** How much of its height its rim has lost here and there, 0 to 1. */
 const BROKEN = 41;
 /** What it dug up, against the ground round it: −1 paler to 1 darker. */
 const DUG = 42;
+/** Over 0 for a pit on ice, with its bank: how tall they stand beside Ganymede's. */
+const PITTED = 43;
+/** Radii to a scar's farthest ring. */
+const RINGS_TO = 44;
+/** How bright a speck's walls are over it, and over how many radii they are spread. */
+const WALLS = 45;
+/** Its ejecta at the rim, over the depth of ground turned over since. */
+const THROWN = 46;
+/** How much old soil what it threw out dug up and mixed in, over its own, at one radius (`LOCAL`). */
+const MIXED = 47;
 
 /** How far out the raised ground round a crater goes, in radii. */
 const BLANKET = 1.9;
@@ -509,10 +569,17 @@ const CLASSES = [0.35, 0.12, 0.035];
 export function craterField(
   input: SurfaceInput,
   craters: readonly Crater[],
-  { over, shaping = 0, pixel = (2 * Math.PI) / 2048 }: FieldOptions = {},
+  {
+    over,
+    shaping = 0,
+    pixel = (2 * Math.PI) / 2048,
+    slopes = true,
+    rays: far = true,
+  }: FieldOptions = {},
 ): CraterField {
   const { radius, gravity } = input;
   const icy = isIcyBody(input);
+  const rows = pixel <= QUARTERED ? 2 * GRID_ROWS : GRID_ROWS;
   const oldest = oldestGround(input);
   const rayLife = rayLifeOf(oldest);
   const rayed = new Set<Crater>();
@@ -522,15 +589,14 @@ export function craterField(
     .slice(0, MOST_RAYED)
     .sort((d, e) => d.age - e.age)) {
     if (layers > LAYERS_OF_RAYS) break;
-    layers += Math.min(1, ((USUAL_RAY * c.diameter) / 2 / radius) ** 2 / 4);
+    layers += Math.min(1, ((RAYS_COVER * c.diameter) / 2 / radius) ** 2 / 4);
     rayed.add(c);
   }
   const sorted = craters.slice().sort((a, b) => b.age - a.age);
   const data = new Float64Array(sorted.length * STRIDE);
   const ejecta = new Float32Array(rayed.size * EJECTA_NUMBERS);
   let thrown = 0;
-  const cells: number[] = [];
-  const ids: number[] = [];
+  const within = createWithin();
   sorted.forEach((c, k) => {
     const o = k * STRIDE;
     const angle = c.diameter / 2 / radius;
@@ -551,11 +617,15 @@ export function craterField(
     if (half > 0.75) {
       // Under a pixel and a half wide: its bright blanket, spread over as much of the map as shows it.
       const wide = Math.max(BLANKET_EDGE, 1.5 * half);
-      data[o + SPOT] = wide;
+      const kept = Math.exp(-(c.worn ?? 0));
+      // …and its walls, which are most of it, where they are still steep.
+      const walls = icy ? kept ** 2 : smoothstep(SHEDS[0], SHEDS[1], REPOSE * kept);
+      data[o + SPOT] = fresh > 0 ? wide : 1.5 * half;
       data[o + SHOWS] = fresh * (BLANKET_EDGE / wide) ** 2;
-      const reach = angle * wide;
+      data[o + WALLS] = walls * Math.min(1, 1 / (1.5 * half)) ** 2;
+      const reach = angle * data[o + SPOT]!;
       data[o + REACH] = Math.cos(reach);
-      if (fresh > 0) addToCells(c, reach, k, cells, ids);
+      if (fresh > 0 || walls > 0) addToCells(c, reach, k, within, rows);
       return;
     }
     const scar = icy ? relaxationOf(c.diameter, gravity, c.age, oldest) : 0;
@@ -570,7 +640,10 @@ export function craterField(
     if (rays > 0) {
       const seed = createRng(Math.floor(own * 2 ** 32));
       out = throwEjecta(ejecta, thrown * EJECTA_NUMBERS, seed, fresh);
+      if (!far) out = Math.min(out, ROUGH_TO);
       data[o + EJECTA] = thrown++;
+      data[o + THROWN] = rimEjecta(c.diameter) / gardened(c.age);
+      data[o + MIXED] = LOCAL * (c.diameter / 2) ** 0.87;
       data[o + STREAKS] = own * STREAK_AROUND;
     }
     const reach = Math.min(Math.PI, angle * Math.max(BLANKET, out));
@@ -590,8 +663,8 @@ export function craterField(
     const steepest = (power * (deep + high)) / wall;
     // Ice slumps to gentler slopes. There a crater digs through what lies dark on the ice to cleaner ice, and shows so
     // all over until it is worn down: Callisto's bright craters.
-    const sheds = icy ? kept ** 2 * (1 - scar) : smoothstep(SHEDS[0], SHEDS[1], steepest);
-    data[o + BARE] = sheds;
+    const sheds = icy ? kept ** 2 * (1 - scar) : steepest;
+    data[o + BARE] = slopes ? sheds : 0;
     // How far down the wall that lasts: until its slope falls to the middle of the two.
     const least = (SHEDS[0] + SHEDS[1]) / 2 / Math.max(steepest, 1e-9);
     data[o + SCARP] = icy
@@ -606,9 +679,17 @@ export function craterField(
     data[o + SCAR] = scar;
     data[o + RAYS] = rays;
     data[o + RINGS] = (c.diameter / 2 / RING_SPACING) * (gravity / ICE_MOON_GRAVITY);
+    data[o + RINGS_TO] =
+      1.06 + 0.82 * smoothstep(...RINGED_KM, (c.diameter * gravity) / ICE_MOON_GRAVITY);
     data[o + PHASE] = own * 2 * Math.PI;
     const middle = middleOf(c.diameter, gravity, icy, lot(97));
-    data[o + PEAK] = (middle.kind === 'pit' ? -1 : 1) * middle.height * kept * (1 - scar);
+    const pitted = middle.kind === 'pit' || middle.kind === 'dome';
+    data[o + PEAK] = pitted
+      ? middle.kind === 'dome'
+        ? middle.height * kept * (1 - scar)
+        : 0
+      : middle.height * kept * (1 - scar);
+    data[o + PITTED] = pitted ? (ICE_MOON_GRAVITY / gravity) * kept * (1 - scar) : 0;
     data[o + PEAK_REACH] = middle.reach;
     data[o + HILLS] = middle.hills;
     data[o + FLOODED] = c.flooded ? 1 : 0;
@@ -630,11 +711,29 @@ export function craterField(
       data[o + OUTLINE + 2 * n] = by * Math.cos(turn);
       data[o + OUTLINE + 2 * n + 1] = by * Math.sin(turn);
     });
-    addToCells(c, reach, k, cells, ids);
+    addToCells(c, reach, k, within, rows);
   });
 
-  const { starts, items } = byCell(cells, ids);
-  return { count: sorted.length, starts, items, data, ejecta, split: over !== undefined };
+  const { starts, items } = byCell(within, rows);
+  const near = new Float64Array(4 * items.length);
+  for (let k = 0; k < items.length; k++) {
+    const o = items[k]! * STRIDE;
+    near[4 * k] = data[o + X]!;
+    near[4 * k + 1] = data[o + Y]!;
+    near[4 * k + 2] = data[o + Z]!;
+    near[4 * k + 3] = data[o + REACH]!;
+  }
+  return {
+    count: sorted.length,
+    starts,
+    items,
+    data,
+    ejecta,
+    near,
+    quartered: rows > GRID_ROWS,
+    split: over !== undefined,
+    rocky: !icy,
+  };
 }
 
 /** Things by cell: cell k's are `items[starts[k]]` up to `items[starts[k + 1]]`, in the order given. */
@@ -643,58 +742,98 @@ export interface ByCell {
   items: Uint32Array;
 }
 
-function byCell(cells: readonly number[], ids: readonly number[]): ByCell {
-  const starts = new Uint32Array(GRID_ROWS * GRID_COLUMNS + 1);
-  for (const cell of cells) starts[cell + 1]!++;
+/** Which cells things lie in, as they are found: pairs of a cell and a thing, in one array that grows. */
+interface Within {
+  pairs: Uint32Array;
+  count: number;
+}
+const createWithin = (): Within => ({ pairs: new Uint32Array(1 << 12), count: 0 });
+
+function byCell({ pairs, count }: Within, rows = GRID_ROWS): ByCell {
+  const starts = new Uint32Array(2 * rows * rows + 1);
+  for (let n = 0; n < count; n += 2) starts[pairs[n]! + 1]!++;
   for (let k = 0; k < starts.length - 1; k++) starts[k + 1]! += starts[k]!;
   const fill = starts.slice();
-  const items = new Uint32Array(ids.length);
-  for (let k = 0; k < ids.length; k++) items[fill[cells[k]!]!++] = ids[k]!;
+  const items = new Uint32Array(count / 2);
+  for (let n = 0; n < count; n += 2) items[fill[pairs[n]!]!++] = pairs[n + 1]!;
   return { starts, items };
 }
 
 /** The same grid for other things than craters: each a place and how far it reaches, rad. */
 export function gridOf(things: readonly { at: Vec3; reach: number }[]): ByCell {
-  const cells: number[] = [];
-  const ids: number[] = [];
-  things.forEach(({ at, reach }, k) => addToCells(at, reach, k, cells, ids));
-  return byCell(cells, ids);
+  const within = createWithin();
+  things.forEach(({ at, reach }, k) => addToCells(at, reach, k, within));
+  return byCell(within);
 }
 
+/**
+ * Craters on a large map have each cell cut in four, by the sine of its middle latitude and the direction of its middle
+ * longitude: cell k's quarters are 4k to 4k + 3.
+ */
+const MIDDLES = Float64Array.from({ length: GRID_ROWS }, (_, row) =>
+  Math.sin(Math.PI / 2 - ((row + 0.5) * Math.PI) / GRID_ROWS),
+);
+const middleLongitude = (column: number) => ((column + 0.5) * 2 * Math.PI) / GRID_COLUMNS - Math.PI;
+const EASTS = Float64Array.from({ length: 2 * GRID_COLUMNS }, (_, k) =>
+  (k & 1 ? Math.sin : Math.cos)(middleLongitude(k >> 1)),
+);
+function quarterOf(cell: number, x: number, y: number, z: number): number {
+  const column = cell % GRID_COLUMNS;
+  const south = z <= MIDDLES[(cell - column) / GRID_COLUMNS]!;
+  const east = y * EASTS[2 * column]! >= x * EASTS[2 * column + 1]!;
+  return 4 * cell + (south ? 2 : 0) + (east ? 1 : 0);
+}
+/** Rad: a map whose pixels are no wider than this has quarters. A small one's few craters are found as fast without. */
+const QUARTERED = (1.5 * 2 * Math.PI) / 2048;
+
 /** Every cell a cap of this radius (rad) round a place may touch: rows it spans, and columns by its width. */
-function addToCells(c: Vec3, reach: number, k: number, cells: number[], ids: number[]): void {
+function addToCells(c: Vec3, reach: number, k: number, within: Within, rows = GRID_ROWS): void {
+  const all = 2 * rows;
   const latitude = Math.asin(Math.max(-1, Math.min(1, c.z)));
   const longitude = Math.atan2(c.y, c.x);
-  const rowOf = (lat: number) =>
-    Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(((Math.PI / 2 - lat) / Math.PI) * GRID_ROWS)));
-  const top = rowOf(latitude + reach);
-  const bottom = rowOf(latitude - reach);
+  const top = rowAt(latitude + reach, rows);
+  const bottom = rowAt(latitude - reach, rows);
   const overPole = Math.abs(latitude) + reach >= Math.PI / 2;
   const half = overPole
     ? Math.PI
     : Math.asin(Math.min(1, Math.sin(reach) / Math.cos(latitude))) + 1e-9;
-  const columnOf = (lon: number) => Math.floor(((lon + Math.PI) / (2 * Math.PI)) * GRID_COLUMNS);
   // A cap is narrower away from the latitude where it is widest: each row by its own width, for the great caps rays reach.
-  const widest = overPole ? 0 : Math.asin(Math.sin(latitude) / Math.cos(reach));
-  const step = Math.PI / GRID_ROWS;
+  const narrows = !overPole && bottom > top + 1;
+  const widest = narrows ? Math.asin(Math.sin(latitude) / Math.cos(reach)) : 0;
+  const level = narrows ? Math.cos(reach) : 0;
+  const up = Math.sin(latitude);
+  const out = Math.cos(latitude);
+  const step = Math.PI / rows;
   for (let row = top; row <= bottom; row++) {
     let wide = half;
-    if (!overPole && bottom > top + 1) {
+    if (narrows) {
       const north = Math.PI / 2 - row * step;
       const lat = Math.max(north - step, Math.min(north, widest));
-      const cos =
-        (Math.cos(reach) - Math.sin(lat) * Math.sin(latitude)) /
-        (Math.cos(lat) * Math.cos(latitude));
+      const cos = (level - Math.sin(lat) * up) / (Math.cos(lat) * out);
       wide = Math.acos(Math.max(-1, Math.min(1, cos))) + 1e-9;
     }
-    const first = columnOf(longitude - wide);
-    const last = Math.min(first + GRID_COLUMNS - 1, columnOf(longitude + wide));
+    const first = Math.floor(((longitude - wide + Math.PI) / (2 * Math.PI)) * all);
+    const last = Math.min(
+      first + all - 1,
+      Math.floor(((longitude + wide + Math.PI) / (2 * Math.PI)) * all),
+    );
+    const start = rows === GRID_ROWS ? row * all : 4 * (row >> 1) * GRID_COLUMNS + 2 * (row & 1);
+    const needed = within.count + 2 * (last - first + 1);
+    if (needed > within.pairs.length) {
+      const more = new Uint32Array(Math.max(needed, 2 * within.pairs.length));
+      more.set(within.pairs);
+      within.pairs = more;
+    }
+    const { pairs } = within;
     for (let column = first; column <= last; column++) {
-      cells.push(row * GRID_COLUMNS + (((column % GRID_COLUMNS) + GRID_COLUMNS) % GRID_COLUMNS));
-      ids.push(k);
+      const place = column < 0 ? column + all : column >= all ? column - all : column;
+      pairs[within.count++] = start + (rows === GRID_ROWS ? place : 4 * (place >> 1) + (place & 1));
+      pairs[within.count++] = k;
     }
   }
 }
+const rowAt = (latitude: number, rows: number): number =>
+  Math.max(0, Math.min(rows - 1, Math.floor(((Math.PI / 2 - latitude) / Math.PI) * rows)));
 
 /** The grid cell a place is in. */
 export function cellOf(latitude: number, longitude: number): number {
@@ -719,15 +858,31 @@ const EJECTA_NUMBERS = 2 * AROUND;
  */
 const BLANKET_EDGE = 2.35;
 /**
- * Radii: the longest ray. Tycho's reach some 35, over a quarter of the way round the Moon, and those of Hokusai and
- * Debussy on Mercury farther (read off their pictures). Few of a crater's are so long…
+ * Radii: how long rays are. On the Moon they reach 8 ± 4 of their crater's widths on the mean, and Mercury's grow with
+ * their craters as the Moon's do (Braden & Robinson 2013, known here by a report of it, not read): 16 radii, twice as far or half
+ * for one in six. The longest known go farther: Tycho's some 35, those of Hokusai on Mercury more (read off pictures).
  */
-const LONGEST_RAY = 60;
-/** …and by this many the ground they cover, on the mean, is reckoned. */
-const USUAL_RAY = 22;
+const USUAL_RAY = 16;
+const LONGEST_RAY = 50;
+/** Radii by which the ground that a crater's rays reach over is reckoned: past the usual, as the longest count. */
+const RAYS_COVER = 22;
+/** Radii: past this there are only rays, and not the thin dusting between them. */
+const HAZE_TO = 8;
+/** Radii: past this what fell piles up to nothing that shows. */
+const ROUGH_TO = 5;
+/**
+ * m of ejecta at a crater's rim: 0.14 R^0.74, falling as r^−3 (McGetchin, Settle & Head 1973, quoted from memory). So a wide crater's
+ * lie thick, and stay bright, out to more radii than a narrow one's.
+ */
+const rimEjecta = (km: number): number => 0.14 * (500 * km) ** 0.74;
+/**
+ * m of ground turned over in so many years, 2.2 cm × (millions)^0.45 (Morris 1978, as Jordan et al. 2022 give it, from Apollo's
+ * cores): less than this much of new rock is lost in the old soil it lies on.
+ */
+const gardened = (years: number): number => 0.022 * (Math.max(1e5, years) / 1e6) ** 0.45;
 
 /**
- * What one young crater threw out: a blanket with a lobed edge, and a few long rays among many short
+ * What one young crater threw out: a blanket with a lobed edge, and many short rays and some long
  * ones, each its own length. One that struck at a slant (half of them came in under 45°) threw least back
  * the way it came: Tycho's gap to the west. The thin far ends of rays darken first, so an older one's are shorter. Gives how far it
  * reaches, in radii.
@@ -738,12 +893,14 @@ function throwEjecta(out: Float32Array, start: number, rng: Rng, fresh: number):
   const slant = 0.9 * (1 - smoothstep(0.35, 0.8, height));
   const from = 2 * Math.PI * next(rng);
   const rays: { at: number; length: number; wide: number }[] = [];
-  const long = 4 + Math.floor(7 * next(rng));
+  const long = 7 + Math.floor(9 * next(rng));
   for (let k = 0; k < long; k++) {
+    // About a bell in the logarithm, with the mean and the spread above.
+    const bell = next(rng) + next(rng) + next(rng) - 1.5;
     rays.push({
       at: 2 * Math.PI * next(rng),
-      length: 5 + (LONGEST_RAY - 5) * next(rng) ** 1.7 * fresh ** 1.5,
-      wide: 0.02 + 0.06 * next(rng),
+      length: 2.5 + Math.min(LONGEST_RAY, USUAL_RAY * 4 ** bell) * fresh ** 1.5,
+      wide: 0.03 + 0.09 * next(rng) ** 2,
     });
   }
   for (let k = 0; k < 26; k++) {
@@ -779,7 +936,7 @@ function throwEjecta(out: Float32Array, start: number, rng: Rng, fresh: number):
       if (far > out[start + AROUND + k]!) out[start + AROUND + k] = far;
     }
   }
-  let farthest = 0;
+  let farthest = HAZE_TO;
   for (let k = 0; k < AROUND; k++) farthest = Math.max(farthest, out[start + AROUND + k]!);
   return farthest;
 }
@@ -812,6 +969,13 @@ export function streakAt(around: number, outward: number): number {
   return near + t * (c + s * (d - c) - near);
 }
 
+/**
+ * What flies far strikes hard and digs up old, dark soil: 0.0183 × (km flown)^0.87 times its own weight of it (Oberbeck et al.
+ * 1975, quoted from memory). So a wide crater's far ejecta are paler than its own ground, and no more.
+ */
+const LOCAL = 0.0183;
+/** The most it can come to, thickest ray and all, over `THROWN` / r², past 5 radii. */
+const EJECTA_MOST = 4.2;
 /** What `ejectaAt` finds; module-level so that a pixel allocates nothing. */
 const ejected = { bright: 0, rough: 0 };
 
@@ -838,20 +1002,36 @@ function ejectaAt(
   const far = ejecta[start + AROUND + k0]! * (1 - part) + ejecta[start + AROUND + k1]! * part;
   ejected.bright = 0;
   ejected.rough = 0;
-  if (r >= far) return;
+  if (r >= far && r >= HAZE_TO) return;
   const own = data[o + STREAKS]!;
   const outward = Math.log(r);
   // Drawn out from the crater, with clumps where the small craters its larger blocks made lie.
+  const t = Math.min(1, (r - 1) / (far - 1));
   const streak = streakAt(turn * STREAK_AROUND + own, 3 * outward + own);
+  // Past the longest ray here, and between the patches, there is nothing.
+  if (t >= 1 && r > 1.5 * edge && streak < 0.3 + 0.045 * r) return;
   const clump = streakAt(turn * STREAK_AROUND + 2 * own, 9 * outward + own);
-  // Thinning as it lies farther out: as r^−3 by weight, but a dusting still brightens the ground.
   const blanket = 1 - smoothstep(0.7 * edge, 1.15 * edge, r + 0.5 * (streak - 0.5));
-  const t = (r - 1) / (far - 1);
-  const ray = ((1 - t * t) * (0.2 + 1.3 * streak * (0.4 + clump))) / (1 + 0.07 * (r - 1));
-  ejected.bright = Math.min(1, Math.max(blanket * (0.62 + 0.4 * streak), ray));
-  if (r > 1.2)
+  // Far out a ray is chains of small craters, each with its own bright spot, and thin dust between them.
+  const fleck = streakAt(turn * STREAK_AROUND * 3 + 5 * own, 2.6 * r + own);
+  const ray = (1 - t) * (0.2 + 1.8 * streak) * (0.2 + 1.8 * clump * fleck);
+  // Past the blanket what lies between them is in patches with bare ground between, fewer the farther out.
+  const haze = 2 * Math.max(0, streak - 0.3 - 0.045 * r) * (0.4 + fleck);
+  // More and more of what flies far lies in the rays: they thin out by one power less.
+  const lies = (data[o + THROWN]! * (haze + r * ray)) / (r * r * r);
+  // Least to be seen in the rays, whose lumps struck deep enough to dig up ground that light had not reached.
+  const old = (data[o + MIXED]! * Math.exp(0.87 * outward)) / (1 + 6 * ray);
+  const thin = lies / ((lies + 1) * (1 + old));
+  const ends = 1 - smoothstep(0.5, 1, r / Math.max(far, HAZE_TO));
+  ejected.bright = Math.min(1, Math.max(blanket * (0.66 + 0.4 * streak), thin * ends));
+  if (r > 1.2 && r < ROUGH_TO)
     ejected.rough =
-      0.5 * smoothstep(1.2, 1.5, r) * (clump * streak - 0.25) * (1 - t) * Math.min(1, 3 / (r * r));
+      0.5 *
+      smoothstep(1.2, 1.5, r) *
+      (1 - smoothstep(3, ROUGH_TO, r)) *
+      (clump * streak - 0.25) *
+      (1 - t) *
+      Math.min(1, 3 / (r * r));
 }
 
 // ---- Stamping -------------------------------------------------------------------------------------
@@ -965,6 +1145,14 @@ const heights = new Float64Array(CLASSES.length + 1);
 const heightsBelow = new Float64Array(CLASSES.length + 1);
 const heightsAbove = new Float64Array(CLASSES.length + 1);
 
+/** The most craters looked at for one place, and what is known of each. */
+const MOST_NEAR = 1024;
+const nearOnes = new Uint32Array(MOST_NEAR);
+const nearDots = new Float64Array(MOST_NEAR);
+const nearShows = new Float64Array(MOST_NEAR);
+/** 1 and the most an outline bends (`OUTLINE`: three waves on the oldest). */
+const MOST_UNEVEN = 1.29;
+
 /**
  * All of a field's craters at a place, oldest first, no older than `since` (years), into `out`. `wobble`,
  * about ±0.3, bends their outlines. `partly` fades the older ones.
@@ -980,7 +1168,7 @@ export function stampCraters(
   out: Stamp,
   partly?: Renewals,
 ): void {
-  const { starts, items, data, ejecta, split } = field;
+  const { starts, items, near: nearby, data, ejecta, split, rocky } = field;
   // A plain loop: `fill` is a call out of the compiled code, slow for so few.
   for (let s = 0; s < heights.length; s++) heights[s] = heightsBelow[s] = heightsAbove[s] = 0;
   let freshAbove = 0;
@@ -996,15 +1184,47 @@ export function stampCraters(
   let shore = 1;
   let centre = 0;
   let lean = 0;
-  const end = starts[cell + 1]!;
-  for (let k = starts[cell]!; k < end; k++) {
+  // Newest first, to leave out what one that covers this place has wiped out whole.
+  let count = 0;
+  /** The class of size that is wiped, and all under it; past the last for none. */
+  let wipes = heights.length;
+  let over = 0;
+  // Within so much of its radius a place is inside a crater however its outline bends.
+  const surely = 1 / (MOST_UNEVEN + 0.22 * Math.abs(wobble));
+  const own = field.quartered ? quarterOf(cell, x, y, z) : cell;
+  const first = starts[own]!;
+  for (let k = starts[own + 1]! - 1; k >= first; k--) {
+    const at = 4 * k;
+    const dot = x * nearby[at]! + y * nearby[at + 1]! + z * nearby[at + 2]!;
+    if (dot <= nearby[at + 3]!) continue;
     const o = items[k]! * STRIDE;
-    const dot = x * data[o]! + y * data[o + 1]! + z * data[o + 2]!;
-    if (dot <= data[o + REACH]!) continue;
     const age = data[o + AGE]!;
-    if (age > since) continue;
+    if (age > since) break;
+    const cls = data[o + CLASS]!;
+    // On ground that lava parts, only with those on the same side of it.
+    if (cls >= wipes && (!split || data[o + (over ? SHAPES : OVER)]! === 0)) continue;
     const shows = partly ? leftOf(partly, age) : 1;
-    if (shows === 0) continue;
+    if (shows === 0 || count === MOST_NEAR) continue;
+    nearOnes[count] = o;
+    nearDots[count] = dot;
+    nearShows[count++] = shows;
+    if (
+      cls < wipes &&
+      shows === 1 &&
+      data[o + SPOT]! === 0 &&
+      data[o + SCAR]! === 0 &&
+      (!split || data[o + SHAPES]! + data[o + OVER]! > 0) &&
+      Math.sqrt(Math.max(0, 2 - 2 * dot)) * data[o + INVERSE]! < surely
+    ) {
+      wipes = cls;
+      over = data[o + OVER]!;
+    }
+  }
+  while (count-- > 0) {
+    const o = nearOnes[count]!;
+    const dot = nearDots[count]!;
+    const age = data[o + AGE]!;
+    const shows = nearShows[count]!;
     const chord = Math.sqrt(Math.max(0, 2 - 2 * dot));
     let r = chord * data[o + INVERSE]!;
     if (data[o + SPOT]! > 0) {
@@ -1012,7 +1232,13 @@ export function stampCraters(
       if (t >= 1) continue;
       const spot = shows * data[o + SHOWS]! * (1 - t * t);
       if (spot > fresh) fresh = spot;
-      if (spot > freshAbove && data[o + OVER]! > 0) freshAbove = spot;
+      const u = r / (1.5 * data[o + HALF_PIXEL]!);
+      const walls = u < 1 ? shows * data[o + WALLS]! * (1 - u * u) : 0;
+      if (walls > bare) bare = walls;
+      if (data[o + OVER]! > 0) {
+        if (spot > freshAbove) freshAbove = spot;
+        if (walls > bareAbove) bareAbove = walls;
+      }
       continue;
     }
     // Which way from its middle, and its outline there.
@@ -1041,8 +1267,28 @@ export function stampCraters(
     const cls = data[o + CLASS]!;
     const scar = data[o + SCAR]!;
 
-    // Beyond the blanket there are only rays.
-    if (r < BLANKET) {
+    // Past where it hides anything, a plain crater only slopes off: most of what is near a place is that.
+    if (
+      r >= 1.4 &&
+      r - data[o + HALF_PIXEL]! >= 1.12 &&
+      r < BLANKET &&
+      scar === 0 &&
+      (data[o + HILLS]! > 0 || !(data[o + PEAK]! > 0))
+    ) {
+      const t = (1 / (r * r * r) - BLANKET_END) / (1 - BLANKET_END);
+      const low = 1 - data[o + BROKEN]! * Math.max(0, Math.min(1, 0.4 - round));
+      const h = shows * data[o + RIM]! * low * t;
+      heights[cls]! += h;
+      if (split) {
+        if (data[o + SHAPES]! > 0) heightsBelow[cls]! += h;
+        else if (data[o + OVER]! > 0) heightsAbove[cls]! += h;
+      }
+      crest += shows * t;
+      const f = shows * data[o + FRESH]!;
+      const near = (BLANKET - r) / (BLANKET - 1);
+      if (f > 0) fresh = fresh * (1 - near) + f * near;
+      if (data[o + OVER]! > 0) freshAbove = freshAbove * (1 - near) + f * near;
+    } else if (r < BLANKET) {
       // How much of the older ground it wiped out.
       const wiped = shows * (r < 1 ? 1 : r < 1.4 ? 1 - (r - 1) / 0.4 : 0);
       const depth = shows * data[o + DEPTH]!;
@@ -1052,15 +1298,24 @@ export function stampCraters(
       let h: number;
       let c: number;
       let steep = 0;
+      /** On a wall wide enough to show its steps, how steep it is here beside its steepest. */
+      let step = 0;
       if (r < floor) {
         h = -depth;
         c = -1;
       } else if (r < 1) {
         let t = (r - floor) / (1 - floor);
         const steps = data[o + TERRACES]!;
-        if (steps > 0)
-          t += (0.11 / steps) * Math.sin(2 * Math.PI * steps * t + 2 * round) * 4 * t * (1 - t);
-        const up = t ** data[o + WALL]!;
+        let riser = 1;
+        if (steps > 0) {
+          const turn = 2 * Math.PI * steps * t + 2 * round;
+          t += (0.11 / steps) * Math.sin(turn) * 4 * t * (1 - t);
+          riser = 1 + 0.6 * Math.cos(turn);
+        }
+        // A power, by the way that is fastest here.
+        const up = t <= 0 ? 0 : Math.exp(data[o + WALL]! * Math.log(t));
+        if (rocky && data[o + SCARP]! > 5 * data[o + HALF_PIXEL]!)
+          step = Math.max(0.01, (riser * up) / Math.max(t, 0.05));
         h = -depth + (depth + rim) * up;
         c = -1 + 2 * up;
       } else {
@@ -1068,8 +1323,32 @@ export function stampCraters(
         h = rim * t;
         c = t;
       }
-      const sheds = data[o + BARE]!;
-      if (sheds > 0) {
+      let sheds = data[o + BARE]!;
+      let grain = 0.5;
+      // Rock whose wall is nowhere so steep here, or lies out of this pixel's reach, needs no closer look.
+      if (
+        rocky &&
+        !(data[o + PITTED]! > 0) &&
+        (sheds * (1.22 + 0.35 * round) * Math.max(1, step) <= SHEDS[0] ||
+          (step === 0 &&
+            (r + data[o + HALF_PIXEL]! <= 1 - data[o + SCARP]! ||
+              r - data[o + HALF_PIXEL]! >= 1.12)))
+      )
+        sheds = 0;
+      if (sheds > 0 && r > 0.4 && r < 1.2) {
+        // Slides here, ledges and soil there: a wall is no even ring.
+        const own = data[o + PHASE]!;
+        grain = streakAt(9 * r * turnX + 20 * own, 9 * r * turnY + 7 * own);
+      }
+      // Steeper on one side than another, so one near the limit is bare only in arcs: whole rings are new craters'.
+      if (rocky && sheds > 0)
+        sheds = smoothstep(
+          SHEDS[0],
+          SHEDS[1],
+          sheds * (0.72 + 0.35 * round + 0.5 * grain) * (step > 0 ? step : 1),
+        );
+      if (step > 0) steep = shows * sheds * low * (0.4 + 0.9 * grain);
+      else if (sheds > 0) {
         // As much of this pixel as the scarp fills.
         const half = data[o + HALF_PIXEL]!;
         const from = Math.max(r - half, 1 - data[o + SCARP]!);
@@ -1079,19 +1358,29 @@ export function stampCraters(
             (shows *
               sheds *
               low *
-              (0.5 + 0.5 * Math.max(0, Math.min(1, 0.7 + round))) *
+              (0.35 + 0.65 * Math.max(0, Math.min(1, 0.45 + round + 0.6 * (grain - 0.5)))) *
               (to - from)) /
             (2 * half);
       }
       const peak = data[o + PEAK]!;
-      if (peak !== 0 && r < 0.75) {
-        const much = middleAt(data, o, r, turnX, turnY, round);
-        h += shows * peak * much;
-        if (peak > 0) {
-          c += much;
-          const shown = (data[o + HILLS]! > 0 ? 0.8 : 0.35) * shows * much * sheds;
+      const pitted = data[o + PITTED]!;
+      if (pitted > 0) {
+        if (r < PIT_BANK + 0.05) {
+          const stands = pitAt(r * (1 + 0.1 * round), data[o + PEAK_REACH]!, pitted, peak);
+          h += shows * stands;
+          // Crests and hollows as elsewhere: a kilometre at Ganymede's gravity is a whole one.
+          c += Math.max(0, stands) / pitted + 0.5 * Math.min(0, stands / pitted);
+          const shown = shows * sheds * Math.min(1, Math.max(0, stands) / pitted);
           if (shown > steep) steep = shown;
         }
+      } else if (peak > 0 && r < 0.75) {
+        const much = middleAt(data, o, r, turnX, turnY, round);
+        // Hills are as steep as their crater's walls, all round.
+        const stands = rocky ? smoothstep(SHEDS[0], SHEDS[1], data[o + BARE]!) : sheds;
+        h += shows * peak * much;
+        c += much;
+        const shown = (data[o + HILLS]! > 0 ? 0.8 : 0.35) * shows * much * stands;
+        if (shown > steep) steep = shown;
       }
       c *= shows;
       if (data[o + HILLS]! === 0 && data[o + PEAK]! > 0) {
@@ -1107,14 +1396,22 @@ export function stampCraters(
         // A pale middle, ragged, then rings to the rim, fainter outward, each broken here and there.
         const patch = 1 - smoothstep(0.28, 0.42, r + 0.25 * wobble);
         let rings = 0;
-        if (r > 0.3 && r < 1.06) {
-          const n = data[o + RINGS]!;
-          const wave = Math.cos(2 * Math.PI * n * r ** 0.85 + data[o + PHASE]!);
+        const farthest = data[o + RINGS_TO]!;
+        if (r > 0.3 && r < farthest) {
           const broken = Math.max(0, Math.min(1, 0.75 + 2.2 * wobble));
-          // Narrow bright ridges with wide dark troughs between, as Valhalla's.
-          rings = (Math.max(0, wave) ** 3 - 0.3) * broken * (1.25 - r) * 1.2;
-          // Fading in and out: a ring cut off at a line would be a cliff.
-          rings *= smoothstep(0.3, 0.36, r) * (1 - smoothstep(0.96, 1.06, r));
+          if (broken > 0) {
+            const n = data[o + RINGS]!;
+            const wave = Math.max(
+              0,
+              Math.cos(2 * Math.PI * n * Math.exp(0.85 * Math.log(r)) + data[o + PHASE]!),
+            );
+            // Past the edge they thin out, and more of each is missing.
+            const strong = r < 1 ? 1.2 * (1.25 - r) : 0.3 * Math.max(0, Math.min(1, 0.8 + round));
+            // Narrow bright ridges with wide dark troughs between, as Valhalla's.
+            rings = (wave * wave * wave - 0.3) * broken * strong;
+            // Fading in and out: a ring cut off at a line would be a cliff.
+            rings *= smoothstep(0.3, 0.36, r) * (1 - smoothstep(farthest - 0.35, farthest, r));
+          }
         }
         h += depthOfRing(rim) * rings;
         const w = 1 - scar;
@@ -1153,7 +1450,7 @@ export function stampCraters(
       const near = r < 1 ? 1 : (BLANKET - r) / (BLANKET - 1);
       if (f > 0 || r < 1) fresh = fresh * (1 - near) + f * near;
       bare = Math.max(bare * (1 - wiped), steep);
-      dug += (data[o + DUG]! - dug) * (r < 1 ? 0.7 : 0.7 * wiped);
+      dug += (data[o + DUG]! - dug) * wiped;
       if (data[o + OVER]! > 0) {
         freshAbove = freshAbove * (1 - near) + f * near;
         bareAbove = Math.max(bareAbove * (1 - wiped), steep);
@@ -1169,7 +1466,9 @@ export function stampCraters(
       if (r < 1.02) flood = data[o + FLOODED]! > 0 ? (r < 0.92 ? r - 2 : 0) : 2 - r;
     }
     const rays = shows * data[o + RAYS]!;
-    if (rays > 0 && r > 1) {
+    // Far out, only where it could still be brighter than what is there: its ground is no longer rough.
+    const most = (EJECTA_MOST * data[o + THROWN]!) / (r * r);
+    if (rays > 0 && r > 1 && (r < 5 || (rays * most) / (1 + most) > fresh)) {
       ejectaAt(data, o, ejecta, x, y, z, r);
       const thrown = rays * ejected.bright;
       if (thrown > fresh) fresh = thrown;
@@ -1203,8 +1502,21 @@ export function stampCraters(
 }
 
 /**
- * What stands in a crater's middle, 0 to 1 of its height, `r` radii out: hills, a ring of them in pieces, or one round
- * dome or pit.
+ * km, against the floor, of a pit on ice `r` radii out, its raised bank, and the dome in it (`dome` km, or 0). `scale` is
+ * how much taller than on Ganymede things stand under this gravity.
+ */
+function pitAt(r: number, reach: number, scale: number, dome: number): number {
+  const crest = reach + 0.35 * (PIT_BANK - reach);
+  const bank =
+    r < crest
+      ? -PIT_KM + (PIT_KM + PIT_BANK_KM) * smoothstep(0.5 * reach, crest, r)
+      : PIT_BANK_KM * (1 - smoothstep(crest, PIT_BANK + 0.05, r));
+  const q = r / (DOME_SHARE * reach);
+  return scale * bank + (q < 1 ? dome * (1 - q * q * q * q) : 0);
+}
+
+/**
+ * What stands in a crater's middle, 0 to 1 of its height, `r` radii out: hills, or a ring of them in pieces.
  */
 function middleAt(
   data: Float64Array,

@@ -74,7 +74,7 @@ const { SURFACE_TYPES } = await load('src/model/system/body.ts');
 const { surfaceInputOf } = await load('src/model/surface/input.ts');
 const { surfaceFeatures } = await load('src/model/surface/features.ts');
 const { familyOf, surfaceLayers } = await load('src/model/surface/layers.ts');
-const { paint } = await load('src/model/surface/paint.ts');
+const { eyeWhite, paint } = await load('src/model/surface/paint.ts');
 const { slopeMap } = await load('src/model/surface/slopes.ts');
 const { glowMap, glowByDay } = await load('src/model/surface/glow.ts');
 if (opt.kind && !SURFACE_TYPES.includes(opt.kind)) {
@@ -250,6 +250,18 @@ for (const { seed, input } of worlds) {
     byDay: glowByDay(input),
   };
   const ms = [middle - start, performance.now() - middle].map((t) => Math.round(t));
+  // As the map shows it: the eye takes a bare world's own ground for nearly white.
+  const white = eyeWhite(input);
+  if (white) {
+    const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const coded = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+    const seen = white.map((f) =>
+      Uint8Array.from({ length: 256 }, (_, v) =>
+        Math.min(255, Math.round(255 * coded(f * linear(v / 255)))),
+      ),
+    );
+    for (let k = 0; k < map.data.length; k++) if (k % 4 < 3) map.data[k] = seen[k % 4][map.data[k]];
+  }
   // The alpha is the water mask, not how clear the map is.
   for (let k = 3; k < map.data.length; k += 4) map.data[k] = 255;
   const { world, radius, density } = input;

@@ -143,6 +143,7 @@ const LIGHT = /* glsl */ `
 #ifdef LOOSE_GROUND
 uniform float uLoose;
 uniform float uGroundAlbedo;
+uniform vec3 uWhite;
 vec3 dustLight( const in vec3 albedo, const in float toStar, const in float toEye ) {
   vec3 r = clamp( albedo, 0.0, 1.0 );
   vec3 under = ( 1.0 + 2.0 * toStar + r * ( 1.0 - 2.0 * toStar ) ) * ( 1.0 + 2.0 * toEye + r * ( 1.0 - 2.0 * toEye ) );
@@ -174,7 +175,7 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
   if ( toStar <= 0.0 ) return;
   float toEye = max( dot( geometryNormal, geometryViewDir ), 1e-3 );
 #ifdef LOOSE_GROUND
-  vec3 share = mix( vec3( toStar ), dustLight( material.diffuseColor * uGroundAlbedo, toStar, toEye ), uLoose );
+  vec3 share = mix( vec3( toStar ), dustLight( material.diffuseColor * uGroundAlbedo, toStar, toEye ), uLoose ) * uWhite;
 #else
   vec3 share = vec3( toStar );
 #endif
@@ -205,6 +206,11 @@ export interface BodyLight {
   /** Ground without air: how loose (`looseGround`), and its true albedo over its map's. */
   dust: { loose: number; albedo: number } | null;
   /**
+   * What the eye makes of its colours, as a factor on red, green and blue (`eyeWhite` in `model/surface/paint.ts`): only on
+   * the light its ground sends back, and only with `dust`. Left out for none.
+   */
+  white?: Rgb | null;
+  /**
    * Open water: where from, its own map's alpha (1 less the water's share, `paint.ts`) or the map's
    * colour (the real Earth); the air over it (`clearAir`); and the haze its shell is drawn with, 0 to 1, which
    * hides that share of the glint on its way down and again on its way up.
@@ -216,7 +222,7 @@ export interface BodyLight {
  * Gives a Lambert material this light. Bodies that need the same parts share a compiled program; what is a
  * body's own is in uniforms. One with neither has three.js's own shader. Call it again when its map changes kind.
  */
-export function lightBody(material: MeshLambertMaterial, { dust, water }: BodyLight): void {
+export function lightBody(material: MeshLambertMaterial, { dust, water, white }: BodyLight): void {
   const others = Object.entries(material.defines ?? {}).filter(
     ([name]) => name !== 'LOOSE_GROUND' && name !== 'OPEN_WATER',
   );
@@ -233,6 +239,7 @@ export function lightBody(material: MeshLambertMaterial, { dust, water }: BodyLi
     if (dust) {
       shader.uniforms['uLoose'] = { value: dust.loose };
       shader.uniforms['uGroundAlbedo'] = { value: dust.albedo };
+      shader.uniforms['uWhite'] = { value: [...(white ?? [1, 1, 1])] };
     }
     if (water) {
       shader.uniforms['uAir'] = { value: [...water.air] };

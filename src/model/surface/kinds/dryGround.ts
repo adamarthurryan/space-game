@@ -63,7 +63,16 @@ const FED = 0.75;
 const FED_TO = [0.9, 2.2] as const;
 
 /** How far the ground round a crater may stand over the lava that still finds its way in, in the same units. */
-const REACHES = 0.1;
+const REACHES = 0.04;
+/** …and where volcanoes still feed it, or it is deep in sand. */
+const REACHES_FED = 0.1;
+/**
+ * How much of the finer relief shores don't go by. A sea is flow on flow, each filling the hollows the last one left and
+ * lapping over what stands lower than it is thick, so its edge follows hills and craters and not every hummock: followed to
+ * the last, the noise that stands for those made shores of lace, and stray ponds on ground of no slope. Only where the
+ * floods ended long ago: on a volcanic world flows are fresh and their edges ragged.
+ */
+const LAPPED = 0.75;
 /** How much finer relief frays a basin's outline. */
 const RAGGED = 3;
 /** …and no more than so, so that the grid of basins can allow for it: out to 1.12 radii, bent. */
@@ -100,8 +109,10 @@ export interface DryPlace {
   ground: number;
   /** km of lava's level over the ground, under 0 where it stands higher. */
   depth: number;
-  /** km, without the craters under 300 km. */
+  /** km, without the craters under 300 km, and with what shores go by of the finer relief (`LAPPED`). */
   open: number;
+  /** km: the ground, as shores go by it. */
+  bank: number;
   /** km it stands out of the lava; under 0, in it. */
   dry: number;
   /** Of volcanoes; its `flow` past 1 where no flow reaches. */
@@ -128,6 +139,7 @@ export const createDryPlace = (): DryPlace => ({
   elevation: 0,
   ground: 0,
   open: 0,
+  bank: 0,
   depth: 0,
   dry: 0,
   eruption: createEruption(),
@@ -202,14 +214,19 @@ export function dryGround(
   /** The flooded basins: lava stands higher round them. */
   const fed = basins
     .filter((b) => b.flooded)
-    .map(({ x, y, z, diameter }) => ({ x, y, z, inverse: 1 / chordOf(diameter / 2 / radius) }));
+    .map(({ x, y, z, diameter }) => {
+      const chord = chordOf(diameter / 2 / radius);
+      // The cosine it reaches to: past it, there is no need to look closer.
+      return { x, y, z, inverse: 1 / chord, reach: 1 - (FED_TO[1] * chord) ** 2 / 2 };
+    });
   /** How far a place shares the source of the flooded basins near it, 0 to 1. */
   const fedAt = (x: number, y: number, z: number, wobble: number): number => {
     let most = 0;
     for (const b of fed) {
-      const away = 2 - 2 * (x * b.x + y * b.y + z * b.z);
-      const r = Math.sqrt(Math.max(0, away)) * b.inverse;
-      if (r < FED_TO[1]) most = Math.max(most, 1 - smoothstep(...FED_TO, r * (1 + 0.5 * wobble)));
+      const dot = x * b.x + y * b.y + z * b.z;
+      if (dot <= b.reach) continue;
+      const r = Math.sqrt(Math.max(0, 2 - 2 * dot)) * b.inverse;
+      most = Math.max(most, 1 - smoothstep(...FED_TO, r * (1 + 0.5 * wobble)));
     }
     return most;
   };
@@ -239,15 +256,23 @@ export function dryGround(
    * The ground at a place, but for the lava: all of `DryPlace` that doesn't hang on its level. Craters too small for
    * a small map are drawn all the same where lava's shores go by them.
    */
+  /** Battered and long dead, whose lava and craters are all there is to see. */
+  const battered = world.surface === 'cratered';
+  const lapped = battered ? LAPPED : 0;
+  const reaches = (battered ? REACHES : REACHES_FED) * scale;
   const groundFor = (
     wide: number,
     least = Math.min(leastCrater(input, wide), SHAPING * radius),
+    /** False where only its height is asked for. */
+    seen = true,
   ) => {
     const detail = relief.detail(wide);
-    const craters = craterField(input, drawCraters(input, least, cover), {
+    const specks = seen && battered && least === leastCrater(input, wide);
+    const craters = craterField(input, drawCraters(input, least, cover, specks), {
       pixel: (2 * Math.PI) / wide,
       over: (c) => cover > 0 && c.age < ageOf(crustAt(c.x, c.y, c.z)),
       shaping: SHAPING * radius,
+      rays: seen,
     });
     const erupt = volcanoField(volcanoes, (2 * Math.PI) / wide);
     return (cell: number, x: number, y: number, z: number, out: DryPlace): void => {
@@ -266,8 +291,8 @@ export function dryGround(
       const bend = (out.bend = Math.max(-MOST_BEND, Math.min(MOST_BEND, wobble + RAGGED * fine)));
       stampCraters(basinField, cell, x, y, z, Infinity, bend, basin);
       stampCraters(craters, cell, x, y, z, basin.renewed, 0.6 * wobble, crater, basin.partly);
-      out.open = scale * (base + fine) + basin.height;
-      let ground = out.open + crater.below;
+      out.open = scale * (base + (1 - lapped) * fine) + basin.height;
+      let ground = scale * (base + fine) + basin.height + crater.below;
       if (volcanoes.length > 0) {
         erupt(cell, x, y, z, wobble, fine, eruption);
         ground += eruption.height;
@@ -277,6 +302,7 @@ export function dryGround(
         ground += riftRelief(out.rift, riftDepth);
       }
       out.ground = ground;
+      out.bank = ground - lapped * scale * fine;
     };
   };
 
@@ -311,22 +337,24 @@ export function dryGround(
   /** How far a place stands out of the lava, km; under 0, in it. */
   const dryAt = (
     raised: number,
-    ground: number,
+    bank: number,
     open: number,
     level: number,
     flow: number,
   ): number => {
     // It gets into a crater from the plain beside it, not from under it: one well above the lava stays dry.
-    const out = Math.max(ground - level, open - level - REACHES * scale);
+    const out = Math.max(bank - level, open - level - reaches);
     // A volcano's flows lie on the ground as it is.
     return flow < 1 ? Math.min(out, scale * flow - raised) : out;
   };
 
   const flood = (levels: Levels, cell: number, x: number, y: number, z: number, out: DryPlace) => {
-    const { crater, eruption, ground } = out;
+    const { crater, eruption, ground, bank, open } = out;
     const level = levelAt(levels, cell, x, y, z, out.bend);
-    const depth = (out.depth = Math.min(level - ground, level - out.open + REACHES * scale));
-    out.dry = dryAt(levels.raised, ground, out.open, level, eruption.flow);
+    out.dry = dryAt(levels.raised, bank, open, level, eruption.flow);
+    // No deeper than the shore is far below it, so that the ground has no step there.
+    const under = Math.max(bank - level, open - level - reaches);
+    const depth = (out.depth = Math.min(level - ground, -under));
     let fill = 0;
     if (depth > 0) {
       // Level near its shores; where it is deepest, what it buried still shows a little, as it sinks and cools.
@@ -345,7 +373,7 @@ export function dryGround(
   let known = found.get(input);
   if (!known) {
     // Only by the craters that shape the shores: the rest are thousands, and change no level.
-    const groundAt = groundFor(LEVEL_WIDTH, SHAPING * radius);
+    const groundAt = groundFor(LEVEL_WIDTH, SHAPING * radius, false);
     const place = createDryPlace();
     const cells = Uint32Array.from(LEVEL_POINTS, (p) =>
       cellOf(Math.asin(p.z), Math.atan2(p.y, p.x)),
@@ -359,11 +387,13 @@ export function dryGround(
     const wobbles = new Float64Array(LEVEL_POINTS.length);
     const flows = new Float64Array(LEVEL_POINTS.length);
     const opens = new Float64Array(LEVEL_POINTS.length);
+    const banks = new Float64Array(LEVEL_POINTS.length);
     const grounds = Float64Array.from(LEVEL_POINTS, (p, k) => {
       const height = heightOf(p, cells[k]!);
       wobbles[k] = place.bend;
       flows[k] = place.eruption.flow;
       opens[k] = place.open;
+      banks[k] = place.bank;
       return height;
     });
     let low = Infinity;
@@ -390,7 +420,7 @@ export function dryGround(
       const cell = cells[k]!;
       const { x, y, z } = LEVEL_POINTS[k]!;
       const level = levelAt(levels, cell, x, y, z, wobbles[k]!, feds[k]);
-      return dryAt(levels.raised, grounds[k]!, opens[k]!, level, flows[k]!);
+      return dryAt(levels.raised, banks[k]!, opens[k]!, level, flows[k]!);
     };
     if (cover > 0 && cover < 1) {
       const covered = (raised: number): number => {

@@ -19,6 +19,7 @@ import { bodyOrientation } from '../../../model/system/orientation';
 import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input';
 import { glowByDay } from '../../../model/surface/glow';
 import { familyOf } from '../../../model/surface/layers';
+import { eyeWhite } from '../../../model/surface/paint';
 import type { SurfaceDetail } from '../../store/settings';
 import { lightBody } from '../bodyLight';
 import {
@@ -169,7 +170,10 @@ export class BodyLayer implements MapLayer {
           ? new MeshBasicMaterial({ color: tint, toneMapped: false })
           : new MeshLambertMaterial({ color: tint });
       if (material instanceof MeshLambertMaterial)
-        lightBody(material, bodyLight(body, !!texture || !!surface));
+        lightBody(material, {
+          ...bodyLight(body, !!texture || !!surface),
+          white: surface && eyeWhite(surface),
+        });
       const mesh = new Mesh(this.geometry, material);
       mesh.scale.setScalar(body.radius);
       mesh.name = id;
@@ -266,7 +270,8 @@ export class BodyLayer implements MapLayer {
   /** A generated world's own maps (sprint 16d): until the first comes, it stays as it is. */
   private wearOwn(b: BodyMesh, input: SurfaceInput): void {
     const m = b.mesh.material;
-    if (m instanceof MeshLambertMaterial) lightBody(m, bodyLight(b.body, true));
+    if (m instanceof MeshLambertMaterial)
+      lightBody(m, { ...bodyLight(b.body, true), white: eyeWhite(input) });
     b.skin = this.surfaces.add(input, ({ map, normalMap, emissiveMap }) => {
       if (!(m instanceof MeshLambertMaterial)) return;
       // Only a first map, or the first with slopes or without, changes the shader.

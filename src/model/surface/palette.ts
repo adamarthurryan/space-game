@@ -20,6 +20,19 @@ export interface UnitColour {
   fresh: number;
 }
 
+/**
+ * New rock's hue beside old soil's, as a factor: light and the star's wind redden ground as they darken it. Clementine saw
+ * fresh highland craters some 15% less red from 415 to 750 nm than the soil round them (quoted from memory), of which these
+ * are red's and blue's parts; on NASA's colour map of the Moon the brightest 2% is as much bluer than the dullest third.
+ */
+export const NEW_ROCK: Reflectance = [0.955, 1, 1.05];
+
+/**
+ * The dark end of an airless battered world's lava, bluest where richest in titanium: some 5% bluer over green than the
+ * ground round it, as between the Moon's seas and its highlands on NASA's colour map, and no more.
+ */
+export const SEA_LAVA: Reflectance = [0.0515, 0.0485, 0.0452];
+
 /** Only the units drawn so far: painting another is an error, not a wrong colour. A giant's are below. */
 export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   // The Moon: feldspar highlands, and the iron-rich ground of its far side's great basin.
@@ -27,8 +40,8 @@ export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   // Mercury's plains, poor in iron and nearly as pale as the ground round them, to the Moon's seas, blue-grey where
   // richest in titanium.
   lava: { clean: [0.142, 0.128, 0.114], dark: [0.052, 0.049, 0.048], fresh: 1.9 },
-  // Rhea's clean ice, to Callisto's dark plains.
-  'water-ice': { clean: [0.66, 0.68, 0.7], dark: [0.095, 0.08, 0.066], fresh: 1.25 },
+  // Rhea's clean ice, to ground as dark as Callisto's and Umbriel's: neutral here, as Umbriel's (`dirtTint` in paint.ts).
+  'water-ice': { clean: [0.66, 0.68, 0.7], dark: [0.0825, 0.081, 0.079], fresh: 1.25 },
   // Snow new each winter, to old firn with the dust of a summer on it.
   snow: { clean: [0.76, 0.78, 0.8], dark: [0.46, 0.45, 0.43], fresh: 1 },
   // Charon's pole and Pluto's dark belt, over ice.

@@ -1091,3 +1091,39 @@ The Moon's numbers are a check: none was aimed at, but the first version of each
 **Times,** largest map: cratered rock 2.8 to 3.1 s, old ice 2.1, volcanic 4.2, desert 3.3; continental 5.2 to 5.4 (5.3 before), still over. **Battered young ice** has no case in `npm run perf`, was over 5 s already, and is now about 15% slower: 8.2 s against 7.1 for `seed-13/gen-p3-m3`, run in turn on a slow day. For step 13. The system browser's rows were 5.2 to 6.0 ms each against a limit of 5 in the last runs, but as much on the starting commit, run in turn.
 
 **Lava on our two Moons** is 2.1 to 2.2 times darker than the highlands (1.6 to 1.7 before).
+
+### Step 9c follow-up notes
+
+**1. High sun.** Four causes of the softness, all ours: young craters under two pixels were thinned over wide spots; the steep walls of small old ones were not drawn at all; those of larger ones were averaged into even circles; and shores and mottling were smooth. Now walls are bare by the slope they have there, in arcs, ledges and pieces, and craters down to half the least width with a shape show as bright points while their walls stand. Ejecta are as bright as the share of new rock left in the soil: their thickness (McGetchin et al. 1973) against the depth stirred since (Morris 1978, as Jordan et al. 2022 give it), less the old soil that far-flung lumps dig up (Oberbeck 1975). McGetchin and Oberbeck are from memory.
+
+Spread of brightness (log) after a band-pass, a check and not a target. NASA's Moon map is itself adjusted, and Mercury's has relief shading in it, so neither is a measure of albedo.
+
+| Highlands of our Moon | 5 km | 20 km | 80 km |
+| --- | --- | --- | --- |
+| Before | 0.041 | 0.050 | 0.055 |
+| After | 0.049 | 0.055 | 0.060 |
+| NASA | 0.052 | 0.050 | 0.056 |
+
+Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.085).
+
+**2. Rays** by the same law, 16 radii long as a rule and 50 at most (Braden & Robinson 2013). What is published gives Mercury fewer and shorter rayed craters than the Moon, not more, so nothing was added for it.
+
+**3. Colour.** The rock's hue was right: 1.2 red and 0.8 blue over green, as measured from Earth (ROLO). What made it brown is that nothing did what an eye does with an even cast, and that the film curve raises the saturation of dark ground (1.18 to 1.27 in red). `eyeWhite` adapts to the world's own plain ground, by CIECAM02 (0.69 of the way), in the body's light, not in the map: the test of the measured colour stands. Starlight is white for a sun, and nothing is converted twice. Callisto's dark ice was also too red: now by its Hubble spectra (arXiv:2506.00151). New rock is less red than old. Dust, tholins, rust and lava keep their difference from the ground round them.
+
+| Red and blue over green | Before | After | Real map |
+| --- | --- | --- | --- |
+| Moon, highlands | 1.19, 0.80 | 1.05, 0.95 | 1.04, 0.98 |
+| Moon, seas | 1.17, 0.86 | 1.03, 0.97 | 1.07, 0.98 |
+| Callisto, dark ground | 1.26, 0.76 | 1.03, 0.94 | 1.11, 0.90 (half our tint) |
+
+**4. Ice.** Pits and domes by White et al. 2025: they show from some 50 km under a low sun, faintly, as few pixels hold them. Rings of the largest basins now run past the edge to 1.9 radii, as Valhalla's.
+
+**5. Shores** leave out three quarters of the finest relief, and lava finds its way into a crater only from a plain near its own level. Volcanic and desert worlds keep theirs.
+
+**6. The veil** is 0.5 (0.75 before), worked out: a few decimeters of dust stirred into one or two metres of ice is a fifth of it, which hides as much as half a cover. `iapetus` in `testInputs.ts` has Iapetus's true size, weight and spin. Its test passes as it stands.
+
+**7. The white line** on `seed-1/gen-p6-m2` was one of the bright cliffs of a moon with a dark trailing side, drawn on its leading side, where Dione has none, and as one smooth line. They now stand on the trailing side only, as strands in zones some 0.1 radii wide.
+
+**Times**, largest map, run in turn with the starting commit: `seed-13/gen-p3-m3` 7.0 to 7.1 s (7.1 to 7.3), our Moon 4.9 (4.6), Callisto 2.3 (2.2), `seed-1/gen-p6-m2` 3.8 (3.7), `seed-1/gen-p3-m1` 5.7 (5.3): cratered rock and old ice are 3 to 7% slower, for what they now draw. In `npm run perf` cratered rock takes 3.1 s, old ice 2.2; only `continental` fails there (5.3 s), as before. **A test near its limit:** `generatedSurfaces.test.ts` has 30 s, and took 28 by itself on the starting commit on a slow day; it timed out once here until small maps were made faster, and passes now with little to spare.
+
+**Still weak.** Great ray systems are fewer and fainter than Tycho's or Jackson's. Rays of small craters look like stars. Dark lava plains are still smooth. Mercury keeps a contrast well under its map's, some of which is shading. The bright ice of Callisto is neutral where its spectra have a trace of warmth.
