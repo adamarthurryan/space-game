@@ -26,6 +26,7 @@ const HELP = `Maps of generated worlds as PNG files, and a contact sheet for eac
   --columns <n>   worlds across a sheet (default 6)
   --flat          sheets of flat maps, not of lit globes
   --night         globes lit from far round, so that most of each is night
+  --clouds        with their clouds over them, but no air (the game draws that)
   --turn <deg>    …and turned this far east
   --size <px>     a globe's width (default 230)
   --no-maps       only the sheets
@@ -48,6 +49,7 @@ const { values: opt, positionals } = parseArgs({
     columns: { type: 'string', default: '6' },
     flat: { type: 'boolean', default: false },
     night: { type: 'boolean', default: false },
+    clouds: { type: 'boolean', default: false },
     turn: { type: 'string', default: '0' },
     size: { type: 'string', default: '230' },
     'no-maps': { type: 'boolean', default: false },
@@ -77,6 +79,7 @@ const { familyOf, surfaceLayers } = await load('src/model/surface/layers.ts');
 const { eyeWhite, paint } = await load('src/model/surface/paint.ts');
 const { slopeMap } = await load('src/model/surface/slopes.ts');
 const { glowMap, glowByDay } = await load('src/model/surface/glow.ts');
+const { cloudMap } = await load('src/model/surface/clouds.ts');
 if (opt.kind && !SURFACE_TYPES.includes(opt.kind)) {
   throw new Error(`--kind must be one of ${SURFACE_TYPES.join(', ')}`);
 }
@@ -234,6 +237,22 @@ function shrunk(sheet, map, left, top, size) {
   }
 }
 
+/** Lays a world's clouds on its map. A glow shows through as far as the ground does. */
+function cloud(map, clouds) {
+  if (!clouds) return;
+  const { cover, color, dark } = clouds;
+  for (let k = 0; k < map.width * map.height; k++) {
+    const thick = cover[2 * k] / 255;
+    const hidden = cover[2 * k + 1] / 255;
+    for (let c = 0; c < 3; c++) {
+      const own = dark[c] + (color[c] - dark[c]) * thick;
+      const at = 4 * k + c;
+      map.data[at] = Math.round(srgb(LINEAR[map.data[at]] * (1 - hidden) + own * hidden));
+      if (map.glow) map.glow[at] = Math.round(map.glow[at] * (1 - hidden));
+    }
+  }
+}
+
 mkdirSync(opt.out, { recursive: true });
 const spec = { width, height: width / 2 };
 const byKind = {};
@@ -262,6 +281,7 @@ for (const { seed, input } of worlds) {
     );
     for (let k = 0; k < map.data.length; k++) if (k % 4 < 3) map.data[k] = seen[k % 4][map.data[k]];
   }
+  if (opt.clouds) cloud(map, cloudMap(input, spec));
   // The alpha is the water mask, not how clear the map is.
   for (let k = 3; k < map.data.length; k += 4) map.data[k] = 255;
   const { world, radius, density } = input;
