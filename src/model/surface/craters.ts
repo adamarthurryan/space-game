@@ -23,8 +23,9 @@
  * scarp under a rim, and peaks.
  */
 
-import { createRng, fork, next, type Rng } from '../../foundation/math/rng';
+import { createRng, fork, next, range, type Rng } from '../../foundation/math/rng';
 import type { Vec3 } from '../../foundation/math/vec3';
+import { frozenWater } from './frozen';
 import type { SurfaceInput } from './input';
 import { chordOf, smoothstep } from './sphere';
 
@@ -383,6 +384,63 @@ const WALLS_STAND = 0.7;
  * the mean, as those the lava buried are drawn too (up to the most a surface holds).
  */
 export function drawCraters(
+  input: SurfaceInput,
+  least: number,
+  buried: number,
+  specks = false,
+): Crater[] {
+  const fallen = fallenCraters(input, least, buried, specks);
+  if (least <= TRAP * input.radius) {
+    const trap = lastTrap(input, fallen);
+    if (trap) fallen.push(trap);
+  }
+  return fallen;
+}
+
+/** Sine of the latitude past which a crater's floor may never see the sun, on a world with `ice.polar`. */
+const SHADOWED = Math.sin((78 * Math.PI) / 180);
+
+/** The share of a world's polar craters that hold ice, by its deposit's own. */
+export const trapShare = ({ deposits }: Pick<SurfaceInput, 'deposits'>): number =>
+  deposits.find((d) => d.setting === 'polar')?.rarity ?? 0.5;
+
+/** Whether a crater holds ice in its shade, wholly or not at all: by its centre's height over the equator, and its digits. */
+export const isTrap = (z: number, share: number): boolean => {
+  const at = Math.abs(z);
+  return at > SHADOWED && (at * 1e5) % 1 < share;
+};
+
+/** Of the radius: across the least crater in whose shade ice is looked for, wide enough to be seen on the largest map. */
+export const TRAP = 0.0225;
+
+/**
+ * A world's facts may say it has ice in polar craters (`ice.polar`) where so few have fallen since its ground was made that
+ * none by a pole is wide enough to be seen: then one more is drawn there, as old as half its ground, to hold it.
+ */
+function lastTrap(input: SurfaceInput, fallen: readonly Crater[]): Crater | null {
+  if (isIcyBody(input) || frozenWater(input)?.kind !== 'polar-craters') return null;
+  const share = trapShare(input);
+  const diameter = TRAP * input.radius;
+  if (fallen.some((c) => c.diameter >= diameter && isTrap(c.z, share))) return null;
+  const rng = fork(createRng(input.world.seed), 'cold trap');
+  const side = next(rng) < 0.5 ? -1 : 1;
+  let z = 1;
+  // By its digits, as the rest: a few hundred tries at the most.
+  for (let k = 0; k < 10_000 && !isTrap(z, share); k++) z = range(rng, 0.985, 0.999);
+  const longitude = range(rng, -Math.PI, Math.PI);
+  const across = Math.sqrt(1 - z * z);
+  return {
+    x: across * Math.cos(longitude),
+    y: across * Math.sin(longitude),
+    z: side * z,
+    diameter: diameter * range(rng, 1, 2),
+    age: 0.5 * oldestGround(input),
+    flooded: false,
+  };
+}
+
+/** Those that fell. */
+function fallenCraters(
   input: SurfaceInput,
   least: number,
   buried: number,

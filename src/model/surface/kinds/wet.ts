@@ -27,6 +27,7 @@ import {
   LEVEL_POINTS,
   type Prepare,
 } from './ground';
+import { shoreSalt, type SaltPlace } from './salt';
 import {
   createWetPlace,
   erosionOf,
@@ -182,6 +183,9 @@ export const wet: Prepare = (input, features, width) => {
   const alive = PLANKTON[world.life] > 0;
   // A shelf is the sediment the land has shed: as wide as the weather has been busy.
   const shelfWidth = 0.006 + 0.045 * erosion;
+  // Small seas in dry ground have no way out, and salt round them.
+  const brackish = world.ocean === 'small-seas';
+  const fringe: SaltPlace = { cover: 0, mix: 0 };
   // Weather creeps soil over a flow's margin.
   const lavaMargin = 0.015 + 0.06 * erosion;
 
@@ -398,13 +402,22 @@ export const wet: Prepare = (input, features, width) => {
       const pan = fields[PAN]!;
       if (pan > 0.2) {
         // Salt and clay where water ends. On lava only a crust of it, so that the lava keeps its share; plants, too, find little soil on it.
-        const salt = coverOf(pan + 0.45 * patch + 0.25 * fine - 0.42, 0.14) * dry;
+        // By degrees from stained mud to the whitest, where the last of it stood, with a line at each of its shores.
+        const within = pan + 0.55 * patch + 0.35 * fine - 0.42;
+        const line = Math.max(0, Math.cos(26 * (pan + 0.12 * wobble))) ** 6;
+        const salt = 0.95 * smoothstep(-0.2, 0.3, within) * dry;
         layOver(
           out,
           UNIT.salt,
-          0.55 + 0.9 * patch + 0.5 * wetness + 0.5 * wobble,
+          0.85 - 0.75 * smoothstep(-0.1, 0.45, within) + 0.25 * line + 0.5 * patch + 0.4 * wetness,
           Math.min(salt, 1 - 0.75 * under),
         );
+      }
+
+      if (brackish) {
+        shoreSalt(0.35 * above, patch, fine, fringe);
+        if (fringe.cover > 0)
+          layOver(out, UNIT.salt, fringe.mix, Math.min(0.49, fringe.cover * (1.2 * dry - 0.2)));
       }
 
       if (green > 0 && wetness > 0.2 && ice < 1) {

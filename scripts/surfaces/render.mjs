@@ -76,6 +76,7 @@ const { SURFACE_TYPES } = await load('src/model/system/body.ts');
 const { surfaceInputOf } = await load('src/model/surface/input.ts');
 const { surfaceFeatures } = await load('src/model/surface/features.ts');
 const { familyOf, surfaceLayers } = await load('src/model/surface/layers.ts');
+const { makeupOf } = await load('src/model/surface/makeup.ts');
 const { eyeWhite, paint } = await load('src/model/surface/paint.ts');
 const { slopeMap } = await load('src/model/surface/slopes.ts');
 const { glowMap, glowByDay } = await load('src/model/surface/glow.ts');
@@ -263,14 +264,14 @@ for (const { seed, input } of worlds) {
   const middle = performance.now();
   const map = {
     ...spec,
-    data: paint(layers, input, 'visible', { lit: !opt.flat }),
+    data: paint(layers, makeupOf(input), 'visible', { lit: !opt.flat }),
     slopes: slopeMap(layers, input),
     glow: glowMap(layers, input),
     byDay: glowByDay(input),
   };
   const ms = [middle - start, performance.now() - middle].map((t) => Math.round(t));
   // As the map shows it: the eye takes a bare world's own ground for nearly white.
-  const white = eyeWhite(input);
+  const white = eyeWhite(makeupOf(input));
   if (white) {
     const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
     const coded = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);

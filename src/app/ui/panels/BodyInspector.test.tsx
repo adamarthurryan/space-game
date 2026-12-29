@@ -245,6 +245,30 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     }
   });
 
+  it('lists features, and which holds each deposit, under Deposits with the setting on (S16d-4)', async () => {
+    const user = userEvent.setup();
+    open();
+    render(<BodyInspector />);
+    const body = planetWithWorld();
+    select(body.id);
+    expect(screen.queryByRole('heading', { name: 'Features' })).toBeNull();
+    act(() => useSettings.getState().setDeveloper('generatorHistory', true));
+    const sections = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+    expect(sections.at(-1)).toBe('Features');
+    await user.click(screen.getByRole('button', { name: 'Features' }));
+    const known = await screen.findByRole(
+      'list',
+      { name: `Features of ${body.name}` },
+      { timeout: 20_000 },
+    );
+    expect(known).toBeTruthy();
+    const count = body.deposits?.length ?? 0;
+    if (count > 0) {
+      const held = screen.getByRole('list', { name: `Where the deposits of ${body.name} lie` });
+      expect(within(held).getAllByRole('listitem')).toHaveLength(count);
+    }
+  }, 30_000);
+
   it('says why when the save was made by another generator', async () => {
     const user = userEvent.setup();
     open(GENERATOR_VERSION - 1);

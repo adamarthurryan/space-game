@@ -12,6 +12,7 @@ import { J2000_JD } from '../../foundation/math/time';
 import { surfaceFeatures } from '../../model/surface/features';
 import { surfaceInputOf } from '../../model/surface/input';
 import { familyOf, surfaceLayers } from '../../model/surface/layers';
+import { makeupOf } from '../../model/surface/makeup';
 import { paint } from '../../model/surface/paint';
 import { generateSystem } from '../systems/generate';
 
@@ -29,7 +30,11 @@ describe('the time to make a system’s maps', () => {
       const t0 = performance.now();
       for (const input of drawn) {
         const spec = { width, height: width / 2 };
-        paint(surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height), input, 'visible');
+        paint(
+          surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height),
+          makeupOf(input),
+          'visible',
+        );
       }
       return performance.now() - t0;
     });

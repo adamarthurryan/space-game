@@ -13,6 +13,17 @@
   overflow-wrap: anywhere;
 }
 
+/* A second list under the first (the Features section's). */
+.list + .list {
+  margin-top: var(--space-3);
+}
+
+/* While a list is being worked out, or in its place. */
+.note {
+  color: var(--color-text-dim);
+  font-size: var(--font-size-small);
+}
+
 .deposit[data-grade='rich'] {
   color: var(--color-text);
 }

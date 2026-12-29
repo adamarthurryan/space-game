@@ -110,7 +110,7 @@ These block planning or building the next milestone.
 - _Idea:_ finding a rich deposit can allow local vitamin production and change the whole supply chain.
 - _Idea:_ cheap, expendable probes do the scouting.
 - _Idea, for the survey sprints:_ **instruments read the same world the map is painted from.** A generated world's surface is worked out as physical layers first (`src/model/surface/`: height, ground type, temperature, age and wear, molten rock), and the visible map is one reading of them (S16d-9). `surfaceAt` gives any one place. So a thermal camera could read temperature, ground type and melt; radar height, roughness and ground type, under haze and cloud; an altimeter height; a spectrometer ground type. What the layers don't hold yet:
-  - **Minerals:** rock is only "bare rock" or "lava". Sprint 16d's step 10 moves what it is made of out of the painting; ores and minerals by place would be more.
+  - **Minerals:** rock is only "bare rock" or "lava". Since sprint 16d's step 10 the surface model knows how pale and how rusted a whole world's rock is, and where pale crust and salt lie; ores and minerals by place would be more.
   - **Below the surface:** ice depth, crust thickness, buried water, gravity, local magnetism.
   - **Change over time:** temperature is a yearly mean, without day, night or seasons.
   - **Fine detail:** a pixel is about 20 km on an Earth.

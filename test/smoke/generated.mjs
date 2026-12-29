@@ -7,7 +7,7 @@
 // planets), the stand-in mothership flown at its planet, the star's colour and its inspector
 // (S13-29, S13-30), a planet's generic look up close from its present-day surface (S15-34), an
 // atmosphere shell coloured by its main gas (S15-35), its deposits with the developer setting on
-// (S16-31), the whole system zoomed out, and a porkchop
+// (S16-31) and where each lies (S16d-4), the whole system zoomed out, and a porkchop
 // transfer planned from the stand-in's planet to the next one out. Flying the transfer
 // is in gameplay/game/generated.done.test.ts. Then sprint 16b's play (planning/sprint-16b.md, step
 // 6): the same system's companion star framed, zoomed out from and targeted, and a red
@@ -263,14 +263,27 @@ async function run(page, check) {
   check(
     hadNone &&
       closed &&
-      p.sections.at(-1) === 'body.deposits' &&
-      p.sections.at(-2) === 'body.history' &&
+      p.sections.at(-1) === 'body.features' &&
+      p.sections.at(-2) === 'body.deposits' &&
+      p.sections.at(-3) === 'body.history' &&
       deposits.length > 0 &&
       depositLines.length === deposits.length &&
       depositLines.every((l) => / · .+ · .+ · .+ t, (small|medium|large|huge) · ./.test(l)),
     `3a. with the developer setting on, gen-p4's Deposits section follows History, closed at first, with ${depositLines.length} lines ("${depositLines[0]}")`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-2b-deposits.png') });
+  // …and under them where each lies (sprint 16d), worked out in the worker.
+  await inspector.getByRole('button', { name: 'Features', exact: true }).click();
+  const siteList = inspector.getByRole('list', { name: 'Where the deposits of Amiar IV lie' });
+  await siteList.waitFor({ timeout: 20_000 });
+  await siteList.scrollIntoViewIfNeeded();
+  const siteLines = await siteList.getByRole('listitem').allTextContents();
+  check(
+    siteLines.length === deposits.length &&
+      siteLines.every((l) => / · (in|on) .+ · \d+° [NS], \d+° [EW] · ./.test(l)),
+    `3a. its Features section says where each lies ("${siteLines[0]}")`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-2c-features.png') });
   await store(page, (g) => g.view.getState().openMenu());
   await menu.getByRole('button', { name: 'Settings' }).click();
   await menu.getByRole('checkbox', { name: 'Show generator history' }).uncheck();

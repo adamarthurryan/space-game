@@ -12,6 +12,7 @@ import { cloudMap, weatherOver } from './clouds';
 import { surfaceFeatures } from './features';
 import type { SurfaceInput } from './input';
 import { surfaceLayers } from './layers';
+import { makeupOf } from './makeup';
 import { paint } from './paint';
 import { testInputs } from './testInputs';
 
@@ -30,7 +31,7 @@ function time(input: SurfaceInput, width: number): [layers: number, paint: numbe
   const t0 = performance.now();
   const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height);
   const t1 = performance.now();
-  paint(layers, input, 'visible');
+  paint(layers, makeupOf(input), 'visible');
   return [t1 - t0, performance.now() - t1];
 }
 

@@ -19,6 +19,7 @@ import { oldIce } from './kinds/ice';
 import { molten } from './kinds/molten';
 import { dryRock } from './kinds/rocky';
 import { wet } from './kinds/wet';
+import { makeupOf, type Makeup } from './makeup';
 import { columnLongitude, rowLatitude } from './sphere';
 import { UNITS, type SurfaceUnit } from './units';
 
@@ -128,11 +129,16 @@ export interface SurfacePoint {
   other?: { unit: SurfaceUnit; mix: number; share: number };
   /** K. */
   temperature: number;
+  /** K, of the molten rock there; 0 with none. */
+  melt: number;
+  /** What the whole world's ground and seas are made of, which the units take after. */
+  makeup: Makeup;
 }
 
 interface Prepared {
   ground: Ground;
   climate: Climate;
+  makeup?: Makeup;
 }
 
 /**
@@ -387,7 +393,8 @@ export function surfaceAt(
   latitude: number,
   longitude: number,
 ): SurfacePoint {
-  const { ground, climate } = prepared(input, features, FINEST_WIDTH);
+  const known = prepared(input, features, FINEST_WIDTH);
+  const { ground, climate } = known;
   const z = Math.sin(latitude);
   const x = Math.cos(latitude) * Math.cos(longitude);
   const y = Math.cos(latitude) * Math.sin(longitude);
@@ -401,5 +408,7 @@ export function surfaceAt(
     mix,
     ...(share > 0 ? { other: { unit: UNITS[other]!, mix: otherMix, share } } : {}),
     temperature: climate.at(x, y, z),
+    melt: place.melt,
+    makeup: (known.makeup ??= makeupOf(input)),
   };
 }

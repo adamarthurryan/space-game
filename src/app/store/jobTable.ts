@@ -19,6 +19,7 @@ import {
 } from '../../generation/systems/stats';
 import type { JobDef, JobTable } from './jobProtocol';
 import { surfaceJob, windJob } from './surfaceJob';
+import { surveyJob } from './surveyJob';
 
 const porkchop: JobDef<PorkchopSpec, PorkchopGrid, PorkchopGrid> = {
   chunks: porkchopChunks,
@@ -58,4 +59,5 @@ export const JOBS = {
   systemRows: systemRowsJob,
   surface: surfaceJob,
   wind: windJob,
+  survey: surveyJob,
 } satisfies JobTable;

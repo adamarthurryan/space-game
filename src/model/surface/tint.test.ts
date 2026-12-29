@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { surfaceFeatures } from './features';
 import type { SurfaceInput } from './input';
 import { familyOf, surfaceLayers } from './layers';
+import { makeupOf } from './makeup';
 import { paint } from './paint';
 import { srgbByte } from './palette';
 import { rowLatitude } from './sphere';
@@ -17,7 +18,7 @@ const linear = (byte: number): number =>
 function paintedMean(input: SurfaceInput): number[] {
   const spec = { width: WIDTH, height: HEIGHT };
   const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, HEIGHT);
-  const map = paint(layers, input, 'visible');
+  const map = paint(layers, makeupOf(input), 'visible');
   const sum = [0, 0, 0];
   let all = 0;
   for (let at = 0; at < WIDTH * HEIGHT; at++) {

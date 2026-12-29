@@ -37,6 +37,8 @@ export const SEA_LAVA: Reflectance = [0.0515, 0.0485, 0.0452];
 export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   // The Moon: feldspar highlands, and the iron-rich ground of its far side's great basin.
   regolith: { clean: [0.24, 0.225, 0.205], dark: [0.1, 0.0875, 0.075], fresh: 1.9 },
+  // The Moon's highlands about where they are nearly pure feldspar, to where more iron is mixed in.
+  'pale-crust': { clean: [0.262, 0.248, 0.229], dark: [0.15, 0.134, 0.118], fresh: 1.9 },
   // Mercury's plains, poor in iron and nearly as pale as the ground round them, to the Moon's seas, blue-grey where
   // richest in titanium.
   lava: { clean: [0.142, 0.128, 0.114], dark: [0.052, 0.049, 0.048], fresh: 1.9 },

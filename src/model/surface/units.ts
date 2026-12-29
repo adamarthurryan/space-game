@@ -46,6 +46,8 @@ export const UNITS = [
   'dark-dust',
   /** Snow that lies all year on mountains, apart from the facts' ice: clean, to thin and dirty by its `mix`. */
   'snow',
+  /** Light crust that floated up on a sea of molten rock: nearly all pale feldspar, to mixed with darker rock by its `mix`. */
+  'pale-crust',
 ] as const;
 export type SurfaceUnit = (typeof UNITS)[number];
 

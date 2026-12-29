@@ -23,6 +23,9 @@ import { UNIT } from './units';
 import { GRID, weatherOf, type Below, type Weather } from './weather';
 import { beltEdge, swirlsOf } from './winds';
 
+/** Water; sulfuric acid; steam dirty with rock dust; carbon dioxide with sulfur and dust in it; or smog that light makes of methane. */
+export type CloudStuff = 'water' | 'acid' | 'dirty-steam' | 'fumes' | 'smog';
+
 /** What is in a world's sky, by its facts alone. */
 export interface Sky {
   /** Broken cloud of water; a dry world's deck of acid, dust or steam; or smog that sunlight makes from methane. */
@@ -31,7 +34,9 @@ export interface Sky {
   closed: number;
   /** It hides the ground everywhere (S16d-3), so nobody need draw that. */
   opaque: boolean;
-  /** The thickest cloud's own colour, linear, and the thinnest's. */
+  /** What its clouds are made of. */
+  made: CloudStuff;
+  /** The thickest cloud's own colour, linear, and the thinnest's: `made`'s. */
   color: Reflectance;
   dark: Reflectance;
 }
@@ -90,6 +95,19 @@ const SMOG: [Reflectance, Reflectance] = [
   [0.42, 0.22, 0.06],
 ];
 
+const STUFF: Readonly<Record<CloudStuff, readonly [Reflectance, Reflectance]>> = {
+  water: WATER_CLOUD,
+  acid: ACID,
+  'dirty-steam': DIRTY_STEAM,
+  fumes: FUMES,
+  smog: SMOG,
+};
+const madeOf = (made: CloudStuff): Pick<Sky, 'made' | 'color' | 'dark'> => ({
+  made,
+  color: STUFF[made][0],
+  dark: STUFF[made][1],
+});
+
 const between = (over: readonly [number, number], bar: number): number =>
   smoothstep(Math.log(over[0]), Math.log(over[1]), Math.log(bar));
 
@@ -101,27 +119,26 @@ export function skyOf({ world }: Pick<SurfaceInput, 'world'>): Sky | null {
   const methane = gases.methane ?? 0;
   if (methane > 0 && !oxygen && methane > SMOG_SHARE * (gases['carbon-dioxide'] ?? 0)) {
     const closed = 1 - Math.exp(-smogOf(methane));
-    return { kind: 'haze', closed, opaque: closed > 0.96, color: SMOG[0], dark: SMOG[1] };
+    return { kind: 'haze', closed, opaque: closed > 0.96, ...madeOf('smog') };
   }
   const wet = familyOf(world) === 'wet';
   if (wet || (water && temperature > FREEZES_OUT && !(pressure > CLOSES[0]))) {
     // Air that is mostly steam rains all the time.
     const steam = main === 'water' ? 1 : (gases.water ?? 0) / pressure;
     const closed = Math.max(between(CLOSES_WET, pressure), 0.85 * smoothstep(0.1, 0.7, steam));
-    const [color, dark] = WATER_CLOUD;
-    return { kind: 'water', closed, opaque: closed > SHUT, color, dark };
+    return { kind: 'water', closed, opaque: closed > SHUT, ...madeOf('water') };
   }
   const closed = between(CLOSES, pressure);
   if (!(closed > 0)) return null;
-  const [color, dark] =
+  const made =
     surface === 'molten'
       ? main === 'water'
-        ? DIRTY_STEAM
-        : FUMES
+        ? 'dirty-steam'
+        : 'fumes'
       : main === 'water'
-        ? WATER_CLOUD
-        : ACID;
-  return { kind: 'deck', closed, opaque: closed > SHUT, color, dark };
+        ? 'water'
+        : 'acid';
+  return { kind: 'deck', closed, opaque: closed > SHUT, ...madeOf(made) };
 }
 
 /** The ground is looked at this coarsely for its weather: for seas, green land, and what glows. */

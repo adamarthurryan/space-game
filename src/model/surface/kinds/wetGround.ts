@@ -172,6 +172,8 @@ export interface Sheet {
   heights: Float64Array;
   trees: Trees;
   sinks: readonly number[];
+  /** By point: how wet the land is, by its rain. */
+  wetness: Float64Array;
   belts: Belts | null;
   /** Which belts reach each cell of its points; null with none. */
   cells: BeltCells | null;
@@ -335,6 +337,7 @@ function shapeLand(
     heights,
     trees: { down, order },
     sinks: [...sinks],
+    wetness: bare.wet,
     belts,
     cells,
   };

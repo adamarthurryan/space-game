@@ -6,6 +6,7 @@ import { EARTH_WEATHER, weatherOf, windMap } from '../../model/surface/weather';
 import { glowMap } from '../../model/surface/glow';
 import { slopeMap } from '../../model/surface/slopes';
 import { surfaceLayers } from '../../model/surface/layers';
+import { makeupOf } from '../../model/surface/makeup';
 import { paint } from '../../model/surface/paint';
 import { testInputs } from '../../model/surface/testInputs';
 import { createJobRunner, inProcessPort, runJob, runningJobs, surfaceRunner } from './jobs';
@@ -160,7 +161,7 @@ describe('the surface job (S16d-23)', () => {
         const spec = surfaceSpec(level);
         const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height);
         expect(await run(input, level, lit)).toEqual({
-          color: paint(layers, input, 'visible', { lit }),
+          color: paint(layers, makeupOf(input), 'visible', { lit }),
           slopes: lit ? slopeMap(layers, input) : null,
           glow: null,
           clouds: null,

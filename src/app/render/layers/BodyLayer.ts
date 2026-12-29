@@ -22,6 +22,7 @@ import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input'
 import { skyOf, type Sky } from '../../../model/surface/clouds';
 import { glowByDay } from '../../../model/surface/glow';
 import { familyOf } from '../../../model/surface/layers';
+import { makeupOf } from '../../../model/surface/makeup';
 import { eyeWhite } from '../../../model/surface/paint';
 import { auroraOf } from '../../../model/surface/aurora';
 import type { SurfaceDetail } from '../../store/settings';
@@ -208,7 +209,10 @@ export class BodyLayer implements MapLayer {
       if (material instanceof MeshLambertMaterial)
         lightBody(
           material,
-          { ...bodyLight(body, !!texture || !!surface), white: surface && eyeWhite(surface) },
+          {
+            ...bodyLight(body, !!texture || !!surface),
+            white: surface && eyeWhite(makeupOf(surface)),
+          },
           overhead,
         );
       const mesh = new Mesh(this.geometry, material);
@@ -333,7 +337,7 @@ export class BodyLayer implements MapLayer {
   private wearOwn(b: BodyMesh, input: SurfaceInput): void {
     const m = b.mesh.material;
     if (m instanceof MeshLambertMaterial)
-      lightBody(m, { ...bodyLight(b.body, true), white: eyeWhite(input) }, b.overhead);
+      lightBody(m, { ...bodyLight(b.body, true), white: eyeWhite(makeupOf(input)) }, b.overhead);
     b.skin = this.surfaces.add(input, ({ map, normalMap, emissiveMap, wind }) => {
       if (!(m instanceof MeshLambertMaterial)) return;
       // Only a first map, or the first with slopes or without, changes the shader.

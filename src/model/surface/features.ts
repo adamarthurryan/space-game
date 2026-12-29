@@ -3,26 +3,32 @@
  * planning/sprint-16d.md). Cheap (no pixels): what tests, the developer view and later surveys read.
  * Knows no colour (S16d-9).
  *
- * Built so far: basins, seas, caps and lava plains, for any world with ground; dry rock's volcanoes, rifts, sea
- * beds, salt and two faces; and giants' storms. The rest of the kinds, and the deposits' sites, come with
- * sprint 16d's later steps.
+ * Basins, seas, caps and lava plains, for any world with ground; salt flats, wherever brine has dried; dry rock's
+ * volcanoes, rifts, sea beds, pale highlands, two faces and ice-holding polar craters; and giants' storms. Which of them
+ * holds each deposit is `sites.ts`'s.
  */
 
 import {
   BASIN_KM,
   drawBasins,
+  drawCraters,
   isIcyBody,
+  isTrap,
   oldestGround,
   relaxationOf,
+  TRAP,
+  trapShare,
   type Crater,
 } from './craters';
 import { frozenWater } from './frozen';
 import type { SurfaceInput } from './input';
 import { stormsOf } from './kinds/giantFacts';
 import { basinCraters, LEVEL_POINTS } from './kinds/ground';
-import { dryGround, highPoleOf } from './kinds/dryGround';
+import { dryGround, highPoleOf, type DryGround } from './kinds/dryGround';
+import { mottleOf, paleCrustOf, paleOrder, patchesOf } from './kinds/rocky';
+import { brineWells, drySalt } from './kinds/salt';
 import { wetGround } from './kinds/wetGround';
-import { familyOf, isDryRock, isGas } from './layers';
+import { familyOf, FINEST_WIDTH, isDryRock, isGas } from './layers';
 import { baseRelief, lowest, lowestOf, type Relief } from './relief';
 import { riftsOf, volcanoesOf, type Rift } from './volcanoes';
 import { chordOf, directionOf, evenPoints, latitudeOf, longitudeOfDirection } from './sphere';
@@ -42,6 +48,8 @@ export type FeatureKind =
   | 'dark-side'
   | 'stained'
   | 'hot-pole'
+  /** One whose floor never sees the sun and holds ice. */
+  | 'polar-crater'
   /** A giant's, on its clouds. */
   | 'storm';
 
@@ -66,25 +74,8 @@ export interface Feature {
   from: string;
 }
 
-/** Where a deposit is (S16d-4): worked out, never stored. */
-export interface DepositSite {
-  /** Its index in `Body.deposits`. */
-  deposit: number;
-  /** The `Feature.id` that holds it; null for whole-body settings. */
-  feature: string | null;
-  /** Rad. */
-  latitude: number;
-  /** Rad, east. */
-  longitude: number;
-}
-
 export interface SurfaceFeatures {
   features: Feature[];
-  /**
-   * One per deposit, in `Body.deposits` order (S16d-4). `feature` is null for whole-body settings.
-   * Empty until sprint 16d's step 10 places them.
-   */
-  sites: DepositSite[];
 }
 
 /** The most lava plains listed: the largest low grounds. They are one map's provinces, not all its lava. */
@@ -222,14 +213,20 @@ function seaFeatures(input: SurfaceInput, basins: readonly Crater[]): Feature[] 
  * what it names.
  */
 function dryFeatures(input: SurfaceInput, basins: readonly Crater[]): Feature[] {
-  const { world, deposits } = input;
-  const { grounds, drys, elevations } = dryGround(input, basins, 128);
+  const { world } = input;
+  const ground = dryGround(input, basins, 128);
+  const { grounds, drys, elevations } = ground;
   const out: Feature[] = [];
   const add = (
     kind: FeatureKind,
     places: readonly Vec3[],
     rest: Omit<Partial<Feature>, 'from'> & { from: string },
-  ) => places.forEach((p, k) => out.push({ id: `${kind}-${k + 1}`, kind, ...placeOf(p), ...rest }));
+  ) => {
+    const before = out.filter((f) => f.kind === kind).length;
+    places.forEach((p, k) =>
+      out.push({ id: `${kind}-${before + k + 1}`, kind, ...placeOf(p), ...rest }),
+    );
+  };
   const pick = (values: Float64Array, is: (k: number) => boolean, count: number) => {
     const at = new Map<Vec3, number>();
     LEVEL_POINTS.forEach((p, k) => is(k) && at.set(p, values[k]!));
@@ -263,12 +260,7 @@ function dryFeatures(input: SurfaceInput, basins: readonly Crater[]): Feature[] 
         from: 'dried',
       },
     );
-    if (deposits.some((d) => d.setting === 'basin' && d.material === 'salts'))
-      add(
-        'salt-flat',
-        pick(grounds, () => true, 1),
-        { age: dried.age, from: 'deposits:salts' },
-      );
+    add('salt-flat', saltPlaces(input, ground), { age: dried.age, from: 'dried' });
   }
   out.push(...volcanoFeatures(input));
   const riftAt = riftsOf(input);
@@ -286,7 +278,52 @@ function dryFeatures(input: SurfaceInput, basins: readonly Crater[]): Feature[] 
   }
   if (world.traits.includes('two-faced'))
     add('highland', [highPoleOf(input)], { from: 'trait:two-faced' });
+  if (paleCrustOf(input) > 0) {
+    const patchAt = patchesOf(input);
+    const { coarse } = baseRelief(input);
+    const orders = Float64Array.from(LEVEL_POINTS, ({ x, y, z }) =>
+      paleOrder(patchAt(x, y, z), coarse(x, y, z)),
+    );
+    add(
+      'highland',
+      pick(orders, (k) => drys[k]! > 0, LISTED_HIGHLANDS),
+      { from: 'crust:pale' },
+    );
+  }
+  if (frozenWater(input)?.kind === 'polar-craters') {
+    const share = trapShare(input);
+    for (const c of drawCraters(input, TRAP * input.radius, lava)
+      .filter((c) => c.diameter >= TRAP * input.radius && isTrap(c.z, share))
+      .slice(0, LISTED_TRAPS))
+      add('polar-crater', [c], { diameter: c.diameter, age: c.age, from: 'ice.polar' });
+  }
   return out;
+}
+
+/** The most listed of pale highlands and of craters that hold ice: the palest, and the widest. */
+const LISTED_HIGHLANDS = 3;
+const LISTED_TRAPS = 5;
+/** The most salt flats listed. */
+export const LISTED_SALT = 3;
+
+/** The lowest places in a dry world's old sea beds that salt still shows in: none where dust or lava has buried it all. */
+function saltPlaces(input: SurfaceInput, ground: DryGround): Vec3[] {
+  const saltAt = drySalt(input, ground.grounds, ground.scale);
+  if (!saltAt) return [];
+  const patchAt = patchesOf(input);
+  const mottleAt = mottleOf(input, FINEST_WIDTH);
+  const { grounds, drys } = ground;
+  const salt = { cover: 0, mix: 0 };
+  const found = new Map<Vec3, number>();
+  const ranked = [...LEVEL_POINTS.keys()].sort((a, b) => grounds[a]! - grounds[b]!).slice(0, 400);
+  for (const k of ranked) {
+    if (drys[k]! < 0) continue;
+    const p = LEVEL_POINTS[k]!;
+    const [patch, mottle] = [patchAt(p.x, p.y, p.z), mottleAt(p.x, p.y, p.z)];
+    saltAt({ ground: grounds[k]!, patch, mottle, streak: null }, salt);
+    if (salt.cover > 0.3) found.set(p, -salt.cover);
+  }
+  return lowestOf(found, LISTED_SALT, 0.3);
 }
 
 /** The most volcanoes listed: the largest. */
@@ -342,11 +379,22 @@ function capFeatures(input: SurfaceInput): Feature[] {
   }
 }
 
+/** Where brine from an ocean below has dried in a crater on old ice. */
+const wellFeatures = (input: SurfaceInput): Feature[] =>
+  brineWells(input).map(({ diameter, age, patches }, k) => ({
+    id: `salt-flat-${k + 1}`,
+    kind: 'salt-flat',
+    ...placeOf(patches[0]!.at),
+    diameter: 0.4 * diameter,
+    ...(age === undefined ? {} : { age }),
+    from: 'ocean:under-ice',
+  }));
+
 export function surfaceFeatures(input: SurfaceInput): SurfaceFeatures {
-  if (isGas(input.world)) return { features: stormFeatures(input), sites: [] };
+  if (isGas(input.world)) return { features: stormFeatures(input) };
   const relief = baseRelief(input);
   const basins = basinFeatures(input, relief);
-  const placed = basinCraters({ features: basins, sites: [] });
+  const placed = basinCraters({ features: basins });
   return {
     features: [
       ...basins,
@@ -355,9 +403,9 @@ export function surfaceFeatures(input: SurfaceInput): SurfaceFeatures {
         : hasSeas(input)
           ? seaFeatures(input, placed)
           : plainFeatures(input, relief, basins)),
+      ...wellFeatures(input),
       ...(familyOf(input.world) === 'molten' ? volcanoFeatures(input) : []),
       ...capFeatures(input),
     ],
-    sites: [],
   };
 }

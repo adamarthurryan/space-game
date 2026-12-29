@@ -25,6 +25,7 @@ import { cracksOf } from '../cracks';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
 import { frostsOf } from './frosts';
+import { wellSalt, type SaltPlace } from './salt';
 import { basinCraters, lay, layOver, leastCrater, type Prepare } from './ground';
 
 /** km from the coarse relief's middle to about its ends, at Callisto's gravity: ice holds up little. */
@@ -104,6 +105,8 @@ export const oldIce: Prepare = (input, features, width) => {
   const hummocksAt = octavesOf(ridged, 18, Math.min(3, octavesFor(18, width)), 0.7);
   const ridges = Math.max(0, 1 - 1.3 * battered);
   const coats = coatsOf(input, width);
+  const brine = wellSalt(input, width);
+  const salt: SaltPlace = { cover: 0, mix: 0 };
   // Cliffs of clean ice, faulted through the dark side of a moon that once stretched: Dione's and Rhea's bright wisps.
   const split =
     frame.leading !== undefined &&
@@ -189,6 +192,10 @@ export const oldIce: Prepare = (input, features, width) => {
         const bright = cliff * there;
         coats(out, x, y, z, { crest, lean: crater.lean, fresh: Math.max(fresh, bright) });
         layOver(out, UNIT['water-ice'], 0.06, 0.8 * bright);
+      }
+      if (brine) {
+        brine(x, y, z, wobble + 2 * fine, salt);
+        layOver(out, UNIT.salt, salt.mix, salt.cover);
       }
     },
   };

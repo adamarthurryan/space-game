@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { surfaceFeatures } from './features';
+import { makeupOf } from './makeup';
 import { paint } from './paint';
 import type { SurfaceInput } from './input';
 import { createLayers, surfaceLayers, type SurfaceLayers } from './layers';
@@ -162,8 +163,8 @@ describe('the slopes of the ground, as a normal map (S16d-22)', () => {
     // The least that holds the finest of the painted relief (`RELIEF_SHADES`).
     const spec = { width: 640, height: 320 };
     const layers = surfaceLayers(moon, surfaceFeatures(moon), spec, 0, 320);
-    const plain = paint(layers, moon, 'visible');
-    const lit = paint(layers, moon, 'visible', { lit: true });
+    const plain = paint(layers, makeupOf(moon), 'visible');
+    const lit = paint(layers, makeupOf(moon), 'visible', { lit: true });
     const mean = (map: Uint8ClampedArray) => map.reduce((sum, v) => sum + v, 0) / map.length;
     const rough = (map: Uint8ClampedArray) =>
       map.reduce((sum, v, k) => sum + Math.abs(v - (map[k + 4] ?? v)), 0) / map.length;

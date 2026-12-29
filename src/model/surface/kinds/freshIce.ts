@@ -36,6 +36,7 @@ import {
   type Prepare,
 } from './ground';
 import { dirtOf } from './ice';
+import { wellSalt, type SaltPlace } from './salt';
 
 /** What a line is drawn as. */
 const RIDGE = 0;
@@ -141,6 +142,10 @@ export const freshIce: Prepare = (input, features, width) => {
   const basin = createStamp();
   const crater = createStamp();
   const coats = coatsOf(input, width);
+  const brine = wellSalt(input, width);
+  const well: SaltPlace = { cover: 0, mix: 0 };
+  /** How dark the brine that pools has dried: by how salty it is. */
+  const stained = 0.4 + 0.45 * salt;
 
   // How many lines, how far they run and how often they are scalloped: by how hard the shell is worked, and the seed.
   const many = worked * range(style, 0.6, 1.35);
@@ -408,6 +413,10 @@ export const freshIce: Prepare = (input, features, width) => {
           seams +
           0.16 * mottle,
       );
+      if (brine) {
+        brine(x, y, z, 0.6 * wobble + 0.5 * mottle, well);
+        layOver(out, UNIT['brine-ice'], stained + 0.35 * mottle - 0.3 * well.mix, well.cover);
+      }
       if (coats)
         coats(out, x, y, z, { crest: crater.crest, lean: crater.lean, fresh: 0.6 * fresh });
     },

@@ -6,6 +6,8 @@ import {
   type BodySystem,
   type StarInfo,
 } from '../../../model/system/body';
+import { frozenWater } from '../../../model/surface/frozen';
+import { surfaceInputOf } from '../../../model/surface/input';
 import {
   interiorHeatOf,
   lifeUnderIceOf,
@@ -30,6 +32,7 @@ import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
 import { beltRows, ringRows } from './beltText';
 import { DepositList } from './DepositList';
+import { FeatureList } from './FeatureList';
 import { DockWithButton, TargetButton } from './TargetSection';
 import { Section } from '../layout/Section';
 import { GENERATOR_CHANGED, HistoryList } from './HistoryList';
@@ -61,7 +64,8 @@ const CLASS_NAME: Record<BodyClass, string> = {
  * generated planets and large moons), orbit and SOI (S2-18), updated at 10 Hz, as collapsible
  * sections (S10-27), all open by default, under a header with Focus, Target and Dock with. With
  * Settings → Developer → Show generator history on, a generated body's History follows, closed at
- * first (S15-37, decision 637), and a body's Deposits after it, closed too (S16-31, decision 646).
+ * first (S15-37, decision 637), and a body's Deposits after it, closed too (S16-31, decision 646), with a generated world's
+ * Features under them (S16d-4).
  */
 export function BodyInspector() {
   const selected = useView((s) => s.selected);
@@ -81,6 +85,9 @@ export function BodyInspector() {
   const role = body.class === 'moon' ? 'moon' : 'planet';
   const d = bodyDetails(system, body.id, t);
   const p = d.physical;
+
+  // Null for a real body, and for one with no world.
+  const surface = surfaceInputOf(system, body.id);
 
   const physical: [string, string][] = [
     ['Mass', formatMass(p.mass)],
@@ -199,6 +206,7 @@ export function BodyInspector() {
               body.world,
               interiorHeatOf(params, body.id),
               lifeUnderIceOf(params, body.id),
+              surface && frozenWater(surface),
             )}
             label="World"
           />
@@ -235,6 +243,14 @@ export function BodyInspector() {
           <p className={styles['hint']}>
             Grade, setting, hidden number, estimated tonnes within reach and the rule that placed
             each
+          </p>
+        </Section>
+      )}
+      {developer && surface && (
+        <Section id="body.features" title="Features">
+          <FeatureList input={surface} deposits={surface.deposits} name={body.name} />
+          <p className={styles['hint']}>
+            Where each deposit lies and what is on the ground there, then the surface’s features
           </p>
         </Section>
       )}

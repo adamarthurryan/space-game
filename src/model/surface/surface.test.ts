@@ -29,7 +29,8 @@ import { floorShows, nightIceFrom } from './kinds/wet';
 import { erosionOf } from './kinds/wetGround';
 import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
 import { canGlow, glowByDay, glowMap } from './glow';
-import { eyeWhite, paint, rustOf } from './paint';
+import { makeupOf, rustOf } from './makeup';
+import { eyeWhite, paint } from './paint';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
 import { testInput, testInputs as freshInputs } from './testInputs';
 import { UNIT } from './units';
@@ -82,12 +83,12 @@ const layersOf = (input: SurfaceInput, width = WIDTH): SurfaceLayers => {
 };
 const mapOf = (input: SurfaceInput, width = WIDTH) =>
   once(mapsMade, `${surfaceKey(input)} ${width}`, () =>
-    paint(layersOf(input, width), input, 'visible'),
+    paint(layersOf(input, width), makeupOf(input), 'visible'),
   );
 /** The same with what it shines by itself added, as at night: a molten world's look is mostly that. */
 function shiningMap(input: SurfaceInput): Uint8ClampedArray {
   const layers = layersOf(input, WIDTH / 2);
-  const map = paint(layers, input, 'visible');
+  const map = paint(layers, makeupOf(input), 'visible');
   const glow = glowMap(layers, input);
   return glow ? map.map((v, k) => v + glow[k]!) : map;
 }
@@ -200,7 +201,7 @@ describe('a surface is made the same every time', () => {
     const map = mapOf(a, 128);
     // Made again from nothing.
     const again = freshInputs()[name];
-    expect(paint(freshLayers(again, 128), again, 'visible')).toEqual(map);
+    expect(paint(freshLayers(again, 128), makeupOf(again), 'visible')).toEqual(map);
     expect(difference(map, mapOf(withWorld(a, { seed: 99 }), 128))).toBeGreaterThan(6);
   });
 
@@ -667,7 +668,7 @@ describe('wet worlds', () => {
         atmosphere: { ...warmEarth.world.atmosphere, oxygen },
       });
       const layers = layersOf(input);
-      const map = paint(layers, input, 'visible');
+      const map = paint(layers, makeupOf(input), 'visible');
       const land = [...layers.unit.keys()].filter((at) => layers.unit[at] === UNIT.soil);
       // As light, not as sRGB's bytes, which draw ratios together.
       const ratio = (at: number) => linear(map[4 * at]!) / linear(map[4 * at + 2]!);
@@ -1108,7 +1109,7 @@ describe('open water, in a map’s alpha (sprint 16d, step 8)', () => {
     for (const input of [earth, ocean]) {
       const spec = { width: 256, height: 128 };
       const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height);
-      const map = paint(layers, input, 'visible');
+      const map = paint(layers, makeupOf(input), 'visible');
       const seen = { sea: 0, dry: 0, shore: 0 };
       for (let at = 0; at < layers.unit.length; at++) {
         const water = waterAt(layers, at);
@@ -1126,7 +1127,7 @@ describe('open water, in a map’s alpha (sprint 16d, step 8)', () => {
     const layers = surfaceLayers(earth, surfaceFeatures(earth), spec, 0, spec.height);
     let [width, height] = [spec.width, spec.height];
     let alpha = Float64Array.from(
-      paint(layers, earth, 'visible').filter((_, k) => k % 4 === 3),
+      paint(layers, makeupOf(earth), 'visible').filter((_, k) => k % 4 === 3),
       (a) => a,
     );
     let water = Float64Array.from({ length: width * height }, (_, at) => waterAt(layers, at));
@@ -1290,7 +1291,7 @@ describe('high sun (sprint 16d)', () => {
   it('the eye takes bare worn ground for nearly grey, as bright as it was, and leaves the map as measured', () => {
     const { moon, callisto, warmEarth, europa, molten } = testInputs();
     for (const input of [moon, callisto]) {
-      const white = eyeWhite(input)!;
+      const white = eyeWhite(makeupOf(input))!;
       expect(white[0]).toBeLessThan(1);
       expect(white[2]).toBeGreaterThan(1);
       const map = mapOf(input, 64);
@@ -1304,7 +1305,7 @@ describe('high sun (sprint 16d)', () => {
       const light = (c: number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
       expect(light(sums.map((c, k) => c * white[k]!)) / light(sums)).toBeCloseTo(1, 1);
     }
-    for (const input of [warmEarth, europa, molten]) expect(eyeWhite(input)).toBeNull();
+    for (const input of [warmEarth, europa, molten]) expect(eyeWhite(makeupOf(input))).toBeNull();
   });
 
   it('bright cliffs stand on the side that trails, not on the one that leads', () => {

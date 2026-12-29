@@ -9,10 +9,11 @@
 import { coatsOf } from '../coatings';
 import { createRng, fork, range } from '../../../foundation/math/rng';
 import type { WorldFacts } from '../../system/body';
-import { oldestGround, wornBy } from '../craters';
+import { isTrap, oldestGround, trapShare, wornBy } from '../craters';
 import { frozenWater } from '../frozen';
 import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
+import { baseRelief } from '../relief';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
 import {
@@ -26,15 +27,18 @@ import {
   type Prepare,
 } from './ground';
 import { createDryPlace, dryGround } from './dryGround';
+import { bedShows, drySalt, shoreSalt, type SaltPlace } from './salt';
 
 /** Craters ≥ 1 km per km² per year of the steady rain (as `craters.ts`). */
 const STEADY_RAIN = 8.38e-13;
 
-/** Rad, the latitude past which a crater's floor may never see the sun, on a world with `ice.polar`. */
-const SHADOWED = (78 * Math.PI) / 180;
-
 /** Years after which a flow is as grey as any: air and dust, or the star's wind, dull it in some millions. */
 export const NEW_LAVA = 3e6;
+
+/** K, a world's mean: warmer than this, fallen carbon dioxide is liquid and has sunk under any ice (its triple point is 217). */
+const CO2_FREEZES = 230;
+/** The share of the world under frost at both cold poles, about that of Mars's lasting caps. A judgement. */
+const POLAR_FROST = 0.012;
 
 /** bar: air that can move sand and dust; Mars's 0.006 does, now and then. */
 export const WINDY = 0.001;
@@ -45,14 +49,40 @@ const oreOf = (input: SurfaceInput, setting: string, material: string) =>
   );
 
 /**
- * How clearly the bed of a sea that has gone still shows, 0 to 1, by the years since: buried in dust and
- * battered by craters, by half in about 3 billion. Mars's, some 3.5 billion years old, can still be made
- * out. A judgement, not a measured rate.
+ * How much of a dry world's ground is pale crust, 0 to 1 (sprint 16d's step 10): light feldspar that floated up while the
+ * whole world was molten, as the Moon's highlands did. That it once was is told by what the melt left behind: rich
+ * aluminium ore in the crust, titanium-rich lava, or the rare earths of its last drops. Where the ore is there its own share
+ * is taken; else one of the same kind, from the seed. 0 where nothing says so: the facts keep no other word of it.
  */
-export const bedShows = (age: number): number => 0.25 + 0.75 * 0.5 ** (age / 3e9);
+export function paleCrustOf(input: SurfaceInput): number {
+  const ore = oreOf(input, 'crust', 'light-metal-ore');
+  if (ore) return ore.rarity;
+  const melted =
+    oreOf(input, 'lava-plains', 'light-metal-ore') ??
+    input.deposits.find(
+      (d) => d.setting === 'crust' && d.material === 'rare-earth-ore' && d.grade === 'lean',
+    );
+  return melted ? range(fork(createRng(input.world.seed), 'pale crust'), 0.4, 1) : 0;
+}
 
-/** The share of a dried sea's bed under salt: as much as its salts' own share of the ground there. */
-const SALT_SHARE = 0.12;
+/**
+ * Where it lies, lowest first, from broad noise and the coarse relief: it is thickest under the high ground. Not by the
+ * height itself, or every crater's floor would be a dark disc.
+ */
+export const paleOrder = (patch: number, coarse: number): number => patch - 0.3 * coarse;
+/** The broad noise that places it and much else. */
+export const patchesOf = ({ world }: Pick<SurfaceInput, 'world'>) =>
+  octavesOf(createNoise(fork(createRng(world.seed), 'patches')), 2.6, 4, 0.6);
+/** The ground's fine mottling, about ±0.5. */
+export const mottleOf = ({ world }: Pick<SurfaceInput, 'world'>, width: number) =>
+  octavesOf(
+    createNoise(fork(createRng(world.seed), 'mottle')),
+    9,
+    Math.min(5, octavesFor(9, width)),
+    0.7,
+  );
+/** How far either side of its edge impacts have mixed the two, in units of `paleOrder`. */
+const PALE_MIXED = 0.2;
 
 /** K: below this sulfur stays where it falls; it melts at 388. */
 const SULFUR_STAYS = 380;
@@ -103,13 +133,8 @@ export const dryRock: Prepare = (input, features, width) => {
   const ground = dryGround(input, basinCraters(features), width);
   const { scale } = ground;
   const root = createRng(world.seed);
-  const mottleAt = octavesOf(
-    createNoise(fork(root, 'mottle')),
-    9,
-    Math.min(5, octavesFor(9, width)),
-    0.7,
-  );
-  const patchAt = octavesOf(createNoise(fork(root, 'patches')), 2.6, 4, 0.6);
+  const mottleAt = mottleOf(input, width);
+  const patchAt = patchesOf(input);
   const sandAt = octavesOf(createNoise(fork(root, 'sand')), 2.6, 4, 0.6);
   const windy = isWindy(world);
   const streaksAt = octavesOf(
@@ -127,11 +152,20 @@ export const dryRock: Prepare = (input, features, width) => {
   const wear = wornBy(cratering?.density ?? 0, oldest);
   const ironed = lavaTone(input);
 
-  // Pale, aluminium-rich highlands over the share that holds their ore; dark titanium lava likewise.
-  const highland = oreOf(input, 'crust', 'light-metal-ore');
+  const pale = paleCrustOf(input);
+  const { coarse: coarseAt } = baseRelief(input);
   const titanium = oreOf(input, 'lava-plains', 'light-metal-ore');
   const kinds = Float64Array.from(LEVEL_POINTS, (p) => patchAt(p.x, p.y, p.z));
-  const highlandLevel = levelOf(highland?.rarity ?? 0, kinds);
+  const paleLevel = levelOf(
+    pale,
+    pale > 0
+      ? kinds.map((k, n) => {
+          const { x, y, z } = LEVEL_POINTS[n]!;
+          return paleOrder(k, coarseAt(x, y, z));
+        })
+      : kinds,
+  );
+  // Dark lava rich in titanium, over the share that holds its ore.
   const titaniumLevel = levelOf(
     titanium?.rarity ?? 0,
     kinds.map((k) => -k),
@@ -140,11 +174,8 @@ export const dryRock: Prepare = (input, features, width) => {
   // The seas that went: their bed is the ground they covered, before any lava.
   const { dried } = world;
   const bedLevel = levelOf(dried?.cover ?? 0, ground.grounds);
-  const salts = input.deposits.find((d) => d.setting === 'basin' && d.material === 'salts');
-  const saltLevel = levelOf(
-    (dried?.cover ?? 0) * (salts ? Math.min(0.4, salts.concentration) : SALT_SHARE),
-    ground.grounds,
-  );
+  const saltAt = drySalt(input, ground.grounds, scale);
+  const salt: SaltPlace = { cover: 0, mix: 0 };
   /** Where it stood for a time as it shrank: ledges its waves cut, each at a level. */
   const stands = [0.8, 0.55, 0.3].map((s) => levelOf((dried?.cover ?? 0) * s, ground.grounds));
   const shows = dried ? bedShows(dried.age) : 0;
@@ -172,14 +203,17 @@ export const dryRock: Prepare = (input, features, width) => {
         )
       : -Infinity;
 
+  /** Pale crust's `mix`: as the ground's own provinces have it, and darker in the great basins, which went deep into it. */
+  const paleTone = (tone: number, dugOut: number): number =>
+    0.9 * tone - 0.35 + 0.2 * smoothstep(-0.5, -1.2, dugOut / scale);
+
   const sulfur = sulfurOf(input);
 
   const ice = frozenWater(input);
   const facing = frame.facing ?? 0;
   const fx = Math.cos(facing);
   const fy = Math.sin(facing);
-  /** The share of the polar craters that hold ice, by the deposit's own. */
-  const shadowed = input.deposits.find((d) => d.setting === 'polar')?.rarity ?? 0.5;
+  const shadowed = trapShare(input);
   /**
    * How far a place is from the coldest there is, as a share of the sphere nearer to it, made uneven by the ground:
    * thin ice lies in patches, not to a line.
@@ -187,6 +221,7 @@ export const dryRock: Prepare = (input, features, width) => {
   const warmth = (x: number, y: number, z: number, patch: number, fine: number): number => {
     const rough = 0.09 * patch + 0.05 * fine;
     switch (ice?.kind) {
+      case undefined:
       case 'caps':
         return 1 - Math.abs(z) + 0.6 * rough;
       case 'belt':
@@ -203,9 +238,28 @@ export const dryRock: Prepare = (input, features, width) => {
   const warmths = thin
     ? Float64Array.from(LEVEL_POINTS, ({ x, y, z }, k) => warmth(x, y, z, kinds[k]!, 0))
     : null;
-  const iceLevel = warmths ? levelOf(iceShare, warmths) : -Infinity;
+  // However little there is, the coldest place of all has some.
+  const iceLevel = warmths
+    ? Math.max(levelOf(iceShare, warmths), warmths.reduce((a, b) => Math.min(a, b)) + 0.006)
+    : -Infinity;
   /** Over this much of the way it thins. */
   const thins = 0.012 + 0.1 * iceShare;
+  // Carbon dioxide frozen on the coldest ground of all: at cold poles under thin air, or over ice where thick air has fallen.
+  const frost =
+    world.temperature < CO2_FREEZES
+      ? input.deposits.find(
+          (d) =>
+            d.material === 'carbon-dioxide' &&
+            (d.setting === 'polar' || d.setting === 'surface-ice'),
+        )
+      : undefined;
+  const frostLevel = frost
+    ? levelOf(
+        frost.setting === 'polar' ? POLAR_FROST : 0.5 * iceShare,
+        warmths ??
+          Float64Array.from(LEVEL_POINTS, ({ x, y, z }, k) => warmth(x, y, z, kinds[k]!, 0)),
+      )
+    : -Infinity;
   const place = createDryPlace();
   const { basin, crater, eruption, rift } = place;
   /** How much of the ground ice covers, 0 to 1. */
@@ -213,9 +267,7 @@ export const dryRock: Prepare = (input, features, width) => {
     if (!ice) return 0;
     if (ice.kind === 'everywhere') return 1;
     if (ice.kind === 'polar-craters') {
-      const at = Math.abs(crater.centre);
-      // Each crater wholly or not at all: by the digits of its own latitude.
-      return at > Math.sin(SHADOWED) && crater.crest < -0.6 && (at * 1e5) % 1 < shadowed ? 1 : 0;
+      return crater.crest < -0.6 && isTrap(crater.centre, shadowed) ? 1 : 0;
     }
     return coverOf(iceLevel - warmth(x, y, z, patch, fine), thins);
   };
@@ -232,25 +284,36 @@ export const dryRock: Prepare = (input, features, width) => {
       const patch = patchAt(x, y, z);
 
       // Highlands: dust and sand where wind has sorted them, or the powder of the craters.
-      let highlands = highland
-        ? 0.72 - 0.66 * smoothstep(-0.09, 0.09, highlandLevel - patch)
-        : 0.55 + 0.3 * patch + 0.25 * kind;
-      highlands += 0.22 * crater.dug;
+      const highlands =
+        (pale > 0 ? 0.68 : 0.55) +
+        0.3 * patch +
+        0.25 * kind +
+        0.22 * crater.dug +
+        (windy ? 0 : speckle);
+      let paler = 0;
+      if (pale > 0) {
+        // Each crater on its border threw some of the one over the other.
+        const within = paleLevel - paleOrder(patch, coarse) + 0.12 * crater.dug + 0.12 * mottle;
+        paler = pale < 1 ? smoothstep(-PALE_MIXED, PALE_MIXED, within) : 1;
+      }
+      let streak: number | null = null;
       if (windy) {
         // Drawn out along the wind: round the world, or in to the point under a star that stands still.
         const toward = x * fx + y * fy;
-        const streak = frame.dayside
+        streak = frame.dayside
           ? streaksAt((x - toward * fx) * 1.1, (y - toward * fy) * 1.1, 1.1 * z + 0.12 * toward)
           : streaksAt(0.16 * x + 0.1 * wobble, 0.16 * y, z);
         // Dust lies bright in the lee and the lowlands; where the wind scours, dark sand and rock show.
         const swept = 0.42 + 0.9 * patch + 0.5 * streak + 0.35 * coarse + 0.5 * speckle;
-        lay(out, UNIT.soil, highland ? 0.6 * swept + 0.4 * highlands : swept);
+        lay(out, UNIT.soil, swept);
+        // Dust lies over most of it.
+        layOver(out, UNIT['pale-crust'], paleTone(highlands, basin.height), 0.45 * paler);
         const bare =
           1.1 * fine + 0.5 * place.high - 0.25 + 0.5 * coarse + 0.5 * kind + 0.35 * crater.crest;
         layOver(out, UNIT['bare-rock'], 0.4 + 0.6 * mottle + 0.4 * kind, coverOf(bare - 0.34, 0.2));
       } else {
-        highlands += speckle;
         lay(out, UNIT.regolith, highlands);
+        layOver(out, UNIT['pale-crust'], paleTone(highlands, basin.height), paler);
       }
 
       let newest = 0;
@@ -289,12 +352,8 @@ export const dryRock: Prepare = (input, features, width) => {
         // Old and worn, it is only patches.
         const kept = bed * smoothstep(-0.5, -0.1, shows - 0.75 + 1.2 * patch + 0.6 * mottle);
         layOver(out, UNIT['sea-bed'], stain, Math.min(most, Math.max(0.5 * bed, kept)));
-        if (before < saltLevel + bedMargin) {
-          // Dust and craters bury it in patches, more the older: a trace in the lowest places by 4 billion years.
-          const left = smoothstep(-0.3, 0.2, 1.5 * shows - 1.1 + 1.4 * patch + 0.9 * mottle);
-          const salt = coverOf(saltLevel - before, bedMargin) * left;
-          layOver(out, UNIT.salt, 1.1 * (1 - shows) + 0.8 * speckle, Math.min(most, 0.9 * salt));
-        }
+        saltAt!({ ground: before, patch, mottle, streak }, salt);
+        layOver(out, UNIT.salt, salt.mix, Math.min(most, salt.cover));
       }
 
       if (lag > 0 && !lava) {
@@ -366,6 +425,9 @@ export const dryRock: Prepare = (input, features, width) => {
         if (wet >= 0.5) {
           out.elevation = seaLevel;
           layOver(out, UNIT.water, 0.93, wet);
+        } else {
+          shoreSalt((place.elevation - seaLevel) / scale, patch, mottle, salt);
+          layOver(out, UNIT.salt, salt.mix, Math.min(most, salt.cover));
         }
       }
 
@@ -384,6 +446,10 @@ export const dryRock: Prepare = (input, features, width) => {
         coats(out, x, y, z, { crest: crater.crest, lean: crater.lean, fresh: clamp(newer) });
       }
       layOver(out, UNIT['water-ice'], 0.12, iced(x, y, z, patch, fine));
+      if (frost) {
+        const within = frostLevel - warmth(x, y, z, patch, fine);
+        layOver(out, UNIT['volatile-ice'], 0.15 + 0.5 * mottle, 0.95 * coverOf(within, 0.03));
+      }
     },
   };
 };

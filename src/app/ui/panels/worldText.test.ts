@@ -17,11 +17,14 @@ import {
   SURFACE_SHORT,
   surfaceAgeText,
   TRAIT_NAME,
+  basinText,
   crateringRows,
   crateringText,
   temperatureRows,
   worldLine,
   worldRows,
+  iceText,
+  oceanText,
 } from './worldText';
 
 const earth: WorldFacts = {
@@ -51,7 +54,7 @@ describe('worldText (S15-37, S15-39)', () => {
       ['Surface age', 'Renewed today'],
       ['Air', 'Nitrogen, 1.01 bar, with steam (1.3%) and oxygen'],
       ['Ice', 'Polar caps'],
-      ['Ocean', 'On the surface'],
+      ['Ocean', 'On the surface, over 71% of it'],
       ['Volcanism', 'Active'],
       ['Life', 'Oxygen-making'],
     ]);
@@ -80,7 +83,7 @@ describe('worldText (S15-37, S15-39)', () => {
 
   it('names small seas, too little water for an ocean (step 16b of sprint 16c)', () => {
     const small: WorldFacts = { ...earth, surface: 'arid', ocean: 'small-seas', traits: [] };
-    expect(worldRows(small)).toContainEqual(['Ocean', 'Small seas']);
+    expect(worldRows(small)).toContainEqual(['Ocean', 'Small seas, over 71% of the surface']);
     expect(worldRows(small)).toContainEqual(['Surface', 'Arid land with small seas']);
     expect(worldLine(small)).toMatch(/^arid · small seas · /);
     expect(characterLine({ ...small, volcanic: false }, 'medium', 'planet')).toBe(
@@ -220,6 +223,9 @@ describe('worldText (S15-37, S15-39)', () => {
     const worlds = testWorlds();
     expect(crateringRows(worlds.callisto)).toEqual([
       ['Cratering', 'Saturated with craters; 41 basins, the largest 1900 km across'],
+      ['Largest basin', '1900 km, 4.3 Gyr old'],
+      ['Second basin', '1100 km, 4.1 Gyr old'],
+      ['Third basin', '850 km, 3.8 Gyr old'],
     ]);
     expect(crateringRows(worlds.titan)).toEqual([['Cratering', 'Lightly cratered']]);
     expect(crateringRows(worlds.vaporising)[0]![1]).toBe(
@@ -239,6 +245,45 @@ describe('worldText (S15-37, S15-39)', () => {
     // A real body, or a giant: no row.
     expect(crateringRows(earth)).toEqual([]);
     expect(crateringRows(undefined)).toEqual([]);
+  });
+
+  it('dates the largest basins (sprint 16d)', () => {
+    const c = testWorlds().vaporising.cratering!;
+    const dated = [
+      { diameter: 2480, age: 4.12e9, flooded: true },
+      { diameter: 912, age: 6.04e8, flooded: false },
+    ];
+    expect(dated.map(basinText)).toEqual(['2500 km, 4.1 Gyr old, flooded', '910 km, 600 Myr old']);
+    expect(basinText({ diameter: 300, age: 9.99e8, flooded: false })).toBe('300 km, 1 Gyr old');
+    const rows = (n: number) =>
+      crateringRows({ ...earth, cratering: { ...c, dated: dated.slice(0, n) } });
+    expect(rows(2)[2]![0]).toBe('Second basin');
+    expect(rows(1)[1]![0]).toBe('Largest basin');
+    expect(rows(0)).toHaveLength(1);
+  });
+
+  it('says where the ice is: caps, polar craters, a night side or a belt (sprint 16d)', () => {
+    const ice = { polar: true, subsurface: false, global: false };
+    const { water: _water, ...dry } = earth;
+    void _water;
+    const airless: WorldFacts = {
+      ...dry,
+      ocean: 'none',
+      atmosphere: { main: 'none', gases: {}, oxygen: false, pressure: 0 },
+    };
+    expect(iceText({ ...airless, ice })).toBe('In craters near the poles');
+    expect(iceText({ ...earth, ice: { ...ice, capEdge: 62.4 } })).toBe(
+      'Polar caps down to 62° of latitude',
+    );
+    const bare = { ...airless, ice: { ...ice, polar: false }, water: { depth: 0.1, cover: 0.031 } };
+    expect(iceText(bare, { kind: 'belt', edge: 0.03 })).toBe(
+      'A belt along the equator, over 3.1% of the surface',
+    );
+    expect(iceText(bare, { kind: 'night-side', radius: 0.3 })).toBe(
+      'A cap on the night side, over 3.1% of the surface',
+    );
+    expect(iceText({ ...bare, water: undefined as never })).toBe('None');
+    expect(oceanText({ ...earth, water: { depth: 9, cover: 1 } })).toBe('Over the whole surface');
   });
 
   it('formats temperatures and pressures', () => {

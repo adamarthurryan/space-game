@@ -13,6 +13,7 @@ import {
   type SurfaceLayers,
   type SurfaceSpec,
 } from '../../model/surface/layers';
+import { makeupOf } from '../../model/surface/makeup';
 import { paintSteps, startPainting, type Painting } from '../../model/surface/paint';
 import { canGlow, glowMap } from '../../model/surface/glow';
 import { slopeMap } from '../../model/surface/slopes';
@@ -121,7 +122,7 @@ function advance(m: Making, { input, level, lit, clouds }: SurfaceArgs): void {
     for (const key of LAYERS) m.layers[key].set(part[key], at);
     return;
   }
-  m.painting ??= startPainting(m.layers, input, 'visible', { lit });
+  m.painting ??= startPainting(m.layers, makeupOf(input), 'visible', { lit });
   const painted = chunks + paintSteps(spec, { lit });
   if (k < painted) m.painting.step(k - chunks);
   else if (lit && k === painted) m.slopes = slopeMap(m.layers, input);

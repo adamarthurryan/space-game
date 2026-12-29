@@ -12,10 +12,12 @@ import { shellOf } from './kinds/freshIce';
 import { dirtOf } from './kinds/ice';
 import { bandsOf, cloudsOf, giantFacts } from './kinds/giantFacts';
 import { openAt } from './kinds/molten';
-import { bedShows, dunesOf, isWindy, lavaTone, sulfurOf } from './kinds/rocky';
+import { dunesOf, isWindy, lavaTone, paleCrustOf, sulfurOf } from './kinds/rocky';
+import { bedShows } from './kinds/salt';
 import { greenOf, nightIceFrom } from './kinds/wet';
 import { landOf, seaShare } from './kinds/wetGround';
 import { familyOf } from './layers';
+import { makeupOf } from './makeup';
 import { rampAt, rampsOf, type Rgb } from './paint';
 import { srgbByte, type Reflectance } from './palette';
 import { smoothstep } from './sphere';
@@ -28,7 +30,7 @@ type Cover = (unit: SurfaceUnit, share: number, mix: number, young?: number) => 
 export function meanTint(input: SurfaceInput): Rgb | null {
   const family = familyOf(input.world);
   if (!family) return null;
-  const ramps = rampsOf(input);
+  const ramps = rampsOf(makeupOf(input));
   let sum: Reflectance = [0, 0, 0];
   const cover: Cover = (unit, share, mix, young = 0) => {
     const ramp = ramps[UNIT[unit]]!;
@@ -48,13 +50,17 @@ function dryRock(input: SurfaceInput, cover: Cover): void {
     deposits.find(
       (d) => d.setting === setting && d.material === 'light-metal-ore' && d.grade === 'rich',
     )?.rarity;
-  const pale = rich('crust');
-  const highlands = pale === undefined ? 0.55 : 0.72 - 0.66 * pale;
+  const pale = paleCrustOf(input);
+  const highlands = pale === 0 ? 0.55 : 0.68;
   const windy = isWindy(world);
   if (windy) {
-    cover('soil', 1, pale === undefined ? 0.42 : 0.25 + 0.4 * highlands);
+    cover('soil', 1, 0.42);
+    cover('pale-crust', 0.45 * pale, 0.25);
     cover('bare-rock', 0.2, 0.4);
-  } else cover('regolith', 1, highlands, young);
+  } else {
+    cover('regolith', 1, highlands, young);
+    cover('pale-crust', pale, 0.25, young);
+  }
 
   const titanium = rich('lava-plains');
   const lava = world.ice.global ? 0 : (world.cratering?.lavaCover ?? 0);

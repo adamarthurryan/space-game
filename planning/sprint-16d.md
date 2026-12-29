@@ -1165,3 +1165,21 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 **Cost,** software rendering, a night-side pole filling the view, frames before and after, twice: the Earth 104 to 108 ms, then 161 to 172; `seed-59`'s `gen-p8`, whose ring is one of the widest, 63 to 64, then 133 to 135. Nothing is drawn, and next to nothing worked out, for a body without one, off the canvas, under 40 px across, or with its ring by day or behind it. On a real GPU it isn't measured: it goes on step 13's list for integrated graphics. `discard` saved nothing in software, `return` did.
 
 **Still weak.** From right above little of the red tops shows. Giants' rings are plain: no spots of their moons, nor light inside the ring. A moon's ring takes no account of its planet's own field. Stars' winds are all as fast as the Sun's. Slow rocky fields come out stronger than Mercury's is.
+
+### Step 10 notes: deposit sites and clues
+
+**Built.** `sites.ts` gives every deposit a place, checked by `surfaceAt`, and `surfaceSurvey` lists it with the surface's features for the developer view (in the worker). New ground: `pale-crust`, graded salt with old shore lines and blown dust, a white fringe round small seas, brine that has come up through ice, a polar crater wherever the facts put ice in one, and frozen carbon dioxide on the coldest ground. The inspector's rows say how much of a world its seas cover, how far its caps reach, and the largest basins' sizes and ages; "Polar caps" is now "In craters near the poles" on worlds without air.
+
+**What broke the user's rule, and where it went.** In the painter: how pale and warm the rock is (drawn by chance), how rusted and with which rust, dust on lava, what dirt lies in the ice, ice that never parted from its rock, iron in the sea, the light leaves catch, and a giant's stain, methane, haze and red storms. All are now in `makeup.ts`; the painter gets that and the layers, and can no longer reach a fact or the seed. What clouds are made of is in `skyOf`. `surfaceAt` gives the make-up and the heat of melt too. Salt went by the deposit's concentration, and pale highland was only a shade of the soil: both are layers now. The move alone changed no pixel of 94 worlds' maps; what has changed since is the new clues, and the shares of materials beside them.
+
+**The rules.**
+
+- *Salt* lies where the facts say water dried (`dried`), on wet worlds' inland sinks, and on small seas' shores, with or without a deposit. Under old ice it comes up in the youngest wide craters, or by cracks where there are none, and in stained pools on young ice over a brine deposit; not under jets' snow.
+- *Pale crust* needs a magma ocean. The save says so only through what one leaves: rich aluminium ore, titanium-rich lava or lean rare earths.
+- *A site may be buried.* Volcanic worlds' old seas and lava plains, and some on other kinds, lie under newer ground: the facts keep the deposit and not the place, so the site says `buried` and names a feature only if one is left.
+
+**Deviations.** `SurfaceFeatures` has no `sites`: they take 0.1 to 0.5 s a world, at most about 2, and no map needs them, so they have a function of their own. For the same reason wet worlds' salt pans are listed only by the survey, by the ground as drawn: a list made from the coarse lie of the land named many that a lake, ice or lava covers.
+
+**Still weak.** Pale crust is close in shade to common soil, and tells mostly by its edge against lava and dark ground. A salt pan in a crater still ends at the crater's crisp wall. Wet worlds' small pans show the ground's own cells close up.
+
+**Open:** two clues still hang on a deposit, as no other fact tells of them: pale crust on an ore of a magma ocean, and stained pools on young ice on a brine deposit. Saving that a world once melted, and how salty its ocean is, would free them.
