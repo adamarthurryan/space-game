@@ -114,6 +114,7 @@ These block planning or building the next milestone.
   - **Below the surface:** ice depth, crust thickness, buried water, gravity, local magnetism.
   - **Change over time:** temperature is a yearly mean, without day, night or seasons.
   - **Fine detail:** a pixel is about 20 km on an Earth.
+  - _From the user, December 2026:_ future sprints will show the same worlds in different ways and under different assumptions: a CCD or the human eye; radio, microwave and infrared; bandpass filters; different exposures. So keep what a world is (layers, make-up, temperatures, sky) apart from how it is seen (colours, white balance, exposure, glow), and don't trade either for speed.
 
 ## Landing and surface operations
 
