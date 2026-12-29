@@ -6,11 +6,20 @@
  *   a Lambert ball darkens. Light goes into dust and comes back out of it: once scattered in dark dust, which is
  *   the Lommel-Seeliger law, and many times over in bright ice, which comes near to Lambert's.
  * - **The stars' glint on open water** (`glint`): facets of a sea roughened by wind, each a mirror.
+ * - **A generated world's air** (`airLight`, `airThrough`; step 9a), between the eye and the ground: it sends back light of
+ *   its own, blue first and white where it is deep, and hides what is under it. And the shadows of its clouds.
  *
  * The functions here are what the shader does, for tests, and its code is under them: change both together.
  */
 
-import type { MeshLambertMaterial } from 'three';
+import {
+  DataTexture,
+  RedFormat,
+  RGFormat,
+  Vector3,
+  type MeshLambertMaterial,
+  type Texture,
+} from 'three';
 import { patchShader, replaceChunk } from './shaderPatches';
 
 export type Rgb = readonly [number, number, number];
@@ -61,27 +70,53 @@ export function looseGround(pressure: number, gravity: number): number {
 
 // ---- Water --------------------------------------------------------------------------------------
 
-/** m/s: the mean wind over the Earth's seas, for every world's, as no world stores its own. */
+/** m/s: the wind on a sea before its own is made (`windMap` in `model/surface/weather.ts`, whose mean this is). */
 const WIND = 7;
 /**
- * The variance of a sea's slopes under that wind, up and across it together: Cox & Munk 1954 (J. Opt. Soc. Am.
+ * The variance of a sea's slopes under a wind (m/s), up and across it together: Cox & Munk 1954 (J. Opt. Soc. Am.
  * 44, 838), who measured it from photographs of this very glint.
  */
-export const SEA_SLOPES = 0.003 + 0.00512 * WIND;
+export const seaSlopes = (wind: number): number => 0.003 + 0.00512 * wind;
 /** What still water sends back of light from straight above: its index is 1.34. */
 const WATER_MIRROR = 0.0211;
 /** Optical depth of the Earth's clear air straight up, in red, green and blue light: Rayleigh's scattering alone. */
 const EARTH_AIR: Rgb = [0.041, 0.098, 0.235];
 /** kg/m² of the Earth's air. */
 const EARTH_COLUMN = 10_330;
+/** Optical depth of the salt haze that wind lifts off any sea, alike in all colours: about that of clean sea air on the Earth. */
+const SEA_HAZE = 0.12;
 
 /**
- * A world's air in the glint's way, as that optical depth: as if all air were the Earth's, by its weight, and never more
- * than the Earth has. Half the worlds with seas have over 9 bar, which would redden and hide sea and land alike;
- * until the map draws that (sprint 16d's step 9), a glint alone in deep red would look like lava.
+ * How much a kilogram of each gas scatters, over the Earth's air, and the weight of its molecules: from their refractive
+ * indices (general knowledge; Rayleigh's law goes by the square of n − 1, over the weight).
  */
-export function clearAir(pressure: number, gravity: number): Rgb {
-  const share = Math.min(1, (pressure * PA_PER_BAR) / gravity / EARTH_COLUMN);
+const SCATTERS: Readonly<Record<string, readonly [times: number, weight: number]>> = {
+  'carbon-dioxide': [1.65, 44],
+  nitrogen: [1.03, 28],
+  oxygen: [0.78, 32],
+  water: [1.2, 18],
+  methane: [4.2, 16],
+  hydrogen: [3.3, 2],
+};
+
+/**
+ * The optical depth of a world's clear air straight up, in red, green and blue, by its weight and gases (bar; the Earth's
+ * mixture where none are said).
+ */
+export function clearAir(
+  pressure: number,
+  gravity: number,
+  gases: Readonly<Partial<Record<string, number>>> = {},
+): Rgb {
+  let sum = 0;
+  let weight = 0;
+  for (const [gas, bar] of Object.entries(gases)) {
+    const [times, w] = SCATTERS[gas] ?? [1, 29];
+    sum += times * w * (bar ?? 0);
+    weight += w * (bar ?? 0);
+  }
+  const share =
+    ((pressure * PA_PER_BAR) / gravity / EARTH_COLUMN) * (weight > 0 ? sum / weight : 1);
   return [EARTH_AIR[0] * share, EARTH_AIR[1] * share, EARTH_AIR[2] * share];
 }
 
@@ -94,33 +129,81 @@ function unhidden(x: number, s: number): number {
   return a >= 1.6 ? 1 : (3.535 * a + 2.181 * a * a) / (1 + 2.276 * a + 2.577 * a * a);
 }
 
+export interface GlintAir {
+  air: Rgb;
+  /**
+   * The map's colours are as seen from straight above through this air already, so a slanting way counts only for what it is
+   * past that: the real Earth's. A generated world's are of bare ground.
+   */
+  inMap: boolean;
+}
+
 /**
  * The light a rough sea mirrors to the eye, over the light that falls on ground square to the star. All three
- * are unit vectors, from the place seen.
+ * are unit vectors, from the place seen; `wind` is there, m/s.
  *
- * Cox & Munk's Gaussian slopes, as a microfacet reflection: Beckmann's distribution is the same one (Walter et al.
- * 2007, "Microfacet Models for Refraction through Rough Surfaces"), with Schlick's Fresnel term. The air
- * dims it both ways, blue most, so it yellows as it nears the edge of the disc: by what a slanting way goes through past
- * the straight one, down and up, as the star's light and the maps' colours are already as seen from straight above.
+ * A microfacet reflection (Walter et al. 2007, "Microfacet Models for Refraction through Rough Surfaces"), with
+ * Schlick's Fresnel term, and slopes of Cox & Munk's variance. Those they measured were more peaked than a Gaussian, with longer tails,
+ * as a sea of gusts and lulls must be; so they are spread here as 2 / (1 + t² / s)³, which has the same variance and twice
+ * the height in the middle: a small bright heart in a wide faint skirt.
+ *
+ * Air and salt haze dim it both ways, blue most, so it yellows and fades as it nears the edge of the disc. What is left is taken
+ * as an eye or a film takes a light much brighter than all round it (`GLARE`): it nears white cloud, and never burns out.
  */
-export function glint(normal: Rgb, toStar: Rgb, toEye: Rgb, air: Rgb): Rgb {
+export function glint(
+  normal: Rgb,
+  toStar: Rgb,
+  toEye: Rgb,
+  { air, inMap }: GlintAir,
+  wind = WIND,
+): Rgb {
   const dot = (a: Rgb, b: Rgb) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const star = dot(normal, toStar);
   if (star <= 0) return [0, 0, 0];
+  const s = seaSlopes(wind);
   const eye = Math.max(dot(normal, toEye), 1e-3);
   const sum: Rgb = [toStar[0] + toEye[0], toStar[1] + toEye[1], toStar[2] + toEye[2]];
   const length = Math.max(Math.hypot(...sum), 1e-6);
   const facet = Math.max(dot(normal, sum) / length, 1e-3);
   const f2 = facet * facet;
-  const facets = Math.exp((f2 - 1) / (f2 * SEA_SLOPES)) / (Math.PI * SEA_SLOPES * f2 * f2);
+  const spread = 1 + (1 / f2 - 1) / s;
+  const facets = 2 / (Math.PI * s * f2 * f2 * spread ** 3);
   const across = clamp01(dot(toEye, sum) / length);
   const mirror = WATER_MIRROR + (1 - WATER_MIRROR) * (1 - across) ** 5;
-  const seen = unhidden(star, SEA_SLOPES) * unhidden(eye, SEA_SLOPES);
-  const light = (facets * mirror * seen) / (4 * eye);
-  const way = airmass(star) + airmass(eye) - 2;
-  const through = (c: number) => light * Math.exp(-c * way);
-  return [through(air[0]), through(air[1]), through(air[2])];
+  const light = (facets * mirror * unhidden(star, s) * unhidden(eye, s)) / (4 * eye);
+  const way = airmass(star) + airmass(eye);
+  const through = (c: number) =>
+    light * Math.exp(-c * (way - (inMap ? 2 : 0)) - SEA_HAZE * (way - 2));
+  const [r, g, b] = [through(air[0]), through(air[1]), through(air[2])];
+  const glare = 1 + Math.max(r, g, b) / GLARE;
+  return [r / glare, g / glare, b / glare];
 }
+/** The brightest a glint is drawn: a little over white ground square to the star, which sends back 1/π. */
+const GLARE = 0.36;
+
+// ---- Air ----------------------------------------------------------------------------------------
+
+/**
+ * How much of its true depth a world's air is drawn with (a look, not physics: the user may set it). Half the worlds with
+ * seas have over 8 bar, whose blue scatters some three times on the way down: in truth they would be pale balls with next to no ground
+ * to see. With this much, such a world is washed out and still shows its land and sea.
+ */
+export const AIR_SHOWN = 0.35;
+
+/** What the air itself sends back of the light on it, as a Lambert surface's albedo would be: none in no air, near 1 in the deepest.
+ * Once scattered light in thin air, τ / 4μ₀μ, runs into Hapke's bright, deep cloud (as in `dustLight`, with an albedo of 1); and it fades over the last few degrees (`DUSK`), where the ground's own curve shades it. */
+const DUSK = 0.06;
+export function airLight(depth: number, toStar: number, toEye: number): number {
+  const s = Math.max(toStar, 0.02);
+  const e = Math.max(toEye, 0.02);
+  const deep = ((1 + 2 * s) * (1 + 2 * e)) / (4 * (s + e));
+  const x = depth / (4 * s * e * deep);
+  return (((deep * x) / (1 + x)) * toStar) / (toStar + DUSK);
+}
+
+/** How much of the ground's light comes through it, down and up again: what is scattered forward still arrives (two streams). */
+export const airThrough = (depth: number, toStar: number, toEye: number): number =>
+  1 / ((1 + 0.5 * depth * airmass(toStar)) * (1 + 0.5 * depth * airmass(toEye)));
 
 /**
  * How blue the real Earth's map must be to be water, as blue's share of its light: its oceans are one flat colour
@@ -138,6 +221,23 @@ export function waterByColour([r, g, b]: Rgb): number {
 
 const f = (x: number): string => x.toFixed(6);
 
+/**
+ * Where the star stands over a place of the map: how far towards it the map goes for a height of 1 (over the radius), in
+ * the map's own units, and in z the cosine from overhead. `star` is its direction in the sphere's own frame.
+ */
+export const STAR_ON_MAP = /* glsl */ `
+vec3 starOnMap( const in vec2 at, const in vec3 star ) {
+  float a = 2.0 * PI * at.x;
+  float b = PI * ( at.y - 0.5 );
+  vec2 ca = vec2( cos( a ), sin( a ) );
+  vec2 cb = vec2( cos( b ), sin( b ) );
+  float up = dot( star, vec3( -ca.x * cb.x, cb.y, ca.y * cb.x ) );
+  float east = dot( star, vec3( ca.y, 0.0, ca.x ) );
+  float north = dot( star, vec3( ca.x * cb.y, cb.x, -ca.y * cb.y ) );
+  float down = max( up, 0.06 );
+  return vec3( east / ( 2.0 * PI * max( cb.x, 0.05 ) * down ), north / ( PI * down ), up );
+}`;
+
 /** The same functions in GLSL, and three.js's own light with them in it. */
 const LIGHT = /* glsl */ `
 #ifdef LOOSE_GROUND
@@ -150,27 +250,63 @@ vec3 dustLight( const in vec3 albedo, const in float toStar, const in float toEy
   return 4.0 * toStar * ( 1.0 + 2.0 * toStar ) * ( 1.0 + 2.0 * toEye ) / ( ( 3.0 + r ) * under * ( toStar + toEye ) );
 }
 #endif
+#if defined( OPEN_WATER ) || defined( UNDER_AIR )
+float airmass( const in float x ) { return 1.0 / ( x + 0.025 * exp( -11.0 * x ) ); }
+#endif
 #ifdef OPEN_WATER
 uniform vec3 uAir;
-uniform float uClear;
+uniform float uStraight;
+uniform sampler2D uWind;
 float openWater = 0.0;
-float airmass( const in float x ) { return 1.0 / ( x + 0.025 * exp( -11.0 * x ) ); }
+float seaSlopes = 0.0;
 float unhidden( const in float x ) {
-  float a = x / sqrt( ${f(SEA_SLOPES)} * max( 1.0 - x * x, 1e-6 ) );
+  float a = x / sqrt( seaSlopes * max( 1.0 - x * x, 1e-6 ) );
   return a >= 1.6 ? 1.0 : ( 3.535 * a + 2.181 * a * a ) / ( 1.0 + 2.276 * a + 2.577 * a * a );
 }
 vec3 glint( const in vec3 toStar, const in vec3 toEye, const in float star, const in float eye, const in vec3 n ) {
   vec3 h = normalize( toStar + toEye );
   float facet = max( dot( n, h ), 1e-3 );
   float f2 = facet * facet;
-  float facets = exp( ( f2 - 1.0 ) / ( f2 * ${f(SEA_SLOPES)} ) ) / ( ${f(Math.PI * SEA_SLOPES)} * f2 * f2 );
+  float spread = 1.0 + ( 1.0 / f2 - 1.0 ) / seaSlopes;
+  float facets = 2.0 / ( PI * seaSlopes * f2 * f2 * spread * spread * spread );
   float mirror = ${f(WATER_MIRROR)} + ${f(1 - WATER_MIRROR)} * pow( 1.0 - saturate( dot( toEye, h ) ), 5.0 );
   float light = facets * mirror * unhidden( star ) * unhidden( eye ) / ( 4.0 * eye );
-  return light * exp( -uAir * ( airmass( star ) + airmass( eye ) - 2.0 ) );
+  float way = airmass( star ) + airmass( eye );
+  vec3 seen = light * exp( -uAir * ( way - uStraight ) - ${f(SEA_HAZE)} * ( way - 2.0 ) );
+  return seen / ( 1.0 + max( seen.r, max( seen.g, seen.b ) ) / ${f(GLARE)} );
 }
+#endif
+#ifdef UNDER_AIR
+uniform vec3 uDepth;
+uniform float uAirOn;
+uniform sampler2D uCover;
+uniform float uCoverOn;
+uniform float uLift;
+uniform float uDrift;
+uniform vec3 uStarHere;
+float cloudShadow = 0.0;
+${STAR_ON_MAP}
 #endif
 #include <lights_lambert_pars_fragment>
 void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  vec3 through = vec3( 1.0 );
+#ifdef UNDER_AIR
+  {
+    // By the round world, not its hills.
+    vec3 level = normalize( vNormal );
+    float s = dot( level, directLight.direction );
+    if ( s > 0.0 ) {
+      float lit = s;
+      s = max( s, 0.02 );
+      float e = max( dot( level, geometryViewDir ), 0.02 );
+      vec3 depth = uDepth * uAirOn;
+      float deep = ( 1.0 + 2.0 * s ) * ( 1.0 + 2.0 * e ) / ( 4.0 * ( s + e ) );
+      vec3 x = depth / ( 4.0 * s * e * deep );
+      reflectedLight.directDiffuse += lit * RECIPROCAL_PI * directLight.color * deep * x / ( 1.0 + x ) * lit / ( lit + ${f(DUSK)} );
+      through = ( 1.0 - cloudShadow ) / ( ( 1.0 + 0.5 * depth * airmass( s ) ) * ( 1.0 + 0.5 * depth * airmass( e ) ) );
+    }
+  }
+#endif
   float toStar = dot( geometryNormal, directLight.direction );
   if ( toStar <= 0.0 ) return;
   float toEye = max( dot( geometryNormal, geometryViewDir ), 1e-3 );
@@ -179,10 +315,15 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
 #else
   vec3 share = vec3( toStar );
 #endif
-  reflectedLight.directDiffuse += share * directLight.color * BRDF_Lambert( material.diffuseColor );
+  reflectedLight.directDiffuse += through * share * directLight.color * BRDF_Lambert( material.diffuseColor );
 #ifdef OPEN_WATER
-  if ( openWater > 0.0 )
-    reflectedLight.directDiffuse += openWater * uClear * directLight.color * glint( directLight.direction, geometryViewDir, toStar, toEye, geometryNormal );
+  if ( openWater > 0.0 ) {
+    vec3 shine = openWater * directLight.color * glint( directLight.direction, geometryViewDir, toStar, toEye, geometryNormal );
+  #ifdef UNDER_AIR
+    shine *= 1.0 - cloudShadow;
+  #endif
+    reflectedLight.directDiffuse += shine;
+  }
 #endif
 }
 #undef RE_Direct
@@ -198,6 +339,20 @@ const WATER = /* glsl */ `
   #else
   openWater = 1.0 - sampledDiffuseColor.a;
   #endif
+  seaSlopes = 0.003 + 0.00512 * 25.5 * texture2D( uWind, vMapUv ).r;
+#endif
+#if defined( UNDER_AIR ) && defined( USE_MAP )
+  {
+    // Clouds stand a true ten kilometres up: their shadows part from them only where the star is low.
+    vec3 star = starOnMap( vMapUv, uStarHere );
+    vec2 over = vMapUv - vec2( uDrift, 0.0 );
+    vec2 dx = dFdx( vMapUv );
+    vec2 dy = dFdy( vMapUv );
+    if ( uCoverOn > 0.0 && star.z > 0.0 && star.z < 0.45 && dot( dx, dx ) < 0.1 ) {
+      float there = textureGrad( uCover, over + uLift * star.xy, dx, dy ).g;
+      cloudShadow = 0.7 * uCoverOn * max( 0.0, there - textureGrad( uCover, over, dx, dy ).g );
+    }
+  }
 #endif
 `;
 
@@ -212,26 +367,70 @@ export interface BodyLight {
   white?: Rgb | null;
   /**
    * Open water: where from, its own map's alpha (1 less the water's share, `paint.ts`) or the map's
-   * colour (the real Earth); the air over it (`clearAir`); and the haze its shell is drawn with, 0 to 1, which
-   * hides that share of the glint on its way down and again on its way up.
+   * colour (the real Earth), and the air over it.
    */
-  water: { from: 'alpha' | 'colour'; air: Rgb; haze: number } | null;
+  water: ({ from: 'alpha' | 'colour' } & GlintAir) | null;
+  /** The depth of the air its ground is seen through (`clearAir`, `AIR_SHOWN`): a generated world's. */
+  air?: Rgb | null;
 }
+
+/** Wind of `WIND` everywhere, in `windMap`'s steps, until a sea's own comes. */
+const evenWind = new DataTexture(new Uint8Array([WIND * 10]), 1, 1, RedFormat);
+evenWind.needsUpdate = true;
+const noCover = new DataTexture(new Uint8Array(2), 1, 1, RGFormat);
+noCover.needsUpdate = true;
+
+/** What passes over a body's ground, as uniforms that change without a new shader. */
+export interface Overhead {
+  uWind: { value: Texture };
+  /** Its clouds' map, and how much they shade: 0 for none. */
+  uCover: { value: Texture };
+  uCoverOn: { value: number };
+  /** The air is drawn (1) or not (0): Filters → Clouds. */
+  uAirOn: { value: number };
+  /** How high its clouds stand, over its radius. */
+  uLift: { value: number };
+  /** How far they have drifted, in turns. */
+  uDrift: { value: number };
+  /** Its star's direction, in the sphere's own frame. */
+  uStarHere: { value: Vector3 };
+}
+/** km: how high clouds stand. */
+const CLOUD_TOPS = 10;
+export const createOverhead = (radius: number): Overhead => ({
+  uWind: { value: evenWind },
+  uCover: { value: noCover },
+  uCoverOn: { value: 0 },
+  uAirOn: { value: 1 },
+  uLift: { value: CLOUD_TOPS / radius },
+  uDrift: { value: 0 },
+  uStarHere: { value: new Vector3(1, 0, 0) },
+});
+/** Puts a sea's own wind on, or with null takes it off; and so its clouds' map. */
+export const setWind = (o: Overhead, t: Texture | null): void =>
+  void (o.uWind.value = t ?? evenWind);
+export const setCover = (o: Overhead, t: Texture | null): void =>
+  void (o.uCover.value = t ?? noCover);
 
 /**
  * Gives a Lambert material this light. Bodies that need the same parts share a compiled program; what is a
  * body's own is in uniforms. One with neither has three.js's own shader. Call it again when its map changes kind.
  */
-export function lightBody(material: MeshLambertMaterial, { dust, water, white }: BodyLight): void {
+export function lightBody(
+  material: MeshLambertMaterial,
+  { dust, water, white, air }: BodyLight,
+  overhead: Overhead = createOverhead(6371),
+): void {
   const others = Object.entries(material.defines ?? {}).filter(
-    ([name]) => name !== 'LOOSE_GROUND' && name !== 'OPEN_WATER',
+    ([name]) => !['LOOSE_GROUND', 'OPEN_WATER', 'UNDER_AIR'].includes(name),
   );
   material.defines = {
     ...Object.fromEntries(others),
     ...(dust ? { LOOSE_GROUND: 1 } : {}),
     ...(water ? { OPEN_WATER: water.from === 'colour' ? 2 : 1 } : {}),
+    ...(air ? { UNDER_AIR: 1 } : {}),
   };
-  if (!dust && !water) {
+  if (!dust && !water && !air) {
     patchShader(material, 'body-light', null);
     return;
   }
@@ -243,8 +442,10 @@ export function lightBody(material: MeshLambertMaterial, { dust, water, white }:
     }
     if (water) {
       shader.uniforms['uAir'] = { value: [...water.air] };
-      shader.uniforms['uClear'] = { value: (1 - water.haze) ** 2 };
+      shader.uniforms['uStraight'] = { value: water.inMap ? 2 : 0 };
     }
+    if (air) shader.uniforms['uDepth'] = { value: [...air] };
+    Object.assign(shader.uniforms, overhead);
     shader.fragmentShader = replaceChunk(
       replaceChunk(shader.fragmentShader, 'lights_lambert_pars_fragment', LIGHT),
       'map_fragment',

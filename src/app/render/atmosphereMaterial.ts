@@ -40,6 +40,7 @@ uniform vec3 uColor;
 uniform float uRim;
 uniform float uPower;
 uniform float uHaze;
+uniform float uDusk;
 uniform vec3 uSunDir;
 uniform vec3 uCenter;
 uniform float uRadius;
@@ -59,10 +60,13 @@ void main() {
     float h = clamp((b - 1.0) / (uShell - 1.0), 0.0, 1.0);
     glow = uRim * pow(1.0 - h, uPower);
   }
-  float lit = smoothstep(-0.25, 0.3, dot(normalize(vNormal), uSunDir));
+  float lit = smoothstep(-uDusk, 0.3, dot(normalize(vNormal), uSunDir));
   gl_FragColor = vec4(uColor, clamp(glow * lit, 0.0, 1.0));
 }
 `;
+
+/** How far past the terminator the glow wraps, as a cosine, where a style says nothing. */
+const DUSK = 0.25;
 
 const bodyWorld = new Vector3();
 
@@ -80,6 +84,7 @@ export function createAtmosphereShell(
     uRim: { value: style.rim },
     uPower: { value: style.power },
     uHaze: { value: style.haze },
+    uDusk: { value: style.dusk ?? DUSK },
     uSunDir: { value: new Vector3(1, 0, 0) },
     uCenter: { value: new Vector3() },
     uRadius: { value: 1 },
@@ -103,6 +108,19 @@ export function createAtmosphereShell(
     uniforms.uRadius.value = mesh.parent?.scale.x ?? 1;
   };
   return mesh;
+}
+
+/** Gives a shell another look, of the same size. */
+export function restyleAtmosphere(
+  shell: Mesh<SphereGeometry, ShaderMaterial>,
+  style: AtmosphereStyle,
+): void {
+  const { uniforms } = shell.material;
+  (uniforms['uColor']!.value as Color).set(style.color);
+  uniforms['uRim']!.value = style.rim;
+  uniforms['uPower']!.value = style.power;
+  uniforms['uHaze']!.value = style.haze;
+  uniforms['uDusk']!.value = style.dusk ?? DUSK;
 }
 
 /**

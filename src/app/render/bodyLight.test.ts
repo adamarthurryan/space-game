@@ -10,7 +10,10 @@ import {
   glint,
   lightBody,
   looseGround,
-  SEA_SLOPES,
+  airLight,
+  airThrough,
+  createOverhead,
+  seaSlopes,
   waterByColour,
   type Rgb,
 } from './bodyLight';
@@ -91,14 +94,17 @@ describe('light on loose ground (sprint 16d)', () => {
 });
 
 describe('the glint on water (sprint 16d)', () => {
-  const air = clearAir(1, 9.8);
+  const air = { air: clearAir(1, 9.8), inMap: true };
   const at = (angle: number): Rgb => [Math.sin(angle), 0, Math.cos(angle)];
   const eye: Rgb = [0, 0, 1];
   const red = (normal: Rgb, star: Rgb) => glint(normal, star, eye, air)[0];
 
   it('is as strong straight down as Cox and Munk’s slopes make it', () => {
+    // The mean of slopes that gust and lull, twice a Gaussian's peak, less what glare takes.
+    const whole = 0.0211 / (2 * Math.PI * seaSlopes(7));
     const [r, g, b] = glint(eye, eye, eye, air);
-    expect(r).toBeCloseTo(0.0211 / (4 * Math.PI * SEA_SLOPES), 4);
+    expect(r).toBeGreaterThan(0.7 * whole);
+    expect(r).toBeLessThan(whole);
     // White there: the light and the map are as seen from above already.
     expect(g / r).toBeCloseTo(1, 1);
     expect(b / r).toBeCloseTo(1, 1);
@@ -108,8 +114,16 @@ describe('the glint on water (sprint 16d)', () => {
     const star = at(1);
     const line = [0, 0.1, 0.2, 0.3, 0.4, 0.5].map((off) => red(at(0.5 - off), star));
     for (let k = 1; k < line.length; k++) expect(line[k]!).toBeLessThan(line[k - 1]!);
-    expect(line[1]! / line[0]!).toBeGreaterThan(0.7);
-    expect(line[5]! / line[0]!).toBeLessThan(0.01);
+    // Its heart is smaller than a Gaussian's, which fell by a quarter here (the user's wish).
+    expect(line[1]! / line[0]!).toBeGreaterThan(0.45);
+    expect(line[5]! / line[0]!).toBeLessThan(0.02);
+    // A small heart in a wide skirt: at a tenth of its height it is over twice as wide as at a half, where a Gaussian's is 1.8.
+    const width = (share: number) => {
+      let off = 0;
+      while (red(at(0.5 - off), star) > share * line[0]!) off += 0.002;
+      return off;
+    };
+    expect(width(0.1) / width(0.5)).toBeGreaterThan(2);
   });
 
   it('is stronger, wider and yellower towards the edge of the disc', () => {
@@ -124,10 +138,29 @@ describe('the glint on water (sprint 16d)', () => {
       return { best, wide, yellow: best[2] / best[0] };
     };
     const [high, low] = [peak(0.8), peak(2.4)];
-    expect(low.best[0]).toBeGreaterThan(5 * high.best[0]);
+    // It never burns out (the user's wish; before step 9a a thin crescent's was over five times as bright as
+    // this, all of it white): white ground square to the star sends back 1/π.
+    expect(low.best[0]).toBeGreaterThan(1.5 * high.best[0]);
+    expect(peak(2.8).best[0]).toBeLessThan(1.1 / Math.PI);
     expect(low.yellow).toBeLessThan(0.75 * high.yellow);
     // Half as bright as the peak over at least as much of the disc's curve on the side that is lit.
     expect(low.wide).toBeGreaterThan(20);
+  });
+
+  it('is broad and dull where it blows, small and bright in a lull', () => {
+    const star = at(1);
+    const [calm, windy] = [3, 14].map(
+      (w) => (off: number) => glint(at(0.5 - off), star, eye, air, w)[0],
+    );
+    expect(calm!(0)).toBeGreaterThan(1.8 * windy!(0));
+    expect(calm!(0.35)).toBeLessThan(windy!(0.35));
+  });
+
+  it('goes red and out under deep air, whose way straight down counts too where the map leaves it out', () => {
+    const thin = glint(eye, eye, eye, { air: clearAir(1, 9.8), inMap: false });
+    const deep = glint(eye, eye, eye, { air: clearAir(20, 9.8), inMap: false });
+    expect(deep[2] / deep[0]).toBeLessThan(0.1 * (thin[2] / thin[0]));
+    expect(deep[0]).toBeLessThan(0.3 * thin[0]);
   });
 
   it('is finite and never negative anywhere, and none at night', () => {
@@ -158,6 +191,50 @@ describe('the glint on water (sprint 16d)', () => {
     // A pixel half sea and half ice, as in a small map, isn't made water by its blue.
     const [a, b] = [linear(sea), linear([230, 230, 232])];
     expect(waterByColour([0, 1, 2].map((k) => (a[k]! + b[k]!) / 2) as never)).toBeLessThan(0.5);
+  });
+});
+
+describe('the light of the air (sprint 16d’s step 9a)', () => {
+  it('is Rayleigh’s, by weight and gas', () => {
+    const [r, g, b] = clearAir(1.01325, 9.81);
+    expect([r, g, b].map((c) => +c.toFixed(3))).toEqual([0.041, 0.098, 0.235]);
+    const co2 = clearAir(1.01325, 9.81, { 'carbon-dioxide': 1.01325 });
+    expect(co2[2] / b).toBeCloseTo(1.65, 5);
+    // By what each weighs: a tenth of hydrogen is next to nothing.
+    const mixed =
+      clearAir(1, 9.81, { nitrogen: 0.9, hydrogen: 0.1 })[2] /
+      clearAir(1, 9.81, { nitrogen: 1 })[2];
+    expect(mixed).toBeLessThan(1.05);
+    expect(clearAir(1, 4.9)[0]).toBeCloseTo(2 * clearAir(1, 9.8)[0], 10);
+  });
+
+  it('is none in no air and white in the deepest, and hides the ground as it comes', () => {
+    for (const [s, e] of [
+      [1, 1],
+      [0.5, 0.9],
+      [0.9, 0.3],
+    ] as const) {
+      expect(airLight(0, s, e)).toBe(0);
+      expect(airThrough(0, s, e)).toBe(1);
+      let before = 0;
+      for (const depth of [0.05, 0.2, 1, 5, 50]) {
+        const now = airLight(depth, s, e);
+        expect(now).toBeGreaterThan(before);
+        expect(now).toBeLessThan(1.4);
+        before = now;
+        // White ground under it is never made much brighter.
+        expect(now + airThrough(depth, s, e)).toBeLessThan(1.35);
+      }
+      expect(before).toBeGreaterThan(0.75);
+      expect(airThrough(50, s, e)).toBeLessThan(0.01);
+    }
+    // Thin air brightens towards the limb.
+    expect(airLight(0.1, 0.5, 0.2)).toBeGreaterThan(3 * airLight(0.1, 0.5, 1));
+  });
+
+  it('is black at night', () => {
+    expect(airLight(5, 0, 0.5)).toBe(0);
+    expect(0.02 * airLight(5, 0.02, 0.5)).toBeLessThan(0.01);
   });
 });
 
@@ -192,14 +269,20 @@ describe('which light a body has', () => {
     expect(bodyLight(molten, true).dust).toBeNull();
     const thick = { pressure: 1, main: 'nitrogen', gases: {}, oxygen: false };
     const wet = world('callisto', { atmosphere: thick, surface: 'ocean', ocean: 'surface' });
-    expect(bodyLight(wet, true)).toMatchObject({ dust: null, water: { from: 'alpha', haze: 0 } });
-    // The haze of thick air dims it.
+    expect(bodyLight(wet, true)).toMatchObject({
+      dust: null,
+      water: { from: 'alpha', inMap: false },
+    });
+    // Its ground is seen through its air, and its glint too, and a deeper one's less.
     const deep = world('callisto', {
       atmosphere: { ...thick, pressure: 100 },
       surface: 'ocean',
       ocean: 'surface',
     });
-    expect(bodyLight(deep, true).water!.haze).toBeCloseTo(0.6, 5);
+    const [a, b] = [bodyLight(wet, true), bodyLight(deep, true)];
+    expect(b.air![0] / a.air![0]).toBeCloseTo(100, 5);
+    expect(b.water!.air).toEqual(b.air);
+    expect(bodyLight(deep, false).air).toBeUndefined();
     // A generic map holds no mask, and a sea under hydrogen or ice isn't seen.
     expect(bodyLight(wet, false).water).toBeNull();
     for (const ocean of ['under-hydrogen', 'under-ice', 'none'])
@@ -231,7 +314,7 @@ describe('the shader', () => {
     lightBody(b, dust(0.4));
     expect(program(a)).toBe(program(b));
     expect(compile(b).uniforms['uLoose']).toEqual({ value: 0.4 });
-    lightBody(b, { dust: null, water: { from: 'alpha', air: [0, 0, 0], haze: 0 } });
+    lightBody(b, { dust: null, water: { from: 'alpha', air: [0, 0, 0], inMap: false } });
     expect(program(a)).not.toBe(program(b));
     expect(b.defines).not.toHaveProperty('LOOSE_GROUND');
   });
@@ -244,6 +327,19 @@ describe('the shader', () => {
     expect(compile(a).uniforms['uWhite']).toEqual({ value: [0.9, 1.01, 1.15] });
     expect(compile(b).uniforms['uWhite']).toEqual({ value: [1, 1, 1] });
     expect(compile(a).fragmentShader).toContain('* uWhite');
+  });
+
+  it('shows a world’s air, wind and clouds’ shadows by uniforms that change without a new shader', () => {
+    const m = new MeshLambertMaterial();
+    const over = createOverhead(5000);
+    lightBody(m, { dust: null, water: null, air: [0.1, 0.2, 0.5] }, over);
+    expect(m.defines).toHaveProperty('UNDER_AIR');
+    const { uniforms } = compile(m);
+    expect(uniforms['uDepth']).toEqual({ value: [0.1, 0.2, 0.5] });
+    expect(uniforms['uAirOn']).toBe(over.uAirOn);
+    expect(over.uLift.value).toBeCloseTo(0.002, 10);
+    lightBody(m, { dust: null, water: null }, over);
+    expect(m.defines).not.toHaveProperty('UNDER_AIR');
   });
 
   it('goes with a glow, and leaves a plain body three.js’s own', () => {

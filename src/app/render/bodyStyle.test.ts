@@ -4,6 +4,8 @@ import { ASTEROIDS } from '../../generation/scenarios/data/asteroids';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
 import { bodyDensity, getBody, type Body, type WorldFacts } from '../../model/system/body';
+import { testInputs } from '../../model/surface/testInputs';
+import { skyOf } from '../../model/surface/clouds';
 import { binarySystem } from '../../model/system/testSystem';
 import {
   ATMO_MAX_FRACTION,
@@ -16,6 +18,8 @@ import {
   GAS_COLORS,
   genericLook,
   genericTexture,
+  drawnAir,
+  limbStyle,
   MARKER_PX,
   smallBodyTint,
   RINGS_BY_ID,
@@ -338,5 +342,43 @@ describe('generated moons and small bodies (S14-26)', () => {
     expect(bodyStyle(getBody(sys, 'enceladus')).surface.tint).toBe('#a8a39c');
     expect(bodyStyle(getBody(sys, 'ceres')).surface.tint).toBe('#bba996');
     expect(bodyStyle(getBody(sys, 'titan')).surface.tint).toBe('#d9a65a');
+  });
+});
+
+describe('a generated world’s air (sprint 16d’s step 9a)', () => {
+  const { titan } = testInputs();
+  const under = (gases: WorldFacts['atmosphere']['gases']): Body => {
+    const pressure = Object.values(gases).reduce((a, b) => a + b, 0);
+    const main = Object.keys(gases)[0] as WorldFacts['atmosphere']['main'];
+    const world = { ...titan.world, atmosphere: { pressure, gases, main, oxygen: false } };
+    return { ...getBody(sys, 'earth'), id: 'gen-p1', world };
+  };
+  const rgb = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+
+  it('has no depth where there is next to none, and grows with it', () => {
+    expect(drawnAir(getBody(sys, 'earth'))).toBeNull();
+    expect(drawnAir(under({ nitrogen: 1e-4 }))).toBeNull();
+    expect(drawnAir(under({ nitrogen: 10 }))![2]).toBeCloseTo(
+      10 * drawnAir(under({ nitrogen: 1 }))![2],
+      10,
+    );
+  });
+
+  it('is blue at the limb where it is thin, pale where it is deep, and its smog’s colour under one', () => {
+    const [thin, deep] = [1, 30].map((bar) => {
+      const [r, , b] = rgb(limbStyle(under({ nitrogen: bar }), null)!.color);
+      return r! / b!;
+    });
+    expect(thin).toBeLessThan(0.8);
+    expect(deep).toBeGreaterThan(0.95);
+    const smoggy = under({ nitrogen: 1.4, methane: 0.07 });
+    const [r, g, b] = rgb(limbStyle(smoggy, skyOf({ world: smoggy.world! }))!.color);
+    expect(r! > g! && g! > b!).toBe(true);
+  });
+
+  it('leaves the disc to the ground’s own shader, and the night side black', () => {
+    const style = limbStyle(under({ nitrogen: 1 }), null)!;
+    expect(style.haze).toBe(0);
+    expect(style.dusk).toBeLessThan(0.1);
   });
 });

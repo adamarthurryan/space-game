@@ -2,7 +2,7 @@ import { Mesh, PointLight, Scene, Texture, Vector3, type MeshLambertMaterial } f
 import { describe, expect, it } from 'vitest';
 import { generateRealSystem } from '../../../generation/scenarios/realSystem';
 import { SANDBOX_EPOCH_JD } from '../../../generation/scenarios/scenario';
-import type { BodySystem } from '../../../model/system/body';
+import type { BodySystem, WorldFacts } from '../../../model/system/body';
 import {
   binarySystem,
   circularSystem,
@@ -12,6 +12,8 @@ import {
 import { BodyTextures, type LoadTexture } from '../bodyTextures';
 import type { SurfaceDetail } from '../../store/settings';
 import { surfaceSpec } from '../../store/surfaceJob';
+import { DEFAULT_LAYERS } from '../../store/mapFilters';
+import { skyOf, type CloudMap } from '../../../model/surface/clouds';
 import { litAt, type RequestSurface } from '../../store/surfaces';
 import { ownTint } from '../bodyStyle';
 import { levelFor, MOST_LARGEST, SurfaceTextures } from '../surfaceTextures';
@@ -44,7 +46,7 @@ function setUp() {
   const show = (px: number) => {
     frame.sphereShown.fill(1);
     frame.discPx.fill(px);
-    layer.update(frame, { surfaceDetail: 'standard' });
+    layer.update(frame, { surfaceDetail: 'standard', layers: DEFAULT_LAYERS });
   };
   return { layer, urls, show };
 }
@@ -92,7 +94,7 @@ describe('BodyLayer: companions and rings (S16b-4, S16b-27)', () => {
     );
     frame.sphereShown.fill(1);
     frame.discPx.fill(50);
-    layer.update(frame, { surfaceDetail: 'standard' });
+    layer.update(frame, { surfaceDetail: 'standard', layers: DEFAULT_LAYERS });
     const lights: PointLight[] = [];
     scene.traverse((o) => o instanceof PointLight && lights.push(o));
     return { frame, layer, lights };
@@ -108,7 +110,7 @@ describe('BodyLayer: companions and rings (S16b-4, S16b-27)', () => {
     const before = at();
     expect(before[0]).toBeCloseTo(frame.world[3 * frame.indexOf['companion']!]!, -2);
     updateFrameBodies(frame, binarySystem(), 1e9, 1e9);
-    layer.update(frame, { surfaceDetail: 'standard' });
+    layer.update(frame, { surfaceDetail: 'standard', layers: DEFAULT_LAYERS });
     expect(at()).not.toEqual(before);
   });
 
@@ -142,14 +144,14 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
   const OTHER = 'outer';
 
   /** `answer` false: requests wait, in `asked`. */
-  function setUpWorlds(answer = true) {
+  function setUpWorlds(answer = true, rock: Partial<WorldFacts> = {}) {
     const base = systemOf({ [ROCK]: 'callisto', [ICE]: 'callisto', [OTHER]: 'callisto' });
     const { vaporising } = testWorlds();
     const system: BodySystem = {
       ...base,
       bodies: {
         ...base.bodies,
-        [ROCK]: { ...base.bodies[ROCK]!, world: { ...vaporising, surface: 'cratered' } },
+        [ROCK]: { ...base.bodies[ROCK]!, world: { ...vaporising, surface: 'cratered', ...rock } },
       },
     };
     const frame = createMapFrame(system);
@@ -169,6 +171,11 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     const request: RequestSurface = (input, level, r) => {
       const spec = surfaceSpec(level);
       const lit = litAt(input, level, r.lit ?? false);
+      const sky: CloudMap = {
+        ...skyOf(input)!,
+        cover: new Uint8Array(2 * spec.width * spec.height),
+        glow: null,
+      };
       const slopes = lit ? new Uint8Array(2) : null;
       const ready = () =>
         r.onReady({
@@ -179,9 +186,11 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
           color: new Uint8ClampedArray(4),
           slopes,
           glow: null,
+          clouds: r.clouds ? sky : null,
+          wind: null,
         });
       asked.push({
-        name: `${input.id}:${level}${lit ? ' lit' : ''}`,
+        name: `${input.id}:${level}${lit ? ' lit' : ''}${r.clouds ? ' clouds' : ''}`,
         size: () => r.size(),
         ready,
         drop: () => r.onDropped?.(),
@@ -193,14 +202,18 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     const scene = new Scene();
     const layer = new BodyLayer(scene, frame, system, new BodyTextures(load, 1), surfaces);
     /** One frame with these bodies' discs, px in radius; the others too small to see. */
-    const show = (px: Record<string, number>, surfaceDetail: SurfaceDetail = 'standard') => {
+    const show = (
+      px: Record<string, number>,
+      surfaceDetail: SurfaceDetail = 'standard',
+      clouds = true,
+    ) => {
       frame.sphereShown.fill(0);
       frame.discPx.fill(0);
       for (const [id, r] of Object.entries(px)) {
         frame.sphereShown[frame.indexOf[id]!] = 1;
         frame.discPx[frame.indexOf[id]!] = r;
       }
-      layer.update(frame, { surfaceDetail });
+      layer.update(frame, { surfaceDetail, layers: { ...DEFAULT_LAYERS, clouds } });
     };
     const material = (id: string) => {
       const mesh = scene.getObjectByName(id) as Mesh<never, MeshLambertMaterial>;
@@ -398,6 +411,62 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     expect(names()).toHaveLength(asked);
   });
 
+  describe('clouds (S16d-3, sprint 16d’s step 9a)', () => {
+    const air = (pressure: number): Partial<WorldFacts> => ({
+      surface: 'desert',
+      atmosphere: {
+        pressure,
+        main: 'carbon-dioxide',
+        gases: { 'carbon-dioxide': pressure },
+        oxygen: false,
+      },
+    });
+    const near = { [ROCK]: 100 };
+
+    it('a closed deck’s ground isn’t asked for until the filter uncovers it', () => {
+      const { show, names, layer, surfaces, material } = setUpWorlds(true, air(200));
+      show(near);
+      show(near);
+      expect(names()).toEqual([`${ROCK}:0 clouds`, `${ROCK}:1 clouds`]);
+      expect(layer.skin(ROCK)).toMatchObject({ skin: { worn: null } });
+      // Nothing is drawn under it, so nothing behind it shows through; next frame, as the first map comes in this one.
+      show(near);
+      expect(layer.skin(ROCK)).toMatchObject({ cloudsShown: true, groundShown: false });
+      show(near, 'standard', false);
+      show(near, 'standard', false);
+      expect(names().slice(2)).toEqual([`${ROCK}:0`, `${ROCK}:1`]);
+      expect(layer.skin(ROCK)).toMatchObject({ cloudsShown: false, groundShown: true });
+      // Put back: both are kept, and nothing is made again.
+      show(near);
+      expect(layer.skin(ROCK)).toMatchObject({ cloudsShown: true, groundShown: false });
+      expect(names()).toHaveLength(4);
+      expect([surfaces.count(), surfaces.count(true)]).toEqual([
+        { 0: 0, 1: 1, 2: 0 },
+        { 0: 0, 1: 1, 2: 0 },
+      ]);
+      // On Generic both go, and the old look comes back.
+      show(near, 'generic');
+      expect(surfaces.bytes()).toBe(0);
+      expect(layer.skin(ROCK)).toMatchObject({ clouds: null, groundShown: true });
+      expect(material(ROCK).visible).toBe(true);
+    });
+
+    it('broken cloud leaves the ground in sight, and is asked for first', () => {
+      const { show, names, layer } = setUpWorlds(true, air(10));
+      show(near);
+      expect(names()).toEqual([`${ROCK}:0 clouds`, `${ROCK}:0`]);
+      show(near);
+      expect(layer.skin(ROCK)).toMatchObject({ cloudsShown: true, groundShown: true });
+    });
+
+    it('none in no air', () => {
+      const { show, names, layer } = setUpWorlds();
+      show(near);
+      expect(names()).toEqual([`${ROCK}:0`]);
+      expect(layer.skin(ROCK)).toMatchObject({ sky: null, clouds: null });
+    });
+  });
+
   it('on Generic nothing is asked for, and changing the setting changes the map', () => {
     const { show, names, urls, surfaces, layer, count } = setUpWorlds();
     show({ [ICE]: 100 }, 'generic');
@@ -442,7 +511,7 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     );
     frame.sphereShown.fill(1);
     frame.discPx.fill(50);
-    layer.update(frame, { surfaceDetail: 'high' });
+    layer.update(frame, { surfaceDetail: 'high', layers: DEFAULT_LAYERS });
     expect(asked).toEqual([]);
     expect(layer.debug(ICE)).toMatchObject({ textured: true, generic: 'cratered' });
     expect(layer.debug(ROCK)).toMatchObject({ textured: true });

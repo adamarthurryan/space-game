@@ -138,7 +138,7 @@ The map is always 3D. There is no separate 2D planning view.
 
 **Map layers** (toggled in the Filters panel):
 
-- body orbits; ship trajectories (all / shown on the timeline / active ship / none); other ships' maneuver nodes and arcs (the active ship's always show); labels (the focus, the selection and the hovered object keep theirs); belts (on by default, with their names; sprint 16b); SOI spheres (a thin ring of each major body's SOI radius, facing the camera);
+- body orbits; ship trajectories (all / shown on the timeline / active ship / none); other ships' maneuver nodes and arcs (the active ship's always show); labels (the focus, the selection and the hovered object keep theirs); belts (on by default, with their names; sprint 16b); clouds (on by default: a generated world's clouds, haze and air, off to see its bare ground; sprint 16d); SOI spheres (a thin ring of each major body's SOI radius, facing the camera);
 - **radiation:** discovered radiation belts as translucent tori, coloured by dose rate. Active solar storms as an expanding shell from the star, with its arrival time at the active ship;
 - **resources:** body icons tinted by known composition, with a confidence indicator;
 - **survey:** sky regions covered so far, plus orbit-uncertainty bands;

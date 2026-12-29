@@ -25,7 +25,13 @@ function setUp() {
           args,
           signal,
           done: () => (
-            resolve({ color: new Uint8ClampedArray(4), slopes: null, glow: null }),
+            resolve({
+              color: new Uint8ClampedArray(4),
+              slopes: null,
+              glow: null,
+              clouds: args.clouds ? ({} as never) : null,
+              wind: null,
+            }),
             settle()
           ),
           fail: (e) => (reject(e), settle()),
@@ -47,6 +53,35 @@ function setUp() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('the store of surface maps (S16d-23, S16d-25)', () => {
+  it('keeps a world’s clouds apart from its ground, the largest too', async () => {
+    const { store, made, settle } = setUp();
+    const got: string[] = [];
+    const ask = (id: string, clouds: boolean) =>
+      store.request(input(id), 2, {
+        clouds,
+        lit: true,
+        size: () => 10,
+        onReady: () => got.push(`${id} ${clouds}`),
+      });
+    for (const id of ['a', 'b'])
+      for (const clouds of [true, false]) {
+        ask(id, clouds);
+        await settle();
+        await made.at(-1)!.done();
+      }
+    expect(made.map(({ args }) => [args.clouds ?? false, args.lit])).toEqual([
+      [true, false],
+      [false, true],
+      [true, false],
+      [false, true],
+    ]);
+    // All four are kept: two of ground and two of clouds.
+    got.length = 0;
+    for (const id of ['a', 'b']) for (const clouds of [true, false]) ask(id, clouds);
+    expect(got).toHaveLength(4);
+    expect(made).toHaveLength(4);
+  });
+
   it('makes one map for each key and level, however many ask, and keeps it', async () => {
     const { store, made, got, ask, names, settle } = setUp();
     ask('a', 1);

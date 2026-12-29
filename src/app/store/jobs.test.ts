@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createHandler, type FromWorker, type JobDef } from './jobProtocol';
 import { surfaceFeatures } from '../../model/surface/features';
+import { cloudMap, weatherOver } from '../../model/surface/clouds';
+import { EARTH_WEATHER, weatherOf, windMap } from '../../model/surface/weather';
 import { glowMap } from '../../model/surface/glow';
 import { slopeMap } from '../../model/surface/slopes';
 import { surfaceLayers } from '../../model/surface/layers';
@@ -120,6 +122,28 @@ describe('the surface job (S16d-23)', () => {
     expect(chunks(molten)).toBe(chunks(moon) + 1);
   });
 
+  it('makes a world’s clouds instead of its ground, and the wind over its seas with the ground', async () => {
+    const { earth } = testInputs();
+    const sky = { input: earth, level: 0, lit: false, clouds: true } as const;
+    const { clouds, color, wind } = (await surfaceRunner.runJob('surface', sky))!;
+    expect(clouds).toEqual(cloudMap(earth, surfaceSpec(0)));
+    expect([color.length, wind]).toEqual([0, null]);
+    // Many steps, so that a cancel gets in.
+    expect(surfaceJob.chunks({ ...sky, level: 2 })).toBeGreaterThan(8);
+    // A world without: nothing, and no error.
+    const none = await surfaceRunner.runJob('surface', { ...sky, input: moon });
+    expect(none!.clouds).toBeNull();
+    const chunks = (input: typeof moon, level: 0 | 1) =>
+      surfaceJob.chunks({ input, level, lit: false });
+    expect(chunks(earth, 1)).toBe(chunks(moon, 1) + 1);
+    const args = { input: earth, level: 1, lit: false } as const;
+    const last = surfaceJob.chunk(args, chunks(earth, 1) - 1);
+    expect(last!.wind).toEqual(windMap(weatherOver(earth)));
+    expect(await surfaceRunner.runJob('wind', EARTH_WEATHER)).toEqual(
+      windMap(weatherOf(EARTH_WEATHER, null)),
+    );
+  });
+
   it('makes the map that its layers and paint give in one go', async () => {
     const progress: number[] = [];
     const run = (input: typeof moon, level: 0 | 1, lit: boolean) =>
@@ -139,6 +163,8 @@ describe('the surface job (S16d-23)', () => {
           color: paint(layers, input, 'visible', { lit }),
           slopes: lit ? slopeMap(layers, input) : null,
           glow: null,
+          clouds: null,
+          wind: null,
         });
       }
     }

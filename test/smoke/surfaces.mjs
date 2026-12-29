@@ -2,8 +2,8 @@
 // Smoke): a cratered planet and a moon of old ice up close wear maps of their own, in sizes that follow
 // the disc; on High, the default, they are lit by their slopes, a crater on its proper side; young ice wears one of its own too;
 // the same after a reload; the shared maps with Settings → Graphics → Surface detail on Generic; the largest size on High; a new system drops the old one's; and in it, a world
-// with seas and a gas giant; and in a third, a molten world that glows; the star's glint on open water, on a world of sea and the real Earth, and not on land,
-// ice or at night, and the flat full disc of dusty ground. Screenshots surfaces-1-cratered.png to surfaces-9-sea-glint.png.
+// with seas and a gas giant; and in a third, a molten world under a closed deck, whose ground is made and seen only with Clouds off; the star's glint on open water, on a world of sea and the real Earth, and not on land,
+// ice or at night, and the flat full disc of dusty ground. Screenshots surfaces-1-cratered.png to surfaces-10-deck.png.
 //
 //   node test/smoke/run.mjs surfaces
 
@@ -108,6 +108,10 @@ async function look(page, id, px, turn = 0.5) {
   await sleep(300);
 }
 
+/** The Filters panel's Clouds (S16d-3). */
+const setClouds = (page, on) =>
+  page.evaluate((on) => window.__spaceGame.view.getState().setLayer('clouds', on), on);
+
 const reaches = (page, id, level) =>
   until(async () => {
     const s = await probe(page, 'surface', id);
@@ -208,7 +212,8 @@ const litGround = (page, light, rgba, toStar, places) =>
     async ([light, rgba, toStar, places]) => {
       const code = await (await fetch('/src/app/render/surfaceTextures.ts')).text();
       const THREE = await import(code.match(/from "([^"]*\/three\.js[^"]*)"/)[1]);
-      const { lightBody, glint, dustLight } = await import('/src/app/render/bodyLight.ts');
+      const { lightBody, glint, dustLight, airLight, airThrough } =
+        await import('/src/app/render/bodyLight.ts');
       const map = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
       map.colorSpace = THREE.SRGBColorSpace;
       map.needsUpdate = true;
@@ -236,12 +241,17 @@ const litGround = (page, light, rgba, toStar, places) =>
         const [u, v] = [x, y].map((c) => (Math.floor((c + 1) * 200) + 0.5) / 200 - 1);
         const normal = [u, v, Math.sqrt(1 - u * u - v * v)];
         const cosine = normal.reduce((sum, c, k) => sum + c * toStar[k], 0);
-        const shine = light.water ? glint(normal, toStar, [0, 0, 1], light.water.air) : [0, 0, 0];
-        const ground = linear.slice(0, 3).map((albedo) => {
+        const shine = light.water ? glint(normal, toStar, [0, 0, 1], light.water) : [0, 0, 0];
+        const ground = linear.slice(0, 3).map((albedo, k) => {
           const share = light.dust
             ? dustLight(albedo * light.dust.albedo, cosine, normal[2])
             : Math.max(cosine, 0);
-          return (share * albedo) / Math.PI;
+          if (!light.air || cosine <= 0) return (share * albedo) / Math.PI;
+          // The same through the air over it, which sends light back too.
+          const [under, over] = [airThrough, airLight].map((f) =>
+            f(light.air[k], cosine, normal[2]),
+          );
+          return (share * albedo * under + cosine * over) / Math.PI;
         });
         return {
           drawn: [...pixel.slice(0, 3)],
@@ -317,7 +327,7 @@ async function run(page, check) {
   ]) {
     const lit = await litGround(
       page,
-      { dust: null, water: { from, air, haze: 0 } },
+      { dust: null, water: { from, air, inMap: true } },
       rgba,
       round,
       spots,
@@ -345,6 +355,22 @@ async function run(page, check) {
       dusty[2].drawn[0] > 0.8 * dusty[0].drawn[0] &&
       dusty[0].drawn[0] > 10,
     `0. a full disc of dark dust is as bright at its edge: ${JSON.stringify(dusty)}`,
+  );
+
+  // 0. And through a world's own air, blue first, and none of it at night.
+  const airy = { dust: null, water: { from: 'alpha', air: [0.2, 1, 4], inMap: false } };
+  const veiled = await litGround(
+    page,
+    { ...airy, air: airy.water.air },
+    [10, 30, 60, 0],
+    round,
+    spots,
+  );
+  check(
+    veiled.every((p) => near(p.drawn, p.wet)) &&
+      veiled[2].drawn[2] > 2 * veiled[2].drawn[0] &&
+      veiled[3].drawn.every((c) => c === 0),
+    `0. ground and glint under air are drawn as worked out: ${JSON.stringify(veiled)}`,
   );
 
   // 0. In the game, on the real Earth: at a half phase the Pacific mirrors the Sun half way round to it, and the night is
@@ -386,7 +412,10 @@ async function run(page, check) {
     `0. the real Earth's sea glints, and only where it faces the Sun: ${JSON.stringify(earth)}`,
   );
   await start(page, WET);
+  // Its clouds would be in the way.
+  await setClouds(page, false);
   const sea = await seen(wet.id, 1.4, 'surfaces-9-sea-glint.png');
+  await setClouds(page, true);
   check(mirrors(sea), `0. and ${WET}'s ${wet.id}'s: ${JSON.stringify(sea)}`);
   await start(page, SEED);
 
@@ -508,17 +537,54 @@ async function run(page, check) {
     await page.screenshot({ path: resolve(outDir, shot) });
   }
 
-  // 9. A molten world shines by itself: its night side is seen, and most where rock is open.
+  // 9. A molten world under deep air: a closed deck, lit dull red from below at night, and its ground isn't even made
+  // until Clouds is off, when it shines by itself, most where rock is open.
   await start(page, HOT);
-  await look(page, hot.id, 260, 2.3);
   await setDetail(page, 'High');
+  await look(page, hot.id, 260, 2.3);
+  const decked = await until(async () => {
+    const s = await probe(page, 'surface', hot.id);
+    return s?.clouds === 2 && !s.groundShown && s;
+  }, 30_000);
+  check(
+    decked?.sky.opaque === true &&
+      decked.cloudsShown &&
+      decked.level === null &&
+      decked.asked === null,
+    `9. ${HOT}'s ${hot.id} is under a closed deck, and its ground isn't asked for (level ${decked?.level})`,
+  );
+  await sleep(500);
+  const canvas = await page.locator('main canvas').boundingBox();
+  const deck = await probe(page, 'body', hot.id);
+  const dark = () => colourAt(page, canvas.x + deck.x + 0.4 * deck.disc, canvas.y + deck.y);
+  const below = await dark();
+  check(
+    below[0] > 15 && below[0] > 2.5 * below[1] && below[1] >= below[2],
+    `9. its night side is lit from below, a dull red (${below})`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'surfaces-10-deck.png') });
+  // By the panel itself.
+  await page.getByText(/^Filters/).click();
+  const clouds = page.getByLabel('Clouds', { exact: true });
+  check(await clouds.isChecked(), '9. Clouds is on in the Filters panel');
+  await clouds.uncheck();
   const molten = await reaches(page, hot.id, 2);
   sphere = await probe(page, 'bodySphere', hot.id);
   check(
-    molten?.glows === true && sphere.nightLights === false && ice?.glows === false,
-    `9. ${HOT}'s ${hot.id} wears a glow of its own (${molten?.glows}), and ${found.ice} none (${ice?.glows})`,
+    molten?.glows === true &&
+      molten.groundShown &&
+      !molten.cloudsShown &&
+      sphere.nightLights === false &&
+      ice?.glows === false,
+    `9. with Clouds off, it shows its ground, which wears a glow of its own (${molten?.glows}), and ${found.ice} none (${ice?.glows})`,
   );
   await page.screenshot({ path: resolve(outDir, 'surfaces-7-molten.png') });
+  await clouds.check();
+  const covered = await until(async () => {
+    const s = await probe(page, 'surface', hot.id);
+    return s?.cloudsShown && !s.groundShown;
+  }, 5000);
+  check(covered, '9. and with Clouds on again, its deck');
 }
 
 await smoke('Generated surfaces (sprint 16d)', run);

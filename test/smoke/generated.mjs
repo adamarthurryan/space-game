@@ -276,16 +276,19 @@ async function run(page, check) {
   await menu.getByRole('checkbox', { name: 'Show generator history' }).uncheck();
   await store(page, (g) => g.view.getState().closeMenu());
 
-  // 3b. A planet with air: its shell is coloured by its main gas (nitrogen: Earth's blue).
+  // 3b. A planet with air: its shell is coloured as its air scatters light (nitrogen: blue, like the Earth's).
   await zoomTo(page, 'gen-p6', 200);
   await until(async () => (await probe(page, 'bodySphere', 'gen-p6'))?.atmosphere, 10_000);
   await until(async () => drawn(await probe(page, 'bodySphere', 'gen-p6')), 20_000);
   const airy = await probe(page, 'bodySphere', 'gen-p6');
   const air = (await worldOf('gen-p6'))?.atmosphere;
+  const shell = [1, 3, 5].map((k) => parseInt(airy?.atmosphereStyle?.color.slice(k, k + 2), 16));
   check(
     air?.main === 'nitrogen' &&
       airy?.atmosphere === true &&
-      airy.atmosphereStyle?.color === '#7fb2ff' &&
+      shell[2] === 255 &&
+      shell[1] < shell[2] &&
+      shell[0] < shell[1] &&
       airy.generic === null,
     `3. gen-p6, under ${air?.pressure?.toFixed(2)} bar of ${air?.main}, has a shell coloured ${airy?.atmosphereStyle?.color}`,
   );

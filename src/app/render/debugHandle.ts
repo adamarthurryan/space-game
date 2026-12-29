@@ -136,6 +136,11 @@ function createProbes() {
         glows: worn ? worn.textures.emissiveMap !== null : null,
         hash: worn ? (hash >>> 0).toString(16) : null,
         features: surfaceFeatures(s.input).features,
+        /** Its sky by its facts, the clouds it wears, and whether they and its ground are drawn (step 9a). */
+        sky: s.sky && { kind: s.sky.kind, closed: s.sky.closed, opaque: s.sky.opaque },
+        clouds: s.clouds?.worn?.level ?? null,
+        cloudsShown: s.cloudsShown,
+        groundShown: s.groundShown,
       };
     },
     /** Every map kept, waiting and being made, and the textures on the GPU by level (sprint 16d). */
@@ -143,6 +148,7 @@ function createProbes() {
       return {
         ...surfacesState(),
         textures: sources.surfaces?.count() ?? null,
+        cloudTextures: sources.surfaces?.count(true) ?? null,
         bytes: sources.surfaces?.bytes() ?? null,
       };
     },

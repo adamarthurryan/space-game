@@ -10,6 +10,7 @@
  */
 
 import { surfaceKey, type SurfaceInput } from '../../model/surface/input';
+import { EARTH_WEATHER } from '../../model/surface/weather';
 import { surfaceRunner } from './jobs';
 import { hasSlopes } from '../../model/surface/slopes';
 import {
@@ -40,6 +41,8 @@ export const litAt = (input: SurfaceInput, level: SurfaceLevel, wanted: boolean)
 export interface SurfaceRequest {
   /** Its slopes are wanted too, if it has any (`litAt`). */
   lit?: boolean;
+  /** Its clouds, not its ground (sprint 16d's step 9a). */
+  clouds?: boolean;
   /** The body's disc on screen now, px; 0 when it is out of view. */
   size(): number;
   onReady(map: SurfaceMap): void;
@@ -47,7 +50,7 @@ export interface SurfaceRequest {
   onDropped?(): void;
 }
 
-/** The most maps of level 2 kept, those last asked for: 12 MB each with slopes and 8 more with a glow, as against 3 MB for level 1. */
+/** The most maps of level 2 kept, those last asked for, of ground and of clouds (4 MB each) apart: 12 MB each with slopes and 8 more with a glow, as against 3 MB for level 1. */
 export const LARGEST_KEPT = 2;
 
 interface Job {
@@ -83,7 +86,7 @@ export function createSurfaceStore(make: MakeMap) {
   const keep = (id: string, map: SurfaceMap): void => {
     kept.set(id, map);
     if (map.level !== 2) return;
-    const large = [...kept].filter(([, m]) => m.level === 2);
+    const large = [...kept].filter(([, m]) => m.level === 2 && !m.clouds === !map.clouds);
     for (const [old] of large.slice(0, -LARGEST_KEPT)) kept.delete(old);
   };
 
@@ -154,8 +157,9 @@ export function createSurfaceStore(make: MakeMap) {
    */
   function request(input: SurfaceInput, level: SurfaceLevel, r: SurfaceRequest): () => void {
     const key = surfaceKey(input);
-    const lit = litAt(input, level, r.lit ?? false);
-    const id = `${key}:${level}${lit ? ':lit' : ''}`;
+    const clouds = r.clouds ?? false;
+    const lit = !clouds && litAt(input, level, r.lit ?? false);
+    const id = `${key}:${level}${lit ? ':lit' : ''}${clouds ? ':clouds' : ''}`;
     const map = kept.get(id);
     if (map) {
       // The last asked for goes last, and stays longest.
@@ -167,7 +171,7 @@ export function createSurfaceStore(make: MakeMap) {
     if (failed.has(id)) return () => {};
     let job = making.find((m) => m.job.id === id)?.job ?? waiting.get(id);
     if (!job) {
-      job = { id, key, args: { input, level, lit }, asked: new Set() };
+      job = { id, key, args: { input, level, lit, ...(clouds && { clouds }) }, asked: new Set() };
       waiting.set(id, job);
       // Maps for bodies no longer seen give way.
       for (const m of making.filter((m) => !(sizeOf(m.job) > 0))) {
@@ -200,7 +204,12 @@ export function createSurfaceStore(make: MakeMap) {
 
   /** For the debug handle: the ids kept, waiting and being made. */
   const state = () => ({
-    kept: [...kept.values()].map(({ key, level, lit }) => ({ key, level, lit })),
+    kept: [...kept.values()].map(({ key, level, lit, clouds }) => ({
+      key,
+      level,
+      lit,
+      clouds: clouds !== null,
+    })),
     waiting: [...waiting.keys()],
     running: making.at(-1)?.job.id ?? null,
   });
@@ -215,6 +224,12 @@ const store = createSurfaceStore((args, signal) =>
 /** S16d-23: asks for a generated world's map from its own worker. */
 export const requestSurface = store.request;
 export type RequestSurface = typeof requestSurface;
+/** The wind over the real Earth's seas, `GRID` wide: made once, when first asked for. */
+let earthWind: Promise<Uint8Array<ArrayBuffer>> | null = null;
+export function requestEarthWind(onReady: (wind: Uint8Array<ArrayBuffer>) => void): void {
+  earthWind ??= surfaceRunner.runJob('wind', EARTH_WEATHER, { priority: 0 });
+  earthWind.then(onReady, () => (earthWind = null));
+}
 export const dropSurfaces = store.dropAll;
 export const surfacesState = store.state;
 

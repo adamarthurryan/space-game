@@ -5,18 +5,21 @@
  *
  * A world goes up a level at a time as its disc grows, and doesn't come down again as it shrinks; but
  * only two wear the largest, those last seen that close. On High the two larger levels come with their slopes, as
- * a normal map (S16d-22).
+ * a normal map (S16d-22). Its clouds are a skin of their own, in the same sizes, and count apart.
  */
 
 import {
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
+  RedFormat,
   RepeatWrapping,
   RGFormat,
   SRGBColorSpace,
 } from 'three';
+import { CLOUD_GLOW } from '../../model/surface/clouds';
 import type { SurfaceInput } from '../../model/surface/input';
+import { GRID } from '../../model/surface/weather';
 import type { SurfaceDetail } from '../store/settings';
 import {
   litAt,
@@ -57,22 +60,36 @@ export interface SkinTextures {
   readonly normalMap: DataTexture | null;
   /** What hot ground shines by itself (sprint 16d's step 7). */
   readonly emissiveMap: DataTexture | null;
+  /** The wind over its seas, which roughens them (step 9a). */
+  readonly wind: DataTexture | null;
 }
 
 const texturesOf = (map: SurfaceMap, anisotropy: number): SkinTextures => ({
-  map: surfaceTexture(map, anisotropy),
+  // Clouds have two bytes a pixel, how thick and how much they hide, and a small glow from below.
+  map: map.clouds
+    ? dressed(new DataTexture(map.clouds.cover, map.width, map.height, RGFormat), anisotropy)
+    : surfaceTexture(map, anisotropy),
   normalMap: slopesTexture(map, anisotropy),
-  emissiveMap: map.glow && colourTexture(map.glow, map, anisotropy),
+  emissiveMap: map.clouds
+    ? map.clouds.glow && colourTexture(map.clouds.glow, CLOUD_GLOW, anisotropy)
+    : map.glow && colourTexture(map.glow, map, anisotropy),
+  wind: map.wind && windTexture(map.wind),
 });
 
 const each = (textures: SkinTextures): DataTexture[] =>
   Object.values(textures).filter((t: DataTexture | null) => t !== null);
 
-type PutMap = (textures: SkinTextures) => void;
+type PutMap = (textures: SkinTextures, map: SurfaceMap) => void;
+
+/** `windMap`'s bytes, for `bodyLight.ts`. */
+export const windTexture = (wind: Uint8Array<ArrayBuffer>): DataTexture =>
+  dressed(new DataTexture(wind, GRID.width, GRID.height, RedFormat), 1);
 
 /** One world's own map, as it is worn. */
 export interface Skin {
   readonly input: SurfaceInput;
+  /** Its clouds', not its ground's. */
+  readonly clouds: boolean;
   /** Puts a map's textures on the sphere. */
   readonly put: PutMap;
   /** Null until the first map comes. */
@@ -95,7 +112,7 @@ export const surfaceTexture = (map: SurfaceMap, anisotropy: number): DataTexture
 
 function colourTexture(
   pixels: SurfaceMap['color'],
-  { width, height }: SurfaceMap,
+  { width, height }: Pick<SurfaceMap, 'width' | 'height'>,
   anisotropy: number,
 ): DataTexture {
   const t = new DataTexture(pixels, width, height);
@@ -122,6 +139,9 @@ function dressed(t: DataTexture, anisotropy: number): DataTexture {
   return t;
 }
 
+const litOf = ({ input, clouds }: Skin, level: SurfaceLevel, wanted: boolean): boolean =>
+  !clouds && litAt(input, level, wanted);
+
 export class SurfaceTextures {
   private readonly skins = new Set<Skin>();
   private readonly anisotropy: number;
@@ -134,9 +154,10 @@ export class SurfaceTextures {
   }
 
   /** A world that will wear its own map: `put` is called with each that comes. */
-  add(input: SurfaceInput, put: PutMap): Skin {
+  add(input: SurfaceInput, put: PutMap, clouds = false): Skin {
     const skin: Skin = {
       input,
+      clouds,
       put,
       worn: null,
       asked: null,
@@ -173,7 +194,7 @@ export class SurfaceTextures {
       return;
     }
     // The setting has changed: the same size, with slopes or without.
-    if (worn && worn.map.lit !== litAt(skin.input, worn.level, high)) {
+    if (worn && worn.map.lit !== litOf(skin, worn.level, high)) {
       this.ask(skin, worn.level, high);
       return;
     }
@@ -192,19 +213,20 @@ export class SurfaceTextures {
     let others = 0;
     for (const s of this.skins) {
       const has = s.worn?.level === 2 || s.asked?.level === 2;
-      if (s !== skin && has && s.seenLarge >= this.frame - 1) others++;
+      if (s !== skin && s.clouds === skin.clouds && has && s.seenLarge >= this.frame - 1) others++;
     }
     return others < MOST_LARGEST;
   }
 
   private ask(skin: Skin, level: SurfaceLevel, wanted: boolean): void {
-    const lit = litAt(skin.input, level, wanted);
+    const lit = litOf(skin, level, wanted);
     if (skin.asked?.level === level && skin.asked.lit === lit) return;
     skin.asked?.cancel();
     const mine = { level, lit, cancel: () => {} };
     skin.asked = mine;
     mine.cancel = this.request(skin.input, level, {
       lit,
+      ...(skin.clouds && { clouds: true }),
       size: () => (skin.seen === this.frame ? skin.px : 0),
       onReady: (map) => {
         if (skin.asked !== mine) return;
@@ -221,11 +243,11 @@ export class SurfaceTextures {
     const before = skin.worn;
     const textures = texturesOf(map, this.anisotropy);
     skin.worn = { level: map.level, map, textures };
-    skin.put(textures);
+    skin.put(textures, map);
     if (before) for (const t of each(before.textures)) t.dispose();
     if (map.level !== 2) return;
     // The one seen that close longest ago gives its largest map up.
-    const large = [...this.skins].filter((s) => s.worn?.level === 2);
+    const large = [...this.skins].filter((s) => s.worn?.level === 2 && s.clouds === skin.clouds);
     if (large.length <= MOST_LARGEST) return;
     large.sort((a, b) => a.seenLarge - b.seenLarge);
     this.shrink(large[0]!);
@@ -237,21 +259,22 @@ export class SurfaceTextures {
     this.ask(skin, 1, skin.worn!.map.lit);
   }
 
-  /** How many textures there are, by level (the debug handle, tests). */
-  count(): Record<SurfaceLevel, number> {
+  /** How many worlds wear a ground of their own, or clouds, by level (the debug handle, tests). */
+  count(clouds = false): Record<SurfaceLevel, number> {
     const n = { 0: 0, 1: 0, 2: 0 };
-    for (const s of this.skins) if (s.worn) n[s.worn.level]++;
+    for (const s of this.skins) if (s.worn && s.clouds === clouds) n[s.worn.level]++;
     return n;
   }
 
-  /** Bytes of these textures on the GPU: four a pixel in colour or glow, two for slopes, and a third more for mipmaps. */
+  /** Bytes of these textures on the GPU: four a pixel in colour or glow, two for slopes or clouds, one for wind, and a third more for mipmaps. */
   bytes(): number {
     let sum = 0;
     for (const { worn } of this.skins) {
       if (!worn) continue;
-      const pixels = worn.map.width * worn.map.height;
       for (const t of each(worn.textures)) {
-        sum += (pixels * (t.format === RGFormat ? 2 : 4) * 4) / 3;
+        const { width, height } = t.image as { width: number; height: number };
+        const each = t.format === RGFormat ? 2 : t.format === RedFormat ? 1 : 4;
+        sum += (width * height * each * 4) / 3;
       }
     }
     return Math.round(sum);

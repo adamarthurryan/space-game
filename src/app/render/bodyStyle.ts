@@ -1,6 +1,8 @@
 import { G } from '../../foundation/math/units';
 import type { SurfaceInput } from '../../model/surface/input';
-import { clearAir, looseGround, type BodyLight } from './bodyLight';
+import type { Sky } from '../../model/surface/clouds';
+import { srgbByte } from '../../model/surface/palette';
+import { AIR_SHOWN, clearAir, looseGround, type BodyLight } from './bodyLight';
 import { meanTint } from '../../model/surface/tint';
 import {
   bodyDensity,
@@ -119,6 +121,8 @@ export interface AtmosphereStyle {
   power: number;
   /** A tint over the whole disc, 0–1. */
   haze: number;
+  /** How far past the terminator it is lit, as a cosine: 0.25 where it doesn't say. */
+  dusk?: number;
   /** Shell radius over the body's radius. */
   scale: number;
 }
@@ -250,7 +254,8 @@ const GENERIC_GROUND = { bond: 0.1, map: 0.5 };
 
 /**
  * How a body sends its stars' light back (`bodyLight.ts`): as dust where it has loose ground and no air to speak of, and
- * with a glint where it has open water. `own` says that it wears its own map, not a generic one. A molten world's
+ * with a glint where it has open water, and a generated world's ground seen through its air. `own` says that it wears its
+ * own map, not a generic one. A molten world's
  * skin isn't dust; a giant or an envelope has no ground.
  */
 export function bodyLight(body: Body, own: boolean): BodyLight {
@@ -260,18 +265,53 @@ export function bodyLight(body: Body, own: boolean): BodyLight {
   if (!world && body.id === 'earth')
     return {
       dust: null,
-      water: { from: 'colour', air: clearAir(EARTH_PRESSURE, gravity), haze: 0 },
+      water: { from: 'colour', air: clearAir(EARTH_PRESSURE, gravity), inMap: true },
     };
   const pressure = world ? world.atmosphere.pressure : body.atmosphereHeight > 0 ? undefined : 0;
   const loose =
     pressure === undefined || world?.surface === 'molten' ? 0 : looseGround(pressure, gravity);
   const look = own ? null : bodyStyle(body).surface.generic;
   const ground = REAL_GROUND[body.id] ?? (look && !/ice|icy/.test(look) ? GENERIC_GROUND : null);
-  const haze = atmosphereStyle(body)?.haze ?? 0;
+  const air = own ? drawnAir(body) : null;
   const seas = own && (world?.ocean === 'surface' || world?.ocean === 'small-seas');
   return {
     dust: loose > 0 ? { loose, albedo: ground ? ground.bond / ground.map : 1 } : null,
-    water: seas ? { from: 'alpha', air: clearAir(pressure ?? 0, gravity), haze } : null,
+    water: seas ? { from: 'alpha', air: air ?? [0, 0, 0], inMap: false } : null,
+    ...(air && { air }),
+  };
+}
+
+/** The depth of a generated world's air as it is drawn; null for a world with too little to see, or no ground under it. */
+export function drawnAir({ world, mu, radius }: Body): Rgb | null {
+  const pressure = world?.atmosphere.pressure;
+  if (!world || !(pressure! > 1e-3)) return null;
+  const depth = clearAir(pressure!, (mu / radius ** 2) * 1000, world.atmosphere.gases);
+  return depth.map((d) => AIR_SHOWN * d) as never;
+}
+
+/** How many times deeper air is along its limb than straight up, as drawn: about √(2πR/H) in truth, 75 on the Earth, but the shell is far wider than its air. */
+const LIMB = 30;
+
+/**
+ * The shell of a generated world that wears its own map (sprint 16d's step 9a), which draws the limb alone: the light its air
+ * scatters there, blue where that is thin and white where it is deep, or its closed clouds' or smog's own colour. The haze over the disc
+ * is its ground's (`airLight`) and its clouds'.
+ */
+export function limbStyle(body: Body, sky: Sky | null): AtmosphereStyle | null {
+  const style = atmosphereStyle(body);
+  const air = drawnAir(body);
+  if (!style || !air) return style;
+  const covered = sky && (sky.opaque || sky.kind === 'haze');
+  const light = covered ? sky.color : air.map((d) => 1 - Math.exp(-LIMB * d));
+  const most = Math.max(...light, 1e-6);
+  const [r, g, b] = light.map((c) => srgbByte(c / most) / 255) as [number, number, number];
+  return {
+    ...style,
+    color: rgbToHex([r, g, b]),
+    rim: style.rim * (covered ? 0.55 : 0.85 - 0.35 * Math.min(1, light[0]!)),
+    haze: 0,
+    // The night side stays black: only some degrees, not the real bodies' fifteen.
+    dusk: 0.08,
   };
 }
 

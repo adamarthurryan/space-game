@@ -25,6 +25,8 @@ export interface MapLayers {
   asteroidOrbits: boolean;
   /** The belts' bands and names (S16b-26 in planning/sprint-16b.md). */
   belts: boolean;
+  /** The clouds, haze and air of generated worlds (S16d-3): off to see the ground. */
+  clouds: boolean;
 }
 
 /** A body class, 'ships', a FleetId, or 'unassigned'. */
@@ -45,6 +47,7 @@ export const DEFAULT_LAYERS: Readonly<MapLayers> = Object.freeze({
   soiSpheres: false,
   asteroidOrbits: false,
   belts: true,
+  clouds: true,
 });
 
 export const DEFAULT_FILTERS: Readonly<MapFilters> = Object.freeze({
