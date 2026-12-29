@@ -16,7 +16,15 @@ import { craterField, createStamp, drawPlace, stampCraters, type Crater } from '
 import type { SurfaceInput } from '../input';
 import { createNoise, octavesOf, type Field } from '../noise';
 import { chordOf, smoothstep } from '../sphere';
-import { beltsOf, createBeltPlace, eased, LINE_STEP, type BeltLine, type Belts } from './belts';
+import {
+  beltsOf,
+  createBeltPlace,
+  eased,
+  LINE_STEP,
+  type BeltKind,
+  type BeltLine,
+  type Belts,
+} from './belts';
 
 /**
  * How a world's crust has moved, as far as its saved facts tell:
@@ -120,30 +128,70 @@ interface PlateSet {
   /** What its rifts and its plates' levels give a place, into `borders`. */
   at(x: number, y: number, z: number, along: number, rough: number): void;
   /** Where two of them meet and close, or, for `old` ones, met: the lines of its mountain belts. */
-  belts(unbend: Unbend, alongAt: Field): BeltLine[];
+  belts(unbend: Unbend, alongAt: Field, roughAt: Field): BeltLine[];
 }
 
+/** Rad for a km on the Earth: like the belts themselves, what lies about them is as wide on any world's map. */
+const KM = 1 / 6371;
 /** Rad: a belt's crest stands this far back from the border, on the plate that doesn't dive. */
-const SET_BACK = 0.045;
-/** Rad: a belt shorter than this is only a hill or two. */
-const LEAST_BELT = 0.2;
+const SET_BACK = 287 * KM;
+/** Rad: a belt shorter than this is only a hill or two; broken country, as broad as it is short, no country. */
+const LEAST_BELT = 0.12;
 /** …and one that is nowhere stronger than this is none. */
 const LEAST_STRENGTH = 0.35;
-/** Rad at a belt's end over which it sinks to nothing: a quarter of it, and no more than this. */
-const TAPER = 0.2;
-/** Rad: no belt bends more tightly (its back is as wide as this at the most). */
-const TIGHTEST = 0.13;
+/** Rad at a belt's end over which it sinks to nothing, some 500 km as the Andes and the Alps do; a third of a short one. */
+const TAPER = 0.08;
+/** Rad: no belt bends more tightly than it is wide. */
+const TIGHTEST: Record<BeltKind, number> = {
+  collision: 0.13,
+  coast: 0.13,
+  old: 0.13,
+  table: 0.13,
+  scarp: 0.1,
+  block: 0.1,
+  inner: 0.07,
+};
+/** Plates that close this fast (their speeds go up to 1) raise all the mountains they can: slow ones raised the Alps. */
+const FAST = 0.35;
 
 /**
  * Units of the world's relief, about a km on an Earth (`scaleOf`), so that they go as 1 / gravity: what belts of
- * each kind reach on the mean along their crest. From the Earth's, as commonly given: Tibet 5 km and the Pamirs over 4; the
- * Altiplano 3.8 km, the Alps and the Cascades from 2 to 3; the Urals and the Appalachians under 1.5 on their crests.
+ * each kind reach on the mean along their crest. From the Earth's, as commonly given (general knowledge): Tibet 5 km and the
+ * Pamirs over 4; the Altiplano 3.8 km, the Alps and the Cascades from 2 to 3; the Rockies 2.5 to 3.5 and the Tien Shan over 3.5;
+ * the ranges of the Basin and Range 2 to 3, on 1.5 of high ground; the edges of parted land from the Serra do Mar's 1 and the Western
+ * Ghats' 1.5 to 3 in the Drakensberg and Ethiopia; the Urals and the Appalachians under 1.5 on their crests, the
+ * mountains of Scandinavia up to 2. High ground: the Great Basin 1.5, Iran and Anatolia 1 to 1.5, Mexico 2.
  */
-const HEIGHTS: Record<BeltLine['kind'], readonly [number, number]> = {
+const HEIGHTS: Record<BeltKind, readonly [number, number]> = {
   collision: [3.8, 5.2],
   coast: [2.6, 4.2],
-  old: [0.8, 1.4],
+  inner: [1.8, 3.4],
+  block: [1.4, 2.2],
+  scarp: [1, 2.8],
+  old: [0.8, 1.7],
+  table: [0.8, 1.8],
 };
+
+/**
+ * km from the crest to the last range behind it, for one kind: none on many, as where the plate dives steeply or the two
+ * have only met (the northern Andes, the Alps), and as far as the Rockies from the coast ranges (some 1300) or the Altai
+ * from the Himalaya (2000) on others. Which it is on the Earth goes by the dip of the diving plate and how long it has
+ * gone on, which no fact tells: so by lot, half and half. */
+const DEPTHS = { coast: [600, 1400], collision: [900, 2000] } as const;
+const WIDE_ZONES = 0.5;
+/** km between ranges behind the front: the Wasatch from the Sierra Nevada 700, the Kunlun from the Himalaya 500 to 900. */
+const INNER_APART = [420, 720] as const;
+/** The share of rift shoulders and parted margins with a great step: on the Earth about half are high (general knowledge). */
+const HIGH_EDGES = 0.55;
+/** km between the places where a branch may leave a belt, and how long one is (the Sulaiman, the Colombian Andes). */
+const BRANCHES_APART = 1700;
+const BRANCH = [450, 1300] as const;
+
+/** Rad: half the width of the trough where plates part. */
+const riftWidth = (open: number, along: number, lot: number): number =>
+  0.012 + 0.1 * open * (0.55 + 1.3 * Math.max(-0.35, along)) * (0.5 + lot);
+/** Rad by which roughness moves its sides. */
+const ROUGH = 0.04;
 
 /** One set of plates. */
 function plateSet(
@@ -229,9 +277,9 @@ function plateSet(
         const lot = lotOf(a, b);
         // Parting: a trough with raised shoulders that begins at a point and widens with the speed.
         const open = own * Math.min(1, 1.6 * -closing);
-        const wide = 0.012 + 0.1 * open * (0.55 + 1.3 * Math.max(-0.35, along)) * (0.5 + lot);
+        const wide = riftWidth(open, along, lot);
         // On which side of the border: under 0 on the first of the pair.
-        const s = ((first === a ? -gap : gap) + 0.04 * rough) / wide;
+        const s = ((first === a ? -gap : gap) + ROUGH * rough) / wide;
         const trough = smoothstep(0.05, 0.4, open) * Math.exp(-(s * s) * s * s);
         height -= 1.25 * trough;
         const shoulder = (Math.abs(s) - 1.75) / 0.5;
@@ -246,8 +294,9 @@ function plateSet(
       borders.level = level / weights;
     },
 
-    belts(unbend, alongAt) {
+    belts(unbend, alongAt, roughAt) {
       const lines: BeltLine[] = [];
+      const shapes = fork(rng, 'belts');
       for (let a = 0; a < n; a++) {
         for (let b = a + 1; b < n; b++) {
           const [p, q] = [plates[a]!, plates[b]!];
@@ -257,78 +306,288 @@ function plateSet(
             y: (q.at.y - p.at.y) / long,
             z: (q.at.z - p.at.z) / long,
           };
-          const lot = lotOf(a, b);
-          // The thinner plate dives, and the mountains stand on the other, back from the border. Thick crust is too light to sink:
-          // where both are, neither goes under, and the two crumple.
-          const dives = old ? lot > 0.5 : p.level > q.level;
-          const kind = old ? 'old' : Math.min(p.level, q.level) > MIDDLE ? 'collision' : 'coast';
           // The border is the circle on which both are as near.
           const border = (p.lead - q.lead) / (2 * long);
-          const height = border + (old ? 0 : dives ? -SET_BACK : SET_BACK);
-          const girth = Math.sqrt(Math.max(0, 1 - height * height));
           if (Math.abs(border) >= 0.95) continue;
+          const lot = lotOf(a, b);
+          const own = fork(shapes, `${a}-${b}`);
           const e = normalize(
             cross(across, Math.abs(across.x) < 0.6 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 }),
           );
           const f = cross(across, e);
-          const steps = Math.ceil((2 * Math.PI * girth) / LINE_STEP);
-          const found: { at: Vec3; much: number }[] = [];
-          for (let k = 0; k < steps; k++) {
-            // Its steep front, on the right, faces the plate that dives.
-            const turn = ((dives ? -k : k) * 2 * Math.PI) / steps;
-            const [c, s] = [Math.cos(turn), Math.sin(turn)];
-            const on = (h: number, g: number): Vec3 => ({
-              x: h * across.x + g * (c * e.x + s * f.x),
-              y: h * across.y + g * (c * e.y + s * f.y),
-              z: h * across.z + g * (c * e.z + s * f.z),
-            });
-            const edge = on(border, Math.sqrt(1 - border * border));
+          const steps = Math.ceil((2 * Math.PI * Math.sqrt(1 - border * border)) / LINE_STEP);
+          /** So far along the border, and this height over the plane between the two. */
+          const on = (h: number, k: number): Vec3 => {
+            const turn = (k * 2 * Math.PI) / steps;
+            const g = Math.sqrt(Math.max(0, 1 - h * h));
+            const [c, s] = [g * Math.cos(turn), g * Math.sin(turn)];
+            return {
+              x: h * across.x + c * e.x + s * f.x,
+              y: h * across.y + c * e.y + s * f.y,
+              z: h * across.z + c * e.z + s * f.z,
+            };
+          };
+          /** By step: how far the border there is this pair's own, how fast they close, and the place on the map. */
+          const edges = Array.from({ length: steps }, (_, k) => {
+            const edge = on(border, k);
             const first = nearestTo(edge.x, edge.y, edge.z);
-            let much = 0;
-            if (away[a]! - away[first]! < 1e-9 || away[b]! - away[first]! < 1e-9) {
-              const at = first === a || first === b ? first : a;
-              much = ownOf(at, at === a ? b : a, 0);
-              if (!old)
-                much *= Math.min(1, 1.5 * Math.max(0, closingAt(a, b, edge.x, edge.y, edge.z)));
+            if (away[a]! - away[first]! >= 1e-9 && away[b]! - away[first]! >= 1e-9) return null;
+            const at = first === a || first === b ? first : a;
+            const much = ownOf(at, at === a ? b : a, 0);
+            if (much === 0) return null;
+            return { much, closing: closingAt(a, b, edge.x, edge.y, edge.z), at: unbend(edge) };
+          });
+          /**
+           * One line along the border, `from` it by some rad (over 0 toward b), and with `much` of it by step. Its front is on the
+           * right, and faces a if `faces` is over 0.
+           */
+          const trace = (
+            kind: BeltKind,
+            faces: number,
+            from: (k: number) => number,
+            much: (k: number, at: Vec3) => number,
+            high: number,
+            wide: number,
+          ): BeltLine[] => {
+            const found: { at: Vec3; much: number }[] = [];
+            for (let n = 0; n < steps; n++) {
+              const k = faces > 0 ? n : (steps - n) % steps;
+              const edge = edges[k];
+              if (!edge) {
+                found.push({ at: on(border, k), much: 0 });
+                continue;
+              }
+              const h = border + from(k);
+              const at = unbend(on(h, k));
+              found.push({ at, much: much(k, at) });
             }
-            const at = much > 0 ? unbend(on(height, girth)) : edge;
-            if (much > 0) {
-              // Uneven, and lost here and there.
-              const along = alongAt(at.x, at.y, at.z);
-              much *= old
-                ? // …and the longer ago they met, the less is left.
-                  (0.45 + 0.55 * lot) * smoothstep(-0.2, 0.35, along + 0.5 * (lot - 0.5))
-                : smoothstep(-0.4, 0.05, along);
+            const made: BeltLine[] = [];
+            for (const run of runsOf(found)) {
+              const line = eased(
+                run.map((r) => r.at),
+                run.map((r) => r.much),
+                TIGHTEST[kind],
+              );
+              const all = (line.points.length - 1) * LINE_STEP;
+              if (
+                all < (kind === 'block' ? 2 : 1) * LEAST_BELT ||
+                Math.max(...line.strong) < LEAST_STRENGTH
+              )
+                continue;
+              const taper = Math.min(TAPER, all / 3);
+              const strong = line.strong.map(
+                (s, k) =>
+                  s * smoothstep(0, taper, Math.min(k, line.points.length - 1 - k) * LINE_STEP),
+              );
+              made.push({ kind, points: line.points, strong, high, wide });
             }
-            found.push({ at, much });
-          }
-          for (const run of runsOf(found)) {
-            const line = eased(
-              run.map((r) => r.at),
-              run.map((r) => r.much),
-              TIGHTEST,
-            );
-            const all = (line.points.length - 1) * LINE_STEP;
-            if (all < LEAST_BELT || Math.max(...line.strong) < LEAST_STRENGTH) continue;
-            const taper = Math.min(TAPER, all / 3);
-            const strong = line.strong.map((much, k) => {
-              const end = Math.min(k, line.points.length - 1 - k) * LINE_STEP;
-              return much * smoothstep(0, taper, end);
-            });
+            lines.push(...made);
+            return made;
+          };
+          const height = (kind: BeltKind, share: number): number => {
             const [least, most] = HEIGHTS[kind];
-            lines.push({
+            return least + (most - least) * share;
+          };
+
+          // The thinner plate dives, and the mountains stand on the other, back from the border. Thick crust is too light to sink:
+          // where both are, neither goes under, and the two crumple.
+          const dives = old ? lot > 0.5 : p.level > q.level;
+          const wide = (lot * 7.7) % 1;
+          if (old) {
+            const side = dives ? -1 : 1;
+            const left = (k: number, at: Vec3) =>
+              // The longer ago they met, the less is left, here more and there less.
+              edges[k]!.much *
+              (0.45 + 0.55 * lot) *
+              smoothstep(-0.35, 0.3, alongAt(at.x, at.y, at.z) + 0.5 * (lot - 0.5));
+            trace('old', side, () => 0, left, height('old', lot), 0.75 + 0.75 * wide);
+            // Many are of more than one fold: the Appalachians' ridges, their Blue Ridge and the plateau behind.
+            if (next(own) < 0.5) {
+              const beside = range(own, 330, 520) * KM;
+              const depth = beside / KM;
+              if (next(own) < 0.5)
+                trace(
+                  'table',
+                  side,
+                  () => (side * beside) / 2,
+                  left,
+                  0.5 * height('table', next(own)),
+                  (depth / 2 + 200) / 300,
+                );
+              trace(
+                'old',
+                -side,
+                () => side * beside,
+                (k, at) => left(k, at) * smoothstep(-0.25, 0.15, alongAt(at.y, at.z, at.x)),
+                height('old', next(own)),
+                range(own, 0.7, 1.2),
+              );
+            }
+            continue;
+          }
+
+          const parts = (k: number): number =>
+            Math.min(1, 1.6 * -edges[k]!.closing) * edges[k]!.much;
+          for (const side of [-1, 1]) {
+            // Where they part, the land's edges stand high: a step toward the rift, and on along the margins of a young sea.
+            const phase = next(own);
+            const high = next(own);
+            trace(
+              'scarp',
+              -side,
+              (k) => {
+                const { at } = edges[k]!;
+                const open = Math.max(0, parts(k));
+                const half = riftWidth(open, alongAt(at.x, at.y, at.z), lot);
+                return side * (1.35 * half + 90 * KM) - ROUGH * roughAt(at.x, at.y, at.z);
+              },
+              (k, at) => {
+                const here = alongAt(at.z + 3 * phase, at.x, at.y) + HIGH_EDGES - 0.5;
+                return smoothstep(0.04, 0.2, parts(k)) * smoothstep(-0.12, 0.12, here);
+              },
+              height('scarp', high),
+              range(own, 0.75, 1.35),
+            );
+          }
+
+          const kind = Math.min(p.level, q.level) > MIDDLE ? 'collision' : 'coast';
+          const side = dives ? -1 : 1;
+          // Uneven, but seldom broken: the Andes and the belt from the Alps to Tibet run on for thousands of km.
+          const closes = (k: number, at: Vec3): number =>
+            edges[k]!.much *
+            smoothstep(0, FAST, edges[k]!.closing) *
+            (0.55 + 0.45 * smoothstep(-0.4, 0.05, alongAt(at.x, at.y, at.z)));
+          const back = (km: number): number => SET_BACK + km * KM;
+          const front = trace(
+            kind,
+            side,
+            () => side * SET_BACK,
+            closes,
+            height(kind, lot),
+            0.75 + 0.5 * wide,
+          );
+          if (front.length === 0) continue;
+
+          /** 1 on ground of the plate that the mountains stand on, else 0. */
+          const over = dives ? a : b;
+          const ours = (h: number, k: number): number => {
+            const at = on(border + h, k);
+            return nearestTo(at.x, at.y, at.z) === over ? 1 : 0;
+          };
+          const [least, most] = DEPTHS[kind];
+          const isWide = next(own) < WIDE_ZONES;
+          const deep = isWide ? range(own, least, most) : 0;
+          // The zone is broad here and narrow there, and its ranges come together in knots, as at the Pamirs.
+          const breadth = (k: number): number => {
+            const { at, much } = edges[k]!;
+            const n = alongAt(at.y, at.z, at.x);
+            return (0.5 + 0.5 * much) * Math.min(1.1, Math.max(0.45, 0.8 + 0.8 * n));
+          };
+          /** A line behind the front, there where `lost` of noise leaves it. */
+          const behind = (kind: BeltKind, km: number, lost: number, high: number, wide: number) => {
+            const turn = 3 * next(own);
+            const at = (k: number) => side * back(km * breadth(k));
+            trace(
               kind,
-              points: line.points,
-              strong,
-              high: least + (most - least) * lot,
-              wide: 0.75 + 0.5 * ((lot * 7.7) % 1),
-            });
+              next(own) < 0.5 ? side : -side,
+              at,
+              (k, place) =>
+                closes(k, place) *
+                ours(at(k), k) *
+                smoothstep(
+                  lost - 0.15,
+                  lost + 0.15,
+                  alongAt(1.6 * place.y + turn, 1.6 * place.z, 1.6 * place.x),
+                ),
+              high,
+              wide,
+            );
+          };
+          if (isWide) {
+            behind('table', deep / 2, -1, height('table', next(own)), (deep / 2 + 150) / 300);
+            let km = kind === 'coast' ? 200 : 350;
+            for (;;) {
+              km += range(own, ...INNER_APART);
+              if (km > deep + 100) break;
+              behind('inner', km, -0.25, height('inner', next(own)), range(own, 0.75, 1.35));
+            }
+            if (next(own) < 0.6)
+              behind('block', 0.6 * deep, -0.1, height('block', next(own)), range(own, 0.7, 1.3));
+          } else if (next(own) < 0.5) {
+            // Broken country beside a narrow belt: the Pampean ranges behind the Andes, the old blocks north of the Alps.
+            behind('block', range(own, 430, 620), -0.05, height('block', next(own)) * 0.8, 0.8);
+          }
+          for (const { points, strong } of front) {
+            const length = (points.length - 1) * LINE_STEP;
+            for (let at = range(own, 0.2, 1) * BRANCHES_APART * KM; at < length;) {
+              const from = Math.round(at / LINE_STEP);
+              const branch = branchOf(own, points, from);
+              at += range(own, 0.6, 1.4) * BRANCHES_APART * KM;
+              if (!branch || strong[from]! < 0.6) continue;
+              const line = eased(
+                branch,
+                branch.map(() => 1),
+                TIGHTEST.inner,
+              );
+              const n = line.points.length - 1;
+              lines.push({
+                kind: 'inner',
+                points: line.points,
+                strong: line.strong.map(
+                  (s, k) => s * smoothstep(0, 0.35, k / n) * smoothstep(0, 0.7, (n - k) / n),
+                ),
+                high: height('inner', next(own)),
+                wide: range(own, 0.7, 1.1),
+              });
+            }
           }
         }
       }
       return lines;
     },
   };
+}
+
+/** A range that leaves a belt at a point of its line, mostly backward, and bends away on its own; null too near its end. */
+function branchOf(rng: Rng, points: readonly Vec3[], from: number): Vec3[] | null {
+  const onward = next(rng) < 0.5 ? 1 : -1;
+  const back = next(rng) < 0.7 ? 1 : -1;
+  const angle = range(rng, 0.45, 1.05);
+  const bend = range(rng, -0.6, 0.6);
+  const steps = Math.round((range(rng, ...BRANCH) * KM) / LINE_STEP);
+  const at = points[from];
+  const on = points[from + 2 * onward];
+  if (!at || !on) return null;
+  let here = at;
+  let way = normalize({ x: on.x - at.x, y: on.y - at.y, z: on.z - at.z });
+  // Left of the belt's own way is behind it.
+  const turn = (by: number): void => {
+    const left = cross(here, way);
+    const [c, s] = [Math.cos(by), Math.sin(by)];
+    way = normalize({
+      x: c * way.x + s * left.x,
+      y: c * way.y + s * left.y,
+      z: c * way.z + s * left.z,
+    });
+  };
+  turn(angle * onward * back);
+  const line = [here];
+  for (let k = 0; k < steps; k++) {
+    here = normalize({
+      x: here.x + LINE_STEP * way.x,
+      y: here.y + LINE_STEP * way.y,
+      z: here.z + LINE_STEP * way.z,
+    });
+    const lean = way.x * here.x + way.y * here.y + way.z * here.z;
+    way = normalize({
+      x: way.x - lean * here.x,
+      y: way.y - lean * here.y,
+      z: way.z - lean * here.z,
+    });
+    turn(bend / steps);
+    line.push(here);
+  }
+  return line;
 }
 
 /** A plate that rides above this is thick, light crust: about the middle of the levels drawn. */
@@ -455,8 +714,8 @@ export function crustField(
   };
   const lines = [
     // The old joins are another set of plates, turned about.
-    ...(joins?.belts(({ x, y, z }) => unbend({ x: z, y: x, z: y }), alongAt) ?? []),
-    ...(moving?.belts(unbend, alongAt) ?? []),
+    ...(joins?.belts(({ x, y, z }) => unbend({ x: z, y: x, z: y }), alongAt, roughAt) ?? []),
+    ...(moving?.belts(unbend, alongAt, roughAt) ?? []),
   ];
   const belts = beltsOf(fork(root, 'belts'), lines);
   const mountains = createBeltPlace();
@@ -508,7 +767,9 @@ export function crustField(
       out.lifting = mountains.rising;
       out.foredeep = mountains.foredeep;
       // In front of it the crust bends down under its weight.
-      out.height += mountains.base - 0.5 * mountains.foredeep;
+      out.height += mountains.base + mountains.table - 0.5 * mountains.foredeep;
+      out.rising += 0.35 * mountains.high;
+      out.hard += 0.3 * mountains.high;
     }
     for (const { at, inverse, high } of bowls) {
       const r2 = Math.max(0, 2 - 2 * (qx * at.x + qy * at.y + qz * at.z)) * inverse * inverse;

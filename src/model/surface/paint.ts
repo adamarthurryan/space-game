@@ -404,7 +404,7 @@ function levelled(from: Float32Array, width: number, height: number, reach: numb
 const ROCK = new Set(['bare-rock', 'lava', 'regolith', 'soil', 'dunes', 'sea-bed']);
 
 /** Open water, which mirrors its star (`app/render/bodyLight.ts`), with or without life in it; ice on it doesn't. */
-const OPEN_WATER = new Set<number>([UNIT.water, UNIT.plankton]);
+const OPEN_WATER = UNITS.map((_, u) => (u === UNIT.water || u === UNIT.plankton ? 1 : 0));
 
 /** Pixels coloured in one step of a painting, about as long as levelling one breadth of relief. */
 const PIXELS_PER_STEP = 1 << 19;
@@ -501,8 +501,7 @@ export function startPainting(
       out[o] = byteOf(r);
       out[o + 1] = byteOf(g);
       out[o + 2] = byteOf(b);
-      const wet =
-        (OPEN_WATER.has(unit[at]!) ? 1 - part : 0) + (OPEN_WATER.has(other[at]!) ? part : 0);
+      const wet = OPEN_WATER[unit[at]!]! * (1 - part) + OPEN_WATER[other[at]!]! * part;
       out[o + 3] = Math.round(255 * (1 - wet));
     }
   };

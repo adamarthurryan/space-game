@@ -111,8 +111,15 @@ export const lapseOf = ({ gravity }: Pick<SurfaceInput, 'gravity'>): number =>
  */
 const SNOW_LIES = 271;
 const DRY_SNOW = 11;
+/**
+ * K by which a steep slope to the sun is as warm as lower ground, and one turned away as cold as higher: snow lies some
+ * 300 to 500 m lower on the shaded sides of the Alps and the Himalaya (general knowledge).
+ */
+const SUNNY = 2.5;
 /** `WET` under which there is no snow to speak of, however cold, and from which there is enough. */
 const SNOWLESS = [0.02, 0.14] as const;
+
+const FADING = new Set([UNIT.soil, UNIT.dunes, UNIT['bare-rock'], UNIT['sea-bed'], UNIT.plants]);
 
 export const wet: Prepare = (input, features, width) => {
   const { world, frame, radius } = input;
@@ -162,7 +169,7 @@ export const wet: Prepare = (input, features, width) => {
   const edge = coldEdgeOf(
     input,
     nightIceFrom(input),
-    drowned ? new Float64Array(LEVEL_POINTS.length) : ground.heights.map(km),
+    drowned ? new Float64Array(LEVEL_POINTS.length) : ground.broads.map(km),
   );
   const eddies = eddiesOf(input);
   const stirred = stirredCold(input, eddies, width);
@@ -183,8 +190,9 @@ export const wet: Prepare = (input, features, width) => {
   let dryBelt = 0;
 
   return {
-    // Twice as many looks at a pixel on a shore, or on the edge of snow, show no difference to be seen.
+    // More looks at a pixel on a shore, or on the edge of snow, show no difference to be seen.
     soft: true,
+    fading: FADING,
     at(cell, x, y, z, out) {
       ground.at(cell, x, y, z, place);
       const { height, wobble, broad, fine, river, belt } = place;
@@ -212,6 +220,9 @@ export const wet: Prepare = (input, features, width) => {
         const rock = drowned ? 0 : Math.min(1, fields[HARD]! + fields[RISING]!);
         let deep: number;
         if (drowned) deep = Math.max(0, shoal + kmDeep * under);
+        else if (kmDeep * (under - 3 * shelfWidth) > 0.6)
+          // Past any shelf, and too deep to see.
+          deep = Infinity;
         else {
           // Down over the shelf, slowly, then off its edge. Banks on wide, soft shelves; none under a steep shore.
           const banks = shelfAt(x, y, z);
@@ -272,7 +283,7 @@ export const wet: Prepare = (input, features, width) => {
 
       const hard = fields[HARD]!;
       const rising = fields[RISING]!;
-      const { flow: stream, valley, gully } = river;
+      const { flow: stream, valley, gully, floor } = river;
       const tone = toneAt(x, y, z);
       const { ridge, hidden, plateau, volcano } = belt;
       // Its spurs run on into the plain, and the plain up its valleys.
@@ -284,8 +295,15 @@ export const wet: Prepare = (input, features, width) => {
         0.32 * patch -
         0.12 * above * (1 - strength) -
         0.12 * strength * Math.max(0, ridge);
-      // K here, on the mean, at this height.
-      const chill = climate.at(x, y, z) - lapse * scale * Math.max(0, above);
+      const uphill = Math.sqrt(belt.upX * belt.upX + belt.upY * belt.upY + belt.upZ * belt.upZ);
+      const steepness = strength * Math.min(1, uphill);
+      // The way the ground here leans to the sun, −1 to 1: toward the equator, or toward a star that never moves.
+      const leans = frame.dayside
+        ? -(belt.upX * fx + belt.upY * fy)
+        : belt.upZ * Math.max(-1, Math.min(1, 5 * z));
+      const sunny = strength * Math.max(-1, Math.min(1, leans));
+      // K here, on the mean, at this height: slopes that face the sun are warmer than those in their own shade.
+      const chill = climate.at(x, y, z) - lapse * scale * Math.max(0, above) + SUNNY * sunny;
       const dry = 1 - Math.min(1, Math.max(0, wetness));
 
       // Dry ground goes by its rock: pale beds and red shields side by side; wet ground is darker, and more alike.
@@ -316,7 +334,12 @@ export const wet: Prepare = (input, features, width) => {
       // On mountains, where it is too cold or dry for soil to hold a slope.
       const steep = 0.5 + 0.4 * smoothstep(TOO_COLD + 14, TOO_COLD, chill) - 0.25 * plateau;
       const bare =
-        open + strength * (steep - open) + 0.14 * crest + 0.12 * patch - 0.3 * Math.min(1, wetness);
+        open +
+        strength * (steep + 0.22 * steepness - 0.1 - open) +
+        0.14 * crest +
+        0.12 * patch -
+        0.3 * Math.min(1, wetness) -
+        0.4 * strength * floor;
       layOver(
         out,
         UNIT['bare-rock'],
@@ -326,6 +349,7 @@ export const wet: Prepare = (input, features, width) => {
           0.1 * rising -
           0.24 * crest -
           0.25 * plateau +
+          0.3 * steepness * (0.5 + sunny) +
           0.5 * volcano,
         coverOf(bare - 0.62, 0.38),
       );
@@ -333,7 +357,7 @@ export const wet: Prepare = (input, features, width) => {
       const bed =
         Math.max(
           smoothstep(0.015, 0.07, valley) * (1 - strength),
-          0.6 * strength * smoothstep(-0.55, -0.95, ridge),
+          strength * Math.max(floor * floor, 0.5 * smoothstep(-0.55, -0.95, ridge)),
         ) * smoothstep(0.35, 0.75, dry + 0.3 * tone);
       if (bed > 0)
         layOver(
@@ -345,9 +369,11 @@ export const wet: Prepare = (input, features, width) => {
       // Fans and plains of new silt under the mountains, frayed by the streams that wander over them.
       const laid =
         silt > 0.03
-          ? 0.85 * smoothstep(0.05, 0.85, silt * (1 + 1.2 * patch + 0.9 * fine + 0.5 * gully))
+          ? 0.7 * smoothstep(0.05, 0.95, silt * (1 + 1.6 * patch + 1.2 * fine + 0.7 * gully))
           : 0;
-      if (laid > 0) layOver(out, UNIT.dunes, 0.1 + 0.3 * tone + 0.5 * wetness + 0.3 * patch, laid);
+      // Paler than the plain they lie on, and striped by the streams.
+      if (laid > 0)
+        layOver(out, UNIT.dunes, 0.3 * tone + 0.35 * wetness + 0.4 * patch - 0.25 * gully, laid);
 
       const flows = lavaLevel - place.lavaOrder;
       const under = coverOf(flows, lavaMargin);
@@ -398,7 +424,7 @@ export const wet: Prepare = (input, features, width) => {
             0.4 * patch +
             0.3 * tone +
             0.15 * gully * hard * (1 - strength) +
-            strength * (0.15 - 0.2 * ridge) -
+            strength * (0.15 - 0.2 * ridge - 0.25 * floor) -
             0.06,
           0.93 * grows * (1 - 0.8 * under),
         );
@@ -409,22 +435,33 @@ export const wet: Prepare = (input, features, width) => {
       // whose share the facts give, which is why it is a material by itself.
       const fallen = fields[WET]!;
       // K either way over which it thins out: more where one pixel holds crests and valleys both.
-      const thins = 6 + 0.7 * lapse * scale * hidden;
+      const thins = 8 + 0.7 * lapse * scale * hidden;
       const snow =
         ice >= 1 || above < 0.5
           ? 0
           : smoothstep(
               thins,
               -thins,
-              chill - SNOW_LIES + DRY_SNOW * (1 - Math.min(1, 1.6 * fallen)) + 2.5 * patch,
+              chill -
+                SNOW_LIES +
+                DRY_SNOW * (1 - Math.min(1, 1.6 * fallen)) +
+                2.5 * patch +
+                5 * tone,
             ) *
             smoothstep(SNOWLESS[0], SNOWLESS[1], fallen) *
             smoothstep(0.5, 1, above);
+      // It won't stay on a steep face, least of all one in the sun, and the wind takes it from the sharpest crests: there dark
+      // rock shows through. Avalanches and old ice on the valleys' floors are thinner and dirtier.
+      const face = smoothstep(0.35, 0.95, steepness * (1 + 0.6 * sunny + 1.2 * patch + 0.8 * fine));
       layOver(
         out,
         UNIT.snow,
-        0.1 - 0.25 * ridge * strength + 0.2 * Math.max(0, patch),
-        0.96 * snow,
+        0.12 -
+          0.25 * ridge * strength +
+          0.35 * strength * smoothstep(-0.3, -0.9, ridge) +
+          0.25 * strength * Math.max(0, sunny) +
+          0.2 * Math.max(0, patch),
+        0.96 * snow * (1 - 0.8 * face),
       );
       // A thick sheet is smooth and white, but where the wind has swept it to old blue ice; peaks stand out of it.
       const peak =

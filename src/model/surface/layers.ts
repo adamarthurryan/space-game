@@ -273,14 +273,17 @@ const SAMPLE_COLUMNS = [
   [0.375, 0.875],
   [0.125, 0.625],
 ];
-/** The same for `Ground.soft`: one to a line, none over another. */
-const SOFT_COLUMNS = [[0.625], [0.125], [0.875], [0.375]];
+/** The same for `Ground.soft`: three round the pixel's middle, which is known already and counts as a fourth. */
+const SOFT_ROWS = [0.14, 0.5, 0.86];
+const SOFT_COLUMNS = [[0.36], [0.88], [0.24]];
 /** A pixel is on an edge if a neighbour holds this much less of its material, 0 to 255. */
 const STEP = 80;
+/** …and for one that fades into its neighbours (`Ground.fading`), which shares the pixels between already. */
+const FADING_STEP = 150;
 
 /**
  * Clean edges between kinds of ground (sprint 16d, look 1). A pixel's middle says what lies there; where a
- * neighbour's is other ground, the pixel is asked at eight places more (four, if `soft`), and `share` is how much of it the
+ * neighbour's is other ground, the pixel is asked at eight places more (three, if `soft`), and `share` is how much of it the
  * next material holds. Only the pixels on an edge, some tenth of a map, so it costs far less than a finer
  * map. What fades by degrees has its share already, and is left as it is.
  */
@@ -292,8 +295,9 @@ function sharpenEdges(
   from: number,
   to: number,
 ): void {
-  const { width, unit, other, otherMix, share, melt } = layers;
+  const { width, unit, mix, other, otherMix, share, melt } = layers;
   const place = createPlace();
+  const steps = UNITS.map((_, u) => (ground.fading?.has(u) ? FADING_STEP : STEP));
   const holds = (at: number, u: number): number =>
     unit[at] === u ? 255 - share[at]! : other[at] === u ? share[at]! : 0;
   const found: { at: number; column: number }[][] = [];
@@ -303,7 +307,7 @@ function sharpenEdges(
     for (let column = 0; column < width; column++) {
       const at = start + column;
       const u = unit[at]!;
-      const left = 255 - share[at]! - STEP;
+      const left = 255 - share[at]! - steps[u]!;
       if (
         holds(start + (column === 0 ? width - 1 : column - 1), u) < left ||
         holds(start + (column === width - 1 ? 0 : column + 1), u) < left ||
@@ -315,14 +319,25 @@ function sharpenEdges(
     }
     found.push(here);
   }
-  const columns = ground.soft ? SOFT_COLUMNS : SAMPLE_COLUMNS;
+  const [rows, columns] = ground.soft ? [SOFT_ROWS, SOFT_COLUMNS] : [SAMPLE_ROWS, SAMPLE_COLUMNS];
   // Found first and filled after, as filling changes what a neighbour holds.
   const units = UNITS.length;
   found.forEach((here, k) => {
     const held = new Float64Array(here.length * units);
     const mixes = new Float64Array(here.length * units);
     const heat = new Float64Array(here.length);
-    SAMPLE_ROWS.forEach((down, line) => {
+    if (ground.soft) {
+      here.forEach(({ at }, n) => {
+        const part = share[at]! / 255;
+        const a = n * units + unit[at]!;
+        const b = n * units + other[at]!;
+        held[a]! += 1 - part;
+        mixes[a]! += ((1 - part) * mix[at]!) / 255;
+        held[b]! += part;
+        mixes[b]! += (part * otherMix[at]!) / 255;
+      });
+    }
+    rows.forEach((down, line) => {
       const latitude = Math.PI / 2 - ((first + from + k + down) * Math.PI) / height;
       const z = Math.sin(latitude);
       const c = Math.cos(latitude);

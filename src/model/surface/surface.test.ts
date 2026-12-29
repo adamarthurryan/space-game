@@ -746,15 +746,18 @@ describe('the sea', () => {
     expect(erosionOf(warmEarth)).toBeGreaterThan(
       4 * erosionOf(withWorld(warmEarth, { atmosphere: thin })),
     );
-    const length = (atmosphere: WorldFacts['atmosphere']) =>
+    const length = (atmosphere: WorldFacts['atmosphere'], volcanic: boolean) =>
       // With pixels small enough to show rivers' mouths and capes, which is where the two differ.
       [1, 2].reduce(
         (sum, seed) =>
           sum +
-          edgesOf(layersOf(withWorld(warmEarth, { seed, atmosphere }), 512), UNIT.water).length,
+          edgesOf(layersOf(withWorld(warmEarth, { seed, atmosphere, volcanic }), 512), UNIT.water)
+            .length,
         0,
       );
-    expect(length(warmEarth.world.atmosphere)).toBeLessThan(0.9 * length(thin));
+    // With no plates, so no mountains by the sea: their shores follow the ranges under any air, and hide the difference.
+    expect(length(warmEarth.world.atmosphere, false)).toBeLessThan(0.9 * length(thin, false));
+    expect(length(warmEarth.world.atmosphere, true)).toBeLessThan(0.95 * length(thin, true));
   });
 });
 

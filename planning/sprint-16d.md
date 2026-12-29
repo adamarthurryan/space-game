@@ -966,3 +966,47 @@ Worlds of sea alone take about 0.9 s at the largest. The container's speed varie
 - The glint is a smooth patch, with no streaks of calm or rough water.
 - On a thin crescent its middle is burnt out to white, as in photographs, and only its edges look yellow or orange.
 - The sources are cited from general knowledge; the papers were not read.
+
+### Mountains notes, second pass (between 8b and 9)
+
+**Built.** The user found our mountains sparse beside the Earth's. Wet worlds with moving plates now have:
+
+- **Wide zones.** About half the closing borders carry several ranges with basins and high ground between them, as in the Andes and the American West. The rest stay narrow. Belts are less broken, and some send off side ranges.
+- **Highlands away from belts.** Escarpments stand on both sides of rifts (as by the Red Sea, or the Drakensberg), broken block country lies beside some belts (Basin and Range), and old joins are sometimes two lines with raised ground between. Stopped plates have only worn uplands, and one-piece crusts have no belts, as before.
+- **Foothills** some 150 km wide, uneven, in place of the tubular edge.
+- **Snow** falls off steep faces, so rock shows through cold belts, and lies less on the sunny side.
+- **Rivers.** The ground is cut to the bed of each larger river, with a flat floor and paler fans at the foot.
+- `SURFACE_VERSION` is 9.
+
+**Coverage**, as it fell. No number was adjusted to match the Earth. Mountainous land has over 0.6 km of relief within 3 × 3 pixels at 512 × 256, strongly so over 1 km; medians of 89 worlds.
+
+| | Mountainous | Strongly |
+| --- | --- | --- |
+| Earth | 30% | 15% |
+| Moving plates, before | 5.6% | 2.8% |
+| Moving plates, now | 16% | 10% |
+| Stopped plates, now (before) | 0.9% (0.3%) | 0% (0%) |
+| One-piece crust (unchanged) | 0.7% | 0% |
+
+The gap is mostly that these worlds have far more land than the Earth, while the length of plate borders goes by the whole globe. Of the whole globe 11% is mountainous, against about 9% on the Earth. The Earth's figure also counts the edges of its ice sheets.
+
+**Decided.**
+
+- Widths and heights follow the real belts named in `belts.ts` and `crust.ts`, from general knowledge; no paper was read.
+- Ice margins go by the land without its belts, which keep their own snow. Wide belts would else carry the caps up to 14° past their edge.
+- Edges between soft materials are looked at three times more, not four, with the middle counted in. This also changes blended edge pixels a little on arid and ocean worlds and on moons of fresh ice.
+
+**Tests changed.**
+
+- Rivers that climb over 150 m inside belts: the limit is 2%, from 15%. As measured, 11.7% before and 0.2% now.
+- Smooth shores under thick air: still under 0.9 of the length on worlds without plates (0.83, unchanged). With plates the limit is now 0.95, from 0.9: the ratio over six worlds went from 0.86 to about 0.91, because more shores follow mountains under any air. **This is a looser limit.**
+- New: which kinds of belt moving and stopped plates may have, and that steep cold faces hold less snow.
+
+**Time: over the limit on one kind of world.** `npm run perf` fails for `continental` at 2048 × 1024: 5.3 s (5.3 to 5.7 over several runs), against the 5 s limit from look 1. The same check gave 4.5 s before this pass. The limit was not changed. Belts now cover far more ground, and each place in one costs about twice a bare one. Savings that leave the picture alone (no ranges under deep sea or on the last low foothills, quicker lookup of belts) took back about 0.3 s. Tried without gain: fewer looks at edges, doing edges row by row, and keeping the eddies' gradients. The surface tests take about 40 s, from 33.
+
+**Weak points.**
+
+- Worlds whose plates have stopped hardly look different on the globe.
+- Worn and block ranges can still look like the teeth of a comb, and like fingers where the sea drowns them.
+- Fans are blotchy with ragged edges, and snow is blocky, when seen very close (20 km a pixel).
+- Belts under an ice cap show through as grey-brown bands.

@@ -38,6 +38,6 @@ export function evenPoints(count: number): Vec3[] {
 
 /** 0 at `a` and under, 1 at `b` and over, smooth between. */
 export function smoothstep(a: number, b: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
+  const t = (x - a) / (b - a);
+  return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 }

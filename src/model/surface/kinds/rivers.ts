@@ -218,7 +218,7 @@ export function growTrees(points: Scatter, height: Float64Array, sinks: Iterable
 export const FIELDS = 8;
 
 /** Numbers of a point's river line kept for drawing, after its fields. */
-const LINE = 12;
+const LINE = 16;
 const STRIDE = 3 + FIELDS + LINE;
 const FIELD = 3;
 const DX = FIELD + FIELDS;
@@ -236,6 +236,13 @@ const VALLEY = DX + 8;
 const VALLEY_DOWN = DX + 9;
 const GREEN = DX + 10;
 const GREEN_DOWN = DX + 11;
+/** The height of its bed, and how far it cuts down to that through whatever stands there, 0 to 1, at each end. */
+const BED = DX + 12;
+const BED_DOWN = DX + 13;
+const THROUGH = DX + 14;
+const THROUGH_DOWN = DX + 15;
+/** Units of height a valley's side rises, from its floor to its edge: more than any mountain. */
+export const SIDES = 7;
 
 /** What is known of the ground at one place; reused. */
 export interface RiverPlace {
@@ -247,6 +254,10 @@ export interface RiverPlace {
   gully: number;
   /** 0 to 1: how much water the river here carries, fading out from its line. */
   flow: number;
+  /** The height that rivers which cut through mountains leave of them here: their beds', and their valleys' sides over them. */
+  carved: number;
+  /** 0 to 1 on such a river's bed. */
+  floor: number;
   /** The points' cell it is in. */
   cell: number;
 }
@@ -256,6 +267,8 @@ export const createRiverPlace = (): RiverPlace => ({
   valley: 0,
   gully: 0,
   flow: 0,
+  carved: 0,
+  floor: 0,
   cell: 0,
 });
 
@@ -266,6 +279,9 @@ export interface RiverLines {
   wide: Float64Array;
   flow: Float64Array;
   green: Float64Array;
+  /** Its bed's height, and how far it cuts down to it through mountains, 0 to 1. */
+  bed: Float64Array;
+  through: Float64Array;
 }
 
 /** The ground at any place, from the points: their `fields`, by point, and the lines of `down`. */
@@ -273,7 +289,7 @@ export function riverField(
   points: Scatter,
   down: Int32Array,
   fields: readonly Float64Array[],
-  { deep, wide, flow, green }: RiverLines,
+  { deep, wide, flow, green, bed, through }: RiverLines,
 ): (x: number, y: number, z: number, out: RiverPlace) => void {
   const { count, spacing, x, y, z, cellAt, starts, items } = points;
   // Single numbers, so that twice as many are at hand for the processor: a map asks some two million times.
@@ -300,6 +316,10 @@ export function riverField(
     data[o + VALLEY] = 1 / (spacing * wide[k]!);
     data[o + VALLEY_DOWN] = 1 / (spacing * wide[j]!) - data[o + VALLEY]!;
     data[o + GREEN] = 1 / (spacing * green[k]!);
+    data[o + BED] = bed[k]!;
+    data[o + BED_DOWN] = bed[j]! - bed[k]!;
+    data[o + THROUGH] = through[k]!;
+    data[o + THROUGH_DOWN] = through[j]! - through[k]!;
     data[o + GREEN_DOWN] = 1 / (spacing * green[j]!) - data[o + GREEN]!;
   }
   const inverse = 1 / (REACH * spacing) ** 2;
@@ -318,6 +338,8 @@ export function riverField(
     let valley = 0;
     let gully = 0;
     let water = 0;
+    let carved = 1e3;
+    let floor = 0;
     for (let n = starts[cell]!; n < end; n++) {
       const o = items[n]! * STRIDE;
       const dx = px - data[o]!;
@@ -350,6 +372,16 @@ export function riverField(
         if (near > gully) gully = near;
         const cut = (data[o + DEEP]! + t * data[o + DEEPER]!) * near;
         if (cut > valley) valley = cut;
+        const cuts = data[o + THROUGH]! + t * data[o + THROUGH_DOWN]!;
+        if (cuts > 0) {
+          // Level across its middle.
+          const within = in1 > 0.72 ? 1 : (in1 / 0.72) ** 2 * (3 - (2 * in1) / 0.72);
+          // Lost toward the end of its point's reach, by when the next river down has taken over.
+          const its = cuts * within * (far > 0.25 ? 1 : far * far * (48 - 128 * far));
+          if (its > floor) floor = its;
+          const left = data[o + BED]! + t * data[o + BED_DOWN]! + SIDES * (1 - its);
+          if (left < carved) carved = left;
+        }
       }
       const s = data[o + GREEN]! + t * data[o + GREEN_DOWN]!;
       const in2 = 1 - off * s * s;
@@ -372,5 +404,7 @@ export function riverField(
     out.valley = valley;
     out.gully = gully;
     out.flow = water;
+    out.carved = carved;
+    out.floor = floor;
   };
 }

@@ -9,7 +9,7 @@ import { directionOf } from '../sphere';
 import { testInputs } from '../testInputs';
 import { UNIT } from '../units';
 import { beltsOf, createBeltPlace, eased, LINE_STEP, type BeltKind, type BeltLine } from './belts';
-import { crustOf } from './crust';
+import { crustField, crustOf } from './crust';
 import { scatter } from './rivers';
 import { createWetPlace, RISING, sheetOf, wetGround } from './wetGround';
 
@@ -199,9 +199,50 @@ describe('mountains on a world', () => {
       }
     }
     expect(steps).toBeGreaterThan(150);
-    // Not every step: a crest finer than the points can still stand in the way (about one in eight).
-    expect(up / steps).toBeLessThan(0.15);
+    // Some 1 in 300: where a river's line has faded out toward the belt's edge.
+    expect(up / steps).toBeLessThan(0.02);
     expect(falls / steps).toBeGreaterThan(0.1);
+  });
+
+  it('stand in zones of several kinds by what its plates do, and only worn ones where they have stopped', () => {
+    const cratering = { level: 'light' as const, density: 0, basins: 0, flooded: 0, dated: [] };
+    const kindsOf = (lavaCover: number) => {
+      const found = new Set<BeltKind>();
+      for (const seed of [1, 2, 3, 4]) {
+        const input = withPlates({ seed, cratering: { ...cratering, lavaCover } });
+        for (const { kind } of crustField(input, [], 5).lines) found.add(kind);
+      }
+      return [...found].sort();
+    };
+    expect(kindsOf(0)).toEqual(['block', 'coast', 'collision', 'inner', 'old', 'scarp', 'table']);
+    expect(kindsOf(0.3)).toEqual(['old', 'table']);
+  });
+
+  it('are not one white sheet where they are cold: steep faces are bare', () => {
+    const input = withPlates({ seed: 4, temperature: 272 });
+    const ground = wetGround(input, [], 1024);
+    const place = createWetPlace();
+    const features = surfaceFeatures(input);
+    const layers = surfaceLayers(input, features, { width: 1024, height: 512 }, 0, 512);
+    const seen = { steep: [0, 0], level: [0, 0] };
+    for (let k = 0; k < layers.unit.length; k += 3) {
+      const latitude = Math.PI / 2 - ((Math.floor(k / 1024) + 0.5) * Math.PI) / 512;
+      const { x, y, z } = directionOf(latitude, (((k % 1024) + 0.5) / 1024 - 0.5) * 2 * Math.PI);
+      ground.at(0, x, y, z, place);
+      const { belt } = place;
+      if (belt.strength < 0.8 || layers.unit[k] === UNIT.water) continue;
+      const snow =
+        (layers.unit[k] === UNIT.snow ? 1 - layers.share[k]! / 255 : 0) +
+        (layers.other[k] === UNIT.snow ? layers.share[k]! / 255 : 0);
+      const up = Math.hypot(belt.upX, belt.upY, belt.upZ);
+      const group = up > 0.9 ? seen.steep : up < 0.3 ? seen.level : null;
+      if (!group) continue;
+      group[0]! += snow;
+      group[1]!++;
+    }
+    const [steep, level] = [seen.steep, seen.level].map(([snow, all]) => snow! / all!);
+    expect(level).toBeGreaterThan(0.3);
+    expect(steep).toBeLessThan(0.75 * level!);
   });
 
   it('snow lies on them by how cold it is up there, and none on hot worlds', () => {

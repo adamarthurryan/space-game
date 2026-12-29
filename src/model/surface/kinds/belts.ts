@@ -19,9 +19,14 @@ import type { Scatter } from './rivers';
 /**
  * - `collision`: two thick plates, neither of which will sink: wide, with a high, flat plateau behind (Tibet).
  * - `coast`: a plate dives under another's edge: narrower, with volcanoes a little behind its front (the Andes).
+ * - `inner`: a range raised far behind the front of either, both its sides steep (the Rockies, the Tien Shan).
+ * - `block`: country broken into short, tilted blocks with basins between (the Basin and Range).
+ * - `scarp`: the raised edge of land that has parted: a great step toward the rift or the young sea, and a long slope
+ *   inland (the Drakensberg, the Western Ghats, the shoulders of the East African rift).
  * - `old`: long still and worn down to the edges of its folded beds (the Appalachians).
+ * - `table`: only the high ground under a wide zone of the others: broad, and drawn with the crust, not here.
  */
-export type BeltKind = 'collision' | 'coast' | 'old';
+export type BeltKind = 'collision' | 'coast' | 'inner' | 'block' | 'scarp' | 'old' | 'table';
 
 export interface BeltLine {
   kind: BeltKind;
@@ -40,15 +45,58 @@ const KM = 1 / 6371;
 /** Rad between a line's points. */
 export const LINE_STEP = 70 * KM;
 
-/** Half-widths before the crest and behind it, the spacing of the ranges, how long a range is, and how flat a plateau. */
-const SHAPES: Record<
-  BeltKind,
-  { front: number; back: number; ranges: number; long: number; plateau: number }
-> = {
-  collision: { front: 240 * KM, back: 620 * KM, ranges: 165 * KM, long: 430 * KM, plateau: 1 },
-  coast: { front: 190 * KM, back: 290 * KM, ranges: 135 * KM, long: 430 * KM, plateau: 0.55 },
-  old: { front: 190 * KM, back: 200 * KM, ranges: 135 * KM, long: 520 * KM, plateau: 0 },
+interface Shape {
+  /** Half-widths before the crest and behind it. */
+  front: number;
+  back: number;
+  /** The spacing of the ranges, and how long one is. */
+  ranges: number;
+  long: number;
+  /** How flat a plateau there is behind. */
+  plateau: number;
+  /** How high its ground stands without its ranges, and how far a crest stands over that, as shares of its height. */
+  base: number;
+  relief: number;
+  /** How fast it rises, 0 to 1. */
+  rising: number;
+}
+
+/**
+ * Widths are the Earth's, as commonly given (general knowledge): the Himalaya and Tibet some 900 km across, the Andes 250 in
+ * the north to 700; the Rockies and the Tien Shan 300 to 500 with their foothills; the Basin and Range 800; the
+ * great escarpments fall within 50 to 150 km and slope back over 300 to 800; the Urals 150 to the Appalachians' 500.
+ */
+const SHAPES: Record<BeltKind, Shape> = {
+  collision: shape(240, 620, 165, 430, 1, 1, 0.42, 1),
+  coast: shape(190, 290, 135, 430, 0.55, 1, 0.42, 1),
+  inner: shape(125, 145, 125, 480, 0, 0.8, 0.42, 1),
+  block: shape(300, 300, 130, 300, 0, 0.3, 0.36, 0.6),
+  scarp: shape(105, 400, 135, 430, 0, 0.9, 0.3, 0.55),
+  old: shape(190, 200, 135, 520, 0, 0.45, 0.33, 0.22),
+  table: shape(300, 300, 135, 430, 0, 1, 0, 0.35),
 };
+/** Lengths in km on an Earth. */
+function shape(
+  front: number,
+  back: number,
+  ranges: number,
+  long: number,
+  plateau: number,
+  base: number,
+  relief: number,
+  rising: number,
+): Shape {
+  return {
+    front: front * KM,
+    back: back * KM,
+    ranges: ranges * KM,
+    long: long * KM,
+    plateau,
+    base,
+    relief,
+    rising,
+  };
+}
 /** Rad between spurs, the greater and those that branch off them. */
 const SPURS = 115 * KM;
 const BRANCHES = 66 * KM;
@@ -75,6 +123,15 @@ export interface BeltPlace {
   volcano: number;
   /** 0 to 1: the sunk plain before a young belt, which it fills with what washes off it. */
   foredeep: number;
+  /** None of the rest is over 0. */
+  none: boolean;
+  /** The high ground under a wide zone of belts, in units of the world's relief, and how much of it is here, 0 to 1. */
+  table: number;
+  high: number;
+  /** The way uphill, by spurs and ranges too: a vector along the ground, as long as it is steep: 1 on a high range's flank. */
+  upX: number;
+  upY: number;
+  upZ: number;
 }
 
 export const createBeltPlace = (): BeltPlace => ({
@@ -88,6 +145,12 @@ export const createBeltPlace = (): BeltPlace => ({
   plateau: 0,
   volcano: 0,
   foredeep: 0,
+  none: false,
+  table: 0,
+  high: 0,
+  upX: 0,
+  upY: 0,
+  upZ: 0,
 });
 
 /** Which belts reach each cell of some points' grid, and the point of each belt's line nearest to it. */
@@ -101,11 +164,25 @@ export interface Belts {
   /** The belts at a place, from all of them: only their broad shape. */
   lie(x: number, y: number, z: number, out: BeltPlace): void;
   cellsOf(points: Scatter): BeltCells;
-  /** …and with their ranges and spurs, as a map with pixels this wide (rad) can show them. */
+  /**
+   * …and with their ranges and spurs, as a map with pixels this wide (rad) can show them. `ox`, `oy` and `oz` are the place
+   * before anything bent it, where noise is asked: along a row of a map it costs far less there (`octavesOf`). Mountains
+   * that nowhere here reach `least` get no ranges or spurs, as under a deep sea.
+   */
   detailed(
     cells: BeltCells,
     pixel: number,
-  ): (cell: number, x: number, y: number, z: number, out: BeltPlace) => void;
+  ): (
+    cell: number,
+    x: number,
+    y: number,
+    z: number,
+    out: BeltPlace,
+    ox?: number,
+    oy?: number,
+    oz?: number,
+    least?: number,
+  ) => void;
 }
 
 /** A whole number to a number from 0 to 1, well stirred (MurmurHash3's finaliser). */
@@ -123,6 +200,9 @@ function turns(x: number): number {
   return y + 0.225 * (y * Math.abs(y) - y);
 }
 
+/** Raised by plates that close today. */
+const isYoung = (kind: BeltKind): boolean => kind === 'collision' || kind === 'coast';
+const clamp = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** A cosine made a roof: a sharp crest and valley with straight slopes between, which catch the light. */
@@ -233,8 +313,9 @@ function rangesAt(seed: number, along: number, across: number, apart: number, lo
     const column = Math.floor(at);
     for (let i = column - 1; i <= column + 1; i++) {
       const own = lot(j, 5, seed + Math.imul(i, 7919));
-      const a = at - (i + lot(i, j, seed));
       const b = across / wide - (j + own);
+      if (b * b >= 1) continue;
+      const a = at - (i + lot(i, j, seed));
       const near = 1 - a * a - b * b;
       if (near <= 0) continue;
       const w = near * near;
@@ -251,25 +332,36 @@ function rangesAt(seed: number, along: number, across: number, apart: number, lo
   sum.sine = sine * one;
 }
 
-/** Foothills run out this far past a belt's foot, as a share of its width, and are this high there, as one of its height. */
-const HILLS = 0.7;
-const HILLS_HIGH = 0.1;
+/** Rad: foothills run out about this far past a belt's foot (150 km, as the Himalaya's and the Alps'), … */
+const HILLS = 150 * KM;
+/** …and half as far again at the most; a belt's edges stray by so much from its line, and its width by such a share. */
+const MOST_HILLS = 1.5;
+const MOST_SHIFT = 130 * KM;
+const MOST_WIDE = 1.35;
+/** Fronts' widths from its crest to where the sunk plain before a young belt has run out. */
+const SAG_ENDS = 4.25;
+/** How much of a belt there must be at a place for its ranges and spurs to be drawn there. */
+const LEAST_HILLS = 0.04;
+/** How high the foot is, as a share of the belt's height. */
+const HILLS_HIGH = 0.13;
 
 /** A belt cut across: its height, 0 to 1, from −1 at the front's foot over 0 on the crest to 1 at the back's. */
-function section(x: number, plateau: number, old: boolean): number {
-  const out = 1 + HILLS - Math.abs(x);
+function section(x: number, kind: BeltKind, plateau: number, hilly: number): number {
+  const a = 1 - Math.abs(x);
+  // The foothills are lower the farther out, and end nowhere sharply.
+  const out = 1 + a / hilly;
   if (out <= 0) return 0;
-  const hills = HILLS_HIGH * smoothstep(0, 1, out);
-  if (out <= HILLS) return hills;
-  return hills + (1 - HILLS_HIGH) * upland(x, plateau, old);
+  const tail = out < 1 ? out * out * (1.5 - 0.5 * out) : 1;
+  if (a <= 0) return HILLS_HIGH * tail;
+  return HILLS_HIGH + (1 - HILLS_HIGH) * upland(x, a, kind, plateau);
 }
 
-function upland(x: number, plateau: number, old: boolean): number {
-  if (old) {
-    const a = 1 - x * x;
-    return a * (0.75 + 0.25 * a);
+function upland(x: number, a: number, kind: BeltKind, plateau: number): number {
+  if (kind === 'old') {
+    const b = 1 - x * x;
+    return b * (0.75 + 0.25 * b);
   }
-  const a = 1 - Math.abs(x);
+  if (kind === 'block' || kind === 'table') return smoothstep(0, 0.6, a);
   if (x < 0) return 0.4 * a + 0.6 * a * a * (3 - 2 * a);
   const slope = a * Math.sqrt(a);
   if (plateau === 0) return slope;
@@ -332,6 +424,11 @@ export function eased(points: readonly Vec3[], strong: readonly number[], tighte
 
 /** A line's numbers by point: itself, the way along it and the way across it (to its left), and its strength. */
 const LINE = 10;
+/** Rad over which a high range's flank rises by a unit of height, as drawn: spurs of some 1.6 units, `SPURS` apart. */
+const STEEP = SPURS / 6;
+
+/** Cells looked at together for the lines near them. */
+const RUN = 16;
 
 /** null with no belts. */
 export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
@@ -382,11 +479,39 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
     const [p, q] = [points[0]!, points[1]!];
     step[b] = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
   });
-  /** How far to either side a belt can reach, rad. */
-  const reaches = lines.map(({ kind, wide }) => {
-    const { front, back } = SHAPES[kind];
-    return Math.max(3.3 * front, 2.3 * back) * wide + 130 * KM;
+  /** How far before it and behind it a belt can reach, rad. */
+  const reach = (half: number, { kind, wide }: BeltLine): number =>
+    half * wide * MOST_WIDE * MOST_WIDE + (kind === 'table' ? 0 : MOST_HILLS * HILLS) + MOST_SHIFT;
+  // The sunk plain before a young one lies farther out than its foothills.
+  const fronts = lines.map((line) =>
+    Math.max(
+      reach(SHAPES[line.kind].front, line),
+      isYoung(line.kind) ? 4 * SHAPES[line.kind].front * line.wide : 0,
+    ),
+  );
+  const backs = lines.map((line) => reach(SHAPES[line.kind].back, line));
+  const reaches = fronts.map((front, b) => Math.max(front, backs[b]!));
+
+  // By line, a cap that holds all it reaches: its middle and the chord to its edge.
+  const caps = lines.map(({ points }, b) => {
+    let [x, y, z] = [0, 0, 0];
+    for (const p of points) {
+      x += p.x;
+      y += p.y;
+      z += p.z;
+    }
+    const one = 1 / Math.max(1e-9, Math.hypot(x, y, z));
+    const at = { x: x * one, y: y * one, z: z * one };
+    const out = points.map((p) => Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z));
+    return { ...at, reach: Math.max(...out) + reaches[b]! + LINE_STEP };
   });
+  const near = (b: number, x: number, y: number, z: number, more: number): boolean => {
+    const cap = caps[b]!;
+    const dx = x - cap.x;
+    const dy = y - cap.y;
+    const dz = z - cap.z;
+    return dx * dx + dy * dy + dz * dz < (cap.reach + more) ** 2;
+  };
 
   const far = (at: number, x: number, y: number, z: number): number => {
     const dx = x - data[at]!;
@@ -395,6 +520,7 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
     return dx * dx + dy * dy + dz * dz;
   };
   const nearestTo = (b: number, x: number, y: number, z: number): number => {
+    if (!near(b, x, y, z, 0)) return -1;
     let best = 0;
     let least = 9;
     for (let k = first[b]!; k < first[b + 1]!; k++) {
@@ -407,32 +533,86 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
     return least <= (reaches[b]! + LINE_STEP) ** 2 ? best : -1;
   };
 
-  // The belts at one place, added up as they are found.
+  /** The point of a line nearest to a place, or −1 where none is within `limit`; `guess` is one that may well be it. */
+  const pointNearest = (
+    b: number,
+    x: number,
+    y: number,
+    z: number,
+    limit: number,
+    guess: number,
+  ): number => {
+    let least = limit;
+    let best = -1;
+    const start = Math.sqrt(far(guess * LINE, x, y, z));
+    if (start < least) {
+      least = start;
+      best = guess;
+    }
+    for (let k = first[b]!; k < first[b + 1]!; k++) {
+      const gap = Math.sqrt(far(k * LINE, x, y, z));
+      if (gap < least || (gap === least && k < best)) {
+        least = gap;
+        best = k;
+      }
+      // No nearer than this many points on.
+      const skip = Math.floor((gap - least) / (1.1 * LINE_STEP)) - 1;
+      if (skip > 0) k += skip;
+    }
+    return best;
+  };
+
+  // The belts at one place, added up as they are found: in fields of one object, as a number in a variable that functions
+  // share is a new thing in memory each time it changes, some fifty million times a map.
   let any = false;
-  let n1 = 0;
-  let n2 = 0;
-  let n3 = 0;
-  let base = 0;
-  let relief = 0;
-  let strength = 0;
-  let rising = 0;
-  let old = 0;
-  let plateau = 0;
-  let volcano = 0;
-  let foredeep = 0;
-  let weights = 0;
-  let cosine = 0;
-  let sine = 0;
-  let ranged = 0;
-  let sharp = 0;
-  let slopeX = 0;
-  let slopeY = 0;
-  let slopeZ = 0;
-  let steep = 0;
+  const total = {
+    wx: 0.5,
+    wy: 0.5,
+    wz: 0.5,
+    n1: 0.5,
+    n2: 0.5,
+    n3: 0.5,
+    base: 0.5,
+    relief: 0.5,
+    strength: 0.5,
+    rising: 0.5,
+    old: 0.5,
+    plateau: 0.5,
+    volcano: 0.5,
+    foredeep: 0.5,
+    table: 0.5,
+    tabled: 0.5,
+    weights: 0.5,
+    cosine: 0.5,
+    sine: 0.5,
+    ranged: 0.5,
+    sharp: 0.5,
+    slopeX: 0.5,
+    slopeY: 0.5,
+    slopeZ: 0.5,
+    steep: 0.5,
+  };
   const clear = (): void => {
     any = false;
-    base = relief = strength = rising = old = plateau = volcano = foredeep = 0;
-    weights = cosine = sine = ranged = sharp = slopeX = slopeY = slopeZ = steep = 0;
+    total.base = 0;
+    total.relief = 0;
+    total.strength = 0;
+    total.rising = 0;
+    total.old = 0;
+    total.plateau = 0;
+    total.volcano = 0;
+    total.foredeep = 0;
+    total.table = 0;
+    total.tabled = 0;
+    total.weights = 0;
+    total.cosine = 0;
+    total.sine = 0;
+    total.ranged = 0;
+    total.sharp = 0;
+    total.slopeX = 0;
+    total.slopeY = 0;
+    total.slopeZ = 0;
+    total.steep = 0;
   };
 
   /** One belt, whose line's nearest point is about `from`; `pixel` 0 for its broad shape alone. */
@@ -487,93 +667,164 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
       (x - mix(data[i]!, data[j]!, u)) * cx +
       (y - mix(data[i + 1]!, data[j + 1]!, u)) * cy +
       (z - mix(data[i + 2]!, data[j + 2]!, u)) * cz;
-    const along = (k - start + u) * step[b]!;
-
-    if (!any) {
-      any = true;
-      n1 = wander1(x, y, z);
-      n2 = wander2(x, y, z);
-      n3 = wander3(x, y, z);
-    }
+    if (off < -fronts[b]! || off > backs[b]!) return;
     const line = lines[b]!;
     const { kind } = line;
     const shape = SHAPES[kind];
     const isOld = kind === 'old';
+    const young = isYoung(kind);
+    // Narrower where it is weak: past the most it can reach here there is no need to ask how it strays.
+    const most = Math.min(1, strong * (1 + (1 - strong) * (isOld ? 2.4 : 1.2) * 2.5));
+    const girth = line.wide * (0.5 + 0.5 * Math.sqrt(most)) * MOST_WIDE;
+    const outer = MOST_SHIFT + (kind === 'table' ? 0 : MOST_HILLS * HILLS);
+    if (off > 0) {
+      if (off > shape.back * girth * MOST_WIDE + outer) return;
+    } else if (
+      -off > shape.front * girth * MOST_WIDE + outer &&
+      (!young || -off > SAG_ENDS * shape.front * girth + MOST_SHIFT)
+    )
+      return;
+    const along = (k - start + u) * step[b]!;
+
+    if (!any) {
+      any = true;
+      total.n1 = wander1(total.wx, total.wy, total.wz);
+      total.n2 = wander2(total.wx, total.wy, total.wz);
+      total.n3 = wander3(total.wx, total.wy, total.wz);
+    }
     // Broken up where it is weak, toward its ends.
-    const much = Math.min(1, strong * (1 + (1 - strong) * (isOld ? 2.4 : 1.2) * (n1 + 0.7 * n2)));
+    let much = Math.min(
+      1,
+      strong * (1 + (1 - strong) * (isOld ? 2.4 : 1.2) * (total.n1 + 0.7 * total.n2)),
+    );
+    // Broken country has no edge of its own: plains reach in among its ranges.
+    if (kind === 'block')
+      much *= smoothstep(-0.45, 0.25, total.n1 + 0.9 * total.n2 + 0.25 * strong);
     if (much <= 0) return;
-    let shift = isOld ? (30 * n3 + 75 * n1 + 45 * n2) * KM : (80 * n3 + 60 * n1 + 40 * n2) * KM;
-    if (!isOld) {
+    let shift = !young
+      ? (30 * total.n3 + 75 * total.n1 + 45 * total.n2) * KM
+      : (80 * total.n3 + 60 * total.n1 + 40 * total.n2) * KM;
+    if (young) {
       // The front is a chain of arcs that meet in cusps.
-      const arc = turns(along / (2300 * KM) + 0.185 * b + 0.1 * n3);
+      const arc = turns(along / (2300 * KM) + 0.185 * b + 0.1 * total.n3);
       shift += 95 * KM * (Math.sqrt(arc * arc + 0.03) - 0.6);
     }
-    const d = off + shift;
+    const d = off + Math.max(-MOST_SHIFT, Math.min(MOST_SHIFT, shift));
     const wide =
       line.wide *
       (0.5 + 0.5 * Math.sqrt(much)) *
-      Math.max(0.5, 1 + 0.7 * n3 + (isOld ? 0.6 : 0.3) * n1);
-    const front = shape.front * wide;
-    const inland = shape.plateau * smoothstep(0.55, 0.9, much + 0.1 * n1);
+      Math.max(0.5, Math.min(MOST_WIDE, 1 + 0.7 * total.n3 + (young ? 0.3 : 0.6) * total.n1));
+    const front =
+      shape.front *
+      wide *
+      Math.max(0.55, Math.min(MOST_WIDE, 1 + 0.25 * total.n1 + 0.2 * total.n2));
+    const inland = shape.plateau * smoothstep(0.55, 0.9, much + 0.1 * total.n1);
     const back = shape.back * wide * (kind === 'collision' ? mix(0.55, 1, inland) : 1);
-    if (!isOld) {
-      const sag = (d + 2 * front) / (0.75 * front);
-      if (sag * sag < 9) foredeep = Math.max(foredeep, much * Math.exp(-sag * sag));
+    if (young) {
+      const deep = shape.front * wide;
+      const sag = (d + 2 * deep) / (0.75 * deep);
+      // Deep here and shallow there.
+      if (sag * sag < 9)
+        total.foredeep = Math.max(
+          total.foredeep,
+          much * Math.exp(-sag * sag) * clamp(0.75 + 1.1 * total.n1 + 0.8 * total.n3),
+        );
     }
-    const span = d < 0 ? front : back * Math.max(0.4, 1 + 0.45 * n1 + 0.35 * n2);
+    const span =
+      d < 0
+        ? front
+        : back * Math.max(0.4, Math.min(MOST_WIDE, 1 + 0.45 * total.n1 + 0.35 * total.n2));
     const at = d / span;
-    const rise = section(at, inland, isOld);
+    const hills =
+      kind === 'table'
+        ? 0.01
+        : Math.max(0.3, Math.min(MOST_HILLS, 1 + 0.8 * total.n1 + 1.1 * total.n2));
+    // Past the last of its foothills, as nearly half of what is asked for is.
+    if (Math.abs(d) >= span + hills * HILLS) return;
+    const hilly = (hills * HILLS) / span;
+    const rise = section(at, kind, inland, hilly);
     if (rise <= 0) return;
-    const m = smoothstep(0, 0.22, rise) * much;
+    if (kind === 'table') {
+      total.table = together(total.table, rise * line.high * much);
+      total.tabled = Math.max(total.tabled, rise * much);
+      return;
+    }
+    const m = smoothstep(0, 0.4, rise) * much;
     const w = m * m;
-    const high = line.high * (0.22 + 0.78 * much) * (0.95 + 0.4 * n1) * smoothstep(0, 0.35, much);
-    // Little is left of an old one but its ridges.
-    base = together(base, rise * high * (isOld ? 0.45 : 1));
-    strength += m - strength * m;
-    rising += (isOld ? 0.22 : 1) * m * (1 - rising);
-    weights += w;
-    if (isOld) old += w;
+    const high =
+      line.high * (0.22 + 0.78 * much) * (0.95 + 0.4 * total.n1) * smoothstep(0, 0.35, much);
+    total.base = together(total.base, rise * high * shape.base);
+    // The slope behind a scarp is only high ground.
+    const rough = kind === 'scarp' && at > 0 ? 1 - smoothstep(0, 0.5, at) : 1;
+    total.strength += rough * m * (1 - total.strength);
+    total.rising += shape.rising * m * (1 - total.rising);
+    total.weights += w;
+    if (isOld) total.old += w;
     const level =
       inland > 0 && at > 0
         ? inland * smoothstep(0.16, 0.34, at) * smoothstep(0.12, 0.32, 1 - at)
         : 0;
-    plateau += w * level;
+    total.plateau += w * level;
     if (pixel === 0) return;
 
-    const sway = 60 * KM * n1;
-    rangesAt(seed + Math.imul(b, 131), along + sway, d, shape.ranges, shape.long);
-    let c = sum.cosine;
-    let s = sum.sine;
+    const calm = kind === 'scarp' && at > 0 ? 1 - smoothstep(0, 0.5, at) : mix(1, 0.42, level);
+    // Lower and lower through the foothills, to nothing on the plain.
+    const own = calm * high * shape.relief * (0.2 + 0.8 * smoothstep(0, 0.55, rise));
+    total.relief = together(total.relief, own * smoothstep(0, 0.4, m));
+    // The outermost hills are too low for any of the rest to be seen on them.
+    if (m < LEAST_HILLS) return;
+
+    const sway = 60 * KM * total.n1;
+    let c = 0;
+    let s = 0;
+    // The edge of a tableland has no ranges, only spurs down its step.
+    if (kind !== 'scarp') {
+      rangesAt(seed + Math.imul(b, 131), along + sway, d, shape.ranges, shape.long);
+      c = sum.cosine;
+      s = sum.sine;
+    }
     if (isOld) {
       // Hard beds stand up where the worn folds cut them: ridges are the level lines of a bent layer, in canoes and
       // zigzags where a fold dips.
       const bed =
-        c * (0.5 + 0.25 * n1) + 0.55 * bedsAt(x + 0.7 * cx * d, y + 0.7 * cy * d, z) + 0.12 * n2;
+        c * (0.5 + 0.25 * total.n1) +
+        0.55 * bedsAt(x + 0.7 * cx * d, y + 0.7 * cy * d, z) +
+        0.12 * total.n2;
       s = turns(bed) * -s * 0.5 * 2 * Math.PI;
       c = turns(bed + 0.25);
     }
     // Ranges weaken on the outer flanks, where spurs run on to the plain.
-    const kept = isOld ? 1 : 1 - 0.62 * smoothstep(0.3, 0.75, Math.abs(at));
-    const calm = isOld ? 0.55 : mix(1, 0.42, level);
-    const own = calm * high * (isOld ? 0.6 : 0.42) * (0.3 + 0.7 * smoothstep(0, 0.5, rise));
-    relief = together(relief, own * smoothstep(0, 0.35, m));
-    cosine += w * c;
-    sine += w * s;
-    ranged += w * kept;
-    sharp += w * (isOld ? 0 : 1) * smoothstep(3, 8, shape.ranges / pixel);
+    const kept =
+      kind === 'scarp'
+        ? 0
+        : isOld || kind === 'block'
+          ? // Strong here and nearly gone there, or many alike would lie side by side like a comb.
+            clamp(0.62 + 0.8 * total.n1 + 0.9 * total.n2)
+          : 1 - 0.6 * smoothstep(0.35, 0.8, Math.abs(at));
+    total.cosine += w * c;
+    total.sine += w * s;
+    total.ranged += w * kept;
+    total.sharp += w * (isOld ? 0 : 1) * smoothstep(3, 8, shape.ranges / pixel);
     // Downhill: by the belt's own shape and its ranges', with no look at a second place.
     const nearby = 0.03;
-    const fall = ((section(at + nearby, inland, isOld) - rise) / (nearby * span)) * high;
+    // The crest is level: the slope of one side would else turn into the other's at one stroke, and spurs with it.
+    const edge = smoothstep(0, 0.15, Math.abs(at));
+    const fall =
+      edge *
+      ((section(at + nearby, kind, inland, hilly) - rise) / (nearby * span)) *
+      high *
+      shape.base;
     const often = (2 * Math.PI) / shape.ranges;
     const tilt = 2 * fall - kept * own * often * s;
     // Valleys seldom run straight across: they lean one way here and the other there.
-    const lean = 1.3 * n2 * own * often;
-    slopeX += w * (tilt * cx + lean * mix(data[i + 3]!, data[j + 3]!, u));
-    slopeY += w * (tilt * cy + lean * mix(data[i + 4]!, data[j + 4]!, u));
-    slopeZ += w * (tilt * cz + lean * mix(data[i + 5]!, data[j + 5]!, u));
-    steep += w * own * often;
+    const lean = 1.3 * total.n2 * own * often;
+    total.slopeX += w * (tilt * cx + lean * mix(data[i + 3]!, data[j + 3]!, u));
+    total.slopeY += w * (tilt * cy + lean * mix(data[i + 4]!, data[j + 4]!, u));
+    total.slopeZ += w * (tilt * cz + lean * mix(data[i + 5]!, data[j + 5]!, u));
+    total.steep += w * own * often;
 
-    if (kind === 'coast') {
+    // Volcanoes stand no farther from their line than this.
+    if (kind === 'coast' && Math.abs(d - 0.4 * back) < 145 * KM) {
       // Where the diving plate is deep enough to melt what lies over it: here and there, well apart.
       const each = along / (230 * KM);
       const about = Math.floor(each);
@@ -587,8 +838,8 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
         const round = (32 + 18 * own1) * KM;
         const r2 = (a * a + e * e) / (round * round);
         if (r2 < 5)
-          volcano = Math.max(
-            volcano,
+          total.volcano = Math.max(
+            total.volcano,
             Math.exp(-1.1 * r2) *
               (0.6 + 0.4 * own2) *
               much *
@@ -599,22 +850,28 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
   };
 
   const write = (out: BeltPlace): void => {
-    const one = weights > 0 ? 1 / weights : 0;
-    out.base = base;
-    out.relief = relief;
+    const one = total.weights > 0 ? 1 / total.weights : 0;
+    out.base = total.base;
+    out.relief = total.relief;
     out.ridge = 0;
-    out.hidden = relief;
-    out.strength = strength;
-    out.rising = Math.min(1, rising);
-    out.old = old * one;
-    out.plateau = plateau * one;
-    out.volcano = volcano;
-    out.foredeep = foredeep;
+    out.hidden = total.relief;
+    out.strength = total.strength;
+    out.rising = Math.min(1, total.rising);
+    out.old = total.old * one;
+    out.plateau = total.plateau * one;
+    out.volcano = total.volcano;
+    out.foredeep = total.foredeep;
+    out.table = total.table;
+    out.high = total.tabled;
+    out.upX = out.upY = out.upZ = 0;
   };
 
   return {
     lie(x, y, z, out) {
       clear();
+      total.wx = x;
+      total.wy = y;
+      total.wz = z;
       for (let b = 0; b < lines.length; b++) {
         const k = nearestTo(b, x, y, z);
         if (k >= 0) add(b, k, x, y, z, 0);
@@ -628,28 +885,50 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
       const items: number[] = [];
       // By the lines' own cells first, so that ground far from all of them costs next to nothing.
       const around = spacing + LINE_STEP;
+      let about: number[] = [];
+      // The point nearest to the last cell looked at, by line: mostly the next one's too.
+      const guesses = first.slice(0, lines.length);
       for (let cell = 0; cell < nearest.length; cell++) {
         const p = nearest[cell]!;
-        const [x, y, z] = [points.x[p]!, points.y[p]!, points.z[p]!];
-        for (let b = 0; b < lines.length; b++) {
-          let best = -1;
-          let least = (reaches[b]! + around) ** 2;
-          // Every fourth point first: the rest is a walk.
-          for (let k = first[b]!; k < first[b + 1]!; k++) {
-            const gap = Math.sqrt(far(k * LINE, x, y, z));
-            if (gap * gap < least) {
-              least = gap * gap;
-              best = k;
-            }
-            // No nearer than this many points on.
-            const skip = Math.floor((gap - Math.sqrt(least)) / (1.1 * LINE_STEP)) - 1;
-            if (skip > 0) k += skip;
+        const x = points.x[p]!;
+        const y = points.y[p]!;
+        const z = points.z[p]!;
+        if (cell % RUN === 0) {
+          // The lines that come near any of the next few cells, which lie side by side.
+          let wide = 0;
+          for (let c = cell; c < Math.min(cell + RUN, nearest.length); c++) {
+            const q = nearest[c]!;
+            wide = Math.max(wide, Math.hypot(points.x[q]! - x, points.y[q]! - y, points.z[q]! - z));
           }
-          if (best >= 0) items.push(b, best);
+          about = [];
+          for (let b = 0; b < lines.length; b++) {
+            if (lines[b]!.kind === 'table' || !near(b, x, y, z, around + wide)) continue;
+            const best = pointNearest(b, x, y, z, reaches[b]! + around + wide, guesses[b]!);
+            if (best < 0) continue;
+            guesses[b] = best;
+            about.push(b);
+          }
+        }
+        for (const b of about) {
+          if (!near(b, x, y, z, around)) continue;
+          const best = pointNearest(b, x, y, z, reaches[b]! + around, guesses[b]!);
+          const last = first[b + 1]! - 1;
+          if (best < 0) continue;
+          guesses[b] = best;
+          // Wholly past an end, where there is none of it.
+          if (best === first[b] || best === last) {
+            const i = best * LINE;
+            const ahead =
+              (x - data[i]!) * data[i + 3]! +
+              (y - data[i + 1]!) * data[i + 4]! +
+              (z - data[i + 2]!) * data[i + 5]!;
+            if (best === last ? ahead > around : ahead < -around) continue;
+          }
+          items.push(b, best);
         }
         starts[cell + 1] = items.length;
       }
-      return { starts, items: Uint32Array.from(items) };
+      return { starts, items: new Uint32Array(items) };
     },
 
     detailed({ starts, items }, pixel) {
@@ -658,25 +937,38 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
       const sharpA = 0.85 * smoothstep(2.5, 7, SPURS / pixel);
       const sharpB = 0.85 * smoothstep(3, 7, BRANCHES / pixel);
       const shownRanges = smoothstep(1.6, 3.2, SHAPES.coast.ranges / pixel);
-      return (cell, x, y, z, out) => {
+      return (cell, x, y, z, out, ox = x, oy = y, oz = z, least = -Infinity) => {
         const end = starts[cell + 1]!;
+        // Most of a world, where the last place was as bare.
+        if (starts[cell] === end && out.none) return;
         clear();
+        total.wx = ox;
+        total.wy = oy;
+        total.wz = oz;
         for (let n = starts[cell]!; n < end; n += 2) add(items[n]!, items[n + 1]!, x, y, z, pixel);
         write(out);
-        out.hidden = relief * (1 - shownRanges);
-        if (weights <= 1e-6 || shownRanges === 0) return;
-        const one = 1 / weights;
+        out.none = total.weights === 0 && total.foredeep === 0;
+        out.hidden = total.relief * (1 - shownRanges);
+        // Smooth slopes and the last of the foothills have nothing to show, and are much of the ground here.
+        if (total.weights <= 1e-6 || shownRanges === 0 || total.relief < 0.015) return;
+        if (total.base + 1.25 * total.relief + 1.8 * total.volcano < least) return;
+        const one = 1 / total.weights;
         const young = 1 - out.old;
-        const by = 1 / Math.max(Math.sqrt(cosine * cosine + sine * sine), 0.35 * weights);
-        const c = cosine * by;
-        const kept = ranged * one;
-        const r0 = roof(c, 0.9 * sharp * one);
+        const by =
+          1 /
+          Math.max(
+            Math.sqrt(total.cosine * total.cosine + total.sine * total.sine),
+            0.35 * total.weights,
+          );
+        const c = total.cosine * by;
+        const kept = total.ranged * one;
+        const r0 = roof(c, 0.9 * total.sharp * one);
         let r = r0;
+        let gx = total.slopeX;
+        let gy = total.slopeY;
+        let gz = total.slopeZ;
         if (shownA > 0) {
-          const usual = 0.5 * steep;
-          let gx = slopeX;
-          let gy = slopeY;
-          let gz = slopeZ;
+          const usual = 0.5 * total.steep;
           let g = Math.sqrt(gx * gx + gy * gy + gz * gz) + 1e-12;
           // Spurs hang from the crests: none where the ground is level, for there "downhill" turns about, and what
           // is drawn by it would show the turn as a crack.
@@ -691,7 +983,8 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
             spursAt(spurs, x, y, z, down, longitude, dx, dy, dz, SPURS);
             r += f * mix(0.62, 0.25, out.old) * roof(sum.cosine, young * sharpA);
             if (shownB > 0) {
-              const cross = -f * 0.6 * relief * weights * ((2 * Math.PI) / SPURS) * sum.sine;
+              const cross =
+                -f * 0.6 * total.relief * total.weights * ((2 * Math.PI) / SPURS) * sum.sine;
               gx += cross * dx;
               gy += cross * dy;
               gz += cross * dz;
@@ -717,8 +1010,13 @@ export function beltsOf(rng: Rng, lines: readonly BeltLine[]): Belts | null {
             }
           }
         }
+        const long = one * STEEP;
+        out.upX = gx * long;
+        out.upY = gy * long;
+        out.upZ = gz * long;
         // Passes, where a range sags.
-        out.ridge = shownRanges * r * (0.875 + 0.25 * n2);
+        out.ridge =
+          shownRanges * smoothstep(0.015, 0.08, total.relief) * r * (0.875 + 0.25 * total.n2);
       };
     },
   };
