@@ -109,6 +109,11 @@ These block planning or building the next milestone.
 - _Idea:_ higher tech needs more specific elements, so it demands deeper exploration.
 - _Idea:_ finding a rich deposit can allow local vitamin production and change the whole supply chain.
 - _Idea:_ cheap, expendable probes do the scouting.
+- _Idea, for the survey sprints:_ **instruments read the same world the map is painted from.** A generated world's surface is worked out as physical layers first (`src/model/surface/`: height, ground type, temperature, age and wear, molten rock), and the visible map is one reading of them (S16d-9). `surfaceAt` gives any one place. So a thermal camera could read temperature, ground type and melt; radar height, roughness and ground type, under haze and cloud; an altimeter height; a spectrometer ground type. What the layers don't hold yet:
+  - **Minerals:** rock is only "bare rock" or "lava". Sprint 16d's step 10 moves what it is made of out of the painting; ores and minerals by place would be more.
+  - **Below the surface:** ice depth, crust thickness, buried water, gravity, local magnetism.
+  - **Change over time:** temperature is a yearly mean, without day, night or seasons.
+  - **Fine detail:** a pixel is about 20 km on an Earth.
 
 ## Landing and surface operations
 
@@ -117,6 +122,7 @@ These block planning or building the next milestone.
 - _Idea:_ route scripts gain `land` and `launch` steps.
 - How does a landing site line up with the ship's orbit and the body's rotation?
 - How many sites does a body have, and are they fixed or found by survey?
+- _Open, to settle before landing sites are built (milestone 3):_ **a landing site must not move.** A world's geography is never saved, but worked out again from its facts, so a change to the drawing code changes it in old saves too, and a base could end up under the sea. Either save the height and ground round each site once it is used (simpler, and Claude's suggestion), or keep to the drawing rules a save began with.
 
 ## Events and failures
 
