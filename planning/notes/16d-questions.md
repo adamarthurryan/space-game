@@ -10,12 +10,19 @@ Each entry says what was done meanwhile, so nothing waits on an answer.
 2. **Largest maps over 5 s.** Continental maps take about 5.3 s, and the slowest battered icy worlds 7 to 8 s. *Meanwhile:* step 13 tries to bring them under; what's left comes here.
 3. **Lava, sand and ice that look like stickers** on volcanic, arid and desert worlds (the blind critic's first fault). *Meanwhile:* left as they are until clouds and air are in, then judged again.
 4. **Great ray systems.** Ours follow published lengths and fading, and come out fainter than Tycho's. Make a few stronger than that, for the look? *Meanwhile:* left as worked out.
+5. **The night side of locked worlds** (ice that nobody sees). Black, a twilight carried a little past the edge by the air, or faint starlight over the whole night? Pictures were sent with step 9a. Recommended: twilight, on worlds with real air; starlight brings back the grey night that was taken out on purpose. *Meanwhile:* black.
+6. **How deep air is drawn.** It is drawn at 35% of its true depth (`AIR_SHOWN`), as at its true depth most worlds' ground pales away. Keep it? *Meanwhile:* 35%.
+7. **Clouds off** hides the air and the thin blue limb too, for the barest view of the ground. Should the limb stay? *Meanwhile:* hidden.
 
 ## For step 12 (our own list, no answer needed)
 
 - Callisto is now slightly too grey: its real ground keeps a trace of warmth (red over green about 1.11 on the game's map, ours 1.03).
 - Rays of small craters look like drawn stars, on rock and on ice.
 - Dark lava plains are smooth; Mercury has little contrast.
+- Clouds (9a): dry worlds under some 10 bar of clear carbon dioxide look sea-blue, with no dust in the air; the thickest rain cloud is flat at noon; wind patches in the glint are faint; clouds drift off the coasts they formed on; `rain.ts` gives fast spinners one dry belt where the clouds have several.
+- Beside our worlds the real Earth now looks too blue and nearly cloudless; see whether its own cloud map is drawn too faintly.
+- Straight scratch-like lines in the night-side ice of locked worlds (seen in the starlight pictures).
+- For step 13: `surfaceFeatures` of wet worlds takes 190 ms whatever the map's size, half of the time of `generatedSurfaces.test.ts` (now in five parts; the same checks, no faster in all).
 - For step 13: the crater follow-up made cratered rock and old ice 3 to 7% slower (`seed-1/gen-p3-m1` 5.7 s), and `generatedSurfaces.test.ts` runs close to its 30 s limit.
 
 ## Things only the user can check
