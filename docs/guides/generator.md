@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 9c, the cratered moons: the crater density a world is saved with is now what can still be seen (`GENERATOR_VERSION` 14; nothing else moved. The rest of this guide is as of step 6; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 11, the material for look 2. `src/generation/systems/` has not changed since step 9c (`GENERATOR_VERSION` 14, `SAVE_VERSION` 8); steps 5 to 10 were about how its facts are drawn, which section 6 now tells for every kind of world, and section 11 has what they left undecided. The closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f.
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -286,16 +286,29 @@ Weak points of the rule:
 - Whether snow reaches the pole of a world with small seas isn't asked.
 - For thin ice, only the year's sunlight counts. At tilts of about 45° to 65° the latitudes between pole and equator get slightly less than either, which is left out, and under thick air no place is much colder than another.
 
-**What a world's map reads** (`model/surface/`, sprint 16d, being built; its [CLAUDE.md](../../src/model/surface/CLAUDE.md) has the rules). The map is made from the saved facts alone, so a change to what these facts mean changes how worlds look. Drawn so far, four families:
+**What a world's map reads** (`model/surface/`, sprint 16d; its [CLAUDE.md](../../src/model/surface/CLAUDE.md) has the rules). The map is made from the saved facts and the world's `seed` alone, so a change to what these facts mean changes how worlds look. Every kind of generated world is now drawn from its own facts:
 
 | Surface | What tells two apart, besides the seed |
 | --- | --- |
 | `cratered` | craters, basins and `lavaCover`; heat (darker and redder, up to Mercury's 440 K) and low density (darker, more neutral); the ages of craters (rays on young ones); rich crust and lava deposits; thin ice |
 | `cratered-ice` | density and layering (how much rock is in the ice); nitrogen, methane and carbon dioxide `surface-ice` deposits; heat, which moves frost; gravity, which decides whether a wide basin is a bowl or a scar |
-| `continental`, `arid`, `ocean` | `water.cover` (exactly that share is sea) and depth; `lavaCover`, of the dry ground; oxygen, which rusts the land, ochre when cool and red when hot; heat, which also turns hot seas milky; spin and size, which place the dry belts; air, warmth and activity, which wear coasts smooth; `capEdge`, and ice on the cold far side of a locked world; craters |
+| `icy` | how the shell is worked: `tidally-heated`, `cryovolcanic`, `plumes`, an ocean below; layering and `sulfur-stained`, for its dirt and stains; brine deposits; frosts as above; with `water`, a frozen sea instead |
+| `continental`, `arid`, `ocean` | `water.cover` (exactly that share is sea) and depth; `lavaCover`, of the dry ground; oxygen, which rusts the land, ochre when cool and red when hot; spin and size, which place the dry belts; air, warmth and activity, which wear coasts smooth; `capEdge`, and ice on the cold far side of a locked world; craters. Hot seas are as dark as cool ones |
+| `volcanic`, `desert` | `lavaCover` and basins; how many volcanoes, by the volcanic process and heat; `dried` seas and their salt; sulfur; which side is thin on a `two-faced` world; air, which moves sand and dust |
+| `molten` | the temperature: how much is crust and how much open melt |
 | `gaseous` | the temperature at 1 bar over 1.5 (`GIANT_1BAR`), for the clouds' colour by Sudarsky's classes; mass, for methane's blue and a sub-Neptune's haze; radius and spin, for the number of bands; gravity and age, for storms and how strongly bands show; locked or not |
+| `hycean` | temperature, spin and locking, for its clouds over an endless sea |
 
-On Surface detail High, the default, the ground's own slopes also catch the light, at twice their true height (S16d-22); giants and worlds of sea alone have none. Volcanic, molten, desert, young ice and Hycean worlds still wear the shared maps, and so does everything's cloud cover: thick air doesn't hide the ground yet.
+What several kinds share:
+
+- **Plates** aren't saved. Whether land has long mountain belts is read from volcanoes, basins and `lavaCover` (`kinds/crust.ts`).
+- **Life** shows from `oxygen-making` up: plants tint the land, more so with complex life; the sea has green blooms, and is a dull green all over only while life is `oxygen-making`.
+- **`dark-leading`** ground is black only on slow moons of weak gravity, which dust from outer moons can coat; others get a faint shade. `dark-trailing` stains ice only.
+- **Clouds** (`skyOf` in `clouds.ts`) come from pressure, gases, temperature, sea and spin, with its direction: none under 0.05 bar, a closed deck near Venus's 92. Seas keep a sky open longer. They hide the ground, which the Clouds filter bares. Air is drawn from the same facts.
+- **Aurorae** (`aurora.ts`) need the `magnetic-field` trait and some air. Giants, sub-Neptunes and Hycean worlds are taken to have a field, as the facts say nothing of one. How strong it is, is worked out from mass, density and spin (`fieldStrength`), not saved.
+- **Deposits** have sites, which the surface layer works out (`surfaceSurvey` in `sites.ts`) and doesn't save. Some are `buried` under newer ground, as the facts keep what was laid down and not where.
+
+On Surface detail High, the default, the ground's own slopes also catch the light, at twice their true height (S16d-22); giants and worlds of sea alone have none.
 
 **A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew, so on those worlds (145 in a thousand seeds by over 0.1%) it disagrees with the basin shown: known, and kept, as the impact ores are sized by it.
 
@@ -412,12 +425,22 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 - **Thin air on bodies that can't keep it goes by the steps.** Where volcanoes still fill the air that starlight or impacts strip, a step adds all its gas and then takes the loss, so when such a body "loses its air" depends on how long the steps are (by about half its date). A true balance would leave many volcanic moons and hot planets a thin air.
 - **Light worlds under steam:** 48 planets under 1 Earth mass in a thousand systems, beyond the evidence.
 - **The asteroids outside the belts:** drifters are probably too icy (19% for the Sun); how Trojans go with a giant's mass and distance is checked only on Neptune; and a system with no planet able to fling bodies out has comets but no scattered group.
-- **Basins have no saved positions,** and only the largest three have sizes and dates; the surface layer places them, and draws the other sizes, from the world's `seed` (sprint 16d).
-- **Most old-ice moons have a basin over 1.5 radii wide** (4,690 of 5,498 over seeds 1 to 999, 85%): the cap of 1.9 radii, Rheasilvia's on Vesta, is judged at sprint 16d's first look.
+- **Basins have no saved positions,** and only the largest three have sizes and dates; the surface layer places them, and draws the other sizes, from the world's `seed` (sprint 16d). That is settled: the same seed always gives the same places.
+- **Most old-ice moons have a basin over 1.5 radii wide** (4,690 of 5,498 over seeds 1 to 999, 85%): the cap of 1.9 radii, Rheasilvia's on Vesta, was kept at sprint 16d's first look.
 - **The history's widths** of basins on bodies that lost their ice are stage 5's, wider than what shows, and so are those their impact ores are sized by.
 - **Liquid carbon dioxide has no surface of its own.** Where it is warm enough to rain rather than snow it is told only by its deposit.
 - **Mars stays wet too long:** about 2.4 Gyr, against 1 or less for the real one, because it keeps its thick first air until late.
 - **Some model Earths boil:** without plates nothing takes carbon dioxide out of the air. In studies, weathering without plates can do some of it.
+
+### Undecided after sprint 16d
+
+From [16d-questions.md](../../planning/notes/16d-questions.md), for the user at the end of the sprint. The first two change what is saved, so they need a new generator version and save format, and are best done together.
+
+- **Save the magnetic field's strength?** (Question 1, with 8.) Now a world only has the `magnetic-field` trait or not, and nothing is said of a field under a hydrogen envelope. The size of an aurora's ring needs a strength, and radiation will later. Meanwhile the surface layer works one out; a saved one would replace `fieldStrength` alone.
+- **Save that a world once melted, and how salty its ocean is?** (Question 11.) Two clues on the ground, pale crust and stained pools on young ice, are now drawn only where a deposit tells of them, so they give the deposit away. With the facts saved, worlds without the ore would show them too.
+- **Deposits under newer ground** (question 12): should some lie buried with nothing on the surface to find them by, or should `deposits.ts` not put them there?
+- **A system's age isn't on its bodies.** Aurorae need it for the star's wind, and read it off the oldest ground in the system.
+- **`continental` with no land:** a world counts as "oceans and land" by its water's depth, and a few with `water.cover` 1 have none to show (Eileso V). Accepted for now.
 
 ### Decided at the look ([look-16c.md](../../planning/notes/look-16c.md), [review notes](../../planning/notes/look-16c-review-notes.md))
 
@@ -430,7 +453,7 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 
 | Sprint | Uses |
 | --- | --- |
-| 16d | Generated surfaces: each world's history on its face (craters by surface age, coatings, two faces, thaws) |
+| 16d | Generated surfaces: each world's history on its face (craters by surface age, coatings, two faces, thaws), with clouds, air, aurorae and the clues to its deposits. In progress: drawn for every kind, being improved |
 | 17 | The known world: what the player knows is a partial copy; hidden facts (layering, life under ice) become survey results |
 | 18 | The arrival: a companion's pull, capture at a giant |
 | 19, 20 | Observing small bodies; probes proving deposits |

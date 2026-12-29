@@ -1183,3 +1183,15 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 **Still weak.** Pale crust is close in shade to common soil, and tells mostly by its edge against lava and dark ground. A salt pan in a crater still ends at the crater's crisp wall. Wet worlds' small pans show the ground's own cells close up.
 
 **Open:** two clues still hang on a deposit, as no other fact tells of them: pale crust on an ore of a magma ocean, and stained pools on young ice on a brine deposit. Saving that a world once melted, and how salty its ocean is, would free them.
+
+### Step 11 notes: look 2's material
+
+**Made.** [look-16d-2.md](notes/look-16d-2.md), the user's page: 83 worlds of the Shortlist's 15 systems, each with facts to look for, whether its picture shows them, and room for remarks. [look-16d-2-findings.md](notes/look-16d-2-findings.md): faults worst first, with places, causes and sizes, for step 12. 24 sheets in `notes/look-16d-2/` (5.4 MB). The generator's guide is up to date. No code was changed.
+
+**Verdict.** Of the 83, 41 tell their facts well, 26 partly, 8 weakly, 4 are hidden by cloud and 4 say something false. All 4 are dark ground under clear blue air, which reads as sea.
+
+**Settled.** Lava and frost still look like stickers on ground without air or cloud; sand and thin ice mostly don't. No seams or pinched poles, and no jumps between the maps' sizes. Aurorae change slowly at normal speed and smoothly at ×100. The real Earth's clouds are too faint because their map is read as a colour: a mean cover of 23% comes out as 9%.
+
+**Not judged.** Flicker at 60 frames a second, as software rendering gives only a few.
+
+**Choices.** The user's page has two new questions of its own (Thiandi V under its deck; when the blotchy volcanic worlds are taken up). The scripts that took the pictures were for this once and aren't kept.
