@@ -387,7 +387,7 @@ One fresh subagent per step, committed and pushed after each. Per step, run unit
 10. **Deposit sites and clues:** `sites.ts`, salt flats and pale crust, the developer view's Features list, the inspector's new rows. Also, by the user's wish: **anything a player could discover is decided in the layers or the facts, never while painting.** Check every kind of world against that. Known to break it: what rock is made of and how rusted it is (`rockColour` and the tints beside it in `paint.ts`), and dissolved iron in a sea (`isIronSea`). Move those out of the painter, so that it only gives them a colour.
 11. **Look 2,** with the user: every kind, over the Shortlist's 15 systems, in the game and as contact sheets with each world's `describe` report beside its map. `generator.md` brought up to date.
 12. **Look 2's changes.**
-13. **Performance and memory:** the stress scene and a full generated system on SwiftShader and on the GPU there is; GPU memory counted; the fallback checked. Written steps for the user's test on integrated graphics.
+13. **Performance and memory:** the stress scene and a full generated system on SwiftShader and on the GPU there is; GPU memory counted; the fallback checked. **The largest continental map takes about 5.3 s:** bring it back under 5 s here, or raise it with the user again (`npm run perf` fails for it until then). Written steps for the user's test on integrated graphics.
 14. **Docs, decisions, the whole test suite.** Then **look 3,** the closing one, with the user's laptop test and its changes.
 
 ## Tests
@@ -1010,3 +1010,50 @@ The gap is mostly that these worlds have far more land than the Earth, while the
 - Worn and block ranges can still look like the teeth of a comb, and like fingers where the sea drowns them.
 - Fans are blotchy with ragged edges, and snow is blocky, when seen very close (20 km a pixel).
 - Belts under an ice cap show through as grey-brown bands.
+
+**Accepted by the user, after this pass.**
+
+- **5.3 s for the largest continental map** stands until step 13, which must bring it back under 5 s or raise it with the user again. The timing check keeps its limit, so it fails for `continental` meanwhile.
+- **The 0.95 shore limit** on worlds with plates.
+
+### Comparison sheet notes (between the mountains and 9)
+
+Nothing in `src/` was changed: these are faults to choose from. The sheets were made outside the repo.
+
+**Compared.** One renderer drew everything with the game's light, dust law, glint and film curve, without clouds, haze or air.
+
+- Nine real worlds (the Moon, Mercury, Mars, Earth, Io, Europa, Ganymede, Callisto, Enceladus), each from its real map and twice from its facts, seeds 1 and 2. For the Moon also NASA's colour map and heights (LOLA, on SVS), for scratch use only.
+- The blind artist's four worlds: ours now, the artist's, and the image generator's. Round three's mountain globe is left out, as it is a test world.
+- A set of 16 for a blind critic, 4 of them real.
+
+**The shipped real maps are not all true.** Europa, Ganymede and Callisto are grey maps half tinted by us. Callisto's and Enceladus's have large parts never imaged (a NASA mosaic stood in for Enceladus). Mars is far redder than photographs, and the Moon's seas are darker against its highlands than in NASA's map (6 times against 2.7).
+
+**Facts made up or guessed.** The rest come from `solarReference.ts` or are commonly given values, from memory.
+
+- The Moon: basins' ages, 10 of 43 flooded, last lava 1.2 billion years ago. Its count of craters over 1 km (0.034 per km²) is a published catalogue's, from memory.
+- Mercury: the Moon's crater density, 20 of 46 basins flooded, basins' ages, last lava 3.5 billion years ago.
+- Mars: 20 basins, 6 flooded; lava over 30%; dried seas over 30%; last lava 100 million years ago; its caps as water ice over 1%.
+- Europa: its salts' richness; crater density. Ganymede and Callisto: crater density and number of basins. Io and Enceladus: no craters at all. Moons' tilts.
+
+**Faults, worst first.** Each says where the cause lies.
+
+1. **Every crater on airless rock and old ice is a dark disc with a pale rim, even with the sun overhead** (*painting*). Brightness follows height: the correlation is 0.81 on our Moon, 0.17 to 0.23 on the real one. Our lowest ground is 24% darker than level ground and the highest 23% brighter; the real 2 to 4% and 4 to 13%. The painter still shades by relief (`RELIEF_SHADES` in `paint.ts`) on maps that are then lit as well.
+2. **The ground between craters is too smooth, and craters are all alike** (*layers*). Fine relief, about 5 to 20 km across, is 34 to 44 m at the median against the real Moon's 133; the median slope is 1.0° against 2.3°. The steepest tenth agrees (9.1° and 8.6°). The real highlands are craters worn into craters down to the finest detail. Ours are crisp round bowls set apart on a plain.
+3. **Callisto is lost under a dark disc** (*facts, then layers*). `dark-leading` only says yes or no, and is drawn as strongly as on Iapetus: 40% of our Callisto at an albedo of 0.05, with a torn edge. The real difference between its sides is slight. The whole map's mean is 0.08 against a true 0.2.
+4. **Old ice has none of Callisto's or Ganymede's character** (*layers and painting*; for Ganymede *facts* too). Callisto is a dark plain covered in bright craters, with rings all round Valhalla. Ours is a smooth brown plain with few craters, thin rings and small flat patches. Ganymede's grooved ground is about 2 billion years old, so it counts as old ice and gets no grooves. Counted as young, it has them, but its dark blocks are hard-edged jigsaw pieces and it is too blue-white.
+5. **Our old moons have too many middling craters** (*facts, and the size law in the layers*). Over seeds 1 to 150, cratered moons of about the Moon's size have a median of 383 craters over 20 km per million km². The Moon has about 137. Given the Moon's own counts, ours has 152. More than half of such moons sit at the generator's cap of 0.154 per km².
+6. **The Moon's seas aren't seas** (*layers*). They are 17% of the ground, as they should be, but as many separate patches, even in width, with one fringed edge. The real ones are a few flooded basins joined into one dark region, with bays, drowned rims and a sharp shore. Ours are 1.5 to 1.7 times darker than the highlands, against about 2 (*painting*).
+7. **Two-faced dry worlds lose too many craters on the low side** (*layers*). Three quarters go, so one half is nearly bare. The Moon's near side outside its seas is as battered as the rest.
+8. **Rays are too short and few** (*layers and painting*). Ours are small stars. Tycho's and Mercury's cross a quarter of the globe or more, and Mercury is speckled with bright young craters. Basins' rings are too round and too bright, like targets.
+9. **Mars is brown, not rust** (*painting*). Red over green is 1.4 in ours; true Mars is nearer 2. Its craters stand out as on an airless moon, and it has no huge volcano, canyon or dark sand sheet to know it by.
+10. **Io has too few, too large rings** (*layers*): every volcano has a red ring and a dark blot. The real one has many small dark pits, few rings, and is yellower.
+11. **A molten world's night side is one even red** (*painting or layers*), brighter than its cracks deserve. The outside pictures keep the crust black and only the cracks and lakes shining.
+12. **Mercury is olive-brown** (*painting*); the real one is near grey.
+13. **Enceladus's ridges stand out like wires past the edge of night** (*layers*: too high for so small a moon), and it has no old cratered north or folded ground. Europa's brown patches are hard-edged blots, evenly spread, where the real ones gather in regions; its lines are better.
+14. **Continental worlds:** land is mottled softly where the real one has sharp detail, plants end in soft blots, and long thin islands strung along plate borders look unnatural. Seas, shores, belts and caps hold up well. The half-frozen world's ice shows little, as nearly all of it lies in the night.
+
+**Right already.** The Moon's overall spread of brightness (darkest and brightest tenths 0.62 and 1.36 of the middle, against 0.54 and 1.35 in NASA's map), its height range (2.5 to 2.7 km against 2.3) and its mean albedo (0.13 against 0.11).
+
+**For step 9c.** Faults 1 to 3 and 5 to 8 are the ones for cratered moons. Fault 1 is probably the cheapest to mend and does the most harm.
+
+**Uncertain.** How bright the real Moon's fine detail is depends on the map: NASA's has shading taken out, the shipped one keeps some. Mercury, Callisto and the rest have no measured heights here, so their relief is judged by eye.
