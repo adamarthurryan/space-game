@@ -15,7 +15,7 @@ import { PLANKTON, planktonOf } from '../plankton';
 import { beltsOf } from '../rain';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
-import { EARTH_SPIN } from '../winds';
+import { swirlsOf } from '../winds';
 import { coldEdgeOf } from './coldEdge';
 import {
   basinCraters,
@@ -122,7 +122,7 @@ const SNOWLESS = [0.02, 0.14] as const;
 const FADING = new Set([UNIT.soil, UNIT.dunes, UNIT['bare-rock'], UNIT['sea-bed'], UNIT.plants]);
 
 export const wet: Prepare = (input, features, width) => {
-  const { world, frame, radius } = input;
+  const { world, frame } = input;
   const ground = wetGround(input, basinCraters(features), width);
   const { seaLevel, lavaLevel, scale, drowned } = ground;
   const erosion = erosionOf(input);
@@ -160,7 +160,7 @@ export const wet: Prepare = (input, features, width) => {
 
   // Currents: eddies as wide as the spin lets them be, so many on a fast world and a few great ones
   // on a slow one.
-  const swirls = Math.max(1.5, Math.min(9, 5 * Math.sqrt(radius / input.dayHours / EARTH_SPIN)));
+  const swirls = swirlsOf(input);
   const flow = createNoise(fork(root, 'currents'));
   const flowAt = octavesOf(flow, swirls, Math.min(4, octavesFor(swirls, width)), 0.6);
   const shelfAt = octavesOf(createNoise(fork(root, 'shelves')), 3, 2);

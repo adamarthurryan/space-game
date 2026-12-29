@@ -178,7 +178,8 @@ function plainFeatures(input: SurfaceInput, relief: Relief, basins: readonly Fea
   }));
 }
 
-const hasSeas = ({ world: { ocean, water } }: SurfaceInput): boolean =>
+/** Whether it has open water. */
+export const hasSeas = ({ world: { ocean, water } }: SurfaceInput): boolean =>
   water !== undefined && (ocean === 'surface' || ocean === 'small-seas');
 
 /**

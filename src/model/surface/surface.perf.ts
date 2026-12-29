@@ -8,6 +8,7 @@
 /* eslint-disable no-restricted-properties */
 
 import { describe, expect, it } from 'vitest';
+import { cloudMap, weatherOver } from './clouds';
 import { surfaceFeatures } from './features';
 import type { SurfaceInput } from './input';
 import { surfaceLayers } from './layers';
@@ -32,6 +33,20 @@ function time(input: SurfaceInput, width: number): [layers: number, paint: numbe
   paint(layers, input, 'visible');
   return [t1 - t0, performance.now() - t1];
 }
+
+/** ms to make its clouds, apart from its ground: the weather, which each size after the first has, then the map. */
+function timeClouds(input: SurfaceInput, width: number): [weather: number, clouds: number] {
+  const t0 = performance.now();
+  // Another seed each time, as the last few worlds' weather is kept.
+  const fresh = { ...input, world: { ...input.world, seed: input.world.seed + ++other } };
+  weatherOver(fresh);
+  const t1 = performance.now();
+  cloudMap(fresh, { width, height: width / 2 });
+  return [t1 - t0, performance.now() - t1];
+}
+let other = 0;
+/** ms for a world's clouds at each width, the weather with them: they must add little to the 5 s of its ground. */
+const CLOUD_BUDGET = [1800, 2300, 3200];
 
 const median = (xs: number[]): number => xs.sort((a, b) => a - b)[xs.length >> 1]!;
 
@@ -71,6 +86,25 @@ describe('the time to make a map', () => {
           `${name}, level ${level} (${width}): layers ${layers!.toFixed(0)} ms, paint ${painting!.toFixed(0)} ms`,
         );
         expect(layers! + painting!).toBeLessThan(BUDGET[level]!);
+      });
+    });
+  }
+});
+
+describe('the time to make clouds', () => {
+  const { earth, ocean, titan, molten } = testInputs();
+  const thick = { ...molten.world.atmosphere, pressure: 200, main: 'carbon-dioxide' as const };
+  const lava = { ...molten, world: { ...molten.world, atmosphere: thick } };
+  for (const [name, input] of Object.entries({ continental: earth, ocean, titan, molten: lava })) {
+    it(name, () => {
+      timeClouds(input, 1024);
+      WIDTHS.forEach((width, level) => {
+        const runs = Array.from({ length: RUNS }, () => timeClouds(input, width));
+        const [weather, clouds] = [0, 1].map((k) => median(runs.map((r) => r[k]!)));
+        console.log(
+          `${name}, clouds, level ${level} (${width}): weather ${weather!.toFixed(0)} ms, clouds ${clouds!.toFixed(0)} ms`,
+        );
+        expect(weather! + clouds!).toBeLessThan(CLOUD_BUDGET[level]!);
       });
     });
   }

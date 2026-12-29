@@ -1,14 +1,12 @@
 /**
  * Readings of a surface's physical layers as pictures (S16d-9 in planning/sprint-16d.md): the only
  * place that knows a colour. A map at another wavelength would be another `Band`.
- *
- * `cloudMap` throws until sprint 16d's step 9.
+ * Clouds are `clouds.ts`'s.
  */
 
 import { createRng, fork, next, range } from '../../foundation/math/rng';
 import type { SurfaceInput } from './input';
 import { familyOf, isDryRock, isGas, type SurfaceLayers, type SurfaceSpec } from './layers';
-import { notBuilt } from './notBuilt';
 import { giantFacts } from './kinds/giantFacts';
 import { dirtOf } from './kinds/ice';
 import {
@@ -38,15 +36,6 @@ export type Band = 'visible';
 
 /** An sRGB colour, each part 0 to 255. */
 export type Rgb = readonly [number, number, number];
-
-/** A cloud shell's look. */
-export interface CloudMap {
-  /** The alpha map, one byte a pixel. */
-  cover: Uint8ClampedArray;
-  color: Rgb;
-  /** It hides the ground everywhere (S16d-3). */
-  opaque: boolean;
-}
 
 /** Steps of brightness kept ready as sRGB bytes. */
 const BYTES = Uint8Array.from({ length: 4097 }, (_, k) => Math.round(srgbByte(k / 4096)));
@@ -603,9 +592,4 @@ export function paint(
   const painting = startPainting(layers, input, band, options);
   for (let k = 0; k < paintSteps(layers, options); k++) painting.step(k);
   return painting.pixels;
-}
-
-/** The cloud shell: null without clouds. */
-export function cloudMap(input: SurfaceInput, spec: SurfaceSpec): CloudMap | null {
-  return notBuilt('cloudMap', 9, input, spec);
 }

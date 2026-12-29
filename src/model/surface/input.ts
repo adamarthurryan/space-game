@@ -33,6 +33,8 @@ export interface SurfaceInput {
   frame: SurfaceFrame;
   /** A giant's bands go by its spin. */
   dayHours: number;
+  /** It turns to the west about the pole its map has as north, so its winds and storms go the other way; absent on the rest. */
+  backwards?: true;
   /**
    * Rad, the pole against that of the orbit round the star (a moon's: its planet's orbit), as the
    * sunlight by latitude goes by it.
@@ -78,6 +80,7 @@ export function surfaceInputOf(system: BodySystem, id: BodyId): SurfaceInput | n
     dayHours: body.rotation
       ? TWO_PI / Math.abs(body.rotation.wRate) / SECONDS_PER_HOUR
       : DAY_WITHOUT_SPIN,
+    ...(body.rotation && body.rotation.wRate < 0 ? { backwards: true } : {}),
     tilt: starTilt(system, id) ?? 0,
   };
 }

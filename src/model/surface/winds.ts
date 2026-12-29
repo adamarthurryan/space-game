@@ -1,6 +1,7 @@
 /**
- * Which way the wind blows along the ground, by place (sprint 16d): what carries a volcano's ash and draws out
- * sand and dust. Only a direction: wind speeds aren't stored.
+ * Which way the wind blows along the ground on the mean, by place (sprint 16d): what carries a volcano's ash and draws out
+ * sand and dust, brings rain, stirs the clouds and roughens the sea (`weather.ts`). A world stores no wind speeds: they are
+ * the Earth's.
  */
 
 import type { Vec3 } from '../../foundation/math/vec3';
@@ -19,15 +20,51 @@ export const EARTH_SPIN = 6371 / 23.93;
 export const beltEdge = ({ radius, dayHours }: Pick<SurfaceInput, 'radius' | 'dayHours'>): number =>
   EARTH_BELT * Math.sqrt(EARTH_SPIN / (radius / dayHours));
 
+/** m/s, the mean winds near the ground in the first belts of winds on either side of the equator, and past those: the Earth's. */
+const SPEEDS = [6.5, 9, 5] as const;
+
+/** Eddies across a radius: many on a fast-turning world and a few great ones on a slow one, 5 on the Earth. */
+export const swirlsOf = ({ radius, dayHours }: Pick<SurfaceInput, 'radius' | 'dayHours'>): number =>
+  Math.max(1.5, Math.min(9, 5 * Math.sqrt(radius / dayHours / EARTH_SPIN)));
+
+/** Which way a world turns about the pole its map has as north: 1 to the east, −1 to the west. */
+export const spinOf = ({ backwards }: Pick<SurfaceInput, 'backwards'>): 1 | -1 =>
+  backwards ? -1 : 1;
+
+/** What the winds go by. */
+export type WindInput = Pick<SurfaceInput, 'radius' | 'dayHours' | 'frame' | 'backwards'>;
+
 /**
- * The way the wind goes at a place, a unit vector along the ground. On a world that turns: trades to the
- * west and the equator inside the belt, westerlies to the east and the pole outside it, and polar easterlies
- * past twice as far, as on the Earth. On one locked to its star: in along the ground to the point under the
- * star, where the air rises.
+ * The wind at a latitude `at` times `beltEdge`, on a world that turns: how far to the way it turns and how far to
+ * the pole, each −1 to 1. Trades back and to the equator inside the belt, westerlies on and to the pole outside it, and polar
+ * easterlies past twice as far, as on the Earth; on a fast world, with its narrower belts, so on in turn to the pole.
  */
-export function windOf(input: SurfaceInput): (d: Vec3) => Vec3 {
+export function beltWind(at: number): { along: number; poleward: number } {
+  let along = -1;
+  for (let k = 1; k < 8; k++) {
+    const from = k === 1 ? 0.85 : k === 2 ? 2 : k + 0.2;
+    if (at <= from) break;
+    along += (k % 2 ? 2 : -2) * smoothstep(from, from + 0.3, at);
+  }
+  return { along, poleward: 0.45 * along };
+}
+
+/** …and how hard it blows there, m/s: least between two belts, where it turns. */
+export function beltSpeed(at: number): number {
+  const { along } = beltWind(at);
+  const belt = SPEEDS[Math.min(2, Math.max(0, Math.round(at - 0.5)))]!;
+  return 2.5 + (belt - 2.5) * Math.abs(along);
+}
+
+/**
+ * The way the wind goes at a place, a unit vector along the ground, on the mean: its belts (`beltWind`) on a world that
+ * turns, and on one locked to its star in along the ground to the point under the star, where the air rises. `weather.ts`
+ * adds what passes over: eddies and storms.
+ */
+export function windOf(input: WindInput): (d: Vec3) => Vec3 {
   const { frame } = input;
   const edge = Math.min(Math.PI / 2, beltEdge(input));
+  const spin = spinOf(input);
   const fx = Math.cos(frame.facing ?? 0);
   const fy = Math.sin(frame.facing ?? 0);
   return ({ x, y, z }) => {
@@ -40,10 +77,9 @@ export function windOf(input: SurfaceInput): (d: Vec3) => Vec3 {
     } else {
       const c = Math.hypot(x, y) || 1e-9;
       const latitude = Math.asin(Math.max(-1, Math.min(1, z)));
-      const at = Math.abs(latitude) / edge;
-      // East is positive, and so is towards the pole.
-      const east = -1 + 2 * smoothstep(0.85, 1.15, at) - 2 * smoothstep(2, 2.3, at);
-      const north = 0.45 * east * Math.sign(z || 1);
+      const { along, poleward } = beltWind(Math.abs(latitude) / edge);
+      const east = spin * along;
+      const north = poleward * Math.sign(z || 1);
       [u, v, w] = [(-y * east - x * z * north) / c, (x * east - y * z * north) / c, c * north];
     }
     const length = Math.hypot(u, v, w) || 1;
