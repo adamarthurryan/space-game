@@ -87,6 +87,20 @@ export function shellOf(input: Pick<SurfaceInput, 'world' | 'density' | 'deposit
 const RELIEF = 0.5;
 const EUROPA_GRAVITY = 1.31;
 
+/**
+ * Europa's double ridges stand some 0.3 km over the plain with 1.5 km from crest to crest (NASA's PIA01664), and nearly all
+ * of them slope less than loose ice can (Dameron & Burr 2018, read in summary), the older the less. A line on these
+ * maps is wider than one pair, a bundle of them: it has the same ice in it, spread as wide.
+ */
+const PAIR = 1.5;
+/** Height over half width: no steeper than about 6° as a map can show it. */
+const STEEP = 0.07;
+/**
+ * How lines run: they turn with the ice's weak places, fade and pick up again, and half of them end against one that
+ * stood open when they came (T-shaped meetings are how cracks' ages are told; the shares are judgements).
+ */
+const NATURAL = { wanders: 0.13, stops: 0.5, uneven: 0.75 } as const;
+
 /** Four or five stripes side by side, near one pole, each a third or so of a radius long, bent a little. */
 function stripesOf(input: SurfaceInput): CrackLine[] {
   const rng = fork(createRng(input.world.seed), 'stripes');
@@ -151,16 +165,27 @@ export const freshIce: Prepare = (input, features, width) => {
   const many = worked * range(style, 0.6, 1.35);
   const sets: CrackSet[] = [
     {
-      count: 24 + 150 * many,
-      long: [0.35, 2.6],
+      count: 40 + 250 * many,
+      long: [0.22, 1.7],
       half: [0.0028, 0.0085],
       kind: RIDGE,
+      ...NATURAL,
       scalloped: world.traits.includes('tidally-heated') ? 0.16 : 0,
     },
-    { count: 700 * many, long: [0.08, 0.45], half: [0.001, 0.002], kind: RIDGE, strays: 0.7 },
+    {
+      count: 900 * many,
+      long: [0.08, 0.45],
+      half: [0.001, 0.002],
+      kind: RIDGE,
+      strays: 0.7,
+      ...NATURAL,
+    },
     {
       count: worked < 0.1 ? 0 : 5 + 26 * many + 60 * left,
-      long: [0.8, 2.4],
+      ...NATURAL,
+      stops: 0.3,
+      uneven: 0.4,
+      long: [0.4, 1.7],
       half: [0.005, left > 0.1 ? 0.03 : 0.013],
       kind: BAND,
     },
@@ -253,10 +278,13 @@ export const freshIce: Prepare = (input, features, width) => {
       return;
     }
     // Slopes finer than the map can hold would only bead.
-    const holds = smoothstep(0.7, 1.7, own / pixel);
+    const holds = smoothstep(1, 2.4, own / pixel);
+    const km = own * radius;
+    const tall = Math.min(high, STEEP * km) * Math.min(1, PAIR / km) * (0.35 + 0.65 * young);
     if (kind === BAND) {
-      if (a > 1.25) return;
-      const inside = thin * (1 - smoothstep(0.9, 1.1, a));
+      if (a > 1.6) return;
+      const soft = Math.max(0.1, Math.min(0.5, (0.8 * pixel) / wide));
+      const inside = thin * (1 - smoothstep(1 - soft, 1 + soft, a));
       // Pulled apart and filled with new ice from below: dark at first, and pale with age.
       const tone = lanes ? 0.04 + 0.12 * lot : (0.75 * lot + 0.2) * young ** 2;
       // Grooves along it, side by side.
@@ -265,11 +293,11 @@ export const freshIce: Prepare = (input, features, width) => {
       stain += inside * (tone + 0.07 * groove - stain);
       blue *= 1 - inside;
       rough *= 1 - 0.92 * inside;
-      height = height * (1 - inside) + holds * inside * high * (0.18 * groove - 0.25);
+      height = height * (1 - inside) + holds * inside * tall * (0.36 * groove - 0.5);
       const lip = (a - 1) / 0.16;
       if (lip > -2 && lip < 2) {
         stain += thin * 0.3 * young * Math.exp(-lip * lip) * (0.9 - stain);
-        height += holds * 0.5 * high * Math.exp(-lip * lip);
+        height += holds * tall * Math.exp(-lip * lip);
       }
       return;
     }
@@ -280,7 +308,7 @@ export const freshIce: Prepare = (input, features, width) => {
       const clear = thin * Math.exp(-0.9 * a * a);
       blue += clear * (0.95 - blue);
       if (clear > torn) torn = clear;
-      height += holds * open * high * (1.1 * Math.exp(-4 * (a - 1) * (a - 1)) - 1.6 * middle);
+      height += holds * open * tall * (1.1 * Math.exp(-4 * (a - 1) * (a - 1)) - 1.6 * middle);
       return;
     }
     // The newest are the darkest; the oldest have bleached to pale lines.
@@ -291,7 +319,9 @@ export const freshIce: Prepare = (input, features, width) => {
     // A pale trough between the two ridges, where it is wide enough to be seen.
     stain -= 0.65 * stain * middle * thin * smoothstep(0.7, 1.6, own / pixel);
     blue += 0.35 * much * (0.6 - blue);
-    height += holds * open * high * (Math.exp(-3 * (a - 1) * (a - 1)) - 0.7 * middle);
+    // It is built over whatever it cuts.
+    height *= 1 - thin * open * (1 - smoothstep(1.3, 2.3, a));
+    height += holds * open * tall * (Math.exp(-3 * (a - 1) * (a - 1)) - 0.7 * middle);
   };
 
   return {

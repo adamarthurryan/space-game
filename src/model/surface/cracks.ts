@@ -8,6 +8,7 @@
 import { next, range, type Rng } from '../../foundation/math/rng';
 import type { Vec3 } from '../../foundation/math/vec3';
 import { gridOf } from './craters';
+import { smoothstep } from './sphere';
 
 export interface CrackSet {
   count: number;
@@ -21,6 +22,12 @@ export interface CrackSet {
   scalloped?: number;
   /** How far each strays from its set's course, rad. */
   strays?: number;
+  /** Rad: how far its course turns to and fro along the way, as the ice's weak places lead it; 0 for a smooth curve. */
+  wanders?: number;
+  /** The share of them that end where they meet one of their own age: a crack can't cross one that stands open. */
+  stops?: number;
+  /** How much of its width a line loses where it is weakest, 0 to 1. */
+  uneven?: number;
 }
 
 /** A line laid by hand, by its points. */
@@ -53,6 +60,12 @@ const DRAWN_REACH = 2.5;
 const FAINTEST = 0.06;
 /** Rad: the straight pieces a line is made of. */
 const PIECE = 0.03;
+/** How much of a turn is left a piece on: a line keeps its course for some five of them. */
+const KEPT = 0.8;
+/** Half width over length, at the most, for lines that swell and thin: wider, they would look like leaves. */
+const SLIM = 0.012;
+/** Fewer pieces than this are no line. */
+const STUB = 3;
 /** Pieces to an arc of a scalloped line, and rad along one. */
 const ARC_PIECES = 6;
 
@@ -69,7 +82,7 @@ const anywhere = (rng: Rng): Vec3 => {
 
 /** One line's points: a walk round its age's axis. */
 function walk(rng: Rng, axis: Vec3, slant: number, set: CrackSet): Vec3[] {
-  const { long, strays = 0.3, scalloped = 0 } = set;
+  const { long, strays = 0.3, scalloped = 0, wanders = 0 } = set;
   let p = anywhere(rng);
   // Round the axis itself there is no course to keep.
   for (let k = 0; k < 6 && Math.abs(p.x * axis.x + p.y * axis.y + p.z * axis.z) > 0.78; k++)
@@ -83,6 +96,7 @@ function walk(rng: Rng, axis: Vec3, slant: number, set: CrackSet): Vec3[] {
   let bends = 0;
   let turns = range(rng, -0.4, 0.4);
   const side = next(rng) < 0.5 ? -1 : 1;
+  let veer = 0;
   const out: Vec3[] = [];
   for (let k = 0; k <= steps; k++) {
     // Near the axis a course round it would wind up into a coil.
@@ -94,8 +108,9 @@ function walk(rng: Rng, axis: Vec3, slant: number, set: CrackSet): Vec3[] {
       axis.x * p.y - axis.y * p.x,
     );
     const n = { x: p.y * e.z - p.z * e.y, y: p.z * e.x - p.x * e.z, z: p.x * e.y - p.y * e.x };
-    const c = Math.cos(own + bends);
-    const s = Math.sin(own + bends);
+    if (wanders > 0) veer = KEPT * veer + range(rng, -wanders, wanders);
+    const c = Math.cos(own + bends + veer);
+    const s = Math.sin(own + bends + veer);
     const [dx, dy, dz] = [c * e.x + s * n.x, c * e.y + s * n.y, c * e.z + s * n.z];
     if (arcs) {
       const bow = side * 0.28 * arc * Math.sin((Math.PI * (k % ARC_PIECES)) / ARC_PIECES);
@@ -115,6 +130,65 @@ function walk(rng: Rng, axis: Vec3, slant: number, set: CrackSet): Vec3[] {
   return out;
 }
 
+/** Where the pieces of one age's lines lie, to find those near a place. */
+class Laid {
+  private readonly at = new Map<number, Vec3[]>();
+  private static cell(p: Vec3, dx = 0, dy = 0, dz = 0): number {
+    const of = (v: number) => Math.floor((v + 1) / (1.05 * PIECE)) + 1;
+    return ((of(p.x) + dx) * 128 + of(p.y) + dy) * 128 + of(p.z) + dz;
+  }
+
+  add(points: readonly Vec3[]): void {
+    for (let k = 1; k < points.length; k++) {
+      const [a, b] = [points[k - 1]!, points[k]!];
+      const cell = Laid.cell({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+      const there = this.at.get(cell);
+      if (there) there.push(a, b);
+      else this.at.set(cell, [a, b]);
+    }
+  }
+
+  /** Whether one of them crosses the piece from `a` to `b`. */
+  crosses(a: Vec3, b: Vec3): boolean {
+    const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++) {
+          const there = this.at.get(Laid.cell(middle, dx, dy, dz));
+          if (!there) continue;
+          for (let k = 0; k < there.length; k += 2) {
+            const [c, d] = [there[k]!, there[k + 1]!];
+            if (turnOf(a, b, c) * turnOf(a, b, d) < 0 && turnOf(c, d, a) * turnOf(c, d, b) < 0)
+              return true;
+          }
+        }
+    return false;
+  }
+}
+/** Which side of the way from `a` to `b` a place lies on, by its sign. */
+const turnOf = (a: Vec3, b: Vec3, p: Vec3): number =>
+  (a.y * b.z - a.z * b.y) * p.x + (a.z * b.x - a.x * b.z) * p.y + (a.x * b.y - a.y * b.x) * p.z;
+
+const lengthOf = (points: readonly Vec3[]): number => {
+  let far = 0;
+  for (let k = 1; k < points.length; k++) {
+    const [a, b] = [points[k - 1]!, points[k]!];
+    far += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  }
+  return far;
+};
+
+/** A line cut short at the first of its age it meets, or begun there if that is at once. */
+function stopped(points: readonly Vec3[], laid: Laid): readonly Vec3[] {
+  let from = 0;
+  for (let k = 1; k < points.length; k++) {
+    if (!laid.crosses(points[k - 1]!, points[k]!)) continue;
+    if (k - from >= STUB) return points.slice(from, k + 1);
+    from = k - 1;
+  }
+  return points.length - from > STUB ? points.slice(from) : points;
+}
+
 /** Cracks made ready: the sets' own, mixed by age over `ages` ages, then `lines` over them all. */
 export function cracksOf(
   rng: Rng,
@@ -124,23 +198,40 @@ export function cracksOf(
   /** Rad: the half width that the finest is drawn at, on this size of map. */
   finest = 0,
 ): Cracks {
-  const made: CrackLine[] = [];
+  const made: {
+    points: readonly Vec3[];
+    half: number;
+    kind: number;
+    uneven?: number;
+    stops?: boolean;
+  }[] = [];
   for (let age = 0; age < ages; age++) {
     const axis = anywhere(rng);
     const slant = range(rng, -0.6, 0.6);
-    const own: CrackLine[] = [];
+    const own: typeof made = [];
     for (const set of sets) {
       const count =
         Math.round((set.count * (age + 1)) / ages) - Math.round((set.count * age) / ages);
       for (let k = 0; k < count; k++) {
         const half = set.half[0] * (set.half[1] / set.half[0]) ** (next(rng) ** 2);
-        own.push({ points: walk(rng, axis, slant, set), half, kind: set.kind });
+        const { kind, uneven = 0, stops = 0 } = set;
+        const points = walk(rng, axis, slant, set);
+        own.push({ points, half, kind, uneven, stops: stops > 0 && next(rng) < stops });
       }
     }
     // Wide and narrow opened side by side, in no order.
     for (let k = own.length - 1; k > 0; k--) {
       const j = Math.floor(next(rng) * (k + 1));
       [own[k], own[j]] = [own[j]!, own[k]!];
+    }
+    if (sets.some((set) => set.stops)) {
+      const laid = new Laid();
+      for (const line of own) {
+        if (line.stops) line.points = stopped(line.points, laid);
+        // A short one opened less.
+        if (line.uneven) line.half = Math.min(line.half, SLIM * lengthOf(line.points));
+        laid.add(line.points);
+      }
     }
     made.push(...own);
   }
@@ -150,9 +241,14 @@ export function cracksOf(
   const of = new Uint32Array(total);
   const kinds = Uint8Array.from(made, (l) => l.kind);
   const halves = Float64Array.from(made, (l) => l.half);
+  const unevens = Float64Array.from(made, (l) => l.uneven ?? 0);
   const young = Float64Array.from(made, (_, k) => (k + 1) / made.length);
   const reaches = halves.map((h) => Math.max(CRACK_REACH * h, DRAWN_REACH * finest));
   const lots = Float64Array.from(made, () => next(rng));
+  /** How many times in its length it narrows, about once in 0.25 rad. */
+  const swells = Float64Array.from(made, ({ points }) => {
+    return (2 * Math.PI * lengthOf(points)) / 0.25;
+  });
   const places: { at: Vec3; reach: number }[] = [];
   let at = 0;
   made.forEach(({ points, half }, c) => {
@@ -189,7 +285,15 @@ export function cracksOf(
             if (off < reaches[crack]!) {
               const half = halves[crack]!;
               const from = Math.min(along, 1 - along);
-              visit(crack, (side * off) / half, from <= 0 ? 0 : Math.min(1, 7 * from) ** 0.6, half);
+              let open = from <= 0 ? 0 : Math.min(1, 7 * from) ** 0.6;
+              const uneven = unevens[crack]!;
+              if (uneven > 0) {
+                const turn = swells[crack]! * along;
+                const lot = 40 * lots[crack]!;
+                const weak = Math.sin(turn + lot) + Math.sin(0.43 * turn + 2.7 * lot);
+                open *= 1 - uneven * smoothstep(0.1, 1.7, weak);
+              }
+              visit(crack, (side * off) / half, open, half);
             }
           }
           if (s < 0) return;
