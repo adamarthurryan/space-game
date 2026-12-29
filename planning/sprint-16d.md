@@ -1246,3 +1246,63 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 **Times**, largest map, best of four, before and after, s: continental `seed-75/gen-p3` 5.65, 5.72; volcanic `seed-6320/gen-p1` 4.15, 3.71 and `seed-4/gen-p1` 4.80, 4.96; molten `seed-289/gen-p2` 4.50, 4.46; cratered rock `seed-1/gen-p3-m1` 6.33, 6.45; old ice `seed-13/gen-p3-m3` 8.36, 8.44; young ice `seed-1711/gen-p8-m2` 2.96, 2.88. In `npm run perf` `continental` fails as before; in the one full run `desert` (5.01 s against 5) and the system browser's rows (5.10 ms against 5) failed too. Run alone, twice, `desert` took 3.5 and 4.3 s, and 3.4 and 3.7 on the code before; the rows' code wasn't touched, nor run again.
 
 **Still weak.** Grooved bands on young ice still bead a little close up. Old lava shores can look blurred close up on small dark patches. Volcanic worlds are plainer from afar.
+
+### Step 13 notes: performance
+
+**No picture changed, and no deposit moved.** Proof: the bytes of every layer, colour map, slope map, glow, wind and cloud map before and after, 69 worlds of every kind at all three sizes and 1,200 worlds of seeds 1 to 80 at 64 wide, with the deposits' places on seeds 1 to 16; and 12 worlds' maps and clouds as the game's worker makes them, in chunks. All are identical, so `SURFACE_VERSION` stays.
+
+**What was done.**
+
+- *A world's ground is worked out once* (`sameWorld`). The worker gets a new copy of a world's facts for each map, so its rivers, sea level and winds were found again for each size and for the clouds. Cloud jobs also worked out features that they never used.
+- *Lava's feeders* on battered rock were looked for among all flooded basins at each pixel; now only among those near it.
+- *Ejecta* found the same blur again at each look; now once a crater.
+- *Wet worlds:* belts and rifts that can't reach a place are skipped before their bends are worked out; the sea's level starts from places kept between worlds; a river point's row comes from a table.
+- *Chunks* hand on the two rows that neighbours share.
+
+**Times,** s. The cloud machine's speed swings by some 20% from run to run, so small differences mean nothing. The first two rows are all the maps of one world as the game makes them (three sizes and clouds), two runs of each; the rest are largest maps alone, the better of two or three.
+
+| | Before | After |
+| --- | --- | --- |
+| All maps, continental `seed-75/gen-p3` | 11.1, 11.6 | 8.2, 9.3 |
+| All maps, arid `seed-27/gen-p4` | 10.8, 8.8 | 6.0, 6.4 |
+| Young ice `seed-13/gen-p3-m3` | 7.3 | 7.0 |
+| Cratered rock `seed-1/gen-p3-m1` | 5.2 | 4.7 |
+| Cratered rock with lava `seed-4/gen-p1` | 4.1 | 3.3 |
+| Continental `seed-75/gen-p3` | 4.5 | 4.5, no real change |
+| Volcanic, molten, desert, ocean, giants | 0.9 to 4.1 | no real change |
+| Features of a wet world | 0.10 to 0.29 | 0.10 to 0.27; most 5 to 15% less |
+| `generatedSurfaces.test.ts`, all of it | 31 to 34 | 29 |
+
+**Targets missed.** In `npm run perf`:
+
+- *`continental`* takes 5.7 to 6.8 s by run against 5 (before, 5.7 to 7.6). The built game's code is some 15% faster, about 4.5 to 5 s. Young ice stays at about 7 s in the game. No one thing is slow: on young ice craters take 24%, cells 16%, noise 16%, cracks and ejecta 6% each; on a continent the rivers' ground takes 16%, noise 13%.
+- *The system browser's rows* take 5.3 to 5.9 ms against 5. It isn't the sprint's doing: the code from before the sprint takes 5.0 to 5.8 on the same machine in turn. The time is in the bodies' histories (`evolveBody` and its processes), spread over many small steps. Half of it is the first 200 rows, before the browser has compiled the code (5.5 ms, then 3.0). Nothing was changed.
+- *Aurorae.* A view full of them takes 63 ms in software where the bare planet takes 12. Of the 52 added, about 10 go on covering the pixels and the rest on following the light through the noise, two lookups at each of three to six places. The one rewrite found that keeps every pixel (skipping the day side's angles) saved nothing, so the shader is as it was. Fewer places or a half-size picture would be faster, and would lose fine curtains. Hardware graphics are for the laptop test.
+
+**What would meet them.** Two or three workers for the largest map, each making some of its rows, which already come out the same however they are cut: measured for the layers alone, with each worker preparing the world again, young ice takes 7.3 s with one, 5.6 with two and 4.2 with three; cratered rock 5.7, 4.3, 3.4; continental 4.7, 3.7, 3.5. Each costs some 50 MB and a busy core. That changes S16d-23, so it is the user's to decide.
+
+**Frames and memory** (software rendering). `npm run smoke:perf`: median frame's work 15.3 ms, 95% under 26.5; `seed-4` close up 1.6 and 2.1. While maps are made, frames take as long as after: the view never stops. Graphics memory on High: a world close up 17 to 21 MB with its clouds; eight worlds visited 63 MB, seven 57. It grows by about 4 MB for each further world seen, as only the largest maps are limited to two; a new system frees everything (5 MB, the new one's own). The worker keeps the last two worlds' workings, at most some 70 MB, where it kept 55.
+
+**Speed-ups turned down,** so as not to tie the maps to today's eye, exposure, sizes or globe:
+
+- leaving out ground under a closed deck, heat where nothing glows, or any layer the picture doesn't use;
+- working noise, cells or broad relief out on a coarse grid and blending between, which a closer view would show;
+- fewer looks inside a pixel along sharp edges;
+- single passes written by hand for one kind of world, or noise in WebAssembly.
+
+**Where the code already mixes what a world is with how it is seen** (listed only; nothing was changed):
+
+- `glow.ts`: the glow map holds brightness as an eye takes it (`shining`) and screen colours, not power by wavelength. The heat itself is in the layers (`temperature`, `melt`).
+- `paint.ts`: `Band` has one value, `visible`; pixels are 8-bit sRGB, with the open water's share in their alpha, and some relief is painted in as shade.
+- `slopes.ts`: slopes are stored at twice their steepness.
+- `clouds.ts`: the cloud map holds how bright and how hiding a cloud is to an eye, with two colours, not water or optical depth; `Sky.opaque` means opaque to visible light, though radio and some infrared go through.
+- `makeup.ts`: some of it is how bright, warm or red a thing looks (`crust.pale` and `warm`, `stain`, `redStorms`), not what is in it.
+- `aurora.ts`: colours are red, green and blue, not lines, and `visible` is the share an eye sees.
+- In the layers, `wear` partly stands for brightness (rays, new ejecta), and ridges are drawn wider than they are.
+- `app/render/`: the air's strength (`AIR_SHOWN`) and its cap on blue, `eyeWhite`, and the brightness of aurorae are set for looks. There is no exposure as such.
+
+**Closer views.** The layers' rules work at any width. A pixel costs less in a finer map, not more: 1.4 to 3.6 µs at 8,192 wide (4×), 1.0 to 3.6 at 16,384 (8×). So a tile of 512 × 512 is 0.25 to 1 s, and a whole globe at 4× one to two minutes. In the way: `surfaceLayers` makes whole rows, not a part of one; each new width prepares its world again (0.05 to 0.8 s); the finest things are craters, noise and belts, while rivers and coasts follow points of a fixed spacing; painting reads the whole map for its relief; and `surfaceAt` answers for 2,048 wide.
+
+**Moving clouds.** Winds (`weatherOver`) and cloud (`startClouds`) can be called on their own, with no map of the ground. One more cloud map of the same world takes 1.1 to 1.4 s at the largest size, 0.3 at the middle one, and nothing for its winds, which are kept (0.25 to 0.9 s the first time). In the way: neither takes a time. A cloud is noise looked up where its air was hours before, so carrying it on for days would tear it to threads: two sets, each begun afresh in turn and faded into the other, would move without popping, as the aurorae's folds do. Storms would need to be born and die. A map every few game hours, faded into the next in the shader, fits the worker.
+
+**The laptop test** ([laptop-test-16d.md](notes/laptop-test-16d.md)) is rewritten in three parts, with clouds, aurorae and how long maps take. It is still to be done, and it alone says how real graphics hardware does.
