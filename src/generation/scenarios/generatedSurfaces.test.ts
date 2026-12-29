@@ -6,8 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../foundation/math/time';
 import { surfaceFeatures } from '../../model/surface/features';
-import { surfaceInputOf } from '../../model/surface/input';
+import { surfaceInputOf, surfaceKey } from '../../model/surface/input';
 import { familyOf, surfaceLayers } from '../../model/surface/layers';
+import type { BodySystem } from '../../model/system/body';
 import { generateSystem } from '../systems/generate';
 
 const SEEDS = 250;
@@ -69,6 +70,19 @@ describe('generated worlds’ surfaces', () => {
       for (let n = first; n < first + PART && n <= SEEDS; n++) check(n);
     },
   );
+
+  it('are the same after a save and load: all they are made from is in the save, and it loses none of it', () => {
+    for (let n = 1; n <= DRAWN; n++) {
+      const { system } = generateSystem({ seed: `seed-${n}`, epochJd: J2000_JD });
+      const loaded = JSON.parse(JSON.stringify(system)) as BodySystem;
+      for (const id of Object.keys(system.bodies)) {
+        const input = surfaceInputOf(system, id);
+        const again = surfaceInputOf(loaded, id);
+        expect(again, `seed-${n} ${id}`).toEqual(input);
+        if (input) expect(surfaceKey(again!), `seed-${n} ${id}`).toBe(surfaceKey(input));
+      }
+    }
+  });
 
   it('were made for enough worlds of every kind, over all the parts above', () => {
     // Hycean worlds are one in thousands: a hand-made one is tried in `surface.test.ts`.

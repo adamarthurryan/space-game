@@ -980,6 +980,10 @@ describe('two of a kind differ', () => {
       cratering: { ...moon.world.cratering!, density: 0.004, lavaCover: 0.8 },
     });
     expect(difference(mapOf(moon), mapOf(hot))).toBeGreaterThan(15);
+    for (const world of [callisto, moon]) {
+      const other = mapOf(withWorld(world, { seed: 41 }));
+      expect(difference(mapOf(world), other), `${world.world.surface}, by seed`).toBeGreaterThan(4);
+    }
   });
 });
 
