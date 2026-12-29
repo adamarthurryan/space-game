@@ -1054,6 +1054,8 @@ Nothing in `src/` was changed: these are faults to choose from. The sheets were 
 
 **Right already.** The Moon's overall spread of brightness (darkest and brightest tenths 0.62 and 1.36 of the middle, against 0.54 and 1.35 in NASA's map), its height range (2.5 to 2.7 km against 2.3) and its mean albedo (0.13 against 0.11).
 
+**The blind critic** saw 16 unlabelled globes (`planning/notes/16d-comparison/`). It knew all four real ones and gave them 7 to 9 out of 10; ours got 3 to 6 (best: continental; worst: volcanic, arid, desert, ocean). Its recurring faults, worst first: lava, sand and ice lie on the ground like stickers, with one hard edge that ignores the relief beneath; craters look stamped, all fresh, with dark floors and pale outlines; no texture between small and large; one ragged edge for coasts, lava and cloud belts alike; no air. It would mend the craters first.
+
 **For step 9c.** Faults 1 to 3 and 5 to 8 are the ones for cratered moons. Fault 1 is probably the cheapest to mend and does the most harm.
 
 **Uncertain.** How bright the real Moon's fine detail is depends on the map: NASA's has shading taken out, the shipped one keeps some. Mercury, Callisto and the rest have no measured heights here, so their relief is judged by eye.
