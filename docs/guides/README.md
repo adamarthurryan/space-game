@@ -11,6 +11,7 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `math/` | [math.md](math.md) | Float64 vectors, units, calendar and sim time, root finding, seeded RNG, priority queue |
 | `orbital/` | [orbital.md](orbital.md) | Pure orbital mechanics: elements, Kepler, propagation, frames, SOI, passages, Lambert, closest approaches, the burn integrator |
 | `system/` | [system.md](system.md) | The solar system model: the body tree, orbits on rails, frames, SOIs |
+| `surface/` | [surface.md](surface.md) | How each generated world looks, from its saved facts: features, physical layers, colour maps, clouds, aurorae (sprint 16d) |
 | `sim/` | [sim.md](sim.md) | The world: ships, stacks, maneuver nodes and their finite burns, patched-conic trajectories with thrust segments, clock, events, alarms, proximity and docking |
 | `scenarios/` | [scenarios.md](scenarios.md) | The real solar system from JPL data with 500 SBDB asteroids, the sandbox and stress scenarios, spawn presets |
 | `systems/` | [generator.md](generator.md) | The procedural system generator: the six stages, each body's history, worlds, traits, deposits, the statistics tools, and what is planned |
@@ -20,8 +21,6 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `render/` | [render.md](render.md) | The three.js map: frame stages, layers, camera, picking, overlays |
 | `ui/` | [ui.md](ui.md) | The React panels: shell, sidebar, inspectors, toolbar, timeline, the game menu, the keymap |
 | `content/` | [content.md](content.md) | Game data as typed TypeScript, importable from any layer |
-
-`surface/` (sprint 16d, being built) has no guide yet.
 
 They are grouped into `foundation/`, `model/`, `generation/`, `gameplay/` and `app/`: see "Layered structure" in [architecture.md](../architecture.md). `knowledge/`, `economy/` and `routes/` are in the lint's layer list but have no code yet.
 

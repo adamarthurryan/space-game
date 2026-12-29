@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 11, the material for look 2. `src/generation/systems/` has not changed since step 9c (`GENERATOR_VERSION` 14, `SAVE_VERSION` 8); steps 5 to 10 were about how its facts are drawn, which section 6 now tells for every kind of world, and section 11 has what they left undecided. The closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f.
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16d's step 14, its last building step, before the closing look. `src/generation/systems/` has not changed since step 9c (`GENERATOR_VERSION` 14, `SAVE_VERSION` 8), nor has any fact it saves; steps 10 to 13 were about how its facts are drawn (section 6, and [surface.md](surface.md)). Section 11 has what waits for the user. The closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) at sprint 16c's close, show the systems as they were before steps 16c to 16f.
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -306,6 +306,7 @@ What several kinds share:
 - **`dark-leading`** ground is black only on slow moons of weak gravity, which dust from outer moons can coat; others get a faint shade. `dark-trailing` stains ice only.
 - **Clouds** (`skyOf` in `clouds.ts`) come from pressure, gases, temperature, sea and spin, with its direction: none under 0.05 bar, a closed deck near Venus's 92. Seas keep a sky open longer. They hide the ground, which the Clouds filter bares. Air is drawn from the same facts.
 - **Aurorae** (`aurora.ts`) need the `magnetic-field` trait and some air. Giants, sub-Neptunes and Hycean worlds are taken to have a field, as the facts say nothing of one. How strong it is, is worked out from mass, density and spin (`fieldStrength`), not saved.
+- **Dust** hangs in the air of dry worlds, by how much dry ground, pressure and rain they have (`airborneDust`), and lava weathers browner under air. **Heat** shows by one curve on any ground and on hot giants, from about 900 K.
 - **Deposits** have sites, which the surface layer works out (`surfaceSurvey` in `sites.ts`) and doesn't save. Some are `buried` under newer ground, as the facts keep what was laid down and not where.
 
 On Surface detail High, the default, the ground's own slopes also catch the light, at twice their true height (S16d-22); giants and worlds of sea alone have none.
@@ -411,7 +412,7 @@ Then `summaryOf` makes the summary. Readers:
 - **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, that every world agrees with itself (no gas thicker than it can be, no liquid water below freezing, no ice without a deposit, no life where it can't be), logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
 - **The fixture** (`generator14.test.ts`) catches any unintended change.
 - **`findSystem`** (`findSystem.ts`, and `test/smoke/find.mjs`) gives a test the first seed with the feature it needs, so tests don't break when seeds move.
-- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes about 5.5 since step 16d, over the budget, which isn't critical for now).
+- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes 5.3 to 5.9, over the budget, which isn't critical for now: the code from before sprint 16d takes 5.0 to 5.8 on the same machine. The time is spread over the bodies' histories, `evolveBody` and its processes. Question 24 for the user).
 - **To change a constant:** have a reason that isn't a share; change it; run the analogues; run `npm run systems -- --count 1000` (and `--detail`) before and after; look at systems in the browser and with `npm run describe`; reset the thousand-seed ranges; re-record the fixture with a note.
 
 ## 11. Planned and discussed
@@ -453,7 +454,7 @@ From [16d-questions.md](../../planning/notes/16d-questions.md), for the user at 
 
 | Sprint | Uses |
 | --- | --- |
-| 16d | Generated surfaces: each world's history on its face (craters by surface age, coatings, two faces, thaws), with clouds, air, aurorae and the clues to its deposits. In progress: drawn for every kind, being improved |
+| 16d | Generated surfaces: each world's history on its face (craters by surface age, coatings, two faces, thaws), with clouds, air, aurorae and the clues to its deposits. Built, but for its closing look |
 | 17 | The known world: what the player knows is a partial copy; hidden facts (layering, life under ice) become survey results |
 | 18 | The arrival: a companion's pull, capture at a giant |
 | 19, 20 | Observing small bodies; probes proving deposits |

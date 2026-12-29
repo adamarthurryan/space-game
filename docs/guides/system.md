@@ -5,6 +5,7 @@
 | File | What it is |
 |---|---|
 | `body.ts` | `BodySystem` and `Body`: the tree, derived fields, validation, states, frame changes, per-frame positions |
+| `orientation.ts` | The body-fixed frame: `bodyOrientation(body, t)`, `longitudeOf`, and `starTilt`, a body's tilt to its star (moved here from `render/` in sprint 16d) |
 | `testSystem.ts` | A synthetic star, planet and moon for tests (`sim/` tests may not import `scenarios/`); `circularSystem` adds an outer planet on circular coplanar orbits for the planning tests |
 
 ### `body.ts`
@@ -15,3 +16,4 @@
 - States: `bodyLocalState(sys, id, t)` (relative to the parent), `bodyWorldState` (heliocentric), **`bodyStateIn(sys, id, frameId, t)`** and **`changeFrame(sys, s, fromId, toId, t)`**.
 - Per frame: `bodyOrder(sys)` (depth first, parents before children: the index order of the map's buffers) and **`bodyWorldPositionsInto(sys, order, t, out)`**, one Kepler solve per body and no allocation.
 - Rotation: `bodyPole(b)` and `rotationAngle(b, t)`.
+- **A generated body's present day** (milestone 2): `Body.world` (`WorldFacts`: surface, temperature, air by gas, water, ice, volcanism, life, traits, what is going on, `cratering`) and `Body.deposits`. Since sprint 16d it holds all that a surface is made from: `seed`, `water`, `dried`, `ice.capEdge`, `cratering.dated` and `cratering.lavaCover`. `validateBodySystem` checks each. The rules are in the folder's [CLAUDE.md](../../src/model/system/CLAUDE.md), where the facts come from in [generator.md](generator.md), and how they look in [surface.md](surface.md).
