@@ -26,6 +26,9 @@ Each entry says what was done meanwhile, so nothing waits on an answer.
 18. **How heat is exposed.** One curve now says how bright heat glows on every world. It can't serve both ends: worlds near 1,500 K have nights almost black (Shaveille II, Kava I), and melt near 3,000 K is nearly one bright shade. An exposure for each world, as an eye or a camera would adjust, shows more at both ends, but two worlds' glows could no longer be compared by brightness. Recommended: an exposure for each world, still with no night brighter than its day. *Meanwhile:* one curve.
 19. **The real Earth's sea** is tinted darker than its picture, to match our worlds' seas. Keep it? *Meanwhile:* tinted.
 20. **Pink aurorae** (hydrogen worlds) are dimmer than the green and blue ones, as most of hydrogen's light can't be seen by eye. Keep it? *Meanwhile:* dimmer.
+21. **Fewer active volcanoes.** Away from strong tides, 8% of the smallest volcanoes are now active, and more of the wide ones, where 35% of all were. The black "ink splats" are mostly gone, but volcanic worlds are plainer from afar and fewer lava lakes glow at night. Keep it? *Meanwhile:* so. (Goes with the later sprint in question 14.)
+22. **Giavos IV a**, on the list of worlds to leave alone, lost most of its black flows to the same rule; its craters, sulfur and vents are as they were. Is that all right? *Meanwhile:* left so.
+23. **Small ground faults not mended:** pale crust hardly shows, one lone stained pool on `seed-2/gen-p1`, salt pans that end at a crater wall or look blocky close up, Mercury's low contrast. Callisto's grey was looked at and left: ours follows Hubble's measurements. Do any of these matter enough for a later sprint? *Meanwhile:* left.
 
 ## For step 12 (our own list, no answer needed)
 
