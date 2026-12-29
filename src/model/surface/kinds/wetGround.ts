@@ -9,6 +9,7 @@
  * lie where they did, and adds the branches.
  */
 
+import type { Vec3 } from '../../../foundation/math/vec3';
 import { createRng, fork, range } from '../../../foundation/math/rng';
 import { climateOf } from '../climate';
 import { cellOf, type Crater } from '../craters';
@@ -16,7 +17,7 @@ import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, fbm, octavesOf } from '../noise';
 import { rainOn } from '../rain';
 import { baseRelief } from '../relief';
-import { smoothstep } from '../sphere';
+import { evenPoints, smoothstep } from '../sphere';
 import { createBeltPlace, type BeltCells, type BeltPlace, type Belts } from './belts';
 import { createCrustPlace, crustField, smallBasins } from './crust';
 import { LEVEL_POINTS, levelOf } from './ground';
@@ -615,6 +616,13 @@ const LEVEL_WIDTH = 2048;
 const PLACES = 32_768;
 const MORE_PLACES = 400_000;
 const SPECK = 0.03;
+/** `PLACES` spread evenly, the same for every world: made when first asked for. */
+let placed: readonly Vec3[] | null = null;
+/** By how many points a sheet has, the cell each of `MORE_PLACES` is in: the same for every world, as its cells are. */
+const placedIn = new Map<number, Uint32Array>();
+/** Of `MORE_PLACES`, spread evenly: how high the k-th lies, and how far round it is. */
+const upOf = (k: number): number => 1 - (2 * k + 1) / MORE_PLACES;
+const TURN = Math.PI * (3 - Math.sqrt(5));
 
 /** The height with exactly this share of the sphere under it. */
 function seaLevelOf(
@@ -622,17 +630,11 @@ function seaLevelOf(
   sheet: Sheet,
   heightAt: (x: number, y: number, z: number) => number,
 ): number {
-  const turn = Math.PI * (3 - Math.sqrt(5));
-  const over = (count: number, look: (x: number, y: number, z: number) => number): Float64Array => {
-    const out = new Float64Array(count);
-    for (let k = 0; k < count; k++) {
-      const z = 1 - (2 * k + 1) / count;
-      const c = Math.sqrt(1 - z * z);
-      out[k] = look(c * Math.cos(k * turn), c * Math.sin(k * turn), z);
-    }
-    return out;
-  };
-  const level = levelOf(share, over(PLACES, heightAt));
+  placed ??= evenPoints(PLACES);
+  const level = levelOf(
+    share,
+    Float64Array.from(placed, ({ x, y, z }) => heightAt(x, y, z)),
+  );
   if (share > SPECK && share < 1 - SPECK) return level;
   // Only cells with a point near the level's height, or on the speck's side of it.
   const { points, heights } = sheet;
@@ -647,11 +649,25 @@ function seaLevelOf(
       }
     }
   }
-  const far = low ? 1e6 : -1e6;
-  return levelOf(
-    share,
-    over(MORE_PLACES, (x, y, z) => (near[points.cellAt(x, y, z)] === 1 ? heightAt(x, y, z) : far)),
-  );
+  let cells = placedIn.get(points.count);
+  if (!cells) {
+    cells = Uint32Array.from({ length: MORE_PLACES }, (_, k) => {
+      const z = upOf(k);
+      const c = Math.sqrt(1 - z * z);
+      return points.cellAt(c * Math.cos(k * TURN), c * Math.sin(k * TURN), z);
+    });
+    placedIn.set(points.count, cells);
+  }
+  // The rest lie on the far side of the level: none need be put in order.
+  const looked: number[] = [];
+  for (let k = 0; k < MORE_PLACES; k++) {
+    if (near[cells[k]!] === 0) continue;
+    const z = upOf(k);
+    const c = Math.sqrt(1 - z * z);
+    looked.push(heightAt(c * Math.cos(k * TURN), c * Math.sin(k * TURN), z));
+  }
+  const far = MORE_PLACES - looked.length;
+  return levelOf(share, Float64Array.from(looked), low ? [0, far] : [far, 0]);
 }
 
 /** The points and rivers under a map this wide, on a world with land. */

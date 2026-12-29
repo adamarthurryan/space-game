@@ -9,6 +9,7 @@ import { rainOn } from '../rain';
 import { testInputs } from '../testInputs';
 import { UNIT } from '../units';
 import { createCrustPlace, crustField, crustOf } from './crust';
+import { LEVEL_POINTS } from './ground';
 import { growTrees, scatter } from './rivers';
 
 const withWorld = (input: SurfaceInput, change: Partial<WorldFacts>): SurfaceInput => ({
@@ -19,6 +20,23 @@ const mapped = (input: SurfaceInput, width = 128): SurfaceLayers =>
   surfaceLayers(input, surfaceFeatures(input), { width, height: width / 2 }, 0, width / 2);
 const POINTS = scatter(createRng(3), 1500);
 const count = (l: SurfaceLayers, unit: number) => l.unit.reduce((n, u) => n + +(u === unit), 0);
+
+it('a cell of the points lists every one within reach of any place in it, up to the poles', () => {
+  const { x, y, z, spacing, cellAt, starts, items } = POINTS;
+  const places = [
+    ...LEVEL_POINTS.filter((_, k) => k % 16 === 0),
+    { x: 0, y: 0, z: 1 },
+    { x: 0, y: 0, z: -1 },
+  ];
+  for (const p of places) {
+    const cell = cellAt(p.x, p.y, p.z);
+    const listed = new Set(items.subarray(starts[cell]!, starts[cell + 1]!));
+    for (let k = 0; k < POINTS.count; k++) {
+      if (Math.hypot(x[k]! - p.x, y[k]! - p.y, z[k]! - p.z) < 1.5 * spacing)
+        expect(listed.has(k)).toBe(true);
+    }
+  }
+});
 
 describe('how a wet world’s crust has moved', () => {
   const { warmEarth } = testInputs();

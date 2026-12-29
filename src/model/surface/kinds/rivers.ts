@@ -66,11 +66,21 @@ export function scatter(rng: Rng, count: number): Scatter {
     first[row + 1] = first[row]! + columns[row]!;
   }
   const cells = first[rows]!;
+  // A row by its height, without an arc cosine: from the row at the top of one of many even steps of height, down past
+  // each row that ends above the place.
+  const ends = Float64Array.from({ length: rows }, (_, row) =>
+    Math.cos(((row + 1) * Math.PI) / rows),
+  );
+  const steps = 2 * rows;
+  const rowAtTop = new Uint32Array(steps + 1);
+  const rowFrom = (row: number, h: number): number => {
+    while (row < rows - 1 && h <= ends[row]!) row++;
+    return row;
+  };
+  for (let k = steps - 1; k >= 0; k--)
+    rowAtTop[k] = rowFrom(rowAtTop[k + 1]!, (2 * (k + 1)) / steps - 1);
   const rowOf = (h: number): number =>
-    Math.max(
-      0,
-      Math.min(rows - 1, Math.floor((Math.acos(Math.max(-1, Math.min(1, h))) / Math.PI) * rows)),
-    );
+    rowFrom(rowAtTop[h <= -1 ? 0 : h >= 1 ? steps : Math.floor(((h + 1) / 2) * steps)]!, h);
   const cellAt = (px: number, py: number, pz: number): number => {
     const row = rowOf(pz);
     const n = columns[row]!;

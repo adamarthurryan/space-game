@@ -339,13 +339,15 @@ function plateSet(
           });
           /**
            * One line along the border, `from` it by some rad (over 0 toward b), and with `much` of it by step. Its front is on the
-           * right, and faces a if `faces` is over 0.
+           * right, and faces a if `faces` is over 0. `most` is the most that `much` can be, known without finding the place on the
+           * map, which is slow: a border that parts has no mountains, and one that closes no rift.
            */
           const trace = (
             kind: BeltKind,
             faces: number,
             from: (k: number) => number,
             much: (k: number, at: Vec3) => number,
+            most: (k: number) => number,
             high: number,
             wide: number,
           ): BeltLine[] => {
@@ -353,12 +355,12 @@ function plateSet(
             for (let n = 0; n < steps; n++) {
               const k = faces > 0 ? n : (steps - n) % steps;
               const edge = edges[k];
-              if (!edge) {
+              if (!edge || most(k) < LEAST_MUCH) {
                 found.push({ at: on(border, k), much: 0 });
                 continue;
               }
-              const h = border + from(k);
-              const at = unbend(on(h, k));
+              const off = from(k);
+              const at = off === 0 ? edge.at : unbend(on(border + off, k));
               found.push({ at, much: much(k, at) });
             }
             const made: BeltLine[] = [];
@@ -400,7 +402,8 @@ function plateSet(
               edges[k]!.much *
               (0.45 + 0.55 * lot) *
               smoothstep(-0.35, 0.3, alongAt(at.x, at.y, at.z) + 0.5 * (lot - 0.5));
-            trace('old', side, () => 0, left, height('old', lot), 0.75 + 0.75 * wide);
+            const met = (k: number) => edges[k]!.much * (0.45 + 0.55 * lot);
+            trace('old', side, () => 0, left, met, height('old', lot), 0.75 + 0.75 * wide);
             // Many are of more than one fold: the Appalachians' ridges, their Blue Ridge and the plateau behind.
             if (next(own) < 0.5) {
               const beside = range(own, 330, 520) * KM;
@@ -411,6 +414,7 @@ function plateSet(
                   side,
                   () => (side * beside) / 2,
                   left,
+                  met,
                   0.5 * height('table', next(own)),
                   (depth / 2 + 200) / 300,
                 );
@@ -419,6 +423,7 @@ function plateSet(
                 -side,
                 () => side * beside,
                 (k, at) => left(k, at) * smoothstep(-0.25, 0.15, alongAt(at.y, at.z, at.x)),
+                met,
                 height('old', next(own)),
                 range(own, 0.7, 1.2),
               );
@@ -428,6 +433,7 @@ function plateSet(
 
           const parts = (k: number): number =>
             Math.min(1, 1.6 * -edges[k]!.closing) * edges[k]!.much;
+          const rifts = (k: number): number => smoothstep(0.04, 0.2, parts(k));
           for (const side of [-1, 1]) {
             // Where they part, the land's edges stand high: a step toward the rift, and on along the margins of a young sea.
             const phase = next(own);
@@ -443,8 +449,9 @@ function plateSet(
               },
               (k, at) => {
                 const here = alongAt(at.z + 3 * phase, at.x, at.y) + HIGH_EDGES - 0.5;
-                return smoothstep(0.04, 0.2, parts(k)) * smoothstep(-0.12, 0.12, here);
+                return rifts(k) * smoothstep(-0.12, 0.12, here);
               },
+              rifts,
               height('scarp', high),
               range(own, 0.75, 1.35),
             );
@@ -453,16 +460,17 @@ function plateSet(
           const kind = Math.min(p.level, q.level) > MIDDLE ? 'collision' : 'coast';
           const side = dives ? -1 : 1;
           // Uneven, but seldom broken: the Andes and the belt from the Alps to Tibet run on for thousands of km.
+          const meets = (k: number): number =>
+            edges[k]!.much * smoothstep(0, FAST, edges[k]!.closing);
           const closes = (k: number, at: Vec3): number =>
-            edges[k]!.much *
-            smoothstep(0, FAST, edges[k]!.closing) *
-            (0.55 + 0.45 * smoothstep(-0.4, 0.05, alongAt(at.x, at.y, at.z)));
+            meets(k) * (0.55 + 0.45 * smoothstep(-0.4, 0.05, alongAt(at.x, at.y, at.z)));
           const back = (km: number): number => SET_BACK + km * KM;
           const front = trace(
             kind,
             side,
             () => side * SET_BACK,
             closes,
+            meets,
             height(kind, lot),
             0.75 + 0.5 * wide,
           );
@@ -499,6 +507,7 @@ function plateSet(
                   lost + 0.15,
                   alongAt(1.6 * place.y + turn, 1.6 * place.z, 1.6 * place.x),
                 ),
+              meets,
               high,
               wide,
             );
@@ -593,11 +602,14 @@ function branchOf(rng: Rng, points: readonly Vec3[], from: number): Vec3[] | nul
 /** A plate that rides above this is thick, light crust: about the middle of the levels drawn. */
 const MIDDLE = -0.04;
 
+/** Where there is less of a belt than this, there is none. */
+const LEAST_MUCH = 0.12;
+
 /** The stretches of a closed line where there is something of a belt, cut where bending has torn it. */
 function runsOf(found: readonly { at: Vec3; much: number }[]): { at: Vec3; much: number }[][] {
   const n = found.length;
   const apart = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  const begins = found.findIndex(({ much }) => much < 0.12);
+  const begins = found.findIndex(({ much }) => much < LEAST_MUCH);
   // A belt all the way round begins somewhere.
   const from = Math.max(0, begins);
   const runs: { at: Vec3; much: number }[][] = [];
@@ -605,11 +617,11 @@ function runsOf(found: readonly { at: Vec3; much: number }[]): { at: Vec3; much:
   for (let k = 0; k <= n; k++) {
     const here = found[(from + k) % n]!;
     const last = run[run.length - 1];
-    const goes = k < n && here.much >= 0.12 && (!last || apart(last.at, here.at) < 0.09);
+    const goes = k < n && here.much >= LEAST_MUCH && (!last || apart(last.at, here.at) < 0.09);
     if (goes) run.push(here);
     else {
       if (run.length > 2) runs.push(run);
-      run = k < n && here.much >= 0.12 ? [here] : [];
+      run = k < n && here.much >= LEAST_MUCH ? [here] : [];
     }
   }
   return runs;

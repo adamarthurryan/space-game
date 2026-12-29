@@ -123,12 +123,19 @@ export const levelFor = (
         Float64Array.from(LEVEL_POINTS, (p) => value(p.x, p.y, p.z)),
       );
 
-/** The same, from the values at `LEVEL_POINTS`. */
-export function levelOf(share: number, at: Float64Array): number {
+/** The same, from the values at `LEVEL_POINTS`; or from some of more, with how many others lie `under` and over them all. */
+export function levelOf(
+  share: number,
+  at: Float64Array,
+  [under, over]: readonly [under: number, over: number] = [0, 0],
+): number {
   if (!(share > 0)) return -Infinity;
   if (share >= 1) return Infinity;
   const values = at.slice().sort();
-  const place = share * values.length - 0.5;
-  const k = Math.max(0, Math.min(values.length - 2, Math.floor(place)));
-  return values[k]! + (place - k) * (values[k + 1]! - values[k]!);
+  const count = under + values.length + over;
+  const place = share * count - 0.5;
+  const k = Math.max(0, Math.min(count - 2, Math.floor(place)));
+  const valueAt = (n: number): number =>
+    values[Math.max(0, Math.min(values.length - 1, n - under))]!;
+  return valueAt(k) + (place - k) * (valueAt(k + 1) - valueAt(k));
 }
