@@ -28,6 +28,7 @@ Begun 31 December 2026, one question at a time.
   - draw the whole ring, day side too, and let the day side's own light wash it out, in place of drawing it by night only.
 - **Question 5 confirmed:** the night side stays black but for the narrow twilight at its edge.
 - **Question 12: yes, keep buried deposits.** Some have no sign on the surface, and only a survey (radar, gravity) finds them.
+- **Questions 7 and 9: Clouds off is not a gameplay option.** What a player sees should follow from the properties of a camera, not from a switch: seeing the ground through cloud is what radar or some infrared is for. With the closing changes the Clouds filter leaves the player's filters and stays only as a developer setting, for our own checks and pictures; there it goes on hiding everything above the ground. A note for the camera sprint too: views come from cameras.
 
 ## Decisions
 
