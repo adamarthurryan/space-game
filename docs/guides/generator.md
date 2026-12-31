@@ -304,7 +304,7 @@ What several kinds share:
 - **Plates** aren't saved. Whether land has long mountain belts is read from volcanoes, basins and `lavaCover` (`kinds/crust.ts`).
 - **Life** shows from `oxygen-making` up: plants tint the land, more so with complex life; the sea has green blooms, and is a dull green all over only while life is `oxygen-making`.
 - **`dark-leading`** ground is black only on slow moons of weak gravity, which dust from outer moons can coat; others get a faint shade. `dark-trailing` stains ice only.
-- **Clouds** (`skyOf` in `clouds.ts`) come from pressure, gases, temperature, sea and spin, with its direction: none under 0.05 bar, a closed deck near Venus's 92. Seas keep a sky open longer. They hide the ground, which the Clouds filter bares. Air is drawn from the same facts.
+- **Clouds** (`skyOf` in `clouds.ts`) come from pressure, gases, temperature, sea and spin, with its direction: none under 0.05 bar, a closed deck near Venus's 92. Seas keep a sky open longer. They hide the ground, which a developer setting bares. Air is drawn from the same facts.
 - **Aurorae** (`aurora.ts`) need the `magnetic-field` trait and some air. Giants, sub-Neptunes and Hycean worlds are taken to have a field, as the facts say nothing of one. How strong it is, is worked out from mass, density and spin (`fieldStrength`), not saved.
 - **Dust** hangs in the air of dry worlds, by how much dry ground, pressure and rain they have (`airborneDust`), and lava weathers browner under air. **Heat** shows by one curve on any ground and on hot giants, from about 900 K.
 - **Deposits** have sites, which the surface layer works out (`surfaceSurvey` in `sites.ts`) and doesn't save. Some are `buried` under newer ground, as the facts keep what was laid down and not where.

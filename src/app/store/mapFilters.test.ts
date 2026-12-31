@@ -30,11 +30,6 @@ describe('map filters (S6-26, S6-28)', () => {
     expect(filtersActive(f({ search: 'x' }))).toBe(true);
   });
 
-  it('shows clouds unless they are turned off (S16d-3)', () => {
-    expect(DEFAULT_FILTERS.layers.clouds).toBe(true);
-    expect(filtersActive(f({ layers: { ...DEFAULT_FILTERS.layers, clouds: false } }))).toBe(true);
-  });
-
   it('hides a body class, but keeps the focus and its ancestors', () => {
     const v = visibleSet(w, f({ hidden: { moon: true } }), keep);
     expect(v.bodies.has('moon')).toBe(false);

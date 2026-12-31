@@ -12,7 +12,6 @@ import {
 import { BodyTextures, type LoadTexture } from '../bodyTextures';
 import type { SurfaceDetail } from '../../store/settings';
 import { surfaceSpec } from '../../store/surfaceJob';
-import { DEFAULT_LAYERS } from '../../store/mapFilters';
 import { skyOf, type CloudMap } from '../../../model/surface/clouds';
 import { litAt, type RequestSurface } from '../../store/surfaces';
 import { ownTint } from '../bodyStyle';
@@ -46,7 +45,7 @@ function setUp() {
   const show = (px: number) => {
     frame.sphereShown.fill(1);
     frame.discPx.fill(px);
-    layer.update(frame, { surfaceDetail: 'standard', layers: DEFAULT_LAYERS });
+    layer.update(frame, { surfaceDetail: 'standard', bareGround: false });
   };
   return { layer, urls, show };
 }
@@ -84,7 +83,7 @@ describe('BodyLayer: aurorae (sprint 16d, step 9b)', () => {
   const drawn = (
     id: string,
     px: number,
-    change: { detail?: SurfaceDetail; clouds?: boolean } = {},
+    change: { detail?: SurfaceDetail; bareGround?: boolean } = {},
   ) => {
     const system = systemWithFictionalMoon();
     const frame = createMapFrame(system);
@@ -107,7 +106,7 @@ describe('BodyLayer: aurorae (sprint 16d, step 9b)', () => {
     frame.camera.position = { x: x * (1 + out), y: y * (1 + out), z: z * (1 + out) };
     layer.update(frame, {
       surfaceDetail: change.detail ?? 'high',
-      layers: { ...DEFAULT_LAYERS, clouds: change.clouds ?? true },
+      bareGround: change.bareGround ?? false,
     });
     const { aurorae } = layer.debug(id)!;
     layer.dispose();
@@ -121,8 +120,8 @@ describe('BodyLayer: aurorae (sprint 16d, step 9b)', () => {
     expect(drawn('earth', 20)).toBeNull();
     expect(drawn('earth', 400, { detail: 'generic' })).toBeNull();
     expect(drawn('mars', 400)).toBeNull();
-    // The Clouds filter is for generated worlds.
-    expect(drawn('earth', 400, { clouds: false })).toBeGreaterThan(0);
+    // Hiding clouds and air is for generated worlds.
+    expect(drawn('earth', 400, { bareGround: true })).toBeGreaterThan(0);
   });
 });
 
@@ -141,7 +140,7 @@ describe('BodyLayer: companions and rings (S16b-4, S16b-27)', () => {
     );
     frame.sphereShown.fill(1);
     frame.discPx.fill(50);
-    layer.update(frame, { surfaceDetail: 'standard', layers: DEFAULT_LAYERS });
+    layer.update(frame, { surfaceDetail: 'standard', bareGround: false });
     const lights: PointLight[] = [];
     scene.traverse((o) => o instanceof PointLight && lights.push(o));
     return { frame, layer, lights };
@@ -157,7 +156,7 @@ describe('BodyLayer: companions and rings (S16b-4, S16b-27)', () => {
     const before = at();
     expect(before[0]).toBeCloseTo(frame.world[3 * frame.indexOf['companion']!]!, -2);
     updateFrameBodies(frame, binarySystem(), 1e9, 1e9);
-    layer.update(frame, { surfaceDetail: 'standard', layers: DEFAULT_LAYERS });
+    layer.update(frame, { surfaceDetail: 'standard', bareGround: false });
     expect(at()).not.toEqual(before);
   });
 
@@ -260,7 +259,7 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
         frame.sphereShown[frame.indexOf[id]!] = 1;
         frame.discPx[frame.indexOf[id]!] = r;
       }
-      layer.update(frame, { surfaceDetail, layers: { ...DEFAULT_LAYERS, clouds } });
+      layer.update(frame, { surfaceDetail, bareGround: !clouds });
     };
     const material = (id: string) => {
       const mesh = scene.getObjectByName(id) as Mesh<never, MeshLambertMaterial>;
@@ -470,7 +469,7 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     });
     const near = { [ROCK]: 100 };
 
-    it('a closed deck’s ground isn’t asked for until the filter uncovers it', () => {
+    it('a closed deck’s ground isn’t asked for until hiding the clouds uncovers it', () => {
       const { show, names, layer, surfaces, material } = setUpWorlds(true, air(200));
       show(near);
       show(near);
@@ -558,7 +557,7 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     );
     frame.sphereShown.fill(1);
     frame.discPx.fill(50);
-    layer.update(frame, { surfaceDetail: 'high', layers: DEFAULT_LAYERS });
+    layer.update(frame, { surfaceDetail: 'high', bareGround: false });
     expect(asked).toEqual([]);
     expect(layer.debug(ICE)).toMatchObject({ textured: true, generic: 'cratered' });
     expect(layer.debug(ROCK)).toMatchObject({ textured: true });

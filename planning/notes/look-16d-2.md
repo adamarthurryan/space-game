@@ -5,7 +5,7 @@
 ## How to look
 
 - **Pictures:** the sheets in [look-16d-2/](look-16d-2/), linked below. Each world is lit from the left, with clouds and air as in play.
-- **In the game:** New game ▾ → Generated system… and the seed, or Shortlist in the system browser. Focus a world, and zoom until it fills the view. The Clouds filter bares the ground.
+- **In the game:** New game ▾ → Generated system… and the seed, or Shortlist in the system browser. Focus a world, and zoom until it fills the view. Settings → Developer → Hide clouds and air bares the ground.
 - **Below, for each Shortlist world:** what its facts (from `npm run describe`) say, and whether its picture says the same. Write what you see after "Remarks". You need not fill them all.
 
 In short: of 83 worlds, 47 tell their facts well, 24 mostly or partly, 8 weakly, and 4 are hidden by cloud. None says something false that we could see; at step 11 four did.
@@ -18,7 +18,7 @@ In short: of 83 worlds, 47 tell their facts well, 24 mostly or partly, 8 weakly,
   - Remarks:
 - **Thiandi IV:** an ocean 7.5 km deep, 290 K, simple life, a magnetic field. **Yes.** One of the best.
   - Remarks:
-- **Thiandi V:** seas frozen over, 272 K, under 36 bar of carbon dioxide. **Hidden.** The frozen seas are why it is on the Shortlist, and the cloud covers all of them. Clouds off shows them.
+- **Thiandi V:** seas frozen over, 272 K, under 36 bar of carbon dioxide. **Hidden.** The frozen seas are why it is on the Shortlist, and the cloud covers all of them. Hiding the clouds (a developer setting) shows them.
   - Remarks:
 - **Thiandi VII:** a gas giant of 404 Earths at 115 K. **Yes,** with one clean red storm.
   - Remarks:
@@ -242,5 +242,5 @@ In short: of 83 worlds, 47 tell their facts well, 24 mostly or partly, 8 weakly,
 
 ## Questions
 
-1. **Thick decks hide what a world is on the list for** (Thiandi V). True to its facts. Leave it, choose another world for the Shortlist, or give a deck breaks? **Recommend: leave it;** the Clouds filter shows the ground.
+1. **Thick decks hide what a world is on the list for** (Thiandi V). True to its facts. Leave it, choose another world for the Shortlist, or give a deck breaks? **Recommend: leave it;** the developer setting shows the ground.
 2. **Volcanic worlds with blotches** (Lurrodis I, Goda III, Thiandi II). You put these off to a later sprint. Does that still hold, now that everything else is drawn? **Recommend: yes.** Flows and volcanoes were redrawn at step 12; the blotches were left.

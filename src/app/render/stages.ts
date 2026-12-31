@@ -72,6 +72,8 @@ export interface ViewSnapshot {
   units: UnitPrefs;
   /** How finely generated worlds' own surfaces are drawn (S16d-24 in planning/sprint-16d.md). */
   surfaceDetail: SurfaceDetail;
+  /** Settings → Developer → Hide clouds and air: generated worlds without anything above their ground (S16d-3). */
+  bareGround: boolean;
 }
 
 /** What the map draws of a draft: the path through the draft nodes, and the nodes. */

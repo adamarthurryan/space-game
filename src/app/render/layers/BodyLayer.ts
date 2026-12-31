@@ -395,7 +395,7 @@ export class BodyLayer implements MapLayer {
   }
 
   /**
-   * A generated world's sky this frame: with Filters → Clouds off neither clouds, haze nor air are drawn over it.
+   * A generated world's sky this frame: with `bareGround` (Settings → Developer) neither clouds, haze nor air are drawn over it.
    * Returns whether its ground is wanted: not under a closed deck (S16d-3).
    */
   private showSky(b: BodyMesh, clouds: boolean, t: number): boolean {
@@ -425,7 +425,7 @@ export class BodyLayer implements MapLayer {
 
   /**
    * A body's aurorae this frame (sprint 16d's step 9b), made the first time they are to be seen. None on a small disc or one off the canvas,
-   * nor with Surface detail on Generic, for the slowest computers. On a generated world they go with its air, by Filters → Clouds.
+   * nor with Surface detail on Generic, for the slowest computers. On a generated world they go with its air, by `bareGround`.
    */
   private showAurora(b: BodyMesh, frame: MapFrame, seen: boolean): void {
     if (!seen) {
@@ -484,9 +484,10 @@ export class BodyLayer implements MapLayer {
 
   update(
     frame: MapFrame,
-    { surfaceDetail, layers }: Pick<ViewSnapshot, 'surfaceDetail' | 'layers'>,
+    { surfaceDetail, bareGround }: Pick<ViewSnapshot, 'surfaceDetail' | 'bareGround'>,
   ): void {
     const { world, origin } = frame;
+    const clouds = !bareGround;
     this.surfaces.begin();
     const seenAt = performance.now();
     this.phase = auroraPhase(this.phase, frame.t - this.lastT, (seenAt - this.lastSeen) / 1000);
@@ -517,10 +518,10 @@ export class BodyLayer implements MapLayer {
       );
       mesh.quaternion.setFromRotationMatrix(basis);
       if (b.skin) {
-        const ground = this.showSky(b, layers.clouds, frame.t);
+        const ground = this.showSky(b, clouds, frame.t);
         if (inView(frame, i)) {
           // The clouds first: what is seen of a world from afar.
-          if (b.cover && layers.clouds) this.surfaces.see(b.cover.skin, 2 * disc, surfaceDetail);
+          if (b.cover && clouds) this.surfaces.see(b.cover.skin, 2 * disc, surfaceDetail);
           if (ground) this.surfaces.see(b.skin, 2 * disc, surfaceDetail);
         }
       }
@@ -529,7 +530,7 @@ export class BodyLayer implements MapLayer {
         frame,
         2 * disc >= AURORA_PX &&
           surfaceDetail !== 'generic' &&
-          (layers.clouds || !b.surface) &&
+          (clouds || !b.surface) &&
           inView(frame, i),
       );
       b.clouds?.rotation.set(0, cloudDrift(frame.t), 0);

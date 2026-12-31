@@ -51,10 +51,13 @@ export const DEFAULT_GRAPHICS: Readonly<GraphicsPrefs> = Object.freeze({
 export interface DeveloperPrefs {
   /** A generated body's history in the inspector (S15-37, decision 637). Off by default. */
   generatorHistory: boolean;
+  /** Nothing drawn above the ground of generated worlds: no clouds, haze, air or aurorae (S16d-3). Off by default. */
+  bareGround: boolean;
 }
 
 export const DEFAULT_DEVELOPER: Readonly<DeveloperPrefs> = Object.freeze({
   generatorHistory: false,
+  bareGround: false,
 });
 
 /** What is persisted. New keys get a default and a sanitiser in `sanitizeSettings`. */
@@ -94,6 +97,8 @@ export function sanitizeSettings(raw: unknown): Settings {
   const sec = isRecord(raw) && isRecord(raw['sections']) ? raw['sections'] : {};
   const gfx = isRecord(raw) && isRecord(raw['graphics']) ? raw['graphics'] : {};
   const dev = isRecord(raw) && isRecord(raw['developer']) ? raw['developer'] : {};
+  const flag = (key: keyof DeveloperPrefs): boolean =>
+    typeof dev[key] === 'boolean' ? dev[key] : DEFAULT_DEVELOPER[key];
   const sections: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(sec)) {
     if (SECTION_ID.test(k) && typeof v === 'boolean') sections[k] = v;
@@ -108,12 +113,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     graphics: {
       surfaceDetail: pick(gfx['surfaceDetail'], SURFACE_DETAILS, DEFAULT_GRAPHICS.surfaceDetail),
     },
-    developer: {
-      generatorHistory:
-        typeof dev['generatorHistory'] === 'boolean'
-          ? dev['generatorHistory']
-          : DEFAULT_DEVELOPER.generatorHistory,
-    },
+    developer: { generatorHistory: flag('generatorHistory'), bareGround: flag('bareGround') },
   };
 }
 

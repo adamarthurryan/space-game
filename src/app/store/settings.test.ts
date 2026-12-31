@@ -29,7 +29,7 @@ describe('settings (S10-22)', () => {
       units: { distance: 'AU', speed: 'auto', mass: 't' },
       sections: {},
       graphics: { surfaceDetail: 'high' },
-      developer: { generatorHistory: false },
+      developer: { generatorHistory: false, bareGround: false },
     });
     expect(loadSettings().units).toEqual({ distance: 'AU', speed: 'auto', mass: 't' });
   });
@@ -73,7 +73,7 @@ describe('settings (S10-22)', () => {
       units: { distance: 'auto', speed: 'auto', mass: 'kg' },
       sections: { 'ship.details': true, 'ship.plan': false },
       graphics: { surfaceDetail: 'high' },
-      developer: { generatorHistory: false },
+      developer: { generatorHistory: false, bareGround: false },
     });
     // Setting the same value again writes nothing new.
     const before = useSettings.getState().sections;
@@ -100,10 +100,12 @@ describe('settings (S10-22)', () => {
     useSettings.getState().setDeveloper('generatorHistory', true);
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).developer).toEqual({
       generatorHistory: true,
+      bareGround: false,
     });
     expect(loadSettings().developer.generatorHistory).toBe(true);
     expect(sanitizeSettings({ developer: { generatorHistory: 'yes' } }).developer).toEqual({
       generatorHistory: false,
+      bareGround: false,
     });
     expect(sanitizeSettings({ developer: [true] }).developer.generatorHistory).toBe(false);
   });

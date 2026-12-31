@@ -98,6 +98,18 @@ export function SettingsPanel() {
         A generated body’s inspector lists what the generator did to it, from its forming to the
         present day. It gives away what the player isn’t meant to know yet.
       </p>
+      <label className={styles['check']}>
+        <input
+          type="checkbox"
+          checked={developer.bareGround}
+          onChange={(e) => useSettings.getState().setDeveloper('bareGround', e.target.checked)}
+        />
+        Hide clouds and air
+      </label>
+      <p className={styles['hint']}>
+        Generated worlds are drawn without clouds, haze, air or aurorae, so that their ground can be
+        checked.
+      </p>
     </section>
   );
 }

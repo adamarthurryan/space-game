@@ -238,6 +238,7 @@ export class MapRenderer {
       approachPick: v.approachPick?.shipId === active ? v.approachPick : null,
       units: useSettings.getState().units,
       surfaceDetail: useSettings.getState().graphics.surfaceDetail,
+      bareGround: useSettings.getState().developer.bareGround,
     };
   }
 

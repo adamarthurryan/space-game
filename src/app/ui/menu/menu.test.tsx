@@ -455,6 +455,18 @@ describe('Settings: developer (S15-36)', () => {
     expect(useSettings.getState().developer.generatorHistory).toBe(true);
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).developer.generatorHistory).toBe(true);
   });
+
+  it('Hide clouds and air is off by default, and is kept (sprint 16d)', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    const box = screen.getByRole('checkbox', { name: 'Hide clouds and air' });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await user.click(box);
+    expect(useSettings.getState().developer.bareGround).toBe(true);
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).developer.bareGround).toBe(true);
+  });
 });
 
 describe('the Keyboard shortcuts sheet (S10-24)', () => {

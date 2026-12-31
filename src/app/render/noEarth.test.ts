@@ -67,6 +67,7 @@ describe('the map with no Earth', () => {
         approachPick: null,
         units: AUTO_UNITS,
         surfaceDetail: 'standard',
+        bareGround: false,
       };
       projectionStage(f, world, view);
       const k = f.indexOf[planet]!;

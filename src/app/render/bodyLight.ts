@@ -452,7 +452,7 @@ export interface Overhead {
   /** Its clouds' map, and how much they shade: 0 for none. */
   uCover: { value: Texture };
   uCoverOn: { value: number };
-  /** The air is drawn (1) or not (0): Filters → Clouds. */
+  /** The air is drawn (1) or not (0): Settings → Developer → Hide clouds and air. */
   uAirOn: { value: number };
   /** How high its clouds stand, over its radius. */
   uLift: { value: number };

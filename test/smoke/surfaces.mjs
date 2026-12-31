@@ -2,7 +2,7 @@
 // Smoke): a cratered planet and a moon of old ice up close wear maps of their own, in sizes that follow
 // the disc; on High, the default, they are lit by their slopes, a crater on its proper side; young ice wears one of its own too;
 // the same after a reload; the shared maps with Settings → Graphics → Surface detail on Generic; the largest size on High; a new system drops the old one's; and in it, a world
-// with seas and a gas giant; and in a third, a molten world under a closed deck, whose ground is made and seen only with Clouds off; the star's glint on open water, on a world of sea and the real Earth, and not on land,
+// with seas and a gas giant; and in a third, a molten world under a closed deck, whose ground is made and seen only with Hide clouds and air on; the star's glint on open water, on a world of sea and the real Earth, and not on land,
 // ice or at night, and the flat full disc of dusty ground. And in a fourth, aurorae at night, by field and air. Screenshots surfaces-1-cratered.png to surfaces-11-aurora.png.
 //
 //   node test/smoke/run.mjs surfaces
@@ -124,9 +124,12 @@ async function look(page, id, px, turn = 0.5) {
   await sleep(300);
 }
 
-/** The Filters panel's Clouds (S16d-3). */
+/** Settings → Developer → Hide clouds and air, the other way round (S16d-3). */
 const setClouds = (page, on) =>
-  page.evaluate((on) => window.__spaceGame.view.getState().setLayer('clouds', on), on);
+  page.evaluate(async (on) => {
+    const { useSettings } = await import('/src/app/store/settings.ts');
+    useSettings.getState().setDeveloper('bareGround', !on);
+  }, on);
 
 const reaches = (page, id, level) =>
   until(async () => {
@@ -594,7 +597,7 @@ async function run(page, check) {
   }
 
   // 9. A molten world under deep air: a closed deck, lit dull red from below at night, and its ground isn't even made
-  // until Clouds is off, when it shines by itself, most where rock is open.
+  // until clouds and air are hidden, when it shines by itself, most where rock is open.
   await start(page, HOT);
   await setDetail(page, 'High');
   await look(page, hot.id, 260, 2.3);
@@ -619,11 +622,20 @@ async function run(page, check) {
     `9. its night side is lit from below, a dull red (${below})`,
   );
   await page.screenshot({ path: resolve(outDir, 'surfaces-10-deck.png') });
-  // By the panel itself.
+  // By the setting itself: a developer's, and not among the player's filters.
   await page.getByText(/^Filters/).click();
-  const clouds = page.getByLabel('Clouds', { exact: true });
-  check(await clouds.isChecked(), '9. Clouds is on in the Filters panel');
-  await clouds.uncheck();
+  check((await page.getByLabel('Clouds').count()) === 0, '9. Clouds is not in the Filters panel');
+  await page.getByText(/^Filters/).click();
+  const hide = async (on) => {
+    await page.evaluate(() => window.__spaceGame.view.getState().openMenu());
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const box = page.getByLabel('Hide clouds and air');
+    const was = await box.isChecked();
+    await box.setChecked(on);
+    await page.evaluate(() => window.__spaceGame.view.getState().closeMenu());
+    return was;
+  };
+  check((await hide(true)) === false, '9. Hide clouds and air is off in Settings → Developer');
   const molten = await reaches(page, hot.id, 2);
   sphere = await probe(page, 'bodySphere', hot.id);
   check(
@@ -632,17 +644,17 @@ async function run(page, check) {
       !molten.cloudsShown &&
       sphere.nightLights === false &&
       ice?.glows === false,
-    `9. with Clouds off, it shows its ground, which wears a glow of its own (${molten?.glows}), and ${found.ice} none (${ice?.glows})`,
+    `9. with clouds and air hidden, it shows its ground, which wears a glow of its own (${molten?.glows}), and ${found.ice} none (${ice?.glows})`,
   );
   await page.screenshot({ path: resolve(outDir, 'surfaces-7-molten.png') });
-  await clouds.check();
+  await hide(false);
   const covered = await until(async () => {
     const s = await probe(page, 'surface', hot.id);
     return s?.cloudsShown && !s.groundShown;
   }, 5000);
-  check(covered, '9. and with Clouds on again, its deck');
+  check(covered, '9. and with them shown again, its deck');
 
-  // 10. Aurorae: on the night side of a world with a live field and air, and gone with its air by Clouds; none where there is no
+  // 10. Aurorae: on the night side of a world with a live field and air, and gone with its air when that is hidden; none where there is no
   // field, whose night is black.
   await start(page, LIT);
   const cloudsOn = (id) =>
@@ -670,7 +682,10 @@ async function run(page, check) {
   await sleep(500);
   const bare = await litPixels(page, lit.field);
   const { aurorae: hidden } = await probe(page, 'bodySphere', lit.field);
-  check(hidden?.length === 0 && bare < 20, `10. and with Clouds off none (${bare} bright pixels)`);
+  check(
+    hidden?.length === 0 && bare < 20,
+    `10. and with clouds and air hidden none (${bare} bright pixels)`,
+  );
   await setClouds(page, true);
   await look(page, lit.none, 260, Math.PI);
   await cloudsOn(lit.none);
