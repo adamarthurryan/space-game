@@ -24,7 +24,7 @@ Begun 31 December 2026, one question at a time.
   - *A default game view* that shows a bit of everything, much as today, with the realistic cameras as choices. Yes to begin with; to be looked at again later.
   - *Light on the night side:* starlight, moonlight, and planetlight on moons. At a usual exposure it looks black; a longer exposure should bring out the ground by that light. Rough shares of the local sunlight, at full phase, by geometric albedo × (radius / distance)²: the Moon on the Earth 0.000003, the Earth on the Moon 0.0001, Jupiter on Io 0.015, so close moons of giants have the most to show.
 - **Aurorae now, with the closing changes** (the user):
-  - they are far too bright: make them fainter without waiting for the camera;
+  - they are far too bright: give them a realistic brightness, without waiting for the camera, and the user will judge it from there. A bright display is about 0.02 to 0.2 cd/m² (100 to 1,000 kilorayleighs of the green line), and the Earth's day side some 12,000, so at the day side's exposure none would show at all. So: work out the real value, and show it at the day's exposure and at one for the night, for the user to choose what the game's view does;
   - draw the whole ring, day side too, and let the day side's own light wash it out, in place of drawing it by night only.
 - **Question 5 confirmed:** the night side stays black but for the narrow twilight at its edge.
 - **Question 12: yes, keep buried deposits.** Some have no sign on the surface, and only a survey (radar, gravity) finds them.
