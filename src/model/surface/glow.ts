@@ -89,8 +89,9 @@ export const canGlow = ({ world, frame }: Pick<SurfaceInput, 'world' | 'frame'>)
 
 /** cd/m², a black body's at 2,042 K, where platinum freezes: what the candela was once defined by. */
 const PLATINUM = 6e5;
-/** Lux of full sunlight at the Earth, above its air; and K, a black ball's mean there. */
-const SUNLIGHT = 1.28e5;
+/** Lux of the Sun's light on ground square to it at the Earth, above its air. */
+export const SUNLIGHT = 1.28e5;
+/** K, a black ball's mean there. */
 const BLACK_BALL = 278;
 
 /**

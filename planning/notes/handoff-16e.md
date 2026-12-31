@@ -82,6 +82,20 @@ The user wants this raised when the sprint is planned, as it could bear on the c
 - **What the files must hold.** Minerals by place, ice thickness, and day and night temperatures would be layers of their own, so settle which are wanted before the maps are made ahead.
 - **A fixed set of systems can have a few oddities written by hand,** which any seed at all could not.
 
+## Handed over from sprint 16d
+
+Start with the root `CLAUDE.md`, then [generator.md](../../docs/guides/generator.md) (how a system comes to be) and [world-rendering.md](../../docs/guides/world-rendering.md) (how a world is drawn; section 20 lists where what a world is and how it looks still mix). Decisions 684 to 687 sum up the closing look.
+
+Known faults and loose ends:
+
+- **Speed:** making a continental world's largest map takes some 5.5 s against a limit of 5 (`npm run perf` fails there), and the browser's rows are near theirs. Left until maps are made ahead.
+- **Clouds' winds** use the Earth's speeds on every world.
+- **Numbers with no source read:** how long crater rays last, how fast lava rusts in thin air, the grounds' colours, 8% of volcanoes active, and the aurora's light from carbon dioxide, water, methane and rock vapour.
+- **Shader functions have a twin in TypeScript,** and the unit tests cover only the twin, so the two can drift apart. A test that draws a few known pixels would hold them together. Cameras will change these functions, so it is worth doing first.
+- **Volcanic worlds:** small volcanoes' flows look like splashes (Usa I), sulfur has stepped edges against some lava, Cialuda III keeps an odd dark patch. For the volcanic sprint.
+- **Minor bodies:** no shadow on themselves; clicks, reticles and rendezvous go by a ball; the marker is bluer than the body; real asteroids don't turn. Phobos and Deimos are still balls under maps.
+- **Twilight** is up to twice too bright against the Earth's measured one.
+
 ## Kept open, not goals
 
 - Closer views and more detail; clouds that move. Step 13's notes give what stands in the way and what it costs.

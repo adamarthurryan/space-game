@@ -3,14 +3,13 @@ import { DEG } from '../../foundation/math/units';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
 import { airHeight } from '../../model/surface/airHeight';
+import { SUNLIGHT } from '../../model/surface/glow';
 import { getBody } from '../../model/system/body';
 import { twilightOf } from './bodyStyle';
 import { caught, limbLight, skyLight } from './twilight';
 
 const real = generateRealSystem(SANDBOX_EPOCH_JD);
 const of = (id: string) => twilightOf(real, getBody(real, id), null)!;
-/** Lux on ground square to the Sun, over the Earth's air. */
-const SUNLIGHT = 133_000;
 const down = (deg: number) => -Math.sin(deg * DEG);
 
 describe('twilight (sprint 16d, closing changes)', () => {

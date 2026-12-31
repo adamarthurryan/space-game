@@ -45,9 +45,6 @@ export type FeatureKind =
   | 'volcano'
   | 'rift'
   | 'ice-scar'
-  | 'dark-side'
-  | 'stained'
-  | 'hot-pole'
   /** One whose floor never sees the sun and holds ice. */
   | 'polar-crater'
   /** A giant's, on its clouds. */

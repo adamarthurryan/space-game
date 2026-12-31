@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { greenLight, SUNLIGHT } from '../../model/surface/aurora';
+import { greenLight } from '../../model/surface/aurora';
+import { SUNLIGHT } from '../../model/surface/glow';
 import { unitOf } from './exposure';
 
 describe('exposures (sprint 16d, closing changes)', () => {

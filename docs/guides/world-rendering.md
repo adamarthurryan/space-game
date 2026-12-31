@@ -1,6 +1,6 @@
 # How a world is drawn: a guide
 
-> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** the close of sprint 16d, after its closing changes to aurorae, twilight, old lava and snow (`SURFACE_VERSION` 21).
+> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** the close of sprint 16d, after its closing changes to aurorae, twilight, old lava, snow and minor bodies (`SURFACE_VERSION` 21).
 
 This guide follows a generated world from its saved facts to the screen. It is the companion of [generator.md](generator.md), which ends where this one begins: at a body's `WorldFacts`. It covers two layers of work: working out what the world is like, place by place (`src/model/surface/`), and drawing it (`src/app/store/` for the jobs, `src/app/render/` for the materials). Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#celestial-bodies), [features.md](../features.md), [decisions.md](../decisions.md) or the folders' own `CLAUDE.md` files, those win, and this guide should be fixed.
 
@@ -457,7 +457,9 @@ In `npm run perf` the largest `continental` map takes 5.5 to 6.8 s against a lim
 
 Asteroids, comets and small moons, which have no `world`, are plain grey, lumpy shapes. Near the large end of their size they are nearly round, and toward the small end more like a potato. They have no texture, and nothing here says what they are made of. Their looks get a later sprint: composition on the surface, and variety in shape.
 
-Files: *to be filled in.*
+How far one is from round follows from its size and density, by its strength against its own weight (Lineweaver & Norman 2010, "The Potato Radius"; laboratory fragments for the small end). The lumps come from its ID, and nothing is saved. The mean radius stays the body's own, and clicks, reticles and rendezvous distances still go by a ball of that radius. Ceres and Vesta are plain too; only Phobos and Deimos keep maps, on balls.
+
+Files: `src/model/system/shape.ts` (the shape), `src/app/render/minorBody.ts` (the mesh), `layers/BodyLayer.ts` and `bodyStyle.ts` (who gets one). Sources and known faults: part 3 of the closing changes in [sprint-16d.md](../../planning/sprint-16d.md#closing-changes-part-3-plain-shapes-for-minor-bodies).
 
 ---
 

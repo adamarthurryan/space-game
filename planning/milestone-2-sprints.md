@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16c are complete. Sprint 16d (generated surfaces), added during sprint 15 as 16b was, is built ([sprint-16d.md](sprint-16d.md): maps made in a worker from saved facts) but for its closing look with the user. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16d are complete; 16d (generated surfaces, [sprint-16d.md](sprint-16d.md)) was added during sprint 15, as 16b was. Next is 16e (pre-rendered systems, cameras and sensors), of which there is only an outline: its planning starts with a discussion with the user. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -18,7 +18,7 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | 16b | Wide binaries and red giants | Meet systems with a distant second star, or round a swollen old one |
 | 16c | Body-level diversity | Find worlds and moons with characters of their own |
 | 16d | Generated surfaces | See each world's history on its face |
-| 16e (outline) | Pre-rendered systems and cameras | Open a system with no wait, and see it through different cameras |
+| 16e (outline) | Pre-rendered systems, cameras and sensors | Open a system with no wait, and see it through different cameras |
 | **Part B: exploring them** | | |
 | 17 | The known world | Start a system in partial ignorance |
 | 18 | The arrival | Fly the mothership in, and capture or be lost |
@@ -191,7 +191,7 @@ Detailed plan: [sprint-16d.md](sprint-16d.md), which settles the method (maps) a
 
 **Why here:** after sprints 16, 16b and 16c, every fact a surface shows (history, deposits and their clues, the new kinds of star, and each body's own character) exists, and the checkpoint has looked at many systems. Before sprint 17, so that one knowledge refactor can decide what of a surface is known.
 
-### Sprint 16e — Pre-rendered systems and cameras (outline only)
+### Sprint 16e — Pre-rendered systems, cameras and sensors (outline only)
 
 Added at sprint 16d's closing look; the number is provisional. Goals, what is decided, findings and questions: [handoff-16e.md](notes/handoff-16e.md).
 

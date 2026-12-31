@@ -6,8 +6,8 @@
  * an ocean of melt a thousand degrees above it. Volcanoes stand in it, their ash drawn out down the wind.
  *
  * Every such world has air of a hundred bar or more, which carries heat round it, so its day and night sides
- * differ only as much as `climate.ts` says; the open melt follows that. Bare ground for now: the clouds and
- * the glow through them are sprint 16d's step 9.
+ * differ only as much as `climate.ts` says; the open melt follows that. The clouds
+ * (`clouds.ts`) and the glow (`glow.ts`) are made apart.
  */
 
 import { createRng, fork, range } from '../../../foundation/math/rng';

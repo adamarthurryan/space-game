@@ -2,7 +2,7 @@
  * Worlds with open water: continents, dry worlds with a few small seas, and worlds of sea alone
  * (sprint 16d's steps 4 and 7b). The sea lies over exactly the share the facts give it, in the lowest ground. The
  * land goes by its crust, its rivers and its rain (`wetGround.ts`), by what lava has covered, by whether its air
- * holds oxygen to rust it (`paint.ts`), and by what grows there. Clouds come with a later step.
+ * holds oxygen to rust it (`paint.ts`), and by what grows there.
  */
 
 import { createRng, fork } from '../../../foundation/math/rng';

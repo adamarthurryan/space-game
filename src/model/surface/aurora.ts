@@ -19,7 +19,7 @@ import {
   type StarInfo,
   type WorldFacts,
 } from '../system/body';
-import { luminanceAt } from './glow';
+import { luminanceAt, SUNLIGHT } from './glow';
 import { starOf } from './input';
 
 /** A colour as it is shown on black, 0 to 1. */
@@ -493,8 +493,6 @@ export function auroraOf(system: BodySystem, id: BodyId): Aurora | null {
 /** Days of the Earth's: turning slower than this, a rocky world's field is tangled. */
 const SLOW = 3;
 
-/** Lux of the Sun's light on ground square to it, over the Earth's air (its illuminance constant, near 133,000). */
-export const SUNLIGHT = 133_000;
 const SUN_KELVIN = 5772;
 
 /** Lux of its star's light on ground square to it, over a world's air: by the star's power, its distance, and how much of the light an eye sees, less of a cool star's. */

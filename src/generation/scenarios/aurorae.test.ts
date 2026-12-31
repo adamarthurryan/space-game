@@ -7,9 +7,9 @@ import {
   fieldStrength,
   greenLight,
   hasField,
-  SUNLIGHT,
   systemAge,
 } from '../../model/surface/aurora';
+import { SUNLIGHT } from '../../model/surface/glow';
 import { findSystem } from '../systems/findSystem';
 import { generateRealSystem } from './realSystem';
 import { SANDBOX_EPOCH_JD } from './scenario';

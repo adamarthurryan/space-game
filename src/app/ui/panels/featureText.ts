@@ -21,9 +21,6 @@ const FEATURE_NAME: Readonly<Record<FeatureKind, string>> = {
   volcano: 'volcano',
   rift: 'rift',
   'ice-scar': 'ice scar',
-  'dark-side': 'dark side',
-  stained: 'stained ground',
-  'hot-pole': 'hot pole',
   'polar-crater': 'polar crater',
   storm: 'storm',
 };

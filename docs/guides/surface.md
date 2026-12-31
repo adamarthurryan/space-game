@@ -2,7 +2,7 @@
 
 `src/model/surface/` says how each generated planet and large moon looks: from the facts a world is saved with to a colour map, a normal map, a map of its glow, its clouds and its aurorae (sprint 16d). It is pure TypeScript with no graphics. It imports only `math/`, `orbital/` and `system/` (and may import `content/`). Nothing it makes is saved.
 
-This guide describes the code as it stands at the end of sprint 16d's building steps, before its closing look. The rules are in [architecture.md](../architecture.md#celestial-bodies) and, in full, in the folder's own [CLAUDE.md](../../src/model/surface/CLAUDE.md), which has an entry for every file. The code cites decisions as `S16d-<n>` ([sprint-16d.md](../../planning/sprint-16d.md)). Which facts tell two worlds of a kind apart is in [generator.md](generator.md#6-the-present-day-worlds-traits-and-what-is-going-on-now).
+This guide describes the code as it stands at the close of sprint 16d. [world-rendering.md](world-rendering.md) explains the same code at length, with the rules' sources and how worlds are drawn. The rules are in [architecture.md](../architecture.md#celestial-bodies) and, in full, in the folder's own [CLAUDE.md](../../src/model/surface/CLAUDE.md), which has an entry for every file. The code cites decisions as `S16d-<n>` ([sprint-16d.md](../../planning/sprint-16d.md)). Which facts tell two worlds of a kind apart is in [generator.md](generator.md#6-the-present-day-worlds-traits-and-what-is-going-on-now).
 
 ## 1. From facts to pictures
 
