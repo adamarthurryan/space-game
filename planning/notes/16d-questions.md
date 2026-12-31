@@ -4,6 +4,13 @@ On 29 December 2026 the user asked for the rest of the sprint to be built one st
 
 Each entry says what was done meanwhile, so nothing waits on an answer.
 
+## Answers from the closing look
+
+Begun 31 December 2026, one question at a time.
+
+- **The laptop test** looked good to the user: no trouble with performance, even on High. (No figures were given.)
+- **What lags is the first making of a planet's maps and its clouds.** The user wants to move to **pre-rendered systems:** a fixed set of systems, chosen by some process for how interesting they are, with all their pictures made ahead of time and loaded when a system is opened on the map. To be planned; not part of this sprint's building steps. It bears on questions 2 and 24.
+
 ## Decisions
 
 1. **The magnetic field's strength.** The save keeps only whether a world has a field. Should the generator store the strength (the size of an aurora's ring; radiation later)? *Meanwhile:* aurorae use a size worked out from facts already saved.
