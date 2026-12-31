@@ -35,6 +35,22 @@ Begun 31 December 2026, one question at a time.
   - *How much* is to be modelled too, by physics and not for looks (the user isn't sold on the present level, which was cut a good deal, and didn't mind the dustier look). Worlds should differ, some with much more and some with less. Today it is a line drawn through two points, Mars (0.5) and the Earth's deserts (0.3), by pressure and share of sea alone; it knows no gravity, wind, spin, sunlight, grains or storms. It may also be too low for dry worlds: the Earth's desert air is soon carried off and rained out, and a world of nothing but desert has nowhere to lose its dust but by its falling. To work from: the wind it takes to lift a grain (air's density, gravity), what winds there are (sunlight, spin, pressure), how much loose grain, how fast it falls or is rained out. Test cases: Mars calm and in a global storm, the Earth, Titan, Venus. To look up: published models of dust on dry exoplanets (Boutle et al. 2020, from memory).
 - **Question 19: keep the Earth's tint.** No more work on how the real Solar System's planets look: the user thinks they won't be part of the final game. (A leaning, not yet a change to the game's concept. They stay useful as test cases for the generator and the maps.)
 - **Question 25:** taken up by the answers on pre-rendering and the camera; the list in step 13's notes goes to both.
+- **Questions 3, 14, 15, 23 and 26:**
+  - *now, with the closing changes:* Kesi V's snow in rows; the few black flows that still look cut out (with the old flows of questions 21 and 22);
+  - *the volcanic worlds sprint:* dark, dull worlds and their soft blotches;
+  - *later:* pale crust that hardly shows and stained pools (reworked anyway when clues follow a world's history), salt pans at crater walls and blocky close up;
+  - *left alone:* Thiandi V's frozen seas under cloud, and Mercury's contrast.
+- **Minor bodies** (the user finds them jarring as they are): give them a plain, featureless shape, if it can be done simply: near round at the large end of their mass and radius, more like a potato at the small end, and drawn at a scale that fits their size. A simple version goes with the closing changes; the rest to the sprint below.
+- **For the later sprint on how things look** (with or beside the camera): look deeply at stars and suns, and at minor bodies.
+
+All questions are answered. Still open to the user: remarks on [look-16d-2.md](look-16d-2.md), if any.
+
+### What follows from them
+
+1. **Closing changes of sprint 16d:** aurorae (realistic brightness, the whole ring), physical twilight, the Clouds filter to a developer setting; lasting flows of extinct volcanoes, softer fresh ones, Kesi V's snow; plain shapes for minor bodies.
+2. **A pre-rendering sprint, to be planned:** a fixed set of chosen systems; the whole generation record as a file for each, with fields (strength, axis, and those under hydrogen), ocean salt and "once melted" worked out by the generator, and clues that follow them; maps made ahead, layer by layer, holding what a world is (temperature, not glow); local dust by a physical model.
+3. **A camera sprint, to be planned after it:** the notes under questions 6, 10, 16, 18 and 20.
+4. **Later:** the volcanic worlds sprint; stars, suns and minor bodies; the rule for crater rays.
 
 ## Decisions
 
