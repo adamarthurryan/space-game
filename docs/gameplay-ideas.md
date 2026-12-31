@@ -95,6 +95,22 @@ These block planning or building the next milestone.
   - _Idea, not scheduled:_ **close binaries**, with planets round both stars or round one. Patched conics handle neither well.
   - _Parked:_ **neutron stars**. A supernova and the star's kick destroy or eject most planets; the few known pulsar planets probably formed from debris afterwards. Deadly radiation (milestone 3) and almost no light: an exotic scenario rather than a variety of system.
 
+## What generated systems lack
+
+From a talk with the user on 31 December 2026: what does the real solar system have that ours don't, that would add to play or to research? **The cost of making systems up** is that a world holds only what the rules can make, so a careful player could learn the rules and have nothing left to find. **The gain** is that every world has a whole, consistent past with a true answer that nobody can look up, and one rule adds a thing to every world that should have it. Claude's list, which the user asked to keep; none of it is confirmed.
+
+- **Evidence** _(first, in Claude's view):_ samples, dating, isotopes, trapped gases, layered ground. The histories are rich, but a player has almost no way to uncover them.
+- **Particular places** _(second):_ lava tubes, craters in lasting shadow, layered cliffs, landslides, ore bodies with a shape and depth. Surveys, landing and bases all need them.
+- **The star's activity, and events during play** _(third):_ solar weather (see "Events and failures"), radiation belts, eruptions, impacts, a comet breaking up. History now stops at the present day.
+- **Insides:** ice thickness by place, underground water, quakes, uneven gravity (which also disturbs low orbits), local magnetism.
+- **Air by height and in motion:** air described level by level, as Venus is mild some 50 km up; seasons, dust storms, lightning. Other liquids are under "System generation".
+- **Between bodies:** gas and dust from one coating or feeding another, as Io feeds Jupiter's belts; meteorites from other worlds; meteor streams.
+- **Small bodies with character:** rubble piles, contact binaries, asteroids with moons.
+- **Visitors** from other stars, and a true Oort cloud.
+- **Oddities without a known answer,** as Iapetus's ridge is. Ours always have one, as the generator wrote it.
+
+_Ways to fill the gaps:_ work out fine detail for a place only when it is surveyed, always the same from the seed; write a few oddities by hand into the pre-rendered systems, to fit their histories; let evidence fit more than one past, so that there is a question to settle.
+
 ## Exploration and discovery
 
 - _Idea:_ knowledge comes in tiers:

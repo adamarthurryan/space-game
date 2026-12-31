@@ -65,6 +65,14 @@ It may be too much for one sprint. The user asked for one that holds both; if pl
 - How are wavelengths nobody can see drawn: grey, false colour, a scale?
 - What does the generator lack for them? The layers hold temperature and ground type, but not minerals by place, nor day and night temperatures.
 
+## For the discussion: what generated systems lack
+
+The user wants this raised when the sprint is planned, as it could bear on the cameras. The list is in [gameplay-ideas.md](../../docs/gameplay-ideas.md#what-generated-systems-lack). Where it touches this sprint (Claude's reading, to discuss):
+
+- **A camera is only as interesting as what there is to find with it.** Heat could show recent flows, vents and thin ice; infrared bands, minerals; radar, lava tubes' collapsed roofs and ground under cloud; ultraviolet, aurorae and plumes. So choose the cameras and the missing detail together: for each camera, what does it show that the eye doesn't, and what does that tell of the world's past?
+- **What the files must hold.** Minerals by place, ice thickness, and day and night temperatures would be layers of their own, so settle which are wanted before the maps are made ahead.
+- **A fixed set of systems can have a few oddities written by hand,** which any seed at all could not.
+
 ## Kept open, not goals
 
 - Closer views and more detail; clouds that move. Step 13's notes give what stands in the way and what it costs.
