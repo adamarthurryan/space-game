@@ -23,7 +23,7 @@ SurfaceInput ──▶ surfaceFeatures      what is where: basins, seas, volcano
    │
    ├─▶ skyOf, weatherOver ──▶ cloudMap   clouds, by the winds over a day
    └─▶ surfaceSurvey                     features, and where each deposit lies
-auroraOf(system, id)                     rings of light round the magnetic poles
+auroraOf(system, id)                     rings of light round the magnetic poles, with their brightness in cd/m²
 ```
 
 | Step | Knows | Doesn't know |

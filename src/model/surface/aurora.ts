@@ -19,6 +19,7 @@ import {
   type StarInfo,
   type WorldFacts,
 } from '../system/body';
+import { luminanceAt } from './glow';
 import { starOf } from './input';
 
 /** A colour as it is shown on black, 0 to 1. */
@@ -35,10 +36,10 @@ export interface AuroraOval {
 
 export interface Aurora {
   ovals: readonly [north: AuroraOval, south: AuroraOval];
-  /** How bright, over the Earth's: the power that comes down in it. */
+  /** The power that comes down on each square metre of it, over the Earth's (`EARTH_FLUX`). */
   strength: number;
-  /** How bright it looks for its strength, over the Earth's green: an eye is slow to red and violet light. */
-  visible: number;
+  /** cd/m², its mean over the ring, looked at from straight above: what an eye sees of it, slow as that is to red and violet light. */
+  luminance: number;
   /**
    * How much of it the wind drives, and not the planet's own spin, 0 to 1: a wind's ring is wider, brighter and nearer the
    * equator towards midnight; a spin's is narrow and even.
@@ -264,8 +265,28 @@ export function ovalSize(stands: number, far = 1): number {
   return Math.min(Math.asin(Math.min(far ** 1.5 / Math.sqrt(out), 1)), WIDEST);
 }
 
-/** How strongly a giant's own spin drives its ring, over what the wind does at the Earth: so that Jupiter's is some ten times the Earth's and Saturn's is under it (to an eye, some 1,000 and a few to 100 kilorayleighs: Dyudina et al. 2016, who quote Vasavada et al. 1999 for Jupiter). */
-const SPIN_POWER = 0.6;
+/**
+ * How strongly a giant's own spin drives its ring, over what the wind does at the Earth: by Jupiter, whose ring Galileo's camera saw from straight above at 80 to 300
+ * kilorayleighs of visible light (Vasavada et al. 1999, J. Geophys. Res. 104, 27133), which takes some 100 mW/m² at hydrogen's `LIGHT_YIELD`. Its 130 and Saturn's 5 kilorayleighs
+ * come out of this one number.
+ */
+const SPIN_POWER = 3.4;
+
+// ---- Brightness ---------------------------------------------------------------------------------
+
+/** cd/m² of a thousand rayleighs at a wavelength (nm), for an eye that takes this share of it: 1 R is 10¹⁰ / 4π photons a second to the square metre and steradian. */
+export const candelas = (kilorayleighs: number, nm: number, eye: number): number =>
+  ((kilorayleighs * 1e13) / (4 * Math.PI)) * (1.98645e-16 / nm) * 683 * eye;
+/** …of oxygen's green line, which lies where an eye sees best. */
+export const greenLight = (kilorayleighs: number): number => candelas(kilorayleighs, 557.7, 0.9966);
+/**
+ * mW/m² that electrons bring down over the Earth's ring, in the mean of all weather: 17.4 GW a hemisphere (Newell, Sotirelis & Wing 2009, J. Geophys. Res. 114, A09207: 12.6
+ * diffuse, 3.3 and 1.5 in arcs), over a ring 23° in radius and some 6° wide, 1.0 × 10¹³ m². So a mean of about 2.5 kilorayleighs, between classes I (1) and II (10)
+ * of the scale observers use; a III (100) comes in storms and a IV (1000) hardly ever.
+ */
+export const EARTH_FLUX = 1.7;
+/** Kilorayleighs of the green line to the mW/m²: 1.73 ± 0.51 and 1.23 ± 0.44 on two nights (Steele & McEwen's comparison of the ground's and HILAT's measurements). */
+const GREEN_YIELD = 1.5;
 
 // ---- Colour -------------------------------------------------------------------------------------
 
@@ -293,44 +314,50 @@ const LIGHTS: Readonly<Record<Exclude<AtmosphereGas, 'none'> | 'oxygen', Light>>
   'rock-vapour': { low: [1, 0.8, 0.35], body: [1, 0.62, 0.18], high: [1, 0.36, 0.1] },
 };
 /**
- * How bright an eye finds each gas's light, over as many photons of oxygen's green line, which lies where it sees best. Of hydrogen's two lines it sees a
- * tenth or less of the red one's, and of nitrogen's violet not much more unless it is used to the dark. Round figures, between day and night sight.
+ * cd/m² that each gas gives an eye for every mW/m² of electrons. Oxygen's is measured, and nitrogen's and hydrogen's are worked out from measurements; the rest are
+ * judgements beside those.
+ *
+ * - *Nitrogen:* its red bands give some 900 to 2,400 kilorayleighs where the green line gives 100 (Gattinger & Vallance Jones 1974; Shemansky 1968), mostly past 700 nm: about a
+ *   tenth of them where an eye sees a fourteenth part as well as green; its violet (0.2 kilorayleighs to the mW/m², Rees & Luckey 1974) adds next to nothing.
+ * - *Hydrogen:* Jupiter's, see `SPIN_POWER`: 1.5 kilorayleighs of all visible light to the mW/m², of which about half is its red line, a quarter the blue one and the rest spread evenly.
+ * - *Carbon dioxide:* the green line, seen on Mars in 2024 at 0.1 kilorayleighs, but for unknown power: half the Earth's yield.
+ * - *Water, methane:* hydrogen's lines and violet. *Rock vapour:* sodium's yellow line, as good to an eye as the green.
  */
-const VISIBLE: Readonly<Record<keyof typeof LIGHTS, number>> = {
-  nitrogen: 0.6,
-  oxygen: 1,
-  'carbon-dioxide': 0.6,
-  hydrogen: 0.15,
-  water: 0.4,
-  methane: 0.3,
-  'rock-vapour': 1,
+const LIGHT_YIELD: Readonly<Record<keyof typeof LIGHTS, number>> = {
+  nitrogen: 0.08 * greenLight(GREEN_YIELD),
+  oxygen: greenLight(GREEN_YIELD),
+  'carbon-dioxide': 0.5 * greenLight(GREEN_YIELD),
+  hydrogen: candelas(0.75, 656.3, 0.073) + candelas(0.37, 486.1, 0.185) + candelas(0.37, 600, 0.19),
+  water: 0.1 * greenLight(GREEN_YIELD),
+  methane: 0.05 * greenLight(GREEN_YIELD),
+  'rock-vapour': greenLight(GREEN_YIELD),
 };
 
 /** The weight of living worlds' oxygen beside all their other gas: a fifth of the Earth's air, and most of its light. */
 const OXYGEN_WEIGHT = 5;
 
-/** The colours of a mixture: each gas by its share, and the brightest part made whole. */
+/** The colours of a mixture: each gas by its share, and the brightest part made whole; and the cd/m² it gives for a mW/m². */
 export function auroraColours({
   main,
   gases,
   oxygen,
-}: Pick<WorldFacts['atmosphere'], 'gases' | 'main' | 'oxygen'>): Light & { visible: number } {
+}: Pick<WorldFacts['atmosphere'], 'gases' | 'main' | 'oxygen'>): Light & { perFlux: number } {
   const parts: [Light, number, number][] = Object.entries(gases).map(([gas, bar]) => [
     LIGHTS[gas as keyof typeof LIGHTS],
     bar,
-    VISIBLE[gas as keyof typeof LIGHTS],
+    LIGHT_YIELD[gas as keyof typeof LIGHTS],
   ]);
-  if (parts.length === 0 && main !== 'none') parts.push([LIGHTS[main], 1, VISIBLE[main]]);
+  if (parts.length === 0 && main !== 'none') parts.push([LIGHTS[main], 1, LIGHT_YIELD[main]]);
   const total = parts.reduce((sum, [, w]) => sum + w, 0);
-  if (oxygen) parts.push([LIGHTS.oxygen, OXYGEN_WEIGHT * total, VISIBLE.oxygen]);
+  if (oxygen) parts.push([LIGHTS.oxygen, OXYGEN_WEIGHT * total, LIGHT_YIELD.oxygen]);
   const all = parts.reduce((sum, [, w]) => sum + w, 0);
-  const visible = parts.reduce((sum, [, w, v]) => sum + w * v, 0) / Math.max(all, 1e-9);
+  const perFlux = parts.reduce((sum, [, w, v]) => sum + w * v, 0) / Math.max(all, 1e-9);
   const mix = (at: keyof Light): AuroraColour => {
     const c = [0, 1, 2].map((k) => parts.reduce((sum, [l, w]) => sum + w * l[at][k]!, 0));
     const most = Math.max(...c, 1e-9);
     return [c[0]! / most, c[1]! / most, c[2]! / most];
   };
-  return { low: mix('low'), body: mix('body'), high: mix('high'), visible };
+  return { low: mix('low'), body: mix('body'), high: mix('high'), perFlux };
 }
 
 // ---- Where --------------------------------------------------------------------------------------
@@ -451,11 +478,12 @@ export function auroraOf(system: BodySystem, id: BodyId): Aurora | null {
   const spin = envelope
     ? (SPIN_POWER * spinOf(body) * body.radius) / (JUPITER_SPIN * JUPITER_RADIUS)
     : 0;
-  const { visible, ...colours } = auroraColours(world?.atmosphere ?? REAL_AIR[id] ?? HYDROGEN_AIR);
+  const { perFlux, ...colours } = auroraColours(world?.atmosphere ?? REAL_AIR[id] ?? HYDROGEN_AIR);
+  const strength = (field / EARTH_FIELD) * (wind + spin);
   return {
     ovals: [oval(north), oval(south)],
-    visible,
-    strength: (field / EARTH_FIELD) * (wind + spin),
+    strength,
+    luminance: strength * EARTH_FLUX * perFlux,
     windy: wind / (wind + spin),
     colours,
     ...heights(body, world),
@@ -464,3 +492,21 @@ export function auroraOf(system: BodySystem, id: BodyId): Aurora | null {
 }
 /** Days of the Earth's: turning slower than this, a rocky world's field is tangled. */
 const SLOW = 3;
+
+/** Lux of the Sun's light on ground square to it, over the Earth's air (its illuminance constant, near 133,000). */
+export const SUNLIGHT = 133_000;
+const SUN_KELVIN = 5772;
+
+/** Lux of its star's light on ground square to it, over a world's air: by the star's power, its distance, and how much of the light an eye sees, less of a cool star's. */
+export function daylight(system: BodySystem, id: BodyId): number {
+  const body = getBody(system, id);
+  const { luminosity, temperature } = starOf(system, body).star ?? {
+    luminosity: 1,
+    temperature: SUN_KELVIN,
+  };
+  const seen = (kelvin: number) => luminanceAt(kelvin) / kelvin ** 4;
+  return (
+    ((SUNLIGHT * luminosity) / distanceOf(system, body) ** 2) *
+    (seen(temperature) / seen(SUN_KELVIN))
+  );
+}

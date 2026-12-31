@@ -19,17 +19,23 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { createRng, fork, next } from '../../foundation/math/rng';
-import type { Aurora, AuroraOval } from '../../model/surface/aurora';
+import type { Aurora, AuroraColour, AuroraOval } from '../../model/surface/aurora';
+import { AURORA_EXPOSURE, FILM, unitOf, type Exposure } from './exposure';
+import { CAUGHT, SKY_LIGHT, twilightUniforms, type Twilight } from './twilight';
 
 /**
- * Draws a body's aurorae (sprint 16d's step 9b): two rings of curtains of light, one round each magnetic pole, on the night side
- * alone. `model/surface/aurora.ts` says where, how strong and of what colour.
+ * Draws a body's aurorae (sprint 16d's step 9b): two rings of curtains of light, one round each magnetic pole, by night and by day.
+ * `model/surface/aurora.ts` says where, how bright and of what colour.
  *
  * Nothing here is a painted ring. Each pixel's line of sight is followed through the layer of air that shines, in `STEPS` pieces from the
  * tops to the lower edge. Three curtains hang in it, along lines that a tiled noise folds, and what a piece of the way gathers from a curtain is
  * worked out exactly, so thin curtains don't break up: seen from above they are fine bright lines, and slantwise broad veils, taller at the limb.
  *
- * Only a band of the sphere round each ring is given to the GPU, and none of it by day, behind the body, small or off the canvas. All bodies share one program and one
+ * **What washes them out** is the light behind them, and no mask. Each pixel works out how bright the ground, clouds and sky under it are, in the same cd/m² as the aurora, and draws what
+ * the aurora adds to a picture of both at one exposure (`exposure.ts`): film(ground + aurora) − film(ground). On the night's exposure the day side is burnt out, and nothing can be added to
+ * white; at the day's the aurora is thousands to millions of times fainter than what it is added to. So it shows by day at neither. The ground itself is drawn at the day's exposure, whichever this has.
+ *
+ * Only a band of the sphere round each ring is given to the GPU, and none of it behind the body, small or off the canvas. All bodies share one program and one
  * noise texture, and what differs is in uniforms.
  */
 
@@ -42,11 +48,28 @@ const STEPS = 5;
 // ---- Brightness and time ------------------------------------------------------------------------
 
 /**
- * How bright one is drawn, 0 to 1, by its strength over the Earth's. An eye tells ratios, and the real ones span ten thousand to one; and
- * all are drawn far brighter than life, or none would show. The Earth's is about half as bright as its day side.
+ * The mean over a ring (`halfWidth` either side of its line), from straight above, of the light the shader below sums up, before `uBright`: 0.42 for the Earth, more for a wider ring, whose
+ * folds fill it better, and 1.03 where a planet's spin drives it. Measured from the shader itself, drawn as numbers and not colours, over thirteen worlds and eight seeds, and good to
+ * some 15%. With it a ring's mean is its true `luminance`, and the shader only says how that is shared out: its folds come out about twice as bright from above,
+ * and brighter yet along the limb.
  */
-export const auroraShown = (strength: number): number =>
-  Math.min(Math.max(0.62 * strength ** 0.3, 0.16), 1);
+const meanSum = (size: number, windy: number): number => {
+  const spin = 1.03;
+  return spin + windy * (0.21 + 0.54 * size - spin);
+};
+
+/** What part of its light the ground, clouds and all, sends back behind an aurora: about the Earth's. Only in twilight does it matter. */
+const BEHIND = 0.3;
+
+const luminanceOf = ([r, g, b]: AuroraColour): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/** The light a body's aurorae are seen against. */
+export interface AuroraLight {
+  /** Lux of its star's light on ground square to it (`daylight` in `model/surface/aurora.ts`). */
+  lux: number;
+  /** Its air past the edge of day. */
+  twilight: Twilight | null;
+}
 
 /** Seconds of game time in which the folds change to others: some minutes, as real arcs do. */
 const FOLD_LIFE = 240;
@@ -73,18 +96,8 @@ const halfWidth = (windy: number): number => WIDTH.spin + WIDTH.wind * windy;
 export const ovalReach = (oval: AuroraOval, windy: number): number =>
   oval.size * (1 + BAND * halfWidth(windy));
 
-/**
- * Whether any of a ring can be seen: some of it is in the night, and some on the side towards the eye. `pole`, `star` and `eye` are in one frame, in body radii, the
- * first two unit vectors.
- */
-export function ovalInSight(
-  reach: number,
-  top: number,
-  pole: Vector3,
-  star: Vector3,
-  eye: Vector3,
-): boolean {
-  if (pole.angleTo(star) + reach <= Math.PI / 2) return false;
+/** Whether any of a ring is on the side towards the eye. `pole`, a unit vector, and `eye` are in one frame, in body radii. */
+export function ovalInSight(reach: number, top: number, pole: Vector3, eye: Vector3): boolean {
   const horizon = Math.acos(Math.min(1 / eye.length(), 1)) + Math.acos(1 / top);
   return pole.angleTo(eye) - reach < horizon;
 }
@@ -173,13 +186,23 @@ uniform vec4 uOval;
 uniform float uFold;
 uniform vec2 uPlace;
 uniform float uPhase;
-uniform float uShown;
+// cd/m² to one of what is summed below, and to one of the scene's units; the star's light, lux.
+uniform float uBright;
+uniform float uUnit;
+uniform float uLux;
+uniform float uTall;
+uniform vec3 uSky;
+uniform vec3 uOzone;
+uniform float uDeck;
 uniform float uPixel;
 uniform vec3 uLow;
 uniform vec3 uBody;
 uniform vec3 uHigh;
 uniform sampler2D uNoise;
 varying vec3 vAt;
+${CAUGHT}
+${SKY_LIGHT}
+${FILM}
 
 // What a piece of the way gathers from a curtain whose light falls off as (1 + x²)^-1.5: its ends lie x0 and x1 from the curtain's line.
 float gathered( const in float x0, const in float x1 ) {
@@ -227,10 +250,19 @@ void main() {
   float side = gl_FrontFacing ? -1.0 : 1.0;
   float foot = uPixel * length( vAt - uEye );
 
-  // Most of the band is only there for slanting looks: done with at once where the way misses the ring, or is in the day.
+  // What is behind it, cd/m²: the ground the way ends on, or just past the limb the lit air there and the glare of the ground beside it, which are as good as that.
+  vec3 under = b2 < 1.0 ? c - sqrt( 1.0 - b2 ) * d : c / sqrt( b2 );
+  float up = dot( under, uStar );
+  float held = caught( up, uTall );
+  vec3 falls = uDeck > 0.0 ? vec3( held ) : max( up, 0.0 ) + skyLight( up, held, uTall, uSky, uOzone );
+  vec3 behind = ${(BEHIND / Math.PI).toFixed(6)} * uLux * falls / uUnit;
+  vec3 ground = film( behind );
+  // Burnt out already: nothing can be added.
+  if ( min( ground.r, min( ground.g, ground.b ) ) >= 0.9999 ) return;
+
+  // Most of the band is only there for slanting looks: done with at once where the way misses the ring.
   vec3 first = ( c + side * sqrt( uShell.y * uShell.y - b2 ) * d ) / uShell.y;
   vec3 last = ( c + side * sqrt( max( low * low - b2, 0.0 ) ) * d ) / low;
-  if ( min( dot( first, uStar ), dot( last, uStar ) ) >= 0.0 ) return;
   vec2 way0;
   vec2 way;
   float noon;
@@ -263,10 +295,9 @@ void main() {
     vec3 n = p / r;
     float z = ( r - uShell.x ) / tall;
     float v = across( n, r, way, noon, wide );
-    float night = smoothstep( 0.0, -0.22, dot( n, uStar ) );
     vec4 at = vec4( v, 0.0, 0.0, 0.0 );
     vec3 lit = vec3( 0.0 );
-    if ( abs( v ) < ${BAND.toFixed(1)} && night > 0.0 ) {
+    if ( abs( v ) < ${BAND.toFixed(1)} ) {
       float lod = log2( max( texels * uOval.w / max( abs( dot( n, d ) ), 0.25 ), 1e-3 ) );
       // Little change across the ring: folds, and not closed loops.
       vec2 uv = vec2( turnOf( way ), 0.6 * v * uOval.y / round1 );
@@ -277,7 +308,7 @@ void main() {
       at.yzw = vec3( v + bend, foot / wide / max( abs( dot( n, d ) ), 0.12 ), ray );
       // Each curtain has its own bright stretches, and ends.
       vec3 faces = vec3( mid.b, wide1.b * 0.5 + fine.b * 0.5, mid.g * 0.6 + wide1.g * 0.4 );
-      float fade = night * smoothstep( ${BAND.toFixed(1)}, 1.5, abs( v ) ) * mix( 1.0, 0.25, uOval.z * noon ) * ( 0.45 + 1.1 * wide1.b ) * mix( 0.35 + 1.5 * smoothstep( 0.3, 0.75, wide1.g ), 1.0, uOval.z );
+      float fade = smoothstep( ${BAND.toFixed(1)}, 1.5, abs( v ) ) * mix( 1.0, 0.25, uOval.z * noon ) * ( 0.45 + 1.1 * wide1.b ) * mix( 0.35 + 1.5 * smoothstep( 0.3, 0.75, wide1.g ), 1.0, uOval.z );
       lit = fade * smoothstep( vec3( 0.3, 0.4, 0.42 ), vec3( 0.66, 0.72, 0.74 ), faces );
       // The veil they hang in, stronger towards the equator.
       at.x = fade * ( exp( - v * v * ( v > 0.0 ? 0.5 : 1.1 ) ) * ( 0.35 + 0.9 * mid.b ) );
@@ -321,11 +352,8 @@ void main() {
     at0 = at;
     lit0 = lit;
   }
-  // As an eye takes it: the brightest pales a little and never burns out, and keeps its colour.
-  float most = max( sum.r, max( sum.g, sum.b ) );
-  float full = 1.0 - exp( - 1.6 * most );
-  vec3 seen = uShown * full * mix( sum / max( most, 1e-5 ), vec3( 1.0 ), 0.22 * full * full );
-  gl_FragColor = vec4( seen, 1.0 );
+  // What it adds to a picture of what is behind it.
+  gl_FragColor = vec4( max( film( behind + sum * uBright / uUnit ) - ground, 0.0 ), 1.0 );
 }
 `;
 
@@ -362,6 +390,9 @@ function bandGeometry(oval: AuroraOval, windy: number, base: number, top: number
   return g;
 }
 
+/** So high in scale heights that its light ends at the terminator. */
+const NO_AIR: Twilight = { tall: 1e5, depth: [0, 0, 0], ozone: [0, 0, 0], deck: false };
+
 const UP = new Vector3(0, 1, 0);
 const inverse = new Matrix4();
 const buffer = new Vector2();
@@ -381,14 +412,20 @@ export class AuroraRings {
   private readonly rings: Ring[];
   private readonly top: number;
 
-  constructor(aurora: Aurora) {
+  constructor(aurora: Aurora, light: AuroraLight, exposure: Exposure = AURORA_EXPOSURE) {
     this.group.name = 'aurora';
     this.top = aurora.top;
-    this.rings = aurora.ovals.map((oval, k) => this.ring(aurora, oval, k));
+    this.rings = aurora.ovals.map((oval, k) => this.ring(aurora, oval, k, light, exposure));
   }
 
-  private ring(aurora: Aurora, oval: AuroraOval, k: number): Ring {
-    const { colours, windy, base, top, seed, strength, visible } = aurora;
+  private ring(
+    aurora: Aurora,
+    oval: AuroraOval,
+    k: number,
+    { lux, twilight }: AuroraLight,
+    exposure: Exposure,
+  ): Ring {
+    const { colours, windy, base, top, seed, luminance } = aurora;
     const wide = oval.size * halfWidth(windy);
     const fold = Math.min(1, WIDEST_FOLDS / wide);
     const uniforms = {
@@ -408,7 +445,10 @@ export class AuroraRings {
       uFold: { value: fold },
       uPlace: { value: new Vector2(((seed + 37 * k) % 997) / 997, ((seed + 71 * k) % 991) / 991) },
       uPhase: { value: 0 },
-      uShown: { value: auroraShown(strength * visible) },
+      uBright: { value: luminance / (meanSum(oval.size, windy) * luminanceOf(colours.body)) },
+      uUnit: { value: unitOf(exposure, lux) },
+      uLux: { value: lux },
+      ...twilightUniforms(twilight ?? NO_AIR),
       uPixel: { value: 0 },
       uLow: { value: new Vector3(...colours.low) },
       uBody: { value: new Vector3(...colours.body) },
@@ -457,7 +497,7 @@ export class AuroraRings {
    */
   update(star: Vector3, eye: Vector3, phase: number): void {
     for (const { mesh, pole, reach, turn, uniforms } of this.rings) {
-      mesh.visible = ovalInSight(reach, this.top, pole, star, eye);
+      mesh.visible = ovalInSight(reach, this.top, pole, eye);
       if (!mesh.visible) continue;
       const here = uniforms.uStar.value.copy(star).applyQuaternion(turn);
       const long = Math.max(Math.hypot(here.x, here.z), 1e-6);

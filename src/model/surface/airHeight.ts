@@ -15,7 +15,7 @@ const EARTH_ALOFT = 255;
 
 /**
  * Titan's smog thins out over 45 km a scale height near where its limb is as good as opaque (García Muñoz & Cabrera 2018, Mon. Not. R. Astron. Soc.
- * 473, 1801), over the 18 km of nitrogen as cold as its light from the Sun makes it: smog soaks up starlight, warms the air it hangs in, and thins out no faster
+ * doi 10.1093/mnras/stx2428), over the 18 km of nitrogen as cold as its light from the Sun makes it: smog soaks up starlight, warms the air it hangs in, and thins out no faster
  * than that. The only smog measured so, and so every world's.
  */
 const SMOG_TALL = 45 / 18.3;

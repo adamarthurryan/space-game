@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DEG } from '../../foundation/math/units';
-import { auroraOf, fieldStrength, hasField, systemAge } from '../../model/surface/aurora';
+import {
+  auroraOf,
+  daylight,
+  EARTH_FLUX,
+  fieldStrength,
+  greenLight,
+  hasField,
+  SUNLIGHT,
+  systemAge,
+} from '../../model/surface/aurora';
 import { findSystem } from '../systems/findSystem';
 import { generateRealSystem } from './realSystem';
 import { SANDBOX_EPOCH_JD } from './scenario';
@@ -30,6 +39,27 @@ describe('aurorae of the real planets', () => {
     for (const id of ['earth', 'saturn', 'uranus', 'neptune'])
       expect(of('jupiter').strength).toBeGreaterThan(5 * of(id).strength);
     expect(of('jupiter').windy).toBeLessThan(0.5);
+  });
+
+  it('is as bright as measured, to an eye (sprint 16d, closing changes)', () => {
+    // The Earth's mean ring: between classes I and II, 1 and 10 kilorayleighs of green, of which a class IV is as bright as moonlit ground, 0.2 cd/m².
+    expect(greenLight(1000)).toBeCloseTo(0.19, 1);
+    expect(of('earth').luminance).toBeGreaterThan(greenLight(1));
+    expect(of('earth').luminance).toBeLessThan(greenLight(10));
+    // Jupiter's 80 to 300 kilorayleighs of all visible light, at hydrogen's 1.5 to the mW/m²: brighter than the Earth's, but not as its power is.
+    const kilorayleighs = 1.5 * EARTH_FLUX * of('jupiter').strength;
+    expect(kilorayleighs).toBeGreaterThan(80);
+    expect(kilorayleighs).toBeLessThan(300);
+    const over = of('jupiter').luminance / of('earth').luminance;
+    expect(over).toBeGreaterThan(3);
+    expect(over).toBeLessThan(of('jupiter').strength / 3);
+    // Saturn's: a few to 100 (Dyudina et al. 2016).
+    expect(1.5 * EARTH_FLUX * of('saturn').strength).toBeGreaterThan(2);
+  });
+
+  it('knows how bright daylight is', () => {
+    expect(daylight(system, 'earth')).toBeCloseTo(SUNLIGHT, -4);
+    expect(daylight(system, 'saturn') / SUNLIGHT).toBeCloseTo(1 / 91, 3);
   });
 
   it("makes Saturn's some 15° wide and the southern the wider, as seen, and Uranus's far from its spin axis", () => {

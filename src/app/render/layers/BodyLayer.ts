@@ -24,7 +24,7 @@ import { glowLook } from '../../../model/surface/glow';
 import { familyOf } from '../../../model/surface/layers';
 import { makeupOf, type Makeup } from '../../../model/surface/makeup';
 import { eyeWhite } from '../../../model/surface/paint';
-import { auroraOf } from '../../../model/surface/aurora';
+import { auroraOf, daylight } from '../../../model/surface/aurora';
 import type { SurfaceDetail } from '../../store/settings';
 import { requestEarthWind } from '../../store/surfaces';
 import { createOverhead, lightBody, setCover, setWind, type Overhead } from '../bodyLight';
@@ -462,7 +462,12 @@ export class BodyLayer implements MapLayer {
     }
     if (b.aurora === undefined) {
       const aurora = auroraOf(this.system, b.body.id);
-      b.aurora = aurora && new AuroraRings(aurora);
+      b.aurora =
+        aurora &&
+        new AuroraRings(aurora, {
+          lux: daylight(this.system, b.body.id),
+          twilight: b.twilight?.ground ?? null,
+        });
       if (b.aurora) b.mesh.add(b.aurora.group);
     }
     if (!b.aurora) return;

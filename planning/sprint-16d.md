@@ -1333,3 +1333,30 @@ Mercury 0.021 to 0.027 at 5 km (shipped map 0.074); Callisto 0.061 to 0.070 (0.0
 One test does less than the plan says: a frame's bearings are tested on 250 seeds, not 1,000.
 
 **Checks.** `npm test`: 3,037 passed. Lint, build and format check pass. The full `npm run smoke`: all 17 files, `transfers` and `saves` among them, in 505 s. `npm run perf`: 24 of 25 passed; `continental` fails (5.6 s against 5). The system browser's rows passed this time, at 4.7 ms against 5; at step 13 they took 5.3 to 5.9, so they lie at their limit.
+
+### Closing changes, part 1: aurorae, twilight and the Clouds filter
+
+**Aurorae have their real brightness.** `Aurora.luminance` (`model/surface/aurora.ts`) is a ring's mean to an eye, in cd/m², in place of `visible`; `auroraShown`'s power law is gone, so ratios between worlds are the true ones.
+
+- *From power to light.* The Earth's ring takes 17.4 GW a hemisphere in the mean of all weather (Newell, Sotirelis & Wing 2009), 1.7 mW/m². Electrons give 1.5 kilorayleighs of green light for each (measured: 1.73 and 1.23), and a kilorayleigh of green is 0.00019 cd/m². So the mean ring is 0.0004 cd/m². The observers' classes I to IV (1, 10, 100, 1,000 kilorayleighs) are 0.0002 to 0.2.
+- *Other gases,* for the same power: nitrogen 0.08 of oxygen's light, hydrogen about 0.15, carbon dioxide 0.5, water 0.1, methane 0.05, rock vapour 1. The first two are worked out from measurements; **the last four are judgements.**
+- *Jupiter's* was too weak: Galileo saw 80 to 300 kilorayleighs of visible light from above. `SPIN_POWER` went from 0.6 to 3.4 for it, giving 130, and Saturn 5. All worlds whose spin drives their ring gain with it.
+- *Shared out by the shader.* What it sums up was measured from above over thirteen worlds and eight seeds (`meanSum`, good to 15%), so a ring's mean is right. Its folds are only about twice the mean; real arcs are narrower and brighter than that.
+
+**Exposure** (`app/render/exposure.ts`). `AURORA_EXPOSURE` is `'night'` or `'day'`. The day's is each world's own daylight. The night's is a real photograph's: an aurora from the space station at f/1.4, a quarter of a second, ISO 6400, which by a light meter's rule puts 0.015 cd/m² at middle grey. It wasn't fitted to any look.
+
+**Day side.** Whole rings are drawn, with no mask. The map's picture is exposed for the day, so adding night-exposed light to it would show aurorae in daylight. Instead each pixel works out the light behind the aurora in cd/m² (ground at 0.3 reflection, twilight counted) and adds film(behind + aurora) − film(behind) at the one exposure. By day that is nothing, at either exposure, and in twilight it fades by itself. Not counted: a companion star's light, a moon's, and city lights.
+
+**What comes out.** At the night's exposure the Earth's common ring is 5 of 255 from above, a trace; nitrogen's and weak ones don't show; Jupiter's is faint. The strongest, on giants and hot worlds at some 200 times the Earth's power, **are as bright as before or brighter,** and that is what the numbers say. Storms, ten times and more the mean, aren't modelled.
+
+**Twilight** (`twilight.ts`, `airHeight.ts`). There was something to replace: `DUSK`, `dusk` and a 15° wrap on real worlds' limbs, all for looks. Now `caught` says how much starlight air catches past sunset, by the world's radius in scale heights, and `skyLight` how much of it clear air sends down, with ozone. Ground, clouds, the air's light and the limb go by it, at the day side's exposure.
+
+- *Against the Earth's:* 980 lux at sunset by geometry, 740 at sunset as seen, where some 400 is measured; 5.0 with the Sun 6° down, where 3 is. So **up to twice too bright,** as nothing but clear air is reckoned with, and still black on screen a few degrees into the night.
+- *Titan's:* a tenth of full light at sunset, 1.6% at 12° down; its smog's scale height, 45 km, is measured (García Muñoz & Cabrera 2018).
+- Most worlds gain a faint, narrow edge. It is wide on Titan, on a small moon with half a bar, under smog and on a hot sub-Neptune, whose air stands high beside their size. Worlds without air are as they were, and night-side ice shows no more than before.
+
+**The Clouds filter** is now Settings → Developer → Hide clouds and air, off by default. It bares generated worlds as before and leaves the real Earth alone.
+
+**Tests whose rule the user changed.** The filter's: the Filters panel now must not have Clouds, and "shows clouds unless turned off" is replaced by one for the setting. Aurorae: "draws stronger ones brighter, in a range an eye can follow" is gone with the power law, and new ones hold the brightness to measurements; "is not drawn when all its ring is in daylight" now asks only whether it is behind the body, and the smoke test checks that none shows by day. The smoke test counts a pixel as lit from 8 of 255, not 40, in all its three counts, as real aurorae are dimmer. `dusk`'s test went with it, replaced by `twilight.test.ts`.
+
+**For the user:** which exposure, from the pictures; and whether aurorae should have weather, so that storms show now and then.

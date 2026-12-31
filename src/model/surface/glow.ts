@@ -54,7 +54,7 @@ const LIGHT = Float64Array.from(
   (_, k) => radiance(Math.floor(k / 3) * STEP)[k % 3]!,
 );
 const luminance = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-const luminanceAt = (kelvin: number): number => luminance(...radiance(kelvin));
+export const luminanceAt = (kelvin: number): number => luminance(...radiance(kelvin));
 
 /**
  * **The one curve of brightness by heat** (sprint 16d's step 12), for melt, hot ground and hot gas alike. Light is drawn in by a power:

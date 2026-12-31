@@ -308,7 +308,47 @@ async function colourAt(page, x, y) {
   }, shot);
 }
 
-/** How many pixels of a body's inner disc in the night are clearly lit, on the page. */
+/** The brightest value, of 255, of the Earth's aurora drawn alone from over its magnetic pole: with its star high over that pole or under it, at an exposure. */
+const ringAlone = (page, starUp, exposure) =>
+  page.evaluate(
+    async ([starUp, exposure]) => {
+      const source = await (await fetch('/src/app/render/surfaceTextures.ts')).text();
+      const three = await import(source.match(/from "([^"]*\/three\.js[^"]*)"/)[1]);
+      const { AuroraRings } = await import('/src/app/render/auroraMaterial.ts');
+      const { auroraOf, daylight } = await import('/src/model/surface/aurora.ts');
+      const { generateRealSystem } = await import('/src/generation/scenarios/realSystem.ts');
+      const system = generateRealSystem(2461000.5);
+      const rings = new AuroraRings(
+        auroraOf(system, 'earth'),
+        { lux: daylight(system, 'earth'), twilight: null },
+        exposure,
+      );
+      const ring = rings.group.children[0];
+      ring.quaternion.identity();
+      ring.material.uniforms.uStar.value.set(0, starUp, 0);
+      const renderer = new three.WebGLRenderer({ preserveDrawingBuffer: true });
+      renderer.setSize(200, 200, false);
+      renderer.toneMapping = three.ACESFilmicToneMapping;
+      const scene = new three.Scene();
+      scene.add(ring);
+      const camera = new three.OrthographicCamera(-0.6, 0.6, 0.6, -0.6, 0.1, 1000);
+      camera.position.set(0, 100, 0);
+      camera.up.set(0, 0, 1);
+      camera.lookAt(0, 0, 0);
+      renderer.render(scene, camera);
+      const canvas = new OffscreenCanvas(200, 200).getContext('2d');
+      canvas.drawImage(renderer.domElement, 0, 0);
+      const { data } = canvas.getImageData(0, 0, 200, 200);
+      let most = 0;
+      for (let k = 0; k < data.length; k++) if (k % 4 < 3) most = Math.max(most, data[k]);
+      renderer.dispose();
+      renderer.forceContextLoss();
+      return most;
+    },
+    [starUp, exposure],
+  );
+
+/** How many pixels of a body's inner disc in the night are lit, on the page: over 8 of 255, as an aurora is drawn no brighter than it is. */
 async function litPixels(page, id) {
   const { x, y, disc } = await probe(page, 'body', id);
   const canvas = await page.locator('main canvas').boundingBox();
@@ -329,7 +369,7 @@ async function litPixels(page, id) {
     const { data } = canvas.getImageData(0, 0, image.width, image.height);
     let lit = 0;
     for (let k = 0; k < data.length; k += 4)
-      if (Math.max(data[k], data[k + 1], data[k + 2]) > 40) lit++;
+      if (Math.max(data[k], data[k + 1], data[k + 2]) > 8) lit++;
     return lit;
   }, shot);
 }
@@ -692,6 +732,15 @@ async function run(page, check) {
     `10. ${LIT}'s ${lit.field}, with a field and air, has aurorae at night: ${bright} bright pixels round ${pole}`,
   );
   await page.screenshot({ path: resolve(outDir, 'surfaces-11-aurora.png') });
+  const alone = {
+    night: await ringAlone(page, -1, 'night'),
+    day: await ringAlone(page, 1, 'night'),
+    exposed: await ringAlone(page, -1, 'day'),
+  };
+  check(
+    alone.night > 2 && alone.day === 0 && alone.exposed === 0,
+    `10. the Earth's shows at night (${alone.night} of 255), and neither by day (${alone.day}) nor at the day's exposure (${alone.exposed})`,
+  );
   await setClouds(page, false);
   await sleep(500);
   const bare = await litPixels(page, lit.field);
