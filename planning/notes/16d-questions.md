@@ -10,6 +10,7 @@ Begun 31 December 2026, one question at a time.
 
 - **The laptop test** looked good to the user: no trouble with performance, even on High. (No figures were given.)
 - **What lags is the first making of a planet's maps and its clouds.** The user wants to move to **pre-rendered systems:** a fixed set of systems, chosen by some process for how interesting they are, with all their pictures made ahead of time and loaded when a system is opened on the map. To be planned; not part of this sprint's building steps. It bears on questions 2 and 24.
+- **Question 1: yes, and the field's axis too.** The generator saves each field's strength and its axis (how far it leans from the spin axis, and which way). The aurora code already works out a lean, a direction and an offset of the middle from the seed (`dipoleOf` in `aurora.ts`), so these move into the generator's saved facts together. Goes into one new save format with whatever question 11 adds.
 
 ## Decisions
 
