@@ -140,6 +140,7 @@ describe('fromSave (test 6)', () => {
     const planet = Object.values(w.system.bodies).find((b) => b.class === 'planet')!;
     planet.world = {
       surface: 'icy',
+      seed: 1,
       temperature: 120,
       atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
       ice: { polar: false, subsurface: true, global: true },

@@ -30,9 +30,10 @@ export { ruleText } from './evolution/rules';
  * save holds its whole system. 9: bodies' deposits (S16-7 in planning/sprint-16.md). 10: wide
  * binaries, red giants, belts' populations and rings (planning/sprint-16b.md). 11: body-level
  * diversity (planning/sprint-16c.md), from its climate fixes on (S16c-9 to S16c-11). 12: its part
- * 2, from giants without the tuning and the new ages on (S16c-41, S16c-33).
+ * 2, from giants without the tuning and the new ages on (S16c-41, S16c-33). 14: only the craters that show are counted
+ * (`CRATERS_SEEN`, sprint 16d).
  */
-export const GENERATOR_VERSION = 12;
+export const GENERATOR_VERSION = 14;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -516,6 +517,10 @@ export interface Bombarded {
   basins: number;
   /** The typical speed of what strikes it, km/s (`hitSpeed`). */
   speed: number;
+  /** Solar masses: the star it circles, for `widestCrater` on the body as stage 6 leaves it. */
+  starMass: number;
+  /** km: the widest crater its basins were drawn up to (`widestCrater`). */
+  widest: number;
 }
 
 /** An embryo's blow to a planet (S16c-38), for its moon (S16c-44) and what it leaves (S16c-29). */
@@ -580,6 +585,11 @@ export interface WorkingSystem {
   heat: Record<BodyId, InteriorHeat>;
   /** Stage 6's present day by body (S15-31): every planet and moon above the major-body mass. */
   worlds: Record<BodyId, WorldFacts>;
+  /**
+   * W/m², averaged over the globe: the starlight taken in today by each body with seas at its
+   * surface, for the conversion's `capEdgeOf` (S16d-12). Others aren't listed.
+   */
+  sunlight: Record<BodyId, number>;
   /** Deposits by body, placed last in stage 6 (S16-7); a body without any has no entry. */
   deposits: Record<BodyId, Deposit[]>;
   /** Planets' rings, outward (S16b-20), made after the belts in stage 6; empty before. */

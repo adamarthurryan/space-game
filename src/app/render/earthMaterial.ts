@@ -1,4 +1,5 @@
 import { Color, Mesh, MeshLambertMaterial, type SphereGeometry, type Texture } from 'three';
+import { patchShader } from './shaderPatches';
 
 /**
  * Earth's clouds and night lights (S8b-7 in planning/archive/sprint-8b.md).
@@ -19,7 +20,7 @@ export const cloudDrift = (t: number): number => ((t / CLOUD_DRIFT_PERIOD) % 1) 
 export function addNightLights(material: MeshLambertMaterial, night: Texture): void {
   material.emissiveMap = night;
   material.emissive = new Color(0xffffff);
-  material.onBeforeCompile = (shader) => {
+  patchShader(material, 'night-lights', (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
@@ -30,9 +31,7 @@ export function addNightLights(material: MeshLambertMaterial, night: Texture): v
   }
 #endif`,
     );
-  };
-  material.customProgramCacheKey = () => 'night-lights';
-  material.needsUpdate = true;
+  });
 }
 
 /** A cloud shell for a sphere of unit radius, as its child; hidden until its map loads. */

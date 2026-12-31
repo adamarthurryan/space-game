@@ -5,18 +5,86 @@
 // errors (and the shared console watch), never on the numbers: software rendering is noisy, and
 // 60 fps is checked by hand in a real browser.
 //
-//   npm run smoke            (all smoke files)
-//   node test/smoke/perf.mjs (this one)
+//   npm run smoke:perf
+//
+// PERF_SEED=seed-4 measures a generated system instead (sprint 16d): the body PERF_BODY (default
+// gen-p1) focused, its disc 350 px in radius so that it fills the map, at ×1, with
+// Settings → Surface detail on PERF_DETAIL (default high, as the game's; generic, standard). `frames` over the run is the figure to
+// compare there: the stages' times leave out the drawing itself, which
+// SwiftShader does in another process. Either way SwiftShader says nothing of a real GPU.
 
 import { resolve } from 'node:path';
 import { outDir, smoke, url } from './lib.mjs';
 
+const SEED = process.env.PERF_SEED;
+const DETAIL = process.env.PERF_DETAIL ?? 'high';
+const BODY = process.env.PERF_BODY ?? 'gen-p1';
 const RUN_MS = Number(process.env.PERF_RUN_MS ?? 20_000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Prints the frame statistics, the whole frame's first. */
+function table(stats) {
+  console.log(`  ${''.padEnd(26)}${'median'.padStart(8)}${'p95'.padStart(8)}${'max'.padStart(8)}`);
+  for (const [name, s] of Object.entries(stats).sort(([a], [b]) =>
+    a === 'frame' ? -1 : b === 'frame' ? 1 : 0,
+  )) {
+    console.log(`  ${name.padEnd(26)}${fmt(s.median)}${fmt(s.p95)}${fmt(s.max)}`);
+  }
+}
+
 const fmt = (x) => (x >= 100 ? x.toFixed(0) : x.toFixed(2)).padStart(8);
 
-await smoke('Performance report (sprint 10)', async (page, check) => {
+const setDetail = (page) =>
+  page.addInitScript(
+    (surfaceDetail) =>
+      localStorage.setItem('space-game.settings', JSON.stringify({ graphics: { surfaceDetail } })),
+    DETAIL,
+  );
+
+/** One generated system's body filling the view (sprint 16d). */
+async function closeUp(page, check) {
+  await setDetail(page);
+  await page.goto(url);
+  await page.waitForFunction(() => window.__spaceGame?.frame);
+  const made = await page.evaluate((seed) => window.__spaceGame.generated(seed), SEED);
+  check(made.ok, `${SEED} loads`);
+  await sleep(1000);
+  await page.evaluate(
+    (id) => window.__spaceGame.view.getState().focusOn({ kind: 'body', id }),
+    BODY,
+  );
+  await sleep(1500);
+  await page.evaluate((id) => {
+    const g = window.__spaceGame;
+    g.setCamera({ distance: (g.camera().distance * g.body(id).disc) / 350 });
+  }, BODY);
+  // Its maps made and loaded.
+  await sleep(15_000);
+  const { frames, stats, disc, sphere } = await page.evaluate(
+    async ([id, ms]) => {
+      const g = window.__spaceGame;
+      g.perf(true);
+      let frames = 0;
+      const end = performance.now() + ms;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        frames++;
+      }
+      return { frames, stats: g.perf().stats, disc: g.body(id).disc, sphere: g.bodySphere(id) };
+    },
+    [BODY, RUN_MS],
+  );
+  await page.screenshot({ path: resolve(outDir, 'perf-2-generated.png') });
+  console.log(
+    `\n  ${SEED} ${BODY}, ${DETAIL}, ${disc.toFixed(0)} px in radius, textured ${sphere.textured}: ` +
+      `${frames} frames in ${(RUN_MS / 1000).toFixed(0)} s`,
+  );
+  table(stats);
+  check(frames > 0 && sphere.textured, 'frames were drawn, with a map');
+}
+
+const stress = async (page, check) => {
+  await setDetail(page);
   await page.goto(url);
   await page.waitForFunction(() => window.__spaceGame?.frame);
 
@@ -68,11 +136,8 @@ await smoke('Performance report (sprint 10)', async (page, check) => {
     `\n  ${frames} frames in ${(RUN_MS / 1000).toFixed(0)} s (the last 600 kept), ` +
       `${years.toFixed(2)} sim years, ~${drops} drops to ×1 re-warped`,
   );
-  console.log(`  ${''.padEnd(26)}${'median'.padStart(8)}${'p95'.padStart(8)}${'max'.padStart(8)}`);
-  for (const [name, s] of Object.entries(stats).sort(([a], [b]) =>
-    a === 'frame' ? -1 : b === 'frame' ? 1 : 0,
-  )) {
-    console.log(`  ${name.padEnd(26)}${fmt(s.median)}${fmt(s.p95)}${fmt(s.max)}`);
-  }
+  table(stats);
   check(frames > 0 && stats['frame'] !== undefined, 'frame statistics were collected');
-});
+};
+
+await smoke('Performance report (sprint 10)', SEED ? closeUp : stress);

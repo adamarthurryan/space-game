@@ -104,6 +104,7 @@ const VALUES: BodyStateValues = {
 
 const WORLD: WorldFacts = {
   surface: 'cratered',
+  seed: 1,
   temperature: 250,
   atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
@@ -903,7 +904,14 @@ describe('the concentrated deposits (S16-11, step 5)', () => {
     const springs = [impact(400, { hotWater: true }), impact(350), impact(300, { hotWater: true })];
     expect(alone('crater-springs', struck(springs))).toHaveLength(2);
     const tonnes = (basins: number) => {
-      const cratering = { level: 'heavy' as const, density: 1, basins, flooded: 0 };
+      const cratering = {
+        level: 'heavy' as const,
+        density: 1,
+        basins,
+        flooded: 0,
+        dated: [],
+        lavaCover: 0,
+      };
       const [d, ...rest] = alone('impact-sulfides', struck(springs, { world: { cratering } }));
       expect(rest).toEqual([]);
       return d!.tonnes;

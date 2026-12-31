@@ -13,6 +13,7 @@ import {
   drawSpike,
   MAX_CRATER_RADII,
   poisson,
+  resizedCrater,
   rainAt,
   SPIKE_CRATERS,
   SPIKE_DECAY,
@@ -144,6 +145,24 @@ describe('basins (S16c-38)', () => {
     const median = BASIN_KM * (mean(drawn.map((d) => d.count)) / Math.LN2) ** (1 / CRATER_SLOPE);
     expect(sizes[200]! / median).toBeGreaterThan(0.85);
     expect(sizes[200]! / median).toBeLessThan(1.1);
+  });
+
+  it('read for a smaller body: the same draws from the law cut off lower (S16d-7)', () => {
+    const [draw] = drawn;
+    const lower = 0.4 * widest;
+    const small = (km: number) => resizedCrater(km, widest, lower);
+    for (const { craterKm } of draw!.largest)
+      expect(resizedCrater(craterKm, widest, widest)).toBe(craterKm);
+    // The ends go to the ends, the order holds, and a small crater hardly changes.
+    expect(small(widest)).toBeCloseTo(lower, 6);
+    expect(small(BASIN_KM)).toBeCloseTo(BASIN_KM, 6);
+    expect(small(2 * BASIN_KM)).toBeLessThan(small(3 * BASIN_KM));
+    expect(small(350) / 350).toBeGreaterThan(0.98);
+    // The same share of the law is under each: what `drawBasins` would have drawn there.
+    const least = BASIN_KM ** -CRATER_SLOPE;
+    const under = (km: number, most: number) =>
+      (least - km ** -CRATER_SLOPE) / (least - most ** -CRATER_SLOPE);
+    expect(under(small(900), lower)).toBeCloseTo(under(900, widest), 12);
   });
 
   it('none on a body too small for one, or too young', () => {

@@ -18,6 +18,8 @@ const LAYERS = [
   { name: 'math', group: 'foundation' },
   { name: 'orbital', group: 'foundation' },
   { name: 'system', group: 'model' },
+  // Surfaces are made in a worker from saved facts alone (S16d-18): no ships, clock or generator.
+  { name: 'surface', group: 'model', only: ['math', 'orbital', 'system'] },
   { name: 'sim', group: 'model' },
   { name: 'knowledge', group: 'model' },
   { name: 'economy', group: 'model' },

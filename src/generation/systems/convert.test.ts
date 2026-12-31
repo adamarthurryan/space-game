@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nextUint32 } from '../../foundation/math/rng';
 import { J2000_JD } from '../../foundation/math/time';
 import { AU_KM, DEG, SECONDS_PER_HOUR, TWO_PI } from '../../foundation/math/units';
 import { angleBetween, cross, dot, negate, norm, scale } from '../../foundation/math/vec3';
@@ -30,7 +31,7 @@ import {
   SMALL_BODY_DAY_HOURS,
 } from './convert';
 import { evolutionStage } from './evolution/evolve';
-import { stageRng } from './seed';
+import { purposeRng, stageRng } from './seed';
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem, generateSystem, runStages } from './generate';
 import { seedsOf } from './stats';
@@ -78,6 +79,7 @@ const handMade = (star: StarFacts, bodies: WorkingBody[]): WorkingSystem =>
 /** A world with this air (one gas) at this temperature. */
 const airWorld = (main: AtmosphereGas, pressure: number, temperature: number): WorldFacts => ({
   surface: 'desert',
+  seed: 1,
   temperature,
   atmosphere: { pressure, main, gases: main === 'none' ? {} : { [main]: pressure }, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
@@ -186,6 +188,19 @@ describe('convertSystem (S13-1, S13-23 to S13-25)', () => {
     expect(day).toBeLessThanOrEqual(DAY_HOURS[1]);
   });
 
+  it('gives each world a surface seed from a stream of its own (S16d-10)', () => {
+    const ws = runStages('seed-1');
+    const { system, planets, moons } = convertSystem(ws, J2000_JD);
+    const conversion = stageRng(ws.seed, 'conversion');
+    const worlds = [...planets, ...moons].filter((b) => b.world);
+    expect(worlds.length).toBeGreaterThan(5);
+    for (const { id, world } of worlds) {
+      expect(world!.seed).toBe(nextUint32(purposeRng(conversion, id, 'surface')));
+      expect(system.bodies[id]!.world!.seed).toBe(world!.seed);
+    }
+    expect(new Set(worlds.map((b) => b.world!.seed)).size).toBe(worlds.length);
+  });
+
   it('needs the star, and leaves its input unchanged', () => {
     const before = structuredClone(ws);
     convertSystem(ws, J2000_JD);
@@ -196,7 +211,8 @@ describe('convertSystem (S13-1, S13-23 to S13-25)', () => {
   it('puts stage 6’s present day on each planet, with its atmosphere height (S15-31, S15-32)', () => {
     for (const p of planets) {
       const b = system.bodies[p.id]!;
-      expect(b.world).toEqual(ws.worlds[p.id]);
+      // All but its surface's seed, drawn here (S16d-10).
+      expect({ ...b.world, seed: 0 }).toEqual(ws.worlds[p.id]);
       expect(p.world).toEqual(b.world);
       expect(p.runaway).toBe(ws.states[p.id]!.runaway);
       expect(b.atmosphereHeight).toBe(atmosphereHeightOf(b.world!, b.mu, b.radius));

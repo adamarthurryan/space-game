@@ -5,7 +5,7 @@
 //   SCREENS_DIR=<out-dir> node test/smoke/screens.mjs
 //
 // The pictures go to the folder given (default test/smoke/out/screens, git-ignored), named
-// 01-start.png to 19-moons-hot-giant.png, so a before and an after run can be compared side by side.
+// 01-start.png to 25-world-gaseous.png, so a before and an after run can be compared side by side.
 // It fails only if the app can't be driven; it checks nothing else.
 
 import { mkdirSync } from 'node:fs';
@@ -99,6 +99,59 @@ const SYSTEMS = [
   ['18', 'grand-tack', migrated('grand-tack')],
   ['19', 'hot-giant', migrated('hot-giant')],
 ];
+
+/** Six kinds of generated world close up (sprint 16d), each the first planet of its kind by seed. */
+const WORLDS = ['continental', 'ocean', 'desert', 'volcanic', 'cratered', 'gaseous'].map(
+  (surface, k) => {
+    const { seed, found } = findSystem(`a ${surface} planet`, ({ system }) => {
+      const id = Object.values(system.bodies).find(
+        (b) => b.class === 'planet' && b.world?.surface === surface,
+      )?.id;
+      return id && { id };
+    });
+    return [`${20 + k}-world-${surface}`, seed, found.id];
+  },
+);
+
+/** A generated world filling the map from its day side, wearing its largest map, and its clouds if it has any. */
+async function closeUp(page, name, seed, id) {
+  await store(page, (g, seed) => g.generated(seed), seed);
+  await until(
+    () => store(page, (g, seed) => g.world.getState().scenario.params.seed === seed, seed),
+    15_000,
+  );
+  await store(page, (g) => g.view.getState().resetFilters());
+  await focus(page, id);
+  await until(() => store(page, (g) => !g.camera().animating), 5000);
+  for (let k = 0; k < 2; k++) {
+    await store(
+      page,
+      (g, id) => {
+        const { world, disc } = g.body(id);
+        g.setCamera({
+          yaw: Math.atan2(-world[1], -world[0]) + 0.9,
+          pitch: 0.2,
+          distance: (g.camera().distance * disc) / 300,
+        });
+      },
+      id,
+    );
+    await sleep(400);
+  }
+  await until(
+    () =>
+      store(
+        page,
+        (g, id) => {
+          const s = g.surface(id);
+          return (s.level === 2 || !s.groundShown) && (s.sky === null || s.clouds === 2);
+        },
+        id,
+      ),
+    40_000,
+  );
+  await shot(page, name);
+}
 
 async function run(page) {
   await page.goto(url, { waitUntil: 'networkidle' });
@@ -251,6 +304,7 @@ async function run(page) {
     await zoomUntil(page, moon, 0.3);
     await shot(page, `${number}-moons-${name}`);
   }
+  for (const [name, seed, id] of WORLDS) await closeUp(page, name, seed, id);
 }
 
 const server = await startServer();

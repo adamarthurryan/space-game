@@ -1,8 +1,8 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** sprint 16c's close, through step 16f, named strays that fit the drifters (`GENERATOR_VERSION` 12; the closing look's reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md), show the systems as they were before steps 16c to 16f).
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** the close of sprint 16d, after its closing look. In that sprint `src/generation/systems/` gained facts for surfaces: each world's `seed`, `water`, `dried` seas, `ice.capEdge`, dated basins and `lavaCover`; and its counts of craters and basins were put right (`GENERATOR_VERSION` 14, `SAVE_VERSION` 8; sections 6 and 10). Nothing in the folder has changed since step 9c: the later steps and the closing changes were about how the facts are drawn, which has a guide of its own, [world-rendering.md](world-rendering.md). Section 11 has what the closing look decided for the next sprint. Sprint 16c's closing reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) show the systems as they were before steps 16c to 16f.
 
-A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md)), cited in the code as `S<sprint>-<n>`.
+A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
 ## Contents
 
@@ -31,7 +31,7 @@ generateSystem({ seed, epochJd }) → { system, summary, history }
 
 - **`system`** is an ordinary `BodySystem` (`model/system/`): the star, an optional companion star, planets, moons, asteroids, dwarf planets and comets on Keplerian rails, with spins, rings, belts and background groups, and for each planet and large moon a `WorldFacts` (surface, air, ocean, life, traits…) and a list of deposits. The game plays it exactly like the real Solar System.
 - **`summary`** is what the `BodySystem` doesn't say: each planet's kind and make-up, moons' origins and resonant chains, the star's late life, the companion, swallowed and thawed bodies, hidden results such as life under ice that ended. The browser, the statistics and the map's tints read it.
-- **`history`** is each body's log, from "collapsed" to "present-day", for the developer view and later for surveys and storytelling.
+- **`history`** is each body's log, from "collapsed" to "present-day", for the developer view and later for surveys and storytelling. A save doesn't hold it (decision 636); the closing look of sprint 16d replaces that with a record for each system (section 11).
 
 The generator is **pure and deterministic**: the same seed and version always give the same system, to the bit, on any machine. It imports only `math/`, `orbital/`, `content/` and `model/system/` (the lint enforces it), so systems can be made and compared without a game: `npm run systems` runs thousands in seconds.
 
@@ -48,7 +48,7 @@ It is played through `generation/scenarios/generatedScenario.ts`, which builds t
 - **Dice for events, not for outcomes.** Impacts, snowballs and the time plates take to start are drawn. Life and deposits are not: where their conditions hold, they are there (decisions 664 and 665). Only sentient life waits on a draw.
 - **Working types stay private.** Inside the folder the stages pass `WorkingSystem`, `WorkingBody`, `WorkingMoon` and `WorkingSmallBody` (AU, solar or Earth masses, years). Only the conversion turns them into km, kg and GM.
 - **Everything is logged, and the log replays.** Every event a stage or rule causes is a `HistoryEntry`; stage 6's entries list exactly the values they changed, plus one `present-day` entry for steady drift, so replaying a body's entries gives its final state (S15-10). The tests check this over a thousand seeds.
-- **The version is raised by hand.** `GENERATOR_VERSION` (now 12) changes once per sprint that changes systems; generated scenarios record it. A fixture of hashes of 300 whole systems (`fixtures/generator12.json`) fails any change that moves a seed by accident; it is re-recorded on purpose, with a note.
+- **The version is raised by hand.** `GENERATOR_VERSION` (now 14) changes once per sprint that changes systems; generated scenarios record it. A fixture of hashes of 300 whole systems (`fixtures/generator14.json`) fails any change that moves a seed by accident; it is re-recorded on purpose, with a note.
 - **Physics first, numbers sourced.** Each constant is named at the top of its file with its source (Zeng 2016 for radii, Kopparapu et al. 2014 for both edges of the habitable zone, Holman and Wiegert 1999 for binaries, Zahnle and Catling 2017 for the cosmic shoreline…). Hand-made Solar System analogues pin the physics before the thousand-seed shares are tuned.
 
 ## 3. The pipeline at a glance
@@ -267,7 +267,51 @@ The rest of `WorldFacts`:
 - volcanism at the surface;
 - surface life;
 - `surfaceAge` (age − `renewedAt`);
-- `cratering`: a level (light, moderate, heavy, saturated), the density behind it, and the basins still showing, the largest, and how many lava has flooded.
+- `cratering`: a level (light, moderate, heavy, saturated), the density of craters of 1 km or more that **show**, and the basins still showing, the largest, and how many lava has flooded. For the surfaces (sprint 16d) also the **dated basins** that show, up to three, each with its width, its age and whether lava filled it (the oldest first, as many as the share of all basins), and `lavaCover`, the share of the ground lava has reached. The density is at most 0.034 per km² (`CRATERS_SEEN`): 2.2% of the closest packing, by counts on the Moon (Minton et al. 2019), which is also the whole Moon's (Robbins 2019). Within the evolution a surface goes on filling to 10% (0.154): that says how battered it is, and gives the level.
+
+What else a surface is made from (sprint 16d, S16d-10 to S16d-13):
+- `seed`: a whole number of the world's own, drawn in the conversion, from which everything placed by chance on its surface comes;
+- `water`: the depth and cover of its seas, or of the ice on a rocky world's ground, also where it is too thin (under 100 m) to count as `ice.global`. 3.8 km covers everything and less covers its share, as in the albedo;
+- `dried`: the share past seas covered and how long ago the last went; only while the ground they lay on is still there, and not under global ice. `evolveBody` notes the seas as it goes;
+- `ice.capEdge`: how far down the polar caps of a world with seas reach (below).
+
+**Polar caps** (`capEdge.ts`, S16d-12). On a world with seas that isn't locked to its star, the caps reach down to the latitude where the year's mean temperature falls to 273.15 K. A linear energy-balance model gives the temperature by latitude: the sunlight each latitude gets in a year at that tilt, less what the air carries away, which grows with its pressure and falls with its molar mass and the spin squared. Earth comes out at about 66°. The conversion works it out, since it knows the pole and the spin. It doesn't set `ice.polar`, which means ice in the sunless craters of an airless world and brings polar deposits. Few worlds have caps, 13 in a thousand seeds, as most sea worlds are 290 K or warmer.
+
+Ice on a world *without* seas isn't given an edge: `frozenWater` (`model/surface/frozen.ts`) works out from the saved facts that thin ice lies at the poles, on the night side of a locked world, or along the equator of one tilted 54° to 126°, over `water.cover` of the ground.
+
+Weak points of the rule:
+- The limit decides Earth. Models that count the ice's own brightness use 263 K, which here would leave Earth no cap.
+- Ice doesn't brighten the ground, and there are no seasons, sea currents or land. Earth's real poles are colder than it gives.
+- How heat transport goes with the spin is doubtful for slow spinners.
+- Whether snow reaches the pole of a world with small seas isn't asked.
+- For thin ice, only the year's sunlight counts. At tilts of about 45° to 65° the latitudes between pole and equator get slightly less than either, which is left out, and under thick air no place is much colder than another.
+
+**What a world's map reads** (`model/surface/`, sprint 16d; its [CLAUDE.md](../../src/model/surface/CLAUDE.md) has the rules, and [world-rendering.md](world-rendering.md) follows a world from here to the screen). The map is made from the saved facts and the world's `seed` alone, so a change to what these facts mean changes how worlds look. Every kind of generated world is now drawn from its own facts:
+
+| Surface | What tells two apart, besides the seed |
+| --- | --- |
+| `cratered` | craters, basins and `lavaCover`; heat (darker and redder, up to Mercury's 440 K) and low density (darker, more neutral); the ages of craters (rays on young ones); rich crust and lava deposits; thin ice |
+| `cratered-ice` | density and layering (how much rock is in the ice); nitrogen, methane and carbon dioxide `surface-ice` deposits; heat, which moves frost; gravity, which decides whether a wide basin is a bowl or a scar |
+| `icy` | how the shell is worked: `tidally-heated`, `cryovolcanic`, `plumes`, an ocean below; layering and `sulfur-stained`, for its dirt and stains; brine deposits; frosts as above; with `water`, a frozen sea instead |
+| `continental`, `arid`, `ocean` | `water.cover` (exactly that share is sea) and depth; `lavaCover`, of the dry ground; oxygen, which rusts the land, ochre when cool and red when hot; spin and size, which place the dry belts; air, warmth and activity, which wear coasts smooth; `capEdge`, and ice on the cold far side of a locked world; craters. Hot seas are as dark as cool ones |
+| `volcanic`, `desert` | `lavaCover` and basins; how many volcanoes, by the volcanic process and heat; `dried` seas and their salt; sulfur; which side is thin on a `two-faced` world; air, which moves sand and dust |
+| `molten` | the temperature: how much is crust and how much open melt |
+| `gaseous` | the temperature at 1 bar over 1.5 (`GIANT_1BAR`), for the clouds' colour by Sudarsky's classes; mass, for methane's blue and a sub-Neptune's haze; radius and spin, for the number of bands; gravity and age, for storms and how strongly bands show; locked or not |
+| `hycean` | temperature, spin and locking, for its clouds over an endless sea |
+
+What several kinds share:
+
+- **Plates** aren't saved. Whether land has long mountain belts is read from volcanoes, basins and `lavaCover` (`kinds/crust.ts`).
+- **Life** shows from `oxygen-making` up: plants tint the land, more so with complex life; the sea has green blooms, and is a dull green all over only while life is `oxygen-making`.
+- **`dark-leading`** ground is black only on slow moons of weak gravity, which dust from outer moons can coat; others get a faint shade. `dark-trailing` stains ice only.
+- **Clouds** (`skyOf` in `clouds.ts`) come from pressure, gases, temperature, sea and spin, with its direction: none under 0.05 bar, a closed deck near Venus's 92. Seas keep a sky open longer. They hide the ground, which a developer setting bares. Air is drawn from the same facts.
+- **Aurorae** (`aurora.ts`) need the `magnetic-field` trait and some air. Giants, sub-Neptunes and Hycean worlds are taken to have a field, as the facts say nothing of one. How strong it is, is worked out from mass, density and spin (`fieldStrength`), not saved; the next sprint moves it here (section 11).
+- **Dust** hangs in the air of dry worlds, by how much dry ground, pressure and rain they have (`airborneDust`), and lava weathers browner under air. **Old lava** is as dark as its years and what wears it allow: without air it stays dark for billions of years, under air it rusts and dust hides it (`lavaWear.ts`). **Heat** shows by one curve on any ground and on hot giants, from about 900 K.
+- **Deposits** have sites, which the surface layer works out (`surfaceSurvey` in `sites.ts`) and doesn't save. Some are `buried` under newer ground, as the facts keep what was laid down and not where; that is meant.
+
+On Surface detail High, the default, the ground's own slopes also catch the light, at twice their true height (S16d-22); giants and worlds of sea alone have none.
+
+**A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew, so on those worlds (145 in a thousand seeds by over 0.1%) it disagrees with the basin shown: known, and kept, as the impact ores are sized by it.
 
 ### Traits (`traits.ts`, S16c-19)
 
@@ -366,9 +410,9 @@ Then `summaryOf` makes the summary. Readers:
   
   These pin the physics.
 - **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, that every world agrees with itself (no gas thicker than it can be, no liquid water below freezing, no ice without a deposit, no life where it can't be), logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
-- **The fixture** (`generator12.test.ts`) catches any unintended change.
+- **The fixture** (`generator14.test.ts`) catches any unintended change.
 - **`findSystem`** (`findSystem.ts`, and `test/smoke/find.mjs`) gives a test the first seed with the feature it needs, so tests don't break when seeds move.
-- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes about 5.5 since step 16d, over the budget, which isn't critical for now).
+- **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes 5.3 to 5.9, over the budget, which isn't critical for now: the code from before sprint 16d takes 5.0 to 5.8 on the same machine. The time is spread over the bodies' histories, `evolveBody` and its processes. Left as it is: a fixed set of systems made ahead needn't be generated row by row).
 - **To change a constant:** have a reason that isn't a share; change it; run the analogues; run `npm run systems -- --count 1000` (and `--detail`) before and after; look at systems in the browser and with `npm run describe`; reset the thousand-seed ranges; re-record the fixture with a note.
 
 ## 11. Planned and discussed
@@ -382,12 +426,29 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 - **Thin air on bodies that can't keep it goes by the steps.** Where volcanoes still fill the air that starlight or impacts strip, a step adds all its gas and then takes the loss, so when such a body "loses its air" depends on how long the steps are (by about half its date). A true balance would leave many volcanic moons and hot planets a thin air.
 - **Light worlds under steam:** 48 planets under 1 Earth mass in a thousand systems, beyond the evidence.
 - **The asteroids outside the belts:** drifters are probably too icy (19% for the Sun); how Trojans go with a giant's mass and distance is checked only on Neptune; and a system with no planet able to fling bodies out has comets but no scattered group.
-- **Basins have no positions,** and only the largest three have sizes and dates; sprint 16d places them by seed.
+- **Basins have no saved positions,** and only the largest three have sizes and dates; the surface layer places them, and draws the other sizes, from the world's `seed` (sprint 16d). That is settled: the same seed always gives the same places.
+- **Most old-ice moons have a basin over 1.5 radii wide** (4,690 of 5,498 over seeds 1 to 999, 85%): the cap of 1.9 radii, Rheasilvia's on Vesta, was kept at sprint 16d's first look.
+- **The history's widths** of basins on bodies that lost their ice are stage 5's, wider than what shows, and so are those their impact ores are sized by.
 - **Liquid carbon dioxide has no surface of its own.** Where it is warm enough to rain rather than snow it is told only by its deposit.
 - **Mars stays wet too long:** about 2.4 Gyr, against 1 or less for the real one, because it keeps its thick first air until late.
 - **Some model Earths boil:** without plates nothing takes carbon dioxide out of the air. In studies, weathering without plates can do some of it.
 
-### Decided at the look ([look-16c.md](../../planning/notes/look-16c.md), [review notes](../../planning/notes/look-16c-review-notes.md))
+### Decided at sprint 16d's closing look, for the next sprint
+
+From [16d-questions.md](../../planning/notes/16d-questions.md); the next sprint's outline is [handoff-16e.md](../../planning/notes/handoff-16e.md). None of it is built yet.
+
+- **The generator works out each magnetic field's strength and axis:** how far it leans from the spin, and which way. Now a world only has the `magnetic-field` trait or not, and the surface layer works out a strength and draws a lean from the seed (`fieldStrength`, `dipoleOf` in `model/surface/aurora.ts`).
+- **Also under hydrogen.** Sub-Neptunes' and Hycean worlds' fields go by size, inner heat and spin like any other's; some may have almost none. No sub-Neptune's field has been measured, so this is an informed estimate. Now all are taken to have one.
+- **How salty an ocean is,** which the generator doesn't work out yet.
+- **Whether a world once melted.** It may be readable from its history already; to be checked.
+- **Clues follow a world's past, not its deposits,** where that is plausible. Pale crust and stained pools on young ice are now drawn only where a deposit tells of them, so they give it away. A floated crust needs a deep ocean of melt on a body small enough to keep it, and stained pools need salty water that reaches the surface. Sources are to be checked.
+- **The whole generation record is a data file for each system:** its bodies, summary and every body's history, which the map maker, saves and the rest can read. It replaces decision 636, by which the history isn't saved, and adding facts to the save one by one. Six systems measured 134 to 232 KB as JSON, 30 to 49 compressed. `HistoryEntry` lives in `generation/`, above the map maker in `model/`, so its type must move down. A system's age, which aurorae now read off its oldest ground, comes with it.
+- **A fixed set of systems,** chosen for how interesting they are, with their maps made ahead of time. How many, how they are chosen, and whether any other seed can still be played are undecided.
+- **Kept as they are:** deposits buried under newer ground, which only a survey finds; and `continental` worlds with no land to show (Eileso V), which count as "oceans and land" by their water's depth.
+
+Ideas that lean on the record: evidence a player could gather with real instruments, and trails from it to a world's past, in [evidence-and-instruments.md](../../planning/notes/evidence-and-instruments.md).
+
+### Decided at sprint 16c's look ([look-16c.md](../../planning/notes/look-16c.md), [review notes](../../planning/notes/look-16c-review-notes.md))
 
 - There is no single plain-moon target; variety is judged by the detailed statistics.
 - Ios stay rare rather than being tuned.
@@ -398,7 +459,8 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 
 | Sprint | Uses |
 | --- | --- |
-| 16d | Generated surfaces: each world's history on its face (craters by surface age, coatings, two faces, thaws) |
+| 16d | Generated surfaces: each world's history on its face (craters by surface age, coatings, two faces, thaws), with clouds, air, aurorae and the clues to its deposits. Complete; see [world-rendering.md](world-rendering.md) |
+| Next | The generation record as a file, fields, ocean salt and past melting; systems with their maps made ahead; cameras and sensors ([handoff-16e.md](../../planning/notes/handoff-16e.md)) |
 | 17 | The known world: what the player knows is a partial copy; hidden facts (layering, life under ice) become survey results |
 | 18 | The arrival: a companion's pull, capture at a giant |
 | 19, 20 | Observing small bodies; probes proving deposits |

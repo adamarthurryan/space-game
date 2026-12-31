@@ -20,6 +20,8 @@ import {
   OCEAN_HEAT,
   PROCESSES,
   boilingPoint,
+  COVER_FULL_DEPTH,
+  depthOf,
   floorPressure,
   outgassingShare,
   ROCK_FLOOR_PRESSURE,
@@ -49,7 +51,16 @@ import {
   tidalHeatAt,
   type BodyStateValues,
 } from './state';
-import { DISK, evolveMade, fixedOf, OUTER_ICES, rockyWater, SUN, type Made } from './testBodies';
+import {
+  DISK,
+  evolveMade,
+  fixedOf,
+  MARS,
+  OUTER_ICES,
+  rockyWater,
+  SUN,
+  type Made,
+} from './testBodies';
 
 /** Evolves a hand-made body round `star` with the processes alone (no rules). */
 function evolve(made: Made, star = SUN, start: Partial<BodyStateValues> = {}) {
@@ -433,6 +444,73 @@ describe('climate fixes (S16c-9 to S16c-11)', () => {
     // Ice adds none.
     const frozen = { ...sea(250, { nitrogen: 1 }), waterState: 'ice' as const };
     expect(presentDay(frozen, f, SUN.age).atmosphere.pressure).toBe(1);
+  });
+
+  it('tells the water on the ground, by depth and cover, and none on an icy body (S16d-11)', () => {
+    const f = fixedOf({ mass: 1, radius: 1, a: 1, water: rockyWater(1, 1) });
+    const at = (water: number, state: 'liquid' | 'ice', g = f) =>
+      presentDay(
+        {
+          ...startingValues(g, SUN),
+          water,
+          waterState: state,
+          surfaceTemperature: state === 'ice' ? 250 : 290,
+          air: { nitrogen: 1 },
+          airless: false,
+        },
+        g,
+        SUN.age,
+      );
+    // Earth's own: 2.7 km, over 71 or 72% of it.
+    const earth = at(1, 'liquid').water!;
+    expect(earth.depth).toBeCloseTo(2.745, 3);
+    expect(earth.cover).toBeCloseTo(0.72, 2);
+    expect(at(3, 'liquid').water!.cover).toBe(1);
+    const small = at(0.01, 'liquid');
+    expect(small.ocean).toBe('small-seas');
+    expect(small.water!.cover).toBeCloseTo(0.0072, 4);
+    // A frozen sea on rock has its own, and so has ice too thin to cover the ground.
+    expect(at(1, 'ice').water).toEqual(earth);
+    expect(at(0.01, 'ice').ice.global).toBe(false);
+    expect(at(0.01, 'ice').water).toEqual(small.water);
+    const moon = fixedOf({ mass: 0.02, radius: 0.4, a: 5, water: 0.4, role: 'moon' });
+    expect(at(100, 'ice', moon).ice.global).toBe(true);
+    expect(at(100, 'ice', moon).water).toBeUndefined();
+  });
+
+  it('tells dried seas while the ground they lay on is still there (S16d-13)', () => {
+    const { values, fixed, seas, entries } = evolve(MARS);
+    const world = (more: Partial<BodyStateValues> = {}) =>
+      presentDay({ ...values, ...more }, fixed, SUN.age, seas);
+    // Its seas froze: the last of the log's lines that took them, and the depth it began with.
+    const wet = startingValues(fixed, SUN);
+    const turns = entries.filter((e) => e.changes?.waterState !== undefined);
+    const went = turns.filter((e) => e.changes!.waterState !== 'liquid').at(-1)!;
+    expect(seas).toEqual({ depth: depthOf(wet.water, fixed), goneAt: went.time });
+    expect(world().dried!.age).toBeCloseTo(SUN.age - went.time, 0);
+    expect(world().dried!.cover).toBeCloseTo(seas!.depth / COVER_FULL_DEPTH, 12);
+    // Not while there are seas, nor under global ice, nor with none ever.
+    expect(world({ waterState: 'liquid' }).dried).toBeUndefined();
+    expect(world({ waterState: 'ice', water: 1 }).dried).toBeUndefined();
+    expect(presentDay(values, fixed, SUN.age).dried).toBeUndefined();
+    // An Earth still wet has none gone, and ground made anew since keeps nothing.
+    const earth = evolve({ ...MARS, a: 1, mass: 1, radius: 1 });
+    if (earth.values.waterState === 'liquid') expect(earth.seas!.goneAt).toBeUndefined();
+    const molten = evolveMade(MARS, {
+      start: {},
+      rules: [
+        {
+          id: 'renew',
+          when: (s, _f, c) => c.time === SUN.age && s.clearedAt < c.time,
+          odds: 1,
+          time: (_s, _f, c) => c.time,
+          effect: (_s, _f, c) => ({ clearedAt: c.time }),
+          log: 'renewed',
+        },
+      ],
+    });
+    expect(molten.values.clearedAt).toBe(SUN.age);
+    expect(molten.seas).toBeUndefined();
   });
 
   it('lists the notable gases only, the main one always (step 8b)', () => {

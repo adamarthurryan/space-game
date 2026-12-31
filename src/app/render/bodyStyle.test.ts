@@ -1,9 +1,13 @@
+import { hasShape } from '../../model/system/shape';
 import { describe, expect, it } from 'vitest';
 import { G } from '../../foundation/math/units';
 import { ASTEROIDS } from '../../generation/scenarios/data/asteroids';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
 import { bodyDensity, getBody, type Body, type WorldFacts } from '../../model/system/body';
+import type { Makeup } from '../../model/surface/makeup';
+import { testInputs } from '../../model/surface/testInputs';
+import { skyOf } from '../../model/surface/clouds';
 import { binarySystem } from '../../model/system/testSystem';
 import {
   ATMO_MAX_FRACTION,
@@ -15,7 +19,10 @@ import {
   COLOUR_LOOKS,
   GAS_COLORS,
   genericLook,
+  PLAIN_GREY,
   genericTexture,
+  drawnAir,
+  limbStyle,
   MARKER_PX,
   smallBodyTint,
   RINGS_BY_ID,
@@ -34,7 +41,7 @@ describe('bodyStyle', () => {
     for (const b of Object.values(sys.bodies)) {
       const s = bodyStyle(b);
       expect(s.color).toMatch(HEX);
-      expect(s.markerPx).toBe(b.major ? MARKER_PX.major : MARKER_PX.minor);
+      expect(s.markerPx).toBe(b.major && !hasShape(b) ? MARKER_PX.major : MARKER_PX.minor);
     }
   });
 
@@ -56,7 +63,7 @@ describe('bodyStyle', () => {
   });
 
   it('gives every real body its own map, and a fictional body none (S8b-10)', () => {
-    // The SBDB asteroid sample (sprint 8, Ceres included) has no maps: generic surfaces only.
+    // The SBDB asteroid sample (sprint 8, Ceres included) has no maps.
     const sampled = new Set<string>(ASTEROIDS.map((a) => a.id));
     for (const b of Object.values(sys.bodies)) {
       const own = sampled.has(b.id) ? undefined : `textures/bodies/${b.id}.webp`;
@@ -114,6 +121,9 @@ describe('bodyStyle', () => {
 
   it('gives minor bodies the smaller marker', () => {
     expect(bodyStyle(getBody(sys, 'phobos')).markerPx).toBe(4);
+    // One size for all of them, the heaviest too.
+    for (const id of ['bennu', 'vesta', 'ceres'])
+      expect(bodyStyle(getBody(sys, id)).markerPx).toBe(4);
     expect(bodyStyle(getBody(sys, 'earth')).markerPx).toBe(6);
     expect(bodyStyle(getBody(binarySystem(), 'companion')).markerPx).toBe(MARKER_PX.companion);
   });
@@ -318,25 +328,103 @@ describe('generated moons and small bodies (S14-26)', () => {
   };
   const light = (hex: string) => rgb(hex).reduce((a, b) => a + b, 0) / 3;
 
-  it('looks icy and pale when light, cratered and dark when dense', () => {
-    for (const cls of ['moon', 'dwarf-planet', 'asteroid', 'comet'] as const) {
-      const ice = bodyStyle(small(cls, 1)).surface;
-      const rock = bodyStyle(small(cls, 3.3)).surface;
-      expect(ice.generic).toBe('icy');
-      expect(rock.generic).toBe('cratered');
-      expect(light(ice.tint)).toBeGreaterThan(200);
-      expect(light(rock.tint)).toBeLessThan(130);
-      expect(light(bodyStyle(small(cls, 1.8)).surface.tint)).toBeGreaterThan(light(rock.tint));
-      expect(ice.texture).toBeUndefined();
-    }
+  it('are plain grey while they are minor (sprint 16d, closing changes)', () => {
+    for (const cls of ['dwarf-planet', 'asteroid', 'comet'] as const)
+      for (const density of [1, 3.3])
+        expect(bodyStyle(small(cls, density)).surface).toMatchObject({
+          tint: PLAIN_GREY,
+          plain: true,
+        });
+    const moon = small('moon', 1);
+    expect(bodyStyle({ ...moon, major: false }).surface.plain).toBe(true);
+    expect(bodyStyle(moon).surface.plain).toBeUndefined();
+  });
+
+  it('large moons’ tints are pale when light and dark when dense, and vary a little', () => {
+    const tint = (density: number) => light(smallBodyTint(density, 'gen-p1-m1'));
+    expect(tint(1000)).toBeGreaterThan(200);
+    expect(tint(3300)).toBeLessThan(130);
+    expect(tint(1800)).toBeGreaterThan(tint(3300));
     // Neighbours differ a little.
     expect(smallBodyTint(3300, 'gen-a1')).not.toBe(smallBodyTint(3300, 'gen-a2'));
   });
 
-  it('leaves the real moons and asteroids as they were', () => {
-    expect(bodyStyle(getBody(sys, 'vesta')).surface.tint).toBe('#8f8a80');
+  it('leaves the real moons as they were, and real asteroids are plain too', () => {
+    expect(bodyStyle(getBody(sys, 'vesta')).surface.tint).toBe(PLAIN_GREY);
     expect(bodyStyle(getBody(sys, 'enceladus')).surface.tint).toBe('#a8a39c');
-    expect(bodyStyle(getBody(sys, 'ceres')).surface.tint).toBe('#bba996');
+    expect(bodyStyle(getBody(sys, 'ceres')).surface.tint).toBe(PLAIN_GREY);
     expect(bodyStyle(getBody(sys, 'titan')).surface.tint).toBe('#d9a65a');
+  });
+});
+
+describe('a generated world’s air (sprint 16d’s step 9a)', () => {
+  const { titan } = testInputs();
+  const under = (gases: WorldFacts['atmosphere']['gases']): Body => {
+    const pressure = Object.values(gases).reduce((a, b) => a + b, 0);
+    const main = Object.keys(gases)[0] as WorldFacts['atmosphere']['main'];
+    const world = { ...titan.world, atmosphere: { pressure, gases, main, oxygen: false } };
+    return { ...getBody(sys, 'earth'), id: 'gen-p1', world };
+  };
+  const rgb = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+
+  it('has no depth where there is next to none, and grows with it', () => {
+    expect(drawnAir(getBody(sys, 'earth'))).toBeNull();
+    expect(drawnAir(under({ nitrogen: 1e-4 }))).toBeNull();
+    const [one, ten] = [1, 10].map((bar) => drawnAir(under({ nitrogen: bar }))!);
+    expect(ten!.sea[2] / one!.sea[2]).toBeGreaterThan(8.5);
+    expect(ten!.sea[2] / one!.sea[2]).toBeLessThan(10);
+    // Over land its blue stops growing past the Earth's.
+    expect(one!.land[2]).toBeGreaterThan(0.9 * one!.sea[2]);
+    expect(ten!.land[2]).toBeLessThan(1.8 * one!.land[2]);
+    expect(drawnAir(under({ nitrogen: 100 }))!.land[2]).toBeGreaterThanOrEqual(ten!.land[2]);
+  });
+
+  it('holds dust by the make-up, red with rust, which warms the limb', () => {
+    const makeup = (dust: number, share: number) => ({
+      air: { dust },
+      rust: { share, hematite: 1 },
+      crust: { pale: 1, warm: 0, carbon: 0 },
+    });
+    const air = under({ nitrogen: 1 });
+    expect(drawnAir(air, makeup(0, 1))!.dust).toBe(0);
+    const [pale, red] = [0, 1].map((share) => drawnAir(air, makeup(1, share))!);
+    expect(pale!.dust).toBeGreaterThan(0.1);
+    // Less than its optical depth: most of what grains scatter goes on nearly straight.
+    expect(pale!.dust).toBeLessThan(0.6);
+    expect(red!.grains[2]).toBeLessThan(pale!.grains[2]);
+    expect(red!.grains[0]).toBeGreaterThan(1.3 * red!.grains[2]);
+  });
+
+  it('keeps the limb of a world with rain blue over its dust, and not a dry one’s', () => {
+    const world = under({ nitrogen: 1 });
+    const dusty = (cover: number, dust: number) => {
+      const body = { ...world, world: { ...world.world!, water: { depth: 1, cover } } } as Body;
+      const makeup = {
+        air: { dust },
+        rust: { share: 1, hematite: 1 },
+        crust: { pale: 1, warm: 0, carbon: 0 },
+      } as Makeup;
+      const [r, , b] = rgb(limbStyle(body, null, makeup)!.color);
+      return r! / b!;
+    };
+    expect(dusty(0.3, 0.1)).toBeLessThan(0.9);
+    expect(dusty(0, 0.4)).toBeGreaterThan(dusty(0.3, 0.4) + 0.05);
+  });
+
+  it('is blue at the limb where it is thin, pale where it is deep, and its smog’s colour under one', () => {
+    const [thin, deep] = [1, 30].map((bar) => {
+      const [r, , b] = rgb(limbStyle(under({ nitrogen: bar }), null)!.color);
+      return r! / b!;
+    });
+    expect(thin).toBeLessThan(0.8);
+    expect(deep).toBeGreaterThan(0.95);
+    const smoggy = under({ nitrogen: 1.4, methane: 0.07 });
+    const [r, g, b] = rgb(limbStyle(smoggy, skyOf({ world: smoggy.world! }))!.color);
+    expect(r! > g! && g! > b!).toBe(true);
+  });
+
+  it('leaves the disc to the ground’s own shader', () => {
+    const style = limbStyle(under({ nitrogen: 1 }), null)!;
+    expect(style.haze).toBe(0);
   });
 });

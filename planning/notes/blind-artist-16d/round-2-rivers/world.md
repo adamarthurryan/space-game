@@ -1,0 +1,4 @@
+### 3. Continental world
+
+> A rocky planet a little smaller than Earth, orbiting a star very like the Sun. It is warm and mostly dry: seas cover 22% of it, as separate basins and not one connected ocean, and land covers the rest. The land is weathered and old in look, in natural tans, ochres and grey-browns, with eroded highlands, wide sediment plains, branching river valleys leading down to the seas, and a few volcanoes with dark lava around them. Plants grow in muted greens where there is water: along the coasts, the rivers and the wetter highlands, fading gradually into desert. The seas are deep blue, paler only in a narrow band at shallow shores, with smooth beaches, bays and river deltas. There are no ice caps. The air is a little thinner than Earth's, with scattered white weather clouds over about a third of the globe, and a thin blue line of air at its edge.
+

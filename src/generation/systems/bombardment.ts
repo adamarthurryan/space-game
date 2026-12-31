@@ -273,7 +273,8 @@ export function strikeBodies(ws: WorkingSystem, rng: Rng): WorkingSystem {
     const own = purposeRng(rng, body.id, 'impacts');
     const widest = widestCrater(target, radiusKm, star.mass);
     const { count, largest } = drawBasins(own, rate, radiusKm, widest, from, star.age);
-    bombarded[body.id] = { rate, from, basins: count, speed: hitSpeed(target, star.mass) };
+    const speed = hitSpeed(target, star.mass);
+    bombarded[body.id] = { rate, from, basins: count, speed, starMass: star.mass, widest };
     if (count === 0) return;
     impacts[body.id] = largest;
     addEntries(history, body.id, [

@@ -28,7 +28,7 @@ import {
 import { updateBeltCandidates } from './overlays/beltLabels';
 import { projectFrame } from './projection';
 import { placeReticle, reticlePlacement } from './targetReticle';
-import type { UnitPrefs } from '../store/settings';
+import type { SurfaceDetail, UnitPrefs } from '../store/settings';
 
 /**
  * The stages, in run order. The ships stage comes before the camera, which may focus a ship;
@@ -70,6 +70,10 @@ export interface ViewSnapshot {
   approachPick: ApproachPickRef | null;
   /** The unit settings, for the marker texts (S10-23 in planning/archive/sprint-10.md). */
   units: UnitPrefs;
+  /** How finely generated worlds' own surfaces are drawn (S16d-24 in planning/sprint-16d.md). */
+  surfaceDetail: SurfaceDetail;
+  /** Settings → Developer → Hide clouds and air: generated worlds without anything above their ground (S16d-3). */
+  bareGround: boolean;
 }
 
 /** What the map draws of a draft: the path through the draft nodes, and the nodes. */

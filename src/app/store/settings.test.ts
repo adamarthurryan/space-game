@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_UNITS, loadSettings, sanitizeSettings, SETTINGS_KEY, useSettings } from './settings';
+import {
+  AUTO_UNITS,
+  DEFAULT_GRAPHICS,
+  loadSettings,
+  sanitizeSettings,
+  SETTINGS_KEY,
+  useSettings,
+} from './settings';
 
 afterEach(() => {
   useSettings.getState().reset();
@@ -21,7 +28,8 @@ describe('settings (S10-22)', () => {
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toEqual({
       units: { distance: 'AU', speed: 'auto', mass: 't' },
       sections: {},
-      developer: { generatorHistory: false },
+      graphics: { surfaceDetail: 'high' },
+      developer: { generatorHistory: false, bareGround: false },
     });
     expect(loadSettings().units).toEqual({ distance: 'AU', speed: 'auto', mass: 't' });
   });
@@ -64,7 +72,8 @@ describe('settings (S10-22)', () => {
     expect(loadSettings()).toEqual({
       units: { distance: 'auto', speed: 'auto', mass: 'kg' },
       sections: { 'ship.details': true, 'ship.plan': false },
-      developer: { generatorHistory: false },
+      graphics: { surfaceDetail: 'high' },
+      developer: { generatorHistory: false, bareGround: false },
     });
     // Setting the same value again writes nothing new.
     const before = useSettings.getState().sections;
@@ -91,11 +100,25 @@ describe('settings (S10-22)', () => {
     useSettings.getState().setDeveloper('generatorHistory', true);
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).developer).toEqual({
       generatorHistory: true,
+      bareGround: false,
     });
     expect(loadSettings().developer.generatorHistory).toBe(true);
     expect(sanitizeSettings({ developer: { generatorHistory: 'yes' } }).developer).toEqual({
       generatorHistory: false,
+      bareGround: false,
     });
     expect(sanitizeSettings({ developer: [true] }).developer.generatorHistory).toBe(false);
+  });
+
+  it('the surface detail is High until one is saved, which is kept, and sanitised (S16d-24)', () => {
+    expect(loadSettings().graphics).toEqual({ surfaceDetail: 'high' });
+    for (const saved of ['standard', 'generic'] as const) {
+      useSettings.getState().setGraphics('surfaceDetail', saved);
+      expect(loadSettings().graphics).toEqual({ surfaceDetail: saved });
+    }
+    expect(sanitizeSettings({ graphics: { surfaceDetail: 'ultra' } }).graphics).toEqual(
+      DEFAULT_GRAPHICS,
+    );
+    expect(sanitizeSettings({ graphics: 3 }).graphics).toEqual(DEFAULT_GRAPHICS);
   });
 });

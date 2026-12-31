@@ -9,14 +9,16 @@ import {
   type SphereGeometry,
 } from 'three';
 import type { AtmosphereStyle } from './bodyStyle';
+import { FILM, STARLIGHT } from './exposure';
+import { CAUGHT } from './twilight';
 
 /**
  * An atmosphere shell (S8b-20 in planning/archive/sprint-8b.md): a sphere a little larger than its body,
  * as the body's child, drawn additively. Each fragment's view ray is measured by its closest
  * approach `b` to the body's centre: off the disc (b > R) the glow is brightest at the limb and
  * fades to nothing at the shell's edge; on the disc it is the haze, brightening towards the limb.
- * Both are lit by smoothstep(−0.25, 0.3, N·L), so the day side glows and the glow wraps a little
- * past the terminator. Not picked: picking is in screen space on the frame.
+ * Both are lit by the star as far round as such air still catches its light (`limbLight` in `twilight.ts`),
+ * and dimmed as the film dims. Not picked: picking is in screen space on the frame.
  */
 
 const vertexShader = /* glsl */ `
@@ -40,39 +42,57 @@ uniform vec3 uColor;
 uniform float uRim;
 uniform float uPower;
 uniform float uHaze;
+uniform float uTall;
+uniform float uLayer;
 uniform vec3 uSunDir;
 uniform vec3 uCenter;
 uniform float uRadius;
 uniform float uShell;
 varying vec3 vNormal;
 varying vec3 vViewPosition;
+${CAUGHT}
+${FILM}
+// How bright a share of the noon's light looks, over the noon's: a limb is then about as bright as light scattered evenly makes it, and the glow is given as that looks.
+float dimmed(const in float share) {
+  const float noon = ${(STARLIGHT / (4 * Math.PI)).toFixed(6)};
+  return film(vec3(noon * share)).g / film(vec3(noon)).g;
+}
 void main() {
   #include <logdepthbuf_fragment>
   vec3 d = normalize(vViewPosition);
   float along = dot(uCenter, d);
   float b = length(uCenter - along * d) / uRadius;
+  float up = dot(normalize(vNormal), uSunDir);
+  float lit = dimmed(limbLight(up, uTall));
   float glow;
+  float layer = 0.0;
   if (b < 1.0) {
     // On the disc: the haze, and the limb brightening into the glow.
-    glow = uHaze + uRim * pow(b, 12.0) * 0.6;
+    glow = uHaze * dimmed(caught(up, uTall)) + uRim * pow(b, 12.0) * 0.6 * lit;
   } else {
     float h = clamp((b - 1.0) / (uShell - 1.0), 0.0, 1.0);
     glow = uRim * pow(1.0 - h, uPower);
+    // A thin layer with a darker gap under it, bluer than the haze below, as its grains are finer.
+    float off = (h - 0.55) / 0.12;
+    layer = uLayer * exp(-off * off);
+    glow = glow * (1.0 - 0.6 * uLayer * smoothstep(0.1, 0.35, h)) + layer;
+    glow *= lit;
+    layer *= lit;
   }
-  float lit = smoothstep(-0.25, 0.3, dot(normalize(vNormal), uSunDir));
-  gl_FragColor = vec4(uColor, clamp(glow * lit, 0.0, 1.0));
+  gl_FragColor = vec4(mix(uColor, vec3(0.45, 0.55, 0.9), layer / max(glow, 1e-4)), clamp(glow, 0.0, 1.0));
 }
 `;
 
 const bodyWorld = new Vector3();
 
 /**
- * The shell for a body of unit radius. `sunWorld` gives the Sun's position in scene coordinates;
+ * The shell for a body of unit radius, itself `tall` of its air's scale heights. `sunWorld` gives the Sun's position in scene coordinates;
  * the Sun's direction and the body's centre and radius are set in view space before each draw.
  */
 export function createAtmosphereShell(
   geometry: SphereGeometry,
   style: AtmosphereStyle,
+  tall: number,
   sunWorld: () => Vector3,
 ): Mesh<SphereGeometry, ShaderMaterial> {
   const uniforms = {
@@ -80,6 +100,8 @@ export function createAtmosphereShell(
     uRim: { value: style.rim },
     uPower: { value: style.power },
     uHaze: { value: style.haze },
+    uTall: { value: tall },
+    uLayer: { value: style.layer ?? 0 },
     uSunDir: { value: new Vector3(1, 0, 0) },
     uCenter: { value: new Vector3() },
     uRadius: { value: 1 },
@@ -103,6 +125,19 @@ export function createAtmosphereShell(
     uniforms.uRadius.value = mesh.parent?.scale.x ?? 1;
   };
   return mesh;
+}
+
+/** Gives a shell another look, of the same size. */
+export function restyleAtmosphere(
+  shell: Mesh<SphereGeometry, ShaderMaterial>,
+  style: AtmosphereStyle,
+): void {
+  const { uniforms } = shell.material;
+  (uniforms['uColor']!.value as Color).set(style.color);
+  uniforms['uRim']!.value = style.rim;
+  uniforms['uPower']!.value = style.power;
+  uniforms['uHaze']!.value = style.haze;
+  uniforms['uLayer']!.value = style.layer ?? 0;
 }
 
 /**

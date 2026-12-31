@@ -194,6 +194,11 @@ export type OceanState = (typeof OCEAN_STATES)[number];
  */
 export interface WorldFacts {
   surface: SurfaceType;
+  /**
+   * The seed of this world's surface (S16d-10 in planning/sprint-16d.md): a whole number in
+   * [0, 2³²). Everything placed by chance on the surface comes from it (`model/surface/`).
+   */
+  seed: number;
   /** K, mean, at the surface (or at 1 bar for a giant). */
   temperature: number;
   atmosphere: {
@@ -212,8 +217,39 @@ export interface WorldFacts {
     /** Oxygen present, made by life, or fading since that life ended (S16c-30); its amount isn't modelled. */
     oxygen: boolean;
   };
-  ice: { polar: boolean; subsurface: boolean; global: boolean };
+  ice: {
+    /** An airless world's ice, only in craters near the poles that the sun never reaches. */
+    polar: boolean;
+    subsurface: boolean;
+    global: boolean;
+    /**
+     * Degrees of latitude the polar caps reach down to, 0 to 90, on a world with seas whose poles are
+     * below freezing (S16d-12); it needs no `polar`. Where thin ice lies on a world without seas
+     * follows from `water` (`frozenWater` in `model/surface/`).
+     */
+    capEdge?: number;
+  };
   ocean: OceanState;
+  /**
+   * Water on the surface today, liquid or frozen (S16d-11): always with an `ocean` that is `surface`
+   * or `small-seas`; else ice on a rocky world's ground, under `ice.global` or too thin for that. Absent with none, and on an icy body, which is ice itself.
+   */
+  water?: {
+    /** km, as a layer over the whole globe; for a frozen sea, of the water its ice would melt to. */
+    depth: number;
+    /** The share of the surface it covers, in (0, 1]. */
+    cover: number;
+  };
+  /**
+   * What past water left that still shows (S16d-13); absent on a world that never had seas, has some
+   * now, is frozen over, or whose ground was made anew since they went.
+   */
+  dried?: {
+    /** The share of the surface the seas once covered at their widest, in (0, 1]. */
+    cover: number;
+    /** Years since the last of them went. */
+    age: number;
+  };
   /** Volcanoes active today. */
   volcanic: boolean;
   /**
@@ -246,7 +282,7 @@ export const CRATERING_LEVELS: readonly CrateringLevel[] = [
 /** The craters on a surface today. */
 export interface Cratering {
   level: CrateringLevel;
-  /** Craters of 1 km or more per km², over the whole surface. */
+  /** Craters of 1 km or more per km² that can be told apart, over the whole surface: 0.034 at most, as on the Moon. */
   density: number;
   /** Impact basins, craters of 300 km or more, on the surface. */
   basins: number;
@@ -254,7 +290,31 @@ export interface Cratering {
   largestBasin?: number;
   /** How many of the basins lava has flooded. */
   flooded: number;
+  /** The dated basins that still show, largest first, `DATED_BASINS` at most (S16d-14). */
+  dated: Basin[];
+  /** The share of the surface lava has covered since it was last renewed, 0 to 1 (S16d-15). */
+  lavaCover: number;
 }
+
+/** One dated basin (S16d-14 in planning/sprint-16d.md). */
+export interface Basin {
+  /** km across. */
+  diameter: number;
+  /** Years since it was made. */
+  age: number;
+  /** Lava has filled it. */
+  flooded: boolean;
+}
+
+/** This many of a body's basins, the largest, are dated (S16c-38). */
+export const DATED_BASINS = 3;
+/**
+ * The widest crater, in radii: Rheasilvia's 500 km on Vesta's 263 (Schenk et al. 2012), the largest
+ * known for its body. A harder blow would shatter it.
+ */
+export const MAX_CRATER_RADII = 1.9;
+/** How far, relative, rounding may take a basin past `MAX_CRATER_RADII`. */
+export const CRATER_WIDTH_TOLERANCE = 1e-9;
 
 /**
  * What a world's history left that its surface type doesn't say (S16c-19 in
@@ -917,6 +977,9 @@ function worldProblems(name: string, b: Body): string[] {
   const errors: string[] = [];
   if (b.class === 'star') errors.push(`${name}: a star has no world`);
   if (!SURFACE_TYPES.includes(w.surface)) errors.push(`${name}: unknown surface ${w.surface}`);
+  if (!(Number.isInteger(w.seed) && w.seed >= 0 && w.seed < 2 ** 32)) {
+    errors.push(`${name}: surface seed must be a whole number in [0, 2³²), got ${w.seed}`);
+  }
   if (!LIFE_STATES.includes(w.life)) errors.push(`${name}: unknown life ${w.life}`);
   if (!(w.temperature > 0 && Number.isFinite(w.temperature))) {
     errors.push(`${name}: world temperature must be positive and finite, got ${w.temperature}`);
@@ -934,7 +997,8 @@ function worldProblems(name: string, b: Body): string[] {
     errors.push(`${name}: surface age must be ≥ 0 and finite, got ${w.surfaceAge}`);
   }
   errors.push(...oceanProblems(name, w));
-  errors.push(...crateringProblems(name, w));
+  errors.push(...waterProblems(name, w));
+  errors.push(...crateringProblems(name, w, b.radius));
   errors.push(...listProblems(name, 'trait', w.traits, WORLD_TRAITS));
   errors.push(...listProblems(name, 'process', w.ongoing, ONGOING_PROCESSES));
   for (const group of EXCLUSIVE_TRAITS) {
@@ -944,12 +1008,74 @@ function worldProblems(name: string, b: Body): string[] {
   return errors;
 }
 
+/** Whether `x` is a share above none: in (0, 1]. */
+const isShare = (x: number) => x > 0 && x <= 1;
+
+/**
+ * Mean ground this hot, K, can't have ice on it, however thin (S16d-11). Water's boiling point under
+ * 1 bar, not its melting point: the generator settles the water before the last step's temperature,
+ * so a world at the edge can hold ice a little above freezing (soi-34's gen-p2, at 273.5 K).
+ */
+const NO_ICE = 373.15;
+
+/**
+ * What is wrong with a world's `water`, `dried` and `ice.capEdge` (S16d-11 to S16d-13): seas without
+ * their water, water where there can be none on the surface, a depth, share, age or latitude out of
+ * range, a cap's edge without seas, or dried seas with no surface. That frozen water belongs to
+ * a rocky world isn't checked: nothing on the body says which those are; nor that a cold world with
+ * ice on its ground has `water`, as nothing else says it has any.
+ */
+function waterProblems(
+  name: string,
+  { water, dried, ice, ocean, surface, temperature }: WorldFacts,
+): string[] {
+  const errors: string[] = [];
+  const seas = ocean === 'surface' || ocean === 'small-seas';
+  if (seas && !water) errors.push(`${name}: an ocean that is ${ocean} but no water`);
+  if (water) {
+    const frozen = surface !== 'gaseous' && temperature < NO_ICE;
+    if (!seas && !ice.global && !frozen) {
+      errors.push(
+        `${name}: water on a surface with an ocean that is ${ocean}, no global ice and no ground cold enough for ice`,
+      );
+    }
+    if (!(water.depth > 0 && Number.isFinite(water.depth))) {
+      errors.push(`${name}: water depth must be positive and finite, got ${water.depth}`);
+    }
+    if (!isShare(water.cover)) {
+      errors.push(`${name}: water cover must be in (0, 1], got ${water.cover}`);
+    }
+  }
+  if (dried) {
+    if (surface === 'gaseous') errors.push(`${name}: has dried seas but no surface`);
+    if (!isShare(dried.cover)) {
+      errors.push(`${name}: dried seas' cover must be in (0, 1], got ${dried.cover}`);
+    }
+    if (!(dried.age >= 0 && Number.isFinite(dried.age))) {
+      errors.push(`${name}: dried seas' age must be ≥ 0 and finite, got ${dried.age}`);
+    }
+  }
+  const { capEdge } = ice;
+  if (capEdge !== undefined) {
+    if (!seas) errors.push(`${name}: a polar cap's edge without seas`);
+    if (!(capEdge >= 0 && capEdge <= 90)) {
+      errors.push(`${name}: a polar cap's edge must be 0 to 90°, got ${capEdge}`);
+    }
+  }
+  return errors;
+}
+
 /**
  * What is wrong with a world's `cratering` (S16c-37): craters where there is no surface, an unknown
  * level, a density not ≥ 0 and finite, counts not whole, more basins flooded than there are, or a
- * largest basin without basins, missing with them, or under their 300 km.
+ * largest basin without basins, missing with them, or under their 300 km; and with its lava's share
+ * and dated basins (S16d-14, S16d-15).
  */
-function crateringProblems(name: string, { cratering: c, surface }: WorldFacts): string[] {
+function crateringProblems(
+  name: string,
+  { cratering: c, surface }: WorldFacts,
+  radius: number,
+): string[] {
   if (c === undefined) return [];
   const errors: string[] = [];
   if (surface === 'gaseous') errors.push(`${name}: has craters but no surface`);
@@ -971,6 +1097,45 @@ function crateringProblems(name: string, { cratering: c, surface }: WorldFacts):
       ? largestBasin! >= 300 && Number.isFinite(largestBasin)
       : largestBasin === undefined;
   if (!sound) errors.push(`${name}: ${c.basins} basins but the largest is ${largestBasin} km`);
+  if (!(c.lavaCover >= 0 && c.lavaCover <= 1)) {
+    errors.push(`${name}: lava cover must be 0 to 1, got ${c.lavaCover}`);
+  }
+  errors.push(...datedProblems(name, c, radius));
+  return errors;
+}
+
+/**
+ * What is wrong with the dated basins (S16d-14): more than `DATED_BASINS` or than there are basins,
+ * not falling in size, under a basin's 300 km, wider than the largest or than `MAX_CRATER_RADII`
+ * allows, more flooded than `flooded`, or an age not ≥ 0 and finite. The body's own age isn't on it, so an age past that is
+ * the generator's to test.
+ */
+function datedProblems(name: string, c: Cratering, radius: number): string[] {
+  const { dated } = c;
+  if (!Array.isArray(dated)) return [`${name}: dated basins missing`];
+  const errors: string[] = [];
+  if (dated.length > Math.min(DATED_BASINS, c.basins)) {
+    errors.push(
+      `${name}: ${dated.length} dated basins, of ${c.basins}, and at most ${DATED_BASINS}`,
+    );
+  }
+  const widest = MAX_CRATER_RADII * radius * (1 + CRATER_WIDTH_TOLERANCE);
+  dated.forEach(({ diameter, age }, k) => {
+    const at = `${name}: dated basin ${k}`;
+    if (!(diameter >= 300 && diameter <= widest)) {
+      errors.push(`${at}: must be 300 km to ${MAX_CRATER_RADII} radii across, got ${diameter} km`);
+    }
+    if (diameter > (dated[k - 1]?.diameter ?? c.largestBasin ?? Infinity)) {
+      errors.push(`${at}: wider than ${k === 0 ? 'the largest basin' : 'the one before it'}`);
+    }
+    if (!(age >= 0 && Number.isFinite(age))) {
+      errors.push(`${at}: age must be ≥ 0 and finite, got ${age}`);
+    }
+  });
+  const flooded = dated.filter((b) => b.flooded).length;
+  if (flooded > c.flooded) {
+    errors.push(`${name}: ${flooded} dated basins flooded, of ${c.flooded} in all`);
+  }
   return errors;
 }
 

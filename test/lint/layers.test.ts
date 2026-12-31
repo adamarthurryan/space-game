@@ -130,6 +130,37 @@ const cases: Case[] = [
     target: '../math/roots',
     expected: [],
   },
+  // Sprint 16d: surfaces are made from the system alone (planning/sprint-16d.md, S16d-18).
+  {
+    file: 'src/model/surface/bad.ts',
+    code: "import { generateSystem } from '../../generation/systems/generate';\nexport const x = generateSystem;\n",
+    target: '../../generation/systems/generate',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/model/surface/bad.ts',
+    code: "import { rebuildDerived } from '../sim/world';\nexport const x = rebuildDerived;\n",
+    target: '../sim/world',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/generation/systems/bad.ts',
+    code: "import { surfaceFeatures } from '../../model/surface/features';\nexport const x = surfaceFeatures;\n",
+    target: '../../model/surface/features',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/model/surface/ok.ts',
+    code: "import { getBody } from '../system/body';\nexport const x = getBody;\n",
+    target: '../system/body',
+    expected: [],
+  },
+  {
+    file: 'src/app/store/ok.ts',
+    code: "import { surfaceFeatures } from '../../model/surface/features';\nexport const x = surfaceFeatures;\n",
+    target: '../../model/surface/features',
+    expected: [],
+  },
   // Sprint 2 (planning/archive/sprint-2.md, "Lint rules").
   {
     file: 'src/model/sim/bad.ts',

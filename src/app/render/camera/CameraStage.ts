@@ -178,6 +178,13 @@ export class CameraStage {
       const dt = Math.max(dtWall, 0) / ORBIT_RAD_PER_PX;
       orbitBy(this.controller, drag.x * dt, drag.y * dt);
     }
+    const { focus } = this.controller;
+    // For the wheel: how near the focused body fills the view (small-angle, so it is a little nearer in truth).
+    this.controller.fillDistance =
+      focus.kind === 'body'
+        ? useWorld.getState().world.system.bodies[focus.id]!.radius /
+          Math.tan((this.camera.fov * Math.PI) / 360)
+        : 0;
     stepController(this.controller, dtWall);
     controllerOriginInto(this.controller, this.focusWorld, frame.origin);
     const pose = controllerPose(this.controller);

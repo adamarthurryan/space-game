@@ -31,6 +31,7 @@ These block planning or building the next milestone.
 
 ## Overall shape and goals
 
+- _Leaning, from the user, 31 December 2026:_ the real Solar System will probably not be part of the final game. Nothing is taken out yet, and it stays the measure the generator is tested against, but no more work goes into how its planets look.
 - _Idea:_ doing both, leaving a colony behind and launching the ship, is the hardest and best ending.
 - How do the ways to lose a run fit together: ecology failure, loss of control, or one leading to the other?
 - How long should a run last in game years?
@@ -94,6 +95,22 @@ These block planning or building the next milestone.
   - _Idea, not scheduled:_ **close binaries**, with planets round both stars or round one. Patched conics handle neither well.
   - _Parked:_ **neutron stars**. A supernova and the star's kick destroy or eject most planets; the few known pulsar planets probably formed from debris afterwards. Deadly radiation (milestone 3) and almost no light: an exotic scenario rather than a variety of system.
 
+## What generated systems lack
+
+From a talk with the user on 31 December 2026: what does the real solar system have that ours don't, that would add to play or to research? **The cost of making systems up** is that a world holds only what the rules can make, so a careful player could learn the rules and have nothing left to find. **The gain** is that every world has a whole, consistent past with a true answer that nobody can look up, and one rule adds a thing to every world that should have it. Claude's list, which the user asked to keep; none of it is confirmed.
+
+- **Evidence** _(first, in Claude's view):_ samples, dating, isotopes, trapped gases, layered ground. The histories are rich, but a player has almost no way to uncover them.
+- **Particular places** _(second):_ lava tubes, craters in lasting shadow, layered cliffs, landslides, ore bodies with a shape and depth. Surveys, landing and bases all need them.
+- **The star's activity, and events during play** _(third):_ solar weather (see "Events and failures"), radiation belts, eruptions, impacts, a comet breaking up. History now stops at the present day.
+- **Insides:** ice thickness by place, underground water, quakes, uneven gravity (which also disturbs low orbits), local magnetism.
+- **Air by height and in motion:** air described level by level, as Venus is mild some 50 km up; seasons, dust storms, lightning. Other liquids are under "System generation".
+- **Between bodies:** gas and dust from one coating or feeding another, as Io feeds Jupiter's belts; meteorites from other worlds; meteor streams.
+- **Small bodies with character:** rubble piles, contact binaries, asteroids with moons.
+- **Visitors** from other stars, and a true Oort cloud.
+- **Oddities without a known answer,** as Iapetus's ridge is. Ours always have one, as the generator wrote it.
+
+_Ways to fill the gaps:_ work out fine detail for a place only when it is surveyed, always the same from the seed; write a few oddities by hand into the pre-rendered systems, to fit their histories; let evidence fit more than one past, so that there is a question to settle.
+
 ## Exploration and discovery
 
 - _Idea:_ knowledge comes in tiers:
@@ -109,6 +126,13 @@ These block planning or building the next milestone.
 - _Idea:_ higher tech needs more specific elements, so it demands deeper exploration.
 - _Idea:_ finding a rich deposit can allow local vitamin production and change the whole supply chain.
 - _Idea:_ cheap, expendable probes do the scouting.
+- _Idea, for the survey sprints:_ **instruments read the same world the map is painted from.** A generated world's surface is worked out as physical layers first (`src/model/surface/`: height, ground type, temperature, age and wear, molten rock), and the visible map is one reading of them (S16d-9). `surfaceAt` gives any one place. So a thermal camera could read temperature, ground type and melt; radar height, roughness and ground type, under haze and cloud; an altimeter height; a spectrometer ground type. What the layers don't hold yet:
+  - **Minerals:** rock is only "bare rock" or "lava". Since sprint 16d's step 10 the surface model knows how pale and how rusted a whole world's rock is, and where pale crust and salt lie; ores and minerals by place would be more.
+  - **Below the surface:** ice depth, crust thickness, buried water, gravity, local magnetism.
+  - **Change over time:** temperature is a yearly mean, without day, night or seasons.
+  - **Fine detail:** a pixel is about 20 km on an Earth.
+  - _From the user, December 2026:_ future sprints will show the same worlds in different ways and under different assumptions: a CCD or the human eye; radio, microwave and infrared; bandpass filters; different exposures. So keep what a world is (layers, make-up, temperatures, sky) apart from how it is seen (colours, white balance, exposure, glow), and don't trade either for speed.
+  - _From the user, December 2026:_ worlds may later be drawn from closer and in more detail, so features stay defined on the globe itself and not by a map's size; and clouds may one day move, so they stay apart from the ground, with their winds and rules usable on their own.
 
 ## Landing and surface operations
 
@@ -117,6 +141,7 @@ These block planning or building the next milestone.
 - _Idea:_ route scripts gain `land` and `launch` steps.
 - How does a landing site line up with the ship's orbit and the body's rotation?
 - How many sites does a body have, and are they fixed or found by survey?
+- _Open, to settle before landing sites are built (milestone 3):_ **a landing site must not move.** A world's geography is never saved, but worked out again from its facts, so a change to the drawing code changes it in old saves too, and a base could end up under the sea. Either save the height and ground round each site once it is used (simpler, and Claude's suggestion), or keep to the drawing rules a save began with.
 
 ## Events and failures
 
@@ -125,6 +150,9 @@ Nothing is decided yet. The kinds to consider: equipment failures, astrophysical
 - How often should events happen, and can the player prevent or prepare for them?
 - Which social and political events grow out of morale and cohesion, and which are random?
 - How do events behave at high time warp?
+- _From the user, December 2026:_ **solar weather.** The game should have a model of solar weather, with its events, and aurorae should respond to it.
+  - _To work out when it is planned:_ one model could serve the aurorae, the particle storms, crew dose and storm warnings already in `features.md` (milestone 3), and the stripping of air near red dwarfs (under "System generation"). It would start from what is known of each star: its type, age, spin and flare activity.
+  - _What is there today:_ each aurora has one steady brightness, in real units, so a storm needs only to change that number and the ring's size. Real storms brighten aurorae ten times or more and push the ring towards the equator.
 
 ## Screens
 

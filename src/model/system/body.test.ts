@@ -20,6 +20,7 @@ import {
   getBody,
   majorChildren,
   MAJOR_MASS_THRESHOLD_KG,
+  MAX_CRATER_RADII,
   rotationAngle,
   soiRadiusOf,
   ONGOING_PROCESSES,
@@ -27,14 +28,23 @@ import {
   validateBodySystem,
   WORLD_TRAITS,
   type BackgroundGroup,
+  type Basin,
   type Belt,
   type BodyInput,
   type BodySystem,
+  type Cratering,
   type Deposit,
   type Rings,
   type WorldFacts,
 } from './body';
-import { binarySystem, COMPANION_A, COMPANION_E, MU_COMPANION, ringedSystem } from './testSystem';
+import {
+  binarySystem,
+  COMPANION_A,
+  COMPANION_E,
+  MU_COMPANION,
+  ringedSystem,
+  testWorlds,
+} from './testSystem';
 
 /** A valid deposit: lean phosphate in the crust. */
 function phosphate(changes: Partial<Deposit> = {}): Deposit {
@@ -233,16 +243,25 @@ function earthlikeWorld(): WorldFacts {
     ocean: 'surface',
     volcanic: true,
     life: 'oxygen-making',
+    seed: 42,
+    water: { depth: 2.7, cover: 0.71 },
     surfaceAge: 0,
     traits: ['magnetic-field'],
     ongoing: [],
   };
 }
 
+/** The same with no water on its surface (S16d-11), for worlds whose `ocean` has none there. */
+function waterlessWorld(): WorldFacts {
+  const w = earthlikeWorld();
+  delete w.water;
+  return w;
+}
+
 /** A world with every trait it may hold together, and every process (sprint 16c). */
 function busyWorld(): WorldFacts {
   return {
-    ...earthlikeWorld(),
+    ...waterlessWorld(),
     surface: 'cratered-ice',
     ocean: 'under-ice',
     surfaceAge: 3.2e9,
@@ -253,15 +272,23 @@ function busyWorld(): WorldFacts {
   };
 }
 
-const CRATERS = {
+const CRATERS: Cratering = {
   level: 'heavy',
   density: 0.05,
   basins: 3,
   largestBasin: 900,
   flooded: 1,
-} as const;
+  dated: [
+    { diameter: 900, age: 4.1e9, flooded: true },
+    { diameter: 450, age: 3.8e9, flooded: false },
+  ],
+  lavaCover: 0.2,
+};
+/** Unflooded dated basins of these widths, km. */
+const datedAt = (...widths: number[]): Basin[] =>
+  widths.map((diameter) => ({ diameter, age: 4e9, flooded: false }));
 const GASEOUS_CRATERED: WorldFacts = {
-  ...earthlikeWorld(),
+  ...waterlessWorld(),
   surface: 'gaseous',
   atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
   ocean: 'none',
@@ -276,6 +303,57 @@ function terraWorld(change: Partial<WorldFacts>): BodyInput[] {
 describe('validation', () => {
   it('accepts the hand-built system', () => {
     expect(validateBodySystem(build())).toEqual([]);
+  });
+
+  it('accepts every hand-made world (sprint 16d)', () => {
+    for (const [id, world] of Object.entries(testWorlds())) {
+      const inputs = withChanges((l) => {
+        const terra = input(l, 'terra');
+        terra.world = world;
+        terra.atmosphereHeight = world.atmosphere.main === 'none' ? 0 : 100;
+      });
+      expect(() => buildBodySystem(0, inputs), id).not.toThrow();
+    }
+  });
+
+  it('accepts the surface facts at their limits, and without the optional ones (sprint 16d)', () => {
+    const ice = (capEdge?: number) => ({
+      polar: false,
+      subsurface: false,
+      global: false,
+      ...(capEdge === undefined ? {} : { capEdge }),
+    });
+    const frozen = { surface: 'cratered-ice', ocean: 'none' } as const;
+    const full = MAX_CRATER_RADII * 6371;
+    const accepted: Partial<WorldFacts>[] = [
+      { seed: 0 },
+      { seed: 2 ** 32 - 1 },
+      { water: { depth: 1e-6, cover: 1 } },
+      { surface: 'arid', ocean: 'small-seas', water: { depth: 0.01, cover: 0.003 } },
+      { ...frozen, ice: { ...ice(), global: true }, water: { depth: 0.2, cover: 0.05 } },
+      // Ice too thin to be global, on cold ground.
+      {
+        surface: 'desert',
+        ocean: 'none',
+        temperature: 273.5,
+        water: { depth: 0.02, cover: 0.005 },
+      },
+      // Polar caps go with seas, whatever `polar` says (S16d-12).
+      { ice: ice(0) },
+      { ice: { ...ice(90), polar: true } },
+      { ice: ice() },
+      { dried: { cover: 1, age: 0 } },
+      { cratering: { ...CRATERS, dated: [], lavaCover: 0 } },
+      { cratering: { ...CRATERS, dated: datedAt(900, 900, 300), lavaCover: 1 } },
+      { cratering: { ...CRATERS, largestBasin: full, dated: datedAt(full) } },
+    ];
+    for (const change of accepted) {
+      expect(() => buildBodySystem(0, terraWorld(change)), JSON.stringify(change)).not.toThrow();
+    }
+    // Global ice doesn't call for `water`: only a rocky world's frozen sea has it (S16d-11).
+    const icy = terraWorld({ ...frozen, ice: ice() });
+    delete input(icy, 'terra').world!.water;
+    expect(() => buildBodySystem(0, icy)).not.toThrow();
   });
 
   const cases: [string, () => BodyInput[], RegExp][] = [
@@ -455,7 +533,11 @@ describe('validation', () => {
     ],
     [
       'basins without a largest, or a largest without basins',
-      () => terraWorld({ cratering: { level: 'heavy', density: 0.05, basins: 3, flooded: 0 } }),
+      () => {
+        const c: Cratering = { ...CRATERS };
+        delete c.largestBasin;
+        return terraWorld({ cratering: c });
+      },
       /terra: 3 basins but the largest is undefined km/,
     ],
     [
@@ -467,6 +549,145 @@ describe('validation', () => {
       'craters on a gas giant',
       () => withChanges((l) => (input(l, 'jove').world = GASEOUS_CRATERED)),
       /jove: has craters but no surface/,
+    ],
+    [
+      'a surface seed that is not a whole number (S16d-10)',
+      () => terraWorld({ seed: 0.5 }),
+      /terra: surface seed must be a whole number in \[0, 2³²\), got 0.5/,
+    ],
+    ['a surface seed below 0', () => terraWorld({ seed: -1 }), /terra: surface seed .* got -1/],
+    [
+      'a surface seed past 32 bits',
+      () => terraWorld({ seed: 2 ** 32 }),
+      /terra: surface seed .* got 4294967296/,
+    ],
+    [
+      'a surface seed that is missing',
+      () => terraWorld({ seed: undefined as unknown as number }),
+      /terra: surface seed .* got undefined/,
+    ],
+    [
+      'an ocean without its water (S16d-11)',
+      () => {
+        const l = terraWorld({});
+        delete input(l, 'terra').world!.water;
+        return l;
+      },
+      /terra: an ocean that is surface but no water/,
+    ],
+    [
+      'small seas without their water',
+      () => {
+        const l = terraWorld({ surface: 'arid', ocean: 'small-seas' });
+        delete input(l, 'terra').world!.water;
+        return l;
+      },
+      /terra: an ocean that is small-seas but no water/,
+    ],
+    [
+      'water on a surface with neither seas nor ice, being too warm',
+      () => terraWorld({ surface: 'desert', ocean: 'none', temperature: 373.15 }),
+      /terra: water on a surface with an ocean that is none, no global ice and no ground cold/,
+    ],
+    [
+      'water on a cold world with no surface',
+      () => terraWorld({ surface: 'gaseous', ocean: 'none', temperature: 100 }),
+      /terra: water on a surface with an ocean that is none, no global ice and no ground cold/,
+    ],
+    [
+      'water of no depth, or over no share of the surface',
+      () => terraWorld({ water: { depth: 0, cover: 0 } }),
+      /terra: water depth must be positive and finite, got 0[\s\S]*terra: water cover .* got 0/,
+    ],
+    [
+      'water of endless depth over more than the surface',
+      () => terraWorld({ water: { depth: Infinity, cover: 1.1 } }),
+      /terra: water depth .* got Infinity[\s\S]*terra: water cover .* got 1.1/,
+    ],
+    [
+      'a polar cap’s edge without seas (S16d-12)',
+      () =>
+        terraWorld({
+          surface: 'desert',
+          ocean: 'none',
+          temperature: 250,
+          water: { depth: 0.02, cover: 0.005 },
+          ice: { polar: true, subsurface: false, global: false, capEdge: 70 },
+        }),
+      /terra: a polar cap's edge without seas/,
+    ],
+    ...[-1, 91, NaN].map((capEdge): [string, () => BodyInput[], RegExp] => [
+      `a polar cap’s edge at ${capEdge}°`,
+      () => terraWorld({ ice: { polar: false, subsurface: false, global: false, capEdge } }),
+      /terra: a polar cap's edge must be 0 to 90°/,
+    ]),
+    [
+      'dried seas over no share of the surface, or of no real age (S16d-13)',
+      () => terraWorld({ dried: { cover: 0, age: -1 } }),
+      /terra: dried seas' cover .* got 0[\s\S]*terra: dried seas' age .* got -1/,
+    ],
+    [
+      'dried seas on a gas giant',
+      () =>
+        withChanges(
+          (l) =>
+            (input(l, 'jove').world = { ...GASEOUS_CRATERED, dried: { cover: 0.5, age: 1e9 } }),
+        ),
+      /jove: has dried seas but no surface/,
+    ],
+    ...[-0.1, 1.1, NaN].map((lavaCover): [string, () => BodyInput[], RegExp] => [
+      `a lava cover of ${lavaCover} (S16d-15)`,
+      () => terraWorld({ cratering: { ...CRATERS, lavaCover } }),
+      /terra: lava cover must be 0 to 1/,
+    ]),
+    [
+      'dated basins that are missing (S16d-14)',
+      () => terraWorld({ cratering: { ...CRATERS, dated: undefined as unknown as [] } }),
+      /terra: dated basins missing/,
+    ],
+    [
+      'more than three dated basins',
+      () =>
+        terraWorld({ cratering: { ...CRATERS, basins: 9, dated: datedAt(900, 800, 700, 600) } }),
+      /terra: 4 dated basins, of 9, and at most 3/,
+    ],
+    [
+      'more dated basins than basins',
+      () => terraWorld({ cratering: { ...CRATERS, basins: 1, dated: datedAt(900, 800) } }),
+      /terra: 2 dated basins, of 1/,
+    ],
+    [
+      'dated basins that grow',
+      () => terraWorld({ cratering: { ...CRATERS, dated: datedAt(500, 600) } }),
+      /terra: dated basin 1: wider than the one before it/,
+    ],
+    [
+      'a dated basin wider than the largest',
+      () => terraWorld({ cratering: { ...CRATERS, dated: datedAt(901) } }),
+      /terra: dated basin 0: wider than the largest basin/,
+    ],
+    [
+      'a dated basin under 300 km',
+      () => terraWorld({ cratering: { ...CRATERS, dated: datedAt(299) } }),
+      /terra: dated basin 0: must be 300 km to 1.9 radii across, got 299 km/,
+    ],
+    [
+      'a dated basin over 1.9 radii',
+      () => terraWorld({ cratering: { ...CRATERS, largestBasin: 12_200, dated: datedAt(12_200) } }),
+      /terra: dated basin 0: must be 300 km to 1.9 radii across, got 12200 km/,
+    ],
+    [
+      'more dated basins flooded than there are flooded basins',
+      () => terraWorld({ cratering: { ...CRATERS, flooded: 0 } }),
+      /terra: 1 dated basins flooded, of 0 in all/,
+    ],
+    [
+      'a dated basin of no real age',
+      () =>
+        terraWorld({
+          cratering: { ...CRATERS, dated: [{ diameter: 900, age: Infinity, flooded: false }] },
+        }),
+      /terra: dated basin 0: age must be ≥ 0 and finite, got Infinity/,
     ],
     [
       'traits out of their list order',
@@ -562,14 +783,14 @@ describe('validation', () => {
   it('accepts a world, and keeps it', () => {
     const list = withChanges((l) => {
       input(l, 'terra').world = earthlikeWorld();
-      const airless = earthlikeWorld();
+      const airless = waterlessWorld();
       airless.surface = 'cratered';
       airless.ocean = 'none';
       airless.atmosphere = { pressure: 0, main: 'none', gases: {}, oxygen: false };
       input(l, 'luna').world = airless;
       // A giant has no surface pressure.
       input(l, 'jove').world = {
-        ...earthlikeWorld(),
+        ...waterlessWorld(),
         surface: 'gaseous',
         ocean: 'none',
         atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
@@ -585,7 +806,7 @@ describe('validation', () => {
     const list = withChanges((l) => {
       input(l, 'terra').world = busyWorld();
       input(l, 'luna').world = {
-        ...earthlikeWorld(),
+        ...waterlessWorld(),
         surface: 'icy',
         ocean: 'none',
         atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },

@@ -412,6 +412,32 @@ describe('Settings: units (S10-22, S10-23)', () => {
   });
 });
 
+describe('Settings: graphics (S16d-24)', () => {
+  afterEach(() => useSettings.getState().reset());
+
+  it('Surface detail is High by default, and can be Generic or Standard', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    const group = within(screen.getByRole('group', { name: 'Surface detail' }));
+    const pressed = () =>
+      group
+        .getAllByRole('button')
+        .filter((b) => b.getAttribute('aria-pressed') === 'true')
+        .map((b) => b.textContent);
+    expect(group.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Generic',
+      'Standard',
+      'High',
+    ]);
+    expect(pressed()).toEqual(['High']);
+    await user.click(group.getByRole('button', { name: 'Generic' }));
+    expect(useSettings.getState().graphics.surfaceDetail).toBe('generic');
+    expect(pressed()).toEqual(['Generic']);
+  });
+});
+
 describe('Settings: developer (S15-36)', () => {
   afterEach(() => {
     useSettings.getState().reset();
@@ -428,6 +454,18 @@ describe('Settings: developer (S15-36)', () => {
     await user.click(box);
     expect(useSettings.getState().developer.generatorHistory).toBe(true);
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).developer.generatorHistory).toBe(true);
+  });
+
+  it('Hide clouds and air is off by default, and is kept (sprint 16d)', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => useView.getState().openMenu());
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    const box = screen.getByRole('checkbox', { name: 'Hide clouds and air' });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await user.click(box);
+    expect(useSettings.getState().developer.bareGround).toBe(true);
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).developer.bareGround).toBe(true);
   });
 });
 

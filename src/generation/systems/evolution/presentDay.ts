@@ -19,6 +19,11 @@
  * - **Ocean:** at the surface (liquid water deep enough to cover it), small seas (liquid water that
  *   isn't: step 16b of sprint 16c), under ice (S15-23), or under
  *   hydrogen (Hycean, S15-18).
+ * - **Water** (S16d-11): the depth and cover of what lies on the ground, liquid or frozen, as the
+ *   albedo reads them (`COVER_FULL_DEPTH`), a rocky body's ice too thin to be global with it. **Dried
+ *   seas** (S16d-13) from what `evolveBody` noted of them.
+ * - **Polar caps** (`ice.capEdge`, S16d-12) wait for the conversion, which knows the pole and the
+ *   spin (`capEdge.ts`).
  * - **Surface age** (S16c-18): the star's age less when the surface was last renewed
  *   (`BodyStateValues.renewedAt`), so the body's own age if nothing renewed it. A frozen surface is
  *   `icy` while younger than `OLD_ICE_AGE`, else `cratered-ice` (S16c-4).
@@ -38,8 +43,10 @@ import {
 import { AIR_TOP } from '../physical';
 import { crateringOf } from './craters';
 import {
+  COVER_FULL_DEPTH,
   COVERING_DEPTH,
   depthOf,
+  hasSeas,
   HYCEAN_MAX,
   HYCEAN_WATER,
   isSnowball,
@@ -62,6 +69,14 @@ export const DESERT_AIR = 0.001;
 export { OCEAN_WORLD_DEPTH };
 /** The surface under a Hycean world's hydrogen is from this to `HYCEAN_MAX` K (S15-18). */
 export const HYCEAN_MIN = 273;
+
+/** The seas a body has had since its ground was last made anew (`BodyHistory.seas`, S16d-13). */
+export interface PastSeas {
+  /** km, as a layer over the whole globe, at their deepest. */
+  depth: number;
+  /** Years after collapse: when the last of them left the surface; undefined while they are there. */
+  goneAt: number | undefined;
+}
 
 type Gas = Exclude<AtmosphereGas, 'none'>;
 
@@ -155,15 +170,45 @@ export function withSteam(
   return steam > (s.air.water ?? 0) ? { ...s.air, water: steam } : s.air;
 }
 
+/** The share of the ground a layer of water this deep, km, covers (S16d-11). */
+const coverOf = (depth: number): number => Math.min(1, depth / COVER_FULL_DEPTH);
+
+/**
+ * What past seas left that still shows (S16d-13): their share of the ground at their widest, and the
+ * years since the last of them went. None where there are seas today, if only under a snowball's ice; nor
+ * on a frozen world, whose ice hides it; nor for seas older than the ground (`PastSeas`).
+ */
+function driedOf(
+  s: Readonly<BodyStateValues>,
+  surface: SurfaceType,
+  age: number,
+  past: PastSeas | undefined,
+): WorldFacts['dried'] {
+  if (past?.goneAt === undefined || !(past.depth > 0) || hasSeas(s, age)) return undefined;
+  if (surface === 'icy' || surface === 'cratered-ice') return undefined;
+  return { cover: coverOf(past.depth), age: Math.max(0, age - past.goneAt) };
+}
+
 /**
  * A body's present-day world from its last stage 6 values (S15-31), with `age` the star's age,
- * years. `f` is the body now (`bulkOf`). Its traits and processes going on today are empty until
+ * years, and `past` the seas it has had. `f` is the body now (`bulkOf`). Its traits and processes going on today are empty until
  * `traitStep` (`withStory` for a body alone). Pure.
  */
-export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: number): WorldFacts {
+export function presentDay(
+  s: Readonly<BodyStateValues>,
+  f: BodyFixed,
+  age: number,
+  past?: PastSeas,
+): WorldFacts {
   const temperature = s.surfaceTemperature;
   const cratering = crateringOf(s, f, age);
-  const story = { surfaceAge: surfaceAgeOf(s, age), traits: [], ongoing: [] };
+  const story = {
+    // The conversion draws each world's own (S16d-10): nothing here is drawn.
+    seed: 0,
+    surfaceAge: surfaceAgeOf(s, age),
+    traits: [],
+    ongoing: [],
+  };
   if (isGiant(f) || s.envelope > 0) {
     const hycean = isHycean(s, f);
     return {
@@ -183,6 +228,11 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
   // Water below its critical point; molten ground has none.
   const seas = covered || (surface !== 'molten' && seasOf(s));
   const air = seas ? withSteam(s, f) : s.air;
+  const frozen = surface === 'icy' || surface === 'cratered-ice';
+  // An icy body's ice is the body itself; a rocky one's lies on its ground, however thin (S16d-11).
+  const iceOnGround = s.waterState === 'ice' && !f.icy && surface !== 'gaseous';
+  const depth = seas || iceOnGround ? depthOf(s.water, f) : 0;
+  const dried = driedOf(s, surface, age, past);
   // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
   const main = s.airless ? 'none' : mainGas(air);
   return {
@@ -194,11 +244,7 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
       gases: notableGases(air, main),
       oxygen: makesOxygen(s.life) || oxygenFading(s, age),
     },
-    ice: {
-      polar: s.polarIce,
-      subsurface: s.groundIce,
-      global: surface === 'icy' || surface === 'cratered-ice',
-    },
+    ice: { polar: s.polarIce, subsurface: s.groundIce, global: frozen },
     ocean: covered
       ? 'surface'
       : seas
@@ -206,6 +252,8 @@ export function presentDay(s: Readonly<BodyStateValues>, f: BodyFixed, age: numb
         : s.subsurfaceOcean || isSnowball(s, age)
           ? 'under-ice'
           : 'none',
+    ...(depth > 0 ? { water: { depth, cover: coverOf(depth) } } : {}),
+    ...(dried ? { dried } : {}),
     volcanic: surfaceVolcanic(s, f),
     life: s.life,
     ...story,

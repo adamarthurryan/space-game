@@ -7,14 +7,14 @@
 // planets), the stand-in mothership flown at its planet, the star's colour and its inspector
 // (S13-29, S13-30), a planet's generic look up close from its present-day surface (S15-34), an
 // atmosphere shell coloured by its main gas (S15-35), its deposits with the developer setting on
-// (S16-31), the whole system zoomed out, and a porkchop
+// (S16-31) and where each lies (S16d-4), the whole system zoomed out, and a porkchop
 // transfer planned from the stand-in's planet to the next one out. Flying the transfer
 // is in gameplay/game/generated.done.test.ts. Then sprint 16b's play (planning/sprint-16b.md, step
 // 6): the same system's companion star framed, zoomed out from and targeted, and a red
 // giant up close with a transfer planned round it, each run at ×10⁷. Then its step 8: the companion's
 // light, the giant's inspector, a ringed giant lit and from behind, and the real system's
 // belts. Then sprint 16c's moons (planning/sprint-16c.md, step 7): a resonant chain's moon, its
-// traits and character line, old ice on its own map, and a hazy Titan. Screenshots
+// traits and character line, old ice on a map of its own (sprint 16d), and a hazy Titan. Screenshots
 // generated-1-start.png to generated-14-titan.png.
 
 import { resolve } from 'node:path';
@@ -208,24 +208,24 @@ async function run(page, check) {
     `2. the star borrows the Sun's map, tinted ${star?.color}; its light ${star?.light}`,
   );
 
-  // 3. A planet up close: the generic look of its present-day surface, tinted, a shell only for
-  // air, and its inspector.
+  // 3. A planet up close: a map of its own, in its own colours, a shell only for air, and its
+  // inspector.
   const worldOf = (id) =>
     store(page, (g, id) => g.world.getState().world.system.bodies[id].world, id);
   await store(page, (g) => g.view.getState().select({ kind: 'body', id: 'gen-p4' }));
   await zoomTo(page, 'gen-p4', 200);
-  await until(async () => (await probe(page, 'bodySphere', 'gen-p4'))?.textured, 10_000);
+  const drawn = (sphere) => sphere?.textured && sphere.generic === null;
+  await until(async () => drawn(await probe(page, 'bodySphere', 'gen-p4')), 20_000);
   const planet = await probe(page, 'bodySphere', 'gen-p4');
-  const textures = await probe(page, 'bodyTextures');
   const icy = await worldOf('gen-p4');
   p = await panel(page);
   check(
     planet?.textured &&
-      planet.color !== '#ffffff' &&
+      planet.color === '#ffffff' &&
       icy?.surface === 'icy' &&
-      planet.generic === 'icy' &&
-      Object.keys(textures).some((t) => /generic\/icy/.test(t)),
-    `3. gen-p4 (${p.heading}), ${icy?.surface}, wears the generic ${planet?.generic} map tinted ${planet?.color}`,
+      planet.generic === null &&
+      (await probe(page, 'surface', 'gen-p4')) !== null,
+    `3. gen-p4 (${p.heading}), ${icy?.surface}, wears a map of its own, untinted (${planet?.color}), not a shared one (${planet?.generic})`,
   );
   // Since step 9b it keeps 2.1 bar of nitrogen.
   check(
@@ -263,29 +263,46 @@ async function run(page, check) {
   check(
     hadNone &&
       closed &&
-      p.sections.at(-1) === 'body.deposits' &&
-      p.sections.at(-2) === 'body.history' &&
+      p.sections.at(-1) === 'body.features' &&
+      p.sections.at(-2) === 'body.deposits' &&
+      p.sections.at(-3) === 'body.history' &&
       deposits.length > 0 &&
       depositLines.length === deposits.length &&
       depositLines.every((l) => / · .+ · .+ · .+ t, (small|medium|large|huge) · ./.test(l)),
     `3a. with the developer setting on, gen-p4's Deposits section follows History, closed at first, with ${depositLines.length} lines ("${depositLines[0]}")`,
   );
   await page.screenshot({ path: resolve(outDir, 'generated-2b-deposits.png') });
+  // …and under them where each lies (sprint 16d), worked out in the worker.
+  await inspector.getByRole('button', { name: 'Features', exact: true }).click();
+  const siteList = inspector.getByRole('list', { name: 'Where the deposits of Amiar IV lie' });
+  await siteList.waitFor({ timeout: 20_000 });
+  await siteList.scrollIntoViewIfNeeded();
+  const siteLines = await siteList.getByRole('listitem').allTextContents();
+  check(
+    siteLines.length === deposits.length &&
+      siteLines.every((l) => / · (in|on) .+ · \d+° [NS], \d+° [EW] · ./.test(l)),
+    `3a. its Features section says where each lies ("${siteLines[0]}")`,
+  );
+  await page.screenshot({ path: resolve(outDir, 'generated-2c-features.png') });
   await store(page, (g) => g.view.getState().openMenu());
   await menu.getByRole('button', { name: 'Settings' }).click();
   await menu.getByRole('checkbox', { name: 'Show generator history' }).uncheck();
   await store(page, (g) => g.view.getState().closeMenu());
 
-  // 3b. A planet with air: its shell is coloured by its main gas (nitrogen: Earth's blue).
+  // 3b. A planet with air: its shell is coloured as its air scatters light (nitrogen: blue, like the Earth's).
   await zoomTo(page, 'gen-p6', 200);
   await until(async () => (await probe(page, 'bodySphere', 'gen-p6'))?.atmosphere, 10_000);
+  await until(async () => drawn(await probe(page, 'bodySphere', 'gen-p6')), 20_000);
   const airy = await probe(page, 'bodySphere', 'gen-p6');
   const air = (await worldOf('gen-p6'))?.atmosphere;
+  const shell = [1, 3, 5].map((k) => parseInt(airy?.atmosphereStyle?.color.slice(k, k + 2), 16));
   check(
     air?.main === 'nitrogen' &&
       airy?.atmosphere === true &&
-      airy.atmosphereStyle?.color === '#7fb2ff' &&
-      airy.generic === 'icy',
+      shell[2] === 255 &&
+      shell[1] < shell[2] &&
+      shell[0] < shell[1] &&
+      airy.generic === null,
     `3. gen-p6, under ${air?.pressure?.toFixed(2)} bar of ${air?.main}, has a shell coloured ${airy?.atmosphereStyle?.color}`,
   );
 
@@ -614,7 +631,8 @@ async function openBody(page, seed, id) {
 
 /**
  * 10. Sprint 16c's moons (S16c-19, S16c-22): a resonant chain's moon shows its traits and its
- * character line in the inspector; old ice wears its own map; a Titan shows its nitrogen and haze.
+ * character line in the inspector; old ice wears a map of its own (sprint 16d; the generic one is in
+ * `surfaces.mjs`); a Titan shows its nitrogen and haze.
  * Trait rows capitalise only their first word, so they are matched in any case.
  */
 async function moons(page, check) {
@@ -639,13 +657,14 @@ async function moons(page, check) {
   await zoomTo(page, id, 200);
   await until(async () => (await probe(page, 'bodySphere', id))?.textured, 10_000);
   const sphere = await probe(page, 'bodySphere', id);
-  const textures = await probe(page, 'bodyTextures');
+  const own = await probe(page, 'surface', id);
   check(
     old.world?.surface === 'cratered-ice' &&
-      sphere?.generic === 'old-ice' &&
-      sphere.textured &&
-      textures['textures/generic/old-ice.webp'] === 'loaded',
-    `10. ${OLD_ICE.seed}'s ${old.heading}, ${old.world?.surface}, wears the ${sphere?.generic} map tinted ${sphere?.color}`,
+      sphere?.textured &&
+      sphere.generic === null &&
+      sphere.color === '#ffffff' &&
+      typeof own?.level === 'number',
+    `10. ${OLD_ICE.seed}'s ${old.heading}, ${old.world?.surface}, wears its own map, ${own?.width} px wide, untinted (${sphere?.color})`,
   );
   const craters = old.text.match(/Cratering(.*? km across)/)?.[1] ?? '';
   check(

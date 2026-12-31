@@ -1,5 +1,7 @@
 import {
   AmbientLight,
+  BufferAttribute,
+  type BufferGeometry,
   Color,
   Group,
   Matrix4,
@@ -7,6 +9,8 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   PointLight,
+  Quaternion,
+  type ShaderMaterial,
   SphereGeometry,
   Vector3,
   type Material,
@@ -14,9 +18,35 @@ import {
   type Texture,
 } from 'three';
 import { getBody, type Body, type BodySystem } from '../../../model/system/body';
-import { bodyOrientation } from '../bodyOrientation';
-import { atmosphereStyle, bodyStyle, genericTexture, RINGS_BY_ID, starLight } from '../bodyStyle';
-import { createAtmosphereShell } from '../atmosphereMaterial';
+import { bodyOrientation } from '../../../model/system/orientation';
+import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input';
+import { skyOf, type Sky } from '../../../model/surface/clouds';
+import { glowLook } from '../../../model/surface/glow';
+import { familyOf } from '../../../model/surface/layers';
+import { makeupOf, type Makeup } from '../../../model/surface/makeup';
+import { eyeWhite } from '../../../model/surface/paint';
+import { auroraOf, daylight } from '../../../model/surface/aurora';
+import type { SurfaceDetail } from '../../store/settings';
+import { requestEarthWind } from '../../store/surfaces';
+import { createOverhead, lightBody, setCover, setWind, type Overhead } from '../bodyLight';
+import { createClouds, type GeneratedClouds } from '../cloudMaterial';
+import {
+  atmosphereStyle,
+  bodyLight,
+  bodyStyle,
+  drawnAir,
+  genericTexture,
+  limbStyle,
+  ownTint,
+  RINGS_BY_ID,
+  starLight,
+  twilightOf,
+  type BodyTwilight,
+} from '../bodyStyle';
+import { STARLIGHT } from '../exposure';
+import { lightClouds } from '../twilight';
+import { AURORA_PX, auroraPhase, AuroraRings } from '../auroraMaterial';
+import { createAtmosphereShell, restyleAtmosphere } from '../atmosphereMaterial';
 import { desaturateMap } from '../starMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
 import {
@@ -28,31 +58,76 @@ import {
 } from '../planetRings';
 import { wantsTexture, type BodyTextures } from '../bodyTextures';
 import type { MapFrame } from '../mapFrame';
+import { drawnShape, isShaped, SHAPE_FROM_PX, shapeGeometry } from '../minorBody';
 import { setObjectPositionAt } from '../precision';
-import type { MapLayer } from '../stages';
+import type { MapLayer, ViewSnapshot } from '../stages';
+import { addGlow, removeGlow } from '../glowMaterial';
+import { windTexture, type Skin, type SurfaceTextures } from '../surfaceTextures';
 
 /** Light from the Sun, with no distance decay (S2-6). */
-const SUN_INTENSITY = 3;
-/** A faint ambient, so night sides are visible. */
-const AMBIENT_INTENSITY = 0.12;
+const SUN_INTENSITY = STARLIGHT;
+/** No light but the stars': a night side is black (sprint 16d; it was 0.12, which the film curve showed as grey). */
+const AMBIENT_INTENSITY = 0;
 /**
  * A companion star's light (S16b-4 in planning/sprint-16b.md), as a share of the main star's: this,
  * times its luminosity over the main star's to `COMPANION_FILL_POWER`. In truth it would be about a
- * millionth; this is just enough to show a second, faint day side.
+ * millionth; this only just shows a second day side on a black night (sprint 16d; it was 0.25).
  */
-export const COMPANION_FILL = 0.25;
+export const COMPANION_FILL = 0.02;
 export const COMPANION_FILL_POWER = 0.25;
 
 /** The intensity of a companion's light (S16b-4): never over `COMPANION_FILL` of the main star's. */
 export const companionIntensity = (luminosity: number, mainLuminosity: number): number =>
   SUN_INTENSITY * COMPANION_FILL * Math.min(luminosity / mainLuminosity, 1) ** COMPANION_FILL_POWER;
 
+/**
+ * A unit sphere with its tangents: at each vertex the way its map's u grows, east. With them the slopes of a
+ * world's normal map (S16d-22) turn the light by just what they say. Without, three.js works the two directions out
+ * from the map's coordinates and keeps their unequal lengths: half the slope to the east at the equator,
+ * and next to none to the north at a pole.
+ */
+export function bodySphere(): SphereGeometry {
+  const sphere = new SphereGeometry(1, 64, 32);
+  const uv = sphere.getAttribute('uv');
+  const tangents = new Float32Array(4 * uv.count);
+  for (let k = 0; k < uv.count; k++) {
+    const around = 2 * Math.PI * uv.getX(k);
+    // Its place is (−cos, y, sin) of this angle; the last part says that v grows along normal × tangent.
+    tangents.set([Math.sin(around), 0, Math.cos(around), 1], 4 * k);
+  }
+  sphere.setAttribute('tangent', new BufferAttribute(tangents, 4));
+  return sphere;
+}
+
 /** One body's sphere. */
 interface BodyMesh {
   body: Body;
-  mesh: Mesh<SphereGeometry, MeshLambertMaterial | MeshBasicMaterial>;
+  mesh: Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicMaterial>;
+  /** A minor body, whose sphere takes a shape of its own when its disc is large enough (`minorBody.ts`). */
+  shaped: boolean;
   /** The texture has been asked for (S8b-3). */
   requested: boolean;
+  /**
+   * What its own surface is made from (sprint 16d); null for a body that has none or whose kind has no
+   * family, which wears its image or a generic map.
+   */
+  surface: SurfaceInput | null;
+  /** …and what that is made of. */
+  makeup: Makeup | undefined;
+  /** The flat sphere's colour under no map: `bodyStyle`'s for a generic one, and its own map's mean. */
+  tint: { generic: string; own: string };
+  /** Its own map, unless Settings → Graphics → Surface detail is Generic. */
+  skin: Skin | null;
+  /** What is in its sky (`skyOf`), and with its own map on, the clouds it wears (sprint 16d's step 9a). */
+  sky: Sky | null;
+  cover: { skin: Skin; shell: GeneratedClouds } | null;
+  /** What passes over its ground: wind, shadows and air. */
+  overhead: Overhead;
+  /** Its air past the edge of day; null without air. */
+  twilight: BodyTwilight | null;
+  air?: Mesh<SphereGeometry, ShaderMaterial>;
+  /** Its aurorae (sprint 16d's step 9b): null for a body without, undefined until its disc is first large enough. */
+  aurora?: AuroraRings | null;
   /** Earth's cloud shell (S8b-7), a child of the sphere, made with the texture request. */
   clouds?: Mesh;
   /** Its bright rings, lit each frame (S16b-65); faint ones glow alike from every side. */
@@ -61,23 +136,40 @@ interface BodyMesh {
   ringStrip?: Texture;
 }
 
+/** A made-up body with air and nothing said of it: as thin a shell of it as the Earth's (`airHeight`). */
+const ANY_AIR = 850;
+
+/** Whether any of a body's disc is on the canvas. */
+function inView(frame: MapFrame, i: number): boolean {
+  const r = frame.discPx[i]!;
+  const x = frame.screenX[i]!;
+  const y = frame.screenY[i]!;
+  const { width, height } = frame.camera;
+  return frame.depth[i]! < Infinity && x > -r && x < width + r && y > -r && y < height + r;
+}
+
+const back = new Quaternion();
+const starHere = new Vector3();
+const eyeHere = new Vector3();
+const POLE = new Vector3(0, 1, 0);
 const basis = new Matrix4();
 const bx = new Vector3();
 const by = new Vector3();
 const bz = new Vector3();
 
 /**
- * The body layer: one sphere of true radius per body (S2-6) and the Sun's light, positioned
+ * The body layer: one sphere of true radius per body (S2-6), or a minor body's own shape (`minorBody.ts`), and the Sun's light, positioned
  * relative to the scene origin every frame. A sphere under 0.5 px is hidden (S2-7). Built for
  * one body system; the renderer is rebuilt when the system changes.
  *
  * Each sphere starts flat in its surface tint, and takes its map once its disc is big enough
- * (S8b-3, S8b-4); it is turned to its body-fixed frame at the map's time (S8b-5). The Sun is
+ * (S8b-3, S8b-4): a generated world its own, in sizes that follow its disc (S16d-24 in
+ * planning/sprint-16d.md); it is turned to its body-fixed frame at the map's time (S8b-5). The Sun is
  * unlit, and its map is requested at once.
  */
 export class BodyLayer implements MapLayer {
   private readonly group = new Group();
-  private readonly geometry = new SphereGeometry(1, 64, 32);
+  private readonly geometry = bodySphere();
   private readonly bodies: BodyMesh[];
   private readonly light = new PointLight(0xffffff, SUN_INTENSITY, 0, 0);
   private readonly sunIndex: number;
@@ -86,26 +178,82 @@ export class BodyLayer implements MapLayer {
   /** The main star's light and the companions'. */
   private readonly lights: PointLight[];
   private readonly textures: BodyTextures;
+  private readonly surfaces: SurfaceTextures;
+  /** Settings → Graphics → Surface detail, as last drawn. */
+  private detail: SurfaceDetail = 'generic';
+
+  /** The wind over the real Earth's seas. */
+  private wind: Texture | null = null;
+  private disposed = false;
 
   private readonly scene: Scene;
+  private readonly system: BodySystem;
+  /** How far the aurorae's curtains have moved on, and when they last did: the game's clock (s) and the player's (ms). */
+  private phase = 0;
+  private lastT = 0;
+  private lastSeen = 0;
 
-  constructor(scene: Scene, frame: MapFrame, system: BodySystem, textures: BodyTextures) {
+  constructor(
+    scene: Scene,
+    frame: MapFrame,
+    system: BodySystem,
+    textures: BodyTextures,
+    surfaces: SurfaceTextures,
+  ) {
     this.scene = scene;
+    this.system = system;
     this.textures = textures;
+    this.surfaces = surfaces;
     this.group.name = 'bodies';
     this.group.add(new AmbientLight(0xffffff, AMBIENT_INTENSITY), this.light);
     this.bodies = frame.order.map((id) => {
       const body = getBody(system, id);
-      const { tint } = bodyStyle(body).surface;
+      const { tint, texture } = bodyStyle(body).surface;
+      const input = texture ? null : surfaceInputOf(system, id);
+      const surface = input && familyOf(input.world) ? input : null;
+      const makeup = surface ? makeupOf(surface) : undefined;
+      const sky = surface && skyOf(surface);
+      const own =
+        sky?.opaque === true
+          ? `#${new Color().setRGB(...sky.color).getHexString()}`
+          : ((surface && ownTint(surface)) ?? tint);
+      const overhead = createOverhead(body.radius);
+      const twilight = twilightOf(system, body, sky, makeup);
       const material =
         body.class === 'star'
           ? new MeshBasicMaterial({ color: tint, toneMapped: false })
           : new MeshLambertMaterial({ color: tint });
-      const mesh = new Mesh(this.geometry, material);
+      if (material instanceof MeshLambertMaterial)
+        lightBody(
+          material,
+          {
+            ...bodyLight(body, !!texture || !!surface, makeup),
+            white: makeup ? eyeWhite(makeup) : null,
+            twilight: twilight?.ground ?? null,
+          },
+          overhead,
+        );
+      const mesh = new Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicMaterial>(
+        this.geometry,
+        material,
+      );
       mesh.scale.setScalar(body.radius);
       mesh.name = id;
       this.group.add(mesh);
-      return { body, mesh, requested: false };
+      return {
+        body,
+        mesh,
+        shaped: isShaped(body),
+        requested: false,
+        surface,
+        makeup,
+        tint: { generic: tint, own },
+        skin: null,
+        sky,
+        cover: null,
+        overhead,
+        twilight,
+      };
     });
     this.sunIndex = frame.indexOf[system.rootId] ?? 0;
     // A cooler star's light is warmer (S13-29); the Sun's is white.
@@ -121,7 +269,7 @@ export class BodyLayer implements MapLayer {
     this.lights = [this.light, ...this.fills.map((f) => f.light)];
     // The Sun is nearly always seen close up at some point, and its map is small (S8b-3).
     const sun = this.bodies[this.sunIndex];
-    if (sun) this.requestTexture(sun);
+    if (sun) this.requestTexture(sun, 'generic');
     scene.add(this.group);
   }
 
@@ -129,9 +277,9 @@ export class BodyLayer implements MapLayer {
    * Asks for the body's maps, and makes its extras: Earth's night lights and clouds (S8b-7),
    * rings (S8b-6) and the atmosphere shell (S8b-20), all children of the sphere.
    */
-  private requestTexture(b: BodyMesh): void {
+  private requestTexture(b: BodyMesh, detail: SurfaceDetail): void {
     b.requested = true;
-    const { texture, mapColor, desaturate, night, clouds, generic } = bodyStyle(b.body).surface;
+    const { texture, mapColor, desaturate, night, clouds, plain } = bodyStyle(b.body).surface;
     const m = b.mesh.material;
     if (texture) {
       this.textures.request(texture, (t: Texture) => {
@@ -141,33 +289,203 @@ export class BodyLayer implements MapLayer {
         if (desaturate) desaturateMap(m, desaturate);
         m.needsUpdate = true;
       });
-    } else if (b.body.class !== 'star') {
-      // No map of its own: the generic look, tinted by the material's colour (S8b-8); a generic
-      // map in colour by its near-white `mapColor` instead (S15-34).
-      this.textures.request(genericTexture(generic), (t: Texture) => {
-        m.map = t;
-        if (mapColor) m.color = new Color().setRGB(...mapColor);
-        m.needsUpdate = true;
-      });
+    } else if (b.body.class !== 'star' && !plain) {
+      if (b.surface && detail !== 'generic') this.wearOwn(b, b.surface);
+      else this.wearGeneric(b);
     }
     if (night && m instanceof MeshLambertMaterial) {
       this.textures.request(night, (t) => addNightLights(m, t));
     }
     if (clouds) {
       const shell = createCloudShell(this.geometry);
+      if (b.twilight) lightClouds(shell.material, b.twilight.clouds);
       b.mesh.add(shell);
       b.clouds = shell;
-      this.textures.request(clouds, (t) => {
-        shell.material.alphaMap = t;
-        shell.material.needsUpdate = true;
-        shell.visible = true;
-      });
+      // How much is hidden, not a colour.
+      this.textures.request(
+        clouds,
+        (t) => {
+          shell.material.alphaMap = t;
+          shell.material.needsUpdate = true;
+          shell.visible = true;
+        },
+        true,
+      );
     }
     this.addRings(b);
-    const atmosphere = atmosphereStyle(b.body);
+    const atmosphere = this.atmosphereOf(b);
     if (atmosphere) {
-      b.mesh.add(createAtmosphereShell(this.geometry, atmosphere, () => this.light.position));
+      b.air = createAtmosphereShell(
+        this.geometry,
+        atmosphere,
+        b.twilight?.limb ?? ANY_AIR,
+        () => this.light.position,
+      );
+      b.mesh.add(b.air);
     }
+    // The real Earth's sea is as rough as its winds blow (sprint 16d's step 9a).
+    if (b.body.id === 'earth')
+      this.earthWind((wind) => {
+        this.wind?.dispose();
+        this.wind = windTexture(wind);
+        setWind(b.overhead, this.wind);
+      });
+  }
+
+  private atmosphereOf(b: BodyMesh) {
+    if (b.surface && this.detail !== 'generic' && drawnAir(b.body))
+      return limbStyle(b.body, b.sky, b.makeup);
+    return atmosphereStyle(b.body, this.detail === 'generic' ? b.tint.generic : b.tint.own);
+  }
+
+  private earthWind(put: (wind: Uint8Array<ArrayBuffer>) => void): void {
+    requestEarthWind((wind) => void (this.disposed || put(wind)));
+  }
+
+  /** No map of its own: the generic look, by the body's class or its world's facts (S8b-8, S15-34). */
+  private wearGeneric(b: BodyMesh): void {
+    const { mapColor, generic } = bodyStyle(b.body).surface;
+    const m = b.mesh.material;
+    if (m instanceof MeshLambertMaterial)
+      lightBody(
+        m,
+        { ...bodyLight(b.body, false), twilight: b.twilight?.ground ?? null },
+        b.overhead,
+      );
+    this.takeCloudsOff(b);
+    if (b.skin) {
+      setWind(b.overhead, null);
+      m.map = null;
+      if (m instanceof MeshLambertMaterial) {
+        m.normalMap = null;
+        if (m.emissiveMap) removeGlow(m);
+      }
+      m.color.set(b.tint.generic);
+      m.needsUpdate = true;
+      this.surfaces.remove(b.skin);
+      b.skin = null;
+    }
+    this.textures.request(genericTexture(generic), (t: Texture) => {
+      if (b.skin) return;
+      m.map = t;
+      // Tinted by the material's colour; a generic map in colour by its near-white `mapColor`.
+      if (mapColor) m.color = new Color().setRGB(...mapColor);
+      m.needsUpdate = true;
+    });
+  }
+
+  /** A generated world's own maps (sprint 16d): until the first comes, it stays as it is. */
+  private wearOwn(b: BodyMesh, input: SurfaceInput): void {
+    const m = b.mesh.material;
+    if (m instanceof MeshLambertMaterial)
+      lightBody(
+        m,
+        {
+          ...bodyLight(b.body, true, b.makeup),
+          white: eyeWhite(b.makeup!),
+          twilight: b.twilight?.ground ?? null,
+        },
+        b.overhead,
+      );
+    b.skin = this.surfaces.add(input, ({ map, normalMap, emissiveMap, wind }) => {
+      if (!(m instanceof MeshLambertMaterial)) return;
+      // Only a first map, or the first with slopes or without, changes the shader.
+      if (!m.map || !m.normalMap !== !normalMap) m.needsUpdate = true;
+      m.map = map;
+      m.normalMap = normalMap;
+      if (emissiveMap && !m.emissiveMap) addGlow(m, glowLook(input));
+      else if (!emissiveMap && m.emissiveMap) removeGlow(m);
+      m.emissiveMap = emissiveMap;
+      m.color.set(0xffffff);
+      setWind(b.overhead, wind);
+    });
+    if (b.sky) this.wearClouds(b, input);
+  }
+
+  /** Its own clouds, or its haze: a shell round the ground, in sizes that follow its disc as the ground's do. */
+  private wearClouds(b: BodyMesh, input: SurfaceInput): void {
+    const shell = createClouds(this.geometry);
+    if (b.twilight) lightClouds(shell.mesh.material, b.twilight.clouds);
+    b.mesh.add(shell.mesh);
+    const skin = this.surfaces.add(
+      input,
+      ({ map, emissiveMap }, { clouds }) => {
+        shell.wear(map, emissiveMap, clouds!, glowLook(input));
+        setCover(b.overhead, map);
+      },
+      true,
+    );
+    b.cover = { skin, shell };
+  }
+
+  private takeCloudsOff(b: BodyMesh): void {
+    if (!b.cover) return;
+    const { skin, shell } = b.cover;
+    b.cover = null;
+    setCover(b.overhead, null);
+    b.overhead.uCoverOn.value = 0;
+    b.mesh.material.visible = true;
+    b.mesh.remove(shell.mesh);
+    shell.mesh.material.dispose();
+    this.surfaces.remove(skin);
+  }
+
+  /**
+   * A generated world's sky this frame: with `bareGround` (Settings → Developer) neither clouds, haze nor air are drawn over it.
+   * Returns whether its ground is wanted: not under a closed deck (S16d-3).
+   */
+  private showSky(b: BodyMesh, clouds: boolean, t: number): boolean {
+    const own = b.skin !== null;
+    const { overhead, cover, mesh } = b;
+    overhead.uAirOn.value = clouds ? 1 : 0;
+    if (b.air) b.air.visible = clouds || !own;
+    // The star's direction in the sphere's own frame, for shadows and the clouds' relief.
+    overhead.uStarHere.value
+      .copy(this.light.position)
+      .sub(mesh.position)
+      .applyQuaternion(back.copy(mesh.quaternion).invert())
+      .normalize();
+    if (!cover) return true;
+    const worn = cover.skin.worn !== null;
+    cover.shell.mesh.visible = clouds && worn;
+    overhead.uCoverOn.value = clouds && worn ? 1 : 0;
+    // A bank under a sun that stands still stays under it.
+    const drift = b.surface!.frame.dayside ? 0 : cloudDrift(t);
+    cover.shell.mesh.rotation.set(0, drift, 0);
+    overhead.uDrift.value = drift / (2 * Math.PI);
+    cover.shell.star.copy(overhead.uStarHere.value).applyAxisAngle(POLE, -drift);
+    const hidden = clouds && b.sky!.opaque;
+    mesh.material.visible = !(hidden && worn);
+    return !hidden;
+  }
+
+  /**
+   * A body's aurorae this frame (sprint 16d's step 9b), made the first time they are to be seen. None on a small disc or one off the canvas,
+   * nor with Surface detail on Generic, for the slowest computers. On a generated world they go with its air, by `bareGround`.
+   */
+  private showAurora(b: BodyMesh, frame: MapFrame, seen: boolean): void {
+    if (!seen) {
+      if (b.aurora) b.aurora.group.visible = false;
+      return;
+    }
+    if (b.aurora === undefined) {
+      const aurora = auroraOf(this.system, b.body.id);
+      b.aurora =
+        aurora &&
+        new AuroraRings(aurora, {
+          lux: daylight(this.system, b.body.id),
+          twilight: b.twilight?.ground ?? null,
+        });
+      if (b.aurora) b.mesh.add(b.aurora.group);
+    }
+    if (!b.aurora) return;
+    const { mesh, body } = b;
+    const { x, y, z } = frame.camera.position;
+    back.copy(mesh.quaternion).invert();
+    starHere.copy(this.light.position).sub(mesh.position).applyQuaternion(back).normalize();
+    eyeHere.set(x, y, z).sub(mesh.position).applyQuaternion(back).divideScalar(body.radius);
+    b.aurora.group.visible = true;
+    b.aurora.update(starHere, eyeHere, this.phase);
   }
 
   /** The planet's rings (S16b-27): Saturn's on their own map, any others on a strip made here. */
@@ -189,8 +507,34 @@ export class BodyLayer implements MapLayer {
     showRingStrip(mesh, b.ringStrip);
   }
 
-  update(frame: MapFrame): void {
+  /**
+   * The setting has changed: on Generic every world's own maps go, those of worlds out of sight too, and the spheres that wear no map yet
+   * take the colour of the one to come.
+   */
+  private retint(detail: SurfaceDetail): void {
+    this.detail = detail;
+    for (const b of this.bodies) {
+      if (detail === 'generic' && b.skin) this.wearGeneric(b);
+      const { surface, mesh, tint } = b;
+      if (b.air) restyleAtmosphere(b.air, this.atmosphereOf(b)!);
+      if (b.air) b.air.visible = true;
+      if (!surface || mesh.material.map) continue;
+      mesh.material.color.set(detail === 'generic' ? tint.generic : tint.own);
+    }
+  }
+
+  update(
+    frame: MapFrame,
+    { surfaceDetail, bareGround }: Pick<ViewSnapshot, 'surfaceDetail' | 'bareGround'>,
+  ): void {
     const { world, origin } = frame;
+    const clouds = !bareGround;
+    this.surfaces.begin();
+    const seenAt = performance.now();
+    this.phase = auroraPhase(this.phase, frame.t - this.lastT, (seenAt - this.lastSeen) / 1000);
+    this.lastT = frame.t;
+    this.lastSeen = seenAt;
+    if (surfaceDetail !== this.detail) this.retint(surfaceDetail);
     setObjectPositionAt(this.light, world, this.sunIndex, origin);
     for (const f of this.fills) setObjectPositionAt(f.light, world, f.index, origin);
     for (let i = 0; i < this.bodies.length; i++) {
@@ -199,7 +543,19 @@ export class BodyLayer implements MapLayer {
       mesh.visible = frame.sphereShown[i] === 1;
       if (!mesh.visible) continue;
       setObjectPositionAt(mesh, world, i, origin);
-      if (!b.requested && wantsTexture(frame.discPx[i]!)) this.requestTexture(b);
+      const disc = frame.discPx[i]!;
+      if (b.shaped) {
+        mesh.visible = disc >= SHAPE_FROM_PX;
+        if (!mesh.visible) continue;
+        if (mesh.geometry === this.geometry) mesh.geometry = shapeGeometry(drawnShape(b.body)!);
+      }
+      if (!b.requested && wantsTexture(disc)) this.requestTexture(b, surfaceDetail);
+      if (b.surface && b.requested) {
+        // The setting may have changed.
+        if (surfaceDetail === 'generic') {
+          if (b.skin) this.wearGeneric(b);
+        } else if (!b.skin) this.wearOwn(b, b.surface);
+      }
       const o = bodyOrientation(b.body, frame.t);
       basis.makeBasis(
         bx.set(o.x.x, o.x.y, o.x.z),
@@ -207,6 +563,22 @@ export class BodyLayer implements MapLayer {
         bz.set(o.z.x, o.z.y, o.z.z),
       );
       mesh.quaternion.setFromRotationMatrix(basis);
+      if (b.skin) {
+        const ground = this.showSky(b, clouds, frame.t);
+        if (inView(frame, i)) {
+          // The clouds first: what is seen of a world from afar.
+          if (b.cover && clouds) this.surfaces.see(b.cover.skin, 2 * disc, surfaceDetail);
+          if (ground) this.surfaces.see(b.skin, 2 * disc, surfaceDetail);
+        }
+      }
+      this.showAurora(
+        b,
+        frame,
+        2 * disc >= AURORA_PX &&
+          surfaceDetail !== 'generic' &&
+          (clouds || !b.surface) &&
+          inView(frame, i),
+      );
       b.clouds?.rotation.set(0, cloudDrift(frame.t), 0);
       if (b.litRings)
         lightRings(b.litRings, mesh, frame.camera.position, AMBIENT_INTENSITY, this.lights);
@@ -238,20 +610,49 @@ export class BodyLayer implements MapLayer {
       rings: child('rings')?.visible ?? null,
       clouds: child('clouds')?.visible ?? null,
       atmosphere: child('atmosphere') ? true : null,
-      /** The generic map it wears when it has none of its own (S8b-8, S15-34). */
-      generic: surface.texture ? null : surface.generic,
+      /** The magnetic poles of the rings of its aurorae drawn now, none to two, as directions on the map; null for a body without, or not yet asked. */
+      aurorae: b.aurora?.drawn() ?? null,
+      /** The generic map it wears when it has none of its own (S8b-8, S15-34; sprint 16d). */
+      generic: surface.texture || surface.plain || b.skin ? null : surface.generic,
+      /** Whether it is drawn in a shape of its own, as a minor body. */
+      shaped: b.mesh.geometry !== this.geometry,
+      /** What its ground adds to Lambert's light: dust, open water (sprint 16d's step 8). */
+      ground: Object.keys(b.mesh.material.defines ?? {}).filter((k) => /GROUND|WATER/.test(k)),
       /** The atmosphere shell's colour and haze, as styled (S15-35). */
-      atmosphereStyle: atmosphereStyle(b.body),
+      atmosphereStyle: this.atmosphereOf(b),
       nightLights:
-        b.mesh.material instanceof MeshLambertMaterial && b.mesh.material.emissiveMap !== null,
+        !b.skin &&
+        b.mesh.material instanceof MeshLambertMaterial &&
+        b.mesh.material.emissiveMap !== null,
+    };
+  }
+
+  /** For the debug handle: a body's own surface, or null if it has none (sprint 16d). */
+  skin(id: string) {
+    const b = this.bodies.find((x) => x.body.id === id);
+    if (!b?.surface) return null;
+    const { cover, sky, surface: input, skin, mesh } = b;
+    return {
+      input,
+      skin,
+      sky,
+      clouds: cover?.skin ?? null,
+      cloudsShown: cover?.shell.mesh.visible ?? false,
+      groundShown: mesh.material.visible,
     };
   }
 
   dispose(): void {
     this.scene.remove(this.group);
     this.geometry.dispose();
+    this.wind?.dispose();
+    this.disposed = true;
     for (const b of this.bodies) {
+      this.takeCloudsOff(b);
+      b.aurora?.dispose();
+      if (b.skin) this.surfaces.remove(b.skin);
       b.mesh.material.dispose();
+      if (b.mesh.geometry !== this.geometry) b.mesh.geometry.dispose();
       b.ringStrip?.dispose();
       for (const c of b.mesh.children) {
         if (c instanceof Mesh) {

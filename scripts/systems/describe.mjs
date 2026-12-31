@@ -38,8 +38,8 @@ script writes a plain summary and list of resources itself. A world named that i
 system's table is an error, so that notes can't outlive a change of the generator unseen.
 
 Without --brief, each file gives the star (today's values, and the main-sequence ones of an evolved star), the
-companion, the planets outward with each planet's moons under it ("↳"), in three tables (orbit
-and size; the world; character, chain, heat and rings), then deposits, belts, small bodies and a
+companion, the planets outward with each planet's moons under it ("↳"), in four tables (orbit
+and size; the world; its surface; character, chain, heat and rings), then deposits, belts, small bodies and a
 short history of each planet and large moon. The real Solar System takes its orbits and sizes
 from the game's catalogue, its worlds from the hand-classified src/generation/systems/
 solarReference.ts and a few well-known pressures and temperatures, and says where a column is
@@ -102,6 +102,8 @@ const belts = await load('src/generation/systems/evolution/belts.ts');
 const beltText = await load('src/app/ui/panels/beltText.ts');
 const { PHASE_NAME, starTypeText } = await load('src/app/ui/panels/starText.ts');
 const systemText = await load('src/app/ui/systems/systemText.ts');
+const frozen = await load('src/model/surface/frozen.ts');
+const orientation = await load('src/model/system/orientation.ts');
 const historyText = await load('src/app/ui/historyText.ts');
 const { formatPressure, formatScientific } = await load('src/app/ui/format.ts');
 
@@ -206,6 +208,62 @@ function depositsCell(deposits) {
     })
     .join('; ');
 }
+
+/** Where frozen water lies (S16d-12): `dayside` for a planet locked to its star. */
+function iceCell(sys, id, w, dayside) {
+  const ice = frozen.frozenWater({
+    world: w,
+    tilt: orientation.starTilt(sys, id) ?? 0,
+    frame: dayside ? { dayside } : {},
+  });
+  const degrees = (rad) => `${((rad * 180) / Math.PI).toFixed(1)}°`;
+  switch (ice?.kind) {
+    case 'everywhere':
+      return 'everywhere';
+    case 'caps':
+      return `polar caps down to ${degrees(ice.edge)}`;
+    case 'night-side':
+      return `the night side, within ${degrees(ice.radius)} of its middle`;
+    case 'belt':
+      return `along the equator, to ${degrees(ice.edge)} either side`;
+    case 'polar-craters':
+      return 'craters near the poles';
+    default:
+      return '';
+  }
+}
+
+/** What a surface is made from (S16d-10 to S16d-15): its row in the Surfaces table. */
+function surfaceCells(sys, id, w, dayside = false) {
+  const share = (x) => (x > 0 && x < 0.001 ? 'under 0.1%' : `${sig(100 * x, 2)}%`);
+  const depth = (km) => (km < 1 ? `${sig(1000 * km, 2)} m` : `${sig(km, 2)} km`);
+  const c = w.cratering;
+  const basin = (b) =>
+    `${radiusText(b.diameter)} km, ${gyr(b.age)} old${b.flooded ? ', flooded with lava' : ''}`;
+  return [
+    w.water
+      ? `${w.ocean === 'surface' || w.ocean === 'small-seas' ? '' : 'frozen, '}${depth(w.water.depth)} deep over ${share(w.water.cover)}`
+      : '',
+    w.dried
+      ? `once over ${share(w.dried.cover)}, gone ${historyText.timeText(w.dried.age)} ago`
+      : '',
+    iceCell(sys, id, w, dayside),
+    c ? worldText.crateringText(c) : '',
+    c ? c.dated.map(basin).join('; ') : '',
+    c ? share(c.lavaCover) : '',
+    w.seed === undefined ? '' : w.seed,
+  ];
+}
+const SURFACE_HEAD = [
+  'Body',
+  'Water on the ground',
+  'Dried seas',
+  'Where ice lies',
+  'Craters',
+  'Dated basins',
+  'Covered by lava',
+  'Seed',
+];
 
 const traitsText = (w) => w.traits.map((t) => worldText.TRAIT_NAME[t]).join(', ');
 const ongoingText = (w) => w.ongoing.map((t) => worldText.ONGOING_NAME[t]).join(', ');
@@ -402,6 +460,7 @@ function describeGenerated(seed, h) {
   const ringOf = Object.fromEntries(s.rings.map((r) => [r.planetId, r]));
   const orbitRows = [];
   const worldRows = [];
+  const surfaceRows = [];
   const characterRows = [];
   const depositRows = [];
   const historyLines = [];
@@ -426,6 +485,8 @@ function describeGenerated(seed, h) {
     ]);
     const w = p.world;
     worldRows.push(worldRowOf(`**${p.name}**`, w, s.heat[p.id], s.hidden[p.id], age));
+    if (w.surface !== 'gaseous')
+      surfaceRows.push([`**${p.name}**`, ...surfaceCells(sys, p.id, w, p.locked)]);
     const ring = ringOf[p.id];
     characterRows.push([
       `**${p.name}**`,
@@ -457,6 +518,8 @@ function describeGenerated(seed, h) {
       ]);
       if (m.world) {
         worldRows.push(worldRowOf(name, m.world, s.heat[m.id], s.hidden[m.id], age));
+        if (m.world.surface !== 'gaseous')
+          surfaceRows.push([name, ...surfaceCells(sys, m.id, m.world)]);
         characterRows.push([
           name,
           worldText.characterLine(
@@ -517,6 +580,11 @@ function describeGenerated(seed, h) {
       ],
       worldRows,
     ),
+  );
+  out.push(`${h}## Surfaces`);
+  out.push(table(SURFACE_HEAD, surfaceRows) || 'No solid surfaces.');
+  out.push(
+    'Depths are of the water as a layer over the whole globe; a frozen sea is given as melted. The seed places what chance places on the surface.',
   );
   out.push(`${h}## Character, chains and rings`);
   out.push(table(['Body', 'Character', 'Resonant chain', 'Rings'], characterRows));
@@ -892,6 +960,22 @@ function describeReal(h) {
   out.push(
     "Surface, ocean, volcanism, traits and processes are the reference's (confirmed facts only: Callisto's, Dione's, Mimas's, the Uranian moons' and Triton's probable oceans and Venus's probable volcanism are left out). Air and temperature are the well-known values where listed (mean surface temperature, at 1 bar for a giant), else the reference's class; \"not known here\" means neither holds a value. Surface ages are given where the reference's notes have one; the generator's ice line \"old\" is over 1 Gyr. Interior heat and ice caps are not in the reference.",
   );
+  out.push(`${h}## Surfaces`);
+  const percent = (x) => (x === undefined ? 'not known' : `${sig(100 * x, 2)}%`);
+  out.push(
+    table(
+      ['Body', 'Water on the ground', 'Largest basin', 'Covered by lava'],
+      Object.entries(solar.SOLAR_SURFACES).map(([name, { water, basin, lavaCover }]) => [
+        name,
+        water ? `${sig(water.depth, 2)} km deep over ${percent(water.cover)}` : 'none',
+        basin
+          ? `${basin.name}, ${radiusText(basin.diameter)} km${basin.flooded ? ', flooded with lava' : ''}`
+          : '',
+        percent(lavaCover),
+      ]),
+    ),
+  );
+  out.push('Only what is well measured (`SOLAR_SURFACES`); other worlds are not listed.');
   out.push(`${h}## Character, chains and rings`);
   out.push(table(['Body', 'Character', 'Resonant chain', 'Rings'], characterRows));
   out.push(

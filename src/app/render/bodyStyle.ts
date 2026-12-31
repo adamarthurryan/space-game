@@ -1,11 +1,31 @@
 import { G } from '../../foundation/math/units';
+import type { SurfaceInput } from '../../model/surface/input';
+import type { Sky } from '../../model/surface/clouds';
+import { PALETTE, srgbByte } from '../../model/surface/palette';
+import type { Makeup } from '../../model/surface/makeup';
+import {
+  AIR_SHOWN,
+  airLight,
+  airThrough,
+  clearAir,
+  looseGround,
+  overLand,
+  overSea,
+  type BodyLight,
+  type DrawnAir,
+} from './bodyLight';
+import { OZONE, type Twilight } from './twilight';
+import { airHeight, realSmog } from '../../model/surface/airHeight';
+import { meanTint } from '../../model/surface/tint';
 import {
   bodyDensity,
   type AtmosphereGas,
   type Body,
   type BodyClass,
+  type BodySystem,
   type WorldFacts,
 } from '../../model/system/body';
+import { hasShape } from '../../model/system/shape';
 
 /**
  * How a body is drawn. Its markers, orbit line, label and SOI ring take one colour per class
@@ -35,6 +55,8 @@ export interface BodySurface {
   desaturate?: number;
   /** The generic look used when it has no map of its own, tinted with `tint` (S8b-8). */
   generic: GenericLook;
+  /** A minor body without a map of its own: no map at all, `tint` alone, on its own shape (`minorBody.ts`). */
+  plain?: boolean;
   /** City lights on the night side, an emissive map (S8b-7). */
   night?: string;
   /** A cloud shell's alpha map (S8b-7). */
@@ -116,6 +138,8 @@ export interface AtmosphereStyle {
   power: number;
   /** A tint over the whole disc, 0–1. */
   haze: number;
+  /** How bright a layer of haze stands off its limb, 0 to 1, as Titan's does: none where it doesn't say. */
+  layer?: number;
   /** Shell radius over the body's radius. */
   scale: number;
 }
@@ -144,15 +168,19 @@ const ATMOSPHERES_BY_ID: Readonly<Record<string, AtmosphereLook>> = {
  * main gas is 'none') (S8b-20, S15-35). The shell is `atmosphereHeight` above the surface, clamped
  * to ATMO_MIN_FRACTION and ATMO_MAX_FRACTION of the radius, so a giant's shows and Titan's stays a
  * halo. A real body has its own look; one with a `world` takes it from its air (`worldAtmosphere`);
- * any other (a fictional body) a giant's rim in its own colour, else a pale blue one.
+ * any other (a fictional body) a giant's rim in its own colour, else a pale blue one. `tint` is the sphere's
+ * colour, for a giant's rim: `ownTint` where it wears its own map.
  */
-export function atmosphereStyle(body: Body): AtmosphereStyle | null {
+export function atmosphereStyle(
+  body: Body,
+  tint = bodyStyle(body).surface.tint,
+): AtmosphereStyle | null {
   if (!(body.atmosphereHeight > 0) || body.class === 'star') return null;
   if (body.world?.atmosphere.main === 'none') return null;
   const giant = (look: GenericLook) => look === 'gas-giant' || look === 'ice-giant';
   const look = ATMOSPHERES_BY_ID[body.id] ??
-    (body.world ? worldAtmosphere(body, body.world) : undefined) ?? {
-      color: giant(genericLook(body)) ? bodyStyle(body).surface.tint : '#bcd4ff',
+    (body.world ? worldAtmosphere(body.world, tint) : undefined) ?? {
+      color: giant(genericLook(body)) ? tint : '#bcd4ff',
       rim: 0.4,
       power: 3,
       haze: 0,
@@ -186,11 +214,11 @@ const METHANE_HAZE = 0.5;
  * softer rim in thicker air, and a haze over the disc from `HAZE_FROM_BAR`, rising with log P
  * to `HAZE_MAX`. A giant or an envelope (no surface pressure) keeps sprint 13's rim in its tint.
  */
-export function worldAtmosphere(body: Body, world: WorldFacts): AtmosphereLook | null {
+export function worldAtmosphere(world: WorldFacts, tint: string): AtmosphereLook | null {
   const { main, pressure } = world.atmosphere;
   if (main === 'none') return null;
   if (pressure === undefined) {
-    return { color: bodyStyle(body).surface.tint, rim: 0.4, power: 3, haze: 0 };
+    return { color: tint, rim: 0.4, power: 3, haze: 0 };
   }
   const log = Math.log10(Math.max(pressure, 1e-6));
   const thick = clamp01(
@@ -205,6 +233,246 @@ export function worldAtmosphere(body: Body, world: WorldFacts): AtmosphereLook |
 }
 
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
+
+/** bar, the real Earth's air: it stores none. */
+const EARTH_PRESSURE = 1.01325;
+
+/**
+ * The real airless bodies' ground (sprint 16d's step 8): its Bond albedo, as commonly given, and the mean light of its map in
+ * public/textures/bodies, measured. The maps are drawn brighter than life or stretched, and how flat a disc looks goes
+ * by how dark its ground truly is.
+ */
+const REAL_GROUND: Readonly<Record<string, { bond: number; map: number }>> = {
+  mercury: { bond: 0.09, map: 0.23 },
+  moon: { bond: 0.11, map: 0.313 },
+  phobos: { bond: 0.03, map: 0.196 },
+  deimos: { bond: 0.03, map: 0.26 },
+  io: { bond: 0.52, map: 0.373 },
+  europa: { bond: 0.68, map: 0.414 },
+  ganymede: { bond: 0.35, map: 0.352 },
+  callisto: { bond: 0.2, map: 0.255 },
+  mimas: { bond: 0.49, map: 0.538 },
+  enceladus: { bond: 0.81, map: 0.715 },
+  tethys: { bond: 0.67, map: 0.538 },
+  dione: { bond: 0.63, map: 0.393 },
+  rhea: { bond: 0.48, map: 0.556 },
+  iapetus: { bond: 0.25, map: 0.276 },
+  miranda: { bond: 0.2, map: 0.213 },
+  ariel: { bond: 0.23, map: 0.224 },
+  umbriel: { bond: 0.1, map: 0.299 },
+  titania: { bond: 0.17, map: 0.361 },
+  oberon: { bond: 0.14, map: 0.202 },
+  triton: { bond: 0.8, map: 0.182 },
+  pluto: { bond: 0.72, map: 0.433 },
+  charon: { bond: 0.25, map: 0.199 },
+};
+/** The same for ground under a generic map, all of which are light, to be tinted; the icy ones are left as bright as drawn. */
+const GENERIC_GROUND = { bond: 0.1, map: 0.5 };
+
+/** Every minor body's colour until a later sprint shows what they are made of (sprint 16d's closing changes): a middle grey, … */
+export const PLAIN_GREY = '#8c8c8c';
+/** …whose light this is. It is brighter than nearly all of them are, so that they can be seen. */
+const PLAIN_GROUND = { bond: 0.1, map: 0.262 };
+
+/** Linear light of the one flat colour the real Earth's map has for its seas: (30, 59, 118) in sRGB. */
+const EARTH_MAP_SEA: Rgb = [0.013, 0.0437, 0.1812];
+/**
+ * A factor on that, so that the Earth's seas look as a generated world's do under the same air (sprint 16d's step 12): as they are, they
+ * are over twice as bright and as blue, and next to ours the Earth looks painted. Worked out from our own open sea, by
+ * the air's light over it with the Sun and the eye straight above.
+ */
+const EARTH_SEA = EARTH_MAP_SEA.map((drawn, k) => {
+  const depth = AIR_SHOWN * clearAir(EARTH_PRESSURE, 9.82)[k]!;
+  return (PALETTE.water!.dark[k]! * airThrough(depth, 1, 1) + airLight(depth, 1, 1)) / drawn;
+}) as Rgb;
+
+/**
+ * How a body sends its stars' light back (`bodyLight.ts`): as dust where it has loose ground and no air to speak of, and
+ * with a glint where it has open water, and a generated world's ground seen through its air. `own` says that it wears its
+ * own map, not a generic one, and `makeup` is then what that is painted by. A molten world's
+ * skin isn't dust; a giant or an envelope has no ground.
+ */
+export function bodyLight(body: Body, own: boolean, makeup?: Makeup): BodyLight {
+  if (body.class === 'star') return { dust: null, water: null };
+  const { world } = body;
+  const gravity = (body.mu / body.radius ** 2) * 1000;
+  if (!world && body.id === 'earth')
+    return {
+      dust: null,
+      water: {
+        from: 'colour',
+        air: clearAir(EARTH_PRESSURE, gravity),
+        inMap: true,
+        tint: EARTH_SEA,
+      },
+    };
+  const pressure = world ? world.atmosphere.pressure : body.atmosphereHeight > 0 ? undefined : 0;
+  const loose =
+    pressure === undefined || world?.surface === 'molten' ? 0 : looseGround(pressure, gravity);
+  const { plain, generic } = bodyStyle(body).surface;
+  const look = own ? null : generic;
+  const ground = plain
+    ? PLAIN_GROUND
+    : (REAL_GROUND[body.id] ?? (look && !/ice|icy/.test(look) ? GENERIC_GROUND : null));
+  const air = own ? drawnAir(body, makeup) : null;
+  const seas = own && (world?.ocean === 'surface' || world?.ocean === 'small-seas');
+  return {
+    dust: loose > 0 ? { loose, albedo: ground ? ground.bond / ground.map : 1 } : null,
+    water: seas ? { from: 'alpha', air: air ? glintAir(air.sea) : [0, 0, 0], inMap: false } : null,
+    ...(air && { air }),
+  };
+}
+
+type DustyMakeup = Pick<Makeup, 'air' | 'rust' | 'crust'>;
+
+/** A generated world's air as it is drawn, with the dust in it (`makeup`); null for a world with too little to see, or no ground under it. */
+export function drawnAir({ world, mu, radius }: Body, makeup?: DustyMakeup): DrawnAir | null {
+  const pressure = world?.atmosphere.pressure;
+  if (!world || !(pressure! > 1e-3)) return null;
+  const depth = clearAir(pressure!, (mu / radius ** 2) * 1000, world.atmosphere.gases);
+  const airs = depth[2] / EARTH_BLUE;
+  const land = AIR_SHOWN * overLand(airs);
+  return {
+    sea: depth.map((d) => AIR_SHOWN * overSea(airs) * d) as never,
+    land: depth.map((d) => land * d) as never,
+    ...dustShown(makeup),
+  };
+}
+const EARTH_BLUE = clearAir(EARTH_PRESSURE, 9.82)[2];
+
+/**
+ * Dust in the air: how much of the light a grain catches it scatters, in red, green and blue, as the Sahara's pale quartz and clay, as
+ * dust rusted to ochre, and as Mars's, red with hematite; and how much of that goes on nearly the way it came. The ochre's is a judgement.
+ */
+const PALE_DUST: Rgb = [0.97, 0.95, 0.9];
+const OCHRE_DUST: Rgb = [0.97, 0.93, 0.8];
+const RED_DUST: Rgb = [0.97, 0.9, 0.76];
+const ONWARD = 0.7;
+
+/**
+ * Light that goes on nearly straight is as good as not scattered, so dust counts for less than its optical depth, and for more of a colour
+ * (the similarity relation: van de Hulst 1980): τ (1 − g) scattered evenly, and what it soaks up as well.
+ */
+function dustShown(makeup?: DustyMakeup): Pick<DrawnAir, 'dust' | 'grains'> {
+  if (!makeup || !(makeup.air.dust > 0)) return { dust: 0, grains: [1, 1, 1] };
+  const { rust, crust } = makeup;
+  // It is the ground's own: rusted as far, and dark where the rock is.
+  const kept = PALE_DUST.map((p, k) => {
+    const rusted = OCHRE_DUST[k]! + rust.hematite * (RED_DUST[k]! - OCHRE_DUST[k]!);
+    return 1 - (1 - (p + rust.share * (rusted - p))) / Math.max(crust.pale, 0.3);
+  });
+  return {
+    // One depth for all three colours, the middle one's.
+    dust: makeup.air.dust * (1 - ONWARD * kept[1]!),
+    grains: kept.map((w) => (w * (1 - ONWARD)) / (1 - ONWARD * w)) as never,
+  };
+}
+
+/**
+ * The air a star's glint is seen through. The light deep air takes out of it isn't lost but comes from all round it, as the pale veil of
+ * `airLight`; so past an Earth's worth, deep air dims a glint and turns it no redder, or it would look like lava.
+ */
+function glintAir(sea: DrawnAir['sea']): DrawnAir['sea'] {
+  const most = 1.5 * AIR_SHOWN * EARTH_BLUE;
+  if (sea[2] <= most) return sea;
+  const kept = most / sea[2];
+  const grey = ((1 - kept) * (sea[0] + sea[1] + sea[2])) / 3;
+  return [kept * sea[0] + grey, kept * sea[1] + grey, kept * sea[2] + grey];
+}
+
+/** A body's air past the edge of day (`twilight.ts`): over its ground, over its clouds if it has any, and at its limb. */
+export interface BodyTwilight {
+  ground: Twilight;
+  clouds: Twilight;
+  /** Its radius in scale heights of what is seen at the limb. */
+  limb: number;
+}
+
+/** bar and gases of the real worlds whose ground is seen, and the dust Mars's air holds between storms, as `dustShown` counts it: they store none of it. */
+const REAL_SKIES: Readonly<Record<string, { bar: number; gas: AtmosphereGas; dust: number }>> = {
+  earth: { bar: EARTH_PRESSURE, gas: 'nitrogen', dust: 0 },
+  mars: { bar: 0.0061, gas: 'carbon-dioxide', dust: 0.5 * (1 - ONWARD * 0.9) },
+};
+/** km: how high water cloud tops stand, and so how much air is over them. */
+const CLOUDS_AT = 10;
+
+/** Null without air. Its true depth, not what is drawn of it (`AIR_SHOWN`): how bright twilight is follows from the light alone. */
+export function twilightOf(
+  system: BodySystem,
+  body: Body,
+  sky: Sky | null,
+  makeup?: DustyMakeup,
+): BodyTwilight | null {
+  const height = airHeight(system, body.id);
+  if (!height) return null;
+  const { world } = body;
+  const real = REAL_SKIES[body.id];
+  const bar = world ? world.atmosphere.pressure : real?.bar;
+  const smog = world ? sky?.kind === 'haze' : realSmog(body.id);
+  const none: Rgb = [0, 0, 0];
+  const gravity = (body.mu / body.radius ** 2) * 1000;
+  const clear =
+    bar === undefined
+      ? none
+      : clearAir(bar, gravity, world ? world.atmosphere.gases : { [real!.gas]: bar });
+  const { dust, grains } = world ? dustShown(makeup) : { dust: real?.dust ?? 0, grains: none };
+  const ozone = world?.atmosphere.oxygen || body.id === 'earth' ? OZONE : none;
+  const depth = clear.map((d, k) => d + dust * (world ? grains[k]! : 1)) as never;
+  const over = Math.exp((-CLOUDS_AT * height.gas) / body.radius);
+  const limb = smog ? height.smog : height.gas;
+  return {
+    // A giant, or a real world wrapped in cloud, is all air to look at.
+    ground: { tall: bar === undefined ? limb : height.gas, depth, ozone, deck: bar === undefined },
+    clouds: {
+      tall: limb,
+      depth: clear.map((d) => d * over) as never,
+      ozone,
+      deck: world ? !!sky && sky.kind !== 'water' : false,
+    },
+    limb,
+  };
+}
+
+/** How many times deeper air is along its limb than straight up, as drawn: about √(2πR/H) in truth, 75 on the Earth, but the shell is far wider than its air. */
+const LIMB = 30;
+/** …and the heights it is seen at, in the gas's scale heights: up to about where the Earth's blue thins out. */
+const LIMB_HEIGHTS = [0.25, 0.75, 1.25, 1.75, 2.25, 2.75];
+
+/**
+ * The shell of a generated world that wears its own map (sprint 16d's step 9a), which draws the limb alone: the light its air
+ * scatters there, blue where that is thin and white where it is deep, or its closed clouds' or smog's own colour. The haze over the disc
+ * is its ground's (`airLight`) and its clouds'.
+ */
+export function limbStyle(body: Body, sky: Sky | null, makeup?: Makeup): AtmosphereStyle | null {
+  const style = atmosphereStyle(body);
+  const air = drawnAir(body, makeup);
+  if (!style || !air) return style;
+  const covered = sky && (sky.opaque || sky.kind === 'haze');
+  // Where it rains, dust stays low: some 2 to 3 km deep on the Earth, of an air of 8 (from memory). On Mars it is mixed through all the air.
+  const low = 1 - 0.7 * Math.min(1, 10 * (body.world?.water?.cover ?? 0));
+  const light = covered
+    ? sky.color
+    : air.sea.map((d, k) => {
+        // Of what the air and its dust catch along the limb, the share they give back: the mean of the heights it is seen at.
+        let sum = 0;
+        for (const height of LIMB_HEIGHTS) {
+          const dust = (air.dust / low) * Math.exp(height - height / low);
+          const given = (d + dust * air.grains[k]!) / Math.max(d + dust, 1e-9);
+          sum += (1 - Math.exp(-LIMB * (d + dust))) * given;
+        }
+        return sum / LIMB_HEIGHTS.length;
+      });
+  const most = Math.max(...light, 1e-6);
+  const [r, g, b] = light.map((c) => srgbByte(c / most) / 255) as [number, number, number];
+  return {
+    ...style,
+    color: rgbToHex([r, g, b]),
+    rim: style.rim * (covered ? 0.55 : 0.85 - 0.35 * Math.min(1, light[0]!)),
+    haze: 0,
+    // Smog forms high up, in a layer of its own over the rest, the thicker the more it hides (West et al. 2011, for Titan's).
+    ...(sky?.kind === 'haze' ? { layer: 0.4 * sky.closed } : {}),
+  };
+}
 
 /** Bodies with a map of their own in public/textures/bodies (S8b-1). */
 const TEXTURED_IDS: ReadonlySet<string> = new Set([
@@ -241,14 +509,20 @@ const TEXTURED_IDS: ReadonlySet<string> = new Set([
   'charon',
 ]);
 
+/** Whether a body has a map of its own, real or an artist's. */
+export const hasOwnMap = (body: Body): boolean => TEXTURED_IDS.has(body.id);
+
 /** Marker diameters (S2-7); a companion star's is a larger, four-pointed star, a landmark (S16b-4). */
 export const MARKER_PX = { major: 6, minor: 4, companion: 16 } as const;
 
-/** A body's marker diameter alone, for the per-frame paths (`bodyStyle` allocates). */
+/**
+ * A body's marker diameter alone, for the per-frame paths (`bodyStyle` allocates). Every minor body has the small one, those
+ * heavy enough to have a sphere of influence too (sprint 16d's closing changes).
+ */
 export const markerPx = (body: Body): number =>
   body.star && body.parentId !== null
     ? MARKER_PX.companion
-    : body.major
+    : body.major && !hasShape(body)
       ? MARKER_PX.major
       : MARKER_PX.minor;
 
@@ -305,12 +579,13 @@ export const bodyColor = (body: Body): string =>
  * A body's style. A star is coloured by its temperature (S13-29 in planning/sprint-13.md), and
  * one without a map of its own borrows the Sun's, tinted. A body with a `world` (a generated
  * planet or large moon) takes its generic map and tint from its present-day surface
- * (`worldSurface`, S15-33, S15-34); a generated small body's or small moon's tint is from its
- * density (S14-26 in planning/sprint-14.md); anything else (the real system) from `genericLook`.
+ * (`worldSurface`, S15-33, S15-34); a minor body without a map is plain grey (sprint 16d's closing changes); anything else (the
+ * real system) from `genericLook`.
  */
 export function bodyStyle(body: Body): BodyStyle {
   const star = body.star ? starColor(body.star.temperature) : undefined;
-  const own = TEXTURED_IDS.has(body.id);
+  const own = hasOwnMap(body);
+  const plain = !own && hasShape(body);
   const world = !star && !own && body.world ? worldSurface(body, body.world) : undefined;
   return {
     color: bodyColor(body),
@@ -319,10 +594,9 @@ export function bodyStyle(body: Body): BodyStyle {
       tint:
         star ??
         world?.tint ??
-        (isGeneratedSmall(body)
-          ? smallBodyTint(bodyDensity(body), body.id)
-          : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
+        (plain ? PLAIN_GREY : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
       generic: world?.generic ?? genericLook(body),
+      ...(plain ? { plain } : {}),
       ...(world?.mapColor ? { mapColor: world.mapColor } : {}),
       ...(own ? { texture: `textures/bodies/${body.id}.webp` } : {}),
       ...(!own && body.star ? { texture: SUN_TEXTURE, ...starMap(body.star.temperature) } : {}),
@@ -505,9 +779,8 @@ const TINT_HUE_SPREAD = 10;
 const TINT_LIGHTNESS_SPREAD = 0.08;
 
 /**
- * A generated moon's, asteroid's, dwarf planet's or comet's surface colours by density, kg/m³
- * (S14-26): pale for ice, dark for rock. Dirty ice (half rock) is about 1 500; a minor body is a
- * fifth hollow (S14-21), so its rock is about 2 600.
+ * A generated moon's surface colours by density, kg/m³ (S14-26), under a generic map: pale for ice,
+ * dark for rock. Dirty ice (half rock) is about 1 500. Minor bodies had them too, until sprint 16d's closing changes.
  */
 const SMALL_BODY_TINTS: Stops = [
   [1000, '#e4eaee'],
@@ -517,11 +790,7 @@ const SMALL_BODY_TINTS: Stops = [
   [3500, '#7c736b'],
 ];
 
-/** Whether a body is a generated moon or small body: not a planet, which has a `world`. */
-const isGeneratedSmall = (body: Body) =>
-  body.class !== 'star' && body.class !== 'planet' && body.id.startsWith('gen-');
-
-/** A generated moon's or small body's surface tint (S14-26), varied a little by its ID. */
+/** A generated moon's surface tint (S14-26), varied a little by its ID. */
 export const smallBodyTint = (density: number, id: string): string =>
   varied(blendStops(SMALL_BODY_TINTS, density), id);
 
@@ -565,6 +834,16 @@ const earthsOf = (body: Body) => body.mu / G / EARTH_MASS_KG;
  * no kind (S15-33), so the mass tells them apart; the few in between may take the other's tint.
  */
 export const SUB_NEPTUNE_MAX_EARTH_MASSES = 10.5;
+
+/**
+ * The flat sphere's colour for a world that wears its own map (sprint 16d): that map's mean, near enough, so
+ * that it keeps its shade when the first one comes. Null for a kind with no family. The tints below are
+ * for the generic maps, which they multiply.
+ */
+export function ownTint(input: SurfaceInput): string | null {
+  const mean = meanTint(input);
+  return mean && rgbToHex(mean.map((c) => c / 255) as Rgb);
+}
 
 /** What a body's present-day surface gives its sphere (S15-34). */
 export interface WorldSurface {

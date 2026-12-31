@@ -1,8 +1,8 @@
 /**
  * The player's settings (S10-22 in planning/archive/sprint-10.md): a zustand store persisted to
  * localStorage under `space-game.settings`, apart from saved games. It holds the units, which
- * of the inspector's sections are open (S10-27), and the developer settings (S15-36 in
- * planning/sprint-15.md).
+ * of the inspector's sections are open (S10-27), the graphics settings (S16d-24 in
+ * planning/sprint-16d.md) and the developer settings (S15-36 in planning/sprint-15.md).
  *
  * Reading tolerates a missing or broken localStorage (private mode, quota, corrupt JSON): each
  * key falls back to its default, and a failed write is ignored.
@@ -30,14 +30,34 @@ export const UNIT_CHOICES: { readonly [K in keyof UnitPrefs]: readonly UnitPrefs
   mass: ['auto', 'kg', 't'],
 };
 
+/**
+ * How finely generated worlds' own surfaces are drawn (S16d-24 in planning/sprint-16d.md): not at all, but
+ * by the few shared maps; in two sizes; or in three, the largest for a world seen close, and with slopes that
+ * catch the light. High is the default, by the user's choice at look 1; a choice once made is kept.
+ */
+export const SURFACE_DETAILS = ['generic', 'standard', 'high'] as const;
+export type SurfaceDetail = (typeof SURFACE_DETAILS)[number];
+
+/** Settings → Graphics: for a machine that can't keep up, or can do more (decision 640). */
+export interface GraphicsPrefs {
+  surfaceDetail: SurfaceDetail;
+}
+
+export const DEFAULT_GRAPHICS: Readonly<GraphicsPrefs> = Object.freeze({
+  surfaceDetail: 'high',
+});
+
 /** Settings → Developer (S15-36 in planning/sprint-15.md): views for whoever builds the game. */
 export interface DeveloperPrefs {
   /** A generated body's history in the inspector (S15-37, decision 637). Off by default. */
   generatorHistory: boolean;
+  /** Nothing drawn above the ground of generated worlds: no clouds, haze, air or aurorae (S16d-3). Off by default. */
+  bareGround: boolean;
 }
 
 export const DEFAULT_DEVELOPER: Readonly<DeveloperPrefs> = Object.freeze({
   generatorHistory: false,
+  bareGround: false,
 });
 
 /** What is persisted. New keys get a default and a sanitiser in `sanitizeSettings`. */
@@ -48,12 +68,14 @@ export interface Settings {
    * (`ship.plan`, `body.orbit`, …; S10-27). A section not listed takes its own default.
    */
   sections: Readonly<Record<string, boolean>>;
+  graphics: GraphicsPrefs;
   developer: DeveloperPrefs;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   units: AUTO_UNITS,
   sections: Object.freeze({}),
+  graphics: DEFAULT_GRAPHICS,
   developer: DEFAULT_DEVELOPER,
 });
 
@@ -73,7 +95,10 @@ function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
 export function sanitizeSettings(raw: unknown): Settings {
   const u = isRecord(raw) && isRecord(raw['units']) ? raw['units'] : {};
   const sec = isRecord(raw) && isRecord(raw['sections']) ? raw['sections'] : {};
+  const gfx = isRecord(raw) && isRecord(raw['graphics']) ? raw['graphics'] : {};
   const dev = isRecord(raw) && isRecord(raw['developer']) ? raw['developer'] : {};
+  const flag = (key: keyof DeveloperPrefs): boolean =>
+    typeof dev[key] === 'boolean' ? dev[key] : DEFAULT_DEVELOPER[key];
   const sections: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(sec)) {
     if (SECTION_ID.test(k) && typeof v === 'boolean') sections[k] = v;
@@ -85,12 +110,10 @@ export function sanitizeSettings(raw: unknown): Settings {
       mass: pick(u['mass'], UNIT_CHOICES.mass, AUTO_UNITS.mass),
     },
     sections,
-    developer: {
-      generatorHistory:
-        typeof dev['generatorHistory'] === 'boolean'
-          ? dev['generatorHistory']
-          : DEFAULT_DEVELOPER.generatorHistory,
+    graphics: {
+      surfaceDetail: pick(gfx['surfaceDetail'], SURFACE_DETAILS, DEFAULT_GRAPHICS.surfaceDetail),
     },
+    developer: { generatorHistory: flag('generatorHistory'), bareGround: flag('bareGround') },
   };
 }
 
@@ -124,6 +147,7 @@ export interface SettingsState extends Settings {
   setUnit<K extends keyof UnitPrefs>(key: K, value: UnitPrefs[K]): void;
   /** Opens or closes an inspector section (S10-27), remembered across sessions. */
   setSectionOpen(id: string, open: boolean): void;
+  setGraphics<K extends keyof GraphicsPrefs>(key: K, value: GraphicsPrefs[K]): void;
   /** Changes a developer setting (S15-36). */
   setDeveloper<K extends keyof DeveloperPrefs>(key: K, value: DeveloperPrefs[K]): void;
   /** Back to the defaults (tests). */
@@ -133,8 +157,8 @@ export interface SettingsState extends Settings {
 export const useSettings = create<SettingsState>()((set, get) => {
   const commit = (s: Partial<Settings>) => {
     set(s);
-    const { units, sections, developer } = get();
-    saveSettings({ units, sections, developer });
+    const { units, sections, graphics, developer } = get();
+    saveSettings({ units, sections, graphics, developer });
   };
   return {
     ...loadSettings(),
@@ -143,6 +167,7 @@ export const useSettings = create<SettingsState>()((set, get) => {
       if (get().sections[id] === open) return;
       commit({ sections: { ...get().sections, [id]: open } });
     },
+    setGraphics: (key, value) => commit({ graphics: { ...get().graphics, [key]: value } }),
     setDeveloper: (key, value) => commit({ developer: { ...get().developer, [key]: value } }),
     reset: () => commit({ ...DEFAULT_SETTINGS }),
   };

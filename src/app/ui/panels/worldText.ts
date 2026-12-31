@@ -5,6 +5,7 @@
 
 import type { InteriorHeat, LifeUnderIce } from '../../../generation/systems/types';
 import type {
+  Basin,
   Cratering,
   CrateringLevel,
   AtmosphereGas,
@@ -13,6 +14,7 @@ import type {
   WorldFacts,
   WorldTrait,
 } from '../../../model/system/body';
+import type { FrozenWater } from '../../../model/surface/frozen';
 import { ALBEDO } from '../../../generation/systems/physical';
 import { formatPressure, formatTemperature } from '../format';
 
@@ -107,6 +109,14 @@ const OCEAN_NAME: Readonly<Record<WorldFacts['ocean'], string>> = {
   'under-ice': 'Under the ice',
   'under-hydrogen': 'Under the hydrogen',
 };
+
+/** The ocean, and how much of a world open seas cover: "On the surface, over 71% of it", "Small seas, over 1.2% of the surface". */
+export function oceanText({ ocean, water }: WorldFacts): string {
+  const name = OCEAN_NAME[ocean];
+  if (!water || !(ocean === 'surface' || ocean === 'small-seas')) return name;
+  if (water.cover >= 1) return 'Over the whole surface';
+  return `${name}, over ${percentText(water.cover)} of ${ocean === 'surface' ? 'it' : 'the surface'}`;
+}
 
 const LIFE_NAME: Readonly<Record<WorldFacts['life'], string>> = {
   none: 'None',
@@ -219,13 +229,30 @@ export function temperatureRows(
   return rows;
 }
 
-/** The ice: "Polar caps, under the soil", "Global", "None". */
-export function iceText({ ice }: WorldFacts): string {
-  const parts = [
-    ice.global && 'global',
-    ice.polar && 'polar caps',
-    ice.subsurface && 'under the soil',
-  ].filter((p) => p !== false);
+/** Where thin ice lies that covers only the coldest ground (`frozenWater`), for the Ice row. */
+const FROZEN_WHERE: Readonly<Record<Exclude<FrozenWater['kind'], 'everywhere'>, string>> = {
+  caps: 'polar caps',
+  'night-side': 'a cap on the night side',
+  belt: 'a belt along the equator',
+  'polar-craters': 'in craters near the poles',
+};
+
+/**
+ * The ice: "Polar caps down to 62° of latitude, under the soil", "In craters near the poles", "A belt along the equator,
+ * over 3.1% of the surface", "Global", "None". `ice.polar` is ice in craters the sun never reaches where there is no
+ * air, and caps where there is. `frozen` is where a generated world's lies, if it is known.
+ */
+export function iceText(w: WorldFacts, frozen: FrozenWater | null = null): string {
+  const { ice, atmosphere, water } = w;
+  const parts: string[] = [];
+  if (ice.global) parts.push('global');
+  if (ice.capEdge !== undefined)
+    parts.push(`${FROZEN_WHERE.caps} down to ${Math.round(ice.capEdge)}° of latitude`);
+  else if (ice.polar)
+    parts.push(FROZEN_WHERE[atmosphere.main === 'none' ? 'polar-craters' : 'caps']);
+  else if (frozen && frozen.kind !== 'everywhere' && water && !ice.global)
+    parts.push(`${FROZEN_WHERE[frozen.kind]}, over ${percentText(water.cover)} of the surface`);
+  if (ice.subsurface) parts.push('under the soil');
   return parts.length > 0 ? capitalised(parts.join(', ')) : 'None';
 }
 
@@ -286,9 +313,24 @@ export function crateringText({ level, basins, largestBasin, flooded }: Craterin
   return `${name}; ${basins} basins${lava}, the largest ${size}`;
 }
 
-/** The inspector's Cratering row, in Physical: none for a body with no surface. */
+const BASIN_ROWS = ['Largest basin', 'Second basin', 'Third basin'];
+
+/** A dated basin (S16d-14): "2500 km, 4.1 Gyr old, flooded". */
+export function basinText({ diameter, age, flooded }: Basin): string {
+  const myr = Number(twoFigures(age / MILLION));
+  const old =
+    myr >= 1000 ? `${twoFigures(age / BILLION)} Gyr` : myr >= 1 ? `${myr} Myr` : 'under 1 Myr';
+  return `${twoFigures(diameter)} km, ${old} old${flooded ? ', flooded' : ''}`;
+}
+
+/** The inspector's Cratering row, and one for each of its dated basins, in Physical: none for a body with no surface. */
 export const crateringRows = (w: WorldFacts | undefined): [string, string][] =>
-  w?.cratering ? [['Cratering', crateringText(w.cratering)]] : [];
+  w?.cratering
+    ? [
+        ['Cratering', crateringText(w.cratering)],
+        ...w.cratering.dated.map((b, k): [string, string] => [BASIN_ROWS[k]!, basinText(b)]),
+      ]
+    : [];
 
 /** A comma list of names, capitalised: "Resonant chain, tidally heated". Empty for none. */
 function nameList<T extends string>(items: readonly T[], names: Readonly<Record<T, string>>) {
@@ -319,6 +361,7 @@ export function worldRows(
   w: WorldFacts,
   heat: InteriorHeat | null = null,
   lifeUnderIce: LifeUnderIce | null = null,
+  frozen: FrozenWater | null = null,
 ): [string, string][] {
   const row = (label: string, text: string): [string, string][] =>
     text === '' ? [] : [[label, text]];
@@ -326,8 +369,8 @@ export function worldRows(
     ['Surface', SURFACE_NAME[w.surface]],
     ...row('Surface age', w.surface === 'gaseous' ? '' : capitalised(surfaceAgeText(w.surfaceAge))),
     ['Air', airText(w)],
-    ['Ice', iceText(w)],
-    ['Ocean', OCEAN_NAME[w.ocean]],
+    ['Ice', iceText(w, frozen)],
+    ['Ocean', oceanText(w)],
     ...(heat ? [['Interior heat', heatText(heat)] as [string, string]] : []),
     ['Volcanism', w.volcanic ? 'Active' : 'None'],
     ['Life', lifeText(w, lifeUnderIce)],

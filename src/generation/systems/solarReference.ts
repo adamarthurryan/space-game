@@ -127,6 +127,32 @@ export const SOLAR_PLANETS: readonly SolarPlanet[] = [
   { name: 'Neptune', kind: 'ice-giant', ...giant, moons: { disk: 7, impact: 0, capture: 9 } },
 ];
 
+/** What a real surface is made from, in sprint 16d's terms (S16d-11 to S16d-15), where well measured. */
+export interface SolarSurface {
+  /** As `WorldFacts.water`. */
+  water?: { depth: number; cover: number };
+  /** Its largest basin: name, km across, whether lava fills it. */
+  basin?: { name: string; diameter: number; flooded: boolean };
+  /** As `Cratering.lavaCover`. */
+  lavaCover?: number;
+}
+
+/**
+ * The real worlds' surfaces, by name: only what is measured and little disputed, so no basins' ages,
+ * no Martian sea (its extent is argued over, from none to a third of the planet), and nothing of
+ * worlds not listed. Earth's seas: Charette & Smith 2010, Oceanography 23(2), 112 (1.332 × 10⁹ km³ over 71%
+ * of it, 2.6 km spread over the whole globe). Mercury: Caloris (Murchie et al. 2008, Science 321, 73),
+ * smooth plains over 27% (Denevi et al. 2013, J. Geophys. Res. Planets 118, 891). The Moon: South
+ * Pole-Aitken (Garrick-Bethell & Zuber 2009, Icarus 204, 399), maria over 17% (Head & Wilson 1992).
+ * Mars: Hellas (Smith et al. 1999, Science 284, 1495).
+ */
+export const SOLAR_SURFACES: Readonly<Record<string, SolarSurface>> = {
+  Mercury: { basin: { name: 'Caloris', diameter: 1550, flooded: true }, lavaCover: 0.27 },
+  Earth: { water: { depth: 2.6, cover: 0.71 } },
+  Moon: { basin: { name: 'South Pole-Aitken', diameter: 2400, flooded: false }, lavaCover: 0.17 },
+  Mars: { basin: { name: 'Hellas', diameter: 2300, flooded: false } },
+};
+
 /** The twenty moons of planets above 10¹⁹ kg, outward by planet. */
 export const SOLAR_MOONS: readonly SolarMoon[] = [
   {

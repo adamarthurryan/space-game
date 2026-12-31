@@ -3,6 +3,7 @@ import { RAW_MATERIAL_IDS, rawMaterials } from '../../foundation/content/materia
 import type { RawMaterialId } from '../../foundation/content/materials';
 import {
   MAJOR_MASS_THRESHOLD_KG,
+  MAX_CRATER_RADII,
   ONGOING_PROCESSES,
   SURFACE_TYPES,
   WORLD_TRAITS,
@@ -22,7 +23,14 @@ import {
   systemRecords,
   type WorldRecord,
 } from './detailStats';
-import { SOLAR_MATERIALS, SOLAR_MOONS, SOLAR_PLANETS, solarSystemRecord } from './solarReference';
+import { COVER_FULL_DEPTH } from './evolution/processes';
+import {
+  SOLAR_MATERIALS,
+  SOLAR_MOONS,
+  SOLAR_PLANETS,
+  SOLAR_SURFACES,
+  solarSystemRecord,
+} from './solarReference';
 import type { MoonFacts, PlanetFacts, SmallBodyFacts } from './types';
 
 const noMass = { iron: 0, rock: 0, water: 0, ices: 0, gas: 0 };
@@ -37,6 +45,7 @@ const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({
 });
 const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
   surface: 'cratered',
+  seed: 1,
   temperature: 300,
   atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
   ice: { polar: false, subsurface: false, global: false },
@@ -304,6 +313,18 @@ describe('the Solar System reference', () => {
       // Icy bodies, and only they, have a layering trait.
       const icy = m.surface === 'icy' || m.surface === 'cratered-ice';
       expect(m.traits.some((t) => t.endsWith('layered'))).toBe(icy);
+    }
+  });
+
+  it('holds surfaces the generator’s own rules allow (S16d-7, S16d-11)', () => {
+    const radii: Record<string, number> = { Mercury: 2439.7, Moon: 1737.4, Mars: 3389.5 };
+    const names = [...SOLAR_PLANETS, ...SOLAR_MOONS].map((b) => b.name);
+    for (const [name, { basin, water, lavaCover }] of Object.entries(SOLAR_SURFACES)) {
+      expect(names).toContain(name);
+      if (basin) expect(basin.diameter).toBeLessThan(MAX_CRATER_RADII * radii[name]!);
+      if (lavaCover !== undefined) expect(lavaCover).toBeLessThan(1);
+      // Its cover rule gives Earth's seas within 3% of the ground.
+      if (water) expect(Math.abs(water.depth / COVER_FULL_DEPTH - water.cover)).toBeLessThan(0.03);
     }
   });
 

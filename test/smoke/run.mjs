@@ -34,6 +34,7 @@ const FILES = [
   'sidebar',
   'generated',
   'systems',
+  'surfaces',
   'saves',
 ];
 

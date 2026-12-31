@@ -26,6 +26,8 @@ describe('FiltersPanel (S6-26, S6-28)', () => {
     await user.click(screen.getByLabelText('SOI spheres'));
     // The comets' orbits share the asteroids' layer, under its old key (S14-25).
     await user.click(screen.getByLabelText('Asteroid and comet orbits'));
+    // What a player sees follows from cameras: hiding the clouds is a developer setting (sprint 16d's closing look).
+    expect(screen.queryByLabelText('Clouds')).toBeNull();
     await user.click(screen.getByLabelText('Moons'));
     await user.selectOptions(screen.getByLabelText('Trajectories'), 'Active ship');
     const f = useView.getState().filters;

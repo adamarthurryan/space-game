@@ -207,16 +207,17 @@ async function run(page, check) {
   const off = angleDeg(fwd, { x: -normal.x, y: -normal.y, z: -normal.z });
   check(off < 0.1, `4. P looks straight down the Moon's orbit normal (${off.toFixed(4)}° off)`);
 
-  // 5. Zoom: from Earth's minimum distance, 21 notches out show the whole system.
+  // 5. Zoom: from Earth's minimum distance, 36 notches out show the whole system: 21 doublings, some
+  // of them slowed near the Earth (sprint 16d).
   await focusFromTree(page, 'Earth', 'earth');
   await wheel(page, -40);
   const minD = (await camera(page)).distance;
-  await wheel(page, 21);
+  await wheel(page, 36);
   const farD = (await camera(page)).distance;
   await sleep(200);
   check(
     Math.abs(minD / (1.05 * 6371.0084) - 1) < 1e-3 && farD >= 9e9,
-    `5. 21 notches out from Earth's minimum distance (${Math.round(minD)} km) reach ${farD.toExponential(2)} km`,
+    `5. 36 notches out from Earth's minimum distance (${Math.round(minD)} km) reach ${farD.toExponential(2)} km`,
   );
   check((await labels(page)).includes('neptune'), "5. Neptune's label is placed at that zoom");
 

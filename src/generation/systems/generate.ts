@@ -62,6 +62,7 @@ export function emptyWorkingSystem(seed: string): WorkingSystem {
     states: {},
     heat: {},
     worlds: {},
+    sunlight: {},
     deposits: {},
     rings: [],
   };

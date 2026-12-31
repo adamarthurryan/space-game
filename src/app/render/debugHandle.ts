@@ -43,6 +43,10 @@ import { projectScenePoint } from './screenDash';
 import type { TrajectoryMarkerRegistry } from './overlays/trajectoryMarkerLayout';
 import type { BodyLayer } from './layers/BodyLayer';
 import type { BodyTextures } from './bodyTextures';
+import type { SurfaceTextures } from './surfaceTextures';
+import { surfaceFeatures } from '../../model/surface/features';
+import { surfaceKey } from '../../model/surface/input';
+import { surfacesState } from '../store/surfaces';
 import type { ApproachGhostLayer } from './layers/ApproachGhostLayer';
 
 interface DebugSources {
@@ -61,6 +65,8 @@ interface DebugSources {
   /** The body spheres and their textures (S8b-3 to S8b-5). */
   bodies?: BodyLayer;
   textures?: BodyTextures;
+  /** Generated worlds' own maps (sprint 16d). */
+  surfaces?: SurfaceTextures;
   /** The approach markers' layer: the rendezvous rings (S9-10, S9-23). */
   approachLayer?: ApproachGhostLayer;
 }
@@ -105,6 +111,46 @@ function createProbes() {
     /** Every body texture URL and its state: pending, loaded or failed (S8b-3). */
     bodyTextures() {
       return sources.textures?.states() ?? {};
+    },
+    /**
+     * A generated world's own surface (sprint 16d), or null for a body without one: its key and features,
+     * the level it wears and the one asked for, and a hash of the pixels worn. `detail` Generic: no level.
+     */
+    surface(id: string) {
+      const s = sources.bodies?.skin(id);
+      if (!s) return null;
+      const worn = s.skin?.worn ?? null;
+      let hash = 0x811c9dc5;
+      if (worn) {
+        const { color } = worn.map;
+        for (let i = 0; i < color.length; i++) hash = Math.imul(hash ^ color[i]!, 0x01000193);
+      }
+      return {
+        key: surfaceKey(s.input),
+        level: worn?.level ?? null,
+        width: worn?.map.width ?? null,
+        asked: s.skin?.asked?.level ?? null,
+        /** Whether it wears its slopes (S16d-22). */
+        lit: worn ? worn.textures.normalMap !== null : null,
+        /** Whether it shines by its own heat. */
+        glows: worn ? worn.textures.emissiveMap !== null : null,
+        hash: worn ? (hash >>> 0).toString(16) : null,
+        features: surfaceFeatures(s.input).features,
+        /** Its sky by its facts, the clouds it wears, and whether they and its ground are drawn (step 9a). */
+        sky: s.sky && { kind: s.sky.kind, closed: s.sky.closed, opaque: s.sky.opaque },
+        clouds: s.clouds?.worn?.level ?? null,
+        cloudsShown: s.cloudsShown,
+        groundShown: s.groundShown,
+      };
+    },
+    /** Every map kept, waiting and being made, and the textures on the GPU by level (sprint 16d). */
+    surfaces() {
+      return {
+        ...surfacesState(),
+        textures: sources.surfaces?.count() ?? null,
+        cloudTextures: sources.surfaces?.count(true) ?? null,
+        bytes: sources.surfaces?.bytes() ?? null,
+      };
     },
     /** The camera controller's state, with its pose. */
     camera() {

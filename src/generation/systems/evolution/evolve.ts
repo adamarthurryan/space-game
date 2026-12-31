@@ -29,6 +29,7 @@ import {
   SUBGIANT_END,
   TIDAL_REACH_SMALL,
   tidalReach,
+  todayStar,
 } from '../lateStar';
 import { fluxFactor, totalMass } from '../physical';
 import {
@@ -43,8 +44,11 @@ import {
   type WorkingSystem,
 } from '../types';
 import {
+  absorbedLight,
   AFTER_RULES,
   contextAt,
+  depthOf,
+  fluxOf,
   GIANT_PROCESSES,
   interiorHeat,
   lastHeld,
@@ -66,7 +70,7 @@ import { ringStep } from './rings';
 import { depositStep } from './deposits/place';
 import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
-import { presentDay } from './presentDay';
+import { presentDay, type PastSeas } from './presentDay';
 import { iceOutgassing } from './ices';
 import {
   EPISODE_RULES,
@@ -253,6 +257,13 @@ export interface BodyHistory {
    * seas' own, not their steam's or their ice's.
    */
   temperatures: number[];
+  /**
+   * The seas it has had since its ground was last made anew (`clearedAt`), if any (S16d-13 in
+   * planning/sprint-16d.md): km, the deepest they were as a layer over the whole globe, and years after
+   * collapse, when the last of them left the surface (undefined while they are there). The log
+   * holds the water's amount only where an event set it, so it is noted here.
+   */
+  seas?: PastSeas;
 }
 
 /**
@@ -300,6 +311,24 @@ export function evolveBody(
     return bulk;
   };
   const entries: HistoryEntry[] = [];
+  /** `BodyHistory.seas`, brought up to date whenever the water changes state or the ground is renewed. */
+  let shore: PastSeas | undefined;
+  let cleared = values.clearedAt;
+  /** While there are seas: those before them. */
+  let open: { before: PastSeas | undefined } | undefined;
+  const noteSeas = (time: number) => {
+    if (values.waterState === 'liquid') {
+      open ??= { before: shore };
+      // Water only falls, so seas are deepest as they form.
+      const depth = Math.max(open.before?.depth ?? 0, depthOf(values.water, now()));
+      shore = { depth, goneAt: undefined };
+    } else if (open) {
+      // Without a wet year they never were: a starting state its first light boiled or froze at once.
+      shore = values.wetYears > 0 ? { depth: shore!.depth, goneAt: time } : open.before;
+      open = undefined;
+    }
+  };
+  noteSeas(fixed.formedTime);
   let step: Step | undefined;
   const log = (
     event: string,
@@ -313,6 +342,7 @@ export function evolveBody(
         : { stage: 'evolution', time, event, changes },
     );
     assign(logged, changes);
+    if (changes.waterState !== undefined) noteSeas(time);
     if (!step) return;
     const { dates } = step;
     if (event === 'froze-over') step.dried = time;
@@ -455,6 +485,14 @@ export function evolveBody(
     // An impact that melted it separates it at once.
     if (step.dates.melt !== undefined && steps.includes(layering)) run(layering);
     for (const process of after) run(process);
+    if (values.clearedAt !== cleared) {
+      cleared = values.clearedAt;
+      // What older seas left went with the ground.
+      if (open) {
+        open = { before: undefined };
+        noteSeas(c.time);
+      } else if (shore && shore.goneAt! <= cleared) shore = undefined;
+    }
     if (last && step.dates.waterState !== undefined) last.turned = c.time - step.dates.waterState;
     temperatures.push(seas ?? values.surfaceTemperature);
     if (k === snapshot) at = { ...values, air: { ...values.air } };
@@ -519,7 +557,14 @@ export function evolveBody(
       entries.sort((p, q) => p.time - q.time);
     }
   }
-  return { values, entries, temperatures, ...(at ? { at } : {}), ...(last ? { last } : {}) };
+  return {
+    values,
+    entries,
+    temperatures,
+    ...(at ? { at } : {}),
+    ...(last ? { last } : {}),
+    ...(shore ? { seas: shore } : {}),
+  };
 }
 
 /** What `evolveAll` gives for each stepped body: its history, fixed facts, and when it was swallowed. */
@@ -715,6 +760,9 @@ export function evolutionStage(
   const states: WorkingSystem['states'] = {};
   const heat: WorkingSystem['heat'] = {};
   let worlds: WorkingSystem['worlds'] = {};
+  // The light worlds with seas take in, for their polar caps (S16d-12).
+  const sunlight: WorkingSystem['sunlight'] = {};
+  const light = { luminosity: todayStar(star).luminosity, orbitScale: lateOrbitScale(star) };
   let history = ws.history;
   const addEntries = (id: BodyId, entries: readonly HistoryEntry[]) => {
     if (entries.length === 0) return;
@@ -725,7 +773,7 @@ export function evolutionStage(
   const swallowedAt = new Map<BodyId, number>();
   const thawed: BodyId[] = [];
   const stepped = new Map<BodyId, SteppedFacts>();
-  for (const [id, { values, entries, fixed, at, last, swallowed }] of evolveAll(
+  for (const [id, { values, entries, fixed, at, last, seas, swallowed }] of evolveAll(
     ws,
     rng,
     rules,
@@ -741,7 +789,11 @@ export function evolutionStage(
     fixedById.set(id, bulk);
     states[id] = values;
     if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: tidalHeatAt(fixed, star.age) };
-    worlds[id] = presentDay(values, bulk, star.age);
+    const world = presentDay(values, bulk, star.age, seas);
+    worlds[id] = world;
+    if (world.ocean === 'surface' || world.ocean === 'small-seas') {
+      sunlight[id] = absorbedLight(values, bulk, fluxOf(bulk, light), star.age);
+    }
     stepped.set(id, { fixed: bulk, ...(last ? { last } : {}) });
     // A thaw (S16c-15): ice at turnoff, seas since, even if they boiled later (S16c-47; the trait
     // `thawed` where it shows).
@@ -781,6 +833,7 @@ export function evolutionStage(
       states,
       heat,
       worlds,
+      sunlight,
       bodies: ws.bodies.map((b) => withLost(withEnvelope(b, states[b.id]), states[b.id])),
       moons: ws.moons.map((m) => withLost(m, states[m.id])),
       smallBodies,
@@ -858,6 +911,7 @@ export function evolutionStage(
     states,
     heat,
     worlds,
+    sunlight,
     bodies: ws.bodies
       .filter((b) => !gone.has(b.id))
       .map((b) => ({ ...withLost(withEnvelope(b, states[b.id]), states[b.id]), a: b.a * scale })),
