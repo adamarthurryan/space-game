@@ -47,7 +47,7 @@ This split is the point of the layer (decision 683). What a world *is* stays apa
 | `rain.ts`, `craters.ts`, `volcanoes.ts`, `plains.ts`, `plates.ts`, `cracks.ts`, `floes.ts`, `coatings.ts` | Shapes and materials that families use |
 | `noise.ts`, `sphere.ts`, `relief.ts`, `climate.ts`, `cells.ts` | What everything is built on |
 | `palette.ts`, `paint.ts`, `slopes.ts`, `glow.ts`, `tint.ts` | From layers to pictures; `tint.ts` guesses a world's mean colour before its map is there |
-| `winds.ts`, `weather.ts`, `clouds.ts`, `aurora.ts` | The air |
+| `winds.ts`, `weather.ts`, `clouds.ts`, `airHeight.ts`, `aurora.ts` | The air |
 | `frozen.ts` | Where ice lies on a world without seas |
 | `testInputs.ts`, `surface.perf.ts` | Hand-made inputs for tests; timings |
 

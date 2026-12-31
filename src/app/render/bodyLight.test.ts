@@ -1,5 +1,7 @@
 import { MeshLambertMaterial, ShaderLib, type WebGLProgramParametersWithUniforms } from 'three';
 import { describe, expect, it } from 'vitest';
+import { DEG } from '../../foundation/math/units';
+import { caught } from './twilight';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import type { Body } from '../../model/system/body';
@@ -264,7 +266,12 @@ describe('the light of the air (sprint 16d’s step 9a)', () => {
 
   it('is black at night', () => {
     expect(airLight(5, 0, 0.5)).toBe(0);
-    expect(0.02 * airLight(5, 0.02, 0.5)).toBeLessThan(0.01);
+    // Past the edge of day it sends back no more than it still catches there, which is soon nothing (`twilight.test.ts`).
+    for (const deg of [0, 3, 6, 15]) {
+      const held = caught(-Math.sin(deg * DEG), 850);
+      expect(held * airLight(5, held, 0.5)).toBeLessThan(1.1 * held);
+      if (deg > 5) expect(held * airLight(5, held, 0.5)).toBeLessThan(1e-3);
+    }
   });
 });
 
@@ -374,6 +381,7 @@ describe('the shader', () => {
         dust: null,
         water: null,
         air: { sea: [0.1, 0.2, 0.5], land: [0.1, 0.2, 0.3], dust: 0.4, grains: [1, 0.8, 0.6] },
+        twilight: { tall: 850, depth: [0.1, 0.3, 0.6], ozone: [0, 0, 0], deck: false },
       },
       over,
     );
@@ -383,6 +391,7 @@ describe('the shader', () => {
     expect(uniforms['uLandAir']).toEqual({ value: [0.1, 0.2, 0.3] });
     expect(uniforms['uDust']).toEqual({ value: [1, 0.8, 0.6, 0.4] });
     expect(uniforms['uAirOn']).toBe(over.uAirOn);
+    expect(uniforms['uTall']).toEqual({ value: 850 });
     expect(over.uLift.value).toBeCloseTo(0.002, 10);
     lightBody(m, { dust: null, water: null }, over);
     expect(m.defines).not.toHaveProperty('UNDER_AIR');

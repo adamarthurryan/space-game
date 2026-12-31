@@ -39,7 +39,11 @@ import {
   ownTint,
   RINGS_BY_ID,
   starLight,
+  twilightOf,
+  type BodyTwilight,
 } from '../bodyStyle';
+import { STARLIGHT } from '../exposure';
+import { lightClouds } from '../twilight';
 import { AURORA_PX, auroraPhase, AuroraRings } from '../auroraMaterial';
 import { createAtmosphereShell, restyleAtmosphere } from '../atmosphereMaterial';
 import { desaturateMap } from '../starMaterial';
@@ -59,7 +63,7 @@ import { addGlow, removeGlow } from '../glowMaterial';
 import { windTexture, type Skin, type SurfaceTextures } from '../surfaceTextures';
 
 /** Light from the Sun, with no distance decay (S2-6). */
-const SUN_INTENSITY = 3;
+const SUN_INTENSITY = STARLIGHT;
 /** No light but the stars': a night side is black (sprint 16d; it was 0.12, which the film curve showed as grey). */
 const AMBIENT_INTENSITY = 0;
 /**
@@ -115,6 +119,8 @@ interface BodyMesh {
   cover: { skin: Skin; shell: GeneratedClouds } | null;
   /** What passes over its ground: wind, shadows and air. */
   overhead: Overhead;
+  /** Its air past the edge of day; null without air. */
+  twilight: BodyTwilight | null;
   air?: Mesh<SphereGeometry, ShaderMaterial>;
   /** Its aurorae (sprint 16d's step 9b): null for a body without, undefined until its disc is first large enough. */
   aurora?: AuroraRings | null;
@@ -125,6 +131,9 @@ interface BodyMesh {
   /** The strip its rings are drawn with, when made here (S16b-27). */
   ringStrip?: Texture;
 }
+
+/** A made-up body with air and nothing said of it: as thin a shell of it as the Earth's (`airHeight`). */
+const ANY_AIR = 850;
 
 /** Whether any of a body's disc is on the canvas. */
 function inView(frame: MapFrame, i: number): boolean {
@@ -205,6 +214,7 @@ export class BodyLayer implements MapLayer {
           ? `#${new Color().setRGB(...sky.color).getHexString()}`
           : ((surface && ownTint(surface)) ?? tint);
       const overhead = createOverhead(body.radius);
+      const twilight = twilightOf(system, body, sky, makeup);
       const material =
         body.class === 'star'
           ? new MeshBasicMaterial({ color: tint, toneMapped: false })
@@ -215,6 +225,7 @@ export class BodyLayer implements MapLayer {
           {
             ...bodyLight(body, !!texture || !!surface, makeup),
             white: makeup ? eyeWhite(makeup) : null,
+            twilight: twilight?.ground ?? null,
           },
           overhead,
         );
@@ -233,6 +244,7 @@ export class BodyLayer implements MapLayer {
         sky,
         cover: null,
         overhead,
+        twilight,
       };
     });
     this.sunIndex = frame.indexOf[system.rootId] ?? 0;
@@ -278,6 +290,7 @@ export class BodyLayer implements MapLayer {
     }
     if (clouds) {
       const shell = createCloudShell(this.geometry);
+      if (b.twilight) lightClouds(shell.material, b.twilight.clouds);
       b.mesh.add(shell);
       b.clouds = shell;
       // How much is hidden, not a colour.
@@ -294,7 +307,12 @@ export class BodyLayer implements MapLayer {
     this.addRings(b);
     const atmosphere = this.atmosphereOf(b);
     if (atmosphere) {
-      b.air = createAtmosphereShell(this.geometry, atmosphere, () => this.light.position);
+      b.air = createAtmosphereShell(
+        this.geometry,
+        atmosphere,
+        b.twilight?.limb ?? ANY_AIR,
+        () => this.light.position,
+      );
       b.mesh.add(b.air);
     }
     // The real Earth's sea is as rough as its winds blow (sprint 16d's step 9a).
@@ -320,7 +338,12 @@ export class BodyLayer implements MapLayer {
   private wearGeneric(b: BodyMesh): void {
     const { mapColor, generic } = bodyStyle(b.body).surface;
     const m = b.mesh.material;
-    if (m instanceof MeshLambertMaterial) lightBody(m, bodyLight(b.body, false), b.overhead);
+    if (m instanceof MeshLambertMaterial)
+      lightBody(
+        m,
+        { ...bodyLight(b.body, false), twilight: b.twilight?.ground ?? null },
+        b.overhead,
+      );
     this.takeCloudsOff(b);
     if (b.skin) {
       setWind(b.overhead, null);
@@ -349,7 +372,11 @@ export class BodyLayer implements MapLayer {
     if (m instanceof MeshLambertMaterial)
       lightBody(
         m,
-        { ...bodyLight(b.body, true, b.makeup), white: eyeWhite(b.makeup!) },
+        {
+          ...bodyLight(b.body, true, b.makeup),
+          white: eyeWhite(b.makeup!),
+          twilight: b.twilight?.ground ?? null,
+        },
         b.overhead,
       );
     b.skin = this.surfaces.add(input, ({ map, normalMap, emissiveMap, wind }) => {
@@ -370,6 +397,7 @@ export class BodyLayer implements MapLayer {
   /** Its own clouds, or its haze: a shell round the ground, in sizes that follow its disc as the ground's do. */
   private wearClouds(b: BodyMesh, input: SurfaceInput): void {
     const shell = createClouds(this.geometry);
+    if (b.twilight) lightClouds(shell.mesh.material, b.twilight.clouds);
     b.mesh.add(shell.mesh);
     const skin = this.surfaces.add(
       input,

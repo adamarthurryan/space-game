@@ -63,7 +63,7 @@ src/
   model/
     system/     body.ts, orientation.ts, testSystem.ts (test support)
     surface/    input.ts, features.ts, sites.ts, layers.ts, makeup.ts, paint.ts, slopes.ts, glow.ts, tint.ts,
-                weather.ts, clouds.ts, aurora.ts, kinds/ (one file per family of world, and what they share)
+                weather.ts, clouds.ts, airHeight.ts, aurora.ts, kinds/ (one file per family of world, and what they share)
     sim/        clock.ts, events.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
                 trajectory.ts, burn.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, stack.ts, alarms.ts,
                 environment/ (radiation.ts, solar.ts), world.ts

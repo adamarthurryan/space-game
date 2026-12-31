@@ -233,6 +233,7 @@ const litGround = (page, light, rgba, toStar, places) =>
       const THREE = await import(code.match(/from "([^"]*\/three\.js[^"]*)"/)[1]);
       const { lightBody, glint, dustLight, airLight, airOver, airThrough } =
         await import('/src/app/render/bodyLight.ts');
+      const { caught, skyLight } = await import('/src/app/render/twilight.ts');
       const map = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
       map.colorSpace = THREE.SRGBColorSpace;
       map.needsUpdate = true;
@@ -268,11 +269,14 @@ const litGround = (page, light, rgba, toStar, places) =>
           const share = light.dust
             ? dustLight(albedo * light.dust.albedo, cosine, normal[2])
             : Math.max(cosine, 0);
-          if (!light.air || cosine <= 0) return (share * albedo) / Math.PI;
-          // The same through the air over it, which sends light back too.
+          if (!light.air) return (share * albedo) / Math.PI;
+          // The same through the air over it, which sends light back too, and down, somewhat past the edge of day as well.
+          const held = caught(cosine, light.twilight.tall);
           const under = airThrough(over.depth[k], cosine, normal[2]);
-          const back = airLight(over.depth[k], cosine, normal[2], over.given[k]);
-          return (share * albedo * under + cosine * back) / Math.PI;
+          const back = airLight(over.depth[k], held, normal[2], over.given[k]);
+          const sky =
+            skyLight(cosine, light.twilight)[k] * airThrough(over.depth[k], 1e9, normal[2]);
+          return ((share * under + sky) * albedo + held * back) / Math.PI;
         });
         return {
           drawn: [...pixel.slice(0, 3)],
@@ -405,26 +409,36 @@ async function run(page, check) {
     `0. a full disc of dark dust is as bright at its edge: ${JSON.stringify(dusty)}`,
   );
 
-  // 0. And through a world's own air, blue first, and none of it at night.
+  // 0. And through a world's own air, blue first, a little of it past the edge of day, and none deep in the night. A puffy world, so
+  // that there is something to see of its twilight at x = -0.6, where the star is 7° down.
+  const twilight = { tall: 40, depth: [0.12, 0.3, 0.7], ozone: [0.04, 0.03, 0], deck: false };
+  const dusk = [...spots, [-0.6, 0]];
   const airy = { dust: null, water: { from: 'alpha', air: [0.2, 1, 4], inMap: false } };
   const clean = { sea: [0.2, 1, 4], land: [0.02, 0.1, 0.4], dust: 0, grains: [1, 1, 1] };
-  const veiled = await litGround(page, { ...airy, air: clean }, [10, 30, 60, 0], round, spots);
+  const veiled = await litGround(
+    page,
+    { ...airy, air: clean, twilight },
+    [10, 30, 60, 0],
+    round,
+    dusk,
+  );
   check(
     veiled.every((p) => near(p.drawn, p.wet)) &&
       veiled[2].drawn[2] > 2 * veiled[2].drawn[0] &&
-      veiled[3].drawn.every((c) => c === 0),
+      veiled[3].drawn.every((c) => c === 0) &&
+      veiled[4].drawn[2] > 0,
     `0. ground and glint under air are drawn as worked out: ${JSON.stringify(veiled)}`,
   );
   // 0. Dust in it is warm over dark dry land, on a world with seas and on one without, and leaves the sea blue.
   const gritty = { ...clean, dust: 0.7, grains: [0.9, 0.78, 0.55] };
   for (const [what, light, alpha] of [
-    ['land by a sea', { ...airy, air: gritty }, 255],
-    ['a world without seas', { dust: null, water: null, air: gritty }, 255],
-    ['the sea', { ...airy, air: gritty }, 0],
+    ['land by a sea', { ...airy, air: gritty, twilight }, 255],
+    ['a world without seas', { dust: null, water: null, air: gritty, twilight }, 255],
+    ['the sea', { ...airy, air: gritty, twilight }, 0],
   ]) {
     // Grey land, so that any warmth is the dust's; all the places together, as each is dark and rounded.
     const rgba = alpha ? [60, 60, 60, 255] : [27, 23, 21, 0];
-    const lit = await litGround(page, light, rgba, round, spots);
+    const lit = await litGround(page, light, rgba, round, dusk);
     const [r, b] = [0, 2].map((k) => lit.reduce((sum, p) => sum + p.drawn[k], 0));
     check(
       lit.every((p) => near(p.drawn, alpha ? p.ground : p.wet)) && (alpha ? r > b : b > r),

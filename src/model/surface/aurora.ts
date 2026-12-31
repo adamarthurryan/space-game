@@ -232,7 +232,7 @@ export function windPressure(star: StarInfo, age: number, au: number): number {
 }
 
 /** Where a body stands from its star, AU: a moon at its planet's distance. */
-function distanceOf(system: BodySystem, body: Body): number {
+export function distanceOf(system: BodySystem, body: Body): number {
   let at = body;
   for (;;) {
     const parent = at.parentId === null ? null : getBody(system, at.parentId);
@@ -387,7 +387,7 @@ export function polesOf({ tilt, towards, offset }: Omit<Dipole, 'field'>): [Pole
 }
 
 /** Grams a mole, for how high the air stands. */
-const WEIGHTS: Readonly<Record<AtmosphereGas, number>> = {
+export const WEIGHTS: Readonly<Record<AtmosphereGas, number>> = {
   'carbon-dioxide': 44,
   nitrogen: 28,
   methane: 16,

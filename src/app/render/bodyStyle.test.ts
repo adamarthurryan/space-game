@@ -412,9 +412,8 @@ describe('a generated world’s air (sprint 16d’s step 9a)', () => {
     expect(r! > g! && g! > b!).toBe(true);
   });
 
-  it('leaves the disc to the ground’s own shader, and the night side black', () => {
+  it('leaves the disc to the ground’s own shader', () => {
     const style = limbStyle(under({ nitrogen: 1 }), null)!;
     expect(style.haze).toBe(0);
-    expect(style.dusk).toBeLessThan(0.1);
   });
 });

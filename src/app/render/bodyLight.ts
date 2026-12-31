@@ -9,6 +9,7 @@
  * - **A generated world's air** (`airLight`, `airThrough`; step 9a), between the eye and the ground: it sends back light of
  *   its own, blue first and white where it is deep, warm where dust hangs in it, and hides what is under it. And the shadows of
  *   its clouds.
+ * - **Twilight** (`twilight.ts`): what air still catches past the edge of day, and what of that it sends down.
  *
  * The functions here are what the shader does, for tests, and its code is under them: change both together.
  */
@@ -22,6 +23,7 @@ import {
   type Texture,
 } from 'three';
 import { patchShader, replaceChunk } from './shaderPatches';
+import { CAUGHT, SKY_LIGHT, twilightUniforms, type Twilight } from './twilight';
 
 export type Rgb = readonly [number, number, number];
 
@@ -219,19 +221,20 @@ export interface DrawnAir {
   grains: Rgb;
 }
 
-/** What the air itself sends back of the light on it, as a Lambert surface's albedo would be: none in no air, near 1 in the deepest.
+/** What the air itself sends back of the light it has caught, as a Lambert surface's albedo would be: none in no air, near 1 in the deepest.
  * Once scattered light in thin air, τ / 4μ₀μ, runs into Hapke's deep cloud (as in `dustLight`), white where it gives back all the light it catches
- * and duller by `given`, the share it does; and it fades over the last few degrees (`DUSK`), where the ground's own curve shades it. */
-const DUSK = 0.06;
+ * and duller by `given`, the share it does. `toStar` is `caught` (`twilight.ts`): the cosine of the star's height, and at the edge of day and past it what a round
+ * world's air still catches. */
 export function airLight(depth: number, toStar: number, toEye: number, given = 1): number {
-  const s = Math.max(toStar, 0.02);
+  if (toStar <= 0) return 0;
+  const s = toStar;
   const e = Math.max(toEye, 0.02);
   const deep = ((1 + 2 * s) * (1 + 2 * e)) / (4 * (s + e));
   // Of a deep, even cloud of such grains (Hapke's r₀).
   const lost = Math.sqrt(1 - given);
   const bright = (1 - lost) / (1 + lost);
   const x = (given * depth) / (4 * s * e * deep);
-  return ((x * deep * bright) / Math.max(bright + x, 1e-6)) * (toStar / (toStar + DUSK));
+  return (x * deep * bright) / Math.max(bright + x, 1e-6);
 }
 
 /** How far a place is seen along its air and not down through it, 0 to 1, by the cosine at the eye: a tenth half way out on the disc. */
@@ -341,17 +344,33 @@ uniform vec3 uStarHere;
 float cloudShadow = 0.0;
 ${STAR_ON_MAP}
 #endif
+#ifdef TWILIGHT
+uniform float uTall;
+uniform vec3 uSky;
+uniform vec3 uOzone;
+uniform float uDeck;
+${CAUGHT}
+${SKY_LIGHT}
+#endif
 #include <lights_lambert_pars_fragment>
 void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
   vec3 through = vec3( 1.0 );
-#ifdef UNDER_AIR
-  {
-    // By the round world, not its hills.
-    vec3 level = normalize( vNormal );
-    float s = dot( level, directLight.direction );
-    if ( s > 0.0 ) {
-      float lit = s;
-      s = max( s, 0.02 );
+#ifdef TWILIGHT
+  // By the round world, not its hills.
+  float up = dot( normalize( vNormal ), directLight.direction );
+  float held = caught( up, uTall );
+  if ( held > 1e-7 ) {
+  #ifdef UNDER_AIR
+    vec3 sky = skyLight( up, held, uTall, uSky * uAirOn, uOzone );
+  #else
+    vec3 sky = skyLight( up, held, uTall, uSky, uOzone );
+  #endif
+    // A deck's own light is Lambert's below, but for what it catches past that.
+    if ( uDeck > 0.0 ) sky = vec3( held - max( up, 0.0 ) );
+  #ifdef UNDER_AIR
+    {
+      vec3 level = normalize( vNormal );
+      float s = held;
       float e = max( dot( level, geometryViewDir ), 0.02 );
       float slant = pow( 1.0 - min( e, 1.0 ), 3.0 );
   #ifdef OPEN_WATER
@@ -367,9 +386,13 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
       vec3 bright = ( 1.0 - lost ) / ( 1.0 + lost );
       float deep = ( 1.0 + 2.0 * s ) * ( 1.0 + 2.0 * e ) / ( 4.0 * ( s + e ) );
       vec3 x = given * depth / ( 4.0 * s * e * deep );
-      reflectedLight.directDiffuse += lit * RECIPROCAL_PI * directLight.color * deep * bright * x / max( bright + x, 1e-6 ) * lit / ( lit + ${f(DUSK)} );
-      through = ( 1.0 - cloudShadow ) / ( ( 1.0 + 0.5 * depth * airmass( s ) ) * ( 1.0 + 0.5 * depth * airmass( e ) ) );
+      reflectedLight.directDiffuse += s * RECIPROCAL_PI * directLight.color * deep * bright * x / max( bright + x, 1e-6 );
+      vec3 out1 = 1.0 / ( 1.0 + 0.5 * depth * airmass( e ) );
+      sky *= out1;
+      through = ( 1.0 - cloudShadow ) * out1 / ( 1.0 + 0.5 * depth * airmass( max( up, 0.02 ) ) );
     }
+  #endif
+    reflectedLight.directDiffuse += sky * directLight.color * BRDF_Lambert( material.diffuseColor );
   }
 #endif
   float toStar = dot( geometryNormal, directLight.direction );
@@ -438,6 +461,8 @@ export interface BodyLight {
   water: ({ from: 'alpha' | 'colour'; tint?: Rgb } & GlintAir) | null;
   /** The air its ground is seen through: a generated world's. */
   air?: DrawnAir | null;
+  /** Its air past the edge of day: for any body with air, and always with `air`. */
+  twilight?: Twilight | null;
 }
 
 /** Wind of `WIND` everywhere, in `windMap`'s steps, until a sea's own comes. */
@@ -484,19 +509,20 @@ export const setCover = (o: Overhead, t: Texture | null): void =>
  */
 export function lightBody(
   material: MeshLambertMaterial,
-  { dust, water, white, air }: BodyLight,
+  { dust, water, white, air, twilight }: BodyLight,
   overhead: Overhead = createOverhead(6371),
 ): void {
   const others = Object.entries(material.defines ?? {}).filter(
-    ([name]) => !['LOOSE_GROUND', 'OPEN_WATER', 'UNDER_AIR'].includes(name),
+    ([name]) => !['LOOSE_GROUND', 'OPEN_WATER', 'UNDER_AIR', 'TWILIGHT'].includes(name),
   );
   material.defines = {
     ...Object.fromEntries(others),
     ...(dust ? { LOOSE_GROUND: 1 } : {}),
     ...(water ? { OPEN_WATER: water.from === 'colour' ? 2 : 1 } : {}),
-    ...(air ? { UNDER_AIR: 1 } : {}),
+    ...(air && twilight ? { UNDER_AIR: 1 } : {}),
+    ...(twilight ? { TWILIGHT: 1 } : {}),
   };
-  if (!dust && !water && !air) {
+  if (!dust && !water && !twilight) {
     patchShader(material, 'body-light', null);
     return;
   }
@@ -516,6 +542,7 @@ export function lightBody(
       shader.uniforms['uLandAir'] = { value: [...air.land] };
       shader.uniforms['uDust'] = { value: [...air.grains, air.dust] };
     }
+    if (twilight) Object.assign(shader.uniforms, twilightUniforms(twilight));
     Object.assign(shader.uniforms, overhead);
     shader.fragmentShader = replaceChunk(
       replaceChunk(shader.fragmentShader, 'lights_lambert_pars_fragment', LIGHT),

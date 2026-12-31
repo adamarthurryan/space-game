@@ -14,12 +14,15 @@ import {
   type BodyLight,
   type DrawnAir,
 } from './bodyLight';
+import { OZONE, type Twilight } from './twilight';
+import { airHeight, realSmog } from '../../model/surface/airHeight';
 import { meanTint } from '../../model/surface/tint';
 import {
   bodyDensity,
   type AtmosphereGas,
   type Body,
   type BodyClass,
+  type BodySystem,
   type WorldFacts,
 } from '../../model/system/body';
 
@@ -132,8 +135,6 @@ export interface AtmosphereStyle {
   power: number;
   /** A tint over the whole disc, 0–1. */
   haze: number;
-  /** How far past the terminator it is lit, as a cosine: 0.25 where it doesn't say. */
-  dusk?: number;
   /** How bright a layer of haze stands off its limb, 0 to 1, as Titan's does: none where it doesn't say. */
   layer?: number;
   /** Shell radius over the body's radius. */
@@ -368,6 +369,59 @@ function glintAir(sea: DrawnAir['sea']): DrawnAir['sea'] {
   return [kept * sea[0] + grey, kept * sea[1] + grey, kept * sea[2] + grey];
 }
 
+/** A body's air past the edge of day (`twilight.ts`): over its ground, over its clouds if it has any, and at its limb. */
+export interface BodyTwilight {
+  ground: Twilight;
+  clouds: Twilight;
+  /** Its radius in scale heights of what is seen at the limb. */
+  limb: number;
+}
+
+/** bar and gases of the real worlds whose ground is seen, and the dust Mars's air holds between storms, as `dustShown` counts it: they store none of it. */
+const REAL_SKIES: Readonly<Record<string, { bar: number; gas: AtmosphereGas; dust: number }>> = {
+  earth: { bar: EARTH_PRESSURE, gas: 'nitrogen', dust: 0 },
+  mars: { bar: 0.0061, gas: 'carbon-dioxide', dust: 0.5 * (1 - ONWARD * 0.9) },
+};
+/** km: how high water cloud tops stand, and so how much air is over them. */
+const CLOUDS_AT = 10;
+
+/** Null without air. Its true depth, not what is drawn of it (`AIR_SHOWN`): how bright twilight is follows from the light alone. */
+export function twilightOf(
+  system: BodySystem,
+  body: Body,
+  sky: Sky | null,
+  makeup?: DustyMakeup,
+): BodyTwilight | null {
+  const height = airHeight(system, body.id);
+  if (!height) return null;
+  const { world } = body;
+  const real = REAL_SKIES[body.id];
+  const bar = world ? world.atmosphere.pressure : real?.bar;
+  const smog = world ? sky?.kind === 'haze' : realSmog(body.id);
+  const none: Rgb = [0, 0, 0];
+  const gravity = (body.mu / body.radius ** 2) * 1000;
+  const clear =
+    bar === undefined
+      ? none
+      : clearAir(bar, gravity, world ? world.atmosphere.gases : { [real!.gas]: bar });
+  const { dust, grains } = world ? dustShown(makeup) : { dust: real?.dust ?? 0, grains: none };
+  const ozone = world?.atmosphere.oxygen || body.id === 'earth' ? OZONE : none;
+  const depth = clear.map((d, k) => d + dust * (world ? grains[k]! : 1)) as never;
+  const over = Math.exp((-CLOUDS_AT * height.gas) / body.radius);
+  const limb = smog ? height.smog : height.gas;
+  return {
+    // A giant, or a real world wrapped in cloud, is all air to look at.
+    ground: { tall: bar === undefined ? limb : height.gas, depth, ozone, deck: bar === undefined },
+    clouds: {
+      tall: limb,
+      depth: clear.map((d) => d * over) as never,
+      ozone,
+      deck: world ? !!sky && sky.kind !== 'water' : false,
+    },
+    limb,
+  };
+}
+
 /** How many times deeper air is along its limb than straight up, as drawn: about √(2πR/H) in truth, 75 on the Earth, but the shell is far wider than its air. */
 const LIMB = 30;
 /** …and the heights it is seen at, in the gas's scale heights: up to about where the Earth's blue thins out. */
@@ -404,8 +458,6 @@ export function limbStyle(body: Body, sky: Sky | null, makeup?: Makeup): Atmosph
     color: rgbToHex([r, g, b]),
     rim: style.rim * (covered ? 0.55 : 0.85 - 0.35 * Math.min(1, light[0]!)),
     haze: 0,
-    // The night side stays black: only some degrees, not the real bodies' fifteen.
-    dusk: 0.08,
     // Smog forms high up, in a layer of its own over the rest, the thicker the more it hides (West et al. 2011, for Titan's).
     ...(sky?.kind === 'haze' ? { layer: 0.4 * sky.closed } : {}),
   };
