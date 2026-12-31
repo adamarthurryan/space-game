@@ -40,7 +40,7 @@ Begun 31 December 2026, one question at a time.
   - *the volcanic worlds sprint:* dark, dull worlds and their soft blotches;
   - *later:* pale crust that hardly shows and stained pools (reworked anyway when clues follow a world's history), salt pans at crater walls and blocky close up;
   - *left alone:* Thiandi V's frozen seas under cloud, and Mercury's contrast.
-- **Minor bodies** (the user finds them jarring as they are): give them a plain, featureless shape, if it can be done simply: near round at the large end of their mass and radius, more like a potato at the small end, and drawn at a scale that fits their size. A simple version goes with the closing changes; the rest to the sprint below.
+- **Minor bodies** (the user finds them jarring as they are): give them a plain, featureless shape, if it can be done simply: near round at the large end of their mass and radius, more like a potato at the small end, and drawn at a scale that fits their size. In this sprint, something quick: the shape and a plain grey, with no texture. The sprint below then shows what they are made of, looks good, and gives their shapes and surfaces variety.
 - **For the later sprint on how things look** (with or beside the camera): look deeply at stars and suns, and at minor bodies.
 
 All questions are answered. Still open to the user: remarks on [look-16d-2.md](look-16d-2.md), if any.
