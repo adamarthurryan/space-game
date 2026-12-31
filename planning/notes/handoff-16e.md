@@ -48,7 +48,7 @@ It may be too much for one sprint. The user asked for one that holds both; if pl
 - Views follow from a camera's properties, not from switches: seeing the ground through cloud is what radar or some infrared is for.
 - **A default game view** that shows a bit of everything, much as today. Yes to begin with; to be looked at again.
 - *Air:* the camera gets the true air. The eye sees the haze; a survey camera can take it out.
-- *Aurorae:* real brightness and real lines of light; the exposure decides whether they show.
+- *Aurorae:* real brightness and real lines of light; the exposure decides whether they show. **To revise here** (the user): since the end of sprint 16d they are drawn at a night photograph's exposure while the rest of the view is exposed for daylight (`AURORA_EXPOSURE` in `render/exposure.ts`), as a stopgap.
 - *The night side* looks black at a usual exposure but for the twilight. A long exposure brings it out by starlight, moonlight or planetlight.
 
 **Ideas from the user:** a CCD beside the human eye; radio, microwave and infrared; bandpass filters; different exposures and rules for setting them.
