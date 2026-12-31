@@ -15,6 +15,7 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `sim/` | [sim.md](sim.md) | The world: ships, stacks, maneuver nodes and their finite burns, patched-conic trajectories with thrust segments, clock, events, alarms, proximity and docking |
 | `scenarios/` | [scenarios.md](scenarios.md) | The real solar system from JPL data with 500 SBDB asteroids, the sandbox and stress scenarios, spawn presets |
 | `systems/` | [generator.md](generator.md) | The procedural system generator: the six stages, each body's history, worlds, traits, deposits, the statistics tools, and what is planned |
+| `surface/` to `render/` | [world-rendering.md](world-rendering.md) | How a generated world is drawn, from its saved facts to the screen: its ground, clouds and aurorae, the maps, the worker, and the light in the shaders. A living guide, as `generator.md` is |
 | `planning/` | [planning.md](planning.md) | The maneuver planning tools: pure functions from the world to nodes, corrected for finite burns |
 | `game/` | [game.md](game.md) | Player actions and their rules, and the save format |
 | `store/` | [store.md](store.md) | The zustand stores: the world and its version, view state, saves and settings; the job worker |

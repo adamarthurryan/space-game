@@ -17,7 +17,7 @@ Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Miles
 - `npm run surfaces -- [seed | seed/body …] --out <dir>` — generated worlds' maps as PNG files, with a contact sheet for each kind of world (`--kind cratered --count 36`, `--level 0|1|2`, `--help`)
 - `npm run orbits -- <seed …>` — runs generated systems' planets forward, each pulling on the others, and says which systems came apart (`--count`, `--orbits` or `--years`, `--inner <au>`, `--help`); by hand, not in `npm test`
 
-For the rest of milestone 2, `docs/guides/generator.md` is a living guide to the system generator: at the end of each sprint, and at each look checkpoint, bring it up to date with what changed in `src/generation/systems/` (and with what was decided or planned for it), and update the "last brought up to date" line at its top.
+For the rest of milestone 2, `docs/guides/generator.md` is a living guide to the system generator: at the end of each sprint, and at each look checkpoint, bring it up to date with what changed in `src/generation/systems/` (and with what was decided or planned for it), and update the "last brought up to date" line at its top. `docs/guides/world-rendering.md`, its companion from a world's saved facts to the screen, is kept up to date in the same way when `src/model/surface/` or how bodies are drawn (`src/app/render/`, `src/app/store/surfaces.ts` and `surfaceJob.ts`) changes.
 
 Before finishing a change, `npm test`, `npm run lint`, `npm run build` and `npm run format:check` should pass, and `npm run smoke` too for visible changes.
 
@@ -39,7 +39,7 @@ The concept and architecture of the game are documented in the `docs` folder:
 - `architecture.md` — technical design (how it is built)
 - `interface.md` — UI design
 - `guides/` — entries in this folder are only for use use of human coders and reviewers - they are not a source of architectural truth 
-- `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `surface.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`, and `generator.md` for `systems/` (a living guide, kept up to date at the end of each sprint and at each look)
+- `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `surface.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`, `generator.md` for `systems/` and `world-rendering.md` for how generated worlds are made and drawn, across `surface/`, `store/` and `render/` (two living guides, kept up to date at the end of each sprint and at each look)
 - `decisions.md` — open questions, and the decisions that later milestones build on
 
 Development planning is in the `planning` folder:
