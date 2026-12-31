@@ -18,6 +18,15 @@ Begun 31 December 2026, one question at a time.
 - **Pre-rendering comes before the camera** (the user: the two are orthogonal). What is made ahead is the maps, layer by layer (terrain, clouds and so on); light, air and everything else that moves are still drawn live. That holds as long as the files keep what a world is: the ground's colour map already holds measured reflectance and relief is its own map, but the glow map holds brightness as an eye takes it, so the files should hold temperature and melt instead, and the cloud map how much cloud, if that is cheap.
 - **Questions 2 and 24: overtaken by pre-rendering.** Maps made ahead of time needn't share workers, and a fixed set of systems needn't be generated row by row in the browser. No change now; the timing limits are looked at again when pre-rendering is planned.
 - **Questions 21 and 22: the user suggests that flows from extinct volcanoes should last,** which may bring back the look that was lost. Extinct volcanoes are drawn already, but `volcanoes.ts` greys their flows by age alone, with a few newer tongues. What should decide how long a flow stays dark is what wears it: bare to space it keeps its basalt's darkness for billions of years (the Moon's seas are 3 to 4 billion years old and still its darkest ground), under air it rusts and gathers dust, and sulfur or frost can cover it. The share of active volcanoes stays at 8%, so no more lava glows. To try with before and after pictures (Giavos IV a, Usa I, Cialuda III and others), keeping soft edges and overlapping flows so that the ink splats don't come back.
+- **Questions 6, 10, 16 and 20, as notes for the camera sprint** (agreed by the user):
+  - *Air:* the camera gets the true air. The eye sees the real haze; a survey camera can take it out, as is done with satellite pictures. Today's `AIR_SHOWN` and the cap on blue over land become a setting of a view.
+  - *Aurorae:* real brightness and real lines of light; the exposure decides whether they are seen. Ultraviolet shows hydrogen's best.
+  - *A default game view* that shows a bit of everything, much as today, with the realistic cameras as choices. Yes to begin with; to be looked at again later.
+  - *Light on the night side:* starlight, moonlight, and planetlight on moons. At a usual exposure it looks black; a longer exposure should bring out the ground by that light. Rough shares of the local sunlight, at full phase, by geometric albedo × (radius / distance)²: the Moon on the Earth 0.000003, the Earth on the Moon 0.0001, Jupiter on Io 0.015, so close moons of giants have the most to show.
+- **Aurorae now, with the closing changes** (the user):
+  - they are far too bright: make them fainter without waiting for the camera;
+  - draw the whole ring, day side too, and let the day side's own light wash it out, in place of drawing it by night only.
+- **Question 5 confirmed:** the night side stays black but for the narrow twilight at its edge.
 
 ## Decisions
 
