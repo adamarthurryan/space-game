@@ -134,6 +134,9 @@ Nothing is decided yet. The kinds to consider: equipment failures, astrophysical
 - How often should events happen, and can the player prevent or prepare for them?
 - Which social and political events grow out of morale and cohesion, and which are random?
 - How do events behave at high time warp?
+- _From the user, December 2026:_ **solar weather.** The game should have a model of solar weather, with its events, and aurorae should respond to it.
+  - _To work out when it is planned:_ one model could serve the aurorae, the particle storms, crew dose and storm warnings already in `features.md` (milestone 3), and the stripping of air near red dwarfs (under "System generation"). It would start from what is known of each star: its type, age, spin and flare activity.
+  - _What is there today:_ each aurora has one steady brightness, in real units, so a storm needs only to change that number and the ring's size. Real storms brighten aurorae ten times or more and push the ring towards the equator.
 
 ## Screens
 
