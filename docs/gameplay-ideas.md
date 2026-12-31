@@ -31,6 +31,7 @@ These block planning or building the next milestone.
 
 ## Overall shape and goals
 
+- _Leaning, from the user, 31 December 2026:_ the real Solar System will probably not be part of the final game. Nothing is taken out yet, and it stays the measure the generator is tested against, but no more work goes into how its planets look.
 - _Idea:_ doing both, leaving a colony behind and launching the ship, is the hardest and best ending.
 - How do the ways to lose a run fit together: ecology failure, loss of control, or one leading to the other?
 - How long should a run last in game years?
