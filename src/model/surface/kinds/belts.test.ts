@@ -218,13 +218,13 @@ describe('mountains on a world', () => {
     expect(kindsOf(0.3)).toEqual(['old', 'table']);
   });
 
-  it('are not one white sheet where they are cold: steep faces are bare', () => {
+  it('are not one white sheet where they are cold: steep slopes in the sun are barer than shaded ones', () => {
     const input = withPlates({ seed: 4, temperature: 272 });
     const ground = wetGround(input, [], 1024);
     const place = createWetPlace();
     const features = surfaceFeatures(input);
     const layers = surfaceLayers(input, features, { width: 1024, height: 512 }, 0, 512);
-    const seen = { steep: [0, 0], level: [0, 0] };
+    const seen = { sunny: [0, 0], shaded: [0, 0], level: [0, 0] };
     for (let k = 0; k < layers.unit.length; k += 3) {
       const latitude = Math.PI / 2 - ((Math.floor(k / 1024) + 0.5) * Math.PI) / 512;
       const { x, y, z } = directionOf(latitude, (((k % 1024) + 0.5) / 1024 - 0.5) * 2 * Math.PI);
@@ -235,14 +235,27 @@ describe('mountains on a world', () => {
         (layers.unit[k] === UNIT.snow ? 1 - layers.share[k]! / 255 : 0) +
         (layers.other[k] === UNIT.snow ? layers.share[k]! / 255 : 0);
       const up = Math.hypot(belt.upX, belt.upY, belt.upZ);
-      const group = up > 0.9 ? seen.steep : up < 0.3 ? seen.level : null;
+      // Away from the pole is towards the sun.
+      const toSun = (belt.upZ * Math.sign(z)) / up;
+      const group =
+        up < 0.3
+          ? seen.level
+          : up > 0.9 && Math.abs(toSun) > 0.5
+            ? toSun > 0
+              ? seen.sunny
+              : seen.shaded
+            : null;
       if (!group) continue;
       group[0]! += snow;
       group[1]!++;
     }
-    const [steep, level] = [seen.steep, seen.level].map(([snow, all]) => snow! / all!);
+    const [sunny, shaded, level] = [seen.sunny, seen.shaded, seen.level].map(
+      ([snow, all]) => snow! / all!,
+    );
     expect(level).toBeGreaterThan(0.3);
-    expect(steep).toBeLessThan(0.75 * level!);
+    expect(sunny).toBeLessThan(0.75 * shaded!);
+    // Not every slope as drawn is a cliff: were it, snow would lie in lines along crests and valleys, in even rows.
+    expect(shaded).toBeGreaterThan(0.8 * level!);
   });
 
   it('snow lies on them by how cold it is up there, and none on hot worlds', () => {

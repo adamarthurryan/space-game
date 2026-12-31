@@ -15,7 +15,8 @@ import type { SurfaceInput } from '../input';
 import { createNoise, octavesFor, octavesOf } from '../noise';
 import { flowsOf, type PlainFlow } from '../plains';
 import { baseRelief } from '../relief';
-import { dulledBy, GREY } from '../volcanoes';
+import { flowLooks, GREY, groundYears, type FlowLook } from '../lavaWear';
+import { dulledBy } from '../volcanoes';
 import { smoothstep } from '../sphere';
 import { UNIT } from '../units';
 import {
@@ -26,16 +27,11 @@ import {
   layOver,
   LEVEL_POINTS,
   levelOf,
+  type Place,
   type Prepare,
 } from './ground';
 import { createDryPlace, dryGround } from './dryGround';
 import { bedShows, drySalt, shoreSalt, type SaltPlace } from './salt';
-
-/** Craters ≥ 1 km per km² per year of the steady rain (as `craters.ts`). */
-const STEADY_RAIN = 8.38e-13;
-
-/** Years after which a flow is as grey as any: air and dust, or the star's wind, dull it in some millions. */
-export const NEW_LAVA = 3e6;
 
 /** K, a world's mean: warmer than this, fallen carbon dioxide is liquid and has sunk under any ice (its triple point is 217). */
 const CO2_FREEZES = 230;
@@ -122,12 +118,12 @@ const OLD_SHORE = 0.07;
 /** How much darker or paler one flow is than another, as `mix`: titanium and iron differ by about as much over the Moon's seas. */
 const LAPS = 0.3;
 /**
- * How much paler, as `mix`, the oldest flows of a volcanic world have grown than the newest, and how much
- * more so where most is strewn over them. A battered world's lava came
- * up within one age, long ago, and all of it is dulled alike, so less.
+ * How much paler, as `mix`, the oldest flows of a battered world's plains have grown than the newest, and how much more so where most
+ * is strewn over them. Its lava came up within one age, long ago, and all of it is dulled alike. A volcanic world's goes by
+ * each flow's years instead (`lavaWear.ts`).
  */
-const DULLED = 0.42;
-const STREWN = 0.6;
+const DULLED = 0.126;
+const STREWN = 0.18;
 const clampTo = (x: number, most: number): number => Math.max(-most, Math.min(most, x));
 
 /** How fresh ground looks that is too steep to keep its soil: rock and rubble, still dusted by what creeps over it. */
@@ -143,6 +139,20 @@ export function lavaTone({ density, radius }: Pick<SurfaceInput, 'density' | 'ra
   const loose = density / (1 + 0.35 * (radius / 6371) ** 2);
   return 0.7 - 0.4 * smoothstep(4300, 5200, loose);
 }
+
+/**
+ * The `mix` at which cooled lava is as dark as the grey end of `new-lava`, bare to space and under air, so that a flow goes from the one to
+ * the other with no step as its black skin wears off; and how far new lava's own goes when it is just made.
+ */
+const SKINLESS = 0.69;
+const SKINLESS_IN_AIR = 1;
+const JUST_MADE = 0.78;
+
+/**
+ * Where the wind lets dust settle for good, by how swept a place is, from none to all: about two fifths of the ground, as Tharsis, Arabia and
+ * Elysium are to Mars (from memory).
+ */
+const SWEPT = [0.65, 0.1] as const;
 
 export const dryRock: Prepare = (input, features, width) => {
   const { world, frame } = input;
@@ -170,8 +180,26 @@ export const dryRock: Prepare = (input, features, width) => {
   const sheet: PlainFlow = { tone: 0, age: 0 };
   const oldestFlow = dulledBy(input);
   const oldest = oldestGround(input);
-  const wear = wornBy(cratering?.density ?? 0, oldest);
+  // Ground whose whole crust turned over froze as rock, as lava does, and was never bright powder but where craters threw it out.
+  const wear = world.traits.includes('overturned') ? 1 : wornBy(cratering?.density ?? 0, oldest);
   const ironed = lavaTone(input);
+  // A volcanic world's lava is of every age, and each flow looks as old as it is.
+  const lookAt = flowLooks(input);
+  const groundAge = groundYears(input);
+  const skinless = windy ? SKINLESS_IN_AIR : SKINLESS;
+  /** Lays flows over a share of the place: black while their skin lasts, then as dark as their rock, less what lies on them. */
+  const layFlows = (
+    out: Place,
+    rock: number,
+    { skin, strewn }: Pick<FlowLook, 'skin' | 'strewn'>,
+    settles: number,
+    speckle: number,
+    cover: number,
+  ): void => {
+    const bare = clamp(rock) * (1 - Math.min(1, strewn * settles));
+    if (skin > 0.5) layOver(out, UNIT['new-lava'], JUST_MADE * (2 * skin - 1) + speckle, cover);
+    else layOver(out, UNIT.lava, bare + (skinless - bare) * 2 * skin + speckle, cover);
+  };
 
   const pale = paleCrustOf(input);
   const { coarse: coarseAt } = baseRelief(input);
@@ -338,6 +366,7 @@ export const dryRock: Prepare = (input, features, width) => {
         paler = pale < 1 ? smoothstep(-PALE_MIXED, PALE_MIXED, within) : 1;
       }
       let streak: number | null = null;
+      let swept: number | null = null;
       if (windy) {
         // Drawn out along the wind: round the world, or in to the point under a star that stands still.
         const toward = x * fx + y * fy;
@@ -345,7 +374,7 @@ export const dryRock: Prepare = (input, features, width) => {
           ? streaksAt((x - toward * fx) * 1.1, (y - toward * fy) * 1.1, 1.1 * z + 0.12 * toward)
           : streaksAt(0.16 * x + 0.1 * wobble, 0.16 * y, z);
         // Dust lies bright in the lee and the lowlands; where the wind scours, dark sand and rock show.
-        const swept = 0.42 + 0.9 * patch + 0.5 * streak + 0.35 * coarse + 0.5 * speckle;
+        swept = 0.42 + 0.9 * patch + 0.5 * streak + 0.35 * coarse + 0.5 * speckle;
         lay(out, UNIT.soil, swept);
         // Dust lies over most of it.
         layOver(out, UNIT['pale-crust'], paleTone(highlands, basin.height), 0.45 * paler);
@@ -360,33 +389,26 @@ export const dryRock: Prepare = (input, features, width) => {
       let newest = 0;
       if (covered > 0) {
         // Flow on flow, each of its own rock and lapping over the last, in provinces.
-        const plains =
-          (titanium
+        const own = (rock: number) =>
+          titanium
             ? 0.34 + 0.6 * smoothstep(-0.07, 0.07, titaniumLevel + patch)
-            : ironed + 0.5 * kind + 0.3 * patch) + speckle;
+            : rock + 0.5 * kind + 0.3 * patch;
+        // Where what is strewn or blown over lava settles: in the lee and the lowlands, or anywhere, in patches.
+        const settles = swept === null ? 1 + 1.6 * mottle : smoothstep(...SWEPT, swept);
         if (plainCover > 0) {
-          // An old flow is dulled towards the ground it lies on, whose dust and rubble are strewn over it in patches.
-          const dull = (world.volcanic ? DULLED : 0.3 * DULLED) * (old - 0.62);
-          const strewn = (world.volcanic ? STREWN : 0.3 * STREWN) * old * mottle;
-          layOver(out, UNIT.lava, plains + LAPS * sheet.tone - dull - strewn, plainCover);
+          if (world.volcanic) {
+            const years = lavaAge + Math.max(0, groundAge - lavaAge) * sheet.age ** 0.7;
+            const look = lookAt(years);
+            layFlows(out, own(ironed) + LAPS * sheet.tone, look, settles, speckle, plainCover);
+          } else {
+            // An old flow is dulled towards the ground it lies on, whose dust and rubble are strewn over it in patches.
+            const dull = DULLED * (old - 0.62) + STREWN * old * mottle;
+            layOver(out, UNIT.lava, own(ironed) + speckle + LAPS * sheet.tone - dull, plainCover);
+          }
         }
         if (flowCover > 0) {
-          const { tone } = eruption;
-          if (eruption.flow < 1) newest = tone;
-          if (tone > 0.62) {
-            layOver(out, UNIT['new-lava'], 1.6 * (tone - 0.6) + 0.14 + speckle, flowCover);
-          } else {
-            layOver(out, UNIT.lava, 0.24 + 0.9 * tone + speckle, flowCover);
-          }
-          const { tongue, tongueCover } = eruption;
-          if (tongueCover > 0 && lava) {
-            if (tongueCover >= 0.5) newest = tongue;
-            const [unit, mix] =
-              tongue > 0.62
-                ? [UNIT['new-lava'], 1.6 * (tongue - 0.6) + 0.14]
-                : [UNIT.lava, 0.24 + 0.9 * tongue];
-            layOver(out, unit, mix + speckle, tongueCover);
-          }
+          layFlows(out, own(ironed) + eruption.rock, eruption, settles, speckle, flowCover);
+          if (eruption.flow < 1) newest = eruption.recent;
         }
       }
 
@@ -457,7 +479,8 @@ export const dryRock: Prepare = (input, features, width) => {
       if (sulfur > 0) {
         // Yellow plains and pale frost, orange to brown-red near the vents and where it lies old; none where lava is
         // still warm.
-        const ring = eruption.ring;
+        // What a vent threw lies under the flows that ran from it after.
+        const ring = eruption.ring * (1 - flowCover);
         const lies =
           sulfur +
           0.9 * patch +
@@ -487,11 +510,12 @@ export const dryRock: Prepare = (input, features, width) => {
         }
       }
 
-      const steady = lava ? Math.min(wear, wornBy(STEADY_RAIN * lavaAge, lavaAge)) : wear;
       const fresh = lava
         ? both(crater.freshAbove, crater.bareAbove)
         : both(Math.max(crater.fresh, basin.fresh), Math.max(crater.bare, basin.bare));
-      out.wear = clamp((lava ? steady : wear) * (1 - fresh));
+      // Lava froze as solid rock. What little soil it has was made grain by grain, each darkened as it came, so but for what
+      // craters throw out it is never bright for being new.
+      out.wear = clamp((lava ? 1 : wear) * (1 - fresh));
 
       if (eruption.open > 0) {
         layOver(out, UNIT.melt, 0.5, eruption.open);

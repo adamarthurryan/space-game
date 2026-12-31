@@ -10,6 +10,7 @@ import { createRng, fork, next, range, type Rng } from '../../foundation/math/rn
 import { cross, normalize, type Vec3 } from '../../foundation/math/vec3';
 import { drawPlace, gridOf, oldestGround, streakAt, type ByCell } from './craters';
 import type { SurfaceInput } from './input';
+import { flowLooks, GREY, groundYears, type FlowLook } from './lavaWear';
 import { createNoise, octavesOf } from './noise';
 import { evenPoints, smoothstep } from './sphere';
 import { windOf } from './winds';
@@ -18,8 +19,12 @@ import { windOf } from './winds';
 const AROUND = 256;
 /** Flows of three ages, the newest last. */
 const AGES = 3;
-/** …and of the last two, the tongues that still stand out on it: of its later life, and of its last eruption. */
-const LATE = 2;
+/** Steps of `AROUND` over which a tongue's side thins out, either way: some 20 to 30 km on a great shield. */
+const SIDES = 2.5;
+/** How far noise bends a tongue aside, turns at a foot's distance from its vent: some 30° where it bends most (a judgement). */
+const BENDS = 0.09;
+/** …and the tongues that lie on it, each with its own years: of its later life, one over another, and of its last eruption. */
+const LATE = 4;
 
 export interface Volcano {
   at: Vec3;
@@ -33,12 +38,16 @@ export interface Volcano {
   /** How far lava ran, in feet, by age and direction: all it ever covered. */
   flows: Float32Array;
   /**
-   * How far the tongues ran that still look newer than the rest, by age and direction, within that; null where eruptions follow
+   * How far its later tongues ran, by age and direction, within that; null where eruptions follow
    * hard on each other, and each age covers all it reached.
    */
   tongues: Float32Array | null;
-  /** How new each age of flow looks, 0 to 1. */
-  tones: readonly number[];
+  /** What each age of flow looks like: of `flows`, or its shield and then each of `tongues`. */
+  looks: readonly (FlowLook & { frayed: number })[];
+  /** How rich in iron its rock is beside the world's own lava, as a `mix`: its own, as each fed on its own melt. */
+  rock: number;
+  /** Years since it last erupted; 0 for one that still does. */
+  rested: number;
   /** Ash: rad to its edge with no air, and how far down the wind with some. */
   halo: number;
   plume: { down: Vec3; across: Vec3; length: number; bend: number } | null;
@@ -70,16 +79,18 @@ const LAVA_HEAT = 1450;
 const ACTIVE = 0.08;
 /** How many shields' last lava came out of a crack along a rift in their side, as Hawaii's does: a judgement. */
 const CRACKS = 0.4;
-/** How far either side of its end a flow thins out, as a share of its length: just run, and as old as any that shows. */
-const CRISP = 0.02;
+/**
+ * How far either side of its end a flow thins out, as a share of its length: just run, and as old as any that shows. The newest has no
+ * line for an edge either: a field of flows ends in many single ones, a few km wide, with older ground between, over some tens of km.
+ */
+const CRISP = 0.2;
 const WORN = 0.4;
-
-/** Years by which impacts and dust have dulled a flow all they will: the Moon's lava seas have had some 3 to 3.5 billion. */
-export const GREY = 3e9;
+/** How much darker or paler one volcano's rock is than the world's lava, either way, as `mix`: as one flow of a plain than another. */
+const OWN_ROCK = 0.3;
 
 /**
- * How dull a world's oldest flows have grown, 0 to 1: on a young world even the first are not so old. Where the facts date
- * nothing, as on most volcanic planets, they may be as old as any.
+ * How ragged a world's oldest lava has grown at its shores, 0 to 1: on a young world even the first is not so old. Where the facts date
+ * nothing, as on most volcanic planets, it may be as old as any.
  */
 export function dulledBy(input: SurfaceInput): number {
   const { surfaceAge, cratering } = input.world;
@@ -189,25 +200,54 @@ function drawTongues(rng: Rng, flows: Float32Array): Float32Array {
   const step = (2 * Math.PI) / AROUND;
   for (let age = 0; age < LATE; age++) {
     const last = age === LATE - 1;
-    const count = last ? 1 + Math.floor(2.5 * next(rng)) : 5 + Math.floor(5 * next(rng));
+    const count = last ? 1 + Math.floor(2.5 * next(rng)) : 2 + Math.floor(2.5 * next(rng));
     const row = age * AROUND;
-    out.fill(last ? 0.08 : 0.4, row, row + AROUND);
+    out.fill(0.08, row, row + AROUND);
     const side = last ? longest * step : 0;
     for (let n = 0; n < count; n++) {
       const at = last ? side + range(rng, -0.6, 0.6) : 2 * Math.PI * next(rng);
-      const wide = last ? range(rng, 0.09, 0.2) : range(rng, 0.1, 0.3);
+      const wide = last ? range(rng, 0.09, 0.2) : range(rng, 0.1, 0.34);
       const reach = last ? range(rng, 0.6, 0.95) : range(rng, 0.45, 0.95);
+      // As far as the field runs hereabouts. Were it to follow the field's every lobe, its sides would be as sharp as theirs.
+      let sum = 0;
+      let met = 0;
+      for (let k = Math.ceil((at - wide) / step); k <= (at + wide) / step; k++, met++) {
+        sum += flows[((k % AROUND) + AROUND) % AROUND]!;
+      }
+      const length = (reach * sum) / met;
       const first = Math.ceil((at - 2 * wide) / step);
       for (let k = first; k <= (at + 2 * wide) / step; k++) {
         const across = ((k * step - at) / wide) ** 2;
         const around = ((k % AROUND) + AROUND) % AROUND;
         const into = row + around;
-        out[into] = Math.max(out[into]!, reach * flows[around]! * Math.exp(-across * across));
+        out[into] = Math.max(out[into]!, length * Math.exp(-across * across));
       }
     }
   }
   return out;
 }
+
+/**
+ * `streakAt`, so many `times` round a vent, by `turn` (1 is once round). The last of them runs into the first: without that every field of flows
+ * would be cut along a straight line due west of its vent.
+ */
+function fingersAt(times: number, turn: number, start: number, outward: number): number {
+  const w = (turn - Math.floor(turn)) * times;
+  const here = streakAt(w + start, outward);
+  const last = w - (times - 1);
+  return last <= 0 ? here : here + last * (streakAt(w - times + start, outward) - here);
+}
+
+/**
+ * Where eruptions never let up, under tides or in a flood that runs today, a flow's look goes by how lately it was covered again, not by
+ * years: `tone` 0 to 1 for the oldest that still shows to the last.
+ */
+const keptNew = (tone: number): FlowLook & { frayed: number } => ({
+  skin: smoothstep(0.25, 1, tone),
+  strewn: 0.6 * (1 - tone),
+  recent: tone,
+  frayed: CRISP + (WORN - CRISP) * (1 - tone) ** 2,
+});
 
 /** Each world's, as its features and every size of its map ask for them. Only a saving of time. */
 const known = new WeakMap<SurfaceInput, Volcano[]>();
@@ -223,6 +263,8 @@ export function volcanoesOf(input: SurfaceInput): readonly Volcano[] {
   const tides = world.traits.includes('tidally-heated');
   const pressure = world.atmosphere.pressure ?? 0;
   const wind = windOf(input);
+  const lookAt = flowLooks(input);
+  const oldest = groundYears(input);
   const rifts = riftsOf(input);
   const found: Rift = { off: 0, much: 0, fault: 0 };
   const onRift = rifts
@@ -270,8 +312,11 @@ export function volcanoesOf(input: SurfaceInput): readonly Volcano[] {
     const steady = province || tides;
     const flows = drawFlows(own, province);
     const looks = fork(own, 'looks');
-    // How long it has been at rest, as a share of the time its flows can still be told apart.
-    const rest = next(looks) * dulledBy(input);
+    // It has been at rest since any time at all, and before that was fed for some part of the time the ground has stood.
+    const rested = active ? 0 : next(looks) * oldest;
+    const fed = (oldest - rested) * range(looks, 0.3, 1);
+    // What one sees of a shield is flows from all through that; its later tongues lie on it, newer and newer.
+    const years = [0.5, 0.3, 0.17, 0.07, 0].map((s) => rested + fed * s * range(looks, 0.7, 1.3));
     const crack = !steady && next(looks) < CRACKS;
     return {
       at,
@@ -281,14 +326,17 @@ export function volcanoesOf(input: SurfaceInput): readonly Volcano[] {
       pit: Math.min(0.45 * height, (3 * MARS_GRAVITY) / gravity),
       flows,
       tongues: steady ? null : drawTongues(looks, flows),
-      tones: province
-        ? [0.75, 0.9, 1]
-        : tides
-          ? [range(own, 0, 0.45), range(own, 0.3, 0.75), active ? 1 : range(own, 0.5, 0.95)]
-          : active
-            ? // One still at it has been for long, and all but its oldest flows are dark.
-              [range(looks, 0.05, 0.4), range(looks, 0.5, 0.85), 1]
-            : [0.12 * (1 - rest), 0.35 * (1 - rest), 0.6 * (1 - rest) ** 1.5],
+      looks: steady
+        ? (province
+            ? [0.75, 0.9, 1]
+            : [range(own, 0, 0.45), range(own, 0.3, 0.75), active ? 1 : range(own, 0.5, 0.95)]
+          ).map(keptNew)
+        : years.map((y) => ({
+            ...lookAt(y),
+            frayed: CRISP + (WORN - CRISP) * Math.sqrt(Math.min(1, y / oldest)),
+          })),
+      rock: steady ? 0 : range(looks, -OWN_ROCK, OWN_ROCK),
+      rested,
       halo: Math.min(0.35, thrown / radius),
       plume:
         pressure >= CARRIES
@@ -334,11 +382,14 @@ export interface Eruption {
   flow: number;
   /** How far either side of its end the flow there thins out, in the same measure: the older, the wider. */
   frayed: number;
-  /** A tongue of newer lava over it: how new, and how much of the ground it covers. */
-  tongue: number;
-  tongueCover: number;
-  /** How new the flow there is, 0 to 1. */
-  tone: number;
+  /**
+   * The flows there, each over those before it, by how much each covers: their mean look (`FlowLook`), and how rich in iron their
+   * rock is beside the world's own lava.
+   */
+  skin: number;
+  strewn: number;
+  recent: number;
+  rock: number;
   /** How much ash lies there, 0 to 1. */
   ash: number;
   /** 0 to 1: how much of a ring of what fell farthest from an airless one, for sulfur. */
@@ -352,9 +403,10 @@ export const createEruption = (): Eruption => ({
   height: 0,
   flow: 2,
   frayed: 0,
-  tongue: 0,
-  tongueCover: 0,
-  tone: 0,
+  skin: 0,
+  strewn: 0,
+  recent: 0,
+  rock: 0,
   ash: 0,
   ring: 0,
   open: 0,
@@ -363,7 +415,7 @@ export const createEruption = (): Eruption => ({
 
 /** Makes them ready for a map: `pixel` is its width at the equator, rad. */
 export function volcanoField(
-  volcanoes: readonly Volcano[],
+  all: readonly Volcano[],
   pixel: number,
 ): (
   cell: number,
@@ -374,6 +426,24 @@ export function volcanoField(
   fine: number,
   out: Eruption,
 ) => void {
+  // The longest at rest first, so that where two volcanoes' flows meet the newer lie on top.
+  const volcanoes = all.slice().sort((a, b) => b.rested - a.rested);
+  /** Lays a flow over those already there: `laid` is how much of the place they cover. */
+  const lay = (
+    out: Eruption,
+    look: FlowLook,
+    rock: number,
+    cover: number,
+    laid: number,
+  ): number => {
+    const both = cover + laid * (1 - cover);
+    const w = cover / both;
+    out.skin += w * (look.skin - out.skin);
+    out.strewn += w * (look.strewn - out.strewn);
+    out.recent += w * (look.recent - out.recent);
+    out.rock += w * (rock - out.rock);
+    return both;
+  };
   const reaches = volcanoes.map(({ foot, halo, plume, fissure }) =>
     Math.max(5.4 * foot, 1.3 * halo, plume ? 2.4 * plume.length : 0, 1.5 * fissure),
   );
@@ -389,9 +459,11 @@ export function volcanoField(
     out.height = 0;
     out.flow = 2;
     out.frayed = 0;
-    out.tongue = 0;
-    out.tongueCover = 0;
-    out.tone = 0;
+    out.skin = 0;
+    out.strewn = 0;
+    out.recent = 0;
+    out.rock = 0;
+    let laid = 0;
     out.ash = 0;
     out.ring = 0;
     out.open = 0;
@@ -439,59 +511,32 @@ export function volcanoField(
         const b = (a + 1) % AROUND;
         const part = at - a;
         const edge = r * (1 + 0.6 * wobble + 0.9 * fine);
-        for (let age = AGES - 1; age >= 0; age--) {
+        // How far within all that it ever covered.
+        let within = 0;
+        for (let age = 0; age < AGES; age++) {
           const row = age * AROUND;
           const far = v.flows[row + (a % AROUND)]! * (1 - part) + v.flows[row + b]! * part;
           if (edge >= (1 + WORN) * far) continue;
           // Frayed into fingers, the more the farther out.
           const frays =
-            0.34 * smoothstep(0.3, 1.6, r) * (0.5 + streakAt(46 * turn + v.own + 7 * age, 0.9 * r));
+            0.34 * smoothstep(0.3, 1.6, r) * (0.5 + fingersAt(46, turn, v.own + 7 * age, 0.9 * r));
           const u = edge / (far * (1 - frays));
-          // Of a shield all that it ever covered looks alike, but for its tongues.
-          const tone = v.tones[v.tongues ? 0 : age]!;
-          const frayed = CRISP + (WORN - CRISP) * (1 - tone) ** 2;
+          // Of a shield all three are one, but for its tongues.
+          const look = v.looks[v.tongues ? 0 : age]!;
+          const { frayed } = look;
           if (u >= 1 + frayed) continue;
-          // Where two volcanoes' flows meet, the newer lies on top; and any flow on another's worn edge.
-          if (u < 1 ? out.flow >= 1 || tone > out.tone : u < out.flow) {
-            out.tone = tone;
+          const cover = smoothstep(1 + frayed, 1 - frayed, u);
+          // The nearest to its own middle says how the ground is shared at the edge of them all.
+          if (u < out.flow) {
+            out.flow = u;
             out.frayed = frayed;
           }
-          if (u < out.flow) out.flow = u;
-          if (u >= 1) continue;
-          if (v.tongues) {
-            // From the vent, or the nearest place on the crack they rose in, which gave less towards its ends.
-            let q = edge;
-            let p = turn;
-            if (v.fissure > 0) {
-              const { along } = v;
-              const by = x * along.x + y * along.y + z * along.z;
-              const to = Math.max(-v.fissure, Math.min(v.fissure, by));
-              const de = e - to * (along.x * east.x + along.y * east.y + along.z * east.z);
-              const dm = m - to * (along.x * north.x + along.y * north.y + along.z * north.z);
-              const s = Math.hypot(de, dm) / v.foot;
-              q = s * (1 + 0.6 * wobble + 0.9 * fine) + 0.4 * (by / v.fissure) ** 2;
-              p = Math.atan2(dm, de) / (2 * Math.PI) + 0.5 + 0.2 * wobble * Math.min(2, s);
-            }
-            const w = (p - Math.floor(p)) * AROUND;
-            const i = Math.floor(w) % AROUND;
-            const j = (i + 1) % AROUND;
-            for (let late = LATE - 1; late >= 0; late--) {
-              const start = late * AROUND;
-              const run = v.tongues[start + i]! * (1 - (w - i)) + v.tongues[start + j]! * (w - i);
-              const its = v.tones[late + 1]!;
-              const blur = CRISP + (WORN - CRISP) * (1 - its) ** 2;
-              const cover = smoothstep(1 + blur, 1 - blur, q / run);
-              if (cover > 0 && its * cover > out.tongue * out.tongueCover) {
-                out.tongue = its;
-                out.tongueCover = cover;
-              }
-              if (cover > 0.5) break;
-            }
-          }
+          if (!v.tongues) laid = lay(out, look, v.rock, cover, laid);
+          else if (cover > within) within = cover;
           // A flood that is running now is open along its channels and where it breaks out at its ends, under a crust elsewhere.
-          if (age === AGES - 1 && v.province) {
-            const runs = Math.abs(streakAt(58 * turn + v.own + 31, 2.1 * r) - 0.5);
-            const breaks = streakAt(17 * turn + v.own + 7, 3.4 * r);
+          if (age === AGES - 1 && v.province && u < 1) {
+            const runs = Math.abs(fingersAt(58, turn, v.own + 31, 2.1 * r) - 0.5);
+            const breaks = fingersAt(17, turn, v.own + 7, 3.4 * r);
             const open =
               0.8 *
               smoothstep(0.09, 0.02, runs) *
@@ -502,7 +547,55 @@ export function volcanoField(
               out.heat = v.heat - 60 * u;
             }
           }
-          break;
+        }
+        if (within > 0) {
+          laid = lay(out, v.looks[0]!, v.rock, within, laid);
+          // Its tongues, from the vent, or the nearest place on the crack they rose in, which gave less towards its ends.
+          let q = edge;
+          // One eruption's flow bends but keeps on down the slope: bent as far as the field's lobes are, it would close on itself in a blob.
+          let p =
+            Math.atan2(m, e) / (2 * Math.PI) + 0.5 + BENDS * wobble * Math.min(2, r) + 0.02 * fine;
+          if (v.fissure > 0) {
+            const { along } = v;
+            const by = x * along.x + y * along.y + z * along.z;
+            const to = Math.max(-v.fissure, Math.min(v.fissure, by));
+            const de = e - to * (along.x * east.x + along.y * east.y + along.z * east.z);
+            const dm = m - to * (along.x * north.x + along.y * north.y + along.z * north.z);
+            const s = Math.hypot(de, dm) / v.foot;
+            q = s * (1 + 0.6 * wobble + 0.9 * fine) + 0.4 * (by / v.fissure) ** 2;
+            p =
+              Math.atan2(dm, de) / (2 * Math.PI) +
+              0.5 +
+              BENDS * wobble * Math.min(2, s) +
+              0.02 * fine;
+          }
+          const w = (p - Math.floor(p)) * AROUND;
+          const i = Math.floor(w) % AROUND;
+          const j = (i + 1) % AROUND;
+          const part = w - Math.floor(w);
+          for (let late = 0; late < LATE; late++) {
+            const start = late * AROUND;
+            const at = v.tongues![start + i]!;
+            const next = v.tongues![start + j]!;
+            const run = at * (1 - part) + next * part;
+            // Its sides thin out over some tens of km as its end does: over `SIDES` steps round the vent, by how much it shortens in each.
+            const before = v.tongues![start + ((i + AROUND - 1) % AROUND)]!;
+            const after = v.tongues![start + ((j + 1) % AROUND)]!;
+            const falls =
+              0.5 * SIDES * (Math.abs(next - before) * (1 - part) + Math.abs(after - at) * part);
+            const look = v.looks[late + 1]!;
+            if (q >= run + look.frayed * Math.max(run, 0.6) + falls) continue;
+            // It ends in fingers too, with older ground between.
+            const frays =
+              0.4 *
+              smoothstep(0.1, 0.7, q) *
+              fingersAt(52, p, v.own + 13 * late + 60, 1.4 * q + late);
+            const end = run * (1 - frays);
+            // Over as much ground at a short one's sides as at a long one's.
+            const blur = look.frayed * Math.max(end, 0.6) + falls;
+            const cover = within * smoothstep(end + blur, end - blur, q);
+            if (cover > 0) laid = lay(out, look, v.rock, cover, laid);
+          }
         }
         if (v.fissure > 0 && v.heat > 0) {
           const lengthways = x * v.along.x + y * v.along.y + z * v.along.z;

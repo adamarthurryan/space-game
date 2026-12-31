@@ -54,7 +54,8 @@ export function layOver(out: Place, unit: number, mix: number, cover: number): v
     out.unit = unit;
     out.mix = clamp(mix);
     out.share = 1 - cover;
-  } else if (cover >= out.share) {
+  } else if (cover >= out.share * (1 - cover)) {
+    // What it lies over holds less of the ground than before, or a veil would break off wherever two others share a pixel.
     out.other = unit;
     out.otherMix = clamp(mix);
     out.share = cover;

@@ -43,7 +43,7 @@ export const isIcyBody = ({ world }: Pick<SurfaceInput, 'world'>): boolean =>
 /** Years for the early rain to fall by e, as in the generator (Neukum's chronology: 1 / 6.93 Gyr). */
 const RAIN_DECAY = 1e9 / 6.93;
 /** Craters ≥ 1 km per km² per year of the steady rain on the Moon today (the same chronology). */
-const STEADY_RAIN = 8.38e-13;
+export const STEADY_RAIN = 8.38e-13;
 /**
  * Years a crater stays brighter than its ground and keeps its rays: about the Moon's Copernican
  * period, 1.1 Gyr. A textbook figure; no source for it was read here.

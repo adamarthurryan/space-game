@@ -45,7 +45,10 @@ export function meanTint(input: SurfaceInput): Rgb | null {
 /** Dry rock of every kind, as `kinds/rocky.ts` lays it, one thing on another. */
 function dryRock(input: SurfaceInput, cover: Cover): void {
   const { world, deposits } = input;
-  const young = 1 - wornBy(world.cratering?.density ?? 0, oldestGround(input));
+  // Ground that froze as rock is never bright for being new, nor is lava (`kinds/rocky.ts`).
+  const young = world.traits.includes('overturned')
+    ? 0
+    : 1 - wornBy(world.cratering?.density ?? 0, oldestGround(input));
   const rich = (setting: string) =>
     deposits.find(
       (d) => d.setting === setting && d.material === 'light-metal-ore' && d.grade === 'rich',
@@ -64,7 +67,7 @@ function dryRock(input: SurfaceInput, cover: Cover): void {
 
   const titanium = rich('lava-plains');
   const lava = world.ice.global ? 0 : (world.cratering?.lavaCover ?? 0);
-  cover('lava', lava, titanium === undefined ? lavaTone(input) : 0.34 + 0.6 * titanium, young);
+  cover('lava', lava, titanium === undefined ? lavaTone(input) : 0.34 + 0.6 * titanium);
 
   if (world.traits.includes('ice-stripped')) cover('dark-dust', 0.27 * (1 - lava), 0.05);
   else if (world.traits.includes('thawed')) cover('dark-dust', 0.17 * (1 - lava), 0.05);

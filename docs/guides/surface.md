@@ -45,6 +45,7 @@ This split is the point of the layer (decision 683). What a world *is* stays apa
 | `makeup.ts` | What a whole world is made of: how pale or rusty its rock, dust, dirt in ice, iron in the sea, a giant's gases |
 | `kinds/` | One file for each family of world, and what several share: `ground.ts` (laying materials), `dryGround.ts`, `wetGround.ts`, `crust.ts`, `belts.ts`, `rivers.ts`, `frosts.ts`, `coldEdge.ts`, `salt.ts` |
 | `rain.ts`, `craters.ts`, `volcanoes.ts`, `plains.ts`, `plates.ts`, `cracks.ts`, `floes.ts`, `coatings.ts` | Shapes and materials that families use |
+| `lavaWear.ts`, `dust.ts` | How long a flow of lava stays dark, by its years, the air and the dust; how much dust a world's facts allow |
 | `noise.ts`, `sphere.ts`, `relief.ts`, `climate.ts`, `cells.ts` | What everything is built on |
 | `palette.ts`, `paint.ts`, `slopes.ts`, `glow.ts`, `tint.ts` | From layers to pictures; `tint.ts` guesses a world's mean colour before its map is there |
 | `winds.ts`, `weather.ts`, `clouds.ts`, `airHeight.ts`, `aurora.ts` | The air |
@@ -59,6 +60,7 @@ This split is the point of the layer (decision 683). What a world *is* stays apa
 - **Every chance has its own stream:** `createRng(world.seed).fork('purpose')`. A new feature takes a new name, and moves nothing else.
 - **Noise is asked at a unit vector,** never at a pixel, so there is no seam and no pinched pole. A field asked at every pixel goes through `octavesOf`, which keeps what neighbours share.
 - **Kept by input:** what is slow to prepare is in `WeakMap`s keyed by the `SurfaceInput`. A worker gets a copy each time, so it calls `sameWorld(input)` first.
+- **Lava looks as old as it is.** A flow's darkness comes from its years and from what wears it, not from whether its volcano is active. Without air it stays dark for billions of years; in dusty air it goes pale where dust settles; sulfur and frost lie on it as on other ground.
 - **Edges:** a pixel holds up to two materials and the second's share. `lay` and `layOver` set them; `sharpenEdges` samples inside the pixel where an edge is sharp.
 
 ## 4. Who uses it

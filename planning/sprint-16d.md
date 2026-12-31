@@ -1360,3 +1360,23 @@ One test does less than the plan says: a frame's bearings are tested on 250 seed
 **Tests whose rule the user changed.** The filter's: the Filters panel now must not have Clouds, and "shows clouds unless turned off" is replaced by one for the setting. Aurorae: "draws stronger ones brighter, in a range an eye can follow" is gone with the power law, and new ones hold the brightness to measurements; "is not drawn when all its ring is in daylight" now asks only whether it is behind the body, and the smoke test checks that none shows by day. The smoke test counts a pixel as lit from 8 of 255, not 40, in all its three counts, as real aurorae are dimmer. `dusk`'s test went with it, replaced by `twilight.test.ts`.
 
 **For the user:** which exposure, from the pictures; and whether aurorae should have weather, so that storms show now and then.
+
+### Closing changes, part 2: old lava, cut-out flows and snow in rows
+
+**Lava looks as old as it is** (`model/surface/lavaWear.ts`). Until now only active volcanoes were dark, and a flow at rest was painted nearly as pale as the ground. Now each flow goes by its years:
+
+- *No air.* The black glass goes in some 3 million years (about 1 mm of rock worn away per million years, Hörz et al. 1975). The basalt under it stays dark. Impacts strew paler ground over it: a fifth in 3.3 billion years, a round figure from Li & Mustard (2003), less where little pale ground is left.
+- *Under air.* It rusts: thousands of years at a bar, ten million in air like Mars's (**a judgement**), years above some 700 K (Filiberto et al. 2020). Dust buries it where dust settles, in 300,000 years under a sky like Mars's (Christensen 1986), on about two fifths of the ground (from memory).
+- *Sulfur and frost* cover it as they do other ground, from 100,000 years on (**a judgement**).
+- *Years.* A volcano at rest gets its last eruption evenly over the time since its ground was made, which is read from basins or crater counts. Active volcanoes are the same ones as before: 2,255 of 13,601 on the 157 volcanic worlds of seeds 1 to 100, tidal worlds counted.
+- *Lava isn't bright for being new.* Young airless ground was drawn up to 1.8 times brighter, old lava with it. That holds for powdery soil, not for solid rock, so it is gone for lava and for ground whose crust turned over. **Those worlds are darker as a whole for it** (Usa I, Dani I).
+
+**Cut-out flows** had five causes, all general: that brightening, which new lava alone didn't get; ends only 2% of a flow wide, and sides one pixel wide; tongues bent so far by noise that they closed into blobs; pale rims inside shields, where the count jumped from one age to another; and noise that didn't join up round a vent, which cut a straight line due west of each. A veil laid over two materials that share a pixel could also break off (`layOver`).
+
+**Snow in rows** came from a rule that bared every slope of the drawn ranges, which are regular and some four times too wide, so that each crest and valley was a white line. Now at most 15% of a steep pixel is cliff, and slopes full in the sun lose up to 40% more (both judgements).
+
+**Tests.** One rule truly changed: "are not one white sheet where they are cold: steep faces are bare" in `belts.test.ts` now asks that steep slopes in the sun be barer than shaded ones, and that shaded ones keep their snow. `lavaWear.test.ts` is new. No other number was changed.
+
+**Deposits:** 36 of 911 (seeds 1 to 20) moved, none to another feature. 33 lie in lava plains, where the site sought is the one richest in dark rock, which now differs; the other 3 (an ice moon, a volcanic moon and a continental world) moved with the correction to `layOver`. **Time:** six worlds' largest layers took from 2% less to 7% more. In `npm run perf`, `continental` is over its 5 s as before (5.5 s); `desert`'s smallest map went over its 120 ms once (129), as the old code also did once in three runs, and else takes 66 to 73 ms.
+
+**Still not right:** Cialuda III keeps one small dark patch and a dark wedge, soft now but odd in shape. Some of Usa I's small volcanoes look like splashes, and show more now that they are dark. Sulfur still ends in a stepped edge against some lava plains. On Osir I dust hides nearly all the lava.

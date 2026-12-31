@@ -117,6 +117,15 @@ const DRY_SNOW = 11;
  * 300 to 500 m lower on the shaded sides of the Alps and the Himalaya (general knowledge).
  */
 const SUNNY = 2.5;
+/**
+ * The most of a pixel that is too steep for snow to stay, on the steepest mountains. Snow holds on slopes up to some 50 to 60°, and only
+ * a tenth or so of even the highest ranges is steeper (general knowledge). It must be the small share of real cliffs in a pixel some 20 km
+ * wide, not the slopes as drawn: were each of those bare, every crest and valley would be a white line, in rows as even as
+ * the ranges and spurs.
+ */
+const CLIFFS = 0.15;
+/** …and how much more of a steep slope full in the sun has melted bare by the year's end (a judgement); shaded ones keep theirs. */
+const SUNLIT = 0.4;
 /** `WET` under which there is no snow to speak of, however cold, and from which there is enough. */
 const SNOWLESS = [0.02, 0.14] as const;
 
@@ -464,8 +473,8 @@ export const wet: Prepare = (input, features, width) => {
             ) *
             smoothstep(SNOWLESS[0], SNOWLESS[1], fallen) *
             smoothstep(0.5, 1, above);
-      // It won't stay on a steep face, least of all one in the sun, and the wind takes it from the sharpest crests: there dark
-      // rock shows through. Avalanches and old ice on the valleys' floors are thinner and dirtier.
+      // It won't stay on a cliff, least of all one in the sun, and the wind takes it from the sharpest crests: there dark rock shows
+      // through. Avalanches and old ice on the valleys' floors are thinner and dirtier.
       const face = smoothstep(0.35, 0.95, steepness * (1 + 0.6 * sunny + 1.2 * patch + 0.8 * fine));
       layOver(
         out,
@@ -475,7 +484,7 @@ export const wet: Prepare = (input, features, width) => {
           0.35 * strength * smoothstep(-0.3, -0.9, ridge) +
           0.25 * strength * Math.max(0, sunny) +
           0.2 * Math.max(0, patch),
-        0.96 * snow * (1 - 0.8 * face),
+        0.96 * snow * (1 - (CLIFFS + SUNLIT * Math.max(0, sunny)) * face),
       );
       // A thick sheet is smooth and white, but where the wind has swept it to old blue ice; peaks stand out of it.
       const peak =

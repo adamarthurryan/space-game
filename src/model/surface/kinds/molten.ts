@@ -163,7 +163,7 @@ export const molten: Prepare = (input, _features, width) => {
         layOver(
           out,
           UNIT['new-lava'],
-          0.4 + 0.5 * eruption.tone + 0.5 * grit,
+          0.4 + 0.5 * eruption.recent + 0.5 * grit,
           0.85 * smoothstep(1, 0.75, flow),
         );
       }
