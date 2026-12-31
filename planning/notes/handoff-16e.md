@@ -78,6 +78,7 @@ One rule could serve them all: a sensor reads the true world, with its own range
 The user wants this raised when the sprint is planned, as it could bear on the cameras. The list is in [gameplay-ideas.md](../../docs/gameplay-ideas.md#what-generated-systems-lack). Where it touches this sprint (Claude's reading, to discuss):
 
 - **A camera is only as interesting as what there is to find with it.** Heat could show recent flows, vents and thin ice; infrared bands, minerals; radar, lava tubes' collapsed roofs and ground under cloud; ultraviolet, aurorae and plumes. So choose the cameras and the missing detail together: for each camera, what does it show that the eye doesn't, and what does that tell of the world's past?
+- **Evidence and instruments,** a brainstorm the user asked for: [evidence-and-instruments.md](evidence-and-instruments.md). It lists real instruments, what each could tell of our worlds, which need nothing new, and six trails a player could follow.
 - **What the files must hold.** Minerals by place, ice thickness, and day and night temperatures would be layers of their own, so settle which are wanted before the maps are made ahead.
 - **A fixed set of systems can have a few oddities written by hand,** which any seed at all could not.
 
