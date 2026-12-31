@@ -12,10 +12,13 @@ import type { World } from '../../../model/sim/world';
 import { bodyStyle } from '../bodyStyle';
 import type { MapFrame } from '../mapFrame';
 import { createMarkerMaterial } from '../markerMaterial';
+import { isShaped } from '../minorBody';
 import { toOriginRelativeInto } from '../precision';
 import { hexToRgb, PLAYER_SHIP_COLOR, SHIP_MARKER_PX, shipColor } from '../shipStyle';
 import type { MapLayer, ViewSnapshot } from '../stages';
 
+/** No minor body reaches farther from its centre than about this many of its radii. */
+const LONGEST = 2.5;
 /** A flashing ship's marker pulses this many times a second, up to this much larger (S5b-11). */
 const FLASH_HZ = 2;
 const FLASH_GROW = 1.2;
@@ -58,7 +61,8 @@ export class MarkerLayer implements MapLayer {
       const style = bodyStyle(body);
       const c = new Color(style.color);
       colors.set([c.r, c.g, c.b], 3 * i);
-      radii[i] = body.radius;
+      // Nor does a long body's near end.
+      radii[i] = isShaped(body) ? LONGEST * body.radius : body.radius;
       this.markerPx[i] = style.markerPx;
       if (body.star && body.parentId !== null) shapes[i] = 2;
     });

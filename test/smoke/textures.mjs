@@ -191,6 +191,36 @@ async function run(page, check) {
   check((await ready('titan', 'atmosphere')) === true, 'Titan has an atmosphere shell');
   const moon = await probe(page, 'bodySphere', 'moon');
   check(moon?.atmosphere === null, 'the Moon has none');
+
+  // 6. Minor bodies (sprint 16d's closing changes): plain grey, in a shape of their own, then a marker of one size.
+  const seen = {};
+  for (const [id, px] of [
+    ['eros', 120],
+    ['vesta', 120],
+    ['eros', 2.5],
+    ['vesta', 1],
+  ]) {
+    await closeUp(page, id, px);
+    // `closeUp` only zooms in.
+    const { distance } = await probe(page, 'camera');
+    const from = (await probe(page, 'body', id)).disc;
+    if (from > 2 * px) await probe(page, 'setCamera', { distance: (distance * from) / px });
+    await sleep(300);
+    if (px === 120) await page.screenshot({ path: resolve(outDir, `textures-7-${id}.png`) });
+    const { marker, disc } = await probe(page, 'body', id);
+    seen[`${id} ${px}`] = { ...(await probe(page, 'bodySphere', id)), marker, disc };
+  }
+  const near = [seen['eros 120'], seen['vesta 120']];
+  check(
+    near.every((b) => b.shaped && !b.textured && !b.marker && b.color === '#8c8c8c'),
+    `Eros and Vesta are plain grey shapes up close (${near.map((b) => b.color).join(', ')})`,
+  );
+  check(
+    seen['eros 2.5'].marker && seen['vesta 1'].marker,
+    `and markers from afar (discs of ${seen['eros 2.5'].disc.toFixed(1)} and ${seen['vesta 1'].disc.toFixed(1)} px)`,
+  );
+  const phobos = await probe(page, 'bodySphere', 'phobos');
+  check(phobos?.shaped === false, 'Phobos, which has a map of its own, stays a ball');
 }
 
 await smoke('Textures and sprint 8b', run);

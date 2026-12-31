@@ -1380,3 +1380,30 @@ One test does less than the plan says: a frame's bearings are tested on 250 seed
 **Deposits:** 36 of 911 (seeds 1 to 20) moved, none to another feature. 33 lie in lava plains, where the site sought is the one richest in dark rock, which now differs; the other 3 (an ice moon, a volcanic moon and a continental world) moved with the correction to `layOver`. **Time:** six worlds' largest layers took from 2% less to 7% more. In `npm run perf`, `continental` is over its 5 s as before (5.5 s); `desert`'s smallest map went over its 120 ms once (129), as the old code also did once in three runs, and else takes 66 to 73 ms.
 
 **Still not right:** Cialuda III keeps one small dark patch and a dark wedge, soft now but odd in shape. Some of Usa I's small volcanoes look like splashes, and show more now that they are dark. Sulfur still ends in a stepped edge against some lava plains. On Osir I dust hides nearly all the lava.
+
+### Closing changes, part 3: plain shapes for minor bodies
+
+**Every asteroid, comet and dwarf planet, and every moon under the major-body mass (some 100 km in radius), is a plain grey lump** unless it has a map of its own. That goes for generated and real ones alike: no texture, no colour by kind. The shape is a fact of the body, worked out in `model/system/shape.ts` from its size, density and ID, and drawn by `app/render/minorBody.ts`. Nothing new is saved.
+
+**How far from round** follows from sources, with nothing set by eye:
+
+- *Small bodies* are broken rock: axes of 2 : √2 : 1 on average, as in laboratory impacts (Fujiwara et al. 1978), with a spread near that measured on Eros's boulders.
+- *Lumps* of three to six round the body are as high as on six real bodies. Their heights were measured from NASA's shape models of Eros, Itokawa, Steins, Lutetia, Phobos and comet 67P.
+- *Large ones* sink under their own weight, by the rule of Lineweaver & Norman 2010 ("The Potato Radius"): round from about 300 km for rock and 200 km for ice, sooner the denser.
+- *Check.* The shortest axis over the longest, against 22 of the large asteroids of Vernazza et al. 2021: within 0.08 of the measured mean in each of three size classes. Nothing was fitted to them.
+
+**Scale.** The volume, and so the mean radius, stays the body's own. Three things made sizes look inconsistent, and are changed:
+
+- The 20 heaviest asteroids had a 6 px marker and the rest one of 4 px. All have 4 px now. (Where it goes, at a disc 6 px across, the lit part of a body is about as large.)
+- Every body was a ball under one of a few shared maps, whose craters were as large on a comet of 1 km as on Vesta.
+- Real ones were dark brown, generated ones bright and icy.
+
+**Real bodies.** Only Phobos and Deimos have maps of their own among them, and they stay balls. The repository has no shape models. Ceres and Vesta had no maps of their own either, only shared ones, so they are plain too. Real asteroids follow the same rule as generated ones, so Bennu isn't its real spinning top. They have no spin axes in our data, so they lie flat to the ecliptic and don't turn, as before.
+
+**What still goes by a ball:** clicks (the ends of a long body fall outside its disc), the target reticle, labels, and distances in the sim. A ship in rendezvous 500 m from the mean radius of a long body of several kilometres can be drawn inside its end. The camera keeps clear of the farthest point.
+
+**Cost:** about 5 ms once for each body seen up close, and 300 kB on the GPU. Bodies under a disc of 1.25 px in radius are no longer drawn under their markers.
+
+**Tests whose rule the user changed:** the tints by density of small bodies, the generic map on a body without one, and the marker's size by mass. New: `shape.test.ts`, and a check in the smoke test `textures`.
+
+**Still not right:** a body casts no shadow on itself, so a hump on the night side can be lit. The marker is bluer and brighter than the grey body it turns into.

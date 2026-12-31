@@ -291,7 +291,7 @@ describe('which light a body has', () => {
     });
     for (const id of ['sun', 'venus', 'mars', 'jupiter', 'titan', 'neptune'])
       expect(bodyLight(real[id]!, true)).toEqual({ dust: null, water: null });
-    // An asteroid, under a generic map.
+    // An asteroid, in plain grey.
     const small = Object.values(real).find((b) => b.class === 'asteroid')!;
     expect(bodyLight(small, false).dust!.loose).toBe(1);
   });

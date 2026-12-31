@@ -1,3 +1,4 @@
+import { shapeOf } from '../../../model/system/shape';
 import { describe, expect, it } from 'vitest';
 import { SMOKE_TLI } from '../../../generation/scenarios/lunarMission';
 import { presetOrbit } from '../../../generation/scenarios/sandboxShips';
@@ -128,6 +129,9 @@ describe('framing', () => {
 
   it('the minimum distance is 1.05 × the radius', () => {
     expect(minDistance(sys, 'earth')).toBeCloseTo(1.05 * 6371.0084, 6);
+    // A long body's farthest point, so that the camera is never inside it.
+    const vesta = sys.bodies['vesta']!;
+    expect(minDistance(sys, 'vesta')).toBeCloseTo(1.05 * vesta.radius * shapeOf(vesta)!.reach, 6);
   });
 });
 

@@ -25,6 +25,7 @@ import {
   type BodySystem,
   type WorldFacts,
 } from '../../model/system/body';
+import { hasShape } from '../../model/system/shape';
 
 /**
  * How a body is drawn. Its markers, orbit line, label and SOI ring take one colour per class
@@ -54,6 +55,8 @@ export interface BodySurface {
   desaturate?: number;
   /** The generic look used when it has no map of its own, tinted with `tint` (S8b-8). */
   generic: GenericLook;
+  /** A minor body without a map of its own: no map at all, `tint` alone, on its own shape (`minorBody.ts`). */
+  plain?: boolean;
   /** City lights on the night side, an emissive map (S8b-7). */
   night?: string;
   /** A cloud shell's alpha map (S8b-7). */
@@ -266,6 +269,11 @@ const REAL_GROUND: Readonly<Record<string, { bond: number; map: number }>> = {
 /** The same for ground under a generic map, all of which are light, to be tinted; the icy ones are left as bright as drawn. */
 const GENERIC_GROUND = { bond: 0.1, map: 0.5 };
 
+/** Every minor body's colour until a later sprint shows what they are made of (sprint 16d's closing changes): a middle grey, … */
+export const PLAIN_GREY = '#8c8c8c';
+/** …whose light this is. It is brighter than nearly all of them are, so that they can be seen. */
+const PLAIN_GROUND = { bond: 0.1, map: 0.262 };
+
 /** Linear light of the one flat colour the real Earth's map has for its seas: (30, 59, 118) in sRGB. */
 const EARTH_MAP_SEA: Rgb = [0.013, 0.0437, 0.1812];
 /**
@@ -301,8 +309,11 @@ export function bodyLight(body: Body, own: boolean, makeup?: Makeup): BodyLight 
   const pressure = world ? world.atmosphere.pressure : body.atmosphereHeight > 0 ? undefined : 0;
   const loose =
     pressure === undefined || world?.surface === 'molten' ? 0 : looseGround(pressure, gravity);
-  const look = own ? null : bodyStyle(body).surface.generic;
-  const ground = REAL_GROUND[body.id] ?? (look && !/ice|icy/.test(look) ? GENERIC_GROUND : null);
+  const { plain, generic } = bodyStyle(body).surface;
+  const look = own ? null : generic;
+  const ground = plain
+    ? PLAIN_GROUND
+    : (REAL_GROUND[body.id] ?? (look && !/ice|icy/.test(look) ? GENERIC_GROUND : null));
   const air = own ? drawnAir(body, makeup) : null;
   const seas = own && (world?.ocean === 'surface' || world?.ocean === 'small-seas');
   return {
@@ -498,14 +509,20 @@ const TEXTURED_IDS: ReadonlySet<string> = new Set([
   'charon',
 ]);
 
+/** Whether a body has a map of its own, real or an artist's. */
+export const hasOwnMap = (body: Body): boolean => TEXTURED_IDS.has(body.id);
+
 /** Marker diameters (S2-7); a companion star's is a larger, four-pointed star, a landmark (S16b-4). */
 export const MARKER_PX = { major: 6, minor: 4, companion: 16 } as const;
 
-/** A body's marker diameter alone, for the per-frame paths (`bodyStyle` allocates). */
+/**
+ * A body's marker diameter alone, for the per-frame paths (`bodyStyle` allocates). Every minor body has the small one, those
+ * heavy enough to have a sphere of influence too (sprint 16d's closing changes).
+ */
 export const markerPx = (body: Body): number =>
   body.star && body.parentId !== null
     ? MARKER_PX.companion
-    : body.major
+    : body.major && !hasShape(body)
       ? MARKER_PX.major
       : MARKER_PX.minor;
 
@@ -562,12 +579,13 @@ export const bodyColor = (body: Body): string =>
  * A body's style. A star is coloured by its temperature (S13-29 in planning/sprint-13.md), and
  * one without a map of its own borrows the Sun's, tinted. A body with a `world` (a generated
  * planet or large moon) takes its generic map and tint from its present-day surface
- * (`worldSurface`, S15-33, S15-34); a generated small body's or small moon's tint is from its
- * density (S14-26 in planning/sprint-14.md); anything else (the real system) from `genericLook`.
+ * (`worldSurface`, S15-33, S15-34); a minor body without a map is plain grey (sprint 16d's closing changes); anything else (the
+ * real system) from `genericLook`.
  */
 export function bodyStyle(body: Body): BodyStyle {
   const star = body.star ? starColor(body.star.temperature) : undefined;
-  const own = TEXTURED_IDS.has(body.id);
+  const own = hasOwnMap(body);
+  const plain = !own && hasShape(body);
   const world = !star && !own && body.world ? worldSurface(body, body.world) : undefined;
   return {
     color: bodyColor(body),
@@ -576,10 +594,9 @@ export function bodyStyle(body: Body): BodyStyle {
       tint:
         star ??
         world?.tint ??
-        (isGeneratedSmall(body)
-          ? smallBodyTint(bodyDensity(body), body.id)
-          : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
+        (plain ? PLAIN_GREY : (TINTS_BY_ID[body.id] ?? TINTS_BY_CLASS[body.class])),
       generic: world?.generic ?? genericLook(body),
+      ...(plain ? { plain } : {}),
       ...(world?.mapColor ? { mapColor: world.mapColor } : {}),
       ...(own ? { texture: `textures/bodies/${body.id}.webp` } : {}),
       ...(!own && body.star ? { texture: SUN_TEXTURE, ...starMap(body.star.temperature) } : {}),
@@ -762,9 +779,8 @@ const TINT_HUE_SPREAD = 10;
 const TINT_LIGHTNESS_SPREAD = 0.08;
 
 /**
- * A generated moon's, asteroid's, dwarf planet's or comet's surface colours by density, kg/m³
- * (S14-26): pale for ice, dark for rock. Dirty ice (half rock) is about 1 500; a minor body is a
- * fifth hollow (S14-21), so its rock is about 2 600.
+ * A generated moon's surface colours by density, kg/m³ (S14-26), under a generic map: pale for ice,
+ * dark for rock. Dirty ice (half rock) is about 1 500. Minor bodies had them too, until sprint 16d's closing changes.
  */
 const SMALL_BODY_TINTS: Stops = [
   [1000, '#e4eaee'],
@@ -774,11 +790,7 @@ const SMALL_BODY_TINTS: Stops = [
   [3500, '#7c736b'],
 ];
 
-/** Whether a body is a generated moon or small body: not a planet, which has a `world`. */
-const isGeneratedSmall = (body: Body) =>
-  body.class !== 'star' && body.class !== 'planet' && body.id.startsWith('gen-');
-
-/** A generated moon's or small body's surface tint (S14-26), varied a little by its ID. */
+/** A generated moon's surface tint (S14-26), varied a little by its ID. */
 export const smallBodyTint = (density: number, id: string): string =>
   varied(blendStops(SMALL_BODY_TINTS, density), id);
 

@@ -14,7 +14,7 @@ import type { SurfaceDetail } from '../../store/settings';
 import { surfaceSpec } from '../../store/surfaceJob';
 import { skyOf, type CloudMap } from '../../../model/surface/clouds';
 import { litAt, type RequestSurface } from '../../store/surfaces';
-import { ownTint } from '../bodyStyle';
+import { ownTint, PLAIN_GREY } from '../bodyStyle';
 import { levelFor, MOST_LARGEST, SurfaceTextures } from '../surfaceTextures';
 import { createMapFrame, updateFrameBodies } from '../mapFrame';
 import { BodyLayer, bodySphere, COMPANION_FILL, companionIntensity } from './BodyLayer';
@@ -65,13 +65,23 @@ describe('BodyLayer textures (S8b-3, S8b-8)', () => {
     expect(new Set(urls).size).toBe(urls.length);
   });
 
-  it('gives a body without a map its generic look, tinted (S8b-8)', () => {
+  it('draws a minor body without a map plain grey, in its own shape, however large its disc', () => {
     const { layer, urls, show } = setUp();
+    show(1);
+    expect(layer.debug('kerbal')).toMatchObject({ shaped: false, color: PLAIN_GREY });
     show(10);
-    // Deimos's density (~1 440 kg/m³) is below ICY_DENSITY.
-    expect(urls).toContain('textures/generic/icy.webp');
-    const kerbal = layer.debug('kerbal')!;
-    expect(kerbal.textured).toBe(true);
+    show(400);
+    expect(urls.filter((u) => u.includes('generic'))).toEqual([]);
+    for (const id of ['kerbal', 'bennu', 'vesta', 'ceres'])
+      expect(layer.debug(id)).toMatchObject({
+        shaped: true,
+        textured: false,
+        generic: null,
+        color: PLAIN_GREY,
+      });
+    // Those with maps of their own keep them, on a ball.
+    for (const id of ['phobos', 'moon'])
+      expect(layer.debug(id)).toMatchObject({ shaped: false, textured: true });
     expect(layer.debug('earth')!.atmosphere).toBe(true);
     expect(layer.debug('moon')!.atmosphere).toBeNull();
     expect(layer.debug('saturn')!.rings).toBe(true);

@@ -4,6 +4,7 @@ import { shipBodyAt, shipPointAt, type World } from '../../../model/sim/world';
 import type { MapObjectRef } from '../../store/useView';
 import type { Vec3 } from '../../../foundation/math/vec3';
 import { segmentStateAt, type Segment } from '../../../model/sim/trajectory';
+import { drawnReach } from '../minorBody';
 import { anomalyAt, conicGeometry, positionAtAnomaly, segmentIndexAt } from '../trajectoryGeometry';
 
 /** The map camera's vertical field of view, degrees. */
@@ -75,9 +76,9 @@ export function framingDistance(sys: BodySystem, id: BodyId): number {
   return apo > 0 ? 3 * apo : 8 * body.radius;
 }
 
-/** The closest the camera goes to a body's centre: 1.05 × its radius (S2-10). */
+/** The closest the camera goes to a body's centre: 1.05 × its radius (S2-10), or a minor body's farthest point. */
 export function minDistance(sys: BodySystem, id: BodyId): number {
-  return 1.05 * getBody(sys, id).radius;
+  return 1.05 * drawnReach(getBody(sys, id));
 }
 
 /** The closest the camera goes to a ship, km (S3-15). */

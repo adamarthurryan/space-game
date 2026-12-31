@@ -1,3 +1,4 @@
+import { hasShape } from '../../model/system/shape';
 import { describe, expect, it } from 'vitest';
 import { G } from '../../foundation/math/units';
 import { ASTEROIDS } from '../../generation/scenarios/data/asteroids';
@@ -18,6 +19,7 @@ import {
   COLOUR_LOOKS,
   GAS_COLORS,
   genericLook,
+  PLAIN_GREY,
   genericTexture,
   drawnAir,
   limbStyle,
@@ -39,7 +41,7 @@ describe('bodyStyle', () => {
     for (const b of Object.values(sys.bodies)) {
       const s = bodyStyle(b);
       expect(s.color).toMatch(HEX);
-      expect(s.markerPx).toBe(b.major ? MARKER_PX.major : MARKER_PX.minor);
+      expect(s.markerPx).toBe(b.major && !hasShape(b) ? MARKER_PX.major : MARKER_PX.minor);
     }
   });
 
@@ -61,7 +63,7 @@ describe('bodyStyle', () => {
   });
 
   it('gives every real body its own map, and a fictional body none (S8b-10)', () => {
-    // The SBDB asteroid sample (sprint 8, Ceres included) has no maps: generic surfaces only.
+    // The SBDB asteroid sample (sprint 8, Ceres included) has no maps.
     const sampled = new Set<string>(ASTEROIDS.map((a) => a.id));
     for (const b of Object.values(sys.bodies)) {
       const own = sampled.has(b.id) ? undefined : `textures/bodies/${b.id}.webp`;
@@ -119,6 +121,9 @@ describe('bodyStyle', () => {
 
   it('gives minor bodies the smaller marker', () => {
     expect(bodyStyle(getBody(sys, 'phobos')).markerPx).toBe(4);
+    // One size for all of them, the heaviest too.
+    for (const id of ['bennu', 'vesta', 'ceres'])
+      expect(bodyStyle(getBody(sys, id)).markerPx).toBe(4);
     expect(bodyStyle(getBody(sys, 'earth')).markerPx).toBe(6);
     expect(bodyStyle(getBody(binarySystem(), 'companion')).markerPx).toBe(MARKER_PX.companion);
   });
@@ -323,25 +328,31 @@ describe('generated moons and small bodies (S14-26)', () => {
   };
   const light = (hex: string) => rgb(hex).reduce((a, b) => a + b, 0) / 3;
 
-  it('looks icy and pale when light, cratered and dark when dense', () => {
-    for (const cls of ['moon', 'dwarf-planet', 'asteroid', 'comet'] as const) {
-      const ice = bodyStyle(small(cls, 1)).surface;
-      const rock = bodyStyle(small(cls, 3.3)).surface;
-      expect(ice.generic).toBe('icy');
-      expect(rock.generic).toBe('cratered');
-      expect(light(ice.tint)).toBeGreaterThan(200);
-      expect(light(rock.tint)).toBeLessThan(130);
-      expect(light(bodyStyle(small(cls, 1.8)).surface.tint)).toBeGreaterThan(light(rock.tint));
-      expect(ice.texture).toBeUndefined();
-    }
+  it('are plain grey while they are minor (sprint 16d, closing changes)', () => {
+    for (const cls of ['dwarf-planet', 'asteroid', 'comet'] as const)
+      for (const density of [1, 3.3])
+        expect(bodyStyle(small(cls, density)).surface).toMatchObject({
+          tint: PLAIN_GREY,
+          plain: true,
+        });
+    const moon = small('moon', 1);
+    expect(bodyStyle({ ...moon, major: false }).surface.plain).toBe(true);
+    expect(bodyStyle(moon).surface.plain).toBeUndefined();
+  });
+
+  it('large moons’ tints are pale when light and dark when dense, and vary a little', () => {
+    const tint = (density: number) => light(smallBodyTint(density, 'gen-p1-m1'));
+    expect(tint(1000)).toBeGreaterThan(200);
+    expect(tint(3300)).toBeLessThan(130);
+    expect(tint(1800)).toBeGreaterThan(tint(3300));
     // Neighbours differ a little.
     expect(smallBodyTint(3300, 'gen-a1')).not.toBe(smallBodyTint(3300, 'gen-a2'));
   });
 
-  it('leaves the real moons and asteroids as they were', () => {
-    expect(bodyStyle(getBody(sys, 'vesta')).surface.tint).toBe('#8f8a80');
+  it('leaves the real moons as they were, and real asteroids are plain too', () => {
+    expect(bodyStyle(getBody(sys, 'vesta')).surface.tint).toBe(PLAIN_GREY);
     expect(bodyStyle(getBody(sys, 'enceladus')).surface.tint).toBe('#a8a39c');
-    expect(bodyStyle(getBody(sys, 'ceres')).surface.tint).toBe('#bba996');
+    expect(bodyStyle(getBody(sys, 'ceres')).surface.tint).toBe(PLAIN_GREY);
     expect(bodyStyle(getBody(sys, 'titan')).surface.tint).toBe('#d9a65a');
   });
 });

@@ -1,6 +1,7 @@
 import {
   AmbientLight,
   BufferAttribute,
+  type BufferGeometry,
   Color,
   Group,
   Matrix4,
@@ -57,6 +58,7 @@ import {
 } from '../planetRings';
 import { wantsTexture, type BodyTextures } from '../bodyTextures';
 import type { MapFrame } from '../mapFrame';
+import { drawnShape, isShaped, SHAPE_FROM_PX, shapeGeometry } from '../minorBody';
 import { setObjectPositionAt } from '../precision';
 import type { MapLayer, ViewSnapshot } from '../stages';
 import { addGlow, removeGlow } from '../glowMaterial';
@@ -100,7 +102,9 @@ export function bodySphere(): SphereGeometry {
 /** One body's sphere. */
 interface BodyMesh {
   body: Body;
-  mesh: Mesh<SphereGeometry, MeshLambertMaterial | MeshBasicMaterial>;
+  mesh: Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicMaterial>;
+  /** A minor body, whose sphere takes a shape of its own when its disc is large enough (`minorBody.ts`). */
+  shaped: boolean;
   /** The texture has been asked for (S8b-3). */
   requested: boolean;
   /**
@@ -154,7 +158,7 @@ const by = new Vector3();
 const bz = new Vector3();
 
 /**
- * The body layer: one sphere of true radius per body (S2-6) and the Sun's light, positioned
+ * The body layer: one sphere of true radius per body (S2-6), or a minor body's own shape (`minorBody.ts`), and the Sun's light, positioned
  * relative to the scene origin every frame. A sphere under 0.5 px is hidden (S2-7). Built for
  * one body system; the renderer is rebuilt when the system changes.
  *
@@ -229,13 +233,17 @@ export class BodyLayer implements MapLayer {
           },
           overhead,
         );
-      const mesh = new Mesh(this.geometry, material);
+      const mesh = new Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicMaterial>(
+        this.geometry,
+        material,
+      );
       mesh.scale.setScalar(body.radius);
       mesh.name = id;
       this.group.add(mesh);
       return {
         body,
         mesh,
+        shaped: isShaped(body),
         requested: false,
         surface,
         makeup,
@@ -271,7 +279,7 @@ export class BodyLayer implements MapLayer {
    */
   private requestTexture(b: BodyMesh, detail: SurfaceDetail): void {
     b.requested = true;
-    const { texture, mapColor, desaturate, night, clouds } = bodyStyle(b.body).surface;
+    const { texture, mapColor, desaturate, night, clouds, plain } = bodyStyle(b.body).surface;
     const m = b.mesh.material;
     if (texture) {
       this.textures.request(texture, (t: Texture) => {
@@ -281,7 +289,7 @@ export class BodyLayer implements MapLayer {
         if (desaturate) desaturateMap(m, desaturate);
         m.needsUpdate = true;
       });
-    } else if (b.body.class !== 'star') {
+    } else if (b.body.class !== 'star' && !plain) {
       if (b.surface && detail !== 'generic') this.wearOwn(b, b.surface);
       else this.wearGeneric(b);
     }
@@ -536,6 +544,11 @@ export class BodyLayer implements MapLayer {
       if (!mesh.visible) continue;
       setObjectPositionAt(mesh, world, i, origin);
       const disc = frame.discPx[i]!;
+      if (b.shaped) {
+        mesh.visible = disc >= SHAPE_FROM_PX;
+        if (!mesh.visible) continue;
+        if (mesh.geometry === this.geometry) mesh.geometry = shapeGeometry(drawnShape(b.body)!);
+      }
       if (!b.requested && wantsTexture(disc)) this.requestTexture(b, surfaceDetail);
       if (b.surface && b.requested) {
         // The setting may have changed.
@@ -600,7 +613,9 @@ export class BodyLayer implements MapLayer {
       /** The magnetic poles of the rings of its aurorae drawn now, none to two, as directions on the map; null for a body without, or not yet asked. */
       aurorae: b.aurora?.drawn() ?? null,
       /** The generic map it wears when it has none of its own (S8b-8, S15-34; sprint 16d). */
-      generic: surface.texture || b.skin ? null : surface.generic,
+      generic: surface.texture || surface.plain || b.skin ? null : surface.generic,
+      /** Whether it is drawn in a shape of its own, as a minor body. */
+      shaped: b.mesh.geometry !== this.geometry,
       /** What its ground adds to Lambert's light: dust, open water (sprint 16d's step 8). */
       ground: Object.keys(b.mesh.material.defines ?? {}).filter((k) => /GROUND|WATER/.test(k)),
       /** The atmosphere shell's colour and haze, as styled (S15-35). */
@@ -637,6 +652,7 @@ export class BodyLayer implements MapLayer {
       b.aurora?.dispose();
       if (b.skin) this.surfaces.remove(b.skin);
       b.mesh.material.dispose();
+      if (b.mesh.geometry !== this.geometry) b.mesh.geometry.dispose();
       b.ringStrip?.dispose();
       for (const c of b.mesh.children) {
         if (c instanceof Mesh) {
