@@ -27,6 +27,7 @@ Begun 31 December 2026, one question at a time.
   - they are far too bright: make them fainter without waiting for the camera;
   - draw the whole ring, day side too, and let the day side's own light wash it out, in place of drawing it by night only.
 - **Question 5 confirmed:** the night side stays black but for the narrow twilight at its edge.
+- **Question 12: yes, keep buried deposits.** Some have no sign on the surface, and only a survey (radar, gravity) finds them.
 
 ## Decisions
 
