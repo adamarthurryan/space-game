@@ -39,6 +39,7 @@ The concept and architecture of the game are documented in the `docs` folder:
 - `interface.md` — UI design
 - `guides/` — entries in this folder are only for use use of human coders and reviewers - they are not a source of architectural truth 
 - `guides/README.md` — index of the code guides, one per layer as built: `math.md`, `orbital.md`, `system.md`, `sim.md`, `scenarios.md`, `planning.md`, `game.md`, `store.md`, `render.md`, `ui.md`, `content.md`, and `generator.md` for `systems/` (a living guide, kept up to date at the end of each sprint and at each look)
+- `ideas/` — research notes on possible directions (e.g. `orbital-motion-models.md`, options beyond patched conics). Nothing in it is decided or scheduled
 - `decisions.md` — open questions, and the decisions that later milestones build on
 
 Development planning is in the `planning` folder:
