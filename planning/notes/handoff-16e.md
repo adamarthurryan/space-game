@@ -9,7 +9,7 @@ What the user has decided is marked **Decided**; the rest is ideas, findings and
 1. **No waiting for planets.** On the user's laptop the frame rate is fine, even on High. What lags is the first making of a planet's maps and clouds. So they are made ahead of time and loaded when a system is opened.
 2. **A fixed set of interesting systems,** chosen by some process, in place of any seed at all.
 3. **All that is known of a system is there to use** in the game: by the map maker, saves, surveys and stories.
-4. **What the player sees comes from a camera:** a human eye, or instruments with their own wavelengths, filters and exposure.
+4. **What the player sees comes from a camera or sensor:** a human eye, or instruments with their own wavelengths, filters and exposure.
 
 It may be too much for one sprint. The user asked for one that holds both; if planning shows it should be split, pre-rendering comes first (**Decided:** the two are orthogonal).
 
@@ -40,7 +40,7 @@ It may be too much for one sprint. The user asked for one that holds both; if pl
 - When the rules change, are all maps made again, and what becomes of saves? Does a save name its system or carry it?
 - How sharp should the largest maps be? Close-up patches or tiles?
 
-## Part 2: cameras
+## Part 2: cameras and sensors
 
 **Decided**
 
@@ -52,6 +52,14 @@ It may be too much for one sprint. The user asked for one that holds both; if pl
 - *The night side* looks black at a usual exposure but for the twilight. A long exposure brings it out by starlight, moonlight or planetlight.
 
 **Ideas from the user:** a CCD beside the human eye; radio, microwave and infrared; bandpass filters; different exposures and rules for setting them.
+
+**From the user, 31 December 2026: think of it as cameras and sensors,** not cameras alone. An idea to discuss, not yet a scope. What it could mean (Claude's reading):
+
+- *Makes a picture:* the eye, a CCD with filters, infrared, radar.
+- *Makes a map or a profile:* an altimeter (height), gravity (what lies inside), a magnetometer (field and its axis), a neutron or gamma-ray counter (water and elements in the top metre).
+- *Makes a reading:* a spectrum (gases, minerals), a mass spectrometer flown through a plume, a radiation or particle counter (belts, solar weather), a seismometer on the ground.
+
+One rule could serve them all: a sensor reads the true world, with its own range, sharpness and noise, and gives data that a view then draws. Pictures are then one kind of data. This leans on sprint 17 (what the player knows) and sprints 19 to 21 (probes and surveys), so where this sprint stops is the first thing to settle. A small start would be the sensors that need only layers we have: visible light, heat, radar and height.
 
 **How it works today:** a hidden automatic exposure. Every body gets the same sunlight whatever its distance, so each is exposed for its own daylight; one film curve for all; heat has its own curve, not tied to sunlight; a companion's light and the depth of the air are set for looks. A camera needs true sunlight by distance and star, and heat, aurorae and city lights in real units.
 
