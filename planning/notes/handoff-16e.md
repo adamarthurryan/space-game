@@ -1,0 +1,78 @@
+# Outline: the next sprint, pre-rendered systems and cameras
+
+An outline of goals for the sprint after 16d, provisionally **16e**. Written on 31 December 2026 from the closing look's talk with the user. **It is not a plan.** Planning starts in a new thread, and starts with a discussion with the user of which features and functions are wanted. Don't write the sprint plan or build before that.
+
+What the user has decided is marked **Decided**; the rest is ideas, findings and open questions. The full record is under "Answers from the closing look" in [16d-questions.md](16d-questions.md).
+
+## Goals
+
+1. **No waiting for planets.** On the user's laptop the frame rate is fine, even on High. What lags is the first making of a planet's maps and clouds. So they are made ahead of time and loaded when a system is opened.
+2. **A fixed set of interesting systems,** chosen by some process, in place of any seed at all.
+3. **All that is known of a system is there to use** in the game: by the map maker, saves, surveys and stories.
+4. **What the player sees comes from a camera:** a human eye, or instruments with their own wavelengths, filters and exposure.
+
+It may be too much for one sprint. The user asked for one that holds both; if planning shows it should be split, pre-rendering comes first (**Decided:** the two are orthogonal).
+
+## Part 1: pre-rendered systems
+
+**Decided**
+
+- Maps are made ahead **layer by layer** (terrain, clouds and so on). Light, air, aurorae and movement are still drawn live.
+- **The whole generation record** is available in the game, as a data file for each system: bodies, summary and every body's history. Anything worked out from it is a function on top, in place of adding facts to the save one by one. This replaces decision 636's "the history log is not saved".
+- The generator learns, for the record: a magnetic field's **strength and axis**, for worlds under hydrogen too, by physics; an ocean's **salt**; whether a world **once melted**.
+- **Clues follow a world's past,** not its deposit, where that is plausible: pale crust and stained pools show with or without the ore, so a clue means "worth a look". Buried deposits with no sign stay.
+- **Dust is local and modelled by physics,** both where it is and how much. Not tuned for looks. Some worlds should have much more than others. The notes under question 17 list what drives it and the test cases.
+
+**Findings**
+
+- The record of six systems is 134 to 232 KB as JSON, 30 to 49 compressed.
+- One ground colour map at the largest size (2,048 × 1,024) was 2.0 MB as PNG (`seed-1711/gen-p5`, one world measured). A system has some 8 to 24 mapped worlds, and each needs relief, clouds and more besides, so **size is the first thing to measure.** WebP or graphics-card formats would be smaller.
+- The maps should hold **what a world is:** the ground's colour map is measured reflectance already, but the glow map is brightness as an eye takes it, so store temperature and melt. Step 13's notes in [sprint-16d.md](../sprint-16d.md) list all eight places where the two are mixed.
+- `HistoryEntry` lives in `generation/`, above the map maker's `model/`, so its type must move down.
+- `npm run surfaces` makes maps from the command line already, and the Shortlist (15 systems, picked by hand) is a first fixed set.
+- With maps made ahead, making them may take longer, so finer maps are possible.
+
+**To discuss**
+
+- How many systems, and how are they chosen: by hand, by a score for interest, or a score and then by hand? What makes one interesting?
+- Does a player still get to type any seed? If so, are its maps made live, as now?
+- Are the files in the repository, or made by a build step and hosted? How big may a download be?
+- When the rules change, are all maps made again, and what becomes of saves? Does a save name its system or carry it?
+- How sharp should the largest maps be? Close-up patches or tiles?
+
+## Part 2: cameras
+
+**Decided**
+
+- Exposure and the kind of eye belong to the view, not to the world. The human eye is one camera; others have their own exposure and their own rules for setting it.
+- Views follow from a camera's properties, not from switches: seeing the ground through cloud is what radar or some infrared is for.
+- **A default game view** that shows a bit of everything, much as today. Yes to begin with; to be looked at again.
+- *Air:* the camera gets the true air. The eye sees the haze; a survey camera can take it out.
+- *Aurorae:* real brightness and real lines of light; the exposure decides whether they show.
+- *The night side* looks black at a usual exposure but for the twilight. A long exposure brings it out by starlight, moonlight or planetlight.
+
+**Ideas from the user:** a CCD beside the human eye; radio, microwave and infrared; bandpass filters; different exposures and rules for setting them.
+
+**How it works today:** a hidden automatic exposure. Every body gets the same sunlight whatever its distance, so each is exposed for its own daylight; one film curve for all; heat has its own curve, not tied to sunlight; a companion's light and the depth of the air are set for looks. A camera needs true sunlight by distance and star, and heat, aurorae and city lights in real units.
+
+**Rough scale of night light,** as a share of the local sunlight at full phase: the Moon on the Earth 0.000003, the Earth on the Moon 0.0001, Jupiter on Io 0.015.
+
+**To discuss**
+
+- Which cameras first, and which are worth having for play rather than for looks?
+- Are cameras parts of a ship or probe (sprints 19 to 21), or a choice of view, or both? What may be seen from where is sprint 17's.
+- Does the player set the exposure, or choose among rules (for the day side, for the night, fixed)?
+- How are wavelengths nobody can see drawn: grey, false colour, a scale?
+- What does the generator lack for them? The layers hold temperature and ground type, but not minerals by place, nor day and night temperatures.
+
+## Kept open, not goals
+
+- Closer views and more detail; clouds that move. Step 13's notes give what stands in the way and what it costs.
+- Sprint 17 gives the player only what they could know. A camera's picture is a way of knowing, so the two should be planned with each other in mind.
+
+## Later sprints
+
+- **How things look:** a deep look at stars and suns, and at minor bodies (what they are made of, variety in shape and surface; for now they are plain grey).
+- **Volcanic worlds:** dark, dull ones and their soft blotches.
+- **Crater rays:** check the rule against Tycho.
+- The real Solar System will probably not be in the final game, so no work on its looks. It stays the generator's test.

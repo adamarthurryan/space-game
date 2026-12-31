@@ -49,7 +49,7 @@ All questions are answered. Still open to the user: remarks on [look-16d-2.md](l
 
 1. **Closing changes of sprint 16d:** aurorae (realistic brightness, the whole ring), physical twilight, the Clouds filter to a developer setting; lasting flows of extinct volcanoes, softer fresh ones, Kesi V's snow; plain shapes for minor bodies.
 2. **A pre-rendering sprint, to be planned:** a fixed set of chosen systems; the whole generation record as a file for each, with fields (strength, axis, and those under hydrogen), ocean salt and "once melted" worked out by the generator, and clues that follow them; maps made ahead, layer by layer, holding what a world is (temperature, not glow); local dust by a physical model.
-3. **A camera sprint, to be planned after it:** the notes under questions 6, 10, 16, 18 and 20.
+3. **Cameras:** the notes under questions 6, 10, 16, 18 and 20. The user has since asked for one next sprint that holds 2 and 3, planned in a new thread: [handoff-16e.md](handoff-16e.md).
 4. **Later:** the volcanic worlds sprint; stars, suns and minor bodies; the rule for crater rays.
 
 ## Decisions

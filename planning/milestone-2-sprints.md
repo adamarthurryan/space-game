@@ -18,6 +18,7 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | 16b | Wide binaries and red giants | Meet systems with a distant second star, or round a swollen old one |
 | 16c | Body-level diversity | Find worlds and moons with characters of their own |
 | 16d | Generated surfaces | See each world's history on its face |
+| 16e (outline) | Pre-rendered systems and cameras | Open a system with no wait, and see it through different cameras |
 | **Part B: exploring them** | | |
 | 17 | The known world | Start a system in partial ignorance |
 | 18 | The arrival | Fly the mothership in, and capture or be lost |
@@ -189,6 +190,14 @@ Detailed plan: [sprint-16d.md](sprint-16d.md), which settles the method (maps) a
 **Done when:** across many seeds, worlds of the same kind can be told apart and each matches its history (an ocean world has seas where its log says water stayed; a cratered world's large impacts can be found), and the frame rate holds in the stress scene and a full generated system on a laptop's integrated graphics.
 
 **Why here:** after sprints 16, 16b and 16c, every fact a surface shows (history, deposits and their clues, the new kinds of star, and each body's own character) exists, and the checkpoint has looked at many systems. Before sprint 17, so that one knowledge refactor can decide what of a surface is known.
+
+### Sprint 16e — Pre-rendered systems and cameras (outline only)
+
+Added at sprint 16d's closing look; the number is provisional. Goals, what is decided, findings and questions: [handoff-16e.md](notes/handoff-16e.md).
+
+**Goal:** a fixed set of interesting systems whose maps are made ahead and load at once, with the whole generation record in the game; and pictures that come from a camera (the human eye, or instruments with their own wavelengths and exposure).
+
+**Planning starts in a new thread, with a discussion with the user of which features and functions are wanted.** No plan is written before that.
 
 ---
 
