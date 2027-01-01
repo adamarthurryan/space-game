@@ -497,7 +497,7 @@ Decided with the user on 1 January 2027 ([16e-questions.md](notes/16e-questions.
 **14d. Exposures in game time**
 
 - **Each picture drawn adds the light of the game time since the one before,** so that nobody needs to know how long drawing takes. Smear, and what gets in the way, come with the slices. Each slice has its own temperatures.
-- **A long exposure is a stack of subframes.** Each is read out, with its own noise and full well. A colour picture's filters take turns from one subframe to the next, so that all three fill in together. *Assumed:* what burns out goes by the subframe; the automatic exposure chooses its length, and by hand one sets it and the total.
+- **A long exposure is a stack of subframes.** Each is read out, with its own noise and full well. A colour picture's filters take turns from one subframe to the next, so that all three fill in together. What burns out goes by the subframe. **Its length is automatic unless set by hand** (the user, 1 January 2027): one simple rule, the same everywhere, so that nobody has to think about it, with a manual setting beside it. The total time is set apart from it, and is automatic too by default.
 - **It shows as it comes in,** grainy and then clearer, with a progress bar.
 - **When done it stays,** with its time in the caption. A "Repeat" switch starts the next one at once. A readout time for each sensor says how soon.
 - **A change** of target, view, telescope, sensor or filter starts it anew. A pause holds it. It isn't saved with the game until sprint 17.
