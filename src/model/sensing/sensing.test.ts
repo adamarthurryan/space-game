@@ -427,7 +427,7 @@ describe('a point (S16e-24)', () => {
   it('spreads all its light, whether its rings are drawn or not', () => {
     expect(sumOf(0.05, 4)).toBeCloseTo(1, 4);
     expect(sumOf(1.5, 10)).toBeCloseTo(1, 4);
-    // The rest of the rings' light is farther out: 1.7% past this many rings (Born and Wolf: J₀² + J₁² of the radius).
+    // The rest of the rings' light is farther out: 1.7% past this many rings.
     for (const finest of [3, 8]) expect(sumOf(finest, 100)).toBeGreaterThan(0.97);
     for (const finest of [3, 8]) expect(sumOf(finest, 100)).toBeLessThan(1.005);
   });

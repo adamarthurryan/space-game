@@ -774,6 +774,8 @@ From the user, during step 7. **For step 16 to enter in `docs/decisions.md`:**
 - **The exposure** goes by the brightest pixel, and for a star or a point by what it would be at its middle, which float16s can't always hold. It is measured at most four times a second, and at once when the view or a setting changes.
 - **Pictures on a slow machine:** one that takes over 50 ms is followed by a rest as long while only the clock moves, so that the panel answers. On the software renderer a picture takes some 0.25 s (the Earth, filling it) to 0.5 s (Jupiter from the Earth, with a wide blur) at 1,201 × 1,024; frames are 17 ms at the median. `PERF_SENSORS=1 npm run smoke:perf` measures it. Not tried on a real GPU.
 - **Checked in numbers** (`sensors.mjs`, `shaders.mjs`): the blur is as wide as asked to 0.2% and keeps all the light; a point is 6.65 px wide at half its light, for 6.62 by the optics; Ganymede has `pointFlux`'s light to 1%.
+- **The map draws the very same pixels** as before the step: all six recorded worlds match, and the two that differ from their recordings by 2 and 3 levels did so before, with the same hashes.
+- **Sources** were opened where the code takes numbers from them (the two polynomials, the hash, the rings' two formulas) and agree: see [bibliography.md](../docs/bibliography.md).
 - **Deviations:** bodies are seen where they are now (no light's delay), as on the map. Stars, belts and ships aren't drawn. No eclipses, and no shadow of one body on another. A point before a disc adds its light and hides nothing. Dense rings, such as Saturn's B ring, come out too dark, as light scattered more than once is left out.
 
 **For the steps after it:**

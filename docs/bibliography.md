@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-574 entries: 503 found, 52 likely, 2 not found, 17 not a single source; 345 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+580 entries: 509 found, 52 likely, 2 not found, 17 not a single source; 348 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -58,6 +58,20 @@ Open access: <https://www.oscars.org/science-technology/aces/aces-documentation>
 
 Used in: `docs/guides/render.md`, `docs/guides/world-rendering.md`
 
+### Abramowitz & Stegun 1964
+
+Abramowitz, M.; Stegun, I. A. (eds.) (1964). Handbook of Mathematical Functions with Formulas, Graphs, and Mathematical Tables. National Bureau of Standards, Applied Mathematics Series 55.
+
+Open access: <https://personal.math.ubc.ca/~cbm/aands/>
+
+*Note:* Pages 299 and 370 opened, and every number of 7.1.26, 9.4.4 and 9.4.6 compared with the code. 7.1.13 was not looked up.
+
+- 7.1.26: the error function as a polynomial times exp(−x²), to 1.5 × 10⁻⁷.
+- 9.4.4 and 9.4.6: Bessel's J₁ as polynomials, up to x = 3 and beyond it, to about 10⁻⁷. A telescope's pattern is made of it.
+- 7.1.13: bounds of the error function, which give the light of a twilight sky to some 5%.
+
+Used in: `src/app/render/sensor/sensorPasses.ts`, `src/app/render/twilight.ts`, `src/model/sensing/optics.ts`
+
 ### Acuña 1999
 
 Acuña, M. H.; Connerney, J. E. P.; Ness, N. F. et al. (1999). Global Distribution of Crustal Magnetization Discovered by the Mars Global Surveyor MAG/ER Experiment. Science 284, 790-793.
@@ -91,6 +105,18 @@ Open access: <https://agu.confex.com/agu/fm14/webprogram/Paper8423.html>
 - Martian lavas could have made nickel sulfide ore, as ancient hot lavas did on Earth.
 
 Used in: `planning/notes/deposit-rules.md`
+
+### Airy 1835
+
+Airy, G. B. (1835). On the Diffraction of an Object-glass with Circular Aperture. Transactions of the Cambridge Philosophical Society 5, 283-291.
+
+Record: <https://doi.org/10.1163/9789004460409_mor2-b20773262>
+
+*Note:* Quoted from memory, and not read. The record is a library's catalogue entry of a reprint; the pages are from memory.
+
+- The light of a point through a round aperture falls as (2 J₁(x) / x)², with x = π × angle × aperture ÷ wavelength: a bright middle and rings, the first dark one at 1.22 wavelengths ÷ aperture.
+
+Used in: `src/model/sensing/optics.ts`
 
 ### Alken 2021
 
@@ -668,6 +694,18 @@ Open access: <https://arxiv.org/abs/2006.04867> · Record: <https://doi.org/10.1
 
 Used in: `planning/notes/16d-questions.md`
 
+### Box & Muller 1958
+
+Box, G. E. P.; Muller, M. E. (1958). A Note on the Generation of Random Normal Deviates. The Annals of Mathematical Statistics 29, 610-611.
+
+Record: <https://doi.org/10.1214/aoms/1177706645>
+
+*Note:* Citation checked with Crossref; the method is quoted from memory, and a test holds the numbers it makes to a bell curve.
+
+- √(−2 ln u) cos(2πv), of two even chances u and v, is spread as a bell curve is.
+
+Used in: `src/app/render/sensor/sensorPasses.ts`, `src/model/sensing/grain.ts`
+
 ### Braden 2013
 
 Braden, S. E.; Robinson, M. S. (2013). Relative rates of optical maturation of regolith on Mercury and the Moon. Journal of Geophysical Research: Planets 118, 1903-1914.
@@ -940,6 +978,18 @@ Record: <https://doi.org/10.1006/icar.1996.0019>
 - Stability time rises slowly with planet separation, as Pu & Wu found.
 
 Used in: `src/generation/systems/spacing.ts`
+
+### Chandrasekhar 1960
+
+Chandrasekhar, S. (1960). Radiative Transfer. Dover, New York. First published in 1950.
+
+Record: <https://openlibrary.org/works/OL3267043W>
+
+*Note:* The book was not read. Its formulas were seen as Scharringhausen 2013 gives them.
+
+- The light that a flat, even layer scatters once, back to the lit side and through to the other, by its optical depth and the two angles.
+
+Used in: `src/app/render/planetRings.ts`
 
 ### Chapman & Ferraro
 
@@ -2455,6 +2505,18 @@ Record: <https://doi.org/10.1029/2019gl082252>
 - Metal thought to be an impactor's core lies under the Moon's South Pole-Aitken basin.
 
 Used in: `src/generation/systems/evolution/deposits/rules/facts.ts`
+
+### Jarzynski 2020
+
+Jarzynski, M.; Olano, M. (2020). Hash Functions for GPU Rendering. Journal of Computer Graphics Techniques 9(3), 20-38.
+
+Open access: <https://jcgt.org/published/0009/03/02/>
+
+*Note:* Opened, and `pcg3d` on page 32 compared with the code.
+
+- `pcg3d` turns three whole numbers into three well-mixed ones, in a few multiplications: a good default on a GPU.
+
+Used in: `src/app/render/sensor/sensorPasses.ts`, `src/model/sensing/grain.ts`
 
 ### Jiang 2021
 
@@ -5140,6 +5202,18 @@ Open access: <https://iopscience.iop.org/article/10.1086/516709/pdf> · Record: 
 - Methane ice is kept by Pluto, Eris, Makemake and Triton (35 to 50 K) and lost by smaller or warmer bodies.
 
 Used in: `src/generation/systems/evolution/deposits/rules/ices.ts`
+
+### Scharringhausen 2013
+
+Scharringhausen, B. R.; Nicholson, P. D. (2013). The Vertical Structure of the F Ring of Saturn from Ring-Plane Crossings. Icarus.
+
+Open access: <https://arxiv.org/abs/1310.2966> · Record: <https://doi.org/10.1016/j.icarus.2013.08.010>
+
+*Note:* Opened, and its equations A.6 and A.7 compared with the code.
+
+- Saturn's main rings by light scattered once (Chandrasekhar 1960): I/F = ¼ P ϖ μ₀ ÷ (μ + μ₀) × (1 − exp(−τ (1/μ + 1/μ₀))) on the lit side, and ¼ P ϖ μ₀ ÷ (μ − μ₀) × (exp(−τ/μ) − exp(−τ/μ₀)) through to the other.
+
+Used in: `src/app/render/planetRings.ts`
 
 ### Schenk 2002
 
