@@ -59,7 +59,7 @@ The user's answers in the planning discussion. Once built, those marked with a n
 | --- | --- |
 | Where | A view of its own. The left sidebar stays, the map gives way to the picture, the right sidebar holds the telescope's controls (S16e-9) |
 | Ways in | A tab bar at the top, **M** for Map and **S** for Sensors; "View through telescope" on a body; a telescope button in the active ship's panel, to be judged when seen (S16e-10) |
-| Ship, telescope and target | **The Sensors view has a selected ship of its own,** apart from the map's active ship (★) and selection. A click on a ship in the left sidebar selects it there, and the right sidebar then lists that ship's telescopes, of which one is chosen: for now every ship has the whole list. A click on a body in the left sidebar makes it **that ship's sensor target,** at once. **Each ship has one sensor target, shared by all its telescopes and sensors:** changing ship changes the target to that ship's, and changing telescope doesn't. It is apart from the navigation target, which is where it starts. No "set as navigation target" button (S16e-11) |
+| Ship, telescope and target | **The Sensors view has a selected ship of its own,** apart from the map's active ship (★) and selection. A click on a ship in the left sidebar selects it there, and the right sidebar then lists that ship's telescopes, of which one is chosen: for now every ship has the whole list. A click on a body in the left sidebar makes it **that ship's sensor target,** at once. **Each ship has one sensor target, shared by all its telescopes and sensors:** changing ship changes the target to that ship's, and changing telescope doesn't. It is apart from the navigation target, which is where it starts. **Each sensor on each ship remembers its own settings** (filter, zoom, offset from the target's centre, integration, stretch and balance), so switching sensor or ship and coming back gives the same view. A new target frames itself afresh (S16e-20): zoom and offset start again for it, and the rest is kept. No "set as navigation target" button (S16e-11) |
 | The clock | Carries on at its rate. The timeline and time controls stay on screen (S16e-12) |
 | Telescopes | **A fixed list of named classes,** in `content/`: no custom sizes. Each records what it can do and what it needs (cold optics, its real field), for later costs and limits (S16e-13) |
 | Sensors | **The eye and the CCD are separate renderers,** to try both. Heat is a third sensor, on telescopes that are cold enough, and on a small close-range camera (S16e-14) |
@@ -278,11 +278,21 @@ export interface SensorsState {
   telescope: string;
   /** Each ship's one sensor target, shared by all its telescopes: it starts at the ship's navigation target, else the body it orbits. */
   targets: Readonly<Record<ShipId, BodyId>>;
-  sensor: SensorId; filter: FilterId;
-  view: View;
+  sensor: SensorId;
+  /** What each sensor on each ship was last set to, by ship, telescope and sensor. */
+  settings: Readonly<Record<string, SensorSettings>>;
+}
+/** One sensor's settings on one ship: kept while the game is open. */
+export interface SensorSettings {
+  filter: FilterId;
+  /** Zoom and offset, and the target they were set for: another target starts from `defaultField`, centred. */
+  view: View; framed: BodyId;
   exposure: 'auto' | Exposure;
   stretch: 'auto' | Stretch;
+  balance: Balance;
 }
+/** The settings of the chosen sensor on the selected ship: its defaults if it has none yet. */
+export const settingsOf: (state: SensorsState) => SensorSettings;
 /** The selected ship's target. */
 export const targetOf: (state: SensorsState) => BodyId | null;
 ```
@@ -467,6 +477,7 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 - `eye`: `adapt` reaches 90% of a brighter level within 2 s and of a darker one within 15 s; it doesn't depend on the step's length; `response` is burnt out and black at the right ratios; colour is gone below the stated level; `adaptWhite` turns lunar ground nearly grey, as `eyeWhite` does, and a white surface under a red dwarf less red; `eyepieceBrightness` falls as the square of magnification and is level below the pupil's limit.
 - `surfaceCache` with a fake database: read-through, a miss on a changed version, the eleventh system evicts the first, a failing database falls back to making maps.
 - `surfaceFill`: the order, what is skipped, progress, stopping on a new game.
+- `useSensors`: a body clicked sets the selected ship's target and no other ship's; changing telescope or sensor keeps the target; a sensor's filter, zoom, offset, integration and stretch come back after switching away and back, by sensor and by ship; a new target starts its zoom and offset again and keeps the rest.
 - `sensorText`: every control's words; a sensor the telescope lacks gives its reason.
 - Components (jsdom): the tab bar and keys; the shell's swap; the left sidebar's clicks in each view; `SurfaceProgress`.
 
