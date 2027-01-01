@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** under way: steps 1 to 5 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** under way: steps 1 to 6 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -615,3 +615,14 @@ Noted in the discussion, and not for this sprint:
 - **The migration** is the first one. A save doesn't hold what the facts come from, so the seed's system is made again (20 to 40 ms, on the main thread) and must match the saved worlds to 1 part in 10⁹, else the save is refused as before, as are saves of generators before 14. Four saves written by the code before this step load. The tests that the version before is refused now use the one before that, as 8 loads.
 - **For later steps:** a `WorldFacts` made by hand needs `field` and `onceMolten`, and `salt` with an ocean. If a later step changes the generator again, version 8 saves stop matching and are refused, unless the migration is kept working. `SURFACE_VERSION` is unchanged, as the pixels are; a map's key does change, as it hashes the whole world.
 - **The map's guard, not recorded anew,** gives the same lines as after step 3: four worlds the same pixel for pixel, the molten one at most 2 of 255 off and the hot giant 3. `saves.mjs` now expects a version 9 file.
+
+### Step 6: Measure
+
+- **Built:** `scripts/surfaces/sizes.mjs` with its page, its worker and `packing.mjs`; the results in [16e-sizes.md](notes/16e-sizes.md). Nothing in the game changed.
+- **Sizes: 15 to 135 MB a system, 64 on average, so 10 systems are some 640 MB.** That is more than "some tens of megabytes" for large systems, so **the limit of 10, or level 2 on disk, is the user's to settle.** Recommended: keep both.
+- **Packing chosen:** each value less its left neighbour's, channels apart, through `deflate-raw`; red and blue less green first; two-byte numbers differenced whole and split into high and low bytes. The row above, which the plan suggested, is worse. A map from the disk unpacks in 0.17 s at level 2.
+- **Workers:** the plan's `min(3, hardwareConcurrency − 2)`, at least 1. A system fills in 30 to 142 s with one, 18 to 74 with two and 14 to 50 with three, with nothing else running. With three the page's memory peaks at 1.1 to 1.3 GB in most systems.
+- **Time limit proposed** for a whole system: seed-75 in 75 s with 2 workers on this machine. `continental` still fails its 5 s (6.1), and the system browser's rows their 5 ms (5.4, and 5.3 before the sprint).
+- **For step 7:** pack and unpack in the worker. `packing.mjs` is the reference, with the loops made by `new Function`, which the game shouldn't copy. The saves share the origin's quota: if one fails for lack of room, drop the cached maps and try again.
+- **For step 8:** each level of a world works out its weather and features afresh once other worlds have gone between, some seconds in systems with many skies. The map's frame rate during a fill wasn't measured.
+- **Smoke:** step 5's commit, whole: 18 files passed in 342 s.
