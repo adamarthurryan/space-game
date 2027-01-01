@@ -1,0 +1,47 @@
+.legend {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 1;
+  width: 300px;
+  max-width: calc(100% - 2 * var(--space-2));
+  margin: 0;
+  /* Room for the first and last numbers, which stand out at each end. */
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  background: color-mix(in srgb, var(--color-panel) 85%, transparent);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  pointer-events: none;
+}
+
+.bar {
+  height: 10px;
+}
+
+.ticks {
+  position: relative;
+  height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ticks span {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+}
+
+.ticks span::before {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  height: 4px;
+  border-left: 1px solid var(--color-text-dim);
+  content: '';
+}
+
+.legend figcaption {
+  color: var(--color-text-dim);
+  text-align: center;
+}

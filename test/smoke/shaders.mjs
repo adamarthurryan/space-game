@@ -302,6 +302,30 @@ const TWINS = [
     },
   },
   {
+    name: 'sensors: heat to light and back, by their tables, and a giant at a slant',
+    // Logarithms, as the light goes over forty decades.
+    cases: [20, 37, 61, 95, 101.3, 180, 255, 288, 385, 700, 1400, 2500, 6400].flatMap((kelvin) =>
+      [0, 0.5, 1].map((cosine) => [kelvin, cosine]),
+    ),
+    async setup() {
+      const { HEAT, heatTables } = await import('/src/app/render/sensor/heatBodies.ts');
+      const { kelvinAt, radianceAt, towardsEdge } = await import('/src/model/sensing/index.ts');
+      return {
+        code: HEAT,
+        uniforms: heatTables(),
+        main: 'float light = radianceAt( a.x ); gl_FragColor = vec4( log( light ), a.x < 30.0 ? 0.0 : log( kelvinAt( light ) ), towardsEdge( a.y ), 0.0 );',
+        twin: ([kelvin, cosine]) => {
+          const light = radianceAt(kelvin);
+          return [
+            Math.log(light),
+            kelvin < 30 ? 0 : Math.log(kelvinAt(light)),
+            towardsEdge(cosine),
+          ];
+        },
+      };
+    },
+  },
+  {
     name: 'sensors: what a pixel counts',
     // Light in the picture's units, the exposure and the chance.
     cases: [0, 0.01, 30, 4096].flatMap((light) =>

@@ -50,11 +50,6 @@
   margin: 0 0 var(--space-1);
 }
 
-.placeholder .notice {
-  color: var(--color-text);
-  font-size: var(--font-size-title);
-}
-
 /* The telescope's own field, over the picture: drags and the wheel go through it. */
 .field {
   position: absolute;

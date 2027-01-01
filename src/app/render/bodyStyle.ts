@@ -338,6 +338,9 @@ export function groundShare(body: Body, own: boolean): number {
   return ground ? ground.bond / ground.map : 1;
 }
 
+/** The share of all sunlight that a real body's bare ground sends back, if it is known. */
+export const realBond = (id: string): number | undefined => REAL_GROUND[id]?.bond;
+
 /**
  * The mean light of the other real bodies' maps, linear red, green and blue, measured; the Earth's with its clouds as they cover it. What is
  * drawn of them so far off that they are points.

@@ -15,7 +15,7 @@ function outline(counts: readonly number[]): string {
 
 /**
  * How many of the picture's pixels hold how much light (S16e-18 in planning/sprint-16e.md), from empty at the left to full, the saturation
- * line, at the right; with the points shown as black and white. A colour picture's three bands are three plots, as colours alone
+ * line, at the right; with the points shown as black and white, if there are any. A colour picture's three bands are three plots, as colours alone
  * don't tell red from green to everyone. What it says is in words under it.
  */
 export function Histogram({
@@ -23,7 +23,7 @@ export function Histogram({
   stretch,
 }: {
   histograms: readonly Counts[];
-  stretch: Stretch;
+  stretch: Stretch | null;
 }) {
   return (
     <div className={styles['histograms']}>
@@ -44,18 +44,19 @@ export function Histogram({
               preserveAspectRatio="none"
             >
               <path className={styles['counts']} d={outline(h.counts)} />
-              {(['black', 'white'] as const).map((point) => (
-                <line
-                  key={point}
-                  className={styles['point']}
-                  x1={at(stretch[point])}
-                  x2={at(stretch[point])}
-                  y1={0}
-                  y2={HEIGHT}
-                >
-                  <title>{`Shown as ${point}`}</title>
-                </line>
-              ))}
+              {stretch &&
+                (['black', 'white'] as const).map((point) => (
+                  <line
+                    key={point}
+                    className={styles['point']}
+                    x1={at(stretch[point])}
+                    x2={at(stretch[point])}
+                    y1={0}
+                    y2={HEIGHT}
+                  >
+                    <title>{`Shown as ${point}`}</title>
+                  </line>
+                ))}
               <line
                 className={styles['full']}
                 x1={at(h.fullWell)}

@@ -85,8 +85,8 @@ function tail(x: number): number {
 
 /**
  * What ground at a temperature gives off between two wavelengths, metres, W/m²/sr: Planck's law, as if it were black, which
- * rock and ice nearly are at 8 to 12 µm. For what shines in a visible band too, by `BAND_RANGES`. **Will have a twin in a
- * shader** (step 13): the sum as it stands, or a table made from it.
+ * rock and ice nearly are at 8 to 12 µm. For what shines in a visible band too, by `BAND_RANGES`. **Has a twin in a
+ * shader,** by a table made from it (`radianceAt`).
  */
 export function thermalRadiance(kelvin: number, range: Range): number {
   if (kelvin <= 0) return 0;

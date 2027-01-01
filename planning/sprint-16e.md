@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 12 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 13 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 13 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 14 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -821,3 +821,21 @@ Added after step 11. **Decided with the user on 1 January 2027:** an over-expose
 
 - **Step 14:** the eye has no smear of its own; a scene averaged before the optics reaches it as it is.
 - **Look 2:** whether to draw the eyepiece's round edge, and whether the Moon's 0.4 and the burnt-out second are as the user likes them.
+
+### Step 13: Filters and heat
+
+- **Filters:** the three bands, the colour picture and its three balances were already built in steps 10 to 12, and nothing had to be added. They were checked in pictures: Mars by each band, and a world under a red dwarf by each balance.
+- **Built for heat:** `warmth.ts` and `heatScale.ts` in `model/sensing/`; `app/render/sensor/heatBodies.ts` and the pass `heat`; `HeatLegend.tsx` over the picture, and the panel's scale: Auto or From and To in kelvin, the target's coldest and hottest, and from what temperature something counts. How it works, and what is left out, is in [world-rendering.md](../docs/guides/world-rendering.md), section 17.
+- **The ground's temperature isn't the heat map's** (a deviation). The map holds `climateOf`'s, by which ice lies and which the map's look depends on (S16e-2): it has no mornings and no afternoons, and on a locked world without air it makes the place under the star 2.07 times the mean, where sunlight allows √2. The sensor so works out each place's day from sunlight, conduction and air, and takes only melt from the heat map. So the real planets aren't at one temperature all over either, as the plan had them.
+- **Giants and closed skies** are drawn at their effective temperature, darker to the edge, and not at 1 bar: a camera sees the level heat leaves from. Made-up giants get the heat of their own by mass^2.64 from Jupiter or, under 50 Earth masses, from Uranus and Neptune, at the Sun's age.
+- **Against what is known** (`warmth.test.ts`, `sensors.mjs`), K, model and measured: the Moon's equator 385 at noon (385), 103 at midnight (101), 95 before dawn (95). The Earth's clouds 263 near the equator (261.5 ± 2.8 over the globe). Venus 227 (226.6, its black body). Jupiter 124.9 (124.4); in the middle of its disc 132, near the edge 113. Mercury's noon 566 at its farthest from the Sun (590 to 725 over its orbit, by NSSDC: a little low). Europa's noon 120 (128).
+- **Choices without a source:** the wind of the Earth's land on every world; air under 0.001 bar counts as none; the split at 50 Earth masses; the law for loose ground carried on to thick air; the automatic scale spans at least a tenth of its top; 3 times the noise to be counted; 120 K for the optics (the Facts say "assumed").
+- **The table** for Planck's law has 1,024 steps of the logarithm of temperature, and another for the way back. The shader is within 4.2 × 10⁻⁷ of its twin, and the table within 0.5% of the law.
+- **Cost:** some 50 to 75 ms for a body's temperatures, kept until the star has moved on.
+- **Exposures** go down to 0.1 ps (1 ns before): automatic ones of heat near by are some 1 to 30 ps. So the test's list of steps is 51 long, where it was 39. The test that the thermal sensor says "Not built yet" is now one that it has a picture.
+- **Not done:** the telescope's own warmth isn't in the picture. Mirrors at 120 K that give off a tenth of a black body's light would outshine what is under some 99 K: the Moon's night, Saturn and Uranus. At 50 K, as Webb's are, they wouldn't.
+
+**For the steps after it:**
+
+- **Step 14:** heat goes through `SensorBodies.look` like light, so a scene averaged before the optics works for it too. Its temperatures are kept for a moment, so samples within an exposure share them.
+- **Look 2:** whether 120 K should depend on the telescope, and its own heat be drawn; whether the automatic exposure should go by the ground and let lava burn out, as a world with one lava lake is dark but for it; the picosecond times, which are right and odd to read; and frost, without which Mars's winter pole is too cold.

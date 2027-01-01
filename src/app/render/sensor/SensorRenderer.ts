@@ -3,6 +3,7 @@ import {
   HalfFloatType,
   Matrix3,
   NearestFilter,
+  Vector2,
   Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
@@ -10,16 +11,19 @@ import {
 import { FILTERS, type Filter, type Sensor } from '../../../foundation/content/telescopes';
 import {
   autoExposure,
+  autoScale,
   autoStretchOf,
   balanceOf,
   blurPixels,
   BRIGHTEST,
+  COUNTED_FROM,
   EFFICACY,
   electrons,
   eyepieceBrightness,
   haloOf,
   histogramOf,
   inPixels,
+  kelvinAt,
   luminanceOf,
   magnificationOf,
   noiseOf,
@@ -29,6 +33,7 @@ import {
   sharpness,
   wavelengthOf,
   type Bands,
+  type HeatReading,
   type Histogram,
 } from '../../../model/sensing';
 import { shipPointAt, type World } from '../../../model/sim/world';
@@ -207,6 +212,7 @@ export class SensorRenderer {
       settings.exposure,
       settings.stretch,
       settings.balance,
+      settings.scale,
       this.width,
       this.held,
     ];
@@ -255,6 +261,7 @@ export class SensorRenderer {
     const view = shownView(state);
     const pixel = pixelAngleOf(view);
     const atEyepiece = sensor.id === 'eye';
+    const thermal = sensor.id === 'thermal';
     /** The eye sees all three bands at once. */
     const colour = atEyepiece || settings.filter === 'colour';
     const filters: Filter[] = colour
@@ -277,6 +284,7 @@ export class SensorRenderer {
       view,
       this.width,
       detail,
+      thermal,
     );
     this.bodies.draw(this.renderer, seen, this.scene);
 
@@ -410,14 +418,34 @@ export class SensorRenderer {
       const balance = this.balance(sensor, colour, settings.balance, histograms);
       const stretch =
         settings.stretch === 'auto' ? autoStretchOf(histograms, balance) : settings.stretch;
-      this.measured = { each, reading: { exposure, stretch, histograms } };
+      const heat = thermal
+        ? {
+            heat: this.heat(
+              seen,
+              targetOf(state)!,
+              each[0] * seen.unit,
+              c['uRest']!.value as number,
+            ),
+          }
+        : {};
+      this.measured = { each, reading: { exposure, stretch, histograms, ...heat } };
       const now = performance.now();
       if (state.reading === null || now - this.toldAt >= REST_MS) {
         this.toldAt = now;
         useSensors.getState().setReading(this.measured.reading);
       }
     }
-    const { histograms, stretch } = this.measured.reading;
+    const { histograms, stretch, heat } = this.measured.reading;
+    if (heat) {
+      const h = this.passes.uniforms('heat');
+      const { from, to } = settings.scale === 'auto' ? heat : settings.scale;
+      h['uWell']!.value = sensor.fullWell;
+      h['uEach']!.value = each[0] * seen.unit;
+      h['uLeast']!.value = COUNTED_FROM * Math.sqrt(c['uRest']!.value as number);
+      (h['uScale']!.value as Vector2).set(from, to);
+      this.passes.draw('heat', this.counts.texture, null);
+      return true;
+    }
     const s = this.passes.uniforms('shown');
     (s['uBalance']!.value as Vector3).set(
       ...this.balance(sensor, colour, settings.balance, histograms),
@@ -427,6 +455,57 @@ export class SensorRenderer {
     this.passes.setStretch(settings.stretch === 'auto' ? stretch : settings.stretch);
     this.passes.draw('shown', this.counts.texture, null);
     return true;
+  }
+
+  /**
+   * The temperatures of what `sample` has of the target, or of the whole picture if that shows no disc: `each` is how many electrons a W/m²/sr
+   * comes to, and `rest` the noise of an empty pixel, squared.
+   */
+  private heat(seen: SensorView, target: string, each: number, rest: number): HeatReading {
+    const { fullWell } = chosenOf(useSensors.getState()).sensor;
+    const least = COUNTED_FROM * Math.sqrt(rest);
+    const disc = seen.seen.find((s) => s.id === target && s.as === 'disc');
+    const pixels = this.read(this.sample);
+    const { width } = this.sample;
+    const most = (inside: (x: number, y: number) => boolean): [number, number] => {
+      let [low, high] = [Infinity, 0];
+      for (let i = 0; 4 * i < pixels.length; i++) {
+        const at = (k: number) => SAMPLE_OF * k + SAMPLE_OF / 2 + 0.5;
+        if (!inside(at(i % width), at(Math.floor(i / width)))) continue;
+        const n = pixels[4 * i]! * fullWell;
+        if (n < least) continue;
+        low = Math.min(low, n);
+        high = Math.max(high, n);
+      }
+      return [low, high];
+    };
+    // The blur mixes its edge with the sky.
+    const edge = (r: number) => Math.max(0, r - Math.max(3, 0.02 * r));
+    let [low, high] = disc
+      ? most((x, y) => Math.hypot(x - disc.x, y - disc.y) < edge(disc.disc))
+      : [Infinity, 0];
+    if (high === 0) [low, high] = most(() => true);
+    else if (disc) {
+      // Lava can lie between the pixels looked at: no square of the brightest is missed.
+      const squares = this.read(this.brightest);
+      const across = this.brightest.width;
+      const middle = (k: number) => BRIGHTEST_OF * (k + 0.5);
+      for (let i = 0; 4 * i < squares.length; i++) {
+        const away = Math.hypot(
+          middle(i % across) - disc.x,
+          middle(Math.floor(i / across)) - disc.y,
+        );
+        if (away > edge(disc.disc) - BRIGHTEST_OF) continue;
+        high = Math.max(high, Math.min(fullWell, (squares[4 * i]! / seen.unit) * each));
+      }
+    }
+    const kelvin = (n: number) => kelvinAt(n / each);
+    const counted = high > 0;
+    const [coldest, hottest] = counted ? [kelvin(low), kelvin(high)] : [null, null];
+    const ends = counted
+      ? autoScale(coldest!, hottest!)
+      : { from: kelvin(least), to: kelvin(fullWell) };
+    return { ...ends, coldest, hottest, least: kelvin(least), most: kelvin(fullWell) };
   }
 
   private balance(
@@ -489,15 +568,26 @@ export class SensorRenderer {
       return Array.from(out.subarray(0, 3), (h) => fromHalf(h) * k);
     };
     const light = { scene: one(this.scene, 1 / unit), light: one(this.light, 1 / unit) };
-    if (useSensors.getState().sensor !== 'eye')
-      return { ...light, electrons: one(this.counts, well) };
-    // At the eyepiece: cd/m² with the eye's glare, and what the screen shows, read before the browser clears it.
+    /** What the screen shows, drawn again and read before the browser clears it. */
+    const shown = (show: () => void) => {
+      show();
+      const bytes = new Uint8Array(4);
+      const gl = this.renderer.getContext();
+      gl.readPixels(Math.floor(x), Math.floor(y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      return Array.from(bytes.subarray(0, 3));
+    };
+    const { sensor } = useSensors.getState();
+    if (sensor !== 'eye') {
+      const counted = { ...light, electrons: one(this.counts, well) };
+      if (sensor !== 'thermal') return counted;
+      return {
+        ...counted,
+        shown: shown(() => this.passes.draw('heat', this.counts.texture, null)),
+      };
+    }
+    // At the eyepiece: cd/m² with the eye's glare.
     const luminance = this.eye.luminance(one(this.eye.picture, 1) as unknown as Bands);
-    this.eye.show(this.half);
-    const shown = new Uint8Array(4);
-    const gl = this.renderer.getContext();
-    gl.readPixels(Math.floor(x), Math.floor(y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, shown);
-    return { ...light, luminance, shown: Array.from(shown.subarray(0, 3)) };
+    return { ...light, luminance, shown: shown(() => this.eye.show(this.half)) };
   }
 
   private sumAbout(x: number, y: number, half: number): Bands {

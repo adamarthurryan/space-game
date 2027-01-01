@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-590 entries: 518 found, 53 likely, 2 not found, 17 not a single source; 354 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+601 entries: 529 found, 53 likely, 2 not found, 17 not a single source; 359 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -196,6 +196,18 @@ Open access: <https://arxiv.org/abs/1604.05719> · Record: <https://doi.org/10.3
 - Disk dust mass scales as stellar mass^1.3 to 1.9 in 1 to 3 Myr regions.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/disk.ts`
+
+### Archer 2005
+
+Archer, C. L.; Jacobson, M. Z. (2005). Evaluation of global wind power. Journal of Geophysical Research: Atmospheres 110, 2004JD005462.
+
+Record: <https://doi.org/10.1029/2004JD005462>
+
+*Note:* the figure was looked up; the paper wasn't read through.
+
+- The mean wind 10 m over the Earth's land is 3.28 m/s. We use it on every world, which is an assumption.
+
+Used in: `src/model/sensing/warmth.ts`
 
 ### Archinal 2018
 
@@ -408,6 +420,18 @@ Record: <https://doi.org/10.1016/j.pss.2006.05.028>
 - Methane is broken up by sunlight in about 10 to 100 million years, so Titan's methane must be resupplied from inside.
 
 Used in: `planning/notes/body-diversity.md`, `src/generation/systems/evolution/ices.ts`
+
+### Auclair-Desrotour 2020
+
+Auclair-Desrotour, P.; Heng, K. (2020). Atmospheric stability and collapse on tidally locked rocky planets. Astronomy & Astrophysics.
+
+Open access: <https://arxiv.org/abs/2004.07134>
+
+*Note:* the preprint was opened for this figure.
+
+- The bulk drag coefficient of ground under air is taken as 3.4 × 10⁻³, after Wordsworth (2015), ApJ 806, 180, which we didn't open.
+
+Used in: `src/model/sensing/warmth.ts`
 
 ## B
 
@@ -800,8 +824,9 @@ Record: <https://doi.org/10.1103/revmodphys.65.301>
 
 - Describes how a giant planet cools with age.
 - A giant's own heat goes as M^2.64 t^−1.3 as it cools.
+- A giant's own heat is scaled from Jupiter's by M^2.64, at the Sun's age.
 
-Used in: `src/generation/systems/evolution/fieldStrength.ts`, `src/model/surface/aurora.ts`
+Used in: `src/generation/systems/evolution/fieldStrength.ts`, `src/model/surface/aurora.ts`, `src/model/sensing/warmth.ts`
 
 ## C
 
@@ -1970,6 +1995,18 @@ Open access: <https://arxiv.org/abs/0704.1525> · Record: <https://doi.org/10.10
 
 Used in: `src/generation/systems/evolution/deposits/rules/ices.ts`
 
+### Guillot 2009
+
+Guillot, T.; Gautier, D. (2009). Giant Planets. arXiv 0912.2019 (a chapter of Treatise on Geophysics).
+
+Open access: <https://arxiv.org/abs/0912.2019>
+
+*Note:* opened. Its table gives the figures of Pearl and Conrath (1991).
+
+- Effective temperatures: Jupiter 124.4 K, Saturn 95.0, Uranus 59.1, Neptune 59.3.
+
+Used in: `src/model/sensing/warmth.ts`
+
 ### Gunell 2018
 
 Gunell, Maggiolo, Nilsson et al. (2018). Why an intrinsic magnetic field does not protect a planet against atmospheric escape. Astron. Astrophys. 614, L3.
@@ -2090,6 +2127,19 @@ Open access: <https://iopscience.iop.org/article/10.1086/133552/pdf> · Record: 
 - Dust covered about 1% of Hubble's mirror before launch, as specks of 10 to 500 µm whose number falls by the power 4.5 of their radius. It matters most past some 400″.
 
 Used in: `src/foundation/content/telescopes.ts`, `src/model/sensing/halo.ts`, `src/model/sensing/sensing.test.ts`
+
+### Hayne 2017
+
+Hayne, P. O.; Bandfield, J. L.; Siegler, M. A.; Vasavada, A. R. et al. (2017). Global Regolith Thermophysical Properties of the Moon From the Diviner Lunar Radiometer Experiment. Journal of Geophysical Research: Planets 122, 2371-2400.
+
+Open access: <https://arxiv.org/abs/1711.00977> · Record: <https://doi.org/10.1002/2017je005387>
+
+*Note:* the preprint was opened for these figures.
+
+- The Moon's ground has a thermal inertia of 55 ± 2 J m⁻² K⁻¹ s^−½ at 273 K.
+- The Moon's equator is at 385 K at noon, 101 K at midnight and 95 K at the least (its table A2, after Vasavada et al. 2012, J. Geophys. Res. 117, doi 10.1029/2011je003987, which we didn't open).
+
+Used in: `src/model/sensing/warmth.ts`, `src/model/sensing/warmth.test.ts`, `test/smoke/sensors.mjs`
 
 ### Head 1992
 
@@ -3277,6 +3327,18 @@ Open access: <https://onlinelibrary.wiley.com/doi/pdfdirect/10.1029/2002JE001917
 
 Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/lavaWear.ts`
 
+### Li 2011
+
+Li, L.; Nixon, C. A.; Achterberg, R. K.; Smith, M. A. et al. (2011). The global energy balance of Titan. Geophysical Research Letters 38.
+
+Record: <https://doi.org/10.1029/2011gl050053>
+
+*Note:* only the abstract was read.
+
+- Titan gives off 2.84 × 10¹⁴ W, from which we work out an effective temperature of 88 K for a body of its radius with its high air.
+
+Used in: `src/model/sensing/warmth.ts`
+
 ### Li 2018
 
 Li, Jiang, West et al. (2018). Less absorbed solar energy and more internal heat for Jupiter. Nature Communications 9, 3709.
@@ -3284,8 +3346,9 @@ Li, Jiang, West et al. (2018). Less absorbed solar energy and more internal heat
 Open access: <https://www.nature.com/articles/s41467-018-06107-2.pdf> · Record: <https://doi.org/10.1038/s41467-018-06107-2>
 
 - Jupiter gives off 7.485 W/m² of its own heat.
+- The same figure is where the heat of giants without measurements is scaled from.
 
-Used in: `src/generation/systems/evolution/fieldStrength.ts`
+Used in: `src/generation/systems/evolution/fieldStrength.ts`, `src/model/sensing/warmth.ts`
 
 ### Lidov 1962
 
@@ -3655,6 +3718,18 @@ Open access: <https://comptes-rendus.academie-sciences.fr/geoscience/item/10.101
 - The Earth's oldest seas were about as salty as today's.
 
 Used in: `src/generation/systems/evolution/salt.ts`
+
+### Matplotlib inferno
+
+van der Walt, S.; Smith, N. (2015). The colormaps viridis, magma, inferno and plasma, made for matplotlib.
+
+Open access: <https://bids.github.io/colormap/>
+
+*Note:* the page was opened: the colours are under CC0.
+
+- "Inferno" runs from black to pale yellow in steps that look equal, grows lighter all the way, and can be told apart by the colour-blind. We use it from its first tenth up.
+
+Used in: `src/model/sensing/heatScale.ts`
 
 ### Matsuo 2025
 
@@ -4524,6 +4599,19 @@ Open access: <https://nssdc.gsfc.nasa.gov/planetary/text/asteroids.txt>
 
 Used in: `src/generation/scenarios/data/belts.ts`
 
+### NSSDC planetary fact sheets
+
+Williams, D. R. Planetary Fact Sheets. NASA NSSDC.
+
+Open access: <https://nssdc.gsfc.nasa.gov/planetary/planetfact.html>
+
+*Note:* the sheets were opened.
+
+- Venus: Bond albedo 0.77, black-body temperature 226.6 K. Earth: 288 K, 0.294. Mars: 214 K, 0.25.
+- The Moon's equator goes from 95 to 390 K; Mercury's sunlit side from 590 to 725 K.
+
+Used in: `src/model/sensing/warmth.ts`
+
 ## O
 
 ### O'Rourke 2012
@@ -4850,6 +4938,18 @@ Record: <https://doi.org/10.2307/j.ctv1v090nx.12>
 
 Used in: `src/model/surface/craters.ts`
 
+### Piqueux 2021
+
+Piqueux, S.; Müller, N.; Grott, M.; Siegler, M. et al. (2021). Soil Thermophysical Properties Near the InSight Lander Derived From 50 Sols of Radiometer Measurements. Journal of Geophysical Research: Planets 126, e2021JE006859.
+
+Record: <https://doi.org/10.1029/2021JE006859>
+
+*Note:* only its abstract's figure was looked up.
+
+- Mars's soil at InSight has a thermal inertia of 183 ± 25 J m⁻² K⁻¹ s^−½.
+
+Used in: `src/model/sensing/warmth.ts`
+
 ### Pitjeva 2018
 
 Pitjeva, Pitjev (2018). Masses of the Main Asteroid Belt and the Kuiper Belt from the Motions of Planets and Spacecraft. Astronomy Letters 44, 554-566.
@@ -4933,6 +5033,18 @@ Record: <https://doi.org/10.1006/icar.1996.0190>
 - Core-accretion models of Jupiter need about 4 times the minimum-mass nebula's solids at 5 AU.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/cores.ts`
+
+### Presley 1997
+
+Presley, M. A.; Christensen, P. R. (1997). Thermal conductivity measurements of particulate materials 2. Results. Journal of Geophysical Research: Planets 102, 6551-6566.
+
+Record: <https://doi.org/10.1029/96je03303>
+
+*Note:* read only as quoted in arXiv 1910.04520.
+
+- Loose grains carry heat by about the power 0.6 of the pressure of the gas between them, for thin air. We use it up to thick air, which is beyond what they measured.
+
+Used in: `src/model/sensing/warmth.ts`
 
 ### Prettyman 2017
 
@@ -5184,6 +5296,18 @@ Record: <https://doi.org/10.1130/g36511.1>
 - Snowball Earth episodes lasted up to 57 million years (Sturtian).
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/episodes.ts`
+
+### Rossow 1999
+
+Rossow, W. B.; Schiffer, R. A. (1999). Advances in Understanding Clouds from ISCCP. Bulletin of the American Meteorological Society 80, 2261-2287.
+
+Record: <https://doi.org/10.1175/1520-0477(1999)080%3C2261:aiucfi%3E2.0.co;2>
+
+*Note:* only the abstract was read.
+
+- Clouds cover 0.675 of the Earth, and their tops are at 261.5 ± 2.8 K in the mean.
+
+Used in: `src/app/render/sensor/heatBodies.ts`, `src/model/sensing/warmth.ts`, `src/model/sensing/warmth.test.ts`
 
 ### Roy 2014
 
@@ -6027,6 +6151,18 @@ Record: <https://doi.org/10.1126/science.1183445>
 - Earth's magnetic field has lasted at least 3.4 billion years.
 
 Used in: `src/generation/systems/evolution/processes.ts`
+
+### Taylor 1979
+
+Taylor, F. W.; McCleese, D. J.; Diner, D. J. (1979). Polar clearing in the Venus clouds observed from the Pioneer Orbiter. Nature 279, 613-614.
+
+Record: <https://doi.org/10.1038/279613a0>
+
+*Note:* only the abstract was read.
+
+- At 11.5 µm Venus is seen at the tops of its clouds.
+
+Used in: `src/model/sensing/warmth.ts`
 
 ### Thejll 2014
 

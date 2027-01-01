@@ -7,7 +7,7 @@
  * (`pointSource.ts`) → `counts` → `shown`; and two small copies to be read back, `brightest` and `sample`.
  *
  * The eye's (`eyePicture.ts`) start from the same picture: `enter`, its glare by the halo's passes, `optics` for its blur in the dark, `pool` to be read
- * back, and `seen` in place of `counts` and `shown`.
+ * back, and `seen` in place of `counts` and `shown`. The thermal sensor's picture is counted as the CCD's is, and then shown by `heat`.
  */
 
 import {
@@ -29,7 +29,16 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
-import { BURNT_OUT, GAZE_OF, GREY, RINGS_FROM, SCREEN, type Stretch } from '../../../model/sensing';
+import {
+  BURNT_OUT,
+  GAZE_OF,
+  GREY,
+  HEAT_COLOURS,
+  RINGS_FROM,
+  SCREEN,
+  type Stretch,
+} from '../../../model/sensing';
+import { HEAT, heatTables } from './heatBodies';
 
 /** `grain`, of `model/sensing/grain.ts`. */
 export const GRAIN = /* glsl */ `
@@ -296,6 +305,31 @@ void main() {
 }`,
 
   /**
+   * A thermal camera's counts to the colour of their temperature (`kelvinAt`, `HEAT_COLOURS`), from `uScale.x` to `uScale.y` K. Under `uLeast`
+   * electrons nothing was counted for sure: black. `uEach` is how many a W/m²/sr comes to.
+   */
+  heat: /* glsl */ `${HEAD}
+uniform float uWell;
+uniform float uEach;
+uniform float uLeast;
+uniform vec2 uScale;
+const vec3 COLOURS[ ${HEAT_COLOURS.length} ] = vec3[](
+  ${HEAT_COLOURS.map((c) => `vec3( ${[0, 2, 4].map((k) => (parseInt(c.slice(k, k + 2), 16) / 255).toFixed(4)).join(', ')} )`).join(',\n  ')} );
+${HEAT}
+void main() {
+  float n = texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).r * uWell;
+  if ( n < uLeast ) {
+    outColor = vec4( 0.0, 0.0, 0.0, 1.0 );
+    return;
+  }
+  float x = ( kelvinAt( n / uEach ) - uScale.x ) / max( uScale.y - uScale.x, 1e-3 );
+  float at = ${(HEAT_COLOURS.length - 1).toFixed(1)} * clamp( x, 0.0, 1.0 );
+  int k = min( int( at ), ${HEAT_COLOURS.length - 2} );
+  // Colder than the scale it goes dark, over the tenth that its colours are short of black by.
+  outColor = vec4( mix( COLOURS[ k ], COLOURS[ k + 1 ], at - float( k ) ) * clamp( 1.0 + 9.0 * x, 0.0, 1.0 ), 1.0 );
+}`,
+
+  /**
    * The light that the eye's glare leaves where it is (`uKeep`), in units in which a star's true light (`uStar`) fits: the scene has one as
    * anything over `uOver`.
    */
@@ -396,6 +430,13 @@ const UNIFORMS: Record<PassName, () => Record<string, IUniform>> = {
     uColour: { value: false },
     uWell: { value: 1 },
   }),
+  heat: () => ({
+    uWell: { value: 1 },
+    uEach: { value: 1 },
+    uLeast: { value: 0 },
+    uScale: { value: new Vector2(0, 1) },
+    ...heatTables(),
+  }),
   enter: () => ({
     uStar: { value: new Vector3() },
     uOver: { value: 1e30 },
@@ -469,6 +510,8 @@ export class SensorPasses {
 
   dispose(): void {
     for (const m of this.materials.values()) m.dispose();
+    const heat = this.materials.get('heat')?.uniforms;
+    for (const name of ['uRadiances', 'uKelvins']) (heat?.[name]?.value as Texture)?.dispose();
     this.quad.geometry.dispose();
   }
 }

@@ -15,7 +15,15 @@ import { Notifications } from '../alarms/Notifications';
 import { withUnits } from '../layout/Readout';
 import { SurfaceProgress } from '../map/SurfaceProgress';
 import { useFormat } from '../useFormat';
-import { finestDetail, formatSkyAngle, formatSpan, NO_SHIPS, spanAt } from './sensorText';
+import { HeatLegend } from './HeatLegend';
+import {
+  finestDetail,
+  formatSkyAngle,
+  formatSpan,
+  NO_SHIPS,
+  shownScale,
+  spanAt,
+} from './sensorText';
 import styles from './SensorView.module.css';
 
 /**
@@ -36,9 +44,8 @@ export function SensorView() {
   const before = sight && inTheWay(world, ship!, target!);
   const { telescope, sensor } = chosenOf(state);
   const finest = finestDetail(telescope, sensor, settingsOf(state).filter);
-  const somewhere = limitsOf(state) !== null;
-  /** The sensors whose pictures are drawn so far: the thermal one comes in the next step. */
-  const drawn = somewhere && sensor.id !== 'thermal';
+  const drawn = limitsOf(state) !== null;
+  const scale = shownScale(state);
   const name = target === null ? '' : world.system.bodies[target]!.name;
   return (
     <main className={styles['view']} id="sensor-view" aria-label="Sensors view">
@@ -67,19 +74,12 @@ export function SensorView() {
         <div className={styles['placeholder']} data-testid="sensor-placeholder">
           {ship === null ? (
             <p>{NO_SHIPS}. Choose one under Fleets, or go back to the map (M).</p>
-          ) : !somewhere ? (
-            <p>{world.ships[ship]!.name} is nowhere to look from.</p>
           ) : (
-            <>
-              <p className={styles['notice']}>Not built yet</p>
-              <p>
-                The {sensor.name.toLowerCase()} sensor draws no picture so far. Its settings at the
-                right work and are remembered. The eye and the CCD show one.
-              </p>
-            </>
+            <p>{world.ships[ship]!.name} is nowhere to look from.</p>
           )}
         </div>
       )}
+      {drawn && scale && <HeatLegend scale={scale} />}
       <SurfaceProgress />
       <Notifications />
     </main>

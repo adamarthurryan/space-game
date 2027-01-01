@@ -346,7 +346,7 @@ it('shows how far the maps are in the sensors view too, and the alarms', () => {
 });
 
 describe('the picture (sprint 16e)', () => {
-  it("is the CCD's or the eye's, and says what has none yet", () => {
+  it("is the CCD's, the eye's or the thermal sensor's", () => {
     render(<AppShell />);
     act(() => void key('s'));
     expect(screen.getByTestId('picture-stub')).toBeTruthy();
@@ -356,8 +356,45 @@ describe('the picture (sprint 16e)', () => {
       S().setTelescope('class-6m');
       S().setSensor('thermal');
     });
-    expect(screen.queryByTestId('picture-stub')).toBeNull();
-    expect(screen.getByTestId('sensor-placeholder').textContent).toContain('Not built yet');
+    expect(screen.getByTestId('picture-stub')).toBeTruthy();
+    expect(screen.queryByTestId('sensor-placeholder')).toBeNull();
+  });
+
+  it('of heat has a legend, and a scale that can be set in kelvin', async () => {
+    const user = userEvent.setup();
+    render(<AppShell />);
+    act(() => void key('s'));
+    expect(screen.queryByTestId('heat-legend')).toBeNull();
+    act(() => {
+      S().setTelescope('class-6m');
+      S().setSensor('thermal');
+    });
+    // None until there is a picture to go by.
+    expect(screen.queryByTestId('heat-legend')).toBeNull();
+    const heat = { from: 101.4, to: 384.6, coldest: 101.4, hottest: 384.6, least: 80, most: 400 };
+    act(() =>
+      S().setReading({
+        exposure: { seconds: 1e-9 },
+        stretch: { black: 0, white: 1000, curve: 'linear' },
+        histograms: [histogramOf([0, 10, 20], 200_000)],
+        heat,
+      }),
+    );
+    expect(screen.getByTestId('heat-legend').textContent).toContain('200300');
+    expect(panel().textContent).toContain('Coldest101 K');
+    expect(panel().textContent).toContain('Counts from80 K to 400 K');
+    expect(within(panel()).queryByRole('radiogroup', { name: 'Stretch' })).toBeNull();
+    // By hand it starts from what is shown.
+    pick('Temperature scale', 'Set');
+    expect(settingsOf(S()).scale).toEqual({ from: 101, to: 385 });
+    const from = within(panel()).getByLabelText('From');
+    await user.clear(from);
+    await user.type(from, '200{Enter}');
+    expect(settingsOf(S()).scale).toEqual({ from: 200, to: 385 });
+    await user.clear(from);
+    await user.type(from, '500{Enter}');
+    expect(settingsOf(S()).scale).toEqual({ from: 200, to: 385 });
+    expect(panel().textContent).toContain('The coldest has to be under the hottest');
   });
 
   it("outlines the telescope's real field where the picture shows more", () => {

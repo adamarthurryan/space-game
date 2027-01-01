@@ -11,7 +11,7 @@ import { evenPoints, smoothstep } from './sphere';
 const EVENING_PRESSURE = 1;
 
 /** The coldest a night side gets, as a share of the mean sunlight: about 100 K on Mercury's of 440 K. */
-const NIGHT_LIGHT = 0.003;
+export const NIGHT_LIGHT = 0.003;
 
 const p2 = (x: number): number => (3 * x * x - 1) / 2;
 
@@ -20,13 +20,20 @@ export interface Climate {
   at(x: number, y: number, z: number): number;
 }
 
+/** What it goes by: of a `SurfaceInput`, or said for a real planet, which has none (`model/sensing/warmth.ts`). */
+export interface ClimateInput extends Pick<SurfaceInput, 'frame' | 'tilt'> {
+  world: Pick<SurfaceInput['world'], 'surface' | 'temperature'> & {
+    atmosphere: { pressure?: number };
+  };
+}
+
 /**
  * Sunlight by place, and the temperature that goes as its fourth root, evened out by the air and scaled to
  * the world's mean. By latitude: 1 − ⅝ P₂(cos β) P₂(sin φ), β the tilt, the leading term of the
  * year's mean (Nadeau & McGehee 2017, as in the generator's `capEdge.ts`). On a locked planet: the
  * height of its star, and night on the far side.
  */
-export function climateOf(input: SurfaceInput): Climate {
+export function climateOf(input: ClimateInput): Climate {
   const { world, frame, tilt } = input;
   // A giant's air has no floor and no pressure there, and carries heat well; less so the hotter the day side,
   // whose air cools before it can cross to the night (Perez-Becker & Showman 2013).

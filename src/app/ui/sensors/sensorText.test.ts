@@ -7,6 +7,7 @@ import {
   CURVES,
   bandText,
   exposureRefusal,
+  firstScale,
   eyepieceRows,
   eyeRows,
   fieldRefusal,
@@ -15,6 +16,7 @@ import {
   formatElectrons,
   formatExposure,
   formatSkyAngle,
+  heatRows,
   formatSpan,
   histogramLine,
   histogramRows,
@@ -22,6 +24,9 @@ import {
   parseElectrons,
   parseExposure,
   parseSkyAngle,
+  parseTemperature,
+  scaleRefusal,
+  scaleTicks,
   SENSOR_HINT,
   sensorRefusal,
   SHORTEST,
@@ -49,7 +54,7 @@ describe('integration times (S16e-18)', () => {
   });
 
   it('reads back what it shows, within its rounding, over the whole range', () => {
-    for (let s = 1e-9; s < 3600; s *= 1.37) {
+    for (let s = SHORTEST; s < 3600; s *= 1.37) {
       const text = formatExposure(s);
       // Above a minute the seconds are cut off.
       expect(Math.abs(parseExposure(text, text)! / s - 1), text).toBeLessThan(0.017);
@@ -76,24 +81,24 @@ describe('integration times (S16e-18)', () => {
     expect(exposureRefusal(3600)).toBeNull();
     expect(exposureRefusal(3601)).toBe('At most 1 h 00 min');
     expect(exposureRefusal(SHORTEST)).toBeNull();
-    for (const s of [0, -1, NaN]) expect(exposureRefusal(s)).toBe('At least 1.00 ns');
+    for (const s of [0, -1, NaN]) expect(exposureRefusal(s)).toBe('At least 0.100 ps');
   });
 
   it('steps by 1, 2, 5 from end to end and back', () => {
     const up = [SHORTEST];
     while (up.at(-1)! < 3600) up.push(stepExposure(up.at(-1)!, true));
     expect(up.slice(0, 5).map(formatExposure)).toEqual([
-      '1.00 ns',
-      '2.00 ns',
-      '5.00 ns',
-      '10.0 ns',
-      '20.0 ns',
+      '0.100 ps',
+      '0.200 ps',
+      '0.500 ps',
+      '1.00 ps',
+      '2.00 ps',
     ]);
     expect(up.at(-2)).toBeCloseTo(2000, 6);
-    expect(up).toHaveLength(39);
+    expect(up).toHaveLength(51);
     const down = [3600];
     while (down.at(-1)! > SHORTEST) down.push(stepExposure(down.at(-1)!, false));
-    expect(down).toHaveLength(39);
+    expect(down).toHaveLength(51);
     expect(stepExposure(3600, true)).toBe(3600);
     expect(stepExposure(0.003, true)).toBeCloseTo(0.005, 12);
     expect(stepExposure(0.003, false)).toBeCloseTo(0.002, 12);
@@ -178,6 +183,51 @@ describe('telescopes and sensors', () => {
         ['Real field', '2.70′ × 2.70′'],
       ],
     );
+  });
+});
+
+describe('temperatures (step 13)', () => {
+  it('reads them in kelvin, and refuses a scale that goes nowhere', () => {
+    expect(parseTemperature('288 K')).toBe(288);
+    expect(parseTemperature('95.5k')).toBe(95.5);
+    for (const bad of ['', '-5', '20 °C']) expect(parseTemperature(bad), bad).toBeNull();
+    expect(scaleRefusal({ from: 95, to: 385 })).toBeNull();
+    expect(scaleRefusal({ from: 300, to: 300 })).toBe('The coldest has to be under the hottest');
+    expect(scaleRefusal({ from: 5, to: 300 })).toBe('At least 20 K');
+    expect(scaleRefusal({ from: 95, to: 9000 })).toBe('At most 6500 K');
+    const heat = { from: 95.4, to: 384.2, coldest: 95.4, hottest: 384.2, least: 80, most: 400 };
+    expect(scaleRefusal(firstScale(heat))).toBeNull();
+    expect(firstScale(heat)).toEqual({ from: 95, to: 385 });
+    expect(scaleRefusal(firstScale(undefined))).toBeNull();
+  });
+  it('marks a scale at round temperatures, a few of them', () => {
+    expect(scaleTicks({ from: 95, to: 385 })).toEqual([100, 200, 300]);
+    expect(scaleTicks({ from: 215, to: 238 })).toEqual([215, 220, 225, 230, 235]);
+    for (const [from, to] of [
+      [20, 21],
+      [100, 105],
+      [60, 99],
+      [300, 2400],
+      [20, 6500],
+    ] as const) {
+      const ticks = scaleTicks({ from, to });
+      expect(ticks.length, `${from} to ${to}`).toBeGreaterThanOrEqual(2);
+      expect(ticks.length, `${from} to ${to}`).toBeLessThanOrEqual(7);
+    }
+  });
+  it('says what was lost in the grain and what filled a pixel', () => {
+    const read = { least: 118, most: 407 };
+    expect(heatRows({ ...read, coldest: 118.3, hottest: 384 })).toEqual([
+      ['Coldest', 'under 118 K'],
+      ['Hottest', '384 K'],
+      ['Counts from', '118 K to 407 K'],
+    ]);
+    expect(heatRows({ ...read, coldest: null, hottest: null })[1]![1]).toBe('none over 118 K');
+    expect(heatRows({ ...read, coldest: 200, hottest: 407 })[1]![1]).toBe('over 407 K');
+  });
+  it('the facts say that the limit on warm optics is assumed', () => {
+    const rows = telescopeFacts(telescopeById('class-6m'), SENSORS.thermal, 'clear', null, String);
+    expect(rows.at(-1)).toEqual(['Heat needs optics', 'under 120 K (assumed)']);
   });
 });
 

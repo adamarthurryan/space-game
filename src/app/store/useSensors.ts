@@ -23,6 +23,8 @@ import {
   type Exposure,
   type EyeCondition,
   type FieldLimits,
+  type HeatReading,
+  type HeatScale,
   type Histogram,
   type Stretch,
   type TargetSize,
@@ -64,6 +66,8 @@ export interface SensorSettings {
   exposure: 'auto' | Exposure;
   stretch: 'auto' | Stretch;
   balance: Balance;
+  /** The thermal sensor's: which temperatures its colours go from and to. */
+  scale: 'auto' | HeatScale;
 }
 
 /**
@@ -75,6 +79,8 @@ export interface SensorReading {
   exposure: Exposure;
   stretch: Stretch;
   histograms: readonly Histogram[];
+  /** The thermal sensor's temperatures; absent on another's. */
+  heat?: HeatReading;
 }
 
 /** How the eye at the eyepiece fares, for the panel: written as `SensorReading` is, and null but while the eye has a picture. */
@@ -134,6 +140,7 @@ const defaults = (sensor: SensorId): Omit<SensorSettings, 'view' | 'framed'> => 
   exposure: 'auto',
   stretch: 'auto',
   balance: 'star',
+  scale: 'auto',
 });
 
 /** How a body looks from a ship now: its distance, km, and its size on the sky, with its moons'. */

@@ -13,6 +13,7 @@ import {
 } from '../../../foundation/content/telescopes';
 import {
   bandOf,
+  KELVINS,
   LONGEST,
   colourLeft,
   magnificationOf,
@@ -22,11 +23,18 @@ import {
   type Balance,
   type EyeCondition,
   type FieldLimits,
+  type HeatReading,
+  type HeatScale,
   type Histogram,
   type Stretch,
   type View,
 } from '../../../model/sensing';
-import type { EyeReading } from '../../store/useSensors';
+import {
+  settingsOf,
+  type EyeReading,
+  type SensorReading,
+  type SensorsState,
+} from '../../store/useSensors';
 import { formatDuration, formatTemperature } from '../format';
 import { parseDuration } from '../parse';
 
@@ -40,11 +48,12 @@ function threeFigures(x: number): string {
 }
 const roundsTo = (x: number) => Number(x.toPrecision(3));
 
-// Integration times (S16e-18). The automatic ones go from under a microsecond to an hour.
+// Integration times (S16e-18). The automatic ones go from some picoseconds to an hour.
 
-/** Seconds: the shortest that can be set, a choice. The brightest worlds in the largest telescope need some thirty times as long. */
-export const SHORTEST = 1e-9;
+/** Seconds: the shortest that can be set, a choice. A thermal picture of a hot world near by, in the largest telescope, needs about as little. */
+export const SHORTEST = 1e-13;
 const SUBSECOND: readonly [unit: string, seconds: number][] = [
+  ['ps', 1e-12],
   ['ns', 1e-9],
   ['µs', 1e-6],
   ['ms', 1e-3],
@@ -61,12 +70,11 @@ export function formatExposure(seconds: number): string {
 
 /** Seconds from `250 µs` (or `us`), `3ms`, `1/250 s`, `2.7`, `2 min 53 s` or `1 h`. A bare number is in the unit the field shows. */
 export function parseExposure(text: string, shown = ''): number | null {
-  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)(?:\s*\/\s*(\d+(?:\.\d*)?))?\s*(ns|[uµμ]s|ms|s)?\s*$/i.exec(
-    text,
-  );
+  const m =
+    /^\s*(\d+(?:\.\d*)?|\.\d+)(?:\s*\/\s*(\d+(?:\.\d*)?))?\s*(ps|ns|[uµμ]s|ms|s)?\s*$/i.exec(text);
   if (!m) return parseDuration(text);
   // A fraction is a shutter's, in seconds.
-  const bare = m[2] ? 's' : (/^[\d.]+ (ns|µs|ms|s)$/.exec(shown)?.[1] ?? 's');
+  const bare = m[2] ? 's' : (/^[\d.]+ (ps|ns|µs|ms|s)$/.exec(shown)?.[1] ?? 's');
   const unit = (m[3] ?? bare).toLowerCase().replace(/[uμµ]s/, 'µs');
   const size = SUBSECOND.find(([u]) => u === unit)![1];
   const value = (Number(m[1]) / Number(m[2] ?? 1)) * size;
@@ -194,6 +202,9 @@ export function telescopeFacts(
     ['Optics', `${COOLING[telescope.cooling]}, ${formatTemperature(telescope.opticsTemperature)}`],
     ['Real field', `${formatSkyAngle(width)} × ${formatSkyAngle(height)}`],
   );
+  // No instrument's own figure: say so where it is used.
+  if (sensor.needsBelow !== null)
+    rows.push(['Heat needs optics', `under ${formatTemperature(sensor.needsBelow)} (assumed)`]);
   return rows;
 }
 
@@ -327,3 +338,76 @@ export function histogramLine(h: Histogram): string {
     full > 0 ? `${shareText(full)} saturated` : fullness(h),
   ].join(' · ');
 }
+
+// Temperatures: the thermal sensor's scale.
+
+/** K from `288`, `288 K` or `95.5 K`. */
+export function parseTemperature(text: string): number | null {
+  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)\s*k?\s*$/i.exec(text);
+  return m ? Number(m[1]) : null;
+}
+/** K: what the two ends of a scale are at least apart, so that its numbers differ. */
+const APART = 1;
+/** Why a scale can't be set, or null. */
+export function scaleRefusal({ from, to }: HeatScale): string | null {
+  const [least, most] = KELVINS;
+  if (from < least) return `At least ${formatTemperature(least)}`;
+  if (to > most) return `At most ${formatTemperature(most)}`;
+  return to - from >= APART ? null : 'The coldest has to be under the hottest';
+}
+/** What a scale set by hand starts from: the picture's own, in whole kelvins, or from the Moon's night to its noon. */
+export const firstScale = (heat: HeatReading | undefined): HeatScale =>
+  heat
+    ? {
+        from: Math.max(KELVINS[0], Math.floor(heat.from)),
+        to: Math.min(KELVINS[1], Math.ceil(heat.to)),
+      }
+    : { from: 95, to: 385 };
+/** The scale that the thermal picture on the screen is drawn by; null for another sensor's, or before there is one. */
+export function shownScale(
+  state: SensorsState & { reading: SensorReading | null },
+): HeatScale | null {
+  if (state.sensor !== 'thermal') return null;
+  const { scale } = settingsOf(state);
+  return scale === 'auto' ? (state.reading?.heat ?? null) : scale;
+}
+/** Some three to six round temperatures between a scale's ends. */
+export function scaleTicks({ from, to }: HeatScale): number[] {
+  const rough = (to - from) / 5;
+  const decade = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(1, decade * ([1, 2, 5, 10].find((k) => k * decade >= rough) ?? 10));
+  const ticks = [];
+  for (let k = Math.ceil(from / step); k * step <= to; k++) ticks.push(k * step);
+  return ticks;
+}
+/** What the picture says of the target's heat. */
+export function heatRows({
+  coldest,
+  hottest,
+  least,
+  most,
+}: Omit<HeatReading, 'from' | 'to'>): [string, string][] {
+  const none = `none over ${formatTemperature(least)}`;
+  const isLost = coldest !== null && coldest < 1.03 * least;
+  return [
+    [
+      'Coldest',
+      coldest === null
+        ? none
+        : isLost
+          ? `under ${formatTemperature(least)}`
+          : formatTemperature(coldest),
+    ],
+    [
+      'Hottest',
+      hottest === null
+        ? none
+        : hottest >= 0.999 * most
+          ? `over ${formatTemperature(most)}`
+          : formatTemperature(hottest),
+    ],
+    ['Counts from', `${formatTemperature(least)} to ${formatTemperature(most)}`],
+  ];
+}
+export const HEAT_HINT =
+  "As hot as a black body this bright. What fills less than a pixel reads too cold, and so does a world's edge.";

@@ -41,6 +41,7 @@ import { ringLight, ringShare, stripAlpha } from '../planetRings';
 import { MAP_LIFT } from '../starMaterial';
 import type { SurfaceTextures } from '../surfaceTextures';
 import { AROUND, AROUND_OF, aroundSize } from './halo';
+import { HeatBodies, starsHeat } from './heatBodies';
 import { inPicture, lookAt, placeIn, type Placed, type SensorFrame } from './sensorFrame';
 
 /**
@@ -129,6 +130,11 @@ export class SensorBodies {
   /** The same for the picture's surroundings, which are drawn small. */
   private readonly oneAround = single();
   private readonly laid: { scene: Scene; camera: OrthographicCamera; material: RawShaderMaterial };
+  /** Made when a thermal picture is first wanted. */
+  private heat: HeatBodies | null = null;
+  /** …and whether the one that `look` last made is one, and its time. */
+  private thermal = false;
+  private t = 0;
   /** By `order`, this frame: where from the ship, and the light of each star there. */
   private at: Vec3[] = [];
   private lights: Bands[][] = [];
@@ -187,6 +193,7 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
   }
   /** W/m² in each band at a place, from a body as a point. */
   private flux(i: number, from: Vec3): Bands {
+    if (this.thermal) return this.warmthFrom(i, from);
     const { radius, star } = this.body(i);
     const at = this.at[i]!;
     const distance = norm(sub(at, from));
@@ -208,6 +215,16 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
       );
     });
     return all;
+  }
+
+  /** The same of what it gives off, in the thermal sensor's band, which is the first. Rings are left out: they are far colder than what they go round. */
+  private warmthFrom(i: number, from: Vec3): Bands {
+    const { radius, star } = this.body(i);
+    const way = sub(from, this.at[i]!);
+    const light = star
+      ? starsHeat(star.temperature)
+      : this.heat!.mean(this.layer.bodies[i]!, this.means[i]!, this.t, way);
+    return [light * Math.PI * (radius / norm(way)) ** 2, 0, 0];
   }
 
   /** What a planet's rings give back of a star's light (`ringShare`), and the cosine they are seen at. */
@@ -238,7 +255,7 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
 
   /**
    * Works out a picture from a place at a time: which bodies show a disc, which are points and which are behind another, each one's light, and
-   * asks for the maps it needs.
+   * asks for the maps it needs. `thermal`: by the heat they give off (`HeatBodies`), in the first band, and no light of their stars.
    */
   look(
     t: number,
@@ -248,8 +265,12 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
     view: View,
     width: number,
     detail: SurfaceDetail,
+    thermal = false,
   ): SensorView {
     const { frame, layer, system } = this;
+    this.thermal = thermal;
+    this.t = t;
+    if (thermal) this.heat ??= new HeatBodies(system);
     updateFrameBodies(frame, system, t);
     const { world, order, indexOf } = frame;
     const from = 3 * indexOf[parent]!;
@@ -324,7 +345,13 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
     let stars = DARK;
     for (const { i } of this.discs) {
       const { star } = this.body(i);
-      if (star) stars = most(stars, surfaceOf(star.temperature));
+      if (star)
+        stars = most(
+          stars,
+          thermal ? [starsHeat(star.temperature), 0, 0] : surfaceOf(star.temperature),
+        );
+      else if (thermal)
+        ground = most(ground, [this.heat!.brightest(layer.bodies[i]!, this.means[i]!, t), 0, 0]);
       else ground = most(ground, times(this.lights[i]!.reduce(sum, DARK), 1 / Math.PI));
     }
     const sky = pixelAngleOf(view) ** 2;
@@ -463,13 +490,14 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
       );
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
-      this.light(i, unit);
+      if (this.thermal) this.heat!.put(b, this.means[i]!, this.t, unit);
+      else this.light(i, unit);
       const box = boxOf(placed, (placed.disc * reach) / radius, width, height);
       one.scissor.set(...box);
-      b.mesh.visible = true;
+      b.mesh.visible = !this.thermal;
       renderer.setRenderTarget(one);
       renderer.clear();
-      renderer.render(this.scene, camera);
+      renderer.render(this.thermal ? this.heat!.scene : this.scene, camera);
       b.mesh.visible = false;
       to.scissorTest = true;
       to.scissor.set(...box);
@@ -527,6 +555,7 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
   }
 
   dispose(): void {
+    this.heat?.dispose();
     this.layer.dispose();
     this.one.dispose();
     this.oneAround.dispose();

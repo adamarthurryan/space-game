@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { FILTERS, SENSORS, TELESCOPES } from '../../../foundation/content/telescopes';
-import { zoomBy, type Stretch } from '../../../model/sensing';
+import { zoomBy, type HeatReading, type HeatScale, type Stretch } from '../../../model/sensing';
 import {
   chosenOf,
   limitsOf,
@@ -18,6 +18,7 @@ import { withUnits } from '../layout/Readout';
 import { Section } from '../layout/Section';
 import { useStickySections } from '../layout/useStickySections';
 import { Rows } from '../panels/Rows';
+import { formatTemperature } from '../format';
 import { useFormat } from '../useFormat';
 import { Choice } from './Choice';
 import { Histogram } from './Histogram';
@@ -32,16 +33,21 @@ import {
   fieldRefusal,
   filterHint,
   FIRST_EXPOSURE,
+  firstScale,
   firstStretch,
   formatElectrons,
   formatExposure,
   formatSkyAngle,
   formatSpan,
+  HEAT_HINT,
+  heatRows,
   NO_SHIPS,
   parseElectrons,
   PUPIL_HINT,
   parseExposure,
   parseSkyAngle,
+  parseTemperature,
+  scaleRefusal,
   SENSOR_HINT,
   sensorRefusal,
   spanAt,
@@ -107,6 +113,7 @@ function Controls({ ship }: { ship: string }) {
   const view = shownView(state);
   const { exposure, stretch } = settings;
   const counts = sensor.id !== 'eye';
+  const thermal = sensor.id === 'thermal';
   // A field starts afresh, its half-typed text gone, when it comes to stand for another sensor's setting.
   const key = `${ship}/${telescope.id}/${sensor.id}/${target}`;
 
@@ -292,45 +299,57 @@ function Controls({ ship }: { ship: string }) {
 
       {counts && (
         <Section id="sensors.stretch" title="Display" defaultOpen>
-          <Choice
-            label="Stretch"
-            value={stretch === 'auto' ? 'auto' : 'set'}
-            options={AUTO_OR_SET}
-            onChange={(id) =>
-              change({
-                stretch: id === 'auto' ? 'auto' : firstStretch(sensor, reading?.stretch ?? null),
-              })
-            }
-          />
-          {stretch === 'auto' ? (
-            <p className={styles['hint']}>Black at the darkest pixel, white at the brightest</p>
+          {thermal ? (
+            <TemperatureScale
+              scale={settings.scale}
+              heat={reading?.heat}
+              fieldKey={key}
+              onChange={(scale) => change({ scale })}
+            />
           ) : (
             <>
-              <div className={styles['points']}>
-                {(['black', 'white'] as const).map((point) => (
-                  <QuantityField
-                    key={`${key}/${point}`}
-                    label={point === 'black' ? 'Black' : 'White'}
-                    value={stretch[point]}
-                    format={formatElectrons}
-                    parse={parseElectrons}
-                    invalidText="A count of electrons"
-                    nudge={{ step: Math.max(1, Math.round(stretch.white * 0.05)) }}
-                    onCommit={(n) => setPoints({ ...stretch, [point]: n })}
-                  />
-                ))}
-              </div>
               <Choice
-                label="Curve"
-                value={stretch.curve}
-                options={CURVES}
-                onChange={(curve) => change({ stretch: { ...stretch, curve } })}
+                label="Stretch"
+                value={stretch === 'auto' ? 'auto' : 'set'}
+                options={AUTO_OR_SET}
+                onChange={(id) =>
+                  change({
+                    stretch:
+                      id === 'auto' ? 'auto' : firstStretch(sensor, reading?.stretch ?? null),
+                  })
+                }
               />
+              {stretch === 'auto' ? (
+                <p className={styles['hint']}>Black at the darkest pixel, white at the brightest</p>
+              ) : (
+                <>
+                  <div className={styles['points']}>
+                    {(['black', 'white'] as const).map((point) => (
+                      <QuantityField
+                        key={`${key}/${point}`}
+                        label={point === 'black' ? 'Black' : 'White'}
+                        value={stretch[point]}
+                        format={formatElectrons}
+                        parse={parseElectrons}
+                        invalidText="A count of electrons"
+                        nudge={{ step: Math.max(1, Math.round(stretch.white * 0.05)) }}
+                        onCommit={(n) => setPoints({ ...stretch, [point]: n })}
+                      />
+                    ))}
+                  </div>
+                  <Choice
+                    label="Curve"
+                    value={stretch.curve}
+                    options={CURVES}
+                    onChange={(curve) => change({ stretch: { ...stretch, curve } })}
+                  />
+                </>
+              )}
             </>
           )}
           <h5 className={styles['label']}>Histogram</h5>
           {reading ? (
-            <Histogram histograms={reading.histograms} stretch={reading.stretch} />
+            <Histogram histograms={reading.histograms} stretch={thermal ? null : reading.stretch} />
           ) : (
             <p className={styles['hint']}>None until there is a picture</p>
           )}
@@ -365,5 +384,54 @@ function Controls({ ship }: { ship: string }) {
         />
       </Section>
     </section>
+  );
+}
+
+/** The thermal sensor's place of a stretch: which temperatures its colours go between, and those of the target. */
+function TemperatureScale({
+  scale,
+  heat,
+  fieldKey,
+  onChange,
+}: {
+  scale: 'auto' | HeatScale;
+  heat: HeatReading | undefined;
+  fieldKey: string;
+  onChange: (scale: 'auto' | HeatScale) => void;
+}) {
+  const setEnd = (next: HeatScale): string | null => {
+    const refusal = scaleRefusal(next);
+    if (!refusal) onChange(next);
+    return refusal;
+  };
+  return (
+    <>
+      <Choice
+        label="Temperature scale"
+        value={scale === 'auto' ? 'auto' : 'set'}
+        options={AUTO_OR_SET}
+        onChange={(id) => onChange(id === 'auto' ? 'auto' : firstScale(heat))}
+      />
+      {scale === 'auto' ? (
+        <p className={styles['hint']}>Colours from the coldest of the target to its hottest</p>
+      ) : (
+        <div className={styles['points']}>
+          {(['from', 'to'] as const).map((end) => (
+            <QuantityField
+              key={`${fieldKey}/${end}`}
+              label={end === 'from' ? 'From' : 'To'}
+              value={scale[end]}
+              format={formatTemperature}
+              parse={parseTemperature}
+              invalidText="A temperature: 288 K"
+              nudge={{ step: 5 }}
+              onCommit={(kelvin) => setEnd({ ...scale, [end]: kelvin })}
+            />
+          ))}
+        </div>
+      )}
+      {heat && <Rows rows={heatRows(heat)} label="Temperatures" />}
+      <p className={styles['hint']}>{HEAT_HINT}</p>
+    </>
   );
 }
