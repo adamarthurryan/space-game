@@ -161,6 +161,42 @@ const cases: Case[] = [
     target: '../../model/surface/features',
     expected: [],
   },
+  // Sprint 16e: sensing sees worlds and their surfaces, never ships (planning/sprint-16e.md).
+  {
+    file: 'src/model/sensing/bad.ts',
+    code: "import { createWorld } from '../sim/world';\nexport const x = createWorld;\n",
+    target: '../sim/world',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/model/sensing/bad.ts',
+    code: "import { generateSystem } from '../../generation/systems/generate';\nexport const x = generateSystem;\n",
+    target: '../../generation/systems/generate',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/model/surface/bad.ts',
+    code: "import { sharpness } from '../sensing/index';\nexport const x = sharpness;\n",
+    target: '../sensing/index',
+    expected: [LAYER],
+  },
+  {
+    file: 'src/model/sensing/bad.ts',
+    code: 'export const x = Math.random();\n',
+    expected: [RESTRICTED_PROPERTY],
+  },
+  {
+    file: 'src/model/sensing/ok.ts',
+    code: "import { heatMap } from '../surface/heat';\nexport const x = heatMap;\n",
+    target: '../surface/heat',
+    expected: [],
+  },
+  {
+    file: 'src/model/sensing/ok.ts',
+    code: "import { TELESCOPES } from '../../foundation/content/telescopes';\nexport const x = TELESCOPES;\n",
+    target: '../../foundation/content/telescopes',
+    expected: [],
+  },
   // Sprint 2 (planning/archive/sprint-2.md, "Lint rules").
   {
     file: 'src/model/sim/bad.ts',

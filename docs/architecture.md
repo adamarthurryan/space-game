@@ -25,6 +25,7 @@ src/
   model/        The state of the game, and how it advances
     system/       The solar system: star, bodies, orbits, spin, present-day worlds, deposits, rings, belts; later sites
     surface/      How each generated world looks: placed features, physical layers, colour, normal and glow maps, clouds, aurorae (sprint 16d)
+    sensing/      What a telescope's sensors make of a world: light in real units, optics, CCD, eye (sprint 16e, signatures so far)
     sim/          Clock, event queue, ships, stations, trajectories, nodes, thrust arcs, environment
     knowledge/ *  Survey: detection, orbit determination, assays
     economy/ *    Stockpiles, facilities, production, construction, crew, ecosystem & population
@@ -45,7 +46,7 @@ src/
 
 - **Dependency rule:** each layer imports only from the layers before it in this list, plus `content/`, so a group never imports a later group. Nothing outside `app/` may import React or Three.js. ESLint import rules enforce this (`eslint.config.js`).
 - **The solar system and the game state are separate** (decision 524). `system/` holds what is true about the place, as generated. It never changes during play. `sim/`, `knowledge/` and `economy/` hold what changes, keyed by body ID: a body's geology says what deposits it started with, and the economy records what has been mined.
-- **The system generator works without a game** (decision 525). `surface/`, in the same way, sees only `math/`, `orbital/`, `content/` and `system/`, never the generator: a surface is made from saved facts alone (S16d-18 in `planning/sprint-16d.md`). `systems/` may import only `math/`, `orbital/`, `content/` and `system/`: no ships, clock or world, so many systems can be generated, rated and offered before a run starts. Its working bodies, which evolve through the stages of a system's history, are private types; its last step converts them to the `system/` model.
+- **The system generator works without a game** (decision 525). `surface/`, in the same way, sees only `math/`, `orbital/`, `content/` and `system/`, never the generator: a surface is made from saved facts alone (S16d-18 in `planning/sprint-16d.md`). `sensing/` sees only `math/`, `content/`, `system/` and `surface/`: no ships, so a viewer's place is a plain vector. `systems/` may import only `math/`, `orbital/`, `content/` and `system/`: no ships, clock or world, so many systems can be generated, rated and offered before a run starts. Its working bodies, which evolve through the stages of a system's history, are private types; its last step converts them to the `system/` model.
 - **The real solar system is a placeholder for play testing** (decision 526). It is scenario data in `scenarios/`, and nothing in `system/` or `systems/` is designed around it.
 - **Rules that span layers live in `game/actions.ts`.** Every player action (`addNode`, `runTool`, `setAlarm`, `assignRoute`, `queueConstruction`, …) goes through it. It checks the rules that need knowledge of higher layers (for example, a transfer target's orbit must be known well enough), then calls into `planning/`, `sim/` or `economy/`. Lower layers never check those rules themselves.
 - **Content as data:** ship module types and other game content are typed data files, separate from code that uses them (see [Content files](#content-files)).
@@ -58,12 +59,13 @@ src/
     math/       vec3.ts, units.ts, time.ts, roots.ts, rng.ts, pqueue.ts
     orbital/    elements.ts, kepler.ts, propagate.ts, soi.ts, lambert.ts, frames.ts, passages.ts,
                 approach.ts, integrate.ts, sample.ts
-    content/    types.ts, registry.ts, resources.ts, materials.ts, designs.ts, recipes.ts, structures.ts,
-                modules/ (one file per module type)
+    content/    types.ts, registry.ts, resources.ts, materials.ts, designs.ts, telescopes.ts, recipes.ts,
+                structures.ts, modules/ (one file per module type)
   model/
     system/     body.ts, orientation.ts, testSystem.ts (test support)
     surface/    input.ts, features.ts, sites.ts, layers.ts, makeup.ts, paint.ts, slopes.ts, glow.ts, tint.ts,
                 weather.ts, clouds.ts, airHeight.ts, aurora.ts, kinds/ (one file per family of world, and what they share)
+    sensing/    light.ts, optics.ts, framing.ts, ccd.ts, stretch.ts, eye.ts
     sim/        clock.ts, events.ts, ship.ts, station.ts, fleet.ts, shipStatus.ts, target.ts,
                 trajectory.ts, burn.ts, maneuver.ts, upcoming.ts, thrustArc.ts, proximity.ts, stack.ts, alarms.ts,
                 environment/ (radiation.ts, solar.ts), world.ts

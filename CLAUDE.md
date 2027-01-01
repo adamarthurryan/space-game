@@ -54,7 +54,7 @@ Development planning is in the `planning` folder:
 Source code is in `src/`, in five groups of layers, lowest first (see "Layered structure" in `docs/architecture.md`):
 
 - `foundation/` — `math/`, `orbital/`, `content/`: pure tools and game data
-- `model/` — `system/` (the solar system, read-only during play), `surface/` (how generated worlds look, from their saved facts; sprint 16d), `sim/` (ships, trajectories, clock, events)
+- `model/` — `system/` (the solar system, read-only during play), `surface/` (how generated worlds look, from their saved facts; sprint 16d), `sensing/` (what a telescope's sensors make of a world; sprint 16e), `sim/` (ships, trajectories, clock, events)
 - `generation/` — `scenarios/` (starting worlds); `systems/` (the procedural system generator)
 - `gameplay/` — `planning/` (maneuver tools), `game/` (player actions, saves)
 - `app/` — `store/`, `render/`, `ui/`

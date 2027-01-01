@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** planned, not started. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** under way: step 1 of 16 is built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -542,4 +542,16 @@ Noted in the discussion, and not for this sprint:
 
 ## Build notes
 
-None yet.
+### Step 1: Interface
+
+- **Built:** `foundation/content/telescopes.ts` (eight telescopes, three sensors, five filters, each with sources); `model/sensing/` with its types and signatures, `index.ts` and `CLAUDE.md`; `model/surface/heat.ts` (`HeatMap`, `heatMap`, `glowOf`); `MagneticField` and `OnceMolten` in `model/system/body.ts`; the types of `app/store/useSensors.ts`; the layer's rule, with its cases in `test/lint/layers.test.ts`. Functions not built throw, naming their step. Nothing in the game uses any of it yet.
+- **Left to step 4:** `SystemRecord` and `recordFacts.ts`. The record's type needs `SystemSummary` and `HistoryEntry`, which `model/` can't import from the generator, and a second copy of them would be worse than none.
+- **Left to step 5:** `field`, `onceMolten` and the oceans' `salt` on `WorldFacts`, as nothing fills them yet. `ocean` is a plain state (`OceanState`), not an object, so `salt` needs a place: an optional field of `WorldFacts` beside it is the simplest.
+- **For step 3:** one temperature and a share of melt per pixel don't hold all that `glow.ts` paints from. Melt has a temperature of its own beside its skin's (`SurfaceLayers.melt`), and a giant's gas is dimmed by its `mix`. To keep the map's pixels, the heat map needs the melt's temperature too, and `glowOf` or the map something for the gas.
+- **Telescopes' figures:**
+  - The close-range camera is 57 mm, as Cassini's wide-angle camera is, and the 0.4 m reflector 432 mm, a real one's size.
+  - The 6 m and Roman classes pass light from 0.4 µm, unlike Webb (0.6, by its gold mirrors) and Roman (0.48), or they couldn't take a colour picture.
+  - The 30 m class is as cold as Webb. The real one stands on warm ground.
+  - The thermal sensor works from 8 to 12 µm, behind optics under 120 K, by Planck's law. That limit is ours, not a published one.
+- **Filters** are those of a real set (Baader's), at 455, 535 and 642.5 nm: red is 1.4 times blurrier than blue.
+- **Signatures filled in or added:** `autoExposure` takes what `electrons` does; `sharpnessLeft` beside `colourLeft`; `SENSOR_GRID` is in `framing.ts`, as the blur in pixels depends on it. Distances are km, as in `system/`.

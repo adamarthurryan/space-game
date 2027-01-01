@@ -20,6 +20,8 @@ const LAYERS = [
   { name: 'system', group: 'model' },
   // Surfaces are made in a worker from saved facts alone (S16d-18): no ships, clock or generator.
   { name: 'surface', group: 'model', only: ['math', 'orbital', 'system'] },
+  // What a telescope's sensors make of a world (sprint 16e): a viewer's place is a plain vector, so no ships.
+  { name: 'sensing', group: 'model', only: ['math', 'system', 'surface'] },
   { name: 'sim', group: 'model' },
   { name: 'knowledge', group: 'model' },
   { name: 'economy', group: 'model' },

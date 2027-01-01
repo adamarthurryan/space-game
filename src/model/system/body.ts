@@ -270,6 +270,27 @@ export interface WorldFacts {
   ongoing: OngoingProcess[];
 }
 
+/**
+ * A working magnetic field, of a world with the trait `magnetic-field` (S16e-8 in planning/sprint-16e.md).
+ * Sprint 16e's step 5 works it out and puts it on `WorldFacts` as `field`, null without one; nothing fills it yet.
+ */
+export interface MagneticField {
+  /** At the surface, on the magnetic equator, tesla. */
+  strength: number;
+  /** The magnetic pole, in the body's own frame: its tilt from the spin axis and its longitude, rad. */
+  tilt: number;
+  longitude: number;
+}
+
+/**
+ * That a world was once molten all over, a magma ocean (S16e-8). For `WorldFacts.onceMolten`, null on one that
+ * never was, from sprint 16e's step 5 on.
+ */
+export interface OnceMolten {
+  /** When it had set, years after the cloud's collapse. */
+  until: number;
+}
+
 /** How cratered a surface is (S16c-37): `saturated` as the Moon's highlands, `light` as its youngest seas. */
 export type CrateringLevel = 'light' | 'moderate' | 'heavy' | 'saturated';
 export const CRATERING_LEVELS: readonly CrateringLevel[] = [
