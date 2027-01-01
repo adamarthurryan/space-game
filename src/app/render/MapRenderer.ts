@@ -23,6 +23,7 @@ import { attachPointerInput } from './input/pointerInput';
 import { BeltLayer } from './layers/BeltLayer';
 import { BodyLayer } from './layers/BodyLayer';
 import { BodyTextures, browserLoader } from './bodyTextures';
+import { createGlowDrawer } from './glowMaterial';
 import { SurfaceTextures } from './surfaceTextures';
 import { EncounterGhostLayer } from './layers/EncounterGhostLayer';
 import { ApproachGhostLayer } from './layers/ApproachGhostLayer';
@@ -61,6 +62,7 @@ export class MapRenderer {
   private readonly renderer: WebGLRenderer;
   private readonly textures: BodyTextures;
   private readonly surfaces: SurfaceTextures;
+  private readonly glow: ReturnType<typeof createGlowDrawer>;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(FOV_DEG, 1, NEAR, FAR);
   private readonly cameraStage: CameraStage;
@@ -102,7 +104,11 @@ export class MapRenderer {
       browserLoader(),
       this.renderer.capabilities.getMaxAnisotropy(),
     );
-    this.surfaces = new SurfaceTextures(this.renderer.capabilities.getMaxAnisotropy());
+    this.glow = createGlowDrawer(this.renderer);
+    this.surfaces = new SurfaceTextures(
+      this.renderer.capabilities.getMaxAnisotropy(),
+      this.glow.draw,
+    );
     const canvas = this.renderer.domElement;
     canvas.style.display = 'block';
     canvas.style.width = '100%';
@@ -197,6 +203,7 @@ export class MapRenderer {
     for (const l of this.layers) l.dispose();
     this.textures.dispose();
     this.surfaces.dispose();
+    this.glow.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();

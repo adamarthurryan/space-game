@@ -32,7 +32,7 @@ export const UNITS = [
   'dunes',
   /** The skin of a molten world: old grey plates, to new black ones by its `mix`. */
   'crust',
-  /** Molten rock. It shines by its own heat (`glow.ts`), and sends back little light. */
+  /** Molten rock. It shines by its own heat (`heat.ts`), and sends back little light. */
   'melt',
   /** What grows on land: thin grass and scrub, to closed forest by its `mix`. */
   'plants',

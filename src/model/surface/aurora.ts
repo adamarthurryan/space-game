@@ -19,7 +19,7 @@ import {
   type StarInfo,
   type WorldFacts,
 } from '../system/body';
-import { luminanceAt, SUNLIGHT } from './glow';
+import { luminanceAt, SUNLIGHT } from './heat';
 import { starOf } from './input';
 
 /** A colour as it is shown on black, 0 to 1. */

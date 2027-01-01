@@ -3,7 +3,7 @@ import { createHandler, type FromWorker, type JobDef } from './jobProtocol';
 import { surfaceFeatures } from '../../model/surface/features';
 import { cloudMap, weatherOver } from '../../model/surface/clouds';
 import { EARTH_WEATHER, weatherOf, windMap } from '../../model/surface/weather';
-import { glowMap } from '../../model/surface/glow';
+import { heatMap } from '../../model/surface/heat';
 import { slopeMap } from '../../model/surface/slopes';
 import { surfaceLayers } from '../../model/surface/layers';
 import { makeupOf } from '../../model/surface/makeup';
@@ -11,7 +11,7 @@ import { paint } from '../../model/surface/paint';
 import { testInputs } from '../../model/surface/testInputs';
 import { createJobRunner, inProcessPort, runJob, runningJobs, surfaceRunner } from './jobs';
 import { JOBS } from './jobTable';
-import { surfaceJob, surfaceSpec } from './surfaceJob';
+import { litAt, surfaceJob, surfaceSpec } from './surfaceJob';
 
 /** Squares of 0 … n−1, 4 per chunk, into a Float64Array. */
 const squares: JobDef<{ n: number }, Float64Array, number[]> = {
@@ -112,15 +112,24 @@ describe('the worker message handler (S8-19)', () => {
 describe('the surface job (S16d-23)', () => {
   const { moon, callisto, molten } = testInputs();
 
-  it('gives hot ground its glow too', async () => {
-    const spec = surfaceSpec(0);
-    const layers = surfaceLayers(molten, surfaceFeatures(molten), spec, 0, spec.height);
-    const args = { input: molten, level: 0, lit: false } as const;
-    const { glow } = (await surfaceRunner.runJob('surface', args))!;
-    expect(glow).toEqual(glowMap(layers, molten));
-    expect(glow).not.toBeNull();
-    const chunks = (input: typeof moon) => surfaceJob.chunks({ input, level: 1, lit: false });
-    expect(chunks(molten)).toBe(chunks(moon) + 1);
+  it('gives ground its heat: every world’s larger maps, and the least of one that glows', async () => {
+    const heatOf = async (input: typeof moon, level: 0 | 1) => {
+      const { heat } = (await surfaceRunner.runJob('surface', { input, level }))!;
+      const spec = surfaceSpec(level);
+      const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height);
+      return { heat, own: heatMap(layers, input) };
+    };
+    const hot = await heatOf(molten, 0);
+    expect(hot.heat).toEqual(hot.own);
+    expect((await heatOf(callisto, 0)).heat).toBeNull();
+    const cold = await heatOf(callisto, 1);
+    expect(cold.heat).toEqual(cold.own);
+  });
+
+  it('gives slopes to the larger maps of worlds with ground (S16d-22)', () => {
+    const { jupiter } = testInputs();
+    expect(([0, 1, 2] as const).map((l) => litAt(moon, l))).toEqual([false, true, true]);
+    expect(litAt(jupiter, 1)).toBe(false);
   });
 
   it('makes a world’s clouds instead of its ground, and the wind over its seas with the ground', async () => {
@@ -134,10 +143,9 @@ describe('the surface job (S16d-23)', () => {
     // A world without: nothing, and no error.
     const none = await surfaceRunner.runJob('surface', { ...sky, input: moon });
     expect(none!.clouds).toBeNull();
-    const chunks = (input: typeof moon, level: 0 | 1) =>
-      surfaceJob.chunks({ input, level, lit: false });
+    const chunks = (input: typeof moon, level: 0 | 1) => surfaceJob.chunks({ input, level });
     expect(chunks(earth, 1)).toBe(chunks(moon, 1) + 1);
-    const args = { input: earth, level: 1, lit: false } as const;
+    const args = { input: earth, level: 1 } as const;
     const last = surfaceJob.chunk(args, chunks(earth, 1) - 1);
     expect(last!.wind).toEqual(windMap(weatherOver(earth)));
     expect(await surfaceRunner.runJob('wind', EARTH_WEATHER)).toEqual(
@@ -147,37 +155,31 @@ describe('the surface job (S16d-23)', () => {
 
   it('makes the map that its layers and paint give in one go', async () => {
     const progress: number[] = [];
-    const run = (input: typeof moon, level: 0 | 1, lit: boolean) =>
-      surfaceRunner.runJob(
-        'surface',
-        { input, level, lit },
-        { onProgress: (d) => progress.push(d) },
-      );
-    for (const [input, lit] of [
-      [moon, false],
-      [callisto, true],
-    ] as const) {
+    const run = (input: typeof moon, level: 0 | 1) =>
+      surfaceRunner.runJob('surface', { input, level }, { onProgress: (d) => progress.push(d) });
+    for (const input of [moon, callisto]) {
       for (const level of [0, 1] as const) {
         const spec = surfaceSpec(level);
         const layers = surfaceLayers(input, surfaceFeatures(input), spec, 0, spec.height);
-        expect(await run(input, level, lit)).toEqual({
+        const lit = level > 0;
+        expect(await run(input, level)).toEqual({
           color: paint(layers, makeupOf(input), 'visible', { lit }),
           slopes: lit ? slopeMap(layers, input) : null,
-          glow: null,
+          heat: lit ? heatMap(layers, input) : null,
           clouds: null,
           wind: null,
         });
       }
     }
     // The least size is one chunk; the next has many.
-    expect(surfaceJob.chunks({ input: moon, level: 0, lit: false })).toBe(1);
-    const chunks = [false, true].map((lit) => surfaceJob.chunks({ input: moon, level: 1, lit }));
-    expect(chunks[0]).toBeGreaterThan(8);
-    expect(progress.length).toBe(2 + chunks[0]! + chunks[1]!);
+    expect(surfaceJob.chunks({ input: moon, level: 0 })).toBe(1);
+    const chunks = surfaceJob.chunks({ input: moon, level: 1 });
+    expect(chunks).toBeGreaterThan(8);
+    expect(progress.length).toBe(2 + 2 * chunks);
   });
 
   it('sends on only the finished pixels, and any chunk stands by itself', () => {
-    const args = { input: moon, level: 1 as const, lit: true };
+    const args = { input: moon, level: 1 as const };
     const chunks = surfaceJob.chunks(args);
     const parts = Array.from({ length: chunks }, (_, i) => surfaceJob.chunk(args, i));
     expect(parts.slice(0, -1).every((p) => p === null)).toBe(true);
@@ -191,7 +193,7 @@ describe('the surface job (S16d-23)', () => {
     let done = 0;
     const map = surfaceRunner.runJob(
       'surface',
-      { input: moon, level: 2, lit: false },
+      { input: moon, level: 2 },
       {
         signal: ctl.signal,
         onProgress: () => {
@@ -208,7 +210,7 @@ describe('the surface job (S16d-23)', () => {
   it('has a runner of its own: neither waits for the other', async () => {
     const order: string[] = [];
     const map = surfaceRunner
-      .runJob('surface', { input: moon, level: 1, lit: false })
+      .runJob('surface', { input: moon, level: 1 })
       .then(() => order.push('map'));
     const rows = runJob('systemRows', ['seed-1']).then(() => order.push('rows'));
     expect(surfaceRunner.jobs()).toEqual(['surface']);
@@ -219,7 +221,7 @@ describe('the surface job (S16d-23)', () => {
   });
 
   it('a more urgent job goes before one begun, which carries on after it and loses nothing', async () => {
-    const args = { input: moon, level: 1 as const, lit: true };
+    const args = { input: moon, level: 1 as const };
     const begun: number[] = [];
     const order: string[] = [];
     let first: Promise<unknown> | null = null;
@@ -234,7 +236,7 @@ describe('the surface job (S16d-23)', () => {
         first = Promise.all(
           [callisto, moon].map((input) =>
             surfaceRunner
-              .runJob('surface', { input, level: 0, lit: false }, { priority: 0 })
+              .runJob('surface', { input, level: 0 }, { priority: 0 })
               .then(() => order.push(`small after ${begun.length}`)),
           ),
         );
@@ -253,7 +255,7 @@ describe('the surface job (S16d-23)', () => {
 
   it('a paused job can be cancelled, and so can all of them', async () => {
     const runner = createJobRunner(JOBS, () => inProcessPort(JOBS));
-    const args = { input: moon, level: 1 as const, lit: false };
+    const args = { input: moon, level: 1 as const };
     const start = (signal?: AbortSignal) => {
       const large = runner.runJob('surface', args, { priority: -1, ...(signal && { signal }) });
       const small = runner.runJob('surface', { ...args, level: 0 });

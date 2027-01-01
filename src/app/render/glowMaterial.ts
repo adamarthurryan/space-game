@@ -1,6 +1,160 @@
-import { Color, type MeshLambertMaterial } from 'three';
-import type { GlowLook } from '../../model/surface/glow';
+import {
+  Color,
+  DataTexture,
+  FloatType,
+  HalfFloatType,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  NoBlending,
+  OrthographicCamera,
+  PlaneGeometry,
+  RedFormat,
+  RepeatWrapping,
+  RGBAFormat,
+  Scene,
+  ShaderMaterial,
+  SRGBColorSpace,
+  WebGLRenderTarget,
+  type IUniform,
+  type MeshLambertMaterial,
+  type Texture,
+  type WebGLRenderer,
+} from 'three';
+import { DARK, GLOW_STEP, GLOWS, type GlowLook, type HeatMap } from '../../model/surface/heat';
 import { patchShader, replaceChunk } from './shaderPatches';
+
+/** `glowOf` of `model/surface/heat.ts`, in GLSL: change both together (`test/smoke/shaders.mjs` compares them). It reads `glowTable`. */
+export const GLOW_OF = /* glsl */ `
+uniform sampler2D uGlows;
+vec3 shines( const in float kelvin ) {
+  int step = int( floor( kelvin / ${GLOW_STEP.toFixed(1)} + 0.5 ) );
+  return texelFetch( uGlows, ivec2( min( step, ${GLOWS.length / 3 - 1} ), 0 ), 0 ).rgb;
+}
+vec3 glowOf( const in float kelvin, const in float melt, const in float molten, const in float clear ) {
+  vec3 light = vec3( 0.0 );
+  if ( melt > 0.0 ) light += melt * shines( molten );
+  if ( kelvin >= ${DARK.toFixed(1)} ) light += ( 1.0 - melt ) * clear * shines( kelvin );
+  return light;
+}
+`;
+
+/** `GLOWS` for `GLOW_OF`'s `uGlows`, so that the curve is worked out in one place alone. */
+export function glowTable(): DataTexture {
+  const steps = GLOWS.length / 3;
+  const data = Float32Array.from({ length: 4 * steps }, (_, k) =>
+    k % 4 === 3 ? 1 : GLOWS[3 * Math.floor(k / 4) + (k % 4)]!,
+  );
+  const t = new DataTexture(data, steps, 1, RGBAFormat, FloatType);
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Draws a world's heat as the light it gives off, for a material's `emissiveMap`. Free it as any texture. */
+export type DrawGlow = (heat: HeatMap, anisotropy: number) => Texture;
+
+/**
+ * Makes `DrawGlow` for a renderer (sprint 16e): each heat map is drawn once, by `GLOW_OF`, into a picture of its own size, which the
+ * sphere then wears. Not worked out on the sphere itself: there a pixel sees many of the map's, or parts of
+ * four, and it is their light that must be averaged. The glow of their mean heat is far from the same.
+ */
+export function createGlowDrawer(renderer: WebGLRenderer): { draw: DrawGlow; dispose(): void } {
+  const table = glowTable();
+  const quad = new Mesh(new PlaneGeometry(2, 2));
+  quad.frustumCulled = false;
+  const scene = new Scene().add(quad);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const made = new Map<WebGLRenderTarget, HeatMap>();
+
+  /** By the layers that a heat map has: kept, so that a world's next size needs no shader made. */
+  const materials = new Map<string, ShaderMaterial>();
+  const materialFor = (names: readonly string[]): ShaderMaterial => {
+    const key = names.join();
+    const has = (name: string, or: string) =>
+      names.includes(name) ? `texelFetch( ${name}, at, 0 ).r` : or;
+    const material =
+      materials.get(key) ??
+      new ShaderMaterial({
+        uniforms: {
+          uGlows: { value: table },
+          ...Object.fromEntries(names.map((n): [string, IUniform] => [n, { value: null }])),
+        },
+        blending: NoBlending,
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+        fragmentShader: `${GLOW_OF}
+${names.map((name) => `uniform sampler2D ${name};`).join('\n')}
+void main() {
+  // The map's first row is the north, and a picture's the south.
+  ivec2 at = ivec2( gl_FragCoord.xy );
+  at.y = textureSize( uTemperature, 0 ).y - 1 - at.y;
+  gl_FragColor = vec4( glowOf( ${has('uTemperature', '0.0')}, ${has('uMelt', '0.0')}, ${has('uMolten', '0.0')}, ${has('uClear', '1.0')} ), 1.0 );
+}`,
+      });
+    materials.set(key, material);
+    return material;
+  };
+
+  const fill = (target: WebGLRenderTarget, heat: HeatMap): void => {
+    const layers = Object.entries({
+      uTemperature: heat.temperature,
+      uMelt: heat.melt,
+      uMolten: heat.molten,
+      uClear: heat.clear,
+    }).flatMap(([name, values]) => {
+      if (!values) return [];
+      const t = new DataTexture(values, heat.width, heat.height, RedFormat);
+      if (values instanceof Uint16Array) t.type = HalfFloatType;
+      t.needsUpdate = true;
+      return [{ name, t }];
+    });
+    const material = materialFor(layers.map((l) => l.name));
+    for (const { name, t } of layers) material.uniforms[name]!.value = t;
+    quad.material = material;
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(before);
+    for (const { t } of layers) t.dispose();
+  };
+
+  // What was drawn is lost with the graphics context, unlike a texture that three.js can send again.
+  const restored = () => {
+    for (const [target, heat] of made) fill(target, heat);
+  };
+  renderer.domElement.addEventListener('webglcontextrestored', restored);
+
+  return {
+    draw(heat, anisotropy) {
+      const target = new WebGLRenderTarget(heat.width, heat.height, {
+        depthBuffer: false,
+        // Bytes in sRGB: the card turns the light into them, and back before it averages.
+        colorSpace: SRGBColorSpace,
+        wrapS: RepeatWrapping,
+        magFilter: LinearFilter,
+        minFilter: LinearMipmapLinearFilter,
+        generateMipmaps: true,
+        anisotropy,
+      });
+      made.set(target, heat);
+      target.texture.addEventListener('dispose', () => {
+        made.delete(target);
+        target.dispose();
+      });
+      fill(target, heat);
+      return target.texture;
+    },
+    dispose() {
+      renderer.domElement.removeEventListener('webglcontextrestored', restored);
+      for (const target of made.keys()) target.dispose();
+      made.clear();
+      for (const m of materials.values()) m.dispose();
+      quad.geometry.dispose();
+      table.dispose();
+    },
+  };
+}
 
 /**
  * How much of its glow a place shows: the factor on its `emissiveMap`, by the luminance of that (`glows`) and of the
@@ -24,11 +178,11 @@ export function glowShown(
  * at night, and by `byDay` of that where its star's light outshines it. Between, the two run together as the cube root
  * of the sum of their cubes, about the brighter of the two: so no place is darker by day than such ground is at night
  * (step 12; `night` is how much of it the night has too), and there is no line at the edge of night. The map and both
- * numbers are `model/surface/glow.ts`'s; the caller puts the map on.
+ * numbers are `model/surface/heat.ts`'s; the caller puts the map on.
  */
 export function addGlow(material: MeshLambertMaterial, { byDay, night }: GlowLook): void {
   material.emissive = new Color(0xffffff);
-  patchShader(material, 'glow', (shader) => {
+  patchShader(material, 'heat', (shader) => {
     shader.uniforms['uGlow'] = { value: [byDay, night] };
     shader.fragmentShader = `uniform vec2 uGlow;\n${replaceChunk(
       shader.fragmentShader,
@@ -55,5 +209,5 @@ export function addGlow(material: MeshLambertMaterial, { byDay, night }: GlowLoo
 export function removeGlow(material: MeshLambertMaterial): void {
   material.emissiveMap = null;
   material.emissive = new Color(0x000000);
-  patchShader(material, 'glow', null);
+  patchShader(material, 'heat', null);
 }

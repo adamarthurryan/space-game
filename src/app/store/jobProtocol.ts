@@ -32,11 +32,9 @@ export type Post = (m: FromWorker, transfer?: Transferable[]) => void;
 export function transferables(x: unknown): Transferable[] {
   if (!x || typeof x !== 'object') return [];
   if (ArrayBuffer.isView(x)) return x.buffer instanceof ArrayBuffer ? [x.buffer] : [];
-  const out = new Set<Transferable>();
-  for (const v of Object.values(x)) {
-    if (ArrayBuffer.isView(v) && v.buffer instanceof ArrayBuffer) out.add(v.buffer);
-  }
-  return [...out];
+  // An object of arrays may hold another, as a world's map does its heat.
+  if (Object.getPrototypeOf(x) !== Object.prototype) return [];
+  return [...new Set(Object.values(x).flatMap(transferables))];
 }
 
 /** Yields to the event loop, so a cancel message can arrive between chunks. */

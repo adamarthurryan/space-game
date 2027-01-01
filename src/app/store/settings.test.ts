@@ -28,7 +28,7 @@ describe('settings (S10-22)', () => {
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toEqual({
       units: { distance: 'AU', speed: 'auto', mass: 't' },
       sections: {},
-      graphics: { surfaceDetail: 'high' },
+      graphics: { surfaceDetail: 'medium' },
       developer: { generatorHistory: false, bareGround: false },
     });
     expect(loadSettings().units).toEqual({ distance: 'AU', speed: 'auto', mass: 't' });
@@ -72,7 +72,7 @@ describe('settings (S10-22)', () => {
     expect(loadSettings()).toEqual({
       units: { distance: 'auto', speed: 'auto', mass: 'kg' },
       sections: { 'ship.details': true, 'ship.plan': false },
-      graphics: { surfaceDetail: 'high' },
+      graphics: { surfaceDetail: 'medium' },
       developer: { generatorHistory: false, bareGround: false },
     });
     // Setting the same value again writes nothing new.
@@ -111,11 +111,20 @@ describe('settings (S10-22)', () => {
   });
 
   it('the surface detail is High until one is saved, which is kept, and sanitised (S16d-24)', () => {
-    expect(loadSettings().graphics).toEqual({ surfaceDetail: 'high' });
-    for (const saved of ['standard', 'generic'] as const) {
+    expect(loadSettings().graphics).toEqual({ surfaceDetail: 'medium' });
+    for (const saved of ['low', 'medium'] as const) {
       useSettings.getState().setGraphics('surfaceDetail', saved);
       expect(loadSettings().graphics).toEqual({ surfaceDetail: saved });
     }
+    // What was stored before sprint 16e (S16e-5).
+    for (const [old, now] of [
+      ['generic', 'low'],
+      ['standard', 'medium'],
+      ['high', 'medium'],
+    ])
+      expect(sanitizeSettings({ graphics: { surfaceDetail: old } }).graphics).toEqual({
+        surfaceDetail: now,
+      });
     expect(sanitizeSettings({ graphics: { surfaceDetail: 'ultra' } }).graphics).toEqual(
       DEFAULT_GRAPHICS,
     );

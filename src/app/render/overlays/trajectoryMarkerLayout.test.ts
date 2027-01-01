@@ -49,7 +49,7 @@ describe('trajectory markers behind a disc (S5b-14)', () => {
       targetBodyId: null,
       approachPick: null,
       units: AUTO_UNITS,
-      surfaceDetail: 'standard',
+      surfaceDetail: 'medium',
       bareGround: false,
     };
     placeTrajectoryMarkers(reg, f, world, view);

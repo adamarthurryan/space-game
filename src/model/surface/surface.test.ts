@@ -28,7 +28,7 @@ import { createPlace, lay, layOver, LEVEL_POINTS, levelOf } from './kinds/ground
 import { floorShows, nightIceFrom } from './kinds/wet';
 import { erosionOf } from './kinds/wetGround';
 import { bandsOf, giantFacts, stormsOf } from './kinds/giantFacts';
-import { canGlow, glowByDay, glowMap, nightGlow, shining } from './glow';
+import { canGlow, glowByDay, glowMap, glows, heatMap, nightGlow, shining } from './heat';
 import { makeupOf, rustOf } from './makeup';
 import { eyeWhite, paint } from './paint';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
@@ -89,8 +89,10 @@ const mapOf = (input: SurfaceInput, width = WIDTH) =>
 function shiningMap(input: SurfaceInput): Uint8ClampedArray {
   const layers = layersOf(input, WIDTH / 2);
   const map = paint(layers, makeupOf(input), 'visible');
-  const glow = glowMap(layers, input);
-  return glow ? map.map((v, k) => v + glow[k]!) : map;
+  const heat = heatMap(layers, input);
+  if (!glows(input, heat)) return map;
+  const glow = glowMap(heat);
+  return map.map((v, k) => v + glow[k]!);
 }
 const withWorld = (input: SurfaceInput, change: Partial<WorldFacts>): SurfaceInput => ({
   ...input,
@@ -548,13 +550,13 @@ describe('volcanic, molten and desert worlds (sprint 16d, step 7)', () => {
     const { moon, volcanic, desert, molten } = testInputs();
     for (const cold of [moon, desert]) {
       expect(canGlow(cold)).toBe(false);
-      expect(glowMap(layersOf(cold), cold)).toBeNull();
+      expect(glows(cold, heatMap(layersOf(cold), cold))).toBe(false);
     }
     const light = (map: Uint8ClampedArray, at: number) =>
       linear(map[4 * at]!) + linear(map[4 * at + 1]!) + linear(map[4 * at + 2]!);
     const province = withWorld(volcanic, { ongoing: ['flood-basalt'] });
     const spots = layersOf(province);
-    const lakes = glowMap(spots, province)!;
+    const lakes = glowMap(heatMap(spots, province));
     let lit = 0;
     for (let at = 0; at < spots.unit.length; at++) {
       if (light(lakes, at) > 0) {
@@ -566,7 +568,7 @@ describe('volcanic, molten and desert worlds (sprint 16d, step 7)', () => {
     expect(lit / spots.unit.length).toBeLessThan(0.02);
 
     const layers = layersOf(molten);
-    const map = glowMap(layers, molten)!;
+    const map = glowMap(heatMap(layers, molten));
     const at = (is: boolean) =>
       [...layers.unit.keys()].filter((k) => (layers.unit[k] === UNIT.melt) === is);
     const seen = (is: boolean) =>
@@ -592,7 +594,9 @@ describe('volcanic, molten and desert worlds (sprint 16d, step 7)', () => {
       withWorld(jupiter, { temperature: 1500 }),
     ]) {
       expect(canGlow(input)).toBe(true);
-      expect(glowMap(layersOf(input), input)!.some((v, k) => k % 4 === 0 && v > 5)).toBe(true);
+      const heat = heatMap(layersOf(input), input);
+      expect(glows(input, heat)).toBe(true);
+      expect(glowMap(heat).some((v, k) => k % 4 === 0 && v > 5)).toBe(true);
     }
   });
 

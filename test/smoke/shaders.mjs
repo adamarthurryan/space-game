@@ -208,6 +208,28 @@ const TWINS = [
     },
   },
   {
+    name: "glow: what an eye makes of a place's heat (glowOf)",
+    // The ground's heat, melt's share and its heat, and how much gets out: cold, faint, about the steps of the table, past its end.
+    cases: [50, 899, 900, 904.9, 905.1, 1100, 1500, 2200, 3200, 5000].flatMap((kelvin) =>
+      [
+        [0, 0, 1],
+        [0, 0, 0.35],
+        [0.2, 1450, 1],
+        [1, 2900, 1],
+      ].map((rest) => [kelvin, ...rest]),
+    ),
+    async setup() {
+      const { GLOW_OF, glowTable } = await import('/src/app/render/glowMaterial.ts');
+      const { glowOf } = await import('/src/model/surface/heat.ts');
+      return {
+        code: GLOW_OF,
+        uniforms: { uGlows: { value: glowTable() } },
+        main: 'gl_FragColor = vec4( glowOf( a.x, a.y, a.z, a.w ), 0.0 );',
+        twin: ([kelvin, melt, molten, clear]) => glowOf(kelvin, melt, molten, clear),
+      };
+    },
+  },
+  {
     name: 'glow: by night and by day',
     // The map's light there, and the sunlight on it; how high its star stands.
     cases: [0.9, 0.05, 0, -0.03, -0.5].flatMap((up) =>
@@ -509,6 +531,86 @@ async function auroraSum(page, check) {
   }
 }
 
+/**
+ * The picture of light that `createGlowDrawer` makes of a heat map: each pixel in its place, and as `glowOf` says to a byte; and the
+ * same again after the graphics context was lost, as what a card has drawn is then gone. In a renderer of its own.
+ */
+async function glowDrawer(page, check) {
+  const worst = await page.evaluate(async () => {
+    const { THREE } = window.lab;
+    const { createGlowDrawer } = await import('/src/app/render/glowMaterial.ts');
+    const { glowOf, halfOf } = await import('/src/model/surface/heat.ts');
+    const renderer = new THREE.WebGLRenderer();
+    const drawer = createGlowDrawer(renderer);
+    const [width, height] = [4, 2];
+    const temperature = [300, 1500, 2000, 3000, 1800, 1200, 2500, 950];
+    const melt = [255, 0, 51, 0, 102, 255, 0, 0];
+    const molten = [2400, 0, 2200, 0, 2600, 1900, 0, 0];
+    const texture = drawer.draw(
+      {
+        width,
+        height,
+        temperature: Uint16Array.from(temperature, halfOf),
+        melt: Uint8Array.from(melt),
+        molten: Uint16Array.from(molten, halfOf),
+        clear: null,
+      },
+      1,
+    );
+    const quad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        uniforms: { uGlow: { value: texture } },
+        vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+        fragmentShader:
+          'uniform sampler2D uGlow; void main() { gl_FragColor = texelFetch( uGlow, ivec2( gl_FragCoord.xy ), 0 ); }',
+      }),
+    );
+    const scene = new THREE.Scene().add(quad);
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const coded = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+    /** The furthest off, in steps of an sRGB byte. */
+    const off = () => {
+      const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType });
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      const out = new Float32Array(4 * width * height);
+      renderer.readRenderTargetPixels(target, 0, 0, width, height, out);
+      renderer.setRenderTarget(null);
+      let most = 0;
+      for (let at = 0; at < width * height; at++) {
+        // The map's first row is the north, which is the picture's last.
+        const row = height - 1 - Math.floor(at / width);
+        const light = glowOf(temperature[at], melt[at] / 255, molten[at]);
+        light.forEach((c, k) => {
+          const drawn = out[4 * (row * width + (at % width)) + k];
+          most = Math.max(most, Math.abs(coded(drawn) - coded(c)));
+        });
+      }
+      return most;
+    };
+    const before = off();
+    const card = renderer.getContext().getExtension('WEBGL_lose_context');
+    const said = (event) =>
+      new Promise((done) =>
+        renderer.domElement.addEventListener(event, () => setTimeout(done, 0), { once: true }),
+      );
+    const lost = said('webglcontextlost');
+    card.loseContext();
+    await lost;
+    const back = said('webglcontextrestored');
+    card.restoreContext();
+    await back;
+    const after = off();
+    renderer.forceContextLoss();
+    return [before, after];
+  });
+  check(
+    worst.every((w) => w < 1),
+    `1. a heat map is drawn as its glow, within ${worst[0].toFixed(2)} of a byte's step, and within ${worst[1].toFixed(2)} after the graphics context was lost`,
+  );
+}
+
 // ---- 2. Worlds ----------------------------------------------------------------------------------
 
 /**
@@ -733,6 +835,7 @@ await smoke('shaders', async (page, check) => {
   if (part !== 'worlds') {
     await page.goto(url, { waitUntil: 'networkidle' });
     await twins(page, check);
+    await glowDrawer(page, check);
     await auroraSum(page, check);
   }
   if (part === 'twins') return;

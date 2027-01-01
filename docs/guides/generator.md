@@ -309,7 +309,7 @@ What several kinds share:
 - **Dust** hangs in the air of dry worlds, by how much dry ground, pressure and rain they have (`airborneDust`), and lava weathers browner under air. **Old lava** is as dark as its years and what wears it allow: without air it stays dark for billions of years, under air it rusts and dust hides it (`lavaWear.ts`). **Heat** shows by one curve on any ground and on hot giants, from about 900 K.
 - **Deposits** have sites, which the surface layer works out (`surfaceSurvey` in `sites.ts`) and doesn't save. Some are `buried` under newer ground, as the facts keep what was laid down and not where; that is meant.
 
-On Surface detail High, the default, the ground's own slopes also catch the light, at twice their true height (S16d-22); giants and worlds of sea alone have none.
+On Surface detail Medium, the default, the ground's own slopes also catch the light, at twice their true height (S16d-22); giants and worlds of sea alone have none.
 
 **A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew, so on those worlds (145 in a thousand seeds by over 0.1%) it disagrees with the basin shown: known, and kept, as the impact ores are sized by it.
 

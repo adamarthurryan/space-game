@@ -31,11 +31,11 @@ export const UNIT_CHOICES: { readonly [K in keyof UnitPrefs]: readonly UnitPrefs
 };
 
 /**
- * How finely generated worlds' own surfaces are drawn (S16d-24 in planning/sprint-16d.md): not at all, but
- * by the few shared maps; in two sizes; or in three, the largest for a world seen close, and with slopes that
- * catch the light. High is the default, by the user's choice at look 1; a choice once made is kept.
+ * How finely generated worlds' own surfaces are drawn (S16d-24 in planning/sprint-16d.md, S16e-5): not at all, but
+ * by the few shared maps (Low); or each by its own maps, in three sizes, with slopes that catch the light (Medium, the
+ * default). A choice once made is kept. A High with larger maps waits until systems are made ahead.
  */
-export const SURFACE_DETAILS = ['generic', 'standard', 'high'] as const;
+export const SURFACE_DETAILS = ['low', 'medium'] as const;
 export type SurfaceDetail = (typeof SURFACE_DETAILS)[number];
 
 /** Settings → Graphics: for a machine that can't keep up, or can do more (decision 640). */
@@ -44,7 +44,7 @@ export interface GraphicsPrefs {
 }
 
 export const DEFAULT_GRAPHICS: Readonly<GraphicsPrefs> = Object.freeze({
-  surfaceDetail: 'high',
+  surfaceDetail: 'medium',
 });
 
 /** Settings → Developer (S15-36 in planning/sprint-15.md): views for whoever builds the game. */
@@ -87,6 +87,13 @@ export const SETTINGS_KEY = 'space-game.settings';
 const isRecord = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
+/** The names that were stored until sprint 16e, and what each became (S16e-5). */
+const OLD_DETAILS: Readonly<Record<string, SurfaceDetail>> = {
+  generic: 'low',
+  standard: 'medium',
+  high: 'medium',
+};
+
 function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
   return choices.includes(value as T) ? (value as T) : fallback;
 }
@@ -111,7 +118,11 @@ export function sanitizeSettings(raw: unknown): Settings {
     },
     sections,
     graphics: {
-      surfaceDetail: pick(gfx['surfaceDetail'], SURFACE_DETAILS, DEFAULT_GRAPHICS.surfaceDetail),
+      surfaceDetail: pick(
+        OLD_DETAILS[String(gfx['surfaceDetail'])] ?? gfx['surfaceDetail'],
+        SURFACE_DETAILS,
+        DEFAULT_GRAPHICS.surfaceDetail,
+      ),
     },
     developer: { generatorHistory: flag('generatorHistory'), bareGround: flag('bareGround') },
   };

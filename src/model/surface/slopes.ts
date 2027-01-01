@@ -1,9 +1,12 @@
 /**
- * The ground's slopes as a normal map (S16d-22 in planning/sprint-16d.md, amended at look 1), so that craters
- * and mountains catch the light and turn dark on their far side.
+ * The ground's slopes, as steep as they are (S16d-22 in planning/sprint-16d.md; sprint 16e), so that craters
+ * and mountains catch the light and turn dark on their far side. How much steeper a picture draws them is the picture's choice.
  *
- * The convention is three.js's for a tangent-space map on its sphere: red leans east (its u), green
- * north (its v), and the third part, always up, isn't stored: the shader finds it from the other two.
+ * Two bytes a pixel, in the shape of three.js's tangent-space normal map on its sphere: red leans east (its u), green
+ * north (its v), and the third part, always up, isn't stored: the shader finds it from the other two. What they
+ * hold is the normal of ground `SLOPE_CODE` times as steep, as nearly all ground is gentle and would else have only the middle few
+ * of the 256 steps. `slopeAt` reads the slope itself back; a shader does by multiplying the first two parts by
+ * 1 / `SLOPE_CODE` and making the whole a unit long again, which is three.js's `normalScale`.
  */
 
 import type { SurfaceInput } from './input';
@@ -12,8 +15,8 @@ import { familyOf, type SurfaceLayers } from './layers';
 import { rowLatitude } from './sphere';
 import { UNIT } from './units';
 
-/** How steep the ground is drawn, over how steep it is: the user's choice at look 1, from 1 to 5. */
-export const RELIEF_LIGHTING = 2;
+/** How many times the steps of a byte are spread over gentle slopes: a way of writing them down, and not how they look. */
+export const SLOPE_CODE = 2;
 
 /** The byte of a part of 0. */
 export const LEVEL_BYTE = 128;
@@ -64,8 +67,8 @@ export function writeSlopes(
         const w = elevation[start + ((column - reach + width) % width)]!;
         const n = elevation[north + (row === 0 ? beyond : column)]!;
         const s = elevation[south + (row === height - 1 ? beyond : column)]!;
-        east = (RELIEF_LIGHTING * land * (e - w)) / across;
-        up = (RELIEF_LIGHTING * land * (n - s)) / along;
+        east = (SLOPE_CODE * land * (e - w)) / across;
+        up = (SLOPE_CODE * land * (n - s)) / along;
       }
       // Ground that rises to the east faces west.
       const long = Math.sqrt(1 + east * east + up * up);
@@ -73,6 +76,13 @@ export function writeSlopes(
       out[2 * at + 1] = byteOf(-up / long);
     }
   }
+}
+
+/** The ground's slope at a pixel of a map: how much it rises to the east and to the north, km a km. */
+export function slopeAt(map: Uint8Array, at: number): [east: number, north: number] {
+  const [e, n] = [map[2 * at]! / 127.5 - 1, map[2 * at + 1]! / 127.5 - 1];
+  const up = SLOPE_CODE * Math.sqrt(Math.max(1e-6, 1 - e * e - n * n));
+  return [-e / up, -n / up];
 }
 
 /** A world's whole normal map at once, two bytes a pixel; null for one with no ground. */

@@ -12,7 +12,7 @@
 import { createRng, fork, range } from '../../foundation/math/rng';
 import { climateOf } from './climate';
 import { surfaceFeatures } from './features';
-import { canGlow, glowMap } from './glow';
+import { canGlow, glowMap, glows, heatMap } from './heat';
 import { surfaceKey, type SurfaceInput } from './input';
 import { familyOf, isGas, surfaceLayers, type SurfaceLayers, type SurfaceSpec } from './layers';
 import { createNoise, fbm, noiseAt, octavesFor, octavesOf, type Noise } from './noise';
@@ -750,12 +750,13 @@ const SPREADS = 0.022;
 const DULL_RED = [0.4, 0.042, 0.007] as const;
 
 /**
- * What hot ground lights the clouds with from below (the user's wish at look 1): its own glow (`glow.ts`), spread by the way
+ * What hot ground lights the clouds with from below (the user's wish at look 1): its own glow (`heat.ts`), spread by the way
  * up through the air, and reddened to a dull red. In truth next to nothing would come through a hundred bar.
  */
 function litFromBelow(input: SurfaceInput): CloudMap['glow'] {
-  const own = glowMap(lookAt(input), input);
-  if (!own) return null;
+  const heat = heatMap(lookAt(input), input);
+  if (!glows(input, heat)) return null;
+  const own = glowMap(heat);
   const size = LOOK.width * LOOK.height;
   const light = new Float32Array(size);
   const linear = (v: number) => (v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);

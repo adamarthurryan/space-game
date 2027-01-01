@@ -12,14 +12,7 @@
 import { surfaceKey, type SurfaceInput } from '../../model/surface/input';
 import { EARTH_WEATHER } from '../../model/surface/weather';
 import { surfaceRunner } from './jobs';
-import { hasSlopes } from '../../model/surface/slopes';
-import {
-  slopesAt,
-  surfaceSpec,
-  type SurfaceArgs,
-  type SurfaceLevel,
-  type SurfacePixels,
-} from './surfaceJob';
+import { surfaceSpec, type SurfaceArgs, type SurfaceLevel, type SurfacePixels } from './surfaceJob';
 import { onWorldReplaced } from './useWorld';
 
 export type { SurfaceLevel } from './surfaceJob';
@@ -30,17 +23,9 @@ export interface SurfaceMap extends SurfacePixels {
   level: SurfaceLevel;
   width: number;
   height: number;
-  /** Made to be worn with its slopes (`litAt`). */
-  lit: boolean;
 }
 
-/** Whether a world's map of this level comes with slopes, where they are wanted (S16d-22). */
-export const litAt = (input: SurfaceInput, level: SurfaceLevel, wanted: boolean): boolean =>
-  wanted && slopesAt(level) && hasSlopes(input);
-
 export interface SurfaceRequest {
-  /** Its slopes are wanted too, if it has any (`litAt`). */
-  lit?: boolean;
   /** Its clouds, not its ground (sprint 16d's step 9a). */
   clouds?: boolean;
   /** The body's disc on screen now, px; 0 when it is out of view. */
@@ -50,11 +35,11 @@ export interface SurfaceRequest {
   onDropped?(): void;
 }
 
-/** The most maps of level 2 kept, those last asked for, of ground and of clouds (4 MB each) apart: 12 MB each with slopes and 8 more with a glow, as against 3 MB for level 1. */
+/** The most maps of level 2 kept, those last asked for, of ground and of clouds (4 MB each) apart: 16 MB each with slopes and heat, and 6 more with melt, as against 4 MB for level 1. */
 export const LARGEST_KEPT = 2;
 
 interface Job {
-  /** The key, the level and whether it is lit: one job for each, however many ask. */
+  /** The key, the level and whether it is clouds: one job for each, however many ask. */
   id: string;
   key: string;
   args: SurfaceArgs;
@@ -122,12 +107,12 @@ export function createSurfaceStore(make: MakeMap) {
     waiting.delete(job.id);
     const mine = { job, abort: new AbortController() };
     making.push(mine);
-    const { level, lit } = job.args;
+    const { level } = job.args;
     make(job.args, mine.abort.signal)
       .then(
         (pixels) => {
           if (mine.abort.signal.aborted) return;
-          const map = { key: job.key, level, lit, ...surfaceSpec(level), ...pixels };
+          const map = { key: job.key, level, ...surfaceSpec(level), ...pixels };
           keep(job.id, map);
           for (const r of job.asked) r.onReady(map);
         },
@@ -158,8 +143,7 @@ export function createSurfaceStore(make: MakeMap) {
   function request(input: SurfaceInput, level: SurfaceLevel, r: SurfaceRequest): () => void {
     const key = surfaceKey(input);
     const clouds = r.clouds ?? false;
-    const lit = !clouds && litAt(input, level, r.lit ?? false);
-    const id = `${key}:${level}${lit ? ':lit' : ''}${clouds ? ':clouds' : ''}`;
+    const id = `${key}:${level}${clouds ? ':clouds' : ''}`;
     const map = kept.get(id);
     if (map) {
       // The last asked for goes last, and stays longest.
@@ -171,7 +155,7 @@ export function createSurfaceStore(make: MakeMap) {
     if (failed.has(id)) return () => {};
     let job = making.find((m) => m.job.id === id)?.job ?? waiting.get(id);
     if (!job) {
-      job = { id, key, args: { input, level, lit, ...(clouds && { clouds }) }, asked: new Set() };
+      job = { id, key, args: { input, level, ...(clouds && { clouds }) }, asked: new Set() };
       waiting.set(id, job);
       // Maps for bodies no longer seen give way.
       for (const m of making.filter((m) => !(sizeOf(m.job) > 0))) {
@@ -204,10 +188,9 @@ export function createSurfaceStore(make: MakeMap) {
 
   /** For the debug handle: the ids kept, waiting and being made. */
   const state = () => ({
-    kept: [...kept.values()].map(({ key, level, lit, clouds }) => ({
+    kept: [...kept.values()].map(({ key, level, clouds }) => ({
       key,
       level,
-      lit,
       clouds: clouds !== null,
     })),
     waiting: [...waiting.keys()],

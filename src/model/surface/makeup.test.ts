@@ -23,7 +23,7 @@ describe('nothing is decided while painting', () => {
       new Set(['./layers', './makeup', './palette', './sphere', './units', './version']),
     );
     expect(importsOf('palette.ts')).toEqual(['./units']);
-    for (const file of ['paint.ts', 'palette.ts', 'glow.ts']) {
+    for (const file of ['paint.ts', 'palette.ts', 'heat.ts']) {
       expect(source(file), file).not.toMatch(/foundation\/math\/rng|createRng|deposits|\.seed\b/);
     }
     expect(source('paint.ts')).not.toMatch(/SurfaceInput|WorldFacts/);

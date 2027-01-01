@@ -19,7 +19,7 @@ SurfaceInput ──▶ surfaceFeatures      what is where: basins, seas, volcano
    │              ▼  ▼
    │             paint                sRGB pixels, for an eye
    │             slopeMap             the ground's slopes
-   │             glowMap              what hot ground shines by itself
+   │             heatMap              how hot the ground is, and where molten
    │
    ├─▶ skyOf, weatherOver ──▶ cloudMap   clouds, by the winds over a day
    └─▶ surfaceSurvey                     features, and where each deposit lies
@@ -30,7 +30,7 @@ auroraOf(system, id)                     rings of light round the magnetic poles
 |---|---|---|
 | Features and layers | facts, places, km, K | any colour |
 | Make-up | what rock, dust, ice, sea and gas hold | places |
-| Painting, slopes, glow | layers and make-up; colours | the world's facts, its seed, its deposits |
+| Painting, slopes, heat | layers and make-up; colours | the world's facts, its seed, its deposits |
 | Clouds and weather | air, heat, seas, spin | what lies on the ground, but for sea, land and lava's light |
 
 This split is the point of the layer (decision 683). What a world *is* stays apart from how it is *seen*, so that later sprints can show the same worlds through other detectors, at other wavelengths, through filters or at other exposures. Eight places where the two are still mixed are listed in the plan's [step 13 notes](../../planning/sprint-16d.md#step-13-notes-performance).
@@ -47,7 +47,7 @@ This split is the point of the layer (decision 683). What a world *is* stays apa
 | `rain.ts`, `craters.ts`, `volcanoes.ts`, `plains.ts`, `plates.ts`, `cracks.ts`, `floes.ts`, `coatings.ts` | Shapes and materials that families use |
 | `lavaWear.ts`, `dust.ts` | How long a flow of lava stays dark, by its years, the air and the dust; how much dust a world's facts allow |
 | `noise.ts`, `sphere.ts`, `relief.ts`, `climate.ts`, `cells.ts` | What everything is built on |
-| `palette.ts`, `paint.ts`, `slopes.ts`, `glow.ts`, `tint.ts` | From layers to pictures; `tint.ts` guesses a world's mean colour before its map is there |
+| `palette.ts`, `paint.ts`, `slopes.ts`, `heat.ts`, `tint.ts` | From layers to pictures; `tint.ts` guesses a world's mean colour before its map is there |
 | `winds.ts`, `weather.ts`, `clouds.ts`, `airHeight.ts`, `aurora.ts` | The air |
 | `frozen.ts` | Where ice lies on a world without seas |
 | `testInputs.ts`, `surface.perf.ts` | Hand-made inputs for tests; timings |

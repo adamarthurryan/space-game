@@ -9,7 +9,7 @@
 //
 // PERF_SEED=seed-4 measures a generated system instead (sprint 16d): the body PERF_BODY (default
 // gen-p1) focused, its disc 350 px in radius so that it fills the map, at ×1, with
-// Settings → Surface detail on PERF_DETAIL (default high, as the game's; generic, standard). `frames` over the run is the figure to
+// Settings → Surface detail on PERF_DETAIL (default medium, as the game's; low). `frames` over the run is the figure to
 // compare there: the stages' times leave out the drawing itself, which
 // SwiftShader does in another process. Either way SwiftShader says nothing of a real GPU.
 
@@ -17,7 +17,7 @@ import { resolve } from 'node:path';
 import { outDir, smoke, url } from './lib.mjs';
 
 const SEED = process.env.PERF_SEED;
-const DETAIL = process.env.PERF_DETAIL ?? 'high';
+const DETAIL = process.env.PERF_DETAIL ?? 'medium';
 const BODY = process.env.PERF_BODY ?? 'gen-p1';
 const RUN_MS = Number(process.env.PERF_RUN_MS ?? 20_000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

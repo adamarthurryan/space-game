@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testInputs } from '../../model/surface/testInputs';
 import type { SurfaceInput } from '../../model/surface/input';
 import { surfaceSpec, type SurfaceArgs, type SurfaceLevel } from './surfaceJob';
-import { createSurfaceStore, LARGEST_KEPT, litAt, type SurfaceMap } from './surfaces';
+import { createSurfaceStore, LARGEST_KEPT, type SurfaceMap } from './surfaces';
 
 /** Bodies that differ by their name, as every system's do. */
 const input = (id: string): SurfaceInput => ({ ...testInputs().moon, id });
@@ -28,7 +28,7 @@ function setUp() {
             resolve({
               color: new Uint8ClampedArray(4),
               slopes: null,
-              glow: null,
+              heat: null,
               clouds: args.clouds ? ({} as never) : null,
               wind: null,
             }),
@@ -59,7 +59,6 @@ describe('the store of surface maps (S16d-23, S16d-25)', () => {
     const ask = (id: string, clouds: boolean) =>
       store.request(input(id), 2, {
         clouds,
-        lit: true,
         size: () => 10,
         onReady: () => got.push(`${id} ${clouds}`),
       });
@@ -69,12 +68,7 @@ describe('the store of surface maps (S16d-23, S16d-25)', () => {
         await settle();
         await made.at(-1)!.done();
       }
-    expect(made.map(({ args }) => [args.clouds ?? false, args.lit])).toEqual([
-      [true, false],
-      [false, true],
-      [true, false],
-      [false, true],
-    ]);
+    expect(made.map(({ args }) => args.clouds ?? false)).toEqual([true, false, true, false]);
     // All four are kept: two of ground and two of clouds.
     got.length = 0;
     for (const id of ['a', 'b']) for (const clouds of [true, false]) ask(id, clouds);
@@ -171,24 +165,6 @@ describe('the store of surface maps (S16d-23, S16d-25)', () => {
     expect(names().at(-1)).toBe('b:2');
     store.dropAll();
     expect(made[4]!.signal.aborted).toBe(true);
-  });
-
-  it('a map with slopes is another map, but for a world without ground and the least size', async () => {
-    const { giant, moon } = { giant: testInputs().jupiter, moon: testInputs().moon };
-    expect([0, 1, 2].map((l) => litAt(moon, l as SurfaceLevel, true))).toEqual([false, true, true]);
-    expect(litAt(moon, 1, false)).toBe(false);
-    expect(litAt(giant, 1, true)).toBe(false);
-    const { store, made, settle } = setUp();
-    const ask = (i: SurfaceInput, level: SurfaceLevel, lit: boolean) =>
-      store.request(i, level, { lit, size: () => 9, onReady: () => {} });
-    for (const lit of [false, true]) {
-      ask(moon, 0, lit);
-      ask(moon, 1, lit);
-      ask(giant, 1, lit);
-    }
-    await settle();
-    while (store.state().running) await made.at(-1)!.done();
-    expect(made.map(({ args }) => args.lit)).toEqual([false, false, false, true]);
   });
 
   it('a request taken back is not made, or is stopped', async () => {

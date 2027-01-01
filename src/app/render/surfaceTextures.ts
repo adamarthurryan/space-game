@@ -4,7 +4,7 @@
  * renderer, so a new system frees them all.
  *
  * A world goes up a level at a time as its disc grows, and doesn't come down again as it shrinks; but
- * only two wear the largest, those last seen that close. On High the two larger levels come with their slopes, as
+ * only two wear the largest, those last seen that close. The two larger levels come with their slopes, as
  * a normal map (S16d-22). Its clouds are a skin of their own, in the same sizes, and count apart.
  */
 
@@ -16,19 +16,21 @@ import {
   RepeatWrapping,
   RGFormat,
   SRGBColorSpace,
+  type Texture,
 } from 'three';
 import { CLOUD_GLOW } from '../../model/surface/clouds';
+import { glows } from '../../model/surface/heat';
 import type { SurfaceInput } from '../../model/surface/input';
+import { SLOPE_CODE } from '../../model/surface/slopes';
 import { GRID } from '../../model/surface/weather';
-import type { SurfaceDetail } from '../store/settings';
 import {
-  litAt,
   requestSurface,
   type RequestSurface,
   type SurfaceLevel,
   type SurfaceMap,
 } from '../store/surfaces';
 import { TEXTURE_LOAD_PX } from './bodyTextures';
+import type { DrawGlow } from './glowMaterial';
 
 /**
  * Disc diameters, CSS px, from which a world wears each level (S16d-24): about where the level below
@@ -43,11 +45,16 @@ export const SURFACE_PX: Readonly<Record<SurfaceLevel, number>> = {
 export const MOST_LARGEST = 2;
 
 /** The level a disc this wide (px) wants, or null for none yet. */
-export function levelFor(diameterPx: number, detail: SurfaceDetail): SurfaceLevel | null {
-  if (detail === 'generic' || diameterPx < SURFACE_PX[0]) return null;
+export function levelFor(diameterPx: number): SurfaceLevel | null {
+  if (diameterPx < SURFACE_PX[0]) return null;
   if (diameterPx < SURFACE_PX[1]) return 0;
-  return detail === 'high' && diameterPx >= SURFACE_PX[2] ? 2 : 1;
+  return diameterPx < SURFACE_PX[2] ? 1 : 2;
 }
+
+/** How steep the ground is drawn, over how steep it is: the user's choice at sprint 16d's look 1, from 1 to 5. */
+export const RELIEF_LIGHTING = 2;
+/** The `normalScale` of a material that wears `slopesTexture`: what makes the slopes that the map holds as steep as they are drawn. */
+export const SLOPE_SCALE = RELIEF_LIGHTING / SLOPE_CODE;
 
 /**
  * The textures of one map, all of its size, by the material's slot each goes in; null for one that this map
@@ -58,13 +65,18 @@ export interface SkinTextures {
   readonly map: DataTexture;
   /** The ground's slopes (S16d-22). */
   readonly normalMap: DataTexture | null;
-  /** What hot ground shines by itself (sprint 16d's step 7). */
-  readonly emissiveMap: DataTexture | null;
+  /** What hot ground shines by itself (sprint 16d's step 7), drawn from its heat. */
+  readonly emissiveMap: Texture | null;
   /** The wind over its seas, which roughens them (step 9a). */
   readonly wind: DataTexture | null;
 }
 
-const texturesOf = (map: SurfaceMap, anisotropy: number): SkinTextures => ({
+const texturesOf = (
+  input: SurfaceInput,
+  map: SurfaceMap,
+  anisotropy: number,
+  drawGlow: DrawGlow | null,
+): SkinTextures => ({
   // Clouds have two bytes a pixel, how thick and how much they hide, and a small glow from below.
   map: map.clouds
     ? dressed(new DataTexture(map.clouds.cover, map.width, map.height, RGFormat), anisotropy)
@@ -72,12 +84,14 @@ const texturesOf = (map: SurfaceMap, anisotropy: number): SkinTextures => ({
   normalMap: slopesTexture(map, anisotropy),
   emissiveMap: map.clouds
     ? map.clouds.glow && colourTexture(map.clouds.glow, CLOUD_GLOW, anisotropy)
-    : map.glow && colourTexture(map.glow, map, anisotropy),
+    : drawGlow && map.heat && glows(input, map.heat)
+      ? drawGlow(map.heat, anisotropy)
+      : null,
   wind: map.wind && windTexture(map.wind),
 });
 
-const each = (textures: SkinTextures): DataTexture[] =>
-  Object.values(textures).filter((t: DataTexture | null) => t !== null);
+const each = (textures: SkinTextures): Texture[] =>
+  Object.values(textures).filter((t: Texture | null) => t !== null);
 
 type PutMap = (textures: SkinTextures, map: SurfaceMap) => void;
 
@@ -99,7 +113,7 @@ export interface Skin {
     textures: SkinTextures;
   } | null;
   /** The map asked for and not come yet, and how to take that back. */
-  asked: { level: SurfaceLevel; lit: boolean; cancel: () => void } | null;
+  asked: { level: SurfaceLevel; cancel: () => void } | null;
   /** The disc's diameter, px, and the frame it was last seen in. */
   px: number;
   seen: number;
@@ -139,16 +153,20 @@ function dressed(t: DataTexture, anisotropy: number): DataTexture {
   return t;
 }
 
-const litOf = ({ input, clouds }: Skin, level: SurfaceLevel, wanted: boolean): boolean =>
-  !clouds && litAt(input, level, wanted);
-
 export class SurfaceTextures {
   private readonly skins = new Set<Skin>();
   private readonly anisotropy: number;
   private readonly request: RequestSurface;
+  private readonly drawGlow: DrawGlow | null;
   private frame = 1;
 
-  constructor(anisotropy: number, request: RequestSurface = requestSurface) {
+  /** Without `drawGlow` (tests, which have no renderer) hot ground doesn't shine. */
+  constructor(
+    anisotropy: number,
+    drawGlow: DrawGlow | null = null,
+    request: RequestSurface = requestSurface,
+  ) {
+    this.drawGlow = drawGlow;
     this.anisotropy = Math.min(8, Math.max(1, anisotropy));
     this.request = request;
   }
@@ -184,28 +202,18 @@ export class SurfaceTextures {
   }
 
   /** The skin's world is in view, its disc this wide (px): asks for the next map it wants. */
-  see(skin: Skin, diameterPx: number, detail: SurfaceDetail): void {
+  see(skin: Skin, diameterPx: number): void {
     skin.px = diameterPx;
     skin.seen = this.frame;
-    const high = detail === 'high';
     const { worn } = skin;
-    if (worn?.level === 2 && !high) {
-      this.ask(skin, 1, high);
-      return;
-    }
-    // The setting has changed: the same size, with slopes or without.
-    if (worn && worn.map.lit !== litOf(skin, worn.level, high)) {
-      this.ask(skin, worn.level, high);
-      return;
-    }
-    let want = levelFor(diameterPx, detail);
+    let want = levelFor(diameterPx);
     if (want === null) return;
     if (want === 2) {
       skin.seenLarge = this.frame;
       if (worn?.level !== 2 && !this.roomForLargest(skin)) want = 1;
     }
     const level = worn?.level ?? -1;
-    if (want > level) this.ask(skin, (level + 1) as SurfaceLevel, high);
+    if (want > level) this.ask(skin, (level + 1) as SurfaceLevel);
   }
 
   /** Whether another may wear the largest map: not while enough others do that are seen that close now. */
@@ -218,14 +226,12 @@ export class SurfaceTextures {
     return others < MOST_LARGEST;
   }
 
-  private ask(skin: Skin, level: SurfaceLevel, wanted: boolean): void {
-    const lit = litOf(skin, level, wanted);
-    if (skin.asked?.level === level && skin.asked.lit === lit) return;
+  private ask(skin: Skin, level: SurfaceLevel): void {
+    if (skin.asked?.level === level) return;
     skin.asked?.cancel();
-    const mine = { level, lit, cancel: () => {} };
+    const mine = { level, cancel: () => {} };
     skin.asked = mine;
     mine.cancel = this.request(skin.input, level, {
-      lit,
       ...(skin.clouds && { clouds: true }),
       size: () => (skin.seen === this.frame ? skin.px : 0),
       onReady: (map) => {
@@ -241,7 +247,7 @@ export class SurfaceTextures {
 
   private wear(skin: Skin, map: SurfaceMap): void {
     const before = skin.worn;
-    const textures = texturesOf(map, this.anisotropy);
+    const textures = texturesOf(skin.input, map, this.anisotropy, this.drawGlow);
     skin.worn = { level: map.level, map, textures };
     skin.put(textures, map);
     if (before) for (const t of each(before.textures)) t.dispose();
@@ -256,7 +262,7 @@ export class SurfaceTextures {
   /** Back to level 1, whether or not it is in view: the map is kept, so it comes at once. */
   private shrink(skin: Skin): void {
     skin.seen = this.frame;
-    this.ask(skin, 1, skin.worn!.map.lit);
+    this.ask(skin, 1);
   }
 
   /** How many worlds wear a ground of their own, or clouds, by level (the debug handle, tests). */

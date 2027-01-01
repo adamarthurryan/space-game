@@ -1,7 +1,7 @@
 // Headless-browser checks of generated worlds' own maps (sprint 16d; planning/sprint-16d.md, "Tests",
 // Smoke): a cratered planet and a moon of old ice up close wear maps of their own, in sizes that follow
-// the disc; on High, the default, they are lit by their slopes, a crater on its proper side; young ice wears one of its own too;
-// the same after a reload; the shared maps with Settings → Graphics → Surface detail on Generic; the largest size on High; a new system drops the old one's; and in it, a world
+// the disc; on Medium, the default, they are lit by their slopes, a crater on its proper side; young ice wears one of its own too;
+// the same after a reload; the shared maps with Settings → Graphics → Surface detail on Low; a new system drops the old one's; and in it, a world
 // with seas and a gas giant; and in a third, a molten world under a closed deck, whose ground is made and seen only with Hide clouds and air on; the star's glint on open water, on a world of sea and the real Earth, and not on land,
 // ice or at night, and the flat full disc of dusty ground. And in a fourth, aurorae at night, by field and air. Screenshots surfaces-1-cratered.png to surfaces-11-aurora.png.
 //
@@ -160,7 +160,7 @@ const litPit = (page, latitude, longitude) =>
       const code = await (await fetch('/src/app/render/surfaceTextures.ts')).text();
       const THREE = await import(code.match(/from "([^"]*\/three\.js[^"]*)"/)[1]);
       const { bodySphere } = await import('/src/app/render/layers/BodyLayer.ts');
-      const { slopesTexture } = await import('/src/app/render/surfaceTextures.ts');
+      const { SLOPE_SCALE, slopesTexture } = await import('/src/app/render/surfaceTextures.ts');
       const { createLayers } = await import('/src/model/surface/layers.ts');
       const { slopeMap } = await import('/src/model/surface/slopes.ts');
       const [width, height] = [2048, 1024];
@@ -184,6 +184,7 @@ const litPit = (page, latitude, longitude) =>
       const slopes = slopeMap(layers, { radius: 1000, world: { surface: 'cratered' } });
       const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
       material.normalMap = slopesTexture({ width, height, slopes }, 1);
+      material.normalScale.setScalar(SLOPE_SCALE);
       const scene = new THREE.Scene().add(new THREE.Mesh(bodySphere(), material));
       const light = new THREE.DirectionalLight(0xffffff, 1.5);
       scene.add(light);
@@ -532,8 +533,7 @@ async function run(page, check) {
   check(mirrors(sea), `0. and ${WET}'s ${wet.id}'s: ${JSON.stringify(sea)}`);
   await start(page, SEED);
 
-  // 1. A cratered planet, on High as the game begins: the largest map up close, with its slopes. On
-  // Standard the middle size, without.
+  // 1. A cratered planet, on Medium as the game begins: the largest map up close, with its slopes.
   await look(page, found.rock, 260);
   const first = await reaches(page, found.rock, 2);
   check(
@@ -543,12 +543,10 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'surfaces-0-lit.png') });
   const { ground: dust } = await probe(page, 'bodySphere', found.rock);
   check(!dust.includes('OPEN_WATER'), `1. and no water glints on it (${dust})`);
-  await setDetail(page, 'Standard');
-  const rock = await reaches(page, found.rock, 1);
   let sphere = await probe(page, 'bodySphere', found.rock);
   check(
-    rock && rock.width === 1024 && rock.lit === false && sphere.textured && sphere.generic === null,
-    `1. ${SEED}'s ${found.rock} wears its own map, ${rock?.width} px wide, not a generic one (${sphere.generic})`,
+    sphere.textured && sphere.generic === null,
+    `1. ${SEED}'s ${found.rock} wears its own map, not a generic one (${sphere.generic})`,
   );
   check(
     sphere.color === '#ffffff',
@@ -557,9 +555,9 @@ async function run(page, check) {
   await page.screenshot({ path: resolve(outDir, 'surfaces-1-cratered.png') });
 
   // 2. A small disc wears the least map. Focusing brings a world close first, so with the maps off.
-  await setDetail(page, 'Generic');
+  await setDetail(page, 'Low');
   await look(page, found.ice, 12);
-  await setDetail(page, 'Standard');
+  await setDetail(page, 'Medium');
   const small = await reaches(page, found.ice, 0);
   await sleep(500);
   const still = await probe(page, 'surface', found.ice);
@@ -568,18 +566,26 @@ async function run(page, check) {
     `2. ${found.ice}, 24 px across, wears a map ${small?.width} px wide, and asks for no larger one`,
   );
 
-  // 3. Up close, the middle one, and another world's is another map.
-  await look(page, found.ice, 300);
-  const ice = await reaches(page, found.ice, 1);
+  // 3. Nearer, the middle one, and up close the largest. Another world's is another map.
+  await look(page, found.ice, 150);
+  const mid = await reaches(page, found.ice, 1);
+  await sleep(500);
+  const held = await probe(page, 'surface', found.ice);
   check(
-    ice && ice.hash !== rock?.hash && ice.features.length > 1,
-    `3. ${found.ice} up close wears its own (${ice?.hash}, the planet's ${rock?.hash}), with ${ice?.features.length} features`,
+    mid?.width === 1024 && mid.lit === true && held.level === 1 && held.asked === null,
+    `3. ${found.ice}, 300 px across, wears a map ${mid?.width} px wide with its slopes (${mid?.lit}), and asks for no larger one`,
+  );
+  await look(page, found.ice, 300);
+  const ice = await reaches(page, found.ice, 2);
+  check(
+    ice && ice.hash !== first?.hash && ice.features.length > 1,
+    `3. ${found.ice} up close wears its own (${ice?.hash}, the planet's ${first?.hash}), with ${ice?.features.length} features`,
   );
   await page.screenshot({ path: resolve(outDir, 'surfaces-2-old-ice.png') });
 
   // 4. Young ice wears its own, not the shared map or old ice's.
   await look(page, found.other, 300);
-  const young = await reaches(page, found.other, 1);
+  const young = await reaches(page, found.other, 2);
   sphere = await probe(page, 'bodySphere', found.other);
   check(
     young && young.hash !== ice?.hash && sphere.textured && sphere.generic === null,
@@ -591,14 +597,14 @@ async function run(page, check) {
   await page.waitForFunction(() => window.__spaceGame?.frame);
   await start(page, SEED);
   await look(page, found.ice, 300);
-  const again = await reaches(page, found.ice, 1);
+  const again = await reaches(page, found.ice, 2);
   check(
     !!ice && again?.hash === ice.hash,
     `5. the same map after a reload (${again?.hash}, ${ice?.hash})`,
   );
 
-  // 6. Surface detail: Generic puts the shared map back; High gives the largest size.
-  await setDetail(page, 'Generic');
+  // 6. Surface detail: Low puts the shared map back, and Medium its own.
+  await setDetail(page, 'Low');
   await until(async () => (await probe(page, 'bodySphere', found.ice)).generic, 5000);
   await until(async () => (await probe(page, 'bodySphere', found.ice)).textured, 10_000);
   sphere = await probe(page, 'bodySphere', found.ice);
@@ -608,19 +614,16 @@ async function run(page, check) {
       sphere.generic === 'old-ice' &&
       sphere.color !== '#ffffff' &&
       Object.values(none.textures).every((n) => n === 0),
-    `6. on Generic it wears the ${sphere.generic} map, tinted ${sphere.color}, and no map of its own is on the GPU (${JSON.stringify(none.textures)})`,
+    `6. on Low it wears the ${sphere.generic} map, tinted ${sphere.color}, and no map of its own is on the GPU (${JSON.stringify(none.textures)})`,
   );
   await page.screenshot({ path: resolve(outDir, 'surfaces-3-generic.png') });
-  await setDetail(page, 'High');
-  const high = await reaches(page, found.ice, 2);
+  await setDetail(page, 'Medium');
+  const back = await reaches(page, found.ice, 2);
   check(
-    high?.width === 2048 && high.lit === true,
-    `6. on High, 600 px across, its map is ${high?.width} px wide, with its slopes (${high?.lit})`,
+    back?.width === 2048 && back.lit === true && back.hash === ice?.hash,
+    `6. and on Medium its own again, ${back?.width} px wide with its slopes (${back?.lit})`,
   );
-  await page.screenshot({ path: resolve(outDir, 'surfaces-4-old-ice-high.png') });
-  await setDetail(page, 'Standard');
-  const back = await reaches(page, found.ice, 1);
-  check(back?.hash === ice?.hash, '6. and on Standard the middle one again');
+  await page.screenshot({ path: resolve(outDir, 'surfaces-4-old-ice-medium.png') });
 
   // 7. A new system: the old one's maps are gone.
   const before = await probe(page, 'surfaces');
@@ -638,11 +641,11 @@ async function run(page, check) {
     [next.giant, 'storm', 'surfaces-6-giant.png'],
   ]) {
     await look(page, id, 300);
-    const own = await reaches(page, id, 1);
+    const own = await reaches(page, id, 2);
     sphere = await probe(page, 'bodySphere', id);
     const kinds = own ? own.features.map((f) => f.kind) : [];
     check(
-      own?.width === 1024 &&
+      own?.width === 2048 &&
         sphere.generic === null &&
         (kind === 'storm' ? kinds.every((k) => k === 'storm') : kinds.includes(kind)),
       `8. ${NEXT}'s ${id} wears its own map (${own?.hash}), with ${kinds.filter((k) => k === kind).length} of ${kind}`,
@@ -653,7 +656,6 @@ async function run(page, check) {
   // 9. A molten world under deep air: a closed deck, lit dull red from below at night, and its ground isn't even made
   // until clouds and air are hidden, when it shines by itself, most where rock is open.
   await start(page, HOT);
-  await setDetail(page, 'High');
   await look(page, hot.id, 260, 2.3);
   const decked = await until(async () => {
     const s = await probe(page, 'surface', hot.id);

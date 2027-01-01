@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** under way: steps 1 and 2 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** under way: steps 1 to 3 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -566,3 +566,26 @@ Noted in the discussion, and not for this sprint:
 - **Not as `screens.mjs` poses them:** orbits, trajectories and belts are off, and the two hot worlds are seen from further round, where their glow shows. `screens.mjs`'s desert and volcanic worlds gave way to the molten one and the hot giant: the volcanic ones tried show next to no glow.
 - **Found: aurorae are drawn at about a third of their true luminance.** `meanSum` says a ring's mean is its `luminance` to some 15%. Looked at from over the pole, over 16 seeds, it is 0.39 of it for the Earth, 0.33 for Jupiter and 0.34 for Saturn. To put it right makes the map's aurorae three times brighter, so it was left (S16e-2), and the test holds the shader to these numbers. **For the Sensors view** (steps 11 to 14), which is in real units, the aurora's `uBright` needs this put right.
 - **For step 5:** new fields may change aurorae on the continental world and the giants, and a changed generator may change any world. Then record anew with `SHADERS_RECORD=1`, and look at the pictures first. Do it in a commit of its own, so that no other change hides in it.
+
+### Step 3: Heat and true slopes
+
+- **Built:** `heat.ts` in place of `glow.ts`; `SurfacePixels.heat`; the glow drawn on the graphics card; slopes stored true; Surface detail Low and Medium; `SURFACE_VERSION` 22. The painted colours are the same, byte for byte, in the three worlds compared.
+- **The map's guard, not recorded anew:** four worlds are the same pixel for pixel. The molten one differs by at most 2 of 255 (mean 0.0006) and the hot giant by at most 3 (mean 0.0087, 0.03% of pixels off by over 1). Both are from rounding: the glow's curve goes by steps of 10 K, and a float16 sometimes falls on the other side of one. `glowOf`'s twin is in `TWINS`.
+- **`HeatMap` holds more than the plan's:** `molten`, the melt's own heat (K, float16), and on giants `clear`, the share of the deep gas's light that gets out between the high clouds (0.35 to 1, by `mix`, the old factor). `melt`, `molten` and `clear` are null where there is nothing to say, so most worlds have the temperature alone.
+- **Bytes and time,** the largest map (a quarter of it for level 1). "Packed" is plain gzip, by way of a first look:
+
+| | Temperature | Melt's share and heat | Clear | Time to make | `glow.ts` took |
+| --- | --- | --- | --- | --- | --- |
+| cratered (seed-4's gen-p1) | 4 MB, 0.5 packed | | | 8 ms | 0 |
+| continental (seed-75's gen-p3) | 4 MB, 0.005 packed | | | 11 ms | 0 |
+| molten (seed-30's gen-p2) | 4 MB, 0.02 packed | 6 MB, 0.8 packed | | 20 ms | 404 ms |
+| hot giant (seed-391's gen-p2) | 4 MB, 0.2 packed | | 2 MB, 0.4 packed | 25 ms | 428 ms |
+
+- **Cold worlds:** a float16 holds a temperature within 0.05%, so 0.06 K at 128 K and 1 K at 2,000 K.
+- **The glow is drawn once for each map, into a picture of light that the sphere wears,** and not worked out on the sphere (`createGlowDrawer`). There one pixel sees many of the map's, and it is their light that must be averaged: the glow of their mean heat is another thing. It takes as much graphics memory as before, and for the largest map some 100 ms of one frame in software rendering (sending the old picture took 26); on a real GPU it wasn't measured. What is drawn so is lost with the graphics context, so it is drawn again then. `shaders.mjs` checks the picture, before and after such a loss.
+- **Slopes: a deviation in how they are written down.** As a plain normal map in bytes at their true steepness, doubled in the shader, they fail the guard (cratered: 13 of 255, mean 0.056; continental: 4, mean 0.081), as doubling doubles the bytes' steps too. Two bytes a part would double their size in the cache. So the bytes hold the normal of ground `SLOPE_CODE` (2) times as steep, which only says where a byte's steps are fine. `slopeAt` gives the true slope, and a material draws it `RELIEF_LIGHTING` times as steep by its `normalScale` (`SLOPE_SCALE`, which comes to 1). **For step 11:** a true picture wears the same texture with a `normalScale` of 1 / `SLOPE_CODE`.
+- **Surface detail:** with Standard gone, a map always has its slopes where `litAt(input, level)` says it can, so `lit` is no longer asked for or part of a map's name: **a map is its key, its level and ground or clouds, as step 7's database has it.** `surfaces.mjs` checked Standard's 1,024 map in five places; it now checks that size on a disc of 300 px, and the largest elsewhere.
+- **Level 0 has heat only where a world can glow,** as the glow was there.
+- **For step 7:** a map's `heat` is an object of arrays in the job's result. `transferables` now looks inside such objects.
+- **For step 13:** a giant's temperature is its gas's at 1 bar. A sensor at 8 to 12 µm sees higher and mostly colder gas, and under deep air it sees the air, not the ground: neither is in the heat map. `clear` is for visible light, and a judgement.
+- **Left as it was:** the light on clouds from below (`CloudMap.glow`) is still a small picture in colours, painted by `glowMap`.

@@ -7,7 +7,7 @@
  *
  * Every such world has air of a hundred bar or more, which carries heat round it, so its day and night sides
  * differ only as much as `climate.ts` says; the open melt follows that. The clouds
- * (`clouds.ts`) and the glow (`glow.ts`) are made apart.
+ * (`clouds.ts`) and the glow (`heat.ts`) are made apart.
  */
 
 import { createRng, fork, range } from '../../../foundation/math/rng';

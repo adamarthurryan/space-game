@@ -82,7 +82,7 @@ export const PALETTE: Partial<Record<SurfaceUnit, UnitColour>> = {
   dunes: { clean: [0.4, 0.35, 0.27], dark: [0.1, 0.088, 0.078], fresh: 1 },
   // Rock that cooled on melt: grey and weathered by hot gas, to a black new skin.
   crust: { clean: [0.125, 0.115, 0.106], dark: [0.03, 0.028, 0.0265], fresh: 1 },
-  // By the light that falls on it alone; its own is `glow.ts`'s.
+  // By the light that falls on it alone; its own is `heat.ts`'s.
   melt: { clean: [0.05, 0.042, 0.037], dark: [0.035, 0.03, 0.028], fresh: 1 },
 };
 

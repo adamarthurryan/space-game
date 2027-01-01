@@ -116,7 +116,7 @@ function createProbes() {
     },
     /**
      * A generated world's own surface (sprint 16d), or null for a body without one: its key and features,
-     * the level it wears and the one asked for, and a hash of the pixels worn. `detail` Generic: no level.
+     * the level it wears and the one asked for, and a hash of the pixels worn. On Low: no level.
      */
     surface(id: string) {
       const s = sources.bodies?.skin(id);

@@ -21,7 +21,7 @@ import { getBody, type Body, type BodySystem } from '../../../model/system/body'
 import { bodyOrientation } from '../../../model/system/orientation';
 import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input';
 import { skyOf, type Sky } from '../../../model/surface/clouds';
-import { glowLook } from '../../../model/surface/glow';
+import { glowLook } from '../../../model/surface/heat';
 import { familyOf } from '../../../model/surface/layers';
 import { makeupOf, type Makeup } from '../../../model/surface/makeup';
 import { eyeWhite } from '../../../model/surface/paint';
@@ -62,7 +62,7 @@ import { drawnShape, isShaped, SHAPE_FROM_PX, shapeGeometry } from '../minorBody
 import { setObjectPositionAt } from '../precision';
 import type { MapLayer, ViewSnapshot } from '../stages';
 import { addGlow, removeGlow } from '../glowMaterial';
-import { windTexture, type Skin, type SurfaceTextures } from '../surfaceTextures';
+import { SLOPE_SCALE, windTexture, type Skin, type SurfaceTextures } from '../surfaceTextures';
 
 /** Light from the Sun, with no distance decay (S2-6). */
 const SUN_INTENSITY = STARLIGHT;
@@ -116,7 +116,7 @@ interface BodyMesh {
   makeup: Makeup | undefined;
   /** The flat sphere's colour under no map: `bodyStyle`'s for a generic one, and its own map's mean. */
   tint: { generic: string; own: string };
-  /** Its own map, unless Settings → Graphics → Surface detail is Generic. */
+  /** Its own map, unless Settings → Graphics → Surface detail is Low. */
   skin: Skin | null;
   /** What is in its sky (`skyOf`), and with its own map on, the clouds it wears (sprint 16d's step 9a). */
   sky: Sky | null;
@@ -180,7 +180,7 @@ export class BodyLayer implements MapLayer {
   private readonly textures: BodyTextures;
   private readonly surfaces: SurfaceTextures;
   /** Settings → Graphics → Surface detail, as last drawn. */
-  private detail: SurfaceDetail = 'generic';
+  private detail: SurfaceDetail = 'low';
 
   /** The wind over the real Earth's seas. */
   private wind: Texture | null = null;
@@ -269,7 +269,7 @@ export class BodyLayer implements MapLayer {
     this.lights = [this.light, ...this.fills.map((f) => f.light)];
     // The Sun is nearly always seen close up at some point, and its map is small (S8b-3).
     const sun = this.bodies[this.sunIndex];
-    if (sun) this.requestTexture(sun, 'generic');
+    if (sun) this.requestTexture(sun, 'low');
     scene.add(this.group);
   }
 
@@ -290,7 +290,7 @@ export class BodyLayer implements MapLayer {
         m.needsUpdate = true;
       });
     } else if (b.body.class !== 'star' && !plain) {
-      if (b.surface && detail !== 'generic') this.wearOwn(b, b.surface);
+      if (b.surface && detail !== 'low') this.wearOwn(b, b.surface);
       else this.wearGeneric(b);
     }
     if (night && m instanceof MeshLambertMaterial) {
@@ -333,9 +333,9 @@ export class BodyLayer implements MapLayer {
   }
 
   private atmosphereOf(b: BodyMesh) {
-    if (b.surface && this.detail !== 'generic' && drawnAir(b.body))
+    if (b.surface && this.detail !== 'low' && drawnAir(b.body))
       return limbStyle(b.body, b.sky, b.makeup);
-    return atmosphereStyle(b.body, this.detail === 'generic' ? b.tint.generic : b.tint.own);
+    return atmosphereStyle(b.body, this.detail === 'low' ? b.tint.generic : b.tint.own);
   }
 
   private earthWind(put: (wind: Uint8Array<ArrayBuffer>) => void): void {
@@ -389,10 +389,11 @@ export class BodyLayer implements MapLayer {
       );
     b.skin = this.surfaces.add(input, ({ map, normalMap, emissiveMap, wind }) => {
       if (!(m instanceof MeshLambertMaterial)) return;
-      // Only a first map, or the first with slopes or without, changes the shader.
+      // Only a first map, or the first with slopes, changes the shader.
       if (!m.map || !m.normalMap !== !normalMap) m.needsUpdate = true;
       m.map = map;
       m.normalMap = normalMap;
+      m.normalScale.setScalar(SLOPE_SCALE);
       if (emissiveMap && !m.emissiveMap) addGlow(m, glowLook(input));
       else if (!emissiveMap && m.emissiveMap) removeGlow(m);
       m.emissiveMap = emissiveMap;
@@ -461,7 +462,7 @@ export class BodyLayer implements MapLayer {
 
   /**
    * A body's aurorae this frame (sprint 16d's step 9b), made the first time they are to be seen. None on a small disc or one off the canvas,
-   * nor with Surface detail on Generic, for the slowest computers. On a generated world they go with its air, by `bareGround`.
+   * nor with Surface detail on Low, for the slowest computers. On a generated world they go with its air, by `bareGround`.
    */
   private showAurora(b: BodyMesh, frame: MapFrame, seen: boolean): void {
     if (!seen) {
@@ -514,12 +515,12 @@ export class BodyLayer implements MapLayer {
   private retint(detail: SurfaceDetail): void {
     this.detail = detail;
     for (const b of this.bodies) {
-      if (detail === 'generic' && b.skin) this.wearGeneric(b);
+      if (detail === 'low' && b.skin) this.wearGeneric(b);
       const { surface, mesh, tint } = b;
       if (b.air) restyleAtmosphere(b.air, this.atmosphereOf(b)!);
       if (b.air) b.air.visible = true;
       if (!surface || mesh.material.map) continue;
-      mesh.material.color.set(detail === 'generic' ? tint.generic : tint.own);
+      mesh.material.color.set(detail === 'low' ? tint.generic : tint.own);
     }
   }
 
@@ -552,7 +553,7 @@ export class BodyLayer implements MapLayer {
       if (!b.requested && wantsTexture(disc)) this.requestTexture(b, surfaceDetail);
       if (b.surface && b.requested) {
         // The setting may have changed.
-        if (surfaceDetail === 'generic') {
+        if (surfaceDetail === 'low') {
           if (b.skin) this.wearGeneric(b);
         } else if (!b.skin) this.wearOwn(b, b.surface);
       }
@@ -567,15 +568,15 @@ export class BodyLayer implements MapLayer {
         const ground = this.showSky(b, clouds, frame.t);
         if (inView(frame, i)) {
           // The clouds first: what is seen of a world from afar.
-          if (b.cover && clouds) this.surfaces.see(b.cover.skin, 2 * disc, surfaceDetail);
-          if (ground) this.surfaces.see(b.skin, 2 * disc, surfaceDetail);
+          if (b.cover && clouds) this.surfaces.see(b.cover.skin, 2 * disc);
+          if (ground) this.surfaces.see(b.skin, 2 * disc);
         }
       }
       this.showAurora(
         b,
         frame,
         2 * disc >= AURORA_PX &&
-          surfaceDetail !== 'generic' &&
+          surfaceDetail !== 'low' &&
           (clouds || !b.surface) &&
           inView(frame, i),
       );

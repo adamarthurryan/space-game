@@ -11,9 +11,9 @@ import {
 } from '../../../model/system/testSystem';
 import { BodyTextures, type LoadTexture } from '../bodyTextures';
 import type { SurfaceDetail } from '../../store/settings';
-import { surfaceSpec } from '../../store/surfaceJob';
+import { litAt, surfaceSpec } from '../../store/surfaceJob';
 import { skyOf, type CloudMap } from '../../../model/surface/clouds';
-import { litAt, type RequestSurface } from '../../store/surfaces';
+import type { RequestSurface } from '../../store/surfaces';
 import { ownTint, PLAIN_GREY } from '../bodyStyle';
 import { levelFor, MOST_LARGEST, SurfaceTextures } from '../surfaceTextures';
 import { createMapFrame, updateFrameBodies } from '../mapFrame';
@@ -45,7 +45,7 @@ function setUp() {
   const show = (px: number) => {
     frame.sphereShown.fill(1);
     frame.discPx.fill(px);
-    layer.update(frame, { surfaceDetail: 'standard', bareGround: false });
+    layer.update(frame, { surfaceDetail: 'medium', bareGround: false });
   };
   return { layer, urls, show };
 }
@@ -71,7 +71,7 @@ describe('BodyLayer textures (S8b-3, S8b-8)', () => {
     expect(layer.debug('kerbal')).toMatchObject({ shaped: false, color: PLAIN_GREY });
     show(10);
     show(400);
-    expect(urls.filter((u) => u.includes('generic'))).toEqual([]);
+    expect(urls.filter((u) => u.includes('low'))).toEqual([]);
     for (const id of ['kerbal', 'bennu', 'vesta', 'ceres'])
       expect(layer.debug(id)).toMatchObject({
         shaped: true,
@@ -115,7 +115,7 @@ describe('BodyLayer: aurorae (sprint 16d, step 9b)', () => {
     const out = (10 * system.bodies[id]!.radius) / Math.hypot(x, y, z);
     frame.camera.position = { x: x * (1 + out), y: y * (1 + out), z: z * (1 + out) };
     layer.update(frame, {
-      surfaceDetail: change.detail ?? 'high',
+      surfaceDetail: change.detail ?? 'medium',
       bareGround: change.bareGround ?? false,
     });
     const { aurorae } = layer.debug(id)!;
@@ -128,7 +128,7 @@ describe('BodyLayer: aurorae (sprint 16d, step 9b)', () => {
     expect(drawn('jupiter', 400)).toBeGreaterThan(0);
     // Never worked out for a small disc, or on Generic; none on Mars.
     expect(drawn('earth', 20)).toBeNull();
-    expect(drawn('earth', 400, { detail: 'generic' })).toBeNull();
+    expect(drawn('earth', 400, { detail: 'low' })).toBeNull();
     expect(drawn('mars', 400)).toBeNull();
     // Hiding clouds and air is for generated worlds.
     expect(drawn('earth', 400, { bareGround: true })).toBeGreaterThan(0);
@@ -150,7 +150,7 @@ describe('BodyLayer: companions and rings (S16b-4, S16b-27)', () => {
     );
     frame.sphereShown.fill(1);
     frame.discPx.fill(50);
-    layer.update(frame, { surfaceDetail: 'standard', bareGround: false });
+    layer.update(frame, { surfaceDetail: 'medium', bareGround: false });
     const lights: PointLight[] = [];
     scene.traverse((o) => o instanceof PointLight && lights.push(o));
     return { frame, layer, lights };
@@ -166,7 +166,7 @@ describe('BodyLayer: companions and rings (S16b-4, S16b-27)', () => {
     const before = at();
     expect(before[0]).toBeCloseTo(frame.world[3 * frame.indexOf['companion']!]!, -2);
     updateFrameBodies(frame, binarySystem(), 1e9, 1e9);
-    layer.update(frame, { surfaceDetail: 'standard', bareGround: false });
+    layer.update(frame, { surfaceDetail: 'medium', bareGround: false });
     expect(at()).not.toEqual(before);
   });
 
@@ -226,7 +226,7 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     let cancelled = 0;
     const request: RequestSurface = (input, level, r) => {
       const spec = surfaceSpec(level);
-      const lit = litAt(input, level, r.lit ?? false);
+      const lit = !r.clouds && litAt(input, level);
       const sky: CloudMap = {
         ...skyOf(input)!,
         cover: new Uint8Array(2 * spec.width * spec.height),
@@ -237,11 +237,10 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
         r.onReady({
           key: input.id,
           level,
-          lit,
           ...spec,
           color: new Uint8ClampedArray(4),
           slopes,
-          glow: null,
+          heat: null,
           clouds: r.clouds ? sky : null,
           wind: null,
         });
@@ -254,13 +253,13 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
       if (answer) ready();
       return () => void cancelled++;
     };
-    const surfaces = new SurfaceTextures(1, request);
+    const surfaces = new SurfaceTextures(1, null, request);
     const scene = new Scene();
     const layer = new BodyLayer(scene, frame, system, new BodyTextures(load, 1), surfaces);
     /** One frame with these bodies' discs, px in radius; the others too small to see. */
     const show = (
       px: Record<string, number>,
-      surfaceDetail: SurfaceDetail = 'standard',
+      surfaceDetail: SurfaceDetail = 'medium',
       clouds = true,
     ) => {
       frame.sphereShown.fill(0);
@@ -287,17 +286,8 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     return { frame, layer, surfaces, urls, asked, names, show, material, freed, watch, count };
   }
 
-  it('each level is for a size of disc, and High for the last', () => {
-    expect([5, 6, 47, 48, 499, 500].map((px) => levelFor(px, 'high'))).toEqual([
-      null,
-      0,
-      0,
-      1,
-      1,
-      2,
-    ]);
-    expect(levelFor(2000, 'standard')).toBe(1);
-    expect(levelFor(2000, 'generic')).toBeNull();
+  it('each level is for a size of disc', () => {
+    expect([5, 6, 47, 48, 499, 500].map((px) => levelFor(px))).toEqual([null, 0, 0, 1, 1, 2]);
   });
 
   it('asks for a level at a time as the disc grows, and frees the texture each replaces', () => {
@@ -310,31 +300,22 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     expect(layer.debug(ROCK)).toMatchObject({ textured: true, generic: null, color: '#ffffff' });
     watch(ROCK);
     show({ [ROCK]: 24 });
-    expect(names()).toEqual([`${ROCK}:0`, `${ROCK}:1`]);
+    expect(names()).toEqual([`${ROCK}:0`, `${ROCK}:1 lit`]);
     expect(material(ROCK).map!.image).toMatchObject({ width: 1024 });
     expect(freed).toEqual([128]);
     watch(ROCK);
-    show({ [ROCK]: 400 });
+    show({ [ROCK]: 200 });
     expect(names()).toHaveLength(2);
-    // On High, the same size with its slopes, then the next.
-    show({ [ROCK]: 250 }, 'high');
-    expect(names().at(-1)).toBe(`${ROCK}:1 lit`);
-    expect(freed).toEqual([128, 1024]);
-    watch(ROCK);
-    show({ [ROCK]: 250 }, 'high');
-    expect(names().at(-1)).toBe(`${ROCK}:2 lit`);
-    expect(freed.splice(2)).toEqual([1024]);
-    // It keeps what it has as it shrinks, but not past the setting.
-    show({ [ROCK]: 10 }, 'high');
-    expect(names()).toHaveLength(4);
-    watch(ROCK);
     show({ [ROCK]: 250 });
-    expect(material(ROCK).map!.image).toMatchObject({ width: 1024 });
-    expect(freed).toEqual([128, 1024, 2048]);
+    expect(names().at(-1)).toBe(`${ROCK}:2 lit`);
+    expect(freed).toEqual([128, 1024]);
+    // It keeps what it has as it shrinks.
+    show({ [ROCK]: 10 });
+    expect(names()).toHaveLength(3);
     layer.dispose();
   });
 
-  it('wears its slopes on High alone, and frees them too (S16d-22)', () => {
+  it('wears its slopes on the two larger sizes, and frees them too (S16d-22)', () => {
     const { show, material, surfaces, layer } = setUpWorlds();
     let freed = 0;
     const slopes = () => {
@@ -344,28 +325,23 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     };
     const mb = () => surfaces.bytes() / 2 ** 20;
     // The least size has none.
-    show({ [ROCK]: 3 }, 'high');
+    show({ [ROCK]: 3 });
     expect(slopes()).toBeNull();
-    show({ [ROCK]: 24 }, 'high');
+    show({ [ROCK]: 24 });
     expect(slopes()).toBe(1024);
     expect(mb()).toBeCloseTo(4, 5);
-    show({ [ROCK]: 250 }, 'high');
+    show({ [ROCK]: 250 });
     expect([slopes(), freed]).toEqual([2048, 1]);
     expect(mb()).toBeCloseTo(16, 5);
-    // A change of setting takes it off.
-    show({ [ROCK]: 250 }, 'standard');
-    expect([slopes(), freed]).toEqual([null, 2]);
-    expect(mb()).toBeCloseTo(8 / 3, 5);
-    show({ [ROCK]: 250 }, 'high');
+    // Low takes them off.
+    show({ [ROCK]: 250 }, 'low');
+    expect([slopes(), freed, surfaces.bytes()]).toEqual([null, 2, 0]);
+    show({ [ROCK]: 24 });
+    show({ [ROCK]: 24 });
     expect([slopes(), freed]).toEqual([1024, 2]);
-    show({ [ROCK]: 250 }, 'generic');
-    expect([slopes(), freed, surfaces.bytes()]).toEqual([null, 3, 0]);
-    show({ [ROCK]: 24 }, 'high');
-    show({ [ROCK]: 24 }, 'high');
-    expect([slopes(), freed]).toEqual([1024, 3]);
     layer.dispose();
     surfaces.dispose();
-    expect([freed, surfaces.bytes()]).toEqual([4, 0]);
+    expect([freed, surfaces.bytes()]).toEqual([3, 0]);
   });
 
   it('the sphere’s tangents are the ways its map grows: east, and north across it', () => {
@@ -397,15 +373,15 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
   it('is flat in the colour of the map to come, its own or the generic one', () => {
     const { show, layer } = setUpWorlds(false);
     const color = () => layer.debug(ICE)!.color;
-    show({ [ICE]: 2 }, 'generic');
+    show({ [ICE]: 2 }, 'low');
     const generic = color();
-    show({ [ICE]: 2 }, 'high');
+    show({ [ICE]: 2 });
     const own = color();
     expect(own).not.toBe(generic);
     expect(own).toBe(ownTint(layer.skin(ICE)!.input));
-    show({ [ICE]: 20 }, 'high');
+    show({ [ICE]: 20 });
     expect(color()).toBe(own);
-    show({ [ICE]: 2 }, 'generic');
+    show({ [ICE]: 2 }, 'low');
     expect(color()).toBe(generic);
   });
 
@@ -451,7 +427,7 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     const { show, surfaces, material, names } = setUpWorlds();
     const width = (id: string) => (material(id).map!.image as { width: number }).width;
     const settle = (px: Record<string, number>) => {
-      for (let k = 0; k < 4; k++) show(px, 'high');
+      for (let k = 0; k < 4; k++) show(px);
     };
     settle({ [ROCK]: 300 });
     settle({ [ICE]: 300 });
@@ -488,9 +464,9 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
       // Nothing is drawn under it, so nothing behind it shows through; next frame, as the first map comes in this one.
       show(near);
       expect(layer.skin(ROCK)).toMatchObject({ cloudsShown: true, groundShown: false });
-      show(near, 'standard', false);
-      show(near, 'standard', false);
-      expect(names().slice(2)).toEqual([`${ROCK}:0`, `${ROCK}:1`]);
+      show(near, 'medium', false);
+      show(near, 'medium', false);
+      expect(names().slice(2)).toEqual([`${ROCK}:0`, `${ROCK}:1 lit`]);
       expect(layer.skin(ROCK)).toMatchObject({ cloudsShown: false, groundShown: true });
       // Put back: both are kept, and nothing is made again.
       show(near);
@@ -501,7 +477,7 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
         { 0: 0, 1: 1, 2: 0 },
       ]);
       // On Generic both go, and the old look comes back.
-      show(near, 'generic');
+      show(near, 'low');
       expect(surfaces.bytes()).toBe(0);
       expect(layer.skin(ROCK)).toMatchObject({ clouds: null, groundShown: true });
       expect(material(ROCK).visible).toBe(true);
@@ -525,8 +501,8 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
 
   it('on Generic nothing is asked for, and changing the setting changes the map', () => {
     const { show, names, urls, surfaces, layer, count } = setUpWorlds();
-    show({ [ICE]: 100 }, 'generic');
-    show({ [ICE]: 100 }, 'generic');
+    show({ [ICE]: 100 }, 'low');
+    show({ [ICE]: 100 }, 'low');
     expect(names()).toEqual([]);
     expect(urls).toContain('textures/generic/old-ice.webp');
     const before = layer.debug(ICE)!;
@@ -534,13 +510,13 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
     show({ [ICE]: 100 });
     show({ [ICE]: 100 });
     expect(layer.debug(ICE)).toMatchObject({ textured: true, generic: null, color: '#ffffff' });
-    show({ [ICE]: 100 }, 'generic');
+    show({ [ICE]: 100 }, 'low');
     expect(layer.debug(ICE)).toMatchObject({ generic: 'old-ice', color: before.color });
     expect(surfaces.count()).toEqual({ 0: 0, 1: 0, 2: 0 });
     // Changed while a map is being made, the request is taken back.
     const slow = setUpWorlds(false);
     slow.show({ [ICE]: 100 });
-    slow.show({ [ICE]: 100 }, 'generic');
+    slow.show({ [ICE]: 100 }, 'low');
     expect(slow.count()).toBe(1);
     slow.asked[0]!.ready();
     expect(slow.layer.debug(ICE)!.generic).toBe('old-ice');
@@ -563,11 +539,11 @@ describe("BodyLayer: generated worlds' own maps (S16d-24)", () => {
       frame,
       system,
       new BodyTextures((_url, onLoad) => onLoad(new Texture()), 1),
-      new SurfaceTextures(1, (input) => (asked.push(input.id), () => {})),
+      new SurfaceTextures(1, null, (input) => (asked.push(input.id), () => {})),
     );
     frame.sphereShown.fill(1);
     frame.discPx.fill(50);
-    layer.update(frame, { surfaceDetail: 'high', bareGround: false });
+    layer.update(frame, { surfaceDetail: 'medium', bareGround: false });
     expect(asked).toEqual([]);
     expect(layer.debug(ICE)).toMatchObject({ textured: true, generic: 'cratered' });
     expect(layer.debug(ROCK)).toMatchObject({ textured: true });

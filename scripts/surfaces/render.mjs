@@ -78,8 +78,8 @@ const { surfaceFeatures } = await load('src/model/surface/features.ts');
 const { familyOf, surfaceLayers } = await load('src/model/surface/layers.ts');
 const { makeupOf } = await load('src/model/surface/makeup.ts');
 const { eyeWhite, paint } = await load('src/model/surface/paint.ts');
-const { slopeMap } = await load('src/model/surface/slopes.ts');
-const { glowMap, glowLook } = await load('src/model/surface/glow.ts');
+const { slopeAt, slopeMap } = await load('src/model/surface/slopes.ts');
+const { glowLook, glowMap, glows: shines, heatMap } = await load('src/model/surface/heat.ts');
 const { cloudMap } = await load('src/model/surface/clouds.ts');
 if (opt.kind && !SURFACE_TYPES.includes(opt.kind)) {
   throw new Error(`--kind must be one of ${SURFACE_TYPES.join(', ')}`);
@@ -135,6 +135,8 @@ const LINEAR = Float64Array.from({ length: 256 }, (_, k) =>
 /** As the game's lights are (`app/render/layers/BodyLayer.ts`), over π, and three.js's ACES film curve. */
 const SUN = 3 / Math.PI;
 const AMBIENT = 0;
+/** …and the ground as steep as `RELIEF_LIGHTING` in `app/render/surfaceTextures.ts` draws it. */
+const RELIEF_LIGHTING = 2;
 function film([r, g, b]) {
   const curve = (v) =>
     (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
@@ -188,7 +190,9 @@ function globe(sheet, map, left, top, size, { frame }) {
         const day = x * lx + y * ly + z * lz;
         let facing = day;
         if (map.slopes) {
-          const [e, n] = [0, 1].map((k) => (map.slopes[2 * at + k] / 255) * 2 - 1);
+          const rise = slopeAt(map.slopes, at).map((s) => RELIEF_LIGHTING * s);
+          const long = Math.hypot(1, ...rise);
+          const [e, n] = rise.map((s) => -s / long);
           // East and north here, as seen.
           const flat = Math.hypot(x, out) || 1e-9;
           const [ex, ez] = [out / flat, -x / flat];
@@ -268,11 +272,12 @@ for (const { seed, input } of worlds) {
   const features = surfaceFeatures(input);
   const layers = surfaceLayers(input, features, spec, 0, spec.height);
   const middle = performance.now();
+  const heat = heatMap(layers, input);
   const map = {
     ...spec,
     data: paint(layers, makeupOf(input), 'visible', { lit: !opt.flat }),
     slopes: slopeMap(layers, input),
-    glow: glowMap(layers, input),
+    glow: shines(input, heat) ? glowMap(heat) : null,
     look: glowLook(input),
   };
   const ms = [middle - start, performance.now() - middle].map((t) => Math.round(t));

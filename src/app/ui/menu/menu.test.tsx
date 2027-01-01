@@ -415,7 +415,7 @@ describe('Settings: units (S10-22, S10-23)', () => {
 describe('Settings: graphics (S16d-24)', () => {
   afterEach(() => useSettings.getState().reset());
 
-  it('Surface detail is High by default, and can be Generic or Standard', async () => {
+  it('Surface detail is Medium by default, and can be Low', async () => {
     const user = userEvent.setup();
     render(<AppShell />);
     act(() => useView.getState().openMenu());
@@ -426,15 +426,11 @@ describe('Settings: graphics (S16d-24)', () => {
         .getAllByRole('button')
         .filter((b) => b.getAttribute('aria-pressed') === 'true')
         .map((b) => b.textContent);
-    expect(group.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Generic',
-      'Standard',
-      'High',
-    ]);
-    expect(pressed()).toEqual(['High']);
-    await user.click(group.getByRole('button', { name: 'Generic' }));
-    expect(useSettings.getState().graphics.surfaceDetail).toBe('generic');
-    expect(pressed()).toEqual(['Generic']);
+    expect(group.getAllByRole('button').map((b) => b.textContent)).toEqual(['Low', 'Medium']);
+    expect(pressed()).toEqual(['Medium']);
+    await user.click(group.getByRole('button', { name: 'Low' }));
+    expect(useSettings.getState().graphics.surfaceDetail).toBe('low');
+    expect(pressed()).toEqual(['Low']);
   });
 });
 

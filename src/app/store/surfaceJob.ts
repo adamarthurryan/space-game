@@ -15,8 +15,8 @@ import {
 } from '../../model/surface/layers';
 import { makeupOf } from '../../model/surface/makeup';
 import { paintSteps, startPainting, type Painting } from '../../model/surface/paint';
-import { canGlow, glowMap } from '../../model/surface/glow';
-import { slopeMap } from '../../model/surface/slopes';
+import { canGlow, heatMap, type HeatMap } from '../../model/surface/heat';
+import { hasSlopes, slopeMap } from '../../model/surface/slopes';
 import {
   cloudSteps,
   startClouds,
@@ -38,8 +38,6 @@ export const surfaceSpec = (level: SurfaceLevel): SurfaceSpec => ({
 export interface SurfaceArgs {
   input: SurfaceInput;
   level: SurfaceLevel;
-  /** With its slopes, to be lit by (S16d-22): only for the larger maps, as `slopesAt` says. */
-  lit: boolean;
   /** Its clouds, instead of its ground (sprint 16d's step 9a): a closed deck hides the ground, which then needn't be made. */
   clouds?: boolean;
 }
@@ -51,18 +49,21 @@ export interface SurfacePixels {
    * of open water (`paint.ts`), for the star's glint: not how clear it is. Empty for clouds.
    */
   color: Uint8ClampedArray<ArrayBuffer>;
-  /** Its normal map, two bytes a pixel (`model/surface/slopes.ts`): null if not asked for, or with no ground. */
+  /** Its slopes, two bytes a pixel (`model/surface/slopes.ts`): null where `litAt` says there are none. */
   slopes: Uint8Array<ArrayBuffer> | null;
-  /** What it shines by its own heat, RGBA in sRGB (`model/surface/glow.ts`): null where nothing does. */
-  glow: Uint8ClampedArray<ArrayBuffer> | null;
+  /** How hot its ground is (`model/surface/heat.ts`): null for clouds, and for the least map of a world with nothing that glows. */
+  heat: HeatMap | null;
   /** Its clouds, where they were asked for: null then, too, for a world without. */
   clouds: CloudMap | null;
   /** The wind over its seas, `GRID` wide (`windMap`), for the glint: null for the least map, and with no open water. */
   wind: Uint8Array<ArrayBuffer> | null;
 }
 
-/** Whether a map of this level can have slopes: a pixel of the least is 3°, too wide for any to show. */
-export const slopesAt = (level: SurfaceLevel): boolean => level > 0;
+/** Whether a world's map of this level comes with slopes, to be lit by (S16d-22): a pixel of the least is 3°, too wide for any to show. */
+export const litAt = (input: Pick<SurfaceInput, 'world'>, level: SurfaceLevel): boolean =>
+  level > 0 && hasSlopes(input);
+/** …and with its heat: the least map is only drawn with it, and nothing measures by it. */
+const heatAt = (input: SurfaceInput, level: SurfaceLevel): boolean => level > 0 || canGlow(input);
 
 /**
  * Pixels of layers in a chunk: about 50 ms of work, so that a cancel gets in soon. The least map is one
@@ -81,7 +82,7 @@ interface Making {
   layers: SurfaceLayers;
   painting: Painting | null;
   slopes: SurfacePixels['slopes'];
-  glow: SurfacePixels['glow'];
+  heat: SurfacePixels['heat'];
   wind: SurfacePixels['wind'];
   skying: Skying | null;
 }
@@ -99,7 +100,7 @@ function start({ input: asked, level, clouds }: SurfaceArgs): Making {
     layers: clouds ? createLayers(0, 0) : createLayers(width, height),
     painting: null,
     slopes: null,
-    glow: null,
+    heat: null,
     wind: null,
     skying: clouds ? startClouds(input, { width, height }) : null,
   };
@@ -110,7 +111,7 @@ const layerChunks = ({ width, height }: SurfaceSpec): number =>
 const isSmall = ({ width, height }: SurfaceSpec): boolean => width * height <= PIXELS_PER_CHUNK;
 
 /** One chunk's work; the finished pixels after the last. */
-function advance(m: Making, { level, lit, clouds }: SurfaceArgs): void {
+function advance(m: Making, { level, clouds }: SurfaceArgs): void {
   const { input } = m;
   if (clouds) {
     const step = m.next++;
@@ -118,6 +119,7 @@ function advance(m: Making, { level, lit, clouds }: SurfaceArgs): void {
     return;
   }
   const spec = surfaceSpec(level);
+  const lit = litAt(input, level);
   const chunks = layerChunks(spec);
   const k = m.next++;
   if (k < chunks) {
@@ -132,15 +134,16 @@ function advance(m: Making, { level, lit, clouds }: SurfaceArgs): void {
   const painted = chunks + paintSteps(spec, { lit });
   if (k < painted) m.painting.step(k - chunks);
   else if (lit && k === painted) m.slopes = slopeMap(m.layers, input);
-  else if (canGlow(input) && k === painted + (lit ? 1 : 0)) m.glow = glowMap(m.layers, input);
+  else if (heatAt(input, level) && k === painted + (lit ? 1 : 0)) m.heat = heatMap(m.layers, input);
   else m.wind = windMap(weatherOver(input));
 }
 
-/** The layers' chunks, the painting's steps, and one more each for the slopes, the glow and the wind; or the clouds' own. */
-function stepsOf({ input, level, lit, clouds }: SurfaceArgs): number {
+/** The layers' chunks, the painting's steps, and one more each for the slopes, the heat and the wind; or the clouds' own. */
+function stepsOf({ input, level, clouds }: SurfaceArgs): number {
   const spec = surfaceSpec(level);
   if (clouds) return cloudSteps(spec);
-  const more = [lit, canGlow(input), level > 0 && hasSeas(input)];
+  const lit = litAt(input, level);
+  const more = [lit, heatAt(input, level), level > 0 && hasSeas(input)];
   return layerChunks(spec) + paintSteps(spec, { lit }) + more.filter(Boolean).length;
 }
 
@@ -158,7 +161,7 @@ export const surfaceJob: JobDef<SurfaceArgs, SurfacePixels | null, SurfacePixels
     return {
       color: m.painting?.pixels ?? new Uint8ClampedArray(0),
       slopes: m.slopes,
-      glow: m.glow,
+      heat: m.heat,
       clouds: m.skying?.map ?? null,
       wind: m.wind,
     };

@@ -4,7 +4,7 @@ import { makeupOf } from './makeup';
 import { paint } from './paint';
 import type { SurfaceInput } from './input';
 import { createLayers, surfaceLayers, type SurfaceLayers } from './layers';
-import { hasSlopes, LEVEL_BYTE, RELIEF_LIGHTING, slopeMap, writeSlopes } from './slopes';
+import { hasSlopes, LEVEL_BYTE, slopeAt, slopeMap, writeSlopes } from './slopes';
 import { columnLongitude, directionOf, rowLatitude } from './sphere';
 import { testInputs } from './testInputs';
 import { UNIT } from './units';
@@ -36,12 +36,6 @@ function ground(height: (d: { x: number; y: number; z: number }) => number): Sur
   return layers;
 }
 
-/** The slopes a map says, true ones: how much the ground rises to the east and to the north, km a km. */
-function slopeAt(map: Uint8Array, at: number): [east: number, north: number] {
-  const [e, n] = [0, 1].map((k) => (map[2 * at + k]! / 255) * 2 - 1);
-  const up = Math.sqrt(1 - e! * e! - n! * n!);
-  return [-e! / up / RELIEF_LIGHTING, -n! / up / RELIEF_LIGHTING];
-}
 const pixel = (latitude: number, longitude: number): number =>
   Math.floor((0.5 - latitude / Math.PI) * HEIGHT) * WIDTH +
   Math.floor((longitude / (2 * Math.PI) + 0.5) * WIDTH);
@@ -78,7 +72,7 @@ describe('the slopes of the ground, as a normal map (S16d-22)', () => {
     expect(worst).toBeLessThan(NEAR);
   });
 
-  it('a pit’s east wall faces west, and its north wall south, at twice their slope', () => {
+  it('a pit’s east wall faces west, and its north wall south, as steep as they are', () => {
     // Ground that falls 40 km over 0.1 rad to the pit's middle.
     const pit = (latitude: number, longitude: number) => {
       const m = directionOf(latitude, longitude);

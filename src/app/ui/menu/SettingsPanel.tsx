@@ -14,14 +14,12 @@ const ROWS: { key: keyof UnitPrefs; label: string; auto: string }[] = [
 ];
 
 const DETAIL_LABEL: Readonly<Record<SurfaceDetail, string>> = {
-  generic: 'Generic',
-  standard: 'Standard',
-  high: 'High',
+  low: 'Low',
+  medium: 'Medium',
 };
 const DETAIL_TITLE: Readonly<Record<SurfaceDetail, string>> = {
-  generic: 'A few shared maps, tinted: the least work',
-  standard: 'Each world its own map',
-  high: 'Each world its own map, sharper up close, with hills and craters that catch the light',
+  low: 'A few shared maps, tinted: the least work',
+  medium: 'Each world its own map, sharper up close, with hills and craters that catch the light',
 };
 
 /**

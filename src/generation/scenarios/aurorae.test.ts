@@ -9,7 +9,7 @@ import {
   hasField,
   systemAge,
 } from '../../model/surface/aurora';
-import { SUNLIGHT } from '../../model/surface/glow';
+import { SUNLIGHT } from '../../model/surface/heat';
 import { findSystem } from '../systems/findSystem';
 import { generateRealSystem } from './realSystem';
 import { SANDBOX_EPOCH_JD } from './scenario';

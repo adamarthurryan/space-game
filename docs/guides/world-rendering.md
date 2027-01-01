@@ -1,6 +1,6 @@
 # How a world is drawn: a guide
 
-> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** the close of sprint 16d, after its closing changes to aurorae, twilight, old lava, snow and minor bodies (`SURFACE_VERSION` 21).
+> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 3: heat in place of glow, slopes written down true, and Surface detail Low and Medium (`SURFACE_VERSION` 22).
 
 This guide follows a generated world from its saved facts to the screen. It is the companion of [generator.md](generator.md), which ends where this one begins: at a body's `WorldFacts`. It covers two layers of work: working out what the world is like, place by place (`src/model/surface/`), and drawing it (`src/app/store/` for the jobs, `src/app/render/` for the materials). Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#celestial-bodies), [features.md](../features.md), [decisions.md](../decisions.md) or the folders' own `CLAUDE.md` files, those win, and this guide should be fixed.
 
@@ -73,7 +73,7 @@ flowchart TD
   subgraph maps ["Pictures, made in the worker"]
     P["colour map<br/>paint.ts, palette.ts"]
     N["slope map<br/>slopes.ts"]
-    G["glow map<br/>glow.ts"]
+    G["heat map<br/>heat.ts"]
     WI["wind map<br/>weather.ts"]
     C["cloud map<br/>clouds.ts"]
   end
@@ -92,7 +92,7 @@ flowchart TD
 | Step | Where | Runs |
 | --- | --- | --- |
 | Input, features, layers, make-up | `model/surface/` | in the worker, by the `surface` job |
-| Painting, slopes, glow, clouds, wind | `model/surface/` | the same job |
+| Painting, slopes, heat, clouds, wind | `model/surface/` | the same job |
 | The job and its chunks | `app/store/surfaceJob.ts` | worker |
 | Order, keeping and cancelling of maps | `app/store/surfaces.ts`, `jobs.ts` | main thread |
 | Which size a world wants; textures | `app/render/surfaceTextures.ts` | main thread, each frame |
@@ -315,8 +315,10 @@ All of these are made from **whole** layers, in the worker.
 | Map | File | Holds | Bytes a pixel |
 | --- | --- | --- | --- |
 | colour | `paint.ts`, `palette.ts` | sRGB; alpha is 1 less the share of open water | 4 |
-| slopes | `slopes.ts` | the normal's two parts, at **twice** the true steepness | 2 |
-| glow | `glow.ts` | what hot ground shines by itself, sRGB | 4 |
+| slopes | `slopes.ts` | the ground's own steepness, as a normal's two parts | 2 |
+| heat | `heat.ts` | K, as a float16 (within 0.05% at any heat) | 2 |
+| …where any of it is molten | | melt's share of the pixel, and the melt's own heat, K | 1 + 2 |
+| …on giants | | the share of the deep gas's light that gets out between the high clouds | 1 |
 | clouds | `clouds.ts` | how bright, and how much hidden | 2 |
 | light on clouds from below | `clouds.ts` | sRGB, always 256 × 128 | 4 |
 | wind | `weather.ts` | 0.1 m/s a step, always 512 × 256 | 1 |
@@ -325,7 +327,11 @@ All of these are made from **whole** layers, in the worker.
 
 **Relief in the paint.** Heights are compared with their surroundings at three breadths, and valleys darkened. Bare rock and ice have none. A map that comes with slopes leaves out the finest breadth, since the light draws it.
 
-**Glow.** One curve (`shining`) turns heat into brightness for melt, hot ground and hot giants, from about 900 K. Its colour is a black body's, by the CIE's functions. Its shape is a judgement, from pictures. No world has an exposure of its own.
+**Slopes.** They are written down true: `slopeAt` reads a pixel's rise to the east and to the north, km a km. The bytes hold the normal of ground twice as steep (`SLOPE_CODE`), only so that their steps are fine where nearly all ground is, near level. How steep the ground is *drawn* is the shader's business (`RELIEF_LIGHTING`, section 16).
+
+**Heat** is made for every world's maps from level 1 up, hot or not, as the thermal sensor will read it, and for the least map only where something glows. A giant's is its gas's at 1 bar, and the 0.35 to 1 of its light that gets out is a judgement.
+
+**Glow** is made from the heat (`glowOf`, and its twin in `glowMaterial.ts`), and not kept. One curve (`shining`) turns heat into brightness for melt, hot ground and hot giants, from about 900 K. Its colour is a black body's, by the CIE's functions. Its shape is a judgement, from pictures. No world has an exposure of its own.
 
 **An eye's white** (`eyeWhite`). On battered airless worlds the light is multiplied by a factor that makes plain ground look nearly grey, as an eye used to it would see (CIECAM02). The map itself keeps the measured colour.
 
@@ -337,9 +343,9 @@ All of these are made from **whole** layers, in the worker.
 
 | Level | Size | From a disc of | Holds |
 | --- | --- | --- | --- |
-| 0 | 128 × 64 | 6 px | colour, glow |
-| 1 | 1,024 × 512 | 48 px | and slopes (High only), wind |
-| 2 | 2,048 × 1,024 | 500 px, High only | the same |
+| 0 | 128 × 64 | 6 px | colour; heat where something glows |
+| 1 | 1,024 × 512 | 48 px | colour, heat, slopes, wind |
+| 2 | 2,048 × 1,024 | 500 px | the same |
 
 Clouds come in the same three sizes, as maps of their own, and are asked for first. Under an `opaque` sky the ground isn't made at all.
 
@@ -352,7 +358,7 @@ sequenceDiagram
   B->>T: see(skin, disc size)
   T->>S: request(input, next level)
   S->>W: surface job, lowest level first, then largest disc
-  W-->>W: layers in chunks, then painting, slopes, glow, wind
+  W-->>W: layers in chunks, then painting, slopes, heat, wind
   W->>S: finished pixels
   S->>T: onReady
   T->>B: textures on the sphere, old ones freed
@@ -364,19 +370,19 @@ sequenceDiagram
 - **Cancelling.** A map waiting for a body that has left the view is dropped, and so is one being made when another world asks. A new system or a load drops everything.
 - **Failure** is logged once and not tried again; the body keeps what it wears.
 - **Kept pixels.** All maps, but only two of level 2 for ground and two for clouds. At most two worlds *wear* level 2 of each kind.
-- **Memory.** A level 2 ground with slopes is 17 MB on the graphics card with its smaller copies (mipmaps), and 11 more with a glow. Measured: 17 to 21 MB for a world close up, about 4 MB more for each further world visited. The worker keeps two worlds' workings, at most about 70 MB.
+- **Memory.** A level 2 ground with slopes is 17 MB on the graphics card with its smaller copies (mipmaps), and 11 more with a glow. Its heat is on the card only while its glow is drawn from it. In the computer's memory it is 16 MB, and 6 more where any of it is molten. Measured: 17 to 21 MB for a world close up, about 4 MB more for each further world visited. The worker keeps two worlds' workings, at most about 70 MB.
 
 ## 15. Which body wears what
 
 | Body | Picture |
 | --- | --- |
-| Generated planet or large moon with `world` | its own maps, or a tinted generic map on Generic |
+| Generated planet or large moon with `world` | its own maps, or a tinted generic map on Low |
 | Real planet or moon | a fixed image in `public/textures/bodies/`, loaded once from 6 px and never unloaded |
 | Any star | the Sun's map; others whitened or reddened by temperature (`starMap`, `desaturateMap`). Unlit, and not put through the film curve |
 | The real Earth, besides | city lights at night, a cloud map, wind on its sea, a tint on the map's flat blue sea so that it matches ours (`EARTH_SEA`) |
 | Bodies with no `world` and no image | see [Minor bodies](#19-minor-bodies) |
 
-`TEXTURED_IDS` in `bodyStyle.ts` lists the real bodies with images. Twelve shared generic maps (`public/textures/generic/`) stay for the Generic setting and for bodies with no map of their own. All are turned by `bodyOrientation`.
+`TEXTURED_IDS` in `bodyStyle.ts` lists the real bodies with images. Twelve shared generic maps (`public/textures/generic/`) stay for the Low setting and for bodies with no map of their own. All are turned by `bodyOrientation`.
 
 ## 16. Live drawing: light in the shader
 
@@ -386,13 +392,14 @@ Bodies use three.js's Lambert material with named patches (`patchShader`), so bo
 | --- | --- | --- | --- |
 | Dust in a vacuum | `bodyLight.ts` `dustLight` | airless ground is nearly as bright at the disc's edge as in the middle | Hapke 1981 |
 | How loose the ground is | `looseGround` | fades out from 0.05 to 5 kg/m² of air | Love and Brownlee 1993 for what falls; the span judged |
-| Slopes | three.js's normal map, on a sphere with tangents (`bodySphere`) | relief catches the light | twice true, a look |
+| Slopes | three.js's normal map, on a sphere with tangents (`bodySphere`) | relief catches the light | drawn twice as steep as it is, a look: the material's `normalScale` (`SLOPE_SCALE`) |
 | Glint on water | `glint` | the star mirrored in a wind-roughened sea | Cox and Munk 1954; Walter et al. 2007; held under burn-out by `GLARE` |
 | Air over the ground | `airLight`, `airThrough` | adds the air's own light, hides what is under it | Rayleigh scattering by gas and weight, dust by its grains |
 | Limb | `atmosphereMaterial.ts`, `limbStyle` | the thin bright edge, with smog's separate layer | colour by the same air; width and strength for looks |
 | Twilight | `twilight.ts` | light that air still catches past the edge of day | geometry and scale height (`airHeight.ts`); no number for looks |
 | Clouds | `cloudMaterial.ts` | a shell at 1.005 radii; tops lean to the star; shadows from 10 km up | shading judged |
-| Heat | `glowMaterial.ts` | day and night glow joined about the brighter of the two | the join judged |
+| Glow from heat | `glowMaterial.ts`, `createGlowDrawer` | draws each heat map once into a picture of light, which the sphere wears. Not done on the sphere, where a pixel sees many of the map's: it is their light that must be averaged, not their heat | `glowOf` |
+| Glow by day | `glowMaterial.ts`, `addGlow` | day and night glow joined about the brighter of the two | the join judged |
 | Aurorae | `auroraMaterial.ts` | curtains, followed along each line of sight | brightness real; shape and folds invented |
 | Rings | `planetRings.ts` | one lit sheet; Saturn's own strip, others by id | brightness partly their own, a look |
 | Companion star | `BodyLayer.ts` | a second light, 2% of the main star's at most | in truth about a millionth |
@@ -415,9 +422,9 @@ Aurorae alone are in real units, and need a scale. `exposure.ts` has two: the da
 | Depth of the air drawn | `AIR_SHOWN` | 0.35 of the true |
 | Blue over land and sea no deeper than | `LAND_AIR`, `SEA_AIR` | about 1.5 and 12 Earths |
 | Dust shown over water | `DUST_AT_SEA` | 0.3 |
-| Steepness of slopes | `RELIEF_LIGHTING` | 2 |
+| Steepness of slopes | `RELIEF_LIGHTING` in `surfaceTextures.ts` | 2 |
 | Companion's light | `COMPANION_FILL` | 0.02 |
-| Glow's curve | `BRIGHT`, `DIM`, `JOIN`, `TOP` in `glow.ts` | judged from pictures |
+| Glow's curve | `BRIGHT`, `DIM`, `JOIN`, `TOP` in `heat.ts` | judged from pictures |
 | Glint's ceiling | `GLARE` | 0.36 |
 | Atmosphere shells' width and rim | `bodyStyle.ts` | 1.5 to 6% of the radius |
 | Rings' own light, faint rings' alpha | `planetRings.ts` | brighter than true |
@@ -429,12 +436,14 @@ Aurorae alone are in real units, and need a scale. `exposure.ts` has two: the da
 
 **Settings → Graphics → Surface detail:**
 
-| | Generic | Standard | High (default) |
-| --- | --- | --- | --- |
-| Maps | shared, tinted | own, to 1,024 wide | own, to 2,048 wide |
-| Slopes | no | no | yes |
-| Clouds, air over the ground | no; a simple shell with haze | yes | yes |
-| Aurorae | none | yes, from a disc of 40 px | yes |
+| | Low | Medium (default) |
+| --- | --- | --- |
+| Maps | shared, tinted | own, to 2,048 wide |
+| Slopes | no | yes |
+| Clouds, air over the ground | no; a simple shell with haze | yes |
+| Aurorae | none | yes, from a disc of 40 px |
+
+Until sprint 16e these were Generic and High, with a Standard between them (own maps to 1,024 wide, without slopes) that is gone; a stored setting is carried over. A High with larger maps waits until systems are made ahead of time.
 
 **Settings → Developer → Hide clouds and air** bares generated worlds of clouds, air, limb and aurorae, and leaves the real planets alone. It is for checking, not for play.
 
@@ -451,7 +460,7 @@ Aurorae alone are in real units, and need a scale. `exposure.ts` has two: the da
 
 In `npm run perf` the largest `continental` map takes 5.5 to 6.8 s against a limit of 5, and fails. That is known: maps made ahead of time will overtake it.
 
-**Time for frames.** Making maps doesn't slow the view. In software rendering a view full of aurorae takes 63 ms where the bare planet takes 12. No figures were taken on real graphics hardware; the user's laptop test found no trouble, even on High. What lags is the first making of a world's maps.
+**Time for frames.** Making maps doesn't slow the view. In software rendering a view full of aurorae takes 63 ms where the bare planet takes 12. No figures were taken on real graphics hardware; the user's laptop test found no trouble, even with the largest maps. What lags is the first making of a world's maps.
 
 ## 19. Minor bodies
 
@@ -471,9 +480,9 @@ Step 13 listed eight places where what a world is and how it is seen are still m
 
 | Place | Still so? | For pre-rendering and cameras |
 | --- | --- | --- |
-| `glow.ts` holds brightness as an eye takes it, in screen colours | yes | keep `temperature` and `melt` in the files instead |
+| `glow.ts` held brightness as an eye takes it, in screen colours | no: `heat.ts` holds temperature and melt (sprint 16e) | a giant's gas has one depth, 1 bar, and the light on clouds from below is still a colour |
 | `paint.ts` has one `Band`, `visible`; 8-bit sRGB with water in the alpha, some relief painted in | yes | keep the layers; other bands need their own painter |
-| `slopes.ts` stores slopes at twice their steepness | yes | store them true, and exaggerate in the shader |
+| `slopes.ts` stored slopes at twice their steepness | no: stored true, and exaggerated in the shader (sprint 16e) | done |
 | `clouds.ts` holds brightness and hiding for an eye, not amounts of water; `opaque` is for visible light | yes | keep how much cloud, if cheap; radar sees through |
 | `makeup.ts` is partly how a thing looks (`pale`, `warm`, `stain`, `redStorms`) | yes | needs what is in it |
 | `aurora.ts` gives colours as red, green and blue | yes, but `visible` has gone: its brightness is now in cd/m² | needs lines of light |
@@ -494,11 +503,11 @@ What is already apart: heights, materials, temperature and melt are physical val
 - **`npm run surfaces -- [seed | seed/body …] --out <dir>`**: maps as PNG files, with a sheet of lit globes for each kind. `--kind cratered --count 36`, `--level 0|1|2`, `--night`, `--clouds`, `--flat`. It does its own simple lighting: no air, twilight or aurorae.
 - **`npm run perf`**: `surface.perf.ts` times each family at each size, and `generatedSurfaces.perf.ts` whole systems. **`npm run smoke:perf`** gives frame times; `PERF_SEED=seed-4` for one world close up.
 
-**Two version numbers.** `SURFACE_VERSION` (`version.ts`, now 21) is raised when the same input gives other pixels. It is part of the key of kept maps, and will matter more once maps are files. `GENERATOR_VERSION` and `SAVE_VERSION` change only when facts do.
+**Two version numbers.** `SURFACE_VERSION` (`version.ts`, now 22) is raised when the same input gives other pixels. It is part of the key of kept maps, and will matter more once maps are files. `GENERATOR_VERSION` and `SAVE_VERSION` change only when facts do.
 
 | Change | Raise |
 | --- | --- |
-| A rule in features, layers, make-up, paint, slopes, glow or clouds | `SURFACE_VERSION` |
+| A rule in features, layers, make-up, paint, slopes, heat or clouds | `SURFACE_VERSION` |
 | Only a material in `app/render/`, or `aurora.ts` | nothing |
 | Something made faster, with the same bytes | nothing, but prove it |
 | A new fact on `WorldFacts` | `SAVE_VERSION`, `GENERATOR_VERSION`, and `SURFACE_VERSION`, as the facts are in the input |
@@ -541,9 +550,9 @@ From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.
 
 **Change a rule of the ground.** Have a source or a reason that isn't a look. Compare many seeds, not one world. See how many deposits move.
 
-**Add a kind of map** (as slopes and glow are). Make it in `surfaceJob.ts` as one more step and count it in `stepsOf`; add it to `SurfacePixels`, to `SkinTextures` and `texturesOf`, and put it on in `BodyLayer.wearOwn`. Take it off again in `wearGeneric`.
+**Add a kind of map** (as slopes and heat are). Make it in `surfaceJob.ts` as one more step and count it in `stepsOf`; add it to `SurfacePixels`, to `SkinTextures` and `texturesOf`, and put it on in `BodyLayer.wearOwn`. Take it off again in `wearGeneric`.
 
-**Add a material effect.** Write the function in TypeScript with a test, then in GLSL. Add it by `patchShader` under a name of its own, with `replaceChunk`, which fails loudly if three.js changes. Put what differs between bodies in uniforms, not in the code: materials with the same patches share a program. Try it on Generic, Standard and High, on a real body, and with a companion star.
+**Add a material effect.** Write the function in TypeScript with a test, then in GLSL. Add it by `patchShader` under a name of its own, with `replaceChunk`, which fails loudly if three.js changes. Put what differs between bodies in uniforms, not in the code: materials with the same patches share a program. Try it on Low and Medium, on a real body, and with a companion star.
 
 **Add a family.** A `Prepare` in `kinds/`, an entry in `PREPARE` and `familyOf`, an estimate in `tint.ts`, a hand-made input in `testInputs.ts`, a line in `surface.perf.ts`.
 

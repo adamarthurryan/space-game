@@ -3,7 +3,7 @@ import { DEG } from '../../foundation/math/units';
 import { SANDBOX_EPOCH_JD } from '../../generation/scenarios/scenario';
 import { generateRealSystem } from '../../generation/scenarios/realSystem';
 import { airHeight } from '../../model/surface/airHeight';
-import { SUNLIGHT } from '../../model/surface/glow';
+import { SUNLIGHT } from '../../model/surface/heat';
 import { getBody } from '../../model/system/body';
 import { twilightOf } from './bodyStyle';
 import { caught, limbLight, skyLight } from './twilight';

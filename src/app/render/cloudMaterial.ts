@@ -7,7 +7,7 @@ import {
   type Texture,
 } from 'three';
 import type { CloudMap } from '../../model/surface/clouds';
-import type { GlowLook } from '../../model/surface/glow';
+import type { GlowLook } from '../../model/surface/heat';
 import { STAR_ON_MAP } from './bodyLight';
 import { addGlow } from './glowMaterial';
 import { patchShader, replaceChunk } from './shaderPatches';
