@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 14 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Next is look 2 with the user, and then steps 15 and 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 14 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Next is look 2 with the user, whose questions and issues are in [16e-questions.md](notes/16e-questions.md), and then steps 15 and 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
