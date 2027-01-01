@@ -1,0 +1,411 @@
+import { describe, expect, it } from 'vitest';
+import { FILTERS, SENSORS, TELESCOPES } from '../../foundation/content/telescopes';
+import { AU_KM } from '../../foundation/math/units';
+import type { StarInfo } from '../system/body';
+import {
+  adapt,
+  adaptWhite,
+  allSunlight,
+  APPARENT_FIELD,
+  AUTO_FILL,
+  autoExposure,
+  autoStretch,
+  balanceOf,
+  BAND_RANGES,
+  blurPixels,
+  colourLeft,
+  DARKEST,
+  defaultField,
+  electrons,
+  electronsPerJoule,
+  eyepieceBrightness,
+  fieldLimits,
+  FINEST_PX,
+  histogramOf,
+  LONGEST,
+  luminanceOf,
+  magnificationOf,
+  noiseOf,
+  pixelAngleOf,
+  pointFlux,
+  PUPIL,
+  radiance,
+  response,
+  SENSOR_GRID,
+  shareOf,
+  sharpness,
+  sharpnessLeft,
+  shown,
+  smearPixels,
+  sunlight,
+  thermalRadiance,
+  zoomBy,
+  type Bands,
+  type EyeState,
+  type View,
+} from '.';
+
+const SUN: StarInfo = { type: 'G', luminosity: 1, temperature: 5772 };
+const RED_DWARF: StarInfo = { type: 'M', luminosity: 0.01, temperature: 3300 };
+const { ccd, thermal, eye } = SENSORS;
+const { green } = FILTERS;
+const telescope = (id: string) => TELESCOPES.find((t) => t.id === id)!;
+const hubble = telescope('hubble-class');
+const ARCSEC = Math.PI / 648_000;
+const UM = 1e-6;
+/** Linear reflectance: old lunar ground, redder than sunlight by a fifth (`eyeWhite`). */
+const LUNAR: Bands = [0.144, 0.12, 0.098];
+const times = (a: Bands, b: Bands): Bands => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
+const spread = (b: Bands) => Math.max(...b) / Math.min(...b);
+
+describe('light', () => {
+  it('the Sun at 1 AU gives 1,361 W/m² in all, and its bands their share by its temperature', () => {
+    expect(allSunlight(SUN, AU_KM)).toBeCloseTo(1361, 6);
+    // All of it, from the far ultraviolet to where the sum of few terms still holds.
+    const all = shareOf(5772, [0.05 * UM, 1 * UM]) + shareOf(5772, [1 * UM, 8 * UM]);
+    expect(all).toBeGreaterThan(0.995);
+    expect(all).toBeLessThan(1);
+    // Against Planck's law summed step by step.
+    for (const [band, range] of BAND_RANGES.entries()) {
+      let sum = 0;
+      for (let k = 0; k < 1000; k++) {
+        const l = range[0] + ((k + 0.5) / 1000) * (range[1] - range[0]);
+        sum += ((2 * 6.62607015e-34 * 299792458 ** 2) / l ** 5) * (1 / Math.expm1(0.0143877688 / (l * 5772))); // prettier-ignore
+      }
+      const light = sum * ((range[1] - range[0]) / 1000) * Math.PI * (6.957e5 / AU_KM) ** 2;
+      expect(sunlight(SUN, AU_KM)[band]! / light).toBeCloseTo(1, 3);
+    }
+  });
+
+  it("the Sun's light is as bright to an eye as it is: 128,000 lux", () => {
+    expect(luminanceOf(sunlight(SUN, AU_KM)) / 1.28e5).toBeGreaterThan(0.9);
+    expect(luminanceOf(sunlight(SUN, AU_KM)) / 1.28e5).toBeLessThan(1.1);
+  });
+
+  it('falls with the square of the distance, and a red dwarf has more red and less blue', () => {
+    const [near, far] = [sunlight(SUN, AU_KM), sunlight(SUN, 3 * AU_KM)];
+    for (const b of [0, 1, 2] as const) expect(near[b] / far[b]).toBeCloseTo(9, 9);
+    const dwarf = sunlight(RED_DWARF, AU_KM);
+    expect(dwarf[0] / dwarf[2]).toBeGreaterThan((2 * near[0]) / near[2]);
+  });
+
+  it('a matt surface sends back a π-th of its light, and none at night', () => {
+    expect(radiance([0.5, 0.5, 0.5], [2, 4, 6], 1)[1]).toBeCloseTo(2 / Math.PI, 12);
+    expect(radiance(LUNAR, [1, 1, 1], -0.3)).toEqual([0, 0, 0]);
+  });
+
+  it('heat follows Planck, to 1 part in 1,000 from 40 to 4,000 K', () => {
+    for (const kelvin of [40, 100, 300, 1000, 2000, 4000]) {
+      let sum = 0;
+      for (let k = 0; k < 4000; k++) {
+        const l = (8 + (4 * (k + 0.5)) / 4000) * UM;
+        sum += ((2 * 6.62607015e-34 * 299792458 ** 2) / l ** 5) * (1 / Math.expm1(0.0143877688 / (l * kelvin))); // prettier-ignore
+      }
+      expect(thermalRadiance(kelvin, [8 * UM, 12 * UM]) / ((sum * 4 * UM) / 4000)).toBeCloseTo(
+        1,
+        3,
+      );
+    }
+    expect(thermalRadiance(0, [8 * UM, 12 * UM])).toBe(0);
+  });
+
+  it('a body as a point sends what its disc would, full and at any phase', () => {
+    const [light, distance]: [Bands, number] = [[100, 100, 100], 1e6];
+    const body = { radius: 1000, reflectance: [0.3, 0.3, 0.3] as Bands };
+    for (const phase of [0, 1, 2.5]) {
+      // The disc, looked at from +z, lit from `phase` round towards +x.
+      const n = 600;
+      let sum = 0;
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++) {
+          const [x, y] = [(2 * (i + 0.5)) / n - 1, (2 * (j + 0.5)) / n - 1];
+          const z2 = 1 - x * x - y * y;
+          if (z2 <= 0) continue;
+          const cosine = x * Math.sin(phase) + Math.sqrt(z2) * Math.cos(phase);
+          sum += radiance(body.reflectance, light, cosine)[0];
+        }
+      const disc = sum * ((2 * 1000) / n / distance) ** 2;
+      expect(pointFlux(body, light, phase, distance)[0] / disc).toBeCloseTo(1, 2);
+    }
+    expect(pointFlux(body, light, 0, distance)[0]).toBeCloseTo(0.2 * 100 * 1e-6, 12);
+    expect(pointFlux(body, light, Math.PI, distance)[0]).toBeCloseTo(0, 15);
+  });
+
+  it('the full Moon lights the Earth with some 0.27 lux, less what a matt ball lacks', () => {
+    const moon = pointFlux({ radius: 1737, reflectance: LUNAR }, sunlight(SUN, AU_KM), 0, 384_400);
+    // The real one is brighter when full, as its ground's shadows are then hidden.
+    expect(luminanceOf(moon)).toBeGreaterThan(0.17);
+    expect(luminanceOf(moon)).toBeLessThan(0.3);
+  });
+});
+
+describe('optics', () => {
+  it('Hubble at 550 nm resolves 0.05″ or so', () => {
+    expect(sharpness(2.4, 550e-9) / ARCSEC).toBeCloseTo(0.0577, 3);
+  });
+
+  it("the blur is as wide at half its height as a round mirror's pattern", () => {
+    const view: View = { field: 20 * ARCSEC, offset: [0, 0] };
+    const wide = 2.3548 * blurPixels(hubble, 550e-9, view) * pixelAngleOf(view);
+    // 1.029 λ / D.
+    expect(wide / ((1.029 * 550e-9) / 2.4)).toBeGreaterThan(0.94);
+    expect(wide / ((1.029 * 550e-9) / 2.4)).toBeLessThan(1.02);
+    // Zooming in by two, or red in place of blue, widens it.
+    expect(blurPixels(hubble, 550e-9, { ...view, field: 10 * ARCSEC })).toBeCloseTo(
+      2 * blurPixels(hubble, 550e-9, view),
+      9,
+    );
+  });
+});
+
+describe('framing', () => {
+  const target = (angularDiameter: number, moons: number | null = null) => ({
+    angularDiameter,
+    moons,
+  });
+
+  it('a new target fills 60% of the height', () => {
+    expect(0.01 / defaultField(0.01)).toBeCloseTo(0.6, 12);
+    expect(defaultField(3)).toBeLessThan(Math.PI / 2);
+  });
+
+  it('goes in to where the finest detail is 8 pixels, and out to the moons', () => {
+    const { min, max } = fieldLimits(hubble, ccd, target(40 * ARCSEC));
+    expect(sharpness(2.4, 545e-9) / (min / SENSOR_GRID)).toBeCloseTo(FINEST_PX, 9);
+    expect(max).toBeCloseTo(400 * ARCSEC, 12);
+    const moons = fieldLimits(hubble, ccd, target(40 * ARCSEC, 600 * ARCSEC));
+    expect(moons.min).toBe(min);
+    expect(moons.max).toBeGreaterThan(1200 * ARCSEC);
+  });
+
+  it('the eye goes no wider than its pupil allows: the 6 m and 30 m classes take in no planet’s moons', () => {
+    // Jupiter and Callisto from 5 AU.
+    const jupiter = target(39 * ARCSEC, 519 * ARCSEC);
+    for (const { id, sees } of [
+      { id: 'refractor-100mm', sees: true },
+      { id: 'class-6m', sees: false },
+      { id: 'class-30m', sees: false },
+    ]) {
+      const { max } = fieldLimits(telescope(id), eye, jupiter);
+      expect(max >= 2 * jupiter.moons!, id).toBe(sees);
+      const least = magnificationOf({ field: max, offset: [0, 0] });
+      expect(least, id).toBeGreaterThanOrEqual((telescope(id).aperture / PUPIL) * (1 - 1e-9));
+    }
+  });
+
+  it('there is room to zoom on every telescope, on a point and on a world filling the sky', () => {
+    for (const t of TELESCOPES)
+      for (const id of t.sensors)
+        for (const size of [1e-12, 1e-3, 2.5]) {
+          const { min, max } = fieldLimits(t, SENSORS[id], target(size));
+          expect(max / min, `${t.id} ${id}`).toBeGreaterThanOrEqual(FINEST_PX * (1 - 1e-9));
+        }
+  });
+
+  it('zoom never leaves the limits, and keeps the offset', () => {
+    const limits = { min: 1e-5, max: 1e-3 };
+    const view: View = { field: 1e-4, offset: [1e-5, 0] };
+    expect(zoomBy(view, 1, limits).field).toBeLessThan(view.field);
+    expect(zoomBy(zoomBy(view, 1, limits), -1, limits).field).toBeCloseTo(1e-4, 15);
+    expect(zoomBy(view, 100, limits)).toEqual({ field: 1e-5, offset: [1e-5, 0] });
+    expect(zoomBy(view, -100, limits).field).toBe(1e-3);
+    expect(zoomBy({ ...view, field: 0 }, 0, limits).field).toBe(1e-5);
+  });
+});
+
+describe('the CCD', () => {
+  const count = (t = hubble, pixel = 1e-7, seconds = 1) =>
+    electrons(1, t, ccd, pixel, { seconds }, green);
+
+  it('electrons grow with the area, the time and the square of the pixel’s angle', () => {
+    const { aperture } = telescope('class-30m');
+    expect(count(telescope('class-30m')) / count()).toBeCloseTo((aperture / 2.4) ** 2, 9);
+    expect(count(hubble, 1e-7, 7) / count()).toBeCloseTo(7, 9);
+    expect(count(hubble, 5e-8) / count()).toBeCloseTo(1 / 4, 9);
+    // 1 W/m²/sr at 535 nm on 4.52 m² and 1e-14 sr, 69% counted.
+    expect(count()).toBeCloseTo((4.5239e-14 * 0.69) / (1.98645e-25 / 535e-9), -2);
+  });
+
+  it('a photon of heat holds some 20 times less than one of light', () => {
+    const [light, heat] = [
+      electronsPerJoule(ccd, green),
+      electronsPerJoule(thermal, FILTERS.clear),
+    ];
+    expect(heat / light).toBeCloseTo((10 / 0.535) * (0.6 / 0.69), 6);
+  });
+
+  it('noise is the root of the count when photons rule, and the sensor’s own in the dark', () => {
+    expect(noiseOf(40_000, ccd, { seconds: 1 })).toBeCloseTo(200, 0);
+    expect(noiseOf(0, ccd, { seconds: 0 })).toBe(3.1);
+    expect(noiseOf(0, thermal, { seconds: 1000 })).toBeCloseTo(Math.sqrt(200 + 196), 9);
+  });
+
+  it('the automatic exposure leaves the brightest pixel at `AUTO_FILL` of the well', () => {
+    for (const brightest of [0.1, 1, 50]) {
+      const exposure = autoExposure(brightest, hubble, ccd, 1e-8, green);
+      const filled = electrons(brightest, hubble, ccd, 1e-8, exposure, green) / ccd.fullWell;
+      expect(filled).toBeCloseTo(AUTO_FILL, 3);
+    }
+    expect(autoExposure(0, hubble, ccd, 1e-8, green).seconds).toBe(LONGEST);
+  });
+
+  it('a 10-hour day smears by its turning', () => {
+    const spin = (2 * Math.PI) / 36_000;
+    const diameter = 1e-4;
+    const view: View = { field: defaultField(diameter), offset: [0, 0] };
+    // The disc is 614 pixels wide: in 60 s its middle moves 614 / 2 × 2π / 600.
+    expect(smearPixels(spin, { seconds: 60 }, view, diameter)).toBeCloseTo(3.217, 2);
+    expect(smearPixels(-spin, { seconds: 120 }, view, diameter)).toBeCloseTo(6.434, 2);
+    expect(smearPixels(0, { seconds: 120 }, view, diameter)).toBe(0);
+  });
+});
+
+describe('the stretch', () => {
+  /** A dark sky, a night side and a crescent, at 300 and 50,000 electrons. */
+  const crescent = histogramOf(
+    Array.from({ length: 10_000 }, (_, k) => (k < 2000 ? 300 : k < 2200 ? 50_000 : 0)),
+    65_000,
+  );
+
+  it('counts every pixel, the saturated ones in the last step and those under 0 in the first', () => {
+    const { counts, least, most, mean } = histogramOf([-5, 0, 100, 32_500, 65_000, 9e9], 65_000);
+    expect(counts.reduce((a, b) => a + b)).toBe(6);
+    expect([counts[0], counts[128], counts.at(-1)]).toEqual([3, 1, 2]);
+    expect([least, most]).toEqual([-5, 65_000]);
+    expect(mean).toBeCloseTo((95 + 32_500 + 130_000) / 6, 9);
+    expect(histogramOf([], 65_000).mean).toBe(0);
+  });
+
+  it('the automatic one has a crescent at white and its night side near black', () => {
+    const stretch = autoStretch(crescent);
+    expect(shown(50_000, stretch)).toBe(1);
+    expect(shown(300, stretch)).toBeLessThan(0.01);
+    expect(shown(0, stretch)).toBe(0);
+    // The log curve brings the night side out.
+    expect(shown(300, { ...stretch, curve: 'log' })).toBeGreaterThan(0.2);
+  });
+
+  it('doesn’t blow an even view up to its grain, nor fail on an empty one', () => {
+    const even = autoStretch(histogramOf([50_000, 50_200, 49_800], 65_000));
+    expect(shown(49_800, even)).toBeGreaterThan(0.95);
+    const empty = autoStretch(histogramOf([0, 0], 65_000));
+    expect(shown(0, empty)).toBe(0);
+  });
+
+  it('both curves run from black to white and no farther', () => {
+    for (const curve of ['linear', 'log'] as const) {
+      const s = { black: 100, white: 1100, curve };
+      expect([0, 100, 1100, 5000].map((v) => shown(v, s))).toEqual([0, 0, 1, 1]);
+      expect(shown(600, s)).toBeGreaterThanOrEqual(0.5);
+    }
+    expect(shown(600, { black: 100, white: 1100, curve: 'linear' })).toBeCloseTo(0.5, 12);
+  });
+
+  const counted = (reflectance: Bands, star: StarInfo): Bands => {
+    const sent = radiance(reflectance, sunlight(star, AU_KM), 1);
+    const of = (band: 0 | 1 | 2, filter: 'red' | 'green' | 'blue') =>
+      electrons(sent[band], hubble, ccd, 1e-8, { seconds: 1 }, FILTERS[filter]);
+    return [of(0, 'red'), of(1, 'green'), of(2, 'blue')];
+  };
+  const pictures = (c: Bands) => c.map((n) => histogramOf([0, 0, n], 1e9));
+
+  it('balanced to the star, white is white under the Sun and a red dwarf, and lunar ground brownish', () => {
+    for (const star of [SUN, RED_DWARF]) {
+      const factors = balanceOf('star', star, ccd, []);
+      expect(spread(times(counted([0.8, 0.8, 0.8], star), factors))).toBeCloseTo(1, 9);
+      const [r, g, b] = times(counted(LUNAR, star), factors);
+      expect(r / g).toBeCloseTo(1.2, 9);
+      expect(b / g).toBeLessThan(0.85);
+    }
+  });
+
+  it('as counted it is left alone, and each band on its own makes lunar ground grey', () => {
+    const lunar = counted(LUNAR, RED_DWARF);
+    expect(balanceOf('counted', RED_DWARF, ccd, pictures(lunar))).toEqual([1, 1, 1]);
+    expect(spread(lunar)).toBeGreaterThan(3);
+    const factors = balanceOf('each', RED_DWARF, ccd, pictures(lunar));
+    expect(spread(times(lunar, factors))).toBeCloseTo(1, 9);
+    expect(balanceOf('each', SUN, ccd, pictures([0, 0, 0]))).toEqual([1, 1, 1]);
+  });
+});
+
+describe('the eye', () => {
+  const at = (adapted: number, white: Bands = [1, 1, 1]): EyeState => ({ adapted, white });
+
+  it('is used to a brighter view within 2 s, and to a darker one within 15, over its whole range', () => {
+    for (const [dark, bright] of [
+      [DARKEST, 1e5],
+      [1, 1000],
+    ] as const) {
+      expect(adapt(at(dark), bright, 2).adapted).toBeGreaterThan(0.9 * bright);
+      expect(adapt(at(bright), dark, 15).adapted).toBeLessThan(1.1 * dark);
+    }
+    // It doesn't come at once: burnt out for a second, and blind for eight.
+    expect(response(1e5, adapt(at(DARKEST), 1e5, 1))).toBe(1);
+    expect(response(DARKEST, adapt(at(1e5), DARKEST, 8))).toBeLessThan(0.0015);
+  });
+
+  it('doesn’t depend on the length of a step', () => {
+    for (const [from, to] of [
+      [0.1, 5000],
+      [5000, 0.1],
+    ] as const) {
+      let state = at(from);
+      for (let k = 0; k < 60; k++) state = adapt(state, to, 1 / 60);
+      expect(state.adapted / adapt(at(from), to, 1).adapted).toBeCloseTo(1, 9);
+    }
+    let state = at(1000);
+    const cast: Bands = [3, 2, 1];
+    for (let k = 0; k < 60; k++) state = adaptWhite(state, cast, 1 / 6);
+    const whole = adaptWhite(at(1000), cast, 10).white;
+    for (const b of [0, 1, 2] as const) expect(state.white[b] / whole[b]).toBeCloseTo(1, 9);
+  });
+
+  it('shows what it is used to as middle grey, 32 times that burnt out and a 160th black', () => {
+    for (const light of [0.01, 1, 5000]) {
+      const state = at(light);
+      expect(response(light, state)).toBeCloseTo(0.18, 9);
+      expect(response(32 * light, state)).toBe(1);
+      expect(response(20 * light, state)).toBeLessThan(1);
+      // 4.5 of 255 on a screen.
+      expect(response(light / 160, state)).toBeLessThan(0.0015);
+      expect(response(0, state)).toBe(0);
+    }
+    expect(response(1e-5, adapt(at(1), 0, 1000))).toBeLessThan(0.0015);
+  });
+
+  it('sees no colour under 0.005 cd/m² and all of it over 5, and less sharply the darker it is', () => {
+    expect(colourLeft(0.0049)).toBe(0);
+    expect(colourLeft(0)).toBe(0);
+    expect(colourLeft(5.1)).toBe(1);
+    expect(colourLeft(1)).toBeCloseTo(0.767, 2);
+    expect(sharpnessLeft(2000)).toBe(1);
+    expect(sharpnessLeft(1)).toBeGreaterThan(0.55);
+    expect(sharpnessLeft(1)).toBeLessThan(0.7);
+    expect(sharpnessLeft(1e-4)).toBeCloseTo(0.04, 2);
+    expect(sharpnessLeft(0)).toBeCloseTo(0.04, 2);
+  });
+
+  it('takes lunar ground for nearly grey, and a white surface under a red dwarf for less red', () => {
+    const lunar = radiance(LUNAR, [100, 100, 100], 1);
+    const settled = adaptWhite(at(3000), lunar, 1000);
+    const seen = times(lunar, settled.white);
+    expect(spread(lunar)).toBeGreaterThan(1.4);
+    expect(spread(seen)).toBeLessThan(1.1);
+    expect(seen[0]).toBeGreaterThan(seen[2]);
+    expect(luminanceOf(seen) / luminanceOf(lunar)).toBeCloseTo(1, 9);
+    const white = radiance([0.8, 0.8, 0.8], sunlight(RED_DWARF, AU_KM / 10), 1);
+    const under = times(white, adaptWhite(at(3000), white, 1000).white);
+    expect(spread(under)).toBeLessThan(0.6 * spread(white));
+    expect(under[0]).toBeGreaterThan(under[2]);
+    expect(adaptWhite(settled, [0, 0, 0], 5)).toBe(settled);
+  });
+
+  it('an eyepiece dims by the square of its magnification, and not at all under the pupil’s limit', () => {
+    const least = 0.1 / PUPIL;
+    expect(eyepieceBrightness(0.1, 2 * least)).toBeCloseTo(1 / 4, 12);
+    expect(eyepieceBrightness(0.1, 6 * least)).toBeCloseTo(1 / 36, 12);
+    expect(eyepieceBrightness(0.1, least / 3)).toBe(1);
+    expect(magnificationOf({ field: APPARENT_FIELD / 50, offset: [0, 0] })).toBeCloseTo(50, 9);
+  });
+});

@@ -1,12 +1,28 @@
 /** What a picture takes in: its width on the sky, its offset from the target, and how far it may zoom (S16e-20). */
 
-import type { Sensor, Telescope } from '../../foundation/content/telescopes';
-import { notBuilt } from './notBuilt';
+import { FILTERS, type Sensor, type Telescope } from '../../foundation/content/telescopes';
+import { PUPIL } from './eye';
+import { SENSOR_GRID, sharpness, wavelengthOf } from './optics';
 
-/** Pixels: how high every sensor's picture is, whatever the screen's. One is one pixel of the sensor (S16e-21). */
-export const SENSOR_GRID = 1024;
 /** Pixels: how wide the finest detail is drawn at the nearest zoom, far enough past the limit for its softness to show. */
 export const FINEST_PX = 8;
+
+const DEG = Math.PI / 180;
+/** The share of the picture's height that a new target fills. */
+const FILLED = 0.6;
+/** How many times the target's width the widest view takes in, if it has no moons farther out. */
+const TARGETS_WIDE = 10;
+/** Half the widest view over the distance to the outermost moon: the map's own framing (`camera/framing.ts`, 3 × tan 25°). */
+const MOON_ROOM = 1.4;
+/** rad: the widest view of all, for a world close by. A choice: a flat picture stretches its edges by a third at this width. */
+const WIDEST = 60 * DEG;
+/** One step of the wheel: a choice. */
+const ZOOM_STEP = 1.2;
+/**
+ * rad: how wide the picture looks through the eyepiece. A Plössl's, the commonest design, is about 50°. So a view's magnification is this
+ * over its field.
+ */
+export const APPARENT_FIELD = 50 * DEG;
 
 export interface View {
   /** The angle the picture's height covers, rad. */
@@ -29,15 +45,40 @@ export interface TargetSize {
   moons: number | null;
 }
 
-/** The field a new target is framed by: the target over 60% of the picture's height. */
-export const defaultField: (angularDiameter: number) => number = notBuilt('defaultField');
+/**
+ * The field a new target is framed by: the target over 60% of the picture's height. Put it within `fieldLimits`
+ * (`zoomBy` by no steps), as a target too far to show a disc asks for a field narrower than any.
+ */
+export const defaultField = (angularDiameter: number): number =>
+  Math.min(WIDEST, angularDiameter / FILLED);
 
-/** In to `FINEST_PX`; out to the target's moons, but for the eye no wider than its pupil allows (`PUPIL`). */
-export const fieldLimits: (
-  telescope: Telescope,
+/**
+ * In to `FINEST_PX`; out to the target's moons or ten times its width, whichever is farther, and at least to
+ * where the finest detail is one pixel, so that a mere point can be zoomed too. But for the eye no wider than its pupil allows
+ * (`PUPIL`). By the middle of visible light, or of the thermal sensor's own band, whatever the filter.
+ */
+export function fieldLimits(
+  { aperture }: Telescope,
   sensor: Sensor,
-  target: TargetSize,
-) => FieldLimits = notBuilt('fieldLimits');
+  { angularDiameter, moons }: TargetSize,
+): FieldLimits {
+  const perPixel = sharpness(aperture, wavelengthOf(sensor, FILTERS.clear));
+  const min = (perPixel * SENSOR_GRID) / FINEST_PX;
+  const wanted = Math.max(
+    TARGETS_WIDE * angularDiameter,
+    2 * MOON_ROOM * (moons ?? 0),
+    FINEST_PX * min,
+  );
+  const allowed = sensor.id === 'eye' ? (APPARENT_FIELD * PUPIL) / aperture : WIDEST;
+  const max = Math.min(wanted, allowed, WIDEST);
+  return { min: Math.min(min, max), max };
+}
 
-/** The view some steps of the wheel nearer (positive) or farther, within its limits. */
-export const zoomBy: (view: View, steps: number, limits: FieldLimits) => View = notBuilt('zoomBy');
+/** The view some steps of the wheel nearer (positive) or farther, within its limits. Its offset stays. */
+export const zoomBy = (view: View, steps: number, { min, max }: FieldLimits): View => ({
+  ...view,
+  field: Math.min(max, Math.max(min, view.field * ZOOM_STEP ** -steps)),
+});
+
+/** How many times larger than to the naked eye things look in a view. */
+export const magnificationOf = (view: View): number => APPARENT_FIELD / view.field;

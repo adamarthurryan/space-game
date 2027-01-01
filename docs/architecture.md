@@ -25,7 +25,7 @@ src/
   model/        The state of the game, and how it advances
     system/       The solar system: star, bodies, orbits, spin, present-day worlds, deposits, rings, belts; later sites
     surface/      How each generated world looks: placed features, physical layers, colour, normal and glow maps, clouds, aurorae (sprint 16d)
-    sensing/      What a telescope's sensors make of a world: light in real units, optics, CCD, eye (sprint 16e, signatures so far)
+    sensing/      What a telescope's sensors make of a world: light in real units, optics, CCD, eye (sprint 16e)
     sim/          Clock, event queue, ships, stations, trajectories, nodes, thrust arcs, environment
     knowledge/ *  Survey: detection, orbit determination, assays
     economy/ *    Stockpiles, facilities, production, construction, crew, ecosystem & population

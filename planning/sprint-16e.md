@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 8 of 16 are built, and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 9 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 9 of 16 are built, and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 10 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -700,3 +700,46 @@ From the user, during step 7. **For step 16 to enter in `docs/decisions.md`:**
 - **Room for a save:** the limit counts the bucket and the default storage together, so the rule still works. Tried by hand in Chrome on a real full disk of 300 MB, with 40 MB in the bucket: the save was refused once, the maps went, and it was saved, in 30 ms.
 - **`cache.mjs` has a part 0:** with no buckets the cache is beside the saves, and the first save asks and the second doesn't; then, with buckets, it is in its own, the old one is gone, both saves are the same to the letter, and Chrome says that the saves are kept and the maps not. Its leave is given by the test, as headless Chrome refuses by itself (so it did when tried).
 - **Smoke:** whole: 19 files passed in 387 s. The map's guard, not recorded anew, gives the lines it gave after step 3.
+
+### Step 9: `model/sensing/`
+
+- **Built:** every function of the layer, with `sensing.test.ts`; `notBuilt.ts` is gone. Nothing in the game uses it yet, so nothing visible changed. `surface/heat.ts` gives out the eye's sensitivity it already had (`daylightSight`).
+- **Twins to come,** closed-form and marked in their comments: `radiance`, `electrons`, `noiseOf`, `shown` (step 11); `luminanceOf`, `response`, `colourLeft` (12); `thermalRadiance` (13). That last one is a sum of 32 terms, twice, as the hottest lava needs: in a shader a table by temperature, made from it, is cheaper. `electrons` is a plain factor on the radiance.
+- **Added to the interface:** `allSunlight`, `shareOf`, `BAND_RANGES`, `EFFICACY`, `luminanceOf`, `pixelAngleOf`, `bandOf`, `wavelengthOf`, `magnificationOf`, and constants with names. `Histogram` also holds `least`, `most` and `mean`, as a dim picture is all in its first step. `SENSOR_GRID` is in `optics.ts` now, or the two files would import each other. No signature changed.
+- **Light:** the Sun at 1 AU gives 1,361 W/m² in all, and 148, 158 and 189 in red, green and blue. Measured above the air (ASTM G173) they are 153, 168 and 206, as the Sun isn't quite a black body. To an eye it is 119,000 lux, and really 128,000. The full Moon lights the Earth with 0.20 lux, and really 0.27, as a matt ball lacks its extra brightness when full.
+- **Choices, not sources:** the brightest pixel at 80% of the well; the automatic exposure at most an hour, as Hubble's camera takes; the eyepiece's 50°, as a Plössl's; the widest view 60°; a wheel's step 1.2; the eye's range of 3.7 factors of ten (published) as 1.5 above what it is used to and 2.2 below; its balance of colour over 10 s, one curve in place of the two published; the automatic stretch in a straight line from the emptiest to the fullest pixel.
+- **The far limit of zoom** is the moons or ten times the target, whichever is farther, and never nearer than where the finest detail is one pixel, or a point couldn't be zoomed at all.
+- **The eye's 1.5 and 12 s** are for its whole range, 1 to 10⁸. A smaller step takes less: a thousandfold one to darker is 90% done in some 6 s.
+
+**What the CCD's automatic exposure comes to** (green, the target over 60% of the height unless it is too small for that; worked out from these functions, before any drawing):
+
+| | 57 mm camera | 100 mm | Hubble class | 30 m class | Nearest zoom, 100 mm and up |
+| --- | --- | --- | --- | --- | --- |
+| The Moon from 400,000 km | 9 ms | 3 ms | 5 µs | 0.03 µs | 0.9 s |
+| Jupiter from 1 AU | 5 s | 1.7 s | 3 ms | 18 µs | 5.5 s |
+| A moon of ice at 30 AU, 500 km in radius, from 1 AU | 450 s, a point | 250 s, a point | 154 s | 10 s | 154 s (250 on the 100 mm) |
+| …one of 1,350 km from 400,000 km | 2.7 s | 0.9 s | 1.5 ms | 10 µs | 154 s |
+| The Moon's night side, by earthlight, from 400,000 km | 173 s | 56 s | 0.1 s | 0.6 ms | 1 hour, and not full |
+| A night side with no light at all | 1 hour | 1 hour | 1 hour | 1 hour | 1 hour |
+
+**What the eye sees** (cd/m² at the widest it may go to 60%, and at the nearest zoom):
+
+| | 100 mm | Hubble class | 30 m class | Nearest zoom |
+| --- | --- | --- | --- | --- |
+| The Moon | 259 | 4,620 | 4,620 | 0.9: three quarters of its colour |
+| Jupiter from 1 AU | 0.45: two thirds of its colour | 261 | 697 | 0.14: half |
+| The small moon of ice | 0.003: grey | 0.005: grey | 0.08: 40% | 0.005: grey |
+| The Moon's night side | 0.014: 15% | 0.24: half | 0.24: half | 5 × 10⁻⁵: grey |
+
+**Heat,** 8 to 12 µm: a world at 100 K gives 0.0038 W/m²/sr, which fills the well in 0.2 s on the close-range camera (from 100,000 km) and in 0.8 s on the 6 m and 30 m classes (a body of Io's size from 4.2 AU). At 50 K it is 10⁻⁸, and a room's is 38: some 1 to 3 electrons a second, so an hour still shows it, at 36 to 97 times its noise. At 30 K there is nothing to see. Lava at 1,400 K gives 2,900, and fills the well in 0.2 to 1 µs. In visible light it shines at 2,700 cd/m², over half as bright as the sunlit Moon.
+
+**For look 2 and the steps before it:**
+
+- **Exposures far shorter than any shutter's** on large telescopes near their target (0.03 µs). Nothing is saturated, and the picture is right; the number is odd to read. A real telescope would use a dark filter.
+- **With automatic exposure there is next to no grain** at any zoom: the brightest part always has 52,000 electrons, 228 times their noise. Grain shows in the dark parts, in exposures set by hand, and where an hour isn't enough. So "zooming in adds grain" holds for a fixed exposure.
+- **At the nearest zoom every telescope needs the same exposure for a world that shows a disc,** as a wider aperture's finer pixel takes away what it gathers. A large one's gain is detail, and light on points.
+- **The eye with a large telescope close by sees only a patch of ground:** the 30 m class's widest view is 42″, and the Moon from 400,000 km is 40 times as wide. This is the limit asked for (S16e-20).
+- **A night side beside a crescent is under 3 electrons** when the crescent is exposed for, at earthlight's brightness: black, as in real pictures. No starlight is modelled, so a night side with no moon or planet to light it stays black at any exposure, and the exposure goes to an hour over nothing. Planetlight is `pointFlux` of the neighbour, used as the light: step 11 should add it, or moons' nights are empty.
+- **Step 11:** lava's visible glow is `thermalRadiance` by `BAND_RANGES`. The colour picture is counted by the red, green and blue filters, each with its own band, at one exposure for all three (`balanceOf` assumes that), set by the brightest of them. A point's light goes into the picture as `pointFlux` over the square of `pixelAngleOf`, spread by the blur. The rings of a point's pattern aren't here. Put a new field through `zoomBy(view, 0, limits)`.
+- **Step 12:** `adapt` needs the light of what is looked at and not the whole picture's mean, which a black sky pulls down until the world is burnt out. The mean weighted by brightness itself (Σ L² / Σ L) is near that. `white` is a factor to put on the bands before `response`. The finest line seen is `EYE_FINEST` over `sharpnessLeft`, in the eyepiece, where a pixel is 2.9′: good light shows no blur.
+- **Left out, and noted in the code:** light lost at mirrors and filters (so real exposures are some three times as long), heat given off by the telescope itself (by step 1's reckoning a cold camera's mirrors at 100 K would shine as ground at 85 K does, if they give off a tenth of a black body's light, so colder worlds would be lost in it), and a photon's energy is that of its band's middle, which at 50 K counts heat some 15% low.

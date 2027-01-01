@@ -55,13 +55,18 @@ const C2 = 1.4388e7;
 const lobe = (l: number, middle: number, below: number, above: number): number =>
   Math.exp(-0.5 * ((l - middle) / (l < middle ? below : above)) ** 2);
 
+/** How well an eye in good light sees a wavelength, nm: 1 at its best, 555 (the second of `MATCH`, CIE 1931's V). */
+export function daylightSight(l: number): number {
+  return 0.821 * lobe(l, 568.8, 46.9, 40.5) + 0.286 * lobe(l, 530.9, 16.3, 31.1);
+}
+
 /** The CIE 1931 functions by the sums of lobes of Wyman, Sloan & Shirley (2013, J. Comput. Graph. Tech. 2, 1). */
 const MATCH = [
   (l: number) =>
     1.056 * lobe(l, 599.8, 37.9, 31) +
     0.362 * lobe(l, 442, 16, 26.7) -
     0.065 * lobe(l, 501.1, 20.4, 26.2),
-  (l: number) => 0.821 * lobe(l, 568.8, 46.9, 40.5) + 0.286 * lobe(l, 530.9, 16.3, 31.1),
+  daylightSight,
   (l: number) => 1.217 * lobe(l, 437, 11.8, 36) + 0.681 * lobe(l, 459, 26, 13.8),
 ];
 
