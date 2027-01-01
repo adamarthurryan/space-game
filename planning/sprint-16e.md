@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** under way: step 1 of 16 is built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** under way: steps 1 and 2 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -555,3 +555,14 @@ Noted in the discussion, and not for this sprint:
   - The thermal sensor works from 8 to 12 µm, behind optics under 120 K, by Planck's law. That limit is ours, not a published one.
 - **Filters** are those of a real set (Baader's), at 455, 535 and 642.5 nm: red is 1.4 times blurrier than blue.
 - **Signatures filled in or added:** `autoExposure` takes what `electrons` does; `sharpnessLeft` beside `colourLeft`; `SENSOR_GRID` is in `framing.ts`, as the blur in pixels depends on it. Distances are km, as in `system/`.
+
+### Step 2: The shader test
+
+- **Built:** `test/smoke/shaders.mjs`, in `npm run smoke`, about 65 s alone. `glowShown` in `glowMaterial.ts`, the twin that the glow's shader lacked. `picture(size)` on the debug handle: the map's own pixels, without the page's labels. Nothing that draws the map was changed.
+- **The twins** are drawn into a picture of floats, one pixel a case, by the very code and uniforms that the game's patches give a material. They agree within 2.5 × 10⁻⁴, and the limit is 10⁻³. To add one, add an entry to `TWINS`: its cases, the GLSL, a line that calls it, and the TypeScript. `SHADERS_PART=twins` runs only these, in 15 s.
+- **The map's guard** is six pictures, 640 px square, in `test/smoke/shaders/` (1.4 MB, lossless WebP): a continental world, an ocean, a molten one in its night (without its clouds, for the melt's glow), a cratered one, a hot giant with glowing gas and aurorae, and a ringed giant. All have clocks that never start and fixed seeds, unlike other smoke files, as they record those seeds on purpose. Every run so far gave the same pixels.
+- **Reading it:** "the same pixel for pixel", or the largest difference, the mean and the share of pixels off by over 1 of 255. Up to 3 and a mean of 0.05 it passes and still prints the numbers. Tried: air drawn 1.4% deeper and a sea 0.4% calmer fail on the ocean (2, 0.078), and a glow's edge moved by 0.01 on the hot giant (6, 0.049, 2.9% of pixels). Changes as small as 1 of 255 pass, so read the lines and not only the result.
+- **With a GPU:** hashes depend on the renderer, so the worlds are always drawn with SwiftShader, in a browser of their own. The twins use the GPU. That path was run here, but on no real GPU.
+- **Not as `screens.mjs` poses them:** orbits, trajectories and belts are off, and the two hot worlds are seen from further round, where their glow shows. `screens.mjs`'s desert and volcanic worlds gave way to the molten one and the hot giant: the volcanic ones tried show next to no glow.
+- **Found: aurorae are drawn at about a third of their true luminance.** `meanSum` says a ring's mean is its `luminance` to some 15%. Looked at from over the pole, over 16 seeds, it is 0.39 of it for the Earth, 0.33 for Jupiter and 0.34 for Saturn. To put it right makes the map's aurorae three times brighter, so it was left (S16e-2), and the test holds the shader to these numbers. **For the Sensors view** (steps 11 to 14), which is in real units, the aurora's `uBright` needs this put right.
+- **For step 5:** new fields may change aurorae on the continental world and the giants, and a changed generator may change any world. Then record anew with `SHADERS_RECORD=1`, and look at the pictures first. Do it in a commit of its own, so that no other change hides in it.

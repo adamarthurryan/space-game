@@ -35,6 +35,7 @@ const FILES = [
   'generated',
   'systems',
   'surfaces',
+  'shaders',
   'saves',
 ];
 

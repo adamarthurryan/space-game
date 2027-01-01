@@ -69,6 +69,8 @@ interface DebugSources {
   surfaces?: SurfaceTextures;
   /** The approach markers' layer: the rendezvous rings (S9-10, S9-23). */
   approachLayer?: ApproachGhostLayer;
+  /** Draws the scene once more as it stands, and gives its canvas, to be read before the browser clears it. */
+  redraw?: () => HTMLCanvasElement;
 }
 
 const sources: DebugSources = {};
@@ -181,6 +183,22 @@ function createProbes() {
       if (pose.distance !== undefined) {
         c.logDistance = c.target.logDistance = Math.log10(pose.distance);
       }
+    },
+    /**
+     * The map's own pixels, and nothing of the page over it: a square `size` CSS px across round the
+     * canvas's middle, RGBA (`shaders.mjs`, sprint 16e).
+     */
+    picture(size: number) {
+      if (!sources.redraw) throw new Error('no map yet');
+      const canvas = sources.redraw();
+      const px = Math.round((size * canvas.width) / canvas.clientWidth);
+      const copy = new OffscreenCanvas(px, px).getContext('2d')!;
+      copy.drawImage(
+        canvas,
+        -Math.floor((canvas.width - px) / 2),
+        -Math.floor((canvas.height - px) / 2),
+      );
+      return copy.getImageData(0, 0, px, px);
     },
     /** A body's projection: CSS px from the canvas's top left, disc radius px, depth km. */
     body(id: string) {

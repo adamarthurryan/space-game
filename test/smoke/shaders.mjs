@@ -1,0 +1,746 @@
+// Headless-browser checks of the shaders (sprint 16e; planning/sprint-16e.md, step 2), in two parts.
+//
+//   node test/smoke/run.mjs shaders
+//
+// 1. TWINS: a shader function that is written in TypeScript too (for tests, or for the game to reckon with) says the
+//    same as its twin. Each is drawn for a few known inputs, one pixel each, into a picture of floats, so that the
+//    numbers come back whole and not as bytes. To add one, add an entry to TWINS.
+//
+// 2. WORLDS: the map draws six generated worlds close up as it did when test/smoke/shaders/ was recorded, a
+//    lossless WebP each: the guard for changes that must leave the map as it is. Everything that could vary is fixed: seeds,
+//    a clock that never starts, the camera's pose, and no orbit lines. With nothing changed every pixel comes back the
+//    same, run after run ("the same pixel for pixel"). When not, it says by how much: the largest difference of any
+//    byte, their mean, and the share of pixels off by over ROUNDING. Up to LARGEST and MEAN it passes, as rounding
+//    (a change of processor or Chrome may cause some). Over them it fails, and writes to test/smoke/out what was drawn
+//    (shaders-<name>.webp) and where it differs, 32 times over (shaders-<name>-difference.webp).
+//
+//    Hashes and pictures depend on what renders them, so these are always drawn with SwiftShader, Chrome's own
+//    software renderer, in a browser of their own where there is a GPU. The twins are drawn by whichever the other smoke
+//    files use, GPU or not, as their numbers must come out alike on any.
+//
+// Environment:
+//   SHADERS_RECORD  1 to write the pictures anew, for a change of looks that is wanted (or a generator that
+//                   makes other worlds of these seeds). Look at them before committing them.
+//   SHADERS_PART    'twins' or 'worlds' for one part alone (twins take some 15 s)
+//   SHADERS_OUT     a folder to write the drawn pictures to as well, whatever comes of it: for before and after
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { freeze, launchBrowser, outDir, root, smoke, url, useGpu } from './lib.mjs';
+
+// ---- 1. Twins -----------------------------------------------------------------------------------
+
+/** Unit vectors from a place whose normal is +z: by the cosine from it, and the turn about it (rad). */
+const way = (cosine, turn = 0) => {
+  const out = Math.sqrt(1 - cosine * cosine);
+  return [out * Math.cos(turn), out * Math.sin(turn), cosine];
+};
+/** Stars high, low, just set and long set, each with a look from above, from aside and nearly along the ground. */
+const LOOKS = [1, 0.7, 0.3, 0.05, -0.02, -0.1, -0.4].flatMap((up, k) =>
+  [0.95, 0.5, 0.1].map((eye) => ({ star: way(up), eye: way(eye, 2.2 + k) })),
+);
+const GROUND = [0.5, 0.3, 0.1];
+/** Cases for `LIT`, below: its direction to the star and water's share, that to the eye, and the ground's colour. */
+const lit = (waters) =>
+  waters.flatMap((water) =>
+    LOOKS.map(({ star, eye }) => [...star, water, ...eye, 0, ...GROUND, 0]),
+  );
+
+const EARTHLY = {
+  tall: 750,
+  depth: [0.06, 0.12, 0.26],
+  ozone: [0.041, 0.027, 0.0014],
+  deck: false,
+};
+const AIR = {
+  sea: [0.02, 0.05, 0.12],
+  land: [0.01, 0.03, 0.08],
+  dust: 0.1,
+  grains: [0.9, 0.7, 0.4],
+};
+
+/**
+ * Each: `cases`, lists of up to 16 numbers, which the shader finds in `a`, `b`, `c` and `d` (vec4s), and `setup`, a function
+ * that runs on the page and so can use nothing of this file but its arguments: `lab` (see `openLab`) and one of `configs`
+ * (if given, all are tried: what goes in uniforms). It gives
+ * - `code`: the GLSL before main, from the module that the game takes it from, with its `#include`s;
+ * - `main`: what sets `gl_FragColor`, up to four numbers;
+ * - `twin`: the same in TypeScript, from a case's numbers to a list;
+ * - `uniforms` and `defines`, if any.
+ * They must agree within `within` (1e-3 if not given) of the value, or of 1e-5 for smaller ones than 0.01.
+ */
+const TWINS = [
+  {
+    name: 'twilight: caught and limbLight',
+    cases: [1, 0.5, 0.1, 0.01, 0, -0.01, -0.05, -0.2, -0.6].flatMap((up) =>
+      [20, 750, 3000].map((tall) => [up, tall]),
+    ),
+    async setup() {
+      const { CAUGHT, caught, limbLight } = await import('/src/app/render/twilight.ts');
+      return {
+        code: `#include <common>\n${CAUGHT}`,
+        main: 'gl_FragColor = vec4( caught( a.x, a.y ), limbLight( a.x, a.y ), 0.0, 0.0 );',
+        twin: ([up, tall]) => [caught(up, tall), limbLight(up, tall)],
+      };
+    },
+  },
+  {
+    name: 'twilight: skyLight',
+    cases: [1, 0.3, 0.05, 0, -0.05, -0.15].flatMap((up) =>
+      [0.05, 1, 20].map((deep) => [up, 750, deep * 0.2, deep * 0.5, deep, 0.041, 0.027, 0.0014]),
+    ),
+    async setup() {
+      const { CAUGHT, SKY_LIGHT, skyLight } = await import('/src/app/render/twilight.ts');
+      return {
+        code: `#include <common>\n${CAUGHT}${SKY_LIGHT}`,
+        main: `gl_FragColor = vec4( skyLight( a.x, caught( a.x, a.y ), a.y, vec3( a.zw, b.x ), b.yzw ), 0.0 );`,
+        twin: ([up, tall, ...rest]) =>
+          skyLight(up, { tall, depth: rest.slice(0, 3), ozone: rest.slice(3) }),
+      };
+    },
+  },
+  {
+    // All that `lightBody` adds: dust, glint, air, twilight and decks, by the very code and uniforms it gives a material.
+    name: 'bodyLight',
+    cases: lit([0, 0.4, 1]),
+    configs: [
+      { dust: { loose: 0.8, albedo: 0.6 }, white: [0.9, 1, 1.2], water: null },
+      { dust: null, water: { from: 'alpha', air: [0.041, 0.098, 0.235], inMap: false } },
+      { dust: null, water: { from: 'colour', air: [0.041, 0.098, 0.235], inMap: true } },
+      { dust: null, water: null, twilight: EARTHLY },
+      { dust: null, water: null, twilight: { ...EARTHLY, deck: true } },
+      { dust: null, water: null, twilight: EARTHLY, air: AIR },
+      {
+        dust: null,
+        water: { from: 'alpha', air: AIR.sea, inMap: false },
+        twilight: EARTHLY,
+        air: AIR,
+      },
+    ],
+    async setup(lab, light) {
+      const m = await import('/src/app/render/bodyLight.ts');
+      const { caught, skyLight } = await import('/src/app/render/twilight.ts');
+      const material = new lab.THREE.MeshLambertMaterial();
+      m.lightBody(material, light);
+      return {
+        ...lab.patched(material, lab.LIGHTS),
+        main: `
+          ${light.water ? 'openWater = a.w; seaSlopes = 0.003 + 0.00512 * 7.0;' : ''}
+          ${lab.LIT('RE_Direct_Body')}`,
+        twin: ([sx, sy, star, share, ex, ey, eye, , ...rest]) => {
+          const ground = rest.slice(0, 3);
+          const water = light.water ? share : 0;
+          const shine =
+            water > 0 ? m.glint([0, 0, 1], [sx, sy, star], [ex, ey, eye], light.water) : [0, 0, 0];
+          const over = light.air && m.airOver(light.air, water, eye);
+          return ground.map((albedo, k) => {
+            const even = Math.max(star, 0);
+            const { loose, albedo: times } = light.dust ?? { loose: 0, albedo: 1 };
+            const dusty = m.dustLight(albedo * times, star, eye);
+            let back = (even + loose * (dusty - even)) * (light.white?.[k] ?? 1);
+            if (over) back *= m.airThrough(over.depth[k], star, eye);
+            let air = 0;
+            if (light.twilight) {
+              const held = caught(star, light.twilight.tall);
+              const sky = light.twilight.deck
+                ? held - even
+                : skyLight(
+                    star,
+                    // The shader's sky is the twilight's own, however much air is drawn.
+                    light.twilight,
+                  )[k];
+              // A star so high that the way down through the air takes nothing.
+              back += sky * (over ? m.airThrough(over.depth[k], 1e9, eye) : 1);
+              if (over) air = held * m.airLight(over.depth[k], held, eye, over.given[k]);
+            }
+            return (back * albedo + air) / Math.PI + water * shine[k];
+          });
+        },
+      };
+    },
+  },
+  {
+    name: "bodyLight: water by the real Earth's colours, and the wind on it",
+    cases: [
+      [0.013, 0.044, 0.181, 1],
+      [0.024, 0.049, 0.007, 1],
+      [0.1, 0.15, 0.35, 1],
+      [0.1, 0.1, 0.25, 1],
+      [0.79, 0.79, 0.8, 1],
+    ],
+    async setup(lab) {
+      const m = await import('/src/app/render/bodyLight.ts');
+      const material = new lab.THREE.MeshLambertMaterial();
+      m.lightBody(material, { dust: null, water: { from: 'colour', air: [0, 0, 0], inMap: true } });
+      const made = lab.patched(material, lab.LIGHTS);
+      return {
+        ...made,
+        defines: { ...made.defines, USE_MAP: 1 },
+        // The map is the cases themselves, and the place in it this one's first four numbers.
+        code: `uniform sampler2D uCases;\n#define map uCases\nvec2 vMapUv;\n${made.code}`,
+        main: `
+          vec4 diffuseColor = vec4( 1.0 );
+          vMapUv = vec2( 0.125, gl_FragCoord.y / float( textureSize( uCases, 0 ).y ) );
+          ${made.inMain.map_fragment}
+          gl_FragColor = vec4( openWater, seaSlopes, 0.0, 0.0 );`,
+        twin: (colour) => [m.waterByColour(colour.slice(0, 3)), m.seaSlopes(7)],
+      };
+    },
+  },
+  {
+    name: "twilight: a cloud shell's light",
+    cases: lit([0]),
+    configs: [EARTHLY, { ...EARTHLY, deck: true }],
+    async setup(lab, twilight) {
+      const { lightClouds, caught, skyLight } = await import('/src/app/render/twilight.ts');
+      const material = new lab.THREE.MeshLambertMaterial();
+      lightClouds(material, twilight);
+      return {
+        ...lab.patched(material, lab.LIGHTS),
+        main: lab.LIT('RE_Direct_Clouds'),
+        twin: ([, , up, , , , , , ...ground]) =>
+          skyLight(up, twilight).map(
+            (sky, k) =>
+              (ground[k] / Math.PI) *
+              (twilight.deck ? caught(up, twilight.tall) : Math.max(up, 0) + sky),
+          ),
+      };
+    },
+  },
+  {
+    name: 'glow: by night and by day',
+    // The map's light there, and the sunlight on it; how high its star stands.
+    cases: [0.9, 0.05, 0, -0.03, -0.5].flatMap((up) =>
+      [
+        [0.8, 0.3, 0.05],
+        [0.02, 0.005, 0],
+        [0, 0, 0],
+      ].flatMap((glow) => [0, 0.01, 0.3].map((sun) => [...glow, sun, ...way(up), 0])),
+    ),
+    configs: [
+      { byDay: 0.05, night: 1 },
+      { byDay: 0.4, night: 0.3 },
+    ],
+    async setup(lab, look) {
+      const { addGlow, glowShown } = await import('/src/app/render/glowMaterial.ts');
+      const material = new lab.THREE.MeshLambertMaterial();
+      addGlow(material, look);
+      const made = lab.patched(material, '#include <common>');
+      return {
+        ...made,
+        main: `
+          struct Star { vec3 position; };
+          Star pointLights[ 1 ];
+          pointLights[ 0 ].position = b.xyz;
+          vec3 vViewPosition = vec3( 0.0 );
+          vec3 normal = vec3( 0.0, 0.0, 1.0 );
+          ReflectedLight reflectedLight;
+          reflectedLight.directDiffuse = vec3( a.w );
+          vec3 totalEmissiveRadiance = a.rgb;
+          ${made.inMain.lights_fragment_end.replaceAll('NUM_POINT_LIGHTS', '1')}
+          gl_FragColor = vec4( totalEmissiveRadiance, 0.0 );`,
+        twin: ([r, g, b, sun, , , up]) => {
+          const shown = glowShown(0.2126 * r + 0.7152 * g + 0.0722 * b, sun, up, look);
+          return [r, g, b].map((c) => c * shown);
+        },
+      };
+    },
+  },
+  {
+    // What a piece of the way gathers: their twins are the sums they stand for, added up in small steps.
+    name: "aurora: a curtain's light and a height's, over a piece of the way",
+    cases: [
+      [-3, 2, 0, 0.3, 0.2],
+      [0.5, 0.5, 0.1, 0.1, 0.2],
+      [0.2, 0.25, 0.2, 0.9, 0.35],
+      [4, -1, 0.7, 0.05, 0.13],
+      [-20, 20, 0, 1, 0.39],
+    ],
+    async setup(lab) {
+      const material = (await lab.aurora('earth')).ring.material;
+      const [code] = material.fragmentShader.split('void main()');
+      const mean = (f, from, to, n = 20_000) => {
+        let sum = 0;
+        for (let k = 0; k < n; k++) sum += f(from + ((to - from) * (k + 0.5)) / n);
+        return sum / n;
+      };
+      return {
+        code,
+        uniforms: material.uniforms,
+        main: 'gl_FragColor = vec4( gathered( a.x, a.y ), fading( a.z, a.w, b.x ), 0.0, 0.0 );',
+        twin: ([x0, x1, z0, z1, h]) => [
+          mean((x) => (1 + x * x) ** -1.5, x0, x1),
+          mean((z) => Math.exp(-z / h), z0, z1),
+        ],
+      };
+    },
+  },
+];
+
+/** Puts on the page what every twin needs, as `window.lab`. */
+const openLab = (page) =>
+  page.evaluate(async () => {
+    const source = await (await fetch('/src/app/render/surfaceTextures.ts')).text();
+    const THREE = await import(source.match(/from "([^"]*\/three\.js[^"]*)"/)[1]);
+    const renderer = new THREE.WebGLRenderer();
+
+    /** Draws an object into a picture of floats, and reads them: RGBA, from the bottom row up. */
+    const read = (object, camera, width, height) => {
+      const target = new THREE.WebGLRenderTarget(width, height, {
+        type: THREE.FloatType,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+      });
+      const scene = new THREE.Scene();
+      scene.add(object);
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      const out = new Float32Array(4 * width * height);
+      renderer.readRenderTargetPixels(target, 0, 0, width, height, out);
+      renderer.setRenderTarget(null);
+      target.dispose();
+      object.geometry.dispose();
+      object.material.dispose();
+      return out;
+    };
+
+    /** The same of a ShaderMaterial alone, over all the picture. */
+    const floats = (material, width, height) => {
+      material.blending = THREE.NoBlending;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+      mesh.frustumCulled = false;
+      return read(mesh, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), width, height);
+    };
+
+    window.lab = {
+      THREE,
+      renderer,
+      read,
+      floats,
+
+      /**
+       * The code, uniforms and defines that the game's patches give a material (`patchShader`), with `code` in place of
+       * three.js's own shader before main; `inMain` is what they make of the chunks that lie inside it, by name.
+       */
+      patched(material, code) {
+        const chunks = ['map_fragment', 'lights_fragment_end'];
+        const mark = '// --- in main ---';
+        const shader = {
+          uniforms: {},
+          fragmentShader: [code, ...chunks.map((c) => `#include <${c}>`)].join(`\n${mark}\n`),
+        };
+        material.onBeforeCompile(shader, renderer);
+        const [before, ...parts] = shader.fragmentShader.split(mark);
+        return {
+          code: before,
+          inMain: Object.fromEntries(chunks.map((c, k) => [c, parts[k]])),
+          uniforms: shader.uniforms,
+          defines: { ...material.defines },
+        };
+      },
+      /** Around a light function of three.js's shape (`RE_Direct_…`): what it needs before it, and a call of it. */
+      LIGHTS: `#include <common>
+        vec3 vNormal;
+        #include <lights_lambert_pars_fragment>`,
+      LIT: (name) => `
+        vNormal = vec3( 0.0, 0.0, 1.0 );
+        IncidentLight light;
+        light.color = vec3( 1.0 );
+        light.direction = a.xyz;
+        light.visible = true;
+        LambertMaterial ground;
+        ground.diffuseColor = c.rgb;
+        ground.specularStrength = 0.0;
+        ReflectedLight sent = ReflectedLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
+        ${name}( light, vec3( 0.0 ), vNormal, b.xyz, vNormal, ground, sent );
+        gl_FragColor = vec4( sent.directDiffuse, 0.0 );`,
+
+      /** A real body's aurora, with its northern ring as the map draws it. */
+      async aurora(id, seed = null) {
+        const { AuroraRings } = await import('/src/app/render/auroraMaterial.ts');
+        const { auroraOf } = await import('/src/model/surface/aurora.ts');
+        const { generateRealSystem } = await import('/src/generation/scenarios/realSystem.ts');
+        window.lab.real ??= generateRealSystem(2461000.5);
+        const own = auroraOf(window.lab.real, id);
+        const aurora = seed === null ? own : { ...own, seed };
+        const rings = new AuroraRings(aurora, { lux: 0, twilight: null });
+        return { aurora, ring: rings.group.children[0] };
+      },
+
+      /** What the shader and the twin say of each case, or an error. */
+      compare(cases, { code, main, twin, uniforms = {}, defines = {} }) {
+        const data = new Float32Array(16 * cases.length);
+        cases.forEach((c, k) => data.set(c, 16 * k));
+        const given = new THREE.DataTexture(
+          data,
+          4,
+          cases.length,
+          THREE.RGBAFormat,
+          THREE.FloatType,
+        );
+        given.needsUpdate = true;
+        const from = (k) => `texelFetch( uCases, ivec2( ${k}, int( gl_FragCoord.y ) ), 0 )`;
+        const drawn = floats(
+          new THREE.ShaderMaterial({
+            defines,
+            uniforms: { ...uniforms, uCases: { value: given } },
+            vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+            fragmentShader: `
+              ${code.includes('uniform sampler2D uCases') ? '' : 'uniform sampler2D uCases;'}
+              ${code}
+              void main() {
+                vec4 a = ${from(0)};
+                vec4 b = ${from(1)};
+                vec4 c = ${from(2)};
+                vec4 d = ${from(3)};
+                ${main}
+              }`,
+          }),
+          1,
+          cases.length,
+        );
+        given.dispose();
+        return cases.map((c, k) => {
+          const says = [...twin(c)];
+          return { case: c, twin: says, drawn: [...drawn.slice(4 * k, 4 * k + says.length)] };
+        });
+      },
+    };
+  });
+
+async function twins(page, check) {
+  await openLab(page);
+  for (const { name, cases, setup, configs = [null], within = 1e-3 } of TWINS) {
+    for (const [n, config] of configs.entries()) {
+      const rows = await page.evaluate(
+        async ([source, cases, config]) => {
+          // A method's source is not an expression by itself.
+          const { setup } = new Function(`return { ${source} }`)();
+          return window.lab.compare(cases, await setup(window.lab, config));
+        },
+        [setup.toString(), cases, config],
+      );
+      const off = (row) =>
+        Math.max(
+          ...row.twin.map((t, k) => {
+            const d = Math.abs(row.drawn[k] - t) / Math.max(Math.abs(t), 0.01);
+            return Number.isFinite(d) ? d : Infinity;
+          }),
+        );
+      const worst = rows.reduce((a, b) => (off(b) > off(a) ? b : a));
+      const some = rows.some((r) => r.drawn.some((c) => c !== 0));
+      check(
+        some && off(worst) <= within,
+        `1. ${name}${configs.length > 1 ? ` (${n + 1} of ${configs.length})` : ''}: shader and twin within ${off(worst).toExponential(1)} over ${rows.length} cases${
+          off(worst) <= within ? '' : `; worst ${JSON.stringify(worst)}`
+        }${some ? '' : '; all drew nothing'}`,
+      );
+    }
+  }
+}
+
+/**
+ * The aurora's sum: the mean of what its shader adds up over a ring, looked at from far over the pole, is tied to the ring's
+ * true luminance, cd/m², by `meanSum` in `auroraMaterial.ts`. Over many seeds' folds, as one ring's can be half or twice another's.
+ *
+ * **They don't agree as its comment says.** The mean should be that luminance, to some 15%; it is about a third of it, alike for a
+ * ring that the wind drives and for one that the planet's spin does, so aurorae are drawn some three times too faint. To
+ * mend it changes the map's look, which sprint 16e must not (S16e-2): see step 2's build notes. Until then this holds the
+ * shader to what it draws, as measured with these seeds.
+ */
+const AURORA_SHARES = { earth: 0.39, jupiter: 0.334, saturn: 0.337 };
+
+async function auroraSum(page, check) {
+  for (const [id, measured] of Object.entries(AURORA_SHARES)) {
+    const { mean, luminance } = await page.evaluate(async (id) => {
+      const { THREE, renderer, aurora, read } = window.lab;
+      const side = 200;
+      const far = 100;
+      // The ring's shader reckons a pixel's size by the canvas.
+      renderer.setSize(side, side, false);
+      const [seeds, sums] = [16, []];
+      let luminance = 0;
+      for (let k = 1; k <= seeds; k++) {
+        // Spread over the noise's tile, which a seed gives a place in.
+        const { aurora: says, ring } = await aurora(id, Math.floor(k * 610_646) % 988_027);
+        luminance = says.luminance;
+        const { material } = ring;
+        // The sum itself, and not a picture of it.
+        const shown =
+          'gl_FragColor = vec4( max( film( behind + sum * uBright / uUnit ) - ground, 0.0 ), 1.0 );';
+        if (!material.fragmentShader.includes(shown)) throw new Error("the aurora's last line");
+        material.fragmentShader = material.fragmentShader.replace(
+          shown,
+          'gl_FragColor = vec4( sum * uBright, 1.0 );',
+        );
+        ring.quaternion.identity();
+        const { size } = says.ovals[0];
+        const wide = material.uniforms.uOval.value.y;
+        const reach = 1.1 * Math.sin(size + 2.6 * wide);
+        const camera = new THREE.PerspectiveCamera(
+          (2 * Math.atan(reach / (far - Math.cos(size))) * 180) / Math.PI,
+          1,
+          1,
+          2 * far,
+        );
+        camera.position.set(0, far, 0);
+        camera.up.set(0, 0, 1);
+        camera.lookAt(0, 0, 0);
+        const drawn = read(ring, camera, side, side);
+        let [sum, pixels] = [0, 0];
+        for (let at = 0; at < side * side; at++) {
+          const [x, y] = [at % side, Math.floor(at / side)].map(
+            (c) => ((2 * (c + 0.5)) / side - 1) * reach,
+          );
+          if (Math.abs(Math.asin(Math.min(Math.hypot(x, y), 1)) - size) > wide) continue;
+          const [r, g, b] = drawn.subarray(4 * at);
+          sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          pixels++;
+        }
+        sums.push(sum / pixels);
+      }
+      return { mean: sums.reduce((a, b) => a + b) / seeds, luminance };
+    }, id);
+    const share = mean / luminance;
+    check(
+      Math.abs(share / measured - 1) <= 0.03,
+      `1. aurora's sum: ${id}'s ring is drawn at ${mean.toExponential(2)} cd/m², ${share.toFixed(3)} of its luminance (${measured} measured)`,
+    );
+  }
+}
+
+// ---- 2. Worlds ----------------------------------------------------------------------------------
+
+/**
+ * Six worlds close up, posed as `screens.mjs` does, but for how far round from under its star each is seen (`turn`, rad). Their
+ * seeds are fixed, as their pictures are. `needs`: what must be there for the picture to be a guard of it.
+ */
+const WORLDS = [
+  // Sea, land and broken cloud under air.
+  { name: 'continental', seed: 'seed-75', id: 'gen-p3', turn: 0.9, needs: ['clouds'] },
+  // Open water with the star's glint on it.
+  { name: 'ocean', seed: 'seed-138', id: 'gen-p4', turn: 0.9, needs: ['clouds'] },
+  // A crust in cracks of melt, half of it in the night, with the deck over it taken off.
+  { name: 'molten', seed: 'seed-30', id: 'gen-p2', turn: 1.6, bare: true, needs: ['glow'] },
+  // Loose ground, no air, and steep slopes.
+  { name: 'cratered', seed: 'seed-4', id: 'gen-p1', turn: 0.9, needs: [] },
+  // A giant whose gas glows, and aurorae in its night.
+  { name: 'hot-giant', seed: 'seed-391', id: 'gen-p2', turn: 1.9, needs: ['glow', 'aurora'] },
+  { name: 'ringed-giant', seed: 'seed-1', id: 'gen-p6', turn: 0.9, needs: ['rings'] },
+];
+/** CSS px: the discs' radius, and the side of the square kept round them. */
+const DISC = 300;
+const SIDE = 640;
+/** The most a byte may differ, and the mean of all, for it to be rounding. */
+const LARGEST = 3;
+const MEAN = 0.05;
+const ROUNDING = 1;
+
+const recorded = resolve(root, 'test/smoke/shaders');
+
+const until = (page, f, arg, timeout = 40_000) => page.waitForFunction(f, arg, { timeout });
+/** So many frames drawn. */
+const frames = (page, n) =>
+  page.evaluate(
+    (n) =>
+      new Promise((done) => {
+        const next = () => (n-- > 0 ? requestAnimationFrame(next) : done());
+        next();
+      }),
+    n,
+  );
+
+/** Brings a world up in its pose, with all its maps on, and the picture settled. */
+async function pose(page, { seed, id, turn, bare = false }) {
+  await page.evaluate(async (bare) => {
+    const { useSettings } = await import('/src/app/store/settings.ts');
+    useSettings.getState().setDeveloper('bareGround', bare);
+  }, bare);
+  await page.evaluate((seed) => window.__spaceGame.generated(seed), seed);
+  await until(
+    page,
+    (seed) => window.__spaceGame.world.getState().scenario.params.seed === seed,
+    seed,
+  );
+  await frames(page, 3);
+  await page.evaluate((id) => {
+    const view = window.__spaceGame.view.getState();
+    view.resetFilters();
+    view.setLayer('orbits', false);
+    view.setLayer('trajectories', 'none');
+    view.setLayer('belts', false);
+    view.select(null);
+    view.focusOn({ kind: 'body', id });
+  }, id);
+  await until(page, () => !window.__spaceGame.camera().animating);
+  for (let k = 0; k < 4; k++) {
+    await page.evaluate(
+      ([id, turn, radius, first]) => {
+        const g = window.__spaceGame;
+        const { world, disc } = g.body(id);
+        const { distance } = g.camera();
+        g.setCamera({
+          yaw: Math.atan2(-world[1], -world[0]) + turn,
+          pitch: 0.2,
+          // From a distance that is the same whatever the camera did before.
+          distance: first
+            ? 10 * g.world.getState().world.system.bodies[id].radius
+            : (distance * disc) / radius,
+        });
+      },
+      [id, turn, DISC, k === 0],
+    );
+    await frames(page, 3);
+  }
+  await until(
+    page,
+    (id) => {
+      const s = window.__spaceGame.surface(id);
+      return (
+        (s.level === 2 || !s.groundShown) && (s.sky === null || !s.cloudsShown || s.clouds === 2)
+      );
+    },
+    id,
+  );
+  // Everything else in view has its maps too, when nothing changes any more.
+  await page.evaluate(async (side) => {
+    const sum = () => {
+      const { data } = window.__spaceGame.picture(side);
+      let h = 0;
+      for (let k = 0; k < data.length; k++) h = Math.imul(h ^ data[k], 0x01000193);
+      return h;
+    };
+    let same = 0;
+    for (let was = sum(); same < 3;) {
+      await new Promise((r) => setTimeout(r, 150));
+      const now = sum();
+      same = now === was ? same + 1 : 0;
+      was = now;
+    }
+  }, SIDE);
+}
+
+/** The picture drawn now (a WebP, which Chrome makes lossless at quality 1, in base 64) and its hash, and against a recorded one how far apart they are. */
+const shoot = (page, before) =>
+  page.evaluate(
+    async ([side, before, rounding]) => {
+      const now = window.__spaceGame.picture(side);
+      const { width, height, data } = now;
+      let hash = 0x811c9dc5;
+      for (let k = 0; k < data.length; k++) hash = Math.imul(hash ^ data[k], 0x01000193);
+      const webp = async (image) => {
+        const canvas = new OffscreenCanvas(width, height);
+        canvas.getContext('2d').putImageData(image, 0, 0);
+        const bytes = new Uint8Array(
+          await (await canvas.convertToBlob({ type: 'image/webp', quality: 1 })).arrayBuffer(),
+        );
+        let text = '';
+        for (const b of bytes) text += String.fromCharCode(b);
+        return btoa(text);
+      };
+      const drawn = { hash: (hash >>> 0).toString(16), webp: await webp(now) };
+      if (!before) return drawn;
+      const image = await createImageBitmap(
+        await (await fetch(`data:image/webp;base64,${before}`)).blob(),
+        { colorSpaceConversion: 'none' },
+      );
+      if (image.width !== width || image.height !== height)
+        return { ...drawn, largest: 255, mean: 255, share: 1 };
+      const canvas = new OffscreenCanvas(width, height).getContext('2d');
+      canvas.drawImage(image, 0, 0);
+      const old = canvas.getImageData(0, 0, width, height).data;
+      const where = new ImageData(width, height);
+      let [largest, sum, over] = [0, 0, 0];
+      for (let k = 0; k < data.length; k += 4) {
+        let most = 0;
+        for (let c = 0; c < 3; c++) {
+          const d = Math.abs(data[k + c] - old[k + c]);
+          where.data[k + c] = 32 * d;
+          sum += d;
+          most = Math.max(most, d);
+        }
+        where.data[k + 3] = 255;
+        largest = Math.max(largest, most);
+        if (most > rounding) over++;
+      }
+      const pixels = width * height;
+      return {
+        ...drawn,
+        largest,
+        mean: sum / (3 * pixels),
+        share: over / pixels,
+        difference: largest > 0 ? await webp(where) : null,
+      };
+    },
+    [SIDE, before, ROUNDING],
+  );
+
+async function worlds(page, check) {
+  const record = process.env.SHADERS_RECORD === '1';
+  const copies = process.env.SHADERS_OUT && resolve(process.env.SHADERS_OUT);
+  if (record) mkdirSync(recorded, { recursive: true });
+  if (copies) mkdirSync(copies, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__spaceGame?.frame);
+  // Before the first system comes: its clock then never runs, and aurorae's folds, which go by it, stay where they begin.
+  await freeze(page, true);
+  for (const world of WORLDS) {
+    const { name, seed, id, needs } = world;
+    await pose(page, world);
+    const has = await page.evaluate((id) => {
+      const s = window.__spaceGame.surface(id);
+      return {
+        glow: s.glows === true && s.groundShown,
+        clouds: s.cloudsShown,
+        aurora: window.__spaceGame.bodySphere(id).aurorae?.length > 0,
+        rings: !!window.__spaceGame.world.getState().world.system.bodies[id].rings,
+        ground: s.hash,
+      };
+    }, id);
+    check(
+      needs.every((n) => has[n]),
+      `2. ${name} (${seed}'s ${id}) shows its ${['ground', ...needs].join(', ')}: ${JSON.stringify(has)}`,
+    );
+    const file = resolve(recorded, `${name}.webp`);
+    const before = !record && existsSync(file) ? readFileSync(file, 'base64') : null;
+    const d = await shoot(page, before);
+    const write = (path, webp) => writeFileSync(path, Buffer.from(webp, 'base64'));
+    if (copies) write(resolve(copies, `${name}.webp`), d.webp);
+    if (record) {
+      write(file, d.webp);
+      console.log(`  recorded ${name}.webp, ${d.hash}`);
+      continue;
+    }
+    if (!check(before !== null, `2. ${name} has a picture in test/smoke/shaders`)) continue;
+    const same = d.largest === 0;
+    const close = d.largest <= LARGEST && d.mean <= MEAN;
+    const says = same
+      ? `the same pixel for pixel (${d.hash})`
+      : `largest difference ${d.largest} of 255, mean ${d.mean.toFixed(4)}, ${(100 * d.share).toFixed(2)}% of pixels off by over ${ROUNDING} (${d.hash})`;
+    check(close, `2. ${name} is drawn as recorded: ${says}`);
+    // Said even when it passes: rounding, but something has changed.
+    if (close && !same) console.log(`  shaders: ${name}: ${says}`);
+    if (!close) {
+      write(resolve(outDir, `shaders-${name}.webp`), d.webp);
+      if (d.difference) write(resolve(outDir, `shaders-${name}-difference.webp`), d.difference);
+    }
+  }
+}
+
+await smoke('shaders', async (page, check) => {
+  const part = process.env.SHADERS_PART;
+  if (part !== 'worlds') {
+    await page.goto(url, { waitUntil: 'networkidle' });
+    await twins(page, check);
+    await auroraSum(page, check);
+  }
+  if (part === 'twins') return;
+  if (!useGpu) return worlds(page, check);
+  const software = await launchBrowser(false);
+  try {
+    await worlds(await software.newPage(), check);
+  } finally {
+    await software.close();
+  }
+});

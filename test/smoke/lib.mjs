@@ -69,8 +69,8 @@ export const useGpu = process.env.SMOKE_GPU
   : existsSync('/dev/dri/renderD128');
 
 /** Headless Chrome with the GPU's WebGL, or SwiftShader's (see useGpu). */
-export async function launchBrowser() {
-  const args = useGpu
+export async function launchBrowser(gpu = useGpu) {
+  const args = gpu
     ? ['--no-sandbox', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
     : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const executablePath = process.env.CHROME_PATH;

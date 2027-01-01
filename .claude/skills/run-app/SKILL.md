@@ -63,6 +63,10 @@ about 13 minutes there against about 2 on the GPU, and its slow frames can fail 
 - All of them fail on any console error, warning or failed request, except SwiftShader's "GPU stall due
   to ReadPixels" message, which the screenshots themselves cause.
 
+- `shaders.mjs` compares the shaders with their TypeScript twins (add one to `TWINS`), and six
+  generated worlds close up with the pictures in `test/smoke/shaders/`, always in SwiftShader. Its
+  header explains the differences it reports and `SHADERS_RECORD`, `SHADERS_PART` and `SHADERS_OUT`.
+
 Screenshots are written to `test/smoke/out/` (git-ignored): read them to look at the result.
 
 `test/smoke/screens.mjs` is not part of `npm run smoke`: it screenshots the main screens, the

@@ -401,7 +401,7 @@ Some notes:
 
 - **Sunlight** is the same for every body, whatever its distance: strength 3, with no falloff. A cooler star's light is a little warmer, half way to white. No light but the stars': the night side is black.
 - **Twilight** uses the world's radius counted in scale heights of its air, of gas or of smog. Large radius, thin edge; a small world with tall air has a wide one. Oxygen worlds get the Earth's ozone, which keeps the last light blue. Against measurements of the Earth it is **up to twice too bright**, as only clear air is reckoned with, and still black a few degrees into the night.
-- **Aurorae and daylight.** There is no mask. Each pixel works out the light behind the aurora in cd/m² and draws film(behind + aurora) − film(behind), so daylight washes it out by itself. A companion's light, moonlight and city lights aren't counted. The shader's sum was measured over thirteen worlds, so that a ring's mean is right to some 15% (`meanSum`). Folds take four minutes of game time to change and at least 14 s of the player's.
+- **Aurorae and daylight.** There is no mask. Each pixel works out the light behind the aurora in cd/m² and draws film(behind + aurora) − film(behind), so daylight washes it out by itself. A companion's light, moonlight and city lights aren't counted. The shader's sum was measured over thirteen worlds, so that a ring's mean should be right to some 15% (`meanSum`), but `shaders.mjs` (sprint 16e) finds it at about a third of its true luminance. That is left as it is while the map's look is not to change. Folds take four minutes of game time to change and at least 14 s of the player's.
 - **Not drawn:** eclipses' shadows, a planet's shadow on its rings or the rings' on it, moonlight, planetlight, city lights on generated worlds.
 
 ## 17. Exposure: what is physical and what is for looks
@@ -488,7 +488,8 @@ What is already apart: heights, materials, temperature and melt are physical val
 
 - **`npx vitest run src/model/surface`**: small maps of hand-made worlds (`testInputs.ts`).
 - **`generation/scenarios/generatedSurfaces.test.ts`**: generated worlds of every kind, the same after a save and load. **`aurorae.test.ts`** beside it: rings held to measurements.
-- **`src/app/render/*.test.ts`**: the light functions, twilight, exposure, styles. They can't run the shaders, so the GLSL twins are checked only by eye and by the smoke test.
+- **`src/app/render/*.test.ts`**: the light functions, twilight, exposure, styles. They can't run the shaders: the smoke tests do.
+- **`node test/smoke/run.mjs shaders`** (sprint 16e): each GLSL function with a TypeScript twin, drawn for known inputs and compared number by number, and six worlds close up against the pictures recorded in `test/smoke/shaders/`. It says how far apart they are. The worlds are always drawn by the software renderer, so a GPU changes nothing. Its header says how to record them anew.
 - **`node test/smoke/run.mjs surfaces`**: maps in a real browser. `node test/smoke/screens.mjs <dir>` takes pictures of the main screens and of worlds close up.
 - **`npm run surfaces -- [seed | seed/body …] --out <dir>`**: maps as PNG files, with a sheet of lit globes for each kind. `--kind cratered --count 36`, `--level 0|1|2`, `--night`, `--clouds`, `--flat`. It does its own simple lighting: no air, twilight or aurorae.
 - **`npm run perf`**: `surface.perf.ts` times each family at each size, and `generatedSurfaces.perf.ts` whole systems. **`npm run smoke:perf`** gives frame times; `PERF_SEED=seed-4` for one world close up.

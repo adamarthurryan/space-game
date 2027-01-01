@@ -50,7 +50,7 @@ const STEPS = 5;
 /**
  * The mean over a ring (`halfWidth` either side of its line), from straight above, of the light the shader below sums up, before `uBright`: 0.42 for the Earth, more for a wider ring, whose
  * folds fill it better, and 1.03 where a planet's spin drives it. Measured from the shader itself, drawn as numbers and not colours, over thirteen worlds and eight seeds, and good to
- * some 15%. With it a ring's mean is its true `luminance`, and the shader only says how that is shared out: its folds come out about twice as bright from above,
+ * some 15%; but `test/smoke/shaders.mjs` (sprint 16e) finds rings drawn at about a third of their `luminance`, by wind or by spin, and mending that would change the map's look (S16e-2). With it a ring's mean is its true `luminance`, and the shader only says how that is shared out: its folds come out about twice as bright from above,
  * and brighter yet along the limb.
  */
 const meanSum = (size: number, windy: number): number => {

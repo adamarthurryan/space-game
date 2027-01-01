@@ -169,6 +169,10 @@ export class MapRenderer {
     registerDebug('surfaces', this.surfaces);
     registerDebug('markers', markers);
     registerDebug('gizmo', () => this.gizmo.debug(frame));
+    registerDebug('redraw', () => {
+      this.renderer.render(this.scene, this.camera);
+      return canvas;
+    });
   }
 
   /** Starts the loop. */

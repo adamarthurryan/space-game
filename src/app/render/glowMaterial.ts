@@ -3,6 +3,23 @@ import type { GlowLook } from '../../model/surface/glow';
 import { patchShader, replaceChunk } from './shaderPatches';
 
 /**
+ * How much of its glow a place shows: the factor on its `emissiveMap`, by the luminance of that (`glows`) and of the
+ * sunlight it sends back (`sunlit`), and the cosine of its star's height. What `addGlow`'s shader does, for
+ * tests: change both together (`test/smoke/shaders.mjs` compares them).
+ */
+export function glowShown(
+  glows: number,
+  sunlit: number,
+  sunHigh: number,
+  { byDay, night }: GlowLook,
+): number {
+  const own = Math.max(glows, 1e-6);
+  const t = Math.min(Math.max((sunHigh + 0.05) / 0.15, 0), 1);
+  const most = own * (1 + (night - 1) * t * t * (3 - 2 * t));
+  return Math.max(byDay, (Math.cbrt(most ** 3 + sunlit ** 3) - sunlit) / own);
+}
+
+/**
  * Makes a Lambert material show its `emissiveMap` as ground that shines by its own heat (sprint 16d's step 7): in full
  * at night, and by `byDay` of that where its star's light outshines it. Between, the two run together as the cube root
  * of the sum of their cubes, about the brighter of the two: so no place is darker by day than such ground is at night
