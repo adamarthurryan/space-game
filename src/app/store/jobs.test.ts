@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHandler, type FromWorker, type JobDef } from './jobProtocol';
+import { createHandler, type FromWorker, type JobDef, type JobTable } from './jobProtocol';
 import { surfaceFeatures } from '../../model/surface/features';
 import { cloudMap, weatherOver } from '../../model/surface/clouds';
 import { EARTH_WEATHER, weatherOf, windMap } from '../../model/surface/weather';
@@ -272,6 +272,103 @@ describe('the surface job (S16d-23)', () => {
     runner.abortAll();
     await expect(both.large).rejects.toMatchObject({ name: 'AbortError' });
     await expect(both.small).rejects.toMatchObject({ name: 'AbortError' });
+    expect(runner.jobs()).toEqual([]);
+  });
+});
+
+describe('a runner with more workers (S16e-3)', () => {
+  /** A runner whose workers do a chunk when the test says: what each was told is noted. */
+  function pool(workers: number) {
+    const told: string[] = [];
+    const ports: { answer(msg: FromWorker): void }[] = [];
+    const table = { job: { chunks: () => 1, chunk: () => 0, merge: () => 'done' } } as JobTable;
+    const runner = createJobRunner(
+      table,
+      () => {
+        const at = ports.length;
+        let listener: (msg: FromWorker) => void = () => {};
+        ports.push({ answer: (msg) => listener(msg) });
+        const names = new Map<number, string>();
+        return {
+          onMessage: (h) => (listener = h),
+          post: (m) => {
+            if ('name' in m) names.set(m.id, `${String(m.args)}#${m.id}`);
+            const [verb, id] =
+              'name' in m ? ['start', m.id] : (Object.entries(m)[0] as [string, number]);
+            told.push(`${at} ${verb} ${names.get(id)!.split('#')[0]}`);
+          },
+        };
+      },
+      workers,
+    );
+    let id = 0;
+    /** Asks for a job by name; gives what ends it. */
+    const ask = (name: string, priority: number | (() => number) = 0) => {
+      const mine = ++id;
+      const over = runner.runJob('job', name, { priority });
+      return () => {
+        for (const p of ports) p.answer({ id: mine, done: true });
+        return over;
+      };
+    };
+    const news = () => told.splice(0);
+    return { runner, ask, news, ports };
+  }
+
+  it('starts a worker only when those before it are busy', async () => {
+    const { ask, news, ports } = pool(3);
+    const a = ask('a');
+    await a();
+    const b = ask('b');
+    expect(ports).toHaveLength(1);
+    ask('c');
+    expect(news()).toEqual(['0 start a', '0 start b', '1 start c']);
+    await b();
+    ask('d');
+    expect(news()).toEqual(['0 start d']);
+  });
+
+  it('a more urgent job pauses one of the least urgent, which carries on where it was', async () => {
+    const { ask, news } = pool(2);
+    ask('a', -10);
+    ask('b', -2);
+    ask('waits', -10);
+    news();
+    const urgent = ask('urgent', -1);
+    expect(news()).toEqual(['0 pause a', '0 start urgent']);
+    // Every worker has a more urgent one: this waits, and goes before the one paused.
+    const next = ask('next', -2);
+    expect(news()).toEqual([]);
+    await urgent();
+    expect(news()).toEqual(['0 start next']);
+    await next();
+    expect(news()).toEqual(['0 resume a']);
+  });
+
+  it('a job whose priority changes goes ahead, waiting or paused, and back again', async () => {
+    const { runner, ask, news } = pool(1);
+    let priority = -10;
+    ask('fill', () => priority);
+    const view = ask('view', -2);
+    news();
+    priority = -1;
+    runner.reconsider();
+    expect(news()).toEqual(['0 pause view', '0 resume fill']);
+    priority = -10;
+    runner.reconsider();
+    expect(news()).toEqual(['0 pause fill', '0 resume view']);
+    await view();
+    expect(news()).toEqual(['0 resume fill']);
+  });
+
+  it('cancels what runs, is paused and waits, in every worker', async () => {
+    const { runner, news } = pool(2);
+    const all = ['a', 'b', 'c', 'd'].map((n, k) => runner.runJob('job', n, { priority: k - 9 }));
+    expect(runner.jobs()).toHaveLength(4);
+    news();
+    runner.abortAll();
+    expect(news().sort()).toEqual(['0 cancel a', '0 cancel c', '1 cancel b', '1 cancel d']);
+    for (const job of all) await expect(job).rejects.toMatchObject({ name: 'AbortError' });
     expect(runner.jobs()).toEqual([]);
   });
 });

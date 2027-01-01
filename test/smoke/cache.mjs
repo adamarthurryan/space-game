@@ -1,4 +1,4 @@
-// Headless-browser checks of the disk cache of generated systems' maps and records (sprint 16e, step 7;
+// Headless-browser checks of the disk cache of generated systems' maps and records (sprint 16e, steps 7 and 8;
 // planning/sprint-16e.md, "The disk cache"), in the browser's own IndexedDB:
 //
 //   1. two worlds seen close up have their maps made and written, with the system's record;
@@ -6,9 +6,13 @@
 //   3. a damaged map is deleted and made again, the same;
 //   4. what another version of the game made is deleted when the page is loaded;
 //   5. the last five systems opened are kept, and no more;
-//   6. a save that finds no room takes the maps', and is saved;
-//   7. two tabs: one with a newer database gets it at once, and the older one goes on without;
-//   8. and so does a browser without IndexedDB, or with a newer database than the game's; each says so once.
+//   6. the background fill (step 8): a whole system's maps are made unasked, with the indicator saying how far along,
+//      and after a reload none is made again and the indicator never shows; Low, another system and the sandbox end it;
+//   7. a save that finds no room takes the maps', and is saved;
+//   8. two tabs: one with a newer database gets it at once, and the older one goes on without;
+//   9. and so does a browser without IndexedDB, or with a newer database than the game's; each says so once.
+//
+// All but 6 hold the fill back, so that the maps counted are those the view asked for.
 //
 //   node test/smoke/run.mjs cache
 
@@ -33,14 +37,26 @@ const { seed: SEED, found } = findSystem(
   },
 );
 
+/** A system with few maps to make, and the smallest of its worlds. */
+const {
+  seed: SMALL,
+  found: [smallest],
+} = findSystem('a system with two to four worlds that wear maps', ({ system }) => {
+  const worlds = Object.values(system.bodies).filter((b) => b.world);
+  worlds.sort((a, b) => a.radius - b.radius);
+  return worlds.length >= 2 && worlds.length <= 4 && [worlds[0].id];
+});
+const INDICATOR = '[role="progressbar"][aria-label="Making maps"]';
+
 const until = (page, f, arg, timeout = 40_000) => page.waitForFunction(f, arg, { timeout });
 const cacheState = (page) => page.evaluate(() => window.__spaceGame.surfaces().cache);
 
-async function load(page) {
+async function load(page, { fill = false } = {}) {
   await page.goto(url, { waitUntil: 'networkidle' });
   await until(page, () => window.__spaceGame?.frame);
   // Before the system comes, so that its clock never runs and a world is always seen as it was.
   await freeze(page, true);
+  if (!fill) await page.evaluate(() => window.__spaceGame.holdFill(true));
 }
 async function open(page, seed) {
   await page.evaluate((seed) => window.__spaceGame.generated(seed), seed);
@@ -267,7 +283,109 @@ await smoke('cache', async (page, check) => {
     `5. and with a sixth, the one opened longest ago is gone (${sixth.systems})`,
   );
 
-  // 6. No room for a save. The refusal is made up, once, as Chrome's own can't be had here: the quota that its tools set
+  // 6. The background fill.
+  {
+    await load(page, { fill: true });
+    await open(page, SMALL);
+    const { worlds, maps } = await until(
+      page,
+      () => window.__spaceGame.surfaces().fill.running && window.__spaceGame.surfaces().fill,
+    ).then((h) => h.jsonValue());
+    const said = await page.locator(INDICATOR).textContent();
+    check(
+      worlds.done === 0 && said === `Making maps: 0 of ${worlds.total} worlds`,
+      `6. opened, ${SMALL}'s maps are being made, and the map says so (${said}, ${JSON.stringify(maps)})`,
+    );
+    const states = await page.evaluate(async () => {
+      const states = [];
+      for (;;) {
+        const { fill } = window.__spaceGame.surfaces();
+        const bar = document.querySelector('[role="progressbar"][aria-label="Making maps"]');
+        states.push({ ...fill, text: bar?.textContent ?? null, now: +bar?.ariaValueNow });
+        if (!fill.running) return states;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    });
+    const going = states.filter((s) => s.running);
+    check(
+      going.every((s, k) => k === 0 || s.share >= going[k - 1].share) &&
+        going.some((s) => s.worlds.done > 0 && s.text.startsWith(`Making maps: ${s.worlds.done} `)),
+      `6. it goes up to the end (${going.length} seen, the last ${JSON.stringify(going.at(-1))})`,
+    );
+    check((await page.locator(INDICATOR).count()) === 0, '6. and it is gone when all are made');
+    const filled = await cacheState(page);
+    const disk = (await stored(page)).systems.includes(SMALL);
+    // What the view asked for meanwhile wasn't made twice.
+    check(
+      disk && filled.made === maps.total && filled.written === maps.total,
+      `6. each once (${maps.total} maps, ${JSON.stringify(filled)})`,
+    );
+    const first = await look(page, smallest);
+    check(
+      (await cacheState(page)).made === maps.total,
+      '6. a world seen close up after that has its maps from the disk',
+    );
+
+    await load(page, { fill: true });
+    await page.evaluate((selector) => {
+      window.shown = 0;
+      new MutationObserver(
+        () => (window.shown += document.querySelectorAll(selector).length),
+      ).observe(document.body, { childList: true, subtree: true });
+    }, INDICATOR);
+    await open(page, SMALL);
+    const second = await look(page, smallest);
+    const again = await cacheState(page);
+    const shown = await page.evaluate(() => window.shown);
+    check(
+      again.made === 0 && again.read >= 3 && shown === 0,
+      `6. after a reload none is made, and the indicator never shows (${shown}, ${JSON.stringify(again)})`,
+    );
+    check(
+      JSON.stringify(second) === JSON.stringify(first),
+      `6. ${smallest}'s largest maps and its picture are the same (${second.picture}, ${first.picture})`,
+    );
+
+    // What ends it, and starts it again.
+    const fill = () => page.evaluate(() => window.__spaceGame.surfaces().fill);
+    const indicators = () => page.locator(INDICATOR).count();
+    const detail = (d) =>
+      page.evaluate(async (d) => {
+        const { useSettings } = await import('/src/app/store/settings.ts');
+        useSettings.getState().setGraphics('surfaceDetail', d);
+      }, d);
+    await open(page, SEED);
+    await until(page, () => window.__spaceGame.surfaces().fill.maps.done >= 3);
+    await detail('low');
+    const low = { ...(await fill()), indicators: await indicators() };
+    check(!low.running && low.indicators === 0, `6. Low ends it (${JSON.stringify(low)})`);
+    await detail('medium');
+    await until(page, () => window.__spaceGame.surfaces().fill.running);
+    const back = await fill();
+    check(
+      back.maps.done >= 3 && (await indicators()) === 1,
+      `6. and with Medium it goes on from there (${JSON.stringify(back)})`,
+    );
+    await open(page, SMALL);
+    await page.waitForTimeout(500);
+    const other = { ...(await fill()), indicators: await indicators() };
+    check(
+      !other.running && other.indicators === 0,
+      `6. another system, all on disk, ends it (${JSON.stringify(other)})`,
+    );
+    await open(page, 'cache-fill');
+    await until(page, () => window.__spaceGame.surfaces().fill.running);
+    await page.evaluate(() => window.__spaceGame.saves.getState().newGame({ kind: 'sandbox' }));
+    await page.waitForTimeout(500);
+    const sandbox = { ...(await fill()), indicators: await indicators() };
+    const { seed } = await cacheState(page);
+    check(
+      seed === null && !sandbox.running && sandbox.indicators === 0,
+      `6. and the real Solar System has none (${JSON.stringify(sandbox)})`,
+    );
+  }
+
+  // 7. No room for a save. The refusal is made up, once, as Chrome's own can't be had here: the quota that its tools set
   // isn't used for IndexedDB. What is behind it is real.
   {
     const { other, warnings } = await tab(page);
@@ -291,16 +409,16 @@ await smoke('cache', async (page, check) => {
     const after = await stored(other);
     check(
       refused === 1 && saved.ok && list.includes('In a tight place') && before.maps >= 3,
-      `6. a save that finds no room is saved at the second try (${JSON.stringify({ saved, refused, list })})`,
+      `7. a save that finds no room is saved at the second try (${JSON.stringify({ saved, refused, list })})`,
     );
     check(
       after.maps + after.systems.length + after.records.length === 0 && warnings.length === 0,
-      `6. in the place of the cached maps (${JSON.stringify({ before, after, warnings })})`,
+      `7. in the place of the cached maps (${JSON.stringify({ before, after, warnings })})`,
     );
     await other.close();
   }
 
-  // 7. A newer database, asked for by another tab.
+  // 8. A newer database, asked for by another tab.
   {
     const { other, warnings } = await tab(page);
     await load(other);
@@ -318,13 +436,13 @@ await smoke('cache', async (page, check) => {
     }, DB);
     check(
       took < 5000,
-      `7. a newer database is opened beside two open tabs (${took.toFixed(0)} ms)`,
+      `8. a newer database is opened beside two open tabs (${took.toFixed(0)} ms)`,
     );
     await look(other, found[0]);
     const { made, off } = await cacheState(other);
     check(
       made >= 3 && off !== null && warnings.length === 1,
-      `7. the older tab makes its maps, and says so once (${made} made, ${JSON.stringify(warnings)})`,
+      `8. the older tab makes its maps, and says so once (${made} made, ${JSON.stringify(warnings)})`,
     );
     await other.close();
   }
@@ -352,10 +470,10 @@ await smoke('cache', async (page, check) => {
   });
   check(
     held.why.includes('another tab') && held.after === 3,
-    `7. a tab that holds the database is not waited for (${JSON.stringify(held)})`,
+    `8. a tab that holds the database is not waited for (${JSON.stringify(held)})`,
   );
 
-  // 8. None to be had.
+  // 9. None to be had.
   const without = [
     ['a newer database on the disk', null],
     ['no IndexedDB', () => Object.defineProperty(window, 'indexedDB', { value: undefined })],
@@ -363,13 +481,13 @@ await smoke('cache', async (page, check) => {
   for (const [what, before] of without) {
     const { other, warnings } = await tab(page, before);
     await load(other);
-    check(warnings.length === 0, `8. ${what}: nothing is said in the sandbox`);
+    check(warnings.length === 0, `9. ${what}: nothing is said in the sandbox`);
     await open(other, SEED);
     const seen = await look(other, found[0]);
     const { off } = await cacheState(other);
     check(
       JSON.stringify(seen) === JSON.stringify(first[0]) && off !== null && warnings.length === 1,
-      `8. ${what}: the maps are made, the same, and it is said once (${JSON.stringify(warnings)})`,
+      `9. ${what}: the maps are made, the same, and it is said once (${JSON.stringify(warnings)})`,
     );
     await other.close();
   }

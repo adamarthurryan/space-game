@@ -7,6 +7,9 @@
  * game starts. A system is in the cache from when it is opened, and a map of one that has gone from it meanwhile
  * (another tab opened more, or a save needed the room) isn't written.
  *
+ * **Who asks:** the view, for a map to draw (`surface`), and the background fill (`surfaceFill.ts`), for one to be on
+ * disk (`fill`). The view goes first, and a map that one of them is making is never made again for the other.
+ *
  * **It is never needed.** Whatever goes wrong, maps are made live, and the console says so once. An entry that can't be
  * read is deleted and made again. Nothing waits for the disk for more than `PATIENCE_MS`.
  */
@@ -31,19 +34,32 @@ export const PATIENCE_MS = 10_000;
 export const mapName = (key: string, level: SurfaceLevel, clouds: boolean): string =>
   `${key}:${level}${clouds ? ':clouds' : ''}`;
 
-/** The work that is done in the maps' worker (stand-ins, in tests). */
+/** A map's priority in the workers: the view's by its level, the least first, and all the fill's after them. */
+const VIEW_PRIORITY = (level: SurfaceLevel): number => -level;
+const FILL_PRIORITY = -10;
+
+/** The work that is done in the maps' workers (stand-ins, in tests). */
 export interface MapWork {
   make(args: SurfaceArgs, signal: AbortSignal): Promise<SurfacePixels>;
-  makePacked(args: SurfaceArgs, signal: AbortSignal): Promise<PackedSurface>;
+  /** `priority`: as a job's, and it may change (`hurry`). */
+  makePacked(
+    args: SurfaceArgs,
+    signal: AbortSignal,
+    priority: () => number,
+  ): Promise<PackedSurface>;
+  /** A map's priority has changed. */
+  hurry(): void;
   unpack(map: PackedMap, level: SurfaceLevel, signal: AbortSignal): Promise<SurfacePixels>;
 }
 
 const WORKER: MapWork = {
-  make: (args, signal) => surfaceRunner.runJob('surface', args, { signal, priority: -args.level }),
-  makePacked: (args, signal) =>
-    surfaceRunner.runJob('packedSurface', args, { signal, priority: -args.level }),
+  make: (args, signal) =>
+    surfaceRunner.runJob('surface', args, { signal, priority: VIEW_PRIORITY(args.level) }),
+  makePacked: (args, signal, priority) =>
+    surfaceRunner.runJob('packedSurface', args, { signal, priority }),
+  hurry: () => surfaceRunner.reconsider(),
   unpack: (map, level, signal) =>
-    surfaceRunner.runJob('unpackSurface', map, { signal, priority: -level }),
+    surfaceRunner.runJob('unpackSurface', map, { signal, priority: VIEW_PRIORITY(level) }),
 };
 
 interface Options {
@@ -55,6 +71,25 @@ interface Options {
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 class Impatience extends Error {}
+
+/** The answer, or a rejection as soon as the signal says to stop waiting. */
+const unless = <T>(signal: AbortSignal, answer: Promise<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const stop = () => reject(new DOMException('No longer wanted', 'AbortError'));
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+    answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+
+/** A map being made to be kept. */
+interface Underway {
+  /** When it is made. */
+  made: Promise<PackedSurface>;
+  /** When it is written too, or can't be. Never rejects. */
+  over: Promise<void>;
+  /** In the workers: as the view's own, once the view wants it. */
+  urgency: { priority: number };
+}
 
 /** The answer, or a rejection if it takes too long. */
 function within<T>(ms: number, answer: Promise<T>): Promise<T> {
@@ -75,8 +110,15 @@ export function createSurfaceCache(
   }: Options = {},
 ) {
   /** The system open now: null for a world that isn't kept. A new object each time, so that what was begun for the last one is told apart. */
-  let open: { seed: string; /** Whether maps are still written for it. */ writes: boolean } | null =
-    null;
+  let open: {
+    seed: string;
+    /** Whether maps are still written for it. */
+    writes: boolean;
+    /** When its entry has been written. */
+    entered: Promise<unknown>;
+  } | null = null;
+  /** The maps being made to be kept, by name. */
+  const underway = new Map<string, Underway>();
   /** Why the cache isn't used any more, until the page is reloaded. */
   let off: string | null = db ? null : 'this browser has no IndexedDB';
   let said = false;
@@ -129,8 +171,14 @@ export function createSurfaceCache(
   /**
    * A system is opened: gives its record, if that is kept. Null for a world that isn't kept. Never rejects.
    */
-  async function openSystem(seed: string | null): Promise<SystemRecord | null> {
-    open = seed === null ? null : { seed, writes: true };
+  function openSystem(seed: string | null): Promise<SystemRecord | null> {
+    if (seed === null) open = null;
+    else open = { seed, writes: true, entered: Promise.resolve() };
+    const entered = entry(seed);
+    if (open) open.entered = entered;
+    return entered;
+  }
+  async function entry(seed: string | null): Promise<SystemRecord | null> {
     if (off !== null) {
       if (open) say(off);
       return null;
@@ -206,11 +254,54 @@ export function createSurfaceCache(
     }
   };
 
-  /** A world's map from the disk, or else made, and then written. Rejects only as making it does. */
+  /** Makes a map and writes it. `made` rejects as making it does. */
+  const makeAndKeep = (
+    mine: NonNullable<typeof open>,
+    name: string,
+    args: SurfaceArgs,
+    signal: AbortSignal,
+    priority: number,
+  ): Underway => {
+    const urgency = { priority };
+    const made = work
+      .makePacked(args, signal, () => urgency.priority)
+      .then((result) => (count.made++, result));
+    const over = made
+      .then(({ packed, problem }) => (packed ? write(mine, name, packed) : turnOff(problem)))
+      .catch(() => {})
+      .finally(() => {
+        if (underway.get(name) === now) underway.delete(name);
+      });
+    const now: Underway = { made, over, urgency };
+    underway.set(name, now);
+    return now;
+  };
+
+  /** A world's map for the view: from the disk, or else made, and then written. Rejects only as making it does. */
   async function surface(args: SurfaceArgs, signal: AbortSignal): Promise<SurfacePixels> {
     const mine = open;
     const name = mapName(surfaceKey(args.input), args.level, args.clouds ?? false);
+    /** The fill's, if it is making this one: it goes as fast as the view's own from now on. */
+    const fromFill = async (): Promise<SurfacePixels | null> => {
+      const fill = underway.get(name);
+      if (!fill) return null;
+      const before = fill.urgency.priority;
+      fill.urgency.priority = VIEW_PRIORITY(args.level);
+      work.hurry();
+      try {
+        return (await unless(signal, fill.made)).pixels;
+      } catch (e) {
+        if (signal.aborted) throw e;
+        // The fill was stopped, so the view makes it.
+        return null;
+      } finally {
+        fill.urgency.priority = before;
+        work.hurry();
+      }
+    };
     if (mine && off === null) {
+      const pixels = await fromFill();
+      if (pixels) return pixels;
       try {
         const packed = await run(['maps'], 'readonly', (t) => t.get('maps', name));
         if (packed) {
@@ -224,17 +315,54 @@ export function createSurfaceCache(
         // Damaged. If it is the disk itself, this fails too.
         else await remove(mine.seed, name);
       }
+      // Begun while the disk was asked.
+      const late = await fromFill();
+      if (late) return late;
     }
     if (!mine?.writes || off !== null) {
       const pixels = await work.make(args, signal);
       count.made++;
       return pixels;
     }
-    const { pixels, packed, problem } = await work.makePacked(args, signal);
-    count.made++;
-    if (packed) void write(mine, name, packed);
-    else turnOff(problem);
-    return pixels;
+    return (await makeAndKeep(mine, name, args, signal, VIEW_PRIORITY(args.level)).made).pixels;
+  }
+
+  /** The names of the maps on disk for the open system, or null if none can be added now. Never rejects. */
+  async function kept(): Promise<ReadonlySet<string> | null> {
+    const mine = open;
+    await mine?.entered;
+    if (!mine?.writes || off !== null) return null;
+    try {
+      const entry = await run(['systems'], 'readonly', (t) => t.get('systems', mine.seed));
+      if (!entry || !ofNow(entry)) mine.writes = false;
+      return mine.writes ? new Set(Object.keys(entry!.maps)) : null;
+    } catch (e) {
+      failed(e);
+      return null;
+    }
+  }
+
+  /**
+   * Sees to it that a map of the open system is on disk, after all that the view wants. False when nothing more can be
+   * kept, so that there is no use in going on. Rejects only as making it does, or if it is called off.
+   */
+  async function fill(args: SurfaceArgs, signal: AbortSignal): Promise<boolean> {
+    const mine = open;
+    const name = mapName(surfaceKey(args.input), args.level, args.clouds ?? false);
+    // The view may be making it, and may stop.
+    for (;;) {
+      const names = await kept();
+      signal.throwIfAborted();
+      if (!names || mine !== open) return false;
+      if (names.has(name)) return true;
+      const view = underway.get(name);
+      if (!view) break;
+      await unless(signal, view.over);
+    }
+    const mineNow = makeAndKeep(mine!, name, args, signal, FILL_PRIORITY);
+    await mineNow.made;
+    await mineNow.over;
+    return mine!.writes && off === null;
   }
 
   /**
@@ -256,7 +384,7 @@ export function createSurfaceCache(
   /** For the debug handle: the system open, whether its maps are written, why the cache is off, and how many maps were made, read and written since the page was loaded. */
   const state = () => ({ seed: open?.seed ?? null, writes: open?.writes ?? false, off, ...count });
 
-  return { openSystem, keepRecord, surface, drop, state };
+  return { openSystem, keepRecord, surface, kept, fill, drop, state };
 }
 
 const inBrowser = () =>
@@ -275,6 +403,10 @@ export const keepCachedRecord = (record: SystemRecord) => cache.keepRecord(recor
 /** A world's map, from the disk or made. Only `surfaces.ts` calls it. */
 export const cachedSurface = (args: SurfaceArgs, signal: AbortSignal) =>
   cache.surface(args, signal);
+/** The names (`mapName`) of the open system's maps on disk; null if none can be added now. Never rejects. */
+export const keptMaps = () => cache.kept();
+/** Puts a map of the open system on disk, if it isn't there. Only `surfaceFill.ts` calls it. */
+export const fillSurface = (args: SurfaceArgs, signal: AbortSignal) => cache.fill(args, signal);
 /** Gives the cache's room back to the browser, for a save. Never rejects. */
 export const dropCachedMaps = () => cache.drop();
 export const surfaceCacheState = () => cache.state();

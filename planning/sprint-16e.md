@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** under way: steps 1 to 7 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** at look 1, with the user: steps 1 to 8 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -645,6 +645,31 @@ Noted in the discussion, and not for this sprint:
 - **Left open:** the browser may clear a site's whole storage when the disk runs low, saves with it. `navigator.storage.persist()` would guard against that; it was so before this step, and isn't used.
 - **For step 8:** `packedSurface` gives the pixels too, which the fill doesn't need. `cachedSurface` counts a map as made or read. Where `state().writes` is false there is nothing to fill. The pool must take `unpackSurface` as well.
 - **Smoke:** whole, after the last change of code: 19 files passed in 357 s. The map's guard, not recorded anew, gives the lines it gave after step 3.
+
+### Step 8: The background fill and its indicator
+
+- **Built:** `surfaceFill.ts` (the order, what is skipped, the progress, when it stops) with `useSurfaceFill()`; a job runner with more than one worker (`jobs.ts`, `MAP_WORKERS`); `SurfaceProgress.tsx`, in the map's lower left corner; `keptMaps` and `fillSurface` in the cache; a part of `cache.mjs`. Nothing that draws the map changed.
+- **Times,** on this machine (4 cores, so 2 workers; software rendering; Chrome, dev server), seed-75, 17 worlds and 63 maps: **filled in 54 s untouched, and 57 s while being looked at** (55 s in step 6's bare page).
+
+| | Without the fill | During it |
+| --- | --- | --- |
+| Frames a second, the whole system in view | 60.2 (95% within 16.9 ms) | 59.0 (22.2 ms) |
+| …one world filling the view | 9.7 (109 ms) | 9.5 (115 ms) |
+| A world flown to just after opening: least, middle, largest maps of ground and clouds | 1.5, 4.6, 10.1 s | 1.5, 4.9, 11.6 s |
+| The same, 20 s after opening | | 0.5, 1.4, 7.8 s |
+| The same, after a reload, all on disk | 0.6, 1.5, 2.2 s | |
+
+- **Playing doesn't suffer clearly,** so nothing was done to lessen it. One run of each, and not on a real GPU.
+- **The view goes first.** Its map pauses one of the fill's in a worker. One that the fill is making already is taken over and hurried, not made twice; one that the view is making, the fill waits for, and makes if the view turns away. The view still has one map made at a time. Having its ground and clouds made side by side would shorten the 10 s above, and is a change for when the map is next worked on.
+- **No map of the fill stays in memory,** not only those of level 2 as planned: a level 1 map is read back in 0.05 s, and a large system's would take over 100 MB.
+- **The indicator:** "Making maps: 5 of 17 worlds". A world counts when all its maps are on disk, so the number stays at 0 for the first quarter of the time, while the small maps are made. So the bar doesn't go by worlds but by the pixels made (`share`, one field more than the plan's), and moves from the start. Maps on disk count as done, so a fill cut short goes on from where it was.
+- **When it isn't there:** with all on disk it never shows (watched for in the browser); with no cache, no more room, on Low, in the real Solar System and in a save of another generator there is no fill. A load, a new game and Low end it at once, and Medium starts it again. When writing ends part way, the fill ends with the map in hand, a few seconds at most.
+- **A map that fails to be made** is said in the console and counted as done; the next opening tries it again.
+- **`holdFill` on the debug handle** holds the fill back. `cache.mjs` uses it in the parts that count the view's own maps, and `systems.mjs` while it times the table; everything else runs with the fill.
+- **For steps 10 and 11:** `SurfaceProgress` goes in the sensors view too: put it in that view's own element, as in `MapView`. Maps asked for there should come through `requestSurface`, which has all of the above.
+- **Smoke:** whole, after the last change of code: 19 files passed in 398 s (357 before; `cache.mjs` has grown by some 40). The map's guard, not recorded anew, gives the lines it gave after step 3. The first whole run failed two checks, and both tests were changed, neither's limit:
+  - `systems.mjs`'s scrolling of 1,000 rows took 17.6 ms a step, over its 16, with an open system's fill and another smoke file beside it. Alone it takes 8.3 ms with the fill and 8.2 without. It measures the table and already held the map back, so it now holds the fill back too.
+  - `shell.mjs` read the full-screen button the moment the browser was in full screen, before the page had heard of it. It passed in three runs after that. It now waits up to 2 s for the button. Nothing of this step is in it.
 
 ### Decided on 1 January 2027: quality before speed
 

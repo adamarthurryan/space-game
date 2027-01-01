@@ -2,6 +2,7 @@ import { Scene } from '../../render/Scene';
 import { formatCloseDistance, formatCloseSpeed, formatCountdown, formatDistance } from '../format';
 import { Notifications } from '../alarms/Notifications';
 import { MapToolbar } from '../map/MapToolbar';
+import { SurfaceProgress } from '../map/SurfaceProgress';
 import { PreviewBadge } from './PreviewBadge';
 import { useMapKeys } from '../useMapKeys';
 import styles from './MapView.module.css';
@@ -32,6 +33,7 @@ export function MapView() {
         formatCloseSpeed={formatCloseSpeed}
       />
       <MapToolbar />
+      <SurfaceProgress />
       <PreviewBadge />
       <Notifications />
     </main>

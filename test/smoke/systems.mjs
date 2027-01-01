@@ -446,6 +446,8 @@ async function run(page, check) {
   await browser.getByRole('button', { name: 'Reset' }).click();
   await make.click();
   await until(async () => (await count()) === '1000 of 1000', 60_000);
+  // Nor are the open system's maps made, in workers that would share the few cores with other files.
+  await page.evaluate(() => window.__spaceGame.holdFill(true));
   const scroll = await page.evaluate(async () => {
     const NOTCH = 120;
     const grid = document.querySelector('[role="grid"]');
@@ -497,6 +499,8 @@ async function run(page, check) {
     scroll.steps > 200 && scroll.most < 60 && scroll.late === 0 && scroll.median < 16,
     `10. 1000 rows scrolled in ${scroll.steps} steps, ms to the rows in view: median ${scroll.median}, p95 ${scroll.p95}, max ${scroll.max}; at most ${scroll.most} drawn, ${scroll.late} views left with a gap`,
   );
+
+  await page.evaluate(() => window.__spaceGame.holdFill(false));
 
   // 11. Has a surface ocean (S15-39): as many as the report has; one opened, with a History.
   const all = report(1000);

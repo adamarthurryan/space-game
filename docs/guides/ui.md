@@ -28,7 +28,7 @@ This guide describes the code as it stands after milestone 1, sprint 11 (section
 | `layout/` | The shell and its regions, the shared `Popover`, `Section` (the accordion) and `withUnits` (`Readout.tsx`), `DropOnMenu`, `PreviewBadge`, `ContextMenu` |
 | `menu/` | The game menu (sprint 10): `GameMenu`, `SaveList`, `SaveAsForm`, `SettingsPanel`, `ShortcutsSheet`, `Toast`, and `saveText.ts` |
 | `fleet/`, `alarms/`, `filters/`, `planner/`, `about/`, `dev/` | The Fleets tab, the alarm form and list, the Filters panel, Plan ▾ and the tool panel, About and credits, and the dev performance overlay |
-| `map/` | The map toolbar: `FrameMenu`, `FlyButton`, and their pure parts `frameOptions.ts` and `flyState.ts` |
+| `map/` | The map toolbar: `FrameMenu`, `FlyButton`, and their pure parts `frameOptions.ts` and `flyState.ts`; `SurfaceProgress`, how far the making of a system's maps is |
 | `panels/` | Tree, fleet list, spawn form, inspectors, plan section and node editor, with their pure `…Details.ts` modules |
 | `timeline/` | Warp-to buttons and the event strip, with their pure scale, layout and text modules |
 | `fields/` | `QuantityField` and `nudge.ts` |

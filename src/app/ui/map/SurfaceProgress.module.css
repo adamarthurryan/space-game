@@ -1,0 +1,30 @@
+.progress {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: grid;
+  gap: 4px;
+  min-width: 14em;
+  padding: 4px 8px;
+  background: color-mix(in srgb, var(--color-panel) 85%, transparent);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text-dim);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.track {
+  height: 2px;
+  background: var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.bar {
+  height: 100%;
+  background: var(--color-accent);
+  transition: width 0.3s linear;
+}

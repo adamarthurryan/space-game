@@ -133,6 +133,12 @@ async function run(page, check) {
       /^Full screen \(Z\)$|full screen/i.test((await fs.getAttribute('title')) ?? ''),
     `S12-29: the ⛶ button (title "${await fs.getAttribute('title')}")`,
   );
+  /** The browser is in full screen a moment before the page hears of it. */
+  const pressed = (on) =>
+    page
+      .waitForSelector(`[data-fullscreen][aria-pressed="${on}"]`, { timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
   if (await fs.isEnabled()) {
     await fs.click();
     const on = await page
@@ -140,16 +146,10 @@ async function run(page, check) {
       .then(() => true)
       .catch(() => false);
     if (on) {
-      check(
-        (await fs.getAttribute('aria-pressed')) === 'true',
-        'S12-29: ⛶ enters full screen and shows pressed',
-      );
+      check(await pressed(true), 'S12-29: ⛶ enters full screen and shows pressed');
       await page.evaluate(() => document.exitFullscreen());
       await page.waitForFunction(() => document.fullscreenElement === null);
-      check(
-        (await fs.getAttribute('aria-pressed')) === 'false',
-        "S12-29: the button follows the browser's own exit",
-      );
+      check(await pressed(false), "S12-29: the button follows the browser's own exit");
     }
   }
 

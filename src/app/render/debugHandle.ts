@@ -47,6 +47,7 @@ import type { SurfaceTextures } from './surfaceTextures';
 import { surfaceFeatures } from '../../model/surface/features';
 import { surfaceKey } from '../../model/surface/input';
 import { surfaceCacheState } from '../store/surfaceCache';
+import { holdFill, surfaceFill } from '../store/surfaceFill';
 import { surfacesState } from '../store/surfaces';
 import type { ApproachGhostLayer } from './layers/ApproachGhostLayer';
 
@@ -146,16 +147,19 @@ function createProbes() {
         groundShown: s.groundShown,
       };
     },
-    /** Every map kept, waiting and being made, how many were made and how many came from the disk (`cache`), and the textures on the GPU by level (sprint 16d). */
+    /** Every map kept, waiting and being made, how many were made and how many came from the disk (`cache`), how far the background fill is (`fill`), and the textures on the GPU by level (sprint 16d). */
     surfaces() {
       return {
         ...surfacesState(),
         cache: surfaceCacheState(),
+        fill: surfaceFill(),
         textures: sources.surfaces?.count() ?? null,
         cloudTextures: sources.surfaces?.count(true) ?? null,
         bytes: sources.surfaces?.bytes() ?? null,
       };
     },
+    /** Holds the background fill back (true), for a check that counts the maps the view asks for, or lets it go on. */
+    holdFill,
     /** The camera controller's state, with its pose. */
     camera() {
       const c = sources.controller;

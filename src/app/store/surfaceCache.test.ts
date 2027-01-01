@@ -33,7 +33,13 @@ function tab(db: SurfaceDb | null, versions = NOW, patience = 1000) {
   const note = (a: SurfaceArgs) => made.push(`${a.input.id}${a.level}${a.clouds ? 'c' : ''}`);
   const work: MapWork = {
     make: async (a) => (note(a), pixels(a)),
-    makePacked: async (a) => (note(a), { pixels: pixels(a), packed: await packMap(pixels(a), 0) }),
+    // The runner asks for the priority at once.
+    makePacked: async (a, _, priority) => (
+      priority(),
+      note(a),
+      { pixels: pixels(a), packed: await packMap(pixels(a), 0) }
+    ),
+    hurry: () => {},
     unpack: (map) => unpackMap(map),
   };
   const cache = createSurfaceCache(db, { work, versions, patience });
@@ -291,5 +297,140 @@ describe('the disk cache of maps (S16e-3, S16e-6)', () => {
     await t.ask(args('a'));
     await settle();
     expect(await names(db)).toEqual({ systems: [], records: [], maps: 0 });
+  });
+
+  describe('for the background fill (S16e-3)', () => {
+    const signal = new AbortController().signal;
+    /** A tab whose maps are made when the test says, and the priority that each has then. */
+    function slowTab(db = memorySurfaceDb()) {
+      const t = tab(db);
+      const begun: { name: string; priority: () => number; done(): void }[] = [];
+      t.work.makePacked = (a, signal, priority) =>
+        new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+          const done = () =>
+            void packMap(pixels(a), 0).then((packed) => resolve({ pixels: pixels(a), packed }));
+          begun.push({ name: `${a.input.id}${a.level}`, priority, done });
+        });
+      return { ...t, begun };
+    }
+
+    it('puts a map on disk, and makes none that is there', async () => {
+      const db = memorySurfaceDb();
+      const t = tab(db);
+      expect(await t.kept()).toBeNull();
+      await t.openSystem('s');
+      expect((await t.kept())!.size).toBe(0);
+      expect(await t.fill(args('a', { level: 2 }), signal)).toBe(true);
+      // It is written by now.
+      expect((await names(db)).maps).toBe(1);
+      expect([...(await t.kept())!]).toEqual([expect.stringMatching(/:2$/)]);
+      expect(await t.fill(args('a', { level: 2 }), signal)).toBe(true);
+      expect(t.made).toEqual(['a2']);
+      await t.ask(args('a', { level: 2 }));
+      expect(t.state()).toMatchObject({ made: 1, read: 1, written: 1 });
+    });
+
+    it('waits for the system to have been entered', async () => {
+      const t = tab(memorySurfaceDb());
+      void t.openSystem('s');
+      expect(await t.kept()).toEqual(new Set());
+      expect(await t.fill(args('a'), signal)).toBe(true);
+    });
+
+    it('the view takes over a map that the fill is making, which goes ahead then', async () => {
+      const t = slowTab();
+      const hurry = vi.spyOn(t.work, 'hurry');
+      await t.openSystem('s');
+      const filled = t.fill(args('a', { level: 1 }), signal);
+      await settle();
+      expect(t.begun[0]!.priority()).toBe(-10);
+      // Looked at, left, and looked at again.
+      const off = new AbortController();
+      const gone = t.surface(args('a', { level: 1 }), off.signal);
+      expect(t.begun[0]!.priority()).toBe(-1);
+      off.abort();
+      await expect(gone).rejects.toMatchObject({ name: 'AbortError' });
+      expect(t.begun[0]!.priority()).toBe(-10);
+      const seen = t.ask(args('a', { level: 1 }));
+      expect(hurry).toHaveBeenCalledTimes(3);
+      t.begun[0]!.done();
+      expect(await seen).toEqual(pixels(args('a')));
+      expect(await filled).toBe(true);
+      expect(t.begun).toHaveLength(1);
+      expect(t.state()).toMatchObject({ made: 1, read: 0, written: 1 });
+    });
+
+    it('a fill that is stopped leaves the view its map', async () => {
+      const t = slowTab();
+      await t.openSystem('s');
+      const off = new AbortController();
+      const filled = t.fill(args('a'), off.signal);
+      await settle();
+      const seen = t.ask(args('a'));
+      off.abort();
+      await expect(filled).rejects.toMatchObject({ name: 'AbortError' });
+      await settle();
+      expect(t.begun).toHaveLength(2);
+      t.begun[1]!.done();
+      expect(await seen).toEqual(pixels(args('a')));
+    });
+
+    it('waits for a map that the view is making, and makes it if the view turns away', async () => {
+      const t = slowTab();
+      await t.openSystem('s');
+      const seen = t.ask(args('a'));
+      await settle();
+      const filled = t.fill(args('a'), signal);
+      await settle();
+      t.begun[0]!.done();
+      await seen;
+      expect(await filled).toBe(true);
+      expect(t.begun).toHaveLength(1);
+
+      const off = new AbortController();
+      const gone = t.surface(args('b'), off.signal);
+      await settle();
+      const after = t.fill(args('b'), signal);
+      await settle();
+      off.abort();
+      await expect(gone).rejects.toMatchObject({ name: 'AbortError' });
+      await settle();
+      expect(t.begun.map((b) => b.name)).toEqual(['a0', 'b0', 'b0']);
+      t.begun[2]!.done();
+      expect(await after).toBe(true);
+    });
+
+    it('says when nothing more can be kept', async () => {
+      const off = tab(null);
+      await off.openSystem('s');
+      expect(await off.kept()).toBeNull();
+      expect(await off.fill(args('a'), signal)).toBe(false);
+      expect(off.made).toEqual([]);
+
+      // No more room, found out by the write.
+      const db = memorySurfaceDb();
+      const t = tab(
+        faulty(db, (stores, mode) =>
+          mode === 'readwrite' && stores.length === 2 && stores.includes('maps')
+            ? Promise.reject(full())
+            : null,
+        ),
+      );
+      await t.openSystem('s');
+      expect(await t.fill(args('a'), signal)).toBe(false);
+      expect(await t.fill(args('b'), signal)).toBe(false);
+      expect(t.made).toEqual(['a0']);
+
+      // Another tab let the system go.
+      const [one, two] = [tab(db), tab(db)];
+      await one.openSystem('s');
+      for (const seed of ['a', 'b', 'c', 'd', 'e']) await two.openSystem(seed);
+      expect(await one.fill(args('a'), signal)).toBe(false);
+      expect(one.made).toEqual([]);
+      // A save took the room.
+      await two.drop();
+      expect(await two.kept()).toBeNull();
+    });
   });
 });
