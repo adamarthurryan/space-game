@@ -16,7 +16,8 @@ import { ASTEROID_SHARE, EARLY_CRATERS, LARGEST_LEFTOVER, rainAt, STEADY_RATE } 
 import { lateOrbitScale, todayStar } from './lateStar';
 import { smallRadiusKm, totalMass } from './physical';
 import { massAt } from './smallBodies';
-import type { SystemRate, WorkingSmallBody, WorkingSystem } from './types';
+import type { SystemRate } from '../../model/system/record';
+import type { WorkingSmallBody, WorkingSystem } from './types';
 
 // ---- How many ------------------------------------------------------------------------------------
 

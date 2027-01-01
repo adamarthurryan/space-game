@@ -18,8 +18,8 @@ import type {
   Ingredient,
   SmallBodyGroup,
   StarFacts,
-  WorkingSmallBody,
-} from '../types';
+} from '../../../model/system/record';
+import type { WorkingSmallBody } from '../types';
 import { aluminiumHeat, ICY_SHARE, meltOf, type StepContext } from './state';
 
 /**

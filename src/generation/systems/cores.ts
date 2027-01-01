@@ -29,14 +29,8 @@ import type { BodyId } from '../../model/system/body';
 import { THIN_ENVELOPE_MIN } from './physical';
 import { bodyRng } from './seed';
 import { crowdedSeparation, EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
-import type {
-  DiskFacts,
-  HistoryEntry,
-  Ingredient,
-  StarFacts,
-  WorkingBody,
-  WorkingSystem,
-} from './types';
+import type { DiskFacts, HistoryEntry, Ingredient, StarFacts } from '../../model/system/record';
+import type { WorkingBody, WorkingSystem } from './types';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 

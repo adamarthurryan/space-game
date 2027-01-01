@@ -46,14 +46,8 @@ import {
 import { methaneToday, ownVapour, THICK_AIR } from './ices';
 import { presentDay } from './presentDay';
 import { oxygenFading } from './rules/life';
-import {
-  EARTH_OCEAN,
-  isGiant,
-  startOf,
-  tidalHeatAt,
-  type BodyFixed,
-  type BodyStateValues,
-} from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import { EARTH_OCEAN, isGiant, startOf, tidalHeatAt, type BodyFixed } from './state';
 
 /** Tidal heat today at least this, relative to Earth's interior heat, makes a body `tidally-heated`. */
 export const TIDAL_TRAIT = 0.1;

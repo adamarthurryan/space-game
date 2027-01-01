@@ -8,14 +8,9 @@ import {
 } from '../../../model/system/body';
 import { frozenWater } from '../../../model/surface/frozen';
 import { surfaceInputOf } from '../../../model/surface/input';
-import {
-  interiorHeatOf,
-  lifeUnderIceOf,
-  massLostOf,
-  useGeneratedHistory,
-  type GeneratedHistory,
-} from '../../store/generatedHistory';
+import { interiorHeat, lifeUnderIce, massLost } from '../../../model/system/recordFacts';
 import { useSettings } from '../../store/settings';
+import { useSystemRecord, type RecordState } from '../../store/systemRecord';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import {
@@ -35,7 +30,7 @@ import { DepositList } from './DepositList';
 import { FeatureList } from './FeatureList';
 import { DockWithButton, TargetButton } from './TargetSection';
 import { Section } from '../layout/Section';
-import { GENERATOR_CHANGED, HistoryList } from './HistoryList';
+import { HistoryList } from './HistoryList';
 import { Rows } from './Rows';
 import { massLostText, PHASE_NAME, starRadiusText, starTypeText } from './starText';
 import { useInspectorTime } from './useInspectorTime';
@@ -70,12 +65,12 @@ const CLASS_NAME: Record<BodyClass, string> = {
 export function BodyInspector() {
   const selected = useView((s) => s.selected);
   const system = useWorld((s) => s.world.system);
-  const params = useWorld((s) => s.scenario.params);
   const now = useSimTime();
   // The orbit is shown at the preview time while previewing (S7-9).
   const { t, previewing } = useInspectorTime(now);
   const f = useFormat();
-  const history = useGeneratedHistory();
+  const made = useSystemRecord();
+  const record = made.status === 'ready' ? made.record : null;
   const developer = useSettings((s) => s.developer.generatorHistory);
   if (!selected || selected.kind !== 'body' || !system.bodies[selected.id]) {
     return <p className={styles['empty']}>Nothing selected</p>;
@@ -144,10 +139,10 @@ export function BodyInspector() {
       ]
     : null;
   // An evolved star's size and what it has shed (S16b-25). The body holds only today's mass, so the
-  // loss is worked out from the seed, and left out for another generator's save (S16b-53).
+  // loss is the record's, and left out for another generator's save, which has none (S16b-53).
   if (star && d.star?.phase) {
     star.push(['Radius', starRadiusText(d.star.solarRadii)]);
-    const lost = body.id === system.rootId ? massLostOf(params) : null;
+    const lost = record && body.id === system.rootId ? massLost(record) : null;
     if (lost !== null) star.push(['Mass lost', massLostText(lost)]);
   }
   const belts = (system.belts ?? []).filter((b) => b.parentId === body.id);
@@ -204,8 +199,8 @@ export function BodyInspector() {
           <Rows
             rows={worldRows(
               body.world,
-              interiorHeatOf(params, body.id),
-              lifeUnderIceOf(params, body.id),
+              record && interiorHeat(record, body.id),
+              record && lifeUnderIce(record, body.id),
               surface && frozenWater(surface),
             )}
             label="World"
@@ -231,9 +226,9 @@ export function BodyInspector() {
       <Section id="body.soi" title="Sphere of influence" defaultOpen>
         <Rows rows={[['SOI radius', soi]]} />
       </Section>
-      {history && history.status !== 'none' && (
+      {developer && made.status !== 'none' && (
         <Section id="body.history" title="History">
-          <BodyHistory history={history} system={system} id={body.id} />
+          <BodyHistory made={made} system={system} id={body.id} />
         </Section>
       )}
       {/* Until sprint 17 hides what isn't known, deposits are a developer view (decision 646). */}
@@ -258,24 +253,32 @@ export function BodyInspector() {
   );
 }
 
+/** The developer view's words while the current game has no record to read a history from. */
+const NO_HISTORY: Readonly<Record<'changed' | 'making' | 'failed', string>> = {
+  // What is made again from its seed would be another system's (S15-5).
+  changed: "The generator has changed since this save, so its history can't be shown",
+  making: 'Working out the history…',
+  failed: "The history couldn't be worked out",
+};
+
 /** "G-type star", or "G-type star · red giant" (S16b-25). */
 const starSubtitle = ({ type, phase }: StarInfo) =>
   `${type}-type star${phase ? ` · ${PHASE_NAME[phase]}` : ''}`;
 
 /** A generated body's history (S15-37), or why it can't be shown (S15-5). */
 function BodyHistory({
-  history,
+  made,
   system,
   id,
 }: {
-  history: Exclude<GeneratedHistory, { status: 'none' }>;
+  made: Exclude<RecordState, { status: 'none' }>;
   system: BodySystem;
   id: BodyId;
 }) {
-  if (history.status === 'changed') return <p className={styles['hint']}>{GENERATOR_CHANGED}</p>;
+  if (made.status !== 'ready') return <p className={styles['hint']}>{NO_HISTORY[made.status]}</p>;
   return (
     <HistoryList
-      entries={history.history[id] ?? []}
+      entries={made.record.history[id] ?? []}
       nameOf={(other) => system.bodies[other]?.name}
       label={`History of ${getBody(system, id).name}`}
     />

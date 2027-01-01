@@ -13,7 +13,7 @@ import {
   todayStar,
   withLateLife,
 } from './lateStar';
-import type { StarType } from './types';
+import type { StarType } from '../../model/system/record';
 
 const SUN = starFor('G', 1, 4.6e9, 1, 1);
 

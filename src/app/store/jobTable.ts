@@ -10,6 +10,8 @@ import {
   type PorkchopGrid,
   type PorkchopSpec,
 } from '../../gameplay/planning/porkchop';
+import { J2000_JD } from '../../foundation/math/time';
+import { generateSystem } from '../../generation/systems/generate';
 import {
   seedRangeProblem,
   seedsOf,
@@ -17,6 +19,7 @@ import {
   type SeedRange,
   type SystemRow,
 } from '../../generation/systems/stats';
+import type { SystemRecord } from '../../model/system/record';
 import type { JobDef, JobTable } from './jobProtocol';
 import { surfaceJob, windJob } from './surfaceJob';
 import { surveyJob } from './surveyJob';
@@ -54,9 +57,20 @@ const systemRowsJob: JobDef<SeedSource, SystemRow[], SystemRow[]> = {
   merge: (_, parts) => parts.flat(),
 };
 
+/**
+ * A generated system's record, made again from its seed (S16e-7): `systemRecord.ts` asks for it. The
+ * epoch only places the bodies, which the record doesn't hold.
+ */
+const systemRecordJob: JobDef<string, SystemRecord, SystemRecord> = {
+  chunks: () => 1,
+  chunk: (seed) => generateSystem({ seed, epochJd: J2000_JD }).record,
+  merge: (_, parts) => parts[0]!,
+};
+
 export const JOBS = {
   porkchop,
   systemRows: systemRowsJob,
+  systemRecord: systemRecordJob,
   surface: surfaceJob,
   wind: windJob,
   survey: surveyJob,

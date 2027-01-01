@@ -19,7 +19,8 @@ import {
 } from './giantImpacts';
 import { bodyRng, stageRng } from './seed';
 import { DISK, SUN } from './evolution/testBodies';
-import type { GiantImpact, ImpactOutcome, WorkingBody, WorkingSystem } from './types';
+import type { GiantImpact, ImpactOutcome } from '../../model/system/record';
+import type { WorkingBody, WorkingSystem } from './types';
 
 const earth: WorkingBody = {
   id: 'gen-p1',

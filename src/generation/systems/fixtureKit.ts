@@ -84,7 +84,8 @@ function bodyInputs(system: BodySystem): unknown {
 }
 
 /** A generated system's hashes. */
-export function fixtureEntry({ system, summary, history }: GeneratedSystem): FixtureEntry {
+export function fixtureEntry({ system, record }: GeneratedSystem): FixtureEntry {
+  const { summary, history } = record;
   const hash = (value: unknown) => hashText(canonicalJson(value));
   return {
     star: hash(summary.star),

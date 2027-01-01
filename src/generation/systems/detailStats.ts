@@ -28,7 +28,7 @@ import { convertFacts } from './convert';
 import { runStages, summaryOf } from './generate';
 import { normaliseSeed } from './seed';
 import type { MaterialGrade } from './stats';
-import type { MoonOrigin, PlanetKind, SystemSummary } from './types';
+import type { MoonOrigin, PlanetKind, SystemSummary } from '../../model/system/record';
 
 // ---- Records ---------------------------------------------------------------------------------
 

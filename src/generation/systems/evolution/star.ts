@@ -14,7 +14,7 @@
  */
 
 import { lateTrack } from '../lateStar';
-import type { LateStar, StarFacts, StarType } from '../types';
+import type { LateStar, StarFacts, StarType } from '../../../model/system/record';
 
 /** The brightening's strength: L was 1/(1 + this) of today's at the start (Gough 1981). */
 export const BRIGHTENING = 0.4;

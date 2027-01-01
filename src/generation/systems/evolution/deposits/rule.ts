@@ -14,14 +14,14 @@ import type {
   WorldFacts,
 } from '../../../../model/system/body';
 import type {
-  Chemistry,
   IceLines,
   Ingredient,
   MoonOrigin,
   PlanetKind,
   SmallBodyGroup,
-} from '../../types';
-import type { BodyStateValues } from '../state';
+  BodyStateValues,
+} from '../../../../model/system/record';
+import type { Chemistry } from '../../types';
 import type { PastFacts } from './past';
 
 /** Which kind of body a deposit input is (S16-14). */

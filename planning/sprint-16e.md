@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** under way: steps 1 to 3 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** under way: steps 1 to 4 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -589,3 +589,15 @@ Noted in the discussion, and not for this sprint:
 - **For step 7:** a map's `heat` is an object of arrays in the job's result. `transferables` now looks inside such objects.
 - **For step 13:** a giant's temperature is its gas's at 1 bar. A sensor at 8 to 12 µm sees higher and mostly colder gas, and under deep air it sees the air, not the ground: neither is in the heat map. `clear` is for visible light, and a judgement.
 - **Left as it was:** the light on clouds from below (`CloudMap.glow`) is still a small picture in colours, painted by `glowMap`.
+
+### Step 4: The record
+
+- **Built:** the record's types in `model/system/record.ts`, with no change of shape; `recordFacts.ts`; `generateSystem` returning `{ system, record }`; `store/systemRecord.ts` in place of `generatedHistory.ts`, read by the inspector and the system browser; the `systemRecord` job; `startScenario`, which gives a new game its world and its record. No system changed: `GENERATOR_VERSION` is still 14, and the fixture didn't move.
+- **Compared with `generatedHistory.ts`** before it went: 203 seeds, 10,386 bodies, every history, lost mass, interior heat and life under ice the same. `record.test.ts` keeps a few of those values. The record is also the same whatever the epoch, so a cache needs only the seed and the version.
+- **How long a run takes:** a page's first, with the code still cold, 43 to 53 ms in Chrome on this machine and 48 to 81 ms in Node with a smoke run beside it. Later ones 7.5 ms (median of 480 seeds), at most 33. So the first is at the limit of 50 ms, and over it on a slower machine, and a load is most often a page's first run: **a load always uses the worker.** From load to record took about 0.3 s the first time (dev server, as the worker starts) and 36 to 53 ms after that.
+- **Two states more than the plan's:** `making`, while the worker runs, and `failed`, with the reason in the console. The inspector's History says so in words, and the other lines that read the record (a star's lost mass, interior heat, life under ice) appear when it is there.
+- **The system browser** still makes the selected seed's system on the spot, now by `browsedSystem` in `systemRecord.ts`: the pane shows the whole system at once, and needs the `BodySystem` too, which the record doesn't hold.
+- **The developer setting** gates only the inspector's sections. The record is made on every load, whether or not anything is selected.
+- **For step 5:** `record.test.ts`'s values are for version 14. The three facts shouldn't move them.
+- **For step 7:** read the cache first in `obtain` (`systemRecord.ts`), and write there what was made. A new game's record comes by `keepRecord` and must be written too. `obtain` is async, and a later load makes its answer void.
+- **Smoke:** step 3 had run only the two files it touched. The whole suite, run on its commit before this step, passed: 18 files in 356 s. `systems.mjs` gained a check: a generated game saved, the page reloaded, the save loaded, and the same History.

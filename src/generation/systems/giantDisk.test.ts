@@ -9,7 +9,7 @@ import {
   quietDiskTemperature,
 } from './giantDisk';
 import { distanceAtTemperature, ICE_LINE_TEMPERATURE } from './disk';
-import type { DiskFacts } from './types';
+import type { DiskFacts } from '../../model/system/record';
 
 const SUN = { luminosity: 1, mass: 1 };
 const DISK = {

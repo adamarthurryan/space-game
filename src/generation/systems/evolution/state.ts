@@ -1,19 +1,15 @@
 /**
  * What stage 6 tracks for each body (S15-8 in planning/sprint-15.md): the deposit rules' table
  * (planning/notes/deposit-rules.md), plus what is needed to work it out, and each body's starting
- * state (`stateBodies`). Private to `generation/systems/`.
+ * state (`stateBodies`). Private to `generation/systems/`, but for the values themselves (`BodyStateValues` in
+ * `model/system/record.ts`), which a history's entries hold.
  *
  * The starting values (S15-19, S15-23, S15-24) are a first guess at formation: the processes
  * (`processes.ts`) refine them from the first step.
  */
 
 import { AU_KM, G } from '../../../foundation/math/units';
-import {
-  MAJOR_MASS_THRESHOLD_KG,
-  type AtmosphereGas,
-  type BodyId,
-  type WorldFacts,
-} from '../../../model/system/body';
+import { MAJOR_MASS_THRESHOLD_KG, type BodyId } from '../../../model/system/body';
 import { drawConversion } from '../convert';
 import { isLockedMoon } from '../moons';
 import {
@@ -36,17 +32,20 @@ import { isLocked } from '../tides';
 import { luminosityAt } from './star';
 import { iceMix } from './deposits/chemistry';
 import type {
-  Bombarded,
-  Chemistry,
+  BodyStateValues,
+  Layering,
   DiskFacts,
   GiantImpact,
-  Impact,
   Ingredient,
-  LifeUnderIce,
   Melt,
   MoonOrigin,
   PlanetKind,
   StarFacts,
+} from '../../../model/system/record';
+import type {
+  Bombarded,
+  Chemistry,
+  Impact,
   WorkingBody,
   WorkingMoon,
   WorkingSystem,
@@ -157,109 +156,6 @@ export const EARTH_ESCAPE_SPEED = 11.186;
 /** Water's freezing and boiling points at 1 bar, K: the starting state's first guess. */
 const FREEZING = 273.15;
 const BOILING = 373.15;
-
-/**
- * How far an icy body's rock and ice separated (S16c-13): mixed to the surface (Callisto), partly, or
- * a rocky core under a mantle of ice (Ganymede).
- */
-export type Layering = 'mixed' | 'partial' | 'layered';
-
-/** What stage 6 tracks for one body (the deposit rules' table, S15-8). Plain data. */
-export interface BodyStateValues {
-  melt: Melt;
-  /** Years after collapse. */
-  meltTime?: number;
-  /** Interior heat, relative to Earth's today. */
-  heat: number;
-  volcanic: boolean;
-  volcanicStart?: number;
-  volcanicEnd?: number;
-  tectonics: 'stagnant' | 'plate';
-  /** Earth oceans (1.4e21 kg) of water at or near the surface… */
-  water: number;
-  /** …and in what state. */
-  waterState: 'none' | 'ice' | 'liquid' | 'vapour';
-  /** Years of liquid surface water so far… */
-  wetYears: number;
-  /** …and when it was lost. */
-  driedAt?: number;
-  subsurfaceOcean: boolean;
-  oceanSince?: number;
-  oxidising: boolean;
-  /** bar, by gas. */
-  air: Partial<Record<Exclude<AtmosphereGas, 'none'>, number>>;
-  /**
-   * Carbon dioxide fallen out of the air onto the ground, frozen or liquid, in the bar it would add
-   * to the air (`condense.ts`, step 16b of sprint 16c). It goes back up as the ground warms.
-   */
-  co2Ground: number;
-  /** No air to speak of (under `AIR_TOP` bar in all): a threshold, so its changes are logged. */
-  airless: boolean;
-  /** The hydrogen envelope, as a share of the mass (sub-Neptunes). */
-  envelope: number;
-  /** K. */
-  surfaceTemperature: number;
-  runaway: boolean;
-  /** Life (S16c-34), set by `lifeStory` once the body has been stepped: at the surface… */
-  life: WorldFacts['life'];
-  /** …and in the ocean under the ice. */
-  lifeUnderIce: LifeUnderIce;
-  /** Years after collapse: when life at the surface last died out. */
-  lifeEnded?: number;
-  /** Its extinctions, each of which started its clock again (S16c-30). */
-  lifeResets: number;
-  /** When life that made oxygen last ended: what is in the air then fades. */
-  oxygenLostAt?: number;
-  /** Large impacts already applied (from `ws.impacts`). */
-  impactsApplied: number;
-  /** Water ice in polar craters, and under the soil: rolled at the present day (S15-31). */
-  polarIce: boolean;
-  groundIce: boolean;
-  /** Icy bodies only, giants left out (S16c-13): how far rock and ice separated. It only rises. */
-  layering?: Layering;
-  /**
-   * Earth masses lost to space, by ingredient (S16c-5): an icy body's water and ices (S16c-14,
-   * S16c-15), and the rock and water of a mantle a giant impact stripped (S16c-29). Empty for most bodies. Read the body's mass, radius, gravity, escape speed, ingredients
-   * and `icy` through `bulkOf`, which takes it off. It only grows.
-   */
-  lost: Partial<Record<Ingredient, number>>;
-  /**
-   * Years after collapse: when the surface was last renewed (S16c-18), by volcanoes, plates, heated
-   * ice, an impact that melted it or weather under air (`resurfacing` in `processes.ts`). The body's
-   * formation time until then; the present day's `surfaceAge` is the star's age less this. It only
-   * rises.
-   */
-  renewedAt: number;
-  /** Craters of 1 km or more per km² on the surface, no more than `CRATER_CAP` (S16c-37). */
-  craters: number;
-  /** Years after collapse: when something last made the ground anew, basins and all… */
-  clearedAt: number;
-  /**
-   * …and the craters gathered since that basins are counted by, as `craters` but whatever the air
-   * stops and with no cap: those lava would have covered were they as deep as a basin left out
-   * (`shownCraters`), and those it has reached at all (`bareCraters`), whose gap is the basins
-   * flooded (S16c-39).
-   */
-  shownCraters: number;
-  bareCraters: number;
-  /** A magnetic field made in its core (S16c-27)… */
-  field: boolean;
-  /** …and when the last one died, years after collapse. */
-  fieldEnded?: number;
-  /**
-   * The snowball going on (S16c-25), years after collapse: its start and its drawn end, both 0 when
-   * none is; and how many there have been, it included. Read whether one holds by `isSnowball`.
-   */
-  snowballSince: number;
-  snowballUntil: number;
-  snowballs: number;
-  /** The end of the overturn going on (S16c-26; 0 when none is), and how many there have been. */
-  overturnUntil: number;
-  overturns: number;
-  /** Drawn by duty cycle at the star's age (S16c-24): flood lavas erupting, plumes venting. */
-  floodBasalt: boolean;
-  plumes: boolean;
-}
 
 /** One body in stage 6: its changing values and what doesn't change. */
 export interface BodyState {

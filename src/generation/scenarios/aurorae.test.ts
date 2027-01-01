@@ -74,7 +74,11 @@ describe('aurorae of the real planets', () => {
 });
 
 describe('aurorae of generated worlds', () => {
-  const { system, summary, found } = findSystem('a field and air', ({ system }) =>
+  const {
+    system,
+    found,
+    record: { summary },
+  } = findSystem('a field and air', ({ system }) =>
     Object.values(system.bodies).find(
       (b) => b.world?.traits.includes('magnetic-field') && b.world.atmosphere.pressure! > 0.1,
     ),

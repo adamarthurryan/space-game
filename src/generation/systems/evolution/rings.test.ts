@@ -5,7 +5,8 @@ import { emptyWorkingSystem, runStages } from '../generate';
 import { lateTrack, RGB_END } from '../lateStar';
 import { KG_PER_EARTH_MASS } from '../physical';
 import { stageRng } from '../seed';
-import { ruleText, type HistoryEntry, type WorkingBody, type WorkingSystem } from '../types';
+import type { HistoryEntry } from '../../../model/system/record';
+import { ruleText, type WorkingBody, type WorkingSystem } from '../types';
 import { stepTimes } from './evolve';
 import {
   BRIGHT_RING_CHANCE,

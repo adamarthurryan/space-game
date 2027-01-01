@@ -36,11 +36,11 @@ import type {
   IceLines,
   Ingredient,
   StarFacts,
-  WorkingSmallBody,
-  WorkingSystem,
-} from '../../types';
+  BodyStateValues,
+} from '../../../../model/system/record';
+import type { WorkingSmallBody, WorkingSystem } from '../../types';
 import { isIcy } from '../smallBodies';
-import { isSteppedMoon, stateBodies, type BodyFixed, type BodyStateValues } from '../state';
+import { isSteppedMoon, stateBodies, type BodyFixed } from '../state';
 import { chemistryOf, drawScatter, rockMix } from './chemistry';
 import { pastOf, smallPastOf, type PastFacts } from './past';
 import type { DepositFixed, DepositInput, DepositRole, DepositRule } from './rule';

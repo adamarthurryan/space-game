@@ -3,7 +3,7 @@ import { backgroundStep } from '../systems/evolution/background';
 import { solar } from '../systems/evolution/testBodies';
 import { KG_PER_EARTH_MASS } from '../systems/physical';
 import { stageRng } from '../systems/seed';
-import type { BackgroundFacts } from '../systems/types';
+import type { BackgroundFacts } from '../../model/system/record';
 import { BACKGROUND } from './data/background';
 import { BELTS } from './data/belts';
 

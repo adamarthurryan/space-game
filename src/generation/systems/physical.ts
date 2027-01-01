@@ -29,7 +29,7 @@
 import { G } from '../../foundation/math/units';
 import { AIR_TOP_BAR, MAJOR_MASS_THRESHOLD_KG } from '../../model/system/body';
 import { EARTH_MASSES_PER_SUN } from './spacing';
-import type { Ingredient, StarFacts } from './types';
+import type { Ingredient, StarFacts } from '../../model/system/record';
 
 /** The Sun's GM, km³/s². */
 export const GM_SUN = 1.327_124_400_18e11;

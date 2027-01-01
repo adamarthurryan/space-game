@@ -7,6 +7,8 @@
 | `body.ts` | `BodySystem` and `Body`: the tree, derived fields, validation, states, frame changes, per-frame positions |
 | `orientation.ts` | The body-fixed frame: `bodyOrientation(body, t)`, `longitudeOf`, and `starTilt`, a body's tilt to its star (moved here from `render/` in sprint 16d) |
 | `shape.ts` | The shapes of minor bodies, by their size, density and ID: `shapeOf(body)`, `heightAt(shape, direction)` (sprint 16d) |
+| `record.ts` | `SystemRecord`, how a generated system was made: its summary and every body's history, with the types they need (moved here from the generator in sprint 16e). Not saved; `store/systemRecord.ts` has the current game's |
+| `recordFacts.ts` | What can be worked out from a record: `massLost`, `interiorHeat`, `lifeUnderIce` |
 | `testSystem.ts` | A synthetic star, planet and moon for tests (`sim/` tests may not import `scenarios/`); `circularSystem` adds an outer planet on circular coplanar orbits for the planning tests |
 
 ### `body.ts`

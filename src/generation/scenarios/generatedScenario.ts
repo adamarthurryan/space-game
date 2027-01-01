@@ -11,7 +11,7 @@ import { createShip, type OrbitState } from '../../model/sim/ship';
 import { addShip, createWorld, type World } from '../../model/sim/world';
 import { getBody, soiRadiusOf, type BodyId, type BodySystem } from '../../model/system/body';
 import { generateSystem } from '../systems/generate';
-import type { PlanetFacts, SystemSummary } from '../systems/types';
+import type { PlanetFacts, SystemRecord, SystemSummary } from '../../model/system/record';
 import { orbitFromInput } from './sandboxShips';
 
 /** The stand-in's design: a content design of its own, ~20 km/s (S13-26, S13-33). */
@@ -276,15 +276,20 @@ export function standInOrbit(sys: BodySystem, home: StandInHome): OrbitState {
 
 /**
  * A generated system from `seed` at `epochJd`, with the clock at 0, the stand-in mothership and
- * the default impact alarm. Deterministic. Throws RangeError for an invalid seed (S13-2).
+ * the default impact alarm; and the record of how the system was made (S16e-7), which the world doesn't
+ * hold. Deterministic. Throws RangeError for an invalid seed (S13-2).
  */
-export function createGeneratedWorld(seed: string, epochJd: number, impactLead: number): World {
-  const { system, summary } = generateSystem({ seed, epochJd });
+export function createGeneratedWorld(
+  seed: string,
+  epochJd: number,
+  impactLead: number,
+): { world: World; record: SystemRecord } {
+  const { system, record } = generateSystem({ seed, epochJd });
   const world = createWorld(system, 0);
   const design = registry.design(STAND_IN_DESIGN);
   if (!design) throw new Error(`Unknown design: ${STAND_IN_DESIGN}`);
   const seq = world.nextShipSeq;
-  const orbit = standInOrbit(system, standInHome(system, summary));
+  const orbit = standInOrbit(system, standInHome(system, record.summary));
   addShip(world, createShip(`ship-${seq}`, seq, STAND_IN_NAME, design, orbit));
   addAlarm(world, {
     scope: { kind: 'global' },
@@ -293,5 +298,5 @@ export function createGeneratedWorld(seed: string, epochJd: number, impactLead: 
     enabled: true,
     isDefault: true,
   });
-  return world;
+  return { world, record };
 }

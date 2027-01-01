@@ -10,7 +10,8 @@
 import { DEG } from '../../../../foundation/math/units';
 import { hasSeas, hasSurface, type Step } from '../processes';
 import type { Rule } from '../rule';
-import { isGiant, type BodyStateValues, type StepContext } from '../state';
+import type { BodyStateValues } from '../../../../model/system/record';
+import { isGiant, type StepContext } from '../state';
 
 /** Polar ice: a tilt under this (rad)… */
 export const POLAR_ICE_TILT = 10 * DEG;

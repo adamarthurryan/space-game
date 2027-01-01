@@ -3,7 +3,7 @@
  * World rows, for every player, and the system browser's line per planet and large moon. Pure.
  */
 
-import type { InteriorHeat, LifeUnderIce } from '../../../generation/systems/types';
+import type { InteriorHeat, LifeUnderIce } from '../../../model/system/record';
 import type {
   Basin,
   Cratering,

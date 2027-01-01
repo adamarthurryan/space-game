@@ -44,7 +44,8 @@ import {
   type ProcessResult,
   type Step,
 } from './processes';
-import { isGiant, type BodyFixed, type BodyStateValues, type StepContext } from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import { isGiant, type BodyFixed, type StepContext } from './state';
 
 // ---- Losing craters -----------------------------------------------------------------------------
 

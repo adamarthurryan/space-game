@@ -46,15 +46,8 @@ import {
   waterStateOf,
 } from './processes';
 import { replay } from './replay';
-import {
-  bulkOf,
-  EARTH_OCEAN,
-  ICY_SHARE,
-  startingValues,
-  startOf,
-  type BodyFixed,
-  type BodyStateValues,
-} from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import { bulkOf, EARTH_OCEAN, ICY_SHARE, startingValues, startOf, type BodyFixed } from './state';
 import { RULES } from './rules';
 import {
   DISK,

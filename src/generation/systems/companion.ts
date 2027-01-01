@@ -12,14 +12,8 @@ import type { BodyId } from '../../model/system/body';
 import { starFor } from './cloud';
 import { purposeRng } from './seed';
 import { MIN_ORBIT_GAP_HILL, mutualHillRadius } from './spacing';
-import type {
-  CompanionFacts,
-  HistoryEntry,
-  StarFacts,
-  StarType,
-  WorkingBody,
-  WorkingSystem,
-} from './types';
+import type { CompanionFacts, HistoryEntry, StarFacts, StarType } from '../../model/system/record';
+import type { WorkingBody, WorkingSystem } from './types';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 

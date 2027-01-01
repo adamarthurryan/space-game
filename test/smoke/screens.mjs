@@ -93,7 +93,7 @@ const focus = async (page, id) => {
  * orbits, and the planet with the most large moons, if it has any.
  */
 const migrated = (kind) =>
-  findSystem(`${kind} migration`, ({ summary }) => summary.migration === kind).seed;
+  findSystem(`${kind} migration`, ({ record: { summary } }) => summary.migration === kind).seed;
 const SYSTEMS = [
   ['17', 'chain', 'Tavira'],
   ['18', 'grand-tack', migrated('grand-tack')],

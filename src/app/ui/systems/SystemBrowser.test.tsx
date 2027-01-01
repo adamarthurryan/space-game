@@ -260,10 +260,13 @@ describe('the system browser (S14-28 to S14-37)', () => {
     // Rare ones come first: a binary with bright rings and both belts, and an evolved star.
     const full = findSystem(
       'a companion, bright rings and both belts',
-      ({ summary: s }) =>
+      ({ record: { summary: s } }) =>
         s.star.companion && s.belts.length === 2 && s.rings.some((r) => r.kind === 'bright'),
     ).seed;
-    const evolved = findSystem('an evolved star', (g) => g.summary.star.late !== undefined).seed;
+    const evolved = findSystem(
+      'an evolved star',
+      (g) => g.record.summary.star.late !== undefined,
+    ).seed;
     const rare = [...new Set([full, evolved])];
     const rows = [...systemRows(rare), ...ROWS.filter((r) => !rare.includes(r.seed))];
     useSystemBrowser.setState({ rows });

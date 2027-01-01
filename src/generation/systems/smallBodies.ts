@@ -29,19 +29,16 @@ import { SUN_RADIUS_KM } from './disk';
 import { GM_EARTH, KG_PER_EARTH_MASS, scaleMass, smallMassOf, totalMass } from './physical';
 import { purposeRng } from './seed';
 import { EARTH_MASSES_PER_SUN, mutualHillRadius } from './spacing';
-import {
-  STAR_ID,
-  type BeltFacts,
-  type DiskFacts,
-  type HistoryEntry,
-  type Ingredient,
-  type SmallBodyFacts,
-  type SmallBodyGroup,
-  type StarFacts,
-  type WorkingBody,
-  type WorkingSmallBody,
-  type WorkingSystem,
-} from './types';
+import type {
+  BeltFacts,
+  DiskFacts,
+  HistoryEntry,
+  Ingredient,
+  SmallBodyFacts,
+  SmallBodyGroup,
+  StarFacts,
+} from '../../model/system/record';
+import { STAR_ID, type WorkingBody, type WorkingSmallBody, type WorkingSystem } from './types';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 

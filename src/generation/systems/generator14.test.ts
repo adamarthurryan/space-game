@@ -37,8 +37,8 @@ describe('the generator 14 baseline', () => {
     for (const seed of FIXTURE_SEEDS) {
       const g = generateSystem({ seed, epochJd: J2000_JD });
       expect(fixtureEntry(g), seed).toEqual(recorded.seeds[seed]);
-      if (g.summary.star.companion) companions++;
-      if (g.summary.star.late) evolved++;
+      if (g.record.summary.star.companion) companions++;
+      if (g.record.summary.star.late) evolved++;
     }
     // The seeds cover both of the rarer kinds of system.
     expect(companions).toBeGreaterThan(30);

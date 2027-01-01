@@ -16,7 +16,8 @@ import {
   LIFETIME_RANGE,
 } from './disk';
 import { emptyWorkingSystem } from './generate';
-import { STAR_ID, type IceLines } from './types';
+import type { IceLines } from '../../model/system/record';
+import { STAR_ID } from './types';
 
 const withStar = (mass: number) => ({
   ...emptyWorkingSystem('d'),

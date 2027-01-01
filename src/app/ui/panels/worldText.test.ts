@@ -5,7 +5,7 @@ import {
   WORLD_TRAITS,
   type WorldFacts,
 } from '../../../model/system/body';
-import type { LifeUnderIce } from '../../../generation/systems/types';
+import type { LifeUnderIce } from '../../../model/system/record';
 import { testWorlds } from '../../../model/system/testSystem';
 import { formatPressure, formatTemperature } from '../format';
 import {

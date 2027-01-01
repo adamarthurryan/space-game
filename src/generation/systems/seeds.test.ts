@@ -59,13 +59,13 @@ import { REE_VOLCANIC_YEARS, URANIUM_WATER_YEARS } from './evolution/deposits/ru
 import { CONCENTRATED } from './detailStats';
 import { capEdgeOf } from './evolution/capEdge';
 import { AIRLESS_ICE_LIMIT, iceLimit, UNDER_AIR_ICE_LIMIT } from './evolution/deposits/rules/ices';
-import {
-  bulkOf,
-  isGiant,
-  stateBodies,
-  type BodyState,
-  type BodyStateValues,
-} from './evolution/state';
+import type {
+  BodyStateValues,
+  HistoryEntry,
+  Ingredient,
+  MoonOrigin,
+} from '../../model/system/record';
+import { bulkOf, isGiant, stateBodies, type BodyState } from './evolution/state';
 import { ICE_RING_TEMPERATURE, RING_DENSITY, RING_MIN_WIDTH, rocheLimit } from './evolution/rings';
 import { atmosphereHeightOf, convertSystem, GIANT_ATMOSPHERE_KM } from './convert';
 import {
@@ -116,14 +116,7 @@ import {
 import { FEW_PLANETS, MAX_E } from './migration';
 import { aggregateRows, isTitan, rowOf, type SystemStatistics } from './stats';
 import { isLocked } from './tides';
-import {
-  STAR_ID,
-  type GeneratedSystem,
-  type HistoryEntry,
-  type Ingredient,
-  type MoonOrigin,
-  type WorkingSystem,
-} from './types';
+import { GENERATOR_VERSION, STAR_ID, type GeneratedSystem, type WorkingSystem } from './types';
 
 /**
  * A thousand seeds, run once through every stage and the conversion, for every check that needs
@@ -167,12 +160,16 @@ beforeAll(() => {
     const converted = convertSystem(ws, J2000_JD);
     const g: GeneratedSystem = {
       system: converted.system,
-      summary: summaryOf(ws, converted),
-      history: ws.history,
+      record: {
+        seed,
+        generator: GENERATOR_VERSION,
+        summary: summaryOf(ws, converted),
+        history: ws.history,
+      },
     };
     return { settled, evolving, ws, g };
   });
-  stats = aggregateRows(runs.map(({ g }) => rowOf(g.summary)));
+  stats = aggregateRows(runs.map(({ g }) => rowOf(g.record.summary)));
   // A thousand systems take a few seconds alone, more beside the rest of `npm test`; the deposit
   // step (S16-7) adds about a seventh to stage 6.
 }, 15_000);
@@ -282,11 +279,11 @@ describe('a thousand seeds', () => {
       const planets = Object.values(g.system.bodies).filter((b) => b.class === 'planet');
       expect(planets.length).toBeGreaterThanOrEqual(MIN_PLANETS);
       expect(planets.length).toBeLessThanOrEqual(MAX_PLANETS);
-      expect(g.summary.planets.length).toBe(planets.length);
-      const spaced = g.summary.planets.map((p) => ({ a: p.a, mass: totalOf(p.mass) }));
-      expect(spacingViolations(spaced, g.summary.star.mass), ws.seed).toEqual([]);
+      expect(g.record.summary.planets.length).toBe(planets.length);
+      const spaced = g.record.summary.planets.map((p) => ({ a: p.a, mass: totalOf(p.mass) }));
+      expect(spacingViolations(spaced, g.record.summary.star.mass), ws.seed).toEqual([]);
       // The system as the map sees it: semi-major axes in km match the stages'.
-      for (const p of g.summary.planets) {
+      for (const p of g.record.summary.planets) {
         expect(g.system.bodies[p.id]!.orbit!.a / AU_KM).toBeCloseTo(p.a, 9);
       }
       for (const [path, x] of [...numbers(g), ...numbers(ws.removed)]) {
@@ -305,7 +302,7 @@ describe('a thousand seeds', () => {
           'swallowed',
         ]).toContain(events(ws, b.id).at(-1));
       }
-      expect(g.summary.counts.removed).toBe(ws.removed.length);
+      expect(g.record.summary.counts.removed).toBe(ws.removed.length);
     }
   });
 
@@ -356,7 +353,7 @@ describe('a thousand seeds', () => {
       const star = g.system.bodies[g.system.rootId]!;
       const spin = scale(bodyPole(star)!, Math.sign(star.rotation!.wRate));
       const tilt = angleBetween(spin, { x: 0, y: 0, z: 1 }) / DEG;
-      (g.summary.migration === 'hot-giant' ? hot : quiet).push(tilt);
+      (g.record.summary.migration === 'hot-giant' ? hot : quiet).push(tilt);
     }
     const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)]!;
     expect(median(quiet)).toBeGreaterThan(4);
@@ -434,7 +431,7 @@ describe('a thousand seeds', () => {
         if (values && Object.values(values.lost).some((x) => (x ?? 0) > 0)) lost++;
       }
       const after = new Map([...ws.bodies, ...ws.moons].map((b) => [b.id, b.mass]));
-      for (const f of [...g.summary.planets, ...g.summary.moons]) {
+      for (const f of [...g.record.summary.planets, ...g.record.summary.moons]) {
         expect(f.mass, `${ws.seed} ${f.id}`).toEqual(after.get(f.id));
       }
     }
@@ -781,7 +778,7 @@ describe('a thousand seeds', () => {
     const edges: number[] = [];
     let seas = 0;
     for (const { ws, g } of runs) {
-      const locked = new Set(g.summary.planets.filter((p) => p.locked).map((p) => p.id));
+      const locked = new Set(g.record.summary.planets.filter((p) => p.locked).map((p) => p.id));
       for (const { id, world: w, rotation } of Object.values(g.system.bodies)) {
         if (!w) continue;
         const what = `${ws.seed} ${id}`;
@@ -818,7 +815,7 @@ describe('a thousand seeds', () => {
     const ever = { snowball: 0, overturn: 0 };
     for (const { ws, g } of runs) {
       const { age } = ws.star!;
-      const listed = g.summary.episodes;
+      const listed = g.record.summary.episodes;
       expect(listed.every((e, k) => k === 0 || e.start >= listed[k - 1]!.start)).toBe(true);
       for (const [id, w] of Object.entries(ws.worlds)) {
         const s = ws.states[id]!;
@@ -881,7 +878,7 @@ describe('a thousand seeds', () => {
         expect(b.mass.rock, what).toBeCloseTo(before.mass.rock * (1 - blow.stripped), 9);
         expect(b.mass.iron, what).toBe(before.mass.iron);
         expect(ws.moons.some((m) => m.planetId === b.id && m.origin === 'impact')).toBe(false);
-        expect(g.summary.planets.find((p) => p.id === b.id)!.mass).toEqual(b.mass);
+        expect(g.record.summary.planets.find((p) => p.id === b.id)!.mass).toEqual(b.mass);
       }
     }
     expect(stripped).toBeGreaterThan(0);
@@ -989,7 +986,7 @@ describe('a thousand seeds', () => {
       for (const b of ws.bodies) {
         if (b.kind !== 'gas-giant' && b.kind !== 'ice-giant') continue;
         const disk = ws.moons.filter((m) => m.planetId === b.id && m.origin === 'disk');
-        const chain = g.summary.chains.find((c) => c.planetId === b.id);
+        const chain = g.record.summary.chains.find((c) => c.planetId === b.id);
         if (disk.length >= 2) {
           giants[b.kind][0]++;
           if (chain) giants[b.kind][1]++;
@@ -1002,7 +999,7 @@ describe('a thousand seeds', () => {
           continue;
         }
         // The inner two to four disk moons, inside out, as the facts give them.
-        const members = chain.moonIds.map((id) => g.summary.moons.find((m) => m.id === id)!);
+        const members = chain.moonIds.map((id) => g.record.summary.moons.find((m) => m.id === id)!);
         expect(members.length).toBeGreaterThanOrEqual(2);
         expect(members.length).toBeLessThanOrEqual(MAX_CHAIN);
         const byA = [...disk].sort((p, q) => p.a - q.a).slice(0, members.length);
@@ -1059,8 +1056,8 @@ describe('a thousand seeds', () => {
     let hazy = 0;
     for (const { ws, g } of runs) {
       const bodies = [
-        ...g.summary.planets.map((b) => ({ ...b, origin: undefined })),
-        ...g.summary.moons,
+        ...g.record.summary.planets.map((b) => ({ ...b, origin: undefined })),
+        ...g.record.summary.moons,
       ];
       for (const b of bodies) {
         const w = b.world;
@@ -1142,7 +1139,8 @@ describe('a thousand seeds', () => {
 
   it('converted moons and small bodies are all there, with names of their own (S14-21 to S14-24)', () => {
     for (const { ws, g } of runs) {
-      const { system, summary } = g;
+      const { system, record } = g;
+      const { summary } = record;
       const bodies = Object.values(system.bodies);
       const made = [...ws.bodies, ...ws.moons, ...ws.smallBodies];
       // The star, and its companion if it has one (S16b-9).
@@ -1193,7 +1191,7 @@ describe('a thousand seeds', () => {
 
   it('round a giant, converted moons stay inside 7% of the SOI or outside it (S14-9, S14-11)', () => {
     for (const { ws, g } of runs) {
-      for (const { id, kind } of g.summary.planets) {
+      for (const { id, kind } of g.record.summary.planets) {
         if (kind !== 'gas-giant' && kind !== 'ice-giant') continue;
         const { soiRadius, childIds } = g.system.bodies[id]!;
         for (const { a, e } of childIds.map((c) => g.system.bodies[c]!.orbit!)) {
@@ -1210,7 +1208,7 @@ describe('a thousand seeds', () => {
     const right: Record<MoonOrigin, number> = { disk: 0, capture: 0, impact: 0 };
     let backwardSpins = 0;
     for (const { ws, g } of runs) {
-      for (const { id, origin } of g.summary.moons) {
+      for (const { id, origin } of g.record.summary.moons) {
         const moon = g.system.bodies[id]!;
         all[origin]++;
         if (guessOrigin(g.system, moon) === origin) right[origin]++;
@@ -1300,7 +1298,7 @@ describe('a thousand seeds', () => {
     expect(strays.length / N).toBeGreaterThan(0.4);
     // A red giant may dry its comets out into asteroids (S16b-14).
     for (const { ws, g } of runs) {
-      if (!ws.star!.late) expect(g.summary.counts.comets, ws.seed).toBeGreaterThan(0);
+      if (!ws.star!.late) expect(g.record.summary.counts.comets, ws.seed).toBeGreaterThan(0);
     }
     expect(DWARF_PLANET_RADIUS).toBe(400);
     expect(stats.having.dwarfPlanet).toBeGreaterThan(0.2);
@@ -1345,8 +1343,8 @@ describe('a thousand seeds', () => {
     expect(byStarType.M.migration['compact-chain']).toBeGreaterThan(migration['compact-chain']);
     for (const { g } of runs) {
       const giantEvent =
-        g.summary.migration === 'hot-giant' || g.summary.migration === 'grand-tack';
-      expect(g.summary.migrationGiant !== undefined).toBe(giantEvent);
+        g.record.summary.migration === 'hot-giant' || g.record.summary.migration === 'grand-tack';
+      expect(g.record.summary.migrationGiant !== undefined).toBe(giantEvent);
     }
   });
 });
@@ -1378,9 +1376,13 @@ const MATERIAL_SHARES: Record<RawMaterialId, { any: [number, number]; rich?: [nu
 describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
   /** Every body's deposits in each system, from the summary (as on its `Body`). */
   const bodiesOf = (g: GeneratedSystem) => [
-    ...g.summary.planets.map((p) => ({ id: p.id, deposits: p.deposits, world: p.world })),
-    ...g.summary.moons.map((m) => ({ id: m.id, deposits: m.deposits, world: m.world })),
-    ...g.summary.smallBodies.map((b) => ({ id: b.id, deposits: b.deposits, world: undefined })),
+    ...g.record.summary.planets.map((p) => ({ id: p.id, deposits: p.deposits, world: p.world })),
+    ...g.record.summary.moons.map((m) => ({ id: m.id, deposits: m.deposits, world: m.world })),
+    ...g.record.summary.smallBodies.map((b) => ({
+      id: b.id,
+      deposits: b.deposits,
+      world: undefined,
+    })),
   ];
 
   it('every material in some system, each graded one rich in 1%; shares as measured', () => {
@@ -1605,7 +1607,7 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
         depositInputs(ws, stageRng(ws.seed, 'evolution')).map((i) => [i.id, i]),
       );
       for (const b of bodiesOf(g)) {
-        const what = `${g.summary.name} ${b.id}`;
+        const what = `${g.record.summary.name} ${b.id}`;
         expect(new Set(b.deposits.map((d) => d.material)).size, what).toBeLessThan(15);
         const rich = b.deposits.filter(
           (d) => d.grade === 'rich' && CONCENTRATED.includes(d.material),
@@ -1663,13 +1665,14 @@ describe('deposits over a thousand seeds (step 7 of sprint 16)', () => {
   it('nothing on a gaseous or Hycean body, something on every small body, as on its Body', () => {
     for (const { g } of runs) {
       for (const b of bodiesOf(g)) {
-        const what = `${g.summary.name} ${b.id}`;
+        const what = `${g.record.summary.name} ${b.id}`;
         if (b.world?.surface === 'gaseous' || b.world?.surface === 'hycean') {
           expect(b.deposits, what).toEqual([]);
         }
         expect(g.system.bodies[b.id]!.deposits, what).toEqual(b.deposits);
       }
-      for (const b of g.summary.smallBodies) expect(b.deposits.length, b.id).toBeGreaterThan(0);
+      for (const b of g.record.summary.smallBodies)
+        expect(b.deposits.length, b.id).toBeGreaterThan(0);
     }
   });
 
@@ -1747,12 +1750,12 @@ describe('wide binaries over a thousand seeds (S16b-2, S16b-6 to S16b-8)', () =>
       expect(c.mass).toBeLessThanOrEqual(ws.star!.mass);
       expect(c.mass).toBeGreaterThanOrEqual(MIN_COMPANION_MASS);
       expect(events(ws, COMPANION_ID)).toEqual(['formed']);
-      expect(g.summary.star.companion).toEqual(c);
+      expect(g.record.summary.star.companion).toEqual(c);
       const body = g.system.bodies[COMPANION_ID]!;
       expect([body.class, body.parentId, body.name]).toEqual([
         'star',
         g.system.rootId,
-        `${g.summary.name} B`,
+        `${g.record.summary.name} B`,
       ]);
       // The disk is cut at 0.9 of the stable limit, and that is logged (S16b-7, S16b-33).
       const cut = (ws.history[STAR_ID] ?? []).some(
@@ -1809,7 +1812,7 @@ describe('wide binaries over a thousand seeds (S16b-2, S16b-6 to S16b-8)', () =>
       if (logged.length === 1) {
         stretched++;
         const [id, h] = logged[0]!;
-        expect(g.summary.kozai, ws.seed).toBe(id);
+        expect(g.record.summary.kozai, ws.seed).toBe(id);
         const k = h.find((e) => e.event === 'kozai')!.data!;
         const planet = ws.bodies.find((b) => b.id === id)!;
         expect(Number(k['eTo'])).toBeGreaterThan(Number(k['eFrom']));
@@ -1818,11 +1821,11 @@ describe('wide binaries over a thousand seeds (S16b-2, S16b-6 to S16b-8)', () =>
         expect(planet.e).toBeLessThanOrEqual(Number(k['eTo']));
         expect(planet.i).toBe(Number(k['iTo']));
         expect(g.system.bodies[id]!.orbit!.i).toBe(planet.i);
-      } else expect(g.summary.kozai, ws.seed).toBeUndefined();
+      } else expect(g.record.summary.kozai, ws.seed).toBeUndefined();
       if (thrown.length === 1) ejected++;
     }
     for (const { ws, g } of runs) {
-      if (!ws.star!.companion) expect(g.summary.kozai).toBeUndefined();
+      if (!ws.star!.companion) expect(g.record.summary.kozai).toBeUndefined();
     }
     const share = (stretched + ejected) / binaries().length;
     expect(share).toBeGreaterThanOrEqual(0.01);
@@ -1868,10 +1871,10 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
         const near = b.orbit!.a * (1 - b.orbit!.e);
         if (!(near >= MIN_STAR_RADII * radiusKm)) expect.fail(`${ws.seed} ${b.id}`);
       }
-      const listed = g.summary.swallowed.map((b) => b.id);
+      const listed = g.record.summary.swallowed.map((b) => b.id);
       expect(listed, ws.seed).toEqual((ws.swallowed ?? []).map((b) => b.id));
-      expect(new Set(g.summary.swallowed.map((b) => b.name)).size).toBe(listed.length);
-      for (const { id, time } of g.summary.swallowed) {
+      expect(new Set(g.record.summary.swallowed.map((b) => b.name)).size).toBe(listed.length);
+      for (const { id, time } of g.record.summary.swallowed) {
         const last = ws.history[id]!.at(-1)!;
         expect(['swallowed', 'swallowed-with-planet'], `${ws.seed} ${id}`).toContain(last.event);
         expect(last.time).toBe(time);
@@ -1881,7 +1884,7 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
       if (listed.length > 0) swallowing++;
       // A thaw: frozen at turnoff, liquid since, and the log says when it melted; it may have
       // boiled again (S16c-47).
-      for (const id of g.summary.thawed) {
+      for (const id of g.record.summary.thawed) {
         expect(ws.star!.late, ws.seed).toBeDefined();
         const melted = ws.history[id]!.filter(
           (h) =>
@@ -1891,7 +1894,7 @@ describe('red giants over a thousand seeds (S16b-10 to S16b-15)', () => {
         expect(states[0], `${ws.seed} ${id}`).toBe('liquid');
         if (states.at(-1) !== 'liquid') boiled++;
       }
-      if (g.summary.thawed.length > 0) thawing++;
+      if (g.record.summary.thawed.length > 0) thawing++;
     }
     expect(swallowing).toBeGreaterThan(0);
     expect(thawing).toBeGreaterThan(0);
@@ -1987,7 +1990,7 @@ describe('belts over a thousand seeds (S16b-16 to S16b-19)', () => {
       expect(belts.length, ws.seed).toBe(ws.belts.length);
       for (const [k, belt] of belts.entries()) {
         const facts = ws.belts.find((b) => beltId(b.group) === belt.id)!;
-        const own = g.summary.smallBodies.filter((b) => b.group === facts.group);
+        const own = g.record.summary.smallBodies.filter((b) => b.group === facts.group);
         const at = `${ws.seed} ${belt.id}`;
         expect(belt, at).toMatchObject(facts.population!);
         expect(belt.inner).toBeCloseTo(facts.inner * AU_KM, 0);
@@ -2038,9 +2041,9 @@ describe('the asteroids outside the belts over a thousand seeds (step 16e of spr
   it('each group is on the system as in the summary, with its named bodies, from a planet that is there', () => {
     for (const { ws, g } of runs) {
       const groups = g.system.background ?? [];
-      expect(g.summary.background, ws.seed).toEqual(ws.background);
+      expect(g.record.summary.background, ws.seed).toEqual(ws.background);
       expect(groups.map((b) => b.id)).toEqual(ws.background.map(backgroundId));
-      const { smallBodies, planets } = g.summary;
+      const { smallBodies, planets } = g.record.summary;
       for (const [k, b] of groups.entries()) {
         const at = `${ws.seed} ${b.id}`;
         const facts = ws.background[k]!;
@@ -2094,7 +2097,7 @@ describe('the asteroids outside the belts over a thousand seeds (step 16e of spr
 describe('rings over a thousand seeds (S16b-20, S16b-21)', () => {
   const planets = () =>
     runs.flatMap(({ ws, g }) =>
-      g.summary.planets.map((facts) => ({ ws, g, facts, body: g.system.bodies[facts.id]! })),
+      g.record.summary.planets.map((facts) => ({ ws, g, facts, body: g.system.bodies[facts.id]! })),
     );
   const giant = (kind: string) => kind === 'gas-giant' || kind === 'ice-giant';
 
@@ -2115,7 +2118,7 @@ describe('rings over a thousand seeds (S16b-20, S16b-21)', () => {
 
   it('every ring fits its planet: above its air, inside the Roche limit, clear of moons', () => {
     for (const { ws, g, facts, body } of planets()) {
-      const made = g.summary.rings.find((r) => r.planetId === facts.id);
+      const made = g.record.summary.rings.find((r) => r.planetId === facts.id);
       const at = `${ws.seed} ${facts.id}`;
       expect(made !== undefined, at).toBe(body.rings !== undefined);
       if (!made || !body.rings) continue;
@@ -2159,7 +2162,7 @@ describe('rings over a thousand seeds (S16b-20, S16b-21)', () => {
 
 describe('rare seeds, found by a scan of 80 000', () => {
   const planetsOf = (seed: string) =>
-    generateSystem({ seed, epochJd: J2000_JD }).summary.planets.length;
+    generateSystem({ seed, epochJd: J2000_JD }).record.summary.planets.length;
 
   it('keeps a chain round a light red dwarf out where its planets have a sphere of influence', () => {
     for (const seed of ['perf-113', 'perf-16219', 'seed-17612', 'Tavira10334', 'x4740']) {

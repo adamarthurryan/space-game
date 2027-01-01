@@ -637,6 +637,30 @@ async function run(page, check) {
     `14. Shortlist lists "${shortlisted}", each with its own reason ("${[...reasons][0]}")`,
   );
   await page.screenshot({ path: resolve(outDir, 'systems-12-shortlist.png') });
+
+  // 15. The record after a load (S16e-7): a save doesn't hold it, so in a fresh page the job worker makes
+  // it again from the seed, and the History reads as it did in the new game.
+  const slot = await store(page, (g) => g.saves.getState().saveAs('Generated'));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__spaceGame?.frame);
+  await store(page, (g) => g.saves.getState().refresh());
+  const loaded = await store(page, (g, id) => g.saves.getState().load(id), slot.value);
+  await store(
+    page,
+    (g, id) => g.view.getState().select({ kind: 'body', id }),
+    opened.moon.parentId,
+  );
+  await page.locator('#inspector [role="tab"][data-tab="selection"]').click();
+  const toggle = inspector.getByRole('button', { name: 'History', exact: true });
+  await toggle.waitFor();
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  const again = inspector.getByRole('list', { name: /^History of / });
+  await again.waitFor();
+  const linesAgain = await again.getByRole('listitem').allTextContents();
+  check(
+    loaded.ok && linesAgain.join('\n') === lines.join('\n'),
+    `15. after a save, a reload and a load, its History is the same ${linesAgain.length} lines`,
+  );
 }
 
 smoke('Systems', run);

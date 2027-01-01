@@ -7,7 +7,8 @@
 import { AU_KM } from '../../foundation/math/units';
 import { normal, range, type Rng } from '../../foundation/math/rng';
 import { stableReach } from './companion';
-import { STAR_ID, type DiskFacts, type IceLines, type WorkingSystem } from './types';
+import type { DiskFacts, IceLines } from '../../model/system/record';
+import { STAR_ID, type WorkingSystem } from './types';
 
 /** K at 1 AU from a star of the Sun's luminosity (S13-14). */
 export const DISK_T_1AU = 280;

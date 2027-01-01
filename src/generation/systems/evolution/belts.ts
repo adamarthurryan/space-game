@@ -23,7 +23,8 @@ import { lateOrbitScale } from '../lateStar';
 import { equilibriumTemperatureAt, KG_PER_EARTH_MASS, smallRadiusKm, totalMass } from '../physical';
 import { purposeRng } from '../seed';
 import { IMPLANTED_CHANCE, IMPLANTED_FROM, INNER_ORIGIN_SHARE } from '../smallBodies';
-import type { BeltFacts, IceLines, StarFacts, WorkingSystem } from '../types';
+import type { BeltFacts, IceLines, StarFacts } from '../../../model/system/record';
+import type { WorkingSystem } from '../types';
 import { BROKEN_CORE_CHANCE, ICE_LOSS_TEMPERATURE } from './smallBodies';
 
 /** An asteroid belt's cumulative slope, uniform. */

@@ -4,7 +4,8 @@
  */
 
 import type { BodyId } from '../../model/system/body';
-import type { HistoryEntry, WorkingSystem } from './types';
+import type { HistoryEntry } from '../../model/system/record';
+import type { WorkingSystem } from './types';
 
 /**
  * Stage 4's slow drifts (S16b-61): they reshape an orbit over up to the star's whole age, dated

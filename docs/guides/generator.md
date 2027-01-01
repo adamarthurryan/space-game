@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** the close of sprint 16d, after its closing look. In that sprint `src/generation/systems/` gained facts for surfaces: each world's `seed`, `water`, `dried` seas, `ice.capEdge`, dated basins and `lavaCover`; and its counts of craters and basins were put right (`GENERATOR_VERSION` 14, `SAVE_VERSION` 8; sections 6 and 10). Nothing in the folder has changed since step 9c: the later steps and the closing changes were about how the facts are drawn, which has a guide of its own, [world-rendering.md](world-rendering.md). Section 11 has what the closing look decided for the next sprint. Sprint 16c's closing reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) show the systems as they were before steps 16c to 16f.
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** the close of sprint 16d, after its closing look. In that sprint `src/generation/systems/` gained facts for surfaces: each world's `seed`, `water`, `dried` seas, `ice.capEdge`, dated basins and `lavaCover`; and its counts of craters and basins were put right (`GENERATOR_VERSION` 14, `SAVE_VERSION` 8; sections 6 and 10). Nothing in the folder has changed since step 9c: the later steps and the closing changes were about how the facts are drawn, which has a guide of its own, [world-rendering.md](world-rendering.md). Section 11 has what the closing look decided for the next sprint. Sprint 16c's closing reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) show the systems as they were before steps 16c to 16f. Since then, sprint 16e's step 4 (the record: sections 1, 5, 9 and 11), which changed no system.
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -26,12 +26,15 @@ A guide to `src/generation/systems/`, the procedural star-system generator. Like
 A seed (any string, e.g. `seed-42` or `16c-10`) goes in; a whole star system at the present day comes out:
 
 ```ts
-generateSystem({ seed, epochJd }) → { system, summary, history }
+generateSystem({ seed, epochJd }) → { system, record }   // record: { seed, generator, summary, history }
 ```
 
 - **`system`** is an ordinary `BodySystem` (`model/system/`): the star, an optional companion star, planets, moons, asteroids, dwarf planets and comets on Keplerian rails, with spins, rings, belts and background groups, and for each planet and large moon a `WorldFacts` (surface, air, ocean, life, traits…) and a list of deposits. The game plays it exactly like the real Solar System.
-- **`summary`** is what the `BodySystem` doesn't say: each planet's kind and make-up, moons' origins and resonant chains, the star's late life, the companion, swallowed and thawed bodies, hidden results such as life under ice that ended. The browser, the statistics and the map's tints read it.
-- **`history`** is each body's log, from "collapsed" to "present-day", for the developer view and later for surveys and storytelling. A save doesn't hold it (decision 636); the closing look of sprint 16d replaces that with a record for each system (section 11).
+- **`record`** (`SystemRecord`) is how the system was made. Its types are in `model/system/record.ts`, below the generator, so that the map maker and anything above can read one. It is plain data, and the same for any epoch. Functions that work facts out of it are beside it, in `recordFacts.ts`. It has two parts:
+- **`record.summary`** is what the `BodySystem` doesn't say: each planet's kind and make-up, moons' origins and resonant chains, the star's late life, the companion, swallowed and thawed bodies, hidden results such as life under ice that ended. The browser, the statistics and the map's tints read it.
+- **`record.history`** is each body's log, from "collapsed" to "present-day", for the developer view and later for surveys and storytelling.
+
+A save holds the system but not the record. The app has the current game's in `app/store/systemRecord.ts`: a new game keeps the one made with its world, and a load makes it again from the seed, if the save is of today's `GENERATOR_VERSION`.
 
 The generator is **pure and deterministic**: the same seed and version always give the same system, to the bit, on any machine. It imports only `math/`, `orbital/`, `content/` and `model/system/` (the lint enforces it), so systems can be made and compared without a game: `npm run systems` runs thousands in seconds.
 
@@ -147,7 +150,7 @@ At each step a **context** gives the star then: luminosity (Gough 1981 brighteni
 
 ### State
 
-`BodyStateValues` (`state.ts`), what changes:
+`BodyStateValues` (`model/system/record.ts`, as a history's entries hold them), what changes:
 
 | Group | Values |
 | --- | --- |
@@ -390,11 +393,11 @@ The deposits are on each body and saved, and shown during play only with the dev
 - names (`names.ts`: the star's invented name, planets numbered outward, moons lettered, A and C numbers for asteroids and comets);
 - worlds and deposits attached.
 
-Then `summaryOf` makes the summary. Readers:
+Then `summaryOf` makes the summary, and `generateSystem` puts it in the record with the histories, the seed and `GENERATOR_VERSION`. Readers:
 
 | Reader | What |
 | --- | --- |
-| The map and inspector (`app/`) | the `BodySystem`; tints from the summary; traits and the character line |
+| The map and inspector (`app/`) | the `BodySystem`; tints; traits and the character line; from the record, a star's lost mass, interior heat and life under ice, and with the developer setting on the histories |
 | The system browser | `rowOf(summary)` per system (`stats.ts`), filters (traits, ongoing, life, companions…), diagram and detail |
 | `npm run systems` | the same rows aggregated: shares and spreads by star type, materials, what is found together, the Bodies block; `--csv`; `--detail` (`detailStats.ts`): per-system quintiles, per-planet and per-moon shares and profiles, beside the hand-classified Solar System (`solarReference.ts`) |
 | `npm run describe` | readable markdown of whole systems at the present day, and of the real Solar System; `--brief` for the short report |
@@ -435,14 +438,14 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 
 ### Decided at sprint 16d's closing look, for the next sprint
 
-From [16d-questions.md](../../planning/notes/16d-questions.md); the next sprint's plan is [sprint-16e.md](../../planning/sprint-16e.md), from the outline [handoff-16e.md](../../planning/notes/handoff-16e.md). None of it is built yet.
+From [16d-questions.md](../../planning/notes/16d-questions.md); the next sprint's plan is [sprint-16e.md](../../planning/sprint-16e.md), from the outline [handoff-16e.md](../../planning/notes/handoff-16e.md). Of these only the record is built, in step 4 of that sprint.
 
 - **The generator works out each magnetic field's strength and axis:** how far it leans from the spin, and which way. Now a world only has the `magnetic-field` trait or not, and the surface layer works out a strength and draws a lean from the seed (`fieldStrength`, `dipoleOf` in `model/surface/aurora.ts`).
 - **Also under hydrogen.** Sub-Neptunes' and Hycean worlds' fields go by size, inner heat and spin like any other's; some may have almost none. No sub-Neptune's field has been measured, so this is an informed estimate. Now all are taken to have one.
 - **How salty an ocean is,** which the generator doesn't work out yet.
 - **Whether a world once melted.** It may be readable from its history already; to be checked.
 - **Clues follow a world's past, not its deposits,** where that is plausible. Pale crust and stained pools on young ice are now drawn only where a deposit tells of them, so they give it away. A floated crust needs a deep ocean of melt on a body small enough to keep it, and stained pools need salty water that reaches the surface. Sources are to be checked.
-- **The whole generation record is a data file for each system:** its bodies, summary and every body's history, which the map maker, saves and the rest can read. It replaces decision 636, by which the history isn't saved, and adding facts to the save one by one. Six systems measured 134 to 232 KB as JSON, 30 to 49 compressed. `HistoryEntry` lives in `generation/`, above the map maker in `model/`, so its type must move down. A system's age, which aurorae now read off its oldest ground, comes with it.
+- **The whole generation record is a data file for each system:** its bodies, summary and every body's history, which the map maker, saves and the rest can read. It replaces decision 636, by which the history isn't saved, and adding facts to the save one by one. Six systems measured 134 to 232 KB as JSON, 30 to 49 compressed. **Built so far** (sprint 16e's step 4): the record's types in `model/`, and one way to the current game's (section 1). Keeping it on disk beside the maps is step 7's. The map maker doesn't read it yet; a system's age, which aurorae now read off its oldest ground, comes with it.
 - **A fixed set of systems,** chosen for how interesting they are, with their maps made ahead of time. How many, how they are chosen, and whether any other seed can still be played are undecided.
 - **Kept as they are:** deposits buried under newer ground, which only a survey finds; and `continental` worlds with no land to show (Eileso V), which count as "oceans and land" by their water's depth.
 

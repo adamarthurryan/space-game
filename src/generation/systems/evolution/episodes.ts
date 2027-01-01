@@ -20,7 +20,12 @@
 
 import { next, range, type Rng } from '../../../foundation/math/rng';
 import { strippedOff } from '../giantImpacts';
-import type { EpisodeFacts, EpisodeKind, HistoryEntry } from '../types';
+import type {
+  EpisodeFacts,
+  EpisodeKind,
+  HistoryEntry,
+  BodyStateValues,
+} from '../../../model/system/record';
 import {
   fluxOf,
   hasSurface,
@@ -35,13 +40,7 @@ import {
 } from './processes';
 import { MAX_REPEATS } from './rule';
 import { PLATES_HEAT, PLATES_MASS } from './rules/interior';
-import {
-  isGiant,
-  OUTGAS_N2,
-  type BodyFixed,
-  type BodyStateValues,
-  type StepContext,
-} from './state';
+import { isGiant, OUTGAS_N2, type BodyFixed, type StepContext } from './state';
 
 type Changes = Partial<BodyStateValues>;
 

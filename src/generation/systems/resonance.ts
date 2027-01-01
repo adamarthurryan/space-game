@@ -23,7 +23,7 @@ import { next, type Rng } from '../../foundation/math/rng';
 import { TWO_PI } from '../../foundation/math/units';
 import { totalMass } from './physical';
 import { EARTH_MASSES_PER_SUN, spacedEnough } from './spacing';
-import type { Ingredient, PlanetKind } from './types';
+import type { Ingredient, PlanetKind } from '../../model/system/record';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 

@@ -13,5 +13,5 @@ const { module } = await runnerImport(resolve(root, 'src/generation/systems/find
   configFile: false,
 });
 
-/** The first seed whose system `pick` finds something in: `{ seed, found, system, summary }`. */
+/** The first seed whose system `pick` finds something in: `{ seed, found, system, record }`. */
 export const findSystem = module.findSystem;

@@ -49,14 +49,8 @@ import {
 } from './physical';
 import { purposeRng } from './seed';
 import { addSmallBodies } from './smallBodies';
-import {
-  STAR_ID,
-  type HistoryEntry,
-  type SystemRate,
-  type WorkingBody,
-  type WorkingMoon,
-  type WorkingSystem,
-} from './types';
+import type { HistoryEntry, SystemRate } from '../../model/system/record';
+import { STAR_ID, type WorkingBody, type WorkingMoon, type WorkingSystem } from './types';
 
 /** Basins on the Moon per crater of 1 km or more per km². */
 const MOON_BASINS = MOON_AREA * BASIN_KM ** -CRATER_SLOPE;

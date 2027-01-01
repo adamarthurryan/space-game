@@ -8,11 +8,11 @@
 import { describe, expect, it } from 'vitest';
 import { RULES } from './evolution/rules';
 import { COMPLEX_LIFE_YEARS, OXYGEN_LIFE_YEARS, SENTIENT_LIFE_YEARS } from './evolution/rules/life';
-import { FREE_E, IO_E, tidalHeatOf, type BodyStateValues } from './evolution/state';
+import type { BodyStateValues, HistoryEntry } from '../../model/system/record';
+import { FREE_E, IO_E, tidalHeatOf } from './evolution/state';
 import { OCEAN_HEAT } from './evolution/processes';
 import { EARTH, evolveMade, MARS, MOON, rockyWater, SUN, type Made } from './evolution/testBodies';
 import { presentDay } from './evolution/presentDay';
-import type { HistoryEntry } from './types';
 import { PLUME_DUTY, worldAlone } from './evolution/traits';
 import {
   LIFE_STATES,

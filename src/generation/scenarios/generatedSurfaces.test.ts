@@ -35,7 +35,10 @@ describe('generated worlds’ surfaces', () => {
   };
 
   const check = (n: number) => {
-    const { system, summary } = generateSystem({ seed: `seed-${n}`, epochJd: J2000_JD });
+    const {
+      system,
+      record: { summary },
+    } = generateSystem({ seed: `seed-${n}`, epochJd: J2000_JD });
     for (const planet of summary.planets) {
       const input = surfaceInputOf(system, planet.id)!;
       const what = `seed-${n} ${planet.id}`;

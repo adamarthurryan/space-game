@@ -7,7 +7,8 @@
 import { clearedAtDate, impactHeat, MELT_ICE, MELT_ROCK } from '../craters';
 import { COVER_FULL_DEPTH, depthOf, hasSurface, MOLTEN_SURFACE } from '../processes';
 import type { Rule } from '../rule';
-import type { BodyFixed, BodyStateValues } from '../state';
+import type { BodyStateValues } from '../../../../model/system/record';
+import type { BodyFixed } from '../state';
 
 /** A crater at least this wide (km) on a body with a crust and water starts hot water in it. */
 export const HOT_WATER_CRATER_KM = 100;

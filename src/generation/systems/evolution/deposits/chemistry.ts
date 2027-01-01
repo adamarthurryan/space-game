@@ -7,7 +7,8 @@
 
 import { normal, type Rng } from '../../../../foundation/math/rng';
 import { ELEMENT_KEYS } from '../../cloud';
-import type { Chemistry, ElementMix, IceLines, StarFacts } from '../../types';
+import type { ElementMix, IceLines, StarFacts } from '../../../../model/system/record';
+import type { Chemistry } from '../../types';
 
 /** σ of a body's own log-normal scatter round the system's ratios (S16-4). Phosphorus is wider:
  *  Mars holds about ten times Earth's. */

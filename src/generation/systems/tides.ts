@@ -20,7 +20,8 @@ import {
   radiusOf,
   totalMass,
 } from './physical';
-import type { StarFacts, WorkingBody } from './types';
+import type { StarFacts } from '../../model/system/record';
+import type { WorkingBody } from './types';
 
 /** The day a planet's spin is assumed to start with, for the locking time, s. */
 const INITIAL_DAY = 12 * SECONDS_PER_HOUR;

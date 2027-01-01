@@ -7,7 +7,8 @@
 import { next, range, type Rng } from '../../foundation/math/rng';
 import type { BodyId } from '../../model/system/body';
 import { purposeRng } from './seed';
-import type { GiantImpact, Ingredient, StarFacts, WorkingBody, WorkingSystem } from './types';
+import type { GiantImpact, Ingredient, StarFacts } from '../../model/system/record';
+import type { WorkingBody, WorkingSystem } from './types';
 import { isLocked } from './tides';
 
 /**

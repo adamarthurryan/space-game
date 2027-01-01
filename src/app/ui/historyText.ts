@@ -4,7 +4,8 @@
  * own (`ruleText`, S15-11); stages 1 to 5 log plain data (S13-6), put into words here. Pure.
  */
 
-import { ruleText, type HistoryEntry } from '../../generation/systems/types';
+import type { HistoryEntry } from '../../model/system/record';
+import { ruleText } from '../../generation/systems/types';
 import type { BodyId } from '../../model/system/body';
 import { formatPressure, formatTemperature } from './format';
 import { GAS_NAME } from './panels/worldText';

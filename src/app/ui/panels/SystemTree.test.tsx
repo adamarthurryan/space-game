@@ -151,7 +151,11 @@ describe('SystemTree', () => {
 describe('SystemTree in a generated system (S14-25)', () => {
   const { seed } = findSystem(
     'two comets and two asteroids',
-    ({ summary: { counts } }) => counts.comets > 1 && counts.asteroids > 1,
+    ({
+      record: {
+        summary: { counts },
+      },
+    }) => counts.comets > 1 && counts.asteroids > 1,
   );
   const PARAMS = generatedParams(seed);
   beforeEach(() => {

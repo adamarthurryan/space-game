@@ -50,14 +50,8 @@ import {
   type Step,
 } from './processes';
 import { vapourPressureOf } from './condense';
-import {
-  EARTH_OCEAN,
-  isGiant,
-  startOf,
-  type BodyFixed,
-  type BodyStateValues,
-  type StepContext,
-} from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import { EARTH_OCEAN, isGiant, startOf, type BodyFixed, type StepContext } from './state';
 
 // Nothing imported from `processes.ts` is read at the top level here, and `iceLoss` and
 // `iceOutgassing` are function declarations, since the two modules import each other.

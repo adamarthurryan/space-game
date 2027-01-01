@@ -36,7 +36,8 @@ import type { DepositInput } from './evolution/deposits/rule';
 import { presentDay } from './evolution/presentDay';
 import { RULES } from './evolution/rules';
 import { brokenCoreMass, evolveSmallBody } from './evolution/smallBodies';
-import { tidalHeatOf, type BodyFixed, type BodyStateValues } from './evolution/state';
+import type { BodyStateValues, ElementMix, HistoryEntry } from '../../model/system/record';
+import { tidalHeatOf, type BodyFixed } from './evolution/state';
 import {
   DISK,
   EARTH,
@@ -49,7 +50,7 @@ import {
 } from './evolution/testBodies';
 import { smallMassOf } from './physical';
 import { bodyRate, MOON_SPEED } from './impactRate';
-import type { ElementMix, HistoryEntry, WorkingSmallBody } from './types';
+import type { WorkingSmallBody } from './types';
 
 const RUNS = 200;
 /** The most streams tried for a body whose runs are filtered by their history. */

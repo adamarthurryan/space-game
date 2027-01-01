@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { StarFacts } from '../types';
+import type { StarFacts, BodyStateValues } from '../../../model/system/record';
 import { stepContexts } from './evolve';
 import { fluxFactor } from '../physical';
 import { notableGases, presentDay } from './presentDay';
@@ -49,7 +49,6 @@ import {
   E_DAMP_TIME,
   startingLayering,
   tidalHeatAt,
-  type BodyStateValues,
 } from './state';
 import {
   DISK,

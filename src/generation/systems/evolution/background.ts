@@ -25,14 +25,8 @@ import { KG_PER_EARTH_MASS, smallRadiusKm, totalMass } from '../physical';
 import { purposeRng } from '../seed';
 import { beltInnerLimit, INNER_ORIGIN_SHARE, STRAY_DEPTH } from '../smallBodies';
 import { EARTH_MASSES_PER_SUN } from '../spacing';
-import type {
-  BackgroundFacts,
-  IceLines,
-  SmallBodyGroup,
-  WorkingBody,
-  WorkingSmallBody,
-  WorkingSystem,
-} from '../types';
+import type { BackgroundFacts, IceLines, SmallBodyGroup } from '../../../model/system/record';
+import type { WorkingBody, WorkingSmallBody, WorkingSystem } from '../types';
 import {
   BELT_DENSITY,
   countOver,

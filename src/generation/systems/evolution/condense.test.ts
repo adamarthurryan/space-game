@@ -18,7 +18,8 @@ import {
   surfaceTemperatureOf,
 } from './processes';
 import { presentDay } from './presentDay';
-import { startingValues, type BodyStateValues } from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import { startingValues } from './state';
 import { DISK, EARTH, evolveMade, fixedOf, MARS, rockyWater, SUN } from './testBodies';
 
 const today = stepContexts(SUN, { disk: DISK }).at(-1)!;

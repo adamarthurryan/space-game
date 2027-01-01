@@ -37,7 +37,7 @@ import type {
   PlanetFacts,
   StarType,
   SystemSummary,
-} from './types';
+} from '../../model/system/record';
 
 // ---- Ranges of seeds -------------------------------------------------------------------------
 

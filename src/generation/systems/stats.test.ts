@@ -18,7 +18,13 @@ import {
   togetherOf,
   type SystemRow,
 } from './stats';
-import type { MoonFacts, PlanetFacts, RingFacts, SmallBodyFacts, SystemSummary } from './types';
+import type {
+  MoonFacts,
+  PlanetFacts,
+  RingFacts,
+  SmallBodyFacts,
+  SystemSummary,
+} from '../../model/system/record';
 
 const noMass = { iron: 0, rock: 0, water: 0, ices: 0, gas: 0 };
 
@@ -549,7 +555,7 @@ describe('systemRows', () => {
   it('is the row of each seed’s system, in order', () => {
     const seeds = seedsOf({ prefix: 'Tavira', from: 1, count: 3 });
     expect(systemRows(seeds)).toEqual(
-      seeds.map((seed) => rowOf(generateSystem({ seed, epochJd: J2000_JD }).summary)),
+      seeds.map((seed) => rowOf(generateSystem({ seed, epochJd: J2000_JD }).record.summary)),
     );
     expect(systemRows([])).toEqual([]);
     expect(() => systemRows(['fine', 'a/b'])).toThrow('Seed "a/b"');

@@ -22,7 +22,8 @@ import {
 } from './cloud';
 import { emptyWorkingSystem } from './generate';
 import { purposeRng, stageRng } from './seed';
-import { STAR_ID, type StarType } from './types';
+import type { StarType } from '../../model/system/record';
+import { STAR_ID } from './types';
 
 describe('the star from its mass (S13-11)', () => {
   it("the Sun's mass gives the Sun", () => {

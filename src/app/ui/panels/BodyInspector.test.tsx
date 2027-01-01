@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createGeneratedWorld } from '../../../generation/scenarios/generatedScenario';
@@ -12,6 +12,7 @@ import {
 import { findSystem } from '../../../generation/systems/findSystem';
 import { GENERATOR_VERSION } from '../../../generation/systems/types';
 import { useSettings } from '../../store/settings';
+import { forgetRecord, keepRecord } from '../../store/systemRecord';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { BodyInspector } from './BodyInspector';
@@ -100,13 +101,13 @@ describe('BodyInspector', () => {
 describe('BodyInspector: a generated body (S15-37)', () => {
   const SEED = 'seed-12';
   const params = { kind: 'generated' as const, seed: SEED, epochJd: SANDBOX_EPOCH_JD };
+  /** As a new game does, so its record is there at once. */
   const open = (generator = GENERATOR_VERSION, seed = SEED) =>
-    act(() =>
-      useWorld.setState({
-        world: createGeneratedWorld(seed, SANDBOX_EPOCH_JD, DEFAULT_IMPACT_LEAD),
-        scenario: { seed: 0, params: { ...params, seed, generator } },
-      }),
-    );
+    act(() => {
+      const { world, record } = createGeneratedWorld(seed, SANDBOX_EPOCH_JD, DEFAULT_IMPACT_LEAD);
+      keepRecord(record);
+      useWorld.setState({ world, scenario: { seed: 0, params: { ...params, seed, generator } } });
+    });
   const valueOf = (region: string, label: string) =>
     within(screen.getByRole('region', { name: region })).getByText(label).nextElementSibling
       ?.textContent;
@@ -140,10 +141,16 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   });
 
   it('calls an evolved star by its phase, with its radius and lost mass (S16b-25)', () => {
-    const { seed, summary } = findSystem(
+    const {
+      seed,
+      record: { summary },
+    } = findSystem(
       'a red giant that has lost mass',
-      ({ summary: { star } }) =>
-        star.late?.phase === 'red-giant' && star.mass - star.late.mass > 0.002,
+      ({
+        record: {
+          summary: { star },
+        },
+      }) => star.late?.phase === 'red-giant' && star.mass - star.late.mass > 0.002,
     );
     const { type, late, mass } = summary.star;
     open(GENERATOR_VERSION, seed);
@@ -162,9 +169,17 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   });
 
   it('says how warm a body’s interior is, but not from another generator’s save (S16b-68)', () => {
-    const { seed, found, summary } = findSystem(
+    const {
+      seed,
+      found,
+      record: { summary },
+    } = findSystem(
       'a planet with an ocean under ice and a fair heat of its own',
-      ({ summary: { planets, heat } }) =>
+      ({
+        record: {
+          summary: { planets, heat },
+        },
+      }) =>
         planets.find((p) => {
           const { total = 0, tidal = 0 } = heat[p.id] ?? {};
           return p.world?.ocean === 'under-ice' && total > 0.2 && tidal === 0;
@@ -184,7 +199,11 @@ describe('BodyInspector: a generated body (S15-37)', () => {
   it('says when there is life under the ice (S16b-67)', () => {
     const { seed, found } = findSystem(
       'a moon with simple life under its ice, still there',
-      ({ summary: { moons, hidden } }) =>
+      ({
+        record: {
+          summary: { moons, hidden },
+        },
+      }) =>
         moons.find((m) => m.world?.life === 'none' && hidden[m.id]?.lifeUnderIce === 'simple')?.id,
     );
     open(GENERATOR_VERSION, seed);
@@ -279,6 +298,25 @@ describe('BodyInspector: a generated body (S15-37)', () => {
     expect(
       screen.getByText("The generator has changed since this save, so its history can't be shown"),
     ).toBeTruthy();
+  });
+
+  it('says that the history is being worked out after a load, then shows it (S16e-7)', async () => {
+    useSettings.getState().setDeveloper('generatorHistory', true);
+    forgetRecord();
+    act(() => {
+      const { world } = createGeneratedWorld(SEED, SANDBOX_EPOCH_JD, DEFAULT_IMPACT_LEAD);
+      const loaded = { ...params, generator: GENERATOR_VERSION };
+      useWorld.setState({ world, scenario: { seed: 0, params: loaded } });
+    });
+    render(<BodyInspector />);
+    const planet = planetWithWorld();
+    select(planet.id);
+    // With no `await` yet, so before the run.
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    expect(screen.getByText('Working out the history…')).toBeTruthy();
+    expect(screen.queryByText('Interior heat')).toBeNull();
+    expect(await screen.findByRole('list', { name: `History of ${planet.name}` })).toBeTruthy();
+    expect(screen.getByText('Interior heat')).toBeTruthy();
   });
 
   it('has no World or History for a real body', () => {

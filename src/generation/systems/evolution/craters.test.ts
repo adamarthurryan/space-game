@@ -12,7 +12,7 @@ import {
   type Target,
 } from '../impactRate';
 import { EARTH_RADIUS_KM } from '../physical';
-import type { StarFacts, SystemRate } from '../types';
+import type { StarFacts, SystemRate } from '../../../model/system/record';
 import {
   airShield,
   bombardment,

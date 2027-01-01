@@ -19,7 +19,7 @@
  */
 
 import { distanceAtTemperature, ICE_LINE_TEMPERATURE } from './disk';
-import type { DiskFacts, StarFacts } from './types';
+import type { DiskFacts, StarFacts } from '../../model/system/record';
 
 const JUPITER_MASS = 317.8;
 /** Earth radii: Jupiter's mean radius (69 911 km). */

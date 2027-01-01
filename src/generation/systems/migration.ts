@@ -39,14 +39,8 @@ import {
   minOuterDistance,
   spacingViolations,
 } from './spacing';
-import type {
-  DiskFacts,
-  HistoryEntry,
-  MigrationKind,
-  StarType,
-  WorkingBody,
-  WorkingSystem,
-} from './types';
+import type { DiskFacts, HistoryEntry, MigrationKind, StarType } from '../../model/system/record';
+import type { WorkingBody, WorkingSystem } from './types';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 

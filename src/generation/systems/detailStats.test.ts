@@ -31,7 +31,7 @@ import {
   SOLAR_SURFACES,
   solarSystemRecord,
 } from './solarReference';
-import type { MoonFacts, PlanetFacts, SmallBodyFacts } from './types';
+import type { MoonFacts, PlanetFacts, SmallBodyFacts } from '../../model/system/record';
 
 const noMass = { iron: 0, rock: 0, water: 0, ices: 0, gas: 0 };
 const dep = (material: RawMaterialId, grade: DepositGrade): Deposit => ({

@@ -15,13 +15,8 @@ import { COMPANION_ID, companionName, drawCompanion } from './companion';
 import { RGB_END, withLateLife } from './lateStar';
 import { starName } from './names';
 import { purposeRng, stageRng } from './seed';
-import {
-  STAR_ID,
-  type ElementMix,
-  type StarFacts,
-  type StarType,
-  type WorkingSystem,
-} from './types';
+import type { ElementMix, StarFacts, StarType } from '../../model/system/record';
+import { STAR_ID, type WorkingSystem } from './types';
 
 /** The element ratios, in drawing order. */
 export const ELEMENT_KEYS: readonly (keyof ElementMix)[] = [

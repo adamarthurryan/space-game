@@ -9,6 +9,7 @@ import { addAlarm } from '../../model/sim/alarms';
 import { GENERATOR_VERSION } from '../systems/types';
 import { createShip } from '../../model/sim/ship';
 import { addShip, createWorld, type World } from '../../model/sim/world';
+import type { SystemRecord } from '../../model/system/record';
 import { createGeneratedWorld } from './generatedScenario';
 import { generateRealSystem } from './realSystem';
 import { sandboxShips } from './sandboxShips';
@@ -61,12 +62,21 @@ export function scenarioSeed(params: ScenarioParams): number {
 }
 
 /** The world a scenario starts from. Deterministic. */
-export function createScenario(params: ScenarioParams): World {
+export const createScenario = (params: ScenarioParams): World => startScenario(params).world;
+
+/**
+ * The world a scenario starts from, with its system's record (S16e-7 in planning/sprint-16e.md), for a
+ * new game to keep; null for a system that wasn't generated. Deterministic.
+ */
+export function startScenario(params: ScenarioParams): {
+  world: World;
+  record: SystemRecord | null;
+} {
   switch (params.kind) {
     case 'sandbox':
-      return createSandboxWorld(params.epochJd);
+      return { world: createSandboxWorld(params.epochJd), record: null };
     case 'stress':
-      return createStressWorld(params.seed, { ships: params.ships });
+      return { world: createStressWorld(params.seed, { ships: params.ships }), record: null };
     case 'generated':
       return createGeneratedWorld(params.seed, params.epochJd, DEFAULT_IMPACT_LEAD);
     default: {

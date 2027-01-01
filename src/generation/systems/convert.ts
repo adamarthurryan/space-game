@@ -81,15 +81,8 @@ import { bodyRng, purposeRng, stageRng } from './seed';
 import { smallBodyClass } from './smallBodies';
 import { tiltIsFree } from './giantImpacts';
 import { isLocked } from './tides';
-import {
-  STAR_ID,
-  type MoonFacts,
-  type PlanetFacts,
-  type SmallBodyFacts,
-  type WorkingMoon,
-  type WorkingSmallBody,
-  type WorkingSystem,
-} from './types';
+import type { MoonFacts, PlanetFacts, SmallBodyFacts } from '../../model/system/record';
+import { STAR_ID, type WorkingMoon, type WorkingSmallBody, type WorkingSystem } from './types';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 

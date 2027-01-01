@@ -25,7 +25,8 @@ import { iceLinesFor } from './disk';
 import { emptyWorkingSystem, runStages } from './generate';
 import { bodyRng, stageRng } from './seed';
 import { spacingViolations } from './spacing';
-import type { DiskFacts, WorkingSystem } from './types';
+import type { DiskFacts } from '../../model/system/record';
+import type { WorkingSystem } from './types';
 
 describe('limitedSolids', () => {
   it('leaves a light core alone, and holds a heavy one below the ceiling, still rising', () => {

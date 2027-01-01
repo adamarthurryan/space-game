@@ -107,7 +107,10 @@ describe('stage 6, evolution (S15-1)', () => {
 
   it('fills the summary’s new fields, and puts each world on its body (S15-31)', () => {
     const ws = runStages('42');
-    const { summary, system } = generateSystem({ seed: '42', epochJd: J2000_JD });
+    const {
+      system,
+      record: { summary },
+    } = generateSystem({ seed: '42', epochJd: J2000_JD });
     for (const [id, h] of Object.entries(summary.hidden)) {
       const { lifeUnderIce, lifeEnded } = ws.states[id]!;
       expect(h).toEqual(lifeEnded === undefined ? { lifeUnderIce } : { lifeUnderIce, lifeEnded });

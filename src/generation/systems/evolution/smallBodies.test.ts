@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../foundation/math/rng';
 import { densityOf, EARTH_RADIUS_KM, smallMassOf, smallRadiusKm, totalMass } from '../physical';
 import { ruleText } from '../types';
-import type { SmallBodyGroup, WorkingSmallBody } from '../types';
+import type { SmallBodyGroup } from '../../../model/system/record';
+import type { WorkingSmallBody } from '../types';
 import {
   BROKEN_CORE_CHANCE,
   BROKEN_IRON_SHARE,

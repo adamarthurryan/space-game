@@ -19,13 +19,8 @@ import {
   WEATHERING_AIR,
 } from './processes';
 import { IMPACT_RULES } from './rules/impacts';
-import {
-  coatingOf,
-  MAGNETOSPHERE_RADII,
-  startingValues,
-  type BodyFixed,
-  type BodyStateValues,
-} from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import { coatingOf, MAGNETOSPHERE_RADII, startingValues, type BodyFixed } from './state';
 import { DISK, EARTH, evolveMade, fixedOf, SUN, TITAN, type Made } from './testBodies';
 import {
   dutyCycleDraws,

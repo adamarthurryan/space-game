@@ -2,7 +2,8 @@
 
 import { hasSeas, hasSurface, type Step } from '../processes';
 import { reachedThisStep, type Rule } from '../rule';
-import { isGiant, type BodyStateValues, type StepContext } from '../state';
+import type { BodyStateValues } from '../../../../model/system/record';
+import { isGiant, type StepContext } from '../state';
 
 /**
  * Without oxygen-making life (whose `oxidising-by-life` is logged by `life.ts`), a body whose surface has been wet this many years has one chance of

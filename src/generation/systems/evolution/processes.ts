@@ -22,7 +22,7 @@
 
 import { AU_KM, G as G_KM, SECONDS_PER_JULIAN_YEAR } from '../../../foundation/math/units';
 import type { AtmosphereGas } from '../../../model/system/body';
-import type { HistoryEntry } from '../types';
+import type { HistoryEntry, BodyStateValues } from '../../../model/system/record';
 import {
   AIR_TOP,
   EARTH_RADIUS_KM,
@@ -65,7 +65,7 @@ import {
   OUTGAS_N2,
   tidalHeatAt,
 } from './state';
-import type { BodyFixed, BodyStateValues, StepContext } from './state';
+import type { BodyFixed, StepContext } from './state';
 
 /** A threshold a process crossed (S15-9): logged, with exactly the values it changed. */
 export interface Crossing {

@@ -20,13 +20,8 @@ import { emptyWorkingSystem } from './generate';
 import { settledTime } from './history';
 import { CRUST_DELAY, DATED_BASINS, SPIKE_TIME, MAX_CRATER_RADII } from './impactRate';
 import { radiusOf, smallRadiusKm, totalMass } from './physical';
-import {
-  STAR_ID,
-  type Ingredient,
-  type WorkingBody,
-  type WorkingMoon,
-  type WorkingSystem,
-} from './types';
+import type { Ingredient } from '../../model/system/record';
+import { STAR_ID, type WorkingBody, type WorkingMoon, type WorkingSystem } from './types';
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
 const LIFETIME = 5e6;

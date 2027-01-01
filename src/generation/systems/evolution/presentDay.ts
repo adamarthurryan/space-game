@@ -59,7 +59,8 @@ import {
   surfaceVolcanic,
 } from './processes';
 import { makesOxygen, oxygenFading } from './rules/life';
-import { isGiant, type BodyFixed, type BodyStateValues } from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import { isGiant, type BodyFixed } from './state';
 
 /** Air under this, bar, is none: the top of an atmosphere (S15-32), so an airless body. */
 export const AIRLESS = AIR_TOP;

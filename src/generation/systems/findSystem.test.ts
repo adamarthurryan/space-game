@@ -3,8 +3,12 @@ import { findSystem } from './findSystem';
 
 describe('findSystem', () => {
   it('gives the first seed with the feature, with what was found', () => {
-    const { seed, found, summary } = findSystem('a gas giant', (g) =>
-      g.summary.planets.find((p) => p.kind === 'gas-giant'),
+    const {
+      seed,
+      found,
+      record: { summary },
+    } = findSystem('a gas giant', (g) =>
+      g.record.summary.planets.find((p) => p.kind === 'gas-giant'),
     );
     expect(seed).toMatch(/^seed-\d+$/);
     expect(summary.planets).toContain(found);

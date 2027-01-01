@@ -65,7 +65,7 @@ const { seed: LIT, found: lit } = findSystem(
 /** Another system to change to, with a world of seas and land and a gas giant to look at. */
 const { seed: NEXT, found: next } = findSystem(
   'a continental planet and a gas giant',
-  ({ system, summary }) => {
+  ({ system, record: { summary } }) => {
     const sea = Object.values(system.bodies).find(
       (b) => b.world?.surface === 'continental' && b.world.water.cover > 0.2,
     )?.id;

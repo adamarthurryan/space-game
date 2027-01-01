@@ -21,19 +21,21 @@ describe('generateSystem (S13-1)', () => {
     expect(generateSystem({ seed: ' 42 ', epochJd: J2000_JD })).toEqual(
       generateSystem({ seed: String(42), epochJd: J2000_JD }),
     );
-    expect(generateSystem({ seed: 'other', epochJd: J2000_JD }).summary).not.toEqual(a.summary);
+    expect(generateSystem({ seed: 'other', epochJd: J2000_JD }).record.summary).not.toEqual(
+      a.record.summary,
+    );
   });
 
   it('gives a valid system with a star, and survives a JSON round trip', () => {
     const g = generateSystem({ seed: 'abc', epochJd: J2000_JD });
     expect(validateBodySystem(g.system)).toEqual([]);
-    const { planets, moons, smallBodies } = g.summary;
+    const { planets, moons, smallBodies } = g.record.summary;
     const made = [...planets, ...moons, ...smallBodies].map((b) => b.id);
     expect(moons.length).toBeGreaterThan(0);
     expect(Object.keys(g.system.bodies)).toEqual([STAR_ID, ...made]);
     const star = g.system.bodies[STAR_ID]!;
-    expect(star.star?.type).toBe(g.summary.star.type);
-    expect(g.history[STAR_ID]!.length).toBeGreaterThan(0);
+    expect(star.star?.type).toBe(g.record.summary.star.type);
+    expect(g.record.history[STAR_ID]!.length).toBeGreaterThan(0);
     expect(JSON.parse(JSON.stringify(g))).toEqual(g);
   });
 
@@ -44,7 +46,7 @@ describe('generateSystem (S13-1)', () => {
 
   it('records a few seeds, so an accidental change shows up', () => {
     const facts = ['1', 'Tavira', 'sprint-13'].map((seed) => {
-      const { star, disk } = generateSystem({ seed, epochJd: J2000_JD }).summary;
+      const { star, disk } = generateSystem({ seed, epochJd: J2000_JD }).record.summary;
       return {
         seed,
         type: star.type,
@@ -126,7 +128,10 @@ describe('generateSystem (S13-1)', () => {
 
   it('records the planets of a few seeds, rounded', () => {
     const planets = ['1', 'Tavira', 'sprint-13'].map((seed) => {
-      const { system, summary } = generateSystem({ seed, epochJd: J2000_JD });
+      const {
+        system,
+        record: { summary },
+      } = generateSystem({ seed, epochJd: J2000_JD });
       return {
         seed,
         name: summary.name,

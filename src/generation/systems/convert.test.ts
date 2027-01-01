@@ -36,14 +36,8 @@ import { iceLinesFor } from './disk';
 import { emptyWorkingSystem, generateSystem, runStages } from './generate';
 import { seedsOf } from './stats';
 import { AIR_TOP, GM_EARTH, GM_SUN, smallMassOf, smallRadiusKm } from './physical';
-import type {
-  Ingredient,
-  StarFacts,
-  WorkingBody,
-  WorkingMoon,
-  WorkingSmallBody,
-  WorkingSystem,
-} from './types';
+import type { Ingredient, StarFacts } from '../../model/system/record';
+import type { WorkingBody, WorkingMoon, WorkingSmallBody, WorkingSystem } from './types';
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
 

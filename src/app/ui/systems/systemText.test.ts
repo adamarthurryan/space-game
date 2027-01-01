@@ -3,7 +3,7 @@ import { J2000_JD } from '../../../foundation/math/time';
 import { findSystem } from '../../../generation/systems/findSystem';
 import { generateSystem } from '../../../generation/systems/generate';
 import { rowOf } from '../../../generation/systems/stats';
-import type { PlanetFacts } from '../../../generation/systems/types';
+import type { PlanetFacts } from '../../../model/system/record';
 import { RAW_MATERIAL_IDS } from '../../../foundation/content/materials';
 import {
   beltOpacity,
@@ -40,7 +40,7 @@ import {
 } from './systemText';
 import { roughCount } from '../panels/beltText';
 
-const { summary } = generateSystem({ seed: 'seed-1', epochJd: J2000_JD });
+const { summary } = generateSystem({ seed: 'seed-1', epochJd: J2000_JD }).record;
 const none = { iron: 0, rock: 0, water: 0, ices: 0, gas: 0 };
 
 describe('the words of the system browser (S14-32 to S14-36)', () => {
@@ -206,9 +206,11 @@ describe('the words of the system browser (S14-32 to S14-36)', () => {
   it('describes a companion, rings and what a belt holds (S16b-29)', () => {
     expect(companionRows(summary)).toBeNull();
     expect(kozaiText(summary)).toBeNull();
-    const { summary: binary } = findSystem(
+    const {
+      record: { summary: binary },
+    } = findSystem(
       'a companion that stretched a planet’s orbit',
-      (g) => g.summary.star.companion && kozaiText(g.summary) !== null,
+      (g) => g.record.summary.star.companion && kozaiText(g.record.summary) !== null,
     );
     expect(Object.fromEntries(companionRows(binary)!)).toMatchObject({
       Name: `${binary.name} B`,

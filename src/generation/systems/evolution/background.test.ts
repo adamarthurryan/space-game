@@ -5,7 +5,8 @@ import { smallMassOf } from '../physical';
 import { stageRng } from '../seed';
 import { beltInnerLimit } from '../smallBodies';
 import { EARTH_MASSES_PER_SUN } from '../spacing';
-import type { BackgroundFacts, WorkingBody, WorkingSystem } from '../types';
+import type { BackgroundFacts } from '../../../model/system/record';
+import type { WorkingBody, WorkingSystem } from '../types';
 import { backgroundStep, flingingMass, trojanCount, TROJAN_MAX_E } from './background';
 import { planet, solar, SUN } from './testBodies';
 

@@ -69,7 +69,7 @@ describe('the generated scenario (S13-26)', () => {
     expect(stats.dv).toBeGreaterThan(20);
     expect(stats.dv).toBeGreaterThanOrEqual(STAND_IN_TRIP_DV); // S13-35's budget
     expect(stats.thrust / stats.wetMass).toBeGreaterThan(4.5); // m/s²
-    const { summary } = generateSystem({ seed: '42', epochJd: SANDBOX_EPOCH_JD });
+    const { summary } = generateSystem({ seed: '42', epochJd: SANDBOX_EPOCH_JD }).record;
     expect(ships[0]!.orbit.parentId).toBe(standInHome(w.system, summary).parentId);
     expect(Object.values(w.alarms)).toMatchObject([
       { trigger: { kind: 'event-type', type: 'impact' }, leadTime: DEFAULT_IMPACT_LEAD },
@@ -102,7 +102,10 @@ describe('the generated scenario (S13-26)', () => {
     let binaries = 0;
     let evolved = 0;
     for (let k = 0; k < SEEDS; k++) {
-      const { system, summary } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
+      const {
+        system,
+        record: { summary },
+      } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
       const home = standInHome(system, summary);
       kinds[home.kind]++;
       const orbit = standInOrbit(system, home);
@@ -196,7 +199,10 @@ describe('the generated scenario (S13-26)', () => {
   it('round the star, stays clear of a companion and of a swollen star (S16b-49)', () => {
     // 53: a subgiant with a companion; 24: a red giant of 0.13 AU; 761: both, the companion at e 0.7.
     for (const seed of ['53', '24', '761']) {
-      const { system, summary } = generateSystem({ seed, epochJd: SANDBOX_EPOCH_JD });
+      const {
+        system,
+        record: { summary },
+      } = generateSystem({ seed, epochJd: SANDBOX_EPOCH_JD });
       const crowded = structuredClone(system);
       for (const b of Object.values(crowded.bodies)) {
         if (b.class !== 'star') b.atmosphereHeight = 1e9;
@@ -213,7 +219,10 @@ describe('the generated scenario (S13-26)', () => {
   });
 
   it('with no planet with room, starts round a large moon, else round the star (decision 641)', () => {
-    const { system, summary } = generateSystem({ seed: '1', epochJd: SANDBOX_EPOCH_JD });
+    const {
+      system,
+      record: { summary },
+    } = generateSystem({ seed: '1', epochJd: SANDBOX_EPOCH_JD });
     // Thick made-up atmospheres leave no room in any planet's SOI.
     const crowded = structuredClone(system);
     for (const { id } of summary.planets) crowded.bodies[id]!.atmosphereHeight = 1e9;
@@ -245,7 +254,10 @@ describe('the generated scenario (S13-26)', () => {
   it('starts away from a hot giant when another planet has a trip in reach (S13-35)', () => {
     let hot = 0;
     for (let k = 0; k < SEEDS; k++) {
-      const { system, summary } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
+      const {
+        system,
+        record: { summary },
+      } = generateSystem({ seed: String(k), epochJd: SANDBOX_EPOCH_JD });
       const { parentId: id, kind } = standInHome(system, summary);
       if (kind !== 'planet') continue;
       const facts = summary.planets.find((p) => p.id === id)!;

@@ -7,7 +7,8 @@ import { evolveBody } from './evolve';
 import { isSnowball } from './processes';
 import { replay } from './replay';
 import { RULES } from './rules';
-import { bulkOf, startingValues, type BodyStateValues } from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import { bulkOf, startingValues } from './state';
 import { EARTH, evolveMade, fixedOf, SUN } from './testBodies';
 import { ongoingOf } from './traits';
 

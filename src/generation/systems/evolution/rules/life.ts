@@ -27,9 +27,9 @@
 
 import { next, type Rng } from '../../../../foundation/math/rng';
 import { LIFE_STATES, lifeReached } from '../../../../model/system/body';
-import type { HistoryEntry } from '../../types';
+import type { HistoryEntry, BodyStateValues } from '../../../../model/system/record';
 import { floorPressure, HYCEAN_WATER, ROCK_FLOOR_PRESSURE } from '../processes';
-import { isGiant, type BodyFixed, type BodyStateValues } from '../state';
+import { isGiant, type BodyFixed } from '../state';
 
 /** Simple life: seas for this many years. */
 export const SIMPLE_LIFE_YEARS = 5e8;

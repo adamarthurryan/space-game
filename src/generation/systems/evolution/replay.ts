@@ -4,8 +4,7 @@
  * of the log.
  */
 
-import type { HistoryEntry } from '../types';
-import type { BodyStateValues } from './state';
+import type { HistoryEntry, BodyStateValues } from '../../../model/system/record';
 
 /** `start` with the `changes` of each stage 6 entry applied in order. Leaves `start` unchanged. */
 export function replay(

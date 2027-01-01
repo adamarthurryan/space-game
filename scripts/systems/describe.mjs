@@ -351,7 +351,10 @@ function summaryParagraph(s, sys) {
 }
 
 function describeGenerated(seed, h) {
-  const { system: sys, summary: s, history } = generateSystem({ seed, epochJd: J2000_JD });
+  const {
+    system: sys,
+    record: { summary: s, history },
+  } = generateSystem({ seed, epochJd: J2000_JD });
   const star = todayStar(s.star);
   const age = s.star.age;
   const swallowedName = Object.fromEntries(s.swallowed.map((b) => [b.id, b.name]));
@@ -1134,7 +1137,10 @@ const ringWords = (r) =>
   !r ? '' : r.kind === 'bright' ? `bright ${r.composition} rings` : 'faint rings';
 
 function briefGenerated(seed, heading, note) {
-  const { system: sys, summary: s } = generateSystem({ seed, epochJd: J2000_JD });
+  const {
+    system: sys,
+    record: { summary: s },
+  } = generateSystem({ seed, epochJd: J2000_JD });
   const age = s.star.age;
   /** "V a" of "Teindora V a". */
   const short = (b) => b.name.slice(s.name.length + 1);

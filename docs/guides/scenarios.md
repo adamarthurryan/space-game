@@ -16,7 +16,7 @@ This guide describes the code as it stands after milestone 1, sprint 11. The dat
 | `fixtures/horizons.ts` | JPL Horizons state vectors pinned for tests (no network in tests) |
 | `fixtures/table2Errors.ts` | The tables' published error bounds, for the tests |
 | `fixtures/fetch_horizons.py` | The one-off script that captured the fixture |
-| `scenario.ts` | `ScenarioParams`, `createScenario(params)`, `createSandboxWorld()`, `SANDBOX_PARAMS`, `STRESS_PARAMS` and `SANDBOX_EPOCH_JD` |
+| `scenario.ts` | `ScenarioParams`, `createScenario(params)`, `startScenario(params)` (the world with its generated system's record, sprint 16e), `createSandboxWorld()`, `SANDBOX_PARAMS`, `STRESS_PARAMS` and `SANDBOX_EPOCH_JD` |
 | `stressScenario.ts` | `createStressWorld(seed, { ships })`: the 100-ship stress scene (S10-17) |
 | `sandboxShips.ts` | The sandbox ships, the spawn presets, and `orbitFromInput` (the spawn form's orbit) |
 | `lunarMission.ts` | `findTli` and `SMOKE_TLI`: a scanned trans-lunar injection, for tests only |

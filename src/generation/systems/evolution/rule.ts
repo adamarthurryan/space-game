@@ -5,7 +5,8 @@
 
 import type { Rng } from '../../../foundation/math/rng';
 import type { Process, Step } from './processes';
-import type { BodyFixed, BodyStateValues, StepContext } from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import type { BodyFixed, StepContext } from './state';
 
 export interface Rule {
   /** Also the history entry's `event`. */

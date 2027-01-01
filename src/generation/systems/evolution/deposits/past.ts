@@ -6,7 +6,7 @@
  */
 
 import { LIFE_STATES, type LifeState } from '../../../../model/system/body';
-import type { HistoryEntry, Melt } from '../../types';
+import type { HistoryEntry, Melt, BodyStateValues } from '../../../../model/system/record';
 import {
   HEAT_RADIUS_CAP,
   HEAT_TIME,
@@ -15,7 +15,6 @@ import {
   surfaceWater,
   tidalHeatAt,
   type BodyFixed,
-  type BodyStateValues,
 } from '../state';
 import { oceanOnRock } from '../rules/life';
 import { OCEAN_WORLD_DEPTH } from '../presentDay';

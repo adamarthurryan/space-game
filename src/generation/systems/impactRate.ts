@@ -27,7 +27,8 @@
 
 import { next, normal, type Rng } from '../../foundation/math/rng';
 import { DATED_BASINS, MAX_CRATER_RADII } from '../../model/system/body';
-import type { BodyRate, Impact, SystemRate } from './types';
+import type { SystemRate } from '../../model/system/record';
+import type { BodyRate, Impact } from './types';
 
 // ---- The Sun's curve ------------------------------------------------------------------------------
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../../foundation/math/rng';
-import type { HistoryEntry } from '../../types';
+import type { HistoryEntry, BodyStateValues } from '../../../../model/system/record';
 import { replay } from '../replay';
-import { startingValues, type BodyFixed, type BodyStateValues } from '../state';
+import { startingValues, type BodyFixed } from '../state';
 import { EARTH, evolveMade, fixedOf, SUN, type Made } from '../testBodies';
 import { EPISODE_RULES } from '../episodes';
 import { impactHeat } from '../craters';

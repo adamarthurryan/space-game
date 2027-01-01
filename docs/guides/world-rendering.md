@@ -110,7 +110,7 @@ flowchart TD
 
 `surfaceKey(input)` is a hash of the input and `SURFACE_VERSION`: two worlds with one key have the same map. `sameWorld(input)` gives back the object that stood for an equal input lately (it remembers two worlds). Costly workings, such as rivers and sea level, are kept by input object, so this lets all sizes of one map share them.
 
-Nothing here reads the generator or a body's history. A fact that a surface needs and lacks must be added to `WorldFacts` and saved. The next sprint changes this (section 22).
+Nothing here reads the generator or a body's history. A fact that a surface needs and lacks must be added to `WorldFacts` and saved. Since sprint 16e the record of how a system was made has its types in `model/system/record.ts`, where this layer could read one, but it doesn't yet (section 22).
 
 ## 5. Kinds of ground
 
@@ -520,7 +520,7 @@ From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.
 
 - **Systems with their maps made ahead of time:** a fixed set, chosen for interest, loaded when opened. Maps are made layer by layer; light, air and aurorae stay live.
 - **The files hold what a world is:** temperature and melt, not glow.
-- **The whole generation record** can be read by the map maker, as a data file for each system.
+- **The whole generation record** can be read by the map maker, as a data file for each system. (Sprint 16e's step 4 moved its types to `model/system/`; keeping it on disk is step 7's.)
 - **Clues follow the past, not the deposit.** Pale crust and stained pools show wherever a world's past would cause them, if that is plausible.
 - **Fields' strength and axis come from the generator,** in place of `fieldStrength` and `dipoleOf`.
 - **Dust becomes a local layer, and is modelled by physics.**

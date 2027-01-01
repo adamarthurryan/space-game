@@ -26,7 +26,8 @@ import {
 import { iceLinesFor } from './disk';
 import { emptyWorkingSystem } from './generate';
 import { MIN_ORBIT_GAP_HILL, mutualHillRadius } from './spacing';
-import type { CompanionFacts, Ingredient, StarType, WorkingBody, WorkingSystem } from './types';
+import type { CompanionFacts, Ingredient, StarType } from '../../model/system/record';
+import type { WorkingBody, WorkingSystem } from './types';
 
 /**
  * Holman and Wiegert (1999) table 3: the critical semi-major axis in binary separations, from

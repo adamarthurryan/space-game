@@ -47,7 +47,10 @@ describe('names (decision 627)', () => {
     // Over a few seeds, some with bodies removed in migration, so IDs and numerals differ.
     let differ = 0;
     for (let k = 0; k < 40; k++) {
-      const { system, summary } = generateSystem({ seed: `names-${k}`, epochJd: J2000_JD });
+      const {
+        system,
+        record: { summary },
+      } = generateSystem({ seed: `names-${k}`, epochJd: J2000_JD });
       expect(system.bodies[system.rootId]!.name).toBe(summary.name);
       const outward = system.bodies[system.rootId]!.childIds.filter(
         (id) => system.bodies[id]!.class === 'planet',

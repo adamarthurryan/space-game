@@ -33,15 +33,22 @@ const SEED = '42';
  * A red giant with no companion, over 15 Suns across, and a second planet within 5 AU, so that the
  * porkchop finds a transfer from the first.
  */
-const RED_GIANT = findSystem('a lone red giant with near planets', ({ system, summary }) => {
-  const { late, companion } = summary.star;
-  const second = summary.planets[1] && system.bodies[summary.planets[1].id].orbit;
-  return late?.phase === 'red-giant' && !companion && late.radius > 15 && second?.a < 5 * 1.496e8;
-});
+const RED_GIANT = findSystem(
+  'a lone red giant with near planets',
+  ({ system, record: { summary } }) => {
+    const { late, companion } = summary.star;
+    const second = summary.planets[1] && system.bodies[summary.planets[1].id].orbit;
+    return late?.phase === 'red-giant' && !companion && late.radius > 15 && second?.a < 5 * 1.496e8;
+  },
+);
 /** A gas giant with bright ice rings. */
 const RINGED = findSystem(
   'a gas giant with bright ice rings',
-  ({ summary: { planets, rings } }) =>
+  ({
+    record: {
+      summary: { planets, rings },
+    },
+  }) =>
     rings.find(
       (r) =>
         r.kind === 'bright' &&
@@ -50,7 +57,10 @@ const RINGED = findSystem(
     )?.planetId,
 );
 const moonOf = (what, test) =>
-  findSystem(what, ({ summary }) => summary.moons.find((m) => m.world && test(m.world))?.id);
+  findSystem(
+    what,
+    ({ record: { summary } }) => summary.moons.find((m) => m.world && test(m.world))?.id,
+  );
 /** Sprint 16c: an Io, volcanic and kept warm by the tides of its resonant chain. */
 const CHAIN = moonOf(
   'an Io in a resonant chain',

@@ -20,12 +20,11 @@ import { migrationStage } from './migration';
 import { asteroidName, cometName, moonName, planetName } from './names';
 import { normaliseSeed, stageRng, type StageName } from './seed';
 import type { BodyId } from '../../model/system/body';
+import type { MoonFacts, SmallBodyFacts, SystemSummary } from '../../model/system/record';
 import {
+  GENERATOR_VERSION,
   type GeneratedSystem,
   type GenParams,
-  type MoonFacts,
-  type SmallBodyFacts,
-  type SystemSummary,
   type WorkingBody,
   type WorkingSystem,
 } from './types';
@@ -207,7 +206,11 @@ export function generateSystem(params: GenParams): GeneratedSystem {
   const converted = convertSystem(ws, params.epochJd);
   return {
     system: converted.system,
-    summary: summaryOf(ws, converted),
-    history: structuredClone(ws.history),
+    record: {
+      seed,
+      generator: GENERATOR_VERSION,
+      summary: summaryOf(ws, converted),
+      history: structuredClone(ws.history),
+    },
   };
 }

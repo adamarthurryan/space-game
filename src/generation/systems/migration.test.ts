@@ -23,7 +23,8 @@ import {
 } from './migration';
 import { bodyRng, stageRng } from './seed';
 import { MIN_ORBIT_GAP_HILL, mutualHillRadius, spacingViolations } from './spacing';
-import type { Ingredient, MigrationKind, WorkingBody, WorkingSystem } from './types';
+import type { Ingredient, MigrationKind } from '../../model/system/record';
+import type { WorkingBody, WorkingSystem } from './types';
 
 const sun = starFor('G', 1, 4.6e9, 1, 1);
 const LIFETIME = 5e6;

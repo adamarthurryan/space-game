@@ -102,7 +102,7 @@ describe('deposit words (S16-31)', () => {
 
   it('has words for every deposit of a few generated systems', () => {
     for (const seed of ['seed-1', 'seed-2', 'seed-3']) {
-      const { summary } = generateSystem({ seed, epochJd: 2451545 });
+      const { summary } = generateSystem({ seed, epochJd: 2451545 }).record;
       const all = [...summary.planets, ...summary.moons, ...summary.smallBodies].flatMap(
         (b) => b.deposits,
       );

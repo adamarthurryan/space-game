@@ -21,7 +21,8 @@ import {
   type Step,
 } from '../processes';
 import { chancePerGyr, type Rule } from '../rule';
-import { isGiant, type BodyFixed, type BodyStateValues, type StepContext } from '../state';
+import type { BodyStateValues } from '../../../../model/system/record';
+import { isGiant, type BodyFixed, type StepContext } from '../state';
 
 /** Plate tectonics may start on a rocky planet of this many Earth masses (solids)… (S15-25) */
 export const PLATES_MASS = [0.5, 5] as const;

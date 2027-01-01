@@ -14,7 +14,7 @@ import {
   type SeedRange,
   type SystemRow,
 } from '../../generation/systems/stats';
-import type { MigrationKind, StarType } from '../../generation/systems/types';
+import type { MigrationKind, StarType } from '../../model/system/record';
 import type { CrateringLevel, OngoingProcess, WorldTrait } from '../../model/system/body';
 import { runJob } from './jobs';
 import { ROWS_PER_CHUNK, seedCount, type SeedSource } from './jobTable';

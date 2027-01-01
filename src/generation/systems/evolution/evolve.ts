@@ -32,12 +32,15 @@ import {
   todayStar,
 } from '../lateStar';
 import { fluxFactor, totalMass } from '../physical';
+import type {
+  EpisodeKind,
+  HistoryEntry,
+  StarFacts,
+  SwallowedBody,
+  BodyStateValues,
+} from '../../../model/system/record';
 import {
   STAR_ID,
-  type EpisodeKind,
-  type HistoryEntry,
-  type StarFacts,
-  type SwallowedBody,
   type WorkingBody,
   type WorkingMoon,
   type WorkingSmallBody,
@@ -96,7 +99,6 @@ import {
   tidalHeatAt,
   type BodyFixed,
   type BodyState,
-  type BodyStateValues,
   type StepContext,
   isGiant,
 } from './state';

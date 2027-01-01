@@ -10,7 +10,7 @@
 
 import { createRng, fork, forkTwice, type Rng } from '../../foundation/math/rng';
 import type { BodyId } from '../../model/system/body';
-import type { HistoryEntry } from './types';
+import type { HistoryEntry } from '../../model/system/record';
 
 export const SEED_MAX_LENGTH = 40;
 

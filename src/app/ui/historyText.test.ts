@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generateSystem } from '../../generation/systems/generate';
-import type { HistoryEntry } from '../../generation/systems/types';
+import type { HistoryEntry } from '../../model/system/record';
 import {
   changesText,
   entryLine,
@@ -84,7 +84,10 @@ describe('historyText (S15-37)', () => {
     const unknown = new Set<string>();
     let entries = 0;
     for (let n = 1; n <= 120; n++) {
-      const { history, system } = generateSystem({ seed: `seed-${n}`, epochJd: 2451545 });
+      const {
+        system,
+        record: { history },
+      } = generateSystem({ seed: `seed-${n}`, epochJd: 2451545 });
       const nameOf = (id: string) => system.bodies[id]?.name;
       for (const list of Object.values(history)) {
         for (const entry of list) {
@@ -321,7 +324,7 @@ describe('historyText (S15-37)', () => {
     expect(changesText(applied)).toBe('');
     // In real systems no applied impact is left with its drawn twin.
     for (let n = 1; n <= 20; n++) {
-      const { history } = generateSystem({ seed: `seed-${n}`, epochJd: 2451545 });
+      const { history } = generateSystem({ seed: `seed-${n}`, epochJd: 2451545 }).record;
       for (const list of Object.values(history)) {
         const lines = historyEntries(list)
           .filter((e) => e.event === 'large-impact')

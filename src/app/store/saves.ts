@@ -20,13 +20,15 @@ import {
   type SaveFile,
 } from '../../gameplay/game/save';
 import {
-  createScenario,
   scenarioSeed,
+  startScenario,
   type ScenarioParams,
 } from '../../generation/scenarios/scenario';
 import { isAlive } from '../../model/sim/stack';
 import type { World } from '../../model/sim/world';
+import type { SystemRecord } from '../../model/system/record';
 import { indexedDbBackend, type SaveBackend, type SaveMeta } from './saveDb';
+import { keepRecord } from './systemRecord';
 import { useView } from './useView';
 import { useWorld } from './useWorld';
 
@@ -328,11 +330,13 @@ export const useSaves = create<SavesState>()((set, get) => {
 
     newGame: async (params) => {
       let world: World;
+      let record: SystemRecord | null;
       try {
-        world = createScenario(params);
+        ({ world, record } = startScenario(params));
       } catch (e) {
         return fail(`Couldn't start the game: ${message(e)}`);
       }
+      if (record) keepRecord(record);
       await replace(world, { seed: scenarioSeed(params), params }, null, hasUnsavedChanges());
       set({ currentId: null });
       return { ok: true, value: undefined };

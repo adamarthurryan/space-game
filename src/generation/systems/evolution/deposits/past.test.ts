@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { HistoryEntry } from '../../types';
+import type { HistoryEntry, BodyStateValues } from '../../../../model/system/record';
 import { PROCESSES } from '../processes';
 import { OCEAN_WORLD_DEPTH } from '../presentDay';
 import { depthOf } from '../processes';
-import { startingValues, surfaceWater, type BodyStateValues } from '../state';
+import { startingValues, surfaceWater } from '../state';
 import { evolveMade, fixedOf, SUN } from '../testBodies';
 import { emptyPast, heatAt, HOT_LAVA_HEAT, pastOf, smallPastOf } from './past';
 

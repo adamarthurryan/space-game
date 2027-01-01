@@ -1,4 +1,4 @@
-import type { HistoryEntry } from '../../../generation/systems/types';
+import type { HistoryEntry } from '../../../model/system/record';
 import { withEarths } from '../layout/Readout';
 import { changesText, entryLine, historyEntries, timeText, type NameOf } from '../historyText';
 import styles from './HistoryList.module.css';
@@ -35,10 +35,3 @@ export function HistoryList({
     </ol>
   );
 }
-
-/**
- * The developer view's word when a save's generator isn't today's (S15-5): what is made again from
- * its seed would be another system's.
- */
-export const GENERATOR_CHANGED =
-  "The generator has changed since this save, so its history can't be shown";

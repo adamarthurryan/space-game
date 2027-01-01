@@ -35,14 +35,8 @@ import {
 } from '../physical';
 import { purposeRng } from '../seed';
 import { isLocked } from '../tides';
-import type {
-  HistoryEntry,
-  PlanetKind,
-  RingFacts,
-  WorkingBody,
-  WorkingMoon,
-  WorkingSystem,
-} from '../types';
+import type { HistoryEntry, PlanetKind, RingFacts } from '../../../model/system/record';
+import type { WorkingBody, WorkingMoon, WorkingSystem } from '../types';
 import { lastHeld } from './processes';
 import { luminosityAt, orbitScaleAt } from './star';
 

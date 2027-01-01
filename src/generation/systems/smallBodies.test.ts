@@ -38,7 +38,8 @@ import {
   WIDEST_GAP_CHANCE,
 } from './smallBodies';
 import { EARTH_MASSES_PER_SUN } from './spacing';
-import type { SmallBodyGroup, StarFacts, WorkingBody, WorkingSystem } from './types';
+import type { SmallBodyGroup, StarFacts } from '../../model/system/record';
+import type { WorkingBody, WorkingSystem } from './types';
 
 const planet = (
   id: string,

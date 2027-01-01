@@ -21,7 +21,7 @@
  * L, R and lost mass only grow along the track, so today's values are the largest the star has had.
  */
 
-import type { LateStar, StarFacts } from './types';
+import type { LateStar, StarFacts } from '../../model/system/record';
 
 // ---- The track (S16b-12) ----------------------------------------------------------------------
 

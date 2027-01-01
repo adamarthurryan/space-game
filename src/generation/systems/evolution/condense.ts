@@ -20,7 +20,8 @@
 import type { AtmosphereGas } from '../../../model/system/body';
 import { vapourPressureIce } from './ices';
 import { groundTemperature, saturationPressure } from './processes';
-import type { BodyFixed, BodyStateValues, StepContext } from './state';
+import type { BodyStateValues } from '../../../model/system/record';
+import type { BodyFixed, StepContext } from './state';
 
 type Gas = Exclude<AtmosphereGas, 'none'>;
 

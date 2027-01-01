@@ -10,19 +10,17 @@ import { emptyWorkingSystem } from '../generate';
 import type {
   BackgroundFacts,
   BeltFacts,
-  Bombarded,
   DiskFacts,
-  Impact,
   PlanetKind,
   StarFacts,
-  WorkingBody,
-  WorkingSystem,
-} from '../types';
+  BodyStateValues,
+} from '../../../model/system/record';
+import type { Bombarded, Impact, WorkingBody, WorkingSystem } from '../types';
 import type { EpisodeRule } from './episodes';
 import { evolveBody, stepContexts } from './evolve';
 import type { Process } from './processes';
 import type { Rule } from './rule';
-import { EARTH_OCEAN, startingValues, type BodyFixed, type BodyStateValues } from './state';
+import { EARTH_OCEAN, startingValues, type BodyFixed } from './state';
 
 /** A Sun: 4.6 billion years old. */
 export const SUN: StarFacts = {

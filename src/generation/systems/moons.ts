@@ -40,15 +40,8 @@ import { drawChain, placeChain } from './resonance';
 import { purposeRng } from './seed';
 import { EARTH_MASSES_PER_SUN, minOuterDistance } from './spacing';
 import { isLocked } from './tides';
-import type {
-  DiskFacts,
-  HistoryEntry,
-  Ingredient,
-  StarFacts,
-  WorkingBody,
-  WorkingMoon,
-  WorkingSystem,
-} from './types';
+import type { DiskFacts, HistoryEntry, Ingredient, StarFacts } from '../../model/system/record';
+import type { WorkingBody, WorkingMoon, WorkingSystem } from './types';
 
 // ---- Tunable draws ----------------------------------------------------------------------------
 

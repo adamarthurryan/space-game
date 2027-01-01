@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../../foundation/math/rng';
 import { SOLAR_ELEMENTS } from '../../cloud';
-import type { IceLines } from '../../types';
+import type { IceLines } from '../../../../model/system/record';
 import {
   AMMONIA_SHARE,
   BODY_SCATTER,

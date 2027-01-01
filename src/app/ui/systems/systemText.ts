@@ -22,7 +22,7 @@ import type {
   RingFacts,
   SmallBodyFacts,
   SystemSummary,
-} from '../../../generation/systems/types';
+} from '../../../model/system/record';
 import { giantsIn, type SortKey } from '../../store/systemBrowser';
 import { formatLuminosity } from '../format';
 import { beltKindsText, beltMassText, ringsLine, roughCount } from '../panels/beltText';

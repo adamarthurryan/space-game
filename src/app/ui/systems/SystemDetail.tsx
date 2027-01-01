@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { shortlistReason } from '../../../foundation/content/shortlist';
-import { J2000_JD } from '../../../foundation/math/time';
 import { generatedParams } from '../../../generation/scenarios/scenario';
 import { isIcyBelt } from '../../../generation/systems/evolution/belts';
-import { generateSystem } from '../../../generation/systems/generate';
 import type {
-  GeneratedSystem,
   HistoryEntry,
   MoonFacts,
   PlanetFacts,
   RingFacts,
+  SystemRecord,
   SystemSummary,
-} from '../../../generation/systems/types';
-import type { Deposit } from '../../../model/system/body';
+} from '../../../model/system/record';
+import type { BodySystem, Deposit } from '../../../model/system/body';
 import type { NameOf } from '../historyText';
 import { hasUnsavedChanges, useSaves } from '../../store/saves';
+import { browsedSystem } from '../../store/systemRecord';
 import { useView } from '../../store/useView';
 import { withUnits } from '../layout/Readout';
 import { bodyDetails } from '../panels/bodyDetails';
@@ -67,9 +66,8 @@ import {
  * asteroids outside them, by group (step 16e of sprint 16c); they are not on the map.
  */
 export function SystemDetail({ seed }: { seed: string }) {
-  // As in `rowOf`, the epoch only dates the positions, which aren't shown.
-  const generated = useMemo(() => generateSystem({ seed, epochJd: J2000_JD }), [seed]);
-  const { summary } = generated;
+  const { system, record } = useMemo(() => browsedSystem(seed), [seed]);
+  const { summary, history } = record;
   const f = useFormat();
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -80,7 +78,6 @@ export function SystemDetail({ seed }: { seed: string }) {
   const largest = largestSmallBodies(summary);
   const companion = companionRows(summary);
   const stretched = kozaiText(summary);
-  const { history, system } = generated;
   const nameOf: NameOf = (id) => system.bodies[id]?.name;
   const largestIds = new Set(largest.map((b) => b.id));
   const others = summary.smallBodies.filter((b) => !largestIds.has(b.id));
@@ -269,8 +266,8 @@ function Planet({
   planet: PlanetFacts;
   rings: RingFacts | undefined;
   moons: readonly MoonFacts[];
-  system: GeneratedSystem['system'];
-  history: GeneratedSystem['history'];
+  system: BodySystem;
+  history: SystemRecord['history'];
   nameOf: NameOf;
 }) {
   const f = useFormat();
