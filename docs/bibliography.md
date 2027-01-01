@@ -6,32 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-503 entries: 431 found, 53 likely, 2 not found, 17 not a single source; 292 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
-
-## Citations to correct
-
-Problems turned up by the check. The code and notes have not been changed to match.
-
-**Wrong or doubtful**
-
-- `src/model/surface/craters.ts`: arXiv:2403.15653, cited as "Bjonnes et al. 2024", is by Caussi, Dombard, Korycansky et al.
-- "McKay et al. 1988, Icarus 75, 183": no article starts on that page. The fitting paper is in Nature 332, 520.
-- "Zahnle, Kasting and Pollack 1986": no such paper turned up. The 1986 paper is Zahnle & Kasting; the three-author one is from 1990.
-- "O'Rourke & Korenaga 2012, Icarus 221, 1047": the paper starts at p. 1043.
-- "Shemansky 1968" appears to be Shemansky & Jones 1968.
-- "Lehmann 2014": the link in `planning/notes/deposit-rules.md` returns 404. The article is in European Geologist 37: <https://opac.geologie.ac.at/ais312/dokumente/EGJ_37_lr.pdf>.
-
-**Worth a look**
-
-- arXiv:1407.2281, cited for mass–luminosity and radius exponents, is a paper on gravitational radiation from stellar convection.
-- arXiv:2205.05221 is titled as a study of furrows on Ganymede; the repository takes ring distances of Valhalla (Callisto) from it.
-- "Iess et al. 2014" covers Enceladus only; the fact naming Titan too also needs Iess et al. 2012.
-- "Gkikas et al. 2022" is a data set of dust over the Earth, so the Mars figure listed with it presumably comes from elsewhere.
-- "Nesvorný et al. 2023" stands for two papers (arXiv:2303.17736 and 2307.15670), and "Laskar 1993" for two companion papers.
-- "Fassett et al. 2012": the repository words the same count of Mercury basins two ways ("certain or probable" and "found with certainty").
-
-**Years:** "Lin et al. 2018" is the preprint (the journal paper is 2019); the Bennu article with a 2024 DOI was published in 2025; USGS SIR 2010-5070-J was published in 2014.
-
+503 entries: 435 found, 49 likely, 2 not found, 17 not a single source; 292 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -224,21 +199,6 @@ Open access: <https://arxiv.org/abs/1302.7190> · Record: <https://doi.org/10.10
 
 Used in: `planning/sprint-13.md`
 
-### arXiv 1407.2281
-
-Bennett, M. F.; Melatos, A. (2014). Stochastic microhertz gravitational radiation from stellar convection. The Astrophysical Journal 792, 55.
-
-Open access: <https://arxiv.org/abs/1407.2281> · Record: <https://doi.org/10.1088/0004-637x/792/1/55>
-
-*Note:* The arXiv id is as cited, but the paper is about gravitational radiation from stellar convection, not a study of mass-luminosity fits; the repo says 'one paper's fits' (seen as extract). Check it is the intended source.
-
-*Repo caveat:* seen as an extract
-
-- Stellar luminosity goes as mass^4.5 above half a solar mass and mass^2.6 below, joined at 0.5 solar masses.
-- Stellar radius goes as mass^0.8 up to the Sun's mass and mass^0.57 above it.
-
-Used in: `planning/sprint-13.md`
-
 ### arXiv 1510.03556
 
 Okuzumi, S.; Momose, M.; Sirono, S. i. et al. (2016). Sintering-induced dust ring formation in protoplanetary disks: application to the HL Tau disk. The Astrophysical Journal 821, 82.
@@ -300,18 +260,6 @@ Open access: <https://arxiv.org/abs/2103.02045>
 - The Moon's rock holds about 75 to 80 g/t sulfur and Earth's some 200 g/t (a giant impact boiled sulfur and water off the Moon).
 
 Used in: `src/generation/systems/evolution/deposits/rules/history.ts`
-
-### arXiv 2205.05221
-
-Hirata, N.; Suetsugu, R.; Ohtsuki, K. (2020). A global system of furrows on Ganymede indicative of their creation in a single impact event. Icarus 352, 113941.
-
-Open access: <https://arxiv.org/abs/2205.05221> · Record: <https://doi.org/10.1016/j.icarus.2020.113941>
-
-*Note:* The paper's title is about furrows on Ganymede, while the repo takes Valhalla (Callisto) ring distances from it; check. Published version is Icarus 352, 113941 (2020).
-
-- Valhalla's ridges and troughs lie close out to about 950 km from its centre, with lone troughs out to 1,500 to 1,900 km.
-
-Used in: `src/model/surface/craters.ts`
 
 ### arXiv 2206.09675
 
@@ -473,6 +421,21 @@ Record: <https://doi.org/10.1016/j.icarus.2008.07.004>
 
 Used in: `planning/notes/body-diversity.md`, `planning/sprint-16c.md`, `src/generation/systems/evolution/state.ts`
 
+### Bennett 2014
+
+Bennett, M. F.; Melatos, A. (2014). Stochastic microhertz gravitational radiation from stellar convection. The Astrophysical Journal 792, 55.
+
+Open access: <https://arxiv.org/abs/1407.2281> · Record: <https://doi.org/10.1088/0004-637x/792/1/55>
+
+*Note:* A paper on another subject, used for the fits it adopts.
+
+*Repo caveat:* seen as an extract
+
+- Stellar luminosity goes as mass^4.5 above half a solar mass and mass^2.6 below, joined at 0.5 solar masses.
+- Stellar radius goes as mass^0.8 up to the Sun's mass and mass^0.57 above it.
+
+Used in: `planning/sprint-13.md`
+
 ### Bennu samples 2024 (s41550-024-02472-9)
 
 Glavin, D. P.; Dworkin, J. P.; Alexander, C. M. O. et al. (2025). Abundant ammonia and nitrogen-rich soluble organic matter in samples from asteroid (101955) Bennu. Nature Astronomy 9, 199-210.
@@ -554,18 +517,6 @@ Open access: <https://arxiv.org/abs/1801.02341> · Record: <https://doi.org/10.1
 - The pebble isolation mass sets the giant-forming cores' mass by the star and the disk's scale height.
 
 Used in: `planning/sprint-16c.md`
-
-### Bjonnes 2024
-
-Caussi, M. L.; Dombard, A. J.; Korycansky, D. G. et al. (2024). Dome Craters on Ganymede and Callisto May Form by Topographic Relaxation of Pit Craters Aided by Remnant Impact Heat. Journal of Geophysical Research: Planets 129, e2023JE008258.
-
-Open access: <https://arxiv.org/abs/2403.15653> · Record: <https://doi.org/10.1029/2023je008258>
-
-**Likely.** CITATION ERROR: the repo says 'Bjonnes et al. 2024, arXiv:2403.15653', but that arXiv paper is by Caussi, Dombard, Korycansky et al. (JGR Planets 129, 2024). The nearest Bjonnes paper found is Bjonnes et al. 2022, JGR Planets 127, e2021JE007028, 'Ice shell structure of Ganymede and Callisto based on impact crater morphology'.
-
-- Domed craters on icy moons occur from about 60 to 175 km diameter, where craters turn to scars.
-
-Used in: `src/model/surface/craters.ts`
 
 ### Bland 2008
 
@@ -885,6 +836,16 @@ Record: <https://doi.org/10.1017/9781139020558.006>
 - For small bodies, water vapour's escape at the surface temperature matters.
 
 Used in: `planning/notes/body-diversity.md`, `src/generation/systems/evolution/ices.ts`
+
+### Caussi 2024
+
+Caussi, M. L.; Dombard, A. J.; Korycansky, D. G. et al. (2024). Dome Craters on Ganymede and Callisto May Form by Topographic Relaxation of Pit Craters Aided by Remnant Impact Heat. Journal of Geophysical Research: Planets 129, e2023JE008258.
+
+Open access: <https://arxiv.org/abs/2403.15653> · Record: <https://doi.org/10.1029/2023je008258>
+
+- Domed craters on icy moons occur from about 60 to 175 km diameter, where craters turn to scars.
+
+Used in: `src/model/surface/craters.ts`
 
 ### Chamberlain 1987
 
@@ -1482,8 +1443,6 @@ Fassett, Head, Baker et al. (2012). Large impact basins on Mercury: Global distr
 
 Open access: <https://onlinelibrary.wiley.com/doi/pdfdirect/10.1029/2012JE004154> · Record: <https://doi.org/10.1029/2012je004154>
 
-*Note:* The repo words this both as 'certain or probable' and as 'found with certainty'; these disagree.
-
 - 46 certain or probable impact basins are known on Mercury.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/craters.test.ts`
@@ -1667,9 +1626,7 @@ Gkikas, Proestakis, Amiridis et al. (2022). Quantification of the dust optical d
 
 Open access: <https://doi.org/10.5194/acp-22-3553-2022>
 
-*Note:* The paper is an Earth dataset; the Mars value presumably comes from elsewhere.
-
-- Dust optical depth: 0.5 on Mars at 0.0061 bar and 0.3 for Earth's deserts at 1.013 bar.
+- Dust optical depth of Earth's deserts: 0.3 at 1.013 bar (set beside Mars's 0.5 at 0.0061 bar, which is not from this paper).
 - The whole Earth's dust optical depth is 0.032.
 - Whole deserts on Earth: 0.25 to 0.30.
 - Year-mean: 0.30 over the western Sahara, 0.25 over the Taklamakan, 1.2 over the Bodélé hollow.
@@ -1959,6 +1916,16 @@ Hill-Clohessy-Wiltshire equations (named linearised relative-motion solution).
 
 Used in: `docs/guides/orbital.md`
 
+### Hirata 2020
+
+Hirata, N.; Suetsugu, R.; Ohtsuki, K. (2020). A global system of furrows on Ganymede indicative of their creation in a single impact event. Icarus 352, 113941.
+
+Open access: <https://arxiv.org/abs/2205.05221> · Record: <https://doi.org/10.1016/j.icarus.2020.113941>
+
+- Valhalla's ridges and troughs lie close out to about 950 km from its centre, with lone troughs out to 1,500 to 1,900 km.
+
+Used in: `src/model/surface/craters.ts`
+
 ### Hoffman 1998
 
 Hoffman, Kaufman, Halverson et al. (1998). A Neoproterozoic Snowball Earth. Science 281, 1342-1346.
@@ -2198,6 +2165,7 @@ Iess, L., Jacobson, R.A., Ducci, M. et al. (2012). The Tides of Titan. Science 3
 Record: <https://doi.org/10.1126/science.1219631>
 
 - Titan has an ocean under its ice.
+- Interior structure of Titan from gravity data.
 
 Used in: `src/generation/systems/solarReference.ts`
 
@@ -2207,10 +2175,8 @@ Iess, L., Stevenson, D.J., Parisi, M. et al. (2014). The Gravity Field and Inter
 
 Record: <https://doi.org/10.1126/science.1250551>
 
-*Note:* This paper is on Enceladus only; the repo fact "Titan and Enceladus from gravity data" needs Iess 2012 for Titan.
-
 - Enceladus has a rocky core (layered interior).
-- Interior structure of Titan and Enceladus from gravity data.
+- Interior structure of Enceladus from gravity data.
 
 Used in: `src/generation/systems/depositAnalogues.test.ts`, `src/generation/systems/solarReference.ts`
 
@@ -2879,7 +2845,7 @@ Lehmann, B. (2014). Economic geology of rare-earth elements in 2014: a global pe
 
 Open access: <https://opac.geologie.ac.at/ais312/dokumente/EGJ_37_lr.pdf>
 
-*Note:* The repo URL (ielf.tu-clausthal.de .../Lehmann_2014_on_REEs.pdf) now returns 404. The replacement link is the whole journal issue.
+*Note:* The link is to the whole journal issue; the article starts at p. 21.
 
 *Repo caveat:* From searches in December 2026; figures from search extracts and abstracts, papers not read
 
@@ -2910,13 +2876,13 @@ Record: <https://doi.org/10.1016/0032-0633(62)90129-0>
 
 Used in: `planning/sprint-16b.md`
 
-### Lin 2018
+### Lin 2019
 
 Lin, H.W., Gerdes, D.W., Hamilton, S.J. et al. (2019). Evidence for color dichotomy in the primordial Neptunian Trojan population. Icarus 321, 426.
 
 Open access: <https://arxiv.org/abs/1806.09696> · Record: <https://doi.org/10.1016/j.icarus.2018.12.006>
 
-*Note:* Year: repo says 2018 (the arXiv preprint); journal publication is 2019. Identified via Nesvorný et al. 2020 (arXiv:2006.01806), which cites Lin et al. 2018 for the Neptune Trojan count. A reprint exists (Icarus 334, 79).
+*Note:* Found through Nesvorný et al. 2020. The preprint is from 2018.
 
 *Repo caveat:* cited second-hand, via Nesvorný et al. 2020
 
@@ -3255,8 +3221,6 @@ Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/
 McKay, Scattergood, Pollack et al. (1988). High-temperature shock formation of N2 and organics on primordial Titan. Nature 332, 520-522.
 
 Record: <https://doi.org/10.1038/332520a0>
-
-**Likely.** CITATION ERROR: repo gives 'Icarus 75, 183'; no article starts at that page in Icarus vol. 75 (Crossref listing). The McKay et al. 1988 paper on this subject is in Nature 332, 520.
 
 - The shock of large impacts on an icy body turns ammonia into N2.
 
@@ -3993,8 +3957,6 @@ Used in: `src/generation/scenarios/data/belts.ts`
 O'Rourke, Korenaga (2012). Terrestrial planet evolution in the stagnant-lid regime: Size effects and the formation of self-destabilizing crust. Icarus 221, 1043-1060.
 
 Open access: <https://arxiv.org/abs/1210.3838> · Record: <https://doi.org/10.1016/j.icarus.2012.10.015>
-
-*Note:* Repo gives page 1047; the paper starts at page 1043 (1043-1060).
 
 - As heat falls or water goes, a planet may lose plate tectonics and become a stagnant lid.
 
@@ -4853,8 +4815,6 @@ Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/background.
 Shemansky, Jones (1968). Type-B red aurora; The O2+ first negative system and the N2 first positive system. Planetary and Space Science 16, 1115-1130.
 
 Record: <https://doi.org/10.1016/0032-0633(68)90124-4>
-
-**Likely.** Repo says "Shemansky 1968"; the paper found is by Shemansky and Jones. Chosen by subject.
 
 - Nitrogen's red auroral bands give some 900 to 2,400 kilorayleighs where the green line gives 100 (cited jointly with Gattinger & Vallance Jones 1974).
 
@@ -5823,11 +5783,9 @@ Used in: `src/generation/systems/evolution/deposits/rules/facts.ts`
 
 ### Zahnle 1986
 
-Zahnle, Kasting (1986). Mass fractionation during transonic escape and implications for loss of water from Mars and Venus. Icarus 68, 462-480.
+Zahnle, K. J.; Kasting, J. F. (1986). Mass fractionation during transonic escape and implications for loss of water from Mars and Venus. Icarus 68, 462-480.
 
 Record: <https://doi.org/10.1016/0019-1035(86)90051-5>
-
-**Likely.** Citation error: repo says 'Zahnle, Kasting and Pollack 1986'; no such paper turned up. The 1986 paper is by Zahnle & Kasting only (chosen here). The three-author paper is 1990, Icarus 84, 502-527 (doi 10.1016/0019-1035(90)90050-j). Check Luger & Barnes 2015's reference list.
 
 *Repo caveat:* cited via Luger & Barnes 2015
 

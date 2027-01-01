@@ -67,7 +67,7 @@ The C and E entries are researched here too, so the whole sprint is planned once
 
 **What.** Titan's 1.5 bar of nitrogen came from ammonia, not from rock: its nitrogen isotopes and the lack of primordial argon say the nitrogen arrived as ammonia ice and was turned into N₂, by sunlight breaking it up in an early warm atmosphere, by impacts, or by heat inside. Methane, from the interior, is broken up by sunlight in about 10 to 100 million years, so Titan's methane must be resupplied (outgassing, perhaps in episodes). Holding the air takes a large, cold moon: Titan keeps it, Ganymede and Callisto (warmer at Jupiter, and with more impacts at higher speeds) do not.
 
-**Sources.** Atreya, Donahue and Kuhn 1978 (Science 201, 611), ammonia photolysis to nitrogen; Niemann et al. 2005 (Nature 438, 779), Huygens' measurements; McKay et al. 1988 (Icarus 75, 183), impact shock; Glein 2015 (Icarus 250, 570), nitrogen and methane from the interior; Atreya et al. 2006 (Planet. Space Sci. 54, 1177), the methane cycle; Zahnle, Korycansky and Nixon 2014 (Icarus 229, 378), why Titan has air and Callisto doesn't (impact erosion against delivery).
+**Sources.** Atreya, Donahue and Kuhn 1978 (Science 201, 611), ammonia photolysis to nitrogen; Niemann et al. 2005 (Nature 438, 779), Huygens' measurements; McKay et al. 1988 (Nature 332, 520), impact shock; Glein 2015 (Icarus 250, 570), nitrogen and methane from the interior; Atreya et al. 2006 (Planet. Space Sci. 54, 1177), the methane cycle; Zahnle, Korycansky and Nixon 2014 (Icarus 229, 378), why Titan has air and Callisto doesn't (impact erosion against delivery).
 
 **Modelling here.** A process for icy bodies with ammonia in their ices (sprint 16's `iceMix` already knows this), heat or impacts to free it, and the shoreline to keep it (`keepingAir`, Zahnle and Catling 2017, already there). It outgasses nitrogen in proportion to the ammonia and the heat, during stage 6, and methane in proportion to the methane ices, with a short lifetime under the star's ultraviolet (the existing XUV dose). Titan would get its air; Ganymede would lose it by the shoreline. Near a red giant the same process works on water, for B3.
 
@@ -205,7 +205,7 @@ With A, B, D, F and G built: open the systems that showed the problems (seed-1 K
 
 **What.** Plates need water, heat and a strong enough lithosphere; as heat falls or water goes, a planet may stop into a stagnant lid (perhaps what happened to Venus, whose surface is about 500 million years old everywhere, possibly from one overturn).
 
-**Sources.** O'Rourke and Korenaga 2012 (Icarus 221, 1047); Strom, Schaber and Dawson 1994 (JGR 99, 10899), Venus's surface; Turcotte 1993 (JGR 98, 17061), episodic overturn.
+**Sources.** O'Rourke and Korenaga 2012 (Icarus 221, 1043); Strom, Schaber and Dawson 1994 (JGR 99, 10899), Venus's surface; Turcotte 1993 (JGR 98, 17061), episodic overturn.
 
 **Modelling here.** `plates-stopped` exists, on water and heat. Add an optional catastrophic overturn on a stagnant planet with enough heat (resets surface age, A5, and logs it), a Venus.
 

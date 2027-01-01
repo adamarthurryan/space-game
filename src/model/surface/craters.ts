@@ -176,7 +176,7 @@ const RINGS_KM = [170, 250] as const;
 /**
  * The same on ice, at Ganymede's and Callisto's gravity: peaks from some 2 km (transition I of Schenk 2002), pits from
  * 26 km (II), and domes in them from about 60 to 175 km (Schenk et al.
- * 2004; Bjonnes et al. 2024, arXiv:2403.15653), where craters turn to scars.
+ * 2004; Caussi et al. 2024, arXiv:2403.15653), where craters turn to scars.
  */
 const ICE_PEAKS_KM = [2, 5] as const;
 const ICE_PITS_KM = [24, 32] as const;

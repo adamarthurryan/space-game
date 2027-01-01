@@ -24,8 +24,8 @@
  * Sources, briefly: masses and radii from JPL's planetary and satellite physical parameters (as
  * `generation/scenarios/data/physical.ts`); oceans from Kivelson et al. 2000 (Europa), Saur et al.
  * 2015 (Ganymede), Iess et al. 2012 (Titan), Thomas et al. 2016 (Enceladus); interiors from
- * Anderson et al. 2001 (Callisto, partly separated), Iess et al. 2007 and 2014 (Rhea, Titan,
- * Enceladus), Beuthe et al. 2016 (Dione); coatings from the look note's step 8 and Cartwright et
+ * Anderson et al. 2001 (Callisto, partly separated), Iess et al. 2007 (Rhea), 2012 (Titan) and 2014
+ * (Enceladus), Beuthe et al. 2016 (Dione); coatings from the look note's step 8 and Cartwright et
  * al. 2018 (the Uranian moons' reddened leading sides); surface ages from Zahnle et al. 2003,
  * Neish & Lorenz 2012 (Titan) and Schenk & Zahnle 2007 (Triton). Moon counts at 5 km of radius or
  * more, the generator's smallest captured moon (`CAPTURED_RADIUS`), from JPL's satellite list

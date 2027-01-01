@@ -1099,8 +1099,8 @@ export function saturationPressure(t: number): number {
 /** Hydrogen's share of water's mass: what escapes when sunlight splits steam (S16c-42). */
 const HYDROGEN_IN_WATER = 2.016 / 18.015;
 /**
- * Hydrogen's binary diffusion through oxygen, b = 4.8 × 10¹⁹ T^0.75 per m per s (Zahnle, Kasting and
- * Pollack 1986, as Luger & Barnes 2015, Astrobiology 15, 119, eq. 13), at the 400 K they take for the
+ * Hydrogen's binary diffusion through oxygen, b = 4.8 × 10¹⁹ T^0.75 per m per s (Zahnle and Kasting
+ * 1986, as Luger & Barnes 2015, Astrobiology 15, 119, eq. 13), at the 400 K they take for the
  * thermosphere's base. The limit goes as T^−0.25, so the temperature hardly matters.
  */
 const ESCAPE_LAYER_T = 400;

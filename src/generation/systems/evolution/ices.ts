@@ -444,7 +444,7 @@ export const AMMONIA_TO_N2 = 0.25;
 export const ICE_OUTGAS_HEAT = 0.1;
 /**
  * Nitrogen made by each large impact, as a share of the body's ammonia (S16c-16): the shock of an
- * impact turns ammonia into N₂ (McKay et al. 1988, Icarus 75, 183). Includes N₂'s mass ratio. To tune.
+ * impact turns ammonia into N₂ (McKay et al. 1988, Nature 332, 520). Includes N₂'s mass ratio. To tune.
  */
 export const IMPACT_N2 = 1e-4;
 
