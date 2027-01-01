@@ -1,5 +1,5 @@
-import { zoomBy, type FieldLimits, type View } from '../../../model/sensing';
-import { limitsOf, shownView, useSensors } from '../../store/useSensors';
+import { heldOffset, zoomBy, type FieldLimits, type View } from '../../../model/sensing';
+import { drawnView, limitsOf, shownView, useSensors, viewOf } from '../../store/useSensors';
 import { DRAG_THRESHOLD_PX, wheelNotches } from '../camera/controller';
 
 /**
@@ -14,25 +14,29 @@ export function dragged(
   limits: FieldLimits,
 ): View {
   const perPixel = view.field / height;
-  const held = (v: number) => Math.min(limits.max / 2, Math.max(-limits.max / 2, v));
   return {
     ...view,
-    offset: [held(view.offset[0] - dx * perPixel), held(view.offset[1] + dy * perPixel)],
+    offset: [
+      heldOffset(view.offset[0] - dx * perPixel, limits),
+      heldOffset(view.offset[1] + dy * perPixel, limits),
+    ],
   };
 }
 
-/** The wheel zooms, a drag pans, and a double click puts the target back in the middle (S16e-20). Returns what detaches them. */
+/** The wheel zooms, easing to each step, a drag pans, and a double click puts the target back in the middle (S16e-20). Returns what detaches them. */
 export function attachSensorInput(el: HTMLElement): () => void {
   let press: { id: number; x: number; y: number; dragging: boolean } | null = null;
   const now = () => {
     const s = useSensors.getState();
     const limits = limitsOf(s);
-    return limits && { view: shownView(s), limits, set: s.setView };
+    return (
+      limits && { view: shownView(s), drawn: drawnView(s), chosen: viewOf(s).view, limits, ...s }
+    );
   };
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const s = now();
-    if (s) s.set(zoomBy(s.view, -wheelNotches(e), s.limits));
+    if (s) s.glideTo(zoomBy(s.view, -wheelNotches(e), s.limits));
   };
   const onDown = (e: PointerEvent) => {
     if (e.button === 0 && !press)
@@ -47,7 +51,7 @@ export function attachSensorInput(el: HTMLElement): () => void {
       el.setPointerCapture(e.pointerId);
     }
     const s = now();
-    if (s) s.set(dragged(s.view, dx, dy, el.clientHeight, s.limits));
+    if (s) s.pan(dragged(s.drawn, dx, dy, el.clientHeight, s.limits).offset);
     press.x = e.clientX;
     press.y = e.clientY;
   };
@@ -58,7 +62,7 @@ export function attachSensorInput(el: HTMLElement): () => void {
   };
   const onDouble = () => {
     const s = now();
-    if (s) s.set({ ...s.view, offset: [0, 0] });
+    if (s) s.glideTo({ ...s.chosen, offset: [0, 0] });
   };
   const on = [
     ['wheel', onWheel],

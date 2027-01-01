@@ -10,11 +10,12 @@
 //
 // 7. the picture: a crescent at a short and a long exposure, the histogram, a point's width and brightness, a disc that becomes a point, a
 //    planet in the way, the halo of what is over-exposed (step 11b), the wheel, drags and a double click, and nothing left on the GPU after;
-// 8. the eye: burnt out on turning to the Moon and settled within 2 s, blind for some ten on turning to Neptune, its glare beside the Moon,
+// 8. the eye: burnt out on turning to the Moon and settled within 2 s, blind for some five on turning to Neptune, its glare beside the Moon,
 //    grey in the dark, dimmer when magnified, used to the light at once for who asked for less motion. All with the game's clock stopped;
 // 9. heat: the Moon's, and Jupiter's; its scale;
-// 10. smear: how long it is for a turning world, in light and in heat, for a moon beside its planet, and for a ship's own motion, against what comes out by hand;
+// 10. smear: how long it is for a turning world, in light and in heat, for a moon beside its planet, and for a ship's own motion, going by and in a low orbit, against what comes out by hand; and a star behind a world, or beside it;
 //     and none in an ordinary picture.
+// 11. a generated world's air at its edge towards the night: no dark gap between the haze over the disc and that beside it (step 14a).
 //
 //   node test/smoke/run.mjs sensors
 //   SENSORS_SHOTS=<dir> node test/smoke/run.mjs sensors   pictures at twice the pixels, too
@@ -170,7 +171,7 @@ async function run(page, check) {
   await row(page, 'mars').click();
   s = await sensors(page);
   check(
-    s.target === 'mars' && s.settings.framed === 'mars',
+    s.target === 'mars' && s.framed === 'mars',
     `2. a clicked body is the target (${s.target})`,
   );
   check(
@@ -195,13 +196,20 @@ async function run(page, check) {
   await time.press('Enter');
   await panel(page).getByRole('button', { name: 'Longer' }).click();
   await panel(page).getByRole('button', { name: 'Zoom out' }).click();
+  const settings = () =>
+    page.evaluate(() => {
+      const g = window.__spaceGame;
+      const s = g.sensorsStore.getState();
+      return JSON.stringify([g.sensors().settings, s.views[s.ship]]);
+    });
+  const was = await settings();
   const set = (await sensors(page)).settings;
   check(
     set.filter === 'red' && Math.abs(set.exposure.seconds - 500e-6) < 1e-9,
     `3. a filter and a time in microseconds are set (${await time.inputValue()})`,
   );
   await picture(page, 'sensors-1-set');
-  const same = async () => JSON.stringify((await sensors(page)).settings) === JSON.stringify(set);
+  const same = async () => (await settings()) === was;
   await pick(page, 'Sensor', 'Eye');
   check((await sensors(page)).settings.filter === 'clear', '3. the eye has settings of its own');
   const told = async () => (await panel(page).textContent()).includes('Light in view');
@@ -212,7 +220,7 @@ async function run(page, check) {
     '3. with its magnification and no exposure to set',
   );
   await pick(page, 'Sensor', 'CCD');
-  check(await same(), '3. by sensor: the CCD comes back as it was');
+  check(await same(), '3. by sensor: the CCD comes back as it was, and the ship’s one view');
   await pick(page, 'Telescope', /^30 m class/);
   await pick(page, 'Telescope', /^Hubble class/);
   check(await same(), '3. by telescope');
@@ -273,6 +281,7 @@ async function run(page, check) {
   check(!!fits, '6. the map fits the window that changed while it was hidden');
 
   await thePicture(page, check);
+  await theNightEdge(page, check);
   if (shots) await pictures(page);
 }
 
@@ -298,12 +307,17 @@ const lookFrom = (page, parent, km, phase, target, telescope, settings = {}) =>
       s.setTelescope(telescope);
       s.change({ exposure: 'auto', stretch: 'auto', filter: 'colour', ...settings });
       s.frameTarget();
+      s.stepGlide(Infinity);
       return made.value;
     },
     [parent, km, phase, target, telescope, settings],
   );
 /** The next picture but one: all of it drawn after whatever was just set. */
 async function drawn(page) {
+  // Zoom and "Frame" are eased.
+  await until(() =>
+    page.evaluate(() => window.__spaceGame.sensorsStore.getState().gliding === null),
+  );
   const { pictures } = (await sensors(page)).picture;
   await until(async () => (await sensors(page)).picture.pictures > pictures + 1, 15_000);
   return sensors(page);
@@ -595,6 +609,42 @@ async function thePicture(page, check) {
     nearer < s.view.field * 0.9,
     `7. the wheel zooms (${s.view.field.toFixed(4)} → ${nearer.toFixed(4)} rad)`,
   );
+  // Eased, in real time, with the page's clock held and stepped by 20 ms: nearer at each picture, and the automatic exposure along with it, as the square of
+  // the field, by which a pixel's light goes.
+  const eased = await page.evaluate(async () => {
+    const real = performance.now.bind(performance);
+    let now = real();
+    performance.now = () => now;
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    await frame();
+    const canvas = document.querySelector('[data-testid="sensor-picture"] canvas');
+    canvas.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }),
+    );
+    const steps = [];
+    for (let k = 0; k < 10; k++) {
+      now += 20;
+      await frame();
+      await frame();
+      const s = window.__spaceGame.sensors();
+      steps.push([s.drawn.field, s.picture.reading.exposure.seconds * s.drawn.field ** 2]);
+    }
+    performance.now = real;
+    return steps;
+  });
+  const [fields, exposures] = [eased.map((s) => s[0]), eased.map((s) => s[1])];
+  check(
+    fields.every((v, k) => k === 0 || v < fields[k - 1]) &&
+      fields[0] < nearer &&
+      fields[0] > nearer * 0.95 &&
+      Math.abs(fields[9] / (nearer / 1.1) - 1) < 0.01,
+    `7. and eases to a step: ${fields.map((v) => v.toFixed(4)).join(', ')} rad at every 20 ms`,
+  );
+  check(
+    Math.max(...exposures) / Math.min(...exposures) < 1.05,
+    `7. without a flicker: the automatic exposure stays within ${(100 * (Math.max(...exposures) / Math.min(...exposures) - 1)).toFixed(1)}% of the field's square`,
+  );
+  await drawn(page);
   await page.mouse.down();
   await page.mouse.move(cx + 60, cy + 30, { steps: 4 });
   await page.mouse.up();
@@ -738,25 +788,25 @@ async function theEye(page, check) {
     `8. the glare in the sky beside it is the CIE's (${ratios.map((r) => r.toFixed(2)).join(', ')} of it, 25 to 190 px off its edge, which is at ${(x - disc).toFixed(0)}; ${glare.map(([v]) => v.toFixed(1)).join(', ')} cd/m²)`,
   );
 
-  // And back: blind, for some ten seconds.
+  // And back: blind, for some five seconds.
   await turn('neptune');
   const blind = await look('neptune', 0.5);
-  await step(5000);
-  const after5 = await look('neptune', 0.5);
-  await step(7000);
-  const after12 = await look('neptune', 0.5);
+  await step(2000);
+  const soon = await look('neptune', 0.5);
+  await step(4000);
+  const after6 = await look('neptune', 0.5);
   check(
-    blind.eye.condition === 'blind' && blind.most <= 1 && after5.most <= 2,
-    `8. turned back to Neptune it is blind: ${blind.most} of 255 at most, and ${after5.most} after 5 s`,
+    blind.eye.condition === 'blind' && blind.most <= 1 && soon.most <= 2,
+    `8. turned back to Neptune it is blind: ${blind.most} of 255 at most, and ${soon.most} after 2 s`,
   );
   check(
-    after12.eye.condition === 'settled' && after12.mean[1] > 10,
-    `8. and sees it after 12 s (${after12.mean.map((v) => v.toFixed(0)).join(', ')})`,
+    after6.eye.condition === 'settled' && after6.mean[1] > 10,
+    `8. and sees it after 6 s (${after6.mean.map((v) => v.toFixed(0)).join(', ')})`,
   );
   const spread = (c) => Math.max(...c) - Math.min(...c);
   check(
-    after12.shown.every((c) => spread(c) <= 4),
-    `8. without colour, at ${after12.luminance.toExponential(1)} cd/m²`,
+    after6.shown.every((c) => spread(c) <= 4),
+    `8. without colour, at ${after6.luminance.toExponential(1)} cd/m²`,
   );
 
   // It gets used to light between two drawings of the picture too.
@@ -1048,44 +1098,148 @@ async function theSmear(page, check) {
     '10. and Jupiter in the middle, as the telescope follows it',
   );
 
-  // A ship going by the Moon at 5 km/s, 20,000 km off: 90 km in 18 s. The plan leaves that out; the debug handle's switch lets it in.
-  const gone = async (moves) => {
-    await page.evaluate((on) => window.__spaceGame.sensorShipMoves(on), moves);
-    return find(await expose(18), 'moon');
-  };
+  // The ship's own motion is in it too, since look 2. One that goes by the Moon at 5 km/s, 20,000 km off, goes 90 km in 18 s; and one in a round orbit 400 km up
+  // goes at √(GM/r) = 1.514 km/s. The telescope keeps the Moon in the middle, which then turns by as much as the ship goes round it: the ground in the middle of
+  // the disc goes that angle times the radius over the height, as it looks from there. Its path begins
+  // now, at the end of the exposure: it is taken to have come as it goes.
+  for (const [name, away, v, seconds] of [
+    ['passed at 5 km/s', 20_000, 5, 18],
+    ['from 400 km up', 2137.4, 1.5145, 1],
+  ]) {
+    await page.evaluate(
+      async ([away, v]) => {
+        const g = window.__spaceGame;
+        const { world, spawnShip } = g.world.getState();
+        const made = spawnShip({
+          designId: 'starship',
+          orbit: {
+            parentId: 'moon',
+            t: world.clock.t,
+            r: { x: away, y: 0, z: 0 },
+            v: { x: 0, y: v, z: 0 },
+          },
+        });
+        if (!made.ok) throw new Error(made.error);
+        const s = g.sensorsStore.getState();
+        s.selectShip(made.value);
+        s.setTarget('moon');
+        s.frameTarget();
+      },
+      [away, v],
+    );
+    const s = await expose(seconds);
+    const moon = find(s, 'moon');
+    const pixel = s.view.field / 1024;
+    const px = (((v * seconds) / away) * 1737.4) / (away - 1737.4) / pixel;
+    check(
+      Math.abs(moon.moved / px - 1) < 0.1 &&
+        moon.moments > 1 &&
+        Math.hypot(moon.x - s.picture.width / 2, moon.y - 512) < 1e-3,
+      `10. the Moon ${name} turns its side to the ship by ${moon.moved.toFixed(2)} px in ${seconds} s, ${px.toFixed(2)} by hand, and stays in the middle (${moon.moments} moments)`,
+    );
+  }
+  // An hour from a low orbit, over the night side: the Sun was in sight meanwhile, and is behind the Earth at its end. It doesn't shine through.
+  await lookFrom(page, 'earth', 6778, 180, 'earth', 'hubble-class');
   await page.evaluate(async () => {
     const g = window.__spaceGame;
+    const { shipPointAt } = await import('/src/model/sim/world.ts');
     const { world, spawnShip } = g.world.getState();
+    const { r } = shipPointAt(world, g.sensors().ship, world.clock.t).state;
+    const v = { x: (-7.67 * r.y) / 6778, y: (7.67 * r.x) / 6778, z: 0 };
     const made = spawnShip({
       designId: 'starship',
-      orbit: {
-        parentId: 'moon',
-        t: world.clock.t,
-        r: { x: 20_000, y: 0, z: 0 },
-        v: { x: 0, y: 5, z: 0 },
-      },
+      orbit: { parentId: 'earth', t: world.clock.t, r, v },
     });
     if (!made.ok) throw new Error(made.error);
     const s = g.sensorsStore.getState();
     s.selectShip(made.value);
-    s.setTarget('moon');
+    s.setTarget('earth');
     s.frameTarget();
-    g.freeze(false);
   });
-  // Its way begins where it was made.
-  await sleep(19_000);
-  await page.evaluate(() => window.__spaceGame.freeze(true));
-  const held = await gone(false);
-  const moving = await gone(true);
-  const moonByHand = ((5 * 18) / 20_000) * (1737.4 / (20_000 - 1737.4)) * 20_000;
-  const s = await sensors(page);
-  const px = moonByHand / (20_000 * (s.view.field / 1024));
-  check(
-    held.moments === 1 && Math.abs(moving.moved / px - 1) < 0.1,
-    `10. a ship's own motion isn't in it (${held.moved.toFixed(2)} px); let in, the Moon passed at 5 km/s turns its side by ${moving.moved.toFixed(2)} px in 18 s, ${px.toFixed(2)} by hand`,
+  const low = await expose(3600);
+  const sun = find(low, 'sun');
+  const [there] = await page.evaluate(
+    ([x, y]) => window.__spaceGame.sensors([[x, y]]).pixels,
+    [sun.x, sun.y],
   );
-  await page.evaluate(() => window.__spaceGame.sensorShipMoves(false));
+  // The Sun's own surface is some ten million.
+  check(
+    sun.as === 'hidden' && find(low, 'earth').moments > 1 && Math.max(...there.scene) < 200,
+    `10. after an hour from a low orbit the Sun doesn't shine through the Earth (${Math.max(...there.scene).toFixed(1)} W/m²/sr where it is)`,
+  );
+  // The Sun's disc just clear of the Earth's: more light than the picture's numbers hold, and an exposure all the same.
+  await lookFrom(page, 'earth', 730_000, 179.05, 'earth', 'refractor-100mm');
+  const beside = await drawn(page);
+  const { seconds } = beside.reading.exposure;
+  check(
+    find(beside, 'sun').as === 'disc' && seconds > 0 && beside.reading.stretch.white > 0,
+    `10. with the Sun's disc beside the Earth's, Auto comes to an exposure (${seconds?.toExponential(1)} s)`,
+  );
   await expose('auto');
+}
+
+/**
+ * A generated world with four times the Earth's air, from 12 radii off and 25° round from under its star: along its edge towards the night, near its poles, the haze
+ * over the disc and the air beside it fade out together (step 14a). Before, the disc went black and a bright ring stood beside it.
+ */
+async function theNightEdge(page, check) {
+  await page.evaluate(() => window.__spaceGame.generated('usa'));
+  await page.waitForFunction(
+    () => window.__spaceGame.world.getState().scenario?.params?.seed === 'usa',
+    undefined,
+    { timeout: 20_000 },
+  );
+  await page.evaluate(() => {
+    const g = window.__spaceGame;
+    g.freeze(true);
+    g.view.getState().setMainView('sensors');
+  });
+  await until(async () => (await sensors(page)).picture);
+  const id = 'gen-p5';
+  const radius = await page.evaluate(
+    (id) => window.__spaceGame.world.getState().world.system.bodies[id].radius,
+    id,
+  );
+  await lookFrom(page, id, 12 * radius, 25, id, 'hubble-class');
+  // Until it wears its own map, with its clouds.
+  await until(
+    () => page.evaluate(() => window.__spaceGame.sensors().picture.memory.textures >= 9),
+    60_000,
+  );
+  await sleep(3000);
+  const s = await drawn(page);
+  const { x, y, disc } = s.picture.seen.find((b) => b.id === id);
+  const edges = await page.evaluate(
+    ([x, y, disc]) => {
+      const g = window.__spaceGame;
+      const middle = g.sensors([[x, y]]).pixels[0].light[1];
+      // By the angle from the way to the night round to the pole: 20 pixels inside the edge to 20 beside it.
+      return [20, 50, 65].map((angle) => {
+        const way = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+        const places = Array.from({ length: 41 }, (_, k) =>
+          way.map((w, i) => [x, y][i] + (disc + k - 20) * w),
+        );
+        return g.sensors(places).pixels.map((p) => p.light[1] / middle);
+      });
+    },
+    [x, y, disc],
+  );
+  for (const [k, angle] of [20, 50, 65].entries()) {
+    let low = Infinity;
+    let rise = 0;
+    for (const light of edges[k].slice(10)) {
+      low = Math.min(low, light);
+      rise = Math.max(rise, light - low);
+    }
+    const row = edges[k]
+      .filter((_, i) => i >= 14 && i <= 24 && i % 2 === 0)
+      .map((light) => (100 * light).toFixed(2));
+    check(
+      rise < 0.005,
+      `11. ${angle}° round the night side, a world's light falls across its edge without a gap: it never rises by more than ${(100 * rise).toFixed(2)}% of the middle's (${row.join(', ')}%, 6 px inside to 4 beside)`,
+    );
+  }
+  check(edges[2][10] > 0.05 && edges[2][40] < 0.005, '11. from lit ground to black sky');
 }
 
 /** For a look by eye: the view with each sensor, at 1440 × 900 and 1000 × 600, at twice the pixels. */

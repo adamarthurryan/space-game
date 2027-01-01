@@ -30,11 +30,13 @@ import {
   type WebGLRenderTarget,
 } from 'three';
 import {
+  BLEND_STEPS,
   BURNT_OUT,
   GAZE_OF,
   GREY,
   HEAT_COLOURS,
   RINGS_FROM,
+  RODS_AT_555,
   SCREEN,
   type Stretch,
 } from '../../../model/sensing';
@@ -80,7 +82,8 @@ vec3 onScreen( const in vec3 x ) {
 `;
 
 /**
- * `sees`, `response` and `colourLeft`, of `model/sensing/eye.ts`. `each` is the cd/m² that one unit of light in each band comes to, and `scale` is
+ * `sees`, `response`, `colourLeft` and `brightnessOf`, of `model/sensing/eye.ts`. `each` is the cd/m² that one unit of light in each band comes to, `eachByNight` the same
+ * to the rods, and `scale` is
  * `responseScale`.
  */
 export const EYE = /* glsl */ `
@@ -92,9 +95,17 @@ float response( const in float luminance, const in float adapted, const in float
 float colourLeft( const in float luminance ) {
   return clamp( 1.0 + log( max( luminance, 1e-9 ) / 5.0 ) / 6.907755279, 0.0, 1.0 );
 }
-vec3 sees( const in vec3 light, const in vec3 each, const in float adapted, const in float scale, const in vec3 white ) {
+float bothSee( const in float share, const in float cones, const in float rods ) {
+  return ( share * cones + ( 1.0 - share ) * rods * ${RODS_AT_555.toFixed(9)} ) / ( share + ( 1.0 - share ) * ${RODS_AT_555.toFixed(9)} );
+}
+float brightnessOf( const in float cones, const in float rods ) {
+  float share = colourLeft( cones );
+  for ( int k = 0; k < ${BLEND_STEPS}; k ++ ) share += ( colourLeft( bothSee( share, cones, rods ) ) - share ) / 1.3;
+  return bothSee( share, cones, rods );
+}
+vec3 sees( const in vec3 light, const in vec3 each, const in vec3 eachByNight, const in float adapted, const in float scale, const in vec3 white ) {
   vec3 own = light * white;
-  float luminance = dot( own, each );
+  float luminance = brightnessOf( dot( own, each ), dot( light, eachByNight ) );
   if ( ! ( luminance > 0.0 ) ) return vec3( 0.0 );
   float bright = response( luminance, adapted, scale );
   vec3 shown = own / vec3( ${GREY.join(', ')} );
@@ -160,6 +171,14 @@ float pointShare( const in vec2 d, const in float finest, const in vec3 wings[ 3
 }
 `;
 
+/** The most that a float16 holds. */
+const FULL = 65_504;
+/**
+ * The most that the blur and the halo may each be, as they are added up in one (`uMost`). A star beside lit ground is past what a float16 holds (`past`),
+ * and then half of that, which is still 8 times the brightest ground: what goes over is infinite on some GPUs and no number at all on others.
+ */
+export const mostLight = (past: boolean): number => (past ? 32_000 : FULL);
+
 const HEAD = /* glsl */ `precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -180,6 +199,7 @@ uniform mat3 uMix;
 uniform vec3 uBlur;
 uniform vec3 uKeep;
 uniform ivec2 uWay;
+uniform float uMost;
 void main() {
   ivec2 at = ivec2( gl_FragCoord.xy );
   ivec2 last = textureSize( uFrom, 0 ) - 1;
@@ -189,7 +209,7 @@ void main() {
   vec3 all = vec3( 0.0 );
   for ( int i = - reach; i <= reach; i ++ ) {
     vec3 w = exp( k * float( i * i ) );
-    sum += w * ( uMix * texelFetch( uFrom, clamp( at + i * uWay, ivec2( 0 ), last ), 0 ).rgb );
+    sum += w * min( uMix * texelFetch( uFrom, clamp( at + i * uWay, ivec2( 0 ), last ), 0 ).rgb, uMost );
     all += w;
   }
   outColor = vec4( uKeep * sum / all, 1.0 );
@@ -261,6 +281,7 @@ void main() {
   enlarge: /* glsl */ `${HEAD}
 uniform ivec2 uOffset;
 uniform vec3 uShare;
+uniform float uMost;
 void main() {
   ivec2 at = ivec2( gl_FragCoord.xy );
   ivec2 last = textureSize( uFrom, 0 ) - 1;
@@ -270,7 +291,7 @@ void main() {
   ivec2 b = clamp( next, ivec2( 0 ), last );
   vec3 sum = 0.5625 * texelFetch( uFrom, a, 0 ).rgb + 0.0625 * texelFetch( uFrom, b, 0 ).rgb
     + 0.1875 * ( texelFetch( uFrom, ivec2( a.x, b.y ), 0 ).rgb + texelFetch( uFrom, ivec2( b.x, a.y ), 0 ).rgb );
-  outColor = vec4( uShare * sum, 1.0 );
+  outColor = vec4( min( uShare * sum, uMost ), 1.0 );
 }`,
 
   /** Light to electrons, with their grain, up to a full well: as a share of that, as more than 65,504 is past a float16. */
@@ -346,6 +367,7 @@ void main() {
   /** What an eye shows of the light in it, on the screen. Half a step of chance hides the steps of its soft glare on black. */
   seen: /* glsl */ `${HEAD}
 uniform vec3 uEach;
+uniform vec3 uNight;
 uniform vec3 uWhite;
 uniform float uAdapted;
 uniform float uScale;
@@ -353,7 +375,7 @@ ${GRAIN}${EYE}${SHOWN}
 void main() {
   vec3 light = min( texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).rgb, 65504.0 );
   float chance = float( pcg3d( uvec3( gl_FragCoord.xy, 0u ) ).x ) / 4294967296.0 - 0.5;
-  outColor = vec4( onScreen( sees( light, uEach, uAdapted, uScale, uWhite ) ) + chance / 255.0, 1.0 );
+  outColor = vec4( onScreen( sees( light, uEach, uNight, uAdapted, uScale, uWhite ) ) + chance / 255.0, 1.0 );
 }`,
 
   /** The mean light of each square of ${GAZE_OF} pixels, for `gazeOf`. */
@@ -394,6 +416,7 @@ const UNIFORMS: Record<PassName, () => Record<string, IUniform>> = {
     uBlur: { value: new Vector3() },
     uKeep: { value: new Vector3(1, 1, 1) },
     uWay: { value: [1, 0] },
+    uMost: { value: FULL },
   }),
   shrink: () => ({
     uAround: { value: null },
@@ -416,6 +439,7 @@ const UNIFORMS: Record<PassName, () => Record<string, IUniform>> = {
   enlarge: () => ({
     uOffset: { value: [0, 0] },
     uShare: { value: new Vector3(1, 1, 1) },
+    uMost: { value: FULL },
   }),
   counts: () => ({
     uEach: { value: new Vector3() },
@@ -444,6 +468,7 @@ const UNIFORMS: Record<PassName, () => Record<string, IUniform>> = {
   }),
   seen: () => ({
     uEach: { value: new Vector3() },
+    uNight: { value: new Vector3() },
     uWhite: { value: new Vector3(1, 1, 1) },
     uAdapted: { value: 1 },
     uScale: { value: 1 },

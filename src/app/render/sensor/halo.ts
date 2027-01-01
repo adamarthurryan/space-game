@@ -7,7 +7,7 @@ import {
   type Levels,
 } from '../../../model/sensing';
 import type { Wings } from './pointSource';
-import { type SensorPasses } from './sensorPasses';
+import { mostLight, type SensorPasses } from './sensorPasses';
 
 /** Pixels: how far off the picture light can still reach into it. What is farther sheds none: a choice, the picture's own height. */
 export const AROUND = SENSOR_GRID;
@@ -30,6 +30,8 @@ export interface HaloLight {
   mix: Matrix3;
   /** A star's true light in the scene's units, if one is in sight: the scene has it as anything over `over`. */
   star: { light: Bands; over: number } | null;
+  /** The most that the halo may be anywhere (`mostLight`), if it is added to what may hold a star. */
+  most?: number;
 }
 
 /**
@@ -84,7 +86,7 @@ export class SensorHalo {
   /** The same for each channel's bell curves, as the eye's glare has them (`EYE_GLARE`). */
   drawLevels(
     passes: SensorPasses,
-    { scene, around, mix, star }: HaloLight,
+    { scene, around, mix, star, most = mostLight(false) }: HaloLight,
     split: readonly Levels[],
     half: WebGLRenderTarget,
     to: WebGLRenderTarget,
@@ -93,6 +95,7 @@ export class SensorHalo {
 
     if (ownNarrowest(split)) {
       const o = passes.uniforms('optics');
+      o['uMost']!.value = most;
       (o['uBlur']!.value as Vector3).setScalar(levelWidth(0));
       (o['uMix']!.value as Matrix3).copy(mix);
       (o['uKeep']!.value as Vector3).set(1, 1, 1);
@@ -155,7 +158,9 @@ export class SensorHalo {
     }
     (e['uShare']!.value as Vector3).setScalar(1 / unit);
     e['uOffset']!.value = [0, 0];
+    e['uMost']!.value = most;
     passes.draw('enlarge', this.copies[0]!.halo.texture, to, true);
+    e['uMost']!.value = mostLight(false);
   }
 
   dispose(): void {

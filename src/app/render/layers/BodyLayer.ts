@@ -29,8 +29,15 @@ import { eyeWhite } from '../../../model/surface/paint';
 import { auroraOf, daylight } from '../../../model/surface/aurora';
 import type { SurfaceDetail } from '../../store/settings';
 import { requestEarthWind } from '../../store/surfaces';
-import { createOverhead, lightBody, setCover, setWind, type Overhead } from '../bodyLight';
-import { createClouds, type GeneratedClouds } from '../cloudMaterial';
+import {
+  CLOUD_TOPS,
+  createOverhead,
+  lightBody,
+  setCover,
+  setWind,
+  type Overhead,
+} from '../bodyLight';
+import { createClouds, meanOfDeck, type GeneratedClouds } from '../cloudMaterial';
 import {
   atmosphereStyle,
   bodyLight,
@@ -38,6 +45,7 @@ import {
   drawnAir,
   genericTexture,
   groundShare,
+  hazeOf,
   limbStyle,
   ownTint,
   RINGS_BY_ID,
@@ -47,6 +55,7 @@ import {
 } from '../bodyStyle';
 import { CITY_LIGHTS, STARLIGHT } from '../exposure';
 import { SLOPE_CODE } from '../../../model/surface/slopes';
+import { createHazeShell, lightRealClouds } from '../haze';
 import { lightClouds } from '../twilight';
 import { AURORA_PX, auroraPhase, AuroraRings } from '../auroraMaterial';
 import { createAtmosphereShell, restyleAtmosphere } from '../atmosphereMaterial';
@@ -344,17 +353,7 @@ export class BodyLayer implements MapLayer {
       );
     }
     this.addRings(b);
-    const atmosphere = this.atmosphereOf(b);
-    if (atmosphere) {
-      b.air = createAtmosphereShell(
-        this.geometry,
-        atmosphere,
-        b.twilight?.limb ?? ANY_AIR,
-        () => this.light.position,
-        this.real ? { rimOnDisc: !(b.surface && drawnAir(b.body)) } : undefined,
-      );
-      b.mesh.add(b.air);
-    }
+    this.putAir(b);
     // The real Earth's sea is as rough as its winds blow (sprint 16d's step 9a).
     if (b.body.id === 'earth')
       this.earthWind((wind) => {
@@ -364,9 +363,35 @@ export class BodyLayer implements MapLayer {
       });
   }
 
+  /** Its shell of air, in place of any it had. */
+  private putAir(b: BodyMesh): void {
+    if (b.air) {
+      b.mesh.remove(b.air);
+      b.air.material.dispose();
+      delete b.air;
+    }
+    const haze = this.hazeOf(b);
+    const atmosphere = this.atmosphereOf(b);
+    if (haze) b.air = createHazeShell(this.geometry, haze.limb, [...this.lights, this.shine]);
+    else if (atmosphere)
+      b.air = createAtmosphereShell(
+        this.geometry,
+        atmosphere,
+        b.twilight?.limb ?? ANY_AIR,
+        () => this.light.position,
+        this.real,
+      );
+    if (b.air) b.mesh.add(b.air);
+  }
+  /** In real units, a generated world's air under its own map. */
+  private hazeOf = (b: BodyMesh) =>
+    this.real && b.surface && b.twilight && this.detail !== 'low'
+      ? hazeOf(b.body, b.sky, b.makeup, b.twilight)
+      : null;
+
   private atmosphereOf(b: BodyMesh) {
     if (b.surface && this.detail !== 'low' && drawnAir(b.body))
-      return limbStyle(b.body, b.sky, b.makeup, this.real);
+      return limbStyle(b.body, b.sky, b.makeup);
     return atmosphereStyle(b.body, this.detail === 'low' ? b.tint.generic : b.tint.own);
   }
 
@@ -458,13 +483,20 @@ export class BodyLayer implements MapLayer {
   /** Its own clouds, or its haze: a shell round the ground, in sizes that follow its disc as the ground's do. */
   private wearClouds(b: BodyMesh, input: SurfaceInput): void {
     const shell = createClouds(this.geometry);
-    if (b.twilight) lightClouds(shell.mesh.material, b.twilight.clouds);
+    const haze = this.hazeOf(b);
+    if (haze) {
+      lightRealClouds(shell.mesh.material, b.twilight!.clouds, haze.clouds);
+      // As high as they stand: the finer spheres there keep clear of each other so close.
+      shell.mesh.scale.setScalar(1 + CLOUD_TOPS / b.body.radius);
+    } else if (b.twilight) lightClouds(shell.mesh.material, b.twilight.clouds);
     b.mesh.add(shell.mesh);
     const skin = this.surfaces.add(
       input,
       ({ map, emissiveMap }, { clouds }) => {
         // What lights clouds from below is a look: through so much air next to nothing would come.
         shell.wear(map, this.real ? null : emissiveMap, clouds!, glowLook(input));
+        const edge = haze?.limb.deck && (b.air?.material.uniforms['uDeckOf']?.value as Vector3);
+        if (edge) edge.set(...meanOfDeck(clouds!));
         setCover(b.overhead, map);
       },
       true,
@@ -572,7 +604,8 @@ export class BodyLayer implements MapLayer {
     for (const b of this.bodies) {
       if (detail === 'low' && b.skin) this.wearGeneric(b);
       const { surface, mesh, tint } = b;
-      if (b.air) restyleAtmosphere(b.air, this.atmosphereOf(b)!);
+      if (b.air && this.real) this.putAir(b);
+      else if (b.air) restyleAtmosphere(b.air, this.atmosphereOf(b)!);
       if (b.air) b.air.visible = true;
       if (!surface || mesh.material.map) continue;
       mesh.material.color.set(detail === 'low' ? tint.generic : tint.own);

@@ -9,6 +9,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { FILTERS, type Filter, type Sensor } from '../../../foundation/content/telescopes';
+import { propagate } from '../../../foundation/orbital/propagate';
 import {
   autoExposure,
   autoScale,
@@ -36,16 +37,13 @@ import {
   type HeatReading,
   type Histogram,
 } from '../../../model/sensing';
-import { stackRoot } from '../../../model/sim/stack';
 import { shipPointAt, type World } from '../../../model/sim/world';
-import { bodyStateIn } from '../../../model/system/body';
-import { sub } from '../../../foundation/math/vec3';
 import { useSettings } from '../../store/settings';
 import {
   chosenOf,
   sensorShipOf,
+  drawnView,
   settingsOf,
-  shownView,
   targetOf,
   useSensors,
   type SensorReading,
@@ -58,8 +56,8 @@ import { SurfaceTextures } from '../surfaceTextures';
 import { EyePicture } from './eyePicture';
 import { coreOf, SensorHalo } from './halo';
 import { PointSources, type PointLightSource } from './pointSource';
-import { SensorBodies, STAR_OVER, type SensorView, type Shutter, type Stand } from './sensorBodies';
-import { BRIGHTEST_OF, SAMPLE_OF, SensorPasses } from './sensorPasses';
+import { SensorBodies, STAR_OVER, type SensorView, type Shutter } from './sensorBodies';
+import { BRIGHTEST_OF, mostLight, SAMPLE_OF, SensorPasses } from './sensorPasses';
 
 /** ms between two pictures of something that doesn't change, and between two measurements of one that does. */
 const REST_MS = 250;
@@ -118,6 +116,8 @@ export class SensorRenderer {
   private raf = 0;
   private key: readonly unknown[] = [];
   private drawnAt = -Infinity;
+  /** ms: the last frame, drawn or not. */
+  private framedAt = performance.now();
   /** ms that the last picture held the browser up; null until the frame after it. */
   private took: number | null = 0;
   private measuredAt = -Infinity;
@@ -130,8 +130,6 @@ export class SensorRenderer {
   private held: number | null = null;
   /** Seconds: what the automatic exposure last came to, which the next picture is smeared by; 0 when what is looked at has changed. */
   private automatic = 0;
-  /** Whether the ship's own motion smears too: it doesn't (sprint 16e's "Out of scope"), but for a look at what that leaves out (`sensorShipMoves`). */
-  private shipMoves = false;
   private seed = 0;
 
   constructor(host: HTMLElement) {
@@ -163,10 +161,6 @@ export class SensorRenderer {
       sum: (x, y, half) => this.sumAbout(x, y, half),
       hold: (seed) => {
         this.held = seed;
-        this.key = [];
-      },
-      shipMoves: (on) => {
-        this.shipMoves = on;
         this.key = [];
       },
     });
@@ -201,12 +195,14 @@ export class SensorRenderer {
     const { world } = useWorld.getState();
     // A load or a new game: the view makes another renderer for it.
     if (world.system !== this.system) return;
+    const now = performance.now();
+    this.ease(now);
     const state = useSensors.getState();
     const ship = sensorShipOf(state, world);
     const aim = targetOf(state);
     if (ship === null || aim === null) return;
     const settings = settingsOf(state);
-    const now = performance.now();
+    const view = drawnView(state);
     const atEyepiece = state.sensor === 'eye';
     if (atEyepiece) {
       if (this.key[3] !== 'eye' && this.key.length > 0) this.eye.reset();
@@ -218,8 +214,8 @@ export class SensorRenderer {
       state.telescope,
       state.sensor,
       settings.filter,
-      settings.view.field,
-      ...settings.view.offset,
+      view.field,
+      ...view.offset,
       settings.exposure,
       settings.stretch,
       settings.balance,
@@ -234,7 +230,8 @@ export class SensorRenderer {
     const since = now - this.drawnAt;
     const other = changed(look.length);
     const rest = restAfter(this.took);
-    if (other) this.automatic = 0;
+    // While a view eases from one zoom to the next, the last exposure is near enough to smear by.
+    if (other && !state.gliding) this.automatic = 0;
     if (!other && since < (changed(key.length) ? rest : Math.max(REST_MS, rest))) {
       // What the eye makes of it goes on changing while the picture rests.
       if (atEyepiece) this.showEye(now);
@@ -247,6 +244,14 @@ export class SensorRenderer {
     this.drawnAt = now;
     this.took = null;
     if (measure) this.measuredAt = now;
+  }
+
+  /** A step of the way to the view that was chosen, in real time; the whole of it at once for those who asked for less motion. */
+  private ease(now: number): void {
+    const { gliding, stepGlide } = useSensors.getState();
+    // The first step is as long as a frame, however long nothing moved.
+    if (gliding) stepGlide(this.lessMotion.matches ? Infinity : (now - this.framedAt) / 1000);
+    this.framedAt = now;
   }
 
   private showEye(now: number): void {
@@ -271,7 +276,7 @@ export class SensorRenderer {
     const ship = shipPointAt(world, sensorShipOf(state, world)!, t);
     if (!ship) return false;
     const settings = settingsOf(state);
-    const view = shownView(state);
+    const view = drawnView(state);
     const pixel = pixelAngleOf(view);
     const atEyepiece = sensor.id === 'eye';
     const thermal = sensor.id === 'thermal';
@@ -296,7 +301,7 @@ export class SensorRenderer {
     );
     const shutterOf = (seconds: number): Shutter => ({
       seconds,
-      from: this.standing(world, ship, targetOf(state)!),
+      from: this.standing(world, ship),
       step: Math.max(1, blur),
     });
     const shutter = atEyepiece ? null : shutterOf(exposed);
@@ -329,6 +334,8 @@ export class SensorRenderer {
     (u['uBlur']!.value as Vector3).set(
       ...(waves.map((w) => blurPixels(telescope, w, view)) as [number, number, number]),
     );
+    const most = mostLight(!!seen.star && Math.max(...seen.star) * seen.unit > HELD);
+    u['uMost']!.value = most;
     keep.set(1, 1, 1);
     u['uWay']!.value = [1, 0];
     this.passes.draw('optics', this.scene.texture, this.half);
@@ -343,6 +350,7 @@ export class SensorRenderer {
         around: seen.beyond ? this.around : null,
         mix,
         star: seen.star && { light: times(seen.star, seen.unit), over: STAR_OVER },
+        most,
       },
       wings,
       this.half,
@@ -505,26 +513,20 @@ export class SensorRenderer {
   }
 
   /**
-   * Where the ship is during an exposure that ends now. The plan leaves the ship's own motion out of the smear, so it stays as it is now beside the body
-   * it goes round; one that goes round a star, beside what it looks at, as it would else be left behind by that.
+   * Where the ship is during an exposure that ends now: on its way, so its own motion smears too (since look 2 of sprint 16e). The telescope keeps its
+   * target in the middle meanwhile, and what a ship that goes by sees is the target turning and its surroundings passing. Its path may begin in the middle
+   * of the exposure, with its launch, its undocking or its last burn: before that it is taken to have come as it goes now.
    */
-  private standing(world: World, now: ShipPoint, target: string): Shutter['from'] {
+  private standing(world: World, now: ShipPoint): Shutter['from'] {
     const id = sensorShipOf(useSensors.getState(), world)!;
-    const root = stackRoot(world, id);
-    const r = { ...now.state.r };
-    const here: Stand = { body: now.parentId, r };
-    if (this.shipMoves)
-      return (t) => {
-        const p = shipPointAt(world, id, t);
-        return p ? { body: p.parentId, r: { ...p.state.r } } : here;
-      };
-    // One that lies on a body goes with it.
-    if (root.status === 'anchored' && root.anchoredTo !== null)
-      return () => ({ body: root.anchoredTo!, r: { x: 0, y: 0, z: 0 } });
-    if (!this.system.bodies[now.parentId]!.star) return () => here;
-    const at = bodyStateIn(this.system, target, now.parentId, world.clock.t).r;
-    const beside: Stand = { body: target, r: sub(r, at) };
-    return () => beside;
+    const body = now.parentId;
+    const state = { r: { ...now.state.r }, v: { ...now.state.v } };
+    return (t) => {
+      const p = shipPointAt(world, id, t);
+      return p
+        ? { body: p.parentId, r: { ...p.state.r } }
+        : { body, r: propagate(this.system.bodies[body]!.mu, state, t - world.clock.t).r };
+    };
   }
 
   /**
@@ -715,9 +717,10 @@ const times = ([a, b, c]: Bands, k: number): Bands => [a * k, b * k, c * k];
 const highest = (lights: readonly Bands[]): Bands =>
   [0, 1, 2].map((k) => Math.max(0, ...lights.map((l) => l[k]!))) as unknown as Bands;
 function mostOf(pixels: Float32Array): Bands {
+  // A star's disc beside lit ground is past what a float16 holds, and then infinite.
   const top: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < pixels.length; i += 4)
-    for (const k of [0, 1, 2] as const) top[k] = Math.max(top[k], pixels[i + k]!);
+    for (const k of [0, 1, 2] as const) top[k] = Math.max(top[k], Math.min(65_504, pixels[i + k]!));
   return top;
 }
 /** A float16's value. */

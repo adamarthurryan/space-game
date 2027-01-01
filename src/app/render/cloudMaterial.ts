@@ -64,6 +64,20 @@ totalEmissiveRadiance *= mix( 1.45, 0.6, cloudTone );
 const withPars = (code: string): string =>
   replaceChunk(code, 'common', `#include <common>\n${PARS}`);
 
+/** The mean colour of a deck that hides all: what its edge is taken to be of. */
+export function meanOfDeck({ cover, color, dark }: CloudMap): [number, number, number] {
+  let [sum, all] = [0, 0];
+  // Here and there is enough: rows twice as long as high, each for as much of the ball as it is.
+  const width = Math.round(Math.sqrt(cover.length));
+  for (let at = 0; 2 * at < cover.length; at += 37) {
+    const weight = Math.cos(Math.PI * ((Math.floor(at / width) + 0.5) / (width / 2) - 0.5));
+    sum += weight * (cover[2 * at]! / 255);
+    all += weight;
+  }
+  const thick = sum / all;
+  return color.map((c, k) => dark[k]! + thick * (c - dark[k]!)) as never;
+}
+
 export interface GeneratedClouds {
   mesh: Mesh<SphereGeometry, MeshLambertMaterial>;
   /** Its star's direction, in the shell's own frame. */

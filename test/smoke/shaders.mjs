@@ -121,12 +121,13 @@ const TWINS = [
         dust: null,
         water: { from: 'alpha', air: AIR.sea, inMap: false },
         twilight: EARTHLY,
-        air: AIR,
+        air: { ...AIR, low: 0.3 },
         real: true,
       },
     ],
     async setup(lab, light) {
       const m = await import('/src/app/render/bodyLight.ts');
+      const { hazeLight } = await import('/src/app/render/haze.ts');
       const { caught, skyLight } = await import('/src/app/render/twilight.ts');
       const material = new lab.THREE.MeshLambertMaterial();
       m.lightBody(material, light);
@@ -150,6 +151,19 @@ const TWINS = [
                 )
               : [0, 0, 0];
           const over = light.air && m.airOver(light.air, water, eye, light.real);
+          // In real units its own light is added up along the line of sight.
+          const haze =
+            light.real &&
+            hazeLight(
+              {
+                tall: light.twilight.tall,
+                gas: light.air.sea,
+                dust: light.air.dust,
+                grains: light.air.grains,
+                low: light.air.low,
+              },
+              { up: star, eye, apart: sx * ex + sy * ey + star * eye, over: null },
+            );
           return ground.map((albedo, k) => {
             const even = Math.max(star, 0);
             const { loose, albedo: times } = light.dust ?? { loose: 0, albedo: 1 };
@@ -168,10 +182,82 @@ const TWINS = [
                   )[k];
               // A star so high that the way down through the air takes nothing.
               back += sky * (over ? m.airThrough(over.depth[k], 1e9, eye) : 1);
-              if (over) air = held * m.airLight(over.depth[k], held, eye, over.given[k]);
+              if (haze) air = haze[k];
+              else if (over) air = held * m.airLight(over.depth[k], held, eye, over.given[k]);
             }
             return (back * albedo + air) / Math.PI + water * shine[k];
           });
+        },
+      };
+    },
+  },
+  {
+    name: "haze: a world's air along the line of sight, and a deck's edge",
+    // The star's height where the line of sight meets the ground or passes it, by the eye's height or how high the line passes, over it.
+    cases: [1, 0.3, 0.02, -0.05, -0.15].flatMap((up, k) =>
+      [0.95, 0.3, 0.02, 0, -0.1, -2, -6].map((eye) => {
+        const e = Math.max(eye, 0);
+        const apart = up * e + Math.sqrt((1 - up * up) * (1 - e * e)) * Math.cos(k + 0.5);
+        return [up, e, apart, eye < 0 ? -eye : -1];
+      }),
+    ),
+    configs: [
+      { haze: { tall: 750, gas: [0.05, 0.1, 0.25], dust: 0.1, grains: [0.9, 0.7, 0.4], low: 0.3 } },
+      { haze: { tall: 300, gas: [1e-3, 2e-3, 5e-3], dust: 0, grains: [1, 1, 1], low: 1 } },
+      { haze: { tall: 60, gas: [3, 7, 16], dust: 2, grains: [0.95, 0.8, 0.5], low: 1 } },
+      {
+        haze: { tall: 120, gas: [0, 0, 0], dust: 1, grains: [1, 1, 1], low: 1 },
+        deck: [0.8, 0.6, 0.3],
+      },
+    ],
+    async setup(_, { haze, deck = null }) {
+      const { HAZE, hazeLight } = await import('/src/app/render/haze.ts');
+      const { CAUGHT } = await import('/src/app/render/twilight.ts');
+      const list = (v) => v.map((x) => x.toFixed(9)).join(', ');
+      const { tall, gas, dust, grains, low } = haze;
+      return {
+        code: `#include <common>\n${CAUGHT}${HAZE}`,
+        main: `
+          Haze haze = Haze( ${tall.toFixed(1)}, vec3( ${list(gas)} ), vec4( ${list([...grains, dust])} ), ${low.toFixed(3)} );
+          gl_FragColor = vec4( hazeLight( haze, a.x, a.y, a.z, a.w, vec3( ${list(deck ?? [-1, -1, -1])} ) ), 0.0 );`,
+        twin: ([up, eye, apart, over]) =>
+          hazeLight(haze, { up, eye, apart, over: over < 0 ? null : over }, deck),
+      };
+    },
+  },
+  {
+    name: "haze: a cloud shell's light in real units",
+    cases: lit([0]),
+    configs: [EARTHLY, { ...EARTHLY, deck: true }],
+    async setup(lab, twilight) {
+      const { hazeLight, lightRealClouds } = await import('/src/app/render/haze.ts');
+      const { airThrough } = await import('/src/app/render/bodyLight.ts');
+      const { skyLight } = await import('/src/app/render/twilight.ts');
+      const haze = {
+        tall: twilight.tall,
+        gas: [0.05, 0.1, 0.25],
+        dust: 0.1,
+        grains: [1, 0.9, 0.7],
+        low: 1,
+      };
+      const material = new lab.THREE.MeshLambertMaterial();
+      lightRealClouds(material, twilight, haze);
+      return {
+        ...lab.patched(material, lab.LIGHTS),
+        main: lab.LIT('RE_Direct_Clouds'),
+        twin: ([sx, sy, up, , ex, ey, eye, , ...rest]) => {
+          const ground = rest.slice(0, 3);
+          const sight = { up, eye, apart: sx * ex + sy * ey + up * eye, over: null };
+          const own = hazeLight(haze, sight, twilight.deck ? ground : null);
+          if (twilight.deck) return own.map((l) => l / Math.PI);
+          return skyLight(up, twilight).map(
+            (sky, k) =>
+              (own[k] +
+                (Math.max(up, 0) + sky) *
+                  airThrough(haze.gas[k] + haze.dust, Math.max(up, 0.02), Math.max(eye, 0.02)) *
+                  ground[k]) /
+              Math.PI,
+          );
         },
       };
     },
@@ -390,13 +476,13 @@ const TWINS = [
       const white = [1.3, 1, 0.8];
       const stateOf = (adapted) => ({ adapted: Math.max(adapted, m.DARKEST), white });
       // `a` is a light beside the one the eye is used to, as the twin's are, so that the numbers stay near 1.
-      const each = m.EFFICACY.map((e) => (e / m.luminanceOf([1, 1, 1])).toFixed(9));
+      const per = (bands) => bands.map((e) => (e / m.luminanceOf([1, 1, 1])).toFixed(9)).join(', ');
       return {
         code: EYE,
         main: `float used = max( a.w, ${m.DARKEST.toFixed(9)} );
 float middle = min( 0.4, 1.03 - 2.0 / ( 2.0 + log( used + 1.0 ) / 2.302585093 ) );
 float scale = ( middle - 0.001 ) / ( 1.0 - middle );
-gl_FragColor = vec4( sees( a.rgb, used * vec3( ${each.join(', ')} ), used, scale, vec3( 1.3, 1.0, 0.8 ) ), 0.0 );`,
+gl_FragColor = vec4( sees( a.rgb, used * vec3( ${per(m.EFFICACY)} ), used * vec3( ${per(m.NIGHT_EFFICACY)} ), used, scale, vec3( 1.3, 1.0, 0.8 ) ), 0.0 );`,
         twin: ([r, g, b, adapted]) => {
           const state = stateOf(adapted);
           const unit = state.adapted / m.luminanceOf([1, 1, 1]);

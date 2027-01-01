@@ -17,8 +17,9 @@ import { norm, sub } from '../../foundation/math/vec3';
 import {
   defaultField,
   fieldLimits,
+  glide,
+  heldWithin,
   hides,
-  zoomBy,
   type Balance,
   type Exposure,
   type EyeCondition,
@@ -48,21 +49,28 @@ export interface SensorsState {
    */
   targets: Readonly<Record<ShipId, BodyId>>;
   sensor: SensorId;
+  /** Each ship's one view, shared by all its telescopes and sensors, so that the same look can be had through each in turn. */
+  views: Readonly<Record<ShipId, ShipView>>;
+  /** The view on the screen while it eases to the chosen one (`shownView`); null when it is there. */
+  gliding: View | null;
   /** What each sensor on each ship was last set to, by ship, telescope and sensor (`settingsKey`). */
   settings: Readonly<Record<string, SensorSettings>>;
   /** The telescope and sensor each ship had when another was selected, so that it comes back to the same view. */
   last: Readonly<Record<ShipId, { telescope: string; sensor: SensorId }>>;
 }
 
+/**
+ * A ship's zoom and offset, and the target they were set for: another target starts from `defaultField`, centred. The view is as it was chosen,
+ * whatever the telescope in hand can show of it: draw and show `shownView` or `drawnView`.
+ */
+export interface ShipView {
+  view: View;
+  framed: BodyId;
+}
+
 /** One sensor's settings on one ship: kept while the game is open. */
 export interface SensorSettings {
   filter: FilterId;
-  /**
-   * Zoom and offset, and the target they were set for: another target starts from `defaultField`, centred. The field is as it was
-   * chosen, and the limits move as the ship does: draw and show `shownView`.
-   */
-  view: View;
-  framed: BodyId;
   exposure: 'auto' | Exposure;
   stretch: 'auto' | Stretch;
   balance: Balance;
@@ -103,8 +111,15 @@ interface SensorsStore extends SensorsState {
   setTelescope(id: string): void;
   setSensor(id: SensorId): void;
   /** Changes the chosen sensor's settings. */
-  change(settings: Partial<Omit<SensorSettings, 'view' | 'framed'>>): void;
+  change(settings: Partial<SensorSettings>): void;
+  /** Shows a view at once. */
   setView(view: View): void;
+  /** …or eases to it, in real time. */
+  glideTo(view: View): void;
+  /** Moves the view, and keeps the zoom that was chosen, and any easing to it. */
+  pan(offset: View['offset']): void;
+  /** Some real seconds of easing pass; all of it, if they are infinite. */
+  stepGlide(seconds: number): void;
   /** Zoom and offset start again. */
   frameTarget(): void;
 }
@@ -119,6 +134,8 @@ const START: SensorsState = {
   telescope: FIRST_TELESCOPE,
   targets: {},
   sensor: FIRST_SENSOR,
+  views: {},
+  gliding: null,
   settings: {},
   last: {},
 };
@@ -134,8 +151,8 @@ export const chosenOf = (state: SensorsState): { telescope: Telescope; sensor: S
 export const settingsKey = (ship: ShipId, telescope: string, sensor: SensorId): string =>
   `${ship}/${telescope}/${sensor}`;
 
-/** What a sensor on no ship yet used is set to, but for its view. */
-const defaults = (sensor: SensorId): Omit<SensorSettings, 'view' | 'framed'> => ({
+/** What a sensor on no ship yet used is set to. */
+const defaults = (sensor: SensorId): SensorSettings => ({
   filter: sensor === 'ccd' ? 'colour' : 'clear',
   exposure: 'auto',
   stretch: 'auto',
@@ -216,44 +233,57 @@ export function limitsOf(state: SensorsState): FieldLimits | null {
   return sight && fieldLimits(telescope, sensor, sight);
 }
 
-/** The target over 60% of the picture, or as near to that as the telescope goes, in the middle (S16e-20). */
+/** The target over 60% of the picture, in the middle (S16e-20): each telescope shows that as nearly as it can. */
 function freshView(state: SensorsState, target: BodyId): View {
   const sight = sightOf(useWorld.getState().world, state.ship!, target);
-  const view: View = { field: defaultField(sight?.angularDiameter ?? 0), offset: [0, 0] };
-  const limits = limitsOf(state);
-  return limits ? zoomBy(view, 0, limits) : view;
+  return { field: defaultField(sight?.angularDiameter ?? 0), offset: [0, 0] };
 }
 
-/**
- * The settings of the chosen sensor on the selected ship: its defaults if it has none yet, and a fresh view of a
- * target it wasn't framed for. Makes a new object then, so don't use it as a zustand selector: call it on the whole state.
- */
-export function settingsOf(state: SensorsState): SensorSettings {
+/** The settings of the chosen sensor on the selected ship: its defaults if it has none yet. May make a new object, so don't use it as a zustand selector. */
+export const settingsOf = (state: SensorsState): SensorSettings =>
+  state.settings[settingsKey(state.ship ?? '', state.telescope, state.sensor)] ??
+  defaults(state.sensor);
+
+/** The selected ship's view as it was chosen: a fresh one of a target it wasn't framed for. Makes a new object then, as `settingsOf` does. */
+export function viewOf(state: SensorsState): ShipView {
   const target = targetOf(state) ?? '';
-  const held = state.settings[settingsKey(state.ship ?? '', state.telescope, state.sensor)];
+  const held = state.views[state.ship ?? ''];
   if (held && (held.framed === target || target === '')) return held;
   const view: View = target === '' ? { field: 1, offset: [0, 0] } : freshView(state, target);
-  return { ...defaults(state.sensor), ...held, view, framed: target };
+  return { view, framed: target };
 }
 
-/** The view to draw: the chosen zoom within today's limits. */
+/** The view to show: the chosen one within today's limits of the telescope and sensor in hand, which change as the ship moves. */
 export function shownView(state: SensorsState): View {
   const limits = limitsOf(state);
-  const { view } = settingsOf(state);
-  return limits ? zoomBy(view, 0, limits) : view;
+  const { view } = viewOf(state);
+  return limits ? heldWithin(view, limits) : view;
 }
+/** The view on the screen: `shownView`, or what is on its way there. */
+export const drawnView = (state: SensorsState): View => state.gliding ?? shownView(state);
 
-/** The state with the chosen sensor's settings written down, so that its zoom stays as it was first framed. */
-function written(state: SensorsState, change?: Partial<SensorSettings>): SensorsState {
+/** The state with the chosen sensor's settings and the ship's view written down, so that its zoom stays as it was first framed. */
+function written(
+  state: SensorsState,
+  { view, ...change }: Partial<SensorSettings> & { view?: View } = {},
+): SensorsState {
   const target = targetOf(state);
   if (target === null) return state;
-  const key = settingsKey(state.ship!, state.telescope, state.sensor);
+  const ship = state.ship!;
+  const key = settingsKey(ship, state.telescope, state.sensor);
+  const held = viewOf(state);
   return {
     ...state,
-    targets: { ...state.targets, [state.ship!]: target },
+    targets: { ...state.targets, [ship]: target },
+    views: { ...state.views, [ship]: view ? { view, framed: target } : held },
     settings: { ...state.settings, [key]: { ...settingsOf(state), ...change } },
   };
 }
+/** …and with a view chosen that it eases to. */
+const easing = (state: SensorsState, view: View): SensorsState => ({
+  ...written(state, { view }),
+  gliding: targetOf(state) === null ? null : drawnView(state),
+});
 
 /** The state with another ship selected, with the telescope and sensor it had. */
 function withShip(state: SensorsState, ship: ShipId): SensorsState {
@@ -274,7 +304,7 @@ const withTarget = (state: SensorsState, id: BodyId): SensorsState =>
 export const useSensors = create<SensorsStore>()((set) => {
   /** Every change of what is looked at, or through, ends the reading: it is another picture's. */
   const look = (f: (s: SensorsState) => SensorsState) =>
-    set((s) => ({ ...f(s), reading: null, eye: null }));
+    set((s) => ({ ...f(s), gliding: null, reading: null, eye: null }));
   return {
     ...START,
     reading: null,
@@ -297,11 +327,24 @@ export const useSensors = create<SensorsStore>()((set) => {
     // Another filter's picture is another reading, and of other bands.
     change: (settings) =>
       set((s) => ({ ...written(s, settings), ...('filter' in settings ? { reading: null } : {}) })),
-    setView: (view) => set((s) => written(s, { view })),
+    setView: (view) => set((s) => ({ ...written(s, { view }), gliding: null })),
+    glideTo: (view) => set((s) => easing(s, view)),
+    pan: (offset) =>
+      set((s) => ({
+        ...written(s, { view: { ...viewOf(s).view, offset } }),
+        gliding: s.gliding && { ...s.gliding, offset },
+      })),
+    stepGlide: (seconds) =>
+      set((s) => {
+        if (!s.gliding) return s;
+        const to = shownView(s);
+        const gliding = glide(s.gliding, to, seconds);
+        return { gliding: gliding === to ? null : gliding };
+      }),
     frameTarget: () =>
       set((s) => {
         const target = targetOf(s);
-        return target === null ? s : written(s, { view: freshView(s, target) });
+        return target === null ? s : easing(s, freshView(s, target));
       }),
   };
 });

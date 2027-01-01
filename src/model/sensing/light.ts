@@ -117,14 +117,53 @@ export const EFFICACY: Bands = [
   efficacy(BAND_RANGES[2]),
 ];
 function efficacy([from, to]: Range): number {
+  return 683 * meanOver([from, to], daylightSight);
+}
+/** The mean over a band of a function of the wavelength in nm. */
+function meanOver([from, to]: Range, sight: (nm: number) => number): number {
   const steps = 100;
   let sum = 0;
   for (let k = 0; k < steps; k++) {
-    sum += daylightSight((from + ((k + 0.5) / steps) * (to - from)) * 1e9);
+    sum += sight((from + ((k + 0.5) / steps) * (to - from)) * 1e9);
   }
-  return (683 * sum) / steps;
+  return sum / steps;
 }
 
 /** An eye's measure of light: cd/m² from W/m²/sr per band, or lux from W/m². In the eye's shaders it is a product with `EFFICACY`. */
 export const luminanceOf = (light: Bands): number =>
   EFFICACY[0] * light[0] + EFFICACY[1] * light[1] + EFFICACY[2] * light[2];
+
+/**
+ * How well a dark-adapted eye's rods see a wavelength, 1 at their best, 507 nm: every 10 nm from 400 to 700 (the CIE's V′, CIE 018:2019, table 2,
+ * doi 10.25039/CIE.DS.gr6w4b5g). Blue-green best of all, and red next to nothing.
+ */
+const BY_NIGHT = [
+  0.00929, 0.03484, 0.0966, 0.1998, 0.3281, 0.455, 0.567, 0.676, 0.793, 0.904, 0.982, 0.997, 0.935,
+  0.811, 0.65, 0.481, 0.3288, 0.2076, 0.1212, 0.0655, 0.03315, 0.01593, 0.00737, 0.003335, 0.001497,
+  0.000677, 0.0003129, 0.000148, 7.15e-5, 3.533e-5, 1.78e-5,
+] as const;
+function nightSight(nm: number): number {
+  const at = Math.min(BY_NIGHT.length - 1.001, Math.max(0, (nm - 400) / 10));
+  const k = Math.floor(at);
+  return BY_NIGHT[k]! + (at - k) * (BY_NIGHT[k + 1]! - BY_NIGHT[k]!);
+}
+/**
+ * `EFFICACY` for the rods: 1,700 lm/W at 507 nm, which makes it 683 at 555 as by day. Blue and green overlap by 20 nm just where the rods see best, and light there is in
+ * both: it counts as half in each, or sunlight would come out a fifth too bright by night.
+ */
+const byNight = (range: Range): number =>
+  1700 *
+  meanOver(
+    range,
+    (nm) =>
+      nightSight(nm) /
+      BAND_RANGES.filter(([from, to]) => nm * 1e-9 >= from && nm * 1e-9 <= to).length,
+  );
+export const NIGHT_EFFICACY: Bands = [
+  byNight(BAND_RANGES[0]),
+  byNight(BAND_RANGES[1]),
+  byNight(BAND_RANGES[2]),
+];
+/** …and `luminanceOf` for them: scotopic cd/m². */
+export const nightLuminanceOf = (light: Bands): number =>
+  NIGHT_EFFICACY[0] * light[0] + NIGHT_EFFICACY[1] * light[1] + NIGHT_EFFICACY[2] * light[2];

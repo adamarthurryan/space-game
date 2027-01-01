@@ -8,7 +8,7 @@ import {
   targetOf,
   useSensors,
 } from '../../store/useSensors';
-import { chosenOf, settingsOf, shownView } from '../../store/useSensors';
+import { chosenOf, drawnView, settingsOf } from '../../store/useSensors';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { Notifications } from '../alarms/Notifications';
@@ -68,7 +68,7 @@ export function SensorView() {
       )}
       {drawn && <SensorScene system={world.system} />}
       {drawn && sensor.id !== 'eye' && (
-        <RealField telescope={telescope} field={shownView(state).field} />
+        <RealField telescope={telescope} field={drawnView(state).field} />
       )}
       {!drawn && (
         <div className={styles['placeholder']} data-testid="sensor-placeholder">

@@ -178,8 +178,8 @@ const most = (a: Bands, b: Bands): Bands => [
   Math.max(a[2], b[2]),
 ];
 const DARK: Bands = [0, 0, 0];
-const setColour = (c: Color, [r, g, b]: Bands, k: number): void => {
-  const held = (x: number) => Math.min(TOO_BRIGHT, x * k);
+const setColour = (c: Color, [r, g, b]: Bands, k: number, most = TOO_BRIGHT): void => {
+  const held = (x: number) => Math.min(most, x * k);
   c.setRGB(held(r), held(g), held(b));
 };
 /** The angle at `from` between two places. */
@@ -559,13 +559,16 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
     /** Stars stand still: theirs is a light that is known by being too bright (`STAR_OVER`), which the mean of several would not be. */
     const movedOf = (i: number, as: 'moved' | 'told' = 'moved') =>
       this.body(i).star ? 0 : (ways?.[as][i] ?? 0);
-    /** Whether another has all of a body behind it from the beginning of the exposure to its end: by a little less than a ball, as it is drawn of flat pieces. */
+    /**
+     * Whether another has all of a body behind it from the beginning of the exposure to its end: by a little less than a ball, as it is drawn of flat pieces. A star
+     * is drawn where it stands at the end, so it is that alone that counts for one: a ship in a low orbit has it in sight at other times, and elsewhere.
+     */
     const behind = (i: number) =>
       discs.some(
         (k) =>
           k !== i &&
           !layer.bodies[k]!.shaped &&
-          [this.at, ...(ways?.at ?? [])].every((at) =>
+          [this.at, ...((!this.body(i).star && ways?.at) || [])].every((at) =>
             hidesAll(at[k]!, 0.99 * this.body(k).radius, at[i]!, reaches[i]!),
           ),
       );
@@ -867,6 +870,8 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
         material.color,
         surfaceOf(star.temperature),
         unit / (material.map ? STAR_MAP_MEAN : 1),
+        // Its map goes up to `MAP_LIFT`: past what a float16 holds it would be infinite, and nothing after that a number.
+        TOO_BRIGHT / MAP_LIFT,
       );
       return;
     }
@@ -889,7 +894,9 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
     setColour(layer.shine.color, best, unit);
     if (material instanceof MeshLambertMaterial && material.emissiveMap)
       material.emissive.setScalar(Math.min(TOO_BRIGHT, b.emits * unit));
-    if (b.air) setColour(b.air.material.uniforms['uStarlight']!.value as Color, lights[0]!, unit);
+    // A generated world's (`createHazeShell`) goes by the lights themselves.
+    const starlight = b.air?.material.uniforms['uStarlight'];
+    if (starlight) setColour(starlight.value as Color, lights[0]!, unit);
     b.aurora?.setUnit(unit);
     if (rings && b.rings) {
       let all = DARK;

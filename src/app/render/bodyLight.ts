@@ -9,6 +9,7 @@
  * - **A generated world's air** (`airLight`, `airThrough`; step 9a), between the eye and the ground: it sends back light of
  *   its own, blue first and white where it is deep, warm where dust hangs in it, and hides what is under it. And the shadows of
  *   its clouds.
+ *   In real units it is `hazeLight` (`haze.ts`) in place of `airLight`, along the line of sight.
  * - **Twilight** (`twilight.ts`): what air still catches past the edge of day, and what of that it sends down.
  *
  * The functions here are what the shader does, for tests, and its code is under them: change both together.
@@ -22,6 +23,7 @@ import {
   type MeshLambertMaterial,
   type Texture,
 } from 'three';
+import { HAZE, LEAST_HELD } from './haze';
 import { patchShader, replaceChunk } from './shaderPatches';
 import { CAUGHT, SKY_LIGHT, twilightUniforms, type Twilight } from './twilight';
 
@@ -221,6 +223,8 @@ export interface DrawnAir {
   /** …of the dust in it over land, alike in all three but for how much of each its grains give back. */
   dust: number;
   grains: Rgb;
+  /** In real units: the scale height of its dust, over the air's (`Haze`). 1 if left out. */
+  low?: number;
 }
 
 /** What the air itself sends back of the light it has caught, as a Lambert surface's albedo would be: none in no air, near 1 in the deepest.
@@ -359,6 +363,10 @@ uniform float uDeck;
 ${CAUGHT}
 ${SKY_LIGHT}
 #endif
+#if defined( UNDER_AIR ) && defined( REAL_UNITS )
+uniform float uHazeLow;
+${HAZE}
+#endif
 #include <lights_lambert_pars_fragment>
 void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
   vec3 through = vec3( 1.0 );
@@ -366,6 +374,14 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
   // By the round world, not its hills.
   float up = dot( normalize( vNormal ), directLight.direction );
   float held = caught( up, uTall );
+#if defined( UNDER_AIR ) && defined( REAL_UNITS )
+  // In real units the air is lit where it is seen, and not as the ground under it is (haze.ts).
+  if ( held > ${LEAST_HELD.toExponential(1)} && directLight.color != vec3( 0.0 ) ) {
+    vec3 level = normalize( vNormal );
+    Haze haze = Haze( uTall, uSeaAir * uAirOn, uDust * vec4( 1.0, 1.0, 1.0, uAirOn ), uHazeLow );
+    reflectedLight.directDiffuse += RECIPROCAL_PI * directLight.color * hazeLight( haze, up, dot( level, geometryViewDir ), dot( directLight.direction, geometryViewDir ), - 1.0, vec3( - 1.0 ) );
+  }
+#endif
   if ( held > 1e-7 ) {
   #ifdef UNDER_AIR
     vec3 sky = skyLight( up, held, uTall, uSky * uAirOn, uOzone );
@@ -392,12 +408,14 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
       float grit = uDust.a * uAirOn;
   #endif
       vec3 depth = clear + grit;
+    #ifndef REAL_UNITS
       vec3 given = ( clear + grit * uDust.rgb ) / max( depth, 1e-6 );
       vec3 lost = sqrt( max( 1.0 - given, 0.0 ) );
       vec3 bright = ( 1.0 - lost ) / ( 1.0 + lost );
       float deep = ( 1.0 + 2.0 * s ) * ( 1.0 + 2.0 * e ) / ( 4.0 * ( s + e ) );
       vec3 x = given * depth / ( 4.0 * s * e * deep );
       reflectedLight.directDiffuse += s * RECIPROCAL_PI * directLight.color * deep * bright * x / max( bright + x, 1e-6 );
+    #endif
       vec3 out1 = 1.0 / ( 1.0 + 0.5 * depth * airmass( e ) );
       sky *= out1;
       through = ( 1.0 - cloudShadow ) * out1 / ( 1.0 + 0.5 * depth * airmass( max( up, 0.02 ) ) );
@@ -500,7 +518,7 @@ export interface Overhead {
   uStarHere: { value: Vector3 };
 }
 /** km: how high clouds stand. */
-const CLOUD_TOPS = 10;
+export const CLOUD_TOPS = 10;
 export const createOverhead = (radius: number): Overhead => ({
   uWind: { value: evenWind },
   uCover: { value: noCover },
@@ -556,6 +574,7 @@ export function lightBody(
       shader.uniforms['uSeaAir'] = { value: [...air.sea] };
       shader.uniforms['uLandAir'] = { value: [...air.land] };
       shader.uniforms['uDust'] = { value: [...air.grains, air.dust] };
+      if (real) shader.uniforms['uHazeLow'] = { value: air.low ?? 1 };
     }
     if (twilight) Object.assign(shader.uniforms, twilightUniforms(twilight));
     Object.assign(shader.uniforms, overhead);

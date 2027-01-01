@@ -17,8 +17,12 @@ const TARGETS_WIDE = 10;
 const MOON_ROOM = 1.4;
 /** rad: the widest view of all, for a world close by. A choice: a flat picture stretches its edges by a third at this width. */
 const WIDEST = 60 * DEG;
-/** One step of the wheel: a choice. */
-const ZOOM_STEP = 1.2;
+/** One step of the wheel: a choice, and a small one (look 2 of sprint 16e). */
+const ZOOM_STEP = 1.1;
+/** Seconds, a time constant: a view eases to the one chosen, 95% of the way in 0.24 s. A little slower than the map's (`ZOOM_TAU`, 0.05). */
+const GLIDE = 0.08;
+/** The share of a view's field that it is from the one chosen when it is taken for there: less than half a pixel at its edge. */
+const ARRIVED = 5e-4;
 /**
  * rad: how wide the picture looks through the eyepiece. A Plössl's, the commonest design, is about 50°. So a view's magnification is this
  * over its field.
@@ -80,6 +84,30 @@ export const zoomBy = (view: View, steps: number, { min, max }: FieldLimits): Vi
   ...view,
   field: Math.min(max, Math.max(min, view.field * ZOOM_STEP ** -steps)),
 });
+
+/** A view as one telescope and sensor show it: within their limits, and the target in reach of the widest view. */
+export const heldWithin = (view: View, limits: FieldLimits): View => ({
+  field: zoomBy(view, 0, limits).field,
+  offset: [heldOffset(view.offset[0], limits), heldOffset(view.offset[1], limits)],
+});
+/** rad: no farther from the target than where the widest view ends, so that it can always be found again. */
+export const heldOffset = (v: number, { max }: FieldLimits): number =>
+  Math.min(max / 2, Math.max(-max / 2, v));
+
+/**
+ * The view some real seconds on from `from` on its way to `to`; `to` itself once there. Its field goes in factors, as steps of the wheel do, so
+ * zooming looks as fast near as far; however the seconds are split, it comes to the same.
+ */
+export function glide(from: View, to: View, seconds: number): View {
+  const left = Math.exp(-seconds / GLIDE);
+  const field = to.field * (from.field / to.field) ** left;
+  const part = (k: 0 | 1) => to.offset[k] + left * (from.offset[k] - to.offset[k]);
+  const offset: View['offset'] = [part(0), part(1)];
+  const there =
+    Math.abs(Math.log(field / to.field)) < ARRIVED &&
+    Math.hypot(offset[0] - to.offset[0], offset[1] - to.offset[1]) < ARRIVED * to.field;
+  return there ? to : { field, offset };
+}
 
 /** How many times larger than to the naked eye things look in a view. */
 export const magnificationOf = (view: View): number => APPARENT_FIELD / view.field;

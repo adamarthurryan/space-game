@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TELESCOPES } from '../../../foundation/content/telescopes';
 import { histogramOf } from '../../../model/sensing';
-import { settingsOf, targetOf, useSensors } from '../../store/useSensors';
+import { settingsOf, targetOf, useSensors, viewOf } from '../../store/useSensors';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { KEYMAP } from '../keymap';
@@ -317,15 +317,15 @@ describe('the panel', () => {
     const user = userEvent.setup();
     open();
     act(() => S().setTarget('mars'));
-    const first = settingsOf(S()).view.field;
+    const first = viewOf(S()).view.field;
     fireEvent.click(within(panel()).getByRole('button', { name: 'Zoom out' }));
-    expect(settingsOf(S()).view.field).toBeGreaterThan(first);
+    expect(viewOf(S()).view.field).toBeGreaterThan(first);
     const field = within(panel()).getByLabelText('Height of the view');
     await user.clear(field);
     await user.type(field, '50°{Enter}');
     expect(within(panel()).getByRole('alert').textContent).toMatch(/^At most/);
     fireEvent.click(within(panel()).getByRole('button', { name: 'Frame Mars' }));
-    expect(settingsOf(S()).view.field).toBeCloseTo(first, 12);
+    expect(viewOf(S()).view.field).toBeCloseTo(first, 12);
   });
 });
 

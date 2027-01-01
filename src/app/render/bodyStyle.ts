@@ -9,12 +9,14 @@ import {
   airLight,
   airThrough,
   clearAir,
+  CLOUD_TOPS,
   looseGround,
   overLand,
   overSea,
   type BodyLight,
   type DrawnAir,
 } from './bodyLight';
+import type { Haze, Limb } from './haze';
 import { OZONE, type Twilight } from './twilight';
 import { airHeight, realSmog } from '../../model/surface/airHeight';
 import { meanTint } from '../../model/surface/tint';
@@ -395,7 +397,7 @@ export function drawnAir(
   const pressure = world?.atmosphere.pressure;
   if (!world || !(pressure! > 1e-3)) return null;
   const depth = clearAir(pressure!, (mu / radius ** 2) * 1000, world.atmosphere.gases);
-  if (real) return { sea: depth, land: depth, ...dustShown(makeup) };
+  if (real) return { sea: depth, land: depth, ...dustShown(makeup), low: dustHeight(world) };
   const airs = depth[2] / EARTH_BLUE;
   const land = AIR_SHOWN * overLand(airs);
   return {
@@ -404,6 +406,9 @@ export function drawnAir(
     ...dustShown(makeup),
   };
 }
+/** How high a world's dust stands, over its air: low where it rains, some 2 to 3 km on the Earth, of an air of 8 (from memory). On Mars it is mixed through all the air. */
+const dustHeight = ({ water }: WorldFacts): number =>
+  1 - 0.7 * Math.min(1, 10 * (water?.cover ?? 0));
 const EARTH_BLUE = clearAir(EARTH_PRESSURE, 9.82)[2];
 
 /**
@@ -459,9 +464,6 @@ const REAL_SKIES: Readonly<Record<string, { bar: number; gas: AtmosphereGas; dus
   earth: { bar: EARTH_PRESSURE, gas: 'nitrogen', dust: 0 },
   mars: { bar: 0.0061, gas: 'carbon-dioxide', dust: 0.5 * (1 - ONWARD * 0.9) },
 };
-/** km: how high water cloud tops stand, and so how much air is over them. */
-const CLOUDS_AT = 10;
-
 /** Null without air. Its true depth, not what is drawn of it (`AIR_SHOWN`): how bright twilight is follows from the light alone. */
 export function twilightOf(
   system: BodySystem,
@@ -484,7 +486,7 @@ export function twilightOf(
   const { dust, grains } = world ? dustShown(makeup) : { dust: real?.dust ?? 0, grains: none };
   const ozone = world?.atmosphere.oxygen || body.id === 'earth' ? OZONE : none;
   const depth = clear.map((d, k) => d + dust * (world ? grains[k]! : 1)) as never;
-  const over = Math.exp((-CLOUDS_AT * height.gas) / body.radius);
+  const over = Math.exp((-CLOUD_TOPS * height.gas) / body.radius);
   const limb = smog ? height.smog : height.gas;
   return {
     // A giant, or a real world wrapped in cloud, is all air to look at.
@@ -499,6 +501,33 @@ export function twilightOf(
   };
 }
 
+/**
+ * What the sensors view draws of the air beside a generated world that wears its own map (`createHazeShell`, sprint 16e's step 14a), and over its clouds
+ * (`lightRealClouds`): null for one without air to see, or without ground. Smog, and a deck that hides all the ground, send the light back themselves.
+ */
+export function hazeOf(
+  body: Body,
+  sky: Sky | null,
+  makeup: Makeup | undefined,
+  { limb, clouds }: BodyTwilight,
+): { limb: Limb; clouds: Haze } | null {
+  const air = drawnAir(body, makeup, true);
+  if (!air) return null;
+  const { dust, grains, low = 1 } = air;
+  const clear: Haze = { tall: limb, gas: air.sea, dust, grains, low };
+  const over = Math.exp((-CLOUD_TOPS * limb) / body.radius / low);
+  // A deck's top is where it is as deep as one: what a camera sees of it. A smog's depth is known (`closed`).
+  const depth = sky?.kind === 'haze' ? -Math.log(1 - Math.min(sky.closed, 1 - 1e-6)) : 1;
+  const top: Haze = { tall: limb, gas: [depth, depth, depth], dust: 0, grains, low: 1 };
+  const covered = !!sky && (sky.opaque || sky.kind === 'haze');
+  return {
+    limb: covered
+      ? { haze: top, deck: sky.color, base: 1 + CLOUD_TOPS / body.radius }
+      : { haze: clear, deck: null, base: 1 },
+    clouds: clouds.deck ? top : { ...clear, gas: clouds.depth, dust: dust * over },
+  };
+}
+
 /** How many times deeper air is along its limb than straight up, as drawn: about √(2πR/H) in truth, 75 on the Earth, but the shell is far wider than its air. */
 const LIMB = 30;
 /** …and the heights it is seen at, in the gas's scale heights: up to about where the Earth's blue thins out. */
@@ -507,20 +536,14 @@ const LIMB_HEIGHTS = [0.25, 0.75, 1.25, 1.75, 2.25, 2.75];
 /**
  * The shell of a generated world that wears its own map (sprint 16d's step 9a), which draws the limb alone: the light its air
  * scatters there, blue where that is thin and white where it is deep, or its closed clouds' or smog's own colour. The haze over the disc
- * is its ground's (`airLight`) and its clouds'. With `real` its strength is the share of light that is scattered there.
+ * is its ground's (`airLight`) and its clouds'. The sensors view has `hazeOf` in its place.
  */
-export function limbStyle(
-  body: Body,
-  sky: Sky | null,
-  makeup?: Makeup,
-  real = false,
-): AtmosphereStyle | null {
+export function limbStyle(body: Body, sky: Sky | null, makeup?: Makeup): AtmosphereStyle | null {
   const style = atmosphereStyle(body);
-  const air = drawnAir(body, makeup, real);
+  const air = drawnAir(body, makeup);
   if (!style || !air) return style;
   const covered = sky && (sky.opaque || sky.kind === 'haze');
-  // Where it rains, dust stays low: some 2 to 3 km deep on the Earth, of an air of 8 (from memory). On Mars it is mixed through all the air.
-  const low = 1 - 0.7 * Math.min(1, 10 * (body.world?.water?.cover ?? 0));
+  const low = dustHeight(body.world!);
   const light = covered
     ? sky.color
     : air.sea.map((d, k) => {
@@ -538,11 +561,7 @@ export function limbStyle(
   return {
     ...style,
     color: rgbToHex([r, g, b]),
-    rim: real
-      ? covered
-        ? 1
-        : most
-      : style.rim * (covered ? 0.55 : 0.85 - 0.35 * Math.min(1, light[0]!)),
+    rim: style.rim * (covered ? 0.55 : 0.85 - 0.35 * Math.min(1, light[0]!)),
     haze: 0,
     // Smog forms high up, in a layer of its own over the rest, the thicker the more it hides (West et al. 2011, for Titan's).
     ...(sky?.kind === 'haze' ? { layer: 0.4 * sky.closed } : {}),

@@ -7,8 +7,10 @@ import {
   limitsOf,
   openSensors,
   sensorShipOf,
+  drawnView,
   settingsOf,
   shownView,
+  viewOf,
   targetOf,
   useSensors,
   viewThroughTelescope,
@@ -77,10 +79,8 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
       stretch: { black: 10, white: 900, curve: 'log' },
       balance: 'each',
     });
-    const near = { field: limitsOf(S())!.min * 2, offset: [1e-6, -2e-6] } as const;
-    S().setView(near);
     const set = settingsOf(S());
-    expect(set).toMatchObject({ filter: 'red', view: near, framed: 'mars', balance: 'each' });
+    expect(set).toMatchObject({ filter: 'red', balance: 'each' });
     S().setSensor('thermal');
     expect(settingsOf(S())).toMatchObject({ filter: 'clear', exposure: 'auto', stretch: 'auto' });
     S().change({ exposure: { seconds: 3 } });
@@ -103,33 +103,81 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
     expect(S()).toMatchObject({ telescope: 'refractor-100mm', sensor: 'eye' });
   });
 
+  it('has one view for each ship, which each telescope and sensor holds within its own limits', () => {
+    openSensors({ ship: 'ship-1', target: 'mars' });
+    S().setTelescope('class-30m');
+    const near = { field: limitsOf(S())!.min, offset: [1e-8, -2e-8] } as const;
+    S().setView(near);
+    expect(shownView(S())).toEqual(near);
+    // Too near for a smaller one, which shows its nearest…
+    S().setTelescope('refractor-100mm');
+    expect(shownView(S())).toEqual({ ...near, field: limitsOf(S())!.min });
+    expect(shownView(S()).field).toBeGreaterThan(near.field);
+    // …and a drag there leaves the zoom that was chosen: it comes back.
+    S().pan([0, 3e-8]);
+    S().setTelescope('class-30m');
+    S().setSensor('thermal');
+    S().setSensor('ccd');
+    expect(shownView(S())).toEqual({ field: near.field, offset: [0, 3e-8] });
+    // Another ship has its own.
+    S().selectShip('ship-2');
+    expect(viewOf(S()).framed).toBe('earth');
+    S().selectShip('ship-1');
+    expect(shownView(S()).field).toBe(near.field);
+  });
+
   it('frames a new target afresh and keeps the rest; an old one again too', () => {
     openSensors({ ship: 'ship-1', target: 'mars' });
     S().change({ filter: 'blue', exposure: { seconds: 2 } });
     S().setView({ field: limitsOf(S())!.max, offset: [1e-5, 0] });
-    const mars = settingsOf(S());
+    const mars = viewOf(S());
     S().setTarget('mars');
-    expect(settingsOf(S())).toEqual(mars);
+    expect(viewOf(S())).toEqual(mars);
     S().setTarget('jupiter');
-    const jupiter = settingsOf(S());
-    expect(jupiter).toMatchObject({ filter: 'blue', exposure: { seconds: 2 }, framed: 'jupiter' });
+    expect(settingsOf(S())).toMatchObject({ filter: 'blue', exposure: { seconds: 2 } });
+    const jupiter = viewOf(S());
+    expect(jupiter.framed).toBe('jupiter');
     expect(jupiter.view.offset).toEqual([0, 0]);
     expect(jupiter.view.field).not.toBe(mars.view.field);
     S().setTarget('mars');
-    expect(settingsOf(S()).view.offset).toEqual([0, 0]);
-    expect(settingsOf(S()).view.field).toBeLessThan(mars.view.field);
+    expect(viewOf(S()).view.offset).toEqual([0, 0]);
+    expect(viewOf(S()).view.field).toBeLessThan(mars.view.field);
   });
 
   it('keeps the zoom it was framed with as the clock runs, drawn within the limits of the moment', () => {
     openSensors({ ship: 'ship-1', target: 'mars' });
-    const { view } = settingsOf(S());
+    const { view } = viewOf(S());
     W().world.clock.t += 200 * 86_400;
-    expect(settingsOf(S()).view).toBe(view);
+    expect(viewOf(S()).view).toBe(view);
     const { min, max } = limitsOf(S())!;
     expect(shownView(S()).field).toBeGreaterThanOrEqual(min);
     expect(shownView(S()).field).toBeLessThanOrEqual(max);
     S().setView({ field: 1, offset: [0, 0] });
     expect(shownView(S()).field).toBe(max);
+  });
+
+  it('eases to a view that is chosen so, from where it has got to, and is there at once for another picture', () => {
+    openSensors({ ship: 'ship-1', target: 'mars' });
+    const from = shownView(S());
+    const to = { field: limitsOf(S())!.max, offset: [0, 0] } as const;
+    S().glideTo(to);
+    expect(shownView(S())).toEqual(to);
+    expect(drawnView(S())).toEqual(from);
+    S().stepGlide(0.05);
+    const between = drawnView(S());
+    expect(between.field).toBeGreaterThan(from.field);
+    expect(between.field).toBeLessThan(to.field);
+    S().glideTo(from);
+    expect(drawnView(S())).toEqual(between);
+    // A drag meanwhile goes with the pointer, and the zoom goes on.
+    S().pan([1e-6, 0]);
+    expect(drawnView(S())).toEqual({ ...between, offset: [1e-6, 0] });
+    S().stepGlide(Infinity);
+    expect(S().gliding).toBeNull();
+    expect(drawnView(S())).toEqual({ ...from, offset: [1e-6, 0] });
+    S().glideTo(to);
+    S().setSensor('eye');
+    expect(drawnView(S())).toEqual(shownView(S()));
   });
 
   it('keeps the sensor where the next telescope carries it, and else takes the CCD', () => {

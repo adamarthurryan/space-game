@@ -1,6 +1,5 @@
 import {
   AdditiveBlending,
-  CustomBlending,
   Color,
   Mesh,
   ShaderMaterial,
@@ -8,8 +7,6 @@ import {
   type Camera,
   type Object3D,
   type SphereGeometry,
-  OneFactor,
-  OneMinusDstAlphaFactor,
 } from 'three';
 import type { AtmosphereStyle } from './bodyStyle';
 import { FILM, STARLIGHT } from './exposure';
@@ -56,7 +53,6 @@ varying vec3 vViewPosition;
 ${CAUGHT}
 #ifdef REAL_UNITS
 uniform vec3 uStarlight;
-uniform float uRimOnDisc;
 float dimmed(const in float share) { return share; }
 #else
 ${FILM}
@@ -71,16 +67,19 @@ void main() {
   vec3 d = normalize(vViewPosition);
   float along = dot(uCenter, d);
   float b = length(uCenter - along * d) / uRadius;
+#ifdef REAL_UNITS
+  // By the star's height where the line of sight meets the ground, or passes nearest to it. The shell's own front, which the map goes by, is some 10 to 20 degrees nearer the eye.
+  vec3 place = (along - sqrt(max(1.0 - b * b, 0.0)) * uRadius) * d - uCenter;
+  float up = dot(normalize(place), uSunDir);
+#else
   float up = dot(normalize(vNormal), uSunDir);
+#endif
   float lit = dimmed(limbLight(up, uTall));
   float glow;
   float layer = 0.0;
   if (b < 1.0) {
     // On the disc: the haze, and the limb brightening into the glow.
     float edge = uRim * pow(b, 12.0) * 0.6 * lit;
-#ifdef REAL_UNITS
-    edge *= uRimOnDisc;
-#endif
     glow = uHaze * dimmed(caught(up, uTall)) + edge;
   } else {
     float h = clamp((b - 1.0) / (uShell - 1.0), 0.0, 1.0);
@@ -108,15 +107,14 @@ const bodyWorld = new Vector3();
  * the Sun's direction and the body's centre and radius are set in view space before each draw.
  *
  * With `real` (sprint 16e) it gives back light in the units of `uStarlight`, its star's light there: what air so deep along the limb
- * scatters evenly. `rimOnDisc` is then whether the limb's brightening is laid on the disc too: not where the ground has its
- * own air (`airLight`).
+ * scatters evenly. That is for the real worlds and giants. Generated worlds with ground have `createHazeShell` (`haze.ts`) there.
  */
 export function createAtmosphereShell(
   geometry: SphereGeometry,
   style: AtmosphereStyle,
   tall: number,
   sunWorld: () => Vector3,
-  real?: { rimOnDisc: boolean },
+  real = false,
 ): Mesh<SphereGeometry, ShaderMaterial> {
   const uniforms = {
     uColor: { value: new Color(style.color) },
@@ -129,10 +127,7 @@ export function createAtmosphereShell(
     uCenter: { value: new Vector3() },
     uRadius: { value: 1 },
     uShell: { value: style.scale },
-    ...(real && {
-      uStarlight: { value: new Color(0, 0, 0) },
-      uRimOnDisc: { value: real.rimOnDisc ? 1 : 0 },
-    }),
+    ...(real && { uStarlight: { value: new Color(0, 0, 0) } }),
   };
   const material = new ShaderMaterial({
     vertexShader,
@@ -141,13 +136,6 @@ export function createAtmosphereShell(
     ...(real && { defines: { REAL_UNITS: 1 }, premultipliedAlpha: true }),
     transparent: true,
     blending: AdditiveBlending,
-    // A limb stands beside what hides the sky, and not before it: laid on the edge of the clouds' shell too, it would be a bright seam.
-    ...(real &&
-      !real.rimOnDisc && {
-        blending: CustomBlending,
-        blendSrc: OneMinusDstAlphaFactor,
-        blendDst: OneFactor,
-      }),
     depthWrite: false,
   });
   const mesh = new Mesh(geometry, material);

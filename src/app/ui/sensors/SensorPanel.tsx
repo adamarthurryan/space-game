@@ -103,7 +103,7 @@ function Controls({ ship }: { ship: string }) {
   // The distance, and so the limits of zoom, change as the clock runs.
   useSimTime();
   const f = useFormat();
-  const { setTelescope, setSensor, change, setView, frameTarget, reading, eye } = state;
+  const { setTelescope, setSensor, change, glideTo, frameTarget, reading, eye } = state;
   const { telescope, sensor } = chosenOf(state);
   const settings = settingsOf(state);
   const target = targetOf(state)!;
@@ -118,7 +118,7 @@ function Controls({ ship }: { ship: string }) {
   const key = `${ship}/${telescope.id}/${sensor.id}/${target}`;
 
   const zoom = (nearer: boolean) =>
-    limits && setView(zoomBy(view, nearer ? PRESS : -PRESS, limits));
+    limits && glideTo(zoomBy(view, nearer ? PRESS : -PRESS, limits));
   const zoomButton = (nearer: boolean) => {
     const refusal = limits ? zoomRefusal(view, limits, nearer, { telescope, sensor }) : NO_SHIPS;
     return (
@@ -225,7 +225,7 @@ function Controls({ ship }: { ship: string }) {
             invalidText="An angle: 1.5°, 20′ or 3″"
             onCommit={(field) => {
               const refusal = limits && fieldRefusal(field, limits);
-              if (limits && !refusal) setView(zoomBy({ ...view, field }, 0, limits));
+              if (limits && !refusal) glideTo(zoomBy({ ...view, field }, 0, limits));
               return refusal;
             }}
           />

@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-601 entries: 529 found, 53 likely, 2 not found, 17 not a single source; 359 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+603 entries: 531 found, 53 likely, 2 not found, 17 not a single source; 361 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -64,14 +64,15 @@ Abramowitz, M.; Stegun, I. A. (eds.) (1964). Handbook of Mathematical Functions 
 
 Open access: <https://personal.math.ubc.ca/~cbm/aands/>
 
-*Note:* Pages 299 and 370 opened, and every number of 7.1.26, 9.4.4 and 9.4.6 compared with the code. 7.1.13 was not looked up, and 6.1.15 and 6.1.37 are from memory.
+*Note:* Pages 299 and 370 opened, and every number of 7.1.26, 9.4.4 and 9.4.6 compared with the code. 7.1.13 was not looked up, and 6.1.15 and 6.1.37 are from memory. Table 25.4 is from memory too; a test compares what comes of it with a sum in small steps.
 
 - 7.1.26: the error function as a polynomial times exp(−x²), to 1.5 × 10⁻⁷.
 - 9.4.4 and 9.4.6: Bessel's J₁ as polynomials, up to x = 3 and beyond it, to about 10⁻⁷. A telescope's pattern is made of it.
 - 7.1.13: bounds of the error function, which give the light of a twilight sky to some 5%.
 - 6.1.15 and 6.1.37: the gamma function's step from x to x + 1, and Stirling's series for it.
+- Table 25.4: the places and weights of Gauss and Legendre's sum with eight of them.
 
-Used in: `src/app/render/sensor/sensorPasses.ts`, `src/app/render/twilight.ts`, `src/model/sensing/halo.ts`, `src/model/sensing/optics.ts`
+Used in: `src/app/render/haze.ts`, `src/app/render/sensor/sensorPasses.ts`, `src/app/render/twilight.ts`, `src/model/sensing/halo.ts`, `src/model/sensing/optics.ts`
 
 ### Acuña 1999
 
@@ -1180,6 +1181,18 @@ Open access: <https://raw.githubusercontent.com/chromium/chromium/main/storage/b
 
 Used in: `planning/sprint-16e.md`, `src/app/store/surfaceDb.ts`
 
+### CIE 018 V′
+
+CIE (2019). CIE spectral luminous efficiency for scotopic vision (data table). International Commission on Illumination, Vienna. From CIE 018:2019, The Basis of Physical Photometry, 3rd edition, table 2.
+
+Open access: <https://files.cie.co.at/Publications-datasets/CIE_sle_scotopic.csv> · Record: <https://doi.org/10.25039/CIE.DS.gr6w4b5g>
+
+*Note:* The table was downloaded and its values copied, every 10 nm from 400 to 700. CIE 018 itself was not read.
+
+- How well the rods see each wavelength, V′: 1 at 507 nm, 0.402 at 555, 0.033 at 600 and 0.0003 at 660.
+
+Used in: `src/model/sensing/light.ts`
+
 ### CIE 191
 
 CIE (2010). CIE 191:2010, Recommended System for Mesopic Photometry Based on Visual Performance. ISBN 978 3 901906 88 6.
@@ -1189,6 +1202,7 @@ Record: <https://cie.co.at/publications/recommended-system-mesopic-photometry-ba
 *Note:* Sold by the CIE. The two constants and the range were matched in search results of papers that quote them, not in the report.
 
 - Daylight sight's share in dim light L (cd/m²) is 0.767 + 0.3334 log₁₀ L: none under 0.005 cd/m² and all over 5.
+- Between, brightness is both sights' by that share, the two scales meeting at 555 nm. Its equations were read in Gao 2017, which restates them.
 
 Used in: `src/model/sensing/eye.ts`
 
@@ -1310,7 +1324,7 @@ Record: <https://doi.org/10.1364/josa.44.000838>
 - Distribution of wind-roughened sea slopes, measured from photographs of sun glint: variance under wind U (m/s) is 0.003 + 0.00512 U, more peaked than a Gaussian with longer tails.
 - Used for the star's glint on open water at 7 m/s wind.
 
-Used in: `docs/guides/render.md`, `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/app/render/bodyLight.ts`
+Used in: `docs/guides/render.md`, `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/app/render/bodyLight.ts`, `src/app/render/haze.ts`
 
 ### Crawford 2015
 
@@ -1819,6 +1833,19 @@ Open access: <https://resolver.caltech.edu/CaltechAUTHORS:20121212-113709740> ·
 - Jupiter's aurora showed 80 to 300 kilorayleighs of visible light from above.
 
 Used in: `planning/sprint-16d.md`
+
+### Gao 2017
+
+Gao, C.; Xu, Y.; Wang, Z. et al. (2017). Improved computation of the adaptation coefficient in the CIE system of mesopic photometry. Optics Express 25, 18365-18376.
+
+Open access: <https://eprints.whiterose.ac.uk/119719/10/oe-25-15-18365.pdf> · Record: <https://doi.org/10.1364/OE.25.018365>
+
+*Note:* Opened, and its equations 1 to 12 and 19 to 21 read.
+
+- The CIE's mesopic luminance: (m Lp + (1 − m) Ls C) / (m + (1 − m) C), with C = 683/1699, m = a + b log₁₀ of the result, found by trying again and again from m = 0.5. Lp is by V and 683 lm/W, Ls by V′ and 1,700 lm/W.
+- For it to have one answer, a and b must give 0 just at 0.005 cd/m² and 1 just at 5: so b = 1/3 in place of 0.3334. Trying again and again can fail for very blue light.
+
+Used in: `src/model/sensing/eye.ts`
 
 ### García Muñoz 2018
 

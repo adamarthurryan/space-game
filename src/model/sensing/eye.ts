@@ -1,13 +1,20 @@
 /** An eye at the eyepiece: what it is used to, and what it then sees (S16e-16, S16e-23). */
 
-import { BAND_RANGES, EFFICACY, luminanceOf, thermalRadiance, type Bands } from './light';
+import {
+  BAND_RANGES,
+  EFFICACY,
+  luminanceOf,
+  nightLuminanceOf,
+  thermalRadiance,
+  type Bands,
+} from './light';
 
 /**
  * Real seconds: how long the eye takes to get used to a brighter view, and to a darker one, across its whole range (`RANGE`), so
- * these are the longest there are. The user's (S16e-16): a real eye needs some forty minutes for the dark.
+ * these are the longest there are. The user's (S16e-16, and the dark in half the time since look 2): a real eye needs some forty minutes for it.
  */
 export const BRIGHTEN = 1.5;
-export const DARKEN = 12;
+export const DARKEN = 6;
 /** Metres: a wide-open pupil. A beam any wider than this is partly lost, which sets the least magnification. */
 export const PUPIL = 7e-3;
 
@@ -45,7 +52,7 @@ export interface EyeState {
 
 /**
  * One step of adaptation, in real seconds: fast to brighter (`BRIGHTEN`), slow to darker (`DARKEN`). `seen` is the
- * light of what it looks at, cd/m². To darker, what it is used to falls exponentially, a straight line in
+ * light of what it looks at, cd/m² (`seenLuminance`). To darker, what it is used to falls exponentially, a straight line in
  * factors of ten, as a real eye's recovery is (Lamb 1981); to brighter, its sensitivity does. So a short way takes less time.
  */
 export function adapt(state: EyeState, seen: number, seconds: number): EyeState {
@@ -122,11 +129,36 @@ export function response(luminance: number, state: EyeState): number {
 
 /**
  * How much colour is left in dim light, cd/m², 0 to 1: none under 0.005, where only the rods see, and all over 5, in
- * proportion to the factors of ten between (the share of daylight sight in CIE 191:2010: 0.767 + 0.3334 log₁₀).
+ * proportion to the factors of ten between. It is the cones' share of sight in CIE 191:2010, 0.767 + 0.3334 log₁₀, with the constants as
+ * Gao et al. have mended them (2017, Opt. Express 25, 18365), so that it is 0 and 1 just at those two.
  * **Its twin is in `EYE` too.**
  */
 export const colourLeft = (luminance: number): number =>
   Math.min(1, Math.max(0, 1 + Math.log10(Math.max(luminance, 1e-9) / 5) / 3));
+
+/** The rods' own sensitivity at 555 nm, where the two scales of light are made to meet. */
+export const RODS_AT_555 = 683 / 1699;
+/** Steps of the sum in `brightnessOf`: enough for a thousandth, in the bluest light too. */
+export const BLEND_STEPS = 5;
+/**
+ * How bright a light is to an eye, cd/m², by its cones' measure of it (`luminanceOf`) and its rods' (`nightLuminanceOf`): over 5 the cones' alone, under 0.005 the
+ * rods', and between them both, by `colourLeft` of the result (CIE 191:2010, as given by Gao et al. 2017, eqs. 5 to 12). So in the dusk red things go
+ * dark before blue ones do: Purkinje's shift. Nothing turns blue by it, as the rods tell no colours apart: what was red and blue is then
+ * dark grey and light grey.
+ *
+ * They find the share by trying it over and over. Each try lands on the other side, so a step is cut short: `BLEND_STEPS` of them then do. **Its twin is in
+ * `EYE`.**
+ */
+export function brightnessOf(cones: number, rods: number): number {
+  let share = colourLeft(cones);
+  const both = () =>
+    (share * cones + (1 - share) * rods * RODS_AT_555) / (share + (1 - share) * RODS_AT_555);
+  for (let k = 0; k < BLEND_STEPS; k++) share += (colourLeft(both()) - share) / 1.3;
+  return both();
+}
+/** How bright a light in its three bands is, W/m²/sr as it comes out of the eyepiece. */
+export const seenLuminance = (light: Bands): number =>
+  brightnessOf(luminanceOf(light), nightLuminanceOf(light));
 
 /**
  * Shlaer's measurements of 1937 by the curve of Ward Larson, Rushmeier and Piatko (1997, IEEE Trans. Vis. Comput. Graph. 3, 291, eq. 15):
@@ -153,12 +185,12 @@ export const SCREEN: Bands = [0.2126, 0.7152, 0.0722];
 
 /**
  * What an eye sees of a light in its three bands, W/m²/sr as it comes out of the eyepiece: linear red, green and blue for a screen, 0 to 1. Its
- * brightness there is `response`'s, whatever its colour. What is too bright for its colour turns white, and what is dim grey. **Its twin is `sees` in
- * `EYE`.**
+ * brightness there is `response`'s, by `brightnessOf`, whatever its colour. What is too bright for its colour turns white, and what is dim grey. The rods
+ * have no white to balance. **Its twin is `sees` in `EYE`.**
  */
 export function sees(light: Bands, state: EyeState): Bands {
   const own = light.map((l, k) => l * state.white[k]!) as unknown as Bands;
-  const luminance = luminanceOf(own);
+  const luminance = brightnessOf(luminanceOf(own), nightLuminanceOf(light));
   if (!(luminance > 0)) return [0, 0, 0];
   const bright = response(luminance, state);
   const shown = own.map((c, k) => c / GREY[k]!);

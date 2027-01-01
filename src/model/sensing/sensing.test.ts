@@ -25,6 +25,7 @@ import {
   balanceOf,
   BAND_RANGES,
   blurPixels,
+  brightnessOf,
   colourLeft,
   DARKEST,
   defaultField,
@@ -32,6 +33,8 @@ import {
   electronsPerJoule,
   eyepieceBrightness,
   fieldLimits,
+  glide,
+  heldWithin,
   FINEST_PX,
   grain,
   HALO_LEVELS,
@@ -46,6 +49,7 @@ import {
   LONGEST,
   luminanceOf,
   magnificationOf,
+  nightLuminanceOf,
   noiseOf,
   pixelAngleOf,
   pointFlux,
@@ -57,6 +61,7 @@ import {
   SENSOR_GRID,
   shareOf,
   sharpness,
+  seenLuminance,
   sharpnessLeft,
   shown,
   momentsOf,
@@ -367,20 +372,47 @@ describe('the stretch', () => {
 
 const inverse = ([a, b, c]: Bands): Bands => [1 / a, 1 / b, 1 / c];
 
+describe('a view easing to another', () => {
+  const near: View = { field: 1e-4, offset: [0, 2e-5] };
+  const far: View = { field: 3e-4, offset: [1e-5, 0] };
+  it('comes to the same however its time is split, in factors, and is 95% there in a quarter of a second', () => {
+    let v = near;
+    for (let k = 0; k < 12; k++) v = glide(v, far, 0.02);
+    const whole = glide(near, far, 0.24);
+    expect(v.field / whole.field).toBeCloseTo(1, 9);
+    expect(v.offset[1]).toBeCloseTo(whole.offset[1], 15);
+    expect(Math.log(whole.field / near.field) / Math.log(3)).toBeCloseTo(0.95, 2);
+    // Halfway by steps of the wheel, not by width.
+    expect(glide(near, far, 0.08 * Math.LN2).field).toBeCloseTo(Math.sqrt(3) * 1e-4, 12);
+  });
+  it('gets there, to the very view, within a second, and at once with no time to wait', () => {
+    let v = near;
+    for (let k = 0; k < 60; k++) v = glide(v, far, 1 / 60);
+    expect(v).toBe(far);
+    expect(glide(near, far, Infinity)).toBe(far);
+  });
+  it('is shown within limits, its target in reach', () => {
+    expect(heldWithin({ field: 1, offset: [1, -1] }, { min: 0.1, max: 0.4 })).toEqual({
+      field: 0.4,
+      offset: [0.2, -0.2],
+    });
+  });
+});
+
 describe('the eye', () => {
   const at = (adapted: number, white: Bands = [1, 1, 1]): EyeState => ({ adapted, white });
 
-  it('is used to a brighter view within 2 s, and to a darker one within 15, over its whole range', () => {
+  it('is used to a brighter view within 2 s, and to a darker one within 7.5, over its whole range', () => {
     for (const [dark, bright] of [
       [DARKEST, 1e5],
       [1, 1000],
     ] as const) {
       expect(adapt(at(dark), bright, 2).adapted).toBeGreaterThan(0.9 * bright);
-      expect(adapt(at(bright), dark, 15).adapted).toBeLessThan(1.1 * dark);
+      expect(adapt(at(bright), dark, 7.5).adapted).toBeLessThan(1.1 * dark);
     }
-    // It doesn't come at once: burnt out for a second, and blind for eight.
+    // It doesn't come at once: burnt out for a second, and blind for four.
     expect(response(1e5, adapt(at(DARKEST), 1e5, 1))).toBe(1);
-    expect(response(DARKEST, adapt(at(1e5), DARKEST, 8))).toBeLessThan(0.0015);
+    expect(response(DARKEST, adapt(at(1e5), DARKEST, 4))).toBeLessThan(0.0015);
   });
 
   it('doesn’t depend on the length of a step', () => {
@@ -415,6 +447,37 @@ describe('the eye', () => {
       expect(response(0, state)).toBe(0);
     }
     expect(response(1e-5, adapt(at(1), 0, 1000))).toBeLessThan(0.0015);
+  });
+
+  it('sees by its rods in the dark, by its cones by day, and by both between: red goes dark before blue (Purkinje)', () => {
+    // Against the iteration of CIE 191 run to its end.
+    expect(brightnessOf(5, 60)).toBe(5);
+    expect(brightnessOf(0.002, 0.004)).toBeCloseTo(0.004, 12);
+    const solved = (cones: number, rods: number) => {
+      let m = 0.5;
+      for (let k = 0; k < 400; k++) {
+        const L = (m * cones + ((1 - m) * rods * 683) / 1699) / (m + ((1 - m) * 683) / 1699);
+        m = 0.5 * m + 0.5 * Math.min(1, Math.max(0, 1 + Math.log10(L / 5) / 3));
+      }
+      return (m * cones + ((1 - m) * rods * 683) / 1699) / (m + ((1 - m) * 683) / 1699);
+    };
+    for (const cones of [0.001, 0.01, 0.1, 1, 4])
+      for (const ratio of [0.0726, 1, 2.3, 12.2])
+        expect(brightnessOf(cones, ratio * cones) / solved(cones, ratio * cones)).toBeCloseTo(1, 2);
+    // Equally bright by day, red and blue: in starlight the blue is over a hundred times as bright.
+    const even = (light: Bands, to: number) =>
+      times(light, [1, 1, 1].map(() => to / luminanceOf(light)) as never);
+    const ratio = (to: number) =>
+      seenLuminance(even([0, 0, 1], to)) / seenLuminance(even([1, 0, 0], to));
+    expect(ratio(10)).toBeCloseTo(1, 9);
+    expect(ratio(1)).toBeGreaterThan(1.3);
+    expect(ratio(1e-4)).toBeGreaterThan(100);
+    // It makes neither blue: what the rods see is grey.
+    const dim = sees(even([0, 0, 1], 1e-5), at(0.002));
+    expect(Math.max(...dim) / Math.min(...dim)).toBeCloseTo(1, 9);
+    // Sunlight, as a black body's: 2.32, by the CIE's two tables at every nanometre.
+    const sun = sunlight(SUN, AU_KM);
+    expect(Math.abs(nightLuminanceOf(sun) / luminanceOf(sun) / 2.32 - 1)).toBeLessThan(0.05);
   });
 
   it('sees no colour under 0.005 cd/m² and all of it over 5, and less sharply the darker it is', () => {
@@ -476,8 +539,8 @@ describe('the eye', () => {
     // From a lit cabin the Moon is too bright and a far world too dark.
     expect(conditionOf(FROM_THE_CABIN, 4600)).toBe('dazzled');
     expect(conditionOf(FROM_THE_CABIN, 0.01)).toBe('blind');
-    // Burnt out again only after two seconds in the dark: a view can't flash white faster.
-    expect(response(1e4, adapt(at(1e4), DARKEST, 2))).toBeLessThan(1);
+    // Burnt out again only after a second in the dark: a view can't flash white faster.
+    expect(response(1e4, adapt(at(1e4), DARKEST, 1))).toBeLessThan(1);
   });
 
   it('looks at what is bright, 1° at a time, wherever it is', () => {

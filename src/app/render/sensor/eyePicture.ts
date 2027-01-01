@@ -21,7 +21,9 @@ import {
   GAZE_OF,
   gazeOf,
   luminanceOf,
+  NIGHT_EFFICACY,
   responseScale,
+  seenLuminance,
   SENSOR_GRID,
   type Bands,
   type EyeState,
@@ -29,7 +31,7 @@ import {
 } from '../../../model/sensing';
 import type { EyeReading } from '../../store/useSensors';
 import type { SensorHalo } from './halo';
-import type { SensorPasses } from './sensorPasses';
+import { mostLight, type SensorPasses } from './sensorPasses';
 
 /** What comes to the eyepiece. */
 export interface EyeLight {
@@ -72,6 +74,8 @@ export class EyePicture {
   private gaze: Bands = [0, 0, 0];
   /** cd/m² of one of the retina's units in each band. */
   private each: Bands = [1, 1, 1];
+  /** …and to the rods. */
+  private byNight: Bands = [1, 1, 1];
   private at: number | null = null;
   /** The state last shown, and the blur last drawn, pixels; null if the picture has changed since. */
   private shown: EyeState | null = null;
@@ -103,11 +107,19 @@ export class EyePicture {
   wait(now: number): void {
     const seconds = this.at === null ? 0 : Math.max(0, now - this.at) / 1000;
     this.at = now;
-    this.state = adaptWhite(adapt(this.state, luminanceOf(this.gaze), seconds), this.gaze, seconds);
+    this.state = adaptWhite(
+      adapt(this.state, seenLuminance(this.gaze), seconds),
+      this.gaze,
+      seconds,
+    );
   }
   /** Used to the view at once. */
   settle(): void {
-    this.state = adaptWhite(adapt(this.state, luminanceOf(this.gaze), SETTLED), this.gaze, SETTLED);
+    this.state = adaptWhite(
+      adapt(this.state, seenLuminance(this.gaze), SETTLED),
+      this.gaze,
+      SETTLED,
+    );
   }
 
   /** Takes a new picture in. `measure`: whether to look again at how bright it is. `half` is a picture to work in, of the same size. */
@@ -144,6 +156,7 @@ export class EyePicture {
       this.retina,
     );
     this.each = times(EFFICACY, dimming / own);
+    this.byNight = times(NIGHT_EFFICACY, dimming / own);
     this.shown = null;
     this.blur = null;
     if (!measure) return;
@@ -172,6 +185,7 @@ export class EyePicture {
     // Between two pictures it is drawn again only when it has changed by a tenth, as it costs the most.
     if (soft && (this.blur === null || Math.abs(Math.log(blur / this.blur)) > 0.1)) {
       const u = passes.uniforms('optics');
+      u['uMost']!.value = mostLight(false);
       (u['uMix']!.value as Matrix3).identity();
       (u['uKeep']!.value as Vector3).set(1, 1, 1);
       (u['uBlur']!.value as Vector3).setScalar(blur);
@@ -183,6 +197,7 @@ export class EyePicture {
     }
     const u = passes.uniforms('seen');
     (u['uEach']!.value as Vector3).set(...this.each);
+    (u['uNight']!.value as Vector3).set(...this.byNight);
     (u['uWhite']!.value as Vector3).set(...state.white);
     u['uAdapted']!.value = state.adapted;
     u['uScale']!.value = responseScale(state);
@@ -192,7 +207,7 @@ export class EyePicture {
   }
 
   reading(): EyeReading {
-    const light = luminanceOf(this.gaze);
+    const light = seenLuminance(this.gaze);
     return { light, condition: conditionOf(this.state, light) };
   }
 
@@ -200,7 +215,7 @@ export class EyePicture {
     const { state, gaze, blur, views } = this;
     return { ...state, ...this.reading(), gaze, blur, views };
   }
-  /** cd/m² at some pixels' light, as the retina has it. */
+  /** cd/m² at some pixels' light, as the retina has it, by the eye's sight in good light. */
   luminance(light: Bands): number {
     return light.reduce((sum, l, k) => sum + l * this.each[k]!, 0);
   }
