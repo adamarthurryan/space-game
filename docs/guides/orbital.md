@@ -2,7 +2,7 @@
 
 `src/foundation/orbital/` is the pure orbital mechanics: state vectors and elements, Kepler's equation, two-body propagation, orbits on rails, reference frames, spheres of influence, passage times, Lambert's problem, closest approaches and the burn integrator. It works on numbers and `Vec3`s only. It knows nothing about bodies by ID, ships or the world, which live in `sim/`. It imports only `math/`.
 
-This guide describes the code as it stands after milestone 1, sprint 11 (it was first written after sprint 5b; `lambert.ts`, `approach.ts` and `integrate.ts` came in sprints 8, 9 and 11). The physics and conventions are set out in [architecture.md](../architecture.md); the code cites decisions as `S<sprint>-<n>` (S1-12 is decision 12 of `planning/archive/sprint-1.md`).
+This guide describes the code as it stands at the close of sprint 16d (milestone 2). Since milestone 1 only `soi.ts` has changed, for companion stars. The physics and conventions are set out in [architecture.md](../architecture.md); the code cites decisions as `S<sprint>-<n>` (S1-12 is decision 12 of `planning/archive/sprint-1.md`).
 
 ## 1. Architecture
 
@@ -12,7 +12,7 @@ This guide describes the code as it stands after milestone 1, sprint 11 (it was 
 | `kepler.ts` | Stumpff functions, Kepler's equation for each conic, anomaly conversions, the universal-variable solver |
 | `propagate.ts` | Universal-variable propagation of any conic; mean-element orbits on rails; orbit geometry |
 | `frames.ts` | The world frame, reference planes, frame translation, the local orbital frame of a burn |
-| `soi.ts` | Laplace SOI radius, closed-form time to a radius, SOI entry search |
+| `soi.ts` | Laplace SOI radius and the cap on a companion star's, a body's peak speed, closed-form time to a radius, SOI entry search |
 | `passages.ts` | Time to the next periapsis, apoapsis or node; `hasApsides` |
 | `sample.ts` | Polylines around a mean-element orbit for the map |
 | `lambert.ts` | Lambert's problem by Izzo's algorithm, multi-revolution (sprint 8) |
@@ -78,6 +78,8 @@ A `ReferencePlane` is a pole's RA and Dec in ICRF. Orbits given against a planet
 ### `soi.ts`
 
 - `laplaceSoiRadius(a, muBody, muParent)`: a·(m/M)^(2/5).
+- `hillAtPeriapsis(a, e, mu, parentMu)` (S16b-1): the Hill radius at periapsis, a(1−e)·(μ/3μ_parent)^(1/3). `system/body.ts` caps a non-root star's SOI with it, as Laplace's formula fails for masses alike.
+- `peakOrbitSpeed(orbit)` (S16b-47): the fastest a body on rails moves, from its mean motion. Use it to bound a child's speed in an SOI search: a speed from the parent's μ alone is too low for a companion star, by up to √2.
 - `timeToRadius(mu, s, radius, 'outbound' | 'inbound')`: the time until |r| first equals `radius` in that direction, in closed form, or `null` if the conic never gets there (S3-8). Used for SOI exit (outbound at the SOI radius) and impact (inbound at the top of the atmosphere).
 - `findSphereEntry(f, t0, t1, vMax, minStep)`: the first time `f(t) = |r_ship − r_child| − R` crosses zero, by conservative advancement (step = |f|/vMax, at least `minStep`) and then Brent. Because `f` changes by at most `vMax` per second, a crossing can't be stepped over except by a graze shorter than `minStep`.
 

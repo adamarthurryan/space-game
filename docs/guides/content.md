@@ -1,8 +1,8 @@
 # Guide to the `content/` layer
 
-`src/foundation/content/` is the game's data: module types (backbones, engines, tanks), resources and preset ship designs, as typed TypeScript. It is not a layer in the stack so much as a shared library beside it. **Any layer may import it, and it imports nothing outside itself.** Like the layers below `app/`, it may not use React, three.js or any nondeterminism.
+`src/foundation/content/` is the game's data: module types (backbones, engines, tanks), resources, preset ship designs, the raw materials of deposits and a shortlist of generated systems, as typed TypeScript. It is not a layer in the stack so much as a shared library beside it. **Any layer may import it, and it imports nothing outside itself.** Like the layers below `app/`, it may not use React, three.js or any nondeterminism.
 
-This guide describes the code as it stands after milestone 1, sprint 11 (first written after sprint 5b). The design is in [architecture.md](../architecture.md), "Content files"; the code cites decisions as `S<sprint>-<n>` (S3-3 is decision 3 of `planning/archive/sprint-3.md`).
+This guide describes the code as it stands at the close of sprint 16d (milestone 2). The design is in [architecture.md](../architecture.md), "Content files"; the code cites decisions as `S<sprint>-<n>` (S3-3 is decision 3 of `planning/archive/sprint-3.md`; from sprint 13 on, the plans are in `planning/`).
 
 ## 1. Architecture
 
@@ -15,6 +15,8 @@ src/foundation/content/
     engines.ts
     tanks.ts
   designs.ts         preset ship designs
+  materials.ts       the 15 raw materials deposits hold, and their grades' bands
+  shortlist.ts       generated systems picked by hand, for the system browser
   registry.ts        Registry (lookups), createRegistry, the game's `registry`, validateContent
 ```
 
@@ -25,7 +27,9 @@ The content is Starship-shaped for now (S3-23): one backbone (`starship-v3-struc
 - `sim/ship.ts`: `createShip` copies a design and fills its tanks; `shipStats` looks modules up by ID to compute mass, thrust, Isp and Δv.
 - `sim/maneuver.ts`: `planBudget` and `burnPropellant`, through `shipStats`.
 - `game/actions.ts`: `spawnShip` looks up the design.
-- `scenarios/scenario.ts`: the sandbox ships' design.
+- `scenarios/`: the designs of the sandbox's, the stress scene's and the generated scenario's ships.
+- `system/body.ts`, the generator (`systems/`) and the browser's store: `materials.ts`, imported directly.
+- `store/systemBrowser.ts` and `ui/systems/`: `shortlist.ts`, imported directly.
 - `ui/`: design names, engine names and the spawn form's design list.
 
 ## 2. Common patterns
@@ -66,11 +70,21 @@ The content is Starship-shaped for now (S3-23): one backbone (`starship-v3-struc
 
 ### `designs.ts`
 
-The preset designs. They are content until the ship designer (milestone 2) adds a design library to the world.
+The preset designs. They are content until a ship designer adds a design library to the world.
+
+### `materials.ts` (S16-8, S16-12)
+
+- `rawMaterials`: 15 materials in three groups (`ices`, `rock`, `concentrated`), each with a name and whether it is `graded`. `RawMaterialId` is its key type, and `RAW_MATERIAL_IDS` lists them in order. The IDs are saved in worlds.
+- `DEPOSIT_BANDS`: for each material, what a deposit's hidden number measures (`measures`) and its range for each grade it can have. A graded material has a lean and a rich band, the rest a bulk band only; light metals have all three, as every rock holds some (S16c-35).
+- These are apart from `resources`, which are what ships carry, until refining joins the two in milestone 3.
+
+### `shortlist.ts`
+
+`SHORTLIST` is the system browser's picked systems, each a seed and a line saying why, and `shortlistReason(seed)` looks one up. A seed gives another system once the generator changes, so a line may stop being true. No test checks that: the list is to be gone over at the end of milestone 2.
 
 ## 4. Testing
 
-`content.test.ts` checks that the real content and a synthetic set both pass `validateContent`, that each kind of breakage is caught with exactly one error, that a misspelt resource is a type error, and that the registry finds every module and design. `sim/ship.test.ts` checks the Starship's stats against S3-23's numbers.
+`content.test.ts` checks that the real content and a synthetic set both pass `validateContent`, that each kind of breakage is caught with exactly one error, that a misspelt resource is a type error, and that the registry finds every module and design. `materials.test.ts` checks the 15 materials and their bands, and `shortlist.test.ts` that each seed is listed once with a short reason. `sim/ship.test.ts` checks the Starship's stats against S3-23's numbers.
 
 ## 5. Recipes
 
@@ -81,3 +95,5 @@ The preset designs. They are content until the ship designer (milestone 2) adds 
 **A new resource:** add it to `resources`. Its ID becomes valid in every content file at once.
 
 **A new design:** add it to `designs.ts`. The spawn form lists it automatically.
+
+**A new raw material:** add it to `rawMaterials` and `DEPOSIT_BANDS`, give it a rule in the generator (see [generator.md](generator.md#8-deposits)) and its short name in `ui/panels/depositText.ts`.
