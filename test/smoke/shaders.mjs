@@ -350,6 +350,38 @@ const TWINS = [
     },
   },
   {
+    name: 'sensors: what an eye sees of a light',
+    cases: [1e-4, 0.003, 0.05, 1, 30, 4000, 2e5].flatMap((adapted) =>
+      [1e-3, 0.02, 0.5, 1, 6, 40].flatMap((over) =>
+        [
+          [1, 1, 1],
+          [3, 1, 0.2],
+          [0.1, 0.5, 2],
+        ].map((hue) => [...hue.map((h) => h * over), adapted]),
+      ),
+    ),
+    async setup() {
+      const { EYE } = await import('/src/app/render/sensor/sensorPasses.ts');
+      const m = await import('/src/model/sensing/index.ts');
+      const white = [1.3, 1, 0.8];
+      const stateOf = (adapted) => ({ adapted: Math.max(adapted, m.DARKEST), white });
+      // `a` is a light beside the one the eye is used to, as the twin's are, so that the numbers stay near 1.
+      const each = m.EFFICACY.map((e) => (e / m.luminanceOf([1, 1, 1])).toFixed(9));
+      return {
+        code: EYE,
+        main: `float used = max( a.w, ${m.DARKEST.toFixed(9)} );
+float middle = min( 0.4, 1.03 - 2.0 / ( 2.0 + log( used + 1.0 ) / 2.302585093 ) );
+float scale = ( middle - 0.001 ) / ( 1.0 - middle );
+gl_FragColor = vec4( sees( a.rgb, used * vec3( ${each.join(', ')} ), used, scale, vec3( 1.3, 1.0, 0.8 ) ), 0.0 );`,
+        twin: ([r, g, b, adapted]) => {
+          const state = stateOf(adapted);
+          const unit = state.adapted / m.luminanceOf([1, 1, 1]);
+          return [...m.sees([r * unit, g * unit, b * unit], state)];
+        },
+      };
+    },
+  },
+  {
     name: "sensors: a point's light, pixel by pixel, with its halo",
     cases: [0.1, 1, 2, 2.6, 3.5, 4, 8].flatMap((finest) =>
       [0, 0.5, 1, 2.3, 5, 9, 40, 900].flatMap((x) =>
@@ -951,6 +983,80 @@ async function sensorHalo(page, check) {
     );
 }
 
+/**
+ * …and the eye's own glare (step 12), drawn by the same class from `EYE_GLARE`, against the CIE's function (`glareAt`); with `pool`, which
+ * gives the mean of each square.
+ */
+async function sensorGlare(page, check) {
+  const { worst, pooled } = await page.evaluate(async () => {
+    const { THREE, renderer } = window.lab;
+    const { SensorPasses } = await import('/src/app/render/sensor/sensorPasses.ts');
+    const { SensorHalo } = await import('/src/app/render/sensor/halo.ts');
+    const m = await import('/src/model/sensing/index.ts');
+    const [width, height] = [1201, 1024];
+    const target = (w, h, type) =>
+      new THREE.WebGLRenderTarget(w, h, {
+        type,
+        depthBuffer: false,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+      });
+    const { autoClear } = renderer;
+    renderer.autoClear = false;
+    const passes = new SensorPasses(renderer);
+    const halo = new SensorHalo();
+    halo.setSize(width);
+    const [scene, half] = [0, 1].map(() => target(width, height, THREE.HalfFloatType));
+    const to = target(width, height, THREE.FloatType);
+    const at = [83, 301];
+    renderer.setRenderTarget(scene);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.setClearColor(new THREE.Color().setRGB(40_000, 40_000, 40_000), 1);
+    scene.scissorTest = true;
+    scene.scissor.set(...at, 1, 1);
+    renderer.setRenderTarget(scene);
+    renderer.clear();
+    renderer.setClearColor(0x000000, 1);
+    renderer.setRenderTarget(to);
+    renderer.clear();
+    const light = { scene, around: null, mix: new THREE.Matrix3(), star: null };
+    halo.drawLevels(passes, light, [m.EYE_GLARE, m.EYE_GLARE, m.EYE_GLARE], half, to);
+    const out = new Float32Array(4 * width * height);
+    renderer.readRenderTargetPixels(to, 0, 0, width, height, out);
+    let worst = [0, 0];
+    for (const d of [9, 14, 20, 30, 45, 70, 100, 150, 220, 330, 500, 700, 1000]) {
+      const errors = [];
+      for (let way = 0; way < 16; way++) {
+        const x = Math.round(at[0] + d * Math.cos((way * Math.PI) / 8));
+        const y = Math.round(at[1] + d * Math.sin((way * Math.PI) / 8));
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const r = Math.hypot(x - at[0], y - at[1]);
+        const want = 40_000 * m.glareAt(r * m.EYE_PIXEL) * m.EYE_PIXEL ** 2;
+        errors.push(out[4 * (y * width + x)] / want - 1);
+      }
+      const mean = errors.reduce((a, b) => a + b) / errors.length;
+      if (Math.abs(mean) > Math.abs(worst[0])) worst = [mean, d];
+    }
+    const small = target(Math.floor(width / m.GAZE_OF), height / m.GAZE_OF, THREE.FloatType);
+    passes.draw('pool', scene.texture, small);
+    const squares = new Float32Array(4 * small.width * small.height);
+    renderer.readRenderTargetPixels(small, 0, 0, small.width, small.height, squares);
+    const [i, j] = at.map((v) => Math.floor(v / m.GAZE_OF));
+    const pooled = (squares[4 * (j * small.width + i)] * m.GAZE_OF ** 2) / 40_000;
+    for (const t of [scene, half, to, small]) t.dispose();
+    halo.dispose();
+    passes.dispose();
+    renderer.autoClear = autoClear;
+    renderer.setRenderTarget(null);
+    return { worst, pooled };
+  });
+  check(
+    Math.abs(worst[0]) < 0.06 && Math.abs(pooled - 1) < 0.01,
+    `1. the eye's glare is within ${(100 * worst[0]).toFixed(1)}% of the CIE's function (at ${worst[1]} px) from 9 to 1,000 px, and a square's mean within ${(100 * Math.abs(pooled - 1)).toFixed(2)}%`,
+  );
+}
+
 // ---- 2. Worlds ----------------------------------------------------------------------------------
 
 /**
@@ -1178,6 +1284,7 @@ await smoke('shaders', async (page, check) => {
     await realGlowDrawer(page, check);
     await sensorBlur(page, check);
     await sensorHalo(page, check);
+    await sensorGlare(page, check);
     await glowDrawer(page, check);
     await auroraSum(page, check);
   }

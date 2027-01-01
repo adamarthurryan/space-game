@@ -13,10 +13,15 @@ import {
   autoStretchOf,
   balanceOf,
   blurPixels,
+  BRIGHTEST,
+  EFFICACY,
   electrons,
+  eyepieceBrightness,
   haloOf,
   histogramOf,
   inPixels,
+  luminanceOf,
+  magnificationOf,
   noiseOf,
   pixelAngleOf,
   pointShare,
@@ -42,6 +47,7 @@ import { BodyTextures, browserLoader } from '../bodyTextures';
 import { registerDebug } from '../debugHandle';
 import { createGlowDrawer, reallyGlows } from '../glowMaterial';
 import { SurfaceTextures } from '../surfaceTextures';
+import { EyePicture } from './eyePicture';
 import { coreOf, SensorHalo } from './halo';
 import { PointSources, type PointLightSource } from './pointSource';
 import { SensorBodies, STAR_OVER, type SensorView } from './sensorBodies';
@@ -53,6 +59,10 @@ const REST_MS = 250;
 const SLOW_MS = 50;
 /** Electrons: a point's light is drawn out to where a pixel holds less than this, a tenth of the read noise. */
 const FAINT = 0.3;
+/** …and for the eye, of the light of the brightest pixel: far less than a screen can show beside it. */
+const FAINT_TO_EYE = 1e-5;
+/** The picture's units: a star brighter than this doesn't fit in its float16s. */
+const HELD = 60_000;
 /** How wide the picture may be, over its height. */
 const WIDEST = 4;
 
@@ -64,7 +74,8 @@ interface Measured {
 }
 
 /**
- * The sensors view's picture (sprint 16e): what the chosen telescope's CCD counts of its target now, and on the screen what is made of that.
+ * The sensors view's picture (sprint 16e): what the chosen telescope's CCD counts of its target now, and on the screen what is made of that; or what an
+ * eye at its eyepiece sees (`EyePicture`).
  * A renderer of its own, with its own canvas, which runs only while that view shows; the map's runs the clock meanwhile.
  *
  * Every picture is `SENSOR_GRID` pixels high, whatever the screen's density, and one of its pixels is one of the sensor's (S16e-21). A
@@ -81,6 +92,8 @@ export class SensorRenderer {
   private readonly passes: SensorPasses;
   private readonly points = new PointSources();
   private readonly halo = new SensorHalo();
+  private readonly eye: EyePicture;
+  private readonly lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly host: HTMLElement;
   private readonly resize: ResizeObserver;
   /** Light per band; the same half blurred, and by channel; what each pixel counted; and the two small copies. */
@@ -123,6 +136,7 @@ export class SensorRenderer {
     );
     this.bodies = new SensorBodies(this.system, this.textures, this.surfaces);
     this.passes = new SensorPasses(renderer);
+    this.eye = new EyePicture(renderer, this.passes, this.halo);
     const canvas = renderer.domElement;
     canvas.style.display = 'block';
     canvas.style.width = '100%';
@@ -151,6 +165,7 @@ export class SensorRenderer {
     this.renderer.setSize(width, SENSOR_GRID, false);
     for (const t of [this.scene, this.half, this.light, this.counts]) t.setSize(width, SENSOR_GRID);
     this.halo.setSize(width);
+    this.eye.setSize(width);
     const small = (t: WebGLRenderTarget, of: number) =>
       t.setSize(Math.floor(width / of), SENSOR_GRID / of);
     small(this.brightest, BRIGHTEST_OF);
@@ -176,6 +191,11 @@ export class SensorRenderer {
     if (ship === null || aim === null) return;
     const settings = settingsOf(state);
     const now = performance.now();
+    const atEyepiece = state.sensor === 'eye';
+    if (atEyepiece) {
+      if (this.key[3] !== 'eye' && this.key.length > 0) this.eye.reset();
+      this.eye.wait(now);
+    }
     const look = [
       ship,
       aim,
@@ -196,13 +216,32 @@ export class SensorRenderer {
     this.took ??= now - this.drawnAt;
     const since = now - this.drawnAt;
     const other = changed(look.length);
-    if (!other && since < (changed(key.length) ? restAfter(this.took) : REST_MS)) return;
+    if (!other && since < (changed(key.length) ? restAfter(this.took) : REST_MS)) {
+      // What the eye makes of it goes on changing while the picture rests.
+      if (atEyepiece) this.showEye(now);
+      return;
+    }
     const measure = other || now - this.measuredAt >= REST_MS;
     if (!this.draw(world, measure)) return;
+    if (atEyepiece) this.showEye(now);
     this.key = key;
     this.drawnAt = now;
     this.took = null;
     if (measure) this.measuredAt = now;
+  }
+
+  private showEye(now: number): void {
+    // For those who asked for less motion, no burnt-out or black view: the eye is used to the light at once.
+    if (this.lessMotion.matches) this.eye.settle();
+    if (this.eye.changed()) this.eye.show(this.half);
+    const { eye: told, setEye } = useSensors.getState();
+    const { light, condition } = this.eye.reading();
+    if (told !== null) {
+      const same = told.condition === condition && Math.abs(told.light - light) <= 0.02 * light;
+      if (same || now - this.toldAt < REST_MS) return;
+    }
+    this.toldAt = now;
+    setEye({ light, condition });
   }
 
   /** One picture. False if there is nowhere to look from. */
@@ -215,7 +254,9 @@ export class SensorRenderer {
     const settings = settingsOf(state);
     const view = shownView(state);
     const pixel = pixelAngleOf(view);
-    const colour = settings.filter === 'colour';
+    const atEyepiece = sensor.id === 'eye';
+    /** The eye sees all three bands at once. */
+    const colour = atEyepiece || settings.filter === 'colour';
     const filters: Filter[] = colour
       ? [FILTERS.red, FILTERS.green, FILTERS.blue]
       : [FILTERS[settings.filter], FILTERS[settings.filter], FILTERS[settings.filter]];
@@ -289,6 +330,37 @@ export class SensorRenderer {
       (p) => p.x >= 0 && p.x < this.width && p.y >= 0 && p.y < SENSOR_GRID,
     );
     const tops = [channels(seen.brightest), ...inside.map((p) => peak(p.flux))];
+    const points = seen.points.map(({ x: px, y: py, flux }) => ({
+      x: px,
+      y: py,
+      light: channels(flux).map((f) => (f / pixel ** 2) * seen.unit) as unknown as Bands,
+    }));
+    /** `faint`: the light a pixel needn't show of them. */
+    const addPoints = (faint: number) => {
+      const pointsDrawn = this.points.draw(this.renderer, this.light, points, finest, faint, wings);
+      this.last = { view: seen, points, pointsDrawn };
+    };
+    if (atEyepiece) {
+      const bright = inside.filter((p) => p.star).map((p) => peak(p.flux));
+      const star = seen.star ?? bright.sort((a, b) => luminanceOf(b) - luminanceOf(a))[0];
+      const dimming = eyepieceBrightness(telescope.aperture, magnificationOf(view));
+      // W/m²/sr. Nothing counts for more than the brightest the eye gets used to, or a star would take its planets away.
+      const most = Math.min(Math.max(...highest(tops)), BRIGHTEST / EFFICACY[1] / dimming);
+      addPoints(FAINT_TO_EYE * seen.unit * most);
+      this.eye.look(
+        {
+          light: this.light,
+          unit: seen.unit,
+          star: star && Math.max(...star) * seen.unit > HELD ? star : null,
+          disc: seen.star && { scene: this.scene, over: STAR_OVER },
+          dimming,
+        },
+        this.half,
+        measure,
+      );
+      this.seed = this.pictures++;
+      return true;
+    }
     const expose = (light: Bands) => {
       if (settings.exposure !== 'auto') return settings.exposure;
       const used = colour ? [0, 1, 2] : [0];
@@ -303,14 +375,7 @@ export class SensorRenderer {
       ) as unknown as Bands;
     // Lit ground is seldom all white: leave room for a longer exposure than the brightest it could be asks for.
     const guess = expose(highest(tops).map((v) => v / 20) as unknown as Bands);
-    const points = seen.points.map(({ x: px, y: py, flux }) => ({
-      x: px,
-      y: py,
-      light: channels(flux).map((f) => (f / pixel ** 2) * seen.unit) as unknown as Bands,
-    }));
-    const faint = FAINT / Math.max(...per(guess));
-    const pointsDrawn = this.points.draw(this.renderer, this.light, points, finest, faint, wings);
-    this.last = { view: seen, points, pointsDrawn };
+    addPoints(FAINT / Math.max(...per(guess)));
 
     if (measure || !this.measured) {
       this.passes.draw('brightest', this.light.texture, this.brightest);
@@ -410,6 +475,7 @@ export class SensorRenderer {
       reading: measured?.reading ?? null,
       memory: { ...this.renderer.info.memory },
       programs: this.renderer.info.programs?.length ?? 0,
+      eye: useSensors.getState().sensor === 'eye' ? this.eye.debug() : null,
     };
   }
 
@@ -422,11 +488,16 @@ export class SensorRenderer {
       this.renderer.readRenderTargetPixels(from, Math.floor(x), Math.floor(y), 1, 1, out);
       return Array.from(out.subarray(0, 3), (h) => fromHalf(h) * k);
     };
-    return {
-      scene: one(this.scene, 1 / unit),
-      light: one(this.light, 1 / unit),
-      electrons: one(this.counts, well),
-    };
+    const light = { scene: one(this.scene, 1 / unit), light: one(this.light, 1 / unit) };
+    if (useSensors.getState().sensor !== 'eye')
+      return { ...light, electrons: one(this.counts, well) };
+    // At the eyepiece: cd/m² with the eye's glare, and what the screen shows, read before the browser clears it.
+    const luminance = this.eye.luminance(one(this.eye.picture, 1) as unknown as Bands);
+    this.eye.show(this.half);
+    const shown = new Uint8Array(4);
+    const gl = this.renderer.getContext();
+    gl.readPixels(Math.floor(x), Math.floor(y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, shown);
+    return { ...light, luminance, shown: Array.from(shown.subarray(0, 3)) };
   }
 
   private sumAbout(x: number, y: number, half: number): Bands {
@@ -447,6 +518,7 @@ export class SensorRenderer {
     this.bodies.dispose();
     this.points.dispose();
     this.halo.dispose();
+    this.eye.dispose();
     this.passes.dispose();
     this.textures.dispose();
     this.surfaces.dispose();

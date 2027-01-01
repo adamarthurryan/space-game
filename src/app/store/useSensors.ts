@@ -21,6 +21,7 @@ import {
   zoomBy,
   type Balance,
   type Exposure,
+  type EyeCondition,
   type FieldLimits,
   type Histogram,
   type Stretch,
@@ -76,9 +77,18 @@ export interface SensorReading {
   histograms: readonly Histogram[];
 }
 
+/** How the eye at the eyepiece fares, for the panel: written as `SensorReading` is, and null but while the eye has a picture. */
+export interface EyeReading {
+  /** cd/m²: the light of what it looks at. */
+  light: number;
+  condition: EyeCondition;
+}
+
 interface SensorsStore extends SensorsState {
   reading: SensorReading | null;
   setReading(reading: SensorReading | null): void;
+  eye: EyeReading | null;
+  setEye(eye: EyeReading | null): void;
   /** Selects the ship whose telescopes are looked through. A destroyed one is refused. */
   selectShip(id: ShipId): void;
   /** Makes a body the selected ship's target, and no other ship's. */
@@ -256,11 +266,14 @@ const withTarget = (state: SensorsState, id: BodyId): SensorsState =>
 
 export const useSensors = create<SensorsStore>()((set) => {
   /** Every change of what is looked at, or through, ends the reading: it is another picture's. */
-  const look = (f: (s: SensorsState) => SensorsState) => set((s) => ({ ...f(s), reading: null }));
+  const look = (f: (s: SensorsState) => SensorsState) =>
+    set((s) => ({ ...f(s), reading: null, eye: null }));
   return {
     ...START,
     reading: null,
     setReading: (reading) => set({ reading }),
+    eye: null,
+    setEye: (eye) => set({ eye }),
     selectShip: (id) => {
       if (isAliveId(useWorld.getState().world, id)) look((s) => withShip(s, id));
     },
@@ -315,4 +328,4 @@ export function viewThroughTelescope(target: BodyId): boolean {
   );
 }
 
-onWorldReplaced(() => useSensors.setState({ ...START, reading: null }));
+onWorldReplaced(() => useSensors.setState({ ...START, reading: null, eye: null }));

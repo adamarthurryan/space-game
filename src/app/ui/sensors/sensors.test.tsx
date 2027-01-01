@@ -255,6 +255,10 @@ describe('the panel', () => {
       expect(within(panel()).queryByRole('radiogroup', { name: g }), g).toBeNull();
     }
     expect(within(panel()).getByText('Magnification')).toBeTruthy();
+    expect(within(panel()).queryByText('Light in view')).toBeNull();
+    act(() => S().setEye({ light: 0.02, condition: 'blind' }));
+    expect(within(panel()).getByText('Blind, until it is used to the dark')).toBeTruthy();
+    expect(within(panel()).getByText('Some 20% of it')).toBeTruthy();
     pick('Sensor', 'CCD');
     expect(settingsOf(S()).balance).toBe('counted');
   });
@@ -342,11 +346,16 @@ it('shows how far the maps are in the sensors view too, and the alarms', () => {
 });
 
 describe('the picture (sprint 16e)', () => {
-  it("is the CCD's, and says what has none yet", () => {
+  it("is the CCD's or the eye's, and says what has none yet", () => {
     render(<AppShell />);
     act(() => void key('s'));
     expect(screen.getByTestId('picture-stub')).toBeTruthy();
     act(() => S().setSensor('eye'));
+    expect(screen.getByTestId('picture-stub')).toBeTruthy();
+    act(() => {
+      S().setTelescope('class-6m');
+      S().setSensor('thermal');
+    });
     expect(screen.queryByTestId('picture-stub')).toBeNull();
     expect(screen.getByTestId('sensor-placeholder').textContent).toContain('Not built yet');
   });
@@ -361,6 +370,10 @@ describe('the picture (sprint 16e)', () => {
     });
     const share = (100 * TELESCOPES.find((t) => t.id === 'hubble-class')!.field.height) / 0.01;
     expect(parseFloat(screen.getByTestId('sensor-field').style.height)).toBeCloseTo(share, 3);
+    // It is the camera's, and no eye's.
+    act(() => S().setSensor('eye'));
+    expect(screen.queryByTestId('sensor-field')).toBeNull();
+    act(() => S().setSensor('ccd'));
     act(() => S().setView({ field: 1e-6, offset: [0, 0] }));
     expect(screen.queryByTestId('sensor-field')).toBeNull();
   });

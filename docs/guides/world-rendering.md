@@ -1,6 +1,6 @@
 # How a world is drawn: a guide
 
-> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 11b (1 January 2027): the sensors view draws the same worlds in real units, with a telescope's halo ([section 17](#17-exposure-what-is-physical-and-what-is-for-looks)). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
+> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 12 (1 January 2027): the sensors view draws the same worlds in real units, with a telescope's halo, by CCD or by eye ([section 17](#17-exposure-what-is-physical-and-what-is-for-looks)). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
 
 This guide follows a generated world from its saved facts to the screen. It is the companion of [generator.md](generator.md), which ends where this one begins: at a body's `WorldFacts`. It covers two layers of work: working out what the world is like, place by place (`src/model/surface/`), and drawing it (`src/app/store/` for the jobs, `src/app/render/` for the materials). Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#celestial-bodies), [features.md](../features.md), [decisions.md](../decisions.md) or the folders' own `CLAUDE.md` files, those win, and this guide should be fixed.
 
@@ -448,7 +448,7 @@ Aurorae alone are in real units, and need a scale. `exposure.ts` has two: the da
 
 ### The same worlds in real units: the sensors view
 
-Since sprint 16e's step 11 a second renderer, `app/render/sensor/`, draws what a telescope's CCD counts. It uses the map's own `BodyLayer` and materials with an option, `real`; without it they draw as before, which `shaders.mjs` holds them to. With it:
+Since sprint 16e's step 11 a second renderer, `app/render/sensor/`, draws what a telescope's CCD counts and, since step 12, what an eye at its eyepiece sees. It uses the map's own `BodyLayer` and materials with an option, `real`; without it they draw as before, which `shaders.mjs` holds them to. With it:
 
 | | On the map | In the sensors view |
 | --- | --- | --- |
@@ -460,9 +460,9 @@ Since sprint 16e's step 11 a second renderer, `app/render/sensor/`, draws what a
 | Glow | `GLOWS`, for an eye | Planck's law, from 500 K (`REAL_DARK`) |
 | Aurorae | at about a third of their light, through the film curve | mended by `DRAWN_SHARE`, in W/m² |
 | Rings | partly their own light | light scattered once, by their depth (`ringShare`). Bright rings are of lumps that shine back as Callisto does, and ice is as pale as Saturn's B ring was measured to be (`ringLight`) |
-| Curve | ACES | none: electrons, and the stretch |
+| Curve | ACES | none: electrons, and the stretch; or the eye's own response |
 
-**The steps of a picture.** (1) `SensorBodies` says what is in the field, draws each disc by a camera of its own, far to near, and puts them over each other: a near world hides what is behind it, and air lets it through. Numbers are float16s, so each picture has a unit, with the brightest lit ground near 4,096. (2) The optics: a blur, one width for each band, and the halo (`SensorHalo`, below). (3) `PointSources` adds what is under a pixel or so across, with a round mirror's rings and its own halo. Points aren't blurred again. (4) Electrons, noise and the full well. (5) The stretch. `sensorPasses.ts` has the passes. Each has its twin in `model/sensing/`.
+**The steps of a picture.** (1) `SensorBodies` says what is in the field, draws each disc by a camera of its own, far to near, and puts them over each other: a near world hides what is behind it, and air lets it through. Numbers are float16s, so each picture has a unit, with the brightest lit ground near 4,096. (2) The optics: a blur, one width for each band, and the halo (`SensorHalo`, below). (3) `PointSources` adds what is under a pixel or so across, with a round mirror's rings and its own halo. Points aren't blurred again. (4) Electrons, noise and the full well. (5) The stretch. `sensorPasses.ts` has the passes. Each has its twin in `model/sensing/`. The eye takes the place of (4) and (5), below.
 
 **The halo** (step 11b) is the little light a telescope spreads far from where it belongs. It is always there and in proportion, so it shows round what is over-exposed, or beside something far fainter. It comes before the electrons and the full well, so a burnt-out part sheds its true light, and what goes into it leaves the middle. `model/sensing/halo.ts` has the law, three parts of the form (1 + (θ/a)²)^(−s/2):
 
@@ -470,9 +470,21 @@ Since sprint 16e's step 11 a second renderer, `app/render/sensor/`, draws what a
 - **What the optics scatter,** falling by the power 2.5: for telescopes with mirrors, Hubble's as measured in orbit (1.9% of green light, more of blue); for the two smallest, Cassini's wide-angle camera's (5%). Both stand for their class (`scatter` in `telescopes.ts`).
 - **Dust,** 1% for mirrors, falling by the third power.
 
-It is a sum of 13 bell curves, each twice as wide as the one before, drawn in copies of the picture down to a 64th of its size (`app/render/sensor/halo.ts`). Measured against the law it is within 2.2% for points from 3 to 1,000 pixels away, from the smallest telescope to the largest (`shaders.mjs`). Being fixed in angle, it grows with the zoom. **Light from outside the picture** reaches into it from up to 1,024 pixels (one picture's height) off its edge; what is farther out sheds none. Streaks along a sensor's columns are left out; the eye's own glare comes with step 12.
+It is a sum of 13 bell curves, each twice as wide as the one before, drawn in copies of the picture down to a 64th of its size (`app/render/sensor/halo.ts`). Measured against the law it is within 2.2% for points from 3 to 1,000 pixels away, from the smallest telescope to the largest (`shaders.mjs`). Being fixed in angle, it grows with the zoom. **Light from outside the picture** reaches into it from up to 1,024 pixels (one picture's height) off its edge; what is farther out sheds none. Streaks along a sensor's columns are left out.
 
-**Exposure** is set by the brightest pixel, read back from a small copy at most four times a second, and at once when the view or a setting changes.
+**The eye** (step 12; `model/sensing/eye.ts` and `glare.ts`, drawn by `app/render/sensor/eyePicture.ts`) takes the light after the points. The picture always looks 50° high to it, so one of its pixels is 2.9′, whatever the telescope, and nobody sets an exposure.
+
+- **Brightness.** What has a surface is at most as bright as to the naked eye: a magnification over the aperture ÷ 7 mm dims it, by its square. That is why it is also the least magnification.
+- **Glare:** the light that the eye itself scatters, by the CIE's total glare function, for an eye of 35 with middling pigment. It is drawn by `SensorHalo`, as a telescope's halo is, and comes on top of that. Fixed in angle at the eye, it is as wide in every picture, so a world magnified has less of it beside its own size. What falls within about 0.15° stays with the middle.
+- **What it is used to** is the brightness-weighted mean of the view, glare and all, each point of it taken as the 1° about it that an eye looks at. Black sky so counts for nothing, and a pin-point for little. It follows in real seconds, whatever the game's speed: time constants of 0.08 s to more light and 0.65 s to less. Turned from Neptune to the Moon it is burnt out, and used to it within 2 s; the other way it is blind, and sees Neptune after some ten seconds.
+- **The response:** the light it is used to is shown at up to 0.4 of a screen's light, and dimmer below 15 cd/m² (0.03 in the dark), 32 times that is burnt out, and a 160th black. A star is burnt out for good.
+- **Dim light** takes the colour between 5 and 0.005 cd/m², and sharpness: a blur of up to some 4 pixels.
+- **Colour:** in some ten seconds it takes the light it sees for white, by two thirds to four fifths of the way, so a world under a red dwarf stays brownish. Where it sees no colour it does none of that.
+- **Steps are cheap.** While the picture rests between two drawings, only the last pass is drawn again. Who asked the system for less motion gets an eye that is used to every view at once. There is no other limit: a view can't burn out again before some two seconds in the dark.
+
+Left out of it: glare from what is outside the picture, the eyepiece's round edge, the shift to blue in the dark, and after-images.
+
+**Exposure** of the CCD is set by the brightest pixel, read back from a small copy at most four times a second, and at once when the view or a setting changes.
 
 **Left out there:** eclipses and shadows from one body on another, light from a second neighbour, light scattered more than once in rings, and the brightness that rings gain because their lumps lie close and hide each other's shadows (so Saturn's B ring has 0.61 to 0.80 of the light Hubble measured), background stars, belts, ships, and a star's darker limb. A point in front of a disc adds its light and hides nothing. The limb's shell of air is as high as on the map, 1.5 to 6% of the radius.
 
@@ -542,7 +554,7 @@ What is already apart: heights, materials, temperature and melt are physical val
 - **`npx vitest run src/model/surface`**: small maps of hand-made worlds (`testInputs.ts`).
 - **`generation/scenarios/generatedSurfaces.test.ts`**: generated worlds of every kind, the same after a save and load. **`aurorae.test.ts`** beside it: rings held to measurements.
 - **`src/app/render/*.test.ts`**: the light functions, twilight, exposure, styles. They can't run the shaders: the smoke tests do.
-- **`node test/smoke/run.mjs shaders`** (sprint 16e): each GLSL function with a TypeScript twin, drawn for known inputs and compared number by number, and six worlds close up against the pictures recorded in `test/smoke/shaders/`. It says how far apart they are. The worlds are always drawn by the software renderer, so a GPU changes nothing. Its header says how to record them anew. **`node test/smoke/run.mjs sensors`** checks the sensors view's picture in numbers: a point's width and light, a crescent's electrons, what is hidden.
+- **`node test/smoke/run.mjs shaders`** (sprint 16e): each GLSL function with a TypeScript twin, drawn for known inputs and compared number by number, and six worlds close up against the pictures recorded in `test/smoke/shaders/`. It says how far apart they are. The worlds are always drawn by the software renderer, so a GPU changes nothing. Its header says how to record them anew. **`node test/smoke/run.mjs sensors`** checks the sensors view's picture in numbers: a point's width and light, a crescent's electrons, what is hidden, and the eye: how long it is burnt out or blind, its glare and its colours.
 - **`node test/smoke/run.mjs surfaces`**: maps in a real browser. **`cache`**: the disk cache and the background fill; a system filled and reloaded has no map made again and the same pixels. `node test/smoke/screens.mjs <dir>` takes pictures of the main screens and of worlds close up.
 - **`npm run surfaces -- [seed | seed/body …] --out <dir>`**: maps as PNG files, with a sheet of lit globes for each kind. `--kind cratered --count 36`, `--level 0|1|2`, `--night`, `--clouds`, `--flat`. It does its own simple lighting: no air, twilight or aurorae.
 - **`npm run perf`**: `surface.perf.ts` times each family at each size, and `generatedSurfaces.perf.ts` whole systems. **`npm run smoke:perf`** gives frame times; `PERF_SEED=seed-4` for one world close up.

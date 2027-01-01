@@ -27,6 +27,8 @@ import {
   bandText,
   CURVES,
   exposureRefusal,
+  eyepieceRows,
+  eyeRows,
   fieldRefusal,
   filterHint,
   FIRST_EXPOSURE,
@@ -35,9 +37,9 @@ import {
   formatExposure,
   formatSkyAngle,
   formatSpan,
-  magnificationText,
   NO_SHIPS,
   parseElectrons,
+  PUPIL_HINT,
   parseExposure,
   parseSkyAngle,
   SENSOR_HINT,
@@ -95,7 +97,7 @@ function Controls({ ship }: { ship: string }) {
   // The distance, and so the limits of zoom, change as the clock runs.
   useSimTime();
   const f = useFormat();
-  const { setTelescope, setSensor, change, setView, frameTarget, reading } = state;
+  const { setTelescope, setSensor, change, setView, frameTarget, reading, eye } = state;
   const { telescope, sensor } = chosenOf(state);
   const settings = settingsOf(state);
   const target = targetOf(state)!;
@@ -198,6 +200,7 @@ function Controls({ ship }: { ship: string }) {
             <p className={styles['hint']}>{filterHint(sensor, settings.filter)}</p>
           </>
         )}
+        {sensor.id === 'eye' && eye && <Rows rows={eyeRows(eye)} label="The eye now" />}
         {sensor.id === 'thermal' && (
           <Rows rows={[['Band', bandText(sensor, FILTERS[settings.filter])]]} />
         )}
@@ -223,9 +226,7 @@ function Controls({ ship }: { ship: string }) {
         </div>
         <Rows
           rows={[
-            ...(sensor.id === 'eye'
-              ? [['Magnification', magnificationText(view)] as [string, string]]
-              : []),
+            ...(sensor.id === 'eye' ? eyepieceRows(telescope, view) : []),
             ...(sight
               ? [
                   [`At ${name}`, formatSpan(spanAt(view.field, sight.distance), f.distance)] as [
@@ -236,6 +237,7 @@ function Controls({ ship }: { ship: string }) {
               : []),
           ]}
         />
+        {sensor.id === 'eye' && <p className={styles['hint']}>{PUPIL_HINT}</p>}
         <button
           type="button"
           className={styles['button']}

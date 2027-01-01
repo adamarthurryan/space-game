@@ -3,6 +3,17 @@ import { FILTERS, SENSORS, TELESCOPES } from '../../foundation/content/telescope
 import { AU_KM } from '../../foundation/math/units';
 import type { StarInfo } from '../system/body';
 import {
+  BRIGHTEST,
+  conditionOf,
+  dimBlur,
+  EYE_GLARE,
+  EYE_PIXEL,
+  FROM_THE_CABIN,
+  gazeOf,
+  glareAt,
+  GREY,
+  SCREEN,
+  sees,
   adapt,
   adaptWhite,
   allSunlight,
@@ -344,6 +355,8 @@ describe('the stretch', () => {
   });
 });
 
+const inverse = ([a, b, c]: Bands): Bands => [1 / a, 1 / b, 1 / c];
+
 describe('the eye', () => {
   const at = (adapted: number, white: Bands = [1, 1, 1]): EyeState => ({ adapted, white });
 
@@ -376,14 +389,19 @@ describe('the eye', () => {
     for (const b of [0, 1, 2] as const) expect(state.white[b] / whole[b]).toBeCloseTo(1, 9);
   });
 
-  it('shows what it is used to as middle grey, 32 times that burnt out and a 160th black', () => {
-    for (const light of [0.01, 1, 5000]) {
+  it('shows what it is used to dimly in the dark and brightly by day, 32 times that burnt out and a 160th black', () => {
+    for (const [light, shown] of [
+      [0.01, 0.032],
+      [1, 0.161],
+      [10, 0.372],
+      [5000, 0.4],
+    ] as const) {
       const state = at(light);
-      expect(response(light, state)).toBeCloseTo(0.18, 9);
+      expect(response(light, state)).toBeCloseTo(shown, 3);
       expect(response(32 * light, state)).toBe(1);
       expect(response(20 * light, state)).toBeLessThan(1);
-      // 4.5 of 255 on a screen.
-      expect(response(light / 160, state)).toBeLessThan(0.0015);
+      // 13 of 255 on a screen at most, and 1 in the dark.
+      expect(response(light / 160, state)).toBeLessThan(0.0042);
       expect(response(0, state)).toBe(0);
     }
     expect(response(1e-5, adapt(at(1), 0, 1000))).toBeLessThan(0.0015);
@@ -402,18 +420,115 @@ describe('the eye', () => {
   });
 
   it('takes lunar ground for nearly grey, and a white surface under a red dwarf for less red', () => {
-    const lunar = radiance(LUNAR, [100, 100, 100], 1);
+    // As a screen shows it, for which grey is daylight.
+    const onScreen = (light: Bands) => times(light, inverse(GREY));
+    const lunar = radiance(LUNAR, times(GREY, [100, 100, 100]), 1);
     const settled = adaptWhite(at(3000), lunar, 1000);
-    const seen = times(lunar, settled.white);
-    expect(spread(lunar)).toBeGreaterThan(1.4);
+    const seen = onScreen(times(lunar, settled.white));
+    expect(spread(onScreen(lunar))).toBeGreaterThan(1.4);
     expect(spread(seen)).toBeLessThan(1.1);
     expect(seen[0]).toBeGreaterThan(seen[2]);
-    expect(luminanceOf(seen) / luminanceOf(lunar)).toBeCloseTo(1, 9);
+    expect(luminanceOf(times(lunar, settled.white)) / luminanceOf(lunar)).toBeCloseTo(1, 9);
     const white = radiance([0.8, 0.8, 0.8], sunlight(RED_DWARF, AU_KM / 10), 1);
-    const under = times(white, adaptWhite(at(3000), white, 1000).white);
-    expect(spread(under)).toBeLessThan(0.6 * spread(white));
+    const under = onScreen(times(white, adaptWhite(at(3000), white, 1000).white));
+    expect(spread(under)).toBeLessThan(0.6 * spread(onScreen(white)));
     expect(under[0]).toBeGreaterThan(under[2]);
     expect(adaptWhite(settled, [0, 0, 0], 5)).toBe(settled);
+    // Where it sees no colour, none changes its white.
+    expect(adaptWhite(at(0.004), white, 1000).white).toEqual([1, 1, 1]);
+  });
+
+  it('gives a screen the brightness it responds with, white where that is too much for a colour, grey in the dark', () => {
+    const state = at(100);
+    const red: Bands = times([2, 1, 0.5], [0.3, 0.3, 0.3]);
+    const shown = sees(red, state);
+    expect(shown.reduce((sum, c, k) => sum + c * SCREEN[k]!, 0)).toBeCloseTo(
+      response(luminanceOf(red), state),
+      9,
+    );
+    expect(shown[0]).toBeGreaterThan(shown[2]);
+    expect(Math.max(...sees(times(red, [9, 9, 9]), state))).toBeLessThanOrEqual(1);
+    expect(sees(times(red, [100, 100, 100]), state)).toEqual([1, 1, 1]);
+    const dim = sees(times(red, [1e-5, 1e-5, 1e-5]), at(0.002));
+    expect(dim[0]).toBeGreaterThan(0.01);
+    expect(spread(dim)).toBeCloseTo(1, 9);
+    expect(sees([0, 0, 0], state)).toEqual([0, 0, 0]);
+    expect(spread(sees(times(GREY, [0.3, 0.3, 0.3]), state))).toBeCloseTo(1, 9);
+  });
+
+  it('gets used to no star, and says when it is dazzled or blind', () => {
+    expect(adapt(at(100), 1e9, 60).adapted).toBeCloseTo(BRIGHTEST, 3);
+    expect(conditionOf(at(BRIGHTEST), 1e9)).toBe('dazzled');
+    expect(conditionOf(at(1), 5000)).toBe('dazzled');
+    expect(conditionOf(at(5000), 1)).toBe('blind');
+    expect(conditionOf(at(100), 120)).toBe('settled');
+    expect(conditionOf(at(DARKEST), 0)).toBe('settled');
+    // From a lit cabin the Moon is too bright and a far world too dark.
+    expect(conditionOf(FROM_THE_CABIN, 4600)).toBe('dazzled');
+    expect(conditionOf(FROM_THE_CABIN, 0.01)).toBe('blind');
+    // Burnt out again only after two seconds in the dark: a view can't flash white faster.
+    expect(response(1e4, adapt(at(1e4), DARKEST, 2))).toBeLessThan(1);
+  });
+
+  it('looks at what is bright, 1° at a time, wherever it is', () => {
+    const [wide, high] = [40, 30];
+    const grid = (light: (x: number, y: number) => number) =>
+      Float32Array.from({ length: 4 * wide * high }, (_, i) => {
+        const square = Math.floor(i / 4);
+        return i % 4 === 3 ? 1 : light(square % wide, Math.floor(square / wide));
+      });
+    const ball = grid((x, y) => (Math.hypot(x - 20, y - 15) < 9 ? 50 : 0));
+    // A world over a fifth of a black sky: near its own light, where the plain mean is a fifth of it.
+    expect(gazeOf(ball, wide)[0]).toBeGreaterThan(42);
+    const point = (at: number) =>
+      gazeOf(
+        grid((x, y) => (x === at && y === 15 ? 50 : 0)),
+        wide,
+      )[0];
+    expect(point(20)).toBeLessThan(5);
+    expect(point(21)).toBeCloseTo(point(20), 6);
+    expect(
+      gazeOf(
+        grid(() => 0),
+        wide,
+      ),
+    ).toEqual([0, 0, 0]);
+  });
+
+  it('blurs by under a pixel in good light and by some four in the dark', () => {
+    expect(dimBlur(1000) / EYE_PIXEL).toBeLessThan(0.2);
+    expect(dimBlur(DARKEST) / EYE_PIXEL).toBeGreaterThan(2);
+    expect(dimBlur(1e-5) / EYE_PIXEL).toBeLessThan(5);
+  });
+
+  it('spreads light as the CIE has it: all of it once, 10 ÷ θ² at some degrees, a quarter of it drawn', () => {
+    const deg = Math.PI / 180;
+    const within = (from: number, to: number) => {
+      let sum = 0;
+      const [a, b] = [Math.log(from * deg), Math.log(to * deg)];
+      for (let k = 0; k < 4000; k++) {
+        const angle = Math.exp(a + ((k + 0.5) / 4000) * (b - a));
+        sum += glareAt(angle) * 2 * Math.PI * Math.sin(angle) * angle * ((b - a) / 4000);
+      }
+      return sum;
+    };
+    // The function isn't exactly 1 in all; with the other printed shoulder, 0.046°, it would be 36.
+    expect(within(1e-5, 90)).toBeCloseTo(1.03, 2);
+    // The simplest of the CIE's equations (Stiles and Holladay), for 1 to 30°.
+    for (const angle of [3, 5, 10, 20]) {
+      const ratio = glareAt(angle * deg) / (10 / angle ** 2);
+      expect(ratio).toBeGreaterThan(0.6);
+      expect(ratio).toBeLessThan(1.1);
+    }
+    expect(EYE_GLARE.core).toBeCloseTo(0.75, 2);
+    // What is drawn is it, from 0.4° to the picture's far corner.
+    for (const far of [8, 30, 100, 400, 1000]) {
+      const drawn = EYE_GLARE.levels.reduce((sum, share, k) => {
+        const wide = levelWidth(k);
+        return sum + (share / (2 * Math.PI * wide ** 2)) * Math.exp(-((far / wide) ** 2) / 2);
+      }, 0);
+      expect(drawn / (glareAt(far * EYE_PIXEL) * EYE_PIXEL ** 2)).toBeCloseTo(1, 1);
+    }
   });
 
   it('an eyepiece dims by the square of its magnification, and not at all under the pupil’s limit', () => {

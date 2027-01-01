@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 11 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 12 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 12 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 13 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -803,3 +803,21 @@ Added after step 11. **Decided with the user on 1 January 2027:** an over-expose
 - **Step 12:** `SensorRenderer.light` has the telescope's halo in it. The eye's glare comes on top, and can be drawn by `SensorHalo` with wings of its own if it is given as `Wing`s.
 - **Step 13:** `haloOf` takes any wavelength. Mirrors scatter next to nothing of heat, but diffraction and dust spread it more widely.
 - **Look 2:** streaks, yes or no.
+
+### Step 12: The eye
+
+- **Built:** `model/sensing/glare.ts` and more of `eye.ts`; `app/render/sensor/eyePicture.ts`, in place of `counts` and `shown`; the panel's magnification, its least, the beam into the eye, and the eye's state, the light in view and the colour left. How it works is in [world-rendering.md](../docs/guides/world-rendering.md), section 17.
+- **Glare:** the CIE's total glare function (Vos and van den Berg 1999), as McCann and Vonikakis 2018 print it. They give the first shoulder as 0.046°, which would scatter 36 times the light there is; 0.0046° comes to 1.03 over the half sphere, and is used. Age 35 and middling pigment are choices.
+- **Adaptation** is to the brightness-weighted mean over the view, 1° at a time. An eye opened on a view comes from a lit cabin, at 100 cd/m²; going from one target or telescope to another it keeps what it was used to.
+- **Shown brightness:** S16e-16's fixed middle grey (0.18) is replaced by Krawczyk's curve, so that a dim view looks dim, and held at 0.4, our choice from pictures: his 0.68 washed bright worlds out. So the unit test for middle grey has other numbers, and a 160th of the light is under 13 of 255 on a screen where it was 4.5.
+- **Flashes:** a system's wish for less motion is followed by an eye that is used to every view at once. Otherwise burning out is as the eye has it; it can't repeat within some two seconds.
+- **The real field** isn't outlined for the eye: it is the camera's.
+- **White** is a screen's white, daylight, for the eye (`GREY`); equal light in the three bands was a little yellow before.
+- **Measured** (`sensors.mjs`, 100 mm refractor, the eye's clock held and stepped): turned from Neptune to the Moon, all of the disc is white; 2 s later none, and the eye is settled. Turned back, at most 1 of 255 after 5 s, and Neptune is seen at 12 s, without colour. The glare 25 to 190 pixels off the Moon is 1.01 of the formula (97 to 20 cd/m²), and a point's within 1.7% from 9 to 1,000 pixels (`shaders.mjs`). Twice the magnification dims Mars 4.01 times.
+- **Cost:** on the software renderer, 12 pictures of Jupiter in 20 s by eye for 17 by CCD; frames stay at 17 ms at the median (`PERF_SENSORS=1 npm run smoke:perf`). Not tried on a real GPU.
+- **By the pictures:** the Moon and the Earth are convincing, with a soft glow. Jupiter's moons show as faint points, dimmer than an observer would say, as a screen's pixel can't be as bright as a star is to the eye. The Sun is a white disc in a veil.
+
+**For the steps after it:**
+
+- **Step 14:** the eye has no smear of its own; a scene averaged before the optics reaches it as it is.
+- **Look 2:** whether to draw the eyepiece's round edge, and whether the Moon's 0.4 and the burnt-out second are as the user likes them.

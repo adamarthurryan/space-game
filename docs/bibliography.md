@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-586 entries: 515 found, 52 likely, 2 not found, 17 not a single source; 352 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+590 entries: 518 found, 53 likely, 2 not found, 17 not a single source; 354 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -2413,6 +2413,18 @@ Open access: <https://arxiv.org/abs/astro-ph/0312144> · Record: <https://doi.or
 
 Used in: `planning/sprint-16c.md`
 
+### IEC 61966-2-1
+
+International Electrotechnical Commission (1999). Multimedia systems and equipment - Colour measurement and management - Part 2-1: Colour management - Default RGB colour space - sRGB. IEC 61966-2-1:1999.
+
+Record: <https://webstore.iec.ch/en/publication/6169>
+
+- What red, green and blue each add to a screen's light: 0.2126, 0.7152 and 0.0722. Its white is daylight's (D65, 6,504 K).
+
+*Note:* the record was opened; the standard is sold and was not read.
+
+Used in: `src/model/sensing/eye.ts`
+
 ### Iess 2007
 
 Iess, L., Rappaport, N.J., Tortora, P. et al. (2007). Gravity field and interior of Rhea from Cassini data analysis. Icarus 190, 585.
@@ -3036,6 +3048,18 @@ Open access: <https://arxiv.org/abs/1603.01280> · Record: <https://doi.org/10.1
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/disk.ts`
 
+### Krawczyk 2007
+
+Krawczyk, G. (2007). Perception-inspired tone mapping. Doctoral thesis, Saarland University, Saarbrücken.
+
+Open access: <https://people.mpi-inf.mpg.de/alumni/d4/2014/krawczyk/phd/krawczyk07phd_final.pdf>
+
+- How bright the light an eye is used to is to be shown on a screen, by that light Y in cd/m²: 1.03 - 2/(2 + log10(Y + 1)) (eq. 4.11), fitted by judgement to views from night to day.
+
+*Note:* opened, and section 4.3 with the equation read.
+
+Used in: `src/model/sensing/eye.ts`
+
 ### Krenn 2021
 
 Krenn, A.F., Fossati, L., Kubyshkina, D. et al. (2021). A critical assessment of the applicability of the energy-limited approximation for estimating exoplanetary mass-loss rates. A&A 650, A94.
@@ -3655,6 +3679,18 @@ Open access: <https://advances.sciencemag.org/content/advances/6/28/eaba8949.ful
 - The Moon's crust holds basins from 150 to 200 Myr after it settled.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/impactRate.ts`
+
+### McCann 2018
+
+McCann, J. J.; Vonikakis, V. (2018). Calculating Retinal Contrast from Scene Content: A Program. Frontiers in Psychology 8, 2079.
+
+Open access: <https://doi.org/10.3389/fpsyg.2017.02079>
+
+- The CIE's total glare function with all its numbers (eq. 2): the light an eye scatters, by angle, age and the colour of its iris.
+
+*Note:* opened, and the equation read. Its first shoulder is printed as 0.046°, with which an eye would scatter 36 times the light it gets; the code has 0.0046°, with which the whole comes to 1.03.
+
+Used in: `src/model/sensing/glare.ts`
 
 ### McGetchin 1973
 
@@ -5001,7 +5037,7 @@ Reinhard, Stark, Shirley et al. (2002). Photographic tone reproduction for digit
 
 Record: <https://doi.org/10.1145/566654.566575>
 
-- A curve that shows light of any strength on a screen: in proportion for dim light, white for some multiple of the middle one, with the picture's mean shown as middle grey, as in photography.
+- A curve that shows light of any strength on a screen: in proportion for dim light, white for some multiple of the middle one.
 
 Used in: `src/model/sensing/eye.ts`
 
@@ -6349,6 +6385,18 @@ Open access: <https://arxiv.org/abs/0802.3913> · Record: <https://doi.org/10.10
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/background.ts`
 
+### Vos 1999
+
+Vos, J. J.; van den Berg, T. J. T. P. (1999). Report on disability glare. CIE Collection 135, 1-9 (CIE 135/1).
+
+**Likely.** Matched by its citation in other papers; no record of its own was opened.
+
+- The CIE's total glare function, for a standard observer: light scattered inside the eye, from the middle of a point's image out to 100°.
+
+*Note:* not read. The function is taken from McCann 2018, which prints it.
+
+Used in: `src/model/sensing/glare.ts`
+
 ### Voyager and Juno pictures
 
 Voyager and Juno pictures
@@ -6415,6 +6463,7 @@ Ward Larson, Rushmeier, Piatko (1997). A visibility matching tone reproduction o
 Open access: <https://www.osti.gov/servlets/purl/486125> · Record: <https://doi.org/10.1109/2945.646233>
 
 - A curve through Shlaer's measurements of 1937 of how fine an eye sees by the light it is used to (eq. 15).
+- An eye gets used to what its middle, about 1° wide, looks at.
 
 Used in: `src/model/sensing/eye.ts`
 

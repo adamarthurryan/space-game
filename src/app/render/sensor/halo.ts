@@ -1,5 +1,11 @@
 import { HalfFloatType, NearestFilter, WebGLRenderTarget, type Matrix3, type Vector3 } from 'three';
-import { haloLevels, levelWidth, SENSOR_GRID, type Bands } from '../../../model/sensing';
+import {
+  haloLevels,
+  levelWidth,
+  SENSOR_GRID,
+  type Bands,
+  type Levels,
+} from '../../../model/sensing';
 import type { Wings } from './pointSource';
 import { type SensorPasses } from './sensorPasses';
 
@@ -61,15 +67,31 @@ export class SensorHalo {
    */
   draw(
     passes: SensorPasses,
-    { scene, around, mix, star }: HaloLight,
+    light: HaloLight,
     wings: Wings,
     half: WebGLRenderTarget,
     to: WebGLRenderTarget,
   ): void {
-    const split = wings.map((w) => haloLevels(w));
+    this.drawLevels(
+      passes,
+      light,
+      wings.map((w) => haloLevels(w)),
+      half,
+      to,
+    );
+  }
+
+  /** The same for each channel's bell curves, as the eye's glare has them (`EYE_GLARE`). */
+  drawLevels(
+    passes: SensorPasses,
+    { scene, around, mix, star }: HaloLight,
+    split: readonly Levels[],
+    half: WebGLRenderTarget,
+    to: WebGLRenderTarget,
+  ): void {
     const share = (level: number) => split.map((s) => s.levels[level]!) as unknown as Bands;
 
-    if (ownNarrowest(wings)) {
+    if (ownNarrowest(split)) {
       const o = passes.uniforms('optics');
       (o['uBlur']!.value as Vector3).setScalar(levelWidth(0));
       (o['uMix']!.value as Matrix3).copy(mix);
@@ -145,11 +167,12 @@ export class SensorHalo {
 export const coreOf = (wings: Wings): Bands =>
   wings.map((w) => {
     const { core, levels } = haloLevels(w);
-    return ownNarrowest(wings) ? core : core + levels[0]!;
+    return ownNarrowest(wings.map((v) => haloLevels(v))) ? core : core + levels[0]!;
   }) as unknown as Bands;
 
 /** Whether the narrowest curve is drawn by itself. */
-const ownNarrowest = (wings: Wings): boolean => wings.some((w) => haloLevels(w).levels[0]! > WORTH);
+const ownNarrowest = (split: readonly Levels[]): boolean =>
+  split.some(({ levels }) => levels[0]! > WORTH);
 
 /** The picture with its surroundings, in pixels of an 8th: where its smallest copies' pixels are whole. */
 export const aroundSize = (width: number) => {

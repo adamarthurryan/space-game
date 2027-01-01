@@ -6,8 +6,8 @@
  * scene (`SensorBodies`) → `optics` across, then down, the halo added (`halo.ts`, by `shrink`, `spread` and `enlarge`) and then points
  * (`pointSource.ts`) → `counts` → `shown`; and two small copies to be read back, `brightest` and `sample`.
  *
- * **Another sensor** is another step in place of `counts` (and of `shown`, if it has no stretch): it starts from the same picture, sharp as the
- * optics let it be and in real light.
+ * The eye's (`eyePicture.ts`) start from the same picture: `enter`, its glare by the halo's passes, `optics` for its blur in the dark, `pool` to be read
+ * back, and `seen` in place of `counts` and `shown`.
  */
 
 import {
@@ -29,7 +29,7 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
-import { RINGS_FROM, type Stretch } from '../../../model/sensing';
+import { BURNT_OUT, GAZE_OF, GREY, RINGS_FROM, SCREEN, type Stretch } from '../../../model/sensing';
 
 /** `grain`, of `model/sensing/grain.ts`. */
 export const GRAIN = /* glsl */ `
@@ -67,6 +67,31 @@ float stretched( const in float value, const in float black, const in float whit
 }
 vec3 onScreen( const in vec3 x ) {
   return mix( 1.055 * pow( x, vec3( 1.0 / 2.4 ) ) - 0.055, 12.92 * x, step( x, vec3( 0.0031308 ) ) );
+}
+`;
+
+/**
+ * `sees`, `response` and `colourLeft`, of `model/sensing/eye.ts`. `each` is the cd/m² that one unit of light in each band comes to, and `scale` is
+ * `responseScale`.
+ */
+export const EYE = /* glsl */ `
+float response( const in float luminance, const in float adapted, const in float scale ) {
+  float over = luminance / adapted;
+  float x = scale * over;
+  return min( 1.0, x * ( 1.0 + over / ( scale * ${BURNT_OUT.toFixed(3)} ) ) / ( 1.0 + x ) );
+}
+float colourLeft( const in float luminance ) {
+  return clamp( 1.0 + log( max( luminance, 1e-9 ) / 5.0 ) / 6.907755279, 0.0, 1.0 );
+}
+vec3 sees( const in vec3 light, const in vec3 each, const in float adapted, const in float scale, const in vec3 white ) {
+  vec3 own = light * white;
+  float luminance = dot( own, each );
+  if ( ! ( luminance > 0.0 ) ) return vec3( 0.0 );
+  float bright = response( luminance, adapted, scale );
+  vec3 shown = own / vec3( ${GREY.join(', ')} );
+  vec3 hue = mix( vec3( 1.0 ), shown / dot( shown, vec3( ${SCREEN.join(', ')} ) ), colourLeft( luminance ) );
+  float room = ( 1.0 - bright ) / max( bright * ( max( hue.r, max( hue.g, hue.b ) ) - 1.0 ), 1e-6 );
+  return bright * ( 1.0 + ( hue - 1.0 ) * min( 1.0, room ) );
 }
 `;
 
@@ -270,6 +295,45 @@ void main() {
   outColor = vec4( onScreen( x ), 1.0 );
 }`,
 
+  /**
+   * The light that the eye's glare leaves where it is (`uKeep`), in units in which a star's true light (`uStar`) fits: the scene has one as
+   * anything over `uOver`.
+   */
+  enter: /* glsl */ `${HEAD}
+uniform vec3 uStar;
+uniform float uOver;
+uniform float uKeep;
+void main() {
+  vec3 light = texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).rgb;
+  if ( max( light.r, max( light.g, light.b ) ) > uOver ) light = uStar;
+  outColor = vec4( uKeep * light, 1.0 );
+}`,
+
+  /** What an eye shows of the light in it, on the screen. Half a step of chance hides the steps of its soft glare on black. */
+  seen: /* glsl */ `${HEAD}
+uniform vec3 uEach;
+uniform vec3 uWhite;
+uniform float uAdapted;
+uniform float uScale;
+${GRAIN}${EYE}${SHOWN}
+void main() {
+  vec3 light = min( texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).rgb, 65504.0 );
+  float chance = float( pcg3d( uvec3( gl_FragCoord.xy, 0u ) ).x ) / 4294967296.0 - 0.5;
+  outColor = vec4( onScreen( sees( light, uEach, uAdapted, uScale, uWhite ) ) + chance / 255.0, 1.0 );
+}`,
+
+  /** The mean light of each square of ${GAZE_OF} pixels, for `gazeOf`. */
+  pool: /* glsl */ `${HEAD}
+void main() {
+  ivec2 from = ivec2( gl_FragCoord.xy ) * ${GAZE_OF};
+  ivec2 last = textureSize( uFrom, 0 ) - 1;
+  vec3 sum = vec3( 0.0 );
+  for ( int y = 0; y < ${GAZE_OF}; y ++ )
+    for ( int x = 0; x < ${GAZE_OF}; x ++ )
+      sum += min( texelFetch( uFrom, min( from + ivec2( x, y ), last ), 0 ).rgb, 65504.0 );
+  outColor = vec4( sum / ${(GAZE_OF ** 2).toFixed(1)}, 1.0 );
+}`,
+
   /** The most light in each square of ${BRIGHTEST_OF} pixels: so that a point isn't missed, as it would be by looking here and there. */
   brightest: /* glsl */ `${HEAD}
 void main() {
@@ -332,6 +396,18 @@ const UNIFORMS: Record<PassName, () => Record<string, IUniform>> = {
     uColour: { value: false },
     uWell: { value: 1 },
   }),
+  enter: () => ({
+    uStar: { value: new Vector3() },
+    uOver: { value: 1e30 },
+    uKeep: { value: 1 },
+  }),
+  seen: () => ({
+    uEach: { value: new Vector3() },
+    uWhite: { value: new Vector3(1, 1, 1) },
+    uAdapted: { value: 1 },
+    uScale: { value: 1 },
+  }),
+  pool: () => ({}),
   brightest: () => ({}),
   sample: () => ({}),
 };

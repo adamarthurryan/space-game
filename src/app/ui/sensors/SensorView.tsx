@@ -37,8 +37,8 @@ export function SensorView() {
   const { telescope, sensor } = chosenOf(state);
   const finest = finestDetail(telescope, sensor, settingsOf(state).filter);
   const somewhere = limitsOf(state) !== null;
-  /** The sensors whose pictures are drawn so far: the eye and the thermal one come in the next steps. */
-  const drawn = somewhere && sensor.id === 'ccd';
+  /** The sensors whose pictures are drawn so far: the thermal one comes in the next step. */
+  const drawn = somewhere && sensor.id !== 'thermal';
   const name = target === null ? '' : world.system.bodies[target]!.name;
   return (
     <main className={styles['view']} id="sensor-view" aria-label="Sensors view">
@@ -60,7 +60,9 @@ export function SensorView() {
         </div>
       )}
       {drawn && <SensorScene system={world.system} />}
-      {drawn && <RealField telescope={telescope} field={shownView(state).field} />}
+      {drawn && sensor.id !== 'eye' && (
+        <RealField telescope={telescope} field={shownView(state).field} />
+      )}
       {!drawn && (
         <div className={styles['placeholder']} data-testid="sensor-placeholder">
           {ship === null ? (
@@ -72,7 +74,7 @@ export function SensorView() {
               <p className={styles['notice']}>Not built yet</p>
               <p>
                 The {sensor.name.toLowerCase()} sensor draws no picture so far. Its settings at the
-                right work and are remembered. The CCD shows one.
+                right work and are remembered. The eye and the CCD show one.
               </p>
             </>
           )}
@@ -84,7 +86,7 @@ export function SensorView() {
   );
 }
 
-/** What the telescope's own sensor takes in (S16e-21), where that is less than the picture shows: drawn over it, and no limit. */
+/** What the telescope's own camera takes in (S16e-21), where that is less than the picture shows: drawn over it, and no limit. The eye hasn't that one. */
 function RealField({ telescope, field }: { telescope: Telescope; field: number }) {
   const { width, height } = telescope.field;
   if (height >= field) return null;

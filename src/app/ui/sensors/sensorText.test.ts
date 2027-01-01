@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { FILTERS, SENSORS, TELESCOPES } from '../../../foundation/content/telescopes';
-import { histogramOf } from '../../../model/sensing';
+import { APPARENT_FIELD, histogramOf } from '../../../model/sensing';
 import { telescopeById } from '../../store/useSensors';
 import {
   BALANCES,
   CURVES,
   bandText,
   exposureRefusal,
+  eyepieceRows,
+  eyeRows,
   fieldRefusal,
   filterHint,
   firstStretch,
@@ -227,5 +229,25 @@ describe('the stretch and the histogram', () => {
       'Saturated',
       '25.0%',
     ]);
+  });
+});
+
+describe("the eye's rows", () => {
+  it('give the magnification, its least and the beam', () => {
+    const refractor = telescopeById('refractor-100mm');
+    const view = { field: APPARENT_FIELD / 100, offset: [0, 0] as const };
+    expect(eyepieceRows(refractor, view).map(([, v]) => v)).toEqual(['×100', '×14.3', '1.00 mm']);
+  });
+  it('give its state, the light and how much colour is left', () => {
+    const values = (light: number, condition: 'settled' | 'dazzled' | 'blind' = 'settled') =>
+      eyeRows({ light, condition }).map(([, v]) => v);
+    expect(values(4620)).toEqual(['Used to the light', '4620 cd/m²', 'All of it']);
+    expect(values(0.0004, 'blind')).toEqual([
+      'Blind, until it is used to the dark',
+      '4.0 × 10⁻⁴ cd/m²',
+      'None: too dim',
+    ]);
+    expect(values(0.02, 'dazzled')[2]).toBe('Some 20% of it');
+    expect(values(0)[1]).toBe('none');
   });
 });

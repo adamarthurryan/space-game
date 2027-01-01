@@ -14,15 +14,19 @@ import {
 import {
   bandOf,
   LONGEST,
+  colourLeft,
   magnificationOf,
+  PUPIL,
   sharpness,
   wavelengthOf,
   type Balance,
+  type EyeCondition,
   type FieldLimits,
   type Histogram,
   type Stretch,
   type View,
 } from '../../../model/sensing';
+import type { EyeReading } from '../../store/useSensors';
 import { formatDuration, formatTemperature } from '../format';
 import { parseDuration } from '../parse';
 
@@ -216,6 +220,42 @@ export function fieldRefusal(field: number, { min, max }: FieldLimits): string |
   return null;
 }
 export const magnificationText = (view: View): string => `×${threeFigures(magnificationOf(view))}`;
+
+// The eye at the eyepiece (S16e-14, S16e-16, S16e-20).
+
+/** The magnification, the least there can be, and the beam that leaves the eyepiece, which the pupil sets a limit to. */
+export function eyepieceRows({ aperture }: Telescope, view: View): [string, string][] {
+  const magnification = magnificationOf(view);
+  return [
+    ['Magnification', magnificationText(view)],
+    ['Least that the eye takes in', `×${threeFigures(aperture / PUPIL)}`],
+    ['Beam into the eye', `${threeFigures((aperture / magnification) * 1000)} mm`],
+  ];
+}
+export const PUPIL_HINT = `The beam that leaves the eyepiece is the aperture over the magnification wide. A pupil in the dark is ${PUPIL * 1000} mm: a wider beam would be lost, and a narrower one dims the view.`;
+
+/** What the eye makes of the view now. */
+export const EYE_CONDITION: Readonly<Record<EyeCondition, string>> = {
+  settled: 'Used to the light',
+  dazzled: 'Dazzled, until it is used to the light',
+  blind: 'Blind, until it is used to the dark',
+};
+/** `4620 cd/m²`, `0.450 cd/m²`. */
+const formatLuminance = (light: number): string =>
+  light < 1e-5
+    ? 'none'
+    : `${light < 1e-3 ? light.toExponential(1).replace(/e-(\d)/, (_, power) => ` × 10⁻${'⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(power)]}`) : threeFigures(light)} cd/m²`;
+/** How much colour an eye sees by a light, cd/m². */
+function colourText(light: number): string {
+  const left = colourLeft(light);
+  if (left <= 0) return 'None: too dim';
+  return left < 1 ? `Some ${Math.max(5, Math.round(left * 20) * 5)}% of it` : 'All of it';
+}
+export const eyeRows = ({ light, condition }: EyeReading): [string, string][] => [
+  ['Eye', EYE_CONDITION[condition]],
+  ['Light in view', formatLuminance(light)],
+  ['Colour', colourText(light)],
+];
 
 // Counts of light: electrons.
 

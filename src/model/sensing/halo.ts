@@ -112,17 +112,27 @@ function gamma(x: number): number {
 }
 
 /**
- * The share of a point's light in the bell curve of one level, for a wing in pixels. (1 + r²/a²)^(−s) is the integral of
- * e^(−u r²) × (u a²)^s e^(−u a²) ÷ Γ(s) over ln u (Γ's own definition), so bell curves an octave apart add up to it, to 2% for these slopes.
+ * The share of a point's light in the bell curve of one level, of light that goes as peak × (1 + r²/a²)^(−s) a square pixel, with the shoulder `a`
+ * in pixels and s half the slope. That is the integral of e^(−u r²) × peak × (u a²)^s e^(−u a²) ÷ Γ(s) over ln u (Γ's own definition), so bell
+ * curves an octave apart add up to it, to 2% for these slopes.
  */
-export function levelShare({ share, shoulder, slope }: Wing, level: number): number {
+export function levelOf(peak: number, shoulder: number, slope: number, level: number): number {
   const u = shoulder ** 2 / (2 * levelWidth(level) ** 2);
-  const s = slope / 2 - 1;
-  return (share * 2 * Math.LN2 * u ** s * Math.exp(-u)) / gamma(s);
+  const s = slope / 2;
+  return (peak * Math.PI * shoulder ** 2 * 2 * Math.LN2 * u ** (s - 1) * Math.exp(-u)) / gamma(s);
+}
+/** …for a wing in pixels. */
+export const levelShare = (wing: Wing, level: number): number =>
+  levelOf(wingAt(wing, 0), wing.shoulder, wing.slope, level);
+
+/** What is drawn of light that is spread: the share that stays where it is, and that of each bell curve. */
+export interface Levels {
+  core: number;
+  levels: readonly number[];
 }
 
 /** How a halo in pixels is drawn: each level's share, and what the blur keeps. */
-export function haloLevels(wings: readonly Wing[]): { core: number; levels: number[] } {
+export function haloLevels(wings: readonly Wing[]): Levels {
   const at = (level: number) => wings.reduce((sum, w) => sum + levelShare(w, level), 0);
   const levels = Array.from({ length: HALO_LEVELS }, (_, k) => at(k));
   let core = 1 - levels.reduce((a, b) => a + b);

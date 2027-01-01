@@ -92,18 +92,20 @@ async function sensors(page, check) {
   await page.goto(url);
   await page.waitForFunction(() => window.__spaceGame?.frame);
   await page.keyboard.press('s');
-  for (const [target, telescope] of [
-    ['earth', 'close-range-camera'],
-    ['jupiter', 'refractor-100mm'],
+  for (const [target, telescope, sensor] of [
+    ['earth', 'close-range-camera', 'ccd'],
+    ['jupiter', 'refractor-100mm', 'ccd'],
+    ['jupiter', 'refractor-100mm', 'eye'],
   ]) {
     await page.evaluate(
-      ([target, telescope]) => {
+      ([target, telescope, sensor]) => {
         const s = window.__spaceGame.sensorsStore.getState();
         s.setTarget(target);
         s.setTelescope(telescope);
+        s.setSensor(sensor);
         s.frameTarget();
       },
-      [target, telescope],
+      [target, telescope, sensor],
     );
     await sleep(8000);
     const { pictures, gaps, width, seen } = await page.evaluate(async (ms) => {
@@ -125,7 +127,7 @@ async function sensors(page, check) {
     const at = (k) => gaps[Math.floor(k * (gaps.length - 1))];
     const count = (as) => seen.filter((b) => b.as === as).length;
     console.log(
-      `\n  ${target} through ${telescope}, ${width} × 1024 px, ${count('disc')} disc(s) and ${count('point')} point(s): ` +
+      `\n  ${target} through ${telescope}, ${sensor}, ${width} × 1024 px, ${count('disc')} disc(s) and ${count('point')} point(s): ` +
         `${pictures} pictures in ${(RUN_MS / 1000).toFixed(0)} s; frame ${at(0.5).toFixed(0)} ms median, ${at(0.95).toFixed(0)} p95, ${at(1).toFixed(0)} max`,
     );
     check(pictures > 0, `${target} is drawn`);

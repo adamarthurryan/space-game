@@ -125,6 +125,6 @@ function efficacy([from, to]: Range): number {
   return (683 * sum) / steps;
 }
 
-/** An eye's measure of light: cd/m² from W/m²/sr per band, or lux from W/m². **Will have a twin in a shader** (step 12). */
+/** An eye's measure of light: cd/m² from W/m²/sr per band, or lux from W/m². In the eye's shaders it is a product with `EFFICACY`. */
 export const luminanceOf = (light: Bands): number =>
   EFFICACY[0] * light[0] + EFFICACY[1] * light[1] + EFFICACY[2] * light[2];
