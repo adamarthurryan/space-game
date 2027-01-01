@@ -28,6 +28,7 @@ import { isAlive } from '../../model/sim/stack';
 import type { World } from '../../model/sim/world';
 import type { SystemRecord } from '../../model/system/record';
 import { isFull } from './idb';
+import { askToKeepSaves } from './keepSaves';
 import { indexedDbBackend, type SaveBackend, type SaveMeta } from './saveDb';
 import { dropCachedMaps } from './surfaceCache';
 import { keepRecord } from './systemRecord';
@@ -184,6 +185,8 @@ export const useSaves = create<SavesState>()((set, get) => {
       await dropCachedMaps();
       await db().put(meta, file);
     }
+    // The player's own saves only: an autosave comes when nobody expects a question.
+    if (!meta.auto) void askToKeepSaves();
     set({ error: null });
     await get().refresh();
   };

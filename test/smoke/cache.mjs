@@ -1,6 +1,8 @@
 // Headless-browser checks of the disk cache of generated systems' maps and records (sprint 16e, steps 7 and 8;
 // planning/sprint-16e.md, "The disk cache"), in the browser's own IndexedDB:
 //
+//   0. without storage buckets the cache is beside the saves; with them it is in a bucket that the browser may clear,
+//      the old one is deleted, the saves are untouched, and the first save asks the browser to keep those (look 1);
 //   1. two worlds seen close up have their maps made and written, with the system's record;
 //   2. after a reload none of them is made again, and every layer and the picture drawn are the same;
 //   3. a damaged map is deleted and made again, the same;
@@ -21,6 +23,7 @@ import { freeze, smoke, url } from './lib.mjs';
 
 /** The database, as `src/app/store/surfaceDb.ts` names it. */
 const DB = 'space-game-surfaces';
+const BUCKET = 'space-game-maps';
 /** `SYSTEMS_KEPT` in `src/app/store/surfaceCache.ts`. */
 const KEPT = 5;
 
@@ -150,15 +153,16 @@ const lookAtAll = async (page) => {
 };
 
 /** What the database holds, by way of a connection of the test's own; `change` may edit it first. */
-const stored = (page, change = null) =>
+const stored = (page, change = null, bucket = BUCKET) =>
   page.evaluate(
-    async ([name, change]) => {
+    async ([name, change, bucket]) => {
       const done = (r) =>
         new Promise((resolve, reject) => {
           r.onsuccess = () => resolve(r.result);
           r.onerror = () => reject(r.error);
         });
-      const db = await done(indexedDB.open(name));
+      const from = bucket ? (await navigator.storageBuckets.open(bucket)).indexedDB : indexedDB;
+      const db = await done(from.open(name));
       const tx = db.transaction(['systems', 'records', 'maps'], 'readwrite');
       const store = (s) => tx.objectStore(s);
       const all = await done(store('systems').getAll());
@@ -182,17 +186,38 @@ const stored = (page, change = null) =>
       db.close();
       return out;
     },
-    [DB, change],
+    [DB, change, bucket],
   );
 /** …once it is as it should be, or as it is after some seconds. */
-async function storedWhen(page, test) {
-  let now = await stored(page);
+async function storedWhen(page, test, bucket = BUCKET) {
+  let now = await stored(page, null, bucket);
   for (let k = 0; k < 50 && !test(now); k++) {
     await page.waitForTimeout(100);
-    now = await stored(page);
+    now = await stored(page, null, bucket);
   }
   return now;
 }
+
+/** The databases of the default storage and of the maps' bucket, and every save as it is stored. */
+const places = (page) =>
+  page.evaluate(async (bucket) => {
+    const names = async (from) => (await from.databases()).map((d) => d.name).sort();
+    const buckets = await navigator.storageBuckets.keys();
+    const own = buckets.includes(bucket) && (await navigator.storageBuckets.open(bucket));
+    const { useSaves } = await import('/src/app/store/saves.ts');
+    await useSaves.getState().refresh();
+    const saves = [];
+    for (const { id, name } of useSaves.getState().list) {
+      const file = await useSaves.getState().exportFile(id);
+      saves.push([name, await file.value.text()]);
+    }
+    return {
+      beside: await names(indexedDB),
+      bucket: own ? await names(own.indexedDB) : null,
+      saves,
+      kept: { saves: await navigator.storage.persisted(), maps: own && (await own.persisted()) },
+    };
+  }, BUCKET);
 
 /** A tab of its own, whose warnings are wanted. `before`: a script that its page runs first. */
 async function tab(page, before) {
@@ -206,6 +231,80 @@ async function tab(page, before) {
 }
 
 await smoke('cache', async (page, check) => {
+  // 0. Where it is.
+  {
+    // Chrome says no by itself to a site it hardly knows, so yes is said for it here.
+    const cdp = await page.context().browser().newBrowserCDPSession();
+    const { browserContextIds } = await cdp.send('Target.getBrowserContexts');
+    for (const browserContextId of browserContextIds) {
+      await cdp.send('Browser.setPermission', {
+        permission: { name: 'persistent-storage' },
+        setting: 'granted',
+        origin: new URL(url).origin,
+        browserContextId,
+      });
+    }
+    const { other, warnings } = await tab(page, () => {
+      Object.defineProperty(navigator, 'storageBuckets', { value: undefined });
+      // As if not granted before the first time it is asked for.
+      window.asked = 0;
+      const { persist, persisted } = StorageManager.prototype;
+      StorageManager.prototype.persisted = async function () {
+        return window.asked > 0 && persisted.call(this);
+      };
+      StorageManager.prototype.persist = function () {
+        window.asked++;
+        return persist.call(this);
+      };
+    });
+    const asked = () => other.evaluate(() => window.asked);
+    await load(other);
+    await open(other, SMALL);
+    await look(other, smallest);
+    const beside = await storedWhen(other, (s) => s.maps >= 3 && s.records.length === 1, null);
+    check(
+      beside.maps >= 3 && beside.systems.join() === SMALL && warnings.length === 0,
+      `0. without buckets the cache is beside the saves (${JSON.stringify(beside)})`,
+    );
+    const before = await asked();
+    const save = (name) =>
+      other.evaluate((name) => window.__spaceGame.saves.getState().saveAs(name), name);
+    await save('Before the bucket');
+    await until(other, () => window.asked > 0);
+    await save('A second');
+    await other.waitForTimeout(200);
+    const files = await other.evaluate(async () => {
+      const { list, exportFile } = window.__spaceGame.saves.getState();
+      return Promise.all(
+        list.map(async (m) => [m.name, await (await exportFile(m.id)).value.text()]),
+      );
+    });
+    check(
+      before === 0 && (await asked()) === 1,
+      `0. the browser is asked to keep the saves at the first of them, once (${before}, ${await asked()})`,
+    );
+    await other.close();
+
+    await load(page);
+    let now = await places(page);
+    for (let k = 0; k < 50 && now.beside.includes(DB); k++) {
+      await page.waitForTimeout(100);
+      now = await places(page);
+    }
+    check(
+      now.beside.join() === 'space-game' && now.bucket?.join() === DB,
+      `0. with buckets it is in its own, and the old one is gone (${now.beside}; ${now.bucket})`,
+    );
+    check(
+      files.length === 2 && JSON.stringify(now.saves) === JSON.stringify(files),
+      `0. the saves are untouched (${now.saves.map(([name]) => name)})`,
+    );
+    check(
+      now.kept.saves === true && now.kept.maps === false,
+      `0. the browser keeps the saves, and may clear the maps (${JSON.stringify(now.kept)})`,
+    );
+  }
+
   // 1. Made, and written.
   await load(page);
   await open(page, SEED);
@@ -423,17 +522,21 @@ await smoke('cache', async (page, check) => {
     const { other, warnings } = await tab(page);
     await load(other);
     await open(other, SEED);
-    const took = await page.evaluate(async (name) => {
-      const t0 = performance.now();
-      const r = indexedDB.open(name, 99);
-      r.onblocked = () => {};
-      const db = await new Promise((resolve, reject) => {
-        r.onsuccess = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-      });
-      db.close();
-      return performance.now() - t0;
-    }, DB);
+    const took = await page.evaluate(
+      async ([name, bucket]) => {
+        const { indexedDB } = await navigator.storageBuckets.open(bucket);
+        const t0 = performance.now();
+        const r = indexedDB.open(name, 99);
+        r.onblocked = () => {};
+        const db = await new Promise((resolve, reject) => {
+          r.onsuccess = () => resolve(r.result);
+          r.onerror = () => reject(r.error);
+        });
+        db.close();
+        return performance.now() - t0;
+      },
+      [DB, BUCKET],
+    );
     check(
       took < 5000,
       `8. a newer database is opened beside two open tabs (${took.toFixed(0)} ms)`,
@@ -449,7 +552,8 @@ await smoke('cache', async (page, check) => {
 
   // …and where a tab doesn't give way, the game doesn't wait for it, nor hold up others later.
   const held = await page.evaluate(async () => {
-    const { indexedSurfaceDb } = await import('/src/app/store/surfaceDb.ts');
+    const { indexedSurfaceDb, mapsStorage } = await import('/src/app/store/surfaceDb.ts');
+    const indexedDB = await mapsStorage();
     const opened = (version) =>
       new Promise((resolve, reject) => {
         const r = indexedDB.open('cache-test', version);

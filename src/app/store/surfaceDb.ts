@@ -3,6 +3,9 @@
  * over IndexedDB, and one in memory for tests. It only stores: what is kept and for how long is `surfaceCache.ts`'s.
  * It is a database of its own, `space-game-surfaces`, so that it can be lost, or changed in shape, without touching
  * the saves.
+ *
+ * In Chromium browsers it is in a storage bucket of its own too (`mapsStorage`), so that the browser can clear the maps
+ * alone when the disk runs low.
  */
 
 import type { SystemRecord } from '../../model/system/record';
@@ -54,6 +57,41 @@ export interface SurfaceDb {
 /** Raise it when the stores' shape or the way of packing changes: all that is kept is then dropped. */
 export const DB_VERSION = 1;
 export const DB_NAME = 'space-game-surfaces';
+export const BUCKET_NAME = 'space-game-maps';
+
+/** As much as is used here of the Storage Buckets API (Chromium 122 on), which TypeScript doesn't know. */
+interface StorageBuckets {
+  open(name: string, options: { persisted: boolean }): Promise<{ indexedDB: IDBFactory }>;
+}
+
+/**
+ * The IndexedDB that the maps are in: of a bucket that the browser may clear, where it has buckets, or else the default
+ * one, beside the saves. `navigator.storage.persist()` (`keepSaves.ts`) covers the default storage only, never a
+ * bucket (https://github.com/WICG/storage-buckets; in Chromium, `QuotaDatabase::GetBucketsForEviction`). The browser's
+ * limit on room is for both together.
+ */
+export async function mapsStorage(): Promise<IDBFactory> {
+  let bucket;
+  try {
+    const { storageBuckets } = navigator as Navigator & { storageBuckets?: StorageBuckets };
+    bucket = await storageBuckets?.open(BUCKET_NAME, { persisted: false });
+  } catch {
+    // Not for this page.
+  }
+  if (!bucket) return indexedDB;
+  void deleteOutsideBucket();
+  return bucket.indexedDB;
+}
+
+/** Deletes the maps that the game kept in the default storage before it used a bucket, and nothing else there. */
+async function deleteOutsideBucket(): Promise<void> {
+  try {
+    const there = await indexedDB.databases();
+    if (there.some(({ name }) => name === DB_NAME)) indexedDB.deleteDatabase(DB_NAME);
+  } catch {
+    // They stay until the next time.
+  }
+}
 
 const accessTo = (tx: IDBTransaction): Access => ({
   get: (store, key) => done(tx.objectStore(store).get(key)),
@@ -70,9 +108,9 @@ const accessTo = (tx: IDBTransaction): Access => ({
 export function indexedSurfaceDb(name = DB_NAME, version = DB_VERSION): SurfaceDb {
   let db: Promise<IDBDatabase> | null = null;
   let lost: string | null = null;
-  const open = (): Promise<IDBDatabase> =>
-    (db ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(name, version);
+  const openIn = (storage: IDBFactory): Promise<IDBDatabase> =>
+    new Promise((resolve, reject) => {
+      const req = storage.open(name, version);
       let refused = false;
       req.onupgradeneeded = () => {
         // Whatever an older version kept can be made again.
@@ -95,7 +133,8 @@ export function indexedSurfaceDb(name = DB_NAME, version = DB_VERSION): SurfaceD
         refused = true;
         reject(new Error('another tab holds an older version of the database'));
       };
-    }));
+    });
+  const open = (): Promise<IDBDatabase> => (db ??= mapsStorage().then(openIn));
   return {
     async run(stores, mode, work) {
       const d = await open();

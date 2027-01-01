@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** at look 1, with the user: steps 1 to 8 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 8 of 16 are built, and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 9 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -680,3 +680,23 @@ From the user, during step 7. **For step 16 to enter in `docs/decisions.md`:**
 - **A row of the system browser may take 10 ms, not 5.** The check's second limit, 3 s for its 500 rows, came to 6 ms each, so it is gone.
 - This amends 678 (about 5 s a world) and 686 (both checks left failing until systems are made ahead).
 - **`npm run perf` with these limits,** once, with nothing else running: all 25 checks pass. The slowest largest map, `continental`, took 5.2 s, and a row 4.3 ms.
+
+### Look 1 (1 January 2027)
+
+**The user's answers.** For step 16 to enter in `docs/decisions.md`:
+
+1. **The sensors view is built in this sprint:** on to steps 9 to 16.
+2. **Mercury's field, twelve times too strong by the law of step 5, is accepted.**
+3. **The game asks the browser to protect its saves** from being cleared when the disk runs low. Only the saves need it, not the cached maps.
+
+**Built for the third:**
+
+- **`keepSaves.ts`** asks by `navigator.storage.persist()`, after a save of the player's own (Save, Save as, Import). Firefox shows the player a question; Chromium browsers and Safari decide by themselves ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)). The save doesn't wait for it, and no answer, a refusal or an error changes anything.
+- **Not asked again within 30 days,** whatever the answer. Never again would be worse: Chrome refuses a site it hardly knows, as it is at a first save, and may agree later. The date is in localStorage; where that can't be written, it isn't asked.
+- **An autosave doesn't ask,** as nobody expects a question then. So a player who never saves by hand isn't protected.
+- **The maps' database is in a storage bucket of its own,** `space-game-maps`, where the browser has them: Chromium browsers from 122 on, not Firefox or Safari ([Chrome's page](https://developer.chrome.com/docs/web-platform/storage-buckets), [the proposal](https://github.com/WICG/storage-buckets)). In Chromium `navigator.storage.persist()` covers the default storage alone (its source, `QuotaDatabase::GetBucketsForEviction`). In Firefox and Safari the maps stay beside the saves, and are kept with them if the browser agrees.
+- **What step 7's build left in the default storage is deleted,** by its exact name, once the bucket is there. Its maps are made again, once.
+- **Both need a secure page** (https, or localhost). On any other, all is as it was before.
+- **Room for a save:** the limit counts the bucket and the default storage together, so the rule still works. Tried by hand in Chrome on a real full disk of 300 MB, with 40 MB in the bucket: the save was refused once, the maps went, and it was saved, in 30 ms.
+- **`cache.mjs` has a part 0:** with no buckets the cache is beside the saves, and the first save asks and the second doesn't; then, with buckets, it is in its own, the old one is gone, both saves are the same to the letter, and Chrome says that the saves are kept and the maps not. Its leave is given by the test, as headless Chrome refuses by itself (so it did when tried).
+- **Smoke:** whole: 19 files passed in 387 s. The map's guard, not recorded anew, gives the lines it gave after step 3.
