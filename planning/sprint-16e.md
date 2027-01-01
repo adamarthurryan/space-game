@@ -493,7 +493,8 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 
 **Timing (`npm run perf`, `npm run smoke:perf`)**
 
-- The largest map's limit of 5 s, which `continental` fails today, becomes a limit on filling a whole system, set from step 6.
+- The largest map's limit is 10 s, and the system browser's rows' 10 ms each (5 s and 5 ms until the user raised them on 1 January 2027).
+- The time to fill a whole system is reported, not limited.
 - The sensors view's frame time on software rendering and on a GPU, reported by `perf.mjs` with a flag.
 
 ## Done when
@@ -624,7 +625,7 @@ Noted in the discussion, and not for this sprint:
 - **Sizes: 15 to 135 MB a system, 64 on average, so 10 systems are some 640 MB.** That is more than "some tens of megabytes" for large systems, so the limit of 10, or level 2 on disk, was the user's to settle. Recommended: keep both. **The user's answer, the same day: 5 systems, with all their maps.**
 - **Packing chosen:** each value less its left neighbour's, channels apart, through `deflate-raw`; red and blue less green first; two-byte numbers differenced whole and split into high and low bytes. The row above, which the plan suggested, is worse. A map from the disk unpacks in 0.17 s at level 2.
 - **Workers:** the plan's `min(3, hardwareConcurrency − 2)`, at least 1. A system fills in 30 to 142 s with one, 18 to 74 with two and 14 to 50 with three, with nothing else running. With three the page's memory peaks at 1.1 to 1.3 GB in most systems.
-- **Time limit proposed** for a whole system: seed-75 in 75 s with 2 workers on this machine. `continental` still fails its 5 s (6.1), and the system browser's rows their 5 ms (5.4, and 5.3 before the sprint).
+- **Time limit proposed** for a whole system (not taken up: see [below](#decided-on-1-january-2027-quality-before-speed)): seed-75 in 75 s with 2 workers on this machine. `continental` still fails its 5 s (6.1), and the system browser's rows their 5 ms (5.4, and 5.3 before the sprint).
 - **For step 7:** pack and unpack in the worker. `packing.mjs` is the reference, with the loops made by `new Function`, which the game shouldn't copy. The saves share the origin's quota: if one fails for lack of room, drop the cached maps and try again.
 - **For step 8:** each level of a world works out its weather and features afresh once other worlds have gone between, some seconds in systems with many skies. The map's frame rate during a fill wasn't measured.
 - **Smoke:** step 5's commit, whole: 18 files passed in 342 s.
@@ -644,3 +645,13 @@ Noted in the discussion, and not for this sprint:
 - **Left open:** the browser may clear a site's whole storage when the disk runs low, saves with it. `navigator.storage.persist()` would guard against that; it was so before this step, and isn't used.
 - **For step 8:** `packedSurface` gives the pixels too, which the fill doesn't need. `cachedSurface` counts a map as made or read. Where `state().writes` is false there is nothing to fill. The pool must take `unpackSurface` as well.
 - **Smoke:** whole, after the last change of code: 19 files passed in 357 s. The map's guard, not recorded anew, gives the lines it gave after step 3.
+
+### Decided on 1 January 2027: quality before speed
+
+From the user, during step 7. **For step 16 to enter in `docs/decisions.md`:**
+
+- **From now on quality is preferred over speed of rendering** in making maps. Future sprints may explore map rendering that takes more time.
+- **One map may take 10 s to make, not 5,** and the limit may rise again. There is no limit on filling a whole system: its time is reported.
+- **A row of the system browser may take 10 ms, not 5.** The check's second limit, 3 s for its 500 rows, came to 6 ms each, so it is gone.
+- This amends 678 (about 5 s a world) and 686 (both checks left failing until systems are made ahead).
+- **`npm run perf` with these limits,** once, with nothing else running: all 25 checks pass. The slowest largest map, `continental`, took 5.2 s, and a row 4.3 ms.

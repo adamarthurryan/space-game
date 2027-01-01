@@ -105,6 +105,8 @@ Level 2 kept, on average: 64 MB a system, **some 640 MB for 10**; if all 10 were
 
 ## The limit on time
 
+**Settled by the user on 1 January 2027, after this was written:** a largest map may take 10 s, and perhaps more later, as quality goes before speed of rendering; a system browser's row 10 ms. The time to fill a system is reported and not limited, so the proposal below is not taken up.
+
 `npm run perf`, once, on step 5's code: 23 pass and 2 fail.
 
 - **`continental`'s largest map took 6.1 s, over its 5 s.** In the built worker the four real continental worlds took 4.1 s in the middle and 5.3 at most.

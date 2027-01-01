@@ -20,9 +20,10 @@ const WIDTHS = [128, 1024, 2048];
 /**
  * ms, by width. The two smaller are about twice the slowest kind's medians on a cloud container (wet
  * worlds: 60 and 1330 ms, since their edges are drawn sharper than the pixels). The largest is the user's own
- * limit from look 1, about 5 s a world. Vitest's module loading makes this slower than the bundled worker.
+ * limit: 10 s since 1 January 2027, as quality now goes before speed, and it may rise again (5 s from sprint 16d's look 1
+ * until then). Vitest's module loading makes this slower than the bundled worker.
  */
-const BUDGET = [120, 2600, 5000];
+const BUDGET = [120, 2600, 10_000];
 const RUNS = 5;
 
 /** ms to make a world's map: its layers, then the painting. */
@@ -46,7 +47,7 @@ function timeClouds(input: SurfaceInput, width: number): [weather: number, cloud
   return [t1 - t0, performance.now() - t1];
 }
 let other = 0;
-/** ms for a world's clouds at each width, the weather with them: they must add little to the 5 s of its ground. */
+/** ms for a world's clouds at each width, the weather with them: they must add little to the time of its ground. */
 const CLOUD_BUDGET = [1800, 2300, 3200];
 
 const median = (xs: number[]): number => xs.sort((a, b) => a - b)[xs.length >> 1]!;

@@ -75,7 +75,7 @@ This split is the point of the layer (decision 683). What a world *is* stays apa
 - `npx vitest run src/model/surface`: hand-made worlds, small maps. That each fact shows, that maps have no edges, that chunks and points agree with whole maps, that a small map is the large one made smaller.
 - `generation/scenarios/generatedSurfaces.test.ts`, `depositSites.test.ts` and `aurorae.test.ts`: generated and real worlds, as this layer may not import the generator.
 - `test/smoke/surfaces.mjs`: in the game.
-- `npm run perf`: the times. The largest map of a continental world is over its limit of 5 s.
+- `npm run perf`: the times. A largest map may take 10 s (5 until 1 January 2027), and quality goes before speed.
 
 ## 6. Recipes
 

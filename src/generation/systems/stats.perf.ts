@@ -9,12 +9,11 @@ import { describe, expect, it } from 'vitest';
 import { seedsOf, systemRows } from './stats';
 
 const ROWS = 500;
-const MAX_TOTAL_MS = 3000;
-/** Loosened from 3 ms in sprint 16b, at the user's request: this speed is not critical. */
-const MAX_MEAN_MS = 5;
+/** Loosened by the user, as this speed is not critical: from 3 ms to 5 in sprint 16b, and to 10 in sprint 16e. */
+const MAX_MEAN_MS = 10;
 
 describe('rows for the system browser (S14-30)', () => {
-  it(`makes ${ROWS} in under ${MAX_TOTAL_MS / 1000} s, and under ${MAX_MEAN_MS} ms each on average`, () => {
+  it(`makes ${ROWS} in under ${MAX_MEAN_MS} ms each on average`, () => {
     const seeds = seedsOf({ prefix: 'seed-', from: 1, count: ROWS });
     // Without a warm-up, as the browser's first job has none.
     const t0 = performance.now();
@@ -22,7 +21,6 @@ describe('rows for the system browser (S14-30)', () => {
     const total = performance.now() - t0;
     console.log(`${ROWS} rows: ${total.toFixed(0)} ms, ${(total / ROWS).toFixed(2)} ms each`);
     expect(rows).toHaveLength(ROWS);
-    expect(total).toBeLessThan(MAX_TOTAL_MS);
     expect(total / ROWS).toBeLessThan(MAX_MEAN_MS);
   });
 });

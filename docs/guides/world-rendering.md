@@ -467,7 +467,7 @@ Until sprint 16e these were Generic and High, with a Standard between them (own 
 | Largest map: volcanic, molten, desert, ocean, giants | 0.9 to 4.1 |
 | Largest cloud map; its weather, once a world | 0.7 to 1.4; 0.3 to 0.9 |
 
-In `npm run perf` the largest `continental` map takes 5.5 to 6.8 s against a limit of 5, and fails. That is known: maps made ahead of time will overtake it.
+In `npm run perf` the largest `continental` map takes 5.5 to 6.8 s, against a limit of 10. The user raised it from 5 on 1 January 2027: quality now goes before speed of rendering, and the limit may rise again.
 
 **Time for frames.** Making maps doesn't slow the view. In software rendering a view full of aurorae takes 63 ms where the bare planet takes 12. No figures were taken on real graphics hardware; the user's laptop test found no trouble, even with the largest maps. What lags is the first making of a world's maps.
 

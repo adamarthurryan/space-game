@@ -105,4 +105,4 @@ Then the conversion (`convert.ts`, `physical.ts`, `names.ts`) works in km, GM an
 - `evolution/dates.test.ts` checks the dates inside a step: their order, their limits, the replay, and 30 steps against 117.
 - `analogues.test.ts` evolves hand-made Solar System bodies over 200 streams each, and `depositAnalogues.test.ts` places their deposits. They pin the physics. Hand-made bodies are in `evolution/testBodies.ts` (`fixedOf`, `evolveMade`).
 - **A test that needs a system with some feature finds it with `findSystem`** (`test/smoke/find.mjs` for smoke tests), rather than naming a seed.
-- `stats.perf.ts` (`npm run perf`) times 500 rows, with a budget of 5 ms each. Run it alone.
+- `stats.perf.ts` (`npm run perf`) times 500 rows, with a budget of 10 ms each. Run it alone.

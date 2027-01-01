@@ -168,7 +168,7 @@ The sandbox and the real solar system stay as they are, for testing.
 - **Life and deposits without rolls:** life in stages, with complex and sentient ones and mass extinctions; deposits certain where their conditions hold, with a hidden rarity.
 - **Asteroids outside the belts,** as statistics, with the named strays held to their numbers.
 - **Physics in place of tuning:** ages from 0.3 billion years, giants without their tuning, disks as observed, how water escapes, and the habitable zone's outer edge. Gas giants are still in 48% of systems, because cores grow too fast; the rebuild is in gameplay-ideas.
-- **Left for later:** life shaping air and climate, the Oort cloud, stirred belts, the deposits revisit, and the generator's weak points (gameplay-ideas); the two map faults; the row check of `npm run perf`, over its budget.
+- **Left for later:** life shaping air and climate, the Oort cloud, stirred belts, the deposits revisit, and the generator's weak points (gameplay-ideas); the two map faults; the row check of `npm run perf`, over its budget (raised from 5 ms to 10 on 1 January 2027).
 
 **Why here:** after 16b, so that a second star and red giants are among the causes of variety; before 16d, so that generated surfaces have the facts that make each world its own to draw; before 17, so that one knowledge refactor covers them.
 

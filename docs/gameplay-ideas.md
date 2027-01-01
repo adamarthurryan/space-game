@@ -86,7 +86,7 @@ These block planning or building the next milestone.
   - **Drifters are probably too icy:** 19% for the Sun, from comets' share of the impacts, though few icy ones are known near Earth.
   - **How Trojans go with a giant's mass and distance** is our own reasoning, checked only on Neptune.
   - **Comets without a source:** a system with no planet able to fling bodies out has no scattered group, yet has comets.
-  - **Speed:** a system's row takes over its budget of 5 ms (`npm run perf`). Not critical for now, the user says.
+  - **Speed:** a system's row takes some 5.5 ms, within a budget of 10 (`npm run perf`; 5 until 1 January 2027). Not critical for now, the user says.
 - _Idea, not scheduled:_ **moons spiralling in** toward their planet, as Phobos is, to break up into rings.
 - _Idea, not scheduled:_ **rebuild the core-formation stage** (stage 3). Gas giants are in about 48% of systems, against roughly 10 to 30% of Sun-like stars surveyed and fewer round red dwarfs. Cores reach 10 Earth masses too fast (a median of 0.06 Myr), and swapping in a published growth rate alone puts giants in the wrong places (step 9c in [sprint-16c.md](../planning/sprint-16c.md)). It needs these together: planetesimal and pebble accretion, seeds that take time to form, a mass at which a core cuts off its pebbles, giants migrating through the gas (some lost to the star), and a giant's final mass set by the gas it can reach. It should keep cold giants with large moon families, and changes every system.
 - **Other kinds of star** (discussed during sprint 15; decision 625):
