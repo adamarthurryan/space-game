@@ -71,6 +71,8 @@ The user's answers in the planning discussion. Once built, those marked with a n
 | Zoom | On both sensors. A new target fills about 60% of the view; in to a practical limit, out far enough for its moons. Mouse wheel to zoom, drag to pan (S16e-20) |
 | The CCD's pixels | **One sensor pixel is one pixel of the picture, at every zoom,** so zoom is optical and the grain follows it. No resolution is chosen. **To look at again when it comes up in building: the user is not settled on it** (S16e-21) |
 | Field | Not limited. The telescope's real field is drawn as a faint outline (S16e-22) |
+| Colour | **The eye balances colour by itself; the CCD never does.** The eye shifts its white towards the average of what is in view, in part and over time, which takes in the star's colour too: the general form of the map's `eyeWhite`. A CCD's colour is three exposures put together, balanced **to the star** unless set (a white surface in this star's light is white, so the Moon is brownish, as measured), or **as counted**, or **each band on its own** (no cast, differences brought out: near what the eye sees) (S16e-23) |
+| Diffraction | **Every picture is diffraction limited,** by 1.22 × wavelength ÷ aperture for its band: red some 1.4 times blurrier than blue, heat some 18 times. Zoom goes somewhat past the limit, so that the softness shows. Point-like bodies get the rings of a real telescope's pattern; discs a smooth blur (S16e-24) |
 
 ## The layers it touches
 
@@ -244,14 +246,20 @@ export const smearPixels: (spin: number, exposure: Exposure, view: View, angular
 
 // stretch.ts
 export interface Stretch { black: number; white: number; curve: 'linear' | 'log' }
+/** How three bands become a colour picture (S16e-23). */
+export type Balance = 'star' | 'counted' | 'each';
+/** The factor on each band: for `star`, what makes a white surface in this star's light white. */
+export const balanceOf: (balance: Balance, star: StarInfo, sensor: Sensor, histograms: readonly Histogram[]) => Bands;
 export const autoStretch: (histogram: Histogram) => Stretch;
 export const shown: (value: number, stretch: Stretch) => number;
 export const histogramOf: (values: ArrayLike<number>, fullWell: number) => Histogram;
 
 // eye.ts
-export interface EyeState { /** The light it is used to, cd/m². */ adapted: number }
+export interface EyeState { /** The light it is used to, cd/m². */ adapted: number; /** What it takes for white, as a factor on each band. */ white: Bands }
 /** One step of adaptation, in real seconds: fast to brighter (`BRIGHTEN`, 1.5 s), slow to darker (`DARKEN`, 12 s). */
 export const adapt: (state: EyeState, seen: number, seconds: number) => EyeState;
+/** One step of its colour balance: `white` moves towards what would make the view's average grey, and stops `ADAPTED` of the way (as `eyeWhite` does). */
+export const adaptWhite: (state: EyeState, mean: Bands, seconds: number) => EyeState;
 /** What it shows of a light: burnt out far above what it is used to, black far below. */
 export const response: (luminance: number, state: EyeState) => number;
 /** How much colour is left in dim light, 0 to 1, and how much sharpness. */
@@ -301,7 +309,8 @@ As the interface above. Rules worth stating:
 - **The eye and the CCD share the light and the optics, and nothing after.**
 - **Zoom costs light on both** (S16e-21): a pixel that covers a quarter of the sky collects a quarter of the light. On the CCD that is grain; on the eye, dimness.
 - **The eye's zoom** is an eyepiece. Below the magnification where the beam leaving it is wider than the pupil (the aperture ÷ 7 mm), zooming out makes nothing brighter.
-- **The practical limit of zoom** is where the blur is `FINEST_PX` (4) pixels wide. The far limit takes in the target's outermost major moon (`camera/framing.ts` has that rule already), or 10 times the target's width.
+- **Diffraction limits every picture** (S16e-24), by the band's own wavelength. Discs are blurred smoothly; a point-like body is drawn as the pattern a round mirror gives, with its rings.
+- **The practical limit of zoom** is where the blur is `FINEST_PX` (8) pixels wide: past the limit far enough for the softness to show. The far limit takes in the target's outermost major moon (`camera/framing.ts` has that rule already), or 10 times the target's width.
 
 ## W. Store (`app/store/`)
 
@@ -377,6 +386,7 @@ The grain is drawn afresh when the picture changes and holds still while the clo
   - Zoom, as the field's width and, for the eye, the magnification;
   - Integration: Auto, or a time (CCD and thermal);
   - Stretch: Auto, or black and white points and the curve; the histogram, with the saturation line;
+  - Colour balance, for a colour picture: To the star, As counted, Each band on its own;
   - Facts: aperture, finest detail at the target, how the optics are kept cold, its real field.
 - **`layout/LeftSidebar.tsx` and its lists:** in the sensors view a click on a body sets the target, and a click on a ship the carrier. The map's selection, focus and camera are untouched.
 - **Ways in:** "View through telescope" in a body's context menu (`contextItems.ts`) and its inspector; a telescope button in `ActiveShipPanel`.
@@ -424,8 +434,8 @@ Each step ends with `npm test`, `npm run lint`, `npm run build` and `npm run for
 9. **`model/sensing/`,** with its tests. No drawing.
 10. **The sensors view's shell.** The tab bar and keys, the layout, the state, the left sidebar's clicks, the panel's controls, the ways in. The picture is a placeholder.
 11. **The CCD.** The scene in real units, points, what is in the way; blur, electrons, noise, saturation; stretch, histogram, automatic exposure; zoom, pan and the outline.
-12. **The eye.** The eyepiece, adaptation, the loss of colour and sharpness.
-13. **Filters and heat.** The three bands and colour; the thermal sensor, its scale and legend.
+12. **The eye.** The eyepiece, adaptation to brightness and to colour, the loss of colour and sharpness.
+13. **Filters and heat.** The three bands, colour and its balance; the thermal sensor, its scale and legend.
 14. **Smear.**
     - **Look 2, with the user:** the sensors view. Here the CCD's resolution (S16e-21) is looked at again.
 15. **More bands: a study.** What u′, i′, z′ and the methane band would show on our worlds, what each ground and gas needs, where measured spectra are, and what it adds to the maps' size. On paper only.
@@ -445,8 +455,8 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 - `optics`: Hubble at 550 nm resolves 0.05″.
 - `framing`: the default, both limits, a target with and without moons; zoom never leaves the limits.
 - `ccd`: electrons scale with area, time and the square of the pixel's angle; noise is the root of the count when photons rule; `autoExposure` lands the brightest pixel at `AUTO_FILL` of the well; `smearPixels` for a 10-hour day.
-- `stretch`: black and white points, both curves, the automatic one on a two-peaked histogram (a crescent and its night side).
-- `eye`: `adapt` reaches 90% of a brighter level within 2 s and of a darker one within 15 s; it doesn't depend on the step's length; `response` is burnt out and black at the right ratios; colour is gone below the stated level; `eyepieceBrightness` falls as the square of magnification and is level below the pupil's limit.
+- `stretch`: black and white points, both curves, the automatic one on a two-peaked histogram (a crescent and its night side); `balanceOf`: to the star, a white surface under a red dwarf and under the Sun both come out white, and lunar ground brownish; each band on its own, it comes out grey.
+- `eye`: `adapt` reaches 90% of a brighter level within 2 s and of a darker one within 15 s; it doesn't depend on the step's length; `response` is burnt out and black at the right ratios; colour is gone below the stated level; `adaptWhite` turns lunar ground nearly grey, as `eyeWhite` does, and a white surface under a red dwarf less red; `eyepieceBrightness` falls as the square of magnification and is level below the pupil's limit.
 - `surfaceCache` with a fake database: read-through, a miss on a changed version, the eleventh system evicts the first, a failing database falls back to making maps.
 - `surfaceFill`: the order, what is skipped, progress, stopping on a new game.
 - `sensorText`: every control's words; a sensor the telescope lacks gives its reason.
