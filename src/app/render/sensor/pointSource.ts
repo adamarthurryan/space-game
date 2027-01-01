@@ -37,8 +37,8 @@ export type Wings = readonly Halo[];
 
 const three = () => [new Vector3(), new Vector3(), new Vector3()];
 
-/** No more of them than this, the brightest: a system has a few hundred bodies. */
-const MOST = 1024;
+/** No more of them than this, the brightest: a system has a few hundred bodies, and a smeared one is up to 256 points. */
+const MOST = 4096;
 
 export class PointSources {
   private readonly geometry = new InstancedBufferGeometry();

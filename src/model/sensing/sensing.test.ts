@@ -38,6 +38,7 @@ import {
   haloLevels,
   haloOf,
   hides,
+  hidesAll,
   histogramOf,
   inPixels,
   jinc,
@@ -58,6 +59,7 @@ import {
   sharpness,
   sharpnessLeft,
   shown,
+  momentsOf,
   smearPixels,
   scatterOf,
   sunlight,
@@ -283,6 +285,14 @@ describe('the CCD', () => {
     expect(smearPixels(spin, { seconds: 60 }, view, diameter)).toBeCloseTo(3.217, 2);
     expect(smearPixels(-spin, { seconds: 120 }, view, diameter)).toBeCloseTo(6.434, 2);
     expect(smearPixels(0, { seconds: 120 }, view, diameter)).toBe(0);
+  });
+
+  it('is drawn at one moment when nothing moves by half a pixel, and else a pixel or a blur apart', () => {
+    expect([0, 0.3, 0.5].map((px) => momentsOf(px, 1, 100))).toEqual([1, 1, 1]);
+    expect([0.51, 2, 7.2, 500].map((px) => momentsOf(px, 1, 100))).toEqual([2, 2, 8, 100]);
+    expect(momentsOf(27, 2.7, 100)).toBe(10);
+    // However little it may cost, what is smeared is more than one.
+    expect(momentsOf(50, 1, 0)).toBe(2);
   });
 });
 
@@ -723,6 +733,22 @@ describe('what hides what', () => {
     expect(hides(at(100, 15), 10, at(1000))).toBe(false);
     expect(hides(at(-100), 10, at(1000))).toBe(false);
     expect(hides(at(2000), 10, at(1000))).toBe(false);
+  });
+  it('and all of a thing with a size, when it says so: no line to its edge goes by the ball', () => {
+    // A ball 10 wide at 100 covers up to 100 from the line's middle at 1000, by the sines of their angles.
+    expect(hidesAll(at(100), 10, at(1000), 80)).toBe(true);
+    expect(hidesAll(at(100), 10, at(1000), 105)).toBe(false);
+    expect(hidesAll(at(100), 10, at(105), 1)).toBe(false);
+    let yes = 0;
+    for (let y = 0; y <= 120; y += 4)
+      for (let reach = 1; reach <= 120; reach += 4) {
+        if (!hidesAll(at(100), 10, at(1000, y), reach)) continue;
+        yes++;
+        const [far, turn] = [Math.hypot(1000, y), Math.atan2(y, 1000)];
+        // Its highest edge, seen from the viewer.
+        expect(turn + Math.asin(reach / far)).toBeLessThan(Math.asin(10 / 100));
+      }
+    expect(yes).toBeGreaterThan(200);
   });
 });
 

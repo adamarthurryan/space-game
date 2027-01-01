@@ -11,7 +11,10 @@
 // 7. the picture: a crescent at a short and a long exposure, the histogram, a point's width and brightness, a disc that becomes a point, a
 //    planet in the way, the halo of what is over-exposed (step 11b), the wheel, drags and a double click, and nothing left on the GPU after;
 // 8. the eye: burnt out on turning to the Moon and settled within 2 s, blind for some ten on turning to Neptune, its glare beside the Moon,
-//    grey in the dark, dimmer when magnified, used to the light at once for who asked for less motion. All with the game's clock stopped.
+//    grey in the dark, dimmer when magnified, used to the light at once for who asked for less motion. All with the game's clock stopped;
+// 9. heat: the Moon's, and Jupiter's; its scale;
+// 10. smear: how long it is for a turning world, in light and in heat, for a moon beside its planet, and for a ship's own motion, against what comes out by hand;
+//     and none in an ordinary picture.
 //
 //   node test/smoke/run.mjs sensors
 //   SENSORS_SHOTS=<dir> node test/smoke/run.mjs sensors   pictures at twice the pixels, too
@@ -458,6 +461,7 @@ async function thePicture(page, check) {
   await theHalo(page, check);
   await theEye(page, check);
   await theHeat(page, check);
+  await theSmear(page, check);
 
   // Ceres, a point even at the nearest zoom: how wide.
   await lookFrom(page, 'earth', 400_000, 90, 'ceres', 'refractor-100mm');
@@ -908,6 +912,180 @@ async function theHeat(page, check) {
   );
   await page.evaluate(() => window.__spaceGame.sensorsStore.getState().change({ scale: 'auto' }));
   await page.evaluate(() => window.__spaceGame.sensorsStore.getState().setSensor('ccd'));
+}
+
+/** Smear (step 14), measured in the picture and worked out by hand from a day's length and an orbit. */
+async function theSmear(page, check) {
+  const expose = async (seconds) => {
+    await page.evaluate(
+      (exposure) => window.__spaceGame.sensorsStore.getState().change({ exposure }),
+      seconds === 'auto' ? seconds : { seconds },
+    );
+    return drawn(page);
+  };
+  const find = (s, id) => s.picture.seen.find((b) => b.id === id);
+  /** The scene's light along a level row through a body's middle. */
+  const row = (s, id, band) =>
+    page.evaluate(
+      ([x, y, band]) =>
+        window.__spaceGame
+          .sensors(Array.from({ length: 300 }, (_, k) => [x - 150 + k, y]))
+          .pixels.map((p) => p.scene[band]),
+      [find(s, id).x, find(s, id).y, band],
+    );
+  /** How many pixels a sharp row must be drawn out over, one way or the other, to be nearest to a smeared one; and how near, over how near it is as it stands. */
+  const drawnOut = (sharp, smeared) => {
+    const off = (length) => {
+      let sum = 0;
+      for (let i = 50; i < sharp.length - 50; i++) {
+        let mean = 0;
+        for (let k = 0; k < 48; k++) {
+          const at = i + (length * (k + 0.5)) / 48;
+          const from = Math.floor(at);
+          mean += (sharp[from] * (from + 1 - at) + sharp[from + 1] * (at - from)) / 48;
+        }
+        sum += (mean - smeared[i]) ** 2;
+      }
+      return Math.sqrt(sum);
+    };
+    let best = 0;
+    for (let length = -40; length <= 40; length += 0.25) if (off(length) < off(best)) best = length;
+    return { length: Math.abs(best), left: off(best) / off(0) };
+  };
+  /** Pixels that the ground in the middle of a disc goes in a time, by the length of a turn. */
+  const turning = (s, id, seconds, period) => {
+    const pixel = s.view.field / 1024;
+    const share = Math.sin(Math.atan(find(s, id).disc * pixel));
+    return (((2 * Math.PI * seconds) / period) * share) / (1 - share) / pixel;
+  };
+
+  // Jupiter turns in 9 h 55 min 30 s, the Earth in 23 h 56 min 4 s (JPL's physical parameters).
+  for (const [id, km, sensor, seconds, period] of [
+    ['jupiter', 1_500_000, 'ccd', 200, 35_730],
+    ['earth', 120_000, 'thermal', 600, 86_164],
+  ]) {
+    await lookFrom(page, id, km, 20, id, 'class-6m');
+    await page.evaluate((sensor) => {
+      const s = window.__spaceGame.sensorsStore.getState();
+      s.setSensor(sensor);
+      s.change({ exposure: 'auto' });
+      s.frameTarget();
+    }, sensor);
+    await drawn(page);
+    await sleep(3000);
+    const band = sensor === 'ccd' ? 1 : 0;
+    const still = await drawn(page);
+    check(
+      still.picture.seen.every((b) => b.moments === 1) && find(still, id).moved < 0.01,
+      `10. an ordinary picture of ${id} isn't smeared: ${find(still, id).moved.toExponential(1)} px in ${still.picture.reading.exposure.seconds.toExponential(1)} s`,
+    );
+    const sharp = await row(still, id, band);
+    const s = await expose(seconds);
+    const hand = turning(s, id, seconds, period);
+    const { length, left } = drawnOut(sharp, await row(s, id, band));
+    check(
+      Math.abs(length / hand - 1) < 0.12 && left < 0.5 && find(s, id).moments > 4,
+      `10. ${id} (${sensor}) in ${seconds} s is smeared over ${length} px, ${hand.toFixed(1)} by hand (${find(s, id).moments} moments; ${left.toFixed(2)} of the difference left)`,
+    );
+  }
+
+  // Io beside Jupiter, which the telescope follows: from a side on which it stands well clear of it. By hand: 421,800 km from Jupiter (JPL's mean elements) it
+  // goes at √(GM/a) = 17.33 km/s, and its trail is the angle between where it is as the exposure begins and as it ends.
+  await lookFrom(page, 'jupiter', 25_000_000, 15, 'jupiter', 'refractor-100mm');
+  await page.evaluate(() =>
+    window.__spaceGame.sensorsStore.getState().setView({ field: 0.03, offset: [0, 0] }),
+  );
+  const wide = await expose(1500);
+  const way = await page.evaluate(async () => {
+    const g = window.__spaceGame;
+    const { bodyStateIn } = await import('/src/model/system/body.ts');
+    const { shipPointAt } = await import('/src/model/sim/world.ts');
+    const { world } = g.world.getState();
+    const { t } = world.clock;
+    const ship = shipPointAt(world, g.sensors().ship, t).state.r;
+    const toward = (t) => {
+      const { r } = bodyStateIn(world.system, 'io', 'jupiter', t);
+      const to = [r.x - ship.x, r.y - ship.y, r.z - ship.z];
+      return to.map((c) => c / Math.hypot(...to));
+    };
+    const [a, b] = [toward(t - 1500), toward(t)];
+    const { v } = bodyStateIn(world.system, 'io', 'jupiter', t);
+    return {
+      speed: Math.hypot(v.x, v.y, v.z),
+      angle: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+    };
+  });
+  const io = find(wide, 'io');
+  const planet = find(wide, 'jupiter');
+  const clear = Math.hypot(io.x - planet.x, io.y - planet.y) - planet.disc;
+  // An even line's light is spread by L²/12 along it, and what it is drawn with by as much along it as across.
+  const trail = await page.evaluate(
+    ([x, y]) => {
+      const places = [];
+      for (let j = -40; j <= 40; j++) for (let i = -50; i <= 50; i++) places.push([x + i, y + j]);
+      const light = window.__spaceGame.sensors(places).pixels.map((p) => p.scene[1]);
+      const all = light.reduce((a, b) => a + b);
+      const mean = (of) => places.reduce((sum, p, k) => sum + light[k] * of(p), 0) / all;
+      const [mx, my] = [mean((p) => p[0]), mean((p) => p[1])];
+      const xx = mean((p) => (p[0] - mx) ** 2);
+      const yy = mean((p) => (p[1] - my) ** 2);
+      const xy = mean((p) => (p[0] - mx) * (p[1] - my));
+      return Math.sqrt(12 * Math.hypot(xx - yy, 2 * xy));
+    },
+    [io.x, io.y],
+  );
+  const ioByHand = way.angle / (wide.view.field / 1024);
+  check(
+    Math.abs(way.speed - 17.33) < 0.15 && clear > 100 && ioByHand > 15,
+    `10. Io goes at ${way.speed.toFixed(2)} km/s, ${clear.toFixed(0)} px clear of Jupiter`,
+  );
+  check(
+    Math.abs(trail - ioByHand) < 1 && io.moments > 10,
+    `10. Io's trail in 25 min is ${trail.toFixed(1)} px long, ${ioByHand.toFixed(1)} by hand, and it ${(2 * io.disc).toFixed(1)} px wide (${io.moments} moments)`,
+  );
+  check(
+    Math.hypot(planet.x - wide.picture.width / 2, planet.y - 512) < 1e-3,
+    '10. and Jupiter in the middle, as the telescope follows it',
+  );
+
+  // A ship going by the Moon at 5 km/s, 20,000 km off: 90 km in 18 s. The plan leaves that out; the debug handle's switch lets it in.
+  const gone = async (moves) => {
+    await page.evaluate((on) => window.__spaceGame.sensorShipMoves(on), moves);
+    return find(await expose(18), 'moon');
+  };
+  await page.evaluate(async () => {
+    const g = window.__spaceGame;
+    const { world, spawnShip } = g.world.getState();
+    const made = spawnShip({
+      designId: 'starship',
+      orbit: {
+        parentId: 'moon',
+        t: world.clock.t,
+        r: { x: 20_000, y: 0, z: 0 },
+        v: { x: 0, y: 5, z: 0 },
+      },
+    });
+    if (!made.ok) throw new Error(made.error);
+    const s = g.sensorsStore.getState();
+    s.selectShip(made.value);
+    s.setTarget('moon');
+    s.frameTarget();
+    g.freeze(false);
+  });
+  // Its way begins where it was made.
+  await sleep(19_000);
+  await page.evaluate(() => window.__spaceGame.freeze(true));
+  const held = await gone(false);
+  const moving = await gone(true);
+  const moonByHand = ((5 * 18) / 20_000) * (1737.4 / (20_000 - 1737.4)) * 20_000;
+  const s = await sensors(page);
+  const px = moonByHand / (20_000 * (s.view.field / 1024));
+  check(
+    held.moments === 1 && Math.abs(moving.moved / px - 1) < 0.1,
+    `10. a ship's own motion isn't in it (${held.moved.toFixed(2)} px); let in, the Moon passed at 5 km/s turns its side by ${moving.moved.toFixed(2)} px in 18 s, ${px.toFixed(2)} by hand`,
+  );
+  await page.evaluate(() => window.__spaceGame.sensorShipMoves(false));
+  await expose('auto');
 }
 
 /** For a look by eye: the view with each sensor, at 1440 × 900 and 1000 × 600, at twice the pixels. */

@@ -2,6 +2,7 @@
 
 import { addScaled, cross, dot, norm, normalize, type Vec3 } from '../../../foundation/math/vec3';
 import { SENSOR_GRID, type View } from '../../../model/sensing';
+import type { BodyBasis } from '../../../model/system/orientation';
 
 /** A picture's place and way of looking. All is seen from the ship, which is the origin. */
 export interface SensorFrame {
@@ -76,4 +77,23 @@ export function inPicture(
   // Close by, the plane through the eye can cut it: then it may be anywhere.
   if (depth <= 0) return false;
   return x > -reach && x < width + reach && y > -reach && y < SENSOR_GRID + reach;
+}
+
+/** A body's own axes (`bodyOrientation`) as the ship has them: across, up and along its sight of a body at `at`. */
+export function seenTurned({ x, y, z }: BodyBasis, at: Vec3): readonly Vec3[] {
+  const { forward, right, up } = lookAt(at, { field: 1, offset: [0, 0] }, 1);
+  return [x, y, z].map((v) => ({ x: dot(v, right), y: dot(v, up), z: dot(v, forward) }));
+}
+
+/** rad: the least turn that takes one set of axes to another: how far a body turned in the eyes of the ship, its spin and the change of side together. */
+export function angleBetweenBases(a: readonly Vec3[] | null, b: readonly Vec3[] | null): number {
+  if (!a || !b) return 0;
+  // Of a turn by θ about a unit axis, the three cross products add up to 2 sin θ along it, and the dot products to 1 + 2 cos θ.
+  let sines: Vec3 = { x: 0, y: 0, z: 0 };
+  let dots = 0;
+  a.forEach((v, k) => {
+    sines = addScaled(sines, cross(v, b[k]!), 1);
+    dots += dot(v, b[k]!);
+  });
+  return Math.atan2(norm(sines), dots - 1);
 }

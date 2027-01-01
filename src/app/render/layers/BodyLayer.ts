@@ -580,17 +580,24 @@ export class BodyLayer implements MapLayer {
     }
   }
 
+  /**
+   * `moment`: only another moment of the same picture (the sensors view's smear, sprint 16e): things are put where they are then, and no map is
+   * asked for, nor do the aurorae's curtains move on.
+   */
   update(
     frame: MapFrame,
     { surfaceDetail, bareGround }: Pick<ViewSnapshot, 'surfaceDetail' | 'bareGround'>,
+    moment = false,
   ): void {
     const { world, origin } = frame;
     const clouds = !bareGround;
-    this.surfaces.begin();
-    const seenAt = performance.now();
-    this.phase = auroraPhase(this.phase, frame.t - this.lastT, (seenAt - this.lastSeen) / 1000);
-    this.lastT = frame.t;
-    this.lastSeen = seenAt;
+    if (!moment) {
+      this.surfaces.begin();
+      const seenAt = performance.now();
+      this.phase = auroraPhase(this.phase, frame.t - this.lastT, (seenAt - this.lastSeen) / 1000);
+      this.lastT = frame.t;
+      this.lastSeen = seenAt;
+    }
     if (surfaceDetail !== this.detail) this.retint(surfaceDetail);
     setObjectPositionAt(this.light, world, this.sunIndex, origin);
     for (const f of this.fills) setObjectPositionAt(f.light, world, f.index, origin);
@@ -622,7 +629,7 @@ export class BodyLayer implements MapLayer {
       mesh.quaternion.setFromRotationMatrix(basis);
       if (b.skin) {
         const ground = this.showSky(b, clouds, frame.t);
-        if (inView(frame, i)) {
+        if (!moment && inView(frame, i)) {
           // The clouds first: what is seen of a world from afar.
           if (b.cover && clouds) this.surfaces.see(b.cover.skin, 2 * disc);
           if (ground) this.surfaces.see(b.skin, 2 * disc);

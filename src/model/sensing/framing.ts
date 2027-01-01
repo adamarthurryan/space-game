@@ -91,3 +91,10 @@ export function hides(ball: Vec3, radius: number, at: Vec3): boolean {
   if (along <= 0 || norm(ball) >= far) return false;
   return norm(addScaled(ball, at, -along / far)) < radius;
 }
+
+/** Whether it is in the way of all of something that reaches this far (km) round a point. It may say no of what is only just hidden. */
+export function hidesAll(ball: Vec3, radius: number, at: Vec3, reach: number): boolean {
+  const [near, far] = [norm(ball), norm(at) - reach];
+  // At the ball's distance, a line to its edge is no farther than this from the line to its middle.
+  return far > near + radius && hides(ball, radius - (reach * near) / far, at);
+}

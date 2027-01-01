@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dot, norm } from '../../../foundation/math/vec3';
 import { SENSOR_GRID, type FieldLimits, type View } from '../../../model/sensing';
 import { dragged } from './sensorInput';
-import { inPicture, lookAt, placeIn } from './sensorFrame';
+import { angleBetweenBases, inPicture, lookAt, placeIn, seenTurned } from './sensorFrame';
 import { ringLight, ringShare } from '../planetRings';
 
 const view = (field: number, offset: View['offset'] = [0, 0]): View => ({ field, offset });
@@ -41,6 +41,34 @@ describe('where things are in a picture (sprint 16e)', () => {
     expect(has(1e6, 6e4, 2e4)).toBe(true);
     expect(has(-1e6, 0)).toBe(false);
     expect(has(5, 0)).toBe(true);
+  });
+});
+
+describe('how far a body turns in the eyes of a ship (sprint 16e, step 14)', () => {
+  /** A body's axes once it has turned by an angle about the ecliptic's north. */
+  const turned = (w: number) => ({
+    x: at(Math.cos(w), Math.sin(w), 0),
+    y: at(0, 0, 1),
+    z: at(Math.sin(w), -Math.cos(w), 0),
+  });
+  const from = (w: number, side: number) =>
+    seenTurned(turned(w), at(1e6 * Math.cos(side), 1e6 * Math.sin(side), 0));
+
+  it('is its spin, seen from one place, however small', () => {
+    expect(angleBetweenBases(from(1, 0), from(1.3, 0))).toBeCloseTo(0.3, 12);
+    expect(angleBetweenBases(from(1, 0), from(1 + 1e-9, 0)) / 1e-9).toBeCloseTo(1, 5);
+    expect(angleBetweenBases(from(1, 0), from(1, 0))).toBe(0);
+  });
+  it('is the change of side of one that stands still, and nothing for one that keeps its face to the ship', () => {
+    expect(angleBetweenBases(from(1, 0), from(1, -0.2))).toBeCloseTo(0.2, 12);
+    expect(angleBetweenBases(from(1, 0), from(1.2, 0.2))).toBeCloseTo(0, 12);
+  });
+  it('counts from over its pole too', () => {
+    const over = (w: number) => seenTurned(turned(w), at(1, 0, -1e9));
+    expect(angleBetweenBases(over(0), over(0.1))).toBeCloseTo(0.1, 12);
+  });
+  it('is nothing known of a body far from the picture', () => {
+    expect(angleBetweenBases(null, from(1, 0))).toBe(0);
   });
 });
 

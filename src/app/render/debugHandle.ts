@@ -80,6 +80,7 @@ interface DebugSources {
     pixel: (x: number, y: number) => object;
     sum: (x: number, y: number, half: number) => object;
     hold: (seed: number | null) => void;
+    shipMoves: (on: boolean) => void;
   } | null;
   /** Draws the scene once more as it stands, and gives its canvas, to be read before the browser clears it. */
   redraw?: () => HTMLCanvasElement;
@@ -839,6 +840,13 @@ function createProbes() {
     /** Holds the grain of the sensors view's pictures still, by a whole number, or with null lets it go. */
     holdGrain(seed: number | null) {
       sources.sensorPicture?.hold(seed);
+    },
+    /**
+     * Lets the ship's own motion smear the sensors view's pictures too, which the game leaves out (sprint 16e's step 14): the telescope still points at its
+     * target, but sees it from one side and then another. To compare the two.
+     */
+    sensorShipMoves(on: boolean) {
+      sources.sensorPicture?.shipMoves(on);
     },
     sensorsStore: useSensors,
     saves: useSaves,

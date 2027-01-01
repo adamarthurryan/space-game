@@ -2,7 +2,7 @@
 
 What a telescope's sensors make of a world, in real units (sprint 16e; `S16e-<n>` in the code is a decision of `planning/sprint-16e.md`). Pure functions. Imports only `math/`, `content/`, `system/` and `surface/`, by lint: no ships, so a viewer's place comes in as a plain vector.
 
-The sensors view uses it: `store/useSensors.ts` (framing) and `ui/sensors/` (limits, sharpness, the histogram's words) from step 10 of sprint 16e; `app/render/sensor/` draws the picture: the CCD's since step 11, the eye's since step 12, the thermal sensor's since step 13; smear comes in step 14.
+The sensors view uses it: `store/useSensors.ts` (framing) and `ui/sensors/` (limits, sharpness, the histogram's words) from step 10 of sprint 16e; `app/render/sensor/` draws the picture: the CCD's since step 11, the eye's since step 12, the thermal sensor's since step 13, and smear since step 14.
 
 Import from `index.ts`:
 
@@ -11,7 +11,7 @@ Import from `index.ts`:
 - `halo.ts`: the light a telescope spreads far from where it belongs (`haloOf`: diffraction's wings, roughness, dust), as `Wing`s, in rad or by `inPixels`; `haloLevels` splits it into the bell curves it is drawn by (`Levels`).
 - `glare.ts`: the same for the light that the eye scatters itself (`glareAt`, by angle; `EYE_GLARE`, its bell curves in pixels of `EYE_PIXEL`).
 - `framing.ts`: `View` (the field and the pan), its limits, and the eye's magnification; `hides`, whether one body stands before another.
-- `ccd.ts`: electrons, noise, exposure and smear, for the CCD and the thermal sensor.
+- `ccd.ts`: electrons, noise, exposure and smear, for the CCD and the thermal sensor. `smearPixels` and `turnPixels` say how far ground goes, and `momentsOf` at how many moments that is drawn.
 - `grain.ts`: chance for a pixel of a picture, the same on the GPU.
 - `stretch.ts`: the histogram, the stretch (`autoStretchOf` for the bands of a colour picture, one for all) and the balance of colours.
 - `warmth.ts`: how hot what a thermal camera sees of a body is, by place and time of day (`warmthOf`, then `warmthAt`): bare ground, sea, and cloud or a giant's high air. It costs some 50 to 75 ms for a disc, so keep the result. `sunwardOf` says where its star stands.

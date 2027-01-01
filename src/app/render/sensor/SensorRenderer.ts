@@ -36,7 +36,10 @@ import {
   type HeatReading,
   type Histogram,
 } from '../../../model/sensing';
+import { stackRoot } from '../../../model/sim/stack';
 import { shipPointAt, type World } from '../../../model/sim/world';
+import { bodyStateIn } from '../../../model/system/body';
+import { sub } from '../../../foundation/math/vec3';
 import { useSettings } from '../../store/settings';
 import {
   chosenOf,
@@ -55,7 +58,7 @@ import { SurfaceTextures } from '../surfaceTextures';
 import { EyePicture } from './eyePicture';
 import { coreOf, SensorHalo } from './halo';
 import { PointSources, type PointLightSource } from './pointSource';
-import { SensorBodies, STAR_OVER, type SensorView } from './sensorBodies';
+import { SensorBodies, STAR_OVER, type SensorView, type Shutter, type Stand } from './sensorBodies';
 import { BRIGHTEST_OF, SAMPLE_OF, SensorPasses } from './sensorPasses';
 
 /** ms between two pictures of something that doesn't change, and between two measurements of one that does. */
@@ -125,6 +128,10 @@ export class SensorRenderer {
   /** Pictures drawn: each has its own grain. */
   private pictures = 0;
   private held: number | null = null;
+  /** Seconds: what the automatic exposure last came to, which the next picture is smeared by; 0 when what is looked at has changed. */
+  private automatic = 0;
+  /** Whether the ship's own motion smears too: it doesn't (sprint 16e's "Out of scope"), but for a look at what that leaves out (`sensorShipMoves`). */
+  private shipMoves = false;
   private seed = 0;
 
   constructor(host: HTMLElement) {
@@ -156,6 +163,10 @@ export class SensorRenderer {
       sum: (x, y, half) => this.sumAbout(x, y, half),
       hold: (seed) => {
         this.held = seed;
+        this.key = [];
+      },
+      shipMoves: (on) => {
+        this.shipMoves = on;
         this.key = [];
       },
     });
@@ -222,7 +233,9 @@ export class SensorRenderer {
     this.took ??= now - this.drawnAt;
     const since = now - this.drawnAt;
     const other = changed(look.length);
-    if (!other && since < (changed(key.length) ? restAfter(this.took) : REST_MS)) {
+    const rest = restAfter(this.took);
+    if (other) this.automatic = 0;
+    if (!other && since < (changed(key.length) ? rest : Math.max(REST_MS, rest))) {
       // What the eye makes of it goes on changing while the picture rests.
       if (atEyepiece) this.showEye(now);
       return;
@@ -275,6 +288,19 @@ export class SensorRenderer {
       return [r * x + g * y + b * z, 0, 0];
     };
 
+    // What moves while the sensor counts (S16e-19): the eye has no exposure.
+    const auto = settings.exposure === 'auto';
+    const exposed = settings.exposure === 'auto' ? this.automatic : settings.exposure.seconds;
+    const blur = Math.min(
+      ...waves.slice(0, colour ? 3 : 1).map((w) => blurPixels(telescope, w, view)),
+    );
+    const shutterOf = (seconds: number): Shutter => ({
+      seconds,
+      from: this.standing(world, ship, targetOf(state)!),
+      step: Math.max(1, blur),
+    });
+    const shutter = atEyepiece ? null : shutterOf(exposed);
+
     const detail = useSettings.getState().graphics.surfaceDetail;
     const seen = this.bodies.look(
       t,
@@ -285,6 +311,7 @@ export class SensorRenderer {
       this.width,
       detail,
       thermal,
+      shutter,
     );
     this.bodies.draw(this.renderer, seen, this.scene);
 
@@ -337,15 +364,28 @@ export class SensorRenderer {
     const inside = seen.points.filter(
       (p) => p.x >= 0 && p.x < this.width && p.y >= 0 && p.y < SENSOR_GRID,
     );
+    /** Of a point's peak, what is left where it is smeared: a Gaussian's along its trail. */
+    const left = (moved: number) =>
+      Math.min(1, (Math.sqrt(2 * Math.PI) * Math.max(blur, 0.4)) / moved);
     const tops = [channels(seen.brightest), ...inside.map((p) => peak(p.flux))];
-    const points = seen.points.map(({ x: px, y: py, flux }) => ({
-      x: px,
-      y: py,
-      light: channels(flux).map((f) => (f / pixel ** 2) * seen.unit) as unknown as Bands,
-    }));
+    const points = seen.points.flatMap(({ x: px, y: py, flux, trail }) => {
+      const light = channels(flux).map(
+        (f) => ((f / pixel ** 2) * seen.unit) / (trail?.of ?? 1),
+      ) as unknown as Bands;
+      return (trail?.at ?? [{ x: px, y: py }]).map((at) => ({ ...at, light }));
+    });
+    /** A trail's points lie over each other: each is drawn to where it is fainter still. */
+    const overlap = seen.points.some((p) => p.trail) ? 3 : 1;
     /** `faint`: the light a pixel needn't show of them. */
     const addPoints = (faint: number) => {
-      const pointsDrawn = this.points.draw(this.renderer, this.light, points, finest, faint, wings);
+      const pointsDrawn = this.points.draw(
+        this.renderer,
+        this.light,
+        points,
+        finest,
+        faint / overlap,
+        wings,
+      );
       this.last = { view: seen, points, pointsDrawn };
     };
     if (atEyepiece) {
@@ -389,13 +429,20 @@ export class SensorRenderer {
       this.passes.draw('brightest', this.light.texture, this.brightest);
       this.brightestLight = highest([
         times(mostOf(this.read(this.brightest)), 1 / seen.unit),
-        ...inside.filter((p) => p.star).map((p) => peak(p.flux)),
+        ...inside.filter((p) => p.star).map((p) => times(peak(p.flux), left(p.moved))),
         ...seen.seen
           .filter((s) => s.as === 'disc' && this.system.bodies[s.id]!.star)
           .map(() => channels(seen.brightest)),
       ]);
     }
     const exposure = expose(this.brightestLight);
+    if (auto) {
+      const first = this.automatic === 0;
+      this.automatic = exposure.seconds;
+      // The first picture of a view was drawn without knowing for how long: seldom is that long enough for it to be drawn again.
+      if (first && this.bodies.wouldSmear(shutterOf(exposure.seconds)))
+        return this.draw(world, measure);
+    }
     const each = per(exposure);
     if (this.held !== null) this.seed = this.held;
     else this.seed = this.pictures;
@@ -455,6 +502,29 @@ export class SensorRenderer {
     this.passes.setStretch(settings.stretch === 'auto' ? stretch : settings.stretch);
     this.passes.draw('shown', this.counts.texture, null);
     return true;
+  }
+
+  /**
+   * Where the ship is during an exposure that ends now. The plan leaves the ship's own motion out of the smear, so it stays as it is now beside the body
+   * it goes round; one that goes round a star, beside what it looks at, as it would else be left behind by that.
+   */
+  private standing(world: World, now: ShipPoint, target: string): Shutter['from'] {
+    const id = sensorShipOf(useSensors.getState(), world)!;
+    const root = stackRoot(world, id);
+    const r = { ...now.state.r };
+    const here: Stand = { body: now.parentId, r };
+    if (this.shipMoves)
+      return (t) => {
+        const p = shipPointAt(world, id, t);
+        return p ? { body: p.parentId, r: { ...p.state.r } } : here;
+      };
+    // One that lies on a body goes with it.
+    if (root.status === 'anchored' && root.anchoredTo !== null)
+      return () => ({ body: root.anchoredTo!, r: { x: 0, y: 0, z: 0 } });
+    if (!this.system.bodies[now.parentId]!.star) return () => here;
+    const at = bodyStateIn(this.system, target, now.parentId, world.clock.t).r;
+    const beside: Stand = { body: target, r: sub(r, at) };
+    return () => beside;
   }
 
   /**
@@ -630,7 +700,8 @@ export class SensorRenderer {
   }
 }
 
-/** ms from one picture to the next while only the clock moves. */
+type ShipPoint = NonNullable<ReturnType<typeof shipPointAt>>;
+/** ms from one picture to the next while only the clock moves, and at the least while nothing does. */
 const restAfter = (took: number): number => (took > SLOW_MS ? 2 * took : 0);
 
 const target = (type: typeof HalfFloatType | typeof FloatType): WebGLRenderTarget =>

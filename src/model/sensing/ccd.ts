@@ -69,13 +69,30 @@ export function autoExposure(
 }
 
 /** How far the world turns in an exposure, in pixels at the disc's centre. `spin` is in rad/s. */
-export function smearPixels(
+export const smearPixels = (
   spin: number,
   { seconds }: Exposure,
   view: View,
   angularDiameter: number,
-): number {
+): number => turnPixels(spin * seconds, view, angularDiameter);
+
+/**
+ * The same of a turn in rad, seen from any side: if the middle of its disc is a pole and stays, the ground at its edge goes nearly as far.
+ */
+export function turnPixels(turn: number, view: View, angularDiameter: number): number {
+  if (turn === 0) return 0;
   // The ground there moves at the spin by the radius, and is nearer than the centre by a radius.
   const radius = Math.sin(angularDiameter / 2);
-  return (Math.abs(spin) * seconds * (radius / (1 - radius))) / pixelAngleOf(view);
+  return (Math.abs(turn) * (radius / (1 - radius))) / pixelAngleOf(view);
 }
+
+/** Pixels: what moves no farther than this in an exposure is drawn as it stands at its end (sprint 16e's step 14, as its plan has it). */
+export const SMEAR_FROM = 0.5;
+
+/**
+ * At how many moments of an exposure something is drawn, which are then averaged, if it moves `pixels` meanwhile: one if that is no more than
+ * `SMEAR_FROM`; else so many that it goes `step` pixels at most from one to the next, or `most` of them. `step` is a pixel, or the width of the
+ * optics' blur if that is wider (`blurPixels`): Gaussians as far apart as they are wide add up to an even trail.
+ */
+export const momentsOf = (pixels: number, step: number, most: number): number =>
+  pixels <= SMEAR_FROM ? 1 : Math.max(2, Math.min(most, Math.ceil(pixels / step)));

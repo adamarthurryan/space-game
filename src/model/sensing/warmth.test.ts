@@ -183,6 +183,34 @@ describe('the heat of a body (sprint 16e, step 13)', () => {
     expect(at(warm('moon', 1, 27.32, 0.12, {}, 'point'), 0)).toBeCloseTo(381, -1);
   });
 
+  it('changes by next to nothing in the longest exposure, at the same hour: so one table does for all its moments (step 14)', () => {
+    /** How far places at their hours are off after an hour, over their temperature. */
+    const off = (system: ReturnType<typeof under>, id: string) => {
+      const [a, b] = [0, 3600].map((t) => warmthOf(system, id, sunwardOf(system, id, t), 0.1));
+      const offs = Array.from(a!.kelvin, (k, i) => Math.abs(b!.kelvin[i]! / k - 1));
+      return { most: Math.max(...offs), mean: offs.reduce((x, y) => x + y) / offs.length };
+    };
+    const meanMotion = (au: number) => Math.sqrt(MU_SUN / (au * AU_KM) ** 3);
+    const orbit = (au: number, e: number, meanAnomaly: number) => ({
+      orbit: {
+        a: au * AU_KM,
+        e,
+        i: 0,
+        lan: 0,
+        argp: 0,
+        meanAnomaly,
+        meanMotion: meanMotion(au),
+      },
+    });
+    expect(off(under('moon', 1, 27.32), 'moon').most).toBeLessThan(1e-4);
+    // Mercury's orbit.
+    expect(off(under('moon', 0.387, 58.6, orbit(0.387, 0.206, 1)), 'moon').most).toBeLessThan(1e-3);
+    // The worst there is, a world that skims its star on a long orbit: its dawn line moves as its days grow shorter.
+    const skimming = off(under('moon', 0.05, 2, orbit(0.05, 0.4, 1)), 'moon');
+    expect(skimming.most).toBeLessThan(0.07);
+    expect(skimming.mean).toBeLessThan(0.02);
+  });
+
   it("a world's heat map holds no more than `climateOf`, but for melt: so the sensor reads that", () => {
     const input = testInput(testWorlds().mars);
     const layers = surfaceLayers(input, surfaceFeatures(input), { width: 64, height: 32 }, 0, 32);

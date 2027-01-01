@@ -2725,9 +2725,9 @@ NASA/JPL Solar System Dynamics. Planetary Physical Parameters; Planetary Satelli
 Open access: <https://ssd.jpl.nasa.gov/planets/phys_par.html>
 
 - GM and mean radius of the moons; masses and radii of planets and moons; mean radius of the planets and Pluto.
-- Sidereal rotation periods of the planets in days (Pluto -6.3872).
+- Sidereal rotation periods of the planets in days (Pluto -6.3872; Jupiter 0.41354, the Earth 0.99727).
 
-Used in: `src/generation/scenarios/data/physical.ts`, `src/generation/scenarios/realSystem.test.ts`, `src/generation/systems/solarReference.ts`
+Used in: `src/generation/scenarios/data/physical.ts`, `src/generation/scenarios/realSystem.test.ts`, `src/generation/systems/solarReference.ts`, `test/smoke/sensors.mjs`
 
 ### JPL planetary elements
 
@@ -2772,7 +2772,7 @@ Open access: <https://ssd.jpl.nasa.gov/sats/elem/>
 - JPL's table puts the Uranian moons at inclination about 0.
 - JPL notes mean elements are not intended for ephemeris computation.
 
-Used in: `docs/architecture.md`, `docs/guides/scenarios.md`, `src/generation/scenarios/data/satellites.ts`, `src/generation/scenarios/realSystem.ts`
+Used in: `docs/architecture.md`, `docs/guides/scenarios.md`, `src/generation/scenarios/data/satellites.ts`, `src/generation/scenarios/realSystem.ts`, `test/smoke/sensors.mjs`
 
 ### JPL SBDB
 
@@ -5512,7 +5512,7 @@ Open access: <https://arxiv.org/abs/1104.3863> · Record: <https://doi.org/10.10
 - The Roche limit for ring particles is d = 2.456 R_p (rho_p/rho_r)^(1/3).
 - Warm planets have rock rings.
 
-Used in: `planning/sprint-16b.md`, `src/generation/systems/evolution/rings.ts`
+Used in: `planning/sprint-16b.md`, `src/app/render/sensor/sensorBodies.ts`, `src/generation/systems/evolution/rings.ts`
 
 ### Schlick
 

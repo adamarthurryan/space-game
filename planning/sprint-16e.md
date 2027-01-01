@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 13 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 14 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 14 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Next is look 2 with the user, and then steps 15 and 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -839,3 +839,23 @@ Added after step 11. **Decided with the user on 1 January 2027:** an over-expose
 
 - **Step 14:** heat goes through `SensorBodies.look` like light, so a scene averaged before the optics works for it too. Its temperatures are kept for a moment, so samples within an exposure share them.
 - **Look 2:** whether 120 K should depend on the telescope, and its own heat be drawn; whether the automatic exposure should go by the ground and let lava burn out, as a world with one lava lake is dark but for it; the picosecond times, which are right and odd to read; and frost, without which Mars's winter pole is too cold.
+
+### Step 14: Smear
+
+- **Built:** what moves in the picture, or whose ground turns, by over half a pixel during the exposure is drawn at several moments of it and averaged, before the optics. `turnPixels`, `momentsOf` and `hidesAll` are in `model/sensing/`; the rest is in `SensorBodies` (`Shutter`, `follow`, `lay`) and `SensorRenderer`. The exposure ends at the picture's time (S16e-17).
+- **Each body by itself, not the whole scene** (a deviation from section R). What stands still is drawn once. The plan's 8 moments are what a body that fills the picture gets; a small one gets a moment for each pixel it goes, up to 256, as long as all its moments cost no more than 8 whole pictures. Else a moon that goes 60 px would be 8 dots. Points get a trail of points.
+- **The world's turning and the moons' motion, not the ship's.** S16e-19 says that only the world's turning smears, and the ship's own motion is under "Out of scope". The target stays in place, and the ship stays where it is beside the body it goes round (if that is a star, beside its target). Moons beside a tracked planet do trail: a little more than S16e-19 says. `__spaceGame.sensorShipMoves(true)` lets the ship's motion in, to compare.
+- **The eye** has no smear. **Heat** goes the same way as light. All moments of an exposure share the temperatures worked out for its end, and only the hour goes on. In an hour, the longest exposure, temperatures at the same hour change by under 0.01% on the Moon and under 0.1% on Mercury's orbit. The worst case tried, 0.05 au with an eccentricity of 0.4, is off by under 2% on the mean and 6% at its dawn line (`warmth.test.ts`).
+- **Against lengths worked out by hand** (`sensors.mjs`), the smeared row fitted by a drawn-out sharp one: Jupiter in 200 s 10.5 px (11.3 by hand), the Earth's heat in 600 s 13.75 (14.1), Io's trail in 25 min, by the spread of its light, 30.4 (30.2). The ship's own motion, let in, turns the Moon by 1.50 px (1.51). The two fits come out short by some 3 to 8%, as the ground goes slower away from the middle of the disc. The length that the code itself works out is within 1% of the hand's.
+- **Automatic exposure** smears by what the picture before came to. The first picture of a view is drawn again if its exposure turns out long enough to smear.
+- **Cost,** drawing alone, in software (SwiftShader, 1201 × 1024): a picture in which nothing moves takes as long as before (Jupiter 382 and 392 ms, 396 and 404 before; the Earth's heat 341 and 353, 367 and 363 before). Jupiter in 20 s, 2 moments, takes 513 to 541 ms; with all 8 moments 1.4 to 1.6 s. Not measured on a GPU.
+- **`PERF_SENSORS=1` is slower:** in 10 s, 8 pictures of the Earth (10 or 11 before) and 3 of Jupiter (8 before), with a longest frame of 2 s (0.6 before). Its ship is in a low orbit over the night, so its exposures are long: 5 s for the Earth, which turns by 5.8 px in it, and an hour for Jupiter, which is behind the Earth. The Earth's dark ground is then drawn 8 times over the whole picture, to no use. Bodies all behind another are no longer drawn at all.
+- **A change in pace:** a picture slower than `SLOW_MS` is now followed by its rest with the clock stopped too, where it was drawn again without one. So a software renderer draws half as many of a still scene, and its panel answers. Quick pictures come as before.
+- **Choices without a source:** half a pixel to smear from (the plan's); a moment for each pixel or each width of the blur; 8 pictures' worth and 256 moments; the way through an exposure in 8 straight parts. All are for the time it takes, not for looks.
+- **Pictures:** in sunlight near a world an exposure long enough to smear is burnt out, so smear shows on faint worlds. In heat only moons' trails were caught: long exposures of warm worlds are burnt out too, and a cold giant is the same all round.
+
+**For look 2:**
+
+- Whether the ship's own motion should smear. Left out, a low orbit or a fast flyby looks too sharp: Deimos passed at 10 km/s goes 199 px in 4.4 s, and is drawn as if it went 23.
+- Whether the automatic exposure should stop short of smearing. On a faint world with a 9.4-hour day it asks for 20 min, in which the ground goes 69 px.
+- Whether it should go to an hour when there is nothing to see, which is also what costs the most.

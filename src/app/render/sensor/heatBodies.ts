@@ -188,6 +188,11 @@ export class HeatBodies {
   private readonly system: BodySystem;
   private readonly tables = heatTables();
   private readonly kept = new Map<string, Kept>();
+  /**
+   * While the moments of one exposure are drawn (`SensorBodies`): all of them have the temperatures that were worked out for its end, by the hour and
+   * the latitude, and only the hour goes on. In an hour, the longest exposure, a place's temperature at a given hour changes by next to nothing.
+   */
+  sharing = false;
   private readonly melts = new Map<string, Melt>();
   private readonly ground: ShaderMaterial;
   private readonly even: ShaderMaterial;
@@ -241,6 +246,10 @@ export class HeatBodies {
     const bond =
       realBond(id) ?? Math.min(0.95, (reflectance[0]! + reflectance[1]! + reflectance[2]!) / 3);
     const before = this.kept.get(key);
+    if (before && this.sharing) {
+      before.sun = { ...before.sun, longitude: sun.longitude };
+      return before;
+    }
     if (
       before &&
       Math.abs(before.sun.latitude - sun.latitude) < STAR_MOVED &&
